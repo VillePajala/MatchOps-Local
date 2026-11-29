@@ -4,6 +4,7 @@
  * This is the computation that finally surfaces it.
  */
 import { buildHomeSummary, isFixtureDayOver, upcomingUntilMinutes, KICKOFF_GRACE_MINUTES } from '../homeSummary';
+import { homeClock } from '../todayIso';
 import type { AppState, SavedGamesCollection } from '@/types';
 
 const TODAY = '2026-09-17';
@@ -304,5 +305,59 @@ describe('venue map link (venueMapUrl)', () => {
   it('is null without a venue', () => {
     const s = summary({ a: g({ isPlayed: false, gameDate: '2026-09-20' }) });
     expect(s.upcoming?.venueMapUrl).toBeNull();
+  });
+});
+
+/**
+ * Regression: Home rebuilt its summary from the inputs stored at boot, clock
+ * included, so a match stayed "next" after its kick-off window had passed and
+ * a re-dated match was judged against an hours-old time. Every rebuild now
+ * re-reads the clock through homeClock.
+ * @critical
+ */
+describe('rebuilding against the current clock', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const kickoffTen = g({ isPlayed: false, gameDate: TODAY, gameTime: '10:00', numberOfPeriods: 2, periodDurationMinutes: 25 });
+
+  it('reads date and minutes from one instant', () => {
+    jest.setSystemTime(new Date(2026, 8, 17, 9, 15, 0));
+    expect(homeClock()).toEqual({ today: TODAY, nowMinutes: 9 * 60 + 15 });
+  });
+
+  it('drops a match from upcoming once the clock passes kick-off + length + grace', () => {
+    jest.setSystemTime(new Date(2026, 8, 17, 9, 0, 0));
+    const atBoot = { ...homeClock() };
+    expect(buildHomeSummary({ a: kickoffTen }, atBoot).upcoming).not.toBeNull();
+
+    // 10:00 + 2 x 25 + grace: one minute past the window.
+    const until = 10 * 60 + 50 + KICKOFF_GRACE_MINUTES;
+    jest.advanceTimersByTime((until - 9 * 60 + 1) * 60_000);
+
+    // What the old refresh did: the boot clock carried forward.
+    expect(buildHomeSummary({ a: kickoffTen }, atBoot).upcoming).not.toBeNull();
+    // What it does now: the clock re-read at rebuild time.
+    expect(buildHomeSummary({ a: kickoffTen }, { ...atBoot, ...homeClock() }).upcoming).toBeNull();
+  });
+
+  it('uses the edited date and time on the next rebuild', () => {
+    jest.setSystemTime(new Date(2026, 8, 17, 12, 0, 0));
+    const moved = { ...kickoffTen, gameTime: '18:00' };
+    const s = buildHomeSummary({ a: moved }, homeClock());
+    expect(s.upcoming).not.toBeNull();
+    expect(s.upcoming?.daysAway).toBe(0);
+  });
+
+  it('turns the day over at local midnight', () => {
+    jest.setSystemTime(new Date(2026, 8, 17, 23, 59, 0));
+    const tomorrow = g({ isPlayed: false, gameDate: '2026-09-18', gameTime: '10:00' });
+    expect(buildHomeSummary({ a: tomorrow }, homeClock()).upcoming?.daysAway).toBe(1);
+    jest.advanceTimersByTime(2 * 60_000);
+    expect(buildHomeSummary({ a: tomorrow }, homeClock()).upcoming?.daysAway).toBe(0);
   });
 });
