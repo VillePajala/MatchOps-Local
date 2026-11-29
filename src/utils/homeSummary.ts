@@ -10,7 +10,7 @@
 import type { SavedGamesCollection, AppState, Player, Season, Tournament } from '@/types';
 import type { CompetitionCardItem } from '@/components/CompetitionCard';
 import { planDeparture, DEFAULT_ARRIVAL_BUFFER_MINUTES, type TravelPlan, type Coordinates } from './travelPlan';
-import { mapsDirectionsUrl } from '@/config/externalLinks';
+import { mapsDirectionsUrl, mapsSearchUrl } from '@/config/externalLinks';
 import { DEFAULT_GAME_ID } from '@/config/constants';
 import { filterGameIds } from '@/components/GameStatsModal/utils/gameFilters';
 import { getClubSeasonForDate } from './clubSeason';
@@ -39,6 +39,60 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
  */
 function isUsableDate(value: string | undefined): value is string {
   return !!value && ISO_DATE.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+}
+
+/**
+ * How long after the scheduled end a match that never kicked off still counts
+ * as the next one: a late start, a long half-time, a coach opening the app at
+ * the pitch a little after the whistle. Past this, the match is treated
+ * exactly like one from yesterday that never kicked off.
+ */
+export const KICKOFF_GRACE_MINUTES = 30;
+
+/**
+ * Minutes after local midnight until which a match dated TODAY still counts as
+ * upcoming: kick-off + regulation length (periods x period length) +
+ * {@link KICKOFF_GRACE_MINUTES}. Null when it has no usable kick-off time - a
+ * match without a time is upcoming for its whole day, because there is
+ * nothing to measure from.
+ *
+ * WHY NOT THE DATE ALONE. Date-only made a match "upcoming" until midnight
+ * even after it should have been played, and a match booked for 10:00 that
+ * never started kept the next-game card on the evening of its day. Date plus
+ * kick-off is what a coach means by "the next game".
+ *
+ * A window that runs past midnight (a 23:30 kick-off) simply lasts until the
+ * date turns, when the date rule takes over.
+ */
+export function upcomingUntilMinutes(
+  game: Pick<AppState, 'gameTime' | 'numberOfPeriods' | 'periodDurationMinutes'>,
+): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(game.gameTime?.trim() ?? '');
+  if (!m) return null;
+  const hours = Number(m[1]);
+  const minutes = Number(m[2]);
+  if (hours > 23 || minutes > 59) return null;
+  const periods = Number.isFinite(game.numberOfPeriods) && game.numberOfPeriods > 0 ? game.numberOfPeriods : 2;
+  const periodLength =
+    Number.isFinite(game.periodDurationMinutes) && game.periodDurationMinutes > 0 ? game.periodDurationMinutes : 10;
+  return hours * 60 + minutes + periods * periodLength + KICKOFF_GRACE_MINUTES;
+}
+
+/**
+ * Whether a match's day is over for the fixture logic: dated before today, or
+ * dated today and past its kick-off window (see {@link upcomingUntilMinutes}).
+ * Without `now` (minutes after local midnight) only the date counts.
+ */
+export function isFixtureDayOver(
+  game: Pick<AppState, 'gameDate' | 'gameTime' | 'numberOfPeriods' | 'periodDurationMinutes'>,
+  today: string,
+  nowMinutes?: number,
+): boolean {
+  const date = game.gameDate || '';
+  if (date < today) return true;
+  if (date > today || nowMinutes === undefined) return false;
+  const until = upcomingUntilMinutes(game);
+  return until !== null && nowMinutes >= until;
 }
 
 /**
@@ -165,6 +219,12 @@ export interface HomeUpcomingGame {
    * Coordinates only - see mapsDirectionsUrl for why a name will not do.
    */
   mapsUrl: string | null;
+  /**
+   * The venue on a map (the venue row's link): the pin when there is one, else
+   * a Maps search for the venue as written. "Look", not "go" - unlike `mapsUrl`
+   * this may be a search, so it never sits on the car button. Null without a venue.
+   */
+  venueMapUrl?: string | null;
   /** Whole days from today: 0 = today, 1 = tomorrow. Drives the countdown. */
   daysAway: number;
   /**
@@ -220,6 +280,8 @@ export interface HomeResumeGame {
    * button does not render at all rather than render dishonestly.
    */
   mapsUrl: string | null;
+  /** The venue on a map - see HomeUpcomingGame.venueMapUrl. */
+  venueMapUrl?: string | null;
   currentPeriod?: number;
   timeElapsedSeconds?: number;
   /** The clock has started and the match has not reached full time. */
@@ -333,6 +395,13 @@ export interface HomeSummary {
 export interface HomeSummaryOptions {
   /** Today, ISO YYYY-MM-DD - injected so the computation stays pure/testable. */
   today: string;
+  /**
+   * The device's local time of day, in minutes after midnight (the same clock
+   * `today` was read from). With it, a match dated today stops being upcoming
+   * once its kick-off window has passed (`isFixtureDayOver`); without it,
+   * today's matches count as upcoming all day.
+   */
+  nowMinutes?: number;
   /** Minutes to be at the ground before kick-off. Warm-up, lineup, changing. */
   arrivalBufferMinutes?: number;
   /**
@@ -429,6 +498,7 @@ export function buildHomeSummary(
       venueAddress: c.locationAddress || undefined,
       fieldNumber: c.fieldNumber || undefined,
       mapsUrl: mapsDirectionsUrl(c.locationLat, c.locationLng, c.locationAddress),
+      venueMapUrl: mapsSearchUrl(c.gameLocation, c.locationLat, c.locationLng),
       currentPeriod: c.currentPeriod,
       timeElapsedSeconds: c.timeElapsedInSeconds,
       inProgress: c.gameStatus === 'inProgress' || c.gameStatus === 'periodEnd',
@@ -513,6 +583,8 @@ export function buildHomeSummary(
     return scoped === 'legacy' ? !(g.teamId ?? '') : g.teamId === scoped;
   };
   const strict = opts.startedDecidesPlayed === true;
+  /** Dated before today, or today and past its kick-off window. */
+  const dayOver = (g: AppState): boolean => isFixtureDayOver(g, opts.today, opts.nowMinutes);
   /**
    * Still ahead of the coach (R2): not begun, and either the basic layout (the
    * match decides) or dated today or later (a match created today with the
@@ -521,7 +593,7 @@ export function buildHomeSummary(
    */
   const isAhead = (g: AppState): boolean => {
     if (!isUsableDate(g.gameDate) || hasMatchStarted(g, opts.today)) return false;
-    return strict || g.gameDate >= opts.today || g.isPlayed === false;
+    return strict || !dayOver(g) || g.isPlayed === false;
   };
   const playedInScope = Object.entries(all)
     // Scoped too: showing another team's matches under this team's record is
@@ -569,9 +641,11 @@ export function buildHomeSummary(
   // nearest first. Scoped the same way, for the same reason - another team's
   // fixture under this team's heading is the same confusion.
   //
-  // `>= opts.today` deliberately includes TODAY. A match this afternoon is the
-  // most upcoming thing there is, and dropping it at midnight would blank the
-  // card on the one morning it matters most.
+  // TODAY IS INCLUDED until the match's kick-off window has passed (date AND
+  // kick-off time, `isFixtureDayOver`): a match this afternoon is the most
+  // upcoming thing there is, so it holds the card all morning; one that never
+  // kicked off stops claiming it once kick-off + its length + a grace is gone.
+  // A match with no time stays upcoming for its whole day.
   /**
    * Drive times the coach has measured, keyed by where they drove TO.
    *
@@ -598,6 +672,7 @@ export function buildHomeSummary(
     venueAddress: g.locationAddress || undefined,
     fieldNumber: g.fieldNumber || undefined,
     mapsUrl: mapsDirectionsUrl(g.locationLat, g.locationLng, g.locationAddress),
+    venueMapUrl: mapsSearchUrl(g.gameLocation, g.locationLat, g.locationLng),
     daysAway: daysBetween(opts.today, g.gameDate || ''),
     teamName: g.teamName || '',
     squadCount: g.selectedPlayerIds?.length ?? 0,
@@ -619,7 +694,7 @@ export function buildHomeSummary(
 
   const upcomingAll: HomeUpcomingGame[] = Object.entries(all)
     .filter(([, g]) => {
-      if (!g || !isUsableDate(g.gameDate) || g.gameDate < opts.today || !inScope(g)) return false;
+      if (!g || !isUsableDate(g.gameDate) || dayOver(g) || !inScope(g)) return false;
       // A flagged-unplayed fixture keeps its place (as before); an unflagged
       // one joins it while it has not begun (R2).
       return g.isPlayed === false ? !strict || !hasMatchStarted(g, opts.today) : isAhead(g);
@@ -634,7 +709,7 @@ export function buildHomeSummary(
   // the latest such, so the one the coach most likely still means to play.
   const overdueEntry = strict
     ? Object.entries(all)
-        .filter(([, g]) => !!g && isUsableDate(g.gameDate) && g.gameDate < opts.today && inScope(g) && isAhead(g))
+        .filter(([, g]) => !!g && isUsableDate(g.gameDate) && dayOver(g) && inScope(g) && isAhead(g))
         .sort((a, b) => compareFixtures(b, a))[0]
     : undefined;
   const overdue: HomeUpcomingGame | null = overdueEntry
@@ -665,6 +740,7 @@ export function buildHomeSummary(
         venueAddress: g.locationAddress || undefined,
         fieldNumber: g.fieldNumber || undefined,
         mapsUrl: mapsDirectionsUrl(g.locationLat, g.locationLng, g.locationAddress),
+        venueMapUrl: mapsSearchUrl(g.gameLocation, g.locationLat, g.locationLng),
         currentPeriod: g.currentPeriod,
         timeElapsedSeconds: g.timeElapsedInSeconds,
         inProgress: true,

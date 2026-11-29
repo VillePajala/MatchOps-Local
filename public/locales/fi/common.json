@@ -1178,7 +1178,7 @@
     "periodOptionTwo": "2",
     "friendlyHint": "Ei näy kilpailutilastoissa",
     "saveGameFailed": "Uuden ottelun tallennus epäonnistui. Yritä uudelleen.",
-    "seriesLabel": "Sarja"
+    "seriesLabel": "Taso"
   },
   "startScreen": {
     "tagline": "Suunnittele · Kirjaa · Oivalla",
@@ -1288,7 +1288,13 @@
     "clubRulesSub": "Laji- ja sarjasäännöt",
     "clubMaterialsSub": "Palloliiton valmentajamateriaalit",
     "rowPlaybook": "Pelikirja",
-    "clubPlaybookSub": "Animoidut pelitilanteet"
+    "clubPlaybookSub": "Animoidut pelitilanteet",
+    "optionalStepsHeading": "Halutessasi",
+    "optionalBadge": "Valinnainen",
+    "stepPlan": "Suunnittele pelit",
+    "stepPlanSub": "Kokoonpanot ja suunnitellut peliajat",
+    "stepCompetitionDone": "Sarja tai turnaus",
+    "stepPlanDone": "Ottelusuunnitelma"
   },
   "workspace": {
     "unsavedIndicator": "Väliaikainen työtila - muutoksia ei tallenneta ennen kuin luot uuden pelin",
@@ -1378,7 +1384,13 @@
     "itemActions": "Toiminnot: {{name}}",
     "recordGames_one": "{{count}} ottelu",
     "recordGames_other": "{{count}} ottelua",
-    "recordAria": "{{wins}} voittoa, {{draws}} tasapeliä, {{losses}} tappiota",
+    "recordWins_one": "{{count}} voitto",
+    "recordWins_other": "{{count}} voittoa",
+    "recordDraws_one": "{{count}} tasapeli",
+    "recordDraws_other": "{{count}} tasapeliä",
+    "recordLosses_one": "{{count}} tappio",
+    "recordLosses_other": "{{count}} tappiota",
+    "recordAria": "{{wins}}, {{draws}}, {{losses}}",
     "goalDifference": "maaliero",
     "startsToday": "Alkaa tänään",
     "startsTomorrow": "Alkaa huomenna",
@@ -1411,6 +1423,8 @@
     "inheritedFromAssociation": "peritty sidonnasta"
   },
   "playerDetailsModal": {
+    "addNext": "Lisää seuraava",
+    "addedStatus": "Lisätty: {{name}}",
     "createTitle": "Lisää pelaaja",
     "editTitle": "Pelaajan tiedot",
     "nameLabel": "Pelaajan nimi",
@@ -1668,7 +1682,11 @@
     },
     "kitColorCustom": "Oma väri",
     "tournamentPlacementFor": "Sijoitus turnauksessa {{name}}",
-    "seasonPlacementFor": "Sijoitus kaudella {{name}}"
+    "seasonPlacementFor": "Sijoitus kaudella {{name}}",
+    "noSeasonsHint": "Sarjoja ei vielä ole. Luo uusi, niin se valitaan tälle joukkueelle.",
+    "noTournamentsHint": "Turnauksia ei vielä ole. Luo uusi, niin se valitaan tälle joukkueelle.",
+    "createSeason": "+ Luo uusi sarja",
+    "createTournament": "+ Luo uusi turnaus"
   },
   "personnel": {
     "selected": "valittu",
@@ -3700,7 +3718,6 @@
   "playtimePlanner": {
     "title": "Ottelusuunnittelu",
     "setup": {
-      "defaultName": "Turnaussuunnitelma",
       "nameLabel": "Suunnitelman nimi",
       "namePlaceholder": "esim. Sunnuntain turnaus",
       "rosterLabel": "Pelaajat",
@@ -3715,7 +3732,13 @@
       "teamLoadError": "Joukkueen kokoonpanoa ei voitu ladata.",
       "detailsHeading": "Suunnitelman tiedot",
       "formatHeading": "Pelit ja muoto",
-      "rosterEmptyHint": "Avaa Kaikki pelaajat päävalikosta ja lisää pelaajat."
+      "rosterEmptyHint": "Avaa Kaikki pelaajat päävalikosta ja lisää pelaajat.",
+      "defaultNameDated": "Suunnitelma {{date}}",
+      "competitionLabel": "Sarja tai turnaus",
+      "competitionNone": "Ei mitään",
+      "competitionSeasons": "Sarjat",
+      "competitionTournaments": "Turnaukset",
+      "seriesLabel": "Taso"
     },
     "overview": {
       "gameLabel": "Peli {{n}}",
@@ -4387,7 +4410,8 @@
     "summary": "{{created}}/{{total}} peliä luotu",
     "createAll": "Luo kaikki pelit",
     "createOne": "Luo ottelu",
-    "created": "Luotu"
+    "created": "Luotu",
+    "createAllCount": "Luo kaikki pelit ({{count}})"
   },
   "planDayReport": {
     "open": "Raportti",

@@ -13,7 +13,7 @@ import { getSeasonDisplayName, getTournamentDisplayName } from '@/utils/entityDi
 import { getLastHomeTeamName as utilGetLastHomeTeamName, saveLastHomeTeamName as utilSaveLastHomeTeamName } from '@/utils/appSettings';
 import { getPlans } from '@/utils/playtimePlanner/storage';
 import { buildVenueBook, type KnownVenue } from '@/utils/venueBook';
-import { todayIso } from '@/utils/todayIso';
+import { todayIso, laterOfTodayAnd } from '@/utils/todayIso';
 import { newGameIsPlayedDefault } from '@/utils/matchPlayedDefault';
 import {
   buildNewGameDefaults,
@@ -23,8 +23,8 @@ import {
   venueFor,
 } from '@/utils/newGameDefaults';
 import { buildPrefillFromPlan } from '@/utils/playtimePlanner/prefill';
-import type { PlaytimePlan, PlanGame } from '@/utils/playtimePlanner/types';
-import { opponentFromLabel } from '@/utils/playtimePlanner/createFromPlan';
+import type { PlaytimePlan, PlanGame, PlanCompetition } from '@/utils/playtimePlanner/types';
+import { opponentFromLabel, planCompetition } from '@/utils/playtimePlanner/createFromPlan';
 import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import PlayerSelectionSection from './PlayerSelectionSection';
 import PersonnelSelectionSection from './PersonnelSelectionSection';
@@ -55,7 +55,7 @@ import {
 import { FIELD_SIZES, PRESETS_BY_SIZE, getDefaultPresetIdForSize, getPresetById, getRecommendedFieldSize, type FieldSize } from '@/config/formationPresets';
 import { officialFieldSize } from '@/config/officialFieldSize';
 import { getStoredSetupAgeGroup, getStoredSetupFormat, useOnboardingUserId } from '@/components/setupWizardActive';
-import { addOpponentToList, findExistingSpelling } from '@/utils/opponentNames';
+import { findExistingSpelling, opponentSuggestions } from '@/utils/opponentNames';
 import { MODAL_BACKDROP, Z_LAYER } from '@/styles/modalStyles';
 import { useFeatureEnabled } from '@/contexts/AccountFeaturesProvider';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
@@ -178,20 +178,6 @@ interface NewGameSetupModalProps {
    * when rendered without it.
    */
   knownVenues?: KnownVenue[];
-}
-
-/**
- * A sensible match date from a competition's start date.
- *
- * Returns the start date only when it is still ahead of us; otherwise today.
- * A competition that began in August says nothing about when the match a coach
- * is creating now will be played, and dating it to August is worse than a
- * neutral guess: it lands the match in the past, where the app reasonably
- * concludes it has been played.
- */
-function laterOfTodayAnd(startDate: string | undefined): string {
-  const today = todayIso();
-  return startDate && startDate > today ? startDate : today;
 }
 
 const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
@@ -665,6 +651,18 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
       setActiveTab('none');
       applyTeamBoundCompetition(planTeam);
     }
+    // The plan's own competition, when it names one: a plan is made for a
+    // league or tournament, which need not be the one its team is linked to.
+    // Applied BEFORE the prefill, so the planned game's length (set by the
+    // prefill) wins over the competition's default length.
+    if (source.plan.competition) {
+      setSelectedSeasonId(null);
+      setSelectedTournamentId(null);
+      setSelectedTournamentSeriesId(null);
+      setTournamentLevel('');
+      setActiveTab('none');
+      applyCompetitionChoice(planCompetition(source.plan, teams, seasons, tournaments));
+    }
     setPrefillPlanId(source.plan.id);
     setPrefillGameId(game.id);
     applyPlanPrefill(source.plan, game, pickableRoster);
@@ -716,25 +714,16 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
   // order; everyone else - which prod says is everyone, 0 of 9 seasons have a
   // list - still gets a useful list built from their own fixtures.
   const competitionId = selectedSeasonId ?? selectedTournamentId;
-  const seasonOpponents = useMemo<string[]>(() => {
-    const curated = selectedSeasonId
-      ? seasons.find((s) => s.id === selectedSeasonId)?.opponents ?? []
-      : [];
-    const played = competitionId ? playedOpponentsByCompetition?.[competitionId] ?? [] : [];
-    return [...curated, ...played].reduce<string[]>(
-      (kept, name) => addOpponentToList(kept, name),
-      [],
-    );
-  }, [selectedSeasonId, seasons, competitionId, playedOpponentsByCompetition]);
+  const seasonOpponents = useMemo<string[]>(() => opponentSuggestions({
+    curated: selectedSeasonId ? seasons.find((s) => s.id === selectedSeasonId)?.opponents ?? [] : [],
+    played: competitionId ? playedOpponentsByCompetition?.[competitionId] ?? [] : [],
+  }), [selectedSeasonId, seasons, competitionId, playedOpponentsByCompetition]);
 
   // The competition's own teams lead, because those were curated for exactly
   // this fixture; everything else the coach has ever typed follows, so the
   // field is useful before a competition has been chosen at all.
   const opponentOptions = useMemo<string[]>(
-    () => [...seasonOpponents, ...(knownOpponents ?? [])].reduce<string[]>(
-      (kept, name) => addOpponentToList(kept, name),
-      [],
-    ),
+    () => opponentSuggestions({ curated: seasonOpponents, known: knownOpponents }),
     [seasonOpponents, knownOpponents],
   );
 
@@ -1161,6 +1150,35 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
   }, [tournaments, prefillPayload]);
 
   /**
+   * Select one league or tournament (+ its series) and fill the form from it.
+   * Returns false when the choice names none, so the caller can fall back.
+   */
+  const applyCompetitionChoice = (
+    competition: PlanCompetition | null | undefined,
+  ): boolean => {
+    if (competition?.kind === 'season') {
+      setSelectedSeasonId(competition.id);
+      setSelectedTournamentId(null);
+      applySeasonSettings(competition.id);
+      return true;
+    }
+    if (competition?.kind === 'tournament') {
+      setSelectedTournamentId(competition.id);
+      setSelectedSeasonId(null);
+      applyTournamentSettings(competition.id);
+      const series = competition.seriesId
+        ? tournaments.find((tt) => tt.id === competition.id)?.series?.find((se) => se.id === competition.seriesId)
+        : undefined;
+      if (series) {
+        setSelectedTournamentSeriesId(series.id);
+        setTournamentLevel(series.level);
+      }
+      return true;
+    }
+    return false;
+  };
+
+  /**
    * The form's starting values (Onboarding v3, D6/D7/D26) - see
    * utils/newGameDefaults for the rules. Order matters: team (name, players)
    * -> competition (the previous game's, else the team's bound one) -> the
@@ -1184,23 +1202,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
       });
     }
 
-    const competition = defaults.competition;
-    if (competition?.kind === 'season') {
-      setSelectedSeasonId(competition.id);
-      setSelectedTournamentId(null);
-      applySeasonSettings(competition.id);
-    } else if (competition?.kind === 'tournament') {
-      setSelectedTournamentId(competition.id);
-      setSelectedSeasonId(null);
-      applyTournamentSettings(competition.id);
-      const series = competition.seriesId
-        ? tournaments.find((tt) => tt.id === competition.id)?.series?.find((se) => se.id === competition.seriesId)
-        : undefined;
-      if (series) {
-        setSelectedTournamentSeriesId(series.id);
-        setTournamentLevel(series.level);
-      }
-    } else if (team) {
+    if (!applyCompetitionChoice(defaults.competition) && team) {
       applyTeamBoundCompetition(team);
     }
 
@@ -1705,7 +1707,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                             <div className="mt-2">
                               <label htmlFor="tournamentLevelInput" className={labelStyle}>
                                 {hasSeries
-                                  ? t('newGameSetupModal.seriesLabel', 'Series')
+                                  ? t('newGameSetupModal.seriesLabel', 'Level')
                                   : t('newGameSetupModal.levelLabel', 'Level')}
                               </label>
                               {hasSeries ? (

@@ -95,6 +95,26 @@ describe('TournamentDetailsModal', () => {
     jest.requireActual('@/hooks/useModalHardwareBack').__resetModalHardwareBackForTests();
   });
 
+  /**
+   * The club season always resolves (stored dates, else the default), so the
+   * form never warns that the season dates are missing - even when the coach
+   * has never configured them.
+   * @edge-case
+   */
+  it('shows no "season dates not configured" warning when only the default club season exists', async () => {
+    const { queryKeys } = jest.requireActual('@/config/queryKeys');
+    const { DEFAULT_APP_SETTINGS } = jest.requireActual('@/types/settings');
+    queryClient.setQueryData([...queryKeys.settings.detail(), 'test-user-123'], {
+      ...DEFAULT_APP_SETTINGS,
+      hasConfiguredSeasonDates: false,
+    });
+    await act(async () => {
+      renderWithProviders();
+    });
+    expect(screen.queryByText(/Season dates not configured|Seurakauden päivämääriä ei ole määritetty/)).not.toBeInTheDocument();
+    queryClient.removeQueries();
+  });
+
   it('renders tournament details when open', async () => {
     await act(async () => {
       renderWithProviders();

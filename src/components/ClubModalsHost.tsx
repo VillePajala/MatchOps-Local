@@ -60,7 +60,7 @@ import { useModalHardwareBack, useHardwareBackSubLevel } from '@/hooks/useModalH
 import { useKnownVenues } from '@/hooks/useKnownVenues';
 import { useAppSettingsController } from '@/hooks/useAppSettingsController';
 import { useSeasonTournamentManagement } from '@/hooks/useSeasonTournamentManagement';
-import { addOpponentToList, preferredSpellings, knownOpponentPool } from '@/utils/opponentNames';
+import { addOpponentToList, knownOpponentPool, playedOpponentsByCompetition as playedOpponentsFromGames } from '@/utils/opponentNames';
 import { usePersonnelManager } from '@/hooks/usePersonnelManager';
 import { useRosterSettingsController } from '@/hooks/useRosterSettingsController';
 import { useLoadGameController } from '@/hooks/useLoadGameController';
@@ -286,23 +286,10 @@ export default function ClubModalsHost({ onEnterMatch, onActiveGameDeleted }: Cl
   // renames an opponent, so the queries behind it stay idle otherwise.
   const { renameOpponent } = useOpponentRename(isNewGameSetupModalOpen);
 
-  const playedOpponentsByCompetition = React.useMemo(() => {
-    // Every occurrence is collected first and ranked after, so the spelling a
-    // competition offers is the one it has used most - same rule as the pool
-    // above and as the sweep tool.
-    const occurrences: Record<string, string[]> = {};
-    for (const game of Object.values(newGameSetup.savedGames ?? {})) {
-      const name = game?.opponentName ?? '';
-      if (!name.trim()) continue;
-      for (const id of [game?.seasonId, game?.tournamentId]) {
-        if (!id) continue;
-        (occurrences[id] ??= []).push(name);
-      }
-    }
-    return Object.fromEntries(
-      Object.entries(occurrences).map(([id, names]) => [id, preferredSpellings(names)]),
-    );
-  }, [newGameSetup.savedGames]);
+  const playedOpponentsByCompetition = React.useMemo(
+    () => playedOpponentsFromGames(Object.values(newGameSetup.savedGames ?? {})),
+    [newGameSetup.savedGames],
+  );
 
   // Cancel/close for NewGameSetup: reset the controller's slider state and
   // clear the shared prefill so the next open starts from modal defaults.
@@ -494,7 +481,6 @@ export default function ClubModalsHost({ onEnterMatch, onActiveGameDeleted }: Cl
           deleteSeasonMutation={seasonTournament.deleteSeasonMutation}
           updateTournamentMutation={seasonTournament.updateTournamentMutation}
           deleteTournamentMutation={seasonTournament.deleteTournamentMutation}
-          onOpenSettings={() => setIsSettingsModalOpen(true)}
         />
       )}
       {isLoadGameModalOpen && (

@@ -20,7 +20,8 @@ import { VALIDATION_LIMITS } from '@/config/validationLimits';
 import { activePlayers } from '@/utils/gamePlayerList';
 import { buildPrefillFromPlan } from './prefill';
 import type { PlanLinksCollection } from './planLinks';
-import type { PlanGame, PlaytimePlan } from './types';
+import type { PlanCompetition, PlanGame, PlaytimePlan } from './types';
+import { laterOfTodayAnd } from '@/utils/todayIso';
 
 /**
  * Real game id per planned game, for games that STILL EXIST. A link whose game
@@ -335,10 +336,7 @@ export function planGameOrder(
 }
 
 /** The batch sheet's competition choice: none, one league, or one tournament (+ series). */
-export type PlanBatchCompetition =
-  | { kind: 'none' }
-  | { kind: 'season'; id: string }
-  | { kind: 'tournament'; id: string; seriesId: string | null };
+export type PlanBatchCompetition = PlanCompetition;
 
 /** The competition a team is bound to, as the batch sheet's starting choice. */
 export function teamDefaultCompetition(team: Team | undefined, tournaments: Tournament[]): PlanBatchCompetition {
@@ -349,6 +347,56 @@ export function teamDefaultCompetition(team: Team | undefined, tournaments: Tour
     return { kind: 'tournament', id: team.boundTournamentId, seriesId: bound?.id ?? series[0]?.id ?? null };
   }
   return { kind: 'none' };
+}
+
+/**
+ * The competition games created from a plan belong to: the plan's own choice
+ * when it has one (and that league / tournament still exists), else - for
+ * plans made before plans had a competition - the team's linked one.
+ */
+export function planCompetition(
+  plan: Pick<PlaytimePlan, 'competition' | 'teamId'>,
+  teams: Team[],
+  seasons: Season[],
+  tournaments: Tournament[],
+): PlanBatchCompetition {
+  const chosen = plan.competition;
+  if (chosen?.kind === 'none') return chosen;
+  if (chosen?.kind === 'season' && seasons.some((se) => se.id === chosen.id)) return chosen;
+  if (chosen?.kind === 'tournament') {
+    const tournament = tournaments.find((tt) => tt.id === chosen.id);
+    if (tournament) {
+      const series = validSeries(tournament);
+      // A series removed from the tournament since: its first level, like a fresh pick.
+      const seriesId = series.some((se) => se.id === chosen.seriesId) ? chosen.seriesId : series[0]?.id ?? null;
+      return { kind: 'tournament', id: chosen.id, seriesId };
+    }
+  }
+  return teamDefaultCompetition(teams.find((tm) => tm.id === plan.teamId), tournaments);
+}
+
+/** The league or tournament a choice points at (undefined for none / a missing one). */
+export function competitionEntity(
+  competition: PlanBatchCompetition,
+  seasons: Season[],
+  tournaments: Tournament[],
+): Season | Tournament | undefined {
+  if (competition.kind === 'season') return seasons.find((se) => se.id === competition.id);
+  if (competition.kind === 'tournament') return tournaments.find((tt) => tt.id === competition.id);
+  return undefined;
+}
+
+/**
+ * The date a new game for this competition starts from - the new-game form's
+ * rule: the competition's start date while it is still ahead, otherwise today.
+ */
+export function competitionDefaultDate(
+  competition: PlanBatchCompetition,
+  seasons: Season[],
+  tournaments: Tournament[],
+  now: Date = new Date(),
+): string {
+  return laterOfTodayAnd(competitionEntity(competition, seasons, tournaments)?.startDate, now);
 }
 
 /** A tournament's series the app can show (level from LEVELS), like the new-game form. */

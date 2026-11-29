@@ -269,18 +269,50 @@ function StatStrip({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Venue name over its street address (or town), behind a pin. */
-function AddressRow({ venue, sub }: { venue?: string; sub?: string }) {
+/**
+ * Venue name over its street address (or town), behind a pin.
+ *
+ * With `href` the whole row opens the venue in the maps app (owner, 2026-11-29:
+ * "launching maps is gone" - a venue that was typed rather than pinned had no
+ * way to a map at all). It is a SEARCH when there is no pin, which is fine for
+ * "show me where": the promise here is "look". Going there is the car button,
+ * which stays pinned-only (see mapsDirectionsUrl). Google's universal Maps URL
+ * in a new tab: on Android (TWA included) the Maps app claims it as an App
+ * Link; elsewhere it opens in the browser. A plain link - no CSP involvement,
+ * nothing sent until the tap.
+ */
+function AddressRow({ venue, sub, href, t }: { venue?: string; sub?: string; href?: string | null; t?: TFunction }) {
   if (!venue && !sub) return null;
-  return (
-    <div className="mt-3 flex items-center gap-3 text-[13px] leading-[1.3] text-ink-2">
-      <HomeIcon name="pin" className="h-5 w-5 text-ink-3" />
+  const body = (
+    <>
+      <HomeIcon name="pin" className="h-5 w-5 flex-shrink-0 text-ink-3" />
       <div className="min-w-0 break-words">
-        {venue && <b className="block text-[15px] font-semibold text-ink">{venue}</b>}
+        {venue && (
+          <b className={`block text-[15px] font-semibold text-ink ${href ? 'underline decoration-ink-3 underline-offset-[3px]' : ''}`}>
+            {venue}
+          </b>
+        )}
         {sub && <span className="block text-ink-3">{sub}</span>}
       </div>
-    </div>
+    </>
   );
+  if (href) {
+    const label = t ? t('gameStatsModal.openInMaps', 'Open in Maps') : undefined;
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={label}
+        aria-label={label ? [label, venue ?? sub].filter(Boolean).join(': ') : undefined}
+        data-testid="venue-map-link"
+        className={`-mx-1 mt-2 flex min-h-11 items-center gap-3 rounded-xl px-1 py-1 text-[13px] leading-[1.3] text-ink-2 transition-opacity hover:opacity-90 ${HOME_FOCUS}`}
+      >
+        {body}
+      </a>
+    );
+  }
+  return <div className="mt-3 flex items-center gap-3 text-[13px] leading-[1.3] text-ink-2">{body}</div>;
 }
 
 /**
@@ -408,7 +440,7 @@ export function ResumeCard({ resume, onResume, locale, t }: {
               <PitchCell pitch={resume.fieldNumber} t={t} />
             </StatStrip>
           )}
-          <AddressRow venue={name} sub={resume.venueAddress ?? resume.venueTown} />
+          <AddressRow venue={name} sub={resume.venueAddress ?? resume.venueTown} href={resume.venueMapUrl} t={t} />
         </>
       ) : (
         /* The opponent gets the full width (a long club name must not wrap
@@ -573,7 +605,7 @@ function NextMatchCard({
           </StatStrip>
         )}
 
-        <AddressRow venue={venueName(game.venue)} sub={game.venueAddress ?? game.venueTown} />
+        <AddressRow venue={venueName(game.venue)} sub={game.venueAddress ?? game.venueTown} href={game.venueMapUrl} t={t} />
 
         <HeroActions
           mapsUrl={game.mapsUrl}
@@ -1377,7 +1409,8 @@ export type BasicCardPlanState = 'loading' | 'none' | 'ready';
  * surface and top line as the full layout's next-match card, then the match,
  * "Suunnitelma valmis · N pelaajaa", ONE primary action - "Aloita ottelu" on game
  * day, "Merkitse poissaolijat" before it - and "Näytä suunnitelma" / "Jaa" for a
- * game made from a plan. No travel row: the basic layout leaves it out.
+ * game made from a plan. The venue (a map link) and the car button for a pinned
+ * venue as on the full card; no departure-time row - the basic layout leaves it out.
  */
 export function BasicNextGameCard({
   game,
@@ -1418,7 +1451,10 @@ export function BasicNextGameCard({
   const [savingDate, setSavingDate] = useState(false);
   const gameDay = !overdue && game.daysAway === 0;
   const countdown = overdue
-    ? t('basicHome.overdueDays', '{{count}} d ago', { count: game.daysOverdue })
+    ? game.daysOverdue === 0
+      // Today, past its kick-off window without kicking off (isFixtureDayOver).
+      ? t('startScreen.dashToday', 'Today')
+      : t('basicHome.overdueDays', '{{count}} d ago', { count: game.daysOverdue })
     : gameDay
       ? t('startScreen.dashToday', 'Today')
       : game.daysAway === 1
@@ -1513,11 +1549,21 @@ export function BasicNextGameCard({
           )}
         </>
       ) : (
-        <div className="mt-4">
-          <button type="button" onClick={onPrimary} className={PRIMARY_BTN} data-testid="basic-primary">
-            {gameDay ? t('basicHome.startMatch', 'Start the match') : t('basicHome.markAbsences', 'Mark who is away')}
-          </button>
-        </div>
+        <>
+          {/* Where, and the way there: the venue opens the map, the car button
+              routes to a pinned venue - as on the full layout's card. Still no
+              departure-time row: that stays a Full-view feature. */}
+          <AddressRow venue={venueName(game.venue)} sub={game.venueAddress ?? game.venueTown} href={game.venueMapUrl} t={t} />
+          <HeroActions
+            mapsUrl={game.mapsUrl}
+            t={t}
+            primary={
+              <button type="button" onClick={onPrimary} className={PRIMARY_BTN} data-testid="basic-primary">
+                {gameDay ? t('basicHome.startMatch', 'Start the match') : t('basicHome.markAbsences', 'Mark who is away')}
+              </button>
+            }
+          />
+        </>
       )}
       {/* The plan pills size to their words (flex-auto) and wrap rather than
           squeeze: two equal halves cut "Näytä suunnitelma" to the pill's edge on

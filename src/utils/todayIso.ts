@@ -34,4 +34,19 @@ export function daysBetween(fromIso: string, toIso: string): number {
   return Math.max(0, Math.round((to - from) / 86400000));
 }
 
+/**
+ * The default date for a match created for a competition: the competition's
+ * start date only while it is still ahead, otherwise today.
+ *
+ * A competition that began in August says nothing about when the match a coach
+ * is creating now will be played, and dating it to August is worse than a
+ * neutral guess: it lands the match in the past, where the app reasonably
+ * concludes it has been played. Shared by the new-game form and "Luo kaikki
+ * pelit", so both start from the same date.
+ */
+export function laterOfTodayAnd(startDate: string | undefined, now: Date = new Date()): string {
+  const today = todayIso(now);
+  return startDate && startDate > today ? startDate : today;
+}
+
 export default todayIso;

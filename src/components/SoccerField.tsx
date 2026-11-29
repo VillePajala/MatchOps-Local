@@ -63,6 +63,12 @@ interface SoccerFieldProps {
   /** Full plan view: one divided pill per position. Drawn on an otherwise
    *  empty field - the caller withholds discs, sideline and opponents. */
   plannedChains?: PlannedChain[];
+  /**
+   * Incoming player id -> the position their next planned change is at. A
+   * waiting sub's tag reads this before its rail slot's label, so it follows
+   * the plan when the coach swaps players (the plan follows the players).
+   */
+  waitingPositions?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -361,11 +367,15 @@ function positionChipFor(
   showPositionLabels: boolean,
   formationSnapPoints: readonly Point[] | undefined,
   translate: (key: string) => string,
+  waitingPositions?: ReadonlyMap<string, string>,
 ): PendingChip | null {
   if (!showPositionLabels || typeof player.relX !== 'number' || typeof player.relY !== 'number') return null;
   if (railSlot) {
+    // The plan's position for this sub wins over the slot it stands in: after
+    // a swap the plan moves on while the disc stays put.
+    const label = waitingPositions?.get(player.id) ?? railSlot.positionLabel;
     return {
-      label: translate(`positions.${railSlot.positionLabel}`),
+      label: translate(`positions.${label}`),
       x: spot.x,
       y: spot.y + spot.r - SIDELINE_CHIP_RISE * scale,
       size: 11,
@@ -1142,6 +1152,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
   formationSnapPoints,
   subSlots,
   plannedChains,
+  waitingPositions,
 }, ref) => {
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1426,7 +1437,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
           comingIn: onRail,
         });
 
-        const chip = positionChipFor(player, spot, onRail ? subSlots?.[spot.railIndex] : undefined, scale, showPositionLabels, formationSnapPoints, t);
+        const chip = positionChipFor(player, spot, onRail ? subSlots?.[spot.railIndex] : undefined, scale, showPositionLabels, formationSnapPoints, t, waitingPositions);
         if (chip) chips.push(chip);
 
         if (showPlayerNames) {
@@ -1485,7 +1496,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     }
 
     return exportCanvas;
-  }, [players, opponents, drawings, tacticalDiscs, tacticalBallPosition, ballImage, isTacticsBoardView, showPlayerNames, showPositionLabels, gameType, formationSnapPoints, subSlots, plannedChains, t]);
+  }, [players, opponents, drawings, tacticalDiscs, tacticalBallPosition, ballImage, isTacticsBoardView, showPlayerNames, showPositionLabels, gameType, formationSnapPoints, subSlots, plannedChains, waitingPositions, t]);
 
   // Expose canvas via ref for export functionality
   useImperativeHandle(ref, () => ({
@@ -1833,7 +1844,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       }
 
       if (showPlayerNames) {
-        const chip = positionChipFor(player, spot, onRail ? subSlots?.[spot.railIndex] : undefined, 1, showPositionLabels, formationSnapPoints, t);
+        const chip = positionChipFor(player, spot, onRail ? subSlots?.[spot.railIndex] : undefined, 1, showPositionLabels, formationSnapPoints, t, waitingPositions);
         if (chip) chips.push(chip);
         // Rail discs are smaller: their names run a size smaller too (~14px),
         // lifted clear of the chip on the disc's lower half.
@@ -1846,7 +1857,7 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
     }
 
     // --- End of draw ---
-  }, [players, opponents, drawings, showPlayerNames, showPositionLabels, isTacticsBoardView, tacticalDiscs, tacticalBallPosition, ballImage, gameType, selectedPlayerForSwapId, draggingPlayerId, subSlots, t, formationSnapPoints, plannedChains, syncChainHits]);
+  }, [players, opponents, drawings, showPlayerNames, showPositionLabels, isTacticsBoardView, tacticalDiscs, tacticalBallPosition, ballImage, gameType, selectedPlayerForSwapId, draggingPlayerId, subSlots, t, formationSnapPoints, plannedChains, waitingPositions, syncChainHits]);
 
   // Add the new ResizeObserver effect
   useEffect(() => {

@@ -1616,6 +1616,48 @@ describe('NewGameSetupModal', () => {
       expect(prefillArg.sourcePlanGameId).toBe('pg1');
     });
 
+    /**
+     * Setup audit: a plan names its own competition, which need not be the
+     * one its team is linked to. "Luo ottelu" uses the plan's - and the
+     * planned game's length still wins over the competition's default.
+     * @critical
+     */
+    test("planSource uses the plan's competition and keeps the planned game's length", async () => {
+      const source = {
+        plan: {
+          ...planFixture,
+          teamId: 'team2',
+          competition: { kind: 'tournament' as const, id: 'tournament1', seriesId: null },
+          games: [{ ...planFixture.games[0], label: 'HJK', numberOfPeriods: 1 as const, periodMinutes: 18 }],
+        },
+        planGameId: 'pg1',
+      };
+      (getPlans as jest.Mock).mockResolvedValueOnce({ plan1: source.plan });
+      render(
+        <ToastProvider>
+          <NewGameSetupModal
+            {...defaultProps}
+            initialPlayerSelection={null}
+            teams={[mockTeamsData[0], { ...mockTeamsData[1], boundSeasonId: 'season1' }]}
+            planSource={source}
+          />
+        </ToastProvider>
+      );
+      await waitFor(() =>
+        expect((screen.getByLabelText('Prefill from plan (optional)') as HTMLSelectElement).value).toBe('plan1'),
+      );
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Create Game/i }));
+      });
+      await waitFor(() => expect(mockOnStart).toHaveBeenCalled());
+      const call = mockOnStart.mock.calls[0];
+      expect(call[10]).toBeNull(); // not the team's league
+      expect(call[11]).toBe('tournament1'); // the plan's tournament
+      expect(call[12]).toBe(1);
+      expect(call[13]).toBe(18);
+      expect(call[20]).toBe('team2');
+    });
+
     test('planSource leaves the opponent empty for a placeholder label', async () => {
       (getPlans as jest.Mock).mockResolvedValueOnce({ plan1: planFixture });
       render(

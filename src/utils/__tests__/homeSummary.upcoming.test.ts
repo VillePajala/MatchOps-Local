@@ -3,7 +3,7 @@
  * recent strip filters unplayed games out, and nothing else looked for them.
  * This is the computation that finally surfaces it.
  */
-import { buildHomeSummary } from '../homeSummary';
+import { buildHomeSummary, isFixtureDayOver, upcomingUntilMinutes, KICKOFF_GRACE_MINUTES } from '../homeSummary';
 import type { AppState, SavedGamesCollection } from '@/types';
 
 const TODAY = '2026-09-17';
@@ -206,5 +206,103 @@ describe('upcoming fixtures from a playing-time plan', () => {
     };
     const s = summary(games);
     expect([s.upcoming?.opponent, ...s.upcomingList.map((u) => u.opponent)]).toEqual(['Early', 'Late']);
+  });
+});
+
+/**
+ * "Upcoming" is date AND kick-off time (owner, 2026-11-29). The clock is
+ * injected as minutes after local midnight, so nothing here depends on when
+ * the suite runs.
+ * @critical
+ */
+describe('a match today: upcoming until its kick-off window has passed', () => {
+  const at = (hh: number, mm = 0) => hh * 60 + mm;
+  // 10:00 kick-off, 2 x 25 min: upcoming until 10:00 + 50 + 30 grace = 11:20.
+  const timed = (over: Partial<AppState> = {}) =>
+    g({ isPlayed: false, gameDate: TODAY, gameTime: '10:00', numberOfPeriods: 2, periodDurationMinutes: 25, ...over });
+  const build = (games: SavedGamesCollection, nowMinutes?: number, startedDecidesPlayed = false) =>
+    buildHomeSummary(games, { today: TODAY, nowMinutes, startedDecidesPlayed });
+
+  it('is the next game on the morning of its day', () => {
+    expect(build({ a: timed() }, at(7, 30)).upcoming?.id).toBe('a');
+  });
+
+  it('stays the next game through kick-off and the grace', () => {
+    expect(build({ a: timed() }, at(11, 19)).upcoming?.id).toBe('a');
+  });
+
+  it('stops being upcoming once kick-off + its length + the grace has passed', () => {
+    expect(build({ a: timed() }, at(11, 20)).upcoming).toBeNull();
+  });
+
+  it('hands the card to the next fixture once today’s window is over', () => {
+    const s = build({ a: timed(), b: g({ isPlayed: false, gameDate: '2026-09-20', opponentName: 'Purppura' }) }, at(18));
+    expect(s.upcoming?.id).toBe('b');
+  });
+
+  it('counts a match with no kick-off time as upcoming for the whole day', () => {
+    expect(build({ a: timed({ gameTime: '' }) }, at(23, 59)).upcoming?.id).toBe('a');
+  });
+
+  it('treats an unreadable time like no time', () => {
+    expect(build({ a: timed({ gameTime: '25:99' }) }, at(23, 59)).upcoming?.id).toBe('a');
+  });
+
+  it('without a clock, keeps the date-only rule (today counts all day)', () => {
+    expect(build({ a: timed() }).upcoming?.id).toBe('a');
+  });
+
+  it('basic layout: a match past its window today becomes the overdue card, 0 days ago', () => {
+    const s = build({ a: timed() }, at(12), true);
+    expect(s.upcoming).toBeNull();
+    expect(s.overdue?.id).toBe('a');
+    expect(s.overdue?.daysOverdue).toBe(0);
+  });
+
+  it('basic layout: before the window ends it is upcoming, not overdue', () => {
+    const s = build({ a: timed() }, at(9), true);
+    expect(s.upcoming?.id).toBe('a');
+    expect(s.overdue).toBeNull();
+  });
+});
+
+describe('upcomingUntilMinutes / isFixtureDayOver', () => {
+  it('adds the regulation length and the grace to kick-off', () => {
+    expect(
+      upcomingUntilMinutes({ gameTime: '18:30', numberOfPeriods: 2, periodDurationMinutes: 30 }),
+    ).toBe(18 * 60 + 30 + 60 + KICKOFF_GRACE_MINUTES);
+  });
+
+  it('is null without a usable time', () => {
+    expect(upcomingUntilMinutes({ gameTime: undefined, numberOfPeriods: 2, periodDurationMinutes: 10 })).toBeNull();
+    expect(upcomingUntilMinutes({ gameTime: 'klo 10', numberOfPeriods: 2, periodDurationMinutes: 10 })).toBeNull();
+  });
+
+  it('a past date is over and a future date is not, whatever the clock says', () => {
+    const base = { gameTime: '10:00', numberOfPeriods: 2 as const, periodDurationMinutes: 10 };
+    expect(isFixtureDayOver({ ...base, gameDate: '2026-09-16' }, TODAY, 0)).toBe(true);
+    expect(isFixtureDayOver({ ...base, gameDate: '2026-09-18' }, TODAY, 1439)).toBe(false);
+  });
+});
+
+describe('venue map link (venueMapUrl)', () => {
+  it('searches the venue as written when it is not pinned', () => {
+    const s = summary({ a: g({ isPlayed: false, gameDate: '2026-09-20', gameLocation: 'Kisapuiston tekonurmi' }) });
+    expect(s.upcoming?.mapsUrl).toBeNull();
+    expect(s.upcoming?.venueMapUrl).toBe(
+      'https://www.google.com/maps/search/?api=1&query=Kisapuiston%20tekonurmi',
+    );
+  });
+
+  it('uses the pin when there is one', () => {
+    const s = summary({
+      a: g({ isPlayed: false, gameDate: '2026-09-20', gameLocation: 'Kisapuisto', locationLat: 61.06, locationLng: 28.19 }),
+    });
+    expect(s.upcoming?.venueMapUrl).toBe('https://www.google.com/maps/search/?api=1&query=61.06,28.19');
+  });
+
+  it('is null without a venue', () => {
+    const s = summary({ a: g({ isPlayed: false, gameDate: '2026-09-20' }) });
+    expect(s.upcoming?.venueMapUrl).toBeNull();
   });
 });

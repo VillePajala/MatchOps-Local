@@ -112,8 +112,10 @@ export function CompetitionCard({ item, kind, record, today, t, language }: {
           {' · '}
           {/* W-D-L reads as "two dash zero dash one" aloud; say it in words. */}
           <span className="sr-only">
-            {t('seasonTournamentModal.recordAria', '{{wins}} wins, {{draws}} draws, {{losses}} losses', {
-              wins: played.wins, draws: played.ties, losses: played.losses,
+            {t('seasonTournamentModal.recordAria', '{{wins}}, {{draws}}, {{losses}}', {
+              wins: t('seasonTournamentModal.recordWins', '{{count}} wins', { count: played.wins }),
+              draws: t('seasonTournamentModal.recordDraws', '{{count}} draws', { count: played.ties }),
+              losses: t('seasonTournamentModal.recordLosses', '{{count}} losses', { count: played.losses }),
             })}
           </span>
           <span aria-hidden="true" className="font-display text-[17px] font-extrabold italic tracking-[0.02em]" data-testid="competition-wdl">
