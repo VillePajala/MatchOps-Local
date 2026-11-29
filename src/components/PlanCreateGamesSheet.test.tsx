@@ -12,7 +12,14 @@ import PlanCreateGamesSheet from './PlanCreateGamesSheet';
 import { searchVenues } from '@/utils/venueSearch';
 import type { KnownVenue } from '@/utils/venueBook';
 import type { PlanGame, PlaytimePlan } from '@/utils/playtimePlanner/types';
-import type { Season, Team } from '@/types';
+import type { Season, Team, Tournament } from '@/types';
+import { todayIso } from '@/utils/todayIso';
+
+/** A date as the folded summary shows it (the sheet formats with the 'en' locale here). */
+const shownDate = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'numeric' });
+};
 
 const interpolate = (template: string, options?: Record<string, unknown>): string =>
   options
@@ -73,9 +80,17 @@ const areena: KnownVenue = {
 
 const renderSheet = (
   games: PlanGame[],
-  extra: { teams?: Team[]; seasons?: Season[]; onSubmit?: jest.Mock } = {},
+  extra: {
+    teams?: Team[];
+    seasons?: Season[];
+    tournaments?: Tournament[];
+    onSubmit?: jest.Mock;
+    plan?: Partial<PlaytimePlan>;
+    knownOpponents?: string[];
+    playedOpponentsByCompetition?: Record<string, string[]>;
+  } = {},
 ) => {
-  const plan = makePlan(games);
+  const plan = { ...makePlan(games), ...extra.plan } as PlaytimePlan;
   const onSubmit = extra.onSubmit ?? jest.fn(async () => ({ created: [], failed: [], skipped: [] }));
   render(
     <PlanCreateGamesSheet
@@ -83,8 +98,10 @@ const renderSheet = (
       games={games}
       teams={extra.teams ?? [team]}
       seasons={extra.seasons ?? []}
-      tournaments={[]}
+      tournaments={extra.tournaments ?? []}
       knownVenues={[areena]}
+      knownOpponents={extra.knownOpponents}
+      playedOpponentsByCompetition={extra.playedOpponentsByCompetition}
       onSubmit={onSubmit}
       onDone={jest.fn()}
       onClose={jest.fn()}
@@ -109,8 +126,9 @@ describe('PlanCreateGamesSheet', () => {
     expect(within(dialog).getByTestId('plan-create-toggle-g3')).toHaveAttribute('aria-expanded', 'false');
     // Only the open game's fields are on screen; the folded ones show a summary.
     expect(within(dialog).getAllByLabelText('Opponent')).toHaveLength(1);
-    expect(within(dialog).getByTestId('plan-create-summary-g2')).toHaveTextContent('Opponent missing · Date missing · Home');
-    expect(within(dialog).getByTestId('plan-create-summary-g3')).toHaveTextContent('PK-35 · Date missing · Home');
+    // Every game starts on today's date (no competition), like the new-game form.
+    expect(within(dialog).getByTestId('plan-create-summary-g2')).toHaveTextContent(`Opponent missing · ${shownDate(todayIso())} · Home`);
+    expect(within(dialog).getByTestId('plan-create-summary-g3')).toHaveTextContent(`PK-35 · ${shownDate(todayIso())} · Home`);
     expect(within(dialog).getByRole('button', { name: 'Create 3 games' })).toBeInTheDocument();
   });
 
@@ -135,7 +153,7 @@ describe('PlanCreateGamesSheet', () => {
     ]);
     expect((within(dialog).getByLabelText('Opponent') as HTMLInputElement).value).toBe('PePo / Valkoinen');
     expect(within(dialog).getByRole('button', { name: 'Home' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(dialog).getByTestId('plan-create-summary-g2')).toHaveTextContent('Ilves · Date missing · Away');
+    expect(within(dialog).getByTestId('plan-create-summary-g2')).toHaveTextContent(`Ilves · ${shownDate(todayIso())} · Away`);
     expect(within(dialog).getByTestId('plan-create-summary-g3')).toHaveTextContent('Opponent missing');
   });
 
@@ -160,15 +178,111 @@ describe('PlanCreateGamesSheet', () => {
 
   it('opens every folded game that has an error when creating fails validation', async () => {
     const { dialog, onSubmit } = renderSheet(threeGames());
+    // A cleared date is an error again.
+    await act(async () => {
+      fireEvent.change(within(dialog).getByLabelText('Date'), { target: { value: '' } });
+    });
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Create 3 games' }));
     });
     expect(onSubmit).not.toHaveBeenCalled();
-    for (const id of ['g1', 'g2', 'g3']) {
-      expect(within(dialog).getByTestId(`plan-create-toggle-${id}`)).toHaveAttribute('aria-expanded', 'true');
-    }
-    expect(within(dialog).getAllByText('Choose the date.')).toHaveLength(3);
+    // g1 (no date) and g2 (no opponent) open; g3 is complete and stays folded.
+    expect(within(dialog).getByTestId('plan-create-toggle-g1')).toHaveAttribute('aria-expanded', 'true');
+    expect(within(dialog).getByTestId('plan-create-toggle-g2')).toHaveAttribute('aria-expanded', 'true');
+    expect(within(dialog).getByTestId('plan-create-toggle-g3')).toHaveAttribute('aria-expanded', 'false');
+    expect(within(dialog).getAllByText('Choose the date.')).toHaveLength(1);
     expect(within(dialog).getByText('Enter the opponent.')).toBeInTheDocument();
+  });
+
+  /** @critical setup audit: the new-game form's default date, and its competition rule */
+  it("starts every game on the competition's future start date and follows a competition change, but never over a typed date", async () => {
+    const cup = { id: 'tn1', name: 'Winter Cup', startDate: '2099-02-28' } as Tournament;
+    const league = { id: 's1', name: 'Liiga', startDate: '2001-08-01' } as Season;
+    const { dialog, onSubmit } = renderSheet(threeGames(), {
+      teams: [{ ...team, boundTournamentId: 'tn1' } as Team],
+      tournaments: [cup],
+      seasons: [league],
+    });
+    expect((within(dialog).getByLabelText('Date') as HTMLInputElement).value).toBe('2099-02-28');
+    expect(within(dialog).getByTestId('plan-create-summary-g3')).toHaveTextContent(shownDate('2099-02-28'));
+
+    // Typed in game 2: that one is the coach's own from now on.
+    await act(async () => {
+      fireEvent.click(within(dialog).getByTestId('plan-create-toggle-g2'));
+    });
+    await act(async () => {
+      fireEvent.change(within(dialog).getAllByLabelText('Date')[1], { target: { value: '2099-03-01' } });
+    });
+    // A league that started long ago: today, never its past start date.
+    await act(async () => {
+      fireEvent.change(within(dialog).getByLabelText('League or tournament'), { target: { value: 'season:s1' } });
+    });
+    expect((within(dialog).getAllByLabelText('Date') as HTMLInputElement[]).map((d) => d.value)).toEqual([
+      todayIso(),
+      '2099-03-01',
+    ]);
+    // Game 3 was filled down from game 2's typed date.
+    expect(within(dialog).getByTestId('plan-create-summary-g3')).toHaveTextContent(shownDate('2099-03-01'));
+
+    await act(async () => {
+      fireEvent.change(within(dialog).getAllByLabelText('Opponent')[1], { target: { value: 'KuPS' } });
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 3 games' }));
+    });
+    expect(onSubmit.mock.calls[0][1].map((r: { gameDate: string }) => r.gameDate)).toEqual([
+      todayIso(),
+      '2099-03-01',
+      '2099-03-01',
+    ]);
+  });
+
+  /** @critical the plan's own competition wins over the team's linked one */
+  it("uses the plan's competition (and its level), not the team's", async () => {
+    const cup = {
+      id: 'tn1',
+      name: 'Winter Cup',
+      series: [
+        { id: 'se1', level: 'Kilpa' },
+        { id: 'se2', level: 'Haaste' },
+      ],
+    } as unknown as Tournament;
+    const league = { id: 's1', name: 'Liiga' } as Season;
+    const { dialog, onSubmit } = renderSheet([planGame('g1', 'HJK')], {
+      teams: [{ ...team, boundSeasonId: 's1' } as Team],
+      seasons: [league],
+      tournaments: [cup],
+      plan: { competition: { kind: 'tournament', id: 'tn1', seriesId: 'se2' } },
+    });
+    expect(within(dialog).getByLabelText('League or tournament')).toHaveValue('tournament:tn1');
+    expect(within(dialog).getByLabelText('Level')).toHaveValue('se2');
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 1 games' }));
+    });
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      teamId: 'team1',
+      seasonId: null,
+      tournamentId: 'tn1',
+      tournamentSeriesId: 'se2',
+      tournamentLevel: 'Haaste',
+    });
+  });
+
+  /** @critical setup audit: the single-game form's opponent chips, in the same order */
+  it("offers the competition's teams first, then every other known opponent, and a tap fills the field", async () => {
+    const league = { id: 's1', name: 'Liiga', opponents: ['Ilves'] } as Season;
+    const { dialog } = renderSheet([planGame('g1', 'Game 1')], {
+      teams: [{ ...team, boundSeasonId: 's1' } as Team],
+      seasons: [league],
+      playedOpponentsByCompetition: { s1: ['KuPS'], other: ['HIFK'] },
+      knownOpponents: ['PK-35', 'KuPS'],
+    });
+    const chips = within(dialog).getByTestId('plan-create-opponent-options-g1');
+    expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['Ilves', 'KuPS', 'PK-35']);
+    await act(async () => {
+      fireEvent.click(within(chips).getByRole('button', { name: 'KuPS' }));
+    });
+    expect((within(dialog).getByLabelText('Opponent') as HTMLInputElement).value).toBe('KuPS');
   });
 
   /** @critical venue: same field as the new-game form, filled down like the date */

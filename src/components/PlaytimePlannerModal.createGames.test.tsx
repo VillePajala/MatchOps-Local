@@ -7,6 +7,7 @@ import React from 'react';
 import '@testing-library/jest-dom';
 import { render, screen, waitFor, fireEvent, act, cleanup, within } from '@testing-library/react';
 import PlaytimePlannerModal from './PlaytimePlannerModal';
+import { todayIso } from '@/utils/todayIso';
 import type { Player } from '@/types';
 
 const interpolate = (template: string, options?: Record<string, unknown>): string =>
@@ -196,15 +197,20 @@ describe('planner: games created from the plan', () => {
     const opponents = within(dialog).getAllByLabelText('Opponent') as HTMLInputElement[];
     expect(opponents.map((i) => i.value)).toEqual(['HJK', '']);
 
-    // Nothing filled: inline errors, nothing created.
+    // Every game starts on the new-game form's default date (no competition:
+    // today), so only the missing opponent stops the batch.
+    expect((within(dialog).getAllByLabelText('Date') as HTMLInputElement[]).map((d) => d.value)).toEqual([
+      todayIso(),
+      todayIso(),
+    ]);
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Create 2 games' }));
     });
     expect(within(dialog).getByText('Enter the opponent.')).toBeInTheDocument();
-    expect(within(dialog).getAllByText('Choose the date.')).toHaveLength(2);
+    expect(within(dialog).queryByText('Choose the date.')).not.toBeInTheDocument();
     expect(mockPersist).not.toHaveBeenCalled();
 
-    // A date typed into the first row fills the empty rows after it.
+    // A date typed into the first row fills the rows after it that nobody typed.
     const dates = within(dialog).getAllByLabelText('Date') as HTMLInputElement[];
     await act(async () => {
       fireEvent.change(dates[0], { target: { value: '2026-12-06' } });
@@ -258,5 +264,67 @@ describe('planner: games created from the plan', () => {
     expect(within(dialog).getByRole('button', { name: 'Create 1 games' })).toBeInTheDocument();
     expect(mockShowToast).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.getByTestId('planner-created-summary')).toHaveTextContent('2/3 games created'));
+  });
+
+  /** @critical setup audit: "Create all games" is on the games view, not only under Settings */
+  it('offers "Create all games" on the Games tab, with the count still to make', async () => {
+    render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+    const row = (await screen.findAllByRole('button', { name: /Saved Cup/ })).find((b) => !b.getAttribute('aria-label'))!;
+    await act(async () => {
+      fireEvent.click(row);
+    });
+    const button = await screen.findByTestId('planner-games-create-all');
+    expect(button).toHaveTextContent('Create all games (2)');
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    const dialog = await screen.findByRole('dialog', { name: 'Create all games' });
+    expect(within(dialog).getByTestId('plan-create-games-count')).toHaveTextContent('2 games will be created');
+  });
+
+  /** @critical the games use the plan's competition, and its opponents are offered */
+  it("creates the games in the plan's competition and offers that competition's opponents", async () => {
+    const { getSeasons } = jest.requireMock('@/utils/seasons') as { getSeasons: jest.Mock };
+    getSeasons.mockResolvedValueOnce([{ id: 's1', name: 'Spring League', opponents: ['Ilves'] }]);
+    const { getPlans, getPlan } = jest.requireMock('@/utils/playtimePlanner/storage') as {
+      getPlans: jest.Mock;
+      getPlan: jest.Mock;
+    };
+    const withCompetition = { ...plan, competition: { kind: 'season', id: 's1' } };
+    getPlans.mockImplementation(async () => ({ cup: withCompetition }));
+    getPlan.mockImplementation(async () => withCompetition);
+    mockGames = { ...mockGames, old_1: { opponentName: 'KuPS', seasonId: 's1' } };
+    try {
+      await openPlanSettings({ onCreateGame: jest.fn() });
+      // The header names the competition.
+      expect(screen.getByTestId('planner-plan-competition')).toHaveTextContent('Spring League');
+      await act(async () => {
+        fireEvent.click(await screen.findByTestId('planner-create-all'));
+      });
+      const dialog = await screen.findByRole('dialog', { name: 'Create all games' });
+      expect(within(dialog).getByLabelText('League or tournament')).toHaveValue('season:s1');
+      await act(async () => {
+        fireEvent.click(within(dialog).getByTestId('plan-create-toggle-g3'));
+      });
+      // The league's own list first, then the teams it has played.
+      await waitFor(() =>
+        expect(
+          within(within(dialog).getByTestId('plan-create-opponent-options-g3'))
+            .getAllByRole('button')
+            .map((b) => b.textContent),
+        ).toEqual(['Ilves', 'KuPS', 'X']),
+      );
+      await act(async () => {
+        fireEvent.click(within(within(dialog).getByTestId('plan-create-opponent-options-g3')).getByRole('button', { name: 'Ilves' }));
+      });
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Create 2 games' }));
+      });
+      await waitFor(() => expect(mockPersist).toHaveBeenCalledTimes(2));
+      expect(mockPersist.mock.calls[1][1]).toMatchObject({ opponentName: 'Ilves', seasonId: 's1', teamId: 'team1' });
+    } finally {
+      getPlans.mockImplementation(async () => ({ cup: plan }));
+      getPlan.mockImplementation(async () => plan);
+    }
   });
 });

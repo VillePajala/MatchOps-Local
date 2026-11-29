@@ -100,6 +100,51 @@ export function knownOpponentPool(
   ].reduce<string[]>((kept, name) => addOpponentToList(kept, name), []);
 }
 
+/**
+ * Opponent names each competition has ALREADY MET, keyed by season or
+ * tournament id, most-used spelling of each. Derived from the games, never
+ * stored: a season's curated list is usually empty, but games record who was
+ * played, so the list grows one fixture at a time.
+ */
+export function playedOpponentsByCompetition(
+  games: ReadonlyArray<{ opponentName?: string | null; seasonId?: string | null; tournamentId?: string | null } | null | undefined>,
+): Record<string, string[]> {
+  // Every occurrence first, ranked after, so the spelling a competition offers
+  // is the one it has used most.
+  const occurrences: Record<string, string[]> = {};
+  for (const game of games) {
+    const name = game?.opponentName ?? '';
+    if (!name.trim()) continue;
+    for (const id of [game?.seasonId, game?.tournamentId]) {
+      if (!id) continue;
+      (occurrences[id] ??= []).push(name);
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(occurrences).map(([id, names]) => [id, preferredSpellings(names)]),
+  );
+}
+
+/**
+ * The opponent chips under a game's opponent field, most likely first: the
+ * competition's own teams (the league's curated list, then the teams it has
+ * played), then every other name the coach has used. The same order in the
+ * new-game form and in "Luo kaikki pelit".
+ */
+export function opponentSuggestions(input: {
+  /** The chosen league's curated `opponents` (none for a tournament). */
+  curated?: readonly string[];
+  /** The teams the chosen competition has already played. */
+  played?: readonly string[];
+  /** Every name the coach has used anywhere (knownOpponentPool). */
+  known?: readonly string[];
+}): string[] {
+  return [...(input.curated ?? []), ...(input.played ?? []), ...(input.known ?? [])].reduce<string[]>(
+    (kept, name) => addOpponentToList(kept, name),
+    [],
+  );
+}
+
 /** What the last blur did to a field, so the coach's second attempt can refuse it. */
 export interface SpellingAdoption {
   /** A spelling the coach kept over the adopted one; never overridden again. */

@@ -105,9 +105,14 @@ import {
 import { setGameSubs } from '@/utils/playtimePlanner/gameSubs';
 import { getAllPlanLinks, deletePlanLinksForPlan, setPlanLink } from '@/utils/playtimePlanner/planLinks';
 import {
+  competitionDefaultDate,
+  competitionEntity,
   createdGameIdsForPlan,
   createGamesFromPlan,
   notCreatedPlanGames,
+  planCompetition,
+  teamDefaultCompetition,
+  validSeries,
   type CreateGamesFromPlanResult,
   type PlanBatchRow,
   type PlanBatchShared,
@@ -130,8 +135,9 @@ import PlanSubsEditor from '@/components/PlanSubsEditor';
 import PlanSubSheet from '@/components/PlanSubSheet';
 import PlayerSelectionSection from '@/components/PlayerSelectionSection';
 import PlanBalanceView from '@/components/PlanBalanceView';
-import type { PlaytimePlan, PlanSub, PlanGame, PlanPlayer } from '@/utils/playtimePlanner/types';
-import type { Player } from '@/types';
+import type { PlaytimePlan, PlanSub, PlanGame, PlanPlayer, PlanCompetition } from '@/utils/playtimePlanner/types';
+import { knownOpponentPool, playedOpponentsByCompetition } from '@/utils/opponentNames';
+import type { AppState, Player } from '@/types';
 import { teamMemberIds, activePlayers } from '@/utils/gamePlayerList';
 
 interface PlaytimePlannerModalProps {
@@ -184,6 +190,25 @@ interface PlaytimePlannerModalProps {
 
 const DEFAULT_FORMATION = '8v8-2-1-2-1-1';
 
+/**
+ * How many games a new plan starts with: a league round is one match, a
+ * tournament day usually three. Editable; only the starting value.
+ */
+const defaultGameCount = (competition: PlanCompetition): number => (competition.kind === 'season' ? 1 : 3);
+
+/** The competition choice as one <select> value ('' = none). */
+const competitionSelectValue = (c: PlanCompetition): string => (c.kind === 'none' ? '' : `${c.kind}:${c.id}`);
+
+/** A <select> value back to a choice; a tournament starts on its first level. */
+const competitionFromSelect = (value: string, tournaments: Tournament[]): PlanCompetition => {
+  if (!value) return { kind: 'none' };
+  const sep = value.indexOf(':');
+  const kind = value.slice(0, sep);
+  const id = value.slice(sep + 1);
+  if (kind === 'season') return { kind: 'season', id };
+  return { kind: 'tournament', id, seriesId: validSeries(tournaments.find((tt) => tt.id === id))[0]?.id ?? null };
+};
+
 /** An editable title (game / plan name): the popup title, drawn as a quiet field
  *  that shows an amber ring while it is being edited. */
 /** `actionsMenuId` values for the two non-row ⋮ menus (row menus use plan ids). */
@@ -226,7 +251,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   onActivePlanChange,
   singlePlanLayer = false,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
@@ -346,6 +371,8 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   const dayReportCloseRef = useRef<(() => boolean) | null>(null);
   /** The venue book for "Create all games" (loaded when the sheet opens). */
   const [createAllVenues, setCreateAllVenues] = useState<KnownVenue[]>([]);
+  /** The saved games, read with the venue book: the opponent chips' source. */
+  const [createAllGameList, setCreateAllGameList] = useState<AppState[]>([]);
   useEffect(() => {
     if (!showCreateAll) return;
     let cancelled = false;
@@ -354,9 +381,12 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         // Same book the new-game form completes from: every venue the coach
         // has used (kept in settings) merged with the matches on hand.
         const [settings, games] = await Promise.all([getAppSettings(user?.id), getSavedGames(user?.id)]);
-        if (!cancelled) setCreateAllVenues(learnVenues(settings.knownVenues, Object.values(games ?? {})).book);
+        if (cancelled) return;
+        const gameList = Object.values(games ?? {});
+        setCreateAllVenues(learnVenues(settings.knownVenues, gameList).book);
+        setCreateAllGameList(gameList);
       } catch (err) {
-        // The venue field still works as plain text without suggestions.
+        // The venue and opponent fields still work as plain text without suggestions.
         logger.warn('[planner] Could not load the venue book (non-fatal)', err);
       }
     })();
@@ -389,20 +419,86 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // Optional team source (Phase 2): teams + their linked competitions seed the
   // roster selection and durations, mirroring new-game setup. '' = no team.
   const [teamId, setTeamId] = useState('');
+  // The competition the plan is for (default: the team's linked one).
+  const [competition, setCompetition] = useState<PlanCompetition>({ kind: 'none' });
+  // The name and the game count follow the team / competition until the coach
+  // types their own.
+  const [nameEdited, setNameEdited] = useState(false);
+  const [countEdited, setCountEdited] = useState(false);
+  // One team only: it is picked for the coach once the teams have loaded.
+  const [autoTeamPending, setAutoTeamPending] = useState(false);
+  // Any edit in the setup form: the one-team preselect must not then arrive
+  // late (teams load after the form shows) and overwrite it.
+  const setupTouchedRef = useRef(false);
   const [teams, setTeams] = useState<Team[]>([]);
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const teamSelectRef = useRef(0); // discards stale async team-roster responses
+  // The new-game form's opponent chips for "Create all games": every name the
+  // coach has used, and the teams each competition has already played.
+  const createAllOpponents = useMemo(
+    () => ({
+      known: knownOpponentPool(seasons, createAllGameList),
+      played: playedOpponentsByCompetition(createAllGameList),
+    }),
+    [seasons, createAllGameList],
+  );
 
   const resetSetupForm = useCallback((players: Player[]) => {
-    setName(t('playtimePlanner.setup.defaultName', 'Tournament plan'));
     setSelectedIds(new Set(players.map((p) => p.id)));
-    setGameCount(5);
+    setGameCount(defaultGameCount({ kind: 'none' }));
     setNumberOfPeriods(2);
     setPeriodMinutes(12);
     setFormationId(DEFAULT_FORMATION);
     setTeamId('');
-  }, [t]);
+    setCompetition({ kind: 'none' });
+    setNameEdited(false);
+    setCountEdited(false);
+    setAutoTeamPending(true);
+    setupTouchedRef.current = false;
+  }, []);
+
+  /**
+   * Choose the plan's competition in the setup form: its game length (like
+   * picking a team did before) and, until the coach has typed one, the number
+   * of games.
+   */
+  const chooseSetupCompetition = useCallback(
+    (next: PlanCompetition) => {
+      setCompetition(next);
+      const comp = competitionEntity(next, seasons, tournaments);
+      if (comp) {
+        setNumberOfPeriods(comp.periodCount && comp.periodCount > 0 ? comp.periodCount : 2);
+        setPeriodMinutes(comp.periodDuration && comp.periodDuration > 0 ? comp.periodDuration : 15);
+      }
+      if (!countEdited) setGameCount(defaultGameCount(next));
+    },
+    [seasons, tournaments, countEdited],
+  );
+
+  /**
+   * The plan's starting name: "<competition> <date>" (or "<team> <date>"), the
+   * date being the one its games would start from - instead of a generic
+   * "Tournament plan" that every plan shared.
+   */
+  const setupDefaultName = useMemo(() => {
+    const comp = competitionEntity(competition, seasons, tournaments);
+    const team = teams.find((tm) => tm.id === teamId);
+    const [y, m, d] = competitionDefaultDate(competition, seasons, tournaments).split('-').map(Number);
+    let date = `${d}.${m}.`;
+    try {
+      date = new Date(y, m - 1, d).toLocaleDateString(i18n?.language || undefined, { day: 'numeric', month: 'numeric' });
+    } catch {
+      // Keep the plain d.m. form.
+    }
+    const base = comp?.name?.trim() || team?.name?.trim();
+    return base
+      ? `${base} ${date}`
+      : t('playtimePlanner.setup.defaultNameDated', 'Plan {{date}}', { date });
+  }, [competition, seasons, tournaments, teams, teamId, i18n?.language, t]);
+  useEffect(() => {
+    if (!nameEdited) setName(setupDefaultName);
+  }, [nameEdited, setupDefaultName]);
 
   // Optional team source: on pick, inherit the team's competition durations and
   // pre-select the matching master-roster players (by name — team-roster ids are a
@@ -417,14 +513,15 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         setSelectedIds(new Set(pickableRoster.map((p) => p.id)));
         setNumberOfPeriods(2);
         setPeriodMinutes(12);
+        setCompetition({ kind: 'none' });
+        if (!countEdited) setGameCount(defaultGameCount({ kind: 'none' }));
         return;
       }
       const team = teams.find((tm) => tm.id === nextTeamId);
-      const comp = team?.boundSeasonId
-        ? seasons.find((s) => s.id === team.boundSeasonId)
-        : team?.boundTournamentId
-          ? tournaments.find((tn) => tn.id === team.boundTournamentId)
-          : undefined;
+      // The team's linked competition is the plan's starting choice; the coach
+      // can pick another one below (a team links to one competition only).
+      const teamCompetition = teamDefaultCompetition(team, tournaments);
+      const comp = competitionEntity(teamCompetition, seasons, tournaments);
       try {
         const teamRoster = await getTeamRoster(nextTeamId, user?.id);
         if (teamSelectRef.current !== requestId) return; // a newer pick superseded this
@@ -433,7 +530,12 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         // failed/slow load never leaves teamId stamped on a stale roster (which would
         // break the "lossless" invariant later prefill relies on).
         setTeamId(nextTeamId);
-        setSelectedIds(new Set(teamMemberIds(teamRoster, pickableRoster)));
+        // A team with no players listed yet (common right after creating it)
+        // would leave nobody selected: keep everyone instead.
+        const members = teamMemberIds(teamRoster, pickableRoster);
+        setSelectedIds(new Set(members.length > 0 ? members : pickableRoster.map((p) => p.id)));
+        setCompetition(teamCompetition);
+        if (!countEdited) setGameCount(defaultGameCount(teamCompetition));
         // Apply durations only after the roster load succeeds, so a failure never
         // leaves a half-applied state (durations changed, selection stale). Always
         // set them from the selected team's competition, or fall back to the planner
@@ -452,8 +554,16 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         showToast(t('playtimePlanner.setup.teamLoadError', "Could not load that team's roster."), 'error');
       }
     },
-    [pickableRoster, teams, seasons, tournaments, user, showToast, t],
+    [pickableRoster, teams, seasons, tournaments, user, showToast, t, countEdited],
   );
+
+  // Exactly one team: preselect it (its players, competition and game length),
+  // once the teams have loaded. The coach can still choose "No team".
+  useEffect(() => {
+    if (!autoTeamPending || view !== 'setup' || teams.length === 0) return;
+    setAutoTeamPending(false);
+    if (teams.length === 1 && !teamId && !setupTouchedRef.current) void applyTeamSelection(teams[0].id);
+  }, [autoTeamPending, view, teams, teamId, applyTeamSelection]);
 
   // Keep a stable handle to resetSetupForm so the load effect does not depend on
   // it (it changes identity with `t`); the effect must only re-run on open/user.
@@ -645,13 +755,14 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         .map((p) => ({ id: p.id, name: p.nickname?.trim() || p.name }));
       if (players.length === 0) return;
       const plan = createPlan({
-        name: name.trim() || t('playtimePlanner.setup.defaultName', 'Tournament plan'),
+        name: name.trim() || setupDefaultName,
         players,
         gameCount,
         formationId,
         numberOfPeriods,
         periodMinutes,
         teamId: teamId || undefined,
+        competition,
         gameLabel: (i) => t('playtimePlanner.overview.gameLabel', 'Game {{n}}', { n: i + 1 }),
       });
       const saved = await savePlan(plan);
@@ -1856,6 +1967,83 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
 
   if (!isOpen) return null;
 
+  /**
+   * The plan's competition: a league or a tournament (+ its level when it has
+   * several). Shared by the new-plan form and the plan's Settings tab. Hidden
+   * while the coach has no competitions at all.
+   */
+  const activeSeasonsList = seasons.filter((se) => !se.archived);
+  const activeTournamentsList = tournaments.filter((tt) => !tt.archived);
+  const renderCompetitionFields = (
+    idPrefix: string,
+    value: PlanCompetition,
+    onChange: (next: PlanCompetition) => void,
+  ) => {
+    if (activeSeasonsList.length === 0 && activeTournamentsList.length === 0) return null;
+    const series = value.kind === 'tournament' ? validSeries(tournaments.find((tt) => tt.id === value.id)) : [];
+    return (
+      <div>
+        <label htmlFor={`${idPrefix}-competition`} className={labelStyle}>
+          {t('playtimePlanner.setup.competitionLabel', 'League or tournament')}
+        </label>
+        <select
+          id={`${idPrefix}-competition`}
+          value={competitionSelectValue(value)}
+          onChange={(e) => onChange(competitionFromSelect(e.target.value, tournaments))}
+          className={selectStyle}
+        >
+          <option value="">{t('playtimePlanner.setup.competitionNone', 'None')}</option>
+          {activeSeasonsList.length > 0 && (
+            <optgroup label={t('playtimePlanner.setup.competitionSeasons', 'Leagues')}>
+              {activeSeasonsList.map((se) => (
+                <option key={se.id} value={`season:${se.id}`}>{se.name}</option>
+              ))}
+            </optgroup>
+          )}
+          {activeTournamentsList.length > 0 && (
+            <optgroup label={t('playtimePlanner.setup.competitionTournaments', 'Tournaments')}>
+              {activeTournamentsList.map((tt) => (
+                <option key={tt.id} value={`tournament:${tt.id}`}>{tt.name}</option>
+              ))}
+            </optgroup>
+          )}
+        </select>
+        {value.kind === 'tournament' && series.length > 1 && (
+          <select
+            aria-label={t('playtimePlanner.setup.seriesLabel', 'Level')}
+            value={value.seriesId ?? ''}
+            onChange={(e) => onChange({ ...value, seriesId: e.target.value || null })}
+            className={`${selectStyle} mt-2`}
+          >
+            {series.map((se) => (
+              <option key={se.id} value={se.id}>
+                {t(`common.level${se.level}` as 'common.levelKilpa', se.level)}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+    );
+  };
+
+  /** "Talviturnaus · Kilpa" under the plan's title: what the plan is for. */
+  const activeCompetition = activePlan ? planCompetition(activePlan, teams, seasons, tournaments) : null;
+  const activeCompetitionLabel = (() => {
+    if (!activeCompetition) return '';
+    const comp = competitionEntity(activeCompetition, seasons, tournaments);
+    if (!comp) return '';
+    const level =
+      activeCompetition.kind === 'tournament' && activeCompetition.seriesId
+        ? validSeries(comp as Tournament).find((se) => se.id === activeCompetition.seriesId)?.level
+        : undefined;
+    return level
+      ? `${comp.name} · ${t(`common.level${level}` as 'common.levelKilpa', level)}`
+      : comp.name;
+  })();
+
+  /** Planned games without a real game yet (the "Luo kaikki pelit" count). */
+  const notCreatedCount = activePlan ? activePlan.games.filter((g) => !linkedGameIds[g.id]).length : 0;
+
   // Games-tab layout toggle (single <-> side by side): a small icon at the END
   // of the game-tab row (round 2, owner - was a floating button over the
   // lineup). Only when the plan has more than one game.
@@ -1955,6 +2143,12 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
             )
           ) : (
             <h2 className={`${titleStyle} leading-tight`}>{t('playtimePlanner.title', 'Match planner')}</h2>
+          )}
+          {/* The competition the plan is for, under its title. */}
+          {activePlan && isPlanTab(view) && activeCompetitionLabel && (
+            <p data-testid="planner-plan-competition" className="mt-0.5 truncate font-ui text-[13px] text-ink-3">
+              {activeCompetitionLabel}
+            </p>
           )}
         </div>
 
@@ -2071,7 +2265,15 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         )}
 
         {view === 'setup' && (
-          <div className="space-y-4">
+          <div
+            className="space-y-4"
+            onChangeCapture={() => {
+              setupTouchedRef.current = true;
+            }}
+            onClickCapture={() => {
+              setupTouchedRef.current = true;
+            }}
+          >
             {pickableRoster.length === 0 ? (
               <div className="text-center py-8">
                 <HiOutlineUsers className="w-12 h-12 mx-auto mb-3 text-ink-3" aria-hidden="true" />
@@ -2088,11 +2290,15 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                 <h3 className={`${sectionLabelStyle} px-1 mb-2.5`}>{t('playtimePlanner.setup.detailsHeading', 'Plan details')}</h3>
                 <div className={`${cardStyle} space-y-4`}>
                 <div>
-                  <label className={labelStyle}>{t('playtimePlanner.setup.nameLabel', 'Plan name')}</label>
+                  <label htmlFor="setup-name" className={labelStyle}>{t('playtimePlanner.setup.nameLabel', 'Plan name')}</label>
                   <input
+                    id="setup-name"
                     type="text"
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(e) => {
+                      setNameEdited(true);
+                      setName(e.target.value);
+                    }}
                     className={inputBaseStyle}
                     placeholder={t('playtimePlanner.setup.namePlaceholder', 'e.g. Sunday tournament')}
                   />
@@ -2100,8 +2306,9 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
 
                 {teams.length > 0 && (
                   <div>
-                    <label className={labelStyle}>{t('playtimePlanner.setup.teamLabel', 'Team (optional)')}</label>
+                    <label htmlFor="setup-team" className={labelStyle}>{t('playtimePlanner.setup.teamLabel', 'Team (optional)')}</label>
                     <select
+                      id="setup-team"
                       value={teamId}
                       onChange={(e) => void applyTeamSelection(e.target.value)}
                       className={selectStyle}
@@ -2115,6 +2322,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                     </select>
                   </div>
                 )}
+                {renderCompetitionFields('setup', competition, chooseSetupCompetition)}
                 </div>
                 </section>
 
@@ -2135,14 +2343,18 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                 <div className={cardStyle}>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className={labelStyle}>{t('playtimePlanner.setup.gamesLabel', 'Number of games')}</label>
+                    <label htmlFor="setup-games" className={labelStyle}>{t('playtimePlanner.setup.gamesLabel', 'Number of games')}</label>
                     <input
+                      id="setup-games"
                       type="number"
                       min={1}
                       max={20}
                       value={gameCount}
                       onFocus={(e) => e.target.select()}
-                      onChange={(e) => setGameCount(Math.max(1, Math.min(20, Math.floor(Number(e.target.value) || 1))))}
+                      onChange={(e) => {
+                        setCountEdited(true);
+                        setGameCount(Math.max(1, Math.min(20, Math.floor(Number(e.target.value) || 1))));
+                      }}
                       className={inputBaseStyle}
                     />
                   </div>
@@ -2511,6 +2723,11 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                       </select>
                     </div>
                   )}
+                  {/* The plan's competition; games created from the plan use it. */}
+                  {activeCompetition &&
+                    renderCompetitionFields('overview', activeCompetition, (next) =>
+                      updateActivePlan((plan) => ({ ...plan, competition: next })),
+                    )}
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <label htmlFor="overview-formation" className={labelStyle}>{t('playtimePlanner.setup.formationLabel', 'Formation')}</label>
@@ -2969,6 +3186,20 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                 </div>
               </>
             )}
+            {/* "Create all games" here too, not only on the Settings tab: the
+                games view is where a finished plan is looked at. */}
+            {notCreatedCount > 0 && (
+              <div className="border-t border-hairline pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateAll(true)}
+                  data-testid="planner-games-create-all"
+                  className={`${secondaryButtonStyle} w-full`}
+                >
+                  {t('planCreateGames.createAllCount', 'Create all games ({{count}})', { count: notCreatedCount })}
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -3040,6 +3271,8 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
           seasons={seasons}
           tournaments={tournaments}
           knownVenues={createAllVenues}
+          knownOpponents={createAllOpponents.known}
+          playedOpponentsByCompetition={createAllOpponents.played}
           onSubmit={handleCreateAllGames}
           onDone={handleCreateAllDone}
           onClose={() => setShowCreateAll(false)}

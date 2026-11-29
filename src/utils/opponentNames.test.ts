@@ -13,6 +13,8 @@ import {
   preferredSpellings,
   listOpponents,
   knownOpponentPool,
+  opponentSuggestions,
+  playedOpponentsByCompetition,
   settleSpelling,
   NO_ADOPTION,
 } from './opponentNames';
@@ -301,3 +303,25 @@ describe('listOpponents - games are the count', () => {
   });
 });
 
+describe('playedOpponentsByCompetition', () => {
+  it('lists the teams each league / tournament has met, most-used spelling of each', () => {
+    const played = playedOpponentsByCompetition([
+      { opponentName: 'IPS', seasonId: 's1' },
+      { opponentName: 'Ips', seasonId: 's1' },
+      { opponentName: 'IPS', seasonId: 's1' },
+      { opponentName: 'KuPS', tournamentId: 'tn1' },
+      { opponentName: '  ', seasonId: 's1' },
+      null,
+    ]);
+    expect(played).toEqual({ s1: ['IPS'], tn1: ['KuPS'] });
+  });
+});
+
+describe('opponentSuggestions', () => {
+  it("puts the competition's teams first, then every other known name, once each", () => {
+    expect(
+      opponentSuggestions({ curated: ['Ilves'], played: ['KuPS', 'ilves'], known: ['PK-35', 'KUPS'] }),
+    ).toEqual(['Ilves', 'KuPS', 'PK-35']);
+    expect(opponentSuggestions({})).toEqual([]);
+  });
+});

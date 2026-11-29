@@ -9,6 +9,8 @@ export interface SetupProgress {
   competition: boolean;
   team: boolean;
   teamLinkedGame: boolean;
+  /** At least one match plan exists (Home's optional plan step). */
+  plan?: boolean;
 }
 
 interface RecommendedSetupCardProps {
