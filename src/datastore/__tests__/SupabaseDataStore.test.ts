@@ -141,9 +141,11 @@ jest.mock('../gameBaseVersions', () => ({
   clearGameBaseVersion: jest.fn().mockResolvedValue(undefined),
   addPendingWrite: jest.fn().mockResolvedValue(undefined),
   isPendingWrite: jest.fn().mockResolvedValue(false),
+  isOwnWrite: jest.fn().mockResolvedValue(false),
+  confirmPendingWrite: jest.fn().mockResolvedValue(undefined),
   clearPendingWrites: jest.fn().mockResolvedValue(undefined),
 }));
-import { getGameBaseVersion, setGameBaseVersion, isPendingWrite, addPendingWrite } from '../gameBaseVersions';
+import { getGameBaseVersion, setGameBaseVersion, isOwnWrite, addPendingWrite, confirmPendingWrite } from '../gameBaseVersions';
 
 // Mock navigator.onLine
 const originalNavigator = global.navigator;
@@ -6246,17 +6248,19 @@ describe('SupabaseDataStore', () => {
         const sent = (mockSupabaseClient.rpc as jest.Mock).mock.calls[0][1].p_game;
         expect(typeof sent.last_write_id).toBe('string');
         expect(addPendingWrite).toHaveBeenCalledWith(expect.any(String), 'game_1', sent.last_write_id);
+        // Only this save's id is confirmed - not every pending id of the game.
+        expect(confirmPendingWrite).toHaveBeenCalledWith(expect.any(String), 'game_1', sent.last_write_id);
       });
 
       it('own earlier save: retried once on the cloud version, and succeeds', async () => {
         (getGameBaseVersion as jest.Mock).mockResolvedValueOnce(4);
         (mockSupabaseClient.rpc as jest.Mock).mockResolvedValueOnce(refusal).mockResolvedValueOnce({ data: 6, error: null });
         mockQueryBuilder.maybeSingle.mockResolvedValueOnce({ data: { version: 5, last_write_id: 'mine' }, error: null });
-        (isPendingWrite as jest.Mock).mockResolvedValueOnce(true);
+        (isOwnWrite as jest.Mock).mockResolvedValueOnce(true);
         await expect(dataStore.saveGame('game_1', mockGameData, { useRecordedBase: true })).resolves.toBeDefined();
         const calls = (mockSupabaseClient.rpc as jest.Mock).mock.calls;
         expect(calls.map((c) => c[1].p_expected_version)).toEqual([4, 5]);
-        expect(isPendingWrite).toHaveBeenCalledWith(expect.any(String), 'game_1', 'mine');
+        expect(isOwnWrite).toHaveBeenCalledWith(expect.any(String), 'game_1', 'mine');
       });
 
       it('a second lost reply in a row is recognised too', async () => {
@@ -6266,7 +6270,7 @@ describe('SupabaseDataStore', () => {
         mockQueryBuilder.maybeSingle
           .mockResolvedValueOnce({ data: { version: 5, last_write_id: 'mine' }, error: null })
           .mockResolvedValueOnce({ data: { version: 6, last_write_id: 'mine' }, error: null });
-        (isPendingWrite as jest.Mock).mockResolvedValueOnce(true).mockResolvedValueOnce(true);
+        (isOwnWrite as jest.Mock).mockResolvedValueOnce(true).mockResolvedValueOnce(true);
         await expect(dataStore.saveGame('game_1', mockGameData, { useRecordedBase: true })).resolves.toBeDefined();
         expect((mockSupabaseClient.rpc as jest.Mock).mock.calls.map((c) => c[1].p_expected_version)).toEqual([4, 5, 6]);
       });
@@ -6293,7 +6297,7 @@ describe('SupabaseDataStore', () => {
         (getGameBaseVersion as jest.Mock).mockResolvedValueOnce(4);
         (mockSupabaseClient.rpc as jest.Mock).mockResolvedValue(refusal);
         mockQueryBuilder.maybeSingle.mockResolvedValueOnce({ data: { version: 5, last_write_id: 'theirs' }, error: null });
-        (isPendingWrite as jest.Mock).mockResolvedValueOnce(false);
+        (isOwnWrite as jest.Mock).mockResolvedValueOnce(false);
         await expect(dataStore.saveGame('game_1', mockGameData, { useRecordedBase: true })).rejects.toThrow(ConflictError);
         expect(mockSupabaseClient.rpc).toHaveBeenCalledTimes(1);
       });

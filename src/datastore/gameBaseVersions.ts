@@ -182,7 +182,59 @@ export async function isPendingWrite(userId: string, gameId: string, writeId: st
   }
 }
 
-/** The game's saves are confirmed up to the current version: forget the list. */
+// Saves this tab sent that the server CONFIRMED, most recent last, per account+game.
+// A save refused because the cloud row was written by one of these is refused over this
+// device's own save, not another device's: e.g. two saves of the same game overlapped
+// on a slow network and the first one landed first. Kept in memory only - such an
+// overlap happens within one session; a lost reply (never confirmed) stays in the
+// stored pending list above.
+const MAX_CONFIRMED_PER_GAME = 20;
+const confirmedInMemory = new Map<string, string[]>();
+
+/**
+ * One save of the game was confirmed by the server: move exactly that write id from the
+ * pending list to this tab's recently confirmed ones. Other pending ids stay - they may
+ * belong to a save still in flight. Never throws.
+ */
+export function confirmPendingWrite(userId: string, gameId: string, writeId: string): Promise<void> {
+  const k = keyOf(userId, gameId);
+  const mem = pendingInMemory.get(k);
+  if (mem) {
+    mem.delete(writeId);
+    if (mem.size === 0) pendingInMemory.delete(k);
+  }
+  const confirmed = (confirmedInMemory.get(k) ?? []).filter((id) => id !== writeId);
+  confirmed.push(writeId);
+  confirmedInMemory.set(k, confirmed.slice(-MAX_CONFIRMED_PER_GAME));
+  return serialised(async () => {
+    try {
+      const all = await readPending(userId);
+      const list = all[gameId];
+      if (!list || !list.includes(writeId)) return;
+      const rest = list.filter((id) => id !== writeId);
+      if (rest.length > 0) all[gameId] = rest;
+      else delete all[gameId];
+      await (await adapterFor(userId)).setItem(PENDING_KEY, JSON.stringify(all));
+    } catch (error) {
+      logger.warn('[gameBaseVersions] Could not record a confirmed save', { gameId, error });
+    }
+  });
+}
+
+/**
+ * Whether this write id is one of this device's own saves of the game: still
+ * unconfirmed, or confirmed recently in this tab. A cloud row last written by one of
+ * them holds this device's own data, so a save refused over it is not a conflict.
+ */
+export async function isOwnWrite(userId: string, gameId: string, writeId: string): Promise<boolean> {
+  if (confirmedInMemory.get(keyOf(userId, gameId))?.includes(writeId)) return true;
+  return isPendingWrite(userId, gameId, writeId);
+}
+
+/**
+ * Forget every unconfirmed save of the game: this device adopted the cloud copy (its
+ * own earlier saves no longer matter).
+ */
 export function clearPendingWrites(userId: string, gameId: string): Promise<void> {
   pendingInMemory.delete(keyOf(userId, gameId));
   return serialised(async () => {

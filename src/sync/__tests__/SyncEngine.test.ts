@@ -556,6 +556,113 @@ describe('SyncEngine', () => {
     });
   });
 
+  /**
+   * The per-operation timeout stops waiting for an execution but cannot stop it (the
+   * cloud request keeps running). Re-dispatching the same entity while it ran sent a
+   * second save of a game with the same expected version; the later one was refused
+   * as another device's save and the newest local edits were replaced (data loss).
+   * @critical
+   * @edge-case
+   */
+  describe('timed-out execution still running', () => {
+    const SYNC_TIMEOUT_MS = 90000;
+
+    function holdNextCall() {
+      let settle!: (outcome: { error?: Error }) => void;
+      const held = new Promise<void>((resolve, reject) => {
+        settle = ({ error }) => (error ? reject(error) : resolve());
+      });
+      mockExecutor.mockImplementationOnce(() => held);
+      return settle;
+    }
+    const callsFor = (entityId: string) =>
+      mockExecutor.mock.calls.filter(([op]) => op.entityId === entityId);
+
+    it('does not run the same entity again until the timed-out attempt settles, then runs the latest data', async () => {
+      const settle = holdNextCall();
+      const id = await queue.enqueue(createTestOperation({
+        entityType: 'game', entityId: 'game_1', data: { awayScore: 1 },
+      }));
+      engine.start();
+      await flushAllAsync();
+      expect(callsFor('game_1')).toHaveLength(1);
+
+      // The timeout fires while the save is still in flight, then several intervals pass.
+      await jest.advanceTimersByTimeAsync(SYNC_TIMEOUT_MS + 1);
+      await flushAllAsync();
+      await jest.advanceTimersByTimeAsync(10_000);
+      await flushAllAsync();
+      expect(callsFor('game_1')).toHaveLength(1); // no second, concurrent save
+      expect((await queue.getById(id))?.status).toBe('pending'); // kept, not lost
+
+      // A newer local edit of the same game arrives meanwhile.
+      await queue.enqueue(createTestOperation({
+        entityType: 'game', entityId: 'game_1', data: { awayScore: 2 }, timestamp: Date.now() + 1,
+      }));
+      engine.nudge();
+      await flushAllAsync();
+      expect(callsFor('game_1')).toHaveLength(1);
+
+      // Other entities are not held up.
+      await queue.enqueue(createTestOperation({ entityId: 'player_9' }));
+      engine.nudge();
+      await flushAllAsync();
+      expect(callsFor('player_9')).toHaveLength(1);
+
+      // The first attempt finishes: the game is sent again, with the latest local data.
+      settle({});
+      await flushAllAsync();
+      const gameCalls = callsFor('game_1');
+      expect(gameCalls.length).toBeGreaterThanOrEqual(2);
+      expect(gameCalls[gameCalls.length - 1][0].data).toEqual({ awayScore: 2 });
+      expect((await queue.getStats()).total).toBe(0);
+    });
+
+    it('resumes the entity when the timed-out attempt fails, too', async () => {
+      const settle = holdNextCall();
+      await queue.enqueue(createTestOperation({ entityType: 'game', entityId: 'game_2' }));
+      engine.start();
+      await flushAllAsync();
+      await jest.advanceTimersByTimeAsync(SYNC_TIMEOUT_MS + 1);
+      await flushAllAsync();
+      expect(callsFor('game_2')).toHaveLength(1);
+
+      settle({ error: new Error('Network request failed') });
+      await flushAllAsync();
+      // (an aborted operation waits the queue's 2 s minimum retry delay)
+      await jest.advanceTimersByTimeAsync(3000);
+      await flushAllAsync();
+      expect(callsFor('game_2')).toHaveLength(2);
+      expect((await queue.getStats()).total).toBe(0);
+    });
+
+    it('stops deferring after 5 minutes if the attempt never settles', async () => {
+      holdNextCall(); // never settled
+      await queue.enqueue(createTestOperation({ entityType: 'game', entityId: 'game_3' }));
+      engine.start();
+      await flushAllAsync();
+      await jest.advanceTimersByTimeAsync(SYNC_TIMEOUT_MS + 1);
+      await flushAllAsync();
+      expect(callsFor('game_3')).toHaveLength(1);
+
+      await jest.advanceTimersByTimeAsync(5 * 60 * 1000 + 2000);
+      await flushAllAsync();
+      expect(callsFor('game_3')).toHaveLength(2);
+    });
+
+    it('a normal (non-timeout) failure does not hold the entity back', async () => {
+      mockExecutor.mockRejectedValueOnce(new Error('Invalid game data'));
+      await queue.enqueue(createTestOperation({ entityType: 'game', entityId: 'game_4' }));
+      engine.start();
+      await flushAllAsync();
+      expect(callsFor('game_4')).toHaveLength(1);
+      // Retried after its normal backoff, not deferred.
+      await jest.advanceTimersByTimeAsync(2000);
+      await flushAllAsync();
+      expect(callsFor('game_4')).toHaveLength(2);
+    });
+  });
+
   describe('waitForIdle', () => {
     it('resolves true immediately when the engine is idle (nothing syncing)', async () => {
       await expect(engine.waitForIdle()).resolves.toBe(true);

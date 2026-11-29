@@ -99,7 +99,7 @@ import logger from '@/utils/logger';
 import { isNetworkLikeMessage } from '@/utils/transientErrors';
 import {
   getGameBaseVersion, setGameBaseVersion, clearGameBaseVersion,
-  addPendingWrite, isPendingWrite, clearPendingWrites,
+  addPendingWrite, isOwnWrite, confirmPendingWrite, clearPendingWrites,
 } from './gameBaseVersions';
 import { getUserStorageAdapter } from '@/utils/storage';
 import * as Sentry from '@sentry/nextjs';
@@ -191,6 +191,34 @@ interface GameTableSetRow {
   events: GameEventRow[];
   assessments: PlayerAssessmentRow[];
   tacticalData: GameTacticalDataRow | null;
+}
+
+/**
+ * Cloud saves of each game, one at a time (module-wide, so every store instance in the
+ * tab shares it).
+ *
+ * Why: the sync engine gives up waiting for an operation after its timeout, but the
+ * save itself keeps running (a weak signal can keep it in retries for ~2 minutes), and
+ * the engine then sent the same game again. Both saves carried the same expected
+ * version; the first landed, the second was refused, and the refusal was handled as
+ * another device's save - the cloud copy (the older first save) replaced the newer
+ * local edits.
+ *
+ * Each save of a game waits for the previous one to settle (success OR failure - a
+ * failed save never blocks the next), so the next one reads the base version the
+ * previous one recorded. Saves of different games are not affected.
+ */
+const gameSaveChains = new Map<string, Promise<void>>();
+
+function runExclusiveGameSave<T>(gameId: string, save: () => Promise<T>): Promise<T> {
+  const previous = gameSaveChains.get(gameId) ?? Promise.resolve();
+  const run = previous.then(save);
+  const settled = run.then(() => undefined, () => undefined);
+  gameSaveChains.set(gameId, settled);
+  void settled.then(() => {
+    if (gameSaveChains.get(gameId) === settled) gameSaveChains.delete(gameId);
+  });
+  return run;
 }
 
 /**
@@ -3873,6 +3901,15 @@ export class SupabaseDataStore implements DataStore {
    * @see supabase/migrations/001_rpc_functions.sql
    */
   async saveGame(id: string, game: AppState, options: { useRecordedBase?: boolean } = {}): Promise<AppState> {
+    // At most one cloud save per game at a time: a second save of the same game waits
+    // until the first has finished (success or failure), then reads the base version
+    // the first one left. Two overlapping saves sent the same expected version, and the
+    // later one was refused as if another device had saved (data loss, see
+    // runExclusiveGameSave).
+    return runExclusiveGameSave(id, () => this.saveGameExclusive(id, game, options));
+  }
+
+  private async saveGameExclusive(id: string, game: AppState, options: { useRecordedBase?: boolean }): Promise<AppState> {
     const saveStartTime = Date.now();
     logger.info('[SupabaseDataStore] saveGame START', { gameId: id.slice(0, 20) });
 
@@ -4011,7 +4048,7 @@ export class SupabaseDataStore implements DataStore {
       }
       const cloudRow = row as { version?: number; last_write_id?: string | null } | null;
       if (!(cloudRow && typeof cloudRow.version === 'number' && cloudRow.last_write_id
-        && await isPendingWrite(userId, id, cloudRow.last_write_id))) {
+        && await isOwnWrite(userId, id, cloudRow.last_write_id))) {
         break; // another device's save (or unknown writer): a real conflict
       }
       logger.info('[SupabaseDataStore] Refused save: the cloud holds this device\'s own earlier save - retrying on it', { gameId: id });
@@ -4117,10 +4154,11 @@ export class SupabaseDataStore implements DataStore {
     // Update version cache with new version returned from RPC (Issue #330)
     if (typeof newVersion === 'number') {
       this.gameVersionCache.set(id, newVersion);
-      // This device's copy is now based on exactly the version it just wrote, and every
-      // earlier save of it is confirmed (review 3.7).
+      // This device's copy is now based on exactly the version it just wrote (review
+      // 3.7). Only THIS save's write id is confirmed: clearing every pending id of the
+      // game made a save still in flight look like another device's once refused.
       await setGameBaseVersion(userId, id, newVersion, { exact: true });
-      await clearPendingWrites(userId, id);
+      await confirmPendingWrite(userId, id, writeId);
     } else {
       // This should never happen - RPC always returns BIGINT version on success.
       // Possible causes: RPC signature mismatch, null from DB trigger bug, or type coercion issue.
