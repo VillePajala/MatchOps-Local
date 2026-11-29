@@ -8,6 +8,11 @@
     },
     {
       "date": "2026-11-29",
+      "en": ["Adding players: \"Add next\" saves and keeps the form open for the next player.", "Small fixes and improvements."],
+      "fi": ["Pelaajien lisäys: \"Lisää seuraava\" tallentaa ja pitää lomakkeen auki seuraavalle pelaajalle.", "Pieniä korjauksia ja parannuksia."]
+    },
+    {
+      "date": "2026-11-29",
       "en": ["Venue on a map: tap the next game's venue to open it in Maps.", "Next game: a game today stays next until its kick-off has passed."],
       "fi": ["Pelipaikka kartalla: napauta seuraavan pelin paikkaa, niin se aukeaa karttaan.", "Seuraava peli: tämän päivän peli pysyy seuraavana, kunnes aloitusaika on mennyt."]
     },

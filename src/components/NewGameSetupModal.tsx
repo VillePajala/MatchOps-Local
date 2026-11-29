@@ -1707,7 +1707,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                             <div className="mt-2">
                               <label htmlFor="tournamentLevelInput" className={labelStyle}>
                                 {hasSeries
-                                  ? t('newGameSetupModal.seriesLabel', 'Series')
+                                  ? t('newGameSetupModal.seriesLabel', 'Level')
                                   : t('newGameSetupModal.levelLabel', 'Level')}
                               </label>
                               {hasSeries ? (

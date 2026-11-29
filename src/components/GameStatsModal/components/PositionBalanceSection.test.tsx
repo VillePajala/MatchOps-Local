@@ -39,6 +39,24 @@ describe('PositionBalanceSection', () => {
     expect(within(noahRow).queryByTitle('Narrow')).not.toBeInTheDocument();
   });
 
+  /**
+   * Regression: the competition report listed positions (from the starting
+   * pitch positions) while this table said none were recorded.
+   * @edge-case
+   */
+  it('counts starting pitch positions for games with no recorded positions, like the report', () => {
+    const pitchOnly = {
+      playerPositions: {},
+      selectedPlayerIds: ['p1'],
+      playersOnField: [{ id: 'p1', name: 'Emma', relX: 0.5, relY: 0.1 }],
+    } as unknown as Parameters<typeof PositionBalanceSection>[0]['games'][number];
+    render(<PositionBalanceSection games={[pitchOnly]} players={players} />);
+    expect(screen.queryByText(/No positions recorded/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Positions' }));
+    expect(screen.getByText('ST')).toBeInTheDocument();
+    expect(within(screen.getByText('Emma').closest('tr')!).getByText('1')).toBeInTheDocument();
+  });
+
   it('shows a games-covered caption', () => {
     render(<PositionBalanceSection games={games} players={players} />);
     // 3 games, all with positions -> 3/3 (interpolated by real i18n; mock keeps the raw key text).

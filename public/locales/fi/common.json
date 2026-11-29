@@ -1178,7 +1178,7 @@
     "periodOptionTwo": "2",
     "friendlyHint": "Ei näy kilpailutilastoissa",
     "saveGameFailed": "Uuden ottelun tallennus epäonnistui. Yritä uudelleen.",
-    "seriesLabel": "Sarja"
+    "seriesLabel": "Taso"
   },
   "startScreen": {
     "tagline": "Suunnittele · Kirjaa · Oivalla",
@@ -1384,7 +1384,13 @@
     "itemActions": "Toiminnot: {{name}}",
     "recordGames_one": "{{count}} ottelu",
     "recordGames_other": "{{count}} ottelua",
-    "recordAria": "{{wins}} voittoa, {{draws}} tasapeliä, {{losses}} tappiota",
+    "recordWins_one": "{{count}} voitto",
+    "recordWins_other": "{{count}} voittoa",
+    "recordDraws_one": "{{count}} tasapeli",
+    "recordDraws_other": "{{count}} tasapeliä",
+    "recordLosses_one": "{{count}} tappio",
+    "recordLosses_other": "{{count}} tappiota",
+    "recordAria": "{{wins}}, {{draws}}, {{losses}}",
     "goalDifference": "maaliero",
     "startsToday": "Alkaa tänään",
     "startsTomorrow": "Alkaa huomenna",
@@ -1417,6 +1423,8 @@
     "inheritedFromAssociation": "peritty sidonnasta"
   },
   "playerDetailsModal": {
+    "addNext": "Lisää seuraava",
+    "addedStatus": "Lisätty: {{name}}",
     "createTitle": "Lisää pelaaja",
     "editTitle": "Pelaajan tiedot",
     "nameLabel": "Pelaajan nimi",

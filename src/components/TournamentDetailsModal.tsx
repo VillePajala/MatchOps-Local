@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useId } from 'react';
-import { CollapsibleModalHeader, ModalStickyPrimary, ModalSwitch, modalContainerStyle, cardStyle, labelStyle, inputBaseStyle, selectStyle, textareaStyle, inputErrorStyle, segmentTrackStyle, segmentStyle, segmentSelectedStyle, warningBoxStyle, errorBoxStyle, infoBoxStyle, linkStyle } from '@/styles/modalStyles';
+import { CollapsibleModalHeader, ModalStickyPrimary, ModalSwitch, modalContainerStyle, cardStyle, labelStyle, inputBaseStyle, selectStyle, textareaStyle, inputErrorStyle, segmentTrackStyle, segmentStyle, segmentSelectedStyle, errorBoxStyle, infoBoxStyle } from '@/styles/modalStyles';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { useTranslation } from 'react-i18next';
 import { Tournament, Player, TournamentSeries, GameType, Gender } from '@/types';
@@ -15,7 +15,7 @@ import TournamentSeriesManager, { type SeriesUsage } from './TournamentSeriesMan
 import { getSavedGames } from '@/utils/savedGames';
 import { getDataStore } from '@/datastore/factory';
 import { getClubSeasonForDate } from '@/utils/clubSeason';
-import { HiExclamationTriangle, HiOutlineDocumentText } from 'react-icons/hi2';
+import { HiOutlineDocumentText } from 'react-icons/hi2';
 import { MODAL_BACKDROP, Z_LAYER, secondaryButtonStyle } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 
@@ -29,7 +29,6 @@ interface TournamentDetailsModalProps {
   masterRoster: Player[];
   addTournamentMutation?: UseMutationResult<Tournament | null, Error, Partial<Tournament> & { name: string }, unknown>;
   updateTournamentMutation?: UseMutationResult<Tournament | null, Error, Tournament, unknown>;
-  onOpenSettings?: () => void;
   /** Opens this competition's report (offered once it has a played game). */
   onOpenReport?: () => void;
   /** The report is open above this sheet: Escape and back belong to it. */
@@ -44,7 +43,6 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
   masterRoster,
   addTournamentMutation,
   updateTournamentMutation,
-  onOpenSettings,
   onOpenReport,
   reportOpen = false,
 }) => {
@@ -323,34 +321,10 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
           )}
           <div className={cardStyle}>
             <div className="space-y-5">
-              {/* Season Dates Not Configured Warning */}
-              {settings && !settings.hasConfiguredSeasonDates && (
-                <div className={warningBoxStyle}>
-                  <div className="flex items-start gap-2">
-                    <HiExclamationTriangle className="w-5 h-5 text-action flex-shrink-0 mt-0.5" aria-hidden="true" />
-                    <div className="flex-1">
-                      <p className="font-ui text-ink text-sm font-medium">
-                        {t('tournamentDetailsModal.seasonDatesNotConfigured', 'Season dates not configured')}
-                      </p>
-                      <p className="font-ui text-ink-2 text-sm mt-1">
-                        {t('tournamentDetailsModal.configureInSettings', 'Configure in Settings to calculate club seasons correctly.')}
-                      </p>
-                      {onOpenSettings && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onOpenSettings();
-                          }}
-                          className={`${linkStyle} mt-2 inline-flex min-h-11 items-center text-sm`}
-                        >
-                          {t('common.openSettings', 'Open Settings')}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
+              {/* No "season dates not configured" warning: the club season always
+                  resolves (stored dates, else DEFAULT_CLUB_SEASON_START_DATE - both
+                  datastores fill the default in), so a competition form can never
+                  be missing one. */}
 
               {/* Error Message */}
               {errorMessage && (

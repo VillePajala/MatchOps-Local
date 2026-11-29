@@ -58,7 +58,6 @@ interface SeasonTournamentManagementModalProps {
     deleteSeasonMutation: UseMutationResult<boolean, Error, string, unknown>;
     updateTournamentMutation: UseMutationResult<Tournament | null, Error, Tournament, unknown>;
     deleteTournamentMutation: UseMutationResult<boolean, Error, string, unknown>;
-    onOpenSettings?: () => void;
     /** Opened from a Home card: that league / tournament's sheet opens at once. */
     openItemId?: string;
     /** Opened from Home's "Lisää sarja / turnaus": the add sheet opens at once. */
@@ -70,7 +69,6 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
     addSeasonMutation, addTournamentMutation,
     updateSeasonMutation, deleteSeasonMutation,
     updateTournamentMutation, deleteTournamentMutation,
-    onOpenSettings,
     openItemId,
     openCreate = false,
 }) => {
@@ -597,7 +595,6 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
         onClose={() => closeSheet(() => setCreateSeasonModalOpen(false))}
         mode="create"
         addSeasonMutation={addSeasonMutation}
-        onOpenSettings={onOpenSettings}
       />
 
       {/* Season Edit Modal */}
@@ -607,7 +604,6 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
         mode="edit"
         season={seasons.find(s => s.id === selectedSeasonId) || null}
         updateSeasonMutation={updateSeasonMutation}
-        onOpenSettings={onOpenSettings}
         onOpenReport={(() => {
           const item = seasons.find((d) => d.id === selectedSeasonId);
           return item && (playedCounts[item.id] ?? 0) > 0 ? () => void handleOpenReport(item) : undefined;
@@ -622,7 +618,6 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
         mode="create"
         masterRoster={masterRoster}
         addTournamentMutation={addTournamentMutation}
-        onOpenSettings={onOpenSettings}
       />
 
       {/* Tournament Edit Modal */}
@@ -633,7 +628,6 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
         tournament={tournaments.find(t => t.id === selectedTournamentId) || null}
         masterRoster={masterRoster}
         updateTournamentMutation={updateTournamentMutation}
-        onOpenSettings={onOpenSettings}
         onOpenReport={(() => {
           const item = tournaments.find((d) => d.id === selectedTournamentId);
           return item && (playedCounts[item.id] ?? 0) > 0 ? () => void handleOpenReport(item) : undefined;
