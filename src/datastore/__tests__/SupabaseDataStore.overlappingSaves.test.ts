@@ -22,6 +22,7 @@ import { SupabaseDataStore, GAME_WRITE_WAIT_CAP_MS } from '../SupabaseDataStore'
 import logger from '@/utils/logger';
 import { ConflictError, NetworkError } from '@/interfaces/DataStoreErrors';
 import { setGameBaseVersion, getGameBaseVersion } from '../gameBaseVersions';
+import { withRetry, throwIfTransient } from '@/datastore/supabase/retry';
 
 const mem = new Map<string, string>();
 const adapter = {
@@ -95,7 +96,12 @@ qb.maybeSingle = jest.fn(async () => {
 
 const client = {
   from: jest.fn((table: string) => { lastTable = table; return qb; }),
-  rpc: jest.fn((_fn: string, params: SaveParams) => new Promise((resolve) => {
+  rpc: jest.fn((fn: string, params: SaveParams) => new Promise((resolve) => {
+    if (fn === 'clear_all_user_data') {
+      rows.clear();
+      resolve({ data: null, error: null });
+      return;
+    }
     held.push({
       params,
       release: (outcome) => {
@@ -154,6 +160,7 @@ describe('SupabaseDataStore: overlapping saves of the same game (one device)', (
   beforeEach(async () => {
     held.length = 0;
     deletes.length = 0;
+    (client.rpc as jest.Mock).mockClear();
     // Module state (base versions, write ids, save lock) is keyed by game: a fresh game per test.
     gameId = `g${++n}`;
     rows.set(gameId, { version: 5, last_write_id: 'earlier-save', awayScore: 0 });
@@ -356,6 +363,102 @@ describe('SupabaseDataStore: overlapping saves of the same game (one device)', (
     held[0].release();
     await expect(c).resolves.toBeDefined();
     expect(rows.get(gameId)).toMatchObject({ version: 1, awayScore: 3 });
+  });
+
+  /** A delete stalled past the wait cap is abandoned like a save: it must not remove the newer game. */
+  it('a delete stuck before sending, abandoned after the wait cap, never deletes the newer game', async () => {
+    jest.useFakeTimers();
+    const { stuck, unblock } = await storeStuckBeforeSending();
+    try {
+      const d = stuck.deleteGame(gameId).catch((e) => e);
+      const b = store.saveGame(gameId, game(2), { useRecordedBase: true });
+      await flush();
+      await jest.advanceTimersByTimeAsync(GAME_WRITE_WAIT_CAP_MS);
+      await waitHeld(1);
+      held[0].release();
+      await expect(b).resolves.toBeDefined();
+
+      unblock(); // the delete wakes up after the newer save landed
+      expect(await d).toBeInstanceOf(NetworkError);
+      await flush();
+      expect(deletes.filter((x) => x.table === 'games')).toHaveLength(0);
+      expect(rows.get(gameId)).toMatchObject({ version: 6, awayScore: 2 });
+    } finally {
+      await stuck.close();
+      jest.useRealTimers();
+    }
+  });
+
+  /**
+   * Clear-all: a save already running (stuck before sending) and one waiting for its
+   * turn must not re-create the game after the clear. No wait cap involved.
+   * @critical
+   */
+  it('clearing all data ends running and waiting game saves: nothing is re-created', async () => {
+    const { stuck, unblock } = await storeStuckBeforeSending();
+    try {
+      const a = stuck.saveGame(gameId, game(1), { useRecordedBase: true }).catch((e) => e);
+      const b = store.saveGame(gameId, game(2), { useRecordedBase: true }).catch((e) => e);
+      await flush();
+      await store.clearAllUserData();
+      expect(rows.has(gameId)).toBe(false);
+
+      unblock();
+      expect(await a).toBeInstanceOf(NetworkError);
+      expect(await b).toBeInstanceOf(NetworkError); // was waiting behind A
+      await flush();
+      expect(held).toHaveLength(0);
+      expect(rows.has(gameId)).toBe(false);
+
+      // A save made after the clear is sent normally.
+      const c = store.saveGame(gameId, game(3), { useRecordedBase: true });
+      await waitHeld(1);
+      held[0].release();
+      await expect(c).resolves.toBeDefined();
+      expect(rows.get(gameId)).toMatchObject({ awayScore: 3 });
+    } finally {
+      await stuck.close();
+    }
+  });
+
+  it('closing the store (sign-out) ends a game save still running: it never sends', async () => {
+    const { stuck, unblock } = await storeStuckBeforeSending();
+    const a = stuck.saveGame(gameId, game(1), { useRecordedBase: true }).catch((e) => e);
+    await flush();
+    await stuck.close();
+    unblock();
+    expect(await a).toBeInstanceOf(Error); // closed store / turn ended - either way not sent
+    await flush();
+    expect(held).toHaveLength(0);
+    expect(rows.get(gameId)).toMatchObject({ version: 5, awayScore: 0 });
+  });
+
+  /** The turn is checked before EVERY attempt of the real retry wrapper, not just the first. */
+  it('with real retries: a save in backoff after a transient failure does not send again once its turn ended', async () => {
+    const actual = jest.requireActual('@/datastore/supabase/retry');
+    (withRetry as jest.Mock).mockImplementation(actual.withRetry);
+    (throwIfTransient as jest.Mock).mockImplementation(actual.throwIfTransient);
+    jest.useFakeTimers();
+    try {
+      const a = store.saveGame(gameId, game(1), { useRecordedBase: true }).catch((e) => e);
+      await waitHeld(1);
+      held[0].release({ error: { code: 'PGRST000', message: 'fetch failed' } }); // transient: backoff
+      await flush();
+      const clear = store.clearAllUserData(); // ends the turn during the backoff
+      await jest.advanceTimersByTimeAsync(60_000);
+      await clear;
+
+      const outcome = await a;
+      expect(outcome).toBeInstanceOf(NetworkError);
+      expect(String(outcome)).toContain('superseded'); // stopped by the turn check, not by running out of retries
+      const saveCalls = (client.rpc as jest.Mock).mock.calls.filter(([fn]) => fn === 'save_game_with_relations');
+      expect(saveCalls).toHaveLength(1); // the retry never went out
+      expect(rows.has(gameId)).toBe(false);
+    } finally {
+      jest.useRealTimers();
+      (withRetry as jest.Mock).mockImplementation(async (fn: () => Promise<unknown>) => fn());
+      (throwIfTransient as jest.Mock).mockImplementation((r: unknown) => r);
+    }
   });
 
   it('saves of different games are not held up by each other', async () => {

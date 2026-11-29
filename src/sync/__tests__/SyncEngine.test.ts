@@ -650,6 +650,41 @@ describe('SyncEngine', () => {
       expect(callsFor('game_3')).toHaveLength(2);
     });
 
+    /** The "operations queued during processing" re-check must not count a deferred op, or the engine re-runs the queue in a tight loop. */
+    it('a deferred operation does not make the engine re-run the queue in a loop', async () => {
+      holdNextCall(); // never settles during this test
+      await queue.enqueue(createTestOperation({ entityType: 'game', entityId: 'game_5' }));
+      engine.start();
+      await flushAllAsync();
+      await jest.advanceTimersByTimeAsync(SYNC_TIMEOUT_MS + 1);
+      await jest.advanceTimersByTimeAsync(3000); // past the 2 s retry delay: the op is ready again, but deferred
+      await flushAllAsync();
+
+      const getPending = jest.spyOn(queue, 'getPending');
+      // Promise turns only - no time passes, so the 1 s interval cannot fire.
+      await flushAllAsync(300);
+      expect(getPending.mock.calls.length).toBeLessThanOrEqual(2);
+      expect(callsFor('game_5')).toHaveLength(1);
+      getPending.mockRestore();
+    });
+
+    it('stop() forgets attempts still running: after a restart the entity is sent again', async () => {
+      holdNextCall(); // never settles
+      await queue.enqueue(createTestOperation({ entityType: 'game', entityId: 'game_6' }));
+      engine.start();
+      await flushAllAsync();
+      await jest.advanceTimersByTimeAsync(SYNC_TIMEOUT_MS + 1);
+      await flushAllAsync();
+      expect(callsFor('game_6')).toHaveLength(1);
+
+      engine.stop();
+      engine.start();
+      await jest.advanceTimersByTimeAsync(3000);
+      await flushAllAsync();
+      // Not deferred any more (the data store's per-game write lock covers what is still in flight).
+      expect(callsFor('game_6')).toHaveLength(2);
+    });
+
     it('a normal (non-timeout) failure does not hold the entity back', async () => {
       mockExecutor.mockRejectedValueOnce(new Error('Invalid game data'));
       await queue.enqueue(createTestOperation({ entityType: 'game', entityId: 'game_4' }));
