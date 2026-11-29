@@ -172,7 +172,7 @@ export default function Home() {
   const publishHomeSummaries = useCallback((args: Parameters<typeof buildHomeSummary>) => {
     setHomeSummary(buildHomeSummary(args[0], { ...args[1], teamFilter: 'all' }));
     setHomeStatsSummary(buildHomeSummary(...args));
-    setLayoutNoticeFactsState(layoutNoticeFacts(args[0], args[1].today, DEFAULT_GAME_ID));
+    setLayoutNoticeFactsState(layoutNoticeFacts(args[0], args[1].today, DEFAULT_GAME_ID, args[1].nowMinutes));
   }, []);
   /**
    * Which team Home is about. Kept here because it decides what the dashboard
@@ -565,7 +565,10 @@ export default function Home() {
       // team records are enriched a beat later from the fire-and-forget entity
       // fetch below. Recomputed on every Home re-entry via the checkAppState re-run.
       let homeSettings: Awaited<ReturnType<typeof getAppSettings>> | null = null;
-      const today = todayIso();
+      // One clock read for both, so the date and the time of day agree.
+      const now = new Date();
+      const today = todayIso(now);
+      const nowMinutes = now.getHours() * 60 + now.getMinutes();
       try {
         homeSettings = await getAppSettings(userId);
         // Seed the shared settings query with what was just read, so Home's
@@ -575,6 +578,9 @@ export default function Home() {
         setAccountWizardSeen(hasSeenSetupWizard(homeSettings.onboardingMilestones));
         const firstArgs: Parameters<typeof buildHomeSummary> = [games, {
           today,
+          // Device local time: a match today stays "next" until its kick-off
+          // window has passed (isFixtureDayOver), not merely until midnight.
+          nowMinutes,
           // Basic layout: the match itself says whether it was played (R2).
           startedDecidesPlayed: resolveAppLayout(homeSettings) === 'basic',
           clubSeasonStartDate: homeSettings.clubSeasonStartDate,
@@ -635,6 +641,7 @@ export default function Home() {
           if (homeSettings) {
             applyTeamScope(games, teamsList, seasonsList, tournamentsList, {
               today,
+              nowMinutes,
               startedDecidesPlayed: resolveAppLayout(homeSettings) === 'basic',
               clubSeasonStartDate: homeSettings.clubSeasonStartDate,
               clubSeasonEndDate: homeSettings.clubSeasonEndDate,

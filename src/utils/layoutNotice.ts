@@ -30,7 +30,7 @@
 
 import type { AppLayout, OnboardingMilestone, OnboardingMilestones } from '@/types/settings';
 import type { AppState } from '@/types';
-import { hasMatchStarted } from '@/utils/homeSummary';
+import { hasMatchStarted, isFixtureDayOver } from '@/utils/homeSummary';
 import { todayIso } from '@/utils/todayIso';
 
 export type LayoutNoticeNumber = 1 | 2 | 3;
@@ -71,6 +71,8 @@ export function layoutNoticeFacts(
   games: Record<string, AppState | undefined> | null | undefined,
   today: string,
   scratchId = 'unsaved_game',
+  /** Local minutes after midnight: today's match stops pending once its kick-off window has passed. */
+  nowMinutes?: number,
 ): LayoutNoticeFacts {
   const entries = Object.entries(games ?? {}).filter(
     (entry): entry is [string, AppState] => entry[0] !== scratchId && !!entry[1],
@@ -78,7 +80,9 @@ export function layoutNoticeFacts(
   return {
     finishedGames: entries.filter(([, g]) => g.gameStatus === 'gameEnd').length,
     savedGames: entries.length,
-    matchDayPending: entries.some(([, g]) => g.gameDate === today && !hasMatchStarted(g, today)),
+    matchDayPending: entries.some(
+      ([, g]) => g.gameDate === today && !isFixtureDayOver(g, today, nowMinutes) && !hasMatchStarted(g, today),
+    ),
   };
 }
 
