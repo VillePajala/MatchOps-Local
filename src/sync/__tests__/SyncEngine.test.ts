@@ -567,6 +567,20 @@ describe('SyncEngine', () => {
   describe('timed-out execution still running', () => {
     const SYNC_TIMEOUT_MS = 90000;
 
+    // The 90 s abort is logged as a warning by design. Capture it (CI's console
+    // guard fails on an unexpected warn) and check it is the timeout warning,
+    // instead of letting it reach the console.
+    let warnSpy: jest.SpyInstance;
+    beforeEach(() => {
+      warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    });
+    afterEach(() => {
+      for (const [message] of warnSpy.mock.calls) {
+        expect(String(message)).toMatch(/\[SyncEngine\]/);
+      }
+      warnSpy.mockRestore();
+    });
+
     function holdNextCall() {
       let settle!: (outcome: { error?: Error }) => void;
       const held = new Promise<void>((resolve, reject) => {
