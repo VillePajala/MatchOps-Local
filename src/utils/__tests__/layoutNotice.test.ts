@@ -191,3 +191,23 @@ describe('layoutNoticeFacts', () => {
     expect(facts.matchDayPending).toBe(false);
   });
 });
+
+describe('layoutNoticeFacts: match day pending uses the kick-off window', () => {
+  const today = '2026-11-29';
+  const game = {
+    gameDate: today, gameTime: '10:00', numberOfPeriods: 2, periodDurationMinutes: 25,
+    gameStatus: 'notStarted', homeScore: 0, awayScore: 0, gameEvents: [],
+  } as unknown as AppState;
+
+  it('pending in the morning of the match', () => {
+    expect(layoutNoticeFacts({ a: game }, today, 'unsaved_game', 9 * 60).matchDayPending).toBe(true);
+  });
+
+  it('no longer pending once kick-off + length + grace has passed', () => {
+    expect(layoutNoticeFacts({ a: game }, today, 'unsaved_game', 11 * 60 + 20).matchDayPending).toBe(false);
+  });
+
+  it('without a clock, the whole day counts', () => {
+    expect(layoutNoticeFacts({ a: game }, today).matchDayPending).toBe(true);
+  });
+});
