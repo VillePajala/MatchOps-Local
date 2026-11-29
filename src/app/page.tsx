@@ -98,15 +98,20 @@ const FORCE_RELOAD_NOTIFICATION_DELAY_MS = 800;
 
 /**
  * Plan position of each game created from a playing-time plan, for Home's
- * next-game order. Best effort: without it Home falls back to creation order.
+ * next-game order, and whether any plan exists (Home's optional "make a plan"
+ * step). Best effort: without it Home falls back to creation order and keeps
+ * the step as it was.
  */
-async function readPlanGameOrder(): Promise<ReturnType<typeof planGameOrder> | undefined> {
+async function readPlanSignals(): Promise<{
+  order: ReturnType<typeof planGameOrder> | undefined;
+  hasPlan: boolean | undefined;
+}> {
   try {
     const [links, plans] = await Promise.all([getAllPlanLinks(), getPlans()]);
-    return planGameOrder(links, plans);
+    return { order: planGameOrder(links, plans), hasPlan: Object.keys(plans).length > 0 };
   } catch (err) {
     logger.warn('Failed to read plan order for Home', { error: err });
-    return undefined;
+    return { order: undefined, hasPlan: undefined };
   }
 }
 
@@ -152,6 +157,7 @@ export default function Home() {
   const [hasCompetition, setHasCompetition] = useState(false);
   const [hasTeam, setHasTeam] = useState(false);
   const [hasTeamLinkedGame, setHasTeamLinkedGame] = useState(false);
+  const [hasPlan, setHasPlan] = useState(false);
   // Home dashboard (opt-in): the view preference + the computed Pelit-tab summary.
   const [homeSummary, setHomeSummary] = useState<HomeSummary | null>(null);
   /**
@@ -613,9 +619,11 @@ export default function Home() {
       );
       const signals = Promise.all([
         getSeasons(userId), getTournaments(userId), getTeams(userId), getAllPersonnel(userId),
-        readPlanGameOrder(),
+        readPlanSignals(),
       ])
-        .then(([seasonsList, tournamentsList, teamsList, personnel, planOrder]) => {
+        .then(([seasonsList, tournamentsList, teamsList, personnel, planSignals]) => {
+          const planOrder = planSignals.order;
+          if (planSignals.hasPlan !== undefined) setHasPlan(planSignals.hasPlan);
           setHasCompetition(seasonsList.length > 0 || tournamentsList.length > 0);
           setHasTeam(teamsList.length > 0);
           // Enrich the dashboard summary with entity counts + team names (for the
@@ -661,6 +669,7 @@ export default function Home() {
       setHasCompetition(false);
       setHasTeam(false);
       setHasTeamLinkedGame(false);
+      setHasPlan(false);
     } finally {
       markLaunch('check_app_state_end');
       setIsCheckingState(false);
@@ -677,7 +686,7 @@ export default function Home() {
 
   const refreshSetupSignals = useCallback(async () => {
     try {
-      const [roster, games, seasonsList, tournamentsList, teamsList, personnel, planOrder] = await Promise.all([
+      const [roster, games, seasonsList, tournamentsList, teamsList, personnel, planSignals] = await Promise.all([
         // Guarded on its own: a transient roster read failure must not cancel
         // the rest of this refresh (null = unknown, keep what is shown).
         getMasterRoster(userId).catch((rosterErr) => {
@@ -692,8 +701,10 @@ export default function Home() {
         // closes, and the dashboard counts every entity, not only teams.
         getAllPersonnel(userId),
         // Games created from a plan follow the plan's order on Home.
-        readPlanGameOrder(),
+        readPlanSignals(),
       ]);
+      const planOrder = planSignals.order;
+      if (planSignals.hasPlan !== undefined) setHasPlan(planSignals.hasPlan);
       if (roster) setHasPlayers(roster.length > 0);
       // Also refreshed here so a cloud pull that brought or removed games updates
       // first-time mode and the stats rows (the scratch workspace is not a game).
@@ -2275,6 +2286,7 @@ export default function Home() {
                 competition: hasCompetition,
                 team: hasTeam,
                 teamLinkedGame: hasTeamLinkedGame,
+                plan: hasPlan,
               }}
               onEnableCloudSync={handleEnableCloudSync}
               onSignInExistingSubscriber={handleSignInExistingSubscriber}

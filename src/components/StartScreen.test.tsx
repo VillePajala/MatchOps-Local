@@ -551,10 +551,9 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
       expect(within(summary).getByText('Add players')).toBeInTheDocument();
     });
 
-    it('compose mode defers the side rows (planner, Taso) until the first game exists', () => {
+    it('compose mode defers Taso until the first game exists', () => {
       const props = { ...composeProps({ players: true, team: true }), onOpenPlanner: jest.fn() };
       render(<StartScreen {...props} />);
-      expect(screen.queryByText('Match planner')).not.toBeInTheDocument();
       expect(screen.queryByText(/Taso/)).not.toBeInTheDocument();
 
       cleanup();
@@ -562,6 +561,74 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
       render(<StartScreen {...props} hasSavedGames={true} />);
       expect(screen.getByText('Match planner')).toBeInTheDocument();
       expect(screen.getByText(/Taso/)).toBeInTheDocument();
+    });
+
+    /**
+     * @critical setup audit: the match planner is on the full Home before any
+     * game exists - as the optional plan step until a plan exists, then as its
+     * own row. Never both, never neither.
+     */
+    it('the match planner is reachable before the first game: plan step, then its own row', () => {
+      const props = { ...composeProps({ players: true, team: true }), onOpenPlanner: jest.fn() };
+      render(<StartScreen {...props} />);
+      fireEvent.click(screen.getByTestId('onboarding-step-plan'));
+      expect(props.onOpenPlanner).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId('home-planner-row')).not.toBeInTheDocument();
+
+      cleanup();
+      render(
+        <StartScreen
+          {...props}
+          setupProgress={{ players: true, team: true, competition: false, teamLinkedGame: false, plan: true }}
+        />,
+      );
+      expect(screen.queryByTestId('onboarding-step-plan')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('home-planner-row'));
+      expect(props.onOpenPlanner).toHaveBeenCalledTimes(2);
+      expect(within(screen.getByTestId('onboarding-done-summary')).getByText('Match plan')).toBeInTheDocument();
+    });
+
+    /**
+     * @critical setup audit: a league / tournament and a plan are OPTIONAL
+     * steps - marked so, routed to their own windows, never blocking the
+     * checklist's end (the first game).
+     */
+    it('offers a league, a tournament and a plan as optional steps that open the right windows', () => {
+      const props = {
+        ...composeProps({ players: false, team: false }),
+        onOpenPlanner: jest.fn(),
+        onAddCompetition: jest.fn(),
+      };
+      render(<StartScreen {...props} />);
+      const optional = screen.getByTestId('onboarding-optional-steps');
+      expect(within(optional).getAllByText('Optional')).toHaveLength(3);
+      fireEvent.click(within(optional).getByTestId('onboarding-step-season'));
+      expect(props.onAddCompetition).toHaveBeenLastCalledWith('season');
+      fireEvent.click(within(optional).getByTestId('onboarding-step-tournament'));
+      expect(props.onAddCompetition).toHaveBeenLastCalledWith('tournament');
+      fireEvent.click(within(optional).getByTestId('onboarding-step-plan'));
+      expect(props.onOpenPlanner).toHaveBeenCalledTimes(1);
+      // The hero is still the next REQUIRED step.
+      expect(screen.getByTestId('hero-add-players')).toBeInTheDocument();
+
+      cleanup();
+      // A competition done: it joins the done line; the checklist is still not over.
+      render(
+        <StartScreen
+          {...props}
+          setupProgress={{ players: true, team: true, competition: true, teamLinkedGame: false }}
+        />,
+      );
+      expect(screen.queryByTestId('onboarding-step-season')).not.toBeInTheDocument();
+      expect(within(screen.getByTestId('onboarding-done-summary')).getByText('League or tournament')).toBeInTheDocument();
+      expect(screen.getByTestId('onboarding-step-plan')).toBeInTheDocument();
+      expect(screen.getAllByTestId('tour-new-game')).toHaveLength(1);
+
+      cleanup();
+      // Both optional steps skipped: the first game still ends the checklist.
+      render(<StartScreen {...props} hasSavedGames={true} setupProgress={{ players: true, team: true, competition: false, teamLinkedGame: true }} />);
+      expect(screen.queryByTestId('onboarding-optional-steps')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('onboarding-steps')).not.toBeInTheDocument();
     });
 
     /**

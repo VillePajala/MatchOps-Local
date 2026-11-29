@@ -15,6 +15,7 @@ import {
   type PlaytimePlanCollection,
   type PlanGame,
   type PlanPlayer,
+  type PlanCompetition,
 } from './types';
 
 /** Generate a unique id for a plan or game. */
@@ -52,6 +53,8 @@ export interface CreatePlanOptions {
   periodMinutes: number;
   /** Optional source team (Phase 2); stamped on the plan when set. */
   teamId?: string;
+  /** The competition the plan is for; stamped when set. */
+  competition?: PlanCompetition;
   /** Label each game; defaults to "Game N" when omitted. */
   gameLabel?: (index: number) => string;
 }
@@ -86,6 +89,7 @@ export const createPlan = (opts: CreatePlanOptions): PlaytimePlan => {
     games,
     // Only stamp teamId when set, so freehand plans stay clean (no teamId key).
     ...(opts.teamId ? { teamId: opts.teamId } : {}),
+    ...(opts.competition ? { competition: opts.competition } : {}),
   };
 };
 

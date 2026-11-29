@@ -1,11 +1,13 @@
 import {
   buildBatchShared,
   buildPlanGameRequest,
+  competitionDefaultDate,
   createGamesFromPlan,
   createdGameIdsForPlan,
   defaultOpponentFromLabel,
   notCreatedPlanGames,
   opponentFromLabel,
+  planCompetition,
   planGameOrder,
   teamDefaultCompetition,
   validatePlanBatch,
@@ -395,5 +397,45 @@ describe('planGameOrder', () => {
       game_c: { planId: 'missing-plan', planGameId: 'g1' },
     };
     expect(planGameOrder(links, { plan1: plan })).toEqual({ game_a: { planId: 'plan1', index: 2 } });
+  });
+});
+
+describe('planCompetition', () => {
+  const seasons = [{ id: 's1', name: 'Liiga' }] as Season[];
+  const tournaments = [
+    { id: 'tn1', name: 'Cup', series: [{ id: 'se1', level: 'Kilpa' }, { id: 'se2', level: 'Haaste' }] },
+  ] as unknown as Tournament[];
+  const teams = [{ id: 'team1', name: 'FC Koti', boundSeasonId: 's1' }] as Team[];
+
+  it("uses the plan's own choice over the team's linked competition", () => {
+    expect(
+      planCompetition({ teamId: 'team1', competition: { kind: 'tournament', id: 'tn1', seriesId: 'se2' } }, teams, seasons, tournaments),
+    ).toEqual({ kind: 'tournament', id: 'tn1', seriesId: 'se2' });
+    expect(planCompetition({ teamId: 'team1', competition: { kind: 'none' } }, teams, seasons, tournaments)).toEqual({ kind: 'none' });
+  });
+
+  it("falls back to the team's competition for older plans, and when the chosen one was deleted", () => {
+    expect(planCompetition({ teamId: 'team1' }, teams, seasons, tournaments)).toEqual({ kind: 'season', id: 's1' });
+    expect(
+      planCompetition({ teamId: 'team1', competition: { kind: 'season', id: 'gone' } }, teams, seasons, tournaments),
+    ).toEqual({ kind: 'season', id: 's1' });
+  });
+
+  it("starts on the tournament's first level when the chosen level is gone", () => {
+    expect(
+      planCompetition({ competition: { kind: 'tournament', id: 'tn1', seriesId: 'removed' } }, teams, seasons, tournaments),
+    ).toEqual({ kind: 'tournament', id: 'tn1', seriesId: 'se1' });
+  });
+});
+
+describe('competitionDefaultDate', () => {
+  const now = new Date(2026, 10, 29, 12);
+  const seasons = [{ id: 's1', name: 'Liiga', startDate: '2026-08-01' }] as Season[];
+  const tournaments = [{ id: 'tn1', name: 'Cup', startDate: '2027-02-28' }] as Tournament[];
+
+  it("is the competition's start while it is ahead, otherwise today - the new-game form's rule", () => {
+    expect(competitionDefaultDate({ kind: 'tournament', id: 'tn1', seriesId: null }, seasons, tournaments, now)).toBe('2027-02-28');
+    expect(competitionDefaultDate({ kind: 'season', id: 's1' }, seasons, tournaments, now)).toBe('2026-11-29');
+    expect(competitionDefaultDate({ kind: 'none' }, seasons, tournaments, now)).toBe('2026-11-29');
   });
 });

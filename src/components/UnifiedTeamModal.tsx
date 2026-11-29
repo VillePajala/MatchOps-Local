@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useId } from 'react';
-import { CollapsibleModalHeader, ModalStickyPrimary, ModalSwitch, secondaryButtonStyle, modalContainerStyle, cardStyle, sectionLabelStyle, labelStyle, inputBaseStyle, selectStyle, textareaStyle, inputErrorStyle, fieldErrorStyle, subtextStyle, segmentTrackStyle, segmentStyle, segmentSelectedStyle, badgeArchivedStyle } from '@/styles/modalStyles';
+import { CollapsibleModalHeader, ModalStickyPrimary, ModalSwitch, secondaryButtonStyle, linkStyle, modalContainerStyle, cardStyle, sectionLabelStyle, labelStyle, inputBaseStyle, selectStyle, textareaStyle, inputErrorStyle, fieldErrorStyle, subtextStyle, segmentTrackStyle, segmentStyle, segmentSelectedStyle, badgeArchivedStyle } from '@/styles/modalStyles';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { useTranslation } from 'react-i18next';
 import TeamKitColorPicker from '@/components/TeamKitColorPicker';
@@ -16,8 +16,10 @@ import {
 } from '@/hooks/useTeamQueries';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { queryKeys } from '@/config/queryKeys';
-import { getTournaments, updateTeamPlacement as updateTournamentTeamPlacement } from '@/utils/tournaments';
-import { getSeasons, updateTeamPlacement as updateSeasonTeamPlacement } from '@/utils/seasons';
+import { getTournaments, addTournament, updateTeamPlacement as updateTournamentTeamPlacement } from '@/utils/tournaments';
+import { getSeasons, addSeason, updateTeamPlacement as updateSeasonTeamPlacement } from '@/utils/seasons';
+import SeasonDetailsModal from './SeasonDetailsModal';
+import TournamentDetailsModal from './TournamentDetailsModal';
 import { getSavedGames } from '@/utils/savedGames';
 import PlayerSelectionSection from './PlayerSelectionSection';
 import logger from '@/utils/logger';
@@ -237,12 +239,13 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
     }
   };
 
-  // Handle season selection - inherits properties
-  const handleSeasonChange = (seasonId: string) => {
+  // Handle season selection - inherits properties. `created` is a league just
+  // made from this form ("Luo uusi"), which the list may not hold yet.
+  const handleSeasonChange = (seasonId: string, created?: Season) => {
     setBoundSeasonId(seasonId);
 
     if (seasonId) {
-      const season = seasons.find(s => s.id === seasonId);
+      const season = created ?? seasons.find(s => s.id === seasonId);
       if (season) {
         // Inherit gameType from season
         if (season.gameType) {
@@ -257,13 +260,13 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
   };
 
   // Handle tournament selection - inherits properties
-  const handleTournamentChange = (tournamentId: string) => {
+  const handleTournamentChange = (tournamentId: string, created?: Tournament) => {
     setBoundTournamentId(tournamentId);
     // Clear series when tournament changes (series belong to specific tournament)
     setBoundTournamentSeriesId('');
 
     if (tournamentId) {
-      const tournament = tournaments.find(t => t.id === tournamentId);
+      const tournament = created ?? tournaments.find(t => t.id === tournamentId);
       if (tournament) {
         // Inherit gameType from tournament
         if (tournament.gameType) {
@@ -276,6 +279,35 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
       }
     }
   };
+
+  /**
+   * "Luo uusi" under the league / tournament choice: the competition's own
+   * create form opens over this one, and the new competition comes back
+   * already chosen - so a coach with no competitions yet is not stuck in front
+   * of an empty list.
+   */
+  const [createCompetitionKind, setCreateCompetitionKind] = useState<'season' | 'tournament' | null>(null);
+  const addSeasonMutation = useMutation<Season | null, Error, Partial<Season> & { name: string }>({
+    mutationFn: async ({ name: seasonName, ...extra }) => addSeason(seasonName, extra, userId),
+    onSuccess: (created) => {
+      if (!created) return; // duplicate name: the create form says so and stays open
+      queryClient.invalidateQueries({ queryKey: [...queryKeys.seasons, userId] });
+      setActiveTab('season');
+      setBoundTournamentId('');
+      setBoundTournamentSeriesId('');
+      handleSeasonChange(created.id, created);
+    },
+  });
+  const addTournamentMutation = useMutation<Tournament | null, Error, Partial<Tournament> & { name: string }>({
+    mutationFn: async ({ name: tournamentName, ...extra }) => addTournament(tournamentName, extra, userId),
+    onSuccess: (created) => {
+      if (!created) return;
+      queryClient.invalidateQueries({ queryKey: [...queryKeys.tournaments, userId] });
+      setActiveTab('tournament');
+      setBoundSeasonId('');
+      handleTournamentChange(created.id, created);
+    },
+  });
 
   // Mutation for updating team placement with optimistic updates (user-scoped)
   const updatePlacementMutation = useMutation({
@@ -531,7 +563,8 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
 
   const modalTitleId = useId();
 
-  useEscapeToClose(isOpen, onClose);
+  // The create form over this one owns Escape while it is open.
+  useEscapeToClose(isOpen, onClose, createCompetitionKind === null);
 
 
   if (!isOpen) return null;
@@ -647,6 +680,19 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                               </option>
                             ))}
                           </select>
+                          {sortedSeasons.length === 0 && (
+                            <p className={`${subtextStyle} mt-2`} data-testid="team-no-seasons-hint">
+                              {t('unifiedTeamModal.noSeasonsHint', 'No leagues yet. Create one and it is chosen for this team.')}
+                            </p>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setCreateCompetitionKind('season')}
+                            className={`${linkStyle} mt-2 min-h-11`}
+                            data-testid="team-create-season"
+                          >
+                            {t('unifiedTeamModal.createSeason', '+ New league')}
+                          </button>
                         </div>
                       )}
 
@@ -665,6 +711,19 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                               </option>
                             ))}
                           </select>
+                          {sortedTournaments.length === 0 && (
+                            <p className={`${subtextStyle} mt-2`} data-testid="team-no-tournaments-hint">
+                              {t('unifiedTeamModal.noTournamentsHint', 'No tournaments yet. Create one and it is chosen for this team.')}
+                            </p>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setCreateCompetitionKind('tournament')}
+                            className={`${linkStyle} mt-2 min-h-11`}
+                            data-testid="team-create-tournament"
+                          >
+                            {t('unifiedTeamModal.createTournament', '+ New tournament')}
+                          </button>
                         </div>
                       )}
 
@@ -937,6 +996,25 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
           </ModalStickyPrimary>
         )}
       </div>
+
+      {/* "Luo uusi": the competition's create form, over this one. */}
+      {createCompetitionKind === 'season' && (
+        <SeasonDetailsModal
+          isOpen
+          mode="create"
+          onClose={() => setCreateCompetitionKind(null)}
+          addSeasonMutation={addSeasonMutation}
+        />
+      )}
+      {createCompetitionKind === 'tournament' && (
+        <TournamentDetailsModal
+          isOpen
+          mode="create"
+          onClose={() => setCreateCompetitionKind(null)}
+          masterRoster={masterRoster}
+          addTournamentMutation={addTournamentMutation}
+        />
+      )}
     </div>
   );
 };

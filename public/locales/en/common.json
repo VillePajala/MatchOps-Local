@@ -1435,7 +1435,13 @@
     "clubRulesSub": "Game and league rules",
     "clubMaterialsSub": "Finnish FA coaching materials",
     "rowPlaybook": "Playbook",
-    "clubPlaybookSub": "Animated game situations"
+    "clubPlaybookSub": "Animated game situations",
+    "optionalStepsHeading": "If you like",
+    "optionalBadge": "Optional",
+    "stepPlan": "Plan the games",
+    "stepPlanSub": "Line-ups and planned playing time",
+    "stepCompetitionDone": "League or tournament",
+    "stepPlanDone": "Match plan"
   },
   "workspace": {
     "unsavedIndicator": "Temporary Workspace - Changes won't be saved until you create a new game",
@@ -1815,7 +1821,11 @@
     },
     "kitColorCustom": "Custom colour",
     "tournamentPlacementFor": "Tournament placement for {{name}}",
-    "seasonPlacementFor": "Season placement for {{name}}"
+    "seasonPlacementFor": "Season placement for {{name}}",
+    "noSeasonsHint": "No leagues yet. Create one and it is chosen for this team.",
+    "noTournamentsHint": "No tournaments yet. Create one and it is chosen for this team.",
+    "createSeason": "+ New league",
+    "createTournament": "+ New tournament"
   },
   "personnel": {
     "selected": "selected",
@@ -3700,7 +3710,6 @@
   "playtimePlanner": {
     "title": "Match planner",
     "setup": {
-      "defaultName": "Tournament plan",
       "nameLabel": "Plan name",
       "namePlaceholder": "e.g. Sunday tournament",
       "rosterLabel": "Players",
@@ -3715,7 +3724,13 @@
       "teamLoadError": "Could not load that team's roster.",
       "detailsHeading": "Plan details",
       "formatHeading": "Games & format",
-      "rosterEmptyHint": "Open All Players from the main menu to add your squad."
+      "rosterEmptyHint": "Open All Players from the main menu to add your squad.",
+      "defaultNameDated": "Plan {{date}}",
+      "competitionLabel": "League or tournament",
+      "competitionNone": "None",
+      "competitionSeasons": "Leagues",
+      "competitionTournaments": "Tournaments",
+      "seriesLabel": "Level"
     },
     "overview": {
       "gameLabel": "Game {{n}}",
@@ -4387,7 +4402,8 @@
     "summary": "{{created}}/{{total}} games created",
     "createAll": "Create all games",
     "createOne": "Create match",
-    "created": "Created"
+    "created": "Created",
+    "createAllCount": "Create all games ({{count}})"
   },
   "planDayReport": {
     "open": "Report",

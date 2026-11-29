@@ -785,7 +785,8 @@ describe('Translation File Validation', () => {
       // Compact chain cards: +2 playtimePlanner.lineup.chainShowAll_one/_other, +3 playtimePlanner.chainSheet.*. 3869.
       // Demo findings batch: +taso.missingNumbers_one/_other/Fix, +timerOverlay.plannedSubDone, +rulesDirectory.juniorSeriesNote, -playerStats.perGameShort. 3873.
       // Plan report named by the plan: +planDayReport.finishOpen. 3874.
-      expect(enKeys.length).toBe(3874);
+      // Setup flow fixes: +6 startScreen optional steps, +6 playtimePlanner.setup competition/name, -setup.defaultName, +planCreateGames.createAllCount, +4 unifiedTeamModal create-competition. 3890.
+      expect(enKeys.length).toBe(3890);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1025,7 +1026,8 @@ describe('Translation File Validation', () => {
       // Compact chain cards: +2 playtimePlanner.lineup.chainShowAll_one/_other, +3 playtimePlanner.chainSheet.*. 3869.
       // Demo findings batch: +taso.missingNumbers_one/_other/Fix, +timerOverlay.plannedSubDone, +rulesDirectory.juniorSeriesNote, -playerStats.perGameShort. 3873.
       // Plan report named by the plan: +planDayReport.finishOpen. 3874.
-      expect(fiKeys.length).toBe(3874);
+      // Setup flow fixes: +6 startScreen optional steps, +6 playtimePlanner.setup competition/name, -setup.defaultName, +planCreateGames.createAllCount, +4 unifiedTeamModal create-competition. 3890.
+      expect(fiKeys.length).toBe(3890);
     });
   });
 });

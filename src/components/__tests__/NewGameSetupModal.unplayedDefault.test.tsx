@@ -14,6 +14,7 @@ import { resolveGameResult } from '@/utils/gameResult';
 // Imported, not re-implemented: a local copy is exactly how this rule
 // drifted out of step with buildHomeSummary without a single test noticing.
 import { defaultIsPlayed } from '@/utils/matchPlayedDefault';
+import { laterOfTodayAnd as realLaterOfTodayAnd } from '@/utils/todayIso';
 
 const TODAY = '2026-09-17';
 
@@ -42,8 +43,10 @@ describe('the "not played yet" default', () => {
  * from August, so every match created for it landed in the past - where the
  * date rule above concludes it has been played.
  */
+// The real rule (shared by the new-game form and "Luo kaikki pelit"), with
+// "today" pinned to the test's date (local noon, so no time zone can move it).
 const laterOfTodayAnd = (startDate: string | undefined, today: string) =>
-  startDate && startDate > today ? startDate : today;
+  realLaterOfTodayAnd(startDate, new Date(`${today}T12:00:00`));
 
 describe('a match date taken from a competition', () => {
   it('does not inherit a season that started in August', () => {

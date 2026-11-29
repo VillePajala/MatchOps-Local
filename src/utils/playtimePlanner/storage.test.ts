@@ -141,6 +141,22 @@ describe('createPlan', () => {
     expect(createPlan({ ...baseOpts, teamId: 'team-1' }).teamId).toBe('team-1');
     expect('teamId' in createPlan(baseOpts)).toBe(false);
   });
+  it('stamps the competition when given, and it survives the stored-plan check', () => {
+    const plan = createPlan({ ...baseOpts, competition: { kind: 'tournament', id: 'tn1', seriesId: 'se1' } });
+    expect(plan.competition).toEqual({ kind: 'tournament', id: 'tn1', seriesId: 'se1' });
+    expect('competition' in createPlan(baseOpts)).toBe(false);
+    expect(isPlaytimePlanCollection({ [plan.id]: plan })).toBe(true);
+  });
+
+  /** @edge-case a corrupt competition drops nothing but is rejected; a null one is tolerated */
+  it('validates a stored competition', () => {
+    const plan = createPlan(baseOpts);
+    expect(isPlaytimePlanCollection({ x: { ...plan, competition: null } })).toBe(true);
+    expect(isPlaytimePlanCollection({ x: { ...plan, competition: { kind: 'none' } } })).toBe(true);
+    expect(isPlaytimePlanCollection({ x: { ...plan, competition: { kind: 'season', id: 's1' } } })).toBe(true);
+    expect(isPlaytimePlanCollection({ x: { ...plan, competition: { kind: 'season' } } })).toBe(false);
+    expect(isPlaytimePlanCollection({ x: { ...plan, competition: { kind: 'cup', id: 'c' } } })).toBe(false);
+  });
 });
 
 describe('save / get / delete round-trip', () => {

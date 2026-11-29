@@ -8,7 +8,10 @@
  * game gets its own opponent, date, kick-off (optional - tournament times are
  * often not known yet), venue (optional, the same venue field as the new-game
  * form) and home/away. A date or venue entered in one game fills the empty
- * ones after it. Every row is checked
+ * ones after it. Like the single-game form, every game starts on the
+ * competition's default date and the opponent field offers the competition's
+ * teams as chips. The competition starts from the plan's own choice (else the
+ * team's linked one). Every row is checked
  * before anything is created, so a missing opponent never leaves half the
  * games made. If a game still fails to save, the sheet keeps that row (and
  * what was typed in it) and says which one; the games that were made drop out.
@@ -29,6 +32,8 @@ import { HiOutlineChevronDown } from 'react-icons/hi2';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import VenueInput from '@/components/VenueInput';
 import TimeInput from '@/components/TimeInput';
+import SuggestionChips from '@/components/SuggestionChips';
+import { opponentSuggestions } from '@/utils/opponentNames';
 import type { KnownVenue } from '@/utils/venueBook';
 import {
   Z_LAYER,
@@ -50,9 +55,11 @@ import {
 } from '@/styles/modalStyles';
 import {
   buildBatchShared,
+  competitionDefaultDate,
   defaultGameType,
   isPlaceholderLabel,
   opponentFromLabel,
+  planCompetition,
   teamDefaultCompetition,
   validSeries,
   validatePlanBatch,
@@ -75,6 +82,10 @@ interface PlanCreateGamesSheetProps {
   tournaments: Tournament[];
   /** The coach's venue book, for the venue field's own-venue suggestions. */
   knownVenues?: readonly KnownVenue[];
+  /** Every opponent name the coach has used (the new-game form's pool). */
+  knownOpponents?: readonly string[];
+  /** Teams each competition has already played, keyed by season / tournament id. */
+  playedOpponentsByCompetition?: Readonly<Record<string, readonly string[]>>;
   onSubmit: (shared: PlanBatchShared, rows: PlanBatchRow[]) => Promise<CreateGamesFromPlanResult>;
   /** Every row was created (or already existed): the caller closes the sheet. */
   onDone: (result: CreateGamesFromPlanResult) => void;
@@ -91,6 +102,8 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
   seasons,
   tournaments,
   knownVenues,
+  knownOpponents,
+  playedOpponentsByCompetition,
   onSubmit,
   onDone,
   onClose,
@@ -105,13 +118,16 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
   }, []);
 
   const initialTeam = teams.find((tm) => tm.id === plan.teamId);
+  // The plan's own competition (else its team's linked one): games made from a
+  // plan belong to the competition the plan was made for.
+  const [initialCompetition] = useState<PlanBatchCompetition>(() =>
+    planCompetition(plan, teams, seasons, tournaments),
+  );
   const [teamId, setTeamId] = useState<string>(initialTeam?.id ?? '');
   const [typedTeamName, setTypedTeamName] = useState('');
-  const [competition, setCompetition] = useState<PlanBatchCompetition>(() =>
-    teamDefaultCompetition(initialTeam, tournaments),
-  );
+  const [competition, setCompetition] = useState<PlanBatchCompetition>(initialCompetition);
   const [gameType, setGameType] = useState<GameType>(() =>
-    defaultGameType(teamDefaultCompetition(initialTeam, tournaments), initialTeam, seasons, tournaments),
+    defaultGameType(initialCompetition, initialTeam, seasons, tournaments),
   );
   const team = teams.find((tm) => tm.id === teamId);
 
@@ -123,14 +139,17 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
         : '';
 
   const [rows, setRows] = useState<PlanBatchRow[]>(() => {
-    const venue = competitionVenue(teamDefaultCompetition(initialTeam, tournaments));
+    const venue = competitionVenue(initialCompetition);
+    // The new-game form's default date: the competition's start while it is
+    // ahead, otherwise today. A tournament's games are usually on one day.
+    const date = competitionDefaultDate(initialCompetition, seasons, tournaments);
     const ownNames = teams.map((tm) => tm.name);
     return games.map((g) => {
       const fromLabel = opponentFromLabel(g.label, ownNames);
       return {
         planGameId: g.id,
         opponentName: fromLabel.opponent,
-        gameDate: '',
+        gameDate: date,
         gameTime: '',
         gameLocation: venue,
         homeOrAway: fromLabel.homeOrAway ?? 'home',
@@ -142,6 +161,11 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
    * from an earlier game): a venue entered higher up may replace them.
    */
   const [autoVenue, setAutoVenue] = useState<Set<string>>(() => new Set(games.map((g) => g.id)));
+  /**
+   * Rows whose date nobody typed (the default, or filled down from an earlier
+   * game): a competition change or a date typed higher up may replace them.
+   */
+  const [autoDate, setAutoDate] = useState<Set<string>>(() => new Set(games.map((g) => g.id)));
   /** Open game blocks. Only the first at the start, so the rest show below it. */
   const [openRows, setOpenRows] = useState<Set<string>>(() => new Set(games.slice(0, 1).map((g) => g.id)));
   const [validation, setValidation] = useState<PlanBatchValidation | null>(null);
@@ -153,6 +177,20 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
   const selectedTournament =
     competition.kind === 'tournament' ? tournaments.find((tt) => tt.id === competition.id) : undefined;
   const seriesOptions = validSeries(selectedTournament);
+
+  /**
+   * The opponent chips - the new-game form's list: the chosen competition's
+   * own teams first (a league's curated list, then the teams it has played),
+   * then every name the coach has used.
+   */
+  const opponentOptions = useMemo(() => {
+    const id = competition.kind === 'none' ? '' : competition.id;
+    return opponentSuggestions({
+      curated: competition.kind === 'season' ? seasons.find((se) => se.id === competition.id)?.opponents ?? [] : [],
+      played: id ? playedOpponentsByCompetition?.[id] ?? [] : [],
+      known: knownOpponents,
+    });
+  }, [competition, seasons, playedOpponentsByCompetition, knownOpponents]);
 
   const labelOf = (planGameId: string) => plan.games.find((g) => g.id === planGameId)?.label ?? '';
 
@@ -202,8 +240,14 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
   const applyCompetition = (next: PlanBatchCompetition, forTeam: Team | undefined) => {
     const prevVenue = competitionVenue(competition);
     const nextVenue = competitionVenue(next);
+    const prevDate = competitionDefaultDate(competition, seasons, tournaments);
+    const nextDate = competitionDefaultDate(next, seasons, tournaments);
     setCompetition(next);
     setGameType(defaultGameType(next, forTeam, seasons, tournaments));
+    // A date still at the competition's default follows the new competition,
+    // like in the new-game form; a date the coach entered (or filled down
+    // from one) stays - the same rule as the venue below.
+    setRows((rs) => rs.map((r) => (r.gameDate === '' || r.gameDate === prevDate ? { ...r, gameDate: nextDate } : r)));
     // The competition names a venue but not where it is: no pin travels with it.
     setRows((rs) =>
       rs.map((r) =>
@@ -229,15 +273,33 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
   };
 
   const updateRow = (index: number, patch: Partial<PlanBatchRow>) => {
+    // A tournament's games are usually on one day: a date typed into a row
+    // fills the rows after it whose date is empty or was never typed there
+    // (each stays editable).
+    const typedId = rows[index]?.planGameId;
+    const dateTargets =
+      patch.gameDate !== undefined && patch.gameDate !== ''
+        ? new Set(
+            rows
+              .filter((r, i) => i > index && (r.gameDate === '' || autoDate.has(r.planGameId)))
+              .map((r) => r.planGameId),
+          )
+        : new Set<string>();
     setRows((rs) =>
       rs.map((r, i) => {
         if (i === index) return { ...r, ...patch };
-        // A tournament's games are usually on one day: a date typed into a row
-        // fills the empty rows after it (each stays editable).
-        if (patch.gameDate && i > index && r.gameDate === '') return { ...r, gameDate: patch.gameDate };
+        if (dateTargets.has(r.planGameId)) return { ...r, gameDate: patch.gameDate as string };
         return r;
       }),
     );
+    if (patch.gameDate !== undefined) {
+      setAutoDate((auto) => {
+        const next = new Set(auto);
+        if (typedId) next.delete(typedId);
+        dateTargets.forEach((id) => next.add(id));
+        return next;
+      });
+    }
   };
 
   /**
@@ -499,6 +561,12 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
                         className={`${inputBaseStyle} ${errors.opponentName ? inputErrorStyle : ''}`}
                       />
                       {errors.opponentName && <p className={fieldErrorStyle}>{fieldError(errors.opponentName, 'opponent')}</p>}
+                      <SuggestionChips
+                        value={row.opponentName}
+                        options={opponentOptions}
+                        onPick={(name) => updateRow(index, { opponentName: name })}
+                        testId={`plan-create-opponent-options-${row.planGameId}`}
+                      />
                     </div>
                     {/* One-line labels over both columns, so the two inputs always line up. */}
                     <div className="grid grid-cols-2 items-start gap-3">
