@@ -41,7 +41,7 @@ import { buildHomeSummary, type HomeSummary } from '@/utils/homeSummary';
 import { healVenueAddresses, persistHealedAddresses } from '@/utils/healVenueAddresses';
 import type { SavedGamesCollection, AppState } from '@/types/game';
 import { asCoordinates } from '@/utils/travelPlan';
-import { todayIso } from '@/utils/todayIso';
+import { homeClock } from '@/utils/todayIso';
 import { readHomeTeamScope, writeHomeTeamScope, resolveHomeTeamScope, mostRecentTeamId, buildHomeTeamScopeOptions } from '@/utils/homeTeamScope';
 import type { HomeTeamScopeOption } from '@/utils/homeTeamScope';
 import type { Player, Season, Team, Tournament } from '@/types';
@@ -195,7 +195,8 @@ export default function Home() {
     writeHomeTeamScope(scope);
     const prev = homeSummaryInputsRef.current;
     if (!prev) return;
-    const next: Parameters<typeof buildHomeSummary> = [prev[0], { ...prev[1], teamFilter: scope }];
+    // The clock is read again: the stored inputs can be hours old.
+    const next: Parameters<typeof buildHomeSummary> = [prev[0], { ...prev[1], ...homeClock(), teamFilter: scope }];
     homeSummaryInputsRef.current = next;
     publishHomeSummaries(next);
   }, [publishHomeSummaries]);
@@ -566,9 +567,7 @@ export default function Home() {
       // fetch below. Recomputed on every Home re-entry via the checkAppState re-run.
       let homeSettings: Awaited<ReturnType<typeof getAppSettings>> | null = null;
       // One clock read for both, so the date and the time of day agree.
-      const now = new Date();
-      const today = todayIso(now);
-      const nowMinutes = now.getHours() * 60 + now.getMinutes();
+      const { today, nowMinutes } = homeClock();
       try {
         homeSettings = await getAppSettings(userId);
         // Seed the shared settings query with what was just read, so Home's
@@ -747,6 +746,11 @@ export default function Home() {
       if (prev) {
         applyTeamScope(games, teamsList, seasonsList, tournamentsList, {
           ...prev[1],
+          // NOW, not the clock of the boot that stored prev: carried forward,
+          // a match whose kick-off window had passed (or that the coach just
+          // re-dated) kept being judged against that old time on every
+          // return to Home.
+          ...homeClock(),
           // The layout can have changed in Settings ("Kaikki toiminnot").
           startedDecidesPlayed: resolveAppLayout(settings) === 'basic',
           clubSeasonStartDate: settings.clubSeasonStartDate,

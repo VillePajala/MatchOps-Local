@@ -23,6 +23,20 @@ export function todayIso(now: Date = new Date()): string {
 }
 
 /**
+ * The clock the Home summary is built against: today's local date plus the
+ * minutes since local midnight, read from ONE instant so the two agree.
+ *
+ * Read afresh on every rebuild. Home used to carry the boot-time values
+ * forward on its refreshes (returning from a match, closing a setup modal,
+ * switching team), so a match whose kick-off window had passed while the app
+ * stayed open was still shown as the next game, and an edited date or time
+ * was judged against a clock hours old.
+ */
+export function homeClock(now: Date = new Date()): { today: string; nowMinutes: number } {
+  return { today: todayIso(now), nowMinutes: now.getHours() * 60 + now.getMinutes() };
+}
+
+/**
  * Whole calendar days from one ISO date ("2026-11-21") to another - never
  * negative, 0 for a malformed date. Both read as plain calendar days (UTC
  * midnight each), so no time zone or DST shift can make it off by one.

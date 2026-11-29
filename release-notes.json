@@ -3,6 +3,11 @@
   "releases": [
     {
       "date": "2026-11-29",
+      "en": ["Small fixes and improvements."],
+      "fi": ["Pieniä korjauksia ja parannuksia."]
+    },
+    {
+      "date": "2026-11-29",
       "en": ["Match planner: always on Home, and each plan picks its league or tournament.", "Create all games: the date is ready and opponents are one tap away."],
       "fi": ["Ottelusuunnittelu: aina etusivulla, suunnitelmaan valitaan kilpailu.", "Luo kaikki pelit: päivä valmiina ja vastustajat yhdellä napautuksella."]
     },
