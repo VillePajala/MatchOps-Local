@@ -111,7 +111,10 @@ describe('the venue row on the next-match card', () => {
     const onOpenGame = jest.fn();
     render(<HomeDashboard summary={withFixture({})} onOpenGame={onOpenGame} t={t} />);
 
-    fireEvent.click(screen.getByTestId('venue-map-link'));
+    const link = screen.getByTestId('venue-map-link');
+    // A sibling of the card's buttons, never inside one (a link in a button is invalid HTML).
+    expect(link.closest('button')).toBeNull();
+    fireEvent.click(link);
 
     expect(onOpenGame).not.toHaveBeenCalled();
   });

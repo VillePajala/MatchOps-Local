@@ -42,16 +42,6 @@ function isUsableDate(value: string | undefined): value is string {
 }
 
 /**
- * Whether a match has visibly begun (review R2, "started = played"): its clock
- * ran, something was recorded against it (`hasBeenPlayed` - the app's one
- * evidence rule), it has a score, or its status moved past "not started".
- *
- * A match that has NOT begun is still ahead of the coach whatever its
- * "played" flag says and whatever its date: a game created this morning with
- * the flag on, or last Saturday's game that never kicked off, is not a 0-0
- * result. Home shows it as the next game, never as "Viimeisin peli 0-0".
- */
-/**
  * How long after the scheduled end a match that never kicked off still counts
  * as the next one: a late start, a long half-time, a coach opening the app at
  * the pitch a little after the whistle. Past this, the match is treated
@@ -84,7 +74,7 @@ export function upcomingUntilMinutes(
   if (hours > 23 || minutes > 59) return null;
   const periods = Number.isFinite(game.numberOfPeriods) && game.numberOfPeriods > 0 ? game.numberOfPeriods : 2;
   const periodLength =
-    Number.isFinite(game.periodDurationMinutes) && game.periodDurationMinutes > 0 ? game.periodDurationMinutes : 0;
+    Number.isFinite(game.periodDurationMinutes) && game.periodDurationMinutes > 0 ? game.periodDurationMinutes : 10;
   return hours * 60 + minutes + periods * periodLength + KICKOFF_GRACE_MINUTES;
 }
 
@@ -105,6 +95,16 @@ export function isFixtureDayOver(
   return until !== null && nowMinutes >= until;
 }
 
+/**
+ * Whether a match has visibly begun (review R2, "started = played"): its clock
+ * ran, something was recorded against it (`hasBeenPlayed` - the app's one
+ * evidence rule), it has a score, or its status moved past "not started".
+ *
+ * A match that has NOT begun is still ahead of the coach whatever its
+ * "played" flag says and whatever its date: a game created this morning with
+ * the flag on, or last Saturday's game that never kicked off, is not a 0-0
+ * result. Home shows it as the next game, never as "Viimeisin peli 0-0".
+ */
 export function hasMatchStarted(game: AppState, today: string): boolean {
   if (game.gameStatus && game.gameStatus !== 'notStarted') return true;
   if ((game.homeScore ?? 0) > 0 || (game.awayScore ?? 0) > 0) return true;
