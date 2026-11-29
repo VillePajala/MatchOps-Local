@@ -6,6 +6,7 @@ import type { AppState, GameEvent } from '@/types/game';
 import type { Player } from '@/types';
 import { TestFixtures } from '../../../tests/fixtures';
 import {
+  positionIdsForGame,
   buildDayReport,
   buildDayReportShareText,
   formatDayRecord,
@@ -346,5 +347,32 @@ describe('buildDayReportShareText', () => {
   it('leaves out the venue and the team when they are not common', () => {
     const report = { ...buildDayReport(plan, exampleDay(), roster, t), teamName: undefined, venue: undefined };
     expect(buildDayReportShareText(report, '', t).split('\n')[0]).toBe('⚽ Joulufutis 12.12.');
+  });
+});
+
+/**
+ * The stats position-balance table reads positions through this, so it must
+ * agree with the report's source (positionsForGame).
+ * @edge-case
+ */
+describe('positionIdsForGame', () => {
+  it('returns the recorded positions when the game has any', () => {
+    expect(positionIdsForGame({ playerPositions: { p1: ['cb', 'lb'], p2: [] } })).toEqual({ p1: ['cb', 'lb'] });
+  });
+
+  it('falls back to the starting pitch positions, like the report, when none are recorded', () => {
+    const game = {
+      playerPositions: {},
+      selectedPlayerIds: ['gk', 'def', 'dm', 'am', 'bench'],
+      playersOnField: [
+        { id: 'gk', name: 'G', relX: 0.5, relY: 0.95 },
+        { id: 'def', name: 'D', relX: 0.2, relY: 0.8 },
+        { id: 'dm', name: 'M', relX: 0.2, relY: 0.6 },
+        { id: 'am', name: 'A', relX: 0.8, relY: 0.4 },
+        { id: 'bench', name: 'B', relX: 0.01, relY: 0.5 },
+        { id: 'notSquad', name: 'N', relX: 0.5, relY: 0.1 },
+      ],
+    } as unknown as AppState;
+    expect(positionIdsForGame(game)).toEqual({ gk: ['gk'], def: ['lb'], dm: ['cdm'], am: ['cam'] });
   });
 });

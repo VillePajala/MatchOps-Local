@@ -95,6 +95,16 @@ describe('<RosterSettingsModal />', () => {
     expect(screen.getByRole('button', { name: /Done/i })).toBeInTheDocument();
   });
 
+  test('shows each player\'s shirt number in the list', () => {
+    render(
+      <TestWrapper>
+        <RosterSettingsModal {...defaultProps} />
+      </TestWrapper>
+    );
+    const numbers = screen.getAllByTestId('roster-player-number').map((n) => n.textContent);
+    expect(numbers).toEqual(expect.arrayContaining(['10', '20']));
+  });
+
   test('does not render when isOpen is false', () => {
     render(
       <TestWrapper>

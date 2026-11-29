@@ -2,13 +2,18 @@ import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Player } from '@/types';
 import type { TranslationKey } from '@/i18n-types';
-import { LINES, computePositionDiversity, type DiversityGame } from '@/utils/positionDiversity';
+import { LINES, computePositionDiversity } from '@/utils/positionDiversity';
+import { positionIdsForGame, type PositionSourceGame } from '@/utils/playtimePlanner/dayReport';
 import { POSITION_IDS, type PositionCategory } from '@/config/positions';
 import { segmentTrackStyle, segmentStyle, segmentSelectedStyle } from '@/styles/modalStyles';
 
 interface PositionBalanceSectionProps {
-  /** The games in the current stats scope (each carries `playerPositions`). */
-  games: DiversityGame[];
+  /**
+   * The games in the current stats scope. Positions come from the same source
+   * as the competition report: recorded positions, else the starting pitch
+   * position (positionIdsForGame).
+   */
+  games: PositionSourceGame[];
   /** Roster for resolving player names. */
   players: Player[];
 }
@@ -32,7 +37,12 @@ export const PositionBalanceSection: React.FC<PositionBalanceSectionProps> = ({ 
   const { t } = useTranslation();
   const [mode, setMode] = useState<Mode>('lines');
 
-  const diversity = useMemo(() => computePositionDiversity(games), [games]);
+  // Same position source as the competition report, so the two never disagree
+  // (a game with no recorded positions still counts its starting positions).
+  const diversity = useMemo(
+    () => computePositionDiversity(games.map(g => ({ playerPositions: positionIdsForGame(g) }))),
+    [games],
+  );
 
   const nameById = useMemo(() => new Map(players.map(p => [p.id, p.name])), [players]);
   const nameOf = (id: string) => nameById.get(id) ?? id;

@@ -191,7 +191,7 @@ export function GoalEventList({
                   <div className="flex flex-col">
                     <span className="font-semibold text-ink">
                       {goal.type === 'goal'
-                        ? availablePlayers.find((p) => p.id === goal.scorerId)?.name || 'N/A'
+                        ? availablePlayers.find((p) => p.id === goal.scorerId)?.name || t('recap.unknownPlayer', 'Unknown')
                         : opponentName}
                     </span>
                     {goal.type === 'goal' && goal.assisterId && (

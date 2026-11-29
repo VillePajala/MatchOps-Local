@@ -2,7 +2,7 @@
 
 import { useHoldUnsavedInput } from '@/utils/unsavedInputSignal';
 import React, { useState, useId, useRef } from 'react';
-import { CollapsibleModalHeader, ModalStickyPrimary, modalContainerStyle, cardStyle, labelStyle, inputBaseStyle, textareaStyle, inputErrorStyle, fieldErrorStyle, fieldHintStyle } from '@/styles/modalStyles';
+import { CollapsibleModalHeader, ModalStickyPrimary, modalStickyBarStyle, primaryButtonStyle, secondaryButtonStyle, modalContainerStyle, cardStyle, labelStyle, inputBaseStyle, textareaStyle, inputErrorStyle, fieldErrorStyle, fieldHintStyle } from '@/styles/modalStyles';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { useTranslation } from 'react-i18next';
 import { Player } from '@/types';
@@ -54,6 +54,10 @@ const PlayerDetailsModal: React.FC<PlayerDetailsModalProps> = ({
   // tap at once (state commits too late); the state disables the button meanwhile.
   const savingRef = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
+  // "Add next": the name of the player just added while the form stays open,
+  // so the coach sees the save landed before typing the next one.
+  const [lastAddedName, setLastAddedName] = useState<string | null>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   // Initialize form when player changes or modal opens
   React.useLayoutEffect(() => {
@@ -61,6 +65,7 @@ const PlayerDetailsModal: React.FC<PlayerDetailsModalProps> = ({
       setNameError(null);
       setNumberError(null);
       setSaveError(null);
+      setLastAddedName(null);
       if (mode === 'create') {
         // Reset form for create mode
         setName('');
@@ -79,19 +84,20 @@ const PlayerDetailsModal: React.FC<PlayerDetailsModalProps> = ({
     }
   }, [mode, player, isOpen]);
 
-  const handleSave = async () => {
+  /** `addNext` (create only): save, then clear the form for the next player instead of closing. */
+  const handleSave = async (addNext = false) => {
     if (savingRef.current) return;
     savingRef.current = true;
     setIsSaving(true);
     try {
-      await saveOnce();
+      await saveOnce(addNext);
     } finally {
       savingRef.current = false;
       setIsSaving(false);
     }
   };
 
-  const saveOnce = async () => {
+  const saveOnce = async (addNext: boolean) => {
     const trimmedName = name.trim();
     const trimmedNickname = nickname.trim();
 
@@ -135,6 +141,18 @@ const PlayerDetailsModal: React.FC<PlayerDetailsModalProps> = ({
         if (added === false) {
           // Not added: keep the form and what was typed.
           setSaveError(t('rosterSettingsModal.errors.addFailed', 'Error adding player {{playerName}}. Please try again.', { playerName: trimmedName }));
+          return;
+        }
+        if (addNext) {
+          // Keep the form open, empty, with the cursor back in the name field.
+          setName('');
+          setNickname('');
+          setJerseyNumber('');
+          setNotes('');
+          setNameError(null);
+          setNumberError(null);
+          setLastAddedName(trimmedName);
+          nameInputRef.current?.focus();
           return;
         }
       } else {
@@ -201,11 +219,13 @@ const PlayerDetailsModal: React.FC<PlayerDetailsModalProps> = ({
                   {t('playerDetailsModal.nameLabel', 'Player Name')} *
                 </label>
                 <input
+                  ref={nameInputRef}
                   type="text"
                   value={name}
                   onChange={(e) => {
                     setName(e.target.value);
                     setNameError(null);
+                    setLastAddedName(null);
                   }}
                   placeholder={t('playerDetailsModal.namePlaceholder', 'Enter player name')}
                   className={`${inputBaseStyle} ${nameError ? inputErrorStyle : ''}`}
@@ -219,6 +239,11 @@ const PlayerDetailsModal: React.FC<PlayerDetailsModalProps> = ({
                 )}
                 {saveError && (
                   <p className={fieldErrorStyle} role="alert" data-testid="player-save-error">{saveError}</p>
+                )}
+                {lastAddedName && (
+                  <p className="mt-1.5 font-ui text-sm text-win" role="status" data-testid="player-added-status">
+                    {t('playerDetailsModal.addedStatus', 'Added: {{name}}', { name: lastAddedName })}
+                  </p>
                 )}
               </div>
 
@@ -297,13 +322,34 @@ const PlayerDetailsModal: React.FC<PlayerDetailsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <ModalStickyPrimary onClick={handleSave} disabled={!name.trim() || isPending} dataTestId="tour-save-player">
-          {isPending
-            ? t('common.saving', 'Saving...')
-            : mode === 'create'
-            ? t('common.add', 'Add')
-            : t('common.save', 'Save')}
-        </ModalStickyPrimary>
+        {mode === 'create' ? (
+          // Create: "Add next" saves and keeps the form open for the next
+          // player (building a roster one by one); "Add" saves and closes.
+          <div className={`${modalStickyBarStyle} flex gap-3`}>
+            <button
+              type="button"
+              onClick={() => void handleSave(true)}
+              disabled={!name.trim() || isPending}
+              data-testid="player-add-next"
+              className={`${secondaryButtonStyle} flex-1 min-h-12`}
+            >
+              {t('playerDetailsModal.addNext', 'Add next')}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSave()}
+              disabled={!name.trim() || isPending}
+              data-testid="tour-save-player"
+              className={`${primaryButtonStyle} flex-1 min-h-12`}
+            >
+              {isPending ? t('common.saving', 'Saving...') : t('common.add', 'Add')}
+            </button>
+          </div>
+        ) : (
+          <ModalStickyPrimary onClick={() => void handleSave()} disabled={!name.trim() || isPending} dataTestId="tour-save-player">
+            {isPending ? t('common.saving', 'Saving...') : t('common.save', 'Save')}
+          </ModalStickyPrimary>
+        )}
       </div>
     </div>
   );

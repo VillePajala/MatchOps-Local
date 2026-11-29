@@ -293,7 +293,7 @@ describe('PlayerDetailsModal', () => {
       const jerseyInput = screen.getByPlaceholderText('e.g., 10');
       await user.type(jerseyInput, '15');
 
-      const createButton = screen.getByRole('button', { name: /Add/i });
+      const createButton = screen.getByRole('button', { name: /^Add$/i });
       await user.click(createButton);
 
       expect(onAddPlayer).toHaveBeenCalledWith({
@@ -303,6 +303,60 @@ describe('PlayerDetailsModal', () => {
         notes: '',
       });
       expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    /**
+     * "Add next" saves the player and keeps the form open, empty, for the next
+     * one; the plain Add still saves and closes.
+     * @critical
+     */
+    it('"Add next" saves and keeps the form open, cleared, for the next player', async () => {
+      const onAddPlayer = jest.fn().mockResolvedValue(true);
+      const onClose = jest.fn();
+      const user = userEvent.setup();
+
+      await act(async () => {
+        renderWithProviders({ mode: 'create', player: undefined, onAddPlayer, onUpdatePlayer: undefined, onClose });
+      });
+
+      const nameInput = screen.getByPlaceholderText('Enter player name');
+      await user.type(nameInput, 'First Kid');
+      await user.type(screen.getByPlaceholderText('e.g., 10'), '7');
+      await user.click(screen.getByTestId('player-add-next'));
+
+      expect(onAddPlayer).toHaveBeenCalledWith({ name: 'First Kid', nickname: '', jerseyNumber: '7', notes: '' });
+      expect(onClose).not.toHaveBeenCalled();
+      await waitFor(() => expect(nameInput).toHaveValue(''));
+      expect(screen.getByPlaceholderText('e.g., 10')).toHaveValue('');
+      expect(screen.getByTestId('player-added-status')).toHaveTextContent('First Kid');
+      expect(nameInput).toHaveFocus();
+
+      await user.type(nameInput, 'Second Kid');
+      expect(screen.queryByTestId('player-added-status')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /^Add$/i }));
+      expect(onAddPlayer).toHaveBeenLastCalledWith({ name: 'Second Kid', nickname: '', jerseyNumber: '', notes: '' });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('"Add next" keeps what was typed when the save fails', async () => {
+      const onAddPlayer = jest.fn().mockResolvedValue(false);
+      const user = userEvent.setup();
+      await act(async () => {
+        renderWithProviders({ mode: 'create', player: undefined, onAddPlayer, onUpdatePlayer: undefined });
+      });
+      const nameInput = screen.getByPlaceholderText('Enter player name');
+      await user.type(nameInput, 'First Kid');
+      await user.click(screen.getByTestId('player-add-next'));
+      expect(await screen.findByTestId('player-save-error')).toBeInTheDocument();
+      expect(nameInput).toHaveValue('First Kid');
+      expect(screen.queryByTestId('player-added-status')).not.toBeInTheDocument();
+    });
+
+    it('has no "Add next" when editing a player', async () => {
+      await act(async () => {
+        renderWithProviders();
+      });
+      expect(screen.queryByTestId('player-add-next')).not.toBeInTheDocument();
     });
 
     it('trims whitespace from inputs when saving', async () => {
@@ -326,7 +380,7 @@ describe('PlayerDetailsModal', () => {
       const nicknameInput = screen.getByPlaceholderText('Optional nickname');
       await user.type(nicknameInput, '  Nick  ');
 
-      const createButton = screen.getByRole('button', { name: /Add/i });
+      const createButton = screen.getByRole('button', { name: /^Add$/i });
       await user.click(createButton);
 
       expect(onAddPlayer).toHaveBeenCalledWith(
@@ -376,7 +430,7 @@ describe('PlayerDetailsModal', () => {
       const nameInput = screen.getByPlaceholderText('Enter player name');
       await user.type(nameInput, 'John Doe'); // Already exists in mockPlayers
 
-      const createButton = screen.getByRole('button', { name: /Add/i });
+      const createButton = screen.getByRole('button', { name: /^Add$/i });
       await user.click(createButton);
 
       // Should show error and NOT call onAddPlayer or close
@@ -399,7 +453,7 @@ describe('PlayerDetailsModal', () => {
       });
       await user.type(screen.getByPlaceholderText('Enter player name'), 'Aino');
       await user.type(screen.getByPlaceholderText(/e\.g\., 10/i), '1'); // Jane Smith has 1
-      await user.click(screen.getByRole('button', { name: /Add/i }));
+      await user.click(screen.getByRole('button', { name: /^Add$/i }));
 
       expect(screen.getByTestId('player-number-error')).toBeInTheDocument();
       expect(onAddPlayer).not.toHaveBeenCalled();
@@ -417,7 +471,7 @@ describe('PlayerDetailsModal', () => {
         renderWithProviders({ mode: 'create', player: undefined, onAddPlayer, onUpdatePlayer: undefined, onClose });
       });
       await user.type(screen.getByPlaceholderText('Enter player name'), 'Aino');
-      const add = screen.getByRole('button', { name: /Add/i });
+      const add = screen.getByRole('button', { name: /^Add$/i });
       await user.click(add);
       await user.click(add);
       expect(onAddPlayer).toHaveBeenCalledTimes(1);
@@ -433,7 +487,7 @@ describe('PlayerDetailsModal', () => {
         renderWithProviders({ mode: 'create', player: undefined, onAddPlayer, onUpdatePlayer: undefined, onClose });
       });
       await user.type(screen.getByPlaceholderText('Enter player name'), 'Aino');
-      await user.click(screen.getByRole('button', { name: /Add/i }));
+      await user.click(screen.getByRole('button', { name: /^Add$/i }));
 
       await waitFor(() => expect(screen.getByTestId('player-save-error')).toBeInTheDocument());
       expect(onAddPlayer).toHaveBeenCalledTimes(1);
@@ -461,7 +515,7 @@ describe('PlayerDetailsModal', () => {
       const nameInput = screen.getByPlaceholderText('Enter player name');
       await user.type(nameInput, 'JOHN DOE'); // Different case but same name
 
-      const createButton = screen.getByRole('button', { name: /Add/i });
+      const createButton = screen.getByRole('button', { name: /^Add$/i });
       await user.click(createButton);
 
       expect(screen.getByText(/player with this name already exists/i)).toBeInTheDocument();
@@ -488,7 +542,7 @@ describe('PlayerDetailsModal', () => {
       const nameInput = screen.getByPlaceholderText('Enter player name');
       await user.type(nameInput, 'John Doe');
 
-      const createButton = screen.getByRole('button', { name: /Add/i });
+      const createButton = screen.getByRole('button', { name: /^Add$/i });
       await user.click(createButton);
 
       // Error should appear
@@ -566,7 +620,7 @@ describe('PlayerDetailsModal', () => {
         });
       });
 
-      const addButton = screen.getByRole('button', { name: /Add/i });
+      const addButton = screen.getByRole('button', { name: /^Add$/i });
       expect(addButton).toBeDisabled();
     });
 

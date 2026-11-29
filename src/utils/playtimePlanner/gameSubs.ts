@@ -171,3 +171,28 @@ export function followPlayersOnField(
   });
   return changed ? next : subs;
 }
+
+/**
+ * The position each incoming player is waiting for, from the plan: the
+ * position of their next planned "on" change that is still ahead of the clock
+ * or due now (within `dueWindowSeconds`). The sideline disc's position tag
+ * reads this rather than the sub slot the disc stands in, so when the plan
+ * follows the players after a swap (followPlayersOnField), the waiting sub's
+ * tag follows too - Sampo planned at LM shows RM once LM's changes moved there.
+ * Players with no such change (or changes without a stored position) are left
+ * out, and the tag falls back to the slot.
+ */
+export function waitingPositionLabels(
+  subs: readonly PlannedGameSub[],
+  elapsedSeconds: number,
+  dueWindowSeconds: number,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  const ordered = [...subs].sort((a, b) => a.timeSeconds - b.timeSeconds);
+  for (const s of ordered) {
+    if (!s.positionLabel || out.has(s.inPlayerId)) continue;
+    if (s.timeSeconds + dueWindowSeconds <= elapsedSeconds) continue; // long past
+    out.set(s.inPlayerId, s.positionLabel);
+  }
+  return out;
+}
