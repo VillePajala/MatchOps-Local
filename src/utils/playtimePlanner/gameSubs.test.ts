@@ -3,7 +3,7 @@
  * @critical prefilled sub reminders must round-trip and tolerate corrupt storage
  */
 
-import { getGameSubs, setGameSubs, deleteGameSubs, followPlayersOnField, type PlannedGameSub } from './gameSubs';
+import { getGameSubs, setGameSubs, deleteGameSubs, followPlayersOnField, waitingPositionLabels, type PlannedGameSub } from './gameSubs';
 import { PLAYTIME_GAME_SUBS_KEY } from '@/config/storageKeys';
 
 // Cloud sync PR 3: the public module is a shim over getDataStore(). Back it
@@ -187,6 +187,19 @@ describe('followPlayersOnField', () => {
     expect(groupSubs(next, roster)).toEqual(groupSubs(subs, roster));
   });
 
+  /**
+   * Regression: after the swap the waiting sub b10c (parked in the LM sideline
+   * slot) kept the "LM" tag while his chain correctly showed RM.
+   * @edge-case
+   */
+  it("a swap moves the waiting sub's sideline tag along with the plan", () => {
+    const { field, subs, points } = applied();
+    expect(waitingPositionLabels(subs, 0, 60).get('b10c')).toBe('LM');
+    const after = swap(field, 'lm0', 'rm20');
+    const next = followPlayersOnField(subs, field, after, points, kickoff);
+    expect(waitingPositionLabels(next, 0, 60).get('b10c')).toBe('RM');
+  });
+
   it('undo (the move back) restores the schedule exactly', () => {
     const { field, subs, points } = applied();
     const after = swap(field, 'lm0', 'rm20');
@@ -228,5 +241,31 @@ describe('followPlayersOnField', () => {
   it('nothing moved: the same schedule back', () => {
     const { field, subs, points } = applied();
     expect(followPlayersOnField(subs, field, field.map((p) => ({ ...p })), points, kickoff)).toBe(subs);
+  });
+});
+
+/**
+ * The waiting sub's sideline tag follows the plan, not the slot it stands in.
+ * @edge-case
+ */
+describe('waitingPositionLabels', () => {
+  const s = (id: string, inPlayerId: string, timeSeconds: number, positionLabel?: string): PlannedGameSub => ({
+    id, inPlayerId, timeSeconds, slotId: 'x', outPlayerId: null, ...(positionLabel ? { positionLabel } : {}),
+  });
+
+  it("names each player's next planned position, earliest first", () => {
+    const subs = [s('b', 'sampo', 1200, 'ST'), s('a', 'sampo', 600, 'RM'), s('c', 'aapo', 900, 'LB')];
+    expect(waitingPositionLabels(subs, 0, 60)).toEqual(new Map([['sampo', 'RM'], ['aapo', 'LB']]));
+  });
+
+  it('keeps a change while it is due, then moves to the next one', () => {
+    const subs = [s('a', 'sampo', 600, 'RM'), s('b', 'sampo', 1200, 'ST')];
+    expect(waitingPositionLabels(subs, 630, 60).get('sampo')).toBe('RM');
+    expect(waitingPositionLabels(subs, 660, 60).get('sampo')).toBe('ST');
+    expect(waitingPositionLabels(subs, 1260, 60).has('sampo')).toBe(false);
+  });
+
+  it('leaves out changes stored without a position', () => {
+    expect(waitingPositionLabels([s('a', 'sampo', 600)], 0, 60).size).toBe(0);
   });
 });

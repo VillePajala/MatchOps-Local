@@ -887,6 +887,8 @@ describe('competition cards', () => {
     renderWithProviders({ kind: 'tournament' });
     const record = await screen.findByTestId('competition-record');
     expect(record).toHaveTextContent('4 games');
+    // Read aloud in words, singular for one ("1 draw", not "1 draws").
+    expect(record).toHaveTextContent('2 wins, 1 draw, 1 loss');
     const wdl = screen.getByTestId('competition-wdl');
     expect(wdl).toHaveTextContent('2-1-1');
     const [w, , d, , l] = Array.from(wdl.children);

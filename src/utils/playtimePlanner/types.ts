@@ -58,6 +58,16 @@ export interface PlanGame {
   subs: PlanSub[];
 }
 
+/**
+ * The competition a plan is made for: none, one league, or one tournament
+ * (+ its level/series). Chosen on the plan itself, so a plan is not limited to
+ * the one competition its team is linked to; games created from the plan use it.
+ */
+export type PlanCompetition =
+  | { kind: 'none' }
+  | { kind: 'season'; id: string }
+  | { kind: 'tournament'; id: string; seriesId: string | null };
+
 /** A whole playing-time plan. */
 export interface PlaytimePlan {
   id: string;
@@ -75,6 +85,13 @@ export interface PlaytimePlan {
    * games from the same source. Absent for freehand (no-team) plans.
    */
   teamId?: string;
+  /**
+   * The competition the plan is for. Absent on plans made before the field
+   * existed: those fall back to the team's linked competition (see
+   * `planCompetition`). Stored inside the plan JSON, like `dayReport` - the
+   * cloud row keeps the whole plan as JSON, so no migration.
+   */
+  competition?: PlanCompetition;
   /** Archived plans are hidden from the manager list behind a toggle. */
   archived?: boolean;
   /**
@@ -151,6 +168,14 @@ const isPlanGame = (v: unknown): v is PlanGame =>
   (v.absentIds == null ||
     (Array.isArray(v.absentIds) && v.absentIds.every((id) => typeof id === 'string')));
 
+const isPlanCompetition = (v: unknown): v is PlanCompetition =>
+  isRecord(v) &&
+  (v.kind === 'none' ||
+    (v.kind === 'season' && typeof v.id === 'string') ||
+    (v.kind === 'tournament' &&
+      typeof v.id === 'string' &&
+      (v.seriesId == null || typeof v.seriesId === 'string')));
+
 /** Type guard for a single stored plan. */
 export const isPlaytimePlan = (v: unknown): v is PlaytimePlan =>
   isRecord(v) &&
@@ -163,6 +188,8 @@ export const isPlaytimePlan = (v: unknown): v is PlaytimePlan =>
   // Optional; null tolerated like absentIds, so a lenient writer cannot get a
   // whole stored plan dropped on read.
   (v.dayReport == null || typeof v.dayReport === 'string') &&
+  // Optional; null tolerated for the same reason.
+  (v.competition == null || isPlanCompetition(v.competition)) &&
   Array.isArray(v.players) &&
   v.players.every(isPlanPlayer) &&
   new Set((v.players as PlanPlayer[]).map((p) => p.id)).size === (v.players as PlanPlayer[]).length &&

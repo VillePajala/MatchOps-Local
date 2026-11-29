@@ -542,6 +542,7 @@ export function FieldContainer({
           formationSnapPoints={showingChains ? EMPTY_SNAP_POINTS : fieldVM.formationSnapPoints}
           subSlots={showingChains ? EMPTY_SUB_SLOTS : fieldVM.subSlots}
           plannedChains={showingChains ? plannedChains : undefined}
+          waitingPositions={plannedPrompts.waitingPositions}
         />
       </ErrorBoundary>
 

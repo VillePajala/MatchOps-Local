@@ -432,6 +432,16 @@ const StartScreen: React.FC<StartScreenProps> = ({
   const showPlayersStep = heroStep !== 'players' && !setupProgress?.players;
   const showTeamStep = heroStep !== 'team' && !setupProgress?.team;
   const showGameStep = heroStep !== 'game';
+  // OPTIONAL steps (owner, setup audit 2026-11-29): a league / tournament and a
+  // match plan. Shown under the required ones while composing, marked
+  // optional, and never part of "done" - the checklist still ends with the
+  // first game. Each disappears into the done line once it exists.
+  const showCompetitionStep = composeOnboarding && !setupProgress?.competition && !!onAddCompetition;
+  const showPlanStep = composeOnboarding && !setupProgress?.plan && !!onOpenPlanner;
+  // The side rows: all of them once a game exists; while composing only the
+  // planner, and only after the plan step is done (it IS the planner entry).
+  const showPlannerRow = !!onOpenPlanner && !showPlanStep;
+  const showSideGroup = !composeOnboarding || showPlannerRow;
 
   /**
    * New Game in the outline style, for when something else is the hero. Its
@@ -777,7 +787,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
                 <div className="flex flex-col gap-2.5" data-testid="onboarding-steps">
                   {/* DONE steps collapse into one quiet line (owner round 4);
                       pending steps keep their full rows below. */}
-                  {(setupProgress?.players || setupProgress?.team) && (
+                  {(setupProgress?.players || setupProgress?.team || setupProgress?.competition || setupProgress?.plan) && (
                     <div
                       data-testid="onboarding-done-summary"
                       className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[13px] text-ink-3"
@@ -792,6 +802,18 @@ const StartScreen: React.FC<StartScreenProps> = ({
                         <span className="flex items-center gap-1.5">
                           <span className="text-win" aria-hidden="true">✓</span>
                           {t('startScreen.heroCreateTeam', 'Create your team')}
+                        </span>
+                      )}
+                      {setupProgress?.competition && (
+                        <span className="flex items-center gap-1.5">
+                          <span className="text-win" aria-hidden="true">✓</span>
+                          {t('startScreen.stepCompetitionDone', 'League or tournament')}
+                        </span>
+                      )}
+                      {setupProgress?.plan && (
+                        <span className="flex items-center gap-1.5">
+                          <span className="text-win" aria-hidden="true">✓</span>
+                          {t('startScreen.stepPlanDone', 'Match plan')}
                         </span>
                       )}
                     </div>
@@ -903,31 +925,77 @@ const StartScreen: React.FC<StartScreenProps> = ({
                 </div>
               ))}
 
+              {/* The optional setup steps, after the required ones (and after
+                  the New Game hero when that is the next step). */}
+              {(showCompetitionStep || showPlanStep) && (
+                <div className="flex flex-col gap-2" data-testid="onboarding-optional-steps">
+                  <p className="px-1 pt-1 text-xs font-semibold uppercase tracking-[0.09em] text-ink-3">
+                    {t('startScreen.optionalStepsHeading', 'If you like')}
+                  </p>
+                  <HomeGroup>
+                    {showCompetitionStep && (
+                      <>
+                        <HomeRow
+                          icon={HiOutlineCalendarDays}
+                          label={t('seasonTournamentModal.addSeason', 'Add League')}
+                          onClick={() => onAddCompetition?.('season')}
+                          testId="onboarding-step-season"
+                          trailing={<StepBadge>{t('startScreen.optionalBadge', 'Optional')}</StepBadge>}
+                        />
+                        <HomeRow
+                          icon={HiOutlineTrophy}
+                          label={t('seasonTournamentModal.addTournament', 'Add Tournament')}
+                          onClick={() => onAddCompetition?.('tournament')}
+                          testId="onboarding-step-tournament"
+                          trailing={<StepBadge>{t('startScreen.optionalBadge', 'Optional')}</StepBadge>}
+                        />
+                      </>
+                    )}
+                    {showPlanStep && (
+                      <HomeRow
+                        icon={HiOutlineClipboard}
+                        label={t('startScreen.stepPlan', 'Plan the games')}
+                        subtitle={t('startScreen.stepPlanSub', 'Line-ups and planned playing time')}
+                        onClick={onOpenPlanner}
+                        testId="onboarding-step-plan"
+                        trailing={<StepBadge>{t('startScreen.optionalBadge', 'Optional')}</StepBadge>}
+                      />
+                    )}
+                  </HomeGroup>
+                </div>
+              )}
+
               {/* Side entries are DEFERRED while composing (owner round 4);
                   back automatically once a game exists. Taso is a game-day
-                  workflow tool - it earns a games-tab row. */}
-              {!composeOnboarding && (
+                  workflow tool - it earns a games-tab row. The match planner
+                  is the exception: it is always on the full Home (a coach plans
+                  before the first game exists) - while composing it shows as
+                  the optional plan step above until a plan exists, then here. */}
+              {showSideGroup && (
                 <HomeGroup>
-                  {dashboardOn && hasSavedGames && (
+                  {!composeOnboarding && dashboardOn && hasSavedGames && (
                     <HomeRow
                       icon={HiOutlineFolderOpen}
                       label={t('startScreen.savedGames', 'Saved games')}
                       onClick={onLoadGame}
                     />
                   )}
-                  {onOpenPlanner && (
+                  {showPlannerRow && (
                     <HomeRow
                       icon={HiOutlineClipboard}
                       label={t('controlBar.planner', 'Match planner')}
                       onClick={onOpenPlanner}
+                      testId="home-planner-row"
                     />
                   )}
-                  <HomeLinkRow
-                    icon={HiOutlineRectangleStack}
-                    label={t('startScreen.tasoLink', 'Taso')}
-                    subtitle={t('startScreen.tasoSubtitle', 'lineups & results')}
-                    href={TASO_URL}
-                  />
+                  {!composeOnboarding && (
+                    <HomeLinkRow
+                      icon={HiOutlineRectangleStack}
+                      label={t('startScreen.tasoLink', 'Taso')}
+                      subtitle={t('startScreen.tasoSubtitle', 'lineups & results')}
+                      href={TASO_URL}
+                    />
+                  )}
                 </HomeGroup>
               )}
             </>

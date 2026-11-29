@@ -107,6 +107,7 @@ jest.mock('@/utils/playtimePlanner/storage', () => ({
     numberOfPeriods: number;
     periodMinutes: number;
     teamId?: string;
+    competition?: unknown;
   }) => ({
     id: 'plan-1',
     name: opts.name,
@@ -115,6 +116,7 @@ jest.mock('@/utils/playtimePlanner/storage', () => ({
     updatedAt: '2024-01-01T00:00:00.000Z',
     players: opts.players,
     ...(opts.teamId ? { teamId: opts.teamId } : {}),
+    ...(opts.competition ? { competition: opts.competition } : {}),
     games: Array.from({ length: Math.max(1, opts.gameCount) }, (_, i) => ({
       id: `g${i}`,
       label: `Game ${i + 1}`,
@@ -222,7 +224,7 @@ describe('PlaytimePlannerModal', () => {
     expect(screen.getByText('selected', { exact: false }).parentElement?.textContent).toContain('2 / 2');
   });
 
-  it('creates a plan (5 games, 2 selected players) and moves to the overview', async () => {
+  it('creates a plan (3 games, 2 selected players) and moves to the overview', async () => {
     render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
     await waitFor(() => expect(screen.getByText('Create plan')).toBeInTheDocument());
 
@@ -233,12 +235,15 @@ describe('PlaytimePlannerModal', () => {
     await waitFor(() => expect(mockSavePlan).toHaveBeenCalledTimes(1));
     const savedPlan = mockSavePlan.mock.calls[0][0];
     expect(savedPlan.players).toHaveLength(2);
-    expect(savedPlan.games).toHaveLength(5);
+    // No competition: a tournament-day default of three games.
+    expect(savedPlan.games).toHaveLength(3);
+    expect(savedPlan.competition).toEqual({ kind: 'none' });
 
     // The created plan opens straight onto its Games tab.
     await waitFor(() => expect(screen.getByLabelText('Game name')).toBeInTheDocument());
     await openPlanTab();
-    expect(screen.getByDisplayValue('Tournament plan')).toBeInTheDocument();
+    // Named "Plan <date>" without a team or competition, not a generic name.
+    expect(screen.getByDisplayValue(/^Plan \S+/)).toBeInTheDocument();
     // Export lives in the plan's ⋮ menu on the Settings tab.
     await openPlanMenu();
     expect(screen.getByText('Export plan to file')).toBeInTheDocument();
@@ -1410,7 +1415,8 @@ describe('PlaytimePlannerModal', () => {
   });
 
   it('prefills roster selection and durations from a chosen team, and stamps teamId', async () => {
-    mockGetTeams.mockResolvedValue([{ id: 't1', name: 'U10', boundSeasonId: 's1' }]);
+    // Two teams: none is preselected (a single team is - tested below).
+    mockGetTeams.mockResolvedValue([{ id: 't1', name: 'U10', boundSeasonId: 's1' }, { id: 't9', name: 'Zeta' }]);
     mockGetSeasons.mockResolvedValue([{ id: 's1', name: 'Spring', periodCount: 1, periodDuration: 20 }]);
     mockGetTeamRoster.mockResolvedValue([{ id: 'tp1', name: 'Alex' }]); // only Alex is on the team
     render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
@@ -1438,7 +1444,7 @@ describe('PlaytimePlannerModal', () => {
   });
 
   it('toasts and leaves selection + durations unchanged when the team roster fails to load', async () => {
-    mockGetTeams.mockResolvedValue([{ id: 't1', name: 'U10', boundSeasonId: 's1' }]);
+    mockGetTeams.mockResolvedValue([{ id: 't1', name: 'U10', boundSeasonId: 's1' }, { id: 't9', name: 'Zeta' }]);
     mockGetSeasons.mockResolvedValue([{ id: 's1', name: 'Spring', periodCount: 1, periodDuration: 20 }]);
     mockGetTeamRoster.mockRejectedValue(new Error('boom'));
     render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
@@ -1500,7 +1506,7 @@ describe('PlaytimePlannerModal', () => {
   });
 
   it('reverts roster AND durations to defaults when switching back to "No team"', async () => {
-    mockGetTeams.mockResolvedValue([{ id: 't1', name: 'U10', boundSeasonId: 's1' }]);
+    mockGetTeams.mockResolvedValue([{ id: 't1', name: 'U10', boundSeasonId: 's1' }, { id: 't9', name: 'Zeta' }]);
     mockGetSeasons.mockResolvedValue([{ id: 's1', name: 'Spring', periodCount: 1, periodDuration: 20 }]);
     mockGetTeamRoster.mockResolvedValue([{ id: 'tp1', name: 'Alex' }]);
     render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
@@ -1544,6 +1550,105 @@ describe('PlaytimePlannerModal', () => {
     });
     await waitFor(() => expect(screen.getByDisplayValue('12')).toBeInTheDocument());
     expect(screen.queryByDisplayValue('20')).not.toBeInTheDocument();
+  });
+
+  /** @critical setup audit: the only team is chosen for the coach, with its competition */
+  it('preselects the only team, takes its linked competition, and names the plan after it', async () => {
+    mockGetTeams.mockResolvedValue([{ id: 't1', name: 'U10', boundTournamentId: 'tn1' }]);
+    mockGetTournaments.mockResolvedValue([
+      { id: 'tn1', name: 'Winter Cup', periodCount: 2, periodDuration: 10, startDate: '2099-02-28' },
+    ]);
+    mockGetTeamRoster.mockResolvedValue([{ id: 'tp1', name: 'Alex' }]);
+    render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+
+    // The team, its players and its competition arrive without a tap.
+    await waitFor(() => expect(screen.getByLabelText('Team (optional)')).toHaveValue('t1'));
+    await waitFor(() => expect(screen.getByLabelText('League or tournament')).toHaveValue('tournament:tn1'));
+    expect(screen.getByText('selected', { exact: false }).parentElement?.textContent).toContain('1 / 2');
+    // "<competition> <date>": the tournament's (future) start date.
+    expect(screen.getByDisplayValue(/^Winter Cup .*28/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Number of games')).toHaveValue(3);
+    expect(screen.getByDisplayValue('10')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Create plan'));
+    });
+    await waitFor(() => expect(mockSavePlan).toHaveBeenCalled());
+    expect(mockSavePlan.mock.calls[0][0]).toMatchObject({
+      teamId: 't1',
+      competition: { kind: 'tournament', id: 'tn1', seriesId: null },
+    });
+    expect(mockSavePlan.mock.calls[0][0].name).toMatch(/^Winter Cup /);
+  });
+
+  /** @edge-case the preselect arrives late: it never overwrites what the coach already did */
+  it('does not preselect the only team once the coach has edited the form', async () => {
+    let resolveTeams: ((v: unknown) => void) | undefined;
+    mockGetTeams.mockImplementation(() => new Promise((res) => { resolveTeams = res; }));
+    render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+    await waitFor(() => expect(screen.getByText('Create plan')).toBeInTheDocument());
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Plan name'), { target: { value: 'Mine' } });
+    });
+    await act(async () => {
+      resolveTeams?.([{ id: 't1', name: 'U10' }]);
+    });
+    await waitFor(() => expect(screen.getByLabelText('Team (optional)')).toBeInTheDocument());
+    expect(screen.getByLabelText('Team (optional)')).toHaveValue('');
+    expect(mockGetTeamRoster).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue('Mine')).toBeInTheDocument();
+  });
+
+  /** @edge-case a team created without players must not leave the plan with nobody */
+  it('keeps every player selected when the chosen team has no players listed yet', async () => {
+    mockGetTeams.mockResolvedValue([{ id: 't1', name: 'U10' }]);
+    mockGetTeamRoster.mockResolvedValue([]);
+    render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+    await waitFor(() => expect(screen.getByLabelText('Team (optional)')).toHaveValue('t1'));
+    expect(screen.getByText('selected', { exact: false }).parentElement?.textContent).toContain('2 / 2');
+    // Named after the team (no competition linked).
+    await waitFor(() => expect(screen.getByDisplayValue(/^U10 /)).toBeInTheDocument());
+  });
+
+  /** @critical a plan is not limited to the one competition its team is linked to */
+  it('lets the plan choose another competition than the team\'s, keeping a typed name', async () => {
+    mockGetTeams.mockResolvedValue([{ id: 't1', name: 'U10', boundTournamentId: 'tn1' }]);
+    mockGetTournaments.mockResolvedValue([{ id: 'tn1', name: 'Winter Cup' }]);
+    mockGetSeasons.mockResolvedValue([{ id: 's1', name: 'Spring League', periodCount: 2, periodDuration: 25 }]);
+    mockGetTeamRoster.mockResolvedValue([{ id: 'tp1', name: 'Alex' }]);
+    render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+    await waitFor(() => expect(screen.getByLabelText('League or tournament')).toHaveValue('tournament:tn1'));
+
+    // A name the coach typed is theirs: a later competition change keeps it.
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Plan name'), { target: { value: 'Our day' } });
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('League or tournament'), { target: { value: 'season:s1' } });
+    });
+    expect(screen.getByDisplayValue('Our day')).toBeInTheDocument();
+    // A league round is one game, with the league's length.
+    expect(screen.getByLabelText('Number of games')).toHaveValue(1);
+    expect(screen.getByDisplayValue('25')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Create plan'));
+    });
+    await waitFor(() => expect(mockSavePlan).toHaveBeenCalled());
+    expect(mockSavePlan.mock.calls[0][0]).toMatchObject({
+      name: 'Our day',
+      teamId: 't1',
+      competition: { kind: 'season', id: 's1' },
+    });
+    expect(mockSavePlan.mock.calls[0][0].games).toHaveLength(1);
+  });
+
+  it('shows the plan\'s competition under its title', async () => {
+    mockGetSeasons.mockResolvedValue([{ id: 's1', name: 'Spring League' }]);
+    mockGetPlans.mockResolvedValue({ existing: { ...existingPlan, competition: { kind: 'season', id: 's1' } } });
+    render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+    await enterPlan();
+    await waitFor(() => expect(screen.getByTestId('planner-plan-competition')).toHaveTextContent('Spring League'));
   });
 
   it('tab strip tracks scroll pixel-for-pixel: partial hide, full hide, reveal', async () => {

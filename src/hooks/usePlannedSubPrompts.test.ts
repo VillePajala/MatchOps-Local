@@ -10,13 +10,15 @@ import { getGameSubs, type PlannedGameSub } from '@/utils/playtimePlanner/gameSu
 import type { Player } from '@/types';
 
 jest.mock('@/utils/playtimePlanner/gameSubs', () => ({
+  ...jest.requireActual('@/utils/playtimePlanner/gameSubs'),
   getGameSubs: jest.fn(),
 }));
 
-jest.mock('@/utils/logger', () => ({
-  __esModule: true,
-  default: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() },
-}));
+jest.mock('@/utils/logger', () => {
+  const log = { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn(), log: jest.fn() };
+  // createLogger: the real gameSubs module (kept for waitingPositionLabels) loads the datastore.
+  return { __esModule: true, default: log, createLogger: () => log };
+});
 
 const mockGetGameSubs = getGameSubs as jest.MockedFunction<typeof getGameSubs>;
 
@@ -56,7 +58,36 @@ describe('usePlannedSubPrompts', () => {
       overdueEarlier: 0,
       hasPlan: true,
       nextAheadSeconds: 720,
+      waitingPositions: new Map(),
     });
+  });
+
+  /**
+   * The sideline disc's tag reads the plan: after a swap re-points a waiting
+   * sub's change to another position, the tag follows on the next load.
+   * @edge-case
+   */
+  it('names the position each waiting sub comes on at, following a re-pointed plan', async () => {
+    mockGetGameSubs.mockResolvedValue([sub({ positionLabel: 'LM' })]);
+    const { result, rerender } = renderHook(
+      ({ time, key }) => usePlannedSubPrompts('g1', time, players, key),
+      { initialProps: { time: 0, key: 0 } },
+    );
+    await waitFor(() => expect(result.current.waitingPositions.get('in1')).toBe('LM'));
+
+    // The clock ticks on: same tags, same Map (no repaint every second).
+    const before = result.current.waitingPositions;
+    rerender({ time: 5, key: 0 });
+    expect(result.current.waitingPositions).toBe(before);
+
+    // The plan followed a Jim <-> Eino swap: in1's change is now at RM.
+    mockGetGameSubs.mockResolvedValue([sub({ positionLabel: 'RM' })]);
+    rerender({ time: 5, key: 1 });
+    await waitFor(() => expect(result.current.waitingPositions.get('in1')).toBe('RM'));
+
+    // Long after the change was due it no longer names a position.
+    rerender({ time: 720 + DUE_WINDOW_SECONDS, key: 1 });
+    expect(result.current.waitingPositions.has('in1')).toBe(false);
   });
 
   /**
