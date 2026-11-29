@@ -240,19 +240,34 @@ const gameWriteGeneration = new Map<string, number>();
 /**
  * Clears, in call order. A write records the sequence number when it is CALLED; it is
  * ended once a clear with a higher number was recorded for its account (or for every
- * account, when the clearing store could not tell whose data it cleared).
+ * account, when the clearing store could not tell whose data it cleared). While a
+ * clear's account is still being read, it ends EVERY account's earlier writes, so
+ * none can be sent in that gap.
  */
 let gameWriteClearSeq = 0;
 const lastGameWriteClearByUser = new Map<string, number>();
 let lastGameWriteClearAllUsers = 0;
+/** Clears whose account is still being read. */
+const pendingGameWriteClears = new Set<number>();
 
-/** Reserves the next clear's number (synchronously, when the clear is called). */
+/** Reserves the next clear's number (synchronously, when the clear is called); pending until resolved. */
 function reserveGameWriteClear(): number {
-  return ++gameWriteClearSeq;
+  const seq = ++gameWriteClearSeq;
+  pendingGameWriteClears.add(seq);
+  return seq;
+}
+
+/** True while a clear called after `seq` has not resolved its account yet. */
+function hasPendingGameWriteClearAfter(seq: number): boolean {
+  for (const pending of pendingGameWriteClears) {
+    if (pending > seq) return true;
+  }
+  return false;
 }
 
 /** Ends every game write of the account (null: of every account) called before the clear `seq`. */
 function endGameWritesClearedBy(seq: number, userId: string | null): void {
+  pendingGameWriteClears.delete(seq);
   if (userId === null) {
     lastGameWriteClearAllUsers = Math.max(lastGameWriteClearAllUsers, seq);
     return;
@@ -313,6 +328,7 @@ function runExclusiveGameWrite<T>(
       isCurrent: (userId: string) =>
         scope.epoch === epoch &&
         lastGameWriteClearAllUsers <= clearSeqAtCall &&
+        !hasPendingGameWriteClearAfter(clearSeqAtCall) &&
         (lastGameWriteClearByUser.get(userId) ?? 0) <= clearSeqAtCall &&
         (gameWriteGeneration.get(gameId) ?? 0) === generation,
     });
@@ -5062,16 +5078,22 @@ export class SupabaseDataStore implements DataStore {
 
     // A game save of this account, on any store, still running or waiting for its turn
     // must not re-create a game after the clear (runExclusiveGameWrite). The number is
-    // taken now, so a write called after this point is not affected.
+    // taken now, so a write called after this point is not affected. The earlier
+    // writes end NOW: this store's account when known, otherwise every account's until
+    // the account is read (a write must not be sent during that wait).
     const clearSeq = reserveGameWriteClear();
-    let clearedUserId: string | null = null;
-    try {
-      clearedUserId = await this.getUserId();
-    } catch (userIdError) {
-      // Whose data the RPC clears is not known here: end every account's writes.
-      logger.warn('[SupabaseDataStore] clearAllUserData: user unknown, ending all game writes', userIdError);
+    if (this.cachedUserId) {
+      endGameWritesClearedBy(clearSeq, this.cachedUserId);
+    } else {
+      let clearedUserId: string | null = null;
+      try {
+        clearedUserId = await this.getUserId();
+      } catch (userIdError) {
+        // Whose data the RPC clears is not known here: end every account's writes.
+        logger.warn('[SupabaseDataStore] clearAllUserData: user unknown, ending all game writes', userIdError);
+      }
+      endGameWritesClearedBy(clearSeq, clearedUserId);
     }
-    endGameWritesClearedBy(clearSeq, clearedUserId);
 
     const client = this.getClient();
 

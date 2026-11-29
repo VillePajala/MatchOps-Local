@@ -576,6 +576,65 @@ describe('SupabaseDataStore: overlapping saves of the same game (one device)', (
     }
   });
 
+  /** A new store that has not read its account yet (cloud auth modal, migration). */
+  async function uncachedStore() {
+    const other = new SupabaseDataStore();
+    await other.initialize();
+    (other as unknown as { cachedUserId: string | null }).cachedUserId = null;
+    return other;
+  }
+
+  /**
+   * A clear on a store that must first read its account ends earlier writes AT THE
+   * CALL: a save waiting before the clear cannot be sent while the account is read.
+   * @critical
+   */
+  it('a save waiting before a clear is never sent while the clearing store is still reading its account', async () => {
+    const clearing = await uncachedStore();
+    try {
+      const a = store.saveGame(gameId, game(1), { useRecordedBase: true });
+      const b = store.saveGame(gameId, game(2), { useRecordedBase: true }).catch((e) => e);
+      await waitHeld(1);
+      let resolveSession!: () => void;
+      (client.auth.getSession as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => {
+        resolveSession = () => resolve({ data: { session: { user } }, error: null });
+      }));
+      const clear = clearing.clearAllUserData();
+      await flush();
+      held[0].release(); // A was on the wire before the clear: lands
+      await a;
+      expect(await b).toBeInstanceOf(NetworkError); // ended while the account is still unknown
+      await flush();
+      expect(held).toHaveLength(1);
+
+      resolveSession();
+      await clear;
+      expect(rows.has(gameId)).toBe(false);
+    } finally {
+      await clearing.close();
+    }
+  });
+
+  /** Whose data was cleared is unknown (account read failed): every account's earlier writes end. */
+  it('a clear that cannot read its account ends every account\'s earlier saves', async () => {
+    const clearing = await uncachedStore();
+    try {
+      const a = store.saveGame(gameId, game(1), { useRecordedBase: true });
+      const b = store.saveGame(gameId, game(2), { useRecordedBase: true }).catch((e) => e);
+      await waitHeld(1);
+      (client.auth.getSession as jest.Mock).mockImplementationOnce(async () => ({ data: { session: null }, error: null }));
+      await clearing.clearAllUserData(); // account unknown, resolved before B's turn
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('user unknown'), expect.anything());
+      held[0].release();
+      await a;
+      expect(await b).toBeInstanceOf(NetworkError);
+      await flush();
+      expect(held).toHaveLength(1); // B never sent
+    } finally {
+      await clearing.close();
+    }
+  });
+
   it('saves of different games are not held up by each other', async () => {
     const other = `${gameId}-other`;
     rows.set(other, { version: 1, last_write_id: null, awayScore: 0 });
