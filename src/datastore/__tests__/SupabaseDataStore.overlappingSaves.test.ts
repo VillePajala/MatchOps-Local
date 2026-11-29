@@ -461,6 +461,180 @@ describe('SupabaseDataStore: overlapping saves of the same game (one device)', (
     }
   });
 
+  /** Runs `body` with the REAL retry wrapper (backoff on transient failures) and fake timers. */
+  async function withRealRetries(body: () => Promise<void>) {
+    const actual = jest.requireActual('@/datastore/supabase/retry');
+    (withRetry as jest.Mock).mockImplementation(actual.withRetry);
+    (throwIfTransient as jest.Mock).mockImplementation(actual.throwIfTransient);
+    jest.useFakeTimers();
+    try {
+      await body();
+    } finally {
+      jest.useRealTimers();
+      (withRetry as jest.Mock).mockImplementation(async (fn: () => Promise<unknown>) => fn());
+      (throwIfTransient as jest.Mock).mockImplementation((r: unknown) => r);
+    }
+  }
+  const saveRpcCalls = () => (client.rpc as jest.Mock).mock.calls.filter(([fn]) => fn === 'save_game_with_relations');
+
+  /**
+   * Pins close() ending the store's game writes: the retry attempt itself does not
+   * re-check that the store is open, so only the ended turn stops it.
+   * @critical
+   */
+  it('closing the store (sign-out) ends a game save in retry backoff: the retry never goes out', async () => {
+    await withRealRetries(async () => {
+      const a = store.saveGame(gameId, game(1), { useRecordedBase: true }).catch((e) => e);
+      await waitHeld(1);
+      held[0].release({ error: { code: 'PGRST000', message: 'fetch failed' } }); // transient: backoff
+      await flush();
+      await store.close(); // during the backoff
+      await jest.advanceTimersByTimeAsync(60_000);
+
+      const outcome = await a;
+      expect(outcome).toBeInstanceOf(NetworkError);
+      expect(String(outcome)).toContain('superseded');
+      expect(saveRpcCalls()).toHaveLength(1);
+      expect(rows.get(gameId)).toMatchObject({ version: 5, awayScore: 0 });
+    });
+  });
+
+  /** Sign-out then sign-in on the same store: a save waiting from before must not send into the new session. */
+  it('closing the store ends a game save still waiting for its turn, even once the store is opened again', async () => {
+    const a = store.saveGame(gameId, game(1), { useRecordedBase: true });
+    const b = store.saveGame(gameId, game(2), { useRecordedBase: true }).catch((e) => e);
+    await waitHeld(1);
+    await store.close(); // B is waiting behind A
+    await store.initialize(); // next session
+    held[0].release(); // A was already on the wire: lands
+    await a;
+    expect(await b).toBeInstanceOf(NetworkError);
+    await flush();
+    expect(held).toHaveLength(1); // B never sent
+    expect(rows.get(gameId)).toMatchObject({ version: 6, awayScore: 1 });
+  });
+
+  /**
+   * Closing a throwaway store (cloud export, orphaned setup store, migration) must not
+   * end the live store's saves: a migration upload would report the game as failed.
+   * @critical
+   */
+  it('closing ANOTHER store instance does not end this store\'s save in retry backoff', async () => {
+    await withRealRetries(async () => {
+      const throwaway = new SupabaseDataStore();
+      await throwaway.initialize();
+      const a = store.saveGame(gameId, game(1), { useRecordedBase: true });
+      await waitHeld(1);
+      held[0].release({ error: { code: 'PGRST000', message: 'fetch failed' } }); // transient: backoff
+      await flush();
+      await throwaway.close();
+      for (let i = 0; i < 60 && held.length < 2; i++) await jest.advanceTimersByTimeAsync(1_000);
+      expect(held).toHaveLength(2); // the retry went out
+      held[1].release();
+
+      await expect(a).resolves.toBeDefined();
+      expect(rows.get(gameId)).toMatchObject({ version: 6, awayScore: 1 });
+    });
+  });
+
+  it('closing ANOTHER store instance does not end this store\'s save waiting for its turn', async () => {
+    const throwaway = new SupabaseDataStore();
+    await throwaway.initialize();
+    const a = store.saveGame(gameId, game(1), { useRecordedBase: true });
+    const b = store.saveGame(gameId, game(2), { useRecordedBase: true });
+    await waitHeld(1);
+    await throwaway.close();
+    held[0].release();
+    await a;
+    await waitHeld(2);
+    held[1].release();
+    await expect(b).resolves.toBeDefined();
+    expect(rows.get(gameId)).toMatchObject({ version: 7, awayScore: 2 });
+  });
+
+  /** A clear ends the writes of the account it cleared only. */
+  it('clearing ANOTHER account\'s data (another store) does not end this account\'s save', async () => {
+    const otherAccount = new SupabaseDataStore();
+    await otherAccount.initialize();
+    (otherAccount as unknown as { cachedUserId: string | null }).cachedUserId = null;
+    (client.auth.getSession as jest.Mock).mockImplementationOnce(async () => ({
+      data: { session: { user: { id: 'user_2' } } }, error: null,
+    }));
+    try {
+      const a = store.saveGame(gameId, game(1), { useRecordedBase: true });
+      const b = store.saveGame(gameId, game(2), { useRecordedBase: true });
+      await waitHeld(1);
+      // (The fake server clears every row; only the turn of user_1's waiting save matters here.)
+      await otherAccount.clearAllUserData();
+      held[0].release();
+      await a;
+      await waitHeld(2); // B was not ended
+      held[1].release();
+      await expect(b).resolves.toBeDefined();
+    } finally {
+      await otherAccount.close();
+    }
+  });
+
+  /** A new store that has not read its account yet (cloud auth modal, migration). */
+  async function uncachedStore() {
+    const other = new SupabaseDataStore();
+    await other.initialize();
+    (other as unknown as { cachedUserId: string | null }).cachedUserId = null;
+    return other;
+  }
+
+  /**
+   * A clear on a store that must first read its account ends earlier writes AT THE
+   * CALL: a save waiting before the clear cannot be sent while the account is read.
+   * @critical
+   */
+  it('a save waiting before a clear is never sent while the clearing store is still reading its account', async () => {
+    const clearing = await uncachedStore();
+    try {
+      const a = store.saveGame(gameId, game(1), { useRecordedBase: true });
+      const b = store.saveGame(gameId, game(2), { useRecordedBase: true }).catch((e) => e);
+      await waitHeld(1);
+      let resolveSession!: () => void;
+      (client.auth.getSession as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => {
+        resolveSession = () => resolve({ data: { session: { user } }, error: null });
+      }));
+      const clear = clearing.clearAllUserData();
+      await flush();
+      held[0].release(); // A was on the wire before the clear: lands
+      await a;
+      expect(await b).toBeInstanceOf(NetworkError); // ended while the account is still unknown
+      await flush();
+      expect(held).toHaveLength(1);
+
+      resolveSession();
+      await clear;
+      expect(rows.has(gameId)).toBe(false);
+    } finally {
+      await clearing.close();
+    }
+  });
+
+  /** Whose data was cleared is unknown (account read failed): every account's earlier writes end. */
+  it('a clear that cannot read its account ends every account\'s earlier saves', async () => {
+    const clearing = await uncachedStore();
+    try {
+      const a = store.saveGame(gameId, game(1), { useRecordedBase: true });
+      const b = store.saveGame(gameId, game(2), { useRecordedBase: true }).catch((e) => e);
+      await waitHeld(1);
+      (client.auth.getSession as jest.Mock).mockImplementationOnce(async () => ({ data: { session: null }, error: null }));
+      await clearing.clearAllUserData(); // account unknown, resolved before B's turn
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('user unknown'), expect.anything());
+      held[0].release();
+      await a;
+      expect(await b).toBeInstanceOf(NetworkError);
+      await flush();
+      expect(held).toHaveLength(1); // B never sent
+    } finally {
+      await clearing.close();
+    }
+  });
+
   it('saves of different games are not held up by each other', async () => {
     const other = `${gameId}-other`;
     rows.set(other, { version: 1, last_write_id: null, awayScore: 0 });
