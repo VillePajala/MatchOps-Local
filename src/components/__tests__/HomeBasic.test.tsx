@@ -182,6 +182,50 @@ describe('HomeBasic next-game card', () => {
     fireEvent.click(screen.getByTestId('basic-new-game'));
     expect(h.onNewGame).toHaveBeenCalled();
   });
+
+  /** Owner, 2026-11-29: "launching maps is gone" - the basic card had no venue at all. */
+  it('shows the venue as a map link (a search when it is only typed) and no car button without a pin', async () => {
+    const h = handlers();
+    const search = 'https://www.google.com/maps/search/?api=1&query=Kisapuiston%20tekonurmi';
+    render(
+      <HomeBasic
+        summary={summary({ upcoming: upcoming({ venue: 'Kisapuiston tekonurmi', venueMapUrl: search }) })}
+        {...h}
+        locale="en"
+        t={t}
+      />,
+    );
+    const link = screen.getByTestId('venue-map-link');
+    expect(link).toHaveAttribute('href', search);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveTextContent('Kisapuiston tekonurmi');
+    expect(screen.queryByRole('link', { name: 'Directions to the venue' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('basic-show-plan')).toBeInTheDocument());
+  });
+
+  it('a pinned venue also gets the car button beside the primary action', async () => {
+    const h = handlers();
+    const dir = 'https://www.google.com/maps/dir/?api=1&destination=61.06,28.19';
+    render(
+      <HomeBasic
+        summary={summary({ upcoming: upcoming({ venue: 'Kisapuisto', mapsUrl: dir, venueMapUrl: 'https://www.google.com/maps/search/?api=1&query=61.06,28.19' }) })}
+        {...h}
+        locale="en"
+        t={t}
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'Directions to the venue' })).toHaveAttribute('href', dir);
+    fireEvent.click(screen.getByTestId('basic-primary'));
+    expect(h.onOpenAttendance).toHaveBeenCalledWith('game-1', 'save');
+    await waitFor(() => expect(screen.getByTestId('basic-show-plan')).toBeInTheDocument());
+  });
+
+  it('an overdue game from today reads "Today", not "0 d ago"', () => {
+    const h = handlers();
+    render(<HomeBasic summary={summary({ upcoming: null, overdue: upcoming({ daysOverdue: 0, daysAway: 0 }) })} {...h} locale="en" t={t} />);
+    expect(screen.getByTestId('basic-next-game')).toHaveTextContent('Today');
+    expect(screen.getByTestId('basic-next-game')).not.toHaveTextContent('0 d ago');
+  });
 });
 
 describe('HomeBasic rows and Kaikki toiminnot', () => {

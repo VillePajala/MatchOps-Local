@@ -78,3 +78,48 @@ describe('directions on the resume card', () => {
     expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
   });
 });
+
+/**
+ * Owner, 2026-11-29: "launching maps is gone". A venue that was typed, not
+ * pinned, showed on the next-match card with no way to a map. The venue row now
+ * opens it (a search - "look"); the car button stays pinned-only ("go").
+ * @critical
+ */
+describe('the venue row on the next-match card', () => {
+  const search = 'https://www.google.com/maps/search/?api=1&query=Kisapuiston%20tekonurmi';
+  const withFixture = (over: Partial<NonNullable<HomeSummary['upcoming']>>): HomeSummary => ({
+    ...summary(null),
+    resume: null,
+    upcoming: {
+      id: 'next', opponent: 'Purppura', date: '2026-09-20', time: '10:00', daysAway: 3,
+      travel: null, mapsUrl: null, venue: 'Kisapuiston tekonurmi', venueMapUrl: search, ...over,
+    },
+  });
+
+  it('opens a typed venue on the map, in a new tab, without a car button', () => {
+    render(<HomeDashboard summary={withFixture({})} t={t} />);
+
+    const link = screen.getByTestId('venue-map-link');
+    expect(link).toHaveAttribute('href', search);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
+    expect(link).toHaveTextContent('Kisapuiston tekonurmi');
+    expect(screen.queryByRole('link', { name: /Directions to the venue/i })).toBeNull();
+  });
+
+  it('does not open the game when the venue is pressed', () => {
+    const onOpenGame = jest.fn();
+    render(<HomeDashboard summary={withFixture({})} onOpenGame={onOpenGame} t={t} />);
+
+    fireEvent.click(screen.getByTestId('venue-map-link'));
+
+    expect(onOpenGame).not.toHaveBeenCalled();
+  });
+
+  it('is plain text when there is nothing to link to', () => {
+    render(<HomeDashboard summary={withFixture({ venueMapUrl: null })} t={t} />);
+
+    expect(screen.queryByTestId('venue-map-link')).toBeNull();
+    expect(screen.getByText('Kisapuiston tekonurmi')).toBeInTheDocument();
+  });
+});
