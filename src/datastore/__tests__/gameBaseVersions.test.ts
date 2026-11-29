@@ -1,6 +1,6 @@
 import {
   getGameBaseVersion, setGameBaseVersion, clearGameBaseVersion,
-  addPendingWrite, isPendingWrite, clearPendingWrites,
+  addPendingWrite, isPendingWrite, clearPendingWrites, confirmPendingWrite, isOwnWrite,
 } from '../gameBaseVersions';
 
 const store: Record<string, string> = {};
@@ -82,6 +82,32 @@ describe('gameBaseVersions', () => {
     expect(await isPendingWrite(u, 'g2', 'w1')).toBe(false);
     await clearPendingWrites(u, 'g1');
     expect(await isPendingWrite(u, 'g1', 'w2')).toBe(false);
+  });
+
+  /**
+   * Overlapping saves of one game: confirming one save must not forget another still
+   * in flight, and a confirmed save stays recognised as this device's own.
+   * @critical
+   */
+  it('confirming a save forgets only that save, and remembers it as this device\'s own', async () => {
+    await addPendingWrite(u, 'g1', 'a');
+    await addPendingWrite(u, 'g1', 'b');
+    await confirmPendingWrite(u, 'g1', 'a');
+    expect(await isPendingWrite(u, 'g1', 'a')).toBe(false);
+    expect(await isPendingWrite(u, 'g1', 'b')).toBe(true); // still in flight
+    expect(JSON.parse(store.matchops_game_pending_writes).g1).toEqual(['b']);
+    expect(await isOwnWrite(u, 'g1', 'a')).toBe(true); // confirmed, still ours
+    expect(await isOwnWrite(u, 'g1', 'b')).toBe(true); // pending, ours
+    expect(await isOwnWrite(u, 'g1', 'theirs')).toBe(false);
+    expect(await isOwnWrite(u, 'g2', 'a')).toBe(false);
+    await confirmPendingWrite(u, 'g1', 'b');
+    expect(JSON.parse(store.matchops_game_pending_writes).g1).toBeUndefined();
+  });
+
+  it('keeps a bounded number of confirmed saves per game', async () => {
+    for (let i = 0; i < 25; i++) await confirmPendingWrite(u, 'g1', `w${i}`);
+    expect(await isOwnWrite(u, 'g1', 'w0')).toBe(false); // oldest dropped
+    expect(await isOwnWrite(u, 'g1', 'w24')).toBe(true);
   });
 
   it('forgets a deleted game', async () => {

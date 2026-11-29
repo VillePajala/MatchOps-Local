@@ -376,7 +376,8 @@ export function createSyncExecutor(
       // screen offers it, so the outdated edit is not recoverable in the app.)
       if (error instanceof ConflictError && entityType === 'game' && localStore && isVersionAware(cloudStore)) {
         // Only another device's save reaches here: this device's own earlier save
-        // (reply lost) is recognised and retried inside saveGame (last_write_id).
+        // (reply lost, or confirmed while this one was in flight) is recognised and
+        // retried inside saveGame (last_write_id).
         const cloud = await cloudStore.fetchCloudGameWithVersion(entityId);
         if (cloud) {
           const notify = () => {
