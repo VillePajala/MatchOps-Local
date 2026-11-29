@@ -102,6 +102,13 @@ export class SyncEngine {
   private boundAuthRefreshedHandler: (() => void) | null = null;
   private boundVisibilityChangeHandler: (() => void) | null = null;
 
+  // Operations whose execution outlived the per-operation timeout, by entity. The
+  // timeout stops WAITING for an execution but cannot stop it (the cloud request keeps
+  // running), so the same entity is not dispatched again until that execution settles:
+  // a second save of a game sent while the first was still in flight carried the same
+  // expected version and was refused as another device's save (data loss).
+  private stillRunning = new Map<string, { since: number; token: object }>();
+
   // Event listeners
   private statusListeners: Set<StatusChangeListener> = new Set();
   private completeListeners: Set<OperationCompleteListener> = new Set();
@@ -251,6 +258,9 @@ export class SyncEngine {
 
     logger.info('[SyncEngine] Stopping sync engine');
     this.isRunning = false;
+    // Their settle callbacks only nudge a running engine; a restarted engine relies on
+    // the data store's per-game write lock for anything still in flight.
+    this.stillRunning.clear();
 
     // Clear interval
     if (this.intervalId !== null) {
@@ -1125,13 +1135,16 @@ export class SyncEngine {
         // 2. Allow event loop to process other tasks
         // 3. Ensure isSyncing=false is visible before re-check
         queueMicrotask(() => {
-          // Use getPending(1) instead of getStats() for the re-check.
+          // Use getPending() instead of getStats() for the re-check.
           // getStats() may return cached results that don't reflect operations
-          // queued during processing, while getPending(1) always reads from the DB.
+          // queued during processing, while getPending() always reads from the DB.
+          // Operations held back while an earlier execution of the same entity is
+          // still running do not count: they are resumed when it settles, and counting
+          // them here would re-run the queue in a loop.
           this.queue
-            .getPending(1)
+            .getPending(this.config.batchSize)
             .then((pending) => {
-              if (pending.length > 0) {
+              if (pending.some((p) => !this.isStillRunning(p))) {
                 logger.debug('[SyncEngine] Operations queued during processing, re-processing');
                 this.doProcessQueue().catch((e) => {
                   logger.error('[SyncEngine] Error re-processing queue:', e);
@@ -1146,12 +1159,58 @@ export class SyncEngine {
     }
   }
 
+  private static readonly STILL_RUNNING_MAX_DEFER_MS = 5 * 60 * 1000;
+
+  private static entityKey(op: SyncOperation): string {
+    return `${op.entityType}\u0000${op.entityId}`;
+  }
+
+  /**
+   * Whether an earlier execution of this operation's entity timed out and is still
+   * running. A cloud save settles within ~2 minutes even on a bad network (fetch timeout
+   * x retries); after STILL_RUNNING_MAX_DEFER_MS the entity is released anyway so a
+   * hung promise cannot block it for the rest of the session (the data store's own
+   * per-game save lock still serialises game saves).
+   */
+  private isStillRunning(op: SyncOperation): boolean {
+    const key = SyncEngine.entityKey(op);
+    const entry = this.stillRunning.get(key);
+    if (!entry) return false;
+    if (Date.now() - entry.since > SyncEngine.STILL_RUNNING_MAX_DEFER_MS) {
+      logger.warn(`[SyncEngine] Previous attempt of ${op.entityType}/${op.entityId} has not settled - no longer deferring`);
+      this.stillRunning.delete(key);
+      return false;
+    }
+    return true;
+  }
+
+  /** The timeout fired but the execution is still running: hold the entity until it settles. */
+  private trackStillRunning(op: SyncOperation, execution: Promise<unknown>): void {
+    const key = SyncEngine.entityKey(op);
+    const token = {};
+    this.stillRunning.set(key, { since: Date.now(), token });
+    const release = () => {
+      if (this.stillRunning.get(key)?.token !== token) return;
+      this.stillRunning.delete(key);
+      logger.info(`[SyncEngine] Timed-out attempt of ${op.entityType}/${op.entityId} settled - resuming`);
+      if (this.isRunning && !this.isDisposing && !this.isDisposed) this.nudge();
+    };
+    void execution.then(release, release);
+  }
+
   private async processOperation(
     op: SyncOperation,
     executor: SyncOperationExecutor
   ): Promise<void> {
     const opInfo = `${op.operation} ${op.entityType}/${op.entityId}`;
     let markedSyncing = false;
+
+    // An earlier execution of this entity timed out but is still running: leave the
+    // operation pending (untouched) and resume it when that execution settles.
+    if (this.isStillRunning(op)) {
+      logger.info(`[SyncEngine] Deferring ${opInfo}: its previous attempt is still running`);
+      return;
+    }
 
     try {
       // Mark as syncing — returns false if operation was already completed/removed
@@ -1194,10 +1253,16 @@ export class SyncEngine {
         abortController.abort(new Error(`Sync operation timed out after ${elapsed}ms (limit: ${SYNC_TIMEOUT_MS}ms)`));
       }, SYNC_TIMEOUT_MS);
 
+      // The execution itself, kept so a timeout can tell whether it is still running.
+      // (async wrapper: a synchronous throw becomes a rejection, as before.)
+      const execution = (async () => executor(opToExecute))();
+      let executionSettled = false;
+      void execution.then(() => { executionSettled = true; }, () => { executionSettled = true; });
+
       try {
         // Race the executor against the abort signal
         await Promise.race([
-          executor(opToExecute),
+          execution,
           new Promise<never>((_resolve, reject) => {
             // If already aborted (shouldn't happen, but defensive)
             if (abortController.signal.aborted) {
@@ -1211,6 +1276,11 @@ export class SyncEngine {
         ]);
         const execDuration = Date.now() - execStartTime;
         logger.info(`[SyncEngine] Executor completed in ${execDuration}ms: ${opInfo}`);
+      } catch (raceError) {
+        if (!executionSettled && abortController.signal.aborted) {
+          this.trackStillRunning(op, execution);
+        }
+        throw raceError;
       } finally {
         // Clear timeout to prevent memory leak when executor completes before timeout
         clearTimeout(timeoutId);
