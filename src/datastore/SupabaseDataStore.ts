@@ -194,8 +194,8 @@ interface GameTableSetRow {
 }
 
 /**
- * Cloud saves of each game, one at a time (module-wide, so every store instance in the
- * tab shares it).
+ * Cloud writes (saves and the delete) of each game, one at a time (module-wide, so
+ * every store instance in the tab shares it).
  *
  * Why: the sync engine gives up waiting for an operation after its timeout, but the
  * save itself keeps running (a weak signal can keep it in retries for ~2 minutes), and
@@ -204,19 +204,66 @@ interface GameTableSetRow {
  * another device's save - the cloud copy (the older first save) replaced the newer
  * local edits.
  *
- * Each save of a game waits for the previous one to settle (success OR failure - a
- * failed save never blocks the next), so the next one reads the base version the
- * previous one recorded. Saves of different games are not affected.
+ * Each write of a game waits for the previous one to settle (success OR failure - a
+ * failed write never blocks the next), so a save reads the base version the previous
+ * one recorded. Writes of different games are not affected.
+ *
+ * Bounded: a write that never settles (e.g. stuck before sending, inside the auth
+ * client) is waited for at most GAME_WRITE_WAIT_CAP_MS (the sync engine's own release,
+ * see SyncEngine.STILL_RUNNING_MAX_DEFER_MS). Then the next write goes ahead and the
+ * stuck one is ABANDONED: its turn is no longer current, and a save checks that before
+ * every request it sends, so it can never later write its older copy over the newer
+ * save (it would read the newer base version, so the version check alone could not
+ * stop it). A delete also ends every earlier save's turn, so a late save cannot bring
+ * the deleted game back (games have no server-side tombstone - migration 059 covers
+ * only non-game records - and the save RPC re-creates a missing game).
  */
-const gameSaveChains = new Map<string, Promise<void>>();
+export const GAME_WRITE_WAIT_CAP_MS = 5 * 60 * 1000;
+const gameWriteChains = new Map<string, Promise<void>>();
+const gameWriteGeneration = new Map<string, number>();
 
-function runExclusiveGameSave<T>(gameId: string, save: () => Promise<T>): Promise<T> {
-  const previous = gameSaveChains.get(gameId) ?? Promise.resolve();
-  const run = previous.then(save);
+interface GameWriteTurn {
+  /** False once a later write took over (after the wait cap, or a delete). */
+  isCurrent(): boolean;
+}
+
+/** Resolves true if the previous write had to be abandoned (wait cap reached). */
+function waitForPreviousGameWrite(previous: Promise<void>, gameId: string, kind: 'save' | 'delete'): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      logger.warn('[SupabaseDataStore] Previous cloud write of the game has not finished - going ahead without it', {
+        gameId,
+        kind,
+        waitedMs: GAME_WRITE_WAIT_CAP_MS,
+      });
+      resolve(true);
+    }, GAME_WRITE_WAIT_CAP_MS);
+    void previous.then(() => {
+      clearTimeout(timer);
+      resolve(false);
+    });
+  });
+}
+
+function runExclusiveGameWrite<T>(
+  gameId: string,
+  kind: 'save' | 'delete',
+  write: (turn: GameWriteTurn) => Promise<T>,
+): Promise<T> {
+  const previous = gameWriteChains.get(gameId);
+  const ready = previous ? waitForPreviousGameWrite(previous, gameId, kind) : Promise.resolve(false);
+  const run = ready.then((abandonedPrevious) => {
+    // A new generation ends every earlier write's turn.
+    if (abandonedPrevious || kind === 'delete') {
+      gameWriteGeneration.set(gameId, (gameWriteGeneration.get(gameId) ?? 0) + 1);
+    }
+    const generation = gameWriteGeneration.get(gameId) ?? 0;
+    return write({ isCurrent: () => (gameWriteGeneration.get(gameId) ?? 0) === generation });
+  });
   const settled = run.then(() => undefined, () => undefined);
-  gameSaveChains.set(gameId, settled);
+  gameWriteChains.set(gameId, settled);
   void settled.then(() => {
-    if (gameSaveChains.get(gameId) === settled) gameSaveChains.delete(gameId);
+    if (gameWriteChains.get(gameId) === settled) gameWriteChains.delete(gameId);
   });
   return run;
 }
@@ -3905,11 +3952,16 @@ export class SupabaseDataStore implements DataStore {
     // until the first has finished (success or failure), then reads the base version
     // the first one left. Two overlapping saves sent the same expected version, and the
     // later one was refused as if another device had saved (data loss, see
-    // runExclusiveGameSave).
-    return runExclusiveGameSave(id, () => this.saveGameExclusive(id, game, options));
+    // runExclusiveGameWrite).
+    return runExclusiveGameWrite(id, 'save', (turn) => this.saveGameExclusive(id, game, options, turn));
   }
 
-  private async saveGameExclusive(id: string, game: AppState, options: { useRecordedBase?: boolean }): Promise<AppState> {
+  private async saveGameExclusive(
+    id: string,
+    game: AppState,
+    options: { useRecordedBase?: boolean },
+    turn: GameWriteTurn,
+  ): Promise<AppState> {
     const saveStartTime = Date.now();
     logger.info('[SupabaseDataStore] saveGame START', { gameId: id.slice(0, 20) });
 
@@ -3996,6 +4048,13 @@ export class SupabaseDataStore implements DataStore {
     await addPendingWrite(userId, id, writeId);
 
     const callSaveRpc = (expected: number | undefined) => this.withRetry(async () => {
+      // This save was abandoned (a later write of the game took over after it stalled,
+      // or the game was deleted): never send it - it would overwrite the newer write
+      // or bring the deleted game back.
+      if (!turn.isCurrent()) {
+        logger.warn('[SupabaseDataStore] Game save superseded by a later write - not sent', { gameId: id });
+        throw new NetworkError('This game save was superseded by a later change and was not sent.');
+      }
       const attemptStartTime = Date.now();
       const result = await (client.rpc as unknown as (fn: string, params: unknown) => Promise<{ data: number | null; error: { message: string; code?: string } | null }>)(
         'save_game_with_relations',
@@ -4215,6 +4274,12 @@ export class SupabaseDataStore implements DataStore {
   }
 
   async deleteGame(id: string): Promise<boolean> {
+    // In turn with the game's saves (runExclusiveGameWrite): waits for a save in flight,
+    // and ends the turn of any earlier save, so a late save cannot re-create the game.
+    return runExclusiveGameWrite(id, 'delete', () => this.deleteGameExclusive(id));
+  }
+
+  private async deleteGameExclusive(id: string): Promise<boolean> {
     const deleteStartTime = Date.now();
     logger.info('[SupabaseDataStore] deleteGame START', { gameId: id.slice(0, 20) });
 

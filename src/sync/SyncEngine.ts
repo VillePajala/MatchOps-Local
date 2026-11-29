@@ -258,6 +258,9 @@ export class SyncEngine {
 
     logger.info('[SyncEngine] Stopping sync engine');
     this.isRunning = false;
+    // Their settle callbacks only nudge a running engine; a restarted engine relies on
+    // the data store's per-game write lock for anything still in flight.
+    this.stillRunning.clear();
 
     // Clear interval
     if (this.intervalId !== null) {

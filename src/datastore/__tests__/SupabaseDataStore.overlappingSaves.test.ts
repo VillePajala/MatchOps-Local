@@ -18,7 +18,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AppState } from '@/types/game';
 import type { Database } from '@/types/supabase';
-import { SupabaseDataStore } from '../SupabaseDataStore';
+import { SupabaseDataStore, GAME_WRITE_WAIT_CAP_MS } from '../SupabaseDataStore';
+import logger from '@/utils/logger';
 import { ConflictError, NetworkError } from '@/interfaces/DataStoreErrors';
 import { setGameBaseVersion, getGameBaseVersion } from '../gameBaseVersions';
 
@@ -63,7 +64,28 @@ const held: Held[] = [];
 const user = { id: 'user_1' };
 
 let selectedGameId = '';
+let lastTable = '';
+const deletes: Array<{ table: string; id: string }> = [];
 const qb: Record<string, jest.Mock> = {};
+// from(table).delete().eq(..).eq(..) - awaited directly.
+qb.delete = jest.fn(() => {
+  const table = lastTable;
+  const filters: Record<string, string> = {};
+  type DeleteBuilder = {
+    eq: (col: string, val: string) => DeleteBuilder;
+    then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) => Promise<unknown>;
+  };
+  const builder: DeleteBuilder = {
+    eq: (col: string, val: string): DeleteBuilder => { filters[col] = val; return builder; },
+    then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) => {
+      const id = filters.id ?? filters.game_id;
+      deletes.push({ table, id });
+      const existed = table === 'games' && rows.delete(id);
+      return Promise.resolve({ error: null, count: existed ? 1 : 0 }).then(resolve, reject);
+    },
+  };
+  return builder;
+});
 qb.select = jest.fn(() => qb);
 qb.eq = jest.fn((col: string, val: string) => { if (col === 'id') selectedGameId = val; return qb; });
 qb.maybeSingle = jest.fn(async () => {
@@ -72,7 +94,7 @@ qb.maybeSingle = jest.fn(async () => {
 });
 
 const client = {
-  from: jest.fn(() => qb),
+  from: jest.fn((table: string) => { lastTable = table; return qb; }),
   rpc: jest.fn((_fn: string, params: SaveParams) => new Promise((resolve) => {
     held.push({
       params,
@@ -131,6 +153,7 @@ describe('SupabaseDataStore: overlapping saves of the same game (one device)', (
 
   beforeEach(async () => {
     held.length = 0;
+    deletes.length = 0;
     // Module state (base versions, write ids, save lock) is keyed by game: a fresh game per test.
     gameId = `g${++n}`;
     rows.set(gameId, { version: 5, last_write_id: 'earlier-save', awayScore: 0 });
@@ -242,6 +265,97 @@ describe('SupabaseDataStore: overlapping saves of the same game (one device)', (
     }
     await Promise.all(saves);
     expect(rows.get(gameId)).toMatchObject({ version: 8, awayScore: 3 });
+  });
+
+  /** Makes the next save on a NEW store hang before it sends anything (auth client stuck). */
+  async function storeStuckBeforeSending() {
+    const stuck = new SupabaseDataStore();
+    await stuck.initialize();
+    (stuck as unknown as { cachedUserId: string | null }).cachedUserId = null;
+    let unblock!: () => void;
+    (client.auth.getSession as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => {
+      unblock = () => resolve({ data: { session: { user } }, error: null });
+    }));
+    return { stuck, unblock: () => unblock() };
+  }
+
+  /**
+   * A write that never settles must not block the game's later saves forever, and
+   * once abandoned it must never write its older copy (it would read the newer base
+   * version, so the server's version check could not stop it).
+   * @edge-case
+   */
+  it('a save stuck before sending is abandoned after the wait cap: the next save goes ahead, the stuck one never writes', async () => {
+    jest.useFakeTimers();
+    const { stuck, unblock } = await storeStuckBeforeSending();
+    try {
+      const a = stuck.saveGame(gameId, game(1), { useRecordedBase: true }).catch((e) => e);
+      const b = store.saveGame(gameId, game(2), { useRecordedBase: true });
+      await flush();
+      await jest.advanceTimersByTimeAsync(GAME_WRITE_WAIT_CAP_MS - 1000);
+      expect(held).toHaveLength(0); // still waiting for A
+
+      await jest.advanceTimersByTimeAsync(1000);
+      await waitHeld(1);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('has not finished'), expect.objectContaining({ gameId }));
+      expect(held[0].params.p_game.away_score).toBe(2);
+      held[0].release();
+      await expect(b).resolves.toBeDefined();
+
+      unblock(); // A wakes up after B landed
+      expect(await a).toBeInstanceOf(NetworkError);
+      await flush();
+      expect(held).toHaveLength(1); // A never sent
+      expect(rows.get(gameId)).toMatchObject({ version: 6, awayScore: 2 });
+    } finally {
+      await stuck.close();
+      jest.useRealTimers();
+    }
+  });
+
+  it('a delete waits for the save in flight, then deletes', async () => {
+    const a = store.saveGame(gameId, game(1), { useRecordedBase: true });
+    await waitHeld(1);
+    const d = store.deleteGame(gameId);
+    await flush();
+    expect(deletes.filter((x) => x.table === 'games')).toHaveLength(0); // waits
+
+    held[0].release();
+    await a;
+    await expect(d).resolves.toBe(true);
+    expect(rows.has(gameId)).toBe(false);
+  });
+
+  /** Games have no server tombstone (migration 059 is non-game only) and the save RPC re-creates a missing game. */
+  it('a save stuck before sending cannot re-create the game deleted after the wait cap', async () => {
+    jest.useFakeTimers();
+    const { stuck, unblock } = await storeStuckBeforeSending();
+    try {
+      const a = stuck.saveGame(gameId, game(1), { useRecordedBase: true }).catch((e) => e);
+      const d = store.deleteGame(gameId);
+      await flush();
+      await jest.advanceTimersByTimeAsync(GAME_WRITE_WAIT_CAP_MS);
+      await expect(d).resolves.toBe(true);
+      expect(rows.has(gameId)).toBe(false);
+
+      unblock();
+      expect(await a).toBeInstanceOf(NetworkError);
+      await flush();
+      expect(held).toHaveLength(0);
+      expect(rows.has(gameId)).toBe(false); // stays deleted
+    } finally {
+      await stuck.close();
+      jest.useRealTimers();
+    }
+  });
+
+  it('a save made after the delete (a new edit) is sent normally', async () => {
+    await store.deleteGame(gameId);
+    const c = store.saveGame(gameId, game(3), { useRecordedBase: true });
+    await waitHeld(1);
+    held[0].release();
+    await expect(c).resolves.toBeDefined();
+    expect(rows.get(gameId)).toMatchObject({ version: 1, awayScore: 3 });
   });
 
   it('saves of different games are not held up by each other', async () => {
