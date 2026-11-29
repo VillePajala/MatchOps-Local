@@ -266,7 +266,9 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
 
   const handleCompetitionChange = (value: string) => {
     if (!value) return applyCompetition({ kind: 'none' }, team);
-    const [kind, id] = value.split(':');
+    const sep = value.indexOf(':');
+    const kind = value.slice(0, sep);
+    const id = value.slice(sep + 1);
     if (kind === 'season') return applyCompetition({ kind: 'season', id }, team);
     const series = validSeries(tournaments.find((tt) => tt.id === id));
     applyCompetition({ kind: 'tournament', id, seriesId: series[0]?.id ?? null }, team);

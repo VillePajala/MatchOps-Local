@@ -438,6 +438,10 @@ const StartScreen: React.FC<StartScreenProps> = ({
   // first game. Each disappears into the done line once it exists.
   const showCompetitionStep = composeOnboarding && !setupProgress?.competition && !!onAddCompetition;
   const showPlanStep = composeOnboarding && !setupProgress?.plan && !!onOpenPlanner;
+  // The side rows: all of them once a game exists; while composing only the
+  // planner, and only after the plan step is done (it IS the planner entry).
+  const showPlannerRow = !!onOpenPlanner && !showPlanStep;
+  const showSideGroup = !composeOnboarding || showPlannerRow;
 
   /**
    * New Game in the outline style, for when something else is the hero. Its
@@ -967,7 +971,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   is the exception: it is always on the full Home (a coach plans
                   before the first game exists) - while composing it shows as
                   the optional plan step above until a plan exists, then here. */}
-              {(!composeOnboarding || (onOpenPlanner && !showPlanStep)) && (
+              {showSideGroup && (
                 <HomeGroup>
                   {!composeOnboarding && dashboardOn && hasSavedGames && (
                     <HomeRow
@@ -976,7 +980,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
                       onClick={onLoadGame}
                     />
                   )}
-                  {onOpenPlanner && !showPlanStep && (
+                  {showPlannerRow && (
                     <HomeRow
                       icon={HiOutlineClipboard}
                       label={t('controlBar.planner', 'Match planner')}

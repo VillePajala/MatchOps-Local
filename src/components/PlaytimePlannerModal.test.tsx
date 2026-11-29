@@ -1581,6 +1581,24 @@ describe('PlaytimePlannerModal', () => {
     expect(mockSavePlan.mock.calls[0][0].name).toMatch(/^Winter Cup /);
   });
 
+  /** @edge-case the preselect arrives late: it never overwrites what the coach already did */
+  it('does not preselect the only team once the coach has edited the form', async () => {
+    let resolveTeams: ((v: unknown) => void) | undefined;
+    mockGetTeams.mockImplementation(() => new Promise((res) => { resolveTeams = res; }));
+    render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+    await waitFor(() => expect(screen.getByText('Create plan')).toBeInTheDocument());
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Plan name'), { target: { value: 'Mine' } });
+    });
+    await act(async () => {
+      resolveTeams?.([{ id: 't1', name: 'U10' }]);
+    });
+    await waitFor(() => expect(screen.getByLabelText('Team (optional)')).toBeInTheDocument());
+    expect(screen.getByLabelText('Team (optional)')).toHaveValue('');
+    expect(mockGetTeamRoster).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue('Mine')).toBeInTheDocument();
+  });
+
   /** @edge-case a team created without players must not leave the plan with nobody */
   it('keeps every player selected when the chosen team has no players listed yet', async () => {
     mockGetTeams.mockResolvedValue([{ id: 't1', name: 'U10' }]);

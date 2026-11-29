@@ -202,7 +202,9 @@ const competitionSelectValue = (c: PlanCompetition): string => (c.kind === 'none
 /** A <select> value back to a choice; a tournament starts on its first level. */
 const competitionFromSelect = (value: string, tournaments: Tournament[]): PlanCompetition => {
   if (!value) return { kind: 'none' };
-  const [kind, id] = value.split(':');
+  const sep = value.indexOf(':');
+  const kind = value.slice(0, sep);
+  const id = value.slice(sep + 1);
   if (kind === 'season') return { kind: 'season', id };
   return { kind: 'tournament', id, seriesId: validSeries(tournaments.find((tt) => tt.id === id))[0]?.id ?? null };
 };
@@ -425,6 +427,9 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   const [countEdited, setCountEdited] = useState(false);
   // One team only: it is picked for the coach once the teams have loaded.
   const [autoTeamPending, setAutoTeamPending] = useState(false);
+  // Any edit in the setup form: the one-team preselect must not then arrive
+  // late (teams load after the form shows) and overwrite it.
+  const setupTouchedRef = useRef(false);
   const [teams, setTeams] = useState<Team[]>([]);
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
@@ -450,6 +455,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     setNameEdited(false);
     setCountEdited(false);
     setAutoTeamPending(true);
+    setupTouchedRef.current = false;
   }, []);
 
   /**
@@ -556,7 +562,7 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   useEffect(() => {
     if (!autoTeamPending || view !== 'setup' || teams.length === 0) return;
     setAutoTeamPending(false);
-    if (teams.length === 1 && !teamId) void applyTeamSelection(teams[0].id);
+    if (teams.length === 1 && !teamId && !setupTouchedRef.current) void applyTeamSelection(teams[0].id);
   }, [autoTeamPending, view, teams, teamId, applyTeamSelection]);
 
   // Keep a stable handle to resetSetupForm so the load effect does not depend on
@@ -2259,7 +2265,15 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
         )}
 
         {view === 'setup' && (
-          <div className="space-y-4">
+          <div
+            className="space-y-4"
+            onChangeCapture={() => {
+              setupTouchedRef.current = true;
+            }}
+            onClickCapture={() => {
+              setupTouchedRef.current = true;
+            }}
+          >
             {pickableRoster.length === 0 ? (
               <div className="text-center py-8">
                 <HiOutlineUsers className="w-12 h-12 mx-auto mb-3 text-ink-3" aria-hidden="true" />
