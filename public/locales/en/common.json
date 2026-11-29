@@ -1165,7 +1165,7 @@
     "periodOptionTwo": "2",
     "friendlyHint": "Kept out of competitive stats",
     "saveGameFailed": "Failed to save the new game. Please try again.",
-    "seriesLabel": "Series"
+    "seriesLabel": "Level"
   },
   "gameSettingsModal": {
     "playerIsArchived": "{{name}} is archived - restore them in the player list first.",
@@ -1525,7 +1525,13 @@
     "itemActions": "Actions for {{name}}",
     "recordGames_one": "{{count}} game",
     "recordGames_other": "{{count}} games",
-    "recordAria": "{{wins}} wins, {{draws}} draws, {{losses}} losses",
+    "recordWins_one": "{{count}} win",
+    "recordWins_other": "{{count}} wins",
+    "recordDraws_one": "{{count}} draw",
+    "recordDraws_other": "{{count}} draws",
+    "recordLosses_one": "{{count}} loss",
+    "recordLosses_other": "{{count}} losses",
+    "recordAria": "{{wins}}, {{draws}}, {{losses}}",
     "goalDifference": "goal diff",
     "startsToday": "Starts today",
     "startsTomorrow": "Starts tomorrow",
@@ -1558,6 +1564,8 @@
     "inheritedFromAssociation": "from association"
   },
   "playerDetailsModal": {
+    "addNext": "Add next",
+    "addedStatus": "Added: {{name}}",
     "createTitle": "Add Player",
     "editTitle": "Player Details",
     "nameLabel": "Player Name",

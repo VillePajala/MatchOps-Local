@@ -494,7 +494,6 @@ export default function ClubModalsHost({ onEnterMatch, onActiveGameDeleted }: Cl
           deleteSeasonMutation={seasonTournament.deleteSeasonMutation}
           updateTournamentMutation={seasonTournament.updateTournamentMutation}
           deleteTournamentMutation={seasonTournament.deleteTournamentMutation}
-          onOpenSettings={() => setIsSettingsModalOpen(true)}
         />
       )}
       {isLoadGameModalOpen && (

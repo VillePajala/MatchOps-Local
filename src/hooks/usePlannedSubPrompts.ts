@@ -24,7 +24,7 @@
  */
 
 import { useState, useEffect, useMemo } from 'react';
-import { getGameSubs, type PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
+import { getGameSubs, waitingPositionLabels, type PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import logger from '@/utils/logger';
 import { playerShortNames } from '@/utils/gamePlayerList';
 import type { Player } from '@/types';
@@ -81,6 +81,14 @@ export interface UsePlannedSubPromptsResult {
   hasPlan: boolean | null;
   /** Time of the first group still ahead of the clock (null when none is). */
   nextAheadSeconds: number | null;
+  /**
+   * Incoming player id -> the position their next planned change puts them in
+   * (waitingPositionLabels). The sideline disc's position tag reads this, so
+   * it follows the plan when swapped players carry their changes along. Same
+   * Map instance until an entry actually changes, so the field does not
+   * repaint every second of the clock.
+   */
+  waitingPositions: ReadonlyMap<string, string>;
 }
 
 /**
@@ -137,6 +145,8 @@ export function mostUrgentAlert(
  * clock is stopped (a break) it does not run out.
  */
 export const DUE_WINDOW_SECONDS = 60;
+
+const NO_SUBS: PlannedGameSub[] = [];
 
 /** Key prefix of the per-game dismissals the old prompt kept in sessionStorage. */
 const LEGACY_DISMISSED_PREFIX = 'matchops_dismissed_sub_prompts_';
@@ -249,6 +259,16 @@ export function usePlannedSubPrompts(
     };
   }, [gameId, refreshKey]);
 
+  const currentSubs = loaded && loaded.gameId === gameId ? loaded.subs : NO_SUBS;
+  // Keyed by content, not identity: rebuilt only when a tag really changes.
+  const waitingKey = [...waitingPositionLabels(currentSubs, timeElapsedInSeconds, DUE_WINDOW_SECONDS)]
+    .map(([id, label]) => `${id}\u0000${label}`)
+    .join('\u0001');
+  const waitingPositions = useMemo<ReadonlyMap<string, string>>(
+    () => new Map(waitingKey ? waitingKey.split('\u0001').map((e) => e.split('\u0000') as [string, string]) : []),
+    [waitingKey],
+  );
+
   return useMemo<UsePlannedSubPromptsResult>(() => {
     const ready = !gameId || (loaded !== null && loaded.gameId === gameId);
     const subs = loaded && loaded.gameId === gameId ? loaded.subs : [];
@@ -265,8 +285,15 @@ export function usePlannedSubPrompts(
         overdueEarlier: due.length - 1,
         hasPlan,
         nextAheadSeconds,
+        waitingPositions,
       };
     }
-    return { current: upcoming ? { ...upcoming, due: false } : null, overdueEarlier: 0, hasPlan, nextAheadSeconds };
-  }, [loaded, gameId, timeElapsedInSeconds, players]);
+    return {
+      current: upcoming ? { ...upcoming, due: false } : null,
+      overdueEarlier: 0,
+      hasPlan,
+      nextAheadSeconds,
+      waitingPositions,
+    };
+  }, [loaded, gameId, timeElapsedInSeconds, players, waitingPositions]);
 }

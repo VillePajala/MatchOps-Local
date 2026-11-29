@@ -304,6 +304,13 @@ const RosterSettingsModal: React.FC<RosterSettingsModalProps> = ({
                     onClick={() => handleEditPlayer(player.id)}
                   >
                     <div className="flex-1 min-w-0 flex items-center gap-2">
+                      {/* Shirt number column; blank (but kept) when the player has none, so names line up. */}
+                      <span
+                        className="w-8 flex-shrink-0 text-right font-display text-[15px] font-bold tabular-nums text-ink-3"
+                        data-testid="roster-player-number"
+                      >
+                        {player.jerseyNumber?.trim() ?? ''}
+                      </span>
                       <span
                         className="truncate text-base font-semibold text-ink"
                         title={player.name}

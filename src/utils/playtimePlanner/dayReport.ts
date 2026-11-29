@@ -20,7 +20,7 @@ import type { AppState } from '@/types/game';
 import type { Player } from '@/types';
 import { resolveGameResult, type GameResult } from '@/utils/gameResult';
 import { getShootoutTally } from '@/utils/shootout';
-import { orderPositionIds, POSITION_ABBREV_FALLBACK } from '@/config/positions';
+import { orderPositionIds, POSITION_ABBREV_FALLBACK, POSITION_IDS } from '@/config/positions';
 import { getPositionLabel, isSidelinePosition } from '@/utils/positionLabels';
 import { hasPlayEvents } from './reapply';
 import type { PlaytimePlan } from './types';
@@ -154,6 +154,44 @@ const commonValue = (values: Array<string | undefined>): string | undefined => {
   return trimmed.every((v) => v === trimmed[0]) ? trimmed[0] : undefined;
 };
 
+/** The game fields the position source reads. */
+export type PositionSourceGame = Pick<Partial<AppState>, 'playerPositions' | 'playersOnField' | 'selectedPlayerIds'>;
+
+/**
+ * Starting pitch label (GK, LB, CDM, LDM ...) per squad player on the field,
+ * the fallback position source when a game has no recorded positions.
+ */
+function startingPitchLabels(game: PositionSourceGame): Map<string, string> {
+  const out = new Map<string, string>();
+  const squad = game.selectedPlayerIds?.length ? new Set(game.selectedPlayerIds) : null;
+  for (const p of game.playersOnField ?? []) {
+    if (squad && !squad.has(p.id)) continue;
+    if (typeof p.relX !== 'number' || typeof p.relY !== 'number' || isSidelinePosition(p.relX)) continue;
+    out.set(p.id, getPositionLabel(p.relX, p.relY).label);
+  }
+  return out;
+}
+
+/** Pitch labels without a position id of their own fold into the nearest one. */
+const PITCH_LABEL_TO_POSITION_ID: Record<string, string> = { LDM: 'cdm', RDM: 'cdm', LAM: 'cam', RAM: 'cam' };
+
+/**
+ * Position ids per player for one game, from the SAME source as
+ * `positionsForGame` (and so the competition report): the recorded positions,
+ * else the starting pitch position. Bench players get no entry. Used by the
+ * stats position-balance table so it agrees with the report.
+ */
+export function positionIdsForGame(game: PositionSourceGame): Record<string, string[]> {
+  const recorded = Object.entries(game.playerPositions ?? {}).filter(([, ids]) => (ids ?? []).length > 0);
+  if (recorded.length > 0) return Object.fromEntries(recorded);
+  const out: Record<string, string[]> = {};
+  startingPitchLabels(game).forEach((label, playerId) => {
+    const id = PITCH_LABEL_TO_POSITION_ID[label] ?? label.toLowerCase();
+    if (POSITION_IDS.includes(id)) out[playerId] = [id];
+  });
+  return out;
+}
+
 /**
  * Position label(s) per player for one game, using the SAME source and labels
  * as the match recap (gameRecap.ts):
@@ -179,13 +217,7 @@ export function positionsForGame(game: AppState, t: DayReportTranslate): Map<str
       out.set(playerId, labels.join(', '));
     }
   } else {
-    const squad = game.selectedPlayerIds?.length ? new Set(game.selectedPlayerIds) : null;
-    for (const p of game.playersOnField ?? []) {
-      if (squad && !squad.has(p.id)) continue;
-      if (typeof p.relX !== 'number' || typeof p.relY !== 'number' || isSidelinePosition(p.relX)) continue;
-      const { label } = getPositionLabel(p.relX, p.relY);
-      out.set(p.id, t(`positions.${label}`, label));
-    }
+    startingPitchLabels(game).forEach((label, playerId) => out.set(playerId, t(`positions.${label}`, label)));
   }
 
   const sub = t('positions.SUB', 'SUB');
