@@ -1,6 +1,6 @@
 # MatchOps-Local: Unified Project Roadmap
 
-**Last Updated**: 2026-11-23
+**Last Updated**: 2026-11-30
 **Status**: 🚀 **LIVE IN PRODUCTION** (Google Play, released 2026-06-09; current build 1.0.9, targetSdk 36) · **Free** (no billing)
 **Purpose**: Single, prioritized source of truth for remaining work. The open sections below list ONLY unfinished or not-started work; everything shipped, dropped or decided is one line in **✅ Completed (history)** at the bottom.
 
@@ -214,6 +214,19 @@ invisible.
 
 ---
 
+## 🗣️ After the PePo demo (2026-11-30)
+
+The PePo / Etelä-Karjala regional coach demo was held live on 2026-11-30 and recorded; 3 attendees. The app was liked. The owner took five next steps from it, in this order. Nothing here is scheduled yet; each item says what it builds on.
+
+1. [ ] **iPhone version.** MatchOps is already a PWA served from Vercel; the Play listing is a cloud-only TWA wrapper around that same web app, and the web app was deliberately marketed Play-only. So the first step is to test the existing PWA on iOS Safari (install to home screen, IndexedDB, service worker, sign-in), not to build anything. Only then consider the App Store: an Apple developer account costs ~99 €/yr, and App Review guideline 4.2 (minimum functionality) is a real rejection risk for a plain web wrapper.
+   - iOS readiness audit 2026-11-30: results to be added.
+2. [ ] **Possibly a web app version.** Technically it exists today (the same PWA, any browser); what is missing is the decision to market it beyond Play and to support desktop/iOS browsers as first-class. Decide together with item 1, since the iOS answer is the same web app.
+3. [ ] **Biggest limitation named at the demo: an API connection to Palloliitto (Taso)** for centralised player lists and games, ideally two-way, so that MatchOps becomes an extension of Taso connected to Palloliitto's database. This reopens the 2026-09-08 "read-only sync is not worth doing" decision - see the dated note in **Palloliitto Taso integration - the absolute killer** (P4 below). Phased target architecture (Phase 0 today, Phase 1 read with a club key, Phase 2 write via partnership): [`taso-torneopal-api.md` §8](../10-analysis/taso-torneopal-api.md#8-target-architecture-draft-2026-11-30). The partnership route is **New path: the official companion** (strategy memo below).
+4. [ ] **Jopox named as a possible buyer or collaboration partner.** Preconditions before any talks: (a) a company - none exists yet (see the Toiminimi trigger in Business path B); (b) an NDA signed before any code is shown; (c) a one-page overview: what the app does, who uses it, privacy and EU data residency, and the demo recording. Jopox is a club-management system, so it is also a candidate data source for players/attendance (§8 "optional side").
+5. [ ] **Next phase: the API and/or a centralised (club-level) architecture** so that individual coaches no longer type all the data themselves. Same prerequisite as item 3: club accounts, teams shared by several coaches, roles, a data processing agreement with the club. Fits the **Ecosystem** note (P4): the club, not only the coach, becomes a user. Described in [`taso-torneopal-api.md` §8](../10-analysis/taso-torneopal-api.md#8-target-architecture-draft-2026-11-30) under "Prerequisite for both".
+
+---
+
 ## 🧭 Strategy memo - where MatchOps goes next (2026-09-19)
 
 Written after reading the app, the production data (aggregates only), this roadmap and the business docs. The memo itself is at https://claude.ai/artifact/AD1u9toFVYcptkhyJ9vE5J; this section is the durable record of its items so they can be ticked, argued with or dropped here. Where a claim is a judgement rather than a measurement it is written as one.
@@ -407,7 +420,14 @@ the schedule, the lineups and the results. Today the app only links out to it (g
   through a browser UI by a person with a PalloID or a match code; Torneopal sells API
   support outside standard pricing. So: read sync is real work but doable with a backend;
   write-back needs a partnership; a "Taso helper" copy view needs nothing.
-- **Owner decision 2026-09-08: read-only sync is not worth doing.** Fixtures-in does not
+- **2026-11-30: the decision below is to be REVISITED (after the PePo demo).** The demo
+  showed that centralised fixtures and player lists are valuable even read-only, because
+  they remove most of the coach's typing (creating games, entering the roster). Still true:
+  read sync needs a backend, a club's own Taso key and a club-level data model; write-back
+  still needs a partnership with Palloliitto + Torneopal. Phased design:
+  [`taso-torneopal-api.md` §8](../10-analysis/taso-torneopal-api.md#8-target-architecture-draft-2026-11-30).
+  Context: "After the PePo demo (2026-11-30)" above the strategy memo.
+- **Owner decision 2026-09-08 (superseded, pending review - see 2026-11-30 above): read-only sync is not worth doing.** Fixtures-in does not
   reduce the number of platforms a coach uses, which was the whole point. Only a write
   interface would, and none exists publicly. What remains: (1) the Taso helper view (shipped 2026-09-09,
   top); (2) one email to Palloliitto and Torneopal asking whether a write interface exists
@@ -497,6 +517,7 @@ The manual checklist `user-flow-testing-plan.md` (the root `TESTING-PLAN.md` mer
 
 | Date | Update |
 |------|--------|
+| 2026-11-30 | 🗣️ **PePo / Etelä-Karjala regional coach demo held** (live, recorded, 3 attendees; the app was liked). New section "After the PePo demo (2026-11-30)" lists the owner's five next steps in order: iPhone (test the existing PWA on iOS Safari first, App Store later), possibly a web app version, a Palloliitto (Taso) API connection, Jopox as a possible buyer/partner (company + NDA + one-pager first), and a centralised club-level architecture. The 2026-09-08 "read-only sync is not worth doing" decision is marked superseded pending review; phased target architecture added as `taso-torneopal-api.md` §8. |
 | 2026-11-23 | 🔒 **Privacy pass before the regional coach demo (30.11.)**: AI hidden behind a device-local labs switch (7 taps on the version line; plain on-device voice notes stay for everyone), player assessments removed for everyone (data kept), families' notice and AI notice corrected, privacy policy/terms clarified (support-email route via Cloudflare + Gmail, controller = coach or club, Sentry "currently US", app free - no payment wording), Sentry messages no longer carry names/emails (plus a scrub safety net), app functions pinned to Stockholm (`arn1`). Both items logged in P3. |
 | 2026-11-23 | 📖 **Pelitapa renamed Pelikirja (fi) / Playbook (en)** (P3): UI strings, i18n keys (`playbook.*`), code (`src/playbook/`), content and scripts folders and docs; the stored account flag value, local storage keys and migrations 064-067 keep "pelitapa" for compatibility. The roadmap item now records what is built (steps 1-5, 16 reviewed PEPO concepts), the launch checklist, the after-launch list (first universal 5v5/8v8 collections, age tags, half-time shortcut, season paths, alternatives, match-event suggestions), the two-device plan and the vision. |
 | 2026-11-21 | 📐 **Pelitapa planned inside MatchOps** (P3): portrait-only presentation view, library, kids mode and game themes; hidden behind a server-controlled per-account flag, with the PEPO content in the database under RLS (not in the public bundle) because the owner doesn't want every coach to see the PEPO style. |
