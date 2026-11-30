@@ -874,7 +874,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
         <div className="space-y-4 mt-2">
           {Object.keys(playerStats.performanceBySeason).length > 0 && (
             <div className={COMPETITION_BOX}>
-              <h4 className="px-3 pt-3 pb-1 text-base font-semibold text-ink">{t('playerStats.seasonPerformance', 'League Performance')}</h4>
+              <h4 className="px-3 pt-3 pb-1 text-base font-semibold text-ink">{t('playerStats.seasonPerformance', 'League stats')}</h4>
               <div>
                 {Object.entries(playerStats.performanceBySeason).map(([id, stats]) => (
                   <div key={id} className={COMPETITION_ROW}>
@@ -893,7 +893,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
           )}
           {Object.keys(playerStats.performanceByTournament).length > 0 && (
             <div className={COMPETITION_BOX}>
-              <h4 className="px-3 pt-3 pb-1 text-base font-semibold text-ink">{t('playerStats.tournamentPerformance', 'Tournament Performance')}</h4>
+              <h4 className="px-3 pt-3 pb-1 text-base font-semibold text-ink">{t('playerStats.tournamentPerformance', 'Tournament stats')}</h4>
               <div>
                 {Object.entries(playerStats.performanceByTournament).map(([id, stats]) => (
                   <div key={id} className={COMPETITION_ROW}>
