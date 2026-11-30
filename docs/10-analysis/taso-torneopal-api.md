@@ -1,6 +1,7 @@
 # Taso / Torneopal API: what exists (investigated 2026-09-08)
 
-**Extended 2026-09-16 with myClub (section 7).** The two systems bracket the same
+**Extended 2026-09-16 with myClub (section 7); 2026-11-30 with a draft target
+architecture (section 8).** The two systems bracket the same
 coach workflow, and they turned out to have the same shape, so they belong in one
 document.
 
@@ -158,6 +159,11 @@ Taso at all, or without events); how to reconcile MatchOps players with Taso pla
 without importing PalloIDs.
 
 ## Decision (owner, 2026-09-08)
+
+> **2026-11-30: superseded, pending review.** After the PePo regional coach demo the
+> read-only decision below is being revisited: centralised fixtures and player lists
+> remove most of the coach's typing even without write-back. See section 8 and
+> UNIFIED-ROADMAP.md, "After the PePo demo (2026-11-30)".
 
 - **Read-only sync: not worth doing.** The point of a Taso integration was one ecosystem
   in which the coach stops using several platforms. Fixtures-in does not achieve that;
@@ -425,3 +431,53 @@ where they work rather than for opening anything.
 - myClub: API-rajapinta / jarjestelmaintegraatiot, https://www.myclub.fi/uutiset/api-rajapinta-jarjestelmaintegraatiot/
 - myClub: lasnaoloseuranta, https://www.myclub.fi/ominaisuudet/lasnaoloseuranta/
 - myClub Coach on Google Play, https://play.google.com/store/apps/details?id=fi.myclub.coach
+
+---
+
+## 8. Target architecture (draft, 2026-11-30)
+
+Draft written after the PePo / Etelä-Karjala regional coach demo, where a Taso connection
+for centralised player lists and games was named the app's biggest limitation. Context and
+ordering: UNIFIED-ROADMAP.md, "After the PePo demo (2026-11-30)". Nothing here is built or
+scheduled. Phase 1 is possible with what exists publicly (section 2); Phase 2 is not.
+
+```mermaid
+flowchart LR
+  subgraph P0["Phase 0 - today, no connection"]
+    C0[Coach records match in MatchOps] --> PK[Pöytäkirja view: Taso's fields in Taso's order]
+    PK -->|coach types by hand, PalloID or match code| T0[(Taso web UI)]
+  end
+  subgraph P1["Phase 1 - read, club's own REST key"]
+    A[Club admin: club key in MatchOps club settings] --> S[Taso connection service: Supabase Edge Function + scheduled job, EU Stockholm, key encrypted server-side]
+    S -->|getTeams, getMatches, getMatch - daily + on demand, 1-min cache floor| TR[(Taso REST)]
+    S --> DB[(MatchOps Postgres: clubs, teams + Taso team_id, fixtures + Taso match_id, minimal players)]
+    DB -->|SyncedDataStore, local-first, offline on game day| APP[Coach's app: games prefilled]
+    APP -.->|after referee confirms in Taso| CMP[Compare official result]
+  end
+  subgraph P2["Phase 2 - write, needs partnership"]
+    APP2[MatchOps] -->|lineup >= 4 h before, live events, result after| TW[(Taso write interface - does not exist publicly)]
+    TW --> REF[Referee still confirms in Taso]
+  end
+  P0 --> P1 --> P2
+```
+
+| Phase | What happens | Needs | Possible today? |
+|-------|--------------|-------|-----------------|
+| **0 - today** | Coach records the match in MatchOps; the Pöytäkirja view shows Taso's fields in Taso's order; the coach types them into Taso in the browser (PalloID or match code). | Nothing. | Yes - shipped. |
+| **1 - read** | Club admin enters the club's own Taso REST key in MatchOps club settings. A new MatchOps "Taso connection" service in Supabase (EU, Stockholm; Edge Function + scheduled job; key stored server-side encrypted, never in the app) polls Taso REST (`getTeams`, `getMatches`, `getMatch`; daily + on demand, 1-minute cache floor) into club-level tables in MatchOps Postgres: clubs, teams (with Taso `team_id` mapping), fixtures (with Taso `match_id`), minimal player data (name, shirt number, Taso `player_id` - no birthdays, heights or weights). Coaches' apps sync them via the existing SyncedDataStore (local-first, works offline on game day); games arrive prefilled. After the referee confirms the result in Taso, the official result can be compared with the app's. | The club's REST key (server-to-server), a backend service, the centralised model below. | Yes, technically - with a club key. |
+| **2 - write** | MatchOps -> Taso: lineup at least 4 h before kick-off, live events during the game (goals, assists, substitutions, cards), result after. The referee still confirms in Taso. | A partnership with Palloliitto + Torneopal; no public write API exists (section 2, Decision). | No. |
+
+**Prerequisite for both Phase 1 and Phase 2: the centralised model.** Today MatchOps is one
+coach per account. Taso data is club data, so it needs:
+
+- **Club accounts**, and **teams shared by several coaches**.
+- **Roles**: club admin (holds the key, maps teams, assigns coaches) and coach.
+- **A data processing agreement with the club**: the data is children's, so player fields
+  stay minimal (see Phase 1) and the club is the controller.
+- **Terms from Palloliitto / Torneopal** permitting a third-party SaaS to hold club keys on
+  the clubs' behalf (open question in section 5; myClub's precedent suggests yes).
+- **Torneopal's API support cost**, which is not in standard pricing (section 2).
+
+**Optional side: club-management systems.** If a collaboration happens, Jopox or myClub
+could be a source for players and attendance alongside Taso (myClub's API: section 7;
+Jopox: not investigated). Same shape as Phase 1: read-only, club key, server-side.
