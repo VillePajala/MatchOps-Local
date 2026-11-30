@@ -1,7 +1,7 @@
 # Taso / Torneopal API: what exists (investigated 2026-09-08)
 
 **Extended 2026-09-16 with myClub (section 7); 2026-11-30 with a draft target
-architecture (section 8).** The two systems bracket the same
+architecture (section 8) and access control in Taso (section 9).** The two systems bracket the same
 coach workflow, and they turned out to have the same shape, so they belong in one
 document.
 
