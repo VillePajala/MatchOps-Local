@@ -3,6 +3,11 @@
   "releases": [
     {
       "date": "2026-11-30",
+      "en": ["Small fixes and improvements."],
+      "fi": ["Pieniä korjauksia ja parannuksia."]
+    },
+    {
+      "date": "2026-11-30",
       "internal": true,
       "en": ["Sync: closing a background connection no longer interrupts saving of your matches."],
       "fi": ["Synkronointi: taustayhteyden sulkeminen ei enää keskeytä otteluiden tallennusta."]
