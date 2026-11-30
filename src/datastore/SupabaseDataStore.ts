@@ -220,29 +220,73 @@ interface GameTableSetRow {
  * (games have no server-side tombstone - migration 059 covers only non-game records -
  * and the save RPC re-creates a missing game).
  *
- * Clearing all data, or closing the store (sign-out, mode switch), ends EVERY game's
- * turns, including writes still waiting for theirs: a write called before that point
- * never sends afterwards (it would re-create a cleared game, or write into whichever
- * account is signed in next). Writes are retried by the sync engine as usual.
+ * Clearing all data ends every game write OF THAT ACCOUNT called before the clear, on
+ * any store instance in this tab, including writes still waiting for their turn: it
+ * would re-create a cleared game. Closing a store (sign-out, mode switch) ends only
+ * the writes made through THAT store: it would write into whichever account is signed
+ * in next. Closing a throwaway store (cloud export, an orphaned setup store, a
+ * migration's store) leaves the live store's writes alone. Ended writes are retried by
+ * the sync engine as usual.
  *
  * Known limits: a request already on the wire when a later write takes over is not
  * recalled (each request is bounded by the 30 s fetch timeout); the lock is keyed by
- * game id only (ids are unique, so at worst two accounts' writes of one id wait for
- * each other).
+ * game id only and shared by all store instances in the tab (ids are unique, so at
+ * worst two accounts' or two stores' writes of one id wait for each other).
  */
 export const GAME_WRITE_WAIT_CAP_MS = 5 * 60 * 1000;
 const gameWriteChains = new Map<string, Promise<void>>();
 const gameWriteGeneration = new Map<string, number>();
-let allGameWritesEpoch = 0;
 
-/** End the turn of every game write in this tab, running or waiting (clear-all, close). */
-function endAllGameWriteTurns(): void {
-  allGameWritesEpoch++;
+/**
+ * Clears, in call order. A write records the sequence number when it is CALLED; it is
+ * ended once a clear with a higher number was recorded for its account (or for every
+ * account, when the clearing store could not tell whose data it cleared). While a
+ * clear's account is still being read, it ends EVERY account's earlier writes, so
+ * none can be sent in that gap.
+ */
+let gameWriteClearSeq = 0;
+const lastGameWriteClearByUser = new Map<string, number>();
+let lastGameWriteClearAllUsers = 0;
+/** Clears whose account is still being read. */
+const pendingGameWriteClears = new Set<number>();
+
+/** Reserves the next clear's number (synchronously, when the clear is called); pending until resolved. */
+function reserveGameWriteClear(): number {
+  const seq = ++gameWriteClearSeq;
+  pendingGameWriteClears.add(seq);
+  return seq;
+}
+
+/** True while a clear called after `seq` has not resolved its account yet. */
+function hasPendingGameWriteClearAfter(seq: number): boolean {
+  for (const pending of pendingGameWriteClears) {
+    if (pending > seq) return true;
+  }
+  return false;
+}
+
+/** Ends every game write of the account (null: of every account) called before the clear `seq`. */
+function endGameWritesClearedBy(seq: number, userId: string | null): void {
+  pendingGameWriteClears.delete(seq);
+  if (userId === null) {
+    lastGameWriteClearAllUsers = Math.max(lastGameWriteClearAllUsers, seq);
+    return;
+  }
+  lastGameWriteClearByUser.set(userId, Math.max(lastGameWriteClearByUser.get(userId) ?? 0, seq));
+}
+
+/** The writes of one store instance: close() ends them all, running or waiting. */
+interface GameWriteScope {
+  epoch: number;
 }
 
 interface GameWriteTurn {
-  /** False once a later write took over (wait cap), or all game writes were ended. */
-  isCurrent(): boolean;
+  /**
+   * False once a later write of the game took over (wait cap), the store was closed,
+   * or the account's data (`userId`, the account the write is about to send to) was
+   * cleared after this write was called.
+   */
+  isCurrent(userId: string): boolean;
 }
 
 /** Resolves true if the previous write had to be abandoned (wait cap reached). */
@@ -264,12 +308,14 @@ function waitForPreviousGameWrite(previous: Promise<void>, gameId: string, kind:
 }
 
 function runExclusiveGameWrite<T>(
+  scope: GameWriteScope,
   gameId: string,
   kind: 'save' | 'delete',
   write: (turn: GameWriteTurn) => Promise<T>,
 ): Promise<T> {
   // Captured when the write is CALLED: a clear-all or close while it waits ends it too.
-  const epoch = allGameWritesEpoch;
+  const epoch = scope.epoch;
+  const clearSeqAtCall = gameWriteClearSeq;
   const previous = gameWriteChains.get(gameId);
   const ready = previous ? waitForPreviousGameWrite(previous, gameId, kind) : Promise.resolve(false);
   const run = ready.then((abandonedPrevious) => {
@@ -279,7 +325,12 @@ function runExclusiveGameWrite<T>(
     }
     const generation = gameWriteGeneration.get(gameId) ?? 0;
     return write({
-      isCurrent: () => allGameWritesEpoch === epoch && (gameWriteGeneration.get(gameId) ?? 0) === generation,
+      isCurrent: (userId: string) =>
+        scope.epoch === epoch &&
+        lastGameWriteClearAllUsers <= clearSeqAtCall &&
+        !hasPendingGameWriteClearAfter(clearSeqAtCall) &&
+        (lastGameWriteClearByUser.get(userId) ?? 0) <= clearSeqAtCall &&
+        (gameWriteGeneration.get(gameId) ?? 0) === generation,
     });
   });
   const settled = run.then(() => undefined, () => undefined);
@@ -628,6 +679,9 @@ export class SupabaseDataStore implements DataStore {
   // This is acceptable because user must refresh to see latest changes anyway.
   private gameVersionCache: Map<string, number> = new Map();
 
+  /** This store's game writes (runExclusiveGameWrite): close() ends only these. */
+  private readonly gameWriteScope: GameWriteScope = { epoch: 0 };
+
   // Retry configuration for transient network errors
   // Improves resilience on mobile devices with flaky connections
   private static readonly RETRY_CONFIG: RetryConfig = {
@@ -892,9 +946,10 @@ export class SupabaseDataStore implements DataStore {
     this.seasonDatesCache = null;
     this.cachedUserId = null;
     this.cachedUserIdTimestamp = 0;
-    // Sign-out / mode switch: a game write still running or waiting must not send
-    // afterwards (runExclusiveGameWrite).
-    endAllGameWriteTurns();
+    // Sign-out / mode switch: a game write made through this store, still running or
+    // waiting, must not send afterwards. Other store instances' writes are not
+    // affected (runExclusiveGameWrite).
+    this.gameWriteScope.epoch++;
     // Note: Supabase client is a singleton, don't close it
     logger.info('[SupabaseDataStore] Closed');
   }
@@ -3978,7 +4033,7 @@ export class SupabaseDataStore implements DataStore {
     // the first one left. Two overlapping saves sent the same expected version, and the
     // later one was refused as if another device had saved (data loss, see
     // runExclusiveGameWrite).
-    return runExclusiveGameWrite(id, 'save', (turn) => this.saveGameExclusive(id, game, options, turn));
+    return runExclusiveGameWrite(this.gameWriteScope, id, 'save', (turn) => this.saveGameExclusive(id, game, options, turn));
   }
 
   private async saveGameExclusive(
@@ -4076,7 +4131,7 @@ export class SupabaseDataStore implements DataStore {
       // This save was abandoned (a later write of the game took over after it stalled,
       // or the game was deleted): never send it - it would overwrite the newer write
       // or bring the deleted game back.
-      if (!turn.isCurrent()) {
+      if (!turn.isCurrent(userId)) {
         logger.warn('[SupabaseDataStore] Game save superseded by a later write - not sent', { gameId: id });
         throw new NetworkError('This game save was superseded by a later change and was not sent.');
       }
@@ -4301,7 +4356,7 @@ export class SupabaseDataStore implements DataStore {
   async deleteGame(id: string): Promise<boolean> {
     // In turn with the game's saves (runExclusiveGameWrite): waits for a save in flight,
     // so no earlier save can send after the delete and re-create the game.
-    return runExclusiveGameWrite(id, 'delete', (turn) => this.deleteGameExclusive(id, turn));
+    return runExclusiveGameWrite(this.gameWriteScope, id, 'delete', (turn) => this.deleteGameExclusive(id, turn));
   }
 
   private async deleteGameExclusive(id: string, turn: GameWriteTurn): Promise<boolean> {
@@ -4316,7 +4371,7 @@ export class SupabaseDataStore implements DataStore {
     const { error, count } = await this.withRetry(async () => {
       // Abandoned (a later write of the game took over after this delete stalled, or
       // all game writes were ended): never send - it would delete the newer game.
-      if (!turn.isCurrent()) {
+      if (!turn.isCurrent(userId)) {
         logger.warn('[SupabaseDataStore] Game delete superseded by a later write - not sent', { gameId: id });
         throw new NetworkError('This game delete was superseded by a later change and was not sent.');
       }
@@ -5021,9 +5076,24 @@ export class SupabaseDataStore implements DataStore {
     this.ensureInitialized();
     checkOnline();
 
-    // A game save still running or waiting for its turn must not re-create a game
-    // after the clear (runExclusiveGameWrite).
-    endAllGameWriteTurns();
+    // A game save of this account, on any store, still running or waiting for its turn
+    // must not re-create a game after the clear (runExclusiveGameWrite). The number is
+    // taken now, so a write called after this point is not affected. The earlier
+    // writes end NOW: this store's account when known, otherwise every account's until
+    // the account is read (a write must not be sent during that wait).
+    const clearSeq = reserveGameWriteClear();
+    if (this.cachedUserId) {
+      endGameWritesClearedBy(clearSeq, this.cachedUserId);
+    } else {
+      let clearedUserId: string | null = null;
+      try {
+        clearedUserId = await this.getUserId();
+      } catch (userIdError) {
+        // Whose data the RPC clears is not known here: end every account's writes.
+        logger.warn('[SupabaseDataStore] clearAllUserData: user unknown, ending all game writes', userIdError);
+      }
+      endGameWritesClearedBy(clearSeq, clearedUserId);
+    }
 
     const client = this.getClient();
 

@@ -3,6 +3,17 @@
   "releases": [
     {
       "date": "2026-11-30",
+      "en": ["Small fixes and improvements."],
+      "fi": ["Pieniä korjauksia ja parannuksia."]
+    },
+    {
+      "date": "2026-11-30",
+      "internal": true,
+      "en": ["Sync: closing a background connection no longer interrupts saving of your matches."],
+      "fi": ["Synkronointi: taustayhteyden sulkeminen ei enää keskeytä otteluiden tallennusta."]
+    },
+    {
+      "date": "2026-11-30",
       "en": ["Sync: fixed a case where, on a weak connection, a match's latest changes could be replaced by an older copy."],
       "fi": ["Synkronointi: korjattu tilanne, jossa heikolla yhteydellä ottelun viimeisimmät muutokset saattoivat korvautua vanhemmalla versiolla."]
     },
