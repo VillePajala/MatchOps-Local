@@ -1,7 +1,7 @@
 # Taso / Torneopal API: what exists (investigated 2026-09-08)
 
 **Extended 2026-09-16 with myClub (section 7); 2026-11-30 with a draft target
-architecture (section 8).** The two systems bracket the same
+architecture (section 8) and access control in Taso (section 9).** The two systems bracket the same
 coach workflow, and they turned out to have the same shape, so they belong in one
 document.
 
@@ -481,3 +481,190 @@ coach per account. Taso data is club data, so it needs:
 **Optional side: club-management systems.** If a collaboration happens, Jopox or myClub
 could be a source for players and attendance alongside Taso (myClub's API: section 7;
 Jopox: not investigated). Same shape as Phase 1: read-only, club key, server-side.
+
+## 9. Access control in Taso (researched 2026-11-30)
+
+Question: how is it controlled what one coach sees and can do in Taso? Is it the club key?
+Is the club layer already in Taso, so that MatchOps could replace the Taso UI for coaches?
+Public sources only (no logins); each claim is tagged with its source number (list at the
+end of the section). **Confirmed** = stated in a source. **Inferred** = our reading,
+marked as such.
+
+### 9.1 Short answer
+
+- **No, it is not the club key.** A coach's access is a personal login (PalloID +
+  password) scoped by which teams he is attached to *inside Taso*. The club REST key is a
+  separate, read-only, club-wide credential with no notion of a user.
+- **Yes, the club layer exists in Taso** - club Taso main user, team main user, "Vastuu"
+  officials - but only inside Taso's own UI. Nothing in the public API exposes it in a way
+  a third party can use to act for a coach.
+- **So MatchOps can replace the Taso *read* view for coaches** (with the club key and its
+  own coach-to-team permissions), **but not the write side** (lineups, live events,
+  reports) without a partner interface from Palloliitto + Torneopal that authenticates the
+  coach himself.
+
+### 9.2 Two systems, two layers (confirmed)
+
+| | Pelipaikka (fin.ma.services) | Taso (taso.palloliitto.fi) |
+|---|---|---|
+| What it is | Palloliitto's registry: all player, official, coach and referee registrations, transfers, pelipassi, insurance [S5] | Competition system: team rosters, lineups, match reports, live tracking [S1, S5] |
+| Login | email + own password; MFA from 26.10.2026 [S1] | 8-digit PalloID + password [S1, S2] |
+| Source of truth for | **who a person is and which roles he holds in which club** (data "created and updated in Pelipaikka", synced to other systems in 1-2 days) [S1, S2] | **which registered persons are attached to which team**, and with what team rights [S3, S4] |
+| Public API | none found | read-only club REST (section 2) + team JS widgets |
+
+Pelipaikka's vendor was not identified from public sources (the domain is fin.ma.services);
+no public or partner API for it was found.
+
+### 9.3 Role model
+
+**Pelipaikka, club level (confirmed, [S6], [S7]):**
+
+| Role | Approved by | Can |
+|---|---|---|
+| Seuran pääkäyttäjä (club main user) | Palloliitto; only for the chair, board members or their nominees. Only Palloliitto can remove it. | reports, user-rights management (approves the roles below) |
+| Seuran sihteeri | club main user | club details, registering club and team officials, requesting personal data |
+| Seurakäyttäjä | club main user | transfers, amateur/hobby player registrations, coach registrations, personal data requests |
+| Sopimuspelaajien käsittelijä, taloudenhoitaja | club main user | contract players; payments |
+
+**Pelipaikka, person level (confirmed, [S8], [S9]):** a person with a PalloID adds a
+*coach* or *team official* role (joukkueenjohtaja, huoltaja, taloudenhoitaja,
+fysioterapeutti, lääkäri) to himself and sends it to the club; the club approves; the role
+becomes active and reaches Taso the next day. An active role for the current year is
+required before a Taso password can even be requested [S1]. Clubs repeat this every
+pelipassi season (from 1 December) [S5].
+
+**Taso, team level (confirmed, [S2], [S3], [S8], [S9]):**
+
+- Login alone is not enough: "you must also be attached to at least one team. Your club's
+  or team's main user can attach you." The coach-role article says the same: the official
+  can log in "once the club's Taso main user has attached him to his team as an official".
+- Attaching happens on the team's **Taustat** tab, "Liitä taustahenkilöitä seurasta"
+  (pick from the club's registered officials, or by PalloID).
+- Per-person flags on that tab:
+  - **Pöytäkirja**: appears on the match report staff list.
+  - **Vastuu**: "the same rights to the team's data as the main user".
+  - **Tiedotteet**: receives Taso bulletins.
+  - **Talous**: team treasurer.
+- Each team has one **team Taso main user** ("manages the team's data and the access
+  rights of the persons attached to the team"). The club's Taso main user can name him;
+  after that the team main user / Vastuu persons can change him.
+- One PalloID login manages *all* teams and roles attached to that PalloID [S2].
+- Players are registered in Pelipaikka and attached to the team in Taso ("Liitä pelaajia
+  seurasta", or by PalloID); Taso shows each player's pelipassi status, standard shirt
+  number, captain, position, overage/dual-registration permits [S4].
+- Team entries to competitions are done by the club with club credentials in Taso [S5].
+- Match-day roles (section 4): the home team's responsible person or anyone holding the
+  match-specific code runs LIVE; the referee unlocks lineups with a day code and confirms
+  the report.
+
+**Team credentials (partly legacy).** An older club guide (LePa, undated) logs into Taso
+"with the code delivered with the team's registration", one shared login per team [S10];
+the Taso API article still speaks of logging in "with the club's or the team's
+credentials" [S11]. The current login article says PalloID + password applies to all
+individual actors including referees [S2]. **Inferred:** shared team codes are being or
+have been replaced by personal PalloID logins plus team attachment; whether any shared team
+login still works today is not stated publicly.
+
+**What each role sees (inferred from the above, not documented as a matrix):** a team
+official sees and edits only the teams he is attached to (roster, lineups, match reports,
+staff); Vastuu/team main user additionally manages who else is attached; the club Taso
+main user sees all the club's teams, registers teams to competitions and is the one who
+can open the REST key [S11]. No public page lists read rights field by field (for example
+whether a plain Pöytäkirja official sees players' birthdays).
+
+### 9.4 The API has no user layer (confirmed, with the inferences marked)
+
+- **Club tier:** only the club main user gets the REST key, after accepting terms; the key
+  covers "the club's teams' data" [S11]. It is to be used only server-to-server, never in
+  an app [S12]. Every method is GET (section 2).
+- **Team tier:** the team login's "API" menu gives JavaScript widgets only (match list,
+  table) - **there is no team-scoped REST key** [S11].
+- **No OAuth, SSO, user tokens, delegated access or "act on behalf of a user"**
+  mechanism appears anywhere in the REST help or the support articles [S11, S12]. No
+  POST methods exist.
+- **What the key can tell about team officials:** `getTeam` returns an `officials` array
+  with `official_id`, `first_name`, `last_name`, `official_role` (e.g. "Huoltaja") [S12].
+  It does **not** document the PalloID, an email, or the Vastuu / team-main-user flags.
+  **Inferred:** `official_id` is a Taso-internal id (the example is 5 digits, PalloIDs are
+  8), so it cannot be matched to a person who signs into MatchOps without a PalloID
+  lookup that does not exist publicly.
+- `getMatch` lists `lineup_officials`, `rights`, `allow_match_edit` and
+  `allow_referee_edit` with no description, and `getCompetitions` has an `owner=me`
+  filter ("current user") [S12]. **Inferred:** the key is linked internally to the account
+  that created it, and Taso has per-match permission data, but none of it is documented
+  as usable by a third party. Worth asking Torneopal about, not worth building on.
+
+So per-coach, per-team enforcement exists **only inside Taso's UI**, keyed to the PalloID
+session. Anyone holding the club key reads every team of the club; the key cannot be
+narrowed to one team or one coach.
+
+### 9.5 Precedent
+
+None found of a third party writing to Taso or acting as a coach-facing Taso UI. myClub and
+ASIO (section 3) both use the club key, one way, read-only; ASIO's onboarding lists
+"käyttöoikeushallinto kytkennät" (access-rights wiring) and "API key activation for the
+club", i.e. permissions live in ASIO, not in Taso [S13]. myClub likewise maps teams by hand
+inside myClub.
+
+### 9.6 What "replacing the Taso UI for coaches" would take
+
+**Read side - possible with what exists (Phase 1 in section 8):**
+
+1. The club main user opens the REST key in Taso and enters it in MatchOps; it lives only
+   in the MatchOps backend (section 2 terms).
+2. **MatchOps must own the coach-to-team permission itself.** The key is club-wide, so
+   MatchOps becomes the party that keeps team A's coach out of team B's children's data.
+   That means: club accounts, a MatchOps club admin role, and an explicit
+   "coach X may see Taso team Y" assignment made by that admin (as myClub and ASIO do).
+3. Taso's officials list (`getTeam` -> `officials`) can only be a **hint** for that
+   assignment (name + role per team, no PalloID or email), never the authority: a name
+   match does not prove the signed-in MatchOps user is that person. The club admin
+   confirms.
+4. Data processing agreement with the club (the club is controller; MatchOps processes
+   children's data and enforces the per-team scoping), plus Palloliitto/Torneopal terms
+   that permit a third-party SaaS to hold the key (open question in section 5).
+
+**Write side - needs a partner interface, and the right shape matters:**
+
+- Taso already enforces who may write what (team attachment, Vastuu, match code, referee
+  day code, 4-hour lineup deadline, Tarkistettu lock). The clean way to keep that is for
+  the **coach to authenticate to Taso himself** and MatchOps to call a write API with
+  *his* token: for example OAuth/OIDC "sign in with PalloID" with consent, returning a
+  user-scoped token. Taso then keeps enforcing permissions exactly as in its UI.
+- The alternative - a MatchOps service key plus "act as PalloID N" - moves enforcement
+  to MatchOps and would require Palloliitto to trust MatchOps' role mirror; less likely to
+  be accepted and a bigger liability for us.
+- MatchOps must never collect coaches' Taso passwords to drive the UI (terms, security;
+  Pelipaikka is also moving to MFA [S1]).
+- Contractually: Palloliitto (organiser and data owner) agrees to it, Torneopal builds or
+  opens it (API work is "not included in the standard pricing", section 1), and each club
+  signs the DPA.
+
+**What stays in Palloliitto's systems regardless:** registering persons and roles
+(Pelipaikka), pelipassi and transfers, attaching players and officials to teams (Taso),
+referee confirmation. MatchOps would replace the coach's *day-to-day* Taso screens at
+most, not the registry or the club main user's work.
+
+**Questions to add to the one email (section 5, step 1):**
+1. Is there, or is there planned, any user-authenticated (PalloID-based) API, read or
+   write, that a coaching app could use?
+2. Can a REST key be scoped to one team, or can `getTeam` return officials' PalloIDs and
+   Vastuu/main-user flags so a club-authorised app could mirror Taso's team assignments?
+3. What do the undocumented `rights` / `allow_match_edit` fields mean?
+
+### 9.7 Sources (section 9)
+
+- [S1] Palloliitto: Kuinka kirjaudutaan Palloliiton eri järjestelmiin?, https://tuki.palloliitto.fi/fi/support/solutions/articles/103000240734
+- [S2] Palloliitto: Kuinka kirjaudun Tasoon?, https://tuki.palloliitto.fi/fi/support/solutions/articles/103000036807
+- [S3] Palloliitto: Kuinka taustahenkilöitä hallinnoidaan Tasossa?, https://tuki.palloliitto.fi/fi/support/solutions/articles/103000036812
+- [S4] Palloliitto: Kuinka pelaajatietoja hallinnoidaan Tasossa?, https://tuki.palloliitto.fi/fi/support/solutions/articles/103000036811
+- [S5] FC Honka: Joukkueenjohtajan opas 2026 (sections 11-14, TASO and Pelipaikka), https://fchonka.fi/wp-content/uploads/2026/02/JoukkuenjohtajanOpas_2026.pdf
+- [S6] Palloliitto: Kuinka haen seuran käyttöoikeuksia Pelipaikkaan?, https://tuki.palloliitto.fi/fi/support/solutions/articles/103000036819
+- [S7] Palloliitto: Kuinka käyttöoikeushakemus käsitellään?, https://tuki.palloliitto.fi/fi/support/solutions/articles/103000036820
+- [S8] Palloliitto: Kuinka lisään itselleni joukkuetoimihenkilöroolin?, https://tuki.palloliitto.fi/fi/support/solutions/articles/103000036795
+- [S9] Palloliitto: Kuinka lisään itselleni valmentajaroolin?, https://tuki.palloliitto.fi/fi/support/solutions/articles/103000036822
+- [S10] LePa: Toimihenkilöopas, TASO-järjestelmän käyttäminen (PDF, undated), https://bin.yhdistysavain.fi/1592044/00K3wwro4WiauGVXIeFV0YS0Jj/Toimihenkil%C3%B6opas-TASOn%20k%C3%A4ytt%C3%A4minen.pdf
+- [S11] Palloliitto: Tason rajapinta, https://tuki.palloliitto.fi/fi/support/solutions/articles/103000036813
+- [S12] Taso REST help (getTeam `officials`, getMatch fields, getCompetitions `owner`), https://spl.torneopal.net/taso/rest/help
+- [S13] ASIO: Palloliiton TASO - Asio ottelusiirrot ja API-rajapinta (PDF), https://www.asio.fi/pdf/Palloliiton_TASO_Asio_ottelusiirrot_ja_API-rajapinta.pdf
+- Palloliitto support, Taso and Pelipaikka categories (article index), https://tuki.palloliitto.fi/fi/support/solutions/103000097971 , https://tuki.palloliitto.fi/fi/support/solutions/103000083916
