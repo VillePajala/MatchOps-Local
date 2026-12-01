@@ -82,18 +82,27 @@ function withoutOverlaps(game: PlanGame, playerId: string): PlanGame {
 /**
  * Give one planned stint (a sub row: "at T, `playerId` comes into this slot")
  * to ANY player - a true bench player, or someone already in this game (a
- * starter re-entering after coming off, or a player moving position). Unlike
- * swapPlayersInGame nothing else about either player's game changes.
+ * starter, a player re-entering after coming off, or another incomer).
  *
- * A player cannot be in two slots at once, so when the new player is still ON
- * in another position at T, they MOVE: their stint there ends at T. Whoever
- * the stint used to bring on takes the vacated position at T instead (the
- * planned incomer still comes on, just one position over - the team keeps its
- * numbers and nobody's planned minutes silently vanish). A stint that brought
- * nobody on leaves the vacated position open ("?") for the coach to fill.
+ * Rule (owner, 2026-12): replacing WHO comes on never moves the change - the
+ * stint keeps its slot and its minute; only the incoming player differs.
  *
- * A clash that starts LATER (the player is due on elsewhere while still here)
- * is not a move at T; it is left to the conflict banner (conflicts.ts).
+ * - The new player can take the stint without ever being in two slots at once
+ *   (a true bench player, or a starter who has already come off): only the
+ *   stint's player changes, nothing else in the game moves.
+ * - The new player would then be in two slots at once (still on elsewhere at
+ *   T, or due on elsewhere while this stint has them on): the two players
+ *   SWAP their entries for the whole game (swapPlayersInGame) - each takes the
+ *   other's kickoff slot and incoming sub rows, every row keeping its slot and
+ *   minute. Live repro: Toor on at LM at 20', Petrus plays CDM all game;
+ *   giving the LM stint to Petrus gives "LM: Roope | 20' Petrus" and
+ *   "CDM: Toor (all game)" - never a new sub at CDM.
+ * - A stint that brought nobody on ("?") has no one to swap with: the new
+ *   player MOVES at T (their stint elsewhere ends then) and the position they
+ *   leave stays open ("?") for the coach to fill.
+ *
+ * A swap is a permutation of ids, so it never creates an overlap that was not
+ * already in the plan; any pre-existing one stays for the conflict banner.
  */
 export function giveStintToPlayer(game: PlanGame, subId: string, playerId: string): PlanGame {
   const stint = game.subs.find((s) => s.id === subId);
@@ -104,16 +113,24 @@ export function giveStintToPlayer(game: PlanGame, subId: string, playerId: strin
     subs: game.subs.map((s) => (s.id === subId ? { ...s, inPlayerId: playerId } : s)),
   };
   const engine = toEngineGame(next);
-  const onElsewhere = engine.slots
+  // The stint's own segment: the one in its slot that starts at its minute
+  // with the new player (how long they stay on here).
+  const own = computeSlotSegments(engine, stint.slotId).find(
+    (seg) => seg.playerId === playerId && seg.startSeconds === at,
+  );
+  const elsewhere = engine.slots
     .filter((slot) => slot.slotId !== stint.slotId)
     .flatMap((slot) => computeSlotSegments(engine, slot.slotId))
-    .find((seg) => seg.playerId === playerId && seg.startSeconds < at && at < seg.endSeconds);
-  if (!onElsewhere) return next;
+    .filter((seg) => seg.playerId === playerId);
+  const end = own?.endSeconds ?? at;
+  const clashes = elsewhere.some((seg) => seg.startSeconds < end && at < seg.endSeconds);
+  if (!clashes) return next;
+  if (stint.inPlayerId) return swapPlayersInGame(game, stint.inPlayerId, playerId);
+  // Nobody to swap with: the player moves here at T and leaves an open spot.
+  const onAtT = elsewhere.find((seg) => seg.startSeconds < at && at < seg.endSeconds);
+  if (!onAtT) return next; // only a later clash - left to the conflict banner
   return {
     ...next,
-    subs: [
-      ...next.subs,
-      { id: generateSubId(), slotId: onElsewhere.slotId, timeSeconds: at, inPlayerId: stint.inPlayerId },
-    ],
+    subs: [...next.subs, { id: generateSubId(), slotId: onAtT.slotId, timeSeconds: at, inPlayerId: null }],
   };
 }
