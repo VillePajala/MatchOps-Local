@@ -259,8 +259,8 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
   // With a stint selected, ANY available player may take it (PlanSubSheet's
   // rule): true bench players (appearing nowhere in this game) first, then the
   // players already in the game - a starter re-entering after coming off, or
-  // someone moving position (giveStintToPlayer ends their other stint at that
-  // minute). Excluded: absentees, the stint's current player, and whoever
+  // someone else on the field (giveStintToPlayer then swaps the two players'
+  // entries; the change keeps its slot and minute). Excluded: absentees, the stint's current player, and whoever
   // holds the position just before the change (a self-sub is a no-op).
   const selectedStint =
     selection?.type === 'sub' ? game.subs.find((s) => s.id === selection.subId) ?? null : null;
@@ -347,7 +347,8 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
       targetPlayer !== stintOccupantBefore
     ) {
       // A stint selected, then a player on the field: that player takes the
-      // stint (they move here at that minute) - NOT a whole-game swap.
+      // stint, which keeps its slot and minute (giveStintToPlayer swaps the
+      // two players' entries when needed so nobody is in two places at once).
       onSetSubPlayer(selection.subId, targetPlayer);
       setSelection(null);
       return;

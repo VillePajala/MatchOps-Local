@@ -7,7 +7,9 @@ import { giveStintToPlayer, placePlayerInSlot, swapPlayersInGame } from './swap'
 import { findSimultaneityConflicts } from './conflicts';
 import { toEngineGame } from './adapter';
 import { computeSlotSegments } from './minutes';
-import type { PlanGame } from './types';
+import { ensureStartingSlots } from './lineup';
+import { suggestFairShareLineup } from './suggest';
+import type { PlanGame, PlaytimePlan } from './types';
 
 // Real formation preset: '5v5-2-2' yields slots gk + s0..s3 - ensureStartingSlots
 // normalizes stored assignments onto exactly these ids.
@@ -187,15 +189,35 @@ describe('giveStintToPlayer (a planned change handed to ANY player)', () => {
     expect(out.startingSlots).toEqual(game().startingSlots);
   });
 
-  it('a player still on elsewhere MOVES at that minute; the planned incomer takes their old position', () => {
+  /**
+   * Owner's live repro: Toor on at LM at 20', Petrus plays CDM all game. The
+   * coach picks Toor's 20' change and taps Petrus: LM must read
+   * "Roope | 20' Petrus" and CDM "Toor" all game - not "Petrus | 20' Toor".
+   * @critical
+   */
+  it('a player still on elsewhere SWAPS entries with the planned incomer; the change keeps its slot and minute', () => {
     const out = giveStintToPlayer(game(), 'x1', 'aatos');
-    // Aatos plays #2 until 20', then #1. Eino still comes on at 20', in #2.
-    expect(at(out, 's1', 10)).toBe('aatos');
-    expect(at(out, 's0', 25)).toBe('aatos');
-    expect(at(out, 's1', 25)).toBe('eino');
+    // The stint itself: same id, slot and minute - only the player differs.
+    expect(out.subs).toEqual([{ id: 'x1', slotId: 's0', timeSeconds: 1200, inPlayerId: 'aatos' }]);
+    // Eino takes Aatos's whole game in #2 - no new substitution anywhere.
+    expect(out.startingSlots.find((s) => s.slotId === 's1')?.playerId).toBe('eino');
     expect(at(out, 's0', 10)).toBe('otso');
-    // Not a whole-game swap: kickoff is untouched, and nothing overlaps.
-    expect(out.startingSlots).toEqual(game().startingSlots);
+    expect(at(out, 's0', 25)).toBe('aatos');
+    expect(at(out, 's1', 10)).toBe('eino');
+    expect(at(out, 's1', 45)).toBe('eino');
+    expect(findSimultaneityConflicts(out)).toEqual([]);
+  });
+
+  it('a player coming on elsewhere at the same minute swaps the two changes (slots and minutes stay)', () => {
+    const subs = [
+      { id: 'x1', slotId: 's0', timeSeconds: 20 * 60, inPlayerId: 'eino' },
+      { id: 'x2', slotId: 's1', timeSeconds: 20 * 60, inPlayerId: 'kai' },
+    ];
+    const out = giveStintToPlayer(game(subs), 'x1', 'kai');
+    expect(out.subs).toEqual([
+      { id: 'x1', slotId: 's0', timeSeconds: 1200, inPlayerId: 'kai' },
+      { id: 'x2', slotId: 's1', timeSeconds: 1200, inPlayerId: 'eino' },
+    ]);
     expect(findSimultaneityConflicts(out)).toEqual([]);
   });
 
@@ -222,20 +244,114 @@ describe('giveStintToPlayer (a planned change handed to ANY player)', () => {
     expect(at(out, 's1', 25)).toBe('kai');
   });
 
-  it('a clash that starts later is not a move - left to the conflict banner', () => {
+  it('a clash that starts later also swaps, so nobody is in two places at once', () => {
     // Kai is due on in #2 at 30' while he would still hold #1 from 20'.
     const subs = [
       { id: 'x1', slotId: 's0', timeSeconds: 20 * 60, inPlayerId: 'eino' },
       { id: 'x2', slotId: 's1', timeSeconds: 30 * 60, inPlayerId: 'kai' },
     ];
     const out = giveStintToPlayer(game(subs), 'x1', 'kai');
-    expect(out.subs).toHaveLength(2);
-    expect(findSimultaneityConflicts(out).map((c) => c.playerId)).toEqual(['kai']);
+    expect(out.subs).toEqual([
+      { id: 'x1', slotId: 's0', timeSeconds: 1200, inPlayerId: 'kai' },
+      { id: 'x2', slotId: 's1', timeSeconds: 1800, inPlayerId: 'eino' },
+    ]);
+    expect(findSimultaneityConflicts(out)).toEqual([]);
   });
 
   it('the same player or an unknown stint is a no-op', () => {
     const g = game();
     expect(giveStintToPlayer(g, 'x1', 'eino')).toBe(g);
     expect(giveStintToPlayer(g, 'nope', 'kai')).toBe(g);
+  });
+});
+
+/**
+ * Owner's live repros on a real 8v8 2x20 field (2026-12). Replacing WHO comes
+ * on at a planned change keeps that change's slot and minute; when the new
+ * player is already in the game the two players swap their entries.
+ * @critical
+ */
+describe('giveStintToPlayer on an 8v8 2x20 game (owner repros)', () => {
+  const ids = ['gk1', 'a', 'b', 'c', 'roope', 'petrus', 'd', 'e'];
+  // LM (s3) Roope 0-20', then Toor 20-40'; CDM (s4) Petrus all game.
+  const base = (subs: PlanGame['subs'] = [{ id: 'sT', slotId: 's3', timeSeconds: 1200, inPlayerId: 'toor' }]) => {
+    const g = baseGame({ formationId: '8v8-3-3-1', periodMinutes: 20, subs });
+    return { ...g, startingSlots: ensureStartingSlots(g).map((s, i) => ({ ...s, playerId: ids[i] })) };
+  };
+  const chain = (g: PlanGame, slotId: string) =>
+    computeSlotSegments(toEngineGame(g), slotId).map((x) => `${x.startSeconds / 60}' ${x.playerId}`);
+  const minutes = (g: PlanGame) => {
+    const e = toEngineGame(g);
+    const m: Record<string, number> = {};
+    e.slots
+      .flatMap((s) => computeSlotSegments(e, s.slotId))
+      .forEach((x) => {
+        if (x.playerId) m[x.playerId] = (m[x.playerId] ?? 0) + (x.endSeconds - x.startSeconds) / 60;
+      });
+    return m;
+  };
+
+  it("Toor's 20' LM change given to Petrus (CDM all game): LM 'Roope | 20' Petrus', CDM 'Toor' all game", () => {
+    const g = base();
+    expect(chain(g, 's3')).toEqual(["0' roope", "20' toor"]);
+    expect(chain(g, 's4')).toEqual(["0' petrus"]);
+    const out = giveStintToPlayer(g, 'sT', 'petrus');
+    expect(chain(out, 's3')).toEqual(["0' roope", "20' petrus"]);
+    expect(chain(out, 's4')).toEqual(["0' toor"]);
+    expect(out.subs).toEqual([{ id: 'sT', slotId: 's3', timeSeconds: 1200, inPlayerId: 'petrus' }]);
+    expect(minutes(out)).toMatchObject({ toor: 40, petrus: 20, roope: 20 });
+    expect(findSimultaneityConflicts(out)).toEqual([]);
+  });
+
+  it("two half-time incomers (Toor at #2, Niilo at #5, both 20'): giving Toor's change to Niilo swaps them", () => {
+    const g = base([
+      { id: 'sT', slotId: 's1', timeSeconds: 1200, inPlayerId: 'toor' },
+      { id: 'sN', slotId: 's4', timeSeconds: 1200, inPlayerId: 'niilo' },
+    ]);
+    const out = giveStintToPlayer(g, 'sT', 'niilo');
+    expect(out.subs).toEqual([
+      { id: 'sT', slotId: 's1', timeSeconds: 1200, inPlayerId: 'niilo' },
+      { id: 'sN', slotId: 's4', timeSeconds: 1200, inPlayerId: 'toor' },
+    ]);
+    expect(minutes(out)).toMatchObject({ toor: 20, niilo: 20 });
+    expect(findSimultaneityConflicts(out)).toEqual([]);
+  });
+
+  it('a true bench player only replaces the incomer (nothing else moves)', () => {
+    const out = giveStintToPlayer(base(), 'sT', 'kai');
+    expect(chain(out, 's3')).toEqual(["0' roope", "20' kai"]);
+    expect(out.startingSlots).toEqual(base().startingSlots);
+    expect(minutes(out).toor).toBeUndefined();
+  });
+});
+
+describe('giveStintToPlayer on suggested plans (invariants)', () => {
+  const rng = (seed: number) => () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+  const players = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}` }));
+  const plan = (n: number): PlaytimePlan => ({
+    id: 'plan', name: 'x', version: 1, createdAt: '', updatedAt: '', players: players(n),
+    games: [baseGame({ formationId: '8v8-3-3-1', periodMinutes: 20 })],
+  });
+
+  it('never adds a conflict, keeps the sub count and every change at its slot and minute', () => {
+    const problems: string[] = [];
+    for (const n of [12, 13]) {
+      for (let seed = 1; seed <= 100; seed++) {
+        const r = rng(seed);
+        const g = suggestFairShareLineup(plan(n)).games[0];
+        if (!g.subs.length) continue;
+        const sub = g.subs[Math.floor(r() * g.subs.length)];
+        const p = `p${Math.floor(r() * n)}`;
+        const next = giveStintToPlayer(g, sub.id, p);
+        if (findSimultaneityConflicts(next).length > findSimultaneityConflicts(g).length) problems.push(`conflict ${n}/${seed}`);
+        const shape = (x: PlanGame) => x.subs.map((s) => `${s.id}:${s.slotId}@${s.timeSeconds}`).sort();
+        if (shape(next).join() !== shape(g).join()) problems.push(`moved ${n}/${seed}`);
+        if (p !== sub.inPlayerId && next.subs.find((s) => s.id === sub.id)?.inPlayerId !== p) problems.push(`not given ${n}/${seed}`);
+      }
+    }
+    expect(problems).toEqual([]);
   });
 });
