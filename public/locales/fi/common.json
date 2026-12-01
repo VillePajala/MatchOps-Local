@@ -3040,6 +3040,7 @@
     "introPointClock": "Ottelukello",
     "introPointEvents": "Kirjaa ottelutapahtumat",
     "introPointStats": "Tilastot kertyvät automaattisesti",
+    "introWhyAccount": "Ilmainen tili pitää tiedot tallessa ja kaikilla laitteillasi.",
     "introSignIn": "Kirjaudu",
     "resetPassword": "Nollaa salasana",
     "signInSubtitle": "Kirjaudu sisään synkronoidaksesi tietosi laitteidesi välillä",
@@ -4483,5 +4484,11 @@
     "gamesColumn": "Pelit",
     "positionsColumn": "Pelipaikat",
     "seasonPlayersHint": "Pelit = pelatut pelit · M+S = maalit + syötöt · pelipaikat: monessako pelissä missäkin (vaihdosta aloitetut eivät näy)"
+  },
+  "cloudInvite": {
+    "title": "Siirrä tiedot pilveen",
+    "body": "Kirjaudu tai luo ilmainen tili. Tiedot pysyvät tallessa ja ovat käytössä kaikilla laitteillasi. Pelkästään tähän selaimeen tallennetut tiedot voivat kadota – esimerkiksi iPhonen selain voi poistaa ne.",
+    "notNow": "Ei nyt",
+    "move": "Siirrä pilveen"
   }
 }

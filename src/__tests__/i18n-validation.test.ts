@@ -787,7 +787,8 @@ describe('Translation File Validation', () => {
       // Plan report named by the plan: +planDayReport.finishOpen. 3874.
       // Setup flow fixes: +6 startScreen optional steps, +6 playtimePlanner.setup competition/name, -setup.defaultName, +planCreateGames.createAllCount, +4 unifiedTeamModal create-competition. 3898 (after master's 3882).
       // iOS readiness: +playbook.exitFocusMode (focus-mode exit button). 3899.
-      expect(enKeys.length).toBe(3899);
+      // Cloud required for new users: +4 cloudInvite.*, +auth.introWhyAccount. 3904.
+      expect(enKeys.length).toBe(3904);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1029,7 +1030,8 @@ describe('Translation File Validation', () => {
       // Plan report named by the plan: +planDayReport.finishOpen. 3874.
       // Setup flow fixes: +6 startScreen optional steps, +6 playtimePlanner.setup competition/name, -setup.defaultName, +planCreateGames.createAllCount, +4 unifiedTeamModal create-competition. 3898 (after master's 3882).
       // iOS readiness: +playbook.exitFocusMode (focus-mode exit button). 3899.
-      expect(fiKeys.length).toBe(3899);
+      // Cloud required for new users: +4 cloudInvite.*, +auth.introWhyAccount. 3904.
+      expect(fiKeys.length).toBe(3904);
     });
   });
 });

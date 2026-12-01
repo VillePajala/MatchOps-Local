@@ -39,14 +39,11 @@ jest.mock('@/config/backendConfig', () => ({
   isCloudAvailable: jest.fn(),
   enableCloudMode: jest.fn(),
   disableCloudMode: jest.fn(),
+  canSwitchToLocalMode: jest.fn().mockReturnValue(true),
   getCloudAccountInfo: jest.fn(() => null),
   clearCloudAccountInfo: jest.fn(),
   clearMigrationCompleted: jest.fn(),
   requestAnonymousDataImport: jest.fn(),
-}));
-
-jest.mock('@/utils/platform', () => ({
-  isPlayStoreContext: jest.fn().mockReturnValue(false),
 }));
 
 jest.mock('@/contexts/AuthProvider', () => ({
@@ -252,14 +249,14 @@ import {
   enableCloudMode,
   disableCloudMode,
   clearMigrationCompleted,
+  canSwitchToLocalMode,
 } from '@/config/backendConfig';
 import { getAuthService } from '@/datastore/factory';
-import { isPlayStoreContext } from '@/utils/platform';
 
 const mockGetBackendMode = getBackendMode as jest.MockedFunction<typeof getBackendMode>;
 const mockIsCloudAvailable = isCloudAvailable as jest.MockedFunction<typeof isCloudAvailable>;
 const mockEnableCloudMode = enableCloudMode as jest.MockedFunction<typeof enableCloudMode>;
-const mockIsPlayStoreContext = isPlayStoreContext as jest.MockedFunction<typeof isPlayStoreContext>;
+const mockCanSwitchToLocalMode = canSwitchToLocalMode as jest.MockedFunction<typeof canSwitchToLocalMode>;
 const mockDisableCloudMode = disableCloudMode as jest.MockedFunction<typeof disableCloudMode>;
 
 describe('CloudSyncSection', () => {
@@ -884,30 +881,31 @@ describe('CloudSyncSection', () => {
     });
   });
 
-  describe('Play Store context (cloud-only)', () => {
+  // Cloud required: the Play build, and the browser since 2026-12-01 (both via canSwitchToLocalMode).
+  describe('cloud required (Play Store and browser)', () => {
     beforeEach(() => {
       mockGetBackendMode.mockReturnValue('cloud');
       mockIsCloudAvailable.mockReturnValue(true);
-      mockIsPlayStoreContext.mockReturnValue(true);
+      mockCanSwitchToLocalMode.mockReturnValue(false);
     });
 
     afterEach(() => {
-      mockIsPlayStoreContext.mockReturnValue(false);
+      mockCanSwitchToLocalMode.mockReturnValue(true);
     });
 
-    it('hides "Switch to Local Mode" button in Play Store context', () => {
+    it('hides "Switch to Local Mode" button where cloud is required', () => {
       renderWithQueryClient(<CloudSyncSection />);
 
       expect(screen.queryByRole('button', { name: /switch to local mode/i })).not.toBeInTheDocument();
     });
 
-    it('hides "Start Over" link in Play Store context', () => {
+    it('hides "Start Over" link where cloud is required', () => {
       renderWithQueryClient(<CloudSyncSection />);
 
       expect(screen.queryByText(/sign out and return to setup/i)).not.toBeInTheDocument();
     });
 
-    it('still shows Sign Out button in Play Store context', () => {
+    it('still shows Sign Out button where cloud is required', () => {
       renderWithQueryClient(<CloudSyncSection />);
 
       expect(screen.getByRole('button', { name: /^Sign Out$/i })).toBeInTheDocument();
@@ -920,7 +918,7 @@ describe('CloudSyncSection', () => {
     beforeEach(() => {
       mockGetBackendMode.mockReturnValue('cloud');
       mockIsCloudAvailable.mockReturnValue(true);
-      mockIsPlayStoreContext.mockReturnValue(false);
+      mockCanSwitchToLocalMode.mockReturnValue(true);
       mockAuthService = {
         signOut: jest.fn().mockResolvedValue(undefined),
       };
