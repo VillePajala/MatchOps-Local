@@ -13,6 +13,7 @@ import {
   exportPlayerExcel,
 } from './exportExcel';
 import type { AppState, Player, Season, Tournament, PlayerStatRow, SavedGamesCollection, PlayerStatAdjustment } from '@/types';
+import { BLOB_URL_REVOKE_DELAY_MS } from '@/utils/downloadBlob';
 
 // Mock dependencies
 jest.mock('./logger');
@@ -364,9 +365,9 @@ describe('Excel Export Utilities', () => {
       expect(mockClick).toHaveBeenCalled();
       expect(mockRemoveChild).toHaveBeenCalled();
 
-      // URL.revokeObjectURL is now delayed by 100ms to prevent memory leaks
+      // Revoked later, not straight after the click (iOS reads the blob late).
       expect(mockRevokeObjectURL).not.toHaveBeenCalled();
-      jest.advanceTimersByTime(100);
+      jest.advanceTimersByTime(BLOB_URL_REVOKE_DELAY_MS);
       expect(mockRevokeObjectURL).toHaveBeenCalled();
 
       jest.useRealTimers();

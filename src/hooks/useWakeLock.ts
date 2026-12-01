@@ -72,7 +72,14 @@ export const useWakeLock = () => {
       retryCountRef.current = 0; // Reset retry count on successful acquisition
     } catch (err: unknown) {
       if (err instanceof Error) {
-        logger.error(`Wake Lock request failed: ${err.name}, ${err.message}`);
+        // NotAllowedError is the browser saying no, not a fault: the page is
+        // not visible, battery saver is on, or (iOS home-screen app) the API
+        // is refused. The screen simply may dim - not worth a Sentry event.
+        if (err.name === 'NotAllowedError') {
+          logger.warn(`Wake Lock request denied: ${err.message}`);
+        } else {
+          logger.error(`Wake Lock request failed: ${err.name}, ${err.message}`);
+        }
       }
     }
   }, [isSupported]);

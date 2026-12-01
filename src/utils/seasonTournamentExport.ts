@@ -1,16 +1,9 @@
 import type { Season, Tournament } from '@/types';
 import logger from '@/utils/logger';
+import { downloadBlob } from '@/utils/downloadBlob';
 
 const triggerDownload = (data: string, filename: string, type: string): void => {
-  const blob = new Blob([data], { type });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.download = filename;
-  a.href = url;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  downloadBlob(new Blob([data], { type }), filename);
 };
 
 export const exportSeasonsJson = (seasons: Season[]): void => {

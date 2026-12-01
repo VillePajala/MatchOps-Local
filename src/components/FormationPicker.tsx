@@ -313,7 +313,7 @@ const FormationPicker: React.FC<FormationPickerProps> = React.memo(({
   const mobileOverlay = isOpen && isMobile && typeof document !== 'undefined' ? createPortal(
     <div
       ref={dropdownRef}
-      className="fixed inset-0 z-30 flex flex-col s1-canvas font-ui overflow-hidden"
+      className="fixed inset-0 z-30 flex flex-col s1-canvas font-ui overflow-hidden pt-[env(safe-area-inset-top)]"
       role="menu"
       aria-orientation="vertical"
     >

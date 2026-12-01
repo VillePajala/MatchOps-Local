@@ -146,7 +146,7 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
           position: positionLabel,
           player: occupantName,
         })}
-        className="w-full max-w-sm s1-sheet rounded-t-[26px] px-4 pt-3 pb-6 max-h-[80vh] overflow-y-auto font-ui focus:outline-none"
+        className="w-full max-w-sm s1-sheet rounded-t-[26px] px-4 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] max-h-[80vh] overflow-y-auto font-ui focus:outline-none"
         onClick={(e) => e.stopPropagation()}
         tabIndex={-1}
         ref={dialogRef}

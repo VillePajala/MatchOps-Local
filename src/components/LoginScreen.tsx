@@ -89,7 +89,7 @@ export default function LoginScreen({ onBack, onUseLocalMode, allowRegistration 
   return (
     <div className="s1-canvas relative flex flex-col min-h-screen min-h-[100dvh] font-ui text-ink overflow-hidden">
       {/* === MAIN CONTENT === */}
-      <div className="relative z-10 flex-1 flex flex-col px-6 pt-3 pb-6 pb-safe">
+      <div className="relative z-10 flex-1 flex flex-col px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
 
         {/* === TOP: Back Button + Language Switcher === */}
         <div className="flex justify-between items-center mb-1">

@@ -62,6 +62,21 @@ if (typeof window.PointerEvent === 'undefined') {
   (window as unknown as { PointerEvent: typeof TestPointerEvent }).PointerEvent = TestPointerEvent;
 }
 
+/**
+ * A phone with a back gesture (Android TWA / mobile Safari tab): no fine
+ * pointer, not an iOS home-screen app - useModalCloseVisible hides the X.
+ * jsdom has no matchMedia, which the hook reads as "show".
+ */
+function asPhoneWithBack(): () => void {
+  const original = window.matchMedia;
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: () => ({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() }),
+  });
+  return () => Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: original });
+}
+
 async function renderView(onClose = jest.fn()) {
   render(<PlaybookPresentation isOpen concept={DEMO_CONCEPT} onClose={onClose} />);
   // Names arrive from the roster read.
@@ -191,16 +206,32 @@ describe('PlaybookPresentation', () => {
   });
 
   it('keeps the screen awake while open, has no on-screen back arrow, and closes with the phone back button and Escape', async () => {
+    const restore = asPhoneWithBack();
+    try {
+      const onClose = await renderView();
+      expect(mockSyncWakeLock).toHaveBeenCalledWith(true);
+      // Back = the phone's back button, as everywhere in the app (owner, 2026-11-21).
+      expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+      act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+      expect(onClose).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        fireEvent.keyDown(document, { key: 'Escape' });
+      });
+      expect(onClose).toHaveBeenCalledTimes(2);
+    } finally {
+      restore();
+    }
+  });
+
+  /**
+   * The iOS home-screen app has no back gesture at all: without an on-screen
+   * X the coach was stuck in the Playbook (same rule as every modal's X).
+   * @critical
+   */
+  it('shows a close X where there is no back gesture (iOS home-screen app, desktop)', async () => {
     const onClose = await renderView();
-    expect(mockSyncWakeLock).toHaveBeenCalledWith(true);
-    // Back = the phone's back button, as everywhere in the app (owner, 2026-11-21).
-    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
-    act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    fireEvent.click(screen.getByTestId('playbook-close'));
     expect(onClose).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      fireEvent.keyDown(document, { key: 'Escape' });
-    });
-    expect(onClose).toHaveBeenCalledTimes(2);
   });
 
   /**
@@ -365,6 +396,46 @@ describe('PlaybookPresentation focus mode', () => {
       fireEvent.keyDown(document, { key: 'Escape' });
     });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Focus mode is edge to edge and its preference is remembered, so without a
+   * back gesture (iOS home-screen app) the next concept reopened in a view the
+   * coach could not leave.
+   * @critical
+   */
+  it('where there is no back gesture, an exit button returns to the normal view on the same step', async () => {
+    const onClose = await renderView();
+    enterFocus();
+    tapAt(300);
+    const exit = screen.getByTestId('playbook-focus-exit');
+    expect(exit).toHaveAccessibleName('Exit focus mode');
+    // Clear of the status bar / Dynamic Island.
+    expect(exit.style.top).toContain('env(safe-area-inset-top)');
+    fireEvent.click(exit);
+    expect(screen.queryByTestId('playbook-focus')).toBeNull();
+    expect(screen.getByTestId('playbook-step-title')).toHaveTextContent(steps[1].title);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('the exit button sits over the question too', async () => {
+    await renderView();
+    enterFocus();
+    for (let i = 0; i < steps.length; i++) tapAt(300);
+    expect(screen.getByTestId('playbook-focus-question')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('playbook-focus-exit'));
+    expect(screen.queryByTestId('playbook-focus')).toBeNull();
+  });
+
+  it('on a phone with a back gesture, focus mode stays button-free', async () => {
+    const restore = asPhoneWithBack();
+    try {
+      await renderView();
+      enterFocus();
+      expect(screen.queryByTestId('playbook-focus-exit')).toBeNull();
+    } finally {
+      restore();
+    }
   });
 
   it('with the picker open, back closes only the picker', async () => {

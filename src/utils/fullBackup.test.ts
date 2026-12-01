@@ -1767,7 +1767,9 @@ describe("exportFullBackup", () => {
     expect(document.body.appendChild).toHaveBeenCalledWith(mockAnchor);
     expect(clickSpy).toHaveBeenCalledTimes(1);
     expect(document.body.removeChild).toHaveBeenCalledWith(mockAnchor);
-    expect(window.URL.revokeObjectURL).toHaveBeenCalledWith(expect.any(String));
+    // Not revoked straight after the click: iOS reads the blob late
+    // (downloadBlob revokes it after BLOB_URL_REVOKE_DELAY_MS).
+    expect(window.URL.revokeObjectURL).not.toHaveBeenCalled();
 
     // Success path no longer shows alert — it silently returns the JSON string
     // (error path still alerts via i18n.t("fullBackup.exportError"))

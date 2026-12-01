@@ -7,9 +7,10 @@
  * pdfjs is mocked throughout: these tests must never reach Palloliitto's CDN.
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import RuleViewerModal from './RuleViewerModal';
+import RuleViewerModal, { RULE_VIEWER_LOAD_TIMEOUT_MS } from './RuleViewerModal';
+import logger from '@/utils/logger';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -25,12 +26,15 @@ const destroy = jest.fn(async () => {});
 const getDocument = jest.fn((_opts: unknown) => ({
   promise: Promise.resolve({ numPages: 139, getPage, destroy }),
 }));
+const mockWorkerOptions = { workerSrc: '' };
 
+// The legacy build (Safari < 18.2 lacks what the modern one uses); mocking
+// THIS path also fails the suite if the import drifts back to 'pdfjs-dist'.
 jest.mock(
-  'pdfjs-dist',
+  'pdfjs-dist/legacy/build/pdf.mjs',
   () => ({
     __esModule: true,
-    GlobalWorkerOptions: { workerSrc: '' },
+    GlobalWorkerOptions: mockWorkerOptions,
     getDocument: (opts: unknown) => getDocument(opts),
   }),
   { virtual: true },
@@ -112,6 +116,56 @@ describe('RuleViewerModal', () => {
     render(<RuleViewerModal {...props} isOpen />);
     await waitFor(() => expect(screen.getByText(/Check your connection|Tarkista verkkoyhteys/)).toBeInTheDocument());
     expect(screen.getAllByText(/Open in browser/).length).toBeGreaterThan(0);
+  });
+
+  /**
+   * @critical - the iOS bug this guards: a reader that never finishes (an
+   * engine pdf.js cannot run on, a worker that never starts) showed
+   * "Loading..." forever. After the timeout the coach gets the browser.
+   */
+  it('gives up after the load timeout and offers the browser', async () => {
+    jest.useFakeTimers();
+    try {
+      getDocument.mockReturnValue({ promise: new Promise(() => {}) });
+      render(<RuleViewerModal {...props} isOpen />);
+      expect(screen.getByTestId('rule-viewer-loading')).toBeInTheDocument();
+
+      await act(async () => {
+        jest.advanceTimersByTime(RULE_VIEWER_LOAD_TIMEOUT_MS - 1);
+      });
+      expect(screen.getByTestId('rule-viewer-loading')).toBeInTheDocument();
+
+      await act(async () => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(screen.getByText(/Check your connection/)).toBeInTheDocument();
+      expect(screen.getAllByText(/Open in browser/).length).toBeGreaterThan(0);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('did not load in time'));
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not time out a page that loaded in time', async () => {
+    jest.useFakeTimers();
+    try {
+      render(<RuleViewerModal {...props} isOpen />);
+      await waitFor(() => expect(renderPage).toHaveBeenCalled());
+      await waitFor(() => expect(screen.queryByTestId('rule-viewer-loading')).not.toBeInTheDocument());
+      await act(async () => {
+        jest.advanceTimersByTime(RULE_VIEWER_LOAD_TIMEOUT_MS * 2);
+      });
+      expect(screen.queryByText(/Check your connection/)).not.toBeInTheDocument();
+      expect(screen.getByTestId('rule-viewer-canvas')).toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('runs the worker from the same-origin legacy copy', async () => {
+    render(<RuleViewerModal {...props} isOpen />);
+    await waitFor(() => expect(getDocument).toHaveBeenCalled());
+    expect(mockWorkerOptions.workerSrc).toBe('/pdfjs/pdf.worker.min.mjs');
   });
 
   it('does not treat a cancelled render as an error', async () => {

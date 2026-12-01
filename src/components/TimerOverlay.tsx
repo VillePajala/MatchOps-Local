@@ -448,9 +448,10 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
     // 12px bottom padding + the safe-area inset = 81px + inset. The content
     // scrolls with that much room plus a 24px gap, so the last row always
     // clears the capsule - including the inset, which lifts it on phones with
-    // a gesture bar.
+    // a gesture bar. The top clears the iPhone status bar / Dynamic Island
+    // (env() is 0 off iOS, so 30px there as before).
     <div
-      className="fixed inset-0 z-30 flex flex-col items-center px-4 pt-[30px] pb-[calc(81px+24px+env(safe-area-inset-bottom,0px))] overflow-y-auto font-ui text-ink backdrop-blur-lg"
+      className="fixed inset-0 z-30 flex flex-col items-center px-4 pt-[max(30px,env(safe-area-inset-top))] pb-[calc(81px+24px+env(safe-area-inset-bottom,0px))] overflow-y-auto font-ui text-ink backdrop-blur-lg"
       style={{ background: 'radial-gradient(110% 38% at 50% -8%, rgb(30 41 59 / 0.7) 0%, transparent 72%), rgb(15 23 42 / 0.975)' }}
     >
       <div className="w-full max-w-lg flex flex-col items-center">

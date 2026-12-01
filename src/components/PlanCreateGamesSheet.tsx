@@ -387,7 +387,7 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
         aria-modal="true"
         aria-labelledby="plan-create-games-title"
         aria-describedby="plan-create-games-count"
-        className="w-full max-w-md s1-sheet rounded-t-[26px] px-4 pt-3 pb-6 max-h-[90vh] overflow-y-auto font-ui focus:outline-none"
+        className="w-full max-w-md s1-sheet rounded-t-[26px] px-4 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] max-h-[90vh] overflow-y-auto font-ui focus:outline-none"
         onClick={(e) => e.stopPropagation()}
         tabIndex={-1}
         ref={dialogRef}
