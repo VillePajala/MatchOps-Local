@@ -13,7 +13,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getGameSlots, ensureStartingSlots } from '@/utils/playtimePlanner/lineup';
-import { defaultSubTimeSeconds, makeSub } from '@/utils/playtimePlanner/subs';
+import { defaultSubTimeSeconds, findSubAtMinute, makeSub } from '@/utils/playtimePlanner/subs';
 import { fairnessText } from '@/utils/playtimePlanner/colors';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import {
@@ -77,6 +77,10 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
   // and would silently defeat the full-game bench alarm.
   const maxMinute = Math.max(1, game.numberOfPeriods * game.periodMinutes - 1);
   const [minute, setMinute] = useState(() => Math.min(maxMinute, Math.max(1, defaultMinute)));
+  // A change already planned into this position at the chosen minute: a pick
+  // REPLACES its incomer (the parent's addOrReplaceSub) instead of stacking a
+  // second change on the same minute.
+  const replacing = useMemo(() => findSubAtMinute(game.subs, slotId, minute * 60), [game.subs, slotId, minute]);
 
   // ANY player may come on (rotations: two players trading a slot, a starter
   // re-entering after coming off). True bench players (appearing nowhere in
@@ -94,22 +98,27 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
     game.subs.forEach((sub) => {
       if (sub.inPlayerId) appearing.add(sub.inPlayerId);
     });
-    // Walk THIS slot's schedule to find its occupant at the chosen minute.
-    let occupantAtMinute = starting.find((a) => a.slotId === slotId)?.playerId ?? null;
+    // Walk THIS slot's schedule to find who is on just before the chosen
+    // minute. A change already planned AT this minute is replaced by a pick
+    // (one sub per position per minute), so its incomer is not a candidate
+    // either - picking them would change nothing.
+    let occupantBefore = starting.find((a) => a.slotId === slotId)?.playerId ?? null;
     [...game.subs]
-      .filter((sub) => sub.slotId === slotId && sub.timeSeconds <= minute * 60)
+      .filter((sub) => sub.slotId === slotId && sub.timeSeconds < minute * 60 && sub.id !== replacing?.id)
       .sort((a, b) => a.timeSeconds - b.timeSeconds)
       .forEach((sub) => {
-        occupantAtMinute = sub.inPlayerId;
+        occupantBefore = sub.inPlayerId;
       });
     const ids = players
       .map((p) => p.id)
-      .filter((id) => !absent.has(id) && id !== occupantAtMinute);
+      .filter(
+        (id) => !absent.has(id) && id !== occupantBefore && id !== (replacing?.inPlayerId ?? null),
+      );
     return {
       benchIds: ids.filter((id) => !appearing.has(id)),
       inGameIds: ids.filter((id) => appearing.has(id)),
     };
-  }, [players, starting, game.subs, game.absentIds, slotId, minute]);
+  }, [players, starting, game.subs, game.absentIds, slotId, minute, replacing]);
   const atHalftime = minute === defaultMinute && game.numberOfPeriods === 2;
 
   // Focus the dialog ONCE on mount (an inline callback ref re-fired on every
@@ -201,7 +210,13 @@ const PlanSubSheet: React.FC<PlanSubSheetProps> = ({
         {/* Reserved line, so the grid below does not jump when the stepper
             leaves half-time. */}
         <p className={`${subtextStyle} text-center min-h-5 mb-4`}>
-          {atHalftime ? t('playtimePlanner.subSheet.halftime', 'half-time') : null}
+          {replacing
+            ? t('playtimePlanner.subSheet.replaces', 'Replaces {{player}}', {
+                player: replacing.inPlayerId ? nameById.get(replacing.inPlayerId) ?? replacing.inPlayerId : '?',
+              })
+            : atHalftime
+              ? t('playtimePlanner.subSheet.halftime', 'half-time')
+              : null}
         </p>
 
         {/* Already-planned changes for this slot - removable in place. */}

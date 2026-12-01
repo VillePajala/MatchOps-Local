@@ -106,3 +106,19 @@ export function benchPlayerIds(
   );
   return rosterIds.filter((id) => !assigned.has(id));
 }
+
+/**
+ * Change a game's formation. Players keep their slot by id where the slot
+ * still exists (gk, s0…); kickoff assignments and planned subs for slots the
+ * new formation does not have are dropped (undo restores them). Removing rows
+ * can never put a player in two places at once, so a valid plan stays valid.
+ */
+export function changeGameFormation(game: PlanGame, formationId: string): PlanGame {
+  const next = { ...game, formationId };
+  const slotIds = new Set(getGameSlots(formationId).map((slot) => slot.slotId));
+  return {
+    ...next,
+    startingSlots: ensureStartingSlots(next),
+    subs: game.subs.filter((sub) => slotIds.has(sub.slotId)),
+  };
+}

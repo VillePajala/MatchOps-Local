@@ -3746,6 +3746,7 @@
       "formatSummary_one": "{{count}} game · {{periods}}×{{minutes}} min",
       "formatSummary_other": "{{count}} games · {{periods}}×{{minutes}} min",
       "gamesHeading": "Games",
+      "subTimesAdjusted": "Substitution times were adjusted to the new game length.",
       "deletePlan": "Delete",
       "confirmDelete": "Delete this plan? This cannot be undone.",
       "placedCount": "{{placed}}/{{total}} placed",
@@ -3811,6 +3812,10 @@
       "movedSub": "Substitution moved",
       "subPlayerChanged": "Substitution updated",
       "promotedStarter": "{{player}} promoted to starter",
+      "promoteBlocked": "{{player}} already plays in another position then. Swap the players instead.",
+      "comingOnLabel": "Coming on as a sub",
+      "comingOnAt": "in {{minute}}'",
+      "comingOnTitle": "Comes on as a sub at {{minute}}'",
       "benchLabel": "Bench",
       "clearAllGames": "Clear all games",
       "clearAllGamesConfirmTitle": "Clear all games?",
@@ -3895,6 +3900,7 @@
     "subSheet": {
       "title": "Substitution · {{position}} ({{player}})",
       "halftime": "half-time",
+      "replaces": "Replaces {{player}}",
       "existing": "Planned for this position"
     },
     "manager": {

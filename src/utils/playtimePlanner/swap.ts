@@ -22,6 +22,7 @@ import { assignPlayerToSlot, ensureStartingSlots } from './lineup';
 import { toEngineGame } from './adapter';
 import { computeSlotSegments } from './minutes';
 import { generateSubId } from './subs';
+import { findSimultaneityConflicts } from './conflicts';
 
 /** Swap every appearance of two players within one game (pure). */
 export function swapPlayersInGame(game: PlanGame, aId: string, bId: string): PlanGame {
@@ -56,6 +57,41 @@ export function placePlayerInSlot(game: PlanGame, slotId: string, playerId: stri
   if (occupant === playerId) return game;
   if (occupant) return swapPlayersInGame(game, occupant, playerId);
   return withoutOverlaps({ ...game, startingSlots: assignPlayerToSlot(slots, slotId, playerId) }, playerId);
+}
+
+/**
+ * Promote a planned incomer to the kickoff starter of the position their stint
+ * is in (tap the stint, then that position's kickoff spot). Entries keep their
+ * slot and time; only who fills them changes:
+ *
+ * - Kickoff spot held by someone else: the two trade those two entries - the
+ *   incomer starts, the former starter takes the stint (no "?" gap).
+ * - Kickoff spot empty: the incomer starts there and the stint row goes (it
+ *   would only bring them on for themselves).
+ *
+ * Returns `null` (nothing changes) when the promotion would leave a gap or put
+ * the player in two places at once: the incomer already STARTS in another
+ * position (moving them would empty that kickoff spot - audit bug 4), or they
+ * are planned on elsewhere while they would now be on here. The caller tells
+ * the coach to swap the players instead.
+ */
+export function promoteSubToStarter(game: PlanGame, subId: string): PlanGame | null {
+  const stint = game.subs.find((s) => s.id === subId);
+  const incomer = stint?.inPlayerId ?? null;
+  if (!stint || !incomer) return null;
+  const slots = ensureStartingSlots(game);
+  const startsElsewhere = slots.some((s) => s.slotId !== stint.slotId && s.playerId === incomer);
+  if (startsElsewhere) return null;
+  const starter = slots.find((s) => s.slotId === stint.slotId)?.playerId ?? null;
+  if (starter === incomer) return null;
+  const next: PlanGame = {
+    ...game,
+    startingSlots: slots.map((s) => (s.slotId === stint.slotId ? { ...s, playerId: incomer } : s)),
+    subs: starter
+      ? game.subs.map((s) => (s.id === subId ? { ...s, inPlayerId: starter } : s))
+      : game.subs.filter((s) => s.id !== subId),
+  };
+  return findSimultaneityConflicts(next).length > findSimultaneityConflicts(game).length ? null : next;
 }
 
 /** Drop the planned changes that would put `playerId` on in two slots at once. */

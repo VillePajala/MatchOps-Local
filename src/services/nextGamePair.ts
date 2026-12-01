@@ -20,6 +20,7 @@ import { createPlan } from '@/utils/playtimePlanner/storage';
 import { suggestFairShareLineup } from '@/utils/playtimePlanner/suggest';
 import { buildPrefillFromPlan } from '@/utils/playtimePlanner/prefill';
 import { reapplyPlanToGame, type ReapplyBlockedReason } from '@/utils/playtimePlanner/reapply';
+import { fitSubsToLength } from '@/utils/playtimePlanner/subs';
 import type { PlanLink } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import { gameTotalSeconds, type PlanGame, type PlaytimePlan } from '@/utils/playtimePlanner/types';
@@ -187,18 +188,13 @@ export function changePlanGameLength(
     if (g.id !== planGameId) return g;
     const oldTotal = gameTotalSeconds(g);
     const next: PlanGame = { ...g, numberOfPeriods, periodMinutes: minutes };
-    const newTotal = gameTotalSeconds(next);
     if (oldTotal <= 0) {
       needsSuggest = true;
       return next;
     }
-    return {
-      ...next,
-      subs: g.subs.map((s) => ({
-        ...s,
-        timeSeconds: Math.min(newTotal - 1, Math.max(1, Math.round((s.timeSeconds * newTotal) / oldTotal))),
-      })),
-    };
+    // Same rule as the full planner's length edit: scale to whole minutes,
+    // half time stays half time, order kept (fitSubsToLength).
+    return { ...next, subs: fitSubsToLength(g, next) };
   });
   const updated = { ...plan, games };
   return needsSuggest ? suggestFairShareLineup(updated) : updated;

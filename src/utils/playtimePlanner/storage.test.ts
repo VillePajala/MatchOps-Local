@@ -50,6 +50,9 @@ jest.mock('@/datastore/factory', () => ({
 }));
 
 import { isPlaytimePlanCollection, type PlaytimePlan } from './types';
+import { suggestFairShareLineup } from './suggest';
+import { computePlanMinutes } from './minutes';
+import { toEnginePlan } from './adapter';
 
 // In-memory storage mock that mirrors the real getStorageJSON/setStorageJSON
 // semantics: JSON round-trip + validator falling back to defaultValue.
@@ -179,6 +182,29 @@ describe('save / get / delete round-trip', () => {
     expect(saved?.updatedAt).not.toBe('2000-01-01T00:00:00.000Z');
     expect(typeof saved?.updatedAt).toBe('string');
     expect(original).toBeTruthy();
+  });
+
+  /**
+   * A finished plan survives save + reload with its lineup, subs (slot, time,
+   * player, order) and absences intact - and the minutes read the same.
+   * @critical
+   */
+  it('round-trips a suggested plan with subs and absences unchanged', async () => {
+    const roster = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, name: `P${i}` }));
+    const base = createPlan({ ...baseOpts, players: roster, gameCount: 2, formationId: '8v8-3-3-1', periodMinutes: 20 });
+    const suggested = suggestFairShareLineup(base);
+    const plan = {
+      ...suggested,
+      games: suggested.games.map((g, i) => (i === 1 ? { ...g, absentIds: ['p3'] } : g)),
+    };
+    expect(plan.games[0].subs.length).toBeGreaterThan(0);
+    await savePlan(plan);
+    const read = await getPlan(plan.id);
+    expect(read).not.toBeNull();
+    expect(read!.games).toEqual(plan.games);
+    expect(read!.players).toEqual(plan.players);
+    const minutesOf = (p: typeof plan) => computePlanMinutes(toEnginePlan(p)).players.map((m) => m.totalSeconds);
+    expect(minutesOf(read!)).toEqual(minutesOf(plan));
   });
 
   it('keeps the day report text with the plan', async () => {

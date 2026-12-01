@@ -1121,9 +1121,13 @@ describe('PlaytimePlannerModal', () => {
     expect(announcement()).toHaveTextContent('Substitution added');
     expect(announcement()).toHaveAttribute('data-announcement-nonce', '1');
 
-    // Second sub onto the same slot (Jo) - the stacked-pill flow.
+    // Second sub onto the same slot (Jo) at a LATER minute - the stacked-pill
+    // flow (the same minute would replace Sam instead; see the next test).
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Sub…' }));
+    });
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole('dialog', { name: /Substitution · GK/ })).getByRole('button', { name: '+5' }));
     });
     await act(async () => {
       fireEvent.click(within(screen.getByRole('dialog', { name: /Substitution · GK/ })).getByRole('button', { name: /Jo/ }));
@@ -1150,13 +1154,105 @@ describe('PlaytimePlannerModal', () => {
   });
 
   /**
+   * Audit bug 5: one sub per position per minute. "Sub…" at a minute where a
+   * change is already planned REPLACES who comes on - never a second row where
+   * the first incomer would play 0 minutes.
+   * @edge-case
+   */
+  it('a second "Sub…" pick at the same minute replaces the incoming player', async () => {
+    mockGetPlans.mockResolvedValue({
+      existing: {
+        ...existingPlan,
+        players: [{ id: 'p1', name: 'Alex' }, { id: 'p2', name: 'Sam' }, { id: 'p3', name: 'Jo' }],
+        games: [
+          {
+            ...existingPlan.games[0],
+            startingSlots: [{ slotId: 'gk', playerId: 'p1' }],
+            subs: [{ id: 'x1', slotId: 'gk', timeSeconds: 12 * 60, inPlayerId: 'p2' }],
+          },
+        ],
+      },
+    });
+    render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+    await enterPlan();
+    await screen.findByLabelText('Game name');
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('GK: Alex'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Sub…' }));
+    });
+    const sheet = screen.getByRole('dialog', { name: /Substitution · GK/ });
+    // Opens at half time (12'), where Sam already comes on.
+    expect(within(sheet).getByText('Replaces Sam')).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(within(sheet).getByRole('button', { name: /Jo/ }));
+    });
+    const lastSaved = () => mockSavePlan.mock.calls[mockSavePlan.mock.calls.length - 1]?.[0];
+    await waitFor(() =>
+      expect(lastSaved()?.games[0].subs).toEqual([{ id: 'x1', slotId: 'gk', timeSeconds: 12 * 60, inPlayerId: 'p3' }]),
+    );
+  });
+
+  /**
+   * Audit bug 3: changing the game length scales the planned sub times
+   * (2x12 -> 2x6: half time 12' -> 6', 18' -> 9') and says so.
+   * @edge-case
+   */
+  it('changing minutes per period rescales sub times and shows a notice', async () => {
+    mockGetPlans.mockResolvedValue({
+      existing: {
+        ...existingPlan,
+        players: [{ id: 'p1', name: 'Alex' }, { id: 'p2', name: 'Sam' }, { id: 'p3', name: 'Jo' }],
+        games: [
+          {
+            ...existingPlan.games[0],
+            startingSlots: [{ slotId: 'gk', playerId: 'p1' }],
+            subs: [
+              { id: 'x1', slotId: 'gk', timeSeconds: 12 * 60, inPlayerId: 'p2' },
+              { id: 'x2', slotId: 'gk', timeSeconds: 18 * 60, inPlayerId: 'p3' },
+            ],
+          },
+        ],
+      },
+    });
+    render(<PlaytimePlannerModal isOpen onClose={jest.fn()} />);
+    await enterPlan();
+    await openPlanTab();
+    await screen.findByDisplayValue('Saved Cup');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Games & format/ }));
+    });
+    const input = screen.getByLabelText('Minutes per period');
+    // Typing alone does not apply the length (no rescale per keystroke).
+    await act(async () => {
+      fireEvent.focus(input);
+      fireEvent.change(input, { target: { value: '6' } });
+    });
+    expect(mockShowToast).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.blur(input);
+    });
+    expect(mockShowToast).toHaveBeenCalledWith('Substitution times were adjusted to the new game length.', 'info');
+    const lastSaved = () => mockSavePlan.mock.calls[mockSavePlan.mock.calls.length - 1]?.[0];
+    await waitFor(() => expect(lastSaved()?.games[0].periodMinutes).toBe(6));
+    expect(lastSaved().games[0].subs.map((s: { timeSeconds: number }) => s.timeSeconds / 60)).toEqual([6, 9]);
+  });
+
+  /**
    * Review R13: a player is never in two slots at once. Alex is scheduled to
    * come into s0 at 6' but starts nowhere; placed as the keeper (on for the
    * whole game) that change would put him in goal AND in s0, so it goes. A
    * return after a player comes off is kept (placePlayerInSlot unit tests).
    * @critical
    */
-  it('placing a starter drops a planned change that would put them in two slots at once', async () => {
+  /**
+   * Audit bug 2: a player due on as a sub is NOT on the bench - placing them
+   * at an empty kickoff spot would silently drop their planned change. They
+   * are listed apart ("Coming on as a sub") and the change stays.
+   * @edge-case
+   */
+  it('a player coming on as a sub is listed apart and cannot be placed over their planned change', async () => {
     mockGetPlans.mockResolvedValue({
       existing: {
         ...existingPlan,
@@ -1174,24 +1270,21 @@ describe('PlaytimePlannerModal', () => {
     await enterPlan();
     await screen.findByLabelText('Game name');
 
-    // The scheduled entry is visible on the field pill before the edit.
     expect(screen.getByRole('button', { name: "6' Alex (#1)" })).toBeInTheDocument();
+    const comingOn = screen.getByTestId('plan-coming-on');
+    const alexDisc = within(comingOn).getByRole('button', { name: /^Alex/ });
+    expect(alexDisc).toHaveAccessibleName(/Comes on as a sub at 6'/);
 
-    // Place Alex as the goalkeeper starter.
+    // Select the empty GK spot, then Alex: nothing happens (no target).
     await act(async () => {
       fireEvent.click(screen.getByLabelText('GK: empty'));
     });
+    expect(alexDisc).toBeDisabled();
     await act(async () => {
-      fireEvent.click(
-        screen
-          .getAllByRole('button', { name: /^Alex/ })
-          .find((b) => b.className.includes('rounded-full'))!,
-      );
+      fireEvent.click(alexDisc);
     });
-
-    expect(screen.getByRole('button', { name: 'GK: Alex' })).toBeInTheDocument();
-    // In goal all game, so the 6' change into s0 is gone.
-    expect(screen.queryByRole('button', { name: "6' Alex (#1)" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('GK: empty')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "6' Alex (#1)" })).toBeInTheDocument();
   });
 
   it('swaps two players whole-game by tapping one placement then another', async () => {
@@ -1950,6 +2043,7 @@ describe('PlaytimePlannerModal', () => {
     });
     await act(async () => {
       fireEvent.change(screen.getByLabelText('Minutes per period'), { target: { value: '20' } });
+      fireEvent.blur(screen.getByLabelText('Minutes per period'));
     });
     expect(screen.getByText(/2×20 min/)).toBeInTheDocument();
 

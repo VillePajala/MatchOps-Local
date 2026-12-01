@@ -115,14 +115,20 @@ describe('PlanSubSheet', () => {
     );
     // Jo has no appearances -> bench group, carrying his tinted total.
     expect(screen.getByRole('button', { name: /Jo 6'/ })).toBeInTheDocument();
-    // At the default minute (12') Sam already HOLDS the slot (his sub is at
-    // 12') - picking him would be a self-sub no-op, so he is excluded while
-    // Alex (out at 12') is offered for a re-entry.
+    // At the default minute (12') Sam's change is already planned, so a pick
+    // REPLACES Sam: neither Sam (no change) nor Alex (on just before) is offered.
+    expect(screen.queryByRole('button', { name: /Sam/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Alex/ })).not.toBeInTheDocument();
+
+    // 13': Sam holds the slot - excluded - while Alex (out at 12') is offered
+    // for a re-entry.
+    fireEvent.click(screen.getByRole('button', { name: '+1' }));
     expect(screen.getByText('Already in this game')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Sam/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Alex/ })).toBeInTheDocument();
 
     // Step to 11': now ALEX holds the slot - the exclusion follows the minute.
+    fireEvent.click(screen.getByRole('button', { name: '-1' }));
     fireEvent.click(screen.getByRole('button', { name: '-1' }));
     expect(screen.queryByRole('button', { name: /Alex/ })).not.toBeInTheDocument();
     const sam = screen.getByRole('button', { name: /Sam/ });
@@ -141,5 +147,34 @@ describe('PlanSubSheet', () => {
     fireEvent.click(screen.getByTestId('plan-sub-sheet-backdrop'));
     expect(onClose).toHaveBeenCalled();
     expect(onAdd).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Audit bug 5: one sub per position per minute. At a minute where a change is
+ * already planned the sheet says whom the pick replaces, does not offer that
+ * incomer again, and offers the player who was on before the change.
+ * @edge-case
+ */
+describe('PlanSubSheet at a minute that already has a change', () => {
+  it('shows "Replaces <player>" and offers the right candidates', () => {
+    const onAdd = jest.fn();
+    // GK: Alex starts, Sam comes on at 12' (half time of 2x12).
+    const game = makeGame([{ id: 'x1', slotId: 'gk', inPlayerId: 'p2', timeSeconds: 12 * 60 }]);
+    render(<PlanSubSheet game={game} slotId="gk" players={players} onAdd={onAdd} onClose={jest.fn()} />);
+    expect(screen.getByText('Replaces Sam')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Sam/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Alex/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Jo/ }));
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ slotId: 'gk', inPlayerId: 'p3', timeSeconds: 12 * 60 }));
+  });
+
+  it('at a free minute there is no replace hint and the current occupant is not offered', () => {
+    const game = makeGame([{ id: 'x1', slotId: 'gk', inPlayerId: 'p2', timeSeconds: 12 * 60 }]);
+    render(<PlanSubSheet game={game} slotId="gk" players={players} onAdd={jest.fn()} onClose={jest.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: '+1' }));
+    expect(screen.queryByText(/^Replaces/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Sam/ })).not.toBeInTheDocument(); // Sam holds GK at 13'
+    expect(screen.getByRole('button', { name: /^Alex/ })).toBeInTheDocument();
   });
 });

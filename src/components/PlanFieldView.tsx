@@ -217,9 +217,8 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
     () => new Map(assignments.map((a) => [a.slotId, a.playerId])),
     [assignments],
   );
-  // Absent players are not substitution candidates - they get their own
-  // section instead of bench discs.
-  const bench = useMemo(
+  // Not starting anywhere and not absent (absent players get their own section).
+  const notStarting = useMemo(
     () => benchPlayerIds(players.map((p) => p.id), assignments).filter((id) => !absentSet.has(id)),
     [players, assignments, absentSet],
   );
@@ -314,6 +313,23 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
       ),
     [game.subs, totalSeconds],
   );
+  // The BENCH is only players with nothing planned in this game. Someone due
+  // to come on as a sub is not free to fill a kickoff spot: Auto-fill or a
+  // bench tap placing them would drop their planned change (audit bug 2).
+  // They are listed apart ("Coming on as a sub") with their minute.
+  const bench = useMemo(() => notStarting.filter((id) => !enteringIds.has(id)), [notStarting, enteringIds]);
+  const comingOn = useMemo(() => {
+    const firstMinute = new Map<string, number>();
+    [...game.subs]
+      .filter((s) => s.inPlayerId !== null && s.timeSeconds < totalSeconds)
+      .sort((a, b) => a.timeSeconds - b.timeSeconds)
+      .forEach((s) => {
+        if (s.inPlayerId && !firstMinute.has(s.inPlayerId)) firstMinute.set(s.inPlayerId, Math.round(s.timeSeconds / 60));
+      });
+    return notStarting
+      .filter((id) => enteringIds.has(id))
+      .map((id) => ({ id, minute: firstMinute.get(id) ?? 0 }));
+  }, [notStarting, enteringIds, game.subs, totalSeconds]);
 
   // The ramp only makes sense with minutes data; without it the classic
   // navy/amber discs render (read-only embeds stay untouched).
@@ -403,8 +419,20 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
     setSelection(null);
   };
 
+  // Tap a player who comes on as a sub (with no stint selected): with a held
+  // position selected the two trade their whole games (like tapping them on
+  // the field). There is no "place at an empty spot" for them - that would
+  // drop their planned change.
+  const comingOnTarget = selection?.type === 'slot' && activeOccupant && onSwapPlayers ? activeOccupant : null;
+  const handleComingOnClick = (playerId: string) => {
+    if (!comingOnTarget || !onSwapPlayers) return;
+    onSwapPlayers(comingOnTarget, playerId);
+    setSelection(null);
+  };
+
   // Fill every empty slot from the bench in order (a snapshot pairing, so it is
   // safe to fire onAssign per slot even though assignments update asynchronously).
+  // Only TRUE bench players fill: it fills gaps and never touches a planned sub.
   const handleAutoFill = () => {
     const pool = [...bench];
     emptyFillOrder.forEach((slot) => {
@@ -509,28 +537,33 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
 
   // One bench disc. `inGame` marks a player already in this game (offered
   // only while a stint is selected): a dashed border, like the sub sheet.
-  const renderBenchDisc = (id: string, inGame: boolean) => {
+  const renderBenchDisc = (id: string, inGame: boolean, comingOnMinute?: number) => {
     const fair = minutesByPlayer?.[id];
     const involved = isTracked(id);
+    const comingOnDisc = comingOnMinute !== undefined;
     const sitsOut = !inGame && !enteringIds.has(id);
     // Field full and nothing selected: a tap has no target, so the
-    // disc reads inert instead of dying silently.
-    const inert = selection === null && emptyFillOrder.length === 0;
+    // disc reads inert instead of dying silently. A coming-on player only
+    // has a target while a held position is selected (a whole-game swap).
+    const inert = comingOnDisc ? comingOnTarget === null : selection === null && emptyFillOrder.length === 0;
+    const comingOnTitle = comingOnDisc
+      ? t('playtimePlanner.lineup.comingOnTitle', "Comes on as a sub at {{minute}}'", { minute: comingOnMinute })
+      : undefined;
     return (
       /* Bench players render as DISCS - the same visual object as the
          players on the pitch - so "tap to place/swap" is obvious. */
       <button
         key={id}
         type="button"
-        onClick={() => handleBenchClick(id)}
+        onClick={() => (comingOnDisc ? handleComingOnClick(id) : handleBenchClick(id))}
         disabled={inert}
-        title={sitsOut ? t('playtimePlanner.lineup.notInGame', 'Not in this game') : undefined}
+        title={comingOnTitle ?? (sitsOut ? t('playtimePlanner.lineup.notInGame', 'Not in this game') : undefined)}
         className={`flex flex-col items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-50 disabled:cursor-not-allowed ${dimClass(involved)}`}
       >
         <span
           className={[
             'w-11 h-11 rounded-full flex items-center justify-center text-[10px] font-bold text-white border-2 transition-colors shadow-md shadow-black/40',
-            inGame ? 'border-dashed border-white/60' : sitsOut ? 'border-red-500/80' : 'border-white/60',
+            inGame || comingOnDisc ? 'border-dashed border-white/60' : sitsOut ? 'border-red-500/80' : 'border-white/60',
             fair ? '' : 'bg-surface-2 hover:brightness-125',
             anyHighlight && involved ? 'ring-2 ring-amber-300' : '',
           ].join(' ')}
@@ -553,6 +586,12 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
             style={{ color: fairnessText(fair.ratio) }}
           >
             {fair.minutes}&#39;
+          </span>
+        )}
+        {comingOnDisc && (
+          <span className="text-[10px] leading-tight text-ink-3 tabular-nums">
+            <span aria-hidden="true">{t('playtimePlanner.lineup.comingOnAt', "in {{minute}}'", { minute: comingOnMinute })}</span>
+            <span className="sr-only"> {comingOnTitle}</span>
           </span>
         )}
         {sitsOut && (
@@ -965,7 +1004,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
               </p>
             )}
           </div>
-        ) : bench.length === 0 ? (
+        ) : bench.length === 0 && comingOn.length === 0 ? (
           <p className={subtextStyle}>
             {absentSet.size > 0
               ? t('playtimePlanner.lineup.benchEmptyAbsent', 'Everyone is placed or absent.')
@@ -973,14 +1012,29 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
           </p>
         ) : (
           <div className="s1-list px-2 pt-3 pb-3">
-            {/* Sideline strip: the bench gets a visual home next to the pitch. */}
-            <p className={`${sectionLabelStyle} px-2 mb-2.5`}>
-              {t('playtimePlanner.lineup.benchLabel', 'Bench')}
-            </p>
-            {/* Equal-column grid (same fix as the fairness strip): a wrapping
-                flex row left the row remainder as dead space on the right -
-                columns stretch so the outer discs align with the edges. */}
-            <div className={benchGridStyle}>{bench.map((id) => renderBenchDisc(id, false))}</div>
+            {bench.length > 0 && (
+              <>
+                {/* Sideline strip: the bench gets a visual home next to the pitch. */}
+                <p className={`${sectionLabelStyle} px-2 mb-2.5`}>
+                  {t('playtimePlanner.lineup.benchLabel', 'Bench')}
+                </p>
+                {/* Equal-column grid (same fix as the fairness strip): a wrapping
+                    flex row left the row remainder as dead space on the right -
+                    columns stretch so the outer discs align with the edges. */}
+                <div className={benchGridStyle}>{bench.map((id) => renderBenchDisc(id, false))}</div>
+              </>
+            )}
+            {/* Players due on as a sub: not free to fill a kickoff spot. */}
+            {comingOn.length > 0 && (
+              <div className={bench.length > 0 ? 'mt-4' : ''}>
+                <p className={`${sectionLabelStyle} px-2 mb-2.5`}>
+                  {t('playtimePlanner.lineup.comingOnLabel', 'Coming on as a sub')}
+                </p>
+                <div className={benchGridStyle} data-testid="plan-coming-on">
+                  {comingOn.map(({ id, minute }) => renderBenchDisc(id, false, minute))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
