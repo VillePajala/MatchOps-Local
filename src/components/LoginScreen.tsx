@@ -176,6 +176,11 @@ export default function LoginScreen({ onBack, onUseLocalMode, allowRegistration 
                   </li>
                 ))}
               </ul>
+              {/* Why an account (owner 2026-12-01: sign-in is required for new
+                  users in the browser too). */}
+              <p className="mt-5 text-sm text-ink-3" data-testid="login-intro-why">
+                {t('auth.introWhyAccount', 'Your free account keeps your data safe and on all your devices.')}
+              </p>
             </div>
             <div className="max-w-sm mx-auto w-full space-y-2.5 pt-6">
               <button

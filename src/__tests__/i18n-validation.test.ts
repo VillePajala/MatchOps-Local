@@ -786,7 +786,8 @@ describe('Translation File Validation', () => {
       // Demo findings batch: +taso.missingNumbers_one/_other/Fix, +timerOverlay.plannedSubDone, +rulesDirectory.juniorSeriesNote, -playerStats.perGameShort. 3873.
       // Plan report named by the plan: +planDayReport.finishOpen. 3874.
       // Setup flow fixes: +6 startScreen optional steps, +6 playtimePlanner.setup competition/name, -setup.defaultName, +planCreateGames.createAllCount, +4 unifiedTeamModal create-competition. 3898 (after master's 3882).
-      expect(enKeys.length).toBe(3898);
+      // Cloud required for new users: +4 cloudInvite.*, +auth.introWhyAccount. 3903.
+      expect(enKeys.length).toBe(3903);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1027,7 +1028,8 @@ describe('Translation File Validation', () => {
       // Demo findings batch: +taso.missingNumbers_one/_other/Fix, +timerOverlay.plannedSubDone, +rulesDirectory.juniorSeriesNote, -playerStats.perGameShort. 3873.
       // Plan report named by the plan: +planDayReport.finishOpen. 3874.
       // Setup flow fixes: +6 startScreen optional steps, +6 playtimePlanner.setup competition/name, -setup.defaultName, +planCreateGames.createAllCount, +4 unifiedTeamModal create-competition. 3898 (after master's 3882).
-      expect(fiKeys.length).toBe(3898);
+      // Cloud required for new users: +4 cloudInvite.*, +auth.introWhyAccount. 3903.
+      expect(fiKeys.length).toBe(3903);
     });
   });
 });

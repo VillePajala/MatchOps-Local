@@ -128,6 +128,34 @@ describe('LoginScreen', () => {
       expect(screen.queryByPlaceholderText('Email')).not.toBeInTheDocument();
     });
 
+    /**
+     * Owner 2026-12-01: a NEW user where cloud is required (browser and Play)
+     * gets sign-in / sign-up only - page.tsx passes no onUseLocalMode - and is
+     * told why an account.
+     * @critical
+     */
+    it('new user where cloud is required: only sign-in options, with the reason for an account', () => {
+      render(<LoginScreen initialMode="signUp" />);
+
+      expect(screen.getByTestId('login-intro-create')).toBeInTheDocument();
+      expect(screen.getByTestId('login-intro-signin')).toBeInTheDocument();
+      expect(screen.queryByText('Or continue without an account')).not.toBeInTheDocument();
+      expect(screen.getByTestId('login-intro-why')).toHaveTextContent(
+        'Your free account keeps your data safe and on all your devices.'
+      );
+
+      fireEvent.click(screen.getByTestId('login-intro-create'));
+      expect(screen.queryByText('Or continue without an account')).not.toBeInTheDocument();
+    });
+
+    it('offers the way back to local mode only when given (cloud unavailable, or came from local)', () => {
+      const onUseLocalMode = jest.fn();
+      render(<LoginScreen initialMode="signUp" onUseLocalMode={onUseLocalMode} />);
+
+      fireEvent.click(screen.getByText('Or continue without an account'));
+      expect(onUseLocalMode).toHaveBeenCalledTimes(1);
+    });
+
     it('"Create a free account" on the welcome step opens the sign-up form, with back to the welcome step', () => {
       render(<LoginScreen initialMode="signUp" />);
 

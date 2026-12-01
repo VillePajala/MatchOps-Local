@@ -3040,6 +3040,7 @@
     "introPointClock": "Match clock",
     "introPointEvents": "Log match events",
     "introPointStats": "Statistics build up automatically",
+    "introWhyAccount": "Your free account keeps your data safe and on all your devices.",
     "introSignIn": "Sign in",
     "resetPassword": "Reset Password",
     "signInSubtitle": "Sign in to sync your data across devices",
@@ -4482,5 +4483,11 @@
     "gamesColumn": "Games",
     "positionsColumn": "Positions",
     "seasonPlayersHint": "Games = games played · G+A = goals + assists · positions: in how many games each (bench starts not shown)"
+  },
+  "cloudInvite": {
+    "title": "Move your data to the cloud",
+    "body": "Sign in or create a free account. Your data stays safe and is on all your devices. Data kept only in this browser can be lost - an iPhone browser, for example, can delete it.",
+    "notNow": "Not now",
+    "move": "Move to the cloud"
   }
 }
