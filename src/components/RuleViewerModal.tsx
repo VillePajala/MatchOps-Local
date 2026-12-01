@@ -43,6 +43,16 @@ interface RuleViewerModalProps {
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
 
+/**
+ * How long a page may take before the viewer gives up and offers the browser.
+ *
+ * Without it a reader that never finishes (an engine pdf.js cannot run on, a
+ * worker that fails to start, a connection that stalls without erroring) shows
+ * "Loading..." forever, and the coach never learns the browser would work.
+ * Generous: on mobile data a first page is a few range requests.
+ */
+export const RULE_VIEWER_LOAD_TIMEOUT_MS = 20_000;
+
 const RuleViewerModal: React.FC<RuleViewerModalProps> = ({ isOpen, onClose, url, page, title }) => {
   const { t } = useTranslation();
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
@@ -80,12 +90,24 @@ const RuleViewerModal: React.FC<RuleViewerModalProps> = ({ isOpen, onClose, url,
   React.useEffect(() => {
     if (!isOpen || !url) return;
     let cancelled = false;
+    // Gave up on this load (see RULE_VIEWER_LOAD_TIMEOUT_MS): a late finish is
+    // ignored, since the error view has replaced the canvas by then.
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      if (cancelled) return;
+      timedOut = true;
+      logger.warn('[RuleViewerModal] rulebook page did not load in time; offering the browser');
+      setStatus('error');
+    }, RULE_VIEWER_LOAD_TIMEOUT_MS);
 
     (async () => {
       setStatus('loading');
       try {
         // Dynamic: pdf.js is ~450KB and only a coach who opens a law needs it.
-        const pdfjs = await import('pdfjs-dist');
+        // The LEGACY build: the modern one uses Promise.try, Uint8Array.toHex,
+        // Math.sumPrecise and Float16Array, which Safari before 18.2 does not
+        // have, so on those iPhones the reader never finished.
+        const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
         // Same-origin worker: the CSP is worker-src 'self' blob:, and the file
         // is copied from the installed pdfjs-dist at build time so the worker
         // and the library can never be different versions.
@@ -102,7 +124,7 @@ const RuleViewerModal: React.FC<RuleViewerModalProps> = ({ isOpen, onClose, url,
           // Closing while the first fetch is in flight is the narrow version of
           // the same leak: release() has already run and found nothing, so this
           // document would never be reachable again and never destroyed.
-          if (cancelled) {
+          if (cancelled || timedOut) {
             await (doc as unknown as { destroy?: () => Promise<void> }).destroy?.();
             return;
           }
@@ -117,7 +139,7 @@ const RuleViewerModal: React.FC<RuleViewerModalProps> = ({ isOpen, onClose, url,
           getViewport: (o: { scale: number }) => { width: number; height: number };
           render: (o: unknown) => { promise: Promise<void>; cancel: () => void };
         };
-        if (cancelled) return;
+        if (cancelled || timedOut) return;
 
         const canvas = canvasRef.current;
         const ctx = canvas?.getContext('2d');
@@ -140,20 +162,23 @@ const RuleViewerModal: React.FC<RuleViewerModalProps> = ({ isOpen, onClose, url,
         const task = pdfPage.render({ canvasContext: ctx, viewport, canvas });
         renderTaskRef.current = task;
         await task.promise;
-        if (!cancelled) setStatus('ready');
+        if (!cancelled && !timedOut) setStatus('ready');
       } catch (err) {
         // A cancelled render is normal when paging quickly; it is not an error
         // the coach should ever see.
         if ((err as { name?: string })?.name === 'RenderingCancelledException') return;
-        if (!cancelled) {
+        if (!cancelled && !timedOut) {
           logger.warn('[RuleViewerModal] could not render the rulebook page', err);
           setStatus('error');
         }
+      } finally {
+        clearTimeout(timeout);
       }
     })();
 
     return () => {
       cancelled = true;
+      clearTimeout(timeout);
     };
   }, [isOpen, url, current, resizeTick]);
 

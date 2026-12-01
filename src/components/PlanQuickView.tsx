@@ -380,7 +380,7 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
       data-testid="plan-quick-view"
       className="s1-canvas relative h-screen h-[100dvh] overflow-y-auto font-ui text-ink"
     >
-      <div className="w-full max-w-md mx-auto px-4 pt-5 pb-8 pb-safe space-y-4">
+      <div className="w-full max-w-md mx-auto px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] space-y-4">
         <header className="space-y-2">
           <h1 className={titleStyle}>{t('firstPlan.title', 'Plan')}</h1>
           <p className="text-[15px] text-ink-2 flex flex-wrap items-center gap-x-1.5">

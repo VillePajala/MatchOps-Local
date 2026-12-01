@@ -557,7 +557,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
       className="s1-canvas relative flex flex-col h-screen h-[100dvh] font-ui text-ink overflow-y-auto"
     >
       {/* Upper-right, the same place and the same pill as the sign-in screens. */}
-      <div className="absolute top-3 right-4 z-20 s1-raised flex h-11 rounded-full px-0.5 text-xs font-bold tracking-[0.06em]">
+      <div className="absolute top-[max(0.75rem,env(safe-area-inset-top))] right-4 z-20 s1-raised flex h-11 rounded-full px-0.5 text-xs font-bold tracking-[0.06em]">
         {(['en', 'fi'] as const).map((lng) => (
           <button
             key={lng}
@@ -579,7 +579,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onComplete }) => {
       </div>
 
       <div
-        className={`relative z-10 w-full max-w-sm mx-auto flex flex-col flex-1 px-5 pt-5 pb-6 pb-safe ${
+        className={`relative z-10 w-full max-w-sm mx-auto flex flex-col flex-1 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] ${
           // Step 2: the column is bounded by the screen so the ROWS scroll and
           // Valmis stays in view; step 1 grows and the page scrolls if needed.
           step === 2 ? 'min-h-0' : ''

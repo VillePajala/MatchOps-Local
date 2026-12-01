@@ -28,9 +28,24 @@ const focusRing =
 // Container & Layout Styles
 // ============================================================================
 
+/**
+ * Keeps full-screen content clear of the iPhone status bar / Dynamic Island
+ * and the home indicator.
+ *
+ * The root layout sets `viewport-fit=cover` and the iOS status bar to
+ * `black-translucent`, so in the iOS home-screen app the page runs under both.
+ * `env(safe-area-inset-*)` is the size of those areas there and 0 everywhere
+ * else (Android, desktop, a plain browser tab), so this changes nothing off
+ * iOS. Put it on the element that is fixed to the screen edges, not on the
+ * header or footer inside it: then every header, footer and sticky bar inside
+ * is clear without each one having to know.
+ */
+export const SAFE_AREA_PAD_Y =
+  "pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]";
+
 /** The full-screen modal surface: carbon with one soft light from above. */
 export const modalContainerStyle =
-  "s1-canvas rounded-none flex flex-col border-0 overflow-hidden";
+  `s1-canvas rounded-none flex flex-col border-0 overflow-hidden ${SAFE_AREA_PAD_Y}`;
 
 /**
  * Background effect layers for a modal - now none.
@@ -659,6 +674,11 @@ export const dialogTitleStyle =
 export const dialogBodyStyle =
   "font-ui text-[15px] leading-relaxed text-ink-2";
 
+/** The centring layer of the full-screen backdrops: 16px all round, more
+ *  where the iPhone's status bar or home indicator needs it (see SAFE_AREA_PAD_Y). */
+const DIALOG_BACKDROP_INNER =
+  "relative z-10 flex items-center justify-center w-full h-full px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]";
+
 /**
  * Full-screen dialog backdrop on the carbon canvas.
  *
@@ -675,7 +695,7 @@ export const DialogBackdrop: React.FC<{
     className={`${dialogBackdropStyle} overflow-hidden ${className}`}
     onClick={onClick}
   >
-    <div className="relative z-10 flex items-center justify-center w-full h-full p-4">
+    <div className={DIALOG_BACKDROP_INNER}>
       {children}
     </div>
   </div>
@@ -704,7 +724,7 @@ export const WizardBackdrop: React.FC<{
     className={`fixed inset-0 z-[80] s1-canvas flex items-center justify-center overflow-hidden ${className}`}
     onClick={onClick}
   >
-    <div className="relative z-10 flex items-center justify-center w-full h-full p-4">
+    <div className={DIALOG_BACKDROP_INNER}>
       {children}
     </div>
   </div>

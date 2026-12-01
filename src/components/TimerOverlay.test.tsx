@@ -828,4 +828,17 @@ describe('TimerOverlay', () => {
       expect(visibleText(screen.getByTestId('planned-sub-swap'))).toBe('↔ Swapping positions: A, B, C');
     });
   });
+
+  /**
+   * In the iOS home-screen app the page runs under the status bar / Dynamic
+   * Island (viewport-fit=cover); the score must start below it. env() is 0
+   * elsewhere, so other devices keep the 30px.
+   * @edge-case
+   */
+  it('keeps the top clear of the iPhone status bar (safe-area inset)', () => {
+    const { container } = render(<TimerOverlay {...baseProps} />);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).toContain('pt-[max(30px,env(safe-area-inset-top))]');
+    expect(root.className).toContain('env(safe-area-inset-bottom');
+  });
 });

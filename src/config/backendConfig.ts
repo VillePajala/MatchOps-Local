@@ -38,7 +38,11 @@ export interface BackendConfig {
  */
 export type ModeSwitchResult =
   | { success: true }
-  | { success: false; reason: 'server_side' | 'storage_write_failed' | 'play_store_restricted'; message: string };
+  | {
+      success: false;
+      reason: 'server_side' | 'storage_write_failed' | 'play_store_restricted' | 'cloud_required';
+      message: string;
+    };
 
 // ============================================================================
 // ENVIRONMENT VARIABLE DETECTION
@@ -57,6 +61,28 @@ export function isCloudAvailable(): boolean {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   return Boolean(url && key);
+}
+
+/**
+ * The one rule for "cloud sign-in is required" (owner decision 2026-12-01).
+ *
+ * Wherever cloud is available, a NEW user must sign in - the browser now
+ * matches the Play Store build, which has required it since launch. When cloud
+ * is NOT configured (self-hosted / dev build without Supabase env), local mode
+ * is the only option and stays available.
+ *
+ * NEXT_PUBLIC_INTERNAL_TESTING re-opens the no-account entry on the web for QA
+ * (next.config.ts blocks that flag in production). The Play build stays
+ * cloud-only even then: getBackendMode() overrides a stored local mode there.
+ *
+ * What this rule does NOT do: switch an EXISTING local-mode user. They keep
+ * working on this device and are invited to move to the cloud
+ * (CloudInvitationBanner); see also canSwitchToLocalMode().
+ */
+export function isCloudRequiredForNewUsers(): boolean {
+  if (!isCloudAvailable()) return false;
+  if (isPlayStoreContext()) return true;
+  return process.env.NEXT_PUBLIC_INTERNAL_TESTING !== 'true';
 }
 
 /**
@@ -205,6 +231,78 @@ export function clearCloudSwitchFromLocal(): void {
 }
 
 /**
+ * Whether this device may switch (back) to local mode.
+ *
+ * Allowed when cloud is not required (no cloud configured, or the QA flag).
+ * Where cloud is required it is blocked - like the Play build - with one
+ * exception on the web: a coach who came from local mode and has not signed in
+ * yet may still go back to the games on this device (review 7.4), so moving to
+ * the cloud never locks anyone out of their data.
+ */
+export function canSwitchToLocalMode(): boolean {
+  if (!isCloudRequiredForNewUsers()) return true;
+  if (isPlayStoreContext()) return false;
+  return cameToCloudFromLocal();
+}
+
+/**
+ * Whether this device has an explicit local-mode choice stored - an EXISTING
+ * local user, who must never be force-switched to cloud by the first-install
+ * flow even if the welcome flag is missing.
+ */
+export function hasStoredLocalMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  return safeGetItem(MODE_STORAGE_KEY) === 'local';
+}
+
+/**
+ * What the first launch on this device does (page.tsx mount effect):
+ * - 'none'          welcome already handled - boot normally
+ * - 'welcome'       cloud not required - show the WelcomeScreen choice
+ * - 'stay-local'    cloud required but an EXISTING local choice is stored -
+ *                   keep local mode (never force-switch), invitation instead
+ * - 'cloud-sign-in' a NEW user where cloud is required - sign-in / sign-up only
+ */
+export type FirstLaunchRoute = 'none' | 'welcome' | 'stay-local' | 'cloud-sign-in';
+
+export function getFirstLaunchRoute(): FirstLaunchRoute {
+  if (hasSeenWelcome()) return 'none';
+  if (!isCloudRequiredForNewUsers()) return 'welcome';
+  if (hasStoredLocalMode()) return 'stay-local';
+  return 'cloud-sign-in';
+}
+
+/**
+ * Whether to show the "move your data to the cloud" invitation: an existing
+ * local-mode user where cloud is required for new users. Snoozing is handled
+ * by the card itself (isCloudInvitationSnoozed); in cloud mode it never shows.
+ */
+export function shouldInviteToCloud(mode: BackendMode): boolean {
+  return mode === 'local' && isCloudRequiredForNewUsers();
+}
+
+/**
+ * "Move your data to the cloud" invitation for existing local-mode users
+ * (owner 2026-12-01). "Not now" snoozes it; it comes back after the snooze.
+ * Device-scoped like the mode itself (local mode has no account to scope by).
+ */
+const CLOUD_INVITE_SNOOZED_AT_KEY = 'matchops_cloud_invite_snoozed_at';
+export const CLOUD_INVITE_SNOOZE_MS = 14 * 24 * 60 * 60 * 1000;
+
+export function snoozeCloudInvitation(now: number = Date.now()): void {
+  safeSetItem(CLOUD_INVITE_SNOOZED_AT_KEY, String(now));
+}
+
+export function isCloudInvitationSnoozed(now: number = Date.now()): boolean {
+  const raw = safeGetItem(CLOUD_INVITE_SNOOZED_AT_KEY);
+  if (!raw) return false;
+  const at = Number(raw);
+  // A corrupt or future value must not hide the invitation for good.
+  if (!Number.isFinite(at) || at > now) return false;
+  return now - at < CLOUD_INVITE_SNOOZE_MS;
+}
+
+/**
  * Enable cloud mode at runtime.
  *
  * Stores preference in localStorage. Takes effect on next factory initialization.
@@ -251,6 +349,18 @@ export function disableCloudMode(): ModeSwitchResult {
       success: false,
       reason: 'play_store_restricted',
       message: 'Cloud mode is required in the Play Store version',
+    };
+  }
+
+  // Same in the browser wherever cloud is required (owner 2026-12-01), except
+  // the way back for a local user who chose "move to the cloud" but has not
+  // signed in yet (review 7.4) - see canSwitchToLocalMode().
+  if (!canSwitchToLocalMode()) {
+    log.warn('[backendConfig] Cannot disable cloud mode - cloud is required');
+    return {
+      success: false,
+      reason: 'cloud_required',
+      message: 'Cloud mode is required',
     };
   }
 

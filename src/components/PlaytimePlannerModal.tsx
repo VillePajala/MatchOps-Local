@@ -139,6 +139,7 @@ import type { PlaytimePlan, PlanSub, PlanGame, PlanPlayer, PlanCompetition } fro
 import { knownOpponentPool, playedOpponentsByCompetition } from '@/utils/opponentNames';
 import type { AppState, Player } from '@/types';
 import { teamMemberIds, activePlayers } from '@/utils/gamePlayerList';
+import { downloadBlob } from '@/utils/downloadBlob';
 
 interface PlaytimePlannerModalProps {
   isOpen: boolean;
@@ -1408,16 +1409,9 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     void flushSave();
     try {
       const blob = new Blob([serializePlan(activePlan)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
       // Sanitize the user-editable plan name into a safe filename.
       const safeName = (activePlan.name || 'plan').replace(/[^\w.-]+/g, '_').slice(0, 60) || 'plan';
-      a.download = `${safeName}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `${safeName}.json`);
     } catch (error) {
       logger.error('[PlaytimePlannerModal] Export failed:', error);
       showToast(t('playtimePlanner.versions.exportError', 'Could not export the plan.'), 'error');
