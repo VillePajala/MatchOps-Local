@@ -1,0 +1,13 @@
+{
+  "_synthetic": "Invented data shaped like Taso REST getMatches (team + date range); not a real response.",
+  "call": { "method": "getMatches", "api_key": "SYNTHETIC-KEY-ECHO", "team_id": "50011" },
+  "matches": [
+    { "match_id": "3000101", "match_number": "101", "status": "Played", "date": "2026-10-10", "time": "17:30:00", "time_zone": "EEST", "venue_id": "7001", "venue_name": "Testikenttä TN", "competition_id": "etk26", "competition_name": "Etelä-Karjalan aluesarjat 2026", "category_id": "P12", "category_name": "P12", "group_id": "1", "group_name": "Lohko A", "round_id": "1", "team_A_id": "50011", "team_A_name": "Testiseura P12 Sininen", "team_B_id": "51001", "team_B_name": "Vierasseura P12", "fs_A": "3", "fs_B": "1", "hts_A": "1", "hts_B": "0", "period_count": "2", "period_min": "25", "lineups_published": "0" },
+    { "match_id": "3000102", "status": "Played", "date": "2026-10-20", "time": "18:00:00", "venue_name": "Vieraskenttä", "competition_name": "Etelä-Karjalan aluesarjat 2026", "category_name": "P12", "group_name": "Lohko A", "team_A_id": "51002", "team_A_name": "Toinen Seura", "team_B_id": "50011", "team_B_name": "Testiseura P12 Sininen" },
+    { "match_id": "3000103", "status": "Fixture", "date": "2026-12-12", "time": "10:00:00", "venue_name": "Halli 2", "competition_name": "Talvisarja 2026-27", "category_name": "P12", "group_name": "Lohko 3", "team_A_id": "50011", "team_A_name": "Testiseura P12 Sininen", "team_B_id": "51003", "team_B_name": "Kolmas Seura", "fs_A": null, "fs_B": null },
+    { "match_id": "3000104", "status": "Planned", "date": "2027-01-16", "time": "00:00:00", "venue_name": "", "competition_name": "Talvisarja 2026-27", "category_name": "P12", "group_name": "Lohko 3", "team_A_id": "51004", "team_A_name": "Neljäs Seura", "team_B_id": 50011, "team_B_name": "Testiseura P12 Sininen" },
+    { "match_id": "3000105", "status": "Canceled", "date": "2026-12-19", "time": "12:15", "venue_name": "Halli 2", "team_A_id": "50011", "team_A_name": "Testiseura P12 Sininen", "team_B_id": "51005", "team_B_name": "Viides Seura" },
+    { "match_id": "3000199", "status": "Fixture", "date": "2026-12-12", "time": "11:00:00", "team_A_id": "50012", "team_A_name": "Testiseura P12 Valkoinen", "team_B_id": "51003", "team_B_name": "Kolmas Seura" },
+    { "match_id": "3000106", "status": "Fixture", "date": "not-a-date", "team_A_id": "50011", "team_A_name": "Testiseura P12 Sininen", "team_B_id": "51006", "team_B_name": "Rikkinäinen" }
+  ]
+}

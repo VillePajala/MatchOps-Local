@@ -263,6 +263,7 @@ export type Database = {
           away_score: number
           captain_id: string | null
           field_number: string | null
+          taso_match_id: string | null
           arrival_buffer_minutes: number | null
           location_address: string | null
           location_lat: number | null
@@ -316,6 +317,7 @@ export type Database = {
           away_score?: number
           captain_id?: string | null
           field_number?: string | null
+          taso_match_id?: string | null
           arrival_buffer_minutes?: number | null
           location_address?: string | null
           location_lat?: number | null
@@ -369,6 +371,7 @@ export type Database = {
           away_score?: number
           captain_id?: string | null
           field_number?: string | null
+          taso_match_id?: string | null
           arrival_buffer_minutes?: number | null
           location_address?: string | null
           location_lat?: number | null

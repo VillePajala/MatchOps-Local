@@ -266,6 +266,10 @@ export function useGamePersistence({
       // the live session, so a full-overwrite autosave would drop the armband
       // the coach had just recorded.
       captainId: savedGames[currentGameId ?? '']?.captainId,
+      // The Taso link (Taso read trial) is set by the import, never by the live
+      // session: without this a full-overwrite autosave would drop it locally and
+      // the next import would add the fixture again.
+      tasoMatchId: savedGames[currentGameId ?? '']?.tasoMatchId,
       // Travel set on the Home card is game metadata too (review 4.6): a full-overwrite
       // save erased the arrival buffer and drive time, so Home fell back to the default
       // departure time.

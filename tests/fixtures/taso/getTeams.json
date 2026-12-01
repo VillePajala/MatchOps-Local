@@ -1,0 +1,11 @@
+{
+  "_synthetic": "Invented data shaped like Taso REST getTeams; not a real response.",
+  "call": { "method": "getTeams", "api_key": "SYNTHETIC-KEY-ECHO" },
+  "teams": [
+    { "team_id": "50011", "team_name": "Testiseura P12 Sininen", "club_id": "900", "club_name": "Testiseura", "category_id": "P12", "category_name": "P12 Etelä-Karjala" },
+    { "team_id": "50012", "team_name": "Testiseura P12 Valkoinen", "club_id": "900", "club_name": "Testiseura", "category_id": "P12", "category_name": "P12 Etelä-Karjala" },
+    { "team_id": 50013, "team_name": "Testiseura T11", "club_id": "900", "club_name": "Testiseura", "category_name": "T11" },
+    { "team_id": "", "team_name": "Broken row without id" },
+    { "team_id": "50011", "team_name": "Duplicate of Sininen" }
+  ]
+}

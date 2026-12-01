@@ -877,3 +877,83 @@ named a contact person (10.2).
 **Visual:** the architecture map of this target (Finnish, private artifact, shareable by
 the owner): https://claude.ai/artifact/7FWw1rxNK4Er4hZRoi8vNJ
 
+
+### 10.4 Read trial implementation (2026-12-01)
+
+The "lite" read trial allowed by the 10.1 decision is built on branch `feat/taso-read-trial`
+and waits for a club key. One club's Taso REST key in **one coach's account**, that coach's
+team only, no club layer, no roles, **staging only**, behind the per-account flag
+`taso_trial`. The flag is granted to nobody. Without the flag and a key the trial does not
+exist for an account, and the app shows nothing new.
+
+**Pieces**
+
+| Piece | Where | What it does |
+|---|---|---|
+| Migration 069 | `supabase/migrations/069_taso_read_trial.sql` | `taso_connections` (one row per account: the Vault id of the key and the picked Taso team; RLS on, no client access at all), service-role-only functions `taso_set_key` / `taso_get_key` / `taso_remove_key`, a trigger that deletes the Vault secret with the row, and `games.taso_match_id` (nullable). Applied to **staging**; **not applied to production**. |
+| Edge Function `taso-sync` | `supabase/functions/taso-sync/` | For the signed-in user: checks the JWT, a rate limit (20 requests/min per user, fails closed) and the `taso_trial` flag, reads the key from Vault, calls Taso REST and returns a normalised payload. Actions: `status`, `teams`, `select_team`, `preview`. Not deployed yet. |
+| App | `src/taso/`, gear sheet on Home | "Taso-kokeilu" row (flag + cloud mode only): pick the Taso team, pick the MatchOps team, preview, import. |
+| Key script | `scripts/taso-key.sh` | `set` / `status` / `remove` for one account on staging. |
+| Tests | `src/taso/__tests__/`, `tests/fixtures/taso/` | Contract tests against **synthetic** Taso-shaped fixtures (invented data, no real response, no network). Staging smoke section 10 covers the SQL side. |
+
+**How to enter a key** (staging; the owner, once a club gives a key)
+1. Deploy the function to staging:
+   `supabase functions deploy taso-sync --project-ref uncyxrffqrloypgjalzz --no-verify-jwt`.
+2. Grant the flag to the trial account (SQL editor or Management API):
+   `insert into public.account_features (user_id, feature) values ('<user-id>', 'taso_trial');`
+3. `scripts/taso-key.sh set <user-id>` and paste the key at the hidden prompt. The script
+   calls `taso_set_key` through PostgREST with the service role, so the key travels as a bound
+   parameter. It never goes into SQL text (statement logs), the command line or the output.
+   Running `set` again replaces the key in place.
+4. In the app (signed in as that account, staging build): Home -> gear -> Taso-kokeilu.
+
+**What is fetched** (only when the coach opens the view or makes a choice; no polling, no
+scheduled job)
+- `getTeams`: the club's teams, for the team picker.
+- `getTeam` for the picked team: its players.
+- `getMatches` for the picked team, from 60 days back to 240 days ahead.
+- `getMatch`: only for a played game whose listing has no final score, at most 10 per preview.
+
+Each answer is cached for one minute per user (Taso's own cache floor). The parameter names
+and response envelopes are assumptions from the help page's method list. All parsing is in
+`supabase/functions/taso-sync/taso.ts` and tolerant; check it against the first real
+response.
+
+**What is returned and stored (data minimisation)**
+- Players: Taso `player_id`, first name, last name, shirt number. Nothing else leaves the
+  function: no birthday, birth year, height, weight, nationality, position, stats or
+  officials. A test checks this against fixtures that contain all of those fields.
+- Fixtures: Taso `match_id`, date, time, venue, opponent, home/away, competition / category /
+  group names, status and, for played games, the final score.
+- Stored in MatchOps after an import: ordinary roster players (name, shirt number, first name
+  as the nickname), and ordinary games (opponent, date, time, venue, home/away, the MatchOps
+  team) with `taso_match_id`. Taso player ids are not stored; a re-import matches players by
+  name + shirt number, then by a unique name.
+- Stored server-side: the key (Vault, encrypted) and the picked Taso team id. Taso's raw
+  responses are not stored anywhere. The `call` echo in Taso's envelope, which may repeat the
+  key, is never passed on.
+
+**Import rules**
+- Additive only: players are created or added to the chosen team, never deleted, renamed or
+  re-numbered. A matched player the coach has archived is left alone.
+- Only fixtures still to come become games: not played, cancelled, suspended or abandoned,
+  and not before today. They are never marked played.
+- A re-import finds the game by `taso_match_id`. It updates opponent, date, time, venue and
+  home/away only while the game is untouched (not started, nothing recorded, not marked
+  played). A game the coach has used is never changed.
+- `save_game_with_relations` writes `taso_match_id` when it inserts a game and never updates
+  it, so the link set at import time stays (staging smoke checks this). On production the
+  column does not exist yet; the RPC ignores the key there, so the client is safe on both.
+
+**How to remove it**
+- The key: `scripts/taso-key.sh remove <user-id>` (deletes the Vault secret and the row).
+  Deleting the account removes both too (FK cascade + trigger). "Delete all cloud data"
+  keeps the key, like the account's feature flags.
+- The flag: `delete from public.account_features where user_id = '<user-id>' and feature = 'taso_trial';`
+  The row disappears from the app after the next flag refresh (sign-in or app resume).
+- The function: `supabase functions delete taso-sync --project-ref uncyxrffqrloypgjalzz`.
+- Imported games and players are ordinary data; the coach deletes them like any other.
+- The whole trial: revert the branch's commit. Migration 069 only adds objects; dropping
+  them is `drop table public.taso_connections` (the trigger deletes the secrets),
+  `drop function public.taso_set_key, public.taso_get_key, public.taso_remove_key, public.taso_connections_delete_secret`
+  and `alter table public.games drop column taso_match_id`.

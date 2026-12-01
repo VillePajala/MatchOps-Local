@@ -1,4 +1,5 @@
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
+import { TASO_TRIAL_FEATURE } from '@/taso/feature';
 import React from 'react';
 import { render, screen, fireEvent, within, cleanup, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
@@ -30,6 +31,14 @@ jest.mock('@/playbook/PlaybookLibrary', () => ({
   default: ({ onClose }: { onClose: () => void }) => (
     <div data-testid="playbook-stub">
       <button onClick={onClose}>close-playbook</button>
+    </div>
+  ),
+}));
+jest.mock('@/taso/TasoTrialModal', () => ({
+  __esModule: true,
+  default: ({ onClose }: { onClose: () => void }) => (
+    <div data-testid="taso-trial-stub">
+      <button onClick={onClose}>close-taso</button>
     </div>
   ),
 }));
@@ -714,6 +723,52 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     fireEvent.click(screen.getByText('close-playbook'));
     await waitFor(() => expect(screen.queryByTestId('playbook-stub')).not.toBeInTheDocument());
     mockHasFeature.mockReturnValue(false);
+  });
+
+  /**
+   * Taso read trial: behind its own server-side flag and cloud mode only.
+   * @critical - off for every normal account.
+   */
+  describe('Taso trial (gear sheet)', () => {
+    const asCloud = () => {
+      const { useAuth } = jest.requireMock('@/contexts/AuthProvider');
+      useAuth.mockReturnValue({ user: { id: 'u1', email: 'coach@example.com' }, mode: 'cloud', signOut: mockSignOut });
+    };
+    afterEach(() => {
+      const { useAuth } = jest.requireMock('@/contexts/AuthProvider');
+      useAuth.mockReturnValue({ user: null, mode: 'local', signOut: mockSignOut });
+      mockHasFeature.mockReset();
+      mockHasFeature.mockReturnValue(false);
+    });
+
+    it('no entry without the flag', () => {
+      asCloud();
+      mockHasFeature.mockReturnValue(false);
+      render(<StartScreen {...shellProps()} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      expect(screen.queryByTestId('gear-taso-trial')).not.toBeInTheDocument();
+      expect(mockHasFeature).toHaveBeenCalledWith(TASO_TRIAL_FEATURE);
+    });
+
+    it('no entry in local mode, even with the flag (the key lives behind a cloud account)', () => {
+      mockHasFeature.mockImplementation((f: string) => f === TASO_TRIAL_FEATURE);
+      render(<StartScreen {...shellProps()} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      expect(screen.queryByTestId('gear-taso-trial')).not.toBeInTheDocument();
+    });
+
+    it('with the flag in cloud mode, "Taso trial" opens the trial', async () => {
+      asCloud();
+      mockHasFeature.mockImplementation((f: string) => f === TASO_TRIAL_FEATURE);
+      render(<StartScreen {...shellProps()} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gear-taso-trial'));
+      });
+      expect(await screen.findByTestId('taso-trial-stub')).toBeInTheDocument();
+      fireEvent.click(screen.getByText('close-taso'));
+      await waitFor(() => expect(screen.queryByTestId('taso-trial-stub')).not.toBeInTheDocument());
+    });
   });
 
   it('Seasons and Stats are REAL panels: tabs switch, the rows open the surfaces (3.1b)', () => {

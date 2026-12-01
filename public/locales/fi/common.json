@@ -4482,5 +4482,49 @@
     "gamesColumn": "Pelit",
     "positionsColumn": "Pelipaikat",
     "seasonPlayersHint": "Pelit = pelatut pelit · M+S = maalit + syötöt · pelipaikat: monessako pelissä missäkin (vaihdosta aloitetut eivät näy)"
+  },
+  "tasoTrial": {
+    "title": "Taso-kokeilu",
+    "intro": "Lukee joukkueesi ottelut ja pelaajat Tasosta. Vain luku: Tasoon ei lähetetä mitään, eikä sovelluksesta poisteta mitään.",
+    "loading": "Ladataan…",
+    "loadingPreview": "Luetaan Tasoa…",
+    "notConfigured": "Tälle tilille ei ole vielä lisätty Taso-avainta. Avaimen lisää ylläpitäjä; sitä ei näytetä sovelluksessa.",
+    "tasoTeam": "Joukkue Tasossa",
+    "pickTasoTeam": "Valitse joukkue…",
+    "appTeam": "Tuo joukkueeseen",
+    "pickAppTeam": "Valitse MatchOps-joukkue…",
+    "fixturesTitle": "Ottelut ({{n}})",
+    "playersTitle": "Pelaajat ({{n}})",
+    "away": "vieras",
+    "summary": "Uusia otteluita {{games}}, päivitettyjä {{updated}}, uusia pelaajia {{players}}, joukkueeseen lisättäviä {{added}}.",
+    "done": "Tuotu: uusia otteluita {{games}}, päivitettyjä {{updated}}, uusia pelaajia {{players}}.",
+    "someFailed_one": "{{count}} kohde jäi tallentamatta.",
+    "someFailed_other": "{{count}} kohdetta jäi tallentamatta.",
+    "upToDate": "Ajan tasalla",
+    "import": "Tuo",
+    "player": {
+      "new": "Uusi",
+      "archived": "Arkistoitu - ei muuteta",
+      "inTeam": "Joukkueessa",
+      "addToTeam": "Lisätään joukkueeseen"
+    },
+    "fixture": {
+      "new": "Uusi ottelu",
+      "update": "Tiedot päivittyvät",
+      "unchanged": "Jo tuotu",
+      "started": "Ottelu käytössä - ei muuteta",
+      "canceled": "Peruttu",
+      "past": "Pelattu / mennyt"
+    },
+    "errors": {
+      "notConfigured": "Tälle tilille ei ole vielä lisätty Taso-avainta.",
+      "notEnabled": "Taso-kokeilu ei ole käytössä tällä tilillä.",
+      "rejectedKey": "Taso ei hyväksynyt seuran avainta. Pyydä seuraa tarkistamaan se.",
+      "unavailable": "Tasoon ei saatu yhteyttä. Yritä hetken päästä uudelleen.",
+      "rateLimited": "Liian monta pyyntöä. Yritä minuutin päästä uudelleen.",
+      "offline": "Tarvitaan verkkoyhteys.",
+      "signIn": "Kirjaudu uudelleen käyttääksesi Taso-kokeilua.",
+      "failed": "Jokin meni pieleen. Yritä uudelleen."
+    }
   }
 }

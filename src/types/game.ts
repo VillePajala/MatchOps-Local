@@ -177,6 +177,12 @@ export interface AppState {
    * the fact is a wrong record to correct, not a crash.
    */
   captainId?: string;
+  /**
+   * The Taso match this game was imported from (Taso read trial, migration 069).
+   * Set once by the import; a re-import finds the game by it and updates the
+   * fixture details instead of adding a duplicate. Absent for every other game.
+   */
+  tasoMatchId?: string;
   assessments?: { [playerId: string]: PlayerAssessment };
   seasonId: string;
   tournamentId: string;

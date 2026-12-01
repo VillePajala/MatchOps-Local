@@ -1,0 +1,23 @@
+{
+  "_synthetic": "Invented data shaped like Taso REST getTeam; not a real response.",
+  "call": { "method": "getTeam", "api_key": "SYNTHETIC-KEY-ECHO", "team_id": "50011" },
+  "team": {
+    "team_id": "50011",
+    "team_name": "Testiseura P12 Sininen",
+    "club_id": "900",
+    "club_name": "Testiseura",
+    "home_venue_id": "7001",
+    "home_venue_name": "Testikenttä TN",
+    "players": [
+      { "player_id": "800001", "first_name": "Aatu", "last_name": "Esimerkki", "shirt_number": "7", "shirt_name": "AATU", "captain": "C", "position": "MF", "birthday": "2014-03-02", "birthyear": "2014", "height": "151", "weight": "40", "nationality": "FI", "matches": "12", "goals": "5", "assists": "3", "warnings": "0", "suspensions": "0" },
+      { "player_id": "800002", "first_name": "Bertta", "last_name": "Kokeilu", "shirt_number": 10, "birthday": "2014-07-19", "birthyear": "2014", "height": "149", "weight": "38", "nationality": "FI" },
+      { "player_id": "800003", "first_name": "Cecilia", "last_name": "Malli", "shirt_number": "", "birthday": "2015-01-01", "nationality": "SE" },
+      { "player_id": "800001", "first_name": "Aatu", "last_name": "Esimerkki", "shirt_number": "7" },
+      { "player_id": "800004", "first_name": "", "last_name": "" }
+    ],
+    "officials": [
+      { "official_id": "600001", "first_name": "Valmentaja", "last_name": "Esimerkki", "role": "Vastuuvalmentaja", "email": "coach@example.invalid", "phone": "+358000000" }
+    ],
+    "categories": [ { "season_id": "2026", "category_id": "P12", "category_name": "P12 Etelä-Karjala" } ]
+  }
+}

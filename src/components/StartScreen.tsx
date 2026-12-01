@@ -43,10 +43,12 @@ import {
   HiOutlineDocumentText,
   HiOutlineArrowRightStartOnRectangle,
   HiOutlinePlayCircle,
+  HiOutlineArrowDownTray,
 } from 'react-icons/hi2';
 import { TASO_URL } from '@/config/externalLinks';
 import { useAccountFeatures } from '@/hooks/useAccountFeatures';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
+import { TASO_TRIAL_FEATURE } from '@/taso/feature';
 import { lazyModal } from '@/components/lazyModal';
 
 /**
@@ -55,6 +57,8 @@ import { lazyModal } from '@/components/lazyModal';
  * account without the flag never downloads it.
  */
 const PlaybookLibrary = lazyModal(() => import('@/playbook/PlaybookLibrary'), { warm: false });
+// Taso read trial: only flagged accounts ever load it.
+const TasoTrialModal = lazyModal(() => import('@/taso/TasoTrialModal'), { warm: false });
 
 /**
  * HOME, S1 "SYKE REFINED" (owner-approved, phase 1 of 3). Colours and fonts
@@ -320,6 +324,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
   const { hasFeature } = useAccountFeatures();
   const playbookOn = hasFeature(PLAYBOOK_FEATURE);
   const [playbookOpen, setPlaybookOpen] = useState(false);
+  const [tasoTrialOpen, setTasoTrialOpen] = useState(false);
   // Dashboard is the default view, but it only renders once there are games to
   // summarise - a brand-new coach (no games yet) still gets the simple launcher.
   // The full layout always shows the dashboard once there are games: the old
@@ -1110,6 +1115,22 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   </span>
                 </button>
               ) : null}
+              {/* Taso read trial: flagged accounts only, and only in cloud mode
+                  (the club key lives server-side, behind the account). */}
+              {isCloudMode && hasFeature(TASO_TRIAL_FEATURE) && (
+                <button
+                  type="button"
+                  onClick={() => { setShowGearSheet(false); setTasoTrialOpen(true); }}
+                  className={SHEET_ROW}
+                  data-testid="gear-taso-trial"
+                >
+                  <HiOutlineArrowDownTray className={ROW_ICON} aria-hidden="true" />
+                  <span className={SHEET_ROW_RULE}>
+                    <span className={ROW_LABEL}>{t('tasoTrial.title', 'Taso trial')}</span>
+                    {ROW_CHEVRON}
+                  </span>
+                </button>
+              )}
               {/* Rules lives on the Club tab - deliberately NOT duplicated here. */}
               {/* In-app "How it works" guide (rebuilt for the two-level UI). */}
               {onOpenGuide && (
@@ -1172,6 +1193,9 @@ const StartScreen: React.FC<StartScreenProps> = ({
 
       {playbookOn && playbookOpen && (
         <PlaybookLibrary isOpen onClose={() => setPlaybookOpen(false)} />
+      )}
+      {tasoTrialOpen && isCloudMode && hasFeature(TASO_TRIAL_FEATURE) && (
+        <TasoTrialModal isOpen onClose={() => setTasoTrialOpen(false)} />
       )}
     </div>
   );

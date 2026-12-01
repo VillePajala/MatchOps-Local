@@ -3442,6 +3442,10 @@ export class SupabaseDataStore implements DataStore {
         // Empty string to NULL, per Rule 1: an address nobody picked is an
         // absence, not a blank one.
         location_address: game.locationAddress === '' ? null : (game.locationAddress ?? null),
+        // Taso read trial (migration 069): the Taso match this game was imported
+        // from. Rule 1: empty is NULL. The save RPC writes it on INSERT only and
+        // never updates it, so the link set at import time stays put.
+        taso_match_id: game.tasoMatchId === '' ? null : (game.tasoMatchId ?? null),
         arrival_buffer_minutes: game.arrivalBufferMinutes ?? null,
         travel_minutes: game.travelMinutes ?? null,
         home_score: normalizeInteger(game.homeScore, 0),
@@ -3644,6 +3648,8 @@ export class SupabaseDataStore implements DataStore {
       // is either a picked address or there is none, and every reader tests it
       // for presence rather than emptiness.
       locationAddress: game.location_address ?? undefined,
+      // Absent, not '', when the game did not come from Taso (presence check).
+      tasoMatchId: game.taso_match_id ?? undefined,
       arrivalBufferMinutes: game.arrival_buffer_minutes ?? undefined,
       travelMinutes: game.travel_minutes ?? undefined,
       homeScore: game.home_score,

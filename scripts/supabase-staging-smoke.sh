@@ -18,6 +18,10 @@
 #   9. playbook codes (067): a valid code grants and consumes a use, a second redeem
 #      answers 'already' without consuming one; expired / revoked / used_up / invalid;
 #      10 failures an hour -> rate_limited; playbook_codes is closed to clients.
+#  10. Taso read trial (069): the key functions are service-role only, the key is
+#      stored in Vault and replaced in place, taso_connections is closed to clients,
+#      removing the row (or the account) deletes the Vault secret; games.taso_match_id
+#      is written by the save RPC on insert and kept by a later save that omits it.
 # Test users are deleted at the end (Management API, the Supabase CLI's token).
 #
 # STAGING ONLY: the target is fixed to the staging project (no override). Usage:
@@ -215,6 +219,43 @@ body=$(rest GET "playbook_codes?select=*" "$JWT_A" | cut -d' ' -f2-)
 case "$body" in *"permission denied"*) ok "playbook_codes not readable by clients";; *) bad "playbook_codes not readable by clients" "$body";; esac
 body=$(rest GET "playbook_code_attempts?select=*" "$JWT_C" | cut -d' ' -f2-)
 case "$body" in *"permission denied"*) ok "playbook_code_attempts not readable by clients";; *) bad "playbook_code_attempts not readable by clients" "$body";; esac
+
+echo "10. Taso read trial"
+for fn in taso_set_key taso_get_key taso_remove_key taso_connections_delete_secret; do
+  row=$(sql "select count(*) as n, bool_or(has_function_privilege('anon', p.oid, 'execute')) as anon, bool_or(has_function_privilege('authenticated', p.oid, 'execute')) as auth from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname = '$fn'")
+  expect "$fn exists" "$(echo "$row" | jq -r '.[0].n > 0')" "true"
+  expect "$fn not executable by anon or authenticated" "$(echo "$row" | jq -r '.[0].anon or .[0].auth')" "false"
+done
+# A fake value: no real key exists, and none is ever written by this script.
+sql "select public.taso_set_key('$UID_A', 'smoke-not-a-real-key-1')" >/dev/null
+expect "key stored and readable by the service side" "$(sql "select public.taso_get_key('$UID_A') as k" | jq -r '.[0].k')" "smoke-not-a-real-key-1"
+expect "key is in Vault, not in the table" "$(sql "select count(*) as n from vault.secrets s join public.taso_connections c on c.secret_id = s.id where c.user_id = '$UID_A'" | jq -r '.[0].n')" "1"
+sql "select public.taso_set_key('$UID_A', 'smoke-not-a-real-key-2')" >/dev/null
+expect "set again replaces the key in place (one secret)" "$(sql "select public.taso_get_key('$UID_A') || '/' || (select count(*) from vault.secrets where name = 'taso_key_$UID_A') as r" | jq -r '.[0].r')" "smoke-not-a-real-key-2/1"
+expect "an empty key is refused" "$(sql "select public.taso_set_key('$UID_A', '  ')" | jq -r 'if type == "array" then "accepted" else "refused" end')" "refused"
+body=$(rest GET "taso_connections?select=*" "$JWT_A" | cut -d' ' -f2-)
+case "$body" in *"permission denied"*) ok "taso_connections not readable by its own user";; *) bad "taso_connections not readable by its own user" "$body";; esac
+expect "user A cannot call taso_get_key" "$(rest POST rpc/taso_get_key "$JWT_A" "{\"p_user_id\":\"$UID_A\"}" | cut -d' ' -f1 | grep -cE '^(401|403|404)$')" "1"
+expect "user B cannot set a key" "$(rest POST rpc/taso_set_key "$JWT_B" "{\"p_user_id\":\"$UID_B\",\"p_api_key\":\"x\"}" | cut -d' ' -f1 | grep -cE '^(401|403|404)$')" "1"
+SECRET_A=$(sql "select secret_id from public.taso_connections where user_id = '$UID_A'" | jq -r '.[0].secret_id')
+expect "taso_remove_key removes the row" "$(sql "select public.taso_remove_key('$UID_A') as r" | jq -r '.[0].r')" "true"
+expect "...and the Vault secret" "$(sql "select count(*) as n from vault.secrets where id = '$SECRET_A'" | jq -r '.[0].n')" "0"
+sql "select public.taso_set_key('$UID_B', 'smoke-not-a-real-key-3')" >/dev/null
+SECRET_B=$(sql "select secret_id from public.taso_connections where user_id = '$UID_B'" | jq -r '.[0].secret_id')
+sql "delete from auth.users where id = '$UID_B'" >/dev/null
+expect "account deletion removes the key row and its Vault secret" "$(sql "select (select count(*) from public.taso_connections where user_id = '$UID_B') + (select count(*) from vault.secrets where id = '$SECRET_B') as n" | jq -r '.[0].n')" "0"
+# The RPC inserts with jsonb_populate_record (no column defaults), so build a full
+# row first: a plain insert fills the defaults, then it is deleted and re-saved
+# through the RPC with the Taso id, the way the app creates an imported game.
+rest POST games "$JWT_A" "{\"id\":\"smoke_tg\",\"user_id\":\"$UID_A\",\"team_name\":\"Smoke\",\"opponent_name\":\"Taso FC\",\"game_date\":\"2026-12-01\"}" >/dev/null
+FULL=$(rest GET "games?id=eq.smoke_tg&select=*" "$JWT_A" | cut -d' ' -f2- | jq -c '.[0]')
+rest DELETE "games?id=eq.smoke_tg" "$JWT_A" >/dev/null
+save_game() { rest POST rpc/save_game_with_relations "$JWT_A" "{\"p_game\":$1,\"p_players\":[],\"p_events\":[],\"p_assessments\":[],\"p_tactical_data\":null}" | cut -d' ' -f1; }
+expect "save RPC creates a game with a Taso match id" "$(save_game "$(echo "$FULL" | jq -c '.taso_match_id = "9001"')")" "200"
+expect "taso_match_id stored" "$(rest GET "games?id=eq.smoke_tg&select=taso_match_id" "$JWT_A" | cut -d' ' -f2- | jq -r '.[0].taso_match_id')" "9001"
+ROW=$(rest GET "games?id=eq.smoke_tg&select=*" "$JWT_A" | cut -d' ' -f2- | jq -c '.[0] | del(.taso_match_id) | .opponent_name = "Taso FC II"')
+expect "a later save without the field succeeds" "$(save_game "$ROW")" "200"
+expect "...and keeps the link" "$(rest GET "games?id=eq.smoke_tg&select=opponent_name,taso_match_id" "$JWT_A" | cut -d' ' -f2- | jq -r '.[0] | "\(.opponent_name)/\(.taso_match_id)"')" "Taso FC II/9001"
 
 echo
 echo "passed $PASS, failed $FAIL"

@@ -356,6 +356,29 @@ describe('useGamePersistence', () => {
     });
 
     /**
+     * @critical - the Taso link (Taso read trial) is set by the import and never
+     * enters the live session; losing it on autosave makes the next import add
+     * the fixture a second time.
+     */
+    it('preserves tasoMatchId from the saved record', async () => {
+      const { saveGame } = jest.requireMock('@/utils/savedGames');
+      (saveGame as jest.Mock).mockClear();
+      const params = createMockParams({
+        currentGameId: 'game123',
+        savedGames: { game123: { tasoMatchId: '3000103' } as unknown as AppState },
+      });
+      const { result } = renderHook(() => useGamePersistence(params), { wrapper: createWrapper() });
+
+      await act(async () => {
+        await result.current.handleQuickSaveGame(true);
+      });
+
+      expect((saveGame as jest.Mock).mock.calls[0][1]).toEqual(
+        expect.objectContaining({ tasoMatchId: '3000103' }),
+      );
+    });
+
+    /**
      * Review 3.23: while the assessments are not loaded (still loading, or the read
      * failed) the hook holds an empty set - a full-overwrite autosave must keep the
      * stored ratings, not wipe them.

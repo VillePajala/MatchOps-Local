@@ -24,13 +24,13 @@ This directory contains SQL migration files for the MatchOps-Local cloud backend
 | `015_composite_fk_indexes.sql` | Performance indexes for composite FK CASCADE operations (optional) |
 | `016_optimize_rls_policies_initplan.sql` | **PERFORMANCE**: Optimizes RLS policies to cache auth.uid() once per query |
 | `068_competition_report_text.sql` | Adds nullable `report_text` to `seasons` and `tournaments` (saved league / tournament report). Apply BEFORE releasing the client that writes it. |
+| `069_taso_read_trial.sql` | Taso read trial: `taso_connections` (service role only), Vault-backed `taso_set_key` / `taso_get_key` / `taso_remove_key`, nullable `games.taso_match_id` (no RPC change: written on insert, never updated). Staging only; **not applied to production**. See docs/10-analysis/taso-torneopal-api.md 10.4. |
 
 The table lists 000-016 and selected later files; every migration's own header
 explains what it does and what it depends on.
 
-**Numbering:** 064-067 are reserved by the unmerged `feat/pelitapa` branch -
-do not reuse them. 068 does not depend on them (different objects), so the
-two can be applied in either order. Next free number after 068: 069.
+**Numbering:** 064-067 came from the `feat/pelitapa` branch; 068 does not
+depend on them (different objects). Next free number after 069: 070.
 
 ## Deployment Order
 

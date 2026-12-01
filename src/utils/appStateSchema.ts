@@ -138,6 +138,8 @@ export const appStateSchema = z.object({
   isPlayed: z.boolean().optional(),
   isFriendly: z.boolean().optional(),
   captainId: z.string().optional(),
+  // Taso read trial (migration 069): kept through an import so a re-import still finds the game.
+  tasoMatchId: z.string().max(32).optional(),
   teamId: z.string().optional(),
   gamePersonnel: z.array(z.string()).optional(),
   leagueId: z.string().optional(),

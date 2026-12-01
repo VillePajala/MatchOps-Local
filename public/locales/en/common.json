@@ -4482,5 +4482,49 @@
     "gamesColumn": "Games",
     "positionsColumn": "Positions",
     "seasonPlayersHint": "Games = games played · G+A = goals + assists · positions: in how many games each (bench starts not shown)"
+  },
+  "tasoTrial": {
+    "title": "Taso trial",
+    "intro": "Reads your team’s fixtures and players from Taso. Read-only: nothing is sent to Taso, and nothing in the app is deleted.",
+    "loading": "Loading…",
+    "loadingPreview": "Reading Taso…",
+    "notConfigured": "No Taso key has been added to this account yet. The key is added by the administrator; it is never shown in the app.",
+    "tasoTeam": "Team in Taso",
+    "pickTasoTeam": "Choose the team…",
+    "appTeam": "Import into team",
+    "pickAppTeam": "Choose a MatchOps team…",
+    "fixturesTitle": "Games ({{n}})",
+    "playersTitle": "Players ({{n}})",
+    "away": "away",
+    "summary": "{{games}} new games, {{updated}} updated, {{players}} new players, {{added}} added to the team.",
+    "done": "Imported: {{games}} new games, {{updated}} updated, {{players}} new players.",
+    "someFailed_one": "{{count}} item could not be saved.",
+    "someFailed_other": "{{count}} items could not be saved.",
+    "upToDate": "Up to date",
+    "import": "Import",
+    "player": {
+      "new": "New",
+      "archived": "Archived - left as is",
+      "inTeam": "In the team",
+      "addToTeam": "Added to the team"
+    },
+    "fixture": {
+      "new": "New game",
+      "update": "Details updated",
+      "unchanged": "Already imported",
+      "started": "Game in use - not changed",
+      "canceled": "Cancelled",
+      "past": "Played / past"
+    },
+    "errors": {
+      "notConfigured": "No Taso key has been added to this account yet.",
+      "notEnabled": "The Taso trial is not switched on for this account.",
+      "rejectedKey": "Taso did not accept the club key. Ask the club to check it.",
+      "unavailable": "Taso could not be reached. Try again in a moment.",
+      "rateLimited": "Too many requests. Try again in a minute.",
+      "offline": "A network connection is needed.",
+      "signIn": "Sign in again to use the Taso trial.",
+      "failed": "Something went wrong. Try again."
+    }
   }
 }
