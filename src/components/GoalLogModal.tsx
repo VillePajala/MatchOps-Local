@@ -432,7 +432,7 @@ const GoalLogModal: React.FC<GoalLogModalProps> = ({
         </div>
 
         {/* Scrollable Content - Split View Layout */}
-        <div className="flex-1 overflow-y-auto min-h-0 px-4 pt-5 pb-8">
+        <div className="flex-1 overflow-y-auto min-h-0 px-4 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom,0px))]">
           <div className="flex flex-col md:flex-row gap-6">
             {/* Left: Goal Logging Form (40% on desktop) */}
             <div className="md:w-2/5">

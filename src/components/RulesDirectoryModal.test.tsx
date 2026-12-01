@@ -28,7 +28,7 @@ const getDocument = jest.fn((_opts: unknown) => ({
   promise: Promise.resolve({ numPages: 139, getPage }),
 }));
 jest.mock(
-  'pdfjs-dist',
+  'pdfjs-dist/legacy/build/pdf.mjs',
   () => ({
     __esModule: true,
     GlobalWorkerOptions: { workerSrc: '' },

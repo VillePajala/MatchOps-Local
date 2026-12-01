@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { HiMagnifyingGlass, HiXMark, HiOutlineSignalSlash, HiCheck, HiOutlineEye, HiOutlineExclamationTriangle, HiOutlineKey } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { useModalCloseVisible } from '@/styles/modalStyles';
 import PlaybookPitch, { PITCH_ASPECT } from './PlaybookPitch';
 import PlaybookPresentation from './PlaybookPresentation';
 import PlaybookCodeSheet from './PlaybookCodeSheet';
@@ -234,6 +235,9 @@ export default function PlaybookLibrary({ isOpen, onClose, selection }: Playbook
     [selecting, status, picked, playbooks],
   );
   useEscapeToClose(isOpen && !open && !codeOpen, onClose);
+  // Where there is no back gesture (iOS home-screen app, desktop) the library
+  // needs its own way out; picking themes always shows it as Cancel.
+  const showClose = useModalCloseVisible();
   useModalHardwareBack(isOpen, onClose);
 
   if (!isOpen) return null;
@@ -253,7 +257,8 @@ export default function PlaybookLibrary({ isOpen, onClose, selection }: Playbook
         aria-hidden={open || codeOpen ? true : undefined}
       >
         <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-4 px-4 sm:px-7">
-          {/* Header: playbook name + title, formats. Back = the phone's back button, as everywhere in the app. */}
+          {/* Header: playbook name + title, formats. Back = the phone's back button, as everywhere in the app;
+              the X shows where there is none (useModalCloseVisible). */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
             <div className="min-w-0 flex-1">
               <p className="truncate text-[12px] font-semibold uppercase tracking-[0.14em] text-ink-3" data-testid="playbook-playbook-name">
@@ -263,12 +268,12 @@ export default function PlaybookLibrary({ isOpen, onClose, selection }: Playbook
                 {selecting ? t('playbook.themes.pickTitle', 'Choose themes') : t('playbook.library.title', 'Playbook')}
               </h2>
             </div>
-            {selecting && (
+            {(selecting || showClose) && (
               <button
                 type="button"
                 onClick={onClose}
-                aria-label={t('common.cancel', 'Cancel')}
-                data-testid="playbook-pick-cancel"
+                aria-label={selecting ? t('common.cancel', 'Cancel') : t('common.close', 'Close')}
+                data-testid={selecting ? 'playbook-pick-cancel' : 'playbook-library-close'}
                 className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action sm:order-last"
               >
                 <HiXMark className="h-5 w-5" aria-hidden="true" />

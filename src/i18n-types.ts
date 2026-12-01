@@ -1990,6 +1990,7 @@ export type TranslationKey =
   | 'playbook.code.submit'
   | 'playbook.code.title'
   | 'playbook.code.unlocked'
+  | 'playbook.exitFocusMode'
   | 'playbook.focusMode'
   | 'playbook.invalidConcept'
   | 'playbook.library.all'

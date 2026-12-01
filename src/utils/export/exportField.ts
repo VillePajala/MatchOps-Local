@@ -6,13 +6,13 @@
  */
 
 import logger from '@/utils/logger';
+import { downloadBlob } from '@/utils/downloadBlob';
 import { sanitizeFilename } from './exportFieldUtils';
 import { calculateHeaderHeight, loadLogo, drawHeader, drawFooter } from './exportFieldHeader';
 import type { FieldExportOptions } from './types';
 
 // Export configuration constants
 const BLOB_CREATION_TIMEOUT_MS = 30000;
-const URL_REVOKE_DELAY_MS = 5000;
 
 /**
  * Generate a filename for the exported image
@@ -147,16 +147,7 @@ export const exportFieldAsImage = async (
     const filename = generateFilename(options);
 
     // Trigger download
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    // Delay cleanup for slower devices where download may not have started yet
-    setTimeout(() => URL.revokeObjectURL(url), URL_REVOKE_DELAY_MS);
+    downloadBlob(blob, filename);
 
     logger.log('[exportField] Field exported successfully:', filename);
   } catch (error) {

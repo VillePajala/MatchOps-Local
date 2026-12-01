@@ -18,6 +18,7 @@ import {
   GAME_THEMES_KEY,
 } from "@/config/storageKeys";
 import type { PlaytimePlanCollection } from '@/utils/playtimePlanner/types';
+import { downloadBlob } from '@/utils/downloadBlob';
 import type { GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import type { PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
 import { normalizeGameThemes, type GameThemesCollection } from '@/playbook/gameThemeTypes';
@@ -439,15 +440,7 @@ function makeBackupFilename(): string {
 
 /** Trigger a plain browser download of the backup JSON (lands in Downloads). */
 function downloadJson(jsonString: string, filename: string): void {
-  const blob = new Blob([jsonString], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.download = filename;
-  a.href = url;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  downloadBlob(new Blob([jsonString], { type: 'application/json' }), filename);
 }
 
 /**
@@ -689,21 +682,12 @@ export const exportCloudDataDownload = async (
     const jsonString = await generateFullBackupJson(undefined, cloudStore);
 
     // Trigger browser download
-    const blob = new Blob([jsonString], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-
     const now = new Date();
     const timestamp = `${now.getFullYear()}${(now.getMonth() + 1).toString().padStart(2, '0')}${now.getDate().toString().padStart(2, '0')}_${now.getHours().toString().padStart(2, '0')}${now.getMinutes().toString().padStart(2, '0')}${now.getSeconds().toString().padStart(2, '0')}`;
-    a.download = `MatchOps_CloudData_${timestamp}.json`;
+    const filename = `MatchOps_CloudData_${timestamp}.json`;
+    downloadBlob(new Blob([jsonString], { type: 'application/json' }), filename);
 
-    a.href = url;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-
-    logger.log(`[exportCloudDataDownload] Cloud data exported as ${a.download}`);
+    logger.log(`[exportCloudDataDownload] Cloud data exported as ${filename}`);
   } catch (error) {
     logger.error('[exportCloudDataDownload] Failed:', error);
     showToast(i18n.t('fullBackup.cloudDownloadError'), 'error');

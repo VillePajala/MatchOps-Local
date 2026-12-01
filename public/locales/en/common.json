@@ -4321,6 +4321,7 @@
       }
     },
     "focusMode": "Focus mode",
+    "exitFocusMode": "Exit focus mode",
     "nextTheme": "Next theme",
     "themeOf": "Theme {{n}}/{{total}}",
     "themes": {
