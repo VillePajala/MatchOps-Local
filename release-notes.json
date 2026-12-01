@@ -3,6 +3,11 @@
   "releases": [
     {
       "date": "2026-12-02",
+      "en": ["Match planner: planned subs stay put when you auto-fill, change the game length or pick a new sub at the same minute."],
+      "fi": ["Ottelusuunnittelu: suunnitellut vaihdot pysyvät, kun täytät automaattisesti, muutat peliaikaa tai valitset samalle minuutille uuden vaihdon."]
+    },
+    {
+      "date": "2026-12-02",
       "en": ["Small fixes and improvements."],
       "fi": ["Pieniä korjauksia ja parannuksia."]
     },

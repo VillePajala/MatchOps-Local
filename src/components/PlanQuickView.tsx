@@ -302,11 +302,22 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   const applyLength = () => {
     if (!plan || !planGame || !game) return;
     const next = changePlanGameLength(plan, planGame.id, periodsDraft, minutesDraft);
+    const nextGame = next.games.find((g) => g.id === planGame.id);
+    const subsMoved =
+      !!nextGame &&
+      planGame.subs.length > 0 &&
+      nextGame.subs.some((s, i) => s.timeSeconds !== planGame.subs[i]?.timeSeconds);
     setEditing(null);
     guardedEdit(() => {
       setPlan(next);
       setGame({ ...game, numberOfPeriods: periodsDraft, periodDurationMinutes: minutesDraft });
       void persist(next, { numberOfPeriods: periodsDraft, periodDurationMinutes: minutesDraft });
+      if (subsMoved) {
+        showToast(
+          t('playtimePlanner.overview.subTimesAdjusted', 'Substitution times were adjusted to the new game length.'),
+          'info',
+        );
+      }
     });
   };
   const pickKeeper = (playerId: string) => {

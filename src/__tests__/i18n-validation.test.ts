@@ -788,7 +788,8 @@ describe('Translation File Validation', () => {
       // Setup flow fixes: +6 startScreen optional steps, +6 playtimePlanner.setup competition/name, -setup.defaultName, +planCreateGames.createAllCount, +4 unifiedTeamModal create-competition. 3898 (after master's 3882).
       // iOS readiness: +playbook.exitFocusMode (focus-mode exit button). 3899.
       // Cloud required for new users: +4 cloudInvite.*, +auth.introWhyAccount. 3904.
-      expect(enKeys.length).toBe(3904);
+      // Planner audit fixes: +playtimePlanner.overview.subTimesAdjusted, +lineup.promoteBlocked/comingOnLabel/comingOnAt/comingOnTitle, +subSheet.replaces. 3910.
+      expect(enKeys.length).toBe(3910);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1031,7 +1032,8 @@ describe('Translation File Validation', () => {
       // Setup flow fixes: +6 startScreen optional steps, +6 playtimePlanner.setup competition/name, -setup.defaultName, +planCreateGames.createAllCount, +4 unifiedTeamModal create-competition. 3898 (after master's 3882).
       // iOS readiness: +playbook.exitFocusMode (focus-mode exit button). 3899.
       // Cloud required for new users: +4 cloudInvite.*, +auth.introWhyAccount. 3904.
-      expect(fiKeys.length).toBe(3904);
+      // Planner audit fixes: +playtimePlanner.overview.subTimesAdjusted, +lineup.promoteBlocked/comingOnLabel/comingOnAt/comingOnTitle, +subSheet.replaces. 3910.
+      expect(fiKeys.length).toBe(3910);
     });
   });
 });

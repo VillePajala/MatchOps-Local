@@ -6,7 +6,9 @@ import {
   GK_SLOT,
   clearSlotSchedule,
   clearAllPlacements,
+  changeGameFormation,
 } from './lineup';
+import { findSimultaneityConflicts } from './conflicts';
 import type { PlanGame, PlanSlotAssignment } from './types';
 
 const makeGame = (formationId: string, startingSlots: PlanSlotAssignment[] = []): PlanGame => ({
@@ -149,5 +151,29 @@ describe('clearSlotSchedule / clearAllPlacements (empty a position / the field)'
     expect(startingSlots.every((s) => s.playerId === null)).toBe(true);
     expect(startingSlots.length).toBeGreaterThan(0); // slots themselves remain
     expect(subs).toEqual([]);
+  });
+});
+
+describe('changeGameFormation keeps a valid plan', () => {
+  const base: PlanGame = {
+    id: 'g', label: 'G', formationId: '8v8-3-3-1', numberOfPeriods: 2, periodMinutes: 20, included: true,
+    startingSlots: ['gk', 's0', 's1', 's2', 's3', 's4', 's5', 's6'].map((slotId, i) => ({ slotId, playerId: `p${i}` })),
+    subs: [
+      { id: 'a', slotId: 's6', timeSeconds: 1200, inPlayerId: 'p8' },
+      { id: 'b', slotId: 's1', timeSeconds: 1200, inPlayerId: 'p7' }, // p7 moves from s6 at half time
+      { id: 'c', slotId: 's2', timeSeconds: 600, inPlayerId: 'p9' },
+    ],
+  };
+
+  it.each(['3v3-1-1', '5v5-2-2', '8v8-2-3-2', '11v11-4-4-2'])('-> %s: every slot and sub exists, no duplicates or overlaps', (fid) => {
+    expect(findSimultaneityConflicts(base)).toEqual([]);
+    const out = changeGameFormation(base, fid);
+    const slotIds = new Set(getGameSlots(fid).map((s) => s.slotId));
+    expect(out.formationId).toBe(fid);
+    expect(out.startingSlots.map((s) => s.slotId)).toEqual([...slotIds]);
+    expect(out.subs.every((s) => slotIds.has(s.slotId))).toBe(true);
+    const starters = out.startingSlots.map((s) => s.playerId).filter(Boolean);
+    expect(new Set(starters).size).toBe(starters.length);
+    expect(findSimultaneityConflicts(out)).toEqual([]);
   });
 });

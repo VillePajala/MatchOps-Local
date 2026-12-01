@@ -3746,6 +3746,7 @@
       "formatSummary_one": "{{count}} peli · {{periods}}×{{minutes}} min",
       "formatSummary_other": "{{count}} peliä · {{periods}}×{{minutes}} min",
       "gamesHeading": "Pelit",
+      "subTimesAdjusted": "Vaihtoajat sovitettiin uuteen peliaikaan.",
       "deletePlan": "Poista",
       "confirmDelete": "Poistetaanko tämä suunnitelma? Tätä ei voi kumota.",
       "placedCount": "{{placed}}/{{total}} paikoillaan",
@@ -3811,6 +3812,10 @@
       "movedSub": "Vaihto siirretty",
       "subPlayerChanged": "Vaihto päivitetty",
       "promotedStarter": "{{player}} nostettu avaukseen",
+      "promoteBlocked": "{{player}} pelaa silloin jo toisella paikalla. Vaihda pelaajat keskenään.",
+      "comingOnLabel": "Tulee vaihdosta",
+      "comingOnAt": "tulee {{minute}}'",
+      "comingOnTitle": "Tulee vaihdosta {{minute}}'",
       "benchLabel": "Penkki",
       "clearAllGames": "Tyhjennä kaikki pelit",
       "clearAllGamesConfirmTitle": "Tyhjennetäänkö kaikki pelit?",
@@ -3895,6 +3900,7 @@
     "subSheet": {
       "title": "Vaihto · {{position}} ({{player}})",
       "halftime": "puoliaika",
+      "replaces": "Korvaa: {{player}}",
       "existing": "Tähän paikkaan suunnitellut"
     },
     "manager": {

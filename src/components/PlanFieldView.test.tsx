@@ -694,3 +694,55 @@ describe('PlanFieldView compact chain cards', () => {
     expect(onMoveSub).toHaveBeenCalledWith('c', 's0');
   });
 });
+
+/**
+ * Audit bug 2 (owner principle: nothing creates or deletes a substitution the
+ * coach did not ask for). Toor comes on at 20' for Roope; Petrus is marked
+ * absent, leaving his kickoff spot empty. Auto-fill used to put Toor there -
+ * deleting his planned sub, so Roope played 40' and four players 0'.
+ * @critical
+ */
+describe('PlanFieldView: players coming on as a sub are not on the bench', () => {
+  const roster: PlanPlayer[] = ['Gk', 'Aku', 'Bert', 'Cid', 'Roope', 'Petrus', 'Dan', 'Eno', 'Toor', 'Zed'].map((n) => ({
+    id: n.toLowerCase(),
+    name: n,
+  }));
+  const starters = ['gk', 'aku', 'bert', 'cid', 'roope', null, 'dan', 'eno'];
+  const game: PlanGame = {
+    id: 'g',
+    label: 'G',
+    formationId: '8v8-3-3-1',
+    numberOfPeriods: 2,
+    periodMinutes: 20,
+    included: true,
+    absentIds: ['petrus'],
+    startingSlots: ['gk', 's0', 's1', 's2', 's3', 's4', 's5', 's6'].map((slotId, i) => ({ slotId, playerId: starters[i] })),
+    subs: [{ id: 'sT', slotId: 's3', timeSeconds: 1200, inPlayerId: 'toor' }],
+  };
+
+  it('Auto-fill fills the gap from the true bench and leaves the planned sub alone', () => {
+    const onAssign = jest.fn();
+    render(<PlanFieldView game={game} players={roster} onAssign={onAssign} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Auto-fill' }));
+    expect(onAssign).toHaveBeenCalledTimes(1);
+    expect(onAssign).toHaveBeenCalledWith('s4', 'zed');
+  });
+
+  it('a bench tap never picks Toor; he is listed under "Coming on as a sub" with his minute', () => {
+    const onAssign = jest.fn();
+    render(<PlanFieldView game={game} players={roster} onAssign={onAssign} />);
+    const comingOn = screen.getByTestId('plan-coming-on');
+    expect(within(comingOn).getByRole('button', { name: /^Toor/ })).toHaveAccessibleName(/Comes on as a sub at 20'/);
+    expect(within(comingOn).getByText("in 20'")).toBeInTheDocument();
+    expect(within(comingOn).getByRole('button', { name: /^Toor/ })).toBeDisabled();
+    expect(within(comingOn).queryByRole('button', { name: /^Zed/ })).not.toBeInTheDocument();
+  });
+
+  it('with a held position selected, tapping Toor swaps the two players whole-game', () => {
+    const onSwapPlayers = jest.fn();
+    render(<PlanFieldView game={game} players={roster} onAssign={jest.fn()} onSwapPlayers={onSwapPlayers} />);
+    fireEvent.click(screen.getByRole('button', { name: /^#7: Eno/ }));
+    fireEvent.click(within(screen.getByTestId('plan-coming-on')).getByRole('button', { name: /^Toor/ }));
+    expect(onSwapPlayers).toHaveBeenCalledWith('eno', 'toor');
+  });
+});
