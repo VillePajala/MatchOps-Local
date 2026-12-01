@@ -668,3 +668,84 @@ most, not the registry or the club main user's work.
 - [S12] Taso REST help (getTeam `officials`, getMatch fields, getCompetitions `owner`), https://spl.torneopal.net/taso/rest/help
 - [S13] ASIO: Palloliiton TASO - Asio ottelusiirrot ja API-rajapinta (PDF), https://www.asio.fi/pdf/Palloliiton_TASO_Asio_ottelusiirrot_ja_API-rajapinta.pdf
 - Palloliitto support, Taso and Pelipaikka categories (article index), https://tuki.palloliitto.fi/fi/support/solutions/103000097971 , https://tuki.palloliitto.fi/fi/support/solutions/103000083916
+
+## 10. The owner's target: Taso as it is, coaches sign in with PalloID (route B, 2026-12-01)
+
+**The idea (owner, 2026-11-30/12-01):** keep Taso exactly as it is. Clubs keep granting
+rights in Taso the way they do today (Palloliitto approves the club main user, who
+approves team main users, who attach coaches and staff with their flags; see 9.3). A coach
+opens MatchOps, presses **"Kirjaudu PalloID:llä"**, and gets access to exactly the teams,
+games and players he can see in Taso, with his own rights. MatchOps is the coach's
+game-day interface on top of Taso; Taso stays the registry and keeps enforcing the
+permissions.
+
+**The flow:**
+1. The coach presses "Kirjaudu PalloID:llä" in MatchOps. He signs in on Palloliitto's own
+   page (OAuth 2 / OpenID Connect, like "Sign in with Suomi.fi" or Google); the password
+   never reaches MatchOps.
+2. Taso tells MatchOps who he is and which teams he is attached to, with which flags
+   (Pöytäkirja, Vastuu, ...): a user-scoped token.
+3. MatchOps reads his teams' fixtures and players with that token, keeps them locally
+   (local-first, works offline on game day) and syncs them across his devices.
+4. Before the game MatchOps sends the lineup; after it the match report (goals,
+   substitutions, cards, result) goes to Taso with his rights. The referee still confirms
+   in Taso.
+
+**What MatchOps would NOT need on this route:** its own club layer, a club REST key, a
+club admin role in MatchOps, or any duplicate admin work by the club. Data protection
+stays where it is today: Taso decides who sees which children's data.
+
+**What it needs from Palloliitto and Torneopal (none of this exists publicly, see 9.4):**
+1. PalloID as an identity provider for third-party apps (OAuth 2 / OIDC, with consent).
+2. A user-scoped API: the signed-in person's teams, fixtures and players, scoped by his
+   Taso rights.
+3. Write methods with the same token: lineup (by the 4-hour deadline) and the match
+   report.
+4. An agreement: Palloliitto as organiser and data owner agrees, Torneopal builds or opens
+   it (API support is outside standard pricing, section 1), and the terms say what a
+   third-party app may store.
+
+**Why Palloliitto might want it:** coaches would fill Taso better and earlier, because it
+happens as part of the game day instead of as a separate chore; Palloliitto gets a better
+coach experience without building or maintaining a new app; other providers (Jopox,
+myClub) could later use the same interface, so it is not a favour to one vendor. The
+undocumented `rights`, `allow_match_edit` and `owner=me` fields (9.4) hint that a
+user-level model may already exist behind the REST API, which would make this smaller
+than it sounds. That is an inference until Torneopal confirms it.
+
+### 10.1 The three routes compared
+
+| Route | How MatchOps knows a coach's teams | Needs | Status |
+|---|---|---|---|
+| **B. Taso's own permissions (target)** | the coach signs in with PalloID; Taso says which teams and rights | PalloID OIDC + user-scoped read/write API + agreement | needs a partnership |
+| **A. MatchOps club layer** | the club admin assigns teams in MatchOps once; Taso's officials list is only a hint (9.6) | club accounts, roles, a club REST key held server-side, DPA with the club; read only | possible now |
+| **C. Jopox** | Jopox's existing club structure (clubs, teams, members, roles) | a collaboration with Jopox | depends on talks |
+
+**Decision (owner, 2026-12-01):** route B is the target. Do **not** build the MatchOps
+club layer (route A) before the answers from Palloliitto/Torneopal and the Jopox talks are
+in. A "lite" read trial is allowed meanwhile: one club key in one coach's account, that
+coach's team only, no roles, on staging - it proves the connection and how much typing it
+saves without the architecture change.
+
+### 10.2 Who to contact, in this order
+
+1. **PePo's own Taso main user** (inside the owner's club, first): may MatchOps read PePo's
+   fixtures with the club key for a staging trial? Costs nothing, gives a concrete trial,
+   and PePo's support strengthens the next conversations.
+2. **Palloliitto** (organiser and data owner - decides the terms): preferably through a
+   warm introduction from the PePo / regional people who saw the demo, to the person
+   responsible for competition operations or digital services; the demo recording as an
+   attachment. Main question: could PalloID sign-in and a user-scoped interface be offered
+   to third-party coaching apps, and on what terms?
+3. **Torneopal** (technical supplier, sales info@torneopal.com; tuki@torneopal.fi is user
+   support): the meaning of `rights` / `allow_match_edit` / `owner=me`, whether an
+   OIDC/PalloID login or write interface exists or is planned, team-scoped keys, and the
+   price. Mention the Palloliitto contact.
+4. **Jopox** separately, only after a company exists and with an NDA (roadmap, "After the
+   PePo demo", item 4).
+
+The questions in 9.6 ("Questions to add to the one email") are part of contacts 2 and 3.
+
+**Visual:** the architecture map of this target (Finnish, private artifact, shareable by
+the owner): https://claude.ai/artifact/7FWw1rxNK4Er4hZRoi8vNJ
+
