@@ -4322,6 +4322,7 @@
       }
     },
     "focusMode": "Fokustila",
+    "exitFocusMode": "Poistu fokustilasta",
     "nextTheme": "Seuraava teema",
     "themeOf": "Teema {{n}}/{{total}}",
     "themes": {

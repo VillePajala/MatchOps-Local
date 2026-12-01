@@ -2162,7 +2162,7 @@ export default function Home() {
         {isBlockedByOtherTab ? (
           // Multi-tab block: another tab is already running the app
           <div className="s1-canvas relative flex flex-col min-h-screen min-h-[100dvh] font-ui text-ink overflow-hidden">
-            <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 py-8 pb-safe">
+            <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
               <h1 className="font-[family-name:var(--font-rajdhani)] text-6xl font-bold tracking-[0.01em] text-action mb-4">MatchOps</h1>
               <div className="max-w-sm text-center">
                 <h2 className="font-display text-3xl font-bold text-ink mb-2">
@@ -2202,7 +2202,7 @@ export default function Home() {
           // This prevents users from being stuck in a login loop when PWA resumes from background
           <ErrorBoundary>
             <div className="s1-canvas relative flex flex-col min-h-screen min-h-[100dvh] font-ui text-ink overflow-hidden">
-              <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 py-8 pb-safe">
+              <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
                 <h1 className="font-[family-name:var(--font-rajdhani)] text-6xl font-bold tracking-[0.01em] text-action mb-4">MatchOps</h1>
                 <div className="max-w-sm text-center">
                   <h2 className="font-display text-3xl font-bold text-ink mb-2">

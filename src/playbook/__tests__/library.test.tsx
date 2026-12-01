@@ -224,4 +224,32 @@ describe('PlaybookLibrary', () => {
     act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  /**
+   * The iOS home-screen app has no back gesture: the library needs its own
+   * X there (and on desktop), as every modal has. Hidden where back exists.
+   * @critical
+   */
+  it('shows a close X where there is no back gesture, and none on a phone with back', () => {
+    const onClose = jest.fn();
+    const { unmount } = render(<PlaybookLibrary isOpen onClose={onClose} />);
+    act(() => {
+      fireEvent.click(screen.getByTestId('playbook-library-close'));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    unmount();
+
+    const original = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() }),
+    });
+    try {
+      render(<PlaybookLibrary isOpen onClose={jest.fn()} />);
+      expect(screen.queryByTestId('playbook-library-close')).toBeNull();
+    } finally {
+      Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: original });
+    }
+  });
 });

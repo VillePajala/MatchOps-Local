@@ -82,7 +82,7 @@ const NextGameStep: React.FC<NextGameStepProps> = ({
       className="s1-canvas relative flex flex-col h-screen h-[100dvh] font-ui text-ink overflow-y-auto"
     >
       <form
-        className="relative z-10 w-full max-w-sm mx-auto flex flex-col flex-1 px-5 pt-8 pb-6 pb-safe"
+        className="relative z-10 w-full max-w-sm mx-auto flex flex-col flex-1 px-5 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]"
         onSubmit={(e) => {
           e.preventDefault();
           if (!gameDate || isSaving) return;

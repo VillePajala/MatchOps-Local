@@ -40,7 +40,7 @@ describe('FieldToolsPanel', () => {
   describe('Rendering', () => {
     it('renders nothing when isOpen is false', () => {
       const { container } = render(<FieldToolsPanel {...defaultProps} isOpen={false} />);
-      expect(container.querySelector('.fixed.bottom-24')).not.toBeInTheDocument();
+      expect(container.querySelector('[data-testid="field-tools-panel"]')).not.toBeInTheDocument();
     });
 
     it('renders panel with header when open', () => {
@@ -103,7 +103,7 @@ describe('FieldToolsPanel', () => {
 
       jest.advanceTimersByTime(150);
 
-      const panel = screen.getByText('Field Tools').closest('.fixed.bottom-24');
+      const panel = screen.getByText('Field Tools').closest('[data-testid="field-tools-panel"]');
       fireEvent.mouseDown(panel!);
 
       expect(onClose).not.toHaveBeenCalled();

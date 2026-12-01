@@ -7,6 +7,11 @@
       "fi": ["Pilvitili: käytätkö ilman tiliä? Etusivu tarjoaa tietojen siirtoa pilveen, tallessa ja kaikilla laitteillasi."]
     },
     {
+      "date": "2026-12-01",
+      "en": ["iPhone: windows and buttons no longer sit under the screen edges.", "Playbook: a close button, and a way out of focus mode, on iPhone.", "Small fixes and improvements."],
+      "fi": ["iPhone: ikkunat ja napit eivät jää enää näytön reunojen alle.", "Pelikirja: sulkunappi ja tie ulos fokustilasta iPhonella.", "Pieniä korjauksia ja parannuksia."]
+    },
+    {
       "date": "2026-11-30",
       "en": ["Small fixes and improvements."],
       "fi": ["Pieniä korjauksia ja parannuksia."]

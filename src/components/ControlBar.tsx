@@ -638,7 +638,7 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
         onMouseDown={handleMouseDown}
       >
         {/* Header */}
-        <div className="relative pl-5 pr-3 pt-6 pb-3 flex justify-between items-center z-10">
+        <div className="relative pl-5 pr-3 pt-[max(1.5rem,env(safe-area-inset-top))] pb-3 flex justify-between items-center z-10">
           <h3 className={dialogTitleStyle}>{t('controlBar.menu.title', 'Menu')}</h3>
           <button
             onClick={() => { setIsSettingsMenuOpen(false); setDragOffset(0); }}
@@ -650,7 +650,7 @@ const ControlBar: React.FC<ControlBarProps> = React.memo(({
         </div>
 
         {/* Navigation content */}
-        <nav className="relative flex flex-col px-3 pb-6 pt-2 space-y-0.5 overflow-y-auto flex-1 z-10">
+        <nav className="relative flex flex-col px-3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pt-2 space-y-0.5 overflow-y-auto flex-1 z-10">
           {/* 3.1 menu shrink: MATCH scope only. Every club/app entry
               (load/new game, roster, teams, personnel, seasons, planner,
               training, rules, backup, settings, sign out, external

@@ -8,6 +8,7 @@
  */
 
 import logger from '@/utils/logger';
+import { downloadBlob } from '@/utils/downloadBlob';
 import { sanitizeFilename } from './exportFieldUtils';
 import { drawFooter } from './exportFieldHeader';
 
@@ -46,7 +47,6 @@ export interface DevelopmentCardData {
 
 const W = 640;
 const FOOTER_H = 44;
-const URL_REVOKE_DELAY_MS = 5000;
 const FONT = 'Rajdhani, system-ui, sans-serif';
 
 const point = (cx: number, cy: number, r: number, angle: number): [number, number] => [
@@ -262,12 +262,5 @@ export async function exportPlayerDevelopmentCard(data: DevelopmentCardData): Pr
   if (!blob) throw new Error('Failed to render development card');
 
   const filename = `${sanitizeFilename(data.playerName || 'player')}_development_${new Date().toISOString().split('T')[0]}.png`;
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), URL_REVOKE_DELAY_MS);
+  downloadBlob(blob, filename);
 }
