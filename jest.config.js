@@ -25,6 +25,9 @@ const customJestConfig = {
     '/.next/',
     '<rootDir>/tests/e2e/', // Only ignore E2E Playwright specs
   ],
+  // The Capacitor shells (own package.json + node_modules) are not part of
+  // the web app; keep Jest's module map out of them.
+  modulePathIgnorePatterns: ['<rootDir>/native/'],
   collectCoverageFrom: [
     'src/**/*.{js,jsx,ts,tsx}',
     '!src/**/*.d.ts',

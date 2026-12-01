@@ -3,6 +3,12 @@
   "releases": [
     {
       "date": "2026-12-01",
+      "internal": true,
+      "en": ["Groundwork for future phone apps; nothing changes in the app."],
+      "fi": ["Pohjatyötä tuleville puhelinsovelluksille; sovelluksessa ei muutu mitään."]
+    },
+    {
+      "date": "2026-12-01",
       "en": ["Cloud account: using without an account? Home now offers to move your data to the cloud, safe and on all your devices."],
       "fi": ["Pilvitili: käytätkö ilman tiliä? Etusivu tarjoaa tietojen siirtoa pilveen, tallessa ja kaikilla laitteillasi."]
     },

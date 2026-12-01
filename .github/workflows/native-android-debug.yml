@@ -1,0 +1,100 @@
+name: Native Android test APK
+
+# Builds a DEBUG APK of the Capacitor Android shell (native/) that opens the
+# web app at the chosen URL. Manual only - it never runs on push or PR.
+# Download the APK from the run's "Artifacts" and sideload it on a phone
+# (docs/11-blueprint/15-build-and-deploy.md, "Native shells").
+# Debug signing only: no release keystore, no Play upload. The test app is
+# com.matchops.local.debug ("MatchOps Test"), so it installs next to the
+# Play Store app.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Web app origin to open: https://app.match-ops.com (production) or a Vercel preview, e.g. https://match-ops-local-git-<branch>-ville-pajalas-projects.vercel.app (staging data)'
+        required: true
+        default: 'https://app.match-ops.com'
+        type: string
+      protected_preview:
+        description: 'The URL is a protected Vercel preview: bake in the VERCEL_AUTOMATION_BYPASS_SECRET repository secret (share that APK only privately)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-android-debug-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: native/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Install Capacitor tooling
+        run: npm ci
+
+      - name: Check inputs
+        env:
+          TARGET_URL: ${{ inputs.target_url }}
+          PROTECTED: ${{ inputs.protected_preview }}
+          BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          case "$TARGET_URL" in
+            https://*) ;;
+            *) echo "::error::target_url must start with https://"; exit 1 ;;
+          esac
+          if [ "$PROTECTED" = "true" ] && [ -z "$BYPASS" ]; then
+            echo "::error::protected_preview is on but the VERCEL_AUTOMATION_BYPASS_SECRET repository secret is not set"
+            exit 1
+          fi
+
+      - name: Sync the shell config (URL baked in)
+        env:
+          MATCHOPS_SHELL_URL: ${{ inputs.target_url }}
+          # Only passed when asked for; an empty value means no bypass.
+          VERCEL_BYPASS_SECRET: ${{ inputs.protected_preview && secrets.VERCEL_AUTOMATION_BYPASS_SECRET || '' }}
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: native/android
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Name the APK
+        id: apk
+        env:
+          TARGET_URL: ${{ inputs.target_url }}
+        run: |
+          host=$(node -e 'console.log(new URL(process.argv[1]).host.split(".")[0])' "$TARGET_URL")
+          name="matchops-test-${host}-run${GITHUB_RUN_NUMBER}"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/${name}.apk"
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          echo "Built ${name}.apk for ${TARGET_URL}" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: ${{ runner.temp }}/${{ steps.apk.outputs.name }}.apk
+          retention-days: 14
+          if-no-files-found: error

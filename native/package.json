@@ -1,0 +1,23 @@
+{
+  "name": "matchops-native",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Capacitor native shells (Android, iOS) that load the MatchOps web app from a remote URL. Separate from the web app's dependencies and Vercel build.",
+  "scripts": {
+    "sync": "cap sync",
+    "sync:android": "cap sync android",
+    "sync:ios": "cap sync ios",
+    "assets": "capacitor-assets generate --android --ios --iconBackgroundColor '#0f172a' --iconBackgroundColorDark '#0f172a' --splashBackgroundColor '#0f172a' --splashBackgroundColorDark '#0f172a'",
+    "build:android:debug": "cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/core": "8.6.2",
+    "@capacitor/ios": "8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "8.6.2",
+    "typescript": "5.9.3"
+  }
+}

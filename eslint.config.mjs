@@ -19,6 +19,7 @@ const eslintConfig = [
       "types/**",
       "public/**",
       "site/**",
+      "native/**",
       "eslint/**",
       "*.config.js",
       "*.config.mjs",
