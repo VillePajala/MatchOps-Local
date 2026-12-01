@@ -113,6 +113,8 @@ export function giveStintToPlayer(game: PlanGame, subId: string, playerId: strin
     subs: game.subs.map((s) => (s.id === subId ? { ...s, inPlayerId: playerId } : s)),
   };
   const engine = toEngineGame(next);
+  // The stint's own segment: the one in its slot that starts at its minute
+  // with the new player (how long they stay on here).
   const own = computeSlotSegments(engine, stint.slotId).find(
     (seg) => seg.playerId === playerId && seg.startSeconds === at,
   );

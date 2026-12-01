@@ -232,6 +232,19 @@ describe('giveStintToPlayer (a planned change handed to ANY player)', () => {
     expect(findSimultaneityConflicts(out)).toEqual([]);
   });
 
+  it('a stint that brought nobody on, with a clash only later, just takes the new player (left to the conflict banner)', () => {
+    const subs = [
+      { id: 'x1', slotId: 's0', timeSeconds: 20 * 60, inPlayerId: null },
+      { id: 'x2', slotId: 's1', timeSeconds: 30 * 60, inPlayerId: 'kai' },
+    ];
+    const out = giveStintToPlayer(game(subs), 'x1', 'kai');
+    expect(out.subs).toEqual([
+      { id: 'x1', slotId: 's0', timeSeconds: 1200, inPlayerId: 'kai' },
+      { id: 'x2', slotId: 's1', timeSeconds: 1800, inPlayerId: 'kai' },
+    ]);
+    expect(findSimultaneityConflicts(out).map((c) => c.playerId)).toEqual(['kai']);
+  });
+
   it('a starter who already came off re-enters with no other change', () => {
     // Aatos goes off at 10' (Kai on); at 20' he takes the #1 stint.
     const subs = [
@@ -327,7 +340,7 @@ describe('giveStintToPlayer on an 8v8 2x20 game (owner repros)', () => {
 
 describe('giveStintToPlayer on suggested plans (invariants)', () => {
   const rng = (seed: number) => () => {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
     return seed / 0x7fffffff;
   };
   const players = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}` }));
