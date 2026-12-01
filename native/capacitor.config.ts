@@ -42,6 +42,8 @@ const bypassSecret = (process.env.VERCEL_BYPASS_SECRET ?? '').trim();
 
 // Vercel sets a bypass cookie on this first request and redirects to the
 // clean URL, so later navigations and fetches pass the protection too.
+// The secret travels in this one query string (Vercel's documented method);
+// debug/test builds only - see the workflow for how the APK is protected.
 const startPath = bypassSecret
   ? `/?x-vercel-protection-bypass=${encodeURIComponent(bypassSecret)}&x-vercel-set-bypass-cookie=true`
   : undefined;
@@ -62,6 +64,8 @@ const config: CapacitorConfig = {
   },
   ios: {
     appendUserAgent: 'MatchOpsShell/ios',
+    // The web app handles safe areas itself (env(safe-area-inset-*), the
+    // iPhone readiness fixes); let it draw edge to edge as in the PWA.
     contentInset: 'never',
   },
 };

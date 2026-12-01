@@ -49,8 +49,11 @@ const NATIVE_SHELL_UA = /MatchOpsShell\/(android|ios)\b/;
  * browser, an installed PWA or the Play Store TWA.
  *
  * The shell injects `window.Capacitor` before the page's scripts run; the
- * user-agent token is the fallback for a page served without the bridge.
- * Reads globals only - Capacitor is never imported into the web bundle.
+ * user-agent token is the fallback for an older Android WebView where the
+ * bridge is injected later (or not into a service-worker-served page). A
+ * browser faking the token only makes itself cloud-only (isPlayStoreContext),
+ * which is harmless. Reads globals only - Capacitor is never imported into
+ * the web bundle.
  */
 export function getNativePlatform(): NativePlatform | null {
   if (typeof window === 'undefined') return null;

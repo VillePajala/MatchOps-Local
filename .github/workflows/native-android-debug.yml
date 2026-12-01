@@ -7,6 +7,11 @@ name: Native Android test APK
 # Debug signing only: no release keystore, no Play upload. The test app is
 # com.matchops.local.debug ("MatchOps Test"), so it installs next to the
 # Play Store app.
+#
+# THIS REPO IS PUBLIC: any signed-in GitHub user can download run artifacts.
+# A protected-preview APK carries the Vercel bypass secret, so it is only
+# uploaded inside an AES-256 zip whose password is the
+# NATIVE_APK_ZIP_PASSWORD repository secret; the plain APK is never uploaded.
 
 on:
   workflow_dispatch:
@@ -17,7 +22,7 @@ on:
         default: 'https://app.match-ops.com'
         type: string
       protected_preview:
-        description: 'The URL is a protected Vercel preview: bake in the VERCEL_AUTOMATION_BYPASS_SECRET repository secret (share that APK only privately)'
+        description: 'The URL is a protected Vercel preview: bake in the VERCEL_AUTOMATION_BYPASS_SECRET secret; the APK is uploaded in a zip encrypted with NATIVE_APK_ZIP_PASSWORD'
         required: false
         default: false
         type: boolean
@@ -60,6 +65,7 @@ jobs:
           TARGET_URL: ${{ inputs.target_url }}
           PROTECTED: ${{ inputs.protected_preview }}
           BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          ZIP_PASSWORD: ${{ secrets.NATIVE_APK_ZIP_PASSWORD }}
         run: |
           case "$TARGET_URL" in
             https://*) ;;
@@ -67,6 +73,10 @@ jobs:
           esac
           if [ "$PROTECTED" = "true" ] && [ -z "$BYPASS" ]; then
             echo "::error::protected_preview is on but the VERCEL_AUTOMATION_BYPASS_SECRET repository secret is not set"
+            exit 1
+          fi
+          if [ "$PROTECTED" = "true" ] && [ -z "$ZIP_PASSWORD" ]; then
+            echo "::error::protected_preview is on but the NATIVE_APK_ZIP_PASSWORD repository secret is not set (the repo is public; the APK must be encrypted)"
             exit 1
           fi
 
@@ -81,20 +91,33 @@ jobs:
         working-directory: native/android
         run: ./gradlew --no-daemon assembleDebug
 
-      - name: Name the APK
+      - name: Package the APK
         id: apk
         env:
           TARGET_URL: ${{ inputs.target_url }}
+          PROTECTED: ${{ inputs.protected_preview }}
+          ZIP_PASSWORD: ${{ inputs.protected_preview && secrets.NATIVE_APK_ZIP_PASSWORD || '' }}
         run: |
           host=$(node -e 'console.log(new URL(process.argv[1]).host.split(".")[0])' "$TARGET_URL")
           name="matchops-test-${host}-run${GITHUB_RUN_NUMBER}"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/${name}.apk"
+          out="$RUNNER_TEMP/apk-out"
+          mkdir -p "$out"
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          if [ "$PROTECTED" = "true" ]; then
+            # Encrypted (AES-256) - the APK holds the bypass secret.
+            cp "$apk" "$RUNNER_TEMP/${name}.apk"
+            7z a -tzip -mem=AES256 -p"$ZIP_PASSWORD" "$out/${name}-encrypted.zip" "$RUNNER_TEMP/${name}.apk" > /dev/null
+            rm -f "$RUNNER_TEMP/${name}.apk"
+          else
+            cp "$apk" "$out/${name}.apk"
+          fi
           echo "name=${name}" >> "$GITHUB_OUTPUT"
-          echo "Built ${name}.apk for ${TARGET_URL}" >> "$GITHUB_STEP_SUMMARY"
+          echo "dir=${out}" >> "$GITHUB_OUTPUT"
+          echo "Built ${name} for ${TARGET_URL} (protected preview: ${PROTECTED})" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.apk.outputs.name }}
-          path: ${{ runner.temp }}/${{ steps.apk.outputs.name }}.apk
-          retention-days: 14
+          path: ${{ steps.apk.outputs.dir }}
+          retention-days: ${{ inputs.protected_preview && 3 || 14 }}
           if-no-files-found: error

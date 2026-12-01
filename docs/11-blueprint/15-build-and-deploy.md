@@ -681,13 +681,13 @@ In the web app, `getNativePlatform()` / `isNativeShell()` in `src/utils/platform
 
 1. GitHub → Actions → **Native Android test APK** → **Run workflow** (`.github/workflows/native-android-debug.yml`, manual only).
 2. `target_url`: `https://app.match-ops.com` (production data) or a Vercel preview origin such as `https://match-ops-local-git-<branch>-ville-pajalas-projects.vercel.app` (previews use the **staging** Supabase). Tick `protected_preview` for a preview.
-3. When the run is green, open it and download the artifact `matchops-test-<host>-run<N>` (a zip with the `.apk`; kept 14 days). Debug signing only: no keystore, no Play upload.
+3. When the run is green, open it and download the artifact `matchops-test-<host>-run<N>` (a zip with the `.apk`; kept 14 days). For a protected preview the artifact instead holds `…-encrypted.zip` (AES-256, password = the `NATIVE_APK_ZIP_PASSWORD` secret; kept 3 days), because the repository is public and anyone signed in to GitHub can download artifacts. Debug signing only: no keystore, no Play upload.
 
 Local build (needs Node 22, JDK 21 and the Android SDK): `cd native && npm ci && MATCHOPS_SHELL_URL=<origin> npm run build:android:debug` → `native/android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ### Installing it on an Android phone
 
-1. Download the artifact zip on the phone (or move it there), unzip it, tap the `.apk`.
+1. Download the artifact zip on the phone (or move it there), unzip it, tap the `.apk`. An `-encrypted.zip` needs an unzip app that supports AES passwords (for example ZArchiver on the phone, or 7-Zip on a computer before moving the `.apk` over).
 2. Android asks to allow installs from that app: **Settings → Apps → Special app access → Install unknown apps →** the browser or Files app → **Allow**. (Wording varies by phone maker.)
 3. If Play Protect warns about an unknown developer, choose **Install anyway**. The app appears as **MatchOps Test** beside the Play app.
 4. Every workflow run signs with a new debug key, so **uninstall MatchOps Test before installing a newer APK** (Android refuses the update otherwise). Its local data goes with it; cloud data stays in the account.
@@ -700,9 +700,10 @@ One-time setup by the owner (never commit the secret):
 
 1. Vercel → project `match-ops-local` → **Settings → Deployment Protection → Protection Bypass for Automation** → **Add Secret** (let Vercel generate it), copy it.
 2. GitHub → repo **Settings → Secrets and variables → Actions → New repository secret**: name `VERCEL_AUTOMATION_BYPASS_SECRET`, value the secret.
-3. Run the workflow with `protected_preview` ticked. Without the repository secret the run stops early with an error.
+3. Add a second repository secret `NATIVE_APK_ZIP_PASSWORD`: a long password of your choice (keep it in your password manager; you type it when unzipping on the phone).
+4. Run the workflow with `protected_preview` ticked. Without either secret the run stops early with an error.
 
-The secret is baked into that APK's `capacitor.config.json` and can be read from it: share such APKs only privately, and regenerate the secret in Vercel if one leaks. Builds without `protected_preview` never carry it.
+The bypass secret is baked into that APK's `capacitor.config.json` and can be read from it, so the workflow uploads such an APK only inside the encrypted zip. Never share an unzipped protected APK, and regenerate the secret in Vercel if one leaks (it opens every preview, and previews use staging data). Builds without `protected_preview` never carry it.
 
 ### iOS
 
