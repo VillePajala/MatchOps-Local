@@ -746,6 +746,134 @@ saves without the architecture change.
 
 The questions in 9.6 ("Questions to add to the one email") are part of contacts 2 and 3.
 
+### 10.3 Who to talk to at Palloliitto (researched 2026-12-01)
+
+Public web sources only; nobody was contacted. Names appear here only where Palloliitto's own
+pages or documents show them. The org charts give initials only, so initials are kept as
+they are. Palloliitto's staff directory ([P1]) is a search box that only works in a
+browser. The owner can look up full names and addresses there; this research did not
+read them out of it.
+
+**Confirmed facts**
+
+*Where Taso sits in Palloliitto.* The org chart (updated 12/2025, [P2]) has a
+**Kilpailutoiminta** (competition operations) unit led by the *Kilpailutoiminnan johtaja*
+(competition director) **P. Soini**. "Tulospalvelu, Taso" (results service and Taso) is one
+of its basic processes. The same unit has a *Kilpailupäällikkö* (competition manager,
+P. Lundström), a *Kehityspäällikkö* (development manager, H. Kylmäniemi), a
+*Tulospalveluasiantuntija* (results-service specialist, S. Taurinen) and one regional
+competition manager per area. The 1/2025 chart ([P3]) shows the same structure.
+
+*The other units that matter* (same chart [P2]):
+- **IT** sits under the secretary general (M. Casagrande), with an *IT-päällikkö*
+  (IT manager), **J. Lodenius**. No unit or post is called "digital services" or "Taso
+  product owner".
+- **Jäsenpalvelut** (member services) sits in *Seurapalvelut* (club services). It has a
+  *Jäsenpalvelupäällikkö* (member services manager, T. Sopanen) and four specialists.
+  Seurapalvelut is led by **Timo Huttunen**, *seurapalvelujohtaja, apulaispääsihteeri*
+  (club services director and deputy secretary general); the full name and title are on
+  Palloliitto's 2026 Itä club-forum slides [P6].
+- **Tiedolla johtaminen** (data and analytics): *Tutkimus- ja kehitysjohtaja* V. Inkilä,
+  a data scientist and a data engineer.
+- The website's contact-search filters include a subject "Digitaaliset jäsenpalvelut"
+  (digital member services) [P1]. The org chart has no unit with that name.
+
+*Support and data protection.*
+- tuki.palloliitto.fi offers **only a ticket form** ("Lähetä tukipyyntö"), with no email or
+  phone. Its categories are Pelipaikka, Taso, Tulospalvelu, e-Akatemia, Tiedolla johtaminen,
+  shop, tickets, and "Muut asiat ja tietosuoja" [P7]. The Tason rajapinta article points to
+  that same form for API questions. It also says "Hyväksymällä käyttöehdot saa
+  käyttöoikeuden REST-rajapinnan kautta tarjottavaan dataan", but does not link the terms
+  [P8]. The Itäinen alue 2026 team instructions send member-services questions (staff
+  registrations, player passes, transfers) to the same portal [P5].
+- Data protection: the personal-data privacy statement names the register contact as
+  "Suomen Palloliitto / Tietosuoja", PL 191, 00251 Helsinki, **tietosuoja@palloliitto.fi**.
+  It names no DPO. It covers Pelipaikka; Taso and PalloID are not mentioned. It says that
+  access to "rajapintojen" (interfaces) and related services may be paid [P9].
+- Palloliitto has no developer, partner or open-data channel or programme, and no public
+  statement about third-party integrations. The only public descriptions of integrations
+  come from the vendors (ASIO, myClub; see section 3).
+- Main office: Urheilukatu 5, 00250 Helsinki, (09) 742 151 [P10].
+
+*The regional level (Itäinen alue).* Palloliitto has four areas: Eteläinen, Läntinen, Itäinen
+and Pohjoinen [P2] [P11]. The Itäinen alue staff, from the 12/2025 chart [P2] and the 2026
+Itä club-forum slides [P6]:
+- **Janne Pieviläinen**, *aluepäällikkö, Itäinen* (regional manager; per [P2] half-time,
+  covering Itäinen and Pohjoinen, and also *vastuullisuuspäällikkö*, responsibility
+  manager). His contact is published on Palloliitto's alueparlamentit page:
+  janne.pievilainen@palloliitto.fi, +358 50 306 3557 [P4].
+- **Timo Valkeapää**, *alueellinen kilpailupäällikkö* (regional competition manager).
+  **Mika Järvinen**, *alueellinen kilpailuasiantuntija* (regional competition specialist).
+- **Jaakko Pulkkinen**, *alueellinen seurakehityspäällikkö* (regional club development
+  manager); **Anssi Viren** and **Paavo Kurkaa**, *seurakehittäjät* (club developers).
+- Itäinen alue's elected regional parliament: chair Jutta Kurki, vice-chair Linda
+  Häyrinen; Pieviläinen presents to it [P4].
+- The 2026 Itä team instructions do not name the competition staff; they link to
+  palloliitto.fi/kilpailut for "Itäisen alueen kilpailutoiminnon yhteystiedot" [P5].
+
+*Torneopal (update to section 1).*
+- Its own sites list **info@torneopal.com** (.com) and **info@torneopal.fi**,
+  +358 44 987 7970, "Riihimäki & Helsinki" [T1] [T2].
+- Its privacy statement gives the controller as "Sentinel Software SSW Oy / TorneoPal
+  International, Temppelikatu 8, 11100 Riihimäki". It names **tuki@torneopal.fi** for data
+  checks and deletion requests [T3].
+- No named people, CEO, or sales or partnership contacts appear on Torneopal's own sites.
+  The CEO name (Panu Hiltunen) comes only from business directories [T4].
+
+**Inference (not confirmed)**
+- **Etelä-Karjala belongs to Itäinen alue.** Palloliitto never states this on a page that
+  was found. It follows from three things: the old Kaakkois-Suomi district competition
+  manager (Veijo Vainikka) became Itäinen alue's kilpailupäällikkö in 2020 [P12];
+  Palloliitto's southern-area job ad covers Uusimaa, Kymenlaakso and Päijät-Häme, which
+  leaves out Etelä-Karjala (2019 ad, [P13]); and the Finnish Wikipedia lists Etelä-Karjala under
+  Itäinen. The owner can confirm it from PePo's series in Taso (the `itajp26` competition).
+- **The national owner of the Taso question is the Kilpailutoiminta unit**: the competition
+  director, with the results-service specialist as the day-to-day Taso person. The org
+  chart supports this, but no page calls anyone "Taso product owner".
+- **PalloID and Pelipaikka** most likely belong to Jäsenpalvelut, which handles
+  registrations and passes, together with IT. A PalloID sign-in for third-party apps
+  would also need IT and Torneopal, and Tietosuoja for the terms.
+- The privacy statement's "rajapintojen ... maksullista" wording suggests Palloliitto
+  already expects interface access to be something it agrees on and may charge for. It is
+  not a ban on such access.
+
+**Recommendation**
+
+Make the first contact regional: **Timo Valkeapää**, Itäinen alue's regional competition
+manager, who runs the Taso side of PePo's series. If an introduction is needed, go through
+**Janne Pieviläinen** (regional manager, the only published direct contact). The best route
+is a warm introduction from the PePo / regional people who saw the demo. The ask is short:
+the demo recording, the club-key question, and "who in Kilpailutoiminta owns Taso and its
+interfaces?" Valkeapää can then forward the email to the competition director (P. Soini)
+or the results-service specialist (S. Taurinen), who are his own line management. A
+regional manager's forward carries more weight than a cold email to Helsinki.
+
+The fallback is a direct ticket on tuki.palloliitto.fi, category "Taso" (or "Muut asiat ja
+tietosuoja"), asking for the request to go to the Taso / interface owner in Kilpailutoiminta.
+The data-storage part of the club-key question can go in parallel to
+tietosuoja@palloliitto.fi. Contact Torneopal (info@torneopal.com) only after Palloliitto has
+named a contact person (10.2).
+
+**Sources (10.3)**
+- [P1] Palloliitto: Henkilöstön yhteystiedot (contact search, subject filters), https://www.palloliitto.fi/palloliitto/yhteystiedot/henkilokunnan-yhteystiedot
+- [P2] Palloliitto: organisation chart 12/2025 (PDF), https://www.datocms-assets.com/62562/1764661611-organisaatiokaavio-12-2025.pdf
+- [P3] Palloliitto: organisation chart, updated 1/2025 (PDF), https://www.datocms-assets.com/62562/1738594197-organisaatiokaaviot-paivittyva.pdf
+- [P4] Palloliitto: Alueparlamentit, https://www.palloliitto.fi/alueparlamentit
+- [P5] Palloliitto: Itäisen alueen jalkapallon kilpailutoiminta, toimintaohjeet joukkueille 2026 (PDF), https://www-assets.palloliitto.fi/62562/1771937698-toimintaohjeet-2026-ita.pdf
+- [P6] Palloliitto: Seurojen Ääni, Itä (forum slides incl. staff list) (PDF), https://www-assets.palloliitto.fi/62562/1770654189-seurojen-aani-2026-itainen-alue-perjantai.pdf
+- [P7] Palloliitto tukipalvelu (home, ticket form), https://tuki.palloliitto.fi/fi/support/home
+- [P8] Palloliitto: Tason rajapinta, https://tuki.palloliitto.fi/fi/support/solutions/articles/103000036813-tason-rajapinta
+- [P9] Palloliitto: Henkilörekisterin tietosuojaseloste, https://www.palloliitto.fi/tietosuoja/henkilorekisterin-tietosuojaseloste
+- [P10] Palloliitto: Yhteystiedot, https://www.palloliitto.fi/yhteystiedot
+- [P11] Palloliitto: Ilmoittautumiset jalkapallokaudelle 2025 (four areas), https://www.palloliitto.fi/ajankohtaista/ilmoittautumiset-jalkapallokaudelle-2025-kaynnissa
+- [P12] Palloliitto news archive: Itäisen alueen henkilöstö 1.1.2020 alkaen, https://uutisarkisto.palloliitto.fi/itaisen-alueen-henkilosto-112020-alkaen
+- [P13] Palloliitto news archive: Palloliitto hakee seurakehittäjää eteläiselle alueelle, https://uutisarkisto.palloliitto.fi/palloliitto-hakee-seurakehittajaa-etelaiselle-alueelle
+- Finnish Wikipedia, Suomen Palloliitto (secondary, area membership), https://fi.wikipedia.org/wiki/Suomen_Palloliitto
+- [T1] TorneoPal (international site), https://www.torneopal.com/
+- [T2] TorneoPal (Finnish site, contact), https://www.torneopal.fi/contactus
+- [T3] TorneoPal: Tietosuojaseloste, https://www.torneopal.fi/tietosuojaseloste
+- [T4] Profinder: Sentinel Software SSW Oy (directory, CEO), https://b2b.profinder.fi/haku/sentinel-software-ssw-oy/10289119 ; Vainu, https://search.vainu.com/company/289173/
+
 **Visual:** the architecture map of this target (Finnish, private artifact, shareable by
 the owner): https://claude.ai/artifact/7FWw1rxNK4Er4hZRoi8vNJ
 
