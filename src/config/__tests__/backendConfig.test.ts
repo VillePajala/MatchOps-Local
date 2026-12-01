@@ -749,6 +749,37 @@ describe('backendConfig', () => {
       expect(getBackendMode()).toBe('local');
     });
 
+    /**
+     * The Capacitor Android shell (native/) is the planned Play build: it has
+     * no Digital Goods API but must stay cloud-only exactly like the TWA.
+     * @critical
+     */
+    it('treats the Capacitor Android shell like the Play build (cloud required, no way back)', () => {
+      enableCloudEnv();
+      process.env.NEXT_PUBLIC_INTERNAL_TESTING = 'true';
+      store['matchops_backend_mode'] = 'local';
+      markCloudSwitchFromLocal();
+      const origNav = global.navigator;
+      Object.defineProperty(global, 'navigator', {
+        value: { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 MatchOpsShell/android' },
+        configurable: true,
+      });
+      (window as unknown as { Capacitor?: unknown }).Capacitor = {
+        isNativePlatform: () => true,
+        getPlatform: () => 'android',
+      };
+      try {
+        expect(isCloudRequiredForNewUsers()).toBe(true);
+        expect(getBackendMode()).toBe('cloud');
+        expect(canSwitchToLocalMode()).toBe(false);
+        expect(disableCloudMode()).toMatchObject({ success: false, reason: 'play_store_restricted' });
+        expect(store['matchops_backend_mode']).toBe('cloud');
+      } finally {
+        delete (window as unknown as { Capacitor?: unknown }).Capacitor;
+        Object.defineProperty(global, 'navigator', { value: origNav, configurable: true, writable: true });
+      }
+    });
+
     it('still overrides a stored local mode to cloud in Play', () => {
       enableCloudEnv();
       store['matchops_backend_mode'] = 'local';

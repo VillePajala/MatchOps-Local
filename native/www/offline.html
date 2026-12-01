@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>MatchOps</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; }
+    main { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; padding: 24px; box-sizing: border-box; gap: 12px; }
+    button { font: inherit; padding: 10px 20px; border-radius: 8px; border: 0; background: #facc15; color: #0f172a; }
+    p { margin: 0; }
+  </style>
+</head>
+<body>
+  <!-- Shown by Capacitor (server.errorPath) when the web app cannot be loaded,
+       e.g. the first launch without a connection. -->
+  <main>
+    <p>MatchOps ei saa yhteyttä. Tarkista verkkoyhteys.</p>
+    <p>MatchOps cannot connect. Check your connection.</p>
+    <button type="button" onclick="history.back(); setTimeout(function () { location.reload(); }, 300);">Yritä uudelleen / Retry</button>
+  </main>
+</body>
+</html>

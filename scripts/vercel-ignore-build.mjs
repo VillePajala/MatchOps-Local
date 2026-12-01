@@ -28,6 +28,9 @@ const NOT_APP = [
   /^__mocks__\//,
   /^supabase\//,
   /^site\//,
+  // Capacitor native shells: own package.json, built by a manual workflow,
+  // load the deployed web app from a URL - never part of the web build.
+  /^native\//,
   /^eslint\//,
   /^scripts\/promo-video\//,
   /^scripts\/__tests__\//,
