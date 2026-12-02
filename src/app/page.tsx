@@ -2164,6 +2164,7 @@ export default function Home() {
           <div className="s1-canvas relative flex flex-col min-h-screen min-h-[100dvh] font-ui text-ink overflow-hidden">
             <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
               <h1 className="font-[family-name:var(--font-rajdhani)] text-6xl font-bold tracking-[0.01em] text-action mb-4">MatchOps</h1>
+              <p className="-mt-3 mb-4 font-display text-xl font-bold tracking-[0.04em] text-ink-2">Pallopantterit</p>
               <div className="max-w-sm text-center">
                 <h2 className="font-display text-3xl font-bold text-ink mb-2">
                   {t('page.alreadyOpen', 'Already Open')}
@@ -2204,6 +2205,7 @@ export default function Home() {
             <div className="s1-canvas relative flex flex-col min-h-screen min-h-[100dvh] font-ui text-ink overflow-hidden">
               <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
                 <h1 className="font-[family-name:var(--font-rajdhani)] text-6xl font-bold tracking-[0.01em] text-action mb-4">MatchOps</h1>
+                <p className="-mt-3 mb-4 font-display text-xl font-bold tracking-[0.04em] text-ink-2">Pallopantterit</p>
                 <div className="max-w-sm text-center">
                   <h2 className="font-display text-3xl font-bold text-ink mb-2">
                     {t('page.connectionTimeout', 'Connection Timeout')}
@@ -2270,7 +2272,7 @@ export default function Home() {
                 data-testid="cloud-data-pending"
                 className="fixed inset-x-0 top-[calc(0.75rem+env(safe-area-inset-top,0px))] z-[25] flex justify-center px-4 pointer-events-none"
               >
-                <span className="pointer-events-auto rounded-2xl bg-surface-2 font-ui shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_16px_32px_-8px_rgb(2_6_23/0.9)] pl-4 pr-2 py-2 min-h-12 text-[15px] text-ink flex items-center gap-3">
+                <span className="pointer-events-auto rounded-2xl bg-surface-2 font-ui shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_16px_32px_-8px_rgb(10_5_8/0.9)] pl-4 pr-2 py-2 min-h-12 text-[15px] text-ink flex items-center gap-3">
                   {/* After a few failed tries, say so and offer a manual retry. */}
                   {pendingCloudPull.failures >= 3
                     ? t('page.couldNotCheckCloudData', 'Could not check cloud data. Your data will load automatically.')

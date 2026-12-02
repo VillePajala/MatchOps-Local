@@ -1111,7 +1111,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
               value={filterText}
               onChange={handleFilterChange}
               placeholder={t('common.filterByName', 'Filter By Name')}
-              className={`${inputBaseStyle} min-h-11! py-2! pl-10! text-[15px]! [&:-webkit-autofill]:[-webkit-text-fill-color:white] [&:-webkit-autofill]:[-webkit-box-shadow:0_0_0_1000px_#0f172a_inset]`}
+              className={`${inputBaseStyle} min-h-11! py-2! pl-10! text-[15px]! [&:-webkit-autofill]:[-webkit-text-fill-color:white] [&:-webkit-autofill]:[-webkit-box-shadow:0_0_0_1000px_#140a10_inset]`}
             />
             <HiOutlineMagnifyingGlass aria-hidden="true" className="pointer-events-none absolute left-[26px] top-[calc(50%+3px)] -translate-y-1/2 w-[18px] h-[18px] text-ink-3" />
           </div>
@@ -1556,7 +1556,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
                       aria-label={t('playerStats.selectPlayerLabel', 'Select Player')}
                     />
                     {filteredPlayers.length > 0 && (
-                      <Combobox.Options className="absolute z-20 mt-1.5 w-full max-h-80 overflow-auto rounded-2xl bg-surface-2 py-1 text-[15px] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_16px_32px_-8px_rgb(2_6_23/0.9)] focus:outline-none">
+                      <Combobox.Options className="absolute z-20 mt-1.5 w-full max-h-80 overflow-auto rounded-2xl bg-surface-2 py-1 text-[15px] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_16px_32px_-8px_rgb(10_5_8/0.9)] focus:outline-none">
                         {filteredPlayers.map((p) => (
                           <Combobox.Option
                             key={p.id}

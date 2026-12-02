@@ -3210,6 +3210,7 @@ export type TranslationKey =
   | 'spokenReport.textLabel'
   | 'spokenReport.title'
   | 'spokenReport.transcribing'
+  | 'startScreen.clubSubtitle'
   | 'startScreen.actualDrive'
   | 'startScreen.addExternalGame'
   | 'startScreen.appSettings'

@@ -17,9 +17,9 @@ describe('fairness colour ramp', () => {
   it('returns null hue and neutral colours when there is no signal', () => {
     expect(fairnessHue(null)).toBeNull();
     expect(fairnessHue(NaN)).toBeNull();
-    expect(fairnessFill(null)).toBe('#334155');
-    expect(fairnessText(null)).toBe('#94a3b8');
-    expect(fairnessCell(null)).toBe('#334155');
+    expect(fairnessFill(null)).toBe('#44303b');
+    expect(fairnessText(null)).toBe('#b597a8');
+    expect(fairnessCell(null)).toBe('#44303b');
   });
 
   it('uses ONE muted colour for the pitch, the totals chips and the balance stripe', () => {

@@ -20,7 +20,7 @@ const CustomTooltip: React.FC<TooltipProps<number, string> & { label: string }> 
     return (
       <div className="bg-slate-700 text-white p-2 rounded-md border border-slate-600 shadow-lg text-xs">
         <p className="font-bold">{formatAppDate(d.date)}</p>
-        <p style={{ color: '#facc15' }}>{`${label}: ${d.value}`}</p>
+        <p style={{ color: '#ff33b8' }}>{`${label}: ${d.value}`}</p>
       </div>
     );
   }
@@ -42,7 +42,7 @@ const MetricAreaChart: React.FC<MetricAreaChartProps> = ({ data, label }) => {
         <ComposedChart data={chartData} margin={{ top: 10, right: 20, left: -10, bottom: 0 }}>
           <CartesianGrid stroke="#4b5563" strokeDasharray="3 3" vertical={false} />
           <YAxis
-            tick={{ fill: '#94a3b8', fontSize: 12 }}
+            tick={{ fill: '#b597a8', fontSize: 12 }}
             axisLine={false}
             tickLine={false}
             domain={[0, maxVal]}
@@ -50,8 +50,8 @@ const MetricAreaChart: React.FC<MetricAreaChartProps> = ({ data, label }) => {
           />
           <Tooltip content={<CustomTooltip label={label} />} wrapperStyle={{ backgroundColor: 'transparent', border: 'none', boxShadow: 'none' }} />
           <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-          <ReferenceLine y={average} stroke="#94a3b8" strokeDasharray="4 4" />
-          <Area type="monotone" dataKey="value" fill="#facc15" stroke="#facc15" name={label} fillOpacity={0.2} dot={<CustomizedDot />} activeDot={false} />
+          <ReferenceLine y={average} stroke="#b597a8" strokeDasharray="4 4" />
+          <Area type="monotone" dataKey="value" fill="#ff33b8" stroke="#ff33b8" name={label} fillOpacity={0.2} dot={<CustomizedDot />} activeDot={false} />
         </ComposedChart>
       </ResponsiveContainer>
     </div>

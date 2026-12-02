@@ -92,6 +92,7 @@ export default function WelcomeScreen({
             <h1 className="mb-3 font-[family-name:var(--font-rajdhani)] font-bold leading-none tracking-[0.01em] text-action text-[clamp(2.5rem,11vw,3.25rem)]">
               MatchOps
             </h1>
+            <p className="-mt-1 mb-3 font-display text-xl font-bold tracking-[0.04em] text-ink-2">Pallopantterit</p>
 
             {/* Welcome message */}
             <p className={`${titleStyle} mb-2`}>

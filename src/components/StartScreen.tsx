@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useMemo, useState } from 'react';
+import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
 import { useAppLanguage } from '@/hooks/useAppLanguage';
 // Note: Do NOT import updateAppSettings here. StartScreen is for local mode,
@@ -502,9 +503,18 @@ const StartScreen: React.FC<StartScreenProps> = ({
               <HomeIcon name="back" className="h-5 w-5" strokeWidth={2} />
             </button>
           )}
-          <h1 className="truncate font-[family-name:var(--font-rajdhani)] text-[28px] font-bold leading-none tracking-[0.01em] text-action">
-            MatchOps
-          </h1>
+          {/* Pallopantterit club preview: the club crest
+              (public/club/pallopantterit-logo.png, from pallopantterit.fi) and
+              the MatchOps wordmark with the club subtitle. */}
+          <Image src="/club/pallopantterit-logo.png" alt="" width={42} height={42} unoptimized draggable={false} className="h-[42px] w-[42px] flex-shrink-0 select-none object-contain" />
+          <div className="min-w-0">
+            <h1 className="whitespace-nowrap font-display text-[25px] font-bold leading-none tracking-[0.01em] text-action">
+              MatchOps
+            </h1>
+            <p className="mt-0.5 line-clamp-2 text-[12px] leading-[1.2] text-ink-2">
+              {t('startScreen.clubSubtitle', 'For Pallopantterit teams')}
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-shrink-0 items-center gap-2">

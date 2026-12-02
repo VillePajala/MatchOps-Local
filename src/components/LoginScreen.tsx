@@ -154,6 +154,7 @@ export default function LoginScreen({ onBack, onUseLocalMode, allowRegistration 
               <p className="font-[family-name:var(--font-rajdhani)] font-bold leading-none tracking-[0.01em] text-action text-[clamp(2rem,9vw,2.5rem)]">
                 MatchOps
               </p>
+              <p className="mt-1 font-display text-lg font-bold tracking-[0.04em] text-ink-2">Pallopantterit</p>
               <h1 className="mt-3 font-display font-bold tracking-[0.01em] text-ink text-[clamp(1.75rem,8.5vw,2.25rem)] leading-tight">
                 {t('auth.introHeadline', 'Plan, rotate, record.')}
               </h1>

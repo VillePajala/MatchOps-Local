@@ -1328,6 +1328,7 @@
     "personnelEmpty": "No personnel assigned."
   },
   "startScreen": {
+    "clubSubtitle": "For Pallopantterit teams",
     "tagline": "Plan · Track · Discover",
     "taglinePlan": "Plan",
     "taglineTrack": "Track",
@@ -2341,7 +2342,7 @@
     "dismissButton": "Dismiss"
   },
   "installPrompt": {
-    "message": "Install MatchOps Local for a faster, offline experience!",
+    "message": "Install MatchOps Pallopantterit for a faster, offline experience!",
     "installButton": "Install",
     "dismissButton": "Not now"
   },

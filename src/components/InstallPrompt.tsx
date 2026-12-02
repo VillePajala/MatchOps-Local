@@ -147,7 +147,7 @@ const InstallPrompt: React.FC = () => {
       <div className={styles.logoContainer}>
         <Image
           src="/logos/app-logo-yellow.png"
-          alt="MatchOps Local"
+          alt="MatchOps Pallopantterit"
           width={200}
           height={200}
           priority={true}

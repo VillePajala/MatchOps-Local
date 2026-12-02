@@ -42,7 +42,7 @@ const CloudInvitationBanner: React.FC<CloudInvitationBannerProps> = ({ onMoveToC
         role="region"
         aria-label={t("cloudInvite.title", "Move your data to the cloud")}
         data-testid="cloud-invitation"
-        className="pointer-events-auto w-full max-w-md rounded-2xl bg-surface-2 font-ui p-4 flex flex-col gap-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_16px_32px_-8px_rgb(2_6_23/0.9)]"
+        className="pointer-events-auto w-full max-w-md rounded-2xl bg-surface-2 font-ui p-4 flex flex-col gap-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_16px_32px_-8px_rgb(10_5_8/0.9)]"
       >
         <span className="text-[15px] font-semibold leading-snug text-ink">
           {t("cloudInvite.title", "Move your data to the cloud")}

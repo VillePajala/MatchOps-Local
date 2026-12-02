@@ -72,13 +72,13 @@ describe('PlayerBar', () => {
   it('indicates goalies correctly', () => {
     render(<PlayerBar {...defaultProps} />);
     
-    // The goalie (Jane) is the inverse of the field discs: a navy fill
-    // (gradient) inside a white ring - not the default white disc.
+    // Pallopantterit preview: the goalie (Jane) is club pink (gradient)
+    // inside a white ring - not the default black disc.
     const janeDisk = screen.getByText('Jane').closest('div');
     expect(janeDisk).toBeInTheDocument();
     const janeStyle = janeDisk!.getAttribute('style') ?? '';
-    expect(janeStyle).toMatch(/linear-gradient/);
-    expect(janeStyle).toMatch(/#0f172a|rgb\(15, 23, 42\)/i);
+    expect(janeStyle).toMatch(/radial-gradient/);
+    expect(janeStyle).toMatch(/#ff00a8|rgb\(255, 0, 168\)/i);
     expect(janeStyle).toMatch(/inset 0 0 0 2px (#ffffff|rgb\(255, 255, 255\))/i);
 
     // Optionally, check a non-goalie's color
@@ -112,7 +112,7 @@ describe('PlayerBar', () => {
 
       const onPitch = disc('Onni');
       expect(onPitch).not.toHaveAttribute('data-bench');
-      expect(onPitch.getAttribute('style') ?? '').toMatch(/linear-gradient/);
+      expect(onPitch.getAttribute('style') ?? '').toMatch(/radial-gradient/);
 
       const bench = disc('Roope');
       expect(bench).toHaveAttribute('data-bench', 'true');
@@ -139,7 +139,7 @@ describe('PlayerBar', () => {
       renderSquad();
       const gk = disc('Jasper');
       const style = gk.getAttribute('style') ?? '';
-      expect(style).toMatch(/linear-gradient/);
+      expect(style).toMatch(/radial-gradient/);
       expect(style).toMatch(/inset 0 0 0 2px (#ffffff|rgb\(255, 255, 255\))/i);
     });
 

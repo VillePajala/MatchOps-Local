@@ -152,7 +152,7 @@ const PlanChainExpanded: React.FC<PlanChainExpandedProps> = ({
       <div
         ref={backdropRef}
         className="absolute inset-0 z-20"
-        style={dimField ? { backgroundColor: 'rgb(2 6 23 / 0.55)' } : undefined}
+        style={dimField ? { backgroundColor: 'rgb(10 5 8 / 0.55)' } : undefined}
         onClick={(e) => {
           e.stopPropagation();
           onClose();
