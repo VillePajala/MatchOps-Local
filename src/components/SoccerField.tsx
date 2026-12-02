@@ -433,16 +433,19 @@ function roundedRectPath(
 const DISC_ACTION = '#ff00a8';
 /**
  * Pallopantterit club preview: field discs are pink with a white ring and a
- * near-black name, the keeper black inside a pink ring with a white name,
- * position chips black with pink text.
+ * white name, the keeper black inside a pink ring with a white name, position
+ * chips black with pink text.
  */
 const DISC_BLACK = '#121212';
 const DISC_BLACK_HI = '#3a3a3a';
 const DISC_BLACK_LO = '#000000';
 const DISC_PINK_HI = '#ff5cc6';
 const DISC_PINK_LO = '#d6008d';
-/** Text on Pallopantterit pink (5.6:1, passes WCAG AA; white is 3.6:1 and does not). */
-const ON_PINK = '#14000c';
+/**
+ * Text on Pallopantterit pink: white, by the owner's choice. White on #ff00a8
+ * is only 3.6:1, so `paintDiscName` lays a soft dark shadow under every name.
+ */
+const ON_PINK = '#ffffff';
 function blackFill(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): CanvasGradient {
   const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.44, r * 0.1, x, y, r * 1.05);
   g.addColorStop(0, DISC_BLACK_HI);
@@ -581,8 +584,7 @@ function paintPlayerDisc(
   }
   ctx.stroke();
 
-  if (isGoalie) return '#ffffff';
-  return custom ? '#ffffff' : ON_PINK;
+  return isGoalie || custom ? '#ffffff' : ON_PINK;
 }
 
 /**
@@ -617,6 +619,11 @@ function paintDiscName(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = fill;
+  // Pallopantterit preview: a soft dark shadow keeps the white name readable
+  // on the pink disc (white on #ff00a8 is 3.6:1).
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+  ctx.shadowBlur = 2 * scale;
+  ctx.shadowOffsetY = 1 * scale;
   ctx.fillText(text, x, y + 0.5 * scale);
   ctx.restore();
 }

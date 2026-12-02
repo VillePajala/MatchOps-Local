@@ -585,10 +585,17 @@ export default function PlaybookPitch({
                       textAnchor="middle"
                       dominantBaseline="central"
                       y={0.5}
-                      fill={keeper ? '#fff' : '#14000c'}
+                      fill="#fff"
+                      // Pallopantterit preview: white names; on the pink disc a
+                      // thin dark edge under the fill keeps them readable
+                      // (white on #ff00a8 is 3.6:1).
+                      stroke={keeper ? undefined : 'rgba(0, 0, 0, 0.4)'}
+                      strokeWidth={keeper ? undefined : Math.max(0.5, discFontSize(label.name, r) * 0.1)}
+                      strokeLinejoin="round"
                       textRendering="geometricPrecision"
                       style={{
                         font: `700 ${discFontSize(label.name, r).toFixed(1)}px var(--font-barlow-condensed), 'Barlow Condensed', 'Arial Narrow', sans-serif`,
+                        paintOrder: 'stroke',
                       }}
                     >
                       {label.name}

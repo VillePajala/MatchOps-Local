@@ -120,8 +120,8 @@ const PlayerDisk: React.FC<PlayerDiskProps> = React.memo(({
   // A bench player is drawn hollow. The keeper keeps the keeper's look wherever
   // they are; a coach-chosen colour carries over into the hollow disc's ring.
   const isHollow = onBench && !isGoalie;
-  // Pallopantterit club preview: pink discs with a white ring and a near-black
-  // name, the keeper black inside a pink ring (same as the pitch).
+  // Pallopantterit club preview: pink discs with a white ring and a white name,
+  // the keeper black inside a pink ring (same as the pitch).
   const fill = isGoalie
     ? 'radial-gradient(circle at 35% 28%, #3a3a3a, #121212 55%, #000000)'
     : isHollow
@@ -129,7 +129,9 @@ const PlayerDisk: React.FC<PlayerDiskProps> = React.memo(({
       : hasCustomColor
         ? color
         : 'radial-gradient(circle at 35% 28%, #ff5cc6, #ff00a8 55%, #d6008d)';
-  const nameColorClass = isHollow ? 'text-[#e5e9f0]' : isGoalie || hasCustomColor ? 'text-white' : 'text-[#14000c]';
+  const nameColorClass = isHollow ? 'text-[#e5e9f0]' : 'text-white';
+  // White on #ff00a8 is only 3.6:1: a soft dark shadow keeps the name readable.
+  const nameShadowClass = isHollow || isGoalie || hasCustomColor ? '' : '[text-shadow:0_1px_2px_rgb(0_0_0/0.55)]';
   // The disc's own ring (inset): the keeper's pink ring, the pink disc's
   // white ring, the hollow disc's light (or kit-coloured) ring.
   const innerRing = isGoalie
@@ -181,7 +183,7 @@ const PlayerDisk: React.FC<PlayerDiskProps> = React.memo(({
 
       {/* Always render the name span */}
       <span
-        className={`font-display font-bold ${nameSizeClass} tracking-[0.02em] ${nameColorClass} break-words text-center leading-none max-w-full px-1`}
+        className={`font-display font-bold ${nameSizeClass} tracking-[0.02em] ${nameColorClass} ${nameShadowClass} break-words text-center leading-none max-w-full px-1`}
       >
         {displayName} {/* Always display nickname or full name */}
       </span>
