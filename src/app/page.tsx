@@ -2272,7 +2272,7 @@ export default function Home() {
                 data-testid="cloud-data-pending"
                 className="fixed inset-x-0 top-[calc(0.75rem+env(safe-area-inset-top,0px))] z-[25] flex justify-center px-4 pointer-events-none"
               >
-                <span className="pointer-events-auto rounded-2xl bg-surface-2 font-ui shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_16px_32px_-8px_rgb(10_5_8/0.9)] pl-4 pr-2 py-2 min-h-12 text-[15px] text-ink flex items-center gap-3">
+                <span className="pointer-events-auto rounded-2xl bg-surface-2 font-ui shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_16px_32px_-8px_rgb(7_7_8/0.9)] pl-4 pr-2 py-2 min-h-12 text-[15px] text-ink flex items-center gap-3">
                   {/* After a few failed tries, say so and offer a manual retry. */}
                   {pendingCloudPull.failures >= 3
                     ? t('page.couldNotCheckCloudData', 'Could not check cloud data. Your data will load automatically.')

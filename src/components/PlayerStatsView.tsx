@@ -229,7 +229,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
   const handleExportReport = useCallback(async () => {
     if (!player || !playerDevelopment) return;
     const hexFor: Record<TrendDirection, string> = {
-      rising: '#34d399', slipping: '#f87171', steady: '#b597a8', insufficient: '#876878',
+      rising: '#34d399', slipping: '#f87171', steady: '#a1a1aa', insufficient: '#71717a',
     };
     const toItem = (m: string) => {
       const dir = playerDevelopment.metrics[m].direction;

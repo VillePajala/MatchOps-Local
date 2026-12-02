@@ -11,7 +11,7 @@ const baseData = (overrides: Partial<DevelopmentCardData> = {}): DevelopmentCard
     { label: 'Teamwork', current: 8, baseline: 6 },
   ],
   strengths: [{ label: 'Teamwork', arrow: '↑', color: '#34d399' }],
-  focus: [{ label: 'Scanning', arrow: '→', color: '#b597a8' }],
+  focus: [{ label: 'Scanning', arrow: '→', color: '#a1a1aa' }],
   labels: { title: 'Development report', now: 'Now', baseline: 'Season start', strengths: 'Strengths', focus: 'Focus areas' },
   ...overrides,
 });

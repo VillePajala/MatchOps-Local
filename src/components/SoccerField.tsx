@@ -326,7 +326,7 @@ function paintEmptyRailSlot(
   ctx.save();
   ctx.beginPath();
   ctx.arc(spot.x, spot.y, spot.r, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(20, 10, 16, 0.14)';
+  ctx.fillStyle = 'rgba(12, 12, 14, 0.14)';
   ctx.fill();
   ctx.setLineDash([4 * scale, 3.5 * scale]);
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
@@ -429,18 +429,19 @@ function roundedRectPath(
 // can never drift from the screen.
 // ---------------------------------------------------------------------------
 
-/** Pallopantterit pink (#ff00a8, from the crest): rings, keeper, chips. */
+/** Pallopantterit pink (#ff00a8, from the crest): discs, keeper ring, chip text. */
 const DISC_ACTION = '#ff00a8';
 /**
- * Pallopantterit club preview: field discs are black with a pink ring, the
- * keeper pink inside a white ring, position chips pink.
+ * Pallopantterit club preview: field discs are pink with a white ring and a
+ * near-black name, the keeper black inside a pink ring with a white name,
+ * position chips black with pink text.
  */
 const DISC_BLACK = '#121212';
 const DISC_BLACK_HI = '#3a3a3a';
 const DISC_BLACK_LO = '#000000';
 const DISC_PINK_HI = '#ff5cc6';
 const DISC_PINK_LO = '#d6008d';
-/** Text on Pallopantterit pink (passes WCAG AA; white does not). */
+/** Text on Pallopantterit pink (5.6:1, passes WCAG AA; white is 3.6:1 and does not). */
 const ON_PINK = '#14000c';
 function blackFill(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): CanvasGradient {
   const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.44, r * 0.1, x, y, r * 1.05);
@@ -539,15 +540,15 @@ function paintPlayerDisc(
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   if (isGoalie) {
-    ctx.fillStyle = pinkFill(ctx, x, y, r);
+    ctx.fillStyle = blackFill(ctx, x, y, r);
   } else if (custom) {
     let base = tinycolor(color);
     if (sideline) base = base.desaturate(SIDELINE_DESATURATION_PERCENT);
     ctx.fillStyle = base.toString();
   } else if (restingWhite) {
-    ctx.fillStyle = 'rgba(18, 18, 18, 0.82)';
+    ctx.fillStyle = 'rgba(255, 0, 168, 0.82)';
   } else {
-    ctx.fillStyle = blackFill(ctx, x, y, r);
+    ctx.fillStyle = pinkFill(ctx, x, y, r);
     if (sideline) ctx.globalAlpha = 0.84;
   }
   ctx.fill();
@@ -564,23 +565,24 @@ function paintPlayerDisc(
 
   ctx.beginPath();
   if (isGoalie) {
-    // The keeper: Pallopantterit pink inside a white ring.
+    // The keeper: black inside a Pallopantterit pink ring.
     ctx.arc(x, y, r - 1.25 * scale, 0, Math.PI * 2);
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = DISC_ACTION;
     ctx.lineWidth = 2.5 * scale;
   } else if (custom) {
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
     ctx.lineWidth = 1.5 * scale;
   } else {
-    // A pink ring: the club's black-and-pink disc.
+    // A white ring: the club's pink disc.
     ctx.arc(x, y, r - 1.25 * scale, 0, Math.PI * 2);
-    ctx.strokeStyle = DISC_ACTION;
+    ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2.5 * scale;
   }
   ctx.stroke();
 
-  return isGoalie ? ON_PINK : '#ffffff';
+  if (isGoalie) return '#ffffff';
+  return custom ? '#ffffff' : ON_PINK;
 }
 
 /**
@@ -641,13 +643,14 @@ function paintPositionChip(
   const h = (fontSize + 6) * scale;
   const cx = anchor === 'right' ? x - w / 2 : x;
   roundedRectPath(ctx, cx - w / 2, y - h / 2, w, h, h / 2);
-  ctx.fillStyle = DISC_ACTION;
+  ctx.fillStyle = DISC_BLACK;
   ctx.fill();
-  // A dark edge, so the pill still separates from the pink keeper disc.
+  // A light edge, so the pill still separates from the black keeper disc.
   ctx.lineWidth = 1 * scale;
-  ctx.strokeStyle = 'rgba(20, 0, 12, 0.45)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
   ctx.stroke();
-  ctx.fillStyle = ON_PINK;
+  // Pink on near-black: 5.2:1, passes WCAG AA.
+  ctx.fillStyle = DISC_ACTION;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, cx, y + 0.5 * scale);
@@ -674,11 +677,11 @@ function paintTacticalDisc(
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   if (type === 'home') {
-    ctx.fillStyle = blackFill(ctx, x, y, r);
+    ctx.fillStyle = pinkFill(ctx, x, y, r);
   } else if (type === 'opponent') {
     ctx.fillStyle = '#DC2626'; // Red
   } else if (type === 'goalie') {
-    ctx.fillStyle = pinkFill(ctx, x, y, r);
+    ctx.fillStyle = blackFill(ctx, x, y, r);
   }
   ctx.fill();
   ctx.restore();
@@ -686,11 +689,11 @@ function paintTacticalDisc(
   ctx.beginPath();
   if (type === 'home') {
     ctx.arc(x, y, r - 1 * scale, 0, Math.PI * 2);
-    ctx.strokeStyle = DISC_ACTION;
+    ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2 * scale;
   } else if (type === 'goalie') {
     ctx.arc(x, y, r - 1 * scale, 0, Math.PI * 2);
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = DISC_ACTION;
     ctx.lineWidth = 2 * scale;
   } else {
     ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -846,7 +849,7 @@ function drawPlannedChains(
     ctx.shadowBlur = 6;
     ctx.shadowOffsetY = 2;
     roundedRectPath(ctx, x, y, pillW, pillH, 6);
-    ctx.fillStyle = settled ? 'rgba(20, 10, 16, 0.62)' : 'rgba(20, 10, 16, 0.88)';
+    ctx.fillStyle = settled ? 'rgba(12, 12, 14, 0.62)' : 'rgba(12, 12, 14, 0.88)';
     ctx.fill();
     ctx.restore();
 
@@ -854,7 +857,7 @@ function drawPlannedChains(
     if (!settled) {
       roundedRectPath(ctx, x, y, pillW, pillH, 6);
       ctx.lineWidth = 1;
-      ctx.strokeStyle = 'rgba(181, 151, 168, 0.4)';
+      ctx.strokeStyle = 'rgba(161, 161, 170, 0.4)';
       ctx.stroke();
     }
 
@@ -863,14 +866,14 @@ function drawPlannedChains(
     const headY = y + CHAIN_PAD + CHAIN_ROW_H / 2;
     ctx.textAlign = 'left';
     ctx.font = `700 12px ${chipFontFamily()}`;
-    ctx.fillStyle = settled ? 'rgba(181, 151, 168, 0.65)' : 'rgba(181, 151, 168, 0.95)';
+    ctx.fillStyle = settled ? 'rgba(161, 161, 170, 0.65)' : 'rgba(161, 161, 170, 0.95)';
     ctx.fillText(chain.positionLabel, x + CHAIN_PAD, headY);
     ctx.font = `700 14px ${discFontFamily()}`;
     ctx.fillStyle = chain.starterName
       ? settled
         ? 'rgba(255, 255, 255, 0.72)'
         : '#FFFFFF'
-      : 'rgba(181, 151, 168, 0.6)';
+      : 'rgba(161, 161, 170, 0.6)';
     ctx.fillText(chain.starterName ?? '-', x + CHAIN_PAD + tagW + 6, headY);
 
     if (settled) {
@@ -883,7 +886,7 @@ function drawPlannedChains(
     ctx.moveTo(x + CHAIN_PAD, divY);
     ctx.lineTo(x + pillW - CHAIN_PAD, divY);
     ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(181, 151, 168, 0.25)';
+    ctx.strokeStyle = 'rgba(161, 161, 170, 0.25)';
     ctx.stroke();
 
     shown.forEach((entry, i) => {
@@ -915,7 +918,7 @@ function drawPlannedChains(
       ctx.fillText(`${entry.minute}'`, ex + gutter - 6, ey);
       ctx.textAlign = 'left';
       ctx.font = `500 12px ${chipFontFamily()}`;
-      ctx.fillStyle = 'rgba(239, 226, 234, 0.92)';
+      ctx.fillStyle = 'rgba(228, 228, 231, 0.92)';
       ctx.fillText(entry.name, ex + gutter, ey);
     });
 
@@ -1846,8 +1849,8 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
         context.arc(spot.x, spot.y, spot.r + 4, 0, Math.PI * 2);
         context.shadowColor = 'rgba(255, 0, 168, 0.6)';
         context.shadowBlur = 8;
-        // Pallopantterit preview: every disc already has a pink ring, so the
-        // selection ring is white with a pink glow.
+        // Pallopantterit preview: a white ring with a pink glow, clear of the
+        // disc's own ring.
         context.strokeStyle = '#ffffff';
         context.lineWidth = 3;
         context.stroke();

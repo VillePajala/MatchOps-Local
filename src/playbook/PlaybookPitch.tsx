@@ -27,7 +27,7 @@ import { bendControl, easeStandard, quadPoint, type StepMotion } from './motion'
 /** Width : length of the board (the concept's 68 x 100 grid). */
 export const PITCH_ASPECT = PITCH_WIDTH / PITCH_LENGTH;
 
-const NAVY = '#140a10';
+const NAVY = '#0c0c0e';
 const AMBER = '#ff00a8';
 const RUN_AMBER = '#ff80d0';
 const PRESS_RED = '#ff8a80';
@@ -260,7 +260,7 @@ function Zone({
           dominantBaseline="middle"
           fill="#ffe2a8"
           style={{ font: `700 ${Math.max(11, unit * 2)}px var(--font-inter), Inter, sans-serif`, paintOrder: 'stroke' }}
-          stroke="rgba(20, 10, 16,0.6)"
+          stroke="rgba(12, 12, 14,0.6)"
           strokeWidth={3}
         >
           {zone.label}
@@ -480,7 +480,7 @@ export default function PlaybookPitch({
                 <path
                   d={g.d}
                   fill="none"
-                  stroke="rgba(20, 10, 16,0.28)"
+                  stroke="rgba(12, 12, 14,0.28)"
                   strokeWidth={sw + 2}
                   strokeDasharray={style.dash ? style.dash.split(' ').map((v) => Number(v) * sw).join(' ') : undefined}
                   strokeLinecap="round"
@@ -502,7 +502,7 @@ export default function PlaybookPitch({
                   className={still ? undefined : 'pt-head'}
                   d={headPath(g.end, g.dir, head)}
                   fill={style.color}
-                  stroke="rgba(20, 10, 16,0.25)"
+                  stroke="rgba(12, 12, 14,0.25)"
                   strokeWidth={1}
                   strokeLinejoin="round"
                 />
@@ -576,16 +576,16 @@ export default function PlaybookPitch({
                   {!still && <circle r={r} cy={r * 0.12} fill="rgba(0,0,0,0.35)" style={{ filter: 'blur(3px)' }} />}
                   <circle r={r} fill={keeper ? keeperFill : whiteFill} />
                   {keeper ? (
-                    <circle r={Math.max(r - 1, r * 0.85)} fill="none" stroke="#fff" strokeWidth={still ? Math.max(0.8, r * 0.14) : 2.5} />
+                    <circle r={Math.max(r - 1, r * 0.85)} fill="none" stroke={AMBER} strokeWidth={still ? Math.max(0.8, r * 0.14) : 2.5} />
                   ) : (
-                    <circle r={r - 0.75} fill="none" stroke={AMBER} strokeWidth={still ? Math.max(0.6, r * 0.12) : 2} />
+                    <circle r={r - 0.75} fill="none" stroke="#fff" strokeWidth={still ? Math.max(0.6, r * 0.12) : 2} />
                   )}
                   {label?.name && (
                     <text
                       textAnchor="middle"
                       dominantBaseline="central"
                       y={0.5}
-                      fill={keeper ? '#14000c' : '#fff'}
+                      fill={keeper ? '#fff' : '#14000c'}
                       textRendering="geometricPrecision"
                       style={{
                         font: `700 ${discFontSize(label.name, r).toFixed(1)}px var(--font-barlow-condensed), 'Barlow Condensed', 'Arial Narrow', sans-serif`,
@@ -596,7 +596,7 @@ export default function PlaybookPitch({
                   )}
                 </>
               ) : (
-                <circle r={rOpp} fill="rgba(20, 10, 16,0.28)" stroke={OPP_RED} strokeWidth={still ? Math.max(1, rOpp * 0.22) : Math.max(2.5, rOpp * 0.16)} />
+                <circle r={rOpp} fill="rgba(12, 12, 14,0.28)" stroke={OPP_RED} strokeWidth={still ? Math.max(1, rOpp * 0.22) : Math.max(2.5, rOpp * 0.16)} />
               )}
               {tappable && <circle r={r + 4} fill="transparent" />}
             </g>
@@ -615,16 +615,16 @@ export default function PlaybookPitch({
         })()}
 
         <defs>
-          {/* Pallopantterit club preview: black discs with a pink ring, the keeper pink. */}
+          {/* Pallopantterit club preview: pink discs with a white ring, the keeper black in a pink ring. */}
           <radialGradient id={`pt-white-${uid}`} cx="0.35" cy="0.28" r="0.75">
-            <stop offset="0" stopColor="#3a3a3a" />
-            <stop offset="0.55" stopColor="#121212" />
-            <stop offset="1" stopColor="#000000" />
-          </radialGradient>
-          <radialGradient id={`pt-keeper-${uid}`} cx="0.35" cy="0.28" r="0.75">
             <stop offset="0" stopColor="#ff5cc6" />
             <stop offset="0.55" stopColor="#ff00a8" />
             <stop offset="1" stopColor="#d6008d" />
+          </radialGradient>
+          <radialGradient id={`pt-keeper-${uid}`} cx="0.35" cy="0.28" r="0.75">
+            <stop offset="0" stopColor="#3a3a3a" />
+            <stop offset="0.55" stopColor="#121212" />
+            <stop offset="1" stopColor="#000000" />
           </radialGradient>
         </defs>
       </svg>

@@ -18,13 +18,13 @@
  *   win/loss/draw - result colours (badges, scores)
  */
 @theme {
-  --color-carbon: #140a10;   /* = the body/edge canvas (slate-900), so the app's edges and the home screen are one surface */
-  --color-surface: #201119;
-  --color-surface-2: #2c1824;   /* slate-800, as the popups */
+  --color-carbon: #0c0c0e;   /* = the body/edge canvas (slate-900), so the app's edges and the home screen are one surface */
+  --color-surface: #17171b;
+  --color-surface-2: #1f1f24;   /* slate-800, as the popups */
   --color-hairline: rgb(255 255 255 / 0.07);
   --color-ink: #ffffff;
-  --color-ink-2: #e6d5df;
-  --color-ink-3: #b597a8;
+  --color-ink-2: #d4d4d8;
+  --color-ink-3: #a1a1aa;
   --color-action: #ff00a8;
   --color-action-hot: #f0009e;
   --color-on-action: #14000c;
@@ -33,20 +33,20 @@
   --color-draw: #d5d9e0;
 
   /* Pallopantterit club preview: Tailwind's slate (the app's navy greys) and
-     amber (its accent) re-tinted to a warm near-black and Pallopantterit pink
+     amber (its accent) re-tinted to a neutral near-black (no warm or violet tint) and Pallopantterit pink
      (#ff00a8, sampled from the club crest), so every slate-* and amber-*
      utility follows the club colours without touching components. */
-  --color-slate-50: #fcf7fa;
-  --color-slate-100: #f7eef3;
-  --color-slate-200: #efe2ea;
-  --color-slate-300: #e6d5df;
-  --color-slate-400: #b597a8;
-  --color-slate-500: #876878;
-  --color-slate-600: #5e4552;
-  --color-slate-700: #44303b;
-  --color-slate-800: #2c1824;
-  --color-slate-900: #140a10;
-  --color-slate-950: #0a0508;
+  --color-slate-50: #fafafa;
+  --color-slate-100: #f4f4f5;
+  --color-slate-200: #e4e4e7;
+  --color-slate-300: #d4d4d8;
+  --color-slate-400: #a1a1aa;
+  --color-slate-500: #71717a;
+  --color-slate-600: #52525b;
+  --color-slate-700: #34343b;
+  --color-slate-800: #1f1f24;
+  --color-slate-900: #0c0c0e;
+  --color-slate-950: #070708;
   --color-amber-50: #fff0f9;
   --color-amber-100: #ffd6ef;
   --color-amber-200: #ffaddf;
@@ -84,14 +84,17 @@
      triplet so the win state can swap the light without restating the card. */
   .s1-hero {
     --s1-glow: 255, 0, 168;
+    /* Pallopantterit preview: the pink glow kept faint, so the card stays a
+       neutral charcoal (a strong pink wash reads violet on near-black). */
+    --s1-glow-a: 0.16;
     position: relative;
     isolation: isolate;
     overflow: hidden;
     border-radius: 28px;
     background:
-      radial-gradient(72% 56% at 96% -6%, rgba(var(--s1-glow), 0.30) 0%, rgba(var(--s1-glow), 0.10) 45%, rgba(var(--s1-glow), 0) 72%),
-      linear-gradient(168deg, #2a1520 0%, #20101a 52%, #180c13 100%);
-    box-shadow: 0 28px 44px -24px rgb(10 5 8 / 0.9), 0 10px 18px -10px rgb(10 5 8 / 0.65);
+      radial-gradient(72% 56% at 96% -6%, rgba(var(--s1-glow), var(--s1-glow-a)) 0%, rgba(var(--s1-glow), calc(var(--s1-glow-a) / 3)) 45%, rgba(var(--s1-glow), 0) 72%),
+      linear-gradient(168deg, #1f1f24 0%, #17171b 52%, #111114 100%);
+    box-shadow: 0 28px 44px -24px rgb(7 7 8 / 0.9), 0 10px 18px -10px rgb(7 7 8 / 0.65);
   }
   .s1-hero::before {
     content: "";
@@ -116,15 +119,15 @@
     -webkit-mask-composite: xor;
     mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   }
-  .s1-hero-win { --s1-glow: 63, 224, 140; }
-  .s1-hero-loss { --s1-glow: 255, 107, 107; }
-  .s1-hero-quiet { --s1-glow: 150, 156, 169; }
+  .s1-hero-win { --s1-glow-a: 0.30; --s1-glow: 63, 224, 140; }
+  .s1-hero-loss { --s1-glow-a: 0.30; --s1-glow: 255, 107, 107; }
+  .s1-hero-quiet { --s1-glow-a: 0.30; --s1-glow: 150, 156, 169; }
 
   /* Lists and grouped rows: a solid surface with a top highlight. */
   .s1-list {
     border-radius: 22px;
-    background: linear-gradient(180deg, #22111b, #1b0e16);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 16px 26px -18px rgb(10 5 8 / 0.85);
+    background: linear-gradient(180deg, #19191d, #141417);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 16px 26px -18px rgb(7 7 8 / 0.85);
   }
 
   /* Raised round controls: icon buttons, the language segment. */
@@ -133,8 +136,8 @@
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), inset 0 0 0 1px rgb(255 255 255 / 0.04);
   }
   .s1-seg-on {
-    background: linear-gradient(180deg, #3a2030, var(--color-surface-2));
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 2px 6px -2px rgb(10 5 8 / 0.75);
+    background: linear-gradient(180deg, #2c2c33, var(--color-surface-2));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 2px 6px -2px rgb(7 7 8 / 0.75);
   }
 
   /* The primary action: amber to orange, bevelled, a warm glow under it. */
@@ -168,7 +171,7 @@
 
   /* The big italic numerals: white kick-off, result-coloured score. */
   .s1-numeral {
-    background: linear-gradient(180deg, #ffffff 38%, #ead8e2 100%);
+    background: linear-gradient(180deg, #ffffff 38%, #dcdce0 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
@@ -234,7 +237,7 @@
   /* Bottom tab bar. */
   .s1-tabbar {
     /* Ends on slate-800, the Android navigation bar's colour below it. */
-    background: linear-gradient(180deg, #1a0d14, #2c1824);
+    background: linear-gradient(180deg, #131316, #1f1f24);
     box-shadow: 0 -1px 0 rgb(255 255 255 / 0.06);
   }
 
@@ -305,8 +308,8 @@
 
   /* Bottom sheets (gear, setup). */
   .s1-sheet {
-    background: linear-gradient(180deg, #26131e, #180c13);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.09), 0 -20px 40px -12px rgb(10 5 8 / 0.8);
+    background: linear-gradient(180deg, #1b1b1f, #111114);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.09), 0 -20px 40px -12px rgb(7 7 8 / 0.8);
   }
 }
 
@@ -316,14 +319,14 @@
      dynamic viewport height (100dvh) briefly resolves shorter than the visible
      area — e.g. after returning from an external tab like the User Guide — the
      gap blends with the app instead of showing a black/white bar. */
-  --background: #140a10;
+  --background: #0c0c0e;
   --foreground: #171717;
 
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #140a10;
+    --background: #0c0c0e;
     --foreground: #ededed;
   }
 }
@@ -718,7 +721,7 @@ body {
 /* Firefox */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(68, 48, 59, 0.5) transparent;
+  scrollbar-color: rgba(52, 52, 59, 0.5) transparent;
 }
 
 /* WebKit (Chrome, Safari, Edge) */
@@ -732,10 +735,10 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: rgba(68, 48, 59, 0.5);
+  background-color: rgba(52, 52, 59, 0.5);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(94, 69, 82, 0.8);
+  background-color: rgba(82, 82, 91, 0.8);
 }

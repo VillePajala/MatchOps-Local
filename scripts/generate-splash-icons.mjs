@@ -41,7 +41,7 @@ import { fileURLToPath } from 'url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pub = (p) => join(root, 'public', p);
 /** Must equal manifest background_color and the --color-carbon token. */
-const CANVAS = '#140a10';
+const CANVAS = '#0c0c0e';
 
 /*
  * Pallopantterit club preview (branch club/pallopantterit-preview only - never

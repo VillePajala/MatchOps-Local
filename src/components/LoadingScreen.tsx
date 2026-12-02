@@ -2,7 +2,7 @@
  * LoadingScreen - the app's launch/transition screen.
  *
  * Continues the OS splash seamlessly: the same badge (/icons/icon-512x512.png,
- * the manifest's 'any' icon) on the same flat canvas (#140a10 = manifest
+ * the manifest's 'any' icon) on the same flat canvas (#0c0c0e = manifest
  * background_color = --color-carbon), centred in the full viewport at roughly
  * the size Android's splash draws it. An amber ring draws itself around the
  * badge over a soft glow (static badge under prefers-reduced-motion).

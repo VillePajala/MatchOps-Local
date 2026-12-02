@@ -38,7 +38,7 @@ const UpdateBanner: React.FC<UpdateBannerProps> = ({ onAcknowledge, notes }) => 
         animation: 'fadeSlideIn 0.3s ease-out',
       }}
     >
-      <div className="relative flex min-h-0 w-full flex-col overflow-hidden rounded-2xl bg-surface-2 font-ui shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_16px_32px_-8px_rgb(10_5_8/0.9)]">
+      <div className="relative flex min-h-0 w-full flex-col overflow-hidden rounded-2xl bg-surface-2 font-ui shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_16px_32px_-8px_rgb(7_7_8/0.9)]">
         <button
           onClick={onAcknowledge}
           className="absolute top-1.5 right-1.5 z-10 flex h-11 w-11 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-white/[0.06] hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action"

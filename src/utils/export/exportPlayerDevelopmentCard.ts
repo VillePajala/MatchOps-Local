@@ -67,7 +67,7 @@ function drawRadar(
   const angleFor = (i: number) => -Math.PI / 2 + (i * 2 * Math.PI) / n;
 
   // Grid rings
-  ctx.strokeStyle = '#44303b';
+  ctx.strokeStyle = '#34343b';
   ctx.lineWidth = 1;
   [0.25, 0.5, 0.75, 1].forEach((f) => {
     ctx.beginPath();
@@ -80,7 +80,7 @@ function drawRadar(
   });
 
   // Axis spokes + labels
-  ctx.fillStyle = '#b597a8';
+  ctx.fillStyle = '#a1a1aa';
   ctx.font = `13px ${FONT}`;
   axes.forEach((ax, i) => {
     const a = angleFor(i);
@@ -107,8 +107,8 @@ function drawRadar(
 
   // Baseline (dashed grey)
   ctx.setLineDash([5, 4]);
-  ctx.strokeStyle = '#b597a8';
-  ctx.fillStyle = 'rgba(181, 151, 168,0.10)';
+  ctx.strokeStyle = '#a1a1aa';
+  ctx.fillStyle = 'rgba(161, 161, 170,0.10)';
   ctx.lineWidth = 1.5;
   polygon((ax) => ax.baseline);
   ctx.fill();
@@ -146,7 +146,7 @@ function drawItemList(
   ctx.font = `15px ${FONT}`;
   let ly = y + 22;
   if (items.length === 0) {
-    ctx.fillStyle = '#876878';
+    ctx.fillStyle = '#71717a';
     ctx.fillText('-', edgeX, ly);
     return;
   }
@@ -155,7 +155,7 @@ function drawItemList(
     const gap = arrowW ? 6 : 0;
     const labelW = ctx.measureText(it.label).width;
     ctx.textAlign = right ? 'right' : 'left';
-    ctx.fillStyle = '#efe2ea';
+    ctx.fillStyle = '#e4e4e7';
     ctx.fillText(it.label, edgeX, ly);
     ctx.fillStyle = it.color;
     if (right) {
@@ -183,8 +183,8 @@ export function renderDevelopmentCard(data: DevelopmentCardData): HTMLCanvasElem
 
   // Background
   const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, '#2c1824');
-  grad.addColorStop(1, '#140a10');
+  grad.addColorStop(0, '#1f1f24');
+  grad.addColorStop(1, '#0c0c0e');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
@@ -194,10 +194,10 @@ export function renderDevelopmentCard(data: DevelopmentCardData): HTMLCanvasElem
   ctx.fillStyle = '#38bdf8';
   ctx.font = `600 14px ${FONT}`;
   ctx.fillText(data.labels.title.toUpperCase(), W / 2, 40);
-  ctx.fillStyle = '#f7eef3';
+  ctx.fillStyle = '#f4f4f5';
   ctx.font = `bold 34px ${FONT}`;
   ctx.fillText(data.playerName, W / 2, 80);
-  ctx.fillStyle = '#b597a8';
+  ctx.fillStyle = '#a1a1aa';
   ctx.font = `15px ${FONT}`;
   const sub = [data.subtitle, data.countLabel].filter(Boolean).join('  ·  ');
   ctx.fillText(sub, W / 2, 106);
@@ -214,9 +214,9 @@ export function renderDevelopmentCard(data: DevelopmentCardData): HTMLCanvasElem
     ctx.lineWidth = 3;
     ctx.setLineDash([]);
     ctx.beginPath(); ctx.moveTo(W / 2 - 150, legendY); ctx.lineTo(W / 2 - 130, legendY); ctx.stroke();
-    ctx.fillStyle = '#e6d5df'; ctx.textAlign = 'left';
+    ctx.fillStyle = '#d4d4d8'; ctx.textAlign = 'left';
     ctx.fillText(data.labels.now, W / 2 - 124, legendY);
-    ctx.strokeStyle = '#b597a8';
+    ctx.strokeStyle = '#a1a1aa';
     ctx.setLineDash([5, 4]);
     ctx.beginPath(); ctx.moveTo(W / 2 + 20, legendY); ctx.lineTo(W / 2 + 40, legendY); ctx.stroke();
     ctx.setLineDash([]);

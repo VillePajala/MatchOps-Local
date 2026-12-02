@@ -120,25 +120,25 @@ const PlayerDisk: React.FC<PlayerDiskProps> = React.memo(({
   // A bench player is drawn hollow. The keeper keeps the keeper's look wherever
   // they are; a coach-chosen colour carries over into the hollow disc's ring.
   const isHollow = onBench && !isGoalie;
-  // Pallopantterit club preview: black discs with a pink ring, the keeper
-  // pink inside a white ring (same as the pitch).
+  // Pallopantterit club preview: pink discs with a white ring and a near-black
+  // name, the keeper black inside a pink ring (same as the pitch).
   const fill = isGoalie
-    ? 'radial-gradient(circle at 35% 28%, #ff5cc6, #ff00a8 55%, #d6008d)'
+    ? 'radial-gradient(circle at 35% 28%, #3a3a3a, #121212 55%, #000000)'
     : isHollow
       ? 'rgb(255 255 255 / 0.05)'
       : hasCustomColor
         ? color
-        : 'radial-gradient(circle at 35% 28%, #3a3a3a, #121212 55%, #000000)';
-  const nameColorClass = isHollow ? 'text-[#e5e9f0]' : isGoalie ? 'text-[#14000c]' : 'text-white';
-  // The disc's own ring (inset): the keeper's white ring, the black disc's
-  // pink ring, the hollow disc's light (or kit-coloured) ring.
+        : 'radial-gradient(circle at 35% 28%, #ff5cc6, #ff00a8 55%, #d6008d)';
+  const nameColorClass = isHollow ? 'text-[#e5e9f0]' : isGoalie || hasCustomColor ? 'text-white' : 'text-[#14000c]';
+  // The disc's own ring (inset): the keeper's pink ring, the pink disc's
+  // white ring, the hollow disc's light (or kit-coloured) ring.
   const innerRing = isGoalie
-    ? 'inset 0 0 0 2px #ffffff'
+    ? 'inset 0 0 0 2px #ff00a8'
     : isHollow
       ? `inset 0 0 0 2px ${hasCustomColor ? color : 'rgb(229 233 240 / 0.6)'}`
       : hasCustomColor
         ? null
-        : 'inset 0 0 0 2px #ff00a8';
+        : 'inset 0 0 0 2px #ffffff';
   // Selected: a gap in the panel's colour, then the amber ring - the one amber
   // thing in the bar. Otherwise a drop shadow (none under a hollow disc).
   const outer = isSelected
@@ -147,7 +147,7 @@ const PlayerDisk: React.FC<PlayerDiskProps> = React.memo(({
       ? '0 8px 12px -6px rgb(0 0 0 / 0.6)'
       : isHollow
         ? null
-        : '0 5px 9px -5px rgb(10 5 8 / 0.9)';
+        : '0 5px 9px -5px rgb(7 7 8 / 0.9)';
   const shadow = [innerRing, outer].filter(Boolean).join(', ') || undefined;
   const displayName = nickname || fullName;
   // Short names (5 letters or fewer) get a size up; longer ones keep 15px.
@@ -171,7 +171,7 @@ const PlayerDisk: React.FC<PlayerDiskProps> = React.memo(({
       {isSelected && onToggleGoalie && (
         <button
           title={isGoalie ? "Unset Goalie" : "Set Goalie"}
-          className="absolute -top-[7px] -left-[7px] w-7 h-7 flex items-center justify-center rounded-full bg-surface-2 text-ink-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.18),0_3px_6px_rgb(10_5_8/0.6)] z-10 before:absolute before:-inset-2 before:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          className="absolute -top-[7px] -left-[7px] w-7 h-7 flex items-center justify-center rounded-full bg-surface-2 text-ink-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.18),0_3px_6px_rgb(7_7_8/0.6)] z-10 before:absolute before:-inset-2 before:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
           onClick={handleToggleGoalieClick}
           onTouchEnd={handleToggleGoalieClick}
         >

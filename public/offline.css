@@ -6,7 +6,7 @@
 }
 body {
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background-color: #140a10;
+  background-color: #0c0c0e;
   color: #ffffff;
   min-height: 100vh;
   display: flex;
@@ -31,12 +31,12 @@ h1 {
 }
 .subtitle {
   font-size: 18px;
-  color: #e6d5df;
+  color: #d4d4d8;
   margin-bottom: 20px;
 }
 .message {
   font-size: 15px;
-  color: #b597a8;
+  color: #a1a1aa;
   margin-bottom: 12px;
   line-height: 1.5;
 }

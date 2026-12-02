@@ -88,7 +88,7 @@ const FieldToolsPanel: React.FC<FieldToolsPanelProps> = ({
       {/* Backdrop */}
       <div
         data-testid="field-tools-backdrop"
-        className="fixed inset-0 bg-[rgb(10_5_8/0.6)] z-40"
+        className="fixed inset-0 bg-[rgb(7_7_8/0.6)] z-40"
         onClick={onClose}
       />
 
@@ -96,7 +96,7 @@ const FieldToolsPanel: React.FC<FieldToolsPanelProps> = ({
       <div
         ref={panelRef}
         data-testid="field-tools-panel"
-        className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] left-1/2 transform -translate-x-1/2 z-50 s1-canvas rounded-[28px] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08),0_20px_40px_-12px_rgb(10_5_8/0.9)] p-4 animate-slide-up"
+        className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] left-1/2 transform -translate-x-1/2 z-50 s1-canvas rounded-[28px] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08),0_20px_40px_-12px_rgb(7_7_8/0.9)] p-4 animate-slide-up"
       >
         {/* Header */}
         <div className="flex items-center justify-between mb-3">

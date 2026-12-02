@@ -72,14 +72,14 @@ describe('PlayerBar', () => {
   it('indicates goalies correctly', () => {
     render(<PlayerBar {...defaultProps} />);
     
-    // Pallopantterit preview: the goalie (Jane) is club pink (gradient)
-    // inside a white ring - not the default black disc.
+    // Pallopantterit preview: the goalie (Jane) is black (gradient) inside a
+    // club-pink ring - not the default pink disc.
     const janeDisk = screen.getByText('Jane').closest('div');
     expect(janeDisk).toBeInTheDocument();
     const janeStyle = janeDisk!.getAttribute('style') ?? '';
     expect(janeStyle).toMatch(/radial-gradient/);
-    expect(janeStyle).toMatch(/#ff00a8|rgb\(255, 0, 168\)/i);
-    expect(janeStyle).toMatch(/inset 0 0 0 2px (#ffffff|rgb\(255, 255, 255\))/i);
+    expect(janeStyle).toMatch(/#121212|rgb\(18, 18, 18\)/i);
+    expect(janeStyle).toMatch(/inset 0 0 0 2px (#ff00a8|rgb\(255, 0, 168\))/i);
 
     // Optionally, check a non-goalie's color
     const johnDisk = screen.getByText('John').closest('div');
@@ -140,7 +140,7 @@ describe('PlayerBar', () => {
       const gk = disc('Jasper');
       const style = gk.getAttribute('style') ?? '';
       expect(style).toMatch(/radial-gradient/);
-      expect(style).toMatch(/inset 0 0 0 2px (#ffffff|rgb\(255, 255, 255\))/i);
+      expect(style).toMatch(/inset 0 0 0 2px (#ff00a8|rgb\(255, 0, 168\))/i);
     });
 
     it('shows a selected bench player with the amber ring, still hollow', () => {

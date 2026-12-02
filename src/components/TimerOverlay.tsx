@@ -243,10 +243,10 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
   /** Quiet: an outline on near-nothing; disabled reads dimmer still. */
   const secondaryActionStyle = `${actionButtonBase} s1-ghost text-ink disabled:text-ink-3 disabled:bg-transparent disabled:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.09)]`;
   /** A light solid pill with dark text: the team's own goal. */
-  const lightActionStyle = `${actionButtonBase} bg-[#efe2ea] text-carbon shadow-[inset_0_1px_0_rgb(255_255_255/0.6)] hover:bg-white`;
+  const lightActionStyle = `${actionButtonBase} bg-[#e4e4e7] text-carbon shadow-[inset_0_1px_0_rgb(255_255_255/0.6)] hover:bg-white`;
   /** Red outline: a result against us (or a live recording). */
   const dangerActionStyle = `${actionButtonBase} text-loss bg-[rgb(255_107_107/0.07)] shadow-[inset_0_0_0_1px_rgb(255_107_107/0.5)] hover:bg-[rgb(255_107_107/0.12)]`;
-  const stepperButtonStyle = `w-[46px] h-[46px] rounded-full flex items-center justify-center text-ink bg-surface-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.08),inset_0_0_0_1px_rgb(255_255_255/0.05)] hover:bg-[#36202c] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${focusRingClass}`;
+  const stepperButtonStyle = `w-[46px] h-[46px] rounded-full flex items-center justify-center text-ink bg-surface-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.08),inset_0_0_0_1px_rgb(255_255_255/0.05)] hover:bg-[#2a2a30] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${focusRingClass}`;
   
   // Kirjuri (PR 2): the first press explains + asks for the mic (the app's
   // first runtime permission) before any recording starts.
@@ -452,7 +452,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
     // (env() is 0 off iOS, so 30px there as before).
     <div
       className="fixed inset-0 z-30 flex flex-col items-center px-4 pt-[max(30px,env(safe-area-inset-top))] pb-[calc(81px+24px+env(safe-area-inset-bottom,0px))] overflow-y-auto font-ui text-ink backdrop-blur-lg"
-      style={{ background: 'radial-gradient(110% 38% at 50% -8%, rgb(44 24 36 / 0.7) 0%, transparent 72%), rgb(20 10 16 / 0.975)' }}
+      style={{ background: 'radial-gradient(110% 38% at 50% -8%, rgb(31 31 36 / 0.7) 0%, transparent 72%), rgb(12 12 14 / 0.975)' }}
     >
       <div className="w-full max-w-lg flex flex-col items-center">
         {/* Game Score Display - MOVED TO TOP ABOVE TIMER.
@@ -791,7 +791,7 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
             data-done={plannedSubDone ? 'true' : 'false'}
             className={`relative w-full mb-3 px-4 py-3 text-left rounded-[18px] ${
               shownSubAmber
-                ? 'bg-[linear-gradient(180deg,rgb(255_0_168/0.16),rgb(255_0_168/0.07))] shadow-[inset_0_0_0_1.5px_rgb(255_0_168/0.75)]'
+                ? 'bg-surface shadow-[inset_0_0_0_1.5px_rgb(255_0_168/0.75)]' /* Pallopantterit preview: a neutral fill (a pink wash reads violet on near-black) */
                 : 's1-list'
             }`}
           >

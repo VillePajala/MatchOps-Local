@@ -33,7 +33,7 @@ async function generateManifest() {
     // = the app canvas (--color-carbon) and the maskable icons' fill
     // (scripts/generate-splash-icons.mjs), so the OS splash, LoadingScreen and Home
     // are one colour. theme_color stays per-branch (status bar).
-    "background_color": "#140a10",
+    "background_color": "#0c0c0e",
     "theme_color": config.themeColor,
     "categories": ["sports", "productivity", "utilities"],
     "lang": "fi",

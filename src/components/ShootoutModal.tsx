@@ -156,7 +156,7 @@ const ShootoutModal: React.FC<ShootoutModalProps> = ({
   const missedButtonClass = `${secondaryButtonStyle} flex-1`;
   // The side that kicks next gets the amber ring (selection) and an "Up next" pill.
   const entryCardClass = (up: boolean) =>
-    `${cardStyle} space-y-3 font-ui ${up ? 'shadow-[inset_0_0_0_1.5px_var(--color-action),0_16px_26px_-18px_rgb(10_5_8/0.85)]!' : ''}`;
+    `${cardStyle} space-y-3 font-ui ${up ? 'shadow-[inset_0_0_0_1.5px_var(--color-action),0_16px_26px_-18px_rgb(7_7_8/0.85)]!' : ''}`;
 
   const playerName = (id?: string) =>
     (id && availablePlayers.find((p) => p.id === id)?.name) ||

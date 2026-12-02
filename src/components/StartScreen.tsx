@@ -512,7 +512,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
               MatchOps
             </h1>
             <p className="mt-0.5 line-clamp-2 text-[12px] leading-[1.2] text-ink-2">
-              {t('startScreen.clubSubtitle', 'For Pallopantterit teams')}
+              {t('startScreen.clubSubtitle', 'Pallo-Pantterit')}
             </p>
           </div>
         </div>
