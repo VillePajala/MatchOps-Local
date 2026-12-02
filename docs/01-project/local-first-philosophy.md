@@ -160,9 +160,11 @@ This separation respects that:
 - The person wanting aggregated data has context to resolve ambiguities
 - MatchOps-Local stays focused and simple
 
-**Future: Palloliitto TASO Integration**
+**Palloliitto TASO: read-only, per club (updated 2026-12-02)**
 
-When/if the Finnish Football Association's TASO system provides an API, it could serve as an authoritative source for player and team identities, reducing reconciliation burden. This would be the appropriate path for standardized data rather than building custom cloud infrastructure.
+*Original note:* when/if the Finnish Football Association's TASO system provides an API, it could serve as an authoritative source for player and team identities, reducing reconciliation burden.
+
+*Current position (Palloliitto's Head of IT, 2026-12-02):* Taso's REST interface exists and is **read-only**. A club can read its **own** data with its own key; the club's main user accepts the terms and the club decides who gets the key. Other clubs' data only under a separate (media-style, likely paid) agreement. **Writing to Taso through an interface is not possible and not expected**, so results and lineups still go into Taso by hand (the Pöytäkirja view makes that a copy). Taso ids (`team_id`, `player_id`, `match_id`) can therefore be identity anchors only for teams whose club has given MatchOps its key. Details: [taso-torneopal-api.md §11-§12](../10-analysis/taso-torneopal-api.md#11-palloliittos-answer-2026-12-02).
 
 See [ADR-003: Data Aggregation External Tooling](../05-development/architecture-decisions/ADR-003-data-aggregation-external-tooling.md) for the full architectural decision.
 

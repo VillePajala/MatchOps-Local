@@ -189,7 +189,9 @@ MatchOps-Local remains:
 
 ### Palloliitto TASO API Integration
 
-If/when the Finnish Football Association's TASO system provides an API:
+> **Updated 2026-12-02:** the API exists and is read-only, per club, with the club's own key and consent; no write interface exists or is expected (Palloliitto's Head of IT). Other clubs' data only under a separate media-style agreement. So canonical Taso ids are available only for clubs that give MatchOps their key, and nothing flows back to Taso. See [taso-torneopal-api.md §11-§12](../../10-analysis/taso-torneopal-api.md#11-palloliittos-answer-2026-12-02).
+
+Original note - if/when the Finnish Football Association's TASO system provides an API:
 - Could serve as authoritative source for player/team identities
 - Would reduce (not eliminate) reconciliation burden
 - Integration would be in MatchOps-Local (import canonical data)
