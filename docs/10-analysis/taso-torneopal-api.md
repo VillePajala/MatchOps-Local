@@ -877,3 +877,20 @@ named a contact person (10.2).
 **Visual:** the architecture map of this target (Finnish, private artifact, shareable by
 the owner): https://claude.ai/artifact/7FWw1rxNK4Er4hZRoi8vNJ
 
+## 11. Palloliitto's answer (2026-12-02)
+
+The owner asked Palloliitto's Itäinen alue competition manager (Timo Valkeapää) who to talk to about the Taso API. The answer came from **Jan Lodenius, Head of IT (IT-päällikkö), Suomen Palloliitto**, on 2026-12-02. In substance:
+
+1. **Own club's data:** clubs that take part in the leagues can, at least for now, get their own club's data from the REST interface (the support article "Tason rajapinta", https://tuki.palloliitto.fi/fi/support/solutions/articles/103000036813). The terms are always accepted by the club's main user.
+2. **Personal data warning:** the interface returns quite a lot of personal data, so **a club should think carefully about who it hands the key to.** (Not a prohibition on a third party holding it; the decision and the responsibility are the club's.)
+3. **Other clubs' data:** available only under a **separate agreement, mainly for media companies**, with separate contract templates; this service **will probably become paid soon**.
+4. **Writing to Taso:** he does **not believe it will be possible to write anything to Taso through interfaces**. It is not technically possible today, and he does not think Taso's development is heading that way.
+
+**What it means:**
+- **Route B (PalloID sign-in + user-scoped read/write, section 10) is closed for the foreseeable future.** The owner's target cannot be reached through Palloliitto as things stand. Keep it documented, not planned.
+- **Writing to Taso stays manual.** The Pöytäkirja view (Taso's fields in Taso's order) remains the way results reach Taso; making that copy step as fast as possible is worth more than waiting for an API.
+- **Reading is real, per club, with the club's consent.** Route A (a club key held server-side + MatchOps deciding which coach sees which team) is the realistic integration. A club must trust MatchOps with a key that exposes personal data: a data processing agreement with the club, data minimisation (section 2: no birthdays, heights, weights) and the key held only server-side are preconditions, not extras.
+- **A new option: the media-style agreement** for data beyond one club. If such an agreement could cover a coaching app (fixtures and results for any team, probably without player personal data), MatchOps could prefill fixtures for every coach without collecting club keys. It is meant mainly for media companies and is likely to become paid; whether a coaching app qualifies, and what it would include and cost, is an open question to Palloliitto.
+- **Route C (Jopox)** is unaffected for reading, and equally limited for writing.
+
+**Decision (owner, pending):** the club-layer decision was waiting for this answer and the Jopox talks (section 10.1). Palloliitto's half is now in.
