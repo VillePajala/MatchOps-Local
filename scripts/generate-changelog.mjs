@@ -6,6 +6,13 @@
  * are developer-speak. Instead, edit release-notes.json by hand (newest entry
  * first); this script copies the top entry's bullets into changelog.json.
  *
+ * Release sequence numbers: every entry gets `seq` = its position counted from
+ * the OLDEST entry (oldest = 1, newest = releases.length). next.config.ts stamps
+ * the same number into the bundle as NEXT_PUBLIC_RELEASE_SEQ, so the app knows
+ * which release it is running and the update banner can list everything newer
+ * than the release the coach had before (`releases` below, newest first).
+ * Entries are therefore never deleted from release-notes.json - only added on top.
+ *
  * If release-notes.json is missing/empty/malformed, we emit a generic localized
  * fallback so the banner never shows nothing (and never shows commit messages).
  * A CI guard (.github/workflows/release-notes-guard.yml) requires every PR to
@@ -67,7 +74,32 @@ function getLatestCuratedRelease() {
   }
 }
 
+// How many past releases changelog.json carries for the cumulative notes. A coach
+// more than this many releases behind sees the newest ones, which the banner caps
+// at three lines anyway.
+const RECENT_RELEASES = 30;
+
+// The newest RECENT_RELEASES entries with their sequence numbers (see header).
+function getRecentReleases() {
+  try {
+    const raw = fs.readFileSync(path.join(process.cwd(), 'release-notes.json'), 'utf-8');
+    const parsed = JSON.parse(raw);
+    const releases = Array.isArray(parsed?.releases) ? parsed.releases : [];
+    const clean = (arr) =>
+      Array.isArray(arr) ? arr.map((s) => String(s).trim()).filter(Boolean) : [];
+    return releases.slice(0, RECENT_RELEASES).map((r, index) => ({
+      seq: releases.length - index,
+      date: typeof r?.date === 'string' ? r.date : null,
+      internal: r?.internal === true,
+      notes: { en: clean(r?.en), fi: clean(r?.fi) },
+    }));
+  } catch {
+    return [];
+  }
+}
+
 const curated = getLatestCuratedRelease();
+const recentReleases = getRecentReleases();
 const usingFallback = curated === null;
 
 const changelog = {
@@ -76,6 +108,10 @@ const changelog = {
   date: curated?.date || getCommitDate(),
   notes: usingFallback ? GENERIC_FALLBACK : { en: curated.en, fi: curated.fi },
   internal: curated?.internal === true,
+  // The release this build is (same number as NEXT_PUBLIC_RELEASE_SEQ), and the
+  // recent releases newest first, for the "what changed since your version" notes.
+  seq: recentReleases[0]?.seq ?? 0,
+  releases: recentReleases,
 };
 
 const outputPath = path.join(process.cwd(), 'public', 'changelog.json');
@@ -85,6 +121,7 @@ console.log('✓ Generated public/changelog.json');
 console.log(`  Source: ${usingFallback ? 'GENERIC FALLBACK (no curated note found)' : 'release-notes.json'}`);
 console.log(`  Date: ${changelog.date}`);
 console.log(`  Internal (silent update): ${changelog.internal}`);
+console.log(`  Release seq: ${changelog.seq} (${recentReleases.length} recent releases included)`);
 console.log(`  EN: ${changelog.notes.en.join(' / ')}`);
 console.log(`  FI: ${changelog.notes.fi.join(' / ')}`);
 if (usingFallback) {

@@ -5,91 +5,57 @@ import { I18nextProvider } from 'react-i18next';
 import i18n from '../i18n.test';
 import UpdateBanner from './UpdateBanner';
 
-const defaultProps = {
-  phase: 'available' as const,
-  onInstall: jest.fn(),
-  onReload: jest.fn(),
-  onDismiss: jest.fn(),
+const renderBanner = (props: Partial<React.ComponentProps<typeof UpdateBanner>> = {}) => {
+  const onAcknowledge = jest.fn();
+  render(
+    <I18nextProvider i18n={i18n}>
+      <UpdateBanner onAcknowledge={onAcknowledge} {...props} />
+    </I18nextProvider>
+  );
+  return { onAcknowledge };
 };
 
+/**
+ * The banner is information shown AFTER the app updated itself: no install
+ * step, one acknowledge button.
+ */
 describe('UpdateBanner', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it('renders release notes when provided in available phase', () => {
-    render(
-      <I18nextProvider i18n={i18n}>
-        <UpdateBanner {...defaultProps} notes={["Some fixes", "Another fix"]} />
-      </I18nextProvider>
-    );
+  it('shows the "updated" title and the notes', () => {
+    renderBanner({ notes: ['Some fixes', 'Another fix'] });
+    expect(screen.getByText(/Päivitetty|Updated/)).toBeInTheDocument();
     expect(screen.getByText('Some fixes')).toBeInTheDocument();
     expect(screen.getByText('Another fix')).toBeInTheDocument();
   });
 
-  it('does not render notes when not provided', () => {
-    render(
-      <I18nextProvider i18n={i18n}>
-        <UpdateBanner {...defaultProps} />
-      </I18nextProvider>
-    );
-    expect(screen.queryByText('Some fixes')).not.toBeInTheDocument();
+  it('shows the generic message when there are no notes', () => {
+    renderBanner();
+    expect(screen.getByText(/Uusia ominaisuuksia|New features/)).toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 
-  it('hides banner when dismissed', () => {
-    render(
-      <I18nextProvider i18n={i18n}>
-        <UpdateBanner {...defaultProps} />
-      </I18nextProvider>
-    );
-    const button = screen.getByRole('button', { name: /dismiss/i });
-    fireEvent.click(button);
-    expect(defaultProps.onDismiss).toHaveBeenCalled();
+  it('has no install or reload step - only the acknowledge button and the close X', () => {
+    renderBanner({ notes: ['Some fixes'] });
+    expect(screen.queryByRole('button', { name: /install|asenna|reload|lataa/i })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toHaveLength(2);
   });
 
-  describe('phase states', () => {
-    it('shows install button in available phase', () => {
-      render(
-        <I18nextProvider i18n={i18n}>
-          <UpdateBanner {...defaultProps} phase="available" />
-        </I18nextProvider>
-      );
-      // Button text varies by language - "Install Update" (en) or "Asenna päivitys" (fi)
-      const button = screen.getByRole('button', { name: /install|asenna/i });
-      expect(button).not.toBeDisabled();
-      fireEvent.click(button);
-      expect(defaultProps.onInstall).toHaveBeenCalled();
-    });
+  it('acknowledges with the Selvä button', () => {
+    const { onAcknowledge } = renderBanner({ notes: ['Some fixes'] });
+    fireEvent.click(screen.getByRole('button', { name: /^(Selvä|OK)$/ }));
+    expect(onAcknowledge).toHaveBeenCalledTimes(1);
+  });
 
-    it('shows disabled installing button in installing phase', () => {
-      render(
-        <I18nextProvider i18n={i18n}>
-          <UpdateBanner {...defaultProps} phase="installing" />
-        </I18nextProvider>
-      );
-      const button = screen.getByRole('button', { name: /installing|asennetaan/i });
-      expect(button).toBeDisabled();
-    });
+  it('acknowledges with the close X too', () => {
+    const { onAcknowledge } = renderBanner();
+    fireEvent.click(screen.getByRole('button', { name: /sulje|dismiss/i }));
+    expect(onAcknowledge).toHaveBeenCalledTimes(1);
+  });
 
-    it('shows reload button in ready phase', () => {
-      render(
-        <I18nextProvider i18n={i18n}>
-          <UpdateBanner {...defaultProps} phase="ready" />
-        </I18nextProvider>
-      );
-      const button = screen.getByRole('button', { name: /reload|lataa/i });
-      expect(button).not.toBeDisabled();
-      fireEvent.click(button);
-      expect(defaultProps.onReload).toHaveBeenCalled();
-    });
-
-    it('does not show release notes in ready phase', () => {
-      render(
-        <I18nextProvider i18n={i18n}>
-          <UpdateBanner {...defaultProps} phase="ready" notes={["Some fixes"]} />
-        </I18nextProvider>
-      );
-      expect(screen.queryByText('Some fixes')).not.toBeInTheDocument();
-    });
+  /** A long translation must not push the button off a small phone. @edge-case */
+  it('caps its height to the screen and scrolls the list inside', () => {
+    renderBanner({ notes: ['One', 'Two', 'Three'] });
+    const root = screen.getByRole('status');
+    expect(root.style.maxHeight).toContain('100dvh');
+    expect(screen.getByRole('list')).toHaveClass('overflow-y-auto');
   });
 });

@@ -2050,6 +2050,7 @@
     "updateAvailableConfirm": "Update available! Click OK to reload now, or Cancel to update later.",
     "updateInstalling": "Update is installing... Please wait a moment and check again.",
     "upToDate": "App is up to date!",
+    "updateDownloaded": "Update downloaded. It is applied when you are back on Home.",
     "noServiceWorker": "Service worker not registered",
     "updateCheckFailed": "Failed to check for updates",
     "backupDescription": "Export your data to a backup file or restore from a previous backup. All data will be replaced when restoring.",
@@ -2334,13 +2335,9 @@
     "december": "December"
   },
   "updateBanner": {
-    "title": "Update Available",
-    "message": "New features and improvements available.",
-    "installButton": "Install Update",
-    "installingButton": "Installing...",
-    "reloadButton": "Reload Now",
-    "readyTitle": "Update Ready",
-    "readyMessage": "Reload the page to apply the update.",
+    "updatedTitle": "Updated",
+    "message": "New features and improvements.",
+    "okButton": "OK",
     "dismissButton": "Dismiss"
   },
   "installPrompt": {

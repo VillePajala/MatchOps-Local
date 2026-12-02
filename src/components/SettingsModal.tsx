@@ -493,12 +493,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           logger.log('[PWA] Manual check - forcing registration.update()');
           await registration.update();
 
-          // Check if update was found. After update(), a new SW may be:
-          // - waiting (already installed) → banner will show immediately
-          // - installing (still downloading) → banner will show after install completes
-          // Only show "up to date" if neither exists.
+          // After update(), a new SW may be waiting (installed) or installing.
+          // Either way ServiceWorkerRegistration applies it by itself at the next
+          // safe moment (Home in front, no match, no dialog) - say so.
           if (registration.waiting || registration.installing) {
-            logger.log('[PWA] Update found - UpdateBanner will show notification');
+            logger.log('[PWA] Update found - it is applied on Home');
+            showToast(t('settingsModal.updateDownloaded', 'Update downloaded. It is applied when you are back on Home.'), 'info');
           } else {
             logger.log('[PWA] No update available - app is up to date');
             showToast(t('settingsModal.upToDate', 'App is up to date!'), 'success');

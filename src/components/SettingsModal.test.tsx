@@ -704,11 +704,11 @@ describe('<SettingsModal />', () => {
         expect(mockRegistration.update).toHaveBeenCalled();
       });
 
-      // Should NOT show "up to date" toast when update is available
-      // Note: UpdateBanner (a separate component) handles showing the update UI
+      // Says the update is downloaded and applied on Home - never "up to date".
       await waitFor(() => {
-        expect(screen.queryByText(/App is up to date/i)).not.toBeInTheDocument();
+        expect(screen.getByText(/Update downloaded/i)).toBeInTheDocument();
       });
+      expect(screen.queryByText(/App is up to date/i)).not.toBeInTheDocument();
     });
   });
 
