@@ -404,7 +404,9 @@ about two things and wrong about the third.
   permission *and* their cooperation.
 - **Taso API sync: no.** The key is club-issued, its stated terms are
   server-to-server, and this app has no server. Already recorded under the
-  Palloliitto section of the roadmap.
+  Palloliitto section of the roadmap. *(2026-12-02: a server-side read with a
+  club's own key is now the realistic route - read-only; writing to Taso is not
+  available. Roadmap P4 "Palloliitto Taso integration" has the current position.)*
 
 **Wrong:**
 

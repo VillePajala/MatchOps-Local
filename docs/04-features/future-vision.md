@@ -610,7 +610,7 @@ Hub Admin                           Coach
 | Approach | Pros | Cons |
 |----------|------|------|
 | **Hub-assigned IDs** | Clean, no ambiguity | Requires upfront setup |
-| **Palloliitto TASO integration** | Canonical source | Dependency on external system |
+| **Palloliitto TASO integration** | Canonical source | Dependency on external system; read-only and per club (needs each club's key - 2026-12-02) |
 | **Fuzzy matching + manual confirm** | Flexible | Labor intensive |
 
 **Recommended:** Hub creates canonical player records with UUIDs. Coaches reference those IDs.
@@ -691,6 +691,8 @@ type BackendMode =
 ---
 
 ## Palloliitto TASO Integration (Dream Within Dream)
+
+> **Reality check 2026-12-02:** the API exists, read-only, per club with the club's own key and consent; other clubs' data only under a separate media-style (likely paid) agreement. **"Could feed back to TASO?" - no:** Palloliitto says writing to Taso through interfaces is not possible and not expected. See [taso-torneopal-api.md §11-§12](../10-analysis/taso-torneopal-api.md#11-palloliittos-answer-2026-12-02). The sketch below is the original idea.
 
 If Finnish Football Association exposed an API:
 
