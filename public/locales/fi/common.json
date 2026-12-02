@@ -2050,6 +2050,7 @@
     "updateAvailableConfirm": "Päivitys saatavilla! Paina OK ladataksesi nyt, tai Peruuta päivittääksesi myöhemmin.",
     "updateInstalling": "Päivitys asennetaan... Odota hetki ja tarkista uudelleen.",
     "upToDate": "Sovellus on ajan tasalla!",
+    "updateDownloaded": "Päivitys ladattu. Se otetaan käyttöön, kun palaat etusivulle.",
     "noServiceWorker": "Service workeria ei ole rekisteröity",
     "updateCheckFailed": "Päivitysten tarkistus epäonnistui",
     "backupDescription": "Vie tietosi varmuuskopiotiedostoon tai palauta aiemmasta varmuuskopiosta. Kaikki tiedot korvataan palautettaessa.",
@@ -2334,13 +2335,9 @@
     "december": "Joulukuu"
   },
   "updateBanner": {
-    "title": "Päivitys saatavilla",
+    "updatedTitle": "Päivitetty",
     "message": "Uusia ominaisuuksia ja parannuksia.",
-    "installButton": "Asenna päivitys",
-    "installingButton": "Asennetaan...",
-    "reloadButton": "Lataa uudelleen",
-    "readyTitle": "Päivitys valmis",
-    "readyMessage": "Lataa sivu uudelleen ottaaksesi päivityksen käyttöön.",
+    "okButton": "Selvä",
     "dismissButton": "Sulje"
   },
   "installPrompt": {

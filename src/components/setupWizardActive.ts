@@ -93,6 +93,10 @@ const subscribeHome = (listener: () => void) => {
 const getHomeSnapshot = () => homeShowing;
 const getHomeServerSnapshot = () => false;
 
+/** Synchronous read of the same flag, for decisions taken outside render
+ *  (the app update waits for Home before it reloads). */
+export const isHomeShowing = (): boolean => homeShowing;
+
 /** True while Home is the screen in front. */
 export function useHomeShowing(): boolean {
   return useSyncExternalStore(subscribeHome, getHomeSnapshot, getHomeServerSnapshot);

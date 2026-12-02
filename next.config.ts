@@ -202,6 +202,21 @@ function buildAppVersion(): string {
   return date || sha || 'dev';
 }
 
+/**
+ * The release this build is: the number of entries in release-notes.json
+ * (oldest entry = 1). scripts/generate-changelog.mjs gives every entry the same
+ * number as `seq` in public/changelog.json, so after an update the app can show
+ * the notes of every release newer than the one the coach had before.
+ */
+function buildReleaseSeq(): string {
+  try {
+    const notes = JSON.parse(readFileSync('./release-notes.json', 'utf8')) as { releases?: unknown[] };
+    return String(Array.isArray(notes.releases) ? notes.releases.length : 0);
+  } catch {
+    return '0';
+  }
+}
+
 const nextConfig: NextConfig = {
   // Expose Git branch to client for preview/production indicators
   env: {
@@ -211,6 +226,8 @@ const nextConfig: NextConfig = {
     // hand-bumped package.json version never moved (it stayed 1.0.0). Derive it
     // at build time instead: the newest release-notes date plus the commit.
     NEXT_PUBLIC_APP_VERSION: buildAppVersion(),
+    // Which release this build is, for the post-update notes (see buildReleaseSeq).
+    NEXT_PUBLIC_RELEASE_SEQ: buildReleaseSeq(),
   },
   // No special experimental config needed - instrumentation.ts is auto-detected
   async headers() {
