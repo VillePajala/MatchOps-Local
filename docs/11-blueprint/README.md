@@ -1,5 +1,7 @@
 # Blueprint: How to Build a Local-First PWA with Supabase Cloud Sync
 
+> **Note (2026-12-03):** Source material; the training planner is now built inside MatchOps per [docs/03-active-plans/training-planner-plan.md](../03-active-plans/training-planner-plan.md) (2026-12-03). The "MatchOps Practice" separate-app framing below is superseded; the blueprint is not rewritten.
+
 > **Audience**: AI agent (Claude, GPT, etc.) tasked with building a new app
 > **Source**: Extracted from MatchOps-Local — a production soccer coaching PWA
 

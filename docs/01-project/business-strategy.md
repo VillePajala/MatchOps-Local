@@ -25,7 +25,7 @@ MatchOps is envisioned as a family of local-first soccer coaching tools, each fo
 | Product | Purpose | Status |
 |---------|---------|--------|
 | **MatchOps-Local** | Real-time game tracking, player management, match statistics | Live (Google Play since 2026-06-09, free) |
-| **MatchOps Practice** (working title) | Soccer practice/training session design and planning | Idea stage |
+| ~~MatchOps Practice~~ → **training planner inside MatchOps** | Training session design and planning | Decided 2026-12-03: built as a module of MatchOps, not a separate app - see [training-planner-plan.md](../03-active-plans/training-planner-plan.md) |
 | **MatchOps Analyzer** (working title) | Multi-coach data aggregation and team-wide statistics | Concept (see [ADR-003](../05-development/architecture-decisions/ADR-003-data-aggregation-external-tooling.md)) |
 
 ### Shared Philosophy
@@ -36,14 +36,13 @@ All products in the family share core principles:
 - **Offline-capable**: Full functionality without internet
 - **Coach-focused**: Built for real sideline/training ground use
 
-### Why Separate Products
+### Why Not Separate Products (decision 2026-12-03)
 
-Each coaching activity has distinct workflows and UI requirements:
-- **Match tracking** needs real-time speed, timer integration, live substitutions
-- **Practice design** needs drill libraries, session templates, visual field diagrams
-- **Data analysis** needs import/merge capabilities, reconciliation tools, reporting
-
-Keeping these separate allows each product to excel at its specific use case without feature bloat.
+The original idea kept match tracking and practice design as separate products. The owner decided
+on 2026-12-03 that the training planner is built **inside MatchOps**: a coach's week is training and
+games together, they share the same teams, players and account, and one install is easier for
+coaches and clubs. Each activity keeps its own views (match day, training, Pelikirja) on one data
+core. The Analyzer remains a separate concept (ADR-003).
 
 ## Repository Focus
-This repository (MatchOps-Local) focuses on the game tracking product. Other products would be separate repositories when development begins. Business planning and strategy documents are organized in the `/docs/07-business/` directory to maintain clear separation of concerns.
+This repository (MatchOps-Local) holds the MatchOps app, including the training planner (from 2026-12-03). The Analyzer, if built, would be decided separately. Business planning and strategy documents are organized in the `/docs/07-business/` directory to maintain clear separation of concerns.

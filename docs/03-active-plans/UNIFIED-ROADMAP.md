@@ -1,6 +1,6 @@
 # MatchOps-Local: Unified Project Roadmap
 
-**Last Updated**: 2026-12-02
+**Last Updated**: 2026-12-03
 **Status**: 🚀 **LIVE IN PRODUCTION** (Google Play, released 2026-06-09; current build 1.0.9, targetSdk 36) · **Free** (no billing)
 **Purpose**: Single, prioritized source of truth for remaining work. The open sections below list ONLY unfinished or not-started work; everything shipped, dropped or decided is one line in **✅ Completed (history)** at the bottom.
 
@@ -161,18 +161,16 @@ the findings, each checked against what the app actually does today rather than 
 face value. **Nothing here is scheduled.** The point is that these existed and were
 invisible.
 
-### The big one: a second app is already fully specified
+### The big one: a second app is already fully specified - decided 2026-12-03
 
-- [ ] **MatchOps Practice** - `docs/11-blueprint/` is a **20-file, 10,371-line build
-  blueprint** for a training-session planner: exercise library with a visual diagram
-  editor, station rotations, and a "Practice Card" (the whole session as one glanceable
-  grid for the field). Written explicitly for an AI agent to build, with data layer, sync
-  engine, and testing playbook included. **Last touched 2026-02-18, five commits, and
-  this roadmap has never mentioned it.** `docs/01-project/business-strategy.md` names a
-  three-product family - Local, Practice, and **MatchOps Analyzer** (multi-coach
-  aggregation, see ADR-003) - of which two were never started. Decide whether this is a
-  real intention or an artefact; either answer is fine, but it should not keep sitting
-  there unacknowledged.
+- [ ] **Training planner (Harjoitukset) - built INSIDE MatchOps** *(owner decision 2026-12-03)*.
+  `docs/11-blueprint/` is a 20-file build blueprint (Feb 2026) for a training-session planner:
+  exercise library with a visual diagram editor, station rotations, and a "Practice Card" (the
+  whole session as one glanceable grid for the field). It was written for a separate "MatchOps
+  Practice" app. **Decision:** there is no separate app; the training planner becomes part of
+  MatchOps - one app for the coach's whole week, on the same teams, players and account. The
+  blueprint is source material only. Plan (MVP, phases, effort, open questions):
+  [`training-planner-plan.md`](./training-planner-plan.md).
 
 ### Do NOT build these - experience and policy have overtaken them
 
@@ -241,7 +239,7 @@ The PePo / Etelä-Karjala regional coach demo was held live on 2026-11-30 and re
 - **No hurry, the goal is a business.** The owner does not need the money and is not in a hurry; the aim is to turn MatchOps into a business. Listen to everyone (Palloliitto, Jopox, pilot clubs) without committing; decide the direction once all three have been heard.
 - **Independence over dependence.** A Jopox dependence is not wanted (they would want to own it). Keep MatchOps' own Taso route (2026-12-01: B, or A as a fallback; since 2026-12-02: A, read-only - B is closed), its own users and brand; a Jopox link, if built, is one integration among several (Jopox, myClub), not the foundation. First Jopox contact is information only; nothing technical or commercial before a company and an NDA. Preferred models if a partnership happens: an integration where MatchOps sells itself, or an add-on with a revenue share; an acquisition only later, priced from real numbers.
 - **Value must not depend on the code.** AI will make copying software cheap, so the durable advantages are: an official connection and status (Taso, Palloliitto's recognition); data that builds up (seasons, history - switching costs); clubs' trust and data protection (EU hosting, agreements, children's data handled correctly); distribution and relationships (PePo, Pallopantterit, Palloliitto contacts, possibly Jopox); content and know-how (Pelikirja material, Finnish junior football, the coach's real needs); and, once clubs use it, network effects (club-level shared data, the parents' view, the club report).
-- **A family of apps on one data core.** One account and one data model (players, teams, games, clubs) shared by several focused apps, each doing one job well: MatchOps (match day), training planning + Pelikirja, a parents' view, a club tool (club report, planned minutes across teams, coaching-manager overview), possibly match-day roles (scorekeeper; live tracking only by a person in Taso's own LIVE page - no app writes to Taso). Every app adds value to the core; the user types nothing twice. The difference from Jopox: specialist coaching and match-day tools, connected to each other and to Taso (reading only), rather than broad club administration. Order: MatchOps + the Taso connection first; then the app that best reuses the same data and brings the club in as a paying customer (parents' view or club tool); a new app only when the previous one is in use. See also **Ecosystem** (P4).
+- **One app with modules on one data core** *(wording updated 2026-12-03: the training planner is built inside MatchOps, not as a separate app - [`training-planner-plan.md`](./training-planner-plan.md))*. One account and one data model (players, teams, games, clubs) used by focused modules, each doing one job well: MatchOps match day, training planning (Harjoitukset) + Pelikirja inside the same app, then a parents' view, a club tool (club report, planned minutes across teams, coaching-manager overview), possibly match-day roles (scorekeeper; live tracking only by a person in Taso's own LIVE page - no app writes to Taso). Every module adds value to the core; the user types nothing twice. The difference from Jopox: specialist coaching and match-day tools, connected to each other and to Taso (reading only), rather than broad club administration. Order: MatchOps + the Taso connection first; then the module that best reuses the same data and brings the club in as a paying customer (parents' view or club tool - whether these are views inside MatchOps or separate front ends for other users is decided when they are planned); a new module only when the previous one is in use. See also **Ecosystem** (P4).
 - **Rough revenue frame (estimates, Finland only):** at ~500-800 EUR per club per year, ~150 paying clubs (~80-100 kEUR/yr) is one full-time salary with costs - realistic in 4-6 years in a good case with a Taso connection and a channel; Finland's ceiling is roughly 0.5-1 MEUR/yr, so growth beyond that needs other countries (P4 "International later").
 
 ---
@@ -396,7 +394,7 @@ The owner's reframe of the Taso question, recorded before anything is built: **w
 
 ### Ecosystem: the app as data collector, analysis elsewhere (owner, 2026-09-08)
 
-> **Direction 2026-12-01:** a family of focused apps on one shared data core - see "Owner's position and direction (2026-12-01)" in "After the PePo demo".
+> **Direction 2026-12-01, updated 2026-12-03:** focused modules on one shared data core (the training planner inside MatchOps, not a separate app) - see "Owner's position and direction (2026-12-01)" in "After the PePo demo".
 
 Not a feature; a shape for everything after Kirjuri. To elaborate before any of it is built.
 
@@ -543,6 +541,7 @@ The manual checklist `user-flow-testing-plan.md` (the root `TESTING-PLAN.md` mer
 
 | Date | Update |
 |------|--------|
+| 2026-12-03 | 🏃 **Training planner decided: built INSIDE MatchOps** (owner). No separate "MatchOps Practice" app; one app for the coach's whole week. "The big one: a second app…" now records the decision; the owner's position reads "one app with modules on one data core"; the Ecosystem direction note updated; `business-strategy.md` product table updated; `docs/11-blueprint/README.md` marked as source material. **New:** [`training-planner-plan.md`](./training-planner-plan.md) - what to take / change / drop from the blueprint, a Harjoitukset Home tab + a this-week strip on Pelit, data model on the existing core (per-coach first, team-shared after the club layer), links to Pelikirja, warm-up plan, match reports, Taso and the club layer, MVP with acceptance criteria, phases with effort, open questions. |
 | 2026-12-02 | 🧹 **Taso docs swept to the read-only reality.** Every plan, target and claim that assumed writing to Taso, a PalloID sign-in for third parties or two-way sync is now marked superseded (dated, linked to [`taso-torneopal-api.md` §11](../10-analysis/taso-torneopal-api.md#11-palloliittos-answer-2026-12-02)) with the current position stated: write = not available, not expected; read = per club with the club's key and consent; other clubs' data = separate media-style, likely paid agreement (open whether a coaching app qualifies); route B closed, route A (club key, read-only) the realistic integration, route C the same limits; the manual Pöytäkirja → Taso copy stays and is worth optimising. Touched: this roadmap (item 3, 5, 6, owner's position, Business path C, the official companion memo, P4 Taso), `taso-torneopal-api.md` (current-position box, §4, §5, Decision, §8 Phase 2, §9.1, §9.6, §10 / §10.1 / §10.2, §11), `local-first-philosophy.md`, ADR-003, `future-vision.md`, `desktop-workspaces-plan.md`, `monetization-strategies.md`. **New:** [§12](../10-analysis/taso-torneopal-api.md#12-data-map-what-matchops-would-read-from-taso-2026-12-02) - the data map for a read trial (NEED / WANT / NEVER fields with purposes, plus handling rules: key only server-side in Supabase Vault, no raw responses stored, own-team only, daily + on demand, DPA with the club before real use). Site and README promised no integration; unchanged. |
 | 2026-12-02 | 📬 **Palloliitto answered** (Head of IT): no writing to Taso via interfaces, now or expected; own-club read with the club key remains (club decides, personal-data caution); other clubs' data only via a separate, likely paid, media-style agreement. Route B closed for the foreseeable future; recorded in `taso-torneopal-api.md` §11. |
 | 2026-12-01 | 🧭 **Owner's direction recorded** (After the PePo demo): no hurry, the goal is a business; independence over a Jopox dependence; value must not depend on the code (official connection, accumulating data, trust, relationships, content, network effects); a family of focused apps on one data core. Pilot club offer from Lappeenrannan Pallopantterit (+ a Jopox introduction) added as item 6; Timo Valkeapää contacted about the Taso API. |

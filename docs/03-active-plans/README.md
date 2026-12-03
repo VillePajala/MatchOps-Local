@@ -23,6 +23,7 @@
 | **kirjuri-ai-plan.md** | Kirjuri voice notes + BYOK AI (shipped, experimental); design reference and open decisions |
 | **player-development-assessment-plan.md** | Assessment design reference (shipped, off by default since 2026-09-09) |
 | **playing-time-fairness-and-planner.md** | Planner build plan (shipped); §10 holds the open modal-chrome item |
+| **training-planner-plan.md** | Training planner (Harjoitukset) inside MatchOps - adapts the `docs/11-blueprint/` material; plan for owner review (2026-12-03) |
 | **desktop-workspaces-plan.md** | Desktop UI - parked as an idea (2026-09-16) |
 
 **Archived** (moved to `08-archived/completed-active-plans/`): Play Store plan, master-execution-guide, billing-implementation-plan, review-plan, branch-review-findings, welcome-screen, communication-infrastructure; and on 2026-11-20 the finished feature plans: friendly-matches, game-lifecycle-completeness, game-recap-generator, home-dashboard, marketing-site-revamp, onboarding-funnel, overtime-penalty-shootout, player-positions-per-game, two-level-app-structure, play-store-release-notes-1.0.8. Their still-open items were folded into the roadmap.
