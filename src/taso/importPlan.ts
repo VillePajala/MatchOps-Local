@@ -18,7 +18,8 @@ import type { TasoFixture, TasoPlayerLite, TasoPreviewPayload } from './types';
  * - only those still to be played (not played, cancelled, suspended or
  *   abandoned, and not before today);
  * - a fixture already imported (same Taso match id) updates that game's
- *   opponent, date, time, venue and home/away - but only while the game is
+ *   opponent, date, time, venue (with its pin), home/away and format - but
+ *   only while the game is
  *   untouched (not started, nothing recorded, not marked played). A game the
  *   coach has used is never changed by an import.
  */
@@ -118,14 +119,30 @@ export function isUntouchedGame(game: AppState): boolean {
 }
 
 /** The game fields an import owns, from a fixture. */
-export function fixtureFields(f: TasoFixture): Pick<AppState, 'opponentName' | 'gameDate' | 'gameTime' | 'gameLocation' | 'homeOrAway'> {
-  return {
+export type FixtureFields = Pick<AppState, 'opponentName' | 'gameDate' | 'gameTime' | 'gameLocation' | 'homeOrAway'> &
+  Partial<Pick<AppState, 'locationLat' | 'locationLng' | 'numberOfPeriods' | 'periodDurationMinutes'>>;
+
+/**
+ * The venue pin follows the venue: always present as keys (undefined when
+ * Taso has no coordinates), so a moved fixture never keeps the old venue's
+ * pin. The format is only set when Taso has a count the app supports (1 or 2
+ * periods) and a length; otherwise the game keeps its own.
+ */
+export function fixtureFields(f: TasoFixture): FixtureFields {
+  const fields: FixtureFields = {
     opponentName: f.opponent.slice(0, VALIDATION_LIMITS.TEAM_NAME_MAX),
     gameDate: f.date,
     gameTime: f.time ?? '',
     gameLocation: f.venue ?? '',
     homeOrAway: f.home_or_away,
+    locationLat: f.venue_lat ?? undefined,
+    locationLng: f.venue_lon ?? undefined,
   };
+  if ((f.period_count === 1 || f.period_count === 2) && f.period_min !== null) {
+    fields.numberOfPeriods = f.period_count;
+    fields.periodDurationMinutes = f.period_min;
+  }
+  return fields;
 }
 
 const SKIP_STATUS: Partial<Record<TasoFixture['status'], FixtureSkipReason>> = {
@@ -149,7 +166,7 @@ export function planFixtures(fixtures: TasoFixture[], games: SavedGamesCollectio
     const [gameId, game] = existing;
     if (!isUntouchedGame(game)) return { fixture, action: 'skip', reason: 'started', gameId };
     const next = fixtureFields(fixture);
-    const changed = (Object.keys(next) as (keyof typeof next)[]).some((k) => (game[k] ?? '') !== next[k]);
+    const changed = (Object.keys(next) as (keyof typeof next)[]).some((k) => (game[k] ?? '') !== (next[k] ?? ''));
     return { fixture, action: changed ? 'update' : 'unchanged', gameId };
   });
 }

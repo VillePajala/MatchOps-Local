@@ -11,16 +11,32 @@ import { useDataStore } from '@/hooks/useDataStore';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { queryKeys } from '@/config/queryKeys';
 import { todayIso } from '@/utils/todayIso';
-import { tasoPreview, tasoSelectTeam, tasoStatus, tasoTeams, type TasoResult } from './tasoApi';
-import { applyTasoImport, previewTasoImport, type TasoImportResult } from './applyImport';
+import {
+  tasoPreview,
+  tasoSelectTeam,
+  tasoStatus,
+  tasoTeams,
+  tasoTournamentPreview,
+  tasoTournaments,
+  type TasoResult,
+} from './tasoApi';
+import {
+  applyTasoImport,
+  applyTasoTournamentImport,
+  previewTasoImport,
+  previewTasoTournamentImport,
+  type TasoImportResult,
+  type TasoTournamentImportResult,
+} from './applyImport';
 import type { PlannedFixture, PlannedPlayer } from './importPlan';
-import type { TasoErrorCode } from './types';
+import type { TasoErrorCode, TasoFixture } from './types';
 
 /**
  * "Taso-kokeilu" (Taso read trial): pick the club's Taso team, see what an
  * import would bring in, and import upcoming fixtures and players into one
- * MatchOps team. Only for accounts with the taso_trial flag (the home gear
- * sheet shows the entry; nobody else downloads this module).
+ * MatchOps team; optionally one tournament's games of the team, linked to a
+ * MatchOps tournament. Only for accounts with the taso_trial flag (the home
+ * gear sheet shows the entry; nobody else downloads this module).
  *
  * Nothing polls: each Taso read is one request on open or on a choice, kept
  * for a minute (Taso's own cache floor).
@@ -90,6 +106,38 @@ function fixtureTag(f: PlannedFixture, t: TFunction): string {
   }
 }
 
+function fixtureDetails(f: TasoFixture, t: TFunction): string {
+  const format =
+    f.period_count && f.period_min
+      ? t('tasoTrial.format', '{{count}} × {{min}} min', { count: f.period_count, min: f.period_min })
+      : null;
+  return [
+    [f.venue, f.venue_city].filter(Boolean).join(', '),
+    f.group_name ?? f.competition_name,
+    format,
+    f.score ? `${f.score.ours}-${f.score.theirs}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function FixtureRow({ planned, t }: { planned: PlannedFixture; t: TFunction }) {
+  const f = planned.fixture;
+  return (
+    <li className="rounded-[14px] bg-surface-2 px-3 py-2 text-[14px]">
+      <span className="flex justify-between gap-2">
+        <span className="font-semibold text-ink">
+          {f.date}
+          {f.time ? ` ${f.time}` : ''} · {f.opponent}
+          {f.home_or_away === 'away' ? ` (${t('tasoTrial.away', 'away')})` : ''}
+        </span>
+        <span className="flex-shrink-0 text-ink-3">{fixtureTag(planned, t)}</span>
+      </span>
+      <span className="block text-[13px] text-ink-3">{fixtureDetails(f, t)}</span>
+    </li>
+  );
+}
+
 export interface TasoTrialModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -101,6 +149,8 @@ export default function TasoTrialModal({ isOpen, onClose }: TasoTrialModalProps)
   const queryClient = useQueryClient();
   const [teamId, setTeamId] = useState('');
   const [result, setResult] = useState<TasoImportResult | null>(null);
+  const [competitionId, setCompetitionId] = useState('');
+  const [tournamentResult, setTournamentResult] = useState<TasoTournamentImportResult | null>(null);
   const today = todayIso();
 
   useEscapeToClose(isOpen, onClose);
@@ -141,10 +191,34 @@ export default function TasoTrialModal({ isOpen, onClose }: TasoTrialModalProps)
     retry: false,
   });
 
+  const tournamentsQuery = useQuery({
+    queryKey: ['tasoTrial', userId, 'tournaments', tasoTeamId],
+    queryFn: () => unwrap(tasoTournaments()),
+    enabled: isOpen && configured && !!tasoTeamId,
+    ...tasoQueryOptions,
+  });
+
+  const tournamentPreviewQuery = useQuery({
+    queryKey: ['tasoTrial', userId, 'tournament', tasoTeamId, competitionId],
+    queryFn: () => unwrap(tasoTournamentPreview(competitionId)),
+    enabled: isOpen && configured && !!tasoTeamId && !!competitionId,
+    ...tasoQueryOptions,
+  });
+
+  const tournamentPlanQuery = useQuery({
+    queryKey: ['tasoTrial', userId, 'tournamentPlan', competitionId, tournamentPreviewQuery.dataUpdatedAt, today],
+    queryFn: () => previewTasoTournamentImport(userId, tournamentPreviewQuery.data!.fixtures, today),
+    enabled: isOpen && !!team && !!tournamentPreviewQuery.data,
+    staleTime: 0,
+    retry: false,
+  });
+
   const selectTeam = useMutation({
     mutationFn: (id: string) => unwrap(tasoSelectTeam(id)),
     onSuccess: () => {
       setResult(null);
+      setCompetitionId('');
+      setTournamentResult(null);
       return queryClient.invalidateQueries({ queryKey: ['tasoTrial', userId, 'status'] });
     },
   });
@@ -163,11 +237,26 @@ export default function TasoTrialModal({ isOpen, onClose }: TasoTrialModalProps)
     },
   });
 
+  const runTournamentImport = useMutation({
+    mutationFn: () => applyTasoTournamentImport(userId, team!, tournamentPreviewQuery.data!, today),
+    onSuccess: async (r) => {
+      setTournamentResult(r);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: [...queryKeys.savedGames, userId] }),
+        queryClient.invalidateQueries({ queryKey: [...queryKeys.tournaments, userId] }),
+        queryClient.invalidateQueries({ queryKey: ['tasoTrial', userId, 'tournamentPlan'] }),
+        queryClient.invalidateQueries({ queryKey: ['tasoTrial', userId, 'plan'] }),
+      ]);
+    },
+  });
+
   if (!isOpen) return null;
 
   const plan = planQuery.data;
   const nothingToDo = !!plan && plan.counts.gamesToCreate + plan.counts.gamesToUpdate + plan.counts.playersToAddToTeam === 0;
   const blockingError = statusQuery.error ?? teamsQuery.error;
+  const tournamentPlan = tournamentPlanQuery.data;
+  const tournamentToDo = (tournamentPlan ?? []).filter((f) => f.action === 'create' || f.action === 'update').length;
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 sm:items-center" onClick={onClose}>
@@ -196,6 +285,12 @@ export default function TasoTrialModal({ isOpen, onClose }: TasoTrialModalProps)
           <p className="mt-1 text-[14px] leading-snug text-ink-3">
             {t('tasoTrial.intro', 'Reads your team’s fixtures and players from Taso. Read-only: nothing is sent to Taso, and nothing in the app is deleted.')}
           </p>
+
+          {statusQuery.data?.mock && (
+            <p className="mt-3 rounded-[12px] bg-amber-500/15 px-3 py-2 text-[14px] text-amber-200" data-testid="taso-trial-mock">
+              {t('tasoTrial.mockNote', 'Mock data: every answer is invented and Taso is not contacted.')}
+            </p>
+          )}
 
           {statusQuery.isPending && <p className="mt-4 text-[15px] text-ink-2">{t('tasoTrial.loading', 'Loading…')}</p>}
 
@@ -238,6 +333,7 @@ export default function TasoTrialModal({ isOpen, onClose }: TasoTrialModalProps)
                 onChange={(e) => {
                   setTeamId(e.target.value);
                   setResult(null);
+                  setTournamentResult(null);
                 }}
                 data-testid="taso-trial-app-team"
                 aria-label={t('tasoTrial.appTeam', 'Import into team')}
@@ -266,20 +362,7 @@ export default function TasoTrialModal({ isOpen, onClose }: TasoTrialModalProps)
               </p>
               <ul className="flex flex-col gap-1.5">
                 {plan.fixtures.map((f) => (
-                  <li key={f.fixture.taso_match_id} className="rounded-[14px] bg-surface-2 px-3 py-2 text-[14px]">
-                    <span className="flex justify-between gap-2">
-                      <span className="font-semibold text-ink">
-                        {f.fixture.date}
-                        {f.fixture.time ? ` ${f.fixture.time}` : ''} · {f.fixture.opponent}
-                        {f.fixture.home_or_away === 'away' ? ` (${t('tasoTrial.away', 'away')})` : ''}
-                      </span>
-                      <span className="flex-shrink-0 text-ink-3">{fixtureTag(f, t)}</span>
-                    </span>
-                    <span className="block text-[13px] text-ink-3">
-                      {[f.fixture.venue, f.fixture.group_name ?? f.fixture.competition_name].filter(Boolean).join(' · ')}
-                      {f.fixture.score ? ` · ${f.fixture.score.ours}-${f.fixture.score.theirs}` : ''}
-                    </span>
-                  </li>
+                  <FixtureRow key={f.fixture.taso_match_id} planned={f} t={t} />
                 ))}
               </ul>
 
@@ -327,6 +410,82 @@ export default function TasoTrialModal({ isOpen, onClose }: TasoTrialModalProps)
                 </button>
               )}
               {runImport.error && <p role="alert" className="mt-2 text-[14px] text-red-300">{errorText(runImport.error, t)}</p>}
+            </div>
+          )}
+
+          {configured && tasoTeamId && tournamentsQuery.data && (
+            <div data-testid="taso-trial-tournaments">
+              <p className={SECTION_TITLE}>{t('tasoTrial.tournamentsTitle', 'Tournament')}</p>
+              {tournamentsQuery.data.tournaments.length === 0 ? (
+                <p className="text-[14px] text-ink-3">{t('tasoTrial.noTournaments', 'No current tournaments in Taso.')}</p>
+              ) : (
+                <select
+                  className={SELECT}
+                  value={competitionId}
+                  onChange={(e) => {
+                    setCompetitionId(e.target.value);
+                    setTournamentResult(null);
+                  }}
+                  data-testid="taso-trial-tournament"
+                  aria-label={t('tasoTrial.tournamentsTitle', 'Tournament')}
+                >
+                  <option value="">{t('tasoTrial.pickTournament', 'Choose a tournament…')}</option>
+                  {tournamentsQuery.data.tournaments.map((tr) => (
+                    <option key={tr.competition_id} value={tr.competition_id}>
+                      {tr.start_date ? `${tr.name} (${tr.start_date})` : tr.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {competitionId && tournamentPreviewQuery.isPending && (
+                <p className="mt-3 text-[15px] text-ink-2">{t('tasoTrial.loadingPreview', 'Reading Taso…')}</p>
+              )}
+              {tournamentPreviewQuery.error && (
+                <p role="alert" className="mt-3 text-[15px] text-red-300">{errorText(tournamentPreviewQuery.error, t)}</p>
+              )}
+              {tournamentPreviewQuery.data && tournamentPreviewQuery.data.fixtures.length === 0 && (
+                <p className="mt-3 text-[14px] text-ink-3">{t('tasoTrial.tournamentNoGames', 'Your team has no games in this tournament yet.')}</p>
+              )}
+              {tournamentPlan && tournamentPlan.length > 0 && tournamentPreviewQuery.data && (
+                <div data-testid="taso-trial-tournament-preview">
+                  <ul className="mt-2 flex flex-col gap-1.5">
+                    {tournamentPlan.map((f) => (
+                      <FixtureRow key={f.fixture.taso_match_id} planned={f} t={t} />
+                    ))}
+                  </ul>
+                  <p className="mt-3 text-[14px] text-ink-2">
+                    {t('tasoTrial.tournamentSummary', '{{games}} new games, {{updated}} updated, in the tournament “{{name}}”.', {
+                      games: tournamentPlan.filter((f) => f.action === 'create').length,
+                      updated: tournamentPlan.filter((f) => f.action === 'update').length,
+                      name: tournamentPreviewQuery.data.tournament.name,
+                    })}
+                  </p>
+                  {tournamentResult ? (
+                    <p role="status" className="mt-3 text-[15px] font-semibold text-action" data-testid="taso-trial-tournament-result">
+                      {t('tasoTrial.tournamentDone', 'Imported: {{games}} new games, {{updated}} updated.', {
+                        games: tournamentResult.gamesCreated,
+                        updated: tournamentResult.gamesUpdated,
+                      })}
+                      {tournamentResult.failed > 0
+                        ? ` ${t('tasoTrial.someFailed', '{{count}} items could not be saved.', { count: tournamentResult.failed })}`
+                        : ''}
+                    </p>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => runTournamentImport.mutate()}
+                      disabled={!team || runTournamentImport.isPending || tournamentToDo === 0}
+                      className="s1-primary mt-3 h-12 w-full rounded-full text-[16px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
+                      data-testid="taso-trial-tournament-import"
+                    >
+                      {tournamentToDo === 0 ? t('tasoTrial.upToDate', 'Up to date') : t('tasoTrial.importTournament', 'Import tournament games')}
+                    </button>
+                  )}
+                  {runTournamentImport.error && (
+                    <p role="alert" className="mt-2 text-[14px] text-red-300">{errorText(runTournamentImport.error, t)}</p>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

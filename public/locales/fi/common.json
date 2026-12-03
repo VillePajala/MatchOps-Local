@@ -4521,6 +4521,15 @@
       "canceled": "Peruttu",
       "past": "Pelattu / mennyt"
     },
+    "mockNote": "Testidataa: kaikki vastaukset ovat keksittyjä, eikä Tasoon oteta yhteyttä.",
+    "format": "{{count}} × {{min}} min",
+    "tournamentsTitle": "Turnaus",
+    "pickTournament": "Valitse turnaus…",
+    "noTournaments": "Tasossa ei ole käynnissä olevia turnauksia.",
+    "tournamentNoGames": "Joukkueellasi ei ole vielä pelejä tässä turnauksessa.",
+    "tournamentSummary": "{{games}} uutta peliä, {{updated}} päivitetty, turnaukseen ”{{name}}”.",
+    "importTournament": "Tuo turnauksen pelit",
+    "tournamentDone": "Tuotu: {{games}} uutta peliä, {{updated}} päivitetty.",
     "errors": {
       "notConfigured": "Tälle tilille ei ole vielä lisätty Taso-avainta.",
       "notEnabled": "Taso-kokeilu ei ole käytössä tällä tilillä.",

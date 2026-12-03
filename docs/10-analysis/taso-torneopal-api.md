@@ -949,10 +949,11 @@ exist for an account, and the app shows nothing new.
 | Piece | Where | What it does |
 |---|---|---|
 | Migration 069 | `supabase/migrations/069_taso_read_trial.sql` | `taso_connections` (one row per account: the Vault id of the key and the picked Taso team; RLS on, no client access at all), service-role-only functions `taso_set_key` / `taso_get_key` / `taso_remove_key`, a trigger that deletes the Vault secret with the row, and `games.taso_match_id` (nullable). Applied to **staging**; **not applied to production**. |
-| Edge Function `taso-sync` | `supabase/functions/taso-sync/` | For the signed-in user: checks the JWT, a rate limit (20 requests/min per user, fails closed) and the `taso_trial` flag, reads the key from Vault, calls Taso REST and returns a normalised payload. Actions: `status`, `teams`, `select_team`, `preview`. Not deployed yet. |
-| App | `src/taso/`, gear sheet on Home | "Taso-kokeilu" row (flag + cloud mode only): pick the Taso team, pick the MatchOps team, preview, import. |
+| Edge Function `taso-sync` | `supabase/functions/taso-sync/` | For the signed-in user: checks the JWT, a rate limit (20 requests/min per user, fails closed) and the `taso_trial` flag, reads the key from Vault, calls Taso REST and returns a normalised, allow-listed payload (section 14). Actions: `status`, `teams`, `select_team`, `preview`, `tournaments`, `tournament_preview`. Mock mode: `TASO_MOCK=1` (below). Not deployed yet. |
+| Mock fixtures | `supabase/functions/taso-sync/mock.ts` | Fictional club "Esimerkkiseura FC" (girls' team T2016, 12 players), a league group of six teams with 10 fixtures, a tournament with two groups; dates relative to today; full of fake noise (contacts, officials, other clubs' lineups, player statistics) for the allow-list test. |
+| App | `src/taso/`, gear sheet on Home | "Taso-kokeilu" row (flag + cloud mode only): pick the Taso team, pick the MatchOps team, preview, import players and upcoming games; pick a tournament, import its games into a MatchOps tournament. Shows a "mock data" note in mock mode. |
 | Key script | `scripts/taso-key.sh` | `set` / `status` / `remove` for one account on staging. |
-| Tests | `src/taso/__tests__/`, `tests/fixtures/taso/` | Contract tests against **synthetic** Taso-shaped fixtures (invented data, no real response, no network). Staging smoke section 10 covers the SQL side. |
+| Tests | `src/taso/__tests__/`, `tests/fixtures/taso/` | Contract tests against **fictional** fixtures shaped like the real responses (section 14; no real response, no network), the allow-list test (every property the normalisers read is recorded and checked against the allow-list), and an end-to-end import from the mock. Staging smoke section 10 covers the SQL side. |
 
 **How to enter a key** (staging; the owner, once a club gives a key)
 1. Deploy the function to staging:
@@ -965,27 +966,51 @@ exist for an account, and the app shows nothing new.
    Running `set` again replaces the key in place.
 4. In the app (signed in as that account, staging build): Home -> gear -> Taso-kokeilu.
 
+**Mock mode** (no club key, no Taso, fictional data only; this is the mode to use until
+Palloliitto answers the section 13 question)
+1. `supabase secrets set TASO_MOCK=1 --project-ref uncyxrffqrloypgjalzz`, then deploy as in
+   step 1 above. With the secret set, every Taso call is answered from `mock.ts`; the real
+   fetch is not even wired in. Any other value, or no secret, means the real Taso.
+2. Grant the flag (step 2) and give the account a **placeholder** key:
+   `scripts/taso-key.sh set <user-id>` and type `mock` at the prompt (the key row is what
+   holds the picked team; the value is never used in mock mode).
+3. In the app the trial shows a "Testidataa" note. Pick "Esimerkkiseura FC T2016".
+4. Back to real: `supabase secrets unset TASO_MOCK --project-ref uncyxrffqrloypgjalzz` and
+   redeploy. Never set `TASO_MOCK` on production.
+
 **What is fetched** (only when the coach opens the view or makes a choice; no polling, no
 scheduled job)
-- `getTeams`: the club's teams, for the team picker.
-- `getTeam` for the picked team: its players.
-- `getMatches` for the picked team, from 60 days back to 240 days ahead.
-- `getMatch`: only for a played game whose listing has no final score, at most 10 per preview.
+- `getClub`: the club's own teams (`club.teams[]`), for the team picker.
+- `getTeam(team_id)` for the picked team: its players (and the kit colour and crest).
+- `getMatches(team, start_date, end_date)` for the picked team, from 60 days back to 240
+  days ahead. The listing carries the scores, so `getMatch` is never called.
+- `getCompetitions(current=1, competition_type=tournament)`: the tournament picker.
+- For a picked tournament: `getCategories(competition_id, extra_fields=teams)` to find the
+  categories the team is in, then `getMatches(competition_id, category_id)` for each (at most
+  4), keeping only matches with the team as `team_A_id` / `team_B_id`.
+- Never: `getMatch` (both teams' lineups, scorers, events), `getGroup` (all clubs' player
+  statistics), `getPlayer`.
 
-Each answer is cached for one minute per user (Taso's own cache floor). The parameter names
-and response envelopes are assumptions from the help page's method list. All parsing is in
-`supabase/functions/taso-sync/taso.ts` and tolerant; check it against the first real
-response.
+Each answer is cached for one minute per user (Taso's own cache floor). Parameter names
+and envelopes follow the structure probe (section 14). Still unchecked: paging (`getMatches`
+echoes `per_page` / `page` / `total_result_count`; one page is read) and whether
+`competition_type` is honoured server-side (the function filters it again).
 
 **What is returned and stored (data minimisation)**
-- Players: Taso `player_id`, first name, last name, shirt number. Nothing else leaves the
-  function: no birthday, birth year, height, weight, nationality, position, stats or
-  officials. A test checks this against fixtures that contain all of those fields.
-- Fixtures: Taso `match_id`, date, time, venue, opponent, home/away, competition / category /
-  group names, status and, for played games, the final score.
+- Players: Taso `player_id`, first name, last name, shirt number. Nothing else is even read:
+  no birth year, height, weight, nationality, position, stats or officials. The allow-list
+  test records every property the normalisers touch and fails on anything outside the
+  allow-list (section 14).
+- Fixtures: Taso `match_id`, date, time, venue name, city and coordinates, opponent team
+  name, home/away, competition / category / group names, status, format (`period_count`,
+  `period_min`) and, for played games, the final and half-time score.
+- Team: name, kit colour (`kit_1_primary_color`) and crest URL, for club theming later (not
+  stored by the import yet).
 - Stored in MatchOps after an import: ordinary roster players (name, shirt number, first name
-  as the nickname), and ordinary games (opponent, date, time, venue, home/away, the MatchOps
-  team) with `taso_match_id`. Taso player ids are not stored; a re-import matches players by
+  as the nickname), and ordinary games (opponent, date, time, venue with its map pin,
+  home/away, format when it is 1 or 2 periods, the MatchOps team, and for a tournament
+  import the MatchOps tournament, found by name or created with Taso's dates) with
+  `taso_match_id`. Taso player ids are not stored; a re-import matches players by
   name + shirt number, then by a unique name.
 - Stored server-side: the key (Vault, encrypted) and the picked Taso team id. Taso's raw
   responses are not stored anywhere. The `call` echo in Taso's envelope, which may repeat the
@@ -996,9 +1021,12 @@ response.
   re-numbered. A matched player the coach has archived is left alone.
 - Only fixtures still to come become games: not played, cancelled, suspended or abandoned,
   and not before today. They are never marked played.
-- A re-import finds the game by `taso_match_id`. It updates opponent, date, time, venue and
-  home/away only while the game is untouched (not started, nothing recorded, not marked
+- A re-import finds the game by `taso_match_id`. It updates opponent, date, time, venue (and
+  pin), home/away and format only while the game is untouched (not started, nothing recorded, not marked
   played). A game the coach has used is never changed.
+- A tournament import uses the same rules, adds `tournamentId`, and links an untouched game
+  that the league import already created (the team's `getMatches` lists its tournament games
+  too) instead of duplicating it. It never changes players.
 - `save_game_with_relations` writes `taso_match_id` when it inserts a game and never updates
   it, so the link set at import time stays (staging smoke checks this). On production the
   column does not exist yet; the RPC ignores the key there, so the client is safe on both.
@@ -1046,7 +1074,7 @@ tempting ones explicitly.
 
 | Data (own team only) | Taso source | Purpose |
 |---|---|---|
-| Team id | `team_id` (`getTeams`, `getTeam`) | Map the Taso team to the MatchOps team once. |
+| Team id | `team_id` (`getClub` `teams[]`, `getTeam`) | Map the Taso team to the MatchOps team once. |
 | Team name | `team_name` | Show and confirm the mapping. |
 | Player id | `player_id` (`getTeam`) | Match the same player on the next fetch, no duplicates. |
 | First name, last name | `first_name`, `last_name` | The roster, without typing it. |
@@ -1054,19 +1082,21 @@ tempting ones explicitly.
 | Match id | `match_id` (`getMatches`, `getMatch`) | Match the same game on the next fetch; update instead of duplicate. |
 | Date, time | `date`, `time` (`time_zone`) | Create the game with its kick-off. |
 | Status | `status` (Fixture, Planned, Played, Canceled, Reschedule, ...) | Show a cancelled or moved game; stop prefilling played ones. |
-| Venue name | `venue_*` | The game's location. |
-| Venue address / coordinates | `getVenue`, if the venue record has them | The existing Maps link and departure time. |
+| Venue name and city | `venue_name`, `venue_city_name` (`getMatches`) | The game's location. |
+| Venue coordinates | `venue_lat`, `venue_lon` (`getMatches`, confirmed 2026-12-03) | The map pin: the existing Maps link and departure time. No `getVenue` call needed. |
 | Opponent team name | `team_A_name` / `team_B_name` (the other side) | The opponent, without typing it. Name only. |
 | Competition, category, group (series) names | `competition_*`, `category_*`, `group_*` | Attach the game to the right season / league. |
-| Period count and length, if present | `period_count`, `period_min` | Prefill the game format. |
+| Period count and length | `period_count`, `period_min` (`getMatches`, confirmed) | Prefill the game format. |
 
 **WANT - later, still own team only**
 
 | Data | Taso source | Purpose |
 |---|---|---|
-| Final and half-time score of own played games | `fs_A/B`, `hts_A/B` | Compare the official result with the coach's own record. |
-| Own team's goals: minute and scorer | `goals` (own team's entries only) | Cross-check the coach's record. |
-| The group's standings table | `getGroup` | Show where the team stands. Team-level data, no persons. |
+| Final and half-time score of own played games | `fs_A/B`, `hts_A/B` (in the `getMatches` listing) | Compare the official result with the coach's own record. |
+| Kit colour and crest of the own team | `kit_1_primary_color`, `crest` (`getTeam`) | Club theming. |
+| Own team's tournaments | `getCompetitions` -> `getCategories` -> `getMatches` (section 14) | Prefill a tournament's games. |
+| Own team's goals: minute and scorer | `goals` (`getMatch`) | Cross-check the coach's record. **Not in the trial**: `getMatch` returns both teams' lineups and scorers in one answer (section 14), so it is not called at all. |
+| The group's standings table | `getGroup` `live_standings` | Show where the team stands. **Not in the trial**: the same answer carries every club's `player_statistics` (section 14). |
 | Captain flag | `captain` (`getTeam`) | Prefill the captain in the lineup. |
 
 **NEVER**
@@ -1078,6 +1108,7 @@ tempting ones explicitly.
 | Nationality (`nationality`) | Same. |
 | Player season statistics | Not needed; the app keeps its own records. |
 | Officials' and referees' personal details | Not needed. (Section 9.6: the officials list could at most hint a coach assignment; it is not read.) |
+| Contact details (`contact_*`, `contact_info`, `contact_person`) | Adults' personal data (club, team and official contacts in `getClub` / `getTeam`). Not needed. |
 | Opponent players' data: lineups, events, names | Not our team, not our data. |
 | Other teams' rosters | Same. |
 | Anything outside the own team | The club key covers all the club's teams; MatchOps reads only the team the coach is assigned to. |
@@ -1094,3 +1125,60 @@ tempting ones explicitly.
 | Deleting | The coach can delete imported players and games like any others. |
 | Agreement | A written data processing agreement with the club before real use (the club is the controller). |
 | Taso's terms | Taso's own terms (accepted by the club's main user) apply on top of these rules. |
+
+## 14. Real response structure (probed 2026-12-03)
+
+The owner, as a Pallopantterit club official, ran a **structure-only** probe against the real
+Taso REST with the club's key (`~/taso-schema.py`, section 13: values never printed or
+saved). Only field names and types reached MatchOps' side. Names below are exact; `[]` is a
+list, `{}` an object. The read trial's function and mock fixtures follow this structure.
+
+**Envelope.** Every answer is `{ call: {...}, <payload> }`. `call` echoes `method`,
+`parameters`, `status` (`ok`), timing and, for lists, `per_page`, `page`,
+`total_result_count`, `result_count`; `getGroup`'s also carries `error`, `error_message`.
+The function never passes `call` on.
+
+| Method (parameters used) | Payload | Fields (names only; **bold** = read by the trial) |
+|---|---|---|
+| `getClub` (none: the club key's own club) | `club` | club_id, name, abbrevation, city_*, www, crest, district*, home_venue_*, officials[], contact_name / address / zipcode / city / phone / email, category_groups[], **teams[]**: **team_id**, **team_name**, age_group, yob, gender, gender_fi, home_venue_*, status, sport_id, **primary_category** {competition_id/name, category_id, **category_name**, tournament_*, category_group_id, ...}, contact_name, contact_email, categories[] |
+| `getTeam` (`team_id`) | `team` | **team_id**, **team_name**, club_*, contact_info {first_name, last_name, email, address, zipcode, city, phone, ...}, **crest**, crest_dark_bg, age_group, birthyear, gender, home_venue_*, **kit_1_primary_color**, kit_2_primary_color, kit_gk__primary_color, kit_*_front/back, contact_person {official_id, first_name, last_name, email, phone}, primary_category {...}, **players[]**: **player_id**, **first_name**, **last_name**, **shirt_number**, shirt_name, short_name, captain, position(_fi/_en), birthyear, height, weight, nationality(_3), inactive, added, removed, season stats (matches, goals, assists, playing_time, shots_*, ...), representation flags, licence; removed_players[] (same shape), officials[], officials_valmentaja[], officials_jojo[] (official_id, first_name, last_name, official_role, ...), categories[] (competition_*, competition_type, category_*), groups[] (competition_*, category_*, group_id, group_name, ...), suspensions[], sponsors[], invoices[], obstacles[] (team_obstacle_id, team_id, competition_id, date, date_end, description) |
+| `getMatches` (`team`, `start_date`, `end_date`) or (`competition_id`, `category_id`) | `matches[]` (~303 fields each) | **match_id**, match_number, last_modified, competition_id / **competition_name**, category_id / **category_name**, group_id / **group_name**, round_*, phase_*, **date**, **time**, time_end, time_zone, club_A_* / club_B_* (name, crest, ...), **team_A_id**, **team_A_name**, **team_B_id**, **team_B_name**, **status**, winner, **fs_A/B**, **hts_A/B**, p1..p5 scores, referee_*, assistant_referee_*, secretary_*, delegate_*, venue_id, **venue_name**, **venue_lat**, **venue_lon**, **venue_city_name**, venue_area_*, playing_time_min, **period_count**, **period_min**, period_lengths_sec[], extra_period_*, live_*, stream_*, attendance, weather, ... |
+| `getMatch` (`match_id`) | `match` | the getMatches fields plus lineups[] (**both teams**: player_id, player_name, first_name, last_name, shirt_number, start, captain, position, birthyear, per-match stats), lineup_officials[], goals[] (team_id, player_id, player_name, time_min, score_A/B, ...), bookings[], events[], substitution_events[], kits[] |
+| `getGroup` (`competition_id`, `category_id`, `group_id`) | `group` | group_*, competition_*, category_*, period_count, period_min, teams[] (team_id, team_name, club_*, crest, standings figures), live_standings[] (team_id, team_name, current_standing, points, matches_played/won/tied/lost, goals_for/against, ...), player_statistics[] (**all clubs' players**: player_id, player_name, first_name, last_name, team_id, goals, assists, warnings, playing_time, ...), rounds[] |
+| `getCompetitions` (`current=1`, `competition_type=tournament` or `league`) | `competitions[]` | **competition_id**, **competition_name**, competition_status, **competition_start_date**, **competition_end_date**, season_id, organiser(_name), **competition_type**, competition_location_* / city_*, competition_logo, categories[] |
+| `getCategories` (`competition_id`, `extra_fields=teams` / `groups,teams`) | `categories[]` | competition_*, **category_id**, category_name, period_count, period_time_min, players_aside, team_count, competition_type, ..., groups[] (group_id, group_name, ...), **teams[]** (**team_id**, team_name, club_*, crest, ...) |
+| `getNextMatches` | `matches[]` | empty in the probe |
+
+**Data-minimisation finding.** The club key returns far more than the club's own roster:
+**other clubs' players** (both lineups and scorers in `getMatch`, every club's
+`player_statistics` in `getGroup`) and **adults' personal data** (club, team and official
+contacts with e-mail and phone in `getClub` / `getTeam`), on top of children's birth years,
+heights and weights. Hence a **strict allow-list** (the bold fields above, kept in
+`TASO_ALLOWED_FIELDS` in `taso.ts`): the normalisers read nothing else, `getMatch` and
+`getGroup` are not called at all, and a test proves it by recording every property read
+against the noisiest fixtures. This also bears on section 13: whatever the agreement with
+Palloliitto and the club, what MatchOps processes is limited to these fields.
+
+**Tournaments are reachable with the club key.** `getCompetitions(current=1,
+competition_type=tournament)` lists current tournaments; `getCategories(competition_id)`
+gives their categories (with `extra_fields=teams`, the teams in each); and
+`getMatches(competition_id, category_id)` returned one tournament's whole schedule (45
+matches in one category). Filtered to the own team's `team_A_id` / `team_B_id`, that is the
+team's tournament programme. The probe's `call` echo did not list `competition_type`, so the
+function filters by it again.
+
+**Useful extras found**
+- **Venue coordinates** (`venue_lat`, `venue_lon`) and city in every match row: the map pin
+  and travel time without `getVenue` or a geocoding lookup.
+- **Format** (`period_count`, `period_min`; categories also have `period_time_min`,
+  `players_aside`): prefills the game format.
+- **Team kit colours and crest** (`kit_1/2/gk__primary_color`, `crest`, `crest_dark_bg`):
+  club theming could start from Taso. The trial returns `kit_1_primary_color` (as `#rrggbb`)
+  and the crest URL, not yet used.
+- **Team obstacles** (`obstacles[]`: date, date_end, description): the team's reported
+  unavailable dates; a possible later calendar hint. Not read by the trial.
+- Half-time scores (`hts_A/B`) are in the listing too.
+
+**Corrections to earlier assumptions (sections 2, 10.4).** There is no `getTeams` call in
+the trial: a club key's own teams come from `getClub` `teams[]`. `getMatches` takes the team
+as `team` (not `team_id`). Scores need no `getMatch` call.

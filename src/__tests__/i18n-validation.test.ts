@@ -791,7 +791,8 @@ describe('Translation File Validation', () => {
       // Planner audit fixes: +playtimePlanner.overview.subTimesAdjusted, +lineup.promoteBlocked/comingOnLabel/comingOnAt/comingOnTitle, +subSheet.replaces. 3910.
       // Self-applying updates: -6 updateBanner install/reload/ready keys, +updateBanner.updatedTitle/okButton, +settingsModal.updateDownloaded. 3907.
       // Taso read trial: +36 tasoTrial.* (incl. someFailed_one/_other). 3943.
-      expect(enKeys.length).toBe(3943);
+      // Taso mock + tournaments: +9 tasoTrial.* (mockNote, format, 7 tournament keys). 3952.
+      expect(enKeys.length).toBe(3952);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1037,7 +1038,8 @@ describe('Translation File Validation', () => {
       // Planner audit fixes: +playtimePlanner.overview.subTimesAdjusted, +lineup.promoteBlocked/comingOnLabel/comingOnAt/comingOnTitle, +subSheet.replaces. 3910.
       // Self-applying updates (-3, see EN above). 3907.
       // Taso read trial: +36 tasoTrial.* (see EN). 3943.
-      expect(fiKeys.length).toBe(3943);
+      // Taso mock + tournaments: +9 (see EN). 3952.
+      expect(fiKeys.length).toBe(3952);
     });
   });
 });

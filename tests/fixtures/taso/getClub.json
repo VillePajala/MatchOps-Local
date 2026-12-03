@@ -1,0 +1,19 @@
+{
+  "_synthetic": "Invented data shaped like Taso REST getClub (structure probe 2026-12-03); not a real response.",
+  "call": { "parameters": {}, "method": "getClub", "status": "ok", "api_key": "SYNTHETIC-KEY-ECHO" },
+  "club": {
+    "club_id": "900",
+    "name": "Testiseura",
+    "contact_name": "Keksitty Yhteyshenkilö",
+    "contact_email": "club@example.invalid",
+    "contact_phone": "+358000000",
+    "officials": [["Keksitty Puheenjohtaja", "pj@example.invalid"]],
+    "teams": [
+      { "team_id": "50011", "team_name": "Testiseura P12 Sininen", "age_group": "P12", "yob": "2014", "gender": "boys", "primary_category": { "competition_id": "etk26", "category_id": "P12", "category_name": "P12 Etelä-Karjala" }, "contact_name": "Keksitty Jojo", "contact_email": "jojo@example.invalid" },
+      { "team_id": "50012", "team_name": "Testiseura P12 Valkoinen", "primary_category": { "category_name": "P12 Etelä-Karjala" } },
+      { "team_id": 50013, "team_name": "Testiseura T11" },
+      { "team_id": "", "team_name": "Broken row without id" },
+      { "team_id": "50011", "team_name": "Duplicate of Sininen" }
+    ]
+  }
+}

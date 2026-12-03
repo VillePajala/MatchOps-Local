@@ -4521,6 +4521,15 @@
       "canceled": "Cancelled",
       "past": "Played / past"
     },
+    "mockNote": "Mock data: every answer is invented and Taso is not contacted.",
+    "format": "{{count}} × {{min}} min",
+    "tournamentsTitle": "Tournament",
+    "pickTournament": "Choose a tournament…",
+    "noTournaments": "No current tournaments in Taso.",
+    "tournamentNoGames": "Your team has no games in this tournament yet.",
+    "tournamentSummary": "{{games}} new games, {{updated}} updated, in the tournament “{{name}}”.",
+    "importTournament": "Import tournament games",
+    "tournamentDone": "Imported: {{games}} new games, {{updated}} updated.",
     "errors": {
       "notConfigured": "No Taso key has been added to this account yet.",
       "notEnabled": "The Taso trial is not switched on for this account.",

@@ -1,5 +1,12 @@
 import logger from '@/utils/logger';
-import type { TasoErrorCode, TasoPreviewPayload, TasoStatus, TasoTeamSummary } from './types';
+import type {
+  TasoErrorCode,
+  TasoPreviewPayload,
+  TasoStatus,
+  TasoTeamSummary,
+  TasoTournamentPayload,
+  TasoTournamentSummary,
+} from './types';
 
 /**
  * The app's side of the taso-sync Edge Function (Taso read trial). The club
@@ -18,6 +25,7 @@ const KNOWN: readonly TasoErrorCode[] = [
   'not_configured',
   'no_team',
   'unknown_team',
+  'unknown_tournament',
   'taso_rejected_key',
   'taso_unavailable',
   'server_error',
@@ -68,3 +76,6 @@ export const tasoTeams = () => invoke<{ teams: TasoTeamSummary[] }>({ action: 't
 export const tasoSelectTeam = (tasoTeamId: string) =>
   invoke<{ taso_team_id: string }>({ action: 'select_team', team_id: tasoTeamId });
 export const tasoPreview = () => invoke<TasoPreviewPayload>({ action: 'preview' });
+export const tasoTournaments = () => invoke<{ tournaments: TasoTournamentSummary[] }>({ action: 'tournaments' });
+export const tasoTournamentPreview = (competitionId: string) =>
+  invoke<TasoTournamentPayload>({ action: 'tournament_preview', competition_id: competitionId });

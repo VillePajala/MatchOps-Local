@@ -2,10 +2,20 @@ import { getDataStore } from '@/datastore/factory';
 import { withRosterLock } from '@/utils/lockManager';
 import { AGE_GROUPS } from '@/config/gameOptions';
 import logger from '@/utils/logger';
-import type { Player, Team } from '@/types';
-import type { AppState } from '@/types/game';
-import { fixtureFields, planTasoImport, toTeamPlayer, type TasoImportPlan } from './importPlan';
-import type { TasoPreviewPayload } from './types';
+import { VALIDATION_LIMITS } from '@/config/validationLimits';
+import type { Player, Team, Tournament } from '@/types';
+import type { AppState, SavedGamesCollection } from '@/types/game';
+import type { DataStore } from '@/interfaces/DataStore';
+import {
+  fixtureFields,
+  nameKey,
+  planFixtures,
+  planTasoImport,
+  toTeamPlayer,
+  type PlannedFixture,
+  type TasoImportPlan,
+} from './importPlan';
+import type { TasoFixture, TasoPreviewPayload, TasoTournamentPayload, TasoTournamentSummary } from './types';
 
 /**
  * Taso read trial: perform an import through the DataStore (local-first, then
@@ -17,6 +27,11 @@ import type { TasoPreviewPayload } from './types';
  * renamed; games are created, or an untouched imported game gets its fixture
  * details refreshed. Failures of single rows are counted, not thrown, so one
  * bad row does not lose the rest.
+ *
+ * A tournament import (applyTasoTournamentImport) creates the team's upcoming
+ * games in one Taso tournament, linked to a MatchOps tournament of the same
+ * name (found, or created with the tournament's dates). Players are not
+ * touched there: the team's roster is used as it is.
  */
 
 export interface TasoImportResult {
@@ -110,12 +125,29 @@ export async function applyTasoImport(
 
   // Games: plan again against the games as they are now.
   const games = await store.getGames();
-  const plan = planTasoImport({ payload, roster: [], teamRoster: [], games, today });
+  const fixtures = planFixtures(payload.fixtures, games, today);
+  const counts = await writeFixtures(store, team, fixtures, games, teamPlayers, {});
+  result.gamesCreated = counts.created;
+  result.gamesUpdated = counts.updated;
+  result.failed += counts.failed;
+  return result;
+}
+
+/** Create the planned new games and refresh the planned updates; count, never throw per row. */
+async function writeFixtures(
+  store: DataStore,
+  team: Team,
+  fixtures: PlannedFixture[],
+  games: SavedGamesCollection,
+  teamPlayers: Player[],
+  extra: Partial<AppState>,
+): Promise<{ created: number; updated: number; failed: number }> {
+  const counts = { created: 0, updated: 0, failed: 0 };
   const ageGroup = team.ageGroup && AGE_GROUPS.includes(team.ageGroup) ? team.ageGroup : '';
-  for (const planned of plan.fixtures) {
+  const available = teamPlayers.map(({ relX: _x, relY: _y, ...p }) => p);
+  for (const planned of fixtures) {
     try {
       if (planned.action === 'create') {
-        const available = teamPlayers.map(({ relX: _x, relY: _y, ...p }) => p);
         await store.createGame({
           ...fixtureFields(planned.fixture),
           teamName: team.name,
@@ -128,18 +160,102 @@ export async function applyTasoImport(
           availablePlayers: available,
           selectedPlayerIds: available.map((p) => p.id),
           tasoMatchId: planned.fixture.taso_match_id,
+          ...extra,
         } satisfies Partial<AppState>);
-        result.gamesCreated += 1;
+        counts.created += 1;
       } else if (planned.action === 'update' && planned.gameId) {
         const game = games[planned.gameId];
         if (!game) continue;
-        await store.saveGame(planned.gameId, { ...game, ...fixtureFields(planned.fixture) });
-        result.gamesUpdated += 1;
+        await store.saveGame(planned.gameId, { ...game, ...fixtureFields(planned.fixture), ...extra });
+        counts.updated += 1;
       }
     } catch (error) {
-      result.failed += 1;
+      counts.failed += 1;
       logger.warn('[taso] importing a fixture failed', { error });
     }
   }
-  return result;
+  return counts;
+}
+
+// ---------------------------------------------------------------------------
+// Tournament import
+// ---------------------------------------------------------------------------
+
+export interface TasoTournamentImportResult {
+  /** The MatchOps tournament the games are linked to. */
+  tournamentId: string;
+  tournamentCreated: boolean;
+  gamesCreated: number;
+  gamesUpdated: number;
+  failed: number;
+}
+
+/** The plan for one tournament's games (the same rules as the league fixtures). */
+export async function previewTasoTournamentImport(
+  userId: string | undefined,
+  fixtures: TasoFixture[],
+  today: string,
+): Promise<PlannedFixture[]> {
+  const store = await getDataStore(userId);
+  return planFixtures(fixtures, await store.getGames(), today);
+}
+
+/** A MatchOps tournament for the Taso one: same name (and start date when both have one). */
+export function findMatchingTournament(tournaments: Tournament[], taso: TasoTournamentSummary): Tournament | undefined {
+  const key = nameKey(taso.name);
+  return tournaments.find(
+    (t) =>
+      !t.archived &&
+      nameKey(t.name) === key &&
+      (!t.startDate || !taso.start_date || t.startDate === taso.start_date),
+  );
+}
+
+export async function applyTasoTournamentImport(
+  userId: string | undefined,
+  team: Team,
+  payload: TasoTournamentPayload,
+  today: string,
+): Promise<TasoTournamentImportResult> {
+  const store = await getDataStore(userId);
+  const taso = payload.tournament;
+
+  let tournament = findMatchingTournament(await store.getTournaments(), taso);
+  let tournamentCreated = false;
+  if (!tournament) {
+    tournament = await store.createTournament(taso.name.slice(0, VALIDATION_LIMITS.TOURNAMENT_NAME_MAX), {
+      startDate: taso.start_date ?? undefined,
+      endDate: taso.end_date ?? undefined,
+      gameType: team.gameType ?? 'soccer',
+      location: payload.fixtures.find((f) => f.venue)?.venue ?? undefined,
+    });
+    tournamentCreated = true;
+  }
+
+  const [players, teamRoster, games] = await Promise.all([
+    store.getPlayers(),
+    store.getTeamRoster(team.id),
+    store.getGames(),
+  ]);
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const teamPlayers = teamRoster.flatMap((tp) => {
+    const p = byId.get(tp.id);
+    return p && !p.archived ? [p] : [];
+  });
+  // A game already imported with the league fixtures (getMatches by team lists the
+  // team's tournament games too) and still untouched gets linked to the tournament.
+  const tournamentId = tournament.id;
+  const plan = planFixtures(payload.fixtures, games, today).map((f) =>
+    f.action === 'unchanged' && f.gameId && games[f.gameId]?.tournamentId !== tournamentId
+      ? { ...f, action: 'update' as const }
+      : f,
+  );
+  const counts = await writeFixtures(store, team, plan, games, teamPlayers, { tournamentId });
+  return {
+    tournamentId: tournament.id,
+    tournamentCreated,
+    gamesCreated: counts.created,
+    gamesUpdated: counts.updated,
+    failed: counts.failed,
+  };
 }

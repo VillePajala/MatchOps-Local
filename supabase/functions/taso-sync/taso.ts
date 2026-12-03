@@ -4,32 +4,41 @@
  * Deliberately dependency-free (no imports at all): Deno runs it through
  * index.ts, and Jest imports it directly (src/taso/__tests__), so the contract
  * tests exercise THIS code, not a copy. Everything that touches the outside
- * world (Supabase, fetch, the clock, CORS) is injected.
+ * world (Supabase, fetch, the clock, CORS) is injected - including, in mock
+ * mode, a fetch that answers from fictional fixtures (mock.ts) and never
+ * reaches the network.
  *
- * What it does, for the signed-in user only (docs/10-analysis/taso-torneopal-api.md, 10.4):
- * - `status`      : whether the account has a Taso key and which Taso team is picked.
- * - `teams`       : the club's teams (id, name, category) to pick from.
- * - `select_team` : stores the picked Taso team (must be one of the club's teams).
- * - `preview`     : the picked team, its players and its fixtures, normalised.
+ * What it does, for the signed-in user only (docs/10-analysis/taso-torneopal-api.md, 10.4 and 14):
+ * - `status`             : whether the account has a Taso key, which Taso team is picked, mock mode.
+ * - `teams`              : the club's teams (getClub) to pick from.
+ * - `select_team`        : stores the picked Taso team (must be one of the club's teams).
+ * - `preview`            : the picked team (getTeam: players) and its fixtures (getMatches by team).
+ * - `tournaments`        : current tournaments (getCompetitions, competition_type=tournament).
+ * - `tournament_preview` : one tournament's games of the picked team
+ *                          (getCategories -> getMatches per category, filtered to the team).
  *
  * Rules it keeps:
  * - The club key is read server-side (Vault, via the injected store) and goes
  *   only into the Taso request URL. It is never returned, never logged, and
  *   never part of an error message or a cache key.
- * - Data minimisation: players are reduced to Taso player id, first and last
- *   name and shirt number. Birthdays, heights, weights, nationality, stats and
- *   officials are dropped before anything leaves this file.
+ * - STRICT ALLOW-LIST (section 14: the club key also returns other clubs'
+ *   players, adults' contact details and children's birth years, heights and
+ *   weights). The normalisers read only the Taso fields named in
+ *   TASO_ALLOWED_FIELDS and build new objects from them; nothing is spread or
+ *   copied wholesale. getMatch (lineups, goals, events) and getGroup
+ *   (player_statistics) are never called. A test feeds responses full of the
+ *   forbidden fields and checks, by recording every property read, that the
+ *   normalisers never even look at them.
  * - Taso caches results for up to a minute; so does this function (per user,
  *   per call). Nothing polls: every Taso call is caused by one user request,
  *   and the user is rate limited.
  *
- * ASSUMPTIONS to verify with the first real key (the public help page lists
- * the methods but no response samples): the parameter names (team_id,
- * start_date, end_date, match_id), the response envelopes ({teams: [...]},
- * {team: {...}}, {matches: [...]}, {match: {...}}) and that a club key's
- * getTeams lists the club's own teams without further filters. The parsing is
- * tolerant (missing envelope, numbers as strings) and all of it is in this
- * file, so a correction is local.
+ * Request parameters and envelopes are those of the structure probe of
+ * 2026-12-03 (section 14): getClub -> {club: {teams: [...]}}, getTeam(team_id)
+ * -> {team: {players: [...]}}, getMatches(team, start_date, end_date) and
+ * getMatches(competition_id, category_id) -> {matches: [...]},
+ * getCompetitions(current, competition_type) -> {competitions: [...]},
+ * getCategories(competition_id, extra_fields=teams) -> {categories: [{teams: [...]}]}.
  */
 
 /* eslint-disable no-console */
@@ -42,12 +51,62 @@ export const TASO_TIMEOUT_MS = 10_000;
 /** Fixture window around today. */
 export const FIXTURES_PAST_DAYS = 60;
 export const FIXTURES_FUTURE_DAYS = 240;
-/** At most this many getMatch calls per preview (played games without a score in the list). */
-export const MAX_MATCH_DETAIL_CALLS = 10;
+/** A tournament preview reads at most this many of the team's categories. */
+export const MAX_TOURNAMENT_CATEGORIES = 4;
+/** The tournament list is cut to this many. */
+export const MAX_TOURNAMENTS = 30;
 export const RATE_LIMIT_WINDOW_MS = 60_000;
 export const RATE_LIMIT_MAX_REQUESTS = 20;
 /** The account_features flag (064). Underscore: the table's CHECK allows [a-z0-9_]. */
 export const TASO_TRIAL_FEATURE = 'taso_trial';
+
+/**
+ * The ONLY Taso fields the normalisers read, per record type (section 12 NEED
+ * + a few WANT items, section 14). Everything else Taso sends is never read.
+ * Exported so the allow-list test can check every property access against it.
+ */
+export const TASO_ALLOWED_FIELDS = {
+  /** getClub: the envelope and the club's team list. */
+  club: ['club', 'teams'],
+  /** getClub teams[] */
+  clubTeam: ['team_id', 'team_name', 'primary_category'],
+  /** teams[].primary_category */
+  primaryCategory: ['category_name'],
+  /** getTeam: the team record (players read separately below). */
+  team: ['team', 'team_id', 'team_name', 'kit_1_primary_color', 'crest', 'players'],
+  /** getTeam players[] - never birthyear, height, weight, nationality, position, stats. */
+  player: ['player_id', 'first_name', 'last_name', 'shirt_number'],
+  /** getMatches matches[] - never lineups, goals, events, referees, officials. */
+  match: [
+    'matches',
+    'match_id',
+    'date',
+    'time',
+    'status',
+    'team_A_id',
+    'team_A_name',
+    'team_B_id',
+    'team_B_name',
+    'venue_name',
+    'venue_lat',
+    'venue_lon',
+    'venue_city_name',
+    'competition_name',
+    'category_name',
+    'group_name',
+    'period_count',
+    'period_min',
+    'fs_A',
+    'fs_B',
+    'hts_A',
+    'hts_B',
+  ],
+  /** getCompetitions competitions[] */
+  competition: ['competitions', 'competition_id', 'competition_name', 'competition_type', 'competition_start_date', 'competition_end_date'],
+  /** getCategories categories[] and their teams[] (team ids only, to find the own team). */
+  category: ['categories', 'category_id', 'teams'],
+  categoryTeam: ['team_id'],
+} as const;
 
 // ---------------------------------------------------------------------------
 // The normalised payload (mirrored by src/taso/types.ts; a contract test keeps
@@ -58,6 +117,16 @@ export interface TasoTeamSummary {
   taso_team_id: string;
   name: string;
   category_name: string | null;
+}
+
+/** The picked team, with the two club-theming extras (section 14). */
+export interface TasoTeamInfo {
+  taso_team_id: string;
+  name: string;
+  /** kit_1_primary_color as #rrggbb, when Taso has a valid one. */
+  kit_color: string | null;
+  /** The team crest, https only. */
+  crest_url: string | null;
 }
 
 export interface TasoPlayerLite {
@@ -78,6 +147,11 @@ export type TasoFixtureStatus =
   | 'reschedule'
   | 'unknown';
 
+export interface TasoScore {
+  ours: number;
+  theirs: number;
+}
+
 export interface TasoFixture {
   taso_match_id: string;
   /** YYYY-MM-DD */
@@ -85,22 +159,43 @@ export interface TasoFixture {
   /** HH:MM, or null when Taso has no kick-off time yet */
   time: string | null;
   venue: string | null;
+  venue_city: string | null;
+  /** The venue pin, when Taso has valid coordinates. */
+  venue_lat: number | null;
+  venue_lon: number | null;
   opponent: string;
   home_or_away: 'home' | 'away';
   competition_name: string | null;
   category_name: string | null;
   group_name: string | null;
   status: TasoFixtureStatus;
+  /** The match format, when Taso has it. */
+  period_count: number | null;
+  period_min: number | null;
   /** Final score from the team's point of view; only for played games with a score. */
-  score: { ours: number; theirs: number } | null;
+  score: TasoScore | null;
+  half_time_score: TasoScore | null;
 }
 
 export interface TasoPreviewPayload {
-  team: { taso_team_id: string; name: string };
+  team: TasoTeamInfo;
   players: TasoPlayerLite[];
   fixtures: TasoFixture[];
   /** The window the fixtures were asked for (YYYY-MM-DD). */
   range: { start: string; end: string };
+}
+
+export interface TasoTournamentSummary {
+  competition_id: string;
+  name: string;
+  start_date: string | null;
+  end_date: string | null;
+}
+
+export interface TasoTournamentPayload {
+  tournament: TasoTournamentSummary;
+  /** The picked team's games in it (all its categories the team is in). */
+  fixtures: TasoFixture[];
 }
 
 // ---------------------------------------------------------------------------
@@ -125,7 +220,27 @@ function int(v: unknown): number | null {
   return null;
 }
 
-/** An array found either at the top level or under one of the envelope keys. */
+/** An integer within [min, max], or null. */
+function intIn(v: unknown, min: number, max: number): number | null {
+  const n = int(v);
+  return n !== null && n >= min && n <= max ? n : null;
+}
+
+/** A decimal coordinate within [-limit, limit] (Taso sends them as text). */
+function coord(v: unknown, limit: number): number | null {
+  const s = typeof v === 'number' ? String(v) : str(v);
+  if (!s || !/^-?\d{1,3}(\.\d{1,10})?$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) && Math.abs(n) <= limit ? n : null;
+}
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const date = (v: unknown): string | null => {
+  const s = str(v)?.slice(0, 10) ?? null;
+  return s && DATE_PATTERN.test(s) ? s : null;
+};
+
+/** The array under one of the envelope keys (or the value itself when it is an array). */
 function listFrom(raw: unknown, ...keys: string[]): Raw[] {
   if (Array.isArray(raw)) return raw.filter(isRecord);
   if (!isRecord(raw)) return [];
@@ -150,31 +265,52 @@ const ID_PATTERN = /^[0-9A-Za-z_-]{1,32}$/;
 export const isTasoId = (v: unknown): v is string => typeof v === 'string' && ID_PATTERN.test(v);
 
 // ---------------------------------------------------------------------------
-// Normalisers (pure)
+// Normalisers (pure; each builds new objects from allow-listed fields only)
 // ---------------------------------------------------------------------------
 
+/** getClub -> the club's own teams. */
 export function normalizeTeams(raw: unknown): TasoTeamSummary[] {
+  const club = objectFrom(raw, 'club');
   const out: TasoTeamSummary[] = [];
   const seen = new Set<string>();
-  for (const t of listFrom(raw, 'teams')) {
+  for (const t of listFrom(club?.teams, 'teams')) {
     const id = str(t.team_id);
-    const name = str(t.team_name) ?? str(t.name);
+    const name = str(t.team_name);
     if (!id || !isTasoId(id) || !name || seen.has(id)) continue;
     seen.add(id);
-    out.push({ taso_team_id: id, name, category_name: str(t.category_name) });
+    const primary = isRecord(t.primary_category) ? t.primary_category : null;
+    out.push({ taso_team_id: id, name, category_name: primary ? str(primary.category_name) : null });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name, 'fi'));
 }
 
+function kitColor(v: unknown): string | null {
+  const s = str(v);
+  if (!s) return null;
+  const m = /^#?([0-9A-Fa-f]{6})$/.exec(s);
+  return m ? `#${m[1].toLowerCase()}` : null;
+}
+
+function httpsUrl(v: unknown): string | null {
+  const s = str(v);
+  if (!s || s.length > 500) return null;
+  try {
+    return new URL(s).protocol === 'https:' ? s : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * The team and its players, minimised. Only the four whitelisted player fields
- * are read; everything else in Taso's player record is never copied.
+ * getTeam -> the team and its players, minimised. Only the four allow-listed
+ * player fields are read; everything else in Taso's player record (birth year,
+ * height, weight, nationality, position, stats ...) is never touched.
  */
-export function normalizeTeam(raw: unknown): { team: { taso_team_id: string; name: string }; players: TasoPlayerLite[] } | null {
+export function normalizeTeam(raw: unknown): { team: TasoTeamInfo; players: TasoPlayerLite[] } | null {
   const team = objectFrom(raw, 'team');
   if (!team) return null;
   const id = str(team.team_id);
-  const name = str(team.team_name) ?? str(team.name);
+  const name = str(team.team_name);
   if (!id || !name) return null;
   const players: TasoPlayerLite[] = [];
   const seen = new Set<string>();
@@ -192,7 +328,10 @@ export function normalizeTeam(raw: unknown): { team: { taso_team_id: string; nam
     });
   }
   players.sort((a, b) => `${a.last_name} ${a.first_name}`.localeCompare(`${b.last_name} ${b.first_name}`, 'fi'));
-  return { team: { taso_team_id: id, name }, players };
+  return {
+    team: { taso_team_id: id, name, kit_color: kitColor(team.kit_1_primary_color), crest_url: httpsUrl(team.crest) },
+    players,
+  };
 }
 
 const STATUS: Record<string, TasoFixtureStatus> = {
@@ -221,35 +360,48 @@ function normalizeTime(v: unknown): string | null {
   return `${String(h).padStart(2, '0')}:${m[2]}`;
 }
 
+function scoreOf(m: Raw, prefix: 'fs' | 'hts', side: 'A' | 'B'): TasoScore | null {
+  const other = side === 'A' ? 'B' : 'A';
+  const ours = int(m[`${prefix}_${side}`]);
+  const theirs = int(m[`${prefix}_${other}`]);
+  return ours !== null && theirs !== null ? { ours, theirs } : null;
+}
+
 /** One match from the team's point of view; null when it does not involve the team or lacks basics. */
 export function normalizeMatch(m: Raw, teamId: string): TasoFixture | null {
   const id = str(m.match_id);
-  const date = str(m.date);
-  if (!id || !isTasoId(id) || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-  const aId = str(m.team_A_id);
-  const bId = str(m.team_B_id);
+  const day = date(m.date);
+  if (!id || !isTasoId(id) || !day) return null;
   let side: 'A' | 'B';
-  if (aId === teamId) side = 'A';
-  else if (bId === teamId) side = 'B';
+  if (str(m.team_A_id) === teamId) side = 'A';
+  else if (str(m.team_B_id) === teamId) side = 'B';
   else return null;
-  const other = side === 'A' ? 'B' : 'A';
-  const opponent = str(m[`team_${other}_name`]);
+  // Opponent: the name only (never the opponent's club, crest or players).
+  const opponent = str(side === 'A' ? m.team_B_name : m.team_A_name);
   if (!opponent) return null;
   const status = STATUS[(str(m.status) ?? '').toLowerCase()] ?? 'unknown';
-  const ours = int(m[`fs_${side}`]);
-  const theirs = int(m[`fs_${other}`]);
+  const lat = coord(m.venue_lat, 90);
+  const lon = coord(m.venue_lon, 180);
+  const pinned = lat !== null && lon !== null && !(lat === 0 && lon === 0);
+  const played = status === 'played';
   return {
     taso_match_id: id,
-    date,
+    date: day,
     time: normalizeTime(m.time),
     venue: str(m.venue_name),
+    venue_city: str(m.venue_city_name),
+    venue_lat: pinned ? lat : null,
+    venue_lon: pinned ? lon : null,
     opponent,
     home_or_away: side === 'A' ? 'home' : 'away',
     competition_name: str(m.competition_name),
     category_name: str(m.category_name),
     group_name: str(m.group_name),
     status,
-    score: status === 'played' && ours !== null && theirs !== null ? { ours, theirs } : null,
+    period_count: intIn(m.period_count, 1, 9),
+    period_min: intIn(m.period_min, 1, 120),
+    score: played ? scoreOf(m, 'fs', side) : null,
+    half_time_score: played ? scoreOf(m, 'hts', side) : null,
   };
 }
 
@@ -263,6 +415,45 @@ export function normalizeMatches(raw: unknown, teamId: string): TasoFixture[] {
     out.push(f);
   }
   return out.sort((a, b) => `${a.date} ${a.time ?? ''}`.localeCompare(`${b.date} ${b.time ?? ''}`));
+}
+
+/** getCompetitions -> current tournaments not yet over (today = YYYY-MM-DD). */
+export function normalizeTournaments(raw: unknown, today: string): TasoTournamentSummary[] {
+  const out: TasoTournamentSummary[] = [];
+  const seen = new Set<string>();
+  for (const c of listFrom(raw, 'competitions')) {
+    const id = str(c.competition_id);
+    const name = str(c.competition_name);
+    if (!id || !isTasoId(id) || !name || seen.has(id)) continue;
+    // The probe's call echo did not list competition_type, so filter here too.
+    const type = str(c.competition_type);
+    if (type && type.toLowerCase() !== 'tournament') continue;
+    const end = date(c.competition_end_date);
+    if (end && end < today) continue;
+    seen.add(id);
+    out.push({ competition_id: id, name, start_date: date(c.competition_start_date), end_date: end });
+  }
+  out.sort((a, b) => `${a.start_date ?? '9999'} ${a.name}`.localeCompare(`${b.start_date ?? '9999'} ${b.name}`, 'fi'));
+  return out.slice(0, MAX_TOURNAMENTS);
+}
+
+/**
+ * getCategories -> the ids of the categories the team plays in. When no
+ * category carries a team list at all, every category is a candidate (the
+ * match filter on team_A_id / team_B_id still keeps only the team's games).
+ */
+export function teamCategoryIds(raw: unknown, teamId: string): string[] {
+  const cats = listFrom(raw, 'categories');
+  const withTeams = cats.filter((c) => Array.isArray(c.teams));
+  const pick = withTeams.length > 0
+    ? withTeams.filter((c) => listFrom(c.teams).some((t) => str(t.team_id) === teamId))
+    : cats;
+  const ids: string[] = [];
+  for (const c of pick) {
+    const id = str(c.category_id);
+    if (id && isTasoId(id) && !ids.includes(id)) ids.push(id);
+  }
+  return ids.slice(0, MAX_TOURNAMENT_CATEGORIES);
 }
 
 // ---------------------------------------------------------------------------
@@ -375,7 +566,7 @@ export type TasoCall = ReturnType<typeof createTasoClient>;
 const isoDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 export async function fetchTeams(call: TasoCall): Promise<TasoTeamSummary[]> {
-  return normalizeTeams(await call('getTeams'));
+  return normalizeTeams(await call('getClub'));
 }
 
 export async function fetchPreview(call: TasoCall, teamId: string, nowMs: number): Promise<TasoPreviewPayload> {
@@ -383,25 +574,46 @@ export async function fetchPreview(call: TasoCall, teamId: string, nowMs: number
   const end = isoDay(nowMs + FIXTURES_FUTURE_DAYS * 86_400_000);
   const [teamRaw, matchesRaw] = await Promise.all([
     call('getTeam', { team_id: teamId }),
-    call('getMatches', { team_id: teamId, start_date: start, end_date: end }),
+    // The probe's call echo names the team parameter `team` (not team_id).
+    call('getMatches', { team: teamId, start_date: start, end_date: end }),
   ]);
   const team = normalizeTeam(teamRaw);
   if (!team || team.team.taso_team_id !== teamId) throw new TasoError('bad_response');
-  const fixtures = normalizeMatches(matchesRaw, teamId);
+  // The listing already carries fs_* / hts_*: getMatch (lineups, goals, events of
+  // both teams) is never called.
+  return { team: team.team, players: team.players, fixtures: normalizeMatches(matchesRaw, teamId), range: { start, end } };
+}
 
-  // A played game whose listing carries no final score: ask getMatch, a few at most.
-  const missing = fixtures.filter((f) => f.status === 'played' && !f.score).slice(0, MAX_MATCH_DETAIL_CALLS);
-  for (const f of missing) {
-    try {
-      const detail = objectFrom(await call('getMatch', { match_id: f.taso_match_id }), 'match');
-      const full = detail ? normalizeMatch(detail, teamId) : null;
-      if (full?.score) f.score = full.score;
-    } catch (e) {
-      // A detail call failing only leaves that score out; a refused key does not.
-      if (e instanceof TasoError && e.kind === 'rejected_key') throw e;
+export async function fetchTournaments(call: TasoCall, nowMs: number): Promise<TasoTournamentSummary[]> {
+  return normalizeTournaments(await call('getCompetitions', { current: '1', competition_type: 'tournament' }), isoDay(nowMs));
+}
+
+/** One tournament's games of the team; null when the tournament is not in the current list. */
+export async function fetchTournamentPreview(
+  call: TasoCall,
+  teamId: string,
+  competitionId: string,
+  nowMs: number,
+): Promise<TasoTournamentPayload | null> {
+  // Only a tournament from the list: the function is not a general Taso proxy.
+  const tournament = (await fetchTournaments(call, nowMs)).find((t) => t.competition_id === competitionId);
+  if (!tournament) return null;
+  const categories = teamCategoryIds(
+    await call('getCategories', { competition_id: competitionId, extra_fields: 'teams' }),
+    teamId,
+  );
+  const fixtures: TasoFixture[] = [];
+  const seen = new Set<string>();
+  for (const categoryId of categories) {
+    const raw = await call('getMatches', { competition_id: competitionId, category_id: categoryId });
+    for (const f of normalizeMatches(raw, teamId)) {
+      if (seen.has(f.taso_match_id)) continue;
+      seen.add(f.taso_match_id);
+      fixtures.push(f);
     }
   }
-  return { team: team.team, players: team.players, fixtures, range: { start, end } };
+  fixtures.sort((x, y) => `${x.date} ${x.time ?? ''}`.localeCompare(`${y.date} ${y.time ?? ''}`));
+  return { tournament, fixtures };
 }
 
 // ---------------------------------------------------------------------------
@@ -429,10 +641,15 @@ export interface HandlerDeps {
   now(): number;
   cache: ResponseCache;
   baseUrl?: string;
+  /**
+   * Mock mode (TASO_MOCK=1, staging only): `fetch` is the fixture fetch from
+   * mock.ts and never reaches Taso. Reported in `status` so the app can say so.
+   */
+  mock?: boolean;
 }
 
-export type TasoAction = 'status' | 'teams' | 'select_team' | 'preview';
-const ACTIONS: readonly TasoAction[] = ['status', 'teams', 'select_team', 'preview'];
+export type TasoAction = 'status' | 'teams' | 'select_team' | 'preview' | 'tournaments' | 'tournament_preview';
+const ACTIONS: readonly TasoAction[] = ['status', 'teams', 'select_team', 'preview', 'tournaments', 'tournament_preview'];
 
 /** Client-facing error codes; the app maps them to its own texts. */
 export type TasoErrorCode =
@@ -444,6 +661,7 @@ export type TasoErrorCode =
   | 'not_configured'
   | 'no_team'
   | 'unknown_team'
+  | 'unknown_tournament'
   | 'taso_rejected_key'
   | 'taso_unavailable'
   | 'server_error';
@@ -511,7 +729,7 @@ export function createHandler(deps: HandlerDeps): (req: HandlerRequest) => Promi
 
       const key = await store.getKey(userId);
       const selected = key ? await store.getSelectedTeam(userId) : null;
-      if (action === 'status') return json(200, { configured: !!key, taso_team_id: selected });
+      if (action === 'status') return json(200, { configured: !!key, taso_team_id: selected, mock: deps.mock === true });
       if (!key) return fail(404, 'not_configured');
 
       const call = createTasoClient({
@@ -534,9 +752,17 @@ export function createHandler(deps: HandlerDeps): (req: HandlerRequest) => Promi
           return json(200, { taso_team_id: teamId });
         }
 
-        // preview
+        // The rest read the picked team's data.
         if (!selected) return fail(409, 'no_team');
-        return json(200, await fetchPreview(call, selected, deps.now()));
+        if (action === 'preview') return json(200, await fetchPreview(call, selected, deps.now()));
+        if (action === 'tournaments') return json(200, { tournaments: await fetchTournaments(call, deps.now()) });
+
+        // tournament_preview
+        const competitionId = isRecord(body) ? body.competition_id : undefined;
+        if (!isTasoId(competitionId)) return fail(400, 'bad_request');
+        const payload = await fetchTournamentPreview(call, selected, competitionId, deps.now());
+        if (!payload) return fail(404, 'unknown_tournament');
+        return json(200, payload);
       } catch (e) {
         if (e instanceof TasoError) {
           // Kind and status only - never the URL, the key or Taso's body.

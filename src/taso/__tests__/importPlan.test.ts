@@ -1,17 +1,26 @@
 /**
  * Taso read trial: the import plan (pure) and the import itself against an
- * in-memory DataStore. Payloads are built from the synthetic fixtures through
- * the real function normalisers, so the plan sees exactly what the app would.
+ * in-memory DataStore. Payloads are built from the synthetic fixtures (and,
+ * end to end, from the mock-mode fixtures) through the real function
+ * normalisers, so the plan sees exactly what the app would.
  */
 
-import { normalizeMatches, normalizeTeam } from '../../../supabase/functions/taso-sync/taso';
+import {
+  createResponseCache,
+  createTasoClient,
+  fetchPreview,
+  fetchTournamentPreview,
+  normalizeMatches,
+  normalizeTeam,
+} from '../../../supabase/functions/taso-sync/taso';
+import { createMockTasoFetch, MOCK_TEAM_ID, MOCK_TOURNAMENT_ID } from '../../../supabase/functions/taso-sync/mock';
 import getTeamFixture from '../../../tests/fixtures/taso/getTeam.json';
 import getMatchesFixture from '../../../tests/fixtures/taso/getMatches.json';
-import { nameKey, planFixtures, planPlayers, planTasoImport } from '../importPlan';
+import { fixtureFields, nameKey, planFixtures, planPlayers, planTasoImport } from '../importPlan';
 // Uses the in-memory DataStore below (jest.mock is hoisted above the imports).
-import { applyTasoImport } from '../applyImport';
-import type { TasoPreviewPayload } from '../types';
-import type { Player, Team, TeamPlayer } from '@/types';
+import { applyTasoImport, applyTasoTournamentImport, findMatchingTournament } from '../applyImport';
+import type { TasoPreviewPayload, TasoTournamentPayload } from '../types';
+import type { Player, Team, TeamPlayer, Tournament } from '@/types';
 import type { AppState, SavedGamesCollection } from '@/types/game';
 
 const TODAY = '2026-12-01';
@@ -49,7 +58,7 @@ function game(extra: Partial<AppState>): AppState {
     gameNotes: '',
     homeOrAway: 'home',
     numberOfPeriods: 2,
-    periodDurationMinutes: 10,
+    periodDurationMinutes: 25,
     currentPeriod: 1,
     gameStatus: 'notStarted',
     isPlayed: false,
@@ -57,6 +66,8 @@ function game(extra: Partial<AppState>): AppState {
     seasonId: '',
     tournamentId: '',
     gameLocation: 'Halli 2',
+    locationLat: 61.01,
+    locationLng: 28.1,
     gameTime: '10:00',
     tacticalDiscs: [],
     tacticalDrawings: [],
@@ -126,11 +137,37 @@ describe('planFixtures', () => {
     expect(planFixtures(payload().fixtures, moved, TODAY)[2]).toMatchObject({ action: 'update', gameId: 'g1' });
   });
 
+  it('a moved venue without coordinates drops the old pin', () => {
+    const games: SavedGamesCollection = { g1: game({ tasoMatchId: '3000103' }) };
+    const moved = payload().fixtures.map((f) => (f.taso_match_id === '3000103' ? { ...f, venue: 'Halli 9', venue_lat: null, venue_lon: null } : f));
+    expect(planFixtures(moved, games, TODAY)[2]).toMatchObject({ action: 'update' });
+    expect(fixtureFields(moved[2])).toMatchObject({ gameLocation: 'Halli 9', locationLat: undefined, locationLng: undefined });
+  });
+
   it('never touches a game the coach has started or recorded', () => {
     for (const used of [{ gameStatus: 'inProgress' as const }, { isPlayed: true }, { timeElapsedInSeconds: 30 }]) {
       const games: SavedGamesCollection = { g1: game({ tasoMatchId: '3000103', gameTime: '09:00', ...used }) };
       expect(planFixtures(payload().fixtures, games, TODAY)[2]).toMatchObject({ action: 'skip', reason: 'started', gameId: 'g1' });
     }
+  });
+
+  it('fixture fields: venue pin, and the format only when it is 1 or 2 periods', () => {
+    const [, , upcoming, , noTime] = payload().fixtures;
+    expect(fixtureFields(upcoming)).toEqual({
+      opponentName: 'Kolmas Seura',
+      gameDate: '2026-12-12',
+      gameTime: '10:00',
+      gameLocation: 'Halli 2',
+      homeOrAway: 'home',
+      locationLat: 61.01,
+      locationLng: 28.1,
+      numberOfPeriods: 2,
+      periodDurationMinutes: 25,
+    });
+    // 3 x 15 min: not a format the app has, so the game keeps its own.
+    const f = fixtureFields(noTime);
+    expect(f).not.toHaveProperty('numberOfPeriods');
+    expect(f).not.toHaveProperty('periodDurationMinutes');
   });
 
   it('counts what an import would do', () => {
@@ -147,6 +184,7 @@ const mem = {
   players: [] as Player[],
   rosters: {} as Record<string, TeamPlayer[]>,
   games: {} as SavedGamesCollection,
+  tournaments: [] as Tournament[],
   seq: 0,
   failCreatePlayer: false,
 };
@@ -175,6 +213,12 @@ const fakeStore = {
     mem.games[id] = g;
     return g;
   },
+  getTournaments: async () => [...mem.tournaments],
+  createTournament: async (name: string, extra: Partial<Tournament> = {}) => {
+    const t = { ...extra, id: `tournament_${++mem.seq}`, name } as Tournament;
+    mem.tournaments.push(t);
+    return t;
+  },
 };
 
 jest.mock('@/datastore/factory', () => ({ getDataStore: async () => fakeStore }));
@@ -187,6 +231,7 @@ describe('applyTasoImport', () => {
     mem.players = [player('p_old', 'Aatu Esimerkki', '7'), player('p_other', 'Someone Else', '3')];
     mem.rosters = { team_1: [{ id: 'p_other', name: 'Someone Else' }] };
     mem.games = {};
+    mem.tournaments = [];
     mem.seq = 0;
     mem.failCreatePlayer = false;
   });
@@ -212,9 +257,12 @@ describe('applyTasoImport', () => {
       isPlayed: false,
       ageGroup: 'U12',
     });
+    expect(g).toMatchObject({ locationLat: 61.01, locationLng: 28.1, numberOfPeriods: 2, periodDurationMinutes: 25 });
     expect(g.selectedPlayerIds).toHaveLength(4);
     const away = created.find((x) => x.tasoMatchId === '3000104')!;
     expect(away).toMatchObject({ homeOrAway: 'away', gameTime: '', gameLocation: '' });
+    expect(away.locationLat).toBeUndefined();
+    expect(away).not.toHaveProperty('periodDurationMinutes');
   });
 
   it('a second import adds nothing; a moved fixture updates its untouched game only', async () => {
@@ -236,5 +284,76 @@ describe('applyTasoImport', () => {
     expect(r.failed).toBe(2);
     expect(r.gamesCreated).toBe(2);
     expect(mem.rosters.team_1.map((p) => p.id)).toEqual(['p_other', 'p_old']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// End to end against the mock-mode fixtures (what the trial account sees)
+// ---------------------------------------------------------------------------
+
+describe('import from the mock (Esimerkkiseura FC T2016)', () => {
+  // 2026-12-01 12:00 UTC: the mock's dates are relative to this.
+  const NOW = Date.UTC(2026, 11, 1, 12);
+  const call = () =>
+    createTasoClient({ fetch: createMockTasoFetch(() => NOW), apiKey: 'unused-in-mock', cacheScope: 'u', cache: createResponseCache(() => NOW) });
+  const T2016: Team = { id: 'team_t', name: 'T2016', ageGroup: 'U10', gameType: 'soccer', createdAt: '', updatedAt: '' };
+
+  beforeEach(() => {
+    mem.players = [];
+    mem.rosters = {};
+    mem.games = {};
+    mem.tournaments = [];
+    mem.seq = 0;
+    mem.failCreatePlayer = false;
+  });
+
+  it('league: 12 players with numbers and the 5 games still to come (not the cancelled one); a re-import adds nothing', async () => {
+    const preview = await fetchPreview(call(), MOCK_TEAM_ID, NOW);
+    const first = await applyTasoImport('u1', T2016, preview, TODAY);
+    expect(first).toEqual({ playersCreated: 12, playersAddedToTeam: 12, gamesCreated: 5, gamesUpdated: 0, failed: 0 });
+    expect(mem.players.every((p) => p.jerseyNumber)).toBe(true);
+    const games = Object.values(mem.games);
+    expect(games.every((g) => g.gameDate >= TODAY && !g.isPlayed)).toBe(true);
+    const home = games.find((g) => g.homeOrAway === 'home')!;
+    expect(home).toMatchObject({ gameLocation: 'Esimerkkikenttä TN', locationLat: 61.2041, locationLng: 25.1182, numberOfPeriods: 2, periodDurationMinutes: 25 });
+
+    const again = await applyTasoImport('u1', T2016, await fetchPreview(call(), MOCK_TEAM_ID, NOW), TODAY);
+    expect(again).toEqual({ playersCreated: 0, playersAddedToTeam: 0, gamesCreated: 0, gamesUpdated: 0, failed: 0 });
+    expect(Object.keys(mem.games)).toHaveLength(5);
+  });
+
+  it('tournament: the team\'s 3 group games, linked to one MatchOps tournament; a re-import reuses both', async () => {
+    mem.players = [player('p1', 'Aino Esimerkki', '1')];
+    mem.rosters = { team_t: [{ id: 'p1', name: 'Aino Esimerkki' }] };
+    const payload = (await fetchTournamentPreview(call(), MOCK_TEAM_ID, MOCK_TOURNAMENT_ID, NOW)) as TasoTournamentPayload;
+    const r = await applyTasoTournamentImport('u1', T2016, payload, TODAY);
+    expect(r).toMatchObject({ tournamentCreated: true, gamesCreated: 3, gamesUpdated: 0, failed: 0 });
+    expect(mem.tournaments).toHaveLength(1);
+    expect(mem.tournaments[0]).toMatchObject({ name: 'Esimerkkiturnaus Talvi 2026', startDate: '2026-12-15', endDate: '2026-12-16', location: 'Esimerkkihalli' });
+    const games = Object.values(mem.games);
+    expect(games.every((g) => g.tournamentId === r.tournamentId && g.numberOfPeriods === 1 && g.periodDurationMinutes === 20)).toBe(true);
+    expect(games[0].selectedPlayerIds).toEqual(['p1']);
+
+    const again = await applyTasoTournamentImport('u1', T2016, payload, TODAY);
+    expect(again).toMatchObject({ tournamentId: r.tournamentId, tournamentCreated: false, gamesCreated: 0 });
+    expect(Object.keys(mem.games)).toHaveLength(3);
+  });
+
+  it('a tournament game already imported with the league fixtures is linked, not duplicated', async () => {
+    const payload = (await fetchTournamentPreview(call(), MOCK_TEAM_ID, MOCK_TOURNAMENT_ID, NOW)) as TasoTournamentPayload;
+    const first = payload.fixtures[0];
+    mem.games = { g1: game({ ...fixtureFields(first), tasoMatchId: first.taso_match_id, tournamentId: '' }) };
+    const r = await applyTasoTournamentImport('u1', T2016, payload, TODAY);
+    expect(r).toMatchObject({ gamesCreated: 2, gamesUpdated: 1 });
+    expect(mem.games.g1.tournamentId).toBe(r.tournamentId);
+  });
+
+  it('matches a MatchOps tournament by name (and start date when both have one), never an archived one', () => {
+    const taso = { competition_id: 'x', name: 'Cup 2026', start_date: '2026-12-15', end_date: null };
+    const t = (extra: Partial<Tournament>) => ({ id: 't', name: 'cup  2026', ...extra }) as Tournament;
+    expect(findMatchingTournament([t({})], taso)).toBeDefined();
+    expect(findMatchingTournament([t({ startDate: '2026-12-15' })], taso)).toBeDefined();
+    expect(findMatchingTournament([t({ startDate: '2025-12-15' })], taso)).toBeUndefined();
+    expect(findMatchingTournament([t({ archived: true })], taso)).toBeUndefined();
   });
 });

@@ -1,6 +1,13 @@
 {
-  "_synthetic": "Invented data shaped like Taso REST getTeam; not a real response.",
-  "call": { "method": "getTeam", "api_key": "SYNTHETIC-KEY-ECHO", "team_id": "50011" },
+  "_synthetic": "Invented data shaped like Taso REST getTeam (structure probe 2026-12-03); not a real response.",
+  "call": {
+    "method": "getTeam",
+    "parameters": {
+      "team_id": "50011"
+    },
+    "status": "ok",
+    "api_key": "SYNTHETIC-KEY-ECHO"
+  },
   "team": {
     "team_id": "50011",
     "team_name": "Testiseura P12 Sininen",
@@ -9,15 +16,98 @@
     "home_venue_id": "7001",
     "home_venue_name": "Testikenttä TN",
     "players": [
-      { "player_id": "800001", "first_name": "Aatu", "last_name": "Esimerkki", "shirt_number": "7", "shirt_name": "AATU", "captain": "C", "position": "MF", "birthday": "2014-03-02", "birthyear": "2014", "height": "151", "weight": "40", "nationality": "FI", "matches": "12", "goals": "5", "assists": "3", "warnings": "0", "suspensions": "0" },
-      { "player_id": "800002", "first_name": "Bertta", "last_name": "Kokeilu", "shirt_number": 10, "birthday": "2014-07-19", "birthyear": "2014", "height": "149", "weight": "38", "nationality": "FI" },
-      { "player_id": "800003", "first_name": "Cecilia", "last_name": "Malli", "shirt_number": "", "birthday": "2015-01-01", "nationality": "SE" },
-      { "player_id": "800001", "first_name": "Aatu", "last_name": "Esimerkki", "shirt_number": "7" },
-      { "player_id": "800004", "first_name": "", "last_name": "" }
+      {
+        "player_id": "800001",
+        "first_name": "Aatu",
+        "last_name": "Esimerkki",
+        "shirt_number": "7",
+        "shirt_name": "AATU",
+        "captain": "C",
+        "position": "MF",
+        "birthday": "2014-03-02",
+        "birthyear": "2014",
+        "height": "151",
+        "weight": "40",
+        "nationality": "FI",
+        "matches": "12",
+        "goals": "5",
+        "assists": "3",
+        "warnings": "0",
+        "suspensions": "0"
+      },
+      {
+        "player_id": "800002",
+        "first_name": "Bertta",
+        "last_name": "Kokeilu",
+        "shirt_number": 10,
+        "birthday": "2014-07-19",
+        "birthyear": "2014",
+        "height": "149",
+        "weight": "38",
+        "nationality": "FI"
+      },
+      {
+        "player_id": "800003",
+        "first_name": "Cecilia",
+        "last_name": "Malli",
+        "shirt_number": "",
+        "birthday": "2015-01-01",
+        "nationality": "SE"
+      },
+      {
+        "player_id": "800001",
+        "first_name": "Aatu",
+        "last_name": "Esimerkki",
+        "shirt_number": "7"
+      },
+      {
+        "player_id": "800004",
+        "first_name": "",
+        "last_name": ""
+      }
     ],
     "officials": [
-      { "official_id": "600001", "first_name": "Valmentaja", "last_name": "Esimerkki", "role": "Vastuuvalmentaja", "email": "coach@example.invalid", "phone": "+358000000" }
+      {
+        "official_id": "600001",
+        "first_name": "Valmentaja",
+        "last_name": "Esimerkki",
+        "role": "Vastuuvalmentaja",
+        "email": "coach@example.invalid",
+        "phone": "+358000000"
+      }
     ],
-    "categories": [ { "season_id": "2026", "category_id": "P12", "category_name": "P12 Etelä-Karjala" } ]
+    "categories": [
+      {
+        "season_id": "2026",
+        "category_id": "P12",
+        "category_name": "P12 Etelä-Karjala"
+      }
+    ],
+    "kit_1_primary_color": "1d4ed8",
+    "kit_2_primary_color": "FFFFFF",
+    "crest": "https://example.invalid/crest.png",
+    "contact_info": {
+      "first_name": "Keksitty",
+      "last_name": "Yhteys",
+      "email": "contact@example.invalid",
+      "phone": "+358000001"
+    },
+    "contact_person": {
+      "official_id": "600002",
+      "first_name": "Keksitty",
+      "last_name": "Valmentaja",
+      "email": "coach2@example.invalid",
+      "phone": "+358000002"
+    },
+    "obstacles": [
+      {
+        "team_obstacle_id": "1",
+        "team_id": "50011",
+        "competition_id": "etk26",
+        "date": "2026-12-24",
+        "date_end": "2026-12-26",
+        "description": "Keksitty este"
+      }
+    ]
   }
 }
