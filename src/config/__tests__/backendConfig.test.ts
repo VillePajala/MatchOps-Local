@@ -46,6 +46,14 @@ import {
   markCloudSwitchFromLocal,
   cameToCloudFromLocal,
   clearCloudSwitchFromLocal,
+  isCloudRequiredForNewUsers,
+  canSwitchToLocalMode,
+  hasStoredLocalMode,
+  snoozeCloudInvitation,
+  isCloudInvitationSnoozed,
+  CLOUD_INVITE_SNOOZE_MS,
+  getFirstLaunchRoute,
+  shouldInviteToCloud,
 } from '../backendConfig';
 import { allowConsoleMessagesInThisFile } from '../../../tests/utils/allowConsole';
 
@@ -652,6 +660,199 @@ describe('backendConfig', () => {
         // Back to unseen
         localStorageMock.getItem.mockReturnValue(null);
         expect(hasSeenWelcome()).toBe(false);
+      });
+    });
+  });
+  /** Owner decision 2026-12-01: cloud sign-in required for new users in the browser too. */
+  describe('cloud required for new users', () => {
+    let store: Record<string, string>;
+    const enableCloudEnv = () => {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon';
+    };
+    const withPlayStoreContext = (fn: () => void) => {
+      const origNav = global.navigator;
+      Object.defineProperty(global, 'navigator', {
+        value: { userAgent: 'Mozilla/5.0 (Linux; Android 10; SM-G960F) AppleWebKit/537.36' },
+        configurable: true,
+      });
+      Object.defineProperty(window, 'getDigitalGoodsService', {
+        value: () => Promise.reject(),
+        configurable: true,
+      });
+      try {
+        fn();
+      } finally {
+        delete (window as unknown as Record<string, unknown>).getDigitalGoodsService;
+        Object.defineProperty(global, 'navigator', { value: origNav, configurable: true, writable: true });
+      }
+    };
+
+    beforeEach(() => {
+      store = {};
+      localStorageMock.getItem.mockImplementation((key: string) => store[key] ?? null);
+      localStorageMock.setItem.mockImplementation((key: string, value: string) => { store[key] = value; });
+      localStorageMock.removeItem.mockImplementation((key: string) => { delete store[key]; });
+      delete process.env.NEXT_PUBLIC_INTERNAL_TESTING;
+    });
+
+    it('is required in the browser whenever cloud is available', () => {
+      enableCloudEnv();
+      expect(isCloudRequiredForNewUsers()).toBe(true);
+    });
+
+    it('is not required when cloud is not configured - local mode stays available', () => {
+      expect(isCloudRequiredForNewUsers()).toBe(false);
+      expect(canSwitchToLocalMode()).toBe(true);
+      expect(disableCloudMode().success).toBe(true);
+    });
+
+    it('is not required on the web under the internal testing flag, but stays required in Play', () => {
+      enableCloudEnv();
+      process.env.NEXT_PUBLIC_INTERNAL_TESTING = 'true';
+      expect(isCloudRequiredForNewUsers()).toBe(false);
+      withPlayStoreContext(() => {
+        expect(isCloudRequiredForNewUsers()).toBe(true);
+      });
+    });
+
+    it('blocks a signed-in cloud user from switching to local mode in the browser', () => {
+      enableCloudEnv();
+      store['matchops_backend_mode'] = 'cloud';
+      expect(canSwitchToLocalMode()).toBe(false);
+      const result = disableCloudMode();
+      expect(result).toMatchObject({ success: false, reason: 'cloud_required' });
+      expect(store['matchops_backend_mode']).toBe('cloud');
+    });
+
+    it('keeps the way back for a local user who has not signed in yet (review 7.4)', () => {
+      enableCloudEnv();
+      markCloudSwitchFromLocal();
+      expect(canSwitchToLocalMode()).toBe(true);
+      expect(disableCloudMode().success).toBe(true);
+      expect(store['matchops_backend_mode']).toBe('local');
+    });
+
+    it('keeps Play unchanged: blocked even with the way-back flag', () => {
+      enableCloudEnv();
+      markCloudSwitchFromLocal();
+      withPlayStoreContext(() => {
+        expect(canSwitchToLocalMode()).toBe(false);
+        expect(disableCloudMode()).toMatchObject({ success: false, reason: 'play_store_restricted' });
+      });
+    });
+
+    it('does not force-switch an existing local user in the browser', () => {
+      enableCloudEnv();
+      store['matchops_backend_mode'] = 'local';
+      expect(hasStoredLocalMode()).toBe(true);
+      expect(getBackendMode()).toBe('local');
+    });
+
+    /**
+     * The Capacitor Android shell (native/) is the planned Play build: it has
+     * no Digital Goods API but must stay cloud-only exactly like the TWA.
+     * @critical
+     */
+    it('treats the Capacitor Android shell like the Play build (cloud required, no way back)', () => {
+      enableCloudEnv();
+      process.env.NEXT_PUBLIC_INTERNAL_TESTING = 'true';
+      store['matchops_backend_mode'] = 'local';
+      markCloudSwitchFromLocal();
+      const origNav = global.navigator;
+      Object.defineProperty(global, 'navigator', {
+        value: { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 MatchOpsShell/android' },
+        configurable: true,
+      });
+      (window as unknown as { Capacitor?: unknown }).Capacitor = {
+        isNativePlatform: () => true,
+        getPlatform: () => 'android',
+      };
+      try {
+        expect(isCloudRequiredForNewUsers()).toBe(true);
+        expect(getBackendMode()).toBe('cloud');
+        expect(canSwitchToLocalMode()).toBe(false);
+        expect(disableCloudMode()).toMatchObject({ success: false, reason: 'play_store_restricted' });
+        expect(store['matchops_backend_mode']).toBe('cloud');
+      } finally {
+        delete (window as unknown as { Capacitor?: unknown }).Capacitor;
+        Object.defineProperty(global, 'navigator', { value: origNav, configurable: true, writable: true });
+      }
+    });
+
+    it('still overrides a stored local mode to cloud in Play', () => {
+      enableCloudEnv();
+      store['matchops_backend_mode'] = 'local';
+      withPlayStoreContext(() => {
+        expect(getBackendMode()).toBe('cloud');
+      });
+    });
+
+    describe('first launch route', () => {
+      it('NEW browser user where cloud is available: sign-in / sign-up only', () => {
+        enableCloudEnv();
+        expect(getFirstLaunchRoute()).toBe('cloud-sign-in');
+      });
+
+      it('NEW user in Play: sign-in / sign-up only (unchanged)', () => {
+        enableCloudEnv();
+        withPlayStoreContext(() => {
+          expect(getFirstLaunchRoute()).toBe('cloud-sign-in');
+        });
+      });
+
+      it('cloud-unavailable build: the welcome choice with local mode stays', () => {
+        expect(getFirstLaunchRoute()).toBe('welcome');
+      });
+
+      it('stored local mode without the welcome flag: an existing user stays local', () => {
+        enableCloudEnv();
+        store['matchops_backend_mode'] = 'local';
+        expect(getFirstLaunchRoute()).toBe('stay-local');
+      });
+
+      it('welcome already handled: boots normally', () => {
+        enableCloudEnv();
+        store['matchops_welcome_seen'] = 'true';
+        expect(getFirstLaunchRoute()).toBe('none');
+      });
+    });
+
+    describe('cloud invitation', () => {
+      it('is shown to an existing local-mode user where cloud is required', () => {
+        enableCloudEnv();
+        expect(shouldInviteToCloud('local')).toBe(true);
+      });
+
+      it('stops once they are in cloud mode', () => {
+        enableCloudEnv();
+        expect(shouldInviteToCloud('cloud')).toBe(false);
+      });
+
+      it('is never shown when cloud is not available', () => {
+        expect(shouldInviteToCloud('local')).toBe(false);
+      });
+    });
+
+    describe('cloud invitation snooze', () => {
+      const NOW = 1_800_000_000_000;
+
+      it('is not snoozed until "Not now"', () => {
+        expect(isCloudInvitationSnoozed(NOW)).toBe(false);
+      });
+
+      it('stays hidden during the snooze and comes back after it', () => {
+        snoozeCloudInvitation(NOW);
+        expect(isCloudInvitationSnoozed(NOW + 1000)).toBe(true);
+        expect(isCloudInvitationSnoozed(NOW + CLOUD_INVITE_SNOOZE_MS - 1)).toBe(true);
+        expect(isCloudInvitationSnoozed(NOW + CLOUD_INVITE_SNOOZE_MS)).toBe(false);
+      });
+
+      it('ignores a corrupt or future timestamp so the invitation is not hidden for good', () => {
+        store['matchops_cloud_invite_snoozed_at'] = 'garbage';
+        expect(isCloudInvitationSnoozed(NOW)).toBe(false);
+        store['matchops_cloud_invite_snoozed_at'] = String(NOW + 10 * CLOUD_INVITE_SNOOZE_MS);
+        expect(isCloudInvitationSnoozed(NOW)).toBe(false);
       });
     });
   });

@@ -2,7 +2,16 @@
  * Tests for platform detection utilities
  */
 
-import { isAndroid, isIOS, isDesktop, canUsePlayBilling, isDigitalGoodsAvailable, isPlayStoreContext } from './platform';
+import {
+  isAndroid,
+  isIOS,
+  isDesktop,
+  canUsePlayBilling,
+  isDigitalGoodsAvailable,
+  isPlayStoreContext,
+  getNativePlatform,
+  isNativeShell,
+} from './platform';
 
 describe('platform detection utilities', () => {
   const originalNavigator = global.navigator;
@@ -215,6 +224,89 @@ describe('platform detection utilities', () => {
       } finally {
         delete (window as unknown as { getDigitalGoodsService?: unknown }).getDigitalGoodsService;
       }
+    });
+  });
+
+  describe('native shell detection', () => {
+    const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36';
+    const IOS_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+    type CapWindow = { Capacitor?: unknown };
+
+    const setUA = (userAgent: string) => {
+      Object.defineProperty(global, 'navigator', { value: { userAgent }, configurable: true });
+    };
+    const setCapacitor = (cap: unknown) => {
+      (window as unknown as CapWindow).Capacitor = cap;
+    };
+
+    afterEach(() => {
+      delete (window as unknown as CapWindow).Capacitor;
+      delete (window as unknown as { getDigitalGoodsService?: unknown }).getDigitalGoodsService;
+    });
+
+    it('is null in a plain browser', () => {
+      setUA(ANDROID_UA);
+      expect(getNativePlatform()).toBeNull();
+      expect(isNativeShell()).toBe(false);
+    });
+
+    it('reads the platform from the injected Capacitor bridge', () => {
+      setUA(ANDROID_UA);
+      setCapacitor({ isNativePlatform: () => true, getPlatform: () => 'android' });
+      expect(getNativePlatform()).toBe('android');
+      expect(isNativeShell()).toBe(true);
+    });
+
+    it('reads ios from the bridge', () => {
+      setUA(IOS_UA);
+      setCapacitor({ isNativePlatform: () => true, getPlatform: () => 'ios' });
+      expect(getNativePlatform()).toBe('ios');
+    });
+
+    it('ignores a web-platform Capacitor object (not a native shell)', () => {
+      setUA(ANDROID_UA);
+      setCapacitor({ isNativePlatform: () => false, getPlatform: () => 'web' });
+      expect(getNativePlatform()).toBeNull();
+    });
+
+    it('falls back to the shell user-agent token when the bridge is missing', () => {
+      setUA(`${ANDROID_UA} MatchOpsShell/android`);
+      expect(getNativePlatform()).toBe('android');
+      setUA(`${IOS_UA} MatchOpsShell/ios`);
+      expect(getNativePlatform()).toBe('ios');
+    });
+
+    /** @edge-case */
+    it('survives a bridge that throws and falls back to the user agent', () => {
+      setUA(`${ANDROID_UA} MatchOpsShell/android`);
+      setCapacitor({ isNativePlatform: () => { throw new Error('bridge gone'); } });
+      expect(getNativePlatform()).toBe('android');
+    });
+
+    /** @critical - the Capacitor Android shell is the planned Play build: cloud is required there */
+    it('treats the Android shell as the Play Store context', () => {
+      setUA(ANDROID_UA);
+      setCapacitor({ isNativePlatform: () => true, getPlatform: () => 'android' });
+      expect(isPlayStoreContext()).toBe(true);
+    });
+
+    it('does not treat the iOS shell as the Play Store context', () => {
+      setUA(IOS_UA);
+      setCapacitor({ isNativePlatform: () => true, getPlatform: () => 'ios' });
+      expect(isPlayStoreContext()).toBe(false);
+    });
+
+    /** @critical - the existing Play TWA keeps its behaviour */
+    it('still treats the TWA (Digital Goods API, no shell) as the Play Store context', () => {
+      setUA(ANDROID_UA);
+      (window as unknown as { getDigitalGoodsService: () => void }).getDigitalGoodsService = jest.fn();
+      expect(getNativePlatform()).toBeNull();
+      expect(isPlayStoreContext()).toBe(true);
+    });
+
+    it('leaves an Android browser outside the Play Store context', () => {
+      setUA(ANDROID_UA);
+      expect(isPlayStoreContext()).toBe(false);
     });
   });
 

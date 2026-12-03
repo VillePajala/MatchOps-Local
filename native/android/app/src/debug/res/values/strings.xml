@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- Debug (test) builds show a distinct name so they are not mistaken for
+         the Play Store app installed on the same phone. -->
+    <string name="app_name">MatchOps Test</string>
+    <string name="title_activity_main">MatchOps Test</string>
+</resources>

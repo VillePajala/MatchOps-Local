@@ -3,18 +3,11 @@ import type { TFunction } from 'i18next';
 import { formatTime } from './time';
 import { gameSquadForExport } from '@/utils/playerStats';
 import type { AdjustmentScope } from '@/utils/adjustmentScope';
+import { downloadBlob } from '@/utils/downloadBlob';
 
 /** Utility to create and trigger a download from a data string */
 const triggerDownload = (data: string, filename: string, type: string): void => {
-  const blob = new Blob([data], { type });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.download = filename;
-  a.href = url;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  downloadBlob(new Blob([data], { type }), filename);
 };
 
 /** Escape a value for CSV output */

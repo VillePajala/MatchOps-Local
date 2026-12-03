@@ -2,13 +2,14 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiChevronLeft, HiArrowPath, HiArrowsPointingOut } from 'react-icons/hi2';
+import { HiChevronLeft, HiArrowPath, HiArrowsPointingOut, HiArrowsPointingIn, HiXMark } from 'react-icons/hi2';
 import type { Player } from '@/types';
 import { useDataStore } from '@/hooks/useDataStore';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack, useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { getCurrentGameIdSetting } from '@/utils/appSettings';
+import { useModalCloseVisible } from '@/styles/modalStyles';
 import logger from '@/utils/logger';
 import { validateConcept } from './validateConcept';
 import { crossesCut, resolveStep } from './resolveStep';
@@ -31,8 +32,10 @@ import type { Concept } from './types';
  * counter. A tap on the right half of the pitch goes
  * forward, the left half back (a disc tap still picks the name), a swipe
  * works too; the question fills the screen. The phone's back button and
- * Escape return to the normal view on the same step. The mode is remembered
- * per device (see FOCUS_PREF_KEY).
+ * Escape return to the normal view on the same step; where there is no back
+ * gesture (iOS home-screen app, desktop - useModalCloseVisible) a small exit
+ * button in the top-left corner does, and the normal view shows a close X.
+ * The mode is remembered per device (see FOCUS_PREF_KEY).
  *
  * Lazily loaded (lazyModal): nothing here is in the start-up or match bundles.
  */
@@ -267,6 +270,7 @@ export default function PlaybookPresentation({
   const restart = useCallback(() => setStage(0), [setStage]);
 
   const closePicker = useCallback(() => setPicking(null), []);
+  const showClose = useModalCloseVisible();
   useEscapeToClose(isOpen && !picking && !focus, onClose);
   useEscapeToClose(isOpen && !picking && focus, exitFocus);
   useEscapeToClose(!!picking, closePicker);
@@ -528,6 +532,21 @@ export default function PlaybookPresentation({
             </>
           )}
         </div>
+        {/* Outside the pitch area so its tap is not a step: the way back to the
+            normal view where there is no back gesture. Over the question too. */}
+        {showClose && (
+          <button
+            type="button"
+            onClick={exitFocus}
+            aria-label={t('playbook.exitFocusMode', 'Exit focus mode')}
+            title={t('playbook.exitFocusMode', 'Exit focus mode')}
+            className="absolute left-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-[rgb(15_23_42/0.62)] text-ink backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            style={{ top: 'max(10px, env(safe-area-inset-top))' }}
+            data-testid="playbook-focus-exit"
+          >
+            <HiArrowsPointingIn className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
         {picker}
       </div>
     );
@@ -569,6 +588,18 @@ export default function PlaybookPresentation({
         >
           <HiArrowsPointingOut className="h-5 w-5" aria-hidden="true" />
         </button>
+        {showClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('common.close', 'Close')}
+            title={t('common.close', 'Close')}
+            className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            data-testid="playbook-close"
+          >
+            <HiXMark className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       {/* Pitch: fills what the header and controls leave. */}

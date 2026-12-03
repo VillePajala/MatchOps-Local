@@ -58,7 +58,7 @@ export default function WelcomeScreen({
   return (
     <div className="s1-canvas relative flex flex-col min-h-screen min-h-[100dvh] font-ui text-ink overflow-y-auto">
       {/* === MAIN CONTENT === */}
-      <div className="relative z-10 flex-1 flex flex-col px-6 pt-3 pb-6 pb-safe">
+      <div className="relative z-10 flex-1 flex flex-col px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
 
         {/* === TOP: Language Switcher === */}
         <div className="flex justify-end mb-1">

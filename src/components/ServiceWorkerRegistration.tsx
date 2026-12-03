@@ -1,302 +1,368 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import UpdateBanner from './UpdateBanner';
 import logger from '@/utils/logger';
 import i18n from '@/i18n';
 import { runBeforeReload } from '@/utils/beforeReload';
 import { navigateToAppRoot } from '@/utils/reloadApp';
+import { isHomeShowing, useHomeShowing } from './setupWizardActive';
+import { isMatchLive } from '@/utils/matchTimerSignal';
+import { isRecordingSessionActive } from '@/utils/recordingSessionSignal';
+import { liftedSurfaceCount } from '@/hooks/useModalHardwareBack';
+import {
+  buildUpdateNotes,
+  currentReleaseSeq,
+  notesLanguage,
+  type ChangelogRelease,
+} from '@/utils/updateNotes';
 
-interface ChangelogData {
-  version: string;
-  date: string;
-  notes: {
-    en: string[];
-    fi: string[];
-  };
-  /** True for a release that changes nothing a coach can see (deps, refactors). */
-  internal?: boolean;
+/**
+ * App updates (owner, 2026-12-02): no "install update?" prompt.
+ *
+ * 1. A new version downloads in the background (the browser installs the new
+ *    service worker; it waits).
+ * 2. At a SAFE moment the app applies it by itself with one quick reload:
+ *    Home in front, no match open or live, no recording, no dialog open,
+ *    nothing typed (isSafeToApplyUpdate). Never during a match. Checked when the worker
+ *    finishes installing, when Home comes to the front, when the app returns
+ *    from the background, and every PENDING_CHECK_MS while an update waits.
+ *    A cold launch needs none of this: the browser activates a waiting worker
+ *    itself when the previous one has no pages left.
+ * 3. Before applying, the registration is checked once more so the worker
+ *    activated is the NEWEST deploy. This is the old "three prompts in a row"
+ *    bug: a worker installed during an earlier session (the app left open in
+ *    the background on Android) was offered as-is, and only after it was
+ *    applied did the next check find the newer one - one prompt per deploy,
+ *    each showing the newest changelog.
+ * 4. After the reload the "Updated" banner shows, once, what changed since the
+ *    release the coach had before (SEEN_RELEASE_KEY), merged and capped by
+ *    buildUpdateNotes. Internal-only updates show nothing.
+ * 5. Anything that fails just leaves the worker waiting; the next launch
+ *    applies it.
+ */
+
+/** The last release whose notes the coach has seen (or that was installed fresh). */
+export const SEEN_RELEASE_KEY = 'matchops_update_seen_release';
+
+/** While an update waits, how often to look for a safe moment (a dialog closing has no event). */
+export const PENDING_CHECK_MS = 10_000;
+
+/** How long to wait for the new worker to take over before giving up for now. */
+export const CONTROLLER_CHANGE_TIMEOUT_MS = 10_000;
+
+/** How long to wait for a newer worker that is still installing. */
+const INSTALL_WAIT_MS = 30_000;
+
+/** Poll-driven attempts that may fail before only real triggers retry (no tight loop). */
+const MAX_POLL_ATTEMPTS = 3;
+
+/** A dialog, sheet or modal is open (most register neither a store nor the back stack). */
+function dialogOpen(): boolean {
+  return (
+    liftedSurfaceCount() > 0 ||
+    document.querySelector('[aria-modal="true"], [role="dialog"], [role="alertdialog"]') !== null
+  );
 }
 
-export type UpdatePhase = 'available' | 'installing' | 'ready';
+/** The coach is typing somewhere (a search box on Home, say). */
+function typing(): boolean {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el) return false;
+  return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
+}
+
+/**
+ * True when reloading the app cannot interrupt anything the coach is doing:
+ * Home in front (no match view), no live match or recording, no dialog open,
+ * nothing being typed.
+ */
+export function isSafeToApplyUpdate(): boolean {
+  return (
+    isHomeShowing() &&
+    !isMatchLive() &&
+    !isRecordingSessionActive() &&
+    !dialogOpen() &&
+    !typing()
+  );
+}
+
+function readSeenRelease(): number | null {
+  try {
+    // eslint-disable-next-line no-restricted-globals -- per-device UI marker, not app data
+    const raw = localStorage.getItem(SEEN_RELEASE_KEY);
+    if (raw === null) return null;
+    const seq = Number(raw);
+    return Number.isInteger(seq) && seq >= 0 ? seq : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSeenRelease(seq: number): void {
+  try {
+    // eslint-disable-next-line no-restricted-globals -- per-device UI marker, not app data
+    localStorage.setItem(SEEN_RELEASE_KEY, String(seq));
+  } catch {
+    // Unwritable storage: the banner may show again next launch - harmless.
+  }
+}
+
+/** Resolves when `worker` leaves 'installing' (or after `timeoutMs`). */
+function waitForInstall(worker: ServiceWorker, timeoutMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    if (worker.state !== 'installing') {
+      resolve();
+      return;
+    }
+    const done = () => {
+      clearTimeout(timer);
+      worker.removeEventListener('statechange', onChange);
+      resolve();
+    };
+    const onChange = () => {
+      if (worker.state !== 'installing') done();
+    };
+    const timer = setTimeout(done, timeoutMs);
+    worker.addEventListener('statechange', onChange);
+  });
+}
+
+/**
+ * The notes to show after this launch, or null for no banner. `undefined` notes
+ * mean the changelog could not be read: the banner still shows, with the generic
+ * message, so a broken changelog never hides an update.
+ */
+async function loadUpdateNotes(
+  sinceSeq: number,
+  currentSeq: number,
+): Promise<{ notes?: string[] } | null> {
+  try {
+    const res = await fetch('/changelog.json?t=' + Date.now());
+    if (res.ok) {
+      const data = (await res.json()) as { releases?: ChangelogRelease[] };
+      if (Array.isArray(data.releases)) {
+        // Language from i18n directly (already loaded from localStorage); avoids
+        // DataStore initialization conflicts (MATCHOPS-LOCAL-2N).
+        const notes = buildUpdateNotes(data.releases, sinceSeq, currentSeq, notesLanguage(i18n.language));
+        return notes ? { notes } : null;
+      }
+    }
+  } catch {
+    logger.debug('[PWA] Could not fetch changelog');
+  }
+  return { notes: undefined };
+}
 
 export default function ServiceWorkerRegistration() {
-  const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(null);
-  const [showUpdateBanner, setShowUpdateBanner] = useState(false);
-  const [releaseNotes, setReleaseNotes] = useState<string[] | undefined>();
-  const [updatePhase, setUpdatePhase] = useState<UpdatePhase>('available');
+  const homeShowing = useHomeShowing();
+  const [banner, setBanner] = useState<{ seq: number; notes?: string[] } | null>(null);
+  const tryApplyRef = useRef<(reason: string) => void>(() => {});
 
+  // --- Post-update notes: once per release, newest first, since the last seen ---
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const current = currentReleaseSeq();
+    if (!current) return;
+    const seen = readSeenRelease();
+    if (seen === null) {
+      // Fresh install, or the first launch of a version that tracks this: start
+      // counting from here (the previous version already showed its own notes).
+      writeSeenRelease(current);
+      return;
+    }
+    if (current <= seen) return;
+    let cancelled = false;
+    void loadUpdateNotes(seen, current).then((result) => {
+      if (cancelled) return;
+      if (!result) {
+        logger.log('[PWA] Updated to internal-only releases - no banner');
+        writeSeenRelease(current);
+        return;
+      }
+      setBanner({ seq: current, notes: result.notes });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const acknowledge = useCallback(() => {
+    if (banner) writeSeenRelease(banner.seq);
+    setBanner(null);
+  }, [banner]);
+
+  // --- Service worker: download in the background, apply at a safe moment ---
   useEffect(() => {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
       logger.log('[PWA] Service Worker is not supported or not in browser.');
       return;
     }
 
-    // Fetch changelog when update is detected. Tells the caller whether the
-    // release is internal; unknown (fetch failed) counts as visible, so a
-    // broken changelog can never hide an update.
-    const fetchReleaseNotes = async (): Promise<{ internal: boolean }> => {
-      try {
-        // Cache bust to ensure we get the latest notes
-        const res = await fetch('/changelog.json?t=' + Date.now());
-        if (res.ok) {
-          const data: ChangelogData = await res.json();
-          if (data.notes) {
-            // Get language directly from i18n (already loaded from localStorage)
-            // This avoids DataStore initialization conflicts (MATCHOPS-LOCAL-2N)
-            const lang = i18n.language || 'fi';
-            const note = data.notes[lang as keyof typeof data.notes] || data.notes.fi;
-            // Tolerate the legacy single-string shape just in case a stale
-            // changelog.json is cached; always hand the banner an array.
-            setReleaseNotes(Array.isArray(note) ? note : note ? [note] : undefined);
-          }
-          return { internal: data.internal === true };
-        }
-      } catch {
-        // Notes are optional, don't block update banner
-        logger.debug('[PWA] Could not fetch changelog');
-      }
-      return { internal: false };
+    let disposed = false;
+    let registration: ServiceWorkerRegistration | null = null;
+    // A first install claims the page too (clients.claim) - that controllerchange
+    // is not an update and must not reload.
+    let hadController = !!navigator.serviceWorker.controller;
+    let applying = false;
+    let reloading = false;
+    let reloadPending = false;
+    let failedAttempts = 0;
+    let applyTimer: ReturnType<typeof setTimeout> | null = null;
+    let updateInterval: ReturnType<typeof setInterval> | null = null;
+    let pendingInterval: ReturnType<typeof setInterval> | null = null;
+
+    const reload = () => {
+      if (reloading) return;
+      reloading = true;
+      logger.log('[PWA] Applying the update - reloading on Home');
+      // Save what is still in the autosave delay first (review 9.3) - capped.
+      void runBeforeReload().finally(() => navigateToAppRoot());
     };
 
-    /**
-     * A new worker is installed and waiting. Visible releases get the banner.
-     * Internal ones (release note marked `internal: true`) stay waiting
-     * silently and activate on the next launch, which is the browser's own
-     * lifecycle: a waiting worker takes over once the old one has no clients
-     * left. A later visible release replaces the waiting worker and comes back
-     * through here with its own changelog, so the banner is never lost.
-     */
-    const offerUpdate = async (worker: ServiceWorker, how: string) => {
-      const { internal } = await fetchReleaseNotes();
-      setWaitingWorker(worker);
-      if (internal) {
-        logger.log(`[PWA] Update ${how} is internal - installed silently, applies on the next launch`);
+    const tryApply = async (reason: string) => {
+      if (disposed || applying || reloading) return;
+      if (reloadPending) {
+        if (isSafeToApplyUpdate()) reload();
         return;
       }
-      logger.log(`[PWA] Update ${how} - showing update banner`);
-      setShowUpdateBanner(true);
+      const reg = registration;
+      if (!reg || (!reg.waiting && !reg.installing)) return;
+      if (reason === 'pending' && failedAttempts >= MAX_POLL_ATTEMPTS) return;
+      if (!isSafeToApplyUpdate()) return;
+
+      applying = true;
+      try {
+        // Jump straight to the newest deploy: a worker that has been waiting since
+        // an earlier session may already be outdated.
+        if (navigator.onLine) {
+          await reg.update().catch(() => undefined);
+        }
+        if (reg.installing) await waitForInstall(reg.installing, INSTALL_WAIT_MS);
+        const worker = reg.waiting;
+        if (disposed || !worker || !isSafeToApplyUpdate()) {
+          applying = false;
+          return;
+        }
+        logger.log(`[PWA] Safe moment (${reason}) - activating the new version`);
+        worker.postMessage({ type: 'SKIP_WAITING' });
+        applyTimer = setTimeout(() => {
+          // Did not take over: leave it waiting. A later safe moment or the next
+          // launch applies it.
+          applying = false;
+          failedAttempts += 1;
+          logger.warn('[PWA] New version did not take over in time - will retry later');
+        }, CONTROLLER_CHANGE_TIMEOUT_MS);
+      } catch (error) {
+        applying = false;
+        failedAttempts += 1;
+        logger.warn('[PWA] Applying the update failed - will retry later', error);
+      }
+    };
+    tryApplyRef.current = (reason) => {
+      void tryApply(reason);
     };
 
-    const swUrl = '/sw.js';
-    let updateInterval: NodeJS.Timeout | null = null;
-
-    // Helper to check for updates (only when online)
-    const checkForUpdates = (registration: ServiceWorkerRegistration, reason: string) => {
+    const checkForUpdates = (reg: ServiceWorkerRegistration, reason: string): Promise<void> => {
       if (!navigator.onLine) {
         logger.debug(`[PWA] Skipping update check (${reason}) - offline`);
-        return;
+        return Promise.resolve();
       }
-
-      logger.log(`[PWA] Update check started (${reason})`);
-      registration.update().then(() => {
-        logger.log('[PWA] Update check completed successfully');
-      }).catch(error => {
-        // Use warn instead of error - offline/network failures are expected in offline-first app
-        logger.warn('[PWA] Update check failed (expected when offline):', error);
-      });
+      return reg.update().then(
+        () => undefined,
+        (error) => {
+          // Offline/network failures are expected in an offline-first app.
+          logger.warn('[PWA] Update check failed (expected when offline):', error);
+        },
+      );
     };
 
-    navigator.serviceWorker.register(swUrl, { updateViaCache: 'none' }).then(registration => {
-      logger.log('[PWA] Service Worker registered: ', registration);
-      logger.log('[PWA] Registration state - active:', registration.active?.state, 'waiting:', registration.waiting?.state, 'installing:', registration.installing?.state);
-
-      // The app has booted under the worker that serves this page. Telling it
-      // lets that worker drop the PREVIOUS version's cache - but only once its
-      // own cache holds the app shell (sw.js cleanupOldCaches). Until then the
-      // old cache stays, so a launch that activates a new worker offline can
-      // still boot from it.
-      navigator.serviceWorker.controller?.postMessage({ type: 'APP_READY' });
-
-      // Look for a waiting service worker
-      if (registration.waiting) {
-        offerUpdate(registration.waiting, 'available on registration');
+    const handleControllerChange = () => {
+      if (!hadController) {
+        hadController = true;
         return;
       }
-
-      // Listen for updates
-      registration.onupdatefound = () => {
-        const newWorker = registration.installing;
-        logger.log('[PWA] New service worker found:', newWorker);
-        if (newWorker) {
-          newWorker.onstatechange = () => {
-            logger.log('[PWA] New service worker state changed:', newWorker.state);
-            // When the new worker is installed and waiting
-              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                offerUpdate(newWorker, 'installed');
-              }
-          };
-        }
-      };
-
-      // Polling interval: frequent in dev for quick iteration, hourly in prod to save battery
-      const isDev = process.env.NODE_ENV === 'development';
-      const pollingInterval = isDev ? 60_000 : 60 * 60_000; // 1 min dev, 1 hour prod
-
-      updateInterval = setInterval(() => {
-        checkForUpdates(registration, isDev ? 'periodic-dev' : 'periodic-hourly');
-      }, pollingInterval);
-
-      // Check when tab becomes visible (user returns to app)
-      const handleVisibilityChange = () => {
-        if (document.visibilityState === 'visible') {
-          checkForUpdates(registration, 'visibility-change');
-        }
-      };
-      document.addEventListener('visibilitychange', handleVisibilityChange);
-
-      // Check when coming back online
-      const handleOnline = () => {
-        checkForUpdates(registration, 'online-event');
-      };
-      window.addEventListener('online', handleOnline);
-
-      // Store cleanup functions
-      (registration as ServiceWorkerRegistration & { _cleanup?: () => void })._cleanup = () => {
-        document.removeEventListener('visibilitychange', handleVisibilityChange);
-        window.removeEventListener('online', handleOnline);
-      };
-
-      // Immediate check on mount
-      checkForUpdates(registration, 'initial');
-    }).catch(error => {
-      logger.error('[PWA] Service Worker registration failed: ', error);
-    });
-
-    // Listen for controller changes
-    // When a new SW takes control, transition banner to "ready to reload" phase
-    const handleControllerChange = () => {
-      logger.log('[PWA] Service worker controller changed - update ready, prompting reload');
-      setUpdatePhase('ready');
-      // Don't auto-reload - let user click "Reload to apply" when ready
+      if (applyTimer) clearTimeout(applyTimer);
+      applying = false;
+      // The new version controls this page now (ours, or another tab applied it).
+      // Reload when safe; until then the old page keeps working.
+      reloadPending = true;
+      if (isSafeToApplyUpdate()) reload();
+      else logger.log('[PWA] New version active - reloading at the next safe moment');
     };
     navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
 
-    // Cleanup on unmount
-    return () => {
-      if (updateInterval) {
-        clearInterval(updateInterval);
-      }
-      // Clean up event listeners
-      navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
-      navigator.serviceWorker.getRegistration().then(registration => {
-        if (registration) {
-          const cleanup = (registration as ServiceWorkerRegistration & { _cleanup?: () => void })._cleanup;
-          if (cleanup) cleanup();
-        }
-      }).catch(() => {
-        // Registration lookup during cleanup is non-critical
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible' || !registration) return;
+      const reg = registration;
+      void checkForUpdates(reg, 'visibility-change').then(() => tryApply('resume'));
+    };
+    const handleOnline = () => {
+      if (!registration) return;
+      const reg = registration;
+      void checkForUpdates(reg, 'online-event').then(() => tryApply('online'));
+    };
+
+    navigator.serviceWorker
+      .register('/sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        if (disposed) return;
+        registration = reg;
+        logger.log('[PWA] Service Worker registered');
+
+        // The app has booted under the worker that serves this page. Telling it
+        // lets that worker drop the PREVIOUS version's cache - but only once its
+        // own cache holds the app shell (sw.js cleanupOldCaches).
+        navigator.serviceWorker.controller?.postMessage({ type: 'APP_READY' });
+
+        reg.onupdatefound = () => {
+          const newWorker = reg.installing;
+          if (!newWorker) return;
+          newWorker.onstatechange = () => {
+            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              logger.log('[PWA] New version downloaded - waiting for a safe moment');
+              failedAttempts = 0;
+              void tryApply('installed');
+            }
+          };
+        };
+
+        // Hourly in prod (battery), every minute in dev.
+        const isDev = process.env.NODE_ENV === 'development';
+        updateInterval = setInterval(() => {
+          void checkForUpdates(reg, 'periodic');
+        }, isDev ? 60_000 : 60 * 60_000);
+        pendingInterval = setInterval(() => {
+          void tryApply('pending');
+        }, PENDING_CHECK_MS);
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        window.addEventListener('online', handleOnline);
+
+        // Launch: always look for a newer version, even when one is already
+        // waiting (it may be outdated), then apply if the moment is safe.
+        void checkForUpdates(reg, 'initial').then(() => tryApply('launch'));
+      })
+      .catch((error) => {
+        logger.error('[PWA] Service Worker registration failed: ', error);
       });
+
+    return () => {
+      disposed = true;
+      tryApplyRef.current = () => {};
+      if (applyTimer) clearTimeout(applyTimer);
+      if (updateInterval) clearInterval(updateInterval);
+      if (pendingInterval) clearInterval(pendingInterval);
+      navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('online', handleOnline);
     };
   }, []);
 
-  /**
-   * How long to wait for `controllerchange` before offering the reload anyway.
-   *
-   * Reloading is safe whatever state the worker is in - the new version is
-   * already downloaded and a reload picks it up - so a timeout that lands
-   * early costs nothing, while no timeout at all strands the coach on a
-   * spinner for as long as they are willing to look at it.
-   */
-  const CONTROLLER_CHANGE_TIMEOUT_MS = 3000;
+  // Home came to the front: a waiting update can apply now.
+  useEffect(() => {
+    if (homeShowing) tryApplyRef.current('home');
+  }, [homeShowing]);
 
-  /**
-   * Take the update.
-   *
-   * THIS USED TO DO NOTHING ABOUT ONE TIME IN TEN (owner, 2026-09-16: "the
-   * prompt stays there and the reload prompt never arrives"). It was
-   * `if (waitingWorker) { ... }` with no else, and three separate things could
-   * leave that branch unreachable or ineffective:
-   *
-   * 1. `waitingWorker` was null. The banner's visibility is `showUpdateBanner`,
-   *    tracked separately, so the banner could be on screen with no worker
-   *    behind it - and the tap did literally nothing, silently.
-   * 2. The reference was STALE. It is captured when the banner appears, which
-   *    can be many minutes before the tap; if the browser discarded or
-   *    replaced that worker (another tab activated it, or a newer build
-   *    installed) the postMessage went nowhere, the phase moved to
-   *    'installing', and controllerchange never came.
-   * 3. controllerchange never fires at all when the new worker already
-   *    controls the page.
-   *
-   * The fix rests on one fact: A RELOAD ALWAYS WORKS. The new version is
-   * already on the device, so reloading applies it regardless of what the
-   * worker is doing. Every uncertain path therefore ends at the reload button
-   * rather than at nothing.
-   */
-  const handleInstall = async () => {
-    setUpdatePhase('installing');
-
-    // Re-resolve at TAP time. The captured reference may be minutes old.
-    let worker: ServiceWorker | null = null;
-    let lookedUp = false;
-    try {
-      const registration = await navigator.serviceWorker.getRegistration();
-      worker = registration?.waiting ?? null;
-      lookedUp = true;
-    } catch (e) {
-      logger.warn('[PWA] Could not re-read the registration:', e);
-    }
-    // The captured reference is a fallback for a FAILED lookup only. If the
-    // lookup succeeded and found no waiting worker, that is the browser saying
-    // there is none - trusting a stale object over that is how the tap ends up
-    // posting into the void and waiting forever.
-    if (!lookedUp && waitingWorker?.state === 'installed') worker = waitingWorker;
-
-    if (!worker) {
-      // Nothing to activate: either it already activated, or the reference is
-      // gone. Offer the reload rather than leaving the coach tapping a dead
-      // button - this is the case that produced the original report.
-      logger.log('[PWA] No waiting worker at tap time - offering reload directly.');
-      setUpdatePhase('ready');
-      return;
-    }
-
-    logger.log('[PWA] Posting message to waiting worker to skip waiting.');
-    worker.postMessage({ type: 'SKIP_WAITING' });
-
-    // Safety net for cases 2 and 3: if the controller never changes, the
-    // reload still applies the update, so stop waiting and say so.
-    window.setTimeout(() => {
-      setUpdatePhase((phase) => {
-        if (phase !== 'installing') return phase;
-        logger.log('[PWA] No controllerchange in time - offering reload anyway.');
-        return 'ready';
-      });
-    }, CONTROLLER_CHANGE_TIMEOUT_MS);
-  };
-
-  /**
-   * Apply the update with a fresh navigation to '/' (more reliable than
-   * window.location.reload() in Chrome's installed-PWA context).
-   *
-   * The caches are NOT cleared here any more. Clearing them all meant a reload
-   * that hit a dead connection had nothing to boot from. Stale content cannot
-   * be served instead: HTML is network-first and every JS/CSS chunk URL is
-   * content-hashed per build. The previous version's cache is removed by the
-   * worker once this version has booted (APP_READY).
-   */
-  const handleReload = () => {
-    logger.log('[PWA] User requested reload to apply update.');
-    // Save what is still in the autosave delay first (review 9.3) - capped, so a stuck
-    // save cannot block the update.
-    void runBeforeReload().finally(() => {
-      navigateToAppRoot();
-    });
-  };
-
-  const handleDismiss = () => {
-    setShowUpdateBanner(false);
-    setUpdatePhase('available'); // Reset phase for next update
-  };
-
-  return showUpdateBanner ? (
-    <UpdateBanner
-      phase={updatePhase}
-      onInstall={handleInstall}
-      onReload={handleReload}
-      onDismiss={handleDismiss}
-      notes={releaseNotes}
-    />
-  ) : null;
+  // The notes wait for Home too: never over a match.
+  return banner && homeShowing ? <UpdateBanner notes={banner.notes} onAcknowledge={acknowledge} /> : null;
 }

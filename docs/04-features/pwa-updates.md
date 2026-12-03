@@ -4,115 +4,34 @@ This document details how MatchOps-Local handles PWA updates, service worker man
 
 ## Overview
 
-MatchOps-Local is a Progressive Web App that can be installed on devices and run offline. When new versions are deployed, the app uses a service worker to detect updates and prompt users to reload.
+MatchOps-Local is a Progressive Web App that can be installed on devices and run offline. A new version downloads in the background and the app **applies it by itself at a safe moment** - there is no "install update?" prompt (owner decision, 2026-12-02). After the update a short "Updated" banner says, once, what changed.
 
-**Key Fix Implemented**: October 7, 2025 - Added periodic update checks to ensure users receive update prompts reliably (commit `d25cddf`)
+## How an update reaches the coach (2026-12-02)
 
-## Which deploys prompt (2026-09-23)
+**Files**: `src/components/ServiceWorkerRegistration.tsx`, `src/components/UpdateBanner.tsx`, `src/utils/updateNotes.ts`, `public/sw.js`.
 
-Every build stamps a new service worker, and a new service worker means the update banner on every coach's phone. Two rules keep that banner for things a coach can see:
+1. **Download.** The browser installs the new service worker in the background and it waits. Checks: at launch, hourly (every minute in dev), when the app comes back to the front (`visibilitychange`) and when the device comes back online. Settings > About > "Check for updates" does the same check and says "Update downloaded. It is applied when you are back on Home."
+2. **Apply at a safe moment, with no question.** `isSafeToApplyUpdate()` is true only when **Home is in front** (`isHomeShowing()`, published by `page.tsx`: no match view, no loading/sign-in/welcome screen), **no match is live** (`isMatchLive()`), **no recording** is armed, **no dialog** is open (back-stack surfaces or any `role="dialog"` / `aria-modal` element) and **nothing is being typed**. It is checked when a new worker finishes installing, when Home comes to the front, on resume/online, and every 10 s while an update waits (a dialog closing has no event). **A match is never interrupted**: with a match open the update waits until the coach is back on Home. The app then posts `SKIP_WAITING`, waits for `controllerchange`, runs the before-reload hooks (pending autosaves) and reloads at `/` once.
+3. **Always the newest version.** Right before applying, the app checks the server once more and waits for a newer worker that is still installing, so it activates the NEWEST deploy directly.
+4. **"Updated" banner, once.** After the reload, the same `UpdateBanner` card shows "Päivitetty" / "Updated", what changed and a single "Selvä" / "OK" button (the X does the same). It shows only with Home in front. Acknowledging stores the release in `localStorage` (`matchops_update_seen_release`); a later update with new notes shows again. A fresh install (no stored value) shows nothing and starts counting from there.
+5. **Nothing breaks if it fails.** If the new worker does not take over within 10 s, the app leaves it waiting and tries again at the next safe moment (poll retries stop after 3 failures; real triggers still retry). The next cold launch applies it anyway: the browser activates a waiting worker once the old one has no pages left. If another tab activated the new version, this page reloads at its next safe moment.
+
+### Why "Päivitys saatavilla" used to appear several times in a row (fixed 2026-12-02)
+
+Reported: after three production deploys, the app prompted three times in a row, each time with the same text. Cause, reproduced with Playwright against `next build && next start` and two-plus successive service-worker builds:
+
+- A worker installed during an EARLIER session (an Android TWA stays alive in the background; an hourly or resume check downloads deploy 1) was still waiting at the next launch. `ServiceWorkerRegistration` saw `registration.waiting` and offered **that** worker straight away, returning before its launch-time update check.
+- After the coach installed it and the page reloaded, the launch check found the newer deploy and prompted again - one prompt per deploy that had been picked up along the way.
+- Every prompt showed the same text because the notes came from `/changelog.json`, which is always the NEWEST deploy's, whatever worker was being offered.
+
+Not the cause: caching. `sw.js` and `changelog.json` are served `no-store` (`next.config.ts`, `vercel.json`), the registration uses `updateViaCache: 'none'`, and the production CDN served `sw.js` and `changelog.json` from the same (current) build.
+
+The fix is points 2-4 above: no prompt, a re-check right before applying, and notes keyed to release numbers instead of "whatever is newest".
+
+## Which deploys update at all (2026-09-23)
 
 1. **A push that changes nothing in the app does not deploy.** `vercel.json` runs `scripts/vercel-ignore-build.mjs` as the ignore step. It diffs the push against the last deploy (or the parent commit) and skips the build when every changed file is outside the app: docs, `.github`, tests, `supabase/`, `site/`, tooling under `scripts/promo-video`, config for lint/jest/playwright, Markdown, and `release-notes.json` itself. The Release Notes Guard runs the same script, so such a PR needs no release note. The list lives in that one file; extend it there and its test.
-2. **An app change a coach cannot see installs silently.** Mark the top entry in `release-notes.json` with `"internal": true` (deps, refactors). `generate-changelog.mjs` copies the flag into `public/changelog.json`, and `ServiceWorkerRegistration` reads it before showing the banner: an internal release is left waiting and takes over on the next launch, which is the browser's normal lifecycle once the old worker has no clients. A later visible release replaces the waiting worker and prompts as usual. If `changelog.json` cannot be read, the banner is shown, so a broken changelog never hides an update.
-
-Everything else, meaning any change under `src/`, `public/`, the build scripts or the deploy config, deploys and prompts with its note.
-
-## Architecture
-
-### Service Worker Registration
-**File**: `/src/components/ServiceWorkerRegistration.tsx`
-
-The ServiceWorkerRegistration component handles:
-1. Service worker registration on app mount
-2. Detection of waiting service workers
-3. Periodic update checks (hourly in production, every minute in development), plus checks when the tab becomes visible and when the device comes back online
-4. User notification via UpdateBanner
-5. Controlled activation of new service workers
-
-### Service Worker File
-**File**: `/public/sw.js`
-
-The service worker provides:
-- Offline caching strategy
-- Static resource caching
-- Network-first with cache fallback
-- Build timestamp for version tracking
-
-### Update Banner UI
-**File**: `/src/components/UpdateBanner.tsx`
-
-User-facing notification component that:
-- Displays update availability
-- Shows release notes
-- Provides "Reload" action button
-- Allows dismissal (temporary)
-
-## Update Detection Flow
-
-### 1. Registration Phase
-```typescript
-navigator.serviceWorker.register('/sw.js').then(registration => {
-  // Check if service worker is already waiting
-  if (registration.waiting) {
-    // Show update banner immediately
-    setWaitingWorker(registration.waiting);
-    setShowUpdateBanner(true);
-    return;
-  }
-
-  // Listen for new service worker installations
-  registration.onupdatefound = () => {
-    const newWorker = registration.installing;
-    newWorker.onstatechange = () => {
-      if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-        // New service worker installed while old one is active
-        setWaitingWorker(newWorker);
-        setShowUpdateBanner(true);
-      }
-    };
-  };
-});
-```
-
-### 2. Periodic Update Checks
-```typescript
-// Check for updates every 60 seconds
-updateInterval = setInterval(() => {
-  registration.update().catch(error => {
-    logger.error('[PWA] Update check failed:', error);
-  });
-}, 60000);
-```
-
-**Current interval (2026-11):** the 60-second snippet above is the original October 2025 fix. Production now polls hourly (`60 * 60_000`) to save battery, dev every minute, and `ServiceWorkerRegistration` also checks on `visibilitychange` and `online`. The original rationale:
-
-- Browser default: Only checks on navigation/every 24 hours
-- 60-second interval ensures prompt detection (1-2 minutes typical)
-- Balance between responsiveness and resource usage
-- Particularly helpful for rapid deployment cycles
-
-### 3. User Activation
-```typescript
-const handleUpdate = () => {
-  if (waitingWorker) {
-    // Tell waiting worker to skip waiting
-    waitingWorker.postMessage({ type: 'SKIP_WAITING' });
-    setShowUpdateBanner(false);
-  }
-};
-
-// Service worker responds to SKIP_WAITING
-self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting();
-  }
-});
-
-// New service worker takes control
-navigator.serviceWorker.addEventListener('controllerchange', () => {
-  window.location.reload(); // Reload to activate new version
-});
-```
+2. **An app change a coach cannot see updates silently.** Mark the entry in `release-notes.json` with `"internal": true` (deps, refactors). It is applied like any update but adds nothing to the banner; when every release since the coach's previous version is internal, there is no banner at all.
 
 ## Build-Time Version Stamping
 
@@ -142,26 +61,16 @@ async function updateServiceWorker() {
 
 The timestamp ensures that every build produces a unique service worker file, triggering browser update detection.
 
-### Release Notes
-**File**: `/public/release-notes.json`
+### Release Notes and release numbers
+**Files**: `release-notes.json` (curated by hand, newest entry first), `scripts/generate-changelog.mjs`, `next.config.ts`
 
-Generated at build time from the latest commit message:
-
-```javascript
-function getLastCommitMessage() {
-  const full = execSync('git log -1 --format=%B').toString().trim();
-  const lines = full.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-
-  // Extract meaningful message from merge commits
-  if (lines[0].startsWith('Merge pull request')) {
-    return lines[lines.length - 1];
-  }
-
-  return lines[0];
-}
-```
-
-Release notes are displayed in the UpdateBanner to inform users about changes.
+- Every entry has a **release number**: its position counted from the oldest entry (oldest = 1, newest = number of entries). `next.config.ts` stamps the newest number into the bundle as `NEXT_PUBLIC_RELEASE_SEQ`; `generate-changelog.mjs` writes the 30 newest entries with the same numbers into `public/changelog.json` (`releases[]`, newest first, plus the legacy top-level `notes`/`internal` of the newest entry). **Never delete entries from `release-notes.json`**, only add on top, or the numbers shift.
+- After an update the app reads `changelog.json` and `buildUpdateNotes` (`src/utils/updateNotes.ts`) merges the bullets of every non-internal release newer than the one the coach had, up to the running one:
+  - newest first; identical lines once ("Pieniä korjauksia ja parannuksia." from three releases is one line); the plain "small fixes" lines go after the specific ones;
+  - **at most 3 lines**; with more distinct lines, the newest 2 plus "…ja muita parannuksia" / "…and other improvements";
+  - each line at most 70 characters, cut at a word boundary with "…".
+- If `changelog.json` cannot be read, the banner still shows once, with the generic "Uusia ominaisuuksia ja parannuksia." line.
+- The banner card's height is capped to the screen and its list scrolls inside it, so even a long translation cannot push the button off a small phone (checked at 320×568 and 360×640).
 
 ## Browser Update Detection
 
@@ -228,51 +137,17 @@ Failed update checks are logged but don't block:
 ## Testing
 
 ### Test Coverage
-**File**: `/src/components/__tests__/ServiceWorkerRegistration.test.tsx`
-
-Test suite covers:
-1. ✅ Service worker registration on mount
-2. ✅ Periodic update checks (hourly outside development)
-3. ✅ Update banner display when SW waiting
-4. ✅ Interval cleanup on component unmount
-
-```typescript
-it('should check for updates every 60 seconds', async () => {
-  render(<ServiceWorkerRegistration />);
-
-  // Fast-forward 60 seconds
-  act(() => jest.advanceTimersByTime(60000));
-
-  await waitFor(() => {
-    expect(mockRegistration.update).toHaveBeenCalledTimes(1);
-  });
-
-  // Fast-forward another 60 seconds
-  act(() => jest.advanceTimersByTime(60000));
-
-  await waitFor(() => {
-    expect(mockRegistration.update).toHaveBeenCalledTimes(2);
-  });
-});
-```
+- `src/components/__tests__/ServiceWorkerRegistration.test.tsx` (fake timers): several deploys -> one reload straight to the newest worker; no reload while a match is open or live, or a dialog is open; applies at launch on Home and when a download finishes on Home; another tab's activation reloads once on Home; a first install never reloads; a worker that does not take over leaves no reload and is retried; the banner shows once with merged notes, waits for Home, stays silent for internal-only releases and still shows once when the changelog is unreadable.
+- `src/utils/updateNotes.test.ts`: merge, dedupe, generic lines last, 3-line cap with the "more" line, truncation, internal-only -> no banner.
+- `src/components/UpdateBanner.test.tsx`: title, notes or generic message, only the "Selvä" button and the X, height cap and scrolling list.
 
 ### Manual Testing Procedure
 
-1. **Build and deploy** version A
-2. **Install PWA** on device
-3. **Keep PWA open** (don't navigate away)
-4. **Deploy** version B with changes
-5. **Wait 1-2 minutes**
-6. **Verify** update banner appears
-7. **Click "Reload"**
-8. **Confirm** new version active
-
-Expected timeline:
-- 0:00 - Version B deployed
-- 0:60 - First update check detects new SW
-- 0:61 - Update banner appears
-- User clicks reload
-- New version activated
+1. `npm run build && npx next start`, open the app and get to Home.
+2. Open a dialog on Home (Asetukset sheet). Change `CACHE_NAME` in `public/sw.js` two or three times ("deploys") and trigger checks (`(await navigator.serviceWorker.getRegistration()).update()`).
+3. Verify: no reload while the dialog is open.
+4. Close the dialog: within ~10 s the app reloads ONCE and `caches.keys()` shows only the newest cache.
+5. To see the banner, set `localStorage.matchops_update_seen_release` to a few releases back before step 4: the "Päivitetty" banner shows the merged notes once; after "Selvä" and a reload it does not come back.
 
 ## Deployment Considerations
 
@@ -366,6 +241,9 @@ useAppResume({
 
 ## Known Issues & Solutions
 
+### Issue: Several update prompts in a row (FIXED 2026-12-02)
+See "Why 'Päivitys saatavilla' used to appear several times in a row" above.
+
 ### Issue: Update Prompts Not Appearing (FIXED)
 **Symptom**: Installed PWAs not showing update banner after deployments
 
@@ -391,7 +269,7 @@ useAppResume({
 
 ### Update Check Interval
 
-To adjust the update check frequency, modify `pollingInterval` in `ServiceWorkerRegistration.tsx` (currently `isDev ? 60_000 : 60 * 60_000`). Older examples:
+To adjust the update check frequency, change the `updateInterval` period in `ServiceWorkerRegistration.tsx` (currently `isDev ? 60_000 : 60 * 60_000`); the safe-moment poll is `PENDING_CHECK_MS`. Older examples:
 
 ```typescript
 // Default: 60 seconds (60000ms)
@@ -431,16 +309,8 @@ For specific use cases (offline demos, kiosk mode), disable periodic checks:
 
 ## Future Enhancements
 
-### Short-term
-- [ ] Configurable update check interval via app settings
-- [ ] Changelog display in update banner
-- [ ] "Update now" vs "Update later" options with reminders
-
-### Long-term
-- [ ] Background sync for automatic updates during idle
-- [ ] A/B testing infrastructure for gradual rollouts
-- [ ] Version history and rollback capability
 - [ ] Push notifications for critical updates
+- [ ] Version history and rollback capability
 
 ## References
 

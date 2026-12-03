@@ -13,6 +13,7 @@ import {
   calculateHeaderHeight,
   FieldExportOptions,
 } from './index';
+import { BLOB_URL_REVOKE_DELAY_MS } from '@/utils/downloadBlob';
 
 // Mock logger to avoid console noise
 jest.mock('@/utils/logger', () => ({
@@ -500,7 +501,7 @@ describe('exportField', () => {
       expect(URL.createObjectURL).toHaveBeenCalled();
 
       // setTimeout should have been called to schedule cleanup
-      expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 5000);
+      expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), BLOB_URL_REVOKE_DELAY_MS);
 
       setTimeoutSpy.mockRestore();
     });

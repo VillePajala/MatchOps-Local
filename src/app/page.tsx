@@ -12,6 +12,7 @@ import WelcomeScreen from '@/components/WelcomeScreen';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import OfflineGraceBanner from '@/components/OfflineGraceBanner';
 import BackupReminderBanner from '@/components/BackupReminderBanner';
+import CloudInvitationBanner from '@/components/CloudInvitationBanner';
 import ClubModalsHost from '@/components/ClubModalsHost';
 import { MigrationStatus } from '@/components/MigrationStatus';
 import UpgradePromptModal from '@/components/UpgradePromptModal';
@@ -79,12 +80,15 @@ import {
   markCloudSwitchFromLocal,
   cameToCloudFromLocal,
   clearCloudSwitchFromLocal,
+  isCloudRequiredForNewUsers,
+  getFirstLaunchRoute,
+  shouldInviteToCloud,
+  snoozeCloudInvitation,
 } from '@/config/backendConfig';
 // Migration services are dynamically imported at call sites to avoid pulling
 // Supabase into the bundle for local-mode users (code-splitting optimization)
 import { resetFactory } from '@/datastore/factory';
 import { importFromFilePicker } from '@/utils/importHelper';
-import { isPlayStoreContext } from '@/utils/platform';
 import TransitionOverlay from '@/components/TransitionOverlay';
 import logger from '@/utils/logger';
 import { usePendingCloudPull } from '@/hooks/usePendingCloudPull';
@@ -316,29 +320,20 @@ export default function Home() {
   }, [isAuthLoading, mode, userId, tabMayBoot]);
 
 
-  // Play Store context: cloud mode is required, local-mode entry points are hidden.
-  // Computed once on mount — both checks are environment-stable and never change at runtime.
-  // useRef (not useMemo) because this value is stable by nature, not an optimization hint.
-  const isPlayStoreCtxRef = useRef(isPlayStoreContext() && isCloudAvailable());
-  const isPlayStoreCtx = isPlayStoreCtxRef.current;
+  // Cloud required for NEW users wherever cloud is available - web and Play alike
+  // (owner 2026-12-01; one rule, isCloudRequiredForNewUsers). New users get
+  // sign-in / sign-up only. Local mode stays fully FUNCTIONAL for EXISTING local
+  // users: they bypass these onboarding screens, boot straight into their data and
+  // see the "move to the cloud" invitation. When cloud is NOT configured, local
+  // mode is the only option and stays visible.
+  // Stable by nature (env-derived) → useRef, not useMemo.
+  const cloudRequiredRef = useRef(isCloudRequiredForNewUsers());
+  const hideLocalModeEntry = cloudRequiredRef.current;
 
-  // Cloud-first onboarding: hide the no-account local-mode entry points for NEW users
-  // whenever cloud is configured (web now matches the Play build). Local mode stays
-  // fully FUNCTIONAL — existing local users bypass these onboarding screens and boot
-  // straight into their data, and the in-app "Enable Cloud Sync" upgrade path remains.
-  // It is re-enabled for QA / future revival via NEXT_PUBLIC_INTERNAL_TESTING. When
-  // cloud is NOT configured, local mode is the only option and must stay visible.
-  // Stable by nature (env-derived) → useRef, like isPlayStoreCtx above.
-  const hideLocalModeEntryRef = useRef(
-    isCloudAvailable() && process.env.NEXT_PUBLIC_INTERNAL_TESTING !== 'true'
-  );
-  const hideLocalModeEntry = hideLocalModeEntryRef.current;
-
-  // When local-mode entry points are hidden (cloud-only web OR Play build),
-  // WelcomeScreen degenerates to a single "Use Cloud Sync" button — a choice
-  // screen with no choice. Skip it and auto-enable cloud → sign-in. isPlayStoreCtx
-  // preserves the original Play skip even under NEXT_PUBLIC_INTERNAL_TESTING.
-  const skipWelcomeScreen = hideLocalModeEntry || isPlayStoreCtx;
+  // With local entry hidden, WelcomeScreen degenerates to a single "Use Cloud
+  // Sync" button - a choice screen with no choice. Skip it and auto-enable cloud
+  // → sign-in.
+  const skipWelcomeScreen = hideLocalModeEntry;
 
   // Compute post-login loading state synchronously (not via effect) to avoid race conditions
   // This ensures the loading screen shows immediately when conditions are met, not one render cycle later
@@ -819,11 +814,22 @@ export default function Home() {
     // Only check on client side
     if (typeof window === 'undefined') return;
 
-    // Cloud-only build (web or Play): skip the dead WelcomeScreen, auto-enable
-    // cloud mode. On success: setWelcomeSeen() + reload (→ LoginScreen). On
-    // failure (shouldn't happen — skipWelcomeScreen requires isCloudAvailable()):
-    // fall through to show the welcome screen (with hideLocalModeOptions).
-    if (!hasSeenWelcome() && skipWelcomeScreen) {
+    // The rules live in getFirstLaunchRoute (unit-tested).
+    const route = getFirstLaunchRoute();
+
+    // An explicit stored local choice is an EXISTING local user - never
+    // force-switch them (owner 2026-12-01); they get the invitation instead.
+    if (route === 'stay-local') {
+      logger.info('[page.tsx] Stored local mode without welcome flag - existing local user, staying local');
+      setWelcomeSeen();
+      return;
+    }
+
+    // Cloud required (web or Play): skip the dead WelcomeScreen, auto-enable
+    // cloud mode. On success: setWelcomeSeen() + reload (→ LoginScreen with
+    // sign-in / sign-up only). On failure (shouldn't happen - the route requires
+    // isCloudAvailable()): fall through to the welcome screen (hideLocalModeOptions).
+    if (route === 'cloud-sign-in') {
       logger.info('[page.tsx] Cloud-only first install - auto-enabling cloud mode');
       const enabled = enableCloudMode();
       if (enabled) {
@@ -837,7 +843,7 @@ export default function Home() {
           return; // Reload initiated — skip further checks
         }
       } else {
-        // enableCloudMode() failed — unexpected since skipWelcomeScreen requires isCloudAvailable()
+        // enableCloudMode() failed — unexpected since the route requires isCloudAvailable()
         logger.error('[page.tsx] Cloud-only first install - enableCloudMode() failed unexpectedly');
       }
       // Fall through to welcome screen below
@@ -848,7 +854,7 @@ export default function Home() {
       logger.info('[page.tsx] First install detected - showing welcome screen');
       setShowWelcome(true);
     }
-  }, [skipWelcomeScreen]);
+  }, []);
 
   // Handle "Start Fresh" (local mode) from welcome screen
   const handleWelcomeStartLocal = useCallback(() => {
@@ -976,6 +982,8 @@ export default function Home() {
     const result = disableCloudMode();
     if (result.success) {
       clearCloudSwitchFromLocal();
+      // They just chose to stay on this device: no invitation straight back.
+      snoozeCloudInvitation();
       // Local mode enabled - reload to re-initialize AuthProvider in local mode
       setWelcomeSeen();
       setTransitionMessage(t('page.localModeEnabledReloading', 'Local mode enabled. Reloading...'));
@@ -2154,7 +2162,7 @@ export default function Home() {
         {isBlockedByOtherTab ? (
           // Multi-tab block: another tab is already running the app
           <div className="s1-canvas relative flex flex-col min-h-screen min-h-[100dvh] font-ui text-ink overflow-hidden">
-            <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 py-8 pb-safe">
+            <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
               <h1 className="font-[family-name:var(--font-rajdhani)] text-6xl font-bold tracking-[0.01em] text-action mb-4">MatchOps</h1>
               <div className="max-w-sm text-center">
                 <h2 className="font-display text-3xl font-bold text-ink mb-2">
@@ -2194,7 +2202,7 @@ export default function Home() {
           // This prevents users from being stuck in a login loop when PWA resumes from background
           <ErrorBoundary>
             <div className="s1-canvas relative flex flex-col min-h-screen min-h-[100dvh] font-ui text-ink overflow-hidden">
-              <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 py-8 pb-safe">
+              <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
                 <h1 className="font-[family-name:var(--font-rajdhani)] text-6xl font-bold tracking-[0.01em] text-action mb-4">MatchOps</h1>
                 <div className="max-w-sm text-center">
                   <h2 className="font-display text-3xl font-bold text-ink mb-2">
@@ -2210,7 +2218,7 @@ export default function Home() {
                     >
                       {t('page.tryAgain', 'Try Again')}
                     </button>
-                    {!skipWelcomeScreen && (
+                    {(!skipWelcomeScreen || cameToCloudFromLocal()) && (
                       <button
                         onClick={handleLoginUseLocalMode}
                         className={`${secondaryButtonStyle} w-full min-h-12`}
@@ -2316,6 +2324,12 @@ export default function Home() {
               onSetupModalsClosed={refreshSetupSignals}
               layoutNoticeFacts={layoutNoticeFactsState}
             />
+            {/* Existing local-mode user where cloud is required: a dismissible
+                invitation to move to the cloud. Home only - never in the match
+                view - and gone once they are in cloud mode. */}
+            {shouldInviteToCloud(mode) && (
+              <CloudInvitationBanner onMoveToCloud={handleEnableCloudSync} />
+            )}
             {signOutWarning}
           </ErrorBoundary>
         ) : (

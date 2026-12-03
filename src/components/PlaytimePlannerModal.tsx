@@ -83,13 +83,13 @@ import {
 } from '@/utils/playtimePlanner/storage';
 import {
   ensureStartingSlots,
-  assignPlayerToSlot,
   getGameSlots,
   clearSlotSchedule,
   clearAllPlacements,
+  changeGameFormation,
 } from '@/utils/playtimePlanner/lineup';
-import { addSub, removeSub, moveSubToSlot } from '@/utils/playtimePlanner/subs';
-import { giveStintToPlayer, placePlayerInSlot, swapPlayersInGame } from '@/utils/playtimePlanner/swap';
+import { addOrReplaceSub, fitSubsToLength, removeSub, moveSubToSlot } from '@/utils/playtimePlanner/subs';
+import { giveStintToPlayer, placePlayerInSlot, promoteSubToStarter, swapPlayersInGame } from '@/utils/playtimePlanner/swap';
 import { suggestFairShareLineup } from '@/utils/playtimePlanner/suggest';
 import {
   addPlayerToPlan,
@@ -139,6 +139,7 @@ import type { PlaytimePlan, PlanSub, PlanGame, PlanPlayer, PlanCompetition } fro
 import { knownOpponentPool, playedOpponentsByCompetition } from '@/utils/opponentNames';
 import type { AppState, Player } from '@/types';
 import { teamMemberIds, activePlayers } from '@/utils/gamePlayerList';
+import { downloadBlob } from '@/utils/downloadBlob';
 
 interface PlaytimePlannerModalProps {
   isOpen: boolean;
@@ -362,6 +363,11 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // Open substitution sheet target: which game + slot (null = closed). Game id
   // is part of the target because the grid view edits ALL games at once.
   const [subSheetTarget, setSubSheetTarget] = useState<{ gameId: string; slotId: string } | null>(null);
+  // Minutes-per-period text while the field is being typed in. The length is
+  // applied on blur / Enter, not per keystroke: every applied change rescales
+  // the planned sub times, so typing "10" over "20" must not first squeeze the
+  // schedule into a 1-minute period on the way.
+  const [periodMinutesDraft, setPeriodMinutesDraft] = useState<string | null>(null);
   // "Luo kaikki pelit" sheet (create a game for every planned game without one).
   const [showCreateAll, setShowCreateAll] = useState(false);
   // "Raportti · <plan>": how many of the plan's games have been played
@@ -935,7 +941,9 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     (gameId: string, sub: PlanSub) => {
       updateActivePlan((plan) => ({
         ...plan,
-        games: plan.games.map((g) => (g.id === gameId ? { ...g, subs: addSub(g.subs, sub) } : g)),
+        // One sub per position per minute: a second pick at the same minute
+        // replaces who that change brings on (addOrReplaceSub).
+        games: plan.games.map((g) => (g.id === gameId ? { ...g, subs: addOrReplaceSub(g.subs, sub) } : g)),
       }));
       setSubAnnouncement((prev) => ({
         text: t('playtimePlanner.subs.added', 'Substitution added'),
@@ -983,29 +991,35 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   );
 
   // Promote a scheduled incomer to the kickoff starter of their own slot
-  // (tap a stint, then the slot's empty "+" spot). ONE plan update so it is
-  // one undo step: the player starts from 0' and their sub row disappears.
+  // (tap a stint, then the slot's kickoff spot) - promoteSubToStarter. ONE
+  // plan update so it is one undo step. A promotion that would open a "?" gap
+  // elsewhere or put the player in two places at once is refused with a hint
+  // (the incomer already starts in another position: swap them instead).
   const handlePromoteSubToStarter = useCallback(
-    (gameId: string, subId: string, slotId: string, playerId: string) => {
+    (gameId: string, subId: string, _slotId: string, playerId: string) => {
+      const name = activePlan?.players.find((p) => p.id === playerId)?.name ?? playerId;
+      const current = activePlan?.games.find((g) => g.id === gameId);
+      if (!current || promoteSubToStarter(current, subId) === null) {
+        showToast(
+          t(
+            'playtimePlanner.lineup.promoteBlocked',
+            '{{player}} already plays in another position then. Swap the players instead.',
+            { player: name },
+          ),
+          'info',
+        );
+        return;
+      }
       updateActivePlan((plan) => ({
         ...plan,
-        games: plan.games.map((g) =>
-          g.id === gameId
-            ? {
-                ...g,
-                startingSlots: assignPlayerToSlot(ensureStartingSlots(g), slotId, playerId),
-                subs: removeSub(g.subs, subId),
-              }
-            : g,
-        ),
+        games: plan.games.map((g) => (g.id === gameId ? promoteSubToStarter(g, subId) ?? g : g)),
       }));
-      const name = activePlan?.players.find((p) => p.id === playerId)?.name ?? playerId;
       setSubAnnouncement((prev) => ({
         text: t('playtimePlanner.lineup.promotedStarter', '{{player}} promoted to starter', { player: name }),
         nonce: prev.nonce + 1,
       }));
     },
-    [updateActivePlan, t, activePlan],
+    [updateActivePlan, t, activePlan, showToast],
   );
 
   const handleClearAllPlacements = useCallback(
@@ -1408,16 +1422,9 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     void flushSave();
     try {
       const blob = new Blob([serializePlan(activePlan)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
       // Sanitize the user-editable plan name into a safe filename.
       const safeName = (activePlan.name || 'plan').replace(/[^\w.-]+/g, '_').slice(0, 60) || 'plan';
-      a.download = `${safeName}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `${safeName}.json`);
     } catch (error) {
       logger.error('[PlaytimePlannerModal] Export failed:', error);
       showToast(t('playtimePlanner.versions.exportError', 'Could not export the plan.'), 'error');
@@ -1630,27 +1637,29 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     (fid: string) => {
       updateActivePlan((plan) => ({
         ...plan,
-        games: plan.games.map((g) => {
-          const next = { ...g, formationId: fid };
-          const slotIds = new Set(getGameSlots(fid).map((slot) => slot.slotId));
-          return {
-            ...next,
-            startingSlots: ensureStartingSlots(next),
-            subs: g.subs.filter((sub) => slotIds.has(sub.slotId)),
-          };
-        }),
+        games: plan.games.map((g) => changeGameFormation(g, fid)),
       }));
     },
     [updateActivePlan],
   );
+  // Length edits scale each game's planned sub times to its new length
+  // (fitSubsToLength: whole minutes, half time stays half time) and say so.
   const handleDurationChange = useCallback(
     (patch: Partial<Pick<PlanGame, 'numberOfPeriods' | 'periodMinutes'>>) => {
-      updateActivePlan((plan) => ({
-        ...plan,
-        games: plan.games.map((g) => ({ ...g, ...patch })),
-      }));
+      const refit = (g: PlanGame): PlanGame => {
+        const next = { ...g, ...patch };
+        return { ...next, subs: fitSubsToLength(g, next) };
+      };
+      const moved = (activePlan?.games ?? []).some((g) => refit(g).subs !== g.subs);
+      updateActivePlan((plan) => ({ ...plan, games: plan.games.map(refit) }));
+      if (moved) {
+        showToast(
+          t('playtimePlanner.overview.subTimesAdjusted', 'Substitution times were adjusted to the new game length.'),
+          'info',
+        );
+      }
     },
-    [updateActivePlan],
+    [updateActivePlan, activePlan, showToast, t],
   );
 
   // Add/remove games after creation. New games copy the last game's format;
@@ -2767,13 +2776,22 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                         type="number"
                         min={1}
                         max={60}
-                        value={activePlan.games[0]?.periodMinutes ?? 12}
-                        onFocus={(e) => e.target.select()}
-                        onChange={(e) =>
-                          handleDurationChange({
-                            periodMinutes: Math.max(1, Math.min(60, Math.floor(Number(e.target.value) || 1))),
-                          })
-                        }
+                        value={periodMinutesDraft ?? activePlan.games[0]?.periodMinutes ?? 12}
+                        onFocus={(e) => {
+                          setPeriodMinutesDraft(e.target.value);
+                          e.target.select();
+                        }}
+                        onChange={(e) => setPeriodMinutesDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur();
+                        }}
+                        onBlur={(e) => {
+                          setPeriodMinutesDraft(null);
+                          const minutes = Math.max(1, Math.min(60, Math.floor(Number(e.target.value) || 1)));
+                          if (minutes !== (activePlan.games[0]?.periodMinutes ?? 12)) {
+                            handleDurationChange({ periodMinutes: minutes });
+                          }
+                        }}
                         className={inputBaseStyle}
                       />
                     </div>

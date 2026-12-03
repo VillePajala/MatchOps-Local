@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { downloadBlob } from '@/utils/downloadBlob';
 // Number and date formats here are deliberate (review 8.4): exported cells keep a
 // '.' decimal point and the device's date format, which spreadsheet apps parse as
 // values - unlike the in-app text, which follows the app language (localeFormat).
@@ -80,19 +81,7 @@ const triggerDownload = (workbook: XLSX.WorkBook, filename: string): void => {
     const blob = new Blob([excelBuffer], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.download = sanitizeFilename(filename);
-    a.href = url;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-
-    // Delay URL revocation to ensure download starts properly
-    // Immediate revocation can cause issues in some browsers
-    setTimeout(() => {
-      URL.revokeObjectURL(url);
-    }, 100);
+    downloadBlob(blob, sanitizeFilename(filename));
   } catch (error) {
     throw new Error('Failed to generate Excel file. Please try again.', { cause: error });
   }

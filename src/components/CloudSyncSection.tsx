@@ -9,6 +9,7 @@ import {
   isCloudAvailable,
   enableCloudMode,
   disableCloudMode,
+  canSwitchToLocalMode,
   getCloudAccountInfo,
   clearMigrationCompleted,
   requestAnonymousDataImport,
@@ -31,7 +32,6 @@ import {
   errorBoxStyle,
 } from '@/styles/modalStyles';
 import logger from '@/utils/logger';
-import { isPlayStoreContext } from '@/utils/platform';
 import { NetworkError } from '@/interfaces/DataStoreErrors';
 import { useSyncStatus } from '@/hooks/useSyncStatus';
 import SyncStatusIndicator from './SyncStatusIndicator';
@@ -74,16 +74,14 @@ export default function CloudSyncSection({
   const { t } = useTranslation();
   const { showToast } = useToast();
   const { user } = useAuth();
-  // Computed once — environment-stable, never changes at runtime.
-  // Unlike page.tsx which also checks isCloudAvailable(), CloudSyncSection only renders
-  // when already in cloud mode, so the isCloudAvailable() guard is redundant here.
-  // INVARIANT: This component is only rendered when mode === 'cloud', which requires
-  // isCloudAvailable() === true. If this invariant breaks (e.g., env var stripped from
-  // bundle), the "Switch to Local Mode" button below would be hidden in Play Store
-  // context with no escape route — investigate immediately if that happens.
-  // useRef (not useMemo) because this is a stable environment check, not an optimization hint.
-  const isPlayStoreCtxRef = useRef(isPlayStoreContext());
-  const isPlayStoreCtx = isPlayStoreCtxRef.current;
+  // Whether "Switch to Local Mode" / "Start Over" may be offered. Blocked wherever
+  // cloud is required - the Play build and, since 2026-12-01, the browser too
+  // (canSwitchToLocalMode is the one rule; disableCloudMode enforces it as well).
+  // INVARIANT: this component's cloud view only renders when mode === 'cloud',
+  // which requires isCloudAvailable(); hiding the escape route there is intended.
+  // Computed once (environment-stable) → useRef, not an optimization hint.
+  const localSwitchBlockedRef = useRef(!canSwitchToLocalMode());
+  const localSwitchBlocked = localSwitchBlockedRef.current;
 
   // Subscription status for cloud mode (null in local mode)
   const subscription = useSubscriptionOptional();
@@ -782,8 +780,8 @@ export default function CloudSyncSection({
           )}
 
           {/* Start Over link - sign out, disable cloud, return to WelcomeScreen */}
-          {/* Hidden in Play Store context — cloud mode is required */}
-          {!isPlayStoreCtx && (
+          {/* Hidden where cloud mode is required (Play and browser) */}
+          {!localSwitchBlocked && (
             <button
               onClick={handleStartOver}
               disabled={isSigningOut || isChangingMode}
@@ -805,7 +803,7 @@ export default function CloudSyncSection({
         </div>
       )}
 
-      {/* Mode Toggle Button — hidden in Play Store when already in cloud mode */}
+      {/* Mode Toggle Button — "Switch to Local Mode" hidden where cloud is required */}
       <div className="pt-2">
         {currentMode === 'local' ? (
           <button
@@ -823,7 +821,7 @@ export default function CloudSyncSection({
               : t('cloudSync.enableButton', 'Enable Cloud Sync')
             }
           </button>
-        ) : !isPlayStoreCtx ? (
+        ) : !localSwitchBlocked ? (
           <button
             onClick={handleDisableCloud}
             disabled={isChangingMode}

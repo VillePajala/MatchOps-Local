@@ -151,7 +151,7 @@ Potential outcomes:
 - Freelance/consulting leads
 - Palloliitto partnership
 - Club consulting gigs
-- Integration contracts (MyClub, Taso)
+- Integration contracts (MyClub; Taso read-only, per club - no write interface exists or is expected, 2026-12-02)
 - Speaking at coaching seminars
 - Acquisition interest
 

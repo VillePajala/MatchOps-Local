@@ -786,8 +786,12 @@ describe('Translation File Validation', () => {
       // Demo findings batch: +taso.missingNumbers_one/_other/Fix, +timerOverlay.plannedSubDone, +rulesDirectory.juniorSeriesNote, -playerStats.perGameShort. 3873.
       // Plan report named by the plan: +planDayReport.finishOpen. 3874.
       // Setup flow fixes: +6 startScreen optional steps, +6 playtimePlanner.setup competition/name, -setup.defaultName, +planCreateGames.createAllCount, +4 unifiedTeamModal create-competition. 3898 (after master's 3882).
-      // Taso read trial: +36 tasoTrial.* (incl. someFailed_one/_other). 3934.
-      expect(enKeys.length).toBe(3934);
+      // iOS readiness: +playbook.exitFocusMode (focus-mode exit button). 3899.
+      // Cloud required for new users: +4 cloudInvite.*, +auth.introWhyAccount. 3904.
+      // Planner audit fixes: +playtimePlanner.overview.subTimesAdjusted, +lineup.promoteBlocked/comingOnLabel/comingOnAt/comingOnTitle, +subSheet.replaces. 3910.
+      // Self-applying updates: -6 updateBanner install/reload/ready keys, +updateBanner.updatedTitle/okButton, +settingsModal.updateDownloaded. 3907.
+      // Taso read trial: +36 tasoTrial.* (incl. someFailed_one/_other). 3943.
+      expect(enKeys.length).toBe(3943);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1028,8 +1032,12 @@ describe('Translation File Validation', () => {
       // Demo findings batch: +taso.missingNumbers_one/_other/Fix, +timerOverlay.plannedSubDone, +rulesDirectory.juniorSeriesNote, -playerStats.perGameShort. 3873.
       // Plan report named by the plan: +planDayReport.finishOpen. 3874.
       // Setup flow fixes: +6 startScreen optional steps, +6 playtimePlanner.setup competition/name, -setup.defaultName, +planCreateGames.createAllCount, +4 unifiedTeamModal create-competition. 3898 (after master's 3882).
-      // Taso read trial: +36 tasoTrial.* (see EN). 3934.
-      expect(fiKeys.length).toBe(3934);
+      // iOS readiness: +playbook.exitFocusMode (focus-mode exit button). 3899.
+      // Cloud required for new users: +4 cloudInvite.*, +auth.introWhyAccount. 3904.
+      // Planner audit fixes: +playtimePlanner.overview.subTimesAdjusted, +lineup.promoteBlocked/comingOnLabel/comingOnAt/comingOnTitle, +subSheet.replaces. 3910.
+      // Self-applying updates (-3, see EN above). 3907.
+      // Taso read trial: +36 tasoTrial.* (see EN). 3943.
+      expect(fiKeys.length).toBe(3943);
     });
   });
 });

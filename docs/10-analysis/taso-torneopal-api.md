@@ -1,9 +1,27 @@
 # Taso / Torneopal API: what exists (investigated 2026-09-08)
 
 **Extended 2026-09-16 with myClub (section 7); 2026-11-30 with a draft target
-architecture (section 8) and access control in Taso (section 9).** The two systems bracket the same
-coach workflow, and they turned out to have the same shape, so they belong in one
-document.
+architecture (section 8) and access control in Taso (section 9); 2026-12-01 with the
+routes (section 10); 2026-12-02 with Palloliitto's answer (section 11) and the data map
+(section 12).** The two systems bracket the same coach workflow, and they turned out to
+have the same shape, so they belong in one document.
+
+> **Current position (2026-12-02, after Palloliitto's answer - section 11).** This
+> overrides anything older in this document that plans or hopes for more:
+> - **Writing to Taso through an interface: not available, and Palloliitto does not
+>   expect it.** No lineups, results or events go from MatchOps to Taso programmatically.
+>   The manual step (the coach copies the Pöytäkirja view into Taso's own UI) stays, and
+>   making it faster is worth doing.
+> - **PalloID sign-in for third-party apps / a user-scoped Taso API (route B, section
+>   10): closed for the foreseeable future.** Kept as history, not planned.
+> - **Reading: per club, with the club's own REST key and consent.** The club's main user
+>   accepts the terms and decides who gets the key; the key exposes a lot of personal
+>   data, so the club is responsible for that choice. Route A (club key held server-side,
+>   read-only) is the realistic integration; what MatchOps would read, and never read, is
+>   in section 12.
+> - **Other clubs' data:** only under a separate agreement meant mainly for media
+>   companies, likely to become paid. Whether a coaching app qualifies is an open question.
+> - **Route C (Jopox):** the same limits - read only, never a way to write to Taso.
 
 Read before any Taso integration work. Companion to UNIFIED-ROADMAP.md, "Palloliitto Taso
 integration". Every claim below comes from a public source listed at the end; where the
@@ -120,9 +138,16 @@ Everything below is browser UI on taso.palloliitto.fi. There is no Taso mobile a
 So the write path is a person with a PalloID or a match code, in a browser. The only
 programmatic ways in are (a) a partnership with Palloliitto and Sentinel for an API that
 does not exist publicly, or (b) driving the web UI, which is fragile and against the terms.
-(b) is not an option for a product.
+(b) is not an option for a product. **Update 2026-12-02:** (a) is closed too - Palloliitto
+says writing to Taso through interfaces is not possible and not expected (section 11).
+The write path stays a person in a browser.
 
 ## 5. What this means for MatchOps
+
+> **2026-12-02:** the read part below still holds (minimum fields: section 12). The write
+> part is settled - no write interface exists or is expected (section 11) - so "Not
+> feasible without a partnership" now reads "not available"; the email in step 1 has been
+> answered and step 4 will not happen.
 
 **Feasible now, with a club's own key, read-only:**
 - Fixtures for the club's teams: opponent, date, time, venue, competition, Taso match_id.
@@ -130,11 +155,14 @@ does not exist publicly, or (b) driving the web UI, which is fragile and against
 - Requires: our own backend that holds the club key (the key may never be in the app), a
   club admin who enters it, a mapping Taso team_id <-> MatchOps team (myClub does this by
   hand), and a poll (daily plus on demand, like myClub; the 1-minute cache is the floor).
-- Privacy: pull only what the coach's team needs. No birthdays, heights, weights.
+- Privacy: pull only what the coach's team needs. No birthdays, heights, weights. Field
+  by field: section 12.
 - Value: the coach never types an opponent, date or venue again; a played match can be
   reconciled against the official result; the club sees every team's fixtures in one place.
 
-**Not feasible without a partnership:** lineups in, results out, live events out.
+**Not available (2026-12-02: not possible and not expected, section 11):** lineups in,
+results out, live events out. (Originally written as "not feasible without a
+partnership".)
 
 **Middle path that removes most of the double entry with no write access:** MatchOps
 already knows the lineup with shirt numbers, goals with minute and scorer, substitutions
@@ -146,11 +174,12 @@ zero terms risk, works today.
 **Order that makes sense:**
 1. One email to Palloliitto kilpailutoiminta and Torneopal: may a coaching product use
    club REST keys through its own backend (terms), and does any write interface exist or
-   is one planned, and at what price.
+   is one planned, and at what price. **Answered 2026-12-02 (section 11):** the club
+   decides who gets its key; no write interface, none expected.
 2. Prototype the read sync on staging with the owner's own club key: fixtures in,
    results compared. Backend piece plus team mapping UI.
 3. Taso helper view, regardless of 1 and 2.
-4. Write-back only if 1 opens a door.
+4. Write-back only if 1 opens a door. **Closed 2026-12-02:** it did not.
 
 **Open questions:** whether the club terms permit a third-party SaaS to hold the key on
 the club's behalf (myClub does, so presumably yes); which competitions publish lineups
@@ -172,7 +201,8 @@ without importing PalloIDs.
   most. Revisit only if a write interface appears.
 - **Taso helper view: build it, high priority.** Removes most of the real double entry
   with no API, no key, no terms. See UNIFIED-ROADMAP.md, P3 top.
-- **Write API: none exists publicly.** Checked 2026-09-08: Palloliitto's help page,
+- **Write API: none exists publicly.** (Confirmed by Palloliitto 2026-12-02: none
+  exists, and none is expected - section 11.) Checked 2026-09-08: Palloliitto's help page,
   Torneopal's generic `api.torneopal.com/taso/rest/help` (same read-only set), Torneopal's
   FAQ/features, and every public integration (myClub, ASIO, GitHub). If one exists it is
   a private partner arrangement. The one email (section 5, step 1) is the only way to
@@ -441,6 +471,11 @@ for centralised player lists and games was named the app's biggest limitation. C
 ordering: UNIFIED-ROADMAP.md, "After the PePo demo (2026-11-30)". Nothing here is built or
 scheduled. Phase 1 is possible with what exists publicly (section 2); Phase 2 is not.
 
+> **2026-12-02: Phase 2 is closed for the foreseeable future** - Palloliitto says writing
+> to Taso through interfaces is not possible and not expected (section 11). The plan is
+> Phase 0 (manual copy, worth optimising) plus Phase 1 (read, club key). Phase 2 is kept
+> below as history. Phase 1's fields: section 12.
+
 ```mermaid
 flowchart LR
   subgraph P0["Phase 0 - today, no connection"]
@@ -454,7 +489,7 @@ flowchart LR
     DB -->|SyncedDataStore, local-first, offline on game day| APP[Coach's app: games prefilled]
     APP -.->|after referee confirms in Taso| CMP[Compare official result]
   end
-  subgraph P2["Phase 2 - write, needs partnership"]
+  subgraph P2["Phase 2 - write: CLOSED 2026-12-02, not expected"]
     APP2[MatchOps] -->|lineup >= 4 h before, live events, result after| TW[(Taso write interface - does not exist publicly)]
     TW --> REF[Referee still confirms in Taso]
   end
@@ -465,9 +500,9 @@ flowchart LR
 |-------|--------------|-------|-----------------|
 | **0 - today** | Coach records the match in MatchOps; the Pöytäkirja view shows Taso's fields in Taso's order; the coach types them into Taso in the browser (PalloID or match code). | Nothing. | Yes - shipped. |
 | **1 - read** | Club admin enters the club's own Taso REST key in MatchOps club settings. A new MatchOps "Taso connection" service in Supabase (EU, Stockholm; Edge Function + scheduled job; key stored server-side encrypted, never in the app) polls Taso REST (`getTeams`, `getMatches`, `getMatch`; daily + on demand, 1-minute cache floor) into club-level tables in MatchOps Postgres: clubs, teams (with Taso `team_id` mapping), fixtures (with Taso `match_id`), minimal player data (name, shirt number, Taso `player_id` - no birthdays, heights or weights). Coaches' apps sync them via the existing SyncedDataStore (local-first, works offline on game day); games arrive prefilled. After the referee confirms the result in Taso, the official result can be compared with the app's. | The club's REST key (server-to-server), a backend service, the centralised model below. | Yes, technically - with a club key. |
-| **2 - write** | MatchOps -> Taso: lineup at least 4 h before kick-off, live events during the game (goals, assists, substitutions, cards), result after. The referee still confirms in Taso. | A partnership with Palloliitto + Torneopal; no public write API exists (section 2, Decision). | No. |
+| **2 - write** *(closed 2026-12-02)* | MatchOps -> Taso: lineup at least 4 h before kick-off, live events during the game (goals, assists, substitutions, cards), result after. The referee still confirms in Taso. | A write interface, which Palloliitto says is not possible and not expected (section 11). | No, and not expected. |
 
-**Prerequisite for both Phase 1 and Phase 2: the centralised model.** Today MatchOps is one
+**Prerequisite for Phase 1 (originally "for both Phase 1 and Phase 2"): the centralised model.** Today MatchOps is one
 coach per account. Taso data is club data, so it needs:
 
 - **Club accounts**, and **teams shared by several coaches**.
@@ -476,6 +511,8 @@ coach per account. Taso data is club data, so it needs:
   stay minimal (see Phase 1) and the club is the controller.
 - **Terms from Palloliitto / Torneopal** permitting a third-party SaaS to hold club keys on
   the clubs' behalf (open question in section 5; myClub's precedent suggests yes).
+  **Answered 2026-12-02 (section 11):** the club's main user accepts Taso's terms and the
+  club decides who it gives the key to, and is responsible for it.
 - **Torneopal's API support cost**, which is not in standard pricing (section 2).
 
 **Optional side: club-management systems.** If a collaboration happens, Jopox or myClub
@@ -501,7 +538,8 @@ marked as such.
 - **So MatchOps can replace the Taso *read* view for coaches** (with the club key and its
   own coach-to-team permissions), **but not the write side** (lineups, live events,
   reports) without a partner interface from Palloliitto + Torneopal that authenticates the
-  coach himself.
+  coach himself. **2026-12-02:** no such interface exists or is expected (section 11), so
+  the write side stays in Taso's own UI.
 
 ### 9.2 Two systems, two layers (confirmed)
 
@@ -626,6 +664,9 @@ inside myClub.
 
 **Write side - needs a partner interface, and the right shape matters:**
 
+> **2026-12-02: moot for the foreseeable future.** Palloliitto says no write interface
+> exists or is expected (section 11). Kept as the analysis of what it would have taken.
+
 - Taso already enforces who may write what (team attachment, Vastuu, match code, referee
   day code, 4-hour lineup deadline, Tarkistettu lock). The clean way to keep that is for
   the **coach to authenticate to Taso himself** and MatchOps to call a write API with
@@ -645,7 +686,9 @@ inside myClub.
 referee confirmation. MatchOps would replace the coach's *day-to-day* Taso screens at
 most, not the registry or the club main user's work.
 
-**Questions to add to the one email (section 5, step 1):**
+**Questions to add to the one email (section 5, step 1):** *(2026-12-02: question 1 answered
+no by Palloliitto, section 11; questions 2-3 are unanswered and matter only for route A's
+team scoping - ask Torneopal if a read trial goes ahead.)*
 1. Is there, or is there planned, any user-authenticated (PalloID-based) API, read or
    write, that a coaching app could use?
 2. Can a REST key be scoped to one team, or can `getTeam` return officials' PalloIDs and
@@ -670,6 +713,13 @@ most, not the registry or the club main user's work.
 - Palloliitto support, Taso and Pelipaikka categories (article index), https://tuki.palloliitto.fi/fi/support/solutions/103000097971 , https://tuki.palloliitto.fi/fi/support/solutions/103000083916
 
 ## 10. The owner's target: Taso as it is, coaches sign in with PalloID (route B, 2026-12-01)
+
+> **Superseded 2026-12-02: route B is closed for the foreseeable future.** Palloliitto's
+> Head of IT answered that writing to Taso through interfaces is not possible and not
+> expected, and offered nothing user-scoped: own-club read with the club's key is what
+> exists (section 11). The section below is the 2026-12-01 target, kept as history. The
+> current position is at the top of this document; the realistic integration is route A,
+> read-only (section 12).
 
 **The idea (owner, 2026-11-30/12-01):** keep Taso exactly as it is. Clubs keep granting
 rights in Taso the way they do today (Palloliitto approves the club main user, who
@@ -717,17 +767,25 @@ than it sounds. That is an inference until Torneopal confirms it.
 
 | Route | How MatchOps knows a coach's teams | Needs | Status |
 |---|---|---|---|
-| **B. Taso's own permissions (target)** | the coach signs in with PalloID; Taso says which teams and rights | PalloID OIDC + user-scoped read/write API + agreement | needs a partnership |
-| **A. MatchOps club layer** | the club admin assigns teams in MatchOps once; Taso's officials list is only a hint (9.6) | club accounts, roles, a club REST key held server-side, DPA with the club; read only | possible now |
-| **C. Jopox** | Jopox's existing club structure (clubs, teams, members, roles) | a collaboration with Jopox | depends on talks |
+| **B. Taso's own permissions (target 2026-12-01)** | the coach signs in with PalloID; Taso says which teams and rights | PalloID OIDC + user-scoped read/write API + agreement | **closed for the foreseeable future (2026-12-02, section 11)** |
+| **A. MatchOps club layer** | the club admin assigns teams in MatchOps once; Taso's officials list is only a hint (9.6) | club accounts, roles, a club REST key held server-side, DPA with the club; read only | possible now - **the realistic integration (2026-12-02)**; fields: section 12 |
+| **C. Jopox** | Jopox's existing club structure (clubs, teams, members, roles) | a collaboration with Jopox | depends on talks; read only, same limits as A (Jopox cannot write to Taso either) |
 
-**Decision (owner, 2026-12-01):** route B is the target. Do **not** build the MatchOps
+**Decision (owner, 2026-12-01; target overtaken 2026-12-02 - route B closed, section 11):** route B is the target. Do **not** build the MatchOps
 club layer (route A) before the answers from Palloliitto/Torneopal and the Jopox talks are
 in. A "lite" read trial is allowed meanwhile: one club key in one coach's account, that
 coach's team only, no roles, on staging - it proves the connection and how much typing it
 saves without the architecture change.
 
 ### 10.2 Who to contact, in this order
+
+> **Status 2026-12-02:** Palloliitto has been reached and has answered. The owner asked
+> Timo Valkeapää (Itäinen alue competition manager) on 2026-12-01 who to talk to; Jan
+> Lodenius (Head of IT) answered on 2026-12-02 (section 11). The PalloID / user-scoped
+> question (contact 2) is answered no. Still open: contact 1 (PePo's Taso main user, for a
+> read trial with PePo's key), the Torneopal questions that matter for reading (team-scoped
+> keys, `rights` / `owner=me`), whether the media-style agreement could cover a coaching
+> app (Palloliitto), and Jopox (contact 4).
 
 1. **PePo's own Taso main user** (inside the owner's club, first): may MatchOps read PePo's
    fixtures with the club key for a staging trial? Costs nothing, gives a concrete trial,
@@ -957,3 +1015,82 @@ response.
   them is `drop table public.taso_connections` (the trigger deletes the secrets),
   `drop function public.taso_set_key, public.taso_get_key, public.taso_remove_key, public.taso_connections_delete_secret`
   and `alter table public.games drop column taso_match_id`.
+
+## 11. Palloliitto's answer (2026-12-02)
+
+The owner asked Palloliitto's Itäinen alue competition manager (Timo Valkeapää) who to talk to about the Taso API. The answer came from **Jan Lodenius, Head of IT (IT-päällikkö), Suomen Palloliitto**, on 2026-12-02. In substance:
+
+1. **Own club's data:** clubs that take part in the leagues can, at least for now, get their own club's data from the REST interface (the support article "Tason rajapinta", https://tuki.palloliitto.fi/fi/support/solutions/articles/103000036813). The terms are always accepted by the club's main user.
+2. **Personal data warning:** the interface returns quite a lot of personal data, so **a club should think carefully about who it hands the key to.** (Not a prohibition on a third party holding it; the decision and the responsibility are the club's.)
+3. **Other clubs' data:** available only under a **separate agreement, mainly for media companies**, with separate contract templates; this service **will probably become paid soon**.
+4. **Writing to Taso:** he does **not believe it will be possible to write anything to Taso through interfaces**. It is not technically possible today, and he does not think Taso's development is heading that way.
+
+**What it means:**
+- **Route B (PalloID sign-in + user-scoped read/write, section 10) is closed for the foreseeable future.** The owner's target cannot be reached through Palloliitto as things stand. Keep it documented, not planned.
+- **Writing to Taso stays manual.** The Pöytäkirja view (Taso's fields in Taso's order) remains the way results reach Taso; making that copy step as fast as possible is worth more than waiting for an API.
+- **Reading is real, per club, with the club's consent.** Route A (a club key held server-side + MatchOps deciding which coach sees which team) is the realistic integration. A club must trust MatchOps with a key that exposes personal data: a data processing agreement with the club, data minimisation (section 2: no birthdays, heights, weights) and the key held only server-side are preconditions, not extras. What exactly MatchOps would read, never read, and how it handles it: **section 12**.
+- **A new option: the media-style agreement** for data beyond one club. If such an agreement could cover a coaching app (fixtures and results for any team, probably without player personal data), MatchOps could prefill fixtures for every coach without collecting club keys. It is meant mainly for media companies and is likely to become paid; whether a coaching app qualifies, and what it would include and cost, is an open question to Palloliitto.
+- **Route C (Jopox)** is unaffected for reading, and equally limited for writing.
+
+**Decision (owner, pending):** the club-layer decision was waiting for this answer and the Jopox talks (section 10.1). Palloliitto's half is now in.
+
+## 12. Data map: what MatchOps would read from Taso (2026-12-02)
+
+For route A, the only realistic integration (section 11): the club's own REST key, read
+only, own team only. This is the list to show a club before it hands over its key, and
+the limit for any read trial. Field names are Taso REST names (section 2) where they are
+known. Anything not listed under NEED or WANT is not read; the NEVER list names the
+tempting ones explicitly.
+
+**NEED - the minimum for the read trial**
+
+| Data (own team only) | Taso source | Purpose |
+|---|---|---|
+| Team id | `team_id` (`getTeams`, `getTeam`) | Map the Taso team to the MatchOps team once. |
+| Team name | `team_name` | Show and confirm the mapping. |
+| Player id | `player_id` (`getTeam`) | Match the same player on the next fetch, no duplicates. |
+| First name, last name | `first_name`, `last_name` | The roster, without typing it. |
+| Shirt number | `shirt_number` | Lineups and the Pöytäkirja view (Taso needs the numbers). |
+| Match id | `match_id` (`getMatches`, `getMatch`) | Match the same game on the next fetch; update instead of duplicate. |
+| Date, time | `date`, `time` (`time_zone`) | Create the game with its kick-off. |
+| Status | `status` (Fixture, Planned, Played, Canceled, Reschedule, ...) | Show a cancelled or moved game; stop prefilling played ones. |
+| Venue name | `venue_*` | The game's location. |
+| Venue address / coordinates | `getVenue`, if the venue record has them | The existing Maps link and departure time. |
+| Opponent team name | `team_A_name` / `team_B_name` (the other side) | The opponent, without typing it. Name only. |
+| Competition, category, group (series) names | `competition_*`, `category_*`, `group_*` | Attach the game to the right season / league. |
+| Period count and length, if present | `period_count`, `period_min` | Prefill the game format. |
+
+**WANT - later, still own team only**
+
+| Data | Taso source | Purpose |
+|---|---|---|
+| Final and half-time score of own played games | `fs_A/B`, `hts_A/B` | Compare the official result with the coach's own record. |
+| Own team's goals: minute and scorer | `goals` (own team's entries only) | Cross-check the coach's record. |
+| The group's standings table | `getGroup` | Show where the team stands. Team-level data, no persons. |
+| Captain flag | `captain` (`getTeam`) | Prefill the captain in the lineup. |
+
+**NEVER**
+
+| Data | Why not |
+|---|---|
+| Birthdays, birth years (`birthday`, `birthyear`) | Personal data about children that MatchOps does not need. |
+| Height, weight (`height`, `weight`) | Same. |
+| Nationality (`nationality`) | Same. |
+| Player season statistics | Not needed; the app keeps its own records. |
+| Officials' and referees' personal details | Not needed. (Section 9.6: the officials list could at most hint a coach assignment; it is not read.) |
+| Opponent players' data: lineups, events, names | Not our team, not our data. |
+| Other teams' rosters | Same. |
+| Anything outside the own team | The club key covers all the club's teams; MatchOps reads only the team the coach is assigned to. |
+
+**HANDLING**
+
+| Rule | What it means |
+|---|---|
+| Key only server-side | Stored in Supabase Vault (EU); never in the app, never in logs. |
+| No raw responses stored | Taso's responses are processed in memory; only the NEED / WANT fields above are kept. |
+| Who sees the data | Lite trial: only the coach's own account. Later: only the coaches the club assigns to that team. |
+| How often | Daily plus on demand; the 1-minute Taso cache is the floor. |
+| Removing the key | Stops all fetching. |
+| Deleting | The coach can delete imported players and games like any others. |
+| Agreement | A written data processing agreement with the club before real use (the club is the controller). |
+| Taso's terms | Taso's own terms (accepted by the club's main user) apply on top of these rules. |
