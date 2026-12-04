@@ -130,8 +130,15 @@ describe('migration 077 link own team', () => {
       expect(body).toContain(`DELETE FROM ${t} WHERE user_id = v_user_id AND club_team_id IS NULL;`);
     }
     // Tables without an owner column are deleted as before (071).
-    for (const t of ['game_themes', 'drills', 'tournaments', 'seasons', 'personnel', 'warmup_plans', 'user_settings']) {
+    for (const t of ['game_themes', 'drills', 'personnel', 'warmup_plans', 'user_settings']) {
       expect(body).toContain(`DELETE FROM ${t} WHERE user_id = v_user_id;`);
+    }
+    // Seasons / tournaments go unless a kept team-owned game or adjustment
+    // links to one (deleting it would SET NULL the kept row's link).
+    for (const [t, a, col] of [['tournaments', 't', 'tournament_id'], ['seasons', 's', 'season_id']]) {
+      expect(body).toContain(`DELETE FROM ${t} ${a} WHERE ${a}.user_id = v_user_id`);
+      expect(body).toContain(`g.${col} = ${a}.id AND g.club_team_id IS NOT NULL`);
+      expect(body).toContain(`a.${col} = ${a}.id AND a.club_team_id IS NOT NULL`);
     }
     expect(body).not.toContain('DELETE FROM team_access');
   });

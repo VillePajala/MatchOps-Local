@@ -55,7 +55,8 @@
 --    writes them. They go with the club team (ON DELETE CASCADE).
 -- 5. clear_all_user_data ("delete all cloud data", account kept) skips
 --    team-owned rows: 071's body verbatim plus "AND club_team_id IS NULL" on
---    the tables that have the column. Team access is kept (as before), so the
+--    the tables that have the column, and keeps a season / tournament that a
+--    kept team-owned game or stat adjustment still links to. Team access is kept (as before), so the
 --    coach still reaches the team's data.
 --
 -- NOT here (the team-owned shared-data part, plan 4.1 / 4.3, next): RLS that
@@ -264,6 +265,8 @@ RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = ''
 AS $$
+DECLARE
+  v_prev text := coalesce(current_setting('matchops.club_move', true), '');
 BEGIN
   IF NEW.club_team_id IS NULL THEN
     RETURN NULL;
@@ -272,7 +275,8 @@ BEGIN
   UPDATE public.players
      SET club_team_id = NEW.club_team_id
    WHERE user_id = NEW.user_id AND id = NEW.player_id AND club_team_id IS NULL;
-  PERFORM set_config('matchops.club_move', '', true);
+  -- Back to the caller's value (a move RPC that inserts roster rows keeps its flag).
+  PERFORM set_config('matchops.club_move', v_prev, true);
   RETURN NULL;
 END;
 $$;
@@ -372,8 +376,11 @@ BEGIN
   END IF;
   v_club := public.club_of_team(p_club_team_id);
 
-  -- The team row is locked for the rest of the transaction: two runs at once
-  -- (a retry while the first is still going) run one after the other.
+  -- The club team row, then the team row, are locked for the rest of the
+  -- transaction: two runs at once run one after the other - a retry while the
+  -- first is still going, and two coaches linking into the same club team
+  -- (each one's merge and conflict checks must see the other's moved rows).
+  PERFORM 1 FROM public.club_teams WHERE id = p_club_team_id FOR UPDATE;
   SELECT * INTO v_team FROM public.teams
    WHERE user_id = v_uid AND id = p_team_id
    FOR UPDATE;
@@ -775,8 +782,14 @@ BEGIN
 
   -- Independent entities last
   DELETE FROM teams WHERE user_id = v_user_id AND club_team_id IS NULL;
-  DELETE FROM tournaments WHERE user_id = v_user_id;
-  DELETE FROM seasons WHERE user_id = v_user_id;
+  -- A season or tournament still used by a kept team-owned game or stat
+  -- adjustment stays (deleting it would SET NULL the kept row's link).
+  DELETE FROM tournaments t WHERE t.user_id = v_user_id
+    AND NOT EXISTS (SELECT 1 FROM games g WHERE g.user_id = v_user_id AND g.tournament_id = t.id AND g.club_team_id IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM player_adjustments a WHERE a.user_id = v_user_id AND a.tournament_id = t.id AND a.club_team_id IS NOT NULL);
+  DELETE FROM seasons s WHERE s.user_id = v_user_id
+    AND NOT EXISTS (SELECT 1 FROM games g WHERE g.user_id = v_user_id AND g.season_id = s.id AND g.club_team_id IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM player_adjustments a WHERE a.user_id = v_user_id AND a.season_id = s.id AND a.club_team_id IS NOT NULL);
   DELETE FROM personnel WHERE user_id = v_user_id;
   DELETE FROM players WHERE user_id = v_user_id AND club_team_id IS NULL;
   DELETE FROM warmup_plans WHERE user_id = v_user_id;

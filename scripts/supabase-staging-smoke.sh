@@ -739,7 +739,11 @@ else
     expect "$f is not callable by clients" "$(echo "$row" | jq -r '.[0].x')" "false"
   done
 
+  lk seasons "[{\"id\":\"sea_kept\",\"user_id\":\"$UID_LK\",\"name\":\"Kausi\"},{\"id\":\"sea_own\",\"user_id\":\"$UID_LK\",\"name\":\"Oma kausi\"}]" >/dev/null
+  rest PATCH "games?id=eq.g_old" "$JWT_LK" '{"season_id":"sea_kept"}' >/dev/null
   rest POST rpc/clear_all_user_data "$JWT_LK" '{}' >/dev/null
+  expect "delete all: a season a kept team game links to stays (link intact); an unused one goes" \
+    "$(sql "select (select string_agg(id, ',' order by id) from public.seasons where user_id='$UID_LK') || '/' || (select season_id from public.games where user_id='$UID_LK' and id='g_old') as r" | jq -r '.[0].r')" "sea_kept/sea_kept"
   expect "delete all cloud data: personal rows go, the team's rows and access stay" \
     "$(sql "select (select count(*) from public.games where user_id='$UID_LK' and club_team_id is null) || '/' || (select count(*) from public.teams where user_id='$UID_LK' and id='own2') || '/' || (select count(*) from public.games where user_id='$UID_LK' and club_team_id='$L1') || '/' || (select count(*) from public.players where user_id='$UID_LK') || '/' || (select count(*) from public.team_access where user_id='$UID_LK') as r" | jq -r '.[0].r')" "0/0/3/4/2"
 
