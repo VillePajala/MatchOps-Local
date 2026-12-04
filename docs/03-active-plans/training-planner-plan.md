@@ -12,7 +12,18 @@ small goals, balls, pass / run / dribble arrows; half / full / grid area; undo, 
 the Pelikirja board's canvas and arrows (`src/training/DrillDiagramBoard.tsx`). Owner 2026-12-04:
 drills also get a **player count (min-max)** and **focus tags** (a fixed list + the coach's own),
 both library filters; migration **073** (additive columns on `drills`, staging only). Zones, labels,
-age-group filter (starter drills, part 5) not in the editor yet. **Still open from
+age-group filter (starter drills, part 5) not in the editor yet. **PR 3 (session builder, branch
+`feat/training-p3-session-builder`):** the Harjoitukset tab lists the selected team's sessions
+(upcoming / past) and "Uusi harjoitus" opens the session editor: team, date, time, place (the
+venue book), theme, planned length; blocks in order - a library drill (a copy), a free block or a
+stations block - moved with up / down buttons, the blocks' total shown against the planned length
+(`durationMinutes` holds the planned length). A stations block has 2-4 stations (a drill or free
+text each, and **none, one or more coaches** - owner 2026-12-04: a multi-select, all chosen names
+shown on the station; stored as `coachIds` in the block JSON, an older single-coach value is read as
+a one-item list, no migration), rotation minutes, the players split into groups (auto-split evenly, then
+select-and-place: tap a player, tap a group; absent / excused players left out) and the rotation
+schedule. Groups are stored in the block JSON (`groups: string[][]`), **no migration**. The
+warm-up block, attendance and the Practice Card come in later parts. **Still open from
 section 4.2 before the flag goes to pilot coaches:** full
 backup / restore, local <-> cloud migration services, the deletion pass, player / personnel cascades.
 **Decision (owner, 2026-12-03):** the training planner is **part of MatchOps** - one app for the
@@ -114,8 +125,8 @@ adjusted - no tab is folded into another.
   {playerId, status}[]`, `nextNote?`, `linkedGameId?` (reserved, Phase 5), `createdAt`, `updatedAt`.
 - **`TrainingBlock`**: `id`, `phase` (warm-up / main / cool-down / break), `type` (`activity` /
   `stations` / `warmup`), activity: `drillId | null`, `title?` (free block), `minutes`, `focus?`,
-  `diagram?` (override); stations: `stations: {id, label, drillId | null, title?, coachIds, focus?}[]`,
-  `rotationMinutes`, `groupCount` (= stations by default); warmup: a snapshot of the coach's warm-up
+  `diagram?` (override); stations: `stations: {id, label, drillId | null, title?, coachIds (none, one or more; owner 2026-12-04), focus?}[]`,
+  `rotationMinutes`, `groupCount` (= stations by default), `groups` (the player ids of each group; group i starts at station i); warmup: a snapshot of the coach's warm-up
   plan (section 6, Q4).
 - **Groups follow attendance** (Q6): station groups are formed from the players marked present (or
   late); when attendance changes, group sizes are recomputed and shown on the Practice Card.
@@ -235,7 +246,7 @@ pilot coaches, then everyone (Q3).
 |---|---|
 | A1 | A coach creates a drill (name, category, minutes, description, coaching points, equipment) and draws a diagram with players A/B, cones, small goals, ball and pass/run/dribble arrows by **select-and-place only**; a 6-player, 4-cone, 2-arrow diagram takes under 60 seconds for the owner on a phone. |
 | A2 | A coach creates a session for a team and date from library drills and free blocks; adds, reorders (up/down buttons) and removes blocks; total minutes update. Adding a drill block takes at most 3 taps (recent + favourites first). |
-| A3 | A stations block with 2-4 stations, a coach per station and rotation minutes shows the rotation order of groups and computes its duration (stations × rotation minutes). Groups are formed from the players present (or late); marking a player absent updates the group sizes. |
+| A3 | A stations block with 2-4 stations, the coaches of each station (none, one or more; owner 2026-12-04) and rotation minutes shows the rotation order of groups and computes its duration (stations × rotation minutes). Groups are formed from the players present (or late); marking a player absent updates the group sizes. |
 | A4 | The Practice Card shows a session of 6 blocks incl. a 3-station block on an iPhone SE-size screen without scrolling; tap opens the drill; works in airplane mode. |
 | A5 | Attendance: the team's players listed, default present, one tap cycles the four statuses (present / absent / late / excused, nothing else); saved offline and synced. |
 | A6 | The Pelit tab shows the next training and the next game; the fifth tab Harjoitukset (order Pelit · Harjoitukset · Seura · Kilpailut · Tilastot) lists this week's and upcoming sessions for the selected team; all five labels readable on the iPhone SE profile. The basic layout shows the next training on Home and opens its Practice Card; it has no session builder or drill library. |

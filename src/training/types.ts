@@ -187,7 +187,7 @@ export interface ActivityBlock extends TrainingBlockBase, DrillCopy {
 export interface Station extends DrillCopy {
   id: string;
   label: string;
-  /** Personnel ids. */
+  /** Personnel ids: none, one or more coaches (owner 2026-12-04). */
   coachIds: string[];
   focus?: string;
 }
@@ -198,6 +198,13 @@ export interface StationsBlock extends TrainingBlockBase {
   rotationMinutes: number;
   /** Number of groups; equals the number of stations by default. */
   groupCount: number;
+  /**
+   * The players of each group (player ids; group i starts at station i and
+   * moves one station on per rotation). Absent when the coach has not split
+   * the team yet. Groups follow attendance: who is absent is left out when the
+   * groups are shown (plan Q6). Kept inside the block JSON (no column).
+   */
+  groups?: string[][];
 }
 
 /** The coach's warm-up plan, copied into the session (plan Q4). */
@@ -475,6 +482,35 @@ function normalizeDrillCopy(raw: Raw): DrillCopy {
   };
 }
 
+/**
+ * A station's coaches: none, one or more (owner 2026-12-04). Older data may
+ * hold a single coach (`coachId`, or `coachIds` as a plain string); it is
+ * read as a one-item list.
+ */
+function stationCoachIds(raw: Raw): string[] {
+  const list = typeof raw.coachIds === 'string' ? [raw.coachIds] : Array.isArray(raw.coachIds) ? raw.coachIds : [];
+  return idList(typeof raw.coachId === 'string' ? [raw.coachId, ...list] : list);
+}
+
+/** Station groups: at most groupCount lists of player ids, each id in one group only. */
+function normalizeGroups(raw: unknown, groupCount: number): string[][] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const seen = new Set<string>();
+  const groups: string[][] = [];
+  for (const group of raw.slice(0, groupCount)) {
+    const ids: string[] = [];
+    for (const item of Array.isArray(group) ? group : []) {
+      const id = str(item, 200);
+      if (!id || seen.has(id) || seen.size >= TRAINING_LIMITS.ATTENDANCE_MAX) continue;
+      seen.add(id);
+      ids.push(id);
+    }
+    groups.push(ids);
+  }
+  while (groups.length < groupCount) groups.push([]);
+  return groups;
+}
+
 function normalizeBlock(raw: unknown): TrainingBlock | null {
   if (!isObject(raw)) return null;
   const id = str(raw.id, 200);
@@ -497,7 +533,7 @@ function normalizeBlock(raw: unknown): TrainingBlock | null {
         stations.push({
           id: stationId,
           label: str(s.label, 64) ?? '',
-          coachIds: idList(s.coachIds),
+          coachIds: stationCoachIds(s),
           ...optional('focus', str(s.focus, TRAINING_LIMITS.SHORT_TEXT_MAX)),
           ...normalizeDrillCopy(s),
         });
@@ -506,7 +542,16 @@ function normalizeBlock(raw: unknown): TrainingBlock | null {
       const groupCount = typeof raw.groupCount === 'number' && Number.isInteger(raw.groupCount) && raw.groupCount > 0
         ? Math.min(raw.groupCount, TRAINING_LIMITS.STATIONS_MAX)
         : Math.max(stations.length, 1);
-      return { ...base, minutes: stations.length * rotationMinutes, type: 'stations', stations, rotationMinutes, groupCount };
+      const groups = normalizeGroups(raw.groups, groupCount);
+      return {
+        ...base,
+        minutes: stations.length * rotationMinutes,
+        type: 'stations',
+        stations,
+        rotationMinutes,
+        groupCount,
+        ...(groups ? { groups } : {}),
+      };
     }
     case 'warmup': {
       const sections: WarmupBlock['sections'] = [];
