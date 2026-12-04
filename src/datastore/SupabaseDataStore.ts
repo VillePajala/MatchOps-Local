@@ -49,6 +49,8 @@ import type { PlaytimePlan, PlaytimePlanCollection } from '@/utils/playtimePlann
 import type { PlanLink, PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub, GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import { normalizeGameThemes, type GameTheme, type GameThemesCollection } from '@/playbook/gameThemeTypes';
+import type { ClubAccess } from '@/types/club';
+import { mapRows, toClub, toClubMember, toClubTeam, toTeamAccess } from '@/club/transforms';
 import type { Database, Json } from '@/types/supabase';
 import {
   AlreadyExistsError,
@@ -5657,6 +5659,34 @@ export class SupabaseDataStore implements DataStore {
     }, 'deleteGameThemes');
     if (error) this.classifyAndThrowError(error, 'deleteGameThemes');
     return true;
+  }
+
+  // ==========================================================================
+  // CLUB LAYER (clubs, club_members, club_teams, team_access; migration 070)
+  // Read-only. No user_id filter on purpose: RLS decides what the account sees
+  // (a club user also sees their club's other club users and every coach's
+  // access rows of the club's teams). Four small reads in parallel.
+  // ==========================================================================
+
+  async getClubAccess(): Promise<ClubAccess> {
+    this.ensureInitialized();
+    checkOnline();
+    const client = this.getClient();
+    const [clubs, clubTeams, clubMembers, teamAccess] = await Promise.all([
+      this.withRetry(async () => throwIfTransient(await client.from('clubs').select('*')), 'getClubAccess.clubs'),
+      this.withRetry(async () => throwIfTransient(await client.from('club_teams').select('*')), 'getClubAccess.clubTeams'),
+      this.withRetry(async () => throwIfTransient(await client.from('club_members').select('*')), 'getClubAccess.clubMembers'),
+      this.withRetry(async () => throwIfTransient(await client.from('team_access').select('*')), 'getClubAccess.teamAccess'),
+    ]);
+    for (const r of [clubs, clubTeams, clubMembers, teamAccess]) {
+      if (r.error) this.classifyAndThrowError(r.error, 'getClubAccess');
+    }
+    return {
+      clubs: mapRows(clubs.data, toClub),
+      clubTeams: mapRows(clubTeams.data, toClubTeam),
+      clubMembers: mapRows(clubMembers.data, toClubMember),
+      teamAccess: mapRows(teamAccess.data, toTeamAccess),
+    };
   }
 
   // ==========================================================================

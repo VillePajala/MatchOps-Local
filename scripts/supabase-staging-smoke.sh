@@ -17,7 +17,15 @@
 #      and playbook access;
 #   9. playbook codes (067): a valid code grants and consumes a use, a second redeem
 #      answers 'already' without consuming one; expired / revoked / used_up / invalid;
-#      10 failures an hour -> rate_limited; playbook_codes is closed to clients.
+#      10 failures an hour -> rate_limited; playbook_codes is closed to clients;
+#  10. club layer (070; skipped until 070 is applied): coach A (team 1), coach B
+#      (team 2), coach C (both), club user, outsider each read exactly their rows by
+#      direct PostgREST query; another club stays invisible; nothing is writable by
+#      clients; teams.club_team_id can be set only to an own team and never cleared by
+#      a client; a removed coach and a club that left give 0 rows; a suspended club
+#      stays readable (read-only) to its club user and coaches, and no team can be
+#      linked to it;
+#      clear_all_user_data keeps team access.
 #  11. training planner (071): drills / training_sessions own rows only, another user
 #      reads and changes nothing, anon is refused, sync_write_check covers both tables,
 #      clear_all_user_data deletes both.
@@ -47,6 +55,7 @@ TOKEN=$(cat ~/.supabase/access-token 2>/dev/null || true)
 
 PASS=0; FAIL=0; USERS=()
 SMOKE_PB="smoke-pb-$(date +%s)-$(od -An -N2 -tx2 /dev/urandom | tr -d ' ')"
+SMOKE_CLUB="smoke-club-$(date +%s)-$(od -An -N2 -tx2 /dev/urandom | tr -d ' ')"
 ok()   { PASS=$((PASS+1)); echo "  ok   $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1 (got: $2)"; }
 expect() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "$2"; fi; }
@@ -86,6 +95,9 @@ cleanup() {
   done
   # Users first: their playbook_access rows go with them (FK cascade); then the playbook.
   sql "delete from public.playbooks where id in ('$SMOKE_PB', '$SMOKE_PB-codes');" >/dev/null
+  # Club rows (070) after the users: their teams (which may point at a club team) went
+  # with them. The name prefix is unique to this run.
+  sql "do \$\$ begin if to_regclass('public.clubs') is not null then delete from public.clubs where name like '$SMOKE_CLUB%'; end if; end \$\$;" >/dev/null
   rm -f "$BODY_FILE"
   exit $status
 }
@@ -218,6 +230,85 @@ body=$(rest GET "playbook_codes?select=*" "$JWT_A" | cut -d' ' -f2-)
 case "$body" in *"permission denied"*) ok "playbook_codes not readable by clients";; *) bad "playbook_codes not readable by clients" "$body";; esac
 body=$(rest GET "playbook_code_attempts?select=*" "$JWT_C" | cut -d' ' -f2-)
 case "$body" in *"permission denied"*) ok "playbook_code_attempts not readable by clients";; *) bad "playbook_code_attempts not readable by clients" "$body";; esac
+
+echo "10. club layer (070)"
+if [ "$(sql "select to_regclass('public.clubs') is not null as t" | jq -r '.[0].t')" != "true" ]; then
+  echo "  skip migration 070 is not applied to staging"
+else
+  read -r JWT_CA UID_CA <<<"$(signup)"; [ "$UID_CA" != "null" ] && USERS+=("$UID_CA")   # coach of team 1
+  read -r JWT_CB UID_CB <<<"$(signup)"; [ "$UID_CB" != "null" ] && USERS+=("$UID_CB")   # coach of team 2
+  read -r JWT_CC UID_CC <<<"$(signup)"; [ "$UID_CC" != "null" ] && USERS+=("$UID_CC")   # coach of both
+  read -r JWT_AD UID_AD <<<"$(signup)"; [ "$UID_AD" != "null" ] && USERS+=("$UID_AD")   # club user
+  read -r JWT_OU UID_OU <<<"$(signup)"; [ "$UID_OU" != "null" ] && USERS+=("$UID_OU")   # outsider
+  # Fixed ids per run so the checks can name them; another club (X) with its own team.
+  ids=$(sql "insert into public.clubs (name, status) values ('$SMOKE_CLUB', 'pilot'), ('$SMOKE_CLUB-x', 'active') returning id, name" | jq -r 'sort_by(.name) | map(.id) | join(" ")')
+  read -r CLUB CLUBX <<<"$ids"
+  ids=$(sql "insert into public.club_teams (club_id, name, enabled) values ('$CLUB', 'T1', true), ('$CLUB', 'T2', true), ('$CLUBX', 'TX', true) returning id, name" | jq -r 'sort_by(.name) | map(.id) | join(" ")')
+  read -r T1 T2 TX <<<"$ids"
+  sql "insert into public.club_members (club_id, user_id) values ('$CLUB', '$UID_AD');
+       insert into public.team_access (club_team_id, user_id, source) values
+         ('$T1', '$UID_CA', 'operator'), ('$T2', '$UID_CB', 'operator'),
+         ('$T1', '$UID_CC', 'invite'),   ('$T2', '$UID_CC', 'request');" >/dev/null
+  ids_of() { rest GET "$1" "$2" | cut -d' ' -f2- | jq -r 'if type == "array" then map(.id // .club_team_id // .user_id) | sort | join(",") else "error" end'; }
+  sorted() { printf '%s\n' "$@" | LC_ALL=C sort | paste -sd, -; }
+
+  expect "coach A sees only team 1" "$(ids_of "club_teams?select=id" "$JWT_CA")" "$T1"
+  expect "coach A gets 0 rows of team 2 by direct query" "$(rest GET "club_teams?id=eq.$T2&select=id" "$JWT_CA" | cut -d' ' -f2-)" "[]"
+  expect "coach B sees only team 2" "$(ids_of "club_teams?select=id" "$JWT_CB")" "$T2"
+  expect "coach C sees both teams" "$(ids_of "club_teams?select=id" "$JWT_CC")" "$(sorted "$T1" "$T2")"
+  expect "club user sees every team of the club (not club X's)" "$(ids_of "club_teams?select=id" "$JWT_AD")" "$(sorted "$T1" "$T2")"
+  expect "coach A reads its club" "$(ids_of "clubs?select=id" "$JWT_CA")" "$CLUB"
+  expect "club user reads its club only" "$(ids_of "clubs?select=id" "$JWT_AD")" "$CLUB"
+  expect "coach A reads only its own access row" "$(rest GET "team_access?select=club_team_id,user_id" "$JWT_CA" | cut -d' ' -f2- | jq -r 'map("\(.club_team_id)/\(.user_id)") | join(",")')" "$T1/$UID_CA"
+  expect "coach C does not see co-coach rows" "$(rest GET "team_access?user_id=neq.$UID_CC&select=user_id" "$JWT_CC" | cut -d' ' -f2-)" "[]"
+  expect "club user reads all 4 access rows of the club" "$(rest GET "team_access?select=user_id" "$JWT_AD" | cut -d' ' -f2- | jq -r 'length')" "4"
+  expect "coach A cannot read the club users" "$(rest GET "club_members?select=user_id" "$JWT_CA" | cut -d' ' -f2-)" "[]"
+  expect "club user reads its club users" "$(rest GET "club_members?select=user_id" "$JWT_AD" | cut -d' ' -f2- | jq -r 'map(.user_id) | join(",")')" "$UID_AD"
+  expect "outsider sees nothing" "$(for t in clubs club_teams club_members team_access; do rest GET "$t?select=*" "$JWT_OU" | cut -d' ' -f2-; done | tr -d '\n')" "[][][][]"
+  body=$(rest GET "clubs?select=id" "$ANON" | cut -d' ' -f2-)
+  case "$body" in *"permission denied"*) ok "anon cannot read clubs";; *) bad "anon cannot read clubs" "$body";; esac
+
+  code=$(rest POST team_access "$JWT_OU" "{\"club_team_id\":\"$T1\",\"user_id\":\"$UID_OU\",\"source\":\"request\"}" | cut -d' ' -f1)
+  case "$code" in 401|403) ok "outsider cannot grant itself access ($code)";; *) bad "outsider cannot grant itself access" "$code";; esac
+  code=$(rest POST club_members "$JWT_CA" "{\"club_id\":\"$CLUB\",\"user_id\":\"$UID_CA\"}" | cut -d' ' -f1)
+  case "$code" in 401|403) ok "coach cannot make itself a club user ($code)";; *) bad "coach cannot make itself a club user" "$code";; esac
+  code=$(rest POST clubs "$JWT_AD" '{"name":"Hack"}' | cut -d' ' -f1)
+  case "$code" in 401|403) ok "club user cannot create a club ($code)";; *) bad "club user cannot create a club" "$code";; esac
+  rest PATCH "club_teams?id=eq.$T1" "$JWT_AD" '{"enabled":false,"name":"Hacked"}' >/dev/null
+  rest DELETE "team_access?club_team_id=eq.$T2" "$JWT_AD" >/dev/null
+  rest PATCH "clubs?id=eq.$CLUB" "$JWT_AD" '{"status":"active"}' >/dev/null
+  expect "club user cannot change or delete anything directly" "$(sql "select (select name || '/' || enabled from public.club_teams where id='$T1') || '/' || (select count(*) from public.team_access where club_team_id='$T2') || '/' || (select status from public.clubs where id='$CLUB') as r" | jq -r '.[0].r')" "T1/true/2/pilot"
+
+  expect "personal team without a club link still inserts" "$(rest POST teams "$JWT_CA" "{\"id\":\"smoke_tp\",\"user_id\":\"$UID_CA\",\"name\":\"Own\"}" | cut -d' ' -f1)" "201"
+  code=$(rest POST teams "$JWT_CA" "{\"id\":\"smoke_t2\",\"user_id\":\"$UID_CA\",\"name\":\"Not mine\",\"club_team_id\":\"$T2\"}" | cut -d' ' -f1)
+  case "$code" in 401|403) ok "coach A cannot link a team to team 2 ($code)";; *) bad "coach A cannot link a team to team 2" "$code";; esac
+  expect "coach A links a team to team 1" "$(rest POST teams "$JWT_CA" "{\"id\":\"smoke_t1\",\"user_id\":\"$UID_CA\",\"name\":\"Club T1\",\"club_team_id\":\"$T1\"}" | cut -d' ' -f1)" "201"
+  code=$(rest PATCH "teams?id=eq.smoke_t1" "$JWT_CA" '{"club_team_id":null}' | cut -d' ' -f1)
+  case "$code" in 401|403) ok "coach A cannot unlink the club team ($code)";; *) bad "coach A cannot unlink the club team" "$code";; esac
+  expect "a personal team links once with access" "$(rest PATCH "teams?id=eq.smoke_tp" "$JWT_CA" "{\"club_team_id\":\"$T1\"}" | cut -d' ' -f1)" "204"
+  expect "the club links are as set" "$(sql "select string_agg(id || '=' || coalesce(club_team_id::text, '-'), ',' order by id) as r from public.teams where user_id='$UID_CA'" | jq -r '.[0].r')" "smoke_t1=$T1,smoke_tp=$T1"
+  expect "a team update that leaves the link alone works" "$(rest PATCH "teams?id=eq.smoke_t1" "$JWT_CA" '{"name":"Renamed"}' | cut -d' ' -f1)" "204"
+
+  code=$(rest POST rpc/clear_all_user_data "$JWT_CC" '{}' | cut -d' ' -f1)
+  case "$code" in 2??) ok "clear_all_user_data succeeds for coach C ($code)";; *) bad "clear_all_user_data succeeds for coach C" "$code";; esac
+  expect "team access survives the clear" "$(ids_of "club_teams?select=id" "$JWT_CC")" "$(sorted "$T1" "$T2")"
+
+  sql "delete from public.team_access where club_team_id='$T2' and user_id='$UID_CB'" >/dev/null
+  expect "a removed coach gets 0 rows" "$(rest GET "club_teams?select=id" "$JWT_CB" | cut -d' ' -f2-)$(rest GET "clubs?select=id" "$JWT_CB" | cut -d' ' -f2-)" "[][]"
+  sql "update public.clubs set status='suspended' where id='$CLUB'" >/dev/null
+  expect "a suspended club stays readable to its coach" "$(ids_of "club_teams?select=id" "$JWT_CC")/$(rest GET "clubs?select=status" "$JWT_CC" | cut -d' ' -f2- | jq -r 'map(.status) | join(",")')/$(rest GET "team_access?select=user_id" "$JWT_CC" | cut -d' ' -f2- | jq -r 'length')" "$(sorted "$T1" "$T2")/suspended/2"
+  expect "coach of a suspended club still cannot read the club users" "$(rest GET "club_members?select=user_id" "$JWT_CC" | cut -d' ' -f2-)" "[]"
+  code=$(rest POST teams "$JWT_CC" "{\"id\":\"smoke_tc\",\"user_id\":\"$UID_CC\",\"name\":\"Paused\",\"club_team_id\":\"$T1\"}" | cut -d' ' -f1)
+  case "$code" in 401|403) ok "no team can be linked to a suspended club's team ($code)";; *) bad "no team can be linked to a suspended club's team" "$code";; esac
+  expect "a personal team still works for the coach of a suspended club" "$(rest POST teams "$JWT_CC" "{\"id\":\"smoke_tcp\",\"user_id\":\"$UID_CC\",\"name\":\"Own\"}" | cut -d' ' -f1)" "201"
+  expect "a suspended club stays readable to its club user" "$(rest GET "clubs?select=id,status" "$JWT_AD" | cut -d' ' -f2- | jq -r 'map("\(.id)/\(.status)") | join(",")')" "$CLUB/suspended"
+  expect "club user still reads the suspended club's teams, access rows and club users" "$(ids_of "club_teams?select=id" "$JWT_AD")/$(rest GET "team_access?select=user_id" "$JWT_AD" | cut -d' ' -f2- | jq -r 'length')/$(rest GET "club_members?select=user_id" "$JWT_AD" | cut -d' ' -f2- | jq -r 'length')" "$(sorted "$T1" "$T2")/3/1"
+  rest PATCH "clubs?id=eq.$CLUB" "$JWT_AD" '{"status":"active"}' >/dev/null
+  rest PATCH "club_teams?id=eq.$T1" "$JWT_AD" '{"enabled":false}' >/dev/null
+  expect "a suspended club stays read-only for its club user" "$(sql "select (select status from public.clubs where id='$CLUB') || '/' || (select enabled from public.club_teams where id='$T1') as r" | jq -r '.[0].r')" "suspended/true"
+  sql "update public.clubs set status='left' where id='$CLUB'" >/dev/null
+  expect "a club that left is invisible to its coach and club user" "$(for j in "$JWT_CC" "$JWT_AD"; do for t in clubs club_teams team_access club_members; do rest GET "$t?select=*" "$j" | cut -d' ' -f2-; done; done | tr -d '\n')" "[][][][][][][][]"
+fi
 
 echo "11. training planner (071)"
 expect "user A inserts its own drill" "$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_d\",\"name\":\"Rondo\",\"category\":\"rondo\"}" | cut -d' ' -f1)" "201"

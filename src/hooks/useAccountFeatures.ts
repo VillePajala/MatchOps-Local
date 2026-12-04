@@ -2,6 +2,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { useAuth } from '@/contexts/AuthProvider';
 import logger from '@/utils/logger';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
+import { CLUB_LAYER_FEATURE } from '@/club/feature';
 import { TRAINING_FEATURE } from '@/training/feature';
 
 /**
@@ -9,8 +10,9 @@ import { TRAINING_FEATURE } from '@/training/feature';
  * migration 064). A coach cannot switch one on: the table is read-only for
  * clients and a feature is granted with SQL. The first flag is the Playbook
  * (Pelikirja) feature, PLAYBOOK_FEATURE (its stored value stays 'pelitapa';
- * see src/playbook/feature.ts); the training planner's is TRAINING_FEATURE
- * (src/training/feature.ts).
+ * see src/playbook/feature.ts); the club layer's CLUB_LAYER_FEATURE
+ * (src/club/feature.ts) is the second; the training planner's
+ * TRAINING_FEATURE (src/training/feature.ts) the third.
  *
  * - Cloud mode, signed in: the account's rows are fetched in the background
  *   once per session after sign-in, and again when the app returns from the
@@ -23,7 +25,10 @@ import { TRAINING_FEATURE } from '@/training/feature';
  *   the cached answer is used).
  */
 
-export type AccountFeature = typeof PLAYBOOK_FEATURE | typeof TRAINING_FEATURE;
+export type AccountFeature =
+  | typeof PLAYBOOK_FEATURE
+  | typeof CLUB_LAYER_FEATURE
+  | typeof TRAINING_FEATURE;
 
 const CACHE_PREFIX = 'matchops_account_features_';
 const EMPTY: ReadonlySet<string> = new Set();

@@ -114,6 +114,9 @@ rate_limits (migration 024; Edge Functions only, not user-owned)
 playbooks ─── playbook_concepts (migration 065; shared content, not user-owned, read via playbook_access)
           └── playbook_codes (migration 067; club codes, hashes only, no client access)
 playbook_code_attempts (migration 067; failed code attempts per user, no client access)
+clubs ─┬─ club_members (migration 070; club users, client read-only)
+       └─ club_teams ─── team_access (migration 070; coach <-> club team, client read-only)
+                    └─── teams.club_team_id (migration 070; NULL = personal team)
 ```
 
 ## Core Tables
@@ -1326,7 +1329,84 @@ redeem_playbook_code(p_code text) RETURNS json
   `src/playbook/PlaybookCodeSheet.tsx` (the sheet), wired through `usePlaybooks().redeemCode`,
   which fetches the playbooks again after a success.
 
-### 23. `drills` and `training_sessions` (migration 071)
+### 23. Club layer foundation (migration 070)
+
+Phase 1, first slice of [`club-layer-plan.md`](../../03-active-plans/club-layer-plan.md)
+(sections 2, 4.2, 4.3). **Not applied anywhere yet** (owner review first). Server-owned
+and read-only for clients: the operator creates clubs, club users and team access with
+SQL; the write RPCs (invitations, requests, removal, leave, enable team) come with the
+flows that need them. Additive only.
+
+```sql
+CREATE TABLE clubs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL,
+  taso_club_id text,                    -- UNIQUE when set; NULL = no Taso link
+  status text NOT NULL DEFAULT 'pilot', -- pilot | active | suspended | left
+  theme jsonb,                          -- { displayName, crestPath, primaryColor, accentColor }
+  dpa_signed_at timestamptz, dpa_version text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE club_members (             -- the club users; coaches are NOT here
+  club_id uuid REFERENCES clubs ON DELETE CASCADE,
+  user_id uuid REFERENCES auth.users ON DELETE CASCADE,
+  role text NOT NULL DEFAULT 'club_admin',   -- only 'club_admin'
+  verified_by uuid REFERENCES auth.users ON DELETE SET NULL, verified_note text,
+  created_at timestamptz, PRIMARY KEY (club_id, user_id, role)
+);
+CREATE TABLE club_teams (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  club_id uuid REFERENCES clubs ON DELETE CASCADE,
+  taso_team_id text,                    -- UNIQUE (club_id, taso_team_id) when set
+  name text NOT NULL, category_name text, kit_color text, crest_path text,
+  enabled boolean NOT NULL DEFAULT false, last_synced_at timestamptz, created_at timestamptz
+);
+CREATE TABLE team_access (              -- THE permission: coach <-> club team
+  club_team_id uuid REFERENCES club_teams ON DELETE CASCADE,
+  user_id uuid REFERENCES auth.users ON DELETE CASCADE,
+  source text NOT NULL,                 -- invite | request | operator
+  granted_by uuid REFERENCES auth.users ON DELETE SET NULL, granted_at timestamptz,
+  PRIMARY KEY (club_team_id, user_id)
+);
+ALTER TABLE teams ADD COLUMN club_team_id uuid REFERENCES club_teams ON DELETE RESTRICT;
+```
+
+- **Read rules** (SELECT policies only; all four tables `REVOKE ALL` from anon/authenticated,
+  `GRANT SELECT` to authenticated):
+  - `clubs`: a club user of the club, or a coach with access to any of its teams;
+  - `club_members`: the club's own club users;
+  - `club_teams`: a coach with access to the team, or a club user of its club;
+  - `team_access`: a coach's own rows; a club user reads every row of the club's teams.
+- **Helpers** `club_is_admin(club_id)`, `club_has_access(club_id)`,
+  `club_team_is_admin(club_team_id)`, `club_team_has_access(club_team_id)` (reads),
+  `club_team_can_write(club_team_id)` (writes): SECURITY DEFINER,
+  `search_path = ''`, answer only for the caller (`auth.uid()`), EXECUTE for authenticated
+  (not anon). They read the access tables without RLS (no policy recursion).
+- **Club status**: `pilot` / `active` clubs give their club users and coaches access. A
+  `suspended` club stays readable to its club users **and coaches**, read-only (the app
+  shows a "club paused" notice, `isClubPaused`). The read helpers answer for a suspended
+  club; every write path uses `club_team_can_write(club_team_id)` (access + `pilot`/`active`),
+  so far the `teams.club_team_id` guard; the team-owned RLS must use it too. A `left` club
+  is invisible to everyone.
+- **Account deletion vs team-owned data** (owner decision 2026-12-04): data a coach created
+  for a club team stays with the team (shown as a former coach); only personal data is
+  deleted. **Not yet enforced:** `teams.user_id` still cascades from `auth.users`, so a
+  club-linked team row goes with its creator's account today; the team-owned owner columns
+  and the delete-account change come in a later migration (plan 4.4).
+- **`teams.club_team_id` guard** (trigger `teams_guard_club_link`): a client may set it only
+  from NULL to a club team it may write (`club_team_can_write`); changing or clearing it is service-role only.
+  The FK is `RESTRICT` so deleting a club team cannot turn team-owned rows into personal
+  ones. Personal teams (NULL) are untouched; their RLS is unchanged. The team-owned RLS on
+  `teams`, `players`, `games` and the rest (plan 4.3, last bullet) is **not** in 070.
+- **Lifetime**: `club_members` / `team_access` go with the account; `clear_all_user_data()`
+  keeps them (access is given by the club).
+- **App**: `DataStore.getClubAccess()` (Supabase: four reads, RLS-filtered; local: empty;
+  Synced: from the cloud store, never queued), reached only through
+  `src/club/clubAccess.ts` `loadClubAccess()`, which answers empty without a network call
+  unless the account has the `club_layer` flag (`account_features`, `src/club/feature.ts`).
+- **Smoke**: `scripts/supabase-staging-smoke.sh` section 10 (skipped until 070 is applied).
+
+### 24. `drills` and `training_sessions` (migration 071)
 
 The training planner (Harjoitukset; plan `docs/03-active-plans/training-planner-plan.md`).
 The coach's **own** drills and dated sessions, one row per record. A session's blocks
@@ -1377,7 +1457,7 @@ CREATE TABLE training_sessions (
   cross-device deletion pass do not cover them; the `training` flag must stay off outside
   testing until they do.
 
-### 24. Service tables (no client access)
+### 25. Service tables (no client access)
 
 ```sql
 -- Deletion record for newer-edit-wins sync (migration 059). Only the SECURITY DEFINER

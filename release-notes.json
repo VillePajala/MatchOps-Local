@@ -8,6 +8,12 @@
       "fi": ["Pohjatyötä harjoitusten suunnitteluun, käytössä vain testitileillä; sinulle ei muutu mitään."]
     },
     {
+      "date": "2026-12-04",
+      "internal": true,
+      "en": ["Groundwork for club features; nothing changes in the app."],
+      "fi": ["Pohjatyötä seuraominaisuuksille; sovelluksessa ei muutu mitään."]
+    },
+    {
       "date": "2026-12-02",
       "en": ["Updates: the app updates itself, never in the middle of a match, and then tells you briefly what changed."],
       "fi": ["Päivitykset: sovellus päivittyy itsestään, ei koskaan kesken ottelun, ja kertoo lyhyesti mitä muuttui."]

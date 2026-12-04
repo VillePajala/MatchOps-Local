@@ -790,7 +790,8 @@ describe('Translation File Validation', () => {
       // Cloud required for new users: +4 cloudInvite.*, +auth.introWhyAccount. 3904.
       // Planner audit fixes: +playtimePlanner.overview.subTimesAdjusted, +lineup.promoteBlocked/comingOnLabel/comingOnAt/comingOnTitle, +subSheet.replaces. 3910.
       // Self-applying updates: -6 updateBanner install/reload/ready keys, +updateBanner.updatedTitle/okButton, +settingsModal.updateDownloaded. 3907.
-      expect(enKeys.length).toBe(3907);
+      // Training planner foundation: +startScreen.tabTraining, +training.emptyTitle/emptyBody. 3910.
+      expect(enKeys.length).toBe(3910);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1035,7 +1036,8 @@ describe('Translation File Validation', () => {
       // Cloud required for new users: +4 cloudInvite.*, +auth.introWhyAccount. 3904.
       // Planner audit fixes: +playtimePlanner.overview.subTimesAdjusted, +lineup.promoteBlocked/comingOnLabel/comingOnAt/comingOnTitle, +subSheet.replaces. 3910.
       // Self-applying updates (-3, see EN above). 3907.
-      expect(fiKeys.length).toBe(3907);
+      // Training planner foundation (+3, see EN above). 3910.
+      expect(fiKeys.length).toBe(3910);
     });
   });
 });

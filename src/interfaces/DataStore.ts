@@ -23,6 +23,7 @@ import type { PlaytimePlan, PlaytimePlanCollection } from '@/utils/playtimePlann
 import type { PlanLink, PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub, GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import type { GameTheme, GameThemesCollection } from '@/playbook/gameThemeTypes';
+import type { ClubAccess } from '@/types/club';
 import type { AppState, SavedGamesCollection, GameEvent } from '@/types/game';
 import type { Personnel } from '@/types/personnel';
 import type { WarmupPlan } from '@/types/warmupPlan';
@@ -663,6 +664,22 @@ export interface DataStore extends TrainingStore {
 
   /** Remove one game's themes (game deletion). */
   deleteGameThemes(gameId: string): Promise<boolean>;
+
+  // ==========================================================================
+  // CLUB LAYER (read-only, cloud-only; migration 070)
+  // Clubs, club teams, club users and coaches' team access, as far as RLS lets
+  // the signed-in account see them (docs/03-active-plans/club-layer-plan.md).
+  // Server-owned: nothing here is written by the app or queued for sync.
+  // Callers go through src/club/clubAccess.ts, which keeps it behind the
+  // `club_layer` account flag.
+  // ==========================================================================
+
+  /**
+   * The club-layer rows the signed-in account may read. Local mode (and a
+   * cloud store with no remote) answers with an empty result.
+   * @throws {NetworkError | StorageError} When the cloud read fails
+   */
+  getClubAccess(): Promise<ClubAccess>;
 
   // ==========================================================================
   // ENTITY REFERENCE CHECKS
