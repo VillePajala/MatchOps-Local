@@ -94,6 +94,41 @@ A person can hold two roles (the club user is often also a coach): two rows, sam
   accept screen and in the Seura tab, section 7.2) and **in the club's DPA** (section 8.2), that the
   club can see all data of the team, and that nothing they write in a club team is private.
 
+### 2.2 Existing users and moving own history (decided 2026-12-04)
+**Users who never join a club: nothing changes.**
+- Personal accounts keep working exactly as now. Own teams, players, games and plans stay in the
+  coach's own account, private.
+- Schema changes are **additive only**: new tables, and nullable fields such as a team's club link
+  (`club_team_id`). For personal users these stay empty. No existing data is moved or rewritten.
+- Club features stay hidden until the user is invited to a club team or asks to join one.
+- The training tab is a separate feature and works on personal accounts too.
+
+**A coach with lots of own data joins a club: nothing moves automatically.** Joining only gives
+access to the club team. The app then offers **Liitä oma joukkue seuran joukkueeseen** (section 7.8):
+1. **Which team:** the coach picks which own team matches which club team. Teams not linked stay
+   private.
+2. **What moves:** the coach chooses **only from now on**, or **also history** (old games, plans,
+   match reports). The app warns clearly: **"Seura näkee siirretyt tiedot"**. Moved data belongs to
+   the club (section 2.1).
+3. **Players:** own players are matched to Taso players by name and shirt number. The app suggests,
+   the coach confirms. No duplicate players.
+4. **Games:** an own game with the same date and opponent as a Taso fixture is linked to that
+   fixture (`taso_match_id`) instead of creating a duplicate. The coach's own lineups, events and
+   match report are kept.
+5. **Statistics** stay correct; they now sit under the club team.
+6. **Several teams over the years:** the coach links each team separately, or keeps it private.
+
+**Moving is explicit, never automatic, and one-way.** Moving history transfers ownership to the club;
+it cannot be undone by the coach (a coach who later leaves keeps nothing of it, section 3.6). The
+warning says so. Before the coach confirms, the app shows a summary of what moves (teams, number of
+players, games, plans, reports, and which games get linked to Taso fixtures).
+
+**Migration and sync:** a move is one server RPC that re-owns the selected rows to the team scope
+(sets `club_team_id` on the team, its players, games and children, plans and reports) in **one
+transaction**: all or nothing. It is idempotent: running it again (retry after a dropped connection)
+changes nothing more. The coach's and co-coaches' local copies pick up the change on the next sync.
+A "from now on" link moves no old rows; only new records get the club team.
+
 ---
 
 ## 3. User flows
@@ -434,6 +469,14 @@ club's state is not `ok`.
 - The app's install name and icon (manifest) stay "MatchOps"; per-club store listings are out of
   scope.
 
+### 7.8 Linking an own team to a club team (section 2.2)
+- Offered in the Seurani card after joining, never started automatically: **Liitä oma joukkue
+  seuran joukkueeseen** → pick own team ↔ club team → choose "vain tästä eteenpäin" or "myös
+  historia" → confirm player matches (name + number suggestions) → confirm game links (same date +
+  opponent) → summary of what moves, with the warning "Seura näkee siirretyt tiedot. Siirtoa ei voi
+  perua." → confirm.
+- Calls the move RPC (section 2.2); on failure nothing has moved and the coach can retry.
+
 ---
 
 ## 8. Privacy and security
@@ -519,7 +562,7 @@ is the only contact with the real API.
 | Phase | Content | Acceptance criteria | Blocked by |
 |---|---|---|---|
 | **0 - Structure probe** ✓ | Real response structure with the club key, structure only (§14); trial normalisers and allow-list follow it | Done 2026-12-03 | - |
-| **1 - Mock end-to-end** (staging) - **starts now** (decided 2026-12-04) | Migrations 070+ (tables 4.2, team-owned owner columns, RLS 4.3); `club-sync` with `TASO_MOCK=1` and a fictional club (several teams, league + tournament, mock officials); Seuran hallinta (teams, key, invites with officials suggestion, requests, removal, status, audit, theme); team-owned shared data between co-coaches and read access for the club user; coach fixture list, open-fixture-creates-game, tournament → planner → Luo kaikki pelit; privacy text on accept (7.2); notices + emails; behind flag `club_layer` | RLS test suite green (coach A sees 0 rows of team 2 via direct PostgREST; co-coaches of team 1 both read and write its games; club user reads every team's data and writes none of it; a removed coach gets 0 rows); allow-list test green (no officials' contact fields read); staging smoke script covers club tables; all flows in section 3 walked through on a phone and in a desktop browser with mock data; migrations apply from scratch on staging; no real Taso call possible in mock mode; owner review | Nothing: mock data only, does not wait for Jopox or Palloliitto. |
+| **1 - Mock end-to-end** (staging) - **starts now** (decided 2026-12-04) | Migrations 070+ (tables 4.2, team-owned owner columns, RLS 4.3); `club-sync` with `TASO_MOCK=1` and a fictional club (several teams, league + tournament, mock officials); Seuran hallinta (teams, key, invites with officials suggestion, requests, removal, status, audit, theme); team-owned shared data between co-coaches and read access for the club user; coach fixture list, open-fixture-creates-game, tournament → planner → Luo kaikki pelit; privacy text on accept (7.2); linking an own team with optional history move (2.2, 7.8); notices + emails; behind flag `club_layer` | Personal accounts unchanged (existing tests green, no rows rewritten by the migrations); history move moves everything or nothing and a rerun changes nothing; RLS test suite green (coach A sees 0 rows of team 2 via direct PostgREST; co-coaches of team 1 both read and write its games; club user reads every team's data and writes none of it; a removed coach gets 0 rows); allow-list test green (no officials' contact fields read); staging smoke script covers club tables; all flows in section 3 walked through on a phone and in a desktop browser with mock data; migrations apply from scratch on staging; no real Taso call possible in mock mode; owner review | Nothing: mock data only, does not wait for Jopox or Palloliitto. |
 | **2 - Palloliitto permission** | Get the answer; settle volume limits; if needed, a separate agreement | Written answer on file in `taso-torneopal-api.md`; route chosen per the table in section 9 (a "no" means phases 3-5 run without Taso, not a stop) | Palloliitto's reply; a company for any agreement |
 | **3 - Pallopantterit pilot, one team** | (If Palloliitto said no: the same pilot without the Taso key, fixtures by schedule paste and roster import.) Production migrations; Pallopantterit as club (`pilot`), Joni (or whom the club names) as verified club user; key entered by the club user; one team enabled; 1-2 coaches | DPA signed (company ↔ club); Palloliitto permission (phase 2 = yes); the team's fixtures and roster correct against Taso for 4 weeks; zero fields outside the allow-list stored (DB check); coach creates games from fixtures and a tournament day without typing; official-result flag seen once; removal tested on the real team; club user confirms the data list | Phase 1 accepted, phase 2 = yes, company, DPA |
 | **4 - Club user + several teams** | Pallopantterit enables more teams; self-service invites and requests; daily schedule for real; notices by email | ≥3 teams, ≥5 coaches; each coach sees only their teams (spot-checked in prod by RLS test accounts); a key replace done by the club user; sync failure path seen and recovered; club user runs it without the operator for a month | Phase 3 stable |
@@ -541,6 +584,7 @@ is the only contact with the real API.
 | Q8 | Taso officials list as an invite suggestion: read names + roles (outside today's allow-list, adults' personal data) or not? | **Decided 2026-12-04:** yes. Read names and roles only (no emails, no phones) to suggest coaches to invite; the club user always confirms; nothing stored beyond the suggestion. Mock officials in Phase 1; real ones once Taso is connected. |
 | Q9 | Who may see the club's audit log: only the club user, or the club's board on request? | Club user in the app; anything more by request to the operator. |
 | Q10 | One club user per club, or a deputy? | One, plus an optional deputy (same role) so the club is not locked out when one person leaves. |
+| Q11 | What happens to existing users, and to a joining coach's own history? | **Decided 2026-12-04:** personal users see no change (additive schema only). A joining coach's data moves only when the coach links an own team and chooses to; moving history is a one-way transfer to the club, warned and summarised before confirming (section 2.2). |
 
 ---
 
@@ -560,4 +604,5 @@ is the only contact with the real API.
 | Coaches never adopt; club pays for nothing | Licence churn | Pilot one team first; measure typing saved; club look as visible value |
 | Solo maintainer | Slow incident response | Small surface (one job, one function), failure states visible to the club user, documented runbook in Phase 3 |
 | Hosting on free/hobby plans during paid use | Terms breach, no backups | Commercial plans before licence revenue (Phase 5) |
+| Coach moves history without understanding the club then owns it | Regret, complaint | Moving never automatic; warning "Seura näkee siirretyt tiedot. Siirtoa ei voi perua."; summary before confirm (2.2, 7.8) |
 | Fixture vs game confusion for coaches | Duplicate or missing games | Deterministic game id from `match_id`; clear "not yet a game" styling in the list |
