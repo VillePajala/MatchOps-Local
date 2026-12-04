@@ -42,7 +42,11 @@ service-role sync RPCs, `get_club_taso_status`, `games.taso_match_id`; staging o
 `club-sync` Edge Function). 076 is the club event log (`076_club_events.sql`: `club_events`,
 written only by SECURITY DEFINER triggers, read by `get_club_events`, 12-month cleanup scheduled
 by pg_cron where enabled; also `club_sync_scheduled_clubs` for the daily job and the two-argument
-`club_taso_remove_key`; staging only). Next free number: 077.
+`club_taso_remove_key`; staging only). 077 is the club layer part 5 (`077_club_link_own_team.sql`:
+owner column `club_team_id` on the team-owned tables + `players.taso_player_id`, owner triggers,
+the move RPC `club_link_own_team`, `club_team_kept_rows` + a `BEFORE DELETE` trigger on
+`auth.users`, `clear_all_user_data` replaced to skip team-owned rows, the `team_linked` event kind;
+staging only). Next free number: 078.
 
 ## Deployment Order
 

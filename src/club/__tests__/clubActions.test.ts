@@ -183,6 +183,15 @@ describe('club event log (076)', () => {
     expect(e?.sync).toEqual({ trigger: null, outcome: null, errorKind: null, fixturesChanged: 0, playersChanged: 0, mock: false });
   });
 
+  it('team_linked (077) carries the mode and counts only; a sync detail never leaks into it', () => {
+    const e = parseClubEvent({ id: 'l', at: 'now', kind: 'team_linked', detail: { mode: 'history', players: 12, games: 30, plans: 2, sessions: 4, fixture_links: 8, extra: 'x' } });
+    expect(e?.link).toEqual({ mode: 'history', players: 12, games: 30, plans: 2, sessions: 4, fixtureLinks: 8 });
+    expect(e?.sync).toBeNull();
+    const odd = parseClubEvent({ id: 'l2', at: 'now', kind: 'team_linked', detail: { mode: 'drop table', games: 'many' } });
+    expect(odd?.link).toEqual({ mode: 'forward', players: 0, games: 0, plans: 0, sessions: 0, fixtureLinks: 0 });
+    expect(parseClubEvent({ id: 's', at: 'now', kind: 'sync_run', detail: { outcome: 'ok' } })?.link).toBeNull();
+  });
+
   it('a failed read throws ClubReadError', async () => {
     mockRpc.mockResolvedValue({ data: null, error: { message: 'boom' } });
     await expect(loadClubEvents('c1')).rejects.toBeInstanceOf(ClubReadError);

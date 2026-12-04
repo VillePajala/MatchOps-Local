@@ -123,6 +123,9 @@ clubs ─┬─ club_members (migration 070; club users, client read-only)
 clubs ─┬─ club_taso_keys (migration 075; Vault id of the club's Taso key, no client access)
        ├─ club_sync_runs (migration 075; one row per sync run, club users read)
        └─ club_events (migration 076; the club event log, no client access, read via get_club_events)
+club_teams ─┬─ club_team_id on players, team_players, games + child rows, playtime plans / links / subs,
+            │  training_sessions, player_adjustments (migration 077; NULL = personal; server-set only)
+            └─ club_team_kept_rows (migration 077; a deleted coach account's team rows, read-only)
 ```
 
 ## Core Tables
@@ -1335,7 +1338,7 @@ redeem_playbook_code(p_code text) RETURNS json
   `src/playbook/PlaybookCodeSheet.tsx` (the sheet), wired through `usePlaybooks().redeemCode`,
   which fetches the playbooks again after a success.
 
-### 23. Club layer foundation (migrations 070, 072, 074, 075, 076)
+### 23. Club layer foundation (migrations 070, 072, 074, 075, 076, 077)
 
 Phase 1, first slice of [`club-layer-plan.md`](../../03-active-plans/club-layer-plan.md)
 (sections 2, 4.2, 4.3). **Applied to staging only** (not production). Server-owned
@@ -1468,9 +1471,27 @@ ALTER TABLE teams ADD COLUMN club_team_id uuid REFERENCES club_teams ON DELETE R
   (pg_cron `club-events-retention`). Also `club_sync_scheduled_clubs()` (the daily job's club list)
   and `club_taso_remove_key(p_club_id, p_removed_by)`; both are service role only. App:
   `ClubEventsSection.tsx`.
+- **Link an own team (migration 077, staging only):** nullable owner column `club_team_id`
+  (FK `club_teams`, `ON DELETE RESTRICT`) on `players`, `team_players`, `games`, `game_players`,
+  `game_events`, `player_assessments`, `game_tactical_data`, `playtime_plans`,
+  `playtime_plan_links`, `playtime_game_subs`, `training_sessions`, `player_adjustments`, and
+  `players.taso_player_id`. `BEFORE INSERT OR UPDATE` triggers `club_owner` derive the owner of a
+  NEW record from its team (or game, or `data.teamId` for plans) while the creator still has
+  access, and keep the old value on UPDATE: no client sets, changes or clears it. A roster row of
+  a linked team hands its player to the team. `club_link_own_team(p_team_id, p_club_team_id,
+  p_mode 'forward'|'history', p_player_links, p_game_links, p_dry_run = true)`: the move, one
+  transaction, idempotent, only NULL -> the club team; validates every player / fixture match;
+  logs `team_linked` (counts only). Account deletion: `BEFORE DELETE ON auth.users` copies the
+  account's team-owned rows into `club_team_kept_rows` (JSON without `user_id`; SELECT for the
+  team's coaches and the club user) before the cascade. `clear_all_user_data` skips rows with
+  `club_team_id` set. A second coach may link into the same club team: `players.club_player_ref`
+  marks the rows of one person (same Taso player, or same name + shirt number); a game that is
+  the same match as one already in the club team (same Taso match, or same date + opponent) stays
+  the coach's own (`conflict_game_ids` in the answer). No new policy on the existing tables yet (co-coach / club user access is the
+  team-owned shared-data part). App: `src/club/linkTeam.ts`, `ClubLinkTeamView.tsx`.
 - **Smoke**: `scripts/supabase-staging-smoke.sh` section 10 (skipped until 070 is applied;
-  the 072 checks until 072 is), section 12 (074), section 13 (075, the function in mock mode)
-  and section 14 (076). Fictional test club:
+  the 072 checks until 072 is), section 12 (074), section 13 (075, the function in mock mode),
+  section 14 (076) and section 15 (077). Fictional test club:
   `scripts/seed-club-layer-staging.sh`.
 
 ### 24. `drills` and `training_sessions` (migrations 071, 073)
@@ -2311,6 +2332,7 @@ Supabase Edge Functions handle operations that require service role access or ex
 - Uses service role to delete auth user
 - Rate-limited via `check_rate_limit()` (migration 024)
 - Calls `clear_all_user_data()` RPC first (as the user), then deletes the auth user; `user_consents` rows go with it (`ON DELETE CASCADE`, migration 063)
+- Club layer (migration 077): rows owned by a club team are not deleted by `clear_all_user_data()`; the `auth.users` delete trigger keeps a copy with the team (`club_team_kept_rows`) before the cascade
 
 **Endpoint**: `POST /functions/v1/delete-account`
 

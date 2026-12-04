@@ -19,7 +19,7 @@ jest.mock('@/club/useClubInvitations', () => ({ useClubEvents: () => mockEvents 
 
 const ev = (over: Partial<ClubEvent>): ClubEvent => ({
   id: 'e', at: '2026-12-04T10:00:00Z', kind: 'key_added', byOperator: false, bySystem: false,
-  actorName: 'Demo Valmentaja', teamName: 'P2015', targetName: 'Aino', sync: null, ...over,
+  actorName: 'Demo Valmentaja', teamName: 'P2015', targetName: 'Aino', sync: null, link: null, ...over,
 });
 
 beforeEach(() => {
@@ -38,6 +38,14 @@ describe('clubEventText', () => {
     [{ kind: 'invitation_expired', bySystem: true }, 'The invitation of Aino expired (P2015)'],
     [{ kind: 'coach_added', byOperator: true }, 'Aino was added as a coach of P2015'],
     [{ kind: 'coach_removed' }, 'Demo Valmentaja removed Aino from P2015'],
+    [
+      { kind: 'team_linked', link: { mode: 'forward', players: 12, games: 1, plans: 0, sessions: 0, fixtureLinks: 1 } },
+      'Demo Valmentaja linked an own team to P2015 (from now on)',
+    ],
+    [
+      { kind: 'team_linked', link: { mode: 'history', players: 12, games: 30, plans: 2, sessions: 5, fixtureLinks: 8 } },
+      'Demo Valmentaja linked an own team to P2015 and moved its history: 30 games, 12 players',
+    ],
     [{ kind: 'coach_left' }, 'Aino left P2015'],
     [{ kind: 'request_made' }, 'Aino asked to join P2015'],
     [{ kind: 'request_approved' }, 'Demo Valmentaja approved the request of Aino (P2015)'],

@@ -31,7 +31,9 @@ function latestClearAllUserData(): { file: string; body: string } {
 describe('attendance privacy: the cloud deletion paths', () => {
   it('"Delete all cloud data" (clear_all_user_data, also run by the delete-account function) removes the sessions and their attendance', () => {
     const { body } = latestClearAllUserData();
-    expect(body).toMatch(/DELETE FROM (public\.)?training_sessions WHERE user_id = v_user_id;/);
+    // Personal sessions go; since 077 a session owned by a club team
+    // (club_team_id set) belongs to the team and is skipped (club plan C13, T10).
+    expect(body).toMatch(/DELETE FROM (public\.)?training_sessions WHERE user_id = v_user_id( AND club_team_id IS NULL)?;/);
     expect(body).toMatch(/v_user_id := auth\.uid\(\);/);
   });
 

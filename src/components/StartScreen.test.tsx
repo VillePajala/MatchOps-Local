@@ -62,6 +62,12 @@ jest.mock('@/club/ClubJoinEntry', () => ({
   __esModule: true,
   default: ({ children }: { children: (open: () => void) => React.ReactNode }) => <>{children(mockOpenClubJoin)}</>,
 }));
+// Club layer part 5: the entry renders its row only for a coach of a club team (own tests).
+const mockOpenClubLink = jest.fn();
+jest.mock('@/club/ClubLinkTeamEntry', () => ({
+  __esModule: true,
+  default: ({ children }: { children: (open: () => void) => React.ReactNode }) => <>{children(mockOpenClubLink)}</>,
+}));
 jest.mock('@/utils/playtimePlanner/planLinks', () => ({ getPlanLink: jest.fn().mockResolvedValue(null) }));
 // The day-report prompts read plans, links and games; they have their own
 // suites (useDayReportPrompt / dayReportPrompts / dayReportEntryPoints).
@@ -805,6 +811,7 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     expect(screen.queryByTestId('club-fixtures-mock')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
     expect(screen.queryByTestId('club-join-row')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('club-link-row')).not.toBeInTheDocument();
     unmount();
 
     mockHasFeature.mockImplementation((feature: string) => feature === CLUB_LAYER_FEATURE);
@@ -816,6 +823,9 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
       fireEvent.click(screen.getByTestId('club-join-row'));
       expect(mockOpenClubJoin).toHaveBeenCalledTimes(1);
+      // Part 5: "Link your own team to the club team".
+      fireEvent.click(screen.getByTestId('club-link-row'));
+      expect(mockOpenClubLink).toHaveBeenCalledTimes(1);
     } finally {
       mockHasFeature.mockImplementation(() => false);
     }

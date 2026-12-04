@@ -10,6 +10,12 @@
     {
       "date": "2026-12-05",
       "internal": true,
+      "en": ["Groundwork for linking your own team to a club team, switched on only for test accounts; nothing changes for you."],
+      "fi": ["Pohjatyötä oman joukkueen liittämiseen seuran joukkueeseen, käytössä vain testitileillä; sinulle ei muutu mitään."]
+    },
+    {
+      "date": "2026-12-05",
+      "internal": true,
       "en": ["Groundwork for training planning (warm-up block, starter drills); nothing changes in the app."],
       "fi": ["Pohjatyötä harjoitusten suunnitteluun (lämmittelyosio, perusharjoitteet); sovelluksessa ei muutu mitään."]
     },

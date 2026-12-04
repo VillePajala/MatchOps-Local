@@ -241,7 +241,8 @@ export type ClubEventKind =
   | 'coach_invited' | 'invitation_accepted' | 'invitation_declined' | 'invitation_cancelled' | 'invitation_expired'
   | 'coach_added' | 'coach_removed' | 'coach_left'
   | 'request_made' | 'request_approved' | 'request_rejected' | 'request_withdrawn'
-  | 'sync_run';
+  | 'sync_run'
+  | 'team_linked';
 
 export interface ClubEvent {
   id: string;
@@ -263,5 +264,14 @@ export interface ClubEvent {
     fixturesChanged: number;
     playersChanged: number;
     mock: boolean;
+  } | null;
+  /** team_linked only (077): a coach linked an own team; numbers and the mode only. */
+  link: {
+    mode: 'forward' | 'history';
+    players: number;
+    games: number;
+    plans: number;
+    sessions: number;
+    fixtureLinks: number;
   } | null;
 }
