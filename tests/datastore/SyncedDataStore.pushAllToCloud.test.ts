@@ -12,6 +12,7 @@
  */
 
 import { SyncedDataStore } from '@/datastore/SyncedDataStore';
+import { TestFixtures } from '../fixtures';
 import type { DataStore } from '@/interfaces/DataStore';
 import type { Player, Team, Season, Tournament, PlayerStatAdjustment } from '@/types';
 import type { AppState, SavedGamesCollection } from '@/types/game';
@@ -131,6 +132,9 @@ describe('SyncedDataStore.pushAllToCloud', () => {
       getPlaytimePlanLinks: jest.fn().mockResolvedValue({}),
       getAllPlaytimeGameSubs: jest.fn().mockResolvedValue({}),
       getAllGameThemes: jest.fn().mockResolvedValue({}),
+      // Training planner (step 10c): empty by default.
+      getDrills: jest.fn().mockResolvedValue([]),
+      getTrainingSessions: jest.fn().mockResolvedValue([]),
     } as unknown as jest.Mocked<DataStore>;
 
     // Create mock remote store (all operations succeed by default)
@@ -395,6 +399,25 @@ describe('SyncedDataStore.pushAllToCloud', () => {
       expect(mockRemoteStore.setGameThemes).toHaveBeenCalledWith('game_1', themes);
       expect(result.gameThemes).toBe(1);
       expect(result.failures.gameThemes).toEqual([]);
+    });
+
+    it('pushes the training planner drills and sessions, tracking a failed one', async () => {
+      const drill = TestFixtures.training.drill();
+      const session = TestFixtures.training.session();
+      (mockLocalStore.getDrills as jest.Mock).mockResolvedValue([drill]);
+      (mockLocalStore.getTrainingSessions as jest.Mock).mockResolvedValue([session]);
+      const remote = mockRemoteStore as unknown as { saveDrill: jest.Mock; saveTrainingSession: jest.Mock };
+      remote.saveDrill = jest.fn().mockResolvedValue(drill);
+      remote.saveTrainingSession = jest.fn().mockRejectedValue(new Error('Validation failed'));
+
+      syncedDataStore = createSyncedDataStore();
+      const result = await syncedDataStore.pushAllToCloud();
+
+      expect(remote.saveDrill).toHaveBeenCalledWith(drill);
+      expect(result.drills).toBe(1);
+      expect(result.failures.drills).toEqual([]);
+      expect(result.trainingSessions).toBe(0);
+      expect(result.failures.trainingSessions).toEqual([session.id]);
     });
 
     it('should skip warmup plan push when null', async () => {
