@@ -7,6 +7,7 @@ import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { isPlausibleEmail, type ClubActionError, type ClubActionResult } from '@/club/clubActions';
 import { clubActionErrorText } from '@/club/clubActionText';
+import type { TasoOfficialSuggestion } from '@/types/club';
 
 /**
  * The bottom sheets over "Seuran hallinta" (club-layer-plan.md 3.2 / 3.4):
@@ -51,10 +52,17 @@ function useMounted() {
 
 export function InviteCoachSheet({
   teamName,
+  suggestions = [],
   onInvite,
   onClose,
 }: {
   teamName: string;
+  /**
+   * Taso's officials of the team (names + roles only, part 4): tapping one
+   * fills the name. Only a suggestion - the club user always types or
+   * confirms the email (plan 3.2, Q8).
+   */
+  suggestions?: TasoOfficialSuggestion[];
   onInvite: (email: string, name: string | null) => Promise<ClubActionResult>;
   onClose: () => void;
 }) {
@@ -151,6 +159,28 @@ export function InviteCoachSheet({
               data-testid="club-invite-name"
             />
           </label>
+          {suggestions.length > 0 && (
+            <div className="mt-2.5" data-testid="club-invite-suggestions">
+              <p className="mb-1.5 text-[13px] text-ink-3">{t('clubAdmin.invite.suggestions', 'In Taso for this team:')}</p>
+              <div className="flex flex-wrap gap-2">
+                {suggestions.map((o) => (
+                  <button
+                    key={`${o.name}|${o.role ?? ''}`}
+                    type="button"
+                    onClick={() => setName(o.name)}
+                    aria-pressed={name.trim() === o.name}
+                    className={`min-h-11 rounded-full border px-3.5 py-1.5 text-left text-[14px] leading-tight ${
+                      name.trim() === o.name ? 'border-action/60 bg-action/15 text-ink' : 'border-white/[0.1] text-ink-2'
+                    } ${FOCUS}`}
+                    data-testid="club-invite-suggestion"
+                  >
+                    <span className="font-semibold">{o.name}</span>
+                    {o.role && <span className="block text-[12px] text-ink-3">{o.role}</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <p className="mt-3 text-[13px] leading-snug text-ink-3">
             {t(
               'clubAdmin.invite.hint',

@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import type { ClubActionError } from '@/club/clubActions';
+import type { ClubTasoError } from '@/club/clubTaso';
 
 /** The message for a refused club action. Plain, never server detail. */
 export function clubActionErrorText(error: ClubActionError, t: TFunction): string {
@@ -40,4 +41,38 @@ export function clubPrivacyText(t: TFunction): string {
     'clubActions.privacy',
     "The team's data belongs to the club. The club user and the team's other coaches see everything you record for the team. If you leave or are removed, you lose access and the data stays with the team. Keep personal notes outside the app.",
   );
+}
+
+/** The message for a refused Taso key / sync action (part 4). Plain, never server detail. */
+export function clubTasoErrorText(error: ClubTasoError, t: TFunction): string {
+  switch (error) {
+    case 'paused':
+      return t('clubActions.errors.paused', 'The club is paused. Nothing can be changed until it is active again.');
+    case 'not_linked':
+      return t('clubTaso.errors.notLinked', "The club's Taso club id is not set yet.");
+    case 'invalid_key':
+      return t('clubTaso.errors.invalidKey', 'That does not look like a Taso key. Copy the whole key from Taso.');
+    case 'wrong_club':
+      return t('clubTaso.errors.wrongClub', "The key belongs to another club in Taso. Use your own club's key.");
+    case 'not_configured':
+      return t('clubTaso.errors.notConfigured', 'The Taso key has not been added.');
+    case 'busy':
+      return t('clubTaso.errors.busy', 'A fetch is already running. Try again in a moment.');
+    case 'too_soon':
+      return t('clubTaso.errors.tooSoon', 'Fetched a moment ago. You can fetch again after 10 minutes.');
+    case 'no_taso_team':
+      return t('clubTaso.errors.noTasoTeam', 'This team is not linked to a Taso team.');
+    case 'taso_rejected_key':
+      return t('clubTaso.errors.rejectedKey', 'Taso did not accept the key. Check it in Taso and try again.');
+    case 'taso_unavailable':
+      return t('clubTaso.errors.unavailable', 'Taso did not answer. Try again later.');
+    case 'rate_limited':
+      return t('clubActions.errors.rateLimited', 'Too many attempts. Try again later.');
+    case 'offline':
+      return t('clubActions.errors.offline', 'A network connection is needed.');
+    case 'not_found':
+      return t('clubActions.errors.notFound', 'Not found. It may have been removed.');
+    default:
+      return t('clubActions.errors.failed', 'Something went wrong. Try again.');
+  }
 }

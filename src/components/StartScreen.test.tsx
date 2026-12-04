@@ -56,6 +56,7 @@ jest.mock('@/club/useClubAccess', () => ({
 // Club layer part 3: own tests in src/club/__tests__; here only where they render.
 const mockOpenClubJoin = jest.fn();
 jest.mock('@/club/ClubInvitationsCard', () => ({ __esModule: true, default: () => <div data-testid="club-invitations-mock" /> }));
+jest.mock('@/club/ClubFixturesCard', () => ({ __esModule: true, default: () => <div data-testid="club-fixtures-mock" /> }));
 jest.mock('@/club/ClubJoinEntry', () => ({
   __esModule: true,
   default: ({ children }: { children: (open: () => void) => React.ReactNode }) => <>{children(mockOpenClubJoin)}</>,
@@ -795,11 +796,12 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     }
   });
 
-  /** Club layer part 3: invitations on Home and "Join a club team" in the Club tab, flag only. */
+  /** Club layer parts 3-4: invitations and club fixtures on Home, "Join a club team" in the Club tab, flag only. */
   it('Club layer: invitations show on Home and the Club tab offers "Join a club team", only with the flag', () => {
     mockHasFeature.mockImplementation(() => false);
     const { unmount } = render(<StartScreen {...shellProps()} />);
     expect(screen.queryByTestId('club-invitations-mock')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('club-fixtures-mock')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
     expect(screen.queryByTestId('club-join-row')).not.toBeInTheDocument();
     unmount();
@@ -808,6 +810,8 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     try {
       render(<StartScreen {...shellProps()} />);
       expect(screen.getByTestId('club-invitations-mock')).toBeInTheDocument();
+      // Part 4: the coach's club fixtures on the Games tab.
+      expect(screen.getByTestId('club-fixtures-mock')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
       fireEvent.click(screen.getByTestId('club-join-row'));
       expect(mockOpenClubJoin).toHaveBeenCalledTimes(1);

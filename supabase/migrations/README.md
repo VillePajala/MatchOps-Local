@@ -36,7 +36,10 @@ replaced to delete both). 072 is the club layer part 2 (`072_club_coaches.sql`, 
 073 the drill player count and focus tags (`073_drill_players_and_focus_tags.sql`, additive
 columns on `drills`; staging only, goes to prod together with 071). 074 is the club layer
 part 3 (`074_club_invitations_requests.sql`: invitations, access requests, removal RPCs;
-staging only). Next free number: 075.
+staging only). 075 is the club layer part 4 (`075_club_taso_sync.sql`: the club's Taso key in
+Vault, `club_fixtures`, `club_team_players`, `club_team_obstacles`, `club_sync_runs`, the
+service-role sync RPCs, `get_club_taso_status`, `games.taso_match_id`; staging only; used by the
+`club-sync` Edge Function). Next free number: 076.
 
 ## Deployment Order
 

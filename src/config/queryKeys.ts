@@ -38,6 +38,10 @@ export const queryKeys = {
   myTeamAccessRequests: ['myTeamAccessRequests'] as const,
   joinClubSearch: ['joinClubSearch'] as const,
   joinClubTeams: ['joinClubTeams'] as const,
+  // Club layer part 4 (migration 075): Taso connection, fixtures, officials suggestion
+  clubTasoStatus: ['clubTasoStatus'] as const,
+  clubFixtures: ['clubFixtures'] as const,
+  clubOfficials: ['clubOfficials'] as const,
 
   // Example for a detail query if needed later:
   // gameById: (gameId: string) => ['games', 'detail', gameId] as const,

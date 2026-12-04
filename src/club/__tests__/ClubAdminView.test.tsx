@@ -42,6 +42,19 @@ jest.mock('@/club/useClubInvitations', () => ({
   useClubActions: () => mockActions,
 }));
 
+// Part 4: the Taso section and the officials suggestion (own tests in ClubTasoSection.test.tsx).
+let mockOfficials: { name: string; role: string | null }[] = [];
+const mockUseClubOfficials = jest.fn((_clubTeamId: string | null) => mockOfficials);
+jest.mock('@/club/useClubTaso', () => ({
+  useClubTasoStatus: () => ({
+    status: { role: 'admin', connected: false, state: null, lastOkAt: null, setAt: null, setBy: null, linked: true, lastRun: null, fixtures: 0, players: 0 },
+    load: 'ready',
+    refetch: jest.fn(),
+  }),
+  useClubTasoActions: () => ({ setKey: jest.fn(), removeKey: jest.fn(), syncNow: jest.fn() }),
+  useClubOfficials: (id: string | null) => mockUseClubOfficials(id),
+}));
+
 const clubRows = (status: 'active' | 'suspended'): ClubAccess => ({
   clubs: [{ id: 'club_1', name: 'Esimerkkiseura FC', tasoClubId: null, status, theme: null }],
   clubTeams: [
@@ -64,6 +77,7 @@ const ready = (status: 'active' | 'suspended' = 'active'): UseClubAccessResult =
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockOfficials = [];
   mockPending = { items: [], status: 'ready', refetch: jest.fn() };
   for (const fn of Object.values(mockActions)) fn.mockResolvedValue({ ok: true });
   mockAccess = ready();
@@ -126,6 +140,39 @@ describe('ClubAdminView', () => {
       fireEvent.click(screen.getByTestId('club-invite-done'));
     });
     expect(screen.queryByTestId('club-invite-sheet')).not.toBeInTheDocument();
+  });
+
+  /**
+   * Part 4 (plan 3.2, Q8): Taso's officials of a linked team are offered as a
+   * name suggestion only; the email is always typed by the club user.
+   */
+  it('suggests Taso officials by name for a linked team, and only for one', async () => {
+    mockAccess = {
+      ...ready(),
+      access: { ...clubRows('active'), clubTeams: clubRows('active').clubTeams.map((t) => (t.id === 't1' ? { ...t, tasoTeamId: '880015' } : t)) },
+    };
+    mockOfficials = [{ name: 'Aino Valmentaja', role: 'Vastuuvalmentaja' }];
+    render(<ClubAdminView clubId="club_1" onClose={jest.fn()} />);
+    expect(mockUseClubOfficials).toHaveBeenLastCalledWith(null);
+    await act(async () => {
+      fireEvent.click(screen.getAllByTestId('club-admin-invite')[0]);
+    });
+    expect(mockUseClubOfficials).toHaveBeenLastCalledWith('t1');
+    const suggestion = screen.getByTestId('club-invite-suggestion');
+    expect(suggestion).toHaveTextContent('Vastuuvalmentaja');
+    fireEvent.click(suggestion);
+    expect(screen.getByTestId('club-invite-name')).toHaveValue('Aino Valmentaja');
+    expect(screen.getByTestId('club-invite-email')).toHaveValue('');
+    expect(suggestion).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('offers no suggestion for a team without a Taso link', async () => {
+    render(<ClubAdminView clubId="club_1" onClose={jest.fn()} />);
+    await act(async () => {
+      fireEvent.click(screen.getAllByTestId('club-admin-invite')[0]);
+    });
+    expect(mockUseClubOfficials).toHaveBeenLastCalledWith(null);
+    expect(screen.queryByTestId('club-invite-suggestions')).not.toBeInTheDocument();
   });
 
   /** @edge-case a refused invite keeps the sheet open with a plain reason. */

@@ -53,6 +53,7 @@ import { CLUB_LAYER_FEATURE } from '@/club/feature';
 import ClubAdminEntry from '@/club/ClubAdminEntry';
 import ClubJoinEntry from '@/club/ClubJoinEntry';
 import ClubInvitationsCard from '@/club/ClubInvitationsCard';
+import ClubFixturesCard from '@/club/ClubFixturesCard';
 import { useAdminClubs } from '@/club/useClubAccess';
 import TrainingHomePanel from '@/training/TrainingHomePanel';
 import { lazyModal } from '@/components/lazyModal';
@@ -427,6 +428,9 @@ const StartScreen: React.FC<StartScreenProps> = ({
   // layout: there a two-tab bar (Pelit · Seura) is added; Pelit is the basic
   // body as before. Ordinary coaches' basic layout is unchanged (no tab bar).
   const basicClubTabs = isBasic && clubLayerOn && isClubUser;
+  // Club layer part 4: the coach's club team fixtures from Taso, on the games
+  // view of both layouts (renders nothing without a coached club team).
+  const clubFixtures = clubLayerOn ? <ClubFixturesCard onOpenGame={onOpenGameById} locale={language} /> : null;
   const shownTab: HomeTabId = isBasic ? (basicClubTabs && activeTab === 'team' ? 'team' : 'games') : activeTab;
   const showBasicBody = isBasic && shownTab !== 'team';
   // Which way the last SWIPE moved, for the content's slide-in (null after a
@@ -609,7 +613,14 @@ const StartScreen: React.FC<StartScreenProps> = ({
               onAddPlayers={onAddPlayers}
               onViewStats={onViewStatsTab ? () => onViewStatsTab('overall') : onViewStats}
               onSwitchToFull={onSwitchToFullLayout}
-              dayReportPrompt={dayReportRow}
+              dayReportPrompt={
+                dayReportRow || clubFixtures ? (
+                  <>
+                    {dayReportRow}
+                    {clubFixtures}
+                  </>
+                ) : null
+              }
               locale={language}
               t={t}
             />
@@ -959,6 +970,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
               ) : null}
               {/* A finished plan day whose report is not written yet. */}
               {dayReportRow}
+              {clubFixtures}
               {/* New Game is the hero when there's nothing to resume (the new
                   coach adds players inside this flow); otherwise it steps back
                   to the outline style - paired with Saved games in dashboard

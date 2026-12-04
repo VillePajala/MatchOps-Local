@@ -4329,6 +4329,42 @@ describe('SupabaseDataStore', () => {
         expect(transformGameToTables('g1', { ...base, captainId: 'p7' }, 'u1').game.captain_id).toBe('p7');
       });
 
+      /**
+       * Club layer (070 / 075): a team's club team link is sent only when set -
+       * production has no club_team_id column yet, and a personal team must
+       * never send one - and reads back as absent (not '') for a personal team.
+       */
+      it('sends club_team_id only when set, and reads it back', () => {
+        const toDb = getPrivateMethod('transformTeamToDb');
+        const fromDb = getPrivateMethod('transformTeamFromDb');
+        const t = { id: 'team_1', name: 'P2015', createdAt: '2026-12-04T10:00:00Z', updatedAt: '2026-12-04T10:00:00Z' };
+        expect('club_team_id' in toDb(t, 'u1')).toBe(false);
+        expect(toDb({ ...t, clubTeamId: 'ct1' }, 'u1').club_team_id).toBe('ct1');
+        const row = { id: 'team_1', user_id: 'u1', name: 'P2015', created_at: t.createdAt, updated_at: t.updatedAt };
+        expect(fromDb({ ...row, club_team_id: 'ct1' }).clubTeamId).toBe('ct1');
+        expect('clubTeamId' in fromDb({ ...row, club_team_id: null })).toBe(false);
+        expect('clubTeamId' in fromDb(row)).toBe(false);
+      });
+
+      /**
+       * Club fixture link (migration 075): the game's Taso match. Rule 1 - empty
+       * or absent is NULL (a game not from Taso).
+       */
+      it('writes taso_match_id, with empty and absent both becoming NULL', () => {
+        const transformGameToTables = getPrivateMethod('transformGameToTables');
+        const base = {
+          teamName: 'T', opponentName: 'O', gameDate: '2024-01-15', homeOrAway: 'home' as const,
+          numberOfPeriods: 2 as const, periodDurationMinutes: 10, currentPeriod: 1, gameStatus: 'notStarted' as const,
+          homeScore: 0, awayScore: 0, gameNotes: '', showPlayerNames: true,
+          seasonId: '', tournamentId: '', teamId: '',
+          playersOnField: [], availablePlayers: [], selectedPlayerIds: [], gameEvents: [], opponents: [], drawings: [],
+          tacticalDiscs: [], tacticalDrawings: [], tacticalBallPosition: null,
+        };
+        expect(transformGameToTables('g1', base, 'u1').game.taso_match_id).toBeNull();
+        expect(transformGameToTables('g1', { ...base, tasoMatchId: '' }, 'u1').game.taso_match_id).toBeNull();
+        expect(transformGameToTables('g1', { ...base, tasoMatchId: '3000103' }, 'u1').game.taso_match_id).toBe('3000103');
+      });
+
       it('writes assessment ratings as an id-keyed slider_values map (no legacy column writes)', () => {
         const transformGameToTables = getPrivateMethod('transformGameToTables');
         const game = {
@@ -4920,6 +4956,21 @@ describe('SupabaseDataStore', () => {
         // produce an empty-string id that no player will ever match.
         expect(transformTablesToGame({ game: { ...row, captain_id: null }, ...rest }).captainId).toBeUndefined();
         expect(transformTablesToGame({ game: row, ...rest }).captainId).toBeUndefined();
+      });
+
+      it('reads taso_match_id back; NULL and legacy rows have no Taso link', () => {
+        const transformTablesToGame = getPrivateMethod('transformTablesToGame');
+        const row = {
+          id: 'game_123', user_id: 'user_123', season_id: null, tournament_id: null,
+          team_name: 'T', opponent_name: 'O', game_date: '2024-01-15', home_or_away: 'home',
+          number_of_periods: 2, period_duration_minutes: 10, current_period: 1, game_status: 'notStarted',
+          is_played: true, home_score: 0, away_score: 0, game_notes: '', show_player_names: true,
+          created_at: '2024-01-15T10:00:00Z', updated_at: '2024-01-15T10:00:00Z',
+        };
+        const rest = { players: [], events: [], assessments: [], tacticalData: null };
+        expect(transformTablesToGame({ game: { ...row, taso_match_id: '3000103' }, ...rest }).tasoMatchId).toBe('3000103');
+        expect(transformTablesToGame({ game: { ...row, taso_match_id: null }, ...rest }).tasoMatchId).toBeUndefined();
+        expect(transformTablesToGame({ game: row, ...rest }).tasoMatchId).toBeUndefined();
       });
 
       // Minimal valid game row reused by the assessment reverse-transform tests.

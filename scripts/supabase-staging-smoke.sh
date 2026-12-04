@@ -37,6 +37,16 @@
 #      pending request, reject -> 7-day wait, withdraw, approve; remove a coach (0 rows
 #      after); neither table writable directly; a paused club refuses every write but
 #      keeps the pending list readable.
+#  13. club Taso key + sync (075 + the club-sync Edge Function in MOCK mode; skipped
+#      until applied): only the club user may store a key; a key of another club and a
+#      malformed key are refused; the key is never readable; the sync writes the teams
+#      in use only (league + tournament fixtures, roster, obstacles) and adds new Taso
+#      teams switched off; a second "Hae nyt" within 10 minutes is refused; a rerun
+#      changes nothing; coach A reads its team's fixtures and 0 rows of team 2, the club
+#      user both, an outsider none; nothing of the club tables or the service functions
+#      is writable / callable by clients; officials are names + roles only; a paused
+#      club refuses the sync; removing the key deletes the Vault secret and keeps the
+#      data; a removed coach reads 0 fixtures.
 # Test users are deleted at the end (Management API, the Supabase CLI's token).
 #
 # STAGING ONLY: the target is fixed to the staging project (no override). Usage:
@@ -450,6 +460,94 @@ else
   expect "paused club: the pending list stays readable" "$(rpc get_club_pending "$JWT_IA" "{\"p_club_id\":\"$IC\"}" | jq -r 'length')" "1"
   code=$(rest POST rpc/club_invite_coach "$ANON" "{\"p_club_team_id\":\"$IA\",\"p_email\":\"a@example.com\"}" | cut -d' ' -f1)
   case "$code" in 401|403|404) ok "anon cannot call club_invite_coach ($code)";; *) bad "anon cannot call club_invite_coach" "$code";; esac
+fi
+
+echo "13. club Taso key + sync (075, club-sync in mock mode)"
+if [ "$(sql "select to_regclass('public.club_fixtures') is not null as t" | jq -r '.[0].t')" != "true" ]; then
+  echo "  skip migration 075 is not applied to staging"
+else
+  read -r JWT_SA UID_SA <<<"$(signup)"; [ "$UID_SA" != "null" ] && USERS+=("$UID_SA")   # club user
+  read -r JWT_S1 UID_S1 <<<"$(signup)"; [ "$UID_S1" != "null" ] && USERS+=("$UID_S1")   # coach of team 1 (flag)
+  read -r JWT_S2 UID_S2 <<<"$(signup)"; [ "$UID_S2" != "null" ] && USERS+=("$UID_S2")   # coach of team 2 (no flag)
+  TCID="77$(od -An -N4 -tu4 /dev/urandom | tr -d ' ' | cut -c1-8)"   # this run's fictional Taso club id
+  SC=$(sql "insert into public.clubs (name, status, taso_club_id) values ('$SMOKE_CLUB-sync', 'active', '$TCID') returning id" | jq -r '.[0].id')
+  ids=$(sql "insert into public.club_teams (club_id, name, taso_team_id, enabled) values ('$SC', 'S1', '880015', true), ('$SC', 'S2', '880014', true), ('$SC', 'S3', '880017', false) returning id, name" | jq -r 'sort_by(.name) | map(.id) | join(" ")')
+  read -r S1 S2 S3 <<<"$ids"
+  sql "insert into public.club_members (club_id, user_id) values ('$SC', '$UID_SA');
+       insert into public.team_access (club_team_id, user_id, source) values ('$S1', '$UID_S1', 'operator'), ('$S2', '$UID_S2', 'operator');
+       insert into public.account_features (user_id, feature, enabled) values ('$UID_SA', 'club_layer', true), ('$UID_S1', 'club_layer', true), ('$UID_B', 'club_layer', true);" >/dev/null
+  fn() {  # jwt body -> "<http code> <body>"
+    local code
+    code=$(curl -s --http1.1 -o "$BODY_FILE" -w "%{http_code}" -X POST "$URL/functions/v1/club-sync" \
+      -H "apikey: $ANON" -H "Authorization: Bearer $1" -H "Content-Type: application/json" -d "$2")
+    echo "$code $(tr -d '\n' < "$BODY_FILE")"
+  }
+  fa() { fn "$@" | cut -d' ' -f2- | jq -r 'if .ok == true then "ok" elif .error then .error else tostring end'; }
+  status_of() { rest POST rpc/get_club_taso_status "$1" "{\"p_club_id\":\"$SC\"}" | cut -d' ' -f2-; }
+
+  expect "status before a key: not connected" "$(status_of "$JWT_SA" | jq -r '"\(.role)/\(.connected)/\(.linked)"')" "admin/false/true"
+  expect "an outsider gets no status" "$(status_of "$JWT_B")" "null"
+  expect "an outsider (flag on) cannot store a key" "$(fa "$JWT_B" "{\"action\":\"set_key\",\"club_id\":\"$SC\",\"key\":\"mock:$TCID\"}")" "not_found"
+  expect "a coach cannot store a key" "$(fa "$JWT_S1" "{\"action\":\"set_key\",\"club_id\":\"$SC\",\"key\":\"mock:$TCID\"}")" "not_found"
+  expect "no club_layer flag -> 403" "$(fn "$JWT_S2" "{\"action\":\"sync\",\"club_id\":\"$SC\"}" | cut -d' ' -f1)" "403"
+  expect "no JWT -> 401" "$(fn "$ANON" "{\"action\":\"sync\",\"club_id\":\"$SC\"}" | cut -d' ' -f1)" "401"
+  expect "sync without a key -> not_configured" "$(fa "$JWT_SA" "{\"action\":\"sync\",\"club_id\":\"$SC\"}")" "not_configured"
+  expect "a key with spaces is refused" "$(fa "$JWT_SA" "{\"action\":\"set_key\",\"club_id\":\"$SC\",\"key\":\"not a key\"}")" "invalid_key"
+  expect "another club's key is refused (getClub club_id differs)" "$(fa "$JWT_SA" "{\"action\":\"set_key\",\"club_id\":\"$SC\",\"key\":\"mock:1\"}")" "wrong_club"
+  expect "nothing stored after the refusals" "$(sql "select count(*) as n from public.club_taso_keys where club_id='$SC'" | jq -r '.[0].n')" "0"
+  r=$(fn "$JWT_SA" "{\"action\":\"set_key\",\"club_id\":\"$SC\",\"key\":\"mock:$TCID\"}" | cut -d' ' -f2-)
+  expect "the club user stores the club's key (mock mode)" "$(echo "$r" | jq -r '"\(.ok)/\(.mock)"')" "true/true"
+  case "$r" in *"mock:$TCID"*) bad "the answer never carries the key" "$r";; *) ok "the answer never carries the key";; esac
+  expect "the key is in Vault, referenced by id" "$(sql "select count(*) as n from vault.secrets where name = 'club_taso_key_$SC'" | jq -r '.[0].n')" "1"
+  body=$(rest GET "club_taso_keys?select=*" "$JWT_SA" | cut -d' ' -f2-)
+  case "$body" in *"permission denied"*) ok "club_taso_keys is closed to the club user";; *) bad "club_taso_keys is closed to the club user" "$body";; esac
+  for f in club_taso_get_key club_taso_set_key club_sync_apply_team club_sync_begin club_sync_upsert_teams; do
+    row=$(sql "select bool_or(has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')) as x from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname = '$f'")
+    expect "$f is service-role only" "$(echo "$row" | jq -r '.[0].x')" "false"
+  done
+  expect "status: connected, set by the club user (email)" "$(status_of "$JWT_SA" | jq -r '"\(.connected)/\(.state)/\(.set_by | test("@"))"')" "true/ok/true"
+  expect "a coach sees the state only" "$(status_of "$JWT_S1" | jq -c '{role, connected, state, set_by}')" '{"role":"coach","connected":true,"state":"ok","set_by":null}'
+
+  r=$(fn "$JWT_SA" "{\"action\":\"sync\",\"club_id\":\"$SC\"}" | cut -d' ' -f2-)
+  expect "Hae nyt: the sync runs on the 2 teams in use" "$(echo "$r" | jq -r '"\(.ok)/\(.outcome)/\(.teams)/\(.mock)/\(.fixtures_changed > 10)/\(.players_changed > 10)"')" "true/ok/2/true/true/true"
+  expect "a second Hae nyt within 10 minutes is refused" "$(fa "$JWT_SA" "{\"action\":\"sync\",\"club_id\":\"$SC\"}")" "too_soon"
+  expect "the team not in use got nothing" "$(sql "select count(*) as n from public.club_fixtures where club_team_id='$S3'" | jq -r '.[0].n')" "0"
+  expect "new Taso teams arrive switched off (T2016)" "$(sql "select string_agg(name || '/' || enabled, ',' order by name) as r from public.club_teams where club_id='$SC' and id not in ('$S1','$S2','$S3')" | jq -r '.[0].r')" "T2016/false"
+  expect "team 1 has its 3 tournament games and its league games" "$(sql "select count(*) filter (where competition_type='tournament') || '/' || (count(*) filter (where competition_type='league') > 5) as r from public.club_fixtures where club_team_id='$S1'" | jq -r '.[0].r')" "3/true"
+  expect "the roster holds name + shirt number only" "$(sql "select string_agg(column_name, ',' order by ordinal_position) as c from information_schema.columns where table_schema='public' and table_name='club_team_players'" | jq -r '.[0].c')" "club_team_id,taso_player_id,first_name,last_name,shirt_number,content_hash,updated_at,removed_at"
+  expect "removed Taso players and noise are not stored" "$(sql "select count(*) as n from public.club_team_players p join public.club_teams t on t.id = p.club_team_id where t.club_id='$SC' and (p.first_name in ('Poistettu', 'Vieras') or p.last_name like 'Toimihenkil%')" | jq -r '.[0].n')" "0"
+  expect "the team's obstacle dates are stored" "$(sql "select count(*) as n from public.club_team_obstacles where club_team_id='$S1'" | jq -r '.[0].n')" "1"
+  expect "sync status shows the run" "$(status_of "$JWT_SA" | jq -r '"\(.last_run.outcome)/\(.last_run.mock)/\(.fixtures > 10)"')" "ok/true/true"
+
+  n1=$(rest GET "club_fixtures?select=taso_match_id&club_team_id=eq.$S1" "$JWT_S1" | cut -d' ' -f2- | jq -r 'length')
+  [ "$n1" -gt 5 ] 2>/dev/null && ok "coach A reads its team's fixtures ($n1)" || bad "coach A reads its team's fixtures" "$n1"
+  expect "coach A gets 0 rows of team 2 by direct query" "$(rest GET "club_fixtures?select=taso_match_id&club_team_id=eq.$S2" "$JWT_S1" | cut -d' ' -f2-)$(rest GET "club_team_players?select=taso_player_id&club_team_id=eq.$S2" "$JWT_S1" | cut -d' ' -f2-)" "[][]"
+  expect "the club user reads both teams' fixtures" "$(rest GET "club_fixtures?select=club_team_id" "$JWT_SA" | cut -d' ' -f2- | jq -r 'map(.club_team_id) | unique | length')" "2"
+  expect "an outsider reads no fixtures, players, obstacles or runs" "$(for t in club_fixtures club_team_players club_team_obstacles club_sync_runs; do rest GET "$t?select=*" "$JWT_B" | cut -d' ' -f2-; done | tr -d '\n')" "[][][][]"
+  expect "anon reads no fixtures" "$(rest GET "club_fixtures?select=taso_match_id" "$ANON" | cut -d' ' -f2- | jq -r 'if type == "array" then "rows" else "denied" end')" "denied"
+  code=$(rest POST club_fixtures "$JWT_SA" "{\"club_team_id\":\"$S1\",\"taso_match_id\":\"1\",\"date\":\"2026-01-01\",\"status\":\"fixture\",\"is_home\":true,\"opponent_name\":\"X\",\"content_hash\":\"x\"}" | cut -d' ' -f1)
+  case "$code" in 401|403) ok "club_fixtures not writable by clients ($code)";; *) bad "club_fixtures not writable by clients" "$code";; esac
+  rest DELETE "club_fixtures?club_team_id=eq.$S1" "$JWT_SA" >/dev/null
+  expect "... nor deletable" "$(sql "select count(*) > 5 as x from public.club_fixtures where club_team_id='$S1'" | jq -r '.[0].x')" "true"
+
+  sql "update public.club_sync_runs set started_at = started_at - interval '11 minutes' where club_id='$SC'" >/dev/null
+  expect "a rerun with unchanged data changes nothing" "$(fn "$JWT_SA" "{\"action\":\"sync\",\"club_id\":\"$SC\"}" | cut -d' ' -f2- | jq -r '"\(.outcome)/\(.fixtures_changed)/\(.players_changed)"')" "ok/0/0"
+
+  r=$(fn "$JWT_SA" "{\"action\":\"officials\",\"club_team_id\":\"$S1\"}" | cut -d' ' -f2-)
+  expect "officials: names and roles only" "$(echo "$r" | jq -r '"\(.ok)/\(.officials | length > 0)/\(.officials | map(keys) | flatten | unique | join(","))"')" "true/true/name,role"
+  case "$r" in *"@"*|*"+358"*) bad "officials carry no contact details" "$r";; *) ok "officials carry no contact details";; esac
+  expect "a coach cannot ask for the officials" "$(fa "$JWT_S1" "{\"action\":\"officials\",\"club_team_id\":\"$S1\"}")" "not_found"
+
+  sql "update public.clubs set status='suspended' where id='$SC'" >/dev/null
+  expect "a paused club refuses the sync" "$(fa "$JWT_SA" "{\"action\":\"sync\",\"club_id\":\"$SC\"}")" "paused"
+  expect "... and a paused club's fixtures stay readable to its coach" "$(rest GET "club_fixtures?select=taso_match_id&club_team_id=eq.$S1" "$JWT_S1" | cut -d' ' -f2- | jq -r 'length > 5')" "true"
+  sql "update public.clubs set status='active' where id='$SC'" >/dev/null
+
+  expect "the club user removes the key" "$(fa "$JWT_SA" "{\"action\":\"remove_key\",\"club_id\":\"$SC\"}")" "ok"
+  expect "... the Vault secret goes with it, the data stays" "$(sql "select (select count(*) from vault.secrets where name = 'club_taso_key_$SC') || '/' || (select count(*) > 5 from public.club_fixtures where club_team_id='$S1') as r" | jq -r '.[0].r')" "0/true"
+  expect "status: not connected again" "$(status_of "$JWT_SA" | jq -r '.connected')" "false"
+  sql "delete from public.team_access where club_team_id='$S1' and user_id='$UID_S1'" >/dev/null
+  expect "a removed coach reads 0 fixtures" "$(rest GET "club_fixtures?select=taso_match_id" "$JWT_S1" | cut -d' ' -f2-)" "[]"
 fi
 
 echo

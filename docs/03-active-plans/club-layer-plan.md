@@ -20,12 +20,27 @@ asks to join one of its teams in use. All writes are definer RPCs; a paused club
 Not yet: the emailed link and notification emails (need a Resend key as a function secret), Home
 notices (`club_notices`), the audit log, enabling teams, a coach leaving a team, and the Seurani
 card.
+Part 4 (075, Edge Function `club-sync`, **mock data only**: staging runs it with `TASO_MOCK=1`, real
+Taso is never called): the club user saves the club's Taso key in Seuran hallinta (checked against
+Taso's `getClub` club id, stored in Vault per club, never returned), sees who saved it and the last
+sync, and presses "Hae nyt" (one run per club per 10 minutes; the daily schedule is shown as coming,
+pg_cron is not set up). One run per club reads only the section 6.2 allow-list for the teams in use
+and upserts `club_fixtures`, `club_team_players` (first + last name, shirt number) and
+`club_team_obstacles`. The invite sheet suggests Taso's officials of the team by name and role (read
+on demand, never stored). Coaches see "Seuran ottelut" on the Pelit tab (7.3: 14 days back, 60
+ahead, tournament games grouped with "Luo kaikki pelit"); opening a fixture finds or creates the
+game, prefilled and linked by `games.taso_match_id`, in the coach's MatchOps team for the club team
+(`teams.club_team_id`, created on first use). Not yet (part 5): matching the Taso roster to the
+team's players (7.8) and adding the players to the game, deterministic shared game ids for
+co-coaches (4.1), the planner prefill from a tournament (7.5 beyond creating the games), the audit
+log and Home notices on a rejected key, "Poista Taso-tiedot", the daily schedule, and an offline
+copy of the fixture list.
 
 **Sources this plan builds on (read them for detail; they are not repeated here):**
 - [`taso-torneopal-api.md`](../10-analysis/taso-torneopal-api.md): §2 the REST API, §9 access
   control in Taso, §11 Palloliitto's answer (no writing, now or expected), §12 the data map, §13 the
-  club key's terms (PR #1142, not yet merged), §14 the real response structure (branch
-  `feat/taso-read-trial`, PR #1134, not yet merged).
+  club key's terms, §14 the real response structure and what the club sync stores (moved
+  there from the read trial branch in part 4).
 - [`UNIFIED-ROADMAP.md`](./UNIFIED-ROADMAP.md), "After the PePo demo" items 3, 5, 6 and "Owner's
   position and direction".
 - [`supabase-schema.md`](../02-technical/database/supabase-schema.md): today's per-user tables and
@@ -359,6 +374,12 @@ Kept from the trial: `TASO_ALLOWED_FIELDS` and the normalisers (with the propert
 mock mode (`TASO_MOCK=1`), the response cache, the error vocabulary (`taso_rejected_key`,
 `taso_unavailable`), the import rules in `src/taso/importPlan.ts` (never delete or rename a player;
 update a game only while it is untouched), the Vault functions' shape.
+
+**Done in part 4 (2026-12-04): ported, not merged.** The trial's normalisers, allow-list and mock
+were copied (and extended: the key's club id, obstacles, officials' names and roles) into
+`supabase/functions/club-sync`. PR #1134 is neither merged nor depended on and can be closed; its
+migration 069 (`taso_connections`, `games.taso_match_id`) stays staging-only. Migration 075 adds
+`games.taso_match_id` itself (`IF NOT EXISTS`), so production never needs 069.
 
 ---
 
