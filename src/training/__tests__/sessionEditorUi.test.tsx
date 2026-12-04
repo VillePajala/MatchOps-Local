@@ -27,6 +27,7 @@ jest.mock('@/hooks/useTeamQueries', () => ({
   useTeamRosterQuery: (teamId: string | null) => ({ data: teamId ? mockRoster : [] }),
 }));
 jest.mock('@/hooks/usePersonnel', () => ({ usePersonnel: () => ({ data: [{ id: 'c1', name: 'Ville', role: 'head_coach' }, { id: 'c2', name: 'Sanna', role: 'assistant_coach' }] }) }));
+jest.mock('@/hooks/useWakeLock', () => ({ useWakeLock: () => ({ syncWakeLock: jest.fn().mockResolvedValue(undefined) }) }));
 jest.mock('@/hooks/useKnownVenues', () => ({ useKnownVenues: () => [{ name: 'Kimpinen' }] }));
 
 let mockSessions: TrainingSession[] = [];
@@ -237,7 +238,7 @@ describe('SessionEditor: stations and groups', () => {
 describe('TrainingHomePanel', () => {
   const t = mockT as unknown as TFunction;
 
-  it('lists upcoming and past sessions of the selected team and opens one', async () => {
+  it('lists upcoming and past sessions of the selected team; a row opens its Practice Card, Edit the editor', async () => {
     const today = new Date();
     const iso = (days: number) => {
       const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
@@ -255,8 +256,31 @@ describe('TrainingHomePanel', () => {
     expect(screen.getByTestId('session-row')).toHaveTextContent('Laukaukset');
 
     fireEvent.click(screen.getByTestId('session-row'));
+    expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('card-edit'));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Edit session' })).toBeInTheDocument();
+    // The card stays underneath, hidden from assistive tech while the editor is on top.
+    expect(screen.getByTestId('practice-card')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('shows the attendance summary (here of recorded) on a session row once attendance is taken', () => {
+    const today = new Date();
+    const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    mockSessions = [
+      session({ id: 'taken', date: iso, theme: 'A', attendance: [
+        { playerId: 'p1', status: 'present' },
+        { playerId: 'p2', status: 'late' },
+        { playerId: 'p3', status: 'absent' },
+        { playerId: 'p4', status: 'excused' },
+      ] }),
+      session({ id: 'none', date: iso, startTime: '19:00', theme: 'B', attendance: [] }),
+    ];
+    render(<TrainingHomePanel t={t} teamScope="team_1" />);
+    const chips = screen.getAllByTestId('session-attendance');
+    expect(chips).toHaveLength(1);
+    expect(chips[0]).toHaveTextContent('2/4');
+    expect(chips[0]).toHaveAccessibleName('2 of 4 here');
   });
 
   it('empty: explains sessions; New session opens the editor for the selected team', async () => {

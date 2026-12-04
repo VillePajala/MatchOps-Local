@@ -733,6 +733,44 @@ describe('SyncedDataStore', () => {
       expect(queueEnqueueSpy).not.toHaveBeenCalledWith(expect.objectContaining({ entityId: 'ts_refused' }));
     });
 
+    /**
+     * The Practice Card on the field (often offline): an attendance change is a
+     * whole-session save, kept locally at once and queued for the cloud.
+     * @critical
+     */
+    it('an attendance change from the Practice Card is kept locally and queued with the session', async () => {
+      const saved = await store.saveTrainingSession(TestFixtures.training.session());
+      const marked = await store.saveTrainingSession({
+        ...saved,
+        attendance: [
+          { playerId: 'p1', status: 'present' },
+          { playerId: 'p2', status: 'absent' },
+          { playerId: 'p3', status: 'excused' },
+        ],
+      });
+      const [local] = await store.getTrainingSessions();
+      expect(local.attendance).toEqual(marked.attendance);
+      expect(queueEnqueueSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ entityType: 'trainingSession', entityId: 'ts_1', operation: 'update', data: expect.objectContaining({ attendance: marked.attendance }) })
+      );
+    });
+
+    /** Attendance is personal data: "delete all data" removes it locally too. @critical */
+    it('clearAllUserData removes the local sessions and their attendance', async () => {
+      resetSyncEngine();
+      const userStore = new SyncedDataStore('training-clear-user');
+      await userStore.initialize();
+      try {
+        await userStore.saveTrainingSession(TestFixtures.training.session());
+        await expect(userStore.getTrainingSessions()).resolves.toHaveLength(1);
+        // The cloud half may fail in this harness; the local half always runs.
+        await userStore.clearAllUserData().catch(() => {});
+        await expect(userStore.getTrainingSessions()).resolves.toEqual([]);
+      } finally {
+        await userStore.close();
+      }
+    });
+
     it('deleteTrainingSession removes it locally and queues a delete', async () => {
       await store.saveTrainingSession(TestFixtures.training.session());
       await expect(store.deleteTrainingSession('ts_1')).resolves.toBe(true);

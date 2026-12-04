@@ -22,8 +22,29 @@ text each, and **none, one or more coaches** - owner 2026-12-04: a multi-select,
 shown on the station; stored as `coachIds` in the block JSON, an older single-coach value is read as
 a one-item list, no migration), rotation minutes, the players split into groups (auto-split evenly, then
 select-and-place: tap a player, tap a group; absent / excused players left out) and the rotation
-schedule. Groups are stored in the block JSON (`groups: string[][]`), **no migration**. The
-warm-up block, attendance and the Practice Card come in later parts. **Still open from
+schedule. Groups are stored in the block JSON (`groups: string[][]`), **no migration**. **Part 4
+(Practice Card + attendance, behind `training`, no migration):** tapping a session in the list opens
+its Practice Card (`PracticeCard`; Edit opens the editor): blocks with clock times from the start,
+the block on now highlighted (by the clock on the session day, or by the block timer), stations as
+one grid (station picture + drill + coaches per column, a row per turn, the current turn
+highlighted), drill pictures open full size with the coaching points, keep-awake; the card scrolls
+(big text) and on opening, and whenever the timer moves on, scrolls to the block on now; the timer
+bar stays fixed at the bottom. A block timer (start / next block / stop, time to the next station
+change; kept in sessionStorage) gives a **short vibration** at each station change and at each
+block's end (`navigator.vibrate` where supported; no sound, no new permissions), with an on/off
+toggle on the card (default on, remembered on the device). Attendance is a roster sheet with **two
+states only, Paikalla / Poissa** - one tap toggles - saved at once with the session (marking anyone
+records the whole roster); "Jaa uudelleen paikalla olevista" re-splits a stations block's groups
+from the players marked Paikalla; the list row shows "Paikalla / recorded" (e.g. 11/14).
+**Owner decisions 2026-12-04 (PR #1152):** (1) tapping a session opens the Practice Card; (2) big
+text and scrolling are fine - the no-scroll requirement (A4) is dropped, the card auto-scrolls to
+the current block and the timer bar is fixed; (3) the UI shows two attendance states, Paikalla /
+Poissa: the data model keeps `late` (hidden from the UI) and still reads `excused`, but the card
+never writes either - a stored `late` shows and counts as Paikalla (they came), `excused` as Poissa;
+(4) a short vibration at each rotation and block end, with an on/off toggle (default on). Attendance is in `training_sessions.attendance`,
+so `clear_all_user_data` (071) and account deletion (FK cascade) remove it. The card's code is
+fetched when the Training tab opens so it opens offline. The warm-up block comes in a later part.
+**Still open from
 section 4.2 before the flag goes to pilot coaches:** full
 backup / restore, local <-> cloud migration services, the deletion pass, player / personnel cascades.
 **Decision (owner, 2026-12-03):** the training planner is **part of MatchOps** - one app for the
@@ -53,7 +74,7 @@ coach's whole week - not a separate "MatchOps Practice" app. One install, one ac
 | Practice session = ordered blocks; block = activity or stations; station rotation (2-4 stations, coach per station, rotation minutes) | **Take** | Called **harjoitus / training session**. Same structure. |
 | **Practice Card** (whole session as one glanceable grid, readable at arm's length) | **Take** - core output | The field view of a session (section 5). |
 | Field diagram: relative 0-1 coordinates, players A/B/neutral, cones, goals, arrows, zones, text; **select-and-place, never drag** | **Take, but reuse** | Do not build a third pitch renderer. Use the Pelikirja pitch and its arrow kinds (`src/playbook/types.ts`, `PlaybookPitch`) as the drawing engine; a drill diagram is a single still frame. MVP: players, cones, small goals, ball, arrows (pass/run/dribble), one zone type. Text labels, multi-point paths, rotation: Phase 2. |
-| Attendance per session | **Take, narrowed** | Statuses **present / absent / late / excused** only. No `injured` status and no free-text note per child (roadmap "Do NOT build": no health data about children). |
+| Attendance per session | **Take, narrowed** | Stored statuses **present / absent / late / excused** only; the card shows and sets two, Paikalla / Poissa (owner 2026-12-04). No `injured` status and no free-text note per child (roadmap "Do NOT build": no health data about children). |
 | Templates | **Change** | "Copy a previous session" in MVP; real templates in Phase 4. |
 | Season & calendar (month view, week view, copy week) | **Change** | A **week view** that shows trainings **and** games together (section 3). Month view in Phase 4. |
 | Reflection (what worked / what to improve / per-player notes) | **Change** | One short "Mitä seuraavaksi" note per session in MVP. No per-player notes (personal data with little benefit; the Pelaajakooste and Kirjuri cover players). |
@@ -170,15 +191,17 @@ club user can see all of it.
 
 ## 5. The field: the Practice Card on the phone
 
-- **One screen, no scrolling, no paging** for a normal session (up to ~6 blocks, 4 stations): header
-  (team, date, theme, total minutes, coaches), then the blocks; stations side by side with mini
-  diagrams, minutes and the coach at each station. Tap a cell for the full drill (diagram, coaching
+- **Big text, scrolling allowed** (owner 2026-12-04; the earlier "one screen, no scrolling" goal is
+  dropped): header (team, date, theme, total minutes, coaches), then the blocks; stations side by side
+  with mini diagrams, minutes and the coach at each station. On opening the card scrolls to the block
+  on now; the timer bar stays fixed at the bottom. Tap a cell for the full drill (diagram, coaching
   points). Large type, high contrast, works in sunlight; portrait (the app is portrait-locked).
 - **Offline-first:** the session and the drills it uses are already in IndexedDB (local-first), so
   the card opens with no connection. Club drill bank content used in a session is copied into it
   (section 4.1), so it works offline too.
-- **Attendance on the field:** a roster sheet from the card; everyone starts "present", one tap cycles
-  present → absent → late → excused. Big tap targets (at least 44 px; the roadmap notes ~36 px today).
+- **Attendance on the field:** a roster sheet from the card; everyone starts Paikalla, one tap toggles
+  Paikalla ↔ Poissa (two states only, owner 2026-12-04; a stored `late` shows as Paikalla, `excused`
+  as Poissa). Big tap targets (at least 44 px; the roadmap notes ~36 px today).
   Station groups adapt to who is present (section 4.1).
 - **Keep-awake** while the card is open (the existing wake-lock hook).
 - **Select-and-place** in the diagram editor: tap a tool (player A, cone, arrow), tap the pitch to
@@ -247,8 +270,8 @@ pilot coaches, then everyone (Q3).
 | A1 | A coach creates a drill (name, category, minutes, description, coaching points, equipment) and draws a diagram with players A/B, cones, small goals, ball and pass/run/dribble arrows by **select-and-place only**; a 6-player, 4-cone, 2-arrow diagram takes under 60 seconds for the owner on a phone. |
 | A2 | A coach creates a session for a team and date from library drills and free blocks; adds, reorders (up/down buttons) and removes blocks; total minutes update. Adding a drill block takes at most 3 taps (recent + favourites first). |
 | A3 | A stations block with 2-4 stations, the coaches of each station (none, one or more; owner 2026-12-04) and rotation minutes shows the rotation order of groups and computes its duration (stations × rotation minutes). Groups are formed from the players present (or late); marking a player absent updates the group sizes. |
-| A4 | The Practice Card shows a session of 6 blocks incl. a 3-station block on an iPhone SE-size screen without scrolling; tap opens the drill; works in airplane mode. |
-| A5 | Attendance: the team's players listed, default present, one tap cycles the four statuses (present / absent / late / excused, nothing else); saved offline and synced. |
+| A4 | The Practice Card shows a session of 6 blocks incl. a 3-station block readably on an iPhone SE-size screen (scrolling allowed, owner 2026-12-04; opens scrolled to the block on now, timer bar fixed); tap opens the drill; works in airplane mode. |
+| A5 | Attendance: the team's players listed, default Paikalla, one tap toggles Paikalla / Poissa (two states, owner 2026-12-04); saved offline and synced. |
 | A6 | The Pelit tab shows the next training and the next game; the fifth tab Harjoitukset (order Pelit · Harjoitukset · Seura · Kilpailut · Tilastot) lists this week's and upcoming sessions for the selected team; all five labels readable on the iPhone SE profile. The basic layout shows the next training on Home and opens its Practice Card; it has no session builder or drill library. |
 | A6b | The warm-up plan can be added to any session as a block, and it still opens before a game from the match view; editing it in one place changes both entry points (sessions keep their snapshot). |
 | A6c | Starter drills: ~15-25 own drills, filterable by age group, each approved by the owner; read-only, "Kopioi omaksi" creates an editable own drill; no club or Palloliitto material. |
@@ -303,7 +326,7 @@ Rough; the diagram editor is the least certain.
 | Q3 | Launch behind an account flag first (like Pelikirja), or straight to everyone? | **Decided 2026-12-04:** behind an account flag first (the owner + chosen pilot coaches), then everyone. |
 | Q4 | Warm-up plan: keep as the match-day routine, or move it under Harjoitukset? | **Decided 2026-12-04:** it becomes part of training: a reusable block addable to any session, still openable before a game (section 6). |
 | Q5 | Do we ship our own starter drills, or only the coach's own + club banks? | **Decided 2026-12-04:** yes, in the MVP: a small set (~15-25) of our own basic drills by age group, owner-approved; no club or Palloliitto material. |
-| Q6 | Is attendance wanted at all in MVP, given it is children's personal data? | **Decided 2026-12-04:** yes, in the MVP: present / absent / late / excused only; groups adapt to who is present. |
+| Q6 | Is attendance wanted at all in MVP, given it is children's personal data? | **Decided 2026-12-04:** yes, in the MVP: present / absent / late / excused only; groups adapt to who is present. Later the same day (PR #1152): the UI shows only Paikalla / Poissa (late kept in the data model but hidden; excused read as Poissa). |
 | Q7 | Taso obstacle dates in the training calendar? | **Decided 2026-12-04:** yes, shown in the training calendar with the fixtures (date + short description only) once Taso is connected. |
 | Q8 | Team-shared sessions: wait for the club layer, or start without it? | **Decided 2026-12-04:** start the MVP now on coaches' own accounts; club-team sessions move to the team automatically when the club layer arrives (Phase 6), and the club can then see them (club-layer-plan §2.1). |
 | Q9 | Pallo-Pantterit: do we ask for permission to use their coaching material, and when? | **Decided 2026-12-04:** ask later, during the pilot; no club material until permission is on file. |
