@@ -858,7 +858,7 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     mockHasFeature.mockImplementation((feature: string) => feature === TRAINING_FEATURE);
     try {
       render(<StartScreen {...shellProps()} />);
-      // Order decided 2026-12-04 (plan Q1): Pelit · Harjoitukset · Seura · Kilpailut · Tilastot.
+      // Order decided 2026-12-04 (plan Q1): Pelit · Treenit · Seura · Kilpailut · Tilastot.
       expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Games', 'Training', 'Club', 'Competitions', 'Stats']);
       expect(screen.getByRole('tablist')).toHaveClass('grid-cols-5');
 

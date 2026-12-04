@@ -4146,6 +4146,7 @@ export type TranslationKey =
   | 'training.week.today'
   | 'training.week.tomorrow'
   | 'training.week.training'
+  | 'training.week.upNext'
   | 'training.week.vs'
   | 'trainingResourcesModal.exampleDrills.description'
   | 'trainingResourcesModal.exampleDrills.point1'

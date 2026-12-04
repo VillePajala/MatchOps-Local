@@ -59,6 +59,13 @@ starts with a "Tällä viikolla" strip: the next training (a tap opens its Pract
 included) and the next game (a tap opens the game); with no session planned the tile opens
 Harjoitukset. (4) Basic layout: the next training as one row on Home that opens its Practice Card
 (attendance included, no Edit).
+**Owner decisions 2026-12-05 (PR #1154):** (1) the 22 starter drills are **approved as written**
+(review list `perusharjoitteet-tarkistettavaksi.md`); (2) the strip always shows the next training and
+the next game with their dates; its heading reads **"Tällä viikolla"** only when both fall in the
+current (Monday-Sunday) week, otherwise **"Seuraavaksi"** (en "This week" / "Up next"); (3) the
+warm-up block's default length stays **15 min**; (4) the Finnish tab label is **"Treenit"** (was
+"Harjoitukset"; English stays "Training"), used wherever the tab / section is named (the tab, the
+panel heading, the "Treenit > Harjoitteet" path); a single session is still "harjoitus".
 **Still open from
 section 4.2 before the flag goes to pilot coaches:** full
 backup / restore, local <-> cloud migration services, the deletion pass, player / personnel cascades.

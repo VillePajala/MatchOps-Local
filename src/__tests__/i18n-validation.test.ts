@@ -800,7 +800,8 @@ describe('Translation File Validation', () => {
       // Club event log (076): +28 clubEvents.*. 4286.
       // Training Practice Card (part 4): +26 training.card.*. 4312.
       // Training part 5: +30 training.* (starter drills, warm-up block + row, "Tällä viikolla" strip). 4342.
-      expect(enKeys.length).toBe(4342);
+      // Owner 2026-12-05: +1 training.week.upNext ("Seuraavaksi"). 4343.
+      expect(enKeys.length).toBe(4343);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1052,8 +1053,8 @@ describe('Translation File Validation', () => {
       // Training session builder (+78, see EN above). 4190.
       // Club layer part 4 (+68, see EN above). 4258.
       // Club event log (+28). 4286.
-      // Training part 5 (+30, see EN above). 4342.
-      expect(fiKeys.length).toBe(4342);
+      // Training part 5 (+30, see EN above). 4342. + training.week.upNext. 4343.
+      expect(fiKeys.length).toBe(4343);
     });
   });
 });

@@ -194,7 +194,7 @@ type HomeTabId = 'games' | 'training' | 'team' | 'seasons' | 'stats';
 const HOME_TAB_ORDER: HomeTabId[] = ['games', 'team', 'seasons', 'stats'];
 /**
  * With the training account flag on (training-planner-plan.md Q1): a fifth tab
- * after Pelit - Pelit · Harjoitukset · Seura · Kilpailut · Tilastot.
+ * after Pelit - Pelit · Treenit · Seura · Kilpailut · Tilastot.
  */
 const HOME_TAB_ORDER_WITH_TRAINING: HomeTabId[] = ['games', 'training', 'team', 'seasons', 'stats'];
 
@@ -334,7 +334,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
   const { t } = useTranslation();
   const { hasFeature } = useAccountFeatures();
   const playbookOn = hasFeature(PLAYBOOK_FEATURE);
-  // Training planner (Harjoitukset): a fifth Home tab, only with the account flag.
+  // Training planner (Treenit tab, owner 2026-12-05): a fifth Home tab, only with the account flag.
   const trainingOn = hasFeature(TRAINING_FEATURE);
   // Club layer (club_layer flag): "Seuran hallinta" on the Seura tab for club users.
   const clubLayerOn = hasFeature(CLUB_LAYER_FEATURE);

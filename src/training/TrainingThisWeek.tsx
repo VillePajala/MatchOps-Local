@@ -15,8 +15,9 @@ import type { TrainingSession } from './types';
 /**
  * The training planner on the Pelit tab and on the basic Home (plan section 3,
  * A6), both behind the `training` flag (the caller decides):
- * - `TrainingWeekStrip` ("Tällä viikolla"): the next training and the next
- *   game side by side; a tap opens the session's Practice Card / the game.
+ * - `TrainingWeekStrip` ("Tällä viikolla" / "Seuraavaksi"): the next training
+ *   and the next game side by side, with dates; a tap opens the session's
+ *   Practice Card / the game.
  * - `NextTrainingCard` (basic layout, the light version): the next training
  *   as one row that opens its Practice Card (attendance included). No editing:
  *   building sessions is in the full view only.
@@ -32,6 +33,24 @@ export function dayLabel(t: TFunction, date: string, today: string, locale?: str
   next.setDate(next.getDate() + 1);
   if (date === localDate(next)) return t('training.week.tomorrow', 'Tomorrow');
   return new Intl.DateTimeFormat(locale || undefined, { weekday: 'short', day: 'numeric', month: 'numeric' }).format(new Date(`${date}T12:00:00`));
+}
+
+/** Monday of the week a YYYY-MM-DD date falls in (Finnish weeks start on Monday). */
+function weekStart(date: string): string {
+  const d = new Date(`${date}T12:00:00`);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return localDate(d);
+}
+
+/**
+ * The strip's heading (owner 2026-12-05): "This week" when both the next
+ * training and the next game fall in the current week, else "Up next". The
+ * tiles always show the dates.
+ */
+export function stripHeading(t: TFunction, today: string, trainingDate?: string | null, gameDate?: string | null): string {
+  const week = weekStart(today);
+  const thisWeek = !!trainingDate && !!gameDate && weekStart(trainingDate) === week && weekStart(gameDate) === week;
+  return thisWeek ? t('training.week.title', 'This week') : t('training.week.upNext', 'Up next');
 }
 
 /**
@@ -103,7 +122,7 @@ export function TrainingWeekStrip({
   teamScope?: string;
   nextGame: HomeUpcomingGame | null | undefined;
   onOpenGame?: (id: string) => void;
-  /** With no session planned, the training tile opens the Harjoitukset tab. */
+  /** With no session planned, the training tile opens the Treenit (Training) tab. */
   onOpenTrainingTab?: () => void;
 }) {
   const teamId = teamScope && teamScope !== 'all' ? teamScope : null;
@@ -113,7 +132,7 @@ export function TrainingWeekStrip({
   return (
     <section className={`${HOME_CARD} flex flex-col gap-2.5 p-3`} aria-labelledby="this-week-title" data-testid="training-week-strip">
       <h2 id="this-week-title" className="px-1 text-xs font-semibold uppercase tracking-[0.09em] text-ink-3">
-        {t('training.week.title', 'This week')}
+        {stripHeading(t, today, next?.date, nextGame?.date)}
       </h2>
       <div className="grid grid-cols-2 gap-2.5">
         {next ? (
