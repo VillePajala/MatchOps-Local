@@ -641,6 +641,9 @@ club's state is not `ok`.
 - **The DPA states the data ownership of section 2.1**: data created for a club team is the club's
   data; the club user can see all of it; the club tells its coaches so (and the app says it too,
   7.2); a coach who leaves loses access.
+- **The DPA template's retention list must include the pre-move snapshot** (8.3): kept 90 days on
+  the server, readable only by MatchOps support, used only to undo a mistaken history move, then
+  deleted automatically.
 - **A company is needed before signing** (roadmap, native plan step 1). No DPA, licence or
   Palloliitto agreement in the owner's private name.
 - **Palloliitto's permission** (section 9): the club's Taso terms apply on top; MatchOps never makes
@@ -655,11 +658,14 @@ club's state is not `ok`.
 | Sync runs | 90 days |
 | Club event log (Tapahtumat, 076) | 12 months (owner decision 2026-12-04), deleted daily by pg_cron |
 | Invitations / requests | 90 days after they close |
+| Pre-move snapshot (history move, 2.2; section 13 requirement 3) | 90 days (owner decision 2026-12-05), then deleted automatically by pg_cron; readable only by MatchOps support (service role), used only to undo a mistaken move; deleted at once if the coach deletes their account (owner decision 2026-12-05) |
 | Backups | Existing 30-day rotation of encrypted R2 copies; deletions reach backups within 30 days |
 
 ### 8.4 Deletion
 - **Coach removed or leaves:** access ends immediately (RLS); device caches of that team purged on
   next fetch; the team-owned data stays with the team (section 2.1).
+- **Coach deletes the account:** their pre-move snapshots (8.3) are deleted with the account at
+  once; the moved data stays with the club team (owner decision 2026-12-05).
 - **Club leaves / DPA ends:** key deleted immediately; club tables, audit log after its retention,
   notices and theme deleted within 30 days; written confirmation to the club.
 - **Club user asks "Poista Taso-tiedot":** all fixtures and roster rows of the club deleted at once
@@ -750,3 +756,333 @@ is the only contact with the real API.
 | Hosting on free/hobby plans during paid use | Terms breach, no backups | Commercial plans before licence revenue (Phase 5) |
 | Coach moves history without understanding the club then owns it | Regret, complaint | Moving never automatic; warning "Seura näkee siirretyt tiedot. Siirtoa ei voi perua."; summary before confirm (2.2, 7.8) |
 | Fixture vs game confusion for coaches | Duplicate or missing games | Deterministic game id from `match_id`; clear "not yet a game" styling in the list |
+
+---
+
+## 13. Scenario tests
+
+**Owner decision (2026-12-05):** before the club layer or training is used for anything real (any
+real club, coach or child's data), three things must exist: (1) this written scenario list, (2)
+automated multi-user scenario tests on **staging** that walk these scenarios, and (3) an automatic
+backup of a coach's data just before a one-way history move (acceptance criteria below). Training
+scenarios are in [`training-planner-plan.md`](./training-planner-plan.md) section 12.
+
+**How to read a scenario.** *Actors*: **U** = the club user (Esimerkkiseura FC), **A** = coach A
+(head coach of P2015), **B** = assistant coach B (P2015), **R** = a coach who is removed or leaves,
+**X** = a coach of another club (club X), **P** = a personal-account user with no club. *Devices*:
+phone (Pixel / iPhone profile), desktop (browser at app.match-ops.com), "offline" = no network on
+that device. *Covered by*: **DB smoke** = `scripts/supabase-staging-smoke.sh` (section number),
+**unit** = Jest suites in `src/club/__tests__/`, **E2E** = the Playwright multi-user suite of the
+automation plan (not built yet), **manual** = walked by the owner on a phone and a desktop.
+*Status* says how much of the expected result is built today (master + PR #1155), so a failing
+scenario is not mistaken for a regression where the feature simply does not exist yet.
+
+**What is not built yet and blocks some scenarios** (sections 4.1 / 4.3): RLS on the existing tables
+for team-owned rows (co-coaches and the club user reading each other's games, plans, sessions),
+deterministic shared game ids, the per-team sync scope, the device cache purge on removal,
+"Poistu joukkueesta", Home notices and emails, "Poista Taso-tiedot". Scenarios that depend on these
+say so; they are the acceptance list for those parts.
+
+### C1. A personal-account user sees no change
+- **Actors / devices:** P on a phone, local-first cloud account with teams, games, plans.
+- **Steps:** apply migrations 070-077 on staging; P signs in, opens every tab, records a game, edits
+  a plan, uses "delete all cloud data" on a throwaway copy.
+- **Expected:** P sees no Seura club section, no Seuran ottelut, no link offer; no row of P was
+  rewritten by any migration (`club_team_id` NULL everywhere); sync, backup and delete work as
+  before. P cannot see any club, team, fixture or club user by direct PostgREST query.
+- **Covered by:** DB smoke 10 (outsider 0 rows), unit `clubLayerMigration` / `clubLinkMigration`
+  (additive only); E2E (the full app with flags off); manual once per release.
+- **Status:** built.
+
+### C2. Invite → accept
+- **Actors / devices:** U on desktop, A on a phone (new account with the invited email).
+- **Steps:** U: Seuran hallinta → P2015 → Kutsu valmentaja → picks a mock official as a suggestion,
+  types A's email (any case) and name → sends. A signs up with that email, opens Home, sees the
+  invitation with the privacy text (7.2: the club sees everything you record for the team) →
+  accepts.
+- **Expected:** U sees the invitation under open invitations until accepted, then A under P2015 by
+  name with the email under it (Q13); the event log shows "coach invited" and "invitation
+  accepted". A sees P2015's fixtures (Pelit → Seuran ottelut) and nothing of T2014. B (not invited)
+  sees no invitation. A duplicate invite to the same email and team is refused.
+- **Covered by:** DB smoke 12, 14; unit `ClubCoachFlows`, `useClubInvitations`; E2E (two contexts);
+  manual (desktop + phone). Emailed link (3.2 steps 2-4): manual, after the Resend key (Phase 3).
+- **Status:** built in-app; email not built.
+
+### C3. Expired, cancelled and wrong-email invitations
+- **Actors / devices:** U desktop, A phone, R phone (a different email).
+- **Steps:** (a) U invites A, then cancels before A accepts; A opens Home. (b) An invitation whose
+  `expires_at` is past (set by the test seed); A opens Home. (c) R signs in and tries to accept A's
+  invitation by id through the RPC.
+- **Expected:** (a), (b): A sees no invitation (later via the emailed link: "Kutsu ei ole enää
+  voimassa", no detail); the event log shows "cancelled" / "expired". (c) refused, R gets no access
+  row and no detail about the invitation. Accepting twice gives one access row.
+- **Covered by:** DB smoke 12 (cancel, foreign invite); expiry: DB smoke to add; E2E (a).
+- **Status:** built.
+
+### C4. Request by club name → approve / reject / withdraw
+- **Actors / devices:** A phone, U desktop.
+- **Steps:** A: Seura → Liity seuran joukkueeseen → searches "esimerkki" → sees only active / pilot
+  clubs and their teams in use (names only) → asks to join T2014. U approves under Odottavat. Repeat
+  with a second coach: U rejects; the coach asks again at once, then after 7 days (seeded date). A
+  third coach withdraws a pending request.
+- **Expected:** one pending request per (team, coach); after approval A sees T2014 fixtures; the
+  rejected coach is refused for 7 days, then allowed; a withdrawn request leaves U's list; a paused
+  or left club is not found by search; club X's teams never appear for A unless searched by name.
+- **Covered by:** DB smoke 12, 14; unit `ClubCoachFlows`; E2E; manual.
+- **Status:** built (notices / emails not built).
+
+### C5. Link an own team to the club team, with history
+- **Actors / devices:** A on a phone with a personal team "Pantterit 2015" (20 players, 30 old
+  games with events and reports, playing-time plans, 6 practices), already coach of P2015.
+- **Steps:** Seura → Liitä oma joukkue seuran joukkueeseen → own team ↔ P2015 → "myös historia" →
+  confirm player matches (same name + number preselected; same name, other number only suggested)
+  → confirm game links (same date + opponent as a Taso fixture) → summary from the dry run with
+  "Seura näkee siirretyt tiedot. Siirtoa ei voi perua." → confirm. Then drop the connection during
+  a second attempt and retry.
+- **Expected:** the coach is offered **"Lataa kopio"** before confirming; the **server-side
+  pre-move snapshot (requirement 3) is written in the same transaction as the move**; the move is all
+  or nothing; a retry changes nothing more; counts in the event log only (`team_linked`), no
+  names. Linked games keep their lineups, events and report and get `taso_match_id`. Statistics
+  give the same totals before and after. The coach's other own teams stay personal. "Vain tästä
+  eteenpäin" moves only the team, roster and upcoming games / practices. U can then see the moved
+  data (once team-owned RLS exists); X and P never can.
+- **Covered by:** unit `linkTeam`, `clubLinkMigration`, `ClubLinkTeamView`; DB smoke (077: to add -
+  dry run = no change, real run, rerun = 0 changed, foreign team refused); E2E (UI + backup);
+  manual on a phone with a realistic data volume.
+- **Status:** built on PR #1155 (staging); backup not built.
+
+### C6. Assistant links an own team too (merge conflict)
+- **Actors / devices:** A phone (C5 done: P2015 has A's linked team), B desktop with an own team
+  "P2015 apuvalmentaja" (overlapping players and two games on the same dates as A's).
+- **Steps:** B is invited to P2015 and accepts; B tries Liitä oma joukkue → P2015.
+- **Expected (today):** refused with `other_team_linked` and a plain message; nothing of B's moves;
+  B's own team stays personal. The same refusal when "open a fixture" (C16) created the club team's
+  team first. **Expected (with the merge, being built in PR #1155; its rule is not repeated
+  here):** B's players are matched to the team's players (no duplicates); for B's games with the
+  same date + opponent, **the club team's existing game wins** and B's version is shown as a
+  conflict that B merges or skips; nothing is silently merged or lost.
+- **Covered by:** unit `linkTeam` (`other_team_linked`, then the merge tests of PR #1155); E2E
+  (refusal now, merge / skip once PR #1155 has it); manual.
+- **Status:** refusal built (PR #1155); merge in progress in PR #1155.
+
+### C7. Co-coaches edit the same game (conflict)
+- **Actors / devices:** A phone offline at the field, B desktop online.
+- **Steps:** both open the same team-owned game; B changes the lineup and saves; A records two goals
+  offline, then reconnects.
+- **Expected:** the game's version check (030) detects the conflict; nothing is lost silently (the
+  conflict copy designed in Phase 1); other records (players, plans) follow newer-edit-wins (059);
+  a record deleted by one coach stays deleted for the other. U sees the final state, read-only.
+- **Covered by:** DB smoke 3 (`sync_write_check` per user); E2E (two contexts, one offline); manual.
+- **Status:** not built (needs team-owned RLS, the per-team sync scope and the conflict copy).
+
+### C8. What each actor can and cannot see (isolation)
+- **Actors / devices:** U, A (P2015), C (Mikko, P2015 + T2014), X (club X, its own team), P; each by
+  direct PostgREST query, not only through the app.
+- **Expected:** A reads P2015 rows only (fixtures, roster, team-owned data), 0 rows of T2014 and of
+  club X; C reads both own teams; U reads every team of the club and writes none of the coaches'
+  data (club user writes only through club RPCs); X and P read nothing of the club; nobody reads
+  `club_taso_keys`, tokens or another club's event log; no client can set, change or clear
+  `club_team_id`.
+- **Covered by:** DB smoke 10, 12, 13, 14; unit `clubLinkMigration` (owner pinned); E2E (the same
+  through the UI: A's Seura tab and fixture list show only P2015).
+- **Status:** built for club tables; team-owned rows of existing tables not built.
+
+### C9. Club suspended (read-only for both roles), then active again
+- **Actors / devices:** operator (seed `paused`), U desktop, A phone, A's personal team.
+- **Steps:** set the club `suspended`; U opens Seuran hallinta; A opens P2015's fixtures and a
+  team-owned game and tries to edit it, then edits a personal game; set `active` again.
+- **Expected:** U sees the club, teams, coaches and pending list with a "club paused" notice and no
+  action offered; every club RPC (invite, approve, remove, key, Hae nyt, link) is refused. A reads
+  P2015's data, cannot add or change anything in it (refused by `club_team_can_write`, a clear
+  message, no queued write that retries forever); A's personal team works normally. Back to
+  `active`: everything works again, nothing was deleted.
+- **Covered by:** DB smoke 10, 12, 13 (paused refuses writes, stays readable); unit
+  `ClubAdminView`; E2E; manual.
+- **Status:** built for club tables and RPCs; team-owned writes not built.
+
+### C10. Coach removed: the data stays with the team
+- **Actors / devices:** U desktop, R phone (coach of P2015, has created games and a plan in the team,
+  has one unsynced edit queued offline).
+- **Steps:** R goes online briefly then offline; U removes R from P2015; R comes back online.
+- **Expected:** R's access ends at once: 0 rows of P2015 by direct query, Seuran ottelut gone; R's
+  device deletes its cached P2015 data and the queued write for it (pushed first where possible);
+  the games and plan R created stay with the team for A, B and U; new records R creates afterwards
+  stay personal (no team owner derived without access). Event log: "coach removed". R gets a Home
+  notice (not built).
+- **Covered by:** DB smoke 12, 13 (0 rows after removal), unit `clubLinkMigration` (owner needs
+  access); E2E; manual.
+- **Status:** access removal built; cache purge, notice and team-owned visibility not built.
+
+### C11. Coach leaves (Poistu joukkueesta)
+- **Actors / devices:** R phone, U desktop.
+- **Expected:** the same as C10 started by R; U sees an event "coach left" and a notice.
+- **Covered by:** E2E; DB smoke to add.
+- **Status:** not built.
+
+### C12. Coach deletes the account: the data stays
+- **Actors / devices:** R phone (coach of P2015 with a linked team, games, plans, a personal team),
+  A phone, U desktop.
+- **Steps:** R: Settings → delete account.
+- **Expected:** R's personal data (own teams that are not club teams, settings) is deleted as today;
+  every row R created with `club_team_id` is kept for the team in `club_team_kept_rows` without the
+  creator id, shown as "entinen valmentaja"; R's access rows, requests and invitations to R are
+  gone; U's list no longer shows R; the club and its fixtures are untouched. If R moved history
+  within the last 90 days (C5), R's pre-move snapshot is deleted with the account, while the moved
+  data stays with the team.
+- **Covered by:** unit `clubLinkMigration` (trigger); DB smoke (077: to add - delete a test user
+  with team rows, check kept rows); E2E (delete-account through the UI on staging); manual.
+- **Status:** kept rows built on PR #1155; showing them not built.
+
+### C13. Coach uses "delete all cloud data"
+- **Actors / devices:** A phone (personal team + linked P2015 team).
+- **Expected:** A's personal data is deleted; rows with `club_team_id` set are skipped (they belong
+  to the team); `team_access`, `account_features` and `playbook_access` stay; after the next sync A
+  still sees P2015 and its data, and the personal team is gone on every device.
+- **Covered by:** DB smoke 8, 10 (keeps team access); unit `clubLinkMigration` (skip); E2E; manual.
+- **Status:** built (077 skip on PR #1155).
+
+### C14. Taso key: set, wrong club, replace, remove, revoked
+- **Actors / devices:** U desktop, A phone; `club-sync` in mock mode.
+- **Steps:** U pastes a malformed key; a key of another club; the right (mock) key; replaces it;
+  removes it. Then the mock answers "rejected" on the next run.
+- **Expected:** malformed and other-club keys refused with a plain message; a valid key is stored
+  (Vault), the field clears and only "Avain tallennettu <date>, <who>" shows; the key is never
+  readable by anyone, not even U; replace and remove each leave one event with who did it; remove
+  stops syncing and keeps the data (read-only, "Yhteys poistettu"). Rejected: `key_rejected`,
+  scheduled runs stop for the club, A sees "Taso-tiedot eivät päivity" and keeps working. Only U may
+  set a key; A, X and P are refused.
+- **Covered by:** DB smoke 13, 14; unit `clubTaso`, `useClubTaso`, `ClubTasoSection`,
+  `clubSyncFunction`; E2E (UI path); manual.
+- **Status:** set / wrong club / remove built; replace and rejected state partly built (notice and
+  email not built).
+
+### C15. Taso mock sync adds, changes and cancels fixtures
+- **Actors / devices:** U desktop (Hae nyt), A phone (fixture list), mock data in three versions.
+- **Steps:** run 1: base mock. Run 2 (mock version 2): one new fixture, one moved 18:00 → 18:30, one
+  `Canceled`, one missing, one new player. Run 3: a failed team call. Run 4: same as run 2.
+- **Expected:** run 2 writes only changed rows (content hash); the new fixture appears for A; the
+  moved one shows the new time (its game, if untouched, updates; touched: "Taso: aika muuttunut"
+  with Päivitä / Pidä); cancelled stays listed and marked, its game is never deleted; the missing
+  fixture gets `removed_at`; the new player shows as a roster change to accept. Run 3 marks nothing
+  removed for the failed team. Run 4 changes nothing. "Hae nyt" twice within 10 minutes is
+  refused. Only teams in use are synced; new Taso teams arrive switched off.
+- **Covered by:** DB smoke 13 (single mock version, rerun, 10-minute limit); unit `clubSyncFunction`
+  (normalisers, allow-list); E2E needs a **versioned mock** (see automation plan); manual.
+- **Status:** sync built; Päivitä / Pidä and roster-change acceptance not built.
+
+### C16. Opening a fixture creates the game once (two devices, no duplicate)
+- **Actors / devices:** A on a phone and on a desktop; then A and B.
+- **Steps:** A opens the same fixture on both devices, first one online then the other; repeat with
+  both offline, then both reconnect; then A and B open the same fixture.
+- **Expected:** one game per fixture and team: the second open finds the existing game
+  (`taso_match_id` + team) and opens it; the club team's MatchOps team is created once and reused.
+  Offline on two devices (and for two co-coaches) only a **deterministic game id** (4.1) prevents two
+  games; until it exists this is a known gap and the E2E test is expected to fail. "Luo kaikki
+  pelit" twice gives "existing" for every game the second time.
+- **Covered by:** unit `fixtureGame`, `ClubFixturesCard`; E2E (two contexts, offline toggle); manual.
+- **Status:** online, one device: built. Offline / two coaches: not built.
+
+### C17. Linked game vs fixture duplicate
+- **Actors / devices:** A phone.
+- **Steps:** (a) A links history (C5): an own game on 2026-05-10 vs "FC Esimerkki" matches a Taso
+  fixture; A then opens that fixture. (b) An own game with the same date but another opponent
+  spelling ("FC Esimerkki P15"). (c) A opened the fixture first (game created), then links an own
+  team.
+- **Expected:** (a) the fixture opens the linked own game (with its events and report); no second
+  game. (b) not linked automatically; shown as a suggestion only, the coach decides; no silent
+  duplicate. (c) the link is refused (`other_team_linked`) with a message that explains the choice.
+  Statistics count each match once.
+- **Covered by:** unit `linkTeam`, `fixtureGame`; E2E; manual.
+- **Status:** (a) and (c) built on PR #1155; (b) suggestion behaviour to confirm.
+
+### C18. Offline game day, then sync
+- **Actors / devices:** A phone, airplane mode from the morning; B desktop online.
+- **Steps:** A opened Seuran ottelut the evening before; at the field (offline) A opens the
+  fixture, records the game, writes the report; reconnects in the evening.
+- **Expected:** the fixture list and roster open offline from the IndexedDB cache with "Päivitetty
+  <time>"; the game is created and recorded offline; after reconnect it syncs as a team-owned game
+  and B and U see it; nothing is queued twice; if the club was suspended in between, the write is
+  refused with a clear message and the data stays on A's device.
+- **Covered by:** E2E (offline context); manual (real phone, airplane mode).
+- **Status:** offline fixture cache not built; game recording offline built.
+
+### C19. Club user in the simplified view and on desktop
+- **Actors / devices:** U on a phone in Kevennetty näkymä, U on desktop; a normal coach in the
+  simplified view.
+- **Expected:** U always has the Seura tab (Pelit · Seura bar, Q14) and reaches Seuran hallinta;
+  every club-user screen works in a desktop browser (wide layout, no phone-only gestures); the
+  ordinary coach's simplified view is unchanged.
+- **Covered by:** unit `ClubAdminEntry`; E2E (mobile + desktop profiles); manual.
+- **Status:** built.
+
+### C20. Two clubs, one coach
+- **Actors / devices:** A coach of P2015 (Esimerkkiseura) and of a team of club X; X coach of club X
+  only.
+- **Expected:** A sees both teams, each with its own club's fixtures and (later) theme; removing A in
+  one club leaves the other untouched; X sees nothing of Esimerkkiseura; U sees A only under P2015
+  and nothing of club X.
+- **Covered by:** DB smoke 10 (another club invisible); E2E; required before Phase 5.
+- **Status:** built for club tables.
+
+### Automation plan
+
+**What becomes Playwright multi-user E2E on staging:** C2, C3a, C4, C5 (with the backup), C6
+(refusal, then merge / skip), C9, C10, C12, C13, C14, C15, C16, C17, C18, C19 now; C7 and C11 when their parts are
+built. C1, C8 and C20 stay mainly in the DB smoke script (direct PostgREST is the stronger proof),
+with one UI pass in E2E. Every scenario also stays on the manual list for a real phone before the
+pilot.
+
+- **Reuse:** `playwright.config.ts` already starts `npm run dev`, which points at staging
+  (`.env.development`). A new project (e.g. `staging-multiuser`, `tests/e2e/club/`) runs only
+  when asked, serially (one worker). One **browser context per actor and device** (its own
+  IndexedDB = its own device): Pixel 5 / iPhone 12 for phones, Desktop Chrome for the club user;
+  `context.setOffline(true)` for offline steps. Sign-in through the real UI.
+- **Accounts and seed:** throwaway accounts per run, signed up through the auth API (staging
+  auto-confirm), named with a run prefix, as in the smoke script; the club, its teams, access
+  rows, flags (`club_layer`, `training`), seeded dates (expired invitation, 7-day wait) and the
+  pause / active switch through the Management API, extending `scripts/seed-club-layer-staging.sh`
+  with a run-prefix mode. Staging only, refusing any other project (same allowlist as the smoke
+  script).
+- **Taso mock:** `club-sync` stays in `TASO_MOCK=1`; C15 needs a **versioned mock** (base / changed
+  / failing team) that the test selects, accepted only in mock mode.
+- **Cleanup:** a Playwright global teardown deletes the run's users and club by prefix (Management
+  API, like the smoke script), and a sweep removes leftovers of earlier runs older than a day.
+- **When it runs:** on demand, `npm run e2e:staging` (to add), by the owner or Claude when asked,
+  **before merging any PR that touches club / training migrations, RPCs, RLS or sync**, after the
+  migration is on staging and the smoke script is green. Not in normal CI: it needs the
+  Management API token and writes to staging. The existing `[e2e]` CI job stays as it is.
+
+**Requirement (3): automatic backup before a one-way history move (owner decision 2026-12-05).**
+- **Where and how long:** a **server-side snapshot** of exactly the rows the move re-owns, kept for
+  **90 days** and then deleted automatically by a pg_cron job. Readable **only by MatchOps support**
+  (service role): no client grant and no RLS policy, so neither the coach, the co-coaches nor the
+  club user can read it. Used **only to undo a mistaken move** (support restores the rows as the
+  coach's personal data). Named in the DPA and its retention list (8.2, 8.3).
+- **Download for the coach:** before confirming, the summary offers **"Lataa kopio"**, a download
+  of the same data to the coach's device in the existing full-backup format (optional; the
+  server snapshot is taken either way).
+- **When:** with "myös historia" (and any later one-way move, e.g. the Phase 6 move of a linked
+  team's training sessions), in the **same transaction** as `club_link_own_team`: the snapshot is
+  written first, then the rows are re-owned. A dry run writes no snapshot; a rerun that changes
+  nothing writes none.
+- **What:** every row the move re-owns: the team, its players and roster, games with all child rows,
+  playing-time plans and day reports, training sessions, stat adjustments, each as it was before
+  the move.
+- **Acceptance criteria:**
+  1. No move without a snapshot: if writing the snapshot fails, the transaction rolls back and
+     nothing has moved; the coach sees a plain error.
+  2. Snapshot counts equal the summary the coach confirmed (and the event log's `team_linked`
+     counts).
+  3. Undo works: support restores a test move from the snapshot on staging and gets the same
+     teams, players, games (events, lineups, reports), plans and sessions as before, as personal
+     data (`club_team_id` NULL), with matching statistics totals.
+  4. Closed to clients: the snapshot table has no grant for anon / authenticated and is checked by
+     the staging smoke script (coach, co-coach, club user and outsider all get nothing).
+  5. Retention: the pg_cron job deletes snapshots older than 90 days (tested with a back-dated row
+     on staging); the job is added to the production step list of 6.1.
+  6. "Lataa kopio" downloads a file that imports into an empty test account with the same data.
+  7. Covered by unit tests (migration: snapshot in the RPC before any UPDATE, no client grants;
+     UI: the download offer), the smoke script and scenario C5 in E2E.
+  8. Account deletion (owner decision 2026-12-05): if the coach deletes their account within the
+     90 days, their pre-move snapshots are **deleted with the account**; the moved data itself
+     stays with the club team (scenario C12).

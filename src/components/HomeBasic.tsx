@@ -81,6 +81,8 @@ export interface HomeBasicProps {
   onSwitchToFull?: () => void;
   /** "<plan> valmis · Tee raportti" (DayReportPromptRow), when a played day has no report yet. */
   dayReportPrompt?: React.ReactNode;
+  /** The next training (training flag only): one row that opens its Practice Card. */
+  nextTraining?: React.ReactNode;
   locale: string;
   t: TFunction;
 }
@@ -283,6 +285,7 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
   onViewStats,
   onSwitchToFull,
   dayReportPrompt,
+  nextTraining,
   locale,
   t,
 }) => {
@@ -360,6 +363,8 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
           t={t}
         />
       )}
+
+      {nextTraining}
 
       {dayReportPrompt}
 

@@ -2,13 +2,14 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiOutlineSquares2X2, HiOutlineTrash, HiPencil, HiPlus, HiXMark } from 'react-icons/hi2';
+import { HiOutlineFire, HiOutlineSquares2X2, HiOutlineTrash, HiPencil, HiPlus, HiXMark } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useTeamRosterQuery, useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import { useKnownVenues } from '@/hooks/useKnownVenues';
+import { useWarmupPlan } from '@/hooks/useWarmupPlan';
 import DrillPicker from './DrillPicker';
 import StationGroupsEditor from './StationGroupsEditor';
 import { BlockCard, FIELD, LABEL, Stepper, minutesText } from './SessionBlocks';
@@ -21,14 +22,17 @@ import {
   moveBlock,
   newStationsBlock,
   setStationDrill,
+  warmupBlockFromPlan,
 } from './sessionBuilder';
+import { getStarterDrills } from './starterDrills';
 import { useDrills } from './useDrills';
 import { TRAINING_LIMITS, type Drill, type StationsBlock, type TrainingBlock, type TrainingSession } from './types';
 
 /**
  * Build one training session (harjoitus), full screen: team, date, time,
  * place (from the venue book) and theme; the planned length; the blocks in
- * order - a library drill, a free block or a stations block - moved with up /
+ * order - a library drill (own or a MatchOps starter drill), a free block, a
+ * stations block or the coach's warm-up plan (a copy) - moved with up /
  * down buttons (never drag), with the blocks' total shown against the planned
  * length. A stations block has 2-4 stations, a rotation length, the players
  * split into groups (select-and-place) and the rotation schedule.
@@ -50,7 +54,7 @@ export interface SessionEditorProps {
 type PickTarget = { kind: 'block' } | { kind: 'station'; blockId: string; stationId: string };
 
 export default function SessionEditor({ session, isNew, onSave, onDelete, onClose }: SessionEditorProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [draft, setDraft] = useState<TrainingSession>(session);
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<'discard' | 'delete' | null>(null);
@@ -59,6 +63,9 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   const [teamError, setTeamError] = useState(false);
 
   const { drills } = useDrills();
+  const starterDrills = useMemo(() => getStarterDrills(i18n?.language), [i18n?.language]);
+  // The coach's one warm-up plan (the same one the match view opens): a block copies it.
+  const { plan: warmupPlan } = useWarmupPlan();
   const { data: teams = [] } = useTeamsQuery();
   const { data: roster = [] } = useTeamRosterQuery(draft.teamId || null);
   const { data: personnel = [] } = usePersonnel();
@@ -332,7 +339,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
             </h3>
             {draft.blocks.length === 0 ? (
               <p className="rounded-2xl bg-surface px-4 py-5 text-center text-[15px] leading-relaxed text-ink-2" data-testid="session-no-blocks">
-                {t('training.session.noBlocks', 'Add the blocks in order: a drill from your library, a free block or stations.')}
+                {t('training.session.noBlocks', 'Add the blocks in order: a drill, a free block, stations or your warm-up.')}
               </p>
             ) : (
               <ol className="flex flex-col gap-3">
@@ -355,17 +362,24 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
                 ))}
               </ol>
             )}
-            <div className="grid grid-cols-3 gap-2" role="group" aria-label={t('training.session.addBlock', 'Add a block')}>
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('training.session.addBlock', 'Add a block')}>
               {[
                 { id: 'drill', icon: HiPlus, label: t('training.session.addDrill', 'Drill'), onClick: () => setPicking({ kind: 'block' }) },
                 { id: 'free', icon: HiPencil, label: t('training.session.addFree', 'Free block'), onClick: () => addBlock(freeBlock()) },
                 { id: 'stations', icon: HiOutlineSquares2X2, label: t('training.session.addStations', 'Stations'), onClick: () => addBlock(newStationsBlock()) },
-              ].map(({ id, icon: Icon, label, onClick }) => (
+                {
+                  id: 'warmup',
+                  icon: HiOutlineFire,
+                  label: t('training.session.addWarmup', 'Warm-up'),
+                  onClick: () => warmupPlan && addBlock(warmupBlockFromPlan(warmupPlan.sections)),
+                  disabled: !warmupPlan,
+                },
+              ].map(({ id, icon: Icon, label, onClick, disabled }) => (
                 <button
                   key={id}
                   type="button"
                   onClick={onClick}
-                  disabled={full}
+                  disabled={full || disabled}
                   className="s1-ghost flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-[16px] px-2 py-2 text-[14px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-35"
                   data-testid={`add-${id}`}
                 >
@@ -407,6 +421,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
       {picking && (
         <DrillPicker
           drills={drills}
+          starterDrills={starterDrills}
           title={picking.kind === 'block' ? t('training.session.pickTitle', 'Add a drill') : t('training.session.pickStationTitle', 'Drill for the station')}
           onPick={pick}
           onClose={() => setPicking(null)}

@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { drill, session } from '../../../tests/fixtures/training';
 import SessionEditor from '../SessionEditor';
 import TrainingHomePanel from '../TrainingHomePanel';
+import { NextTrainingCard, TrainingWeekStrip, stripHeading } from '../TrainingThisWeek';
 import type { TrainingSession } from '../types';
 import type { TFunction } from 'i18next';
 
@@ -29,6 +30,14 @@ jest.mock('@/hooks/useTeamQueries', () => ({
 jest.mock('@/hooks/usePersonnel', () => ({ usePersonnel: () => ({ data: [{ id: 'c1', name: 'Ville', role: 'head_coach' }, { id: 'c2', name: 'Sanna', role: 'assistant_coach' }] }) }));
 jest.mock('@/hooks/useWakeLock', () => ({ useWakeLock: () => ({ syncWakeLock: jest.fn().mockResolvedValue(undefined) }) }));
 jest.mock('@/hooks/useKnownVenues', () => ({ useKnownVenues: () => [{ name: 'Kimpinen' }] }));
+/** The coach's warm-up plan (the real hook is tested on its own). */
+let mockWarmupPlan: { sections: { id: string; title: string; content: string }[] } | undefined = {
+  sections: [
+    { id: 'w1', title: 'Kokoontuminen', content: 'Päivän ohjelma' },
+    { id: 'w2', title: 'Pallotyöskentely', content: '• Parit\n• Maalivahdit' },
+  ],
+};
+jest.mock('@/hooks/useWarmupPlan', () => ({ useWarmupPlan: () => ({ plan: mockWarmupPlan }) }));
 
 let mockSessions: TrainingSession[] = [];
 const mockSave = jest.fn();
@@ -144,6 +153,68 @@ describe('SessionEditor: blocks', () => {
     });
     expect(onDelete).toHaveBeenCalledWith('ts_1');
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+});
+
+describe('SessionEditor: warm-up block and starter drills (part 5)', () => {
+  /**
+   * A6b: the warm-up plan is added as a block - a copy of its sections that
+   * later edits of the plan do not change.
+   * @critical
+   */
+  it('"Warm-up" adds a copy of the warm-up plan as a block', async () => {
+    const { onSave } = renderEditor(blank());
+    fireEvent.click(screen.getByTestId('add-warmup'));
+    expect(blockTypes()).toEqual(['warmup']);
+    expect(screen.getByTestId('warmup-sections')).toHaveTextContent('Kokoontuminen · Pallotyöskentely');
+    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('15 / 60 min');
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    const saved = onSave.mock.calls[0][0] as TrainingSession;
+    expect(saved.blocks[0]).toMatchObject({
+      type: 'warmup',
+      phase: 'warmup',
+      minutes: 15,
+      sections: [
+        { title: 'Kokoontuminen', content: 'Päivän ohjelma' },
+        { title: 'Pallotyöskentely', content: '• Parit\n• Maalivahdit' },
+      ],
+    });
+  });
+
+  it('"Warm-up" waits for the plan to load', () => {
+    const plan = mockWarmupPlan;
+    mockWarmupPlan = undefined;
+    try {
+      renderEditor(blank());
+      expect(screen.getByTestId('add-warmup')).toBeDisabled();
+    } finally {
+      mockWarmupPlan = plan;
+    }
+  });
+
+  /** A6c: a starter drill can go straight into a session (the block keeps a copy). */
+  it('the drill picker offers the MatchOps starter drills after your own', async () => {
+    const { onSave } = renderEditor(blank());
+    fireEvent.click(screen.getByTestId('add-drill'));
+    const picker = screen.getByTestId('drill-picker');
+    expect(within(picker).getAllByTestId('drill-picker-item')).toHaveLength(2);
+    expect(within(picker).getByRole('heading', { name: 'MatchOps starter drills' })).toBeInTheDocument();
+    fireEvent.change(within(picker).getByTestId('drill-picker-search'), { target: { value: 'traffic' } });
+    expect(within(picker).queryAllByTestId('drill-picker-item')).toHaveLength(0);
+    const starters = within(picker).getAllByTestId('drill-picker-starter');
+    expect(starters).toHaveLength(1);
+    expect(starters[0]).toHaveTextContent('Traffic lights');
+    fireEvent.click(starters[0]);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    const saved = onSave.mock.calls[0][0] as TrainingSession;
+    expect(saved.blocks[0]).toMatchObject({ type: 'activity', phase: 'warmup', drillId: 'starter_traffic_lights', title: 'Traffic lights', minutes: 8 });
+    expect(saved.blocks[0].type === 'activity' && saved.blocks[0].diagram?.players.length).toBeGreaterThan(0);
   });
 });
 
@@ -289,5 +360,100 @@ describe('TrainingHomePanel', () => {
     fireEvent.click(screen.getByTestId('training-new-session'));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
     expect(screen.getByTestId('session-team')).toHaveValue('team_2');
+  });
+});
+
+describe('Training part 5 on Home', () => {
+  const t = mockT as unknown as TFunction;
+  const iso = (days: number) => {
+    const today = new Date();
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const game = {
+    id: 'game_1',
+    opponent: 'FC Kotka',
+    date: iso(3),
+    time: '10:00',
+    mapsUrl: null,
+  } as unknown as React.ComponentProps<typeof TrainingWeekStrip>['nextGame'];
+
+  it('the Training tab has a "Warm-up" row that opens the warm-up plan', () => {
+    const onOpenWarmup = jest.fn();
+    render(<TrainingHomePanel t={t} teamScope="team_1" locale="en" onOpenWarmup={onOpenWarmup} />);
+    fireEvent.click(screen.getByTestId('training-warmup-row'));
+    expect(onOpenWarmup).toHaveBeenCalledTimes(1);
+  });
+
+  /** A6: the Pelit tab shows the next training and the next game; each opens with one tap. @critical */
+  it('"This week": the next training opens its Practice Card (with Edit), the next game opens the game', async () => {
+    mockSessions = [
+      session({ id: 'old', date: iso(-2), theme: 'Old' }),
+      session({ id: 'next', date: iso(1), startTime: '17:30', theme: 'Syötöt' }),
+      session({ id: 'later', date: iso(5), theme: 'Later' }),
+    ];
+    const onOpenGame = jest.fn();
+    render(<TrainingWeekStrip t={t} locale="en" teamScope="all" nextGame={game} onOpenGame={onOpenGame} onOpenTrainingTab={jest.fn()} />);
+    // "This week" or "Up next" depending on today's weekday (stripHeading is tested with fixed dates).
+    expect(screen.getByRole('heading', { name: /^(This week|Up next)$/ })).toBeInTheDocument();
+    const training = screen.getByTestId('week-next-training');
+    expect(training).toHaveTextContent('Tomorrow 17:30');
+    expect(training).toHaveTextContent('Syötöt');
+    expect(screen.getByTestId('week-next-game')).toHaveTextContent('vs FC Kotka');
+
+    fireEvent.click(screen.getByTestId('week-next-game'));
+    expect(onOpenGame).toHaveBeenCalledWith('game_1');
+
+    fireEvent.click(training);
+    expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Syötöt' })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('card-edit'));
+    expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+  });
+
+  /** Owner 2026-12-05: "This week" only when BOTH are in the current Monday-Sunday week, else "Up next". */
+  it('the strip heading: "This week" when both are this week, else "Up next"', () => {
+    // Wed 9 Dec 2026; that week runs Mon 7 - Sun 13 Dec.
+    const today = '2026-12-09';
+    expect(stripHeading(t, today, '2026-12-10', '2026-12-13')).toBe('This week');
+    expect(stripHeading(t, today, '2026-12-09', '2026-12-07')).toBe('This week');
+    expect(stripHeading(t, today, '2026-12-10', '2026-12-14')).toBe('Up next');
+    expect(stripHeading(t, today, '2026-12-15', '2026-12-11')).toBe('Up next');
+    expect(stripHeading(t, today, '2026-12-10', null)).toBe('Up next');
+    expect(stripHeading(t, today, null, null)).toBe('Up next');
+  });
+
+  it('"This week" with nothing planned: the training tile opens the Training tab; no game says so', () => {
+    const onOpenTrainingTab = jest.fn();
+    render(<TrainingWeekStrip t={t} locale="en" nextGame={null} onOpenTrainingTab={onOpenTrainingTab} />);
+    expect(screen.getByTestId('week-no-game')).toHaveTextContent('No game booked');
+    fireEvent.click(screen.getByTestId('week-no-training'));
+    expect(onOpenTrainingTab).toHaveBeenCalledTimes(1);
+  });
+
+  it('"This week" follows the Home team choice', () => {
+    mockSessions = [session({ id: 'a', date: iso(1), theme: 'Team one' }), session({ id: 'b', date: iso(2), teamId: 'team_2', theme: 'Team two' })];
+    render(<TrainingWeekStrip t={t} locale="en" teamScope="team_2" nextGame={null} />);
+    expect(screen.getByTestId('week-next-training')).toHaveTextContent('Team two');
+  });
+
+  /** A6, basic layout: the next training on Home opens its Practice Card - no editing (light version). @critical */
+  it('basic Home: the next training opens its Practice Card without Edit', async () => {
+    mockSessions = [session({ id: 'next', date: iso(0), startTime: '', theme: 'Syötöt' })];
+    render(<NextTrainingCard t={t} locale="en" />);
+    const row = screen.getByTestId('basic-next-training');
+    expect(row).toHaveTextContent('Next training');
+    expect(row).toHaveTextContent('Today · Syötöt');
+    fireEvent.click(row);
+    expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('card-edit')).not.toBeInTheDocument();
+    // Attendance is part of the light version.
+    expect(screen.getByTestId('practice-card')).toHaveTextContent(/attendance/i);
+  });
+
+  it('basic Home shows nothing when no training is planned', () => {
+    mockSessions = [session({ id: 'old', date: iso(-1) })];
+    const { container } = render(<NextTrainingCard t={t} locale="en" />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

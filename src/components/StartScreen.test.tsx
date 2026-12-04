@@ -24,8 +24,9 @@ jest.mock('@/utils/appSettings', () => ({
 
 jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: jest.fn() }) }));
 // The Training panel's data hooks (tested on their own in src/training/__tests__).
+let mockTrainingSessions: unknown[] = [];
 jest.mock('@/training/useTrainingSessions', () => ({
-  useTrainingSessions: () => ({ sessions: [], isLoading: false, isError: false, save: jest.fn(), remove: jest.fn() }),
+  useTrainingSessions: () => ({ sessions: mockTrainingSessions, isLoading: false, isError: false, save: jest.fn(), remove: jest.fn() }),
 }));
 jest.mock('@/hooks/useTeamQueries', () => ({ useTeamsQuery: () => ({ data: [] }) }));
 const mockHasFeature = jest.fn((_feature: string) => false);
@@ -841,14 +842,33 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Games', 'Club', 'Competitions', 'Stats']);
     expect(screen.queryByTestId('home-tab-training')).not.toBeInTheDocument();
     expect(screen.queryByTestId('home-training-panel')).not.toBeInTheDocument();
+    // Nor the "This week" strip on Games.
+    expect(screen.queryByTestId('training-week-strip')).not.toBeInTheDocument();
     expect(mockHasFeature).toHaveBeenCalledWith(TRAINING_FEATURE);
+  });
+
+  it('with the training flag: "This week" tops the Games tab; with nothing planned its tile opens Training', () => {
+    mockHasFeature.mockImplementation((feature: string) => feature === TRAINING_FEATURE);
+    try {
+      const onOpenTraining = jest.fn();
+      render(<StartScreen {...shellProps()} onOpenTraining={onOpenTraining} />);
+      expect(screen.getByTestId('training-week-strip')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('week-no-training'));
+      expect(screen.getByRole('tab', { name: 'Training' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByTestId('home-training-panel')).toBeInTheDocument();
+      // Lämmittely opens the one warm-up plan, the same as Seura > Valmennus.
+      fireEvent.click(screen.getByTestId('training-warmup-row'));
+      expect(onOpenTraining).toHaveBeenCalledTimes(1);
+    } finally {
+      mockHasFeature.mockImplementation(() => false);
+    }
   });
 
   it('with the training flag: a fifth tab after Games that shows the training panel', () => {
     mockHasFeature.mockImplementation((feature: string) => feature === TRAINING_FEATURE);
     try {
       render(<StartScreen {...shellProps()} />);
-      // Order decided 2026-12-04 (plan Q1): Pelit · Harjoitukset · Seura · Kilpailut · Tilastot.
+      // Order decided 2026-12-04 (plan Q1): Pelit · Treenit · Seura · Kilpailut · Tilastot.
       expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Games', 'Training', 'Club', 'Competitions', 'Stats']);
       expect(screen.getByRole('tablist')).toHaveClass('grid-cols-5');
 
@@ -1579,6 +1599,35 @@ describe('Home guide + empty-state guidance', () => {
       expect(screen.getByTestId('all-features')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
       expect(screen.queryByText('Compact home cards')).not.toBeInTheDocument();
+    });
+
+    /**
+     * Training light version (plan Q2, A6): with the flag, the basic Home shows
+     * the next training; without it, nothing of the training planner.
+     * @critical
+     */
+    it('basic + training flag: the next training on Home; none without the flag', () => {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      const tomorrow = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      mockTrainingSessions = [
+        { id: 'ts_1', teamId: 'team_1', date: tomorrow, startTime: '17:30', status: 'planned', theme: 'Syötöt', blocks: [], attendance: [], coachIds: [] },
+      ];
+      try {
+        const { unmount } = render(<StartScreen {...shellProps()} appLayout="basic" homeSummary={summary} />);
+        expect(screen.queryByTestId('basic-next-training')).not.toBeInTheDocument();
+        unmount();
+
+        mockHasFeature.mockImplementation((feature: string) => feature === TRAINING_FEATURE);
+        render(<StartScreen {...shellProps()} appLayout="basic" homeSummary={summary} />);
+        expect(screen.getByTestId('basic-next-training')).toHaveTextContent('Syötöt');
+        // The light version: no session builder or drill library in the basic layout.
+        expect(screen.queryByTestId('training-new-session')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('training-week-strip')).not.toBeInTheDocument();
+      } finally {
+        mockHasFeature.mockImplementation(() => false);
+        mockTrainingSessions = [];
+      }
     });
 
     /**

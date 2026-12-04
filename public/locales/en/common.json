@@ -4496,7 +4496,7 @@
     "move": "Move to the cloud"
   },
   "training": {
-    "drillsRowSub": "Your own drills with field pictures",
+    "drillsRowSub": "Your own drills and the MatchOps starter drills",
     "category": {
       "warmup": "Warm-up",
       "technical": "Technique",
@@ -4576,7 +4576,9 @@
       "playersFilter": "Players",
       "playersAny": "Players: any",
       "playersN": "{{n}} players",
-      "playersShort": "{{range}} pl."
+      "playersShort": "{{range}} pl.",
+      "ownTitle": "Your drills",
+      "show": "Show"
     },
     "diagram": {
       "area": "Area",
@@ -4656,7 +4658,7 @@
       "moveToGroup": "Move {{name}} to {{group}}",
       "moveUp": "Move up: {{name}}",
       "newTitle": "New session",
-      "noBlocks": "Add the blocks in order: a drill from your library, a free block or stations.",
+      "noBlocks": "Add the blocks in order: a drill, a free block, stations or your warm-up.",
       "noDrills": "Your drill library is empty. Add drills under Training > Drills, or use a free block.",
       "noPlayers": "The team has no players yet. The rotation is shown by group.",
       "noTeam": "No team",
@@ -4690,7 +4692,9 @@
       "total": "Blocks / planned",
       "totalOfPlanned": "{{total}} / {{planned}} min",
       "untitledBlock": "Untitled block",
-      "warmup": "Warm-up"
+      "warmup": "Warm-up",
+      "addWarmup": "Warm-up",
+      "warmupEmpty": "The warm-up plan is empty."
     },
     "sessions": {
       "emptyBody": "Plan a session: the blocks in order, from your drills or as free blocks, and stations with group rotation.",
@@ -4735,6 +4739,37 @@
         "absent": "Absent"
       },
       "vibrate": "Vibrate at station changes and block ends"
+    },
+    "warmupRow": "Warm-up",
+    "warmupRowSub": "Before games, and as a block in your sessions",
+    "starter": {
+      "title": "MatchOps starter drills",
+      "tab": "Starter drills",
+      "intro": "Basic drills by age group, written for MatchOps. Read-only: copy one to your drills to change it.",
+      "ageGroup": "{{range}} yrs",
+      "ageFilter": "Age group",
+      "open": "Open: {{name}}",
+      "copy": "Copy to my drills",
+      "copyShort": "Copy to mine",
+      "copyOf": "Copy to my drills: {{name}}",
+      "copied": "Copied to your drills.",
+      "readOnlyHint": "Read-only. Copy it to change it.",
+      "browse": "Browse the starter drills",
+      "coachingPoints": "Coaching points",
+      "equipment": "Equipment"
+    },
+    "week": {
+      "title": "This week",
+      "training": "Training",
+      "game": "Game",
+      "noTraining": "No session planned",
+      "noGame": "No game booked",
+      "plan": "Plan one",
+      "vs": "vs {{opponent}}",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "nextTraining": "Next training",
+      "upNext": "Up next"
     }
   },
   "clubAdmin": {

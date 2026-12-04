@@ -12,7 +12,7 @@ small goals, balls, pass / run / dribble arrows; half / full / grid area; undo, 
 the Pelikirja board's canvas and arrows (`src/training/DrillDiagramBoard.tsx`). Owner 2026-12-04:
 drills also get a **player count (min-max)** and **focus tags** (a fixed list + the coach's own),
 both library filters; migration **073** (additive columns on `drills`, staging only). Zones, labels,
-age-group filter (starter drills, part 5) not in the editor yet. **PR 3 (session builder, branch
+age-group filter (starter drills only, part 5). **PR 3 (session builder, branch
 `feat/training-p3-session-builder`):** the Harjoitukset tab lists the selected team's sessions
 (upcoming / past) and "Uusi harjoitus" opens the session editor: team, date, time, place (the
 venue book), theme, planned length; blocks in order - a library drill (a copy), a free block or a
@@ -43,7 +43,29 @@ Poissa: the data model keeps `late` (hidden from the UI) and still reads `excuse
 never writes either - a stored `late` shows and counts as Paikalla (they came), `excused` as Poissa;
 (4) a short vibration at each rotation and block end, with an on/off toggle (default on). Attendance is in `training_sessions.attendance`,
 so `clear_all_user_data` (071) and account deletion (FK cascade) remove it. The card's code is
-fetched when the Training tab opens so it opens offline. The warm-up block comes in a later part.
+fetched when the Training tab opens so it opens offline. **Part 5 (warm-up block, starter drills,
+"Tällä viikolla", light version; branch `feat/training-p5-warmup-starters`, behind `training`, no
+migration):** (1) the session editor's "Lämmittely" adds the coach's warm-up plan as a block - a
+snapshot copy of its sections (`warmupBlockFromPlan`), minutes set in the block (default 15); the
+Harjoitukset tab gets a "Lämmittely" row that opens the same plan as Seura > Valmennus and the match
+menu (one plan, edited in one place; nothing changes for coaches without the flag and no stored plan
+is touched). (2) **MatchOps-perusharjoitteet**: 22 own starter drills for ages 6-8 / 9-11 / 12-14
+(`src/training/starterDrills.ts`, fi + en side by side, a diagram each), shipped with the app and
+not stored per user; the drill library has an "Omat harjoitteet | Perusharjoitteet" switch, an
+age-group filter and a read-only view whose "Kopioi omaksi" saves an own copy and opens it; the
+session's drill picker lists them after the coach's own. **Each drill still needs the owner's
+approval before the flag reaches pilot coaches** (review list from the same file). (3) The Pelit tab
+starts with a "Tällä viikolla" strip: the next training (a tap opens its Practice Card, Edit
+included) and the next game (a tap opens the game); with no session planned the tile opens
+Harjoitukset. (4) Basic layout: the next training as one row on Home that opens its Practice Card
+(attendance included, no Edit).
+**Owner decisions 2026-12-05 (PR #1154):** (1) the 22 starter drills are **approved as written**
+(review list `perusharjoitteet-tarkistettavaksi.md`); (2) the strip always shows the next training and
+the next game with their dates; its heading reads **"Tällä viikolla"** only when both fall in the
+current (Monday-Sunday) week, otherwise **"Seuraavaksi"** (en "This week" / "Up next"); (3) the
+warm-up block's default length stays **15 min**; (4) the Finnish tab label is **"Treenit"** (was
+"Harjoitukset"; English stays "Training"), used wherever the tab / section is named (the tab, the
+panel heading, the "Treenit > Harjoitteet" path); a single session is still "harjoitus".
 **Still open from
 section 4.2 before the flag goes to pilot coaches:** full
 backup / restore, local <-> cloud migration services, the deletion pass, player / personnel cascades.
@@ -331,3 +353,138 @@ Rough; the diagram editor is the least certain.
 | Q8 | Team-shared sessions: wait for the club layer, or start without it? | **Decided 2026-12-04:** start the MVP now on coaches' own accounts; club-team sessions move to the team automatically when the club layer arrives (Phase 6), and the club can then see them (club-layer-plan §2.1). |
 | Q9 | Pallo-Pantterit: do we ask for permission to use their coaching material, and when? | **Decided 2026-12-04:** ask later, during the pilot; no club material until permission is on file. |
 | Q10 | Does training count toward a club licence? | **Decided 2026-12-04:** training is included in the club licence. Individual coaches keep using MatchOps (training included) free; only club features are paid. |
+
+---
+
+## 12. Scenario tests
+
+Owner decision 2026-12-05: written scenarios, automated multi-user tests on staging and a pre-move
+backup before training is used for anything real; the rules, actor letters and the automation plan
+(Playwright contexts per device, throwaway accounts, seed / cleanup, when to run) are in
+[`club-layer-plan.md`](./club-layer-plan.md) section 13. Actors here: **A** = coach (training flag
+on), **A2** = A's second device, **N** = a coach without the flag, **O** = another user, **U** = a
+club user (Phase 6). *Covered by*: DB smoke = `scripts/supabase-staging-smoke.sh` section 11; unit =
+`src/training/__tests__/`; E2E = the staging Playwright suite (not built yet); manual = the owner on a
+phone. The tab is **Treenit** in Finnish from PR #1154 (Harjoitukset before it).
+
+### T1. Treenit tab only with the flag
+- **Actors / devices:** A and N, phones (iPhone SE profile too).
+- **Expected:** A sees five tabs Pelit · Treenit · Seura · Kilpailut · Tilastot, all labels
+  readable on the SE profile; N sees today's four tabs and no training UI anywhere (no strip, no
+  Lämmittely row in Treenit, no basic-Home training row); the warm-up plan still opens from the
+  match view for both. Switching the flag on for N's account shows the tab on next load.
+- **Covered by:** unit (tab / flag tests); E2E (two accounts); manual (SE size).
+- **Status:** built.
+
+### T2. Build a session offline; it reaches the second device
+- **Actors / devices:** A phone in airplane mode, A2 desktop online.
+- **Steps:** offline, A creates a session for the team (date, time, place, theme), adds a library
+  drill, a free block and a 3-station block, reorders with up / down, saves; reconnects. Later A
+  deletes a different session on A2 while the phone is offline, then the phone reconnects.
+- **Expected:** the session is saved locally at once and listed; after reconnect it appears on A2
+  identical (blocks, stations, groups); the session deleted on A2 stays deleted on the phone (no
+  resurrection, 059); newer edit wins when both devices edited the same session.
+- **Covered by:** unit `localTrainingStore`, `sessionBuilder`, `transforms`; DB smoke 11
+  (`sync_write_check` for both tables); E2E (two contexts, offline toggle); manual.
+- **Status:** built.
+
+### T3. Practice Card offline with the timer
+- **Actors / devices:** A phone, airplane mode, at the field.
+- **Steps:** open Treenit (online earlier that day), go offline, open the session's Practice Card,
+  start the block timer, let a station rotation and a block end pass, reload the page.
+- **Expected:** the card opens offline, scrolled to the block on now, timer bar fixed at the bottom;
+  the station grid highlights the current turn; a short vibration at each station change and block
+  end when the toggle is on, none when off (remembered on the device); the timer survives a reload
+  (sessionStorage); the screen stays awake; tapping a drill opens its picture and coaching points.
+- **Covered by:** unit `practiceCard`, `practiceCardUi`; E2E (offline, timer with a mocked clock);
+  manual (vibration and keep-awake on a real phone).
+- **Status:** built.
+
+### T4. Attendance with two states
+- **Actors / devices:** A phone offline, A2 desktop.
+- **Steps:** open attendance from the card; everyone starts Paikalla; tap three players to Poissa,
+  one back; reconnect. Seed a session with a stored `late` and `excused`.
+- **Expected:** one tap toggles Paikalla ↔ Poissa, saved at once (the whole roster recorded); the
+  list row shows e.g. 11/14; a stored `late` shows and counts as Paikalla, `excused` as Poissa; the
+  card never writes `late` or `excused`; synced to A2; no free text, no health field; tap targets
+  at least 44 px.
+- **Covered by:** unit `practiceCard`, `attendancePrivacy`; E2E; manual.
+- **Status:** built.
+
+### T5. Regroup by who is present
+- **Actors / devices:** A phone.
+- **Steps:** a 3-station block with 14 players split into groups; mark 3 Poissa; "Jaa uudelleen
+  paikalla olevista".
+- **Expected:** groups are re-split evenly from the 11 present players only; absent players are in no
+  group; the rotation schedule and the card's grid show the new groups; the change is saved and
+  synced.
+- **Covered by:** unit `sessionBuilder`, `practiceCardUi`; E2E; manual.
+- **Status:** built.
+
+### T6. Warm-up block
+- **Actors / devices:** A phone.
+- **Steps:** Treenit → Lämmittely: edit the warm-up plan; add "Lämmittely" to a session (default 15
+  min); edit the plan again; open the warm-up from the match view before a game.
+- **Expected:** the session holds a snapshot of the plan as it was when added (later plan edits do
+  not change it); Treenit → Lämmittely, Seura > Valmennus and the match menu open the same plan;
+  N's plan and entry points are unchanged.
+- **Covered by:** unit (PR #1154: `sessionEditorUi`, warm-up snapshot); E2E; manual.
+- **Status:** built on PR #1154.
+
+### T7. Starter drills: filter and copy
+- **Actors / devices:** A phone, offline too.
+- **Steps:** Harjoitteet → Perusharjoitteet → filter 9-11 → open one (read-only) → Kopioi omaksi →
+  edit the copy; add a starter drill to a session from the picker.
+- **Expected:** 22 drills, filterable by age group, each with a diagram, available offline (shipped
+  with the app, not stored per user); the original cannot be edited; the copy is an own drill
+  (`source: own`), synced to A2; the session keeps its own snapshot of the drill.
+- **Covered by:** unit `starterDrills`, `drillLibraryUi`; E2E; manual.
+- **Status:** built on PR #1154.
+
+### T8. Simplified view (Kevennetty näkymä)
+- **Actors / devices:** A phone in the simplified view.
+- **Expected:** Home shows the next training as one row; a tap opens its Practice Card with
+  attendance and the timer and **no Edit**; no session builder, no drill library; with no planned
+  session the row is not shown; N's simplified view is unchanged.
+- **Covered by:** unit (PR #1154: `nextTraining`, `StartScreen`); E2E; manual.
+- **Status:** built on PR #1154.
+
+### T9. "Tällä viikolla" / "Seuraavaksi" strip on Pelit
+- **Expected:** the strip shows the next training and the next game with their dates; the heading
+  is "Tällä viikolla" only when both fall in the current Monday-Sunday week, else "Seuraavaksi"; a
+  tap opens the Practice Card (with Edit) or the game; with no session the tile opens Treenit.
+- **Covered by:** unit `nextTraining`; E2E (seeded dates); manual.
+- **Status:** built on PR #1154.
+
+### T10. Delete-all, account deletion and isolation cover training
+- **Actors / devices:** A, O; direct PostgREST queries.
+- **Expected:** O reads and changes none of A's drills or sessions (anon refused); A's "delete all
+  cloud data" deletes A's drills and sessions (and the attendance inside them) on the server and,
+  after sync, on every device; account deletion removes them by FK cascade; with a club-linked team
+  (C13 / C12 in the club plan) sessions owned by the club team are skipped / kept for the team.
+- **Covered by:** DB smoke 8, 11; unit `clubLinkMigration` (skip); E2E (delete-all through the UI);
+  manual.
+- **Status:** built (club skip on PR #1155).
+
+### T11. Backup / restore and migrations cover training (part 6)
+- **Actors / devices:** A phone; a fresh test account.
+- **Steps:** full backup export with drills, sessions (stations, groups, warm-up block, attendance);
+  import into the fresh account; local → cloud and cloud → local migration; delete a player and a
+  personnel member who appear in sessions.
+- **Expected:** the restored account has identical drills and sessions; migrations carry both
+  tables; deleting a player removes them from attendance and groups; deleting a personnel member
+  removes their id from `coachIds` and station `coachIds`; deleting a team keeps its sessions as
+  "no team".
+- **Covered by:** unit (to add with part 6); E2E (export → import into a second account); manual.
+- **Status:** not built (part 6, required before the flag reaches pilot coaches, section 4.2).
+
+### T12. Sessions of a club-linked team
+- **Actors / devices:** A phone (club coach, links an own team with history, club plan C5), B
+  co-coach, U club user.
+- **Expected:** today: the linked team's sessions (also "vain tästä eteenpäin" for upcoming ones)
+  get the club team as owner in the same move and are in the pre-move backup; A keeps using them as
+  before. Phase 6: B reads and edits them (newer edit wins, "last edited by"), U reads them with
+  attendance, a removed coach loses them, they stay with the team; coaches without a club see no
+  change.
+- **Covered by:** unit `clubLinkMigration` (`training_sessions` in the move); E2E (Phase 6); manual.
+- **Status:** owner column built on PR #1155; sharing not built (Phase 6).
