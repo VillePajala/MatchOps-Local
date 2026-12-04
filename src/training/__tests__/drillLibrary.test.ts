@@ -1,5 +1,8 @@
 import { drill } from '../../../tests/fixtures/training';
 import {
+  fitsPlayers,
+  playerRangeText,
+  tagsIn,
   categoriesIn,
   compareDrills,
   duplicateDrill,
@@ -8,7 +11,7 @@ import {
   newDrill,
   parseCoachingPoints,
 } from '../drillLibrary';
-import { DRILL_CATEGORIES, TRAINING_LIMITS, validateDrillForSave } from '../types';
+import { DRILL_CATEGORIES, TRAINING_LIMITS, normalizeDrill, normalizeFocusTags, normalizePlayerRange, validateDrillForSave } from '../types';
 
 const NOW = '2026-12-04T12:00:00.000Z';
 
@@ -75,5 +78,57 @@ describe('drill library helpers', () => {
   it('coaching points: one per line, blanks dropped, trimmed', () => {
     expect(parseCoachingPoints('  Katse ylös \n\n Avaa vartalo\n')).toEqual(['Katse ylös', 'Avaa vartalo']);
     expect(parseCoachingPoints('a\n'.repeat(TRAINING_LIMITS.LIST_MAX + 5))).toHaveLength(TRAINING_LIMITS.LIST_MAX);
+  });
+
+  it('player count: an open end holds anything, no count matches no number', () => {
+    expect(fitsPlayers({ playersMin: 4, playersMax: 8 }, 4)).toBe(true);
+    expect(fitsPlayers({ playersMin: 4, playersMax: 8 }, 9)).toBe(false);
+    expect(fitsPlayers({ playersMin: 6 }, 20)).toBe(true);
+    expect(fitsPlayers({ playersMax: 6 }, 7)).toBe(false);
+    expect(fitsPlayers({}, 6)).toBe(false);
+    expect(playerRangeText({ playersMin: 4, playersMax: 8 })).toBe('4\u20138');
+    expect(playerRangeText({ playersMin: 5, playersMax: 5 })).toBe('5');
+    expect(playerRangeText({ playersMin: 6 })).toBe('6+');
+    expect(playerRangeText({})).toBe('');
+  });
+
+  it('filters by focus tag (case-insensitive) and by player count', () => {
+    const list = [
+      drill({ id: '1', name: 'A', focusTags: ['passing'], playersMin: 4, playersMax: 8 }),
+      drill({ id: '2', name: 'B', focusTags: ['Kolmiot', 'passing'], playersMin: 10 }),
+      drill({ id: '3', name: 'C' }),
+    ];
+    expect(filterDrills(list, { tag: 'passing' }).map((d) => d.id)).toEqual(['1', '2']);
+    expect(filterDrills(list, { tag: 'kolmiot' }).map((d) => d.id)).toEqual(['2']);
+    expect(filterDrills(list, { players: 6 }).map((d) => d.id)).toEqual(['1']);
+    expect(filterDrills(list, { players: 12, tag: 'passing' }).map((d) => d.id)).toEqual(['2']);
+    // Own tags are searchable text too.
+    expect(filterDrills(list, { query: 'kolmiot' }).map((d) => d.id)).toEqual(['2']);
+  });
+
+  it('tags present: fixed ones in list order, then own tags A-Z, one spelling each', () => {
+    expect(
+      tagsIn([{ focusTags: ['shooting', 'Ö-peli', 'passing'] }, { focusTags: ['kolmiot', 'Kolmiot'] }, {}]),
+    ).toEqual(['passing', 'shooting', 'kolmiot', 'Ö-peli']);
+  });
+
+  it('a duplicate copies the tags and player count', () => {
+    const original = drill({ focusTags: ['passing'], playersMin: 4, playersMax: 8 });
+    const copy = duplicateDrill(original, '(copy)', NOW);
+    expect(copy).toMatchObject({ focusTags: ['passing'], playersMin: 4, playersMax: 8 });
+    copy.focusTags!.push('x');
+    expect(original.focusTags).toEqual(['passing']);
+  });
+
+  /** @edge-case stored data is normalized, never trusted */
+  it('normalizes the player range and tags', () => {
+    expect(normalizePlayerRange(8, 4)).toEqual({ playersMin: 4, playersMax: 8 });
+    expect(normalizePlayerRange(0, 150)).toEqual({ playersMin: 1, playersMax: 99 });
+    expect(normalizePlayerRange('4', null)).toEqual({});
+    expect(normalizeFocusTags([' passing ', 'Passing', 'x'.repeat(60), 3, ''])).toEqual(['passing', 'x'.repeat(TRAINING_LIMITS.TAG_MAX)]);
+    expect(normalizeFocusTags(Array.from({ length: 30 }, (_, i) => `t${i}`))).toHaveLength(TRAINING_LIMITS.TAGS_MAX);
+    const d = normalizeDrill({ ...drill(), playersMin: 3.6, focusTags: [] });
+    expect(d).toMatchObject({ playersMin: 4 });
+    expect(d).not.toHaveProperty('focusTags');
   });
 });

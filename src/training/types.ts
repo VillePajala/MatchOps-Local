@@ -43,6 +43,28 @@ export interface DrillEquipment {
   color?: string;
 }
 
+/**
+ * The fixed focus tags (painopisteet; owner 2026-12-04), stored as these ids and
+ * translated in the UI (`training.focus.<id>`). A drill's `focusTags` holds these
+ * ids and the coach's own free-text tags in one list; anything not in this list
+ * is an own tag and is shown as typed.
+ */
+export const DRILL_FOCUS_TAGS = [
+  'warmup',
+  'passing',
+  'dribbling',
+  'shooting',
+  'defending',
+  'attacking',
+  'transitions',
+  'goalkeeping',
+  'small_sided',
+  'physical',
+] as const;
+export type DrillFocusTag = (typeof DRILL_FOCUS_TAGS)[number];
+export const isFixedFocusTag = (tag: string): tag is DrillFocusTag =>
+  (DRILL_FOCUS_TAGS as readonly string[]).includes(tag);
+
 /** Where a drill comes from. Starter drills ship with the app and are never stored per user. */
 export type DrillSource = 'own' | 'starter' | `club:${string}`;
 
@@ -112,6 +134,11 @@ export interface Drill {
   source: DrillSource;
   /** Set on starter drills (a filter); absent on the coach's own. */
   ageGroups?: string[];
+  /** How many players the drill suits (1-99, min <= max); either end may be open. Migration 073. */
+  playersMin?: number;
+  playersMax?: number;
+  /** Fixed focus tag ids (DRILL_FOCUS_TAGS) and own tags; absent when none. Migration 073. */
+  focusTags?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -228,6 +255,10 @@ export const TRAINING_LIMITS = {
   STATIONS_MAX: 4,
   ATTENDANCE_MAX: 100,
   DIAGRAM_ITEMS_MAX: 60,
+  /** Focus tags per drill, and one own tag's length (073). */
+  TAGS_MAX: 20,
+  TAG_MAX: 40,
+  PLAYERS_MAX: 99,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -365,6 +396,37 @@ function normalizeEquipment(raw: unknown): DrillEquipment[] {
   return out;
 }
 
+/** A player count end: an integer 1..99, else nothing. */
+const playerCount = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(TRAINING_LIMITS.PLAYERS_MAX, Math.max(1, Math.round(value)))
+    : undefined;
+
+/** min..max with the ends in order (swapped when reversed); open ends stay open. */
+export function normalizePlayerRange(min: unknown, max: unknown): { playersMin?: number; playersMax?: number } {
+  let lo = playerCount(min);
+  let hi = playerCount(max);
+  if (lo !== undefined && hi !== undefined && lo > hi) [lo, hi] = [hi, lo];
+  return { ...optional('playersMin', lo), ...optional('playersMax', hi) };
+}
+
+/** Tags trimmed, own tags capped in length, duplicates (case-insensitive) dropped, at most TAGS_MAX. */
+export function normalizeFocusTags(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const tag = str(item, TRAINING_LIMITS.TAG_MAX);
+    if (!tag) continue;
+    const key = tag.toLocaleLowerCase('fi');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(tag);
+    if (out.length >= TRAINING_LIMITS.TAGS_MAX) break;
+  }
+  return out;
+}
+
 function normalizeSource(raw: unknown): DrillSource {
   if (raw === 'own' || raw === 'starter') return raw;
   if (typeof raw === 'string' && /^club:[^\s]{1,128}$/.test(raw)) return raw as DrillSource;
@@ -382,6 +444,7 @@ export function normalizeDrill(raw: unknown): Drill | null {
   const name = str(raw.name, TRAINING_LIMITS.NAME_MAX);
   if (!id || !name) return null;
   const ageGroups = stringList(raw.ageGroups, 20);
+  const focusTags = normalizeFocusTags(raw.focusTags);
   return {
     id,
     name,
@@ -395,6 +458,8 @@ export function normalizeDrill(raw: unknown): Drill | null {
     isFavorite: raw.isFavorite === true,
     source: normalizeSource(raw.source),
     ...(ageGroups.length > 0 ? { ageGroups } : {}),
+    ...normalizePlayerRange(raw.playersMin, raw.playersMax),
+    ...(focusTags.length > 0 ? { focusTags } : {}),
     createdAt: timestamp(raw.createdAt),
     updatedAt: timestamp(raw.updatedAt),
   };

@@ -4,7 +4,7 @@
  * the list is shown in. Used by DrillLibrary and useDrills.
  */
 
-import { TRAINING_LIMITS, type Drill, type DrillCategory } from './types';
+import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, isFixedFocusTag, type Drill, type DrillCategory } from './types';
 import type { GameType } from '@/types/game';
 
 /** A random id with a readable prefix (crypto when there is one). */
@@ -47,6 +47,7 @@ export function duplicateDrill(drill: Drill, copySuffix: string, now: string = n
     id: newTrainingId('drill'),
     name: `${base}${suffix}`,
     coachingPoints: [...drill.coachingPoints],
+    ...(drill.focusTags ? { focusTags: [...drill.focusTags] } : {}),
     equipment: drill.equipment.map((e) => ({ ...e })),
     diagram: drill.diagram ? structuredCloneDiagram(drill.diagram) : null,
     isFavorite: false,
@@ -68,6 +69,50 @@ export interface DrillFilter {
   query?: string;
   category?: DrillCategory | null;
   favoritesOnly?: boolean;
+  /** A focus tag (fixed id or own tag, case-insensitive). */
+  tag?: string | null;
+  /** Players the coach has: drills whose min-max range holds it (an open end holds anything). */
+  players?: number | null;
+}
+
+/** Whether the drill suits this many players. A drill without any count does not match a count. */
+export function fitsPlayers(drill: Pick<Drill, 'playersMin' | 'playersMax'>, players: number): boolean {
+  const { playersMin: min, playersMax: max } = drill;
+  if (min === undefined && max === undefined) return false;
+  return (min === undefined || players >= min) && (max === undefined || players <= max);
+}
+
+const sameTag = (a: string, b: string) => a.toLocaleLowerCase('fi') === b.toLocaleLowerCase('fi');
+
+export const hasTag = (drill: Pick<Drill, 'focusTags'>, tag: string): boolean =>
+  (drill.focusTags ?? []).some((t) => sameTag(t, tag));
+
+/**
+ * The tags the library uses, for the filter chips: the fixed ones in list order,
+ * then own tags A-Z (one spelling per tag, the first seen).
+ */
+export function tagsIn(drills: readonly Pick<Drill, 'focusTags'>[]): string[] {
+  const fixed = new Set<string>();
+  const own = new Map<string, string>();
+  for (const d of drills) {
+    for (const t of d.focusTags ?? []) {
+      if (isFixedFocusTag(t)) fixed.add(t);
+      else if (!own.has(t.toLocaleLowerCase('fi'))) own.set(t.toLocaleLowerCase('fi'), t);
+    }
+  }
+  return [
+    ...DRILL_FOCUS_TAGS.filter((t) => fixed.has(t)),
+    ...[...own.values()].sort((a, b) => a.localeCompare(b, 'fi', { sensitivity: 'base' })),
+  ];
+}
+
+/** "4-8", "4+", "-8", or '' when the drill has no count. */
+export function playerRangeText(drill: Pick<Drill, 'playersMin' | 'playersMax'>): string {
+  const { playersMin: min, playersMax: max } = drill;
+  if (min !== undefined && max !== undefined) return min === max ? `${min}` : `${min}\u2013${max}`;
+  if (min !== undefined) return `${min}+`;
+  if (max !== undefined) return `\u2013${max}`;
+  return '';
 }
 
 const fold = (s: string) => s.toLocaleLowerCase('fi').normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -77,7 +122,7 @@ export function matchesDrillQuery(drill: Drill, query: string): boolean {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
   const haystack = fold(
-    [drill.name, drill.description, ...drill.coachingPoints, ...drill.equipment.map((e) => e.type)].join(' '),
+    [drill.name, drill.description, ...drill.coachingPoints, ...drill.equipment.map((e) => e.type), ...(drill.focusTags ?? []).filter((t) => !isFixedFocusTag(t))].join(' '),
   );
   return words.every((w) => haystack.includes(w));
 }
@@ -94,6 +139,8 @@ export function filterDrills(drills: readonly Drill[], filter: DrillFilter): Dri
       (d) =>
         (!filter.category || d.category === filter.category) &&
         (!filter.favoritesOnly || d.isFavorite) &&
+        (!filter.tag || hasTag(d, filter.tag)) &&
+        (!filter.players || fitsPlayers(d, filter.players)) &&
         matchesDrillQuery(d, filter.query ?? ''),
     )
     .sort(compareDrills);

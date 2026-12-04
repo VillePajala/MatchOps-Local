@@ -4564,7 +4564,21 @@
       "discardTitle": "Discard changes?",
       "discardBody": "Your changes to this drill are not saved.",
       "discard": "Discard",
-      "keepEditing": "Keep editing"
+      "keepEditing": "Keep editing",
+      "players": "Players",
+      "playersMin": "min",
+      "playersMax": "max",
+      "playersMinLabel": "Fewest players",
+      "playersMaxLabel": "Most players",
+      "focus": "Focus",
+      "tagRemove": "Remove tag {{tag}}",
+      "ownTagPlaceholder": "Own tag, e.g. 1v1",
+      "ownTagLabel": "Own tag",
+      "ownTagAdd": "Add",
+      "playersFilter": "Players",
+      "playersAny": "Players: any",
+      "playersN": "{{n}} players",
+      "playersShort": "{{range}} pl."
     },
     "diagram": {
       "area": "Area",
@@ -4597,6 +4611,18 @@
       "hintArrowEnd": "Tap where the arrow ends.",
       "hintArrowStart": "Tap where the arrow starts.",
       "hintPlace": "Tap the field to place: {{tool}}"
+    },
+    "focus": {
+      "warmup": "Warm-up",
+      "passing": "Passing",
+      "dribbling": "Dribbling",
+      "shooting": "Shooting",
+      "defending": "Defending",
+      "attacking": "Attacking",
+      "transitions": "Transitions",
+      "goalkeeping": "Goalkeeping",
+      "small_sided": "Small-sided game",
+      "physical": "Physical"
     }
   }
 }

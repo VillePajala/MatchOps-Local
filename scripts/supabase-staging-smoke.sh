@@ -28,7 +28,8 @@
 #      clear_all_user_data keeps team access.
 #  11. training planner (071): drills / training_sessions own rows only, another user
 #      reads and changes nothing, anon is refused, sync_write_check covers both tables,
-#      clear_all_user_data deletes both.
+#      clear_all_user_data deletes both; 073: player count min-max and focus tags
+#      stored, a reversed count refused.
 # Test users are deleted at the end (Management API, the Supabase CLI's token).
 #
 # STAGING ONLY: the target is fixed to the staging project (no override). Usage:
@@ -313,6 +314,9 @@ fi
 echo "11. training planner (071)"
 expect "user A inserts its own drill" "$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_d\",\"name\":\"Rondo\",\"category\":\"rondo\"}" | cut -d' ' -f1)" "201"
 expect "user A inserts its own session" "$(rest POST training_sessions "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_s\",\"team_id\":\"t1\",\"session_date\":\"2026-12-01\",\"attendance\":[{\"playerId\":\"p1\",\"status\":\"late\"}]}" | cut -d' ' -f1)" "201"
+expect "073: drill player count and focus tags are stored" "$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dt\",\"name\":\"Kolmiot\",\"player_count_min\":4,\"player_count_max\":8,\"focus_tags\":[\"passing\",\"Oma\"]}" | cut -d' ' -f1)/$(rest GET "drills?id=eq.smoke_dt&select=player_count_min,player_count_max,focus_tags" "$JWT_A" | cut -d' ' -f2- | jq -c .)" '201/[{"player_count_min":4,"player_count_max":8,"focus_tags":["passing","Oma"]}]'
+code=$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dr\",\"name\":\"X\",\"player_count_min\":8,\"player_count_max\":4}" | cut -d' ' -f1)
+case "$code" in 400|409|422) ok "073: a reversed player count is refused ($code)";; *) bad "073: a reversed player count is refused" "$code";; esac
 expect "user A reads its session" "$(rest GET "training_sessions?id=eq.smoke_s&select=session_date,status" "$JWT_A" | cut -d' ' -f2- | jq -c .)" '[{"session_date":"2026-12-01","status":"planned"}]'
 expect "user B cannot read A's drill or session" "$(rest GET "drills?id=eq.smoke_d&select=id" "$JWT_B" | cut -d' ' -f2-)$(rest GET "training_sessions?id=eq.smoke_s&select=id" "$JWT_B" | cut -d' ' -f2-)" "[][]"
 code=$(rest POST drills "$JWT_B" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dx\",\"name\":\"X\"}" | cut -d' ' -f1)

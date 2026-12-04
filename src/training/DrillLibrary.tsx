@@ -18,10 +18,10 @@ import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useModalCloseVisible } from '@/styles/modalStyles';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
-import DrillEditor, { categoryLabel } from './DrillEditor';
-import { categoriesIn, duplicateDrill, filterDrills, newDrill } from './drillLibrary';
+import DrillEditor, { categoryLabel, focusTagLabel } from './DrillEditor';
+import { categoriesIn, duplicateDrill, filterDrills, newDrill, playerRangeText, tagsIn } from './drillLibrary';
 import { useDrills } from './useDrills';
-import { DRILL_CATEGORIES, type Drill, type DrillCategory } from './types';
+import { DRILL_CATEGORIES, TRAINING_LIMITS, type Drill, type DrillCategory } from './types';
 
 /**
  * Harjoitteet: the coach's own drill library (full screen, portrait). Search,
@@ -44,6 +44,9 @@ const chip = (on: boolean) =>
     on ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2 hover:text-ink'
   }`;
 
+/** The player-count filter's choices. */
+const PLAYER_OPTIONS = Array.from({ length: 30 }, (_, i) => i + 1).filter((n) => n <= TRAINING_LIMITS.PLAYERS_MAX);
+
 const iconBtn =
   'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
 
@@ -54,13 +57,27 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<DrillCategory | null>(null);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [tag, setTag] = useState<string | null>(null);
+  const [players, setPlayers] = useState<number | null>(null);
   const [editing, setEditing] = useState<{ drill: Drill; isNew: boolean } | null>(null);
   const [deleting, setDeleting] = useState<Drill | null>(null);
 
-  const shown = useMemo(() => filterDrills(drills, { query, category, favoritesOnly }), [drills, query, category, favoritesOnly]);
+  const shown = useMemo(
+    () => filterDrills(drills, { query, category, favoritesOnly, tag, players }),
+    [drills, query, category, favoritesOnly, tag, players],
+  );
   const categories = useMemo(() => categoriesIn(drills, DRILL_CATEGORIES), [drills]);
+  const tags = useMemo(() => tagsIn(drills), [drills]);
+  const anyCount = drills.some((d) => d.playersMin !== undefined || d.playersMax !== undefined);
   const anyFavorite = drills.some((d) => d.isFavorite);
-  const filtered = !!query.trim() || !!category || favoritesOnly;
+  const filtered = !!query.trim() || !!category || favoritesOnly || !!tag || !!players;
+  const resetFilters = () => {
+    setQuery('');
+    setCategory(null);
+    setFavoritesOnly(false);
+    setTag(null);
+    setPlayers(null);
+  };
 
   const covered = !!editing || !!deleting;
   useEscapeToClose(isOpen && !covered, onClose);
@@ -231,6 +248,41 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
                 </div>
               )}
 
+              {/* Focus tags and player count */}
+              {(tags.length > 0 || anyCount) && (
+                <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+                  {anyCount && (
+                    <label className="relative flex-shrink-0">
+                      <span className="sr-only">{t('training.drills.playersFilter', 'Players')}</span>
+                      <select
+                        value={players ?? ''}
+                        onChange={(e) => setPlayers(e.target.value ? Number(e.target.value) : null)}
+                        className={`h-11 appearance-none rounded-full pl-[18px] pr-[18px] text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                          players ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2'
+                        }`}
+                        data-testid="drill-players-filter"
+                      >
+                        <option value="">{t('training.drills.playersAny', 'Players: any')}</option>
+                        {PLAYER_OPTIONS.map((n) => (
+                          <option key={n} value={n}>
+                            {t('training.drills.playersN', '{{n}} players', { n })}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {tags.length > 0 && (
+                    <div role="group" aria-label={t('training.drills.focus', 'Focus')} className="flex gap-2 sm:flex-wrap">
+                      {tags.map((x) => (
+                        <button key={x} type="button" className={chip(tag === x)} aria-pressed={tag === x} onClick={() => setTag(tag === x ? null : x)}>
+                          {focusTagLabel(t, x)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {shown.length === 0 && !isLoading ? (
                 <div className="flex flex-col items-center gap-4 py-12 text-center" data-testid="drill-no-results">
                   <p className="text-[16px] text-ink-2">{t('training.drills.noResults', 'No drills match.')}</p>
@@ -238,11 +290,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
                     <button
                       type="button"
                       className="s1-ghost h-11 rounded-full px-5 text-[15px] font-semibold"
-                      onClick={() => {
-                        setQuery('');
-                        setCategory(null);
-                        setFavoritesOnly(false);
-                      }}
+                      onClick={resetFilters}
                     >
                       {t('training.drills.showAll', 'Show all')}
                     </button>
@@ -270,6 +318,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
                           <span className="mt-1 block truncate text-[13px] text-ink-3">
                             {categoryLabel(t, d.category)}
                             {d.durationMinutes > 0 ? ` · ${t('training.drills.minutesShort', '{{n}} min', { n: d.durationMinutes })}` : ''}
+                            {playerRangeText(d) ? ` · ${t('training.drills.playersShort', '{{range}} pl.', { range: playerRangeText(d) })}` : ''}
                           </span>
                         </span>
                       </button>

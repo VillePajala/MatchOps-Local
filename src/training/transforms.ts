@@ -1,6 +1,6 @@
 /**
  * Training planner: app <-> Supabase row transforms (drills, training_sessions;
- * migration 071).
+ * migrations 071, 073).
  *
  * The CLAUDE.md transform rules that apply here:
  * - Optional text: '' / undefined -> NULL on the way in, NULL -> undefined (or
@@ -45,6 +45,9 @@ export function drillToDb(drill: Drill, userId: string): DrillInsert {
     is_favorite: drill.isFavorite ?? false,
     source: drill.source ?? 'own',
     age_groups: drill.ageGroups && drill.ageGroups.length > 0 ? drill.ageGroups : null,
+    player_count_min: drill.playersMin ?? null,
+    player_count_max: drill.playersMax ?? null,
+    focus_tags: drill.focusTags ?? [],
     created_at: drill.createdAt,
     updated_at: drill.updatedAt,
   };
@@ -65,6 +68,9 @@ export function drillFromDb(row: DrillRow): Drill | null {
     isFavorite: row.is_favorite ?? false,
     source: row.source ?? 'own',
     ageGroups: row.age_groups ?? undefined,
+    playersMin: row.player_count_min ?? undefined,
+    playersMax: row.player_count_max ?? undefined,
+    focusTags: row.focus_tags ?? [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   });

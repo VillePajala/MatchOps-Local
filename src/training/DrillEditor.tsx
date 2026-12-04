@@ -8,7 +8,17 @@ import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import DrillDiagramEditor from './DrillDiagramEditor';
 import { parseCoachingPoints } from './drillLibrary';
-import { DRILL_CATEGORIES, TRAINING_LIMITS, type Drill, type DrillCategory, type DrillEquipment } from './types';
+import {
+  DRILL_CATEGORIES,
+  DRILL_FOCUS_TAGS,
+  TRAINING_LIMITS,
+  isFixedFocusTag,
+  normalizeFocusTags,
+  normalizePlayerRange,
+  type Drill,
+  type DrillCategory,
+  type DrillEquipment,
+} from './types';
 
 /**
  * Create or edit one own drill (full screen, over the library): name,
@@ -33,6 +43,23 @@ const LABEL = 'block text-[13px] font-semibold uppercase tracking-[0.08em] text-
 export const categoryLabel = (t: ReturnType<typeof useTranslation>['t'], c: DrillCategory): string =>
   t(`training.category.${c}`, CATEGORY_FALLBACK[c]);
 
+/** A focus tag as shown: a fixed id translated, an own tag as typed. */
+export const focusTagLabel = (t: ReturnType<typeof useTranslation>['t'], tag: string): string =>
+  isFixedFocusTag(tag) ? t(`training.focus.${tag}`, FOCUS_FALLBACK[tag]) : tag;
+
+export const FOCUS_FALLBACK: Record<(typeof DRILL_FOCUS_TAGS)[number], string> = {
+  warmup: 'Warm-up',
+  passing: 'Passing',
+  dribbling: 'Dribbling',
+  shooting: 'Shooting',
+  defending: 'Defending',
+  attacking: 'Attacking',
+  transitions: 'Transitions',
+  goalkeeping: 'Goalkeeping',
+  small_sided: 'Small-sided game',
+  physical: 'Physical',
+};
+
 export const CATEGORY_FALLBACK: Record<DrillCategory, string> = {
   warmup: 'Warm-up',
   technical: 'Technique',
@@ -55,6 +82,10 @@ interface Draft {
   equipment: DrillEquipment[];
   isFavorite: boolean;
   diagram: Drill['diagram'];
+  /** The number inputs' text ('' = open end). */
+  playersMin: string;
+  playersMax: string;
+  focusTags: string[];
 }
 
 const toDraft = (d: Drill): Draft => ({
@@ -66,7 +97,15 @@ const toDraft = (d: Drill): Draft => ({
   equipment: d.equipment.map((e) => ({ ...e })),
   isFavorite: d.isFavorite,
   diagram: d.diagram,
+  playersMin: d.playersMin === undefined ? '' : String(d.playersMin),
+  playersMax: d.playersMax === undefined ? '' : String(d.playersMax),
+  focusTags: d.focusTags ?? [],
 });
+
+const countOrUndefined = (text: string): number | undefined => {
+  const n = Number(text);
+  return text.trim() === '' || !Number.isFinite(n) || n < 1 ? undefined : n;
+};
 
 export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEditorProps) {
   const { t } = useTranslation();
@@ -75,6 +114,7 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
   const [saving, setSaving] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [nameError, setNameError] = useState(false);
+  const [ownTag, setOwnTag] = useState('');
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
@@ -103,8 +143,14 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
       return;
     }
     setSaving(true);
+    // Drop the old count / tags first: an emptied field must not keep the old value.
+    const { playersMin: _min, playersMax: _max, focusTags: _tags, ...rest } = drill;
+    const range = normalizePlayerRange(countOrUndefined(draft.playersMin), countOrUndefined(draft.playersMax));
+    const focusTags = normalizeFocusTags(draft.focusTags);
     const ok = await onSave({
-      ...drill,
+      ...rest,
+      ...range,
+      ...(focusTags.length > 0 ? { focusTags } : {}),
       name: name.slice(0, TRAINING_LIMITS.NAME_MAX),
       category: draft.category,
       durationMinutes: Math.min(TRAINING_LIMITS.MINUTES_MAX, Math.max(0, Math.round(draft.durationMinutes))),
@@ -121,6 +167,18 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
     setSaving(false);
     if (ok) onClose();
   };
+
+  const hasTagIn = (list: string[], tag: string) => list.some((x) => x.toLocaleLowerCase('fi') === tag.toLocaleLowerCase('fi'));
+  const toggleTag = (tag: string) =>
+    set('focusTags', hasTagIn(draft.focusTags, tag) ? draft.focusTags.filter((x) => x !== tag) : [...draft.focusTags, tag]);
+  const addOwnTag = () => {
+    const tag = ownTag.trim().slice(0, TRAINING_LIMITS.TAG_MAX);
+    if (!tag) return;
+    if (!hasTagIn(draft.focusTags, tag) && draft.focusTags.length < TRAINING_LIMITS.TAGS_MAX) set('focusTags', [...draft.focusTags, tag]);
+    setOwnTag('');
+  };
+  const ownTags = draft.focusTags.filter((x) => !isFixedFocusTag(x));
+  const tagsFull = draft.focusTags.length >= TRAINING_LIMITS.TAGS_MAX;
 
   const updateEquipment = (i: number, patch: Partial<DrillEquipment>) =>
     set('equipment', draft.equipment.map((e, j) => (j === i ? { ...e, ...patch } : e)));
@@ -242,6 +300,108 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
                   <HiPlus className="h-5 w-5" aria-hidden="true" />
                 </button>
               </div>
+            </div>
+          </div>
+
+          {/* Players (min - max) */}
+          <div className="flex flex-col gap-1.5">
+            <span id="drill-players-label" className={LABEL}>
+              {t('training.drills.players', 'Players')}
+            </span>
+            <div role="group" aria-labelledby="drill-players-label" className="flex items-center gap-2">
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={TRAINING_LIMITS.PLAYERS_MAX}
+                value={draft.playersMin}
+                onChange={(e) => set('playersMin', e.target.value)}
+                placeholder={t('training.drills.playersMin', 'min')}
+                aria-label={t('training.drills.playersMinLabel', 'Fewest players')}
+                className={`${FIELD} h-12 min-w-0 flex-1 text-center tabular-nums`}
+                data-testid="drill-players-min"
+              />
+              <span aria-hidden="true" className="text-ink-3">–</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={TRAINING_LIMITS.PLAYERS_MAX}
+                value={draft.playersMax}
+                onChange={(e) => set('playersMax', e.target.value)}
+                placeholder={t('training.drills.playersMax', 'max')}
+                aria-label={t('training.drills.playersMaxLabel', 'Most players')}
+                className={`${FIELD} h-12 min-w-0 flex-1 text-center tabular-nums`}
+                data-testid="drill-players-max"
+              />
+            </div>
+          </div>
+
+          {/* Focus tags: the fixed list + the coach's own */}
+          <div className="flex flex-col gap-2">
+            <span id="drill-tags-label" className={LABEL}>
+              {t('training.drills.focus', 'Focus')}
+            </span>
+            <div role="group" aria-labelledby="drill-tags-label" className="flex flex-wrap gap-2" data-testid="drill-tags">
+              {DRILL_FOCUS_TAGS.map((tag) => {
+                const on = draft.focusTags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    aria-pressed={on}
+                    disabled={!on && tagsFull}
+                    onClick={() => toggleTag(tag)}
+                    className={`h-11 rounded-full px-4 text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-35 ${
+                      on ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2'
+                    }`}
+                  >
+                    {focusTagLabel(t, tag)}
+                  </button>
+                );
+              })}
+              {ownTags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleTag(tag)}
+                  aria-label={t('training.drills.tagRemove', 'Remove tag {{tag}}', { tag })}
+                  className="s1-primary flex h-11 items-center gap-1.5 rounded-full pl-4 pr-3 text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  data-testid="drill-own-tag"
+                >
+                  {tag}
+                  <HiXMark className="h-4 w-4" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={ownTag}
+                maxLength={TRAINING_LIMITS.TAG_MAX}
+                onChange={(e) => setOwnTag(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addOwnTag();
+                  }
+                }}
+                disabled={tagsFull}
+                placeholder={t('training.drills.ownTagPlaceholder', 'Own tag, e.g. 1v1')}
+                aria-label={t('training.drills.ownTagLabel', 'Own tag')}
+                className={`${FIELD} h-11 min-w-0 flex-1`}
+                data-testid="drill-own-tag-input"
+              />
+              <button
+                type="button"
+                onClick={addOwnTag}
+                disabled={!ownTag.trim() || tagsFull}
+                className="s1-ghost flex h-11 flex-shrink-0 items-center gap-1.5 rounded-full px-4 text-[15px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-35"
+                data-testid="drill-own-tag-add"
+              >
+                <HiPlus className="h-5 w-5" aria-hidden="true" />
+                {t('training.drills.ownTagAdd', 'Add')}
+              </button>
             </div>
           </div>
 

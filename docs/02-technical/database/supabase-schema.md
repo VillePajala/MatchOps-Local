@@ -1406,7 +1406,7 @@ ALTER TABLE teams ADD COLUMN club_team_id uuid REFERENCES club_teams ON DELETE R
   unless the account has the `club_layer` flag (`account_features`, `src/club/feature.ts`).
 - **Smoke**: `scripts/supabase-staging-smoke.sh` section 10 (skipped until 070 is applied).
 
-### 24. `drills` and `training_sessions` (migration 071)
+### 24. `drills` and `training_sessions` (migrations 071, 073)
 
 The training planner (Harjoitukset; plan `docs/03-active-plans/training-planner-plan.md`).
 The coach's **own** drills and dated sessions, one row per record. A session's blocks
@@ -1428,6 +1428,8 @@ CREATE TABLE drills (
   game_type text NOT NULL DEFAULT 'soccer', is_favorite boolean NOT NULL DEFAULT false,
   source text NOT NULL DEFAULT 'own',                               -- 'own' | 'club:<bankId>' (starter drills are never stored)
   age_groups text[], created_at, updated_at, edited_at timestamptz,
+  player_count_min int, player_count_max int,                       -- migration 073: 1-99, min <= max, NULL = open end
+  focus_tags text[] NOT NULL DEFAULT '{}',                          -- migration 073: fixed ids (passing, ...) + own tags, <= 20
   PRIMARY KEY (user_id, id)
 );
 CREATE TABLE training_sessions (

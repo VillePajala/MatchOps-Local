@@ -172,6 +172,53 @@ describe('DrillLibrary', () => {
     expect(screen.getByText('Kolmiosyötöt')).toBeInTheDocument();
   });
 
+  /** Owner 2026-12-04: player count min-max and focus tags (fixed list + own). */
+  it('sets a player count and focus tags; the library filters by them', async () => {
+    mockInitial = [drill({ id: 'other', name: 'Pujottelu', category: 'technical', playersMin: 1, playersMax: 2 })];
+    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('drill-new'));
+    fireEvent.change(screen.getByTestId('drill-name'), { target: { value: 'Kolmiot' } });
+    // Reversed ends are put in order on save.
+    fireEvent.change(screen.getByTestId('drill-players-min'), { target: { value: '8' } });
+    fireEvent.change(screen.getByTestId('drill-players-max'), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Passing' }));
+    expect(screen.getByRole('button', { name: 'Passing' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(screen.getByTestId('drill-own-tag-input'), { target: { value: ' Kolmio ' } });
+    fireEvent.click(screen.getByTestId('drill-own-tag-add'));
+    fireEvent.change(screen.getByTestId('drill-own-tag-input'), { target: { value: 'kolmio' } });
+    fireEvent.keyDown(screen.getByTestId('drill-own-tag-input'), { key: 'Enter' });
+    expect(screen.getAllByTestId('drill-own-tag')).toHaveLength(1);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    expect(mockSave.mock.calls[0][0]).toMatchObject({ playersMin: 4, playersMax: 8, focusTags: ['passing', 'Kolmio'] });
+    await waitFor(() => expect(screen.queryByTestId('drill-editor')).not.toBeInTheDocument());
+    expect(screen.getByText(/4\u20138 pl\./)).toBeInTheDocument();
+
+    // Tag chips: the fixed one translated, the own one as typed.
+    fireEvent.click(screen.getByRole('button', { name: 'Kolmio' }));
+    expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Kolmio' }));
+    fireEvent.change(screen.getByTestId('drill-players-filter'), { target: { value: '2' } });
+    expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
+    expect(screen.getByText('Pujottelu')).toBeInTheDocument();
+  });
+
+  it('emptying the player count on edit removes it', async () => {
+    mockInitial = [drill({ playersMin: 4, playersMax: 8, focusTags: ['passing'] })];
+    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit: Rondo 4v1' }));
+    fireEvent.change(screen.getByTestId('drill-players-max'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Passing' }));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    const saved = mockSave.mock.calls[0][0] as Drill;
+    expect(saved.playersMin).toBe(4);
+    expect(saved).not.toHaveProperty('playersMax');
+    expect(saved).not.toHaveProperty('focusTags');
+  });
+
   it('a failed save keeps the editor open and says so', async () => {
     mockSave.mockReturnValue(null);
     render(<DrillLibrary isOpen onClose={jest.fn()} />);

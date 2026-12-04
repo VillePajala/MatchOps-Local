@@ -4564,7 +4564,21 @@
       "discardTitle": "Hylätäänkö muutokset?",
       "discardBody": "Muutoksiasi tähän harjoitteeseen ei ole tallennettu.",
       "discard": "Hylkää",
-      "keepEditing": "Jatka muokkausta"
+      "keepEditing": "Jatka muokkausta",
+      "players": "Pelaajamäärä",
+      "playersMin": "min",
+      "playersMax": "max",
+      "playersMinLabel": "Pelaajia vähintään",
+      "playersMaxLabel": "Pelaajia enintään",
+      "focus": "Painopisteet",
+      "tagRemove": "Poista tunniste {{tag}}",
+      "ownTagPlaceholder": "Oma tunniste, esim. 1v1",
+      "ownTagLabel": "Oma tunniste",
+      "ownTagAdd": "Lisää",
+      "playersFilter": "Pelaajamäärä",
+      "playersAny": "Pelaajia: kaikki",
+      "playersN": "{{n}} pelaajaa",
+      "playersShort": "{{range}} pel."
     },
     "diagram": {
       "area": "Alue",
@@ -4597,6 +4611,18 @@
       "hintArrowEnd": "Napauta, mihin nuoli päättyy.",
       "hintArrowStart": "Napauta, mistä nuoli alkaa.",
       "hintPlace": "Napauta kenttää: {{tool}}"
+    },
+    "focus": {
+      "warmup": "Lämmittely",
+      "passing": "Syöttäminen",
+      "dribbling": "Kuljettaminen",
+      "shooting": "Laukominen",
+      "defending": "Puolustaminen",
+      "attacking": "Hyökkääminen",
+      "transitions": "Siirtymät",
+      "goalkeeping": "Maalivahti",
+      "small_sided": "Pienpeli",
+      "physical": "Fyysinen"
     }
   }
 }
