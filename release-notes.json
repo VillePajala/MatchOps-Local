@@ -10,6 +10,12 @@
     {
       "date": "2026-12-04",
       "internal": true,
+      "en": ["Groundwork for club management, switched on only for test accounts; nothing changes for you."],
+      "fi": ["Pohjatyötä seuran hallintaan, käytössä vain testitileillä; sinulle ei muutu mitään."]
+    },
+    {
+      "date": "2026-12-04",
+      "internal": true,
       "en": ["Groundwork for training planning, switched on only for test accounts; nothing changes for you."],
       "fi": ["Pohjatyötä harjoitusten suunnitteluun, käytössä vain testitileillä; sinulle ei muutu mitään."]
     },

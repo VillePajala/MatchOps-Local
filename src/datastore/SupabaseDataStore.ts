@@ -49,8 +49,8 @@ import type { PlaytimePlan, PlaytimePlanCollection } from '@/utils/playtimePlann
 import type { PlanLink, PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub, GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import { normalizeGameThemes, type GameTheme, type GameThemesCollection } from '@/playbook/gameThemeTypes';
-import type { ClubAccess } from '@/types/club';
-import { mapRows, toClub, toClubMember, toClubTeam, toTeamAccess } from '@/club/transforms';
+import type { ClubAccess, ClubCoach } from '@/types/club';
+import { mapRows, toClub, toClubCoach, toClubMember, toClubTeam, toTeamAccess } from '@/club/transforms';
 import type { Database, Json } from '@/types/supabase';
 import {
   AlreadyExistsError,
@@ -5687,6 +5687,22 @@ export class SupabaseDataStore implements DataStore {
       clubMembers: mapRows(clubMembers.data, toClubMember),
       teamAccess: mapRows(teamAccess.data, toTeamAccess),
     };
+  }
+
+  /**
+   * get_club_coaches (migration 072): the RPC answers only to a club user of
+   * the club (zero rows for anyone else), so no client-side check is needed.
+   */
+  async getClubCoaches(clubId: string): Promise<ClubCoach[]> {
+    this.ensureInitialized();
+    checkOnline();
+    const client = this.getClient();
+    const { data, error } = await this.withRetry(
+      async () => throwIfTransient(await client.rpc('get_club_coaches', { p_club_id: clubId })),
+      'getClubCoaches',
+    );
+    if (error) this.classifyAndThrowError(error, 'getClubCoaches');
+    return mapRows(data, toClubCoach);
   }
 
   // ==========================================================================

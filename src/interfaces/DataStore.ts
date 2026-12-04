@@ -23,7 +23,7 @@ import type { PlaytimePlan, PlaytimePlanCollection } from '@/utils/playtimePlann
 import type { PlanLink, PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub, GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import type { GameTheme, GameThemesCollection } from '@/playbook/gameThemeTypes';
-import type { ClubAccess } from '@/types/club';
+import type { ClubAccess, ClubCoach } from '@/types/club';
 import type { AppState, SavedGamesCollection, GameEvent } from '@/types/game';
 import type { Personnel } from '@/types/personnel';
 import type { WarmupPlan } from '@/types/warmupPlan';
@@ -680,6 +680,14 @@ export interface DataStore extends TrainingStore {
    * @throws {NetworkError | StorageError} When the cloud read fails
    */
   getClubAccess(): Promise<ClubAccess>;
+
+  /**
+   * The coaches (account id + sign-in email) of the teams of one club, for a
+   * club user of that club (migration 072). Anyone else, local mode and a
+   * cloud store with no remote get an empty list.
+   * @throws {NetworkError | StorageError} When the cloud read fails
+   */
+  getClubCoaches(clubId: string): Promise<ClubCoach[]>;
 
   // ==========================================================================
   // ENTITY REFERENCE CHECKS

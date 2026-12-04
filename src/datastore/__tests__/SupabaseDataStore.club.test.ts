@@ -154,3 +154,56 @@ describe('SupabaseDataStore.getClubAccess (club layer, migration 070)', () => {
     expect(selectCalls).toEqual([]);
   });
 });
+
+describe('SupabaseDataStore.getClubCoaches (club layer, migration 072)', () => {
+  let dataStore: SupabaseDataStore;
+  const rpc = mockSupabaseClient.rpc as jest.Mock;
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    Object.defineProperty(global, 'navigator', { value: { onLine: true }, writable: true, configurable: true });
+    dataStore = new SupabaseDataStore();
+    await dataStore.initialize();
+  });
+
+  afterEach(async () => {
+    await dataStore.close();
+    Object.defineProperty(global, 'navigator', { value: originalNavigator, writable: true, configurable: true });
+  });
+
+  /** @critical the server decides who may see the emails; the app only asks for one club. */
+  it('calls get_club_coaches for the club and maps the rows', async () => {
+    rpc.mockResolvedValue({
+      data: [
+        { user_id: 'coach_1', email: 'coach1@example.com', name: ' Aino Valmentaja ' },
+        { user_id: 'coach_4', email: 'coach4@example.com', name: '  ' },
+        { user_id: 'coach_2', email: '  ', name: 'No email' },
+        { user_id: 'coach_3', email: null, name: null },
+      ],
+      error: null,
+    });
+    await expect(dataStore.getClubCoaches('club_1')).resolves.toEqual([
+      { userId: 'coach_1', email: 'coach1@example.com', name: 'Aino Valmentaja' },
+      { userId: 'coach_4', email: 'coach4@example.com', name: null },
+    ]);
+    expect(rpc).toHaveBeenCalledWith('get_club_coaches', { p_club_id: 'club_1' });
+  });
+
+  it('answers an empty list when the RPC returns no rows (not a club user)', async () => {
+    rpc.mockResolvedValue({ data: [], error: null });
+    await expect(dataStore.getClubCoaches('club_1')).resolves.toEqual([]);
+  });
+
+  /** @edge-case */
+  it('throws when the RPC fails', async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'permission denied for function get_club_coaches', code: '42501' } });
+    await expect(dataStore.getClubCoaches('club_1')).rejects.toThrow();
+  });
+
+  /** @edge-case */
+  it('refuses to read while offline', async () => {
+    Object.defineProperty(global, 'navigator', { value: { onLine: false }, writable: true, configurable: true });
+    await expect(dataStore.getClubCoaches('club_1')).rejects.toThrow(/offline/i);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+});

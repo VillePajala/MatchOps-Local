@@ -27,6 +27,9 @@ export const queryKeys = {
 
   // Training planner: the coach's own drills (flagged feature; key + userId)
   drills: ['drills'] as const,
+  // Club layer (flagged, cloud-only; key + userId [+ clubId])
+  clubAccess: ['clubAccess'] as const,
+  clubCoaches: ['clubCoaches'] as const,
 
   // Example for a detail query if needed later:
   // gameById: (gameId: string) => ['games', 'detail', gameId] as const,

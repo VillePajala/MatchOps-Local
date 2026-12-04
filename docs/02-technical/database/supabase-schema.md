@@ -1329,10 +1329,10 @@ redeem_playbook_code(p_code text) RETURNS json
   `src/playbook/PlaybookCodeSheet.tsx` (the sheet), wired through `usePlaybooks().redeemCode`,
   which fetches the playbooks again after a success.
 
-### 23. Club layer foundation (migration 070)
+### 23. Club layer foundation (migrations 070, 072)
 
 Phase 1, first slice of [`club-layer-plan.md`](../../03-active-plans/club-layer-plan.md)
-(sections 2, 4.2, 4.3). **Not applied anywhere yet** (owner review first). Server-owned
+(sections 2, 4.2, 4.3). **Applied to staging only** (not production). Server-owned
 and read-only for clients: the operator creates clubs, club users and team access with
 SQL; the write RPCs (invitations, requests, removal, leave, enable team) come with the
 flows that need them. Additive only.
@@ -1404,7 +1404,15 @@ ALTER TABLE teams ADD COLUMN club_team_id uuid REFERENCES club_teams ON DELETE R
   Synced: from the cloud store, never queued), reached only through
   `src/club/clubAccess.ts` `loadClubAccess()`, which answers empty without a network call
   unless the account has the `club_layer` flag (`account_features`, `src/club/feature.ts`).
-- **Smoke**: `scripts/supabase-staging-smoke.sh` section 10 (skipped until 070 is applied).
+- **Coaches' names and emails (migration 072, staging only):** `get_club_coaches(p_club_id)`
+  returns `user_id`, sign-in `email` and profile `name` (user metadata `name`, else
+  `full_name`; NULL when unset) of every account with a `team_access` row in the club, and
+  only to a club user of that club (`club_is_admin`, so also while suspended; nothing for
+  a club that left). Everyone else gets zero rows; anon has no EXECUTE. SECURITY DEFINER
+  (it reads `auth.users`), `search_path = ''`, read-only. App: `DataStore.getClubCoaches()`
+  for the club user's "Seuran hallinta" view (`src/club/ClubAdminView.tsx`).
+- **Smoke**: `scripts/supabase-staging-smoke.sh` section 10 (skipped until 070 is applied;
+  the 072 checks until 072 is). Fictional test club: `scripts/seed-club-layer-staging.sh`.
 
 ### 24. `drills` and `training_sessions` (migrations 071, 073)
 
