@@ -5,7 +5,12 @@
 (PR 1, foundation, branch `feat/training-p1-foundation`):** the data model (`src/training/`),
 `TrainingStore` on all three DataStores with sync (entities `drill` / `trainingSession`, newer edit
 wins), flag-gated cloud hydration, migration **071** (`drills`, `training_sessions`, `clear_all_user_data` extended to both; applied
-to staging only, 2026-12-04), the `training` account flag and the fifth tab with an empty state. **Still open from
+to staging only, 2026-12-04), the `training` account flag and the fifth tab with an empty state. **PR 2 (drill library, branch
+`feat/training-p2-drill-library`):** the coach's own drills (list, search, type / favourite filter,
+create / edit / duplicate / delete) and the select-and-place diagram editor (players A / B, cones,
+small goals, balls, pass / run / dribble arrows; half / full / grid area; undo, clear), drawn with
+the Pelikirja board's canvas and arrows (`src/training/DrillDiagramBoard.tsx`). No model change, no
+migration. Zones, labels, age-group filter (starter drills, part 5) not in the editor yet. **Still open from
 section 4.2 before the flag goes to pilot coaches:** full
 backup / restore, local <-> cloud migration services, the deletion pass, player / personnel cascades.
 **Decision (owner, 2026-12-03):** the training planner is **part of MatchOps** - one app for the

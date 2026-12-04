@@ -1,0 +1,383 @@
+'use client';
+
+import React, { useCallback, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { HiMinus, HiPlus, HiOutlineStar, HiStar, HiXMark } from 'react-icons/hi2';
+import ConfirmationModal from '@/components/ConfirmationModal';
+import { useEscapeToClose } from '@/hooks/useEscapeToClose';
+import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import DrillDiagramEditor from './DrillDiagramEditor';
+import { parseCoachingPoints } from './drillLibrary';
+import { DRILL_CATEGORIES, TRAINING_LIMITS, type Drill, type DrillCategory, type DrillEquipment } from './types';
+
+/**
+ * Create or edit one own drill (full screen, over the library): name,
+ * category, minutes, description, coaching points (one per line), equipment,
+ * favourite and the diagram. Save needs a name. Leaving with unsaved changes
+ * asks first. Back / Escape = cancel.
+ */
+
+interface DrillEditorProps {
+  drill: Drill;
+  isNew: boolean;
+  /** Resolves false when the save failed (the editor stays open). */
+  onSave: (drill: Drill) => Promise<boolean>;
+  onClose: () => void;
+}
+
+const MINUTES_STEP = 5;
+const FIELD =
+  'w-full rounded-[14px] border border-white/[0.08] bg-[#0b1222] px-4 text-[16px] text-ink placeholder:text-ink-3 focus:border-action/60 focus:outline-none';
+const LABEL = 'block text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3';
+
+export const categoryLabel = (t: ReturnType<typeof useTranslation>['t'], c: DrillCategory): string =>
+  t(`training.category.${c}`, CATEGORY_FALLBACK[c]);
+
+export const CATEGORY_FALLBACK: Record<DrillCategory, string> = {
+  warmup: 'Warm-up',
+  technical: 'Technique',
+  tactical: 'Tactics',
+  physical: 'Physical',
+  small_sided_game: 'Small-sided game',
+  rondo: 'Rondo',
+  set_piece: 'Set piece',
+  goalkeeping: 'Goalkeeping',
+  cooldown: 'Cool-down',
+  other: 'Other',
+};
+
+interface Draft {
+  name: string;
+  category: DrillCategory;
+  durationMinutes: number;
+  description: string;
+  coachingPointsText: string;
+  equipment: DrillEquipment[];
+  isFavorite: boolean;
+  diagram: Drill['diagram'];
+}
+
+const toDraft = (d: Drill): Draft => ({
+  name: d.name,
+  category: d.category,
+  durationMinutes: d.durationMinutes,
+  description: d.description,
+  coachingPointsText: d.coachingPoints.join('\n'),
+  equipment: d.equipment.map((e) => ({ ...e })),
+  isFavorite: d.isFavorite,
+  diagram: d.diagram,
+});
+
+export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEditorProps) {
+  const { t } = useTranslation();
+  const initial = useMemo(() => toDraft(drill), [drill]);
+  const [draft, setDraft] = useState<Draft>(initial);
+  const [saving, setSaving] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [nameError, setNameError] = useState(false);
+
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+
+  const requestClose = useCallback(() => {
+    if (confirmDiscard) {
+      setConfirmDiscard(false);
+      return true;
+    }
+    if (dirty) {
+      setConfirmDiscard(true);
+      return true;
+    }
+    onClose();
+    return false;
+  }, [dirty, confirmDiscard, onClose]);
+  useEscapeToClose(!confirmDiscard, () => void requestClose());
+  // Back while the discard question is up answers "keep editing"; back with changes asks.
+  useModalHardwareBack(true, requestClose);
+
+  const save = async () => {
+    const name = draft.name.trim();
+    if (!name) {
+      setNameError(true);
+      document.getElementById('drill-name')?.focus();
+      return;
+    }
+    setSaving(true);
+    const ok = await onSave({
+      ...drill,
+      name: name.slice(0, TRAINING_LIMITS.NAME_MAX),
+      category: draft.category,
+      durationMinutes: Math.min(TRAINING_LIMITS.MINUTES_MAX, Math.max(0, Math.round(draft.durationMinutes))),
+      description: draft.description.trim().slice(0, TRAINING_LIMITS.TEXT_MAX),
+      coachingPoints: parseCoachingPoints(draft.coachingPointsText),
+      equipment: draft.equipment
+        .map((e) => ({ ...e, type: e.type.trim() }))
+        .filter((e) => e.type)
+        .slice(0, TRAINING_LIMITS.LIST_MAX),
+      isFavorite: draft.isFavorite,
+      diagram: draft.diagram,
+      source: 'own',
+    });
+    setSaving(false);
+    if (ok) onClose();
+  };
+
+  const updateEquipment = (i: number, patch: Partial<DrillEquipment>) =>
+    set('equipment', draft.equipment.map((e, j) => (j === i ? { ...e, ...patch } : e)));
+
+  return (
+    <>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="drill-editor-title"
+        data-testid="drill-editor"
+        className="s1-canvas fixed inset-0 z-[65] overflow-y-auto font-ui text-ink antialiased"
+        style={{ paddingTop: 'max(14px, env(safe-area-inset-top))', paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
+        aria-hidden={confirmDiscard ? true : undefined}
+      >
+        <div className="mx-auto flex w-full max-w-[640px] flex-col gap-5 px-4 pb-28 sm:px-7">
+          <div className="flex items-center gap-3">
+            <h2 id="drill-editor-title" className="min-w-0 flex-1 font-display text-[clamp(28px,7vw,36px)] font-extrabold leading-none">
+              {isNew ? t('training.drills.newTitle', 'New drill') : t('training.drills.editTitle', 'Edit drill')}
+            </h2>
+            <button
+              type="button"
+              onClick={() => set('isFavorite', !draft.isFavorite)}
+              aria-pressed={draft.isFavorite}
+              aria-label={t('training.drills.favorite', 'Favourite')}
+              data-testid="drill-favorite"
+              className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            >
+              {draft.isFavorite ? <HiStar className="h-6 w-6 text-action" aria-hidden="true" /> : <HiOutlineStar className="h-6 w-6 text-ink-2" aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => void requestClose()}
+              aria-label={t('common.cancel', 'Cancel')}
+              data-testid="drill-editor-cancel"
+              className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            >
+              <HiXMark className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+
+          {/* Name */}
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="drill-name" className={LABEL}>
+              {t('training.drills.name', 'Name')}
+            </label>
+            <input
+              id="drill-name"
+              type="text"
+              value={draft.name}
+              maxLength={TRAINING_LIMITS.NAME_MAX}
+              onChange={(e) => {
+                set('name', e.target.value);
+                if (e.target.value.trim()) setNameError(false);
+              }}
+              placeholder={t('training.drills.namePlaceholder', 'e.g. Rondo 4v1')}
+              aria-invalid={nameError || undefined}
+              aria-describedby={nameError ? 'drill-name-error' : undefined}
+              className={`${FIELD} h-12`}
+              data-testid="drill-name"
+            />
+            {nameError && (
+              <p id="drill-name-error" role="alert" className="text-[14px] text-loss">
+                {t('training.drills.nameRequired', 'Give the drill a name.')}
+              </p>
+            )}
+          </div>
+
+          {/* Category + minutes */}
+          <div className="grid grid-cols-[1fr_auto] gap-3">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <label htmlFor="drill-category" className={LABEL}>
+                {t('training.drills.category', 'Type')}
+              </label>
+              <select
+                id="drill-category"
+                value={draft.category}
+                onChange={(e) => set('category', e.target.value as DrillCategory)}
+                className={`${FIELD} h-12`}
+                data-testid="drill-category"
+              >
+                {DRILL_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {categoryLabel(t, c)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span id="drill-minutes-label" className={LABEL}>
+                {t('training.drills.minutes', 'Minutes')}
+              </span>
+              <div role="group" aria-labelledby="drill-minutes-label" className="flex h-12 items-center gap-1 rounded-[14px] border border-white/[0.08] bg-[#0b1222] px-1">
+                <button
+                  type="button"
+                  onClick={() => set('durationMinutes', Math.max(0, draft.durationMinutes - MINUTES_STEP))}
+                  aria-label={t('training.drills.minutesLess', 'Fewer minutes')}
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                >
+                  <HiMinus className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={TRAINING_LIMITS.MINUTES_MAX}
+                  value={draft.durationMinutes}
+                  onChange={(e) => set('durationMinutes', Math.max(0, Number(e.target.value) || 0))}
+                  aria-labelledby="drill-minutes-label"
+                  className="h-10 w-12 bg-transparent text-center text-[17px] font-semibold tabular-nums text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                  data-testid="drill-minutes"
+                />
+                <button
+                  type="button"
+                  onClick={() => set('durationMinutes', Math.min(TRAINING_LIMITS.MINUTES_MAX, draft.durationMinutes + MINUTES_STEP))}
+                  aria-label={t('training.drills.minutesMore', 'More minutes')}
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                >
+                  <HiPlus className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Diagram */}
+          <section aria-labelledby="drill-diagram-title" className="s1-list flex flex-col gap-3 p-3 sm:p-4">
+            <h3 id="drill-diagram-title" className={LABEL}>
+              {t('training.drills.diagram', 'Picture')}
+            </h3>
+            <DrillDiagramEditor value={draft.diagram} gameType={drill.gameType} onChange={(d) => set('diagram', d)} />
+          </section>
+
+          {/* Description */}
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="drill-description" className={LABEL}>
+              {t('training.drills.description', 'How it works')}
+            </label>
+            <textarea
+              id="drill-description"
+              rows={4}
+              value={draft.description}
+              maxLength={TRAINING_LIMITS.TEXT_MAX}
+              onChange={(e) => set('description', e.target.value)}
+              placeholder={t('training.drills.descriptionPlaceholder', 'Organisation, rules, how to score…')}
+              className={`${FIELD} py-3 leading-relaxed`}
+              data-testid="drill-description"
+            />
+          </div>
+
+          {/* Coaching points */}
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="drill-points" className={LABEL}>
+              {t('training.drills.coachingPoints', 'Coaching points')}
+            </label>
+            <textarea
+              id="drill-points"
+              rows={3}
+              value={draft.coachingPointsText}
+              onChange={(e) => set('coachingPointsText', e.target.value)}
+              placeholder={t('training.drills.coachingPointsPlaceholder', 'One per line')}
+              aria-describedby="drill-points-hint"
+              className={`${FIELD} py-3 leading-relaxed`}
+              data-testid="drill-points"
+            />
+            <p id="drill-points-hint" className="text-[13px] text-ink-3">
+              {t('training.drills.coachingPointsHint', 'One point per line.')}
+            </p>
+          </div>
+
+          {/* Equipment */}
+          <div className="flex flex-col gap-2">
+            <span className={LABEL}>{t('training.drills.equipment', 'Equipment')}</span>
+            {draft.equipment.map((e, i) => (
+              <div key={i} className="flex items-center gap-2" data-testid="drill-equipment-row">
+                <input
+                  type="text"
+                  value={e.type}
+                  onChange={(ev) => updateEquipment(i, { type: ev.target.value })}
+                  placeholder={t('training.drills.equipmentType', 'e.g. cones')}
+                  aria-label={t('training.drills.equipmentTypeLabel', 'Equipment {{n}}', { n: i + 1 })}
+                  maxLength={TRAINING_LIMITS.SHORT_TEXT_MAX}
+                  className={`${FIELD} h-11 min-w-0 flex-1`}
+                />
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={999}
+                  value={e.quantity}
+                  onChange={(ev) => updateEquipment(i, { quantity: Math.min(999, Math.max(0, Number(ev.target.value) || 0)) })}
+                  aria-label={t('training.drills.equipmentQuantity', 'Quantity {{n}}', { n: i + 1 })}
+                  className={`${FIELD} h-11 w-20 text-center tabular-nums`}
+                />
+                <button
+                  type="button"
+                  onClick={() => set('equipment', draft.equipment.filter((_, j) => j !== i))}
+                  aria-label={t('training.drills.equipmentRemove', 'Remove equipment {{n}}', { n: i + 1 })}
+                  className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-ink-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                >
+                  <HiXMark className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+            {draft.equipment.length < TRAINING_LIMITS.LIST_MAX && (
+              <button
+                type="button"
+                onClick={() => set('equipment', [...draft.equipment, { type: '', quantity: 1 }])}
+                className="flex h-11 items-center gap-2 self-start rounded-full px-1 text-[15px] font-semibold text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                data-testid="drill-equipment-add"
+              >
+                <HiPlus className="h-5 w-5" aria-hidden="true" />
+                {t('training.drills.equipmentAdd', 'Add equipment')}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Save bar */}
+      <div
+        className="fixed inset-x-0 bottom-0 z-[65] border-t border-white/[0.06] bg-[rgb(2_6_23/0.92)] font-ui text-ink backdrop-blur-sm"
+        style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
+        aria-hidden={confirmDiscard ? true : undefined}
+      >
+        <div className="mx-auto flex w-full max-w-[640px] items-center gap-3 px-4 pt-3 sm:px-7">
+          <button
+            type="button"
+            onClick={() => void requestClose()}
+            className="s1-ghost h-12 flex-1 rounded-full px-5 text-[16px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          >
+            {t('common.cancel', 'Cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={() => void save()}
+            disabled={saving}
+            className="s1-primary h-12 flex-[2] rounded-full px-6 text-[16px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            data-testid="drill-save"
+          >
+            {t('training.drills.save', 'Save drill')}
+          </button>
+        </div>
+      </div>
+
+      <ConfirmationModal
+        isOpen={confirmDiscard}
+        title={t('training.drills.discardTitle', 'Discard changes?')}
+        message={t('training.drills.discardBody', 'Your changes to this drill are not saved.')}
+        confirmLabel={t('training.drills.discard', 'Discard')}
+        cancelLabel={t('training.drills.keepEditing', 'Keep editing')}
+        variant="danger"
+        onConfirm={() => {
+          setConfirmDiscard(false);
+          onClose();
+        }}
+        onCancel={() => setConfirmDiscard(false)}
+      />
+    </>
+  );
+}

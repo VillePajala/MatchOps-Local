@@ -742,7 +742,8 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Training' }));
       expect(screen.getByRole('tab', { name: 'Training' })).toHaveAttribute('aria-selected', 'true');
       const panel = screen.getByTestId('home-training-panel');
-      expect(within(panel).getByRole('heading', { name: 'Training is coming' })).toBeInTheDocument();
+      expect(within(panel).getByRole('heading', { name: 'Plan your training' })).toBeInTheDocument();
+      expect(screen.getByTestId('training-drills-row')).toBeInTheDocument();
       // Only the training panel: the Games front page is not shown under it.
       expect(screen.queryByRole('button', { name: 'New Game' })).not.toBeInTheDocument();
     } finally {
