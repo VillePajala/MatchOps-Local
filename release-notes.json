@@ -2,240 +2,424 @@
   "_comment": "User-facing release notes shown in the in-app update banner. EVERY merge to master ships a new build, so EVERY PR to master must add a NEW entry at the TOP of releases[] — no exceptions (CI's Release Notes Guard blocks PRs that don't). After an update the app shows the entries newer than the version the coach had (merged: at most 3 short lines). NEVER delete or reorder old entries - an entry's position is its release number. Write plain, user-friendly bullets (no commit-speak), in both EN and FI, describing what changed for the user. KEEP THEM SHORT: one or two sentences per bullet, a handful of bullets. They render in an in-app banner read on a phone by a coach, not a developer. The entry is one RELEASE, not one commit - later work on the same branch EDITS these lines rather than appending to them, or the entry grows with the work instead of with what changed for the user. Two exceptions to the prompt: a PR that touches nothing in the app (docs, CI, tests, tooling - see scripts/vercel-ignore-build.mjs) does not deploy and needs no entry; a PR that changes the app but nothing a coach can see (deps, refactors) adds an entry with \"internal\": true, which updates like any release but adds nothing to the after-update banner. STYLE (owner, 2026-11-26): at most 3-4 bullets; each starts with a short label of what it is, then a colon and one short benefit line (the banner renders plain text, no Markdown: e.g. \"Kello varoittaa vaihdosta: oranssi minuuttia ennen, punainen kun on aika.\") in the coach's words; no internal or technical terms (e.g. \"+N\", chains, keskiarvot, component names) - details belong in the guide; group several small fixes into ONE bullet. When a release is not a big deal, a single plain bullet is enough: FI \"Pieniä korjauksia ja parannuksia.\" / EN \"Small fixes and improvements.\" (or \"Korjauksia\" / \"Bug fixes\" for fix-only releases).",
   "releases": [
     {
-      "date": "2026-12-04",
+      "date": "2026-12-05",
       "internal": true,
-      "en": ["Groundwork for training planning; nothing changes in the app."],
-      "fi": ["Pohjatyötä harjoitusten suunnitteluun; sovelluksessa ei muutu mitään."]
-    },
-    {
-      "date": "2026-12-04",
-      "internal": true,
-      "en": ["Groundwork for training planning; nothing changes in the app."],
-      "fi": ["Pohjatyötä harjoitusten suunnitteluun; sovelluksessa ei muutu mitään."]
-    },
-    {
-      "date": "2026-12-04",
-      "internal": true,
-      "en": ["Groundwork for club features; nothing changes in the app."],
-      "fi": ["Pohjatyötä seuraominaisuuksille; sovelluksessa ei muutu mitään."]
-    },
-    {
-      "date": "2026-12-04",
-      "internal": true,
-      "en": ["Training planning: build a session from blocks and stations, switched on only for test accounts; nothing changes for you."],
-      "fi": ["Harjoitusten suunnittelu: harjoituksen kokoaminen lohkoista ja asemista, käytössä vain testitileillä; sinulle ei muutu mitään."]
-    },
-    {
-      "date": "2026-12-04",
-      "internal": true,
-      "en": ["Groundwork for club invitations and join requests, switched on only for test accounts; nothing changes for you."],
-      "fi": ["Pohjatyötä seuran kutsuihin ja liittymispyyntöihin, käytössä vain testitileillä; sinulle ei muutu mitään."]
-    },
-    {
-      "date": "2026-12-04",
-      "internal": true,
-      "en": ["Training planning: drill library with field pictures, switched on only for test accounts; nothing changes for you."],
-      "fi": ["Harjoitusten suunnittelu: harjoitepankki kenttäkuvineen, käytössä vain testitileillä; sinulle ei muutu mitään."]
-    },
-    {
-      "date": "2026-12-04",
-      "internal": true,
-      "en": ["Groundwork for club management, switched on only for test accounts; nothing changes for you."],
-      "fi": ["Pohjatyötä seuran hallintaan, käytössä vain testitileillä; sinulle ei muutu mitään."]
-    },
-    {
-      "date": "2026-12-04",
-      "internal": true,
-      "en": ["Groundwork for training planning, switched on only for test accounts; nothing changes for you."],
-      "fi": ["Pohjatyötä harjoitusten suunnitteluun, käytössä vain testitileillä; sinulle ei muutu mitään."]
-    },
-    {
-      "date": "2026-12-04",
-      "internal": true,
-      "en": ["Groundwork for club features; nothing changes in the app."],
-      "fi": ["Pohjatyötä seuraominaisuuksille; sovelluksessa ei muutu mitään."]
-    },
-    {
-      "date": "2026-12-02",
-      "en": ["Updates: the app updates itself, never in the middle of a match, and then tells you briefly what changed."],
-      "fi": ["Päivitykset: sovellus päivittyy itsestään, ei koskaan kesken ottelun, ja kertoo lyhyesti mitä muuttui."]
-    },
-    {
-      "date": "2026-12-02",
-      "en": ["Match planner: planned subs stay put when you auto-fill, change the game length or pick a new sub at the same minute."],
-      "fi": ["Ottelusuunnittelu: suunnitellut vaihdot pysyvät, kun täytät automaattisesti, muutat peliaikaa tai valitset samalle minuutille uuden vaihdon."]
-    },
-    {
-      "date": "2026-12-02",
-      "en": ["Small fixes and improvements."],
-      "fi": ["Pieniä korjauksia ja parannuksia."]
-    },
-    {
-      "date": "2026-12-01",
-      "internal": true,
-      "en": ["Groundwork for future phone apps; nothing changes in the app."],
-      "fi": ["Pohjatyötä tuleville puhelinsovelluksille; sovelluksessa ei muutu mitään."]
-    },
-    {
-      "date": "2026-12-01",
-      "en": ["Cloud account: using without an account? Home now offers to move your data to the cloud, safe and on all your devices."],
-      "fi": ["Pilvitili: käytätkö ilman tiliä? Etusivu tarjoaa tietojen siirtoa pilveen, tallessa ja kaikilla laitteillasi."]
-    },
-    {
-      "date": "2026-12-01",
-      "en": ["iPhone: windows and buttons no longer sit under the screen edges.", "Playbook: a close button, and a way out of focus mode, on iPhone.", "Small fixes and improvements."],
-      "fi": ["iPhone: ikkunat ja napit eivät jää enää näytön reunojen alle.", "Pelikirja: sulkunappi ja tie ulos fokustilasta iPhonella.", "Pieniä korjauksia ja parannuksia."]
-    },
-    {
-      "date": "2026-11-30",
-      "en": ["Small fixes and improvements."],
-      "fi": ["Pieniä korjauksia ja parannuksia."]
-    },
-    {
-      "date": "2026-11-30",
-      "internal": true,
-      "en": ["Sync: closing a background connection no longer interrupts saving of your matches."],
-      "fi": ["Synkronointi: taustayhteyden sulkeminen ei enää keskeytä otteluiden tallennusta."]
-    },
-    {
-      "date": "2026-11-30",
-      "en": ["Sync: fixed a case where, on a weak connection, a match's latest changes could be replaced by an older copy."],
-      "fi": ["Synkronointi: korjattu tilanne, jossa heikolla yhteydellä ottelun viimeisimmät muutokset saattoivat korvautua vanhemmalla versiolla."]
-    },
-    {
-      "date": "2026-11-29",
-      "en": ["Small fixes and improvements."],
-      "fi": ["Pieniä korjauksia ja parannuksia."]
-    },
-    {
-      "date": "2026-11-29",
-      "en": ["Match planner: always on Home, and each plan picks its league or tournament.", "Create all games: the date is ready and opponents are one tap away."],
-      "fi": ["Ottelusuunnittelu: aina etusivulla, suunnitelmaan valitaan kilpailu.", "Luo kaikki pelit: päivä valmiina ja vastustajat yhdellä napautuksella."]
-    },
-    {
-      "date": "2026-11-29",
-      "en": ["Adding players: \"Add next\" saves and keeps the form open for the next player.", "Small fixes and improvements."],
-      "fi": ["Pelaajien lisäys: \"Lisää seuraava\" tallentaa ja pitää lomakkeen auki seuraavalle pelaajalle.", "Pieniä korjauksia ja parannuksia."]
-    },
-    {
-      "date": "2026-11-29",
-      "en": ["Venue on a map: tap the next game's venue to open it in Maps.", "Next game: a game today stays next until its kick-off has passed."],
-      "fi": ["Pelipaikka kartalla: napauta seuraavan pelin paikkaa, niin se aukeaa karttaan.", "Seuraava peli: tämän päivän peli pysyy seuraavana, kunnes aloitusaika on mennyt."]
-    },
-    {
-      "date": "2026-11-27",
-      "en": ["Plan report: named after the plan, offered once the plan's games are played."],
-      "fi": ["Suunnitelman raportti: nimetty suunnitelman mukaan ja tarjotaan, kun sen pelit on pelattu."]
-    },
-    {
-      "date": "2026-11-27",
-      "en": ["Match field: when you swap players' places, their planned changes follow them.", "Small fixes and improvements."],
-      "fi": ["Kenttä: kun vaihdat pelaajien paikkoja, suunnitellut vaihdot seuraavat pelaajaa.", "Pieniä korjauksia ja parannuksia."]
-    },
-    {
-      "date": "2026-11-26",
-      "en": ["Planner: a long substitution chain now opens on the field, right where the position is."],
-      "fi": ["Suunnittelu: pitkä vaihtoketju aukeaa kentälle paikoilleen."]
-    },
-    {
-      "date": "2026-11-26",
-      "en": ["\"Substitutions and minutes\" on the match field shows every position's whole chain again. Only a chain that would cover the next position is shown compact with \"+N\". The planner keeps the compact cards, and two cards side by side no longer overlap.", "Suggested sub times are now round clock times, e.g. 10:00, 20:00 and 30:00, with half time always one of them.", "With a plan, the large clock turns orange a minute before the next planned change and red when it is due. \"Done ✓\" on the Next change block turns it back at once.", "Match sheet: a player without a shirt number shows \"–\", and Finish this game says how many numbers are missing.", "Player stats show the totals without per-game averages. Tournament and league reports are now called just \"Report\". Rule search notes when junior small-sided games follow the league's own rules."],
-      "fi": ["Kentän \"Vaihdot ja minuutit\" näyttää taas jokaisen paikan koko vaihtoketjun. Vain ketju, joka peittäisi seuraavan paikan, näkyy tiiviinä \"+N\"-merkillä. Ottelusuunnittelussa kortit pysyvät tiiviinä, eivätkä rinnakkaiset kortit enää mene päällekkäin.", "Ehdotetut vaihtoajat ovat nyt tasalukuja, esim. 10:00, 20:00 ja 30:00, ja puoliaika on aina yksi niistä.", "Kun pelillä on suunnitelma, iso kello muuttuu oranssiksi minuuttia ennen seuraavaa suunniteltua vaihtoa ja punaiseksi, kun vaihdon aika on. \"Tehty ✓\" Seuraava vaihto -kohdassa palauttaa sen heti.", "Pöytäkirja: pelaajalla ilman pelinumeroa on numeron paikalla \"–\", ja Viimeistele ottelu kertoo, montako numeroa puuttuu.", "Pelaajan tilastoissa näkyvät kokonaismäärät ilman otteluiden keskiarvoja. Turnauksen ja sarjan raportin nimi on nyt vain \"Raportti\". Sääntöhaku muistuttaa, kun juniorien pienpeleissä sovelletaan sarjan omia sääntöjä."]
-    },
-    {
-      "date": "2026-11-26",
-      "en": ["Long substitution chains no longer run over each other on the field. A position with more than two changes shows the starter, the next change and \"+N\" - tap it to see the whole chain. This applies to the match planner and to the \"Substitutions and minutes\" view."],
-      "fi": ["Pitkät vaihtoketjut eivät enää mene kentällä toistensa päälle. Kun pelipaikalla on yli kaksi vaihtoa, näkyy aloittaja, seuraava vaihto ja \"+N\" - napauta sitä, niin näet koko ketjun. Tämä koskee ottelusuunnittelua ja \"Vaihdot ja minuutit\" -näkymää."]
-    },
-    {
-      "date": "2026-11-26",
-      "en": ["The large clock shows one change aid at a time: the plan's \"Next change\" when the game has a plan, the sub timer when it does not. The \"Show sub timer\" switch in the info-line menu changes this for the game.", "Players who only change position on the pitch now show on their own line, e.g. \"Väinö and Onni swap positions\", instead of as on and off.", "\"Sub done\" is now \"Reset sub timer\". A game without a plan has a \"Make a plan for this game\" link in the same menu."],
-      "fi": ["Isossa kellossa on kerralla yksi vaihtojen apu: suunnitelman \"Seuraava vaihto\", kun pelillä on suunnitelma, ja vaihtoajastin, kun ei ole. Tietorivin valikon kytkimellä \"Näytä vaihtoajastin\" voit muuttaa tämän pelikohtaisesti.", "Kentällä vain paikkaa vaihtavat pelaajat näkyvät omalla rivillään, esim. \"Väinö ja Onni vaihtavat paikkaa\", eivätkä enää kentälle tulevina ja pois menevinä.", "\"Vaihto tehty\" on nyt \"Nollaa vaihtoajastin\". Ilman suunnitelmaa olevan pelin valikossa on linkki \"Tee suunnitelma tälle pelille\"."]
-    },
-    {
-      "date": "2026-11-25",
-      "internal": true,
-      "en": ["Groundwork for a test feature (a library of animated game situations and themes picked for a game). It is switched on only for individual test accounts and is not visible to other coaches. The privacy policy now also describes the access records this feature uses."],
-      "fi": ["Pohjatyötä testiominaisuudelle (animoitujen pelitilanteiden kirjasto ja otteluun valittavat teemat). Se on käytössä vain yksittäisillä testitileillä eikä näy muille valmentajille. Tietosuojaseloste kertoo nyt myös ominaisuuden käyttämistä käyttöoikeustiedoista."]
-    },
-    {
-      "date": "2026-11-25",
-      "en": ["Tournament and league report text is now saved: write it, press Save, and it is there the next time you open the report."],
-      "fi": ["Turnaus- ja sarjaraportin teksti tallentuu: kirjoita, paina Tallenna, ja teksti on tallessa kun avaat raportin seuraavan kerran."]
-    },
-    {
-      "date": "2026-11-25",
-      "en": ["New: Tournament day report. Once a game made from a match plan has been played, \"Tournament day report\" in the plan gathers the day: the record, each result, and every player's position in each game with their goals and assists for the day.", "Write one report for the whole day, with each game's own match report shown below the text, and share or copy it to the team chat. The text is saved with the plan. When the day's last game is played, the report is offered when you finish that game and on Home.", "Competitions: a tournament report in the same game-by-game form, and a league report in totals - results, record, goals, and each player's games, goals, assists and positions.", "Report headings: \"What went well\" and \"What to improve\"."],
-      "fi": ["Uutta: Turnauspäivän raportti. Kun ottelusuunnitelmasta luotu peli on pelattu, suunnitelman \"Turnauspäivän raportti\" kokoaa päivän: voitot, tasapelit ja häviöt, jokaisen pelin tuloksen sekä jokaisen pelaajan pelipaikan joka pelissä ja päivän maalit ja syötöt.", "Kirjoita koko päivälle yksi raportti - pelien omat otteluraportit näkyvät tekstin alla - ja jaa tai kopioi se joukkueen chattiin. Teksti tallentuu suunnitelmaan. Kun päivän viimeinen peli on pelattu, raporttia tarjotaan ottelun viimeistelyssä ja kotinäkymässä.", "Kilpailut: turnauksen raportti samassa peli peliltä -muodossa ja sarjaraportti yhteenvetona - tulokset, voitot, tasapelit ja häviöt, maalit sekä jokaisen pelaajan pelit, maalit, syötöt ja pelipaikat.", "Raporttien otsikot: \"Missä onnistuttiin\" ja \"Mitä kehitetään\"."]
-    },
-    {
-
-      "date": "2026-11-25",
-
       "en": [
-
-        "Create matches straight from the match planner: \"Create match\" under a planned game opens the new match form filled in from the plan, and \"Create all games\" makes every planned game at once - you only add the opponent and date (kick-off and venue are optional).",
-
-        "The planner shows which games are already created (\"Created · Open the game\") and how many, e.g. \"3/5 games created\". A game is never created twice from the same planned game.",
-
-        "Kick-off time is now picked with your phone's own time picker in every match form, and a venue entered for one game fills the empty venues of the games after it."
-
+        "Groundwork for training planning (warm-up block, starter drills); nothing changes in the app."
       ],
-
       "fi": [
-
-        "Ottelut syntyvät nyt suoraan ottelusuunnittelusta: suunnitellun pelin \"Luo ottelu\" avaa uuden ottelun lomakkeen suunnitelmalla täytettynä, ja \"Luo kaikki pelit\" luo kaikki suunnitelman pelit kerralla - lisäät vain vastustajan ja päivän (aloitusaika ja paikka ovat valinnaisia).",
-
-        "Suunnittelu näyttää, mitkä pelit on jo luotu (\"Luotu · Avaa ottelu\") ja montako, esim. \"3/5 peliä luotu\". Samasta suunnitellusta pelistä ei synny ottelua kahdesti.",
-
-        "Aloitusaika valitaan nyt puhelimen omalla kellonajan valitsimella kaikissa ottelulomakkeissa, ja yhdelle pelille kirjoitettu paikka täyttyy seuraavien pelien tyhjiin paikkoihin."
-
+        "Pohjatyötä harjoitusten suunnitteluun (lämmittelyosio, perusharjoitteet); sovelluksessa ei muutu mitään."
       ]
-
+    },
+    {
+      "date": "2026-12-04",
+      "internal": true,
+      "en": [
+        "Groundwork for training planning; nothing changes in the app."
+      ],
+      "fi": [
+        "Pohjatyötä harjoitusten suunnitteluun; sovelluksessa ei muutu mitään."
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "internal": true,
+      "en": [
+        "Groundwork for training planning; nothing changes in the app."
+      ],
+      "fi": [
+        "Pohjatyötä harjoitusten suunnitteluun; sovelluksessa ei muutu mitään."
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "internal": true,
+      "en": [
+        "Groundwork for club features; nothing changes in the app."
+      ],
+      "fi": [
+        "Pohjatyötä seuraominaisuuksille; sovelluksessa ei muutu mitään."
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "internal": true,
+      "en": [
+        "Training planning: build a session from blocks and stations, switched on only for test accounts; nothing changes for you."
+      ],
+      "fi": [
+        "Harjoitusten suunnittelu: harjoituksen kokoaminen lohkoista ja asemista, käytössä vain testitileillä; sinulle ei muutu mitään."
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "internal": true,
+      "en": [
+        "Groundwork for club invitations and join requests, switched on only for test accounts; nothing changes for you."
+      ],
+      "fi": [
+        "Pohjatyötä seuran kutsuihin ja liittymispyyntöihin, käytössä vain testitileillä; sinulle ei muutu mitään."
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "internal": true,
+      "en": [
+        "Training planning: drill library with field pictures, switched on only for test accounts; nothing changes for you."
+      ],
+      "fi": [
+        "Harjoitusten suunnittelu: harjoitepankki kenttäkuvineen, käytössä vain testitileillä; sinulle ei muutu mitään."
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "internal": true,
+      "en": [
+        "Groundwork for club management, switched on only for test accounts; nothing changes for you."
+      ],
+      "fi": [
+        "Pohjatyötä seuran hallintaan, käytössä vain testitileillä; sinulle ei muutu mitään."
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "internal": true,
+      "en": [
+        "Groundwork for training planning, switched on only for test accounts; nothing changes for you."
+      ],
+      "fi": [
+        "Pohjatyötä harjoitusten suunnitteluun, käytössä vain testitileillä; sinulle ei muutu mitään."
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "internal": true,
+      "en": [
+        "Groundwork for club features; nothing changes in the app."
+      ],
+      "fi": [
+        "Pohjatyötä seuraominaisuuksille; sovelluksessa ei muutu mitään."
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "en": [
+        "Updates: the app updates itself, never in the middle of a match, and then tells you briefly what changed."
+      ],
+      "fi": [
+        "Päivitykset: sovellus päivittyy itsestään, ei koskaan kesken ottelun, ja kertoo lyhyesti mitä muuttui."
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "en": [
+        "Match planner: planned subs stay put when you auto-fill, change the game length or pick a new sub at the same minute."
+      ],
+      "fi": [
+        "Ottelusuunnittelu: suunnitellut vaihdot pysyvät, kun täytät automaattisesti, muutat peliaikaa tai valitset samalle minuutille uuden vaihdon."
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "en": [
+        "Small fixes and improvements."
+      ],
+      "fi": [
+        "Pieniä korjauksia ja parannuksia."
+      ]
+    },
+    {
+      "date": "2026-12-01",
+      "internal": true,
+      "en": [
+        "Groundwork for future phone apps; nothing changes in the app."
+      ],
+      "fi": [
+        "Pohjatyötä tuleville puhelinsovelluksille; sovelluksessa ei muutu mitään."
+      ]
+    },
+    {
+      "date": "2026-12-01",
+      "en": [
+        "Cloud account: using without an account? Home now offers to move your data to the cloud, safe and on all your devices."
+      ],
+      "fi": [
+        "Pilvitili: käytätkö ilman tiliä? Etusivu tarjoaa tietojen siirtoa pilveen, tallessa ja kaikilla laitteillasi."
+      ]
+    },
+    {
+      "date": "2026-12-01",
+      "en": [
+        "iPhone: windows and buttons no longer sit under the screen edges.",
+        "Playbook: a close button, and a way out of focus mode, on iPhone.",
+        "Small fixes and improvements."
+      ],
+      "fi": [
+        "iPhone: ikkunat ja napit eivät jää enää näytön reunojen alle.",
+        "Pelikirja: sulkunappi ja tie ulos fokustilasta iPhonella.",
+        "Pieniä korjauksia ja parannuksia."
+      ]
+    },
+    {
+      "date": "2026-11-30",
+      "en": [
+        "Small fixes and improvements."
+      ],
+      "fi": [
+        "Pieniä korjauksia ja parannuksia."
+      ]
+    },
+    {
+      "date": "2026-11-30",
+      "internal": true,
+      "en": [
+        "Sync: closing a background connection no longer interrupts saving of your matches."
+      ],
+      "fi": [
+        "Synkronointi: taustayhteyden sulkeminen ei enää keskeytä otteluiden tallennusta."
+      ]
+    },
+    {
+      "date": "2026-11-30",
+      "en": [
+        "Sync: fixed a case where, on a weak connection, a match's latest changes could be replaced by an older copy."
+      ],
+      "fi": [
+        "Synkronointi: korjattu tilanne, jossa heikolla yhteydellä ottelun viimeisimmät muutokset saattoivat korvautua vanhemmalla versiolla."
+      ]
+    },
+    {
+      "date": "2026-11-29",
+      "en": [
+        "Small fixes and improvements."
+      ],
+      "fi": [
+        "Pieniä korjauksia ja parannuksia."
+      ]
+    },
+    {
+      "date": "2026-11-29",
+      "en": [
+        "Match planner: always on Home, and each plan picks its league or tournament.",
+        "Create all games: the date is ready and opponents are one tap away."
+      ],
+      "fi": [
+        "Ottelusuunnittelu: aina etusivulla, suunnitelmaan valitaan kilpailu.",
+        "Luo kaikki pelit: päivä valmiina ja vastustajat yhdellä napautuksella."
+      ]
+    },
+    {
+      "date": "2026-11-29",
+      "en": [
+        "Adding players: \"Add next\" saves and keeps the form open for the next player.",
+        "Small fixes and improvements."
+      ],
+      "fi": [
+        "Pelaajien lisäys: \"Lisää seuraava\" tallentaa ja pitää lomakkeen auki seuraavalle pelaajalle.",
+        "Pieniä korjauksia ja parannuksia."
+      ]
+    },
+    {
+      "date": "2026-11-29",
+      "en": [
+        "Venue on a map: tap the next game's venue to open it in Maps.",
+        "Next game: a game today stays next until its kick-off has passed."
+      ],
+      "fi": [
+        "Pelipaikka kartalla: napauta seuraavan pelin paikkaa, niin se aukeaa karttaan.",
+        "Seuraava peli: tämän päivän peli pysyy seuraavana, kunnes aloitusaika on mennyt."
+      ]
+    },
+    {
+      "date": "2026-11-27",
+      "en": [
+        "Plan report: named after the plan, offered once the plan's games are played."
+      ],
+      "fi": [
+        "Suunnitelman raportti: nimetty suunnitelman mukaan ja tarjotaan, kun sen pelit on pelattu."
+      ]
+    },
+    {
+      "date": "2026-11-27",
+      "en": [
+        "Match field: when you swap players' places, their planned changes follow them.",
+        "Small fixes and improvements."
+      ],
+      "fi": [
+        "Kenttä: kun vaihdat pelaajien paikkoja, suunnitellut vaihdot seuraavat pelaajaa.",
+        "Pieniä korjauksia ja parannuksia."
+      ]
+    },
+    {
+      "date": "2026-11-26",
+      "en": [
+        "Planner: a long substitution chain now opens on the field, right where the position is."
+      ],
+      "fi": [
+        "Suunnittelu: pitkä vaihtoketju aukeaa kentälle paikoilleen."
+      ]
+    },
+    {
+      "date": "2026-11-26",
+      "en": [
+        "\"Substitutions and minutes\" on the match field shows every position's whole chain again. Only a chain that would cover the next position is shown compact with \"+N\". The planner keeps the compact cards, and two cards side by side no longer overlap.",
+        "Suggested sub times are now round clock times, e.g. 10:00, 20:00 and 30:00, with half time always one of them.",
+        "With a plan, the large clock turns orange a minute before the next planned change and red when it is due. \"Done ✓\" on the Next change block turns it back at once.",
+        "Match sheet: a player without a shirt number shows \"–\", and Finish this game says how many numbers are missing.",
+        "Player stats show the totals without per-game averages. Tournament and league reports are now called just \"Report\". Rule search notes when junior small-sided games follow the league's own rules."
+      ],
+      "fi": [
+        "Kentän \"Vaihdot ja minuutit\" näyttää taas jokaisen paikan koko vaihtoketjun. Vain ketju, joka peittäisi seuraavan paikan, näkyy tiiviinä \"+N\"-merkillä. Ottelusuunnittelussa kortit pysyvät tiiviinä, eivätkä rinnakkaiset kortit enää mene päällekkäin.",
+        "Ehdotetut vaihtoajat ovat nyt tasalukuja, esim. 10:00, 20:00 ja 30:00, ja puoliaika on aina yksi niistä.",
+        "Kun pelillä on suunnitelma, iso kello muuttuu oranssiksi minuuttia ennen seuraavaa suunniteltua vaihtoa ja punaiseksi, kun vaihdon aika on. \"Tehty ✓\" Seuraava vaihto -kohdassa palauttaa sen heti.",
+        "Pöytäkirja: pelaajalla ilman pelinumeroa on numeron paikalla \"–\", ja Viimeistele ottelu kertoo, montako numeroa puuttuu.",
+        "Pelaajan tilastoissa näkyvät kokonaismäärät ilman otteluiden keskiarvoja. Turnauksen ja sarjan raportin nimi on nyt vain \"Raportti\". Sääntöhaku muistuttaa, kun juniorien pienpeleissä sovelletaan sarjan omia sääntöjä."
+      ]
+    },
+    {
+      "date": "2026-11-26",
+      "en": [
+        "Long substitution chains no longer run over each other on the field. A position with more than two changes shows the starter, the next change and \"+N\" - tap it to see the whole chain. This applies to the match planner and to the \"Substitutions and minutes\" view."
+      ],
+      "fi": [
+        "Pitkät vaihtoketjut eivät enää mene kentällä toistensa päälle. Kun pelipaikalla on yli kaksi vaihtoa, näkyy aloittaja, seuraava vaihto ja \"+N\" - napauta sitä, niin näet koko ketjun. Tämä koskee ottelusuunnittelua ja \"Vaihdot ja minuutit\" -näkymää."
+      ]
+    },
+    {
+      "date": "2026-11-26",
+      "en": [
+        "The large clock shows one change aid at a time: the plan's \"Next change\" when the game has a plan, the sub timer when it does not. The \"Show sub timer\" switch in the info-line menu changes this for the game.",
+        "Players who only change position on the pitch now show on their own line, e.g. \"Väinö and Onni swap positions\", instead of as on and off.",
+        "\"Sub done\" is now \"Reset sub timer\". A game without a plan has a \"Make a plan for this game\" link in the same menu."
+      ],
+      "fi": [
+        "Isossa kellossa on kerralla yksi vaihtojen apu: suunnitelman \"Seuraava vaihto\", kun pelillä on suunnitelma, ja vaihtoajastin, kun ei ole. Tietorivin valikon kytkimellä \"Näytä vaihtoajastin\" voit muuttaa tämän pelikohtaisesti.",
+        "Kentällä vain paikkaa vaihtavat pelaajat näkyvät omalla rivillään, esim. \"Väinö ja Onni vaihtavat paikkaa\", eivätkä enää kentälle tulevina ja pois menevinä.",
+        "\"Vaihto tehty\" on nyt \"Nollaa vaihtoajastin\". Ilman suunnitelmaa olevan pelin valikossa on linkki \"Tee suunnitelma tälle pelille\"."
+      ]
     },
     {
       "date": "2026-11-25",
-      "en": ["The pitch's plan button now switches between just two views: Lineup, with the waiting substitutes on the touchline, and Substitutions and minutes. The faint planned-substitution markers are gone."],
-      "fi": ["Kentän suunnitelmapainike vaihtaa nyt kahden näkymän välillä: Kokoonpano, jossa odottavat vaihtopelaajat ovat vaihtopenkillä, ja Vaihdot ja minuutit. Himmeät suunniteltujen vaihtojen merkit on poistettu."]
+      "internal": true,
+      "en": [
+        "Groundwork for a test feature (a library of animated game situations and themes picked for a game). It is switched on only for individual test accounts and is not visible to other coaches. The privacy policy now also describes the access records this feature uses."
+      ],
+      "fi": [
+        "Pohjatyötä testiominaisuudelle (animoitujen pelitilanteiden kirjasto ja otteluun valittavat teemat). Se on käytössä vain yksittäisillä testitileillä eikä näy muille valmentajille. Tietosuojaseloste kertoo nyt myös ominaisuuden käyttämistä käyttöoikeustiedoista."
+      ]
     },
     {
       "date": "2026-11-25",
-      "en": ["The match sheet now shows the penalty shoot-out result for a match decided on penalties.", "Recent matches on Home are in kick-off order when there were several on the same day.", "The match planner says \"1 game\" for a single game, and the statistics totals no longer run together on narrow phones."],
-      "fi": ["Pöytäkirjassa näkyy nyt rangaistuspotkukilpailun tulos, kun ottelu ratkesi rangaistuspotkuilla.", "Etusivun Viimeisimmät ovat aloitusajan mukaisessa järjestyksessä, kun samana päivänä oli useita otteluita.", "Ottelusuunnittelussa yksi peli on nyt \"1 peli\", ja tilastojen Yhteensä-rivin luvut eivät enää mene kapealla puhelimella yhteen."]
-    },
-    {
-
-      "date": "2026-11-25",
-
-      "en": ["On the basic Home, the \"Show plan\" button is no longer squeezed on narrow phones."],
-
-      "fi": ["Kevennetyn näkymän etusivulla Näytä suunnitelma -painike ei enää ahtaudu kapealla puhelimella."]
-
+      "en": [
+        "Tournament and league report text is now saved: write it, press Save, and it is there the next time you open the report."
+      ],
+      "fi": [
+        "Turnaus- ja sarjaraportin teksti tallentuu: kirjoita, paina Tallenna, ja teksti on tallessa kun avaat raportin seuraavan kerran."
+      ]
     },
     {
       "date": "2026-11-25",
-      "en": ["The simpler layout for new coaches is now called the Basic view, and a short notice tells what the Full view adds and how to switch to it."],
-      "fi": ["Uusien valmentajien yksinkertaisempi näkymä on nyt nimeltään Kevennetty näkymä, ja lyhyt ilmoitus kertoo, mitä Koko näkymässä on lisäksi ja miten siihen vaihdetaan."]
+      "en": [
+        "New: Tournament day report. Once a game made from a match plan has been played, \"Tournament day report\" in the plan gathers the day: the record, each result, and every player's position in each game with their goals and assists for the day.",
+        "Write one report for the whole day, with each game's own match report shown below the text, and share or copy it to the team chat. The text is saved with the plan. When the day's last game is played, the report is offered when you finish that game and on Home.",
+        "Competitions: a tournament report in the same game-by-game form, and a league report in totals - results, record, goals, and each player's games, goals, assists and positions.",
+        "Report headings: \"What went well\" and \"What to improve\"."
+      ],
+      "fi": [
+        "Uutta: Turnauspäivän raportti. Kun ottelusuunnitelmasta luotu peli on pelattu, suunnitelman \"Turnauspäivän raportti\" kokoaa päivän: voitot, tasapelit ja häviöt, jokaisen pelin tuloksen sekä jokaisen pelaajan pelipaikan joka pelissä ja päivän maalit ja syötöt.",
+        "Kirjoita koko päivälle yksi raportti - pelien omat otteluraportit näkyvät tekstin alla - ja jaa tai kopioi se joukkueen chattiin. Teksti tallentuu suunnitelmaan. Kun päivän viimeinen peli on pelattu, raporttia tarjotaan ottelun viimeistelyssä ja kotinäkymässä.",
+        "Kilpailut: turnauksen raportti samassa peli peliltä -muodossa ja sarjaraportti yhteenvetona - tulokset, voitot, tasapelit ja häviöt, maalit sekä jokaisen pelaajan pelit, maalit, syötöt ja pelipaikat.",
+        "Raporttien otsikot: \"Missä onnistuttiin\" ja \"Mitä kehitetään\"."
+      ]
+    },
+    {
+      "date": "2026-11-25",
+      "en": [
+        "Create matches straight from the match planner: \"Create match\" under a planned game opens the new match form filled in from the plan, and \"Create all games\" makes every planned game at once - you only add the opponent and date (kick-off and venue are optional).",
+        "The planner shows which games are already created (\"Created · Open the game\") and how many, e.g. \"3/5 games created\". A game is never created twice from the same planned game.",
+        "Kick-off time is now picked with your phone's own time picker in every match form, and a venue entered for one game fills the empty venues of the games after it."
+      ],
+      "fi": [
+        "Ottelut syntyvät nyt suoraan ottelusuunnittelusta: suunnitellun pelin \"Luo ottelu\" avaa uuden ottelun lomakkeen suunnitelmalla täytettynä, ja \"Luo kaikki pelit\" luo kaikki suunnitelman pelit kerralla - lisäät vain vastustajan ja päivän (aloitusaika ja paikka ovat valinnaisia).",
+        "Suunnittelu näyttää, mitkä pelit on jo luotu (\"Luotu · Avaa ottelu\") ja montako, esim. \"3/5 peliä luotu\". Samasta suunnitellusta pelistä ei synny ottelua kahdesti.",
+        "Aloitusaika valitaan nyt puhelimen omalla kellonajan valitsimella kaikissa ottelulomakkeissa, ja yhdelle pelille kirjoitettu paikka täyttyy seuraavien pelien tyhjiin paikkoihin."
+      ]
+    },
+    {
+      "date": "2026-11-25",
+      "en": [
+        "The pitch's plan button now switches between just two views: Lineup, with the waiting substitutes on the touchline, and Substitutions and minutes. The faint planned-substitution markers are gone."
+      ],
+      "fi": [
+        "Kentän suunnitelmapainike vaihtaa nyt kahden näkymän välillä: Kokoonpano, jossa odottavat vaihtopelaajat ovat vaihtopenkillä, ja Vaihdot ja minuutit. Himmeät suunniteltujen vaihtojen merkit on poistettu."
+      ]
+    },
+    {
+      "date": "2026-11-25",
+      "en": [
+        "The match sheet now shows the penalty shoot-out result for a match decided on penalties.",
+        "Recent matches on Home are in kick-off order when there were several on the same day.",
+        "The match planner says \"1 game\" for a single game, and the statistics totals no longer run together on narrow phones."
+      ],
+      "fi": [
+        "Pöytäkirjassa näkyy nyt rangaistuspotkukilpailun tulos, kun ottelu ratkesi rangaistuspotkuilla.",
+        "Etusivun Viimeisimmät ovat aloitusajan mukaisessa järjestyksessä, kun samana päivänä oli useita otteluita.",
+        "Ottelusuunnittelussa yksi peli on nyt \"1 peli\", ja tilastojen Yhteensä-rivin luvut eivät enää mene kapealla puhelimella yhteen."
+      ]
+    },
+    {
+      "date": "2026-11-25",
+      "en": [
+        "On the basic Home, the \"Show plan\" button is no longer squeezed on narrow phones."
+      ],
+      "fi": [
+        "Kevennetyn näkymän etusivulla Näytä suunnitelma -painike ei enää ahtaudu kapealla puhelimella."
+      ]
+    },
+    {
+      "date": "2026-11-25",
+      "en": [
+        "The simpler layout for new coaches is now called the Basic view, and a short notice tells what the Full view adds and how to switch to it."
+      ],
+      "fi": [
+        "Uusien valmentajien yksinkertaisempi näkymä on nyt nimeltään Kevennetty näkymä, ja lyhyt ilmoitus kertoo, mitä Koko näkymässä on lisäksi ja miten siihen vaihdetaan."
+      ]
     },
     {
       "date": "2026-11-24",
-      "en": ["Finnish wording polished in the app: clearer names for the connection status, a player's match list and the match menu's extras."],
-      "fi": ["Suomenkielisiä tekstejä on hiottu: yhteyden tila on nyt \"Ei yhteyttä\", pelaajan Otteluloki on \"Pelatut ottelut\" ja ottelun valikon Resurssit on \"Apuvälineet\"."]
+      "en": [
+        "Finnish wording polished in the app: clearer names for the connection status, a player's match list and the match menu's extras."
+      ],
+      "fi": [
+        "Suomenkielisiä tekstejä on hiottu: yhteyden tila on nyt \"Ei yhteyttä\", pelaajan Otteluloki on \"Pelatut ottelut\" ja ottelun valikon Resurssit on \"Apuvälineet\"."
+      ]
     },
     {
       "date": "2026-11-24",
-      "en": ["The match sheet is now described as what it is: all the match details in one place for filling in the official match sheet, for example in Taso."],
-      "fi": ["Pöytäkirjan kuvaus kertoo nyt, mitä se on: kaikki ottelun tiedot yhdessä paikassa pöytäkirjan täyttämiseen, esimerkiksi Tasoon."]
+      "en": [
+        "The match sheet is now described as what it is: all the match details in one place for filling in the official match sheet, for example in Taso."
+      ],
+      "fi": [
+        "Pöytäkirjan kuvaus kertoo nyt, mitä se on: kaikki ottelun tiedot yhdessä paikassa pöytäkirjan täyttämiseen, esimerkiksi Tasoon."
+      ]
     },
     {
       "date": "2026-11-24",
-      "en": ["Finnish instructions now say \"paina\" (press) instead of \"napauta\" (tap)."],
-      "fi": ["Ohjeissa lukee nyt \"paina\" eikä \"napauta\", samoin kuin sivustollamme."]
+      "en": [
+        "Finnish instructions now say \"paina\" (press) instead of \"napauta\" (tap)."
+      ],
+      "fi": [
+        "Ohjeissa lukee nyt \"paina\" eikä \"napauta\", samoin kuin sivustollamme."
+      ]
     },
     {
       "date": "2026-11-24",
-      "en": ["The goal list is now called Match events."],
-      "fi": ["Maaliloki on nyt nimeltään Ottelutapahtumat, ja rangaistuspotkukilpailun tekstit käyttävät jalkapallon termejä: potku, potkaisija ja rangaistuspotkut."]
+      "en": [
+        "The goal list is now called Match events."
+      ],
+      "fi": [
+        "Maaliloki on nyt nimeltään Ottelutapahtumat, ja rangaistuspotkukilpailun tekstit käyttävät jalkapallon termejä: potku, potkaisija ja rangaistuspotkut."
+      ]
     },
     {
       "date": "2026-11-23",
@@ -250,33 +434,57 @@
     },
     {
       "date": "2026-11-23",
-      "en": ["Match report editing: the buttons sit in two tidy rows instead of four squeezed ones."],
-      "fi": ["Otteluraportin muokkaus: painikkeet ovat kahdessa siistissä rivissä neljän ahtaan sijaan."]
+      "en": [
+        "Match report editing: the buttons sit in two tidy rows instead of four squeezed ones."
+      ],
+      "fi": [
+        "Otteluraportin muokkaus: painikkeet ovat kahdessa siistissä rivissä neljän ahtaan sijaan."
+      ]
     },
     {
       "date": "2026-11-22",
-      "en": ["In the match planner, any player can take a planned change, including someone already in the game."],
-      "fi": ["Otteluiden suunnittelussa kuka tahansa pelaaja voi ottaa suunnitellun vaihdon, myös pelissä jo oleva pelaaja."]
+      "en": [
+        "In the match planner, any player can take a planned change, including someone already in the game."
+      ],
+      "fi": [
+        "Otteluiden suunnittelussa kuka tahansa pelaaja voi ottaa suunnitellun vaihdon, myös pelissä jo oleva pelaaja."
+      ]
     },
     {
       "date": "2026-11-21",
-      "en": ["Formations sit slightly narrower, so the widest player no longer overlaps the substitute spots on the sideline."],
-      "fi": ["Muodostelmat ovat hieman kapeampia, joten laitimmainen pelaaja ei enää peitä sivurajan vaihtopaikkoja."]
+      "en": [
+        "Formations sit slightly narrower, so the widest player no longer overlaps the substitute spots on the sideline."
+      ],
+      "fi": [
+        "Muodostelmat ovat hieman kapeampia, joten laitimmainen pelaaja ei enää peitä sivurajan vaihtopaikkoja."
+      ]
     },
     {
       "date": "2026-11-21",
-      "en": ["A big squad no longer piles player discs up on the sideline: players beyond the formation and its sub spots wait in the player bar."],
-      "fi": ["Iso pelaajaryhmä ei enää kasaa pelaajia sivurajalle: muodostelman ja vaihtopaikkojen yli menevät pelaajat odottavat ylärivissä."]
+      "en": [
+        "A big squad no longer piles player discs up on the sideline: players beyond the formation and its sub spots wait in the player bar."
+      ],
+      "fi": [
+        "Iso pelaajaryhmä ei enää kasaa pelaajia sivurajalle: muodostelman ja vaihtopaikkojen yli menevät pelaajat odottavat ylärivissä."
+      ]
     },
     {
       "date": "2026-11-21",
-      "en": ["Result letters are consistent everywhere: W, D, L."],
-      "fi": ["Tuloskirjaimet ovat nyt kaikkialla samat: V, T, H (voitto, tasapeli, häviö)."]
+      "en": [
+        "Result letters are consistent everywhere: W, D, L."
+      ],
+      "fi": [
+        "Tuloskirjaimet ovat nyt kaikkialla samat: V, T, H (voitto, tasapeli, häviö)."
+      ]
     },
     {
       "date": "2026-11-21",
-      "en": ["Home focuses on teams: the Statistics tab now shows each team's record, goal difference and recent results instead of top scorers."],
-      "fi": ["Kotinäkymä keskittyy joukkueisiin: Tilastot-välilehti näyttää nyt jokaisen joukkueen saldon, maalieron ja viimeisimmät tulokset maalintekijöiden sijaan."]
+      "en": [
+        "Home focuses on teams: the Statistics tab now shows each team's record, goal difference and recent results instead of top scorers."
+      ],
+      "fi": [
+        "Kotinäkymä keskittyy joukkueisiin: Tilastot-välilehti näyttää nyt jokaisen joukkueen saldon, maalieron ja viimeisimmät tulokset maalintekijöiden sijaan."
+      ]
     },
     {
       "date": "2026-11-21",
@@ -293,13 +501,21 @@
     },
     {
       "date": "2026-11-21",
-      "en": ["Opening a game no longer flashes the loading screen."],
-      "fi": ["Ottelun avaaminen ei enää välähdä latausnäkymää."]
+      "en": [
+        "Opening a game no longer flashes the loading screen."
+      ],
+      "fi": [
+        "Ottelun avaaminen ei enää välähdä latausnäkymää."
+      ]
     },
     {
       "date": "2026-11-21",
-      "en": ["Clearer league and tournament lists: one card each, showing its record (wins-draws-losses) and goal difference, or when it starts."],
-      "fi": ["Selkeämmät sarja- ja turnauslistat: jokaisella oma kortti, jossa näkyy saldo (voitot-tasapelit-tappiot) ja maaliero tai milloin se alkaa."]
+      "en": [
+        "Clearer league and tournament lists: one card each, showing its record (wins-draws-losses) and goal difference, or when it starts."
+      ],
+      "fi": [
+        "Selkeämmät sarja- ja turnauslistat: jokaisella oma kortti, jossa näkyy saldo (voitot-tasapelit-tappiot) ja maaliero tai milloin se alkaa."
+      ]
     },
     {
       "date": "2026-11-20",
@@ -316,19 +532,31 @@
     },
     {
       "date": "2026-11-20",
-      "en": ["Settings and support emails now show the app's real version."],
-      "fi": ["Asetukset ja tukisähköposti näyttävät nyt sovelluksen oikean version."]
+      "en": [
+        "Settings and support emails now show the app's real version."
+      ],
+      "fi": [
+        "Asetukset ja tukisähköposti näyttävät nyt sovelluksen oikean version."
+      ]
     },
     {
       "date": "2026-11-20",
-      "en": ["Clearer privacy policy and account-deletion info, including how to delete your data but keep your account."],
-      "fi": ["Selkeämmät tietosuoja- ja tilin poisto-ohjeet, myös miten poistat tietosi mutta säilytät tilin."]
+      "en": [
+        "Clearer privacy policy and account-deletion info, including how to delete your data but keep your account."
+      ],
+      "fi": [
+        "Selkeämmät tietosuoja- ja tilin poisto-ohjeet, myös miten poistat tietosi mutta säilytät tilin."
+      ]
     },
     {
       "date": "2026-11-20",
       "internal": true,
-      "en": ["Documentation: roadmap cleaned up to open work only."],
-      "fi": ["Dokumentaatio: tiekartassa vain avoimet työt."]
+      "en": [
+        "Documentation: roadmap cleaned up to open work only."
+      ],
+      "fi": [
+        "Dokumentaatio: tiekartassa vain avoimet työt."
+      ]
     },
     {
       "date": "2026-11-20",
@@ -362,8 +590,12 @@
     },
     {
       "date": "2026-11-19",
-      "en": ["Timer: the next substitution shows players coming on with a green arrow and players going off with a red one."],
-      "fi": ["Ajastin: seuraavassa vaihdossa kentälle tulevat näkyvät vihreällä ja pois lähtevät punaisella nuolella."]
+      "en": [
+        "Timer: the next substitution shows players coming on with a green arrow and players going off with a red one."
+      ],
+      "fi": [
+        "Ajastin: seuraavassa vaihdossa kentälle tulevat näkyvät vihreällä ja pois lähtevät punaisella nuolella."
+      ]
     },
     {
       "date": "2026-11-19",
