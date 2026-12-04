@@ -198,12 +198,25 @@ users, and work in a desktop browser (app.match-ops.com) as well as on the phone
 - Account deletion (existing delete-account function) cascades all the coach's access rows,
   requests and invitations addressed to them; nothing of the club is deleted, including the
   team-owned data the coach created (the creator reference is cleared, section 4.4).
+  **Decided 2026-12-04:** data the coach created for a club team stays with the team and is
+  shown as made by a former coach ("entinen valmentaja"); the coach's personal data (own
+  teams that are not club teams, settings) is deleted as today.
 
 ### 3.7 Club leaves
 - Key deleted from Vault immediately; scheduled sync off; all coaches' access to the club's data
   ends immediately; club tables and the team-owned data deleted within 30 days (section 8.4), after
   an export to the club on request. Coaches' accounts stay as ordinary individual accounts with
   their personal data; the club theme is removed from their app.
+
+### 3.8 Club suspended (decided 2026-12-04)
+- Operator sets `clubs.status = 'suspended'`. The club stays
+  visible to its **club user(s) read-only**: they see the club, its teams and access rows with a
+  "club paused" notice, and no club-user action is offered (every club-user
+  write RPC requires `pilot`/`active`). Its **coaches keep read-only access** to their club
+  teams' data (games, plans, players): nothing can be added or changed in a club team until the
+  club is active again; their personal teams work normally (Q12). 070 implements this with read
+  helpers that allow `suspended` and a write check `club_team_can_write` (`pilot`/`active` only).
+- Setting the status back to `active` restores everything; nothing is deleted while suspended.
 
 ---
 
@@ -291,7 +304,13 @@ users, and work in a desktop browser (app.match-ops.com) as well as on the phone
 ### 4.4 Lifetime rules
 - Coach account deleted → `team_access`, requests, accepted-invitation references cascade; club data
   and the team-owned data the coach created stay (creator reference set NULL or to a placeholder,
-  never cascaded).
+  never cascaded). **Decided 2026-12-04:** the team keeps it, shown as made by a former coach;
+  personal data is deleted. **Follow-up (later PR):** today every user-content row (incl.
+  `teams`, the only table with `club_team_id` after 070) has `user_id REFERENCES auth.users ON
+  DELETE CASCADE`, so a club-linked row would go with its creator's account. The team-owned
+  migration must give team-owned rows an owner that does not cascade (or the delete-account
+  function must hand them to the team first), and `clear_all_user_data` must skip rows with
+  `club_team_id` set. Until then no club team is linked outside staging.
 - `clear_all_user_data` (coach's "delete all cloud data") does **not** touch `team_access` (access is
   given by the club, like `account_features` and `playbook_access`) and does **not** delete
   team-owned rows: it deletes the coach's personal data only.
@@ -531,7 +550,7 @@ club's state is not `ok`.
 - Invitation tokens: random, stored hashed, single use, 14 days, bound to the invited email.
 - Rate limits on all club RPCs and functions (existing `check_rate_limit`).
 - Error messages sanitised (CLAUDE.md quality bar): no key state detail, no Taso bodies.
-- **Breach:** MatchOps notifies the affected club without undue delay (DPA target: within 24 hours of
+- **Breach:** MatchOps notifies the affected club without undue delay (DPA target: within 48 hours of
   becoming aware) with what is known; the club, as controller, decides on notifying the authority
   (72 h) and the families. A suspected key leak: the club user regenerates the key in Taso and
   replaces it in MatchOps; MatchOps removes the old one at once.
@@ -585,6 +604,7 @@ is the only contact with the real API.
 | Q9 | Who may see the club's audit log: only the club user, or the club's board on request? | Club user in the app; anything more by request to the operator. |
 | Q10 | One club user per club, or a deputy? | One, plus an optional deputy (same role) so the club is not locked out when one person leaves. |
 | Q11 | What happens to existing users, and to a joining coach's own history? | **Decided 2026-12-04:** personal users see no change (additive schema only). A joining coach's data moves only when the coach links an own team and chooses to; moving history is a one-way transfer to the club, warned and summarised before confirming (section 2.2). |
+| Q12 | Suspended club (3.8): do its coaches keep access to their teams' data, or lose it until the club is active again? | **Decided 2026-12-04:** coaches keep **read-only** access to their club teams' data (games, plans, players); no adding or changing club-team data until the club is active again; personal teams work normally. |
 
 ---
 
