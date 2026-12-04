@@ -633,6 +633,16 @@ describe('SyncedDataStore', () => {
       store.setRemoteStore({ getClubAccess: jest.fn().mockRejectedValue(new Error('Failed to fetch')) } as unknown as DataStore);
       await expect(store.getClubAccess()).rejects.toThrow('Failed to fetch');
     });
+
+    it('getClubCoaches: empty without a cloud store, else read from the cloud and nothing queued', async () => {
+      await expect(store.getClubCoaches('club_1')).resolves.toEqual([]);
+      const coaches = [{ userId: 'coach_1', email: 'coach@example.com', name: null }];
+      const getClubCoaches = jest.fn().mockResolvedValue(coaches);
+      store.setRemoteStore({ getClubCoaches } as unknown as DataStore);
+      await expect(store.getClubCoaches('club_1')).resolves.toEqual(coaches);
+      expect(getClubCoaches).toHaveBeenCalledWith('club_1');
+      expect(queueEnqueueSpy).not.toHaveBeenCalled();
+    });
   });
 
   describe('Playbook game themes are local-first and queued', () => {

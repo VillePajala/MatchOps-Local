@@ -43,11 +43,15 @@ import {
   HiOutlineDocumentText,
   HiOutlineArrowRightStartOnRectangle,
   HiOutlinePlayCircle,
+  HiOutlineBuildingOffice2,
 } from 'react-icons/hi2';
 import { TASO_URL } from '@/config/externalLinks';
 import { useAccountFeatures } from '@/hooks/useAccountFeatures';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
 import { TRAINING_FEATURE } from '@/training/feature';
+import { CLUB_LAYER_FEATURE } from '@/club/feature';
+import ClubAdminEntry from '@/club/ClubAdminEntry';
+import { useAdminClubs } from '@/club/useClubAccess';
 import TrainingHomePanel from '@/training/TrainingHomePanel';
 import { lazyModal } from '@/components/lazyModal';
 
@@ -328,6 +332,10 @@ const StartScreen: React.FC<StartScreenProps> = ({
   const playbookOn = hasFeature(PLAYBOOK_FEATURE);
   // Training planner (Harjoitukset): a fifth Home tab, only with the account flag.
   const trainingOn = hasFeature(TRAINING_FEATURE);
+  // Club layer (club_layer flag): "Seuran hallinta" on the Seura tab for club users.
+  const clubLayerOn = hasFeature(CLUB_LAYER_FEATURE);
+  // Is the account a club user of any club? (Empty without the flag: no fetch.)
+  const isClubUser = useAdminClubs().length > 0;
   const tabOrder = trainingOn ? HOME_TAB_ORDER_WITH_TRAINING : HOME_TAB_ORDER;
   const [playbookOpen, setPlaybookOpen] = useState(false);
   // Dashboard is the default view, but it only renders once there are games to
@@ -413,6 +421,12 @@ const StartScreen: React.FC<StartScreenProps> = ({
   // The training flag can be withdrawn while its tab is open (flags refresh on
   // resume): the front page shows instead of a tab that is gone.
   const activeTab: HomeTabId = selectedTab === 'training' && !trainingOn ? 'games' : selectedTab;
+  // Club users ALWAYS get the Seura tab (owner, 2026-12-04), also in the basic
+  // layout: there a two-tab bar (Pelit · Seura) is added; Pelit is the basic
+  // body as before. Ordinary coaches' basic layout is unchanged (no tab bar).
+  const basicClubTabs = isBasic && clubLayerOn && isClubUser;
+  const shownTab: HomeTabId = isBasic ? (basicClubTabs && activeTab === 'team' ? 'team' : 'games') : activeTab;
+  const showBasicBody = isBasic && shownTab !== 'team';
   // Which way the last SWIPE moved, for the content's slide-in (null after a
   // tab tap: a tap needs no motion to explain it). Reduced motion: none.
   const [slideDir, setSlideDir] = useState<'fwd' | 'back' | null>(null);
@@ -567,12 +581,12 @@ const StartScreen: React.FC<StartScreenProps> = ({
       >
         {/* Keyed by tab so a swipe's slide-in replays on every change. */}
         <div
-          key={isBasic ? 'basic' : activeTab}
-          className={`mx-auto w-full max-w-md ${STACK} ${isBasic ? 'min-h-full' : ''} ${
+          key={isBasic ? `basic-${shownTab}` : activeTab}
+          className={`mx-auto w-full max-w-md ${STACK} ${showBasicBody ? 'min-h-full' : ''} ${
             slideDir === 'fwd' ? 'planner-slide-fwd' : slideDir === 'back' ? 'planner-slide-back' : ''
           }`}
         >
-          {!layoutKnown ? null : isBasic ? (
+          {!layoutKnown ? null : showBasicBody ? (
             /* Kevennetty näkymä (Onboarding v3): its own body, no tab bar. */
             <HomeBasic
               summary={homeSummary}
@@ -613,6 +627,31 @@ const StartScreen: React.FC<StartScreenProps> = ({
                personnel managers - then the coaching material. Every entry
                opens the EXISTING modal (strangler). */
             <>
+              {/* Club users (club_layer flag): their club's management view.
+                  Renders nothing for an account that is not a club user. */}
+              {clubLayerOn && (
+                <ClubAdminEntry>
+                  {(items) => (
+                    <>
+                      <p className="px-1 text-xs font-semibold uppercase tracking-[0.09em] text-ink-3">
+                        {t('clubAdmin.sectionLabel', 'Club user')}
+                      </p>
+                      <HomeGroup>
+                        {items.map(({ club, paused, open }) => (
+                          <HomeRow
+                            key={club.id}
+                            icon={HiOutlineBuildingOffice2}
+                            label={t('clubAdmin.rowLabel', 'Club management')}
+                            subtitle={paused ? t('clubAdmin.rowPaused', '{{club}} · paused', { club: club.name }) : club.name}
+                            onClick={open}
+                            testId="club-admin-row"
+                          />
+                        ))}
+                      </HomeGroup>
+                    </>
+                  )}
+                </ClubAdminEntry>
+              )}
               {homeSummary?.countsReady && homeSummary.counts.players === 0 && (
                 <p className="px-1 text-center text-sm text-ink-3">{t('startScreen.emptyTeam', 'Start by adding your players.')}</p>
               )}
@@ -1026,15 +1065,15 @@ const StartScreen: React.FC<StartScreenProps> = ({
       {/* === HOME TABS (two-level restructure): a bottom tab bar. Pelit is the
           front page; the other tabs switch the panel above. The full layout
           only - the basic layout has no tabs. === */}
-      {layoutKnown && !isBasic && (
+      {layoutKnown && (!isBasic || basicClubTabs) && (
       <div className="s1-tabbar relative z-10 flex-shrink-0 px-2 pt-0.5 pb-[max(6px,env(safe-area-inset-bottom))]">
         <div
-          className={`mx-auto grid max-w-md ${trainingOn ? 'grid-cols-5' : 'grid-cols-4'}`}
+          className={`mx-auto grid max-w-md ${isBasic ? 'grid-cols-2' : trainingOn ? 'grid-cols-5' : 'grid-cols-4'}`}
           role="tablist"
           aria-label={t('startScreen.homeTabs', 'Home sections')}
         >
-          {tabs.map(({ id, label, testId }) => {
-            const on = activeTab === id;
+          {(isBasic ? tabs.filter((tab) => tab.id === 'games' || tab.id === 'team') : tabs).map(({ id, label, testId }) => {
+            const on = shownTab === id;
             return (
               <button
                 key={id}

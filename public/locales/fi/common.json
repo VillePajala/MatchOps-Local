@@ -4498,5 +4498,33 @@
   "training": {
     "emptyTitle": "Harjoitukset tulossa",
     "emptyBody": "Täällä suunnittelet joukkueen harjoitukset: harjoitteet, pisteet, lämmittelyn ja läsnäolon. Ensimmäiset työkalut tulevat pian."
+  },
+  "clubAdmin": {
+    "sectionLabel": "Seurakäyttäjä",
+    "rowLabel": "Seuran hallinta",
+    "rowPaused": "{{club}} · keskeytetty",
+    "title": "Seuran hallinta",
+    "pausedTitle": "Seura on keskeytetty",
+    "pausedBody": "Kaikki tiedot näkyvät, mutta mitään ei voi muuttaa ennen kuin seura on taas aktiivinen. Valmentajat näkevät joukkueidensa tiedot mutta eivät voi lisätä tai muuttaa niitä.",
+    "tasoLabel": "Taso-yhteys",
+    "tasoNotConnected": "Ei yhdistetty",
+    "tasoNotConnectedSub": "Seuran Taso-avainta ei ole lisätty. Ottelut ja pelaajat tulevat Tasosta vasta sen jälkeen.",
+    "teamsTitle": "Joukkueet",
+    "teamsEmpty": "Seuralla ei ole vielä joukkueita.",
+    "teamInUse": "Käytössä",
+    "teamNotInUse": "Ei käytössä",
+    "coachesCount_one": "{{count}} valmentaja",
+    "coachesCount_other": "{{count}} valmentajaa",
+    "noCoaches": "Ei valmentajia",
+    "coachYou": "Sinä",
+    "coachUnknown": "Valmentaja",
+    "coachesLoadFailed": "Valmentajien nimiä ja sähköpostiosoitteita ei voitu ladata.",
+    "pendingTitle": "Odottavat",
+    "pendingEmpty": "Ei odottavia pyyntöjä tai kutsuja.",
+    "pendingSub": "Valmentajien liittymispyynnöt ja lähettämäsi kutsut näkyvät täällä.",
+    "loading": "Ladataan…",
+    "loadFailed": "Seuran tietoja ei voitu ladata. Tarkista yhteys ja yritä uudelleen.",
+    "retry": "Yritä uudelleen",
+    "notFound": "Seuraa ei löydy, tai et ole enää sen seurakäyttäjä."
   }
 }

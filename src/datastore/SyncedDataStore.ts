@@ -32,7 +32,7 @@ import type { PlaytimePlan, PlaytimePlanCollection } from '@/utils/playtimePlann
 import type { PlanLink, PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub, GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import type { GameTheme, GameThemesCollection } from '@/playbook/gameThemeTypes';
-import { emptyClubAccess, type ClubAccess } from '@/types/club';
+import { emptyClubAccess, type ClubAccess, type ClubCoach } from '@/types/club';
 import type { Drill, TrainingSession, TrainingSessionRange } from '@/training/types';
 import { LocalDataStore } from './LocalDataStore';
 import { normalizeWarmupPlanForSave } from './normalizers';
@@ -1985,6 +1985,12 @@ export class SyncedDataStore implements DataStore {
   async getClubAccess(): Promise<ClubAccess> {
     if (!this.remoteStore) return emptyClubAccess();
     return this.remoteStore.getClubAccess();
+  }
+
+  /** Club layer (migration 072): read from the cloud, like getClubAccess. */
+  async getClubCoaches(clubId: string): Promise<ClubCoach[]> {
+    if (!this.remoteStore) return [];
+    return this.remoteStore.getClubCoaches(clubId);
   }
 
   async deletePlaytimeGameSubs(gameId: string): Promise<boolean> {

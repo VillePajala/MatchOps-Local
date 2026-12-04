@@ -32,8 +32,8 @@ explains what it does and what it depends on.
 (`feat/taso-read-trial`), 070 the club layer PR, 071 the training planner
 (`071_training_planner.sql`: `drills`, `training_sessions`, and
 `sync_write_check` replaced with both tables in its allow-list, `clear_all_user_data`
-replaced to delete both). Next free
-number after 071: 072.
+replaced to delete both), 072 the club layer's `get_club_coaches()` (read-only RPC for
+"Seuran hallinta"; staging only). Next free number after 072: 073.
 
 ## Deployment Order
 
