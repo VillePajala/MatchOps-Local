@@ -1585,6 +1585,57 @@ export type Database = {
         Args: { p_club_id: string }
         Returns: { user_id: string; email: string; name: string | null }[]
       }
+      // Club layer part 3 (migration 074): invitations, requests, removal.
+      // The write RPCs answer { ok: true, ... } | { ok: false, error: <code> }.
+      club_invite_coach: {
+        Args: { p_club_team_id: string; p_email: string; p_name?: string | null }
+        Returns: Json
+      }
+      club_cancel_invitation: { Args: { p_invitation_id: string }; Returns: Json }
+      club_decide_request: { Args: { p_request_id: string; p_approve: boolean }; Returns: Json }
+      club_remove_coach: { Args: { p_club_team_id: string; p_user_id: string }; Returns: Json }
+      get_club_pending: {
+        Args: { p_club_id: string }
+        Returns: {
+          kind: string
+          id: string
+          club_team_id: string
+          email: string | null
+          name: string | null
+          created_at: string
+          expires_at: string | null
+        }[]
+      }
+      get_my_club_invitations: {
+        Args: never
+        Returns: {
+          id: string
+          club_id: string
+          club_name: string
+          club_team_id: string
+          team_name: string
+          created_at: string
+          expires_at: string
+        }[]
+      }
+      respond_club_invitation: { Args: { p_invitation_id: string; p_accept: boolean }; Returns: Json }
+      search_join_clubs: { Args: { p_query: string }; Returns: { id: string; name: string }[] }
+      get_join_club_teams: {
+        Args: { p_club_id: string }
+        Returns: {
+          id: string
+          name: string
+          category_name: string | null
+          has_access: boolean
+          request_pending: boolean
+        }[]
+      }
+      request_team_access: { Args: { p_club_team_id: string }; Returns: Json }
+      withdraw_team_access_request: { Args: { p_request_id: string }; Returns: Json }
+      get_my_team_access_requests: {
+        Args: never
+        Returns: { id: string; club_name: string; club_team_id: string; team_name: string; created_at: string }[]
+      }
       save_playtime_plan: {
         Args: {
           p_id: string

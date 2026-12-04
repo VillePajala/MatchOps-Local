@@ -14,6 +14,8 @@
 #     Mikko Valmentaja <mikko.valmentaja@example.com>.
 #     The club user has no name set, so it shows by email alone.
 #   - the `club_layer` account flag for taso-mock@match-ops.com ONLY.
+#   - with migration 074: a pending invitation (uusi.valmentaja@example.com to
+#     T2014) and Aino's pending request to join T2014.
 # Re-runnable: fixed ids, upserts.
 #
 # Usage (from the repo root):
@@ -123,6 +125,21 @@ insert into public.team_access (club_team_id, user_id, source) values
 insert into public.account_features (user_id, feature, enabled) values ('$ADMIN', 'club_layer', true)
   on conflict (user_id, feature) do update set enabled = true;
 " >/dev/null
+
+# Part 3 (migration 074): one open invitation and one coach's request, so
+# "Pending" has both kinds. Fixed ids; re-seeding re-opens them.
+if [ "$(sql "select to_regclass('public.club_invitations') is not null as t" | jq -r '.[0].t')" = "true" ]; then
+  sql "
+insert into public.club_invitations (id, club_id, club_team_id, email, name, created_by) values
+  ('e5e00000-0000-4000-8000-000000000021', '$CLUB_ID', '$T_T2014', 'uusi.valmentaja@example.com', 'Uusi Valmentaja', '$ADMIN')
+  on conflict (id) do update set status = 'pending', expires_at = now() + interval '14 days', decided_at = null, accepted_by = null;
+delete from public.team_access where club_team_id = '$T_T2014' and user_id = '$AINO';
+insert into public.team_access_requests (id, club_team_id, user_id) values
+  ('e5e00000-0000-4000-8000-000000000031', '$T_T2014', '$AINO')
+  on conflict (id) do update set status = 'pending', decided_at = null, decided_by = null;
+" >/dev/null
+  echo "Pending: an invitation (uusi.valmentaja@example.com -> T2014) and Aino's request to join T2014."
+fi
 
 echo "Seeded Esimerkkiseura FC (3 teams, club user $CLUB_USER_EMAIL, coaches ${COACH_EMAILS[*]})."
 echo "club_layer flag granted to $CLUB_USER_EMAIL only."

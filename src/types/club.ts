@@ -98,3 +98,59 @@ export interface ClubAccess {
 export function emptyClubAccess(): ClubAccess {
   return { clubs: [], clubTeams: [], clubMembers: [], teamAccess: [] };
 }
+
+// ============================================================================
+// Part 3 (migration 074): invitations, access requests, removal.
+// Every write goes through a server RPC; see src/club/clubActions.ts.
+// ============================================================================
+
+/** An open invitation or access request of a club, as its club user sees it. */
+export interface ClubPendingItem {
+  kind: 'invitation' | 'request';
+  id: string;
+  clubTeamId: string;
+  /** Invitation: the invited email. Request: the coach's sign-in email. */
+  email: string | null;
+  /** Invitation: the name the club user gave. Request: the coach's profile name. */
+  name: string | null;
+  createdAt: string;
+  /** Invitations only (14 days after sending). */
+  expiresAt: string | null;
+}
+
+/** An invitation addressed to the signed-in account's verified email. */
+export interface MyClubInvitation {
+  id: string;
+  clubId: string;
+  clubName: string;
+  clubTeamId: string;
+  teamName: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+/** The signed-in coach's own pending access request. */
+export interface MyTeamAccessRequest {
+  id: string;
+  clubName: string;
+  clubTeamId: string;
+  teamName: string;
+  createdAt: string;
+}
+
+/** A club found by name for "Join a club team" (id + name only). */
+export interface JoinClub {
+  id: string;
+  name: string;
+}
+
+/** A club team in use that a coach can ask to join (names only). */
+export interface JoinClubTeam {
+  id: string;
+  name: string;
+  categoryName: string | null;
+  /** The coach already coaches it. */
+  hasAccess: boolean;
+  /** The coach has already asked and is waiting. */
+  requestPending: boolean;
+}

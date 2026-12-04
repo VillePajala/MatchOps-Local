@@ -51,6 +51,8 @@ import { PLAYBOOK_FEATURE } from '@/playbook/feature';
 import { TRAINING_FEATURE } from '@/training/feature';
 import { CLUB_LAYER_FEATURE } from '@/club/feature';
 import ClubAdminEntry from '@/club/ClubAdminEntry';
+import ClubJoinEntry from '@/club/ClubJoinEntry';
+import ClubInvitationsCard from '@/club/ClubInvitationsCard';
 import { useAdminClubs } from '@/club/useClubAccess';
 import TrainingHomePanel from '@/training/TrainingHomePanel';
 import { lazyModal } from '@/components/lazyModal';
@@ -586,6 +588,9 @@ const StartScreen: React.FC<StartScreenProps> = ({
             slideDir === 'fwd' ? 'planner-slide-fwd' : slideDir === 'back' ? 'planner-slide-back' : ''
           }`}
         >
+          {/* Club layer: invitations to club teams addressed to this account
+              (plan 3.2), in both layouts so a coach sees them on sign-in. */}
+          {layoutKnown && clubLayerOn && <ClubInvitationsCard />}
           {!layoutKnown ? null : showBasicBody ? (
             /* Kevennetty näkymä (Onboarding v3): its own body, no tab bar. */
             <HomeBasic
@@ -651,6 +656,22 @@ const StartScreen: React.FC<StartScreenProps> = ({
                     </>
                   )}
                 </ClubAdminEntry>
+              )}
+              {/* Coaches (club_layer flag): ask to join a club's team (plan 3.3). */}
+              {clubLayerOn && (
+                <ClubJoinEntry>
+                  {(open) => (
+                    <HomeGroup>
+                      <HomeRow
+                        icon={HiOutlineUserGroup}
+                        label={t('clubJoin.rowLabel', 'Join a club team')}
+                        subtitle={t('clubJoin.rowSub', "Ask your club's team for access")}
+                        onClick={open}
+                        testId="club-join-row"
+                      />
+                    </HomeGroup>
+                  )}
+                </ClubJoinEntry>
               )}
               {homeSummary?.countsReady && homeSummary.counts.players === 0 && (
                 <p className="px-1 text-center text-sm text-ink-3">{t('startScreen.emptyTeam', 'Start by adding your players.')}</p>

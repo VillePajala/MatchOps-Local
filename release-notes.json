@@ -4,6 +4,12 @@
     {
       "date": "2026-12-04",
       "internal": true,
+      "en": ["Groundwork for club invitations and join requests, switched on only for test accounts; nothing changes for you."],
+      "fi": ["Pohjatyötä seuran kutsuihin ja liittymispyyntöihin, käytössä vain testitileillä; sinulle ei muutu mitään."]
+    },
+    {
+      "date": "2026-12-04",
+      "internal": true,
       "en": ["Training planning: drill library with field pictures, switched on only for test accounts; nothing changes for you."],
       "fi": ["Harjoitusten suunnittelu: harjoitepankki kenttäkuvineen, käytössä vain testitileillä; sinulle ei muutu mitään."]
     },
