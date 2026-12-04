@@ -25,6 +25,7 @@ import { SupabaseDataStore } from '@/datastore/SupabaseDataStore';
 import type { Player, Team, TeamPlayer, Season, Tournament, Personnel } from '@/types';
 import type { AppState } from '@/types';
 import { allowConsoleMessagesInThisFile } from '../../../tests/utils/allowConsole';
+import { TestFixtures } from '../../../tests/fixtures';
 
 // This file drives these error paths on purpose (review 9.5: allowed here only).
 allowConsoleMessagesInThisFile(['[MigrationService]']);
@@ -191,6 +192,8 @@ function createMockLocalStore() {
     getPlaytimeGameSubs: jest.fn().mockResolvedValue([]),
     getAllPlaytimeGameSubs: jest.fn().mockResolvedValue({}),
     getAllGameThemes: jest.fn().mockResolvedValue({}),
+    getDrills: jest.fn().mockResolvedValue([]),
+    getTrainingSessions: jest.fn().mockResolvedValue([]),
     getSettings: jest.fn().mockResolvedValue({ language: 'en' }),
     close: jest.fn().mockResolvedValue(undefined),
   };
@@ -213,6 +216,10 @@ function createMockCloudStore() {
     upsertPlayerAdjustment: jest.fn().mockResolvedValue(undefined),
     saveWarmupPlan: jest.fn().mockResolvedValue(true),
     saveSettings: jest.fn().mockResolvedValue(undefined),
+    saveDrill: jest.fn(async (d: unknown) => d),
+    saveTrainingSession: jest.fn(async (t: unknown) => t),
+    getDrills: jest.fn().mockResolvedValue([]),
+    getTrainingSessions: jest.fn().mockResolvedValue([]),
     // First read = the pre-upload check of what the cloud already has (a fresh account:
     // nothing); later reads = verification after the upload.
     getPlayers: jest.fn().mockResolvedValueOnce([]).mockResolvedValue([mockPlayer]),
@@ -477,6 +484,52 @@ describe('migrationService', () => {
       }));
       await migrateLocalToCloud(() => {});
       expect(cloud.saveGame.mock.calls.map((c: unknown[]) => c[0])).not.toContain('game-1');
+    });
+  });
+
+  /**
+   * Training planner (plan T11): the move to the cloud carries the drills - own
+   * copies of starter drills included - and the sessions.
+   * @critical
+   */
+  describe('training planner', () => {
+    it('uploads the drills and sessions; a newer cloud copy is kept', async () => {
+      const local = createMockLocalStore();
+      const drill = TestFixtures.training.drill({ id: 'd1', updatedAt: '2026-05-01T00:00:00Z' });
+      const keptDrill = TestFixtures.training.drill({ id: 'd_cloud_newer', updatedAt: '2026-05-01T00:00:00Z' });
+      const session = TestFixtures.training.session();
+      local.getDrills.mockResolvedValue([drill, keptDrill]);
+      local.getTrainingSessions.mockResolvedValue([session]);
+      const cloud = createMockCloudStore();
+      cloud.getDrills.mockResolvedValue([{ ...keptDrill, updatedAt: '2026-11-10T00:00:00Z' }]);
+
+      const result = await migrateLocalToCloud(() => {});
+
+      expect(result.errors).toEqual([]);
+      expect(cloud.saveDrill.mock.calls.map((c: unknown[]) => (c[0] as { id: string }).id)).toEqual(['d1']);
+      expect(cloud.saveTrainingSession).toHaveBeenCalledWith(session);
+      expect(result.warnings).toContain('1 item(s) already newer in the cloud were kept');
+    });
+
+    it('makes no training request when there is no training data', async () => {
+      createMockLocalStore();
+      const cloud = createMockCloudStore();
+      await migrateLocalToCloud(() => {});
+      expect(cloud.getDrills).not.toHaveBeenCalled();
+      expect(cloud.saveDrill).not.toHaveBeenCalled();
+    });
+
+    it('a failed session upload is reported as a warning, not lost silently', async () => {
+      const local = createMockLocalStore();
+      local.getTrainingSessions.mockResolvedValue([TestFixtures.training.session()]);
+      const cloud = createMockCloudStore();
+      cloud.saveTrainingSession.mockRejectedValue(new Error('rejected'));
+      const errorLog = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      const result = await migrateLocalToCloud(() => {});
+      errorLog.mockRestore();
+
+      expect(result.warnings.join(' ')).toMatch(/Failed to upload trainingSession/);
     });
   });
 

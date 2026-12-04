@@ -147,4 +147,64 @@ describe('createLocalTrainingStore', () => {
       expect(io.setJSON).not.toHaveBeenCalled();
     });
   });
+
+  /**
+   * Plan section 4.2 / T11: a deleted player leaves attendance and station
+   * groups; a deleted personnel member leaves the session and station coaches.
+   * @critical
+   */
+  describe('cascades', () => {
+    const withGroups = (groups: string[][]) => {
+      const base = session();
+      return session({
+        blocks: base.blocks.map((b) => (b.type === 'stations' ? { ...b, groups } : b)),
+      });
+    };
+
+    it('removes a deleted player from attendance and station groups, re-stamped', async () => {
+      const io = memoryIO();
+      const store = createLocalTrainingStore(io);
+      io.data.set(TRAINING_SESSIONS_KEY, {
+        ts_1: withGroups([['p1', 'p3'], ['p2'], []]),
+        ts_2: session({ id: 'ts_2', attendance: [{ playerId: 'p9', status: 'present' }] }),
+      });
+
+      const changed = await store.removePlayerFromSessions('p1');
+
+      expect(changed.map((s) => s.id)).toEqual(['ts_1']);
+      const byId = Object.fromEntries((await store.getTrainingSessions()).map((s) => [s.id, s]));
+      expect(byId.ts_1.attendance).toEqual([{ playerId: 'p2', status: 'late' }]);
+      const stations = byId.ts_1.blocks.find((b) => b.type === 'stations');
+      expect(stations && stations.type === 'stations' ? stations.groups : null).toEqual([['p3'], ['p2'], []]);
+      expect(Date.parse(byId.ts_1.updatedAt)).toBeGreaterThan(Date.parse(session().updatedAt));
+      // Untouched session keeps its stamp.
+      expect(byId.ts_2.updatedAt).toBe(session().updatedAt);
+    });
+
+    it('removes a deleted personnel member from session and station coaches', async () => {
+      const io = memoryIO();
+      const store = createLocalTrainingStore(io);
+      await store.saveTrainingSession(session({ coachIds: ['personnel_1', 'personnel_2'] }));
+
+      const changed = await store.removeCoachFromSessions('personnel_1');
+
+      expect(changed).toHaveLength(1);
+      const [stored] = await store.getTrainingSessions();
+      expect(stored.coachIds).toEqual(['personnel_2']);
+      const stations = stored.blocks.find((b) => b.type === 'stations');
+      expect(stations && stations.type === 'stations' ? stations.stations.map((s) => s.coachIds) : null)
+        .toEqual([[], [], []]);
+    });
+
+    it('writes nothing when no session mentions the id', async () => {
+      const io = memoryIO();
+      const store = createLocalTrainingStore(io);
+      await store.saveTrainingSession(session());
+      (io.setJSON as jest.Mock).mockClear();
+
+      await expect(store.removePlayerFromSessions('nobody')).resolves.toEqual([]);
+      await expect(store.removeCoachFromSessions('nobody')).resolves.toEqual([]);
+      expect(io.setJSON).not.toHaveBeenCalled();
+    });
+  });
 });

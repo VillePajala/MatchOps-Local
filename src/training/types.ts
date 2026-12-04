@@ -653,3 +653,44 @@ export function compareTrainingSessions(a: TrainingSession, b: TrainingSession):
   const bt = b.startTime || '99:99';
   return at === bt ? a.id.localeCompare(b.id) : at < bt ? -1 : 1;
 }
+
+// ---------------------------------------------------------------------------
+// Cascades (plan section 4.2): a deleted player / personnel member leaves the
+// sessions that mention them. Deleting a team keeps its sessions ("no team").
+// ---------------------------------------------------------------------------
+
+/**
+ * The session without a deleted player: out of the attendance (children's
+ * personal data) and out of every station group. Null when the player is not
+ * in it, so callers write only what changed.
+ */
+export function sessionWithoutPlayer(session: TrainingSession, playerId: string): TrainingSession | null {
+  let changed = false;
+  const attendance = session.attendance.filter((a) => a.playerId !== playerId);
+  if (attendance.length !== session.attendance.length) changed = true;
+  const blocks = session.blocks.map((block) => {
+    if (block.type !== 'stations' || !block.groups?.some((g) => g.includes(playerId))) return block;
+    changed = true;
+    return { ...block, groups: block.groups.map((g) => g.filter((id) => id !== playerId)) };
+  });
+  return changed ? { ...session, attendance, blocks } : null;
+}
+
+/**
+ * The session without a deleted personnel member: out of the session's coaches
+ * and every station's coaches. Null when they are not in it.
+ */
+export function sessionWithoutCoach(session: TrainingSession, personnelId: string): TrainingSession | null {
+  let changed = false;
+  const coachIds = session.coachIds.filter((id) => id !== personnelId);
+  if (coachIds.length !== session.coachIds.length) changed = true;
+  const blocks = session.blocks.map((block) => {
+    if (block.type !== 'stations' || !block.stations.some((s) => s.coachIds.includes(personnelId))) return block;
+    changed = true;
+    return {
+      ...block,
+      stations: block.stations.map((s) => ({ ...s, coachIds: s.coachIds.filter((id) => id !== personnelId) })),
+    };
+  });
+  return changed ? { ...session, coachIds, blocks } : null;
+}

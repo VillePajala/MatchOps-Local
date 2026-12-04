@@ -16,7 +16,15 @@ import {
   PLAYTIME_GAME_SUBS_KEY,
   PLAYTIME_PLAN_LINKS_KEY,
   GAME_THEMES_KEY,
+  TRAINING_DRILLS_KEY,
+  TRAINING_SESSIONS_KEY,
 } from "@/config/storageKeys";
+import {
+  normalizeDrill,
+  normalizeTrainingSession,
+  type Drill,
+  type TrainingSession,
+} from '@/training/types';
 import type { PlaytimePlanCollection } from '@/utils/playtimePlanner/types';
 import { downloadBlob } from '@/utils/downloadBlob';
 import type { GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
@@ -52,6 +60,17 @@ interface BackupAccountRecord {
   consentRecords?: ConsentRecord[];
 }
 
+/**
+ * Backup file schema.
+ * - 1: everything up to the training planner.
+ * - 2: adds the training planner's drills and sessions (TRAINING_DRILLS_KEY,
+ *   TRAINING_SESSIONS_KEY). Nothing else changed: a schema 1 file still restores
+ *   (it simply has no training data), and an older app refuses a schema 2 file
+ *   instead of restoring it without the coach's sessions.
+ */
+export const BACKUP_SCHEMA_VERSION = 2;
+const SUPPORTED_BACKUP_SCHEMAS: readonly number[] = [1, 2];
+
 // Define the structure of the backup file
 interface FullBackupData {
   meta: {
@@ -78,6 +97,11 @@ interface FullBackupData {
     [PLAYTIME_PLAN_LINKS_KEY]?: PlanLinksCollection | null;
     // Playbook game themes (per game, outside the game model like the planner's stores).
     [GAME_THEMES_KEY]?: GameThemesCollection | null;
+    // Training planner (schema 2): the coach's own drills - own copies of starter
+    // drills included; the starter drills themselves ship with the app - and the
+    // sessions with their blocks and attendance.
+    [TRAINING_DRILLS_KEY]?: Drill[] | null;
+    [TRAINING_SESSIONS_KEY]?: TrainingSession[] | null;
   };
 }
 
@@ -216,6 +240,17 @@ function validateBackupData(backupData: FullBackupData): BackupValidationResult 
     }
   }
 
+  // Training planner (schema 2): arrays when present. A single invalid entry is
+  // dropped on restore (with a warning), not a reason to refuse the file.
+  const drills = localStorage[TRAINING_DRILLS_KEY];
+  if (drills !== null && drills !== undefined && !Array.isArray(drills)) {
+    errors.push('Drills (trainingDrills) must be an array');
+  }
+  const sessions = localStorage[TRAINING_SESSIONS_KEY];
+  if (sessions !== null && sessions !== undefined && !Array.isArray(sessions)) {
+    errors.push('Training sessions (trainingSessions) must be an array');
+  }
+
   return {
     valid: errors.length === 0,
     errors,
@@ -258,10 +293,14 @@ async function readAccountRecord(userId?: string): Promise<BackupAccountRecord |
  *                            Used by exportCloudDataDownload to fetch directly from Supabase.
  * @returns JSON string of backup data
  */
-export const generateFullBackupJson = async (userId?: string, dataStoreOverride?: DataStore): Promise<string> => {
+export const generateFullBackupJson = async (
+  userId?: string,
+  dataStoreOverride?: DataStore,
+  options: { trainingBestEffort?: boolean } = {},
+): Promise<string> => {
   const backupData: FullBackupData = {
     meta: {
-      schema: 1,
+      schema: BACKUP_SCHEMA_VERSION,
       exportedAt: new Date().toISOString(),
     },
     localStorage: {},
@@ -401,6 +440,24 @@ export const generateFullBackupJson = async (userId?: string, dataStoreOverride?
       const gameThemes = await dataStore.getAllGameThemes();
       backupData.localStorage[GAME_THEMES_KEY] =
         gameThemes && Object.keys(gameThemes).length > 0 ? gameThemes : null;
+    }
+
+    // Training planner (schema 2). From the device (local / synced store) a failed
+    // read fails the backup like any other entity. The cloud-data download reads the
+    // cloud directly, where an account without the training tables cannot list them:
+    // there it is best effort (logged) - nothing else in the download depends on it.
+    try {
+      const [drills, sessions] = await Promise.all([dataStore.getDrills(), dataStore.getTrainingSessions()]);
+      backupData.localStorage[TRAINING_DRILLS_KEY] = drills.length > 0 ? drills : null;
+      backupData.localStorage[TRAINING_SESSIONS_KEY] = sessions.length > 0 ? sessions : null;
+      if (drills.length > 0 || sessions.length > 0) {
+        logger.log(`Backed up ${drills.length} drills and ${sessions.length} training sessions`);
+      }
+    } catch (error) {
+      if (!options.trainingBestEffort) throw error;
+      logger.warn('[generateFullBackupJson] Training data not included (cloud read failed)', {
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
 
     const account = await readAccountRecord(userId);
@@ -679,7 +736,7 @@ export const exportCloudDataDownload = async (
     cloudStore = new SupabaseDataStore();
     await cloudStore.initialize();
 
-    const jsonString = await generateFullBackupJson(undefined, cloudStore);
+    const jsonString = await generateFullBackupJson(undefined, cloudStore, { trainingBestEffort: true });
 
     // Trigger browser download
     const now = new Date();
@@ -811,7 +868,7 @@ async function restoreSnapshotEntities(
 
 /**
  * Restore the Playing-Time Planner stores (and the Playbook game themes, kept
- * outside the game model the same way) through the DataStore, so the write
+ * outside the game model the same way, and the training planner) through the DataStore, so the write
  * lands in the SAME database as everything else being restored (per-user when
  * signed in - the old raw storage write always hit the legacy shared DB).
  * The backends validate entries on read, so a malformed entry in an old
@@ -850,6 +907,44 @@ async function restorePlannerStores(
       if (clean.length > 0) await dataStore.setGameThemes(gameId, clean);
     }
   }
+  await restoreTraining(ls, dataStore);
+}
+
+/**
+ * Restore the training planner (schema 2; a schema 1 file has none). Each entry is
+ * cleaned the way the stores clean what they read; one that cannot be (no id, name,
+ * team or date) is dropped and counted, never failing the whole restore. Starter
+ * drills ship with the app and are never stored, so a stray one is skipped too.
+ * The save re-stamps updatedAt - a restore is this device's newest statement.
+ */
+async function restoreTraining(
+  ls: FullBackupData['localStorage'],
+  dataStore: DataStore,
+): Promise<void> {
+  let dropped = 0;
+  const drills = ls[TRAINING_DRILLS_KEY];
+  if (Array.isArray(drills)) {
+    for (const raw of drills) {
+      const drill = normalizeDrill(raw);
+      if (!drill || drill.source === 'starter') {
+        dropped++;
+        continue;
+      }
+      await dataStore.saveDrill(drill);
+    }
+  }
+  const sessions = ls[TRAINING_SESSIONS_KEY];
+  if (Array.isArray(sessions)) {
+    for (const raw of sessions) {
+      const session = normalizeTrainingSession(raw);
+      if (!session) {
+        dropped++;
+        continue;
+      }
+      await dataStore.saveTrainingSession(session);
+    }
+  }
+  if (dropped > 0) logger.warn(`[Restore] Skipped ${dropped} invalid training entries`);
 }
 
 export const importFullBackup = async (
@@ -900,10 +995,10 @@ export const importFullBackup = async (
     if (!backupData.meta || typeof backupData.meta !== "object") {
       throw new Error("Invalid format: Missing 'meta' information.");
     }
-    if (backupData.meta.schema !== 1) {
-      // Basic schema check - can be expanded later
+    if (!SUPPORTED_BACKUP_SCHEMAS.includes(backupData.meta.schema)) {
+      // A newer file (made by a newer app) may hold data this version would drop.
       throw new Error(
-        `Unsupported schema version: ${backupData.meta.schema}. This tool supports schema version 1.`,
+        `Unsupported schema version: ${backupData.meta.schema}. This tool supports schema versions ${SUPPORTED_BACKUP_SCHEMAS.join(', ')}.`,
       );
     }
     if (
@@ -1180,7 +1275,8 @@ export const importFullBackup = async (
         logger.log('Restored warmup plan');
       }
 
-      // Restore Playing-Time Planner stores (plans, subs, links).
+      // Restore Playing-Time Planner stores (plans, subs, links), Playbook themes
+      // and the training planner (drills, sessions).
       await restorePlannerStores(backupData.localStorage, dataStore);
 
     } catch (innerError) {
@@ -1289,6 +1385,8 @@ export const importFullBackup = async (
             if ((f.playtimePlans?.length ?? 0) > 0) failureDetails.push(`${f.playtimePlans!.length} playtime plans`);
             if ((f.playtimePlanLinks?.length ?? 0) > 0) failureDetails.push(`${f.playtimePlanLinks!.length} plan links`);
             if ((f.playtimeGameSubs?.length ?? 0) > 0) failureDetails.push(`${f.playtimeGameSubs!.length} planned subs`);
+            if ((f.drills?.length ?? 0) > 0) failureDetails.push(`${f.drills!.length} drills`);
+            if ((f.trainingSessions?.length ?? 0) > 0) failureDetails.push(`${f.trainingSessions!.length} training sessions`);
 
             const detailStr = failureDetails.length > 0
               ? ` (${failureDetails.join(', ')})`

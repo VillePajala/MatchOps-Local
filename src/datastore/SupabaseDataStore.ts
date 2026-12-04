@@ -657,6 +657,16 @@ export interface CloudEntityIds {
 }
 
 /**
+ * Training planner ids per cloud table (migration 071), complete like CloudEntityIds.
+ * Separate from getAllEntityIds: only accounts with the training flag read them (a
+ * database without the 071 tables would fail every listing).
+ */
+export interface TrainingEntityIds {
+  drills: Set<string>;
+  trainingSessions: Set<string>;
+}
+
+/**
  * SupabaseDataStore - Cloud backend implementation.
  *
  * IMPORTANT: PR #3 implements core CRUD methods (players, teams, seasons,
@@ -4621,8 +4631,23 @@ export class SupabaseDataStore implements DataStore {
     return { players, teams, seasons, tournaments, personnel, games, playerAdjustments };
   }
 
+  /**
+   * Every drill and training session id this account has in the cloud - complete or
+   * throws, like getAllEntityIds. Callers ask only for accounts with the training flag.
+   */
+  async getTrainingEntityIds(): Promise<TrainingEntityIds> {
+    this.ensureInitialized();
+    checkOnline();
+    const [drills, trainingSessions] = await Promise.all([
+      this.listAllIds('drills'),
+      this.listAllIds('training_sessions'),
+    ]);
+    return { drills, trainingSessions };
+  }
+
   private async listAllIds(
-    table: 'players' | 'teams' | 'seasons' | 'tournaments' | 'personnel' | 'games' | 'player_adjustments',
+    table: 'players' | 'teams' | 'seasons' | 'tournaments' | 'personnel' | 'games' | 'player_adjustments'
+      | 'drills' | 'training_sessions',
   ): Promise<Set<string>> {
     const PAGE = 1000; // the API's default max-rows; pages are requested explicitly
     const ids = new Set<string>();
