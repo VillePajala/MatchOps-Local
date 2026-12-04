@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   HiArrowPath,
   HiForward,
+  HiOutlineBellAlert,
+  HiOutlineBellSlash,
   HiOutlineClipboardDocumentList,
   HiOutlinePencilSquare,
   HiOutlineUserGroup,
@@ -25,20 +27,24 @@ import {
   attendanceCounts,
   attendanceStatusOf,
   blockIndexByClock,
+  cardAttendance,
   formatSeconds,
   minutesToClock,
   clockToMinutes,
-  nextAttendanceStatus,
   nextBlock,
   regroupFromPresent,
   sessionTimeline,
   setAttendance,
   startTimer,
+  timerSignal,
   timerStatus,
+  toggledAttendance,
+  type CardAttendance,
   type PracticeTimer,
+  type TimerStatus,
   type TimelineEntry,
 } from './practiceCard';
-import type { AttendanceStatus, DrillDiagram, StationsBlock, TrainingSession } from './types';
+import type { DrillDiagram, StationsBlock, TrainingSession } from './types';
 
 /**
  * The Practice Card (harjoituskortti): the whole session as one glanceable
@@ -112,20 +118,49 @@ function useNow(fast: boolean): number {
   return now;
 }
 
-const STATUS_STYLE: Record<AttendanceStatus, string> = {
+const VIBRATE_KEY = 'matchops.training.vibrate';
+
+/**
+ * Vibration at each station change and block end (owner 2026-12-04): on by
+ * default, the coach can turn it off on the card (remembered on this device).
+ * navigator.vibrate needs no permission; where it is missing nothing happens.
+ */
+function useVibrationSetting(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(() => {
+    try {
+      return typeof window === 'undefined' || window.localStorage.getItem(VIBRATE_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  const set = useCallback((next: boolean) => {
+    setOn(next);
+    try {
+      window.localStorage.setItem(VIBRATE_KEY, next ? 'on' : 'off');
+    } catch {
+      // Storage unavailable: the choice holds for this view.
+    }
+  }, []);
+  return [on, set];
+}
+
+const VIBRATION = { rotation: [200], blockEnd: [250, 120, 250] } as const;
+
+function vibrate(pattern: readonly number[]): void {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate([...pattern]);
+  } catch {
+    // Some browsers throw when vibration is blocked: never break the timer for it.
+  }
+}
+
+const STATUS_STYLE: Record<CardAttendance, string> = {
   present: 'bg-win/15 text-win border-win/50',
   absent: 'bg-loss/15 text-loss border-loss/50',
-  late: 'bg-action/15 text-action border-action/50',
-  excused: 'bg-white/10 text-draw border-white/30',
 };
 
-export const attendanceLabel = (t: T, status: AttendanceStatus): string =>
-  ({
-    present: t('training.card.status.present', 'Present'),
-    absent: t('training.card.status.absent', 'Absent'),
-    late: t('training.card.status.late', 'Late'),
-    excused: t('training.card.status.excused', 'Excused'),
-  })[status];
+export const attendanceLabel = (t: T, status: CardAttendance): string =>
+  status === 'present' ? t('training.card.status.present', 'Present') : t('training.card.status.absent', 'Absent');
 
 export default function PracticeCard({ session, onChange, onEdit, onClose, active = true }: PracticeCardProps) {
   const { t, i18n } = useTranslation();
@@ -133,6 +168,8 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const [saveFailed, setSaveFailed] = useState(false);
   const [timer, setTimer] = usePracticeTimer(session.id);
   const now = useNow(!!timer);
+  const [vibrateOn, setVibrateOn] = useVibrationSetting();
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   const { data: teams = [] } = useTeamsQuery();
   const { data: roster = [] } = useTeamRosterQuery(session.teamId || null);
@@ -174,6 +211,25 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const totalMinutes = timeline.length > 0 ? timeline[timeline.length - 1].endMinute : 0;
   const start = clockToMinutes(session.startTime);
 
+  // --- Buzz once at each station change and block end.
+  const lastStatus = useRef<TimerStatus | null>(null);
+  useEffect(() => {
+    const signal = timerSignal(lastStatus.current, status);
+    lastStatus.current = status;
+    if (signal && vibrateOn) vibrate(VIBRATION[signal]);
+  }, [status, vibrateOn]);
+
+  // --- Bring the block on now into view when the card opens and when the timer moves on.
+  const scrolledTo = useRef<number | null>(null);
+  useEffect(() => {
+    if (currentIndex === null || currentIndex === scrolledTo.current) return;
+    if (scrolledTo.current !== null && !timer) return; // a clock change mid-read never jumps the view
+    scrolledTo.current = currentIndex;
+    const container = scrollRef.current;
+    const el = container?.querySelectorAll<HTMLElement>('[data-testid="card-block"]')[currentIndex];
+    if (container && el) container.scrollTop = Math.max(0, el.offsetTop - 96);
+  }, [currentIndex, timer]);
+
   // A timer left over from a session whose blocks changed: drop it.
   useEffect(() => {
     if (timer && !session.blocks[timer.blockIndex]) setTimer(null);
@@ -184,17 +240,17 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
     setSaveFailed(!ok);
   };
 
-  const cycle = (playerId: string) =>
+  const toggle = (playerId: string) =>
     void save({
       ...session,
-      attendance: setAttendance(session.attendance, rosterIds, playerId, nextAttendanceStatus(attendanceStatusOf(session.attendance, playerId))),
+      attendance: setAttendance(session.attendance, rosterIds, playerId, toggledAttendance(attendanceStatusOf(session.attendance, playerId))),
     });
 
   const regroup = (block: StationsBlock) =>
     void save({ ...session, blocks: session.blocks.map((b) => (b.id === block.id ? regroupFromPresent(block, here) : b)) });
 
   const counts = attendanceCounts(session.attendance, rosterIds);
-  const hereCount = counts.present + counts.late;
+  const hereCount = counts.present;
 
   const dateText = new Intl.DateTimeFormat(i18n?.language || undefined, { weekday: 'long', day: 'numeric', month: 'numeric' }).format(
     new Date(`${session.date}T12:00:00`),
@@ -209,6 +265,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
         aria-modal="true"
         aria-labelledby="practice-card-title"
         data-testid="practice-card"
+        ref={scrollRef}
         className="s1-canvas fixed inset-0 z-[60] overflow-y-auto font-ui text-ink antialiased"
         style={{ paddingTop: 'max(12px, env(safe-area-inset-top))', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
         aria-hidden={covered ? true : undefined}
@@ -313,9 +370,21 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           data-testid="card-timer"
         >
           <div className="mx-auto flex w-full max-w-[640px] items-center gap-2 px-3 pt-2.5 sm:px-6">
+            <button
+              type="button"
+              onClick={() => setVibrateOn(!vibrateOn)}
+              aria-pressed={vibrateOn}
+              aria-label={t('training.card.vibrate', 'Vibrate at station changes and block ends')}
+              className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                vibrateOn ? 'border-action/60 bg-action/15 text-action' : 'border-white/15 bg-surface-2 text-ink-2'
+              }`}
+              data-testid="timer-vibrate"
+            >
+              {vibrateOn ? <HiOutlineBellAlert className="h-6 w-6" aria-hidden="true" /> : <HiOutlineBellSlash className="h-6 w-6" aria-hidden="true" />}
+            </button>
             {status ? (
               <>
-                <div className="min-w-0 flex-1" aria-live="off">
+                <div className="min-w-[92px] flex-1" aria-live="off">
                   <p className="truncate text-[14px] font-semibold text-ink-2">
                     {status.blockIndex + 1}. {blockName(t, session.blocks[status.blockIndex])}
                   </p>
@@ -335,7 +404,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
                   type="button"
                   onClick={() => setTimer(null)}
                   aria-label={t('training.card.stop', 'Stop the timer')}
-                  className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                  className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
                   data-testid="timer-stop"
                 >
                   <HiStop className="h-6 w-6" aria-hidden="true" />
@@ -343,11 +412,13 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
                 <button
                   type="button"
                   onClick={() => setTimer(nextBlock(timer!, session.blocks.length, Date.now()))}
-                  className="s1-primary flex h-14 flex-shrink-0 items-center gap-2 rounded-full px-5 text-[17px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  className="s1-primary flex h-14 min-w-0 max-w-[45%] items-center gap-1.5 rounded-full px-4 text-[16px] font-bold leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                   data-testid="timer-next"
                 >
-                  <HiForward className="h-6 w-6" aria-hidden="true" />
-                  {status.blockIndex + 1 < session.blocks.length ? t('training.card.next', 'Next block') : t('training.card.finish', 'Finish')}
+                  <HiForward className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
+                  <span className="min-w-0">
+                    {status.blockIndex + 1 < session.blocks.length ? t('training.card.next', 'Next block') : t('training.card.finish', 'Finish')}
+                  </span>
                 </button>
               </>
             ) : (
@@ -372,9 +443,9 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
         <AttendanceSheet
           t={t}
           roster={roster.map((p) => ({ id: p.id, name: p.nickname || p.name, number: p.jerseyNumber }))}
-          statusOf={(id) => attendanceStatusOf(session.attendance, id)}
+          statusOf={(id) => cardAttendance(attendanceStatusOf(session.attendance, id))}
           hereCount={hereCount}
-          onCycle={cycle}
+          onToggle={toggle}
           onClose={() => setView(null)}
         />
       )}
@@ -718,22 +789,22 @@ function DrillView({
 }
 
 /**
- * The roster sheet: one row per player, one tap cycles
- * present -> absent -> late -> excused. Status only: no reasons, no notes.
+ * The roster sheet: one row per player, one tap toggles Paikalla / Poissa
+ * (owner 2026-12-04). Status only: no reasons, no notes.
  */
 function AttendanceSheet({
   t,
   roster,
   statusOf,
   hereCount,
-  onCycle,
+  onToggle,
   onClose,
 }: {
   t: T;
   roster: { id: string; name: string; number?: string }[];
-  statusOf: (id: string) => AttendanceStatus;
+  statusOf: (id: string) => CardAttendance;
   hereCount: number;
-  onCycle: (id: string) => void;
+  onToggle: (id: string) => void;
   onClose: () => void;
 }) {
   return (
@@ -764,7 +835,7 @@ function AttendanceSheet({
             {t('training.card.done', 'Done')}
           </button>
         </div>
-        <p className="text-[14px] text-ink-2">{t('training.card.attendanceHint', 'Tap a player to change: present, absent, late, excused.')}</p>
+        <p className="text-[14px] text-ink-2">{t('training.card.attendanceHint', 'Tap a player to switch between present and absent.')}</p>
         {roster.length === 0 ? (
           <p className="rounded-2xl bg-surface px-4 py-5 text-center text-[16px] text-ink-2">
             {t('training.card.noRoster', 'The team has no players yet.')}
@@ -778,8 +849,9 @@ function AttendanceSheet({
                 <li key={p.id}>
                   <button
                     type="button"
-                    onClick={() => onCycle(p.id)}
+                    onClick={() => onToggle(p.id)}
                     aria-label={t('training.card.playerStatus', '{{name}}: {{status}}. Tap to change.', { name: p.name, status: label })}
+                    aria-pressed={status === 'present'}
                     className="flex min-h-[56px] w-full items-center gap-3 rounded-[14px] border border-white/10 bg-surface px-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
                     data-testid="attendance-row"
                     data-status={status}

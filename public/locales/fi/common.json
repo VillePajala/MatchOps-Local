@@ -4727,15 +4727,14 @@
       "regroup": "Jaa uudelleen paikalla olevista",
       "coachingPoints": "Valmennuspisteet",
       "done": "Valmis",
-      "attendanceHint": "Napauta pelaajaa vaihtaaksesi: paikalla, poissa, myöhässä, estynyt.",
+      "attendanceHint": "Napauta pelaajaa vaihtaaksesi: paikalla tai poissa.",
       "noRoster": "Joukkueessa ei ole vielä pelaajia.",
       "playerStatus": "{{name}}: {{status}}. Napauta vaihtaaksesi.",
       "status": {
         "present": "Paikalla",
-        "absent": "Poissa",
-        "late": "Myöhässä",
-        "excused": "Estynyt"
-      }
+        "absent": "Poissa"
+      },
+      "vibrate": "Värinä pistevaihdoissa ja osion lopussa"
     }
   },
   "clubAdmin": {

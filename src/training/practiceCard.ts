@@ -9,7 +9,6 @@
 
 import { splitIntoGroups } from './sessionBuilder';
 import {
-  ATTENDANCE_STATUSES,
   TRAINING_LIMITS,
   type AttendanceEntry,
   type AttendanceStatus,
@@ -145,18 +144,43 @@ export function formatSeconds(seconds: number): string {
   return `${sign}${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/**
+ * When the timer should buzz (owner 2026-12-04): a station change inside a
+ * stations block, and the end of a block (its time runs out). Compares the
+ * status of the previous tick with this one, so each moment buzzes once and
+ * opening the card mid-block buzzes nothing.
+ */
+export function timerSignal(prev: TimerStatus | null, next: TimerStatus | null): 'rotation' | 'blockEnd' | null {
+  if (!prev || !next || prev.blockIndex !== next.blockIndex) return null;
+  if (prev.remainingSeconds > 0 && next.remainingSeconds <= 0) return 'blockEnd';
+  if (prev.round !== null && next.round !== null && next.round > prev.round) return 'rotation';
+  return null;
+}
+
 // ---------------------------------------------------------------------------
-// Attendance: present / absent / late / excused, nothing else (plan Q6).
-// Everyone starts present; a player with no entry is present.
+// Attendance. Stored: present / absent / late / excused (plan Q6). Shown and
+// set (owner 2026-12-04): only two states, Paikalla / Poissa. A stored 'late'
+// shows as Paikalla (they came), 'excused' as Poissa. Everyone starts present;
+// a player with no entry is present.
 // ---------------------------------------------------------------------------
+
+/** The two states the card shows and sets. */
+export type CardAttendance = 'present' | 'absent';
+
+/** Here = present or late (late players came). */
+export function isHere(status: AttendanceStatus): boolean {
+  return status === 'present' || status === 'late';
+}
 
 export const attendanceStatusOf = (attendance: readonly AttendanceEntry[], playerId: string): AttendanceStatus =>
   attendance.find((a) => a.playerId === playerId)?.status ?? 'present';
 
-/** One tap: present -> absent -> late -> excused -> present. */
-export function nextAttendanceStatus(status: AttendanceStatus): AttendanceStatus {
-  return ATTENDANCE_STATUSES[(ATTENDANCE_STATUSES.indexOf(status) + 1) % ATTENDANCE_STATUSES.length];
-}
+/** A stored status as the card shows it: late -> Paikalla, excused -> Poissa. */
+export const cardAttendance = (status: AttendanceStatus): CardAttendance => (isHere(status) ? 'present' : 'absent');
+
+/** One tap toggles Paikalla <-> Poissa (a stored late / excused flips to the other state). */
+export const toggledAttendance = (status: AttendanceStatus): CardAttendance =>
+  cardAttendance(status) === 'present' ? 'absent' : 'present';
 
 /**
  * The attendance after one player's status changes. Marking anyone records
@@ -176,8 +200,6 @@ export function setAttendance(
   return ids.slice(0, TRAINING_LIMITS.ATTENDANCE_MAX).map((id) => ({ playerId: id, status: known.get(id) ?? 'present' }));
 }
 
-/** Here = present or late. */
-export const isHere = (status: AttendanceStatus): boolean => status === 'present' || status === 'late';
 
 /** "11/14" for the session list: null until attendance has been taken. */
 export function attendanceSummary(attendance: readonly AttendanceEntry[]): { here: number; total: number } | null {
@@ -185,13 +207,13 @@ export function attendanceSummary(attendance: readonly AttendanceEntry[]): { her
   return { here: attendance.filter((a) => isHere(a.status)).length, total: attendance.length };
 }
 
-/** The counts of each status over the roster (no entry = present). */
+/** Paikalla / Poissa over the roster (no entry = present; late counts as present, excused as absent). */
 export function attendanceCounts(
   attendance: readonly AttendanceEntry[],
   rosterIds: readonly string[],
-): Record<AttendanceStatus, number> {
-  const counts: Record<AttendanceStatus, number> = { present: 0, absent: 0, late: 0, excused: 0 };
-  for (const id of rosterIds) counts[attendanceStatusOf(attendance, id)] += 1;
+): Record<CardAttendance, number> {
+  const counts: Record<CardAttendance, number> = { present: 0, absent: 0 };
+  for (const id of rosterIds) counts[cardAttendance(attendanceStatusOf(attendance, id))] += 1;
   return counts;
 }
 

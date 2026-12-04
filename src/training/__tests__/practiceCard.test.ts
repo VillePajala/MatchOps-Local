@@ -6,15 +6,17 @@ import {
   blockIndexByClock,
   clockToMinutes,
   formatSeconds,
+  cardAttendance,
   minutesToClock,
-  nextAttendanceStatus,
   nextBlock,
   regroupFromPresent,
   rotationRoundAt,
   sessionTimeline,
   setAttendance,
   startTimer,
+  timerSignal,
   timerStatus,
+  toggledAttendance,
 } from '../practiceCard';
 import { attendingPlayerIds } from '../sessionBuilder';
 import { ATTENDANCE_STATUSES, normalizeTrainingSession, type StationsBlock } from '../types';
@@ -97,6 +99,24 @@ describe('block timer', () => {
     expect(rotationRoundAt({ stations: [], rotationMinutes: 8 }, 100)).toBe(0);
   });
 
+  /** @critical owner 2026-12-04: buzz once at each station change and at a block's end. */
+  it('signals a station change and a block end once each, never on the first tick', () => {
+    const timer = { blockIndex: 2, startedAt: t0 };
+    const at = (sec: number) => timerStatus(timer, s.blocks, t0 + sec * 1000);
+    expect(timerSignal(null, at(0))).toBeNull();
+    expect(timerSignal(at(478), at(479))).toBeNull();
+    expect(timerSignal(at(479), at(480))).toBe('rotation');
+    expect(timerSignal(at(480), at(481))).toBeNull();
+    expect(timerSignal(at(959), at(961))).toBe('rotation');
+    expect(timerSignal(at(1439), at(1440))).toBe('blockEnd');
+    expect(timerSignal(at(1440), at(1500))).toBeNull();
+    // A plain block: only its end.
+    const plain = startTimer(t0);
+    expect(timerSignal(timerStatus(plain, s.blocks, t0 + 599_000), timerStatus(plain, s.blocks, t0 + 600_000))).toBe('blockEnd');
+    // Moving to the next block is the coach's tap, not a signal.
+    expect(timerSignal(at(100), timerStatus({ blockIndex: 1, startedAt: t0 }, s.blocks, t0))).toBeNull();
+  });
+
   it('has no status for a block that no longer exists', () => {
     expect(timerStatus({ blockIndex: 9, startedAt: t0 }, s.blocks, t0)).toBeNull();
   });
@@ -111,14 +131,11 @@ describe('block timer', () => {
 describe('attendance', () => {
   const roster = ['p1', 'p2', 'p3', 'p4'];
 
-  it('everyone starts present; one tap cycles present -> absent -> late -> excused -> present', () => {
+  /** @critical owner 2026-12-04: two states on the card; old late shows Paikalla, excused Poissa. */
+  it('everyone starts present; the card shows two states and one tap toggles them', () => {
     expect(attendanceStatusOf([], 'p1')).toBe('present');
-    expect(['present', 'absent', 'late', 'excused'].map((st) => nextAttendanceStatus(st as never))).toEqual([
-      'absent',
-      'late',
-      'excused',
-      'present',
-    ]);
+    expect(ATTENDANCE_STATUSES.map(cardAttendance)).toEqual(['present', 'absent', 'present', 'absent']);
+    expect(ATTENDANCE_STATUSES.map(toggledAttendance)).toEqual(['absent', 'present', 'absent', 'present']);
   });
 
   /** @critical marking one player records the whole roster (status only). */
@@ -153,7 +170,8 @@ describe('attendance', () => {
     expect(attendanceSummary([])).toBeNull();
     const a = setAttendance(setAttendance([], roster, 'p2', 'absent'), roster, 'p3', 'late');
     expect(attendanceSummary(a)).toEqual({ here: 3, total: 4 });
-    expect(attendanceCounts(a, [...roster, 'p5'])).toEqual({ present: 3, absent: 1, late: 1, excused: 0 });
+    // late counts as Paikalla, excused as Poissa; no entry = Paikalla.
+    expect(attendanceCounts([...a, { playerId: 'p4', status: 'excused' }], [...roster, 'p5'])).toEqual({ present: 4, absent: 1 });
   });
 });
 

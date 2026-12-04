@@ -155,6 +155,55 @@ describe('PracticeCard: block timer', () => {
     expect(window.sessionStorage.getItem('matchops.training.timer.ts_1')).toBeNull();
   });
 
+  /** @critical owner 2026-12-04: a short vibration at each station change and block end; can be turned off. */
+  it('vibrates at a station change and at the block end, and not when turned off', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    const vibrate = jest.fn().mockReturnValue(true);
+    Object.defineProperty(window.navigator, 'vibrate', { value: vibrate, configurable: true, writable: true });
+    try {
+      renderCard(cardSession());
+      fireEvent.click(screen.getByTestId('timer-start'));
+      expect(screen.getByTestId('timer-vibrate')).toHaveAttribute('aria-pressed', 'true');
+      act(() => {
+        jest.advanceTimersByTime(10 * 60_000);
+      });
+      expect(vibrate).toHaveBeenCalledTimes(1);
+      expect(vibrate).toHaveBeenLastCalledWith([250, 120, 250]);
+
+      fireEvent.click(screen.getByTestId('timer-next'));
+      fireEvent.click(screen.getByTestId('timer-next'));
+      act(() => {
+        jest.advanceTimersByTime(8 * 60_000);
+      });
+      expect(vibrate).toHaveBeenCalledTimes(2);
+      expect(vibrate).toHaveBeenLastCalledWith([200]);
+
+      fireEvent.click(screen.getByTestId('timer-vibrate'));
+      expect(screen.getByTestId('timer-vibrate')).toHaveAttribute('aria-pressed', 'false');
+      expect(window.localStorage.getItem('matchops.training.vibrate')).toBe('off');
+      act(() => {
+        jest.advanceTimersByTime(8 * 60_000);
+      });
+      expect(vibrate).toHaveBeenCalledTimes(2);
+    } finally {
+      delete (window.navigator as unknown as { vibrate?: unknown }).vibrate;
+      window.localStorage.removeItem('matchops.training.vibrate');
+    }
+  });
+
+  it('scrolls the block on now into view when the card opens', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 8, 18, 5) });
+    const spy = jest.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('data-testid') === 'card-block' && this.getAttribute('data-current') === 'true' ? 700 : 0;
+    });
+    try {
+      renderCard(cardSession());
+      expect(screen.getByTestId('practice-card').scrollTop).toBe(700 - 96);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('keeps a running timer when the card is closed and opened again', () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
     const first = render(<PracticeCard session={cardSession()} onChange={jest.fn()} onEdit={jest.fn()} onClose={jest.fn()} />);
@@ -169,13 +218,14 @@ describe('PracticeCard: block timer', () => {
 });
 
 describe('PracticeCard: attendance', () => {
-  /** @critical A5: one tap cycles the four statuses; saved with the session; status only. */
-  it('cycles a player through the four statuses and saves each change with the session', async () => {
+  /** @critical A5 + owner 2026-12-04: one tap toggles Paikalla / Poissa; saved with the session; status only. */
+  it('toggles a player between present and absent and saves each change with the session', async () => {
     const { onChange, latest } = renderCard(cardSession());
     fireEvent.click(screen.getByTestId('card-attendance-open'));
     const sheet = screen.getByTestId('card-attendance');
     const bea = () => within(sheet).getByRole('button', { name: /^Bea:/ });
     expect(bea()).toHaveAccessibleName('Bea: Present. Tap to change.');
+    expect(bea()).toHaveAttribute('aria-pressed', 'true');
 
     await act(async () => fireEvent.click(bea()));
     expect(bea()).toHaveAttribute('data-status', 'absent');
@@ -184,18 +234,29 @@ describe('PracticeCard: attendance', () => {
     expect(screen.getByTestId('attendance-here')).toHaveTextContent('5/6 here');
 
     await act(async () => fireEvent.click(bea()));
-    expect(bea()).toHaveAttribute('data-status', 'late');
-    expect(screen.getByTestId('attendance-here')).toHaveTextContent('6/6 here');
-    await act(async () => fireEvent.click(bea()));
-    expect(bea()).toHaveAttribute('data-status', 'excused');
-    await act(async () => fireEvent.click(bea()));
     expect(bea()).toHaveAttribute('data-status', 'present');
-    expect(onChange).toHaveBeenCalledTimes(4);
+    expect(latest().attendance.find((a) => a.playerId === 'p2')?.status).toBe('present');
+    expect(screen.getByTestId('attendance-here')).toHaveTextContent('6/6 here');
+    expect(onChange).toHaveBeenCalledTimes(2);
     // Status only: no reasons, no notes.
     for (const entry of latest().attendance) expect(Object.keys(entry).sort()).toEqual(['playerId', 'status']);
 
     fireEvent.click(screen.getByTestId('attendance-done'));
     expect(screen.queryByTestId('card-attendance')).not.toBeInTheDocument();
+  });
+
+  it('shows a stored late as present and excused as absent; a tap flips them to the other state', async () => {
+    const { latest } = renderCard(cardSession({ attendance: [{ playerId: 'p1', status: 'late' }, { playerId: 'p2', status: 'excused' }] }));
+    expect(screen.getByTestId('card-attendance-count')).toHaveTextContent('5/6');
+    fireEvent.click(screen.getByTestId('card-attendance-open'));
+    const sheet = screen.getByTestId('card-attendance');
+    expect(within(sheet).getByRole('button', { name: /^Aino:/ })).toHaveAttribute('data-status', 'present');
+    expect(within(sheet).getByRole('button', { name: /^Bea:/ })).toHaveAttribute('data-status', 'absent');
+    expect(sheet).not.toHaveTextContent(/Late|Excused/);
+    await act(async () => fireEvent.click(within(sheet).getByRole('button', { name: /^Aino:/ })));
+    expect(latest().attendance.find((a) => a.playerId === 'p1')?.status).toBe('absent');
+    await act(async () => fireEvent.click(within(sheet).getByRole('button', { name: /^Bea:/ })));
+    expect(latest().attendance.find((a) => a.playerId === 'p2')?.status).toBe('present');
   });
 
   it('tells the coach when a change could not be saved', async () => {

@@ -4727,15 +4727,14 @@
       "regroup": "Re-split from the players here",
       "coachingPoints": "Coaching points",
       "done": "Done",
-      "attendanceHint": "Tap a player to change: present, absent, late, excused.",
+      "attendanceHint": "Tap a player to switch between present and absent.",
       "noRoster": "The team has no players yet.",
       "playerStatus": "{{name}}: {{status}}. Tap to change.",
       "status": {
         "present": "Present",
-        "absent": "Absent",
-        "late": "Late",
-        "excused": "Excused"
-      }
+        "absent": "Absent"
+      },
+      "vibrate": "Vibrate at station changes and block ends"
     }
   },
   "clubAdmin": {
