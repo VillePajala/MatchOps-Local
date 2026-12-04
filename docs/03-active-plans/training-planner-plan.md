@@ -22,8 +22,20 @@ text each, and **none, one or more coaches** - owner 2026-12-04: a multi-select,
 shown on the station; stored as `coachIds` in the block JSON, an older single-coach value is read as
 a one-item list, no migration), rotation minutes, the players split into groups (auto-split evenly, then
 select-and-place: tap a player, tap a group; absent / excused players left out) and the rotation
-schedule. Groups are stored in the block JSON (`groups: string[][]`), **no migration**. The
-warm-up block, attendance and the Practice Card come in later parts. **Still open from
+schedule. Groups are stored in the block JSON (`groups: string[][]`), **no migration**. **Part 4
+(Practice Card + attendance, behind `training`, no migration):** tapping a session in the list opens
+its Practice Card (`PracticeCard`; Edit opens the editor): blocks with clock times from the start,
+the block on now highlighted (by the clock on the session day, or by the block timer), stations as
+one grid (station picture + drill + coaches per column, a row per turn, the current turn
+highlighted), drill pictures open full size with the coaching points, keep-awake; a block timer
+(start / next block / stop, time to the next station change; kept in sessionStorage, no sound or
+vibration - the app has no such pattern); attendance as a roster sheet, one tap cycles present ->
+absent -> late -> excused, saved at once with the session (marking anyone records the whole
+roster), "Jaa uudelleen paikalla olevista" re-splits a stations block's groups from present + late
+players; the list row shows "here / recorded" (e.g. 11/14). Attendance is in `training_sessions.attendance`,
+so `clear_all_user_data` (071) and account deletion (FK cascade) remove it. The card's code is
+fetched when the Training tab opens so it opens offline. The warm-up block comes in a later part.
+**Still open from
 section 4.2 before the flag goes to pilot coaches:** full
 backup / restore, local <-> cloud migration services, the deletion pass, player / personnel cascades.
 **Decision (owner, 2026-12-03):** the training planner is **part of MatchOps** - one app for the

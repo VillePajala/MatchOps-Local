@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineSquares2X2, HiPlus } from 'react-icons/hi2';
 import { HOME_CARD } from '@/components/HomeDashboard';
@@ -9,11 +9,14 @@ import { useToast } from '@/contexts/ToastProvider';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { blocksTotalMinutes, localDate, newTrainingSession, splitSessions } from './sessionBuilder';
 import { useTrainingSessions } from './useTrainingSessions';
+import { attendanceSummary } from './practiceCard';
 import type { TrainingSession } from './types';
 
 /** Only accounts with the training flag open these: nobody else downloads them. */
 const DrillLibrary = lazyModal(() => import('./DrillLibrary'), { warm: false });
 const SessionEditor = lazyModal(() => import('./SessionEditor'), { warm: false });
+const loadPracticeCard = () => import('./PracticeCard');
+const PracticeCard = lazyModal(loadPracticeCard, { warm: false });
 
 /** Past sessions shown before "show all". */
 const PAST_SHOWN = 5;
@@ -27,15 +30,26 @@ const PAST_SHOWN = 5;
 export default function TrainingHomePanel({ t, teamScope, locale }: { t: TFunction; teamScope?: string; locale?: string }) {
   const [drillsOpen, setDrillsOpen] = useState(false);
   const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean } | null>(null);
+  /** The session whose Practice Card is open (by id: the card shows the stored session as it changes). */
+  const [cardId, setCardId] = useState<string | null>(null);
   const [view, setView] = useState<'upcoming' | 'past'>('upcoming');
   const [allPast, setAllPast] = useState(false);
   const { showToast } = useToast();
   const { sessions, isLoading, isError, save, remove } = useTrainingSessions();
   const { data: teams = [] } = useTeamsQuery();
 
+  // The Practice Card is opened on the field, often with no connection: fetch
+  // its code now (the service worker keeps it), only for accounts that see this tab.
+  useEffect(() => {
+    loadPracticeCard().catch(() => {
+      // Offline now: lazyModal retries when the card is opened.
+    });
+  }, []);
+
   const scopeTeam = teamScope && teamScope !== 'all' ? teamScope : null;
   const { upcoming, past } = useMemo(() => splitSessions(sessions, localDate(), scopeTeam), [sessions, scopeTeam]);
   const teamName = (id: string) => teams.find((x) => x.id === id)?.name ?? t('training.session.noTeam', 'No team');
+  const cardSession = cardId ? sessions.find((s) => s.id === cardId) : undefined;
   const list = view === 'upcoming' ? upcoming : allPast ? past : past.slice(0, PAST_SHOWN);
 
   const dateFmt = useMemo(
@@ -51,8 +65,11 @@ export default function TrainingHomePanel({ t, teamScope, locale }: { t: TFuncti
     if (!saved) showToast(t('training.session.saveFailed', 'Could not save the session. Try again.'), 'error');
     return !!saved;
   };
+  /** A change made on the Practice Card (attendance, groups): saved at once, local-first. */
+  const saveFromCard = async (session: TrainingSession): Promise<boolean> => !!(await save(session));
   const deleteSession = async (id: string): Promise<boolean> => {
     const ok = await remove(id);
+    if (ok && id === cardId) setCardId(null);
     if (!ok) showToast(t('training.session.deleteFailed', 'Could not delete the session. Try again.'), 'error');
     return ok;
   };
@@ -112,7 +129,7 @@ export default function TrainingHomePanel({ t, teamScope, locale }: { t: TFuncti
               <li key={s.id}>
                 <button
                   type="button"
-                  onClick={() => setEditing({ session: s, isNew: false })}
+                  onClick={() => setCardId(s.id)}
                   className="s1-raised flex min-h-[64px] w-full items-center gap-3 rounded-[16px] px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
                   data-testid="session-row"
                 >
@@ -137,6 +154,7 @@ export default function TrainingHomePanel({ t, teamScope, locale }: { t: TFuncti
                         .join(' · ')}
                     </span>
                   </span>
+                  <AttendanceChip t={t} session={s} />
                   <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
                 </button>
               </li>
@@ -175,6 +193,15 @@ export default function TrainingHomePanel({ t, teamScope, locale }: { t: TFuncti
       </div>
 
       {drillsOpen && <DrillLibrary isOpen onClose={() => setDrillsOpen(false)} />}
+      {cardSession && (
+        <PracticeCard
+          session={cardSession}
+          onChange={saveFromCard}
+          onEdit={() => setEditing({ session: cardSession, isNew: false })}
+          onClose={() => setCardId(null)}
+          active={!editing}
+        />
+      )}
       {editing && (
         <SessionEditor
           session={editing.session}
@@ -185,5 +212,20 @@ export default function TrainingHomePanel({ t, teamScope, locale }: { t: TFuncti
         />
       )}
     </>
+  );
+}
+
+/** "11/14" on a session row once attendance has been taken (here = present or late). */
+function AttendanceChip({ t, session }: { t: TFunction; session: TrainingSession }) {
+  const summary = attendanceSummary(session.attendance);
+  if (!summary) return null;
+  return (
+    <span
+      className="flex-shrink-0 rounded-full bg-surface-2 px-2.5 py-1 text-[14px] font-bold tabular-nums text-ink"
+      aria-label={t('training.sessions.attendanceLabel', '{{here}} of {{total}} here', summary)}
+      data-testid="session-attendance"
+    >
+      {t('training.card.hereOfTotal', '{{here}}/{{total}}', summary)}
+    </span>
   );
 }

@@ -1,0 +1,801 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  HiArrowPath,
+  HiForward,
+  HiOutlineClipboardDocumentList,
+  HiOutlinePencilSquare,
+  HiOutlineUserGroup,
+  HiPlay,
+  HiStop,
+  HiXMark,
+} from 'react-icons/hi2';
+import { useEscapeToClose } from '@/hooks/useEscapeToClose';
+import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { useWakeLock } from '@/hooks/useWakeLock';
+import { useTeamRosterQuery, useTeamsQuery } from '@/hooks/useTeamQueries';
+import { usePersonnel } from '@/hooks/usePersonnel';
+import type { GameType } from '@/types/game';
+import DrillDiagramBoard, { DrillDiagramThumb } from './DrillDiagramBoard';
+import { blockName } from './SessionBlocks';
+import { attendingPlayerIds, effectiveGroups, localDate, rotationSchedule, stationLabel } from './sessionBuilder';
+import {
+  attendanceCounts,
+  attendanceStatusOf,
+  blockIndexByClock,
+  formatSeconds,
+  minutesToClock,
+  clockToMinutes,
+  nextAttendanceStatus,
+  nextBlock,
+  regroupFromPresent,
+  sessionTimeline,
+  setAttendance,
+  startTimer,
+  timerStatus,
+  type PracticeTimer,
+  type TimelineEntry,
+} from './practiceCard';
+import type { AttendanceStatus, DrillDiagram, StationsBlock, TrainingSession } from './types';
+
+/**
+ * The Practice Card (harjoituskortti): the whole session as one glanceable
+ * view for the field. The blocks in order with their clock times, the block
+ * on now highlighted, stations with the rotation table (the current slot
+ * highlighted) and the groups, drill pictures that open full size, coaching
+ * points; a simple block timer (start / next block / stop) and attendance
+ * (present / absent / late / excused only). Big type and 44+ px targets for
+ * outdoor use; the screen stays awake while the card is open.
+ *
+ * Works offline: the session and the roster come from the local-first
+ * stores, and every change (attendance, groups) is saved through
+ * `onChange` (useTrainingSessions: IndexedDB at once, the cloud push queued).
+ * Plan: docs/03-active-plans/training-planner-plan.md, section 5.
+ */
+
+export interface PracticeCardProps {
+  session: TrainingSession;
+  /** Save a change made on the card (attendance, groups). Resolves false when it failed. */
+  onChange: (session: TrainingSession) => Promise<boolean>;
+  onEdit: () => void;
+  onClose: () => void;
+  /** False while another surface (the session editor) is on top. */
+  active?: boolean;
+}
+
+type T = ReturnType<typeof useTranslation>['t'];
+
+const TIMER_KEY = 'matchops.training.timer.';
+
+/**
+ * The block timer of one session, kept in sessionStorage so it survives the
+ * card being closed and reopened (or a reload) during the session. UI state
+ * only; never synced.
+ */
+function usePracticeTimer(sessionId: string): [PracticeTimer | null, (timer: PracticeTimer | null) => void] {
+  const key = TIMER_KEY + sessionId;
+  const [timer, setTimerState] = useState<PracticeTimer | null>(() => {
+    try {
+      const raw = typeof window !== 'undefined' ? window.sessionStorage.getItem(key) : null;
+      const parsed = raw ? (JSON.parse(raw) as Partial<PracticeTimer>) : null;
+      return parsed && Number.isInteger(parsed.blockIndex) && typeof parsed.startedAt === 'number'
+        ? { blockIndex: parsed.blockIndex as number, startedAt: parsed.startedAt }
+        : null;
+    } catch {
+      return null;
+    }
+  });
+  const setTimer = useCallback(
+    (next: PracticeTimer | null) => {
+      setTimerState(next);
+      try {
+        if (next) window.sessionStorage.setItem(key, JSON.stringify(next));
+        else window.sessionStorage.removeItem(key);
+      } catch {
+        // Private mode / storage full: the timer still runs for this view.
+      }
+    },
+    [key],
+  );
+  return [timer, setTimer];
+}
+
+/** The time now, ticking every second while the timer runs and every 30 s otherwise. */
+function useNow(fast: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), fast ? 1000 : 30_000);
+    return () => window.clearInterval(id);
+  }, [fast]);
+  return now;
+}
+
+const STATUS_STYLE: Record<AttendanceStatus, string> = {
+  present: 'bg-win/15 text-win border-win/50',
+  absent: 'bg-loss/15 text-loss border-loss/50',
+  late: 'bg-action/15 text-action border-action/50',
+  excused: 'bg-white/10 text-draw border-white/30',
+};
+
+export const attendanceLabel = (t: T, status: AttendanceStatus): string =>
+  ({
+    present: t('training.card.status.present', 'Present'),
+    absent: t('training.card.status.absent', 'Absent'),
+    late: t('training.card.status.late', 'Late'),
+    excused: t('training.card.status.excused', 'Excused'),
+  })[status];
+
+export default function PracticeCard({ session, onChange, onEdit, onClose, active = true }: PracticeCardProps) {
+  const { t, i18n } = useTranslation();
+  const [view, setView] = useState<{ kind: 'drill'; title: string; diagram?: DrillDiagram | null; points?: string[] } | { kind: 'attendance' } | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [timer, setTimer] = usePracticeTimer(session.id);
+  const now = useNow(!!timer);
+
+  const { data: teams = [] } = useTeamsQuery();
+  const { data: roster = [] } = useTeamRosterQuery(session.teamId || null);
+  const { data: personnel = [] } = usePersonnel();
+  const team = teams.find((x) => x.id === session.teamId);
+  const gameType: GameType = team?.gameType ?? 'soccer';
+  const rosterIds = useMemo(() => roster.map((p) => p.id), [roster]);
+  const names = useMemo(() => new Map(roster.map((p) => [p.id, p.nickname || p.name])), [roster]);
+  const playerName = useCallback((id: string) => names.get(id) ?? '?', [names]);
+  const coachName = (id: string) => personnel.find((p) => p.id === id)?.name;
+  const here = useMemo(() => attendingPlayerIds(rosterIds, session.attendance), [rosterIds, session.attendance]);
+
+  // --- Keep the screen awake while the card is open.
+  const { syncWakeLock } = useWakeLock();
+  useEffect(() => {
+    void syncWakeLock(true);
+    return () => {
+      void syncWakeLock(false);
+    };
+  }, [syncWakeLock]);
+
+  const requestClose = useCallback(() => {
+    if (view) {
+      setView(null);
+      return true;
+    }
+    onClose();
+    return false;
+  }, [view, onClose]);
+  useEscapeToClose(active, () => void requestClose());
+  useModalHardwareBack(true, requestClose);
+
+  // --- What is on now: the timer's block, else the clock's (the session is today).
+  const timeline = useMemo(() => sessionTimeline(session.blocks, session.startTime), [session.blocks, session.startTime]);
+  const status = timer ? timerStatus(timer, session.blocks, now) : null;
+  const nowDate = new Date(now);
+  const clockIndex = blockIndexByClock(timeline, session, localDate(nowDate), nowDate.getHours() * 60 + nowDate.getMinutes());
+  const currentIndex = status ? status.blockIndex : clockIndex;
+  const totalMinutes = timeline.length > 0 ? timeline[timeline.length - 1].endMinute : 0;
+  const start = clockToMinutes(session.startTime);
+
+  // A timer left over from a session whose blocks changed: drop it.
+  useEffect(() => {
+    if (timer && !session.blocks[timer.blockIndex]) setTimer(null);
+  }, [timer, session.blocks, setTimer]);
+
+  const save = async (next: TrainingSession) => {
+    const ok = await onChange(next);
+    setSaveFailed(!ok);
+  };
+
+  const cycle = (playerId: string) =>
+    void save({
+      ...session,
+      attendance: setAttendance(session.attendance, rosterIds, playerId, nextAttendanceStatus(attendanceStatusOf(session.attendance, playerId))),
+    });
+
+  const regroup = (block: StationsBlock) =>
+    void save({ ...session, blocks: session.blocks.map((b) => (b.id === block.id ? regroupFromPresent(block, here) : b)) });
+
+  const counts = attendanceCounts(session.attendance, rosterIds);
+  const hereCount = counts.present + counts.late;
+
+  const dateText = new Intl.DateTimeFormat(i18n?.language || undefined, { weekday: 'long', day: 'numeric', month: 'numeric' }).format(
+    new Date(`${session.date}T12:00:00`),
+  );
+  const coaches = session.coachIds.map(coachName).filter(Boolean).join(', ');
+  const covered = !!view || !active;
+
+  return (
+    <>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="practice-card-title"
+        data-testid="practice-card"
+        className="s1-canvas fixed inset-0 z-[60] overflow-y-auto font-ui text-ink antialiased"
+        style={{ paddingTop: 'max(12px, env(safe-area-inset-top))', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
+        aria-hidden={covered ? true : undefined}
+      >
+        <div className="mx-auto flex w-full max-w-[640px] flex-col gap-3 px-3 pb-32 sm:px-6">
+          {/* Header */}
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-ink-2">
+                {[team?.name ?? t('training.session.noTeam', 'No team'), dateText].join(' · ')}
+              </p>
+              <h2 id="practice-card-title" className="font-display text-[clamp(26px,7vw,34px)] font-extrabold leading-tight text-white">
+                {session.theme || t('training.sessions.untitled', 'Training session')}
+              </h2>
+              <p className="text-[15px] font-semibold text-ink-2" data-testid="card-meta">
+                {[
+                  start !== null ? `${session.startTime}–${minutesToClock(start + totalMinutes)}` : null,
+                  t('training.drills.minutesShort', '{{n}} min', { n: totalMinutes }),
+                  session.location,
+                  coaches || null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onEdit}
+              aria-label={t('training.card.edit', 'Edit session')}
+              className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+              data-testid="card-edit"
+            >
+              <HiOutlinePencilSquare className="h-6 w-6" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void requestClose()}
+              aria-label={t('common.close', 'Close')}
+              className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+              data-testid="card-close"
+            >
+              <HiXMark className="h-6 w-6" aria-hidden="true" />
+            </button>
+          </div>
+
+          {/* Attendance row */}
+          <button
+            type="button"
+            onClick={() => setView({ kind: 'attendance' })}
+            className="flex min-h-[56px] w-full items-center gap-3 rounded-[16px] border border-white/15 bg-surface-2 px-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            data-testid="card-attendance-open"
+          >
+            <HiOutlineUserGroup className="h-6 w-6 flex-shrink-0 text-ink" aria-hidden="true" />
+            <span className="min-w-0 flex-1 text-[17px] font-bold text-white">{t('training.card.attendance', 'Attendance')}</span>
+            <span className="font-display text-[22px] font-extrabold tabular-nums text-white" data-testid="card-attendance-count">
+              {t('training.card.hereOfTotal', '{{here}}/{{total}}', { here: hereCount, total: rosterIds.length })}
+            </span>
+          </button>
+          {saveFailed && (
+            <p role="alert" className="rounded-[12px] bg-loss/15 px-3 py-2 text-[15px] font-semibold text-loss" data-testid="card-save-failed">
+              {t('training.card.saveFailed', 'Could not save the change. Try again.')}
+            </p>
+          )}
+
+          {/* Blocks */}
+          {timeline.length === 0 ? (
+            <p className="rounded-2xl bg-surface px-4 py-5 text-center text-[16px] text-ink-2" data-testid="card-no-blocks">
+              {t('training.card.noBlocks', 'This session has no blocks yet. Add them with Edit.')}
+            </p>
+          ) : (
+            <ol className="flex flex-col gap-2.5" aria-label={t('training.session.blocks', 'Blocks')}>
+              {timeline.map((entry, i) => (
+                <CardBlock
+                  key={entry.block.id}
+                  t={t}
+                  entry={entry}
+                  index={i}
+                  current={i === currentIndex}
+                  done={currentIndex !== null && i < currentIndex}
+                  round={i === currentIndex ? (status?.round ?? clockRound(entry, start, nowDate)) : null}
+                  gameType={gameType}
+                  sessionStart={start}
+                  groups={entry.block.type === 'stations' ? effectiveGroups(entry.block, here) : undefined}
+                  hasRoster={rosterIds.length > 0}
+                  playerName={playerName}
+                  coachName={coachName}
+                  onOpenDrill={(title, diagram, points) => setView({ kind: 'drill', title, diagram, points })}
+                  onRegroup={regroup}
+                />
+              ))}
+            </ol>
+          )}
+        </div>
+      </div>
+
+      {/* Timer bar: start / next block / stop, at thumb reach. */}
+      {timeline.length > 0 && (
+        <div
+          className="fixed inset-x-0 bottom-0 z-[60] border-t border-white/10 bg-[#020617] font-ui text-ink"
+          style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom))' }}
+          aria-hidden={covered ? true : undefined}
+          data-testid="card-timer"
+        >
+          <div className="mx-auto flex w-full max-w-[640px] items-center gap-2 px-3 pt-2.5 sm:px-6">
+            {status ? (
+              <>
+                <div className="min-w-0 flex-1" aria-live="off">
+                  <p className="truncate text-[14px] font-semibold text-ink-2">
+                    {status.blockIndex + 1}. {blockName(t, session.blocks[status.blockIndex])}
+                  </p>
+                  <p
+                    className={`font-display text-[30px] font-extrabold leading-none tabular-nums ${status.remainingSeconds < 0 ? 'text-loss' : 'text-white'}`}
+                    data-testid="timer-remaining"
+                  >
+                    {formatSeconds(status.remainingSeconds)}
+                  </p>
+                  {status.secondsToRotation !== null && (
+                    <p className="whitespace-nowrap text-[13px] font-semibold text-action" data-testid="timer-rotation">
+                      {t('training.card.nextRotation', 'Next change {{time}}', { time: formatSeconds(status.secondsToRotation) })}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTimer(null)}
+                  aria-label={t('training.card.stop', 'Stop the timer')}
+                  className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                  data-testid="timer-stop"
+                >
+                  <HiStop className="h-6 w-6" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTimer(nextBlock(timer!, session.blocks.length, Date.now()))}
+                  className="s1-primary flex h-14 flex-shrink-0 items-center gap-2 rounded-full px-5 text-[17px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  data-testid="timer-next"
+                >
+                  <HiForward className="h-6 w-6" aria-hidden="true" />
+                  {status.blockIndex + 1 < session.blocks.length ? t('training.card.next', 'Next block') : t('training.card.finish', 'Finish')}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setTimer(startTimer(Date.now()))}
+                className="s1-primary flex h-14 flex-1 items-center justify-center gap-2 rounded-full px-5 text-[18px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                data-testid="timer-start"
+              >
+                <HiPlay className="h-6 w-6" aria-hidden="true" />
+                {t('training.card.start', 'Start the session')}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {view?.kind === 'drill' && (
+        <DrillView t={t} title={view.title} diagram={view.diagram} points={view.points} gameType={gameType} onClose={() => setView(null)} />
+      )}
+      {view?.kind === 'attendance' && (
+        <AttendanceSheet
+          t={t}
+          roster={roster.map((p) => ({ id: p.id, name: p.nickname || p.name, number: p.jerseyNumber }))}
+          statusOf={(id) => attendanceStatusOf(session.attendance, id)}
+          hereCount={hereCount}
+          onCycle={cycle}
+          onClose={() => setView(null)}
+        />
+      )}
+    </>
+  );
+}
+
+/** The rotation the clock says a stations block is on (no timer running). */
+function clockRound(entry: TimelineEntry, start: number | null, now: Date): number | null {
+  if (entry.block.type !== 'stations' || start === null || entry.block.rotationMinutes <= 0) return null;
+  const minute = now.getHours() * 60 + now.getMinutes() - start - entry.startMinute;
+  return Math.min(entry.block.stations.length - 1, Math.max(0, Math.floor(minute / entry.block.rotationMinutes)));
+}
+
+function Thumb({
+  t,
+  title,
+  diagram,
+  points,
+  gameType,
+  onOpen,
+  size = 76,
+}: {
+  t: T;
+  title: string;
+  diagram?: DrillDiagram | null;
+  points?: string[];
+  gameType: GameType;
+  onOpen: (title: string, diagram?: DrillDiagram | null, points?: string[]) => void;
+  /** Width in px. */
+  size?: number;
+}) {
+  if (!diagram && !(points && points.length)) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(title, diagram, points)}
+      aria-label={t('training.card.openDrill', 'Open the drill: {{name}}', { name: title })}
+      style={{ width: size }}
+      className="block min-h-[44px] flex-shrink-0 overflow-hidden rounded-[10px] border border-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+      data-testid="card-drill-thumb"
+    >
+      {diagram ? (
+        <DrillDiagramThumb diagram={diagram} gameType={gameType} fallbackWidth={size} />
+      ) : (
+        <span className="flex h-[44px] w-full items-center justify-center bg-surface-2">
+          <HiOutlineClipboardDocumentList className="h-6 w-6 text-ink-2" aria-hidden="true" />
+        </span>
+      )}
+    </button>
+  );
+}
+
+function Points({ points }: { points?: string[] }) {
+  if (!points || points.length === 0) return null;
+  return (
+    <ul className="mt-1 flex flex-col gap-0.5" data-testid="card-points">
+      {points.map((p, i) => (
+        <li key={i} className="flex gap-2 text-[15px] leading-snug text-ink">
+          <span aria-hidden="true" className="text-action">
+            •
+          </span>
+          <span>{p}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+interface CardBlockProps {
+  t: T;
+  entry: TimelineEntry;
+  index: number;
+  current: boolean;
+  done: boolean;
+  round: number | null;
+  gameType: GameType;
+  sessionStart: number | null;
+  groups?: string[][];
+  hasRoster: boolean;
+  playerName: (id: string) => string;
+  coachName: (id: string) => string | undefined;
+  onOpenDrill: (title: string, diagram?: DrillDiagram | null, points?: string[]) => void;
+  onRegroup: (block: StationsBlock) => void;
+}
+
+function CardBlock({ t, entry, index, current, done, round, gameType, sessionStart, groups, hasRoster, playerName, coachName, onOpenDrill, onRegroup }: CardBlockProps) {
+  const { block } = entry;
+  const name = blockName(t, block);
+  const minutes = entry.endMinute - entry.startMinute;
+  const time = entry.startClock ? `${entry.startClock}–${entry.endClock}` : `${entry.startMinute}–${entry.endMinute}′`;
+  return (
+    <li
+      className={`flex flex-col gap-1.5 rounded-[16px] border px-3 py-2.5 ${
+        current ? 'border-action bg-action/[0.10] ring-2 ring-action' : 'border-white/10 bg-surface'
+      } ${done ? 'opacity-60' : ''}`}
+      aria-current={current ? 'step' : undefined}
+      data-testid="card-block"
+      data-current={current ? 'true' : undefined}
+    >
+      <div className="flex items-baseline gap-2">
+        <span className="flex-shrink-0 font-display text-[17px] font-extrabold tabular-nums text-white" data-testid="card-block-time">
+          {time}
+        </span>
+        <h3 className="min-w-0 flex-1 truncate text-[17px] font-bold leading-snug text-white">
+          <span className="sr-only">{index + 1}. </span>
+          {name}
+        </h3>
+        {current && (
+          <span className="flex-shrink-0 rounded-full bg-action px-2 py-0.5 text-[12px] font-bold uppercase tracking-wide text-on-action">
+            {t('training.card.now', 'Now')}
+          </span>
+        )}
+        <span className="flex-shrink-0 text-[14px] font-semibold tabular-nums text-ink-2">{t('training.drills.minutesShort', '{{n}} min', { n: minutes })}</span>
+      </div>
+      {block.focus && <p className="text-[15px] font-semibold text-action">{block.focus}</p>}
+
+      {block.type === 'activity' && (
+        <div className="flex gap-3 empty:hidden">
+          <Thumb t={t} title={name} diagram={block.diagram} points={block.coachingPoints} gameType={gameType} onOpen={onOpenDrill} />
+          <div className="min-w-0 flex-1">
+            <Points points={block.coachingPoints} />
+          </div>
+        </div>
+      )}
+
+      {block.type === 'warmup' && block.sections.length > 0 && (
+        <ul className="flex flex-col gap-1">
+          {block.sections.map((s, i) => (
+            <li key={i} className="text-[15px] leading-snug text-ink">
+              {s.title && <span className="font-semibold text-white">{s.title}</span>}
+              {s.title && s.content ? ' – ' : ''}
+              {s.content && <span className="text-ink-2">{s.content}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {block.type === 'stations' && (
+        <StationsCard
+          t={t}
+          block={block}
+          blockStart={sessionStart === null ? null : sessionStart + entry.startMinute}
+          round={round}
+          gameType={gameType}
+          groups={groups ?? []}
+          hasRoster={hasRoster}
+          playerName={playerName}
+          coachName={coachName}
+          onOpenDrill={onOpenDrill}
+          onRegroup={() => onRegroup(block)}
+        />
+      )}
+    </li>
+  );
+}
+
+function StationsCard({
+  t,
+  block,
+  blockStart,
+  round,
+  gameType,
+  groups,
+  hasRoster,
+  playerName,
+  coachName,
+  onOpenDrill,
+  onRegroup,
+}: {
+  t: T;
+  block: StationsBlock;
+  blockStart: number | null;
+  round: number | null;
+  gameType: GameType;
+  groups: string[][];
+  hasRoster: boolean;
+  playerName: (id: string) => string;
+  coachName: (id: string) => string | undefined;
+  onOpenDrill: (title: string, diagram?: DrillDiagram | null, points?: string[]) => void;
+  onRegroup: () => void;
+}) {
+  const schedule = rotationSchedule(block);
+  const groupName = (g: number) => t('training.session.groupN', 'Group {{n}}', { n: g + 1 });
+  return (
+    <div className="flex flex-col gap-2">
+      {/*
+        One grid: a column per station (letter, picture, drill, coaches), a row
+        per turn (clock time); a cell names the group at that station then.
+      */}
+      <table className="w-full table-fixed border-separate border-spacing-1 text-center" data-testid="card-rotation">
+        <caption className="sr-only">{t('training.card.rotationCaption', 'Which group is at each station, turn by turn')}</caption>
+        <thead>
+          <tr>
+            <th scope="col" className="w-[52px] align-bottom text-left text-[13px] font-semibold text-ink-2">
+              {t('training.card.turn', 'Turn')}
+            </th>
+            {block.stations.map((s, i) => {
+              const title = s.title || t('training.session.stationTitle', 'Station {{label}}', { label: stationLabel(i) });
+              const coaches = s.coachIds.map(coachName).filter(Boolean).join(', ');
+              return (
+                <th key={s.id} scope="col" className="align-top font-normal" data-testid="card-station">
+                  <span className="flex flex-col items-center gap-1">
+                    <span className="font-display text-[20px] font-extrabold leading-none text-action">{stationLabel(i)}</span>
+                    <Thumb t={t} title={title} diagram={s.diagram} points={s.coachingPoints} gameType={gameType} onOpen={onOpenDrill} size={block.stations.length > 3 ? 60 : 72} />
+                    {s.title && <span className="line-clamp-2 text-[13px] font-bold leading-tight text-white">{s.title}</span>}
+                    {coaches && <span className="line-clamp-1 text-[12px] font-semibold text-ink-2">{coaches}</span>}
+                  </span>
+                </th>
+              );
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {schedule.map((r) => {
+            const on = r.round === round;
+            const from = blockStart === null ? null : blockStart + r.startMinute;
+            return (
+              <tr key={r.round} data-testid="card-rotation-row" data-current={on ? 'true' : undefined} aria-current={on ? 'time' : undefined}>
+                <th scope="row" className={`whitespace-nowrap text-left text-[15px] font-bold tabular-nums ${on ? 'text-action' : 'text-ink-2'}`}>
+                  {from === null ? `${r.startMinute}′` : minutesToClock(from)}
+                </th>
+                {block.stations.map((s, station) => {
+                  const g = r.stationOfGroup.indexOf(station);
+                  return (
+                    <td
+                      key={s.id}
+                      className={`h-10 rounded-[8px] text-[16px] font-extrabold ${on ? 'bg-action text-on-action' : 'bg-surface-2 text-white'}`}
+                    >
+                      {g === -1 ? '–' : <span aria-label={groupName(g)}>{t('training.card.groupShort', 'G{{n}}', { n: g + 1 })}</span>}
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+
+      {/* Groups as they are today (who is here), and the re-split. */}
+      {hasRoster && (
+        <div className="flex flex-col gap-1.5">
+          <ul className="flex flex-col gap-0.5" data-testid="card-groups">
+            {groups.map((g, i) => (
+              <li key={i} className="text-[14px] leading-snug text-ink">
+                <span className="font-bold text-white">
+                  {t('training.card.groupShort', 'G{{n}}', { n: i + 1 })}
+                  <span className="sr-only"> ({groupName(i)})</span> · {g.length}
+                </span>
+                {': '}
+                {g.map(playerName).join(', ') || '–'}
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={onRegroup}
+            className="s1-ghost flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            data-testid="card-regroup"
+          >
+            <HiArrowPath className="h-5 w-5" aria-hidden="true" />
+            {t('training.card.regroup', 'Re-split from the players here')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A drill full size: the picture across the screen and the coaching points. */
+function DrillView({
+  t,
+  title,
+  diagram,
+  points,
+  gameType,
+  onClose,
+}: {
+  t: T;
+  title: string;
+  diagram?: DrillDiagram | null;
+  points?: string[];
+  gameType: GameType;
+  onClose: () => void;
+}) {
+  const [width, setWidth] = useState(() => (typeof window !== 'undefined' ? Math.min(window.innerWidth - 24, 616) : 340));
+  useEffect(() => {
+    const measure = () => setWidth(Math.min(window.innerWidth - 24, 616));
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="card-drill-title"
+      className="s1-canvas fixed inset-0 z-[70] overflow-y-auto font-ui text-ink"
+      style={{ paddingTop: 'max(12px, env(safe-area-inset-top))', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
+      data-testid="card-drill-view"
+    >
+      <div className="mx-auto flex w-full max-w-[640px] flex-col gap-3 px-3">
+        <div className="flex items-center gap-2">
+          <h2 id="card-drill-title" className="min-w-0 flex-1 font-display text-[26px] font-extrabold leading-tight text-white">
+            {title}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('common.close', 'Close')}
+            className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            data-testid="card-drill-close"
+          >
+            <HiXMark className="h-6 w-6" aria-hidden="true" />
+          </button>
+        </div>
+        {diagram && (
+          <div className="overflow-hidden rounded-[14px]">
+            <DrillDiagramBoard diagram={diagram} width={Math.max(200, Math.floor(width))} gameType={gameType} still ariaLabel={title} />
+          </div>
+        )}
+        {points && points.length > 0 && (
+          <section aria-labelledby="card-drill-points" className="flex flex-col gap-1">
+            <h3 id="card-drill-points" className="text-[14px] font-semibold uppercase tracking-[0.08em] text-ink-2">
+              {t('training.card.coachingPoints', 'Coaching points')}
+            </h3>
+            <ul className="flex flex-col gap-1.5">
+              {points.map((p, i) => (
+                <li key={i} className="flex gap-2 text-[18px] leading-snug text-white">
+                  <span aria-hidden="true" className="text-action">
+                    •
+                  </span>
+                  <span>{p}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The roster sheet: one row per player, one tap cycles
+ * present -> absent -> late -> excused. Status only: no reasons, no notes.
+ */
+function AttendanceSheet({
+  t,
+  roster,
+  statusOf,
+  hereCount,
+  onCycle,
+  onClose,
+}: {
+  t: T;
+  roster: { id: string; name: string; number?: string }[];
+  statusOf: (id: string) => AttendanceStatus;
+  hereCount: number;
+  onCycle: (id: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="card-attendance-title"
+      className="s1-canvas fixed inset-0 z-[70] overflow-y-auto font-ui text-ink"
+      style={{ paddingTop: 'max(12px, env(safe-area-inset-top))', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
+      data-testid="card-attendance"
+    >
+      <div className="mx-auto flex w-full max-w-[640px] flex-col gap-3 px-3 pb-24">
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <h2 id="card-attendance-title" className="font-display text-[26px] font-extrabold leading-tight text-white">
+              {t('training.card.attendance', 'Attendance')}
+            </h2>
+            <p className="text-[15px] font-semibold text-ink-2" aria-live="polite" data-testid="attendance-here">
+              {t('training.card.hereCount', '{{here}}/{{total}} here', { here: hereCount, total: roster.length })}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="s1-primary h-12 flex-shrink-0 rounded-full px-6 text-[17px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            data-testid="attendance-done"
+          >
+            {t('training.card.done', 'Done')}
+          </button>
+        </div>
+        <p className="text-[14px] text-ink-2">{t('training.card.attendanceHint', 'Tap a player to change: present, absent, late, excused.')}</p>
+        {roster.length === 0 ? (
+          <p className="rounded-2xl bg-surface px-4 py-5 text-center text-[16px] text-ink-2">
+            {t('training.card.noRoster', 'The team has no players yet.')}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-1.5">
+            {roster.map((p) => {
+              const status = statusOf(p.id);
+              const label = attendanceLabel(t, status);
+              return (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => onCycle(p.id)}
+                    aria-label={t('training.card.playerStatus', '{{name}}: {{status}}. Tap to change.', { name: p.name, status: label })}
+                    className="flex min-h-[56px] w-full items-center gap-3 rounded-[14px] border border-white/10 bg-surface px-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                    data-testid="attendance-row"
+                    data-status={status}
+                  >
+                    {p.number && <span className="w-8 flex-shrink-0 text-center text-[15px] font-bold tabular-nums text-ink-2">{p.number}</span>}
+                    <span className="min-w-0 flex-1 truncate text-[18px] font-semibold text-white">{p.name}</span>
+                    <span className={`min-w-[104px] flex-shrink-0 rounded-full border px-3 py-1.5 text-center text-[15px] font-bold ${STATUS_STYLE[status]}`} aria-hidden="true">
+                      {label}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}

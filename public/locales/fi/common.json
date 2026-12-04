@@ -4704,7 +4704,38 @@
       "summary": "{{blocks}} osiota · {{minutes}} min",
       "title": "Harjoitukset",
       "untitled": "Harjoitus",
-      "upcoming": "Tulevat"
+      "upcoming": "Tulevat",
+      "attendanceLabel": "{{here}}/{{total}} paikalla"
+    },
+    "card": {
+      "edit": "Muokkaa harjoitusta",
+      "attendance": "Läsnäolo",
+      "hereOfTotal": "{{here}}/{{total}}",
+      "hereCount": "{{here}}/{{total}} paikalla",
+      "saveFailed": "Muutosta ei saatu tallennettua. Yritä uudelleen.",
+      "noBlocks": "Harjoituksessa ei ole vielä osioita. Lisää ne kohdasta Muokkaa.",
+      "nextRotation": "Vaihtoon {{time}}",
+      "stop": "Pysäytä ajastin",
+      "next": "Seuraava osio",
+      "finish": "Lopeta",
+      "start": "Aloita harjoitus",
+      "now": "Nyt",
+      "openDrill": "Avaa harjoite: {{name}}",
+      "rotationCaption": "Mikä ryhmä on millä pisteellä vaihto vaihdolta",
+      "turn": "Vaihto",
+      "groupShort": "R{{n}}",
+      "regroup": "Jaa uudelleen paikalla olevista",
+      "coachingPoints": "Valmennuspisteet",
+      "done": "Valmis",
+      "attendanceHint": "Napauta pelaajaa vaihtaaksesi: paikalla, poissa, myöhässä, estynyt.",
+      "noRoster": "Joukkueessa ei ole vielä pelaajia.",
+      "playerStatus": "{{name}}: {{status}}. Napauta vaihtaaksesi.",
+      "status": {
+        "present": "Paikalla",
+        "absent": "Poissa",
+        "late": "Myöhässä",
+        "excused": "Estynyt"
+      }
     }
   },
   "clubAdmin": {
