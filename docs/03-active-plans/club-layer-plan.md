@@ -607,6 +607,9 @@ club's state is not `ok`.
 - **The DPA states the data ownership of section 2.1**: data created for a club team is the club's
   data; the club user can see all of it; the club tells its coaches so (and the app says it too,
   7.2); a coach who leaves loses access.
+- **The DPA template's retention list must include the pre-move snapshot** (8.3): kept 90 days on
+  the server, readable only by MatchOps support, used only to undo a mistaken history move, then
+  deleted automatically.
 - **A company is needed before signing** (roadmap, native plan step 1). No DPA, licence or
   Palloliitto agreement in the owner's private name.
 - **Palloliitto's permission** (section 9): the club's Taso terms apply on top; MatchOps never makes
@@ -621,6 +624,7 @@ club's state is not `ok`.
 | Sync runs | 90 days |
 | Club event log (Tapahtumat, 076) | 12 months (owner decision 2026-12-04), deleted daily by pg_cron |
 | Invitations / requests | 90 days after they close |
+| Pre-move snapshot (history move, 2.2; section 13 requirement 3) | 90 days (owner decision 2026-12-05), then deleted automatically by pg_cron; readable only by MatchOps support (service role), used only to undo a mistaken move |
 | Backups | Existing 30-day rotation of encrypted R2 copies; deletions reach backups within 30 days |
 
 ### 8.4 Deletion
@@ -799,7 +803,8 @@ say so; they are the acceptance list for those parts.
   → confirm game links (same date + opponent as a Taso fixture) → summary from the dry run with
   "Seura näkee siirretyt tiedot. Siirtoa ei voi perua." → confirm. Then drop the connection during
   a second attempt and retry.
-- **Expected:** the **pre-move backup (requirement 3) is taken before the move**; the move is all
+- **Expected:** the coach is offered **"Lataa kopio"** before confirming; the **server-side
+  pre-move snapshot (requirement 3) is written in the same transaction as the move**; the move is all
   or nothing; a retry changes nothing more; counts in the event log only (`team_linked`), no
   names. Linked games keep their lineups, events and report and get `taso_match_id`. Statistics
   give the same totals before and after. The coach's other own teams stay personal. "Vain tästä
@@ -816,12 +821,13 @@ say so; they are the acceptance list for those parts.
 - **Steps:** B is invited to P2015 and accepts; B tries Liitä oma joukkue → P2015.
 - **Expected (today):** refused with `other_team_linked` and a plain message; nothing of B's moves;
   B's own team stays personal. The same refusal when "open a fixture" (C16) created the club team's
-  team first. **Expected (later, a merge design is needed before this is allowed):** B's players are
-  matched to the team's players (no duplicates), B's games with the same date + opponent are shown
-  as a conflict with A's game (keep one / keep both), never silently merged. Owner decision needed
-  before building.
-- **Covered by:** unit `linkTeam` (`other_team_linked`); E2E (refusal); manual.
-- **Status:** refusal built (PR #1155); merge not designed.
+  team first. **Expected (with the merge, being built in PR #1155; its rule is not repeated
+  here):** B's players are matched to the team's players (no duplicates); for B's games with the
+  same date + opponent, **the club team's existing game wins** and B's version is shown as a
+  conflict that B merges or skips; nothing is silently merged or lost.
+- **Covered by:** unit `linkTeam` (`other_team_linked`, then the merge tests of PR #1155); E2E
+  (refusal now, merge / skip once PR #1155 has it); manual.
+- **Status:** refusal built (PR #1155); merge in progress in PR #1155.
 
 ### C7. Co-coaches edit the same game (conflict)
 - **Actors / devices:** A phone offline at the field, B desktop online.
@@ -983,7 +989,7 @@ say so; they are the acceptance list for those parts.
 ### Automation plan
 
 **What becomes Playwright multi-user E2E on staging:** C2, C3a, C4, C5 (with the backup), C6
-(refusal), C9, C10, C12, C13, C14, C15, C16, C17, C18, C19 now; C7 and C11 when their parts are
+(refusal, then merge / skip), C9, C10, C12, C13, C14, C15, C16, C17, C18, C19 now; C7 and C11 when their parts are
 built. C1, C8 and C20 stay mainly in the DB smoke script (direct PostgREST is the stronger proof),
 with one UI pass in E2E. Every scenario also stays on the manual list for a real phone before the
 pilot.
@@ -1008,24 +1014,36 @@ pilot.
   migration is on staging and the smoke script is green. Not in normal CI: it needs the
   Management API token and writes to staging. The existing `[e2e]` CI job stays as it is.
 
-**Requirement (3): automatic backup before a one-way history move.**
-- **When:** taken automatically, with no extra step for the coach, after the dry-run summary is
-  confirmed and **before** `club_link_own_team` runs with "myös historia" (and before any later
-  one-way move, e.g. the Phase 6 move of a linked team's training sessions).
-- **What:** everything the move touches, in the existing full-backup format: the team, its players
-  and roster, games with all child rows, playing-time plans and day reports, training sessions,
-  stat adjustments, plus the coach's settings needed to restore them.
+**Requirement (3): automatic backup before a one-way history move (owner decision 2026-12-05).**
+- **Where and how long:** a **server-side snapshot** of exactly the rows the move re-owns, kept for
+  **90 days** and then deleted automatically by a pg_cron job. Readable **only by MatchOps support**
+  (service role): no client grant and no RLS policy, so neither the coach, the co-coaches nor the
+  club user can read it. Used **only to undo a mistaken move** (support restores the rows as the
+  coach's personal data). Named in the DPA and its retention list (8.2, 8.3).
+- **Download for the coach:** before confirming, the summary offers **"Lataa kopio"**, a download
+  of the same data to the coach's device in the existing full-backup format (optional; the
+  server snapshot is taken either way).
+- **When:** with "myös historia" (and any later one-way move, e.g. the Phase 6 move of a linked
+  team's training sessions), in the **same transaction** as `club_link_own_team`: the snapshot is
+  written first, then the rows are re-owned. A dry run writes no snapshot; a rerun that changes
+  nothing writes none.
+- **What:** every row the move re-owns: the team, its players and roster, games with all child rows,
+  playing-time plans and day reports, training sessions, stat adjustments, each as it was before
+  the move.
 - **Acceptance criteria:**
-  1. No move starts without a successful backup: if the backup fails, the move is not called and
-     the coach sees a plain error; nothing has moved.
-  2. The backup is restorable: importing it into an empty test account gives the same teams,
-     players, games (events, lineups, reports), plans and sessions as before the move, as personal
-     data (no `club_team_id`), and the statistics totals match.
-  3. It is taken from the state confirmed in the summary (counts in the backup = counts in the
-     summary).
-  4. Where it is kept and for how long is decided by the owner before building (proposal: a
-     private server-side copy for 30 days, restorable by the operator on the coach's request, plus
-     an offered download on the device; never visible to the club). This must be squared with
-     section 2.1 (a leaving coach keeps nothing of the moved data).
-  5. Covered by a unit test (backup before RPC, no RPC on failure) and by scenario C5 in E2E
-     (backup present, restore into a fresh account matches).
+  1. No move without a snapshot: if writing the snapshot fails, the transaction rolls back and
+     nothing has moved; the coach sees a plain error.
+  2. Snapshot counts equal the summary the coach confirmed (and the event log's `team_linked`
+     counts).
+  3. Undo works: support restores a test move from the snapshot on staging and gets the same
+     teams, players, games (events, lineups, reports), plans and sessions as before, as personal
+     data (`club_team_id` NULL), with matching statistics totals.
+  4. Closed to clients: the snapshot table has no grant for anon / authenticated and is checked by
+     the staging smoke script (coach, co-coach, club user and outsider all get nothing).
+  5. Retention: the pg_cron job deletes snapshots older than 90 days (tested with a back-dated row
+     on staging); the job is added to the production step list of 6.1.
+  6. "Lataa kopio" downloads a file that imports into an empty test account with the same data.
+  7. Covered by unit tests (migration: snapshot in the RPC before any UPDATE, no client grants;
+     UI: the download offer), the smoke script and scenario C5 in E2E.
+  8. Open point for the owner: whether deleting the coach's account also deletes their snapshots
+     at once (proposal: yes, like other personal data) or they stay for the 90 days.
