@@ -31,16 +31,20 @@
 --
 -- Lifetime:
 --   * Account deletion: auth.users ON DELETE CASCADE.
---   * clear_all_user_data ("delete all cloud data", account kept): NOT yet
---     updated here - the plan recreates it in its own migration after diffing
---     prod's live definition. Must land before the `training` flag is granted
---     to anyone outside testing.
+--   * clear_all_user_data ("delete all cloud data", account kept): deletes
+--     both tables - redefined below as VERBATIM migration 066 plus the two
+--     DELETE lines (the same pattern 066 used for game_themes). Attendance is
+--     children's personal data: a coach's "delete all cloud data" must remove
+--     it from the day the tables exist.
 --
--- REVIEW BEFORE PROD: this migration REPLACES sync_write_check (defined only in
--- 059). The body below is 059's verbatim with the two table names added to the
--- allow-list. Diff prod's pg_get_functiondef('sync_write_check'::regproc)
--- against 059 first and apply only when the differences are comments /
--- whitespace (CLAUDE.md rule).
+-- REVIEW BEFORE PROD: this migration REPLACES two functions:
+--   * sync_write_check (defined only in 059): 059's body verbatim with the two
+--     table names added to the allow-list;
+--   * clear_all_user_data (last defined in 066): 066's body verbatim plus two
+--     DELETE lines.
+-- Diff prod's pg_get_functiondef(...) of both against 059 / 066 first and apply
+-- only when the differences are comments / whitespace (CLAUDE.md rule).
+-- Staging was verified identical to 059 / 066 on 2026-12-04.
 --
 -- Additive and re-runnable (IF NOT EXISTS / DROP ... IF EXISTS / OR REPLACE).
 -- ============================================================================
@@ -202,3 +206,93 @@ $$;
 
 REVOKE ALL ON FUNCTION sync_write_check(text, text, bigint) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION sync_write_check(text, text, bigint) TO authenticated;
+
+-- ── clear_all_user_data: 066 verbatim + drills, training_sessions ───────────
+CREATE OR REPLACE FUNCTION clear_all_user_data()
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp  -- REQUIRED: Prevents search_path injection
+AS $$
+DECLARE
+  v_user_id uuid;
+BEGIN
+  -- CRITICAL: Get authenticated user ID from Supabase Auth
+  -- This ensures user can only delete their own data
+  v_user_id := auth.uid();
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  -- Delete in FK-compliant order: child tables first, then parent tables
+  -- This respects foreign key constraints even without CASCADE
+  --
+  -- FK Constraints (from supabase-schema.md):
+  -- - game_events, game_players, game_tactical_data, player_assessments:
+  --     game_id REFERENCES games(id) ON DELETE CASCADE
+  -- - games:
+  --     season_id REFERENCES seasons(id) ON DELETE SET NULL
+  --     tournament_id REFERENCES tournaments(id) ON DELETE SET NULL
+  --     team_id REFERENCES teams(id) ON DELETE SET NULL
+  -- - player_adjustments:
+  --     season_id REFERENCES seasons(id) ON DELETE SET NULL
+  --     tournament_id REFERENCES tournaments(id) ON DELETE SET NULL
+  -- - team_players:
+  --     team_id REFERENCES teams(id) ON DELETE CASCADE
+
+  -- Game child tables first (would CASCADE from games, but explicit is clearer)
+  DELETE FROM game_events WHERE user_id = v_user_id;
+  DELETE FROM game_players WHERE user_id = v_user_id;
+  DELETE FROM game_tactical_data WHERE user_id = v_user_id;
+  DELETE FROM player_assessments WHERE user_id = v_user_id;
+
+  -- Playtime planner stores (036; delete order matters since 038's link->plan FK)
+  DELETE FROM playtime_game_subs WHERE user_id = v_user_id;
+  DELETE FROM playtime_plan_links WHERE user_id = v_user_id;
+  DELETE FROM playtime_plans WHERE user_id = v_user_id;
+
+  -- Pelitapa game themes (066; no FKs)
+  DELETE FROM game_themes WHERE user_id = v_user_id;
+
+  -- Training planner (071; no FKs, one row per record)
+  DELETE FROM training_sessions WHERE user_id = v_user_id;
+  DELETE FROM drills WHERE user_id = v_user_id;
+
+  -- Games next (SET NULL on seasons/tournaments/teams)
+  DELETE FROM games WHERE user_id = v_user_id;
+
+  -- Player adjustments (SET NULL on seasons/tournaments)
+  DELETE FROM player_adjustments WHERE user_id = v_user_id;
+
+  -- Team players (would CASCADE from teams)
+  DELETE FROM team_players WHERE user_id = v_user_id;
+
+  -- Independent entities last
+  DELETE FROM teams WHERE user_id = v_user_id;
+  DELETE FROM tournaments WHERE user_id = v_user_id;
+  DELETE FROM seasons WHERE user_id = v_user_id;
+  DELETE FROM personnel WHERE user_id = v_user_id;
+  DELETE FROM players WHERE user_id = v_user_id;
+  DELETE FROM warmup_plans WHERE user_id = v_user_id;
+  DELETE FROM user_settings WHERE user_id = v_user_id;
+
+  -- NOTE: The following tables are intentionally NOT deleted here:
+  --
+  -- 1. user_consents: GDPR compliance requires retaining consent records.
+  --    "Clear Cloud Data" = user keeps account, consents remain linked.
+  --    Account deletion = ON DELETE SET NULL anonymizes (user_id → NULL).
+  --    See migration 008_user_consents.sql for design rationale.
+  --
+  -- 2. user_subscriptions (if/when added): Subscription status must survive
+  --    data clearing. A user who clears their game data should retain their
+  --    paid subscription entitlements.
+  --
+  -- 3. account_features (064) and playbook_access (065): granted to the
+  --    account by the owner/club, not the coach's data.
+
+END;
+$$;
+
+-- Restrict execute to authenticated users only
+REVOKE ALL ON FUNCTION clear_all_user_data FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION clear_all_user_data TO authenticated;

@@ -4,9 +4,9 @@
 11). **The MVP starts now** on coaches' own accounts, behind an account flag. **Built so far
 (PR 1, foundation, branch `feat/training-p1-foundation`):** the data model (`src/training/`),
 `TrainingStore` on all three DataStores with sync (entities `drill` / `trainingSession`, newer edit
-wins), flag-gated cloud hydration, migration **071** (`drills`, `training_sessions`; not applied
-anywhere yet), the `training` account flag and the fifth tab with an empty state. **Still open from
-section 4.2 before the flag goes to pilot coaches:** `clear_all_user_data` (own migration), full
+wins), flag-gated cloud hydration, migration **071** (`drills`, `training_sessions`, `clear_all_user_data` extended to both; applied
+to staging only, 2026-12-04), the `training` account flag and the fifth tab with an empty state. **Still open from
+section 4.2 before the flag goes to pilot coaches:** full
 backup / restore, local <-> cloud migration services, the deletion pass, player / personnel cascades.
 **Decision (owner, 2026-12-03):** the training planner is **part of MatchOps** - one app for the
 coach's whole week - not a separate "MatchOps Practice" app. One install, one account, one data core
@@ -121,7 +121,7 @@ adjusted - no tab is folded into another.
 | SyncedDataStore / SyncQueue | Two new entity types. Conflict rule = the existing **newer-edit-wins with deleted-stays-deleted** for non-game records (migration 059). Sessions are small documents; no version-check RPC needed in MVP. |
 | Supabase tables | `drills` and `training_sessions`, both with `user_id` + RLS `auth.uid() = user_id` exactly like today's per-user tables (MVP; team ownership in Phase 6, section 4.3). `blocks`, `attendance`, `diagram`, `equipment`, `coaching_points` as JSONB (no child tables: nothing queries them server-side, and one row keeps sync atomic). Empty string ↔ NULL and `??` defaults per the CLAUDE.md transform rules. |
 | Migrations | Additive only (two new tables). Number = the next free one at build time (069 is the Taso trial on staging; the club layer plan claims 070+). |
-| Existing server functions | `clear_all_user_data` and the `delete-account` Edge Function must delete the new tables. `clear_all_user_data` is recreated in a separate migration, after diffing prod's `pg_get_functiondef` against the migration base (CLAUDE.md rule). |
+| Existing server functions | `clear_all_user_data` and the `delete-account` Edge Function must delete the new tables. `clear_all_user_data` is recreated in 071 (066 verbatim + the two tables); before 071 goes to prod, diff prod's `pg_get_functiondef` of it and of `sync_write_check` against 066 / 059 (CLAUDE.md rule). Account deletion cascades (FK). |
 | Backup / restore, cloud ↔ local migration | `fullBackup.ts` export + import and the migration service include drills and sessions. |
 | Cascades | Deleting a player removes them from sessions' `attendance` (like personnel Rule 7); deleting a team keeps its sessions but shows them as "no team"; deleting a personnel member removes their id from `coachIds` and station `coachIds`. |
 

@@ -31,7 +31,8 @@ explains what it does and what it depends on.
 **Numbering:** 064-068 are merged. 069 is the unmerged Taso read trial
 (`feat/taso-read-trial`), 070 the club layer PR, 071 the training planner
 (`071_training_planner.sql`: `drills`, `training_sessions`, and
-`sync_write_check` replaced with both tables in its allow-list). Next free
+`sync_write_check` replaced with both tables in its allow-list, `clear_all_user_data`
+replaced to delete both). Next free
 number after 071: 072.
 
 ## Deployment Order

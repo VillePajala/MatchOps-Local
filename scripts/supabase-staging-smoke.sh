@@ -18,8 +18,9 @@
 #   9. playbook codes (067): a valid code grants and consumes a use, a second redeem
 #      answers 'already' without consuming one; expired / revoked / used_up / invalid;
 #      10 failures an hour -> rate_limited; playbook_codes is closed to clients.
-#  10. training planner (071): drills / training_sessions own rows only, another user
-#      reads and changes nothing, anon is refused, sync_write_check covers both tables.
+#  11. training planner (071): drills / training_sessions own rows only, another user
+#      reads and changes nothing, anon is refused, sync_write_check covers both tables,
+#      clear_all_user_data deletes both.
 # Test users are deleted at the end (Management API, the Supabase CLI's token).
 #
 # STAGING ONLY: the target is fixed to the staging project (no override). Usage:
@@ -218,7 +219,7 @@ case "$body" in *"permission denied"*) ok "playbook_codes not readable by client
 body=$(rest GET "playbook_code_attempts?select=*" "$JWT_C" | cut -d' ' -f2-)
 case "$body" in *"permission denied"*) ok "playbook_code_attempts not readable by clients";; *) bad "playbook_code_attempts not readable by clients" "$body";; esac
 
-echo "10. training planner"
+echo "11. training planner (071)"
 expect "user A inserts its own drill" "$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_d\",\"name\":\"Rondo\",\"category\":\"rondo\"}" | cut -d' ' -f1)" "201"
 expect "user A inserts its own session" "$(rest POST training_sessions "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_s\",\"team_id\":\"t1\",\"session_date\":\"2026-12-01\",\"attendance\":[{\"playerId\":\"p1\",\"status\":\"late\"}]}" | cut -d' ' -f1)" "201"
 expect "user A reads its session" "$(rest GET "training_sessions?id=eq.smoke_s&select=session_date,status" "$JWT_A" | cut -d' ' -f2- | jq -c .)" '[{"session_date":"2026-12-01","status":"planned"}]'
@@ -236,6 +237,10 @@ expect "sync_write_check: 1 h old session edit -> stale" "$(check "$JWT_A" train
 rest DELETE "training_sessions?id=eq.smoke_s" "$JWT_A" >/dev/null
 expect "sync_write_check: old edit to a deleted session -> deleted" "$(check "$JWT_A" training_sessions smoke_s 3600000)" "deleted"
 rest DELETE "drills?id=eq.smoke_d" "$JWT_A" >/dev/null
+rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_d2\",\"name\":\"Keep away\"}" >/dev/null
+rest POST training_sessions "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_s2\",\"team_id\":\"t1\",\"session_date\":\"2026-12-02\"}" >/dev/null
+code=$(rest POST rpc/clear_all_user_data "$JWT_A" '{}' | cut -d' ' -f1)
+expect "clear_all_user_data deletes A's drills and sessions ($code)" "$(sql "select (select count(*) from public.drills where user_id='$UID_A') || '/' || (select count(*) from public.training_sessions where user_id='$UID_A') as r" | jq -r '.[0].r')" "0/0"
 
 echo
 echo "passed $PASS, failed $FAIL"

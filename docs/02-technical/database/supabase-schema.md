@@ -1371,9 +1371,11 @@ CREATE TABLE training_sessions (
   deleted): both tables have `edited_at`, the 059 triggers, and are in
   `sync_write_check`'s allow-list (071 replaces that function).
 - **Hydration** pulls them only for accounts whose `training` flag is known on the device.
-- **Not yet** (later training PRs): `clear_all_user_data()` and the full backup / local <->
-  cloud migration do not cover them; the `training` flag must stay off outside testing
-  until they do. Account deletion cascades.
+- **`clear_all_user_data()` deletes them** (redefined in 071 = 066 + two DELETEs). Account
+  deletion cascades.
+- **Not yet** (later training PRs): the full backup / local <-> cloud migration and the
+  cross-device deletion pass do not cover them; the `training` flag must stay off outside
+  testing until they do.
 
 ### 24. Service tables (no client access)
 
