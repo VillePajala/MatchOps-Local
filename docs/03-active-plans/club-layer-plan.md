@@ -624,12 +624,14 @@ club's state is not `ok`.
 | Sync runs | 90 days |
 | Club event log (Tapahtumat, 076) | 12 months (owner decision 2026-12-04), deleted daily by pg_cron |
 | Invitations / requests | 90 days after they close |
-| Pre-move snapshot (history move, 2.2; section 13 requirement 3) | 90 days (owner decision 2026-12-05), then deleted automatically by pg_cron; readable only by MatchOps support (service role), used only to undo a mistaken move |
+| Pre-move snapshot (history move, 2.2; section 13 requirement 3) | 90 days (owner decision 2026-12-05), then deleted automatically by pg_cron; readable only by MatchOps support (service role), used only to undo a mistaken move; deleted at once if the coach deletes their account (owner decision 2026-12-05) |
 | Backups | Existing 30-day rotation of encrypted R2 copies; deletions reach backups within 30 days |
 
 ### 8.4 Deletion
 - **Coach removed or leaves:** access ends immediately (RLS); device caches of that team purged on
   next fetch; the team-owned data stays with the team (section 2.1).
+- **Coach deletes the account:** their pre-move snapshots (8.3) are deleted with the account at
+  once; the moved data stays with the club team (owner decision 2026-12-05).
 - **Club leaves / DPA ends:** key deleted immediately; club tables, audit log after its retention,
   notices and theme deleted within 30 days; written confirmation to the club.
 - **Club user asks "Poista Taso-tiedot":** all fixtures and roster rows of the club deleted at once
@@ -890,7 +892,9 @@ say so; they are the acceptance list for those parts.
 - **Expected:** R's personal data (own teams that are not club teams, settings) is deleted as today;
   every row R created with `club_team_id` is kept for the team in `club_team_kept_rows` without the
   creator id, shown as "entinen valmentaja"; R's access rows, requests and invitations to R are
-  gone; U's list no longer shows R; the club and its fixtures are untouched.
+  gone; U's list no longer shows R; the club and its fixtures are untouched. If R moved history
+  within the last 90 days (C5), R's pre-move snapshot is deleted with the account, while the moved
+  data stays with the team.
 - **Covered by:** unit `clubLinkMigration` (trigger); DB smoke (077: to add - delete a test user
   with team rows, check kept rows); E2E (delete-account through the UI on staging); manual.
 - **Status:** kept rows built on PR #1155; showing them not built.
@@ -1045,5 +1049,6 @@ pilot.
   6. "Lataa kopio" downloads a file that imports into an empty test account with the same data.
   7. Covered by unit tests (migration: snapshot in the RPC before any UPDATE, no client grants;
      UI: the download offer), the smoke script and scenario C5 in E2E.
-  8. Open point for the owner: whether deleting the coach's account also deletes their snapshots
-     at once (proposal: yes, like other personal data) or they stay for the 90 days.
+  8. Account deletion (owner decision 2026-12-05): if the coach deletes their account within the
+     90 days, their pre-move snapshots are **deleted with the account**; the moved data itself
+     stays with the club team (scenario C12).
