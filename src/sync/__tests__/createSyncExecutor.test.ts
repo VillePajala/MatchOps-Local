@@ -135,6 +135,7 @@ describe('createSyncExecutor', () => {
     getAllGameThemes: jest.fn().mockResolvedValue({}),
     setGameThemes: jest.fn().mockResolvedValue(true),
     deleteGameThemes: jest.fn().mockResolvedValue(true),
+    getClubAccess: jest.fn().mockResolvedValue({ clubs: [], clubTeams: [], clubMembers: [], teamAccess: [] }),
     } as jest.Mocked<DataStore>;
 
     executor = createSyncExecutor(mockStore);

@@ -26,6 +26,7 @@ import type { DataStore, EntityReferences } from '@/interfaces/DataStore';
 import { createLocalPlanStore, type LocalPlanStore } from '@/utils/playtimePlanner/localPlanStore';
 import { createLocalGameThemeStore, type LocalGameThemeStore } from '@/playbook/localGameThemeStore';
 import type { GameTheme, GameThemesCollection } from '@/playbook/gameThemeTypes';
+import { emptyClubAccess, type ClubAccess } from '@/types/club';
 import type { PlaytimePlan, PlaytimePlanCollection } from '@/utils/playtimePlanner/types';
 import type { PlanLink, PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub, GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
@@ -2741,6 +2742,14 @@ export class LocalDataStore implements DataStore {
   /** Cloud hydration / reverse migration: fill in games with no local entry (local edits win). */
   async restoreGameThemes(incoming: GameThemesCollection): Promise<number> {
     return this.themes().restoreGameThemes(incoming);
+  }
+
+  // ==========================================================================
+  // CLUB LAYER - cloud-only (migration 070). Local mode has no clubs.
+  // ==========================================================================
+
+  async getClubAccess(): Promise<ClubAccess> {
+    return emptyClubAccess();
   }
 
   async getTeamReferences(teamId: string): Promise<EntityReferences> {

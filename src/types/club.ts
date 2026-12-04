@@ -1,0 +1,81 @@
+/**
+ * Club layer (Phase 1 foundation, migration 070). See
+ * docs/03-active-plans/club-layer-plan.md, sections 2 and 4.
+ *
+ * Read-only, server-owned data: the operator creates clubs and club users, and
+ * team access is granted by the club. The app only reads what RLS lets the
+ * signed-in account see:
+ * - a coach: the clubs and club teams they have access to, and their own
+ *   access rows;
+ * - a club user (role 'club_admin'): their club, all its teams, all access rows
+ *   of those teams and the club's club users.
+ *
+ * Cloud-only and behind the `club_layer` account flag (src/club/feature.ts).
+ */
+
+export type ClubStatus = 'pilot' | 'active' | 'suspended' | 'left';
+
+/** The club's look in the app (plan 7.7). Every field optional. */
+export interface ClubTheme {
+  displayName?: string;
+  crestPath?: string;
+  primaryColor?: string;
+  accentColor?: string;
+}
+
+export interface Club {
+  id: string;
+  name: string;
+  /** Taso club_id; null when the club has no Taso link. */
+  tasoClubId: string | null;
+  status: ClubStatus;
+  theme: ClubTheme | null;
+}
+
+export interface ClubTeam {
+  id: string;
+  clubId: string;
+  /** Taso team_id; null for a team created without Taso. */
+  tasoTeamId: string | null;
+  name: string;
+  categoryName: string | null;
+  kitColor: string | null;
+  crestPath: string | null;
+  /** Switched on by the club user; only enabled teams are synced from Taso. */
+  enabled: boolean;
+  lastSyncedAt: string | null;
+}
+
+export type ClubRole = 'club_admin';
+
+/** One club user of a club (club_members). */
+export interface ClubMember {
+  clubId: string;
+  userId: string;
+  role: ClubRole;
+}
+
+export type TeamAccessSource = 'invite' | 'request' | 'operator';
+
+/** One coach's access to one club team (team_access). */
+export interface TeamAccess {
+  clubTeamId: string;
+  userId: string;
+  source: TeamAccessSource;
+  grantedAt: string;
+}
+
+/** Everything of the club layer the signed-in account may read. */
+export interface ClubAccess {
+  clubs: Club[];
+  clubTeams: ClubTeam[];
+  /** Club users of the clubs the account administers (includes the account itself). */
+  clubMembers: ClubMember[];
+  /** The account's own rows, plus every row of the teams of clubs it administers. */
+  teamAccess: TeamAccess[];
+}
+
+/** A fresh "no club data" answer (a new object each call, safe to mutate). */
+export function emptyClubAccess(): ClubAccess {
+  return { clubs: [], clubTeams: [], clubMembers: [], teamAccess: [] };
+}

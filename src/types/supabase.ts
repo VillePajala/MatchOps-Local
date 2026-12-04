@@ -50,6 +50,105 @@ export type Database = {
         }
         Relationships: []
       }
+      club_members: {
+        Row: {
+          club_id: string
+          created_at: string
+          role: string
+          user_id: string
+          verified_by: string | null
+          verified_note: string | null
+        }
+        Insert: {
+          club_id: string
+          created_at?: string
+          role?: string
+          user_id: string
+          verified_by?: string | null
+          verified_note?: string | null
+        }
+        Update: {
+          club_id?: string
+          created_at?: string
+          role?: string
+          user_id?: string
+          verified_by?: string | null
+          verified_note?: string | null
+        }
+        Relationships: []
+      }
+      club_teams: {
+        Row: {
+          category_name: string | null
+          club_id: string
+          created_at: string
+          crest_path: string | null
+          enabled: boolean
+          id: string
+          kit_color: string | null
+          last_synced_at: string | null
+          name: string
+          taso_team_id: string | null
+        }
+        Insert: {
+          category_name?: string | null
+          club_id: string
+          created_at?: string
+          crest_path?: string | null
+          enabled?: boolean
+          id?: string
+          kit_color?: string | null
+          last_synced_at?: string | null
+          name: string
+          taso_team_id?: string | null
+        }
+        Update: {
+          category_name?: string | null
+          club_id?: string
+          created_at?: string
+          crest_path?: string | null
+          enabled?: boolean
+          id?: string
+          kit_color?: string | null
+          last_synced_at?: string | null
+          name?: string
+          taso_team_id?: string | null
+        }
+        Relationships: []
+      }
+      clubs: {
+        Row: {
+          created_at: string
+          dpa_signed_at: string | null
+          dpa_version: string | null
+          id: string
+          name: string
+          status: string
+          taso_club_id: string | null
+          theme: Json | null
+        }
+        Insert: {
+          created_at?: string
+          dpa_signed_at?: string | null
+          dpa_version?: string | null
+          id?: string
+          name: string
+          status?: string
+          taso_club_id?: string | null
+          theme?: Json | null
+        }
+        Update: {
+          created_at?: string
+          dpa_signed_at?: string | null
+          dpa_version?: string | null
+          id?: string
+          name?: string
+          status?: string
+          taso_club_id?: string | null
+          theme?: Json | null
+        }
+        Relationships: []
+      }
       game_events: {
         Row: {
           assister_id: string | null
@@ -1038,6 +1137,30 @@ export type Database = {
           },
         ]
       }
+      team_access: {
+        Row: {
+          club_team_id: string
+          granted_at: string
+          granted_by: string | null
+          source: string
+          user_id: string
+        }
+        Insert: {
+          club_team_id: string
+          granted_at?: string
+          granted_by?: string | null
+          source: string
+          user_id: string
+        }
+        Update: {
+          club_team_id?: string
+          granted_at?: string
+          granted_by?: string | null
+          source?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       teams: {
         Row: {
           age_group: string | null
@@ -1045,6 +1168,7 @@ export type Database = {
           bound_season_id: string | null
           bound_tournament_id: string | null
           bound_tournament_series_id: string | null
+          club_team_id: string | null
           color: string | null
           created_at: string | null
           game_type: string | null
@@ -1060,6 +1184,7 @@ export type Database = {
           bound_season_id?: string | null
           bound_tournament_id?: string | null
           bound_tournament_series_id?: string | null
+          club_team_id?: string | null
           color?: string | null
           created_at?: string | null
           game_type?: string | null
@@ -1075,6 +1200,7 @@ export type Database = {
           bound_season_id?: string | null
           bound_tournament_id?: string | null
           bound_tournament_series_id?: string | null
+          club_team_id?: string | null
           color?: string | null
           created_at?: string | null
           game_type?: string | null

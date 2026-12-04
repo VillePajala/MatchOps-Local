@@ -32,6 +32,7 @@ import type { PlaytimePlan, PlaytimePlanCollection } from '@/utils/playtimePlann
 import type { PlanLink, PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub, GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import type { GameTheme, GameThemesCollection } from '@/playbook/gameThemeTypes';
+import { emptyClubAccess, type ClubAccess } from '@/types/club';
 import { LocalDataStore } from './LocalDataStore';
 import { normalizeWarmupPlanForSave } from './normalizers';
 import { SyncQueue, SyncEngine, getSyncEngine, resetSyncEngine, type SyncOperationExecutor } from '@/sync';
@@ -1973,6 +1974,16 @@ export class SyncedDataStore implements DataStore {
       await this.queueSync('gameThemes', gameId, 'delete', null);
     }
     return ok;
+  }
+
+  /**
+   * Club layer (migration 070): server-owned and read-only, so it is read
+   * straight from the cloud store - never written locally or queued. With no
+   * remote store (not set up / signed out) there is no club data.
+   */
+  async getClubAccess(): Promise<ClubAccess> {
+    if (!this.remoteStore) return emptyClubAccess();
+    return this.remoteStore.getClubAccess();
   }
 
   async deletePlaytimeGameSubs(gameId: string): Promise<boolean> {
