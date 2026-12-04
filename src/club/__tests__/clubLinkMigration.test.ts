@@ -73,12 +73,14 @@ describe('migration 077 link own team', () => {
     expect(fnBody('club_owner_players')).toContain('NEW.club_player_ref := OLD.club_player_ref');
     expect(fnBody('club_owner_players')).toContain('NEW.club_player_ref := NULL');
     expect(fnBody('club_owner_writer')).toContain("current_setting('matchops.club_move', true)");
-    // The bypass flag is always cleared again in the same function that sets it.
+    // The bypass flag is always cleared again in the same function that sets
+    // it; the roster trigger restores the caller's value (a move RPC keeps its flag).
     for (const fn of ['club_owner_roster_player', 'club_link_own_team']) {
-      const body = fnBody(fn);
-      expect(body).toContain("set_config('matchops.club_move', 'on', true)");
-      expect(body).toContain("set_config('matchops.club_move', '', true)");
+      expect(fnBody(fn)).toContain("set_config('matchops.club_move', 'on', true)");
     }
+    expect(fnBody('club_link_own_team')).toContain("set_config('matchops.club_move', '', true)");
+    expect(fnBody('club_owner_roster_player')).toContain("v_prev text := coalesce(current_setting('matchops.club_move', true), '')");
+    expect(fnBody('club_owner_roster_player')).toContain("set_config('matchops.club_move', v_prev, true)");
   });
 
   /** @critical owner decision 2026-12-05: a second coach merges, never duplicates or overwrites. */
