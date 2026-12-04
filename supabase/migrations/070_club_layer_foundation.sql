@@ -33,11 +33,13 @@
 --   remove, leave, enable team) come with the flows that need them.
 -- - Club status (owner decision 2026-12-04):
 --   - 'pilot' / 'active': club users and coaches read as above.
---   - 'suspended': the club stays visible to its club users READ-ONLY (the app
---     shows a "club paused" notice); its coaches see nothing of it. Clients
---     cannot write any of these tables anyway; the later club-user write RPCs
---     must require a 'pilot'/'active' club (club_is_admin answers true for a
---     suspended club too - it is a READ check).
+--   - 'suspended': the club stays visible READ-ONLY to its club users AND its
+--     coaches (owner decisions 2026-12-04, plan 3.8 / Q12; the app shows a
+--     "club paused" notice). Clients cannot write these tables anyway; every
+--     write path must require a 'pilot'/'active' club: the read helpers
+--     (club_is_admin, club_team_is_admin, club_team_has_access,
+--     club_has_access) answer true for a suspended club, the write helper
+--     club_team_can_write does not. Personal teams are unaffected.
 --   - 'left': invisible to everyone (plan 3.7: "all coaches' access to the
 --     club's data ends immediately").
 -- - The RLS checks go through SECURITY DEFINER helpers (club_is_admin,
@@ -48,7 +50,7 @@
 --   indexed lookup.
 --
 -- teams.club_team_id guard: an authenticated client may set it only from
--- NULL to a club team it has access to; changing or clearing it afterwards is
+-- NULL to a club team it may write (access + a pilot/active club); changing or clearing it afterwards is
 -- service-role only (the later "link own team" move RPC runs as definer).
 -- Without the guard a coach could later re-label a club team's row as
 -- personal (club data leaving the club) or attach a row to a team they were
@@ -67,6 +69,10 @@
 --
 -- Additive only: new tables, one nullable column, one trigger that does
 -- nothing for rows whose club_team_id stays NULL. No existing row is rewritten.
+--
+-- Follow-up: a linked team row is still edited under today's own-row RLS on
+-- teams; the team-owned RLS migration (plan 4.3) must use club_team_can_write
+-- so a suspended club's data is read-only for its coaches there too.
 -- Re-runnable (IF NOT EXISTS / CREATE OR REPLACE / DROP ... IF EXISTS).
 -- ============================================================================
 
@@ -87,7 +93,7 @@ CREATE TABLE IF NOT EXISTS public.clubs (
 );
 
 COMMENT ON TABLE public.clubs IS
-  'Club layer (070): one row per club. Written by the operator (service role). Readable by the club''s club users (pilot/active/suspended; suspended = read-only) and by coaches with access to any of its teams (pilot/active only).';
+  'Club layer (070): one row per club. Written by the operator (service role). Readable by the club''s club users and by coaches with access to any of its teams while pilot/active/suspended (suspended = read-only).';
 COMMENT ON COLUMN public.clubs.taso_club_id IS
   'Taso club_id once known; the Taso key is validated against it (plan 3.1). NULL = no Taso link (the club layer also runs without Taso, Q6).';
 COMMENT ON COLUMN public.clubs.theme IS
@@ -185,8 +191,27 @@ AS $$
   );
 $$;
 
--- Does the caller have access to this club team (of a pilot/active club)?
+-- Does the caller have READ access to this club team (pilot/active, or
+-- suspended: a coach keeps read-only access while the club is paused)?
 CREATE OR REPLACE FUNCTION public.club_team_has_access(p_club_team_id uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.team_access a
+    JOIN public.club_teams t ON t.id = a.club_team_id
+    JOIN public.clubs c ON c.id = t.club_id
+    WHERE a.club_team_id = p_club_team_id
+      AND a.user_id = (SELECT auth.uid())
+      AND c.status IN ('pilot', 'active', 'suspended')
+  );
+$$;
+
+-- May the caller WRITE club-team data (link a team, later team-owned rows)?
+-- Access to the team AND a pilot/active club: a suspended club is read-only.
+CREATE OR REPLACE FUNCTION public.club_team_can_write(p_club_team_id uuid)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = ''
@@ -221,8 +246,8 @@ AS $$
   );
 $$;
 
--- Does the caller see this club at all (club user incl. suspended, or coach of
--- any of its teams while pilot/active)?
+-- Does the caller see this club at all (club user, or coach of any of its
+-- teams; pilot/active/suspended)?
 CREATE OR REPLACE FUNCTION public.club_has_access(p_club_id uuid)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER
@@ -236,7 +261,7 @@ AS $$
         JOIN public.clubs c ON c.id = t.club_id
         WHERE t.club_id = p_club_id
           AND a.user_id = (SELECT auth.uid())
-          AND c.status IN ('pilot', 'active')
+          AND c.status IN ('pilot', 'active', 'suspended')
       );
 $$;
 
@@ -244,10 +269,12 @@ $$;
 -- directly (README "Service-only functions"); anon gets nothing here.
 REVOKE EXECUTE ON FUNCTION public.club_is_admin(uuid)        FROM PUBLIC, anon;
 REVOKE EXECUTE ON FUNCTION public.club_team_has_access(uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.club_team_can_write(uuid)  FROM PUBLIC, anon;
 REVOKE EXECUTE ON FUNCTION public.club_team_is_admin(uuid)   FROM PUBLIC, anon;
 REVOKE EXECUTE ON FUNCTION public.club_has_access(uuid)      FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.club_is_admin(uuid)        TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.club_team_has_access(uuid) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.club_team_can_write(uuid)  TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.club_team_is_admin(uuid)   TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.club_has_access(uuid)      TO authenticated, service_role;
 
@@ -312,7 +339,7 @@ BEGIN
   END IF;
 
   IF TG_OP = 'INSERT' THEN
-    IF NEW.club_team_id IS NOT NULL AND NOT public.club_team_has_access(NEW.club_team_id) THEN
+    IF NEW.club_team_id IS NOT NULL AND NOT public.club_team_can_write(NEW.club_team_id) THEN
       RAISE EXCEPTION 'club team access required' USING ERRCODE = '42501';
     END IF;
     RETURN NEW;
@@ -323,7 +350,7 @@ BEGIN
     RETURN NEW;
   END IF;
   -- Only NULL -> a team the caller has access to.
-  IF OLD.club_team_id IS NULL AND public.club_team_has_access(NEW.club_team_id) THEN
+  IF OLD.club_team_id IS NULL AND public.club_team_can_write(NEW.club_team_id) THEN
     RETURN NEW;
   END IF;
   RAISE EXCEPTION 'club team link cannot be changed' USING ERRCODE = '42501';

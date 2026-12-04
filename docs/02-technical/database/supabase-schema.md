@@ -1377,20 +1377,23 @@ ALTER TABLE teams ADD COLUMN club_team_id uuid REFERENCES club_teams ON DELETE R
   - `club_teams`: a coach with access to the team, or a club user of its club;
   - `team_access`: a coach's own rows; a club user reads every row of the club's teams.
 - **Helpers** `club_is_admin(club_id)`, `club_has_access(club_id)`,
-  `club_team_is_admin(club_team_id)`, `club_team_has_access(club_team_id)`: SECURITY DEFINER,
+  `club_team_is_admin(club_team_id)`, `club_team_has_access(club_team_id)` (reads),
+  `club_team_can_write(club_team_id)` (writes): SECURITY DEFINER,
   `search_path = ''`, answer only for the caller (`auth.uid()`), EXECUTE for authenticated
   (not anon). They read the access tables without RLS (no policy recursion).
 - **Club status**: `pilot` / `active` clubs give their club users and coaches access. A
-  `suspended` club stays readable to its **club users only**, read-only (the app shows a
-  "club paused" notice, `isClubPaused`; later club-user write RPCs must require
-  `pilot`/`active`); its coaches see nothing. A `left` club is invisible to everyone.
+  `suspended` club stays readable to its club users **and coaches**, read-only (the app
+  shows a "club paused" notice, `isClubPaused`). The read helpers answer for a suspended
+  club; every write path uses `club_team_can_write(club_team_id)` (access + `pilot`/`active`),
+  so far the `teams.club_team_id` guard; the team-owned RLS must use it too. A `left` club
+  is invisible to everyone.
 - **Account deletion vs team-owned data** (owner decision 2026-12-04): data a coach created
   for a club team stays with the team (shown as a former coach); only personal data is
   deleted. **Not yet enforced:** `teams.user_id` still cascades from `auth.users`, so a
   club-linked team row goes with its creator's account today; the team-owned owner columns
   and the delete-account change come in a later migration (plan 4.4).
 - **`teams.club_team_id` guard** (trigger `teams_guard_club_link`): a client may set it only
-  from NULL to a club team it has access to; changing or clearing it is service-role only.
+  from NULL to a club team it may write (`club_team_can_write`); changing or clearing it is service-role only.
   The FK is `RESTRICT` so deleting a club team cannot turn team-owned rows into personal
   ones. Personal teams (NULL) are untouched; their RLS is unchanged. The team-owned RLS on
   `teams`, `players`, `games` and the rest (plan 4.3, last bullet) is **not** in 070.

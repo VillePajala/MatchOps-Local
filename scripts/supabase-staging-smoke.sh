@@ -23,7 +23,8 @@
 #      direct PostgREST query; another club stays invisible; nothing is writable by
 #      clients; teams.club_team_id can be set only to an own team and never cleared by
 #      a client; a removed coach and a club that left give 0 rows; a suspended club
-#      stays readable (read-only) to its club user and hidden from its coaches;
+#      stays readable (read-only) to its club user and coaches, and no team can be
+#      linked to it;
 #      clear_all_user_data keeps team access.
 # Test users are deleted at the end (Management API, the Supabase CLI's token).
 #
@@ -292,7 +293,11 @@ else
   sql "delete from public.team_access where club_team_id='$T2' and user_id='$UID_CB'" >/dev/null
   expect "a removed coach gets 0 rows" "$(rest GET "club_teams?select=id" "$JWT_CB" | cut -d' ' -f2-)$(rest GET "clubs?select=id" "$JWT_CB" | cut -d' ' -f2-)" "[][]"
   sql "update public.clubs set status='suspended' where id='$CLUB'" >/dev/null
-  expect "a suspended club is hidden from its coach" "$(for t in clubs club_teams team_access club_members; do rest GET "$t?select=*" "$JWT_CC" | cut -d' ' -f2-; done | tr -d '\n')" "[][][][]"
+  expect "a suspended club stays readable to its coach" "$(ids_of "club_teams?select=id" "$JWT_CC")/$(rest GET "clubs?select=status" "$JWT_CC" | cut -d' ' -f2- | jq -r 'map(.status) | join(",")')/$(rest GET "team_access?select=user_id" "$JWT_CC" | cut -d' ' -f2- | jq -r 'length')" "$(sorted "$T1" "$T2")/suspended/2"
+  expect "coach of a suspended club still cannot read the club users" "$(rest GET "club_members?select=user_id" "$JWT_CC" | cut -d' ' -f2-)" "[]"
+  code=$(rest POST teams "$JWT_CC" "{\"id\":\"smoke_tc\",\"user_id\":\"$UID_CC\",\"name\":\"Paused\",\"club_team_id\":\"$T1\"}" | cut -d' ' -f1)
+  case "$code" in 401|403) ok "no team can be linked to a suspended club's team ($code)";; *) bad "no team can be linked to a suspended club's team" "$code";; esac
+  expect "a personal team still works for the coach of a suspended club" "$(rest POST teams "$JWT_CC" "{\"id\":\"smoke_tcp\",\"user_id\":\"$UID_CC\",\"name\":\"Own\"}" | cut -d' ' -f1)" "201"
   expect "a suspended club stays readable to its club user" "$(rest GET "clubs?select=id,status" "$JWT_AD" | cut -d' ' -f2- | jq -r 'map("\(.id)/\(.status)") | join(",")')" "$CLUB/suspended"
   expect "club user still reads the suspended club's teams, access rows and club users" "$(ids_of "club_teams?select=id" "$JWT_AD")/$(rest GET "team_access?select=user_id" "$JWT_AD" | cut -d' ' -f2- | jq -r 'length')/$(rest GET "club_members?select=user_id" "$JWT_AD" | cut -d' ' -f2- | jq -r 'length')" "$(sorted "$T1" "$T2")/3/1"
   rest PATCH "clubs?id=eq.$CLUB" "$JWT_AD" '{"status":"active"}' >/dev/null

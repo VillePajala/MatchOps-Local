@@ -34,9 +34,10 @@ export function coachedClubTeamIds(access: ClubAccess, userId: string): string[]
 }
 
 /**
- * A suspended club is still returned to its club users (never to its coaches;
- * migration 070), READ-ONLY: the app shows a "club paused" notice and offers
- * no club-user actions for it (owner decision 2026-12-04).
+ * A suspended club is still returned to its club users and its coaches
+ * (migration 070), READ-ONLY: the app shows a "club paused" notice and offers
+ * no adding or changing of club or club-team data until it is active again;
+ * personal teams work normally (owner decisions 2026-12-04, plan 3.8 / Q12).
  */
 export function isClubPaused(club: Pick<Club, 'status'>): boolean {
   return club.status === 'suspended';

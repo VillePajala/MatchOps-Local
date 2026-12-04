@@ -14,8 +14,8 @@
  */
 
 /**
- * pilot / active: normal. suspended: visible to the club's club users only,
- * read-only with a "club paused" notice (isClubPaused); coaches see nothing.
+ * pilot / active: normal. suspended: visible to the club's club users and
+ * coaches, read-only with a "club paused" notice (isClubPaused).
  * left: visible to nobody (RLS), so the app never receives it.
  */
 export type ClubStatus = 'pilot' | 'active' | 'suspended' | 'left';

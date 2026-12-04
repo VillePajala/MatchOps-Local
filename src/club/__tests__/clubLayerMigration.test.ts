@@ -17,7 +17,7 @@ const raw = fs.readFileSync(path.join(process.cwd(), 'supabase/migrations/070_cl
 const sql = raw.replace(/--.*$/gm, '').replace(/\s+/g, ' ');
 
 const NEW_TABLES = ['clubs', 'club_members', 'club_teams', 'team_access'];
-const HELPERS = ['club_is_admin', 'club_team_has_access', 'club_team_is_admin', 'club_has_access'];
+const HELPERS = ['club_is_admin', 'club_team_has_access', 'club_team_can_write', 'club_team_is_admin', 'club_has_access'];
 
 describe('migration 070 club layer foundation', () => {
   it('is additive: no drops, rewrites or deletes of existing data', () => {
@@ -70,16 +70,17 @@ describe('migration 070 club layer foundation', () => {
   });
 
   /**
-   * @critical plan 3.7 + owner decision 2026-12-04: a club that left gives
-   * nobody access; a suspended club stays readable to its club users only.
+   * @critical plan 3.7 / 3.8 + owner decisions 2026-12-04 (Q12): a club that
+   * left gives nobody access; a suspended club stays READABLE to its club users
+   * and coaches, but nothing may be written for it.
    */
-  it('coach access requires a pilot/active club; club-user reads also allow a suspended one', () => {
+  it('read helpers allow pilot/active/suspended; the write helper only pilot/active', () => {
     const bodyOf = (fn: string) => sql.match(new RegExp(`FUNCTION public\\.${fn}\\(.*?\\$\\$(.*?)\\$\\$;`))?.[1] ?? '';
-    expect(bodyOf('club_team_has_access')).toContain("c.status IN ('pilot', 'active')");
-    expect(bodyOf('club_has_access')).toContain("c.status IN ('pilot', 'active')");
-    for (const fn of ['club_is_admin', 'club_team_is_admin']) {
+    for (const fn of ['club_is_admin', 'club_team_is_admin', 'club_team_has_access', 'club_has_access']) {
       expect(bodyOf(fn)).toContain("c.status IN ('pilot', 'active', 'suspended')");
     }
+    expect(bodyOf('club_team_can_write')).toContain("c.status IN ('pilot', 'active')");
+    expect(bodyOf('club_team_can_write')).not.toContain('suspended');
     // 'left' never gives access.
     expect(sql).not.toMatch(/c\.status IN \([^)]*'left'/);
   });
@@ -93,7 +94,8 @@ describe('migration 070 club layer foundation', () => {
   it('guards teams.club_team_id: set once with access, changed only by the service role', () => {
     expect(sql).toContain('BEFORE INSERT OR UPDATE OF club_team_id ON public.teams FOR EACH ROW EXECUTE FUNCTION public.guard_team_club_link();');
     expect(sql).toMatch(/IF \(SELECT auth\.uid\(\)\) IS NULL THEN RETURN NEW;/);
-    expect(sql).toMatch(/IF OLD\.club_team_id IS NULL AND public\.club_team_has_access\(NEW\.club_team_id\) THEN RETURN NEW;/);
+    expect(sql).toMatch(/IF OLD\.club_team_id IS NULL AND public\.club_team_can_write\(NEW\.club_team_id\) THEN RETURN NEW;/);
+    expect(sql).toMatch(/IF NEW\.club_team_id IS NOT NULL AND NOT public\.club_team_can_write\(NEW\.club_team_id\) THEN/);
     expect(sql).toContain("RAISE EXCEPTION 'club team link cannot be changed' USING ERRCODE = '42501';");
   });
 
