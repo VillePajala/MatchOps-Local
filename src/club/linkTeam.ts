@@ -282,6 +282,18 @@ export interface LinkCounts {
   teamLinked: boolean;
   /** The real run only: rows written now (0 on a rerun). */
   changed: number;
+  /**
+   * A club team another coach already linked (owner decision 2026-12-05):
+   * the caller's players that are the same person as a player already in the
+   * club team (same Taso player, or same name + shirt number).
+   */
+  mergedPlayerIds: string[];
+  /**
+   * The caller's games that are the same match as a game already in the club
+   * team (same Taso match, or same date + opponent): the club team keeps its
+   * game, these stay the caller's own and do not move.
+   */
+  conflictGameIds: string[];
 }
 
 export type LinkResult = { ok: true; counts: LinkCounts } | { ok: false; error: LinkError };
@@ -295,6 +307,7 @@ export interface LinkRequest {
 }
 
 const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
 /** club_link_own_team's answer (exported for the contract tests). */
 export function parseLinkAnswer(data: unknown): LinkResult {
@@ -319,6 +332,8 @@ export function parseLinkAnswer(data: unknown): LinkResult {
       toMove: n(d.to_move),
       teamLinked: d.team_linked === true,
       changed: n(d.changed),
+      mergedPlayerIds: ids(d.merged_player_ids),
+      conflictGameIds: ids(d.conflict_game_ids),
     },
   };
 }

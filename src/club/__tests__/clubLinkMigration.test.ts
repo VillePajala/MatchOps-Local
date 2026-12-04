@@ -70,6 +70,8 @@ describe('migration 077 link own team', () => {
       expect(body).toContain('OLD.club_team_id');
     }
     expect(fnBody('club_owner_players')).toContain('NEW.taso_player_id := OLD.taso_player_id');
+    expect(fnBody('club_owner_players')).toContain('NEW.club_player_ref := OLD.club_player_ref');
+    expect(fnBody('club_owner_players')).toContain('NEW.club_player_ref := NULL');
     expect(fnBody('club_owner_writer')).toContain("current_setting('matchops.club_move', true)");
     // The bypass flag is always cleared again in the same function that sets it.
     for (const fn of ['club_owner_roster_player', 'club_link_own_team']) {
@@ -77,6 +79,30 @@ describe('migration 077 link own team', () => {
       expect(body).toContain("set_config('matchops.club_move', 'on', true)");
       expect(body).toContain("set_config('matchops.club_move', '', true)");
     }
+  });
+
+  /** @critical owner decision 2026-12-05: a second coach merges, never duplicates or overwrites. */
+  it('a second coach: same person shares one identity, same match stays the coach\'s own', () => {
+    const body = fnBody('club_link_own_team');
+    // The same-user rule stays; there is no rule against other coaches' teams.
+    expect(body).toContain("WHERE user_id = v_uid AND club_team_id = p_club_team_id AND id <> p_team_id");
+    // Conflicts: same Taso match or same date + opponent, removed from the move before anything is written.
+    expect(body).toMatch(/v_conflicts := ARRAY\( SELECT g\.id FROM public\.games g/);
+    expect(body).toContain('x.game_date = g.game_date');
+    expect(body).toContain('v_games := ARRAY(SELECT x FROM unnest(v_games) x WHERE x <> ALL (v_conflicts))');
+    expect(body.indexOf('v_conflicts := ARRAY(')).toBeLessThan(body.indexOf('IF p_dry_run THEN'));
+    // Another coach's game is never written.
+    expect(body).not.toMatch(/UPDATE public\.games x/);
+    // Merges: a missing number never matches; exactly one person must match.
+    expect(body).toContain('m.no IS NOT NULL AND t.no = m.no AND t.nm = m.nm');
+    expect(body).toContain('WHERE cardinality(c.by_taso) = 1 OR (c.by_taso IS NULL AND cardinality(c.by_name) = 1)');
+    // Only the identity column of another coach's player is touched, and only once.
+    const other = body.match(/UPDATE public\.players x SET [^;]*;/g) ?? [];
+    expect(other).toHaveLength(1);
+    expect(other[0]).toMatch(/^UPDATE public\.players x SET club_player_ref = m ->> 'ref'/);
+    expect(other[0]).toContain('x.club_player_ref IS NULL');
+    expect(body).toContain("'merged_player_ids'");
+    expect(body).toContain("'conflict_game_ids'");
   });
 
   it('a removed coach\'s new records stay personal (derivation needs access)', () => {

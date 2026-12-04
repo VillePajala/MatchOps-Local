@@ -47,12 +47,28 @@ idempotent, only ever sets a NULL owner, logged as `team_linked` (counts only). 
 `club_team_id` on the team-owned tables plus `players.taso_player_id`; new records of a linked team
 get the owner by trigger, and no client can set, change or clear it. Deleting the account copies
 the coach's team-owned rows into `club_team_kept_rows` ("made by a former coach", no creator id)
-before the cascade; `clear_all_user_data` skips them. **Not yet (the team-owned shared-data part,
-4.1 / 4.3):** RLS on the existing tables so co-coaches and the club user read (and coaches write)
-team-owned rows, a removed coach losing their own team-owned rows, the per-team sync scope and
-deterministic shared game ids; a view of the kept rows; the planner prefill from a tournament
-(7.5, beyond "Luo kaikki pelit"); a second own team for a club team that already has one (refused:
-`other_team_linked`, e.g. after "open a fixture" created the club team's team first).
+before the cascade; `clear_all_user_data` skips them.
+**A second coach (owner decision 2026-12-05, in 077):** another coach of the same club team may link
+their own team too; their data merges into the same club team without duplicates. Rule: a player
+is the same person as one already in the club team when they share the Taso player, or else when
+name and shirt number are both equal (a missing number never matches; exactly one person must
+match, otherwise the player is new). Both rows stay (each coach's games point at their own row) and
+share `players.club_player_ref`, so the club team counts one player. A game that is the same match
+as one already in the club team (same Taso match, or same date + opponent) is a **conflict: the club
+team keeps its existing game, the second coach's version does not move and stays only theirs**
+(nothing is overwritten or deleted; the summary lists it). The summary shows which players join an
+existing one and which are new. One coach still cannot link two own teams to one club team
+(`other_team_linked`, e.g. after "open a fixture" created that team first).
+**Deferred:** the planner prefill from a tournament's fixtures (7.5) beyond the existing "Luo kaikki
+pelit"; a view of the kept rows.
+**Next part (team-owned shared data, 4.1 / 4.3): read access to moved team data.** RLS SELECT
+policies on the team-owned tables (players, team_players, games and their child rows, playtime
+plans / links / subs, training_sessions, player_adjustments, and `teams` with `club_team_id`) for
+rows whose `club_team_id` the reader can see: co-coaches through `club_team_has_access` and the
+club user through `club_team_is_admin`; the club team's views count players by `club_player_ref`.
+Reads first; co-coach writes, a removed coach losing their own team-owned rows, the per-team sync
+scope and deterministic shared game ids follow after it. Until then each coach sees only their
+own rows.
 
 **Sources this plan builds on (read them for detail; they are not repeated here):**
 - [`taso-torneopal-api.md`](../10-analysis/taso-torneopal-api.md): §2 the REST API, §9 access

@@ -5018,6 +5018,11 @@
     "sumGamesSub_other": "{{count}} linkitetään Taso-otteluihin",
     "sumPlayersSub_one": "{{count}} yhdistetty Taso-pelaajaan",
     "sumPlayersSub_other": "{{count}} yhdistetty Taso-pelaajiin",
-    "loadFailed": "Tietojasi ei voitu ladata. Yritä uudelleen."
+    "loadFailed": "Tietojasi ei voitu ladata. Yritä uudelleen.",
+    "sumPlayersMerge": "{{merged}} on jo seuran joukkueessa (yhdistyy), {{fresh}} uutta",
+    "mergedTitle": "Jo seuran joukkueessa",
+    "mergedNote": "Toinen valmentaja on jo tuonut nämä pelaajat seuran joukkueeseen. Heidät lasketaan yhdeksi pelaajaksi; sinun pelisi pysyvät ennallaan.",
+    "conflictTitle": "Peli on jo seuran joukkueessa",
+    "conflictNote": "Toinen valmentaja on jo kirjannut nämä ottelut seuran joukkueelle. Seura pitää sen version; sinun versiosi ei siirry ja jää vain sinulle."
   }
 }

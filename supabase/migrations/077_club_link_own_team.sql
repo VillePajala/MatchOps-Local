@@ -103,6 +103,19 @@ ALTER TABLE public.players
   ADD COLUMN IF NOT EXISTS taso_player_id text
   CHECK (taso_player_id IS NULL OR taso_player_id ~ '^[0-9A-Za-z_-]{1,32}$');
 
+-- One person in a club team (owner decision 2026-12-05): when a second coach
+-- links their team, a player who is already in the club team (same Taso
+-- player, or same name + shirt number) keeps both rows (each coach's games
+-- point at their own row) and both carry the same reference. Readers of the
+-- club team count one player per reference:
+--   coalesce(club_player_ref, 'taso:' || taso_player_id, 'p:' || user_id || ':' || id)
+ALTER TABLE public.players
+  ADD COLUMN IF NOT EXISTS club_player_ref text
+  CHECK (club_player_ref IS NULL OR length(club_player_ref) <= 120);
+
+COMMENT ON COLUMN public.players.club_player_ref IS
+  'Club layer (077, owner decision 2026-12-05): the club-team identity of this player, shared by the rows of the same person recorded by different coaches. NULL = its own (taso:<id> or p:<user>:<id>). Server-written (club_link_own_team).';
+
 COMMENT ON COLUMN public.players.taso_player_id IS
   'Club layer (077): the Taso player (club_team_players.taso_player_id of the player''s club team) this roster player is, confirmed by the coach. Server-written (club_link_own_team).';
 
@@ -233,9 +246,11 @@ BEGIN
   IF TG_OP = 'UPDATE' THEN
     NEW.club_team_id := OLD.club_team_id;
     NEW.taso_player_id := OLD.taso_player_id;
+    NEW.club_player_ref := OLD.club_player_ref;
   ELSE
     NEW.club_team_id := NULL;
     NEW.taso_player_id := NULL;
+    NEW.club_player_ref := NULL;
   END IF;
   RETURN NEW;
 END;
@@ -336,6 +351,8 @@ DECLARE
   v_changed   integer := 0;
   v_linked_now boolean := false;
   v_counts    jsonb;
+  v_conflicts text[] := '{}';
+  v_merges    jsonb := '[]'::jsonb;
 BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '28000';
@@ -404,12 +421,36 @@ BEGIN
         OR EXISTS (SELECT 1 FROM public.players p
                     WHERE p.user_id = v_uid AND p.id = e ->> 'player_id'
                       AND p.club_team_id IS NOT NULL AND p.club_team_id <> p_club_team_id)
-        OR EXISTS (SELECT 1 FROM public.players p
-                    WHERE p.user_id = v_uid AND p.club_team_id = p_club_team_id
-                      AND p.taso_player_id = e ->> 'taso_player_id' AND p.id <> e ->> 'player_id')
   ) OR (SELECT count(DISTINCT e ->> 'player_id') <> count(*) OR count(DISTINCT e ->> 'taso_player_id') <> count(*)
           FROM jsonb_array_elements(v_plinks) e) THEN
     RETURN json_build_object('ok', false, 'error', 'bad_link');
+  END IF;
+
+  -- A second coach (owner decision 2026-12-05): the club team may already hold
+  -- games recorded by another coach (or the caller's earlier link). A game of
+  -- this move that is the same match as one already in the club team (same
+  -- Taso match, or same date + opponent) is a CONFLICT: the club team keeps
+  -- its game, this one does not move and stays the caller's own (nothing is
+  -- deleted or overwritten). The caller sees the list in the summary.
+  v_conflicts := ARRAY(
+    SELECT g.id FROM public.games g
+     WHERE g.user_id = v_uid AND g.id = ANY (v_games)
+       AND EXISTS (
+         SELECT 1 FROM public.games x
+          WHERE x.club_team_id = p_club_team_id
+            AND NOT (x.user_id = v_uid AND x.id = ANY (v_games))
+            AND (
+              (x.taso_match_id IS NOT NULL AND x.taso_match_id = coalesce(
+                 g.taso_match_id,
+                 (SELECT e ->> 'taso_match_id' FROM jsonb_array_elements(v_glinks) e WHERE e ->> 'game_id' = g.id LIMIT 1)))
+              OR (x.game_date = g.game_date
+                  AND lower(btrim(regexp_replace(coalesce(x.opponent_name, ''), '\s+', ' ', 'g')))
+                    = lower(btrim(regexp_replace(coalesce(g.opponent_name, ''), '\s+', ' ', 'g')))
+                  AND btrim(coalesce(g.opponent_name, '')) <> ''))));
+  IF cardinality(v_conflicts) > 0 THEN
+    v_games := ARRAY(SELECT x FROM unnest(v_games) x WHERE x <> ALL (v_conflicts));
+    v_glinks := coalesce((SELECT jsonb_agg(e) FROM jsonb_array_elements(v_glinks) e
+                           WHERE NOT coalesce(e ->> 'game_id' = ANY (v_conflicts), false)), '[]'::jsonb);
   END IF;
 
   -- Game matches: a moved game to a fixture of this club team; each once; a
@@ -430,6 +471,44 @@ BEGIN
           FROM jsonb_array_elements(v_glinks) e) THEN
     RETURN json_build_object('ok', false, 'error', 'bad_link');
   END IF;
+
+  -- Players already in the club team (owner decision 2026-12-05): a moved
+  -- player is the same person as a club-team player of another row when they
+  -- share the Taso player (confirmed link, or already on the row), or else
+  -- when name and shirt number are both equal (a missing number never
+  -- matches). Exactly one person must match; otherwise the player is new.
+  -- Both rows stay (each coach's games point at their own row); they get the
+  -- same club_player_ref, so the club team counts one player.
+  WITH mine AS (
+    SELECT p.id, p.club_player_ref,
+           coalesce((SELECT e ->> 'taso_player_id' FROM jsonb_array_elements(v_plinks) e WHERE e ->> 'player_id' = p.id LIMIT 1),
+                    p.taso_player_id) AS tid,
+           lower(btrim(regexp_replace(coalesce(p.name, ''), '\s+', ' ', 'g'))) AS nm,
+           nullif(btrim(coalesce(p.jersey_number, '')), '') AS no
+      FROM public.players p
+     WHERE p.user_id = v_uid AND p.id = ANY (v_players)
+  ), theirs AS (
+    SELECT coalesce(x.club_player_ref, 'taso:' || x.taso_player_id, 'p:' || x.user_id::text || ':' || x.id) AS ref,
+           x.user_id, x.id, x.taso_player_id AS tid,
+           lower(btrim(regexp_replace(coalesce(x.name, ''), '\s+', ' ', 'g'))) AS nm,
+           nullif(btrim(coalesce(x.jersey_number, '')), '') AS no
+      FROM public.players x
+     WHERE x.club_team_id = p_club_team_id
+       AND NOT (x.user_id = v_uid AND x.id = ANY (v_players))
+  ), cand AS (
+    SELECT m.id,
+           (SELECT array_agg(DISTINCT t.ref) FROM theirs t WHERE m.tid IS NOT NULL AND t.tid = m.tid) AS by_taso,
+           (SELECT array_agg(DISTINCT t.ref) FROM theirs t
+             WHERE m.no IS NOT NULL AND t.no = m.no AND t.nm = m.nm AND m.nm <> ''
+               AND (m.tid IS NULL OR t.tid IS NULL OR t.tid = m.tid)) AS by_name
+      FROM mine m
+     WHERE m.club_player_ref IS NULL
+  )
+  SELECT coalesce(jsonb_agg(jsonb_build_object('player_id', c.id,
+           'ref', CASE WHEN cardinality(c.by_taso) = 1 THEN c.by_taso[1] ELSE c.by_name[1] END)), '[]'::jsonb)
+    INTO v_merges
+    FROM cand c
+   WHERE cardinality(c.by_taso) = 1 OR (c.by_taso IS NULL AND cardinality(c.by_name) = 1);
 
   -- Reports that move: game reports (notes) of the moved games, day reports of the moved plans.
   v_reports := (SELECT count(*) FROM public.games g
@@ -453,7 +532,11 @@ BEGIN
              + (SELECT count(*) FROM public.playtime_plans WHERE user_id = v_uid AND id = ANY (v_plans) AND club_team_id IS NULL)
              + (SELECT count(*) FROM public.training_sessions WHERE user_id = v_uid AND id = ANY (v_sessions) AND club_team_id IS NULL)
              + (SELECT count(*) FROM public.player_adjustments WHERE user_id = v_uid AND id = ANY (v_adjust) AND club_team_id IS NULL),
-    'team_linked', v_team.club_team_id IS NOT NULL
+    'team_linked', v_team.club_team_id IS NOT NULL,
+    -- Already in the club team: players that join an existing person, games
+    -- that stay the caller's own because the club team has the same match.
+    'merged_player_ids', (SELECT coalesce(jsonb_agg(m ->> 'player_id'), '[]'::jsonb) FROM jsonb_array_elements(v_merges) m),
+    'conflict_game_ids', to_jsonb(v_conflicts)
   );
 
   IF p_dry_run THEN
@@ -505,6 +588,17 @@ BEGIN
    WHERE user_id = v_uid AND id = ANY (v_adjust) AND club_team_id IS NULL;
   GET DIAGNOSTICS v_n = ROW_COUNT; v_changed := v_changed + v_n;
 
+  -- The same person: freeze the existing row's identity, then share it.
+  UPDATE public.players x SET club_player_ref = m ->> 'ref'
+    FROM jsonb_array_elements(v_merges) m
+   WHERE x.club_team_id = p_club_team_id AND x.club_player_ref IS NULL
+     AND coalesce('taso:' || x.taso_player_id, 'p:' || x.user_id::text || ':' || x.id) = m ->> 'ref'
+     AND NOT (x.user_id = v_uid AND x.id = ANY (v_players));
+  UPDATE public.players p SET club_player_ref = m ->> 'ref'
+    FROM jsonb_array_elements(v_merges) m
+   WHERE p.user_id = v_uid AND p.id = m ->> 'player_id' AND p.club_player_ref IS NULL;
+  GET DIAGNOSTICS v_n = ROW_COUNT; v_changed := v_changed + v_n;
+
   -- Confirmed matches (unchanged values are not rewritten: a rerun is a no-op).
   UPDATE public.players p SET taso_player_id = e ->> 'taso_player_id'
     FROM jsonb_array_elements(v_plinks) e
@@ -526,7 +620,9 @@ BEGIN
         'games', cardinality(v_games),
         'plans', cardinality(v_plans),
         'sessions', cardinality(v_sessions),
-        'fixture_links', jsonb_array_length(v_glinks)));
+        'fixture_links', jsonb_array_length(v_glinks),
+        'merged_players', jsonb_array_length(v_merges),
+        'conflict_games', cardinality(v_conflicts)));
   END IF;
 
   RETURN (v_counts || jsonb_build_object('ok', true, 'dry_run', false, 'changed', v_changed, 'linked_now', v_linked_now))::json;
@@ -534,7 +630,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.club_link_own_team(text, uuid, text, jsonb, jsonb, boolean) IS
-  'Club layer (077, plan 2.2 / 7.8): link the caller''s own team to a club team they may write and move its rows to the team (forward: team, roster, upcoming games and sessions; history: also all games, plans, sessions, adjustments). One transaction, idempotent, one-way. p_dry_run answers the summary counts only.';
+  'Club layer (077, plan 2.2 / 7.8): link the caller''s own team to a club team they may write and move its rows to the team (forward: team, roster, upcoming games and sessions; history: also all games, plans, sessions, adjustments). One transaction, idempotent, one-way. A second coach merges: same person shares players.club_player_ref, same match stays the caller''s own (conflict_game_ids). p_dry_run answers the summary only.';
 
 -- ----------------------------------------------------------------------------
 -- 6. Account deletion keeps club-team data (plan 4.4)

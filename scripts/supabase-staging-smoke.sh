@@ -61,7 +61,9 @@
 #      and games to Taso, keeps the game content; a rerun changes nothing and logs once;
 #      new records of the linked team are the team's, a personal team's stay personal; a
 #      client cannot set, change or clear the owner; clear_all_user_data keeps team rows;
-#      deleting the account keeps them with the team (readable by the club user only).
+#      deleting the account keeps them with the team (readable by the club user only);
+#      a second coach links into the same club team: Taso or name + number joins an
+#      existing player (one club_player_ref), same match stays the coach's own (conflict).
 # Test users are deleted at the end (Management API, the Supabase CLI's token).
 #
 # STAGING ONLY: the target is fixed to the staging project (no override). Usage:
@@ -684,10 +686,37 @@ else
   expect "players and games are linked to Taso" "$(sql "select (select string_agg(id || '=' || taso_player_id, ',' order by id) from public.players where user_id='$UID_LK' and taso_player_id is not null) || '/' || (select string_agg(id || '=' || taso_match_id, ',' order by id) from public.games where user_id='$UID_LK' and taso_match_id is not null) as r" | jq -r '.[0].r')" "pa=tp1,pb=tp2/g_new=m_soon,g_old=m_past"
   expect "the game keeps its content (score, report, events)" "$(sql "select home_score || '-' || away_score || '/' || game_notes || '/' || (select count(*) from public.game_events where user_id='$UID_LK' and game_id='g_old') as r from public.games where user_id='$UID_LK' and id='g_old'" | jq -r '.[0].r')" "3-1/Hyvä peli/1"
   expect "a rerun changes nothing" "$(link "$JWT_LK" own "$L1" history "$PL" "$GL" false | jq -r '"\(.ok)/\(.changed)/\(.linked_now)/\(.to_move)"')" "true/0/false/0"
-  expect "the move is logged once (counts only)" "$(rest POST rpc/get_club_events "$JWT_LA" "{\"p_club_id\":\"$LC\"}" | cut -d' ' -f2- | jq -c 'map(select(.kind == "team_linked")) | map(.detail) ')" '[{"mode":"history","games":2,"plans":1,"players":3,"sessions":1,"fixture_links":2}]'
+  expect "the move is logged once (counts only)" "$(rest POST rpc/get_club_events "$JWT_LA" "{\"p_club_id\":\"$LC\"}" | cut -d' ' -f2- | jq -c 'map(select(.kind == "team_linked")) | map(.detail) ')" '[{"mode":"history","games":2,"plans":1,"players":3,"sessions":1,"fixture_links":2,"conflict_games":0,"merged_players":0}]'
   expect "a second own team cannot be linked to the same club team" "$(lerr "$JWT_LK" own2 "$L1" history '[]' '[]' true)" "other_team_linked"
   sql "insert into public.team_access (club_team_id, user_id, source) values ('$L2', '$UID_LK', 'operator')" >/dev/null
   expect "a linked team cannot move to another club team" "$(lerr "$JWT_LK" own "$L2" history '[]' '[]' true)" "already_linked"
+
+  # A second coach links their own team to the same club team (owner decision
+  # 2026-12-05): same person -> one player identity, same match -> the club
+  # team keeps its game and the second coach's version stays theirs.
+  read -r JWT_LM UID_LM <<<"$(signup)"; [ "$UID_LM" != "null" ] && USERS+=("$UID_LM")
+  sql "insert into public.team_access (club_team_id, user_id, source) values ('$L1', '$UID_LM', 'operator')" >/dev/null
+  rest PATCH "players?id=eq.pc" "$JWT_LK" '{"jersey_number":"5"}' >/dev/null
+  lm() { rest POST "$1" "$JWT_LM" "$2" | cut -d' ' -f1; }
+  lm teams "{\"id\":\"m\",\"user_id\":\"$UID_LM\",\"name\":\"Toisen valmentajan P11\"}" >/dev/null
+  lm players "[{\"id\":\"qa\",\"user_id\":\"$UID_LM\",\"name\":\"Aada Aalto\",\"jersey_number\":\"7\"},{\"id\":\"qb\",\"user_id\":\"$UID_LM\",\"name\":\"Bea Berg\",\"jersey_number\":null},{\"id\":\"qc\",\"user_id\":\"$UID_LM\",\"name\":\" cecilia \",\"jersey_number\":\"5\"},{\"id\":\"qd\",\"user_id\":\"$UID_LM\",\"name\":\"Cecilia\",\"jersey_number\":\"6\"}]" >/dev/null
+  lm team_players "[{\"id\":\"m_qa\",\"team_id\":\"m\",\"player_id\":\"qa\",\"user_id\":\"$UID_LM\",\"name\":\"Aada Aalto\"},{\"id\":\"m_qb\",\"team_id\":\"m\",\"player_id\":\"qb\",\"user_id\":\"$UID_LM\",\"name\":\"Bea Berg\"},{\"id\":\"m_qc\",\"team_id\":\"m\",\"player_id\":\"qc\",\"user_id\":\"$UID_LM\",\"name\":\"cecilia\"},{\"id\":\"m_qd\",\"team_id\":\"m\",\"player_id\":\"qd\",\"user_id\":\"$UID_LM\",\"name\":\"Cecilia\"}]" >/dev/null
+  lm games "[{\"id\":\"h1\",\"user_id\":\"$UID_LM\",\"team_id\":\"m\",\"team_name\":\"T\",\"opponent_name\":\"fc  kontu\",\"game_date\":\"2026-10-01\",\"home_score\":2,\"away_score\":1,\"game_notes\":\"Minun versioni\"},{\"id\":\"h2\",\"user_id\":\"$UID_LM\",\"team_id\":\"m\",\"team_name\":\"T\",\"opponent_name\":\"HJK Valkoinen\",\"game_date\":\"$SOON\",\"home_score\":0,\"away_score\":0,\"game_notes\":\"\"},{\"id\":\"h3\",\"user_id\":\"$UID_LM\",\"team_id\":\"m\",\"team_name\":\"T\",\"opponent_name\":\"Uusi\",\"game_date\":\"2026-10-05\",\"home_score\":1,\"away_score\":1,\"game_notes\":\"\"}]" >/dev/null
+  PL2='[{"player_id":"qa","taso_player_id":"tp1"}]'
+  GL2='[{"game_id":"h2","taso_match_id":"m_soon"}]'
+  r=$(link "$JWT_LM" m "$L1" history "$PL2" "$GL2" true)
+  expect "second coach, dry run: Taso and name+number join existing players; same match = conflict" \
+    "$(echo "$r" | jq -r '"\(.ok)/\(.players)/\(.merged_player_ids | sort | join(","))/\(.games)/\(.conflict_game_ids | sort | join(","))/\(.fixture_links)"')" "true/4/qa,qc/1/h1,h2/0"
+  r=$(link "$JWT_LM" m "$L1" history "$PL2" "$GL2" false)
+  expect "second coach: the move runs" "$(echo "$r" | jq -r '"\(.ok)/\(.linked_now)"')" "true/true"
+  expect "one identity per person (Taso / name + number); same name other number and missing number stay new" \
+    "$(sql "select string_agg(id || '=' || coalesce(club_player_ref, '-'), ',' order by id) as r from public.players where id in ('pa','pc','qa','qb','qc','qd') and (user_id='$UID_LK' or user_id='$UID_LM')" | jq -r '.[0].r')" \
+    "pa=taso:tp1,pc=p:$UID_LK:pc,qa=taso:tp1,qb=-,qc=p:$UID_LK:pc,qd=-"
+  expect "conflicting games stay the second coach's own; the club team's game is untouched" \
+    "$(sql "select (select string_agg(id || '=' || coalesce(club_team_id::text, 'own') || ':' || coalesce(taso_match_id, '-'), ',' order by id) from public.games where user_id='$UID_LM') || '/' || (select home_score || '-' || away_score || ':' || game_notes from public.games where user_id='$UID_LK' and id='g_old') as r" | jq -r '.[0].r')" \
+    "h1=own:-,h2=own:-,h3=$L1:-/3-1:Hyvä peli"
+  expect "second coach: a rerun changes nothing" "$(link "$JWT_LM" m "$L1" history "$PL2" "$GL2" false | jq -r '"\(.changed)/\(.to_move)/\(.conflict_game_ids | length)"')" "0/0/2"
+  expect "the second link is logged with merge counts" "$(rest POST rpc/get_club_events "$JWT_LA" "{\"p_club_id\":\"$LC\"}" | cut -d' ' -f2- | jq -c 'map(select(.kind == "team_linked")) | .[0].detail | {merged_players, conflict_games}')" '{"merged_players":2,"conflict_games":2}'
 
   lk games "{\"id\":\"g_next\",\"user_id\":\"$UID_LK\",\"team_id\":\"own\",\"team_name\":\"Oma P11\",\"opponent_name\":\"PK-35\",\"game_date\":\"$SOON\"}" >/dev/null
   lk game_events "{\"id\":\"e2\",\"game_id\":\"g_next\",\"user_id\":\"$UID_LK\",\"event_type\":\"goal\",\"time_seconds\":5,\"order_index\":0}" >/dev/null

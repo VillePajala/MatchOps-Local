@@ -275,7 +275,14 @@ const ClubLinkTeamView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       setError(r.error);
       return;
     }
-    const local = await applyLinkLocally(await getStore(), request.teamId, request.clubTeamId, request.gameLinks);
+    // A game the club team already has stays the coach's own: no Taso link here either.
+    const conflicts = new Set(r.counts.conflictGameIds);
+    const local = await applyLinkLocally(
+      await getStore(),
+      request.teamId,
+      request.clubTeamId,
+      request.gameLinks.filter((l) => !conflicts.has(l.gameId)),
+    );
     setBusy(false);
     setDone({ counts: r.counts, localFailed: local.failed });
     setStep('done');
@@ -579,7 +586,14 @@ const ClubLinkTeamView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   <SummaryRow
                     label={t('clubLink.sumPlayers', 'Players')}
                     value={summary.counts.players}
-                    sub={t('clubLink.sumPlayersSub', '{{count}} linked to Taso players', { count: summary.counts.playerLinks })}
+                    sub={
+                      summary.counts.mergedPlayerIds.length > 0
+                        ? t('clubLink.sumPlayersMerge', '{{merged}} already in the club team (joined), {{fresh}} new', {
+                            merged: summary.counts.mergedPlayerIds.length,
+                            fresh: summary.counts.players - summary.counts.mergedPlayerIds.length,
+                          })
+                        : t('clubLink.sumPlayersSub', '{{count}} linked to Taso players', { count: summary.counts.playerLinks })
+                    }
                     testId="club-link-sum-players"
                   />
                   <SummaryRow
@@ -595,11 +609,48 @@ const ClubLinkTeamView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                     <SummaryRow label={t('clubLink.sumAdjustments', 'Statistics corrections')} value={summary.counts.adjustments} />
                   )}
                 </ul>
-                {request && request.gameLinks.length > 0 && (
+                {summary.counts.mergedPlayerIds.length > 0 && (
+                  <div className="flex flex-col gap-1.5" data-testid="club-link-merged">
+                    <h3 className={SECTION_TITLE}>{t('clubLink.mergedTitle', 'Already in the club team')}</h3>
+                    <ul className={`${CARD} flex flex-col divide-y divide-hairline px-4`}>
+                      {summary.counts.mergedPlayerIds.map((id) => {
+                        const p = source?.roster.find((x) => x.id === id);
+                        return (
+                          <li key={id} className="py-2.5 text-[14px] text-ink-2">
+                            {p?.name ?? id}
+                            {p?.jerseyNumber ? ` #${p.jerseyNumber}` : ''}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <p className="px-1 text-[13px] leading-snug text-ink-3">
+                      {t('clubLink.mergedNote', 'Another coach already has these players in the club team. They are counted as one player; your games keep them as they are.')}
+                    </p>
+                  </div>
+                )}
+                {summary.counts.conflictGameIds.length > 0 && (
+                  <div className="flex flex-col gap-1.5" data-testid="club-link-conflicts">
+                    <h3 className={SECTION_TITLE}>{t('clubLink.conflictTitle', 'Game already in the club team')}</h3>
+                    <ul className={`${CARD} flex flex-col divide-y divide-hairline px-4`}>
+                      {summary.counts.conflictGameIds.map((id) => {
+                        const g = source?.games[id];
+                        return (
+                          <li key={id} className="py-2.5 text-[14px] text-ink-2">
+                            {dayLabel(g?.gameDate ?? '', locale)} · {g?.opponentName}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <p className="px-1 text-[13px] leading-snug text-ink-3">
+                      {t('clubLink.conflictNote', 'Another coach has already recorded these matches for the club team. The club keeps that version; yours does not move and stays only yours.')}
+                    </p>
+                  </div>
+                )}
+                {request && request.gameLinks.some((l) => !summary.counts?.conflictGameIds.includes(l.gameId)) && (
                   <div className="flex flex-col gap-1.5">
                     <h3 className={SECTION_TITLE}>{t('clubLink.linkedGames', 'Games linked to Taso matches')}</h3>
                     <ul className={`${CARD} flex flex-col divide-y divide-hairline px-4`}>
-                      {request.gameLinks.map((l) => {
+                      {request.gameLinks.filter((l) => !summary.counts?.conflictGameIds.includes(l.gameId)).map((l) => {
                         const g = source?.games[l.gameId];
                         return (
                           <li key={l.gameId} className="py-2.5 text-[14px] text-ink-2">

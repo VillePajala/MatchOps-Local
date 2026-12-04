@@ -1484,7 +1484,10 @@ ALTER TABLE teams ADD COLUMN club_team_id uuid REFERENCES club_teams ON DELETE R
   logs `team_linked` (counts only). Account deletion: `BEFORE DELETE ON auth.users` copies the
   account's team-owned rows into `club_team_kept_rows` (JSON without `user_id`; SELECT for the
   team's coaches and the club user) before the cascade. `clear_all_user_data` skips rows with
-  `club_team_id` set. No new policy on the existing tables yet (co-coach / club user access is the
+  `club_team_id` set. A second coach may link into the same club team: `players.club_player_ref`
+  marks the rows of one person (same Taso player, or same name + shirt number); a game that is
+  the same match as one already in the club team (same Taso match, or same date + opponent) stays
+  the coach's own (`conflict_game_ids` in the answer). No new policy on the existing tables yet (co-coach / club user access is the
   team-owned shared-data part). App: `src/club/linkTeam.ts`, `ClubLinkTeamView.tsx`.
 - **Smoke**: `scripts/supabase-staging-smoke.sh` section 10 (skipped until 070 is applied;
   the 072 checks until 072 is), section 12 (074), section 13 (075, the function in mock mode),

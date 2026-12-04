@@ -77,7 +77,7 @@ jest.mock('@/club/linkTeam', () => {
 
 const counts = (over: Record<string, unknown> = {}) => ({
   mode: 'history', players: 2, games: 2, plans: 1, sessions: 3, adjustments: 0, reports: 1, playerLinks: 1, fixtureLinks: 1,
-  toMove: 9, teamLinked: false, changed: 0, ...over,
+  toMove: 9, teamLinked: false, changed: 0, mergedPlayerIds: [], conflictGameIds: [], ...over,
 });
 
 const renderView = () => {
@@ -172,6 +172,31 @@ describe('ClubLinkTeamView', () => {
     });
     await waitFor(() => expect(screen.getByTestId('club-link-error')).toHaveTextContent('no longer valid'));
     expect(mockStore.updateTeam).not.toHaveBeenCalled();
+  });
+
+  /**
+   * A club team another coach already linked (owner decision 2026-12-05): the
+   * summary says which players join an existing one and which games the club
+   * already has; the conflicting game gets no Taso link on this device.
+   */
+  it('second coach: shows what joins and what stays own; a conflicting game is not linked locally', async () => {
+    mockLink.mockImplementation(async (_req: unknown, dry: boolean) => ({
+      ok: true,
+      counts: counts({ mergedPlayerIds: ['pa'], conflictGameIds: ['g1'], games: 1, fixtureLinks: 0, ...(dry ? {} : { changed: 5 }) }),
+    }));
+    renderView();
+    await walkToSummary();
+    expect(screen.getByTestId('club-link-sum-players')).toHaveTextContent('1 already in the club team (joined), 1 new');
+    expect(screen.getByTestId('club-link-merged')).toHaveTextContent('Aada Aalto #7');
+    expect(screen.getByTestId('club-link-conflicts')).toHaveTextContent('FC Kontu');
+    expect(screen.getByTestId('club-link-conflicts')).toHaveTextContent('yours does not move');
+    expect(screen.queryByText('Games linked to Taso matches')).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('club-link-confirm'));
+    });
+    await waitFor(() => expect(screen.getByTestId('club-link-done')).toBeInTheDocument());
+    expect(mockStore.updateTeam).toHaveBeenCalledWith('own', { clubTeamId: 'ct1' });
+    expect(mockStore.saveGame).not.toHaveBeenCalled();
   });
 
   /** @edge-case unsynced local changes would be missing from the move. */

@@ -272,8 +272,19 @@ describe('club_link_own_team contract', () => {
       player_links: 10, fixture_links: 1, to_move: 15, team_linked: false,
     })).toEqual({
       ok: true,
-      counts: { mode: 'forward', players: 12, games: 1, plans: 0, sessions: 2, adjustments: 0, reports: 1, playerLinks: 10, fixtureLinks: 1, toMove: 15, teamLinked: false, changed: 0 },
+      counts: { mode: 'forward', players: 12, games: 1, plans: 0, sessions: 2, adjustments: 0, reports: 1, playerLinks: 10, fixtureLinks: 1, toMove: 15, teamLinked: false, changed: 0, mergedPlayerIds: [], conflictGameIds: [] },
     });
+  });
+
+  /** A second coach (owner decision 2026-12-05): what joins and what stays the coach's own. */
+  it('maps merged players and conflicting games; junk in the lists is dropped', () => {
+    const r = parseLinkAnswer({
+      ok: true, mode: 'history', merged_player_ids: ['qa', 7, null, 'qc'], conflict_game_ids: ['h1'],
+    });
+    expect(r.ok && r.counts.mergedPlayerIds).toEqual(['qa', 'qc']);
+    expect(r.ok && r.counts.conflictGameIds).toEqual(['h1']);
+    const old = parseLinkAnswer({ ok: true, mode: 'history', merged_player_ids: 'qa' });
+    expect(old.ok && old.counts.mergedPlayerIds).toEqual([]);
   });
 
   it.each(['not_found', 'paused', 'invalid', 'already_linked', 'other_team_linked', 'bad_link', 'rate_limited'])('refusal %s is kept', (error) => {
