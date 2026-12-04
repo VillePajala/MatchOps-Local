@@ -24,6 +24,7 @@ import {
   HiOutlineChevronRight,
   HiOutlineUsers,
   HiOutlineUserGroup,
+  HiOutlineArrowsRightLeft,
   HiOutlineClipboardDocumentList,
   HiOutlineBookOpen,
   HiOutlineAcademicCap,
@@ -52,6 +53,7 @@ import { TRAINING_FEATURE } from '@/training/feature';
 import { CLUB_LAYER_FEATURE } from '@/club/feature';
 import ClubAdminEntry from '@/club/ClubAdminEntry';
 import ClubJoinEntry from '@/club/ClubJoinEntry';
+import ClubLinkTeamEntry from '@/club/ClubLinkTeamEntry';
 import ClubInvitationsCard from '@/club/ClubInvitationsCard';
 import ClubFixturesCard from '@/club/ClubFixturesCard';
 import { useAdminClubs } from '@/club/useClubAccess';
@@ -686,6 +688,24 @@ const StartScreen: React.FC<StartScreenProps> = ({
                     </HomeGroup>
                   )}
                 </ClubJoinEntry>
+              )}
+              {/* Coaches of a club team (club_layer flag): link an own team and
+                  optionally move its history (plan 2.2 / 7.8). Renders nothing
+                  for an account that coaches no club team. */}
+              {clubLayerOn && (
+                <ClubLinkTeamEntry>
+                  {(open) => (
+                    <HomeGroup>
+                      <HomeRow
+                        icon={HiOutlineArrowsRightLeft}
+                        label={t('clubLink.rowLabel', 'Link your own team to the club team')}
+                        subtitle={t('clubLink.rowSub', 'Choose what moves to the club')}
+                        onClick={open}
+                        testId="club-link-row"
+                      />
+                    </HomeGroup>
+                  )}
+                </ClubLinkTeamEntry>
               )}
               {homeSummary?.countsReady && homeSummary.counts.players === 0 && (
                 <p className="px-1 text-center text-sm text-ink-3">{t('startScreen.emptyTeam', 'Start by adding your players.')}</p>

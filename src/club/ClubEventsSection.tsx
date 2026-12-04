@@ -73,6 +73,17 @@ export function clubEventText(e: ClubEvent, t: TFunction): string {
           : t('clubEvents.reasonUnavailable', 'Taso did not answer');
       return t('clubEvents.syncFailed', 'Taso fetch failed ({{how}}): {{reason}}', { how, reason });
     }
+    case 'team_linked': {
+      const l = e.link;
+      if (l?.mode === 'history') {
+        return t('clubEvents.teamLinkedHistory', '{{actor}} linked an own team to {{team}} and moved its history: {{games}} games, {{players}} players', {
+          ...v,
+          games: l.games,
+          players: l.players,
+        });
+      }
+      return t('clubEvents.teamLinked', '{{actor}} linked an own team to {{team}} (from now on)', v);
+    }
     default:
       return '';
   }

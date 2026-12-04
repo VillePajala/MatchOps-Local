@@ -155,7 +155,7 @@ export async function loadClubPending(clubId: string): Promise<ClubPendingItem[]
 const EVENT_KINDS: ReadonlySet<string> = new Set([
   'key_added', 'key_changed', 'key_removed', 'coach_invited', 'invitation_accepted', 'invitation_declined',
   'invitation_cancelled', 'invitation_expired', 'coach_added', 'coach_removed', 'coach_left', 'request_made',
-  'request_approved', 'request_rejected', 'request_withdrawn', 'sync_run',
+  'request_approved', 'request_rejected', 'request_withdrawn', 'sync_run', 'team_linked',
 ]);
 const SYNC_OUTCOMES: ReadonlySet<string> = new Set(['ok', 'partial', 'unavailable', 'key_rejected', 'error', 'abandoned']);
 const SYNC_TRIGGERS: ReadonlySet<string> = new Set(['schedule', 'club_user', 'coach']);
@@ -175,7 +175,9 @@ interface ClubEventRow {
 /** One get_club_events row; null for an unknown kind (a newer server). Exported for tests. */
 export function parseClubEvent(r: ClubEventRow): ClubEvent | null {
   if (!r || typeof r.id !== 'string' || typeof r.at !== 'string' || !EVENT_KINDS.has(r.kind)) return null;
-  const d = r.kind === 'sync_run' && r.detail && typeof r.detail === 'object' && !Array.isArray(r.detail) ? (r.detail as Record<string, unknown>) : null;
+  const detail = r.detail && typeof r.detail === 'object' && !Array.isArray(r.detail) ? (r.detail as Record<string, unknown>) : null;
+  const d = r.kind === 'sync_run' ? detail : null;
+  const l = r.kind === 'team_linked' ? detail : null;
   const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
   return {
     id: r.id,
@@ -194,6 +196,16 @@ export function parseClubEvent(r: ClubEventRow): ClubEvent | null {
           fixturesChanged: n(d.fixtures_changed),
           playersChanged: n(d.players_changed),
           mock: d.mock === true,
+        }
+      : null,
+    link: l
+      ? {
+          mode: l.mode === 'history' ? 'history' : 'forward',
+          players: n(l.players),
+          games: n(l.games),
+          plans: n(l.plans),
+          sessions: n(l.sessions),
+          fixtureLinks: n(l.fixture_links),
         }
       : null,
   };

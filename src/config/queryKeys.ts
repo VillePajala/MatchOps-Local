@@ -44,6 +44,8 @@ export const queryKeys = {
   clubOfficials: ['clubOfficials'] as const,
   // Club event log (migration 076)
   clubEvents: ['clubEvents'] as const,
+  // Club layer part 5 (migration 077): link an own team (own data + Taso roster + stored fixtures)
+  clubLinkSource: ['clubLinkSource'] as const,
 
   // Example for a detail query if needed later:
   // gameById: (gameId: string) => ['games', 'detail', gameId] as const,
