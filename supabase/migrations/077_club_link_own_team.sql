@@ -421,6 +421,9 @@ BEGIN
         OR EXISTS (SELECT 1 FROM public.players p
                     WHERE p.user_id = v_uid AND p.id = e ->> 'player_id'
                       AND p.club_team_id IS NOT NULL AND p.club_team_id <> p_club_team_id)
+        OR EXISTS (SELECT 1 FROM public.players p
+                    WHERE p.user_id = v_uid AND p.taso_player_id = e ->> 'taso_player_id'
+                      AND p.id <> e ->> 'player_id')
   ) OR (SELECT count(DISTINCT e ->> 'player_id') <> count(*) OR count(DISTINCT e ->> 'taso_player_id') <> count(*)
           FROM jsonb_array_elements(v_plinks) e) THEN
     RETURN json_build_object('ok', false, 'error', 'bad_link');
@@ -476,7 +479,8 @@ BEGIN
   -- player is the same person as a club-team player of another row when they
   -- share the Taso player (confirmed link, or already on the row), or else
   -- when name and shirt number are both equal (a missing number never
-  -- matches). Exactly one person must match; otherwise the player is new.
+  -- matches; "#7", "07" and "7" are one shirt, as in the app). Exactly one
+  -- person must match; otherwise the player is new.
   -- Both rows stay (each coach's games point at their own row); they get the
   -- same club_player_ref, so the club team counts one player.
   WITH mine AS (
@@ -484,14 +488,14 @@ BEGIN
            coalesce((SELECT e ->> 'taso_player_id' FROM jsonb_array_elements(v_plinks) e WHERE e ->> 'player_id' = p.id LIMIT 1),
                     p.taso_player_id) AS tid,
            lower(btrim(regexp_replace(coalesce(p.name, ''), '\s+', ' ', 'g'))) AS nm,
-           nullif(btrim(coalesce(p.jersey_number, '')), '') AS no
+           nullif(regexp_replace(regexp_replace(lower(btrim(coalesce(p.jersey_number, ''))), '^#', ''), '^0+(?=[0-9])', ''), '') AS no
       FROM public.players p
      WHERE p.user_id = v_uid AND p.id = ANY (v_players)
   ), theirs AS (
     SELECT coalesce(x.club_player_ref, 'taso:' || x.taso_player_id, 'p:' || x.user_id::text || ':' || x.id) AS ref,
            x.user_id, x.id, x.taso_player_id AS tid,
            lower(btrim(regexp_replace(coalesce(x.name, ''), '\s+', ' ', 'g'))) AS nm,
-           nullif(btrim(coalesce(x.jersey_number, '')), '') AS no
+           nullif(regexp_replace(regexp_replace(lower(btrim(coalesce(x.jersey_number, ''))), '^#', ''), '^0+(?=[0-9])', ''), '') AS no
       FROM public.players x
      WHERE x.club_team_id = p_club_team_id
        AND NOT (x.user_id = v_uid AND x.id = ANY (v_players))
