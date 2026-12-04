@@ -1,10 +1,11 @@
 # Club layer plan (route A: clubs, club users, coaches, Taso read sync)
 
-**Status (2026-12-03):** plan for owner review. Nothing in it is built except Phase 0 (the
-structure probe) and the single-coach read trial it replaces (PR #1134, staging only, not merged).
-**Live use is blocked** by Palloliitto's answer to the processor question and by a data
-processing agreement (DPA) with each club (section 9). Building and testing with mock data is not
-blocked.
+**Status (2026-12-04):** owner decisions of 2026-12-04 recorded (data ownership, section 2.1;
+open questions closed in section 11). **Phase 1 starts now** with fictional/mock data on staging; it
+does not wait for Jopox. Nothing is built yet except Phase 0 (the structure probe) and the
+single-coach read trial it replaces (PR #1134, staging only, not merged). **Live use of Taso data is
+blocked** by Palloliitto's answer to the processor question and by a data processing agreement (DPA)
+with each club (section 9). If Palloliitto says no, the club layer is still released, without Taso.
 
 **Sources this plan builds on (read them for detail; they are not repeated here):**
 - [`taso-torneopal-api.md`](../10-analysis/taso-torneopal-api.md): §2 the REST API, §9 access
@@ -19,8 +20,9 @@ blocked.
   mock mode) and branch `club/pallopantterit-preview` (club theming, never merged).
 
 **Where this plan and an older document disagree, this plan wins** for the club layer. The
-2026-12-01 roadmap note "do not build the club layer before the answers" is replaced by the phases
-below: Phase 1 builds with mock data only; nothing touches real club data before Phase 3.
+2026-12-01 roadmap note "do not build the club layer before the answers" (and the "wait for the
+Jopox talks" gate) is replaced by the phases below: Phase 1 starts now and builds with mock data
+only; nothing touches real club data before Phase 3.
 
 ---
 
@@ -38,17 +40,22 @@ below: Phase 1 builds with mock data only; nothing touches real club data before
 6. After the referee confirms the result in Taso, the app shows the official result and flags a
    difference with the coach's own record.
 7. A product clubs pay for (club licence); MatchOps' core keeps working without Taso.
+8. Data coaches create for a club team belongs to the **team** (the club): shared by all coaches of
+   the team, visible to the club user, and it stays with the team when a coach leaves (section 2.1).
 
 **Non-goals**
 - **Writing to Taso** of any kind. Impossible (Palloliitto, 2026-12-02). The match sheet stays a
   manual copy from the Pöytäkirja view; this plan only makes that step faster.
 - Reading anything outside the allow-list (section 6.2): no lineups, events, scorers, player
-  statistics, officials, contact details, birth years, other clubs' players.
+  statistics, contact details (no officials' emails or phones), birth years, other clubs' players.
+  Officials' names and roles are read only as an invite suggestion (section 3.2), never stored.
 - Other clubs' data (the media-style agreement, §11) and PalloID sign-in (route B, closed).
-- Club-wide reporting on coaches' games, a parents' view, attendance, payments. Later apps on the
-  same data core (roadmap, "A family of apps"), not this plan.
-- Shared game records between co-coaches of one team. Each coach keeps their own games (open
-  question Q3).
+- Club-wide summary reports and dashboards, a parents' view, payments. Later apps on the same data
+  core (roadmap, "A family of apps"), not this plan. (The club user can still open every team's
+  data in full, section 2.1; what is later is aggregated reporting.) Training attendance belongs to
+  the training planner plan.
+- Private coach notes inside a club team. Everything in a club team is visible to the club; truly
+  personal notes stay outside the app (section 2.1).
 - Matching coaches to Taso officials by email (later, maybe).
 - Changing local mode. The club layer is cloud-only, like everything else that needs a server.
 
@@ -59,8 +66,8 @@ below: Phase 1 builds with mock data only; nothing touches real club data before
 | Role | Who | Can do | Can see | Cannot |
 |---|---|---|---|---|
 | **Palloliitto / Taso** | Source system (Torneopal runs it) | Issue and revoke the club's REST key; stop or limit API use at any time (§13) | Which requests the club key makes (they may monitor usage). Receives nothing from MatchOps. | Be written to by MatchOps (no write API exists) |
-| **Club user** (seurakäyttäjä) | One verified person per club (e.g. Pallopantterit: Joni), created only by invitation from the MatchOps operator after the club confirms (board or Taso main user) | Enter / replace / remove the Taso key; choose which club teams are in MatchOps; invite coaches to teams; approve / reject coaches' requests; remove access; trigger a sync; set club theme | The club's teams (from Taso), the coaches per team, pending invitations and requests, connection and sync status, the club's audit log. **Not** the key after it is saved. Not player rows or coaches' games (open question Q2 for fixtures). | Read the key back; see other clubs; see coaches' own game data |
-| **Coach** | Any MatchOps cloud account, given access to one or more club teams | Use the fixtures and roster of their teams; create games from fixtures; request access to a team; leave a team | Fixtures and Taso roster of **their own assigned teams only**; their own games, players, settings as today | See other teams of the club, the key, the club's member list beyond their own team's coaches (Q2) |
+| **Club user** (seurakäyttäjä) | One verified person per club (e.g. Pallopantterit: Joni), created only by invitation from the MatchOps operator after the club confirms (board or Taso main user) | Enter / replace / remove the Taso key; choose which club teams are in MatchOps; invite coaches to teams; approve / reject coaches' requests; remove access; trigger a sync; set club theme | **Everything of every team of the club** (section 2.1): fixtures, rosters, games, lineups, events, plans, match reports, notes, training sessions; plus the coaches per team, pending invitations and requests, connection and sync status, the club's audit log. **Not** the key after it is saved. | Read the key back; see other clubs; see a coach's personal data outside club teams |
+| **Coach** | Any MatchOps cloud account, given access to one or more club teams | Use the fixtures and roster of their teams; create and edit the team's games, plans, lineups, events, match reports and notes (shared with the team's other coaches); request access to a team; leave a team | **All data of their own assigned teams only** (Taso data and everything the team's coaches created), the names of their teams' co-coaches; their personal data outside club teams as today | See other teams of the club, the key, the club's member list beyond their own teams' coaches |
 | **MatchOps operator** | The owner (later the company), acting as the clubs' **processor** | Create clubs and club users (after verification); support; incident response; run migrations | **Technically everything in the database**: the service role bypasses RLS, and Vault secrets can be decrypted by the service role. This is a fact of operating the system, not a permission granted by the plan. | Use club data for anything except running the service and support the club asked for. Bound by the DPA: access logged where possible, no reading of the key or player data without a support or incident reason. |
 
 The honest line for the DPA and the club: RLS separates clubs and coaches from each other; it does
@@ -69,6 +76,23 @@ not separate the operator from the data. The operator's limits are contractual (
 (key in Vault, never logged, never returned to any client).
 
 A person can hold two roles (the club user is often also a coach): two rows, same account.
+
+### 2.1 Data ownership (decided 2026-12-04)
+- **Data a coach creates for a club team belongs to the team, i.e. to the club**: games, lineups,
+  events, plans (incl. tournament-day plans and training sessions), match reports and notes, and the
+  team's roster in MatchOps. It is not the coach's personal data.
+- **Co-coaches of a team share all of it**: every coach with access to the team sees and edits the
+  same records.
+- **The club user can see everything of every team of the club**, in full, not only summaries.
+- **No private coach notes inside a club team.** Everything in a club team is visible to the club.
+  Truly personal notes stay outside the app.
+- **A removed or leaving coach loses access** to the team's data at once; the data stays with the
+  team (and its other coaches and the club user). Nothing is copied to the leaving coach.
+- A coach's data **outside club teams** (own teams that are not club teams, settings) stays personal
+  and per-user exactly as today; the club cannot see it.
+- **Privacy text consequence:** coaches must be told clearly, **in the app** (on the invitation
+  accept screen and in the Seura tab, section 7.2) and **in the club's DPA** (section 8.2), that the
+  club can see all data of the team, and that nothing they write in a club team is private.
 
 ---
 
@@ -95,8 +119,10 @@ users, and work in a desktop browser (app.match-ops.com) as well as on the phone
 
 ### 3.2 Coach invite (club user → coach)
 1. Club user picks a team → **Kutsu valmentaja** → enters an email. Taso's officials list for the team
-   (names and roles) is shown **only as a suggestion of who to invite**, never copied or stored.
-   *(Note: reading officials' names is outside the current allow-list; see Q8.)*
+   (**names and roles only**, no emails or phones) is shown **only as a suggestion of who to
+   invite**; the club user always confirms and types or confirms the email. The names are read for
+   this screen only and not stored beyond the suggestion (decided 2026-12-04, Q8). Available once
+   Taso is connected; with mock data in Phase 1.
 2. Server stores an invitation (single-use token, stored hashed, expires in 14 days) and emails a
    link.
 3. Coach opens the link, signs in or signs up **with the invited email** (verified email must match),
@@ -112,11 +138,13 @@ users, and work in a desktop browser (app.match-ops.com) as well as on the phone
    pending request per team; a rejected coach can ask again after 7 days (spam guard).
 
 ### 3.4 Removal (club user removes a coach from a team)
-- The access row is deleted at once: RLS stops every read of that team's club data on the next
-  request. The coach's app, on its next fetch, gets "no access" for that team and deletes its
-  cached fixtures and roster for it from the device.
-- What happens to the games and players the coach already created from Taso data in their own
-  account: **open question Q1** (proposal there).
+- The access row is deleted at once: RLS stops every read and write of that team's data (Taso data
+  and the team-owned games, plans, notes, ...) on the next request. The coach's app, on its next
+  fetch, gets "no access" for that team and deletes all its cached data of that team from the
+  device, including queued unsynced writes for it (after the next successful push where possible;
+  the warning text tells the coach to stay online until the sync completes).
+- The games, players, plans and notes created for the team **stay with the team** (section 2.1);
+  the removed coach keeps nothing of them (decided 2026-12-04, Q1).
 - Coach gets a Home notice "Pääsy joukkueeseen X päättyi". Audit log: `access_removed`.
 
 ### 3.5 Key change and revoke
@@ -133,25 +161,38 @@ users, and work in a desktop browser (app.match-ops.com) as well as on the phone
 - Coach: Seura tab → team → **Poistu joukkueesta** → confirm. Same effect as 3.4. The club user gets a
   notice.
 - Account deletion (existing delete-account function) cascades all the coach's access rows,
-  requests and invitations addressed to them; nothing of the club is deleted.
+  requests and invitations addressed to them; nothing of the club is deleted, including the
+  team-owned data the coach created (the creator reference is cleared, section 4.4).
 
 ### 3.7 Club leaves
 - Key deleted from Vault immediately; scheduled sync off; all coaches' access to the club's data
-  ends immediately; club tables deleted within 30 days (section 9.4). Coaches' accounts stay as
-  ordinary individual accounts; the club theme is removed from their app.
+  ends immediately; club tables and the team-owned data deleted within 30 days (section 8.4), after
+  an export to the club on request. Coaches' accounts stay as ordinary individual accounts with
+  their personal data; the club theme is removed from their app.
 
 ---
 
 ## 4. Data model
 
 ### 4.1 Principle
-- **Club data and coach data stay separate.** New club-level tables hold what the sync reads from
-  Taso and who may see it. The coach's existing tables (`teams`, `players`, `games`, ...) stay
-  per-user, written only by the coach, synced by SyncedDataStore exactly as today. A coach's game
-  is created **from** a fixture and links to it by Taso `match_id`; it is not the fixture.
-- **Read path for club data = the playbook pattern** (schema §20): server-written tables, SELECT-only
+- **Three kinds of data.** (1) **Taso data** (fixtures, Taso roster): server-written club tables,
+  read-only to coaches. (2) **Team-owned data** (section 2.1): everything coaches create for a club
+  team - games, lineups, events, plans, match reports, notes, the team's MatchOps roster - owned by
+  the club team, read and written by all its coaches, read by the club user. (3) **Personal data**:
+  a coach's data outside club teams, per-user exactly as today.
+- A game is created **from** a fixture and links to it by Taso `match_id`; it is not the fixture.
+- **Read path for Taso data = the playbook pattern** (schema §20): server-written tables, SELECT-only
   RLS through an access table, fetched by the app and cached in IndexedDB for offline use. No
-  SyncQueue writes, because coaches never write club data.
+  SyncQueue writes, because coaches never write Taso data.
+- **Team-owned data uses the existing tables** (`teams`, `players`, `games` and children, plans,
+  notes) with a nullable owner column `club_team_id`: NULL = personal row (today's per-user RLS
+  unchanged); set = the row belongs to that club team, and RLS grants access through `team_access`
+  (coaches: read + write) and `club_members` (club user: read) instead of `user_id`. `user_id`
+  keeps recording the creator. SyncedDataStore keeps working local-first; what changes is that
+  several coaches write the same records, so games keep the version check (migration 030) and
+  other records keep newer-edit-wins (059), now across coaches. Phase 1 designs this in detail
+  (which tables, the sync scope per team, conflict copy for co-coaches) and proves it with RLS
+  tests.
 - **All migrations are additive** (new tables, nullable columns). Numbering: 069 is the read trial;
   the club layer starts at **070**. `taso_connections` (069, per-user key) is superseded by
   `club_taso_keys`; it stays on staging for the trial and is dropped on staging when Phase 1 is
@@ -177,8 +218,12 @@ users, and work in a desktop browser (app.match-ops.com) as well as on the phone
 
 **Coach-owned columns (additive, nullable):**
 - `games.taso_match_id` (exists from 069 design): the fixture a game was created from.
-- `teams.club_team_id uuid NULL`: the coach's own MatchOps team linked to a club team (set once,
-  when the coach first opens that club team). Season/tournament binding stays as today.
+- `teams.club_team_id uuid NULL`: the MatchOps team of a club team (created once, by the first
+  coach who opens that club team; then shared by all its coaches). Season/tournament binding stays
+  as today.
+- `club_team_id uuid NULL` on the other team-owned tables (`games`, `players`, plans, notes and the
+  game child tables as needed): the owner column of section 4.1. Set from the team when a record is
+  created inside a club team.
 - `players.taso_player_id text NULL`: the coach's roster player linked to a Taso player, so later
   roster changes match by id instead of name + number (the trial's import matches by name).
 
@@ -199,6 +244,9 @@ users, and work in a desktop browser (app.match-ops.com) as well as on the phone
 - **`club_taso_keys`:** no client privileges (REVOKE ALL), like 069. Status is exposed through an
   RPC returning `state`, `set_at`, `set_by` name only.
 - **`club_notices`:** a user SELECTs and marks read their own rows only.
+- **Team-owned rows in existing tables** (`club_team_id` set): SELECT / INSERT / UPDATE / DELETE
+  when the caller has `team_access` to that team; SELECT when the caller is a `club_admin` of its
+  club. Rows with `club_team_id` NULL keep today's `user_id = auth.uid()` policies unchanged.
 - **`club_sync_runs`, `club_audit_log`:** club admin SELECT for their club; no client writes.
 - **RLS tests are part of the acceptance:** a SQL test suite (and the staging smoke script) signs in
   as coach A (team 1), coach B (team 2), coach C (both), club user, outsider, and proves each sees
@@ -207,9 +255,11 @@ users, and work in a desktop browser (app.match-ops.com) as well as on the phone
 
 ### 4.4 Lifetime rules
 - Coach account deleted → `team_access`, requests, accepted-invitation references cascade; club data
-  untouched.
-- `clear_all_user_data` (coach's "delete all cloud data") does **not** touch `team_access`: access is
-  given by the club, like `account_features` and `playbook_access`.
+  and the team-owned data the coach created stay (creator reference set NULL or to a placeholder,
+  never cascaded).
+- `clear_all_user_data` (coach's "delete all cloud data") does **not** touch `team_access` (access is
+  given by the club, like `account_features` and `playbook_access`) and does **not** delete
+  team-owned rows: it deletes the coach's personal data only.
 - Club team disabled by the club user → its fixtures and players are deleted after 30 days unless
   re-enabled; access rows stay (so re-enabling restores coaches).
 
@@ -248,6 +298,7 @@ update a game only while it is untouched), the Vault functions' shape.
 |---|---|---|
 | `getClub` | the club's teams; key validation | `club_id` (validation only), `teams[]`: `team_id`, `team_name`, `primary_category.category_name` |
 | `getTeam(team_id)` per enabled team | roster + theme suggestion | `players[]`: `player_id`, `first_name`, `last_name`, `shirt_number`; team `kit_1_primary_color`, `crest` |
+| Team officials (call and field names to confirm from the structure probe) | invite suggestion only (3.2), fetched when the club user opens Kutsu valmentaja | name and role only; **no email, no phone**; held in memory for the response, never stored |
 | `getMatches(team, start_date, end_date)` per enabled team | league fixtures | `match_id`, `date`, `time`, `status`, `team_A_id/name`, `team_B_id/name`, `venue_name`, `venue_lat`, `venue_lon`, `venue_city_name`, `competition_name`, `category_name`, `group_name`, `period_count`, `period_min`, `fs_A/B`, `hts_A/B` |
 | `getCompetitions(current=1, competition_type=tournament)` | current tournaments | `competition_id`, `competition_name`, `competition_type`, start/end dates |
 | `getCategories(competition_id, extra_fields=teams)` | does the own team play in it | `category_id`, `teams[].team_id` |
@@ -257,8 +308,9 @@ Never called: `getMatch` (lineups, goals, events of both teams), `getGroup` (all
 `player_statistics`), `getPlayer`. The allow-list test (every property read recorded against noisy
 fixtures) stays mandatory in CI. Raw responses are processed in memory and never stored or logged.
 
-`club_id` and the officials list are not in today's `TASO_ALLOWED_FIELDS`; `club_id` must be added
-for key validation. Officials: Q8.
+`club_id` and the officials list are not in today's `TASO_ALLOWED_FIELDS`; both are added:
+`club_id` for key validation, officials' name + role for the invite suggestion (decided 2026-12-04,
+Q8). The allow-list test proves no official's contact field is read.
 
 **Window:** server keeps fixtures from 60 days back to 240 days ahead (the trial's window);
 tournaments while `current=1`.
@@ -325,6 +377,10 @@ club's state is not `ok`.
   Capacitor shells. Not signed in → sign-in / sign-up with the email prefilled → accept screen
   ("<club> kutsuu sinut joukkueen <team> valmentajaksi") → done. Email mismatch → a plain
   explanation, no detail about the invitation.
+- **The accept screen (and the coach's request screen, 3.3) states plainly before accepting**: the
+  team's data belongs to the club; the club user and the team's other coaches see everything you
+  record for the team; you lose access if you leave or are removed; keep personal notes outside the
+  app. The same text is reachable later from the Seurani card. Wording reviewed with the DPA.
 
 ### 7.3 Fixture list (light, not games)
 - Imported Taso fixtures are **not** games. The Games tab shows a **Tulevat ottelut** list per own
@@ -342,8 +398,9 @@ club's state is not `ok`.
   `taso_match_id`. If the coach's team does not exist yet, it is created on first use and linked
   (`teams.club_team_id`), and the Taso roster is offered for import into it (trial's import rules,
   linking by `players.taso_player_id`).
-- **No duplicates:** the game id is deterministic from the fixture (e.g. `game_taso_<match_id>`), so
-  two devices of the same coach create the same game; if it exists, it opens.
+- **No duplicates:** the game id is deterministic from the fixture and team (e.g.
+  `game_taso_<match_id>`), so two devices, or two co-coaches of the team, create the same
+  team-owned game; if it exists, it opens.
 - **Later changes in Taso:** if the game is untouched (not started, nothing recorded), date / time /
   venue / opponent update silently; otherwise the game shows "Taso: aika muuttunut 18:00 → 18:30"
   with **Päivitä** / **Pidä**. A cancelled fixture marks its game, never deletes it.
@@ -386,6 +443,8 @@ club's state is not `ok`.
   plus this plan's additions: venue lat/lon/city, scores, kit colour, crest).
 - Players are children: names and shirt numbers only. No birth years, positions, statistics.
 - A coach's phone holds only their own teams' data.
+- Officials' names and roles (invite suggestion): read on demand, shown to the club user, never
+  stored or logged.
 
 ### 8.2 Agreements
 - **DPA per club** before any real data of that club is processed: the club is the controller,
@@ -394,6 +453,9 @@ club's state is not `ok`.
   Stockholm: database, Edge Functions, Vault), Cloudflare R2 (EU: encrypted nightly backup, 30-day
   copies), Resend (EU, Ireland: email), Sentry (EU, Germany: error reports without user data),
   Vercel (serves the app) - and the breach duty (8.5).
+- **The DPA states the data ownership of section 2.1**: data created for a club team is the club's
+  data; the club user can see all of it; the club tells its coaches so (and the app says it too,
+  7.2); a coach who leaves loses access.
 - **A company is needed before signing** (roadmap, native plan step 1). No DPA, licence or
   Palloliitto agreement in the owner's private name.
 - **Palloliitto's permission** (section 9): the club's Taso terms apply on top; MatchOps never makes
@@ -412,7 +474,7 @@ club's state is not `ok`.
 
 ### 8.4 Deletion
 - **Coach removed or leaves:** access ends immediately (RLS); device caches of that team purged on
-  next fetch; coach's own games/players: Q1.
+  next fetch; the team-owned data stays with the team (section 2.1).
 - **Club leaves / DPA ends:** key deleted immediately; club tables, audit log after its retention,
   notices and theme deleted within 30 days; written confirmation to the club.
 - **Club user asks "Poista Taso-tiedot":** all fixtures and roster rows of the club deleted at once
@@ -441,7 +503,7 @@ club's state is not `ok`.
    |---|---|
    | **Yes** - a processor under a DPA is not a third party / may act as the club's server | This plan, club by club, from Phase 3 |
    | **Yes, with a separate (probably paid) agreement** | Sign it (company needed); price it into the club licence; then Phase 3 |
-   | **No** | No Taso import. The club layer (club user, invites, team access, theming, Pelikirja codes) can still ship; typing is reduced instead with schedule paste, roster file import, or the Jopox route (route C) |
+   | **No** | No Taso import. **The club layer is still released** (decided 2026-12-04, Q6): club user, invites, team access, team-owned shared data, theming, Pelikirja codes; typing is reduced instead with schedule paste and roster import (file), or later the Jopox route (route C) |
 2. **DPA with the club** (8.2), signed by a MatchOps company.
 3. **A company** exists (Oy; accountant's opinion pending - roadmap native plan).
 
@@ -456,9 +518,9 @@ is the only contact with the real API.
 | Phase | Content | Acceptance criteria | Blocked by |
 |---|---|---|---|
 | **0 - Structure probe** ✓ | Real response structure with the club key, structure only (§14); trial normalisers and allow-list follow it | Done 2026-12-03 | - |
-| **1 - Mock end-to-end** (staging) | Migrations 070+ (tables 4.2, RLS 4.3); `club-sync` with `TASO_MOCK=1` and a fictional club (several teams, league + tournament); Seuran hallinta (teams, key, invites, requests, removal, status, audit, theme); coach fixture list, open-fixture-creates-game, tournament → planner → Luo kaikki pelit; notices + emails; behind flag `club_layer` | RLS test suite green (coach A sees 0 rows of team 2 via direct PostgREST); allow-list test green; staging smoke script covers club tables; all flows in section 3 walked through on a phone and in a desktop browser with mock data; migrations apply from scratch on staging; no real Taso call possible in mock mode; owner review | Nothing (mock data only). Owner go-ahead on this plan. |
-| **2 - Palloliitto permission** | Get the answer; settle volume limits; if needed, a separate agreement | Written answer on file in `taso-torneopal-api.md`; route chosen per the table in section 9 | Palloliitto's reply; a company for any agreement |
-| **3 - Pallopantterit pilot, one team** | Production migrations; Pallopantterit as club (`pilot`), Joni (or whom the club names) as verified club user; key entered by the club user; one team enabled; 1-2 coaches | DPA signed (company ↔ club); Palloliitto permission (phase 2 = yes); the team's fixtures and roster correct against Taso for 4 weeks; zero fields outside the allow-list stored (DB check); coach creates games from fixtures and a tournament day without typing; official-result flag seen once; removal tested on the real team; club user confirms the data list | Phase 1 accepted, phase 2 = yes, company, DPA |
+| **1 - Mock end-to-end** (staging) - **starts now** (decided 2026-12-04) | Migrations 070+ (tables 4.2, team-owned owner columns, RLS 4.3); `club-sync` with `TASO_MOCK=1` and a fictional club (several teams, league + tournament, mock officials); Seuran hallinta (teams, key, invites with officials suggestion, requests, removal, status, audit, theme); team-owned shared data between co-coaches and read access for the club user; coach fixture list, open-fixture-creates-game, tournament → planner → Luo kaikki pelit; privacy text on accept (7.2); notices + emails; behind flag `club_layer` | RLS test suite green (coach A sees 0 rows of team 2 via direct PostgREST; co-coaches of team 1 both read and write its games; club user reads every team's data and writes none of it; a removed coach gets 0 rows); allow-list test green (no officials' contact fields read); staging smoke script covers club tables; all flows in section 3 walked through on a phone and in a desktop browser with mock data; migrations apply from scratch on staging; no real Taso call possible in mock mode; owner review | Nothing: mock data only, does not wait for Jopox or Palloliitto. |
+| **2 - Palloliitto permission** | Get the answer; settle volume limits; if needed, a separate agreement | Written answer on file in `taso-torneopal-api.md`; route chosen per the table in section 9 (a "no" means phases 3-5 run without Taso, not a stop) | Palloliitto's reply; a company for any agreement |
+| **3 - Pallopantterit pilot, one team** | (If Palloliitto said no: the same pilot without the Taso key, fixtures by schedule paste and roster import.) Production migrations; Pallopantterit as club (`pilot`), Joni (or whom the club names) as verified club user; key entered by the club user; one team enabled; 1-2 coaches | DPA signed (company ↔ club); Palloliitto permission (phase 2 = yes); the team's fixtures and roster correct against Taso for 4 weeks; zero fields outside the allow-list stored (DB check); coach creates games from fixtures and a tournament day without typing; official-result flag seen once; removal tested on the real team; club user confirms the data list | Phase 1 accepted, phase 2 = yes, company, DPA |
 | **4 - Club user + several teams** | Pallopantterit enables more teams; self-service invites and requests; daily schedule for real; notices by email | ≥3 teams, ≥5 coaches; each coach sees only their teams (spot-checked in prod by RLS test accounts); a key replace done by the club user; sync failure path seen and recovered; club user runs it without the operator for a month | Phase 3 stable |
 | **5 - More clubs + licence** | Second and further clubs; club licence (rough 500-800 EUR/club/yr); billing by invoice; onboarding material (data list, DPA template) | ≥2 clubs isolated from each other (RLS tests with two clubs); licence terms and DPA template reviewed by a lawyer; hosting on commercial plans (Vercel Hobby is "personal or non-commercial use"; Supabase Pro for backups/limits when revenue covers it) | Phase 4; company; pricing decision |
 
@@ -466,16 +528,16 @@ is the only contact with the real API.
 
 ## 11. Open questions (owner decisions)
 
-| # | Question | Proposal |
+| # | Question | Proposal / decision |
 |---|---|---|
-| Q1 | When a coach loses access (removed, leaves, club leaves): what happens to games and players **in the coach's own account** that came from Taso data? | Coach keeps their own games (their work); players imported from Taso are kept but unlinked (`taso_player_id` cleared). The club may require deletion under its DPA → then they are deleted on request. Needs the club's view in the DPA. |
-| Q2 | Does the club user see fixtures and other coaches' names across the club? Do coaches see co-coaches of their team? | Club user: teams, coaches, status, fixture counts - not player rows. Coach: names of co-coaches of their own teams only. |
-| Q3 | Should co-coaches of one team share game records? | No in this plan (each coach's own games). A later "shared team" plan if pilots ask. |
+| Q1 | When a coach loses access (removed, leaves, club leaves): what happens to the games and players they created for the team? | **Decided 2026-12-04:** data created for a club team belongs to the team (the club), not the coach. A removed or leaving coach loses access to it; it stays with the team, its other coaches and the club user (section 2.1). |
+| Q2 | Does the club user see fixtures and other coaches' names across the club? Do coaches see co-coaches of their team? | **Decided 2026-12-04:** the club user can see **everything** of every team (all Taso data and all team-owned data, not only summaries). Coaches see all data of their own teams and the names of their co-coaches. No private coach notes inside club teams. |
+| Q3 | Should co-coaches of one team share game records? | **Decided 2026-12-04:** yes. Co-coaches of a team share all its data (games, plans, lineups, events, match reports, notes). |
 | Q4 | Phone window for fixtures | 14 days back, 60 days ahead (owner: "~2 months + recent past"); tournaments while current. |
-| Q5 | Does the 2026-12-01 gate "wait for the Jopox talks" still hold for Phase 1? | Phase 1 is mock-only and independent of Jopox; proceed. |
-| Q6 | If Palloliitto says no: ship the club layer without Taso? | Yes, if a pilot club wants theming + team access + Pelikirja codes; otherwise pause. |
+| Q5 | Does the 2026-12-01 gate "wait for the Jopox talks" still hold for Phase 1? | **Decided 2026-12-04:** no. Phase 1 (club user, invitations, team rights, Taso import with fictional/mock data on staging) starts now and does not wait for Jopox. |
+| Q6 | If Palloliitto says no: ship the club layer without Taso? | **Decided 2026-12-04:** yes, the club layer is still released without Taso; typing is reduced with schedule paste and roster import. |
 | Q7 | Retention values (8.3) | As proposed; confirmed in the DPA template. |
-| Q8 | Taso officials list as an invite suggestion: read names + roles (outside today's allow-list, adults' personal data) or not? | Not in Phase 1-3; the club user types emails. Revisit with the DPA in Phase 4. |
+| Q8 | Taso officials list as an invite suggestion: read names + roles (outside today's allow-list, adults' personal data) or not? | **Decided 2026-12-04:** yes. Read names and roles only (no emails, no phones) to suggest coaches to invite; the club user always confirms; nothing stored beyond the suggestion. Mock officials in Phase 1; real ones once Taso is connected. |
 | Q9 | Who may see the club's audit log: only the club user, or the club's board on request? | Club user in the app; anything more by request to the operator. |
 | Q10 | One club user per club, or a deputy? | One, plus an optional deputy (same role) so the club is not locked out when one person leaves. |
 
@@ -485,7 +547,9 @@ is the only contact with the real API.
 
 | Risk | Effect | Mitigation |
 |---|---|---|
-| Palloliitto says no, or charges | No Taso import, or a cost per club | Core does not depend on Taso; club layer has value without it (Q6); price the agreement into the licence |
+| Palloliitto says no, or charges | No Taso import, or a cost per club | Core does not depend on Taso; the club layer ships without it (Q6, decided); price the agreement into the licence |
+| Coaches surprised that the club sees everything | Trust, complaints | Said plainly on the accept screen and in the Seura tab (7.2) and in the DPA (8.2); no private notes inside club teams |
+| Co-coaches edit the same record | Lost edits | Version check on games (030), newer-edit-wins elsewhere (059); conflict copy designed in Phase 1 |
 | Palloliitto stops or limits the API (allowed by §13) | Fixtures stop updating | Last data kept and marked stale; coaches can still create games by hand; volume kept low |
 | Taso changes field names or envelope | Sync breaks or silently empties | Normalisers return null on bad shape; a run that reads zero rows where there were many is flagged, not applied (no mass `removed_at`); mock fixtures updated from a new structure probe |
 | Key leak | Children's data exposed; EUR 10,000 penalty risk for the club | Vault, no logs, no client path; audit log; breach procedure 8.5; key replace in one step |
