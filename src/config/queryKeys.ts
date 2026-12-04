@@ -25,6 +25,8 @@ export const queryKeys = {
   // Playbook themes of one game (flagged feature; key + userId + gameId)
   gameThemes: ['gameThemes'] as const,
 
+  // Training planner: the coach's own drills (flagged feature; key + userId)
+  drills: ['drills'] as const,
   // Club layer (flagged, cloud-only; key + userId [+ clubId])
   clubAccess: ['clubAccess'] as const,
   clubCoaches: ['clubCoaches'] as const,

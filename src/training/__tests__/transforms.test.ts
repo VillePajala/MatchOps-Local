@@ -20,6 +20,9 @@ const USER = 'user_1';
 /** What the database hands back for an insert (defaults filled, edited_at stamped). */
 const asDrillRow = (insert: ReturnType<typeof drillToDb>): DrillRow => ({
   age_groups: null,
+  player_count_min: null,
+  player_count_max: null,
+  focus_tags: [],
   category: 'other',
   coaching_points: [],
   description: null,
@@ -57,6 +60,22 @@ describe('drill transforms', () => {
   it('round-trips a drill without loss', () => {
     const original = drill({ ageGroups: ['U9', 'U10'], isFavorite: true, gameType: 'futsal' });
     expect(drillFromDb(asDrillRow(drillToDb(original, USER)))).toEqual(original);
+  });
+
+  /** Migration 073. */
+  it('round-trips the player count and focus tags; none = NULL / [] and absent on read', () => {
+    const original = drill({ playersMin: 4, playersMax: 8, focusTags: ['passing', 'Kolmiot'] });
+    const row = drillToDb(original, USER);
+    expect(row).toMatchObject({ player_count_min: 4, player_count_max: 8, focus_tags: ['passing', 'Kolmiot'] });
+    expect(drillFromDb(asDrillRow(row))).toEqual(original);
+
+    const open = drill({ playersMin: 6 });
+    const openRow = drillToDb(open, USER);
+    expect(openRow).toMatchObject({ player_count_min: 6, player_count_max: null, focus_tags: [] });
+    const back = drillFromDb(asDrillRow(openRow));
+    expect(back).toEqual(open);
+    expect(back).not.toHaveProperty('playersMax');
+    expect(back).not.toHaveProperty('focusTags');
   });
 
   it('writes the user id, an empty description as NULL and keeps false / 0', () => {

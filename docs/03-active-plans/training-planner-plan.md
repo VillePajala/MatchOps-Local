@@ -5,7 +5,14 @@
 (PR 1, foundation, branch `feat/training-p1-foundation`):** the data model (`src/training/`),
 `TrainingStore` on all three DataStores with sync (entities `drill` / `trainingSession`, newer edit
 wins), flag-gated cloud hydration, migration **071** (`drills`, `training_sessions`, `clear_all_user_data` extended to both; applied
-to staging only, 2026-12-04), the `training` account flag and the fifth tab with an empty state. **Still open from
+to staging only, 2026-12-04), the `training` account flag and the fifth tab with an empty state. **PR 2 (drill library, branch
+`feat/training-p2-drill-library`):** the coach's own drills (list, search, type / favourite filter,
+create / edit / duplicate / delete) and the select-and-place diagram editor (players A / B, cones,
+small goals, balls, pass / run / dribble arrows; half / full / grid area; undo, clear), drawn with
+the Pelikirja board's canvas and arrows (`src/training/DrillDiagramBoard.tsx`). Owner 2026-12-04:
+drills also get a **player count (min-max)** and **focus tags** (a fixed list + the coach's own),
+both library filters; migration **073** (additive columns on `drills`, staging only). Zones, labels,
+age-group filter (starter drills, part 5) not in the editor yet. **Still open from
 section 4.2 before the flag goes to pilot coaches:** full
 backup / restore, local <-> cloud migration services, the deletion pass, player / personnel cascades.
 **Decision (owner, 2026-12-03):** the training planner is **part of MatchOps** - one app for the
@@ -89,7 +96,10 @@ adjusted - no tab is folded into another.
   game / rondo / set piece / goalkeeping / cool-down / other), `durationMinutes`, `description`,
   `coachingPoints: string[]`, `equipment: {type, quantity, color?}[]`, `diagram: DrillDiagram | null`,
   `gameType` (soccer/futsal), `isFavorite`, `source` (`own` / `starter` / `club:<bankId>`),
-  `ageGroups?: string[]` (set on starter drills, used as a filter), `createdAt`, `updatedAt`.
+  `ageGroups?: string[]` (set on starter drills, used as a filter), `playersMin?` / `playersMax?`
+  (1-99, either end open) and `focusTags?: string[]` (fixed ids warmup / passing / dribbling /
+  shooting / defending / attacking / transitions / goalkeeping / small_sided / physical, plus the
+  coach's own tags; owner 2026-12-04, migration 073), `createdAt`, `updatedAt`.
 - **Starter drills** (MVP, Q5): ~15-25 of our own basic drills, tagged by age group, each approved by
   the owner before it ships; no club or Palloliitto material. Shipped with the app (our own content),
   read-only; "Kopioi omaksi" makes an editable own copy. They are not stored per user and need no

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { SOCCER_FIELD_CONFIG } from '@/config/fieldConfigs';
+import type { FieldConfig } from '@/types/fieldConfig';
 import { drawFieldBackground, drawFieldMarkings } from '@/utils/fieldDrawing';
 import { DISC_RADIUS_RATIO, OPP_DISC_SCALE, PITCH_LENGTH, PITCH_WIDTH, type ArrowKind, type ConceptPlayer, type Point } from './types';
 import type { ResolvedArrow, ResolvedStep, ResolvedZone } from './resolveStep';
@@ -63,7 +64,7 @@ interface PlaybookPitchProps {
   focus?: boolean;
 }
 
-const ARROW_STYLE: Record<ArrowKind, { color: string; width: number; dash?: string }> = {
+export const ARROW_STYLE: Record<ArrowKind, { color: string; width: number; dash?: string }> = {
   pass: { color: '#ffffff', width: 1 },
   long: { color: '#ffffff', width: 1 },
   shot: { color: '#ffffff', width: 1.7 },
@@ -72,8 +73,28 @@ const ARROW_STYLE: Record<ArrowKind, { color: string; width: number; dash?: stri
   press: { color: PRESS_RED, width: 0.9, dash: '1.1 1.1' },
 };
 
-function GrassCanvas({ width, height }: { width: number; height: number }) {
+/**
+ * The match view's grass and lines on a canvas. Shared with the training
+ * planner's drill diagrams (src/training/DrillDiagramBoard.tsx): `config`
+ * picks soccer or futsal, `markings: false` paints plain grass, and
+ * `offsetY` / `fullHeight` paint only the top of a longer pitch (a half).
+ */
+export function GrassCanvas({
+  width,
+  height,
+  config = SOCCER_FIELD_CONFIG,
+  markings = true,
+  fullHeight,
+}: {
+  width: number;
+  height: number;
+  config?: FieldConfig;
+  markings?: boolean;
+  /** Paint a pitch this tall and show its top `height` pixels. Default = height. */
+  fullHeight?: number;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const paintH = fullHeight ?? height;
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas || width <= 0 || height <= 0) return;
@@ -83,9 +104,9 @@ function GrassCanvas({ width, height }: { width: number; height: number }) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawFieldBackground(ctx, width, height, SOCCER_FIELD_CONFIG);
-    drawFieldMarkings(ctx, width, height, SOCCER_FIELD_CONFIG);
-  }, [width, height]);
+    drawFieldBackground(ctx, width, paintH, config);
+    if (markings) drawFieldMarkings(ctx, width, paintH, config);
+  }, [width, height, paintH, config, markings]);
   return (
     <canvas
       ref={ref}
@@ -96,7 +117,7 @@ function GrassCanvas({ width, height }: { width: number; height: number }) {
 }
 
 /** The path of an arrow in pixels, and the direction it arrives in (for the head). */
-function arrowGeometry(a: ResolvedArrow, px: (p: Point) => Point, unit: number, shorten: number) {
+export function arrowGeometry(a: ResolvedArrow, px: (p: Point) => Point, unit: number, shorten: number) {
   const [x1, y1] = px(a.from);
   const [x2raw, y2raw] = px(a.to);
   const len = Math.hypot(x2raw - x1, y2raw - y1) || 1;
@@ -166,7 +187,7 @@ function arrowGeometry(a: ResolvedArrow, px: (p: Point) => Point, unit: number, 
   };
 }
 
-function headPath(end: Point, dir: Point, size: number): string {
+export function headPath(end: Point, dir: Point, size: number): string {
   const [ex, ey] = end;
   const [dx, dy] = dir;
   const bx = ex - dx * size;

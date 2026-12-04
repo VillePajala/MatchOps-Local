@@ -160,10 +160,13 @@ export type Database = {
           duration_minutes: number
           edited_at: string | null
           equipment: Json
+          focus_tags: string[]
           game_type: string
           id: string
           is_favorite: boolean
           name: string
+          player_count_max: number | null
+          player_count_min: number | null
           source: string
           updated_at: string
           user_id: string
@@ -178,10 +181,13 @@ export type Database = {
           duration_minutes?: number
           edited_at?: string | null
           equipment?: Json
+          focus_tags?: string[]
           game_type?: string
           id: string
           is_favorite?: boolean
           name: string
+          player_count_max?: number | null
+          player_count_min?: number | null
           source?: string
           updated_at?: string
           user_id: string
@@ -196,10 +202,13 @@ export type Database = {
           duration_minutes?: number
           edited_at?: string | null
           equipment?: Json
+          focus_tags?: string[]
           game_type?: string
           id?: string
           is_favorite?: boolean
           name?: string
+          player_count_max?: number | null
+          player_count_min?: number | null
           source?: string
           updated_at?: string
           user_id?: string
