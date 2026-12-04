@@ -212,8 +212,10 @@ users, and work in a desktop browser (app.match-ops.com) as well as on the phone
 - Operator sets `clubs.status = 'suspended'`. The club stays
   visible to its **club user(s) read-only**: they see the club, its teams and access rows with a
   "club paused" notice, and no club-user action is offered (every club-user
-  write RPC requires `pilot`/`active`). Coaches see nothing of the club while it is suspended
-  (as implemented in 070; Q12 in section 11).
+  write RPC requires `pilot`/`active`). Its **coaches keep read-only access** to their club
+  teams' data (games, plans, players): nothing can be added or changed in a club team until the
+  club is active again; their personal teams work normally (Q12). 070 implements this with read
+  helpers that allow `suspended` and a write check `club_team_can_write` (`pilot`/`active` only).
 - Setting the status back to `active` restores everything; nothing is deleted while suspended.
 
 ---
@@ -602,7 +604,7 @@ is the only contact with the real API.
 | Q9 | Who may see the club's audit log: only the club user, or the club's board on request? | Club user in the app; anything more by request to the operator. |
 | Q10 | One club user per club, or a deputy? | One, plus an optional deputy (same role) so the club is not locked out when one person leaves. |
 | Q11 | What happens to existing users, and to a joining coach's own history? | **Decided 2026-12-04:** personal users see no change (additive schema only). A joining coach's data moves only when the coach links an own team and chooses to; moving history is a one-way transfer to the club, warned and summarised before confirming (section 2.2). |
-| Q12 | Suspended club (3.8): do its coaches keep access to their teams' data, or lose it until the club is active again? | **Open.** 070 hides a suspended club from its coaches (only the club user keeps read-only access, decided 2026-12-04). |
+| Q12 | Suspended club (3.8): do its coaches keep access to their teams' data, or lose it until the club is active again? | **Decided 2026-12-04:** coaches keep **read-only** access to their club teams' data (games, plans, players); no adding or changing club-team data until the club is active again; personal teams work normally. |
 
 ---
 
