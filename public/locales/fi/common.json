@@ -1207,7 +1207,7 @@
     "welcomeScreen": "Tervetuloa",
     "homeTabs": "Kotinäkymän osiot",
     "tabGames": "Pelit",
-    "tabTraining": "Harjoitukset",
+    "tabTraining": "Treenit",
     "tabTeam": "Seura",
     "tabSeasons": "Kilpailut",
     "tabStats": "Tilastot",
@@ -4496,7 +4496,7 @@
     "move": "Siirrä pilveen"
   },
   "training": {
-    "drillsRowSub": "Omat harjoitteet kuvineen",
+    "drillsRowSub": "Omat harjoitteet ja MatchOps-perusharjoitteet",
     "category": {
       "warmup": "Lämmittely",
       "technical": "Tekniikka",
@@ -4576,7 +4576,9 @@
       "playersFilter": "Pelaajamäärä",
       "playersAny": "Pelaajia: kaikki",
       "playersN": "{{n}} pelaajaa",
-      "playersShort": "{{range}} pel."
+      "playersShort": "{{range}} pel.",
+      "ownTitle": "Omat harjoitteet",
+      "show": "Näytä"
     },
     "diagram": {
       "area": "Alue",
@@ -4656,8 +4658,8 @@
       "moveToGroup": "Siirrä {{name}} ryhmään {{group}}",
       "moveUp": "Siirrä ylös: {{name}}",
       "newTitle": "Uusi harjoitus",
-      "noBlocks": "Lisää osiot järjestyksessä: harjoite kirjastosta, vapaa osio tai pisteet.",
-      "noDrills": "Harjoitekirjastosi on tyhjä. Lisää harjoitteita kohdassa Harjoitukset > Harjoitteet tai käytä vapaata osiota.",
+      "noBlocks": "Lisää osiot järjestyksessä: harjoite, vapaa osio, pisteet tai lämmittely.",
+      "noDrills": "Harjoitekirjastosi on tyhjä. Lisää harjoitteita kohdassa Treenit > Harjoitteet tai käytä vapaata osiota.",
       "noPlayers": "Joukkueessa ei ole vielä pelaajia. Kierto näytetään ryhmittäin.",
       "noTeam": "Ei joukkuetta",
       "pickDrill": "Harjoite",
@@ -4690,7 +4692,9 @@
       "total": "Osiot / suunniteltu",
       "totalOfPlanned": "{{total}} / {{planned}} min",
       "untitledBlock": "Nimetön osio",
-      "warmup": "Lämmittely"
+      "warmup": "Lämmittely",
+      "addWarmup": "Lämmittely",
+      "warmupEmpty": "Lämmittelysuunnitelma on tyhjä."
     },
     "sessions": {
       "emptyBody": "Suunnittele harjoitus: osiot järjestyksessä, harjoitteista tai vapaina osioina, ja pisteet ryhmäkierrolla.",
@@ -4702,7 +4706,7 @@
       "show": "Näytä",
       "showAllPast": "Näytä kaikki ({{n}})",
       "summary": "{{blocks}} osiota · {{minutes}} min",
-      "title": "Harjoitukset",
+      "title": "Treenit",
       "untitled": "Harjoitus",
       "upcoming": "Tulevat",
       "attendanceLabel": "{{here}}/{{total}} paikalla"
@@ -4735,6 +4739,37 @@
         "absent": "Poissa"
       },
       "vibrate": "Värinä pistevaihdoissa ja osion lopussa"
+    },
+    "warmupRow": "Lämmittely",
+    "warmupRowSub": "Ennen peliä ja osiona harjoituksissa",
+    "starter": {
+      "title": "MatchOps-perusharjoitteet",
+      "tab": "Perusharjoitteet",
+      "intro": "Perusharjoitteita ikäryhmittäin, kirjoitettu MatchOpsiin. Vain luettavissa: kopioi omaksi, niin voit muokata.",
+      "ageGroup": "{{range}} v",
+      "ageFilter": "Ikäryhmä",
+      "open": "Avaa: {{name}}",
+      "copy": "Kopioi omaksi",
+      "copyShort": "Kopioi omaksi",
+      "copyOf": "Kopioi omaksi: {{name}}",
+      "copied": "Kopioitu omiin harjoitteisiin.",
+      "readOnlyHint": "Vain luettavissa. Kopioi omaksi, niin voit muokata.",
+      "browse": "Selaa perusharjoitteita",
+      "coachingPoints": "Valmennusvinkit",
+      "equipment": "Välineet"
+    },
+    "week": {
+      "title": "Tällä viikolla",
+      "training": "Harjoitus",
+      "game": "Peli",
+      "noTraining": "Ei suunniteltua harjoitusta",
+      "noGame": "Ei tulevaa peliä",
+      "plan": "Suunnittele",
+      "vs": "vs {{opponent}}",
+      "today": "Tänään",
+      "tomorrow": "Huomenna",
+      "nextTraining": "Seuraava harjoitus",
+      "upNext": "Seuraavaksi"
     }
   },
   "clubAdmin": {

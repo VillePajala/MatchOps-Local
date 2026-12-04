@@ -65,7 +65,8 @@ export interface PracticeCardProps {
   session: TrainingSession;
   /** Save a change made on the card (attendance, groups). Resolves false when it failed. */
   onChange: (session: TrainingSession) => Promise<boolean>;
-  onEdit: () => void;
+  /** Opens the session editor. Absent in the basic layout (light version: no session builder). */
+  onEdit?: () => void;
   onClose: () => void;
   /** False while another surface (the session editor) is on top. */
   active?: boolean;
@@ -291,15 +292,17 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
                   .join(' · ')}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onEdit}
-              aria-label={t('training.card.edit', 'Edit session')}
-              className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-              data-testid="card-edit"
-            >
-              <HiOutlinePencilSquare className="h-6 w-6" aria-hidden="true" />
-            </button>
+            {onEdit && (
+              <button
+                type="button"
+                onClick={onEdit}
+                aria-label={t('training.card.edit', 'Edit session')}
+                className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                data-testid="card-edit"
+              >
+                <HiOutlinePencilSquare className="h-6 w-6" aria-hidden="true" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void requestClose()}
@@ -573,12 +576,12 @@ function CardBlock({ t, entry, index, current, done, round, gameType, sessionSta
       )}
 
       {block.type === 'warmup' && block.sections.length > 0 && (
-        <ul className="flex flex-col gap-1">
+        <ul className="flex flex-col gap-2" data-testid="card-warmup-sections">
           {block.sections.map((s, i) => (
             <li key={i} className="text-[15px] leading-snug text-ink">
-              {s.title && <span className="font-semibold text-white">{s.title}</span>}
-              {s.title && s.content ? ' – ' : ''}
-              {s.content && <span className="text-ink-2">{s.content}</span>}
+              {s.title && <span className="block font-semibold text-white">{s.title}</span>}
+              {/* The warm-up plan's text keeps its lines ("• ..." bullets). */}
+              {s.content && <span className="block whitespace-pre-line text-ink-2">{s.content}</span>}
             </li>
           ))}
         </ul>

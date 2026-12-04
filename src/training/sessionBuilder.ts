@@ -20,6 +20,7 @@ import {
   type StationsBlock,
   type TrainingBlock,
   type TrainingSession,
+  type WarmupBlock,
 } from './types';
 
 /** The minutes a new free block and a new station rotation start with. */
@@ -245,4 +246,68 @@ export function splitSessions(
     upcoming: mine.filter((s) => s.date >= today).sort(byTime),
     past: mine.filter((s) => s.date < today).sort((a, b) => byTime(b, a)),
   };
+}
+
+// ---------------------------------------------------------------------------
+// The warm-up block and the next session
+// ---------------------------------------------------------------------------
+
+/** The minutes a new warm-up block starts with (the coach changes it in the block). */
+export const DEFAULT_WARMUP_MINUTES = 15;
+
+/**
+ * A warm-up block from the coach's warm-up plan (plan Q4): a snapshot copy of
+ * its sections, so a later edit of the plan never changes a saved session.
+ * Empty sections are left out; titles and texts are capped like stored ones.
+ */
+export function warmupBlockFromPlan(
+  sections: readonly { title: string; content: string }[],
+  minutes: number = DEFAULT_WARMUP_MINUTES,
+): WarmupBlock {
+  return {
+    id: newTrainingId('blk'),
+    type: 'warmup',
+    phase: 'warmup',
+    minutes: Math.min(TRAINING_LIMITS.MINUTES_MAX, Math.max(0, Math.round(minutes))),
+    sections: sections
+      .map((s) => ({
+        title: (s.title ?? '').trim().slice(0, TRAINING_LIMITS.NAME_MAX),
+        content: (s.content ?? '').trim().slice(0, TRAINING_LIMITS.TEXT_MAX),
+      }))
+      .filter((s) => s.title || s.content)
+      .slice(0, TRAINING_LIMITS.LIST_MAX),
+  };
+}
+
+/** HH:MM -> minutes from midnight, or null. */
+const startMinute = (time: string): number | null => {
+  const m = /^(\d{2}):(\d{2})$/.exec(time);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+
+/**
+ * The next training session (the "Tällä viikolla" strip and the basic Home):
+ * the soonest one today or later, of one team when given, never a cancelled
+ * one. A session today stays "next" until its planned end (start + length),
+ * so the coach can open its card during the session; one without a time
+ * stays for the whole day.
+ */
+export function nextTrainingSession(
+  sessions: readonly TrainingSession[],
+  now: Date = new Date(),
+  teamId?: string | null,
+): TrainingSession | null {
+  const today = localDate(now);
+  const nowMinute = now.getHours() * 60 + now.getMinutes();
+  const { upcoming } = splitSessions(sessions, today, teamId);
+  return (
+    upcoming.find((s) => {
+      if (s.status === 'cancelled') return false;
+      if (s.date !== today) return true;
+      const start = startMinute(s.startTime);
+      if (start === null) return true;
+      const length = s.durationMinutes ?? blocksTotalMinutes(s.blocks);
+      return nowMinute < start + Math.max(length, 1);
+    }) ?? null
+  );
 }

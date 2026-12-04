@@ -1,7 +1,7 @@
 # Warm-up Plan
 
 **Status**: ✅ Implemented
-**Last Updated**: January 5, 2026
+**Last Updated**: December 4, 2026
 
 ## Overview
 
@@ -70,6 +70,15 @@ Fully internationalized (EN/FI):
 - Default section titles and content
 - UI labels and instructions
 - Action buttons
+
+## In training sessions (training flag)
+
+With the `training` account flag the same plan is also a **block** in a training session
+(Harjoitukset > session editor > "Lämmittely"): the block stores a copy of the plan's sections
+(`warmupBlockFromPlan` in `src/training/sessionBuilder.ts`), so editing the plan later never changes
+a saved session. The Harjoitukset tab has a "Lämmittely" row that opens this same modal. Without the
+flag nothing changes: the plan opens from Seura > Valmennus and the match menu as before.
+See `docs/03-active-plans/training-planner-plan.md`, part 5.
 
 ## Backup Support
 

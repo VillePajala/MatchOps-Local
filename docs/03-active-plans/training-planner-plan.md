@@ -12,7 +12,7 @@ small goals, balls, pass / run / dribble arrows; half / full / grid area; undo, 
 the Pelikirja board's canvas and arrows (`src/training/DrillDiagramBoard.tsx`). Owner 2026-12-04:
 drills also get a **player count (min-max)** and **focus tags** (a fixed list + the coach's own),
 both library filters; migration **073** (additive columns on `drills`, staging only). Zones, labels,
-age-group filter (starter drills, part 5) not in the editor yet. **PR 3 (session builder, branch
+age-group filter (starter drills only, part 5). **PR 3 (session builder, branch
 `feat/training-p3-session-builder`):** the Harjoitukset tab lists the selected team's sessions
 (upcoming / past) and "Uusi harjoitus" opens the session editor: team, date, time, place (the
 venue book), theme, planned length; blocks in order - a library drill (a copy), a free block or a
@@ -43,7 +43,29 @@ Poissa: the data model keeps `late` (hidden from the UI) and still reads `excuse
 never writes either - a stored `late` shows and counts as Paikalla (they came), `excused` as Poissa;
 (4) a short vibration at each rotation and block end, with an on/off toggle (default on). Attendance is in `training_sessions.attendance`,
 so `clear_all_user_data` (071) and account deletion (FK cascade) remove it. The card's code is
-fetched when the Training tab opens so it opens offline. The warm-up block comes in a later part.
+fetched when the Training tab opens so it opens offline. **Part 5 (warm-up block, starter drills,
+"Tällä viikolla", light version; branch `feat/training-p5-warmup-starters`, behind `training`, no
+migration):** (1) the session editor's "Lämmittely" adds the coach's warm-up plan as a block - a
+snapshot copy of its sections (`warmupBlockFromPlan`), minutes set in the block (default 15); the
+Harjoitukset tab gets a "Lämmittely" row that opens the same plan as Seura > Valmennus and the match
+menu (one plan, edited in one place; nothing changes for coaches without the flag and no stored plan
+is touched). (2) **MatchOps-perusharjoitteet**: 22 own starter drills for ages 6-8 / 9-11 / 12-14
+(`src/training/starterDrills.ts`, fi + en side by side, a diagram each), shipped with the app and
+not stored per user; the drill library has an "Omat harjoitteet | Perusharjoitteet" switch, an
+age-group filter and a read-only view whose "Kopioi omaksi" saves an own copy and opens it; the
+session's drill picker lists them after the coach's own. **Each drill still needs the owner's
+approval before the flag reaches pilot coaches** (review list from the same file). (3) The Pelit tab
+starts with a "Tällä viikolla" strip: the next training (a tap opens its Practice Card, Edit
+included) and the next game (a tap opens the game); with no session planned the tile opens
+Harjoitukset. (4) Basic layout: the next training as one row on Home that opens its Practice Card
+(attendance included, no Edit).
+**Owner decisions 2026-12-05 (PR #1154):** (1) the 22 starter drills are **approved as written**
+(review list `perusharjoitteet-tarkistettavaksi.md`); (2) the strip always shows the next training and
+the next game with their dates; its heading reads **"Tällä viikolla"** only when both fall in the
+current (Monday-Sunday) week, otherwise **"Seuraavaksi"** (en "This week" / "Up next"); (3) the
+warm-up block's default length stays **15 min**; (4) the Finnish tab label is **"Treenit"** (was
+"Harjoitukset"; English stays "Training"), used wherever the tab / section is named (the tab, the
+panel heading, the "Treenit > Harjoitteet" path); a single session is still "harjoitus".
 **Still open from
 section 4.2 before the flag goes to pilot coaches:** full
 backup / restore, local <-> cloud migration services, the deletion pass, player / personnel cascades.

@@ -37,7 +37,7 @@ export function newDrill(gameType: GameType = 'soccer', now: string = new Date()
 
 /**
  * An own copy of a drill under a new id: "<name> (copy)", not a favourite,
- * never a starter drill (a starter copy is how "Kopioi omaksi" will work too).
+ * never a starter drill (copyStarterDrill builds on it).
  */
 export function duplicateDrill(drill: Drill, copySuffix: string, now: string = new Date().toISOString()): Drill {
   const suffix = ` ${copySuffix}`;
@@ -55,6 +55,15 @@ export function duplicateDrill(drill: Drill, copySuffix: string, now: string = n
     createdAt: now,
     updatedAt: now,
   };
+}
+
+/**
+ * "Kopioi omaksi": an editable own copy of a starter drill under a new id,
+ * with the same name (the coach's library does not hold the original). The
+ * age groups stay, as a note of who the drill was written for.
+ */
+export function copyStarterDrill(drill: Drill, now: string = new Date().toISOString()): Drill {
+  return { ...duplicateDrill(drill, '', now), name: drill.name.slice(0, TRAINING_LIMITS.NAME_MAX) };
 }
 
 const structuredCloneDiagram = (d: NonNullable<Drill['diagram']>): NonNullable<Drill['diagram']> => ({
