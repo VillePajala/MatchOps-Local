@@ -1572,6 +1572,10 @@ export type Database = {
     }
     Functions: {
       clear_all_user_data: { Args: never; Returns: undefined }
+      get_club_coaches: {
+        Args: { p_club_id: string }
+        Returns: { user_id: string; email: string }[]
+      }
       save_playtime_plan: {
         Args: {
           p_id: string

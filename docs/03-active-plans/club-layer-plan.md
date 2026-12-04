@@ -7,6 +7,13 @@ single-coach read trial it replaces (PR #1134, staging only, not merged). **Live
 blocked** by Palloliitto's answer to the processor question and by a data processing agreement (DPA)
 with each club (section 9). If Palloliitto says no, the club layer is still released, without Taso.
 
+**Phase 1 progress (staging only, behind the `club_layer` flag):** part 1, the foundation (070:
+clubs, club users, club teams, team access; PR #1145). Part 2, the club user's **Seuran hallinta**
+view, read-only (club name, Taso connection placeholder, teams with their coaches, empty pending
+area; 072 `get_club_coaches()` for the coaches' sign-in emails; fictional test club
+`scripts/seed-club-layer-staging.sh`). Next: part 3, the write flows (invitations, requests,
+removal, enable team) and the pending list.
+
 **Sources this plan builds on (read them for detail; they are not repeated here):**
 - [`taso-torneopal-api.md`](../10-analysis/taso-torneopal-api.md): §2 the REST API, §9 access
   control in Taso, §11 Palloliitto's answer (no writing, now or expected), §12 the data map, §13 the

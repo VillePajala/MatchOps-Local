@@ -25,7 +25,8 @@
 #      a client; a removed coach and a club that left give 0 rows; a suspended club
 #      stays readable (read-only) to its club user and coaches, and no team can be
 #      linked to it;
-#      clear_all_user_data keeps team access.
+#      clear_all_user_data keeps team access. 072: get_club_coaches gives the
+#      coaches' emails to the club's club user only (also while suspended).
 #  11. training planner (071): drills / training_sessions own rows only, another user
 #      reads and changes nothing, anon is refused, sync_write_check covers both tables,
 #      clear_all_user_data deletes both.
@@ -279,6 +280,21 @@ else
   rest PATCH "clubs?id=eq.$CLUB" "$JWT_AD" '{"status":"active"}' >/dev/null
   expect "club user cannot change or delete anything directly" "$(sql "select (select name || '/' || enabled from public.club_teams where id='$T1') || '/' || (select count(*) from public.team_access where club_team_id='$T2') || '/' || (select status from public.clubs where id='$CLUB') as r" | jq -r '.[0].r')" "T1/true/2/pilot"
 
+  # 072: the coaches' sign-in emails, for the club's club user only.
+  HAS_072=$(sql "select to_regprocedure('public.get_club_coaches(uuid)') is not null as t" | jq -r '.[0].t')
+  coaches_of() { rest POST rpc/get_club_coaches "$1" "{\"p_club_id\":\"$2\"}" | cut -d' ' -f2-; }
+  if [ "$HAS_072" = "true" ]; then
+    expect "club user gets its club's 3 coaches (072)" "$(coaches_of "$JWT_AD" "$CLUB" | jq -r 'if type == "array" then map(.user_id) | sort | join(",") else "error" end')" "$(sorted "$UID_CA" "$UID_CB" "$UID_CC")"
+    expect "... each with the sign-in email" "$(coaches_of "$JWT_AD" "$CLUB" | jq -r 'map(.email | test("^smoke-[0-9a-f-]+@example\\.com$")) | all')" "true"
+    expect "a coach gets no coach emails (072)" "$(coaches_of "$JWT_CA" "$CLUB")" "[]"
+    expect "an outsider gets no coach emails (072)" "$(coaches_of "$JWT_OU" "$CLUB")" "[]"
+    expect "the club user gets nothing of another club (072)" "$(coaches_of "$JWT_AD" "$CLUBX")" "[]"
+    code=$(rest POST rpc/get_club_coaches "$ANON" "{\"p_club_id\":\"$CLUB\"}" | cut -d' ' -f1)
+    case "$code" in 401|403|404) ok "anon cannot call get_club_coaches ($code)";; *) bad "anon cannot call get_club_coaches" "$code";; esac
+  else
+    echo "  skip migration 072 is not applied to staging"
+  fi
+
   expect "personal team without a club link still inserts" "$(rest POST teams "$JWT_CA" "{\"id\":\"smoke_tp\",\"user_id\":\"$UID_CA\",\"name\":\"Own\"}" | cut -d' ' -f1)" "201"
   code=$(rest POST teams "$JWT_CA" "{\"id\":\"smoke_t2\",\"user_id\":\"$UID_CA\",\"name\":\"Not mine\",\"club_team_id\":\"$T2\"}" | cut -d' ' -f1)
   case "$code" in 401|403) ok "coach A cannot link a team to team 2 ($code)";; *) bad "coach A cannot link a team to team 2" "$code";; esac
@@ -298,6 +314,7 @@ else
   sql "update public.clubs set status='suspended' where id='$CLUB'" >/dev/null
   expect "a suspended club stays readable to its coach" "$(ids_of "club_teams?select=id" "$JWT_CC")/$(rest GET "clubs?select=status" "$JWT_CC" | cut -d' ' -f2- | jq -r 'map(.status) | join(",")')/$(rest GET "team_access?select=user_id" "$JWT_CC" | cut -d' ' -f2- | jq -r 'length')" "$(sorted "$T1" "$T2")/suspended/2"
   expect "coach of a suspended club still cannot read the club users" "$(rest GET "club_members?select=user_id" "$JWT_CC" | cut -d' ' -f2-)" "[]"
+  [ "$HAS_072" = "true" ] && expect "club user of a suspended club still gets the coaches (072)" "$(coaches_of "$JWT_AD" "$CLUB" | jq -r 'length')" "2"
   code=$(rest POST teams "$JWT_CC" "{\"id\":\"smoke_tc\",\"user_id\":\"$UID_CC\",\"name\":\"Paused\",\"club_team_id\":\"$T1\"}" | cut -d' ' -f1)
   case "$code" in 401|403) ok "no team can be linked to a suspended club's team ($code)";; *) bad "no team can be linked to a suspended club's team" "$code";; esac
   expect "a personal team still works for the coach of a suspended club" "$(rest POST teams "$JWT_CC" "{\"id\":\"smoke_tcp\",\"user_id\":\"$UID_CC\",\"name\":\"Own\"}" | cut -d' ' -f1)" "201"

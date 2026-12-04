@@ -1,6 +1,7 @@
 import type { Database, Json } from '@/types/supabase';
 import type {
   Club,
+  ClubCoach,
   ClubMember,
   ClubStatus,
   ClubTeam,
@@ -86,6 +87,13 @@ export function toTeamAccess(row: TeamAccessRow): TeamAccess | null {
     source: row.source,
     grantedAt: row.granted_at,
   };
+}
+
+/** get_club_coaches row (072) -> ClubCoach; a row without a usable email is dropped. */
+export function toClubCoach(row: { user_id: string; email: string | null }): ClubCoach | null {
+  const email = nonEmpty(row.email);
+  if (!email) return null;
+  return { userId: row.user_id, email: email.trim() };
 }
 
 /** Map rows and drop the ones the transform refused. */

@@ -137,6 +137,7 @@ describe('createSyncExecutor', () => {
     setGameThemes: jest.fn().mockResolvedValue(true),
     deleteGameThemes: jest.fn().mockResolvedValue(true),
     getClubAccess: jest.fn().mockResolvedValue({ clubs: [], clubTeams: [], clubMembers: [], teamAccess: [] }),
+    getClubCoaches: jest.fn().mockResolvedValue([]),
     getDrills: jest.fn().mockResolvedValue([]),
     saveDrill: jest.fn(async (d: never) => d),
     deleteDrill: jest.fn().mockResolvedValue(true),

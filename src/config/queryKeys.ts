@@ -25,6 +25,10 @@ export const queryKeys = {
   // Playbook themes of one game (flagged feature; key + userId + gameId)
   gameThemes: ['gameThemes'] as const,
 
+  // Club layer (flagged, cloud-only; key + userId [+ clubId])
+  clubAccess: ['clubAccess'] as const,
+  clubCoaches: ['clubCoaches'] as const,
+
   // Example for a detail query if needed later:
   // gameById: (gameId: string) => ['games', 'detail', gameId] as const,
 }; 

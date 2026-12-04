@@ -28,6 +28,7 @@ import type { DataStore } from '@/interfaces/DataStore';
 import type { AppState, SavedGamesCollection } from '@/types/game';
 import type { Player, Team, TeamPlayer, Season, Tournament, PlayerStatAdjustment } from '@/types';
 import type { Personnel } from '@/types/personnel';
+import type { ClubCoach } from '@/types/club';
 import type { AppSettings } from '@/types/settings';
 
 /**
@@ -248,6 +249,7 @@ export const createMockDataStore = (overrides: MockDataStoreOverrides = {}): jes
     setGameThemes: jest.fn(async () => true) as unknown as jest.MockedFunction<DataStore['setGameThemes']>,
     deleteGameThemes: jest.fn(async () => true) as unknown as jest.MockedFunction<DataStore['deleteGameThemes']>,
     getClubAccess: jest.fn(async () => ({ clubs: [], clubTeams: [], clubMembers: [], teamAccess: [] })),
+    getClubCoaches: jest.fn(async (_clubId: string): Promise<ClubCoach[]> => []),
     getDrills: jest.fn(async () => []) as unknown as jest.MockedFunction<DataStore['getDrills']>,
     saveDrill: jest.fn(async (drill) => drill) as unknown as jest.MockedFunction<DataStore['saveDrill']>,
     deleteDrill: jest.fn(async () => true) as unknown as jest.MockedFunction<DataStore['deleteDrill']>,

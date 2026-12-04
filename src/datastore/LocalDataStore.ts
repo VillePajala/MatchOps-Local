@@ -28,7 +28,7 @@ import { createLocalGameThemeStore, type LocalGameThemeStore } from '@/playbook/
 import { createLocalTrainingStore, type LocalTrainingStore } from '@/training/localTrainingStore';
 import type { Drill, TrainingSession, TrainingSessionRange } from '@/training/types';
 import type { GameTheme, GameThemesCollection } from '@/playbook/gameThemeTypes';
-import { emptyClubAccess, type ClubAccess } from '@/types/club';
+import { emptyClubAccess, type ClubAccess, type ClubCoach } from '@/types/club';
 import type { PlaytimePlan, PlaytimePlanCollection } from '@/utils/playtimePlanner/types';
 import type { PlanLink, PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub, GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
@@ -2755,6 +2755,10 @@ export class LocalDataStore implements DataStore {
 
   async getClubAccess(): Promise<ClubAccess> {
     return emptyClubAccess();
+  }
+
+  async getClubCoaches(_clubId: string): Promise<ClubCoach[]> {
+    return [];
   }
 
   // ==========================================================================

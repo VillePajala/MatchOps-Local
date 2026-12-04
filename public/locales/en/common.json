@@ -4498,5 +4498,33 @@
   "training": {
     "emptyTitle": "Training is coming",
     "emptyBody": "This is where you will plan your team's training sessions: drills, stations, the warm-up and attendance. The first tools arrive soon."
+  },
+  "clubAdmin": {
+    "sectionLabel": "Club user",
+    "rowLabel": "Club management",
+    "rowPaused": "{{club}} · paused",
+    "title": "Club management",
+    "pausedTitle": "The club is paused",
+    "pausedBody": "Everything stays visible, but nothing can be changed until the club is active again. Coaches see their teams' data but cannot add or change it.",
+    "tasoLabel": "Taso connection",
+    "tasoNotConnected": "Not connected",
+    "tasoNotConnectedSub": "The club's Taso key has not been added. Matches and players come from Taso only after that.",
+    "teamsTitle": "Teams",
+    "teamsEmpty": "The club has no teams yet.",
+    "teamInUse": "In use",
+    "teamNotInUse": "Not in use",
+    "coachesCount_one": "{{count}} coach",
+    "coachesCount_other": "{{count}} coaches",
+    "noCoaches": "No coaches",
+    "coachYou": "You",
+    "coachUnknown": "Coach",
+    "coachesLoadFailed": "Couldn't load the coaches' email addresses.",
+    "pendingTitle": "Pending",
+    "pendingEmpty": "No pending requests or invitations.",
+    "pendingSub": "Coaches' requests to join and the invitations you send appear here.",
+    "loading": "Loading…",
+    "loadFailed": "Couldn't load the club. Check your connection and try again.",
+    "retry": "Try again",
+    "notFound": "Club not found, or you are no longer its club user."
   }
 }

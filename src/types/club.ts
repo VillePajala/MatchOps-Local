@@ -70,6 +70,16 @@ export interface TeamAccess {
   grantedAt: string;
 }
 
+/**
+ * A coach of one of the club's teams as the club user sees them (migration
+ * 072, get_club_coaches): the account id and its sign-in email. Only a club
+ * user of the club gets these; the per-team link is in ClubAccess.teamAccess.
+ */
+export interface ClubCoach {
+  userId: string;
+  email: string;
+}
+
 /** Everything of the club layer the signed-in account may read. */
 export interface ClubAccess {
   clubs: Club[];
