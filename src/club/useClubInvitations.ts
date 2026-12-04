@@ -6,6 +6,7 @@ import {
   cancelInvitation,
   decideRequest,
   inviteCoach,
+  loadClubEvents,
   loadClubPending,
   loadJoinClubTeams,
   loadMyInvitations,
@@ -18,7 +19,7 @@ import {
   MIN_CLUB_QUERY,
   type ClubActionResult,
 } from '@/club/clubActions';
-import type { ClubPendingItem, JoinClub, JoinClubTeam, MyClubInvitation, MyTeamAccessRequest } from '@/types/club';
+import type { ClubEvent, ClubPendingItem, JoinClub, JoinClubTeam, MyClubInvitation, MyTeamAccessRequest } from '@/types/club';
 
 /**
  * React access to the club layer's write flows (migration 074). Every hook is
@@ -50,6 +51,22 @@ export function useClubPending(clubId: string | null) {
   const { refetch } = q;
   return useMemo(
     () => ({ ...listOf<ClubPendingItem>(enabled, q.data, q.isError), refetch: () => void refetch() }),
+    [enabled, q.data, q.isError, refetch],
+  );
+}
+
+/** The club event log (076), newest first, for its club user. */
+export function useClubEvents(clubId: string | null) {
+  const { userId } = useClubAccess();
+  const enabled = userId !== null && clubId !== null;
+  const q = useQuery({
+    queryKey: [...queryKeys.clubEvents, userId, clubId],
+    queryFn: () => loadClubEvents(clubId as string),
+    enabled,
+  });
+  const { refetch } = q;
+  return useMemo(
+    () => ({ ...listOf<ClubEvent>(enabled, q.data, q.isError), refetch: () => void refetch() }),
     [enabled, q.data, q.isError, refetch],
   );
 }
@@ -130,12 +147,12 @@ export function useClubActions(): ClubActions {
   return useMemo(
     () => ({
       invite: async (team, email, name) =>
-        refreshAfter(await inviteCoach(team, email, name), [queryKeys.clubPending]),
-      cancelInvitation: async (id) => refreshAfter(await cancelInvitation(id), [queryKeys.clubPending]),
+        refreshAfter(await inviteCoach(team, email, name), [queryKeys.clubPending, queryKeys.clubEvents]),
+      cancelInvitation: async (id) => refreshAfter(await cancelInvitation(id), [queryKeys.clubPending, queryKeys.clubEvents]),
       decideRequest: async (id, approve) =>
-        refreshAfter(await decideRequest(id, approve), [queryKeys.clubPending, queryKeys.clubAccess, queryKeys.clubCoaches]),
+        refreshAfter(await decideRequest(id, approve), [queryKeys.clubPending, queryKeys.clubAccess, queryKeys.clubCoaches, queryKeys.clubEvents]),
       removeCoach: async (team, user) =>
-        refreshAfter(await removeCoach(team, user), [queryKeys.clubAccess, queryKeys.clubCoaches]),
+        refreshAfter(await removeCoach(team, user), [queryKeys.clubAccess, queryKeys.clubCoaches, queryKeys.clubEvents]),
       respondInvitation: async (id, accept) =>
         refreshAfter(await respondInvitation(id, accept), [
           queryKeys.myClubInvitations,

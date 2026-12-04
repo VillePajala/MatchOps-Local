@@ -1719,6 +1719,21 @@ export type Database = {
         Args: { p_club_id: string }
         Returns: Json
       }
+      // Migration 076: the club event log, newest first (club users only; NULL for others).
+      get_club_events: {
+        Args: { p_club_id: string; p_limit?: number; p_before?: string }
+        Returns: {
+          id: string
+          at: string
+          kind: string
+          by_operator: boolean
+          by_system: boolean
+          actor_name: string | null
+          team_name: string | null
+          target_name: string | null
+          detail: Json | null
+        }[]
+      }
       get_club_pending: {
         Args: { p_club_id: string }
         Returns: {

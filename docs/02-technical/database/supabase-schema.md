@@ -121,7 +121,8 @@ clubs ─┬─ club_members (migration 070; club users, client read-only)
                     ├─── team_access_requests (migration 074; coach asks to join, client read-only)
                     ├─── club_fixtures / club_team_players / club_team_obstacles (migration 075; written by club-sync, client read-only)
 clubs ─┬─ club_taso_keys (migration 075; Vault id of the club's Taso key, no client access)
-       └─ club_sync_runs (migration 075; one row per sync run, club users read)
+       ├─ club_sync_runs (migration 075; one row per sync run, club users read)
+       └─ club_events (migration 076; the club event log, no client access, read via get_club_events)
 ```
 
 ## Core Tables
@@ -1334,7 +1335,7 @@ redeem_playbook_code(p_code text) RETURNS json
   `src/playbook/PlaybookCodeSheet.tsx` (the sheet), wired through `usePlaybooks().redeemCode`,
   which fetches the playbooks again after a success.
 
-### 23. Club layer foundation (migrations 070, 072, 074, 075)
+### 23. Club layer foundation (migrations 070, 072, 074, 075, 076)
 
 Phase 1, first slice of [`club-layer-plan.md`](../../03-active-plans/club-layer-plan.md)
 (sections 2, 4.2, 4.3). **Applied to staging only** (not production). Server-owned
@@ -1457,8 +1458,19 @@ ALTER TABLE teams ADD COLUMN club_team_id uuid REFERENCES club_teams ON DELETE R
   the app when a coach's team for a club team is created from a fixture. App:
   `src/club/clubTaso.ts`, `useClubTaso.ts`, `ClubTasoSection.tsx`, `ClubFixturesCard.tsx`,
   `fixtureGame.ts`.
+- **Club event log (migration 076, staging only):** `club_events` (club, `at`, `kind`, actor /
+  team / target user ids without FKs, the invited email on invitation rows, `detail` for sync
+  runs: trigger, outcome, error kind, counts, mock). RLS on, no client grant or policy. It is
+  written only by SECURITY DEFINER triggers on `club_taso_keys`, `club_invitations`, `team_access`,
+  `team_access_requests` and `club_sync_runs`, through `club_event_log` (not callable by clients).
+  Read: `get_club_events(p_club_id, p_limit = 50, p_before)`, for club users only, newest first,
+  max 100, with names resolved. `club_events_cleanup()` deletes rows older than 12 months
+  (pg_cron `club-events-retention`). Also `club_sync_scheduled_clubs()` (the daily job's club list)
+  and `club_taso_remove_key(p_club_id, p_removed_by)`; both are service role only. App:
+  `ClubEventsSection.tsx`.
 - **Smoke**: `scripts/supabase-staging-smoke.sh` section 10 (skipped until 070 is applied;
-  the 072 checks until 072 is) and section 12 (074). and section 13 (075, the function in mock mode). Fictional test club:
+  the 072 checks until 072 is), section 12 (074), section 13 (075, the function in mock mode)
+  and section 14 (076). Fictional test club:
   `scripts/seed-club-layer-staging.sh`.
 
 ### 24. `drills` and `training_sessions` (migrations 071, 073)

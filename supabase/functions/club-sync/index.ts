@@ -9,6 +9,10 @@
  * read trial (the gateway check does not support the asymmetric JWT signing
  * keys); the handler verifies the JWT itself through auth.getUser.
  *
+ * Scheduled runs (076): pg_cron calls this function daily through pg_net with
+ * the header X-Club-Sync-Cron = the CLUB_SYNC_CRON_SECRET function secret
+ * (kept in Vault as club_sync_cron_secret for the cron job).
+ *
  * STAGING ONLY while the club layer is in Phase 1, and only in MOCK MODE:
  * with the secret TASO_MOCK=1 every Taso call is answered by the fictional
  * fixtures in mock.ts and nothing reaches Taso. Real club keys are not stored
@@ -87,8 +91,13 @@ function createStore(): ClubSyncStore | null {
       // Bound parameter: the key is never part of SQL text.
       must(await admin.rpc('club_taso_set_key', { p_club_id: clubId, p_api_key: key, p_set_by: userId }), 'key store');
     },
-    async removeKey(clubId) {
-      return must(await admin.rpc('club_taso_remove_key', { p_club_id: clubId }), 'key removal') === true;
+    async removeKey(clubId, userId) {
+      // 076: the two-argument version records who removed it in the club event log.
+      return must(await admin.rpc('club_taso_remove_key', { p_club_id: clubId, p_removed_by: userId }), 'key removal') === true;
+    },
+    async getScheduledClubs() {
+      const data = must(await admin.rpc('club_sync_scheduled_clubs'), 'scheduled clubs') as { club_id: string; taso_club_id: string }[] | null;
+      return (data ?? []).map((r) => ({ clubId: r.club_id, tasoClubId: r.taso_club_id }));
     },
     async beginRun(clubId, trigger, userId, minIntervalS, mock) {
       const data = must(
@@ -160,6 +169,8 @@ const handle = createHandler({
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   cache,
   mock: MOCK,
+  // The daily job's secret (pg_cron sends it from Vault); unset = no scheduled runs.
+  cronSecret: Deno.env.get('CLUB_SYNC_CRON_SECRET') ?? null,
 });
 
 Deno.serve(async (req) => {

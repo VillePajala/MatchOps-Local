@@ -830,7 +830,10 @@ export interface ClubSyncStore {
   getManagedClubTeam(userId: string, clubTeamId: string): Promise<{ clubId: string; tasoTeamId: string | null; paused: boolean } | null>;
   getKey(clubId: string): Promise<string | null>;
   setKey(clubId: string, key: string, userId: string): Promise<void>;
-  removeKey(clubId: string): Promise<boolean>;
+  /** Removes the key; `userId` is recorded as the actor in the club event log (076). */
+  removeKey(clubId: string, userId: string): Promise<boolean>;
+  /** The clubs the daily job syncs: a key, a Taso club id, pilot / active (076). */
+  getScheduledClubs(): Promise<{ clubId: string; tasoClubId: string }[]>;
   beginRun(clubId: string, trigger: SyncTrigger, userId: string | null, minIntervalS: number, mock: boolean):
     Promise<{ ok: true; runId: string } | { ok: false; error: 'busy' | 'too_soon' }>;
   finishRun(runId: string, result: SyncResult): Promise<void>;
@@ -993,6 +996,23 @@ export interface HandlerDeps {
   mock?: boolean;
   /** Gap between Taso requests (default TASO_MIN_GAP_MS; mock mode needs none). */
   minGapMs?: number;
+  /**
+   * The daily job's shared secret (CLUB_SYNC_CRON_SECRET). A request carrying
+   * the X-Club-Sync-Cron header with this value runs the scheduled sync of
+   * every club; unset = scheduled runs are refused.
+   */
+  cronSecret?: string | null;
+}
+
+/** The scheduled run's minimum interval per club (a re-fired job does not run twice). */
+export const SCHEDULED_SYNC_INTERVAL_S = 6 * 60 * 60;
+
+/** Constant-time string compare (the cron secret). */
+function sameSecret(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }
 
 export type ClubSyncAction = 'set_key' | 'remove_key' | 'sync' | 'officials';
@@ -1040,6 +1060,23 @@ export function createHandler(deps: HandlerDeps): (req: HandlerRequest) => Promi
 
     if (req.method === 'OPTIONS') return { status: 200, headers: cors, body: 'ok' };
     if (req.method !== 'POST') return fail(405, 'method_not_allowed');
+
+    // The daily job (pg_cron + pg_net, plan 6.1): a shared secret, no user.
+    const cronHeader = req.headers.get('X-Club-Sync-Cron');
+    if (cronHeader !== null) {
+      if (!deps.cronSecret || !sameSecret(cronHeader, deps.cronSecret)) return fail(401, 'unauthorized');
+      try {
+        const store = deps.createStore();
+        if (!store) {
+          console.error('[club-sync] missing environment');
+          return fail(500, 'server_error');
+        }
+        return json(200, { ok: true, ...(await runScheduled(store)) });
+      } catch {
+        console.error('[club-sync] scheduled run failed');
+        return fail(500, 'server_error');
+      }
+    }
 
     const auth = req.headers.get('Authorization');
     if (!auth || !auth.startsWith('Bearer ')) return fail(401, 'unauthorized');
@@ -1102,7 +1139,7 @@ export function createHandler(deps: HandlerDeps): (req: HandlerRequest) => Promi
       if (club.paused) return refuse('paused');
 
       if (action === 'remove_key') {
-        await store.removeKey(clubId);
+        await store.removeKey(clubId, userId);
         return json(200, { ok: true });
       }
 
@@ -1165,6 +1202,45 @@ export function createHandler(deps: HandlerDeps): (req: HandlerRequest) => Promi
       return fail(500, 'server_error');
     }
   };
+
+  /** One run per club with a key, one club at a time; a club's failure never stops the others. */
+  async function runScheduled(store: ClubSyncStore): Promise<{ clubs: number; ran: number; skipped: number; failed: number }> {
+    const minGapMs = deps.minGapMs ?? (deps.mock ? 0 : TASO_MIN_GAP_MS);
+    const clubs = await store.getScheduledClubs();
+    const counts = { clubs: clubs.length, ran: 0, skipped: 0, failed: 0 };
+    for (const club of clubs) {
+      try {
+        const key = await store.getKey(club.clubId);
+        if (!key) {
+          counts.skipped += 1;
+          continue;
+        }
+        const begun = await store.beginRun(club.clubId, 'schedule', null, SCHEDULED_SYNC_INTERVAL_S, deps.mock === true);
+        if (!begun.ok) {
+          counts.skipped += 1;
+          continue;
+        }
+        const paced = pacedCall(
+          createTasoClient({ fetch: deps.fetch, apiKey: key, cacheScope: club.clubId, cache: deps.cache, baseUrl: deps.baseUrl }),
+          { minGapMs, now: deps.now, sleep: deps.sleep },
+        );
+        let result: SyncResult;
+        try {
+          const r = await runClubSync(paced.call, store, club.clubId, club.tasoClubId, deps.now());
+          result = { ...r, tasoCalls: paced.count() };
+        } catch {
+          result = { outcome: 'error', teams: 0, fixturesChanged: 0, playersChanged: 0, tasoCalls: paced.count(), errorKind: 'server_error' };
+        }
+        await store.finishRun(begun.runId, result);
+        if (result.outcome === 'ok' || result.outcome === 'partial') counts.ran += 1;
+        else counts.failed += 1;
+      } catch {
+        counts.failed += 1;
+      }
+    }
+    if (counts.failed > 0) console.warn(`[club-sync] scheduled: ${counts.failed} of ${counts.clubs} clubs failed`);
+    return counts;
+  }
 
   function tasoRefusal(e: unknown, refuse: (error: ClubSyncRefusal) => HandlerResponse): HandlerResponse {
     if (e instanceof TasoError) {

@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { queryKeys } from '@/config/queryKeys';
 import {
   useClubActions,
+  useClubEvents,
   useClubPending,
   useJoinClubSearch,
   useJoinClubTeams,
@@ -21,6 +22,7 @@ jest.mock('@/club/useClubAccess', () => ({ useClubAccess: () => ({ userId: mockU
 jest.mock('@/club/clubActions', () => ({
   MIN_CLUB_QUERY: 3,
   loadClubPending: jest.fn(),
+  loadClubEvents: jest.fn(),
   loadMyInvitations: jest.fn(),
   loadMyRequests: jest.fn(),
   searchJoinClubs: jest.fn(),
@@ -45,6 +47,7 @@ beforeEach(() => {
   mockUserId = 'me';
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   api.loadClubPending.mockResolvedValue([{ kind: 'invitation', id: 'i1' }]);
+  api.loadClubEvents.mockResolvedValue([{ id: 'e1', kind: 'key_added' }]);
   api.loadMyInvitations.mockResolvedValue([{ id: 'i1', teamName: 'P2015' }]);
   api.loadMyRequests.mockResolvedValue([]);
   api.searchJoinClubs.mockResolvedValue([{ id: 'c1', name: 'Esimerkkiseura FC' }]);
@@ -114,7 +117,7 @@ describe('useClubActions', () => {
     await act(async () => {
       await expect(result.current.decideRequest('r1', true)).resolves.toEqual({ ok: false, error: 'not_pending' });
     });
-    expect(spy.mock.calls.map(([f]) => f?.queryKey)).toEqual([queryKeys.clubPending, queryKeys.clubAccess, queryKeys.clubCoaches]);
+    expect(spy.mock.calls.map(([f]) => f?.queryKey)).toEqual([queryKeys.clubPending, queryKeys.clubAccess, queryKeys.clubCoaches, queryKeys.clubEvents]);
 
     spy.mockClear();
     await act(async () => {
@@ -123,6 +126,35 @@ describe('useClubActions', () => {
     });
     expect(api.removeCoach).toHaveBeenCalledWith('t1', 'u1');
     expect(api.inviteCoach).toHaveBeenCalledWith('t1', 'c@example.com', null);
-    expect(spy.mock.calls.map(([f]) => f?.queryKey)).toEqual([queryKeys.clubAccess, queryKeys.clubCoaches, queryKeys.clubPending]);
+    expect(spy.mock.calls.map(([f]) => f?.queryKey)).toEqual([
+      queryKeys.clubAccess,
+      queryKeys.clubCoaches,
+      queryKeys.clubEvents,
+      queryKeys.clubPending,
+      queryKeys.clubEvents,
+    ]);
+  });
+});
+
+describe('useClubEvents (076)', () => {
+  it('loads the club\'s events for its club user; off without the club layer', async () => {
+    const { result } = renderHook(() => useClubEvents('c1'), { wrapper });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(result.current.items).toEqual([{ id: 'e1', kind: 'key_added' }]);
+    expect(api.loadClubEvents).toHaveBeenCalledWith('c1');
+    mockUserId = null;
+    const off = renderHook(() => useClubEvents('c1'), { wrapper });
+    expect(off.result.current.status).toBe('idle');
+  });
+
+  it('club user actions refresh the event log', async () => {
+    const spy = jest.spyOn(client, 'invalidateQueries');
+    const { result } = renderHook(() => useClubActions(), { wrapper });
+    await act(async () => {
+      await result.current.invite('t1', 'a@example.com', null);
+      await result.current.removeCoach('t1', 'u1');
+    });
+    const keys = spy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey));
+    expect(keys.filter((k) => k === JSON.stringify(queryKeys.clubEvents))).toHaveLength(2);
   });
 });

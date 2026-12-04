@@ -58,7 +58,7 @@ export function useClubTasoActions(clubId: string): ClubTasoActions {
   const refresh = useCallback(
     async <T,>(result: T): Promise<T> => {
       await Promise.all(
-        [queryKeys.clubTasoStatus, queryKeys.clubAccess, queryKeys.clubFixtures].map((queryKey) =>
+        [queryKeys.clubTasoStatus, queryKeys.clubAccess, queryKeys.clubFixtures, queryKeys.clubEvents].map((queryKey) =>
           queryClient.invalidateQueries({ queryKey }),
         ),
       );

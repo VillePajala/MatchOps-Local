@@ -39,7 +39,10 @@ part 3 (`074_club_invitations_requests.sql`: invitations, access requests, remov
 staging only). 075 is the club layer part 4 (`075_club_taso_sync.sql`: the club's Taso key in
 Vault, `club_fixtures`, `club_team_players`, `club_team_obstacles`, `club_sync_runs`, the
 service-role sync RPCs, `get_club_taso_status`, `games.taso_match_id`; staging only; used by the
-`club-sync` Edge Function). Next free number: 076.
+`club-sync` Edge Function). 076 is the club event log (`076_club_events.sql`: `club_events`,
+written only by SECURITY DEFINER triggers, read by `get_club_events`, 12-month cleanup scheduled
+by pg_cron where enabled; also `club_sync_scheduled_clubs` for the daily job and the two-argument
+`club_taso_remove_key`; staging only). Next free number: 077.
 
 ## Deployment Order
 

@@ -42,6 +42,8 @@ export const queryKeys = {
   clubTasoStatus: ['clubTasoStatus'] as const,
   clubFixtures: ['clubFixtures'] as const,
   clubOfficials: ['clubOfficials'] as const,
+  // Club event log (migration 076)
+  clubEvents: ['clubEvents'] as const,
 
   // Example for a detail query if needed later:
   // gameById: (gameId: string) => ['games', 'detail', gameId] as const,

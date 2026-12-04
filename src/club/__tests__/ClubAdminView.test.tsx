@@ -37,9 +37,11 @@ const mockActions = {
   requestAccess: jest.fn(),
   withdrawRequest: jest.fn(),
 };
+let mockEvents: { items: unknown[]; status: 'idle' | 'loading' | 'ready' | 'error'; refetch: () => void } = { items: [], status: 'ready', refetch: () => {} };
 jest.mock('@/club/useClubInvitations', () => ({
   useClubPending: () => mockPending,
   useClubActions: () => mockActions,
+  useClubEvents: () => mockEvents,
 }));
 
 // Part 4: the Taso section and the officials suggestion (own tests in ClubTasoSection.test.tsx).
@@ -92,6 +94,23 @@ beforeEach(() => {
 
 describe('ClubAdminView', () => {
   /** @critical the club user sees the club, its teams and their coaches. */
+  /** 076: the event log is part of the view, newest first. */
+  it('shows the club event log', () => {
+    mockEvents = {
+      items: [
+        { id: 'e2', at: '2026-12-04T10:05:00Z', kind: 'key_added', byOperator: false, bySystem: false, actorName: 'Demo', teamName: null, targetName: null, sync: null },
+        { id: 'e1', at: '2026-12-04T10:00:00Z', kind: 'coach_invited', byOperator: false, bySystem: false, actorName: 'Demo', teamName: 'P2015', targetName: 'a@example.com', sync: null },
+      ],
+      status: 'ready',
+      refetch: jest.fn(),
+    };
+    render(<ClubAdminView clubId="club_1" onClose={jest.fn()} />);
+    const rows = within(screen.getByTestId('club-admin-events')).getAllByTestId('club-event');
+    expect(rows[0]).toHaveTextContent('Demo added the Taso key');
+    expect(rows[1]).toHaveTextContent('Demo invited a@example.com to P2015');
+    mockEvents = { items: [], status: 'ready', refetch: () => {} };
+  });
+
   it('shows the club, the Taso connection, the teams with coaches and the pending area', () => {
     render(<ClubAdminView clubId="club_1" onClose={jest.fn()} />);
     expect(screen.getByRole('dialog', { name: 'Esimerkkiseura FC' })).toBeInTheDocument();

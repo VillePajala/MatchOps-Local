@@ -22,6 +22,7 @@ import type { ClubActionError } from '@/club/clubActions';
 import { clubActionErrorText } from '@/club/clubActionText';
 import { InviteCoachSheet, RemoveCoachSheet } from '@/club/ClubSheets';
 import ClubTasoSection from '@/club/ClubTasoSection';
+import ClubEventsSection from '@/club/ClubEventsSection';
 import { useClubOfficials } from '@/club/useClubTaso';
 import type { ClubPendingItem, ClubTeam } from '@/types/club';
 
@@ -385,6 +386,9 @@ const ClubAdminView: React.FC<ClubAdminViewProps> = ({ clubId, onClose }) => {
                 </ul>
               )}
             </section>
+
+            {/* Club event log (076): newest first, kept 12 months. */}
+            <ClubEventsSection clubId={clubId} locale={i18n?.language ?? 'fi'} t={t} />
           </>
         )}
       </div>

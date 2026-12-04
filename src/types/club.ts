@@ -234,3 +234,34 @@ export interface TasoOfficialSuggestion {
   name: string;
   role: string | null;
 }
+
+/** Club event log (migration 076): what happened in the club, for its club user. */
+export type ClubEventKind =
+  | 'key_added' | 'key_changed' | 'key_removed'
+  | 'coach_invited' | 'invitation_accepted' | 'invitation_declined' | 'invitation_cancelled' | 'invitation_expired'
+  | 'coach_added' | 'coach_removed' | 'coach_left'
+  | 'request_made' | 'request_approved' | 'request_rejected' | 'request_withdrawn'
+  | 'sync_run';
+
+export interface ClubEvent {
+  id: string;
+  at: string;
+  kind: ClubEventKind;
+  /** Done by MatchOps (the operator / service), not a person in the app. */
+  byOperator: boolean;
+  /** Done by the system on its own (expiry, the daily sync). */
+  bySystem: boolean;
+  actorName: string | null;
+  teamName: string | null;
+  /** The coach concerned (name, else email; an invitation's email). */
+  targetName: string | null;
+  /** sync_run only: numbers and fixed codes. */
+  sync: {
+    trigger: 'schedule' | 'club_user' | 'coach' | null;
+    outcome: ClubSyncOutcome | null;
+    errorKind: string | null;
+    fixturesChanged: number;
+    playersChanged: number;
+    mock: boolean;
+  } | null;
+}

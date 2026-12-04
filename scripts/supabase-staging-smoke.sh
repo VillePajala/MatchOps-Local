@@ -47,6 +47,12 @@
 #      is writable / callable by clients; officials are names + roles only; a paused
 #      club refuses the sync; removing the key deletes the Vault secret and keeps the
 #      data; a removed coach reads 0 fixtures.
+#  14. club event log (076; skipped until applied): an invitation, its acceptance, a
+#      request and its rejection, the key added / removed (with who did it), a sync run
+#      and a coach removal each leave one event, newest first, with names resolved; the
+#      log holds no key and no player data; a coach / outsider gets nothing, the table
+#      is closed to every client and its writer is not callable; the daily-job path
+#      refuses a request without its secret; deleting the club deletes its events.
 # Test users are deleted at the end (Management API, the Supabase CLI's token).
 #
 # STAGING ONLY: the target is fixed to the staging project (no override). Usage:
@@ -548,6 +554,61 @@ else
   expect "status: not connected again" "$(status_of "$JWT_SA" | jq -r '.connected')" "false"
   sql "delete from public.team_access where club_team_id='$S1' and user_id='$UID_S1'" >/dev/null
   expect "a removed coach reads 0 fixtures" "$(rest GET "club_fixtures?select=taso_match_id" "$JWT_S1" | cut -d' ' -f2-)" "[]"
+fi
+
+echo "14. club event log (076)"
+if [ "$(sql "select to_regclass('public.club_events') is not null as t" | jq -r '.[0].t')" != "true" ]; then
+  echo "  skip migration 076 is not applied to staging"
+else
+  read -r JWT_EA UID_EA <<<"$(signup)"; [ "$UID_EA" != "null" ] && USERS+=("$UID_EA")   # club user
+  read -r JWT_EK UID_EK <<<"$(signup)"; [ "$UID_EK" != "null" ] && USERS+=("$UID_EK")   # invited coach
+  read -r JWT_ER UID_ER <<<"$(signup)"; [ "$UID_ER" != "null" ] && USERS+=("$UID_ER")   # requesting coach
+  MAIL_EK=$(sql "select email from auth.users where id='$UID_EK'" | jq -r '.[0].email')
+  ETC="76$(od -An -N4 -tu4 /dev/urandom | tr -d ' ' | cut -c1-8)"
+  EC=$(sql "insert into public.clubs (name, status, taso_club_id) values ('$SMOKE_CLUB-events', 'active', '$ETC') returning id" | jq -r '.[0].id')
+  ET=$(sql "insert into public.club_teams (club_id, name, taso_team_id, enabled) values ('$EC', 'E1', '880015', true) returning id" | jq -r '.[0].id')
+  sql "insert into public.club_members (club_id, user_id) values ('$EC', '$UID_EA');
+       insert into public.account_features (user_id, feature, enabled) values ('$UID_EA', 'club_layer', true);" >/dev/null
+  erpc() { rest POST "rpc/$1" "$2" "$3" | cut -d' ' -f2-; }
+  eans() { erpc "$@" | jq -r 'if .ok == true then "ok" elif .error then .error else (.message // tostring) end'; }
+  efn() {
+    curl -s --http1.1 -X POST "$URL/functions/v1/club-sync" -H "apikey: $ANON" -H "Authorization: Bearer $1" \
+      -H "Content-Type: application/json" ${3:+-H "X-Club-Sync-Cron: $3"} -d "$2" -o "$BODY_FILE" -w "%{http_code}"
+  }
+  events() { erpc get_club_events "$1" "{\"p_club_id\":\"$EC\"}"; }
+
+  expect "a new club has no events" "$(events "$JWT_EA")" "[]"
+  eans club_invite_coach "$JWT_EA" "{\"p_club_team_id\":\"$ET\",\"p_email\":\"$MAIL_EK\",\"p_name\":\"Eero\"}" >/dev/null
+  INV=$(erpc get_my_club_invitations "$JWT_EK" '{}' | jq -r '.[0].id // empty')
+  expect "the coach accepts the invitation" "$(eans respond_club_invitation "$JWT_EK" "{\"p_invitation_id\":\"$INV\",\"p_accept\":true}")" "ok"
+  eans request_team_access "$JWT_ER" "{\"p_club_team_id\":\"$ET\"}" >/dev/null
+  REQ=$(sql "select id from public.team_access_requests where user_id='$UID_ER' and club_team_id='$ET'" | jq -r '.[0].id')
+  expect "the club user rejects the request" "$(eans club_decide_request "$JWT_EA" "{\"p_request_id\":\"$REQ\",\"p_approve\":false}")" "ok"
+  expect "the club user stores the key" "$(efn "$JWT_EA" "{\"action\":\"set_key\",\"club_id\":\"$EC\",\"key\":\"mock:$ETC\"}")" "200"
+  expect "a sync runs" "$(efn "$JWT_EA" "{\"action\":\"sync\",\"club_id\":\"$EC\"}")" "200"
+  expect "the key is removed" "$(efn "$JWT_EA" "{\"action\":\"remove_key\",\"club_id\":\"$EC\"}")" "200"
+  expect "the coach is removed" "$(eans club_remove_coach "$JWT_EA" "{\"p_club_team_id\":\"$ET\",\"p_user_id\":\"$UID_EK\"}")" "ok"
+
+  log=$(events "$JWT_EA")
+  expect "every step left one event, newest first" "$(echo "$log" | jq -r 'map(.kind) | join(",")')" \
+    "coach_removed,key_removed,sync_run,key_added,request_rejected,request_made,invitation_accepted,coach_invited"
+  expect "names are resolved now (the team carries its Taso name after the sync)" "$(echo "$log" | jq -r 'map(select(.kind=="coach_invited"))[0] | "\(.team_name)/\(.target_name | test("@"))/\(.actor_name | test("@"))"')" "P2015/true/true"
+  expect "the key removal records who did it" "$(echo "$log" | jq -r 'map(select(.kind=="key_removed"))[0] | "\(.by_operator)/\(.actor_name | test("@"))"')" "false/true"
+  expect "the sync run holds counts and codes only" "$(echo "$log" | jq -r 'map(select(.kind=="sync_run"))[0].detail | keys | join(",")')" "error_kind,fixtures_changed,mock,outcome,players_changed,teams,trigger"
+  case "$log" in *"mock:$ETC"*|*first_name*|*shirt*) bad "the log holds no key and no player data" "$log";; *) ok "the log holds no key and no player data";; esac
+  expect "a coach gets no events" "$(events "$JWT_ER")" "null"
+  expect "an outsider gets no events" "$(events "$JWT_B")" "null"
+  body=$(rest GET "club_events?select=*" "$JWT_EA" | cut -d' ' -f2-)
+  case "$body" in *"permission denied"*) ok "club_events is closed to the club user";; *) bad "club_events is closed to the club user" "$body";; esac
+  code=$(rest POST rpc/club_event_log "$JWT_EA" "{\"p_club_id\":\"$EC\",\"p_kind\":\"key_added\"}" | cut -d' ' -f1)
+  case "$code" in 401|403|404) ok "clients cannot call the writer ($code)";; *) bad "clients cannot call the writer" "$code";; esac
+  for f in club_events_cleanup club_sync_scheduled_clubs; do
+    row=$(sql "select bool_or(has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')) as x from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname = '$f'")
+    expect "$f is service-role only" "$(echo "$row" | jq -r '.[0].x')" "false"
+  done
+  expect "the daily-job path refuses a wrong secret" "$(efn "$ANON" '{"action":"scheduled"}' "wrong-secret")" "401"
+  sql "delete from public.clubs where id='$EC'" >/dev/null
+  expect "deleting the club deletes its events" "$(sql "select count(*) as n from public.club_events where club_id='$EC'" | jq -r '.[0].n')" "0"
 fi
 
 echo

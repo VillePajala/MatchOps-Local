@@ -31,6 +31,7 @@ import {
   toPlayerRow,
   CLUB_LAYER_FEATURE,
   CLUB_USER_SYNC_INTERVAL_S,
+  SCHEDULED_SYNC_INTERVAL_S,
   TASO_ALLOWED_FIELDS,
   TASO_BASE_URL,
   TasoError,
@@ -55,6 +56,7 @@ import { CLUB_LAYER_FEATURE as CLIENT_FLAG } from '../feature';
 // 2026-12-01 12:00 UTC
 const NOW = Date.UTC(2026, 11, 1, 12);
 const KEY = 'SYNTHETIC-CLUB-KEY-123';
+const CRON = 'synthetic-cron-secret-0123456789';
 const CLUB = 'c1a00000-0000-4000-8000-000000000001';
 const TEAM_P2015 = 'c1a00000-0000-4000-8000-000000000011';
 const TEAM_T2014 = 'c1a00000-0000-4000-8000-000000000012';
@@ -218,6 +220,7 @@ interface FakeState {
   teams: ClubTeamRef[];
   key: string | null;
   busy: 'busy' | 'too_soon' | null;
+  scheduled: { clubId: string; tasoClubId: string }[];
 }
 
 function fakeStore(state: Partial<FakeState> = {}) {
@@ -233,12 +236,15 @@ function fakeStore(state: Partial<FakeState> = {}) {
     ],
     key: KEY,
     busy: null,
+    scheduled: [{ clubId: CLUB, tasoClubId: MOCK_CLUB_ID }],
     ...state,
   };
   const applied: ApplyTeamInput[] = [];
   const upserted: TasoTeamSummary[][] = [];
   const finished: SyncResult[] = [];
   const keysSet: string[] = [];
+  const removedBy: string[] = [];
+  const begun: { clubId: string; trigger: string; userId: string | null; minIntervalS: number }[] = [];
   const store: ClubSyncStore = {
     getUserId: async (jwt) => (jwt === 'good-jwt' ? s.userId : null),
     rateLimit: async () => {
@@ -256,11 +262,16 @@ function fakeStore(state: Partial<FakeState> = {}) {
       keysSet.push(key);
       s.key = key;
     },
-    removeKey: async () => {
+    removeKey: async (_c, userId) => {
+      removedBy.push(userId);
       s.key = null;
       return true;
     },
-    beginRun: async () => (s.busy ? { ok: false, error: s.busy } : { ok: true, runId: 'run-1' }),
+    getScheduledClubs: async () => s.scheduled,
+    beginRun: async (clubId, trigger, userId, minIntervalS) => {
+      begun.push({ clubId, trigger, userId, minIntervalS });
+      return s.busy ? { ok: false, error: s.busy } : { ok: true, runId: 'run-1' };
+    },
     finishRun: async (_id, r) => {
       finished.push(r);
     },
@@ -273,7 +284,7 @@ function fakeStore(state: Partial<FakeState> = {}) {
       return { fixturesChanged: input.fixtures.length, playersChanged: input.players.length };
     },
   };
-  return { s, store, applied, upserted, finished, keysSet };
+  return { s, store, applied, upserted, finished, keysSet, removedBy, begun };
 }
 
 function recordingFetch(base: FetchLike = createMockTasoFetch(() => NOW)) {
@@ -406,8 +417,8 @@ describe('runClubSync (mock club)', () => {
 // The HTTP handler
 // ---------------------------------------------------------------------------
 
-function request(method: string, body?: unknown, jwt = 'good-jwt'): HandlerRequest {
-  const headers: Record<string, string> = { authorization: `Bearer ${jwt}`, origin: 'https://app.match-ops.com' };
+function request(method: string, body?: unknown, jwt = 'good-jwt', extra: Record<string, string> = {}): HandlerRequest {
+  const headers: Record<string, string> = { authorization: `Bearer ${jwt}`, origin: 'https://app.match-ops.com', ...extra };
   return {
     method,
     headers: { get: (name) => headers[name.toLowerCase()] ?? null },
@@ -418,7 +429,7 @@ function request(method: string, body?: unknown, jwt = 'good-jwt'): HandlerReque
   };
 }
 
-function setup(opts: { state?: Partial<FakeState>; fetch?: FetchLike; mock?: boolean } = {}) {
+function setup(opts: { state?: Partial<FakeState>; fetch?: FetchLike; mock?: boolean; cronSecret?: string | null } = {}) {
   const fake = fakeStore(opts.state);
   const f = recordingFetch(opts.fetch);
   const handler = createHandler({
@@ -430,12 +441,17 @@ function setup(opts: { state?: Partial<FakeState>; fetch?: FetchLike; mock?: boo
     cache: createResponseCache(() => NOW),
     mock: opts.mock ?? true,
     minGapMs: 0,
+    cronSecret: opts.cronSecret === undefined ? CRON : opts.cronSecret,
   });
+  const cron = async (secret: string) => {
+    const res = await handler(request('POST', { action: 'scheduled' }, 'no-user', { 'x-club-sync-cron': secret }));
+    return { status: res.status, json: JSON.parse(res.body) as Record<string, unknown>, text: res.body };
+  };
   const post = async (body: unknown, jwt?: string) => {
     const res = await handler(request('POST', body, jwt));
     return { status: res.status, json: JSON.parse(res.body) as Record<string, unknown>, text: res.body, headers: res.headers };
   };
-  return { ...fake, post, urls: f.urls };
+  return { ...fake, post, cron, urls: f.urls };
 }
 
 function captureConsole() {
@@ -571,10 +587,42 @@ describe('club-sync handler', () => {
     });
   });
 
-  it('remove_key removes it', async () => {
-    const { post, s } = setup();
+  it('remove_key removes it, recording who did (club event log, 076)', async () => {
+    const { post, s, removedBy } = setup();
     expect((await post({ action: 'remove_key', club_id: CLUB })).json).toEqual({ ok: true });
     expect(s.key).toBeNull();
+    expect(removedBy).toEqual(['user-1']);
+  });
+
+  /** @critical the daily job: only with the shared secret, and it never answers rows or keys. */
+  describe('scheduled run (pg_cron, 076)', () => {
+    it('runs every club with a key as a scheduled run', async () => {
+      const { cron, finished, begun } = setup();
+      const r = await cron(CRON);
+      expect(r.json).toEqual({ ok: true, clubs: 1, ran: 1, skipped: 0, failed: 0 });
+      expect(begun).toEqual([{ clubId: CLUB, trigger: 'schedule', userId: null, minIntervalS: SCHEDULED_SYNC_INTERVAL_S }]);
+      expect(finished[0].outcome).toBe('ok');
+      expect(r.text).not.toContain(KEY);
+    });
+
+    it('refuses a wrong or missing secret, and everything when no secret is configured', async () => {
+      const a = setup();
+      expect((await a.cron('wrong')).status).toBe(401);
+      expect((await a.cron('')).status).toBe(401);
+      expect(a.begun).toEqual([]);
+      expect((await setup({ cronSecret: null }).cron(CRON)).status).toBe(401);
+    });
+
+    it('a club without a key, or one synced recently, is skipped; a failing club does not stop the rest', async () => {
+      const noKey = setup({ state: { key: null } });
+      expect((await noKey.cron(CRON)).json).toEqual(expect.objectContaining({ ran: 0, skipped: 1 }));
+      const recent = setup({ state: { busy: 'too_soon' } });
+      expect((await recent.cron(CRON)).json).toEqual(expect.objectContaining({ ran: 0, skipped: 1 }));
+      const fetch: FetchLike = async () => ({ ok: false, status: 401, json: async () => ({}) });
+      const two = setup({ fetch, state: { scheduled: [{ clubId: CLUB, tasoClubId: MOCK_CLUB_ID }, { clubId: CLUB, tasoClubId: MOCK_CLUB_ID }] } });
+      expect((await two.cron(CRON)).json).toEqual(expect.objectContaining({ clubs: 2, ran: 0, failed: 2 }));
+      expect(two.finished.map((f) => f.outcome)).toEqual(['key_rejected', 'key_rejected']);
+    });
   });
 
   it('uses the mock team constant (fixtures cover the T2016 team too)', () => {

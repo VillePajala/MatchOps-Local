@@ -797,7 +797,8 @@ describe('Translation File Validation', () => {
       // Club layer part 3 (invitations, requests, removal): +62 clubAdmin.invite/remove/pending, clubActions, clubInvite, clubJoin. 4112.
       // Training session builder (part 3): +78 training.* (sessions, blocks, stations, groups, rotation). 4190.
       // Club layer part 4: +68 (clubTaso.* key + sync, clubFixtures.* coach list, clubAdmin.invite.suggestions). 4258.
-      expect(enKeys.length).toBe(4258);
+      // Club event log (076): +28 clubEvents.*. 4286.
+      expect(enKeys.length).toBe(4286);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1048,7 +1049,8 @@ describe('Translation File Validation', () => {
       // Drill player count + focus tags (+24, see EN above). 4024.
       // Training session builder (+78, see EN above). 4190.
       // Club layer part 4 (+68, see EN above). 4258.
-      expect(fiKeys.length).toBe(4258);
+      // Club event log (+28). 4286.
+      expect(fiKeys.length).toBe(4286);
     });
   });
 });
