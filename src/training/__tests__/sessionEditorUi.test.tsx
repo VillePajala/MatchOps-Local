@@ -47,6 +47,7 @@ const renderEditor = (s: TrainingSession, isNew = true) => {
 };
 
 const blockTypes = () => screen.queryAllByTestId('session-block').map((b) => b.getAttribute('data-block-type'));
+const blockNumbers = () => screen.queryAllByTestId('block-number').map((n) => n.textContent);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -71,6 +72,7 @@ describe('SessionEditor: blocks', () => {
     fireEvent.change(screen.getByTestId('block-title'), { target: { value: 'Pelit' } });
     fireEvent.click(screen.getByTestId('add-stations'));
     expect(blockTypes()).toEqual(['activity', 'activity', 'stations']);
+    expect(blockNumbers()).toEqual(['1', '2', '3']);
 
     // 12 (drill) + 15 (free) + 3 x 8 (stations) = 51 of 60.
     expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('51 / 60 min');
@@ -88,6 +90,8 @@ describe('SessionEditor: blocks', () => {
     fireEvent.click(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-up'));
     expect(blockTypes()).toEqual(['stations', 'activity', 'activity']);
     expect(within(screen.getAllByTestId('session-block')[0]).getByTestId('block-up')).toBeDisabled();
+    // The number on each block is its position, 1..n, also after moving.
+    expect(blockNumbers()).toEqual(['1', '2', '3']);
 
     // Remove the drill block.
     fireEvent.click(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-remove'));

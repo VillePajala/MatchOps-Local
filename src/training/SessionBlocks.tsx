@@ -141,6 +141,7 @@ export function BlockCard(props: BlockCardProps) {
         <span
           className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-surface-2 text-[14px] font-bold tabular-nums text-ink-2"
           aria-hidden="true"
+          data-testid="block-number"
         >
           {index + 1}
         </span>
@@ -239,6 +240,8 @@ function StationsBody({ block, gameType, personnel, groups, playerName, onChange
           <span id={`${block.id}-count`} className={LABEL}>
             {t('training.session.stationCount', 'Stations')}
           </span>
+          {/* Rounded squares, not circles: a round filled "3" here read as the
+              block's own number badge (the next block showed "3" too). */}
           <div role="radiogroup" aria-labelledby={`${block.id}-count`} className="flex gap-1.5">
             {[2, 3, 4].map((n) => (
               <button
@@ -247,7 +250,7 @@ function StationsBody({ block, gameType, personnel, groups, playerName, onChange
                 role="radio"
                 aria-checked={block.stations.length === n}
                 onClick={() => onChange(setStationCount(block, n))}
-                className={`h-12 w-12 rounded-full text-[17px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                className={`h-11 min-w-[52px] rounded-[12px] px-3 text-[16px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
                   block.stations.length === n ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2'
                 }`}
                 data-testid={`station-count-${n}`}
