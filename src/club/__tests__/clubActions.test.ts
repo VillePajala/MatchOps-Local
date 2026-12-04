@@ -10,7 +10,9 @@ import {
   decideRequest,
   inviteCoach,
   isPlausibleEmail,
+  loadClubEvents,
   loadClubPending,
+  parseClubEvent,
   loadJoinClubTeams,
   loadMyInvitations,
   loadMyRequests,
@@ -155,5 +157,34 @@ describe('isPlausibleEmail', () => {
     [`${'a'.repeat(250)}@b.fi`, false],
   ])('%s -> %s', (email, ok) => {
     expect(isPlausibleEmail(email)).toBe(ok);
+  });
+});
+
+describe('club event log (076)', () => {
+  it('loadClubEvents calls get_club_events and maps rows; unknown kinds are dropped', async () => {
+    mockRpc.mockResolvedValue({
+      data: [
+        { id: 'e1', at: '2026-12-04T10:00:00Z', kind: 'sync_run', by_system: true, by_operator: false, actor_name: null, team_name: null, target_name: null,
+          detail: { trigger: 'schedule', outcome: 'ok', error_kind: null, teams: 2, fixtures_changed: 3, players_changed: 1, mock: true } },
+        { id: 'e2', at: '2026-12-04T09:00:00Z', kind: 'coach_invited', by_operator: false, by_system: false, actor_name: ' Demo ', team_name: 'P2015', target_name: 'a@example.com', detail: null },
+        { id: 'e3', at: '2026-12-04T08:00:00Z', kind: 'from_the_future' },
+      ],
+      error: null,
+    });
+    const events = await loadClubEvents('c1');
+    expect(mockRpc).toHaveBeenCalledWith('get_club_events', { p_club_id: 'c1', p_limit: 50 });
+    expect(events.map((e) => e.id)).toEqual(['e1', 'e2']);
+    expect(events[0].sync).toEqual({ trigger: 'schedule', outcome: 'ok', errorKind: null, fixturesChanged: 3, playersChanged: 1, mock: true });
+    expect(events[1]).toEqual(expect.objectContaining({ actorName: 'Demo', teamName: 'P2015', targetName: 'a@example.com', sync: null }));
+  });
+
+  it('a sync detail with odd values is clamped to fixed codes and numbers', () => {
+    const e = parseClubEvent({ id: 'x', at: 'now', kind: 'sync_run', detail: { trigger: 'hack', outcome: 'drop', error_kind: 'Bad Words!', fixtures_changed: 'many' } });
+    expect(e?.sync).toEqual({ trigger: null, outcome: null, errorKind: null, fixturesChanged: 0, playersChanged: 0, mock: false });
+  });
+
+  it('a failed read throws ClubReadError', async () => {
+    mockRpc.mockResolvedValue({ data: null, error: { message: 'boom' } });
+    await expect(loadClubEvents('c1')).rejects.toBeInstanceOf(ClubReadError);
   });
 });

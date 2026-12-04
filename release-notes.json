@@ -4,6 +4,12 @@
     {
       "date": "2026-12-04",
       "internal": true,
+      "en": ["Groundwork for club features; nothing changes in the app."],
+      "fi": ["Pohjatyötä seuraominaisuuksille; sovelluksessa ei muutu mitään."]
+    },
+    {
+      "date": "2026-12-04",
+      "internal": true,
       "en": ["Training planning: build a session from blocks and stations, switched on only for test accounts; nothing changes for you."],
       "fi": ["Harjoitusten suunnittelu: harjoituksen kokoaminen lohkoista ja asemista, käytössä vain testitileillä; sinulle ei muutu mitään."]
     },

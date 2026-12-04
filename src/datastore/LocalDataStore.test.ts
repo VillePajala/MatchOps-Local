@@ -491,6 +491,13 @@ describe('LocalDataStore', () => {
         expect(team.updatedAt).toBeDefined();
       });
 
+      /** Club layer part 4: the club team link is kept on create, absent otherwise. */
+      it('keeps the club team link of a club team, and adds none to a personal team', async () => {
+        mockGetStorageItem.mockResolvedValue(JSON.stringify({}));
+        expect((await dataStore.createTeam({ name: 'P2015', clubTeamId: 'ct1' })).clubTeamId).toBe('ct1');
+        expect('clubTeamId' in (await dataStore.createTeam({ name: 'Own' }))).toBe(false);
+      });
+
       it('should throw ValidationError on empty name', async () => {
         await expect(
           dataStore.createTeam({ name: '   ', color: '#00FF00' })
@@ -719,6 +726,13 @@ describe('LocalDataStore', () => {
         expect(updated?.name).toBe('Updated Team');
         expect(updated?.color).toBe('#0000FF');
         expect(updated?.updatedAt).not.toBe(mockTeam.updatedAt);
+      });
+
+      /** Club layer (070): an edit never changes or clears the club team link. */
+      it('keeps the club team link through an edit', async () => {
+        mockGetStorageItem.mockResolvedValue(JSON.stringify({ team_123: { ...mockTeam, clubTeamId: 'ct1' } }));
+        const updated = await dataStore.updateTeam('team_123', { name: 'Renamed', clubTeamId: undefined });
+        expect(updated?.clubTeamId).toBe('ct1');
       });
 
       it('should return null for non-existent team', async () => {

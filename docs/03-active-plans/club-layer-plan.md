@@ -18,14 +18,29 @@ by email (+ name), sees and cancels open invitations, approves / rejects coaches
 with that (verified) email and accepts / declines; a coach finds an active club by name (3.3) and
 asks to join one of its teams in use. All writes are definer RPCs; a paused club refuses them.
 Not yet: the emailed link and notification emails (need a Resend key as a function secret), Home
-notices (`club_notices`), the audit log, enabling teams, a coach leaving a team, and the Seurani
+notices (`club_notices`), enabling teams, a coach leaving a team, and the Seurani
 card.
+Part 4 (075, Edge Function `club-sync`, **mock data only**: staging runs it with `TASO_MOCK=1`, real
+Taso is never called): the club user saves the club's Taso key in Seuran hallinta (checked against
+Taso's `getClub` club id, stored in Vault per club, never returned), sees who saved it and the last
+sync, and presses "Hae nyt" (one run per club per 10 minutes). The daily run (6.1) is scheduled on
+staging only; the app still tells the club user it is coming, because production has no schedule yet. One run per club reads only the section 6.2 allow-list for the teams in use
+and upserts `club_fixtures`, `club_team_players` (first + last name, shirt number) and
+`club_team_obstacles`. The invite sheet suggests Taso's officials of the team by name and role (read
+on demand, never stored). Coaches see "Seuran ottelut" on the Pelit tab (7.3: 14 days back, 60
+ahead, tournament games grouped with "Luo kaikki pelit"); opening a fixture finds or creates the
+game, prefilled and linked by `games.taso_match_id`, in the coach's MatchOps team for the club team
+(`teams.club_team_id`, created on first use). Not yet (part 5): matching the Taso roster to the
+team's players (7.8) and adding the players to the game, deterministic shared game ids for
+co-coaches (4.1), the planner prefill from a tournament (7.5 beyond creating the games), the audit
+log and Home notices on a rejected key, "Poista Taso-tiedot", the daily schedule, and an offline
+copy of the fixture list.
 
 **Sources this plan builds on (read them for detail; they are not repeated here):**
 - [`taso-torneopal-api.md`](../10-analysis/taso-torneopal-api.md): §2 the REST API, §9 access
   control in Taso, §11 Palloliitto's answer (no writing, now or expected), §12 the data map, §13 the
-  club key's terms (PR #1142, not yet merged), §14 the real response structure (branch
-  `feat/taso-read-trial`, PR #1134, not yet merged).
+  club key's terms, §14 the real response structure and what the club sync stores (moved
+  there from the read trial branch in part 4).
 - [`UNIFIED-ROADMAP.md`](./UNIFIED-ROADMAP.md), "After the PePo demo" items 3, 5, 6 and "Owner's
   position and direction".
 - [`supabase-schema.md`](../02-technical/database/supabase-schema.md): today's per-user tables and
@@ -360,14 +375,44 @@ mock mode (`TASO_MOCK=1`), the response cache, the error vocabulary (`taso_rejec
 `taso_unavailable`), the import rules in `src/taso/importPlan.ts` (never delete or rename a player;
 update a game only while it is untouched), the Vault functions' shape.
 
+**Done in part 4 (2026-12-04): ported, not merged.** The trial's normalisers, allow-list and mock
+were copied (and extended: the key's club id, obstacles, officials' names and roles) into
+`supabase/functions/club-sync`. PR #1134 is neither merged nor depended on and can be closed; its
+migration 069 (`taso_connections`, `games.taso_match_id`) stays staging-only. Migration 075 adds
+`games.taso_match_id` itself (`IF NOT EXISTS`), so production never needs 069.
+
+**#1134 is closed (owner, 2026-12-04): folded into the club import.** Follow-up, to do **after #1153
+merges** and not before: remove the old trial's staging pieces. These are the `taso-sync` Edge
+Function, the 069 objects (`taso_connections`, its Vault secrets and RPCs; keep
+`games.taso_match_id`, which 075 now owns), and the `taso_trial` row in `account_features` of the
+taso-mock account. Staging only; production never had any of them.
+
 ---
 
 ## 6. Sync design
 
 ### 6.1 Job
 - **Edge Function `club-sync`** (evolves `taso-sync`), service role, one run per club. Triggers:
-  - **Schedule:** Supabase Cron (pg_cron + pg_net, new to this project) once a day per club, staggered
-    at night (e.g. 03:00-05:00 Europe/Helsinki), each club at a fixed minute.
+  - **Schedule:** Supabase Cron (pg_cron + pg_net, new to this project) once a day. **Staging: done
+    (owner decision 2026-12-04, migration 076, mock mode).** The job `club-sync-daily` runs at
+    `30 2 * * *` UTC, which is 04:30 Europe/Helsinki in winter and 05:30 in summer (pg_cron runs in
+    UTC). It calls `club-sync` through `net.http_post`, with the header `X-Club-Sync-Cron` read from
+    Vault (`club_sync_cron_secret`). The function compares that header in constant time with its
+    secret `CLUB_SYNC_CRON_SECRET`, then syncs every club with a key one at a time
+    (`club_sync_scheduled_clubs()`: pilot/active, linked) with trigger `schedule`. A club synced in
+    the last 6 hours is skipped, so a re-fired job does not run twice, and one club failing does not
+    stop the others. The answer carries counts only. Staggering clubs by minute can wait until there
+    are many clubs.
+  - **Production step (later, with the legal gate in section 9; not done):**
+    1. Enable `pg_cron` and `pg_net` on production.
+    2. Generate a new secret. Set it as the `CLUB_SYNC_CRON_SECRET` function secret and store it in
+       Vault as `club_sync_cron_secret`.
+    3. Deploy `club-sync` with `TASO_LIVE=1` and without `TASO_MOCK` (the mode is fail-closed: with
+       neither secret set to `1`, every Taso call is refused and nothing reaches Taso).
+    4. Schedule `club-sync-daily` with the same `cron.schedule` call as on staging, using the
+       production function URL.
+    5. Re-run the `cron.schedule('club-events-retention', ...)` block from the end of 076, because
+       076 creates that job only where pg_cron already exists.
   - **Club user:** "Päivitä nyt" in Seuran hallinta: at most once per 10 minutes per club.
   - **Coach:** pull-to-refresh on the fixture list triggers a sync of **that coach's teams only**, at
     most once per 15 minutes per team; otherwise the app just re-reads the tables.
@@ -445,7 +490,23 @@ club's state is not `ok`.
 - **Seuran hallinta** (club users only; the Seura tab is always there for a club user, also in
   the simplified view, Q14; coaches shown by name with the email under it, Q13): Teams (enable/disable, coaches per team, invite, remove),
   Pyynnöt (pending requests with approve/reject), Taso-yhteys (state, last sync, Päivitä nyt, replace
-  / remove key, Poista Taso-tiedot), Ulkoasu (crest, colours, preview), Tapahtumat (audit log).
+  / remove key, Poista Taso-tiedot), Ulkoasu (crest, colours, preview), Tapahtumat (the club event
+  log, below).
+- **Tapahtumat: the club event log (owner decision 2026-12-04; migration 076; done).** One row per
+  event: Taso key added/changed/removed; coach invited, invitation accepted/declined/cancelled/
+  expired; coach added by the operator, removed, or left; request made/approved/rejected/withdrawn;
+  each sync run with its outcome and error kind. Shown to the club user in Seuran hallinta, newest
+  first (8 rows, then "Show all"; up to 50 loaded).
+  - What a row holds: ids (actor, team, coach), the invited email on invitation rows, and for a
+    sync run only counts and fixed codes. Names are resolved when the log is read. There is **no
+    player data and no key material**.
+  - Writes come only from SECURITY DEFINER trigger functions on `club_taso_keys`,
+    `club_invitations`, `team_access`, `team_access_requests` and `club_sync_runs`, so the 074/075
+    RPCs are not rewritten. Clients have no grant and no policy on the table. The read is
+    `get_club_events(p_club_id, p_limit, p_before)`, for club users of the club only.
+  - Kept **12 months**: `club_events_cleanup()` runs as pg_cron job `club-events-retention` at
+    03:15 UTC daily (staging; production with the step in 6.1). A deleted club takes its log with
+    it.
   Desktop-browser friendly (a wide layout, no phone-only gestures).
 - **For coaches:** "Seurani" card (club name, own teams, Poistu joukkueesta), and
   **Liity seuran joukkueeseen**.
@@ -558,7 +619,7 @@ club's state is not `ok`.
 | Taso roster rows | While on Taso's roster; 30 days after `removed_at`, deleted |
 | Disabled team's data | 30 days, then deleted |
 | Sync runs | 90 days |
-| Audit log | Life of the club + 24 months (evidence for the club) |
+| Club event log (Tapahtumat, 076) | 12 months (owner decision 2026-12-04), deleted daily by pg_cron |
 | Invitations / requests | 90 days after they close |
 | Backups | Existing 30-day rotation of encrypted R2 copies; deletions reach backups within 30 days |
 

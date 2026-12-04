@@ -4,7 +4,6 @@ import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   HiXMark,
-  HiOutlineLinkSlash,
   HiOutlinePauseCircle,
   HiOutlineUser,
   HiOutlineInbox,
@@ -22,15 +21,19 @@ import { useClubActions, useClubPending } from '@/club/useClubInvitations';
 import type { ClubActionError } from '@/club/clubActions';
 import { clubActionErrorText } from '@/club/clubActionText';
 import { InviteCoachSheet, RemoveCoachSheet } from '@/club/ClubSheets';
+import ClubTasoSection from '@/club/ClubTasoSection';
+import ClubEventsSection from '@/club/ClubEventsSection';
+import { useClubOfficials } from '@/club/useClubTaso';
 import type { ClubPendingItem, ClubTeam } from '@/types/club';
 
 /**
  * "Seura -> Seuran hallinta" (club-layer-plan.md 7.1), the club user's view of
  * one club, behind the `club_layer` flag.
  *
- * - The club name, the Taso connection (no key exists yet: always "not
- *   connected"), the club's teams with their coaches (team_access + the
- *   coaches' names and sign-in emails, migration 072).
+ * - The club name, the Taso connection (part 4, migration 075: the club's
+ *   key, "Fetch now" and the last sync; ClubTasoSection), the club's teams
+ *   with their coaches (team_access + the coaches' names and sign-in emails,
+ *   migration 072).
  * - Part 3 (migration 074): "+ Invite a coach" per team, removing a coach, and
  *   "Pending": open invitations (cancel) and coaches' requests (approve /
  *   reject). Every write is a server RPC (useClubActions).
@@ -215,6 +218,9 @@ const ClubAdminView: React.FC<ClubAdminViewProps> = ({ clubId, onClose }) => {
   const [inviteTeam, setInviteTeam] = useState<ClubTeam | null>(null);
   const [removing, setRemoving] = useState<{ team: ClubTeam; coach: ClubAdminCoach } | null>(null);
   const [pendingError, setPendingError] = useState<ClubActionError | null>(null);
+  // Taso's officials of the team being invited to: names + roles as a
+  // suggestion only (plan 3.2 / Q8), fetched while the sheet is open.
+  const officials = useClubOfficials(inviteTeam?.tasoTeamId ? inviteTeam.id : null);
   const showClose = useModalCloseVisible();
   const sheetOpen = inviteTeam !== null || removing !== null;
   useEscapeToClose(!sheetOpen, onClose);
@@ -308,22 +314,8 @@ const ClubAdminView: React.FC<ClubAdminViewProps> = ({ clubId, onClose }) => {
               </div>
             )}
 
-            {/* Taso connection: no key can be added yet (part 3+), so it is
-                always "not connected" for now. */}
-            <section aria-labelledby="club-admin-taso" className={`${CARD} flex items-start gap-3.5 px-4 py-3.5`} data-testid="club-admin-taso">
-              <HiOutlineLinkSlash className="mt-0.5 h-[22px] w-[22px] flex-shrink-0 text-ink-2" aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                  <h3 id="club-admin-taso" className="text-base font-semibold text-ink">{t('clubAdmin.tasoLabel', 'Taso connection')}</h3>
-                  <span className={`${PILL} bg-white/[0.06] text-ink-2`} data-testid="club-admin-taso-state">
-                    {t('clubAdmin.tasoNotConnected', 'Not connected')}
-                  </span>
-                </div>
-                <p className="mt-1 text-[13px] leading-snug text-ink-3">
-                  {t('clubAdmin.tasoNotConnectedSub', "The club's Taso key has not been added. Matches and players come from Taso only after that.")}
-                </p>
-              </div>
-            </section>
+            {/* Taso connection (part 4, migration 075): the club's key and the sync. */}
+            <ClubTasoSection clubId={clubId} canManage={canManage} locale={i18n?.language ?? 'fi'} t={t} />
 
             <section aria-labelledby="club-admin-teams" className="flex flex-col gap-2.5">
               <h3 id="club-admin-teams" className={SECTION_TITLE}>
@@ -394,12 +386,16 @@ const ClubAdminView: React.FC<ClubAdminViewProps> = ({ clubId, onClose }) => {
                 </ul>
               )}
             </section>
+
+            {/* Club event log (076): newest first, kept 12 months. */}
+            <ClubEventsSection clubId={clubId} locale={i18n?.language ?? 'fi'} t={t} />
           </>
         )}
       </div>
       {inviteTeam && (
         <InviteCoachSheet
           teamName={inviteTeam.name}
+          suggestions={officials}
           onInvite={(email, name) => actions.invite(inviteTeam.id, email, name)}
           onClose={() => setInviteTeam(null)}
         />

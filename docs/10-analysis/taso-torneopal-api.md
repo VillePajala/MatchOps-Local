@@ -1031,3 +1031,69 @@ The terms a club's main user accepts in Taso when creating the REST key ("Käytt
 - **The open question (sent to Jan Lodenius, Palloliitto Head of IT, 2026-12-03):** (1) how is "3. osapuoli" defined - does it include a club's service provider that processes the data only for the club, on its instructions, under a data processing agreement (under GDPR such a processor is not a third party)? (2) can "the club's server" be the service provider's server acting for the club, as myClub and ASIO appear to do - or do they have separate agreements?
 - Likely outcomes: **yes** -> club-by-club integration with a DPA per club (the club layer); **a separate agreement, probably paid** -> priced into the club licence; **no** -> no Taso import; reduce typing instead with schedule paste, roster file import, or the Jopox route. MatchOps' core (planner, game day, reports, Pelikirja, club theming) does not depend on Taso either way.
 - Pallopantterit's own privacy policy (controller: the club) lists match statistics and federations' registers and competition systems as data sources, and requires a contract when processing is outsourced - so live use also needs a DPA between the club and MatchOps.
+
+## 14. Real response structure (probed 2026-12-03)
+
+The owner, as a Pallopantterit club official, ran a **structure-only** probe against the real
+Taso REST with the club's key (`~/taso-schema.py`, section 13: values never printed or
+saved). Only field names and types reached MatchOps' side. Names below are exact; `[]` is a
+list, `{}` an object. The club sync (`supabase/functions/club-sync`, club layer part 4, migration 075) and its mock fixtures follow this structure; the read trial (PR #1134, staging only, not merged) was built on it first.
+
+**Envelope.** Every answer is `{ call: {...}, <payload> }`. `call` echoes `method`,
+`parameters`, `status` (`ok`), timing and, for lists, `per_page`, `page`,
+`total_result_count`, `result_count`; `getGroup`'s also carries `error`, `error_message`.
+The function never passes `call` on.
+
+| Method (parameters used) | Payload | Fields (names only; **bold** = read by the club sync) |
+|---|---|---|
+| `getClub` (none: the club key's own club) | `club` | **club_id** (key check: the key's own club), name, abbrevation, city_*, www, crest, district*, home_venue_*, officials[], contact_name / address / zipcode / city / phone / email, category_groups[], **teams[]**: **team_id**, **team_name**, age_group, yob, gender, gender_fi, home_venue_*, status, sport_id, **primary_category** {competition_id/name, category_id, **category_name**, tournament_*, category_group_id, ...}, contact_name, contact_email, categories[] |
+| `getTeam` (`team_id`) | `team` | **team_id**, **team_name**, club_*, contact_info {first_name, last_name, email, address, zipcode, city, phone, ...}, **crest**, crest_dark_bg, age_group, birthyear, gender, home_venue_*, **kit_1_primary_color**, kit_2_primary_color, kit_gk__primary_color, kit_*_front/back, contact_person {official_id, first_name, last_name, email, phone}, primary_category {...}, **players[]**: **player_id**, **first_name**, **last_name**, **shirt_number**, shirt_name, short_name, captain, position(_fi/_en), birthyear, height, weight, nationality(_3), inactive, added, removed, season stats (matches, goals, assists, playing_time, shots_*, ...), representation flags, licence; removed_players[] (same shape), **officials[]** (**first_name**, **last_name**, **official_role** only: the invite suggestion, never stored; never official_id, email or phone), officials_valmentaja[], officials_jojo[], categories[] (competition_*, competition_type, category_*), groups[] (competition_*, category_*, group_id, group_name, ...), suspensions[], sponsors[], invoices[], **obstacles[]** (**team_obstacle_id**, team_id, competition_id, **date**, **date_end**, **description**) |
+| `getMatches` (`team`, `start_date`, `end_date`) or (`competition_id`, `category_id`) | `matches[]` (~303 fields each) | **match_id**, match_number, last_modified, competition_id / **competition_name**, category_id / **category_name**, group_id / **group_name**, round_*, phase_*, **date**, **time**, time_end, time_zone, club_A_* / club_B_* (name, crest, ...), **team_A_id**, **team_A_name**, **team_B_id**, **team_B_name**, **status**, winner, **fs_A/B**, **hts_A/B**, p1..p5 scores, referee_*, assistant_referee_*, secretary_*, delegate_*, venue_id, **venue_name**, **venue_lat**, **venue_lon**, **venue_city_name**, venue_area_*, playing_time_min, **period_count**, **period_min**, period_lengths_sec[], extra_period_*, live_*, stream_*, attendance, weather, ... |
+| `getMatch` (`match_id`) | `match` | the getMatches fields plus lineups[] (**both teams**: player_id, player_name, first_name, last_name, shirt_number, start, captain, position, birthyear, per-match stats), lineup_officials[], goals[] (team_id, player_id, player_name, time_min, score_A/B, ...), bookings[], events[], substitution_events[], kits[] |
+| `getGroup` (`competition_id`, `category_id`, `group_id`) | `group` | group_*, competition_*, category_*, period_count, period_min, teams[] (team_id, team_name, club_*, crest, standings figures), live_standings[] (team_id, team_name, current_standing, points, matches_played/won/tied/lost, goals_for/against, ...), player_statistics[] (**all clubs' players**: player_id, player_name, first_name, last_name, team_id, goals, assists, warnings, playing_time, ...), rounds[] |
+| `getCompetitions` (`current=1`, `competition_type=tournament` or `league`) | `competitions[]` | **competition_id**, **competition_name**, competition_status, **competition_start_date**, **competition_end_date**, season_id, organiser(_name), **competition_type**, competition_location_* / city_*, competition_logo, categories[] |
+| `getCategories` (`competition_id`, `extra_fields=teams` / `groups,teams`) | `categories[]` | competition_*, **category_id**, category_name, period_count, period_time_min, players_aside, team_count, competition_type, ..., groups[] (group_id, group_name, ...), **teams[]** (**team_id**, team_name, club_*, crest, ...) |
+| `getNextMatches` | `matches[]` | empty in the probe |
+
+**Data-minimisation finding.** The club key returns far more than the club's own roster:
+**other clubs' players** (both lineups and scorers in `getMatch`, every club's
+`player_statistics` in `getGroup`) and **adults' personal data** (club, team and official
+contacts with e-mail and phone in `getClub` / `getTeam`), on top of children's birth years,
+heights and weights. Hence a **strict allow-list** (the bold fields above, kept in
+`TASO_ALLOWED_FIELDS` in `supabase/functions/club-sync/sync.ts`): the normalisers read nothing else, `getMatch` and
+`getGroup` are not called at all, and a test proves it by recording every property read
+against the noisiest fixtures. This also bears on section 13: whatever the agreement with
+Palloliitto and the club, what MatchOps processes is limited to these fields.
+
+**Tournaments are reachable with the club key.** `getCompetitions(current=1,
+competition_type=tournament)` lists current tournaments; `getCategories(competition_id)`
+gives their categories (with `extra_fields=teams`, the teams in each); and
+`getMatches(competition_id, category_id)` returned one tournament's whole schedule (45
+matches in one category). Filtered to the own team's `team_A_id` / `team_B_id`, that is the
+team's tournament programme. The probe's `call` echo did not list `competition_type`, so the
+function filters by it again.
+
+**Useful extras found**
+- **Venue coordinates** (`venue_lat`, `venue_lon`) and city in every match row: the map pin
+  and travel time without `getVenue` or a geocoding lookup.
+- **Format** (`period_count`, `period_min`; categories also have `period_time_min`,
+  `players_aside`): prefills the game format.
+- **Team kit colours and crest** (`kit_1/2/gk__primary_color`, `crest`, `crest_dark_bg`):
+  club theming could start from Taso. The club sync stores `kit_1_primary_color` (as
+  `#rrggbb`) on the club team; the crest is not stored yet.
+- **Team obstacles** (`obstacles[]`: date, date_end, description): the team's reported
+  unavailable dates. The club sync stores them (`club_team_obstacles`) for the training
+  calendar; nothing shows them yet.
+- Half-time scores (`hts_A/B`) are in the listing too.
+
+**Corrections to earlier assumptions (section 2).** There is no `getTeams` call: a club key's own teams come from `getClub` `teams[]`. `getMatches` takes the team
+as `team` (not `team_id`). Scores need no `getMatch` call.
+
+**What the club sync stores (migration 075, plan section 6.2).** Per club team in use:
+fixtures (league and the team's tournament games; date, time, status, home/away, opponent
+name, venue name / city / coordinates, competition, category, group, period count and length,
+full- and half-time score), the roster as first name + last name + shirt number, and the
+obstacles. Never birth years, contacts, statistics, lineups, other clubs' players or the
+officials (their names are only answered to the club user's invite sheet). Every table is
+written by the function with the service role and read by the team's coaches and the club's
+club users (RLS). The key is in Vault, one per club, and never returned to a client.
