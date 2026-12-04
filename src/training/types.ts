@@ -187,7 +187,7 @@ export interface ActivityBlock extends TrainingBlockBase, DrillCopy {
 export interface Station extends DrillCopy {
   id: string;
   label: string;
-  /** Personnel ids. */
+  /** Personnel ids: none, one or more coaches (owner 2026-12-04). */
   coachIds: string[];
   focus?: string;
 }
@@ -482,6 +482,16 @@ function normalizeDrillCopy(raw: Raw): DrillCopy {
   };
 }
 
+/**
+ * A station's coaches: none, one or more (owner 2026-12-04). Older data may
+ * hold a single coach (`coachId`, or `coachIds` as a plain string); it is
+ * read as a one-item list.
+ */
+function stationCoachIds(raw: Raw): string[] {
+  const list = typeof raw.coachIds === 'string' ? [raw.coachIds] : Array.isArray(raw.coachIds) ? raw.coachIds : [];
+  return idList(typeof raw.coachId === 'string' ? [raw.coachId, ...list] : list);
+}
+
 /** Station groups: at most groupCount lists of player ids, each id in one group only. */
 function normalizeGroups(raw: unknown, groupCount: number): string[][] | undefined {
   if (!Array.isArray(raw)) return undefined;
@@ -523,7 +533,7 @@ function normalizeBlock(raw: unknown): TrainingBlock | null {
         stations.push({
           id: stationId,
           label: str(s.label, 64) ?? '',
-          coachIds: idList(s.coachIds),
+          coachIds: stationCoachIds(s),
           ...optional('focus', str(s.focus, TRAINING_LIMITS.SHORT_TEXT_MAX)),
           ...normalizeDrillCopy(s),
         });

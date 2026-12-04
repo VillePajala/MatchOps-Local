@@ -306,8 +306,8 @@ function StationsBody({ block, gameType, personnel, groups, playerName, onChange
                 />
               )}
             </div>
-            <div className="flex items-center gap-2 pl-[46px]">
-              {!s.drillId && onPickStationDrill && (
+            {!s.drillId && onPickStationDrill && (
+              <div className="flex items-center gap-2 pl-[46px]">
                 <button
                   type="button"
                   onClick={() => onPickStationDrill(s.id)}
@@ -317,24 +317,34 @@ function StationsBody({ block, gameType, personnel, groups, playerName, onChange
                   <HiPlus className="h-4 w-4" aria-hidden="true" />
                   {t('training.session.pickDrill', 'Drill')}
                 </button>
-              )}
-              {personnel.length > 0 && (
-                <select
-                  value={s.coachIds[0] ?? ''}
-                  onChange={(e) => updateStation(s.id, { coachIds: e.target.value ? [e.target.value] : [] })}
-                  aria-label={t('training.session.stationCoach', 'Coach at station {{label}}', { label: s.label })}
-                  className={`${FIELD} h-11 min-w-0 flex-1 text-[15px]`}
-                  data-testid="station-coach"
-                >
-                  <option value="">{t('training.session.noCoach', 'Coach: none')}</option>
-                  {personnel.map((p) => (
-                    <option key={p.id} value={p.id}>
+              </div>
+            )}
+            {personnel.length > 0 && (
+              <div
+                role="group"
+                aria-label={t('training.session.stationCoaches', 'Coaches at station {{label}}', { label: s.label })}
+                className="flex flex-wrap gap-2 pl-[46px]"
+                data-testid="station-coaches"
+              >
+                {personnel.map((p) => {
+                  const on = s.coachIds.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => updateStation(s.id, { coachIds: on ? s.coachIds.filter((id) => id !== p.id) : [...s.coachIds, p.id] })}
+                      className={`h-11 rounded-full px-4 text-[14px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                        on ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2'
+                      }`}
+                      data-testid="station-coach"
+                    >
                       {p.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </li>
         ))}
       </ul>

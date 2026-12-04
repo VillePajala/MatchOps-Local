@@ -26,7 +26,7 @@ jest.mock('@/hooks/useTeamQueries', () => ({
   useTeamsQuery: () => ({ data: [{ id: 'team_1', name: 'PEPO P10' }, { id: 'team_2', name: 'PEPO T11' }] }),
   useTeamRosterQuery: (teamId: string | null) => ({ data: teamId ? mockRoster : [] }),
 }));
-jest.mock('@/hooks/usePersonnel', () => ({ usePersonnel: () => ({ data: [{ id: 'c1', name: 'Coach Ville', role: 'head_coach' }] }) }));
+jest.mock('@/hooks/usePersonnel', () => ({ usePersonnel: () => ({ data: [{ id: 'c1', name: 'Ville', role: 'head_coach' }, { id: 'c2', name: 'Sanna', role: 'assistant_coach' }] }) }));
 jest.mock('@/hooks/useKnownVenues', () => ({ useKnownVenues: () => [{ name: 'Kimpinen' }] }));
 
 let mockSessions: TrainingSession[] = [];
@@ -160,7 +160,16 @@ describe('SessionEditor: stations and groups', () => {
     fireEvent.click(screen.getAllByTestId('drill-picker-item')[0]);
     expect(screen.getAllByTestId('station')[0]).toHaveTextContent('Passing square');
     fireEvent.change(screen.getAllByTestId('station-title')[0], { target: { value: '1v1' } });
-    fireEvent.change(screen.getAllByTestId('station-coach')[0], { target: { value: 'c1' } });
+    // Coaches: none, one or more per station (owner 2026-12-04).
+    const coachesA = within(screen.getAllByTestId('station-coaches')[0]);
+    fireEvent.click(coachesA.getByRole('button', { name: 'Ville' }));
+    fireEvent.click(coachesA.getByRole('button', { name: 'Sanna' }));
+    expect(coachesA.getByRole('button', { name: 'Ville' })).toHaveAttribute('aria-pressed', 'true');
+    expect(coachesA.getByRole('button', { name: 'Sanna' })).toHaveAttribute('aria-pressed', 'true');
+    const coachesB = within(screen.getAllByTestId('station-coaches')[1]);
+    fireEvent.click(coachesB.getByRole('button', { name: 'Sanna' }));
+    fireEvent.click(coachesB.getByRole('button', { name: 'Sanna' }));
+    expect(coachesB.getByRole('button', { name: 'Sanna' })).toHaveAttribute('aria-pressed', 'false');
 
     // Schedule: group 1 goes A -> B -> C -> D, group 2 starts at B.
     const table = screen.getByTestId('rotation-table');
@@ -174,8 +183,8 @@ describe('SessionEditor: stations and groups', () => {
     });
     const block = onSave.mock.calls[0][0].blocks[0];
     expect(block).toMatchObject({ type: 'stations', rotationMinutes: 7, minutes: 28, groupCount: 4 });
-    expect(block.stations[0]).toMatchObject({ label: 'A', drillId: 'drill_2', title: 'Passing square', coachIds: ['c1'] });
-    expect(block.stations[1]).toMatchObject({ label: 'B', drillId: null, title: '1v1' });
+    expect(block.stations[0]).toMatchObject({ label: 'A', drillId: 'drill_2', title: 'Passing square', coachIds: ['c1', 'c2'] });
+    expect(block.stations[1]).toMatchObject({ label: 'B', drillId: null, title: '1v1', coachIds: [] });
   });
 
   /** @critical groups: auto-split, then select-and-place (tap a player, tap a group); absent players left out. */

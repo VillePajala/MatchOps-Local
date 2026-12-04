@@ -162,6 +162,26 @@ describe('normalizeTrainingSession', () => {
     ]);
   });
 
+  /** @edge-case a station has none, one or more coaches; an old single coach reads as a list. */
+  it('reads station coaches as a list, migrating an old single-coach value', () => {
+    const result = normalizeTrainingSession({
+      ...session(),
+      blocks: [
+        {
+          id: 'st', type: 'stations', phase: 'main', minutes: 0, rotationMinutes: 5,
+          stations: [
+            { id: 'a', label: 'A', drillId: null, coachId: 'c1' },
+            { id: 'b', label: 'B', drillId: null, coachIds: 'c2' },
+            { id: 'c', label: 'C', drillId: null, coachIds: ['c1', 'c2', 'c1'] },
+            { id: 'd', label: 'D', drillId: null },
+          ],
+        },
+      ],
+    });
+    const stations = result?.blocks[0].type === 'stations' ? result.blocks[0].stations : [];
+    expect(stations.map((s) => s.coachIds)).toEqual([['c1'], ['c2'], ['c1', 'c2'], []]);
+  });
+
   /** @edge-case station groups live inside the block JSON (no migration). */
   it('keeps station groups: one group per station at most, each player in one group only', () => {
     const result = normalizeTrainingSession({
