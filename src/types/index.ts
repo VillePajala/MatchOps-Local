@@ -41,6 +41,12 @@ export interface Team {
   createdAt: string;          // ISO timestamp
   updatedAt: string;          // ISO timestamp
   archived?: boolean;         // Optional: soft delete flag
+  /**
+   * Club layer (070 / 075): the club team this MatchOps team belongs to - set
+   * once, when the coach's team for a club team is created from a club fixture.
+   * Absent for every personal team. Changing or clearing it is server-only.
+   */
+  clubTeamId?: string;
 }
 
 // Team player (reuses existing Player shape where possible)

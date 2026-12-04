@@ -903,6 +903,8 @@ export class LocalDataStore implements DataStore {
         ageGroup: normalizedAgeGroup,
         notes: normalizedNotes,
         archived: team.archived,
+        // Club layer: present only for a club team's MatchOps team.
+        ...(team.clubTeamId ? { clubTeamId: team.clubTeamId } : {}),
         createdAt: now,
         updatedAt: now,
       };
@@ -995,6 +997,8 @@ export class LocalDataStore implements DataStore {
       const updatedTeam: Team = {
         ...existing,
         ...updates,
+        // A club team link is never changed or cleared by an edit (server rule, 070).
+        ...(existing.clubTeamId ? { clubTeamId: existing.clubTeamId } : {}),
         updatedAt: new Date().toISOString(),
       };
 

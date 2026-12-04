@@ -154,3 +154,114 @@ export interface JoinClubTeam {
   /** The coach has already asked and is waiting. */
   requestPending: boolean;
 }
+
+// ============================================================================
+// Part 4 (migration 075): the club's Taso key, the server sync and the light
+// fixture list. Server-written, read-only to the app (src/club/clubTaso.ts).
+// ============================================================================
+
+export type ClubFixtureStatus =
+  | 'fixture'
+  | 'planned'
+  | 'live'
+  | 'played'
+  | 'canceled'
+  | 'suspended'
+  | 'abandoned'
+  | 'reschedule'
+  | 'unknown';
+
+/** One Taso fixture of a club team, from the team's point of view (plan 7.3). */
+export interface ClubFixture {
+  clubTeamId: string;
+  tasoMatchId: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:MM, null when Taso has no kick-off time yet. */
+  time: string | null;
+  status: ClubFixtureStatus;
+  isHome: boolean;
+  opponentName: string;
+  venueName: string | null;
+  venueCity: string | null;
+  venueLat: number | null;
+  venueLon: number | null;
+  competitionType: 'league' | 'tournament';
+  /** Taso competition id (tournaments only). */
+  tasoCompetitionId: string | null;
+  competitionName: string | null;
+  categoryName: string | null;
+  groupName: string | null;
+  periodCount: number | null;
+  periodMinutes: number | null;
+  /** Official final score from the team's point of view (played games only). */
+  officialScore: { ours: number; theirs: number } | null;
+}
+
+export type ClubTasoState = 'ok' | 'key_rejected' | 'unavailable';
+export type ClubSyncOutcome = 'ok' | 'partial' | 'unavailable' | 'key_rejected' | 'error' | 'abandoned';
+
+/** The club's Taso connection (get_club_taso_status). Never any part of the key. */
+export interface ClubTasoStatus {
+  /** 'admin' = the club user's full view; 'coach' = connected + state only. */
+  role: 'admin' | 'coach';
+  connected: boolean;
+  state: ClubTasoState | null;
+  lastOkAt: string | null;
+  /** Club user only. */
+  setAt: string | null;
+  /** Club user only: who saved the key (name, else email). */
+  setBy: string | null;
+  /** Club user only: the club has a Taso club id (a key can be validated). */
+  linked: boolean;
+  lastRun: {
+    startedAt: string;
+    finishedAt: string | null;
+    outcome: ClubSyncOutcome | null;
+    teams: number;
+    fixturesChanged: number;
+    playersChanged: number;
+    /** Answered by fictional data (staging mock mode), Taso was not called. */
+    mock: boolean;
+  } | null;
+  /** Club user only: stored fixtures / players of the club. */
+  fixtures: number;
+  players: number;
+}
+
+/** A Taso team official offered as an invite suggestion: name and role only. */
+export interface TasoOfficialSuggestion {
+  name: string;
+  role: string | null;
+}
+
+/** Club event log (migration 076): what happened in the club, for its club user. */
+export type ClubEventKind =
+  | 'key_added' | 'key_changed' | 'key_removed'
+  | 'coach_invited' | 'invitation_accepted' | 'invitation_declined' | 'invitation_cancelled' | 'invitation_expired'
+  | 'coach_added' | 'coach_removed' | 'coach_left'
+  | 'request_made' | 'request_approved' | 'request_rejected' | 'request_withdrawn'
+  | 'sync_run';
+
+export interface ClubEvent {
+  id: string;
+  at: string;
+  kind: ClubEventKind;
+  /** Done by MatchOps (the operator / service), not a person in the app. */
+  byOperator: boolean;
+  /** Done by the system on its own (expiry, the daily sync). */
+  bySystem: boolean;
+  actorName: string | null;
+  teamName: string | null;
+  /** The coach concerned (name, else email; an invitation's email). */
+  targetName: string | null;
+  /** sync_run only: numbers and fixed codes. */
+  sync: {
+    trigger: 'schedule' | 'club_user' | 'coach' | null;
+    outcome: ClubSyncOutcome | null;
+    errorKind: string | null;
+    fixturesChanged: number;
+    playersChanged: number;
+    mock: boolean;
+  } | null;
+}

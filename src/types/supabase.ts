@@ -77,6 +77,124 @@ export type Database = {
         }
         Relationships: []
       }
+      // Club layer part 4 (migration 075): written by the club-sync job only.
+      club_fixtures: {
+        Row: {
+          club_team_id: string
+          taso_match_id: string
+          date: string
+          time: string | null
+          status: string
+          is_home: boolean
+          opponent_name: string
+          venue_name: string | null
+          venue_lat: number | null
+          venue_lon: number | null
+          venue_city: string | null
+          competition_type: string
+          taso_competition_id: string | null
+          competition_name: string | null
+          category_name: string | null
+          group_name: string | null
+          period_count: number | null
+          period_min: number | null
+          fs_own: number | null
+          fs_opp: number | null
+          hts_own: number | null
+          hts_opp: number | null
+          content_hash: string
+          updated_at: string
+          removed_at: string | null
+        }
+        Insert: {
+          club_team_id?: string
+          taso_match_id?: string
+          date?: string
+          time?: string | null
+          status?: string
+          is_home?: boolean
+          opponent_name?: string
+          venue_name?: string | null
+          venue_lat?: number | null
+          venue_lon?: number | null
+          venue_city?: string | null
+          competition_type?: string
+          taso_competition_id?: string | null
+          competition_name?: string | null
+          category_name?: string | null
+          group_name?: string | null
+          period_count?: number | null
+          period_min?: number | null
+          fs_own?: number | null
+          fs_opp?: number | null
+          hts_own?: number | null
+          hts_opp?: number | null
+          content_hash?: string
+          updated_at?: string
+          removed_at?: string | null
+        }
+        Update: {
+          club_team_id?: string
+          taso_match_id?: string
+          date?: string
+          time?: string | null
+          status?: string
+          is_home?: boolean
+          opponent_name?: string
+          venue_name?: string | null
+          venue_lat?: number | null
+          venue_lon?: number | null
+          venue_city?: string | null
+          competition_type?: string
+          taso_competition_id?: string | null
+          competition_name?: string | null
+          category_name?: string | null
+          group_name?: string | null
+          period_count?: number | null
+          period_min?: number | null
+          fs_own?: number | null
+          fs_opp?: number | null
+          hts_own?: number | null
+          hts_opp?: number | null
+          content_hash?: string
+          updated_at?: string
+          removed_at?: string | null
+        }
+        Relationships: []
+      }
+      club_team_players: {
+        Row: {
+          club_team_id: string
+          taso_player_id: string
+          first_name: string
+          last_name: string
+          shirt_number: string | null
+          content_hash: string
+          updated_at: string
+          removed_at: string | null
+        }
+        Insert: {
+          club_team_id?: string
+          taso_player_id?: string
+          first_name?: string
+          last_name?: string
+          shirt_number?: string | null
+          content_hash?: string
+          updated_at?: string
+          removed_at?: string | null
+        }
+        Update: {
+          club_team_id?: string
+          taso_player_id?: string
+          first_name?: string
+          last_name?: string
+          shirt_number?: string | null
+          content_hash?: string
+          updated_at?: string
+          removed_at?: string | null
+        }
+        Relationships: []
+      }
       club_teams: {
         Row: {
           category_name: string | null
@@ -427,6 +545,7 @@ export type Database = {
           age_group: string | null
           away_score: number
           captain_id: string | null
+          taso_match_id: string | null
           field_number: string | null
           arrival_buffer_minutes: number | null
           location_address: string | null
@@ -480,6 +599,7 @@ export type Database = {
           age_group?: string | null
           away_score?: number
           captain_id?: string | null
+          taso_match_id?: string | null
           field_number?: string | null
           arrival_buffer_minutes?: number | null
           location_address?: string | null
@@ -533,6 +653,7 @@ export type Database = {
           age_group?: string | null
           away_score?: number
           captain_id?: string | null
+          taso_match_id?: string | null
           field_number?: string | null
           arrival_buffer_minutes?: number | null
           location_address?: string | null
@@ -1594,6 +1715,25 @@ export type Database = {
       club_cancel_invitation: { Args: { p_invitation_id: string }; Returns: Json }
       club_decide_request: { Args: { p_request_id: string; p_approve: boolean }; Returns: Json }
       club_remove_coach: { Args: { p_club_team_id: string; p_user_id: string }; Returns: Json }
+      get_club_taso_status: {
+        Args: { p_club_id: string }
+        Returns: Json
+      }
+      // Migration 076: the club event log, newest first (club users only; NULL for others).
+      get_club_events: {
+        Args: { p_club_id: string; p_limit?: number; p_before?: string }
+        Returns: {
+          id: string
+          at: string
+          kind: string
+          by_operator: boolean
+          by_system: boolean
+          actor_name: string | null
+          team_name: string | null
+          target_name: string | null
+          detail: Json | null
+        }[]
+      }
       get_club_pending: {
         Args: { p_club_id: string }
         Returns: {

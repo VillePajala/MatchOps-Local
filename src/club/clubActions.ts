@@ -1,6 +1,6 @@
 import logger from '@/utils/logger';
 import { getErrorMessage, isNetworkLikeMessage } from '@/utils/transientErrors';
-import type { ClubPendingItem, JoinClub, JoinClubTeam, MyClubInvitation, MyTeamAccessRequest } from '@/types/club';
+import type { ClubEvent, ClubPendingItem, ClubSyncOutcome, JoinClub, JoinClubTeam, MyClubInvitation, MyTeamAccessRequest } from '@/types/club';
 
 /**
  * Club layer part 3 (migration 074, club-layer-plan.md 3.2-3.4): invitations,
@@ -150,6 +150,63 @@ export async function loadClubPending(clubId: string): Promise<ClubPendingItem[]
       createdAt: r.created_at,
       expiresAt: r.expires_at ?? null,
     }));
+}
+
+const EVENT_KINDS: ReadonlySet<string> = new Set([
+  'key_added', 'key_changed', 'key_removed', 'coach_invited', 'invitation_accepted', 'invitation_declined',
+  'invitation_cancelled', 'invitation_expired', 'coach_added', 'coach_removed', 'coach_left', 'request_made',
+  'request_approved', 'request_rejected', 'request_withdrawn', 'sync_run',
+]);
+const SYNC_OUTCOMES: ReadonlySet<string> = new Set(['ok', 'partial', 'unavailable', 'key_rejected', 'error', 'abandoned']);
+const SYNC_TRIGGERS: ReadonlySet<string> = new Set(['schedule', 'club_user', 'coach']);
+
+interface ClubEventRow {
+  id: string;
+  at: string;
+  kind: string;
+  by_operator?: boolean | null;
+  by_system?: boolean | null;
+  actor_name?: string | null;
+  team_name?: string | null;
+  target_name?: string | null;
+  detail?: unknown;
+}
+
+/** One get_club_events row; null for an unknown kind (a newer server). Exported for tests. */
+export function parseClubEvent(r: ClubEventRow): ClubEvent | null {
+  if (!r || typeof r.id !== 'string' || typeof r.at !== 'string' || !EVENT_KINDS.has(r.kind)) return null;
+  const d = r.kind === 'sync_run' && r.detail && typeof r.detail === 'object' && !Array.isArray(r.detail) ? (r.detail as Record<string, unknown>) : null;
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  return {
+    id: r.id,
+    at: r.at,
+    kind: r.kind as ClubEvent['kind'],
+    byOperator: r.by_operator === true,
+    bySystem: r.by_system === true,
+    actorName: r.actor_name?.trim() || null,
+    teamName: r.team_name?.trim() || null,
+    targetName: r.target_name?.trim() || null,
+    sync: d
+      ? {
+          trigger: typeof d.trigger === 'string' && SYNC_TRIGGERS.has(d.trigger) ? (d.trigger as 'schedule' | 'club_user' | 'coach') : null,
+          outcome: typeof d.outcome === 'string' && SYNC_OUTCOMES.has(d.outcome) ? (d.outcome as ClubSyncOutcome) : null,
+          errorKind: typeof d.error_kind === 'string' && /^[a-z_]{1,40}$/.test(d.error_kind) ? d.error_kind : null,
+          fixturesChanged: n(d.fixtures_changed),
+          playersChanged: n(d.players_changed),
+          mock: d.mock === true,
+        }
+      : null,
+  };
+}
+
+/** The club event log (076), newest first; club users only. */
+export async function loadClubEvents(clubId: string, limit = 50): Promise<ClubEvent[]> {
+  const c = await client();
+  const rows: ClubEventRow[] = await callRead('get_club_events', () => c.rpc('get_club_events', { p_club_id: clubId, p_limit: limit }));
+  return rows.flatMap((r) => {
+    const e = parseClubEvent(r);
+    return e ? [e] : [];
+  });
 }
 
 // ---------------------------------------------------------------------------

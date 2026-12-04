@@ -1736,6 +1736,8 @@ export class SupabaseDataStore implements DataStore {
       boundSeasonId: row.bound_season_id ?? undefined,
       boundTournamentId: row.bound_tournament_id ?? undefined,
       boundTournamentSeriesId: row.bound_tournament_series_id ?? undefined,
+      // Club layer (070): absent, not '', for a personal team (presence check).
+      ...(row.club_team_id ? { clubTeamId: row.club_team_id } : {}),
       createdAt: row.created_at ?? '1970-01-01T00:00:00.000Z',
       updatedAt: row.updated_at ?? '1970-01-01T00:00:00.000Z',
     };
@@ -1754,6 +1756,11 @@ export class SupabaseDataStore implements DataStore {
       bound_season_id: team.boundSeasonId ?? null,
       bound_tournament_id: team.boundTournamentId ?? null,
       bound_tournament_series_id: team.boundTournamentSeriesId ?? null,
+      // Club layer (070): sent ONLY when set. Production has no such column
+      // yet (070 is staging-only), and a personal team must never send it;
+      // the guard trigger lets a client set it once, from NULL, to a club team
+      // it may write - never change or clear it.
+      ...(team.clubTeamId ? { club_team_id: team.clubTeamId } : {}),
       created_at: team.createdAt,
       updated_at: team.updatedAt,
     };
@@ -3457,6 +3464,11 @@ export class SupabaseDataStore implements DataStore {
         // Empty string to NULL, per Rule 1: an address nobody picked is an
         // absence, not a blank one.
         location_address: game.locationAddress === '' ? null : (game.locationAddress ?? null),
+        // Club fixture link (migration 075): the Taso match this game was created
+        // from. Rule 1: empty is NULL. The save RPC writes it on INSERT only and
+        // never updates it, so the link set at creation stays put. A database
+        // without the column ignores the key (jsonb_populate_record).
+        taso_match_id: game.tasoMatchId === '' ? null : (game.tasoMatchId ?? null),
         arrival_buffer_minutes: game.arrivalBufferMinutes ?? null,
         travel_minutes: game.travelMinutes ?? null,
         home_score: normalizeInteger(game.homeScore, 0),
@@ -3659,6 +3671,8 @@ export class SupabaseDataStore implements DataStore {
       // is either a picked address or there is none, and every reader tests it
       // for presence rather than emptiness.
       locationAddress: game.location_address ?? undefined,
+      // Absent, not '', when the game did not come from Taso (presence check).
+      tasoMatchId: game.taso_match_id ?? undefined,
       arrivalBufferMinutes: game.arrival_buffer_minutes ?? undefined,
       travelMinutes: game.travel_minutes ?? undefined,
       homeScore: game.home_score,

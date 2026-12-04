@@ -138,6 +138,8 @@ export const appStateSchema = z.object({
   isPlayed: z.boolean().optional(),
   isFriendly: z.boolean().optional(),
   captainId: z.string().optional(),
+  // Club fixture link (migration 075): kept so opening the fixture again finds the game.
+  tasoMatchId: z.string().max(32).optional(),
   teamId: z.string().optional(),
   gamePersonnel: z.array(z.string()).optional(),
   leagueId: z.string().optional(),

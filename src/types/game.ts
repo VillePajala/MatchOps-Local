@@ -177,6 +177,13 @@ export interface AppState {
    * the fact is a wrong record to correct, not a crash.
    */
   captainId?: string;
+  /**
+   * The Taso match this game was created from (club layer, migration 075:
+   * opening a club fixture creates the game). Set once at creation; opening the
+   * same fixture again finds the game by it instead of adding a duplicate.
+   * Absent for every other game.
+   */
+  tasoMatchId?: string;
   assessments?: { [playerId: string]: PlayerAssessment };
   seasonId: string;
   tournamentId: string;

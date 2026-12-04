@@ -118,7 +118,11 @@ clubs ─┬─ club_members (migration 070; club users, client read-only)
        └─ club_teams ─── team_access (migration 070; coach <-> club team, client read-only)
                     ├─── teams.club_team_id (migration 070; NULL = personal team)
                     ├─── club_invitations (migration 074; club user invites a coach by email, client read-only)
-                    └─── team_access_requests (migration 074; coach asks to join, client read-only)
+                    ├─── team_access_requests (migration 074; coach asks to join, client read-only)
+                    ├─── club_fixtures / club_team_players / club_team_obstacles (migration 075; written by club-sync, client read-only)
+clubs ─┬─ club_taso_keys (migration 075; Vault id of the club's Taso key, no client access)
+       ├─ club_sync_runs (migration 075; one row per sync run, club users read)
+       └─ club_events (migration 076; the club event log, no client access, read via get_club_events)
 ```
 
 ## Core Tables
@@ -1331,7 +1335,7 @@ redeem_playbook_code(p_code text) RETURNS json
   `src/playbook/PlaybookCodeSheet.tsx` (the sheet), wired through `usePlaybooks().redeemCode`,
   which fetches the playbooks again after a success.
 
-### 23. Club layer foundation (migrations 070, 072, 074)
+### 23. Club layer foundation (migrations 070, 072, 074, 075, 076)
 
 Phase 1, first slice of [`club-layer-plan.md`](../../03-active-plans/club-layer-plan.md)
 (sections 2, 4.2, 4.3). **Applied to staging only** (not production). Server-owned
@@ -1432,8 +1436,41 @@ ALTER TABLE teams ADD COLUMN club_team_id uuid REFERENCES club_teams ON DELETE R
   invitation's `name`. No email is sent yet (TODOs in 074: Resend from an Edge Function
   needs the owner's `RESEND_API_KEY`). App: `src/club/clubActions.ts`,
   `useClubInvitations.ts`, `ClubAdminView.tsx`, `ClubInvitationsCard.tsx`, `ClubJoinView.tsx`.
+- **Taso key and sync (migration 075, staging only):** `club_taso_keys` (one per club: the
+  Vault `secret_id`, `set_by`, `set_at`, `state` ok/key_rejected/unavailable, `last_ok_at`;
+  no client grant; deleting a row deletes the Vault secret), `club_fixtures` (PK club team +
+  `taso_match_id`: date, time, status, home/away, opponent, venue name/city/lat/lon,
+  league/tournament + competition id/name, category, group, period count/length, full- and
+  half-time score, `content_hash`, `removed_at`), `club_team_players` (first name, last name,
+  shirt number only), `club_team_obstacles` (date range + description) and `club_sync_runs`
+  (trigger, outcome, counts, `mock`; one unfinished run per club). Clients: SELECT only -
+  fixtures/players/obstacles for a coach of the team or a club user of its club, runs for
+  the club's club users. Every write is a service-role-only RPC used by the `club-sync` Edge
+  Function: `club_taso_set_key` / `club_taso_get_key` / `club_taso_remove_key`,
+  `club_sync_begin` (lock + per-trigger interval), `club_sync_finish`,
+  `club_sync_upsert_teams` (new Taso teams arrive disabled), `club_sync_apply_team`
+  (change-only upsert; a row is marked removed only when the answer was complete and
+  non-empty; fixtures older than 365 days and players removed 30+ days ago are deleted).
+  Client read `get_club_taso_status(p_club_id)`: the club user gets connected, state, who
+  saved the key (name or email), the last run and counts; a coach of the club gets the
+  state only; never the key. Also `games.taso_match_id` (nullable; the fixture a game was
+  created from; the save RPC writes it on insert only) and `teams.club_team_id` written by
+  the app when a coach's team for a club team is created from a fixture. App:
+  `src/club/clubTaso.ts`, `useClubTaso.ts`, `ClubTasoSection.tsx`, `ClubFixturesCard.tsx`,
+  `fixtureGame.ts`.
+- **Club event log (migration 076, staging only):** `club_events` (club, `at`, `kind`, actor /
+  team / target user ids without FKs, the invited email on invitation rows, `detail` for sync
+  runs: trigger, outcome, error kind, counts, mock). RLS on, no client grant or policy. It is
+  written only by SECURITY DEFINER triggers on `club_taso_keys`, `club_invitations`, `team_access`,
+  `team_access_requests` and `club_sync_runs`, through `club_event_log` (not callable by clients).
+  Read: `get_club_events(p_club_id, p_limit = 50, p_before)`, for club users only, newest first,
+  max 100, with names resolved. `club_events_cleanup()` deletes rows older than 12 months
+  (pg_cron `club-events-retention`). Also `club_sync_scheduled_clubs()` (the daily job's club list)
+  and `club_taso_remove_key(p_club_id, p_removed_by)`; both are service role only. App:
+  `ClubEventsSection.tsx`.
 - **Smoke**: `scripts/supabase-staging-smoke.sh` section 10 (skipped until 070 is applied;
-  the 072 checks until 072 is) and section 12 (074). Fictional test club:
+  the 072 checks until 072 is), section 12 (074), section 13 (075, the function in mock mode)
+  and section 14 (076). Fictional test club:
   `scripts/seed-club-layer-staging.sh`.
 
 ### 24. `drills` and `training_sessions` (migrations 071, 073)

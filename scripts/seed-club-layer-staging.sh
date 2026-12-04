@@ -3,7 +3,9 @@
 # Club layer test data on STAGING (club-layer-plan.md, Phase 1: mock data only).
 #
 # A FICTIONAL club for trying "Seura -> Seuran hallinta":
-#   - "Esimerkkiseura FC" (active, no Taso link) with 3 teams:
+#   - "Esimerkkiseura FC" (active; Taso club id 990001 = the club-sync MOCK
+#     club, so "Hae nyt" fills the fixtures from the mock - migration 075)
+#     with 3 teams (Taso team ids 880015 / 880014 / 880017 of the mock):
 #       P2015 (P11, in use)  coaches: Aino, Mikko and the club user
 #       T2014 (T12, in use)  coach:   Mikko
 #       P2017 (P9, not in use) no coaches
@@ -106,13 +108,14 @@ MIKKO=$(user_id "${COACH_EMAILS[1]}")
 sql "
 update auth.users set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || '{\"name\": \"Aino Valmentaja\"}'::jsonb where id = '$AINO';
 update auth.users set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || '{\"name\": \"Mikko Valmentaja\"}'::jsonb where id = '$MIKKO';
-insert into public.clubs (id, name, status) values ('$CLUB_ID', 'Esimerkkiseura FC', 'active')
-  on conflict (id) do update set name = excluded.name, status = 'active';
-insert into public.club_teams (id, club_id, name, category_name, enabled) values
-  ('$T_P2015', '$CLUB_ID', 'P2015', 'P11', true),
-  ('$T_T2014', '$CLUB_ID', 'T2014', 'T12', true),
-  ('$T_P2017', '$CLUB_ID', 'P2017', 'P9', false)
-  on conflict (id) do update set name = excluded.name, category_name = excluded.category_name, enabled = excluded.enabled;
+insert into public.clubs (id, name, status, taso_club_id) values ('$CLUB_ID', 'Esimerkkiseura FC', 'active', '990001')
+  on conflict (id) do update set name = excluded.name, status = 'active', taso_club_id = excluded.taso_club_id;
+insert into public.club_teams (id, club_id, name, category_name, enabled, taso_team_id) values
+  ('$T_P2015', '$CLUB_ID', 'P2015', 'P11', true, '880015'),
+  ('$T_T2014', '$CLUB_ID', 'T2014', 'T12', true, '880014'),
+  ('$T_P2017', '$CLUB_ID', 'P2017', 'P9', false, '880017')
+  on conflict (id) do update set name = excluded.name, category_name = excluded.category_name, enabled = excluded.enabled,
+    taso_team_id = excluded.taso_team_id;
 insert into public.club_members (club_id, user_id, role, verified_note) values
   ('$CLUB_ID', '$ADMIN', 'club_admin', 'staging seed (fictional club)')
   on conflict do nothing;
@@ -143,3 +146,6 @@ fi
 
 echo "Seeded Esimerkkiseura FC (3 teams, club user $CLUB_USER_EMAIL, coaches ${COACH_EMAILS[*]})."
 echo "club_layer flag granted to $CLUB_USER_EMAIL only."
+if [ "$(sql "select to_regclass('public.club_taso_keys') is not null as t" | jq -r '.[0].t')" = "true" ]; then
+  echo "Taso (075): in Seura -> Seuran hallinta paste any key (staging runs club-sync in mock mode) and press 'Hae nyt'."
+fi
