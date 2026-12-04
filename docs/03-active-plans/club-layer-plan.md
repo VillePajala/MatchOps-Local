@@ -298,6 +298,7 @@ update a game only while it is untouched), the Vault functions' shape.
 |---|---|---|
 | `getClub` | the club's teams; key validation | `club_id` (validation only), `teams[]`: `team_id`, `team_name`, `primary_category.category_name` |
 | `getTeam(team_id)` per enabled team | roster + theme suggestion | `players[]`: `player_id`, `first_name`, `last_name`, `shirt_number`; team `kit_1_primary_color`, `crest` |
+| Team obstacle dates (call and field names to confirm from the structure probe) | training calendar (training-planner-plan, Q7 decided 2026-12-04), once Taso is connected | date + short description only |
 | Team officials (call and field names to confirm from the structure probe) | invite suggestion only (3.2), fetched when the club user opens Kutsu valmentaja | name and role only; **no email, no phone**; held in memory for the response, never stored |
 | `getMatches(team, start_date, end_date)` per enabled team | league fixtures | `match_id`, `date`, `time`, `status`, `team_A_id/name`, `team_B_id/name`, `venue_name`, `venue_lat`, `venue_lon`, `venue_city_name`, `competition_name`, `category_name`, `group_name`, `period_count`, `period_min`, `fs_A/B`, `hts_A/B` |
 | `getCompetitions(current=1, competition_type=tournament)` | current tournaments | `competition_id`, `competition_name`, `competition_type`, start/end dates |
