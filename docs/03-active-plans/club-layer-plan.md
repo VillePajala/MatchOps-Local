@@ -35,6 +35,24 @@ team's players (7.8) and adding the players to the game, deterministic shared ga
 co-coaches (4.1), the planner prefill from a tournament (7.5 beyond creating the games), the audit
 log and Home notices on a rejected key, "Poista Taso-tiedot", the daily schedule, and an offline
 copy of the fixture list.
+Part 5 (077): **"Liitä oma joukkue seuran joukkueeseen"** (2.2 / 7.8) in the Seura tab for coaches
+of a club team: pick the own team, choose "vain tästä eteenpäin" (the team, its roster and its
+upcoming games and practices move) or "myös historia" (also every old game with its child rows,
+the team's playing-time plans and day reports, practices and stat adjustments), confirm the player
+matches (name + shirt number; same name with another number is suggested, never preselected; ties
+are left to the coach) and the game links (same date + opponent; the game keeps its lineups,
+events and report), then a summary from the server's dry run with "Seura näkee siirretyt tiedot.
+Siirtoa ei voi perua." The move is one definer RPC (`club_link_own_team`): one transaction,
+idempotent, only ever sets a NULL owner, logged as `team_linked` (counts only). Owner column
+`club_team_id` on the team-owned tables plus `players.taso_player_id`; new records of a linked team
+get the owner by trigger, and no client can set, change or clear it. Deleting the account copies
+the coach's team-owned rows into `club_team_kept_rows` ("made by a former coach", no creator id)
+before the cascade; `clear_all_user_data` skips them. **Not yet (the team-owned shared-data part,
+4.1 / 4.3):** RLS on the existing tables so co-coaches and the club user read (and coaches write)
+team-owned rows, a removed coach losing their own team-owned rows, the per-team sync scope and
+deterministic shared game ids; a view of the kept rows; the planner prefill from a tournament
+(7.5, beyond "Luo kaikki pelit"); a second own team for a club team that already has one (refused:
+`other_team_linked`, e.g. after "open a fixture" created the club team's team first).
 
 **Sources this plan builds on (read them for detail; they are not repeated here):**
 - [`taso-torneopal-api.md`](../10-analysis/taso-torneopal-api.md): §2 the REST API, §9 access
@@ -346,12 +364,12 @@ added then; the TODOs in 074 mark where.
 - Coach account deleted → `team_access`, requests, accepted-invitation references cascade; club data
   and the team-owned data the coach created stay (creator reference set NULL or to a placeholder,
   never cascaded). **Decided 2026-12-04:** the team keeps it, shown as made by a former coach;
-  personal data is deleted. **Follow-up (later PR):** today every user-content row (incl.
-  `teams`, the only table with `club_team_id` after 070) has `user_id REFERENCES auth.users ON
-  DELETE CASCADE`, so a club-linked row would go with its creator's account. The team-owned
-  migration must give team-owned rows an owner that does not cascade (or the delete-account
-  function must hand them to the team first), and `clear_all_user_data` must skip rows with
-  `club_team_id` set. Until then no club team is linked outside staging.
+  personal data is deleted. **Done in 077 (staging):** a `BEFORE DELETE` trigger on `auth.users`
+  copies every row of the account with `club_team_id` set into `club_team_kept_rows` (the row as
+  JSON without `user_id`; readable by the team's coaches and the club user; deleted with the club
+  team) before the `ON DELETE CASCADE` removes the originals, and `clear_all_user_data` skips rows
+  with `club_team_id` set. The rows keep their `(user_id, id)` keys until the team-owned
+  shared-data part, which may re-home kept rows into the team's live data.
 - `clear_all_user_data` (coach's "delete all cloud data") does **not** touch `team_access` (access is
   given by the club, like `account_features` and `playbook_access`) and does **not** delete
   team-owned rows: it deletes the coach's personal data only.

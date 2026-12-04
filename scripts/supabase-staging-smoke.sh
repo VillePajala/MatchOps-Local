@@ -53,6 +53,15 @@
 #      log holds no key and no player data; a coach / outsider gets nothing, the table
 #      is closed to every client and its writer is not callable; the daily-job path
 #      refuses a request without its secret; deleting the club deletes its events.
+#  15. link an own team (077; skipped until applied): a coach links an own team to a club
+#      team (dry run = summary, nothing written; forward vs history scope); bad matches
+#      (player not in the roster, another team's fixture, a Taso player twice, an old game
+#      in "from now on") and a paused club are refused; the history move re-owns the team,
+#      roster, games + child rows, plan, session and adjustment in one go, links players
+#      and games to Taso, keeps the game content; a rerun changes nothing and logs once;
+#      new records of the linked team are the team's, a personal team's stay personal; a
+#      client cannot set, change or clear the owner; clear_all_user_data keeps team rows;
+#      deleting the account keeps them with the team (readable by the club user only).
 # Test users are deleted at the end (Management API, the Supabase CLI's token).
 #
 # STAGING ONLY: the target is fixed to the staging project (no override). Usage:
@@ -609,6 +618,110 @@ else
   expect "the daily-job path refuses a wrong secret" "$(efn "$ANON" '{"action":"scheduled"}' "wrong-secret")" "401"
   sql "delete from public.clubs where id='$EC'" >/dev/null
   expect "deleting the club deletes its events" "$(sql "select count(*) as n from public.club_events where club_id='$EC'" | jq -r '.[0].n')" "0"
+fi
+
+echo "15. link an own team to a club team (077)"
+if [ "$(sql "select to_regprocedure('public.club_link_own_team(text,uuid,text,jsonb,jsonb,boolean)') is not null as t" | jq -r '.[0].t')" != "true" ]; then
+  echo "  skip migration 077 is not applied to staging"
+else
+  read -r JWT_LA UID_LA <<<"$(signup)"; [ "$UID_LA" != "null" ] && USERS+=("$UID_LA")   # club user
+  read -r JWT_LK UID_LK <<<"$(signup)"; [ "$UID_LK" != "null" ] && USERS+=("$UID_LK")   # coach linking its own team
+  LC=$(sql "insert into public.clubs (name, status) values ('$SMOKE_CLUB-link', 'active') returning id" | jq -r '.[0].id')
+  ids=$(sql "insert into public.club_teams (club_id, name, enabled) values ('$LC', 'L1', true), ('$LC', 'L2', true) returning id, name" | jq -r 'sort_by(.name) | map(.id) | join(" ")')
+  read -r L1 L2 <<<"$ids"
+  SOON=$(date -d "+10 days" +%F)
+  sql "insert into public.club_members (club_id, user_id) values ('$LC', '$UID_LA');
+       insert into public.team_access (club_team_id, user_id, source) values ('$L1', '$UID_LK', 'operator');
+       insert into public.club_team_players (club_team_id, taso_player_id, first_name, last_name, shirt_number, content_hash)
+         values ('$L1', 'tp1', 'Aada', 'Aalto', '7', 'h'), ('$L1', 'tp2', 'Bea', 'Berg', '9', 'h'), ('$L2', 'tp9', 'Ville', 'Muu', '1', 'h');
+       insert into public.club_fixtures (club_team_id, taso_match_id, date, status, is_home, opponent_name, content_hash)
+         values ('$L1', 'm_past', '2026-10-01', 'played', true, 'FC Kontu', 'h'), ('$L1', 'm_soon', '$SOON', 'fixture', false, 'HJK', 'h'),
+                ('$L2', 'm_other', '2026-10-01', 'played', true, 'FC Kontu', 'h');" >/dev/null
+  lk() { rest POST "$1" "$JWT_LK" "$2" | cut -d' ' -f1; }
+  lk teams "{\"id\":\"own\",\"user_id\":\"$UID_LK\",\"name\":\"Oma P11\"}" >/dev/null
+  lk teams "{\"id\":\"own2\",\"user_id\":\"$UID_LK\",\"name\":\"Toinen\"}" >/dev/null
+  lk players "[{\"id\":\"pa\",\"user_id\":\"$UID_LK\",\"name\":\"Aada Aalto\"},{\"id\":\"pb\",\"user_id\":\"$UID_LK\",\"name\":\"Bea Berg\"},{\"id\":\"pc\",\"user_id\":\"$UID_LK\",\"name\":\"Cecilia\"}]" >/dev/null
+  lk team_players "[{\"id\":\"own_pa\",\"team_id\":\"own\",\"player_id\":\"pa\",\"user_id\":\"$UID_LK\",\"name\":\"Aada Aalto\"},{\"id\":\"own_pb\",\"team_id\":\"own\",\"player_id\":\"pb\",\"user_id\":\"$UID_LK\",\"name\":\"Bea Berg\"},{\"id\":\"own_pc\",\"team_id\":\"own\",\"player_id\":\"pc\",\"user_id\":\"$UID_LK\",\"name\":\"Cecilia\"}]" >/dev/null
+  lk games "[{\"id\":\"g_old\",\"user_id\":\"$UID_LK\",\"team_id\":\"own\",\"team_name\":\"Oma P11\",\"opponent_name\":\"FC Kontu\",\"game_date\":\"2026-10-01\",\"home_score\":3,\"away_score\":1,\"game_notes\":\"Hyvä peli\"},{\"id\":\"g_new\",\"user_id\":\"$UID_LK\",\"team_id\":\"own\",\"team_name\":\"Oma P11\",\"opponent_name\":\"HJK\",\"game_date\":\"$SOON\",\"home_score\":0,\"away_score\":0,\"game_notes\":\"\"},{\"id\":\"g_x\",\"user_id\":\"$UID_LK\",\"team_id\":\"own2\",\"team_name\":\"Toinen\",\"opponent_name\":\"X\",\"game_date\":\"2026-10-01\",\"home_score\":0,\"away_score\":0,\"game_notes\":\"\"}]" >/dev/null
+  lk game_events "{\"id\":\"e1\",\"game_id\":\"g_old\",\"user_id\":\"$UID_LK\",\"event_type\":\"goal\",\"time_seconds\":60,\"order_index\":0}" >/dev/null
+  lk playtime_plans "{\"id\":\"plan1\",\"user_id\":\"$UID_LK\",\"data\":{\"teamId\":\"own\",\"dayReport\":\"Turnaus meni hyvin\"}}" >/dev/null
+  lk training_sessions "{\"user_id\":\"$UID_LK\",\"id\":\"s_old\",\"team_id\":\"own\",\"session_date\":\"2026-10-02\"}" >/dev/null
+  lk player_adjustments "{\"id\":\"adj1\",\"user_id\":\"$UID_LK\",\"player_id\":\"pa\",\"team_id\":\"own\"}" >/dev/null
+  expect "the coach's own data is in place" "$(sql "select (select count(*) from public.games where user_id='$UID_LK') || '/' || (select count(*) from public.team_players where user_id='$UID_LK') as r" | jq -r '.[0].r')" "3/3"
+
+  link() {  # jwt team club_team mode player_links game_links dry -> full answer
+    rest POST rpc/club_link_own_team "$1" "{\"p_team_id\":\"$2\",\"p_club_team_id\":\"$3\",\"p_mode\":\"$4\",\"p_player_links\":$5,\"p_game_links\":$6,\"p_dry_run\":$7}" | cut -d' ' -f2-
+  }
+  lerr() { link "$@" | jq -r 'if .ok == true then "ok" elif .error then .error else (.message // tostring) end'; }
+  PL='[{"player_id":"pa","taso_player_id":"tp1"},{"player_id":"pb","taso_player_id":"tp2"}]'
+  GL='[{"game_id":"g_old","taso_match_id":"m_past"},{"game_id":"g_new","taso_match_id":"m_soon"}]'
+  owned() { sql "select (select count(*) from public.$1 where user_id='$UID_LK' and club_team_id='$L1') as n" | jq -r '.[0].n'; }
+
+  expect "an outsider cannot link to the club team" "$(lerr "$JWT_B" own "$L1" history '[]' '[]' true)" "not_found"
+  expect "the club user (not a coach of the team) cannot either" "$(lerr "$JWT_LA" own "$L1" history '[]' '[]' true)" "not_found"
+  expect "a team that is not the caller's -> not_found" "$(lerr "$JWT_LK" nope "$L1" history '[]' '[]' true)" "not_found"
+  expect "an unknown mode is refused" "$(lerr "$JWT_LK" own "$L1" everything '[]' '[]' true)" "invalid"
+  r=$(link "$JWT_LK" own "$L1" history "$PL" "$GL" true)
+  expect "dry run (history): the summary counts" "$(echo "$r" | jq -r '"\(.ok)/\(.dry_run)/\(.players)/\(.games)/\(.plans)/\(.sessions)/\(.adjustments)/\(.reports)/\(.player_links)/\(.fixture_links)"')" "true/true/3/2/1/1/1/2/2/2"
+  expect "dry run (forward): only the upcoming game, no plans or adjustments" "$(link "$JWT_LK" own "$L1" forward '[]' '[{"game_id":"g_new","taso_match_id":"m_soon"}]' true | jq -r '"\(.games)/\(.plans)/\(.sessions)/\(.adjustments)/\(.fixture_links)"')" "1/0/0/0/1"
+  expect "a dry run writes nothing" "$(sql "select count(*) as n from public.teams where user_id='$UID_LK' and club_team_id is not null" | jq -r '.[0].n')$(owned games)" "00"
+  expect "a player outside the roster is refused" "$(lerr "$JWT_LK" own "$L1" history '[{"player_id":"nobody","taso_player_id":"tp1"}]' '[]' true)" "bad_link"
+  expect "a Taso player of another team is refused" "$(lerr "$JWT_LK" own "$L1" history '[{"player_id":"pa","taso_player_id":"tp9"}]' '[]' true)" "bad_link"
+  expect "one Taso player for two players is refused" "$(lerr "$JWT_LK" own "$L1" history '[{"player_id":"pa","taso_player_id":"tp1"},{"player_id":"pb","taso_player_id":"tp1"}]' '[]' true)" "bad_link"
+  expect "another team's fixture is refused" "$(lerr "$JWT_LK" own "$L1" history '[]' '[{"game_id":"g_old","taso_match_id":"m_other"}]' true)" "bad_link"
+  expect "an old game cannot be linked in 'from now on'" "$(lerr "$JWT_LK" own "$L1" forward '[]' '[{"game_id":"g_old","taso_match_id":"m_past"}]' true)" "bad_link"
+  expect "a link without a player id is refused" "$(lerr "$JWT_LK" own "$L1" history '[{"taso_player_id":"tp1"}]' '[]' true)" "bad_link"
+  sql "update public.clubs set status='suspended' where id='$LC'" >/dev/null
+  expect "a paused club refuses the link" "$(lerr "$JWT_LK" own "$L1" history '[]' '[]' true)" "paused"
+  sql "update public.clubs set status='active' where id='$LC'" >/dev/null
+
+  r=$(link "$JWT_LK" own "$L1" history "$PL" "$GL" false)
+  expect "the history move runs" "$(echo "$r" | jq -r '"\(.ok)/\(.dry_run)/\(.linked_now)/\(.changed > 0)"')" "true/false/true/true"
+  expect "the team is linked" "$(sql "select club_team_id from public.teams where user_id='$UID_LK' and id='own'" | jq -r '.[0].club_team_id')" "$L1"
+  expect "roster, games, child rows, plan, session, adjustment are the team's" \
+    "$(for t in players team_players games game_events playtime_plans training_sessions player_adjustments; do printf '%s,' "$(owned $t)"; done)" "3,3,2,1,1,1,1,"
+  expect "the other team's game stays personal" "$(sql "select club_team_id is null as x from public.games where user_id='$UID_LK' and id='g_x'" | jq -r '.[0].x')" "true"
+  expect "players and games are linked to Taso" "$(sql "select (select string_agg(id || '=' || taso_player_id, ',' order by id) from public.players where user_id='$UID_LK' and taso_player_id is not null) || '/' || (select string_agg(id || '=' || taso_match_id, ',' order by id) from public.games where user_id='$UID_LK' and taso_match_id is not null) as r" | jq -r '.[0].r')" "pa=tp1,pb=tp2/g_new=m_soon,g_old=m_past"
+  expect "the game keeps its content (score, report, events)" "$(sql "select home_score || '-' || away_score || '/' || game_notes || '/' || (select count(*) from public.game_events where user_id='$UID_LK' and game_id='g_old') as r from public.games where user_id='$UID_LK' and id='g_old'" | jq -r '.[0].r')" "3-1/Hyvä peli/1"
+  expect "a rerun changes nothing" "$(link "$JWT_LK" own "$L1" history "$PL" "$GL" false | jq -r '"\(.ok)/\(.changed)/\(.linked_now)/\(.to_move)"')" "true/0/false/0"
+  expect "the move is logged once (counts only)" "$(rest POST rpc/get_club_events "$JWT_LA" "{\"p_club_id\":\"$LC\"}" | cut -d' ' -f2- | jq -c 'map(select(.kind == "team_linked")) | map(.detail) ')" '[{"mode":"history","games":2,"plans":1,"players":3,"sessions":1,"fixture_links":2}]'
+  expect "a second own team cannot be linked to the same club team" "$(lerr "$JWT_LK" own2 "$L1" history '[]' '[]' true)" "other_team_linked"
+  sql "insert into public.team_access (club_team_id, user_id, source) values ('$L2', '$UID_LK', 'operator')" >/dev/null
+  expect "a linked team cannot move to another club team" "$(lerr "$JWT_LK" own "$L2" history '[]' '[]' true)" "already_linked"
+
+  lk games "{\"id\":\"g_next\",\"user_id\":\"$UID_LK\",\"team_id\":\"own\",\"team_name\":\"Oma P11\",\"opponent_name\":\"PK-35\",\"game_date\":\"$SOON\"}" >/dev/null
+  lk game_events "{\"id\":\"e2\",\"game_id\":\"g_next\",\"user_id\":\"$UID_LK\",\"event_type\":\"goal\",\"time_seconds\":5,\"order_index\":0}" >/dev/null
+  lk training_sessions "{\"user_id\":\"$UID_LK\",\"id\":\"s_new\",\"team_id\":\"own\",\"session_date\":\"$SOON\"}" >/dev/null
+  lk games "{\"id\":\"g_y\",\"user_id\":\"$UID_LK\",\"team_id\":\"own2\",\"team_name\":\"Toinen\",\"opponent_name\":\"Y\",\"game_date\":\"$SOON\",\"club_team_id\":\"$L1\"}" >/dev/null
+  expect "new records of the linked team are the team's" "$(sql "select (select club_team_id from public.games where user_id='$UID_LK' and id='g_next') = '$L1' and (select club_team_id from public.game_events where user_id='$UID_LK' and id='e2') = '$L1' and (select club_team_id from public.training_sessions where user_id='$UID_LK' and id='s_new') = '$L1' as x" | jq -r '.[0].x')" "true"
+  expect "a personal team's new game stays personal (a sent owner is ignored)" "$(sql "select club_team_id is null as x from public.games where user_id='$UID_LK' and id='g_y'" | jq -r '.[0].x')" "true"
+  rest PATCH "games?id=eq.g_old" "$JWT_LK" '{"club_team_id":null,"game_notes":"Muokattu"}' >/dev/null
+  rest PATCH "players?id=eq.pa" "$JWT_LK" '{"club_team_id":null,"taso_player_id":"tp2"}' >/dev/null
+  expect "a client cannot clear the owner or a Taso link (the edit itself goes through)" "$(sql "select (select club_team_id || '/' || game_notes from public.games where user_id='$UID_LK' and id='g_old') || '/' || (select club_team_id || '/' || taso_player_id from public.players where user_id='$UID_LK' and id='pa') as r" | jq -r '.[0].r')" "$L1/Muokattu/$L1/tp1"
+  lk players "{\"id\":\"pd\",\"user_id\":\"$UID_LK\",\"name\":\"D\",\"club_team_id\":\"$L1\",\"taso_player_id\":\"tp1\"}" >/dev/null
+  expect "a client cannot create a club-owned or Taso-linked player" "$(sql "select (club_team_id is null and taso_player_id is null) as x from public.players where user_id='$UID_LK' and id='pd'" | jq -r '.[0].x')" "true"
+  lk team_players "{\"id\":\"own_pd\",\"team_id\":\"own\",\"player_id\":\"pd\",\"user_id\":\"$UID_LK\",\"name\":\"D\"}" >/dev/null
+  expect "... but adding them to the linked team's roster hands them to the team" "$(sql "select club_team_id from public.players where user_id='$UID_LK' and id='pd'" | jq -r '.[0].club_team_id')" "$L1"
+  code=$(rest POST rpc/club_link_own_team "$ANON" "{\"p_team_id\":\"own\",\"p_club_team_id\":\"$L1\",\"p_mode\":\"history\"}" | cut -d' ' -f1)
+  case "$code" in 401|403|404) ok "anon cannot call club_link_own_team ($code)";; *) bad "anon cannot call club_link_own_team" "$code";; esac
+  for f in club_owner_for_team club_owner_for_game club_keep_team_rows_on_account_delete; do
+    row=$(sql "select bool_or(has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')) as x from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname = '$f'")
+    expect "$f is not callable by clients" "$(echo "$row" | jq -r '.[0].x')" "false"
+  done
+
+  rest POST rpc/clear_all_user_data "$JWT_LK" '{}' >/dev/null
+  expect "delete all cloud data: personal rows go, the team's rows and access stay" \
+    "$(sql "select (select count(*) from public.games where user_id='$UID_LK' and club_team_id is null) || '/' || (select count(*) from public.teams where user_id='$UID_LK' and id='own2') || '/' || (select count(*) from public.games where user_id='$UID_LK' and club_team_id='$L1') || '/' || (select count(*) from public.players where user_id='$UID_LK') || '/' || (select count(*) from public.team_access where user_id='$UID_LK') as r" | jq -r '.[0].r')" "0/0/3/4/2"
+
+  sql "delete from auth.users where id='$UID_LK'" >/dev/null
+  expect "account deleted: its rows are gone from the coach tables" "$(sql "select count(*) as n from public.games where user_id='$UID_LK'" | jq -r '.[0].n')" "0"
+  expect "... and kept with the team, without the creator" \
+    "$(sql "select string_agg(source_table || '=' || n, ',' order by source_table) as r from (select source_table, count(*) n from public.club_team_kept_rows where club_team_id='$L1' group by 1) x" | jq -r '.[0].r')/$(sql "select count(*) as n from public.club_team_kept_rows where club_team_id='$L1' and data ? 'user_id'" | jq -r '.[0].n')" \
+    "game_events=2,games=3,player_adjustments=1,players=4,playtime_plans=1,team_players=4,teams=1,training_sessions=2/0"
+  expect "the club user reads the kept rows" "$(rest GET "club_team_kept_rows?select=id&source_table=eq.games" "$JWT_LA" | cut -d' ' -f2- | jq -r 'length')" "3"
+  expect "an outsider reads none" "$(rest GET "club_team_kept_rows?select=id" "$JWT_B" | cut -d' ' -f2-)" "[]"
+  code=$(rest POST club_team_kept_rows "$JWT_LA" "{\"club_team_id\":\"$L1\",\"source_table\":\"games\",\"row_id\":\"x\",\"data\":{}}" | cut -d' ' -f1)
+  case "$code" in 401|403) ok "club_team_kept_rows not writable by clients ($code)";; *) bad "club_team_kept_rows not writable by clients" "$code";; esac
 fi
 
 echo
