@@ -179,6 +179,18 @@ users, and work in a desktop browser (app.match-ops.com) as well as on the phone
    Home notice "X hyväksyi kutsun".
 4. Expired or revoked links show a plain "Kutsu ei ole enää voimassa" with no detail.
 
+**Email timing (decided 2026-12-04):** real invitation and request emails come **later, before the
+Pallo-Pantterit pilot** (Phase 3). Until then (built in part 3, migration 074) the invitation is
+delivered **in the app only**: the coach sees it on Home after signing in or signing up with the
+invited (verified) email, and the invite sheet tells the club user "Sähköpostia ei vielä lähetetä:
+kerro kutsusta valmentajalle". The emailed link (steps 2-4) and the request / decision emails are
+added then; the TODOs in 074 mark where.
+
+**Pre-pilot checklist (emails):**
+- [ ] Owner creates a Resend API key.
+- [ ] Owner sets the `RESEND_API_KEY` Edge Function secret on **staging** first, then on **production**.
+- [ ] Verify the sender domain `auth.match-ops.com` in Resend (SPF/DKIM) before the first email to a real coach.
+
 ### 3.3 Coach request (coach → club user)
 1. Coach: Seura tab → **Liity seuran joukkueeseen** → chooses the club (only clubs active in
    MatchOps, searched by name) → chooses a team (names only) → sends.
