@@ -4,6 +4,12 @@
     {
       "date": "2026-12-04",
       "internal": true,
+      "en": ["Groundwork for training planning; nothing changes in the app."],
+      "fi": ["Pohjatyötä harjoitusten suunnitteluun; sovelluksessa ei muutu mitään."]
+    },
+    {
+      "date": "2026-12-04",
+      "internal": true,
       "en": ["Groundwork for club features; nothing changes in the app."],
       "fi": ["Pohjatyötä seuraominaisuuksille; sovelluksessa ei muutu mitään."]
     },
