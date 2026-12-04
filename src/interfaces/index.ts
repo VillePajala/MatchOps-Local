@@ -15,6 +15,7 @@
 
 // Main interface
 export type { DataStore } from './DataStore';
+export type { TrainingStore } from './TrainingStore';
 
 // Supporting types
 export type {

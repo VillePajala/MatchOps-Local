@@ -1354,6 +1354,7 @@
     "welcomeScreen": "Welcome",
     "homeTabs": "Home sections",
     "tabGames": "Games",
+    "tabTraining": "Training",
     "tabTeam": "Club",
     "tabSeasons": "Competitions",
     "tabStats": "Stats",
@@ -4493,5 +4494,9 @@
     "body": "Sign in or create a free account. Your data stays safe and is on all your devices. Data kept only in this browser can be lost - an iPhone browser, for example, can delete it.",
     "notNow": "Not now",
     "move": "Move to the cloud"
+  },
+  "training": {
+    "emptyTitle": "Training is coming",
+    "emptyBody": "This is where you will plan your team's training sessions: drills, stations, the warm-up and attendance. The first tools arrive soon."
   }
 }

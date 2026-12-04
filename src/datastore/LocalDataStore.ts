@@ -25,6 +25,8 @@ import type { TimerState } from '@/utils/timerStateManager';
 import type { DataStore, EntityReferences } from '@/interfaces/DataStore';
 import { createLocalPlanStore, type LocalPlanStore } from '@/utils/playtimePlanner/localPlanStore';
 import { createLocalGameThemeStore, type LocalGameThemeStore } from '@/playbook/localGameThemeStore';
+import { createLocalTrainingStore, type LocalTrainingStore } from '@/training/localTrainingStore';
+import type { Drill, TrainingSession, TrainingSessionRange } from '@/training/types';
 import type { GameTheme, GameThemesCollection } from '@/playbook/gameThemeTypes';
 import type { PlaytimePlan, PlaytimePlanCollection } from '@/utils/playtimePlanner/types';
 import type { PlanLink, PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
@@ -362,6 +364,7 @@ export class LocalDataStore implements DataStore {
    */
   private planStore: LocalPlanStore | null = null;
   private gameThemeStore: LocalGameThemeStore | null = null;
+  private trainingStore: LocalTrainingStore | null = null;
   private adapter: StorageAdapter | null = null;
 
   /**
@@ -521,6 +524,8 @@ export class LocalDataStore implements DataStore {
     this.planStore = createLocalPlanStore(jsonIO);
     // Playbook game themes: the same per-instance database and IO rules.
     this.gameThemeStore = createLocalGameThemeStore(jsonIO);
+    // Training planner drills + sessions: the same database and IO rules.
+    this.trainingStore = createLocalTrainingStore(jsonIO);
 
     this.initialized = true;
   }
@@ -2741,6 +2746,50 @@ export class LocalDataStore implements DataStore {
   /** Cloud hydration / reverse migration: fill in games with no local entry (local edits win). */
   async restoreGameThemes(incoming: GameThemesCollection): Promise<number> {
     return this.themes().restoreGameThemes(incoming);
+  }
+
+  // ==========================================================================
+  // TRAINING PLANNER (key-locked IndexedDB collections, localTrainingStore)
+  // ==========================================================================
+
+  private training(): LocalTrainingStore {
+    if (!this.trainingStore) {
+      throw new NotInitializedError('LocalDataStore');
+    }
+    return this.trainingStore;
+  }
+
+  async getDrills(): Promise<Drill[]> {
+    return this.training().getDrills();
+  }
+
+  async saveDrill(drill: Drill): Promise<Drill> {
+    return this.training().saveDrill(drill);
+  }
+
+  async deleteDrill(id: string): Promise<boolean> {
+    return this.training().deleteDrill(id);
+  }
+
+  async getTrainingSessions(range?: TrainingSessionRange): Promise<TrainingSession[]> {
+    return this.training().getTrainingSessions(range);
+  }
+
+  async saveTrainingSession(session: TrainingSession): Promise<TrainingSession> {
+    return this.training().saveTrainingSession(session);
+  }
+
+  async deleteTrainingSession(id: string): Promise<boolean> {
+    return this.training().deleteTrainingSession(id);
+  }
+
+  /** Cloud hydration / reverse migration: timestamp-preserving, the newer copy wins. */
+  async restoreDrills(incoming: Drill[]): Promise<number> {
+    return this.training().restoreDrills(incoming);
+  }
+
+  async restoreTrainingSessions(incoming: TrainingSession[]): Promise<number> {
+    return this.training().restoreTrainingSessions(incoming);
   }
 
   async getTeamReferences(teamId: string): Promise<EntityReferences> {

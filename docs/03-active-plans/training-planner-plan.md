@@ -1,7 +1,13 @@
 # Training planner plan (Harjoitukset, inside MatchOps)
 
 **Status (2026-12-04):** owner decisions of 2026-12-04 recorded (all open questions closed, section
-11). **The MVP starts now** on coaches' own accounts, behind an account flag. Nothing is built yet.
+11). **The MVP starts now** on coaches' own accounts, behind an account flag. **Built so far
+(PR 1, foundation, branch `feat/training-p1-foundation`):** the data model (`src/training/`),
+`TrainingStore` on all three DataStores with sync (entities `drill` / `trainingSession`, newer edit
+wins), flag-gated cloud hydration, migration **071** (`drills`, `training_sessions`; not applied
+anywhere yet), the `training` account flag and the fifth tab with an empty state. **Still open from
+section 4.2 before the flag goes to pilot coaches:** `clear_all_user_data` (own migration), full
+backup / restore, local <-> cloud migration services, the deletion pass, player / personnel cascades.
 **Decision (owner, 2026-12-03):** the training planner is **part of MatchOps** - one app for the
 coach's whole week - not a separate "MatchOps Practice" app. One install, one account, one data core
 (teams, players, personnel, seasons, games).

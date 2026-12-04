@@ -238,6 +238,12 @@ function createMockDataStore(): DataStore {
     getAllGameThemes: jest.fn().mockResolvedValue({}),
     setGameThemes: jest.fn().mockResolvedValue(true),
     deleteGameThemes: jest.fn().mockResolvedValue(true),
+    getDrills: jest.fn().mockResolvedValue([]),
+    saveDrill: jest.fn(async (d: never) => d),
+    deleteDrill: jest.fn().mockResolvedValue(true),
+    getTrainingSessions: jest.fn().mockResolvedValue([]),
+    saveTrainingSession: jest.fn(async (t: never) => t),
+    deleteTrainingSession: jest.fn().mockResolvedValue(true),
   };
 }
 

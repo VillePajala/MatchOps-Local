@@ -35,7 +35,9 @@ export type SyncEntityType =
   | 'playtimePlan' // Playing-time planner: one op per plan (opaque blob)
   | 'playtimePlanLink' // Keyed per real game; delete with data.planId = delete-for-plan
   | 'playtimeGameSubs' // Keyed per real game (planned subs array)
-  | 'gameThemes'; // Playbook themes, keyed per real game (array; [] / delete clears)
+  | 'gameThemes' // Playbook themes, keyed per real game (array; [] / delete clears)
+  | 'drill' // Training planner: one of the coach's drills (whole record)
+  | 'trainingSession'; // Training planner: one session (whole record incl. blocks + attendance)
 
 /**
  * Types of sync operations.

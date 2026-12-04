@@ -18,6 +18,8 @@
 #   9. playbook codes (067): a valid code grants and consumes a use, a second redeem
 #      answers 'already' without consuming one; expired / revoked / used_up / invalid;
 #      10 failures an hour -> rate_limited; playbook_codes is closed to clients.
+#  10. training planner (071): drills / training_sessions own rows only, another user
+#      reads and changes nothing, anon is refused, sync_write_check covers both tables.
 # Test users are deleted at the end (Management API, the Supabase CLI's token).
 #
 # STAGING ONLY: the target is fixed to the staging project (no override). Usage:
@@ -215,6 +217,25 @@ body=$(rest GET "playbook_codes?select=*" "$JWT_A" | cut -d' ' -f2-)
 case "$body" in *"permission denied"*) ok "playbook_codes not readable by clients";; *) bad "playbook_codes not readable by clients" "$body";; esac
 body=$(rest GET "playbook_code_attempts?select=*" "$JWT_C" | cut -d' ' -f2-)
 case "$body" in *"permission denied"*) ok "playbook_code_attempts not readable by clients";; *) bad "playbook_code_attempts not readable by clients" "$body";; esac
+
+echo "10. training planner"
+expect "user A inserts its own drill" "$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_d\",\"name\":\"Rondo\",\"category\":\"rondo\"}" | cut -d' ' -f1)" "201"
+expect "user A inserts its own session" "$(rest POST training_sessions "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_s\",\"team_id\":\"t1\",\"session_date\":\"2026-12-01\",\"attendance\":[{\"playerId\":\"p1\",\"status\":\"late\"}]}" | cut -d' ' -f1)" "201"
+expect "user A reads its session" "$(rest GET "training_sessions?id=eq.smoke_s&select=session_date,status" "$JWT_A" | cut -d' ' -f2- | jq -c .)" '[{"session_date":"2026-12-01","status":"planned"}]'
+expect "user B cannot read A's drill or session" "$(rest GET "drills?id=eq.smoke_d&select=id" "$JWT_B" | cut -d' ' -f2-)$(rest GET "training_sessions?id=eq.smoke_s&select=id" "$JWT_B" | cut -d' ' -f2-)" "[][]"
+code=$(rest POST drills "$JWT_B" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dx\",\"name\":\"X\"}" | cut -d' ' -f1)
+case "$code" in 401|403) ok "user B cannot write a drill as A ($code)";; *) bad "user B cannot write a drill as A" "$code";; esac
+rest PATCH "training_sessions?id=eq.smoke_s" "$JWT_B" '{"theme":"hacked"}' >/dev/null
+rest DELETE "drills?id=eq.smoke_d" "$JWT_B" >/dev/null
+expect "user B cannot change or delete A's rows" "$(sql "select (select count(*) from public.drills where user_id='$UID_A' and id='smoke_d') || '/' || (select count(*) from public.training_sessions where user_id='$UID_A' and theme is null) as r" | jq -r '.[0].r')" "1/1"
+expect "anon cannot read training_sessions" "$(rest GET "training_sessions?select=id" "$ANON" | cut -d' ' -f2- | jq -r 'if type == "array" then "rows" else "denied" end')" "denied"
+code=$(rest POST training_sessions "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_bad\",\"team_id\":\"t1\",\"session_date\":\"2026-12-01\",\"status\":\"injured\"}" | cut -d' ' -f1)
+expect "an unknown session status is refused" "$code" "400"
+expect "sync_write_check: fresh drill edit -> apply" "$(check "$JWT_A" drills smoke_d 0)" "apply"
+expect "sync_write_check: 1 h old session edit -> stale" "$(check "$JWT_A" training_sessions smoke_s 3600000)" "stale"
+rest DELETE "training_sessions?id=eq.smoke_s" "$JWT_A" >/dev/null
+expect "sync_write_check: old edit to a deleted session -> deleted" "$(check "$JWT_A" training_sessions smoke_s 3600000)" "deleted"
+rest DELETE "drills?id=eq.smoke_d" "$JWT_A" >/dev/null
 
 echo
 echo "passed $PASS, failed $FAIL"

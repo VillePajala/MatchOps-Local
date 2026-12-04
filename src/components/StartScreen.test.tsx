@@ -1,4 +1,5 @@
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
+import { TRAINING_FEATURE } from '@/training/feature';
 import React from 'react';
 import { render, screen, fireEvent, within, cleanup, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
@@ -714,6 +715,53 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     fireEvent.click(screen.getByText('close-playbook'));
     await waitFor(() => expect(screen.queryByTestId('playbook-stub')).not.toBeInTheDocument());
     mockHasFeature.mockReturnValue(false);
+  });
+
+  /**
+   * Training planner (Harjoitukset) is behind the `training` account flag:
+   * without it Home is exactly the four tabs above.
+   * @critical
+   */
+  it('no Training tab without the training flag', () => {
+    mockHasFeature.mockReturnValue(false);
+    render(<StartScreen {...shellProps()} />);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Games', 'Club', 'Competitions', 'Stats']);
+    expect(screen.queryByTestId('home-tab-training')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('home-training-panel')).not.toBeInTheDocument();
+    expect(mockHasFeature).toHaveBeenCalledWith(TRAINING_FEATURE);
+  });
+
+  it('with the training flag: a fifth tab after Games that shows the training panel', () => {
+    mockHasFeature.mockImplementation((feature: string) => feature === TRAINING_FEATURE);
+    try {
+      render(<StartScreen {...shellProps()} />);
+      // Order decided 2026-12-04 (plan Q1): Pelit · Harjoitukset · Seura · Kilpailut · Tilastot.
+      expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Games', 'Training', 'Club', 'Competitions', 'Stats']);
+      expect(screen.getByRole('tablist')).toHaveClass('grid-cols-5');
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Training' }));
+      expect(screen.getByRole('tab', { name: 'Training' })).toHaveAttribute('aria-selected', 'true');
+      const panel = screen.getByTestId('home-training-panel');
+      expect(within(panel).getByRole('heading', { name: 'Training is coming' })).toBeInTheDocument();
+      // Only the training panel: the Games front page is not shown under it.
+      expect(screen.queryByRole('button', { name: 'New Game' })).not.toBeInTheDocument();
+    } finally {
+      mockHasFeature.mockImplementation(() => false);
+    }
+  });
+
+  it('a training flag withdrawn while its tab is open falls back to Games', async () => {
+    mockHasFeature.mockImplementation((feature: string) => feature === TRAINING_FEATURE);
+    const { rerender } = render(<StartScreen {...shellProps()} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Training' }));
+    expect(screen.getByTestId('home-training-panel')).toBeInTheDocument();
+
+    mockHasFeature.mockImplementation(() => false);
+    rerender(<StartScreen {...shellProps()} />);
+
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Games' })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.queryByTestId('home-training-panel')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('tab')).toHaveLength(4);
   });
 
   it('Seasons and Stats are REAL panels: tabs switch, the rows open the surfaces (3.1b)', () => {

@@ -28,9 +28,11 @@ This directory contains SQL migration files for the MatchOps-Local cloud backend
 The table lists 000-016 and selected later files; every migration's own header
 explains what it does and what it depends on.
 
-**Numbering:** 064-067 are reserved by the unmerged `feat/pelitapa` branch -
-do not reuse them. 068 does not depend on them (different objects), so the
-two can be applied in either order. Next free number after 068: 069.
+**Numbering:** 064-068 are merged. 069 is the unmerged Taso read trial
+(`feat/taso-read-trial`), 070 the club layer PR, 071 the training planner
+(`071_training_planner.sql`: `drills`, `training_sessions`, and
+`sync_write_check` replaced with both tables in its allow-list). Next free
+number after 071: 072.
 
 ## Deployment Order
 

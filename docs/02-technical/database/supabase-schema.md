@@ -108,6 +108,7 @@ users (Supabase Auth)
  ├── account_features (migration 064; per-account feature flags, client read-only)
  ├── playbook_access (migration 065; which playbooks the account may read, client read-only)
  ├── game_themes (migration 066; Pelikirja (Playbook) concepts picked for a game, own rows CRUD)
+ ├── drills, training_sessions (migration 071; training planner, own rows CRUD)
  └── sync_tombstones (migration 059; no client access)
 rate_limits (migration 024; Edge Functions only, not user-owned)
 playbooks ─── playbook_concepts (migration 065; shared content, not user-owned, read via playbook_access)
@@ -1325,7 +1326,56 @@ redeem_playbook_code(p_code text) RETURNS json
   `src/playbook/PlaybookCodeSheet.tsx` (the sheet), wired through `usePlaybooks().redeemCode`,
   which fetches the playbooks again after a success.
 
-### 23. Service tables (no client access)
+### 23. `drills` and `training_sessions` (migration 071)
+
+The training planner (Harjoitukset; plan `docs/03-active-plans/training-planner-plan.md`).
+The coach's **own** drills and dated sessions, one row per record. A session's blocks
+(activity / stations / warm-up, each a snapshot copy of the drill it used) and its
+attendance, and a drill's diagram / equipment / coaching points, are **JSONB inside the
+row** (nothing queries them server-side; one row keeps a save atomic). Locally: the
+IndexedDB collections `trainingDrills` / `trainingSessions` (maps id -> record); in cloud
+mode SyncedDataStore writes locally first and queues sync entities `drill` /
+`trainingSession`. Transforms: `src/training/transforms.ts` (`''` <-> NULL, `??`
+defaults), every read normalized by `src/training/types.ts`.
+
+```sql
+CREATE TABLE drills (
+  user_id uuid REFERENCES auth.users ON DELETE CASCADE, id text,
+  name text NOT NULL, category text NOT NULL DEFAULT 'other',      -- 10 fixed categories
+  duration_minutes int NOT NULL DEFAULT 0, description text,
+  coaching_points jsonb NOT NULL DEFAULT '[]', equipment jsonb NOT NULL DEFAULT '[]',
+  diagram jsonb,                                                    -- { v: 1, area, players, objects, arrows, zones }
+  game_type text NOT NULL DEFAULT 'soccer', is_favorite boolean NOT NULL DEFAULT false,
+  source text NOT NULL DEFAULT 'own',                               -- 'own' | 'club:<bankId>' (starter drills are never stored)
+  age_groups text[], created_at, updated_at, edited_at timestamptz,
+  PRIMARY KEY (user_id, id)
+);
+CREATE TABLE training_sessions (
+  user_id uuid REFERENCES auth.users ON DELETE CASCADE, id text,
+  team_id text NOT NULL, season_id text, session_date date NOT NULL,
+  start_time text,                                                  -- 'HH:MM'
+  duration_minutes int,                                             -- only when overridden
+  location text, theme text, coach_ids text[] NOT NULL DEFAULT '{}',
+  status text NOT NULL DEFAULT 'planned',                           -- planned | done | cancelled
+  blocks jsonb NOT NULL DEFAULT '[]',
+  attendance jsonb NOT NULL DEFAULT '[]',                           -- [{ playerId, status: present|absent|late|excused }]
+  next_note text, linked_game_id text, created_at, updated_at, edited_at timestamptz,
+  PRIMARY KEY (user_id, id)
+);
+-- RLS: FOR ALL TO authenticated USING / WITH CHECK ((select auth.uid()) = user_id). anon: none.
+```
+
+- **No FKs** to teams / seasons / players / personnel / games (a record may reach the
+  cloud before what it points at; a deleted team leaves its sessions as "no team").
+- **Conflicts**: the non-game rule of migration 059 (newer edit wins, deleted stays
+  deleted): both tables have `edited_at`, the 059 triggers, and are in
+  `sync_write_check`'s allow-list (071 replaces that function).
+- **Hydration** pulls them only for accounts whose `training` flag is known on the device.
+- **Not yet** (later training PRs): `clear_all_user_data()` and the full backup / local <->
+  cloud migration do not cover them; the `training` flag must stay off outside testing
+  until they do. Account deletion cascades.
+
+### 24. Service tables (no client access)
 
 ```sql
 -- Deletion record for newer-edit-wins sync (migration 059). Only the SECURITY DEFINER

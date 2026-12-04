@@ -47,6 +47,8 @@ import {
 import { TASO_URL } from '@/config/externalLinks';
 import { useAccountFeatures } from '@/hooks/useAccountFeatures';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
+import { TRAINING_FEATURE } from '@/training/feature';
+import TrainingHomePanel from '@/training/TrainingHomePanel';
 import { lazyModal } from '@/components/lazyModal';
 
 /**
@@ -179,9 +181,14 @@ const competitionSubtitle = (c: HomeCompetition | null | undefined, withDate: bo
   return date ? `${c.name} · ${date}` : c.name;
 };
 
-type HomeTabId = 'games' | 'team' | 'seasons' | 'stats';
+type HomeTabId = 'games' | 'training' | 'team' | 'seasons' | 'stats';
 /** The tab bar's order, which swiping follows. */
 const HOME_TAB_ORDER: HomeTabId[] = ['games', 'team', 'seasons', 'stats'];
+/**
+ * With the training account flag on (training-planner-plan.md Q1): a fifth tab
+ * after Pelit - Pelit · Harjoitukset · Seura · Kilpailut · Tilastot.
+ */
+const HOME_TAB_ORDER_WITH_TRAINING: HomeTabId[] = ['games', 'training', 'team', 'seasons', 'stats'];
 
 interface StartScreenProps {
   onLoadGame: () => void;
@@ -319,6 +326,9 @@ const StartScreen: React.FC<StartScreenProps> = ({
   const { t } = useTranslation();
   const { hasFeature } = useAccountFeatures();
   const playbookOn = hasFeature(PLAYBOOK_FEATURE);
+  // Training planner (Harjoitukset): a fifth Home tab, only with the account flag.
+  const trainingOn = hasFeature(TRAINING_FEATURE);
+  const tabOrder = trainingOn ? HOME_TAB_ORDER_WITH_TRAINING : HOME_TAB_ORDER;
   const [playbookOpen, setPlaybookOpen] = useState(false);
   // Dashboard is the default view, but it only renders once there are games to
   // summarise - a brand-new coach (no games yet) still gets the simple launcher.
@@ -399,7 +409,10 @@ const StartScreen: React.FC<StartScreenProps> = ({
   // Which Home panel the body shows (restructure 1.3b): the tabs became REAL
   // tabs - Games (front page) and Team (club entry rows) switch panels here;
   // Seasons/Stats stay one-tap openers for their single-purpose scopes.
-  const [activeTab, setActiveTab] = useState<HomeTabId>('games');
+  const [selectedTab, setActiveTab] = useState<HomeTabId>('games');
+  // The training flag can be withdrawn while its tab is open (flags refresh on
+  // resume): the front page shows instead of a tab that is gone.
+  const activeTab: HomeTabId = selectedTab === 'training' && !trainingOn ? 'games' : selectedTab;
   // Which way the last SWIPE moved, for the content's slide-in (null after a
   // tab tap: a tap needs no motion to explain it). Reduced motion: none.
   const [slideDir, setSlideDir] = useState<'fwd' | 'back' | null>(null);
@@ -462,6 +475,9 @@ const StartScreen: React.FC<StartScreenProps> = ({
 
   const tabs: Array<{ id: HomeTabId; label: string; testId?: string }> = [
     { id: 'games', label: t('startScreen.tabGames', 'Games'), testId: 'tour-tab-games' },
+    ...(trainingOn
+      ? [{ id: 'training' as const, label: t('startScreen.tabTraining', 'Training'), testId: 'home-tab-training' }]
+      : []),
     { id: 'team', label: t('startScreen.tabTeam', 'Club'), testId: 'tour-tab-club' },
     // 3.1b (owner feedback 2026-07-17): Kaudet & Tilastot are REAL tabs - same
     // panel-switching behavior as the first two. A tab that popped a modal
@@ -473,11 +489,11 @@ const StartScreen: React.FC<StartScreenProps> = ({
   // Swiping the tab content moves to the next / previous tab (full layout
   // only; the ends do not wrap). See useHorizontalSwipe for what it ignores.
   const stepTab = useCallback((step: 1 | -1) => {
-    const next = HOME_TAB_ORDER[HOME_TAB_ORDER.indexOf(activeTab) + step];
+    const next = tabOrder[tabOrder.indexOf(activeTab) + step];
     if (!next) return;
     setSlideDir(step === 1 ? 'fwd' : 'back');
     setActiveTab(next);
-  }, [activeTab]);
+  }, [activeTab, tabOrder]);
   const swipe = useHorizontalSwipe({
     enabled: layoutKnown && !isBasic,
     onSwipeLeft: () => stepTab(1),
@@ -588,7 +604,10 @@ const StartScreen: React.FC<StartScreenProps> = ({
             </p>
           )}
 
-          {activeTab === 'team' ? (
+          {activeTab === 'training' ? (
+            /* Training panel (Harjoitukset, behind the training flag). */
+            <TrainingHomePanel t={t} />
+          ) : activeTab === 'team' ? (
             /* Club panel: the club card (owner's pick "A · Seurakortti",
                2026-11-19) - its three counts open the players / teams /
                personnel managers - then the coaching material. Every entry
@@ -1010,7 +1029,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
       {layoutKnown && !isBasic && (
       <div className="s1-tabbar relative z-10 flex-shrink-0 px-2 pt-0.5 pb-[max(6px,env(safe-area-inset-bottom))]">
         <div
-          className="mx-auto grid max-w-md grid-cols-4"
+          className={`mx-auto grid max-w-md ${trainingOn ? 'grid-cols-5' : 'grid-cols-4'}`}
           role="tablist"
           aria-label={t('startScreen.homeTabs', 'Home sections')}
         >

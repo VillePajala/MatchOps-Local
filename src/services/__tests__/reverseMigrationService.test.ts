@@ -23,13 +23,18 @@ import { LocalDataStore } from '@/datastore/LocalDataStore';
 import { SupabaseDataStore } from '@/datastore/SupabaseDataStore';
 import type { Player, Team, Season, Tournament, Personnel } from '@/types';
 import type { AppState } from '@/types';
+import { TestFixtures } from '../../../tests/fixtures';
 
 // Mock the data stores
 jest.mock('@/datastore/LocalDataStore');
 // Playbook game themes are pulled only for accounts flagged on this device.
 let mockPlaybookCached = false;
+// Training planner drills / sessions likewise (the training flag).
+let mockTrainingCached = false;
 jest.mock('@/hooks/useAccountFeatures', () => ({
-  hasCachedAccountFeature: (_userId: string, feature: string) => feature === jest.requireActual<typeof import('@/playbook/feature')>('@/playbook/feature').PLAYBOOK_FEATURE && mockPlaybookCached,
+  hasCachedAccountFeature: (_userId: string, feature: string) =>
+    (feature === jest.requireActual<typeof import('@/playbook/feature')>('@/playbook/feature').PLAYBOOK_FEATURE && mockPlaybookCached)
+    || (feature === jest.requireActual<typeof import('@/training/feature')>('@/training/feature').TRAINING_FEATURE && mockTrainingCached),
 }));
 jest.mock('@/datastore/SupabaseDataStore');
 
@@ -230,6 +235,8 @@ describe('reverseMigrationService', () => {
       getPlaytimeGameSubs: jest.fn().mockResolvedValue([]),
       getAllPlaytimeGameSubs: jest.fn().mockResolvedValue({}),
       getAllGameThemes: jest.fn().mockResolvedValue({}),
+      getDrills: jest.fn().mockResolvedValue([]),
+      getTrainingSessions: jest.fn().mockResolvedValue([]),
       getSettings: jest.fn().mockResolvedValue(null),
       getCachedGameVersion: jest.fn().mockReturnValue(undefined),
       clearAllUserData: jest.fn().mockResolvedValue(undefined),
@@ -273,6 +280,8 @@ describe('reverseMigrationService', () => {
       restorePlaytimeGameSubs: jest.fn().mockResolvedValue(0),
       restoreGameThemes: jest.fn().mockResolvedValue(0),
       deleteGameThemes: jest.fn().mockResolvedValue(true),
+      restoreDrills: jest.fn().mockResolvedValue(0),
+      restoreTrainingSessions: jest.fn().mockResolvedValue(0),
       close: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<LocalDataStore>;
 
@@ -1240,6 +1249,48 @@ describe('reverseMigrationService', () => {
       it('a failed theme read does not fail the pull', async () => {
         mockPlaybookCached = true;
         (mockSupabaseDataStore.getAllGameThemes as jest.Mock).mockRejectedValue(new Error('no table'));
+        const result = await hydrateLocalFromCloud('test-user-id');
+        expect(result.success).toBe(true);
+        expect(result.errors).toEqual([]);
+      });
+    });
+
+    describe('Training planner drills and sessions', () => {
+      afterEach(() => {
+        mockTrainingCached = false;
+        mockQueuedOps.length = 0;
+      });
+
+      it('are not requested for an account without the training flag', async () => {
+        const result = await hydrateLocalFromCloud('test-user-id');
+        expect(result.success).toBe(true);
+        expect(mockSupabaseDataStore.getDrills).not.toHaveBeenCalled();
+        expect(mockSupabaseDataStore.getTrainingSessions).not.toHaveBeenCalled();
+        expect(mockLocalDataStore.restoreTrainingSessions).not.toHaveBeenCalled();
+      });
+
+      it('are pulled for a flagged account; a session with a queued local change is left to the queue', async () => {
+        mockTrainingCached = true;
+        mockQueuedOps.push({ entityType: 'trainingSession', entityId: 'ts_queued' });
+        const drills = [TestFixtures.training.drill()];
+        const sessions = [TestFixtures.training.session(), TestFixtures.training.session({ id: 'ts_queued' })];
+        (mockSupabaseDataStore.getDrills as jest.Mock).mockResolvedValue(drills);
+        (mockSupabaseDataStore.getTrainingSessions as jest.Mock).mockResolvedValue(sessions);
+        (mockLocalDataStore.restoreDrills as jest.Mock).mockResolvedValue(1);
+        (mockLocalDataStore.restoreTrainingSessions as jest.Mock).mockResolvedValue(1);
+
+        const result = await hydrateLocalFromCloud('test-user-id');
+
+        expect(result.success).toBe(true);
+        expect(mockLocalDataStore.restoreDrills).toHaveBeenCalledWith(drills);
+        expect(mockLocalDataStore.restoreTrainingSessions).toHaveBeenCalledWith([sessions[0]]);
+        expect(result.counts.drills).toBe(1);
+        expect(result.counts.trainingSessions).toBe(1);
+      });
+
+      it('a failed training read does not fail the pull', async () => {
+        mockTrainingCached = true;
+        (mockSupabaseDataStore.getTrainingSessions as jest.Mock).mockRejectedValue(new Error('no table'));
         const result = await hydrateLocalFromCloud('test-user-id');
         expect(result.success).toBe(true);
         expect(result.errors).toEqual([]);
