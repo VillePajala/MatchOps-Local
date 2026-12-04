@@ -23,6 +23,7 @@
 | **kirjuri-ai-plan.md** | Kirjuri voice notes + BYOK AI (shipped, experimental); design reference and open decisions |
 | **player-development-assessment-plan.md** | Assessment design reference (shipped, off by default since 2026-09-09) |
 | **playing-time-fairness-and-planner.md** | Planner build plan (shipped); §10 holds the open modal-chrome item |
+| **training-planner-plan.md** | Training planner (Harjoitukset) inside MatchOps - adapts the `docs/11-blueprint/` material; plan for owner review (2026-12-03) |
 | **desktop-workspaces-plan.md** | Desktop UI - parked as an idea (2026-09-16) |
 | **club-layer-plan.md** | Club layer (club user, coach team access, Taso read sync per club) - draft for owner review (2026-12-03) |
 

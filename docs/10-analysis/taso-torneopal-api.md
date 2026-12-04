@@ -1013,3 +1013,21 @@ tempting ones explicitly.
 | Deleting | The coach can delete imported players and games like any others. |
 | Agreement | A written data processing agreement with the club before real use (the club is the controller). |
 | Taso's terms | Taso's own terms (accepted by the club's main user) apply on top of these rules. |
+
+## 13. The club key's terms of use, and the processor question (2026-12-03)
+
+The terms a club's main user accepts in Taso when creating the REST key ("Käyttöehdot Palloliiton Taso Järjestelmän Rajapintaan", seen by the owner 2026-12-03):
+
+- The club gets only a right to use the data offered through the interface.
+- **The club has no right to transfer the data's usage rights to a 3rd party.**
+- Palloliitto may stop offering the data at any time, and may monitor and limit usage.
+- **A club that breaks the data-use terms pays Palloliitto a contractual penalty of EUR 10,000**, or the full damage if larger.
+- The club must follow separately given instructions on usage volume.
+- **The key may only be used over a secure connection between the club's server and Palloliitto's server; it may not be embedded in user code on a web page or in an app.**
+
+**What it means for MatchOps:**
+- Route A as built in the read trial (PR #1134: the club key stored on MatchOps' server, used from there) is **not allowed on the standard terms unless Palloliitto accepts a club's service provider as "the club's server" and not a "3rd party"**. The EUR 10,000 risk falls on the club, so nothing live runs until Palloliitto answers.
+- Allowed meanwhile: (1) the club's own official (the owner, registered as a Pallopantterit club official with the club's confidentiality commitment) checks the response STRUCTURE locally on his own computer with `~/taso-schema.py` (values never printed or saved; only field names and types reach Claude); (2) the app's Taso import is built and tested with MOCK data shaped like the real responses (no real personal data, so no agreement needed). PR #1134's live use stays on hold.
+- **The open question (sent to Jan Lodenius, Palloliitto Head of IT, 2026-12-03):** (1) how is "3. osapuoli" defined - does it include a club's service provider that processes the data only for the club, on its instructions, under a data processing agreement (under GDPR such a processor is not a third party)? (2) can "the club's server" be the service provider's server acting for the club, as myClub and ASIO appear to do - or do they have separate agreements?
+- Likely outcomes: **yes** -> club-by-club integration with a DPA per club (the club layer); **a separate agreement, probably paid** -> priced into the club licence; **no** -> no Taso import; reduce typing instead with schedule paste, roster file import, or the Jopox route. MatchOps' core (planner, game day, reports, Pelikirja, club theming) does not depend on Taso either way.
+- Pallopantterit's own privacy policy (controller: the club) lists match statistics and federations' registers and competition systems as data sources, and requires a contract when processing is outsourced - so live use also needs a DPA between the club and MatchOps.
