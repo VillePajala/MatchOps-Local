@@ -31,6 +31,12 @@
 #      reads and changes nothing, anon is refused, sync_write_check covers both tables,
 #      clear_all_user_data deletes both; 073: player count min-max and focus tags
 #      stored, a reversed count refused.
+#  12. club invitations, requests, removal (074; skipped until applied): a club user
+#      invites by email, the invited account (only) sees and accepts it, a duplicate /
+#      invalid / foreign-team invite is refused, cancel; club search + teams in use, one
+#      pending request, reject -> 7-day wait, withdraw, approve; remove a coach (0 rows
+#      after); neither table writable directly; a paused club refuses every write but
+#      keeps the pending list readable.
 # Test users are deleted at the end (Management API, the Supabase CLI's token).
 #
 # STAGING ONLY: the target is fixed to the staging project (no override). Usage:
@@ -88,7 +94,7 @@ cleanup() {
   local status=$? left
   for u in ${USERS[@]+"${USERS[@]}"}; do
     [[ "$u" =~ ^[0-9a-f-]{36}$ ]] || continue
-    sql "delete from public.sync_tombstones where user_id='$u'; delete from auth.users where id='$u';" >/dev/null
+    sql "delete from public.sync_tombstones where user_id='$u'; delete from public.rate_limits where key like 'club-%:$u'; delete from auth.users where id='$u';" >/dev/null
     left=$(sql "select count(*) as n from auth.users where id='$u'" | jq -r '.[0].n // "?"')
     if [ "$left" != "0" ]; then
       echo "WARNING: test user $u was not removed from staging (left: $left)" >&2
@@ -354,6 +360,97 @@ rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_d2\",\"name\":
 rest POST training_sessions "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_s2\",\"team_id\":\"t1\",\"session_date\":\"2026-12-02\"}" >/dev/null
 code=$(rest POST rpc/clear_all_user_data "$JWT_A" '{}' | cut -d' ' -f1)
 expect "clear_all_user_data deletes A's drills and sessions ($code)" "$(sql "select (select count(*) from public.drills where user_id='$UID_A') || '/' || (select count(*) from public.training_sessions where user_id='$UID_A') as r" | jq -r '.[0].r')" "0/0"
+
+echo "12. club invitations, requests, removal (074)"
+if [ "$(sql "select to_regclass('public.club_invitations') is not null as t" | jq -r '.[0].t')" != "true" ]; then
+  echo "  skip migration 074 is not applied to staging"
+else
+  read -r JWT_IA UID_IA <<<"$(signup)"; [ "$UID_IA" != "null" ] && USERS+=("$UID_IA")   # club user
+  read -r JWT_IK UID_IK <<<"$(signup)"; [ "$UID_IK" != "null" ] && USERS+=("$UID_IK")   # invited coach
+  read -r JWT_IR UID_IR <<<"$(signup)"; [ "$UID_IR" != "null" ] && USERS+=("$UID_IR")   # requesting coach
+  email_of() { sql "select email from auth.users where id='$1'" | jq -r '.[0].email'; }
+  MAIL_K=$(email_of "$UID_IK"); MAIL_R=$(email_of "$UID_IR")
+  ids=$(sql "insert into public.clubs (name, status) values ('$SMOKE_CLUB-inv', 'active'), ('$SMOKE_CLUB-inv-other', 'active') returning id, name" | jq -r 'sort_by(.name) | map(.id) | join(" ")')
+  read -r IC ICX <<<"$ids"
+  ids=$(sql "insert into public.club_teams (club_id, name, enabled) values ('$IC', 'IA', true), ('$IC', 'IB', false), ('$ICX', 'IX', true) returning id, name" | jq -r 'sort_by(.name) | map(.id) | join(" ")')
+  read -r IA IB IX <<<"$ids"
+  sql "insert into public.club_members (club_id, user_id) values ('$IC', '$UID_IA');" >/dev/null
+  rpc() { rest POST "rpc/$1" "$2" "$3" | cut -d' ' -f2-; }
+  answer() { rpc "$@" | jq -r 'if .ok == true then "ok" elif .error then .error else (.message // tostring) end'; }
+  invite() { answer club_invite_coach "$1" "{\"p_club_team_id\":\"$2\",\"p_email\":\"$3\",\"p_name\":\"${4:-}\"}"; }
+
+  expect "club user invites a coach by email (any case)" "$(invite "$JWT_IA" "$IA" "$(echo "$MAIL_K" | tr a-z A-Z)" "Kalle Kutsuttu")" "ok"
+  expect "a second open invitation to the same email is refused" "$(invite "$JWT_IA" "$IA" "$MAIL_K")" "already_invited"
+  expect "an invalid email is refused" "$(invite "$JWT_IA" "$IA" "not-an-email")" "invalid_email"
+  expect "an outsider cannot invite" "$(invite "$JWT_B" "$IA" "x@example.com")" "not_found"
+  expect "the club user cannot invite to another club's team" "$(invite "$JWT_IA" "$IX" "x@example.com")" "not_found"
+  code=$(rest POST club_invitations "$JWT_IA" "{\"club_id\":\"$IC\",\"club_team_id\":\"$IA\",\"email\":\"y@example.com\"}" | cut -d' ' -f1)
+  case "$code" in 401|403) ok "club_invitations not writable directly ($code)";; *) bad "club_invitations not writable directly" "$code";; esac
+  expect "club user reads its club's invitation rows" "$(rest GET "club_invitations?select=email" "$JWT_IA" | cut -d' ' -f2- | jq -r 'map(.email) | join(",")')" "$MAIL_K"
+  expect "the invited coach cannot read the invitation table" "$(rest GET "club_invitations?select=id" "$JWT_IK" | cut -d' ' -f2-)" "[]"
+  expect "club user's pending list has the invitation with its name" "$(rpc get_club_pending "$JWT_IA" "{\"p_club_id\":\"$IC\"}" | jq -r 'map("\(.kind)/\(.email)/\(.name)") | join(",")')" "invitation/$MAIL_K/Kalle Kutsuttu"
+  expect "a coach gets no pending list" "$(rpc get_club_pending "$JWT_IK" "{\"p_club_id\":\"$IC\"}")" "[]"
+  INV=$(rpc get_my_club_invitations "$JWT_IK" '{}' | jq -r '.[0].id // empty')
+  expect "the invited coach sees the invitation with club and team names" "$(rpc get_my_club_invitations "$JWT_IK" '{}' | jq -r 'map("\(.club_name)/\(.team_name)") | join(",")')" "$SMOKE_CLUB-inv/IA"
+  expect "someone else sees no invitation" "$(rpc get_my_club_invitations "$JWT_IR" '{}')" "[]"
+  expect "someone else cannot accept it" "$(answer respond_club_invitation "$JWT_IR" "{\"p_invitation_id\":\"$INV\",\"p_accept\":true}")" "not_found"
+  expect "the invited coach accepts" "$(answer respond_club_invitation "$JWT_IK" "{\"p_invitation_id\":\"$INV\",\"p_accept\":true}")" "ok"
+  expect "... and now reads the team" "$(rest GET "club_teams?select=name" "$JWT_IK" | cut -d' ' -f2- | jq -r 'map(.name) | join(",")')" "IA"
+  expect "... with an access row from the invitation" "$(rest GET "team_access?select=source" "$JWT_IK" | cut -d' ' -f2- | jq -r 'map(.source) | join(",")')" "invite"
+  expect "an accepted invitation cannot be used again" "$(answer respond_club_invitation "$JWT_IK" "{\"p_invitation_id\":\"$INV\",\"p_accept\":true}")" "not_valid"
+  expect "inviting an existing coach is refused" "$(invite "$JWT_IA" "$IA" "$MAIL_K")" "already_coach"
+  expect "the coach is listed by the invitation name (no profile name)" "$(rpc get_club_coaches "$JWT_IA" "{\"p_club_id\":\"$IC\"}" | jq -r 'map(.name) | join(",")')" "Kalle Kutsuttu"
+
+  invite "$JWT_IA" "$IA" "cancel-me@example.com" >/dev/null
+  CANCEL=$(rpc get_club_pending "$JWT_IA" "{\"p_club_id\":\"$IC\"}" | jq -r 'map(select(.email == "cancel-me@example.com")) | .[0].id // empty')
+  expect "a coach cannot cancel an invitation" "$(answer club_cancel_invitation "$JWT_IK" "{\"p_invitation_id\":\"$CANCEL\"}")" "not_found"
+  expect "the club user cancels an invitation" "$(answer club_cancel_invitation "$JWT_IA" "{\"p_invitation_id\":\"$CANCEL\"}")" "ok"
+  expect "... once" "$(answer club_cancel_invitation "$JWT_IA" "{\"p_invitation_id\":\"$CANCEL\"}")" "not_pending"
+  expect "a cancelled invitation leaves the pending list" "$(rpc get_club_pending "$JWT_IA" "{\"p_club_id\":\"$IC\"}")" "[]"
+
+  expect "club search finds the club by part of its name" "$(rpc search_join_clubs "$JWT_IR" "{\"p_query\":\"$SMOKE_CLUB-inv\"}" | jq -r 'map(.name) | sort | join(",")')" "$SMOKE_CLUB-inv,$SMOKE_CLUB-inv-other"
+  expect "club search needs 3 characters" "$(rpc search_join_clubs "$JWT_IR" '{"p_query":"sm"}')" "[]"
+  expect "a club's teams in use only, names only" "$(rpc get_join_club_teams "$JWT_IR" "{\"p_club_id\":\"$IC\"}" | jq -c 'map({name, has_access, request_pending})')" '[{"name":"IA","has_access":false,"request_pending":false}]'
+  req() { answer request_team_access "$1" "{\"p_club_team_id\":\"$2\"}"; }
+  expect "a team not in use cannot be asked for" "$(req "$JWT_IR" "$IB")" "not_found"
+  expect "a coach asks for access" "$(req "$JWT_IR" "$IA")" "ok"
+  expect "... once" "$(req "$JWT_IR" "$IA")" "already_requested"
+  expect "a coach already in the team cannot ask" "$(req "$JWT_IK" "$IA")" "already_coach"
+  expect "the coach sees its own pending request" "$(rpc get_my_team_access_requests "$JWT_IR" '{}' | jq -r 'map(.team_name) | join(",")')" "IA"
+  code=$(rest POST team_access_requests "$JWT_IR" "{\"club_team_id\":\"$IA\",\"user_id\":\"$UID_IR\"}" | cut -d' ' -f1)
+  case "$code" in 401|403) ok "team_access_requests not writable directly ($code)";; *) bad "team_access_requests not writable directly" "$code";; esac
+  REQ=$(rpc get_club_pending "$JWT_IA" "{\"p_club_id\":\"$IC\"}" | jq -r 'map(select(.kind == "request")) | .[0].id // empty')
+  expect "the club user sees the request with the coach's email" "$(rpc get_club_pending "$JWT_IA" "{\"p_club_id\":\"$IC\"}" | jq -r 'map("\(.kind)/\(.email)") | join(",")')" "request/$MAIL_R"
+  expect "a coach cannot decide a request" "$(answer club_decide_request "$JWT_IK" "{\"p_request_id\":\"$REQ\",\"p_approve\":true}")" "not_found"
+  expect "the club user rejects the request" "$(answer club_decide_request "$JWT_IA" "{\"p_request_id\":\"$REQ\",\"p_approve\":false}")" "ok"
+  expect "a rejected coach cannot ask again within 7 days" "$(req "$JWT_IR" "$IA")" "too_soon"
+  sql "update public.team_access_requests set decided_at = now() - interval '8 days' where id='$REQ'" >/dev/null
+  expect "... but can after 7 days" "$(req "$JWT_IR" "$IA")" "ok"
+  W=$(rpc get_my_team_access_requests "$JWT_IR" '{}' | jq -r '.[0].id // empty')
+  expect "the coach withdraws its request" "$(answer withdraw_team_access_request "$JWT_IR" "{\"p_request_id\":\"$W\"}")" "ok"
+  req "$JWT_IR" "$IA" >/dev/null
+  REQ=$(rpc get_club_pending "$JWT_IA" "{\"p_club_id\":\"$IC\"}" | jq -r 'map(select(.kind == "request")) | .[0].id // empty')
+  expect "the club user approves the request" "$(answer club_decide_request "$JWT_IA" "{\"p_request_id\":\"$REQ\",\"p_approve\":true}")" "ok"
+  expect "... and the coach reads the team" "$(rest GET "team_access?select=source" "$JWT_IR" | cut -d' ' -f2- | jq -r 'map(.source) | join(",")')" "request"
+
+  rm_coach() { answer club_remove_coach "$1" "{\"p_club_team_id\":\"$2\",\"p_user_id\":\"$3\"}"; }
+  expect "a coach cannot remove a co-coach" "$(rm_coach "$JWT_IK" "$IA" "$UID_IR")" "not_found"
+  expect "the club user removes a coach" "$(rm_coach "$JWT_IA" "$IA" "$UID_IR")" "ok"
+  expect "a removed coach reads 0 rows of the club" "$(rest GET "club_teams?select=id" "$JWT_IR" | cut -d' ' -f2-)$(rest GET "clubs?select=id" "$JWT_IR" | cut -d' ' -f2-)" "[][]"
+  expect "removing again answers not_found" "$(rm_coach "$JWT_IA" "$IA" "$UID_IR")" "not_found"
+
+  invite "$JWT_IA" "$IA" "$MAIL_R" >/dev/null
+  PINV=$(rpc get_my_club_invitations "$JWT_IR" '{}' | jq -r '.[0].id // empty')
+  sql "update public.clubs set status='suspended' where id='$IC'" >/dev/null
+  expect "paused club: no new invitations" "$(invite "$JWT_IA" "$IA" "p@example.com")" "paused"
+  expect "paused club: invitations are not offered" "$(rpc get_my_club_invitations "$JWT_IR" '{}')" "[]"
+  expect "paused club: an invitation cannot be accepted" "$(answer respond_club_invitation "$JWT_IR" "{\"p_invitation_id\":\"$PINV\",\"p_accept\":true}")" "paused"
+  expect "paused club: no requests" "$(req "$JWT_IR" "$IA")" "not_found"
+  expect "paused club: no removals" "$(rm_coach "$JWT_IA" "$IA" "$UID_IK")" "paused"
+  expect "paused club: the pending list stays readable" "$(rpc get_club_pending "$JWT_IA" "{\"p_club_id\":\"$IC\"}" | jq -r 'length')" "1"
+  code=$(rest POST rpc/club_invite_coach "$ANON" "{\"p_club_team_id\":\"$IA\",\"p_email\":\"a@example.com\"}" | cut -d' ' -f1)
+  case "$code" in 401|403|404) ok "anon cannot call club_invite_coach ($code)";; *) bad "anon cannot call club_invite_coach" "$code";; esac
+fi
 
 echo
 echo "passed $PASS, failed $FAIL"

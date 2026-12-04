@@ -53,6 +53,13 @@ jest.mock('@/club/ClubAdminEntry', () => ({
 jest.mock('@/club/useClubAccess', () => ({
   useAdminClubs: () => mockClubAdminItems.map((i) => i.club),
 }));
+// Club layer part 3: own tests in src/club/__tests__; here only where they render.
+const mockOpenClubJoin = jest.fn();
+jest.mock('@/club/ClubInvitationsCard', () => ({ __esModule: true, default: () => <div data-testid="club-invitations-mock" /> }));
+jest.mock('@/club/ClubJoinEntry', () => ({
+  __esModule: true,
+  default: ({ children }: { children: (open: () => void) => React.ReactNode }) => <>{children(mockOpenClubJoin)}</>,
+}));
 jest.mock('@/utils/playtimePlanner/planLinks', () => ({ getPlanLink: jest.fn().mockResolvedValue(null) }));
 // The day-report prompts read plans, links and games; they have their own
 // suites (useDayReportPrompt / dayReportPrompts / dayReportEntryPoints).
@@ -783,6 +790,27 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
       expect(screen.queryByTestId('club-admin-row')).not.toBeInTheDocument();
       expect(screen.queryByText('Club user')).not.toBeInTheDocument();
+    } finally {
+      mockHasFeature.mockImplementation(() => false);
+    }
+  });
+
+  /** Club layer part 3: invitations on Home and "Join a club team" in the Club tab, flag only. */
+  it('Club layer: invitations show on Home and the Club tab offers "Join a club team", only with the flag', () => {
+    mockHasFeature.mockImplementation(() => false);
+    const { unmount } = render(<StartScreen {...shellProps()} />);
+    expect(screen.queryByTestId('club-invitations-mock')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
+    expect(screen.queryByTestId('club-join-row')).not.toBeInTheDocument();
+    unmount();
+
+    mockHasFeature.mockImplementation((feature: string) => feature === CLUB_LAYER_FEATURE);
+    try {
+      render(<StartScreen {...shellProps()} />);
+      expect(screen.getByTestId('club-invitations-mock')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
+      fireEvent.click(screen.getByTestId('club-join-row'));
+      expect(mockOpenClubJoin).toHaveBeenCalledTimes(1);
     } finally {
       mockHasFeature.mockImplementation(() => false);
     }

@@ -1,11 +1,12 @@
 /**
- * "Seuran hallinta" (club-layer-plan.md 7.1), the club user's read-only view.
+ * "Seuran hallinta" (club-layer-plan.md 7.1): the club user's view, with the
+ * part 3 actions (invite, remove, pending invitations and requests; 074).
  */
 import React from 'react';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import ClubAdminView from '@/club/ClubAdminView';
-import type { ClubAccess, ClubCoach } from '@/types/club';
+import type { ClubAccess, ClubCoach, ClubPendingItem } from '@/types/club';
 import type { UseClubAccessResult } from '@/club/useClubAccess';
 
 jest.mock('react-i18next', () => ({
@@ -24,6 +25,21 @@ let mockCoaches: { coaches: ClubCoach[]; status: 'idle' | 'loading' | 'ready' | 
 jest.mock('@/club/useClubAccess', () => ({
   useClubAccess: () => mockAccess,
   useClubCoaches: () => mockCoaches,
+}));
+
+let mockPending: { items: ClubPendingItem[]; status: 'idle' | 'loading' | 'ready' | 'error'; refetch: () => void };
+const mockActions = {
+  invite: jest.fn(),
+  cancelInvitation: jest.fn(),
+  decideRequest: jest.fn(),
+  removeCoach: jest.fn(),
+  respondInvitation: jest.fn(),
+  requestAccess: jest.fn(),
+  withdrawRequest: jest.fn(),
+};
+jest.mock('@/club/useClubInvitations', () => ({
+  useClubPending: () => mockPending,
+  useClubActions: () => mockActions,
 }));
 
 const clubRows = (status: 'active' | 'suspended'): ClubAccess => ({
@@ -48,6 +64,8 @@ const ready = (status: 'active' | 'suspended' = 'active'): UseClubAccessResult =
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockPending = { items: [], status: 'ready', refetch: jest.fn() };
+  for (const fn of Object.values(mockActions)) fn.mockResolvedValue({ ok: true });
   mockAccess = ready();
   mockCoaches = {
     coaches: [
@@ -86,9 +104,102 @@ describe('ClubAdminView', () => {
     expect(screen.queryByTestId('club-admin-paused')).not.toBeInTheDocument();
   });
 
-  it('offers no write actions (read-only for now)', () => {
+  /** @critical plan 3.2: the club user invites a coach to a specific team. */
+  it('invites a coach to a team by email and name', async () => {
     render(<ClubAdminView clubId="club_1" onClose={jest.fn()} />);
-    // The close button is the only control.
+    const team = screen.getAllByTestId('club-admin-team')[1];
+    await act(async () => {
+      fireEvent.click(within(team).getByTestId('club-admin-invite'));
+    });
+    const sheet = screen.getByTestId('club-invite-sheet');
+    expect(within(sheet).getByText('T2014')).toBeInTheDocument();
+    // Not an email yet: the submit stays off.
+    expect(within(sheet).getByTestId('club-invite-submit')).toBeDisabled();
+    fireEvent.change(within(sheet).getByTestId('club-invite-email'), { target: { value: 'Uusi.Valmentaja@Example.com' } });
+    fireEvent.change(within(sheet).getByTestId('club-invite-name'), { target: { value: ' Uusi Valmentaja ' } });
+    await act(async () => {
+      fireEvent.click(within(sheet).getByTestId('club-invite-submit'));
+    });
+    expect(mockActions.invite).toHaveBeenCalledWith('t2', 'Uusi.Valmentaja@Example.com', 'Uusi Valmentaja');
+    expect(screen.getByTestId('club-invite-sent')).toHaveTextContent('uusi.valmentaja@example.com');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('club-invite-done'));
+    });
+    expect(screen.queryByTestId('club-invite-sheet')).not.toBeInTheDocument();
+  });
+
+  /** @edge-case a refused invite keeps the sheet open with a plain reason. */
+  it('shows why an invitation was refused', async () => {
+    mockActions.invite.mockResolvedValue({ ok: false, error: 'already_invited' });
+    render(<ClubAdminView clubId="club_1" onClose={jest.fn()} />);
+    await act(async () => {
+      fireEvent.click(screen.getAllByTestId('club-admin-invite')[0]);
+    });
+    fireEvent.change(screen.getByTestId('club-invite-email'), { target: { value: 'coach@example.com' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('club-invite-submit'));
+    });
+    expect(screen.getByTestId('club-invite-error')).toHaveTextContent('already has an open invitation');
+    expect(screen.getByTestId('club-invite-sheet')).toBeInTheDocument();
+  });
+
+  /** @critical plan 3.4: removing a coach is confirmed first. */
+  it('removes a coach from a team after confirming', async () => {
+    render(<ClubAdminView clubId="club_1" onClose={jest.fn()} />);
+    const coaches = within(screen.getAllByTestId('club-admin-team')[0]).getAllByTestId('club-admin-coach');
+    await act(async () => {
+      fireEvent.click(within(coaches[1]).getByRole('button', { name: 'Remove Aino Valmentaja from the team' }));
+    });
+    expect(screen.getByTestId('club-remove-sheet')).toHaveTextContent('Remove Aino Valmentaja from P2015?');
+    expect(screen.getByTestId('club-remove-sheet')).toHaveTextContent('stay with the team');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('club-remove-confirm'));
+    });
+    expect(mockActions.removeCoach).toHaveBeenCalledWith('t1', 'c1');
+    expect(screen.queryByTestId('club-remove-sheet')).not.toBeInTheDocument();
+  });
+
+  /** @critical the pending list: cancel an invitation, approve / decline a request. */
+  it('lists pending invitations and requests with their actions', async () => {
+    mockPending.items = [
+      { kind: 'invitation', id: 'inv1', clubTeamId: 't1', email: 'new@example.com', name: 'Uusi', createdAt: '2026-12-01T10:00:00Z', expiresAt: '2026-12-15T10:00:00Z' },
+      { kind: 'request', id: 'req1', clubTeamId: 't2', email: 'asker@example.com', name: null, createdAt: '2026-12-02T10:00:00Z', expiresAt: null },
+    ];
+    render(<ClubAdminView clubId="club_1" onClose={jest.fn()} />);
+    const pending = screen.getByTestId('club-admin-pending');
+    expect(pending).toHaveTextContent('Pending · 2');
+    const inv = within(pending).getByTestId('club-pending-invitation');
+    expect(inv).toHaveTextContent('Uusi');
+    expect(inv).toHaveTextContent('new@example.com');
+    expect(inv).toHaveTextContent('Invited to P2015');
+    const req = within(pending).getByTestId('club-pending-request');
+    expect(req).toHaveTextContent('asker@example.com');
+    expect(req).toHaveTextContent('Asks to join T2014');
+
+    await act(async () => {
+      fireEvent.click(within(inv).getByTestId('club-pending-cancel'));
+    });
+    expect(mockActions.cancelInvitation).toHaveBeenCalledWith('inv1');
+    await act(async () => {
+      fireEvent.click(within(req).getByTestId('club-pending-approve'));
+    });
+    expect(mockActions.decideRequest).toHaveBeenCalledWith('req1', true);
+    mockActions.decideRequest.mockResolvedValue({ ok: false, error: 'not_pending' });
+    await act(async () => {
+      fireEvent.click(within(req).getByTestId('club-pending-reject'));
+    });
+    expect(mockActions.decideRequest).toHaveBeenLastCalledWith('req1', false);
+    expect(screen.getByTestId('club-pending-error')).toHaveTextContent('already been handled');
+  });
+
+  /** @critical plan 3.8: a paused club is read-only - no invite, remove or decide. */
+  it('offers no actions for a paused club', () => {
+    mockAccess = ready('suspended');
+    mockPending.items = [
+      { kind: 'request', id: 'req1', clubTeamId: 't2', email: 'asker@example.com', name: null, createdAt: '2026-12-02T10:00:00Z', expiresAt: null },
+    ];
+    render(<ClubAdminView clubId="club_1" onClose={jest.fn()} />);
+    expect(screen.getByTestId('club-pending-request')).toBeInTheDocument();
     expect(screen.getAllByRole('button').map((b) => b.getAttribute('data-testid'))).toEqual(['club-admin-close']);
   });
 
@@ -105,7 +216,8 @@ describe('ClubAdminView', () => {
     render(<ClubAdminView clubId="club_1" onClose={jest.fn()} />);
     expect(screen.getByTestId('club-admin-coaches-error')).toBeInTheDocument();
     const coaches = within(screen.getAllByTestId('club-admin-team')[0]).getAllByTestId('club-admin-coach');
-    expect(coaches.map((c) => c.textContent)).toEqual(['CoachYou', 'Coach']);
+    expect(coaches.map((c) => c.querySelector('[data-testid="club-admin-coach-name"]')?.textContent)).toEqual(['Coach', 'Coach']);
+    expect(coaches[0]).toHaveTextContent('You');
   });
 
   it('shows loading until the club rows arrive', () => {

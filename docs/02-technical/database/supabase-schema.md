@@ -116,7 +116,9 @@ playbooks ─── playbook_concepts (migration 065; shared content, not user-o
 playbook_code_attempts (migration 067; failed code attempts per user, no client access)
 clubs ─┬─ club_members (migration 070; club users, client read-only)
        └─ club_teams ─── team_access (migration 070; coach <-> club team, client read-only)
-                    └─── teams.club_team_id (migration 070; NULL = personal team)
+                    ├─── teams.club_team_id (migration 070; NULL = personal team)
+                    ├─── club_invitations (migration 074; club user invites a coach by email, client read-only)
+                    └─── team_access_requests (migration 074; coach asks to join, client read-only)
 ```
 
 ## Core Tables
@@ -1329,7 +1331,7 @@ redeem_playbook_code(p_code text) RETURNS json
   `src/playbook/PlaybookCodeSheet.tsx` (the sheet), wired through `usePlaybooks().redeemCode`,
   which fetches the playbooks again after a success.
 
-### 23. Club layer foundation (migrations 070, 072)
+### 23. Club layer foundation (migrations 070, 072, 074)
 
 Phase 1, first slice of [`club-layer-plan.md`](../../03-active-plans/club-layer-plan.md)
 (sections 2, 4.2, 4.3). **Applied to staging only** (not production). Server-owned
@@ -1411,8 +1413,28 @@ ALTER TABLE teams ADD COLUMN club_team_id uuid REFERENCES club_teams ON DELETE R
   a club that left). Everyone else gets zero rows; anon has no EXECUTE. SECURITY DEFINER
   (it reads `auth.users`), `search_path = ''`, read-only. App: `DataStore.getClubCoaches()`
   for the club user's "Seuran hallinta" view (`src/club/ClubAdminView.tsx`).
+- **Invitations, requests, removal (migration 074, staging only):** tables
+  `club_invitations` (club, team, lower-case `email`, optional `name`, `status`
+  pending/accepted/declined/revoked, `expires_at` = 14 days; one pending per team + email)
+  and `team_access_requests` (team, coach, `status` pending/approved/rejected/withdrawn;
+  one pending per team + coach). Clients: SELECT only (club users their club's rows, a
+  coach their own requests). Every write is a SECURITY DEFINER RPC answering
+  `{ok}` / `{ok:false, error}`: club user (pilot/active club only, else `paused`):
+  `club_invite_coach`, `club_cancel_invitation`, `club_decide_request` (approve inserts
+  `team_access` source `request`), `club_remove_coach` (deletes the access row only;
+  team-owned data stays); read `get_club_pending` (also while suspended). Coach:
+  `get_my_club_invitations` / `respond_club_invitation` (matched to the caller's
+  **verified** sign-in email; accept inserts `team_access` source `invite`),
+  `search_join_clubs` (pilot/active clubs, >= 3 characters, max 10, id + name),
+  `get_join_club_teams` (enabled teams, names only), `request_team_access` (7-day wait
+  after a rejection), `withdraw_team_access_request`, `get_my_team_access_requests`.
+  Rate limits via `check_rate_limit`. `get_club_coaches` falls back to the accepted
+  invitation's `name`. No email is sent yet (TODOs in 074: Resend from an Edge Function
+  needs the owner's `RESEND_API_KEY`). App: `src/club/clubActions.ts`,
+  `useClubInvitations.ts`, `ClubAdminView.tsx`, `ClubInvitationsCard.tsx`, `ClubJoinView.tsx`.
 - **Smoke**: `scripts/supabase-staging-smoke.sh` section 10 (skipped until 070 is applied;
-  the 072 checks until 072 is). Fictional test club: `scripts/seed-club-layer-staging.sh`.
+  the 072 checks until 072 is) and section 12 (074). Fictional test club:
+  `scripts/seed-club-layer-staging.sh`.
 
 ### 24. `drills` and `training_sessions` (migrations 071, 073)
 
