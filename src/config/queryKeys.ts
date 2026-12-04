@@ -30,6 +30,12 @@ export const queryKeys = {
   // Club layer (flagged, cloud-only; key + userId [+ clubId])
   clubAccess: ['clubAccess'] as const,
   clubCoaches: ['clubCoaches'] as const,
+  // Club layer part 3 (migration 074): invitations and access requests
+  clubPending: ['clubPending'] as const,
+  myClubInvitations: ['myClubInvitations'] as const,
+  myTeamAccessRequests: ['myTeamAccessRequests'] as const,
+  joinClubSearch: ['joinClubSearch'] as const,
+  joinClubTeams: ['joinClubTeams'] as const,
 
   // Example for a detail query if needed later:
   // gameById: (gameId: string) => ['games', 'detail', gameId] as const,

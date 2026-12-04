@@ -4651,6 +4651,82 @@
     "loading": "Ladataan…",
     "loadFailed": "Seuran tietoja ei voitu ladata. Tarkista yhteys ja yritä uudelleen.",
     "retry": "Yritä uudelleen",
-    "notFound": "Seuraa ei löydy, tai et ole enää sen seurakäyttäjä."
+    "notFound": "Seuraa ei löydy, tai et ole enää sen seurakäyttäjä.",
+    "pendingLoadFailed": "Odottavia pyyntöjä ja kutsuja ei voitu ladata.",
+    "invite": {
+      "button": "Kutsu valmentaja",
+      "title": "Kutsu valmentaja",
+      "emailLabel": "Sähköposti",
+      "emailPlaceholder": "valmentaja@esimerkki.fi",
+      "nameLabel": "Nimi",
+      "optional": "(valinnainen)",
+      "namePlaceholder": "Etu- ja sukunimi",
+      "hint": "Valmentaja näkee kutsun MatchOpsissa, kun hän kirjautuu tai luo tilin tällä sähköpostilla. Sähköpostia ei vielä lähetetä: kerro kutsusta valmentajalle.",
+      "sending": "Kutsutaan…",
+      "submit": "Kutsu",
+      "sentTitle": "Kutsu tallennettu",
+      "sentBody": "{{email}} näkee kutsun MatchOpsissa kirjauduttuaan tällä sähköpostilla. Kutsu on voimassa 14 päivää.",
+      "done": "Valmis"
+    },
+    "remove": {
+      "button": "Poista",
+      "aria": "Poista {{coach}} joukkueesta",
+      "title": "Poistetaanko {{coach}} joukkueesta {{team}}?",
+      "body": "Valmentaja menettää heti pääsyn joukkueen tietoihin. Joukkueen pelit, pelaajat ja suunnitelmat jäävät joukkueelle.",
+      "confirm": "Poista"
+    },
+    "pending": {
+      "invitedTo": "Kutsuttu joukkueeseen {{team}} · voimassa {{date}} asti",
+      "asksFor": "Pyytää pääsyä joukkueeseen {{team}}",
+      "cancel": "Peru kutsu",
+      "reject": "Hylkää",
+      "approve": "Hyväksy"
+    }
+  },
+  "clubActions": {
+    "privacy": "Joukkueen tiedot kuuluvat seuralle. Seurakäyttäjä ja joukkueen muut valmentajat näkevät kaiken, mitä kirjaat joukkueelle. Jos lähdet tai sinut poistetaan, pääsysi päättyy ja tiedot jäävät joukkueelle. Pidä henkilökohtaiset muistiinpanot sovelluksen ulkopuolella.",
+    "errors": {
+      "paused": "Seura on keskeytetty. Mitään ei voi muuttaa ennen kuin seura on taas aktiivinen.",
+      "invalidEmail": "Tarkista sähköpostiosoite.",
+      "alreadyCoach": "Henkilö on jo joukkueen valmentaja.",
+      "alreadyInvited": "Tällä sähköpostilla on jo avoin kutsu joukkueeseen.",
+      "alreadyRequested": "Olet jo pyytänyt pääsyä tähän joukkueeseen.",
+      "tooSoon": "Aiempi pyyntösi hylättiin. Voit pyytää uudelleen 7 päivän kuluttua.",
+      "notPending": "Tämä on jo käsitelty.",
+      "notValid": "Kutsu ei ole enää voimassa.",
+      "notFound": "Ei löytynyt. Se on ehkä poistettu.",
+      "rateLimited": "Liian monta yritystä. Yritä myöhemmin uudelleen.",
+      "offline": "Tarvitaan verkkoyhteys.",
+      "failed": "Jokin meni vikaan. Yritä uudelleen."
+    }
+  },
+  "clubInvite": {
+    "eyebrow": "Kutsu seuran joukkueeseen",
+    "title": "{{club}} kutsuu sinut joukkueen {{team}} valmentajaksi",
+    "decline": "Hylkää",
+    "accept": "Hyväksy",
+    "accepted": "Olet nyt joukkueen {{team}} valmentaja ({{club}}).",
+    "declined": "Kutsu hylätty."
+  },
+  "clubJoin": {
+    "rowLabel": "Liity seuran joukkueeseen",
+    "rowSub": "Pyydä pääsyä seurasi joukkueeseen",
+    "eyebrow": "Seura",
+    "title": "Liity seuran joukkueeseen",
+    "searchLabel": "Etsi seurasi",
+    "searchPlaceholder": "Seuran nimi",
+    "searchHint": "Kirjoita vähintään 3 kirjainta seuran nimestä.",
+    "noHits": "Seuraa ei löytynyt. Seurat näkyvät täällä, kun ne käyttävät MatchOpsia.",
+    "loadFailed": "Lataus epäonnistui. Tarkista yhteys ja yritä uudelleen.",
+    "noTeams": "Seuralla ei ole vielä joukkueita MatchOpsissa.",
+    "teamsLabel": "Seuran {{club}} joukkueet",
+    "youCoach": "Olet valmentaja",
+    "waiting": "Odottaa",
+    "sending": "Lähetetään…",
+    "request": "Pyydä pääsyä",
+    "otherClub": "Toinen seura",
+    "myRequests": "Pyyntösi",
+    "requestWaiting": "{{club}} · odottaa seurakäyttäjää",
+    "withdraw": "Peru pyyntö"
   }
 }

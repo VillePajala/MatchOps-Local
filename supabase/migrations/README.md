@@ -34,7 +34,9 @@ explains what it does and what it depends on.
 `sync_write_check` replaced with both tables in its allow-list, `clear_all_user_data`
 replaced to delete both). 072 is the club layer part 2 (`072_club_coaches.sql`, PR #1149),
 073 the drill player count and focus tags (`073_drill_players_and_focus_tags.sql`, additive
-columns on `drills`; staging only, goes to prod together with 071). Next free number: 074.
+columns on `drills`; staging only, goes to prod together with 071). 074 is the club layer
+part 3 (`074_club_invitations_requests.sql`: invitations, access requests, removal RPCs;
+staging only). Next free number: 075.
 
 ## Deployment Order
 

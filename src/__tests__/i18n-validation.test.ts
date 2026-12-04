@@ -794,7 +794,8 @@ describe('Translation File Validation', () => {
       // Club layer part 2 (Seuran hallinta): +26 clubAdmin.* keys. 3936.
       // Training drill library (part 2): -training.emptyTitle/emptyBody, +92 training.* (panel, drills, diagram, categories). 4000.
       // Drill player count + focus tags: +10 training.focus.*, +14 training.drills.*. 4024.
-      expect(enKeys.length).toBe(4050);
+      // Club layer part 3 (invitations, requests, removal): +62 clubAdmin.invite/remove/pending, clubActions, clubInvite, clubJoin. 4112.
+      expect(enKeys.length).toBe(4112);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1043,7 +1044,7 @@ describe('Translation File Validation', () => {
       // Club layer part 2 (+26, see EN above). 3936.
       // Training drill library (+90, see EN above). 4000.
       // Drill player count + focus tags (+24, see EN above). 4024.
-      expect(fiKeys.length).toBe(4050);
+      expect(fiKeys.length).toBe(4112);
     });
   });
 });

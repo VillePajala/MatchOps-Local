@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   HiXMark,
@@ -9,23 +9,33 @@ import {
   HiOutlineUser,
   HiOutlineInbox,
   HiOutlineExclamationTriangle,
+  HiOutlinePlus,
+  HiOutlineEnvelope,
+  HiOutlineUserPlus,
 } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useModalCloseVisible } from '@/styles/modalStyles';
-import { buildClubAdminOverview, type ClubAdminTeam } from '@/club/clubAdmin';
+import { buildClubAdminOverview, type ClubAdminCoach, type ClubAdminTeam } from '@/club/clubAdmin';
 import { useClubAccess, useClubCoaches } from '@/club/useClubAccess';
+import { useClubActions, useClubPending } from '@/club/useClubInvitations';
+import type { ClubActionError } from '@/club/clubActions';
+import { clubActionErrorText } from '@/club/clubActionText';
+import { InviteCoachSheet, RemoveCoachSheet } from '@/club/ClubSheets';
+import type { ClubPendingItem, ClubTeam } from '@/types/club';
 
 /**
  * "Seura -> Seuran hallinta" (club-layer-plan.md 7.1), the club user's view of
- * one club, behind the `club_layer` flag. Phase 1 part 2: READ-ONLY.
+ * one club, behind the `club_layer` flag.
  *
  * - The club name, the Taso connection (no key exists yet: always "not
  *   connected"), the club's teams with their coaches (team_access + the
- *   coaches' names and sign-in emails, migration 072) and the pending items (requests
- *   and invitations arrive in part 3: an empty state for now).
- * - A suspended club shows the "club paused" notice; nothing here writes, so
- *   paused and active differ only by the notice until the write actions come.
+ *   coaches' names and sign-in emails, migration 072).
+ * - Part 3 (migration 074): "+ Invite a coach" per team, removing a coach, and
+ *   "Pending": open invitations (cancel) and coaches' requests (approve /
+ *   reject). Every write is a server RPC (useClubActions).
+ * - A suspended club shows the "club paused" notice and offers no action
+ *   (the RPCs refuse them too, plan 3.8).
  *
  * Full-screen like the Playbook library: back / Escape / the X close it.
  * Lazily loaded from the Seura tab, only for club users.
@@ -39,8 +49,27 @@ interface ClubAdminViewProps {
 const SECTION_TITLE = 'px-1 text-xs font-semibold uppercase tracking-[0.09em] text-ink-3';
 const CARD = 's1-list';
 const PILL = 'inline-flex h-7 flex-shrink-0 items-center rounded-full px-3 text-[13px] font-semibold';
+const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
 
-function TeamCard({ entry, t }: { entry: ClubAdminTeam; t: ReturnType<typeof useTranslation>['t'] }) {
+type T = ReturnType<typeof useTranslation>['t'];
+
+const coachLabel = (c: { name: string | null; email: string | null }, t: T) =>
+  c.name ?? c.email ?? t('clubAdmin.coachUnknown', 'Coach');
+
+function TeamCard({
+  entry,
+  t,
+  canManage,
+  onInvite,
+  onRemove,
+}: {
+  entry: ClubAdminTeam;
+  t: T;
+  /** Not paused: invite and remove are offered. */
+  canManage: boolean;
+  onInvite: (team: ClubTeam) => void;
+  onRemove: (team: ClubTeam, coach: ClubAdminCoach) => void;
+}) {
   const { team, coaches } = entry;
   const headingId = `club-team-${team.id}`;
   return (
@@ -86,26 +115,123 @@ function TeamCard({ entry, t }: { entry: ClubAdminTeam; t: ReturnType<typeof use
               {c.isSelf && (
                 <span className={`${PILL} bg-action/15 text-action`}>{t('clubAdmin.coachYou', 'You')}</span>
               )}
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={() => onRemove(team, c)}
+                  aria-label={t('clubAdmin.remove.aria', 'Remove {{coach}} from the team', { coach: coachLabel(c, t) })}
+                  className={`${PILL} min-h-11 text-ink-3 hover:text-ink ${FOCUS}`}
+                  data-testid="club-admin-remove-coach"
+                >
+                  {t('clubAdmin.remove.button', 'Remove')}
+                </button>
+              )}
             </li>
           ))}
         </ul>
+      )}
+      {canManage && (
+        <button
+          type="button"
+          onClick={() => onInvite(team)}
+          className={`mt-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-full border border-dashed border-action/50 text-[15px] font-semibold text-action ${FOCUS}`}
+          data-testid="club-admin-invite"
+        >
+          <HiOutlinePlus className="h-5 w-5" aria-hidden="true" />
+          {t('clubAdmin.invite.button', 'Invite a coach')}
+        </button>
+      )}
+    </li>
+  );
+}
+
+function PendingRow({
+  item,
+  teamName,
+  canManage,
+  locale,
+  t,
+  onAction,
+}: {
+  item: ClubPendingItem;
+  teamName: string;
+  canManage: boolean;
+  locale: string;
+  t: T;
+  onAction: (item: ClubPendingItem, action: 'cancel' | 'approve' | 'reject') => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const run = async (action: 'cancel' | 'approve' | 'reject') => {
+    setBusy(true);
+    await onAction(item, action);
+    setBusy(false);
+  };
+  const isInvite = item.kind === 'invitation';
+  const label = item.name ?? item.email ?? t('clubAdmin.coachUnknown', 'Coach');
+  const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'numeric' }) : '');
+  const Icon = isInvite ? HiOutlineEnvelope : HiOutlineUserPlus;
+  return (
+    <li className="flex flex-col gap-2 py-3" data-testid={isInvite ? 'club-pending-invitation' : 'club-pending-request'}>
+      <div className="flex items-start gap-3">
+        <Icon className="mt-0.5 h-5 w-5 flex-shrink-0 text-ink-2" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <p className="break-words text-[15px] font-semibold leading-snug text-ink">{label}</p>
+          {item.name && item.email && <p className="break-all text-[13px] leading-tight text-ink-3">{item.email}</p>}
+          <p className="mt-0.5 text-[13px] leading-snug text-ink-2">
+            {isInvite
+              ? t('clubAdmin.pending.invitedTo', 'Invited to {{team}} · valid until {{date}}', { team: teamName, date: date(item.expiresAt) })
+              : t('clubAdmin.pending.asksFor', 'Asks to join {{team}}', { team: teamName })}
+          </p>
+        </div>
+      </div>
+      {canManage && (
+        <div className="flex flex-wrap justify-end gap-2 pl-8">
+          {isInvite ? (
+            <button type="button" disabled={busy} onClick={() => run('cancel')} className={`s1-ghost h-11 rounded-full px-4 text-[14px] font-semibold disabled:opacity-50 ${FOCUS}`} data-testid="club-pending-cancel">
+              {t('clubAdmin.pending.cancel', 'Cancel invitation')}
+            </button>
+          ) : (
+            <>
+              <button type="button" disabled={busy} onClick={() => run('reject')} className={`s1-ghost h-11 rounded-full px-4 text-[14px] font-semibold disabled:opacity-50 ${FOCUS}`} data-testid="club-pending-reject">
+                {t('clubAdmin.pending.reject', 'Decline')}
+              </button>
+              <button type="button" disabled={busy} onClick={() => run('approve')} className={`s1-primary h-11 rounded-full px-5 text-[14px] font-bold disabled:opacity-50 ${FOCUS}`} data-testid="club-pending-approve">
+                {t('clubAdmin.pending.approve', 'Approve')}
+              </button>
+            </>
+          )}
+        </div>
       )}
     </li>
   );
 }
 
 const ClubAdminView: React.FC<ClubAdminViewProps> = ({ clubId, onClose }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { userId, access, status, refetch } = useClubAccess();
   const { coaches, status: coachesStatus } = useClubCoaches(clubId);
+  const pending = useClubPending(clubId);
+  const actions = useClubActions();
+  const [inviteTeam, setInviteTeam] = useState<ClubTeam | null>(null);
+  const [removing, setRemoving] = useState<{ team: ClubTeam; coach: ClubAdminCoach } | null>(null);
+  const [pendingError, setPendingError] = useState<ClubActionError | null>(null);
   const showClose = useModalCloseVisible();
-  useEscapeToClose(true, onClose);
+  const sheetOpen = inviteTeam !== null || removing !== null;
+  useEscapeToClose(!sheetOpen, onClose);
   useModalHardwareBack(true, onClose);
 
   const overview = useMemo(
     () => (userId && access ? buildClubAdminOverview(access, clubId, userId, coaches) : null),
     [userId, access, clubId, coaches],
   );
+  const canManage = overview !== null && !overview.paused;
+  const teamName = (id: string) => overview?.teams.find((e) => e.team.id === id)?.team.name ?? '';
+  const onPendingAction = async (item: ClubPendingItem, action: 'cancel' | 'approve' | 'reject') => {
+    setPendingError(null);
+    const result =
+      action === 'cancel' ? await actions.cancelInvitation(item.id) : await actions.decideRequest(item.id, action === 'approve');
+    if (!result.ok) setPendingError(result.error);
+  };
 
   return (
     <div
@@ -213,28 +339,79 @@ const ClubAdminView: React.FC<ClubAdminViewProps> = ({ clubId, onClose }) => {
               ) : (
                 <ul className="flex flex-col gap-2.5">
                   {overview.teams.map((entry) => (
-                    <TeamCard key={entry.team.id} entry={entry} t={t} />
+                    <TeamCard
+                      key={entry.team.id}
+                      entry={entry}
+                      t={t}
+                      canManage={canManage}
+                      onInvite={setInviteTeam}
+                      onRemove={(team, coach) => setRemoving({ team, coach })}
+                    />
                   ))}
                 </ul>
               )}
             </section>
 
-            {/* Requests and invitations come in part 3; until then always empty. */}
             <section aria-labelledby="club-admin-pending" className="flex flex-col gap-2.5" data-testid="club-admin-pending">
-              <h3 id="club-admin-pending" className={SECTION_TITLE}>{t('clubAdmin.pendingTitle', 'Pending')}</h3>
-              <div className={`${CARD} flex items-start gap-3.5 px-4 py-4`}>
-                <HiOutlineInbox className="mt-0.5 h-[22px] w-[22px] flex-shrink-0 text-ink-3" aria-hidden="true" />
-                <div className="min-w-0">
-                  <p className="text-[15px] font-semibold text-ink-2">{t('clubAdmin.pendingEmpty', 'No pending requests or invitations.')}</p>
-                  <p className="mt-0.5 text-[13px] leading-snug text-ink-3">
-                    {t('clubAdmin.pendingSub', "Coaches' requests to join and the invitations you send appear here.")}
-                  </p>
+              <h3 id="club-admin-pending" className={SECTION_TITLE}>
+                {t('clubAdmin.pendingTitle', 'Pending')}
+                {pending.items.length > 0 ? ` · ${pending.items.length}` : ''}
+              </h3>
+              {pendingError && (
+                <p role="alert" className="px-1 text-[14px] text-red-300" data-testid="club-pending-error">
+                  {clubActionErrorText(pendingError, t)}
+                </p>
+              )}
+              {pending.status === 'error' ? (
+                <p role="status" className={`${CARD} px-4 py-4 text-[15px] text-ink-3`} data-testid="club-pending-load-error">
+                  {t('clubAdmin.pendingLoadFailed', "Couldn't load the pending requests and invitations.")}
+                </p>
+              ) : pending.items.length === 0 ? (
+                <div className={`${CARD} flex items-start gap-3.5 px-4 py-4`}>
+                  <HiOutlineInbox className="mt-0.5 h-[22px] w-[22px] flex-shrink-0 text-ink-3" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-[15px] font-semibold text-ink-2">
+                      {pending.status === 'loading' ? t('clubAdmin.loading', 'Loading…') : t('clubAdmin.pendingEmpty', 'No pending requests or invitations.')}
+                    </p>
+                    <p className="mt-0.5 text-[13px] leading-snug text-ink-3">
+                      {t('clubAdmin.pendingSub', "Coaches' requests to join and the invitations you send appear here.")}
+                    </p>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <ul className={`${CARD} flex flex-col divide-y divide-hairline px-4`}>
+                  {pending.items.map((item) => (
+                    <PendingRow
+                      key={item.id}
+                      item={item}
+                      teamName={teamName(item.clubTeamId)}
+                      canManage={canManage}
+                      locale={i18n?.language ?? 'fi'}
+                      t={t}
+                      onAction={onPendingAction}
+                    />
+                  ))}
+                </ul>
+              )}
             </section>
           </>
         )}
       </div>
+      {inviteTeam && (
+        <InviteCoachSheet
+          teamName={inviteTeam.name}
+          onInvite={(email, name) => actions.invite(inviteTeam.id, email, name)}
+          onClose={() => setInviteTeam(null)}
+        />
+      )}
+      {removing && (
+        <RemoveCoachSheet
+          coachLabel={coachLabel(removing.coach, t)}
+          teamName={removing.team.name}
+          onRemove={() => actions.removeCoach(removing.team.id, removing.coach.userId)}
+          onClose={() => setRemoving(null)}
+        />
+      )}
     </div>
   );
 };

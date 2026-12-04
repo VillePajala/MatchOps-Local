@@ -4651,6 +4651,82 @@
     "loading": "Loading…",
     "loadFailed": "Couldn't load the club. Check your connection and try again.",
     "retry": "Try again",
-    "notFound": "Club not found, or you are no longer its club user."
+    "notFound": "Club not found, or you are no longer its club user.",
+    "pendingLoadFailed": "Couldn't load the pending requests and invitations.",
+    "invite": {
+      "button": "Invite a coach",
+      "title": "Invite a coach",
+      "emailLabel": "Email",
+      "emailPlaceholder": "coach@example.com",
+      "nameLabel": "Name",
+      "optional": "(optional)",
+      "namePlaceholder": "First and last name",
+      "hint": "The coach sees the invitation in MatchOps after signing in or creating an account with this email. No email is sent yet: let the coach know.",
+      "sending": "Inviting…",
+      "submit": "Invite",
+      "sentTitle": "Invitation saved",
+      "sentBody": "{{email}} sees the invitation in MatchOps after signing in with this email address. It is valid for 14 days.",
+      "done": "Done"
+    },
+    "remove": {
+      "button": "Remove",
+      "aria": "Remove {{coach}} from the team",
+      "title": "Remove {{coach}} from {{team}}?",
+      "body": "The coach loses access to the team's data at once. The team's games, players and plans stay with the team.",
+      "confirm": "Remove"
+    },
+    "pending": {
+      "invitedTo": "Invited to {{team}} · valid until {{date}}",
+      "asksFor": "Asks to join {{team}}",
+      "cancel": "Cancel invitation",
+      "reject": "Decline",
+      "approve": "Approve"
+    }
+  },
+  "clubActions": {
+    "privacy": "The team's data belongs to the club. The club user and the team's other coaches see everything you record for the team. If you leave or are removed, you lose access and the data stays with the team. Keep personal notes outside the app.",
+    "errors": {
+      "paused": "The club is paused. Nothing can be changed until it is active again.",
+      "invalidEmail": "Check the email address.",
+      "alreadyCoach": "This person already coaches the team.",
+      "alreadyInvited": "This email already has an open invitation to the team.",
+      "alreadyRequested": "You have already asked to join this team.",
+      "tooSoon": "Your earlier request was declined. You can ask again after 7 days.",
+      "notPending": "This has already been handled.",
+      "notValid": "The invitation is no longer valid.",
+      "notFound": "Not found. It may have been removed.",
+      "rateLimited": "Too many attempts. Try again later.",
+      "offline": "A network connection is needed.",
+      "failed": "Something went wrong. Try again."
+    }
+  },
+  "clubInvite": {
+    "eyebrow": "Invitation to a club team",
+    "title": "{{club}} invites you to coach {{team}}",
+    "decline": "Decline",
+    "accept": "Accept",
+    "accepted": "You now coach {{team}} ({{club}}).",
+    "declined": "Invitation declined."
+  },
+  "clubJoin": {
+    "rowLabel": "Join a club team",
+    "rowSub": "Ask your club's team for access",
+    "eyebrow": "Club",
+    "title": "Join a club team",
+    "searchLabel": "Find your club",
+    "searchPlaceholder": "Club name",
+    "searchHint": "Type at least 3 letters of the club name.",
+    "noHits": "No club found. Clubs appear here once they use MatchOps.",
+    "loadFailed": "Couldn't load. Check your connection and try again.",
+    "noTeams": "The club has no teams in MatchOps yet.",
+    "teamsLabel": "Teams of {{club}}",
+    "youCoach": "You coach this",
+    "waiting": "Waiting",
+    "sending": "Sending…",
+    "request": "Ask to join",
+    "otherClub": "Another club",
+    "myRequests": "Your requests",
+    "requestWaiting": "{{club}} · waiting for the club user",
+    "withdraw": "Withdraw"
   }
 }

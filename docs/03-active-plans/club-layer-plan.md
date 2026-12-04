@@ -12,8 +12,14 @@ clubs, club users, club teams, team access; PR #1145). Part 2, the club user's *
 view, read-only (club name, Taso connection placeholder, teams with their coaches by name and
 email, empty pending area; 072 `get_club_coaches()` for the coaches' names and emails; the Seura
 tab also in the simplified view for club users; fictional test club
-`scripts/seed-club-layer-staging.sh`). Next: part 3, the write flows (invitations, requests,
-removal, enable team) and the pending list.
+`scripts/seed-club-layer-staging.sh`). Part 3 (074): the club user invites a coach to a team
+by email (+ name), sees and cancels open invitations, approves / rejects coaches' requests under
+"Odottavat" and removes a coach; the invited coach sees the invitation on Home after signing in
+with that (verified) email and accepts / declines; a coach finds an active club by name (3.3) and
+asks to join one of its teams in use. All writes are definer RPCs; a paused club refuses them.
+Not yet: the emailed link and notification emails (need a Resend key as a function secret), Home
+notices (`club_notices`), the audit log, enabling teams, a coach leaving a team, and the Seurani
+card.
 
 **Sources this plan builds on (read them for detail; they are not repeated here):**
 - [`taso-torneopal-api.md`](../10-analysis/taso-torneopal-api.md): §2 the REST API, §9 access
@@ -614,7 +620,7 @@ is the only contact with the real API.
 | Q10 | One club user per club, or a deputy? | One, plus an optional deputy (same role) so the club is not locked out when one person leaves. |
 | Q11 | What happens to existing users, and to a joining coach's own history? | **Decided 2026-12-04:** personal users see no change (additive schema only). A joining coach's data moves only when the coach links an own team and chooses to; moving history is a one-way transfer to the club, warned and summarised before confirming (section 2.2). |
 | Q12 | Suspended club (3.8): do its coaches keep access to their teams' data, or lose it until the club is active again? | **Decided 2026-12-04:** coaches keep **read-only** access to their club teams' data (games, plans, players); no adding or changing club-team data until the club is active again; personal teams work normally. |
-| Q13 | How does Seuran hallinta show a coach, and may the club user see coaches' emails? | **Decided 2026-12-04:** by **name**, with the email underneath in small text. The name comes from the coach's profile, or from the name given in the invitation; when there is no name, the email is shown alone. Club users may see their coaches' emails (covered by the DPA). Migration 072 `get_club_coaches()` returns both (staging only for now); the invitation name is added with the invitations migration (part 3). |
+| Q13 | How does Seuran hallinta show a coach, and may the club user see coaches' emails? | **Decided 2026-12-04:** by **name**, with the email underneath in small text. The name comes from the coach's profile, or from the name given in the invitation; when there is no name, the email is shown alone. Club users may see their coaches' emails (covered by the DPA). Migration 072 `get_club_coaches()` returns both (staging only for now); 074 adds the invitation name as the fallback. |
 | Q14 | A club user whose Home is in the simplified view (Kevennetty näkymä), which has no tabs: how do they reach Seuran hallinta? | **Decided 2026-12-04:** club users **always** get the Seura tab, also in the simplified view (a Pelit · Seura tab bar there). Ordinary coaches' simplified view stays unchanged. |
 
 ---
