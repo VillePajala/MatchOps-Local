@@ -608,6 +608,32 @@ describe('SyncedDataStore', () => {
     });
   });
 
+  describe('Club layer access (migration 070) is read from the cloud only', () => {
+    const access = {
+      clubs: [{ id: 'club_1', name: 'FC Demo', tasoClubId: null, status: 'pilot' as const, theme: null }],
+      clubTeams: [],
+      clubMembers: [],
+      teamAccess: [],
+    };
+
+    it('answers with no club data when there is no cloud store', async () => {
+      await expect(store.getClubAccess()).resolves.toEqual({ clubs: [], clubTeams: [], clubMembers: [], teamAccess: [] });
+    });
+
+    it('reads straight from the cloud store and queues nothing', async () => {
+      const getClubAccess = jest.fn().mockResolvedValue(access);
+      store.setRemoteStore({ getClubAccess } as unknown as DataStore);
+      await expect(store.getClubAccess()).resolves.toEqual(access);
+      expect(getClubAccess).toHaveBeenCalledTimes(1);
+      expect(queueEnqueueSpy).not.toHaveBeenCalled();
+    });
+
+    it('passes a cloud read failure to the caller', async () => {
+      store.setRemoteStore({ getClubAccess: jest.fn().mockRejectedValue(new Error('Failed to fetch')) } as unknown as DataStore);
+      await expect(store.getClubAccess()).rejects.toThrow('Failed to fetch');
+    });
+  });
+
   describe('Playbook game themes are local-first and queued', () => {
     it('setGameThemes writes locally and queues the CLEANED list per real game', async () => {
       await store.setGameThemes('game_1', [
