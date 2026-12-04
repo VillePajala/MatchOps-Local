@@ -1,0 +1,256 @@
+import React from 'react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { drill, session } from '../../../tests/fixtures/training';
+import SessionEditor from '../SessionEditor';
+import TrainingHomePanel from '../TrainingHomePanel';
+import type { TrainingSession } from '../types';
+import type { TFunction } from 'i18next';
+
+const mockT = (key: string, fallback?: string | Record<string, unknown>, options?: Record<string, unknown>) => {
+  const text = typeof fallback === 'string' ? fallback : key;
+  const vars = typeof fallback === 'object' ? fallback : options;
+  if (!vars) return text;
+  return text.replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String(vars[name] ?? ''));
+};
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockT }) }));
+
+const mockShowToast = jest.fn();
+jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
+
+const mockDrills = [drill(), drill({ id: 'drill_2', name: 'Passing square', durationMinutes: 10, isFavorite: true })];
+jest.mock('../useDrills', () => ({
+  useDrills: () => ({ drills: mockDrills, isLoading: false, isError: false, save: jest.fn(), remove: jest.fn() }),
+}));
+const mockRoster = ['Aino', 'Bea', 'Cia', 'Dani', 'Eli', 'Fia'].map((name, i) => ({ id: `p${i + 1}`, name }));
+jest.mock('@/hooks/useTeamQueries', () => ({
+  useTeamsQuery: () => ({ data: [{ id: 'team_1', name: 'PEPO P10' }, { id: 'team_2', name: 'PEPO T11' }] }),
+  useTeamRosterQuery: (teamId: string | null) => ({ data: teamId ? mockRoster : [] }),
+}));
+jest.mock('@/hooks/usePersonnel', () => ({ usePersonnel: () => ({ data: [{ id: 'c1', name: 'Coach Ville', role: 'head_coach' }] }) }));
+jest.mock('@/hooks/useKnownVenues', () => ({ useKnownVenues: () => [{ name: 'Kimpinen' }] }));
+
+let mockSessions: TrainingSession[] = [];
+const mockSave = jest.fn();
+const mockRemove = jest.fn();
+jest.mock('../useTrainingSessions', () => ({
+  useTrainingSessions: () => ({ sessions: mockSessions, isLoading: false, isError: false, save: mockSave, remove: mockRemove }),
+}));
+
+const blank = (overrides: Partial<TrainingSession> = {}) => session({ blocks: [], attendance: [], durationMinutes: 60, theme: undefined, ...overrides });
+
+const renderEditor = (s: TrainingSession, isNew = true) => {
+  const onSave = jest.fn().mockResolvedValue(true);
+  const onDelete = jest.fn().mockResolvedValue(true);
+  const onClose = jest.fn();
+  render(<SessionEditor session={s} isNew={isNew} onSave={onSave} onDelete={isNew ? undefined : onDelete} onClose={onClose} />);
+  return { onSave, onDelete, onClose };
+};
+
+const blockTypes = () => screen.queryAllByTestId('session-block').map((b) => b.getAttribute('data-block-type'));
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockSessions = [];
+});
+
+describe('SessionEditor: blocks', () => {
+  /** @critical A2: add drill / free / stations blocks, reorder with buttons, total vs planned. */
+  it('adds a drill, a free block and stations; reorders; shows the total against the planned length', async () => {
+    const { onSave } = renderEditor(blank());
+    expect(screen.getByTestId('session-no-blocks')).toBeInTheDocument();
+
+    // A library drill: one tap on "Drill", one tap on the drill.
+    fireEvent.click(screen.getByTestId('add-drill'));
+    const picker = screen.getByTestId('drill-picker');
+    // Favourites first.
+    expect(within(picker).getAllByTestId('drill-picker-item')[0]).toHaveTextContent('Passing square');
+    fireEvent.click(within(picker).getAllByTestId('drill-picker-item')[1]);
+    expect(screen.queryByTestId('drill-picker')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('add-free'));
+    fireEvent.change(screen.getByTestId('block-title'), { target: { value: 'Pelit' } });
+    fireEvent.click(screen.getByTestId('add-stations'));
+    expect(blockTypes()).toEqual(['activity', 'activity', 'stations']);
+
+    // 12 (drill) + 15 (free) + 3 x 8 (stations) = 51 of 60.
+    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('51 / 60 min');
+    expect(screen.getByTestId('session-balance')).toHaveTextContent('9 min unplanned');
+
+    // Free block one longer by 10: over the planned length.
+    const free = screen.getAllByTestId('session-block')[1];
+    fireEvent.click(within(free).getByTestId('block-minutes-more'));
+    fireEvent.click(within(free).getByTestId('block-minutes-more'));
+    expect(screen.getByTestId('session-balance')).toHaveTextContent('1 min over');
+
+    // Move the stations block to the top: up twice. The first block's "up" is disabled.
+    const stations = () => screen.getAllByTestId('session-block')[2];
+    fireEvent.click(within(stations()).getByTestId('block-up'));
+    fireEvent.click(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-up'));
+    expect(blockTypes()).toEqual(['stations', 'activity', 'activity']);
+    expect(within(screen.getAllByTestId('session-block')[0]).getByTestId('block-up')).toBeDisabled();
+
+    // Remove the drill block.
+    fireEvent.click(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-remove'));
+    expect(blockTypes()).toEqual(['stations', 'activity']);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    const saved: TrainingSession = onSave.mock.calls[0][0];
+    expect(saved.blocks.map((b) => b.type)).toEqual(['stations', 'activity']);
+    expect(saved.blocks[1]).toMatchObject({ type: 'activity', drillId: null, title: 'Pelit', minutes: 25 });
+  });
+
+  it('place from the venue book, theme and time are saved; blank text is dropped', async () => {
+    const { onSave, onClose } = renderEditor(blank());
+    expect(document.querySelector('#session-place-venues option[value="Kimpinen"]')).not.toBeNull();
+    fireEvent.change(screen.getByTestId('session-place'), { target: { value: 'Kimpinen' } });
+    fireEvent.change(screen.getByTestId('session-theme'), { target: { value: '   ' } });
+    fireEvent.change(screen.getByTestId('session-time'), { target: { value: '17:30' } });
+    fireEvent.change(screen.getByTestId('session-team'), { target: { value: 'team_2' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    const saved: TrainingSession = onSave.mock.calls[0][0];
+    expect(saved).toMatchObject({ location: 'Kimpinen', startTime: '17:30', teamId: 'team_2' });
+    expect(saved).not.toHaveProperty('theme');
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('needs a team before saving', async () => {
+    const { onSave } = renderEditor(blank({ teamId: '' }));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose the team the session is for.');
+  });
+
+  it('asks before throwing away changes; deletes an existing session after asking', async () => {
+    const { onClose, onDelete } = renderEditor(blank(), false);
+    fireEvent.click(screen.getByTestId('add-free'));
+    fireEvent.click(screen.getByTestId('session-cancel'));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+
+    fireEvent.click(screen.getByTestId('session-delete'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    });
+    expect(onDelete).toHaveBeenCalledWith('ts_1');
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+});
+
+describe('SessionEditor: stations and groups', () => {
+  /** @critical A3: 2-4 stations, rotation minutes, a drill per station, the rotation schedule. */
+  it('sets the stations, the rotation and a station drill; shows the rotation schedule', async () => {
+    const { onSave } = renderEditor(blank());
+    fireEvent.click(screen.getByTestId('add-stations'));
+    expect(screen.getAllByTestId('station')).toHaveLength(3);
+
+    fireEvent.click(screen.getByTestId('station-count-4'));
+    expect(screen.getAllByTestId('station')).toHaveLength(4);
+    fireEvent.click(screen.getByTestId('rotation-minutes-less'));
+    expect(screen.getByTestId('rotation-minutes')).toHaveValue(7);
+    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('28 / 60 min');
+
+    // Station A from the library, station B as free text, a coach at A.
+    fireEvent.click(screen.getAllByTestId('station-pick-drill')[0]);
+    fireEvent.click(screen.getAllByTestId('drill-picker-item')[0]);
+    expect(screen.getAllByTestId('station')[0]).toHaveTextContent('Passing square');
+    fireEvent.change(screen.getAllByTestId('station-title')[0], { target: { value: '1v1' } });
+    fireEvent.change(screen.getAllByTestId('station-coach')[0], { target: { value: 'c1' } });
+
+    // Schedule: group 1 goes A -> B -> C -> D, group 2 starts at B.
+    const table = screen.getByTestId('rotation-table');
+    const rows = within(table).getAllByRole('row');
+    expect(within(rows[0]).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Groups', '0–7′', '7–14′', '14–21′', '21–28′']);
+    expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['A', 'B', 'C', 'D']);
+    expect(within(rows[2]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['B', 'C', 'D', 'A']);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    const block = onSave.mock.calls[0][0].blocks[0];
+    expect(block).toMatchObject({ type: 'stations', rotationMinutes: 7, minutes: 28, groupCount: 4 });
+    expect(block.stations[0]).toMatchObject({ label: 'A', drillId: 'drill_2', title: 'Passing square', coachIds: ['c1'] });
+    expect(block.stations[1]).toMatchObject({ label: 'B', drillId: null, title: '1v1' });
+  });
+
+  /** @critical groups: auto-split, then select-and-place (tap a player, tap a group); absent players left out. */
+  it('splits the attending players into groups and moves one by tapping', async () => {
+    const { onSave } = renderEditor(blank({ attendance: [{ playerId: 'p2', status: 'absent' }] }));
+    fireEvent.click(screen.getByTestId('add-stations'));
+    fireEvent.click(screen.getByTestId('station-count-2'));
+    // Not split yet: an even split of the five who are there.
+    expect(within(screen.getByTestId('group-summary')).getAllByRole('listitem').map((g) => g.textContent)).toEqual([
+      'Group 1 · 3Aino, Dani, Fia',
+      'Group 2 · 2Cia, Eli',
+    ]);
+
+    fireEvent.click(screen.getByTestId('edit-groups'));
+    const editor = screen.getByTestId('groups-editor');
+    expect(within(editor).queryByText('Bea')).not.toBeInTheDocument();
+    // Tap Aino, then group 2.
+    fireEvent.click(within(editor).getByRole('button', { name: 'Aino' }));
+    expect(within(editor).getByTestId('groups-hint')).toHaveTextContent('Tap a group for Aino.');
+    fireEvent.click(within(editor).getByRole('button', { name: 'Move Aino to Group 2' }));
+    const groups = within(editor).getAllByTestId('group');
+    expect(within(groups[1]).getAllByTestId('group-player').map((p) => p.textContent)).toEqual(['Cia', 'Eli', 'Aino']);
+    fireEvent.click(within(editor).getByTestId('groups-done'));
+    expect(screen.queryByTestId('groups-editor')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('group-summary')).getAllByRole('listitem')[1]).toHaveTextContent('Group 2 · 3');
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    expect(onSave.mock.calls[0][0].blocks[0].groups).toEqual([['p4', 'p6'], ['p3', 'p5', 'p1']]);
+  });
+
+  it('"Split evenly" deals everyone again', () => {
+    renderEditor(blank());
+    fireEvent.click(screen.getByTestId('add-stations'));
+    fireEvent.click(screen.getByTestId('edit-groups'));
+    const editor = screen.getByTestId('groups-editor');
+    fireEvent.click(within(editor).getByRole('button', { name: 'Aino' }));
+    fireEvent.click(within(editor).getByRole('button', { name: 'Move Aino to Group 3' }));
+    fireEvent.click(within(editor).getByTestId('groups-split'));
+    expect(within(editor).getAllByTestId('group').map((g) => within(g).getAllByTestId('group-player').length)).toEqual([2, 2, 2]);
+    expect(within(within(editor).getAllByTestId('group')[0]).getAllByTestId('group-player')[0]).toHaveTextContent('Aino');
+  });
+});
+
+describe('TrainingHomePanel', () => {
+  const t = mockT as unknown as TFunction;
+
+  it('lists upcoming and past sessions of the selected team and opens one', async () => {
+    const today = new Date();
+    const iso = (days: number) => {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    mockSessions = [
+      session({ id: 'up', date: iso(2), theme: 'Syötöt' }),
+      session({ id: 'other', date: iso(3), teamId: 'team_2', theme: 'Other team' }),
+      session({ id: 'old', date: iso(-7), theme: 'Laukaukset' }),
+    ];
+    render(<TrainingHomePanel t={t} teamScope="team_1" locale="fi" />);
+    expect(screen.getAllByTestId('session-row').map((r) => r.textContent)).toEqual([expect.stringContaining('Syötöt')]);
+    expect(screen.getByTestId('session-row')).toHaveTextContent('3 blocks · 49 min');
+    fireEvent.click(screen.getByTestId('sessions-past'));
+    expect(screen.getByTestId('session-row')).toHaveTextContent('Laukaukset');
+
+    fireEvent.click(screen.getByTestId('session-row'));
+    expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Edit session' })).toBeInTheDocument();
+  });
+
+  it('empty: explains sessions; New session opens the editor for the selected team', async () => {
+    render(<TrainingHomePanel t={t} teamScope="team_2" />);
+    expect(screen.getByTestId('sessions-empty')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('training-new-session'));
+    expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+    expect(screen.getByTestId('session-team')).toHaveValue('team_2');
+  });
+});

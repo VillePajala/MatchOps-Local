@@ -1,0 +1,248 @@
+/**
+ * Building a training session (harjoitus) as pure helpers: a new session, the
+ * blocks (osiot) from a drill or as a free block, a stations block (pisteet)
+ * with its groups and rotation, the block order (up / down, never drag) and
+ * the session list (upcoming / past). Used by SessionEditor and the Training
+ * tab. Plan: docs/03-active-plans/training-planner-plan.md, sections 4.1 and 8
+ * (A2, A3).
+ *
+ * A block copies what it uses from a drill (title, diagram, coaching points):
+ * a later edit or delete of the drill never changes the session.
+ */
+
+import { newTrainingId } from './drillLibrary';
+import {
+  TRAINING_LIMITS,
+  type ActivityBlock,
+  type AttendanceEntry,
+  type Drill,
+  type Station,
+  type StationsBlock,
+  type TrainingBlock,
+  type TrainingSession,
+} from './types';
+
+/** The minutes a new free block and a new station rotation start with. */
+export const DEFAULT_BLOCK_MINUTES = 15;
+export const DEFAULT_ROTATION_MINUTES = 8;
+/** A new session's planned length. */
+export const DEFAULT_SESSION_MINUTES = 75;
+
+/** Station labels: A, B, C, D. */
+export const stationLabel = (index: number): string => String.fromCharCode(65 + index);
+
+/** Today as YYYY-MM-DD in the device's own time zone. */
+export function localDate(now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/** A blank session for a team. Not saved: the editor saves it. */
+export function newTrainingSession(
+  teamId: string,
+  date: string = localDate(),
+  now: string = new Date().toISOString(),
+): TrainingSession {
+  return {
+    id: newTrainingId('ts'),
+    teamId,
+    date,
+    startTime: '',
+    durationMinutes: DEFAULT_SESSION_MINUTES,
+    coachIds: [],
+    status: 'planned',
+    blocks: [],
+    attendance: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/** What a block or station copies from a library drill. */
+function drillCopy(drill: Drill) {
+  return {
+    drillId: drill.id,
+    title: drill.name,
+    diagram: drill.diagram,
+    ...(drill.coachingPoints.length > 0 ? { coachingPoints: [...drill.coachingPoints] } : {}),
+  };
+}
+
+/** A block from a library drill, with the drill's minutes (or the default). */
+export function activityFromDrill(drill: Drill): ActivityBlock {
+  return {
+    id: newTrainingId('blk'),
+    type: 'activity',
+    phase: drill.category === 'warmup' ? 'warmup' : drill.category === 'cooldown' ? 'cooldown' : 'main',
+    minutes: drill.durationMinutes > 0 ? drill.durationMinutes : DEFAULT_BLOCK_MINUTES,
+    ...drillCopy(drill),
+  };
+}
+
+/** A free block: a title the coach types ("Pelit"), no drill. */
+export function freeBlock(title = '', minutes = DEFAULT_BLOCK_MINUTES): ActivityBlock {
+  return { id: newTrainingId('blk'), type: 'activity', phase: 'main', minutes, drillId: null, ...(title ? { title } : {}) };
+}
+
+const emptyStation = (index: number): Station => ({
+  id: newTrainingId('st'),
+  label: stationLabel(index),
+  drillId: null,
+  coachIds: [],
+});
+
+/** A stations block with `count` empty stations (2-4), one group per station. */
+export function newStationsBlock(count = 3, rotationMinutes = DEFAULT_ROTATION_MINUTES): StationsBlock {
+  const n = clampStations(count);
+  return {
+    id: newTrainingId('blk'),
+    type: 'stations',
+    phase: 'main',
+    stations: Array.from({ length: n }, (_, i) => emptyStation(i)),
+    rotationMinutes,
+    groupCount: n,
+    minutes: n * rotationMinutes,
+  };
+}
+
+const clampStations = (n: number) =>
+  Math.min(TRAINING_LIMITS.STATIONS_MAX, Math.max(TRAINING_LIMITS.STATIONS_MIN, Math.round(n)));
+
+/**
+ * Change how many stations a block has (2-4). Stations past the new count are
+ * dropped; new ones are empty. The groups follow (one per station): the
+ * players of a dropped group join the remaining groups, smallest first.
+ */
+export function setStationCount(block: StationsBlock, count: number): StationsBlock {
+  const n = clampStations(count);
+  const stations = block.stations.slice(0, n).map((s, i) => ({ ...s, label: stationLabel(i) }));
+  while (stations.length < n) stations.push(emptyStation(stations.length));
+  const next: StationsBlock = { ...block, stations, groupCount: n, minutes: n * block.rotationMinutes };
+  if (!block.groups) return next;
+  const groups = block.groups.slice(0, n).map((g) => [...g]);
+  while (groups.length < n) groups.push([]);
+  for (const id of block.groups.slice(n).flat()) smallest(groups).push(id);
+  return { ...next, groups };
+}
+
+/** A stations block with a new rotation length; its minutes follow. */
+export function setRotationMinutes(block: StationsBlock, rotationMinutes: number): StationsBlock {
+  const m = Math.min(TRAINING_LIMITS.MINUTES_MAX, Math.max(1, Math.round(rotationMinutes)));
+  return { ...block, rotationMinutes: m, minutes: Math.min(TRAINING_LIMITS.MINUTES_MAX, block.stations.length * m) };
+}
+
+/** Put a drill on a station (a copy), or clear it back to a free station. */
+export function setStationDrill(station: Station, drill: Drill | null): Station {
+  const { drillId: _id, title: _title, diagram: _diagram, coachingPoints: _points, ...rest } = station;
+  return drill ? { ...rest, ...drillCopy(drill) } : { ...rest, drillId: null };
+}
+
+/** Move the block at `index` one step up (-1) or down (+1); out of range = unchanged. */
+export function moveBlock<T>(blocks: readonly T[], index: number, direction: -1 | 1): T[] {
+  const target = index + direction;
+  if (index < 0 || index >= blocks.length || target < 0 || target >= blocks.length) return [...blocks];
+  const next = [...blocks];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
+/** The blocks' minutes added up (stations blocks as stations x rotation). */
+export function blocksTotalMinutes(blocks: readonly TrainingBlock[]): number {
+  return blocks.reduce((sum, b) => sum + (b.type === 'stations' ? b.stations.length * b.rotationMinutes : b.minutes), 0);
+}
+
+// ---------------------------------------------------------------------------
+// Groups and rotation
+// ---------------------------------------------------------------------------
+
+function smallest(groups: string[][]): string[] {
+  return groups.reduce((min, g) => (g.length < min.length ? g : min), groups[0]);
+}
+
+/**
+ * Split players evenly into `count` groups, in the order given (dealt like
+ * cards, so the group sizes differ by one at most).
+ */
+export function splitIntoGroups(playerIds: readonly string[], count: number): string[][] {
+  const n = Math.max(1, count);
+  const groups: string[][] = Array.from({ length: n }, () => []);
+  playerIds.forEach((id, i) => groups[i % n].push(id));
+  return groups;
+}
+
+/** Move a player into group `groupIndex` (out of whichever group had them). */
+export function movePlayerToGroup(groups: readonly string[][], playerId: string, groupIndex: number): string[][] {
+  if (groupIndex < 0 || groupIndex >= groups.length) return groups.map((g) => [...g]);
+  return groups.map((g, i) => {
+    const rest = g.filter((id) => id !== playerId);
+    return i === groupIndex ? [...rest, playerId] : rest;
+  });
+}
+
+/** Who takes part: everyone on the roster except those marked absent or excused. */
+export function attendingPlayerIds(rosterIds: readonly string[], attendance: readonly AttendanceEntry[]): string[] {
+  const away = new Set(attendance.filter((a) => a.status === 'absent' || a.status === 'excused').map((a) => a.playerId));
+  return rosterIds.filter((id) => !away.has(id));
+}
+
+/**
+ * The groups as they are on the day (groups follow attendance, plan Q6): the
+ * stored groups without players who are away or no longer on the roster, and
+ * anyone attending but not yet in a group added to the smallest group. With
+ * no stored groups, the attending players split evenly.
+ */
+export function effectiveGroups(block: Pick<StationsBlock, 'groups' | 'groupCount'>, attendingIds: readonly string[]): string[][] {
+  const count = Math.max(1, block.groupCount);
+  if (!block.groups) return splitIntoGroups(attendingIds, count);
+  const attending = new Set(attendingIds);
+  const groups = Array.from({ length: count }, (_, i) => (block.groups?.[i] ?? []).filter((id) => attending.has(id)));
+  const placed = new Set(groups.flat());
+  for (const id of attendingIds) if (!placed.has(id)) smallest(groups).push(id);
+  return groups;
+}
+
+export interface RotationRound {
+  /** 0-based round. */
+  round: number;
+  /** Minutes from the block's start. */
+  startMinute: number;
+  /** stationOfGroup[g] = the station index group g is at in this round. */
+  stationOfGroup: number[];
+}
+
+/**
+ * The rotation: every group visits every station once. Group g starts at
+ * station g and moves one station on (A -> B -> C -> A) each rotation.
+ */
+export function rotationSchedule(block: Pick<StationsBlock, 'stations' | 'rotationMinutes' | 'groupCount'>): RotationRound[] {
+  const stations = block.stations.length;
+  if (stations === 0) return [];
+  const groups = Math.max(1, block.groupCount);
+  return Array.from({ length: stations }, (_, round) => ({
+    round,
+    startMinute: round * block.rotationMinutes,
+    stationOfGroup: Array.from({ length: groups }, (_, g) => (g + round) % stations),
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// The session list
+// ---------------------------------------------------------------------------
+
+/**
+ * Upcoming (today and later, soonest first) and past (newest first) sessions,
+ * optionally of one team only.
+ */
+export function splitSessions(
+  sessions: readonly TrainingSession[],
+  today: string,
+  teamId?: string | null,
+): { upcoming: TrainingSession[]; past: TrainingSession[] } {
+  const mine = teamId ? sessions.filter((s) => s.teamId === teamId) : [...sessions];
+  const byTime = (a: TrainingSession, b: TrainingSession) =>
+    a.date !== b.date ? (a.date < b.date ? -1 : 1) : (a.startTime || '99:99').localeCompare(b.startTime || '99:99');
+  return {
+    upcoming: mine.filter((s) => s.date >= today).sort(byTime),
+    past: mine.filter((s) => s.date < today).sort((a, b) => byTime(b, a)),
+  };
+}

@@ -12,7 +12,16 @@ small goals, balls, pass / run / dribble arrows; half / full / grid area; undo, 
 the Pelikirja board's canvas and arrows (`src/training/DrillDiagramBoard.tsx`). Owner 2026-12-04:
 drills also get a **player count (min-max)** and **focus tags** (a fixed list + the coach's own),
 both library filters; migration **073** (additive columns on `drills`, staging only). Zones, labels,
-age-group filter (starter drills, part 5) not in the editor yet. **Still open from
+age-group filter (starter drills, part 5) not in the editor yet. **PR 3 (session builder, branch
+`feat/training-p3-session-builder`):** the Harjoitukset tab lists the selected team's sessions
+(upcoming / past) and "Uusi harjoitus" opens the session editor: team, date, time, place (the
+venue book), theme, planned length; blocks in order - a library drill (a copy), a free block or a
+stations block - moved with up / down buttons, the blocks' total shown against the planned length
+(`durationMinutes` holds the planned length). A stations block has 2-4 stations (a drill or free
+text and a coach each), rotation minutes, the players split into groups (auto-split evenly, then
+select-and-place: tap a player, tap a group; absent / excused players left out) and the rotation
+schedule. Groups are stored in the block JSON (`groups: string[][]`), **no migration**. The
+warm-up block, attendance and the Practice Card come in later parts. **Still open from
 section 4.2 before the flag goes to pilot coaches:** full
 backup / restore, local <-> cloud migration services, the deletion pass, player / personnel cascades.
 **Decision (owner, 2026-12-03):** the training planner is **part of MatchOps** - one app for the
@@ -115,7 +124,7 @@ adjusted - no tab is folded into another.
 - **`TrainingBlock`**: `id`, `phase` (warm-up / main / cool-down / break), `type` (`activity` /
   `stations` / `warmup`), activity: `drillId | null`, `title?` (free block), `minutes`, `focus?`,
   `diagram?` (override); stations: `stations: {id, label, drillId | null, title?, coachIds, focus?}[]`,
-  `rotationMinutes`, `groupCount` (= stations by default); warmup: a snapshot of the coach's warm-up
+  `rotationMinutes`, `groupCount` (= stations by default), `groups` (the player ids of each group; group i starts at station i); warmup: a snapshot of the coach's warm-up
   plan (section 6, Q4).
 - **Groups follow attendance** (Q6): station groups are formed from the players marked present (or
   late); when attendance changes, group sizes are recomputed and shown on the Practice Card.

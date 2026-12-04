@@ -161,6 +161,27 @@ describe('normalizeTrainingSession', () => {
       },
     ]);
   });
+
+  /** @edge-case station groups live inside the block JSON (no migration). */
+  it('keeps station groups: one group per station at most, each player in one group only', () => {
+    const result = normalizeTrainingSession({
+      ...session(),
+      blocks: [
+        {
+          id: 'st', type: 'stations', phase: 'main', minutes: 0, rotationMinutes: 5, groupCount: 3,
+          stations: [
+            { id: 'a', label: 'A', drillId: null, coachIds: [] },
+            { id: 'b', label: 'B', drillId: null, coachIds: [] },
+            { id: 'c', label: 'C', drillId: null, coachIds: [] },
+          ],
+          groups: [['p1', 'p2', 'p1'], ['p2', 'p3', 7], 'junk', ['p9']],
+        },
+      ],
+    });
+    expect(result?.blocks[0]).toMatchObject({ groupCount: 3, groups: [['p1', 'p2'], ['p3'], []] });
+    // No groups stored = none invented.
+    expect(normalizeTrainingSession(session())?.blocks[2]).not.toHaveProperty('groups');
+  });
 });
 
 describe('durations and ordering', () => {

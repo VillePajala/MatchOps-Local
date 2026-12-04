@@ -620,7 +620,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
 
           {activeTab === 'training' ? (
             /* Training panel (Harjoitukset, behind the training flag). */
-            <TrainingHomePanel t={t} />
+            <TrainingHomePanel t={t} teamScope={teamScope} locale={language} />
           ) : activeTab === 'team' ? (
             /* Club panel: the club card (owner's pick "A · Seurakortti",
                2026-11-19) - its three counts open the players / teams /

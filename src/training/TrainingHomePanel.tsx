@@ -1,39 +1,157 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineSquares2X2 } from 'react-icons/hi2';
+import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineSquares2X2, HiPlus } from 'react-icons/hi2';
 import { HOME_CARD } from '@/components/HomeDashboard';
 import { lazyModal } from '@/components/lazyModal';
+import { useToast } from '@/contexts/ToastProvider';
+import { useTeamsQuery } from '@/hooks/useTeamQueries';
+import { blocksTotalMinutes, localDate, newTrainingSession, splitSessions } from './sessionBuilder';
+import { useTrainingSessions } from './useTrainingSessions';
+import type { TrainingSession } from './types';
 
-/** Only accounts with the training flag open it: nobody else downloads it. */
+/** Only accounts with the training flag open these: nobody else downloads them. */
 const DrillLibrary = lazyModal(() => import('./DrillLibrary'), { warm: false });
+const SessionEditor = lazyModal(() => import('./SessionEditor'), { warm: false });
+
+/** Past sessions shown before "show all". */
+const PAST_SHOWN = 5;
 
 /**
  * The Harjoitukset (Training) Home tab's panel. Shown only to accounts with
- * the `training` flag (src/training/feature.ts). So far: the drill library
- * ("Harjoitteet"); the session list and "Uusi harjoitus" come in the next
- * training PRs (training-planner-plan.md, section 3).
+ * the `training` flag (src/training/feature.ts): "New session", the
+ * sessions of the selected team (upcoming, then past) and the drill library
+ * ("Harjoitteet"). Plan: training-planner-plan.md, section 3.
  */
-export default function TrainingHomePanel({ t }: { t: TFunction }) {
+export default function TrainingHomePanel({ t, teamScope, locale }: { t: TFunction; teamScope?: string; locale?: string }) {
   const [drillsOpen, setDrillsOpen] = useState(false);
+  const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean } | null>(null);
+  const [view, setView] = useState<'upcoming' | 'past'>('upcoming');
+  const [allPast, setAllPast] = useState(false);
+  const { showToast } = useToast();
+  const { sessions, isLoading, isError, save, remove } = useTrainingSessions();
+  const { data: teams = [] } = useTeamsQuery();
+
+  const scopeTeam = teamScope && teamScope !== 'all' ? teamScope : null;
+  const { upcoming, past } = useMemo(() => splitSessions(sessions, localDate(), scopeTeam), [sessions, scopeTeam]);
+  const teamName = (id: string) => teams.find((x) => x.id === id)?.name ?? t('training.session.noTeam', 'No team');
+  const list = view === 'upcoming' ? upcoming : allPast ? past : past.slice(0, PAST_SHOWN);
+
+  const dateFmt = useMemo(
+    () => new Intl.DateTimeFormat(locale || undefined, { weekday: 'short', day: 'numeric', month: 'numeric' }),
+    [locale],
+  );
+  const dateText = (date: string) => dateFmt.format(new Date(`${date}T12:00:00`));
+
+  const startNew = () => setEditing({ session: newTrainingSession(scopeTeam ?? teams[0]?.id ?? ''), isNew: true });
+
+  const saveSession = async (session: TrainingSession): Promise<boolean> => {
+    const saved = await save(session);
+    if (!saved) showToast(t('training.session.saveFailed', 'Could not save the session. Try again.'), 'error');
+    return !!saved;
+  };
+  const deleteSession = async (id: string): Promise<boolean> => {
+    const ok = await remove(id);
+    if (!ok) showToast(t('training.session.deleteFailed', 'Could not delete the session. Try again.'), 'error');
+    return ok;
+  };
+
+  const tab = (on: boolean) =>
+    `h-11 flex-1 rounded-full text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+      on ? 's1-primary' : 'text-ink-2 hover:text-ink'
+    }`;
+
   return (
     <>
-      <section
-        className={`${HOME_CARD} flex flex-col items-center gap-3 px-6 py-7 text-center`}
-        data-testid="home-training-panel"
-        aria-labelledby="home-training-title"
-      >
-        <HiOutlineClipboardDocumentList className="h-10 w-10 text-ink-2" aria-hidden="true" />
-        <h2 id="home-training-title" className="text-lg font-semibold leading-snug text-ink">
-          {t('training.panelTitle', 'Plan your training')}
-        </h2>
-        <p className="text-sm leading-relaxed text-ink-3">
-          {t(
-            'training.panelBody',
-            'Start with your drills: save the ones you use, with a quick picture of the field. Planning whole sessions comes next.',
-          )}
-        </p>
+      <section className={`${HOME_CARD} flex flex-col gap-4 p-4`} data-testid="home-training-panel" aria-labelledby="home-training-title">
+        <div className="flex items-center gap-3">
+          <h2 id="home-training-title" className="min-w-0 flex-1 text-lg font-semibold leading-snug text-ink">
+            {t('training.sessions.title', 'Sessions')}
+          </h2>
+          <button
+            type="button"
+            onClick={startNew}
+            className="s1-primary flex h-11 flex-shrink-0 items-center gap-1.5 rounded-full pl-3.5 pr-5 text-[15px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            data-testid="training-new-session"
+          >
+            <HiPlus className="h-5 w-5" aria-hidden="true" />
+            {t('training.sessions.new', 'New session')}
+          </button>
+        </div>
+
+        {sessions.length > 0 && (
+          <div role="group" aria-label={t('training.sessions.show', 'Show')} className="flex gap-1 rounded-full border border-white/10 bg-surface-2 p-1">
+            <button type="button" className={tab(view === 'upcoming')} aria-pressed={view === 'upcoming'} onClick={() => setView('upcoming')} data-testid="sessions-upcoming">
+              {t('training.sessions.upcoming', 'Upcoming')} ({upcoming.length})
+            </button>
+            <button type="button" className={tab(view === 'past')} aria-pressed={view === 'past'} onClick={() => setView('past')} data-testid="sessions-past">
+              {t('training.sessions.past', 'Past')} ({past.length})
+            </button>
+          </div>
+        )}
+
+        {isError ? (
+          <p role="alert" className="text-[14px] text-ink-2" data-testid="sessions-load-error">
+            {t('training.sessions.loadFailed', 'Could not load your sessions. Try again later.')}
+          </p>
+        ) : !isLoading && list.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 py-4 text-center" data-testid="sessions-empty">
+            <HiOutlineClipboardDocumentList className="h-9 w-9 text-ink-2" aria-hidden="true" />
+            <p className="max-w-[34ch] text-sm leading-relaxed text-ink-3">
+              {sessions.length === 0
+                ? t('training.sessions.emptyBody', 'Plan a session: the blocks in order, from your drills or as free blocks, and stations with group rotation.')
+                : view === 'upcoming'
+                  ? t('training.sessions.noUpcoming', 'No upcoming sessions.')
+                  : t('training.sessions.noPast', 'No past sessions.')}
+            </p>
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-2" aria-label={view === 'upcoming' ? t('training.sessions.upcoming', 'Upcoming') : t('training.sessions.past', 'Past')}>
+            {list.map((s) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  onClick={() => setEditing({ session: s, isNew: false })}
+                  className="s1-raised flex min-h-[64px] w-full items-center gap-3 rounded-[16px] px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                  data-testid="session-row"
+                >
+                  <span className="flex w-[68px] flex-shrink-0 flex-col">
+                    <span className="text-[15px] font-bold capitalize leading-tight text-ink">{dateText(s.date)}</span>
+                    <span className="text-[13px] tabular-nums text-ink-3">{s.startTime || '–'}</span>
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[16px] font-semibold text-ink">
+                      {s.theme || t('training.sessions.untitled', 'Training session')}
+                    </span>
+                    <span className="block truncate text-[13px] text-ink-3">
+                      {[
+                        !scopeTeam ? teamName(s.teamId) : null,
+                        s.location,
+                        t('training.sessions.summary', '{{blocks}} blocks · {{minutes}} min', {
+                          blocks: s.blocks.length,
+                          minutes: blocksTotalMinutes(s.blocks),
+                        }),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </span>
+                  <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {view === 'past' && !allPast && past.length > PAST_SHOWN && (
+          <button
+            type="button"
+            onClick={() => setAllPast(true)}
+            className="s1-ghost h-11 self-center rounded-full px-5 text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          >
+            {t('training.sessions.showAllPast', 'Show all ({{n}})', { n: past.length })}
+          </button>
+        )}
       </section>
 
       <div className={`${HOME_CARD} flex flex-col`}>
@@ -57,6 +175,15 @@ export default function TrainingHomePanel({ t }: { t: TFunction }) {
       </div>
 
       {drillsOpen && <DrillLibrary isOpen onClose={() => setDrillsOpen(false)} />}
+      {editing && (
+        <SessionEditor
+          session={editing.session}
+          isNew={editing.isNew}
+          onSave={saveSession}
+          onDelete={editing.isNew ? undefined : deleteSession}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </>
   );
 }
