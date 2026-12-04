@@ -4518,7 +4518,7 @@
     "noCoaches": "No coaches",
     "coachYou": "You",
     "coachUnknown": "Coach",
-    "coachesLoadFailed": "Couldn't load the coaches' email addresses.",
+    "coachesLoadFailed": "Couldn't load the coaches' names and email addresses.",
     "pendingTitle": "Pending",
     "pendingEmpty": "No pending requests or invitations.",
     "pendingSub": "Coaches' requests to join and the invitations you send appear here.",

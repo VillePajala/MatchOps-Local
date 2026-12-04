@@ -636,7 +636,7 @@ describe('SyncedDataStore', () => {
 
     it('getClubCoaches: empty without a cloud store, else read from the cloud and nothing queued', async () => {
       await expect(store.getClubCoaches('club_1')).resolves.toEqual([]);
-      const coaches = [{ userId: 'coach_1', email: 'coach@example.com' }];
+      const coaches = [{ userId: 'coach_1', email: 'coach@example.com', name: null }];
       const getClubCoaches = jest.fn().mockResolvedValue(coaches);
       store.setRemoteStore({ getClubCoaches } as unknown as DataStore);
       await expect(store.getClubCoaches('club_1')).resolves.toEqual(coaches);

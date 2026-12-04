@@ -175,13 +175,17 @@ describe('SupabaseDataStore.getClubCoaches (club layer, migration 072)', () => {
   it('calls get_club_coaches for the club and maps the rows', async () => {
     rpc.mockResolvedValue({
       data: [
-        { user_id: 'coach_1', email: 'coach1@example.com' },
-        { user_id: 'coach_2', email: '  ' },
-        { user_id: 'coach_3', email: null },
+        { user_id: 'coach_1', email: 'coach1@example.com', name: ' Aino Valmentaja ' },
+        { user_id: 'coach_4', email: 'coach4@example.com', name: '  ' },
+        { user_id: 'coach_2', email: '  ', name: 'No email' },
+        { user_id: 'coach_3', email: null, name: null },
       ],
       error: null,
     });
-    await expect(dataStore.getClubCoaches('club_1')).resolves.toEqual([{ userId: 'coach_1', email: 'coach1@example.com' }]);
+    await expect(dataStore.getClubCoaches('club_1')).resolves.toEqual([
+      { userId: 'coach_1', email: 'coach1@example.com', name: 'Aino Valmentaja' },
+      { userId: 'coach_4', email: 'coach4@example.com', name: null },
+    ]);
     expect(rpc).toHaveBeenCalledWith('get_club_coaches', { p_club_id: 'club_1' });
   });
 

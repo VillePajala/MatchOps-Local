@@ -9,7 +9,10 @@
 #       P2017 (P9, not in use) no coaches
 #   - club user: the staging account taso-mock@match-ops.com
 #   - two fictional coach accounts (sign-up on staging, auto-confirm; nobody
-#     signs in as them): aino.valmentaja@example.com, mikko.valmentaja@example.com
+#     signs in as them) with a profile name, so the view shows name + email:
+#     Aino Valmentaja <aino.valmentaja@example.com>,
+#     Mikko Valmentaja <mikko.valmentaja@example.com>.
+#     The club user has no name set, so it shows by email alone.
 #   - the `club_layer` account flag for taso-mock@match-ops.com ONLY.
 # Re-runnable: fixed ids, upserts.
 #
@@ -99,6 +102,8 @@ MIKKO=$(user_id "${COACH_EMAILS[1]}")
 [ -n "$AINO" ] && [ -n "$MIKKO" ] || { echo "Could not create the coach accounts (is auto-confirm on for staging?)" >&2; exit 1; }
 
 sql "
+update auth.users set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || '{\"name\": \"Aino Valmentaja\"}'::jsonb where id = '$AINO';
+update auth.users set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || '{\"name\": \"Mikko Valmentaja\"}'::jsonb where id = '$MIKKO';
 insert into public.clubs (id, name, status) values ('$CLUB_ID', 'Esimerkkiseura FC', 'active')
   on conflict (id) do update set name = excluded.name, status = 'active';
 insert into public.club_teams (id, club_id, name, category_name, enabled) values

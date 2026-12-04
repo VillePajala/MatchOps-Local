@@ -22,7 +22,7 @@ import { useClubAccess, useClubCoaches } from '@/club/useClubAccess';
  *
  * - The club name, the Taso connection (no key exists yet: always "not
  *   connected"), the club's teams with their coaches (team_access + the
- *   coaches' sign-in emails, migration 072) and the pending items (requests
+ *   coaches' names and sign-in emails, migration 072) and the pending items (requests
  *   and invitations arrive in part 3: an empty state for now).
  * - A suspended club shows the "club paused" notice; nothing here writes, so
  *   paused and active differ only by the notice until the write actions come.
@@ -71,8 +71,17 @@ function TeamCard({ entry, t }: { entry: ClubAdminTeam; t: ReturnType<typeof use
           {coaches.map((c) => (
             <li key={c.userId} className="flex min-h-11 items-center gap-3 py-1.5" data-testid="club-admin-coach">
               <HiOutlineUser className="h-5 w-5 flex-shrink-0 text-ink-2" aria-hidden="true" />
-              <span className="min-w-0 flex-1 break-all text-[15px] text-ink">
-                {c.email ?? t('clubAdmin.coachUnknown', 'Coach')}
+              {/* By name with the email under it in small text; the email alone
+                  when the coach has no name (owner decision 2026-12-04). */}
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-[15px] font-semibold leading-snug text-ink" data-testid="club-admin-coach-name">
+                  {c.name ?? c.email ?? t('clubAdmin.coachUnknown', 'Coach')}
+                </span>
+                {c.name && c.email && (
+                  <span className="block break-all text-[13px] leading-tight text-ink-3" data-testid="club-admin-coach-email">
+                    {c.email}
+                  </span>
+                )}
               </span>
               {c.isSelf && (
                 <span className={`${PILL} bg-action/15 text-action`}>{t('clubAdmin.coachYou', 'You')}</span>
@@ -196,7 +205,7 @@ const ClubAdminView: React.FC<ClubAdminViewProps> = ({ clubId, onClose }) => {
               </h3>
               {coachesStatus === 'error' && (
                 <p role="status" className="px-1 text-[13px] text-ink-3" data-testid="club-admin-coaches-error">
-                  {t('clubAdmin.coachesLoadFailed', "Couldn't load the coaches' email addresses.")}
+                  {t('clubAdmin.coachesLoadFailed', "Couldn't load the coaches' names and email addresses.")}
                 </p>
               )}
               {overview.teams.length === 0 ? (

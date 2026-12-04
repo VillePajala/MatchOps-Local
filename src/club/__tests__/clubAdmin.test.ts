@@ -36,23 +36,32 @@ describe('adminClubsOf', () => {
 });
 
 describe('buildClubAdminOverview', () => {
+  // Listed by name, the email when there is no name: "Aino" < "beta@" < "Zeta".
   const coaches = [
-    { userId: 'coach_z', email: 'zeta@example.com' },
-    { userId: 'coach_a', email: 'alpha@example.com' },
-    { userId: 'me', email: 'me@example.com' },
+    { userId: 'coach_z', email: 'zeta@example.com', name: 'Zeta Valmentaja' },
+    { userId: 'coach_a', email: 'beta@example.com', name: null },
+    { userId: 'me', email: 'me@example.com', name: null },
   ];
+
+  it('sorts coaches by name, falling back to the email', () => {
+    const o = buildClubAdminOverview(access(), 'club_1', 'me', [
+      { userId: 'coach_z', email: 'a-first-by-email@example.com', name: 'Zeta' },
+      { userId: 'coach_a', email: 'zz@example.com', name: 'Aino' },
+    ]);
+    expect(o?.teams[0].coaches.map((c) => c.name ?? c.email)).toEqual([null, 'Aino', 'Zeta', null]);
+  });
 
   it('lists the club teams in use first, then by name, with their coaches', () => {
     const o = buildClubAdminOverview(access(), 'club_1', 'me', coaches);
     expect(o?.club.name).toBe('Esimerkkiseura FC');
     expect(o?.paused).toBe(false);
     expect(o?.teams.map((t) => t.team.id)).toEqual(['t_b', 't_c', 't_a']);
-    // Self first, then by email, an unknown email last.
+    // Self first, then by name (email when no name), unknown last.
     expect(o?.teams[0].coaches).toEqual([
-      { userId: 'me', email: 'me@example.com', isSelf: true },
-      { userId: 'coach_a', email: 'alpha@example.com', isSelf: false },
-      { userId: 'coach_z', email: 'zeta@example.com', isSelf: false },
-      { userId: 'coach_unknown', email: null, isSelf: false },
+      { userId: 'me', email: 'me@example.com', name: null, isSelf: true },
+      { userId: 'coach_a', email: 'beta@example.com', name: null, isSelf: false },
+      { userId: 'coach_z', email: 'zeta@example.com', name: 'Zeta Valmentaja', isSelf: false },
+      { userId: 'coach_unknown', email: null, name: null, isSelf: false },
     ]);
     expect(o?.teams[1].coaches).toEqual([]);
   });
@@ -69,7 +78,7 @@ describe('buildClubAdminOverview', () => {
 
   it('shows coaches without an email as unknown while the emails are missing', () => {
     const o = buildClubAdminOverview(access(), 'club_1', 'me', []);
-    expect(o?.teams[0].coaches.every((c) => c.email === null)).toBe(true);
+    expect(o?.teams[0].coaches.every((c) => c.email === null && c.name === null)).toBe(true);
   });
 
   it('is null for a club the account does not administer or does not see', () => {

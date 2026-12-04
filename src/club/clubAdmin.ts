@@ -10,6 +10,8 @@ export interface ClubAdminCoach {
   userId: string;
   /** The coach's sign-in email (get_club_coaches); null while unknown or not loadable. */
   email: string | null;
+  /** The coach's profile name; null when not set (the email is shown alone) or unknown. */
+  name: string | null;
   /** The signed-in club user is also a coach of this team. */
   isSelf: boolean;
 }
@@ -26,6 +28,9 @@ export interface ClubAdminOverview {
   teams: ClubAdminTeam[];
 }
 
+/** What a coach is listed by: the name, else the email. */
+const labelOf = (c: ClubAdminCoach) => c.name ?? c.email;
+
 const byName = (a: string, b: string) => a.localeCompare(b, 'fi', { sensitivity: 'base', numeric: true });
 
 /**
@@ -38,7 +43,8 @@ export function adminClubsOf(access: ClubAccess, userId: string): Club[] {
 
 /**
  * One club's teams with their coaches. Teams in use (enabled) first, then by
- * name; coaches by email, the account itself first, unknown emails last.
+ * name; coaches by name (the email when there is none), the account itself
+ * first, coaches whose details are unknown last.
  * Null when the account is not a club user of the club.
  */
 export function buildClubAdminOverview(
@@ -50,7 +56,7 @@ export function buildClubAdminOverview(
   const club = access.clubs.find((c) => c.id === clubId);
   if (!club || !isClubAdminOf(access, userId, clubId)) return null;
 
-  const emailOf = new Map(coaches.map((c) => [c.userId, c.email]));
+  const byUser = new Map(coaches.map((c) => [c.userId, c]));
   const teams = access.clubTeams
     .filter((t) => t.clubId === clubId)
     .sort((a, b) => Number(b.enabled) - Number(a.enabled) || byName(a.name, b.name))
@@ -58,12 +64,15 @@ export function buildClubAdminOverview(
       team,
       coaches: access.teamAccess
         .filter((a) => a.clubTeamId === team.id)
-        .map((a) => ({ userId: a.userId, email: emailOf.get(a.userId) ?? null, isSelf: a.userId === userId }))
+        .map((a): ClubAdminCoach => {
+          const known = byUser.get(a.userId);
+          return { userId: a.userId, email: known?.email ?? null, name: known?.name ?? null, isSelf: a.userId === userId };
+        })
         .sort(
           (a, b) =>
             Number(b.isSelf) - Number(a.isSelf) ||
-            Number(a.email === null) - Number(b.email === null) ||
-            byName(a.email ?? '', b.email ?? ''),
+            Number(labelOf(a) === null) - Number(labelOf(b) === null) ||
+            byName(labelOf(a) ?? '', labelOf(b) ?? ''),
         ),
     }));
 

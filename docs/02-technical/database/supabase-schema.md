@@ -1404,8 +1404,9 @@ ALTER TABLE teams ADD COLUMN club_team_id uuid REFERENCES club_teams ON DELETE R
   Synced: from the cloud store, never queued), reached only through
   `src/club/clubAccess.ts` `loadClubAccess()`, which answers empty without a network call
   unless the account has the `club_layer` flag (`account_features`, `src/club/feature.ts`).
-- **Coaches' emails (migration 072, staging only):** `get_club_coaches(p_club_id)` returns
-  `user_id` + sign-in `email` of every account with a `team_access` row in the club, and
+- **Coaches' names and emails (migration 072, staging only):** `get_club_coaches(p_club_id)`
+  returns `user_id`, sign-in `email` and profile `name` (user metadata `name`, else
+  `full_name`; NULL when unset) of every account with a `team_access` row in the club, and
   only to a club user of that club (`club_is_admin`, so also while suspended; nothing for
   a club that left). Everyone else gets zero rows; anon has no EXECUTE. SECURITY DEFINER
   (it reads `auth.users`), `search_path = ''`, read-only. App: `DataStore.getClubCoaches()`

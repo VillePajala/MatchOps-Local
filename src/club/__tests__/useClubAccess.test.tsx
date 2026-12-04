@@ -49,7 +49,7 @@ beforeEach(() => {
   mockAuth = { user: { id: 'me', isAnonymous: false }, mode: 'cloud' };
   mockFlags = new Set([CLUB_LAYER_FEATURE]);
   mockStore.getClubAccess.mockResolvedValue(access);
-  mockStore.getClubCoaches.mockResolvedValue([{ userId: 'c1', email: 'c1@example.com' }]);
+  mockStore.getClubCoaches.mockResolvedValue([{ userId: 'c1', email: 'c1@example.com', name: 'Aino' }]);
 });
 
 afterEach(() => {
@@ -117,7 +117,7 @@ describe('useClubCoaches', () => {
   it('loads the coaches of the given club', async () => {
     const { result } = renderHook(() => useClubCoaches('club_1'), { wrapper });
     await waitFor(() => expect(result.current.status).toBe('ready'));
-    expect(result.current.coaches).toEqual([{ userId: 'c1', email: 'c1@example.com' }]);
+    expect(result.current.coaches).toEqual([{ userId: 'c1', email: 'c1@example.com', name: 'Aino' }]);
     expect(mockStore.getClubCoaches).toHaveBeenCalledWith('club_1');
   });
 

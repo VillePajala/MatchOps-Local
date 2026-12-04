@@ -49,7 +49,13 @@ const ready = (status: 'active' | 'suspended' = 'active'): UseClubAccessResult =
 beforeEach(() => {
   jest.clearAllMocks();
   mockAccess = ready();
-  mockCoaches = { coaches: [{ userId: 'me', email: 'me@example.com' }, { userId: 'c1', email: 'coach@example.com' }], status: 'ready' };
+  mockCoaches = {
+    coaches: [
+      { userId: 'me', email: 'me@example.com', name: null },
+      { userId: 'c1', email: 'coach@example.com', name: 'Aino Valmentaja' },
+    ],
+    status: 'ready',
+  };
 });
 
 describe('ClubAdminView', () => {
@@ -65,9 +71,13 @@ describe('ClubAdminView', () => {
     expect(within(teams[0]).getByText('P11 · 2 coaches')).toBeInTheDocument();
     expect(within(teams[0]).getByTestId('club-admin-team-state')).toHaveTextContent('In use');
     const coaches = within(teams[0]).getAllByTestId('club-admin-coach');
-    expect(coaches[0]).toHaveTextContent('me@example.com');
+    // No name: the email alone, as the name line.
+    expect(within(coaches[0]).getByTestId('club-admin-coach-name')).toHaveTextContent('me@example.com');
+    expect(within(coaches[0]).queryByTestId('club-admin-coach-email')).not.toBeInTheDocument();
     expect(coaches[0]).toHaveTextContent('You');
-    expect(coaches[1]).toHaveTextContent('coach@example.com');
+    // Owner decision 2026-12-04: by name, the email underneath in small text.
+    expect(within(coaches[1]).getByTestId('club-admin-coach-name')).toHaveTextContent('Aino Valmentaja');
+    expect(within(coaches[1]).getByTestId('club-admin-coach-email')).toHaveTextContent('coach@example.com');
 
     expect(within(teams[1]).getByTestId('club-admin-team-state')).toHaveTextContent('Not in use');
     expect(within(teams[1]).getByText('No coaches')).toBeInTheDocument();

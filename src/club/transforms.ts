@@ -89,11 +89,11 @@ export function toTeamAccess(row: TeamAccessRow): TeamAccess | null {
   };
 }
 
-/** get_club_coaches row (072) -> ClubCoach; a row without a usable email is dropped. */
-export function toClubCoach(row: { user_id: string; email: string | null }): ClubCoach | null {
+/** get_club_coaches row (072) -> ClubCoach; a row without a usable email is dropped, a blank name is null. */
+export function toClubCoach(row: { user_id: string; email: string | null; name?: string | null }): ClubCoach | null {
   const email = nonEmpty(row.email);
   if (!email) return null;
-  return { userId: row.user_id, email: email.trim() };
+  return { userId: row.user_id, email: email.trim(), name: nonEmpty(row.name)?.trim() ?? null };
 }
 
 /** Map rows and drop the ones the transform refused. */

@@ -286,6 +286,7 @@ else
   if [ "$HAS_072" = "true" ]; then
     expect "club user gets its club's 3 coaches (072)" "$(coaches_of "$JWT_AD" "$CLUB" | jq -r 'if type == "array" then map(.user_id) | sort | join(",") else "error" end')" "$(sorted "$UID_CA" "$UID_CB" "$UID_CC")"
     expect "... each with the sign-in email" "$(coaches_of "$JWT_AD" "$CLUB" | jq -r 'map(.email | test("^smoke-[0-9a-f-]+@example\\.com$")) | all')" "true"
+    expect "... and no name when the profile has none" "$(coaches_of "$JWT_AD" "$CLUB" | jq -r 'map(has("name") and .name == null) | all')" "true"
     expect "a coach gets no coach emails (072)" "$(coaches_of "$JWT_CA" "$CLUB")" "[]"
     expect "an outsider gets no coach emails (072)" "$(coaches_of "$JWT_OU" "$CLUB")" "[]"
     expect "the club user gets nothing of another club (072)" "$(coaches_of "$JWT_AD" "$CLUBX")" "[]"

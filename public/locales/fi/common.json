@@ -4518,7 +4518,7 @@
     "noCoaches": "Ei valmentajia",
     "coachYou": "Sinä",
     "coachUnknown": "Valmentaja",
-    "coachesLoadFailed": "Valmentajien sähköpostiosoitteita ei voitu ladata.",
+    "coachesLoadFailed": "Valmentajien nimiä ja sähköpostiosoitteita ei voitu ladata.",
     "pendingTitle": "Odottavat",
     "pendingEmpty": "Ei odottavia pyyntöjä tai kutsuja.",
     "pendingSub": "Valmentajien liittymispyynnöt ja lähettämäsi kutsut näkyvät täällä.",

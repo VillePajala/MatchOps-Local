@@ -44,6 +44,10 @@ jest.mock('@/club/ClubAdminEntry', () => ({
   default: ({ children }: { children: (items: typeof mockClubAdminItems) => React.ReactNode }) =>
     mockClubAdminItems.length > 0 ? <>{children(mockClubAdminItems)}</> : null,
 }));
+// StartScreen asks whether the account is a club user (Seura tab in the basic layout).
+jest.mock('@/club/useClubAccess', () => ({
+  useAdminClubs: () => mockClubAdminItems.map((i) => i.club),
+}));
 jest.mock('@/utils/playtimePlanner/planLinks', () => ({ getPlanLink: jest.fn().mockResolvedValue(null) }));
 // The day-report prompts read plans, links and games; they have their own
 // suites (useDayReportPrompt / dayReportPrompts / dayReportEntryPoints).
@@ -1526,6 +1530,43 @@ describe('Home guide + empty-state guidance', () => {
       expect(screen.getByTestId('all-features')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
       expect(screen.queryByText('Compact home cards')).not.toBeInTheDocument();
+    });
+
+    /**
+     * Owner decision 2026-12-04: club users ALWAYS get the Seura tab, also in
+     * the basic layout; ordinary coaches' basic layout is unchanged.
+     * @critical
+     */
+    it('basic + club user: a Pelit · Seura tab bar; Seura shows the club panel with Seuran hallinta', () => {
+      mockHasFeature.mockImplementation((feature: string) => feature === CLUB_LAYER_FEATURE);
+      mockClubAdminItems = [{ club: { id: 'club_1', name: 'Esimerkkiseura FC' }, paused: false, open: mockClubAdminOpen }];
+      try {
+        render(<StartScreen {...shellProps()} appLayout="basic" homeSummary={summary} />);
+        expect(screen.getByTestId('home-basic')).toBeInTheDocument();
+        expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Games', 'Club']);
+        expect(screen.getByRole('tab', { name: 'Games' })).toHaveAttribute('aria-selected', 'true');
+
+        fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
+        expect(screen.queryByTestId('home-basic')).not.toBeInTheDocument();
+        expect(screen.getByTestId('club-admin-row')).toHaveTextContent('Esimerkkiseura FC');
+
+        fireEvent.click(screen.getByRole('tab', { name: 'Games' }));
+        expect(screen.getByTestId('home-basic')).toBeInTheDocument();
+      } finally {
+        mockHasFeature.mockImplementation(() => false);
+        mockClubAdminItems = [];
+      }
+    });
+
+    it('basic + club_layer flag but no club user: unchanged, no tab bar', () => {
+      mockHasFeature.mockImplementation((feature: string) => feature === CLUB_LAYER_FEATURE);
+      try {
+        render(<StartScreen {...shellProps()} appLayout="basic" homeSummary={summary} />);
+        expect(screen.getByTestId('home-basic')).toBeInTheDocument();
+        expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+      } finally {
+        mockHasFeature.mockImplementation(() => false);
+      }
     });
 
     it('full (the default): the tabbed Home as before', () => {
