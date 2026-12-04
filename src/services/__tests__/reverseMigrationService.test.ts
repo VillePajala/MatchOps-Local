@@ -35,7 +35,10 @@ jest.mock('@/hooks/useAccountFeatures', () => ({
   hasCachedAccountFeature: (_userId: string, feature: string) =>
     (feature === jest.requireActual<typeof import('@/playbook/feature')>('@/playbook/feature').PLAYBOOK_FEATURE && mockPlaybookCached)
     || (feature === jest.requireActual<typeof import('@/training/feature')>('@/training/feature').TRAINING_FEATURE && mockTrainingCached),
+  refreshAccountFeatures: (...args: unknown[]) => mockRefreshAccountFeatures(...args),
 }));
+// Default: the refresh learns nothing new. A test can make it reveal the training flag.
+const mockRefreshAccountFeatures = jest.fn((..._args: unknown[]) => Promise.resolve());
 jest.mock('@/datastore/SupabaseDataStore');
 
 // Mock the Supabase client for hasCloudData (uses direct client access)
@@ -599,6 +602,25 @@ describe('reverseMigrationService', () => {
         expect(mockDisableCloudMode).not.toHaveBeenCalled();
         expect(mockSupabaseDataStore.clearAllUserData).not.toHaveBeenCalled();
       });
+    });
+
+    it('re-reads the flags before deleting the cloud, so a flag this device had not seen yet still brings the sessions', async () => {
+      const session = TestFixtures.training.session();
+      mockRefreshAccountFeatures.mockImplementationOnce(() => {
+        mockTrainingCached = true;
+        return Promise.resolve();
+      });
+      (mockSupabaseDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([session]);
+      (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
+        drills: new Set(), trainingSessions: new Set([session.id]),
+      });
+      (mockLocalDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([]);
+      const result = await migrateCloudToLocal(mockOnProgress, 'delete-cloud', 'test-user-id');
+      expect(mockRefreshAccountFeatures).toHaveBeenCalledWith('test-user-id');
+      expect(mockLocalDataStore.restoreTrainingSessions).toHaveBeenCalledWith([session]);
+      // The session did not reach the device (mock): the cloud is kept.
+      expect(result.cloudDeleted).toBe(false);
+      expect(mockSupabaseDataStore.clearAllUserData).not.toHaveBeenCalled();
     });
 
     it('makes no training request for an account without the training flag', async () => {

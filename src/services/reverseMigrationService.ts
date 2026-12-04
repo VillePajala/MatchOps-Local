@@ -19,7 +19,7 @@
 import { LocalDataStore } from '@/datastore/LocalDataStore';
 import type { GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import type { GameThemesCollection } from '@/playbook/gameThemeTypes';
-import { hasCachedAccountFeature } from '@/hooks/useAccountFeatures';
+import { hasCachedAccountFeature, refreshAccountFeatures } from '@/hooks/useAccountFeatures';
 import { TRAINING_FEATURE } from '@/training/feature';
 import type { Drill, TrainingSession } from '@/training/types';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
@@ -554,6 +554,11 @@ async function performReverseMigration(
 
     // Strict only when the cloud will be deleted: keeping it, a game that cannot be
     // loaded is not lost (review 3.17).
+    // The cloud's training tables are read only for flagged accounts. Before deleting
+    // the cloud, re-read the flags (never throws; a failure keeps the last known
+    // answer) so a device that has not seen the flag yet cannot clear sessions it
+    // never downloaded.
+    if (userId && mode === 'delete-cloud') await refreshAccountFeatures(userId);
     const withTraining = userId ? hasCachedAccountFeature(userId, TRAINING_FEATURE) : false;
     const cloudData = await downloadFromCloud(cloudStore, safeProgress, {
       requireAllGames: mode === 'delete-cloud',
