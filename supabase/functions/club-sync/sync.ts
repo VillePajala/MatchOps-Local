@@ -569,6 +569,26 @@ export type FetchLike = (input: string, init?: { signal?: AbortSignal; headers?:
   json(): Promise<unknown>;
 }>;
 
+/**
+ * Which Taso the function talks to, decided from its secrets and FAIL-CLOSED:
+ * - `mock`: TASO_MOCK is exactly '1' (staging): the fictional fixtures answer.
+ * - `live`: TASO_LIVE is exactly '1' and TASO_MOCK is not: the real Taso. Set
+ *   only after the legal gate (club-layer-plan.md section 9).
+ * - `off`: anything else (a missing or mistyped TASO_MOCK included). Every Taso
+ *   call is refused without any network request, so a lost mock secret can
+ *   never silently fall through to the real Taso.
+ */
+export type TasoMode = 'mock' | 'live' | 'off';
+
+export function tasoModeFromEnv(get: (name: string) => string | undefined): TasoMode {
+  if (get('TASO_MOCK') === '1') return 'mock';
+  if (get('TASO_LIVE') === '1') return 'live';
+  return 'off';
+}
+
+/** The `off` mode's fetch: refuses every call, reaches nothing. */
+export const disabledTasoFetch: FetchLike = () => Promise.reject(new Error('taso disabled'));
+
 /** Per-instance response cache, keyed WITHOUT the key (club id + method + params). */
 export interface ResponseCache {
   get(key: string): unknown | undefined;

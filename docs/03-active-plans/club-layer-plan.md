@@ -407,7 +407,8 @@ taso-mock account. Staging only; production never had any of them.
     1. Enable `pg_cron` and `pg_net` on production.
     2. Generate a new secret. Set it as the `CLUB_SYNC_CRON_SECRET` function secret and store it in
        Vault as `club_sync_cron_secret`.
-    3. Deploy `club-sync` without `TASO_MOCK`.
+    3. Deploy `club-sync` with `TASO_LIVE=1` and without `TASO_MOCK` (the mode is fail-closed: with
+       neither secret set to `1`, every Taso call is refused and nothing reaches Taso).
     4. Schedule `club-sync-daily` with the same `cron.schedule` call as on staging, using the
        production function URL.
     5. Re-run the `cron.schedule('club-events-retention', ...)` block from the end of 076, because

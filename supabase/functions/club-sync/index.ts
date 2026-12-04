@@ -21,7 +21,14 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getCorsHeaders } from '../_shared/cors.ts';
-import { createHandler, createResponseCache, type ClubSyncStore, type FetchLike } from './sync.ts';
+import {
+  createHandler,
+  createResponseCache,
+  disabledTasoFetch,
+  tasoModeFromEnv,
+  type ClubSyncStore,
+  type FetchLike,
+} from './sync.ts';
 import { createMockTasoFetch } from './mock.ts';
 
 // One cache per function instance: Taso's own 1-minute floor, kept here too.
@@ -154,17 +161,21 @@ function createStore(): ClubSyncStore | null {
   };
 }
 
-// Exactly '1' switches mock mode on; anything else (or unset) is the real Taso.
-const MOCK = Deno.env.get('TASO_MOCK') === '1';
+// Fail-closed (sync.ts tasoModeFromEnv): TASO_MOCK=1 is the mock, the real Taso
+// needs an explicit TASO_LIVE=1, and anything else refuses every Taso call.
+const MODE = tasoModeFromEnv((name) => Deno.env.get(name));
+const MOCK = MODE === 'mock';
 // eslint-disable-next-line no-console -- server-side Deno log, no request data
 if (MOCK) console.log('[club-sync] mock mode: answers come from fictional fixtures, Taso is never called');
+// eslint-disable-next-line no-console -- server-side Deno log, no request data
+if (MODE === 'off') console.warn('[club-sync] Taso is off (neither TASO_MOCK=1 nor TASO_LIVE=1): every Taso call is refused');
 
 const realFetch: FetchLike = (input, init) => fetch(input, init);
 
 const handle = createHandler({
   corsHeaders: getCorsHeaders,
   createStore,
-  fetch: MOCK ? createMockTasoFetch(() => Date.now()) : realFetch,
+  fetch: MODE === 'mock' ? createMockTasoFetch(() => Date.now()) : MODE === 'live' ? realFetch : disabledTasoFetch,
   now: () => Date.now(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   cache,

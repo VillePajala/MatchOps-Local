@@ -17,6 +17,7 @@
 import {
   createHandler,
   createResponseCache,
+  disabledTasoFetch,
   normalizeClubId,
   normalizeMatches,
   normalizeObstacles,
@@ -26,6 +27,7 @@ import {
   normalizeTournaments,
   pacedCall,
   runClubSync,
+  tasoModeFromEnv,
   teamCategoryIds,
   toFixtureRow,
   toPlayerRow,
@@ -538,6 +540,31 @@ describe('club-sync handler', () => {
       const { post } = setup({ fetch });
       const r = await post({ action: 'set_key', club_id: CLUB, key: KEY });
       expect(r.json.error).toBe('taso_unavailable');
+      expect(r.text + con.text()).not.toContain(KEY);
+    });
+  });
+
+  /**
+   * A lost or mistyped TASO_MOCK must never fall through to the real Taso.
+   * @critical
+   */
+  describe('Taso mode is fail-closed', () => {
+    it('mock only for TASO_MOCK=1, live only for an explicit TASO_LIVE=1, otherwise off', () => {
+      const env = (vars: Record<string, string>) => (name: string) => vars[name];
+      expect(tasoModeFromEnv(env({ TASO_MOCK: '1' }))).toBe('mock');
+      expect(tasoModeFromEnv(env({ TASO_MOCK: '1', TASO_LIVE: '1' }))).toBe('mock');
+      expect(tasoModeFromEnv(env({ TASO_LIVE: '1' }))).toBe('live');
+      expect(tasoModeFromEnv(env({}))).toBe('off');
+      expect(tasoModeFromEnv(env({ TASO_MOCK: 'true' }))).toBe('off');
+      expect(tasoModeFromEnv(env({ TASO_MOCK: '0' }))).toBe('off');
+      expect(tasoModeFromEnv(env({ TASO_LIVE: 'yes' }))).toBe('off');
+    });
+
+    it('off mode refuses every Taso call: no key is stored and the answer is taso_unavailable', async () => {
+      const { post, keysSet } = setup({ fetch: disabledTasoFetch });
+      const r = await post({ action: 'set_key', club_id: CLUB, key: KEY });
+      expect(r.json).toEqual({ ok: false, error: 'taso_unavailable' });
+      expect(keysSet).toEqual([]);
       expect(r.text + con.text()).not.toContain(KEY);
     });
   });
