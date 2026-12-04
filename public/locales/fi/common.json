@@ -1207,6 +1207,7 @@
     "welcomeScreen": "Tervetuloa",
     "homeTabs": "Kotinäkymän osiot",
     "tabGames": "Pelit",
+    "tabTraining": "Harjoitukset",
     "tabTeam": "Seura",
     "tabSeasons": "Kilpailut",
     "tabStats": "Tilastot",
@@ -4493,5 +4494,9 @@
     "body": "Kirjaudu tai luo ilmainen tili. Tiedot pysyvät tallessa ja ovat käytössä kaikilla laitteillasi. Pelkästään tähän selaimeen tallennetut tiedot voivat kadota – esimerkiksi iPhonen selain voi poistaa ne.",
     "notNow": "Ei nyt",
     "move": "Siirrä pilveen"
+  },
+  "training": {
+    "emptyTitle": "Harjoitukset tulossa",
+    "emptyBody": "Täällä suunnittelet joukkueen harjoitukset: harjoitteet, pisteet, lämmittelyn ja läsnäolon. Ensimmäiset työkalut tulevat pian."
   }
 }

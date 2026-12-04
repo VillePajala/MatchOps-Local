@@ -23,6 +23,7 @@ import type { AppState } from '@/types/game';
 import type { Personnel } from '@/types/personnel';
 import type { WarmupPlan } from '@/types/warmupPlan';
 import type { AppSettings } from '@/types/settings';
+import { TestFixtures } from '../../../tests/fixtures';
 
 // Mock logger to avoid console noise
 jest.mock('@/utils/logger', () => ({
@@ -682,6 +683,53 @@ describe('SyncedDataStore', () => {
       } finally {
         await userStore.close();
       }
+    });
+  });
+
+  describe('Training planner drills and sessions are local-first and queued', () => {
+    it('saveDrill writes locally (stamped) and queues the stored drill as an update', async () => {
+      const saved = await store.saveDrill(TestFixtures.training.drill());
+      await expect(store.getDrills()).resolves.toEqual([saved]);
+      expect(queueEnqueueSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ entityType: 'drill', entityId: 'drill_1', operation: 'update', data: saved })
+      );
+    });
+
+    it('deleteDrill removes it locally and queues a delete; a missing drill queues nothing', async () => {
+      await store.saveDrill(TestFixtures.training.drill());
+      await expect(store.deleteDrill('drill_1')).resolves.toBe(true);
+      await expect(store.getDrills()).resolves.toEqual([]);
+      expect(queueEnqueueSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ entityType: 'drill', entityId: 'drill_1', operation: 'delete' })
+      );
+      queueEnqueueSpy.mockClear();
+      await expect(store.deleteDrill('drill_1')).resolves.toBe(false);
+      expect(queueEnqueueSpy).not.toHaveBeenCalled();
+    });
+
+    it('saveTrainingSession keeps blocks and attendance in one queued record', async () => {
+      const saved = await store.saveTrainingSession(TestFixtures.training.session());
+      expect(saved.blocks).toHaveLength(3);
+      await expect(store.getTrainingSessions({ from: '2026-12-08', to: '2026-12-08' })).resolves.toEqual([saved]);
+      expect(queueEnqueueSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ entityType: 'trainingSession', entityId: 'ts_1', operation: 'update', data: saved })
+      );
+    });
+
+    it('a refused save neither writes locally nor queues', async () => {
+      const refused = TestFixtures.training.session({ id: 'ts_refused', teamId: '' });
+      await expect(store.saveTrainingSession(refused)).rejects.toThrow('needs a team');
+      expect((await store.getTrainingSessions()).map((s) => s.id)).not.toContain('ts_refused');
+      expect(queueEnqueueSpy).not.toHaveBeenCalledWith(expect.objectContaining({ entityId: 'ts_refused' }));
+    });
+
+    it('deleteTrainingSession removes it locally and queues a delete', async () => {
+      await store.saveTrainingSession(TestFixtures.training.session());
+      await expect(store.deleteTrainingSession('ts_1')).resolves.toBe(true);
+      await expect(store.getTrainingSessions()).resolves.toEqual([]);
+      expect(queueEnqueueSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ entityType: 'trainingSession', entityId: 'ts_1', operation: 'delete' })
+      );
     });
   });
 

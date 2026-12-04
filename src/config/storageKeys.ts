@@ -48,6 +48,12 @@ export const PLAYTIME_PLAN_LINKS_KEY = 'soccerPlaytimePlanLinks';
 // original name ("pelitapa"): renaming it would orphan saved themes.
 export const GAME_THEMES_KEY = 'pelitapaGameThemes';
 
+// Training planner (Harjoitukset): the coach's drill library and training
+// sessions (maps id -> record; blocks and attendance live inside the session).
+// Synced as their own entities to `drills` / `training_sessions` (migration 071).
+export const TRAINING_DRILLS_KEY = 'trainingDrills';
+export const TRAINING_SESSIONS_KEY = 'trainingSessions';
+
 // UI state storage keys
 export const INSTALL_PROMPT_DISMISSED_KEY = 'installPromptDismissed';
 

@@ -1,0 +1,116 @@
+/**
+ * Training planner: app <-> Supabase row transforms (drills, training_sessions;
+ * migration 071).
+ *
+ * The CLAUDE.md transform rules that apply here:
+ * - Optional text: '' / undefined -> NULL on the way in, NULL -> undefined (or
+ *   '' where the app field is a required string) on the way out (Rule 1).
+ * - Defaults with `??`, never `||`, so false / 0 survive (Rules 2, 8).
+ * - JSONB lists default to [] (Rule 8); the diagram keeps null as a value.
+ * Reading always ends in normalizeDrill / normalizeTrainingSession, so a row
+ * edited by hand or written by a newer app version cannot break the client.
+ */
+
+import type { Database, Json } from '@/types/supabase';
+import {
+  normalizeDrill,
+  normalizeTrainingSession,
+  type Drill,
+  type TrainingSession,
+} from './types';
+
+export type DrillRow = Database['public']['Tables']['drills']['Row'];
+export type DrillInsert = Database['public']['Tables']['drills']['Insert'];
+export type TrainingSessionRow = Database['public']['Tables']['training_sessions']['Row'];
+export type TrainingSessionInsert = Database['public']['Tables']['training_sessions']['Insert'];
+
+/** '' and undefined -> null (Rule 1). */
+const toNull = (value: string | undefined | null): string | null =>
+  value === undefined || value === null || value.trim() === '' ? null : value;
+
+const asJson = (value: unknown): Json => value as Json;
+
+export function drillToDb(drill: Drill, userId: string): DrillInsert {
+  return {
+    id: drill.id,
+    user_id: userId,
+    name: drill.name,
+    category: drill.category,
+    duration_minutes: drill.durationMinutes ?? 0,
+    description: toNull(drill.description),
+    coaching_points: asJson(drill.coachingPoints ?? []),
+    equipment: asJson(drill.equipment ?? []),
+    diagram: drill.diagram === undefined ? null : asJson(drill.diagram),
+    game_type: drill.gameType ?? 'soccer',
+    is_favorite: drill.isFavorite ?? false,
+    source: drill.source ?? 'own',
+    age_groups: drill.ageGroups && drill.ageGroups.length > 0 ? drill.ageGroups : null,
+    created_at: drill.createdAt,
+    updated_at: drill.updatedAt,
+  };
+}
+
+/** A row as a Drill, or null when the row is unusable (no name). */
+export function drillFromDb(row: DrillRow): Drill | null {
+  return normalizeDrill({
+    id: row.id,
+    name: row.name,
+    category: row.category,
+    durationMinutes: row.duration_minutes,
+    description: row.description ?? '',
+    coachingPoints: row.coaching_points ?? [],
+    equipment: row.equipment ?? [],
+    diagram: row.diagram ?? null,
+    gameType: row.game_type ?? 'soccer',
+    isFavorite: row.is_favorite ?? false,
+    source: row.source ?? 'own',
+    ageGroups: row.age_groups ?? undefined,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  });
+}
+
+export function trainingSessionToDb(session: TrainingSession, userId: string): TrainingSessionInsert {
+  return {
+    id: session.id,
+    user_id: userId,
+    team_id: session.teamId,
+    season_id: toNull(session.seasonId),
+    session_date: session.date,
+    start_time: toNull(session.startTime),
+    duration_minutes: session.durationMinutes ?? null,
+    location: toNull(session.location),
+    theme: toNull(session.theme),
+    coach_ids: session.coachIds ?? [],
+    status: session.status ?? 'planned',
+    blocks: asJson(session.blocks ?? []),
+    attendance: asJson(session.attendance ?? []),
+    next_note: toNull(session.nextNote),
+    linked_game_id: toNull(session.linkedGameId),
+    created_at: session.createdAt,
+    updated_at: session.updatedAt,
+  };
+}
+
+/** A row as a TrainingSession, or null when the row is unusable. */
+export function trainingSessionFromDb(row: TrainingSessionRow): TrainingSession | null {
+  return normalizeTrainingSession({
+    id: row.id,
+    teamId: row.team_id,
+    seasonId: row.season_id ?? undefined,
+    // A `date` column comes back as YYYY-MM-DD; cut anything longer to be safe.
+    date: typeof row.session_date === 'string' ? row.session_date.slice(0, 10) : row.session_date,
+    startTime: row.start_time ?? '',
+    durationMinutes: row.duration_minutes ?? undefined,
+    location: row.location ?? undefined,
+    theme: row.theme ?? undefined,
+    coachIds: row.coach_ids ?? [],
+    status: row.status ?? 'planned',
+    blocks: row.blocks ?? [],
+    attendance: row.attendance ?? [],
+    nextNote: row.next_note ?? undefined,
+    linkedGameId: row.linked_game_id ?? undefined,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  });
+}

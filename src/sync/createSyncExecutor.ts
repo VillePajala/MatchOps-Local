@@ -33,6 +33,7 @@ import type { PlaytimePlan } from '@/utils/playtimePlanner/types';
 import type { PlanLink } from '@/utils/playtimePlanner/planLinks';
 import type { PlannedGameSub } from '@/utils/playtimePlanner/gameSubs';
 import { normalizeGameThemes } from '@/playbook/gameThemeTypes';
+import type { Drill, TrainingSession } from '@/training/types';
 import type { AppSettings } from '@/types/settings';
 import { SyncError, SyncErrorCode } from './types';
 import {
@@ -80,12 +81,15 @@ const SYNC_CHECKED_TABLES: Partial<Record<SyncEntityType, SyncCheckedTable>> = {
   settings: 'user_settings',
   playerAdjustment: 'player_adjustments',
   warmupPlan: 'warmup_plans',
+  drill: 'drills',
+  trainingSession: 'training_sessions',
 };
 
 /** The cloud write methods that accept the checked edit time. */
 const SYNC_WRITE_METHODS = new Set([
   'upsertPlayer', 'upsertTeam', 'upsertSeason', 'upsertTournament',
   'upsertPersonnelMember', 'saveSettings', 'upsertPlayerAdjustment', 'saveWarmupPlan',
+  'saveDrill', 'saveTrainingSession',
 ]);
 
 interface SyncWriteAwareStore {
@@ -306,6 +310,12 @@ export function createSyncExecutor(
       }
       case 'warmupPlan':
         await localStore.deleteWarmupPlan();
+        return;
+      case 'drill':
+        await localStore.deleteDrill(entityId);
+        return;
+      case 'trainingSession':
+        await localStore.deleteTrainingSession(entityId);
         return;
       case 'season':
       case 'tournament':
@@ -592,6 +602,14 @@ async function executeSyncOperation(
 
     case 'gameThemes':
       await syncGameThemes(cloudStore, operation, entityId, data);
+      break;
+
+    case 'drill':
+      await syncDrill(cloudStore, operation, entityId, data);
+      break;
+
+    case 'trainingSession':
+      await syncTrainingSession(cloudStore, operation, entityId, data);
       break;
 
     default: {
@@ -883,6 +901,34 @@ async function syncGameThemes(
   }
 }
 
+async function syncDrill(
+  store: DataStore,
+  operation: SyncOperation['operation'],
+  entityId: string,
+  data: unknown
+): Promise<void> {
+  if (operation === 'delete') {
+    await store.deleteDrill(entityId);
+  } else {
+    validateObjectData(data, 'drill', operation, entityId);
+    await store.saveDrill(data as Drill);
+  }
+}
+
+async function syncTrainingSession(
+  store: DataStore,
+  operation: SyncOperation['operation'],
+  entityId: string,
+  data: unknown
+): Promise<void> {
+  if (operation === 'delete') {
+    await store.deleteTrainingSession(entityId);
+  } else {
+    validateObjectData(data, 'trainingSession', operation, entityId);
+    await store.saveTrainingSession(data as TrainingSession);
+  }
+}
+
 // =============================================================================
 // Conflict Resolution Helpers
 // =============================================================================
@@ -1072,6 +1118,22 @@ function createCloudFetcher(cloudStore: DataStore): CloudRecordFetcher {
           return { id: entityId, themes, updatedAt: EPOCH_TIMESTAMP };
         }
 
+        case 'drill': {
+          const drill = (await cloudStore.getDrills()).find(d => d.id === entityId);
+          if (!drill) return null;
+          return { ...drill, id: drill.id, updatedAt: drill.updatedAt };
+        }
+
+        case 'trainingSession': {
+          // The session's own date bounds the query to one day.
+          const date = (context as { date?: unknown } | null | undefined)?.date;
+          const range = typeof date === 'string' ? { from: date, to: date } : undefined;
+          const session = (await cloudStore.getTrainingSessions(range)).find(s => s.id === entityId)
+            ?? (range ? (await cloudStore.getTrainingSessions()).find(s => s.id === entityId) : undefined);
+          if (!session) return null;
+          return { ...session, id: session.id, updatedAt: session.updatedAt };
+        }
+
         default: {
           const _exhaustive: never = entityType;
           throw new Error(`Unknown entity type for cloud fetch: ${_exhaustive}`);
@@ -1163,6 +1225,16 @@ function createCloudWriter(cloudStore: DataStore): CloudRecordWriter {
       case 'gameThemes':
         validateArrayData(data, 'gameThemes', 'upsert', entityId);
         await cloudStore.setGameThemes(entityId, normalizeGameThemes(data as unknown[]));
+        break;
+
+      case 'drill':
+        validateObjectData(data, 'drill', 'upsert', entityId);
+        await cloudStore.saveDrill(data as Drill);
+        break;
+
+      case 'trainingSession':
+        validateObjectData(data, 'trainingSession', 'upsert', entityId);
+        await cloudStore.saveTrainingSession(data as TrainingSession);
         break;
 
       default: {
@@ -1264,6 +1336,14 @@ function createCloudDeleter(cloudStore: DataStore): CloudRecordDeleter {
         await cloudStore.deleteGameThemes(entityId);
         break;
 
+      case 'drill':
+        await cloudStore.deleteDrill(entityId);
+        break;
+
+      case 'trainingSession':
+        await cloudStore.deleteTrainingSession(entityId);
+        break;
+
       default: {
         const _exhaustive: never = entityType;
         throw new Error(`Unknown entity type for cloud delete: ${_exhaustive}`);
@@ -1359,6 +1439,16 @@ function createLocalWriter(localStore: DataStore): LocalRecordWriter {
         await localStore.setGameThemes(entityId, normalizeGameThemes(list));
         break;
       }
+
+      case 'drill':
+        validateObjectData(data, 'drill', 'upsert', entityId);
+        await localStore.saveDrill(data as Drill);
+        break;
+
+      case 'trainingSession':
+        validateObjectData(data, 'trainingSession', 'upsert', entityId);
+        await localStore.saveTrainingSession(data as TrainingSession);
+        break;
 
       default: {
         const _exhaustive: never = entityType;

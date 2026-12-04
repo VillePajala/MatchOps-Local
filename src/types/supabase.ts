@@ -149,6 +149,63 @@ export type Database = {
         }
         Relationships: []
       }
+      drills: {
+        Row: {
+          age_groups: string[] | null
+          category: string
+          coaching_points: Json
+          created_at: string
+          description: string | null
+          diagram: Json | null
+          duration_minutes: number
+          edited_at: string | null
+          equipment: Json
+          game_type: string
+          id: string
+          is_favorite: boolean
+          name: string
+          source: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          age_groups?: string[] | null
+          category?: string
+          coaching_points?: Json
+          created_at?: string
+          description?: string | null
+          diagram?: Json | null
+          duration_minutes?: number
+          edited_at?: string | null
+          equipment?: Json
+          game_type?: string
+          id: string
+          is_favorite?: boolean
+          name: string
+          source?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          age_groups?: string[] | null
+          category?: string
+          coaching_points?: Json
+          created_at?: string
+          description?: string | null
+          diagram?: Json | null
+          duration_minutes?: number
+          edited_at?: string | null
+          equipment?: Json
+          game_type?: string
+          id?: string
+          is_favorite?: boolean
+          name?: string
+          source?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       game_events: {
         Row: {
           assister_id: string | null
@@ -1289,6 +1346,69 @@ export type Database = {
           start_date?: string | null
           team_placements?: Json | null
           updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      training_sessions: {
+        Row: {
+          attendance: Json
+          blocks: Json
+          coach_ids: string[]
+          created_at: string
+          duration_minutes: number | null
+          edited_at: string | null
+          id: string
+          linked_game_id: string | null
+          location: string | null
+          next_note: string | null
+          season_id: string | null
+          session_date: string
+          start_time: string | null
+          status: string
+          team_id: string
+          theme: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          attendance?: Json
+          blocks?: Json
+          coach_ids?: string[]
+          created_at?: string
+          duration_minutes?: number | null
+          edited_at?: string | null
+          id: string
+          linked_game_id?: string | null
+          location?: string | null
+          next_note?: string | null
+          season_id?: string | null
+          session_date: string
+          start_time?: string | null
+          status?: string
+          team_id: string
+          theme?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          attendance?: Json
+          blocks?: Json
+          coach_ids?: string[]
+          created_at?: string
+          duration_minutes?: number | null
+          edited_at?: string | null
+          id?: string
+          linked_game_id?: string | null
+          location?: string | null
+          next_note?: string | null
+          season_id?: string | null
+          session_date?: string
+          start_time?: string | null
+          status?: string
+          team_id?: string
+          theme?: string | null
+          updated_at?: string
           user_id?: string
         }
         Relationships: []

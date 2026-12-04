@@ -33,6 +33,7 @@ import type { PlanLink, PlanLinksCollection } from '@/utils/playtimePlanner/plan
 import type { PlannedGameSub, GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import type { GameTheme, GameThemesCollection } from '@/playbook/gameThemeTypes';
 import { emptyClubAccess, type ClubAccess } from '@/types/club';
+import type { Drill, TrainingSession, TrainingSessionRange } from '@/training/types';
 import { LocalDataStore } from './LocalDataStore';
 import { normalizeWarmupPlanForSave } from './normalizers';
 import { SyncQueue, SyncEngine, getSyncEngine, resetSyncEngine, type SyncOperationExecutor } from '@/sync';
@@ -1992,6 +1993,49 @@ export class SyncedDataStore implements DataStore {
       await this.queueSync('playtimeGameSubs', gameId, 'delete', null);
     }
     return ok;
+  }
+
+  // ==========================================================================
+  // TRAINING PLANNER
+  // Local-first: reads are local; a write lands locally (which stamps
+  // updatedAt) and queues the stored record for the background push. Queued as
+  // 'update' so UPDATE + DELETE coalesces to DELETE (see upsertPlayer).
+  // ==========================================================================
+
+  async getDrills(): Promise<Drill[]> {
+    return this.localStore.getDrills();
+  }
+
+  async saveDrill(drill: Drill): Promise<Drill> {
+    const saved = await this.localStore.saveDrill(drill);
+    await this.queueSync('drill', saved.id, 'update', saved);
+    return saved;
+  }
+
+  async deleteDrill(id: string): Promise<boolean> {
+    const deleted = await this.localStore.deleteDrill(id);
+    if (deleted) {
+      await this.queueSync('drill', id, 'delete', null);
+    }
+    return deleted;
+  }
+
+  async getTrainingSessions(range?: TrainingSessionRange): Promise<TrainingSession[]> {
+    return this.localStore.getTrainingSessions(range);
+  }
+
+  async saveTrainingSession(session: TrainingSession): Promise<TrainingSession> {
+    const saved = await this.localStore.saveTrainingSession(session);
+    await this.queueSync('trainingSession', saved.id, 'update', saved);
+    return saved;
+  }
+
+  async deleteTrainingSession(id: string): Promise<boolean> {
+    const deleted = await this.localStore.deleteTrainingSession(id);
+    if (deleted) {
+      await this.queueSync('trainingSession', id, 'delete', null);
+    }
+    return deleted;
   }
 
   async getTeamReferences(teamId: string): Promise<EntityReferences> {

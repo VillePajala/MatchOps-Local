@@ -29,6 +29,7 @@ import * as ErrorsFixtures from './errors';
 import * as PersonnelFixtures from './personnel';
 import * as GameContainerFixtures from './gameContainer';
 import * as MockDataStoreFixtures from './mockDataStore';
+import * as TrainingFixtures from './training';
 
 // Use the same imported factories
 const players = PlayersFixtures;
@@ -40,6 +41,7 @@ const errors = ErrorsFixtures;
 const personnel = PersonnelFixtures;
 const gameContainer = GameContainerFixtures;
 const mockDataStore = MockDataStoreFixtures;
+const training = TrainingFixtures;
 
 /**
  * Centralized test fixtures namespace providing organized access to all test data
@@ -105,6 +107,12 @@ export const TestFixtures = {
    * @example TestFixtures.mockDataStore.createMockDataStore({ getGames: jest.fn() })
    */
   mockDataStore,
+
+  /**
+   * Training planner drills and sessions
+   * @example TestFixtures.training.session({ date: '2026-12-10' })
+   */
+  training,
 
   /**
    * Utility methods for common test scenarios

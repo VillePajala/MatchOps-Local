@@ -1,0 +1,150 @@
+/**
+ * Training planner local (IndexedDB) backend over an in-memory JSON IO.
+ */
+import { TestFixtures } from '../../../tests/fixtures';
+import { TRAINING_DRILLS_KEY, TRAINING_SESSIONS_KEY } from '@/config/storageKeys';
+import { createLocalTrainingStore, type TrainingStoreIO } from '../localTrainingStore';
+
+jest.mock('@/utils/logger', () => {
+  const mockLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn(), log: jest.fn() };
+  return { __esModule: true, default: mockLogger, createLogger: () => mockLogger };
+});
+
+const { drill, session } = TestFixtures.training;
+
+const memoryIO = () => {
+  const data = new Map<string, unknown>();
+  const io: TrainingStoreIO & { data: Map<string, unknown> } = {
+    data,
+    getJSON: jest.fn(async <T,>(key: string, defaultValue: T): Promise<T> =>
+      (data.has(key) ? JSON.parse(JSON.stringify(data.get(key))) : defaultValue) as T),
+    setJSON: jest.fn(async (key: string, value: unknown) => {
+      data.set(key, JSON.parse(JSON.stringify(value)));
+    }),
+  };
+  return io;
+};
+
+describe('createLocalTrainingStore', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  describe('drills', () => {
+    it('saves, reads (newest first) and deletes drills', async () => {
+      const io = memoryIO();
+      const store = createLocalTrainingStore(io);
+      await store.saveDrill(drill({ id: 'old', createdAt: '2026-01-01T00:00:00.000Z' }));
+      await store.saveDrill(drill({ id: 'new', createdAt: '2026-06-01T00:00:00.000Z' }));
+
+      expect((await store.getDrills()).map((d) => d.id)).toEqual(['new', 'old']);
+      await expect(store.deleteDrill('old')).resolves.toBe(true);
+      await expect(store.deleteDrill('old')).resolves.toBe(false);
+      expect((await store.getDrills()).map((d) => d.id)).toEqual(['new']);
+    });
+
+    it('stamps updatedAt on save and keeps the first createdAt', async () => {
+      const store = createLocalTrainingStore(memoryIO());
+      const first = await store.saveDrill(drill({ createdAt: '2026-01-01T00:00:00.000Z' }));
+      const second = await store.saveDrill({ ...first, name: 'Renamed', createdAt: '2030-01-01T00:00:00.000Z' });
+      expect(second.createdAt).toBe('2026-01-01T00:00:00.000Z');
+      expect(second.name).toBe('Renamed');
+      expect(Date.parse(second.updatedAt)).toBeGreaterThan(Date.parse('2026-12-01T10:00:00.000Z'));
+    });
+
+    it('refuses a starter drill and writes nothing', async () => {
+      const io = memoryIO();
+      const store = createLocalTrainingStore(io);
+      await expect(store.saveDrill(drill({ source: 'starter' }))).rejects.toThrow('read-only');
+      expect(io.setJSON).not.toHaveBeenCalled();
+    });
+
+    /** @edge-case */
+    it('drops a corrupt stored drill and keeps the rest', async () => {
+      const io = memoryIO();
+      io.data.set(TRAINING_DRILLS_KEY, { ok: drill({ id: 'ok' }), bad: { id: 'bad' } });
+      const store = createLocalTrainingStore(io);
+      expect((await store.getDrills()).map((d) => d.id)).toEqual(['ok']);
+    });
+
+    /**
+     * A failed read inside a write must never be written back as "no drills".
+     * @critical
+     */
+    it('propagates a read failure and does not overwrite the collection', async () => {
+      const io = memoryIO();
+      (io.getJSON as jest.Mock).mockRejectedValueOnce(new Error('IDB read failed'));
+      const store = createLocalTrainingStore(io);
+      await expect(store.saveDrill(drill())).rejects.toThrow('IDB read failed');
+      expect(io.setJSON).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('sessions', () => {
+    it('reads sessions in calendar order, optionally by date range', async () => {
+      const store = createLocalTrainingStore(memoryIO());
+      await store.saveTrainingSession(session({ id: 'c', date: '2026-12-15' }));
+      await store.saveTrainingSession(session({ id: 'a', date: '2026-12-01' }));
+      await store.saveTrainingSession(session({ id: 'b', date: '2026-12-08' }));
+
+      expect((await store.getTrainingSessions()).map((s) => s.id)).toEqual(['a', 'b', 'c']);
+      expect(
+        (await store.getTrainingSessions({ from: '2026-12-02', to: '2026-12-15' })).map((s) => s.id),
+      ).toEqual(['b', 'c']);
+    });
+
+    it('stores blocks and attendance inside the session (one record)', async () => {
+      const io = memoryIO();
+      const store = createLocalTrainingStore(io);
+      const saved = await store.saveTrainingSession(session());
+      const stored = io.data.get(TRAINING_SESSIONS_KEY) as Record<string, unknown>;
+      expect(Object.keys(stored)).toEqual(['ts_1']);
+      expect(saved.blocks).toHaveLength(3);
+      expect(saved.attendance).toEqual(session().attendance);
+    });
+
+    it('refuses a session without a team', async () => {
+      const store = createLocalTrainingStore(memoryIO());
+      await expect(store.saveTrainingSession(session({ teamId: '' }))).rejects.toThrow('needs a team');
+    });
+
+    it('deletes a session', async () => {
+      const store = createLocalTrainingStore(memoryIO());
+      await store.saveTrainingSession(session());
+      await expect(store.deleteTrainingSession('ts_1')).resolves.toBe(true);
+      await expect(store.getTrainingSessions()).resolves.toEqual([]);
+    });
+  });
+
+  describe('restore (cloud hydration)', () => {
+    it('writes missing and newer records with their own timestamps; a newer local copy wins', async () => {
+      const io = memoryIO();
+      io.data.set(TRAINING_SESSIONS_KEY, {
+        local_newer: session({ id: 'local_newer', theme: 'local', updatedAt: '2026-12-05T00:00:00.000Z' }),
+        local_older: session({ id: 'local_older', theme: 'local', updatedAt: '2026-12-01T00:00:00.000Z' }),
+      });
+      const store = createLocalTrainingStore(io);
+
+      const written = await store.restoreTrainingSessions([
+        session({ id: 'local_newer', theme: 'cloud', updatedAt: '2026-12-02T00:00:00.000Z' }),
+        session({ id: 'local_older', theme: 'cloud', updatedAt: '2026-12-03T00:00:00.000Z' }),
+        session({ id: 'cloud_only', theme: 'cloud', updatedAt: '2026-12-03T00:00:00.000Z' }),
+      ]);
+
+      expect(written).toBe(2);
+      const byId = Object.fromEntries((await store.getTrainingSessions()).map((s) => [s.id, s]));
+      expect(byId.local_newer.theme).toBe('local');
+      expect(byId.local_older.theme).toBe('cloud');
+      expect(byId.cloud_only.updatedAt).toBe('2026-12-03T00:00:00.000Z');
+    });
+
+    it('writes nothing when nothing is newer', async () => {
+      const io = memoryIO();
+      const store = createLocalTrainingStore(io);
+      await store.saveDrill(drill());
+      (io.setJSON as jest.Mock).mockClear();
+      await expect(store.restoreDrills([drill({ updatedAt: '2000-01-01T00:00:00.000Z' })])).resolves.toBe(0);
+      expect(io.setJSON).not.toHaveBeenCalled();
+    });
+  });
+});

@@ -1,0 +1,217 @@
+/**
+ * SupabaseDataStore - training planner (drills, training_sessions; migration 071).
+ * Pins the table / column mapping, the composite onConflict target, the sync
+ * edit time (migration 059 rule), own-rows scoping and tolerant reads.
+ */
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@/types/supabase';
+import { SupabaseDataStore } from '../SupabaseDataStore';
+import { TestFixtures } from '../../../tests/fixtures';
+
+interface MockQueryBuilder {
+  select: jest.Mock;
+  insert: jest.Mock;
+  update: jest.Mock;
+  delete: jest.Mock;
+  upsert: jest.Mock;
+  eq: jest.Mock;
+  gte: jest.Mock;
+  lte: jest.Mock;
+  maybeSingle: jest.Mock;
+  order: jest.Mock;
+}
+
+const createMockQueryBuilder = (): MockQueryBuilder => {
+  const builder: MockQueryBuilder = {
+    select: jest.fn().mockReturnThis(),
+    insert: jest.fn().mockReturnThis(),
+    update: jest.fn().mockReturnThis(),
+    delete: jest.fn().mockReturnThis(),
+    upsert: jest.fn().mockResolvedValue({ error: null }),
+    eq: jest.fn().mockReturnThis(),
+    gte: jest.fn().mockReturnThis(),
+    lte: jest.fn().mockReturnThis(),
+    maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
+    order: jest.fn().mockReturnThis(),
+  };
+  return builder;
+};
+
+let mockQueryBuilder = createMockQueryBuilder();
+
+const mockUser = { id: 'user_123_abc', email: 'test@example.com' };
+
+const mockRpc = jest.fn().mockResolvedValue({ data: true, error: null });
+
+const mockSupabaseClient = {
+  from: jest.fn(() => mockQueryBuilder),
+  rpc: (...args: unknown[]) => mockRpc(...args),
+  auth: {
+    getUser: jest.fn().mockResolvedValue({ data: { user: mockUser }, error: null }),
+    getSession: jest.fn().mockResolvedValue({
+      data: { session: { user: mockUser } },
+      error: null,
+    }),
+  },
+} as unknown as SupabaseClient<Database>;
+
+jest.mock('@/datastore/supabase', () => ({
+  getSupabaseClient: () => mockSupabaseClient,
+}));
+
+jest.mock('@/utils/logger', () => {
+  const mockLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
+  return { __esModule: true, default: mockLogger, createLogger: () => mockLogger };
+});
+
+// Cut the transitive IndexedDB bootstrap chain (same as the main suite).
+jest.mock('@/utils/storage', () => ({
+  setStorageItem: jest.fn().mockResolvedValue(undefined),
+  getStorageItem: jest.fn().mockResolvedValue(null),
+  removeStorageItem: jest.fn().mockResolvedValue(undefined),
+  getAllStorageData: jest.fn().mockResolvedValue({}),
+  getStorageJSON: jest.fn().mockResolvedValue(null),
+  setStorageJSON: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock('@/datastore/supabase/retry', () => {
+  const actual = jest.requireActual('@/datastore/supabase/retry');
+  return {
+    ...actual,
+    withRetry: jest.fn(async (fn: () => Promise<unknown>) => fn()),
+    throwIfTransient: jest.fn((result: unknown) => result),
+  };
+});
+
+const { drill, session } = TestFixtures.training;
+const originalNavigator = global.navigator;
+
+describe('SupabaseDataStore - training planner', () => {
+  let dataStore: SupabaseDataStore;
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    mockQueryBuilder = createMockQueryBuilder();
+    (mockSupabaseClient.from as jest.Mock).mockReturnValue(mockQueryBuilder);
+    Object.defineProperty(global, 'navigator', { value: { onLine: true }, writable: true, configurable: true });
+    dataStore = new SupabaseDataStore();
+    await dataStore.initialize();
+  });
+
+  afterEach(async () => {
+    await dataStore.close();
+    Object.defineProperty(global, 'navigator', { value: originalNavigator, writable: true, configurable: true });
+  });
+
+  it('saveDrill upserts one row on (user_id, id) and returns the stamped drill', async () => {
+    const saved = await dataStore.saveDrill(drill({ description: '' }));
+
+    expect(mockSupabaseClient.from).toHaveBeenCalledWith('drills');
+    const [row, opts] = mockQueryBuilder.upsert.mock.calls[0];
+    expect(opts).toEqual({ onConflict: 'user_id,id' });
+    expect(row).toMatchObject({ id: 'drill_1', user_id: mockUser.id, name: 'Rondo 4v1', category: 'rondo', description: null });
+    expect(row).not.toHaveProperty('edited_at');
+    expect(saved.createdAt).toBe(TestFixtures.training.TRAINING_FIXTURE_TIME);
+    expect(row.updated_at).toBe(saved.updatedAt);
+  });
+
+  it('a sync write carries the checked edit time', async () => {
+    await dataStore.saveTrainingSession(session(), { editedAt: '2026-12-02T08:00:00.000Z' });
+    expect(mockSupabaseClient.from).toHaveBeenCalledWith('training_sessions');
+    expect(mockQueryBuilder.upsert.mock.calls[0][0]).toMatchObject({
+      id: 'ts_1',
+      team_id: 'team_1',
+      session_date: '2026-12-08',
+      edited_at: '2026-12-02T08:00:00.000Z',
+    });
+  });
+
+  it('refuses a starter drill and a session without a team before any request', async () => {
+    await expect(dataStore.saveDrill(drill({ source: 'starter' }))).rejects.toThrow('read-only');
+    await expect(dataStore.saveTrainingSession(session({ teamId: '' }))).rejects.toThrow('needs a team');
+    expect(mockQueryBuilder.upsert).not.toHaveBeenCalled();
+  });
+
+  it('getDrills reads own rows, newest first, and skips an unusable row', async () => {
+    const good = { ...drillRow(), id: 'good' };
+    mockQueryBuilder.order.mockResolvedValueOnce({ data: [good, { ...drillRow(), id: 'bad', name: '' }], error: null });
+
+    const drills = await dataStore.getDrills();
+
+    expect(drills.map((d) => d.id)).toEqual(['good']);
+    expect(mockQueryBuilder.eq).toHaveBeenCalledWith('user_id', mockUser.id);
+    expect(mockQueryBuilder.order).toHaveBeenCalledWith('created_at', { ascending: false });
+  });
+
+  it('getTrainingSessions applies the date range on session_date and sorts in calendar order', async () => {
+    mockQueryBuilder.order.mockResolvedValueOnce({
+      data: [
+        { ...sessionRow(), id: 'late', start_time: '19:00' },
+        { ...sessionRow(), id: 'early', start_time: '17:00' },
+      ],
+      error: null,
+    });
+
+    const sessions = await dataStore.getTrainingSessions({ from: '2026-12-07', to: '2026-12-13' });
+
+    expect(mockQueryBuilder.gte).toHaveBeenCalledWith('session_date', '2026-12-07');
+    expect(mockQueryBuilder.lte).toHaveBeenCalledWith('session_date', '2026-12-13');
+    expect(sessions.map((s) => s.id)).toEqual(['early', 'late']);
+  });
+
+  it('deleteTrainingSession deletes by user AND id and reports whether a row went', async () => {
+    mockQueryBuilder.select.mockResolvedValueOnce({ data: [{ id: 'ts_1' }], error: null });
+    await expect(dataStore.deleteTrainingSession('ts_1')).resolves.toBe(true);
+    expect(mockQueryBuilder.delete).toHaveBeenCalled();
+    expect(mockQueryBuilder.eq).toHaveBeenNthCalledWith(1, 'user_id', mockUser.id);
+    expect(mockQueryBuilder.eq).toHaveBeenNthCalledWith(2, 'id', 'ts_1');
+
+    mockQueryBuilder.select.mockResolvedValueOnce({ data: [], error: null });
+    await expect(dataStore.deleteDrill('missing')).resolves.toBe(false);
+  });
+});
+
+function drillRow() {
+  return {
+    user_id: mockUser.id,
+    id: 'drill_1',
+    name: 'Rondo',
+    category: 'rondo',
+    duration_minutes: 10,
+    description: null,
+    coaching_points: [],
+    equipment: [],
+    diagram: null,
+    game_type: 'soccer',
+    is_favorite: false,
+    source: 'own',
+    age_groups: null,
+    created_at: '2026-12-01T00:00:00.000Z',
+    updated_at: '2026-12-01T00:00:00.000Z',
+    edited_at: null,
+  };
+}
+
+function sessionRow() {
+  return {
+    user_id: mockUser.id,
+    id: 'ts_1',
+    team_id: 'team_1',
+    season_id: null,
+    session_date: '2026-12-08',
+    start_time: null,
+    duration_minutes: null,
+    location: null,
+    theme: null,
+    coach_ids: [],
+    status: 'planned',
+    blocks: [],
+    attendance: [],
+    next_note: null,
+    linked_game_id: null,
+    created_at: '2026-12-01T00:00:00.000Z',
+    updated_at: '2026-12-01T00:00:00.000Z',
+    edited_at: null,
+  };
+}

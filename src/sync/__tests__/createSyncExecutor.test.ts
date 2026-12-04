@@ -8,6 +8,7 @@ import type { AppState } from '@/types';
 import { AlreadyExistsError, ConflictError } from '@/interfaces/DataStoreErrors';
 import type { SyncOperation } from '../types';
 import type { DataStore } from '@/interfaces/DataStore';
+import { TestFixtures } from '../../../tests/fixtures';
 
 // Mock logger to prevent console.error in tests
 jest.mock('@/utils/logger', () => ({
@@ -136,6 +137,12 @@ describe('createSyncExecutor', () => {
     setGameThemes: jest.fn().mockResolvedValue(true),
     deleteGameThemes: jest.fn().mockResolvedValue(true),
     getClubAccess: jest.fn().mockResolvedValue({ clubs: [], clubTeams: [], clubMembers: [], teamAccess: [] }),
+    getDrills: jest.fn().mockResolvedValue([]),
+    saveDrill: jest.fn(async (d: never) => d),
+    deleteDrill: jest.fn().mockResolvedValue(true),
+    getTrainingSessions: jest.fn().mockResolvedValue([]),
+    saveTrainingSession: jest.fn(async (t: never) => t),
+    deleteTrainingSession: jest.fn().mockResolvedValue(true),
     } as jest.Mocked<DataStore>;
 
     executor = createSyncExecutor(mockStore);
@@ -881,6 +888,79 @@ describe('createSyncExecutor', () => {
         executor(createOperation({ entityType: 'gameThemes', entityId: 'game_1', operation: 'update', data: { x: 1 } })),
       ).rejects.toThrow(/must be an array/);
       expect(mockStore.setGameThemes).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Training planner (drills, sessions)', () => {
+    const NOW = 1_800_000_000_000;
+    let checkSyncWrite: jest.Mock;
+    let local: Record<string, jest.Mock>;
+    let exec: ReturnType<typeof createSyncExecutor>;
+
+    beforeEach(() => {
+      jest.spyOn(Date, 'now').mockReturnValue(NOW);
+      checkSyncWrite = jest.fn().mockResolvedValue({ verdict: 'apply', editedAt: '2027-01-15T08:00:00.000Z' });
+      (mockStore as unknown as { checkSyncWrite: jest.Mock }).checkSyncWrite = checkSyncWrite;
+      local = {
+        saveDrill: jest.fn(async (d: unknown) => d),
+        deleteDrill: jest.fn().mockResolvedValue(true),
+        saveTrainingSession: jest.fn(async (t: unknown) => t),
+        deleteTrainingSession: jest.fn().mockResolvedValue(true),
+      };
+      exec = createSyncExecutor(mockStore, local as unknown as DataStore, {
+        isOperationSuperseded: jest.fn().mockResolvedValue(false),
+      });
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it('a drill save is checked on the drills table and written with the server edit time', async () => {
+      const drill = TestFixtures.training.drill();
+      await exec(createOperation({ entityType: 'drill', entityId: drill.id, timestamp: NOW - 5_000, data: drill }));
+      expect(checkSyncWrite).toHaveBeenCalledWith('drills', 'drill_1', 5_000);
+      expect(mockStore.saveDrill).toHaveBeenCalledWith(drill, { editedAt: '2027-01-15T08:00:00.000Z' });
+    });
+
+    it('a session save is checked on the training_sessions table', async () => {
+      const session = TestFixtures.training.session();
+      await exec(createOperation({ entityType: 'trainingSession', entityId: session.id, data: session }));
+      expect(checkSyncWrite).toHaveBeenCalledWith('training_sessions', 'ts_1', 0);
+      expect(mockStore.saveTrainingSession).toHaveBeenCalledWith(session, { editedAt: '2027-01-15T08:00:00.000Z' });
+    });
+
+    it('stale: the newer cloud session is stored here and nothing is pushed', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'stale', editedAt: 'x' });
+      const older = TestFixtures.training.session({ theme: 'older' });
+      const newer = TestFixtures.training.session({ theme: 'newer' });
+      mockStore.getTrainingSessions.mockResolvedValue([newer]);
+      await exec(createOperation({ entityType: 'trainingSession', entityId: 'ts_1', data: older }));
+      expect(mockStore.saveTrainingSession).not.toHaveBeenCalled();
+      expect(mockStore.getTrainingSessions).toHaveBeenCalledWith({ from: '2026-12-08', to: '2026-12-08' });
+      expect(local.saveTrainingSession).toHaveBeenCalledWith(expect.objectContaining({ id: 'ts_1', theme: 'newer' }));
+    });
+
+    it('deleted elsewhere: the drill / session is removed here too', async () => {
+      checkSyncWrite.mockResolvedValue({ verdict: 'deleted', editedAt: 'x' });
+      await exec(createOperation({ entityType: 'drill', entityId: 'drill_1', data: TestFixtures.training.drill() }));
+      await exec(createOperation({ entityType: 'trainingSession', entityId: 'ts_1', data: TestFixtures.training.session() }));
+      expect(local.deleteDrill).toHaveBeenCalledWith('drill_1');
+      expect(local.deleteTrainingSession).toHaveBeenCalledWith('ts_1');
+      expect(mockStore.saveDrill).not.toHaveBeenCalled();
+      expect(mockStore.saveTrainingSession).not.toHaveBeenCalled();
+    });
+
+    it('deletes are sent without a check', async () => {
+      await exec(createOperation({ entityType: 'drill', entityId: 'drill_1', operation: 'delete', data: null }));
+      await exec(createOperation({ entityType: 'trainingSession', entityId: 'ts_1', operation: 'delete', data: null }));
+      expect(checkSyncWrite).not.toHaveBeenCalled();
+      expect(mockStore.deleteDrill).toHaveBeenCalledWith('drill_1');
+      expect(mockStore.deleteTrainingSession).toHaveBeenCalledWith('ts_1');
+    });
+
+    it('rejects a non-object payload as invalid data', async () => {
+      await expect(
+        exec(createOperation({ entityType: 'trainingSession', entityId: 'ts_1', operation: 'update', data: [1] })),
+      ).rejects.toThrow();
+      expect(mockStore.saveTrainingSession).not.toHaveBeenCalled();
     });
   });
 

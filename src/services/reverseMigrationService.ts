@@ -20,6 +20,7 @@ import { LocalDataStore } from '@/datastore/LocalDataStore';
 import type { GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import type { GameThemesCollection } from '@/playbook/gameThemeTypes';
 import { hasCachedAccountFeature } from '@/hooks/useAccountFeatures';
+import { TRAINING_FEATURE } from '@/training/feature';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
 import type { PlaytimePlanCollection } from '@/utils/playtimePlanner/types';
 import type { PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
@@ -190,6 +191,9 @@ export interface ReverseMigrationCounts {
   playtimeGameSubs?: number;
   /** Games whose Playbook themes were written locally (optional, like the planner counts). */
   gameThemes?: number;
+  /** Training planner records written locally (optional: hydration path only). */
+  drills?: number;
+  trainingSessions?: number;
   players: number;
   teams: number;
   /** Count of player-team assignments (roster entries), not number of teams with rosters */
@@ -2376,6 +2380,29 @@ export async function hydrateLocalFromCloud(
         counts.gameThemes = await localStore.restoreGameThemes(await cloudStore.getAllGameThemes());
       } catch (err) {
         logger.warn('[ReverseMigrationService] Could not hydrate game themes', {
+          error: err instanceof Error ? err.message : 'Unknown error',
+        });
+      }
+    }
+    // Training planner (drills + sessions): only for accounts with the training
+    // flag (as last known on this device) - nobody else makes a request for them.
+    // The newer copy wins (timestamps kept); a record with a change still queued
+    // on this device is left alone - the queue pushes it. Best effort like the
+    // themes: not a hydration error; the next launch tries again.
+    if (hasCachedAccountFeature(userId, TRAINING_FEATURE)) {
+      try {
+        const [cloudDrills, cloudSessions] = await Promise.all([
+          cloudStore.getDrills(),
+          cloudStore.getTrainingSessions(),
+        ]);
+        counts.drills = await localStore.restoreDrills(
+          cloudDrills.filter((d) => !isQueued(queued, 'drill', d.id)),
+        );
+        counts.trainingSessions = await localStore.restoreTrainingSessions(
+          cloudSessions.filter((t) => !isQueued(queued, 'trainingSession', t.id)),
+        );
+      } catch (err) {
+        logger.warn('[ReverseMigrationService] Could not hydrate training data', {
           error: err instanceof Error ? err.message : 'Unknown error',
         });
       }

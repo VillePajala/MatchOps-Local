@@ -74,7 +74,8 @@ export interface SyncWriteOptions {
 /** The cloud tables whose sync writes are checked (migration 059). */
 export type SyncCheckedTable =
   | 'players' | 'teams' | 'seasons' | 'tournaments' | 'personnel'
-  | 'user_settings' | 'player_adjustments' | 'warmup_plans';
+  | 'user_settings' | 'player_adjustments' | 'warmup_plans'
+  | 'drills' | 'training_sessions';
 
 /**
  * Extra-time columns (migrations 060/061): 1 or 2 periods with a positive whole-minute
@@ -107,6 +108,18 @@ import { getUserStorageAdapter } from '@/utils/storage';
 import * as Sentry from '@sentry/nextjs';
 import { withRetry, throwIfTransient, TransientSupabaseError, isTransientError, type RetryConfig } from '@/datastore/supabase/retry';
 import { addOpponentToList } from '@/utils/opponentNames';
+import {
+  isInTrainingRange,
+  compareTrainingSessions,
+  validateDrillForSave,
+  validateTrainingSessionForSave,
+  normalizeDrill,
+  normalizeTrainingSession,
+  type Drill,
+  type TrainingSession,
+  type TrainingSessionRange,
+} from '@/training/types';
+import { drillFromDb, drillToDb, trainingSessionFromDb, trainingSessionToDb } from '@/training/transforms';
 
 // Type-safe database types using the Database schema from supabase.ts
 // These types provide full type safety for all database operations.
@@ -5674,6 +5687,140 @@ export class SupabaseDataStore implements DataStore {
       clubMembers: mapRows(clubMembers.data, toClubMember),
       teamAccess: mapRows(teamAccess.data, toTeamAccess),
     };
+  }
+
+  // ==========================================================================
+  // TRAINING PLANNER (drills, training_sessions - migration 071)
+  // One row per record; blocks, attendance, diagram etc. are JSONB inside it,
+  // so a save is one atomic upsert. Own rows only (RLS). Sync writes carry the
+  // checked edit time (migration 059 rule, extended to these tables by 071).
+  // ==========================================================================
+
+  async getDrills(): Promise<Drill[]> {
+    this.ensureInitialized();
+    checkOnline();
+    const userId = await this.getUserId();
+    const { data, error } = await this.withRetry(async () => {
+      const result = await this.getClient()
+        .from('drills')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false });
+      throwIfTransient(result);
+      return result;
+    }, 'getDrills');
+    if (error) this.classifyAndThrowError(error, 'Failed to fetch drills');
+    const drills: Drill[] = [];
+    for (const row of data ?? []) {
+      const drill = drillFromDb(row);
+      if (drill) drills.push(drill);
+      else logger.warn('[SupabaseDataStore] Skipping an invalid drill row', { id: row.id });
+    }
+    return drills;
+  }
+
+  async saveDrill(drill: Drill, options?: SyncWriteOptions): Promise<Drill> {
+    this.ensureInitialized();
+    checkOnline();
+    validateDrillForSave(drill);
+    const now = new Date().toISOString();
+    const userId = await this.getUserId();
+    // Same cleaning as the local store, so both sides hold the same record.
+    const toSave = normalizeDrill({ ...drill, createdAt: drill.createdAt ?? now, updatedAt: now });
+    if (!toSave) throw new ValidationError('Invalid drill', 'drill');
+    const { error } = await this.withRetry(async () => {
+      const result = await this.getClient()
+        .from('drills')
+        .upsert({ ...drillToDb(toSave, userId), ...editedAtColumn(options) } as unknown as never, {
+          onConflict: 'user_id,id',
+        });
+      throwIfTransient(result);
+      return result;
+    }, 'saveDrill');
+    if (error) this.classifyAndThrowError(error, 'Failed to save drill');
+    return toSave;
+  }
+
+  async deleteDrill(id: string): Promise<boolean> {
+    this.ensureInitialized();
+    checkOnline();
+    const userId = await this.getUserId();
+    const { data, error } = await this.withRetry(async () => {
+      const result = await this.getClient()
+        .from('drills')
+        .delete()
+        .eq('user_id', userId)
+        .eq('id', id)
+        .select('id');
+      throwIfTransient(result);
+      return result;
+    }, 'deleteDrill');
+    if (error) this.classifyAndThrowError(error, 'Failed to delete drill');
+    return (data ?? []).length > 0;
+  }
+
+  async getTrainingSessions(range?: TrainingSessionRange): Promise<TrainingSession[]> {
+    this.ensureInitialized();
+    checkOnline();
+    const userId = await this.getUserId();
+    const { data, error } = await this.withRetry(async () => {
+      let query = this.getClient()
+        .from('training_sessions')
+        .select('*')
+        .eq('user_id', userId);
+      if (range?.from) query = query.gte('session_date', range.from);
+      if (range?.to) query = query.lte('session_date', range.to);
+      const result = await query.order('session_date', { ascending: true });
+      throwIfTransient(result);
+      return result;
+    }, 'getTrainingSessions');
+    if (error) this.classifyAndThrowError(error, 'Failed to fetch training sessions');
+    const sessions: TrainingSession[] = [];
+    for (const row of data ?? []) {
+      const session = trainingSessionFromDb(row);
+      if (session && isInTrainingRange(session.date, range)) sessions.push(session);
+      else if (!session) logger.warn('[SupabaseDataStore] Skipping an invalid training session row', { id: row.id });
+    }
+    return sessions.sort(compareTrainingSessions);
+  }
+
+  async saveTrainingSession(session: TrainingSession, options?: SyncWriteOptions): Promise<TrainingSession> {
+    this.ensureInitialized();
+    checkOnline();
+    validateTrainingSessionForSave(session);
+    const now = new Date().toISOString();
+    const userId = await this.getUserId();
+    const toSave = normalizeTrainingSession({ ...session, createdAt: session.createdAt ?? now, updatedAt: now });
+    if (!toSave) throw new ValidationError('Invalid training session', 'session');
+    const { error } = await this.withRetry(async () => {
+      const result = await this.getClient()
+        .from('training_sessions')
+        .upsert({ ...trainingSessionToDb(toSave, userId), ...editedAtColumn(options) } as unknown as never, {
+          onConflict: 'user_id,id',
+        });
+      throwIfTransient(result);
+      return result;
+    }, 'saveTrainingSession');
+    if (error) this.classifyAndThrowError(error, 'Failed to save training session');
+    return toSave;
+  }
+
+  async deleteTrainingSession(id: string): Promise<boolean> {
+    this.ensureInitialized();
+    checkOnline();
+    const userId = await this.getUserId();
+    const { data, error } = await this.withRetry(async () => {
+      const result = await this.getClient()
+        .from('training_sessions')
+        .delete()
+        .eq('user_id', userId)
+        .eq('id', id)
+        .select('id');
+      throwIfTransient(result);
+      return result;
+    }, 'deleteTrainingSession');
+    if (error) this.classifyAndThrowError(error, 'Failed to delete training session');
+    return (data ?? []).length > 0;
   }
 
   async getTeamReferences(teamId: string): Promise<EntityReferences> {

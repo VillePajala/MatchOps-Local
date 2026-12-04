@@ -248,6 +248,12 @@ export const createMockDataStore = (overrides: MockDataStoreOverrides = {}): jes
     setGameThemes: jest.fn(async () => true) as unknown as jest.MockedFunction<DataStore['setGameThemes']>,
     deleteGameThemes: jest.fn(async () => true) as unknown as jest.MockedFunction<DataStore['deleteGameThemes']>,
     getClubAccess: jest.fn(async () => ({ clubs: [], clubTeams: [], clubMembers: [], teamAccess: [] })),
+    getDrills: jest.fn(async () => []) as unknown as jest.MockedFunction<DataStore['getDrills']>,
+    saveDrill: jest.fn(async (drill) => drill) as unknown as jest.MockedFunction<DataStore['saveDrill']>,
+    deleteDrill: jest.fn(async () => true) as unknown as jest.MockedFunction<DataStore['deleteDrill']>,
+    getTrainingSessions: jest.fn(async () => []) as unknown as jest.MockedFunction<DataStore['getTrainingSessions']>,
+    saveTrainingSession: jest.fn(async (session) => session) as unknown as jest.MockedFunction<DataStore['saveTrainingSession']>,
+    deleteTrainingSession: jest.fn(async () => true) as unknown as jest.MockedFunction<DataStore['deleteTrainingSession']>,
   };
 
   // Apply overrides
