@@ -21,7 +21,7 @@ import { TRAINING_LIMITS, type DrillDiagram, type Station, type StationsBlock, t
 /**
  * The blocks (osiot) of the session editor: a drill or free block, a
  * stations block (pisteet) with its stations, groups and rotation schedule,
- * and a read-only warm-up block. Each block moves with up / down buttons
+ * and a warm-up block (a read-only copy of the warm-up plan; only its minutes change here). Each block moves with up / down buttons
  * (never drag). Pure presentation: SessionEditor owns the session.
  */
 
@@ -211,6 +211,14 @@ function ActivityBody({ block, gameType, onChange }: BlockCardProps) {
         ) : (
           <p className="line-clamp-2 font-display text-[19px] font-extrabold leading-[1.1] text-ink" data-testid="block-name">
             {blockName(t, block)}
+          </p>
+        )}
+        {block.type === 'warmup' && (
+          /* A copy of the warm-up plan: edited in the plan itself (Lämmittely), not here. */
+          <p className="line-clamp-3 text-[14px] leading-snug text-ink-3" data-testid="warmup-sections">
+            {block.sections.length > 0
+              ? block.sections.map((s) => s.title || s.content.split('\n')[0]).join(' · ')
+              : t('training.session.warmupEmpty', 'The warm-up plan is empty.')}
           </p>
         )}
         <Stepper

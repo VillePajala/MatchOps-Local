@@ -2,12 +2,13 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineSquares2X2, HiPlus } from 'react-icons/hi2';
+import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineFire, HiOutlineSquares2X2, HiPlus } from 'react-icons/hi2';
 import { HOME_CARD } from '@/components/HomeDashboard';
 import { lazyModal } from '@/components/lazyModal';
 import { useToast } from '@/contexts/ToastProvider';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { blocksTotalMinutes, localDate, newTrainingSession, splitSessions } from './sessionBuilder';
+import BodyLayer from './BodyLayer';
 import { useTrainingSessions } from './useTrainingSessions';
 import { attendanceSummary } from './practiceCard';
 import type { TrainingSession } from './types';
@@ -24,10 +25,24 @@ const PAST_SHOWN = 5;
 /**
  * The Harjoitukset (Training) Home tab's panel. Shown only to accounts with
  * the `training` flag (src/training/feature.ts): "New session", the
- * sessions of the selected team (upcoming, then past) and the drill library
- * ("Harjoitteet"). Plan: training-planner-plan.md, section 3.
+ * sessions of the selected team (upcoming, then past), the drill library
+ * ("Harjoitteet", own + MatchOps starter drills) and the warm-up plan
+ * ("Lämmittely": the one plan the match view opens too, edited in one place;
+ * a session's warm-up block is a copy of it). Plan: training-planner-plan.md,
+ * section 3.
  */
-export default function TrainingHomePanel({ t, teamScope, locale }: { t: TFunction; teamScope?: string; locale?: string }) {
+export default function TrainingHomePanel({
+  t,
+  teamScope,
+  locale,
+  onOpenWarmup,
+}: {
+  t: TFunction;
+  teamScope?: string;
+  locale?: string;
+  /** Opens the warm-up plan (the same modal as Seura > Valmennus and the match menu). */
+  onOpenWarmup?: () => void;
+}) {
   const [drillsOpen, setDrillsOpen] = useState(false);
   const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean } | null>(null);
   /** The session whose Practice Card is open (by id: the card shows the stored session as it changes). */
@@ -184,33 +199,54 @@ export default function TrainingHomePanel({ t, teamScope, locale }: { t: TFuncti
             <span className="min-w-0 flex-1">
               <span className="block break-words text-base font-semibold leading-snug text-ink">{t('training.drills.title', 'Drills')}</span>
               <span className="block break-words text-[13px] leading-tight text-ink-3">
-                {t('training.drillsRowSub', 'Your own drills with field pictures')}
+                {t('training.drillsRowSub', 'Your own drills and the MatchOps starter drills')}
               </span>
             </span>
             <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
           </span>
         </button>
+        {onOpenWarmup && (
+          <button
+            type="button"
+            onClick={onOpenWarmup}
+            data-testid="training-warmup-row"
+            className="group/row relative flex w-full items-stretch gap-3.5 rounded-[22px] pl-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
+          >
+            <HiOutlineFire className="h-[22px] w-[22px] flex-shrink-0 self-center text-ink-2" aria-hidden="true" />
+            <span className="flex min-h-14 min-w-0 flex-1 items-center gap-3 border-t border-hairline py-2.5 pr-4">
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-base font-semibold leading-snug text-ink">{t('training.warmupRow', 'Warm-up')}</span>
+                <span className="block break-words text-[13px] leading-tight text-ink-3">
+                  {t('training.warmupRowSub', 'Before games, and as a block in your sessions')}
+                </span>
+              </span>
+              <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
+            </span>
+          </button>
+        )}
       </div>
 
-      {drillsOpen && <DrillLibrary isOpen onClose={() => setDrillsOpen(false)} />}
-      {cardSession && (
-        <PracticeCard
-          session={cardSession}
-          onChange={saveFromCard}
-          onEdit={() => setEditing({ session: cardSession, isNew: false })}
-          onClose={() => setCardId(null)}
-          active={!editing}
-        />
-      )}
-      {editing && (
-        <SessionEditor
-          session={editing.session}
-          isNew={editing.isNew}
-          onSave={saveSession}
-          onDelete={editing.isNew ? undefined : deleteSession}
-          onClose={() => setEditing(null)}
-        />
-      )}
+      <BodyLayer>
+        {drillsOpen && <DrillLibrary isOpen onClose={() => setDrillsOpen(false)} />}
+        {cardSession && (
+          <PracticeCard
+            session={cardSession}
+            onChange={saveFromCard}
+            onEdit={() => setEditing({ session: cardSession, isNew: false })}
+            onClose={() => setCardId(null)}
+            active={!editing}
+          />
+        )}
+        {editing && (
+          <SessionEditor
+            session={editing.session}
+            isNew={editing.isNew}
+            onSave={saveSession}
+            onDelete={editing.isNew ? undefined : deleteSession}
+            onClose={() => setEditing(null)}
+          />
+        )}
+      </BodyLayer>
     </>
   );
 }

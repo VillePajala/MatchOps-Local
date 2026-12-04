@@ -19,7 +19,9 @@ import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useModalCloseVisible } from '@/styles/modalStyles';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
 import DrillEditor, { categoryLabel, focusTagLabel } from './DrillEditor';
-import { categoriesIn, duplicateDrill, filterDrills, newDrill, playerRangeText, tagsIn } from './drillLibrary';
+import { categoriesIn, copyStarterDrill, duplicateDrill, filterDrills, matchesDrillQuery, newDrill, playerRangeText, tagsIn } from './drillLibrary';
+import { STARTER_AGE_GROUPS, filterByAgeGroup, getStarterDrills } from './starterDrills';
+import StarterDrillView, { ageGroupLabel } from './StarterDrillView';
 import { useDrills } from './useDrills';
 import { DRILL_CATEGORIES, TRAINING_LIMITS, type Drill, type DrillCategory } from './types';
 
@@ -27,8 +29,11 @@ import { DRILL_CATEGORIES, TRAINING_LIMITS, type Drill, type DrillCategory } fro
  * Harjoitteet: the coach's own drill library (full screen, portrait). Search,
  * filter by type or favourites, and per drill: open to edit, favourite,
  * duplicate, delete (asks first). "New drill" opens the editor on a blank
- * drill; it is stored only when saved with a name. Starter drills join the
- * list in a later part of the training planner (plan section 8, A6c).
+ * drill; it is stored only when saved with a name.
+ *
+ * A second view lists the MatchOps starter drills (MatchOps-perusharjoitteet,
+ * plan A6c): read-only, filtered by age group, each opening a read-only view
+ * whose "Kopioi omaksi" saves an editable own copy and opens it.
  *
  * Lazily loaded from the Training tab, which only accounts with the
  * `training` flag see.
@@ -51,9 +56,14 @@ const iconBtn =
   'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
 
 export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { showToast } = useToast();
   const { drills, isLoading, isError, save, remove } = useDrills();
+  const [section, setSection] = useState<'own' | 'starter'>('own');
+  const [age, setAge] = useState<string | null>(null);
+  const [starterOpen, setStarterOpen] = useState<Drill | null>(null);
+  const [copying, setCopying] = useState(false);
+  const starters = useMemo(() => getStarterDrills(i18n?.language), [i18n?.language]);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<DrillCategory | null>(null);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -79,7 +89,12 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
     setPlayers(null);
   };
 
-  const covered = !!editing || !!deleting;
+  const shownStarters = useMemo(
+    () => filterByAgeGroup(starters, age).filter((d) => matchesDrillQuery(d, query)),
+    [starters, age, query],
+  );
+
+  const covered = !!editing || !!deleting || !!starterOpen;
   useEscapeToClose(isOpen && !covered, onClose);
   const showClose = useModalCloseVisible();
   // Back answers an open delete question first ("keep it"), then closes the library.
@@ -118,6 +133,25 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
 
   const startNew = () => setEditing({ drill: newDrill(), isNew: true });
 
+  /** "Kopioi omaksi": save an own copy, then open it in the editor among the own drills. */
+  const copyStarter = async (drill: Drill) => {
+    if (copying) return;
+    setCopying(true);
+    const copy = copyStarterDrill(drill);
+    const ok = await saveDrill(copy);
+    setCopying(false);
+    if (!ok) return;
+    setStarterOpen(null);
+    setSection('own');
+    showToast(t('training.starter.copied', 'Copied to your drills.'), 'success');
+    setEditing({ drill: copy, isNew: false });
+  };
+
+  const sectionTab = (on: boolean) =>
+    `min-h-11 flex-1 rounded-full px-3 py-1.5 text-[15px] font-semibold leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+      on ? 's1-primary' : 'text-ink-2 hover:text-ink'
+    }`;
+
   if (!isOpen) return null;
 
   return (
@@ -139,7 +173,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
                 {t('training.drills.title', 'Drills')}
               </h2>
             </div>
-            {drills.length > 0 && (
+            {section === 'own' && drills.length > 0 && (
               <button
                 type="button"
                 onClick={startNew}
@@ -163,6 +197,29 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
             )}
           </div>
 
+          {/* Own drills | MatchOps starter drills */}
+          <div role="group" aria-label={t('training.drills.show', 'Show')} className="flex gap-1 rounded-full border border-white/10 bg-surface-2 p-1">
+            <button type="button" className={sectionTab(section === 'own')} aria-pressed={section === 'own'} onClick={() => setSection('own')} data-testid="drill-section-own">
+              {t('training.drills.ownTitle', 'Your drills')}
+            </button>
+            <button type="button" className={sectionTab(section === 'starter')} aria-pressed={section === 'starter'} onClick={() => setSection('starter')} data-testid="drill-section-starter">
+              {t('training.starter.tab', 'Starter drills')}
+            </button>
+          </div>
+
+          {section === 'starter' ? (
+            <StarterSection
+              t={t}
+              drills={shownStarters}
+              age={age}
+              onAge={setAge}
+              query={query}
+              onQuery={setQuery}
+              onOpen={setStarterOpen}
+              onCopy={(d) => void copyStarter(d)}
+            />
+          ) : (
+          <>
           {isError && (
             <p role="alert" className="rounded-2xl bg-surface px-4 py-3 text-[14px] text-ink-2" data-testid="drill-load-error">
               {t('training.drills.loadFailed', 'Could not load your drills. Close and try again.')}
@@ -188,6 +245,14 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
               >
                 <HiPlus className="h-5 w-5" aria-hidden="true" />
                 {t('training.drills.createFirst', 'Create your first drill')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSection('starter')}
+                className="s1-ghost flex h-12 items-center gap-2 rounded-full px-6 text-[15px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                data-testid="drill-browse-starters"
+              >
+                {t('training.starter.browse', 'Browse the starter drills')}
               </button>
             </div>
           ) : (
@@ -358,8 +423,14 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
               )}
             </>
           )}
+          </>
+          )}
         </div>
       </div>
+
+      {starterOpen && (
+        <StarterDrillView drill={starterOpen} copying={copying} onCopy={() => void copyStarter(starterOpen)} onClose={() => setStarterOpen(null)} />
+      )}
 
       {editing && (
         <DrillEditor drill={editing.drill} isNew={editing.isNew} onSave={saveDrill} onClose={() => setEditing(null)} />
@@ -377,5 +448,108 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
         onCancel={() => setDeleting(null)}
       />
     </>
+  );
+}
+
+const ageChip = (on: boolean) =>
+  `h-11 flex-shrink-0 rounded-full px-[18px] text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+    on ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2 hover:text-ink'
+  }`;
+
+/** MatchOps-perusharjoitteet: read-only cards by age group; a card opens the drill, "Kopioi omaksi" copies it. */
+function StarterSection({
+  t,
+  drills,
+  age,
+  onAge,
+  query,
+  onQuery,
+  onOpen,
+  onCopy,
+}: {
+  t: ReturnType<typeof useTranslation>['t'];
+  drills: Drill[];
+  age: string | null;
+  onAge: (age: string | null) => void;
+  query: string;
+  onQuery: (query: string) => void;
+  onOpen: (drill: Drill) => void;
+  onCopy: (drill: Drill) => void;
+}) {
+  return (
+    <section aria-labelledby="starter-drills-title" className="flex flex-col gap-4" data-testid="starter-drills">
+      <div>
+        <h3 id="starter-drills-title" className="font-display text-[22px] font-extrabold leading-tight text-ink">
+          {t('training.starter.title', 'MatchOps starter drills')}
+        </h3>
+        <p className="text-[14px] leading-snug text-ink-3">
+          {t('training.starter.intro', 'Basic drills by age group, written for MatchOps. Read-only: copy one to your drills to change it.')}
+        </p>
+      </div>
+      <label className="relative block">
+        <span className="sr-only">{t('training.drills.searchLabel', 'Search drills')}</span>
+        <HiMagnifyingGlass className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-3" aria-hidden="true" />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => onQuery(e.target.value)}
+          placeholder={t('training.drills.searchPlaceholder', 'Search drills…')}
+          className="h-12 w-full rounded-[14px] border border-white/[0.08] bg-[#0b1222] pl-11 pr-4 text-[16px] text-ink placeholder:text-ink-3 focus:border-action/60 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+          data-testid="starter-search"
+        />
+      </label>
+      <div
+        role="group"
+        aria-label={t('training.starter.ageFilter', 'Age group')}
+        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+      >
+        <button type="button" className={ageChip(!age)} aria-pressed={!age} onClick={() => onAge(null)}>
+          {t('training.drills.all', 'All')}
+        </button>
+        {STARTER_AGE_GROUPS.map((a) => (
+          <button key={a} type="button" className={ageChip(age === a)} aria-pressed={age === a} onClick={() => onAge(age === a ? null : a)} data-testid={`starter-age-${a}`}>
+            {ageGroupLabel(t, a)}
+          </button>
+        ))}
+      </div>
+      {drills.length === 0 ? (
+        <p className="py-10 text-center text-[16px] text-ink-2" data-testid="starter-no-results">
+          {t('training.drills.noResults', 'No drills match.')}
+        </p>
+      ) : (
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-label={t('training.starter.title', 'MatchOps starter drills')}>
+          {drills.map((d) => (
+            <li key={d.id} className="s1-raised flex min-w-0 flex-col rounded-[20px] p-2.5" data-testid="starter-card">
+              <button
+                type="button"
+                onClick={() => onOpen(d)}
+                className="flex min-w-0 flex-col gap-2 rounded-[12px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                aria-label={t('training.starter.open', 'Open: {{name}}', { name: d.name })}
+              >
+                {d.diagram && <DrillDiagramThumb diagram={d.diagram} gameType={d.gameType} />}
+                <span className="px-1">
+                  <span className="line-clamp-2 block font-display text-[18px] font-extrabold leading-[1.1] text-ink">{d.name}</span>
+                  <span className="mt-1 block truncate text-[13px] text-ink-3">
+                    {t('training.drills.minutesShort', '{{n}} min', { n: d.durationMinutes })}
+                    {playerRangeText(d) ? ` · ${t('training.drills.playersShort', '{{range}} pl.', { range: playerRangeText(d) })}` : ''}
+                  </span>
+                  <span className="block truncate text-[13px] text-ink-3">{(d.ageGroups ?? []).map((a) => ageGroupLabel(t, a)).join(', ')}</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onCopy(d)}
+                className="s1-ghost mt-2 flex h-11 items-center justify-center gap-1.5 rounded-full px-3 text-[14px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                aria-label={t('training.starter.copyOf', 'Copy to my drills: {{name}}', { name: d.name })}
+                data-testid="starter-card-copy"
+              >
+                <HiOutlineDocumentDuplicate className="h-5 w-5" aria-hidden="true" />
+                {t('training.starter.copyShort', 'Copy to mine')}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

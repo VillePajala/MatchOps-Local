@@ -7,21 +7,27 @@ import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
 import { categoryLabel } from './DrillEditor';
-import { filterDrills } from './drillLibrary';
+import { filterDrills, matchesDrillQuery } from './drillLibrary';
+import { ageGroupLabel } from './StarterDrillView';
 import type { Drill } from './types';
 
 /**
- * Pick one drill from the library for a session block or a station: one tap
- * picks it (favourites first, then A-Z; search narrows). Full screen over the
- * session editor.
+ * Pick one drill for a session block or a station: one tap picks it. The
+ * coach's own drills first (favourites first, then A-Z), then the MatchOps
+ * starter drills in their own order; search narrows both. Full screen over
+ * the session editor. A picked drill is copied into the session, so a starter
+ * drill needs no own copy to be used.
  */
 export default function DrillPicker({
   drills,
+  starterDrills = [],
   title,
   onPick,
   onClose,
 }: {
   drills: Drill[];
+  /** The read-only MatchOps starter drills, shown after the coach's own. */
+  starterDrills?: Drill[];
   title: string;
   onPick: (drill: Drill) => void;
   onClose: () => void;
@@ -29,8 +35,43 @@ export default function DrillPicker({
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const shown = useMemo(() => filterDrills(drills, { query }), [drills, query]);
+  const shownStarters = useMemo(() => starterDrills.filter((d) => matchesDrillQuery(d, query)), [starterDrills, query]);
   useEscapeToClose(true, onClose);
   useModalHardwareBack(true, onClose);
+
+  const row = (d: Drill) => (
+    <li key={d.id}>
+      <button
+        type="button"
+        onClick={() => onPick(d)}
+        className="s1-raised flex min-h-[72px] w-full items-center gap-3 rounded-[16px] p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        data-testid={d.source === 'starter' ? 'drill-picker-starter' : 'drill-picker-item'}
+      >
+        <div className="w-[84px] flex-shrink-0 overflow-hidden rounded-[10px]">
+          {d.diagram ? (
+            <DrillDiagramThumb diagram={d.diagram} gameType={d.gameType} fallbackWidth={84} />
+          ) : (
+            <div className="flex aspect-[4/3] w-full items-center justify-center bg-surface-2" aria-hidden="true">
+              <HiOutlineClipboardDocumentList className="h-6 w-6 text-ink-3" />
+            </div>
+          )}
+        </div>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5">
+            {d.isFavorite && <HiStar className="h-4 w-4 flex-shrink-0 text-action" aria-label={t('training.drills.favorite', 'Favourite')} />}
+            <span className="line-clamp-2 font-display text-[18px] font-extrabold leading-[1.1] text-ink">{d.name}</span>
+          </span>
+          <span className="mt-1 block truncate text-[13px] text-ink-3">
+            {categoryLabel(t, d.category)}
+            {d.durationMinutes > 0 ? ` · ${t('training.drills.minutesShort', '{{n}} min', { n: d.durationMinutes })}` : ''}
+            {d.source === 'starter' && d.ageGroups?.length ? ` · ${d.ageGroups.map((a) => ageGroupLabel(t, a)).join(', ')}` : ''}
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+
+  const nothing = drills.length === 0 && starterDrills.length === 0;
 
   return (
     <div
@@ -57,7 +98,7 @@ export default function DrillPicker({
           </button>
         </div>
 
-        {drills.length === 0 ? (
+        {nothing ? (
           <p className="rounded-2xl bg-surface px-4 py-6 text-center text-[15px] leading-relaxed text-ink-2" data-testid="drill-picker-empty">
             {t('training.session.noDrills', 'Your drill library is empty. Add drills under Training > Drills, or use a free block.')}
           </p>
@@ -75,41 +116,26 @@ export default function DrillPicker({
                 data-testid="drill-picker-search"
               />
             </label>
-            {shown.length === 0 ? (
+            {shown.length === 0 && shownStarters.length === 0 ? (
               <p className="py-8 text-center text-[16px] text-ink-2">{t('training.drills.noResults', 'No drills match.')}</p>
             ) : (
-              <ul className="flex flex-col gap-2" aria-label={t('training.drills.title', 'Drills')}>
-                {shown.map((d) => (
-                  <li key={d.id}>
-                    <button
-                      type="button"
-                      onClick={() => onPick(d)}
-                      className="s1-raised flex min-h-[72px] w-full items-center gap-3 rounded-[16px] p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                      data-testid="drill-picker-item"
-                    >
-                      <div className="w-[84px] flex-shrink-0 overflow-hidden rounded-[10px]">
-                        {d.diagram ? (
-                          <DrillDiagramThumb diagram={d.diagram} gameType={d.gameType} fallbackWidth={84} />
-                        ) : (
-                          <div className="flex aspect-[4/3] w-full items-center justify-center bg-surface-2" aria-hidden="true">
-                            <HiOutlineClipboardDocumentList className="h-6 w-6 text-ink-3" />
-                          </div>
-                        )}
-                      </div>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5">
-                          {d.isFavorite && <HiStar className="h-4 w-4 flex-shrink-0 text-action" aria-label={t('training.drills.favorite', 'Favourite')} />}
-                          <span className="line-clamp-2 font-display text-[18px] font-extrabold leading-[1.1] text-ink">{d.name}</span>
-                        </span>
-                        <span className="mt-1 block truncate text-[13px] text-ink-3">
-                          {categoryLabel(t, d.category)}
-                          {d.durationMinutes > 0 ? ` · ${t('training.drills.minutesShort', '{{n}} min', { n: d.durationMinutes })}` : ''}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <>
+                {shown.length > 0 && (
+                  <ul className="flex flex-col gap-2" aria-label={t('training.drills.ownTitle', 'Your drills')}>
+                    {shown.map(row)}
+                  </ul>
+                )}
+                {shownStarters.length > 0 && (
+                  <>
+                    <h3 className="px-1 pt-1 text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">
+                      {t('training.starter.title', 'MatchOps starter drills')}
+                    </h3>
+                    <ul className="flex flex-col gap-2" aria-label={t('training.starter.title', 'MatchOps starter drills')}>
+                      {shownStarters.map(row)}
+                    </ul>
+                  </>
+                )}
+              </>
             )}
           </>
         )}

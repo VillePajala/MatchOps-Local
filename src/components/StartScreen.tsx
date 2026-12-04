@@ -56,6 +56,7 @@ import ClubInvitationsCard from '@/club/ClubInvitationsCard';
 import ClubFixturesCard from '@/club/ClubFixturesCard';
 import { useAdminClubs } from '@/club/useClubAccess';
 import TrainingHomePanel from '@/training/TrainingHomePanel';
+import { NextTrainingCard, TrainingWeekStrip } from '@/training/TrainingThisWeek';
 import { lazyModal } from '@/components/lazyModal';
 
 /**
@@ -621,6 +622,8 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   </>
                 ) : null
               }
+              // Light version of the training planner (plan Q2): the next training only.
+              nextTraining={trainingOn ? <NextTrainingCard t={t} locale={language} /> : null}
               locale={language}
               t={t}
             />
@@ -636,7 +639,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
 
           {activeTab === 'training' ? (
             /* Training panel (Harjoitukset, behind the training flag). */
-            <TrainingHomePanel t={t} teamScope={teamScope} locale={language} />
+            <TrainingHomePanel t={t} teamScope={teamScope} locale={language} onOpenWarmup={onOpenTraining} />
           ) : activeTab === 'team' ? (
             /* Club panel: the club card (owner's pick "A · Seurakortti",
                2026-11-19) - its three counts open the players / teams /
@@ -856,6 +859,17 @@ const StartScreen: React.FC<StartScreenProps> = ({
           ) : (
             /* The Pelit front page (two-level restructure PR 1.3). */
             <>
+              {/* "Tällä viikolla" (training flag): the next training and the next game. */}
+              {trainingOn && !composeOnboarding && (
+                <TrainingWeekStrip
+                  t={t}
+                  locale={language}
+                  teamScope={teamScope}
+                  nextGame={homeSummary?.upcoming}
+                  onOpenGame={onOpenGameById}
+                  onOpenTrainingTab={() => { setSlideDir(null); setActiveTab('training'); }}
+                />
+              )}
               {/* Onboarding v2 composition: the amber hero = next missing step
                   (the game step reuses the New Game hero below); the remaining
                   steps render as ordered rows. */}

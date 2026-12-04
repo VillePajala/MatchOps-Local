@@ -286,3 +286,67 @@ describe('DrillLibrary', () => {
     expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
   });
 });
+
+describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
+  it('lists the starter drills by age group, read-only', () => {
+    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    // From the empty own library: "Browse the starter drills".
+    fireEvent.click(screen.getByTestId('drill-browse-starters'));
+    expect(screen.getByTestId('drill-section-starter')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { name: 'MatchOps starter drills' })).toBeInTheDocument();
+    const all = screen.getAllByTestId('starter-card').length;
+    expect(all).toBeGreaterThanOrEqual(15);
+    // No own-drill actions on them, and no "New drill" here.
+    expect(screen.queryByTestId('drill-card-delete')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('drill-card-favorite')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('drill-new')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('starter-age-6-8'));
+    const young = screen.getAllByTestId('starter-card');
+    expect(young.length).toBeLessThan(all);
+    young.forEach((card) => expect(card).toHaveTextContent('6–8 yrs'));
+    expect(screen.queryByText('Rondo 5v2')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId('starter-search'), { target: { value: 'sharks' } });
+    expect(screen.getAllByTestId('starter-card')).toHaveLength(1);
+    fireEvent.change(screen.getByTestId('starter-search'), { target: { value: 'zzz' } });
+    expect(screen.getByTestId('starter-no-results')).toBeInTheDocument();
+  });
+
+  /** "Kopioi omaksi": an own copy is saved and opened in the editor; the starter stays. @critical */
+  it('opens a starter drill and copies it to the own drills', async () => {
+    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('drill-section-starter'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open: Rondo 4v1' }));
+    const view = screen.getByTestId('starter-drill-view');
+    expect(within(view).getByRole('heading', { name: 'Rondo 4v1' })).toBeInTheDocument();
+    expect(within(view).getByTestId('starter-drill-meta')).toHaveTextContent('10 min · 5–15 pl. · 9–11 yrs, 12–14 yrs');
+    expect(within(view).getByText('Pass to the far foot')).toBeInTheDocument();
+    expect(within(view).getByTestId('drill-diagram-thumb')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('starter-drill-copy'));
+    });
+    expect(mockSave).toHaveBeenCalledTimes(1);
+    const copy = mockSave.mock.calls[0][0] as Drill;
+    expect(copy).toMatchObject({ name: 'Rondo 4v1', source: 'own', category: 'rondo', playersMin: 5, playersMax: 15 });
+    expect(copy.id).not.toBe('starter_rondo_4v1');
+    expect(mockShowToast).toHaveBeenCalledWith('Copied to your drills.', 'success');
+    // The copy opens in the editor, among the own drills.
+    expect(screen.queryByTestId('starter-drill-view')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('drill-editor')).toBeInTheDocument();
+    expect(screen.getByTestId('drill-section-own')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('a failed copy keeps the starter drill open', async () => {
+    mockSave.mockReturnValueOnce(null);
+    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('drill-section-starter'));
+    await act(async () => {
+      fireEvent.click(screen.getAllByTestId('starter-card-copy')[0]);
+    });
+    expect(mockShowToast).toHaveBeenCalledWith('Could not save the drill. Try again.', 'error');
+    expect(screen.getByTestId('drill-section-starter')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('drill-editor')).not.toBeInTheDocument();
+  });
+});
