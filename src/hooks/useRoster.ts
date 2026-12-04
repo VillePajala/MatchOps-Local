@@ -137,6 +137,8 @@ export const useRoster = ({ initialPlayers, selectedPlayerIds }: UseRosterArgs) 
       await queryClient.invalidateQueries({ queryKey: [...queryKeys.masterRoster, userId] });
       // The player also left every team roster (review 7.16): refresh those too.
       await queryClient.invalidateQueries({ queryKey: queryKeys.teams });
+      // ...and the training sessions' attendance and station groups (plan 4.2).
+      await queryClient.invalidateQueries({ queryKey: queryKeys.trainingSessions });
       return true;
     } catch (error) {
       logger.warn('Failed to remove player from roster', { playerId, error });

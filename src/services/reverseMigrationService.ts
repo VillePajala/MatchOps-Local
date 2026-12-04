@@ -21,10 +21,11 @@ import type { GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import type { GameThemesCollection } from '@/playbook/gameThemeTypes';
 import { hasCachedAccountFeature } from '@/hooks/useAccountFeatures';
 import { TRAINING_FEATURE } from '@/training/feature';
+import type { Drill, TrainingSession } from '@/training/types';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
 import type { PlaytimePlanCollection } from '@/utils/playtimePlanner/types';
 import type { PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
-import { SupabaseDataStore, type CloudEntityIds } from '@/datastore/SupabaseDataStore';
+import { SupabaseDataStore, type CloudEntityIds, type TrainingEntityIds } from '@/datastore/SupabaseDataStore';
 import { getGameBaseVersion, setGameBaseVersion } from '@/datastore/gameBaseVersions';
 import { getAuthService } from '@/datastore/factory';
 import { NetworkError, AuthError } from '@/interfaces/DataStoreErrors';
@@ -191,7 +192,7 @@ export interface ReverseMigrationCounts {
   playtimeGameSubs?: number;
   /** Games whose Playbook themes were written locally (optional, like the planner counts). */
   gameThemes?: number;
-  /** Training planner records written locally (optional: hydration path only). */
+  /** Training planner records written locally (optional, like the planner counts). */
   drills?: number;
   trainingSessions?: number;
   players: number;
@@ -248,7 +249,7 @@ export interface CloudDataCheckResult {
  */
 export interface EntitySaveFailure {
   /** Type of entity that failed */
-  entityType: 'player' | 'team' | 'teamRoster' | 'season' | 'tournament' | 'personnel' | 'game' | 'adjustment' | 'warmupPlan' | 'settings' | 'playtimePlan';
+  entityType: 'player' | 'team' | 'teamRoster' | 'season' | 'tournament' | 'personnel' | 'game' | 'adjustment' | 'warmupPlan' | 'settings' | 'playtimePlan' | 'drill' | 'trainingSession';
   /** ID of the entity (if available) */
   entityId?: string;
   /** Display name for the entity (for user-friendly error messages) */
@@ -284,6 +285,13 @@ interface CloudDataSnapshot {
   playtimeGameSubs: GameSubsCollection;
   /** Playbook game themes (best effort: {} when they could not be read). */
   gameThemes: GameThemesCollection;
+  /**
+   * Training planner (071). Read only for accounts with the training flag, and then
+   * required: a failed read fails the download, so "delete cloud" never removes
+   * sessions that were not saved here. Empty for other accounts.
+   */
+  drills: Drill[];
+  trainingSessions: TrainingSession[];
 }
 
 // =============================================================================
@@ -546,7 +554,11 @@ async function performReverseMigration(
 
     // Strict only when the cloud will be deleted: keeping it, a game that cannot be
     // loaded is not lost (review 3.17).
-    const cloudData = await downloadFromCloud(cloudStore, safeProgress, { requireAllGames: mode === 'delete-cloud' });
+    const withTraining = userId ? hasCachedAccountFeature(userId, TRAINING_FEATURE) : false;
+    const cloudData = await downloadFromCloud(cloudStore, safeProgress, {
+      requireAllGames: mode === 'delete-cloud',
+      includeTraining: withTraining,
+    });
 
     // Step 3: Save to local
     safeProgress({ stage: 'saving', progress: REVERSE_PROGRESS_RANGES.SAVING.start, message: REVERSE_MIGRATION_MESSAGES.SAVING });
@@ -649,7 +661,7 @@ async function performReverseMigration(
           throw new Error(`${saveFailures.length} items could not be saved on this device`);
         }
         // Only cloud ⊆ device is required: items that exist only on the device are fine.
-        const missing = await cloudItemsMissingLocally(cloudStore, localStore);
+        const missing = await cloudItemsMissingLocally(cloudStore, localStore, withTraining);
         if (missing.length > 0) {
           // Ids to the log only - the reason is shown to the user.
           logger.warn('[ReverseMigrationService] Cloud items missing locally - cloud kept', { missing: missing.slice(0, 20) });
@@ -740,7 +752,11 @@ async function performReverseMigration(
 // =============================================================================
 
 /** Cloud items (by type:id) that are not in the local store - review 3.17. */
-async function cloudItemsMissingLocally(cloudStore: SupabaseDataStore, localStore: LocalDataStore): Promise<string[]> {
+async function cloudItemsMissingLocally(
+  cloudStore: SupabaseDataStore,
+  localStore: LocalDataStore,
+  withTraining: boolean,
+): Promise<string[]> {
   const cloud = await cloudStore.getAllEntityIds();
   const [players, teams, seasons, tournaments, personnel, games, adjustments] = await Promise.all([
     localStore.getPlayers(),
@@ -764,13 +780,24 @@ async function cloudItemsMissingLocally(cloudStore: SupabaseDataStore, localStor
   for (const type of Object.keys(cloud) as Array<keyof typeof cloud>) {
     for (const id of cloud[type]) if (!local[type].has(id)) missing.push(`${type}:${id}`);
   }
+  if (withTraining) {
+    const [cloudTraining, drills, sessions] = await Promise.all([
+      cloudStore.getTrainingEntityIds(),
+      localStore.getDrills(),
+      localStore.getTrainingSessions(),
+    ]);
+    const localDrills = new Set(drills.map((x) => x.id));
+    const localSessions = new Set(sessions.map((x) => x.id));
+    for (const id of cloudTraining.drills) if (!localDrills.has(id)) missing.push(`drills:${id}`);
+    for (const id of cloudTraining.trainingSessions) if (!localSessions.has(id)) missing.push(`trainingSessions:${id}`);
+  }
   return missing;
 }
 
 async function downloadFromCloud(
   cloudStore: SupabaseDataStore,
   onProgress: ReverseMigrationProgressCallback,
-  options: { requireAllGames?: boolean } = {},
+  options: { requireAllGames?: boolean; includeTraining?: boolean } = {},
 ): Promise<CloudDataSnapshot> {
   const { start, end } = REVERSE_PROGRESS_RANGES.DOWNLOADING;
   const range = end - start;
@@ -861,6 +888,11 @@ async function downloadFromCloud(
       error: err instanceof Error ? err.message : 'Unknown error',
     });
   }
+  // Training planner: only for accounts with the flag (nobody else has the data or
+  // makes the request); for them a failed read fails the download (see the snapshot).
+  const [drills, trainingSessions] = options.includeTraining
+    ? await Promise.all([cloudStore.getDrills(), cloudStore.getTrainingSessions()])
+    : [[], []];
   completeStep(REVERSE_MIGRATION_ENTITY_NAMES.SETTINGS);
 
   return {
@@ -878,6 +910,8 @@ async function downloadFromCloud(
     playtimePlanLinks,
     playtimeGameSubs,
     gameThemes,
+    drills,
+    trainingSessions,
   };
 }
 
@@ -1098,6 +1132,29 @@ async function saveToLocal(
 
   // Playbook game themes (best effort, local edits win - same as the planned subs).
   counts.gameThemes = await localStore.restoreGameThemes(data.gameThemes ?? {});
+
+  // Training planner: cloud timestamps kept, a newer local copy wins. A failure is
+  // recorded, which keeps the cloud copy (the delete-cloud step needs no failures).
+  if (data.drills.length > 0) {
+    try {
+      counts.drills = await localStore.restoreDrills(data.drills);
+    } catch (err) {
+      failures.push({ entityType: 'drill', entityName: 'Drills', error: err instanceof Error ? err.message : 'Unknown error' });
+      logger.error('[ReverseMigration] Failed to save drills:', err);
+    }
+  }
+  if (data.trainingSessions.length > 0) {
+    try {
+      counts.trainingSessions = await localStore.restoreTrainingSessions(data.trainingSessions);
+    } catch (err) {
+      failures.push({
+        entityType: 'trainingSession',
+        entityName: 'Training sessions',
+        error: err instanceof Error ? err.message : 'Unknown error',
+      });
+      logger.error('[ReverseMigration] Failed to save training sessions:', err);
+    }
+  }
 
   return { counts, failures };
 }
@@ -1699,7 +1756,7 @@ const RECENT_LOCAL_CHANGE_MARGIN_MS = 10_000;
 
 /** Ids this device has seen in a complete cloud listing, per type (user-scoped storage). */
 const CLOUD_IDS_SEEN_KEY = 'matchops_cloud_ids_seen';
-type EntityKind = keyof CloudEntityIds;
+type EntityKind = keyof CloudEntityIds | keyof TrainingEntityIds;
 type SeenIds = Partial<Record<EntityKind, Set<string>>>;
 
 async function readSeenCloudIds(userId: string): Promise<SeenIds> {
@@ -1818,8 +1875,8 @@ async function removeItemsDeletedElsewhere(
     idOf: (x: T) => string,
     changedAt: (x: T) => string | undefined,
     remove: (x: T) => Promise<unknown>,
+    cloudIds: Set<string> = cloud[kind as keyof CloudEntityIds],
   ) => {
-    const cloudIds = cloud[kind];
     const seenIds = seen[kind] ?? new Set<string>();
     const next = new Set(cloudIds);
     nextSeen[kind] = next;
@@ -1874,6 +1931,33 @@ async function removeItemsDeletedElsewhere(
     (t) => localStore.deleteTournament(t.id));
   await pass('seasons', 'season', seasons, (x) => x.id, (x) => x.updatedAt, (x) => localStore.deleteSeason(x.id));
   await pass('players', 'player', players, (p) => p.id, (p) => p.updatedAt, (p) => localStore.deletePlayer(p.id));
+
+  // Training planner (071): only for accounts with the training flag (nobody else has
+  // the data or makes the request). Its own listing, so a failure there skips only the
+  // training types: their earlier "seen" record is kept for the next launch.
+  if (hasCachedAccountFeature(userId, TRAINING_FEATURE)) {
+    try {
+      const [training, drills, sessions] = await Promise.all([
+        cloudStore.getTrainingEntityIds(),
+        localStore.getDrills(),
+        localStore.getTrainingSessions(),
+      ]);
+      await pass('drills', 'drill', drills, (d) => d.id, (d) => d.updatedAt,
+        (d) => localStore.deleteDrill(d.id), training.drills);
+      await pass('trainingSessions', 'trainingSession', sessions, (t) => t.id, (t) => t.updatedAt,
+        (t) => localStore.deleteTrainingSession(t.id), training.trainingSessions);
+    } catch (error) {
+      logger.warn('[ReverseMigrationService] Training deletion pass skipped', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      if (seen.drills) nextSeen.drills = seen.drills;
+      if (seen.trainingSessions) nextSeen.trainingSessions = seen.trainingSessions;
+    }
+  } else {
+    // Flag off on this device: keep what was recorded, decide again when it is on.
+    if (seen.drills) nextSeen.drills = seen.drills;
+    if (seen.trainingSessions) nextSeen.trainingSessions = seen.trainingSessions;
+  }
   await writeSeenCloudIds(userId, nextSeen);
   return removed;
 }

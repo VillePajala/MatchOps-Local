@@ -23,6 +23,8 @@ import {
   isInTrainingRange,
   normalizeDrill,
   normalizeTrainingSession,
+  sessionWithoutCoach,
+  sessionWithoutPlayer,
   validateDrillForSave,
   validateTrainingSessionForSave,
   type Drill,
@@ -49,6 +51,14 @@ export interface LocalTrainingStore {
    */
   restoreDrills(incoming: Drill[]): Promise<number>;
   restoreTrainingSessions(incoming: TrainingSession[]): Promise<number>;
+  /**
+   * Cascades (plan section 4.2): take a deleted player out of every session's
+   * attendance and station groups / a deleted personnel member out of the
+   * session and station coaches. Changed sessions are re-stamped (an edit, so
+   * the newer-edit-wins sync carries it) and returned.
+   */
+  removePlayerFromSessions(playerId: string): Promise<TrainingSession[]>;
+  removeCoachFromSessions(personnelId: string): Promise<TrainingSession[]>;
 }
 
 type Collection<T> = Record<string, T>;
@@ -158,6 +168,22 @@ export function createLocalTrainingStore(io: TrainingStoreIO): LocalTrainingStor
   const restoreTrainingSessions = (incoming: TrainingSession[]) =>
     restore(TRAINING_SESSIONS_KEY, readSessions, normalizeTrainingSession, incoming);
 
+  const rewriteSessions = (change: (s: TrainingSession) => TrainingSession | null): Promise<TrainingSession[]> =>
+    withKeyLock(TRAINING_SESSIONS_KEY, async () => {
+      const all = await readSessions();
+      const now = new Date().toISOString();
+      const changed: TrainingSession[] = [];
+      for (const session of Object.values(all)) {
+        const next = change(session);
+        if (!next) continue;
+        const stamped = { ...next, updatedAt: now };
+        all[stamped.id] = stamped;
+        changed.push(stamped);
+      }
+      if (changed.length > 0) await io.setJSON(TRAINING_SESSIONS_KEY, all);
+      return changed;
+    });
+
   return {
     getDrills,
     saveDrill,
@@ -167,5 +193,7 @@ export function createLocalTrainingStore(io: TrainingStoreIO): LocalTrainingStor
     deleteTrainingSession,
     restoreDrills,
     restoreTrainingSessions,
+    removePlayerFromSessions: (playerId) => rewriteSessions((s) => sessionWithoutPlayer(s, playerId)),
+    removeCoachFromSessions: (personnelId) => rewriteSessions((s) => sessionWithoutCoach(s, personnelId)),
   };
 }

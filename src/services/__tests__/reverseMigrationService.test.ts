@@ -237,6 +237,7 @@ describe('reverseMigrationService', () => {
       getAllGameThemes: jest.fn().mockResolvedValue({}),
       getDrills: jest.fn().mockResolvedValue([]),
       getTrainingSessions: jest.fn().mockResolvedValue([]),
+      getTrainingEntityIds: jest.fn().mockResolvedValue({ drills: new Set(), trainingSessions: new Set() }),
       getSettings: jest.fn().mockResolvedValue(null),
       getCachedGameVersion: jest.fn().mockReturnValue(undefined),
       clearAllUserData: jest.fn().mockResolvedValue(undefined),
@@ -282,6 +283,10 @@ describe('reverseMigrationService', () => {
       deleteGameThemes: jest.fn().mockResolvedValue(true),
       restoreDrills: jest.fn().mockResolvedValue(0),
       restoreTrainingSessions: jest.fn().mockResolvedValue(0),
+      getDrills: jest.fn().mockResolvedValue([]),
+      getTrainingSessions: jest.fn().mockResolvedValue([]),
+      deleteDrill: jest.fn().mockResolvedValue(true),
+      deleteTrainingSession: jest.fn().mockResolvedValue(true),
       close: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<LocalDataStore>;
 
@@ -291,6 +296,7 @@ describe('reverseMigrationService', () => {
   });
 
   afterEach(() => {
+    mockTrainingCached = false;
     // Restore console spies
     consoleErrorSpy.mockRestore();
     consoleWarnSpy.mockRestore();
@@ -540,6 +546,66 @@ describe('reverseMigrationService', () => {
       const result = await migrateCloudToLocal(mockOnProgress, 'delete-cloud');
       expect(result.cloudDeleted).toBe(false);
       expect(mockSupabaseDataStore.clearAllUserData).not.toHaveBeenCalled();
+    });
+
+    /**
+     * Training planner (plan T11): a switch to local brings the drills and sessions
+     * along, and "delete cloud" never removes ones that did not arrive.
+     * @critical
+     */
+    describe('training planner (flagged account)', () => {
+      const drill = TestFixtures.training.drill();
+      const session = TestFixtures.training.session();
+
+      beforeEach(() => {
+        mockTrainingCached = true;
+        (mockSupabaseDataStore.getDrills as jest.Mock).mockResolvedValue([drill]);
+        (mockSupabaseDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([session]);
+        (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
+          drills: new Set([drill.id]), trainingSessions: new Set([session.id]),
+        });
+        (mockLocalDataStore.restoreDrills as jest.Mock).mockResolvedValue(1);
+        (mockLocalDataStore.restoreTrainingSessions as jest.Mock).mockResolvedValue(1);
+        (mockLocalDataStore.getDrills as jest.Mock).mockResolvedValue([drill]);
+        (mockLocalDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([session]);
+      });
+
+      it('saves the drills and sessions locally (cloud timestamps kept) and then deletes the cloud', async () => {
+        const result = await migrateCloudToLocal(mockOnProgress, 'delete-cloud', 'test-user-id');
+        expect(mockLocalDataStore.restoreDrills).toHaveBeenCalledWith([drill]);
+        expect(mockLocalDataStore.restoreTrainingSessions).toHaveBeenCalledWith([session]);
+        expect(result.downloaded.trainingSessions).toBe(1);
+        expect(result.cloudDeleted).toBe(true);
+      });
+
+      it('keeps the cloud when a cloud session is not on the device', async () => {
+        (mockLocalDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([]);
+        const result = await migrateCloudToLocal(mockOnProgress, 'delete-cloud', 'test-user-id');
+        expect(result.cloudDeleted).toBe(false);
+        expect(mockSupabaseDataStore.clearAllUserData).not.toHaveBeenCalled();
+      });
+
+      it('keeps the cloud when the sessions could not be saved locally', async () => {
+        (mockLocalDataStore.restoreTrainingSessions as jest.Mock).mockRejectedValue(new Error('IDB write failed'));
+        const result = await migrateCloudToLocal(mockOnProgress, 'delete-cloud', 'test-user-id');
+        expect(result.cloudDeleted).toBe(false);
+        expect(mockSupabaseDataStore.clearAllUserData).not.toHaveBeenCalled();
+      });
+
+      it('stops with nothing changed when the training data cannot be read', async () => {
+        (mockSupabaseDataStore.getTrainingSessions as jest.Mock).mockRejectedValue(new Error('Failed to fetch'));
+        const result = await migrateCloudToLocal(mockOnProgress, 'delete-cloud', 'test-user-id');
+        expect(result.success).toBe(false);
+        expect(mockDisableCloudMode).not.toHaveBeenCalled();
+        expect(mockSupabaseDataStore.clearAllUserData).not.toHaveBeenCalled();
+      });
+    });
+
+    it('makes no training request for an account without the training flag', async () => {
+      const result = await migrateCloudToLocal(mockOnProgress, 'delete-cloud', 'test-user-id');
+      expect(result.success).toBe(true);
+      expect(mockSupabaseDataStore.getDrills).not.toHaveBeenCalled();
+      expect(mockSupabaseDataStore.getTrainingEntityIds).not.toHaveBeenCalled();
     });
 
     /**
@@ -1041,6 +1107,58 @@ describe('reverseMigrationService', () => {
       await hydrateLocalFromCloudWithRetry('test-user-id');
       expect(mockLocalDataStore.deletePlayer).toHaveBeenCalledWith('player-2');
       expect(mockLocalDataStore.deletePlayerAdjustment).toHaveBeenCalledWith('player-1', 'adj-1');
+    });
+
+    /**
+     * Plan A7 / T10: a drill or session deleted on another device is removed here
+     * too (the same seen-in-cloud rule as every other type).
+     * @critical
+     */
+    describe('training planner', () => {
+      const oldSession = (id: string) => TestFixtures.training.session({ id, updatedAt: OLD });
+      const oldDrill = (id: string) => TestFixtures.training.drill({ id, updatedAt: OLD });
+
+      beforeEach(() => {
+        seenBefore({ drills: ['d1', 'd2'], trainingSessions: ['ts_1', 'ts_2'] });
+        (mockLocalDataStore.getDrills as jest.Mock).mockResolvedValue([oldDrill('d1'), oldDrill('d2')]);
+        (mockLocalDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([oldSession('ts_1'), oldSession('ts_2')]);
+        (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
+          drills: new Set(['d1']), trainingSessions: new Set(['ts_1']),
+        });
+      });
+
+      it('removes a drill and a session deleted on another device (flagged account)', async () => {
+        mockTrainingCached = true;
+        const result = await hydrateLocalFromCloudWithRetry('test-user-id');
+        expect(mockLocalDataStore.deleteDrill).toHaveBeenCalledWith('d2');
+        expect(mockLocalDataStore.deleteTrainingSession).toHaveBeenCalledWith('ts_2');
+        expect(mockLocalDataStore.deleteTrainingSession).toHaveBeenCalledTimes(1);
+        expect(result.removed).toBe(3); // game-2 + d2 + ts_2
+        expect(JSON.parse(mockUserStore.matchops_cloud_ids_seen).trainingSessions).toEqual(['ts_1']);
+      });
+
+      it('keeps a session with a change still waiting to be sent', async () => {
+        mockTrainingCached = true;
+        mockQueuedOps.push({ entityType: 'trainingSession', entityId: 'ts_2' });
+        await hydrateLocalFromCloudWithRetry('test-user-id');
+        expect(mockLocalDataStore.deleteTrainingSession).not.toHaveBeenCalled();
+      });
+
+      it('an account without the flag: no listing, nothing removed, the record is kept', async () => {
+        await hydrateLocalFromCloudWithRetry('test-user-id');
+        expect(mockSupabaseDataStore.getTrainingEntityIds).not.toHaveBeenCalled();
+        expect(mockLocalDataStore.deleteTrainingSession).not.toHaveBeenCalled();
+        expect(JSON.parse(mockUserStore.matchops_cloud_ids_seen).trainingSessions).toEqual(['ts_1', 'ts_2']);
+      });
+
+      it('a failed training listing skips only training; the other types still run', async () => {
+        mockTrainingCached = true;
+        (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockRejectedValue(new Error('Failed to fetch'));
+        await hydrateLocalFromCloudWithRetry('test-user-id');
+        expect(mockLocalDataStore.deleteGame).toHaveBeenCalledWith('game-2');
+        expect(mockLocalDataStore.deleteTrainingSession).not.toHaveBeenCalled();
+        expect(JSON.parse(mockUserStore.matchops_cloud_ids_seen).drills).toEqual(['d1', 'd2']);
+      });
     });
   });
 

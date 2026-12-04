@@ -177,6 +177,9 @@ export interface PushFailures {
   playtimeGameSubs?: string[];
   /** Game IDs whose Playbook themes failed to push. */
   gameThemes?: string[];
+  /** Training planner drills / sessions that failed to push. */
+  drills?: string[];
+  trainingSessions?: string[];
 }
 
 /**
@@ -212,6 +215,8 @@ export function countPushFailures(failures: PushFailures): number {
     failures.playtimePlanLinks,
     failures.playtimeGameSubs,
     failures.gameThemes,
+    failures.drills,
+    failures.trainingSessions,
   ].reduce((sum, arr) => sum + (arr?.length || 0), 0);
 
   const booleanFailures =

@@ -398,6 +398,33 @@ describe('SyncedDataStore', () => {
       const ops = await (store as unknown as { syncQueue: SyncQueue }).syncQueue.getAllOperations();
       expect(ops.map((o) => [o.entityType, o.entityId])).toEqual([['player', 'p_fail']]);
     });
+
+    /** A restore in cloud mode clears the queue and bulk-pushes: training must ride along (T11). @critical */
+    it('bulk-pushes drills and sessions and queues the ones that fail', async () => {
+      const localStore = (store as unknown as { localStore: LocalDataStore }).localStore;
+      await localStore.saveDrill(TestFixtures.training.drill({ id: 'd_ok' }));
+      await localStore.saveTrainingSession(TestFixtures.training.session({ id: 'ts_ok' }));
+      await localStore.saveTrainingSession(TestFixtures.training.session({ id: 'ts_fail' }));
+      const saveDrill = jest.fn(async (d: unknown) => d);
+      const saveTrainingSession = jest.fn(async (t: { id: string }) => {
+        if (t.id === 'ts_fail') throw new Error('rejected by server');
+        return t;
+      });
+      store.setRemoteStore(cloudStore({ saveDrill, saveTrainingSession }));
+
+      const summary = await store.pushAllToCloud();
+
+      expect(saveDrill).toHaveBeenCalledWith(expect.objectContaining({ id: 'd_ok' }));
+      expect(summary.drills).toBe(1);
+      expect(summary.trainingSessions).toBe(1);
+      expect(summary.failures.trainingSessions).toEqual(['ts_fail']);
+      const ops = await (store as unknown as { syncQueue: SyncQueue }).syncQueue.getAllOperations();
+      expect(ops.map((o) => [o.entityType, o.entityId])).toEqual([['trainingSession', 'ts_fail']]);
+      // The shared test database outlives the test.
+      await localStore.deleteDrill('d_ok');
+      await localStore.deleteTrainingSession('ts_ok');
+      await localStore.deleteTrainingSession('ts_fail');
+    });
   });
 
   /**
@@ -769,6 +796,45 @@ describe('SyncedDataStore', () => {
       } finally {
         await userStore.close();
       }
+    });
+
+    /**
+     * Plan section 4.2 / T11: deleting a player or personnel member takes them out
+     * of the sessions on this device AND queues the changed sessions, so the
+     * coach's other devices and the cloud lose the reference too.
+     * @critical
+     */
+    it('deletePlayer takes the player out of session attendance and queues the changed session', async () => {
+      await store.upsertPlayer({ id: 'p1', name: 'Aada', isGoalie: false, receivedFairPlayCard: false });
+      await store.saveTrainingSession(TestFixtures.training.session());
+      await store.saveTrainingSession(TestFixtures.training.session({ id: 'ts_other', attendance: [] }));
+      queueEnqueueSpy.mockClear();
+
+      await expect(store.deletePlayer('p1')).resolves.toBe(true);
+
+      const [local] = (await store.getTrainingSessions()).filter((s) => s.id === 'ts_1');
+      expect(local.attendance.map((a) => a.playerId)).toEqual(['p2']);
+      const queued = queueEnqueueSpy.mock.calls.map(([op]) => [op.entityType, op.entityId, op.operation]);
+      expect(queued).toEqual([['player', 'p1', 'delete'], ['trainingSession', 'ts_1', 'update']]);
+      // The shared test database outlives the test.
+      await store.deleteTrainingSession('ts_1');
+      await store.deleteTrainingSession('ts_other');
+    });
+
+    it('removePersonnelMember takes the coach out of session and station coaches and queues the session', async () => {
+      await store.upsertPersonnelMember(TestFixtures.personnel.headCoach({ id: 'personnel_1' }));
+      await store.saveTrainingSession(TestFixtures.training.session());
+      queueEnqueueSpy.mockClear();
+
+      await expect(store.removePersonnelMember('personnel_1')).resolves.toBe(true);
+
+      const [local] = await store.getTrainingSessions();
+      expect(local.coachIds).toEqual([]);
+      expect(JSON.stringify(local.blocks)).not.toContain('personnel_1');
+      expect(queueEnqueueSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ entityType: 'trainingSession', entityId: 'ts_1', operation: 'update', data: local })
+      );
+      await store.deleteTrainingSession('ts_1');
     });
 
     it('deleteTrainingSession removes it locally and queues a delete', async () => {

@@ -14,8 +14,11 @@ import {
   PLAYTIME_PLANS_KEY,
   PLAYTIME_GAME_SUBS_KEY,
   PLAYTIME_PLAN_LINKS_KEY,
+  TRAINING_DRILLS_KEY,
+  TRAINING_SESSIONS_KEY,
 } from "@/config/storageKeys";
 import { DEFAULT_GAME_ID } from "@/config/constants";
+import { TestFixtures } from "../../tests/fixtures";
 import type { SavedGamesCollection, AppState } from "@/types/game";
 import type { AppSettings } from "./appSettings";
 import type { Season, Tournament, Player, Team, TeamPlayer, PlayerStatAdjustment } from "@/types";
@@ -758,6 +761,70 @@ describe("importFullBackup", () => {
       expect(mockDataStore.setPlaytimePlanLink).toHaveBeenCalledWith('game_1', planLinksData.game_1);
     });
 
+    /**
+     * Training planner (schema 2, plan T11): drills - own copies of starter
+     * drills included - and sessions with blocks and attendance are restored.
+     * @critical
+     */
+    it("restores the training planner's drills and sessions (schema 2)", async () => {
+      const ownDrill = TestFixtures.training.drill({ id: 'd_own' });
+      const starterCopy = TestFixtures.training.drill({ id: 'd_copy', name: 'Rondo (copy)' });
+      const session = TestFixtures.training.session();
+      const backupData = {
+        meta: { schema: 2, exportedAt: new Date().toISOString() },
+        localStorage: {
+          [SAVED_GAMES_KEY]: {},
+          [TRAINING_DRILLS_KEY]: [
+            ownDrill,
+            starterCopy,
+            // Never stored per user: skipped, not a reason to fail the restore.
+            TestFixtures.training.drill({ id: 'd_starter', source: 'starter' }),
+            { id: '', name: '' },
+          ],
+          [TRAINING_SESSIONS_KEY]: [session, { id: 'broken' }],
+        },
+      };
+      (window.confirm as jest.Mock).mockReturnValue(true);
+
+      const result = await importFullBackup(JSON.stringify(backupData));
+
+      expect(result?.success).toBe(true);
+      expect((mockDataStore.saveDrill as jest.Mock).mock.calls.map(([d]) => d.id)).toEqual(['d_own', 'd_copy']);
+      expect(mockDataStore.saveTrainingSession).toHaveBeenCalledTimes(1);
+      expect(mockDataStore.saveTrainingSession).toHaveBeenCalledWith(
+        expect.objectContaining({ id: session.id, attendance: session.attendance, blocks: session.blocks }),
+      );
+    });
+
+    it("still restores an older schema 1 backup (no training data)", async () => {
+      const backupData = {
+        meta: { schema: 1, exportedAt: new Date().toISOString() },
+        localStorage: { [SAVED_GAMES_KEY]: {} },
+      };
+      (window.confirm as jest.Mock).mockReturnValue(true);
+
+      const result = await importFullBackup(JSON.stringify(backupData));
+
+      expect(result?.success).toBe(true);
+      expect(mockDataStore.saveDrill).not.toHaveBeenCalled();
+      expect(mockDataStore.saveTrainingSession).not.toHaveBeenCalled();
+    });
+
+    it("rejects a backup whose drills are not an array, before clearing anything", async () => {
+      const backupData = {
+        meta: { schema: 2, exportedAt: new Date().toISOString() },
+        localStorage: { [TRAINING_DRILLS_KEY]: { d1: {} } },
+      };
+      const alertMock = jest.spyOn(window, "alert").mockImplementation(() => {});
+
+      const result = await importFullBackup(JSON.stringify(backupData), undefined, undefined, true);
+
+      expect(result).toBeNull();
+      expect(mockDataStore.clearAllUserData).not.toHaveBeenCalled();
+      expect(alertMock).toHaveBeenCalledWith(expect.stringContaining("Drills (trainingDrills) must be an array"));
+      alertMock.mockRestore();
+    });
+
     it("remaps players for a LEGACY backup that stores games under the old 'savedGames' key (CR-M7)", async () => {
       // Current roster present before clear (read via getPlayers → currentRosterBeforeClear).
       // 'Alice' exists with a DIFFERENT id than the legacy game references.
@@ -1129,7 +1196,8 @@ describe("importFullBackup", () => {
 
     it("should return false and show error for unsupported schema version", async () => {
       // Arrange
-      const backupData = { meta: { schema: 2 }, localStorage: {} };
+      // A file from a NEWER app (it may hold data this version would drop).
+      const backupData = { meta: { schema: 99 }, localStorage: {} };
       const backupJson = JSON.stringify(backupData);
 
       // Mock window.alert to suppress it during test
@@ -1145,7 +1213,7 @@ describe("importFullBackup", () => {
       expect(localStorageMock.getAll()).toEqual({});
       expect(window.confirm).not.toHaveBeenCalled();
       expect(alertMock).toHaveBeenCalledWith(
-        expect.stringContaining("Unsupported schema version: 2"),
+        expect.stringContaining("Unsupported schema version: 99"),
       );
       if (jest.isMockFunction(window.location.reload)) {
         expect(window.location.reload).not.toHaveBeenCalled();
@@ -1590,6 +1658,44 @@ describe("generateFullBackupJson - planner stores", () => {
     expect(json.localStorage[PLAYTIME_GAME_SUBS_KEY]).toBeNull();
   });
 
+  /** Training planner in the export (schema 2, plan T11). @critical */
+  it("includes the training planner's drills and sessions, as schema 2", async () => {
+    const drills = [TestFixtures.training.drill()];
+    const sessions = [TestFixtures.training.session()];
+    (mockDataStore.getDrills as jest.Mock).mockResolvedValue(drills);
+    (mockDataStore.getTrainingSessions as jest.Mock).mockResolvedValue(sessions);
+
+    const json = JSON.parse(await generateFullBackupJson());
+
+    expect(json.meta.schema).toBe(2);
+    expect(json.localStorage[TRAINING_DRILLS_KEY]).toEqual(drills);
+    expect(json.localStorage[TRAINING_SESSIONS_KEY]).toEqual(sessions);
+  });
+
+  it("exports no training data as null", async () => {
+    const json = JSON.parse(await generateFullBackupJson());
+    expect(json.localStorage[TRAINING_DRILLS_KEY]).toBeNull();
+    expect(json.localStorage[TRAINING_SESSIONS_KEY]).toBeNull();
+  });
+
+  it("fails a device backup whose training data cannot be read (never silently without it)", async () => {
+    (mockDataStore.getTrainingSessions as jest.Mock).mockRejectedValue(new Error('IDB read failed'));
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(generateFullBackupJson()).rejects.toThrow('IDB read failed');
+    errorSpy.mockRestore();
+  });
+
+  it("the cloud-data download leaves training out when the cloud cannot list it", async () => {
+    (mockDataStore.getDrills as jest.Mock).mockRejectedValue(new Error('relation does not exist'));
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const json = JSON.parse(await generateFullBackupJson(undefined, mockDataStore, { trainingBestEffort: true }));
+    warnSpy.mockRestore();
+
+    expect(json.localStorage[TRAINING_DRILLS_KEY]).toBeUndefined();
+    expect(json.localStorage[SAVED_GAMES_KEY]).toBeNull();
+  });
+
   /**
    * @critical - a backup is exported, shared and stored wherever the coach puts
    * it. The AI provider key must never travel in one.
@@ -1951,7 +2057,7 @@ describe("exportFullBackup", () => {
     const backupData = JSON.parse(blobText);
 
     expect(backupData.meta).toBeDefined();
-    expect(backupData.meta.schema).toBe(1);
+    expect(backupData.meta.schema).toBe(2);
     expect(backupData.meta.exportedAt).toBeDefined();
 
     expect(backupData.localStorage[SAVED_GAMES_KEY]).toEqual(gamesData);

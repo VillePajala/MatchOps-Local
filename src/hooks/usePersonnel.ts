@@ -171,6 +171,8 @@ export const useRemovePersonnel = () => {
     mutationFn: (personnelId: string) => removePersonnelMember(personnelId, userId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...queryKeys.personnel, userId] });
+      // The member also left the training sessions' coaches (plan 4.2).
+      queryClient.invalidateQueries({ queryKey: queryKeys.trainingSessions });
       logger.log('Personnel removed successfully - cache invalidated');
     },
     onError: (error) => {

@@ -768,7 +768,7 @@ export class LocalDataStore implements DataStore {
   async deletePlayer(id: string): Promise<boolean> {
     this.ensureInitialized();
 
-    return withKeyLock(MASTER_ROSTER_KEY, async () => {
+    const deleted = await withKeyLock(MASTER_ROSTER_KEY, async () => {
       const roster = await this.loadPlayers();
       const updatedRoster = roster.filter((player) => player.id !== id);
 
@@ -779,6 +779,28 @@ export class LocalDataStore implements DataStore {
       await this.storageSetItem(MASTER_ROSTER_KEY, JSON.stringify(updatedRoster));
       return true;
     });
+    if (deleted) {
+      // Training sessions: the player leaves attendance and station groups
+      // (plan section 4.2). After the delete, which stands even if this fails.
+      await this.cascadeTraining('player', id);
+    }
+    return deleted;
+  }
+
+  /**
+   * Take a deleted player / personnel member out of the training sessions.
+   * Never fails the delete it follows: a leftover id only names someone who no
+   * longer exists (the views show the roster's players / the coaches that
+   * exist), and the next delete of the same id is not possible - so it is
+   * logged for follow-up.
+   */
+  private async cascadeTraining(kind: 'player' | 'personnel', id: string): Promise<void> {
+    try {
+      if (kind === 'player') await this.training().removePlayerFromSessions(id);
+      else await this.training().removeCoachFromSessions(id);
+    } catch (error) {
+      logger.warn(`[LocalDataStore] Could not remove a deleted ${kind} from training sessions`, { id, error });
+    }
   }
 
   /**
@@ -1764,6 +1786,13 @@ export class LocalDataStore implements DataStore {
   async removePersonnelMember(id: string): Promise<boolean> {
     this.ensureInitialized();
 
+    const removed = await this.removePersonnelAndGameRefs(id);
+    // Training sessions: out of the session and station coaches (plan section 4.2).
+    if (removed) await this.cascadeTraining('personnel', id);
+    return removed;
+  }
+
+  private async removePersonnelAndGameRefs(id: string): Promise<boolean> {
     return withKeyLock(PERSONNEL_KEY, async () => {
       return withKeyLock(SAVED_GAMES_KEY, async () => {
         // Backup for rollback: Personnel IDs are only referenced in games via gamePersonnel[].

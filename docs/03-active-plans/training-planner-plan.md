@@ -66,9 +66,11 @@ current (Monday-Sunday) week, otherwise **"Seuraavaksi"** (en "This week" / "Up 
 warm-up block's default length stays **15 min**; (4) the Finnish tab label is **"Treenit"** (was
 "Harjoitukset"; English stays "Training"), used wherever the tab / section is named (the tab, the
 panel heading, the "Treenit > Harjoitteet" path); a single session is still "harjoitus".
-**Still open from
-section 4.2 before the flag goes to pilot coaches:** full
-backup / restore, local <-> cloud migration services, the deletion pass, player / personnel cascades.
+**Section 4.2 data coverage (part 6, PR "training p6"):** full backup / restore (backup schema 2;
+schema 1 files still restore), local <-> cloud migration services, the deletion pass (drills and
+sessions deleted on another device), the cloud bulk push of a restore and player / personnel
+cascades are built. Excel / CSV exports do not include training data (they export games and
+statistics only). No migration was needed; 071 / 073 still have to reach prod before the flag does.
 **Decision (owner, 2026-12-03):** the training planner is **part of MatchOps** - one app for the
 coach's whole week - not a separate "MatchOps Practice" app. One install, one account, one data core
 (teams, players, personnel, seasons, games).
@@ -475,8 +477,11 @@ phone. The tab is **Treenit** in Finnish from PR #1154 (Harjoitukset before it).
   tables; deleting a player removes them from attendance and groups; deleting a personnel member
   removes their id from `coachIds` and station `coachIds`; deleting a team keeps its sessions as
   "no team".
-- **Covered by:** unit (to add with part 6); E2E (export → import into a second account); manual.
-- **Status:** not built (part 6, required before the flag reaches pilot coaches, section 4.2).
+- **Covered by:** unit `fullBackup` (export, restore, schema 1 compatibility), `migrationService`,
+  `reverseMigrationService` (switch to local, delete-cloud guard, deletion pass), `SyncedDataStore`
+  (cascades queued, restore bulk push), `localTrainingStore` (cascades); E2E (export → import into a
+  second account); manual.
+- **Status:** built (part 6).
 
 ### T12. Sessions of a club-linked team
 - **Actors / devices:** A phone (club coach, links an own team with history, club plan C5), B

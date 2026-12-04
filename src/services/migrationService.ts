@@ -20,6 +20,7 @@ import type { PlaytimePlanCollection } from '@/utils/playtimePlanner/types';
 import type { PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
 import type { GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import type { GameThemesCollection } from '@/playbook/gameThemeTypes';
+import type { Drill, TrainingSession } from '@/training/types';
 import { getAuthService } from '@/datastore/factory';
 import { consumeAnonymousDataImportRequest } from '@/config/backendConfig';
 import { getSupabaseClient } from '@/datastore/supabase/client';
@@ -178,6 +179,9 @@ interface LocalDataSnapshot {
   playtimeGameSubs: GameSubsCollection;
   /** Playbook game themes (gameId -> themes). */
   gameThemes: GameThemesCollection;
+  /** Training planner (071): the coach's drills (incl. own copies of starter drills) and sessions. */
+  drills: Drill[];
+  trainingSessions: TrainingSession[];
 }
 
 /**
@@ -200,7 +204,7 @@ interface SkippedGame {
  */
 export interface EntityUploadFailure {
   /** Type of entity that failed */
-  entityType: 'player' | 'team' | 'teamRoster' | 'season' | 'tournament' | 'personnel' | 'game' | 'adjustment' | 'warmupPlan' | 'settings' | 'playtimePlan' | 'playtimePlanLink' | 'playtimeGameSubs' | 'gameThemes';
+  entityType: 'player' | 'team' | 'teamRoster' | 'season' | 'tournament' | 'personnel' | 'game' | 'adjustment' | 'warmupPlan' | 'settings' | 'playtimePlan' | 'playtimePlanLink' | 'playtimeGameSubs' | 'gameThemes' | 'drill' | 'trainingSession';
   /** ID of the entity (if available) */
   entityId?: string;
   /** Display name for the entity (for user-friendly error messages) */
@@ -824,6 +828,9 @@ async function exportAllLocalData(
   // Whole collection - subs can outlive their link (plan deleted, game kept).
   const playtimeGameSubs = await localStore.getAllPlaytimeGameSubs();
   const gameThemes = await localStore.getAllGameThemes();
+  // Training planner. Only accounts that had the training flag have any.
+  const drills = await localStore.getDrills();
+  const trainingSessions = await localStore.getTrainingSessions();
 
   return {
     players,
@@ -840,6 +847,8 @@ async function exportAllLocalData(
     playtimePlanLinks,
     playtimeGameSubs,
     gameThemes,
+    drills,
+    trainingSessions,
   };
 }
 
@@ -1657,6 +1666,55 @@ async function uploadToCloud(
         error: err instanceof Error ? err.message : 'Unknown error',
       });
       logger.error(`[MigrationService] Failed to upload game themes for ${gameId}:`, err);
+    }
+  }
+
+  // 9.6 Training planner (071): drills and sessions, self-contained records (team and
+  // player ids are not FKs). The cloud is read only when there is something to upload
+  // - nobody without the training flag has any. Merge mode keeps a newer cloud copy.
+  const drills = data.drills ?? [];
+  const trainingSessions = data.trainingSessions ?? [];
+  if (drills.length > 0 || trainingSessions.length > 0) {
+    let cloudDrills = new Map<string, string>();
+    let cloudSessions = new Map<string, string>();
+    if (mode === 'merge') {
+      const [d, t] = await Promise.all([cloudStore.getDrills(), cloudStore.getTrainingSessions()]);
+      cloudDrills = new Map(d.map((x) => [x.id, x.updatedAt]));
+      cloudSessions = new Map(t.map((x) => [x.id, x.updatedAt]));
+    }
+    for (const drill of drills) {
+      if (cloudCopyWins(cloudDrills.has(drill.id), cloudDrills.get(drill.id), drill.updatedAt)) {
+        keptCloudCopies++;
+        continue;
+      }
+      try {
+        await cloudStore.saveDrill(drill);
+      } catch (err) {
+        failures.push({
+          entityType: 'drill',
+          entityId: drill.id,
+          entityName: drill.name,
+          error: err instanceof Error ? err.message : 'Unknown error',
+        });
+        logger.error(`[MigrationService] Failed to upload drill ${drill.id}:`, err);
+      }
+    }
+    for (const session of trainingSessions) {
+      if (cloudCopyWins(cloudSessions.has(session.id), cloudSessions.get(session.id), session.updatedAt)) {
+        keptCloudCopies++;
+        continue;
+      }
+      try {
+        await cloudStore.saveTrainingSession(session);
+      } catch (err) {
+        failures.push({
+          entityType: 'trainingSession',
+          entityId: session.id,
+          entityName: `Training ${session.date}`,
+          error: err instanceof Error ? err.message : 'Unknown error',
+        });
+        logger.error(`[MigrationService] Failed to upload training session ${session.id}:`, err);
+      }
     }
   }
 

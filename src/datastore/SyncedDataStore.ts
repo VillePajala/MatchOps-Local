@@ -34,6 +34,7 @@ import type { PlannedGameSub, GameSubsCollection } from '@/utils/playtimePlanner
 import type { GameTheme, GameThemesCollection } from '@/playbook/gameThemeTypes';
 import { emptyClubAccess, type ClubAccess, type ClubCoach } from '@/types/club';
 import type { Drill, TrainingSession, TrainingSessionRange } from '@/training/types';
+import { sessionWithoutCoach, sessionWithoutPlayer } from '@/training/types';
 import { LocalDataStore } from './LocalDataStore';
 import { normalizeWarmupPlanForSave } from './normalizers';
 import { SyncQueue, SyncEngine, getSyncEngine, resetSyncEngine, type SyncOperationExecutor } from '@/sync';
@@ -107,6 +108,9 @@ export interface PushAllToCloudResult {
   playtimeGameSubs: number;
   /** Number of games whose Playbook themes were pushed */
   gameThemes?: number;
+  /** Training planner drills / sessions pushed */
+  drills?: number;
+  trainingSessions?: number;
   /**
    * How many of the failed items were handed to the sync queue, so the engine keeps
    * retrying them like any other unsent change (review 3.16).
@@ -142,6 +146,9 @@ export interface PushAllToCloudResult {
     playtimeGameSubs: string[];
     /** Game IDs whose Playbook themes failed to push */
     gameThemes?: string[];
+    /** IDs of training drills / sessions that failed to push */
+    drills?: string[];
+    trainingSessions?: string[];
   };
   /**
    * Warnings about orphaned references that were fixed during push.
@@ -684,11 +691,41 @@ export class SyncedDataStore implements DataStore {
   }
 
   async deletePlayer(id: string): Promise<boolean> {
+    const affectedSessionIds = await this.trainingSessionIdsMentioning(id, 'player');
     const deleted = await this.localStore.deletePlayer(id);
     if (deleted) {
       await this.queueSync('player', id, 'delete', null);
+      // LocalDataStore.deletePlayer takes the player out of training sessions
+      // (attendance, station groups): send the changed sessions too.
+      await this.queueChangedTrainingSessions(affectedSessionIds);
     }
     return deleted;
+  }
+
+  /** Ids of the local training sessions that mention a player / personnel member. */
+  private async trainingSessionIdsMentioning(id: string, kind: 'player' | 'personnel'): Promise<string[]> {
+    try {
+      const sessions = await this.localStore.getTrainingSessions();
+      return sessions
+        .filter((s) => (kind === 'player' ? sessionWithoutPlayer(s, id) : sessionWithoutCoach(s, id)) !== null)
+        .map((s) => s.id);
+    } catch (error) {
+      logger.warn('[SyncedDataStore] Could not read training sessions before a delete', { error });
+      return [];
+    }
+  }
+
+  /** Queue the current local copy of each session (after a cascade changed it). */
+  private async queueChangedTrainingSessions(ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    try {
+      const wanted = new Set(ids);
+      for (const session of await this.localStore.getTrainingSessions()) {
+        if (wanted.has(session.id)) await this.queueSync('trainingSession', session.id, 'update', session);
+      }
+    } catch (error) {
+      logger.warn('[SyncedDataStore] Could not queue training sessions after a delete', { error });
+    }
   }
 
   async upsertPlayer(player: Player): Promise<Player> {
@@ -903,6 +940,7 @@ export class SyncedDataStore implements DataStore {
     const affectedGameIds = Object.entries(gamesBefore)
       .filter(([, game]) => game.gamePersonnel?.includes(id))
       .map(([gameId]) => gameId);
+    const affectedSessionIds = await this.trainingSessionIdsMentioning(id, 'personnel');
 
     const deleted = await this.localStore.removePersonnelMember(id);
     if (deleted) {
@@ -920,6 +958,8 @@ export class SyncedDataStore implements DataStore {
           logger.warn(`[SyncedDataStore] Failed to queue game ${gameId} after personnel removal:`, error);
         }
       }
+      // ...and out of training sessions' coaches (session and station level).
+      await this.queueChangedTrainingSessions(affectedSessionIds);
     }
     return deleted;
   }
@@ -1217,6 +1257,8 @@ export class SyncedDataStore implements DataStore {
       playtimePlanLinks: 0,
       playtimeGameSubs: 0,
       gameThemes: 0,
+      drills: 0,
+      trainingSessions: 0,
       failures: {
         players: [] as string[],
         teams: [] as string[],
@@ -1232,6 +1274,8 @@ export class SyncedDataStore implements DataStore {
         playtimePlanLinks: [] as string[],
         playtimeGameSubs: [] as string[],
         gameThemes: [] as string[],
+        drills: [] as string[],
+        trainingSessions: [] as string[],
       },
     };
 
@@ -1673,6 +1717,33 @@ export class SyncedDataStore implements DataStore {
         }
       }
 
+      // 10c. Training planner (071): self-contained records (team / player ids are not
+      // FKs). Only accounts with the training flag have any, so others make no request.
+      const allDrills = await this.localStore.getDrills();
+      for (const drill of allDrills) {
+        try {
+          await retryWithBackoff(() => remoteStore.saveDrill(drill), { operationName: `saveDrill(${drill.id})` });
+          summary.drills = (summary.drills ?? 0) + 1;
+        } catch (error) {
+          summary.failures.drills?.push(drill.id);
+          logger.error(`[SyncedDataStore] Failed drill ${drill.id} after retries:`, getSafeErrorMessage(error));
+        }
+      }
+      const allSessions = await this.localStore.getTrainingSessions();
+      for (const session of allSessions) {
+        try {
+          await retryWithBackoff(
+            () => remoteStore.saveTrainingSession(session),
+            { operationName: `saveTrainingSession(${session.id})` }
+          );
+          summary.trainingSessions = (summary.trainingSessions ?? 0) + 1;
+        } catch (error) {
+          summary.failures.trainingSessions?.push(session.id);
+          logger.error(`[SyncedDataStore] Failed training session ${session.id} after retries:`,
+            getSafeErrorMessage(error));
+        }
+      }
+
       // 11. Player adjustments
       // Assumption: Typically 0-20 adjustments per import (0-2 per player, ~10 players).
       // Sequential processing is acceptable at this scale. If imports regularly
@@ -1731,6 +1802,8 @@ export class SyncedDataStore implements DataStore {
       for (const gameId of f.gameThemes ?? []) {
         if (allGameThemes[gameId]) requeue.push(['gameThemes', gameId, allGameThemes[gameId]]);
       }
+      byId(allDrills, f.drills ?? [], 'drill');
+      byId(allSessions, f.trainingSessions ?? [], 'trainingSession');
       for (const [type, id, data] of requeue) {
         // queueSync never throws; a change it cannot queue is kept as a missed op (3.9).
         await this.queueSync(type, id, 'update', data);
