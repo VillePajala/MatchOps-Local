@@ -69,12 +69,19 @@ describe('migration 070 club layer foundation', () => {
     expect(sql).toContain(`REVOKE EXECUTE ON FUNCTION public.${fn}(uuid) FROM PUBLIC, anon;`);
   });
 
-  /** @critical plan 3.7: a club that left gives nobody access. */
-  it('every access helper requires a pilot/active club', () => {
-    for (const fn of ['club_is_admin', 'club_team_has_access', 'club_team_is_admin']) {
-      const body = sql.match(new RegExp(`FUNCTION public\\.${fn}\\(.*?\\$\\$(.*?)\\$\\$;`))?.[1] ?? '';
-      expect(body).toContain("c.status IN ('pilot', 'active')");
+  /**
+   * @critical plan 3.7 + owner decision 2026-12-04: a club that left gives
+   * nobody access; a suspended club stays readable to its club users only.
+   */
+  it('coach access requires a pilot/active club; club-user reads also allow a suspended one', () => {
+    const bodyOf = (fn: string) => sql.match(new RegExp(`FUNCTION public\\.${fn}\\(.*?\\$\\$(.*?)\\$\\$;`))?.[1] ?? '';
+    expect(bodyOf('club_team_has_access')).toContain("c.status IN ('pilot', 'active')");
+    expect(bodyOf('club_has_access')).toContain("c.status IN ('pilot', 'active')");
+    for (const fn of ['club_is_admin', 'club_team_is_admin']) {
+      expect(bodyOf(fn)).toContain("c.status IN ('pilot', 'active', 'suspended')");
     }
+    // 'left' never gives access.
+    expect(sql).not.toMatch(/c\.status IN \([^)]*'left'/);
   });
 
   it('a coach reads only their own access rows; a club user reads their club\'s', () => {

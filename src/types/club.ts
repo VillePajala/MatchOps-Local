@@ -13,6 +13,11 @@
  * Cloud-only and behind the `club_layer` account flag (src/club/feature.ts).
  */
 
+/**
+ * pilot / active: normal. suspended: visible to the club's club users only,
+ * read-only with a "club paused" notice (isClubPaused); coaches see nothing.
+ * left: visible to nobody (RLS), so the app never receives it.
+ */
 export type ClubStatus = 'pilot' | 'active' | 'suspended' | 'left';
 
 /** The club's look in the app (plan 7.7). Every field optional. */

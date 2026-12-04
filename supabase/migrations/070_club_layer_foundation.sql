@@ -31,9 +31,15 @@
 -- - Nothing is writable by clients yet: rows are created by the operator
 --   (service role / SQL). The write RPCs (accept invite, approve request,
 --   remove, leave, enable team) come with the flows that need them.
--- - Only clubs with status 'pilot' or 'active' give anyone access. A
---   'suspended' or 'left' club is invisible to its club users and coaches
---   (plan 3.7: "all coaches' access to the club's data ends immediately").
+-- - Club status (owner decision 2026-12-04):
+--   - 'pilot' / 'active': club users and coaches read as above.
+--   - 'suspended': the club stays visible to its club users READ-ONLY (the app
+--     shows a "club paused" notice); its coaches see nothing of it. Clients
+--     cannot write any of these tables anyway; the later club-user write RPCs
+--     must require a 'pilot'/'active' club (club_is_admin answers true for a
+--     suspended club too - it is a READ check).
+--   - 'left': invisible to everyone (plan 3.7: "all coaches' access to the
+--     club's data ends immediately").
 -- - The RLS checks go through SECURITY DEFINER helpers (club_is_admin,
 --   club_has_access, club_team_is_admin, club_team_has_access) that only ever
 --   answer for the CALLER (auth.uid()), never for a user id passed in. They
@@ -81,7 +87,7 @@ CREATE TABLE IF NOT EXISTS public.clubs (
 );
 
 COMMENT ON TABLE public.clubs IS
-  'Club layer (070): one row per club. Written by the operator (service role). Readable by the club''s club users and by coaches with access to any of its teams, while the club is pilot/active.';
+  'Club layer (070): one row per club. Written by the operator (service role). Readable by the club''s club users (pilot/active/suspended; suspended = read-only) and by coaches with access to any of its teams (pilot/active only).';
 COMMENT ON COLUMN public.clubs.taso_club_id IS
   'Taso club_id once known; the Taso key is validated against it (plan 3.1). NULL = no Taso link (the club layer also runs without Taso, Q6).';
 COMMENT ON COLUMN public.clubs.theme IS
@@ -160,7 +166,9 @@ CREATE INDEX IF NOT EXISTS idx_teams_club_team
 -- without RLS recursion). search_path is empty: every name is qualified.
 -- ----------------------------------------------------------------------------
 
--- Is the caller a club user of this (pilot/active) club?
+-- Is the caller a club user of this club (pilot/active, or suspended: a
+-- suspended club stays readable to its club users)? A READ check: write RPCs
+-- must also require status IN ('pilot', 'active').
 CREATE OR REPLACE FUNCTION public.club_is_admin(p_club_id uuid)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER
@@ -173,7 +181,7 @@ AS $$
     WHERE m.club_id = p_club_id
       AND m.user_id = (SELECT auth.uid())
       AND m.role = 'club_admin'
-      AND c.status IN ('pilot', 'active')
+      AND c.status IN ('pilot', 'active', 'suspended')
   );
 $$;
 
@@ -194,7 +202,8 @@ AS $$
   );
 $$;
 
--- Is the caller a club user of the club this team belongs to?
+-- Is the caller a club user of the club this team belongs to (pilot/active/
+-- suspended; same READ semantics as club_is_admin)?
 CREATE OR REPLACE FUNCTION public.club_team_is_admin(p_club_team_id uuid)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER
@@ -208,11 +217,12 @@ AS $$
     WHERE t.id = p_club_team_id
       AND m.user_id = (SELECT auth.uid())
       AND m.role = 'club_admin'
-      AND c.status IN ('pilot', 'active')
+      AND c.status IN ('pilot', 'active', 'suspended')
   );
 $$;
 
--- Does the caller see this club at all (club user, or coach of any of its teams)?
+-- Does the caller see this club at all (club user incl. suspended, or coach of
+-- any of its teams while pilot/active)?
 CREATE OR REPLACE FUNCTION public.club_has_access(p_club_id uuid)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER

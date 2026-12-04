@@ -22,8 +22,9 @@
 #      (team 2), coach C (both), club user, outsider each read exactly their rows by
 #      direct PostgREST query; another club stays invisible; nothing is writable by
 #      clients; teams.club_team_id can be set only to an own team and never cleared by
-#      a client; a removed coach and a club that left give 0 rows; clear_all_user_data
-#      keeps team access.
+#      a client; a removed coach and a club that left give 0 rows; a suspended club
+#      stays readable (read-only) to its club user and hidden from its coaches;
+#      clear_all_user_data keeps team access.
 # Test users are deleted at the end (Management API, the Supabase CLI's token).
 #
 # STAGING ONLY: the target is fixed to the staging project (no override). Usage:
@@ -290,6 +291,13 @@ else
 
   sql "delete from public.team_access where club_team_id='$T2' and user_id='$UID_CB'" >/dev/null
   expect "a removed coach gets 0 rows" "$(rest GET "club_teams?select=id" "$JWT_CB" | cut -d' ' -f2-)$(rest GET "clubs?select=id" "$JWT_CB" | cut -d' ' -f2-)" "[][]"
+  sql "update public.clubs set status='suspended' where id='$CLUB'" >/dev/null
+  expect "a suspended club is hidden from its coach" "$(for t in clubs club_teams team_access club_members; do rest GET "$t?select=*" "$JWT_CC" | cut -d' ' -f2-; done | tr -d '\n')" "[][][][]"
+  expect "a suspended club stays readable to its club user" "$(rest GET "clubs?select=id,status" "$JWT_AD" | cut -d' ' -f2- | jq -r 'map("\(.id)/\(.status)") | join(",")')" "$CLUB/suspended"
+  expect "club user still reads the suspended club's teams, access rows and club users" "$(ids_of "club_teams?select=id" "$JWT_AD")/$(rest GET "team_access?select=user_id" "$JWT_AD" | cut -d' ' -f2- | jq -r 'length')/$(rest GET "club_members?select=user_id" "$JWT_AD" | cut -d' ' -f2- | jq -r 'length')" "$(sorted "$T1" "$T2")/3/1"
+  rest PATCH "clubs?id=eq.$CLUB" "$JWT_AD" '{"status":"active"}' >/dev/null
+  rest PATCH "club_teams?id=eq.$T1" "$JWT_AD" '{"enabled":false}' >/dev/null
+  expect "a suspended club stays read-only for its club user" "$(sql "select (select status from public.clubs where id='$CLUB') || '/' || (select enabled from public.club_teams where id='$T1') as r" | jq -r '.[0].r')" "suspended/true"
   sql "update public.clubs set status='left' where id='$CLUB'" >/dev/null
   expect "a club that left is invisible to its coach and club user" "$(for j in "$JWT_CC" "$JWT_AD"; do for t in clubs club_teams team_access club_members; do rest GET "$t?select=*" "$j" | cut -d' ' -f2-; done; done | tr -d '\n')" "[][][][][][][][]"
 fi

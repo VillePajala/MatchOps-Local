@@ -1,7 +1,7 @@
 import type { DataStore } from '@/interfaces/DataStore';
 import { hasCachedAccountFeature } from '@/hooks/useAccountFeatures';
 import { CLUB_LAYER_FEATURE } from '@/club/feature';
-import { emptyClubAccess, type ClubAccess } from '@/types/club';
+import { emptyClubAccess, type Club, type ClubAccess } from '@/types/club';
 
 /**
  * The one entry point to the club layer's data (migration 070), behind the
@@ -31,4 +31,13 @@ export function isClubAdminOf(access: ClubAccess, userId: string, clubId: string
 /** The club teams this account coaches (its own team_access rows). */
 export function coachedClubTeamIds(access: ClubAccess, userId: string): string[] {
   return access.teamAccess.filter((a) => a.userId === userId).map((a) => a.clubTeamId);
+}
+
+/**
+ * A suspended club is still returned to its club users (never to its coaches;
+ * migration 070), READ-ONLY: the app shows a "club paused" notice and offers
+ * no club-user actions for it (owner decision 2026-12-04).
+ */
+export function isClubPaused(club: Pick<Club, 'status'>): boolean {
+  return club.status === 'suspended';
 }

@@ -1,7 +1,7 @@
 import { __resetAccountFeaturesForTests } from '@/hooks/useAccountFeatures';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
 import { CLUB_LAYER_FEATURE } from '../feature';
-import { coachedClubTeamIds, isClubAdminOf, loadClubAccess } from '../clubAccess';
+import { coachedClubTeamIds, isClubAdminOf, isClubPaused, loadClubAccess } from '../clubAccess';
 import type { ClubAccess } from '@/types/club';
 
 jest.mock('@/contexts/AuthProvider', () => ({ useAuth: jest.fn() }));
@@ -84,5 +84,12 @@ describe('club access helpers', () => {
   it('coachedClubTeamIds lists only the account\'s own access rows', () => {
     expect(coachedClubTeamIds(access, USER)).toEqual(['ct_1']);
     expect(coachedClubTeamIds(access, 'admin_1')).toEqual([]);
+  });
+
+  /** Owner decision 2026-12-04: a suspended club is read-only with a "club paused" notice. */
+  it('isClubPaused is true only for a suspended club', () => {
+    expect(isClubPaused({ status: 'suspended' })).toBe(true);
+    expect(isClubPaused({ status: 'pilot' })).toBe(false);
+    expect(isClubPaused({ status: 'active' })).toBe(false);
   });
 });
