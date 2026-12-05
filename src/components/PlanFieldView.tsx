@@ -35,9 +35,13 @@ import PlanChainExpanded, { type PlanChainRow } from '@/components/PlanChainExpa
 import { getPositionLabelForFormationPosition } from '@/utils/positionLabels';
 import {
   chainCardLayout,
+  rowCardLayout,
   estimateChainCardWidthPx,
   chainCardFit,
   maxChainRows,
+  FIELD_EDGE_MARGIN_PX,
+  GRID_ENTRIES,
+  roomBelowPx,
   type ChainCardMetrics,
   type ChainFieldItem,
 } from '@/utils/playtimePlanner/chainLayout';
@@ -140,6 +144,11 @@ const CHAIN_METRICS: Omit<ChainCardMetrics, 'fieldWidthPx' | 'fieldHeightPx'> = 
 const FALLBACK_PITCH = { w: 328, h: 437 };
 /** A one-row pill is h-10, centred on its slot point. */
 const PILL_HALF_HEIGHT_PX = 20;
+/**
+ * A 2x2 grid card: two h-10 rows inside the 2px border. Its first row is
+ * centred on the slot point like a one-row pill; the second hangs below.
+ */
+const GRID_HEIGHT_PX = 2 * 40 + 4;
 /** A plain disc is w-11 h-11, centred on its slot point. */
 const DISC_PX = 44;
 /** A capped card never gets narrower than this; names truncate inside it. */
@@ -515,11 +524,13 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
     // Cover the compact card exactly: a one-row pill is centred on its slot
     // point; a stacked card hangs from it (CHAIN_METRICS.anchorAbovePx above).
     const pointY = slot.relY * pitchSize.h;
-    const { stacked, shownSubs } = slotCards[index];
+    const { stacked, grid, shownSubs } = slotCards[index];
     const cardTop = pointY - (stacked ? CHAIN_METRICS.anchorAbovePx : PILL_HALF_HEIGHT_PX);
     const cardBottom = stacked
       ? cardTop + (2 + shownSubs.length) * CHAIN_METRICS.rowPx + CHAIN_METRICS.chromePx
-      : pointY + PILL_HALF_HEIGHT_PX;
+      : grid
+        ? cardTop + GRID_HEIGHT_PX
+        : pointY + PILL_HALF_HEIGHT_PX;
     return (
       <PlanChainExpanded
         positionLabel={formationPositionLabel(index)}
@@ -606,42 +617,108 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
 
   // Each position's card form, worked out for all slots first: a card's width
   // lane depends on the marks beside it (chainLayout.chainCardFit).
-  const slotCards = slots.map((slot, i) => {
+  //
+  // Pass 1: the column decision and every mark's VERTICAL extent. Another
+  // card's lane in chainCardFit depends only on these extents (never on
+  // widths), so they are all known before any row is sized.
+  const cardBase = slots.map((slot, i) => {
     const slotSubs = subsBySlot.get(slot.slotId) ?? [];
     const hasSubs = slotSubs.length > 0;
-    // Long chains (and any chain without room below it) go COMPACT: the
-    // starter, ONE incoming stint and a "+N" badge that opens the whole
-    // chain in a sheet - a card never grows over the position below it.
-    const layout = chainCardLayout(slotSubs.length, maxChainRows(slots, i, chainMetrics));
-    const stacked = hasSubs && !layout.compact && slotSubs.length > 1;
-    // The one stint a compact card shows: the selected one when it lives
-    // behind the badge (so a selection picked in the sheet stays visible),
-    // else the next change.
-    const shownSubs = layout.compact
-      ? [slotSubs.find((sub) => selection?.type === 'sub' && selection.subId === sub.id) ?? slotSubs[0]]
-      : slotSubs;
+    // A short chain with room below runs in a column down the pitch.
+    const columnLayout = chainCardLayout(slotSubs.length, maxChainRows(slots, i, chainMetrics));
+    const stacked = hasSubs && !columnLayout.compact && slotSubs.length > 1;
     const starterId = playerBySlot.get(slot.slotId) ?? null;
-    const item: ChainFieldItem = hasSubs
+    const starterName = starterId ? shortName(nameById.get(starterId) ?? '') : '+';
+    return { slot, slotSubs, hasSubs, columnLayout, stacked, starterName };
+  });
+  const extentItems: ChainFieldItem[] = cardBase.map(({ slot, hasSubs, stacked, slotSubs }) =>
+    hasSubs
       ? {
           relX: slot.relX,
           relY: slot.relY,
           abovePx: stacked ? CHAIN_METRICS.anchorAbovePx : PILL_HALF_HEIGHT_PX,
           belowPx: stacked
-            ? (1 + shownSubs.length) * CHAIN_METRICS.rowPx + CHAIN_METRICS.chromePx - CHAIN_METRICS.anchorAbovePx
+            ? (1 + slotSubs.length) * CHAIN_METRICS.rowPx + CHAIN_METRICS.chromePx - CHAIN_METRICS.anchorAbovePx
             : PILL_HALF_HEIGHT_PX,
-          naturalWidthPx: estimateChainCardWidthPx({
-            starter: starterId ? shortName(nameById.get(starterId) ?? '') : '+',
-            subs: shownSubs.map((sub) => ({
-              minute: Math.round(sub.timeSeconds / 60),
-              name: shortName(sub.inPlayerId ? nameById.get(sub.inPlayerId) ?? sub.inPlayerId : '?'),
-            })),
-            more: layout.compact,
-            stacked,
-          }),
         }
-      : { relX: slot.relX, relY: slot.relY, abovePx: DISC_PX / 2, belowPx: DISC_PX / 2, fixedWidthPx: DISC_PX };
-    return { slotSubs, hasSubs, layout, stacked, shownSubs, item };
+      : { relX: slot.relX, relY: slot.relY, abovePx: DISC_PX / 2, belowPx: DISC_PX / 2, fixedWidthPx: DISC_PX },
+  );
+  const subCardEntry = (sub: PlanSub) => ({
+    minute: Math.round(sub.timeSeconds / 60),
+    name: shortName(sub.inPlayerId ? nameById.get(sub.inPlayerId) ?? sub.inPlayerId : '?'),
   });
+
+  // Pass 2: a chain that cannot run in a column becomes ONE ROW showing as many
+  // changes as fit its lane (chainLayout.rowCardLayout); only the rest go
+  // behind "+N" - the planner is for seeing every change at a glance. Four
+  // players (starter + three changes) form a 2x2 grid when there is room below.
+  const decideCard = (i: number, extents: readonly ChainFieldItem[]) => {
+    const { slot, slotSubs, hasSubs, columnLayout, stacked, starterName } = cardBase[i];
+    // The `count` stints a card shows: the earliest ones, except that a
+    // selected stint behind the badge takes the last shown place (a selection
+    // picked in the sheet stays visible). Time order is kept.
+    const pickShown = (count: number): PlanSub[] => {
+      const earliest = slotSubs.slice(0, count);
+      const selected = slotSubs.find((sub) => selection?.type === 'sub' && selection.subId === sub.id);
+      if (!selected || earliest.includes(selected) || count < 1) return earliest;
+      return [...earliest.slice(0, count - 1), selected];
+    };
+    const widthOf = (shown: PlanSub[], grid: boolean) =>
+      estimateChainCardWidthPx({
+        starter: starterName,
+        subs: shown.map(subCardEntry),
+        more: shown.length < slotSubs.length,
+        stacked: false,
+        grid,
+      });
+    const gridExtent = { abovePx: PILL_HALF_HEIGHT_PX, belowPx: GRID_HEIGHT_PX - PILL_HALF_HEIGHT_PX };
+    // Fits its lane beside the marks at its height and inside the side lines.
+    const fitsLane = (width: number, extent: Pick<ChainFieldItem, 'abovePx' | 'belowPx'>) => {
+      const items = extents.map((item, j) => (j === i ? { ...item, ...extent, naturalWidthPx: width } : item));
+      const lane = Math.min(
+        chainCardFit(items, i, chainMetrics).maxWidthPx,
+        chainMetrics.fieldWidthPx - 2 * FIELD_EDGE_MARGIN_PX,
+      );
+      return width <= lane;
+    };
+    // The grid's second row hangs below the slot: it must stay clear of the
+    // mark below it in the same column (or inside the field's bottom edge).
+    const gridFitsBelow = () => {
+      const room = roomBelowPx(slots, i, chainMetrics);
+      const keepClear = room.hasNeighbour ? chainMetrics.neighbourAbovePx + chainMetrics.gapPx : 0;
+      return gridExtent.belowPx + keepClear <= room.px;
+    };
+    const layout =
+      hasSubs && columnLayout.compact
+        ? rowCardLayout(
+            slotSubs.length,
+            (count) => fitsLane(widthOf(pickShown(count), false), extentItems[i]),
+            undefined,
+            () => gridFitsBelow() && fitsLane(widthOf(pickShown(GRID_ENTRIES), true), gridExtent),
+          )
+        : columnLayout;
+    const grid = hasSubs && !stacked && layout.columns === 2;
+    const shownSubs = layout.compact ? pickShown(layout.shownEntries) : slotSubs;
+    const item: ChainFieldItem = hasSubs
+      ? {
+          // Its own extent: a column or row from pass 1, else the grid's.
+          ...extentItems[i],
+          ...(grid ? gridExtent : {}),
+          naturalWidthPx: stacked
+            ? estimateChainCardWidthPx({ starter: starterName, subs: shownSubs.map(subCardEntry), more: false, stacked: true })
+            : widthOf(shownSubs, grid),
+        }
+      : extentItems[i];
+    return { slot, slotSubs, hasSubs, layout, stacked, grid, shownSubs, item };
+  };
+  // A grid is taller than a row, so it can narrow the lanes of marks beside its
+  // second row: decide every card once, then once more against the real
+  // extents (both sweeps use the same symmetric lanes, so this settles).
+  const firstSweep = cardBase.map((_, i) => decideCard(i, extentItems));
+  const settledExtents = firstSweep.map((c, i) =>
+    c.grid ? { ...extentItems[i], abovePx: c.item.abovePx, belowPx: c.item.belowPx } : extentItems[i],
+  );
+  const slotCards = cardBase.map((_, i) => decideCard(i, settledExtents));
   const cardItems = slotCards.map((c) => c.item);
   const cardFits = slotCards.map((c, i) => (c.hasSubs ? chainCardFit(cardItems, i, chainMetrics) : null));
 
@@ -668,7 +745,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
           // The pill renders whenever subs are scheduled - even with the starter
           // cleared (the engine still grants the incoming player minutes, so the
           // field must not pretend the slot is plain empty).
-          const { slotSubs, hasSubs, layout, stacked, shownSubs } = slotCards[i];
+          const { slotSubs, hasSubs, layout, stacked, grid, shownSubs } = slotCards[i];
           // Another position's chain is expanded: this one steps back.
           const chainOpenElsewhere = expandedSlotId !== null && expandedSlotId !== slot.slotId;
           // Kept in its lane beside the cards at the same height (chainLayout):
@@ -754,7 +831,8 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                 <span
                   className={[
                     'flex overflow-hidden border-2 transition-colors shadow-md shadow-black/40',
-                    stacked ? 'flex-col rounded-2xl' : 'rounded-full h-10',
+                    // 2x2 grid: starter | 1st change / 2nd | 3rd (reading order = time).
+                    stacked ? 'flex-col rounded-2xl' : grid ? 'grid grid-cols-2 rounded-2xl' : 'rounded-full h-10',
                     'border-white/90',
                     conflictRing,
                   ].join(' ')}
@@ -768,7 +846,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                     aria-pressed={slotSelected}
                     className={[
                       'flex min-w-0 items-center justify-center px-2 text-[10px] font-bold text-white whitespace-nowrap',
-                      stacked ? 'py-1' : '',
+                      stacked ? 'py-1' : grid ? 'h-10' : '',
                       segmentFocus,
                       slotSelected ? `${selectionRing} z-10` : '',
                     ].join(' ')}
@@ -782,7 +860,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                   >
                     <span className="truncate">{filled ? shortName(name ?? '') : '+'}</span>
                   </button>
-                  {shownSubs.map((sub) => {
+                  {shownSubs.map((sub, subIndex) => {
                     const inName = sub.inPlayerId ? nameById.get(sub.inPlayerId) ?? sub.inPlayerId : '?';
                     const subSelected = selection?.type === 'sub' && selection.subId === sub.id;
                     return (
@@ -798,7 +876,12 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                         aria-pressed={subSelected}
                         className={[
                           'flex min-w-0 items-center justify-center px-2 text-[10px] font-bold text-white whitespace-nowrap border-white/35 gap-1',
-                          stacked ? 'flex-row py-1 border-t' : 'flex-col border-l',
+                          stacked
+                            ? 'flex-row py-1 border-t'
+                            : grid
+                              ? // cells 1..3 of the grid: top-right, bottom-left, bottom-right
+                                ['flex-col h-10 border-l', 'flex-col h-10 border-t', 'flex-col h-10 border-l border-t'][subIndex]
+                              : 'flex-col border-l',
                           segmentFocus,
                           subSelected ? `${selectionRing} z-10` : '',
                         ].join(' ')}
@@ -816,7 +899,7 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                       </button>
                     );
                   })}
-                  {layout.compact && (
+                  {layout.compact && !grid && (
                     <button
                       type="button"
                       onClick={() => setExpandedSlotId(slot.slotId)}
@@ -872,6 +955,31 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
                     </span>
                   )}
                   {filled ? shortName(name ?? '') : slot.isGoalie ? t('playtimePlanner.gkShort', 'GK') : '+'}
+                </button>
+              )}
+              {hasSubs && layout.compact && grid && (
+                <button
+                  type="button"
+                  onClick={() => setExpandedSlotId(slot.slotId)}
+                  aria-haspopup="dialog"
+                  aria-expanded={expandedSlotId === slot.slotId}
+                  aria-label={t('playtimePlanner.lineup.chainShowAll', {
+                    position: positionLabel,
+                    count: slotSubs.length,
+                    defaultValue_one: '{{position}}: {{count}} change, show all',
+                    defaultValue_other: '{{position}}: {{count}} changes, show all',
+                  })}
+                  data-testid="plan-chain-more"
+                  className={[
+                    // Just outside the grid's right edge, centred on it: never over a
+                    // cell (on the corner it covered the 1st change's minute).
+                    // estimateChainCardWidthPx counts its width.
+                    'absolute left-full top-1/2 -translate-y-1/2 ml-1 z-20 flex items-center justify-center min-w-7 h-7 px-1.5 rounded-full border-2 border-white/90 bg-slate-900',
+                    'text-xs font-extrabold text-amber-200 tabular-nums',
+                    segmentFocus,
+                  ].join(' ')}
+                >
+                  +{layout.hiddenCount}
                 </button>
               )}
               {/* Minutes under the disc - the keeper's ABOVE it, clear of the

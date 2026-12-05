@@ -1,6 +1,9 @@
 import {
   COMPACT_ENTRY_THRESHOLD,
   chainCardLayout,
+  rowCardLayout,
+  ROW_MAX_ENTRIES,
+  GRID_ENTRIES,
   estimateChainCardWidthPx,
   chainCardFit,
   EXPANDED_CHAIN,
@@ -76,6 +79,75 @@ describe('chainCardLayout on the match field (compactAbove: null)', () => {
   it('falls back to compact when neither one nor two columns fit', () => {
     expect(chainCardLayout(4, 3, MATCH)).toEqual({ compact: true, shownEntries: 1, hiddenCount: 3, columns: 1 });
     expect(chainCardLayout(5, 3, { ...MATCH, twoColumnsFit: true }).compact).toBe(true);
+  });
+});
+
+describe('rowCardLayout (one row, as many changes as fit)', () => {
+  it('shows 2 and 3 changes in full when they fit', () => {
+    expect(rowCardLayout(2, () => true)).toEqual({ compact: false, shownEntries: 2, hiddenCount: 0, columns: 1 });
+    expect(rowCardLayout(3, () => true)).toEqual({ compact: false, shownEntries: 3, hiddenCount: 0, columns: 1 });
+  });
+
+  it('shows at most ROW_MAX_ENTRIES changes; the rest go behind "+N"', () => {
+    expect(ROW_MAX_ENTRIES).toBe(3);
+    expect(rowCardLayout(5, () => true)).toEqual({ compact: true, shownEntries: 3, hiddenCount: 2, columns: 1 });
+  });
+
+  it('asks for the widest row first', () => {
+    const asked: number[] = [];
+    const layout = rowCardLayout(4, (shown) => {
+      asked.push(shown);
+      return shown <= 2;
+    });
+    expect(asked).toEqual([3, 2]);
+    expect(layout).toEqual({ compact: true, shownEntries: 2, hiddenCount: 2, columns: 1 });
+  });
+
+  it('falls back to the compact card (one change shown) when no row fits', () => {
+    expect(rowCardLayout(3, () => false)).toEqual({ compact: true, shownEntries: 1, hiddenCount: 2, columns: 1 });
+    expect(rowCardLayout(2, () => false)).toEqual({ compact: true, shownEntries: 1, hiddenCount: 1, columns: 1 });
+  });
+
+  it('puts four players (starter + three changes) in a 2x2 grid when the grid fits', () => {
+    expect(GRID_ENTRIES).toBe(3);
+    const fits = jest.fn(() => true);
+    expect(rowCardLayout(3, fits, undefined, () => true)).toEqual({
+      compact: false,
+      shownEntries: 3,
+      hiddenCount: 0,
+      columns: 2,
+    });
+    // The grid is preferred: the long row is not even tried.
+    expect(fits).not.toHaveBeenCalled();
+    expect(rowCardLayout(5, () => true, undefined, () => true)).toEqual({
+      compact: true,
+      shownEntries: 3,
+      hiddenCount: 2,
+      columns: 2,
+    });
+  });
+
+  it('falls back to one row when the grid does not fit, and never grids two changes', () => {
+    expect(rowCardLayout(3, () => true, undefined, () => false)).toEqual({
+      compact: false,
+      shownEntries: 3,
+      hiddenCount: 0,
+      columns: 1,
+    });
+    const fitsGrid = jest.fn(() => true);
+    expect(rowCardLayout(2, () => true, undefined, fitsGrid)).toEqual({
+      compact: false,
+      shownEntries: 2,
+      hiddenCount: 0,
+      columns: 1,
+    });
+    expect(fitsGrid).not.toHaveBeenCalled();
+  });
+
+  it('never hides a single change', () => {
+    const fits = jest.fn(() => false);
+    expect(rowCardLayout(1, fits)).toEqual({ compact: false, shownEntries: 1, hiddenCount: 0, columns: 1 });
+    expect(fits).not.toHaveBeenCalled();
   });
 });
 
@@ -236,6 +308,20 @@ describe('chainCardFit (side by side)', () => {
 });
 
 describe('estimateChainCardWidthPx', () => {
+  it('sizes a 2x2 grid by its two columns (starter over the 2nd change, 1st over the 3rd)', () => {
+    const subs = [
+      { minute: 2, name: 'Sam' },
+      { minute: 7, name: 'Jo' },
+      { minute: 12, name: 'Maximilian' },
+    ];
+    const grid = estimateChainCardWidthPx({ starter: 'Alex', subs, more: true, stacked: false, grid: true });
+    const row = estimateChainCardWidthPx({ starter: 'Alex', subs, more: true, stacked: false });
+    expect(grid).toBeLessThan(row);
+    // The "+N" badge sits outside the grid's right edge: it adds its own width.
+    const noBadge = estimateChainCardWidthPx({ starter: 'Alex', subs, more: false, stacked: false, grid: true });
+    expect(grid - noBadge).toBe(37);
+  });
+
   it('sums a one-row card and takes the widest row of a stacked one', () => {
     const subs = [{ minute: 8, name: 'Kalle' }];
     const row = estimateChainCardWidthPx({ starter: 'Jussi', subs, more: true, stacked: false });

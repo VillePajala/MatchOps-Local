@@ -8,16 +8,23 @@
  *
  * The rules, shared by every place a chain is drawn:
  *
- *  1. PLANNER (the default): a chain of MORE THAN TWO changes is always
- *     compact: the starter, the next incoming player with their minute, and a
- *     "+N" badge for the rest. The full chain opens in a sheet on demand.
+ *  1. PLANNER (the default): the point is to see ALL changes at a glance. A
+ *     chain of at most two changes with room below runs in a column down the
+ *     pitch. Otherwise it is ONE ROW (starter, then each incoming player with
+ *     their minute) showing as many changes as fit beside it, at most
+ *     ROW_MAX_ENTRIES (see rowCardLayout); only the rest go behind a "+N"
+ *     badge, which opens the full chain on demand. A card that would show
+ *     four players (starter + three changes) is a 2x2 grid instead of a long
+ *     row - when there is room below it for the second row.
  *  2. MATCH FIELD ("Substitutions and minutes" view, `compactAbove: null`):
  *     the field has the room, so the FULL chain is drawn - one column, or two
  *     columns when one column would not fit and the caller says there is room
  *     beside the card. Compact is only the last resort there.
  *  3. Everywhere: a card never grows past the room between its own slot and
- *     the next slot below it. If even a short chain does not fit (a tight
- *     formation), it goes compact.
+ *     the next slot below it, nor past its lane beside the other marks at its
+ *     height. A column that does not fit below becomes a row; a row that does
+ *     not fit beside shows fewer changes, down to the compact card (the
+ *     starter, one change and "+N").
  *
  * Pure: no DOM, no canvas. Callers pass the field size and their own card
  * metrics, so the canvas and the DOM view apply the same rule to their own
@@ -37,7 +44,11 @@ export interface ChainCardLayout {
   shownEntries: number;
   /** Incoming players behind the "+N" badge. 0 when there is no badge. */
   hiddenCount: number;
-  /** Columns the shown entries run in. Always 1 unless `twoColumnsFit`. */
+  /**
+   * Columns the shown entries run in. chainCardLayout: 2 only with
+   * `twoColumnsFit` (a stacked card in two columns). rowCardLayout: 2 = the
+   * 2x2 grid (starter + three changes in two rows of two).
+   */
   columns: 1 | 2;
 }
 
@@ -80,6 +91,43 @@ export function chainCardLayout(
     return { ...full, columns: 2 };
   }
   return compactCard;
+}
+
+/**
+ * The most incoming players a one-row card shows: starter + 3 = 4 players,
+ * the widest a row gets in practice.
+ */
+export const ROW_MAX_ENTRIES = 3;
+
+/** Changes a 2x2 grid card shows: starter + 3 = four players. */
+export const GRID_ENTRIES = 3;
+
+/**
+ * Decide a ONE-ROW chain card's form: as many changes as fit beside it
+ * (widest first, at most `maxEntries`), the rest behind "+N". Four players
+ * (GRID_ENTRIES changes) go in a 2x2 grid when `fitsGrid` says it fits, and
+ * in one row only when it does not.
+ *
+ * @param entryCount planned changes at this position
+ * @param fits       does a row showing the earliest `shown` changes (plus a
+ *                   "+N" badge when some are hidden) fit its lane?
+ * @param fitsGrid   does the 2x2 grid fit (its lane AND the room below)?
+ *                   Omitted = never a grid.
+ */
+export function rowCardLayout(
+  entryCount: number,
+  fits: (shown: number) => boolean,
+  maxEntries = ROW_MAX_ENTRIES,
+  fitsGrid?: () => boolean,
+): ChainCardLayout {
+  // A single change has nothing to hide.
+  if (entryCount <= 1) return { compact: false, shownEntries: entryCount, hiddenCount: 0, columns: 1 };
+  for (let shown = Math.min(entryCount, maxEntries); shown >= 2; shown--) {
+    const card = { compact: shown < entryCount, shownEntries: shown, hiddenCount: entryCount - shown };
+    if (shown === GRID_ENTRIES && fitsGrid?.()) return { ...card, columns: 2 };
+    if (fits(shown)) return { ...card, columns: 1 };
+  }
+  return { compact: true, shownEntries: 1, hiddenCount: entryCount - 1, columns: 1 };
 }
 
 /** A slot's position on the field, 0..1 in both axes (relY grows downward). */
@@ -204,7 +252,7 @@ export interface ChainCardFit {
 }
 
 /** Clear space kept from the field's side lines. */
-const FIELD_EDGE_MARGIN_PX = 4;
+export const FIELD_EDGE_MARGIN_PX = 4;
 
 /**
  * Keep a chain card clear of the marks beside it - those whose vertical extent
@@ -269,17 +317,26 @@ const CARD_TEXT = { namePxPerChar: 6.5, minuteDigitPx: 7.5, minuteChromePx: 14, 
  * every card's cap can be worked out in one pass). Errs slightly wide.
  *
  * @param stacked  rows (starter on top, each change below) instead of one row
+ * @param grid     a 2x2 grid (starter + three changes in two rows of two); its
+ *                 "+N" badge sits just outside its right edge
  */
 export function estimateChainCardWidthPx(card: {
   starter: string;
   subs: readonly { minute: number; name: string }[];
   more: boolean;
   stacked: boolean;
+  grid?: boolean;
 }): number {
   const c = CARD_TEXT;
   const name = (s: string) => s.length * c.namePxPerChar;
   const minute = (m: number) => String(m).length * c.minuteDigitPx + c.minuteChromePx;
   const starter = c.segmentPadPx + name(card.starter);
+  if (card.grid) {
+    const cell = (s?: { minute: number; name: string }) => (s ? c.segmentPadPx + Math.max(minute(s.minute), name(s.name)) : 0);
+    const [a, b, d] = card.subs;
+    const cells = Math.max(starter, cell(b)) + 1 + Math.max(cell(a), cell(d)) + c.borderPx;
+    return cells + (card.more ? c.morePx : 0);
+  }
   if (card.stacked) {
     const rows = card.subs.map((s) => c.segmentPadPx + minute(s.minute) + 4 + name(s.name));
     return Math.max(starter, ...rows) + c.borderPx;
