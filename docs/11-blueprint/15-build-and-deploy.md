@@ -478,6 +478,7 @@ jobs:
 **Key patterns**:
 - **Tiered test strategy**: Critical tests run fast on every PR; full suite is opt-in via `[full-test]` commit tag
 - **E2E is opt-in**: Playwright tests only run when `[e2e]` appears in the commit message (expensive, not needed for every PR)
+- **Staging scenario suite (not in CI)**: `npm run e2e:scenarios:staging` runs the multi-user club / training scenarios (`tests/e2e/scenarios/`, config `playwright.staging.config.ts`) against STAGING only - it refuses any other Supabase project or a production URL. It needs the Supabase CLI token (`~/.supabase/access-token` or `SUPABASE_ACCESS_TOKEN`), starts `next dev` on port 3007 (inside the Edge Functions' CORS allowlist) (or uses `E2E_BASE_URL`, a Vercel preview), creates throwaway `e2e-` accounts and clubs and removes them at the end (`npm run e2e:scenarios:cleanup` after an interrupted run). Run it on demand before merging a PR that touches club / training migrations, RPCs, RLS or sync, after `scripts/supabase-staging-smoke.sh` is green. Scenario list and what stays manual: club-layer-plan.md section 13, training-planner-plan.md section 12.
 - **PR failure comments**: Automatically notifies PR author when critical tests fail
 - **Test scripts mapping**: Define `test:critical`, `test:smoke`, `test:performance`, `test:a11y` in `package.json` using Jest path patterns
 

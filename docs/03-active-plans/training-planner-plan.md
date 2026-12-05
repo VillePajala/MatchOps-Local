@@ -366,8 +366,12 @@ backup before training is used for anything real; the rules, actor letters and t
 [`club-layer-plan.md`](./club-layer-plan.md) section 13. Actors here: **A** = coach (training flag
 on), **A2** = A's second device, **N** = a coach without the flag, **O** = another user, **U** = a
 club user (Phase 6). *Covered by*: DB smoke = `scripts/supabase-staging-smoke.sh` section 11; unit =
-`src/training/__tests__/`; E2E = the staging Playwright suite (not built yet); manual = the owner on a
-phone. The tab is **Treenit** in Finnish from PR #1154 (Harjoitukset before it).
+`src/training/__tests__/`; E2E = the staging Playwright suite (`npm run e2e:scenarios:staging`,
+`tests/e2e/scenarios/training.scenario.ts`; built 2026-12-05 for T1-T10, T12's current part runs in
+club C5 / C13; T11 stays manual until part 6 exists. T2b checks that a session deleted on another
+device leaves a device that already had it (hydration's deletion pass, training added in PR #1157);
+the pass keeps a row stamped within 10 s of the launch, so the suite seeds sessions an hour back);
+manual = the owner on a phone. The tab is **Treenit** in Finnish from PR #1154 (Harjoitukset before it).
 
 ### T1. Treenit tab only with the flag
 - **Actors / devices:** A and N, phones (iPhone SE profile too).

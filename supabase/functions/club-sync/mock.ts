@@ -46,6 +46,28 @@ export const MOCK_TOURNAMENT_ID = 'est2026';
 
 const DAY = 86_400_000;
 
+/**
+ * Scenario variants of the mock (club-layer-plan.md section 13, C15), chosen by
+ * the stored key `mock:<club id>:<variant>`; only ever read in mock mode (this
+ * file is only wired in with TASO_MOCK=1):
+ * - `base` (no suffix): the fixtures as above.
+ * - `changed`: the P2015 team (880015) one run later - one new fixture, the
+ *   next fixture moved 18:00 -> 18:30, one fixture `Canceled`, one gone from
+ *   the listing, and one new player in the roster.
+ * - `failing`: every call for the T2014 team (880014) fails (HTTP 500); the
+ *   other teams answer as in `changed`, so a run shows what a failed team
+ *   call must not do (mark its fixtures removed).
+ */
+export type MockVariant = 'base' | 'changed' | 'failing';
+export const MOCK_CHANGED_TEAM = '880015';
+export const MOCK_FAILING_TEAM = '880014';
+
+/** The club id and variant a stored mock key selects; null when it is not a mock key. */
+export function parseMockKey(key: string | null): { clubId: string; variant: MockVariant } | null {
+  const m = /^mock:(\d{1,12})(?::(changed|failing))?$/.exec(key ?? '');
+  return m ? { clubId: m[1], variant: (m[2] as MockVariant | undefined) ?? 'base' } : null;
+}
+
 // ---------------------------------------------------------------------------
 // Noise: the kinds of data the allow-list must never let through
 // ---------------------------------------------------------------------------
@@ -258,10 +280,14 @@ function getClub(clubId: string): Json {
   };
 }
 
-function getTeam(teamId: string, todayMs: number): Json | null {
+function getTeam(teamId: string, todayMs: number, variant: MockVariant = 'base'): Json | null {
   const mockTeam = MOCK_TEAMS[teamId];
   if (!mockTeam) return null;
-  const { name, roster } = mockTeam;
+  const { name } = mockTeam;
+  // `changed` / `failing`: one new player in the changed team's roster.
+  const roster = variant !== 'base' && teamId === MOCK_CHANGED_TEAM
+    ? [...mockTeam.roster, ['Uusi', 'Pelaaja', '23'] as [string, string, string]]
+    : mockTeam.roster;
   const players = roster.map(([first, last, shirt], i) => playerRecord(String(770100 + i + Number(teamId) % 100 * 100), teamId, first, last, shirt, i));
   return {
     team: {
@@ -407,8 +433,9 @@ function matchRow(m: MatchSpec): Json {
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /** One own team's league schedule (ids and days shifted per team). */
-function teamLeagueMatches(todayMs: number, teamId: string): Json[] {
+function teamLeagueMatches(todayMs: number, teamId: string, variant: MockVariant = 'base'): Json[] {
   const day = (n: number) => isoDay(todayMs + n * DAY);
+  const changed = variant !== 'base' && teamId === MOCK_CHANGED_TEAM;
   const team = MOCK_TEAMS[teamId];
   const n = Number(teamId) % 100;
   const shift = n % 3;
@@ -433,7 +460,16 @@ function teamLeagueMatches(todayMs: number, teamId: string): Json[] {
     [38, '12:15:00', 'Fixture', 4, false],
     [52, '17:30:00', 'Reschedule', 0, true],
   ];
+  // `changed`: row 5 (+10 d, 18:00) moves to 18:30, row 8 (+31 d) is
+  // cancelled, row 9 (+38 d) disappears from the listing and a new fixture
+  // (+45 d) is added (its id continues the team's numbering).
+  if (changed) {
+    plan[5] = [plan[5][0], '18:30:00', plan[5][2], plan[5][3], plan[5][4]];
+    plan[8] = [plan[8][0], plan[8][1], 'Canceled', plan[8][3], plan[8][4]];
+    plan.push([45, '19:00:00', 'Fixture', 1, true]);
+  }
   return plan.map(([offset, time, status, oi, home, fs, hts], i) => {
+    if (changed && i === 9) return null;
     const [oppId, oppName, oppVenue] = LEAGUE_TEAMS[oi];
     const opp: [string, string] = [oppId, oppName];
     return matchRow({
@@ -448,12 +484,12 @@ function teamLeagueMatches(todayMs: number, teamId: string): Json[] {
       fs: fs && (home ? fs : [fs[1], fs[0]]),
       hts: hts && (home ? hts : [hts[1], hts[0]]),
     });
-  });
+  }).filter((r): r is Json => r !== null);
 }
 
-function leagueMatches(todayMs: number): Json[] {
+function leagueMatches(todayMs: number, variant: MockVariant = 'base'): Json[] {
   const day = (n: number) => isoDay(todayMs + n * DAY);
-  const rows = Object.keys(MOCK_TEAMS).flatMap((id) => teamLeagueMatches(todayMs, id));
+  const rows = Object.keys(MOCK_TEAMS).flatMap((id) => teamLeagueMatches(todayMs, id, variant));
   const base = {
     competition: [MOCK_LEAGUE_ID, 'Esimerkkiliiga 2026'] as [string, string],
     category: ['T10E', 'T10 Esimerkkialue'] as [string, string],
@@ -588,6 +624,7 @@ const ok = (body: unknown, method: string, params: Record<string, string>) => ({
   json: async () => ({ call: { method, parameters: params, status: 'ok', mock: true }, ...(body as Json) }),
 });
 const notFound = { ok: false, status: 404, json: async () => ({ error: 'not found' }) };
+const serverError = { ok: false, status: 500, json: async () => ({ error: 'internal error' }) };
 
 /**
  * A fetch that answers Taso REST URLs from the fixtures above. It parses the
@@ -598,7 +635,8 @@ const notFound = { ok: false, status: 404, json: async () => ({ error: 'not foun
  * `mock:<digits>` makes getClub answer that club id instead of MOCK_CLUB_ID:
  * the staging smoke test uses it to run the key validation (right club /
  * wrong club) on its own throwaway clubs, whose Taso club ids must differ from
- * the seeded club's (clubs.taso_club_id is unique).
+ * the seeded club's (clubs.taso_club_id is unique). A `:changed` or
+ * `:failing` suffix selects a scenario variant (MockVariant).
  */
 export function createMockTasoFetch(now: () => number): MockFetch {
   return async (input: string) => {
@@ -608,25 +646,30 @@ export function createMockTasoFetch(now: () => number): MockFetch {
     url.searchParams.forEach((v, k) => {
       if (k !== 'api_key') params[k] = v;
     });
-    const keyClub = /^mock:(\d{1,12})$/.exec(url.searchParams.get('api_key') ?? '')?.[1];
+    const mockKey = parseMockKey(url.searchParams.get('api_key'));
+    const keyClub = mockKey?.clubId;
+    const variant = mockKey?.variant ?? 'base';
     const todayMs = Date.parse(`${isoDay(now())}T00:00:00Z`);
+    if (variant === 'failing' && (params.team_id === MOCK_FAILING_TEAM || params.team === MOCK_FAILING_TEAM)) {
+      return serverError;
+    }
     switch (method) {
       case 'getClub':
         return ok(getClub(keyClub ?? MOCK_CLUB_ID), method, params);
       case 'getTeam': {
-        const team = getTeam(params.team_id ?? '', todayMs);
+        const team = getTeam(params.team_id ?? '', todayMs, variant);
         return team ? ok(team, method, params) : notFound;
       }
       case 'getMatches': {
         let rows: Json[] = [];
         if (params.team) {
-          rows = leagueMatches(todayMs).filter((m) => m.team_A_id === params.team || m.team_B_id === params.team);
+          rows = leagueMatches(todayMs, variant).filter((m) => m.team_A_id === params.team || m.team_B_id === params.team);
           if (params.start_date) rows = rows.filter((m) => String(m.date) >= params.start_date);
           if (params.end_date) rows = rows.filter((m) => String(m.date) <= params.end_date);
         } else if (params.competition_id === MOCK_TOURNAMENT_ID && (params.category_id === 'T10T' || params.category_id === 'P11T')) {
           rows = tournamentMatches(todayMs, params.category_id);
         } else if (params.competition_id === MOCK_LEAGUE_ID) {
-          rows = leagueMatches(todayMs);
+          rows = leagueMatches(todayMs, variant);
         }
         return ok({ matches: rows }, method, params);
       }

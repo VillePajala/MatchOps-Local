@@ -12,6 +12,7 @@ import { useDataStore } from '@/hooks/useDataStore';
 import { useSyncStatus } from '@/hooks/useSyncStatus';
 import { queryKeys } from '@/config/queryKeys';
 import { useClubAccess } from '@/club/useClubAccess';
+import { exportFullBackup } from '@/utils/fullBackup';
 import { isClubPaused } from '@/club/clubAccess';
 import {
   applyLinkLocally,
@@ -137,6 +138,20 @@ const ClubLinkTeamView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { getStore, userId: storeUser } = useDataStore();
   const queryClient = useQueryClient();
   const { pendingCount } = useSyncStatus();
+  // "Lataa kopio" (club-layer-plan.md section 13, requirement 3): an optional
+  // copy of the coach's data on the device before the one-way move, in the
+  // full-backup format (imports into any account). The server keeps its own
+  // pre-move snapshot either way (migration 078).
+  const [copyState, setCopyState] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle');
+  const downloadCopy = async () => {
+    setCopyState('busy');
+    try {
+      await exportFullBackup(undefined, storeUser ?? userId ?? undefined, 'download');
+      setCopyState('done');
+    } catch {
+      setCopyState('failed');
+    }
+  };
 
   const coached: Coached[] = useMemo(() => {
     if (!userId || !access) return [];
@@ -664,6 +679,26 @@ const ClubLinkTeamView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 <p className="px-1 text-[13px] leading-snug text-ink-3">
                   {t('clubLink.statsNote', 'Statistics stay the same: nothing in the games changes, they now belong to the club team.')}
                 </p>
+                <div className={`${CARD} flex flex-col gap-2 px-4 py-3.5`} data-testid="club-link-copy">
+                  <p className="text-[14px] leading-snug text-ink-2">
+                    {t('clubLink.copyNote', 'Before the move you can save a copy of your data on this device. A copy is also kept on the server for 90 days in case the move was a mistake.')}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={downloadCopy}
+                    disabled={copyState === 'busy'}
+                    className={`s1-ghost h-11 self-start rounded-full px-4 text-[14px] font-semibold disabled:opacity-50 ${FOCUS}`}
+                    data-testid="club-link-download-copy"
+                  >
+                    {copyState === 'busy' ? t('clubLink.copyBusy', 'Saving…') : t('clubLink.copyButton', 'Download a copy')}
+                  </button>
+                  {copyState === 'done' && (
+                    <p role="status" className="text-[13px] text-ink-3" data-testid="club-link-copy-done">{t('clubLink.copyDone', 'Copy saved.')}</p>
+                  )}
+                  {copyState === 'failed' && (
+                    <p role="alert" className="text-[13px] text-red-300" data-testid="club-link-copy-failed">{t('clubLink.copyFailed', 'The copy could not be saved. You can still continue.')}</p>
+                  )}
+                </div>
                 {summary.counts.teamLinked && summary.counts.toMove === 0 && (
                   <p className="px-1 text-[14px] text-ink-2" role="status">{t('clubLink.nothingMore', 'Everything here has already moved.')}</p>
                 )}

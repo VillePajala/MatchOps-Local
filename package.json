@@ -35,6 +35,8 @@
     "e2e:headed": "playwright test --headed",
     "e2e:install": "playwright install --with-deps",
     "e2e:report": "playwright show-report",
+    "e2e:scenarios:staging": "playwright test -c playwright.staging.config.ts",
+    "e2e:scenarios:cleanup": "bash scripts/e2e-scenarios-staging-cleanup.sh",
     "predev": "node scripts/copy-pdf-worker.mjs"
   },
   "dependencies": {

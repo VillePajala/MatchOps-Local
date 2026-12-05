@@ -4,6 +4,12 @@
     {
       "date": "2026-12-05",
       "internal": true,
+      "en": ["Groundwork for club features and automated tests; nothing changes in the app."],
+      "fi": ["Pohjatyötä seuraominaisuuksiin ja automaattisiin testeihin; sovelluksessa ei muutu mitään."]
+    },
+    {
+      "date": "2026-12-05",
+      "internal": true,
       "en": ["Groundwork for training planning (backups and data transfers include training data); nothing changes in the app."],
       "fi": ["Pohjatyötä harjoitusten suunnitteluun (varmuuskopiot ja tiedonsiirrot sisältävät harjoitustiedot); sovelluksessa ei muutu mitään."]
     },

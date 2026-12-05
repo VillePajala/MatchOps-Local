@@ -64,6 +64,11 @@
 #      deleting the account keeps them with the team (readable by the club user only);
 #      a second coach links into the same club team: Taso or name + number joins an
 #      existing player (one club_player_ref), same match stays the coach's own (conflict).
+#  16. pre-move snapshot (078; skipped until applied): a real link writes one snapshot of
+#      exactly the rows it re-owns (counts = the confirmed summary), a dry run and a rerun
+#      write none; no client (coach, club user, outsider, anon) reads or writes it; support
+#      restores the move (rows personal again); the 90-day job deletes a back-dated
+#      snapshot; deleting the account deletes the coach's snapshots.
 # Test users are deleted at the end (Management API, the Supabase CLI's token).
 #
 # STAGING ONLY: the target is fixed to the staging project (no override). Usage:
@@ -756,6 +761,66 @@ else
   expect "an outsider reads none" "$(rest GET "club_team_kept_rows?select=id" "$JWT_B" | cut -d' ' -f2-)" "[]"
   code=$(rest POST club_team_kept_rows "$JWT_LA" "{\"club_team_id\":\"$L1\",\"source_table\":\"games\",\"row_id\":\"x\",\"data\":{}}" | cut -d' ' -f1)
   case "$code" in 401|403) ok "club_team_kept_rows not writable by clients ($code)";; *) bad "club_team_kept_rows not writable by clients" "$code";; esac
+fi
+
+echo "16. pre-move snapshot (078)"
+if [ "$(sql "select to_regclass('public.club_move_snapshots') is not null as t" | jq -r '.[0].t')" != "true" ]; then
+  echo "  skip migration 078 is not applied to staging"
+else
+  read -r JWT_SU UID_SU <<<"$(signup)"; [ "$UID_SU" != "null" ] && USERS+=("$UID_SU")   # club user
+  read -r JWT_SK UID_SK <<<"$(signup)"; [ "$UID_SK" != "null" ] && USERS+=("$UID_SK")   # coach
+  SNC=$(sql "insert into public.clubs (name, status) values ('$SMOKE_CLUB-snap', 'active') returning id" | jq -r '.[0].id')
+  SN1=$(sql "insert into public.club_teams (club_id, name, enabled) values ('$SNC', 'S1', true) returning id" | jq -r '.[0].id')
+  sql "insert into public.club_members (club_id, user_id) values ('$SNC', '$UID_SU');
+       insert into public.team_access (club_team_id, user_id, source) values ('$SN1', '$UID_SK', 'operator');" >/dev/null
+  sk() { rest POST "$1" "$JWT_SK" "$2" | cut -d' ' -f1; }
+  sk teams "{\"id\":\"st\",\"user_id\":\"$UID_SK\",\"name\":\"Oma\"}" >/dev/null
+  sk players "[{\"id\":\"sp1\",\"user_id\":\"$UID_SK\",\"name\":\"Aada\"},{\"id\":\"sp2\",\"user_id\":\"$UID_SK\",\"name\":\"Bea\"}]" >/dev/null
+  sk team_players "[{\"id\":\"st_1\",\"team_id\":\"st\",\"player_id\":\"sp1\",\"user_id\":\"$UID_SK\",\"name\":\"Aada\"},{\"id\":\"st_2\",\"team_id\":\"st\",\"player_id\":\"sp2\",\"user_id\":\"$UID_SK\",\"name\":\"Bea\"}]" >/dev/null
+  sk games "[{\"id\":\"sg1\",\"user_id\":\"$UID_SK\",\"team_id\":\"st\",\"team_name\":\"Oma\",\"opponent_name\":\"FC A\",\"game_date\":\"2026-09-01\",\"home_score\":2,\"away_score\":0,\"game_notes\":\"Raportti\"},{\"id\":\"sg2\",\"user_id\":\"$UID_SK\",\"team_id\":\"st\",\"team_name\":\"Oma\",\"opponent_name\":\"FC B\",\"game_date\":\"2026-09-08\",\"home_score\":1,\"away_score\":1,\"game_notes\":\"\"}]" >/dev/null
+  sk game_events "{\"id\":\"se1\",\"game_id\":\"sg1\",\"user_id\":\"$UID_SK\",\"event_type\":\"goal\",\"time_seconds\":60,\"order_index\":0}" >/dev/null
+  sk training_sessions "{\"user_id\":\"$UID_SK\",\"id\":\"ss1\",\"team_id\":\"st\",\"session_date\":\"2026-09-02\"}" >/dev/null
+  snaps() { sql "select count(*) as n from public.club_move_snapshots where user_id='$UID_SK'" | jq -r '.[0].n'; }
+  slink() { rest POST rpc/club_link_own_team "$JWT_SK" "{\"p_team_id\":\"st\",\"p_club_team_id\":\"$SN1\",\"p_mode\":\"history\",\"p_dry_run\":$1}" | cut -d' ' -f2-; }
+
+  slink true >/dev/null
+  expect "a dry run writes no snapshot" "$(snaps)" "0"
+  r=$(slink false)
+  expect "the move answers that a snapshot was taken" "$(echo "$r" | jq -r '"\(.ok)/\(.snapshot)"')" "true/true"
+  expect "one snapshot: the rows re-owned, as they were (personal), counts = the summary" \
+    "$(sql "select row_count || '/' || (select string_agg(k || '=' || jsonb_array_length(v), ',' order by k) from jsonb_each(rows) x(k, v)) || '/' || (counts->>'games') || ',' || (counts->>'players') || ',' || (counts->>'sessions') || '/' || (select bool_and(e->>'club_team_id' is null) from jsonb_array_elements(rows->'games') e) as r from public.club_move_snapshots where user_id='$UID_SK'" | jq -r '.[0].r')" \
+    "9/game_events=1,games=2,players=2,team_players=2,teams=1,training_sessions=1/2,2,1/true"
+  expect "the snapshot's counts equal the event log's" \
+    "$(sql "select (s.counts->>'games' = e.detail->>'games' and s.counts->>'players' = e.detail->>'players' and s.counts->>'sessions' = e.detail->>'sessions') as x from public.club_move_snapshots s, public.club_events e where s.user_id='$UID_SK' and e.club_id='$SNC' and e.kind='team_linked'" | jq -r '.[0].x')" "true"
+  slink false >/dev/null
+  expect "a rerun that changes nothing writes no snapshot" "$(snaps)" "1"
+  for who in "$JWT_SK" "$JWT_SU" "$JWT_B"; do
+    code=$(rest GET "club_move_snapshots?select=id" "$who" | cut -d' ' -f1)
+    case "$code" in 401|403|404) ok "a client cannot read club_move_snapshots ($code)";; *) bad "a client cannot read club_move_snapshots" "$code";; esac
+  done
+  code=$(rest GET "club_move_snapshots?select=id" "$ANON" | cut -d' ' -f1)
+  case "$code" in 401|403|404) ok "anon cannot read club_move_snapshots ($code)";; *) bad "anon cannot read club_move_snapshots" "$code";; esac
+  code=$(rest POST club_move_snapshots "$JWT_SK" "{\"user_id\":\"$UID_SK\",\"club_team_id\":\"$SN1\",\"team_id\":\"x\",\"mode\":\"history\",\"counts\":{},\"row_count\":1,\"rows\":{}}" | cut -d' ' -f1)
+  case "$code" in 401|403|404) ok "a client cannot write club_move_snapshots ($code)";; *) bad "a client cannot write club_move_snapshots" "$code";; esac
+  expect "no client grant, no policy" "$(sql "select (has_table_privilege('anon','public.club_move_snapshots','select') or has_table_privilege('authenticated','public.club_move_snapshots','select') or exists(select 1 from pg_policies where tablename='club_move_snapshots')) as x" | jq -r '.[0].x')" "false"
+  for f in club_move_snapshot_restore club_move_snapshots_cleanup; do
+    expect "$f is not callable by clients" "$(sql "select bool_or(has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')) as x from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname = '$f'" | jq -r '.[0].x')" "false"
+  done
+  code=$(rest POST rpc/club_move_snapshot_restore "$JWT_SK" "{\"p_snapshot_id\":\"$(sql "select id from public.club_move_snapshots where user_id='$UID_SK'" | jq -r '.[0].id')\"}" | cut -d' ' -f1)
+  case "$code" in 401|403|404) ok "a coach cannot restore (support only) ($code)";; *) bad "a coach cannot restore (support only)" "$code";; esac
+
+  rest PATCH "games?id=eq.sg2" "$JWT_SK" '{"game_notes":"Muokattu siirron jälkeen"}' >/dev/null
+  sql "select public.club_move_snapshot_restore(id) from public.club_move_snapshots where user_id='$UID_SK'" >/dev/null
+  expect "support's undo: every moved row is personal again; later edits stay" \
+    "$(sql "select (select count(*) from public.teams where user_id='$UID_SK' and club_team_id is not null) + (select count(*) from public.players where user_id='$UID_SK' and club_team_id is not null) + (select count(*) from public.team_players where user_id='$UID_SK' and club_team_id is not null) + (select count(*) from public.games where user_id='$UID_SK' and club_team_id is not null) + (select count(*) from public.game_events where user_id='$UID_SK' and club_team_id is not null) + (select count(*) from public.training_sessions where user_id='$UID_SK' and club_team_id is not null) || '/' || (select home_score || '-' || away_score || ':' || game_notes from public.games where user_id='$UID_SK' and id='sg1') || '/' || (select game_notes from public.games where user_id='$UID_SK' and id='sg2') || '/' || (select restored_at is not null from public.club_move_snapshots where user_id='$UID_SK') as r" | jq -r '.[0].r')" \
+    "0/2-0:Raportti/Muokattu siirron jälkeen/true"
+
+  sql "update public.club_move_snapshots set created_at = now() - interval '91 days' where user_id='$UID_SK';
+       insert into public.club_move_snapshots (user_id, club_team_id, team_id, mode, counts, row_count, rows) values ('$UID_SK', '$SN1', 'st', 'history', '{}', 1, '{\"teams\":[{}]}')" >/dev/null
+  expect "retention: the job deletes snapshots older than 90 days only" "$(sql "select public.club_move_snapshots_cleanup() as n" | jq -r '.[0].n')/$(snaps)" "1/1"
+  expect "the retention job is scheduled (pg_cron)" "$(sql "select count(*) as n from cron.job where jobname='club-move-snapshots-retention'" | jq -r '.[0].n')" "1"
+  sql "delete from auth.users where id='$UID_SK'" >/dev/null
+  expect "account deleted: its snapshots go with it" "$(snaps)" "0"
 fi
 
 echo

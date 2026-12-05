@@ -5058,6 +5058,11 @@
     "mergedTitle": "Jo seuran joukkueessa",
     "mergedNote": "Toinen valmentaja on jo tuonut nämä pelaajat seuran joukkueeseen. Heidät lasketaan yhdeksi pelaajaksi; sinun pelisi pysyvät ennallaan.",
     "conflictTitle": "Peli on jo seuran joukkueessa",
-    "conflictNote": "Toinen valmentaja on jo kirjannut nämä ottelut seuran joukkueelle. Seura pitää sen version; sinun versiosi ei siirry ja jää vain sinulle."
+    "conflictNote": "Toinen valmentaja on jo kirjannut nämä ottelut seuran joukkueelle. Seura pitää sen version; sinun versiosi ei siirry ja jää vain sinulle.",
+    "copyNote": "Ennen siirtoa voit tallentaa tiedoistasi kopion tälle laitteelle. Palvelimelle jää lisäksi kopio 90 päiväksi siltä varalta, että siirto oli virhe.",
+    "copyButton": "Lataa kopio",
+    "copyBusy": "Tallennetaan…",
+    "copyDone": "Kopio tallennettu.",
+    "copyFailed": "Kopiota ei voitu tallentaa. Voit silti jatkaa."
   }
 }
