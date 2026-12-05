@@ -52,6 +52,7 @@ import {
   MOCK_TEAM_ID,
   MOCK_TEAM_P2015,
   MOCK_TOURNAMENT_ID,
+  parseMockKey,
 } from '../../../supabase/functions/club-sync/mock';
 import { CLUB_LAYER_FEATURE as CLIENT_FLAG } from '../feature';
 
@@ -68,6 +69,60 @@ async function mockBody(path: string): Promise<unknown> {
   const res = await createMockTasoFetch(() => NOW)(`${TASO_BASE_URL}/${path}`);
   return res.json();
 }
+
+// ---------------------------------------------------------------------------
+// Mock scenario variants (club-layer-plan.md section 13, C15)
+// ---------------------------------------------------------------------------
+
+describe('mock variants (key mock:<club>:<variant>)', () => {
+  const call = async (key: string, path: string) => {
+    const res = await createMockTasoFetch(() => NOW)(`${TASO_BASE_URL}/${path}${path.includes('?') ? '&' : '?'}api_key=${encodeURIComponent(key)}`);
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+  type Row = { match_id: string; time: string; status: string };
+  const p2015Matches = async (key: string) =>
+    ((await call(key, `getMatches?team=${MOCK_TEAM_P2015}`)).body.matches as Row[]);
+  const roster = async (key: string) =>
+    (((await call(key, `getTeam?team_id=${MOCK_TEAM_P2015}`)).body.team as { players: { first_name: string }[] }).players).map((p) => p.first_name);
+
+  it('parses only mock keys; the suffix picks the variant', () => {
+    expect(parseMockKey('mock:123')).toEqual({ clubId: '123', variant: 'base' });
+    expect(parseMockKey('mock:123:changed')).toEqual({ clubId: '123', variant: 'changed' });
+    expect(parseMockKey('mock:123:failing')).toEqual({ clubId: '123', variant: 'failing' });
+    expect(parseMockKey('mock:123:other')).toBeNull();
+    expect(parseMockKey('real-key')).toBeNull();
+    expect(parseMockKey(null)).toBeNull();
+  });
+
+  it('changed: one new, one moved 18:00 -> 18:30, one cancelled, one gone; one new player', async () => {
+    const base = await p2015Matches('mock:1');
+    const changed = await p2015Matches('mock:1:changed');
+    const byId = new Map(base.map((m) => [m.match_id, m]));
+    const added = changed.filter((m) => !byId.has(m.match_id));
+    const gone = base.filter((m) => !changed.some((c) => c.match_id === m.match_id));
+    const moved = changed.filter((m) => byId.has(m.match_id) && byId.get(m.match_id)!.time !== m.time);
+    const cancelled = changed.filter((m) => byId.has(m.match_id) && byId.get(m.match_id)!.status !== m.status);
+    expect(added).toHaveLength(1);
+    expect(gone).toHaveLength(1);
+    expect(moved.map((m) => [byId.get(m.match_id)!.time, m.time])).toEqual([['18:00:00', '18:30:00']]);
+    expect(cancelled.map((m) => m.status)).toEqual(['Canceled']);
+    expect((await roster('mock:1:changed')).length).toBe((await roster('mock:1')).length + 1);
+    // Other teams do not change.
+    const t2014 = `getMatches?team=880014`;
+    expect((await call('mock:1:changed', t2014)).body).toEqual((await call('mock:1', t2014)).body);
+  });
+
+  it('failing: every call for T2014 fails; the other teams answer', async () => {
+    expect((await call('mock:1:failing', 'getTeam?team_id=880014')).status).toBe(500);
+    expect((await call('mock:1:failing', 'getMatches?team=880014')).status).toBe(500);
+    expect((await call('mock:1:failing', `getTeam?team_id=${MOCK_TEAM_P2015}`)).status).toBe(200);
+  });
+
+  it('the club id of the key still answers getClub', async () => {
+    const club = (await call('mock:4242:changed', 'getClub?club_id=4242')).body.club as { club_id: string };
+    expect(club.club_id).toBe('4242');
+  });
+});
 
 // ---------------------------------------------------------------------------
 // Normalisers

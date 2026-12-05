@@ -1035,6 +1035,17 @@ function sameSecret(a: string, b: string): boolean {
   return diff === 0;
 }
 
+/**
+ * The response cache is per club. In mock mode a scenario switches the mock's
+ * variant (key suffix `:changed` / `:failing`, mock.ts) between runs a few
+ * minutes apart, so the variant is part of the scope there; a real key never
+ * changes the scope (and is never part of a cache key).
+ */
+function mockCacheScope(clubId: string, key: string): string {
+  const variant = /^mock:\d{1,12}:(changed|failing)$/.exec(key)?.[1];
+  return variant ? `${clubId}:mock-${variant}` : clubId;
+}
+
 export type ClubSyncAction = 'set_key' | 'remove_key' | 'sync' | 'officials';
 const ACTIONS: readonly ClubSyncAction[] = ['set_key', 'remove_key', 'sync', 'officials'];
 
@@ -1068,6 +1079,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 
 export function createHandler(deps: HandlerDeps): (req: HandlerRequest) => Promise<HandlerResponse> {
+  const cacheScopeFor = (clubId: string, key: string) => (deps.mock ? mockCacheScope(clubId, key) : clubId);
   return async (req) => {
     const cors = deps.corsHeaders(req.headers.get('Origin'));
     const json = (status: number, body: unknown, extra: Record<string, string> = {}): HandlerResponse => ({
@@ -1142,7 +1154,7 @@ export function createHandler(deps: HandlerDeps): (req: HandlerRequest) => Promi
         if (!isTasoId(team.tasoTeamId)) return refuse('no_taso_team');
         const key = await store.getKey(team.clubId);
         if (!key) return refuse('not_configured');
-        const call = createTasoClient({ fetch: deps.fetch, apiKey: key, cacheScope: team.clubId, cache: deps.cache, baseUrl: deps.baseUrl });
+        const call = createTasoClient({ fetch: deps.fetch, apiKey: key, cacheScope: cacheScopeFor(team.clubId, key), cache: deps.cache, baseUrl: deps.baseUrl });
         try {
           const officials: TasoOfficialSuggestion[] = normalizeOfficials(await call('getTeam', { team_id: team.tasoTeamId }));
           // Names are answered, never stored or logged.
@@ -1193,7 +1205,7 @@ export function createHandler(deps: HandlerDeps): (req: HandlerRequest) => Promi
       const begun = await store.beginRun(clubId, 'club_user', userId, CLUB_USER_SYNC_INTERVAL_S, deps.mock === true);
       if (!begun.ok) return refuse(begun.error);
       const paced = pacedCall(
-        createTasoClient({ fetch: deps.fetch, apiKey: key, cacheScope: clubId, cache: deps.cache, baseUrl: deps.baseUrl }),
+        createTasoClient({ fetch: deps.fetch, apiKey: key, cacheScope: cacheScopeFor(clubId, key), cache: deps.cache, baseUrl: deps.baseUrl }),
         { minGapMs, now: deps.now, sleep: deps.sleep },
       );
       let result: SyncResult;
@@ -1241,7 +1253,7 @@ export function createHandler(deps: HandlerDeps): (req: HandlerRequest) => Promi
           continue;
         }
         const paced = pacedCall(
-          createTasoClient({ fetch: deps.fetch, apiKey: key, cacheScope: club.clubId, cache: deps.cache, baseUrl: deps.baseUrl }),
+          createTasoClient({ fetch: deps.fetch, apiKey: key, cacheScope: cacheScopeFor(club.clubId, key), cache: deps.cache, baseUrl: deps.baseUrl }),
           { minGapMs, now: deps.now, sleep: deps.sleep },
         );
         let result: SyncResult;

@@ -5058,6 +5058,11 @@
     "mergedTitle": "Already in the club team",
     "mergedNote": "Another coach already has these players in the club team. They are counted as one player; your games keep them as they are.",
     "conflictTitle": "Game already in the club team",
-    "conflictNote": "Another coach has already recorded these matches for the club team. The club keeps that version; yours does not move and stays only yours."
+    "conflictNote": "Another coach has already recorded these matches for the club team. The club keeps that version; yours does not move and stays only yours.",
+    "copyNote": "Before the move you can save a copy of your data on this device. A copy is also kept on the server for 90 days in case the move was a mistake.",
+    "copyButton": "Download a copy",
+    "copyBusy": "Saving…",
+    "copyDone": "Copy saved.",
+    "copyFailed": "The copy could not be saved. You can still continue."
   }
 }

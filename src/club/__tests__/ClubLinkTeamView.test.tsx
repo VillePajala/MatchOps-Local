@@ -55,6 +55,9 @@ const mockStore = {
 };
 jest.mock('@/hooks/useDataStore', () => ({ useDataStore: () => ({ userId: 'u1', getStore: async () => mockStore }) }));
 
+const mockExport = jest.fn();
+jest.mock('@/utils/fullBackup', () => ({ exportFullBackup: (...args: unknown[]) => mockExport(...args) }));
+
 const mockLink = jest.fn();
 jest.mock('@/club/linkTeam', () => {
   const actual = jest.requireActual('@/club/linkTeam');
@@ -149,6 +152,31 @@ describe('ClubLinkTeamView', () => {
     );
     expect(screen.getByTestId('club-link-sum-players')).toHaveTextContent('1 linked to Taso players');
     expect(mockStore.updateTeam).not.toHaveBeenCalled();
+  });
+
+  /** "Lataa kopio" (plan section 13, requirement 3): an optional device copy before the move. */
+  it('offers a download of the data before the move, without moving anything', async () => {
+    mockExport.mockResolvedValueOnce('{}');
+    renderView();
+    await walkToSummary();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('club-link-download-copy'));
+    });
+    await waitFor(() => expect(screen.getByTestId('club-link-copy-done')).toBeInTheDocument());
+    expect(mockExport).toHaveBeenCalledWith(undefined, 'u1', 'download');
+    expect(mockLink).toHaveBeenCalledTimes(1); // only the dry run
+    expect(screen.getByTestId('club-link-confirm')).toBeEnabled();
+  });
+
+  it('a failed copy says so and still lets the coach continue', async () => {
+    mockExport.mockRejectedValueOnce(new Error('disk full'));
+    renderView();
+    await walkToSummary();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('club-link-download-copy'));
+    });
+    await waitFor(() => expect(screen.getByTestId('club-link-copy-failed')).toBeInTheDocument());
+    expect(screen.getByTestId('club-link-confirm')).toBeEnabled();
   });
 
   it('confirm moves once, then updates this device', async () => {

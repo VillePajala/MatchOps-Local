@@ -773,7 +773,9 @@ scenarios are in [`training-planner-plan.md`](./training-planner-plan.md) sectio
 phone (Pixel / iPhone profile), desktop (browser at app.match-ops.com), "offline" = no network on
 that device. *Covered by*: **DB smoke** = `scripts/supabase-staging-smoke.sh` (section number),
 **unit** = Jest suites in `src/club/__tests__/`, **E2E** = the Playwright multi-user suite of the
-automation plan (not built yet), **manual** = walked by the owner on a phone and a desktop.
+automation plan (`npm run e2e:scenarios:staging`, `tests/e2e/scenarios/club.scenario.ts`; built
+2026-12-05 for C1-C6, C8-C10, C12-C17, C19, C20 - C7, C11 and C18 stay manual, see the automation
+plan), **manual** = walked by the owner on a phone and a desktop.
 *Status* says how much of the expected result is built today (master + PR #1155), so a failing
 scenario is not mistaken for a regression where the feature simply does not exist yet.
 
@@ -849,7 +851,7 @@ say so; they are the acceptance list for those parts.
 - **Covered by:** unit `linkTeam`, `clubLinkMigration`, `ClubLinkTeamView`; DB smoke (077: to add -
   dry run = no change, real run, rerun = 0 changed, foreign team refused); E2E (UI + backup);
   manual on a phone with a realistic data volume.
-- **Status:** built on PR #1155 (staging); backup not built.
+- **Status:** built on PR #1155 (staging); pre-move backup (migration 078, "Lataa kopio") built, staging only.
 
 ### C6. Assistant links an own team too (merge conflict)
 - **Actors / devices:** A phone (C5 done: P2015 has A's linked team), B desktop with an own team
@@ -1043,11 +1045,28 @@ pilot.
   pause / active switch through the Management API, extending `scripts/seed-club-layer-staging.sh`
   with a run-prefix mode. Staging only, refusing any other project (same allowlist as the smoke
   script).
-- **Taso mock:** `club-sync` stays in `TASO_MOCK=1`; C15 needs a **versioned mock** (base / changed
-  / failing team) that the test selects, accepted only in mock mode.
+- **Taso mock:** `club-sync` stays in `TASO_MOCK=1`; the **versioned mock** is selected by the
+  club's key: `mock:<taso club id>` = base, `mock:<id>:changed` (P2015: one fixture moved to 18:30,
+  one cancelled, one gone from the listing, one new; a new player), `mock:<id>:failing` (T2014's
+  calls answer 500), accepted only in mock mode (`supabase/functions/club-sync/mock.ts`; in mock
+  mode the response cache is scoped per variant).
 - **Cleanup:** a Playwright global teardown deletes the run's users and club by prefix (Management
   API, like the smoke script), and a sweep removes leftovers of earlier runs older than a day.
-- **When it runs:** on demand, `npm run e2e:staging` (to add), by the owner or Claude when asked,
+- **Built (2026-12-05):** `playwright.staging.config.ts` + `tests/e2e/scenarios/` (`support/` =
+  staging guard, seed, devices; `club.scenario.ts`, `training.scenario.ts`). It refuses to start
+  unless `.env.development`, every override and the base URL point at staging (local dev on port
+  3007, inside the Edge Functions' CORS allowlist, or a `*.vercel.app` preview via `E2E_BASE_URL`).
+  One browser context per actor / device (phone, iPhone, iPhone SE, desktop profiles; offline via
+  the context), accounts `e2e-<run>-<actor>@example.com` signed up per run, clubs `e2e-<run> ...`
+  seeded through the Management API (Supabase CLI token). Teardown removes the run; leftovers:
+  `npm run e2e:scenarios:cleanup [prefix]`. Automated: C1-C6, C8-C10, C12-C17 (C17 a and c),
+  C19, C20 (with C8's UI pass) and the backup criteria 1-5, 7, 8 (C5, C12, smoke section 16).
+  **Manual, and why:** C7 and C11 (co-coach shared editing and "Poistu joukkueesta" are not built
+  yet - the scenarios become the acceptance tests then); C18 (the offline fixture cache is not
+  built; real airplane mode on a phone at the field); backup criterion 6 (importing the "Lataa
+  kopio" file into an empty account - the download itself is automated in C5); the offline
+  two-device part of C16 (the online two-device part is automated).
+- **When it runs:** on demand, `npm run e2e:scenarios:staging`, by the owner or Claude when asked,
   **before merging any PR that touches club / training migrations, RPCs, RLS or sync**, after the
   migration is on staging and the smoke script is green. Not in normal CI: it needs the
   Management API token and writes to staging. The existing `[e2e]` CI job stays as it is.

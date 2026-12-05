@@ -46,7 +46,12 @@ by pg_cron where enabled; also `club_sync_scheduled_clubs` for the daily job and
 owner column `club_team_id` on the team-owned tables + `players.taso_player_id`, owner triggers,
 the move RPC `club_link_own_team`, `club_team_kept_rows` + a `BEFORE DELETE` trigger on
 `auth.users`, `clear_all_user_data` replaced to skip team-owned rows, the `team_linked` event kind;
-staging only). Next free number: 078.
+staging only). 078 is the pre-move backup (`078_club_move_snapshots.sql`: `club_move_snapshots`, a
+service-role-only table of the rows a `club_link_own_team` move re-owns, written in the same
+transaction before the move; `club_link_own_team` re-created as 077 + the snapshot block;
+`club_move_snapshots_cleanup()` + pg_cron `club-move-snapshots-retention` (90 days);
+`club_move_snapshot_restore(id)` for support's undo; snapshots go with the account; staging only).
+Next free number: 079.
 
 ## Deployment Order
 

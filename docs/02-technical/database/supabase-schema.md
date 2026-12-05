@@ -125,7 +125,8 @@ clubs ─┬─ club_taso_keys (migration 075; Vault id of the club's Taso key, 
        └─ club_events (migration 076; the club event log, no client access, read via get_club_events)
 club_teams ─┬─ club_team_id on players, team_players, games + child rows, playtime plans / links / subs,
             │  training_sessions, player_adjustments (migration 077; NULL = personal; server-set only)
-            └─ club_team_kept_rows (migration 077; a deleted coach account's team rows, read-only)
+            ├─ club_team_kept_rows (migration 077; a deleted coach account's team rows, read-only)
+            └─ club_move_snapshots (migration 078; pre-move backup per coach, service role only, 90 days)
 ```
 
 ## Core Tables
@@ -1489,9 +1490,21 @@ ALTER TABLE teams ADD COLUMN club_team_id uuid REFERENCES club_teams ON DELETE R
   the same match as one already in the club team (same Taso match, or same date + opponent) stays
   the coach's own (`conflict_game_ids` in the answer). No new policy on the existing tables yet (co-coach / club user access is the
   team-owned shared-data part). App: `src/club/linkTeam.ts`, `ClubLinkTeamView.tsx`.
+- **Pre-move backup (migration 078, staging only):** `club_move_snapshots(id, user_id -> auth.users
+  ON DELETE CASCADE, club_team_id, team_id, mode, counts, row_count, rows jsonb, created_at,
+  restored_at)`. RLS on, no policy, no grant to anon / authenticated: readable by the service role
+  only (MatchOps support). `club_link_own_team` (re-created: 077 body + one block) writes a snapshot
+  of exactly the rows the move re-owns, as they were, after its checks and before any UPDATE, in
+  the same transaction (no snapshot, no move); a dry run or a rerun that changes nothing writes
+  none; the answer carries `snapshot` (its id). `club_move_snapshots_cleanup()` deletes snapshots
+  older than 90 days (pg_cron `club-move-snapshots-retention`, 03:25 daily). The account's
+  snapshots are deleted with the account (FK cascade). `club_move_snapshot_restore(p_snapshot_id)`
+  (service role only) puts the re-owned rows back as personal data (`club_team_id` NULL, Taso links
+  cleared) and stamps `restored_at`. The coach's own copy is the "Lataa kopio" download (full
+  backup format) in the move summary (`ClubLinkTeamView.tsx`).
 - **Smoke**: `scripts/supabase-staging-smoke.sh` section 10 (skipped until 070 is applied;
   the 072 checks until 072 is), section 12 (074), section 13 (075, the function in mock mode),
-  section 14 (076) and section 15 (077). Fictional test club:
+  section 14 (076), section 15 (077) and section 16 (078). Fictional test club:
   `scripts/seed-club-layer-staging.sh`.
 
 ### 24. `drills` and `training_sessions` (migrations 071, 073)
@@ -2333,6 +2346,7 @@ Supabase Edge Functions handle operations that require service role access or ex
 - Rate-limited via `check_rate_limit()` (migration 024)
 - Calls `clear_all_user_data()` RPC first (as the user), then deletes the auth user; `user_consents` rows go with it (`ON DELETE CASCADE`, migration 063)
 - Club layer (migration 077): rows owned by a club team are not deleted by `clear_all_user_data()`; the `auth.users` delete trigger keeps a copy with the team (`club_team_kept_rows`) before the cascade
+- Club layer (migration 078): the account's pre-move snapshots (`club_move_snapshots`) are deleted with it (FK cascade)
 
 **Endpoint**: `POST /functions/v1/delete-account`
 
