@@ -4694,7 +4694,10 @@
       "untitledBlock": "Untitled block",
       "warmup": "Warm-up",
       "addWarmup": "Warm-up",
-      "warmupEmpty": "The warm-up plan is empty."
+      "warmupEmpty": "The warm-up plan is empty.",
+      "placeNew": "+ New",
+      "placeNewLabel": "New place",
+      "themeChips": "Themes"
     },
     "sessions": {
       "emptyBody": "Plan a session: the blocks in order, from your drills or as free blocks, and stations with group rotation.",
@@ -4769,7 +4772,8 @@
       "today": "Today",
       "tomorrow": "Tomorrow",
       "nextTraining": "Next training",
-      "upNext": "Up next"
+      "upNext": "Up next",
+      "planTraining": "Plan a training"
     }
   },
   "clubAdmin": {

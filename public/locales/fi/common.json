@@ -4694,7 +4694,10 @@
       "untitledBlock": "Nimetön osio",
       "warmup": "Lämmittely",
       "addWarmup": "Lämmittely",
-      "warmupEmpty": "Lämmittelysuunnitelma on tyhjä."
+      "warmupEmpty": "Lämmittelysuunnitelma on tyhjä.",
+      "placeNew": "+ Uusi",
+      "placeNewLabel": "Uusi paikka",
+      "themeChips": "Teemat"
     },
     "sessions": {
       "emptyBody": "Suunnittele harjoitus: osiot järjestyksessä, harjoitteista tai vapaina osioina, ja pisteet ryhmäkierrolla.",
@@ -4769,7 +4772,8 @@
       "today": "Tänään",
       "tomorrow": "Huomenna",
       "nextTraining": "Seuraava harjoitus",
-      "upNext": "Seuraavaksi"
+      "upNext": "Seuraavaksi",
+      "planTraining": "Suunnittele harjoitus"
     }
   },
   "clubAdmin": {

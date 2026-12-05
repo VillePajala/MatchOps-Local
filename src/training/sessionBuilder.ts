@@ -311,3 +311,127 @@ export function nextTrainingSession(
     }) ?? null
   );
 }
+
+// ---------------------------------------------------------------------------
+// Iteration 1 (owner 2026-12-06, plan section 13): defaults and chips
+// ---------------------------------------------------------------------------
+
+/** How far back the coach's practice rhythm is read. */
+export const RHYTHM_WINDOW_DAYS = 42;
+
+const addDays = (date: string, days: number): string => {
+  const d = new Date(`${date}T12:00:00`);
+  d.setDate(d.getDate() + days);
+  return localDate(d);
+};
+const weekday = (date: string): number => new Date(`${date}T12:00:00`).getDay();
+
+/** Newest first: by date, then by start time. */
+const newestFirst = (a: TrainingSession, b: TrainingSession) =>
+  a.date !== b.date ? (a.date < b.date ? 1 : -1) : (b.startTime || '').localeCompare(a.startTime || '');
+
+/**
+ * The coach's practice weekdays (0 = Sunday): the weekdays of the sessions of
+ * the last six weeks and later (cancelled ones left out) that were used at
+ * least twice; when none was used twice, every weekday that was used.
+ */
+export function practiceWeekdays(sessions: readonly TrainingSession[], today: string): number[] {
+  const from = addDays(today, -RHYTHM_WINDOW_DAYS);
+  const counts = new Map<number, number>();
+  for (const s of sessions) {
+    if (s.status === 'cancelled' || s.date < from) continue;
+    const day = weekday(s.date);
+    counts.set(day, (counts.get(day) ?? 0) + 1);
+  }
+  const twice = [...counts].filter(([, n]) => n >= 2).map(([day]) => day);
+  return (twice.length > 0 ? twice : [...counts.keys()]).sort((a, b) => a - b);
+}
+
+/**
+ * The date a new session starts on (#6): the first day from today that is on
+ * the coach's rhythm and has no session yet; with no rhythm (or none free in
+ * the next eight weeks), the first day from today with no session.
+ */
+export function nextPracticeDate(sessions: readonly TrainingSession[], today: string = localDate()): string {
+  const taken = new Set(sessions.filter((s) => s.status !== 'cancelled').map((s) => s.date));
+  const rhythm = new Set(practiceWeekdays(sessions, today));
+  const HORIZON = 56;
+  if (rhythm.size > 0) {
+    for (let i = 0; i < HORIZON; i++) {
+      const date = addDays(today, i);
+      if (rhythm.has(weekday(date)) && !taken.has(date)) return date;
+    }
+  }
+  for (let i = 0; i < HORIZON; i++) {
+    const date = addDays(today, i);
+    if (!taken.has(date)) return date;
+  }
+  return today;
+}
+
+/**
+ * A new session that starts where the coach usually starts (#6): the date by
+ * the rhythm (nextPracticeDate); the length, start time and place copied from
+ * the latest earlier session - the latest on the same weekday when there is
+ * one, else the latest of all. With no earlier session, a blank session.
+ * The team: the one asked for, else the previous session's team.
+ */
+export function nextSessionDefaults(
+  sessions: readonly TrainingSession[],
+  teamId: string | null,
+  today: string = localDate(),
+): TrainingSession {
+  const date = nextPracticeDate(sessions, today);
+  const earlier = sessions.filter((s) => s.status !== 'cancelled').sort(newestFirst);
+  const previous = earlier.find((s) => weekday(s.date) === weekday(date)) ?? earlier[0];
+  const blank = newTrainingSession(teamId || previous?.teamId || '', date);
+  if (!previous) return blank;
+  return {
+    ...blank,
+    startTime: previous.startTime,
+    ...(typeof previous.durationMinutes === 'number' ? { durationMinutes: previous.durationMinutes } : {}),
+    ...(previous.location ? { location: previous.location } : {}),
+  };
+}
+
+const sameText = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+const addUnique = (list: string[], value: string | undefined) => {
+  const v = value?.trim();
+  if (v && !list.some((x) => sameText(x, v))) list.push(v);
+};
+
+/**
+ * The place chips (#4): the places of the coach's sessions (most recent
+ * first), then the venue book (game venues), each once (case ignored).
+ */
+export function sessionPlaceOptions(sessions: readonly TrainingSession[], venues: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const s of [...sessions].sort(newestFirst)) addUnique(out, s.location);
+  for (const v of venues) addUnique(out, v);
+  return out;
+}
+
+/**
+ * The theme chips (#5): the themes the coach has used (most used first, then
+ * the most recent), then the starter set (the drill focus tags, in the
+ * coach's language) that is not already there. Each once, case ignored.
+ */
+export function sessionThemeOptions(sessions: readonly TrainingSession[], starterThemes: readonly string[]): string[] {
+  const used = new Map<string, { text: string; count: number; last: string }>();
+  for (const s of sessions) {
+    const text = s.theme?.trim();
+    if (!text) continue;
+    const key = text.toLocaleLowerCase();
+    const entry = used.get(key);
+    if (!entry) used.set(key, { text, count: 1, last: s.date });
+    else {
+      entry.count += 1;
+      if (s.date > entry.last) Object.assign(entry, { text, last: s.date });
+    }
+  }
+  const out = [...used.values()]
+    .sort((a, b) => b.count - a.count || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0))
+    .map((e) => e.text);
+  for (const theme of starterThemes) addUnique(out, theme);
+  return out;
+}

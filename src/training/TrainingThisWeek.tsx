@@ -6,8 +6,9 @@ import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineFlag } 
 import { HOME_CARD, HOME_FOCUS } from '@/components/HomeDashboard';
 import { lazyModal } from '@/components/lazyModal';
 import { useToast } from '@/contexts/ToastProvider';
+import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import type { HomeUpcomingGame } from '@/utils/homeSummary';
-import { localDate, nextTrainingSession } from './sessionBuilder';
+import { localDate, nextSessionDefaults, nextTrainingSession } from './sessionBuilder';
 import BodyLayer from './BodyLayer';
 import { useTrainingSessions } from './useTrainingSessions';
 import type { TrainingSession } from './types';
@@ -17,7 +18,11 @@ import type { TrainingSession } from './types';
  * A6), both behind the `training` flag (the caller decides):
  * - `TrainingWeekStrip` ("Tällä viikolla" / "Seuraavaksi"): the next training
  *   and the next game side by side, with dates; a tap opens the session's
- *   Practice Card / the game.
+ *   Practice Card / the game. When the dashboard's next-match card already
+ *   shows the next game (`gameOnCard`; owner 2026-12-06, plan section 13 #1),
+ *   only ONE slim training row: "ti 18:00 · <theme>" opens the Practice Card,
+ *   "Plan a training" opens a new session with the previous practice's
+ *   defaults.
  * - `NextTrainingCard` (basic layout, the light version): the next training
  *   as one row that opens its Practice Card (attendance included). No editing:
  *   building sessions is in the full view only.
@@ -62,7 +67,7 @@ function useNextTraining(t: TFunction, teamId: string | null, allowEdit: boolean
   const { sessions, save, remove } = useTrainingSessions();
   const { showToast } = useToast();
   const [cardId, setCardId] = useState<string | null>(null);
-  const [editing, setEditing] = useState<TrainingSession | null>(null);
+  const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean } | null>(null);
   const next = useMemo(() => nextTrainingSession(sessions, new Date(), teamId), [sessions, teamId]);
   const cardSession = cardId ? sessions.find((s) => s.id === cardId) : undefined;
 
@@ -72,31 +77,40 @@ function useNextTraining(t: TFunction, teamId: string | null, allowEdit: boolean
         <PracticeCard
           session={cardSession}
           onChange={async (s) => !!(await save(s))}
-          onEdit={allowEdit ? () => setEditing(cardSession) : undefined}
+          onEdit={allowEdit ? () => setEditing({ session: cardSession, isNew: false }) : undefined}
           onClose={() => setCardId(null)}
           active={!editing}
         />
       )}
       {editing && (
         <SessionEditor
-          session={editing}
-          isNew={false}
+          session={editing.session}
+          isNew={editing.isNew}
           onSave={async (s) => {
             const ok = !!(await save(s));
             if (!ok) showToast(t('training.session.saveFailed', 'Could not save the session. Try again.'), 'error');
             return ok;
           }}
-          onDelete={async (id) => {
-            const ok = await remove(id);
-            if (ok && id === cardId) setCardId(null);
-            return ok;
-          }}
+          onDelete={
+            editing.isNew
+              ? undefined
+              : async (id) => {
+                  const ok = await remove(id);
+                  if (ok && id === cardId) setCardId(null);
+                  return ok;
+                }
+          }
           onClose={() => setEditing(null)}
         />
       )}
     </BodyLayer>
   );
-  return { next, open: (id: string) => setCardId(id), host };
+  /** A new session from the previous practice's defaults (plan section 13 #6). */
+  const startNew = (fallbackTeamId: string) => {
+    const draft = nextSessionDefaults(sessions, teamId);
+    setEditing({ session: draft.teamId ? draft : { ...draft, teamId: fallbackTeamId }, isNew: true });
+  };
+  return { next, open: (id: string) => setCardId(id), startNew, host };
 }
 
 const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
@@ -104,6 +118,19 @@ const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.
 /** "Tomorrow 17:30" / "Tue 8.12. 17:30" (the first letter up: Finnish weekdays are lower case). */
 function sessionWhen(t: TFunction, s: TrainingSession, today: string, locale?: string): string {
   return capitalized([dayLabel(t, s.date, today, locale), s.startTime || null].filter(Boolean).join(' '));
+}
+
+/**
+ * The slim row's "when" (plan section 13 #1): "Today 18:00", "Tomorrow",
+ * "ti 18:00" within the next six days, else "ti 15.12. 18:00".
+ */
+export function slimWhen(t: TFunction, s: Pick<TrainingSession, 'date' | 'startTime'>, today: string, locale?: string): string {
+  const days = Math.round((Date.parse(`${s.date}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
+  const day =
+    days >= 2 && days <= 6
+      ? new Intl.DateTimeFormat(locale || undefined, { weekday: 'short' }).format(new Date(`${s.date}T12:00:00`))
+      : dayLabel(t, s.date, today, locale);
+  return [day, s.startTime || null].filter(Boolean).join(' ');
 }
 
 const TILE = `s1-raised flex min-h-[100px] w-full min-w-0 flex-col gap-1 rounded-[18px] p-3 text-left ${HOME_FOCUS}`;
@@ -115,6 +142,7 @@ export function TrainingWeekStrip({
   nextGame,
   onOpenGame,
   onOpenTrainingTab,
+  gameOnCard = false,
 }: {
   t: TFunction;
   locale?: string;
@@ -124,10 +152,35 @@ export function TrainingWeekStrip({
   onOpenGame?: (id: string) => void;
   /** With no session planned, the training tile opens the Treenit (Training) tab. */
   onOpenTrainingTab?: () => void;
+  /** The dashboard's next-match card shows the next game: the strip is one slim training row. */
+  gameOnCard?: boolean;
 }) {
   const teamId = teamScope && teamScope !== 'all' ? teamScope : null;
-  const { next, open, host } = useNextTraining(t, teamId, true);
+  const { next, open, startNew, host } = useNextTraining(t, teamId, true);
+  const { data: teams = [] } = useTeamsQuery();
   const today = localDate();
+
+  if (gameOnCard) {
+    const text = next
+      ? [slimWhen(t, next, today, locale), next.theme || t('training.sessions.untitled', 'Training session')].join(' · ')
+      : t('training.week.planTraining', 'Plan a training');
+    return (
+      <section className={`${HOME_CARD} flex flex-col`} data-testid="training-week-strip">
+        <button
+          type="button"
+          onClick={() => (next ? open(next.id) : startNew(teams[0]?.id ?? ''))}
+          aria-label={next ? `${t('training.week.nextTraining', 'Next training')}: ${text}` : text}
+          className={`flex min-h-[48px] w-full min-w-0 items-center gap-3 rounded-[22px] px-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] ${HOME_FOCUS}`}
+          data-testid="week-training-row"
+        >
+          <HiOutlineClipboardDocumentList className={`h-5 w-5 flex-shrink-0 ${next ? 'text-action' : 'text-ink-3'}`} aria-hidden="true" />
+          <span className={`min-w-0 flex-1 truncate whitespace-nowrap text-[15px] font-semibold ${next ? 'text-ink' : 'text-ink-2'}`}>{text}</span>
+          <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
+        </button>
+        {host}
+      </section>
+    );
+  }
 
   return (
     <section className={`${HOME_CARD} flex flex-col gap-2.5 p-3`} aria-labelledby="this-week-title" data-testid="training-week-strip">

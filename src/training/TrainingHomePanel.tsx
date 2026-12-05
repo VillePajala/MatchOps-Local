@@ -7,7 +7,7 @@ import { HOME_CARD } from '@/components/HomeDashboard';
 import { lazyModal } from '@/components/lazyModal';
 import { useToast } from '@/contexts/ToastProvider';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
-import { blocksTotalMinutes, localDate, newTrainingSession, splitSessions } from './sessionBuilder';
+import { blocksTotalMinutes, localDate, nextSessionDefaults, splitSessions } from './sessionBuilder';
 import BodyLayer from './BodyLayer';
 import { useTrainingSessions } from './useTrainingSessions';
 import { attendanceSummary } from './practiceCard';
@@ -73,7 +73,11 @@ export default function TrainingHomePanel({
   );
   const dateText = (date: string) => dateFmt.format(new Date(`${date}T12:00:00`));
 
-  const startNew = () => setEditing({ session: newTrainingSession(scopeTeam ?? teams[0]?.id ?? ''), isNew: true });
+  /** A new session starts from the previous practice (owner 2026-12-06, plan section 13 #6). */
+  const startNew = () => {
+    const draft = nextSessionDefaults(sessions, scopeTeam);
+    setEditing({ session: draft.teamId ? draft : { ...draft, teamId: teams[0]?.id ?? '' }, isNew: true });
+  };
 
   const saveSession = async (session: TrainingSession): Promise<boolean> => {
     const saved = await save(session);

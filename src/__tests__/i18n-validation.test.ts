@@ -803,7 +803,8 @@ describe('Translation File Validation', () => {
       // Owner 2026-12-05: +1 training.week.upNext ("Seuraavaksi"). 4343.
       // Club layer part 5 (077): +74 clubLink.* (link an own team, move its history, player/game matching). 4417.
       // Pre-move copy (078): +5 clubLink.copy* ("Lataa kopio"). 4422.
-      expect(enKeys.length).toBe(4422);
+      // Treenit iteration 1 PR 1: +training.week.planTraining, +training.session.placeNew/placeNewLabel/themeChips. 4426.
+      expect(enKeys.length).toBe(4426);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1057,7 +1058,8 @@ describe('Translation File Validation', () => {
       // Club event log (+28). 4286.
       // Training part 5 (+30, see EN above). 4342. + training.week.upNext. 4343.
       // Club layer part 5 (+74, see EN above). 4417. Pre-move copy (+5). 4422.
-      expect(fiKeys.length).toBe(4422);
+      // Treenit iteration 1 PR 1 (+4, see EN above). 4426.
+      expect(fiKeys.length).toBe(4426);
     });
   });
 });
