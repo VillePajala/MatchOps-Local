@@ -8,11 +8,11 @@
  * plain positioned DOM - deliberately NOT the canvas `SoccerField`, which is
  * built for free drag on the live game. Interaction is DIRECT MANIPULATION:
  * every placement (a disc, or each stint segment of a rotation pill) is its
- * own tap target. Tap one placement then another and the two players trade
- * their whole-game timelines; tap a player then an empty spot to move them;
- * tap a stint then ANY player - a bench disc, an "Already in this game" disc,
- * or a player on the field - to hand the stint over (or its own empty kickoff
- * spot to promote the incomer to starter); Clear empties a position
+ * own tap target. Tap two players on the pitch, in either order, and they
+ * trade their whole-game timelines; a "?" stint and a player fill the stint;
+ * tap a player then an empty spot to move them; tap a stint then a bench disc
+ * or an "Already in this game" disc to hand the stint over (or its own empty
+ * kickoff spot to promote the incomer to starter) - see fieldTaps.ts; Clear empties a position
  * including its subs, Clear field empties everything. Bench tap still fills
  * the selected (or first empty) spot. Mobile-first and keyboard-accessible.
  *
@@ -30,6 +30,13 @@ import { useTranslation } from 'react-i18next';
 import { getGameSlots, ensureStartingSlots, benchPlayerIds } from '@/utils/playtimePlanner/lineup';
 import { fairnessFill, fairnessText } from '@/utils/playtimePlanner/colors';
 import { findSimultaneityConflicts, conflictedSlotIds } from '@/utils/playtimePlanner/conflicts';
+import { stintOccupantBefore } from '@/utils/playtimePlanner/swap';
+import {
+  liveSelection,
+  resolveFieldTap,
+  type FieldSelection,
+  type FieldTap,
+} from '@/utils/playtimePlanner/fieldTaps';
 import PlanFieldBackdrop from '@/components/PlanFieldBackdrop';
 import PlanChainExpanded, { type PlanChainRow } from '@/components/PlanChainExpanded';
 import { getPositionLabelForFormationPosition } from '@/utils/positionLabels';
@@ -183,13 +190,12 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
   const { t } = useTranslation();
   // Direct-manipulation selection: a tapped placement - either a position's
   // kickoff spot ('slot': its starter, or the empty spot itself) or one
-  // scheduled stint of a rotation pill ('sub'). Tapping a second placement
-  // SWAPS the two players' whole-game timelines; tapping an empty spot MOVES
-  // the selected player/stint there; tapping a bench disc fills/replaces.
-  type FieldSelection =
-    | { type: 'slot'; slotId: string }
-    | { type: 'sub'; slotId: string; subId: string; playerId: string | null };
-  const [selection, setSelection] = useState<FieldSelection | null>(null);
+  // scheduled stint of a rotation pill ('sub'). What the next tap does is
+  // decided by resolveFieldTap (fieldTaps.ts). The selection is read against
+  // the LIVE game: a stint removed meanwhile (undo) selects nothing, and the
+  // stint's player is never a stale copy.
+  const [rawSelection, setSelection] = useState<FieldSelection | null>(null);
+  const selection = useMemo(() => liveSelection(game, rawSelection), [game, rawSelection]);
   const [showAbsenceLocal, setShowAbsenceLocal] = useState(false);
   // The position whose full chain is expanded in place (a compact card's +N).
   const [expandedSlotId, setExpandedSlotId] = useState<string | null>(null);
@@ -259,9 +265,6 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
   const selectedSlotId = selection?.slotId ?? null;
   const activeOccupant =
     selection?.type === 'slot' ? playerBySlot.get(selection.slotId) ?? null : null;
-  /** The player identity the current selection carries (null for empty spots). */
-  const selectedPlayerId: string | null =
-    selection === null ? null : selection.type === 'sub' ? selection.playerId : activeOccupant;
   const selectedSlotSubs = selectedSlotId ? subsBySlot.get(selectedSlotId) ?? [] : [];
 
   // With a stint selected, ANY available player may take it (PlanSubSheet's
@@ -273,16 +276,10 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
   // change (a self-sub is a no-op).
   const selectedStint =
     selection?.type === 'sub' ? game.subs.find((s) => s.id === selection.subId) ?? null : null;
-  const stintOccupantBefore = useMemo(() => {
-    if (!selectedStint) return null;
-    let occupant = playerBySlot.get(selectedStint.slotId) ?? null;
-    (subsBySlot.get(selectedStint.slotId) ?? [])
-      .filter((s) => s.id !== selectedStint.id && s.timeSeconds < selectedStint.timeSeconds)
-      .forEach((s) => {
-        occupant = s.inPlayerId;
-      });
-    return occupant;
-  }, [selectedStint, playerBySlot, subsBySlot]);
+  const occupantBeforeStint = useMemo(
+    () => (selectedStint ? stintOccupantBefore(game, selectedStint.id) : null),
+    [game, selectedStint],
+  );
   const stintCandidates = useMemo(() => {
     if (!selectedStint || !onSetSubPlayer) return null;
     const appearing = new Set<string>();
@@ -294,12 +291,12 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
     });
     const ids = players
       .map((p) => p.id)
-      .filter((id) => !absentSet.has(id) && id !== selectedStint.inPlayerId && id !== stintOccupantBefore);
+      .filter((id) => !absentSet.has(id) && id !== selectedStint.inPlayerId && id !== occupantBeforeStint);
     return {
       benchIds: ids.filter((id) => !appearing.has(id)),
       inGameIds: ids.filter((id) => appearing.has(id)),
     };
-  }, [selectedStint, onSetSubPlayer, assignments, game.subs, players, absentSet, stintOccupantBefore]);
+  }, [selectedStint, onSetSubPlayer, assignments, game.subs, players, absentSet, occupantBeforeStint]);
 
   // Impossible same-minutes overlaps (a player in two slots at once). The
   // planner allows any schedule - rotations, re-entries - and FLAGS the ones
@@ -358,86 +355,54 @@ const PlanFieldView: React.FC<PlanFieldViewProps> = ({
   const hlRing = (involved: boolean): string =>
     anyHighlight && involved ? 'ring-2 ring-amber-300 ring-offset-1 ring-offset-green-800' : '';
 
+  // Every tap goes through resolveFieldTap (fieldTaps.ts): two players on the
+  // pitch always swap whole games, in either tap order; a "?" stint is filled
+  // by the player tapped with it; a selected stint goes to a bench-strip
+  // player; a player onto an empty spot moves there (a stint onto its own
+  // position's spot is promoted to starter).
+  const tapOptions = {
+    firstEmptySlotId: emptyFillOrder[0]?.slotId ?? null,
+    canSwap: !!onSwapPlayers,
+    canGive: !!onSetSubPlayer,
+  };
+  const handleTap = (tap: FieldTap) => {
+    const action = resolveFieldTap(game, selection, tap, tapOptions);
+    switch (action.kind) {
+      case 'none':
+        return;
+      case 'select':
+        setSelection(action.selection);
+        return;
+      case 'swap':
+        onSwapPlayers?.(action.playerAId, action.playerBId);
+        break;
+      case 'give':
+        onSetSubPlayer?.(action.subId, action.playerId);
+        break;
+      case 'move':
+        onMoveSub?.(action.subId, action.slotId);
+        break;
+      case 'promote':
+        onPromoteSub?.(action.subId, action.slotId, action.playerId);
+        break;
+      case 'assign':
+        onAssign(action.slotId, action.playerId); // placePlayerInSlot vacates the old slot
+        break;
+    }
+    setSelection(null);
+  };
   // Tap a position's kickoff spot (a plain disc, or the first pill segment).
-  const handleStarterClick = (slotId: string) => {
-    if (selection?.type === 'slot' && selection.slotId === slotId) {
-      setSelection(null); // tap the selection again = deselect
-      return;
-    }
-    const targetPlayer = playerBySlot.get(slotId) ?? null;
-    if (
-      selection?.type === 'sub' &&
-      onSetSubPlayer &&
-      targetPlayer &&
-      targetPlayer !== selection.playerId &&
-      targetPlayer !== stintOccupantBefore
-    ) {
-      // A stint selected, then a player on the field: that player takes the
-      // stint, which keeps its slot and minute (giveStintToPlayer swaps the
-      // two players' entries when needed so nobody is in two places at once).
-      onSetSubPlayer(selection.subId, targetPlayer);
-      setSelection(null);
-      return;
-    }
-    if (selection && selectedPlayerId && targetPlayer && selectedPlayerId !== targetPlayer && onSwapPlayers) {
-      onSwapPlayers(selectedPlayerId, targetPlayer); // two players tapped = swap
-      setSelection(null);
-      return;
-    }
-    if (selection && selectedPlayerId && !targetPlayer) {
-      // Selected player onto an empty spot = move there. A stint tapped onto
-      // ITS OWN slot's empty kickoff spot promotes the incomer to starter.
-      if (selection.type === 'sub' && selection.slotId === slotId) {
-        onPromoteSub?.(selection.subId, slotId, selectedPlayerId);
-      } else if (selection.type === 'sub') {
-        onMoveSub?.(selection.subId, slotId);
-      } else {
-        onAssign(slotId, selectedPlayerId); // assignPlayerToSlot vacates the old slot
-      }
-      setSelection(null);
-      return;
-    }
-    setSelection({ type: 'slot', slotId });
-  };
-
+  const handleStarterClick = (slotId: string) => handleTap({ kind: 'starter', slotId });
   // Tap one scheduled stint of a rotation pill.
-  const handleSubSegmentClick = (slotId: string, sub: PlanSub) => {
-    if (selection?.type === 'sub' && selection.subId === sub.id) {
-      setSelection(null);
-      return;
-    }
-    if (selection && selectedPlayerId && sub.inPlayerId && selectedPlayerId !== sub.inPlayerId && onSwapPlayers) {
-      onSwapPlayers(selectedPlayerId, sub.inPlayerId);
-      setSelection(null);
-      return;
-    }
-    setSelection({ type: 'sub', slotId, subId: sub.id, playerId: sub.inPlayerId });
-  };
-
+  const handleSubSegmentClick = (slotId: string, sub: PlanSub) => handleTap({ kind: 'sub', slotId, subId: sub.id });
   // Tap a bench player: with a stint selected, they take over that stint; with
   // a position selected (or none), fill it (or the first empty spot) at kickoff.
-  const handleBenchClick = (playerId: string) => {
-    if (selection?.type === 'sub' && onSetSubPlayer) {
-      onSetSubPlayer(selection.subId, playerId);
-      setSelection(null);
-      return;
-    }
-    const target = (selection?.type === 'slot' ? selection.slotId : null) ?? emptyFillOrder[0]?.slotId ?? null;
-    if (!target) return;
-    onAssign(target, playerId);
-    setSelection(null);
-  };
-
-  // Tap a player who comes on as a sub (with no stint selected): with a held
-  // position selected the two trade their whole games (like tapping them on
-  // the field). There is no "place at an empty spot" for them - that would
-  // drop their planned change.
+  const handleBenchClick = (playerId: string) => handleTap({ kind: 'bench', playerId });
+  // Tap a player who comes on as a sub: with a held position selected the two
+  // trade their whole games (like tapping them on the field). There is no
+  // "place at an empty spot" for them - that would drop their planned change.
   const comingOnTarget = selection?.type === 'slot' && activeOccupant && onSwapPlayers ? activeOccupant : null;
-  const handleComingOnClick = (playerId: string) => {
-    if (!comingOnTarget || !onSwapPlayers) return;
-    onSwapPlayers(comingOnTarget, playerId);
-    setSelection(null);
-  };
+  const handleComingOnClick = (playerId: string) => handleTap({ kind: 'comingOn', playerId });
 
   // Fill every empty slot from the bench in order (a snapshot pairing, so it is
   // safe to fire onAssign per slot even though assignments update asynchronously).

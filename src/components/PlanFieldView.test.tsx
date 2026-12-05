@@ -364,7 +364,12 @@ describe('PlanFieldView direct manipulation (tap-tap swap / move / clear)', () =
       expect(onSwapPlayers).not.toHaveBeenCalled();
     });
 
-    it('tapping a player disc on the field sets the stint - no whole-game swap', () => {
+    /**
+     * Owner, 2026-12-05: field taps always swap. A stint and a player on the
+     * pitch trade whole games in EITHER tap order - nobody drops out.
+     * @critical
+     */
+    it('a stint and a player disc on the field swap whole games, in either order', () => {
       const onSetSubPlayer = jest.fn();
       const onSwapPlayers = jest.fn();
       render(
@@ -378,8 +383,55 @@ describe('PlanFieldView direct manipulation (tap-tap swap / move / clear)', () =
       );
       fireEvent.click(screen.getByRole('button', { name: "12' Sam (GK)" }));
       fireEvent.click(screen.getByRole('button', { name: '#1: Jo' }));
-      expect(onSetSubPlayer).toHaveBeenCalledWith('x1', 'p3');
+      expect(onSwapPlayers).toHaveBeenLastCalledWith('p2', 'p3');
+      fireEvent.click(screen.getByRole('button', { name: '#1: Jo' }));
+      fireEvent.click(screen.getByRole('button', { name: "12' Sam (GK)" }));
+      expect(onSwapPlayers).toHaveBeenLastCalledWith('p3', 'p2');
+      expect(onSetSubPlayer).not.toHaveBeenCalled();
+    });
+
+    it('a "?" stint and a player on the field: the player fills it, in either order', () => {
+      const onSetSubPlayer = jest.fn();
+      const onSwapPlayers = jest.fn();
+      const game = { ...stintGame(), subs: [{ id: 'x1', slotId: 'gk', timeSeconds: 720, inPlayerId: null }] };
+      render(
+        <PlanFieldView
+          game={game}
+          players={players}
+          onAssign={jest.fn()}
+          onSetSubPlayer={onSetSubPlayer}
+          onSwapPlayers={onSwapPlayers}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: "12' ? (GK)" }));
+      fireEvent.click(screen.getByRole('button', { name: '#1: Jo' }));
+      expect(onSetSubPlayer).toHaveBeenLastCalledWith('x1', 'p3');
+      fireEvent.click(screen.getByRole('button', { name: '#1: Jo' }));
+      fireEvent.click(screen.getByRole('button', { name: "12' ? (GK)" }));
+      expect(onSetSubPlayer).toHaveBeenCalledTimes(2);
+      expect(onSetSubPlayer).toHaveBeenLastCalledWith('x1', 'p3');
       expect(onSwapPlayers).not.toHaveBeenCalled();
+    });
+
+    /** Review repro (2026-12-05): a selection must not act on a stale stint player. */
+    it('a stint changed while selected (Sub…) swaps its CURRENT player', () => {
+      const onSwapPlayers = jest.fn();
+      const game = {
+        ...stintGame(),
+        subs: [
+          { id: 'x1', slotId: 'gk', timeSeconds: 720, inPlayerId: 'p2' },
+          { id: 'x2', slotId: 's0', timeSeconds: 900, inPlayerId: 'p4' },
+        ],
+      };
+      const { rerender } = render(
+        <PlanFieldView game={game} players={players} onAssign={jest.fn()} onSwapPlayers={onSwapPlayers} />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: "12' Sam (GK)" }));
+      // The Sub… sheet replaces who comes on at 12': Sam -> Kai.
+      const edited = { ...game, subs: game.subs.map((s) => (s.id === 'x1' ? { ...s, inPlayerId: 'p5' } : s)) };
+      rerender(<PlanFieldView game={edited} players={players} onAssign={jest.fn()} onSwapPlayers={onSwapPlayers} />);
+      fireEvent.click(screen.getByRole('button', { name: "15' Max (#1)" }));
+      expect(onSwapPlayers).toHaveBeenCalledWith('p5', 'p4');
     });
 
     it('a kickoff slot selected, then another starter: still the two-starters swap', () => {

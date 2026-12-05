@@ -334,4 +334,59 @@ describe('PlanQuickView (compact planner)', () => {
       expect(JSON.stringify(mockGameStore['game-1'].playersOnField)).toBe(pitchBefore);
     });
   });
+
+  /**
+   * Review (2026-12-05): a stint tapped onto an empty kickoff spot did nothing
+   * here. It now moves the change there, or says why it cannot.
+   * @edge-case
+   */
+  describe('a stint onto an empty kickoff spot', () => {
+    type Sub = PlaytimePlan['games'][number]['subs'][number];
+    type Slots = ReturnType<typeof ensureStartingSlots>;
+    const withStint = (extraSubs: (moverId: string, slots: Slots) => Sub[]) => {
+      const g = plan.games[0];
+      const slots = ensureStartingSlots(g);
+      const mover = slots[1].playerId!; // #1's starter comes on in #2 at 10' instead
+      const game = {
+        ...g,
+        startingSlots: slots.map((s, i) => (i === 1 ? { ...s, playerId: null } : s)),
+        subs: [{ id: 'q1', slotId: slots[2].slotId, timeSeconds: 600, inPlayerId: mover }, ...extraSubs(mover, slots)],
+      };
+      plan = { ...plan, games: [game] };
+      mockPlanStore = { [plan.id]: plan };
+      const fresh = mockGameStore['game-1'];
+      mockGameStore = { 'game-1': { ...fresh, ...buildReapplyPatch(fresh, plan, game, squad).patch! } };
+      return { mover: squad.find((p) => p.id === mover)!.name, slots };
+    };
+
+    it('moves the change to that position; the old one keeps a "?" change', async () => {
+      const { mover, slots } = withStint(() => []);
+      renderView();
+      await screen.findByTestId('plan-quick-view');
+      fireEvent.click(screen.getByRole('button', { name: `10' ${mover} (#2)` }));
+      fireEvent.click(screen.getByRole('button', { name: '#1: empty' }));
+      await waitFor(() => expect(mockPlanStore[plan.id]).not.toBe(plan));
+      const subs = mockPlanStore[plan.id].games[0].subs;
+      expect(subs.find((s) => s.slotId === slots[1].slotId)).toMatchObject({ timeSeconds: 600 });
+      expect(subs.find((s) => s.slotId === slots[2].slotId)).toMatchObject({ timeSeconds: 600, inPlayerId: null });
+      expect(mockShowToast).not.toHaveBeenCalled();
+    });
+
+    it('refuses with a hint when the player would then be in two places', async () => {
+      // The mover is also due on in #3 at 20': moved into #1 he would still be on there.
+      const { mover } = withStint((id, slots) => [
+        { id: 'q2', slotId: slots[2].slotId, timeSeconds: 900, inPlayerId: slots[2].playerId },
+        { id: 'q3', slotId: slots[3].slotId, timeSeconds: 1200, inPlayerId: id },
+      ]);
+      renderView();
+      await screen.findByTestId('plan-quick-view');
+      fireEvent.click(screen.getByRole('button', { name: `10' ${mover} (#2)` }));
+      fireEvent.click(screen.getByRole('button', { name: '#1: empty' }));
+      expect(mockShowToast).toHaveBeenCalledWith(
+        `${mover} already plays in another position then. Swap the players instead.`,
+        'info',
+      );
+      expect(mockPlanStore[plan.id]).toBe(plan);
+    });
+  });
 });
