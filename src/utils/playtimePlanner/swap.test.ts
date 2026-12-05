@@ -3,7 +3,13 @@
  * + every sub row) in one action. The Timo/Tapio/Sauli scenarios from the
  * feature request are pinned verbatim.
  */
-import { giveStintToPlayer, placePlayerInSlot, swapPlayersInGame } from './swap';
+import {
+  giveStintToPlayer,
+  placePlayerInSlot,
+  stintOccupantBefore,
+  swapPlayersInGame,
+  tryGiveStintToPlayer,
+} from './swap';
 import { findSimultaneityConflicts } from './conflicts';
 import { toEngineGame } from './adapter';
 import { computeSlotSegments } from './minutes';
@@ -130,13 +136,15 @@ describe('placePlayerInSlot', () => {
     expect(out.subs).toEqual([{ id: 'x', slotId: 's3', timeSeconds: 15 * 60, inPlayerId: 'otso' }]);
   });
 
-  /** @critical - onto an empty spot: starts there, and the overlapping change goes. */
+  /**
+   * @critical - onto an empty spot: starts there, and the overlapping change
+   * brings nobody on ("?") - Onni still comes off at 15', #5 is left open.
+   */
   it('a player with a planned change placed onto an empty position is never in two places', () => {
     const out = placePlayerInSlot(repro(), 's2', 'aatos');
     expect(doubleBooked(out)).toEqual([]);
     expect(out.startingSlots.find((s) => s.slotId === 's2')?.playerId).toBe('aatos');
-    // Onni simply stays on in #5.
-    expect(out.subs).toEqual([]);
+    expect(out.subs).toEqual([{ id: 'x', slotId: 's3', timeSeconds: 15 * 60, inPlayerId: null }]);
   });
 
   it('keeps a later return that does not overlap', () => {
@@ -232,17 +240,32 @@ describe('giveStintToPlayer (a planned change handed to ANY player)', () => {
     expect(findSimultaneityConflicts(out)).toEqual([]);
   });
 
-  it('a stint that brought nobody on, with a clash only later, just takes the new player (left to the conflict banner)', () => {
+  it('a stint that brought nobody on, for a player due on elsewhere later, is refused', () => {
     const subs = [
       { id: 'x1', slotId: 's0', timeSeconds: 20 * 60, inPlayerId: null },
       { id: 'x2', slotId: 's1', timeSeconds: 30 * 60, inPlayerId: 'kai' },
     ];
+    const g = game(subs);
+    expect(tryGiveStintToPlayer(g, 'x1', 'kai')).toBeNull();
+    expect(giveStintToPlayer(g, 'x1', 'kai')).toBe(g);
+  });
+
+  /**
+   * Review repro (2026-12-05): a "?" change at 30' handed to P3, who is due on
+   * in another position at that same minute - P3 was in both from 30'.
+   * @critical
+   */
+  it('a stint that brought nobody on, for a player due on elsewhere at the SAME minute: they move, that change goes "?"', () => {
+    const subs = [
+      { id: 'x1', slotId: 's0', timeSeconds: 30 * 60, inPlayerId: null },
+      { id: 'x2', slotId: 's1', timeSeconds: 30 * 60, inPlayerId: 'kai' },
+    ];
     const out = giveStintToPlayer(game(subs), 'x1', 'kai');
     expect(out.subs).toEqual([
-      { id: 'x1', slotId: 's0', timeSeconds: 1200, inPlayerId: 'kai' },
-      { id: 'x2', slotId: 's1', timeSeconds: 1800, inPlayerId: 'kai' },
+      { id: 'x1', slotId: 's0', timeSeconds: 1800, inPlayerId: 'kai' },
+      { id: 'x2', slotId: 's1', timeSeconds: 1800, inPlayerId: null },
     ]);
-    expect(findSimultaneityConflicts(out).map((c) => c.playerId)).toEqual(['kai']);
+    expect(findSimultaneityConflicts(out)).toEqual([]);
   });
 
   it('a starter who already came off re-enters with no other change', () => {
@@ -349,7 +372,7 @@ describe('giveStintToPlayer on suggested plans (invariants)', () => {
     games: [baseGame({ formationId: '8v8-3-3-1', periodMinutes: 20 })],
   });
 
-  it('never adds a conflict, keeps the sub count and every change at its slot and minute', () => {
+  it('never adds a conflict, keeps every change at its slot and minute (only do-nothing changes go)', () => {
     const problems: string[] = [];
     for (const n of [12, 13]) {
       for (let seed = 1; seed <= 100; seed++) {
@@ -360,9 +383,13 @@ describe('giveStintToPlayer on suggested plans (invariants)', () => {
         const p = `p${Math.floor(r() * n)}`;
         const next = giveStintToPlayer(g, sub.id, p);
         if (findSimultaneityConflicts(next).length > findSimultaneityConflicts(g).length) problems.push(`conflict ${n}/${seed}`);
-        const shape = (x: PlanGame) => x.subs.map((s) => `${s.id}:${s.slotId}@${s.timeSeconds}`).sort();
-        if (shape(next).join() !== shape(g).join()) problems.push(`moved ${n}/${seed}`);
-        if (p !== sub.inPlayerId && next.subs.find((s) => s.id === sub.id)?.inPlayerId !== p) problems.push(`not given ${n}/${seed}`);
+        const shape = (x: PlanGame) => x.subs.map((s) => `${s.id}:${s.slotId}@${s.timeSeconds}`);
+        const before = new Set(shape(g));
+        if (shape(next).some((row) => !before.has(row))) problems.push(`moved ${n}/${seed}`);
+        // Whoever is already on just before the change: handing it to them is a no-op.
+        const noop = p === sub.inPlayerId || p === stintOccupantBefore(g, sub.id);
+        if (noop && next !== g) problems.push(`no-op changed ${n}/${seed}`);
+        if (!noop && next.subs.find((s) => s.id === sub.id)?.inPlayerId !== p) problems.push(`not given ${n}/${seed}`);
       }
     }
     expect(problems).toEqual([]);

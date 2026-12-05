@@ -30,7 +30,13 @@ import { useToast } from '@/contexts/ToastProvider';
 import { getPlan, savePlan } from '@/utils/playtimePlanner/storage';
 import { getPlanLink } from '@/utils/playtimePlanner/planLinks';
 import { setGameSubs } from '@/utils/playtimePlanner/gameSubs';
-import { giveStintToPlayer, placePlayerInSlot, swapPlayersInGame } from '@/utils/playtimePlanner/swap';
+import {
+  moveStintToSlot,
+  placePlayerInSlot,
+  promoteSubToStarter,
+  swapPlayersInGame,
+  tryGiveStintToPlayer,
+} from '@/utils/playtimePlanner/swap';
 import { ensureStartingSlots, getGameSlots } from '@/utils/playtimePlanner/lineup';
 import { computePlanMinutes } from '@/utils/playtimePlanner/minutes';
 import { toEnginePlan } from '@/utils/playtimePlanner/adapter';
@@ -222,10 +228,53 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
   // A bench player tapped onto a position takes that player's WHOLE game (a
   // swap), so a substitute never ends up in two places; an empty spot is filled
   // (the full planner's same rule, placePlayerInSlot).
-  // A selected stint handed to any player (bench or already in the game).
+  // A stint edit that would put a player in two places at once is refused
+  // with the full planner's hint (same toast as a blocked promotion).
+  const showStintBlocked = useCallback(
+    (playerId: string | null) => {
+      const name = plan?.players.find((p) => p.id === playerId)?.name ?? playerId ?? '?';
+      showToast(
+        t(
+          'playtimePlanner.lineup.promoteBlocked',
+          '{{player}} already plays in another position then. Swap the players instead.',
+          { player: name },
+        ),
+        'info',
+      );
+    },
+    [plan, showToast, t],
+  );
+  // One stint edit: applied when allowed, else the hint.
+  const applyStintEdit = useCallback(
+    (edit: (g: PlanGame) => PlanGame | null, playerId: string | null) => {
+      if (!planGame) return;
+      if (edit(planGame) === null) {
+        showStintBlocked(playerId);
+        return;
+      }
+      updatePlanGame((g) => edit(g) ?? g);
+    },
+    [planGame, updatePlanGame, showStintBlocked],
+  );
+  const stintPlayer = useCallback(
+    (subId: string) => planGame?.subs.find((s) => s.id === subId)?.inPlayerId ?? null,
+    [planGame],
+  );
+  // A selected stint handed to any player (bench or already in the game), or a
+  // "?" stint filled from the field.
   const handleSetSubPlayer = useCallback(
-    (subId: string, playerId: string) => updatePlanGame((g) => giveStintToPlayer(g, subId, playerId)),
-    [updatePlanGame],
+    (subId: string, playerId: string) => applyStintEdit((g) => tryGiveStintToPlayer(g, subId, playerId), playerId),
+    [applyStintEdit],
+  );
+  // A stint onto another position's empty kickoff spot moves the change there;
+  // onto its own position's spot the incomer starts (the full planner's rules).
+  const handleMoveSub = useCallback(
+    (subId: string, slotId: string) => applyStintEdit((g) => moveStintToSlot(g, subId, slotId), stintPlayer(subId)),
+    [applyStintEdit, stintPlayer],
+  );
+  const handlePromoteSub = useCallback(
+    (subId: string) => applyStintEdit((g) => promoteSubToStarter(g, subId), stintPlayer(subId)),
+    [applyStintEdit, stintPlayer],
   );
   const handleAssign = useCallback(
     (slotId: string, playerId: string | null) => updatePlanGame((g) => placePlayerInSlot(g, slotId, playerId)),
@@ -527,6 +576,8 @@ const PlanQuickView: React.FC<PlanQuickViewProps> = ({ planId, gameId, userId, o
           onAssign={handleAssign}
           onSwapPlayers={handleSwap}
           onSetSubPlayer={handleSetSubPlayer}
+          onMoveSub={handleMoveSub}
+          onPromoteSub={handlePromoteSub}
         />
 
         <div className="space-y-1">

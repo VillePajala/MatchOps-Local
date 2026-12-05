@@ -88,8 +88,14 @@ import {
   clearAllPlacements,
   changeGameFormation,
 } from '@/utils/playtimePlanner/lineup';
-import { addOrReplaceSub, fitSubsToLength, removeSub, moveSubToSlot } from '@/utils/playtimePlanner/subs';
-import { giveStintToPlayer, placePlayerInSlot, promoteSubToStarter, swapPlayersInGame } from '@/utils/playtimePlanner/swap';
+import { addOrReplaceSub, fitSubsToLength, removeSub } from '@/utils/playtimePlanner/subs';
+import {
+  moveStintToSlot,
+  placePlayerInSlot,
+  promoteSubToStarter,
+  swapPlayersInGame,
+  tryGiveStintToPlayer,
+} from '@/utils/playtimePlanner/swap';
 import { suggestFairShareLineup } from '@/utils/playtimePlanner/suggest';
 import {
   addPlayerToPlan,
@@ -1049,34 +1055,64 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
     }));
   }, [updateActivePlan, t]);
 
-  // Direct-manipulation stint edits: move a scheduled sub to another position /
-  // hand it to another player (bench tap with a stint selected).
+  // A stint edit that would put a player in two places at once (or leave
+  // someone with no minutes) is refused with the same hint as a blocked
+  // promotion: swap the players instead.
+  const showStintBlocked = useCallback(
+    (playerId: string | null) => {
+      const name = activePlan?.players.find((p) => p.id === playerId)?.name ?? playerId ?? '?';
+      showToast(
+        t(
+          'playtimePlanner.lineup.promoteBlocked',
+          '{{player}} already plays in another position then. Swap the players instead.',
+          { player: name },
+        ),
+        'info',
+      );
+    },
+    [activePlan, showToast, t],
+  );
+
+  // Direct-manipulation stint edits: move a scheduled sub to another position
+  // (moveStintToSlot) / hand it to another player (tryGiveStintToPlayer).
   const handleMoveSub = useCallback(
     (gameId: string, subId: string, slotId: string) => {
+      const current = activePlan?.games.find((g) => g.id === gameId);
+      if (!current) return;
+      if (moveStintToSlot(current, subId, slotId) === null) {
+        showStintBlocked(current.subs.find((s) => s.id === subId)?.inPlayerId ?? null);
+        return;
+      }
       updateActivePlan((plan) => ({
         ...plan,
-        games: plan.games.map((g) => (g.id === gameId ? { ...g, subs: moveSubToSlot(g.subs, subId, slotId) } : g)),
+        games: plan.games.map((g) => (g.id === gameId ? moveStintToSlot(g, subId, slotId) ?? g : g)),
       }));
       setSubAnnouncement((prev) => ({
         text: t('playtimePlanner.lineup.movedSub', 'Substitution moved'),
         nonce: prev.nonce + 1,
       }));
     },
-    [updateActivePlan, t],
+    [activePlan, updateActivePlan, showStintBlocked, t],
   );
 
   const handleSetSubPlayer = useCallback(
     (gameId: string, subId: string, playerId: string) => {
+      const current = activePlan?.games.find((g) => g.id === gameId);
+      if (!current) return;
+      if (tryGiveStintToPlayer(current, subId, playerId) === null) {
+        showStintBlocked(playerId);
+        return;
+      }
       updateActivePlan((plan) => ({
         ...plan,
-        games: plan.games.map((g) => (g.id === gameId ? giveStintToPlayer(g, subId, playerId) : g)),
+        games: plan.games.map((g) => (g.id === gameId ? tryGiveStintToPlayer(g, subId, playerId) ?? g : g)),
       }));
       setSubAnnouncement((prev) => ({
         text: t('playtimePlanner.lineup.subPlayerChanged', 'Substitution updated'),
         nonce: prev.nonce + 1,
       }));
     },
-    [updateActivePlan, t],
+    [activePlan, updateActivePlan, showStintBlocked, t],
   );
 
   const handleRemoveSub = useCallback(

@@ -21,7 +21,7 @@ import type { PlanGame } from './types';
 import { assignPlayerToSlot, ensureStartingSlots } from './lineup';
 import { toEngineGame } from './adapter';
 import { computeSlotSegments } from './minutes';
-import { generateSubId } from './subs';
+import { addOrReplaceSub, generateSubId } from './subs';
 import { findSimultaneityConflicts } from './conflicts';
 
 /** Swap every appearance of two players within one game (pure). */
@@ -46,8 +46,10 @@ export function swapPlayersInGame(game: PlanGame, aId: string, bId: string): Pla
  *   (swapPlayersInGame), so the placed player's planned changes go with the
  *   player they replace and nothing overlaps.
  * - An empty position: the player starts there. Any planned change that would
- *   bring them on elsewhere while they are still on the pitch here is dropped
- *   (whoever was there stays on); a later return after they come off is kept.
+ *   bring them on elsewhere while they are still on the pitch here now brings
+ *   nobody on ("?"): whoever was there still comes off at that minute, so
+ *   nobody overstays into their own later change; a later return after they
+ *   come off is kept.
  * - `null` clears the position.
  */
 export function placePlayerInSlot(game: PlanGame, slotId: string, playerId: string | null): PlanGame {
@@ -56,7 +58,10 @@ export function placePlayerInSlot(game: PlanGame, slotId: string, playerId: stri
   if (playerId === null) return { ...game, startingSlots: assignPlayerToSlot(slots, slotId, null) };
   if (occupant === playerId) return game;
   if (occupant) return swapPlayersInGame(game, occupant, playerId);
-  return withoutOverlaps({ ...game, startingSlots: assignPlayerToSlot(slots, slotId, playerId) }, playerId);
+  return withoutNoopChanges(
+    withoutOverlaps({ ...game, startingSlots: assignPlayerToSlot(slots, slotId, playerId) }, playerId),
+    game,
+  );
 }
 
 /**
@@ -84,17 +89,27 @@ export function promoteSubToStarter(game: PlanGame, subId: string): PlanGame | n
   if (startsElsewhere) return null;
   const starter = slots.find((s) => s.slotId === stint.slotId)?.playerId ?? null;
   if (starter === incomer) return null;
-  const next: PlanGame = {
-    ...game,
-    startingSlots: slots.map((s) => (s.slotId === stint.slotId ? { ...s, playerId: incomer } : s)),
-    subs: starter
-      ? game.subs.map((s) => (s.id === subId ? { ...s, inPlayerId: starter } : s))
-      : game.subs.filter((s) => s.id !== subId),
-  };
+  // A change that then does nothing (the new starter's own later return in
+  // this position, or "?" into a position already open) is dropped.
+  const next: PlanGame = withoutNoopChanges(
+    {
+      ...game,
+      startingSlots: slots.map((s) => (s.slotId === stint.slotId ? { ...s, playerId: incomer } : s)),
+      subs: starter
+        ? game.subs.map((s) => (s.id === subId ? { ...s, inPlayerId: starter } : s))
+        : game.subs.filter((s) => s.id !== subId),
+    },
+    game,
+  );
   return findSimultaneityConflicts(next).length > findSimultaneityConflicts(game).length ? null : next;
 }
 
-/** Drop the planned changes that would put `playerId` on in two slots at once. */
+/**
+ * Empty the planned changes that would put `playerId` on in two slots at once:
+ * each such change now brings nobody on ("?"). The change itself stays, so
+ * whoever held that position still comes off at its minute - deleting it
+ * would keep them on past it, into their own later change elsewhere.
+ */
 function withoutOverlaps(game: PlanGame, playerId: string): PlanGame {
   let current = game;
   // Each pass removes one sub row, so this ends within subs.length passes.
@@ -110,18 +125,116 @@ function withoutOverlaps(game: PlanGame, playerId: string): PlanGame {
       (s) => s.slotId === clash.slotId && s.inPlayerId === playerId && s.timeSeconds === clash.startSeconds,
     );
     if (!row) return current; // not something a sub row did - leave it to the conflict banner
-    current = { ...current, subs: current.subs.filter((s) => s.id !== row.id) };
+    current = { ...current, subs: current.subs.map((s) => (s.id === row.id ? { ...s, inPlayerId: null } : s)) };
   }
   return current;
 }
 
 /**
+ * Who holds a stint's position just before its minute (the starter, or the
+ * last earlier change into that position). Handing the stint to that player
+ * would change nothing.
+ */
+export function stintOccupantBefore(game: PlanGame, subId: string): string | null {
+  const stint = game.subs.find((s) => s.id === subId);
+  if (!stint) return null;
+  let occupant = ensureStartingSlots(game).find((s) => s.slotId === stint.slotId)?.playerId ?? null;
+  [...game.subs]
+    .filter((s) => s.slotId === stint.slotId && s.id !== stint.id && s.timeSeconds < stint.timeSeconds)
+    .sort((a, b) => a.timeSeconds - b.timeSeconds)
+    .forEach((s) => {
+      occupant = s.inPlayerId;
+    });
+  return occupant;
+}
+
+/** Ids of the planned changes that do nothing (see withoutNoopChanges). */
+const noopChangeIds = (game: PlanGame): Set<string> => {
+  const ids = new Set<string>();
+  ensureStartingSlots(game).forEach((slot) => {
+    let holder = slot.playerId;
+    game.subs
+      .filter((s) => s.slotId === slot.slotId)
+      .sort((a, b) => a.timeSeconds - b.timeSeconds)
+      .forEach((s) => {
+        if (s.inPlayerId === holder) ids.add(s.id);
+        else holder = s.inPlayerId;
+      });
+  });
+  return ids;
+};
+
+/**
+ * Drop the planned changes an edit turned into do-nothing ones: a change
+ * bringing on the player who already holds that position at that moment (or
+ * "?" into a position already open). They would still show on the field as a
+ * change. Changes that already did nothing in `before` are left alone.
+ */
+export function withoutNoopChanges(game: PlanGame, before?: PlanGame): PlanGame {
+  const kept = before ? noopChangeIds(before) : new Set<string>();
+  const drop = [...noopChangeIds(game)].filter((id) => !kept.has(id));
+  if (drop.length === 0) return game;
+  return { ...game, subs: game.subs.filter((s) => !drop.includes(s.id)) };
+}
+
+/** Seconds each player is on the pitch in one game. */
+const playerSeconds = (game: PlanGame): Map<string, number> => {
+  const engine = toEngineGame(game);
+  const out = new Map<string, number>();
+  engine.slots
+    .flatMap((slot) => computeSlotSegments(engine, slot.slotId))
+    .forEach((seg) => {
+      if (seg.playerId) out.set(seg.playerId, (out.get(seg.playerId) ?? 0) + seg.endSeconds - seg.startSeconds);
+    });
+  return out;
+};
+
+/**
+ * Move one planned change to another position (tap a stint, then another
+ * position's empty kickoff spot): the incomer now comes on THERE at the same
+ * minute.
+ *
+ * - The old position keeps its change, bringing nobody on ("?"): whoever was
+ *   on there still comes off at that minute, so nobody overstays into their
+ *   own later change elsewhere.
+ * - In the new position it is one change per minute (addOrReplaceSub): a
+ *   change already planned there at that minute now brings this player on.
+ *
+ * Returns `null` (nothing changes) when the move would put a player in two
+ * places at once or leave someone who plays now with no minutes at all; the
+ * caller tells the coach to swap the players instead.
+ */
+export function moveStintToSlot(game: PlanGame, subId: string, slotId: string): PlanGame | null {
+  const stint = game.subs.find((s) => s.id === subId);
+  if (!stint || stint.slotId === slotId) return game;
+  const left = game.subs.map((s) => (s.id === subId ? { ...s, inPlayerId: null } : s));
+  const subs = addOrReplaceSub(left, {
+    id: generateSubId(),
+    slotId,
+    timeSeconds: stint.timeSeconds,
+    inPlayerId: stint.inPlayerId,
+  });
+  const next = withoutNoopChanges({ ...game, subs }, game);
+  if (findSimultaneityConflicts(next).length > findSimultaneityConflicts(game).length) return null;
+  const after = playerSeconds(next);
+  for (const [id, seconds] of playerSeconds(game)) {
+    if (seconds > 0 && !after.get(id)) return null;
+  }
+  return next;
+}
+
+/**
  * Give one planned stint (a sub row: "at T, `playerId` comes into this slot")
- * to ANY player - a true bench player, or someone already in this game (a
- * starter, a player re-entering after coming off, or another incomer).
+ * to a player picked from the bench strip - a true bench player, or someone
+ * already in this game (a starter, a player re-entering after coming off, or
+ * another incomer). Also fills a "?" stint with a player tapped on the field.
  *
  * Rule (owner, 2026-12): replacing WHO comes on never moves the change - the
  * stint keeps its slot and its minute; only the incoming player differs.
+ * Rule (owner, 2026-12-05: field taps always swap): when BOTH taps are
+ * players on the pitch (a stint's incomer and a field player), the field
+ * swaps the two players' whole games (swapPlayersInGame) in either tap
+ * order - this function is only for the bench lists and the "?" stint.
  *
  * - The new player can take the stint without ever being in two slots at once
  *   (a true bench player, or a starter who has already come off): only the
@@ -134,15 +247,20 @@ function withoutOverlaps(game: PlanGame, playerId: string): PlanGame {
  *   giving the LM stint to Petrus gives "LM: Roope | 20' Petrus" and
  *   "CDM: Toor (all game)" - never a new sub at CDM.
  * - A stint that brought nobody on ("?") has no one to swap with: the new
- *   player MOVES at T (their stint elsewhere ends then) and the position they
- *   leave stays open ("?") for the coach to fill.
+ *   player MOVES at T (their stint elsewhere ends then, or - if they were due
+ *   on elsewhere at that very minute - that change now brings nobody on) and
+ *   the position they leave stays open ("?") for the coach to fill.
  *
- * A swap is a permutation of ids, so it never creates an overlap that was not
- * already in the plan; any pre-existing one stays for the conflict banner.
+ * Returns `null` (nothing changes) when the result would put a player in two
+ * places at once that the plan did not already have (a "?" stint for a player
+ * due on elsewhere LATER); the caller tells the coach. A change that would
+ * then do nothing (the player already holds the position) is dropped.
  */
-export function giveStintToPlayer(game: PlanGame, subId: string, playerId: string): PlanGame {
+export function tryGiveStintToPlayer(game: PlanGame, subId: string, playerId: string): PlanGame | null {
   const stint = game.subs.find((s) => s.id === subId);
   if (!stint || stint.inPlayerId === playerId) return game;
+  // Already on there just before the change: handing it to them changes nothing.
+  if (stintOccupantBefore(game, subId) === playerId) return game;
   const at = stint.timeSeconds;
   const next: PlanGame = {
     ...game,
@@ -160,13 +278,27 @@ export function giveStintToPlayer(game: PlanGame, subId: string, playerId: strin
     .filter((seg) => seg.playerId === playerId);
   const end = own?.endSeconds ?? at;
   const clashes = elsewhere.some((seg) => seg.startSeconds < end && at < seg.endSeconds);
-  if (!clashes) return next;
-  if (stint.inPlayerId) return swapPlayersInGame(game, stint.inPlayerId, playerId);
-  // Nobody to swap with: the player moves here at T and leaves an open spot.
-  const onAtT = elsewhere.find((seg) => seg.startSeconds < at && at < seg.endSeconds);
-  if (!onAtT) return next; // only a later clash - left to the conflict banner
-  return {
-    ...next,
-    subs: [...next.subs, { id: generateSubId(), slotId: onAtT.slotId, timeSeconds: at, inPlayerId: null }],
-  };
+  let out: PlanGame;
+  if (!clashes) out = next;
+  else if (stint.inPlayerId) out = swapPlayersInGame(game, stint.inPlayerId, playerId);
+  else {
+    // Nobody to swap with: the player moves here at T and leaves an open spot.
+    // On there at T includes arriving there AT T (their own change at that minute).
+    const onAtT = elsewhere.find((seg) => seg.startSeconds <= at && at < seg.endSeconds);
+    if (!onAtT) return null; // only a later clash: they cannot be in both
+    const arriving =
+      onAtT.startSeconds === at
+        ? next.subs.find((s) => s.slotId === onAtT.slotId && s.inPlayerId === playerId && s.timeSeconds === at)
+        : undefined;
+    out = arriving
+      ? { ...next, subs: next.subs.map((s) => (s.id === arriving.id ? { ...s, inPlayerId: null } : s)) }
+      : { ...next, subs: [...next.subs, { id: generateSubId(), slotId: onAtT.slotId, timeSeconds: at, inPlayerId: null }] };
+  }
+  out = withoutNoopChanges(out, game);
+  return findSimultaneityConflicts(out).length > findSimultaneityConflicts(game).length ? null : out;
+}
+
+/** tryGiveStintToPlayer, keeping the game unchanged when it is refused. */
+export function giveStintToPlayer(game: PlanGame, subId: string, playerId: string): PlanGame {
+  return tryGiveStintToPlayer(game, subId, playerId) ?? game;
 }
