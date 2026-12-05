@@ -21,16 +21,21 @@ import {
   freeBlock,
   moveBlock,
   newStationsBlock,
+  sessionPlaceOptions,
+  sessionThemeOptions,
   setStationDrill,
   warmupBlockFromPlan,
 } from './sessionBuilder';
 import { getStarterDrills } from './starterDrills';
 import { useDrills } from './useDrills';
-import { TRAINING_LIMITS, type Drill, type StationsBlock, type TrainingBlock, type TrainingSession } from './types';
+import { useTrainingSessions } from './useTrainingSessions';
+import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, type Drill, type StationsBlock, type TrainingBlock, type TrainingSession } from './types';
 
 /**
  * Build one training session (harjoitus), full screen: team, date, time,
- * place (from the venue book) and theme; the planned length; the blocks in
+ * place and theme as chips (owner 2026-12-06, plan section 13 #4 / #5: the
+ * places of earlier sessions + the venue book, "+ New" for a new one; themes
+ * used before + the drill focus tags, free typing kept); the planned length; the blocks in
  * order - a library drill (own or a MatchOps starter drill), a free block, a
  * stations block or the coach's warm-up plan (a copy) - moved with up /
  * down buttons (never drag), with the blocks' total shown against the planned
@@ -51,6 +56,17 @@ export interface SessionEditorProps {
   onClose: () => void;
 }
 
+/** Chips shown at most (the rest are reached by typing). */
+const PLACE_CHIPS_MAX = 8;
+/** Theme chips shown before "Show all" (owner 2026-12-06): the 8 most used. */
+const THEME_CHIPS_MAX = 8;
+
+const chip = (on: boolean) =>
+  `min-h-[40px] max-w-full truncate rounded-full px-4 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+    on ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2 hover:text-ink'
+  }`;
+const sameText = (a?: string, b?: string) => !!a && !!b && a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+
 type PickTarget = { kind: 'block' } | { kind: 'station'; blockId: string; stationId: string };
 
 export default function SessionEditor({ session, isNew, onSave, onDelete, onClose }: SessionEditorProps) {
@@ -70,6 +86,26 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   const { data: roster = [] } = useTeamRosterQuery(draft.teamId || null);
   const { data: personnel = [] } = usePersonnel();
   const venues = useKnownVenues(null);
+  const { sessions } = useTrainingSessions();
+  const others = useMemo(() => sessions.filter((s) => s.id !== session.id), [sessions, session.id]);
+  const placeOptions = useMemo(
+    () => sessionPlaceOptions(others, venues.map((v) => v.name)).slice(0, PLACE_CHIPS_MAX),
+    [others, venues],
+  );
+  const themeOptions = useMemo(
+    () => sessionThemeOptions(others, DRILL_FOCUS_TAGS.map((tag) => t(`training.focus.${tag}`, tag))),
+    [others, t],
+  );
+  const [allThemes, setAllThemes] = useState(false);
+  // Collapsed: the 8 most used, plus the selected theme when it is further down the list.
+  const shownThemes = allThemes
+    ? themeOptions
+    : [
+        ...themeOptions.slice(0, THEME_CHIPS_MAX),
+        ...themeOptions.slice(THEME_CHIPS_MAX).filter((x) => sameText(x, draft.theme)),
+      ];
+  // "+ New" place: the text field. Open from the start when the stored place is not a chip.
+  const [newPlace, setNewPlace] = useState(() => !!session.location?.trim() && !placeOptions.some((p) => sameText(p, session.location)));
 
   const team = teams.find((x) => x.id === draft.teamId);
   const gameType = team?.gameType ?? 'soccer';
@@ -271,28 +307,71 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
             </div>
           </div>
 
-          {/* Place (the venue book) + theme */}
+          {/* Place: chips (earlier sessions + the venue book) and "+ New" */}
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="session-place" className={LABEL}>
+            <span id="session-place-label" className={LABEL}>
               {t('training.session.place', 'Place')}
-            </label>
-            <input
-              id="session-place"
-              type="text"
-              list="session-place-venues"
-              value={draft.location ?? ''}
-              maxLength={TRAINING_LIMITS.SHORT_TEXT_MAX}
-              onChange={(e) => set('location', e.target.value)}
-              placeholder={t('training.session.placePlaceholder', 'e.g. the club pitch')}
-              className={`${FIELD} h-12`}
-              data-testid="session-place"
-            />
-            <datalist id="session-place-venues">
-              {venues.map((v) => (
-                <option key={v.name} value={v.name} />
-              ))}
-            </datalist>
+            </span>
+            <div role="group" aria-labelledby="session-place-label" className="flex flex-wrap gap-2" data-testid="session-place-chips">
+              {placeOptions.map((p) => {
+                const on = !newPlace && sameText(p, draft.location);
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    className={chip(on)}
+                    aria-pressed={on}
+                    onClick={() => {
+                      setNewPlace(false);
+                      set('location', on ? '' : p);
+                    }}
+                    data-testid="session-place-chip"
+                  >
+                    {p}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                className={chip(newPlace)}
+                aria-pressed={newPlace}
+                aria-expanded={newPlace}
+                onClick={() => {
+                  if (!newPlace) {
+                    set('location', '');
+                    requestAnimationFrame(() => document.getElementById('session-place')?.focus());
+                  }
+                  setNewPlace(!newPlace);
+                }}
+                data-testid="session-place-new"
+              >
+                {t('training.session.placeNew', '+ New')}
+              </button>
+            </div>
+            {newPlace && (
+              <>
+                <input
+                  id="session-place"
+                  type="text"
+                  list="session-place-venues"
+                  value={draft.location ?? ''}
+                  maxLength={TRAINING_LIMITS.SHORT_TEXT_MAX}
+                  onChange={(e) => set('location', e.target.value)}
+                  placeholder={t('training.session.placePlaceholder', 'e.g. the club pitch')}
+                  aria-label={t('training.session.placeNewLabel', 'New place')}
+                  className={`${FIELD} h-12`}
+                  data-testid="session-place"
+                />
+                <datalist id="session-place-venues">
+                  {venues.map((v) => (
+                    <option key={v.name} value={v.name} />
+                  ))}
+                </datalist>
+              </>
+            )}
           </div>
+
+          {/* Theme: chips (used before + the focus tags); typing still works */}
           <div className="flex flex-col gap-1.5">
             <label htmlFor="session-theme" className={LABEL}>
               {t('training.session.theme', 'Theme')}
@@ -307,6 +386,39 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
               className={`${FIELD} h-12`}
               data-testid="session-theme"
             />
+            <div
+              role="group"
+              aria-label={t('training.session.themeChips', 'Themes')}
+              className="flex flex-wrap gap-2 pt-1"
+              data-testid="session-theme-chips"
+            >
+              {shownThemes.map((theme) => {
+                const on = sameText(theme, draft.theme);
+                return (
+                  <button
+                    key={theme}
+                    type="button"
+                    className={chip(on)}
+                    aria-pressed={on}
+                    onClick={() => set('theme', on ? '' : theme)}
+                    data-testid="session-theme-chip"
+                  >
+                    {theme}
+                  </button>
+                );
+              })}
+              {themeOptions.length > THEME_CHIPS_MAX && (
+                <button
+                  type="button"
+                  className={`${chip(false)} border-dashed`}
+                  aria-expanded={allThemes}
+                  onClick={() => setAllThemes((v) => !v)}
+                  data-testid="session-theme-more"
+                >
+                  {allThemes ? t('training.session.themesFewer', 'Show fewer') : t('training.session.themesAll', 'Show all')}
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Planned length vs the blocks' total */}

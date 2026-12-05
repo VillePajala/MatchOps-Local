@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { drill, session } from '../../../tests/fixtures/training';
 import SessionEditor from '../SessionEditor';
 import TrainingHomePanel from '../TrainingHomePanel';
-import { NextTrainingCard, TrainingWeekStrip, stripHeading } from '../TrainingThisWeek';
+import { NextTrainingCard, TrainingWeekStrip, slimWhen, stripHeading } from '../TrainingThisWeek';
 import type { TrainingSession } from '../types';
 import type { TFunction } from 'i18next';
 
@@ -117,6 +117,9 @@ describe('SessionEditor: blocks', () => {
 
   it('place from the venue book, theme and time are saved; blank text is dropped', async () => {
     const { onSave, onClose } = renderEditor(blank());
+    // "+ New" opens the text field, which still completes from the venue book.
+    expect(screen.queryByTestId('session-place')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('session-place-new'));
     expect(document.querySelector('#session-place-venues option[value="Kimpinen"]')).not.toBeNull();
     fireEvent.change(screen.getByTestId('session-place'), { target: { value: 'Kimpinen' } });
     fireEvent.change(screen.getByTestId('session-theme'), { target: { value: '   ' } });
@@ -455,5 +458,140 @@ describe('Training part 5 on Home', () => {
     mockSessions = [session({ id: 'old', date: iso(-1) })];
     const { container } = render(<NextTrainingCard t={t} locale="en" />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+/**
+ * Treenit iteration 1 PR 1 (owner 2026-12-06, plan section 13 #1, #4-#6).
+ */
+describe('Iteration 1: chips, defaults and the slim Home row', () => {
+  const t = mockT as unknown as TFunction;
+  const iso = (days: number) => {
+    const today = new Date();
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const placeChips = () => screen.getAllByTestId('session-place-chip').map((c) => c.textContent);
+
+  /** #4: the place is one tap - earlier sessions' places and the venue book as chips. @critical */
+  it('place chips: earlier places first, then the venue book; a tap sets it, a second tap clears it', async () => {
+    mockSessions = [session({ id: 'old', date: iso(-7), location: 'Halli' })];
+    const { onSave } = renderEditor(blank({ location: undefined }));
+    expect(placeChips()).toEqual(['Halli', 'Kimpinen']);
+    const kimpinen = screen.getAllByTestId('session-place-chip')[1];
+    fireEvent.click(kimpinen);
+    expect(kimpinen).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(kimpinen);
+    expect(kimpinen).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getAllByTestId('session-place-chip')[0]);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    expect(onSave.mock.calls[0][0]).toMatchObject({ location: 'Halli' });
+  });
+
+  it('a stored place that is not a chip opens in the text field; the session itself is not a chip source', () => {
+    mockSessions = [session({ id: 'ts_1', location: 'Koulun kenttä' })];
+    renderEditor(blank({ location: 'Koulun kenttä' }), false);
+    expect(placeChips()).toEqual(['Kimpinen']);
+    expect(screen.getByTestId('session-place')).toHaveValue('Koulun kenttä');
+    expect(screen.getByTestId('session-place-new')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  /** #5: theme chips - used themes (most used first), then the focus tags; typing still works. */
+  it('theme chips: used themes first, then the focus tags; a tap sets the theme, typing still works', async () => {
+    mockSessions = [
+      session({ id: 'a', date: iso(-7), theme: 'Pienpelit' }),
+      session({ id: 'b', date: iso(-5), theme: 'Pienpelit' }),
+      session({ id: 'c', date: iso(-3), theme: 'Rohkeus' }),
+    ];
+    const { onSave } = renderEditor(blank());
+    const chips = screen.getAllByTestId('session-theme-chip').map((c) => c.textContent);
+    // The mocked t returns the focus tag id as its label.
+    expect(chips.slice(0, 4)).toEqual(['Pienpelit', 'Rohkeus', 'warmup', 'passing']);
+    fireEvent.click(screen.getAllByTestId('session-theme-chip')[1]);
+    expect(screen.getByTestId('session-theme')).toHaveValue('Rohkeus');
+    fireEvent.change(screen.getByTestId('session-theme'), { target: { value: 'Rohkeus ja 1v1' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    expect(onSave.mock.calls[0][0]).toMatchObject({ theme: 'Rohkeus ja 1v1' });
+  });
+
+  /** Owner 2026-12-06: the 8 most used theme chips, "Show all" for the rest; a selected theme further down stays visible. */
+  it('theme chips: 8 shown, "Show all" expands and "Show fewer" collapses; a selected later theme stays visible', () => {
+    mockSessions = [session({ id: 'a', date: iso(-7), theme: 'Rohkeus' })];
+    // 1 own theme + 10 focus tags = 11 options.
+    renderEditor(blank({ theme: 'physical' }));
+    const shown = () => screen.getAllByTestId('session-theme-chip').map((c) => c.textContent);
+    // The first 8 + the selected 'physical' (11th).
+    expect(shown()).toEqual(['Rohkeus', 'warmup', 'passing', 'dribbling', 'shooting', 'defending', 'attacking', 'transitions', 'physical']);
+    expect(screen.getByRole('button', { name: 'physical', pressed: true })).toBeInTheDocument();
+    const more = screen.getByTestId('session-theme-more');
+    expect(more).toHaveTextContent('Show all');
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(more);
+    expect(shown()).toHaveLength(11);
+    expect(more).toHaveTextContent('Show fewer');
+    fireEvent.click(more);
+    expect(shown()).toHaveLength(9);
+    // Clearing the selection drops it back behind "Show all".
+    fireEvent.click(screen.getByRole('button', { name: 'physical', pressed: true }));
+    expect(shown()).toHaveLength(8);
+  });
+
+  it('a coach with no themes yet sees 8 of the 10 focus tags and "Show all"', () => {
+    mockSessions = [];
+    renderEditor(blank());
+    expect(screen.getAllByTestId('session-theme-chip')).toHaveLength(8);
+    expect(screen.getByTestId('session-theme-more')).toBeInTheDocument();
+  });
+
+  /** #6: "New session" starts from the previous practice. @critical */
+  it('New session copies the start time, length and place of the previous practice', async () => {
+    mockSessions = [session({ id: 'prev', date: iso(-7), startTime: '18:00', durationMinutes: 90, location: 'Halli', theme: 'Syötöt' })];
+    render(<TrainingHomePanel t={t} teamScope="team_1" />);
+    fireEvent.click(screen.getByTestId('training-new-session'));
+    expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+    expect(screen.getByTestId('session-time')).toHaveValue('18:00');
+    // One practice a week ago on this weekday: the rhythm is this weekday, today is free.
+    expect(screen.getByTestId('session-date')).toHaveValue(iso(0));
+    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('0 / 90 min');
+    expect(screen.getByRole('button', { name: 'Halli', pressed: true })).toBeInTheDocument();
+    expect(screen.getByTestId('session-theme')).toHaveValue('');
+  });
+
+  /** #1: with the next game on the big card, the strip is one slim training row (no game tile). @critical */
+  it('slim row: the next training opens its Practice Card; no game tile', async () => {
+    mockSessions = [session({ id: 'next', date: iso(1), startTime: '18:00', theme: 'Syötöt' })];
+    render(<TrainingWeekStrip t={t} locale="en" teamScope="all" nextGame={null} gameOnCard />);
+    const row = screen.getByTestId('week-training-row');
+    expect(row).toHaveTextContent('Tomorrow 18:00 · Syötöt');
+    expect(row).toHaveAccessibleName('Next training: Tomorrow 18:00 · Syötöt');
+    expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('week-no-game')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    fireEvent.click(row);
+    expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
+  });
+
+  it('slim row with nothing planned: "Plan a training" opens a new session with the defaults', async () => {
+    mockSessions = [session({ id: 'old', date: iso(-7), startTime: '17:30', location: 'Halli' })];
+    render(<TrainingWeekStrip t={t} locale="en" teamScope="all" nextGame={null} gameOnCard />);
+    const row = screen.getByTestId('week-training-row');
+    expect(row).toHaveTextContent('Plan a training');
+    fireEvent.click(row);
+    expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'New session' })).toBeInTheDocument();
+    expect(screen.getByTestId('session-time')).toHaveValue('17:30');
+    expect(screen.queryByTestId('session-delete')).not.toBeInTheDocument();
+  });
+
+  it('slimWhen: today / tomorrow, the weekday within six days, else weekday and date', () => {
+    const today = '2026-12-09'; // Wednesday
+    expect(slimWhen(t, { date: today, startTime: '18:00' }, today, 'en')).toBe('Today 18:00');
+    expect(slimWhen(t, { date: '2026-12-10', startTime: '' }, today, 'en')).toBe('Tomorrow');
+    expect(slimWhen(t, { date: '2026-12-15', startTime: '18:00' }, today, 'fi')).toBe('ti 18:00');
+    expect(slimWhen(t, { date: '2026-12-16', startTime: '18:00' }, today, 'fi')).toMatch(/^ke 16\.12\.? 18:00$/);
   });
 });
