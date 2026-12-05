@@ -4697,7 +4697,9 @@
       "warmupEmpty": "The warm-up plan is empty.",
       "placeNew": "+ New",
       "placeNewLabel": "New place",
-      "themeChips": "Themes"
+      "themeChips": "Themes",
+      "themesAll": "Show all",
+      "themesFewer": "Show fewer"
     },
     "sessions": {
       "emptyBody": "Plan a session: the blocks in order, from your drills or as free blocks, and stations with group rotation.",

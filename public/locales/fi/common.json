@@ -4697,7 +4697,9 @@
       "warmupEmpty": "Lämmittelysuunnitelma on tyhjä.",
       "placeNew": "+ Uusi",
       "placeNewLabel": "Uusi paikka",
-      "themeChips": "Teemat"
+      "themeChips": "Teemat",
+      "themesAll": "Näytä kaikki",
+      "themesFewer": "Näytä vähemmän"
     },
     "sessions": {
       "emptyBody": "Suunnittele harjoitus: osiot järjestyksessä, harjoitteista tai vapaina osioina, ja pisteet ryhmäkierrolla.",

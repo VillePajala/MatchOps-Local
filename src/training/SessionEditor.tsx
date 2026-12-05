@@ -58,7 +58,8 @@ export interface SessionEditorProps {
 
 /** Chips shown at most (the rest are reached by typing). */
 const PLACE_CHIPS_MAX = 8;
-const THEME_CHIPS_MAX = 12;
+/** Theme chips shown before "Show all" (owner 2026-12-06): the 8 most used. */
+const THEME_CHIPS_MAX = 8;
 
 const chip = (on: boolean) =>
   `min-h-[40px] max-w-full truncate rounded-full px-4 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
@@ -92,9 +93,17 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
     [others, venues],
   );
   const themeOptions = useMemo(
-    () => sessionThemeOptions(others, DRILL_FOCUS_TAGS.map((tag) => t(`training.focus.${tag}`, tag))).slice(0, THEME_CHIPS_MAX),
+    () => sessionThemeOptions(others, DRILL_FOCUS_TAGS.map((tag) => t(`training.focus.${tag}`, tag))),
     [others, t],
   );
+  const [allThemes, setAllThemes] = useState(false);
+  // Collapsed: the 8 most used, plus the selected theme when it is further down the list.
+  const shownThemes = allThemes
+    ? themeOptions
+    : [
+        ...themeOptions.slice(0, THEME_CHIPS_MAX),
+        ...themeOptions.slice(THEME_CHIPS_MAX).filter((x) => sameText(x, draft.theme)),
+      ];
   // "+ New" place: the text field. Open from the start when the stored place is not a chip.
   const [newPlace, setNewPlace] = useState(() => !!session.location?.trim() && !placeOptions.some((p) => sameText(p, session.location)));
 
@@ -383,7 +392,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
               className="flex flex-wrap gap-2 pt-1"
               data-testid="session-theme-chips"
             >
-              {themeOptions.map((theme) => {
+              {shownThemes.map((theme) => {
                 const on = sameText(theme, draft.theme);
                 return (
                   <button
@@ -398,6 +407,17 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
                   </button>
                 );
               })}
+              {themeOptions.length > THEME_CHIPS_MAX && (
+                <button
+                  type="button"
+                  className={`${chip(false)} border-dashed`}
+                  aria-expanded={allThemes}
+                  onClick={() => setAllThemes((v) => !v)}
+                  data-testid="session-theme-more"
+                >
+                  {allThemes ? t('training.session.themesFewer', 'Show fewer') : t('training.session.themesAll', 'Show all')}
+                </button>
+              )}
             </div>
           </div>
 

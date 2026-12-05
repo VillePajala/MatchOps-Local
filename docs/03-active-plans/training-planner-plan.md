@@ -554,6 +554,8 @@ carries a pointer here). Words: a session is a **harjoitus**; one unit inside it
   and the venue book (game venues), the selected one highlighted; "+ Uusi" opens the text field.
 - **#5** The theme is a row of chips: themes used before (most used first), then the focus tags in
   the coach's language not yet in that list; a tap sets (or clears) the theme; the text field stays.
+  Owner 2026-12-06: only the **8 first** show, "Näytä kaikki" expands the rest ("Näytä vähemmän"
+  collapses); a selected theme further down stays visible.
 - **#6** "Uusi harjoitus" (Treenit tab and the Home row) starts from `nextSessionDefaults`: length,
   start time and place from the latest earlier session (the latest on the same weekday when there
   is one); the date is the next day on the rhythm (weekdays of the sessions of the last six weeks

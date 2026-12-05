@@ -518,6 +518,35 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     expect(onSave.mock.calls[0][0]).toMatchObject({ theme: 'Rohkeus ja 1v1' });
   });
 
+  /** Owner 2026-12-06: the 8 most used theme chips, "Show all" for the rest; a selected theme further down stays visible. */
+  it('theme chips: 8 shown, "Show all" expands and "Show fewer" collapses; a selected later theme stays visible', () => {
+    mockSessions = [session({ id: 'a', date: iso(-7), theme: 'Rohkeus' })];
+    // 1 own theme + 10 focus tags = 11 options.
+    renderEditor(blank({ theme: 'physical' }));
+    const shown = () => screen.getAllByTestId('session-theme-chip').map((c) => c.textContent);
+    // The first 8 + the selected 'physical' (11th).
+    expect(shown()).toEqual(['Rohkeus', 'warmup', 'passing', 'dribbling', 'shooting', 'defending', 'attacking', 'transitions', 'physical']);
+    expect(screen.getByRole('button', { name: 'physical', pressed: true })).toBeInTheDocument();
+    const more = screen.getByTestId('session-theme-more');
+    expect(more).toHaveTextContent('Show all');
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(more);
+    expect(shown()).toHaveLength(11);
+    expect(more).toHaveTextContent('Show fewer');
+    fireEvent.click(more);
+    expect(shown()).toHaveLength(9);
+    // Clearing the selection drops it back behind "Show all".
+    fireEvent.click(screen.getByRole('button', { name: 'physical', pressed: true }));
+    expect(shown()).toHaveLength(8);
+  });
+
+  it('a coach with no themes yet sees 8 of the 10 focus tags and "Show all"', () => {
+    mockSessions = [];
+    renderEditor(blank());
+    expect(screen.getAllByTestId('session-theme-chip')).toHaveLength(8);
+    expect(screen.getByTestId('session-theme-more')).toBeInTheDocument();
+  });
+
   /** #6: "New session" starts from the previous practice. @critical */
   it('New session copies the start time, length and place of the previous practice', async () => {
     mockSessions = [session({ id: 'prev', date: iso(-7), startTime: '18:00', durationMinutes: 90, location: 'Halli', theme: 'Syötöt' })];

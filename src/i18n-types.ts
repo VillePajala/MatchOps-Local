@@ -4184,6 +4184,8 @@ export type TranslationKey =
   | 'training.session.theme'
   | 'training.session.themeChips'
   | 'training.session.themePlaceholder'
+  | 'training.session.themesAll'
+  | 'training.session.themesFewer'
   | 'training.session.time'
   | 'training.session.total'
   | 'training.session.totalOfPlanned'
