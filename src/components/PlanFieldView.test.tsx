@@ -527,9 +527,17 @@ describe('PlanFieldView compact chain cards', () => {
     timeSeconds: minute * 60,
     inPlayerId,
   });
+  /** Five changes at #3 (5v5 2-2 s2: an empty disc beside it, ~216px of room). */
+  const fiveChanges = () => [
+    sub('a', 's2', 2, 'p2'),
+    sub('b', 's2', 7, 'p3'),
+    sub('c', 's2', 12, 'p4'),
+    sub('d', 's2', 17, 'p2'),
+    sub('e', 's2', 20, 'p3'),
+  ];
 
-  /** @critical */
-  it('shows the starter, the next change and "+N" for a chain of more than two', () => {
+  /** @critical - the planner is for seeing every change at a glance. */
+  it('shows all three changes of a 3-change chain in one row when they fit beside it', () => {
     const game: PlanGame = {
       ...makeGame([{ slotId: 's2', playerId: 'p1' }]),
       subs: [sub('a', 's2', 2, 'p2'), sub('b', 's2', 7, 'p3'), sub('c', 's2', 12, 'p4')],
@@ -539,27 +547,67 @@ describe('PlanFieldView compact chain cards', () => {
     const card = screen.getByRole('group', { name: "#3: Alex; 2' Sam, 7' Jo, 12' Max" });
     expect(within(card).getByRole('button', { name: '#3: Alex' })).toBeInTheDocument();
     expect(within(card).getByRole('button', { name: "2' Sam (#3)" })).toBeInTheDocument();
-    expect(within(card).queryByRole('button', { name: "7' Jo (#3)" })).not.toBeInTheDocument();
-    expect(within(card).queryByRole('button', { name: "12' Max (#3)" })).not.toBeInTheDocument();
-    const more = within(card).getByRole('button', { name: '#3: 3 changes, show all' });
+    expect(within(card).getByRole('button', { name: "7' Jo (#3)" })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: "12' Max (#3)" })).toBeInTheDocument();
+    expect(screen.queryByTestId('plan-chain-more')).not.toBeInTheDocument();
+  });
+
+  /** @critical - four players in a 2x2 grid instead of one long row. */
+  it('draws starter + three changes as a 2x2 grid when there is room below', () => {
+    const game: PlanGame = {
+      ...makeGame([{ slotId: 's2', playerId: 'p1' }]),
+      subs: [sub('a', 's2', 2, 'p2'), sub('b', 's2', 7, 'p3'), sub('c', 's2', 12, 'p4')],
+    };
+    render(<PlanFieldView game={game} players={players} onAssign={jest.fn()} />);
+    const card = screen.getByRole('button', { name: '#3: Alex' }).parentElement!;
+    expect(card).toHaveClass('grid', 'grid-cols-2');
+    // Reading order is time order: Alex | 2' Sam / 7' Jo | 12' Max.
+    expect(within(card).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      '#3: Alex',
+      "2' Sam (#3)",
+      "7' Jo (#3)",
+      "12' Max (#3)",
+    ]);
+  });
+
+  /** @edge-case - ST sits 0.14 above CAM: no room below for a grid's second row. */
+  it('keeps one row (no grid) when the slot below is too close', () => {
+    const game: PlanGame = {
+      ...makeGame([{ slotId: 's6', playerId: 'p1' }]),
+      formationId: '8v8-2-1-2-1-1',
+      subs: [sub('a', 's6', 6, 'p2'), sub('b', 's6', 12, 'p3'), sub('c', 's6', 18, 'p4')],
+    };
+    render(<PlanFieldView game={game} players={players} onAssign={jest.fn()} />);
+    const card = screen.getByRole('button', { name: '#7: Alex' }).parentElement!;
+    expect(card).not.toHaveClass('grid');
+    expect(card).toHaveClass('rounded-full');
+  });
+
+  /** The badge of a grid sits beside it (never over a cell) and still opens the full chain. */
+  it('puts the "+N" badge of a grid just outside its right edge', () => {
+    const game: PlanGame = { ...makeGame([{ slotId: 's2', playerId: 'p1' }]), subs: fiveChanges() };
+    render(<PlanFieldView game={game} players={players} onAssign={jest.fn()} />);
+    expect(screen.getByRole('button', { name: '#3: Alex' }).parentElement).toHaveClass('grid');
+    const more = screen.getByTestId('plan-chain-more');
+    expect(more).toHaveClass('absolute', 'left-full');
+    expect(more).toHaveTextContent('+2');
+    fireEvent.click(more);
+    expect(screen.getByRole('dialog', { name: 'LAM: substitutions' })).toBeInTheDocument();
+  });
+
+  /** @critical */
+  it('shows the first three of five changes and "+2" for the rest', () => {
+    const game: PlanGame = { ...makeGame([{ slotId: 's2', playerId: 'p1' }]), subs: fiveChanges() };
+    render(<PlanFieldView game={game} players={players} onAssign={jest.fn()} />);
+    expect(screen.getByRole('button', { name: "2' Sam (#3)" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "7' Jo (#3)" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "12' Max (#3)" })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "17' Sam (#3)" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "20' Jo (#3)" })).not.toBeInTheDocument();
+    const more = screen.getByRole('button', { name: '#3: 5 changes, show all' });
     expect(more).toHaveTextContent('+2');
     expect(more).toHaveAttribute('aria-haspopup', 'dialog');
     expect(more).toHaveAttribute('aria-expanded', 'false');
-  });
-
-  it('counts every hidden change in the badge', () => {
-    const game: PlanGame = {
-      ...makeGame([{ slotId: 's2', playerId: 'p1' }]),
-      subs: [
-        sub('a', 's2', 2, 'p2'),
-        sub('b', 's2', 7, 'p3'),
-        sub('c', 's2', 12, 'p4'),
-        sub('d', 's2', 17, 'p5'),
-        sub('e', 's2', 20, 'p2'),
-      ],
-    };
-    render(<PlanFieldView game={game} players={players} onAssign={jest.fn()} />);
-    expect(screen.getByRole('button', { name: '#3: 5 changes, show all' })).toHaveTextContent('+4');
   });
 
   it('keeps a two-change chain stacked in full when there is room below it', () => {
@@ -573,8 +621,12 @@ describe('PlanFieldView compact chain cards', () => {
     expect(screen.queryByTestId('plan-chain-more')).not.toBeInTheDocument();
   });
 
-  /** @edge-case - ST sits 0.14 above CAM in the 8v8 2-1-2-1-1: three rows do not fit. */
-  it('makes even a two-change chain compact when the slot below is too close', () => {
+  /**
+   * @edge-case - ST sits 0.14 above CAM in the 8v8 2-1-2-1-1: a column does
+   * not fit, but there is room beside ST, so both changes show in one row.
+   * (Owner report: it read "Jooa | 10' Jimi | +1".)
+   */
+  it('shows a two-change chain in one row when the slot below is too close for a column', () => {
     const game: PlanGame = {
       ...makeGame([{ slotId: 's6', playerId: 'p1' }]),
       formationId: '8v8-2-1-2-1-1',
@@ -582,16 +634,13 @@ describe('PlanFieldView compact chain cards', () => {
     };
     render(<PlanFieldView game={game} players={players} onAssign={jest.fn()} />);
     expect(screen.getByRole('button', { name: "6' Sam (#7)" })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "12' Jo (#7)" })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '#7: 2 changes, show all' })).toHaveTextContent('+1');
+    expect(screen.getByRole('button', { name: "12' Jo (#7)" })).toBeInTheDocument();
+    expect(screen.queryByTestId('plan-chain-more')).not.toBeInTheDocument();
   });
 
   /** @critical - the compact card grows in place on the field; no sheet over it. */
   it('expands the full chain in place on the field and closes it on a tap elsewhere on the field', () => {
-    const game: PlanGame = {
-      ...makeGame([{ slotId: 's2', playerId: 'p1' }]),
-      subs: [sub('a', 's2', 2, 'p2'), sub('b', 's2', 7, 'p3'), sub('c', 's2', 12, 'p4')],
-    };
+    const game: PlanGame = { ...makeGame([{ slotId: 's2', playerId: 'p1' }]), subs: fiveChanges() };
     const onAssign = jest.fn();
     render(
       <PlanFieldView
@@ -601,7 +650,7 @@ describe('PlanFieldView compact chain cards', () => {
         minutesByPlayer={{ p1: { minutes: 20, ratio: 1 } }}
       />,
     );
-    const more = screen.getByRole('button', { name: '#3: 3 changes, show all' });
+    const more = screen.getByRole('button', { name: '#3: 5 changes, show all' });
     fireEvent.click(more);
     expect(more).toHaveAttribute('aria-expanded', 'true');
     const dialog = screen.getByRole('dialog', { name: 'LAM: substitutions' });
@@ -609,7 +658,14 @@ describe('PlanFieldView compact chain cards', () => {
     expect(dialog.parentElement).toBe(more.closest('[role="group"]')!.parentElement);
     expect(dialog).toHaveFocus();
     const rows = within(dialog).getAllByRole('listitem');
-    expect(rows.map((r) => r.textContent)).toEqual(["StartAlex20'", "2'Sam", "7'Jo", "12'Max"]);
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "StartAlex20'",
+      "2'Sam",
+      "7'Jo",
+      "12'Max",
+      "17'Sam",
+      "20'Jo",
+    ]);
 
     fireEvent.click(screen.getByTestId('plan-chain-backdrop'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -624,7 +680,7 @@ describe('PlanFieldView compact chain cards', () => {
         { slotId: 's2', playerId: 'p1' },
         { slotId: 's0', playerId: 'p5' },
       ]),
-      subs: [sub('a', 's2', 2, 'p2'), sub('b', 's2', 7, 'p3'), sub('c', 's2', 12, 'p4')],
+      subs: fiveChanges(),
     };
     render(<PlanFieldView game={game} players={players} onAssign={jest.fn()} />);
     const otherDisc = () => screen.getByRole('button', { name: '#1: Kai' }).parentElement!;
@@ -647,33 +703,30 @@ describe('PlanFieldView compact chain cards', () => {
     const game: PlanGame = {
       ...makeGame([{ slotId: 's6', playerId: 'p1' }]),
       formationId: '8v8-2-1-2-1-1',
-      subs: [sub('a', 's6', 6, 'p2'), sub('b', 's6', 12, 'p3')],
+      subs: [sub('a', 's6', 6, 'p2'), sub('b', 's6', 12, 'p3'), sub('c', 's6', 18, 'p4'), sub('d', 's6', 24, 'p5')],
     };
     render(<PlanFieldView game={game} players={players} onAssign={jest.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: '#7: 2 changes, show all' }));
+    fireEvent.click(screen.getByRole('button', { name: '#7: 4 changes, show all' }));
     const dialog = screen.getByRole('dialog', { name: 'ST: substitutions' });
     expect(within(dialog).getByRole('heading')).toHaveTextContent(/^ST$/);
     expect(dialog).not.toHaveTextContent('#7');
   });
 
   it('closes the expanded chain from its close button', () => {
-    const game: PlanGame = {
-      ...makeGame([{ slotId: 's2', playerId: 'p1' }]),
-      subs: [sub('a', 's2', 2, 'p2'), sub('b', 's2', 7, 'p3'), sub('c', 's2', 12, 'p4')],
-    };
+    const game: PlanGame = { ...makeGame([{ slotId: 's2', playerId: 'p1' }]), subs: fiveChanges() };
     render(<PlanFieldView game={game} players={players} onAssign={jest.fn()} />);
     fireEvent.click(screen.getByTestId('plan-chain-more'));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  /** Select-and-place still reaches a stint hidden behind the badge. */
+  /**
+   * Select-and-place still reaches a stint hidden behind the badge: it takes
+   * the row's last shown place (time order kept), then a spot places it.
+   */
   it('picking a hidden stint in the expanded chain selects it, then a spot places it', () => {
     const onMoveSub = jest.fn();
-    const game: PlanGame = {
-      ...makeGame([{ slotId: 's2', playerId: 'p1' }]),
-      subs: [sub('a', 's2', 2, 'p2'), sub('b', 's2', 7, 'p3'), sub('c', 's2', 12, 'p4')],
-    };
+    const game: PlanGame = { ...makeGame([{ slotId: 's2', playerId: 'p1' }]), subs: fiveChanges() };
     render(
       <PlanFieldView
         game={game}
@@ -683,15 +736,15 @@ describe('PlanFieldView compact chain cards', () => {
         onMoveSub={onMoveSub}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '#3: 3 changes, show all' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /12'.*Max/ }));
+    fireEvent.click(screen.getByRole('button', { name: '#3: 5 changes, show all' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /20'.*Jo/ }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    const shown = screen.getByRole('button', { name: "12' Max (#3)" });
-    expect(shown).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('button', { name: "2' Sam (#3)" })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "20' Jo (#3)" })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: "2' Sam (#3)" })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "12' Max (#3)" })).not.toBeInTheDocument();
     // ...then press an empty spot: the stint moves there.
     fireEvent.click(screen.getByRole('button', { name: '#1: empty' }));
-    expect(onMoveSub).toHaveBeenCalledWith('c', 's0');
+    expect(onMoveSub).toHaveBeenCalledWith('e', 's0');
   });
 });
 

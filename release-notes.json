@@ -3,6 +3,11 @@
   "releases": [
     {
       "date": "2026-12-05",
+      "en": ["Match planner: the field shows every planned sub at a glance - up to three per position, four players in a neat square."],
+      "fi": ["Ottelusuunnittelu: kenttä näyttää suunnitellut vaihdot yhdellä silmäyksellä - jopa kolme per paikka, neljä pelaajaa siistinä neliönä."]
+    },
+    {
+      "date": "2026-12-05",
       "internal": true,
       "en": ["Groundwork for club features and automated tests; nothing changes in the app."],
       "fi": ["Pohjatyötä seuraominaisuuksiin ja automaattisiin testeihin; sovelluksessa ei muutu mitään."]
