@@ -928,6 +928,8 @@ CREATE TABLE user_settings (
   app_layout text CHECK (app_layout IS NULL OR app_layout IN ('basic', 'full')),  -- 062: NULL = never chosen = full
   onboarding_milestones jsonb,           -- 062: {milestone: ISO timestamp}, measurement only
   diagnostics_enabled boolean,           -- 063: NULL = never chosen = on; false = off
+  training_settings jsonb CHECK (training_settings IS NULL OR jsonb_typeof(training_settings) = 'object'),
+                                         -- 079: {attendanceEnabled, levels: [{id, name}], playerLevels: {playerId: levelId}}
 
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()
@@ -1507,11 +1509,13 @@ ALTER TABLE teams ADD COLUMN club_team_id uuid REFERENCES club_teams ON DELETE R
   section 14 (076), section 15 (077) and section 16 (078). Fictional test club:
   `scripts/seed-club-layer-staging.sh`.
 
-### 24. `drills` and `training_sessions` (migrations 071, 073)
+### 24. `drills` and `training_sessions` (migrations 071, 073, 079)
 
 The training planner (Harjoitukset; plan `docs/03-active-plans/training-planner-plan.md`).
 The coach's **own** drills and dated sessions, one row per record. A session's blocks
-(activity / stations / warm-up, each a snapshot copy of the drill it used) and its
+(harjoitteet: `activity` and `groups` parts with models same / rotate / coachMoves, each a
+snapshot copy of the drill it used; the pre-079 `stations` and `warmup` blocks are converted
+on read by `normalizeBlock`, never rewritten server-side) and its
 attendance, and a drill's diagram / equipment / coaching points, are **JSONB inside the
 row** (nothing queries them server-side; one row keeps a save atomic). Locally: the
 IndexedDB collections `trainingDrills` / `trainingSessions` (maps id -> record); in cloud
@@ -1535,7 +1539,8 @@ CREATE TABLE drills (
 );
 CREATE TABLE training_sessions (
   user_id uuid REFERENCES auth.users ON DELETE CASCADE, id text,
-  team_id text NOT NULL, season_id text, session_date date NOT NULL,
+  team_id text,                                                     -- 079: NULL = the whole age group (was NOT NULL)
+  season_id text, session_date date NOT NULL,
   start_time text,                                                  -- 'HH:MM'
   duration_minutes int,                                             -- only when overridden
   location text, theme text, coach_ids text[] NOT NULL DEFAULT '{}',
@@ -1543,6 +1548,7 @@ CREATE TABLE training_sessions (
   blocks jsonb NOT NULL DEFAULT '[]',
   attendance jsonb NOT NULL DEFAULT '[]',                           -- [{ playerId, status: present|absent|late|excused }]
   next_note text, linked_game_id text, created_at, updated_at, edited_at timestamptz,
+  expected_count int CHECK (expected_count IS NULL OR expected_count BETWEEN 0 AND 200),  -- 079: group sizing
   PRIMARY KEY (user_id, id)
 );
 -- RLS: FOR ALL TO authenticated USING / WITH CHECK ((select auth.uid()) = user_id). anon: none.
@@ -1550,6 +1556,10 @@ CREATE TABLE training_sessions (
 
 - **No FKs** to teams / seasons / players / personnel / games (a record may reach the
   cloud before what it points at; a deleted team leaves its sessions as "no team").
+- **079** (iteration 1 PR 2): `team_id` optional, `expected_count`, and the coach's training
+  settings in `user_settings.training_settings` (levels are training-local: no column on
+  `players`). A team-less session is not moved by the club-link functions (077 / 078 select
+  by `team_id`).
 - **Conflicts**: the non-game rule of migration 059 (newer edit wins, deleted stays
   deleted): both tables have `edited_at`, the 059 triggers, and are in
   `sync_write_check`'s allow-list (071 replaces that function).

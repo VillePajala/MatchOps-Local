@@ -1,20 +1,25 @@
 /**
- * The Practice Card (harjoituskortti) as pure helpers: the blocks' clock
- * times from the session's start, which block is on now, the simple block
- * timer, the station rotation slot, attendance (four statuses only) and the
- * re-split of the groups from the players who are here. Used by PracticeCard
- * and the Training tab's session list. Plan:
- * docs/03-active-plans/training-planner-plan.md, section 5 and Q6.
+ * The Practice Card (harjoituskortti) as pure helpers: the harjoitteet's clock
+ * times from the session's start, which one is on now, the simple timer, the
+ * turn inside a groups part (A: the next harjoite; B / C: the rotation),
+ * each coach's own view of a groups part (#7 / #10), attendance (four
+ * statuses only; optional since iteration 1, #3) and the re-split of the
+ * groups from the players who are here. Used by PracticeCard and the Training
+ * tab's session list. Plan: docs/03-active-plans/training-planner-plan.md,
+ * sections 5 and 13.
  */
 
-import { splitIntoGroups } from './sessionBuilder';
+import { partDrillStarts, rotationSchedule, splitIntoGroups } from './sessionBuilder';
 import {
   TRAINING_LIMITS,
+  blockMinutes,
   type AttendanceEntry,
   type AttendanceStatus,
-  type StationsBlock,
+  type GroupsBlock,
   type TrainingBlock,
 } from './types';
+
+export { blockMinutes };
 
 // ---------------------------------------------------------------------------
 // Clock times
@@ -34,10 +39,6 @@ export function minutesToClock(total: number): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 }
-
-/** A block's length (a stations block lasts stations x rotation minutes). */
-export const blockMinutes = (block: TrainingBlock): number =>
-  block.type === 'stations' ? block.stations.length * block.rotationMinutes : block.minutes;
 
 export interface TimelineEntry {
   block: TrainingBlock;
@@ -107,9 +108,9 @@ export interface TimerStatus {
   elapsedSeconds: number;
   /** Seconds left in the block; negative when it runs over. */
   remainingSeconds: number;
-  /** Stations blocks: the rotation (0-based) the groups are on now. */
+  /** Groups parts: the turn (0-based) - model A the harjoite, B / C the rotation. */
   round: number | null;
-  /** Stations blocks: seconds until the next change of station (null on the last rotation). */
+  /** Groups parts: seconds until the next turn (null on the last one). */
   secondsToRotation: number | null;
 }
 
@@ -118,23 +119,85 @@ export function timerStatus(timer: PracticeTimer, blocks: readonly TrainingBlock
   if (!block) return null;
   const elapsedSeconds = Math.max(0, Math.floor((now - timer.startedAt) / 1000));
   const remainingSeconds = blockMinutes(block) * 60 - elapsedSeconds;
-  if (block.type !== 'stations') return { blockIndex: timer.blockIndex, elapsedSeconds, remainingSeconds, round: null, secondsToRotation: null };
-  const round = rotationRoundAt(block, elapsedSeconds);
-  const isLast = round >= block.stations.length - 1;
+  if (block.type !== 'groups' || block.drills.length === 0) {
+    return { blockIndex: timer.blockIndex, elapsedSeconds, remainingSeconds, round: null, secondsToRotation: null };
+  }
+  const round = partRoundAt(block, elapsedSeconds);
+  const starts = turnStarts(block);
+  const isLast = round >= block.drills.length - 1;
   return {
     blockIndex: timer.blockIndex,
     elapsedSeconds,
     remainingSeconds,
     round,
-    secondsToRotation: isLast ? null : (round + 1) * block.rotationMinutes * 60 - elapsedSeconds,
+    secondsToRotation: isLast ? null : starts[round + 1] * 60 - elapsedSeconds,
   };
 }
 
-/** The rotation a stations block is on after `elapsedSeconds` (stays on the last one when it runs over). */
-export function rotationRoundAt(block: Pick<StationsBlock, 'stations' | 'rotationMinutes'>, elapsedSeconds: number): number {
-  const rounds = block.stations.length;
-  if (rounds === 0 || block.rotationMinutes <= 0) return 0;
-  return Math.min(rounds - 1, Math.max(0, Math.floor(elapsedSeconds / (block.rotationMinutes * 60))));
+/** Each turn's start minute in a groups part (A: the harjoitteet's own lengths; B / C: the rotation). */
+function turnStarts(block: Pick<GroupsBlock, 'model' | 'drills' | 'rotationMinutes'>): number[] {
+  return block.model === 'same' ? partDrillStarts(block) : block.drills.map((_, i) => i * block.rotationMinutes);
+}
+
+/** The turn a groups part is on after `elapsedSeconds` (stays on the last one when it runs over). */
+export function partRoundAt(block: Pick<GroupsBlock, 'model' | 'drills' | 'rotationMinutes'>, elapsedSeconds: number): number {
+  const rounds = block.drills.length;
+  if (rounds === 0) return 0;
+  if (block.model !== 'same' && block.rotationMinutes <= 0) return 0;
+  const minute = elapsedSeconds / 60;
+  const starts = turnStarts(block);
+  let round = 0;
+  for (let i = 0; i < rounds; i++) if (minute >= starts[i]) round = i;
+  return round;
+}
+
+// ---------------------------------------------------------------------------
+// Each coach's own view of a groups part (owner 2026-12-06, #7 / #10)
+// ---------------------------------------------------------------------------
+
+/**
+ * What one coach does in a groups part:
+ * - same (A): the groups they lead; each does the harjoitteet 1 -> 2 -> 3.
+ * - rotate (B): the pistes they run, and for each the groups coming, turn by turn.
+ * - coachMoves (C): the groups they lead, and each group's route of pistes.
+ * Null when the coach has no group or piste in this part.
+ */
+export type CoachPartView =
+  | { model: 'same'; groupIndexes: number[] }
+  | { model: 'rotate'; pistes: { pisteIndex: number; groupsByTurn: number[] }[] }
+  | { model: 'coachMoves'; routes: { groupIndex: number; pistesByTurn: number[] }[] };
+
+export function coachPartView(block: GroupsBlock, coachId: string): CoachPartView | null {
+  if (block.model === 'rotate') {
+    const schedule = rotationSchedule(block);
+    const pistes = block.drills
+      .map((d, pisteIndex) => ({ d, pisteIndex }))
+      .filter(({ d }) => d.coachIds.includes(coachId))
+      .map(({ pisteIndex }) => ({
+        pisteIndex,
+        groupsByTurn: schedule.map((r) => r.stationOfGroup.indexOf(pisteIndex)),
+      }));
+    return pistes.length > 0 ? { model: 'rotate', pistes } : null;
+  }
+  const groupIndexes = block.groups.map((g, i) => (g.coachIds.includes(coachId) ? i : -1)).filter((i) => i !== -1);
+  if (groupIndexes.length === 0) return null;
+  if (block.model === 'same') return { model: 'same', groupIndexes };
+  const schedule = rotationSchedule(block);
+  return {
+    model: 'coachMoves',
+    routes: groupIndexes.map((groupIndex) => ({ groupIndex, pistesByTurn: schedule.map((r) => r.stationOfGroup[groupIndex]) })),
+  };
+}
+
+/** The coaches who have a group or a piste in any groups part of these blocks (for the card's "Näytä" choice). */
+export function partCoachIds(blocks: readonly TrainingBlock[]): string[] {
+  const ids = new Set<string>();
+  for (const b of blocks) {
+    if (b.type !== 'groups') continue;
+    for (const d of b.drills) d.coachIds.forEach((id) => ids.add(id));
+    for (const g of b.groups) g.coachIds.forEach((id) => ids.add(id));
+  }
+  return [...ids];
 }
 
 /** 125 -> "2:05", -30 -> "-0:30". */
@@ -145,8 +208,8 @@ export function formatSeconds(seconds: number): string {
 }
 
 /**
- * When the timer should buzz (owner 2026-12-04): a station change inside a
- * stations block, and the end of a block (its time runs out). Compares the
+ * When the timer should buzz (owner 2026-12-04): a change of turn inside a
+ * groups part, and the end of a block (its time runs out). Compares the
  * status of the previous tick with this one, so each moment buzzes once and
  * opening the card mid-block buzzes nothing.
  */
@@ -218,9 +281,11 @@ export function attendanceCounts(
 }
 
 /**
- * "Jaa uudelleen paikalla olevista": the block's groups split again from the
+ * "Jaa uudelleen paikalla olevista": the part's groups split again from the
  * players who are here only (the players away are left out of every group).
+ * Names, coaches and levels stay.
  */
-export function regroupFromPresent(block: StationsBlock, hereIds: readonly string[]): StationsBlock {
-  return { ...block, groups: splitIntoGroups(hereIds, block.groupCount) };
+export function regroupFromPresent(block: GroupsBlock, hereIds: readonly string[]): GroupsBlock {
+  const split = splitIntoGroups(hereIds, Math.max(1, block.groups.length));
+  return { ...block, groups: block.groups.map((g, i) => ({ ...g, playerIds: split[i] ?? [] })) };
 }

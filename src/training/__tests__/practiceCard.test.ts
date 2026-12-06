@@ -8,9 +8,11 @@ import {
   formatSeconds,
   cardAttendance,
   minutesToClock,
+  coachPartView,
   nextBlock,
+  partCoachIds,
+  partRoundAt,
   regroupFromPresent,
-  rotationRoundAt,
   sessionTimeline,
   setAttendance,
   startTimer,
@@ -19,11 +21,11 @@ import {
   toggledAttendance,
 } from '../practiceCard';
 import { attendingPlayerIds } from '../sessionBuilder';
-import { ATTENDANCE_STATUSES, normalizeTrainingSession, type StationsBlock } from '../types';
+import { ATTENDANCE_STATUSES, normalizeTrainingSession, type GroupsBlock } from '../types';
 
-// Fixture: 17:30 start; warm-up 10, rondo 15, stations 3 x 8 = 24 -> 49 min.
+// Fixture: 17:30 start; warm-up 10, rondo 15, groups part B 3 pistes x 8 = 24 -> 49 min.
 const s = session();
-const stations = s.blocks[2] as StationsBlock;
+const stations = s.blocks[2] as GroupsBlock;
 
 describe('clock times', () => {
   it('parses and formats HH:MM (wrapping past midnight)', () => {
@@ -95,8 +97,24 @@ describe('block timer', () => {
     expect(timerStatus(timer, s.blocks, t0 + 8 * 60_000 + 30_000)).toMatchObject({ round: 1, secondsToRotation: 450 });
     expect(timerStatus(timer, s.blocks, t0 + 17 * 60_000)).toMatchObject({ round: 2, secondsToRotation: null });
     // Over time: stays on the last rotation.
-    expect(rotationRoundAt(stations, 99 * 60)).toBe(2);
-    expect(rotationRoundAt({ stations: [], rotationMinutes: 8 }, 100)).toBe(0);
+    expect(partRoundAt(stations, 99 * 60)).toBe(2);
+    expect(partRoundAt({ model: 'rotate', drills: [], rotationMinutes: 8 }, 100)).toBe(0);
+  });
+
+  /** Model A: the groups do the harjoitteet one after another, each its own length. */
+  it('model A turns follow each harjoite\'s own minutes', () => {
+    const a: GroupsBlock = {
+      ...stations,
+      model: 'same',
+      drills: [
+        { ...stations.drills[0], minutes: 5 },
+        { ...stations.drills[1], minutes: 10 },
+      ],
+      minutes: 15,
+    };
+    const timer = { blockIndex: 0, startedAt: t0 };
+    expect(timerStatus(timer, [a], t0 + 60_000)).toMatchObject({ round: 0, secondsToRotation: 240, remainingSeconds: 840 });
+    expect(timerStatus(timer, [a], t0 + 6 * 60_000)).toMatchObject({ round: 1, secondsToRotation: null });
   });
 
   /** @critical owner 2026-12-04: buzz once at each station change and at a block's end. */
@@ -176,8 +194,8 @@ describe('attendance', () => {
 });
 
 describe('re-split from the players here', () => {
-  /** @critical groups adapt: only present / late players, evenly. */
-  it('splits only the players who are here into the block\'s groups', () => {
+  /** @critical groups adapt: only present / late players, evenly; names and coaches stay. */
+  it('splits only the players who are here into the part\'s groups', () => {
     const roster = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'];
     const attendance = [
       { playerId: 'p2', status: 'absent' as const },
@@ -185,11 +203,66 @@ describe('re-split from the players here', () => {
       { playerId: 'p6', status: 'late' as const },
     ];
     const here = attendingPlayerIds(roster, attendance);
-    const block = regroupFromPresent({ ...stations, groups: [['p1', 'p2'], ['p3', 'p5'], ['p4']] }, here);
-    expect(block.groups).toEqual([['p1', 'p6'], ['p3', 'p7'], ['p4']]);
-    expect(block.groups!.flat()).not.toEqual(expect.arrayContaining(['p2']));
-    expect(block.groups!.flat()).not.toEqual(expect.arrayContaining(['p5']));
-    // Everything else about the block stays.
-    expect({ ...block, groups: undefined }).toEqual({ ...stations, groups: undefined });
+    const before: GroupsBlock = {
+      ...stations,
+      groups: [
+        { id: 'g1', name: 'Leijonat', playerIds: ['p1', 'p2'], coachIds: ['c1'] },
+        { id: 'g2', playerIds: ['p3', 'p5'], coachIds: [] },
+        { id: 'g3', playerIds: ['p4'], coachIds: [], levelId: 'k' },
+      ],
+    };
+    const block = regroupFromPresent(before, here);
+    expect(block.groups.map((g) => g.playerIds)).toEqual([['p1', 'p6'], ['p3', 'p7'], ['p4']]);
+    expect(block.groups.map((g) => [g.id, g.name, g.coachIds, g.levelId])).toEqual(before.groups.map((g) => [g.id, g.name, g.coachIds, g.levelId]));
+    // Everything else about the part stays.
+    expect({ ...block, groups: undefined }).toEqual({ ...before, groups: undefined });
+  });
+});
+
+/**
+ * Each coach's own view of a groups part (#7 / #10):
+ * A "Your group: 1 -> 2 -> 3", B "Your piste, groups coming 2 -> 3 -> 1",
+ * C "Your group's route: piste 2 -> 3 -> 1".
+ * @critical
+ */
+describe("a coach's own view of a groups part", () => {
+  const part = (model: GroupsBlock['model']): GroupsBlock => ({
+    id: 'gp',
+    type: 'groups',
+    model,
+    phase: 'main',
+    minutes: 24,
+    rotationMinutes: 8,
+    drills: [
+      { id: 'd1', drillId: null, title: 'Finishing', minutes: 8, coachIds: ['anna'] },
+      { id: 'd2', drillId: null, title: 'Rondo', minutes: 8, coachIds: ['ben'] },
+      { id: 'd3', drillId: null, title: '1v1', minutes: 8, coachIds: [] },
+    ],
+    groups: [
+      { id: 'g1', playerIds: [], coachIds: ['ben'] },
+      { id: 'g2', playerIds: [], coachIds: ['anna'] },
+      { id: 'g3', playerIds: [], coachIds: [] },
+    ],
+  });
+
+  it('A: the coach\'s group, doing every harjoite in order', () => {
+    expect(coachPartView(part('same'), 'anna')).toEqual({ model: 'same', groupIndexes: [1] });
+    expect(coachPartView(part('same'), 'nobody')).toBeNull();
+  });
+
+  it('B: the coach\'s piste and the groups coming to it, turn by turn', () => {
+    // Piste 1 (index 0): group 1, then group 3, then group 2.
+    expect(coachPartView(part('rotate'), 'anna')).toEqual({ model: 'rotate', pistes: [{ pisteIndex: 0, groupsByTurn: [0, 2, 1] }] });
+    // Piste 2: group 2, group 1, group 3.
+    expect(coachPartView(part('rotate'), 'ben')).toEqual({ model: 'rotate', pistes: [{ pisteIndex: 1, groupsByTurn: [1, 0, 2] }] });
+  });
+
+  it('C: the coach\'s group and its route of pistes', () => {
+    // Group 2 (index 1) starts at piste 2, then 3, then 1.
+    expect(coachPartView(part('coachMoves'), 'anna')).toEqual({ model: 'coachMoves', routes: [{ groupIndex: 1, pistesByTurn: [1, 2, 0] }] });
+  });
+
+  it('lists every coach with a group or piste in the practice, once', () => {
+    expect(partCoachIds([...s.blocks.slice(0, 2), part('rotate')]).sort()).toEqual(['anna', 'ben']);
   });
 });

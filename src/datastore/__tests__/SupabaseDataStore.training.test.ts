@@ -127,9 +127,9 @@ describe('SupabaseDataStore - training planner', () => {
     });
   });
 
-  it('refuses a starter drill and a session without a team before any request', async () => {
+  it('refuses a starter drill and a session with a bad date before any request', async () => {
     await expect(dataStore.saveDrill(drill({ source: 'starter' }))).rejects.toThrow('read-only');
-    await expect(dataStore.saveTrainingSession(session({ teamId: '' }))).rejects.toThrow('needs a team');
+    await expect(dataStore.saveTrainingSession(session({ date: '2026-13-45' }))).rejects.toThrow('must be YYYY-MM-DD');
     expect(mockQueryBuilder.upsert).not.toHaveBeenCalled();
   });
 

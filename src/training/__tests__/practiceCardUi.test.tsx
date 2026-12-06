@@ -2,7 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import PracticeCard from '../PracticeCard';
-import type { StationsBlock, TrainingSession } from '../types';
+import type { GroupsBlock, TrainingSession } from '../types';
 
 const mockT = (key: string, fallback?: string | Record<string, unknown>, options?: Record<string, unknown>) => {
   const text = typeof fallback === 'string' ? fallback : key;
@@ -15,9 +15,28 @@ jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockT, i18n: { l
 const mockRoster = ['Aino', 'Bea', 'Cia', 'Dani', 'Eli', 'Fia'].map((name, i) => ({ id: `p${i + 1}`, name }));
 jest.mock('@/hooks/useTeamQueries', () => ({
   useTeamsQuery: () => ({ data: [{ id: 'team_1', name: 'PEPO P10' }] }),
-  useTeamRosterQuery: (teamId: string | null) => ({ data: teamId ? mockRoster : [] }),
 }));
-jest.mock('@/hooks/usePersonnel', () => ({ usePersonnel: () => ({ data: [{ id: 'personnel_1', name: 'Ville', role: 'head_coach' }] }) }));
+// The whole age group (#2): the master roster; attendance on / off and the levels from the training settings.
+const mockSettings = {
+  attendanceEnabled: true,
+  levels: [
+    { id: 'k', name: 'Kilpa' },
+    { id: 'h', name: 'Harraste' },
+  ],
+  playerLevels: {},
+};
+jest.mock('../useTrainingSettings', () => ({
+  useTrainingRoster: () => mockRoster,
+  useTrainingSettings: () => ({ ...mockSettings, update: jest.fn() }),
+}));
+jest.mock('@/hooks/usePersonnel', () => ({
+  usePersonnel: () => ({
+    data: [
+      { id: 'personnel_1', name: 'Ville', role: 'head_coach' },
+      { id: 'personnel_2', name: 'Sanna', role: 'coach' },
+    ],
+  }),
+}));
 const mockSyncWakeLock = jest.fn().mockResolvedValue(undefined);
 jest.mock('@/hooks/useWakeLock', () => ({ useWakeLock: () => ({ syncWakeLock: mockSyncWakeLock }) }));
 jest.mock('@/hooks/useModalHardwareBack', () => ({ useModalHardwareBack: jest.fn() }));
@@ -59,18 +78,26 @@ const currentBlocks = () =>
 beforeEach(() => {
   jest.clearAllMocks();
   window.sessionStorage.clear();
+  window.localStorage.removeItem('matchops.training.cardViewer');
+  mockSettings.attendanceEnabled = true;
 });
 afterEach(() => {
   jest.useRealTimers();
 });
 
 describe('PracticeCard: the session at a glance', () => {
-  /** @critical A4: every block in order with clock times, stations with the rotation table. */
-  it('shows the header, the blocks with clock times, stations, rotation, groups and coaching points', () => {
-    renderCard(cardSession());
+  /** @critical A4: every harjoite in order with clock times, a B part with the rotation table. */
+  it('shows the header, the harjoitteet with clock times, pistes, rotation, groups and coaching points', () => {
+    renderCard(cardSession({ expectedCount: 30 }));
     const card = screen.getByTestId('practice-card');
     expect(within(card).getByRole('heading', { name: 'Syötöt' })).toBeInTheDocument();
-    expect(screen.getByTestId('card-meta')).toHaveTextContent('17:30–18:19 · 49 min · Kimpinen · Ville');
+    expect(card).toHaveTextContent('Whole age group');
+    expect(screen.getByTestId('card-meta')).toHaveTextContent('17:30–18:19 · 49 min · Kimpinen · ≈30 players · Ville');
+    // The warm-up converted from the old warm-up block: its text as the instructions.
+    expect(screen.getAllByTestId('card-description')[0]).toHaveTextContent('Jog Two laps');
+    expect(screen.getByTestId('card-model')).toHaveTextContent('B · Stations, groups rotate');
+    // #10: the coach's name on their piste.
+    expect(screen.getAllByTestId('card-station-coach').map((x) => x.textContent)).toEqual(['Ville']);
     expect(screen.getAllByTestId('card-block-time').map((x) => x.textContent)).toEqual(['17:30–17:40', '17:40–17:55', '17:55–18:19']);
     expect(screen.getAllByTestId('card-station')).toHaveLength(3);
     // Rotation rows by clock time: 17:55, 18:03, 18:11; group 1 starts at A.
@@ -80,9 +107,9 @@ describe('PracticeCard: the session at a glance', () => {
     expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['G3', 'G1', 'G2']);
     // Six players, no stored groups: split evenly.
     expect(within(screen.getByTestId('card-groups')).getAllByRole('listitem').map((g) => g.textContent)).toEqual([
-      'G1 (Group 1) · 2: Aino, Dani',
-      'G2 (Group 2) · 2: Bea, Eli',
-      'G3 (Group 3) · 2: Cia, Fia',
+      'Group 1 · 2: Aino, Dani',
+      'Group 2 · 2: Bea, Eli',
+      'Group 3 · 2: Cia, Fia',
     ]);
     expect(screen.getByTestId('card-points')).toHaveTextContent('Open body shape');
     expect(screen.getByTestId('card-attendance-count')).toHaveTextContent('6/6');
@@ -269,7 +296,8 @@ describe('PracticeCard: attendance', () => {
   /** @critical Q6: the groups follow attendance; the re-split uses only the players here. */
   it('shows groups without absent players and re-splits from the players here', async () => {
     const base = cardSession();
-    const st = base.blocks[2] as StationsBlock;
+    const st = base.blocks[2] as GroupsBlock;
+    const withPlayers = (lists: string[][]) => st.groups.map((g, i) => ({ ...g, playerIds: lists[i] }));
     const { onChange, latest } = renderCard({
       ...base,
       attendance: [
@@ -278,20 +306,110 @@ describe('PracticeCard: attendance', () => {
         { playerId: 'p3', status: 'excused' },
         { playerId: 'p4', status: 'late' },
       ],
-      blocks: [base.blocks[0], base.blocks[1], { ...st, groups: [['p1', 'p2', 'p3'], ['p4'], ['p5', 'p6']] }],
+      blocks: [base.blocks[0], base.blocks[1], { ...st, groups: withPlayers([['p1', 'p2', 'p3'], ['p4'], ['p5', 'p6']]) }],
     });
     // Away players are left out of the shown groups.
     expect(within(screen.getByTestId('card-groups')).getAllByRole('listitem').map((g) => g.textContent)).toEqual([
-      'G1 (Group 1) · 1: Aino',
-      'G2 (Group 2) · 1: Dani',
-      'G3 (Group 3) · 2: Eli, Fia',
+      'Group 1 · 1: Aino',
+      'Group 2 · 1: Dani',
+      'Group 3 · 2: Eli, Fia',
     ]);
     expect(screen.getByTestId('card-attendance-count')).toHaveTextContent('4/6');
 
     await act(async () => fireEvent.click(screen.getByTestId('card-regroup')));
     expect(onChange).toHaveBeenCalledTimes(1);
-    const saved = latest().blocks[2] as StationsBlock;
-    expect(saved.groups).toEqual([['p1', 'p6'], ['p4'], ['p5']]);
+    const saved = latest().blocks[2] as GroupsBlock;
+    expect(saved.groups.map((g) => g.playerIds)).toEqual([['p1', 'p6'], ['p4'], ['p5']]);
     expect(latest().attendance).toHaveLength(4);
+  });
+
+  /** @critical #3: attendance is optional and off by default - no attendance step, the groups hold everyone. */
+  it('with attendance off: no attendance step, no re-split, the groups made from everyone; stored attendance kept', () => {
+    mockSettings.attendanceEnabled = false;
+    const base = cardSession();
+    const st = base.blocks[2] as GroupsBlock;
+    renderCard({ ...base, attendance: [{ playerId: 'p2', status: 'absent' }], blocks: [st] });
+    expect(screen.queryByTestId('card-attendance-open')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('card-regroup')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('card-groups')).getAllByRole('listitem').map((g) => g.textContent)).toEqual([
+      'Group 1 · 2: Aino, Dani',
+      'Group 2 · 2: Bea, Eli',
+      'Group 3 · 2: Cia, Fia',
+    ]);
+  });
+});
+
+/**
+ * Each coach's own view of a groups part (#7 / #10), picked with "Show".
+ * A "Your group: 1 -> 2 -> 3", B "Your piste, groups coming 2 -> 3 -> 1",
+ * C "Your group's route: piste 2 -> 3 -> 1".
+ * @critical
+ */
+describe('PracticeCard: groups parts, model by model', () => {
+  const part = (model: GroupsBlock['model']): GroupsBlock => ({
+    id: 'gp',
+    type: 'groups',
+    model,
+    phase: 'main',
+    minutes: model === 'same' ? 20 : 24,
+    rotationMinutes: 8,
+    drills: [
+      { id: 'd1', drillId: null, title: 'Finishing', minutes: 10, coachIds: ['personnel_1'] },
+      { id: 'd2', drillId: null, title: 'Rondo', minutes: 10, coachIds: [] },
+      ...(model === 'same' ? [] : [{ id: 'd3', drillId: null, title: '1v1', minutes: 8, coachIds: [] }]),
+    ],
+    groups: [
+      { id: 'g1', name: 'Leijonat', playerIds: ['p1', 'p2'], coachIds: ['personnel_2'], levelId: 'k' },
+      { id: 'g2', name: 'Karhut', playerIds: ['p3', 'p4'], coachIds: ['personnel_1'] },
+      { id: 'g3', playerIds: ['p5', 'p6'], coachIds: [] },
+    ],
+  });
+  const showAs = (name: string) =>
+    fireEvent.click(within(screen.getByTestId('card-viewers')).getByRole('button', { name }));
+
+  it('A: every group does the harjoitteet in turn; the coach sees their group and the order', () => {
+    renderCard(cardSession({ startTime: '17:30', blocks: [part('same')] }));
+    expect(screen.getByTestId('card-model')).toHaveTextContent('A · Same drills per group');
+    expect(screen.getByTestId('card-part-drills')).toHaveTextContent('17:30Finishing10 min');
+    expect(screen.getByTestId('card-part-drills')).toHaveTextContent('17:40Rondo10 min');
+    expect(screen.queryByTestId('card-rotation')).not.toBeInTheDocument();
+    // #10: the coach's name on their group; #13: the group's level.
+    expect(within(screen.getByTestId('card-groups')).getAllByRole('listitem')[0]).toHaveTextContent('Leijonat (Kilpa) · 2 · Sanna: Aino, Bea');
+    showAs('Ville');
+    const own = screen.getByTestId('card-coach-view');
+    expect(own).toHaveTextContent('Your group: Karhut · 2');
+    expect(within(own).getByTestId('card-coach-sequence')).toHaveTextContent('1. Finishing → 2. Rondo');
+  });
+
+  it('B: the coach sees their piste and the groups coming to it', () => {
+    renderCard(cardSession({ startTime: '17:30', blocks: [part('rotate')] }));
+    expect(screen.getAllByTestId('card-station-coach').map((x) => x.textContent)).toEqual(['Ville']);
+    // In B the coaches are on the pistes, not the groups.
+    expect(screen.queryByTestId('card-group-coach')).not.toBeInTheDocument();
+    showAs('Ville');
+    const own = screen.getByTestId('card-coach-view');
+    expect(own).toHaveTextContent('Your station 1: Finishing');
+    expect(within(own).getByTestId('card-coach-sequence')).toHaveTextContent('Groups coming: 17:30 Leijonat → 17:38 Group 3 → 17:46 Karhut');
+  });
+
+  it('C: the coach sees their group and its route of pistes', () => {
+    renderCard(cardSession({ startTime: '17:30', blocks: [part('coachMoves')] }));
+    expect(screen.queryByTestId('card-station-coach')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('card-group-coach').map((x) => x.textContent)).toEqual([' · Sanna', ' · Ville']);
+    showAs('Ville');
+    const own = screen.getByTestId('card-coach-view');
+    expect(own).toHaveTextContent('Your group: Karhut · 2');
+    expect(within(own).getByTestId('card-coach-sequence')).toHaveTextContent('Route: 17:30 2. Rondo → 17:38 3. 1v1 → 17:46 1. Finishing');
+    // Back to everyone; the choice is remembered on the device.
+    expect(window.localStorage.getItem('matchops.training.cardViewer')).toBe('personnel_1');
+    showAs('Everyone');
+    expect(screen.queryByTestId('card-coach-view')).not.toBeInTheDocument();
+  });
+
+  it('a coach with nothing in a part is told so', () => {
+    const b = part('rotate');
+    renderCard(cardSession({ blocks: [b, { ...b, id: 'gp2', drills: b.drills.map((d) => ({ ...d, coachIds: [] })) }] }));
+    showAs('Ville');
+    expect(screen.getAllByTestId('card-coach-view')[1]).toHaveTextContent('You have no group or station in this part.');
   });
 });

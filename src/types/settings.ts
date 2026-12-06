@@ -8,6 +8,7 @@ import {
   DEFAULT_CLUB_SEASON_START_DATE,
   DEFAULT_CLUB_SEASON_END_DATE,
 } from '@/config/clubSeasonDefaults';
+import type { TrainingSettings } from '@/training/types';
 
 /**
  * How per-metric assessment ratings are presented and captured:
@@ -143,6 +144,12 @@ export interface AppSettings {
    * owner hit exactly that. Name-keyed, newest spelling wins; see venueBook.
    */
   knownVenues?: KnownVenue[];
+  /**
+   * Training planner settings (migration 079, user_settings.training_settings):
+   * name-by-name attendance on / off (off by default), the player level names
+   * and each player's level. Read through `normalizeTrainingSettings`.
+   */
+  training?: TrainingSettings;
   /**
    * Which layout this account uses. UNSET MEANS 'full': every account that
    * existed before layouts keeps the app it knows. Only an account whose setup

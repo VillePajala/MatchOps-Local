@@ -28,6 +28,10 @@ let mockTrainingSessions: unknown[] = [];
 jest.mock('@/training/useTrainingSessions', () => ({
   useTrainingSessions: () => ({ sessions: mockTrainingSessions, isLoading: false, isError: false, save: jest.fn(), remove: jest.fn() }),
 }));
+jest.mock('@/training/useTrainingSettings', () => ({
+  useTrainingSettings: () => ({ attendanceEnabled: false, levels: [], playerLevels: {}, update: jest.fn() }),
+  useTrainingRoster: () => [],
+}));
 jest.mock('@/hooks/useTeamQueries', () => ({ useTeamsQuery: () => ({ data: [] }) }));
 const mockHasFeature = jest.fn((_feature: string) => false);
 jest.mock('@/hooks/useAccountFeatures', () => ({

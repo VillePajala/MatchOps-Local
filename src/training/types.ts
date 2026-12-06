@@ -4,11 +4,13 @@
  * Plan: docs/03-active-plans/training-planner-plan.md, section 4.1. Two stored
  * records, both whole documents (one record = one atomic save):
  * - `Drill` (harjoite): the coach's own drill library.
- * - `TrainingSession` (harjoitus): a dated session for a team, with its blocks
- *   (osiot) and attendance inside it.
+ * - `TrainingSession` (harjoitus): a dated practice for the whole age group
+ *   (iteration 1, #2), with its harjoitteet in order - single ones and
+ *   "Ryhmissä" parts (models A / B / C) - and the optional attendance inside it.
  *
  * A session keeps COPIES of what it uses (drill title, diagram, coaching points,
- * the warm-up sections): an edited or deleted drill never changes a past session.
+ * instructions): an edited or deleted drill never changes a past session.
+ * Older stored shapes (warm-up and stations blocks) are converted on read.
  *
  * Everything read from storage or the cloud goes through `normalizeDrill` /
  * `normalizeTrainingSession`, which drop what is malformed instead of throwing,
@@ -165,60 +167,101 @@ export type TrainingBlockPhase = (typeof TRAINING_BLOCK_PHASES)[number];
 interface TrainingBlockBase {
   id: string;
   phase: TrainingBlockPhase;
-  /** The block's length. A stations block keeps it equal to stations x rotation minutes. */
+  /** The unit's length. A groups part keeps it equal to its own total (groupsBlockMinutes). */
   minutes: number;
   focus?: string;
 }
 
+/**
+ * A level variant of a harjoite (plan section 13 #13): what a group of this
+ * level does instead ("Kilpa: 6v6 ..."). Used only with level groups; level
+ * names are coach-internal.
+ */
+export interface LevelVariant {
+  levelId: string;
+  text: string;
+}
+
 /** What a session copies from a drill when the drill is added (a snapshot). */
-interface DrillCopy {
-  /** The library drill it came from; null for a free block / station. */
+export interface DrillCopy {
+  /** The library drill it came from; null for a harjoite made only for this practice. */
   drillId: string | null;
-  /** The drill's name at the time it was added, or the free block's title. */
+  /** The drill's name at the time it was added, or the harjoite's own title. */
   title?: string;
   diagram?: DrillDiagram | null;
   coachingPoints?: string[];
+  /** The instructions (several paragraphs). A converted warm-up block's sections land here. */
+  description?: string;
+  levelVariants?: LevelVariant[];
 }
 
+/** One harjoite in the practice's order (the warm-up is an ordinary harjoite, #7). */
 export interface ActivityBlock extends TrainingBlockBase, DrillCopy {
   type: 'activity';
 }
 
-export interface Station extends DrillCopy {
+/**
+ * How a "Ryhmissä" part runs (owner 2026-12-06, plan section 13 #7):
+ * - same: A - every coach runs the SAME harjoitteet with their own group, in
+ *   turn; nobody moves.
+ * - rotate: B - each harjoite is a piste with its coach; the groups rotate
+ *   every rotationMinutes (the earlier "stations").
+ * - coachMoves: C - like B, but each coach moves with their own group.
+ */
+export const GROUP_MODELS = ['same', 'rotate', 'coachMoves'] as const;
+export type GroupModel = (typeof GROUP_MODELS)[number];
+
+/** How the players were put into the groups (#13): levels spread evenly, by level, or by hand. */
+export const GROUPING_MODES = ['mixed', 'level', 'hand'] as const;
+export type GroupingMode = (typeof GROUPING_MODES)[number];
+
+/** A harjoite inside a groups part: in model A one of the turns, in B / C a piste. */
+export interface PartDrill extends DrillCopy {
   id: string;
-  label: string;
-  /** Personnel ids: none, one or more coaches (owner 2026-12-04). */
+  /** Model A: this harjoite's minutes. B / C: every piste lasts the part's rotation. */
+  minutes: number;
+  /** Model B: the coaches at this piste. */
   coachIds: string[];
   focus?: string;
 }
 
-export interface StationsBlock extends TrainingBlockBase {
-  type: 'stations';
-  stations: Station[];
-  rotationMinutes: number;
-  /** Number of groups; equals the number of stations by default. */
-  groupCount: number;
+export interface TrainingGroup {
+  id: string;
+  /** The coach's own name for the group (#12); shown as "Group n" when absent. */
+  name?: string;
   /**
-   * The players of each group (player ids; group i starts at station i and
-   * moves one station on per rotation). Absent when the coach has not split
-   * the team yet. Groups follow attendance: who is absent is left out when the
-   * groups are shown (plan Q6). Kept inside the block JSON (no column).
+   * The players (player ids). When no group of the part has players the
+   * attending players are split evenly on the day.
    */
-  groups?: string[][];
+  playerIds: string[];
+  /** Models A / C: who leads this group (#10). */
+  coachIds: string[];
+  /** A level group (#13): the level whose variants the group does. */
+  levelId?: string;
 }
 
-/** The coach's warm-up plan, copied into the session (plan Q4). */
-export interface WarmupBlock extends TrainingBlockBase {
-  type: 'warmup';
-  sections: { title: string; content: string }[];
+/** A "Ryhmissä" part: consecutive harjoitteet done in groups. */
+export interface GroupsBlock extends TrainingBlockBase {
+  type: 'groups';
+  model: GroupModel;
+  drills: PartDrill[];
+  /** Models B / C: minutes per piste. */
+  rotationMinutes: number;
+  groups: TrainingGroup[];
+  grouping?: GroupingMode;
 }
 
-export type TrainingBlock = ActivityBlock | StationsBlock | WarmupBlock;
+export type TrainingBlock = ActivityBlock | GroupsBlock;
 
 export interface TrainingSession {
   id: string;
-  /** Required: a session is always for a team. */
-  teamId: string;
+  /**
+   * The team the session was made for. Optional since iteration 1 (#2: a
+   * practice is for the whole age group, the master roster); kept on older
+   * sessions and carried over silently so the club layer can still move a
+   * team's sessions (migrations 077 / 078). Never gates anything in the UI.
+   */
+  teamId?: string;
   seasonId?: string;
   /** YYYY-MM-DD (local date). */
   date: string;
@@ -228,10 +271,13 @@ export interface TrainingSession {
   durationMinutes?: number;
   location?: string;
   theme?: string;
+  /** How many players are expected (#3), for the group sizes. */
+  expectedCount?: number;
   /** Personnel ids. */
   coachIds: string[];
   status: TrainingSessionStatus;
   blocks: TrainingBlock[];
+  /** Name-by-name attendance; optional (a training setting, off by default). Kept when the setting is off. */
   attendance: AttendanceEntry[];
   /** "Mitä seuraavaksi" - one short note per session. */
   nextNote?: string;
@@ -248,18 +294,44 @@ export interface TrainingSessionRange {
 }
 
 // ---------------------------------------------------------------------------
-// Limits (mirrored by the CHECKs in migration 071)
+// Training settings (user_settings.training_settings, migration 079)
+// ---------------------------------------------------------------------------
+
+/** A player level the coach names (#13), e.g. "Kilpa" / "Harraste". Coach-internal. */
+export interface TrainingLevel {
+  id: string;
+  name: string;
+}
+
+export interface TrainingSettings {
+  /** Name-by-name attendance on the Practice Card. Off by default (#3). */
+  attendanceEnabled?: boolean;
+  levels?: TrainingLevel[];
+  /** playerId -> level id. Training-local: the core players table is not touched. */
+  playerLevels?: Record<string, string>;
+}
+
+// ---------------------------------------------------------------------------
+// Limits (mirrored by the CHECKs in migrations 071 / 079)
 // ---------------------------------------------------------------------------
 
 export const TRAINING_LIMITS = {
   NAME_MAX: 200,
   TEXT_MAX: 4000,
+  /** A harjoite's instructions in a session (a converted warm-up plan can be long). */
+  LONG_TEXT_MAX: 20000,
   SHORT_TEXT_MAX: 500,
   MINUTES_MAX: 600,
   LIST_MAX: 50,
   BLOCKS_MAX: 30,
   STATIONS_MIN: 2,
-  STATIONS_MAX: 4,
+  STATIONS_MAX: 6,
+  /** Harjoitteet inside one groups part (model A). */
+  PART_DRILLS_MAX: 8,
+  GROUPS_MIN: 2,
+  GROUPS_MAX: 8,
+  LEVELS_MAX: 6,
+  EXPECTED_MAX: 200,
   ATTENDANCE_MAX: 100,
   DIAGRAM_ITEMS_MAX: 60,
   /** Focus tags per drill, and one own tag's length (073). */
@@ -272,15 +344,20 @@ export const TRAINING_LIMITS = {
 // Helpers
 // ---------------------------------------------------------------------------
 
+/** A groups part's length: A = its harjoitteet one after another; B / C = pistes x rotation. */
+export function groupsBlockMinutes(block: Pick<GroupsBlock, 'model' | 'drills' | 'rotationMinutes'>): number {
+  if (block.model === 'same') return block.drills.reduce((sum, d) => sum + d.minutes, 0);
+  return block.drills.length * block.rotationMinutes;
+}
+
+/** One unit's length. */
+export const blockMinutes = (block: TrainingBlock): number =>
+  block.type === 'groups' ? groupsBlockMinutes(block) : block.minutes;
+
 /** The session's length: the coach's override, else the sum of its blocks. */
 export function sessionDurationMinutes(session: Pick<TrainingSession, 'durationMinutes' | 'blocks'>): number {
   if (typeof session.durationMinutes === 'number') return session.durationMinutes;
-  return session.blocks.reduce((sum, block) => sum + block.minutes, 0);
-}
-
-/** A sessions block lasts stations x rotation minutes. */
-export function stationsBlockMinutes(block: Pick<StationsBlock, 'stations' | 'rotationMinutes'>): number {
-  return block.stations.length * block.rotationMinutes;
+  return session.blocks.reduce((sum, block) => sum + blockMinutes(block), 0);
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -472,13 +549,31 @@ export function normalizeDrill(raw: unknown): Drill | null {
   };
 }
 
+function normalizeLevelVariants(raw: unknown): LevelVariant[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: LevelVariant[] = [];
+  for (const item of raw.slice(0, TRAINING_LIMITS.LEVELS_MAX)) {
+    if (!isObject(item)) continue;
+    const levelId = str(item.levelId, 64);
+    const text = str(item.text, TRAINING_LIMITS.TEXT_MAX);
+    if (!levelId || !text || seen.has(levelId)) continue;
+    seen.add(levelId);
+    out.push({ levelId, text });
+  }
+  return out;
+}
+
 function normalizeDrillCopy(raw: Raw): DrillCopy {
   const coachingPoints = stringList(raw.coachingPoints);
+  const levelVariants = normalizeLevelVariants(raw.levelVariants);
   return {
     drillId: str(raw.drillId, 200) ?? null,
     ...optional('title', str(raw.title, TRAINING_LIMITS.NAME_MAX)),
     ...(raw.diagram !== undefined ? { diagram: normalizeDrillDiagram(raw.diagram) } : {}),
     ...(coachingPoints.length > 0 ? { coachingPoints } : {}),
+    ...optional('description', str(raw.description, TRAINING_LIMITS.LONG_TEXT_MAX)),
+    ...(levelVariants.length > 0 ? { levelVariants } : {}),
   };
 }
 
@@ -487,30 +582,127 @@ function normalizeDrillCopy(raw: Raw): DrillCopy {
  * hold a single coach (`coachId`, or `coachIds` as a plain string); it is
  * read as a one-item list.
  */
-function stationCoachIds(raw: Raw): string[] {
+function coachIdsOf(raw: Raw): string[] {
   const list = typeof raw.coachIds === 'string' ? [raw.coachIds] : Array.isArray(raw.coachIds) ? raw.coachIds : [];
   return idList(typeof raw.coachId === 'string' ? [raw.coachId, ...list] : list);
 }
 
-/** Station groups: at most groupCount lists of player ids, each id in one group only. */
-function normalizeGroups(raw: unknown, groupCount: number): string[][] | undefined {
-  if (!Array.isArray(raw)) return undefined;
-  const seen = new Set<string>();
-  const groups: string[][] = [];
-  for (const group of raw.slice(0, groupCount)) {
-    const ids: string[] = [];
-    for (const item of Array.isArray(group) ? group : []) {
-      const id = str(item, 200);
-      if (!id || seen.has(id) || seen.size >= TRAINING_LIMITS.ATTENDANCE_MAX) continue;
-      seen.add(id);
-      ids.push(id);
-    }
-    groups.push(ids);
+/** Player ids of a group, each id in one group of the part only (`seen` is shared by the part). */
+function groupPlayerIds(raw: unknown, seen: Set<string>): string[] {
+  const ids: string[] = [];
+  for (const item of Array.isArray(raw) ? raw : []) {
+    const id = str(item, 200);
+    if (!id || seen.has(id) || seen.size >= TRAINING_LIMITS.ATTENDANCE_MAX) continue;
+    seen.add(id);
+    ids.push(id);
   }
-  while (groups.length < groupCount) groups.push([]);
-  return groups;
+  return ids;
 }
 
+const clampInt = (value: unknown, min: number, max: number): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : undefined;
+
+/**
+ * The warm-up plan's sections as one instruction text: "Title\ncontent",
+ * sections separated by an empty line. Iteration 1 (#7) turns the old
+ * warm-up block into an ordinary harjoite with this text - nothing is lost.
+ */
+export function warmupSectionsText(raw: unknown): string {
+  const parts: string[] = [];
+  for (const s of Array.isArray(raw) ? raw.slice(0, TRAINING_LIMITS.LIST_MAX) : []) {
+    if (!isObject(s)) continue;
+    const title = typeof s.title === 'string' ? s.title.trim() : '';
+    const content = typeof s.content === 'string' ? s.content.trim() : '';
+    const text = [title, content].filter(Boolean).join('\n');
+    if (text) parts.push(text);
+  }
+  return parts.join('\n\n').slice(0, TRAINING_LIMITS.LONG_TEXT_MAX);
+}
+
+/**
+ * A stored "stations" block (before iteration 1) as a groups part, model B:
+ * every station a piste (its drill copy and coaches kept), the rotation kept,
+ * the groups kept with their players. Ids are derived from the block's id so
+ * reading the same stored block twice gives the same part.
+ */
+function groupsFromStations(raw: Raw, base: TrainingBlockBase): GroupsBlock {
+  const drills: PartDrill[] = [];
+  const rotationMinutes = minutes(raw.rotationMinutes) ?? 0;
+  for (const s of Array.isArray(raw.stations) ? raw.stations.slice(0, TRAINING_LIMITS.STATIONS_MAX) : []) {
+    if (!isObject(s)) continue;
+    const id = str(s.id, 200);
+    if (!id) continue;
+    drills.push({
+      id,
+      minutes: rotationMinutes,
+      coachIds: coachIdsOf(s),
+      ...optional('focus', str(s.focus, TRAINING_LIMITS.SHORT_TEXT_MAX)),
+      ...normalizeDrillCopy(s),
+    });
+  }
+  const groupCount =
+    clampInt(raw.groupCount, 1, TRAINING_LIMITS.GROUPS_MAX) ?? Math.max(drills.length, 1);
+  const stored = Array.isArray(raw.groups) ? raw.groups : [];
+  const seen = new Set<string>();
+  const groups: TrainingGroup[] = Array.from({ length: groupCount }, (_, i) => ({
+    id: `${base.id}-g${i + 1}`,
+    playerIds: groupPlayerIds(stored[i], seen),
+    coachIds: [],
+  }));
+  return { ...base, type: 'groups', model: 'rotate', drills, rotationMinutes, groups, minutes: drills.length * rotationMinutes };
+}
+
+function normalizeGroupsBlock(raw: Raw, base: TrainingBlockBase): GroupsBlock {
+  const model = oneOf(GROUP_MODELS, raw.model) ?? 'rotate';
+  const rotationMinutes = minutes(raw.rotationMinutes) ?? 0;
+  const drills: PartDrill[] = [];
+  const drillCap = model === 'same' ? TRAINING_LIMITS.PART_DRILLS_MAX : TRAINING_LIMITS.STATIONS_MAX;
+  for (const d of Array.isArray(raw.drills) ? raw.drills.slice(0, drillCap) : []) {
+    if (!isObject(d)) continue;
+    const id = str(d.id, 200);
+    if (!id) continue;
+    drills.push({
+      id,
+      minutes: minutes(d.minutes) ?? 0,
+      coachIds: coachIdsOf(d),
+      ...optional('focus', str(d.focus, TRAINING_LIMITS.SHORT_TEXT_MAX)),
+      ...normalizeDrillCopy(d),
+    });
+  }
+  const seen = new Set<string>();
+  const groups: TrainingGroup[] = [];
+  for (const g of Array.isArray(raw.groups) ? raw.groups.slice(0, TRAINING_LIMITS.GROUPS_MAX) : []) {
+    if (!isObject(g)) continue;
+    const id = str(g.id, 200);
+    if (!id) continue;
+    groups.push({
+      id,
+      ...optional('name', str(g.name, 64)),
+      playerIds: groupPlayerIds(g.playerIds, seen),
+      coachIds: coachIdsOf(g),
+      ...optional('levelId', str(g.levelId, 64)),
+    });
+  }
+  const grouping = oneOf(GROUPING_MODES, raw.grouping);
+  const block: GroupsBlock = {
+    ...base,
+    type: 'groups',
+    model,
+    drills,
+    rotationMinutes,
+    groups,
+    ...(grouping ? { grouping } : {}),
+  };
+  return { ...block, minutes: Math.min(TRAINING_LIMITS.MINUTES_MAX, groupsBlockMinutes(block)) };
+}
+
+/**
+ * One stored unit as the current shape. Converted on read, without loss
+ * (iteration 1, plan section 13 #7, like migrateAssessmentSliders): an old
+ * "warmup" block becomes an ordinary harjoite whose instructions hold the
+ * sections' text; an old "stations" block becomes a groups part, model B.
+ * The stored record is rewritten in the new shape the next time it is saved.
+ */
 function normalizeBlock(raw: unknown): TrainingBlock | null {
   if (!isObject(raw)) return null;
   const id = str(raw.id, 200);
@@ -524,44 +716,13 @@ function normalizeBlock(raw: unknown): TrainingBlock | null {
   switch (raw.type) {
     case 'activity':
       return { ...base, type: 'activity', ...normalizeDrillCopy(raw) };
-    case 'stations': {
-      const stations: Station[] = [];
-      for (const s of Array.isArray(raw.stations) ? raw.stations.slice(0, TRAINING_LIMITS.STATIONS_MAX) : []) {
-        if (!isObject(s)) continue;
-        const stationId = str(s.id, 200);
-        if (!stationId) continue;
-        stations.push({
-          id: stationId,
-          label: str(s.label, 64) ?? '',
-          coachIds: stationCoachIds(s),
-          ...optional('focus', str(s.focus, TRAINING_LIMITS.SHORT_TEXT_MAX)),
-          ...normalizeDrillCopy(s),
-        });
-      }
-      const rotationMinutes = minutes(raw.rotationMinutes) ?? 0;
-      const groupCount = typeof raw.groupCount === 'number' && Number.isInteger(raw.groupCount) && raw.groupCount > 0
-        ? Math.min(raw.groupCount, TRAINING_LIMITS.STATIONS_MAX)
-        : Math.max(stations.length, 1);
-      const groups = normalizeGroups(raw.groups, groupCount);
-      return {
-        ...base,
-        minutes: stations.length * rotationMinutes,
-        type: 'stations',
-        stations,
-        rotationMinutes,
-        groupCount,
-        ...(groups ? { groups } : {}),
-      };
-    }
+    case 'groups':
+      return normalizeGroupsBlock(raw, base);
+    case 'stations':
+      return groupsFromStations(raw, base);
     case 'warmup': {
-      const sections: WarmupBlock['sections'] = [];
-      for (const s of Array.isArray(raw.sections) ? raw.sections.slice(0, TRAINING_LIMITS.LIST_MAX) : []) {
-        if (!isObject(s)) continue;
-        const title = typeof s.title === 'string' ? s.title.slice(0, TRAINING_LIMITS.NAME_MAX) : '';
-        const content = typeof s.content === 'string' ? s.content.slice(0, TRAINING_LIMITS.TEXT_MAX) : '';
-        if (title || content) sections.push({ title, content });
-      }
-      return { ...base, type: 'warmup', sections };
+      const description = warmupSectionsText(raw.sections);
+      return { ...base, phase: 'warmup', type: 'activity', drillId: null, ...(description ? { description } : {}) };
     }
     default:
       return null;
@@ -583,24 +744,24 @@ function normalizeAttendance(raw: unknown): AttendanceEntry[] {
   return out;
 }
 
-/** A stored session, or null when it has no id, team or valid date. */
+/** A stored session, or null when it has no id or valid date. The team is optional (#2). */
 export function normalizeTrainingSession(raw: unknown): TrainingSession | null {
   if (!isObject(raw)) return null;
   const id = str(raw.id, 200);
-  const teamId = str(raw.teamId, 200);
-  if (!id || !teamId || !isTrainingDate(raw.date)) return null;
+  if (!id || !isTrainingDate(raw.date)) return null;
   const blocks = (Array.isArray(raw.blocks) ? raw.blocks.slice(0, TRAINING_LIMITS.BLOCKS_MAX) : [])
     .map(normalizeBlock)
     .filter((block): block is TrainingBlock => block !== null);
   return {
     id,
-    teamId,
+    ...optional('teamId', str(raw.teamId, 200)),
     ...optional('seasonId', str(raw.seasonId, 200)),
     date: raw.date,
     startTime: typeof raw.startTime === 'string' && TIME_RE.test(raw.startTime) ? raw.startTime : '',
     ...optional('durationMinutes', minutes(raw.durationMinutes)),
     ...optional('location', str(raw.location, TRAINING_LIMITS.SHORT_TEXT_MAX)),
     ...optional('theme', str(raw.theme, TRAINING_LIMITS.SHORT_TEXT_MAX)),
+    ...optional('expectedCount', clampInt(raw.expectedCount, 0, TRAINING_LIMITS.EXPECTED_MAX)),
     coachIds: idList(raw.coachIds),
     status: oneOf(TRAINING_SESSION_STATUSES, raw.status) ?? 'planned',
     blocks,
@@ -610,6 +771,36 @@ export function normalizeTrainingSession(raw: unknown): TrainingSession | null {
     createdAt: timestamp(raw.createdAt),
     updatedAt: timestamp(raw.updatedAt),
   };
+}
+
+/**
+ * The coach's training settings, checked entry by entry (a JSONB column holds
+ * whatever was last written). Undefined when nothing usable is set.
+ */
+export function normalizeTrainingSettings(raw: unknown): TrainingSettings | undefined {
+  if (!isObject(raw)) return undefined;
+  const levels: TrainingLevel[] = [];
+  const levelIds = new Set<string>();
+  for (const l of Array.isArray(raw.levels) ? raw.levels.slice(0, TRAINING_LIMITS.LEVELS_MAX) : []) {
+    if (!isObject(l)) continue;
+    const id = str(l.id, 64);
+    const name = str(l.name, 40);
+    if (!id || !name || levelIds.has(id)) continue;
+    levelIds.add(id);
+    levels.push({ id, name });
+  }
+  const playerLevels: Record<string, string> = {};
+  if (isObject(raw.playerLevels)) {
+    for (const [playerId, levelId] of Object.entries(raw.playerLevels).slice(0, 500)) {
+      if (typeof levelId === 'string' && levelIds.has(levelId) && playerId.length <= 200) playerLevels[playerId] = levelId;
+    }
+  }
+  const out: TrainingSettings = {
+    ...(typeof raw.attendanceEnabled === 'boolean' ? { attendanceEnabled: raw.attendanceEnabled } : {}),
+    ...(levels.length > 0 ? { levels } : {}),
+    ...(Object.keys(playerLevels).length > 0 ? { playerLevels } : {}),
+  };
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -631,7 +822,6 @@ export function validateDrillForSave(drill: Drill): void {
 
 export function validateTrainingSessionForSave(session: TrainingSession): void {
   if (!session.id?.trim()) throw new ValidationError('Training session id is required', 'id', session.id);
-  if (!session.teamId?.trim()) throw new ValidationError('Training session needs a team', 'teamId', session.teamId);
   if (!isTrainingDate(session.date)) throw new ValidationError('Training session date must be YYYY-MM-DD', 'date', session.date);
   if ((session.blocks?.length ?? 0) > TRAINING_LIMITS.BLOCKS_MAX) {
     throw new ValidationError(`A training session can have at most ${TRAINING_LIMITS.BLOCKS_MAX} blocks`, 'blocks');
@@ -661,36 +851,37 @@ export function compareTrainingSessions(a: TrainingSession, b: TrainingSession):
 
 /**
  * The session without a deleted player: out of the attendance (children's
- * personal data) and out of every station group. Null when the player is not
- * in it, so callers write only what changed.
+ * personal data) and out of every group. Null when the player is not in it,
+ * so callers write only what changed.
  */
 export function sessionWithoutPlayer(session: TrainingSession, playerId: string): TrainingSession | null {
   let changed = false;
   const attendance = session.attendance.filter((a) => a.playerId !== playerId);
   if (attendance.length !== session.attendance.length) changed = true;
   const blocks = session.blocks.map((block) => {
-    if (block.type !== 'stations' || !block.groups?.some((g) => g.includes(playerId))) return block;
+    if (block.type !== 'groups' || !block.groups.some((g) => g.playerIds.includes(playerId))) return block;
     changed = true;
-    return { ...block, groups: block.groups.map((g) => g.filter((id) => id !== playerId)) };
+    return { ...block, groups: block.groups.map((g) => ({ ...g, playerIds: g.playerIds.filter((id) => id !== playerId) })) };
   });
   return changed ? { ...session, attendance, blocks } : null;
 }
 
 /**
- * The session without a deleted personnel member: out of the session's coaches
- * and every station's coaches. Null when they are not in it.
+ * The session without a deleted personnel member: out of the session's
+ * coaches, every piste's and every group's coaches. Null when they are not in it.
  */
 export function sessionWithoutCoach(session: TrainingSession, personnelId: string): TrainingSession | null {
   let changed = false;
   const coachIds = session.coachIds.filter((id) => id !== personnelId);
   if (coachIds.length !== session.coachIds.length) changed = true;
+  const drop = <X extends { coachIds: string[] }>(x: X): X =>
+    x.coachIds.includes(personnelId) ? { ...x, coachIds: x.coachIds.filter((id) => id !== personnelId) } : x;
   const blocks = session.blocks.map((block) => {
-    if (block.type !== 'stations' || !block.stations.some((s) => s.coachIds.includes(personnelId))) return block;
+    if (block.type !== 'groups') return block;
+    const has = block.drills.some((d) => d.coachIds.includes(personnelId)) || block.groups.some((g) => g.coachIds.includes(personnelId));
+    if (!has) return block;
     changed = true;
-    return {
-      ...block,
-      stations: block.stations.map((s) => ({ ...s, coachIds: s.coachIds.filter((id) => id !== personnelId) })),
-    };
+    return { ...block, drills: block.drills.map(drop), groups: block.groups.map(drop) };
   });
   return changed ? { ...session, coachIds, blocks } : null;
 }

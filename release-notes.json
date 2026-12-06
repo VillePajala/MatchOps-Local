@@ -4,6 +4,12 @@
     {
       "date": "2026-12-06",
       "internal": true,
+      "en": ["Training planning, in testing only: a practice is for the whole age group, with drills in order, parts in groups with their coaches, optional attendance and player levels; nothing changes for you."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: harjoitus koko ikäluokalle, harjoitteet järjestyksessä, ryhmissä tehtävät osat valmentajineen, valinnainen läsnäolo ja pelaajien tasot; sinulle ei muutu mitään."]
+    },
+    {
+      "date": "2026-12-06",
+      "internal": true,
       "en": ["Training planning, in testing only: a slimmer next-training row on Home, place and theme as one-tap choices, and a new practice starts from the previous one; nothing changes for you."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: kevyempi seuraavan harjoituksen rivi etusivulla, paikka ja teema yhdellä napautuksella, ja uusi harjoitus alkaa edellisen pohjalta; sinulle ei muutu mitään."]
     },

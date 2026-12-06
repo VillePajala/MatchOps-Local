@@ -2,20 +2,21 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineFire, HiOutlineSquares2X2, HiPlus } from 'react-icons/hi2';
+import { HiOutlineAdjustmentsHorizontal, HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineFire, HiOutlineSquares2X2, HiPlus } from 'react-icons/hi2';
 import { HOME_CARD } from '@/components/HomeDashboard';
 import { lazyModal } from '@/components/lazyModal';
 import { useToast } from '@/contexts/ToastProvider';
-import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { blocksTotalMinutes, localDate, nextSessionDefaults, splitSessions } from './sessionBuilder';
 import BodyLayer from './BodyLayer';
 import { useTrainingSessions } from './useTrainingSessions';
+import { useTrainingSettings } from './useTrainingSettings';
 import { attendanceSummary } from './practiceCard';
 import type { TrainingSession } from './types';
 
 /** Only accounts with the training flag open these: nobody else downloads them. */
 const DrillLibrary = lazyModal(() => import('./DrillLibrary'), { warm: false });
 const SessionEditor = lazyModal(() => import('./SessionEditor'), { warm: false });
+const TrainingSettingsSheet = lazyModal(() => import('./TrainingSettingsSheet'), { warm: false });
 const loadPracticeCard = () => import('./PracticeCard');
 const PracticeCard = lazyModal(loadPracticeCard, { warm: false });
 
@@ -25,7 +26,8 @@ const PAST_SHOWN = 5;
 /**
  * The Harjoitukset (Training) Home tab's panel. Shown only to accounts with
  * the `training` flag (src/training/feature.ts): "New session", the
- * sessions of the selected team (upcoming, then past), the drill library
+ * sessions (upcoming, then past; every practice is for the whole age group,
+ * plan section 13 #2), the training settings (attendance, player levels), the drill library
  * ("Harjoitteet", own + MatchOps starter drills) and the warm-up plan
  * ("Lämmittely": the one plan the match view opens too, edited in one place;
  * a session's warm-up block is a copy of it). Plan: training-planner-plan.md,
@@ -33,17 +35,16 @@ const PAST_SHOWN = 5;
  */
 export default function TrainingHomePanel({
   t,
-  teamScope,
   locale,
   onOpenWarmup,
 }: {
   t: TFunction;
-  teamScope?: string;
   locale?: string;
   /** Opens the warm-up plan (the same modal as Seura > Valmennus and the match menu). */
   onOpenWarmup?: () => void;
 }) {
   const [drillsOpen, setDrillsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean } | null>(null);
   /** The session whose Practice Card is open (by id: the card shows the stored session as it changes). */
   const [cardId, setCardId] = useState<string | null>(null);
@@ -51,7 +52,8 @@ export default function TrainingHomePanel({
   const [allPast, setAllPast] = useState(false);
   const { showToast } = useToast();
   const { sessions, isLoading, isError, save, remove } = useTrainingSessions();
-  const { data: teams = [] } = useTeamsQuery();
+  // Read here too, so the settings sheet opens with them loaded.
+  const { attendanceEnabled } = useTrainingSettings();
 
   // The Practice Card is opened on the field, often with no connection: fetch
   // its code now (the service worker keeps it), only for accounts that see this tab.
@@ -61,9 +63,7 @@ export default function TrainingHomePanel({
     });
   }, []);
 
-  const scopeTeam = teamScope && teamScope !== 'all' ? teamScope : null;
-  const { upcoming, past } = useMemo(() => splitSessions(sessions, localDate(), scopeTeam), [sessions, scopeTeam]);
-  const teamName = (id: string) => teams.find((x) => x.id === id)?.name ?? t('training.session.noTeam', 'No team');
+  const { upcoming, past } = useMemo(() => splitSessions(sessions, localDate()), [sessions]);
   const cardSession = cardId ? sessions.find((s) => s.id === cardId) : undefined;
   const list = view === 'upcoming' ? upcoming : allPast ? past : past.slice(0, PAST_SHOWN);
 
@@ -74,10 +74,7 @@ export default function TrainingHomePanel({
   const dateText = (date: string) => dateFmt.format(new Date(`${date}T12:00:00`));
 
   /** A new session starts from the previous practice (owner 2026-12-06, plan section 13 #6). */
-  const startNew = () => {
-    const draft = nextSessionDefaults(sessions, scopeTeam);
-    setEditing({ session: draft.teamId ? draft : { ...draft, teamId: teams[0]?.id ?? '' }, isNew: true });
-  };
+  const startNew = () => setEditing({ session: nextSessionDefaults(sessions), isNew: true });
 
   const saveSession = async (session: TrainingSession): Promise<boolean> => {
     const saved = await save(session);
@@ -136,7 +133,7 @@ export default function TrainingHomePanel({
             <HiOutlineClipboardDocumentList className="h-9 w-9 text-ink-2" aria-hidden="true" />
             <p className="max-w-[34ch] text-sm leading-relaxed text-ink-3">
               {sessions.length === 0
-                ? t('training.sessions.emptyBody', 'Plan a session: the blocks in order, from your drills or as free blocks, and stations with group rotation.')
+                ? t('training.sessions.emptyBody', 'Plan a session: the drills in order, from your library or new ones, and parts in groups.')
                 : view === 'upcoming'
                   ? t('training.sessions.noUpcoming', 'No upcoming sessions.')
                   : t('training.sessions.noPast', 'No past sessions.')}
@@ -162,9 +159,8 @@ export default function TrainingHomePanel({
                     </span>
                     <span className="block truncate text-[13px] text-ink-3">
                       {[
-                        !scopeTeam ? teamName(s.teamId) : null,
                         s.location,
-                        t('training.sessions.summary', '{{blocks}} blocks · {{minutes}} min', {
+                        t('training.sessions.summary', '{{blocks}} drills · {{minutes}} min', {
                           blocks: s.blocks.length,
                           minutes: blocksTotalMinutes(s.blocks),
                         }),
@@ -173,7 +169,7 @@ export default function TrainingHomePanel({
                         .join(' · ')}
                     </span>
                   </span>
-                  <AttendanceChip t={t} session={s} />
+                  {attendanceEnabled && <AttendanceChip t={t} session={s} />}
                   <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
                 </button>
               </li>
@@ -209,6 +205,23 @@ export default function TrainingHomePanel({
             <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
           </span>
         </button>
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          data-testid="training-settings-row"
+          className="group/row relative flex w-full items-stretch gap-3.5 rounded-[22px] pl-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
+        >
+          <HiOutlineAdjustmentsHorizontal className="h-[22px] w-[22px] flex-shrink-0 self-center text-ink-2" aria-hidden="true" />
+          <span className="flex min-h-14 min-w-0 flex-1 items-center gap-3 border-t border-hairline py-2.5 pr-4">
+            <span className="min-w-0 flex-1">
+              <span className="block break-words text-base font-semibold leading-snug text-ink">{t('training.settings.title', 'Training settings')}</span>
+              <span className="block break-words text-[13px] leading-tight text-ink-3">
+                {t('training.settings.rowSub', 'Attendance and player levels')}
+              </span>
+            </span>
+            <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
+          </span>
+        </button>
         {onOpenWarmup && (
           <button
             type="button"
@@ -221,7 +234,7 @@ export default function TrainingHomePanel({
               <span className="min-w-0 flex-1">
                 <span className="block break-words text-base font-semibold leading-snug text-ink">{t('training.warmupRow', 'Warm-up')}</span>
                 <span className="block break-words text-[13px] leading-tight text-ink-3">
-                  {t('training.warmupRowSub', 'Before games, and as a block in your sessions')}
+                  {t('training.warmupRowSub', 'Before games, and as a drill in your sessions')}
                 </span>
               </span>
               <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
@@ -232,6 +245,7 @@ export default function TrainingHomePanel({
 
       <BodyLayer>
         {drillsOpen && <DrillLibrary isOpen onClose={() => setDrillsOpen(false)} />}
+        {settingsOpen && <TrainingSettingsSheet onClose={() => setSettingsOpen(false)} />}
         {cardSession && (
           <PracticeCard
             session={cardSession}

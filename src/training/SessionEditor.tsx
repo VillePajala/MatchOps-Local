@@ -2,45 +2,63 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiOutlineFire, HiOutlineSquares2X2, HiOutlineTrash, HiPencil, HiPlus, HiXMark } from 'react-icons/hi2';
+import { HiOutlineFire, HiOutlineTrash, HiOutlineUserGroup, HiPlus, HiXMark } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
+import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import { useTeamRosterQuery, useTeamsQuery } from '@/hooks/useTeamQueries';
+import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import { useKnownVenues } from '@/hooks/useKnownVenues';
 import { useWarmupPlan } from '@/hooks/useWarmupPlan';
+import DrillEditor from './DrillEditor';
 import DrillPicker from './DrillPicker';
-import StationGroupsEditor from './StationGroupsEditor';
-import { BlockCard, FIELD, LABEL, Stepper, minutesText } from './SessionBlocks';
+import GroupsEditor from './GroupsEditor';
+import { BlockCard, FIELD, LABEL, Stepper, minutesText, type HarjoiteTarget } from './SessionBlocks';
 import {
   activityFromDrill,
-  attendingPlayerIds,
+  addPartDrill,
+  applyPracticeSave,
   blocksTotalMinutes,
+  drillForEditing,
   effectiveGroups,
-  freeBlock,
+  groupPool,
   moveBlock,
-  newStationsBlock,
+  newGroupsBlock,
+  saveChoicesFor,
   sessionPlaceOptions,
   sessionThemeOptions,
-  setStationDrill,
+  setPartDrillCopy,
+  updatePartDrill,
   warmupBlockFromPlan,
+  type PracticeItem,
+  type PracticeSaveChoice,
 } from './sessionBuilder';
 import { getStarterDrills } from './starterDrills';
+import { newDrill } from './drillLibrary';
 import { useDrills } from './useDrills';
+import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
 import { useTrainingSessions } from './useTrainingSessions';
-import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, type Drill, type StationsBlock, type TrainingBlock, type TrainingSession } from './types';
+import {
+  DRILL_FOCUS_TAGS,
+  TRAINING_LIMITS,
+  type Drill,
+  type GroupsBlock,
+  type TrainingBlock,
+  type TrainingSession,
+} from './types';
 
 /**
- * Build one training session (harjoitus), full screen: team, date, time,
- * place and theme as chips (owner 2026-12-06, plan section 13 #4 / #5: the
- * places of earlier sessions + the venue book, "+ New" for a new one; themes
- * used before + the drill focus tags, free typing kept); the planned length; the blocks in
- * order - a library drill (own or a MatchOps starter drill), a free block, a
- * stations block or the coach's warm-up plan (a copy) - moved with up /
- * down buttons (never drag), with the blocks' total shown against the planned
- * length. A stations block has 2-4 stations, a rotation length, the players
- * split into groups (select-and-place) and the rotation schedule.
+ * Build one training session (harjoitus), full screen. A practice is for the
+ * whole age group (plan section 13 #2: no team choice). Date, time, place and
+ * theme as chips (#4 / #5); the expected count (#3, sizes the groups); the
+ * planned length; the harjoitteet in order (#7) - one from the library or
+ * designed here ("New drill" opens the drill editor in place and saves it to
+ * the library too, #16), the warm-up plan (an ordinary harjoite) and
+ * "Ryhmissä" parts (models A / B / C) with named groups, coaches and levels
+ * (#10 / #12 / #13) - moved with up / down buttons (never drag), with the
+ * total shown against the planned length. Editing a harjoite asks where the
+ * change goes: the library, a new version, or only this practice (#16).
  *
  * Saves through useTrainingSessions (local-first). Leaving with unsaved
  * changes asks first; an existing session can be deleted (asks first).
@@ -67,23 +85,42 @@ const chip = (on: boolean) =>
   }`;
 const sameText = (a?: string, b?: string) => !!a && !!b && a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 
-type PickTarget = { kind: 'block' } | { kind: 'station'; blockId: string; stationId: string };
+/** Where a library drill picked in the picker goes. */
+type PickTarget = { kind: 'block' } | { kind: 'part'; blockId: string; itemId: string | null };
+
+/** The drill editor open over the session: a new harjoite for a target, or an existing one being edited. */
+type DrillEdit =
+  | { mode: 'new'; drill: Drill; target: PickTarget }
+  | { mode: 'edit'; drill: Drill; target: HarjoiteTarget };
+
+/** The "where does the change go" question (#16), answered before the drill editor closes. */
+interface SaveQuestion {
+  edited: Drill;
+  target: HarjoiteTarget;
+  options: PracticeSaveChoice[];
+  resolve: (ok: boolean) => void;
+}
 
 export default function SessionEditor({ session, isNew, onSave, onDelete, onClose }: SessionEditorProps) {
   const { t, i18n } = useTranslation();
+  const { showToast } = useToast();
   const [draft, setDraft] = useState<TrainingSession>(session);
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<'discard' | 'delete' | null>(null);
   const [picking, setPicking] = useState<PickTarget | null>(null);
+  const [drillEdit, setDrillEdit] = useState<DrillEdit | null>(null);
+  const [question, setQuestion] = useState<SaveQuestion | null>(null);
   const [groupsOf, setGroupsOf] = useState<string | null>(null);
-  const [teamError, setTeamError] = useState(false);
 
-  const { drills } = useDrills();
+  const { drills, save: saveDrill } = useDrills();
   const starterDrills = useMemo(() => getStarterDrills(i18n?.language), [i18n?.language]);
-  // The coach's one warm-up plan (the same one the match view opens): a block copies it.
+  const library = useMemo(() => [...drills, ...starterDrills], [drills, starterDrills]);
+  // The coach's one warm-up plan (the same one the match view opens): a harjoite copies it.
   const { plan: warmupPlan } = useWarmupPlan();
   const { data: teams = [] } = useTeamsQuery();
-  const { data: roster = [] } = useTeamRosterQuery(draft.teamId || null);
+  // The whole age group (#2): the master roster.
+  const roster = useTrainingRoster();
+  const { attendanceEnabled, levels, playerLevels } = useTrainingSettings();
   const { data: personnel = [] } = usePersonnel();
   const venues = useKnownVenues(null);
   const { sessions } = useTrainingSessions();
@@ -107,19 +144,22 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   // "+ New" place: the text field. Open from the start when the stored place is not a chip.
   const [newPlace, setNewPlace] = useState(() => !!session.location?.trim() && !placeOptions.some((p) => sameText(p, session.location)));
 
-  const team = teams.find((x) => x.id === draft.teamId);
-  const gameType = team?.gameType ?? 'soccer';
+  // The session's team is no longer chosen (#2); an older session's team still sets the pitch drawing.
+  const gameType = teams.find((x) => x.id === draft.teamId)?.gameType ?? 'soccer';
   const rosterIds = useMemo(() => roster.map((p) => p.id), [roster]);
-  const attending = useMemo(() => attendingPlayerIds(rosterIds, draft.attendance), [rosterIds, draft.attendance]);
+  const pool = useMemo(() => groupPool(rosterIds, draft.attendance, attendanceEnabled), [rosterIds, draft.attendance, attendanceEnabled]);
+  const sizingPlayers = draft.expectedCount ?? pool.length;
   const names = useMemo(() => new Map(roster.map((p) => [p.id, p.nickname || p.name])), [roster]);
   const playerName = useCallback((id: string) => names.get(id) ?? '?', [names]);
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(session);
-  const covered = !!confirm || !!picking || !!groupsOf;
+  const covered = !!confirm || !!picking || !!groupsOf || !!drillEdit;
 
   const set = <K extends keyof TrainingSession>(key: K, value: TrainingSession[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const setBlocks = (update: (blocks: TrainingBlock[]) => TrainingBlock[]) => setDraft((d) => ({ ...d, blocks: update(d.blocks) }));
   const replaceBlock = (block: TrainingBlock) => setBlocks((bs) => bs.map((b) => (b.id === block.id ? block : b)));
+  const changePart = (blockId: string, change: (b: GroupsBlock) => GroupsBlock) =>
+    setBlocks((bs) => bs.map((b) => (b.id === blockId && b.type === 'groups' ? change(b) : b)));
 
   const requestClose = useCallback(() => {
     if (confirm) {
@@ -142,40 +182,113 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
 
   const addBlock = (block: TrainingBlock) => setBlocks((bs) => (bs.length >= TRAINING_LIMITS.BLOCKS_MAX ? bs : [...bs, block]));
 
-  const pick = (drill: Drill) => {
-    const target = picking;
-    setPicking(null);
-    if (!target) return;
+  /** A drill (picked, or just designed and saved to the library) into its place in the practice. */
+  const place = (target: PickTarget, drill: Drill) => {
     if (target.kind === 'block') {
       addBlock(activityFromDrill(drill));
       return;
     }
-    setBlocks((bs) =>
-      bs.map((b) =>
-        b.id === target.blockId && b.type === 'stations'
-          ? { ...b, stations: b.stations.map((s) => (s.id === target.stationId ? setStationDrill(s, drill) : s)) }
-          : b,
-      ),
+    changePart(target.blockId, (b) =>
+      target.itemId === null
+        ? addPartDrill(b, drill)
+        : updatePartDrill(b, setPartDrillCopy(b.drills.find((d) => d.id === target.itemId) ?? b.drills[0], drill)),
     );
   };
 
-  const groupsBlock = draft.blocks.find((b): b is StationsBlock => b.id === groupsOf && b.type === 'stations');
-  const saveGroups = (edited: string[][]) => {
+  const pick = (drill: Drill) => {
+    const target = picking;
+    setPicking(null);
+    if (target) place(target, drill);
+  };
+
+  /** "New drill" (#16): the drill editor in place; saving puts it in the library and here. */
+  const startNewDrill = (target: PickTarget) => {
+    setPicking(null);
+    setDrillEdit({ mode: 'new', drill: newDrill(gameType), target });
+  };
+
+  /** The harjoite a target points at (for editing). */
+  const itemOf = (target: HarjoiteTarget): PracticeItem | null => {
+    const block = draft.blocks.find((b) => b.id === target.blockId);
+    if (!block) return null;
+    if (target.kind === 'block') return block.type === 'activity' ? block : null;
+    return block.type === 'groups' ? (block.drills.find((d) => d.id === target.itemId) ?? null) : null;
+  };
+
+  const startEdit = (target: HarjoiteTarget) => {
+    const item = itemOf(target);
+    if (item) setDrillEdit({ mode: 'edit', drill: drillForEditing(item, library, gameType), target });
+  };
+
+  /** Put an edited harjoite back in its place. */
+  const putItem = (target: HarjoiteTarget, item: PracticeItem) => {
+    if (target.kind === 'block') {
+      setBlocks((bs) => bs.map((b) => (b.id === target.blockId && b.type === 'activity' ? { ...b, ...item } : b)));
+      return;
+    }
+    changePart(target.blockId, (b) => {
+      const current = b.drills.find((d) => d.id === target.itemId);
+      return current ? updatePartDrill(b, { ...current, ...item }) : b;
+    });
+  };
+
+  const saveFromDrillEditor = async (drill: Drill): Promise<boolean> => {
+    const edit = drillEdit;
+    if (!edit) return false;
+    if (edit.mode === 'new') {
+      const saved = await saveDrill(drill);
+      if (!saved) {
+        showToast(t('training.drills.saveFailed', 'Could not save the drill. Try again.'), 'error');
+        return false;
+      }
+      place(edit.target, saved);
+      return true;
+    }
+    const item = itemOf(edit.target);
+    if (!item) return false;
+    // The editor stays open until the coach answers where the change goes.
+    return new Promise<boolean>((resolve) =>
+      setQuestion({ edited: drill, target: edit.target, options: saveChoicesFor(item, drills), resolve }),
+    );
+  };
+
+  const answer = async (choice: PracticeSaveChoice | null) => {
+    const q = question;
+    setQuestion(null);
+    if (!q) return;
+    const item = choice ? itemOf(q.target) : null;
+    if (!choice || !item) {
+      q.resolve(false);
+      return;
+    }
+    const result = applyPracticeSave(item, q.edited, choice);
+    if (result.libraryDrill && !(await saveDrill(result.libraryDrill))) {
+      showToast(t('training.drills.saveFailed', 'Could not save the drill. Try again.'), 'error');
+      q.resolve(false);
+      return;
+    }
+    putItem(q.target, result.item);
+    q.resolve(true);
+  };
+
+  /** A new groups part reuses the previous part's groups (names, coaches, players): made once per practice. */
+  const addGroupsPart = () => {
+    const previous = [...draft.blocks].reverse().find((b): b is GroupsBlock => b.type === 'groups');
+    addBlock(newGroupsBlock('same', 3, undefined, previous?.groups));
+  };
+
+  const groupsBlock = draft.blocks.find((b): b is GroupsBlock => b.id === groupsOf && b.type === 'groups');
+  const saveGroups = (edited: GroupsBlock) => {
     const block = groupsBlock;
     setGroupsOf(null);
     if (!block) return;
     // Players away today keep their place in the stored groups for next time.
-    const here = new Set(attending);
-    const away = (i: number) => (block.groups?.[i] ?? []).filter((id) => !here.has(id) && rosterIds.includes(id));
-    replaceBlock({ ...block, groups: edited.map((g, i) => [...g, ...away(i)]) });
+    const here = new Set(pool);
+    const away = (i: number) => (block.groups[i]?.playerIds ?? []).filter((id) => !here.has(id) && rosterIds.includes(id));
+    replaceBlock({ ...edited, groups: edited.groups.map((g, i) => ({ ...g, playerIds: [...g.playerIds, ...away(i)] })) });
   };
 
   const save = async () => {
-    if (!draft.teamId) {
-      setTeamError(true);
-      document.getElementById('session-team')?.focus();
-      return;
-    }
     setSaving(true);
     const clean = (s?: string) => s?.trim() || undefined;
     const { location: _l, theme: _t, ...rest } = draft;
@@ -245,37 +358,6 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
             </button>
           </div>
 
-          {/* Team */}
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="session-team" className={LABEL}>
-              {t('training.session.team', 'Team')}
-            </label>
-            <select
-              id="session-team"
-              value={draft.teamId}
-              onChange={(e) => {
-                set('teamId', e.target.value);
-                if (e.target.value) setTeamError(false);
-              }}
-              aria-invalid={teamError || undefined}
-              aria-describedby={teamError ? 'session-team-error' : undefined}
-              className={`${FIELD} h-12`}
-              data-testid="session-team"
-            >
-              <option value="">{t('training.session.chooseTeam', 'Choose a team')}</option>
-              {teams.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </select>
-            {teamError && (
-              <p id="session-team-error" role="alert" className="text-[14px] text-loss">
-                {t('training.session.teamRequired', 'Choose the team the session is for.')}
-              </p>
-            )}
-          </div>
-
           {/* Date + time */}
           <div className="grid grid-cols-2 gap-3">
             <div className="flex min-w-0 flex-col gap-1.5">
@@ -305,6 +387,31 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
                 data-testid="session-time"
               />
             </div>
+          </div>
+
+          {/* Expected count (#3): how many are coming, for the group sizes. */}
+          <div className="flex items-center gap-3" data-testid="session-expected">
+            <div className="min-w-0 flex-1">
+              <span id="session-expected-label" className={LABEL}>
+                {t('training.session.expected', 'Expected players')}
+              </span>
+              <p className="text-[13px] leading-snug text-ink-3">
+                {t('training.session.expectedHint', 'Roughly how many are coming. Sizes the groups.')}
+              </p>
+            </div>
+            <Stepper
+              value={draft.expectedCount ?? 0}
+              onChange={(n) =>
+                setDraft((d) => {
+                  const { expectedCount: _e, ...rest } = d;
+                  return n > 0 ? { ...rest, expectedCount: n } : rest;
+                })
+              }
+              label={t('training.session.expected', 'Expected players')}
+              step={1}
+              max={TRAINING_LIMITS.EXPECTED_MAX}
+              testId="session-expected-count"
+            />
           </div>
 
           {/* Place: chips (earlier sessions + the venue book) and "+ New" */}
@@ -424,7 +531,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
           {/* Planned length vs the blocks' total */}
           <div className="s1-list flex items-center gap-3 p-3" data-testid="session-total">
             <div className="min-w-0 flex-1">
-              <p className={LABEL}>{t('training.session.total', 'Blocks / planned')}</p>
+              <p className={LABEL}>{t('training.session.total', 'Drills / planned')}</p>
               <p className="font-display text-[26px] font-extrabold leading-tight tabular-nums text-ink" data-testid="session-total-minutes">
                 {planned === undefined
                   ? minutesText(t, total)
@@ -444,14 +551,14 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
             />
           </div>
 
-          {/* Blocks */}
+          {/* Harjoitteet (#7): in order, single ones and "Ryhmissä" parts */}
           <section aria-labelledby="session-blocks-title" className="flex flex-col gap-3">
             <h3 id="session-blocks-title" className={LABEL}>
-              {t('training.session.blocks', 'Blocks')}
+              {t('training.session.blocks', 'Drills')}
             </h3>
             {draft.blocks.length === 0 ? (
               <p className="rounded-2xl bg-surface px-4 py-5 text-center text-[15px] leading-relaxed text-ink-2" data-testid="session-no-blocks">
-                {t('training.session.noBlocks', 'Add the blocks in order: a drill, a free block, stations or your warm-up.')}
+                {t('training.session.noBlocks', 'Add the drills in order: from your library or a new one, your warm-up, or a part in groups.')}
               </p>
             ) : (
               <ol className="flex flex-col gap-3">
@@ -463,22 +570,25 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
                     count={draft.blocks.length}
                     gameType={gameType}
                     personnel={personnel}
-                    groups={b.type === 'stations' ? effectiveGroups(b, attending) : undefined}
+                    levels={levels}
+                    groups={b.type === 'groups' ? effectiveGroups(b, pool) : undefined}
+                    sizingPlayers={sizingPlayers}
                     playerName={playerName}
                     onChange={replaceBlock}
                     onMove={(dir) => setBlocks((bs) => moveBlock(bs, i, dir))}
                     onRemove={() => setBlocks((bs) => bs.filter((x) => x.id !== b.id))}
-                    onPickStationDrill={(stationId) => setPicking({ kind: 'station', blockId: b.id, stationId })}
+                    onPickPartDrill={(blockId, itemId) => setPicking({ kind: 'part', blockId, itemId })}
+                    onNewPartDrill={(blockId) => startNewDrill({ kind: 'part', blockId, itemId: null })}
+                    onEdit={startEdit}
                     onEditGroups={() => setGroupsOf(b.id)}
                   />
                 ))}
               </ol>
             )}
-            <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('training.session.addBlock', 'Add a block')}>
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label={t('training.session.addBlock', 'Add a drill')}>
               {[
                 { id: 'drill', icon: HiPlus, label: t('training.session.addDrill', 'Drill'), onClick: () => setPicking({ kind: 'block' }) },
-                { id: 'free', icon: HiPencil, label: t('training.session.addFree', 'Free block'), onClick: () => addBlock(freeBlock()) },
-                { id: 'stations', icon: HiOutlineSquares2X2, label: t('training.session.addStations', 'Stations'), onClick: () => addBlock(newStationsBlock()) },
+                { id: 'groups', icon: HiOutlineUserGroup, label: t('training.session.addGroups', 'In groups'), onClick: addGroupsPart },
                 {
                   id: 'warmup',
                   icon: HiOutlineFire,
@@ -534,17 +644,34 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
         <DrillPicker
           drills={drills}
           starterDrills={starterDrills}
-          title={picking.kind === 'block' ? t('training.session.pickTitle', 'Add a drill') : t('training.session.pickStationTitle', 'Drill for the station')}
+          title={picking.kind === 'block' ? t('training.session.pickTitle', 'Add a drill') : t('training.session.pickStationTitle', 'Drill for the group part')}
           onPick={pick}
+          onNew={() => startNewDrill(picking)}
           onClose={() => setPicking(null)}
         />
       )}
 
+      {drillEdit && (
+        <DrillEditor
+          drill={drillEdit.drill}
+          isNew={drillEdit.mode === 'new'}
+          onSave={saveFromDrillEditor}
+          onClose={() => setDrillEdit(null)}
+        />
+      )}
+
+      {question && <SaveChoiceDialog t={t} options={question.options} onAnswer={(c) => void answer(c)} />}
+
       {groupsBlock && (
-        <StationGroupsEditor
-          initialGroups={effectiveGroups(groupsBlock, attending)}
-          playerIds={attending}
+        <GroupsEditor
+          block={groupsBlock}
+          initialPlayers={effectiveGroups(groupsBlock, pool)}
+          poolIds={pool}
           playerName={playerName}
+          personnel={personnel}
+          levels={levels}
+          playerLevels={playerLevels}
+          sizingPlayers={sizingPlayers}
           onDone={saveGroups}
           onClose={() => setGroupsOf(null)}
         />
@@ -566,12 +693,82 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
       <ConfirmationModal
         isOpen={confirm === 'delete'}
         title={t('training.session.deleteTitle', 'Delete session?')}
-        message={t('training.session.deleteBody', 'The session and its blocks are removed. Your drills stay in the library.')}
+        message={t('training.session.deleteBody', 'The session is removed. Your drills stay in the library.')}
         confirmLabel={t('training.drills.delete', 'Delete')}
         variant="danger"
         onConfirm={() => void confirmDelete()}
         onCancel={() => setConfirm(null)}
       />
     </>
+  );
+}
+
+/**
+ * Where an edit of a harjoite inside the practice goes (#16): the library
+ * drill, a new version in the library, or only this practice. Over the drill
+ * editor; cancel keeps the editor open.
+ */
+function SaveChoiceDialog({
+  t,
+  options,
+  onAnswer,
+}: {
+  t: ReturnType<typeof useTranslation>['t'];
+  options: PracticeSaveChoice[];
+  onAnswer: (choice: PracticeSaveChoice | null) => void;
+}) {
+  useEscapeToClose(true, () => onAnswer(null));
+  const label: Record<PracticeSaveChoice, { title: string; body: string }> = {
+    library: {
+      title: t('training.saveChoice.library', 'Update the library'),
+      body: t('training.saveChoice.libraryBody', 'The drill changes in your library too. Earlier practices keep their own copy.'),
+    },
+    version: {
+      title: options.includes('library')
+        ? t('training.saveChoice.version', 'Save as a new version')
+        : t('training.saveChoice.toLibrary', 'Save to the library'),
+      body: options.includes('library')
+        ? t('training.saveChoice.versionBody', 'A new drill in your library; the original stays as it was.')
+        : t('training.saveChoice.toLibraryBody', 'The drill is added to your library as your own.'),
+    },
+    only: {
+      title: t('training.saveChoice.only', 'Only this practice'),
+      body: t('training.saveChoice.onlyBody', 'The library stays as it was.'),
+    },
+  };
+  return (
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 font-ui text-ink sm:items-center" data-testid="save-choice">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="save-choice-title"
+        className="s1-canvas flex w-full max-w-[480px] flex-col gap-2 rounded-t-[24px] p-4 sm:rounded-[24px]"
+        style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
+      >
+        <h2 id="save-choice-title" className="font-display text-[22px] font-extrabold leading-tight">
+          {t('training.saveChoice.title', 'Where does the change go?')}
+        </h2>
+        {options.map((c) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => onAnswer(c)}
+            className="s1-raised flex min-h-[56px] w-full flex-col items-start rounded-[16px] px-4 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            data-testid={`save-choice-${c}`}
+          >
+            <span className="text-[16px] font-bold text-ink">{label[c].title}</span>
+            <span className="text-[13px] leading-snug text-ink-3">{label[c].body}</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => onAnswer(null)}
+          className="s1-ghost mt-1 h-12 rounded-full px-5 text-[16px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          data-testid="save-choice-cancel"
+        >
+          {t('common.cancel', 'Cancel')}
+        </button>
+      </div>
+    </div>
   );
 }

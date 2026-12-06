@@ -111,7 +111,13 @@ export interface OwnData {
   teamName: string;
   players?: { id: string; name: string; no?: string }[];
   games?: { id: string; date: string; opponent: string; notes?: string; home?: number; away?: number; goals?: number }[];
-  sessions?: { id: string; date: string; time?: string; theme?: string; blocks?: unknown[]; attendance?: unknown[] }[];
+  sessions?: {
+    id: string; date: string; time?: string; theme?: string; blocks?: unknown[]; attendance?: unknown[];
+    /** Training iteration 1 (079): a session for the whole age group (no team) and its expected count. */
+    teamless?: boolean; expected?: number;
+  }[];
+  /** Coaches (personnel) of the coach, e.g. for the group / piste coaches of a practice. */
+  personnel?: { id: string; name: string; role?: string }[];
 }
 
 /**
@@ -125,6 +131,9 @@ export async function seedOwnData(acc: Account, d: OwnData): Promise<void> {
     if (r.status >= 300) throw new Error(`seed ${table} failed (${r.status}): ${JSON.stringify(r.body)}`);
   };
   await post('teams', { id: d.teamId, user_id: acc.id, name: d.teamName });
+  if (d.personnel?.length) {
+    await post('personnel', d.personnel.map((p) => ({ id: p.id, user_id: acc.id, name: p.name, role: p.role ?? 'coach' })));
+  }
   const players = d.players ?? [];
   if (players.length) {
     await post('players', players.map((p) => ({ id: p.id, user_id: acc.id, name: p.name, jersey_number: p.no ?? null })));
@@ -155,8 +164,9 @@ export async function seedOwnData(acc: Account, d: OwnData): Promise<void> {
   const earlier = new Date(Date.now() - 3_600_000).toISOString();
   for (const s of d.sessions ?? []) {
     await post('training_sessions', {
-      user_id: acc.id, id: s.id, team_id: d.teamId, session_date: s.date, start_time: s.time ?? null, theme: s.theme ?? null,
+      user_id: acc.id, id: s.id, team_id: s.teamless ? null : d.teamId, session_date: s.date, start_time: s.time ?? null, theme: s.theme ?? null,
       blocks: s.blocks ?? [], attendance: s.attendance ?? [], created_at: earlier, updated_at: earlier,
+      ...(s.expected !== undefined ? { expected_count: s.expected } : {}),
     });
   }
 }
