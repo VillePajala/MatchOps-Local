@@ -1057,7 +1057,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           landscape={landscape}
           testId="diagram-fullscreen"
         >
-          <div ref={slotRef} className="flex min-h-0 min-w-0 flex-1 items-center justify-center" data-testid="diagram-fullscreen-slot">
+          {/* Portrait: the bar sits at the top (no empty band above it when the board is width-bound). */}
+          <div ref={slotRef} className={`flex min-h-0 min-w-0 flex-1 justify-center ${landscape ? 'items-center' : 'items-start'}`} data-testid="diagram-fullscreen-slot">
             {pitchColumn}
           </div>
           {landscape ? (

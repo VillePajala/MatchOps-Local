@@ -676,4 +676,21 @@ describe('PracticeCard: the picture on the full screen', () => {
     expect(screen.queryByTestId('diagram-fullscreen-view')).not.toBeInTheDocument();
     expect(screen.getByTestId('card-drill-view')).toBeInTheDocument();
   });
+
+  /** The viewer never asks for the browser's full screen (Android shows a toast over it). */
+  it('never asks for the browser full screen', () => {
+    const request = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(document.documentElement, 'requestFullscreen', { configurable: true, value: request });
+    try {
+      setOrientation(false);
+      renderCard(cardSession());
+      fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
+      fireEvent.click(screen.getByTestId('card-drill-diagram'));
+      expect(screen.getByTestId('diagram-fullscreen-view')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('diagram-fullscreen-close'));
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      delete (document.documentElement as unknown as { requestFullscreen?: unknown }).requestFullscreen;
+    }
+  });
 });
