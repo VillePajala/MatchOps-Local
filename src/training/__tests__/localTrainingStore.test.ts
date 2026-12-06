@@ -4,13 +4,14 @@
 import { TestFixtures } from '../../../tests/fixtures';
 import { TRAINING_DRILLS_KEY, TRAINING_SESSIONS_KEY } from '@/config/storageKeys';
 import { createLocalTrainingStore, type TrainingStoreIO } from '../localTrainingStore';
+import type { TrainingSession } from '../types';
 
 jest.mock('@/utils/logger', () => {
   const mockLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn(), log: jest.fn() };
   return { __esModule: true, default: mockLogger, createLogger: () => mockLogger };
 });
 
-const { drill, session } = TestFixtures.training;
+const { drill, session, legacySessionRaw } = TestFixtures.training;
 
 const memoryIO = () => {
   const data = new Map<string, unknown>();
@@ -103,9 +104,29 @@ describe('createLocalTrainingStore', () => {
       expect(saved.attendance).toEqual(session().attendance);
     });
 
-    it('refuses a session without a team', async () => {
+    it('saves a session without a team (#2: the whole age group)', async () => {
       const store = createLocalTrainingStore(memoryIO());
-      await expect(store.saveTrainingSession(session({ teamId: '' }))).rejects.toThrow('needs a team');
+      const saved = await store.saveTrainingSession(session({ teamId: undefined, expectedCount: 30 }));
+      expect(saved).not.toHaveProperty('teamId');
+      expect(saved.expectedCount).toBe(30);
+    });
+
+    /**
+     * A session stored before iteration 1 (warm-up and stations blocks) reads
+     * in the new shape, nothing lost, and is written back in it on the next save.
+     * @critical
+     */
+    it('reads a session stored before iteration 1 in the new shape and keeps it on save', async () => {
+      const io = memoryIO();
+      const store = createLocalTrainingStore(io);
+      io.data.set(TRAINING_SESSIONS_KEY, { ts_legacy: legacySessionRaw() });
+      const [read] = await store.getTrainingSessions();
+      expect(read.blocks.map((b) => b.type)).toEqual(['activity', 'activity', 'groups']);
+      expect(read.attendance).toHaveLength(2);
+      const saved = await store.saveTrainingSession(read);
+      const stored = (io.data.get(TRAINING_SESSIONS_KEY) as Record<string, TrainingSession>).ts_legacy;
+      expect(stored.blocks).toEqual(saved.blocks);
+      expect(stored.blocks).toEqual(read.blocks);
     });
 
     it('deletes a session', async () => {
@@ -157,7 +178,9 @@ describe('createLocalTrainingStore', () => {
     const withGroups = (groups: string[][]) => {
       const base = session();
       return session({
-        blocks: base.blocks.map((b) => (b.type === 'stations' ? { ...b, groups } : b)),
+        blocks: base.blocks.map((b) =>
+          b.type === 'groups' ? { ...b, groups: b.groups.map((g, i) => ({ ...g, playerIds: groups[i] ?? [] })) } : b,
+        ),
       });
     };
 
@@ -174,8 +197,8 @@ describe('createLocalTrainingStore', () => {
       expect(changed.map((s) => s.id)).toEqual(['ts_1']);
       const byId = Object.fromEntries((await store.getTrainingSessions()).map((s) => [s.id, s]));
       expect(byId.ts_1.attendance).toEqual([{ playerId: 'p2', status: 'late' }]);
-      const stations = byId.ts_1.blocks.find((b) => b.type === 'stations');
-      expect(stations && stations.type === 'stations' ? stations.groups : null).toEqual([['p3'], ['p2'], []]);
+      const part = byId.ts_1.blocks.find((b) => b.type === 'groups');
+      expect(part && part.type === 'groups' ? part.groups.map((g) => g.playerIds) : null).toEqual([['p3'], ['p2'], []]);
       expect(Date.parse(byId.ts_1.updatedAt)).toBeGreaterThan(Date.parse(session().updatedAt));
       // Untouched session keeps its stamp.
       expect(byId.ts_2.updatedAt).toBe(session().updatedAt);
@@ -191,8 +214,8 @@ describe('createLocalTrainingStore', () => {
       expect(changed).toHaveLength(1);
       const [stored] = await store.getTrainingSessions();
       expect(stored.coachIds).toEqual(['personnel_2']);
-      const stations = stored.blocks.find((b) => b.type === 'stations');
-      expect(stations && stations.type === 'stations' ? stations.stations.map((s) => s.coachIds) : null)
+      const part = stored.blocks.find((b) => b.type === 'groups');
+      expect(part && part.type === 'groups' ? part.drills.map((s) => s.coachIds) : null)
         .toEqual([[], [], []]);
     });
 

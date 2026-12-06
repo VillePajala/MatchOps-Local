@@ -19,13 +19,25 @@ const mockShowToast = jest.fn();
 jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
 
 const mockDrills = [drill(), drill({ id: 'drill_2', name: 'Passing square', durationMinutes: 10, isFavorite: true })];
+/** The drill library save: resolves the saved drill (the real hook is tested on its own). */
+const mockSaveDrill = jest.fn(async (d: unknown) => d);
 jest.mock('../useDrills', () => ({
-  useDrills: () => ({ drills: mockDrills, isLoading: false, isError: false, save: jest.fn(), remove: jest.fn() }),
+  useDrills: () => ({ drills: mockDrills, isLoading: false, isError: false, save: mockSaveDrill, remove: jest.fn() }),
 }));
 const mockRoster = ['Aino', 'Bea', 'Cia', 'Dani', 'Eli', 'Fia'].map((name, i) => ({ id: `p${i + 1}`, name }));
 jest.mock('@/hooks/useTeamQueries', () => ({
   useTeamsQuery: () => ({ data: [{ id: 'team_1', name: 'PEPO P10' }, { id: 'team_2', name: 'PEPO T11' }] }),
-  useTeamRosterQuery: (teamId: string | null) => ({ data: teamId ? mockRoster : [] }),
+}));
+// The whole age group (#2): the master roster. Attendance off by default (#3); levels (#13).
+const mockSettings: { attendanceEnabled: boolean; levels: { id: string; name: string }[]; playerLevels: Record<string, string> } = {
+  attendanceEnabled: false,
+  levels: [],
+  playerLevels: {},
+};
+const mockUpdateSettings = jest.fn().mockResolvedValue(true);
+jest.mock('../useTrainingSettings', () => ({
+  useTrainingRoster: () => mockRoster,
+  useTrainingSettings: () => ({ ...mockSettings, update: mockUpdateSettings }),
 }));
 jest.mock('@/hooks/usePersonnel', () => ({ usePersonnel: () => ({ data: [{ id: 'c1', name: 'Ville', role: 'head_coach' }, { id: 'c2', name: 'Sanna', role: 'assistant_coach' }] }) }));
 jest.mock('@/hooks/useWakeLock', () => ({ useWakeLock: () => ({ syncWakeLock: jest.fn().mockResolvedValue(undefined) }) }));
@@ -62,13 +74,18 @@ const blockNumbers = () => screen.queryAllByTestId('block-number').map((n) => n.
 beforeEach(() => {
   jest.clearAllMocks();
   mockSessions = [];
+  mockSettings.attendanceEnabled = false;
+  mockSettings.levels = [];
+  mockSettings.playerLevels = {};
 });
 
-describe('SessionEditor: blocks', () => {
-  /** @critical A2: add drill / free / stations blocks, reorder with buttons, total vs planned. */
-  it('adds a drill, a free block and stations; reorders; shows the total against the planned length', async () => {
+describe('SessionEditor: the harjoitteet', () => {
+  /** @critical A2 / #7: add a drill, a part in groups and the warm-up; reorder with buttons; total vs planned. */
+  it('adds a drill, a part in groups and the warm-up; reorders; shows the total against the planned length', async () => {
     const { onSave } = renderEditor(blank());
     expect(screen.getByTestId('session-no-blocks')).toBeInTheDocument();
+    // No team choice: a practice is for the whole age group (#2).
+    expect(screen.queryByTestId('session-team')).not.toBeInTheDocument();
 
     // A library drill: one tap on "Drill", one tap on the drill.
     fireEvent.click(screen.getByTestId('add-drill'));
@@ -78,44 +95,40 @@ describe('SessionEditor: blocks', () => {
     fireEvent.click(within(picker).getAllByTestId('drill-picker-item')[1]);
     expect(screen.queryByTestId('drill-picker')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('add-free'));
-    fireEvent.change(screen.getByTestId('block-title'), { target: { value: 'Pelit' } });
-    fireEvent.click(screen.getByTestId('add-stations'));
-    expect(blockTypes()).toEqual(['activity', 'activity', 'stations']);
+    fireEvent.click(screen.getByTestId('add-groups'));
+    fireEvent.click(screen.getByTestId('add-warmup'));
+    expect(blockTypes()).toEqual(['activity', 'groups', 'activity']);
     expect(blockNumbers()).toEqual(['1', '2', '3']);
 
-    // 12 (drill) + 15 (free) + 3 x 8 (stations) = 51 of 60.
-    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('51 / 60 min');
-    expect(screen.getByTestId('session-balance')).toHaveTextContent('9 min unplanned');
+    // 12 (drill) + 15 (A: one harjoite) + 15 (warm-up) = 42 of 60.
+    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('42 / 60 min');
+    expect(screen.getByTestId('session-balance')).toHaveTextContent('18 min unplanned');
 
-    // Free block one longer by 10: over the planned length.
-    const free = screen.getAllByTestId('session-block')[1];
-    fireEvent.click(within(free).getByTestId('block-minutes-more'));
-    fireEvent.click(within(free).getByTestId('block-minutes-more'));
-    expect(screen.getByTestId('session-balance')).toHaveTextContent('1 min over');
+    // The warm-up four steps longer: over the planned length.
+    const warm = screen.getAllByTestId('session-block')[2];
+    for (let i = 0; i < 4; i++) fireEvent.click(within(warm).getByTestId('block-minutes-more'));
+    expect(screen.getByTestId('session-balance')).toHaveTextContent('2 min over');
 
-    // Move the stations block to the top: up twice. The first block's "up" is disabled.
-    const stations = () => screen.getAllByTestId('session-block')[2];
-    fireEvent.click(within(stations()).getByTestId('block-up'));
+    // Move the warm-up to the top: up twice. The first one's "up" is disabled.
+    fireEvent.click(within(screen.getAllByTestId('session-block')[2]).getByTestId('block-up'));
     fireEvent.click(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-up'));
-    expect(blockTypes()).toEqual(['stations', 'activity', 'activity']);
     expect(within(screen.getAllByTestId('session-block')[0]).getByTestId('block-up')).toBeDisabled();
-    // The number on each block is its position, 1..n, also after moving.
     expect(blockNumbers()).toEqual(['1', '2', '3']);
 
-    // Remove the drill block.
+    // Remove the drill.
     fireEvent.click(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-remove'));
-    expect(blockTypes()).toEqual(['stations', 'activity']);
+    expect(blockTypes()).toEqual(['activity', 'groups']);
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('session-save'));
     });
     const saved: TrainingSession = onSave.mock.calls[0][0];
-    expect(saved.blocks.map((b) => b.type)).toEqual(['stations', 'activity']);
-    expect(saved.blocks[1]).toMatchObject({ type: 'activity', drillId: null, title: 'Pelit', minutes: 25 });
+    expect(saved.blocks.map((b) => b.type)).toEqual(['activity', 'groups']);
+    expect(saved.blocks[0]).toMatchObject({ type: 'activity', phase: 'warmup', drillId: null, minutes: 35 });
+    expect(saved.blocks[1]).toMatchObject({ type: 'groups', model: 'same' });
   });
 
-  it('place from the venue book, theme and time are saved; blank text is dropped', async () => {
+  it('place, theme, time and the expected count are saved; blank text is dropped; an old team is kept', async () => {
     const { onSave, onClose } = renderEditor(blank());
     // "+ New" opens the text field, which still completes from the venue book.
     expect(screen.queryByTestId('session-place')).not.toBeInTheDocument();
@@ -124,28 +137,29 @@ describe('SessionEditor: blocks', () => {
     fireEvent.change(screen.getByTestId('session-place'), { target: { value: 'Kimpinen' } });
     fireEvent.change(screen.getByTestId('session-theme'), { target: { value: '   ' } });
     fireEvent.change(screen.getByTestId('session-time'), { target: { value: '17:30' } });
-    fireEvent.change(screen.getByTestId('session-team'), { target: { value: 'team_2' } });
+    fireEvent.change(screen.getByTestId('session-expected-count'), { target: { value: '30' } });
     await act(async () => {
       fireEvent.click(screen.getByTestId('session-save'));
     });
     const saved: TrainingSession = onSave.mock.calls[0][0];
-    expect(saved).toMatchObject({ location: 'Kimpinen', startTime: '17:30', teamId: 'team_2' });
+    expect(saved).toMatchObject({ location: 'Kimpinen', startTime: '17:30', expectedCount: 30, teamId: 'team_1' });
     expect(saved).not.toHaveProperty('theme');
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('needs a team before saving', async () => {
-    const { onSave } = renderEditor(blank({ teamId: '' }));
+  it('saves a session without a team (#2)', async () => {
+    const { teamId: _t, ...teamless } = blank();
+    const { onSave } = renderEditor(teamless);
     await act(async () => {
       fireEvent.click(screen.getByTestId('session-save'));
     });
-    expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent('Choose the team the session is for.');
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('teamId');
   });
 
   it('asks before throwing away changes; deletes an existing session after asking', async () => {
     const { onClose, onDelete } = renderEditor(blank(), false);
-    fireEvent.click(screen.getByTestId('add-free'));
+    fireEvent.click(screen.getByTestId('add-groups'));
     fireEvent.click(screen.getByTestId('session-cancel'));
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
@@ -159,17 +173,17 @@ describe('SessionEditor: blocks', () => {
   });
 });
 
-describe('SessionEditor: warm-up block and starter drills (part 5)', () => {
+describe('SessionEditor: the warm-up and starter drills', () => {
   /**
-   * A6b: the warm-up plan is added as a block - a copy of its sections that
-   * later edits of the plan do not change.
+   * #7: the warm-up plan is added as an ordinary harjoite - a copy of its
+   * sections as the instructions, which later edits of the plan do not change.
    * @critical
    */
-  it('"Warm-up" adds a copy of the warm-up plan as a block', async () => {
+  it('"Warm-up" adds a copy of the warm-up plan as an ordinary harjoite', async () => {
     const { onSave } = renderEditor(blank());
     fireEvent.click(screen.getByTestId('add-warmup'));
-    expect(blockTypes()).toEqual(['warmup']);
-    expect(screen.getByTestId('warmup-sections')).toHaveTextContent('Kokoontuminen · Pallotyöskentely');
+    expect(blockTypes()).toEqual(['activity']);
+    expect(screen.getByTestId('block-description')).toHaveTextContent('Kokoontuminen Päivän ohjelma');
     expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('15 / 60 min');
 
     await act(async () => {
@@ -177,13 +191,11 @@ describe('SessionEditor: warm-up block and starter drills (part 5)', () => {
     });
     const saved = onSave.mock.calls[0][0] as TrainingSession;
     expect(saved.blocks[0]).toMatchObject({
-      type: 'warmup',
+      type: 'activity',
       phase: 'warmup',
       minutes: 15,
-      sections: [
-        { title: 'Kokoontuminen', content: 'Päivän ohjelma' },
-        { title: 'Pallotyöskentely', content: '• Parit\n• Maalivahdit' },
-      ],
+      drillId: null,
+      description: 'Kokoontuminen\nPäivän ohjelma\n\nPallotyöskentely\n• Parit\n• Maalivahdit',
     });
   });
 
@@ -198,7 +210,7 @@ describe('SessionEditor: warm-up block and starter drills (part 5)', () => {
     }
   });
 
-  /** A6c: a starter drill can go straight into a session (the block keeps a copy). */
+  /** A6c: a starter drill can go straight into a session (the harjoite keeps a copy). */
   it('the drill picker offers the MatchOps starter drills after your own', async () => {
     const { onSave } = renderEditor(blank());
     fireEvent.click(screen.getByTestId('add-drill'));
@@ -221,98 +233,271 @@ describe('SessionEditor: warm-up block and starter drills (part 5)', () => {
   });
 });
 
-describe('SessionEditor: stations and groups', () => {
-  /** @critical A3: 2-4 stations, rotation minutes, a drill per station, the rotation schedule. */
-  it('sets the stations, the rotation and a station drill; shows the rotation schedule', async () => {
+/** #16: harjoitteet are designed and edited inside the practice. */
+describe('SessionEditor: designing and editing harjoitteet in the practice', () => {
+  /** @critical "New drill" opens the drill editor in place; saving adds it to the practice AND the library. */
+  it('"New drill" designs a drill in place: saved to the library and added to the practice', async () => {
     const { onSave } = renderEditor(blank());
-    fireEvent.click(screen.getByTestId('add-stations'));
+    fireEvent.click(screen.getByTestId('add-drill'));
+    fireEvent.click(screen.getByTestId('drill-picker-new'));
+    expect(screen.queryByTestId('drill-picker')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('drill-name'), { target: { value: 'Maalipeli 4v4' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    expect(mockSaveDrill).toHaveBeenCalledTimes(1);
+    const libraryDrill = mockSaveDrill.mock.calls[0][0] as { id: string; name: string; source: string };
+    expect(libraryDrill).toMatchObject({ name: 'Maalipeli 4v4', source: 'own' });
+    expect(screen.queryByTestId('drill-editor')).not.toBeInTheDocument();
+    expect(screen.getByTestId('block-name')).toHaveTextContent('Maalipeli 4v4');
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    expect(onSave.mock.calls[0][0].blocks[0]).toMatchObject({ type: 'activity', drillId: libraryDrill.id, title: 'Maalipeli 4v4' });
+  });
+
+  const editTo = async (name: string) => {
+    fireEvent.click(screen.getByTestId('block-edit'));
+    fireEvent.change(screen.getByTestId('drill-name'), { target: { value: name } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+  };
+
+  /** @critical editing asks: update the library / save as a new version / only this practice. */
+  it('editing one of your library drills asks where the change goes: "Update the library"', async () => {
+    renderEditor(blank({ blocks: [{ id: 'b1', type: 'activity', phase: 'main', minutes: 12, drillId: 'drill_1', title: 'Rondo 4v1' }] }));
+    await editTo('Rondo 5v2');
+    const dialog = screen.getByTestId('save-choice');
+    expect(within(dialog).getAllByRole('button').map((b) => b.getAttribute('data-testid'))).toEqual([
+      'save-choice-library',
+      'save-choice-version',
+      'save-choice-only',
+      'save-choice-cancel',
+    ]);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('save-choice-library'));
+    });
+    expect(mockSaveDrill).toHaveBeenCalledWith(expect.objectContaining({ id: 'drill_1', name: 'Rondo 5v2' }));
+    expect(screen.queryByTestId('drill-editor')).not.toBeInTheDocument();
+    expect(screen.getByTestId('block-name')).toHaveTextContent('Rondo 5v2');
+  });
+
+  it('"Save as a new version": a new drill in the library, the practice points at it', async () => {
+    const { onSave } = renderEditor(blank({ blocks: [{ id: 'b1', type: 'activity', phase: 'main', minutes: 12, drillId: 'drill_1', title: 'Rondo 4v1' }] }));
+    await editTo('Rondo for the kids');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('save-choice-version'));
+    });
+    const version = mockSaveDrill.mock.calls[0][0] as { id: string; name: string };
+    expect(version.id).not.toBe('drill_1');
+    expect(version.name).toBe('Rondo for the kids');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    expect(onSave.mock.calls[0][0].blocks[0]).toMatchObject({ drillId: version.id, title: 'Rondo for the kids' });
+  });
+
+  it('"Only this practice": the library is untouched; cancel keeps the drill editor open', async () => {
+    const { onSave } = renderEditor(blank({ blocks: [{ id: 'b1', type: 'activity', phase: 'main', minutes: 12, drillId: 'drill_1', title: 'Rondo 4v1' }] }));
+    await editTo('Rondo today');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('save-choice-cancel'));
+    });
+    expect(screen.queryByTestId('save-choice')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-editor')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('drill-save')).toBeEnabled());
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('save-choice-only'));
+    });
+    expect(mockSaveDrill).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    expect(onSave.mock.calls[0][0].blocks[0]).toMatchObject({ drillId: 'drill_1', title: 'Rondo today' });
+  });
+
+  it('a free harjoite (no library drill) offers "Save to the library" and "Only this practice"', async () => {
+    renderEditor(blank({ blocks: [{ id: 'b1', type: 'activity', phase: 'warmup', minutes: 10, drillId: null, description: 'Jog' }] }));
+    fireEvent.click(screen.getByTestId('block-edit'));
+    expect(screen.getByTestId('drill-description')).toHaveValue('Jog');
+    fireEvent.change(screen.getByTestId('drill-name'), { target: { value: 'Lämmittely' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    expect(screen.queryByTestId('save-choice-library')).not.toBeInTheDocument();
+    expect(screen.getByTestId('save-choice-version')).toHaveTextContent('Save to the library');
+  });
+});
+
+describe('SessionEditor: parts in groups (Ryhmissä)', () => {
+  /** @critical model B: pistes with their coaches (#10), the rotation, a drill per piste. */
+  it('B: sets the pistes, the rotation, a drill and the coaches per piste; shows the rotation', async () => {
+    const { onSave } = renderEditor(blank());
+    fireEvent.click(screen.getByTestId('add-groups'));
+    // New parts start as A: same harjoitteet per group.
+    expect(screen.getByTestId('group-model-same')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByTestId('group-model-rotate'));
     expect(screen.getAllByTestId('station')).toHaveLength(3);
 
-    fireEvent.click(screen.getByTestId('station-count-4'));
+    fireEvent.click(screen.getByTestId('station-count-more'));
     expect(screen.getAllByTestId('station')).toHaveLength(4);
     fireEvent.click(screen.getByTestId('rotation-minutes-less'));
     expect(screen.getByTestId('rotation-minutes')).toHaveValue(7);
     expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('28 / 60 min');
 
-    // Station A from the library, station B as free text, a coach at A.
+    // Piste 1 from the library, piste 2 as free text, coaches at piste 1.
     fireEvent.click(screen.getAllByTestId('station-pick-drill')[0]);
     fireEvent.click(screen.getAllByTestId('drill-picker-item')[0]);
     expect(screen.getAllByTestId('station')[0]).toHaveTextContent('Passing square');
     fireEvent.change(screen.getAllByTestId('station-title')[0], { target: { value: '1v1' } });
-    // Coaches: none, one or more per station (owner 2026-12-04).
-    const coachesA = within(screen.getAllByTestId('station-coaches')[0]);
-    fireEvent.click(coachesA.getByRole('button', { name: 'Ville' }));
-    fireEvent.click(coachesA.getByRole('button', { name: 'Sanna' }));
-    expect(coachesA.getByRole('button', { name: 'Ville' })).toHaveAttribute('aria-pressed', 'true');
-    expect(coachesA.getByRole('button', { name: 'Sanna' })).toHaveAttribute('aria-pressed', 'true');
-    const coachesB = within(screen.getAllByTestId('station-coaches')[1]);
-    fireEvent.click(coachesB.getByRole('button', { name: 'Sanna' }));
-    fireEvent.click(coachesB.getByRole('button', { name: 'Sanna' }));
-    expect(coachesB.getByRole('button', { name: 'Sanna' })).toHaveAttribute('aria-pressed', 'false');
+    const coaches1 = within(screen.getAllByTestId('station-coaches')[0]);
+    fireEvent.click(coaches1.getByRole('button', { name: 'Ville' }));
+    fireEvent.click(coaches1.getByRole('button', { name: 'Sanna' }));
+    expect(coaches1.getByRole('button', { name: 'Ville' })).toHaveAttribute('aria-pressed', 'true');
+    expect(coaches1.getByRole('button', { name: 'Sanna' })).toHaveAttribute('aria-pressed', 'true');
 
-    // Schedule: group 1 goes A -> B -> C -> D, group 2 starts at B.
-    const table = screen.getByTestId('rotation-table');
-    const rows = within(table).getAllByRole('row');
+    // Rotation: group 1 goes 1 -> 2 -> 3 -> 4, group 2 starts at 2.
+    const rows = within(screen.getByTestId('rotation-table')).getAllByRole('row');
     expect(within(rows[0]).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Groups', '0–7′', '7–14′', '14–21′', '21–28′']);
-    expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['A', 'B', 'C', 'D']);
-    expect(within(rows[2]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['B', 'C', 'D', 'A']);
+    expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['1', '2', '3', '4']);
+    expect(within(rows[2]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['2', '3', '4', '1']);
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('session-save'));
     });
     const block = onSave.mock.calls[0][0].blocks[0];
-    expect(block).toMatchObject({ type: 'stations', rotationMinutes: 7, minutes: 28, groupCount: 4 });
-    expect(block.stations[0]).toMatchObject({ label: 'A', drillId: 'drill_2', title: 'Passing square', coachIds: ['c1', 'c2'] });
-    expect(block.stations[1]).toMatchObject({ label: 'B', drillId: null, title: '1v1', coachIds: [] });
+    expect(block).toMatchObject({ type: 'groups', model: 'rotate', rotationMinutes: 7, minutes: 28 });
+    expect(block.groups).toHaveLength(4);
+    expect(block.drills[0]).toMatchObject({ drillId: 'drill_2', title: 'Passing square', coachIds: ['c1', 'c2'] });
+    expect(block.drills[1]).toMatchObject({ drillId: null, title: '1v1', coachIds: [] });
   });
 
-  /** @critical groups: auto-split, then select-and-place (tap a player, tap a group); absent players left out. */
-  it('splits the attending players into groups and moves one by tapping', async () => {
-    const { onSave } = renderEditor(blank({ attendance: [{ playerId: 'p2', status: 'absent' }] }));
-    fireEvent.click(screen.getByTestId('add-stations'));
-    fireEvent.click(screen.getByTestId('station-count-2'));
-    // Not split yet: an even split of the five who are there.
-    expect(within(screen.getByTestId('group-summary')).getAllByRole('listitem').map((g) => g.textContent)).toEqual([
-      'Group 1 · 3Aino, Dani, Fia',
-      'Group 2 · 2Cia, Eli',
+  /** Model A: several harjoitteet in turn, each its own length; the group count is free. */
+  it('A: harjoitteet in turn with their own minutes; the group sizing from the expected count', async () => {
+    const { onSave } = renderEditor(blank({ expectedCount: 30 }));
+    fireEvent.click(screen.getByTestId('add-groups'));
+    fireEvent.click(screen.getByTestId('group-count-more'));
+    expect(screen.getByTestId('group-sizing')).toHaveTextContent('30 players, 4 groups → 7–8 / group');
+    fireEvent.click(screen.getByTestId('part-add-library'));
+    fireEvent.click(screen.getAllByTestId('drill-picker-item')[1]);
+    expect(screen.getAllByTestId('station')).toHaveLength(2);
+    // 15 + 12 (the rondo).
+    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('27 / 60 min');
+    // No rotation in A.
+    expect(screen.queryByTestId('rotation-table')).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    const block = onSave.mock.calls[0][0].blocks[0];
+    expect(block).toMatchObject({ model: 'same', minutes: 27 });
+    expect(block.drills.map((d: { minutes: number }) => d.minutes)).toEqual([15, 12]);
+  });
+
+  it('a second part reuses the groups of the first (named once per practice)', () => {
+    renderEditor(blank());
+    fireEvent.click(screen.getByTestId('add-groups'));
+    fireEvent.click(screen.getByTestId('edit-groups'));
+    fireEvent.change(within(screen.getByTestId('groups-editor')).getAllByTestId('group-name')[0], { target: { value: 'Leijonat' } });
+    fireEvent.click(screen.getByTestId('groups-done'));
+    fireEvent.click(screen.getByTestId('add-groups'));
+    const parts = screen.getAllByTestId('session-block');
+    expect(within(parts[1]).getAllByTestId('group-summary-item')[0]).toHaveTextContent('Leijonat');
+  });
+
+  /** @critical #12 / #10: groups named in advance, coaches per group (A / C), select-and-place from the whole roster. */
+  it('names the groups, gives each its coaches and moves a player by tapping', async () => {
+    const { onSave } = renderEditor(blank());
+    fireEvent.click(screen.getByTestId('add-groups'));
+    fireEvent.click(screen.getByTestId('group-count-less'));
+    // Attendance off: everyone (six), split evenly.
+    expect(screen.getAllByTestId('group-summary-item').map((g) => g.textContent)).toEqual([
+      'Group 1 · 3Aino, Cia, Eli',
+      'Group 2 · 3Bea, Dani, Fia',
     ]);
 
     fireEvent.click(screen.getByTestId('edit-groups'));
     const editor = screen.getByTestId('groups-editor');
-    expect(within(editor).queryByText('Bea')).not.toBeInTheDocument();
+    expect(within(editor).getByTestId('groups-sizing')).toHaveTextContent('6 players, 2 groups → 3 / group');
+    fireEvent.change(within(editor).getAllByTestId('group-name')[0], { target: { value: 'Leijonat' } });
+    fireEvent.click(within(within(editor).getAllByTestId('group-coaches')[0]).getByRole('button', { name: 'Sanna' }));
     // Tap Aino, then group 2.
     fireEvent.click(within(editor).getByRole('button', { name: 'Aino' }));
     expect(within(editor).getByTestId('groups-hint')).toHaveTextContent('Tap a group for Aino.');
     fireEvent.click(within(editor).getByRole('button', { name: 'Move Aino to Group 2' }));
-    const groups = within(editor).getAllByTestId('group');
-    expect(within(groups[1]).getAllByTestId('group-player').map((p) => p.textContent)).toEqual(['Cia', 'Eli', 'Aino']);
+    expect(within(within(editor).getAllByTestId('group')[1]).getAllByTestId('group-player').map((p) => p.textContent)).toEqual(['Bea', 'Dani', 'Fia', 'Aino']);
     fireEvent.click(within(editor).getByTestId('groups-done'));
     expect(screen.queryByTestId('groups-editor')).not.toBeInTheDocument();
-    expect(within(screen.getByTestId('group-summary')).getAllByRole('listitem')[1]).toHaveTextContent('Group 2 · 3');
+    expect(screen.getAllByTestId('group-summary-item')[0]).toHaveTextContent('Leijonat · 2Sanna');
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('session-save'));
     });
-    expect(onSave.mock.calls[0][0].blocks[0].groups).toEqual([['p4', 'p6'], ['p3', 'p5', 'p1']]);
+    const groups = onSave.mock.calls[0][0].blocks[0].groups;
+    expect(groups.map((g: { name?: string; playerIds: string[]; coachIds: string[] }) => [g.name, g.playerIds, g.coachIds])).toEqual([
+      ['Leijonat', ['p3', 'p5'], ['c2']],
+      [undefined, ['p2', 'p4', 'p6', 'p1'], []],
+    ]);
+    expect(onSave.mock.calls[0][0].blocks[0].grouping).toBe('hand');
   });
 
-  it('"Split evenly" deals everyone again', () => {
-    renderEditor(blank());
-    fireEvent.click(screen.getByTestId('add-stations'));
+  it('with attendance on, players marked away are left out', () => {
+    mockSettings.attendanceEnabled = true;
+    renderEditor(blank({ attendance: [{ playerId: 'p2', status: 'absent' }] }));
+    fireEvent.click(screen.getByTestId('add-groups'));
+    fireEvent.click(screen.getByTestId('group-count-less'));
+    expect(screen.getAllByTestId('group-summary-item').map((g) => g.textContent)).toEqual([
+      'Group 1 · 3Aino, Dani, Fia',
+      'Group 2 · 2Cia, Eli',
+    ]);
+  });
+
+  /** @critical #13: level groups and mixed groups from the training-local levels. */
+  it('levels: "By level" makes level groups, "Mixed" spreads the levels; a level variant per harjoite', async () => {
+    mockSettings.levels = [
+      { id: 'k', name: 'Kilpa' },
+      { id: 'h', name: 'Harraste' },
+    ];
+    mockSettings.playerLevels = { p1: 'k', p2: 'k', p3: 'k', p4: 'h', p5: 'h', p6: 'h' };
+    const { onSave } = renderEditor(blank());
+    fireEvent.click(screen.getByTestId('add-groups'));
+    fireEvent.click(screen.getByTestId('group-count-less'));
     fireEvent.click(screen.getByTestId('edit-groups'));
     const editor = screen.getByTestId('groups-editor');
-    fireEvent.click(within(editor).getByRole('button', { name: 'Aino' }));
-    fireEvent.click(within(editor).getByRole('button', { name: 'Move Aino to Group 3' }));
+    fireEvent.click(within(editor).getByTestId('groups-by-level'));
+    const players = () => within(editor).getAllByTestId('group').map((g) => within(g).queryAllByTestId('group-player').map((p) => p.textContent));
+    expect(players()).toEqual([
+      ['AinoKilpa', 'BeaKilpa', 'CiaKilpa'],
+      ['DaniHarraste', 'EliHarraste', 'FiaHarraste'],
+    ]);
+    expect(within(editor).getAllByTestId('group-level').map((x) => (x as HTMLSelectElement).value)).toEqual(['k', 'h']);
     fireEvent.click(within(editor).getByTestId('groups-split'));
-    expect(within(editor).getAllByTestId('group').map((g) => within(g).getAllByTestId('group-player').length)).toEqual([2, 2, 2]);
-    expect(within(within(editor).getAllByTestId('group')[0]).getAllByTestId('group-player')[0]).toHaveTextContent('Aino');
+    expect(players().map((g) => g.filter((n) => n?.endsWith('Kilpa')).length)).toEqual([2, 1]);
+    fireEvent.click(within(editor).getByTestId('groups-by-level'));
+    fireEvent.click(within(editor).getByTestId('groups-done'));
+    expect(screen.getAllByTestId('group-summary-item')[0]).toHaveTextContent('Group 1 · 3 · Kilpa');
+
+    // A level variant of the harjoite.
+    fireEvent.click(screen.getByTestId('level-variants-toggle'));
+    fireEvent.change(screen.getAllByTestId('level-variant')[1], { target: { value: 'Smaller area' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    const block = onSave.mock.calls[0][0].blocks[0];
+    expect(block.grouping).toBe('level');
+    expect(block.groups.map((g: { levelId?: string }) => g.levelId)).toEqual(['k', 'h']);
+    expect(block.drills[0].levelVariants).toEqual([{ levelId: 'h', text: 'Smaller area' }]);
   });
 });
 
 describe('TrainingHomePanel', () => {
   const t = mockT as unknown as TFunction;
 
-  it('lists upcoming and past sessions of the selected team; a row opens its Practice Card, Edit the editor', async () => {
+  it('lists upcoming and past sessions of every team; a row opens its Practice Card, Edit the editor', async () => {
     const today = new Date();
     const iso = (days: number) => {
       const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
@@ -323,9 +508,9 @@ describe('TrainingHomePanel', () => {
       session({ id: 'other', date: iso(3), teamId: 'team_2', theme: 'Other team' }),
       session({ id: 'old', date: iso(-7), theme: 'Laukaukset' }),
     ];
-    render(<TrainingHomePanel t={t} teamScope="team_1" locale="fi" />);
-    expect(screen.getAllByTestId('session-row').map((r) => r.textContent)).toEqual([expect.stringContaining('Syötöt')]);
-    expect(screen.getByTestId('session-row')).toHaveTextContent('3 blocks · 49 min');
+    render(<TrainingHomePanel t={t} locale="fi" />);
+    expect(screen.getAllByTestId('session-row').map((r) => r.textContent)).toEqual([expect.stringContaining('Syötöt'), expect.stringContaining('Other team')]);
+    expect(screen.getAllByTestId('session-row')[0]).toHaveTextContent('3 drills · 49 min');
     fireEvent.click(screen.getByTestId('sessions-past'));
     expect(screen.getByTestId('session-row')).toHaveTextContent('Laukaukset');
 
@@ -338,7 +523,7 @@ describe('TrainingHomePanel', () => {
     expect(screen.getByTestId('practice-card')).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('shows the attendance summary (here of recorded) on a session row once attendance is taken', () => {
+  it('shows the attendance summary on a session row only with attendance on', () => {
     const today = new Date();
     const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     mockSessions = [
@@ -350,19 +535,63 @@ describe('TrainingHomePanel', () => {
       ] }),
       session({ id: 'none', date: iso, startTime: '19:00', theme: 'B', attendance: [] }),
     ];
-    render(<TrainingHomePanel t={t} teamScope="team_1" />);
+    const view = render(<TrainingHomePanel t={t} />);
+    expect(screen.queryByTestId('session-attendance')).not.toBeInTheDocument();
+    view.unmount();
+    mockSettings.attendanceEnabled = true;
+    render(<TrainingHomePanel t={t} />);
     const chips = screen.getAllByTestId('session-attendance');
     expect(chips).toHaveLength(1);
     expect(chips[0]).toHaveTextContent('2/4');
     expect(chips[0]).toHaveAccessibleName('2 of 4 here');
   });
 
-  it('empty: explains sessions; New session opens the editor for the selected team', async () => {
-    render(<TrainingHomePanel t={t} teamScope="team_2" />);
+  it('empty: explains sessions; New session opens the editor, for the whole age group', async () => {
+    render(<TrainingHomePanel t={t} />);
     expect(screen.getByTestId('sessions-empty')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('training-new-session'));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
-    expect(screen.getByTestId('session-team')).toHaveValue('team_2');
+    expect(screen.queryByTestId('session-team')).not.toBeInTheDocument();
+  });
+
+  /** @critical #3 / #13: the training settings - attendance on / off, level names, each player's level. */
+  it('training settings: attendance switch, levels and player levels are saved together', async () => {
+    render(<TrainingHomePanel t={t} />);
+    fireEvent.click(screen.getByTestId('training-settings-row'));
+    const sheet = await screen.findByTestId('training-settings');
+    expect(within(sheet).getByTestId('settings-attendance')).not.toBeChecked();
+    fireEvent.click(within(sheet).getByTestId('settings-attendance'));
+    fireEvent.change(within(sheet).getByTestId('settings-level-new'), { target: { value: 'Kilpa' } });
+    fireEvent.click(within(sheet).getByTestId('settings-level-add'));
+    fireEvent.change(within(sheet).getByTestId('settings-level-new'), { target: { value: 'kilpa' } });
+    fireEvent.click(within(sheet).getByTestId('settings-level-add'));
+    expect(within(sheet).getAllByTestId('settings-level')).toHaveLength(1);
+    // Aino's level.
+    const aino = within(sheet).getAllByTestId('settings-player')[0];
+    fireEvent.click(within(aino).getByRole('button', { name: 'Kilpa' }));
+    expect(within(aino).getByRole('button', { name: 'Kilpa' })).toHaveAttribute('aria-pressed', 'true');
+    await act(async () => {
+      fireEvent.click(within(sheet).getByTestId('settings-save'));
+    });
+    expect(mockUpdateSettings).toHaveBeenCalledTimes(1);
+    const saved = mockUpdateSettings.mock.calls[0][0];
+    expect(saved.attendanceEnabled).toBe(true);
+    expect(saved.levels).toEqual([{ id: expect.stringMatching(/^lvl_/), name: 'Kilpa' }]);
+    expect(saved.playerLevels).toEqual({ p1: saved.levels[0].id });
+    await waitFor(() => expect(screen.queryByTestId('training-settings')).not.toBeInTheDocument());
+  });
+
+  it('removing a level clears it from the players', async () => {
+    mockSettings.levels = [{ id: 'k', name: 'Kilpa' }];
+    mockSettings.playerLevels = { p1: 'k' };
+    render(<TrainingHomePanel t={t} />);
+    fireEvent.click(screen.getByTestId('training-settings-row'));
+    const sheet = await screen.findByTestId('training-settings');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Remove level Kilpa' }));
+    await act(async () => {
+      fireEvent.click(within(sheet).getByTestId('settings-save'));
+    });
+    expect(mockUpdateSettings.mock.calls[0][0]).toMatchObject({ levels: [], playerLevels: {} });
   });
 });
 
@@ -383,7 +612,7 @@ describe('Training part 5 on Home', () => {
 
   it('the Training tab has a "Warm-up" row that opens the warm-up plan', () => {
     const onOpenWarmup = jest.fn();
-    render(<TrainingHomePanel t={t} teamScope="team_1" locale="en" onOpenWarmup={onOpenWarmup} />);
+    render(<TrainingHomePanel t={t} locale="en" onOpenWarmup={onOpenWarmup} />);
     fireEvent.click(screen.getByTestId('training-warmup-row'));
     expect(onOpenWarmup).toHaveBeenCalledTimes(1);
   });
@@ -396,7 +625,7 @@ describe('Training part 5 on Home', () => {
       session({ id: 'later', date: iso(5), theme: 'Later' }),
     ];
     const onOpenGame = jest.fn();
-    render(<TrainingWeekStrip t={t} locale="en" teamScope="all" nextGame={game} onOpenGame={onOpenGame} onOpenTrainingTab={jest.fn()} />);
+    render(<TrainingWeekStrip t={t} locale="en" nextGame={game} onOpenGame={onOpenGame} onOpenTrainingTab={jest.fn()} />);
     // "This week" or "Up next" depending on today's weekday (stripHeading is tested with fixed dates).
     expect(screen.getByRole('heading', { name: /^(This week|Up next)$/ })).toBeInTheDocument();
     const training = screen.getByTestId('week-next-training');
@@ -434,10 +663,10 @@ describe('Training part 5 on Home', () => {
     expect(onOpenTrainingTab).toHaveBeenCalledTimes(1);
   });
 
-  it('"This week" follows the Home team choice', () => {
-    mockSessions = [session({ id: 'a', date: iso(1), theme: 'Team one' }), session({ id: 'b', date: iso(2), teamId: 'team_2', theme: 'Team two' })];
-    render(<TrainingWeekStrip t={t} locale="en" teamScope="team_2" nextGame={null} />);
-    expect(screen.getByTestId('week-next-training')).toHaveTextContent('Team two');
+  it('"This week" shows the next training of every team (#2)', () => {
+    mockSessions = [session({ id: 'a', date: iso(2), theme: 'Team one' }), session({ id: 'b', date: iso(1), teamId: undefined, theme: 'Whole group' })];
+    render(<TrainingWeekStrip t={t} locale="en" nextGame={null} />);
+    expect(screen.getByTestId('week-next-training')).toHaveTextContent('Whole group');
   });
 
   /** A6, basic layout: the next training on Home opens its Practice Card - no editing (light version). @critical */
@@ -450,6 +679,16 @@ describe('Training part 5 on Home', () => {
     fireEvent.click(row);
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     expect(screen.queryByTestId('card-edit')).not.toBeInTheDocument();
+    // Attendance is off by default (#3): no attendance step.
+    expect(screen.queryByTestId('card-attendance-open')).not.toBeInTheDocument();
+  });
+
+  it('basic Home with attendance on: the Practice Card has the attendance step', async () => {
+    mockSettings.attendanceEnabled = true;
+    mockSessions = [session({ id: 'next', date: iso(0), startTime: '', theme: 'Syötöt' })];
+    render(<NextTrainingCard t={t} locale="en" />);
+    fireEvent.click(screen.getByTestId('basic-next-training'));
+    expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     // Attendance is part of the light version.
     expect(screen.getByTestId('practice-card')).toHaveTextContent(/attendance/i);
   });
@@ -550,7 +789,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
   /** #6: "New session" starts from the previous practice. @critical */
   it('New session copies the start time, length and place of the previous practice', async () => {
     mockSessions = [session({ id: 'prev', date: iso(-7), startTime: '18:00', durationMinutes: 90, location: 'Halli', theme: 'Syötöt' })];
-    render(<TrainingHomePanel t={t} teamScope="team_1" />);
+    render(<TrainingHomePanel t={t} />);
     fireEvent.click(screen.getByTestId('training-new-session'));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
     expect(screen.getByTestId('session-time')).toHaveValue('18:00');
@@ -564,7 +803,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
   /** #1: with the next game on the big card, the strip is one slim training row (no game tile). @critical */
   it('slim row: the next training opens its Practice Card; no game tile', async () => {
     mockSessions = [session({ id: 'next', date: iso(1), startTime: '18:00', theme: 'Syötöt' })];
-    render(<TrainingWeekStrip t={t} locale="en" teamScope="all" nextGame={null} gameOnCard />);
+    render(<TrainingWeekStrip t={t} locale="en" nextGame={null} gameOnCard />);
     const row = screen.getByTestId('week-training-row');
     expect(row).toHaveTextContent('Tomorrow 18:00 · Syötöt');
     expect(row).toHaveAccessibleName('Next training: Tomorrow 18:00 · Syötöt');
@@ -577,7 +816,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
 
   it('slim row with nothing planned: "Plan a training" opens a new session with the defaults', async () => {
     mockSessions = [session({ id: 'old', date: iso(-7), startTime: '17:30', location: 'Halli' })];
-    render(<TrainingWeekStrip t={t} locale="en" teamScope="all" nextGame={null} gameOnCard />);
+    render(<TrainingWeekStrip t={t} locale="en" nextGame={null} gameOnCard />);
     const row = screen.getByTestId('week-training-row');
     expect(row).toHaveTextContent('Plan a training');
     fireEvent.click(row);

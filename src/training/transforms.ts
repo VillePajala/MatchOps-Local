@@ -1,6 +1,6 @@
 /**
  * Training planner: app <-> Supabase row transforms (drills, training_sessions;
- * migrations 071, 073).
+ * migrations 071, 073, 079).
  *
  * The CLAUDE.md transform rules that apply here:
  * - Optional text: '' / undefined -> NULL on the way in, NULL -> undefined (or
@@ -80,13 +80,14 @@ export function trainingSessionToDb(session: TrainingSession, userId: string): T
   return {
     id: session.id,
     user_id: userId,
-    team_id: session.teamId,
+    team_id: toNull(session.teamId),
     season_id: toNull(session.seasonId),
     session_date: session.date,
     start_time: toNull(session.startTime),
     duration_minutes: session.durationMinutes ?? null,
     location: toNull(session.location),
     theme: toNull(session.theme),
+    expected_count: session.expectedCount ?? null,
     coach_ids: session.coachIds ?? [],
     status: session.status ?? 'planned',
     blocks: asJson(session.blocks ?? []),
@@ -102,7 +103,7 @@ export function trainingSessionToDb(session: TrainingSession, userId: string): T
 export function trainingSessionFromDb(row: TrainingSessionRow): TrainingSession | null {
   return normalizeTrainingSession({
     id: row.id,
-    teamId: row.team_id,
+    teamId: row.team_id ?? undefined,
     seasonId: row.season_id ?? undefined,
     // A `date` column comes back as YYYY-MM-DD; cut anything longer to be safe.
     date: typeof row.session_date === 'string' ? row.session_date.slice(0, 10) : row.session_date,
@@ -110,6 +111,7 @@ export function trainingSessionFromDb(row: TrainingSessionRow): TrainingSession 
     durationMinutes: row.duration_minutes ?? undefined,
     location: row.location ?? undefined,
     theme: row.theme ?? undefined,
+    expectedCount: row.expected_count ?? undefined,
     coachIds: row.coach_ids ?? [],
     status: row.status ?? 'planned',
     blocks: row.blocks ?? [],

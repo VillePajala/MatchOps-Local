@@ -6,7 +6,6 @@ import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineFlag } 
 import { HOME_CARD, HOME_FOCUS } from '@/components/HomeDashboard';
 import { lazyModal } from '@/components/lazyModal';
 import { useToast } from '@/contexts/ToastProvider';
-import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import type { HomeUpcomingGame } from '@/utils/homeSummary';
 import { localDate, nextSessionDefaults, nextTrainingSession } from './sessionBuilder';
 import BodyLayer from './BodyLayer';
@@ -63,12 +62,12 @@ export function stripHeading(t: TFunction, today: string, trainingDate?: string 
  * id, so attendance marked on it shows at once; `allowEdit` adds the card's
  * Edit (the session editor), off in the basic layout.
  */
-function useNextTraining(t: TFunction, teamId: string | null, allowEdit: boolean) {
+function useNextTraining(t: TFunction, allowEdit: boolean) {
   const { sessions, save, remove } = useTrainingSessions();
   const { showToast } = useToast();
   const [cardId, setCardId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean } | null>(null);
-  const next = useMemo(() => nextTrainingSession(sessions, new Date(), teamId), [sessions, teamId]);
+  const next = useMemo(() => nextTrainingSession(sessions, new Date()), [sessions]);
   const cardSession = cardId ? sessions.find((s) => s.id === cardId) : undefined;
 
   const host = (
@@ -106,10 +105,7 @@ function useNextTraining(t: TFunction, teamId: string | null, allowEdit: boolean
     </BodyLayer>
   );
   /** A new session from the previous practice's defaults (plan section 13 #6). */
-  const startNew = (fallbackTeamId: string) => {
-    const draft = nextSessionDefaults(sessions, teamId);
-    setEditing({ session: draft.teamId ? draft : { ...draft, teamId: fallbackTeamId }, isNew: true });
-  };
+  const startNew = () => setEditing({ session: nextSessionDefaults(sessions), isNew: true });
   return { next, open: (id: string) => setCardId(id), startNew, host };
 }
 
@@ -138,7 +134,6 @@ const TILE = `s1-raised flex min-h-[100px] w-full min-w-0 flex-col gap-1 rounded
 export function TrainingWeekStrip({
   t,
   locale,
-  teamScope,
   nextGame,
   onOpenGame,
   onOpenTrainingTab,
@@ -146,8 +141,6 @@ export function TrainingWeekStrip({
 }: {
   t: TFunction;
   locale?: string;
-  /** The Home team choice ('all' or a team id): the next training of that team. */
-  teamScope?: string;
   nextGame: HomeUpcomingGame | null | undefined;
   onOpenGame?: (id: string) => void;
   /** With no session planned, the training tile opens the Treenit (Training) tab. */
@@ -155,9 +148,7 @@ export function TrainingWeekStrip({
   /** The dashboard's next-match card shows the next game: the strip is one slim training row. */
   gameOnCard?: boolean;
 }) {
-  const teamId = teamScope && teamScope !== 'all' ? teamScope : null;
-  const { next, open, startNew, host } = useNextTraining(t, teamId, true);
-  const { data: teams = [] } = useTeamsQuery();
+  const { next, open, startNew, host } = useNextTraining(t, true);
   const today = localDate();
 
   if (gameOnCard) {
@@ -168,7 +159,7 @@ export function TrainingWeekStrip({
       <section className={`${HOME_CARD} flex flex-col`} data-testid="training-week-strip">
         <button
           type="button"
-          onClick={() => (next ? open(next.id) : startNew(teams[0]?.id ?? ''))}
+          onClick={() => (next ? open(next.id) : startNew())}
           aria-label={next ? `${t('training.week.nextTraining', 'Next training')}: ${text}` : text}
           className={`flex min-h-[48px] w-full min-w-0 items-center gap-3 rounded-[22px] px-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] ${HOME_FOCUS}`}
           data-testid="week-training-row"
@@ -254,7 +245,7 @@ export function TrainingWeekStrip({
 
 /** Basic layout: the next training as one row; nothing when none is planned. */
 export function NextTrainingCard({ t, locale }: { t: TFunction; locale?: string }) {
-  const { next, open, host } = useNextTraining(t, null, false);
+  const { next, open, host } = useNextTraining(t, false);
   if (!next) return host;
   const today = localDate();
   return (

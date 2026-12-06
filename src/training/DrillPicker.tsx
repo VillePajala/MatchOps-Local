@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiMagnifyingGlass, HiOutlineClipboardDocumentList, HiStar, HiXMark } from 'react-icons/hi2';
+import { HiMagnifyingGlass, HiOutlineClipboardDocumentList, HiOutlinePencilSquare, HiStar, HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
@@ -16,13 +16,15 @@ import type { Drill } from './types';
  * coach's own drills first (favourites first, then A-Z), then the MatchOps
  * starter drills in their own order; search narrows both. Full screen over
  * the session editor. A picked drill is copied into the session, so a starter
- * drill needs no own copy to be used.
+ * drill needs no own copy to be used. "New drill" (when offered) opens the
+ * drill editor in place (plan section 13 #16).
  */
 export default function DrillPicker({
   drills,
   starterDrills = [],
   title,
   onPick,
+  onNew,
   onClose,
 }: {
   drills: Drill[];
@@ -30,6 +32,8 @@ export default function DrillPicker({
   starterDrills?: Drill[];
   title: string;
   onPick: (drill: Drill) => void;
+  /** "New drill": design one in the drill editor; it goes to the practice and the library. */
+  onNew?: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -98,9 +102,21 @@ export default function DrillPicker({
           </button>
         </div>
 
+        {onNew && (
+          <button
+            type="button"
+            onClick={onNew}
+            className="s1-primary flex h-12 items-center justify-center gap-2 rounded-full px-5 text-[16px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            data-testid="drill-picker-new"
+          >
+            <HiOutlinePencilSquare className="h-5 w-5" aria-hidden="true" />
+            {t('training.session.newDrill', 'New drill')}
+          </button>
+        )}
+
         {nothing ? (
           <p className="rounded-2xl bg-surface px-4 py-6 text-center text-[15px] leading-relaxed text-ink-2" data-testid="drill-picker-empty">
-            {t('training.session.noDrills', 'Your drill library is empty. Add drills under Training > Drills, or use a free block.')}
+            {t('training.session.noDrills', 'Your drill library is empty. Design a new drill, or add drills under Training > Drills.')}
           </p>
         ) : (
           <>

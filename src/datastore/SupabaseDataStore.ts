@@ -115,6 +115,7 @@ import {
   validateTrainingSessionForSave,
   normalizeDrill,
   normalizeTrainingSession,
+  normalizeTrainingSettings,
   type Drill,
   type TrainingSession,
   type TrainingSessionRange,
@@ -3162,6 +3163,10 @@ export class SupabaseDataStore implements DataStore {
       // which the app reads as the full layout - every existing account.
       appLayout: parseAppLayout(row.app_layout),
       onboardingMilestones: sanitizeOnboardingMilestones(row.onboarding_milestones),
+      // Training planner settings (migration 079): checked, never cast; unset when empty.
+      ...(normalizeTrainingSettings(row.training_settings)
+        ? { training: normalizeTrainingSettings(row.training_settings) }
+        : {}),
       // NULL = never chosen = on (migration 063); left unset so the row reads
       // exactly as it did before the column existed.
       ...(typeof row.diagnostics_enabled === 'boolean'
@@ -3222,6 +3227,10 @@ export class SupabaseDataStore implements DataStore {
       // account that never touched the switch writes the row it wrote before.
       ...(settings.diagnosticsEnabled !== undefined
         ? { diagnostics_enabled: settings.diagnosticsEnabled }
+        : {}),
+      // Same rule (migration 079): only once the coach has set a training setting.
+      ...(settings.training !== undefined
+        ? { training_settings: settings.training as unknown as Json }
         : {}),
       updated_at: new Date().toISOString(),
     };

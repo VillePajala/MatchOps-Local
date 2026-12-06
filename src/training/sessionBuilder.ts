@@ -1,36 +1,45 @@
 /**
  * Building a training session (harjoitus) as pure helpers: a new session, the
- * blocks (osiot) from a drill or as a free block, a stations block (pisteet)
- * with its groups and rotation, the block order (up / down, never drag) and
- * the session list (upcoming / past). Used by SessionEditor and the Training
- * tab. Plan: docs/03-active-plans/training-planner-plan.md, sections 4.1 and 8
- * (A2, A3).
+ * harjoitteet (from a drill or made for this practice), a "Ryhmissä" part
+ * (models A / B / C, plan section 13 #7) with its harjoitteet, rotation and
+ * groups (named, with coaches, by level / mixed / by hand), the order (up /
+ * down, never drag) and the session list (upcoming / past). Used by
+ * SessionEditor, the Practice Card and the Training tab. Plan:
+ * docs/03-active-plans/training-planner-plan.md, sections 4.1, 8 and 13.
  *
- * A block copies what it uses from a drill (title, diagram, coaching points):
- * a later edit or delete of the drill never changes the session.
+ * A harjoite copies what it uses from a drill (title, diagram, coaching
+ * points, instructions): a later edit or delete of the drill never changes the
+ * session.
  */
 
-import { newTrainingId } from './drillLibrary';
+import { newDrill, newTrainingId } from './drillLibrary';
 import {
   TRAINING_LIMITS,
+  blockMinutes,
+  groupsBlockMinutes,
+  warmupSectionsText,
   type ActivityBlock,
   type AttendanceEntry,
   type Drill,
-  type Station,
-  type StationsBlock,
+  type DrillCopy,
+  type GroupModel,
+  type GroupsBlock,
+  type PartDrill,
   type TrainingBlock,
+  type TrainingGroup,
+  type TrainingLevel,
   type TrainingSession,
-  type WarmupBlock,
 } from './types';
+import type { GameType } from '@/types/game';
 
-/** The minutes a new free block and a new station rotation start with. */
+/** The minutes a new harjoite and a new rotation start with. */
 export const DEFAULT_BLOCK_MINUTES = 15;
 export const DEFAULT_ROTATION_MINUTES = 8;
 /** A new session's planned length. */
 export const DEFAULT_SESSION_MINUTES = 75;
 
-/** Station labels: A, B, C, D. */
-export const stationLabel = (index: number): string => String.fromCharCode(65 + index);
+/** Piste labels: 1, 2, 3 ... (the groups are named; the pistes are numbered). */
+export const stationLabel = (index: number): string => String(index + 1);
 
 /** Today as YYYY-MM-DD in the device's own time zone. */
 export function localDate(now: Date = new Date()): string {
@@ -38,15 +47,15 @@ export function localDate(now: Date = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/** A blank session for a team. Not saved: the editor saves it. */
+/** A blank session (the whole age group). Not saved: the editor saves it. */
 export function newTrainingSession(
-  teamId: string,
+  teamId?: string | null,
   date: string = localDate(),
   now: string = new Date().toISOString(),
 ): TrainingSession {
   return {
     id: newTrainingId('ts'),
-    teamId,
+    ...(teamId ? { teamId } : {}),
     date,
     startTime: '',
     durationMinutes: DEFAULT_SESSION_MINUTES,
@@ -59,17 +68,24 @@ export function newTrainingSession(
   };
 }
 
-/** What a block or station copies from a library drill. */
-function drillCopy(drill: Drill) {
+/** What a harjoite copies from a library drill. */
+export function drillCopy(drill: Drill): DrillCopy {
   return {
     drillId: drill.id,
     title: drill.name,
     diagram: drill.diagram,
     ...(drill.coachingPoints.length > 0 ? { coachingPoints: [...drill.coachingPoints] } : {}),
+    ...(drill.description.trim() ? { description: drill.description } : {}),
   };
 }
 
-/** A block from a library drill, with the drill's minutes (or the default). */
+/** The copy's own fields, so a new copy replaces them all (level variants stay: they are the session's). */
+export function withoutCopy<X extends DrillCopy>(x: X): Omit<X, 'drillId' | 'title' | 'diagram' | 'coachingPoints' | 'description'> {
+  const { drillId: _i, title: _t, diagram: _d, coachingPoints: _p, description: _x, ...rest } = x;
+  return rest;
+}
+
+/** A harjoite from a library drill, with the drill's minutes (or the default). */
 export function activityFromDrill(drill: Drill): ActivityBlock {
   return {
     id: newTrainingId('blk'),
@@ -80,61 +96,208 @@ export function activityFromDrill(drill: Drill): ActivityBlock {
   };
 }
 
-/** A free block: a title the coach types ("Pelit"), no drill. */
+/** A harjoite with only a title the coach types ("Pelit"), no drill. */
 export function freeBlock(title = '', minutes = DEFAULT_BLOCK_MINUTES): ActivityBlock {
   return { id: newTrainingId('blk'), type: 'activity', phase: 'main', minutes, drillId: null, ...(title ? { title } : {}) };
 }
 
-const emptyStation = (index: number): Station => ({
-  id: newTrainingId('st'),
-  label: stationLabel(index),
-  drillId: null,
-  coachIds: [],
-});
+/** The minutes a new warm-up harjoite starts with (the coach changes it). */
+export const DEFAULT_WARMUP_MINUTES = 15;
 
-/** A stations block with `count` empty stations (2-4), one group per station. */
-export function newStationsBlock(count = 3, rotationMinutes = DEFAULT_ROTATION_MINUTES): StationsBlock {
-  const n = clampStations(count);
+/**
+ * The coach's warm-up plan as an ordinary harjoite (#7): a snapshot of its
+ * sections as the instructions, so a later edit of the plan never changes a
+ * saved session.
+ */
+export function warmupBlockFromPlan(
+  sections: readonly { title: string; content: string }[],
+  minutes: number = DEFAULT_WARMUP_MINUTES,
+): ActivityBlock {
+  const description = warmupSectionsText(sections);
   return {
     id: newTrainingId('blk'),
-    type: 'stations',
-    phase: 'main',
-    stations: Array.from({ length: n }, (_, i) => emptyStation(i)),
-    rotationMinutes,
-    groupCount: n,
-    minutes: n * rotationMinutes,
+    type: 'activity',
+    phase: 'warmup',
+    minutes: Math.min(TRAINING_LIMITS.MINUTES_MAX, Math.max(0, Math.round(minutes))),
+    drillId: null,
+    ...(description ? { description } : {}),
   };
 }
 
-const clampStations = (n: number) =>
-  Math.min(TRAINING_LIMITS.STATIONS_MAX, Math.max(TRAINING_LIMITS.STATIONS_MIN, Math.round(n)));
+// ---------------------------------------------------------------------------
+// Designing and editing a harjoite inside the practice (#16)
+// ---------------------------------------------------------------------------
+
+/** A harjoite of the practice as the drill editor needs it (a single one or one inside a groups part). */
+export type PracticeItem = DrillCopy & { minutes: number };
 
 /**
- * Change how many stations a block has (2-4). Stations past the new count are
- * dropped; new ones are empty. The groups follow (one per station): the
- * players of a dropped group join the remaining groups, smallest first.
+ * "Päivitä kirjastoon" (the library drill gets the edit), "Tallenna uutena
+ * versiona" (a new own drill; for a harjoite made only for this practice it
+ * is how it joins the library) and "Vain tähän harjoitukseen" (only the copy
+ * in this practice changes).
  */
-export function setStationCount(block: StationsBlock, count: number): StationsBlock {
-  const n = clampStations(count);
-  const stations = block.stations.slice(0, n).map((s, i) => ({ ...s, label: stationLabel(i) }));
-  while (stations.length < n) stations.push(emptyStation(stations.length));
-  const next: StationsBlock = { ...block, stations, groupCount: n, minutes: n * block.rotationMinutes };
-  if (!block.groups) return next;
-  const groups = block.groups.slice(0, n).map((g) => [...g]);
-  while (groups.length < n) groups.push([]);
-  for (const id of block.groups.slice(n).flat()) smallest(groups).push(id);
-  return { ...next, groups };
+export const PRACTICE_SAVE_CHOICES = ['library', 'version', 'only'] as const;
+export type PracticeSaveChoice = (typeof PRACTICE_SAVE_CHOICES)[number];
+
+/** The choices a harjoite offers: "update the library" only for one of the coach's own library drills. */
+export function saveChoicesFor(item: Pick<DrillCopy, 'drillId'>, library: readonly Drill[]): PracticeSaveChoice[] {
+  const own = !!item.drillId && library.some((d) => d.id === item.drillId && d.source === 'own');
+  return own ? ['library', 'version', 'only'] : ['version', 'only'];
 }
 
-/** A stations block with a new rotation length; its minutes follow. */
-export function setRotationMinutes(block: StationsBlock, rotationMinutes: number): StationsBlock {
-  const m = Math.min(TRAINING_LIMITS.MINUTES_MAX, Math.max(1, Math.round(rotationMinutes)));
-  return { ...block, rotationMinutes: m, minutes: Math.min(TRAINING_LIMITS.MINUTES_MAX, block.stations.length * m) };
+/**
+ * The drill the editor opens for a harjoite: the library drill when it is
+ * there (or a starter drill), with this practice's copy on top (title,
+ * minutes, instructions, points, diagram); else a blank own drill with them.
+ */
+export function drillForEditing(item: PracticeItem, library: readonly Drill[], gameType: GameType = 'soccer'): Drill {
+  const base = (item.drillId ? library.find((d) => d.id === item.drillId) : undefined) ?? newDrill(gameType);
+  return {
+    ...base,
+    name: item.title ?? base.name,
+    durationMinutes: item.minutes > 0 ? item.minutes : base.durationMinutes,
+    description: item.description ?? base.description,
+    coachingPoints: item.coachingPoints ? [...item.coachingPoints] : base.coachingPoints,
+    diagram: item.diagram !== undefined ? item.diagram : base.diagram,
+  };
 }
 
-/** Put a drill on a station (a copy), or clear it back to a free station. */
-export function setStationDrill(station: Station, drill: Drill | null): Station {
-  const { drillId: _id, title: _title, diagram: _diagram, coachingPoints: _points, ...rest } = station;
+/**
+ * Apply a save choice: what goes to the library (null for "only this
+ * practice") and the harjoite's new copy. The level variants stay (they are
+ * the practice's own).
+ */
+export function applyPracticeSave<X extends PracticeItem>(
+  item: X,
+  edited: Drill,
+  choice: PracticeSaveChoice,
+  now: string = new Date().toISOString(),
+): { libraryDrill: Drill | null; item: X } {
+  const minutes = edited.durationMinutes > 0 ? edited.durationMinutes : item.minutes;
+  if (choice === 'only') {
+    return { libraryDrill: null, item: { ...withoutCopy(item), ...drillCopy(edited), drillId: item.drillId, minutes } as X };
+  }
+  const libraryDrill: Drill =
+    choice === 'library' && item.drillId
+      ? { ...edited, id: item.drillId, source: 'own', updatedAt: now }
+      : { ...edited, id: newTrainingId('drill'), source: 'own', isFavorite: false, createdAt: now, updatedAt: now };
+  return { libraryDrill, item: { ...withoutCopy(item), ...drillCopy(libraryDrill), minutes } as X };
+}
+
+// ---------------------------------------------------------------------------
+// Groups parts ("Ryhmissä")
+// ---------------------------------------------------------------------------
+
+const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
+const clampPistes = (n: number) => clamp(n, TRAINING_LIMITS.STATIONS_MIN, TRAINING_LIMITS.STATIONS_MAX);
+const clampGroups = (n: number) => clamp(n, TRAINING_LIMITS.GROUPS_MIN, TRAINING_LIMITS.GROUPS_MAX);
+
+const emptyPartDrill = (minutes: number): PartDrill => ({ id: newTrainingId('st'), drillId: null, minutes, coachIds: [] });
+const emptyGroup = (): TrainingGroup => ({ id: newTrainingId('grp'), playerIds: [], coachIds: [] });
+
+/** A part's minutes kept in step with its harjoitteet (and rotation). */
+const withMinutes = (block: GroupsBlock): GroupsBlock => ({
+  ...block,
+  minutes: Math.min(TRAINING_LIMITS.MINUTES_MAX, groupsBlockMinutes(block)),
+});
+
+/**
+ * A new groups part. B / C: `count` empty pistes and as many groups; A: one
+ * empty harjoite and `count` groups. `fromGroups` (the previous part's groups)
+ * are reused - names, coaches, players and levels - so the groups are made
+ * once per practice.
+ */
+export function newGroupsBlock(
+  model: GroupModel = 'rotate',
+  count = 3,
+  rotationMinutes = DEFAULT_ROTATION_MINUTES,
+  fromGroups?: readonly TrainingGroup[],
+): GroupsBlock {
+  const reused = fromGroups?.map((g) => ({ ...g, id: newTrainingId('grp'), playerIds: [...g.playerIds], coachIds: [...g.coachIds] }));
+  const groupCount = model === 'same' ? clampGroups(reused?.length ?? count) : clampPistes(reused?.length ?? count);
+  const groups = fitGroups(reused ?? [], groupCount);
+  const drills =
+    model === 'same'
+      ? [emptyPartDrill(DEFAULT_BLOCK_MINUTES)]
+      : Array.from({ length: groupCount }, () => emptyPartDrill(rotationMinutes));
+  return withMinutes({ id: newTrainingId('blk'), type: 'groups', phase: 'main', model, drills, rotationMinutes, groups, minutes: 0 });
+}
+
+/**
+ * `count` groups from these: extra groups are dropped (their players join the
+ * remaining groups, smallest first), missing ones are added empty.
+ */
+export function fitGroups(groups: readonly TrainingGroup[], count: number): TrainingGroup[] {
+  const kept = groups.slice(0, count).map((g) => ({ ...g, playerIds: [...g.playerIds] }));
+  while (kept.length < count) kept.push(emptyGroup());
+  for (const id of groups.slice(count).flatMap((g) => g.playerIds)) {
+    const target = kept.reduce((min, g) => (g.playerIds.length < min.playerIds.length ? g : min), kept[0]);
+    target.playerIds.push(id);
+  }
+  return kept;
+}
+
+/** B / C: how many pistes (2-6); the groups follow, one per piste. */
+export function setPisteCount(block: GroupsBlock, count: number): GroupsBlock {
+  const n = clampPistes(count);
+  const drills = block.drills.slice(0, n);
+  while (drills.length < n) drills.push(emptyPartDrill(block.rotationMinutes));
+  return withMinutes({ ...block, drills, groups: fitGroups(block.groups, n) });
+}
+
+/** A: how many groups (2-8); the harjoitteet stay. */
+export function setGroupCount(block: GroupsBlock, count: number): GroupsBlock {
+  return { ...block, groups: fitGroups(block.groups, clampGroups(count)) };
+}
+
+/**
+ * Switch the model. To B / C: one piste per group, keeping every group and
+ * every harjoite (empty pistes added for extra groups; at least two). The
+ * editor offers B / C only while both fit in STATIONS_MAX, so nothing is cut.
+ */
+export function setGroupModel(block: GroupsBlock, model: GroupModel): GroupsBlock {
+  if (model === block.model) return block;
+  if (model === 'same') {
+    const drills = block.drills.map((d) => ({ ...d, minutes: d.minutes > 0 ? d.minutes : block.rotationMinutes || DEFAULT_ROTATION_MINUTES }));
+    return withMinutes({ ...block, model, drills: drills.length > 0 ? drills : [emptyPartDrill(DEFAULT_BLOCK_MINUTES)] });
+  }
+  const rotationMinutes = block.rotationMinutes > 0 ? block.rotationMinutes : DEFAULT_ROTATION_MINUTES;
+  // One piste per group: keep every group and every harjoite (empty pistes are added when there are more groups).
+  return setPisteCount({ ...block, model, rotationMinutes }, Math.max(block.drills.length, block.groups.length));
+}
+
+/** B / C: a new rotation length; the part's minutes follow. */
+export function setRotationMinutes(block: GroupsBlock, rotationMinutes: number): GroupsBlock {
+  return withMinutes({ ...block, rotationMinutes: clamp(rotationMinutes, 1, 60) });
+}
+
+/** A: add a harjoite at the end (from a drill, or empty). B / C: add a piste (and a group). */
+export function addPartDrill(block: GroupsBlock, drill: Drill | null): GroupsBlock {
+  const cap = block.model === 'same' ? TRAINING_LIMITS.PART_DRILLS_MAX : TRAINING_LIMITS.STATIONS_MAX;
+  if (block.drills.length >= cap) return block;
+  const minutes = block.model === 'same' ? (drill && drill.durationMinutes > 0 ? drill.durationMinutes : DEFAULT_BLOCK_MINUTES) : block.rotationMinutes;
+  const item: PartDrill = { ...emptyPartDrill(minutes), ...(drill ? drillCopy(drill) : {}) };
+  const next = { ...block, drills: [...block.drills, item] };
+  return withMinutes(block.model === 'same' ? next : { ...next, groups: fitGroups(block.groups, next.drills.length) });
+}
+
+/** Remove a harjoite / piste (B / C keep at least two pistes; the groups follow). */
+export function removePartDrill(block: GroupsBlock, id: string): GroupsBlock {
+  const drills = block.drills.filter((d) => d.id !== id);
+  if (block.model === 'same') return withMinutes({ ...block, drills });
+  if (drills.length < TRAINING_LIMITS.STATIONS_MIN) return block;
+  return withMinutes({ ...block, drills, groups: fitGroups(block.groups, drills.length) });
+}
+
+/** Replace one harjoite / piste of the part. */
+export function updatePartDrill(block: GroupsBlock, item: PartDrill): GroupsBlock {
+  return withMinutes({ ...block, drills: block.drills.map((d) => (d.id === item.id ? item : d)) });
+}
+
+/** Put a library drill on a harjoite / piste (a copy), or clear it back to a free one. */
+export function setPartDrillCopy(item: PartDrill, drill: Drill | null): PartDrill {
+  const rest = withoutCopy(item);
   return drill ? { ...rest, ...drillCopy(drill) } : { ...rest, drillId: null };
 }
 
@@ -147,9 +310,9 @@ export function moveBlock<T>(blocks: readonly T[], index: number, direction: -1 
   return next;
 }
 
-/** The blocks' minutes added up (stations blocks as stations x rotation). */
+/** The blocks' minutes added up (a groups part as its own total). */
 export function blocksTotalMinutes(blocks: readonly TrainingBlock[]): number {
-  return blocks.reduce((sum, b) => sum + (b.type === 'stations' ? b.stations.length * b.rotationMinutes : b.minutes), 0);
+  return blocks.reduce((sum, b) => sum + blockMinutes(b), 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -187,38 +350,125 @@ export function attendingPlayerIds(rosterIds: readonly string[], attendance: rea
 }
 
 /**
+ * Who the groups are made from (#12): with name-by-name attendance on, the
+ * players not marked away; with it off, everyone on the roster.
+ */
+export function groupPool(rosterIds: readonly string[], attendance: readonly AttendanceEntry[], attendanceEnabled: boolean): string[] {
+  return attendanceEnabled ? attendingPlayerIds(rosterIds, attendance) : [...rosterIds];
+}
+
+/**
  * The groups as they are on the day (groups follow attendance, plan Q6): the
  * stored groups without players who are away or no longer on the roster, and
- * anyone attending but not yet in a group added to the smallest group. With
- * no stored groups, the attending players split evenly.
+ * anyone taking part but not yet in a group added to the smallest group. With
+ * no players stored in any group, the players split evenly.
  */
-export function effectiveGroups(block: Pick<StationsBlock, 'groups' | 'groupCount'>, attendingIds: readonly string[]): string[][] {
-  const count = Math.max(1, block.groupCount);
-  if (!block.groups) return splitIntoGroups(attendingIds, count);
-  const attending = new Set(attendingIds);
-  const groups = Array.from({ length: count }, (_, i) => (block.groups?.[i] ?? []).filter((id) => attending.has(id)));
+export function effectiveGroups(block: Pick<GroupsBlock, 'groups'>, poolIds: readonly string[]): string[][] {
+  const count = Math.max(1, block.groups.length);
+  if (!block.groups.some((g) => g.playerIds.length > 0)) return splitIntoGroups(poolIds, count);
+  const pool = new Set(poolIds);
+  const groups = Array.from({ length: count }, (_, i) => (block.groups[i]?.playerIds ?? []).filter((id) => pool.has(id)));
   const placed = new Set(groups.flat());
-  for (const id of attendingIds) if (!placed.has(id)) smallest(groups).push(id);
+  for (const id of poolIds) if (!placed.has(id)) smallest(groups).push(id);
   return groups;
+}
+
+/** "7-8" players per group for `players` in `groups` groups; null when there is nothing to size. */
+export function groupSizeRange(players: number, groups: number): { min: number; max: number } | null {
+  if (!(players > 0) || !(groups > 0)) return null;
+  return { min: Math.floor(players / groups), max: Math.ceil(players / groups) };
+}
+
+const levelRank = (levels: readonly TrainingLevel[], playerLevels: Readonly<Record<string, string>>) => (id: string) => {
+  const index = levels.findIndex((l) => l.id === playerLevels[id]);
+  return index === -1 ? levels.length : index;
+};
+
+/**
+ * Mixed groups (#13): every level spread evenly over the groups - the players
+ * in level order, dealt like cards. Without levels, an even split.
+ */
+export function mixedGroups(
+  poolIds: readonly string[],
+  count: number,
+  levels: readonly TrainingLevel[] = [],
+  playerLevels: Readonly<Record<string, string>> = {},
+): string[][] {
+  const rank = levelRank(levels, playerLevels);
+  const ordered = [...poolIds].map((id, i) => ({ id, i })).sort((a, b) => rank(a.id) - rank(b.id) || a.i - b.i);
+  return splitIntoGroups(ordered.map((x) => x.id), count);
+}
+
+/**
+ * Level groups (#13): each level gets groups of its own, as many as its share
+ * of the players (at least one while groups last; largest remainder), and its
+ * players split evenly in them. Players with no level are their own bucket.
+ * With more levels than groups, the smallest levels share the last group
+ * (that group has no level). Returns the player lists and each group's level.
+ */
+export function levelGroups(
+  poolIds: readonly string[],
+  count: number,
+  levels: readonly TrainingLevel[],
+  playerLevels: Readonly<Record<string, string>>,
+): { groups: string[][]; levelIds: (string | undefined)[] } {
+  const n = Math.max(1, count);
+  const buckets: { levelId?: string; ids: string[] }[] = [
+    ...levels.map((l) => ({ levelId: l.id, ids: poolIds.filter((id) => playerLevels[id] === l.id) })),
+    { ids: poolIds.filter((id) => !levels.some((l) => l.id === playerLevels[id])) },
+  ].filter((b) => b.ids.length > 0);
+  if (buckets.length === 0) return { groups: Array.from({ length: n }, () => []), levelIds: Array.from({ length: n }, () => undefined) };
+  if (buckets.length > n) {
+    const kept = buckets.slice(0, n - 1);
+    const rest = buckets.slice(n - 1).flatMap((b) => b.ids);
+    return { groups: [...kept.map((b) => b.ids), rest], levelIds: [...kept.map((b) => b.levelId), undefined] };
+  }
+  const total = poolIds.length;
+  const shares = buckets.map((b) => (b.ids.length / total) * n);
+  const alloc = shares.map((x) => Math.max(1, Math.floor(x)));
+  while (alloc.reduce((a, b) => a + b, 0) > n) alloc[alloc.indexOf(Math.max(...alloc))] -= 1;
+  const byRemainder = shares.map((x, i) => ({ i, r: x - Math.floor(x) })).sort((a, b) => b.r - a.r);
+  for (let k = 0; alloc.reduce((a, b) => a + b, 0) < n; k++) alloc[byRemainder[k % byRemainder.length].i] += 1;
+  const groups: string[][] = [];
+  const levelIds: (string | undefined)[] = [];
+  buckets.forEach((b, i) => {
+    for (const g of splitIntoGroups(b.ids, alloc[i])) {
+      groups.push(g);
+      levelIds.push(b.levelId);
+    }
+  });
+  return { groups, levelIds };
+}
+
+/** The part's groups with these player lists (and levels, for level groups); names and coaches stay. */
+export function withGroupPlayers(block: GroupsBlock, players: string[][], levelIds?: (string | undefined)[]): GroupsBlock {
+  return {
+    ...block,
+    groups: block.groups.map((g, i) => {
+      const { levelId: _old, ...rest } = g;
+      const levelId = levelIds?.[i];
+      return { ...rest, playerIds: players[i] ?? [], ...(levelIds ? (levelId ? { levelId } : {}) : g.levelId ? { levelId: g.levelId } : {}) };
+    }),
+  };
 }
 
 export interface RotationRound {
   /** 0-based round. */
   round: number;
-  /** Minutes from the block's start. */
+  /** Minutes from the part's start. */
   startMinute: number;
-  /** stationOfGroup[g] = the station index group g is at in this round. */
+  /** stationOfGroup[g] = the piste index group g is at in this round. */
   stationOfGroup: number[];
 }
 
 /**
- * The rotation: every group visits every station once. Group g starts at
- * station g and moves one station on (A -> B -> C -> A) each rotation.
+ * The rotation (models B / C): every group visits every piste once. Group g
+ * starts at piste g and moves one piste on (1 -> 2 -> 3 -> 1) each rotation.
  */
-export function rotationSchedule(block: Pick<StationsBlock, 'stations' | 'rotationMinutes' | 'groupCount'>): RotationRound[] {
-  const stations = block.stations.length;
+export function rotationSchedule(block: Pick<GroupsBlock, 'drills' | 'rotationMinutes' | 'groups'>): RotationRound[] {
+  const stations = block.drills.length;
   if (stations === 0) return [];
-  const groups = Math.max(1, block.groupCount);
+  const groups = Math.max(1, block.groups.length);
   return Array.from({ length: stations }, (_, round) => ({
     round,
     startMinute: round * block.rotationMinutes,
@@ -226,58 +476,39 @@ export function rotationSchedule(block: Pick<StationsBlock, 'stations' | 'rotati
   }));
 }
 
+/** Model A: each harjoite's start minute from the part's start. */
+export function partDrillStarts(block: Pick<GroupsBlock, 'drills'>): number[] {
+  let at = 0;
+  return block.drills.map((d) => {
+    const start = at;
+    at += d.minutes;
+    return start;
+  });
+}
+
 // ---------------------------------------------------------------------------
 // The session list
 // ---------------------------------------------------------------------------
 
 /**
- * Upcoming (today and later, soonest first) and past (newest first) sessions,
- * optionally of one team only.
+ * Upcoming (today and later, soonest first) and past (newest first) sessions.
+ * Every session is for the whole age group (#2): no team filter.
  */
 export function splitSessions(
   sessions: readonly TrainingSession[],
   today: string,
-  teamId?: string | null,
 ): { upcoming: TrainingSession[]; past: TrainingSession[] } {
-  const mine = teamId ? sessions.filter((s) => s.teamId === teamId) : [...sessions];
   const byTime = (a: TrainingSession, b: TrainingSession) =>
     a.date !== b.date ? (a.date < b.date ? -1 : 1) : (a.startTime || '99:99').localeCompare(b.startTime || '99:99');
   return {
-    upcoming: mine.filter((s) => s.date >= today).sort(byTime),
-    past: mine.filter((s) => s.date < today).sort((a, b) => byTime(b, a)),
+    upcoming: sessions.filter((s) => s.date >= today).sort(byTime),
+    past: sessions.filter((s) => s.date < today).sort((a, b) => byTime(b, a)),
   };
 }
 
 // ---------------------------------------------------------------------------
-// The warm-up block and the next session
+// The next session
 // ---------------------------------------------------------------------------
-
-/** The minutes a new warm-up block starts with (the coach changes it in the block). */
-export const DEFAULT_WARMUP_MINUTES = 15;
-
-/**
- * A warm-up block from the coach's warm-up plan (plan Q4): a snapshot copy of
- * its sections, so a later edit of the plan never changes a saved session.
- * Empty sections are left out; titles and texts are capped like stored ones.
- */
-export function warmupBlockFromPlan(
-  sections: readonly { title: string; content: string }[],
-  minutes: number = DEFAULT_WARMUP_MINUTES,
-): WarmupBlock {
-  return {
-    id: newTrainingId('blk'),
-    type: 'warmup',
-    phase: 'warmup',
-    minutes: Math.min(TRAINING_LIMITS.MINUTES_MAX, Math.max(0, Math.round(minutes))),
-    sections: sections
-      .map((s) => ({
-        title: (s.title ?? '').trim().slice(0, TRAINING_LIMITS.NAME_MAX),
-        content: (s.content ?? '').trim().slice(0, TRAINING_LIMITS.TEXT_MAX),
-      }))
-      .filter((s) => s.title || s.content)
-      .slice(0, TRAINING_LIMITS.LIST_MAX),
-  };
-}
 
 /** HH:MM -> minutes from midnight, or null. */
 const startMinute = (time: string): number | null => {
@@ -287,19 +518,17 @@ const startMinute = (time: string): number | null => {
 
 /**
  * The next training session (the "Tällä viikolla" strip and the basic Home):
- * the soonest one today or later, of one team when given, never a cancelled
- * one. A session today stays "next" until its planned end (start + length),
+ * the soonest one today or later, never a cancelled one. A session today stays "next" until its planned end (start + length),
  * so the coach can open its card during the session; one without a time
  * stays for the whole day.
  */
 export function nextTrainingSession(
   sessions: readonly TrainingSession[],
   now: Date = new Date(),
-  teamId?: string | null,
 ): TrainingSession | null {
   const today = localDate(now);
   const nowMinute = now.getHours() * 60 + now.getMinutes();
-  const { upcoming } = splitSessions(sessions, today, teamId);
+  const { upcoming } = splitSessions(sessions, today);
   return (
     upcoming.find((s) => {
       if (s.status === 'cancelled') return false;
@@ -373,24 +602,22 @@ export function nextPracticeDate(sessions: readonly TrainingSession[], today: st
  * A new session that starts where the coach usually starts (#6): the date by
  * the rhythm (nextPracticeDate); the length, start time and place copied from
  * the latest earlier session - the latest on the same weekday when there is
- * one, else the latest of all. With no earlier session, a blank session.
- * The team: the one asked for, else the previous session's team.
+ * one, else the latest of all - and its expected count (#3). With no earlier
+ * session, a blank session. The previous session's team is carried over
+ * silently (never shown; the club layer moves a team's sessions by it).
  */
-export function nextSessionDefaults(
-  sessions: readonly TrainingSession[],
-  teamId: string | null,
-  today: string = localDate(),
-): TrainingSession {
+export function nextSessionDefaults(sessions: readonly TrainingSession[], today: string = localDate()): TrainingSession {
   const date = nextPracticeDate(sessions, today);
   const earlier = sessions.filter((s) => s.status !== 'cancelled').sort(newestFirst);
   const previous = earlier.find((s) => weekday(s.date) === weekday(date)) ?? earlier[0];
-  const blank = newTrainingSession(teamId || previous?.teamId || '', date);
+  const blank = newTrainingSession(previous?.teamId, date);
   if (!previous) return blank;
   return {
     ...blank,
     startTime: previous.startTime,
     ...(typeof previous.durationMinutes === 'number' ? { durationMinutes: previous.durationMinutes } : {}),
     ...(previous.location ? { location: previous.location } : {}),
+    ...(typeof previous.expectedCount === 'number' ? { expectedCount: previous.expectedCount } : {}),
   };
 }
 

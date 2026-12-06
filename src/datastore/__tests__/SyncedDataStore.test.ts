@@ -754,8 +754,8 @@ describe('SyncedDataStore', () => {
     });
 
     it('a refused save neither writes locally nor queues', async () => {
-      const refused = TestFixtures.training.session({ id: 'ts_refused', teamId: '' });
-      await expect(store.saveTrainingSession(refused)).rejects.toThrow('needs a team');
+      const refused = TestFixtures.training.session({ id: 'ts_refused', date: '2026-13-45' });
+      await expect(store.saveTrainingSession(refused)).rejects.toThrow('must be YYYY-MM-DD');
       expect((await store.getTrainingSessions()).map((s) => s.id)).not.toContain('ts_refused');
       expect(queueEnqueueSpy).not.toHaveBeenCalledWith(expect.objectContaining({ entityId: 'ts_refused' }));
     });

@@ -28,6 +28,7 @@ const ROSTER = [
   { id: 'p3', name: 'Cecilia Cook', no: '11' },
   { id: 'p4', name: 'Dora Dahl', no: '4' },
 ];
+/** A stations block as stored BEFORE iteration 1 (read as a groups part, model B, on the device). */
 const stationsBlock = (groups?: string[][]) => ({
   id: 'b1', type: 'stations', phase: 'main', minutes: 20, rotationMinutes: 10, groupCount: 2,
   stations: [
@@ -36,9 +37,18 @@ const stationsBlock = (groups?: string[][]) => ({
   ],
   ...(groups ? { groups } : {}),
 });
+type StoredGroup = { id: string; name?: string; playerIds: string[]; coachIds: string[] };
 const sessionRow = async (userId: string, id: string) =>
-  (await sql<{ attendance: { playerId: string; status: string }[]; blocks: { groups?: string[][] }[] }>(
-    `select attendance, blocks from public.training_sessions where user_id = ${q(userId)} and id = ${q(id)}`))[0];
+  (await sql<{
+    attendance: { playerId: string; status: string }[];
+    blocks: { type: string; model?: string; description?: string; groups?: StoredGroup[] }[];
+    team_id: string | null;
+    expected_count: number | null;
+  }>(`select attendance, blocks, team_id, expected_count from public.training_sessions where user_id = ${q(userId)} and id = ${q(id)}`))[0];
+
+/** The training settings (079): name-by-name attendance is OFF by default (#3); levels (#13). */
+const trainingSettings = (userId: string, settings: Record<string, unknown>) =>
+  sql(`update public.user_settings set training_settings = ${q(JSON.stringify(settings))}::jsonb, edited_at = now() + interval '1 hour' where user_id = ${q(userId)}`);
 
 async function openTraining(page: Device['page']) {
   await page.getByTestId('home-tab-training').click();
@@ -118,6 +128,7 @@ test('T2b a session deleted on A2 disappears from the phone', async ({ browser }
 
 test('T3 + T4 Practice Card offline: timer runs; attendance in two states, synced', async ({ browser }) => {
   const a = await actor('t3-a', TRAINING);
+  await trainingSettings(a.id, { attendanceEnabled: true });
   await seedOwnData(a, {
     teamId: 'tm', teamName: 'P2015', players: ROSTER,
     sessions: [
@@ -170,8 +181,9 @@ test('T3 + T4 Practice Card offline: timer runs; attendance in two states, synce
   await expect(desk.page.getByTestId('session-row').filter({ hasText: 'Vanha' }).getByTestId('session-attendance')).toHaveText('2/4');
 });
 
-test('T5 regroup from the players present', async ({ browser }) => {
+test('T5 regroup from the players present (attendance on; old stations groups kept and converted)', async ({ browser }) => {
   const a = await actor('t5-a', TRAINING);
+  await trainingSettings(a.id, { attendanceEnabled: true });
   await seedOwnData(a, {
     teamId: 'tm', teamName: 'P2015', players: ROSTER,
     sessions: [{ id: 's1', date: day(0), theme: 'Asemat', blocks: [stationsBlock([['p1', 'p2'], ['p3', 'p4']])],
@@ -180,15 +192,19 @@ test('T5 regroup from the players present', async ({ browser }) => {
   const phone = await open(browser, a, 'phone');
   await openTraining(phone.page);
   await phone.page.getByTestId('session-row').filter({ hasText: 'Asemat' }).click();
+  // The old stations block reads as a groups part, model B, with its groups.
+  await expect(phone.page.getByTestId('card-model')).toContainText('B');
   await phone.page.getByTestId('card-regroup').click();
-  await expect.poll(async () => JSON.stringify((await sessionRow(a.id, 's1')).blocks[0].groups), { timeout: 90_000 })
-    .not.toBe(JSON.stringify([['p1', 'p2'], ['p3', 'p4']]));
-  const groups = (await sessionRow(a.id, 's1')).blocks[0].groups!;
+  // Saved back in the new shape (iteration 1): a groups part with group objects.
+  await expect.poll(async () => (await sessionRow(a.id, 's1')).blocks[0].type, { timeout: 90_000 }).toBe('groups');
+  const block = (await sessionRow(a.id, 's1')).blocks[0];
+  expect(block.model).toBe('rotate');
+  const groups = block.groups!.map((g) => g.playerIds);
   expect(groups.flat().sort()).toEqual(['p2', 'p4']); // only the present players, split evenly
   expect(groups.map((g) => g.length)).toEqual([1, 1]);
 });
 
-test('T6 warm-up: the session keeps its snapshot; Treenit opens the same plan', async ({ browser }) => {
+test('T6 warm-up: an old warm-up block reads as an ordinary harjoite with its text; Treenit opens the same plan', async ({ browser }) => {
   const a = await actor('t6-a', TRAINING);
   await seedOwnData(a, {
     teamId: 'tm', teamName: 'P2015', players: ROSTER,
@@ -204,7 +220,8 @@ test('T6 warm-up: the session keeps its snapshot; Treenit opens the same plan', 
   await reloadHome(phone.page);
   await openTraining(phone.page);
   await phone.page.getByTestId('session-row').filter({ hasText: 'Lämmittelyllä' }).click();
-  await expect(phone.page.getByTestId('card-warmup-sections')).toContainText('Vanha versio');
+  await expect(phone.page.getByTestId('card-description').first()).toContainText('Juoksu');
+  await expect(phone.page.getByTestId('card-description').first()).toContainText('Vanha versio');
 });
 
 test('T7 starter drills: 22, filter by age, read-only, copy becomes an own drill (offline too)', async ({ browser }) => {
@@ -227,7 +244,7 @@ test('T7 starter drills: 22, filter by age, read-only, copy becomes an own drill
     Number((await sql<{ n: number }>(`select count(*) as n from public.drills where user_id = ${q(a.id)}`))[0].n), { timeout: 90_000 }).toBe(1);
 });
 
-test('T8 simplified view: the next training as one row, card without Edit', async ({ browser }) => {
+test('T8 simplified view: the next training as one row, card without Edit (attendance off: no attendance step)', async ({ browser }) => {
   const a = await actor('t8-a', TRAINING);
   const n = await actor('t8-n', TRAINING);
   await sql(`update public.user_settings set app_layout = 'basic', edited_at = now() + interval '1 hour' where user_id in (${q(a.id)}, ${q(n.id)})`);
@@ -239,36 +256,32 @@ test('T8 simplified view: the next training as one row, card without Edit', asyn
   await row.click();
   await expect(phone.page.getByTestId('practice-card')).toBeVisible();
   await expect(phone.page.getByTestId('card-edit')).toHaveCount(0);
-  await expect(phone.page.getByTestId('card-attendance-open')).toBeVisible();
+  await expect(phone.page.getByTestId('card-attendance-open')).toHaveCount(0);
   const other = await open(browser, n, 'phone'); // no planned session -> no row
   await expect(other.page.getByTestId('home-tab-content')).toBeVisible();
   await expect(other.page.getByTestId('basic-next-training')).toHaveCount(0);
 });
 
-test('T9 the "Tällä viikolla" / "Seuraavaksi" strip on Pelit', async ({ browser }) => {
+/**
+ * Since iteration 1 PR 1 (#1): when the big next-match card shows the next game, the
+ * strip is ONE slim training row (no game tile). The two-tile strip and its "Tällä
+ * viikolla" / "Seuraavaksi" heading are covered by the unit tests (stripHeading).
+ */
+test('T9 the training strip on Pelit: one slim row beside the next-match card', async ({ browser }) => {
   const a = await actor('t9-a', TRAINING);
-  // Days left in this Monday-Sunday week (Helsinki): both items inside it.
-  const weekday = new Date(`${day(0)}T12:00:00Z`).getUTCDay(); // 0 = Sunday
-  const left = weekday === 0 ? 0 : 7 - weekday;
   await seedOwnData(a, {
     teamId: 'tm', teamName: 'P2015', players: ROSTER,
-    games: [{ id: 'g1', date: day(left), opponent: 'Viikon vastus' }],
-    sessions: [{ id: 's1', date: day(left), time: '23:30', theme: 'Viikon treeni' }],
+    games: [{ id: 'g1', date: day(1), opponent: 'Viikon vastus' }],
+    sessions: [{ id: 's1', date: day(1), time: '23:30', theme: 'Viikon treeni' }],
   });
   const phone = await open(browser, a, 'phone');
   const strip = phone.page.getByTestId('training-week-strip');
-  await expect(strip).toContainText('Tällä viikolla');
-  await expect(strip.getByTestId('week-next-training')).toContainText('Viikon treeni');
-  await expect(strip.getByTestId('week-next-game')).toBeVisible();
-  await strip.getByTestId('week-next-training').click();
+  const row = strip.getByTestId('week-training-row');
+  await expect(row).toContainText('Viikon treeni');
+  await expect(strip.getByTestId('week-next-game')).toHaveCount(0);
+  await row.click();
   await expect(phone.page.getByTestId('practice-card')).toBeVisible();
   await expect(phone.page.getByTestId('card-edit')).toBeVisible();
-
-  // Next week only -> "Seuraavaksi".
-  await sql(`update public.training_sessions set session_date = ${q(day(left + 8))} where user_id = ${q(a.id)};
-             update public.games set game_date = ${q(day(left + 9))} where user_id = ${q(a.id)}`);
-  const fresh = await open(browser, a, 'phone');
-  await expect(fresh.page.getByTestId('training-week-strip')).toContainText('Seuraavaksi');
 });
 
 test('T10 isolation and delete-all cover drills and sessions', async () => {
@@ -286,4 +299,83 @@ test('T10 isolation and delete-all cover drills and sessions', async () => {
   expect((await rpc('clear_all_user_data', {}, a.jwt)).status).toBeLessThan(300);
   const [left] = await sql<{ n: number }>(`select (select count(*) from public.training_sessions where user_id = ${q(a.id)}) + (select count(*) from public.drills where user_id = ${q(a.id)}) as n`);
   expect(Number(left.n)).toBe(0);
+});
+
+/**
+ * Iteration 1 PR 2 (plan section 13 #2 / #3 / #7 / #10 / #12): a practice for
+ * the whole age group with an expected count, built with a part in groups;
+ * the groups named in advance with a coach each; the coach's own view on the
+ * card. Needs migration 079 on staging.
+ */
+test('T11 whole age group: no team, expected count, a part in groups with named groups and their coaches', async ({ browser }) => {
+  const a = await actor('t11-a', TRAINING);
+  await seedOwnData(a, {
+    teamId: 'tm', teamName: 'P2015', players: ROSTER,
+    personnel: [{ id: 'c_anna', name: 'Anna Valmentaja' }, { id: 'c_ben', name: 'Ben Valmentaja' }],
+  });
+  const phone = await open(browser, a, 'phone');
+  await openTraining(phone.page);
+  await phone.page.getByTestId('training-new-session').click();
+  await expect(phone.page.getByTestId('session-team')).toHaveCount(0);
+  await phone.page.getByTestId('session-date').fill(day(1));
+  await phone.page.getByTestId('session-theme').fill('Koko ikäluokka');
+  await phone.page.getByTestId('session-expected-count').fill('30');
+  await phone.page.getByTestId('add-groups').click();
+  await phone.page.getByTestId('group-count-less').click();
+  await expect(phone.page.getByTestId('group-sizing')).toContainText('30');
+  await phone.page.getByTestId('edit-groups').click();
+  const editor = phone.page.getByTestId('groups-editor');
+  await editor.getByTestId('group-name').first().fill('Leijonat');
+  await editor.getByTestId('group-coaches').first().getByRole('button', { name: 'Anna Valmentaja' }).click();
+  await editor.getByTestId('groups-done').click();
+  await phone.page.getByTestId('session-save').click();
+  await expect(phone.page.getByTestId('session-row').filter({ hasText: 'Koko ikäluokka' })).toBeVisible();
+
+  await expect.poll(async () =>
+    Number((await sql<{ n: number }>(`select count(*) as n from public.training_sessions where user_id = ${q(a.id)} and theme = 'Koko ikäluokka'`))[0].n),
+  { timeout: 90_000 }).toBe(1);
+  const [row] = await sql<{ team_id: string | null; expected_count: number; blocks: { type: string; model: string; groups: StoredGroup[] }[] }>(
+    `select team_id, expected_count, blocks from public.training_sessions where user_id = ${q(a.id)} and theme = 'Koko ikäluokka'`);
+  expect(row.team_id).toBeNull();
+  expect(row.expected_count).toBe(30);
+  expect(row.blocks[0]).toMatchObject({ type: 'groups', model: 'same' });
+  expect(row.blocks[0].groups[0]).toMatchObject({ name: 'Leijonat', coachIds: ['c_anna'] });
+  // Everyone (attendance off): all four players in the two groups.
+  expect(row.blocks[0].groups.flatMap((g) => g.playerIds).sort()).toEqual(['p1', 'p2', 'p3', 'p4']);
+
+  // The card: the coach's own view.
+  await phone.page.getByTestId('session-row').filter({ hasText: 'Koko ikäluokka' }).click();
+  await phone.page.getByTestId('card-viewers').getByRole('button', { name: 'Anna Valmentaja' }).click();
+  await expect(phone.page.getByTestId('card-coach-view')).toContainText('Leijonat');
+  await expect(phone.page.getByTestId('card-attendance-open')).toHaveCount(0);
+});
+
+test('T12 model B on the card: the piste coach sees the groups coming; a second device sees the same', async ({ browser }) => {
+  const a = await actor('t12-a', TRAINING);
+  const part = {
+    id: 'gp', type: 'groups', model: 'rotate', phase: 'main', minutes: 20, rotationMinutes: 10,
+    drills: [
+      { id: 'd1', drillId: null, title: 'Syöttely', minutes: 10, coachIds: ['c_anna'] },
+      { id: 'd2', drillId: null, title: 'Laukaus', minutes: 10, coachIds: ['c_ben'] },
+    ],
+    groups: [
+      { id: 'g1', name: 'Leijonat', playerIds: ['p1', 'p2'], coachIds: [] },
+      { id: 'g2', name: 'Karhut', playerIds: ['p3', 'p4'], coachIds: [] },
+    ],
+  };
+  await seedOwnData(a, {
+    teamId: 'tm', teamName: 'P2015', players: ROSTER,
+    personnel: [{ id: 'c_anna', name: 'Anna Valmentaja' }, { id: 'c_ben', name: 'Ben Valmentaja' }],
+    sessions: [{ id: 's1', date: day(1), time: '17:00', theme: 'Pisteet', teamless: true, expected: 20, blocks: [part] }],
+  });
+  for (const device of ['phone', 'desktop'] as const) {
+    const d = await open(browser, a, device);
+    await openTraining(d.page);
+    await d.page.getByTestId('session-row').filter({ hasText: 'Pisteet' }).click();
+    await expect(d.page.getByTestId('card-meta')).toContainText('20');
+    await expect(d.page.getByTestId('card-station-coach')).toHaveText(['Anna Valmentaja', 'Ben Valmentaja']);
+    await d.page.getByTestId('card-viewers').getByRole('button', { name: 'Ben Valmentaja' }).click();
+    await expect(d.page.getByTestId('card-coach-sequence')).toContainText('Karhut');
+    await expect(d.page.getByTestId('card-coach-sequence')).toContainText('Leijonat');
+  }
 });

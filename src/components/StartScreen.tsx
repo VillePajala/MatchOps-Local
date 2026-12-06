@@ -641,7 +641,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
 
           {activeTab === 'training' ? (
             /* Training panel (Harjoitukset, behind the training flag). */
-            <TrainingHomePanel t={t} teamScope={teamScope} locale={language} onOpenWarmup={onOpenTraining} />
+            <TrainingHomePanel t={t} locale={language} onOpenWarmup={onOpenTraining} />
           ) : activeTab === 'team' ? (
             /* Club panel: the club card (owner's pick "A · Seurakortti",
                2026-11-19) - its three counts open the players / teams /
@@ -885,7 +885,6 @@ const StartScreen: React.FC<StartScreenProps> = ({
                 <TrainingWeekStrip
                   t={t}
                   locale={language}
-                  teamScope={teamScope}
                   nextGame={homeSummary?.upcoming}
                   onOpenGame={onOpenGameById}
                   onOpenTrainingTab={() => { setSlideDir(null); setActiveTab('training'); }}

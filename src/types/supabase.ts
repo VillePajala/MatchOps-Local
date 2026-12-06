@@ -1488,6 +1488,7 @@ export type Database = {
           created_at: string
           duration_minutes: number | null
           edited_at: string | null
+          expected_count: number | null
           id: string
           linked_game_id: string | null
           location: string | null
@@ -1496,7 +1497,7 @@ export type Database = {
           session_date: string
           start_time: string | null
           status: string
-          team_id: string
+          team_id: string | null
           theme: string | null
           updated_at: string
           user_id: string
@@ -1508,6 +1509,7 @@ export type Database = {
           created_at?: string
           duration_minutes?: number | null
           edited_at?: string | null
+          expected_count?: number | null
           id: string
           linked_game_id?: string | null
           location?: string | null
@@ -1516,7 +1518,7 @@ export type Database = {
           session_date: string
           start_time?: string | null
           status?: string
-          team_id: string
+          team_id?: string | null
           theme?: string | null
           updated_at?: string
           user_id: string
@@ -1528,6 +1530,7 @@ export type Database = {
           created_at?: string
           duration_minutes?: number | null
           edited_at?: string | null
+          expected_count?: number | null
           id?: string
           linked_game_id?: string | null
           location?: string | null
@@ -1536,7 +1539,7 @@ export type Database = {
           session_date?: string
           start_time?: string | null
           status?: string
-          team_id?: string
+          team_id?: string | null
           theme?: string | null
           updated_at?: string
           user_id?: string
@@ -1594,6 +1597,7 @@ export type Database = {
           diagnostics_enabled: boolean | null
           app_layout: string | null
           onboarding_milestones: Json | null
+          training_settings: Json | null
           club_season_start_date: string | null
           created_at: string | null
           current_game_id: string | null
@@ -1621,6 +1625,7 @@ export type Database = {
           diagnostics_enabled?: boolean | null
           app_layout?: string | null
           onboarding_milestones?: Json | null
+          training_settings?: Json | null
           club_season_start_date?: string | null
           created_at?: string | null
           current_game_id?: string | null
@@ -1648,6 +1653,7 @@ export type Database = {
           diagnostics_enabled?: boolean | null
           app_layout?: string | null
           onboarding_milestones?: Json | null
+          training_settings?: Json | null
           club_season_start_date?: string | null
           created_at?: string | null
           current_game_id?: string | null

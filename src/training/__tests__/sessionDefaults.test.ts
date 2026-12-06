@@ -63,7 +63,7 @@ describe('nextSessionDefaults (#6: copied from the previous practice)', () => {
       s('thu2', '2026-11-26', { startTime: '17:30' }),
     ];
     // Next rhythm day is Thu 10.12. -> the Thursday session is the model.
-    const next = nextSessionDefaults(sessions, null, TODAY);
+    const next = nextSessionDefaults(sessions, TODAY);
     expect(next).toMatchObject({ date: '2026-12-10', startTime: '17:30', durationMinutes: 75, location: 'Halli', teamId: 'team_1' });
     // A fresh session: new id, nothing else copied.
     expect(next.id).not.toBe('thu');
@@ -74,20 +74,24 @@ describe('nextSessionDefaults (#6: copied from the previous practice)', () => {
     expect(normalizeTrainingSession(next)).toEqual(next);
   });
 
-  it('falls back to the latest session when none is on that weekday; the team asked for wins', () => {
-    const sessions = [s('only', '2026-12-05', { startTime: '10:00', location: 'Kenttä', teamId: 'team_2' })];
+  it('falls back to the latest session when none is on that weekday; carries its team and expected count', () => {
+    const sessions = [s('only', '2026-12-05', { startTime: '10:00', location: 'Kenttä', teamId: 'team_2', expectedCount: 28 })];
     // Rhythm = Saturday -> Sat 12.12.
-    expect(nextSessionDefaults(sessions, 'team_1', TODAY)).toMatchObject({
+    expect(nextSessionDefaults(sessions, TODAY)).toMatchObject({
       date: '2026-12-12',
       startTime: '10:00',
       location: 'Kenttä',
-      teamId: 'team_1',
+      teamId: 'team_2',
+      expectedCount: 28,
     });
-    expect(nextSessionDefaults(sessions, null, TODAY).teamId).toBe('team_2');
+    // A previous session for the whole age group: the new one is too.
+    expect(nextSessionDefaults([s('x', '2026-12-05', { teamId: undefined })], TODAY)).not.toHaveProperty('teamId');
   });
 
-  it('no earlier session: a blank session for today', () => {
-    expect(nextSessionDefaults([], 'team_1', TODAY)).toMatchObject({ date: TODAY, startTime: '', durationMinutes: 75, teamId: 'team_1' });
+  it('no earlier session: a blank session for today, for the whole age group', () => {
+    const next = nextSessionDefaults([], TODAY);
+    expect(next).toMatchObject({ date: TODAY, startTime: '', durationMinutes: 75 });
+    expect(next).not.toHaveProperty('teamId');
   });
 });
 

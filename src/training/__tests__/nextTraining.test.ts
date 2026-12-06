@@ -9,30 +9,28 @@ describe('warmupBlockFromPlan (the warm-up plan as a session block, plan Q4)', (
     { id: 's3', title: '', content: 'Pallotyöskentely\n• Parit' },
   ];
 
-  it('copies the non-empty sections in order, trimmed, as a warm-up block', () => {
+  it('copies the non-empty sections in order, trimmed, as an ordinary warm-up harjoite (#7)', () => {
     const block = warmupBlockFromPlan(sections);
-    expect(block).toMatchObject({
-      type: 'warmup',
+    expect(block).toEqual({
+      id: block.id,
+      type: 'activity',
       phase: 'warmup',
       minutes: DEFAULT_WARMUP_MINUTES,
-      sections: [
-        { title: '30 min / Kokoontuminen', content: '• Positiivinen ilmapiiri' },
-        { title: '', content: 'Pallotyöskentely\n• Parit' },
-      ],
+      drillId: null,
+      description: '30 min / Kokoontuminen\n• Positiivinen ilmapiiri\n\nPallotyöskentely\n• Parit',
     });
     expect(block.id).toMatch(/^blk_/);
-    // A snapshot, not a reference: no section ids, and it survives storage as is.
-    expect(block.sections[0]).not.toHaveProperty('id');
+    // A snapshot that survives storage as is.
     const stored = normalizeTrainingSession(session({ blocks: [block] }));
     expect(stored?.blocks[0]).toEqual(block);
   });
 
-  it('caps the texts and the minutes like stored data', () => {
-    const block = warmupBlockFromPlan([{ title: 'x'.repeat(500), content: 'y'.repeat(5000) }], 9999);
-    expect(block.sections[0].title).toHaveLength(TRAINING_LIMITS.NAME_MAX);
-    expect(block.sections[0].content).toHaveLength(TRAINING_LIMITS.TEXT_MAX);
+  it('caps the text and the minutes like stored data', () => {
+    const block = warmupBlockFromPlan([{ title: 'x'.repeat(500), content: 'y'.repeat(30000) }], 9999);
+    expect(block.description).toHaveLength(TRAINING_LIMITS.LONG_TEXT_MAX);
     expect(block.minutes).toBe(TRAINING_LIMITS.MINUTES_MAX);
     expect(blocksTotalMinutes([warmupBlockFromPlan([], 20)])).toBe(20);
+    expect(warmupBlockFromPlan([])).not.toHaveProperty('description');
   });
 });
 
@@ -65,9 +63,9 @@ describe('nextTrainingSession ("Tällä viikolla" and the basic Home)', () => {
     expect(nextTrainingSession([s('allday', '2026-12-08'), tomorrow], new Date(2026, 11, 8, 23, 0))?.id).toBe('allday');
   });
 
-  it('of one team when a team is given', () => {
-    const list = [s('a', '2026-12-09', '17:00', { teamId: 'team_a' }), s('b', '2026-12-10', '17:00', { teamId: 'team_b' })];
-    expect(nextTrainingSession(list, now, 'team_b')?.id).toBe('b');
-    expect(nextTrainingSession(list, now, null)?.id).toBe('a');
+  it('of every team (#2: a practice is for the whole age group)', () => {
+    const list = [s('a', '2026-12-09', '17:00', { teamId: 'team_a' }), s('b', '2026-12-10', '17:00', { teamId: undefined })];
+    expect(nextTrainingSession(list, now)?.id).toBe('a');
+    expect(nextTrainingSession([list[1]], now)?.id).toBe('b');
   });
 });

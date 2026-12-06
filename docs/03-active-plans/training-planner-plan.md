@@ -560,4 +560,67 @@ carries a pointer here). Words: a session is a **harjoitus**; one unit inside it
   start time and place from the latest earlier session (the latest on the same weekday when there
   is one); the date is the next day on the rhythm (weekdays of the sessions of the last six weeks
   and later, those used at least twice, else all of them) that has no session yet, otherwise the
-  first free day from today. The team is the Home team choice, else the previous session's team.
+  first free day from today. The team is the Home team choice, else the previous session's team
+  (PR 2 dropped the team choice: see 13.4).
+
+### 13.4 Built in PR 2 (branch `feat/treenit-iteration1-structure`, behind `training`, migration 079)
+
+**Migration 079** (`079_training_whole_group.sql`, additive): `training_sessions.team_id` becomes
+nullable, `training_sessions.expected_count` (0-200), `user_settings.training_settings` (JSONB
+object). Applied to **staging only**; **production needs it before this PR merges** (PostgREST
+refuses unknown columns, and a team-less session needs the NULL).
+
+- **#2 Whole age group.** No team choice anywhere in the editor, the Treenit list, the Home strip
+  or the Practice Card: the roster is the **master roster** (`useTrainingRoster`), every session
+  is listed. `teamId` is optional in the type, the transforms and validation; existing sessions
+  keep theirs. *Deviation:* "Uusi harjoitus" carries the previous session's team over silently
+  (not shown), so an owner whose team is later linked to the club still has its new practices
+  moved by the 077 / 078 club functions (they select by `team_id`); a first session ever has none.
+  A team-less session is not moved by the club link - an owner decision if that matters later.
+- **#3 Expected count + optional attendance.** "Odotettu määrä" stepper in the editor, shown on the
+  card ("≈30 pelaajaa") and used for the group sizing ("30 pelaajaa, 4 ryhmää → 7–8 / ryhmä").
+  Name-by-name attendance is a training setting, **off by default**: when off, the card has no
+  attendance step and no "Jaa uudelleen", the Treenit list no attendance chip, and the groups are
+  made from everyone; attendance already stored is kept and shows again when switched on.
+- **#7 Harjoitteet, no "osio".** A session is an ordered list of harjoitteet: `activity` (a library
+  copy, a new one, or the warm-up) and `groups` parts ("Ryhmissä") with `model` `same` (A) /
+  `rotate` (B) / `coachMoves` (C), each with its `drills` (A: in turn, own minutes; B / C: one
+  piste per group, rotation minutes) and named `groups` ({id, name?, playerIds, coachIds,
+  levelId?}). The warm-up plan becomes an ordinary harjoite whose `description` holds the
+  sections' text. The card gives each coach their view ("Näytä: <coach>", remembered on the
+  device): A "Ryhmäsi: Leijonat - 1. … → 2. …", B "Pisteesi 2: …, Ryhmät tulevat: 17:30 Karhut →
+  …", C "Reitti: 17:30 2. … → 17:40 3. …".
+- **Conversion on read, no data rewrite** (`normalizeBlock`, used by local reads, cloud reads,
+  backup restore and sync alike): a `warmup` block → an `activity` (phase warm-up, no drill) whose
+  description is the sections as "title\ncontent" separated by blank lines; a `stations` block →
+  a `groups` part, model B, the stations as pistes (titles, drills, diagrams, coaches - an old
+  single `coachId` included) and its groups as group objects with deterministic ids
+  (`<blockId>-g1…`), players kept; a block's minutes are recomputed. The converted shape is
+  written back on the next save of that session only. Tested in `types.test.ts` and
+  `localTrainingStore.test.ts` (fixture `legacySessionRaw`).
+- **#10 Coach names.** B: coaches per piste (editor chips, card column header). A / C: coaches per
+  group (groups editor, card group list). The coach's own view as above.
+- **#12 Groups in advance.** The groups editor names groups, sets their coaches (A / C) and level,
+  fills them "Sekaryhmät" (levels spread evenly; an even split without levels), "Tasoittain" or by
+  hand (select-and-place). A new Ryhmissä part reuses the previous part's groups (names, coaches,
+  players), so the groups are made once per practice.
+- **#13 Levels.** Training settings sheet (Treenit → "Treenien asetukset"): up to 6 coach-named
+  levels and each player's level, stored in `training_settings` (training-local, never on
+  `players`, coach-internal). Level groups (`levelGroups`: groups shared by each level's size,
+  unlevelled players last), mixed groups (`mixedGroups`), a level per group, and optional **level
+  variants** per harjoite (one text per level), shown on the card only when the part has level
+  groups.
+- **#16 Design and edit in the practice.** "Lisää harjoite" picker has "Uusi harjoite": the drill
+  editor opens in place; saving puts the drill in the library and the practice. "Muokkaa" on a
+  harjoite opens the drill editor with the practice copy; saving asks "Päivitä kirjastoon"
+  (only for the coach's own library drill) / "Tallenna uutena versiona" ("Tallenna kirjastoon" for
+  a free harjoite or a starter) / "Vain tähän harjoitukseen"; cancel returns to the editor.
+- **Other deviations:** pistes are numbered 1, 2, 3 (not A / B / C, which now name the models);
+  a new Ryhmissä part starts as model A (the owner's usual practice); B / C allow up to 6 pistes
+  (was 4) and are offered only while both the harjoitteet and the groups fit in 6, so switching
+  never cuts any; the "Vapaa osio" and "Pisteet" add buttons are replaced by "Harjoite" (library
+  or new), "Ryhmissä" and "Lämmittely".
+- **Tests:** unit (conversion, builders, levels, save choices, coach views), UI (editor, card
+  models A / B / C, settings), staging scenarios T3-T6, T8 updated, T9 rewritten for the PR 1 slim row (its two-tile expectation no longer holds when the big card shows the game), and T11 (whole age group,
+  expected count, named groups with coaches) / T12 (model B coach view on two devices) added.
+
