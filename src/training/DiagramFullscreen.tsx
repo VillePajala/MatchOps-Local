@@ -78,11 +78,76 @@ export function useElementSize<E extends HTMLElement>(): [(el: E | null) => void
   return [setNode, size];
 }
 
-/** The largest board of this aspect that fits the slot (width / height = aspect). */
-export function fitBoard(slot: { w: number; h: number }, aspect: number, fallbackW: number): { width: number; height: number } {
-  const w = slot.w > 0 && slot.h > 0 ? Math.min(slot.w, slot.h * aspect) : fallbackW;
+/**
+ * The board's size on the full screen (plan section 13.8 #23).
+ *
+ * `width` / `height` are the board's OWN size (the drawing's width : height
+ * stays the area's aspect). `turned` says the DISPLAY is turned 90 degrees
+ * clockwise so the board's long side lies along the screen's long side: a half
+ * pitch (wider than long) on a portrait phone, a full pitch (longer than wide)
+ * on a landscape one. A square board never turns. The decision follows the
+ * orientation only - never the slot's momentary size - so opening the
+ * selection panel cannot flip the picture, and turning the phone changes the
+ * display, never the drawing. `boxW` / `boxH` are the screen box it takes.
+ */
+export interface BoardFit {
+  width: number;
+  height: number;
+  turned: boolean;
+  boxW: number;
+  boxH: number;
+}
+
+/** Turn the display when the board's long side runs across the screen's long side. */
+export const shouldTurnBoard = (aspect: number, landscape: boolean): boolean =>
+  Math.abs(aspect - 1) > 0.05 && (landscape ? aspect < 1 : aspect > 1);
+
+/**
+ * The largest board of this aspect (width / height) that fits the slot, turned
+ * when `turn` allows it and the orientation calls for it. Without a measured
+ * slot the board is `fallbackW` wide and not turned.
+ */
+export function fitBoard(
+  slot: { w: number; h: number },
+  aspect: number,
+  fallbackW: number,
+  turn?: { landscape: boolean },
+): BoardFit {
+  const measured = slot.w > 0 && slot.h > 0;
+  const turned = measured && !!turn && shouldTurnBoard(aspect, turn.landscape);
+  // Turned, the board's width runs down the slot and its height across it.
+  const w = !measured ? fallbackW : turned ? Math.min(slot.h, slot.w * aspect) : Math.min(slot.w, slot.h * aspect);
   const width = Math.max(120, Math.floor(w));
-  return { width, height: Math.round(width / aspect) };
+  const height = Math.round(width / aspect);
+  return turned ? { width, height, turned, boxW: height, boxH: width } : { width, height, turned, boxW: width, boxH: height };
+}
+
+/**
+ * A point on the screen box (pixels from its top-left) to the board's own
+ * pixels. Turned 90 degrees clockwise, the board's top edge runs down the
+ * box's right side: box (x, y) = (H - by, bx), so bx = y and by = H - x, where
+ * H (the board's height) is the box's width. Distances are kept, so the drag
+ * threshold and the hit radii need no change.
+ */
+export function boxToBoard(x: number, y: number, boxW: number, boxH: number, turned: boolean): { x: number; y: number; w: number; h: number } {
+  return turned ? { x: y, y: boxW - x, w: boxH, h: boxW } : { x, y, w: boxW, h: boxH };
+}
+
+/** The CSS that turns a board W x H into its box (top-left origin, clockwise). */
+export const turnedBoardStyle = (boardH: number): React.CSSProperties => ({
+  position: 'absolute',
+  left: 0,
+  top: 0,
+  transformOrigin: '0 0',
+  transform: `translate(${boardH}px, 0) rotate(90deg)`,
+});
+
+/**
+ * The keyboard's arrow keys move what the user sees: on a turned board the
+ * screen's right is the board's up (by = H - x), the screen's down the board's right.
+ */
+export function turnedNudge(dx: number, dy: number, turned: boolean): [number, number] {
+  return turned ? [dy, 0 - dx || 0] : [dx, dy];
 }
 
 type FullscreenDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };
@@ -193,7 +258,8 @@ export function FullscreenShell({ label, onClose, escape = true, landscape, test
 
 /**
  * A drill picture large and read-only (the Practice Card: tap the picture).
- * The pitch fills the width in portrait and the height in landscape.
+ * The board takes the largest size the screen allows, turned 90 degrees where
+ * its long side then lies along the screen's (see fitBoard).
  */
 export function DiagramFullscreenViewer({
   diagram,
@@ -209,7 +275,7 @@ export function DiagramFullscreenViewer({
   const { t } = useTranslation();
   const landscape = useLandscape();
   const [slotRef, slot] = useElementSize<HTMLDivElement>();
-  const { width } = fitBoard(slot, diagramAspect(diagram.area), 320);
+  const fit = fitBoard(slot, diagramAspect(diagram.area), 320, { landscape });
   return (
     <FullscreenShell label={title} onClose={onClose} landscape={landscape} testId="diagram-fullscreen-view">
       <div className={`flex flex-shrink-0 items-center gap-2 ${landscape ? 'order-2 w-[64px] flex-col-reverse justify-end pl-1.5' : 'px-1 pb-1.5'}`}>
@@ -230,8 +296,10 @@ export function DiagramFullscreenViewer({
         </button>
       </div>
       <div ref={slotRef} className="flex min-h-0 min-w-0 flex-1 items-center justify-center">
-        <div className="overflow-hidden rounded-[14px]">
-          <DrillDiagramBoard diagram={diagram} width={width} gameType={gameType} still ariaLabel={title} />
+        <div className="relative overflow-hidden rounded-[14px]" style={{ width: fit.boxW, height: fit.boxH }} data-testid="diagram-fullscreen-box" data-turned={fit.turned ? 'true' : undefined}>
+          <div style={fit.turned ? turnedBoardStyle(fit.height) : undefined}>
+            <DrillDiagramBoard diagram={diagram} width={fit.width} gameType={gameType} still ariaLabel={title} turn={fit.turned ? 90 : 0} />
+          </div>
         </div>
       </div>
     </FullscreenShell>

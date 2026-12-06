@@ -1,3 +1,4 @@
+import { boxToBoard, fitBoard, shouldTurnBoard, turnedNudge } from '../DiagramFullscreen';
 import {
   DIAGRAM_UNDO_MAX,
   FORMATIONS,
@@ -700,5 +701,79 @@ describe('the palette and the "last used" slot', () => {
     expect(s.diagram.teams).toEqual({ B: 'red' });
     s = run(s, { type: 'undo' });
     expect(s.diagram.players).toHaveLength(2);
+  });
+});
+
+/**
+ * #23 (owner 2026-12-06): the full screen board takes the largest size between
+ * the bar and the tools; its display turns 90 degrees where the area's long side
+ * then lies along the screen's. The stored drawing never changes.
+ */
+describe('full screen board sizing (fitBoard)', () => {
+  const HALF = diagramAspect('half'); // 1.36: wider than long
+  const FULL = diagramAspect('full'); // 0.68: longer than wide
+  const GRID = diagramAspect('grid'); // 1
+  // 360 x 740 portrait: 348 across, 610 between the bar and the tool row.
+  const portrait = { w: 348, h: 610 };
+  // 740 x 360 landscape: 524 beside the tool column, 298 under the bar.
+  const landscape = { w: 524, h: 298 };
+
+  it('portrait, half pitch: turned, using the height (upright it was 348 x 256, about a third of the screen)', () => {
+    const fit = fitBoard(portrait, HALF, 300, { landscape: false });
+    expect(fit.turned).toBe(true);
+    expect(fit.width).toBe(473); // the board's own width runs down the screen
+    expect(fit.height).toBe(348);
+    expect({ w: fit.boxW, h: fit.boxH }).toEqual({ w: fit.height, h: fit.width });
+    expect(fit.boxW).toBeLessThanOrEqual(portrait.w);
+    expect(fit.boxH).toBeLessThanOrEqual(portrait.h);
+    expect(fit.boxW * fit.boxH).toBeGreaterThan(348 * 256 * 1.8);
+  });
+
+  it('portrait, full pitch: upright, filling the width', () => {
+    const fit = fitBoard(portrait, FULL, 300, { landscape: false });
+    expect(fit).toMatchObject({ turned: false, width: 348, boxW: 348 });
+    expect(fit.boxH).toBeLessThanOrEqual(portrait.h);
+  });
+
+  it('landscape, full pitch: turned, filling the height', () => {
+    const fit = fitBoard(landscape, FULL, 300, { landscape: true });
+    expect(fit.turned).toBe(true);
+    expect(fit.width).toBe(298);
+    expect(fit.boxH).toBe(298);
+    expect(fit.boxW).toBe(438);
+    expect(fit.boxW).toBeLessThanOrEqual(landscape.w);
+  });
+
+  it('landscape, half pitch: upright, filling the height', () => {
+    const fit = fitBoard(landscape, HALF, 300, { landscape: true });
+    expect(fit).toMatchObject({ turned: false, width: Math.floor(298 * HALF), boxH: 298 });
+  });
+
+  it('a square board never turns; no turning without the option or a measured slot', () => {
+    expect(fitBoard(portrait, GRID, 300, { landscape: false })).toMatchObject({ turned: false, width: 348, height: 348 });
+    expect(fitBoard(landscape, GRID, 300, { landscape: true })).toMatchObject({ turned: false, width: 298, height: 298 });
+    expect(fitBoard(portrait, HALF, 300).turned).toBe(false);
+    expect(fitBoard({ w: 0, h: 0 }, HALF, 300, { landscape: false })).toMatchObject({ turned: false, width: 300 });
+    expect(shouldTurnBoard(1.02, false)).toBe(false);
+  });
+
+  it('maps a point on the turned box back onto the board (and the inverse holds)', () => {
+    // Board 473 x 348, box 348 x 473: the board's top edge runs down the box's right side.
+    expect(boxToBoard(348, 0, 348, 473, true)).toEqual({ x: 0, y: 0, w: 473, h: 348 }); // board top-left
+    expect(boxToBoard(0, 0, 348, 473, true)).toEqual({ x: 0, y: 348, w: 473, h: 348 }); // board bottom-left
+    expect(boxToBoard(0, 473, 348, 473, true)).toEqual({ x: 473, y: 348, w: 473, h: 348 }); // board bottom-right
+    expect(boxToBoard(100, 225, 348, 473, true)).toEqual({ x: 225, y: 248, w: 473, h: 348 });
+    // The CSS turn (translate(H) rotate(90)) sends board (bx, by) to box (H - by, bx).
+    for (const [bx, by] of [[10, 20], [225, 248], [472, 1]]) {
+      const back = boxToBoard(348 - by, bx, 348, 473, true);
+      expect([back.x, back.y]).toEqual([bx, by]);
+    }
+    expect(boxToBoard(12, 34, 340, 250, false)).toEqual({ x: 12, y: 34, w: 340, h: 250 });
+  });
+
+  it('arrow keys move what the user sees on a turned board', () => {
+    expect(turnedNudge(1, 0, true)).toEqual([0, -1]); // screen right = up the board
+    expect(turnedNudge(0, 1, true)).toEqual([1, 0]); // screen down = right on the board
+    expect(turnedNudge(1, 0, false)).toEqual([1, 0]);
   });
 });

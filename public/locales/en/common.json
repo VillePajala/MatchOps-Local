@@ -4585,6 +4585,8 @@
     },
     "diagram": {
       "area": "Area",
+      "areaChip": "Area: {{area}}",
+      "actions": "More actions",
       "areaName": {
         "full": "Full pitch",
         "half": "Half",
