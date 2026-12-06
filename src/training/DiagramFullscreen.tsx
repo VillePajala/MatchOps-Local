@@ -24,11 +24,8 @@ import type { DrillDiagram } from './types';
  * - "Done" / the close button, Escape and the phone's back button close it:
  *   back is one history entry (useModalHardwareBack), so it closes only this
  *   layer and never leaves the drill editor underneath.
- * - The real Fullscreen API is a progressive enhancement: asked for on open
- *   where the browser has it, left on close. Without it (iOS Safari, a TWA
- *   that refuses) the overlay works the same. When the browser leaves its
- *   full screen by itself (Android back in full screen) the overlay closes
- *   too, so one back is enough.
+ * - Only the app's own overlay: the browser's Fullscreen API is not used (on
+ *   Android it shows a "swipe from the top to exit" toast over the tools).
  */
 
 /** Landscape by the CSS media query (falls back to comparing the sides). */
@@ -150,44 +147,11 @@ export function turnedNudge(dx: number, dy: number, turned: boolean): [number, n
   return turned ? [dy, 0 - dx || 0] : [dx, dy];
 }
 
-type FullscreenDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };
-type FullscreenEl = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
-
-const fullscreenElement = (): Element | null => {
-  const d = document as FullscreenDoc;
-  return d.fullscreenElement ?? d.webkitFullscreenElement ?? null;
-};
-
-/** Ask the browser for its full screen (a nicety: never required, failures ignored). */
-function enterBrowserFullscreen(): boolean {
-  const el = document.documentElement as FullscreenEl;
-  const request = el.requestFullscreen?.bind(el) ?? el.webkitRequestFullscreen?.bind(el);
-  if (!request || fullscreenElement()) return false;
-  try {
-    const result = request();
-    if (result && typeof (result as Promise<void>).catch === 'function') (result as Promise<void>).catch(() => undefined);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function leaveBrowserFullscreen(): void {
-  if (!fullscreenElement()) return;
-  const d = document as FullscreenDoc;
-  const exit = d.exitFullscreen?.bind(d) ?? d.webkitExitFullscreen?.bind(d);
-  try {
-    const result = exit?.();
-    if (result && typeof (result as Promise<void>).catch === 'function') (result as Promise<void>).catch(() => undefined);
-  } catch {
-    // Already left: nothing to do.
-  }
-}
-
 /**
- * The overlay's lifetime: back / Escape close it, the browser's full screen
- * comes and goes with it. `escape` false stands Escape down while a sheet
- * over the overlay owns the key.
+ * The overlay's lifetime: back / Escape close it. `escape` false stands Escape
+ * down while a sheet over the overlay owns the key. The browser's own
+ * Fullscreen API is deliberately not used: on Android it shows a system toast
+ * over the tool row every time the overlay opens.
  */
 function useFullscreenLifetime(onClose: () => void, escape: boolean) {
   const closeRef = useRef(onClose);
@@ -199,25 +163,6 @@ function useFullscreenLifetime(onClose: () => void, escape: boolean) {
     closeRef.current();
     return false;
   });
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const asked = enterBrowserFullscreen();
-    let entered = false;
-    const onChange = () => {
-      if (fullscreenElement()) entered = true;
-      // The browser left its full screen by itself (e.g. Android back): close with it.
-      else if (entered) closeRef.current();
-    };
-    if (asked) {
-      document.addEventListener('fullscreenchange', onChange);
-      document.addEventListener('webkitfullscreenchange', onChange);
-    }
-    return () => {
-      document.removeEventListener('fullscreenchange', onChange);
-      document.removeEventListener('webkitfullscreenchange', onChange);
-      if (asked) leaveBrowserFullscreen();
-    };
-  }, []);
 }
 
 export interface FullscreenShellProps {
@@ -242,7 +187,7 @@ export function FullscreenShell({ label, onClose, escape = true, landscape, test
       aria-label={label}
       className={`s1-canvas fixed inset-0 z-[75] flex overflow-hidden font-ui text-ink antialiased ${landscape ? 'flex-row' : 'flex-col'}`}
       style={{
-        paddingTop: 'max(6px, env(safe-area-inset-top))',
+        paddingTop: 'env(safe-area-inset-top)',
         paddingBottom: 'max(6px, env(safe-area-inset-bottom))',
         paddingLeft: 'max(6px, env(safe-area-inset-left))',
         paddingRight: 'max(6px, env(safe-area-inset-right))',

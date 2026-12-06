@@ -1018,56 +1018,27 @@ describe('DrillDiagramEditor: full screen', () => {
     });
   });
 
-  it('asks for the browser full screen where there is one, and leaves it on close', () => {
+  /**
+   * Owner decision 2026-12-06: Android Chrome shows its own "swipe to exit" toast over the
+   * tool row whenever the page asks for the browser's full screen, so the overlay never does.
+   * @critical
+   */
+  it('never asks for the browser full screen (only the app overlay)', () => {
     const request = jest.fn().mockResolvedValue(undefined);
     const exit = jest.fn().mockResolvedValue(undefined);
-    let element: Element | null = null;
-    Object.defineProperty(document.documentElement, 'requestFullscreen', { configurable: true, value: () => {
-      request();
-      element = document.documentElement;
-      return Promise.resolve();
-    } });
-    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => element });
-    Object.defineProperty(document, 'exitFullscreen', { configurable: true, value: () => {
-      exit();
-      element = null;
-      return Promise.resolve();
-    } });
+    Object.defineProperty(document.documentElement, 'requestFullscreen', { configurable: true, value: request });
+    Object.defineProperty(document, 'exitFullscreen', { configurable: true, value: exit });
     try {
       render(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
       fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
-      expect(request).toHaveBeenCalledTimes(1);
-      fireEvent.click(screen.getByTestId('diagram-fullscreen-done'));
-      expect(exit).toHaveBeenCalledTimes(1);
-    } finally {
-      delete (document.documentElement as unknown as { requestFullscreen?: unknown }).requestFullscreen;
-      delete (document as unknown as { fullscreenElement?: unknown }).fullscreenElement;
-      delete (document as unknown as { exitFullscreen?: unknown }).exitFullscreen;
-    }
-  });
-
-  it('closes with the browser when it leaves its full screen by itself (Android back)', () => {
-    let element: Element | null = null;
-    Object.defineProperty(document.documentElement, 'requestFullscreen', { configurable: true, value: () => {
-      element = document.documentElement;
-      return Promise.resolve();
-    } });
-    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => element });
-    try {
-      render(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
-      fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
-      act(() => {
-        document.dispatchEvent(new Event('fullscreenchange'));
-      });
       expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
-      element = null;
-      act(() => {
-        document.dispatchEvent(new Event('fullscreenchange'));
-      });
+      fireEvent.click(screen.getByTestId('diagram-fullscreen-done'));
       expect(screen.queryByTestId('diagram-fullscreen')).not.toBeInTheDocument();
+      expect(request).not.toHaveBeenCalled();
+      expect(exit).not.toHaveBeenCalled();
     } finally {
       delete (document.documentElement as unknown as { requestFullscreen?: unknown }).requestFullscreen;
-      delete (document as unknown as { fullscreenElement?: unknown }).fullscreenElement;
+      delete (document as unknown as { exitFullscreen?: unknown }).exitFullscreen;
     }
   });
 });
