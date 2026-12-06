@@ -780,7 +780,8 @@ test('T15 iteration 2 at 360 px: add row, full screen diagram editor (portrait /
   await expect(full).toHaveAttribute('data-orientation', 'landscape');
   await expect(page.getByTestId('diagram-player')).toHaveCount(6);
   const landscapeBoard = (await full.getByTestId('drill-diagram-surface').boundingBox())!;
-  expect(landscapeBoard.height).toBeGreaterThan(300);
+  // Iteration 3 (#22): the pitch bar sits on top of the pitch; the board takes the rest of the height.
+  expect(landscapeBoard.height).toBeGreaterThan(280);
   const tools = (await full.getByTestId('diagram-fullscreen-tools').boundingBox())!;
   expect(tools.x).toBeGreaterThanOrEqual(landscapeBoard.x + landscapeBoard.width - 1);
   await shotR2(page, 'fullscreen-landscape');
@@ -826,4 +827,153 @@ test('T15 iteration 2 at 360 px: add row, full screen diagram editor (portrait /
   await page.goBack();
   await expect(viewer).toBeHidden();
   await expect(page.getByTestId('card-drill-view')).toBeVisible();
+});
+
+/** Screenshots of iteration 3 (#22 / #23) go to SHOTS_DIR when it is set. */
+const shotR3 = async (page: Device['page'], name: string) => {
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/treenit-r3-${name}.png` });
+};
+
+/** The centre of an element on the screen. */
+const centre = async (loc: ReturnType<Device['page']['getByTestId']>) => {
+  const b = (await loc.boundingBox())!;
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+};
+
+/**
+ * Iteration 3 (plan section 13.8): one slim bar on the pitch (#22) - the area
+ * chip and its menu, the "..." menu, full screen; the tip on the pitch that
+ * fades - and the full screen board as large as the screen allows, its display
+ * turned where that is bigger (#23): taps and drags land under the finger on a
+ * turned board, and the stored drawing never changes with the phone.
+ */
+test('T16 iteration 3 at 360 px: the pitch bar and its menus; the full screen board fills the screen (turned where bigger)', async ({ browser }) => {
+  const a = await actor('t16-a', TRAINING);
+  await seedOwnData(a, { teamId: 'tm', teamName: 'P2015', players: ROSTER });
+  const phone = await open(browser, a, 'phone');
+  const page = phone.page;
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  await openTraining(page);
+
+  await page.getByTestId('training-drills-row').click();
+  await page.getByTestId('drill-new-first').click();
+  await page.getByTestId('drill-name').fill('Palkin testi');
+  await page.getByTestId('diagram-quick-rondo4v1').click();
+  await expect(page.getByTestId('diagram-player')).toHaveCount(5);
+  await page.getByTestId('diagram-done').click();
+
+  // --- #22: one bar directly on the pitch: [area] ... [...] [full screen]; no rows for the rest.
+  const bar = page.getByTestId('diagram-bar');
+  const pitch = page.getByTestId('drill-diagram-box');
+  await pitch.scrollIntoViewIfNeeded();
+  const barBox = (await bar.boundingBox())!;
+  const pitchBox = (await pitch.boundingBox())!;
+  expect(Math.abs(barBox.y + barBox.height - pitchBox.y)).toBeLessThan(2);
+  await expect(bar.getByRole('button')).toHaveCount(3);
+  for (const id of ['diagram-snap', 'diagram-multi', 'diagram-clear']) await expect(page.getByTestId(id)).toHaveCount(0);
+  // The tip fades by itself; screen readers keep the words.
+  await expect(page.getByTestId('diagram-tip')).toHaveAttribute('data-visible', 'false', { timeout: 5_000 });
+  await expect(page.getByTestId('drill-diagram-hint')).not.toBeEmpty();
+  await shotR3(page, 'editor-bar');
+
+  // The area menu: pictograms, the current one checked; Escape closes only it.
+  await page.getByTestId('diagram-area-open').click();
+  const areaMenu = page.getByTestId('diagram-area-menu');
+  await expect(areaMenu.getByRole('menuitemradio')).toHaveCount(3);
+  await expect(page.getByTestId('diagram-area-half')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('diagram-area-half')).toBeFocused();
+  await shotR3(page, 'area-menu');
+  await page.keyboard.press('Escape');
+  await expect(areaMenu).toBeHidden();
+  await expect(page.getByTestId('drill-editor')).toBeVisible();
+
+  // The "..." menu: snapping on, then clear and undo.
+  await page.getByTestId('diagram-actions-open').click();
+  await shotR3(page, 'actions-menu');
+  await page.getByTestId('diagram-snap').click();
+  await expect(page.getByTestId('diagram-grid')).toBeVisible();
+  await page.getByTestId('diagram-actions-open').click();
+  await page.getByTestId('diagram-snap').click();
+  await page.getByTestId('diagram-actions-open').click();
+  await page.getByTestId('diagram-clear').click();
+  await expect(page.getByTestId('diagram-player')).toHaveCount(0);
+  await page.getByTestId('diagram-undo').click();
+  await expect(page.getByTestId('diagram-player')).toHaveCount(5);
+
+  // --- #23: full screen portrait, half pitch: turned, about two thirds of the height.
+  await page.getByTestId('diagram-fullscreen-open').click();
+  const full = page.getByTestId('diagram-fullscreen');
+  await expect(full).toHaveAttribute('data-orientation', 'portrait');
+  const box = full.getByTestId('drill-diagram-box');
+  await expect(box).toHaveAttribute('data-turned', 'true');
+  const halfBox = (await box.boundingBox())!;
+  expect(halfBox.height).toBeGreaterThan(740 * 0.55);
+  expect(halfBox.width).toBeGreaterThan(330);
+  const toolsBox = (await full.getByTestId('diagram-fullscreen-tools').boundingBox())!;
+  expect(toolsBox.y).toBeGreaterThanOrEqual(halfBox.y + halfBox.height - 1);
+  await expect(full.getByTestId('diagram-bar').getByRole('button')).toHaveCount(4);
+  // The area's name is whole in the chip (no ellipsis) on a 360 px phone.
+  const chip = full.getByTestId('diagram-area-open');
+  expect(await chip.locator('span.truncate').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // A tap lands under the finger on the turned board.
+  await full.getByTestId('diagram-tool-playerB').click();
+  const tapAt = { x: halfBox.x + halfBox.width * 0.3, y: halfBox.y + halfBox.height * 0.7 };
+  await page.mouse.click(tapAt.x, tapAt.y);
+  await expect(page.getByTestId('diagram-player')).toHaveCount(6);
+  const placed = await centre(page.getByTestId('diagram-player').last());
+  expect(Math.abs(placed.x - tapAt.x)).toBeLessThan(3);
+  expect(Math.abs(placed.y - tapAt.y)).toBeLessThan(3);
+  // A drag carries it under the finger too.
+  await page.mouse.move(placed.x, placed.y);
+  await page.mouse.down();
+  await page.mouse.move(placed.x + 40, placed.y - 30, { steps: 6 });
+  await page.mouse.move(placed.x + 80, placed.y - 60, { steps: 6 });
+  await page.mouse.up();
+  // (The selection panel takes room from the board once the finger lifts; "Done" gives it back.)
+  await page.getByTestId('diagram-done').click();
+  await expect(page.getByTestId('diagram-selection')).toHaveCount(0);
+  const dragged = await centre(page.getByTestId('diagram-player').last());
+  expect(Math.abs(dragged.x - (placed.x + 80))).toBeLessThan(3);
+  expect(Math.abs(dragged.y - (placed.y - 60))).toBeLessThan(3);
+  await shotR3(page, 'fullscreen-portrait-half');
+
+  // The area changes on the full screen (owner asked): a full pitch stands upright and fills the width.
+  await full.getByTestId('diagram-area-open').click();
+  await shotR3(page, 'fullscreen-area-menu');
+  await full.getByTestId('diagram-area-full').click();
+  await expect(box).not.toHaveAttribute('data-turned', 'true');
+  const fullBox = (await box.boundingBox())!;
+  expect(fullBox.width).toBeGreaterThan(330);
+  expect(fullBox.height).toBeGreaterThan(740 * 0.6);
+  await shotR3(page, 'fullscreen-portrait-full');
+
+  // Landscape: the full pitch turns to fill the height; turning the phone never changes the drawing.
+  await page.setViewportSize({ width: 740, height: 360 });
+  await expect(full).toHaveAttribute('data-orientation', 'landscape');
+  await expect(box).toHaveAttribute('data-turned', 'true');
+  const landBox = (await box.boundingBox())!;
+  expect(landBox.height).toBeGreaterThan(280);
+  expect(landBox.width).toBeGreaterThan(landBox.height * 1.4);
+  const side = (await full.getByTestId('diagram-fullscreen-side').boundingBox())!;
+  expect(side.x).toBeGreaterThanOrEqual(landBox.x + landBox.width - 1);
+  await expect(page.getByTestId('diagram-player')).toHaveCount(6);
+  await full.getByTestId('diagram-tool-playerA').click();
+  const tap2 = { x: landBox.x + landBox.width * 0.75, y: landBox.y + landBox.height * 0.4 };
+  await page.mouse.click(tap2.x, tap2.y);
+  await expect(page.getByTestId('diagram-player')).toHaveCount(7);
+  const placed2 = await centre(page.getByTestId('diagram-player').last());
+  expect(Math.abs(placed2.x - tap2.x)).toBeLessThan(3);
+  expect(Math.abs(placed2.y - tap2.y)).toBeLessThan(3);
+  await shotR3(page, 'fullscreen-landscape');
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await full.getByTestId('diagram-fullscreen-done').click();
+  await expect(full).toBeHidden();
+  await page.getByTestId('drill-save').click();
+  await expect(page.getByTestId('drill-editor')).toBeHidden();
+  await expect.poll(async () =>
+    (await sql<{ n: number; area: string }>(
+      `select jsonb_array_length(diagram->'players') as n, diagram->>'area' as area from public.drills where user_id = ${q(a.id)} and name = 'Palkin testi'`))[0] ?? null,
+  { timeout: 90_000 }).toEqual({ n: 7, area: 'full' });
 });

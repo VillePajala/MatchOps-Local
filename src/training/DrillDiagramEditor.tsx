@@ -15,6 +15,8 @@ import {
   HiOutlineSwatch,
   HiOutlineTrash,
   HiCheck,
+  HiChevronDown,
+  HiEllipsisHorizontal,
   HiMinus,
   HiPlus,
   HiXMark,
@@ -52,7 +54,7 @@ import {
   type ZoneTool,
 } from './diagram';
 import { COLOR_HEX, GK_COLOR, ObjectIcon, PlayerShape, teamHex } from './diagramShapes';
-import { FullscreenShell, fitBoard, useElementSize, useLandscape } from './DiagramFullscreen';
+import { FullscreenShell, boxToBoard, fitBoard, turnedBoardStyle, turnedNudge, useElementSize, useLandscape, type BoardFit } from './DiagramFullscreen';
 import { DIAGRAM_COLORS, TRAINING_LIMITS, type DiagramColor, type DrillDiagram, type DrillDiagramArea, type DrillObjectType } from './types';
 
 /**
@@ -79,17 +81,31 @@ import { DIAGRAM_COLORS, TRAINING_LIMITS, type DiagramColor, type DrillDiagram, 
  * the three arrows), the last tool picked from the palette one tap away,
  * the palette ("More") and the ready-made layouts ("Ready-made").
  *
+ * One slim bar sits on the pitch (plan section 13.8 #22), the same in both
+ * modes: the area chip (its menu has small pitch pictograms), "..." (snapping,
+ * select several, team colours, clear) and full screen; on the full screen
+ * Undo comes first and "Done" last. The hint is a tip over the pitch that
+ * fades after TIP_MS or at the first touch; screen readers hear it from a live
+ * region that never fades.
+ *
  * "Full screen" (plan section 13.7 #21) moves the same editor - the same state,
  * nothing copied - into an overlay over the whole screen that follows the
- * phone's orientation: portrait has the pitch across the width and a compact
- * tool row below it, landscape the pitch over the height and the tools at the
- * side. Select, the two teams, Pass and Undo stay in view; the rest is under
- * More / Ready-made. "Done", Escape and the phone's back close it, keeping
- * the drawing (see DiagramFullscreen.tsx).
+ * phone's orientation: portrait has the tool row below the pitch, landscape
+ * the tools at the side. The board takes the largest size between the bar and
+ * the tools, its display turned 90 degrees where that lies its long side along
+ * the screen's (#23, fitBoard / boxToBoard: the stored drawing never changes).
+ * Select, the two teams and Pass stay in view; the rest is under More /
+ * Ready-made. "Done", Escape and the phone's back close it, keeping the
+ * drawing (see DiagramFullscreen.tsx).
  */
 
 /** The areas offered (quarter is kept for stored data but not offered). */
 const AREAS: DrillDiagramArea[] = ['half', 'full', 'grid'];
+
+/** The pitch bar's height with its gap (44 px buttons + 6 px): the full screen board fits under it. */
+const BAR_H = 50;
+/** How long a new tip stays on the pitch (#22) unless the board is touched first. */
+export const TIP_MS = 2000;
 
 /** Minimum tap target radius in pixels (44 px across). */
 const HIT_RADIUS = 22;
@@ -428,8 +444,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const { t } = useTranslation();
   const [state, dispatch] = useReducer(diagramEditorReducer, value, initialEditorState);
   const { diagram, tool, selected, arrowStart, full, past, multi, snap, recent } = state;
-  const [sheet, setSheet] = useState<'palette' | 'formations' | null>(null);
-  const [showColors, setShowColors] = useState(false);
+  const [sheet, setSheet] = useState<'palette' | 'formations' | 'colors' | null>(null);
+  /** The pitch bar's open menu (#22). */
+  const [menu, setMenu] = useState<'area' | 'actions' | null>(null);
+  const areaTriggerRef = useRef<HTMLButtonElement>(null);
+  const actionsTriggerRef = useRef<HTMLButtonElement>(null);
   const [preview, setPreview] = useState<BoardPreview | null>(null);
 
   // Report every change up (an empty board is stored as "no diagram"); not mid-drag.
@@ -469,15 +488,21 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     onFullscreenRef.current = onFullscreenChange;
   });
   const setFullscreen = useCallback((open: boolean) => {
+    setMenu(null);
     setFullscreenState(open);
     onFullscreenRef.current?.(open);
   }, []);
   const closeFullscreen = useCallback(() => setFullscreen(false), [setFullscreen]);
   const landscape = useLandscape();
   const [slotRef, slot] = useElementSize<HTMLDivElement>();
-  const width = fullscreen ? fitBoard(slot, aspect, inlineWidth).width : inlineWidth;
-  const height = Math.round(width / aspect);
+  // #23: the largest board between the bar and the tools, its display turned where that is bigger.
+  const fit: BoardFit = fullscreen
+    ? fitBoard({ w: slot.w, h: Math.max(0, slot.h - BAR_H) }, aspect, inlineWidth, { landscape })
+    : { width: inlineWidth, height: Math.round(inlineWidth / aspect), turned: false, boxW: inlineWidth, boxH: Math.round(inlineWidth / aspect) };
+  const { width, height, turned } = fit;
   const disc = boardDiscRadius(width);
+  // The bar sits on the pitch, as wide as it (never narrower than its buttons need).
+  const barW = Math.max(fit.boxW, Math.min(fullscreen ? slot.w || fit.boxW : containerW || fit.boxW, fullscreen ? 320 : 300));
 
   const only = selected.length === 1 ? selected[0] : null;
   // Handles hide while something is dragged (the finger is on one).
@@ -487,13 +512,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   // ---- pointer handling (tap, drag, handles, drawn arrows / zones, lasso) ----
   const boardRef = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
+  /** The finger in the board's own pixels (a turned display maps back, see boxToBoard). */
   const local = (e: React.PointerEvent): { px: DiagramPoint; at: DiagramPoint; w: number; h: number } => {
     const rect = boardRef.current?.getBoundingClientRect();
-    const w = rect?.width || width;
-    const h = rect?.height || height;
-    const x = e.clientX - (rect?.left ?? 0);
-    const y = e.clientY - (rect?.top ?? 0);
-    return { px: [x, y], at: toDiagramPoint(x, y, w, h), w, h };
+    const p = boxToBoard(e.clientX - (rect?.left ?? 0), e.clientY - (rect?.top ?? 0), rect?.width || fit.boxW, rect?.height || fit.boxH, turned);
+    return { px: [p.x, p.y], at: toDiagramPoint(p.x, p.y, p.w, p.h), w: p.w, h: p.h };
   };
 
   const tapAt = useCallback(
@@ -507,6 +530,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    // The first touch puts the tip away (#22).
+    setTipGone(hint);
     const { px, at, w, h } = local(e);
     let target: Target;
     const handle = hitHandle(handlesFor(diagram, only, w, h, boardDiscRadius(w)), px, HIT_RADIUS);
@@ -600,10 +625,12 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     if (selected.length === 0) return;
     const step = e.shiftKey ? 5 : 1;
     const k = evenK(diagram.area);
-    const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step / k], ArrowDown: [0, step / k] };
+    // Screen directions in even units; a turned display maps them onto the board.
+    const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     if (moves[e.key]) {
       e.preventDefault();
-      dispatch({ type: 'nudge', dx: moves[e.key][0], dy: moves[e.key][1] });
+      const [dx, dy] = turnedNudge(moves[e.key][0], moves[e.key][1], turned);
+      dispatch({ type: 'nudge', dx, dy: dy / k });
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       dispatch({ type: 'deleteSelected' });
@@ -644,6 +671,15 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     hint = t('training.diagram.hintPlace', 'Tap the field to place: {{tool}}', { tool: toolLabel(t, tool) });
   }
 
+  // #22: the hint is a tip on the pitch. Each new hint shows for TIP_MS, or until the board is touched;
+  // screen readers hear every hint from the live region (it never fades).
+  const [tipGone, setTipGone] = useState<string | null>(null);
+  useEffect(() => {
+    const id = window.setTimeout(() => setTipGone(hint), TIP_MS);
+    return () => window.clearTimeout(id);
+  }, [hint]);
+  const tipVisible = tipGone !== hint;
+
   const pickTool = (k: DiagramTool) => {
     dispatch({ type: 'tool', tool: k });
     setSheet(null);
@@ -651,44 +687,56 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const recentTool = TOOLBAR_TOOLS.includes(recent) ? 'marker' : recent;
   const empty = isDiagramEmpty(diagram);
 
-  const boardEl = (
-    <div
-      ref={boardRef}
-      tabIndex={0}
-      onKeyDown={onBoardKey}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerCancel}
-      aria-describedby="drill-diagram-hint"
-      aria-label={t('training.diagram.boardLabel', 'Drill diagram: {{summary}}', { summary })}
-      role="application"
-      style={{ touchAction: 'none', width, height }}
-      className={`flex-shrink-0 select-none rounded-[16px] ${BTN_FOCUS}`}
-      data-testid="drill-diagram-surface"
-    >
-      <DrillDiagramBoard
-        diagram={diagram}
-        width={width}
-        gameType={gameType}
-        selected={selected}
-        arrowStart={arrowStart}
-        handles={handles}
-        preview={preview}
-        grid={snap}
-        ariaLabel={summary}
-      />
+  const pitch = (
+    <div className="relative flex-shrink-0" style={{ width: fit.boxW, height: fit.boxH }} data-testid="drill-diagram-box" data-turned={turned ? 'true' : undefined}>
+      <div
+        ref={boardRef}
+        tabIndex={0}
+        onKeyDown={onBoardKey}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
+        aria-describedby="drill-diagram-hint"
+        aria-label={t('training.diagram.boardLabel', 'Drill diagram: {{summary}}', { summary })}
+        role="application"
+        style={{ touchAction: 'none', width, height, ...(turned ? turnedBoardStyle(height) : {}) }}
+        className={`select-none rounded-[16px] ${BTN_FOCUS}`}
+        data-testid="drill-diagram-surface"
+      >
+        <DrillDiagramBoard
+          diagram={diagram}
+          width={width}
+          gameType={gameType}
+          selected={selected}
+          arrowStart={arrowStart}
+          handles={handles}
+          preview={preview}
+          grid={snap}
+          ariaLabel={summary}
+          turn={turned ? 90 : 0}
+        />
+      </div>
+      <p id="drill-diagram-hint" aria-live="polite" className="sr-only" data-testid="drill-diagram-hint">
+        {hint}
+      </p>
+      <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center px-3" aria-hidden="true">
+        <span
+          className={`max-w-full rounded-full bg-black/65 px-3 py-1 text-center text-[13px] font-semibold leading-snug shadow-lg transition-opacity duration-500 ${
+            full ? 'text-loss' : 'text-white'
+          } ${tipVisible ? 'opacity-100' : 'opacity-0'}`}
+          data-testid="diagram-tip"
+          data-visible={tipVisible ? 'true' : 'false'}
+        >
+          {hint}
+        </span>
+      </div>
     </div>
   );
 
-  const hintEl = (className: string) => (
-    <p id="drill-diagram-hint" aria-live="polite" className={`${className} ${full ? 'text-loss' : 'text-ink-2'}`} data-testid="drill-diagram-hint">
-      {hint}
-    </p>
-  );
-
+  const undoLabel = t('training.diagram.undo', 'Undo');
   const undoButton = (
-    <ToolButton label={t('training.diagram.undo', 'Undo')} onClick={() => dispatch({ type: 'undo' })} disabled={past.length === 0} testId="diagram-undo">
+    <ToolButton label={undoLabel} onClick={() => dispatch({ type: 'undo' })} disabled={past.length === 0} testId="diagram-undo">
       <HiArrowUturnLeft className="h-[22px] w-[22px]" aria-hidden="true" />
     </ToolButton>
   );
@@ -702,33 +750,184 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       <HiOutlineRectangleGroup className="h-[26px] w-[26px]" aria-hidden="true" />
     </ToolButton>
   );
-  const multiButton = (
+
+  // ---- #22: one slim bar on the pitch, the same in both modes ----
+  const areaName = (a: DrillDiagramArea) => t(`training.diagram.areaName.${a}`, AREA_FALLBACK[a]);
+  const areaChoices = diagram.area === 'quarter' ? [...AREAS, 'quarter' as const] : AREAS;
+  const areaChip = (
     <button
       type="button"
-      aria-pressed={multi}
-      onClick={() => {
-        dispatch({ type: 'multi', on: !multi });
-        setSheet(null);
-      }}
-      className={`h-11 flex-1 rounded-full px-4 text-[15px] font-semibold ${BTN_FOCUS} ${multi ? 's1-primary' : 's1-ghost text-ink-2'}`}
-      data-testid="diagram-multi"
+      ref={areaTriggerRef}
+      aria-haspopup="menu"
+      aria-expanded={menu === 'area'}
+      aria-label={t('training.diagram.areaChip', 'Area: {{area}}', { area: areaName(diagram.area) })}
+      onClick={() => setMenu(menu === 'area' ? null : 'area')}
+      className={`flex h-11 min-w-0 flex-shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-surface-2 ${fullscreen ? 'pl-3.5' : 'pl-2'} pr-2.5 text-[14px] font-semibold text-ink ${BTN_FOCUS}`}
+      data-testid="diagram-area-open"
     >
-      {t('training.diagram.multi', 'Select several')}
+      {/* The full screen bar is busier (Undo, Done): the name alone keeps it whole on a 360 px phone. */}
+      {!fullscreen && <AreaPictogram area={diagram.area} className="h-6 w-6 flex-shrink-0" />}
+      <span className="truncate">{areaName(diagram.area)}</span>
+      <HiChevronDown className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
     </button>
   );
-  const clearButton = (
+  const iconButton = (extra: string) => `flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink disabled:opacity-35 ${BTN_FOCUS} ${extra}`;
+  const actionsButton = (
     <button
       type="button"
-      onClick={() => {
-        dispatch({ type: 'clear' });
-        setSheet(null);
-      }}
-      disabled={empty}
-      data-testid="diagram-clear"
-      className={`s1-ghost h-11 flex-1 rounded-full px-4 text-[15px] font-semibold text-ink-2 disabled:opacity-35 ${BTN_FOCUS}`}
+      ref={actionsTriggerRef}
+      aria-haspopup="menu"
+      aria-expanded={menu === 'actions'}
+      aria-label={t('training.diagram.actions', 'More actions')}
+      title={t('training.diagram.actions', 'More actions')}
+      onClick={() => setMenu(menu === 'actions' ? null : 'actions')}
+      className={iconButton('')}
+      data-testid="diagram-actions-open"
     >
-      {t('training.diagram.clear', 'Clear')}
+      <HiEllipsisHorizontal className="h-6 w-6" aria-hidden="true" />
     </button>
+  );
+  const menuItem = `flex min-h-[48px] w-full items-center gap-3 rounded-[12px] px-3 text-left text-[15px] font-semibold text-ink hover:bg-white/[0.06] focus:bg-white/[0.08] focus:outline-none disabled:opacity-35`;
+  const closeMenu = () => setMenu(null);
+  const menus = (
+    <>
+      {menu === 'area' && (
+        <BarMenu label={t('training.diagram.area', 'Area')} onClose={closeMenu} triggerRef={areaTriggerRef} align="start" testId="diagram-area-menu">
+          {areaChoices.map((a) => (
+            <button
+              key={a}
+              type="button"
+              role="menuitemradio"
+              aria-checked={diagram.area === a}
+              onClick={() => {
+                dispatch({ type: 'area', area: a });
+                closeMenu();
+              }}
+              className={`${menuItem} ${diagram.area === a ? 'text-action' : ''}`}
+              data-testid={`diagram-area-${a}`}
+            >
+              <AreaPictogram area={a} className="h-9 w-9 flex-shrink-0" />
+              <span className="flex-1">{areaName(a)}</span>
+              {diagram.area === a && <HiCheck className="h-5 w-5 flex-shrink-0" aria-hidden="true" />}
+            </button>
+          ))}
+        </BarMenu>
+      )}
+      {menu === 'actions' && (
+        <BarMenu label={t('training.diagram.actions', 'More actions')} onClose={closeMenu} triggerRef={actionsTriggerRef} align={fullscreen ? 'start' : 'end'} testId="diagram-actions-menu">
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={snap}
+            onClick={() => {
+              dispatch({ type: 'snap', on: !snap });
+              closeMenu();
+            }}
+            className={menuItem}
+            data-testid="diagram-snap"
+          >
+            <HiOutlineSquares2X2 className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
+            <span className="flex-1">{t('training.diagram.grid', 'Snap to grid')}</span>
+            <MenuSwitch on={snap} />
+          </button>
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={multi}
+            onClick={() => {
+              dispatch({ type: 'multi', on: !multi });
+              closeMenu();
+            }}
+            className={menuItem}
+            data-testid="diagram-multi"
+          >
+            <HiOutlineCursorArrowRays className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
+            <span className="flex-1">{t('training.diagram.multi', 'Select several')}</span>
+            <MenuSwitch on={multi} />
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              closeMenu();
+              setSheet('colors');
+            }}
+            className={menuItem}
+            data-testid="diagram-colors"
+          >
+            <HiOutlineSwatch className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
+            <span className="flex-1">{t('training.diagram.teamColors', 'Team colours')}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={empty}
+            onClick={() => {
+              // Undoable: one undo step brings the drawing back.
+              dispatch({ type: 'clear' });
+              closeMenu();
+            }}
+            className={`${menuItem} text-loss`}
+            data-testid="diagram-clear"
+          >
+            <HiOutlineTrash className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
+            <span className="flex-1">{t('training.diagram.clear', 'Clear')}</span>
+          </button>
+        </BarMenu>
+      )}
+    </>
+  );
+
+  const doneButton = (
+    <button
+      type="button"
+      onClick={closeFullscreen}
+      className={`s1-primary flex h-11 flex-shrink-0 items-center justify-center gap-1 rounded-full px-3.5 text-[15px] font-bold ${BTN_FOCUS}`}
+      data-testid="diagram-fullscreen-done"
+    >
+      <HiCheck className="h-5 w-5" aria-hidden="true" />
+      {t('training.diagram.fullscreenDone', 'Done')}
+    </button>
+  );
+  const bar = (
+    <div className="relative flex flex-shrink-0 items-center gap-1.5 pb-1.5" style={{ width: barW, maxWidth: '100%' }} data-testid="diagram-bar">
+      {fullscreen ? (
+        <>
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'undo' })}
+            disabled={past.length === 0}
+            aria-label={undoLabel}
+            title={undoLabel}
+            className={iconButton('')}
+            data-testid="diagram-undo"
+          >
+            <HiArrowUturnLeft className="h-5 w-5" aria-hidden="true" />
+          </button>
+          {areaChip}
+          {actionsButton}
+          <span className="flex-1" />
+          {doneButton}
+        </>
+      ) : (
+        <>
+          {areaChip}
+          <span className="flex-1" />
+          {actionsButton}
+          <button
+            type="button"
+            onClick={() => setFullscreen(true)}
+            aria-label={t('training.diagram.fullscreen', 'Full screen')}
+            title={t('training.diagram.fullscreen', 'Full screen')}
+            className={iconButton('')}
+            data-testid="diagram-fullscreen-open"
+          >
+            <HiOutlineArrowsPointingOut className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </>
+      )}
+      {menus}
+    </div>
   );
 
   const sheets = (
@@ -750,13 +949,29 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                 </div>
               </section>
             ))}
-            {/* Full screen: the actions the short tool row leaves out. */}
-            {fullscreen && (
-              <div className="flex gap-2">
-                {multiButton}
-                {clearButton}
+          </div>
+        </Sheet>
+      )}
+
+      {sheet === 'colors' && (
+        <Sheet title={t('training.diagram.teamColors', 'Team colours')} onClose={() => setSheet(null)} testId="diagram-team-colors">
+          <div className="flex flex-col gap-3">
+            {(['A', 'B'] as const).map((side) => (
+              <div key={side} className="flex flex-col gap-1">
+                <span className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">{toolLabel(t, side === 'A' ? 'playerA' : 'playerB')}</span>
+                <ColorSwatches
+                  t={t}
+                  value={diagram.teams?.[side] ?? (side === 'A' ? 'yellow' : 'blue')}
+                  onPick={(color) => dispatch({ type: 'teamColor', side, color })}
+                  label={toolLabel(t, side === 'A' ? 'playerA' : 'playerB')}
+                  testId={`diagram-team-${side}`}
+                />
               </div>
-            )}
+            ))}
+            <p className="flex items-center gap-2 text-[13px] text-ink-3">
+              <span className="inline-block h-3.5 w-3.5 rounded-full" style={{ background: GK_COLOR }} aria-hidden="true" />
+              {t('training.diagram.gkColorNote', 'Goalkeepers have their own colour, ringed in the team colour.')}
+            </p>
           </div>
         </Sheet>
       )}
@@ -797,19 +1012,19 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     </>
   );
 
+  /** The bar and the pitch as one piece, centred in the space it has. */
+  const pitchColumn = (
+    <div className="flex min-w-0 flex-col items-center">
+      {bar}
+      {pitch}
+    </div>
+  );
+
   if (fullscreen) {
-    const doneButton = (
-      <button
-        type="button"
-        onClick={closeFullscreen}
-        className={`s1-primary flex h-11 flex-shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-[15px] font-bold ${BTN_FOCUS}`}
-        data-testid="diagram-fullscreen-done"
-      >
-        <HiCheck className="h-5 w-5" aria-hidden="true" />
-        {t('training.diagram.fullscreenDone', 'Done')}
-      </button>
-    );
-    // Portrait has Undo next to "Done" so six tools share the row (a 360 px phone keeps whole words).
+    // The selection panel waits for the finger to lift: in portrait it takes room from the board,
+    // and the board must not change size under a drag.
+    const showPanel = selected.length > 0 && !dragging;
+    // Undo lives in the bar (top-left), so the tool row has room for the six most used.
     const fsTools = (
       <>
         {FULLSCREEN_TOOLS.map((k) => (
@@ -824,23 +1039,9 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             <ToolIcon tool={k} diagram={diagram} />
           </ToolButton>
         ))}
-        {landscape && undoButton}
         {moreButton}
         {formationsButton}
       </>
-    );
-    const undoIcon = (
-      <button
-        type="button"
-        onClick={() => dispatch({ type: 'undo' })}
-        disabled={past.length === 0}
-        aria-label={t('training.diagram.undo', 'Undo')}
-        title={t('training.diagram.undo', 'Undo')}
-        className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink disabled:opacity-35 ${BTN_FOCUS}`}
-        data-testid="diagram-undo"
-      >
-        <HiArrowUturnLeft className="h-5 w-5" aria-hidden="true" />
-      </button>
     );
     return (
       <div data-testid="drill-diagram-editor" data-fullscreen="true">
@@ -850,35 +1051,23 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         <FullscreenShell
           label={t('training.diagram.fullscreenTitle', 'Drill picture, full screen')}
           onClose={closeFullscreen}
-          escape={sheet === null}
+          escape={sheet === null && menu === null}
           landscape={landscape}
           testId="diagram-fullscreen"
         >
+          <div ref={slotRef} className="flex min-h-0 min-w-0 flex-1 items-center justify-center" data-testid="diagram-fullscreen-slot">
+            {pitchColumn}
+          </div>
           {landscape ? (
-            <>
-              <div ref={slotRef} className="flex min-h-0 min-w-0 flex-1 items-center justify-center">
-                {boardEl}
+            <div className="flex w-[196px] flex-shrink-0 flex-col gap-2 overflow-y-auto pl-2" data-testid="diagram-fullscreen-side">
+              {showPanel && <SelectionPanel t={t} state={state} dispatch={dispatch} />}
+              <div role="toolbar" aria-label={t('training.diagram.tools', 'Tools')} className="grid grid-cols-2 gap-1.5" data-testid="diagram-fullscreen-tools">
+                {fsTools}
               </div>
-              <div className="flex w-[196px] flex-shrink-0 flex-col gap-2 overflow-y-auto pl-2" data-testid="diagram-fullscreen-tools">
-                {doneButton}
-                {hintEl('text-[13px] leading-snug')}
-                {selected.length > 0 && <SelectionPanel t={t} state={state} dispatch={dispatch} />}
-                <div role="toolbar" aria-label={t('training.diagram.tools', 'Tools')} className="grid grid-cols-2 gap-1.5">
-                  {fsTools}
-                </div>
-              </div>
-            </>
+            </div>
           ) : (
             <>
-              <div className="flex flex-shrink-0 items-center gap-2 pb-1.5">
-                {hintEl('min-w-0 flex-1 text-[13px] leading-snug')}
-                {undoIcon}
-                {doneButton}
-              </div>
-              <div ref={slotRef} className="flex min-h-0 min-w-0 flex-1 items-center justify-center">
-                {boardEl}
-              </div>
-              {selected.length > 0 && (
+              {showPanel && (
                 <div className="max-h-[38%] flex-shrink-0 overflow-y-auto pt-1.5">
                   <SelectionPanel t={t} state={state} dispatch={dispatch} />
                 </div>
@@ -896,73 +1085,6 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
 
   return (
     <div className="flex flex-col gap-3" data-testid="drill-diagram-editor">
-      {/* Area + grid + team colours */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label={t('training.diagram.area', 'Area')} className="flex gap-1 rounded-full bg-surface p-1">
-          {AREAS.map((a) => {
-            const on = diagram.area === a;
-            return (
-              <button
-                key={a}
-                type="button"
-                aria-pressed={on}
-                onClick={() => dispatch({ type: 'area', area: a })}
-                className={`h-10 rounded-full px-3 text-[14px] font-semibold ${BTN_FOCUS} ${on ? 's1-seg-on text-ink' : 'text-ink-3 hover:text-ink-2'}`}
-              >
-                {t(`training.diagram.areaName.${a}`, AREA_FALLBACK[a])}
-              </button>
-            );
-          })}
-        </div>
-        <div className="ml-auto flex gap-1.5">
-          <button
-            type="button"
-            aria-pressed={snap}
-            aria-label={t('training.diagram.grid', 'Snap to grid')}
-            title={t('training.diagram.grid', 'Snap to grid')}
-            onClick={() => dispatch({ type: 'snap', on: !snap })}
-            className={`flex h-11 w-11 items-center justify-center rounded-full ${BTN_FOCUS} ${snap ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2'}`}
-            data-testid="diagram-snap"
-          >
-            <HiOutlineSquares2X2 className="h-5 w-5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            aria-expanded={showColors}
-            aria-label={t('training.diagram.teamColors', 'Team colours')}
-            title={t('training.diagram.teamColors', 'Team colours')}
-            onClick={() => setShowColors((v) => !v)}
-            className={`flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink-2 ${BTN_FOCUS}`}
-            data-testid="diagram-colors"
-          >
-            <HiOutlineSwatch className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      {showColors && (
-        <div className="flex flex-col gap-2 rounded-[14px] bg-surface p-3" data-testid="diagram-team-colors">
-          {(['A', 'B'] as const).map((side) => (
-            <div key={side} className="flex flex-col gap-1">
-              <span className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">
-                {toolLabel(t, side === 'A' ? 'playerA' : 'playerB')}
-              </span>
-              <ColorSwatches
-                t={t}
-                value={diagram.teams?.[side] ?? (side === 'A' ? 'yellow' : 'blue')}
-                onPick={(color) => dispatch({ type: 'teamColor', side, color })}
-                label={toolLabel(t, side === 'A' ? 'playerA' : 'playerB')}
-                testId={`diagram-team-${side}`}
-              />
-            </div>
-          ))}
-          <p className="flex items-center gap-2 text-[13px] text-ink-3">
-            <span className="inline-block h-3.5 w-3.5 rounded-full" style={{ background: GK_COLOR }} aria-hidden="true" />
-            {t('training.diagram.gkColorNote', 'Goalkeepers have their own colour, ringed in the team colour.')}
-          </p>
-        </div>
-      )}
-
       {/* #11: every harjoite aims for a picture - the empty board offers ready-made layouts. */}
       {empty && (
         <div className="flex flex-col gap-2 rounded-[14px] border border-action/30 bg-action/[0.07] p-3" data-testid="diagram-empty-cta">
@@ -986,27 +1108,14 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         </div>
       )}
 
-      {/* Board */}
+      {/* The bar on the pitch, then the pitch (#22). */}
       <div ref={wrapRef} className="flex w-full justify-center">
-        {boardEl}
+        {pitchColumn}
       </div>
-
-      {hintEl('min-h-[20px] text-center text-[14px]')}
-
-      {/* #21: the same editor over the whole screen, following the phone's orientation. */}
-      <button
-        type="button"
-        onClick={() => setFullscreen(true)}
-        className={`s1-ghost mx-auto flex h-11 items-center gap-2 rounded-full px-4 text-[15px] font-semibold text-ink ${BTN_FOCUS}`}
-        data-testid="diagram-fullscreen-open"
-      >
-        <HiOutlineArrowsPointingOut className="h-5 w-5" aria-hidden="true" />
-        {t('training.diagram.fullscreen', 'Full screen')}
-      </button>
 
       {selected.length > 0 && <SelectionPanel t={t} state={state} dispatch={dispatch} />}
 
-      {/* Tools: the most used ones, the last one from the palette, the palette and the layouts. */}
+      {/* Tools: the most used ones, the last one from the palette, the palette, the layouts and Undo. */}
       <div role="toolbar" aria-label={t('training.diagram.tools', 'Tools')} className="grid grid-cols-5 gap-1.5">
         {(['select', 'playerA', 'playerB'] as const).map((k) => (
           <ToolButton key={k} label={toolLabel(t, k)} on={tool === k} onClick={() => dispatch({ type: 'tool', tool: k })} testId={`diagram-tool-${k}`}>
@@ -1032,16 +1141,133 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         {undoButton}
       </div>
 
-      <div className="flex gap-2">
-        {multiButton}
-        {clearButton}
-      </div>
-
       {sheets}
     </div>
   );
 }
 
+/** A small on / off pill inside a menu row (the row itself is the checkbox). */
+function MenuSwitch({ on }: { on: boolean }) {
+  return (
+    <span className={`relative h-6 w-10 flex-shrink-0 rounded-full transition-colors ${on ? 'bg-action' : 'bg-white/15'}`} aria-hidden="true">
+      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${on ? 'left-[18px]' : 'left-0.5'}`} />
+    </span>
+  );
+}
+
+/**
+ * A small picture of an area for the area chip and its menu (the pitch's
+ * lines in miniature, in the board's proportions).
+ */
+export function AreaPictogram({ area, className }: { area: DrillDiagramArea; className?: string }) {
+  const grass = '#2f7d3b';
+  const line = { fill: 'none', stroke: '#fff', strokeWidth: 1.2, strokeOpacity: 0.9 } as const;
+  const edge = { stroke: '#fff', strokeWidth: 1.2, strokeOpacity: 0.9 } as const;
+  switch (area) {
+    case 'full':
+      return (
+        <svg viewBox="0 0 32 32" className={className} aria-hidden="true" data-pictogram="full">
+          <rect x={9.2} y={2} width={13.6} height={28} rx={1.5} fill={grass} {...edge} />
+          <path d="M9.2 16 H22.8" {...line} />
+          <circle cx={16} cy={16} r={2.6} {...line} />
+          <path d="M12.5 2 V6 H19.5 V2 M12.5 30 V26 H19.5 V30" {...line} />
+        </svg>
+      );
+    case 'half':
+      return (
+        <svg viewBox="0 0 32 32" className={className} aria-hidden="true" data-pictogram="half">
+          <rect x={2} y={6} width={28} height={21.6} rx={1.5} fill={grass} {...edge} />
+          <path d="M9 6 V12.5 H23 V6" {...line} />
+          <path d="M12 27.6 A4 4 0 0 1 20 27.6" {...line} />
+        </svg>
+      );
+    case 'quarter':
+      return (
+        <svg viewBox="0 0 32 32" className={className} aria-hidden="true" data-pictogram="quarter">
+          <rect x={4} y={4} width={24} height={24} rx={1.5} fill={grass} {...edge} />
+          <path d="M14 4 V12 H28" {...line} />
+        </svg>
+      );
+    case 'grid':
+      return (
+        <svg viewBox="0 0 32 32" className={className} aria-hidden="true" data-pictogram="grid">
+          <rect x={4} y={4} width={24} height={24} rx={1.5} fill={grass} {...edge} />
+          <path d="M12 4 V28 M20 4 V28 M4 12 H28 M4 20 H28" {...line} strokeOpacity={0.45} />
+        </svg>
+      );
+  }
+}
+
+/**
+ * A menu dropping from the pitch bar (#22): the area choices, the "..."
+ * actions. Touch-friendly rows (48 px); the keyboard moves with the arrow
+ * keys, Home / End; Escape closes it and puts focus back on its button
+ * (without reaching the drill editor or the full screen underneath); Tab or a
+ * tap outside closes it; the phone's back closes only it.
+ */
+function BarMenu({
+  label,
+  onClose,
+  triggerRef,
+  align,
+  testId,
+  children,
+}: {
+  label: string;
+  onClose: () => void;
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
+  align: 'start' | 'end';
+  testId: string;
+  children: React.ReactNode;
+}) {
+  const { t } = useTranslation();
+  const ref = useRef<HTMLDivElement>(null);
+  useModalHardwareBack(true, () => {
+    onClose();
+    return false;
+  });
+  const items = () => Array.from(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])') ?? []);
+  useEffect(() => {
+    const list = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])') ?? []);
+    (list.find((el) => el.getAttribute('role') === 'menuitemradio' && el.getAttribute('aria-checked') === 'true') ?? list[0])?.focus();
+  }, []);
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const list = items();
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    const go = (i: number) => {
+      e.preventDefault();
+      list[(i + list.length) % list.length]?.focus();
+    };
+    if (e.key === 'ArrowDown') go(at + 1);
+    else if (e.key === 'ArrowUp') go(at - 1);
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(list.length - 1);
+    else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      e.nativeEvent.stopImmediatePropagation?.();
+      onClose();
+      triggerRef.current?.focus();
+    } else if (e.key === 'Tab') onClose();
+  };
+  return (
+    <>
+      <button type="button" aria-label={t('common.close', 'Close')} tabIndex={-1} className="fixed inset-0 z-[84] cursor-default" onClick={onClose} data-testid={`${testId}-backdrop`} />
+      <div
+        ref={ref}
+        role="menu"
+        aria-label={label}
+        onKeyDown={onKeyDown}
+        className={`s1-canvas absolute top-full z-[85] mt-0.5 flex w-[248px] max-w-[calc(100vw-16px)] flex-col gap-0.5 rounded-[16px] border border-white/10 p-1.5 shadow-2xl ${
+          align === 'end' ? 'right-0' : 'left-0'
+        }`}
+        data-testid={testId}
+      >
+        {children}
+      </div>
+    </>
+  );
+}
 
 /** What can be done to the selection: delete, duplicate, turn, align, numbers, colours, words. */
 function SelectionPanel({

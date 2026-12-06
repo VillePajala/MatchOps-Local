@@ -4585,6 +4585,8 @@
     },
     "diagram": {
       "area": "Alue",
+      "areaChip": "Alue: {{area}}",
+      "actions": "Lisää toimintoja",
       "areaName": {
         "full": "Koko kenttä",
         "half": "Puolikas",

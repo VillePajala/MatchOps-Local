@@ -81,6 +81,11 @@ before the flag goes to anyone but the owner.
 hidden for now** (#20 revises #7 / #10 / #12 / #13: code and data kept behind
 `TRAINING_GROUPS_ENABLED`) and the diagram editor and the picture open on the full screen in either
 orientation. No migration.
+**Iteration 3 (owner observations 2026-12-06, section 13.8, #22-#23):** the picture's settings move
+into one slim bar on the pitch (area chip, "...", full screen), the same bar on the full screen
+([Undo] [area] [...] [Valmis]); the hint becomes a fading tip on the pitch; on the full screen the
+board takes the largest size the screen allows, its display turned 90 degrees where the area's long
+side then lies along the screen's. No migration.
 **Decision (owner, 2026-12-03):** the training planner is **part of MatchOps** - one app for the
 coach's whole week - not a separate "MatchOps Practice" app. One install, one account, one data core
 (teams, players, personnel, seasons, games).
@@ -813,3 +818,51 @@ from the UI for now.
   360 x 740 and 740 x 360 with the back closing only it, the viewer, an old groups part on the card).
 - **Open:** the shared files still show who leads where for an old groups part (only the expected
   count is left out); owner decision whether to hide that too while the groups are off.
+
+### 13.8 Iteration 3 - #22-#23 (owner observations 2026-12-06, branch `feat/treenit-iteration3`, behind `training`, no migration)
+
+The owner used the Iteration 2 build and gave two observations about the diagram editor.
+
+| # | Observation | Decision |
+|---|---|---|
+| 22 | The pitch settings are scattered: the area selector (Koko kenttä / Puolikas / Ruutu) as its own row above, another row for the grid / snap, "Valitse useita" and "Tyhjennä", and "Koko näyttö" at the bottom. | **One slim bar attached right above the pitch, the same in both modes.** Normal: `[ <area> v ]  ...  [ ... ] [ full screen ]`. Full screen: `[ Undo ] [ <area> v ] [ ... ]  ...  [ Valmis ]`. The area chip opens the area choices with small pitch pictograms (a menu under the chip: 48 px rows, arrow keys / Home / End, Escape back to the chip); the area also changes on the full screen. "..." holds snapping on / off, "Valitse useita", "Joukkueiden värit" and "Tyhjennä" (still one undo step). Undo stays one tap away: in the tool grid in the normal mode, top-left on the full screen. The long hint row goes: the hint is a short tip over the top of the pitch that fades after about 2 s or at the first touch of the board (a new hint shows again); screen readers hear every hint from a live region that never fades. |
+| 23 | On the full screen the pitch does not fill the space: in portrait 360 x 740 the half pitch used about a third of the height. | **The largest board between the bar and the tool row**, in both orientations, inside the safe areas. Where the area's long side runs across the screen's long side - a half pitch (wider than long) on a portrait phone, a full pitch (longer than wide) on a landscape one - the board's **display** turns 90 degrees clockwise (the goal end to the right). The stored coordinates never change; turning the phone never changes the drawing. A square board (Ruutu) never turns. |
+
+**Built:**
+
+- **#22** `DrillDiagramEditor`: the bar (`diagram-bar`) sits directly on the pitch and is at least
+  as wide as the board (wider when the board is narrow, so its buttons fit). The area menu offers
+  half / full / grid; a stored `quarter` diagram (never offered since PR 3, it draws as plain
+  grass) shows as "Neljännes" in the chip and stays in the menu while it is the current area.
+  The menus close on a tap outside, Tab, Escape (which never reaches the drill editor or the full
+  screen underneath) and the phone's back (one `useModalHardwareBack` entry: back closes only the
+  menu). The team colours moved from their own button into "..." (a sheet, as the palette); the
+  full screen palette no longer carries "Valitse useita" / "Tyhjennä". The tip (`diagram-tip`,
+  `TIP_MS` = 2000) is drawn over the board and ignores the pointer.
+- **#23** `DiagramFullscreen.tsx`: `fitBoard(slot, aspect, fallback, { landscape })` returns the
+  board's own size and whether its display is turned; the turn follows the orientation only (never
+  the slot's momentary size), so the selection panel opening cannot flip the picture. The board is
+  drawn at its own size and turned with CSS (`translate(H) rotate(90deg)`); `boxToBoard` maps a
+  point on the screen box back to the board (bx = y, by = H - x), so taps, drags, the handles
+  (turn, bend, ends, resize), drawn arrows, zones and the lasso land under the finger, and
+  `turnedNudge` makes the arrow keys move what the user sees. Player numbers, order badges and
+  coach name tags turn back upright; free texts keep their own stored turn (and hit area) and turn
+  with the drawing. The read-only full screen picture (Practice Card) sizes and turns the same way.
+  On the full screen the selection panel waits until the finger lifts (in portrait it takes room
+  from the board, which must not change size under a drag). 360 x 740 portrait, half pitch:
+  348 x 473 (was 348 x 256).
+- **Tests:** pure - `fitBoard` for portrait / landscape and half / full / grid (turn or not, the
+  fit inside the slot), `boxToBoard` (corners and the inverse of the CSS turn), `turnedNudge`. UI -
+  the bar in both modes (buttons in order, on the pitch, no separate rows), the area menu
+  (pictograms, checked, keyboard, Escape not reaching the drill editor, a tap outside), a stored
+  quarter, the area changed on the full screen and undone from its bar, "..." (snap on / off,
+  select several, team colours, clear and undo, clear disabled on an empty board), Escape and the
+  phone's back closing only a menu on the full screen, the tip (fades at 2 s, at the first touch,
+  back for a new hint, the live region kept), a turned half pitch in portrait (taps, a drag and the
+  arrow keys onto the stored coordinates; numbers upright), a full pitch upright in portrait and
+  turned in landscape with the drawing unchanged. Staging scenario T16 (screenshots `treenit-r3-*`:
+  the bar at 360 px, the area menu, the "..." menu, the full screen portrait with a half and a full
+  pitch, landscape; taps and a drag land under the finger on a turned board; the drill saved with
+  its area); T15's landscape height check follows the bar.
+- **Open:** "Neljännes" is not offered (it would need its own pitch markings); the owner's list
+  named it - offer it only if wanted, with a quarter-pitch drawing.

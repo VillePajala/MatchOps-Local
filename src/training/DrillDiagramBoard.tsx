@@ -70,6 +70,13 @@ interface DrillDiagramBoardProps {
   grid?: boolean;
   /** Accessible description of the board (the editor passes the item counts). */
   ariaLabel?: string;
+  /**
+   * The display is turned this much clockwise (the full screen, section 13.8
+   * #23). Player numbers, order badges and coach name tags turn back so they
+   * stay upright; everything else (free texts included, they keep their own
+   * stored turn and hit area) turns with the drawing. Nothing stored changes.
+   */
+  turn?: 0 | 90;
 }
 
 /** The board's height for a width: the area's aspect (a half pitch is wider than long). */
@@ -135,6 +142,7 @@ function DrillDiagramBoard({
   preview = null,
   grid = false,
   ariaLabel,
+  turn = 0,
 }: DrillDiagramBoardProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const netId = `dg-net-${uid}`;
@@ -151,6 +159,8 @@ function DrillDiagramBoard({
   const fontPx = textFontPx(W);
   const font = (size: number, weight = 700) => `${weight} ${size.toFixed(1)}px var(--font-barlow-condensed), 'Barlow Condensed', 'Arial Narrow', sans-serif`;
   const texts = diagram.texts ?? [];
+  /** Turns a label back upright on a turned display. */
+  const upright = turn ? `rotate(${-turn})` : undefined;
 
   const ring = (key: string, radius = r) => (
     <circle
@@ -249,7 +259,7 @@ function DrillDiagramBoard({
     return (
       <g key={`n${i}`} transform={`translate(${g.mid[0].toFixed(1)} ${g.mid[1].toFixed(1)})`} data-testid="diagram-arrow-number" data-arrow-index={i}>
         <circle r={badge} fill={NAVY} stroke="#fff" strokeWidth={still ? 1 : 1.5} />
-        <text textAnchor="middle" dominantBaseline="central" y={0.5} fill="#fff" style={{ font: font(badge * 1.25) }}>
+        <text textAnchor="middle" dominantBaseline="central" y={0.5} fill="#fff" transform={upright} style={{ font: font(badge * 1.25) }}>
           {a.n}
         </text>
       </g>
@@ -362,7 +372,7 @@ function DrillDiagramBoard({
               {sel && objectSelection(o.type)}
               <ObjectShape type={o.type} r={r} color={o.color} still={still} netId={netId} />
               {o.type === 'coach' && o.label && showLabels && (
-                <g transform={o.rot ? `rotate(${-o.rot})` : undefined}>
+                <g transform={o.rot || turn ? `rotate(${-(o.rot ?? 0) - turn})` : undefined}>
                   <text
                     textAnchor="middle"
                     y={r * 1.75}
@@ -394,6 +404,7 @@ function DrillDiagramBoard({
                   textAnchor="middle"
                   dominantBaseline="central"
                   y={0.5}
+                  transform={upright}
                   fill={p.gk ? NAVY : labelInk(fill)}
                   style={{ font: font(r * (p.label.length > 2 ? 0.75 : 0.9)) }}
                   data-testid="diagram-player-label"
