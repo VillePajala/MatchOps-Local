@@ -1075,7 +1075,9 @@ export type DiagramEditorAction =
 export const initialEditorState = (diagram: DrillDiagram | null | undefined): DiagramEditorState => ({
   diagram: diagram ?? emptyDiagram(),
   past: [],
-  tool: 'playerA',
+  // An empty picture starts ready to place players; one with content starts on
+  // select, so a first tap does not add a stray player (design review G1).
+  tool: diagram && !isDiagramEmpty(diagram) ? 'select' : 'playerA',
   selected: [],
   arrowStart: null,
   full: false,

@@ -4,6 +4,7 @@ import { buildShareModel, paragraphsOf, type ShareInput } from '../shareModel';
 import { buildPdf, pdfTextString } from '../sharePdf';
 import { fileStem } from '../sharePractice';
 import type { GroupsBlock, TrainingSession } from '../types';
+import { paginateAtoms, type LayoutAtom } from '../shareRender';
 
 /** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
 const mockGroups = { on: true };
@@ -278,5 +279,57 @@ describe('fileStem', () => {
     expect(fileStem('Harjoitus', '2026-12-08')).toBe('harjoitus-2026-12-08');
     expect(fileStem('Träning / plan', '2026-12-08')).toBe('traning-plan-2026-12-08');
     expect(fileStem('', '2026-12-08')).toBe('practice-2026-12-08');
+  });
+});
+
+/**
+ * Design review S1: the PDF and the images never break inside a harjoite
+ * that fits in a column - its picture, instructions and points stay together.
+ */
+describe('paginateAtoms', () => {
+  const layout = { cols: 2, colTop: (page: number) => (page === 0 ? 200 : 100), bottom: 1000 };
+  const drillAtoms = (group: number, heights: number[]): LayoutAtom[] => [
+    ...heights.map((h, i) => ({ h, group, keepWithNext: i === 0 })),
+    { h: 20, group, spacer: true },
+  ];
+  const where = (placements: ReturnType<typeof paginateAtoms>['placements'], index: number) =>
+    placements.find((p) => p.index === index);
+
+  /** @critical */
+  it('moves a whole drill to the next column when it does not fit where it would start', () => {
+    // Drill 1 fills most of the first column (200 -> 820); drill 2 (300 high) would cross the bottom.
+    const atoms = [...drillAtoms(1, [60, 400, 160]), ...drillAtoms(2, [60, 160, 80])];
+    const { placements, pages } = paginateAtoms(atoms, layout);
+    const second = [4, 5, 6].map((i) => where(placements, i)!);
+    expect(second.every((p) => p.page === 0 && p.col === 1)).toBe(true);
+    expect(second[0].y).toBe(200);
+    expect(pages).toBe(1);
+  });
+
+  it('a drill that fits goes on in the same column, and a drill taller than a column still breaks', () => {
+    const atoms = [...drillAtoms(1, [60, 100]), ...drillAtoms(2, [60, 500, 500])];
+    const { placements } = paginateAtoms(atoms, layout);
+    // Drill 2 starts right under drill 1 (it could not fit whole in any column).
+    expect(where(placements, 3)).toMatchObject({ page: 0, col: 0, y: 380 });
+    const cols = [3, 4, 5].map((i) => where(placements, i)!.col);
+    expect(new Set(cols).size).toBeGreaterThan(1);
+  });
+
+  it('crosses to the next page from the last column, and drops space at the top of a column', () => {
+    const one = { cols: 1, colTop: () => 100, bottom: 1000 };
+    const atoms = [...drillAtoms(1, [60, 830]), ...drillAtoms(2, [60, 300])];
+    const { placements, pages, pageBottoms } = paginateAtoms(atoms, one);
+    expect(where(placements, 3)).toMatchObject({ page: 1, col: 0, y: 100 });
+    // Drill 1's trailing spacer did not fit at the bottom: not placed.
+    expect(where(placements, 2)).toBeUndefined();
+    expect(pages).toBe(2);
+    expect(pageBottoms[1]).toBe(100 + 60 + 300 + 20);
+  });
+
+  it('keeps a heading with what follows it (keepWithNext) outside drills too', () => {
+    const atoms: LayoutAtom[] = [{ h: 800 }, { h: 40, keepWithNext: true }, { h: 100 }];
+    const { placements } = paginateAtoms(atoms, { cols: 1, colTop: () => 100, bottom: 1000 });
+    expect(where(placements, 1)).toMatchObject({ page: 1, y: 100 });
+    expect(where(placements, 2)).toMatchObject({ page: 1, y: 140 });
   });
 });

@@ -393,6 +393,8 @@ const StartScreen: React.FC<StartScreenProps> = ({
         : 'game';
   const { user, mode } = useAuth();
   const isBasic = appLayout === 'basic';
+  /** The full layout with the Treenit tab: five tabs share the bar. */
+  const fiveTabs = !isBasic && trainingOn;
   const layoutKnown = appLayout !== 'loading';
   // The app language (shared with every other language control; hydration-safe).
   const [language, changeLanguage] = useAppLanguage();
@@ -1135,9 +1137,9 @@ const StartScreen: React.FC<StartScreenProps> = ({
           front page; the other tabs switch the panel above. The full layout
           only - the basic layout has no tabs. === */}
       {layoutKnown && (!isBasic || basicClubTabs) && (
-      <div className="s1-tabbar relative z-10 flex-shrink-0 px-2 pt-0.5 pb-[max(6px,env(safe-area-inset-bottom))]">
+      <div className={`s1-tabbar relative z-10 flex-shrink-0 ${fiveTabs ? 'px-1 min-[360px]:px-2' : 'px-2'} pt-0.5 pb-[max(6px,env(safe-area-inset-bottom))]`}>
         <div
-          className={`mx-auto grid max-w-md ${isBasic ? 'grid-cols-2' : trainingOn ? 'grid-cols-5' : 'grid-cols-4'}`}
+          className={`mx-auto grid max-w-md ${isBasic ? 'grid-cols-2' : fiveTabs ? 'grid-cols-5' : 'grid-cols-4'}`}
           role="tablist"
           aria-label={t('startScreen.homeTabs', 'Home sections')}
         >
@@ -1151,7 +1153,11 @@ const StartScreen: React.FC<StartScreenProps> = ({
                 aria-selected={on}
                 data-testid={testId}
                 onClick={() => { setSlideDir(null); setActiveTab(id); }}
-                className={`relative flex min-h-[46px] items-center justify-center rounded-xl px-1 text-[13px] font-semibold tracking-[0.01em] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action ${
+                // Five tabs on a phone under 360 px: no side padding and a smaller label,
+                // so "Kilpailut" and "Tilastot" stay whole on a 320 px phone (Treenit review H4).
+                className={`relative flex min-h-[46px] items-center justify-center rounded-xl font-semibold transition-colors ${
+                  fiveTabs ? 'px-0 text-[11.5px] min-[360px]:px-1 min-[360px]:text-[13px] min-[360px]:tracking-[0.01em]' : 'px-1 text-[13px] tracking-[0.01em]'
+                } focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action ${
                   on ? 'text-action' : 'text-ink-2 opacity-60 hover:opacity-100'
                 }`}
               >
@@ -1166,7 +1172,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
                     className="pointer-events-none absolute inset-x-0 -top-0.5 h-[3px] rounded-b-[3px] bg-action"
                   />
                 )}
-                <span className="max-w-full truncate px-0.5">{label}</span>
+                <span className={`max-w-full truncate ${fiveTabs ? 'min-[360px]:px-0.5' : 'px-0.5'}`}>{label}</span>
               </button>
             );
           })}

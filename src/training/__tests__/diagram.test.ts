@@ -246,10 +246,27 @@ describe('diagramEditorReducer (select-and-place)', () => {
       ...emptyDiagram(),
       players: Array.from({ length: TRAINING_LIMITS.DIAGRAM_ITEMS_MAX }, (_, i) => ({ id: `p${i}`, x: 1, y: 1, side: 'A' as const })),
     };
-    const s = tap(initialEditorState(full), 30, 30);
+    // A picture with content opens on select (G1): pick the player tool first.
+    const s = tap(diagramEditorReducer(initialEditorState(full), { type: 'tool', tool: 'playerA' }), 30, 30);
     expect(s.full).toBe(true);
     expect(s.diagram).toBe(full);
     expect(diagramEditorReducer(s, { type: 'tool', tool: 'cone' }).full).toBe(false);
+  });
+
+  /**
+   * Design review G1: opening a picture that already has content starts on
+   * select, so the first tap selects instead of adding a stray player; an
+   * empty picture still starts ready to place players.
+   * @critical
+   */
+  it('starts on select for a picture with content and on the player tool for an empty one', () => {
+    const drawn: DrillDiagram = { ...emptyDiagram(), players: [{ id: 'p1', x: 50, y: 50, side: 'A' }] };
+    expect(initialEditorState(drawn).tool).toBe('select');
+    expect(initialEditorState(null).tool).toBe('playerA');
+    expect(initialEditorState(emptyDiagram()).tool).toBe('playerA');
+    // A tap on an empty spot adds nothing.
+    const s = tap(initialEditorState(drawn), 10, 10);
+    expect(s.diagram.players).toHaveLength(1);
   });
 });
 

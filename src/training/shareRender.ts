@@ -62,12 +62,87 @@ export interface RenderOptions {
   pageLabel: (n: number, total: number) => string;
 }
 
-interface Atom {
+/** What pagination needs to know of an atom (no drawing). */
+export interface LayoutAtom {
   h: number;
   keepWithNext?: boolean;
   /** Only space: dropped at the top or the end of a column. */
   spacer?: boolean;
+  /**
+   * Atoms of one harjoite share a group: a group that fits in an empty column
+   * never breaks across columns or pages (design review S1: the points stay
+   * with their drill). A group taller than a whole column still breaks.
+   */
+  group?: number;
+}
+
+interface Atom extends LayoutAtom {
   draw: (ctx: CanvasRenderingContext2D, x: number, y: number, w: number) => void;
+}
+
+export interface Placement {
+  /** Index into the atoms; dropped spacers are not placed. */
+  index: number;
+  page: number;
+  col: number;
+  y: number;
+}
+
+/**
+ * Flow the atoms into columns and pages. Pure: unit-tested.
+ * `colTop(page)` is where a column starts on that page (the first page has
+ * the title band); `bottom` is where every column ends.
+ */
+export function paginateAtoms(
+  atoms: readonly LayoutAtom[],
+  layout: { cols: number; colTop: (page: number) => number; bottom: number },
+): { placements: Placement[]; pages: number; pageBottoms: number[] } {
+  const { cols, colTop, bottom } = layout;
+  const placements: Placement[] = [];
+  const pageBottoms: number[] = [];
+  let page = 0;
+  let col = 0;
+  let y = colTop(0);
+  const advance = () => {
+    col += 1;
+    if (col >= cols) {
+      col = 0;
+      page += 1;
+    }
+    y = colTop(page);
+  };
+  /** The height of a full column after the current one. */
+  const nextColumnRoom = () => bottom - colTop(col + 1 >= cols ? page + 1 : page);
+  for (let i = 0; i < atoms.length; i++) {
+    const atom = atoms[i];
+    const columnEmpty = y === colTop(page);
+    if (atom.spacer && (columnEmpty || atom.h > bottom - y)) continue;
+    // The first atom of a harjoite: move the whole harjoite on when it does not fit here
+    // but would fit in a fresh column.
+    if (atom.group !== undefined && atoms[i - 1]?.group !== atom.group && !columnEmpty) {
+      let groupH = 0;
+      for (let j = i; j < atoms.length && atoms[j].group === atom.group; j++) {
+        // Trailing space may fall off the column end: it does not have to fit.
+        const trailing = atoms.slice(j).every((a) => a.group !== atom.group || a.spacer);
+        if (!trailing) groupH += atoms[j].h;
+      }
+      if (groupH > bottom - y && groupH <= nextColumnRoom()) {
+        advance();
+        placements.push({ index: i, page, col, y });
+        y += atom.h;
+        pageBottoms[page] = Math.max(pageBottoms[page] ?? 0, y);
+        continue;
+      }
+    }
+    // Keep-with-next: the atom and the chain that follows it must fit together.
+    let need = atom.h;
+    for (let j = i; atoms[j]?.keepWithNext && atoms[j + 1]; j++) need += atoms[j + 1].h;
+    if (need > bottom - y && !columnEmpty) advance();
+    placements.push({ index: i, page, col, y });
+    y += atom.h;
+    pageBottoms[page] = Math.max(pageBottoms[page] ?? 0, y);
+  }
+  return { placements, pages: page + 1, pageBottoms };
 }
 
 const font = (weight: number, size: number, family: string) => `${weight} ${Math.round(size)}px ${family}`;
@@ -296,6 +371,13 @@ export function renderSharePages(model: ShareModel, format: ShareFormat, opts: R
   ];
 
   const atoms: Atom[] = [];
+  let groupId = 0;
+  /** One harjoite's atoms, kept together on the page (S1). */
+  const pushItem = (list: Atom[]) => {
+    groupId += 1;
+    const group = groupId;
+    atoms.push(...list.map((a) => ({ ...a, group })));
+  };
   // Timeline
   if (model.timeline.length > 0) {
     atoms.push(...sectionHeading(model.labels.timeline, colW));
@@ -325,14 +407,14 @@ export function renderSharePages(model: ShareModel, format: ShareFormat, opts: R
   // The harjoitteet in order
   for (const s of model.sections) {
     if (s.kind === 'item') {
-      atoms.push(...itemAtoms(s.item, colW));
+      pushItem(itemAtoms(s.item, colW));
       continue;
     }
     atoms.push(...sectionHeading(s.heading, colW));
     atoms.push(...textAtoms(s.how, font(500, B * 0.95, body), INK_2, line, colW, { keep: true }));
     atoms.push(spacer(Math.round(B * 0.3)));
     if (s.leads) atoms.push(...tableAtoms(s.leads, colW));
-    for (const item of s.items) atoms.push(...itemAtoms(item, colW));
+    for (const item of s.items) pushItem(itemAtoms(item, colW));
   }
   // The groups
   if (model.groupSets.length > 0) {
@@ -367,39 +449,11 @@ export function renderSharePages(model: ShareModel, format: ShareFormat, opts: R
 
   // --- Pagination ----------------------------------------------------------------
 
-  interface Placed {
-    atom: Atom;
-    page: number;
-    col: number;
-    y: number;
-  }
-  const placed: Placed[] = [];
-  let page = 0;
-  let col = 0;
   const colTop = (p: number) => (p === 0 ? bandH + Math.round(B * 0.8) : top + runningH);
-  let y = colTop(0);
-  const pageBottoms: number[] = [];
-  const advance = () => {
-    col += 1;
-    if (col >= spec.cols) {
-      col = 0;
-      page += 1;
-    }
-    y = colTop(page);
-  };
-  for (let i = 0; i < atoms.length; i++) {
-    const atom = atoms[i];
-    // Keep-with-next: the atom and the chain that follows it must fit together.
-    let need = atom.h;
-    for (let j = i; atoms[j]?.keepWithNext && atoms[j + 1]; j++) need += atoms[j + 1].h;
-    const columnEmpty = y === colTop(page);
-    if (atom.spacer && (columnEmpty || atom.h > bottom - y)) continue;
-    if (need > bottom - y && !columnEmpty) advance();
-    placed.push({ atom, page, col, y });
-    y += atom.h;
-    pageBottoms[page] = Math.max(pageBottoms[page] ?? 0, y);
-  }
-  const pages = page + 1;
+  const flow = paginateAtoms(atoms, { cols: spec.cols, colTop, bottom });
+  const placed = flow.placements.map((p) => ({ ...p, atom: atoms[p.index] }));
+  const pageBottoms = flow.pageBottoms;
+  const pages = flow.pages;
 
   // --- Drawing -----------------------------------------------------------------------
 

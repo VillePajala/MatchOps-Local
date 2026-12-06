@@ -8,14 +8,29 @@ import {
   HiOutlineArrowsPointingOut,
   HiOutlineBellAlert,
   HiOutlineBellSlash,
-  HiOutlineClipboardDocumentList,
+  HiOutlineCheck,
   HiOutlinePencilSquare,
   HiOutlineShare,
   HiOutlineUserGroup,
   HiPlay,
   HiStop,
-  HiXMark,
 } from 'react-icons/hi2';
+import {
+  ModalStickyPrimary,
+  Z_LAYER,
+  chipSelectedStyle,
+  chipStyle,
+  errorBoxStyle,
+  groupedListStyle,
+  listRowStyle,
+  modalStickyBarStyle,
+  primaryButtonStyle,
+  secondaryButtonStyle,
+  sectionLabelStyle,
+  subtextStyle,
+  useCollapsingHeader,
+} from '@/styles/modalStyles';
+import TrainingModal from './TrainingModal';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useWakeLock } from '@/hooks/useWakeLock';
@@ -23,7 +38,7 @@ import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import type { GameType } from '@/types/game';
 import DrillDiagramBoard, { DrillDiagramThumb } from './DrillDiagramBoard';
-import { DiagramFullscreenViewer } from './DiagramFullscreen';
+import { DiagramFullscreenViewer, useLandscape } from './DiagramFullscreen';
 import { TextParagraphs, pointsHeadingLabel } from './DrillEditor';
 import { blockName, groupLabel, modelName, partDrillName } from './SessionBlocks';
 import { effectiveGroups, groupPool, localDate, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
@@ -198,10 +213,12 @@ function vibrate(pattern: readonly number[]): void {
   }
 }
 
-const STATUS_STYLE: Record<CardAttendance, string> = {
-  present: 'bg-win/15 text-win border-win/50',
-  absent: 'bg-loss/15 text-loss border-loss/50',
-};
+/** "60 min" never breaks between the number and "min" (C3). */
+const keepTogether = (text: string) => text.replace(/ /g, '\u00a0');
+
+/** The round 48 px button of the timer bar. */
+const TIMER_ICON_BTN =
+  'flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full s1-raised text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
 
 export const attendanceLabel = (t: T, status: CardAttendance): string =>
   status === 'present' ? t('training.card.status.present', 'Present') : t('training.card.status.absent', 'Absent');
@@ -293,7 +310,10 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
     scrolledTo.current = currentIndex;
     const container = scrollRef.current;
     const el = container?.querySelectorAll<HTMLElement>('[data-testid="card-block"]')[currentIndex];
-    if (container && el) container.scrollTop = Math.max(0, el.offsetTop - 96);
+    if (container && el) {
+      const offset = el.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
+      container.scrollTop = Math.max(0, offset - 12);
+    }
   }, [currentIndex, timer]);
 
   // A timer left over from a session whose blocks changed: drop it.
@@ -328,223 +348,199 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
       : null;
   const covered = !!view || !active;
 
-  return (
-    <>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="practice-card-title"
-        data-testid="practice-card"
-        ref={scrollRef}
-        className="s1-canvas fixed inset-0 z-[60] overflow-y-auto font-ui text-ink antialiased"
-        style={{ paddingTop: 'max(12px, env(safe-area-inset-top))', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
-        aria-hidden={covered ? true : undefined}
-      >
-        <div className="mx-auto flex w-full max-w-[640px] flex-col gap-3 px-3 pb-32 sm:px-6">
-          {/* Header */}
-          <div className="flex items-start gap-2">
+  // A phone on its side has little height: Share / Edit scroll away with the card there
+  // (and come back on a scroll up). Upright they stay.
+  const landscape = useLandscape();
+  const collapse = useCollapsingHeader();
+
+  const nextLabel = status && status.blockIndex + 1 < session.blocks.length ? t('training.card.nextShort', 'Next') : t('training.card.finish', 'Finish');
+
+  // Timer bar: what is on and its time on one line, the controls on their own line under it,
+  // so nothing is cut on a 320 px phone (C2). The house sticky bar (X9), pinned under the card.
+  const timerBar =
+    timeline.length > 0 ? (
+      <div className={modalStickyBarStyle} aria-hidden={covered ? true : undefined} data-testid="card-timer">
+        {status && (
+          <div className="mb-2.5 flex items-end gap-3" aria-live="off">
             <div className="min-w-0 flex-1">
-              <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-ink-2">
-                {[t('training.card.wholeGroup', 'Whole age group'), dateText].join(' · ')}
+              <p className="truncate text-[14px] font-semibold text-ink-2">
+                {status.blockIndex + 1}. {blockName(t, session.blocks[status.blockIndex])}
               </p>
-              <h2 id="practice-card-title" className="font-display text-[clamp(26px,7vw,34px)] font-extrabold leading-tight text-white">
-                {session.theme || t('training.sessions.untitled', 'Training session')}
-              </h2>
-              <p className="text-[15px] font-semibold text-ink-2" data-testid="card-meta">
-                {[
-                  start !== null ? `${session.startTime}–${minutesToClock(start + totalMinutes)}` : null,
-                  t('training.drills.minutesShort', '{{n}} min', { n: totalMinutes }),
-                  session.location,
-                  expected,
-                  coaches || null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
+              {status.secondsToRotation !== null && (
+                <p className="whitespace-nowrap text-[13px] font-semibold text-ink-2" data-testid="timer-rotation">
+                  {t('training.card.nextRotation', 'Next change {{time}}', { time: formatSeconds(status.secondsToRotation) })}
+                </p>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={() => setView({ kind: 'share' })}
-              aria-label={t('training.share.open', 'Share')}
-              className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-              data-testid="card-share"
+            <p
+              className={`flex-shrink-0 font-display text-[34px] font-extrabold leading-none tabular-nums ${status.remainingSeconds < 0 ? 'text-loss' : 'text-ink'}`}
+              data-testid="timer-remaining"
             >
-              <HiOutlineShare className="h-6 w-6" aria-hidden="true" />
-            </button>
-            {onEdit && (
+              {formatSeconds(status.remainingSeconds)}
+            </p>
+          </div>
+        )}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setVibrateOn(!vibrateOn)}
+            aria-pressed={vibrateOn}
+            aria-label={t('training.card.vibrate', 'Vibrate at each change and when a drill ends')}
+            className={`${TIMER_ICON_BTN} ${vibrateOn ? '' : 'text-ink-3!'}`}
+            data-testid="timer-vibrate"
+          >
+            {vibrateOn ? <HiOutlineBellAlert className="h-6 w-6" aria-hidden="true" /> : <HiOutlineBellSlash className="h-6 w-6" aria-hidden="true" />}
+          </button>
+          {status ? (
+            <>
+              <button type="button" onClick={() => setTimer(null)} aria-label={t('training.card.stop', 'Stop the timer')} className={TIMER_ICON_BTN} data-testid="timer-stop">
+                <HiStop className="h-6 w-6" aria-hidden="true" />
+              </button>
               <button
                 type="button"
-                onClick={onEdit}
-                aria-label={t('training.card.edit', 'Edit session')}
-                className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                data-testid="card-edit"
+                onClick={() => setTimer(nextBlock(timer!, session.blocks.length, Date.now()))}
+                aria-label={status.blockIndex + 1 < session.blocks.length ? t('training.card.next', 'Next drill') : undefined}
+                className={`${primaryButtonStyle} min-h-12 min-w-0 flex-1 whitespace-nowrap text-base font-bold`}
+                data-testid="timer-next"
               >
-                <HiOutlinePencilSquare className="h-6 w-6" aria-hidden="true" />
+                <HiForward className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
+                {nextLabel}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => void requestClose()}
-              aria-label={t('common.close', 'Close')}
-              className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-              data-testid="card-close"
-            >
-              <HiXMark className="h-6 w-6" aria-hidden="true" />
-            </button>
-          </div>
-
-          {/* "Näytä": everyone, or one coach's own view of the groups parts (#7 / #10). */}
-          {viewers.length > 0 && (
-            <div role="group" aria-label={t('training.card.viewAs', 'Show')} className="flex flex-wrap items-center gap-2" data-testid="card-viewers">
-              <span className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-2">{t('training.card.viewAs', 'Show')}</span>
-              {[{ id: null as string | null, name: t('training.card.viewAll', 'Everyone') }, ...viewers].map((v) => {
-                const on = viewer === v.id;
-                return (
-                  <button
-                    key={v.id ?? 'all'}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => setViewer(v.id)}
-                    className={`h-11 rounded-full px-4 text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-                      on ? 's1-primary' : 'border border-white/15 bg-surface-2 text-ink'
-                    }`}
-                    data-testid="card-viewer"
-                  >
-                    {v.name}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Attendance (only when the coach uses name-by-name attendance, #3) */}
-          {attendanceEnabled && (
-            <button
-              type="button"
-              onClick={() => setView({ kind: 'attendance' })}
-              className="flex min-h-[56px] w-full items-center gap-3 rounded-[16px] border border-white/15 bg-surface-2 px-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-              data-testid="card-attendance-open"
-            >
-              <HiOutlineUserGroup className="h-6 w-6 flex-shrink-0 text-ink" aria-hidden="true" />
-              <span className="min-w-0 flex-1 text-[17px] font-bold text-white">{t('training.card.attendance', 'Attendance')}</span>
-              <span className="font-display text-[22px] font-extrabold tabular-nums text-white" data-testid="card-attendance-count">
-                {t('training.card.hereOfTotal', '{{here}}/{{total}}', { here: hereCount, total: rosterIds.length })}
-              </span>
-            </button>
-          )}
-          {saveFailed && (
-            <p role="alert" className="rounded-[12px] bg-loss/15 px-3 py-2 text-[15px] font-semibold text-loss" data-testid="card-save-failed">
-              {t('training.card.saveFailed', 'Could not save the change. Try again.')}
-            </p>
-          )}
-
-          {/* Blocks */}
-          {timeline.length === 0 ? (
-            <p className="rounded-2xl bg-surface px-4 py-5 text-center text-[16px] text-ink-2" data-testid="card-no-blocks">
-              {t('training.card.noBlocks', 'This session has no drills yet. Add them with Edit.')}
-            </p>
+            </>
           ) : (
-            <ol className="flex flex-col gap-2.5" aria-label={t('training.session.blocks', 'Drills')}>
-              {timeline.map((entry, i) => (
-                <CardBlock
-                  key={entry.block.id}
-                  t={t}
-                  entry={entry}
-                  index={i}
-                  current={i === currentIndex}
-                  done={currentIndex !== null && i < currentIndex}
-                  round={i === currentIndex ? (status?.round ?? clockRound(entry, start, nowDate)) : null}
-                  gameType={gameType}
-                  sessionStart={start}
-                  groups={entry.block.type === 'groups' ? effectiveGroups(entry.block, here) : undefined}
-                  hasRoster={rosterIds.length > 0}
-                  playerName={playerName}
-                  coachName={coachName}
-                  levelName={levelName}
-                  viewer={viewer}
-                  onOpenDrill={(title, item) => setView({ kind: 'drill', title, item })}
-                  onRegroup={TRAINING_GROUPS_ENABLED && attendanceEnabled ? regroup : undefined}
-                />
-              ))}
-            </ol>
+            <button
+              type="button"
+              onClick={() => setTimer(startTimer(Date.now()))}
+              className={`${primaryButtonStyle} min-h-12 min-w-0 flex-1 text-base font-bold`}
+              data-testid="timer-start"
+            >
+              <HiPlay className="h-6 w-6" aria-hidden="true" />
+              {t('training.card.start', 'Start the session')}
+            </button>
           )}
         </div>
       </div>
+    ) : undefined;
 
-      {/* Timer bar: start / next block / stop, at thumb reach. */}
-      {timeline.length > 0 && (
-        <div
-          className="fixed inset-x-0 bottom-0 z-[60] border-t border-white/10 bg-[#020617] font-ui text-ink"
-          style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom))' }}
-          aria-hidden={covered ? true : undefined}
-          data-testid="card-timer"
-        >
-          <div className="mx-auto flex w-full max-w-[640px] items-center gap-2 px-3 pt-2.5 sm:px-6">
-            <button
-              type="button"
-              onClick={() => setVibrateOn(!vibrateOn)}
-              aria-pressed={vibrateOn}
-              aria-label={t('training.card.vibrate', 'Vibrate at each change and when a drill ends')}
-              className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-                vibrateOn ? 'border-action/60 bg-action/15 text-action' : 'border-white/15 bg-surface-2 text-ink-2'
-              }`}
-              data-testid="timer-vibrate"
-            >
-              {vibrateOn ? <HiOutlineBellAlert className="h-6 w-6" aria-hidden="true" /> : <HiOutlineBellSlash className="h-6 w-6" aria-hidden="true" />}
+  return (
+    <>
+      <TrainingModal
+        title={session.theme || t('training.sessions.untitled', 'Training session')}
+        onClose={() => void requestClose()}
+        closeLabel={t('common.close', 'Close')}
+        closeTestId="card-close"
+        zClass={Z_LAYER.modal}
+        testId="practice-card"
+        bodyTestId="practice-card-body"
+        covered={covered}
+        scrollRef={scrollRef}
+        collapse={landscape ? collapse : undefined}
+        // Share and Edit under the title, not beside it: the title keeps the whole row on a 320 px phone (C3).
+        header={
+          <div className="mx-auto flex w-full max-w-[640px] gap-2 px-4 pt-1 pb-3">
+            <button type="button" onClick={() => setView({ kind: 'share' })} className={`${secondaryButtonStyle} min-w-0 flex-1`} data-testid="card-share">
+              <HiOutlineShare className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+              {t('training.share.open', 'Share')}
             </button>
-            {status ? (
-              <>
-                <div className="min-w-[92px] flex-1" aria-live="off">
-                  <p className="truncate text-[14px] font-semibold text-ink-2">
-                    {status.blockIndex + 1}. {blockName(t, session.blocks[status.blockIndex])}
-                  </p>
-                  <p
-                    className={`font-display text-[30px] font-extrabold leading-none tabular-nums ${status.remainingSeconds < 0 ? 'text-loss' : 'text-white'}`}
-                    data-testid="timer-remaining"
-                  >
-                    {formatSeconds(status.remainingSeconds)}
-                  </p>
-                  {status.secondsToRotation !== null && (
-                    <p className="whitespace-nowrap text-[13px] font-semibold text-action" data-testid="timer-rotation">
-                      {t('training.card.nextRotation', 'Next change {{time}}', { time: formatSeconds(status.secondsToRotation) })}
-                    </p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setTimer(null)}
-                  aria-label={t('training.card.stop', 'Stop the timer')}
-                  className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                  data-testid="timer-stop"
-                >
-                  <HiStop className="h-6 w-6" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTimer(nextBlock(timer!, session.blocks.length, Date.now()))}
-                  className="s1-primary flex h-14 min-w-0 max-w-[45%] items-center gap-1.5 rounded-full px-4 text-[16px] font-bold leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                  data-testid="timer-next"
-                >
-                  <HiForward className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
-                  <span className="min-w-0">
-                    {status.blockIndex + 1 < session.blocks.length ? t('training.card.next', 'Next drill') : t('training.card.finish', 'Finish')}
-                  </span>
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setTimer(startTimer(Date.now()))}
-                className="s1-primary flex h-14 flex-1 items-center justify-center gap-2 rounded-full px-5 text-[18px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                data-testid="timer-start"
-              >
-                <HiPlay className="h-6 w-6" aria-hidden="true" />
-                {t('training.card.start', 'Start the session')}
+            {onEdit && (
+              <button type="button" onClick={onEdit} aria-label={t('training.card.edit', 'Edit session')} className={`${secondaryButtonStyle} min-w-0 flex-1`} data-testid="card-edit">
+                <HiOutlinePencilSquare className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                {t('training.card.editShort', 'Edit')}
               </button>
             )}
           </div>
+        }
+        footer={timerBar}
+      >
+        <div className="flex flex-col items-center gap-0.5 text-center">
+          <p className="text-[14px] font-medium text-ink-2">{[t('training.card.wholeGroup', 'Whole age group'), dateText].join(' · ')}</p>
+          <p className="text-[15px] font-semibold text-ink" data-testid="card-meta">
+            {[
+              start !== null ? `${session.startTime}–${minutesToClock(start + totalMinutes)}` : null,
+              keepTogether(t('training.drills.minutesShort', '{{n}} min', { n: totalMinutes })),
+              session.location,
+              expected,
+              coaches || null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
         </div>
-      )}
+
+        {/* "Näytä": everyone, or one coach's own view of the groups parts (#7 / #10). */}
+        {viewers.length > 0 && (
+          <div role="group" aria-label={t('training.card.viewAs', 'Show')} className="flex flex-wrap items-center gap-2" data-testid="card-viewers">
+            <span className={sectionLabelStyle}>{t('training.card.viewAs', 'Show')}</span>
+            {[{ id: null as string | null, name: t('training.card.viewAll', 'Everyone') }, ...viewers].map((v) => {
+              const on = viewer === v.id;
+              return (
+                <button
+                  key={v.id ?? 'all'}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setViewer(v.id)}
+                  className={`${on ? chipSelectedStyle : chipStyle} min-h-11!`}
+                  data-testid="card-viewer"
+                >
+                  {v.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Attendance (only when the coach uses name-by-name attendance, #3) */}
+        {attendanceEnabled && (
+          <button
+            type="button"
+            onClick={() => setView({ kind: 'attendance' })}
+            className="s1-list flex min-h-14 w-full items-center gap-3 px-4 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            data-testid="card-attendance-open"
+          >
+            <HiOutlineUserGroup className="h-6 w-6 flex-shrink-0 text-ink-2" aria-hidden="true" />
+            <span className="min-w-0 flex-1 text-[16px] font-semibold text-ink">{t('training.card.attendance', 'Attendance')}</span>
+            <span className="font-display text-[22px] font-extrabold tabular-nums text-ink" data-testid="card-attendance-count">
+              {t('training.card.hereOfTotal', '{{here}}/{{total}}', { here: hereCount, total: rosterIds.length })}
+            </span>
+          </button>
+        )}
+        {saveFailed && (
+          <p role="alert" className={`${errorBoxStyle} font-ui text-[15px] text-ink`} data-testid="card-save-failed">
+            {t('training.card.saveFailed', 'Could not save the change. Try again.')}
+          </p>
+        )}
+
+        {/* Blocks */}
+        {timeline.length === 0 ? (
+          <p className={`${subtextStyle} py-5 text-center`} data-testid="card-no-blocks">
+            {t('training.card.noBlocks', 'This session has no drills yet. Add them with Edit.')}
+          </p>
+        ) : (
+          <ol className="flex flex-col gap-2.5" aria-label={t('training.session.blocks', 'Drills')}>
+            {timeline.map((entry, i) => (
+              <CardBlock
+                key={entry.block.id}
+                t={t}
+                entry={entry}
+                index={i}
+                current={i === currentIndex}
+                done={currentIndex !== null && i < currentIndex}
+                round={i === currentIndex ? (status?.round ?? clockRound(entry, start, nowDate)) : null}
+                gameType={gameType}
+                sessionStart={start}
+                groups={entry.block.type === 'groups' ? effectiveGroups(entry.block, here) : undefined}
+                hasRoster={rosterIds.length > 0}
+                playerName={playerName}
+                coachName={coachName}
+                levelName={levelName}
+                viewer={viewer}
+                onOpenDrill={(title, item) => setView({ kind: 'drill', title, item })}
+                onRegroup={TRAINING_GROUPS_ENABLED && attendanceEnabled ? regroup : undefined}
+              />
+            ))}
+          </ol>
+        )}
+      </TrainingModal>
 
       {view?.kind === 'drill' && (
         <DrillView
@@ -589,6 +585,10 @@ function clockRound(entry: TimelineEntry, start: number | null, now: Date): numb
   return partRoundAt(entry.block, Math.max(0, minute) * 60);
 }
 
+/** The harjoite has something to open full size (its picture, instructions or points). */
+const canOpen = (item: DrillCopy): boolean => !!(item.diagram || item.coachingPoints?.length || item.description);
+
+/** The drill's picture as a button that opens the drill full size. Only a real picture (C4). */
 function Thumb({
   t,
   title,
@@ -606,24 +606,17 @@ function Thumb({
   /** Width in px. */
   size?: number;
 }) {
-  const { diagram, coachingPoints: points, description } = item;
-  if (!diagram && !(points && points.length) && !description) return null;
+  if (!item.diagram) return null;
   return (
     <button
       type="button"
       onClick={() => onOpen(title, item)}
       aria-label={t('training.card.openDrill', 'Open the drill: {{name}}', { name: title })}
       style={{ width: size }}
-      className="block min-h-[44px] flex-shrink-0 overflow-hidden rounded-[10px] border border-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+      className="block min-h-[44px] flex-shrink-0 overflow-hidden rounded-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
       data-testid="card-drill-thumb"
     >
-      {diagram ? (
-        <DrillDiagramThumb diagram={diagram} gameType={gameType} fallbackWidth={size} />
-      ) : (
-        <span className="flex h-[44px] w-full items-center justify-center bg-surface-2">
-          <HiOutlineClipboardDocumentList className="h-6 w-6 text-ink-2" aria-hidden="true" />
-        </span>
-      )}
+      <DrillDiagramThumb diagram={item.diagram} gameType={gameType} fallbackWidth={size} />
     </button>
   );
 }
@@ -639,7 +632,7 @@ function Points({ t, points, heading }: { t: T; points?: string[]; heading?: Poi
       <ul className="flex flex-col gap-0.5">
         {points.map((p, i) => (
           <li key={i} className="flex gap-2 text-[15px] leading-snug text-ink">
-            <span aria-hidden="true" className="text-action">
+            <span aria-hidden="true" className="text-ink-3">
               •
             </span>
             <span>{p}</span>
@@ -658,7 +651,7 @@ function Variants({ variants, levelName }: { variants?: LevelVariant[]; levelNam
     <ul className="mt-1 flex flex-col gap-0.5" data-testid="card-variants">
       {shown.map((v) => (
         <li key={v.levelId} className="text-[15px] leading-snug text-ink">
-          <span className="font-bold text-action">{levelName(v.levelId)}:</span> {v.text}
+          <span className="font-bold text-ink">{levelName(v.levelId)}:</span> {v.text}
         </li>
       ))}
     </ul>
@@ -705,35 +698,54 @@ function CardBlock(props: CardBlockProps) {
   const name = blockName(t, block);
   const minutes = entry.endMinute - entry.startMinute;
   const time = entry.startClock ? `${entry.startClock}–${entry.endClock}` : `${entry.startMinute}–${entry.endMinute}′`;
+  const openable = block.type === 'activity' && canOpen(block);
+  // C1: the time on its own line, the name whole under it (it wraps, never cut), and the
+  // whole head opens the drill - not only the small picture.
+  const head = (
+    <>
+      <span className="flex items-center gap-2">
+        <span className="font-display text-[16px] font-extrabold tabular-nums text-ink-2" data-testid="card-block-time">
+          {time}
+        </span>
+        {current && (
+          <span className="rounded-full bg-action px-2 py-0.5 text-[12px] font-bold uppercase tracking-wide text-on-action">{t('training.card.now', 'Now')}</span>
+        )}
+        <span className="ml-auto whitespace-nowrap text-[14px] font-semibold tabular-nums text-ink-2">
+          {keepTogether(t('training.drills.minutesShort', '{{n}} min', { n: minutes }))}
+        </span>
+      </span>
+      <span className="block break-words text-[18px] font-bold leading-snug text-ink" data-testid="card-block-name">
+        <span className="sr-only">{index + 1}. </span>
+        {name}
+      </span>
+    </>
+  );
   return (
     <li
-      className={`flex flex-col gap-1.5 rounded-[16px] border px-3 py-2.5 ${
-        current ? 'border-action bg-action/[0.10] ring-2 ring-action' : 'border-white/10 bg-surface'
-      } ${done ? 'opacity-60' : ''}`}
+      className={`flex flex-col gap-1.5 rounded-[18px] px-3.5 py-3 ${current ? 'bg-surface-2 ring-2 ring-action' : 's1-list'} ${done ? 'opacity-60' : ''}`}
       aria-current={current ? 'step' : undefined}
       data-testid="card-block"
       data-current={current ? 'true' : undefined}
     >
-      <div className="flex items-baseline gap-2">
-        <span className="flex-shrink-0 font-display text-[17px] font-extrabold tabular-nums text-white" data-testid="card-block-time">
-          {time}
-        </span>
-        <h3 className="min-w-0 flex-1 truncate text-[17px] font-bold leading-snug text-white">
-          <span className="sr-only">{index + 1}. </span>
-          {name}
-        </h3>
-        {current && (
-          <span className="flex-shrink-0 rounded-full bg-action px-2 py-0.5 text-[12px] font-bold uppercase tracking-wide text-on-action">
-            {t('training.card.now', 'Now')}
-          </span>
+      <h3 className="m-0">
+        {openable ? (
+          <button
+            type="button"
+            onClick={() => onOpenDrill(name, block)}
+            className="flex w-full flex-col gap-0.5 rounded-[10px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            data-testid="card-block-open"
+          >
+            {head}
+          </button>
+        ) : (
+          <span className="flex flex-col gap-0.5">{head}</span>
         )}
-        <span className="flex-shrink-0 text-[14px] font-semibold tabular-nums text-ink-2">{t('training.drills.minutesShort', '{{n}} min', { n: minutes })}</span>
-      </div>
-      {block.focus && <p className="text-[15px] font-semibold text-action">{block.focus}</p>}
+      </h3>
+      {block.focus && <p className="text-[15px] font-semibold text-ink-2">{block.focus}</p>}
 
       {block.type === 'activity' && (
         <>
-          <div className="flex gap-3 empty:hidden">
+          <div className="flex items-start gap-3 empty:hidden">
             <Thumb t={t} title={name} item={block} gameType={gameType} onOpen={onOpenDrill} />
             <div className="min-w-0 flex-1 empty:hidden">
               <Points t={t} points={block.coachingPoints} heading={block.pointsHeading} />
@@ -846,7 +858,7 @@ function GroupsPartCard({
           {block.drills.map((d, i) => (
             <li
               key={d.id}
-              className={`flex flex-col gap-1 rounded-[12px] px-2.5 py-2 ${isA && round === i ? 'bg-action/15 ring-1 ring-action' : 'bg-surface-2/70'}`}
+              className={`flex flex-col gap-1 rounded-[12px] px-2.5 py-2 ${isA && round === i ? 'bg-white/[0.06] ring-1 ring-action' : 'bg-white/[0.04]'}`}
               data-current={isA && round === i ? 'true' : undefined}
             >
               <div className="flex items-baseline gap-2">
@@ -882,11 +894,11 @@ function GroupsPartCard({
                 return (
                   <th key={s.id} scope="col" className="align-top font-normal" data-testid="card-station">
                     <span className="flex flex-col items-center gap-1">
-                      <span className="font-display text-[20px] font-extrabold leading-none text-action">{stationLabel(i)}</span>
+                      <span className="font-display text-[20px] font-extrabold leading-none text-ink">{stationLabel(i)}</span>
                       <Thumb t={t} title={title} item={s} gameType={gameType} onOpen={onOpenDrill} size={block.drills.length > 3 ? 56 : 72} />
                       {s.title && <span className="line-clamp-2 text-[13px] font-bold leading-tight text-white">{s.title}</span>}
                       {coaches && (
-                        <span className="line-clamp-1 text-[12px] font-semibold text-action" data-testid="card-station-coach">
+                        <span className="line-clamp-1 text-[12px] font-semibold text-ink-2" data-testid="card-station-coach">
                           {coaches}
                         </span>
                       )}
@@ -907,7 +919,7 @@ function GroupsPartCard({
                   {block.drills.map((s, station) => {
                     const g = r.stationOfGroup.indexOf(station);
                     return (
-                      <td key={s.id} className={`h-10 rounded-[8px] text-[16px] font-extrabold ${on ? 'bg-action text-on-action' : 'bg-surface-2 text-white'}`}>
+                      <td key={s.id} className={`h-10 rounded-[8px] text-[16px] font-extrabold ${on ? 'bg-action text-on-action' : 'bg-white/[0.06] text-ink'}`}>
                         {g === -1 ? '–' : <span aria-label={gName(g)}>{block.groups[g]?.name?.trim() ? gName(g).slice(0, 6) : t('training.card.groupShort', 'G{{n}}', { n: g + 1 })}</span>}
                       </td>
                     );
@@ -931,7 +943,7 @@ function GroupsPartCard({
                 {level ? ` (${level})` : ''}
                 {hasRoster ? ` · ${groups[i]?.length ?? 0}` : ''}
               </span>
-              {coaches && <span className="font-semibold text-action" data-testid="card-group-coach">{` · ${coaches}`}</span>}
+              {coaches && <span className="font-semibold text-ink-2" data-testid="card-group-coach">{` · ${coaches}`}</span>}
               {hasRoster && (
                 <>
                   {': '}
@@ -946,7 +958,7 @@ function GroupsPartCard({
         <button
           type="button"
           onClick={() => onRegroup(block)}
-          className="s1-ghost flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          className={secondaryButtonStyle}
           data-testid="card-regroup"
         >
           <HiArrowPath className="h-5 w-5" aria-hidden="true" />
@@ -984,67 +996,49 @@ function DrillView({
     return () => window.removeEventListener('resize', measure);
   }, []);
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="card-drill-title"
-      className="s1-canvas fixed inset-0 z-[70] overflow-y-auto font-ui text-ink"
-      style={{ paddingTop: 'max(12px, env(safe-area-inset-top))', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
-      data-testid="card-drill-view"
+    <TrainingModal
+      title={title}
+      onClose={onClose}
+      closeLabel={t('common.close', 'Close')}
+      closeTestId="card-drill-close"
+      zClass={Z_LAYER.modalNested}
+      testId="card-drill-view"
     >
-      <div className="mx-auto flex w-full max-w-[640px] flex-col gap-3 px-3 pb-6">
-        <div className="flex items-center gap-2">
-          <h2 id="card-drill-title" className="min-w-0 flex-1 font-display text-[26px] font-extrabold leading-tight text-white">
-            {title}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close', 'Close')}
-            className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-            data-testid="card-drill-close"
-          >
-            <HiXMark className="h-6 w-6" aria-hidden="true" />
-          </button>
-        </div>
-        {diagram && (
-          <button
-            type="button"
-            onClick={() => onBig(true)}
-            aria-label={t('training.card.openDiagram', 'Show the picture on the full screen: {{name}}', { name: title })}
-            className="relative block overflow-hidden rounded-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-            data-testid="card-drill-diagram"
-          >
-            <DrillDiagramBoard diagram={diagram} width={Math.max(200, Math.floor(width))} gameType={gameType} still ariaLabel={title} />
-            <span
-              aria-hidden="true"
-              className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white"
-            >
-              <HiOutlineArrowsPointingOut className="h-5 w-5" />
-            </span>
-          </button>
-        )}
-        {diagram && big && <DiagramFullscreenViewer diagram={diagram} gameType={gameType} title={title} onClose={() => onBig(false)} />}
-        <TextParagraphs text={description} className="text-[17px] leading-relaxed text-white" testId="card-drill-description" />
-        {points && points.length > 0 && (
-          <section aria-labelledby="card-drill-points" className="flex flex-col gap-1">
-            <h3 id="card-drill-points" className="text-[14px] font-semibold uppercase tracking-[0.08em] text-ink-2">
-              {pointsHeadingLabel(t, pointsHeading)}
-            </h3>
-            <ul className="flex flex-col gap-1.5">
-              {points.map((p, i) => (
-                <li key={i} className="flex gap-2 text-[18px] leading-snug text-white">
-                  <span aria-hidden="true" className="text-action">
-                    •
-                  </span>
-                  <span>{p}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </div>
-    </div>
+      {diagram && (
+        <button
+          type="button"
+          onClick={() => onBig(true)}
+          aria-label={t('training.card.openDiagram', 'Show the picture on the full screen: {{name}}', { name: title })}
+          className="relative block overflow-hidden rounded-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          data-testid="card-drill-diagram"
+        >
+          <DrillDiagramBoard diagram={diagram} width={Math.max(200, Math.floor(width))} gameType={gameType} still ariaLabel={title} />
+          <span aria-hidden="true" className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white">
+            <HiOutlineArrowsPointingOut className="h-5 w-5" />
+          </span>
+        </button>
+      )}
+      {diagram && big && <DiagramFullscreenViewer diagram={diagram} gameType={gameType} title={title} onClose={() => onBig(false)} />}
+      {/* The points first, the instructions under them: the same order as on the card (C5). */}
+      {points && points.length > 0 && (
+        <section aria-labelledby="card-drill-points" className="flex flex-col gap-1.5">
+          <h3 id="card-drill-points" className={sectionLabelStyle}>
+            {pointsHeadingLabel(t, pointsHeading)}
+          </h3>
+          <ul className="flex flex-col gap-1.5">
+            {points.map((p, i) => (
+              <li key={i} className="flex gap-2 text-[18px] leading-snug text-ink">
+                <span aria-hidden="true" className="text-ink-3">
+                  •
+                </span>
+                <span>{p}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <TextParagraphs text={description} className="text-[17px] leading-relaxed text-ink" testId="card-drill-description" />
+    </TrainingModal>
   );
 }
 
@@ -1068,66 +1062,58 @@ function AttendanceSheet({
   onClose: () => void;
 }) {
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="card-attendance-title"
-      className="s1-canvas fixed inset-0 z-[70] overflow-y-auto font-ui text-ink"
-      style={{ paddingTop: 'max(12px, env(safe-area-inset-top))', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
-      data-testid="card-attendance"
+    <TrainingModal
+      title={t('training.card.attendance', 'Attendance')}
+      onClose={onClose}
+      closeLabel={t('common.close', 'Close')}
+      closeTestId="attendance-close"
+      zClass={Z_LAYER.modalNested}
+      testId="card-attendance"
+      footer={
+        <ModalStickyPrimary onClick={onClose} dataTestId="attendance-done">
+          {t('training.card.done', 'Done')}
+        </ModalStickyPrimary>
+      }
     >
-      <div className="mx-auto flex w-full max-w-[640px] flex-col gap-3 px-3 pb-24">
-        <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <h2 id="card-attendance-title" className="font-display text-[26px] font-extrabold leading-tight text-white">
-              {t('training.card.attendance', 'Attendance')}
-            </h2>
-            <p className="text-[15px] font-semibold text-ink-2" aria-live="polite" data-testid="attendance-here">
-              {t('training.card.hereCount', '{{here}}/{{total}} here', { here: hereCount, total: roster.length })}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="s1-primary h-12 flex-shrink-0 rounded-full px-6 text-[17px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            data-testid="attendance-done"
-          >
-            {t('training.card.done', 'Done')}
-          </button>
-        </div>
-        <p className="text-[14px] text-ink-2">{t('training.card.attendanceHint', 'Tap a player to switch between present and absent.')}</p>
-        {roster.length === 0 ? (
-          <p className="rounded-2xl bg-surface px-4 py-5 text-center text-[16px] text-ink-2">
-            {t('training.card.noRoster', 'No players yet.')}
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-1.5">
-            {roster.map((p) => {
-              const status = statusOf(p.id);
-              const label = attendanceLabel(t, status);
-              return (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    onClick={() => onToggle(p.id)}
-                    aria-label={t('training.card.playerStatus', '{{name}}: {{status}}. Tap to change.', { name: p.name, status: label })}
-                    aria-pressed={status === 'present'}
-                    className="flex min-h-[56px] w-full items-center gap-3 rounded-[14px] border border-white/10 bg-surface px-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                    data-testid="attendance-row"
-                    data-status={status}
-                  >
-                    {p.number && <span className="w-8 flex-shrink-0 text-center text-[15px] font-bold tabular-nums text-ink-2">{p.number}</span>}
-                    <span className="min-w-0 flex-1 truncate text-[18px] font-semibold text-white">{p.name}</span>
-                    <span className={`min-w-[104px] flex-shrink-0 rounded-full border px-3 py-1.5 text-center text-[15px] font-bold ${STATUS_STYLE[status]}`} aria-hidden="true">
-                      {label}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+      <div className="text-center">
+        <p className="font-display text-[22px] font-bold tabular-nums text-ink" aria-live="polite" data-testid="attendance-here">
+          {t('training.card.hereCount', '{{here}}/{{total}} here', { here: hereCount, total: roster.length })}
+        </p>
+        <p className={subtextStyle}>{t('training.card.attendanceHint', 'Tap a player to switch between present and absent.')}</p>
       </div>
-    </div>
+      {roster.length === 0 ? (
+        <p className={`${subtextStyle} py-5 text-center`}>{t('training.card.noRoster', 'No players yet.')}</p>
+      ) : (
+        // Neutral, not green/red: those colours belong to match results (X5). Absent = dimmed.
+        <ul className={groupedListStyle}>
+          {roster.map((p) => {
+            const status = statusOf(p.id);
+            const label = attendanceLabel(t, status);
+            const here = status === 'present';
+            return (
+              <li key={p.id} className="relative before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden">
+                <button
+                  type="button"
+                  onClick={() => onToggle(p.id)}
+                  aria-label={t('training.card.playerStatus', '{{name}}: {{status}}. Tap to change.', { name: p.name, status: label })}
+                  className={`${listRowStyle} min-h-[56px] w-full text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action`}
+                  data-testid="attendance-row"
+                  data-status={status}
+                >
+                  {p.number && (
+                    <span className={`w-8 flex-shrink-0 text-center text-[15px] font-bold tabular-nums ${here ? 'text-ink-2' : 'text-ink-3'}`}>{p.number}</span>
+                  )}
+                  <span className={`min-w-0 flex-1 truncate text-[18px] font-semibold ${here ? 'text-ink' : 'text-ink-3 line-through decoration-1'}`}>{p.name}</span>
+                  <span className={`flex flex-shrink-0 items-center gap-1 text-[15px] font-semibold ${here ? 'text-ink' : 'text-ink-3'}`} aria-hidden="true">
+                    {here && <HiOutlineCheck className="h-5 w-5" />}
+                    {label}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </TrainingModal>
   );
 }

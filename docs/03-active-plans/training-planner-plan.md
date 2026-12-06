@@ -866,3 +866,84 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   its area); T15's landscape height check follows the bar.
 - **Open:** "Neljännes" is not offered (it would need its own pitch markings); the owner's list
   named it - offer it only if wanted, with a quarter-pitch drawing.
+
+### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
+
+A design and usability review of every Treenit screen against the house screens (Home, Seura,
+Kilpailut, the settings and the Lämmittely modal) at 360 x 740, 320 x 640 and 740 x 360. The
+finding: the tokens, fonts and amber primary were right, but Treenit had built its own copies of
+the field, label, chip, sheet and list. Owner decisions: fix every high and medium finding and the
+easy low ones in one PR; attendance in neutral colours (green and red stay for match results); the
+words stay "Harjoitus" (a session) and "harjoite" (a drill), the tab "Treenit".
+
+**Fixed:**
+
+- **The house primitives and shell (X1, X2, X9).** Every Treenit form and sheet uses the shared
+  styles of `src/styles/modalStyles.tsx` (fields, labels, chips, segments, buttons, grouped lists,
+  the sticky bar); the local FIELD / LABEL / CHIP / ICON_BTN copies are gone. The full-screen
+  surfaces sit in the house modal shell (`src/training/TrainingModal.tsx`: the carbon container,
+  `CollapsibleModalHeader` with the centred title and the X only where there is no back gesture,
+  and one `ModalStickyPrimary`; owner decision 2026-07-17). Deleting a session is a danger button
+  in the form. The diagram editor keeps its own surfaces (no house equivalent) but uses the house
+  chips and field.
+- **Amber only for the one primary (X3).** Upcoming / Past and Own / Starter are the house segmented
+  control; the Home week row, notes, tags, "Add equipment", "Suggest from the theme" and the
+  picker's "New drill" are neutral.
+- **Lists (X4, H1, H2).** Session rows, drills of a session and the attendance list are grouped
+  lists with hairline rows. A session row shows its theme on two lines and the attendance chip
+  under the date; "1 drill", and "No drills yet" instead of "0 drills · 0 min".
+- **Attendance (X5, A2).** Present = normal with a tick, absent = dimmed and struck through; the
+  state is said once (no `aria-pressed` on top of the name).
+- **Settings (X6, A1, H3).** Name-by-name attendance is a switch that saves at once (no Save
+  button while the levels are hidden; a failed save puts it back with an error). The X says
+  "Sulje". Copy that mentions levels or groups shows only with `TRAINING_GROUPS_ENABLED`.
+- **The Home tab bar (H4).** With five tabs under 360 px the labels get the whole cell, so
+  "Kilpailut" and "Tilastot" are whole at 320 px. The panel's "Treenit" heading is for screen
+  readers only (X8, the trivial part).
+- **Practice Card (C1-C5).** Each part: the time on its own line, the name whole under it, and the
+  whole head opens the drill. Share and Edit sit in a row under the title (they scroll away on a
+  phone on its side), and "60 min" never breaks. The timer bar: what is on and the time on one row,
+  the controls on their own row with a short "Seuraava" (its full name for screen readers). Only a
+  real picture shows a thumbnail. The drill view has the points first, then the instructions, as
+  on the card.
+- **Sharing (S1, S3).** The PDF and the images never break inside a drill that fits in a column
+  (`paginateAtoms` in `shareRender.ts`, unit-tested): its picture, instructions and points stay
+  together. The share sheet is the house bottom sheet.
+- **Session editor (E1-E4, E7).** Place and theme chips are one scrolling row each (the 8 most
+  used + "Show all" kept); the length card comes after the drills and is called "Harjoituksen
+  kesto" with "Harjoitteet yhteensä x / y min". Every drill row has the same layout (name as text,
+  rename through Muokkaa). The trash removes at once with an "Undo" toast that puts the drill back
+  where it was. Saving a session with no drills asks first.
+- **Drill editor (D1-D3).** The equipment name takes the row and the count a fixed 80 px (the
+  name field was squeezed to nothing). "Valmennuspisteet" is the list's own label, the heading is
+  a segmented choice. The text fields grow with the text.
+- **Diagram editor (G1, G2).** A picture with content opens on Select (a first tap no longer adds
+  a stray player); an empty one still opens on the player tool. On the full screen the area chip
+  gives way, so "Valmis" is whole at 320 px.
+- **Picker and library (P1-P3, X7, L1, L2).** "tunnisteella" for "tagilla"; the row meta does not
+  repeat the category under its own heading and wraps to two lines; the search has the house clear
+  button, the player-count chip the house chevron; starter cards keep the picture's height; "6-8
+  v" never breaks.
+- **Home (H5).** A load error has "Yritä uudelleen".
+
+**Skipped (with the reason):**
+
+- **X8 hero card:** a Home redesign, out of scope by the owner's decision (only the duplicate
+  heading went).
+- **G3 / G4** (landscape "Valmis" mid-screen, empty bands round the pitch in portrait): a layout
+  change of the #1166 full-screen bar, which the owner just approved; for its own round.
+- **C6** (the neutral player's large white disc reads as a ball): the colour is part of the drawing
+  language shared with the PDFs and images; a change needs an owner decision.
+- **L3** (a toast over the header's primary button): the toast position is app-wide, not Treenit.
+- **S2** (a phone image ends mid-description): only a drill taller than a whole image breaks now;
+  splitting such a drill well needs its own layout.
+- **E5 / E6** (tall drill cards, the date icon at 320 px): smaller after the shared layout; the
+  native date and time pickers are the browser's.
+
+**Tests:** unit - `paginateAtoms` (a drill moves whole to the next column or page, a drill taller
+than a column still breaks, spacers, keep-with-next), the editor's first tool (G1), the equipment
+row widths (D1), the card's block head and Share / Edit placement (C1, C3), the timer row (C2), the
+Undo toast restoring the drill at its place (E3), the empty-save question (E7), the attendance
+switch saving at once and rolling back (X6), "No drills yet" (H2); updated selectors and the
+key-count snapshot. Staging scenarios close the house modals with Escape (the X is hidden on a
+touch phone) and confirm the empty save.

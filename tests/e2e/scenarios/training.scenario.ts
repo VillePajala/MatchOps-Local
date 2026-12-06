@@ -89,6 +89,8 @@ test('T2 a session built offline reaches the second device; a deletion stays del
   await phone.page.getByTestId('session-date').fill(day(2));
   await phone.page.getByTestId('session-theme').fill('Offline-harjoitus');
   await phone.page.getByTestId('session-save').click();
+  // No drills yet: the editor asks first (design review E7).
+  await phone.page.getByRole('button', { name: 'Tallenna silti', exact: true }).click();
   await expect(phone.page.getByTestId('session-row').filter({ hasText: 'Offline-harjoitus' })).toBeVisible();
   // Meanwhile on A2 the other session is deleted (A2's sync = the delete on the server).
   expect((await rest('DELETE', `training_sessions?id=eq.gone`, a.jwt)).status).toBeLessThan(300);
@@ -628,9 +630,13 @@ test('T14 library + sharing at 360 px: the picker by category and theme, a pract
     const box = await b.boundingBox();
     expect(box && box.height >= 40).toBeTruthy();
   }
-  await picker.getByTestId('drill-picker-close').click();
-  await page.getByTestId('session-cancel').click();
-  await page.getByTestId('card-close').click();
+  // The house modals show no X on a touch phone (owner 2026-07-17): Escape / back closes them.
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('session-editor')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('practice-card')).toBeHidden();
 
   // --- #8 "Jaa": the PDF and the phone images, made on the device and saved.
   await page.getByTestId('session-row').filter({ hasText: 'Syöttäminen' }).first().click();
@@ -663,7 +669,8 @@ test('T14 library + sharing at 360 px: the picker by category and theme, a pract
     if (SHOTS) await d.saveAs(`${SHOTS}/treenit-pr4-phone-${d.suggestedFilename().replace(/^.*?(\d+)?\.png$/, (_m, n) => n ?? '1')}.png`);
   }
   await share.getByTestId('practice-share-close').click();
-  await page.getByTestId('card-close').click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('practice-card')).toBeHidden();
 
   // --- #15 "Uusi harjoitus teemasta": a full set summing to the length, one swapped, saved.
   await page.getByTestId('training-new-from-theme').click();
@@ -795,7 +802,7 @@ test('T15 iteration 2 at 360 px: add row, full screen diagram editor (portrait /
   await page.getByTestId('drill-save').click();
   await expect(page.getByTestId('drill-editor')).toBeHidden();
   await expect(page.getByTestId('session-editor')).toBeVisible();
-  await page.getByTestId('session-cancel').click();
+  await page.keyboard.press('Escape');
   // Leaving the unsaved practice asks first.
   await page.getByRole('button', { name: 'Hylkää', exact: true }).click();
   await expect(page.getByTestId('session-editor')).toBeHidden();

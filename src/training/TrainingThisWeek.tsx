@@ -164,7 +164,7 @@ export function TrainingWeekStrip({
           className={`flex min-h-[48px] w-full min-w-0 items-center gap-3 rounded-[22px] px-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] ${HOME_FOCUS}`}
           data-testid="week-training-row"
         >
-          <HiOutlineClipboardDocumentList className={`h-5 w-5 flex-shrink-0 ${next ? 'text-action' : 'text-ink-3'}`} aria-hidden="true" />
+          <HiOutlineClipboardDocumentList className={`h-5 w-5 flex-shrink-0 ${next ? 'text-ink-2' : 'text-ink-3'}`} aria-hidden="true" />
           <span className={`min-w-0 flex-1 truncate whitespace-nowrap text-[15px] font-semibold ${next ? 'text-ink' : 'text-ink-2'}`}>{text}</span>
           <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
         </button>
@@ -181,7 +181,7 @@ export function TrainingWeekStrip({
       <div className="grid grid-cols-2 gap-2.5">
         {next ? (
           <button type="button" className={TILE} onClick={() => open(next.id)} data-testid="week-next-training">
-            <span className="flex items-center gap-1.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-action">
+            <span className="flex items-center gap-1.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-2">
               <HiOutlineClipboardDocumentList className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
               {t('training.week.training', 'Training')}
             </span>
@@ -217,7 +217,7 @@ export function TrainingWeekStrip({
             disabled={!onOpenGame}
             data-testid="week-next-game"
           >
-            <span className="flex items-center gap-1.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-action">
+            <span className="flex items-center gap-1.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-2">
               <HiOutlineFlag className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
               {t('training.week.game', 'Game')}
             </span>
@@ -257,7 +257,7 @@ export function NextTrainingCard({ t, locale }: { t: TFunction; locale?: string 
           className={`group/row relative flex min-h-[64px] w-full items-center gap-3.5 rounded-[22px] pl-4 pr-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] ${HOME_FOCUS}`}
           data-testid="basic-next-training"
         >
-          <HiOutlineClipboardDocumentList className="h-[22px] w-[22px] flex-shrink-0 text-action" aria-hidden="true" />
+          <HiOutlineClipboardDocumentList className="h-[22px] w-[22px] flex-shrink-0 text-ink-2" aria-hidden="true" />
           <span className="min-w-0 flex-1 py-2.5">
             <span className="block text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">{t('training.week.nextTraining', 'Next training')}</span>
             <span className="block truncate text-base font-semibold leading-snug text-ink">

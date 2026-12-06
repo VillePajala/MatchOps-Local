@@ -78,6 +78,16 @@ const renderEditor = (s: TrainingSession, isNew = true) => {
   return { onSave, onDelete, onClose };
 };
 
+/** Saves a session that has no drills: Save, then "Save anyway" in the check (E7). */
+const saveEmpty = async () => {
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('session-save'));
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Save anyway' }));
+  });
+};
+
 const blockTypes = () => screen.queryAllByTestId('session-block').map((b) => b.getAttribute('data-block-type'));
 const blockNumbers = () => screen.queryAllByTestId('block-number').map((n) => n.textContent);
 
@@ -154,9 +164,7 @@ describe('SessionEditor: the harjoitteet', () => {
     fireEvent.change(screen.getByTestId('session-theme'), { target: { value: '   ' } });
     fireEvent.change(screen.getByTestId('session-time'), { target: { value: '17:30' } });
     fireEvent.change(screen.getByTestId('session-expected-count'), { target: { value: '30' } });
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('session-save'));
-    });
+    await saveEmpty();
     const saved: TrainingSession = onSave.mock.calls[0][0];
     expect(saved).toMatchObject({ location: 'Kimpinen', startTime: '17:30', expectedCount: 30, teamId: 'team_1' });
     expect(saved).not.toHaveProperty('theme');
@@ -166,11 +174,60 @@ describe('SessionEditor: the harjoitteet', () => {
   it('saves a session without a team (#2)', async () => {
     const { teamId: _t, ...teamless } = blank();
     const { onSave } = renderEditor(teamless);
+    await saveEmpty();
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('teamId');
+  });
+
+  /**
+   * Design review E7: saving a session with no drills asks first; "Keep
+   * editing" saves nothing, "Save anyway" saves.
+   * @edge-case
+   */
+  it('asks before saving a session with no drills', async () => {
+    const { onSave, onClose } = renderEditor(blank());
     await act(async () => {
       fireEvent.click(screen.getByTestId('session-save'));
     });
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByText('Save without drills?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.queryByText('Save without drills?')).not.toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    await saveEmpty();
     expect(onSave).toHaveBeenCalledTimes(1);
-    expect(onSave.mock.calls[0][0]).not.toHaveProperty('teamId');
+    expect(onSave.mock.calls[0][0].blocks).toEqual([]);
+  });
+
+  /**
+   * Design review E3: the trash removes a drill at once, and the toast's Undo
+   * puts it back where it was.
+   * @critical
+   */
+  it('removing a drill offers Undo, which restores it at its place', async () => {
+    const { onSave } = renderEditor(blank());
+    for (const i of [0, 1, 2]) {
+      fireEvent.click(screen.getByTestId('add-drill'));
+      fireEvent.click(within(screen.getByTestId('drill-picker')).getByTestId('drill-picker-shelf-all'));
+      fireEvent.click(within(screen.getByTestId('drill-picker')).getAllByTestId('drill-picker-starter')[i]);
+    }
+    const names = () => screen.getAllByTestId('block-name').map((n) => n.textContent);
+    const before = names();
+    expect(before).toHaveLength(3);
+    fireEvent.click(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-remove'));
+    expect(names()).toEqual([before[0], before[2]]);
+    expect(mockShowToast).toHaveBeenCalledWith(`Removed: ${before[1]}`, 'info', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }));
+    const { action } = mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2];
+    act(() => action.onClick());
+    expect(names()).toEqual(before);
+    // A second Undo does not add it twice.
+    act(() => action.onClick());
+    expect(names()).toEqual(before);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    expect(onSave.mock.calls[0][0].blocks).toHaveLength(3);
   });
 
   it('asks before throwing away changes; deletes an existing session after asking', async () => {
@@ -529,6 +586,14 @@ describe('TrainingHomePanel', () => {
     expect(screen.getByTestId('practice-card')).toHaveAttribute('aria-hidden', 'true');
   });
 
+  /** H2 @edge-case: a session without drills says so instead of "0 drills · 0 min". */
+  it('a session row without drills says "No drills yet"', () => {
+    mockSessions = [session({ id: 'empty', blocks: [], theme: 'Tyhjä' })];
+    render(<TrainingHomePanel t={t} locale="fi" />);
+    expect(screen.getByTestId('session-row-summary')).toHaveTextContent('No drills yet');
+    expect(screen.getByTestId('session-row-summary')).not.toHaveTextContent(/0 min/);
+  });
+
   it('shows the attendance summary on a session row only with attendance on', () => {
     const today = new Date();
     const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -561,12 +626,18 @@ describe('TrainingHomePanel', () => {
   });
 
   /** @critical #3 / #13: the training settings - attendance on / off, level names, each player's level. */
-  it('training settings: attendance switch, levels and player levels are saved together', async () => {
+  it('training settings: the attendance switch saves at once; levels and player levels are saved together', async () => {
     render(<TrainingHomePanel t={t} />);
     fireEvent.click(screen.getByTestId('training-settings-row'));
     const sheet = await screen.findByTestId('training-settings');
     expect(within(sheet).getByTestId('settings-attendance')).not.toBeChecked();
-    fireEvent.click(within(sheet).getByTestId('settings-attendance'));
+    // X6: one switch needs no Save - the change is stored on the tap.
+    await act(async () => {
+      fireEvent.click(within(sheet).getByTestId('settings-attendance'));
+    });
+    expect(mockUpdateSettings).toHaveBeenCalledTimes(1);
+    expect(mockUpdateSettings).toHaveBeenLastCalledWith({ attendanceEnabled: true });
+    expect(within(sheet).getByTestId('settings-attendance')).toBeChecked();
     fireEvent.change(within(sheet).getByTestId('settings-level-new'), { target: { value: 'Kilpa' } });
     fireEvent.click(within(sheet).getByTestId('settings-level-add'));
     fireEvent.change(within(sheet).getByTestId('settings-level-new'), { target: { value: 'kilpa' } });
@@ -579,12 +650,25 @@ describe('TrainingHomePanel', () => {
     await act(async () => {
       fireEvent.click(within(sheet).getByTestId('settings-save'));
     });
-    expect(mockUpdateSettings).toHaveBeenCalledTimes(1);
-    const saved = mockUpdateSettings.mock.calls[0][0];
-    expect(saved.attendanceEnabled).toBe(true);
+    expect(mockUpdateSettings).toHaveBeenCalledTimes(2);
+    const saved = mockUpdateSettings.mock.calls[1][0];
+    expect(saved).not.toHaveProperty('attendanceEnabled');
     expect(saved.levels).toEqual([{ id: expect.stringMatching(/^lvl_/), name: 'Kilpa' }]);
     expect(saved.playerLevels).toEqual({ p1: saved.levels[0].id });
     await waitFor(() => expect(screen.queryByTestId('training-settings')).not.toBeInTheDocument());
+  });
+
+  /** X6 @edge-case: a failed save puts the switch back and says so. */
+  it('the attendance switch goes back and shows an error when the save fails', async () => {
+    mockUpdateSettings.mockResolvedValueOnce(false);
+    render(<TrainingHomePanel t={t} />);
+    fireEvent.click(screen.getByTestId('training-settings-row'));
+    const sheet = await screen.findByTestId('training-settings');
+    await act(async () => {
+      fireEvent.click(within(sheet).getByTestId('settings-attendance'));
+    });
+    expect(within(sheet).getByTestId('settings-attendance')).not.toBeChecked();
+    expect(mockShowToast).toHaveBeenCalledWith('Could not save the settings. Try again.', 'error');
   });
 
   it('removing a level clears it from the players', async () => {
@@ -729,9 +813,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     fireEvent.click(kimpinen);
     expect(kimpinen).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(screen.getAllByTestId('session-place-chip')[0]);
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('session-save'));
-    });
+    await saveEmpty();
     expect(onSave.mock.calls[0][0]).toMatchObject({ location: 'Halli' });
   });
 
@@ -757,9 +839,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     fireEvent.click(screen.getAllByTestId('session-theme-chip')[1]);
     expect(screen.getByTestId('session-theme')).toHaveValue('Rohkeus');
     fireEvent.change(screen.getByTestId('session-theme'), { target: { value: 'Rohkeus ja 1v1' } });
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('session-save'));
-    });
+    await saveEmpty();
     expect(onSave.mock.calls[0][0]).toMatchObject({ theme: 'Rohkeus ja 1v1' });
   });
 
@@ -864,7 +944,10 @@ describe('SessionEditor: Ryhmissä hidden', () => {
     expect(add).toHaveTextContent('Add a drill');
     // The theme suggestion comes first in the document.
     expect(suggest.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(suggest.className).toContain('s1-primary');
+    // Not amber (X3): the screen's one primary is Save; the suggestion is a secondary button.
+    expect(suggest.className).toContain('s1-ghost');
+    expect(suggest.className).not.toContain('s1-primary');
+    expect(screen.getByTestId('session-save').className).toContain('s1-primary');
     expect(screen.queryByTestId('add-groups')).not.toBeInTheDocument();
     expect(screen.queryByTestId('add-warmup')).not.toBeInTheDocument();
     expect(screen.queryByTestId('session-expected')).not.toBeInTheDocument();
@@ -944,10 +1027,15 @@ describe('SessionEditor: Ryhmissä hidden', () => {
     expect(within(sheet).getByTestId('settings-attendance')).toBeInTheDocument();
     expect(within(sheet).queryByTestId('settings-level')).not.toBeInTheDocument();
     expect(within(sheet).queryByTestId('settings-player')).not.toBeInTheDocument();
+    // One setting, saved on the tap: no Save button (X6), and the hint does not mention groups (H3).
+    expect(within(sheet).queryByTestId('settings-save')).not.toBeInTheDocument();
+    expect(sheet).toHaveTextContent('Mark who is here on the Practice Card.');
+    expect(sheet).not.toHaveTextContent(/groups/i);
     await act(async () => {
-      fireEvent.click(within(sheet).getByTestId('settings-save'));
+      fireEvent.click(within(sheet).getByTestId('settings-attendance'));
     });
-    // The stored levels are saved back unchanged.
-    expect(mockUpdateSettings.mock.calls[0][0].levels).toEqual([{ id: 'lvl_1', name: 'Kilpa' }]);
+    // Only the switch is written: the stored levels are left as they are.
+    expect(mockUpdateSettings).toHaveBeenCalledTimes(1);
+    expect(mockUpdateSettings.mock.calls[0][0]).toEqual({ attendanceEnabled: true });
   });
 });

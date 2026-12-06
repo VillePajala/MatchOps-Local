@@ -2,10 +2,23 @@
 
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiMagnifyingGlass, HiOutlineClipboardDocumentList, HiOutlinePencilSquare, HiStar, HiXMark } from 'react-icons/hi2';
+import { HiMagnifyingGlass, HiOutlinePencilSquare, HiStar, HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import {
+  Z_LAYER,
+  chipSelectedStyle,
+  chipStyle,
+  groupedListStyle,
+  iconButtonCancelStyle,
+  searchInputStyle,
+  sectionLabelStyle,
+  secondaryButtonStyle,
+  subtextStyle,
+  useCollapsingHeader,
+} from '@/styles/modalStyles';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
+import TrainingModal from './TrainingModal';
 import { categoryLabel, focusTagLabel, shelfLabel } from './DrillEditor';
 import {
   DRILL_SHELVES,
@@ -25,10 +38,12 @@ import { TRAINING_LIMITS, type Drill, type TrainingSession } from './types';
 /** The player-count filter's choices. */
 const PLAYER_OPTIONS = Array.from({ length: 30 }, (_, i) => i + 1).filter((n) => n <= TRAINING_LIMITS.PLAYERS_MAX);
 
-const chip = (on: boolean) =>
-  `h-11 flex-shrink-0 whitespace-nowrap rounded-full px-4 text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-    on ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2 hover:text-ink'
-  }`;
+const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-11! flex-shrink-0 whitespace-nowrap`;
+/** A filter chip that is a select: the chip with the house chevron (X7). */
+export const chipSelectClass = (on: boolean) =>
+  `${chip(on)} s1-select appearance-none pr-9! [color-scheme:dark] ${on ? '[--color-ink-3:var(--color-on-action)]' : ''}`;
+/** One row of a grouped list (hairline above, not above the first). */
+const ROW = 'relative before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden';
 
 /**
  * "Lisää harjoite" (plan section 13 #14): pick one drill for the practice;
@@ -72,6 +87,7 @@ export default function DrillPicker({
   initialShelf?: DrillShelf;
 }) {
   const { t } = useTranslation();
+  const collapse = useCollapsingHeader();
   const [query, setQuery] = useState('');
   const [shelf, setShelf] = useState<DrillShelf | 'own' | null>(initialShelf ?? null);
   const [tag, setTag] = useState<string | null>(null);
@@ -119,35 +135,32 @@ export default function DrillPicker({
     return t('training.picker.neverUsed', 'Not used yet');
   };
 
-  const row = (d: Drill) => {
+  /** `inShelf`: the section heading already names the category, so the row does not repeat it (P2). */
+  const row = (d: Drill, inShelf: boolean) => {
     const note = noteText(d);
     const range = playerRangeText(d);
     return (
-      <li key={d.id}>
+      <li key={d.id} className={ROW}>
         <button
           type="button"
           onClick={() => onPick(d)}
-          className="s1-raised flex min-h-[72px] w-full items-center gap-3 rounded-[16px] p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          className="flex min-h-[72px] w-full items-start gap-3 py-3 pl-4 pr-3 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
           data-testid={d.source === 'starter' ? 'drill-picker-starter' : 'drill-picker-item'}
           data-drill-id={d.id}
         >
-          <div className="w-[84px] flex-shrink-0 overflow-hidden rounded-[10px]">
-            {d.diagram ? (
-              <DrillDiagramThumb diagram={d.diagram} gameType={d.gameType} fallbackWidth={84} />
-            ) : (
-              <div className="flex aspect-[4/3] w-full items-center justify-center bg-surface-2" aria-hidden="true">
-                <HiOutlineClipboardDocumentList className="h-6 w-6 text-ink-3" />
-              </div>
-            )}
-          </div>
+          {d.diagram && (
+            <div className="w-[76px] flex-shrink-0 overflow-hidden rounded-[10px]">
+              <DrillDiagramThumb diagram={d.diagram} gameType={d.gameType} fallbackWidth={76} />
+            </div>
+          )}
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5">
-              {d.isFavorite && <HiStar className="h-4 w-4 flex-shrink-0 text-action" aria-label={t('training.drills.favorite', 'Favourite')} />}
+            <span className="flex items-start gap-1.5">
+              {d.isFavorite && <HiStar className="mt-0.5 h-4 w-4 flex-shrink-0 text-action" aria-label={t('training.drills.favorite', 'Favourite')} />}
               <span className="line-clamp-2 font-display text-[18px] font-extrabold leading-[1.1] text-ink">{d.name}</span>
             </span>
-            <span className="mt-1 block truncate text-[13px] text-ink-3">
+            <span className="mt-1 line-clamp-2 block text-[13px] leading-snug text-ink-3">
               {[
-                categoryLabel(t, d.category),
+                inShelf ? null : categoryLabel(t, d.category),
                 d.durationMinutes > 0 ? t('training.drills.minutesShort', '{{n}} min', { n: d.durationMinutes }) : null,
                 range ? t('training.drills.playersShort', '{{range}} pl.', { range }) : null,
                 d.source === 'starter'
@@ -160,7 +173,7 @@ export default function DrillPicker({
                 .join(' · ')}
             </span>
             {note && (
-              <span className="mt-0.5 block truncate text-[13px] font-semibold text-action" data-testid="drill-picker-note">
+              <span className="mt-0.5 block text-[13px] font-medium text-ink-2" data-testid="drill-picker-note">
                 {note}
               </span>
             )}
@@ -174,171 +187,154 @@ export default function DrillPicker({
   const filtered = !!query.trim() || !!shelf || !!tag || !!players;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="drill-picker-title"
-      data-testid="drill-picker"
-      className="s1-canvas fixed inset-0 z-[70] overflow-y-auto font-ui text-ink antialiased"
-      style={{ paddingTop: 'max(14px, env(safe-area-inset-top))', paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
-    >
-      <div className="mx-auto flex w-full max-w-[640px] flex-col gap-3 px-4 sm:px-7">
-        <div className="flex items-center gap-3">
-          <h2 id="drill-picker-title" className="min-w-0 flex-1 font-display text-[clamp(26px,7vw,32px)] font-extrabold leading-none">
-            {title}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close', 'Close')}
-            className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-            data-testid="drill-picker-close"
-          >
-            <HiXMark className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
-
-        {onNew && (
-          <button
-            type="button"
-            onClick={onNew}
-            className="s1-primary flex h-12 items-center justify-center gap-2 rounded-full px-5 text-[16px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            data-testid="drill-picker-new"
-          >
-            <HiOutlinePencilSquare className="h-5 w-5" aria-hidden="true" />
-            {t('training.session.newDrill', 'New drill')}
-          </button>
-        )}
-
-        {nothing ? (
-          <p className="rounded-2xl bg-surface px-4 py-6 text-center text-[15px] leading-relaxed text-ink-2" data-testid="drill-picker-empty">
-            {t('training.session.noDrills', 'Your drill library is empty. Design a new drill, or add drills under Training > Drills.')}
-          </p>
-        ) : (
-          <>
-            <label className="relative block">
-              <span className="sr-only">{t('training.drills.searchLabel', 'Search drills')}</span>
-              <HiMagnifyingGlass className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-3" aria-hidden="true" />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t('training.picker.searchPlaceholder', 'Search by name or tag…')}
-                className="h-12 w-full rounded-[14px] border border-white/[0.08] bg-[#0b1222] pl-11 pr-4 text-[16px] text-ink placeholder:text-ink-3 focus:border-action/60 focus:outline-none"
-                data-testid="drill-picker-search"
-              />
-            </label>
-
-            {/* Categories (#14): all, the browse categories present, the coach's own */}
-            <div
-              role="group"
-              aria-label={t('training.picker.categories', 'Categories')}
-              className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
-              data-testid="drill-picker-shelves"
-            >
-              <button type="button" className={chip(!shelf)} aria-pressed={!shelf} onClick={() => setShelf(null)} data-testid="drill-picker-shelf-all">
-                {t('training.drills.all', 'All')}
-              </button>
-              {shelves.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className={chip(shelf === s)}
-                  aria-pressed={shelf === s}
-                  onClick={() => setShelf(shelf === s ? null : s)}
-                  data-testid={`drill-picker-shelf-${s}`}
-                >
-                  {shelfLabel(t, s)}
-                </button>
-              ))}
-              {drills.length > 0 && (
-                <button
-                  type="button"
-                  className={chip(shelf === 'own')}
-                  aria-pressed={shelf === 'own'}
-                  onClick={() => setShelf(shelf === 'own' ? null : 'own')}
-                  data-testid="drill-picker-shelf-own"
-                >
-                  {t('training.picker.own', 'Mine')}
-                </button>
-              )}
-            </div>
-
-            {/* Focus tags and the player count */}
-            {(tags.length > 0 || anyCount) && (
-              <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1" data-testid="drill-picker-tags">
-                {anyCount && (
-                  <label className="relative flex-shrink-0">
-                    <span className="sr-only">{t('training.drills.playersFilter', 'Players')}</span>
-                    <select
-                      value={players ?? ''}
-                      onChange={(e) => setPlayers(e.target.value ? Number(e.target.value) : null)}
-                      className={`h-11 appearance-none rounded-full px-[18px] text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-                        players ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2'
-                      }`}
-                      data-testid="drill-picker-players"
-                    >
-                      <option value="">{t('training.drills.playersAny', 'Players: any')}</option>
-                      {PLAYER_OPTIONS.map((n) => (
-                        <option key={n} value={n}>
-                          {t('training.drills.playersN', '{{n}} players', { n })}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                {tags.map((x) => (
+    <TrainingModal
+      title={title}
+      onClose={onClose}
+      closeLabel={t('common.close', 'Close')}
+      closeTestId="drill-picker-close"
+      zClass={Z_LAYER.modalNested}
+      testId="drill-picker"
+      collapse={collapse}
+      header={
+        <div className="mx-auto flex w-full max-w-[640px] flex-col gap-3 px-4 pt-1 pb-3">
+          {/* Not amber: this screen is for picking; a new drill is the side road (P3). */}
+          {onNew && (
+            <button type="button" onClick={onNew} className={`${secondaryButtonStyle} w-full`} data-testid="drill-picker-new">
+              <HiOutlinePencilSquare className="h-5 w-5" aria-hidden="true" />
+              {t('training.session.newDrill', 'New drill')}
+            </button>
+          )}
+          {!nothing && (
+            <>
+              <label className="relative block">
+                <span className="sr-only">{t('training.drills.searchLabel', 'Search drills')}</span>
+                <HiMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-3" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t('training.picker.searchPlaceholder', 'Search by name or tag…')}
+                  className={`${searchInputStyle} pr-12 [&::-webkit-search-cancel-button]:hidden`}
+                  data-testid="drill-picker-search"
+                />
+                {query && (
                   <button
-                    key={x}
                     type="button"
-                    className={chip(tag === x)}
-                    aria-pressed={tag === x}
-                    onClick={() => setTag(tag === x ? null : x)}
-                    data-testid="drill-picker-tag"
+                    onClick={() => setQuery('')}
+                    aria-label={t('training.drills.clearSearch', 'Clear search')}
+                    className={`${iconButtonCancelStyle} absolute right-1 top-1/2 -translate-y-1/2`}
                   >
-                    {focusTagLabel(t, x)}
+                    <HiXMark className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                )}
+              </label>
+
+              {/* Categories (#14): all, the browse categories present, the coach's own */}
+              <div role="group" aria-label={t('training.picker.categories', 'Categories')} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" data-testid="drill-picker-shelves">
+                <button type="button" className={chip(!shelf)} aria-pressed={!shelf} onClick={() => setShelf(null)} data-testid="drill-picker-shelf-all">
+                  {t('training.drills.all', 'All')}
+                </button>
+                {shelves.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className={chip(shelf === s)}
+                    aria-pressed={shelf === s}
+                    onClick={() => setShelf(shelf === s ? null : s)}
+                    data-testid={`drill-picker-shelf-${s}`}
+                  >
+                    {shelfLabel(t, s)}
                   </button>
                 ))}
-              </div>
-            )}
-
-            {sections.length === 0 ? (
-              <div className="flex flex-col items-center gap-3 py-8 text-center" data-testid="drill-picker-no-results">
-                <p className="text-[16px] text-ink-2">{t('training.drills.noResults', 'No drills match.')}</p>
-                {filtered && (
+                {drills.length > 0 && (
                   <button
                     type="button"
-                    className="s1-ghost h-11 rounded-full px-5 text-[15px] font-semibold"
-                    onClick={() => {
-                      setQuery('');
-                      setShelf(null);
-                      setTag(null);
-                      setPlayers(null);
-                    }}
+                    className={chip(shelf === 'own')}
+                    aria-pressed={shelf === 'own'}
+                    onClick={() => setShelf(shelf === 'own' ? null : 'own')}
+                    data-testid="drill-picker-shelf-own"
                   >
-                    {t('training.drills.showAll', 'Show all')}
+                    {t('training.picker.own', 'Mine')}
                   </button>
                 )}
               </div>
-            ) : (
-              sections.map((s) => {
-                const heading = sectionTitle(s);
-                const key = s.kind === 'shelf' ? `shelf-${s.shelf}` : s.kind;
-                return (
-                  <section key={key} className="flex flex-col gap-2" data-testid={`drill-picker-section-${key}`}>
-                    {heading && (
-                      <h3 className="truncate px-1 pt-1 text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">{heading}</h3>
-                    )}
-                    <ul className="flex flex-col gap-2" aria-label={heading ?? title}>
-                      {s.drills.map(row)}
-                    </ul>
-                  </section>
-                );
-              })
-            )}
-          </>
-        )}
-      </div>
-    </div>
+
+              {/* Focus tags and the player count */}
+              {(tags.length > 0 || anyCount) && (
+                <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1" data-testid="drill-picker-tags">
+                  {anyCount && (
+                    <label className="relative flex-shrink-0">
+                      <span className="sr-only">{t('training.drills.playersFilter', 'Players')}</span>
+                      <select
+                        value={players ?? ''}
+                        onChange={(e) => setPlayers(e.target.value ? Number(e.target.value) : null)}
+                        className={chipSelectClass(!!players)}
+                        data-testid="drill-picker-players"
+                      >
+                        <option value="">{t('training.drills.playersAny', 'Players: any')}</option>
+                        {PLAYER_OPTIONS.map((n) => (
+                          <option key={n} value={n}>
+                            {t('training.drills.playersN', '{{n}} players', { n })}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {tags.map((x) => (
+                    <button
+                      key={x}
+                      type="button"
+                      className={chip(tag === x)}
+                      aria-pressed={tag === x}
+                      onClick={() => setTag(tag === x ? null : x)}
+                      data-testid="drill-picker-tag"
+                    >
+                      {focusTagLabel(t, x)}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      }
+    >
+      {nothing ? (
+        <p className={`${subtextStyle} px-1 py-6 text-center`} data-testid="drill-picker-empty">
+          {t('training.session.noDrills', 'Your drill library is empty. Design a new drill, or add drills under Training > Drills.')}
+        </p>
+      ) : sections.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 py-8 text-center" data-testid="drill-picker-no-results">
+          <p className="text-[16px] text-ink-2">{t('training.drills.noResults', 'No drills match.')}</p>
+          {filtered && (
+            <button
+              type="button"
+              className={secondaryButtonStyle}
+              onClick={() => {
+                setQuery('');
+                setShelf(null);
+                setTag(null);
+                setPlayers(null);
+              }}
+            >
+              {t('training.drills.showAll', 'Show all')}
+            </button>
+          )}
+        </div>
+      ) : (
+        sections.map((s) => {
+          const heading = sectionTitle(s);
+          const key = s.kind === 'shelf' ? `shelf-${s.shelf}` : s.kind;
+          return (
+            <section key={key} className="flex flex-col gap-2" data-testid={`drill-picker-section-${key}`}>
+              {heading && <h3 className={`${sectionLabelStyle} truncate px-1`}>{heading}</h3>}
+              <ul className={groupedListStyle} aria-label={heading ?? title}>
+                {s.drills.map((d) => row(d, s.kind === 'shelf'))}
+              </ul>
+            </section>
+          );
+        })
+      )}
+    </TrainingModal>
   );
 }

@@ -461,6 +461,14 @@ describe('DrillLibrary', () => {
     fireEvent.change(screen.getByTestId('drill-points'), { target: { value: 'Katse ylös\n\nAvaa vartalo' } });
     fireEvent.click(screen.getByTestId('drill-equipment-add'));
     fireEvent.change(screen.getByRole('textbox', { name: 'Equipment 1' }), { target: { value: 'kartiot' } });
+    // D1: the name takes the row and the count a fixed width - the count's field never
+    // takes the full width (it used to, and the name shrank to nothing).
+    const nameField = screen.getByTestId('drill-equipment-name');
+    const quantityField = screen.getByTestId('drill-equipment-quantity');
+    expect(nameField).toHaveValue('kartiot');
+    expect(nameField.className.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'min-w-0']));
+    expect(nameField.className).not.toMatch(/\bw-20/);
+    expect(quantityField.className.split(' ')).toEqual(expect.arrayContaining(['w-20!', 'flex-none']));
     tapBoard(100, 100);
     await act(async () => {
       fireEvent.click(screen.getByTestId('drill-save'));
@@ -621,7 +629,8 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     fireEvent.click(screen.getByTestId('starter-age-6-8'));
     const young = screen.getAllByTestId('starter-card');
     expect(young.length).toBeLessThan(all);
-    young.forEach((card) => expect(card).toHaveTextContent('6–8 yrs'));
+    // The label never breaks (L2): word joiners round the dash, a no-break space before "yrs".
+    young.forEach((card) => expect(card.textContent).toContain('6\u2060–\u20608\u00a0yrs'));
     expect(screen.queryByText('Rondo 5v2')).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByTestId('starter-search'), { target: { value: 'sharks' } });
@@ -637,7 +646,8 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open: Rondo 4v1' }));
     const view = screen.getByTestId('starter-drill-view');
     expect(within(view).getByRole('heading', { name: 'Rondo 4v1' })).toBeInTheDocument();
-    expect(within(view).getByTestId('starter-drill-meta')).toHaveTextContent('10 min · 5–15 pl. · 9–11 yrs, 12–14 yrs');
+    // Word joiners keep "9–11" whole (L2); they are invisible.
+    expect(within(view).getByTestId('starter-drill-meta').textContent?.replace(/\u2060/g, '')).toContain('10 min · 5–15 pl. · 9–11\u00a0yrs, 12–14\u00a0yrs');
     expect(within(view).getByText('Pass to the far foot')).toBeInTheDocument();
     expect(within(view).getByTestId('drill-diagram-thumb')).toBeInTheDocument();
 

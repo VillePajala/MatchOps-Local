@@ -24,6 +24,7 @@ import {
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import type { GameType } from '@/types/game';
+import { chipSelectedStyle, chipStyle, inlineFieldStyle } from '@/styles/modalStyles';
 import DrillDiagramBoard, { boardDiscRadius, type BoardPreview } from './DrillDiagramBoard';
 import {
   COLOURED_OBJECTS,
@@ -411,8 +412,8 @@ function ColorSwatches({
   );
 }
 
-const CHIP = `h-10 rounded-full px-3.5 text-[14px] font-semibold ${BTN_FOCUS}`;
-const chipClass = (on: boolean) => `${CHIP} ${on ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2'}`;
+/** The house chips (X9), a little lower to fit the selection panel. */
+const chipClass = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10! py-1.5!`;
 /** The selection's main actions: icon over a short label, so the label fits a third of a 360 px phone. */
 const ACTION_TILE = `flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-[14px] px-1 py-1 text-center text-[13px] font-semibold leading-tight ${BTN_FOCUS}`;
 const ACTION = `flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-full px-3 text-[14px] font-semibold ${BTN_FOCUS}`;
@@ -762,7 +763,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       aria-expanded={menu === 'area'}
       aria-label={t('training.diagram.areaChip', 'Area: {{area}}', { area: areaName(diagram.area) })}
       onClick={() => setMenu(menu === 'area' ? null : 'area')}
-      className={`flex h-11 min-w-0 flex-shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-surface-2 ${fullscreen ? 'pl-3.5' : 'pl-2'} pr-2.5 text-[14px] font-semibold text-ink ${BTN_FOCUS}`}
+      // In the full screen the chip gives way (its name truncates), so "Done" is never cut on a 320 px phone (G2).
+      className={`flex h-11 min-w-0 ${fullscreen ? 'shrink' : 'flex-shrink-0'} items-center gap-1.5 rounded-full border border-white/10 bg-surface-2 ${fullscreen ? 'pl-3.5' : 'pl-2'} pr-2.5 text-[14px] font-semibold text-ink ${BTN_FOCUS}`}
       data-testid="diagram-area-open"
     >
       {/* The full screen bar is busier (Undo, Done): the name alone keeps it whole on a 360 px phone. */}
@@ -882,7 +884,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     <button
       type="button"
       onClick={closeFullscreen}
-      className={`s1-primary flex h-11 flex-shrink-0 items-center justify-center gap-1 rounded-full px-3.5 text-[15px] font-bold ${BTN_FOCUS}`}
+      className={`s1-primary flex h-11 flex-shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-3.5 text-[15px] font-bold ${BTN_FOCUS}`}
       data-testid="diagram-fullscreen-done"
     >
       <HiCheck className="h-5 w-5" aria-hidden="true" />
@@ -1292,7 +1294,7 @@ function SelectionPanel({
   const colouredObjects = selected.filter((r) => r.list === 'objects' && COLOURED_OBJECTS.includes(diagram.objects[r.index].type as DrillObjectType));
   const nextNumber = Math.min(TRAINING_LIMITS.DIAGRAM_ORDER_MAX, Math.max(0, ...diagram.arrows.map((a) => a.n ?? 0)) + 1);
   const label = (key: string, fallback: string, opts?: Record<string, unknown>) => t(`training.diagram.${key}`, fallback, opts);
-  const FIELD = 'h-11 min-w-0 rounded-[12px] border border-white/[0.08] bg-[#0b1222] px-3 text-[16px] text-ink placeholder:text-ink-3 focus:border-action/60 focus:outline-none';
+  const FIELD = `${inlineFieldStyle} min-w-0`;
 
   return (
     <div className="flex flex-col gap-2.5 rounded-[14px] border border-white/10 bg-surface p-3" data-testid="diagram-selection">

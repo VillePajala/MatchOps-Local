@@ -127,6 +127,44 @@ describe('PracticeCard: the session at a glance', () => {
     expect(mockSyncWakeLock).toHaveBeenCalledWith(true);
   });
 
+  /**
+   * Design review C1-C3 (layout guards; jsdom has no layout): the drill's name
+   * is whole text on its own line and the whole head opens the drill (C1);
+   * Share / Edit sit under the title, not beside it, and minutes never break
+   * from "min" (C3).
+   * @edge-case
+   */
+  it('a block head shows the whole name and opens the drill; Share and Edit are under the title', () => {
+    renderCard(cardSession());
+    const block = screen.getAllByTestId('card-block')[1];
+    const name = within(block).getByTestId('card-block-name');
+    expect(name).toHaveTextContent('Rondo 4v1');
+    expect(name.className).toContain('break-words');
+    expect(name.className).not.toMatch(/truncate|line-clamp/);
+    fireEvent.click(within(block).getByTestId('card-block-open'));
+    expect(screen.getByTestId('card-drill-view')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('card-drill-close'));
+
+    const title = screen.getByRole('heading', { level: 2, name: /./ });
+    const share = screen.getByTestId('card-share');
+    expect(title.parentElement?.contains(share)).toBe(false);
+    expect(screen.getByTestId('card-meta').textContent).toContain('49\u00a0min');
+  });
+
+  /** C2: the timer's main button has a short label (its full name for assistive tech) and takes the rest of its own row. */
+  it('the running timer keeps its controls on their own row with a short Next label', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('timer-start'));
+    const next = screen.getByTestId('timer-next');
+    expect(next).toHaveTextContent(/^Next$/);
+    expect(next).toHaveAccessibleName('Next drill');
+    expect(next.className.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'min-w-0', 'whitespace-nowrap']));
+    // The time and the controls are not on one line: the remaining time is in a row above the buttons.
+    const remaining = screen.getByTestId('timer-remaining');
+    expect(remaining.parentElement?.contains(next)).toBe(false);
+  });
+
   it('opens a drill picture full size and closes it', () => {
     renderCard(cardSession());
     fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
@@ -264,12 +302,16 @@ describe('PracticeCard: block timer', () => {
 
   it('scrolls the block on now into view when the card opens', () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 8, 18, 5) });
-    const spy = jest.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.getAttribute('data-testid') === 'card-block' && this.getAttribute('data-current') === 'true' ? 700 : 0;
+    // The block on now sits 700 px down the card's scrolling body; it lands 12 px under the body's top.
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    const spy = jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const rect = real.call(this);
+      const current = this.getAttribute('data-testid') === 'card-block' && this.getAttribute('data-current') === 'true';
+      return { ...rect, top: current ? 700 : 0, toJSON: () => ({}) } as DOMRect;
     });
     try {
       renderCard(cardSession());
-      expect(screen.getByTestId('practice-card').scrollTop).toBe(700 - 96);
+      expect(screen.getByTestId('practice-card-body').scrollTop).toBe(700 - 12);
     } finally {
       spy.mockRestore();
     }
@@ -296,7 +338,9 @@ describe('PracticeCard: attendance', () => {
     const sheet = screen.getByTestId('card-attendance');
     const bea = () => within(sheet).getByRole('button', { name: /^Bea:/ });
     expect(bea()).toHaveAccessibleName('Bea: Present. Tap to change.');
-    expect(bea()).toHaveAttribute('aria-pressed', 'true');
+    // The state is said once, in the name (A2): no aria-pressed on top of it.
+    expect(bea()).not.toHaveAttribute('aria-pressed');
+    expect(bea()).toHaveAttribute('data-status', 'present');
 
     await act(async () => fireEvent.click(bea()));
     expect(bea()).toHaveAttribute('data-status', 'absent');

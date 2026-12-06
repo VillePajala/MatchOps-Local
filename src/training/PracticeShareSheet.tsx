@@ -7,7 +7,18 @@ import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import logger from '@/utils/logger';
 import type { GameType } from '@/types/game';
+import {
+  MODAL_BACKDROP_BLOCKING,
+  Z_LAYER,
+  dialogTitleStyle,
+  errorBoxStyle,
+  primaryButtonStyle,
+  secondaryButtonStyle,
+  subtextStyle,
+  wizardCloseButtonStyle,
+} from '@/styles/modalStyles';
 import { buildShareModel } from './shareModel';
+import { TRAINING_GROUPS_ENABLED } from './feature';
 import type { ShareFiles, ShareKind } from './sharePractice';
 import type { TrainingSession } from './types';
 
@@ -106,9 +117,11 @@ export default function PracticeShareSheet({
             {kind === 'pdf' ? t('training.share.pdf', 'PDF to print') : t('training.share.images', 'Images for phones')}
           </span>
           <span className="block text-[13px] leading-snug text-ink-3">
-            {kind === 'pdf'
-              ? t('training.share.pdfBody', 'A4 landscape: timeline, drills with pictures, who leads where, groups.')
-              : t('training.share.imagesBody', 'Portrait pictures to read on the field, no PDF reader needed.')}
+            {kind === 'images'
+              ? t('training.share.imagesBody', 'Portrait pictures to read on the field, no PDF reader needed.')
+              : TRAINING_GROUPS_ENABLED
+                ? t('training.share.pdfBody', 'A4 landscape: timeline, drills with pictures, who leads where, groups.')
+                : t('training.share.pdfBodyPlain', 'A4 landscape: the timeline and the drills with their pictures.')}
           </span>
         </span>
         {state.step === 'making' && state.kind === kind && (
@@ -119,17 +132,17 @@ export default function PracticeShareSheet({
   };
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 font-ui text-ink sm:items-center" data-testid="practice-share">
+    <div className={`${MODAL_BACKDROP_BLOCKING} ${Z_LAYER.takeover} items-end! font-ui text-ink sm:items-center!`} data-testid="practice-share">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="practice-share-title"
         aria-busy={busy}
-        className="s1-canvas flex w-full max-w-[480px] flex-col gap-3 rounded-t-[24px] p-4 sm:rounded-[24px]"
+        className="s1-sheet flex w-full max-w-[480px] flex-col gap-3 rounded-t-[24px] p-4 sm:rounded-[24px]"
         style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
       >
         <div className="flex items-center gap-3">
-          <h2 id="practice-share-title" className="min-w-0 flex-1 font-display text-[24px] font-extrabold leading-tight">
+          <h2 id="practice-share-title" className={`${dialogTitleStyle} min-w-0 flex-1`}>
             {t('training.share.title', 'Share the practice')}
           </h2>
           <button
@@ -137,7 +150,7 @@ export default function PracticeShareSheet({
             onClick={onClose}
             disabled={busy}
             aria-label={t('common.close', 'Close')}
-            className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-50"
+            className={wizardCloseButtonStyle}
             data-testid="practice-share-close"
           >
             <HiXMark className="h-5 w-5" aria-hidden="true" />
@@ -161,7 +174,7 @@ export default function PracticeShareSheet({
               <button
                 type="button"
                 onClick={() => void shareNow(state.result)}
-                className="s1-primary flex h-12 items-center justify-center gap-2 rounded-full px-5 text-[16px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className={`${primaryButtonStyle} min-h-12`}
                 data-testid="share-send"
               >
                 <HiOutlineShare className="h-5 w-5" aria-hidden="true" />
@@ -171,7 +184,7 @@ export default function PracticeShareSheet({
             <button
               type="button"
               onClick={() => void save(state.result)}
-              className={`${state.canShare ? 's1-ghost' : 's1-primary'} flex h-12 items-center justify-center gap-2 rounded-full px-5 text-[16px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`}
+              className={`${state.canShare ? secondaryButtonStyle : primaryButtonStyle} min-h-12`}
               data-testid="share-save"
             >
               <HiArrowDownTray className="h-5 w-5" aria-hidden="true" />
@@ -180,7 +193,7 @@ export default function PracticeShareSheet({
             <button
               type="button"
               onClick={() => setState({ step: 'choose' })}
-              className="h-11 rounded-full px-4 text-[15px] font-semibold text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+              className={`${secondaryButtonStyle} border-0 shadow-none! text-ink-2`}
               data-testid="share-back"
             >
               {t('training.share.other', 'Make the other format')}
@@ -191,12 +204,14 @@ export default function PracticeShareSheet({
             {option('pdf')}
             {option('images')}
             {state.step === 'error' && (
-              <p role="alert" className="rounded-[12px] bg-loss/15 px-3 py-2 text-[15px] font-semibold text-loss" data-testid="share-error">
+              <p role="alert" className={`${errorBoxStyle} font-ui text-[15px] text-ink`} data-testid="share-error">
                 {t('training.share.failed', 'Could not make the files. Try again.')}
               </p>
             )}
-            <p className="text-[13px] leading-snug text-ink-3">
-              {t('training.share.privacy', 'Made on this phone. Player levels are never shown, and there is no link: you choose who gets the files.')}
+            <p className={`${subtextStyle} text-[13px]!`}>
+              {TRAINING_GROUPS_ENABLED
+                ? t('training.share.privacy', 'Made on this phone. Player levels are never shown, and there is no link: you choose who gets the files.')
+                : t('training.share.privacyPlain', 'Made on this phone. There is no link: you choose who gets the files.')}
             </p>
           </>
         )}

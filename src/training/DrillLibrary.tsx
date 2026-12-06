@@ -16,7 +16,24 @@ import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import { useModalCloseVisible } from '@/styles/modalStyles';
+import {
+  Z_LAYER,
+  chipSelectedStyle,
+  chipStyle,
+  iconButtonCancelStyle,
+  iconButtonDangerStyle,
+  iconButtonEditStyle,
+  primaryButtonStyle,
+  searchInputStyle,
+  secondaryButtonStyle,
+  segmentSelectedStyle,
+  segmentStyle,
+  segmentTrackStyle,
+  subtextStyle,
+  useCollapsingHeader,
+} from '@/styles/modalStyles';
+import { chipSelectClass } from './DrillPicker';
+import TrainingModal from './TrainingModal';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
 import DrillEditor, { categoryLabel, focusTagLabel, shelfLabel } from './DrillEditor';
 import { copyStarterDrill, duplicateDrill, filterDrills, newDrill, playerRangeText, tagsIn } from './drillLibrary';
@@ -45,16 +62,40 @@ interface DrillLibraryProps {
   onClose: () => void;
 }
 
-const chip = (on: boolean) =>
-  `h-11 flex-shrink-0 rounded-full px-[18px] text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-    on ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2 hover:text-ink'
-  }`;
+const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-11! flex-shrink-0 whitespace-nowrap`;
+const CHIP_ROW = '-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0';
+
+/** The house search field with its own clear button (no browser-blue ×, X7). */
+function SearchField({ t, value, onChange, testId }: { t: ReturnType<typeof useTranslation>['t']; value: string; onChange: (v: string) => void; testId: string }) {
+  return (
+    <label className="relative block">
+      <span className="sr-only">{t('training.drills.searchLabel', 'Search drills')}</span>
+      <HiMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-3" aria-hidden="true" />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={t('training.drills.searchPlaceholder', 'Search drills…')}
+        className={`${searchInputStyle} pr-12 [&::-webkit-search-cancel-button]:hidden`}
+        data-testid={testId}
+      />
+      {value && (
+        <button
+          type="button"
+          onClick={() => onChange('')}
+          aria-label={t('training.drills.clearSearch', 'Clear search')}
+          className={`${iconButtonCancelStyle} absolute right-1 top-1/2 -translate-y-1/2`}
+        >
+          <HiXMark className="h-5 w-5" aria-hidden="true" />
+        </button>
+      )}
+    </label>
+  );
+}
 
 /** The player-count filter's choices. */
 const PLAYER_OPTIONS = Array.from({ length: 30 }, (_, i) => i + 1).filter((n) => n <= TRAINING_LIMITS.PLAYERS_MAX);
 
-const iconBtn =
-  'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
 
 export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
   const { t, i18n } = useTranslation();
@@ -103,7 +144,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
 
   const covered = !!editing || !!deleting || !!starterOpen;
   useEscapeToClose(isOpen && !covered, onClose);
-  const showClose = useModalCloseVisible();
+  const collapse = useCollapsingHeader();
   // Back answers an open delete question first ("keep it"), then closes the library.
   useModalHardwareBack(isOpen, () => {
     if (deleting) {
@@ -154,66 +195,43 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
     setEditing({ drill: copy, isNew: false });
   };
 
-  const sectionTab = (on: boolean) =>
-    `min-h-11 flex-1 rounded-full px-3 py-1.5 text-[15px] font-semibold leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-      on ? 's1-primary' : 'text-ink-2 hover:text-ink'
-    }`;
+  // A view switch, not an action: the house segmented control (X3).
+  const sectionTab = (on: boolean) => `${on ? segmentSelectedStyle : segmentStyle} py-1.5 leading-tight`;
 
   if (!isOpen) return null;
 
   return (
     <>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="drill-library-title"
-        data-testid="drill-library"
-        className="s1-canvas fixed inset-0 z-[60] overflow-y-auto font-ui text-ink antialiased"
-        style={{ paddingTop: 'max(14px, env(safe-area-inset-top))', paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
-        aria-hidden={covered ? true : undefined}
-      >
-        <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-4 px-4 sm:px-7">
-          <div className="flex items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-ink-3">{t('startScreen.tabTraining', 'Training')}</p>
-              <h2 id="drill-library-title" className="font-display text-[clamp(32px,6vw,40px)] font-extrabold leading-none">
-                {t('training.drills.title', 'Drills')}
-              </h2>
-            </div>
+      <TrainingModal
+        title={t('training.drills.title', 'Drills')}
+        onClose={onClose}
+        closeLabel={t('common.close', 'Close')}
+        closeTestId="drill-library-close"
+        zClass={Z_LAYER.modal}
+        testId="drill-library"
+        covered={covered}
+        collapse={collapse}
+        maxWidthClass="max-w-[1040px]"
+        header={
+          <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-3 px-4 pt-1 pb-3">
             {section === 'own' && drills.length > 0 && (
-              <button
-                type="button"
-                onClick={startNew}
-                className="s1-primary flex h-11 flex-shrink-0 items-center gap-1.5 rounded-full pl-3.5 pr-5 text-[15px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                data-testid="drill-new"
-              >
+              <button type="button" onClick={startNew} className={`${primaryButtonStyle} w-full min-h-[52px] text-base`} data-testid="drill-new">
                 <HiPlus className="h-5 w-5" aria-hidden="true" />
                 {t('training.drills.new', 'New drill')}
               </button>
             )}
-            {showClose && (
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label={t('common.close', 'Close')}
-                data-testid="drill-library-close"
-                className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-              >
-                <HiXMark className="h-5 w-5" aria-hidden="true" />
+            {/* Own drills | MatchOps starter drills */}
+            <div role="group" aria-label={t('training.drills.show', 'Show')} className={segmentTrackStyle}>
+              <button type="button" className={sectionTab(section === 'own')} aria-pressed={section === 'own'} onClick={() => setSection('own')} data-testid="drill-section-own">
+                {t('training.drills.ownTitle', 'Your drills')}
               </button>
-            )}
+              <button type="button" className={sectionTab(section === 'starter')} aria-pressed={section === 'starter'} onClick={() => setSection('starter')} data-testid="drill-section-starter">
+                {t('training.starter.tab', 'Starter drills')}
+              </button>
+            </div>
           </div>
-
-          {/* Own drills | MatchOps starter drills */}
-          <div role="group" aria-label={t('training.drills.show', 'Show')} className="flex gap-1 rounded-full border border-white/10 bg-surface-2 p-1">
-            <button type="button" className={sectionTab(section === 'own')} aria-pressed={section === 'own'} onClick={() => setSection('own')} data-testid="drill-section-own">
-              {t('training.drills.ownTitle', 'Your drills')}
-            </button>
-            <button type="button" className={sectionTab(section === 'starter')} aria-pressed={section === 'starter'} onClick={() => setSection('starter')} data-testid="drill-section-starter">
-              {t('training.starter.tab', 'Starter drills')}
-            </button>
-          </div>
-
+        }
+      >
           {section === 'starter' ? (
             <StarterSection
               t={t}
@@ -238,7 +256,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
 
           {!isLoading && !isError && drills.length === 0 ? (
             /* Empty state: what a drill is, and one way forward. */
-            <div className="s1-list flex flex-col items-center gap-3 px-6 py-10 text-center" data-testid="drill-empty">
+            <div className="flex flex-col items-center gap-3 px-6 py-10 text-center" data-testid="drill-empty">
               <HiOutlineClipboardDocumentList className="h-11 w-11 text-ink-2" aria-hidden="true" />
               <h3 className="text-lg font-semibold leading-snug text-ink">{t('training.drills.emptyTitle', 'No drills yet')}</h3>
               <p className="max-w-[34ch] text-sm leading-relaxed text-ink-3">
@@ -250,7 +268,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
               <button
                 type="button"
                 onClick={startNew}
-                className="s1-primary mt-2 flex h-12 items-center gap-2 rounded-full px-6 text-[16px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className={`${primaryButtonStyle} mt-2 min-h-12`}
                 data-testid="drill-new-first"
               >
                 <HiPlus className="h-5 w-5" aria-hidden="true" />
@@ -259,7 +277,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
               <button
                 type="button"
                 onClick={() => setSection('starter')}
-                className="s1-ghost flex h-12 items-center gap-2 rounded-full px-6 text-[15px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                className={`${secondaryButtonStyle} min-h-12`}
                 data-testid="drill-browse-starters"
               >
                 {t('training.starter.browse', 'Browse the starter drills')}
@@ -268,36 +286,11 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
           ) : (
             <>
               {/* Search */}
-              <label className="relative block">
-                <span className="sr-only">{t('training.drills.searchLabel', 'Search drills')}</span>
-                <HiMagnifyingGlass className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-3" aria-hidden="true" />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={t('training.drills.searchPlaceholder', 'Search drills…')}
-                  className="h-12 w-full rounded-[14px] border border-white/[0.08] bg-[#0b1222] pl-11 pr-12 text-[16px] text-ink placeholder:text-ink-3 focus:border-action/60 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
-                  data-testid="drill-search"
-                />
-                {query && (
-                  <button
-                    type="button"
-                    onClick={() => setQuery('')}
-                    aria-label={t('training.drills.clearSearch', 'Clear search')}
-                    className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                  >
-                    <HiXMark className="h-5 w-5" aria-hidden="true" />
-                  </button>
-                )}
-              </label>
+              <SearchField t={t} value={query} onChange={setQuery} testId="drill-search" />
 
               {/* Filters: all, favourites, the types present */}
               {(shelves.length > 1 || anyFavorite) && (
-                <div
-                  role="group"
-                  aria-label={t('training.drills.filter', 'Filter')}
-                  className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
-                >
+                <div role="group" aria-label={t('training.drills.filter', 'Filter')} className={CHIP_ROW}>
                   <button
                     type="button"
                     className={chip(!shelf && !favoritesOnly)}
@@ -332,16 +325,14 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
 
               {/* Focus tags and player count */}
               {(tags.length > 0 || anyCount) && (
-                <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+                <div className={`${CHIP_ROW} items-center`}>
                   {anyCount && (
                     <label className="relative flex-shrink-0">
                       <span className="sr-only">{t('training.drills.playersFilter', 'Players')}</span>
                       <select
                         value={players ?? ''}
                         onChange={(e) => setPlayers(e.target.value ? Number(e.target.value) : null)}
-                        className={`h-11 appearance-none rounded-full pl-[18px] pr-[18px] text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-                          players ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2'
-                        }`}
+                        className={chipSelectClass(!!players)}
                         data-testid="drill-players-filter"
                       >
                         <option value="">{t('training.drills.playersAny', 'Players: any')}</option>
@@ -369,11 +360,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
                 <div className="flex flex-col items-center gap-4 py-12 text-center" data-testid="drill-no-results">
                   <p className="text-[16px] text-ink-2">{t('training.drills.noResults', 'No drills match.')}</p>
                   {filtered && (
-                    <button
-                      type="button"
-                      className="s1-ghost h-11 rounded-full px-5 text-[15px] font-semibold"
-                      onClick={resetFilters}
-                    >
+                    <button type="button" className={secondaryButtonStyle} onClick={resetFilters}>
                       {t('training.drills.showAll', 'Show all')}
                     </button>
                   )}
@@ -381,7 +368,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
               ) : (
                 <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-label={t('training.drills.title', 'Drills')}>
                   {shown.map((d) => (
-                    <li key={d.id} className="s1-raised flex min-w-0 flex-col rounded-[20px] p-2.5" data-testid="drill-card">
+                    <li key={d.id} className="s1-raised flex h-full min-w-0 flex-col rounded-[20px] p-2.5" data-testid="drill-card">
                       <button
                         type="button"
                         onClick={() => setEditing({ drill: d, isNew: false })}
@@ -404,10 +391,10 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
                           </span>
                         </span>
                       </button>
-                      <div className="mt-1 flex items-center justify-between">
+                      <div className="mt-auto flex items-center justify-between pt-1">
                         <button
                           type="button"
-                          className={iconBtn}
+                          className={iconButtonEditStyle}
                           aria-pressed={d.isFavorite}
                           aria-label={t('training.drills.favoriteOf', 'Favourite: {{name}}', { name: d.name })}
                           onClick={() => toggleFavorite(d)}
@@ -417,7 +404,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
                         </button>
                         <button
                           type="button"
-                          className={iconBtn}
+                          className={iconButtonEditStyle}
                           aria-label={t('training.drills.duplicateOf', 'Duplicate: {{name}}', { name: d.name })}
                           onClick={() => void duplicate(d)}
                           data-testid="drill-card-duplicate"
@@ -426,7 +413,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
                         </button>
                         <button
                           type="button"
-                          className={iconBtn}
+                          className={iconButtonDangerStyle}
                           aria-label={t('training.drills.deleteOf', 'Delete: {{name}}', { name: d.name })}
                           onClick={() => setDeleting(d)}
                           data-testid="drill-card-delete"
@@ -442,8 +429,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
           )}
           </>
           )}
-        </div>
-      </div>
+      </TrainingModal>
 
       {starterOpen && (
         <StarterDrillView drill={starterOpen} copying={copying} onCopy={() => void copyStarter(starterOpen)} onClose={() => setStarterOpen(null)} />
@@ -468,10 +454,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
   );
 }
 
-const ageChip = (on: boolean) =>
-  `h-11 flex-shrink-0 rounded-full px-[18px] text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-    on ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2 hover:text-ink'
-  }`;
+const ageChip = chip;
 
 /** MatchOps-perusharjoitteet: read-only cards by age group; a card opens the drill, "Kopioi omaksi" copies it. */
 function StarterSection({
@@ -502,30 +485,15 @@ function StarterSection({
   return (
     <section aria-labelledby="starter-drills-title" className="flex flex-col gap-4" data-testid="starter-drills">
       <div>
-        <h3 id="starter-drills-title" className="font-display text-[22px] font-extrabold leading-tight text-ink">
+        <h3 id="starter-drills-title" className="font-display text-[22px] font-bold leading-tight text-ink">
           {t('training.starter.title', 'MatchOps starter drills')}
         </h3>
-        <p className="text-[14px] leading-snug text-ink-3">
+        <p className={subtextStyle}>
           {t('training.starter.intro', 'Basic drills by age group, written for MatchOps. Read-only: copy one to your drills to change it.')}
         </p>
       </div>
-      <label className="relative block">
-        <span className="sr-only">{t('training.drills.searchLabel', 'Search drills')}</span>
-        <HiMagnifyingGlass className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-3" aria-hidden="true" />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => onQuery(e.target.value)}
-          placeholder={t('training.drills.searchPlaceholder', 'Search drills…')}
-          className="h-12 w-full rounded-[14px] border border-white/[0.08] bg-[#0b1222] pl-11 pr-4 text-[16px] text-ink placeholder:text-ink-3 focus:border-action/60 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
-          data-testid="starter-search"
-        />
-      </label>
-      <div
-        role="group"
-        aria-label={t('training.starter.ageFilter', 'Age group')}
-        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
-      >
+      <SearchField t={t} value={query} onChange={onQuery} testId="starter-search" />
+      <div role="group" aria-label={t('training.starter.ageFilter', 'Age group')} className={CHIP_ROW}>
         <button type="button" className={ageChip(!age)} aria-pressed={!age} onClick={() => onAge(null)}>
           {t('training.drills.all', 'All')}
         </button>
@@ -536,11 +504,7 @@ function StarterSection({
         ))}
       </div>
       {shelves.length > 1 && (
-        <div
-          role="group"
-          aria-label={t('training.picker.categories', 'Categories')}
-          className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
-        >
+        <div role="group" aria-label={t('training.picker.categories', 'Categories')} className={CHIP_ROW}>
           <button type="button" className={ageChip(!shelf)} aria-pressed={!shelf} onClick={() => onShelf(null)}>
             {t('training.drills.all', 'All')}
           </button>
@@ -565,14 +529,21 @@ function StarterSection({
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-label={t('training.starter.title', 'MatchOps starter drills')}>
           {drills.map((d) => (
-            <li key={d.id} className="s1-raised flex min-w-0 flex-col rounded-[20px] p-2.5" data-testid="starter-card">
+            <li key={d.id} className="s1-raised flex h-full min-w-0 flex-col rounded-[20px] p-2.5" data-testid="starter-card">
               <button
                 type="button"
                 onClick={() => onOpen(d)}
-                className="flex min-w-0 flex-col gap-2 rounded-[12px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                className="mb-2 flex min-w-0 flex-col gap-2 rounded-[12px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
                 aria-label={t('training.starter.open', 'Open: {{name}}', { name: d.name })}
               >
-                {d.diagram && <DrillDiagramThumb diagram={d.diagram} gameType={d.gameType} />}
+                {/* Every card keeps the picture's height, so the grid rows line up (L1). */}
+                {d.diagram ? (
+                  <DrillDiagramThumb diagram={d.diagram} gameType={d.gameType} />
+                ) : (
+                  <div className="flex aspect-[4/3] w-full items-center justify-center rounded-[10px] bg-white/[0.04]" aria-hidden="true">
+                    <HiOutlineClipboardDocumentList className="h-8 w-8 text-ink-3" />
+                  </div>
+                )}
                 <span className="px-1">
                   <span className="line-clamp-2 block font-display text-[18px] font-extrabold leading-[1.1] text-ink">{d.name}</span>
                   <span className="mt-1 block truncate text-[13px] text-ink-3">
@@ -585,7 +556,7 @@ function StarterSection({
               <button
                 type="button"
                 onClick={() => onCopy(d)}
-                className="s1-ghost mt-2 flex h-11 items-center justify-center gap-1.5 rounded-full px-3 text-[14px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                className={`${secondaryButtonStyle} mt-auto min-h-11! px-3! text-sm!`}
                 aria-label={t('training.starter.copyOf', 'Copy to my drills: {{name}}', { name: d.name })}
                 data-testid="starter-card-copy"
               >

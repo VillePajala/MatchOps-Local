@@ -4,6 +4,12 @@
     {
       "date": "2026-12-06",
       "internal": true,
+      "en": ["Training planning, in testing only: the training screens now look and work like the rest of the app, the Practice Card reads well on small phones, and a removed drill can be undone; nothing changes for you."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: treeninäkymät näyttävät ja toimivat kuten muu sovellus, harjoituskortti toimii pienelläkin puhelimella ja poistetun harjoitteen voi palauttaa; sinulle ei muutu mitään."]
+    },
+    {
+      "date": "2026-12-06",
+      "internal": true,
       "en": ["Training planning, in testing only: the drill picture's settings in one slim bar on the pitch, and on the full screen the pitch as large as the screen allows; nothing changes for you."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: harjoitekuvan asetukset yhdessä ohuessa palkissa kentän yläpuolella ja koko näytöllä kenttä niin suurena kuin näyttö sallii; sinulle ei muutu mitään."]
     },
