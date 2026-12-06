@@ -29,9 +29,10 @@ jest.mock('@/training/useTrainingSessions', () => ({
   useTrainingSessions: () => ({ sessions: mockTrainingSessions, isLoading: false, isError: false, save: jest.fn(), remove: jest.fn() }),
 }));
 jest.mock('@/training/useTrainingSettings', () => ({
-  useTrainingSettings: () => ({ attendanceEnabled: false, levels: [], playerLevels: {}, update: jest.fn() }),
+  useTrainingSettings: () => ({ attendanceEnabled: false, levels: [], playerLevels: {}, schedule: { slots: [], daysOff: [] }, update: jest.fn() }),
   useTrainingRoster: () => [],
 }));
+jest.mock('@/training/useCalendarGames', () => ({ useCalendarGames: () => [] }));
 jest.mock('@/hooks/useTeamQueries', () => ({ useTeamsQuery: () => ({ data: [] }) }));
 const mockHasFeature = jest.fn((_feature: string) => false);
 jest.mock('@/hooks/useAccountFeatures', () => ({
@@ -851,13 +852,18 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     expect(mockHasFeature).toHaveBeenCalledWith(TRAINING_FEATURE);
   });
 
-  it('with the training flag: "This week" tops the Games tab; with nothing planned its tile opens Training', () => {
+  it('with the training flag: the Games tab has one slim training row (no game: no game row, no tiles)', () => {
     mockHasFeature.mockImplementation((feature: string) => feature === TRAINING_FEATURE);
     try {
       const onOpenTraining = jest.fn();
       render(<StartScreen {...shellProps()} onOpenTraining={onOpenTraining} />);
       expect(screen.getByTestId('training-week-strip')).toBeInTheDocument();
-      fireEvent.click(screen.getByTestId('week-no-training'));
+      // Owner 2026-12-07: never the two-tile strip; never an empty "no game" tile.
+      expect(screen.getByTestId('week-training-row')).toHaveTextContent('Plan a training');
+      expect(screen.queryByTestId('week-no-training')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('week-no-game')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('tab', { name: 'Training' }));
       expect(screen.getByRole('tab', { name: 'Training' })).toHaveAttribute('aria-selected', 'true');
       expect(screen.getByTestId('home-training-panel')).toBeInTheDocument();
       // Lämmittely opens the one warm-up plan, the same as Seura > Valmennus.

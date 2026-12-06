@@ -31,6 +31,8 @@ import {
   type TrainingSession,
 } from './types';
 import type { GameType } from '@/types/game';
+import { nextUnplannedOccurrence, slotMinutes, type SlotOccurrence } from './calendar';
+import type { TrainingSchedule } from './types';
 
 /** The minutes a new harjoite and a new rotation start with. */
 export const DEFAULT_BLOCK_MINUTES = 15;
@@ -584,11 +586,19 @@ export function practiceWeekdays(sessions: readonly TrainingSession[], today: st
 }
 
 /**
- * The date a new session starts on (#6): the first day from today that is on
- * the coach's rhythm and has no session yet; with no rhythm (or none free in
- * the next eight weeks), the first day from today with no session.
+ * The date a new session starts on (#6): with regular slots (#26), the first
+ * slot date from today with no practice planned; else the first day from
+ * today that is on the coach's rhythm and has no session yet; with no rhythm
+ * (or none free in the next eight weeks), the first day from today with no
+ * session.
  */
-export function nextPracticeDate(sessions: readonly TrainingSession[], today: string = localDate()): string {
+export function nextPracticeDate(
+  sessions: readonly TrainingSession[],
+  today: string = localDate(),
+  schedule?: TrainingSchedule,
+): string {
+  const slot = schedule && schedule.slots.length > 0 ? nextUnplannedOccurrence(schedule, sessions, today) : null;
+  if (slot) return slot.date;
   const taken = new Set(sessions.filter((s) => s.status !== 'cancelled').map((s) => s.date));
   const rhythm = new Set(practiceWeekdays(sessions, today));
   const HORIZON = 56;
@@ -613,8 +623,19 @@ export function nextPracticeDate(sessions: readonly TrainingSession[], today: st
  * session, a blank session. The previous session's team is carried over
  * silently (never shown; the club layer moves a team's sessions by it).
  */
-export function nextSessionDefaults(sessions: readonly TrainingSession[], today: string = localDate()): TrainingSession {
+export function nextSessionDefaults(
+  sessions: readonly TrainingSession[],
+  today: string = localDate(),
+  schedule?: TrainingSchedule,
+): TrainingSession {
+  const slot = schedule && schedule.slots.length > 0 ? nextUnplannedOccurrence(schedule, sessions, today) : null;
+  if (slot) return sessionForSlot(sessions, slot);
   const date = nextPracticeDate(sessions, today);
+  return defaultsForDate(sessions, date);
+}
+
+/** The #6 defaults for a practice on this date (from the previous practice, the same weekday's first). */
+function defaultsForDate(sessions: readonly TrainingSession[], date: string): TrainingSession {
   const earlier = sessions.filter((s) => s.status !== 'cancelled').sort(newestFirst);
   const previous = earlier.find((s) => weekday(s.date) === weekday(date)) ?? earlier[0];
   const blank = newTrainingSession(previous?.teamId, date);
@@ -626,6 +647,65 @@ export function nextSessionDefaults(sessions: readonly TrainingSession[], today:
     ...(previous.location ? { location: previous.location } : {}),
     ...(typeof previous.expectedCount === 'number' ? { expectedCount: previous.expectedCount } : {}),
   };
+}
+
+/**
+ * A new practice for a slot date (#26: an unplanned mark, the Home reminder,
+ * nextSessionDefaults with slots): the slot's date, start, length and place,
+ * the rest from the previous practice (#6, e.g. the expected count).
+ */
+export function sessionForSlot(sessions: readonly TrainingSession[], occurrence: SlotOccurrence): TrainingSession {
+  const base = defaultsForDate(sessions, occurrence.date);
+  const { location: _l, ...rest } = base;
+  const location = occurrence.slot.location ?? base.location;
+  return {
+    ...rest,
+    startTime: occurrence.slot.start,
+    durationMinutes: slotMinutes(occurrence.slot) || base.durationMinutes,
+    ...(location ? { location } : {}),
+  };
+}
+
+/** A practice for a date with no slot: the #6 defaults on that date (the calendar's "Suunnittele harjoitus"). */
+export function sessionForDate(sessions: readonly TrainingSession[], date: string): TrainingSession {
+  return defaultsForDate(sessions, date);
+}
+
+/** The latest practice before this date that has harjoitteet (cancelled ones left out). */
+export function previousPracticeWithDrills(sessions: readonly TrainingSession[], date: string): TrainingSession | null {
+  return [...sessions].sort(newestFirst).find((s) => s.status !== 'cancelled' && s.date < date && s.blocks.length > 0) ?? null;
+}
+
+/**
+ * The harjoitteet copied for a new practice ("käytä viime kerran pohjaa",
+ * #26): the same snapshots (title, picture, points, instructions - a
+ * harjoite is already a copy, so the library is not touched), each with new
+ * ids so the two practices never share a block, a piste or a group.
+ */
+export function copyBlocks(blocks: readonly TrainingBlock[]): TrainingBlock[] {
+  return blocks.map((block): TrainingBlock => {
+    const copy = JSON.parse(JSON.stringify(block)) as TrainingBlock;
+    if (copy.type === 'activity') return { ...copy, id: newTrainingId('blk') };
+    return {
+      ...copy,
+      id: newTrainingId('blk'),
+      drills: copy.drills.map((d) => ({ ...d, id: newTrainingId('st') })),
+      groups: copy.groups.map((g) => ({ ...g, id: newTrainingId('grp') })),
+    };
+  });
+}
+
+/**
+ * A new practice for a slot date with the previous practice's harjoitteet
+ * (#26). Its theme comes along too (the harjoitteet were chosen for it); the
+ * time, length and place are the slot's. Null when there is no earlier
+ * practice with harjoitteet.
+ */
+export function sessionFromPrevious(sessions: readonly TrainingSession[], occurrence: SlotOccurrence): TrainingSession | null {
+  const previous = previousPracticeWithDrills(sessions, occurrence.date);
+  if (!previous) return null;
+  const base = sessionForSlot(sessions, occurrence);
+  return { ...base, ...(previous.theme ? { theme: previous.theme } : {}), blocks: copyBlocks(previous.blocks) };
 }
 
 const sameText = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();

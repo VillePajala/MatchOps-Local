@@ -3,8 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { drill, session } from '../../../tests/fixtures/training';
 import SessionEditor from '../SessionEditor';
 import TrainingHomePanel from '../TrainingHomePanel';
-import { NextTrainingCard, TrainingWeekStrip, slimWhen, stripHeading } from '../TrainingThisWeek';
-import type { TrainingSession } from '../types';
+import { NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
+import type { TrainingSchedule, TrainingSession } from '../types';
 import type { TFunction } from 'i18next';
 
 /** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
@@ -39,16 +39,24 @@ jest.mock('@/hooks/useTeamQueries', () => ({
   useTeamsQuery: () => ({ data: [{ id: 'team_1', name: 'PEPO P10' }, { id: 'team_2', name: 'PEPO T11' }] }),
 }));
 // The whole age group (#2): the master roster. Attendance off by default (#3); levels (#13).
-const mockSettings: { attendanceEnabled: boolean; levels: { id: string; name: string }[]; playerLevels: Record<string, string> } = {
+const mockSettings: {
+  attendanceEnabled: boolean;
+  levels: { id: string; name: string }[];
+  playerLevels: Record<string, string>;
+  schedule: TrainingSchedule;
+} = {
   attendanceEnabled: false,
   levels: [],
   playerLevels: {},
+  schedule: { slots: [], daysOff: [] },
 };
 const mockUpdateSettings = jest.fn().mockResolvedValue(true);
 jest.mock('../useTrainingSettings', () => ({
   useTrainingRoster: () => mockRoster,
   useTrainingSettings: () => ({ ...mockSettings, update: mockUpdateSettings }),
 }));
+// The calendar's games (the shared saved-games query); tested in trainingCalendarUi.test.tsx.
+jest.mock('../useCalendarGames', () => ({ useCalendarGames: () => [] }));
 jest.mock('@/hooks/usePersonnel', () => ({ usePersonnel: () => ({ data: [{ id: 'c1', name: 'Ville', role: 'head_coach' }, { id: 'c2', name: 'Sanna', role: 'assistant_coach' }] }) }));
 jest.mock('@/hooks/useWakeLock', () => ({ useWakeLock: () => ({ syncWakeLock: jest.fn().mockResolvedValue(undefined) }) }));
 jest.mock('@/hooks/useKnownVenues', () => ({ useKnownVenues: () => [{ name: 'Kimpinen' }] }));
@@ -97,6 +105,9 @@ beforeEach(() => {
   mockSettings.attendanceEnabled = false;
   mockSettings.levels = [];
   mockSettings.playerLevels = {};
+  mockSettings.schedule = { slots: [], daysOff: [] };
+  // These tests drive the session list; the calendar has its own (trainingCalendarUi.test.tsx).
+  window.localStorage.setItem('matchops.training.panelMode', 'list');
 });
 
 describe('SessionEditor: the harjoitteet', () => {
@@ -707,19 +718,19 @@ describe('Training part 5 on Home', () => {
     expect(onOpenWarmup).toHaveBeenCalledTimes(1);
   });
 
-  /** A6: the Pelit tab shows the next training and the next game; each opens with one tap. @critical */
-  it('"This week": the next training opens its Practice Card (with Edit), the next game opens the game', async () => {
+  /** A6 / owner 2026-12-07: the slim training row and, when the big card does not show it, the game row. @critical */
+  it('the training row opens its Practice Card (with Edit); a game not on the big card has its own row', async () => {
     mockSessions = [
       session({ id: 'old', date: iso(-2), theme: 'Old' }),
       session({ id: 'next', date: iso(1), startTime: '17:30', theme: 'Syötöt' }),
       session({ id: 'later', date: iso(5), theme: 'Later' }),
     ];
     const onOpenGame = jest.fn();
-    render(<TrainingWeekStrip t={t} locale="en" nextGame={game} onOpenGame={onOpenGame} onOpenTrainingTab={jest.fn()} />);
-    // "This week" or "Up next" depending on today's weekday (stripHeading is tested with fixed dates).
-    expect(screen.getByRole('heading', { name: /^(This week|Up next)$/ })).toBeInTheDocument();
-    const training = screen.getByTestId('week-next-training');
-    expect(training).toHaveTextContent('Tomorrow 17:30');
+    render(<TrainingWeekStrip t={t} locale="en" nextGame={game} onOpenGame={onOpenGame} />);
+    // One slim row each: no heading, no tiles.
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    const training = screen.getByTestId('week-training-row');
+    expect(training).toHaveTextContent('Tomorrow 17:30 · Syötöt');
     expect(training).toHaveTextContent('Syötöt');
     expect(screen.getByTestId('week-next-game')).toHaveTextContent('vs FC Kotka');
 
@@ -733,30 +744,27 @@ describe('Training part 5 on Home', () => {
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
   });
 
-  /** Owner 2026-12-05: "This week" only when BOTH are in the current Monday-Sunday week, else "Up next". */
-  it('the strip heading: "This week" when both are this week, else "Up next"', () => {
-    // Wed 9 Dec 2026; that week runs Mon 7 - Sun 13 Dec.
-    const today = '2026-12-09';
-    expect(stripHeading(t, today, '2026-12-10', '2026-12-13')).toBe('This week');
-    expect(stripHeading(t, today, '2026-12-09', '2026-12-07')).toBe('This week');
-    expect(stripHeading(t, today, '2026-12-10', '2026-12-14')).toBe('Up next');
-    expect(stripHeading(t, today, '2026-12-15', '2026-12-11')).toBe('Up next');
-    expect(stripHeading(t, today, '2026-12-10', null)).toBe('Up next');
-    expect(stripHeading(t, today, null, null)).toBe('Up next');
+  /** Owner 2026-12-07: no upcoming game -> only the slim training row, never the two tiles or an empty game tile. */
+  it('no upcoming game: one slim training row, no game row, no tiles', () => {
+    render(<TrainingWeekStrip t={t} locale="en" nextGame={null} />);
+    expect(screen.getByTestId('week-training-row')).toHaveTextContent('Plan a training');
+    expect(screen.getByTestId('week-training-row').querySelector('.truncate')).toHaveClass('whitespace-nowrap');
+    expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('week-no-game')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('week-no-training')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
   });
 
-  it('"This week" with nothing planned: the training tile opens the Training tab; no game says so', () => {
-    const onOpenTrainingTab = jest.fn();
-    render(<TrainingWeekStrip t={t} locale="en" nextGame={null} onOpenTrainingTab={onOpenTrainingTab} />);
-    expect(screen.getByTestId('week-no-game')).toHaveTextContent('No game booked');
-    fireEvent.click(screen.getByTestId('week-no-training'));
-    expect(onOpenTrainingTab).toHaveBeenCalledTimes(1);
+  it('a game the big card already shows: no game row (the game is shown once)', () => {
+    render(<TrainingWeekStrip t={t} locale="en" nextGame={game} onOpenGame={jest.fn()} gameOnCard />);
+    expect(screen.getByTestId('week-training-row')).toBeInTheDocument();
+    expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
   });
 
   it('"This week" shows the next training of every team (#2)', () => {
     mockSessions = [session({ id: 'a', date: iso(2), theme: 'Team one' }), session({ id: 'b', date: iso(1), teamId: undefined, theme: 'Whole group' })];
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} />);
-    expect(screen.getByTestId('week-next-training')).toHaveTextContent('Whole group');
+    expect(screen.getByTestId('week-training-row')).toHaveTextContent('Whole group');
   });
 
   /** A6, basic layout: the next training on Home opens its Practice Card - no editing (light version). @critical */

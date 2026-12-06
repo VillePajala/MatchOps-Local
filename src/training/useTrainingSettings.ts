@@ -5,7 +5,7 @@ import { getAppSettings, updateAppSettings } from '@/utils/appSettings';
 import { getMasterRoster } from '@/utils/masterRosterManager';
 import { queryKeys } from '@/config/queryKeys';
 import type { Player } from '@/types';
-import { normalizeTrainingSettings, type TrainingLevel, type TrainingSettings } from './types';
+import { normalizeTrainingSettings, trainingSchedule, type TrainingLevel, type TrainingSchedule, type TrainingSettings } from './types';
 
 const NO_LEVELS: TrainingLevel[] = [];
 const NO_PLAYER_LEVELS: Record<string, string> = {};
@@ -16,6 +16,8 @@ export interface TrainingSettingsState {
   attendanceEnabled: boolean;
   levels: TrainingLevel[];
   playerLevels: Record<string, string>;
+  /** The regular practice slots, their period and the days off (#26). */
+  schedule: TrainingSchedule;
   /** Save a change (merged into the stored settings). Resolves false when it failed. */
   update: (patch: TrainingSettings) => Promise<boolean>;
 }
@@ -32,6 +34,7 @@ export function useTrainingSettings(): TrainingSettingsState {
   const key = useMemo(() => [...queryKeys.settings.detail(), userId] as const, [userId]);
   const { data } = useQuery({ queryKey: key, queryFn: () => getAppSettings(userId) });
   const settings = useMemo(() => normalizeTrainingSettings(data?.training) ?? {}, [data?.training]);
+  const schedule = useMemo(() => trainingSchedule(settings), [settings]);
 
   const update = useCallback(
     async (patch: TrainingSettings): Promise<boolean> => {
@@ -52,6 +55,7 @@ export function useTrainingSettings(): TrainingSettingsState {
     attendanceEnabled: settings.attendanceEnabled === true,
     levels: settings.levels ?? NO_LEVELS,
     playerLevels: settings.playerLevels ?? NO_PLAYER_LEVELS,
+    schedule,
     update,
   };
 }

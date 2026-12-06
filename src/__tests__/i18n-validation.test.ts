@@ -816,7 +816,11 @@ describe('Translation File Validation', () => {
       // fullscreenOpen / fullscreenTitle / section.arrows, +training.card.openDiagram, -training.session.addWarmup. 4638.
       // Treenit design review 2026-12-06: +18 (session undo / empty-save / drillsTotal, sessions.drillCount_one/_other,
       // noDrillsYet, retry, flag-off copy *Plain, card.nextShort / editShort, drills.coachingPoints). 4658.
-      expect(enKeys.length).toBe(4658);
+      // Treenit iteration 4 (#25 calendar, #26 practice slots + Home reminder): +17 training.calendar.*,
+      // +25 training.slots.*, +5 training.reminder.*, +settings.rowSubSlots; -settings.rowSubPlain and
+      // -week.noTraining / noGame / plan / title / upNext (the two-tile strip and its heading are gone,
+      // owner 2026-12-07). 4700.
+      expect(enKeys.length).toBe(4700);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1075,7 +1079,8 @@ describe('Translation File Validation', () => {
       // Treenit iteration 1 PR 3 (+93 -3, see EN above). 4571.
       // Treenit iteration 1 PR 4 (+61, see EN above). 4632.
       // Treenit iteration 2 (+7 -1, see EN above). 4638.
-      expect(fiKeys.length).toBe(4658);
+      // Treenit design review (+18). 4658. Treenit iteration 4 (+48 -6, see EN above). 4700.
+      expect(fiKeys.length).toBe(4700);
     });
   });
 });

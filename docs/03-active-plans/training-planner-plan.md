@@ -86,6 +86,11 @@ into one slim bar on the pitch (area chip, "...", full screen), the same bar on 
 ([Undo] [area] [...] [Valmis]); the hint becomes a fading tip on the pitch; on the full screen the
 board takes the largest size the screen allows, its display turned 90 degrees where the area's long
 side then lies along the screen's. No migration.
+**Iteration 4 (owner observations 2026-12-07, section 13.10, #25-#26):** a month / week calendar in
+the Treenit tab (practices, games and unplanned slot days; Kalenteri / Lista), regular practice slots
+("Harjoitusvuorot") with a period and days off in the training settings, "Toistuu joka viikko" in the
+practice form, and an in-app reminder on the Home training row; the Home training part is always the
+slim row (the two-tile strip is withdrawn). No migration (additive keys in `training_settings`).
 **Decision (owner, 2026-12-03):** the training planner is **part of MatchOps** - one app for the
 coach's whole week - not a separate "MatchOps Practice" app. One install, one account, one data core
 (teams, players, personnel, seasons, games).
@@ -148,7 +153,7 @@ coach's whole week - not a separate "MatchOps Practice" app. One install, one ac
 | Place | What | Phase |
 |---|---|---|
 | **New fifth Home tab "Harjoitukset"** (after Pelit; order **Pelit · Harjoitukset · Seura · Kilpailut · Tilastot**; decided 2026-12-04, Q1) | This week's and upcoming sessions for the selected team, "Uusi harjoitus", "Harjoitteet" (own drill library + starter drills), "Lämmittely" (the warm-up block, section 6), past sessions | MVP |
-| **Pelit tab, top: "Tällä viikolla" strip** | Next training and next game side by side, each one tap to open (the session's Practice Card / the game) | MVP |
+| **Pelit tab, top: the training row** (was the "Tällä viikolla" strip; revised 2026-12-06 #1 and 2026-12-07, section 13.10) | One slim training row (next practice, a slot reminder or "Suunnittele harjoitus"); a slim game row only when the next-match card does not show the game | MVP |
 | **Seura tab > Valmennus** | A "Harjoitteet" row next to Lämmittely, Pelikirja, Säännöt | MVP (row), Phase 3 (club drill bank shown here too) |
 | **Basic layout (Kevennetty näkymä)** | A **light version** (decided 2026-12-04, Q2): the next training on Home, one tap opens its Practice Card (incl. attendance). Building sessions and the drill library are in the full view only. | MVP |
 | **Game** | Optional link "valmistaa ottelua X" on a session; the game's report "Mitä kehitetään" can start the next session (section 6) | Phase 5 |
@@ -470,10 +475,12 @@ manual = the owner on a phone. The tab is **Treenit** in Finnish from PR #1154 (
 - **Covered by:** unit (PR #1154: `nextTraining`, `StartScreen`); E2E; manual.
 - **Status:** built on PR #1154.
 
-### T9. "Tällä viikolla" / "Seuraavaksi" strip on Pelit
-- **Expected:** the strip shows the next training and the next game with their dates; the heading
-  is "Tällä viikolla" only when both fall in the current Monday-Sunday week, else "Seuraavaksi"; a
-  tap opens the Practice Card (with Edit) or the game; with no session the tile opens Treenit.
+### T9. The training row on Pelit (was the "Tällä viikolla" / "Seuraavaksi" strip)
+- **Expected (revised 2026-12-07, section 13.10):** the training is always one slim row ("ti 18:00
+  · <teema>", a slot reminder, or "Suunnittele harjoitus"), one line, never wrapping; under it a
+  slim game row only for an upcoming game that the big next-match card does not show; no headings,
+  no tiles, never an empty "Ei tulevaa peliä". A tap opens the Practice Card (with Edit), a new
+  practice or the game. *(Before: two tiles under "Tällä viikolla" / "Seuraavaksi".)*
 - **Covered by:** unit `nextTraining`; E2E (seeded dates); manual.
 - **Status:** built on PR #1154.
 
@@ -528,7 +535,7 @@ carries a pointer here). Iteration 2 (section 13.7) hides the groups again: **#2
 
 | # | Observation | Decision |
 |---|---|---|
-| 1 | The Home "Seuraavaksi" strip took too much height and repeated the next game, which the big next-match card already shows. | **Option A.** When the big card shows the next game, the strip has **no game tile**; training is **one slim row**: none planned → "📋 Suunnittele harjoitus ›" (en "Plan a training ›"), planned → "📋 ti 18:00 · <teema> ›", cut with an ellipsis, never wraps. On days with no next-game card the two-tile strip may show as before. |
+| 1 | The Home "Seuraavaksi" strip took too much height and repeated the next game, which the big next-match card already shows. | **Option A.** When the big card shows the next game, the strip has **no game tile**; training is **one slim row**: none planned → "📋 Suunnittele harjoitus ›" (en "Plan a training ›"), planned → "📋 ti 18:00 · <teema> ›", cut with an ellipsis, never wraps. ~~On days with no next-game card the two-tile strip may show as before.~~ **Withdrawn 2026-12-07 (section 13.10):** the training part is always the slim row; a game row shows only for an upcoming game the big card does not show; never an empty "no game" tile. |
 | 2 | A practice is for the whole age group, not one team. | **Drop team selection**: a session uses the whole roster. **Revises** the "team required" rule (section 4.1, `teamId` required). |
 | 3 | Attendance is kept in MyClub (no list there to copy). | A session gets an **expected count** (how many are coming), used for group sizing. Name-by-name attendance becomes **optional, off by default** (a setting). **Revises Q6** (attendance in the MVP, groups from who is marked present). Roadmap: check whether MyClub has a club interface (an agreement like the Taso club key). |
 | 4 | Typing the place every time is slow. | Place from **chips**: saved places and game venues already in the app, the previous practice's place as the default, "+ Uusi" for a new one. |
@@ -561,7 +568,8 @@ carries a pointer here). Iteration 2 (section 13.7) hides the groups again: **#2
   game, the strip is one slim row (`week-training-row`): with a session, "ti 18:00 · <teema>"
   (Today / Tomorrow / a weekday within the next six days, else weekday + date), a tap opens its
   Practice Card; with none, "Suunnittele harjoitus", a tap opens the session editor with the #6
-  defaults. Without the card the two-tile strip is unchanged.
+  defaults. Without the card the two-tile strip is unchanged (**withdrawn 2026-12-07**, section 13.10:
+  the two-tile strip is gone).
 - **#4** The editor's place is a row of chips: the places of earlier sessions (most recent first)
   and the venue book (game venues), the selected one highlighted; "+ Uusi" opens the text field.
 - **#5** The theme is a row of chips: themes used before (most used first), then the focus tags in
@@ -947,3 +955,85 @@ Undo toast restoring the drill at its place (E3), the empty-save question (E7), 
 switch saving at once and rolling back (X6), "No drills yet" (H2); updated selectors and the
 key-count snapshot. Staging scenarios close the house modals with Escape (the X is hidden on a
 touch phone) and confirm the empty save.
+
+### 13.10 Iteration 4 - #25-#26 (owner observations 2026-12-07, branch `feat/treenit-calendar`, behind `training`, no migration)
+
+| # | Observation | Decision |
+|---|---|---|
+| 25 | The week's load (practices and games) is not visible anywhere; the list only says what comes next. | **A calendar in the Treenit tab**: a **month view** with a **week view** toggle (the last choice remembered on the device). Practices as marks (time + theme on the week view), **games as a distinct mark** (the app's saved games: date, time, opponent), a day with both shows both. Tapping a day opens its practice (a small list if several), or "Suunnittele harjoitus" for that date (a new practice with that date). Today highlighted; previous / next month or week; Monday first; FI / EN day and month names. The Tulevat / Menneet list stays reachable (Kalenteri / Lista). 360 px first; 320 px and landscape work. |
+| 26 | The coach trains on fixed weekdays; nothing says which of them are not planned yet, and nothing reminds. | **Regular practice slots ("Harjoitusvuorot")** in Treenit's own settings sheet (not the main Settings): slots {weekday, start, end, place} (add / edit / remove), an optional period (from-to, e.g. the season) and days off (single dates or ranges, e.g. holidays). **Shortcut** in the practice form: "**Toistuu joka viikko**" saves that practice's weekday, time, length and place as a slot, and shows on when the practice is on a slot. **Calendar**: slot days with no practice show a dashed "**Suunnittelematta**" mark; tapping it opens a new practice with the slot's date, time and place (+ the #6 defaults). Empty-calendar tip "Lisää harjoitusvuorot, niin näet suunnittelemattomat päivät" opens the slots. **In-app reminder only (no push)**: the Home training row says "Huomenna ti 17:00 harjoitus – ei vielä suunniteltu · Suunnittele ›" the day before, and on the day "Tänään 17:00 – suunnittele tai käytä viime kerran pohjaa ›" ("käytä viime kerran pohjaa" copies the previous practice's harjoitteet into a new practice for that slot). `nextPracticeDate` prefers the slots over the inferred rhythm. |
+| (addition) | With no upcoming game Home still showed the old two-tile "SEURAAVAKSI" strip, the training text wrapping onto two lines next to an empty "Ei tulevaa peliä" tile. | **The training part is always the slim one-line row** (the reminders go in it too); a game row shows **only** for an upcoming game that the big next-match card does not already show; never an empty game tile. Withdraws the #1 fallback (section 13.1). |
+
+**Built:**
+
+- **Data (no migration).** `TrainingSettings` gets three additive keys in the same
+  `user_settings.training_settings` JSONB (079) and the same local settings record: `slots`
+  (`{id, weekday 1-7 (ISO, Monday = 1), start, end (HH:MM, after start), location?}`, at most 14),
+  `slotPeriod` (`{from?, to?}`) and `daysOff` (`{from, to?}[]`, at most 100). `normalizeTrainingSettings`
+  checks each entry and drops only the malformed one (a bad weekday or time, an end before the start,
+  a duplicate id, a reversed period or range), so a damaged value never hides the rest. Local, cloud,
+  sync and backup / restore already carry the whole settings record (`training` in `AppSettings`,
+  `training_settings` in the cloud transform, the settings entry of the backup), so no other path
+  changed; the cloud column only checks that the value is a JSON object.
+- **#25** `src/training/calendar.ts` (pure): Monday-first month grids (4-6 whole weeks) and weeks,
+  ISO week numbers, dates stepped at local noon (a daylight-saving change never skips or repeats a
+  day), the marks of each day in time order (a practice before a game at the same time, no time
+  last) and what a tap on a day does. `TrainingCalendar.tsx`: the month grid (a dot = practice, a
+  flag = game, a dashed ring = not planned; a legend under it; each day a button whose name lists
+  its marks), the week view (a row per day, each mark its own button with the time and the theme /
+  opponent; "+" on an empty day), previous / next, "Takaisin tähän päivään" and the day list (the
+  house bottom sheet). The games come from the shared saved-games query (`useCalendarGames`, the
+  same key and loader as the rest of the app). `TrainingHomePanel`: "Kalenteri / Lista" (the house
+  segmented control, remembered on the device), the calendar by default; a game opens through
+  Home's own `onOpenGameById`.
+- **#26** `PracticeSlotsSection.tsx` in `TrainingSettingsSheet`: the slot list (grouped list; tap or
+  the pencil edits, the bin removes), the slot form (weekday chips, start / end, place with the
+  practice places and venues as suggestions; an end before the start cannot be saved), the period
+  and the days off - every change saves at once and is put back with an error when the save fails
+  (as the attendance switch). The calendar's tip opens the sheet at the slots, with the form open
+  when there are none. `SessionEditor`: "Toistuu joka viikko" (the house switch; needs a time): on
+  when the practice is on a slot (same weekday and start); turned on, saving the practice also
+  saves its weekday, time, length and place as a slot (replacing the slot on the same weekday and
+  start); turned off, the slot it was on goes; untouched, saving never changes a slot (a one-off
+  place or length does not rewrite the slot). Unplanned slot dates: on each day a practice first
+  takes the slot at its own start time, then the remaining practices take the remaining slots in
+  order (a practice moved from 17:00 to 17:30 still covers the slot); cancelled practices plan
+  nothing; past days are never marked. `sessionForSlot` (the slot's date, time, length, place + the
+  #6 defaults), `sessionFromPrevious` / `copyBlocks` (the previous practice with harjoitteet: its
+  harjoite copies and theme, each block / piste / group with new ids, the library untouched).
+  `nextPracticeDate` / `nextSessionDefaults` take the schedule: the first unplanned slot date (and
+  its time, length and place) when there are slots, else the rhythm as before.
+- **Home row (#26 + addition)** `TrainingWeekStrip`: always one slim row (one line, ellipsis, never
+  wrapping) - an unplanned slot before the next planned practice gives the reminder (tomorrow: one
+  tap plans the slot; today: with an earlier practice with harjoitteet a small sheet "Käytä viime
+  kerran pohjaa / Suunnittele harjoitus", without one a tap plans the slot), else the next practice,
+  else "Suunnittele harjoitus"; under it a slim game row only when `nextGame` exists and the big
+  card does not show it. The headings and the tiles are gone (`stripHeading` and its two words removed;
+  the owner decision of 2026-12-05 on "Tällä viikolla" / "Seuraavaksi" no longer applies). The basic layout's `NextTrainingCard` is unchanged (no editing there).
+- **Deviations / open questions:**
+  - The owner's texts are longer than a 360 px row ("Huomenna ti 17:00 harjoitus – ei vielä
+    suunniteltu · Suunnittele" ≈ 60 characters): the row keeps the #1 rule and cuts the end with an
+    ellipsis; the full text is the button's accessible name.
+  - The today reminder has two actions in one line; the row opens a two-choice sheet rather than
+    two tap targets squeezed into one line (an extra tap, only on the day, only when there is an
+    earlier practice to copy).
+  - "Käytä viime kerran pohjaa" also copies the previous practice's theme (the harjoitteet were
+    chosen for it); the time, length and place come from the slot.
+  - Slots are by weekday only (no every-other-week); a slot never runs past midnight.
+- **Tests:** unit (`calendar.test.ts`, run in Europe/Helsinki): month / week grids (Monday start,
+  month edges, 4 / 5 / 6 rows, year change, DST in March and October), ISO weeks, slot expansion
+  with the period and days off, the slot-practice matching, the marks merge (practice / game /
+  unplanned, ordering, no past unplanned), the day tap, the saved games read, the reminder (tomorrow
+  / today / none / already planned / ended / day off / before the next practice), nextPracticeDate
+  and the defaults with slots, the copy from the previous practice, "Toistuu joka viikko" (match,
+  slot from a practice, upsert) and the settings round-trip with malformed JSONB tolerated. UI
+  (`trainingCalendarUi.test.tsx`): month and week views, taps, the day list, navigation, the view
+  remembered, the tip, Kalenteri / Lista, planning from an unplanned mark, the slots section (add,
+  validation, remove with roll-back, period, days off), the switch (create, match, remove, needs a
+  time), the Home row texts and the today / tomorrow flows; the Home row with no game / a game on
+  the big card / a game not on it (`sessionEditorUi.test.tsx`, `StartScreen.test.tsx`); EN + FI
+  keys and the key-count snapshot. Staging scenario **T17** (screenshots `treenit-r4-*`: Home with
+  no game, the tomorrow and today reminders, the month view at 360 / 320 px and landscape, the week
+  view, a day with a game and a practice, unplanned marks, planning from one (saved with the slot's
+  date, time and place), the switch, the slots settings); the other training scenarios open
+  "Lista" first (`openTraining`).

@@ -643,7 +643,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
 
           {activeTab === 'training' ? (
             /* Training panel (Harjoitukset, behind the training flag). */
-            <TrainingHomePanel t={t} locale={language} onOpenWarmup={onOpenTraining} />
+            <TrainingHomePanel t={t} locale={language} onOpenWarmup={onOpenTraining} onOpenGame={onOpenGameById} />
           ) : activeTab === 'team' ? (
             /* Club panel: the club card (owner's pick "A · Seurakortti",
                2026-11-19) - its three counts open the players / teams /
@@ -881,15 +881,14 @@ const StartScreen: React.FC<StartScreenProps> = ({
           ) : (
             /* The Pelit front page (two-level restructure PR 1.3). */
             <>
-              {/* "Tällä viikolla" (training flag): the next training and the next game;
-                  only the training row when the dashboard's card shows the game. */}
+              {/* The training row (training flag): always one slim row; a game row
+                  under it only when the dashboard's card does not show the game (owner 2026-12-07). */}
               {trainingOn && !composeOnboarding && (
                 <TrainingWeekStrip
                   t={t}
                   locale={language}
                   nextGame={homeSummary?.upcoming}
                   onOpenGame={onOpenGameById}
-                  onOpenTrainingTab={() => { setSlideDir(null); setActiveTab('training'); }}
                   // The hero card below shows the next game: one slim training row (owner 2026-12-06).
                   gameOnCard={dashboardOn && !!homeSummary?.upcoming}
                 />
