@@ -4,6 +4,8 @@ import { drill } from '../../../tests/fixtures/training';
 import DrillLibrary from '../DrillLibrary';
 import DrillDiagramEditor from '../DrillDiagramEditor';
 import DrillDiagramBoard from '../DrillDiagramBoard';
+import DrillEditor from '../DrillEditor';
+import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 import { DRILL_OBJECT_TYPES, normalizeDrillDiagram, type Drill, type DrillDiagram } from '../types';
 
 jest.mock('react-i18next', () => ({
@@ -596,5 +598,183 @@ describe('DrillDiagramBoard: every kind draws', () => {
     const { container: b } = render(<DrillDiagramBoard diagram={converted} width={340} gameType="soccer" still />);
     const svg = (c: HTMLElement) => c.querySelector('svg')!.innerHTML.replace(/dg-net-[^"')]+/g, 'net');
     expect(svg(b)).toBe(svg(a));
+  });
+});
+
+/**
+ * #21 (owner 2026-12-06): the diagram editor on the full screen, following the
+ * phone's orientation (never locked). The same editor state: rotating, closing
+ * with "Done", Escape or the phone's back keeps the drawing, and back closes
+ * only the full screen (the drill editor stays open).
+ */
+describe('DrillDiagramEditor: full screen', () => {
+  let landscape = false;
+  let pushSpy: jest.SpyInstance;
+  let backSpy: jest.SpyInstance;
+  let goSpy: jest.SpyInstance;
+  const rotate = (to: boolean) => {
+    landscape = to;
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+  };
+  const players = () => screen.queryAllByTestId('diagram-player').length;
+
+  beforeEach(() => {
+    landscape = false;
+    __resetModalHardwareBackForTests();
+    pushSpy = jest.spyOn(window.history, 'pushState').mockImplementation(() => {});
+    backSpy = jest.spyOn(window.history, 'back').mockImplementation(() => {});
+    goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: query.includes('landscape') ? landscape : !landscape,
+        media: query,
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+      }),
+    });
+  });
+  afterEach(() => {
+    pushSpy.mockRestore();
+    backSpy.mockRestore();
+    goSpy.mockRestore();
+    delete (window as unknown as { matchMedia?: unknown }).matchMedia;
+    __resetModalHardwareBackForTests();
+  });
+
+  /** @critical open, draw, rotate, back: the drawing is kept and the drill editor stays open. */
+  it('opens over the whole screen, keeps the drawing through rotation and the phone back, and saves it', async () => {
+    const onSave = jest.fn().mockResolvedValue(true);
+    const onClose = jest.fn();
+    render(<DrillEditor drill={drill()} isNew={false} onSave={onSave} onClose={onClose} />);
+    const before = players();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
+    const full = screen.getByTestId('diagram-fullscreen');
+    expect(full).toHaveAttribute('data-orientation', 'portrait');
+    // The most used tools in view; the rest under More / Ready-made.
+    for (const id of ['diagram-tool-select', 'diagram-tool-playerA', 'diagram-tool-playerB', 'diagram-tool-pass', 'diagram-undo', 'diagram-palette-open', 'diagram-formations-open']) {
+      expect(within(full).getByTestId(id)).toBeInTheDocument();
+    }
+    expect(screen.queryByTestId('diagram-tool-run')).not.toBeInTheDocument();
+    // Only one board: the inline one gives way to the full screen one.
+    expect(screen.getAllByTestId('drill-diagram-surface')).toHaveLength(1);
+
+    fireEvent.click(within(full).getByTestId('diagram-tool-playerB'));
+    tapBoard(170, 125);
+    expect(players()).toBe(before + 1);
+
+    // Turning the phone: the tools move to the side, the drawing stays.
+    rotate(true);
+    expect(screen.getByTestId('diagram-fullscreen')).toHaveAttribute('data-orientation', 'landscape');
+    expect(players()).toBe(before + 1);
+    rotate(false);
+    expect(screen.getByTestId('diagram-fullscreen')).toHaveAttribute('data-orientation', 'portrait');
+
+    // The palette has what the short row leaves out.
+    fireEvent.click(screen.getByTestId('diagram-palette-open'));
+    expect(within(screen.getByTestId('diagram-palette')).getByTestId('diagram-tool-run')).toBeInTheDocument();
+    expect(within(screen.getByTestId('diagram-palette')).getByTestId('diagram-clear')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('diagram-palette-close'));
+
+    // The phone's back closes the full screen only.
+    await act(async () => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(screen.queryByTestId('diagram-fullscreen')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-editor')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(players()).toBe(before + 1);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    const saved = onSave.mock.calls[0][0] as Drill;
+    expect(saved.diagram?.players).toHaveLength(before + 1);
+  });
+
+  it('"Done" and Escape close the full screen and keep the drill editor open', () => {
+    const onClose = jest.fn();
+    render(<DrillEditor drill={drill()} isNew={false} onSave={jest.fn()} onClose={onClose} />);
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
+    tapBoard(170, 125);
+    const count = players();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-done'));
+    expect(screen.queryByTestId('diagram-fullscreen')).not.toBeInTheDocument();
+    expect(players()).toBe(count);
+
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(screen.queryByTestId('diagram-fullscreen')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-editor')).toBeInTheDocument();
+    expect(screen.queryByText('Discard changes?')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('opens in landscape with the tools at the side', () => {
+    landscape = true;
+    render(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
+    const full = screen.getByTestId('diagram-fullscreen');
+    expect(full).toHaveAttribute('data-orientation', 'landscape');
+    expect(full.className).toContain('flex-row');
+    expect(within(full).getByTestId('diagram-fullscreen-tools')).toContainElement(within(full).getByTestId('diagram-fullscreen-done'));
+  });
+
+  it('asks for the browser full screen where there is one, and leaves it on close', () => {
+    const request = jest.fn().mockResolvedValue(undefined);
+    const exit = jest.fn().mockResolvedValue(undefined);
+    let element: Element | null = null;
+    Object.defineProperty(document.documentElement, 'requestFullscreen', { configurable: true, value: () => {
+      request();
+      element = document.documentElement;
+      return Promise.resolve();
+    } });
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => element });
+    Object.defineProperty(document, 'exitFullscreen', { configurable: true, value: () => {
+      exit();
+      element = null;
+      return Promise.resolve();
+    } });
+    try {
+      render(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
+      fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
+      expect(request).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByTestId('diagram-fullscreen-done'));
+      expect(exit).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (document.documentElement as unknown as { requestFullscreen?: unknown }).requestFullscreen;
+      delete (document as unknown as { fullscreenElement?: unknown }).fullscreenElement;
+      delete (document as unknown as { exitFullscreen?: unknown }).exitFullscreen;
+    }
+  });
+
+  it('closes with the browser when it leaves its full screen by itself (Android back)', () => {
+    let element: Element | null = null;
+    Object.defineProperty(document.documentElement, 'requestFullscreen', { configurable: true, value: () => {
+      element = document.documentElement;
+      return Promise.resolve();
+    } });
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => element });
+    try {
+      render(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
+      fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
+      act(() => {
+        document.dispatchEvent(new Event('fullscreenchange'));
+      });
+      expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
+      element = null;
+      act(() => {
+        document.dispatchEvent(new Event('fullscreenchange'));
+      });
+      expect(screen.queryByTestId('diagram-fullscreen')).not.toBeInTheDocument();
+    } finally {
+      delete (document.documentElement as unknown as { requestFullscreen?: unknown }).requestFullscreen;
+      delete (document as unknown as { fullscreenElement?: unknown }).fullscreenElement;
+    }
   });
 });

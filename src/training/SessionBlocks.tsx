@@ -46,6 +46,7 @@ import {
   type TrainingGroup,
   type TrainingLevel,
 } from './types';
+import { TRAINING_GROUPS_ENABLED } from './feature';
 
 /**
  * The harjoitteet of the session editor (plan section 13 #7): a single
@@ -397,10 +398,18 @@ function GroupsBody({
   const levelName = (id?: string) => (id ? levels.find((l) => l.id === id)?.name : undefined);
   const cap = isA ? TRAINING_LIMITS.PART_DRILLS_MAX : TRAINING_LIMITS.STATIONS_MAX;
   const update = (item: PartDrill) => onChange(updatePartDrill(block, item));
+  // Ryhmissä hidden (#20): an existing part shows its harjoitteet (editable) and its groups; nothing more.
+  const full = TRAINING_GROUPS_ENABLED;
 
   return (
     <div className="flex flex-col gap-4">
+      {!full && (
+        <p className="text-[13px] leading-snug text-ink-3" data-testid="groups-part-legacy">
+          {t('training.groups.legacyNote', 'A part in groups from an earlier plan. You can edit its drills or remove it.')}
+        </p>
+      )}
       {/* The model: A / B / C */}
+      {full && (
       <div className="flex flex-col gap-1.5">
         <span id={`${block.id}-model`} className={LABEL}>
           {t('training.groups.modelLabel', 'How the groups work')}
@@ -432,9 +441,11 @@ function GroupsBody({
               : t('training.groups.help.coachMoves', 'Each coach goes round the stations with their own group.')}
         </p>
       </div>
+      )}
 
       <div className="flex flex-wrap items-end gap-3">
         {isA ? (
+          full && (
           <div className="flex flex-col gap-1.5">
             <span className={LABEL}>{t('training.groups.groupCount', 'Groups')}</span>
             <Stepper
@@ -447,8 +458,10 @@ function GroupsBody({
               testId="group-count"
             />
           </div>
+          )
         ) : (
           <>
+            {full && (
             <div className="flex flex-col gap-1.5">
               <span className={LABEL}>{t('training.session.stationCount', 'Stations')}</span>
               <Stepper
@@ -461,6 +474,7 @@ function GroupsBody({
                 testId="station-count"
               />
             </div>
+            )}
             <div className="flex flex-col gap-1.5">
               <span className={LABEL}>{t('training.session.rotation', 'Rotation (min)')}</span>
               <Stepper
@@ -573,7 +587,7 @@ function GroupsBody({
                 )}
               </div>
               {/* B: the coach stays at the piste (#10). */}
-              {block.model === 'rotate' && personnel.length > 0 && (
+              {full && block.model === 'rotate' && personnel.length > 0 && (
                 <div
                   role="group"
                   aria-label={t('training.session.stationCoaches', 'Coaches at station {{label}}', { label: stationLabel(i) })}
@@ -604,7 +618,7 @@ function GroupsBody({
           );
         })}
       </ol>
-      {block.drills.length < cap && (
+      {full && block.drills.length < cap && (
         <div className="flex flex-wrap gap-2">
           {onPickPartDrill ? (
             <button type="button" className={SMALL_BTN} onClick={() => onPickPartDrill(block.id, null)} data-testid="part-add-library">
@@ -630,14 +644,14 @@ function GroupsBody({
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <span className={`${LABEL} flex-1`}>{t('training.session.groups', 'Groups')}</span>
-          {onEditGroups && (
+          {full && onEditGroups && (
             <button type="button" onClick={onEditGroups} className={SMALL_BTN} data-testid="edit-groups">
               <HiOutlineUserGroup className="h-5 w-5" aria-hidden="true" />
               {t('training.session.editGroups', 'Make groups')}
             </button>
           )}
         </div>
-        {sizing && (
+        {full && sizing && (
           <p className="text-[14px] font-semibold text-ink-2" data-testid="group-sizing">
             {sizing}
           </p>
@@ -645,8 +659,8 @@ function GroupsBody({
         <ul className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2" data-testid="group-summary">
           {block.groups.map((g, i) => {
             const players = shownGroups[i] ?? [];
-            const coaches = block.model !== 'rotate' ? coachNames(g.coachIds) : '';
-            const level = levelName(g.levelId);
+            const coaches = full && block.model !== 'rotate' ? coachNames(g.coachIds) : '';
+            const level = full ? levelName(g.levelId) : undefined;
             return (
               <li key={g.id} className="rounded-[12px] bg-surface-2/60 px-3 py-2" data-testid="group-summary-item">
                 <span className="block text-[14px] font-semibold text-ink">
@@ -663,7 +677,7 @@ function GroupsBody({
       </div>
 
       {/* Rotation (B / C): group by group, which piste in which turn. */}
-      {!isA && (
+      {full && !isA && (
         <div className="flex flex-col gap-2">
           <span className={LABEL}>{t('training.session.schedule', 'Rotation')}</span>
           <div className="overflow-x-auto">

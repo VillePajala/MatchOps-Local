@@ -2,7 +2,7 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiOutlineFire, HiOutlineLightBulb, HiOutlineTrash, HiOutlineUserGroup, HiPlus, HiXMark } from 'react-icons/hi2';
+import { HiOutlineLightBulb, HiOutlineTrash, HiOutlineUserGroup, HiPlus, HiXMark } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
@@ -10,7 +10,6 @@ import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import { useKnownVenues } from '@/hooks/useKnownVenues';
-import { useWarmupPlan } from '@/hooks/useWarmupPlan';
 import DrillEditor from './DrillEditor';
 import DrillPicker from './DrillPicker';
 import GroupsEditor from './GroupsEditor';
@@ -31,7 +30,6 @@ import {
   sessionThemeOptions,
   setPartDrillCopy,
   updatePartDrill,
-  warmupBlockFromPlan,
   type PracticeItem,
   type PracticeSaveChoice,
 } from './sessionBuilder';
@@ -40,6 +38,7 @@ import { newDrill } from './drillLibrary';
 import { useDrills } from './useDrills';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
 import { useTrainingSessions } from './useTrainingSessions';
+import { TRAINING_GROUPS_ENABLED } from './feature';
 import {
   DRILL_FOCUS_TAGS,
   TRAINING_LIMITS,
@@ -52,13 +51,17 @@ import {
 /**
  * Build one training session (harjoitus), full screen. A practice is for the
  * whole age group (plan section 13 #2: no team choice). Date, time, place and
- * theme as chips (#4 / #5); the expected count (#3, sizes the groups); the
- * planned length; the harjoitteet in order (#7) - one from the library or
- * designed here ("New drill" opens the drill editor in place and saves it to
- * the library too, #16), the warm-up plan (an ordinary harjoite) and
- * "Ryhmissä" parts (models A / B / C) with named groups, coaches and levels
- * (#10 / #12 / #13) - moved with up / down buttons (never drag), with the
- * total shown against the planned length. Editing a harjoite asks where the
+ * theme as chips (#4 / #5); the planned length; the harjoitteet in order
+ * (#7) - "Suggest drills from the theme" first (#19), or one at a time from
+ * the library or designed here ("New drill" opens the drill editor in place
+ * and saves it to the library too, #16); the first one opens the picker on
+ * the warm-up shelf (#18: the warm-up is an ordinary harjoite) - moved with
+ * up / down buttons (never drag), with the total shown against the planned
+ * length. "Ryhmissä" parts (models A / B / C, named groups, coaches, levels,
+ * #10 / #12 / #13) and the expected count (#3, it sized the groups) are
+ * offered only with TRAINING_GROUPS_ENABLED (hidden for now, #20); a session
+ * that already has a groups part still shows it, its harjoitteet stay
+ * editable and the part can be removed. Editing a harjoite asks where the
  * change goes: the library, a new version, or only this practice (#16).
  *
  * Saves through useTrainingSessions (local-first). Leaving with unsaved
@@ -117,8 +120,6 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   const { drills, save: saveDrill } = useDrills();
   const starterDrills = useMemo(() => getStarterDrills(i18n?.language), [i18n?.language]);
   const library = useMemo(() => [...drills, ...starterDrills], [drills, starterDrills]);
-  // The coach's one warm-up plan (the same one the match view opens): a harjoite copies it.
-  const { plan: warmupPlan } = useWarmupPlan();
   const { data: teams = [] } = useTeamsQuery();
   // The whole age group (#2): the master roster.
   const roster = useTrainingRoster();
@@ -391,7 +392,8 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
             </div>
           </div>
 
-          {/* Expected count (#3): how many are coming, for the group sizes. */}
+          {/* Expected count (#3): how many are coming, for the group sizes (only with Ryhmissä, #20). */}
+          {TRAINING_GROUPS_ENABLED && (
           <div className="flex items-center gap-3" data-testid="session-expected">
             <div className="min-w-0 flex-1">
               <span id="session-expected-label" className={LABEL}>
@@ -415,6 +417,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
               testId="session-expected-count"
             />
           </div>
+          )}
 
           {/* Place: chips (earlier sessions + the venue book) and "+ New" */}
           <div className="flex flex-col gap-1.5">
@@ -558,11 +561,24 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
             <h3 id="session-blocks-title" className={LABEL}>
               {t('training.session.blocks', 'Drills')}
             </h3>
-            {draft.blocks.length === 0 ? (
-              <p className="rounded-2xl bg-surface px-4 py-5 text-center text-[15px] leading-relaxed text-ink-2" data-testid="session-no-blocks">
-                {t('training.session.noBlocks', 'Add the drills in order: from your library or a new one, your warm-up, or a part in groups.')}
-              </p>
-            ) : (
+            {/* #19: the whole set from the theme comes first; the empty state is one line. */}
+            {draft.blocks.length === 0 && (
+              <>
+                <p className="text-[15px] leading-snug text-ink-2" data-testid="session-no-blocks">
+                  {t('training.session.noBlocks', 'Start from the theme or add drills one at a time.')}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSuggesting(true)}
+                  className="s1-primary flex min-h-[56px] items-center justify-center gap-2 rounded-[16px] px-4 text-[16px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  data-testid="session-suggest"
+                >
+                  <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
+                  {t('training.suggest.fromTheme', 'Suggest drills from the theme')}
+                </button>
+              </>
+            )}
+            {draft.blocks.length > 0 && (
               <ol className="flex flex-col gap-3">
                 {draft.blocks.map((b, i) => (
                   <BlockCard
@@ -572,7 +588,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
                     count={draft.blocks.length}
                     gameType={gameType}
                     personnel={personnel}
-                    levels={levels}
+                    levels={TRAINING_GROUPS_ENABLED ? levels : []}
                     groups={b.type === 'groups' ? effectiveGroups(b, pool) : undefined}
                     sizingPlayers={sizingPlayers}
                     playerName={playerName}
@@ -582,29 +598,25 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
                     onPickPartDrill={(blockId, itemId) => setPicking({ kind: 'part', blockId, itemId })}
                     onNewPartDrill={(blockId) => startNewDrill({ kind: 'part', blockId, itemId: null })}
                     onEdit={startEdit}
-                    onEditGroups={() => setGroupsOf(b.id)}
+                    onEditGroups={TRAINING_GROUPS_ENABLED ? () => setGroupsOf(b.id) : undefined}
                   />
                 ))}
               </ol>
             )}
-            <div className="grid grid-cols-3 gap-2" role="group" aria-label={t('training.session.addBlock', 'Add a drill')}>
+            {/* #18 / #20: one at a time (the first opens on the warm-up shelf); "Ryhmissä" only when switched on. */}
+            <div className={`grid gap-2 ${TRAINING_GROUPS_ENABLED ? 'grid-cols-2' : 'grid-cols-1'}`} role="group" aria-label={t('training.session.addBlock', 'Add a drill')}>
               {[
-                { id: 'drill', icon: HiPlus, label: t('training.session.addDrill', 'Drill'), onClick: () => setPicking({ kind: 'block' }) },
-                { id: 'groups', icon: HiOutlineUserGroup, label: t('training.session.addGroups', 'In groups'), onClick: addGroupsPart },
-                {
-                  id: 'warmup',
-                  icon: HiOutlineFire,
-                  label: t('training.session.addWarmup', 'Warm-up'),
-                  onClick: () => warmupPlan && addBlock(warmupBlockFromPlan(warmupPlan.sections)),
-                  disabled: !warmupPlan,
-                },
-              ].map(({ id, icon: Icon, label, onClick, disabled }) => (
+                { id: 'drill', icon: HiPlus, label: t('training.session.addDrill', 'Add a drill'), onClick: () => setPicking({ kind: 'block' }) },
+                ...(TRAINING_GROUPS_ENABLED
+                  ? [{ id: 'groups', icon: HiOutlineUserGroup, label: t('training.session.addGroups', 'In groups'), onClick: addGroupsPart }]
+                  : []),
+              ].map(({ id, icon: Icon, label, onClick }) => (
                 <button
                   key={id}
                   type="button"
                   onClick={onClick}
-                  disabled={full || disabled}
-                  className="s1-ghost flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-[16px] px-2 py-2 text-[14px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-35"
+                  disabled={full}
+                  className="s1-ghost flex min-h-[56px] items-center justify-center gap-2 rounded-[16px] px-3 py-2 text-[16px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-35"
                   data-testid={`add-${id}`}
                 >
                   <Icon className="h-5 w-5" aria-hidden="true" />
@@ -612,18 +624,6 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
                 </button>
               ))}
             </div>
-            {/* An empty practice: a whole set from the theme (#15). */}
-            {draft.blocks.length === 0 && (
-              <button
-                type="button"
-                onClick={() => setSuggesting(true)}
-                className="s1-ghost flex min-h-[48px] items-center justify-center gap-2 rounded-[16px] px-3 text-[15px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                data-testid="session-suggest"
-              >
-                <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
-                {t('training.suggest.fromTheme', 'Suggest drills from the theme')}
-              </button>
-            )}
           </section>
         </div>
       </div>
@@ -662,6 +662,8 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
           theme={draft.theme}
           sessionId={draft.id}
           title={picking.kind === 'block' ? t('training.session.pickTitle', 'Add a drill') : t('training.session.pickStationTitle', 'Drill for the group part')}
+          // #18: the warm-up is an ordinary harjoite - an empty practice starts on its shelf.
+          initialShelf={picking.kind === 'block' && draft.blocks.length === 0 ? 'warmup' : undefined}
           onPick={pick}
           onNew={() => startNewDrill(picking)}
           onClose={() => setPicking(null)}
@@ -697,7 +699,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
 
       {question && <SaveChoiceDialog t={t} options={question.options} onAnswer={(c) => void answer(c)} />}
 
-      {groupsBlock && (
+      {TRAINING_GROUPS_ENABLED && groupsBlock && (
         <GroupsEditor
           block={groupsBlock}
           initialPlayers={effectiveGroups(groupsBlock, pool)}

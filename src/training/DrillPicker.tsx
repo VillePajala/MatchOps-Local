@@ -52,6 +52,7 @@ export default function DrillPicker({
   onPick,
   onNew,
   onClose,
+  initialShelf,
 }: {
   drills: Drill[];
   /** The read-only MatchOps starter drills. */
@@ -67,10 +68,12 @@ export default function DrillPicker({
   /** "New drill": design one in the drill editor; it goes to the practice and the library. */
   onNew?: () => void;
   onClose: () => void;
+  /** The shelf open at the start (#18: an empty practice starts on the warm-up shelf); the chips change it. */
+  initialShelf?: DrillShelf;
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
-  const [shelf, setShelf] = useState<DrillShelf | 'own' | null>(null);
+  const [shelf, setShelf] = useState<DrillShelf | 'own' | null>(initialShelf ?? null);
   const [tag, setTag] = useState<string | null>(null);
   const [players, setPlayers] = useState<number | null>(null);
   useEscapeToClose(true, onClose);

@@ -10,6 +10,7 @@ import { newTrainingId } from './drillLibrary';
 import { FIELD, LABEL } from './SessionBlocks';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
 import { TRAINING_LIMITS, type TrainingLevel } from './types';
+import { TRAINING_GROUPS_ENABLED } from './feature';
 
 /**
  * The training settings (plan section 13 #3 / #13), from the Treenit tab:
@@ -19,6 +20,8 @@ import { TRAINING_LIMITS, type TrainingLevel } from './types';
  * - Player levels: the coach names the levels ("Kilpa", "Harraste") and gives
  *   each player one. Training-local and coach-internal: stored with the
  *   training settings, never on the player, and hidden from shared output.
+ *   Only with TRAINING_GROUPS_ENABLED (levels serve the groups, hidden for now,
+ *   #20); stored levels are kept and saved back unchanged.
  * Saved as one settings record (user_settings.training_settings, migration 079).
  */
 export default function TrainingSettingsSheet({ onClose }: { onClose: () => void }) {
@@ -114,7 +117,8 @@ export default function TrainingSettingsSheet({ onClose }: { onClose: () => void
           />
         </label>
 
-        {/* Levels */}
+        {/* Levels (only with Ryhmissä, #20) */}
+        {TRAINING_GROUPS_ENABLED && (
         <section aria-labelledby="training-levels-title" className="flex flex-col gap-2">
           <h3 id="training-levels-title" className={LABEL}>
             {t('training.levels.title', 'Player levels')}
@@ -175,9 +179,10 @@ export default function TrainingSettingsSheet({ onClose }: { onClose: () => void
             </div>
           )}
         </section>
+        )}
 
         {/* Each player's level */}
-        {levels.length > 0 && (
+        {TRAINING_GROUPS_ENABLED && levels.length > 0 && (
           <section aria-labelledby="training-player-levels-title" className="flex flex-col gap-2">
             <h3 id="training-player-levels-title" className={LABEL}>
               {t('training.levels.players', 'Players')}

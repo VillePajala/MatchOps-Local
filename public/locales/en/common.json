@@ -4664,7 +4664,8 @@
         "zones": "Areas and text",
         "warmup": "Warm-up",
         "drills": "Drills",
-        "teams": "Two teams"
+        "teams": "Two teams",
+        "arrows": "Arrows"
       },
       "newText": "Text",
       "hintGroup": "{{n}} selected: drag one to move them all, or tap a spot.",
@@ -4707,7 +4708,11 @@
       "orderOff": "No number",
       "shade": "Shading",
       "shadeLight": "Light",
-      "shadeDark": "Dark"
+      "shadeDark": "Dark",
+      "fullscreen": "Full screen",
+      "fullscreenDone": "Done",
+      "fullscreenOpen": "The picture is open on the full screen.",
+      "fullscreenTitle": "Drill picture, full screen"
     },
     "focus": {
       "warmup": "Warm-up",
@@ -4723,7 +4728,7 @@
     },
     "session": {
       "addBlock": "Add a drill",
-      "addDrill": "Drill",
+      "addDrill": "Add a drill",
       "blockMinutes": "Minutes",
       "blocks": "Drills",
       "clearStationDrill": "Remove the drill from {{label}}",
@@ -4751,7 +4756,7 @@
       "moveToGroup": "Move {{name}} to {{group}}",
       "moveUp": "Move up: {{name}}",
       "newTitle": "New session",
-      "noBlocks": "Add the drills in order: from your library or a new one, your warm-up, or a part in groups.",
+      "noBlocks": "Start from the theme or add drills one at a time.",
       "noDrills": "Your drill library is empty. Design a new drill, or add drills under Training > Drills.",
       "pickDrill": "From library",
       "pickStationTitle": "Drill for the group part",
@@ -4780,7 +4785,6 @@
       "totalOfPlanned": "{{total}} / {{planned}} min",
       "untitledBlock": "Untitled drill",
       "warmup": "Warm-up",
-      "addWarmup": "Warm-up",
       "placeNew": "+ New",
       "placeNewLabel": "New place",
       "themeChips": "Themes",
@@ -4842,7 +4846,8 @@
       "route": "Route: {{list}}",
       "viewAll": "Everyone",
       "viewAs": "Show",
-      "wholeGroup": "Whole age group"
+      "wholeGroup": "Whole age group",
+      "openDiagram": "Show the picture on the full screen: {{name}}"
     },
     "warmupRow": "Warm-up",
     "warmupRowSub": "Before games, and as a drill in your sessions",
@@ -4902,7 +4907,8 @@
       "sizing": "{{players}} players, {{groups}} groups → {{size}} / group",
       "title": "In groups",
       "titleMinutes": "In groups · {{n}} min",
-      "unplaced": "Not in a group ({{n}})"
+      "unplaced": "Not in a group ({{n}})",
+      "legacyNote": "A part in groups from an earlier plan. You can edit its drills or remove it."
     },
     "levels": {
       "add": "Add",

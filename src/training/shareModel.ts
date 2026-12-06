@@ -18,6 +18,7 @@ import { blockName, groupLabel, partDrillName } from './SessionBlocks';
 import { minutesToClock, sessionTimeline } from './practiceCard';
 import { effectiveGroups, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
 import type { DrillCopy, DrillDiagram, GroupsBlock, TrainingSession } from './types';
+import { TRAINING_GROUPS_ENABLED } from './feature';
 
 /** One harjoite as shared. */
 export interface ShareItem {
@@ -143,7 +144,8 @@ export function buildShareModel({ session, t, locale, ageGroup, playerName, coac
   const coaches = names(session.coachIds, coachName);
   const meta = [
     coaches ? t('training.share.coaches', 'Coaches: {{names}}', { names: coaches }) : null,
-    typeof session.expectedCount === 'number' && session.expectedCount > 0
+    // The expected count only sized the groups: hidden with Ryhmissä (#20).
+    TRAINING_GROUPS_ENABLED && typeof session.expectedCount === 'number' && session.expectedCount > 0
       ? t('training.card.expected', '≈{{n}} players', { n: session.expectedCount })
       : null,
     t('training.share.length', 'Length {{n}} min', { n: total }),

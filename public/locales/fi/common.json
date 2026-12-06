@@ -4664,7 +4664,8 @@
         "zones": "Alueet ja teksti",
         "warmup": "Lämmittely",
         "drills": "Harjoitteet",
-        "teams": "Kaksi joukkuetta"
+        "teams": "Kaksi joukkuetta",
+        "arrows": "Nuolet"
       },
       "newText": "Teksti",
       "hintGroup": "{{n}} valittu: vedä yhtä, niin kaikki liikkuvat, tai napauta paikkaa.",
@@ -4707,7 +4708,11 @@
       "orderOff": "Ei numeroa",
       "shade": "Sävy",
       "shadeLight": "Vaalea",
-      "shadeDark": "Tumma"
+      "shadeDark": "Tumma",
+      "fullscreen": "Koko näyttö",
+      "fullscreenDone": "Valmis",
+      "fullscreenOpen": "Kuva on auki koko näytöllä.",
+      "fullscreenTitle": "Harjoitteen kuva, koko näyttö"
     },
     "focus": {
       "warmup": "Lämmittely",
@@ -4723,7 +4728,7 @@
     },
     "session": {
       "addBlock": "Lisää harjoite",
-      "addDrill": "Harjoite",
+      "addDrill": "Lisää harjoite",
       "blockMinutes": "Minuutit",
       "blocks": "Harjoitteet",
       "clearStationDrill": "Poista harjoite: {{label}}",
@@ -4751,7 +4756,7 @@
       "moveToGroup": "Siirrä {{name}} ryhmään {{group}}",
       "moveUp": "Siirrä ylös: {{name}}",
       "newTitle": "Uusi harjoitus",
-      "noBlocks": "Lisää harjoitteet järjestyksessä: kirjastosta tai uusi, lämmittely tai ryhmissä tehtävä osa.",
+      "noBlocks": "Aloita teemasta tai lisää harjoitteet yksi kerrallaan.",
       "noDrills": "Harjoitekirjastosi on tyhjä. Suunnittele uusi harjoite tai lisää harjoitteita kohdassa Treenit > Harjoitteet.",
       "pickDrill": "Kirjastosta",
       "pickStationTitle": "Harjoite ryhmäosaan",
@@ -4780,7 +4785,6 @@
       "totalOfPlanned": "{{total}} / {{planned}} min",
       "untitledBlock": "Nimetön harjoite",
       "warmup": "Lämmittely",
-      "addWarmup": "Lämmittely",
       "placeNew": "+ Uusi",
       "placeNewLabel": "Uusi paikka",
       "themeChips": "Teemat",
@@ -4842,7 +4846,8 @@
       "route": "Reitti: {{list}}",
       "viewAll": "Kaikki",
       "viewAs": "Näytä",
-      "wholeGroup": "Koko ikäluokka"
+      "wholeGroup": "Koko ikäluokka",
+      "openDiagram": "Näytä kuva koko näytöllä: {{name}}"
     },
     "warmupRow": "Lämmittely",
     "warmupRowSub": "Ennen peliä ja harjoitteena harjoituksissa",
@@ -4902,7 +4907,8 @@
       "sizing": "{{players}} pelaajaa, {{groups}} ryhmää → {{size}} / ryhmä",
       "title": "Ryhmissä",
       "titleMinutes": "Ryhmissä · {{n}} min",
-      "unplaced": "Ei ryhmässä ({{n}})"
+      "unplaced": "Ei ryhmässä ({{n}})",
+      "legacyNote": "Ryhmissä tehtävä osa aiemmasta suunnitelmasta. Voit muokata sen harjoitteita tai poistaa sen."
     },
     "levels": {
       "add": "Lisää",

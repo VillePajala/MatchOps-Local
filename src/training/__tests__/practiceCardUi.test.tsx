@@ -4,6 +4,16 @@ import { drill, session } from '../../../tests/fixtures/training';
 import PracticeCard from '../PracticeCard';
 import type { GroupsBlock, TrainingSession } from '../types';
 
+/** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
+const mockGroups = { on: true };
+jest.mock('../feature', () => ({
+  ...jest.requireActual('../feature'),
+  get TRAINING_GROUPS_ENABLED() {
+    return mockGroups.on;
+  },
+}));
+
+
 const mockT = (key: string, fallback?: string | Record<string, unknown>, options?: Record<string, unknown>) => {
   const text = typeof fallback === 'string' ? fallback : key;
   const vars = typeof fallback === 'object' ? fallback : options;
@@ -514,5 +524,112 @@ describe('PracticeCard: "Jaa" (#8)', () => {
     } finally {
       logged.mockRestore();
     }
+  });
+});
+
+/**
+ * #20 (owner 2026-12-06): Ryhmissä hidden. An old session's groups part (the
+ * owner has one, converted from stations) still shows: its harjoitteet and its
+ * groups with their players - no model, coach views, rotation table, coach
+ * names, levels or expected count.
+ */
+describe('PracticeCard: Ryhmissä hidden', () => {
+  beforeEach(() => {
+    mockGroups.on = false;
+  });
+  afterEach(() => {
+    mockGroups.on = true;
+  });
+
+  /** @critical Nothing lost, no crash: the old part renders. */
+  it('an old groups part shows its harjoitteet and groups, nothing that only serves groups', () => {
+    window.localStorage.setItem('matchops.training.cardViewer', 'personnel_1');
+    const base = cardSession({ expectedCount: 30 });
+    renderCard({
+      ...base,
+      blocks: base.blocks.map((b) =>
+        b.type === 'groups'
+          ? {
+              ...b,
+              groups: [
+                { id: 'g1', name: 'Leijonat', playerIds: ['p1', 'p2'], coachIds: ['personnel_2'], levelId: 'k' },
+                { id: 'g2', name: 'Karhut', playerIds: ['p3', 'p4'], coachIds: [] },
+                { id: 'g3', playerIds: ['p5', 'p6'], coachIds: [] },
+              ],
+              drills: b.drills.map((d) => ({ ...d, levelVariants: [{ levelId: 'k', text: '6v6' }] })),
+            }
+          : b.type === 'activity'
+            ? { ...b, levelVariants: [{ levelId: 'k', text: 'Kovempi' }] }
+            : b,
+      ),
+    });
+    expect(screen.getByTestId('card-meta')).toHaveTextContent('17:30–18:19 · 49 min · Kimpinen · Ville');
+    expect(screen.getByTestId('card-meta')).not.toHaveTextContent('≈30');
+    const part = screen.getAllByTestId('card-block')[2];
+    expect(within(part).getAllByTestId('card-block-time')[0]).toHaveTextContent('17:55–18:19');
+    const items = within(within(part).getByTestId('card-part-drills')).getAllByRole('listitem');
+    expect(items.map((i) => i.textContent)).toEqual([
+      expect.stringContaining('1.Finishing8 min'),
+      expect.stringContaining('2.Rondo 4v18 min'),
+      expect.stringContaining('3.1v18 min'),
+    ]);
+    expect(within(screen.getByTestId('card-groups')).getAllByRole('listitem').map((g) => g.textContent)).toEqual([
+      'Leijonat · 2: Aino, Bea',
+      'Karhut · 2: Cia, Dani',
+      'Group 3 · 2: Eli, Fia',
+    ]);
+    for (const id of ['card-viewers', 'card-coach-view', 'card-rotation', 'card-model', 'card-variants', 'card-group-coach', 'card-station-coach', 'card-regroup']) {
+      expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+    }
+  });
+});
+
+/** #21: tap the picture in the drill view: the picture alone on the full screen, read-only, following the orientation. */
+describe('PracticeCard: the picture on the full screen', () => {
+  const setOrientation = (landscape: boolean) => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: query.includes('landscape') ? landscape : !landscape,
+        media: query,
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+      }),
+    });
+  };
+  afterEach(() => {
+    delete (window as unknown as { matchMedia?: unknown }).matchMedia;
+  });
+
+  it('opens from the drill view, follows the orientation and closes back to the drill view', () => {
+    setOrientation(false);
+    renderCard(cardSession());
+    fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
+    fireEvent.click(screen.getByTestId('card-drill-diagram'));
+    const big = screen.getByTestId('diagram-fullscreen-view');
+    expect(big).toHaveAttribute('data-orientation', 'portrait');
+    expect(big.querySelector('svg')).not.toBeNull();
+    // Read-only: no editing tools.
+    expect(within(big).queryByTestId('drill-diagram-surface')).not.toBeInTheDocument();
+    expect(within(big).getByTestId('diagram-fullscreen-title')).toHaveTextContent('Rondo 4v1');
+
+    // Turning the phone changes only the layout.
+    setOrientation(true);
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(screen.getByTestId('diagram-fullscreen-view')).toHaveAttribute('data-orientation', 'landscape');
+
+    // Escape closes the full screen only; the drill view stays.
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(screen.queryByTestId('diagram-fullscreen-view')).not.toBeInTheDocument();
+    expect(screen.getByTestId('card-drill-view')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('card-drill-diagram'));
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-close'));
+    expect(screen.queryByTestId('diagram-fullscreen-view')).not.toBeInTheDocument();
+    expect(screen.getByTestId('card-drill-view')).toBeInTheDocument();
   });
 });

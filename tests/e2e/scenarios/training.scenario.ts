@@ -181,7 +181,13 @@ test('T3 + T4 Practice Card offline: timer runs; attendance in two states, synce
   await expect(desk.page.getByTestId('session-row').filter({ hasText: 'Vanha' }).getByTestId('session-attendance')).toHaveText('2/4');
 });
 
-test('T5 regroup from the players present (attendance on; old stations groups kept and converted)', async ({ browser }) => {
+/**
+ * Iteration 2 #20: Ryhmissä is hidden (TRAINING_GROUPS_ENABLED off). An old
+ * stations block still reads as a groups part: the card shows its harjoitteet
+ * and its groups (no model, no regroup); editing one harjoite saves the part
+ * back in the new shape with its groups and players kept.
+ */
+test('T5 an old stations part: shown with its groups, no groups UI; an edit keeps the groups (converted)', async ({ browser }) => {
   const a = await actor('t5-a', TRAINING);
   await trainingSettings(a.id, { attendanceEnabled: true });
   await seedOwnData(a, {
@@ -192,16 +198,24 @@ test('T5 regroup from the players present (attendance on; old stations groups ke
   const phone = await open(browser, a, 'phone');
   await openTraining(phone.page);
   await phone.page.getByTestId('session-row').filter({ hasText: 'Asemat' }).click();
-  // The old stations block reads as a groups part, model B, with its groups.
-  await expect(phone.page.getByTestId('card-model')).toContainText('B');
-  await phone.page.getByTestId('card-regroup').click();
-  // Saved back in the new shape (iteration 1): a groups part with group objects.
+  // The old stations block reads as a groups part: its harjoitteet and its groups.
+  await expect(phone.page.getByTestId('card-part-drills')).toContainText('Syöttely');
+  await expect(phone.page.getByTestId('card-part-drills')).toContainText('Laukaus');
+  await expect(phone.page.getByTestId('card-groups')).toBeVisible();
+  await expect(phone.page.getByTestId('card-model')).toHaveCount(0);
+  await expect(phone.page.getByTestId('card-regroup')).toHaveCount(0);
+  await expect(phone.page.getByTestId('card-rotation')).toHaveCount(0);
+  // Edit one harjoite of the part and save.
+  await phone.page.getByTestId('card-edit').click();
+  await expect(phone.page.getByTestId('groups-part-legacy')).toBeVisible();
+  await expect(phone.page.getByTestId('group-model-same')).toHaveCount(0);
+  await phone.page.getByTestId('station-title').first().fill('Syöttely 2');
+  await phone.page.getByTestId('session-save').click();
+  // Saved back in the new shape (iteration 1): a groups part with group objects, the players kept.
   await expect.poll(async () => (await sessionRow(a.id, 's1')).blocks[0].type, { timeout: 90_000 }).toBe('groups');
   const block = (await sessionRow(a.id, 's1')).blocks[0];
   expect(block.model).toBe('rotate');
-  const groups = block.groups!.map((g) => g.playerIds);
-  expect(groups.flat().sort()).toEqual(['p2', 'p4']); // only the present players, split evenly
-  expect(groups.map((g) => g.length)).toEqual([1, 1]);
+  expect(block.groups!.map((g) => g.playerIds)).toEqual([['p1', 'p2'], ['p3', 'p4']]);
 });
 
 test('T6 warm-up: an old warm-up block reads as an ordinary harjoite with its text; Treenit opens the same plan', async ({ browser }) => {
@@ -302,55 +316,44 @@ test('T10 isolation and delete-all cover drills and sessions', async () => {
 });
 
 /**
- * Iteration 1 PR 2 (plan section 13 #2 / #3 / #7 / #10 / #12): a practice for
- * the whole age group with an expected count, built with a part in groups;
- * the groups named in advance with a coach each; the coach's own view on the
- * card. Needs migration 079 on staging.
+ * Iteration 1 PR 2 #2 (whole age group, no team) with iteration 2 #18 - #20:
+ * the add row is "Ehdota harjoitteet teemasta" (first) and "Lisää harjoite";
+ * no Ryhmissä, no warm-up button, no expected count; the first harjoite opens
+ * the picker on the warm-up shelf. Needs migration 079 on staging.
  */
-test('T11 whole age group: no team, expected count, a part in groups with named groups and their coaches', async ({ browser }) => {
+test('T11 whole age group: no team; the add row is the theme suggestion and "Lisää harjoite" (warm-up shelf first)', async ({ browser }) => {
   const a = await actor('t11-a', TRAINING);
-  await seedOwnData(a, {
-    teamId: 'tm', teamName: 'P2015', players: ROSTER,
-    personnel: [{ id: 'c_anna', name: 'Anna Valmentaja' }, { id: 'c_ben', name: 'Ben Valmentaja' }],
-  });
+  await seedOwnData(a, { teamId: 'tm', teamName: 'P2015', players: ROSTER });
   const phone = await open(browser, a, 'phone');
   await openTraining(phone.page);
   await phone.page.getByTestId('training-new-session').click();
   await expect(phone.page.getByTestId('session-team')).toHaveCount(0);
   await phone.page.getByTestId('session-date').fill(day(1));
   await phone.page.getByTestId('session-theme').fill('Koko ikäluokka');
-  await phone.page.getByTestId('session-expected-count').fill('30');
-  await phone.page.getByTestId('add-groups').click();
-  await phone.page.getByTestId('group-count-less').click();
-  await expect(phone.page.getByTestId('group-sizing')).toContainText('30');
-  await phone.page.getByTestId('edit-groups').click();
-  const editor = phone.page.getByTestId('groups-editor');
-  await editor.getByTestId('group-name').first().fill('Leijonat');
-  await editor.getByTestId('group-coaches').first().getByRole('button', { name: 'Anna Valmentaja' }).click();
-  await editor.getByTestId('groups-done').click();
+  for (const id of ['session-expected', 'add-groups', 'add-warmup']) await expect(phone.page.getByTestId(id)).toHaveCount(0);
+  await expect(phone.page.getByTestId('session-no-blocks')).toHaveText('Aloita teemasta tai lisää harjoitteet yksi kerrallaan.');
+  await expect(phone.page.getByTestId('session-suggest')).toBeVisible();
+  await expect(phone.page.getByTestId('add-drill')).toHaveText('Lisää harjoite');
+  await phone.page.getByTestId('add-drill').click();
+  const picker = phone.page.getByTestId('drill-picker');
+  await expect(picker.getByTestId('drill-picker-shelf-warmup')).toHaveAttribute('aria-pressed', 'true');
+  await picker.getByTestId('drill-picker-starter').first().click();
   await phone.page.getByTestId('session-save').click();
   await expect(phone.page.getByTestId('session-row').filter({ hasText: 'Koko ikäluokka' })).toBeVisible();
 
   await expect.poll(async () =>
     Number((await sql<{ n: number }>(`select count(*) as n from public.training_sessions where user_id = ${q(a.id)} and theme = 'Koko ikäluokka'`))[0].n),
   { timeout: 90_000 }).toBe(1);
-  const [row] = await sql<{ team_id: string | null; expected_count: number; blocks: { type: string; model: string; groups: StoredGroup[] }[] }>(
+  const [row] = await sql<{ team_id: string | null; expected_count: number | null; blocks: { type: string; phase: string; drillId: string }[] }>(
     `select team_id, expected_count, blocks from public.training_sessions where user_id = ${q(a.id)} and theme = 'Koko ikäluokka'`);
   expect(row.team_id).toBeNull();
-  expect(row.expected_count).toBe(30);
-  expect(row.blocks[0]).toMatchObject({ type: 'groups', model: 'same' });
-  expect(row.blocks[0].groups[0]).toMatchObject({ name: 'Leijonat', coachIds: ['c_anna'] });
-  // Everyone (attendance off): all four players in the two groups.
-  expect(row.blocks[0].groups.flatMap((g) => g.playerIds).sort()).toEqual(['p1', 'p2', 'p3', 'p4']);
-
-  // The card: the coach's own view.
-  await phone.page.getByTestId('session-row').filter({ hasText: 'Koko ikäluokka' }).click();
-  await phone.page.getByTestId('card-viewers').getByRole('button', { name: 'Anna Valmentaja' }).click();
-  await expect(phone.page.getByTestId('card-coach-view')).toContainText('Leijonat');
-  await expect(phone.page.getByTestId('card-attendance-open')).toHaveCount(0);
+  expect(row.expected_count).toBeNull();
+  expect(row.blocks).toHaveLength(1);
+  expect(row.blocks[0]).toMatchObject({ type: 'activity', phase: 'warmup' });
+  expect(row.blocks[0].drillId).toMatch(/^starter_/);
 });
 
-test('T12 model B on the card: the piste coach sees the groups coming; a second device sees the same', async ({ browser }) => {
+test('T12 an old model B part on two devices: its harjoitteet and groups, no coach views (Ryhmissä hidden)', async ({ browser }) => {
   const a = await actor('t12-a', TRAINING);
   const part = {
     id: 'gp', type: 'groups', model: 'rotate', phase: 'main', minutes: 20, rotationMinutes: 10,
@@ -372,11 +375,13 @@ test('T12 model B on the card: the piste coach sees the groups coming; a second 
     const d = await open(browser, a, device);
     await openTraining(d.page);
     await d.page.getByTestId('session-row').filter({ hasText: 'Pisteet' }).click();
-    await expect(d.page.getByTestId('card-meta')).toContainText('20');
-    await expect(d.page.getByTestId('card-station-coach')).toHaveText(['Anna Valmentaja', 'Ben Valmentaja']);
-    await d.page.getByTestId('card-viewers').getByRole('button', { name: 'Ben Valmentaja' }).click();
-    await expect(d.page.getByTestId('card-coach-sequence')).toContainText('Karhut');
-    await expect(d.page.getByTestId('card-coach-sequence')).toContainText('Leijonat');
+    // The expected count only sized the groups: not shown (#20).
+    await expect(d.page.getByTestId('card-meta')).not.toContainText('≈20');
+    await expect(d.page.getByTestId('card-part-drills')).toContainText('Syöttely');
+    await expect(d.page.getByTestId('card-part-drills')).toContainText('Laukaus');
+    await expect(d.page.getByTestId('card-groups')).toContainText('Leijonat');
+    await expect(d.page.getByTestId('card-groups')).toContainText('Karhut');
+    for (const id of ['card-station-coach', 'card-viewers', 'card-coach-view', 'card-rotation']) await expect(d.page.getByTestId(id)).toHaveCount(0);
   }
 });
 
@@ -683,4 +688,142 @@ test('T14 library + sharing at 360 px: the picker by category and theme, a pract
       `select jsonb_array_length(blocks) as n, (select sum((b->>'minutes')::int) from jsonb_array_elements(blocks) b) as total
          from public.training_sessions where user_id = ${q(a.id)} and id not in ('past', 'share')`))[0] ?? null,
   { timeout: 90_000 }).toEqual({ n: 5, total: 75 });
+});
+
+/** Screenshots of iteration 2 (#18 - #21) go to SHOTS_DIR when it is set. */
+const shotR2 = async (page: Device['page'], name: string) => {
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/treenit-r2-${name}.png` });
+};
+
+/**
+ * Iteration 2 (plan section 13.7): the add row at 360 px (#18 / #19 / #20); the
+ * diagram editor on the full screen in portrait and landscape, the phone's
+ * back closing only the full screen and keeping the drawing (#21); the picture
+ * large on the Practice Card; an old session with a groups part still shown.
+ */
+test('T15 iteration 2 at 360 px: add row, full screen diagram editor (portrait / landscape / back), full screen picture, old groups part', async ({ browser }) => {
+  const a = await actor('t15-a', TRAINING);
+  const diagram = {
+    v: 2, area: 'half',
+    players: [
+      { id: 'p1', x: 14, y: 30, side: 'A', label: '1' }, { id: 'p2', x: 54, y: 30, side: 'A', label: '2' },
+      { id: 'p3', x: 34, y: 62, side: 'B' }, { id: 'p4', x: 34, y: 10, side: 'B', gk: true },
+    ],
+    objects: [{ type: 'goal', x: 34, y: 3 }, { type: 'marker', x: 8, y: 80, color: 'red' }],
+    arrows: [{ kind: 'pass', from: [14, 30], to: [54, 30], bend: 0.3, n: 1 }, { kind: 'run', from: [54, 30], to: [44, 14], n: 2 }],
+    zones: [{ kind: 'rect', x: 4, y: 52, w: 60, h: 44, shade: 'light' }],
+    texts: [{ x: 34, y: 92, text: '20 m' }],
+  };
+  // The owner's case: an old session whose stations became a groups part (with named groups).
+  const oldPart = {
+    id: 'gp', type: 'groups', model: 'rotate', phase: 'main', minutes: 20, rotationMinutes: 10,
+    drills: [
+      { id: 'd1', drillId: null, title: 'Syöttely', minutes: 10, coachIds: ['c_anna'], diagram },
+      { id: 'd2', drillId: null, title: 'Laukaus', minutes: 10, coachIds: ['c_ben'] },
+    ],
+    groups: [
+      { id: 'g1', name: 'Leijonat', playerIds: ['p1', 'p2'], coachIds: [] },
+      { id: 'g2', name: 'Karhut', playerIds: ['p3', 'p4'], coachIds: [] },
+    ],
+  };
+  await seedOwnData(a, {
+    teamId: 'tm', teamName: 'P2015', players: ROSTER,
+    personnel: [{ id: 'c_anna', name: 'Anna Valmentaja' }, { id: 'c_ben', name: 'Ben Valmentaja' }],
+    sessions: [{ id: 's1', date: day(1), time: '17:00', theme: 'Vanhat pisteet', teamless: true, expected: 20, blocks: [
+      { id: 'b1', type: 'activity', phase: 'main', minutes: 15, drillId: null, title: 'Kolmiopeli', description: 'Kolme hyökkääjää, yksi puolustaja.', diagram },
+      oldPart,
+    ] }],
+  });
+  const phone = await open(browser, a, 'phone');
+  const page = phone.page;
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  await openTraining(page);
+
+  // --- #18 / #19 / #20: the add row of a new practice.
+  await page.getByTestId('training-new-session').click();
+  await page.getByTestId('session-theme').fill('Syöttäminen');
+  await page.getByTestId('session-suggest').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('add-drill')).toHaveText('Lisää harjoite');
+  const suggestBox = (await page.getByTestId('session-suggest').boundingBox())!;
+  const addBox = (await page.getByTestId('add-drill').boundingBox())!;
+  expect(suggestBox.y).toBeLessThan(addBox.y);
+  await shotR2(page, 'add-row');
+
+  // --- #21: a new harjoite, its picture on the full screen.
+  await page.getByTestId('add-drill').click();
+  await page.getByTestId('drill-picker-new').click();
+  await page.getByTestId('drill-name').fill('Koko näytön testi');
+  await page.getByTestId('diagram-quick-rondo4v1').click();
+  await expect(page.getByTestId('diagram-player')).toHaveCount(5);
+  await page.getByTestId('diagram-done').click();
+  await page.getByTestId('diagram-fullscreen-open').click();
+  const full = page.getByTestId('diagram-fullscreen');
+  await expect(full).toBeVisible();
+  await expect(full).toHaveAttribute('data-orientation', 'portrait');
+  // The pitch across the width; the tools below it; every tool a usable target.
+  const portraitBoard = (await full.getByTestId('drill-diagram-surface').boundingBox())!;
+  expect(portraitBoard.width).toBeGreaterThan(320);
+  for (const b of await full.getByRole('toolbar').getByRole('button').all()) {
+    const box = (await b.boundingBox())!;
+    expect(box.height >= 40 && box.width >= 40).toBeTruthy();
+    expect(box.y).toBeGreaterThan(portraitBoard.y + portraitBoard.height - 1);
+  }
+  // A player placed on the full screen.
+  await full.getByTestId('diagram-tool-playerB').click();
+  await page.mouse.click(portraitBoard.x + portraitBoard.width / 2, portraitBoard.y + portraitBoard.height * 0.8);
+  await expect(page.getByTestId('diagram-player')).toHaveCount(6);
+  await shotR2(page, 'fullscreen-portrait');
+
+  // Turn the phone: the pitch over the height, the tools at the side; the drawing stays.
+  await page.setViewportSize({ width: 740, height: 360 });
+  await expect(full).toHaveAttribute('data-orientation', 'landscape');
+  await expect(page.getByTestId('diagram-player')).toHaveCount(6);
+  const landscapeBoard = (await full.getByTestId('drill-diagram-surface').boundingBox())!;
+  expect(landscapeBoard.height).toBeGreaterThan(300);
+  const tools = (await full.getByTestId('diagram-fullscreen-tools').boundingBox())!;
+  expect(tools.x).toBeGreaterThanOrEqual(landscapeBoard.x + landscapeBoard.width - 1);
+  await shotR2(page, 'fullscreen-landscape');
+
+  // The phone's back closes the full screen only: the drill editor stays, the drawing too.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goBack();
+  await expect(full).toBeHidden();
+  await expect(page.getByTestId('drill-editor')).toBeVisible();
+  await expect(page.getByTestId('diagram-player')).toHaveCount(6);
+  await page.getByTestId('drill-save').click();
+  await expect(page.getByTestId('drill-editor')).toBeHidden();
+  await expect(page.getByTestId('session-editor')).toBeVisible();
+  await page.getByTestId('session-cancel').click();
+  // Leaving the unsaved practice asks first.
+  await page.getByRole('button', { name: 'Hylkää', exact: true }).click();
+  await expect(page.getByTestId('session-editor')).toBeHidden();
+  await expect.poll(async () =>
+    (await sql<{ n: number }>(`select jsonb_array_length(diagram->'players') as n from public.drills where user_id = ${q(a.id)} and name = 'Koko näytön testi'`))[0]?.n ?? null,
+  { timeout: 90_000 }).toBe(6);
+
+  // --- The old session: its groups part shown (no groups UI); the picture large, read-only.
+  await reloadHome(page);
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  await openTraining(page);
+  await page.getByTestId('session-row').filter({ hasText: 'Vanhat pisteet' }).click();
+  const card = page.getByTestId('practice-card');
+  await expect(card).toBeVisible();
+  await expect(card.getByTestId('card-groups')).toContainText('Leijonat');
+  await expect(card.getByTestId('card-part-drills')).toContainText('Laukaus');
+  for (const id of ['card-viewers', 'card-rotation', 'card-station-coach', 'card-model']) await expect(card.getByTestId(id)).toHaveCount(0);
+  await card.getByTestId('card-groups').scrollIntoViewIfNeeded();
+  await shotR2(page, 'card-old-groups');
+  await card.getByTestId('card-drill-thumb').first().click();
+  await page.getByTestId('card-drill-diagram').click();
+  const viewer = page.getByTestId('diagram-fullscreen-view');
+  await expect(viewer).toHaveAttribute('data-orientation', 'portrait');
+  await expect(viewer.getByTestId('diagram-text')).toContainText('20 m');
+  await shotR2(page, 'viewer-portrait');
+  await page.setViewportSize({ width: 740, height: 360 });
+  await expect(viewer).toHaveAttribute('data-orientation', 'landscape');
+  await shotR2(page, 'viewer-landscape');
+  await page.goBack();
+  await expect(viewer).toBeHidden();
+  await expect(page.getByTestId('card-drill-view')).toBeVisible();
 });

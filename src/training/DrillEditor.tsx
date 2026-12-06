@@ -183,7 +183,9 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
     onClose();
     return false;
   }, [dirty, confirmDiscard, onClose]);
-  useEscapeToClose(!confirmDiscard, () => void requestClose());
+  // The picture's full screen (#21) owns Escape and back while it is open.
+  const [diagramFull, setDiagramFull] = useState(false);
+  useEscapeToClose(!confirmDiscard && !diagramFull, () => void requestClose());
   // Back while the discard question is up answers "keep editing"; back with changes asks.
   useModalHardwareBack(true, requestClose);
 
@@ -469,7 +471,7 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
             <h3 id="drill-diagram-title" className={LABEL}>
               {t('training.drills.diagram', 'Picture')}
             </h3>
-            <DrillDiagramEditor value={draft.diagram} gameType={drill.gameType} onChange={(d) => set('diagram', d)} />
+            <DrillDiagramEditor value={draft.diagram} gameType={drill.gameType} onChange={(d) => set('diagram', d)} onFullscreenChange={setDiagramFull} />
           </section>
 
           {/* Instructions: several paragraphs (#9) */}
