@@ -551,7 +551,9 @@ export const ModalSwitch: React.FC<{
   hint?: React.ReactNode;
   disabled?: boolean;
   className?: string;
-}> = ({ checked, onToggle, children, hint, disabled, className = '' }) => {
+  /** Optional stable test anchor. */
+  dataTestId?: string;
+}> = ({ checked, onToggle, children, hint, disabled, className = '', dataTestId }) => {
   // The hint describes the switch; it must not become part of its name, or
   // "Harjoitusottelu" would read as "Harjoitusottelu Ei näy kilpailutilastoissa".
   const hintId = React.useId();
@@ -564,6 +566,7 @@ export const ModalSwitch: React.FC<{
     onClick={onToggle}
     disabled={disabled}
     className={`${switchRowStyle} ${className}`}
+    data-testid={dataTestId}
   >
     <span className="min-w-0">
       <span className="block">{children}</span>
@@ -612,7 +615,9 @@ export const CollapsibleModalHeader: React.FC<{
    * collide.
    */
   titleId?: string;
-}> = ({ title, onClose, closeLabel = 'Close', closeDisabled, actions, children, collapse, titleId }) => {
+  /** Optional stable test anchor for the close X. */
+  closeTestId?: string;
+}> = ({ title, onClose, closeLabel = 'Close', closeDisabled, actions, children, collapse, titleId, closeTestId }) => {
   const showClose = useModalCloseVisible();
   // Balanced fixed-width side slots keep the title centered when the X shows or
   // a right-side action cluster is present. But on phones (X hidden) with no
@@ -629,7 +634,7 @@ export const CollapsibleModalHeader: React.FC<{
   <div className="flex-shrink-0">
     <div className="flex items-center gap-2 pt-8 pb-3 px-4">
       <div className={`flex items-center justify-start ${sideSlot} shrink-0`}>
-        <button type="button" onClick={onClose} disabled={closeDisabled} aria-label={closeLabel} title={closeLabel} className={`${showClose ? 'flex' : 'hidden'} ${modalCloseButtonStyle} disabled:opacity-50 disabled:cursor-not-allowed`}>
+        <button type="button" onClick={onClose} disabled={closeDisabled} aria-label={closeLabel} title={closeLabel} data-testid={closeTestId} className={`${showClose ? 'flex' : 'hidden'} ${modalCloseButtonStyle} disabled:opacity-50 disabled:cursor-not-allowed`}>
           <HiOutlineXMark className="w-5 h-5" />
         </button>
       </div>

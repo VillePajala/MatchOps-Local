@@ -2,7 +2,7 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiOutlineLightBulb, HiOutlineTrash, HiOutlineUserGroup, HiPlus, HiXMark } from 'react-icons/hi2';
+import { HiOutlineLightBulb, HiOutlineTrash, HiOutlineUserGroup, HiPlus } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
@@ -14,7 +14,25 @@ import DrillEditor from './DrillEditor';
 import DrillPicker from './DrillPicker';
 import GroupsEditor from './GroupsEditor';
 import ThemePracticeSheet from './ThemePracticeSheet';
-import { BlockCard, FIELD, LABEL, Stepper, minutesText, type HarjoiteTarget } from './SessionBlocks';
+import {
+  MODAL_BACKDROP_BLOCKING,
+  ModalStickyPrimary,
+  Z_LAYER,
+  cardStyle,
+  chipSelectedStyle,
+  chipStyle,
+  dangerButtonStyle,
+  dialogBodyStyle,
+  dialogTitleStyle,
+  fieldHintStyle,
+  groupedListStyle,
+  inputBaseStyle,
+  labelStyle,
+  sectionLabelStyle,
+  secondaryButtonStyle,
+} from '@/styles/modalStyles';
+import { BlockCard, Stepper, blockName, minutesText, type HarjoiteTarget } from './SessionBlocks';
+import TrainingModal from './TrainingModal';
 import {
   activityFromDrill,
   addPartDrill,
@@ -83,10 +101,9 @@ const PLACE_CHIPS_MAX = 8;
 /** Theme chips shown before "Show all" (owner 2026-12-06): the 8 most used. */
 const THEME_CHIPS_MAX = 8;
 
-const chip = (on: boolean) =>
-  `min-h-[40px] max-w-full truncate rounded-full px-4 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-    on ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2 hover:text-ink'
-  }`;
+/** The house choice chip (X1); chips sit in ONE row that scrolls sideways (E1). */
+const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10 flex-shrink-0 whitespace-nowrap`;
+const CHIP_ROW = '-mx-4 flex gap-2 overflow-x-auto px-4 pb-1';
 const sameText = (a?: string, b?: string) => !!a && !!b && a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 
 /** Where a library drill picked in the picker goes. */
@@ -110,7 +127,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   const { showToast } = useToast();
   const [draft, setDraft] = useState<TrainingSession>(session);
   const [saving, setSaving] = useState(false);
-  const [confirm, setConfirm] = useState<'discard' | 'delete' | null>(null);
+  const [confirm, setConfirm] = useState<'discard' | 'delete' | 'empty' | null>(null);
   const [picking, setPicking] = useState<PickTarget | null>(null);
   const [drillEdit, setDrillEdit] = useState<DrillEdit | null>(null);
   const [question, setQuestion] = useState<SaveQuestion | null>(null);
@@ -291,7 +308,31 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
     replaceBlock({ ...edited, groups: edited.groups.map((g, i) => ({ ...g, playerIds: [...g.playerIds, ...away(i)] })) });
   };
 
+  /**
+   * A drill removed by mistake comes back with Undo (E3): the toast puts it back
+   * at its place. Saving is still the coach's, so nothing is lost before Save.
+   */
+  const removeBlock = (id: string) => {
+    const index = draft.blocks.findIndex((b) => b.id === id);
+    const removed = draft.blocks[index];
+    if (!removed) return;
+    setBlocks((bs) => bs.filter((b) => b.id !== id));
+    showToast(t('training.session.removed', 'Removed: {{name}}', { name: blockName(t, removed) }), 'info', {
+      action: {
+        label: t('training.session.undoRemove', 'Undo'),
+        onClick: () => setBlocks((bs) => (bs.some((b) => b.id === removed.id) ? bs : [...bs.slice(0, index), removed, ...bs.slice(index)])),
+      },
+    });
+  };
+
+  /** A practice with no drills asks first (E7): it used to be saved silently as "0 drills". */
+  const requestSave = () => {
+    if (draft.blocks.length === 0) setConfirm('empty');
+    else void save();
+  };
+
   const save = async () => {
+    setConfirm(null);
     setSaving(true);
     const clean = (s?: string) => s?.trim() || undefined;
     const { location: _l, theme: _t, ...rest } = draft;
@@ -320,51 +361,33 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
         ? t('training.session.minutesLeft', '{{n}} min unplanned', { n: planned - total })
         : t('training.session.minutesOver', '{{n}} min over', { n: total - planned });
 
+  const totalText =
+    planned === undefined
+      ? minutesText(t, total)
+      : t('training.session.totalOfPlanned', '{{total}} / {{planned}} min', { total, planned });
+
   return (
     <>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="session-editor-title"
-        data-testid="session-editor"
-        className="s1-canvas fixed inset-0 z-[60] overflow-y-auto font-ui text-ink antialiased"
-        style={{ paddingTop: 'max(14px, env(safe-area-inset-top))', paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
-        aria-hidden={covered ? true : undefined}
+      <TrainingModal
+        title={isNew ? t('training.session.newTitle', 'New session') : t('training.session.editTitle', 'Edit session')}
+        onClose={() => void requestClose()}
+        closeLabel={t('common.cancel', 'Cancel')}
+        closeTestId="session-cancel"
+        zClass={Z_LAYER.modal}
+        testId="session-editor"
+        covered={covered}
+        footer={
+          <ModalStickyPrimary onClick={requestSave} disabled={saving} dataTestId="session-save">
+            {t('training.session.save', 'Save session')}
+          </ModalStickyPrimary>
+        }
       >
-        <div className="mx-auto flex w-full max-w-[640px] flex-col gap-5 px-4 pb-28 sm:px-7">
-          <div className="flex items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-ink-3">{t('startScreen.tabTraining', 'Training')}</p>
-              <h2 id="session-editor-title" className="font-display text-[clamp(28px,7vw,36px)] font-extrabold leading-none">
-                {isNew ? t('training.session.newTitle', 'New session') : t('training.session.editTitle', 'Edit session')}
-              </h2>
-            </div>
-            {!isNew && onDelete && (
-              <button
-                type="button"
-                onClick={() => setConfirm('delete')}
-                aria-label={t('training.session.delete', 'Delete session')}
-                className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                data-testid="session-delete"
-              >
-                <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => void requestClose()}
-              aria-label={t('common.cancel', 'Cancel')}
-              className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-              data-testid="session-cancel"
-            >
-              <HiXMark className="h-5 w-5" aria-hidden="true" />
-            </button>
-          </div>
-
-          {/* Date + time */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <label htmlFor="session-date" className={LABEL}>
+        {/* When and where, and the theme: one card (the house form card). */}
+        <div className={`${cardStyle} flex flex-col gap-4`}>
+          {/* Date + time: side by side from 360 px; stacked on a narrower phone so the date shows whole (E6). */}
+          <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <div className="flex min-w-0 flex-col">
+              <label htmlFor="session-date" className={labelStyle}>
                 {t('training.session.date', 'Date')}
               </label>
               <input
@@ -373,12 +396,12 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
                 required
                 value={draft.date}
                 onChange={(e) => e.target.value && set('date', e.target.value)}
-                className={`${FIELD} h-12`}
+                className={`${inputBaseStyle} [color-scheme:dark]`}
                 data-testid="session-date"
               />
             </div>
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <label htmlFor="session-time" className={LABEL}>
+            <div className="flex min-w-0 flex-col">
+              <label htmlFor="session-time" className={labelStyle}>
                 {t('training.session.time', 'Time')}
               </label>
               <input
@@ -386,7 +409,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
                 type="time"
                 value={draft.startTime}
                 onChange={(e) => set('startTime', e.target.value)}
-                className={`${FIELD} h-12`}
+                className={`${inputBaseStyle} [color-scheme:dark]`}
                 data-testid="session-time"
               />
             </div>
@@ -394,37 +417,37 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
 
           {/* Expected count (#3): how many are coming, for the group sizes (only with Ryhmissä, #20). */}
           {TRAINING_GROUPS_ENABLED && (
-          <div className="flex items-center gap-3" data-testid="session-expected">
-            <div className="min-w-0 flex-1">
-              <span id="session-expected-label" className={LABEL}>
-                {t('training.session.expected', 'Expected players')}
-              </span>
-              <p className="text-[13px] leading-snug text-ink-3">
-                {t('training.session.expectedHint', 'Roughly how many are coming. Sizes the groups.')}
-              </p>
+            <div className="flex items-center gap-3" data-testid="session-expected">
+              <div className="min-w-0 flex-1">
+                <span id="session-expected-label" className={labelStyle}>
+                  {t('training.session.expected', 'Expected players')}
+                </span>
+                <p className="text-[13px] leading-snug text-ink-3">
+                  {t('training.session.expectedHint', 'Roughly how many are coming. Sizes the groups.')}
+                </p>
+              </div>
+              <Stepper
+                value={draft.expectedCount ?? 0}
+                onChange={(n) =>
+                  setDraft((d) => {
+                    const { expectedCount: _e, ...rest } = d;
+                    return n > 0 ? { ...rest, expectedCount: n } : rest;
+                  })
+                }
+                label={t('training.session.expected', 'Expected players')}
+                step={1}
+                max={TRAINING_LIMITS.EXPECTED_MAX}
+                testId="session-expected-count"
+              />
             </div>
-            <Stepper
-              value={draft.expectedCount ?? 0}
-              onChange={(n) =>
-                setDraft((d) => {
-                  const { expectedCount: _e, ...rest } = d;
-                  return n > 0 ? { ...rest, expectedCount: n } : rest;
-                })
-              }
-              label={t('training.session.expected', 'Expected players')}
-              step={1}
-              max={TRAINING_LIMITS.EXPECTED_MAX}
-              testId="session-expected-count"
-            />
-          </div>
           )}
 
           {/* Place: chips (earlier sessions + the venue book) and "+ New" */}
-          <div className="flex flex-col gap-1.5">
-            <span id="session-place-label" className={LABEL}>
+          <div className="flex flex-col">
+            <span id="session-place-label" className={labelStyle}>
               {t('training.session.place', 'Place')}
             </span>
-            <div role="group" aria-labelledby="session-place-label" className="flex flex-wrap gap-2" data-testid="session-place-chips">
+            <div role="group" aria-labelledby="session-place-label" className={CHIP_ROW} data-testid="session-place-chips">
               {placeOptions.map((p) => {
                 const on = !newPlace && sameText(p, draft.location);
                 return (
@@ -471,7 +494,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
                   onChange={(e) => set('location', e.target.value)}
                   placeholder={t('training.session.placePlaceholder', 'e.g. the club pitch')}
                   aria-label={t('training.session.placeNewLabel', 'New place')}
-                  className={`${FIELD} h-12`}
+                  className={`${inputBaseStyle} mt-2`}
                   data-testid="session-place"
                 />
                 <datalist id="session-place-venues">
@@ -483,9 +506,9 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
             )}
           </div>
 
-          {/* Theme: chips (used before + the focus tags); typing still works */}
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="session-theme" className={LABEL}>
+          {/* Theme: the field, then the chips (used before + the focus tags) in one sideways row */}
+          <div className="flex flex-col">
+            <label htmlFor="session-theme" className={labelStyle}>
               {t('training.session.theme', 'Theme')}
             </label>
             <input
@@ -495,13 +518,13 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
               maxLength={TRAINING_LIMITS.SHORT_TEXT_MAX}
               onChange={(e) => set('theme', e.target.value)}
               placeholder={t('training.session.themePlaceholder', 'e.g. Passing and moving')}
-              className={`${FIELD} h-12`}
+              className={inputBaseStyle}
               data-testid="session-theme"
             />
             <div
               role="group"
               aria-label={t('training.session.themeChips', 'Themes')}
-              className="flex flex-wrap gap-2 pt-1"
+              className={`${CHIP_ROW} pt-2`}
               data-testid="session-theme-chips"
             >
               {shownThemes.map((theme) => {
@@ -522,7 +545,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
               {themeOptions.length > THEME_CHIPS_MAX && (
                 <button
                   type="button"
-                  className={`${chip(false)} border-dashed`}
+                  className={`${chip(false)} border border-dashed border-white/20`}
                   aria-expanded={allThemes}
                   onClick={() => setAllThemes((v) => !v)}
                   data-testid="session-theme-more"
@@ -532,127 +555,101 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
               )}
             </div>
           </div>
+        </div>
 
-          {/* Planned length vs the blocks' total */}
-          <div className="s1-list flex items-center gap-3 p-3" data-testid="session-total">
-            <div className="min-w-0 flex-1">
-              <p className={LABEL}>{t('training.session.total', 'Drills / planned')}</p>
-              <p className="font-display text-[26px] font-extrabold leading-tight tabular-nums text-ink" data-testid="session-total-minutes">
-                {planned === undefined
-                  ? minutesText(t, total)
-                  : t('training.session.totalOfPlanned', '{{total}} / {{planned}} min', { total, planned })}
+        {/* Harjoitteet (#7): in order, single ones and "Ryhmissä" parts - one grouped list (X4) */}
+        <section aria-labelledby="session-blocks-title" className="flex flex-col gap-2">
+          <h3 id="session-blocks-title" className={`${sectionLabelStyle} px-1`}>
+            {t('training.session.blocks', 'Drills')}
+          </h3>
+          {/* #19: the whole set from the theme comes first; the empty state is one line. */}
+          {draft.blocks.length === 0 && (
+            <>
+              <p className="px-1 text-[15px] leading-snug text-ink-2" data-testid="session-no-blocks">
+                {t('training.session.noBlocks', 'Start from the theme or add drills one at a time.')}
               </p>
-              {balance && (
-                <p className={`text-[14px] font-semibold ${total > (planned ?? 0) ? 'text-loss' : 'text-ink-3'}`} data-testid="session-balance">
-                  {balance}
-                </p>
-              )}
-            </div>
-            <Stepper
-              value={planned ?? total}
-              onChange={(n) => set('durationMinutes', n)}
-              label={t('training.session.planned', 'Planned length')}
-              testId="session-planned"
-            />
-          </div>
-
-          {/* Harjoitteet (#7): in order, single ones and "Ryhmissä" parts */}
-          <section aria-labelledby="session-blocks-title" className="flex flex-col gap-3">
-            <h3 id="session-blocks-title" className={LABEL}>
-              {t('training.session.blocks', 'Drills')}
-            </h3>
-            {/* #19: the whole set from the theme comes first; the empty state is one line. */}
-            {draft.blocks.length === 0 && (
-              <>
-                <p className="text-[15px] leading-snug text-ink-2" data-testid="session-no-blocks">
-                  {t('training.session.noBlocks', 'Start from the theme or add drills one at a time.')}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setSuggesting(true)}
-                  className="s1-primary flex min-h-[56px] items-center justify-center gap-2 rounded-[16px] px-4 text-[16px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                  data-testid="session-suggest"
-                >
-                  <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
-                  {t('training.suggest.fromTheme', 'Suggest drills from the theme')}
-                </button>
-              </>
-            )}
-            {draft.blocks.length > 0 && (
-              <ol className="flex flex-col gap-3">
-                {draft.blocks.map((b, i) => (
-                  <BlockCard
-                    key={b.id}
-                    block={b}
-                    index={i}
-                    count={draft.blocks.length}
-                    gameType={gameType}
-                    personnel={personnel}
-                    levels={TRAINING_GROUPS_ENABLED ? levels : []}
-                    groups={b.type === 'groups' ? effectiveGroups(b, pool) : undefined}
-                    sizingPlayers={sizingPlayers}
-                    playerName={playerName}
-                    onChange={replaceBlock}
-                    onMove={(dir) => setBlocks((bs) => moveBlock(bs, i, dir))}
-                    onRemove={() => setBlocks((bs) => bs.filter((x) => x.id !== b.id))}
-                    onPickPartDrill={(blockId, itemId) => setPicking({ kind: 'part', blockId, itemId })}
-                    onNewPartDrill={(blockId) => startNewDrill({ kind: 'part', blockId, itemId: null })}
-                    onEdit={startEdit}
-                    onEditGroups={TRAINING_GROUPS_ENABLED ? () => setGroupsOf(b.id) : undefined}
-                  />
-                ))}
-              </ol>
-            )}
-            {/* #18 / #20: one at a time (the first opens on the warm-up shelf); "Ryhmissä" only when switched on. */}
-            <div className={`grid gap-2 ${TRAINING_GROUPS_ENABLED ? 'grid-cols-2' : 'grid-cols-1'}`} role="group" aria-label={t('training.session.addBlock', 'Add a drill')}>
-              {[
-                { id: 'drill', icon: HiPlus, label: t('training.session.addDrill', 'Add a drill'), onClick: () => setPicking({ kind: 'block' }) },
-                ...(TRAINING_GROUPS_ENABLED
-                  ? [{ id: 'groups', icon: HiOutlineUserGroup, label: t('training.session.addGroups', 'In groups'), onClick: addGroupsPart }]
-                  : []),
-              ].map(({ id, icon: Icon, label, onClick }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={onClick}
-                  disabled={full}
-                  className="s1-ghost flex min-h-[56px] items-center justify-center gap-2 rounded-[16px] px-3 py-2 text-[16px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-35"
-                  data-testid={`add-${id}`}
-                >
-                  <Icon className="h-5 w-5" aria-hidden="true" />
-                  {label}
-                </button>
+              {/* Not amber: the one amber action on this screen is Save (X3). */}
+              <button type="button" onClick={() => setSuggesting(true)} className={`${secondaryButtonStyle} min-h-12 w-full`} data-testid="session-suggest">
+                <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
+                {t('training.suggest.fromTheme', 'Suggest drills from the theme')}
+              </button>
+            </>
+          )}
+          {draft.blocks.length > 0 && (
+            <ol className={groupedListStyle}>
+              {draft.blocks.map((b, i) => (
+                <BlockCard
+                  key={b.id}
+                  block={b}
+                  index={i}
+                  count={draft.blocks.length}
+                  gameType={gameType}
+                  personnel={personnel}
+                  levels={TRAINING_GROUPS_ENABLED ? levels : []}
+                  groups={b.type === 'groups' ? effectiveGroups(b, pool) : undefined}
+                  sizingPlayers={sizingPlayers}
+                  playerName={playerName}
+                  onChange={replaceBlock}
+                  onMove={(dir) => setBlocks((bs) => moveBlock(bs, i, dir))}
+                  onRemove={() => removeBlock(b.id)}
+                  onPickPartDrill={(blockId, itemId) => setPicking({ kind: 'part', blockId, itemId })}
+                  onNewPartDrill={(blockId) => startNewDrill({ kind: 'part', blockId, itemId: null })}
+                  onEdit={startEdit}
+                  onEditGroups={TRAINING_GROUPS_ENABLED ? () => setGroupsOf(b.id) : undefined}
+                />
               ))}
-            </div>
-          </section>
-        </div>
-      </div>
+            </ol>
+          )}
+          {/* #18 / #20: one at a time (the first opens on the warm-up shelf); "Ryhmissä" only when switched on. */}
+          <div className={`grid gap-2 ${TRAINING_GROUPS_ENABLED ? 'grid-cols-2' : 'grid-cols-1'}`} role="group" aria-label={t('training.session.addBlock', 'Add a drill')}>
+            {[
+              { id: 'drill', icon: HiPlus, label: t('training.session.addDrill', 'Add a drill'), onClick: () => setPicking({ kind: 'block' }) },
+              ...(TRAINING_GROUPS_ENABLED
+                ? [{ id: 'groups', icon: HiOutlineUserGroup, label: t('training.session.addGroups', 'In groups'), onClick: addGroupsPart }]
+                : []),
+            ].map(({ id, icon: Icon, label, onClick }) => (
+              <button key={id} type="button" onClick={onClick} disabled={full} className={`${secondaryButtonStyle} min-h-12 w-full`} data-testid={`add-${id}`}>
+                <Icon className="h-5 w-5" aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
+        </section>
 
-      {/* Save bar */}
-      <div
-        className="fixed inset-x-0 bottom-0 z-[60] border-t border-white/[0.06] bg-[rgb(2_6_23/0.92)] font-ui text-ink backdrop-blur-sm"
-        style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
-        aria-hidden={covered ? true : undefined}
-      >
-        <div className="mx-auto flex w-full max-w-[640px] items-center gap-3 px-4 pt-3 sm:px-7">
-          <button
-            type="button"
-            onClick={() => void requestClose()}
-            className="s1-ghost h-12 flex-1 rounded-full px-5 text-[16px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-          >
-            {t('common.cancel', 'Cancel')}
-          </button>
-          <button
-            type="button"
-            onClick={() => void save()}
-            disabled={saving}
-            className="s1-primary h-12 flex-[2] rounded-full px-6 text-[16px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            data-testid="session-save"
-          >
-            {t('training.session.save', 'Save session')}
-          </button>
+        {/* The session's length against the drills' total: after the list (E1), named plainly (E4). */}
+        <div className={`${cardStyle} flex items-center gap-3`} data-testid="session-total">
+          <div className="min-w-0 flex-1">
+            <span id="session-planned-label" className={labelStyle}>
+              {t('training.session.planned', 'Session length')}
+            </span>
+            <p className="text-[14px] leading-snug text-ink-2">
+              {t('training.session.drillsTotal', 'Drills in total')}{' '}
+              <span className="font-semibold tabular-nums text-ink" data-testid="session-total-minutes">
+                {totalText}
+              </span>
+            </p>
+            {balance && (
+              <p className={`${fieldHintStyle} mt-0.5! font-semibold ${total > (planned ?? 0) ? 'text-loss!' : ''}`} data-testid="session-balance">
+                {balance}
+              </p>
+            )}
+          </div>
+          <Stepper
+            value={planned ?? total}
+            onChange={(n) => set('durationMinutes', n)}
+            label={t('training.session.planned', 'Session length')}
+            testId="session-planned"
+          />
         </div>
-      </div>
+
+        {/* Delete: a red row at the end of the form, not a header icon (X2). */}
+        {!isNew && onDelete && (
+          <button type="button" onClick={() => setConfirm('delete')} className={`${dangerButtonStyle} w-full`} data-testid="session-delete">
+            <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
+            {t('training.session.delete', 'Delete session')}
+          </button>
+        )}
+      </TrainingModal>
 
       {picking && (
         <DrillPicker
@@ -736,6 +733,15 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
         onConfirm={() => void confirmDelete()}
         onCancel={() => setConfirm(null)}
       />
+      <ConfirmationModal
+        isOpen={confirm === 'empty'}
+        title={t('training.session.emptyTitle', 'Save without drills?')}
+        message={t('training.session.emptyBody', 'This session has no drills yet. You can add them later.')}
+        confirmLabel={t('training.session.emptySave', 'Save anyway')}
+        cancelLabel={t('training.drills.keepEditing', 'Keep editing')}
+        onConfirm={() => void save()}
+        onCancel={() => setConfirm(null)}
+      />
     </>
   );
 }
@@ -774,15 +780,15 @@ function SaveChoiceDialog({
     },
   };
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 font-ui text-ink sm:items-center" data-testid="save-choice">
+    <div className={`${MODAL_BACKDROP_BLOCKING} ${Z_LAYER.takeover} items-end! font-ui text-ink sm:items-center!`} data-testid="save-choice">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="save-choice-title"
-        className="s1-canvas flex w-full max-w-[480px] flex-col gap-2 rounded-t-[24px] p-4 sm:rounded-[24px]"
+        className="s1-sheet flex w-full max-w-[480px] flex-col gap-2 rounded-t-[24px] p-4 sm:rounded-[24px]"
         style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
       >
-        <h2 id="save-choice-title" className="font-display text-[22px] font-extrabold leading-tight">
+        <h2 id="save-choice-title" className={`${dialogTitleStyle} mb-1`}>
           {t('training.saveChoice.title', 'Where does the change go?')}
         </h2>
         {options.map((c) => (
@@ -793,14 +799,14 @@ function SaveChoiceDialog({
             className="s1-raised flex min-h-[56px] w-full flex-col items-start rounded-[16px] px-4 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
             data-testid={`save-choice-${c}`}
           >
-            <span className="text-[16px] font-bold text-ink">{label[c].title}</span>
-            <span className="text-[13px] leading-snug text-ink-3">{label[c].body}</span>
+            <span className="text-[16px] font-semibold text-ink">{label[c].title}</span>
+            <span className={`${dialogBodyStyle} text-[13px]! leading-snug!`}>{label[c].body}</span>
           </button>
         ))}
         <button
           type="button"
           onClick={() => onAnswer(null)}
-          className="s1-ghost mt-1 h-12 rounded-full px-5 text-[16px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          className={`${secondaryButtonStyle} mt-1 min-h-12`}
           data-testid="save-choice-cancel"
         >
           {t('common.cancel', 'Cancel')}

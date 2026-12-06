@@ -21,6 +21,15 @@ import { useTrainingSettings } from './useTrainingSettings';
 import { useDrills } from './useDrills';
 import { getStarterDrills } from './starterDrills';
 import { attendanceSummary } from './practiceCard';
+import { TRAINING_GROUPS_ENABLED } from './feature';
+import {
+  groupedListStyle,
+  primaryButtonStyle,
+  secondaryButtonStyle,
+  segmentSelectedStyle,
+  segmentStyle,
+  segmentTrackStyle,
+} from '@/styles/modalStyles';
 import type { TrainingSession } from './types';
 
 /** Only accounts with the training flag open these: nobody else downloads them. */
@@ -64,7 +73,7 @@ export default function TrainingHomePanel({
   const [view, setView] = useState<'upcoming' | 'past'>('upcoming');
   const [allPast, setAllPast] = useState(false);
   const { showToast } = useToast();
-  const { sessions, isLoading, isError, save, remove } = useTrainingSessions();
+  const { sessions, isLoading, isError, save, remove, refetch } = useTrainingSessions();
   // Read here too, so the settings sheet opens with them loaded.
   const { attendanceEnabled } = useTrainingSettings();
 
@@ -103,32 +112,36 @@ export default function TrainingHomePanel({
     return ok;
   };
 
-  const tab = (on: boolean) =>
-    `h-11 flex-1 rounded-full text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-      on ? 's1-primary' : 'text-ink-2 hover:text-ink'
-    }`;
+  // A view switch, not an action: the house segmented control (X3).
+  const tab = (on: boolean) => (on ? segmentSelectedStyle : segmentStyle);
+
+  /** "3 drills · 45 min", "1 drill · 10 min", "No drills yet" (H2). */
+  const summaryText = (s: TrainingSession): string =>
+    s.blocks.length === 0
+      ? t('training.sessions.noDrillsYet', 'No drills yet')
+      : // No-break spaces: "4 drills" and "57 min" each stay on one line.
+        [
+          t('training.sessions.drillCount', '{{count}} drills', { count: s.blocks.length }),
+          t('training.drills.minutesShort', '{{n}} min', { n: blocksTotalMinutes(s.blocks) }),
+        ]
+          .map((x) => x.replace(/ /g, '\u00a0'))
+          .join(' · ');
 
   return (
     <>
-      <section className={`${HOME_CARD} flex flex-col gap-4 p-4`} data-testid="home-training-panel" aria-labelledby="home-training-title">
-        <div className="flex items-center gap-3">
-          <h2 id="home-training-title" className="min-w-0 flex-1 text-lg font-semibold leading-snug text-ink">
-            {t('training.sessions.title', 'Sessions')}
-          </h2>
-          <button
-            type="button"
-            onClick={startNew}
-            className="s1-primary flex h-11 flex-shrink-0 items-center gap-1.5 rounded-full pl-3.5 pr-5 text-[15px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            data-testid="training-new-session"
-          >
-            <HiPlus className="h-5 w-5" aria-hidden="true" />
-            {t('training.sessions.new', 'New session')}
-          </button>
-        </div>
+      <section className={`${HOME_CARD} flex flex-col gap-3 p-4`} data-testid="home-training-panel" aria-labelledby="home-training-title">
+        {/* The tab already says "Treenit": the heading is for screen readers only (X8). */}
+        <h2 id="home-training-title" className="sr-only">
+          {t('training.sessions.title', 'Sessions')}
+        </h2>
+        <button type="button" onClick={startNew} className={`${primaryButtonStyle} w-full`} data-testid="training-new-session">
+          <HiPlus className="h-5 w-5" aria-hidden="true" />
+          {t('training.sessions.new', 'New session')}
+        </button>
         <button
           type="button"
           onClick={() => setFromTheme(nextSessionDefaults(sessions))}
-          className="s1-ghost flex h-11 items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          className={`${secondaryButtonStyle} w-full`}
           data-testid="training-new-from-theme"
         >
           <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
@@ -136,7 +149,7 @@ export default function TrainingHomePanel({
         </button>
 
         {sessions.length > 0 && (
-          <div role="group" aria-label={t('training.sessions.show', 'Show')} className="flex gap-1 rounded-full border border-white/10 bg-surface-2 p-1">
+          <div role="group" aria-label={t('training.sessions.show', 'Show')} className={`${segmentTrackStyle} mt-1`}>
             <button type="button" className={tab(view === 'upcoming')} aria-pressed={view === 'upcoming'} onClick={() => setView('upcoming')} data-testid="sessions-upcoming">
               {t('training.sessions.upcoming', 'Upcoming')} ({upcoming.length})
             </button>
@@ -147,51 +160,53 @@ export default function TrainingHomePanel({
         )}
 
         {isError ? (
-          <p role="alert" className="text-[14px] text-ink-2" data-testid="sessions-load-error">
-            {t('training.sessions.loadFailed', 'Could not load your sessions. Try again later.')}
-          </p>
+          <div role="alert" className="flex flex-col items-center gap-2 py-3 text-center" data-testid="sessions-load-error">
+            <p className="text-[14px] text-ink-2">{t('training.sessions.loadFailed', 'Could not load your sessions. Try again later.')}</p>
+            <button type="button" onClick={refetch} className={secondaryButtonStyle} data-testid="sessions-retry">
+              {t('training.sessions.retry', 'Try again')}
+            </button>
+          </div>
         ) : !isLoading && list.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-4 text-center" data-testid="sessions-empty">
             <HiOutlineClipboardDocumentList className="h-9 w-9 text-ink-2" aria-hidden="true" />
             <p className="max-w-[34ch] text-sm leading-relaxed text-ink-3">
               {sessions.length === 0
-                ? t('training.sessions.emptyBody', 'Plan a session: the drills in order, from your library or new ones, and parts in groups.')
+                ? TRAINING_GROUPS_ENABLED
+                  ? t('training.sessions.emptyBody', 'Plan a session: the drills in order, from your library or new ones, and parts in groups.')
+                  : t('training.sessions.emptyBodyPlain', 'Plan a session: the drills in order, from your library or new ones.')
                 : view === 'upcoming'
                   ? t('training.sessions.noUpcoming', 'No upcoming sessions.')
                   : t('training.sessions.noPast', 'No past sessions.')}
             </p>
           </div>
         ) : (
-          <ul className="flex flex-col gap-2" aria-label={view === 'upcoming' ? t('training.sessions.upcoming', 'Upcoming') : t('training.sessions.past', 'Past')}>
+          // One grouped list with hairline rows, like the other Home lists (X4).
+          <ul
+            className={groupedListStyle}
+            aria-label={view === 'upcoming' ? t('training.sessions.upcoming', 'Upcoming') : t('training.sessions.past', 'Past')}
+          >
             {list.map((s) => (
-              <li key={s.id}>
+              <li key={s.id} className="relative before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden">
                 <button
                   type="button"
                   onClick={() => setCardId(s.id)}
-                  className="s1-raised flex min-h-[64px] w-full items-center gap-3 rounded-[16px] px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                  className="flex min-h-[64px] w-full items-center gap-3 py-3 pl-4 pr-3 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
                   data-testid="session-row"
                 >
-                  <span className="flex w-[68px] flex-shrink-0 flex-col">
+                  <span className="flex w-[68px] flex-shrink-0 flex-col items-start gap-1 self-start">
                     <span className="text-[15px] font-bold capitalize leading-tight text-ink">{dateText(s.date)}</span>
                     <span className="text-[13px] tabular-nums text-ink-3">{s.startTime || '–'}</span>
+                    {attendanceEnabled && <AttendanceChip t={t} session={s} />}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[16px] font-semibold text-ink">
+                    {/* The theme may take two lines: it is what tells the sessions apart (H1). */}
+                    <span className="line-clamp-2 break-words text-[16px] font-semibold leading-snug text-ink">
                       {s.theme || t('training.sessions.untitled', 'Training session')}
                     </span>
-                    <span className="block truncate text-[13px] text-ink-3">
-                      {[
-                        s.location,
-                        t('training.sessions.summary', '{{blocks}} drills · {{minutes}} min', {
-                          blocks: s.blocks.length,
-                          minutes: blocksTotalMinutes(s.blocks),
-                        }),
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                    <span className="mt-0.5 block text-[13px] leading-snug text-ink-3" data-testid="session-row-summary">
+                      {[s.location, summaryText(s)].filter(Boolean).join(' · ')}
                     </span>
                   </span>
-                  {attendanceEnabled && <AttendanceChip t={t} session={s} />}
                   <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
                 </button>
               </li>
@@ -199,11 +214,7 @@ export default function TrainingHomePanel({
           </ul>
         )}
         {view === 'past' && !allPast && past.length > PAST_SHOWN && (
-          <button
-            type="button"
-            onClick={() => setAllPast(true)}
-            className="s1-ghost h-11 self-center rounded-full px-5 text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-          >
+          <button type="button" onClick={() => setAllPast(true)} className={`${secondaryButtonStyle} self-center`}>
             {t('training.sessions.showAllPast', 'Show all ({{n}})', { n: past.length })}
           </button>
         )}
@@ -238,7 +249,9 @@ export default function TrainingHomePanel({
             <span className="min-w-0 flex-1">
               <span className="block break-words text-base font-semibold leading-snug text-ink">{t('training.settings.title', 'Training settings')}</span>
               <span className="block break-words text-[13px] leading-tight text-ink-3">
-                {t('training.settings.rowSub', 'Attendance and player levels')}
+                {TRAINING_GROUPS_ENABLED
+                  ? t('training.settings.rowSub', 'Attendance and player levels')
+                  : t('training.settings.rowSubPlain', 'Name-by-name attendance')}
               </span>
             </span>
             <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
@@ -305,7 +318,6 @@ export default function TrainingHomePanel({
   );
 }
 
-/** "11/14" on a session row once attendance has been taken (here = present or late). */
 /**
  * "Uusi harjoitus teemasta" with the coach's library and the starter drills.
  * Only mounted while the sheet is open, so Home does not load the drills.
@@ -319,12 +331,13 @@ function ThemePracticeFromLibrary({
   return <ThemePracticeSheet {...props} drills={drills} starterDrills={starterDrills} />;
 }
 
+/** "11/14" on a session row once attendance has been taken (here = present or late). */
 function AttendanceChip({ t, session }: { t: TFunction; session: TrainingSession }) {
   const summary = attendanceSummary(session.attendance);
   if (!summary) return null;
   return (
     <span
-      className="flex-shrink-0 rounded-full bg-surface-2 px-2.5 py-1 text-[14px] font-bold tabular-nums text-ink"
+      className="rounded-full bg-white/[0.08] px-2 py-0.5 text-[13px] font-bold tabular-nums text-ink-2"
       aria-label={t('training.sessions.attendanceLabel', '{{here}} of {{total}} here', summary)}
       data-testid="session-attendance"
     >

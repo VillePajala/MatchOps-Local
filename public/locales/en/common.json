@@ -4581,7 +4581,8 @@
       "ownTitle": "Your drills",
       "show": "Show",
       "pointsHeading": "List heading",
-      "descriptionHint": "Leave an empty line between paragraphs."
+      "descriptionHint": "Leave an empty line between paragraphs.",
+      "coachingPoints": "Coaching points"
     },
     "diagram": {
       "area": "Area",
@@ -4766,7 +4767,7 @@
       "place": "Place",
       "placeHint": "Tap a group for {{name}}.",
       "placePlaceholder": "e.g. the club pitch",
-      "planned": "Planned length",
+      "planned": "Session length",
       "removeBlock": "Remove: {{name}}",
       "rotation": "Rotation (min)",
       "rotationLabel": "Minutes per station",
@@ -4796,7 +4797,13 @@
       "editDrill": "Edit",
       "expected": "Expected players",
       "expectedHint": "Roughly how many are coming. Sizes the groups.",
-      "newDrill": "New drill"
+      "newDrill": "New drill",
+      "drillsTotal": "Drills in total",
+      "emptyBody": "This session has no drills yet. You can add them later.",
+      "emptySave": "Save anyway",
+      "emptyTitle": "Save without drills?",
+      "removed": "Removed: {{name}}",
+      "undoRemove": "Undo"
     },
     "sessions": {
       "emptyBody": "Plan a session: the drills in order, from your library or new ones, and parts in groups.",
@@ -4811,7 +4818,12 @@
       "title": "Sessions",
       "untitled": "Training session",
       "upcoming": "Upcoming",
-      "attendanceLabel": "{{here}} of {{total}} here"
+      "attendanceLabel": "{{here}} of {{total}} here",
+      "drillCount_one": "{{count}} drill",
+      "drillCount_other": "{{count}} drills",
+      "emptyBodyPlain": "Plan a session: the drills in order, from your library or new ones.",
+      "noDrillsYet": "No drills yet",
+      "retry": "Try again"
     },
     "card": {
       "edit": "Edit session",
@@ -4849,7 +4861,9 @@
       "viewAll": "Everyone",
       "viewAs": "Show",
       "wholeGroup": "Whole age group",
-      "openDiagram": "Show the picture on the full screen: {{name}}"
+      "openDiagram": "Show the picture on the full screen: {{name}}",
+      "editShort": "Edit",
+      "nextShort": "Next"
     },
     "warmupRow": "Warm-up",
     "warmupRowSub": "Before games, and as a drill in your sessions",
@@ -4943,7 +4957,9 @@
       "rowSub": "Attendance and player levels",
       "save": "Save",
       "saveFailed": "Could not save the settings. Try again.",
-      "title": "Training settings"
+      "title": "Training settings",
+      "attendanceHintPlain": "Mark who is here on the Practice Card.",
+      "rowSubPlain": "Name-by-name attendance"
     },
     "pointsHeading": {
       "goals": "Goals",
@@ -5017,7 +5033,9 @@
       "end": "End",
       "timeline": "Timeline",
       "groups": "Groups",
-      "footer": "Made with MatchOps"
+      "footer": "Made with MatchOps",
+      "pdfBodyPlain": "A4 landscape: the timeline and the drills with their pictures.",
+      "privacyPlain": "Made on this phone. There is no link: you choose who gets the files."
     }
   },
   "clubAdmin": {

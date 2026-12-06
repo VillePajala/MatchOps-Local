@@ -4581,7 +4581,8 @@
       "ownTitle": "Omat harjoitteet",
       "show": "Näytä",
       "pointsHeading": "Listan otsikko",
-      "descriptionHint": "Jätä tyhjä rivi kappaleiden väliin."
+      "descriptionHint": "Jätä tyhjä rivi kappaleiden väliin.",
+      "coachingPoints": "Valmennuspisteet"
     },
     "diagram": {
       "area": "Alue",
@@ -4766,7 +4767,7 @@
       "place": "Paikka",
       "placeHint": "Napauta ryhmää, johon {{name}} siirtyy.",
       "placePlaceholder": "esim. seuran kenttä",
-      "planned": "Suunniteltu kesto",
+      "planned": "Harjoituksen kesto",
       "removeBlock": "Poista: {{name}}",
       "rotation": "Vaihto (min)",
       "rotationLabel": "Minuuttia per piste",
@@ -4796,7 +4797,13 @@
       "editDrill": "Muokkaa",
       "expected": "Odotettu määrä",
       "expectedHint": "Suunnilleen montako tulee. Mitoittaa ryhmät.",
-      "newDrill": "Uusi harjoite"
+      "newDrill": "Uusi harjoite",
+      "drillsTotal": "Harjoitteet yhteensä",
+      "emptyBody": "Harjoituksessa ei ole vielä harjoitteita. Voit lisätä ne myöhemmin.",
+      "emptySave": "Tallenna silti",
+      "emptyTitle": "Tallennetaanko ilman harjoitteita?",
+      "removed": "Poistettu: {{name}}",
+      "undoRemove": "Kumoa"
     },
     "sessions": {
       "emptyBody": "Suunnittele harjoitus: harjoitteet järjestyksessä, kirjastosta tai uusina, ja ryhmissä tehtävät osat.",
@@ -4811,7 +4818,12 @@
       "title": "Treenit",
       "untitled": "Harjoitus",
       "upcoming": "Tulevat",
-      "attendanceLabel": "{{here}}/{{total}} paikalla"
+      "attendanceLabel": "{{here}}/{{total}} paikalla",
+      "drillCount_one": "{{count}} harjoite",
+      "drillCount_other": "{{count}} harjoitetta",
+      "emptyBodyPlain": "Suunnittele harjoitus: harjoitteet järjestyksessä, kirjastosta tai uusina.",
+      "noDrillsYet": "Ei harjoitteita vielä",
+      "retry": "Yritä uudelleen"
     },
     "card": {
       "edit": "Muokkaa harjoitusta",
@@ -4849,7 +4861,9 @@
       "viewAll": "Kaikki",
       "viewAs": "Näytä",
       "wholeGroup": "Koko ikäluokka",
-      "openDiagram": "Näytä kuva koko näytöllä: {{name}}"
+      "openDiagram": "Näytä kuva koko näytöllä: {{name}}",
+      "editShort": "Muokkaa",
+      "nextShort": "Seuraava"
     },
     "warmupRow": "Lämmittely",
     "warmupRowSub": "Ennen peliä ja harjoitteena harjoituksissa",
@@ -4943,7 +4957,9 @@
       "rowSub": "Läsnäolo ja pelaajien tasot",
       "save": "Tallenna",
       "saveFailed": "Asetuksia ei saatu tallennettua. Yritä uudelleen.",
-      "title": "Treenien asetukset"
+      "title": "Treenien asetukset",
+      "attendanceHintPlain": "Merkitse harjoituskortilla, kuka on paikalla.",
+      "rowSubPlain": "Läsnäolo pelaajittain"
     },
     "pointsHeading": {
       "goals": "Tavoitteet",
@@ -4966,7 +4982,7 @@
       "usedTimes_other": "Käytetty {{count}} kertaa",
       "neverUsed": "Ei vielä käytetty",
       "starter": "Perusharjoite",
-      "searchPlaceholder": "Hae nimellä tai tagilla…",
+      "searchPlaceholder": "Hae nimellä tai tunnisteella…",
       "categories": "Kategoriat",
       "own": "Omat"
     },
@@ -5017,7 +5033,9 @@
       "end": "Loppu",
       "timeline": "Aikataulu",
       "groups": "Ryhmät",
-      "footer": "Tehty MatchOpsilla"
+      "footer": "Tehty MatchOpsilla",
+      "pdfBodyPlain": "A4 vaaka: aikataulu ja harjoitteet kuvineen.",
+      "privacyPlain": "Tehdään tässä puhelimessa. Linkkiä ei ole: sinä valitset, kuka tiedostot saa."
     }
   },
   "clubAdmin": {

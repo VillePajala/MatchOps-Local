@@ -7,7 +7,6 @@ import {
   HiArrowUp,
   HiMinus,
   HiOutlineBookOpen,
-  HiOutlineClipboardDocumentList,
   HiOutlinePencilSquare,
   HiOutlineTrash,
   HiOutlineUserGroup,
@@ -16,6 +15,17 @@ import {
 } from 'react-icons/hi2';
 import type { Personnel } from '@/types/personnel';
 import type { GameType } from '@/types/game';
+import {
+  chipSelectedStyle,
+  chipStyle,
+  iconButtonDangerStyle,
+  iconButtonEditStyle,
+  inlineFieldStyle,
+  labelStyle,
+  linkStyle,
+  secondaryButtonStyle,
+  textareaStyle,
+} from '@/styles/modalStyles';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
 import {
   addPartDrill,
@@ -61,17 +71,15 @@ import { TRAINING_GROUPS_ENABLED } from './feature';
 
 type T = ReturnType<typeof useTranslation>['t'];
 
-export const FIELD =
-  'w-full rounded-[14px] border border-white/[0.08] bg-[#0b1222] px-4 text-[16px] text-ink placeholder:text-ink-3 focus:border-action/60 focus:outline-none';
-export const LABEL = 'block text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3';
-const ICON_BTN =
-  'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-30';
-const SMALL_BTN =
-  's1-ghost flex h-11 flex-shrink-0 items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-35';
-const CHIP = (on: boolean) =>
-  `h-11 rounded-full px-4 text-[14px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-    on ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2'
-  }`;
+// The app's own form primitives (src/styles/modalStyles.tsx, design review 2026-12-06 X1).
+const SMALL_BTN = `${secondaryButtonStyle} min-h-11! px-4! text-sm! flex-shrink-0`;
+const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-11!`;
+/** The stepper's well: the house text field's inset look, holding - value +. */
+const STEPPER_WELL =
+  'inline-flex h-12 flex-shrink-0 items-center gap-0.5 rounded-[14px] bg-carbon px-0.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),inset_0_2px_4px_rgb(2_6_23/0.5)]';
+/** A row of a grouped list that holds more than one line (hairline above, not above the first). */
+export const LIST_ITEM_ROW =
+  'relative flex flex-col gap-2.5 py-3 pl-4 pr-2 font-ui before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden';
 
 export const minutesText = (t: T, n: number) => t('training.drills.minutesShort', '{{n}} min', { n });
 
@@ -116,13 +124,13 @@ export function Stepper({
   const { t } = useTranslation();
   const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)));
   return (
-    <div role="group" aria-label={label} className="flex h-12 flex-shrink-0 items-center gap-0.5 rounded-[14px] border border-white/[0.08] bg-[#0b1222] px-0.5">
+    <div role="group" aria-label={label} className={STEPPER_WELL}>
       <button
         type="button"
         onClick={() => onChange(clamp(value - step))}
         disabled={value <= min}
         aria-label={t('training.session.less', 'Less: {{what}}', { what: label })}
-        className={ICON_BTN}
+        className={iconButtonEditStyle}
         data-testid={testId ? `${testId}-less` : undefined}
       >
         <HiMinus className="h-5 w-5" aria-hidden="true" />
@@ -143,7 +151,7 @@ export function Stepper({
         onClick={() => onChange(clamp(value + step))}
         disabled={value >= max}
         aria-label={t('training.session.more', 'More: {{what}}', { what: label })}
-        className={ICON_BTN}
+        className={iconButtonEditStyle}
         data-testid={testId ? `${testId}-more` : undefined}
       >
         <HiPlus className="h-5 w-5" aria-hidden="true" />
@@ -152,16 +160,10 @@ export function Stepper({
   );
 }
 
-function Thumb({ diagram, gameType, size = 'w-[84px]' }: { diagram?: DrillDiagram | null; gameType: GameType; size?: string }) {
+function Thumb({ diagram, gameType, size = 'w-[84px]' }: { diagram: DrillDiagram; gameType: GameType; size?: string }) {
   return (
     <div className={`${size} flex-shrink-0 overflow-hidden rounded-[10px]`}>
-      {diagram ? (
-        <DrillDiagramThumb diagram={diagram} gameType={gameType} fallbackWidth={84} />
-      ) : (
-        <div className="flex aspect-[4/3] w-full items-center justify-center bg-surface-2" aria-hidden="true">
-          <HiOutlineClipboardDocumentList className="h-6 w-6 text-ink-3" />
-        </div>
-      )}
+      <DrillDiagramThumb diagram={diagram} gameType={gameType} fallbackWidth={84} />
     </div>
   );
 }
@@ -216,17 +218,20 @@ export function BlockCard(props: BlockCardProps) {
   const { t } = useTranslation();
   const { block, index, count, onMove, onRemove } = props;
   const name = blockName(t, block);
+  // One row of the grouped list (X4): the kind and the order controls, the name on its own
+  // line (two lines when it needs them, never cut), then the body. The same layout for a
+  // library harjoite and one made only for this practice (E2); its name changes in Muokkaa.
   return (
-    <li className="s1-raised flex flex-col gap-3 rounded-[20px] p-3" data-testid="session-block" data-block-type={block.type}>
+    <li className={LIST_ITEM_ROW} data-testid="session-block" data-block-type={block.type}>
       <div className="flex items-center gap-2">
         <span
-          className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-surface-2 text-[14px] font-bold tabular-nums text-ink-2"
+          className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[14px] font-bold tabular-nums text-ink-2"
           aria-hidden="true"
           data-testid="block-number"
         >
           {index + 1}
         </span>
-        <h4 className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink-2">
+        <h4 className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-3">
           {block.type === 'groups'
             ? t('training.groups.titleMinutes', 'In groups · {{n}} min', { n: groupsBlockMinutes(block) })
             : block.phase === 'warmup'
@@ -235,7 +240,7 @@ export function BlockCard(props: BlockCardProps) {
         </h4>
         <button
           type="button"
-          className={ICON_BTN}
+          className={iconButtonEditStyle}
           disabled={index === 0}
           onClick={() => onMove(-1)}
           aria-label={t('training.session.moveUp', 'Move up: {{name}}', { name })}
@@ -245,7 +250,7 @@ export function BlockCard(props: BlockCardProps) {
         </button>
         <button
           type="button"
-          className={ICON_BTN}
+          className={iconButtonEditStyle}
           disabled={index === count - 1}
           onClick={() => onMove(1)}
           aria-label={t('training.session.moveDown', 'Move down: {{name}}', { name })}
@@ -255,7 +260,7 @@ export function BlockCard(props: BlockCardProps) {
         </button>
         <button
           type="button"
-          className={ICON_BTN}
+          className={iconButtonDangerStyle}
           onClick={onRemove}
           aria-label={t('training.session.removeBlock', 'Remove: {{name}}', { name })}
           data-testid="block-remove"
@@ -297,7 +302,7 @@ export function LevelVariantsEditor({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="min-h-[36px] self-start text-[14px] font-semibold text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        className={`${linkStyle} min-h-11 self-start text-[14px]`}
         data-testid="level-variants-toggle"
       >
         {t('training.levels.variants', 'Level variants')}
@@ -305,8 +310,8 @@ export function LevelVariantsEditor({
       </button>
       {open &&
         levels.map((level) => (
-          <label key={level.id} className="flex flex-col gap-1">
-            <span className="text-[13px] font-semibold text-ink-2">{level.name}</span>
+          <label key={level.id} className="flex flex-col">
+            <span className={labelStyle}>{level.name}</span>
             <textarea
               rows={2}
               value={textOf(level.id)}
@@ -314,7 +319,7 @@ export function LevelVariantsEditor({
               onChange={(e) => set(level.id, e.target.value)}
               placeholder={t('training.levels.variantPlaceholder', 'e.g. 6v6, smaller area')}
               aria-label={t('training.levels.variantLabel', '{{level}}: {{name}}', { level: level.name, name })}
-              className={`${FIELD} py-2`}
+              className={textareaStyle}
               data-testid="level-variant"
             />
           </label>
@@ -325,49 +330,40 @@ export function LevelVariantsEditor({
 
 function ActivityBody({ block, gameType, levels, onChange, onEdit }: BlockCardProps & { block: ActivityBlock }) {
   const { t } = useTranslation();
-  const isFree = !block.drillId;
   const name = blockName(t, block);
+  // Only a real picture: an empty placeholder read as a broken image (C4).
+  const hasThumb = !!block.diagram;
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-3">
-        {(block.drillId || block.diagram) && <Thumb diagram={block.diagram} gameType={gameType} />}
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          {isFree ? (
-            <input
-              type="text"
-              value={block.title ?? ''}
-              maxLength={TRAINING_LIMITS.NAME_MAX}
-              onChange={(e) => onChange({ ...block, title: e.target.value })}
-              placeholder={block.phase === 'warmup' ? t('training.session.warmup', 'Warm-up') : t('training.session.freeTitlePlaceholder', 'e.g. Games')}
-              aria-label={t('training.session.freeTitle', 'Drill name')}
-              className={`${FIELD} h-12`}
-              data-testid="block-title"
-            />
-          ) : (
-            <p className="line-clamp-2 font-display text-[19px] font-extrabold leading-[1.1] text-ink" data-testid="block-name">
-              {name}
-            </p>
-          )}
+    <div className="flex flex-col gap-2.5">
+      <p
+        className={`break-words font-display text-[19px] font-extrabold leading-[1.1] ${block.title?.trim() || block.drillId ? 'text-ink' : 'text-ink-3'}`}
+        data-testid="block-name"
+      >
+        {name}
+      </p>
+      {(hasThumb || block.description) && (
+        <div className="flex items-start gap-3">
+          {block.diagram && <Thumb diagram={block.diagram} gameType={gameType} />}
           {block.description && (
-            <p className="line-clamp-3 whitespace-pre-line text-[14px] leading-snug text-ink-3" data-testid="block-description">
+            <p className="line-clamp-3 min-w-0 flex-1 whitespace-pre-line text-[14px] leading-snug text-ink-3" data-testid="block-description">
               {block.description}
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Stepper
-              value={block.minutes}
-              onChange={(n) => onChange({ ...block, minutes: n })}
-              label={t('training.session.blockMinutes', 'Minutes')}
-              testId="block-minutes"
-            />
-            {onEdit && (
-              <button type="button" className={SMALL_BTN} onClick={() => onEdit({ kind: 'block', blockId: block.id })} data-testid="block-edit">
-                <HiOutlinePencilSquare className="h-4 w-4" aria-hidden="true" />
-                {t('training.session.editDrill', 'Edit')}
-              </button>
-            )}
-          </div>
         </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Stepper
+          value={block.minutes}
+          onChange={(n) => onChange({ ...block, minutes: n })}
+          label={t('training.session.blockMinutes', 'Minutes')}
+          testId="block-minutes"
+        />
+        {onEdit && (
+          <button type="button" className={SMALL_BTN} onClick={() => onEdit({ kind: 'block', blockId: block.id })} data-testid="block-edit">
+            <HiOutlinePencilSquare className="h-4 w-4" aria-hidden="true" />
+            {t('training.session.editDrill', 'Edit')}
+          </button>
+        )}
       </div>
       <LevelVariantsEditor levels={levels} variants={block.levelVariants} name={name} onChange={(levelVariants) => onChange({ ...block, levelVariants })} />
     </div>
@@ -411,7 +407,7 @@ function GroupsBody({
       {/* The model: A / B / C */}
       {full && (
       <div className="flex flex-col gap-1.5">
-        <span id={`${block.id}-model`} className={LABEL}>
+        <span id={`${block.id}-model`} className={labelStyle}>
           {t('training.groups.modelLabel', 'How the groups work')}
         </span>
         <div role="radiogroup" aria-labelledby={`${block.id}-model`} className="flex flex-col gap-1.5">
@@ -424,9 +420,7 @@ function GroupsBody({
               // B / C have one piste per group, at most STATIONS_MAX: never cut harjoitteet or groups by switching.
               disabled={m !== 'same' && m !== block.model && Math.max(block.drills.length, block.groups.length) > TRAINING_LIMITS.STATIONS_MAX}
               onClick={() => onChange(setGroupModel(block, m))}
-              className={`disabled:opacity-35 min-h-[44px] rounded-[12px] px-3 py-2 text-left text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
-                block.model === m ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2'
-              }`}
+              className={`${block.model === m ? chipSelectedStyle : chipStyle} min-h-11! justify-start rounded-[12px]! py-2 text-left`}
               data-testid={`group-model-${m}`}
             >
               {modelName(t, m)}
@@ -447,7 +441,7 @@ function GroupsBody({
         {isA ? (
           full && (
           <div className="flex flex-col gap-1.5">
-            <span className={LABEL}>{t('training.groups.groupCount', 'Groups')}</span>
+            <span className={labelStyle}>{t('training.groups.groupCount', 'Groups')}</span>
             <Stepper
               value={block.groups.length}
               onChange={(n) => onChange(setGroupCount(block, n))}
@@ -463,7 +457,7 @@ function GroupsBody({
           <>
             {full && (
             <div className="flex flex-col gap-1.5">
-              <span className={LABEL}>{t('training.session.stationCount', 'Stations')}</span>
+              <span className={labelStyle}>{t('training.session.stationCount', 'Stations')}</span>
               <Stepper
                 value={block.drills.length}
                 onChange={(n) => onChange(setPisteCount(block, n))}
@@ -476,7 +470,7 @@ function GroupsBody({
             </div>
             )}
             <div className="flex flex-col gap-1.5">
-              <span className={LABEL}>{t('training.session.rotation', 'Rotation (min)')}</span>
+              <span className={labelStyle}>{t('training.session.rotation', 'Rotation (min)')}</span>
               <Stepper
                 value={block.rotationMinutes}
                 onChange={(n) => onChange(setRotationMinutes(block, n))}
@@ -496,12 +490,12 @@ function GroupsBody({
         {block.drills.map((item, i) => {
           const name = partDrillName(t, item, i, block.model);
           return (
-            <li key={item.id} className="flex flex-col gap-2 rounded-[14px] bg-surface-2/60 p-2.5" data-testid="station">
+            <li key={item.id} className="relative flex flex-col gap-2 py-2.5 before:absolute before:top-0 before:inset-x-0 before:h-px before:bg-hairline first:before:hidden" data-testid="station">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 min-w-9 flex-shrink-0 items-center justify-center rounded-full bg-action/15 px-2 font-display text-[16px] font-extrabold text-action" aria-hidden="true">
+                <span className="flex h-9 min-w-9 flex-shrink-0 items-center justify-center rounded-full bg-white/[0.06] px-2 font-display text-[16px] font-extrabold text-ink-2" aria-hidden="true">
                   {isA ? `${starts[i]}′` : stationLabel(i)}
                 </span>
-                {item.drillId || item.diagram ? <Thumb diagram={item.diagram} gameType={gameType} size="w-[64px]" /> : null}
+                {item.diagram ? <Thumb diagram={item.diagram} gameType={gameType} size="w-[64px]" /> : null}
                 {item.drillId ? (
                   <span className="min-w-0 flex-1 truncate text-[16px] font-semibold text-ink" data-testid="station-drill">
                     {item.title}
@@ -514,14 +508,14 @@ function GroupsBody({
                     onChange={(e) => update({ ...item, title: e.target.value })}
                     placeholder={t('training.session.stationTitlePlaceholder', 'What is done here')}
                     aria-label={isA ? t('training.groups.partDrillTitle', 'Drill {{n}}', { n: i + 1 }) : t('training.session.stationTitle', 'Station {{label}}', { label: stationLabel(i) })}
-                    className={`${FIELD} h-11 min-w-0 flex-1`}
+                    className={`${inlineFieldStyle} min-w-0 flex-1`}
                     data-testid="station-title"
                   />
                 )}
                 {item.drillId && (
                   <button
                     type="button"
-                    className={ICON_BTN}
+                    className={iconButtonEditStyle}
                     onClick={() => update(setPartDrillCopy(item, null))}
                     aria-label={t('training.session.clearStationDrill', 'Remove the drill from {{label}}', { label: name })}
                   >
@@ -554,7 +548,7 @@ function GroupsBody({
                   <>
                     <button
                       type="button"
-                      className={ICON_BTN}
+                      className={iconButtonEditStyle}
                       disabled={i === 0}
                       onClick={() => onChange({ ...block, drills: moveBlock(block.drills, i, -1) })}
                       aria-label={t('training.session.moveUp', 'Move up: {{name}}', { name })}
@@ -564,7 +558,7 @@ function GroupsBody({
                     </button>
                     <button
                       type="button"
-                      className={ICON_BTN}
+                      className={iconButtonEditStyle}
                       disabled={i === block.drills.length - 1}
                       onClick={() => onChange({ ...block, drills: moveBlock(block.drills, i, 1) })}
                       aria-label={t('training.session.moveDown', 'Move down: {{name}}', { name })}
@@ -577,7 +571,7 @@ function GroupsBody({
                 {(isA ? block.drills.length > 1 : block.drills.length > TRAINING_LIMITS.STATIONS_MIN) && (
                   <button
                     type="button"
-                    className={ICON_BTN}
+                    className={iconButtonEditStyle}
                     onClick={() => onChange(removePartDrill(block, item.id))}
                     aria-label={t('training.session.removeBlock', 'Remove: {{name}}', { name })}
                     data-testid="part-drill-remove"
@@ -602,7 +596,7 @@ function GroupsBody({
                         type="button"
                         aria-pressed={on}
                         onClick={() => update({ ...item, coachIds: on ? item.coachIds.filter((id) => id !== p.id) : [...item.coachIds, p.id] })}
-                        className={CHIP(on)}
+                        className={chip(on)}
                         data-testid="station-coach"
                       >
                         {p.name}
@@ -643,7 +637,7 @@ function GroupsBody({
       {/* Groups: names, coaches (A / C), levels, players */}
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
-          <span className={`${LABEL} flex-1`}>{t('training.session.groups', 'Groups')}</span>
+          <span className={`${labelStyle} mb-0! flex-1`}>{t('training.session.groups', 'Groups')}</span>
           {full && onEditGroups && (
             <button type="button" onClick={onEditGroups} className={SMALL_BTN} data-testid="edit-groups">
               <HiOutlineUserGroup className="h-5 w-5" aria-hidden="true" />
@@ -662,13 +656,13 @@ function GroupsBody({
             const coaches = full && block.model !== 'rotate' ? coachNames(g.coachIds) : '';
             const level = full ? levelName(g.levelId) : undefined;
             return (
-              <li key={g.id} className="rounded-[12px] bg-surface-2/60 px-3 py-2" data-testid="group-summary-item">
+              <li key={g.id} className="rounded-[12px] bg-white/[0.04] px-3 py-2" data-testid="group-summary-item">
                 <span className="block text-[14px] font-semibold text-ink">
                   {groupLabel(t, g, i)}
                   {players.length > 0 ? ` · ${players.length}` : ''}
                   {level ? ` · ${level}` : ''}
                 </span>
-                {coaches && <span className="block text-[13px] font-semibold text-action">{coaches}</span>}
+                {coaches && <span className="block text-[13px] font-semibold text-ink-2">{coaches}</span>}
                 {players.length > 0 && <span className="line-clamp-2 block text-[13px] leading-snug text-ink-3">{players.map(playerName).join(', ')}</span>}
               </li>
             );
@@ -679,7 +673,7 @@ function GroupsBody({
       {/* Rotation (B / C): group by group, which piste in which turn. */}
       {full && !isA && (
         <div className="flex flex-col gap-2">
-          <span className={LABEL}>{t('training.session.schedule', 'Rotation')}</span>
+          <span className={labelStyle}>{t('training.session.schedule', 'Rotation')}</span>
           <div className="overflow-x-auto">
             <table className="w-full border-separate border-spacing-1 text-center text-[14px]" data-testid="rotation-table">
               <caption className="sr-only">{t('training.session.scheduleCaption', 'Which station each group is at, turn by turn')}</caption>

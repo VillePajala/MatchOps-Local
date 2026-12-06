@@ -7,7 +7,8 @@ import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import type { Personnel } from '@/types/personnel';
 import { levelGroups, mixedGroups, movePlayerToGroup } from './sessionBuilder';
-import { FIELD, groupLabel, groupSizeText } from './SessionBlocks';
+import { inlineFieldStyle } from '@/styles/modalStyles';
+import { groupLabel, groupSizeText } from './SessionBlocks';
 import type { GroupingMode, GroupsBlock, TrainingGroup, TrainingLevel } from './types';
 
 /**
@@ -194,7 +195,7 @@ export default function GroupsEditor({
                   onChange={(e) => patch(gi, { name: e.target.value })}
                   placeholder={t('training.session.groupN', 'Group {{n}}', { n: gi + 1 })}
                   aria-label={t('training.groups.nameLabel', 'Name of group {{n}}', { n: gi + 1 })}
-                  className={`${FIELD} h-11`}
+                  className={inlineFieldStyle}
                   data-testid="group-name"
                 />
                 {levels.length > 0 && (
@@ -205,7 +206,7 @@ export default function GroupsEditor({
                       setGroups((gs) => gs.map((g, i) => (i === gi ? { ...rest, ...(e.target.value ? { levelId: e.target.value } : {}) } : g)));
                     }}
                     aria-label={t('training.groups.levelLabel', 'Level of {{group}}', { group: label })}
-                    className={`${FIELD} h-11`}
+                    className={inlineFieldStyle}
                     data-testid="group-level"
                   >
                     <option value="">{t('training.groups.noLevel', 'Mixed levels')}</option>
@@ -270,7 +271,7 @@ export default function GroupsEditor({
       </div>
 
       <div
-        className="fixed inset-x-0 bottom-0 z-[70] border-t border-white/[0.06] bg-[rgb(2_6_23/0.92)] backdrop-blur-sm"
+        className="fixed inset-x-0 bottom-0 z-[70] border-t border-hairline bg-carbon"
         style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
       >
         <div className="mx-auto flex w-full max-w-[640px] items-center gap-3 px-4 pt-3 sm:px-7">

@@ -17,6 +17,8 @@ export interface TrainingSessionsState {
   save: (session: TrainingSession) => Promise<TrainingSession | null>;
   /** Resolves false when the delete failed. */
   remove: (id: string) => Promise<boolean>;
+  /** Read the list again (after a load error). */
+  refetch: () => void;
 }
 
 const upsert = (list: TrainingSession[] | undefined, session: TrainingSession) =>
@@ -70,5 +72,10 @@ export function useTrainingSessions(): TrainingSessionsState {
     [getStore, queryClient, key],
   );
 
-  return { sessions: query.data ?? NONE, isLoading: query.isLoading, isError: query.isError, save, remove };
+  const { refetch: refetchQuery } = query;
+  const refetch = useCallback(() => {
+    void refetchQuery();
+  }, [refetchQuery]);
+
+  return { sessions: query.data ?? NONE, isLoading: query.isLoading, isError: query.isError, save, remove, refetch };
 }
