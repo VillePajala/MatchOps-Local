@@ -30,7 +30,7 @@
 #  11. training planner (071): drills / training_sessions own rows only, another user
 #      reads and changes nothing, anon is refused, sync_write_check covers both tables,
 #      clear_all_user_data deletes both; 073: player count min-max and focus tags
-#      stored, a reversed count refused.
+#      stored, a reversed count refused; 080: the points heading stored, an unknown one refused.
 #  12. club invitations, requests, removal (074; skipped until applied): a club user
 #      invites by email, the invited account (only) sees and accepts it, a duplicate /
 #      invalid / foreign-team invite is refused, cancel; club search + teams in use, one
@@ -373,6 +373,9 @@ expect "user A inserts its own session" "$(rest POST training_sessions "$JWT_A" 
 expect "073: drill player count and focus tags are stored" "$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dt\",\"name\":\"Kolmiot\",\"player_count_min\":4,\"player_count_max\":8,\"focus_tags\":[\"passing\",\"Oma\"]}" | cut -d' ' -f1)/$(rest GET "drills?id=eq.smoke_dt&select=player_count_min,player_count_max,focus_tags" "$JWT_A" | cut -d' ' -f2- | jq -c .)" '201/[{"player_count_min":4,"player_count_max":8,"focus_tags":["passing","Oma"]}]'
 code=$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dr\",\"name\":\"X\",\"player_count_min\":8,\"player_count_max\":4}" | cut -d' ' -f1)
 case "$code" in 400|409|422) ok "073: a reversed player count is refused ($code)";; *) bad "073: a reversed player count is refused" "$code";; esac
+expect "080: the drill points heading is stored" "$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dh\",\"name\":\"Kolmiot\",\"points_heading\":\"tactical\"}" | cut -d' ' -f1)/$(rest GET "drills?id=eq.smoke_dh&select=points_heading" "$JWT_A" | cut -d' ' -f2- | jq -c .)" '201/[{"points_heading":"tactical"}]'
+code=$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dhx\",\"name\":\"X\",\"points_heading\":\"goals\"}" | cut -d' ' -f1)
+case "$code" in 400|409|422) ok "080: an unknown points heading is refused ($code)";; *) bad "080: an unknown points heading is refused" "$code";; esac
 expect "user A reads its session" "$(rest GET "training_sessions?id=eq.smoke_s&select=session_date,status" "$JWT_A" | cut -d' ' -f2- | jq -c .)" '[{"session_date":"2026-12-01","status":"planned"}]'
 expect "user B cannot read A's drill or session" "$(rest GET "drills?id=eq.smoke_d&select=id" "$JWT_B" | cut -d' ' -f2-)$(rest GET "training_sessions?id=eq.smoke_s&select=id" "$JWT_B" | cut -d' ' -f2-)" "[][]"
 code=$(rest POST drills "$JWT_B" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dx\",\"name\":\"X\"}" | cut -d' ' -f1)

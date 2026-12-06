@@ -1509,7 +1509,7 @@ ALTER TABLE teams ADD COLUMN club_team_id uuid REFERENCES club_teams ON DELETE R
   section 14 (076), section 15 (077) and section 16 (078). Fictional test club:
   `scripts/seed-club-layer-staging.sh`.
 
-### 24. `drills` and `training_sessions` (migrations 071, 073, 079)
+### 24. `drills` and `training_sessions` (migrations 071, 073, 079, 080)
 
 The training planner (Harjoitukset; plan `docs/03-active-plans/training-planner-plan.md`).
 The coach's **own** drills and dated sessions, one row per record. A session's blocks
@@ -1529,12 +1529,13 @@ CREATE TABLE drills (
   name text NOT NULL, category text NOT NULL DEFAULT 'other',      -- 10 fixed categories
   duration_minutes int NOT NULL DEFAULT 0, description text,
   coaching_points jsonb NOT NULL DEFAULT '[]', equipment jsonb NOT NULL DEFAULT '[]',
-  diagram jsonb,                                                    -- { v: 1, area, players, objects, arrows, zones }
+  diagram jsonb,                                                    -- { v: 2, area, players, objects, arrows, zones, texts, teams? } (v 1 read as v 2)
   game_type text NOT NULL DEFAULT 'soccer', is_favorite boolean NOT NULL DEFAULT false,
   source text NOT NULL DEFAULT 'own',                               -- 'own' | 'club:<bankId>' (starter drills are never stored)
   age_groups text[], created_at, updated_at, edited_at timestamptz,
   player_count_min int, player_count_max int,                       -- migration 073: 1-99, min <= max, NULL = open end
   focus_tags text[] NOT NULL DEFAULT '{}',                          -- migration 073: fixed ids (passing, ...) + own tags, <= 20
+  points_heading text,                                              -- migration 080: 'technical' | 'tactical', NULL = goals (Tavoitteet)
   PRIMARY KEY (user_id, id)
 );
 CREATE TABLE training_sessions (
@@ -1556,6 +1557,10 @@ CREATE TABLE training_sessions (
 
 - **No FKs** to teams / seasons / players / personnel / games (a record may reach the
   cloud before what it points at; a deleted team leaves its sessions as "no team").
+- **080** (iteration 1 PR 3): `drills.points_heading`, the heading of the goals list
+  (`coaching_points`). The diagram version 2 (more objects, rotation, curved / numbered arrows,
+  circle / line zones, texts, team colours) needed no column: `diagram` is checked only as a
+  JSON object.
 - **079** (iteration 1 PR 2): `team_id` optional, `expected_count`, and the coach's training
   settings in `user_settings.training_settings` (levels are training-local: no column on
   `players`). A team-less session is not moved by the club-link functions (077 / 078 select

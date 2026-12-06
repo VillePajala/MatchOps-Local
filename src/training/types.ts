@@ -72,12 +72,22 @@ export type DrillSource = 'own' | 'starter' | `club:${string}`;
 
 /**
  * One still frame on the Pelikirja pitch (src/playbook/types.ts): x 0..68 across,
- * y 0..100 along it. Versioned so Phase 2 can add text labels, multi-point
- * arrows and more zone kinds without a data migration.
+ * y 0..100 along it.
+ *
+ * Version 2 (plan section 13 #17, iteration 1 PR 3) is a superset of version 1:
+ * more object kinds, rotation, curved and numbered arrows, circle and line
+ * zones with shading and colour, text labels, player numbers, goalkeepers and
+ * team colours. Every new field is optional, so a version 1 diagram is read as
+ * version 2 unchanged (normalizeDrillDiagram) and draws exactly as before.
+ * Phases / frames and real metres come later; they will bump the version again.
  */
-export const DRILL_DIAGRAM_VERSION = 1;
+export const DRILL_DIAGRAM_VERSION = 2;
 export const DRILL_DIAGRAM_AREAS = ['full', 'half', 'quarter', 'grid'] as const;
 export type DrillDiagramArea = (typeof DRILL_DIAGRAM_AREAS)[number];
+
+/** The colours a coach can pick (team shirts, markers, zones); drawn from a fixed palette. */
+export const DIAGRAM_COLORS = ['yellow', 'blue', 'red', 'green', 'orange', 'white', 'black', 'purple'] as const;
+export type DiagramColor = (typeof DIAGRAM_COLORS)[number];
 
 export interface DrillDiagramPlayer {
   id: string;
@@ -85,15 +95,45 @@ export interface DrillDiagramPlayer {
   y: number;
   /** A / B = the two teams of the drill, N = neutral (joker). */
   side: 'A' | 'B' | 'N';
+  /** A shirt number or letter (up to 3 characters). */
   label?: string;
+  /** A goalkeeper: drawn in the goalkeeper colour with the team colour round it. */
+  gk?: true;
 }
 
-export const DRILL_OBJECT_TYPES = ['cone', 'goal_small', 'ball'] as const;
+/**
+ * The things on the field. Version 1 had cone, goal_small and ball; version 2
+ * adds the rest: a full-size goal, a flat marker (tötsä), a pin (keila), a tall
+ * cone, a mannequin, a pole, a ladder, a hurdle, a ring, a stack of balls and
+ * the coach (with an optional name tag in `label`).
+ */
+export const DRILL_OBJECT_TYPES = [
+  'cone',
+  'goal_small',
+  'ball',
+  'goal',
+  'marker',
+  'pin',
+  'cone_tall',
+  'mannequin',
+  'pole',
+  'ladder',
+  'hurdle',
+  'ring',
+  'balls',
+  'coach',
+] as const;
+export type DrillObjectType = (typeof DRILL_OBJECT_TYPES)[number];
 export interface DrillDiagramObject {
-  type: (typeof DRILL_OBJECT_TYPES)[number];
+  type: DrillObjectType;
   x: number;
   y: number;
+  /** A palette colour (DIAGRAM_COLORS); version 1 allowed any short text, kept as is. */
   color?: string;
+  /** Degrees clockwise, 0..359 (goals, mannequins, ladders, hurdles). */
+  rot?: number;
+  /** The coach's name tag (coach only). */
+  label?: string;
 }
 
 /** The MVP subset of the Pelikirja arrow kinds (pass / run / dribble). */
@@ -102,15 +142,30 @@ export interface DrillDiagramArrow {
   kind: (typeof DRILL_ARROW_KINDS)[number];
   from: [number, number];
   to: [number, number];
+  /** Sideways bend as a fraction of the arrow's length (-1..1), as in the Pelikirja; absent = straight. */
+  bend?: number;
+  /** The order number shown on the arrow (1, 2, 3 ...). */
+  n?: number;
 }
 
-/** Rectangles only in the MVP. */
-export interface DrillDiagramZone {
-  kind: 'rect';
+export const ZONE_SHADES = ['light', 'dark'] as const;
+export type ZoneShade = (typeof ZONE_SHADES)[number];
+
+/**
+ * A marked area. `rect` (version 1) and `circle` (an ellipse in the box) are
+ * boxes: x, y = the top-left corner, rotated about the centre by `rot`; `line`
+ * is a dividing line from (x, y) to (x2, y2).
+ */
+export type DrillDiagramZone =
+  | { kind: 'rect' | 'circle'; x: number; y: number; w: number; h: number; rot?: number; shade?: ZoneShade; color?: DiagramColor }
+  | { kind: 'line'; x: number; y: number; x2: number; y2: number; color?: DiagramColor };
+
+/** A short text on the field ("20 m", "Aloitus"). */
+export interface DrillDiagramText {
   x: number;
   y: number;
-  w: number;
-  h: number;
+  text: string;
+  rot?: number;
 }
 
 export interface DrillDiagram {
@@ -120,7 +175,18 @@ export interface DrillDiagram {
   objects: DrillDiagramObject[];
   arrows: DrillDiagramArrow[];
   zones: DrillDiagramZone[];
+  texts: DrillDiagramText[];
+  /** The two teams' colours for this drill; absent = A yellow, B blue. */
+  teams?: { A?: DiagramColor; B?: DiagramColor };
 }
+
+/**
+ * The heading of a harjoite's goals list (plan section 13 #9): "Tavoitteet"
+ * (the default), "Tekninen sisältö" or "Taktinen sisältö". The list itself is
+ * `coachingPoints`.
+ */
+export const POINTS_HEADINGS = ['goals', 'technical', 'tactical'] as const;
+export type PointsHeading = (typeof POINTS_HEADINGS)[number];
 
 export interface Drill {
   id: string;
@@ -141,6 +207,8 @@ export interface Drill {
   playersMax?: number;
   /** Fixed focus tag ids (DRILL_FOCUS_TAGS) and own tags; absent when none. Migration 073. */
   focusTags?: string[];
+  /** The heading of `coachingPoints` (#9); absent = "goals" (Tavoitteet). Migration 080. */
+  pointsHeading?: PointsHeading;
   createdAt: string;
   updatedAt: string;
 }
@@ -190,6 +258,8 @@ export interface DrillCopy {
   title?: string;
   diagram?: DrillDiagram | null;
   coachingPoints?: string[];
+  /** The heading of the points list (#9); absent = "goals". */
+  pointsHeading?: PointsHeading;
   /** The instructions (several paragraphs). A converted warm-up block's sections land here. */
   description?: string;
   levelVariants?: LevelVariant[];
@@ -334,6 +404,11 @@ export const TRAINING_LIMITS = {
   EXPECTED_MAX: 200,
   ATTENDANCE_MAX: 100,
   DIAGRAM_ITEMS_MAX: 60,
+  /** A player's number / letter, a coach's name tag, a text on the field, the highest arrow number. */
+  DIAGRAM_LABEL_MAX: 3,
+  DIAGRAM_TAG_MAX: 24,
+  DIAGRAM_TEXT_MAX: 40,
+  DIAGRAM_ORDER_MAX: 20,
   /** Focus tags per drill, and one own tag's length (073). */
   TAGS_MAX: 20,
   TAG_MAX: 40,
@@ -412,10 +487,24 @@ const point = (value: unknown): [number, number] | undefined => {
 const optional = <K extends string, V>(key: K, value: V | undefined): Partial<Record<K, V>> =>
   value === undefined ? {} : ({ [key]: value } as Record<K, V>);
 
+/** Degrees 0..359 (whole), or undefined for none / 0. */
+const rotation = (value: unknown): number | undefined => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+  const deg = ((Math.round(value) % 360) + 360) % 360;
+  return deg === 0 ? undefined : deg;
+};
+
+/**
+ * A stored diagram, or null when it is not one. Version 1 is read as version 2
+ * without loss: every version 1 field means the same in version 2 and the new
+ * fields are optional (texts defaults to none), so a version 1 diagram draws
+ * exactly as before. An unknown (newer) version is null.
+ */
 export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
-  if (!isObject(raw) || raw.v !== DRILL_DIAGRAM_VERSION) return null;
+  if (!isObject(raw) || (raw.v !== 1 && raw.v !== DRILL_DIAGRAM_VERSION)) return null;
   const cap = TRAINING_LIMITS.DIAGRAM_ITEMS_MAX;
   const list = (value: unknown): unknown[] => (Array.isArray(value) ? value.slice(0, cap) : []);
+  const colorOf = (value: unknown) => oneOf(DIAGRAM_COLORS, value);
 
   const players: DrillDiagramPlayer[] = [];
   for (const p of list(raw.players)) {
@@ -425,7 +514,14 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     const y = coord(p.y, 100);
     const side = oneOf(['A', 'B', 'N'] as const, p.side);
     if (!id || x === undefined || y === undefined || !side) continue;
-    players.push({ id, x, y, side, ...optional('label', str(p.label, 3)) });
+    players.push({
+      id,
+      x,
+      y,
+      side,
+      ...optional('label', str(p.label, TRAINING_LIMITS.DIAGRAM_LABEL_MAX)),
+      ...(p.gk === true ? { gk: true as const } : {}),
+    });
   }
   const objects: DrillDiagramObject[] = [];
   for (const o of list(raw.objects)) {
@@ -434,7 +530,14 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     const x = coord(o.x, 68);
     const y = coord(o.y, 100);
     if (!type || x === undefined || y === undefined) continue;
-    objects.push({ type, x, y, ...optional('color', str(o.color, 32)) });
+    objects.push({
+      type,
+      x,
+      y,
+      ...optional('color', str(o.color, 32)),
+      ...optional('rot', rotation(o.rot)),
+      ...(type === 'coach' ? optional('label', str(o.label, TRAINING_LIMITS.DIAGRAM_TAG_MAX)) : {}),
+    });
   }
   const arrows: DrillDiagramArrow[] = [];
   for (const a of list(raw.arrows)) {
@@ -443,18 +546,56 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     const from = point(a.from);
     const to = point(a.to);
     if (!kind || !from || !to) continue;
-    arrows.push({ kind, from, to });
+    const bend =
+      typeof a.bend === 'number' && Number.isFinite(a.bend) ? Math.round(Math.min(1, Math.max(-1, a.bend)) * 100) / 100 : 0;
+    const n =
+      typeof a.n === 'number' && Number.isFinite(a.n) && a.n >= 1
+        ? Math.min(TRAINING_LIMITS.DIAGRAM_ORDER_MAX, Math.round(a.n))
+        : undefined;
+    arrows.push({ kind, from, to, ...(bend !== 0 ? { bend } : {}), ...optional('n', n) });
   }
   const zones: DrillDiagramZone[] = [];
   for (const z of list(raw.zones)) {
-    if (!isObject(z) || z.kind !== 'rect') continue;
+    if (!isObject(z)) continue;
+    const color = colorOf(z.color);
+    if (z.kind === 'line') {
+      const x = coord(z.x, 68);
+      const y = coord(z.y, 100);
+      const x2 = coord(z.x2, 68);
+      const y2 = coord(z.y2, 100);
+      if (x === undefined || y === undefined || x2 === undefined || y2 === undefined || (x === x2 && y === y2)) continue;
+      zones.push({ kind: 'line', x, y, x2, y2, ...optional('color', color) });
+      continue;
+    }
+    if (z.kind !== 'rect' && z.kind !== 'circle') continue;
     const x = coord(z.x, 68);
     const y = coord(z.y, 100);
     const w = coord(z.w, 68);
     const h = coord(z.h, 100);
     if (x === undefined || y === undefined || !w || !h) continue;
-    zones.push({ kind: 'rect', x, y, w, h });
+    zones.push({
+      kind: z.kind,
+      x,
+      y,
+      w,
+      h,
+      ...optional('rot', rotation(z.rot)),
+      ...optional('shade', oneOf(ZONE_SHADES, z.shade)),
+      ...optional('color', color),
+    });
   }
+  const texts: DrillDiagramText[] = [];
+  for (const t of list(raw.texts)) {
+    if (!isObject(t)) continue;
+    const x = coord(t.x, 68);
+    const y = coord(t.y, 100);
+    const text = str(t.text, TRAINING_LIMITS.DIAGRAM_TEXT_MAX);
+    if (x === undefined || y === undefined || !text) continue;
+    texts.push({ x, y, text, ...optional('rot', rotation(t.rot)) });
+  }
+  const rawTeams = isObject(raw.teams) ? raw.teams : {};
+  const teamA = colorOf(rawTeams.A);
+  const teamB = colorOf(rawTeams.B);
   return {
     v: DRILL_DIAGRAM_VERSION,
     area: oneOf(DRILL_DIAGRAM_AREAS, raw.area) ?? 'full',
@@ -462,6 +603,8 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     objects,
     arrows,
     zones,
+    texts,
+    ...(teamA || teamB ? { teams: { ...optional('A', teamA), ...optional('B', teamB) } } : {}),
   };
 }
 
@@ -521,6 +664,12 @@ const EPOCH = '1970-01-01T00:00:00.000Z';
 const timestamp = (value: unknown): string =>
   typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? value : EPOCH;
 
+/** A points heading other than the default ("goals" is stored as nothing). */
+const pointsHeadingOf = (value: unknown): PointsHeading | undefined => {
+  const heading = oneOf(POINTS_HEADINGS, value);
+  return heading === 'goals' ? undefined : heading;
+};
+
 /** A stored drill, or null when it has no id or name. */
 export function normalizeDrill(raw: unknown): Drill | null {
   if (!isObject(raw)) return null;
@@ -544,6 +693,7 @@ export function normalizeDrill(raw: unknown): Drill | null {
     ...(ageGroups.length > 0 ? { ageGroups } : {}),
     ...normalizePlayerRange(raw.playersMin, raw.playersMax),
     ...(focusTags.length > 0 ? { focusTags } : {}),
+    ...optional('pointsHeading', pointsHeadingOf(raw.pointsHeading)),
     createdAt: timestamp(raw.createdAt),
     updatedAt: timestamp(raw.updatedAt),
   };
@@ -572,6 +722,7 @@ function normalizeDrillCopy(raw: Raw): DrillCopy {
     ...optional('title', str(raw.title, TRAINING_LIMITS.NAME_MAX)),
     ...(raw.diagram !== undefined ? { diagram: normalizeDrillDiagram(raw.diagram) } : {}),
     ...(coachingPoints.length > 0 ? { coachingPoints } : {}),
+    ...optional('pointsHeading', pointsHeadingOf(raw.pointsHeading)),
     ...optional('description', str(raw.description, TRAINING_LIMITS.LONG_TEXT_MAX)),
     ...(levelVariants.length > 0 ? { levelVariants } : {}),
   };

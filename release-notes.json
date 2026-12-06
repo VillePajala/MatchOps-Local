@@ -4,6 +4,12 @@
     {
       "date": "2026-12-06",
       "internal": true,
+      "en": ["Training planning, in testing only: a richer drill picture editor (drag, turn, ready-made layouts, more equipment, curved numbered arrows, text and shaded areas) and drill instructions in paragraphs under a chosen heading; nothing changes for you."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: monipuolisempi harjoitekuvan editori (raahaus, kääntö, valmiit asettelut, lisää välineitä, kaarevat numeroidut nuolet, teksti ja sävytetyt alueet) ja harjoitteen ohjeet kappaleina valitun otsikon alla; sinulle ei muutu mitään."]
+    },
+    {
+      "date": "2026-12-06",
+      "internal": true,
       "en": ["Training planning, in testing only: a practice is for the whole age group, with drills in order, parts in groups with their coaches, optional attendance and player levels; nothing changes for you."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: harjoitus koko ikäluokalle, harjoitteet järjestyksessä, ryhmissä tehtävät osat valmentajineen, valinnainen läsnäolo ja pelaajien tasot; sinulle ei muutu mitään."]
     },

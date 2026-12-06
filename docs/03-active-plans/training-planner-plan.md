@@ -624,3 +624,65 @@ refuses unknown columns, and a team-less session needs the NULL).
   models A / B / C, settings), staging scenarios T3-T6, T8 updated, T9 rewritten for the PR 1 slim row (its two-tile expectation no longer holds when the big card shows the game), and T11 (whole age group,
   expected count, named groups with coaches) / T12 (model B coach view on two devices) added.
 
+
+### 13.5 Built in PR 3 (branch `feat/treenit-iteration1-editor`, behind `training`, migration 080)
+
+**Migration 080** (`080_drill_points_heading.sql`, additive): `drills.points_heading` (text, NULL =
+Tavoitteet, else `technical` / `tactical`). Applied to **staging only**; **production needs it
+before this PR merges** (PostgREST refuses unknown columns). The diagram needed no DB change
+(`drills.diagram` is any JSONB object).
+
+- **Diagram v2** (`DRILL_DIAGRAM_VERSION = 2`, `src/training/types.ts`). Every new field is
+  optional except `texts` (an empty list): players `gk`, objects `rot` / `label` (coach name tag)
+  and 11 new types (`goal`, `marker` (tötsä), `pin` (keila), `cone_tall`, `mannequin`, `pole`,
+  `ladder`, `hurdle`, `ring`, `balls`, `coach`), arrows `bend` (-1..1) / `n` (order 1-20), zones
+  `rect` / `circle` with `rot` / `shade` (light / dark) / `color` and a dividing `line`, `texts`,
+  per-drill team colours `teams`. Colours are a fixed palette of 8 names. **v1 → v2 on read,
+  lossless** (`normalizeDrillDiagram`: the same fields, plus `texts: []`); a v1 picture draws
+  exactly as before (tested by rendering both). The same normalizer runs on local reads, cloud
+  reads, backup restore and sync, so no other path changed. An unknown version reads as no picture.
+- **#17 A (agility).** Dragging with pointer events on a `touch-action: none` board (6 px threshold
+  between a tap and a drag; a drag is one undo step); select-and-tap stays, so does the keyboard
+  (Enter / Space place or select at the centre, arrows nudge, R turns, Delete, Escape). Rotation:
+  a rotate handle (15° steps) and "Käännä 90°" for goals, mannequins, ladders, hurdles, zones and
+  texts. Multi-select: "Valitse useita" (tap to add / remove) or a lasso drag on empty grass with
+  the select tool; the selection moves together, is duplicated ("Monista") or deleted. Ready-made
+  layouts ("Valmiit"): Jono 3-5, 2 v 2 ... 5 v 5, Rondo 4v1 / 5v2, Keilarata, Tikapuut, 2 jonoa
+  vastakkain, Alue + vapaa kuljetus - a layout lands in the middle, selected, one undo step.
+  Snap to a light grid (toggle) and "Asettele" (riviin / jonoon / tasavälein). The last tool used
+  from the palette sits in the toolbar ("Viimeksi käytetty").
+- **#17 B (expressiveness).** Objects as listed; arrows curve by dragging their middle handle,
+  ends move by their handles, an order number badge (①②③), "Suorista"; text labels on the field;
+  zones free size by dragging, light / dark shading and colour, circle, dividing line; player
+  number / letter (up to 3 characters), "Numeroi 1, 2, 3" for a selection, goalkeeper (own colour,
+  ringed in the team colour) and team colours per drill.
+- **Layout on a 360 px phone:** a 2 x 5 toolbar (select, A, B, last used, More / pass, run,
+  dribble, Ready-made, Undo), every button at least 40 px; the rest in a palette sheet grouped
+  "Pelaajat ja valmentaja / Välineet / Maalit ja pallot / Alueet ja teksti"; a selection panel
+  above the toolbar with what fits the selection.
+- **#9.** The drill form: instructions (several paragraphs, "Jätä tyhjä rivi kappaleiden väliin")
+  and the goals list under a heading chosen with chips (Tavoitteet default / Tekninen sisältö /
+  Taktinen sisältö). The heading is stored on the drill and its practice copy (`pointsHeading`,
+  only when not the default) and goes with the list it names. Instructions render as paragraphs
+  (`TextParagraphs`) in the starter drill view and the Practice Card's full drill view; the card
+  rows keep a 4-line clamp with line breaks. The card's full drill view now also shows the
+  instructions, and every card points list has its heading.
+- **#11.** An empty board shows "Aloita valmiista asettelusta" with seven quick layouts (warm-up ones included) and the
+  sheet with all; text only is still allowed. Three warm-up / ball-routine starter drills with
+  pictures (25 starters): Pallorutiinit pareittain, Kuljetusrutiinit alueella, Liikerata (FI + EN,
+  no club material). **Owner to review their content.**
+- **Deviations / open questions:**
+  - Arrow line styles keep the existing (Pelikirja) convention - **pass solid white, run dashed,
+    dribble wavy** - not the brief's "pass dashed, run solid": flipping it would change every
+    existing picture (v1 must draw identically). Owner decision; flipping later is a small change.
+  - Player numbers / letters now also show on large read-only pictures (the card's full view);
+    v1 hid them on every read-only picture.
+  - An app version from before this PR reads a v2 picture as "no picture". Only the owner has the
+    flag and the app updates itself, so this is accepted; a v1 picture is untouched until edited.
+- **Tests:** unit (v1 → v2 conversion and cleaning, every item kind, rotation, curve and ends,
+  zones resize / shade, multi-select, lasso, drag of a group with the edge cut, duplicate, align,
+  numbering, layouts on every area, undo of every operation, the points heading through
+  transforms / normalizer / practice copy), UI (pointer-event drag and draw, lasso, palette and
+  last used, layouts, selection panel, keyboard, board render of every kind, v1 render parity,
+  Practice Card paragraphs + heading + v2 picture), staging scenario T7 (25 starters) and T13
+  (the editor at 360 px with screenshots, the save in the database, a warm-up starter, the card).

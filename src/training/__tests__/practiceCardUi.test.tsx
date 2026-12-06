@@ -128,6 +128,40 @@ describe('PracticeCard: the session at a glance', () => {
     expect(screen.queryByTestId('card-drill-view')).not.toBeInTheDocument();
   });
 
+  /** #9: instructions as paragraphs and the chosen heading of the goals list, inline and full size; a v2 picture. */
+  it('shows the instructions as paragraphs and the goals list under its heading; the full view draws a v2 picture', () => {
+    const v2 = {
+      ...drill().diagram!,
+      objects: [{ type: 'goal' as const, x: 34, y: 5, rot: 90 }],
+      arrows: [{ kind: 'pass' as const, from: [10, 10] as [number, number], to: [30, 40] as [number, number], bend: 0.3, n: 1 }],
+      zones: [{ kind: 'rect' as const, x: 0, y: 0, w: 30, h: 30, shade: 'dark' as const }],
+      texts: [{ x: 34, y: 90, text: '20 m' }],
+    };
+    const base = cardSession();
+    renderCard({
+      ...base,
+      blocks: base.blocks.map((b) =>
+        b.type === 'activity' && b.drillId === 'drill_1'
+          ? { ...b, diagram: v2, pointsHeading: 'tactical' as const, description: 'First paragraph.\n\nSecond paragraph.' }
+          : b,
+      ),
+    });
+    const points = screen.getAllByTestId('card-points-heading').map((h) => h.textContent);
+    expect(points).toContain('Tactical content');
+    fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
+    const viewer = screen.getByTestId('card-drill-view');
+    expect(within(viewer).getByRole('heading', { name: 'Tactical content' })).toBeInTheDocument();
+    expect(within(within(viewer).getByTestId('card-drill-description')).getAllByTestId('text-paragraph').map((p) => p.textContent)).toEqual([
+      'First paragraph.',
+      'Second paragraph.',
+    ]);
+    expect(within(viewer).getByTestId('diagram-object')).toHaveAttribute('data-rot', '90');
+    expect(within(viewer).getByTestId('diagram-arrow')).toHaveAttribute('data-bent', 'true');
+    expect(within(viewer).getByTestId('diagram-arrow-number')).toHaveTextContent('1');
+    expect(within(viewer).getByTestId('diagram-zone')).toHaveAttribute('data-shade', 'dark');
+    expect(within(viewer).getByTestId('diagram-text')).toHaveTextContent('20 m');
+  });
+
   it('highlights the block on now by the clock on the session day, and the rotation slot', () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 8, 18, 5) });
     renderCard(cardSession());
