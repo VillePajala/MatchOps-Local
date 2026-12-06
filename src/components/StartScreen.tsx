@@ -879,7 +879,8 @@ const StartScreen: React.FC<StartScreenProps> = ({
           ) : (
             /* The Pelit front page (two-level restructure PR 1.3). */
             <>
-              {/* "Tällä viikolla" (training flag): the next training and the next game. */}
+              {/* "Tällä viikolla" (training flag): the next training and the next game;
+                  only the training row when the dashboard's card shows the game. */}
               {trainingOn && !composeOnboarding && (
                 <TrainingWeekStrip
                   t={t}
@@ -888,6 +889,8 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   nextGame={homeSummary?.upcoming}
                   onOpenGame={onOpenGameById}
                   onOpenTrainingTab={() => { setSlideDir(null); setActiveTab('training'); }}
+                  // The hero card below shows the next game: one slim training row (owner 2026-12-06).
+                  gameOnCard={dashboardOn && !!homeSummary?.upcoming}
                 />
               )}
               {/* Onboarding v2 composition: the amber hero = next missing step

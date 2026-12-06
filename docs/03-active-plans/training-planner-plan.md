@@ -71,6 +71,10 @@ schema 1 files still restore), local <-> cloud migration services, the deletion 
 sessions deleted on another device), the cloud bulk push of a restore and player / personnel
 cascades are built. Excel / CSV exports do not include training data (they export games and
 statistics only). No migration was needed; 071 / 073 still have to reach prod before the flag does.
+**Iteration 1 (owner observations 2026-12-06, section 13):** 17 observations from the first real
+use; they revise the team requirement, Q6 (attendance) and the warm-up block (Q4). Delivered in four
+PRs; PR 1 (quick wins: the slim Home row, place and theme chips, defaults from the previous
+practice) is described in section 13.3.
 **Decision (owner, 2026-12-03):** the training planner is **part of MatchOps** - one app for the
 coach's whole week - not a separate "MatchOps Practice" app. One install, one account, one data core
 (teams, players, personnel, seasons, games).
@@ -164,7 +168,7 @@ adjusted - no tab is folded into another.
   (full / half / quarter / grid), `players: {id, x, y, side: 'A'|'B'|'N', label?}[]`,
   `objects: {type: 'cone'|'goal_small'|'ball', x, y, color?}[]`, `arrows` (Pelikirja `ConceptArrow`
   subset), `zones` (rect only in MVP). Versioned (`v: 1`) so Phase 2 can add fields.
-- **`TrainingSession`**: `id`, `teamId` (required), `seasonId?`, `date`, `startTime`,
+- **`TrainingSession`**: `id`, `teamId` (required; **revised 2026-12-06, section 13 #2**: a practice is for the whole age group, team selection is dropped in iteration 1 PR 2), `seasonId?`, `date`, `startTime`,
   `durationMinutes` (computed, overridable), `location?`, `theme?`, `coachIds: string[]` (personnel),
   `status` (`planned` / `done` / `cancelled`), `blocks: TrainingBlock[]`, `attendance:
   {playerId, status}[]`, `nextNote?`, `linkedGameId?` (reserved, Phase 5), `createdAt`, `updatedAt`.
@@ -173,7 +177,7 @@ adjusted - no tab is folded into another.
   `diagram?` (override); stations: `stations: {id, label, drillId | null, title?, coachIds (none, one or more; owner 2026-12-04), focus?}[]`,
   `rotationMinutes`, `groupCount` (= stations by default), `groups` (the player ids of each group; group i starts at station i); warmup: a snapshot of the coach's warm-up
   plan (section 6, Q4).
-- **Groups follow attendance** (Q6): station groups are formed from the players marked present (or
+- **Groups follow attendance** (Q6; **revised 2026-12-06, section 13 #3**: an expected count sizes the groups, name-by-name attendance optional and off by default): station groups are formed from the players marked present (or
   late); when attendance changes, group sizes are recomputed and shown on the Practice Card.
 - A session stores **copies** of the drill name and diagram it uses (a snapshot at the time it was
   added), so an edited or deleted drill, or a lost club bank, never breaks a past session.
@@ -241,7 +245,7 @@ club user can see all of it.
 | Feature | Link | Phase |
 |---|---|---|
 | **Pelikirja** | Shares the pitch engine and arrow kinds. A drill can name the Pelikirja concept it practises ("Harjoittelee: Tee kolmio"); from a concept, "Harjoitteet tähän" lists drills that practise it. A session can open the concept for the kids before the drill (same presentation view). | Engine reuse: MVP. Links: Phase 5 |
-| **Warm-up plan** (pre-match routine, `TrainingResourcesModal`) | **Becomes part of training** (decided 2026-12-04, Q4): a reusable **warm-up block** that can be added to any session (block `type: 'warmup'`, a snapshot copy like drills), and it is **still openable before a game** from the match view as today. One warm-up plan, edited in one place (Harjoitukset > Lämmittely; the existing entry points open the same plan). Linking warm-up sections to drills stays Phase 5. | Block: MVP. Drill links: Phase 5 |
+| **Warm-up plan** (pre-match routine, `TrainingResourcesModal`) | **Becomes part of training** (decided 2026-12-04, Q4): a reusable **warm-up block** that can be added to any session (block `type: 'warmup'`, a snapshot copy like drills), and it is **still openable before a game** from the match view as today. One warm-up plan, edited in one place (Harjoitukset > Lämmittely; the existing entry points open the same plan). Linking warm-up sections to drills stays Phase 5. **Revised 2026-12-06 (section 13 #7, #11):** inside a practice the warm-up becomes an ordinary harjoite (diagram + explanation); the pre-game plan stays. | Block: MVP. Drill links: Phase 5 |
 | **Match report "Mitä kehitetään" / "Seuraava askel"** | "Suunnittele harjoitus tästä" on a finished game creates a draft session for the team with the report's improve text as the theme. | Phase 5 |
 | **Games and the planner** | The Pelit week strip shows the next game and the next training. Sessions the day before a game can be marked "ottelua edeltävä" (lighter). The playtime planner is not changed. | Strip: MVP. Rest: Phase 4 |
 | **Taso (club layer)** | Fixtures from `club_fixtures` show in the week view next to sessions. **Taso obstacle dates are shown too** (decided 2026-12-04, Q7): date + short description only, once Taso is connected; added to the club layer's read allow-list (club-layer-plan §6.2) and named in the club's data list and DPA. | After club layer Phase 3 |
@@ -348,9 +352,9 @@ Rough; the diagram editor is the least certain.
 | Q1 | Fifth Home tab "Harjoitukset", or fold Kilpailut into Tilastot to keep four? | **Decided 2026-12-04:** a fifth bottom tab "Harjoitukset": Pelit · Harjoitukset · Seura · Kilpailut · Tilastot. No folding. |
 | Q2 | Does the basic layout (Kevennetty näkymä) get training? | **Decided 2026-12-04:** a light version: the next training on Home + the Practice Card. Building sessions and the drill library only in the full view. |
 | Q3 | Launch behind an account flag first (like Pelikirja), or straight to everyone? | **Decided 2026-12-04:** behind an account flag first (the owner + chosen pilot coaches), then everyone. |
-| Q4 | Warm-up plan: keep as the match-day routine, or move it under Harjoitukset? | **Decided 2026-12-04:** it becomes part of training: a reusable block addable to any session, still openable before a game (section 6). |
+| Q4 | Warm-up plan: keep as the match-day routine, or move it under Harjoitukset? | **Decided 2026-12-04:** it becomes part of training: a reusable block addable to any session, still openable before a game (section 6). **Revised 2026-12-06 (section 13 #7, #11):** inside a practice the warm-up is an ordinary harjoite with a diagram and explanation; no separate block type. |
 | Q5 | Do we ship our own starter drills, or only the coach's own + club banks? | **Decided 2026-12-04:** yes, in the MVP: a small set (~15-25) of our own basic drills by age group, owner-approved; no club or Palloliitto material. |
-| Q6 | Is attendance wanted at all in MVP, given it is children's personal data? | **Decided 2026-12-04:** yes, in the MVP: present / absent / late / excused only; groups adapt to who is present. Later the same day (PR #1152): the UI shows only Paikalla / Poissa (late kept in the data model but hidden; excused read as Poissa). |
+| Q6 | Is attendance wanted at all in MVP, given it is children's personal data? | **Decided 2026-12-04:** yes, in the MVP: present / absent / late / excused only; groups adapt to who is present. Later the same day (PR #1152): the UI shows only Paikalla / Poissa (late kept in the data model but hidden; excused read as Poissa). **Revised 2026-12-06 (section 13 #3):** attendance lives in MyClub; a practice gets an expected count for group sizing, name-by-name attendance becomes optional and off by default. |
 | Q7 | Taso obstacle dates in the training calendar? | **Decided 2026-12-04:** yes, shown in the training calendar with the fixtures (date + short description only) once Taso is connected. |
 | Q8 | Team-shared sessions: wait for the club layer, or start without it? | **Decided 2026-12-04:** start the MVP now on coaches' own accounts; club-team sessions move to the team automatically when the club layer arrives (Phase 6), and the club can then see them (club-layer-plan §2.1). |
 | Q9 | Pallo-Pantterit: do we ask for permission to use their coaching material, and when? | **Decided 2026-12-04:** ask later, during the pilot; no club material until permission is on file. |
@@ -497,3 +501,63 @@ manual = the owner on a phone. The tab is **Treenit** in Finnish from PR #1154 (
   change.
 - **Covered by:** unit `clubLinkMigration` (`training_sessions` in the move); E2E (Phase 6); manual.
 - **Status:** owner column built on PR #1155; sharing not built (Phase 6).
+
+---
+
+## 13. Iteration 1 - owner observations 2026-12-06
+
+The owner (P11 age group, ~45 players, always trains the **whole age group** at once) used the
+planner in production for the first time and gave 17 observations. They are recorded here with the
+decisions; where they **revise an earlier decision** it says so (and the earlier text in this plan
+carries a pointer here). Words: a session is a **harjoitus**; one unit inside it is a
+**harjoite** (this replaces "osio" / block in the UI).
+
+### 13.1 The observations and decisions
+
+| # | Observation | Decision |
+|---|---|---|
+| 1 | The Home "Seuraavaksi" strip took too much height and repeated the next game, which the big next-match card already shows. | **Option A.** When the big card shows the next game, the strip has **no game tile**; training is **one slim row**: none planned → "📋 Suunnittele harjoitus ›" (en "Plan a training ›"), planned → "📋 ti 18:00 · <teema> ›", cut with an ellipsis, never wraps. On days with no next-game card the two-tile strip may show as before. |
+| 2 | A practice is for the whole age group, not one team. | **Drop team selection**: a session uses the whole roster. **Revises** the "team required" rule (section 4.1, `teamId` required). |
+| 3 | Attendance is kept in MyClub (no list there to copy). | A session gets an **expected count** (how many are coming), used for group sizing. Name-by-name attendance becomes **optional, off by default** (a setting). **Revises Q6** (attendance in the MVP, groups from who is marked present). Roadmap: check whether MyClub has a club interface (an agreement like the Taso club key). |
+| 4 | Typing the place every time is slow. | Place from **chips**: saved places and game venues already in the app, the previous practice's place as the default, "+ Uusi" for a new one. |
+| 5 | Typing the theme every time is slow. | Theme from **chips**: a starter set = the drill focus tags, plus themes used before (most used first); free typing still possible. Themes match the drill focus tags (used later to suggest drills, #14 / #15). |
+| 6 | Every new practice starts empty. | **Defaults copied from the previous practice**: length, start time, place. Date = the next practice day by the coach's rhythm (e.g. Tue / Thu), otherwise the next free day. |
+| 7 | "Osio" is the wrong word; the warm-up is not a special thing; real practices run in groups. | **"Osio" → harjoite** (one unit = one harjoite). The **warm-up is an ordinary harjoite** - **revises Q4 / section 6** (the warm-up plan copied as its own block type). "**Ryhmissä**" with three models: **A** each coach runs the SAME harjoitteet with their own group, nobody moves (no per-group lists); **B** each harjoite is a piste, the coach stays, the groups rotate (today's stations); **C** the coach moves with their group. The Practice Card shows each coach their own view. |
+| 8 | Sharing the plan with the other coaches. | **PDF (print) + phone-portrait image(s)** - glanceable during practice without a PDF reader; a link later with the club layer; **no public links with children's names**. Not a copy of the owner's own PDF: its intent done better (own diagrams, a timeline, who leads where, the groups). |
+| 9 | A harjoite needs more than a title. | Content: **name + minutes, diagram, instruction text (several paragraphs), a goals list with a selectable heading** (Tavoitteet / Tekninen sisältö / Taktinen sisältö). |
+| 10 | Who leads where. | The **coach's name on their piste / group**. |
+| 11 | Pictures matter, also for the warm-up. | **Diagram + explanation is always the goal**, the warm-up included; ready-made warm-up layouts in the editor; starter drills include warm-up / ball routines with diagrams. |
+| 12 | Groups have names. | Groups can be **named in advance** (optional). |
+| 13 | Levels depend on the context. | An optional **player level tag**; groups by level / mixed (spread evenly) / by hand per practice; optional **level variants inside a harjoite**; level tags are **hidden** on the shared PDF / image. |
+| 14 | Finding a harjoite to add. | "**Lisää harjoite**" by category (Lämmittely & pallorutiinit, Tekniikka, Pienpelit & rondot, Maalinteko, Pelit, Maalivahti, Omat), ordered: theme matches, recently used, then search / filters (player count included). |
+| 15 | The library should fill itself. | **Guiding principle: every harjoite designed (also inside a practice) goes to the library.** "Uusi harjoitus teemasta" suggests a full set that sums to the planned length; the library learns from use. |
+| 16 | Designing happens while planning the practice. | Design and edit harjoitteet **inside a practice**; editing one asks "**Päivitä kirjastoon / Tallenna uutena versiona / Vain tähän harjoitukseen**". |
+| 17 | The diagram editor is too limited. | **Dragging** (owner decision: an exception to select-and-place, which stays as an option), rotation (goals, mannequins, ladders, zones), multi-select + copy, ready-made formations (jono, 2 teams, rondo, keilarata, tikapuut), snapping, more objects (full goal, coloured tötsä / keila / high cone, mannequin, pole, ladder, hurdle, ring, ball stack, coach), curved / dashed / wavy numbered arrows, text labels, zones with shading / colour / circle, player numbers, goalkeeper, team colours. **Later:** phases / frames, real size in metres, full-screen landscape. |
+
+### 13.2 Delivery plan
+
+| PR | Content | Notes |
+|---|---|---|
+| **PR 1 - quick wins** | #1, #4, #5, #6 | No migration: places and themes are derived from existing sessions and the venue book; the defaults from the latest session. |
+| **PR 2 - structure** | #2, #3, #7, #10, #12, #13, #16 | Data conversion of existing sessions **without loss** (team, attendance, stations and warm-up blocks map onto the new shape). |
+| **PR 3 - editor** | #17 (A + B lists), #9, #11 | Diagram v2 (versioned, section 4.1). |
+| **PR 4 - library + sharing** | #14, #15, #8 | |
+
+### 13.3 Built in PR 1 (branch `feat/treenit-iteration1-quick-wins`, behind `training`, no migration)
+
+- **#1** `TrainingWeekStrip` gets `gameOnCard`: when the dashboard's next-match card shows the next
+  game, the strip is one slim row (`week-training-row`): with a session, "ti 18:00 · <teema>"
+  (Today / Tomorrow / a weekday within the next six days, else weekday + date), a tap opens its
+  Practice Card; with none, "Suunnittele harjoitus", a tap opens the session editor with the #6
+  defaults. Without the card the two-tile strip is unchanged.
+- **#4** The editor's place is a row of chips: the places of earlier sessions (most recent first)
+  and the venue book (game venues), the selected one highlighted; "+ Uusi" opens the text field.
+- **#5** The theme is a row of chips: themes used before (most used first), then the focus tags in
+  the coach's language not yet in that list; a tap sets (or clears) the theme; the text field stays.
+  Owner 2026-12-06: only the **8 first** show, "Näytä kaikki" expands the rest ("Näytä vähemmän"
+  collapses); a selected theme further down stays visible.
+- **#6** "Uusi harjoitus" (Treenit tab and the Home row) starts from `nextSessionDefaults`: length,
+  start time and place from the latest earlier session (the latest on the same weekday when there
+  is one); the date is the next day on the rhythm (weekdays of the sessions of the last six weeks
+  and later, those used at least twice, else all of them) that has no session yet, otherwise the
+  first free day from today. The team is the Home team choice, else the previous session's team.

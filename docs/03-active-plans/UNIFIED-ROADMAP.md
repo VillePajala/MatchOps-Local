@@ -171,6 +171,11 @@ invisible.
   MatchOps - one app for the coach's whole week, on the same teams, players and account. The
   blueprint is source material only. Plan (MVP, phases, effort, open questions):
   [`training-planner-plan.md`](./training-planner-plan.md).
+- [ ] **MyClub interface check (training attendance)** *(owner 2026-12-06)* - attendance is kept in
+  MyClub, where there is no list to copy; the planner therefore asks only for an expected count
+  ([`training-planner-plan.md`](./training-planner-plan.md) section 13 #3). Find out whether MyClub
+  has a club interface (an agreement with the club's key, like Taso's) that could read the
+  practice's sign-ups. Read-only, per club, with the club's consent.
 
 ### Do NOT build these - experience and policy have overtaken them
 
