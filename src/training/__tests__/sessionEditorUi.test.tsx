@@ -211,12 +211,13 @@ describe('SessionEditor: the warm-up and starter drills', () => {
   });
 
   /** A6c: a starter drill can go straight into a session (the harjoite keeps a copy). */
-  it('the drill picker offers the MatchOps starter drills after your own', async () => {
+  it('the drill picker offers the MatchOps starter drills next to your own, by category', async () => {
     const { onSave } = renderEditor(blank());
     fireEvent.click(screen.getByTestId('add-drill'));
     const picker = screen.getByTestId('drill-picker');
     expect(within(picker).getAllByTestId('drill-picker-item')).toHaveLength(2);
-    expect(within(picker).getByRole('heading', { name: 'MatchOps starter drills' })).toBeInTheDocument();
+    expect(within(picker).getByRole('heading', { name: 'Warm-up & ball routines' })).toBeInTheDocument();
+    expect(within(picker).getAllByTestId('drill-picker-starter').length).toBeGreaterThan(2);
     fireEvent.change(within(picker).getByTestId('drill-picker-search'), { target: { value: 'traffic' } });
     expect(within(picker).queryAllByTestId('drill-picker-item')).toHaveLength(0);
     const starters = within(picker).getAllByTestId('drill-picker-starter');

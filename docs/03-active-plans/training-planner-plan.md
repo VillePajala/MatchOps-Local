@@ -73,8 +73,9 @@ cascades are built. Excel / CSV exports do not include training data (they expor
 statistics only). No migration was needed; 071 / 073 still have to reach prod before the flag does.
 **Iteration 1 (owner observations 2026-12-06, section 13):** 17 observations from the first real
 use; they revise the team requirement, Q6 (attendance) and the warm-up block (Q4). Delivered in four
-PRs; PR 1 (quick wins: the slim Home row, place and theme chips, defaults from the previous
-practice) is described in section 13.3.
+PRs (sections 13.3-13.6); **Iteration 1 is complete** (PR 4, 2026-12-06: the library by category,
+a practice from a theme, sharing as PDF / phone images). Migrations 079-081 must reach production
+before the flag goes to anyone but the owner.
 **Decision (owner, 2026-12-03):** the training planner is **part of MatchOps** - one app for the
 coach's whole week - not a separate "MatchOps Practice" app. One install, one account, one data core
 (teams, players, personnel, seasons, games).
@@ -541,7 +542,7 @@ carries a pointer here). Words: a session is a **harjoitus**; one unit inside it
 | **PR 1 - quick wins** | #1, #4, #5, #6 | No migration: places and themes are derived from existing sessions and the venue book; the defaults from the latest session. |
 | **PR 2 - structure** | #2, #3, #7, #10, #12, #13, #16 | Data conversion of existing sessions **without loss** (team, attendance, stations and warm-up blocks map onto the new shape). |
 | **PR 3 - editor** | #17 (A + B lists), #9, #11 | Diagram v2 (versioned, section 4.1). |
-| **PR 4 - library + sharing** | #14, #15, #8 | |
+| **PR 4 - library + sharing** | #14, #15, #8 | Migration 081 (two drill categories). Built: section 13.6. |
 
 ### 13.3 Built in PR 1 (branch `feat/treenit-iteration1-quick-wins`, behind `training`, no migration)
 
@@ -686,3 +687,65 @@ before this PR merges** (PostgREST refuses unknown columns). The diagram needed 
   last used, layouts, selection panel, keyboard, board render of every kind, v1 render parity,
   Practice Card paragraphs + heading + v2 picture), staging scenario T7 (25 starters) and T13
   (the editor at 360 px with screenshots, the save in the database, a warm-up starter, the card).
+
+### 13.6 Built in PR 4 (branch `feat/treenit-iteration1-library-share`, behind `training`, migration 081) - Iteration 1 complete
+
+**Migration 081** (`081_drill_categories_finishing_game.sql`, additive): the `drills.category`
+CHECK gets two more values, `finishing` and `game` (a superset of the old list; no row changes).
+Applied to **staging only**; **production needs it before this PR merges** (a drill saved in one of
+the new categories would otherwise be refused by the cloud and stay unsynced).
+
+- **#14 "Lisää harjoite" and the library by category** (`src/training/drillBrowse.ts`). Seven
+  shelves, derived from the stored category (lossless, nothing renamed in the data):
+  Lämmittely & pallorutiinit (warmup, physical, cooldown), Tekniikka (technical), Pienpelit &
+  rondot (small_sided_game, rondo), Maalinteko (finishing, set_piece), Pelit (game, tactical),
+  Maalivahti (goalkeeping) and **Omat** (a source filter: the coach's own drills). The picker
+  lists **Teemaan sopivat** (the practice theme matched to the focus tags, Finnish and English
+  word stems; the drill used last time with this theme first), then **Viimeksi käytetyt** (up to
+  6), then the rest by shelf; each row says "Viime kerralla tällä teemalla" / "Käytetty n kertaa" /
+  "Ei vielä käytetty" (own drills only). Filters: shelf chips, focus tag chips (a second filter),
+  player count, and a search over name and tags (tag names in both languages). The library's
+  "Kirjasto" and starter lists use the same shelves and search. The drill form groups the
+  category choice by shelf. Six starters moved to the new categories (three to Maalinteko,
+  three to Pelit).
+- **#15 "Uusi harjoitus teemasta"** (Home Treenit panel; also in an empty practice editor):
+  choose a theme (chips, or type) and the length; the sheet suggests a warm-up, 2 theme harjoitteet
+  (3 when the practice is 75 min or longer) and a final game, with minutes in steps of 5 that sum
+  exactly to the length. Each has "Vaihda" (the next fitting drill not already in the set). "Käytä
+  näitä" opens the practice editor with the theme, the length and the harjoitteet (copied as usual,
+  so their pictures and texts come along). The ranking learns from the existing sessions (theme
+  match, used last time with this theme, how often used, player count, own / favourite, has a
+  picture); **nothing new is stored**. The guiding principle "every harjoite goes to the library"
+  holds as built in PR 2: a harjoite designed inside a practice is saved to the library, editing one
+  asks Päivitä kirjastoon / Tallenna uutena versiona / Vain tähän harjoitukseen.
+- **#8 "Jaa"** (Practice Card header): **PDF tulostettavaksi** (A4 landscape, two columns) or
+  **Kuvat puhelimeen** (1080 x 1920 portrait PNGs, one per screen-height chunk, the last cropped
+  to its content). Content: a title band (theme, date, time range, age group, place, coaches,
+  expected count, length), the timeline with clock times and the end, each harjoite with its
+  picture (drawn by the app's own v2 board), paragraphs and goals list under its heading, for a
+  part in groups who leads where (A: group - coach; B: pistes with their coach and the rotation by
+  time; C: each group with its coach and its route), then the groups with their players. A running
+  header and "Tehty MatchOpsilla · Sivu n / N" on every page; MatchOps branding only. **Level tags
+  and level variants are never included** (tested on the share model). Everything is made on the
+  device, offline, in a module loaded only on tap; nothing is uploaded and there is no link. Once
+  made, "Jaa" opens the phone's share sheet with the files (Web Share API) where the device can,
+  "Tallenna" saves them.
+- **Deviations / open questions:**
+  - A DB change was needed after all (081): Maalinteko and Pelit had no category of their own.
+    `tactical` is shown under Pelit and `set_piece` under Maalinteko; `other` shows as "Muut" at
+    the end (Omat is the source filter the owner listed, not a category).
+  - The PDF pages are images (JPEG inside a small PDF written by the app): the text cannot be
+    selected or searched. Reason: one renderer for both formats, no new dependency, and the CSP
+    (`img-src 'self'`) rules out drawing SVG through an image. A text PDF would need a PDF library
+    (~100-300 kB); owner decision if wanted.
+  - Sharing is two taps (make, then "Jaa"): the browser allows the share sheet only straight from
+    a tap, and making the files takes a moment.
+  - The outputs use a light print style, not the app's dark theme (ink and paper friendly).
+  - "Uusi harjoitus teemasta" suggests single harjoitteet, not parts in groups; the coach turns
+    them into a part in the editor if wanted.
+- **Tests:** unit (shelves, theme reading, usage learning, picker sections and order, search,
+  suggestion and minute fitting, swap; the share model: header, timeline, paragraphs, goals
+  heading, who leads where in A / B / C, groups, levels never included, the PDF structure and
+  cross-reference table), UI (picker sections and filters, the theme sheet, "Jaa" on the card),
+  staging smoke (081 categories) and staging scenario T14 (the picker, the theme suggestion saved
+  to the database, the PDF and the phone images at 360 px, with screenshots).

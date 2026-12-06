@@ -263,7 +263,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_dribble_and_shoot',
-    category: 'technical',
+    category: 'finishing',
     minutes: 10,
     players: [4, 12],
     ages: ['6-8', '9-11'],
@@ -525,7 +525,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_2v1_to_goal',
-    category: 'tactical',
+    category: 'finishing',
     minutes: 12,
     players: [6, 12],
     ages: ['9-11', '12-14'],
@@ -554,7 +554,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_one_two_and_shoot',
-    category: 'technical',
+    category: 'finishing',
     minutes: 12,
     players: [5, 12],
     ages: ['9-11', '12-14'],
@@ -613,7 +613,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_4v4_with_keepers',
-    category: 'small_sided_game',
+    category: 'game',
     minutes: 20,
     players: [8, 12],
     ages: ['9-11', '12-14'],
@@ -643,7 +643,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_three_team_transition',
-    category: 'small_sided_game',
+    category: 'game',
     minutes: 15,
     players: [9, 12],
     ages: ['12-14'],
@@ -761,7 +761,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_end_zone_game',
-    category: 'small_sided_game',
+    category: 'game',
     minutes: 15,
     players: [8, 14],
     ages: ['12-14'],

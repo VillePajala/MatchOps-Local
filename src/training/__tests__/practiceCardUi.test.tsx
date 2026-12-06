@@ -447,3 +447,72 @@ describe('PracticeCard: groups parts, model by model', () => {
     expect(screen.getAllByTestId('card-coach-view')[1]).toHaveTextContent('You have no group or station in this part.');
   });
 });
+
+// The file making (canvas) is tested on its own (shareModel.test.ts); here only the sheet's flow.
+const mockMakeShareFiles = jest.fn();
+const mockCanShare = jest.fn();
+const mockShareFiles = jest.fn();
+const mockDownloadFiles = jest.fn();
+jest.mock('../sharePractice', () => ({
+  makeShareFiles: (...args: unknown[]) => mockMakeShareFiles(...args),
+  canShareFiles: (...args: unknown[]) => mockCanShare(...args),
+  shareFiles: (...args: unknown[]) => mockShareFiles(...args),
+  downloadFiles: (...args: unknown[]) => mockDownloadFiles(...args),
+}));
+
+describe('PracticeCard: "Jaa" (#8)', () => {
+  const file = { name: 'practice-2026-12-08.pdf', size: 200 * 1024 };
+
+  /** @critical The PDF is made from the share model (levels left out) and handed to the share sheet. */
+  it('makes the PDF and shares it with the share sheet where the device can', async () => {
+    mockMakeShareFiles.mockResolvedValue({ kind: 'pdf', files: [file], bytes: file.size, pages: 2 });
+    mockCanShare.mockReturnValue(true);
+    mockShareFiles.mockResolvedValue('shared');
+    renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('card-share'));
+    const sheet = await screen.findByTestId('practice-share');
+    await act(async () => {
+      fireEvent.click(within(sheet).getByTestId('share-make-pdf'));
+    });
+    const [model, kind, opts] = mockMakeShareFiles.mock.calls[0];
+    expect(kind).toBe('pdf');
+    expect(model.title).toBe('Syötöt');
+    expect(opts).toMatchObject({ date: '2026-12-08' });
+    expect(JSON.stringify(model)).not.toMatch(/Kilpa|Harraste/);
+    expect(within(sheet).getByTestId('share-ready')).toHaveTextContent('PDF ready: 2 pages, 200 kB');
+    await act(async () => {
+      fireEvent.click(within(sheet).getByTestId('share-send'));
+    });
+    expect(mockShareFiles).toHaveBeenCalledWith([file], 'Syötöt');
+  });
+
+  it('saves the images on the device where it cannot share files; a failure says so', async () => {
+    mockMakeShareFiles.mockResolvedValueOnce({ kind: 'images', files: [file, file], bytes: 2 * file.size, pages: 2 });
+    mockCanShare.mockReturnValue(false);
+    renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('card-share'));
+    const sheet = await screen.findByTestId('practice-share');
+    await act(async () => {
+      fireEvent.click(within(sheet).getByTestId('share-make-images'));
+    });
+    expect(within(sheet).queryByTestId('share-send')).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(within(sheet).getByTestId('share-save'));
+    });
+    expect(mockDownloadFiles).toHaveBeenCalledWith([file, file]);
+
+    fireEvent.click(within(sheet).getByTestId('share-back'));
+    mockMakeShareFiles.mockRejectedValueOnce(new Error('canvas'));
+    // The failure is logged (expected here).
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      await act(async () => {
+        fireEvent.click(within(sheet).getByTestId('share-make-pdf'));
+      });
+      expect(within(sheet).getByTestId('share-error')).toBeInTheDocument();
+      expect(logged).toHaveBeenCalled();
+    } finally {
+      logged.mockRestore();
+    }
+  });
+});

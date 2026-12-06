@@ -4507,7 +4507,9 @@
       "set_piece": "Erikoistilanne",
       "goalkeeping": "Maalivahti",
       "cooldown": "Loppuverryttely",
-      "other": "Muu"
+      "other": "Muu",
+      "finishing": "Maalinteko",
+      "game": "Peli"
     },
     "drills": {
       "title": "Harjoitteet",
@@ -4939,6 +4941,75 @@
       "goals": "Tavoitteet",
       "technical": "Tekninen sisältö",
       "tactical": "Taktinen sisältö"
+    },
+    "shelf": {
+      "warmup": "Lämmittely & pallorutiinit",
+      "technique": "Tekniikka",
+      "smallGames": "Pienpelit & rondot",
+      "finishing": "Maalinteko",
+      "games": "Pelit",
+      "goalkeeper": "Maalivahti"
+    },
+    "picker": {
+      "themeMatches": "Teemaan sopivat: {{theme}}",
+      "recent": "Viimeksi käytetyt",
+      "lastWithTheme": "Viime kerralla tällä teemalla",
+      "usedTimes_one": "Käytetty kerran",
+      "usedTimes_other": "Käytetty {{count}} kertaa",
+      "neverUsed": "Ei vielä käytetty",
+      "starter": "Perusharjoite",
+      "searchPlaceholder": "Hae nimellä tai tagilla…",
+      "categories": "Kategoriat",
+      "own": "Omat"
+    },
+    "suggest": {
+      "title": "Uusi harjoitus teemasta",
+      "fromTheme": "Ehdota harjoitteet teemasta",
+      "slot": {
+        "warmup": "Lämmittely",
+        "main": "Teeman harjoite",
+        "final": "Loppupeli"
+      },
+      "suitsTheme": "Sopii teemaan",
+      "swap": "Vaihda",
+      "swapOf": "Vaihda: {{name}}",
+      "pickTheme": "Valitse teema: sovellus ehdottaa kirjastostasi lämmittelyn, teemaan sopivat harjoitteet ja loppupelin.",
+      "none": "Kirjastossasi ei ole vielä ehdotettavia harjoitteita.",
+      "listLabel": "Ehdotetut harjoitteet",
+      "apply": "Käytä näitä"
+    },
+    "share": {
+      "open": "Jaa",
+      "title": "Jaa harjoitus",
+      "pdf": "PDF tulostettavaksi",
+      "pdfBody": "A4 vaaka: aikataulu, harjoitteet kuvineen, kuka vetää missä, ryhmät.",
+      "images": "Kuvat puhelimeen",
+      "imagesBody": "Pystykuvat, luettavissa kentällä ilman PDF-lukijaa.",
+      "readyPdf_one": "PDF valmis: 1 sivu, {{size}}",
+      "readyPdf_other": "PDF valmis: {{count}} sivua, {{size}}",
+      "readyImages_one": "Kuva valmis: 1, {{size}}",
+      "readyImages_other": "Kuvat valmiina: {{count}}, {{size}}",
+      "send": "Jaa",
+      "save": "Tallenna laitteelle",
+      "other": "Tee toinen muoto",
+      "failed": "Tiedostojen teko ei onnistunut. Yritä uudelleen.",
+      "privacy": "Tehdään tässä puhelimessa. Pelaajien tasot eivät näy, eikä linkkiä ole: sinä valitset, kuka tiedostot saa.",
+      "filePrefix": "harjoitus",
+      "page": "Sivu {{n}} / {{total}}",
+      "fromStart": "+{{n}} min",
+      "coaches": "Valmentajat: {{names}}",
+      "length": "Kesto {{n}} min",
+      "howSame": "Jokainen valmentaja vetää samat harjoitteet omalle ryhmälleen vuorotellen.",
+      "howRotate": "Jokainen harjoite on piste valmentajineen; ryhmät vaihtavat {{n}} min välein.",
+      "howCoachMoves": "Valmentaja kulkee oman ryhmänsä mukana pisteeltä toiselle, {{n}} min välein.",
+      "group": "Ryhmä",
+      "coach": "Valmentaja",
+      "station": "Piste {{label}}",
+      "time": "Aika",
+      "end": "Loppu",
+      "timeline": "Aikataulu",
+      "groups": "Ryhmät",
+      "footer": "Tehty MatchOpsilla"
     }
   },
   "clubAdmin": {

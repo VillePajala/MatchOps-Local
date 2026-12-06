@@ -810,7 +810,9 @@ describe('Translation File Validation', () => {
       // Treenit iteration 1 PR 3 (diagram editor v2): +93 (training.diagram.* tools, layouts, colours, selection
       // panel; training.pointsHeading.*; drills.pointsHeading / descriptionHint), -3 retired ("Coaching points"
       // headings, now the chosen points heading). 4571.
-      expect(enKeys.length).toBe(4571);
+      // Treenit iteration 1 PR 4 (library + sharing): +61 (training.category.finishing/game, training.shelf.*,
+      // training.picker.*, training.suggest.*, training.share.*). 4632.
+      expect(enKeys.length).toBe(4632);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1067,7 +1069,8 @@ describe('Translation File Validation', () => {
       // Treenit iteration 1 PR 1 (+4, see EN above). 4426. Theme chips "Show all" (+2). 4428.
       // Treenit iteration 1 PR 2 (+64 -11, see EN above). 4481.
       // Treenit iteration 1 PR 3 (+93 -3, see EN above). 4571.
-      expect(fiKeys.length).toBe(4571);
+      // Treenit iteration 1 PR 4 (+61, see EN above). 4632.
+      expect(fiKeys.length).toBe(4632);
     });
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   HiMagnifyingGlass,
@@ -18,12 +18,13 @@ import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useModalCloseVisible } from '@/styles/modalStyles';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
-import DrillEditor, { categoryLabel, focusTagLabel } from './DrillEditor';
-import { categoriesIn, copyStarterDrill, duplicateDrill, filterDrills, matchesDrillQuery, newDrill, playerRangeText, tagsIn } from './drillLibrary';
+import DrillEditor, { categoryLabel, focusTagLabel, shelfLabel } from './DrillEditor';
+import { copyStarterDrill, duplicateDrill, filterDrills, newDrill, playerRangeText, tagsIn } from './drillLibrary';
+import { DRILL_SHELVES, matchesPickerQuery, shelfOf, type DrillShelf } from './drillBrowse';
 import { STARTER_AGE_GROUPS, filterByAgeGroup, getStarterDrills } from './starterDrills';
 import StarterDrillView, { ageGroupLabel } from './StarterDrillView';
 import { useDrills } from './useDrills';
-import { DRILL_CATEGORIES, TRAINING_LIMITS, type Drill, type DrillCategory } from './types';
+import { TRAINING_LIMITS, type Drill } from './types';
 
 /**
  * Harjoitteet: the coach's own drill library (full screen, portrait). Search,
@@ -65,34 +66,40 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
   const [copying, setCopying] = useState(false);
   const starters = useMemo(() => getStarterDrills(i18n?.language), [i18n?.language]);
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<DrillCategory | null>(null);
+  // Browse category (#14): the same categories as "Lisää harjoite".
+  const [shelf, setShelf] = useState<DrillShelf | null>(null);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [tag, setTag] = useState<string | null>(null);
   const [players, setPlayers] = useState<number | null>(null);
   const [editing, setEditing] = useState<{ drill: Drill; isNew: boolean } | null>(null);
   const [deleting, setDeleting] = useState<Drill | null>(null);
 
+  const tagLabel = useCallback((x: string) => focusTagLabel(t, x), [t]);
   const shown = useMemo(
-    () => filterDrills(drills, { query, category, favoritesOnly, tag, players }),
-    [drills, query, category, favoritesOnly, tag, players],
+    () =>
+      filterDrills(drills, { favoritesOnly, tag, players }).filter(
+        (d) => (!shelf || shelfOf(d) === shelf) && matchesPickerQuery(d, query, tagLabel),
+      ),
+    [drills, query, shelf, favoritesOnly, tag, players, tagLabel],
   );
-  const categories = useMemo(() => categoriesIn(drills, DRILL_CATEGORIES), [drills]);
+  const shelves = useMemo(() => DRILL_SHELVES.filter((x) => drills.some((d) => shelfOf(d) === x)), [drills]);
   const tags = useMemo(() => tagsIn(drills), [drills]);
   const anyCount = drills.some((d) => d.playersMin !== undefined || d.playersMax !== undefined);
   const anyFavorite = drills.some((d) => d.isFavorite);
-  const filtered = !!query.trim() || !!category || favoritesOnly || !!tag || !!players;
+  const filtered = !!query.trim() || !!shelf || favoritesOnly || !!tag || !!players;
   const resetFilters = () => {
     setQuery('');
-    setCategory(null);
+    setShelf(null);
     setFavoritesOnly(false);
     setTag(null);
     setPlayers(null);
   };
 
   const shownStarters = useMemo(
-    () => filterByAgeGroup(starters, age).filter((d) => matchesDrillQuery(d, query)),
-    [starters, age, query],
+    () => filterByAgeGroup(starters, age).filter((d) => (!shelf || shelfOf(d) === shelf) && matchesPickerQuery(d, query, tagLabel)),
+    [starters, age, query, shelf, tagLabel],
   );
+  const starterShelves = useMemo(() => DRILL_SHELVES.filter((x) => starters.some((d) => shelfOf(d) === x)), [starters]);
 
   const covered = !!editing || !!deleting || !!starterOpen;
   useEscapeToClose(isOpen && !covered, onClose);
@@ -215,6 +222,9 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
               onAge={setAge}
               query={query}
               onQuery={setQuery}
+              shelves={starterShelves}
+              shelf={shelf}
+              onShelf={setShelf}
               onOpen={setStarterOpen}
               onCopy={(d) => void copyStarter(d)}
             />
@@ -282,7 +292,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
               </label>
 
               {/* Filters: all, favourites, the types present */}
-              {(categories.length > 1 || anyFavorite) && (
+              {(shelves.length > 1 || anyFavorite) && (
                 <div
                   role="group"
                   aria-label={t('training.drills.filter', 'Filter')}
@@ -290,10 +300,10 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
                 >
                   <button
                     type="button"
-                    className={chip(!category && !favoritesOnly)}
-                    aria-pressed={!category && !favoritesOnly}
+                    className={chip(!shelf && !favoritesOnly)}
+                    aria-pressed={!shelf && !favoritesOnly}
                     onClick={() => {
-                      setCategory(null);
+                      setShelf(null);
                       setFavoritesOnly(false);
                     }}
                   >
@@ -304,10 +314,17 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
                       {t('training.drills.favorites', 'Favourites')}
                     </button>
                   )}
-                  {categories.length > 1 &&
-                    categories.map((c) => (
-                      <button key={c} type="button" className={chip(category === c)} aria-pressed={category === c} onClick={() => setCategory(category === c ? null : c)}>
-                        {categoryLabel(t, c)}
+                  {shelves.length > 1 &&
+                    shelves.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        className={chip(shelf === c)}
+                        aria-pressed={shelf === c}
+                        onClick={() => setShelf(shelf === c ? null : c)}
+                        data-testid={`drill-shelf-${c}`}
+                      >
+                        {shelfLabel(t, c)}
                       </button>
                     ))}
                 </div>
@@ -464,6 +481,9 @@ function StarterSection({
   onAge,
   query,
   onQuery,
+  shelves,
+  shelf,
+  onShelf,
   onOpen,
   onCopy,
 }: {
@@ -473,6 +493,9 @@ function StarterSection({
   onAge: (age: string | null) => void;
   query: string;
   onQuery: (query: string) => void;
+  shelves: readonly DrillShelf[];
+  shelf: DrillShelf | null;
+  onShelf: (shelf: DrillShelf | null) => void;
   onOpen: (drill: Drill) => void;
   onCopy: (drill: Drill) => void;
 }) {
@@ -512,6 +535,29 @@ function StarterSection({
           </button>
         ))}
       </div>
+      {shelves.length > 1 && (
+        <div
+          role="group"
+          aria-label={t('training.picker.categories', 'Categories')}
+          className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+        >
+          <button type="button" className={ageChip(!shelf)} aria-pressed={!shelf} onClick={() => onShelf(null)}>
+            {t('training.drills.all', 'All')}
+          </button>
+          {shelves.map((x) => (
+            <button
+              key={x}
+              type="button"
+              className={ageChip(shelf === x)}
+              aria-pressed={shelf === x}
+              onClick={() => onShelf(shelf === x ? null : x)}
+              data-testid={`starter-shelf-${x}`}
+            >
+              {shelfLabel(t, x)}
+            </button>
+          ))}
+        </div>
+      )}
       {drills.length === 0 ? (
         <p className="py-10 text-center text-[16px] text-ink-2" data-testid="starter-no-results">
           {t('training.drills.noResults', 'No drills match.')}

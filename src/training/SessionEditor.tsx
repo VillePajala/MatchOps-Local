@@ -2,7 +2,7 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiOutlineFire, HiOutlineTrash, HiOutlineUserGroup, HiPlus, HiXMark } from 'react-icons/hi2';
+import { HiOutlineFire, HiOutlineLightBulb, HiOutlineTrash, HiOutlineUserGroup, HiPlus, HiXMark } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
@@ -14,6 +14,7 @@ import { useWarmupPlan } from '@/hooks/useWarmupPlan';
 import DrillEditor from './DrillEditor';
 import DrillPicker from './DrillPicker';
 import GroupsEditor from './GroupsEditor';
+import ThemePracticeSheet from './ThemePracticeSheet';
 import { BlockCard, FIELD, LABEL, Stepper, minutesText, type HarjoiteTarget } from './SessionBlocks';
 import {
   activityFromDrill,
@@ -111,6 +112,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   const [drillEdit, setDrillEdit] = useState<DrillEdit | null>(null);
   const [question, setQuestion] = useState<SaveQuestion | null>(null);
   const [groupsOf, setGroupsOf] = useState<string | null>(null);
+  const [suggesting, setSuggesting] = useState(false);
 
   const { drills, save: saveDrill } = useDrills();
   const starterDrills = useMemo(() => getStarterDrills(i18n?.language), [i18n?.language]);
@@ -153,7 +155,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   const playerName = useCallback((id: string) => names.get(id) ?? '?', [names]);
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(session);
-  const covered = !!confirm || !!picking || !!groupsOf || !!drillEdit;
+  const covered = !!confirm || !!picking || !!groupsOf || !!drillEdit || suggesting;
 
   const set = <K extends keyof TrainingSession>(key: K, value: TrainingSession[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const setBlocks = (update: (blocks: TrainingBlock[]) => TrainingBlock[]) => setDraft((d) => ({ ...d, blocks: update(d.blocks) }));
@@ -610,6 +612,18 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
                 </button>
               ))}
             </div>
+            {/* An empty practice: a whole set from the theme (#15). */}
+            {draft.blocks.length === 0 && (
+              <button
+                type="button"
+                onClick={() => setSuggesting(true)}
+                className="s1-ghost flex min-h-[48px] items-center justify-center gap-2 rounded-[16px] px-3 text-[15px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                data-testid="session-suggest"
+              >
+                <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
+                {t('training.suggest.fromTheme', 'Suggest drills from the theme')}
+              </button>
+            )}
           </section>
         </div>
       </div>
@@ -644,10 +658,31 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
         <DrillPicker
           drills={drills}
           starterDrills={starterDrills}
+          sessions={sessions}
+          theme={draft.theme}
+          sessionId={draft.id}
           title={picking.kind === 'block' ? t('training.session.pickTitle', 'Add a drill') : t('training.session.pickStationTitle', 'Drill for the group part')}
           onPick={pick}
           onNew={() => startNewDrill(picking)}
           onClose={() => setPicking(null)}
+        />
+      )}
+
+      {suggesting && (
+        <ThemePracticeSheet
+          sessions={sessions}
+          drills={drills}
+          starterDrills={starterDrills}
+          initialTheme={draft.theme}
+          initialMinutes={planned ?? 75}
+          players={draft.expectedCount}
+          sessionId={draft.id}
+          gameType={gameType}
+          onApply={({ theme, minutes, blocks }) => {
+            setDraft((d) => ({ ...d, theme, durationMinutes: minutes, blocks }));
+            setSuggesting(false);
+          }}
+          onClose={() => setSuggesting(false)}
         />
       )}
 

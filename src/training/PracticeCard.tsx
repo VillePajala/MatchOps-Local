@@ -9,6 +9,7 @@ import {
   HiOutlineBellSlash,
   HiOutlineClipboardDocumentList,
   HiOutlinePencilSquare,
+  HiOutlineShare,
   HiOutlineUserGroup,
   HiPlay,
   HiStop,
@@ -25,6 +26,7 @@ import { TextParagraphs, pointsHeadingLabel } from './DrillEditor';
 import { blockName, groupLabel, modelName, partDrillName } from './SessionBlocks';
 import { effectiveGroups, groupPool, localDate, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
+import { lazyModal } from '@/components/lazyModal';
 import {
   attendanceCounts,
   attendanceStatusOf,
@@ -84,6 +86,9 @@ export interface PracticeCardProps {
 type T = ReturnType<typeof useTranslation>['t'];
 
 const TIMER_KEY = 'matchops.training.timer.';
+
+/** "Jaa" (#8): loaded when the coach opens it; the file making is loaded only on a format tap. */
+const PracticeShareSheet = lazyModal(() => import('./PracticeShareSheet'), { warm: false });
 
 /**
  * The block timer of one session, kept in sessionStorage so it survives the
@@ -200,7 +205,7 @@ export const attendanceLabel = (t: T, status: CardAttendance): string =>
 
 export default function PracticeCard({ session, onChange, onEdit, onClose, active = true }: PracticeCardProps) {
   const { t, i18n } = useTranslation();
-  const [view, setView] = useState<{ kind: 'drill'; title: string; item: DrillCopy } | { kind: 'attendance' } | null>(null);
+  const [view, setView] = useState<{ kind: 'drill'; title: string; item: DrillCopy } | { kind: 'attendance' } | { kind: 'share' } | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [timer, setTimer] = usePracticeTimer(session.id);
   const now = useNow(!!timer);
@@ -214,6 +219,13 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const { data: personnel = [] } = usePersonnel();
   const [viewerId, setViewer] = useViewer();
   const gameType: GameType = teams.find((x) => x.id === session.teamId)?.gameType ?? 'soccer';
+  // The age group for the shared header: the session's team, else the one age group all teams share.
+  const ageGroup = useMemo(() => {
+    const own = teams.find((x) => x.id === session.teamId)?.ageGroup?.trim();
+    if (own) return own;
+    const all = new Set(teams.map((x) => x.ageGroup?.trim()).filter((a): a is string => !!a));
+    return all.size === 1 ? [...all][0] : undefined;
+  }, [teams, session.teamId]);
   const rosterIds = useMemo(() => roster.map((p) => p.id), [roster]);
   const names = useMemo(() => new Map(roster.map((p) => [p.id, p.nickname || p.name])), [roster]);
   const playerName = useCallback((id: string) => names.get(id) ?? '?', [names]);
@@ -244,7 +256,8 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
     onClose();
     return false;
   }, [view, onClose]);
-  useEscapeToClose(active, () => void requestClose());
+  // The share sheet answers Escape itself (it stays open while the files are made).
+  useEscapeToClose(active && view?.kind !== 'share', () => void requestClose());
   useModalHardwareBack(true, requestClose);
 
   // --- What is on now: the timer's block, else the clock's (the session is today).
@@ -341,6 +354,15 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
                   .join(' · ')}
               </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setView({ kind: 'share' })}
+              aria-label={t('training.share.open', 'Share')}
+              className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+              data-testid="card-share"
+            >
+              <HiOutlineShare className="h-6 w-6" aria-hidden="true" />
+            </button>
             {onEdit && (
               <button
                 type="button"
@@ -518,6 +540,17 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
 
       {view?.kind === 'drill' && (
         <DrillView t={t} title={view.title} item={view.item} gameType={gameType} onClose={() => setView(null)} />
+      )}
+      {view?.kind === 'share' && (
+        <PracticeShareSheet
+          session={session}
+          ageGroup={ageGroup}
+          gameType={gameType}
+          playerName={playerName}
+          coachName={coachName}
+          poolIds={here}
+          onClose={() => setView(null)}
+        />
       )}
       {view?.kind === 'attendance' && (
         <AttendanceSheet
