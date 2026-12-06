@@ -60,48 +60,87 @@ export interface StarterDrillDef {
 // goal on a half pitch). Player ids are numbered in the order given.
 // ---------------------------------------------------------------------------
 
+/** An arrow: from, to, and optionally its bend (-1..1) and order number. */
+type Arrow = [P, P] | [P, P, number] | [P, P, number, number];
+
 interface Parts {
   a?: P[];
   b?: P[];
   n?: P[];
+  /** Goalkeepers of team A / B. */
+  gkA?: P[];
+  gkB?: P[];
   cones?: P[];
   goals?: P[];
   balls?: P[];
-  pass?: [P, P][];
-  run?: [P, P][];
-  drib?: [P, P][];
+  /** Version 2 things (plan section 13 #17). */
+  markers?: P[];
+  pins?: P[];
+  /** [x, y, degrees]: a ladder lies along the pitch at 0. */
+  ladders?: [number, number, number][];
+  /** [x, y, degrees]: a hurdle lies across the pitch at 0. */
+  hurdles?: [number, number, number][];
+  coaches?: P[];
+  pass?: Arrow[];
+  run?: Arrow[];
+  drib?: Arrow[];
   zones?: [number, number, number, number][];
+  circles?: [number, number, number, number][];
+  texts?: [number, number, string][];
 }
 
 function diagram(area: DrillDiagramArea, parts: Parts): DrillDiagram {
   const players: DrillDiagramPlayer[] = [];
-  const add = (side: DrillDiagramPlayer['side']) => (point: P) =>
-    players.push({ id: `p${players.length + 1}`, x: point[0], y: point[1], side });
+  const add = (side: DrillDiagramPlayer['side'], gk = false) => (point: P) =>
+    players.push({ id: `p${players.length + 1}`, x: point[0], y: point[1], side, ...(gk ? { gk: true as const } : {}) });
   (parts.a ?? []).forEach(add('A'));
   (parts.b ?? []).forEach(add('B'));
   (parts.n ?? []).forEach(add('N'));
+  (parts.gkA ?? []).forEach(add('A', true));
+  (parts.gkB ?? []).forEach(add('B', true));
+  const at = (type: DrillDiagramObject['type']) => ([x, y]: P): DrillDiagramObject => ({ type, x, y });
+  const turned = (type: DrillDiagramObject['type']) => ([x, y, rot]: [number, number, number]): DrillDiagramObject =>
+    rot ? { type, x, y, rot } : { type, x, y };
   const objects: DrillDiagramObject[] = [
-    ...(parts.cones ?? []).map(([x, y]) => ({ type: 'cone' as const, x, y })),
-    ...(parts.goals ?? []).map(([x, y]) => ({ type: 'goal_small' as const, x, y })),
-    ...(parts.balls ?? []).map(([x, y]) => ({ type: 'ball' as const, x, y })),
+    ...(parts.cones ?? []).map(at('cone')),
+    ...(parts.goals ?? []).map(at('goal_small')),
+    ...(parts.balls ?? []).map(at('ball')),
+    ...(parts.markers ?? []).map(at('marker')),
+    ...(parts.pins ?? []).map(at('pin')),
+    ...(parts.ladders ?? []).map(turned('ladder')),
+    ...(parts.hurdles ?? []).map(turned('hurdle')),
+    ...(parts.coaches ?? []).map(at('coach')),
   ];
+  const arrow = (kind: DrillDiagramArrow['kind']) => ([from, to, bend, n]: Arrow): DrillDiagramArrow => ({
+    kind,
+    from,
+    to,
+    ...(bend ? { bend } : {}),
+    ...(n ? { n } : {}),
+  });
   const arrows: DrillDiagramArrow[] = [
-    ...(parts.pass ?? []).map(([from, to]) => ({ kind: 'pass' as const, from, to })),
-    ...(parts.run ?? []).map(([from, to]) => ({ kind: 'run' as const, from, to })),
-    ...(parts.drib ?? []).map(([from, to]) => ({ kind: 'drib' as const, from, to })),
+    ...(parts.pass ?? []).map(arrow('pass')),
+    ...(parts.run ?? []).map(arrow('run')),
+    ...(parts.drib ?? []).map(arrow('drib')),
   ];
   return {
-    v: 1,
+    v: 2,
     area,
     players,
     objects,
     arrows,
-    zones: (parts.zones ?? []).map(([x, y, w, h]) => ({ kind: 'rect' as const, x, y, w, h })),
+    zones: [
+      ...(parts.zones ?? []).map(([x, y, w, h]) => ({ kind: 'rect' as const, x, y, w, h })),
+      ...(parts.circles ?? []).map(([x, y, w, h]) => ({ kind: 'circle' as const, x, y, w, h })),
+    ],
+    texts: (parts.texts ?? []).map(([x, y, text]) => ({ x, y, text })),
   };
 }
 
 // ---------------------------------------------------------------------------
-// The drills (22). Age groups: 6-8, 9-11, 12-14 years.
+// The drills (25). Age groups: 6-8, 9-11, 12-14 years. The last three (warm-up
+// and ball routines with version 2 pictures, plan section 13 #11) wait for the
+// owner's review like the first 22 did.
 // ---------------------------------------------------------------------------
 
 export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
@@ -748,6 +787,99 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Two teams with an end zone at each end. A point is scored when a player controls a pass inside the opponents\' end zone (run in with the pass, do not wait there). No goalkeepers. Games of 4-5 minutes. Easier: one joker who plays for the team on the ball.',
       coachingPoints: ['Time the run: go when the passer looks up', 'Pass into the run, not to the feet', 'Width stretches the defence and opens gaps'],
+    },
+  },
+  {
+    id: 'starter_ball_routines_pairs',
+    category: 'warmup',
+    minutes: 10,
+    players: [4, 30],
+    ages: ['6-8', '9-11', '12-14'],
+    focus: ['warmup', 'passing'],
+    equipment: [[1, 'pallo / pari', 'ball per pair'], [12, 'tötsää', 'markers']],
+    diagram: diagram('grid', {
+      markers: [[12, 26], [12, 74], [34, 26], [34, 74], [56, 26], [56, 74]],
+      a: [[12, 20], [34, 20], [56, 20]],
+      b: [[12, 80], [34, 80], [56, 80]],
+      balls: [[14.5, 22], [36.5, 22], [58.5, 22]],
+      pass: [[[12, 23], [12, 77], 0, 1]],
+      run: [[[34, 23], [34, 70], 0.25, 2]],
+      drib: [[[56, 23], [56, 45], 0, 0]],
+      texts: [[23, 50, '8-10 m']],
+    }),
+    fi: {
+      name: 'Pallorutiinit pareittain',
+      description:
+        'Parit vastakkain noin 8-10 metrin päässä toisistaan, jokainen pari omalla kaistallaan. Yksi pallo paria kohden.\n\nRutiinit, noin minuutti kukin: sisäsyrjäsyöttö ja haltuunotto, haltuunotto toisella jalalla ja syöttö toisella, syöttö suoraan ensimmäisellä kosketuksella, syöttö ja juoksu pallon perään paikkaa vaihtaen, kuljetus kaistan puoliväliin ja syöttö sieltä.\n\nLopuksi pieni kilpailu: montako onnistunutta syöttöä pari saa 30 sekunnissa.',
+      coachingPoints: ['Tukijalka pallon viereen, nilkka lukkoon', 'Ensimmäinen kosketus pois jaloista seuraavaan suuntaan', 'Katse kaveriin ennen syöttöä'],
+    },
+    en: {
+      name: 'Ball routines in pairs',
+      description:
+        'Pairs face each other about 8-10 metres apart, each pair in its own lane. One ball per pair.\n\nRoutines, about a minute each: inside-foot pass and control, control with one foot and pass with the other, one-touch passing, pass and follow your pass to swap places, dribble to the middle of the lane and pass from there.\n\nFinish with a small contest: how many good passes can the pair make in 30 seconds.',
+      coachingPoints: ['Standing foot beside the ball, ankle locked', 'First touch out of your feet towards the next direction', 'Look at your partner before you pass'],
+    },
+  },
+  {
+    id: 'starter_dribbling_routines_area',
+    category: 'warmup',
+    minutes: 10,
+    players: [6, 30],
+    ages: ['6-8', '9-11', '12-14'],
+    focus: ['warmup', 'dribbling'],
+    equipment: [[1, 'pallo / pelaaja', 'ball per player'], [4, 'tötsää', 'markers']],
+    diagram: diagram('grid', {
+      zones: [[8, 10, 52, 80]],
+      markers: [[8, 10], [60, 10], [8, 90], [60, 90]],
+      a: [[18, 24], [42, 20], [52, 44], [24, 50], [38, 62], [16, 76], [50, 78]],
+      balls: [[20.5, 26], [44.5, 22], [54.5, 46], [26.5, 52], [40.5, 64], [18.5, 78], [52.5, 80]],
+      coaches: [[34, 38]],
+      drib: [[[20, 28], [32, 30], 0.3], [[54, 48], [50, 64], -0.3], [[18, 80], [14, 62], 0.3], [[40, 66], [28, 74], -0.25]],
+      texts: [[34, 96, '20 x 20 m']],
+    }),
+    fi: {
+      name: 'Kuljetusrutiinit alueella',
+      description:
+        'Jokaisella pallo ja kaikki samalla alueella, noin 20 x 20 metriä ryhmän koon mukaan. Kuljetetaan vapaasti ja vältetään törmäyksiä.\n\nValmentaja antaa uuden tehtävän noin 30 sekunnin välein: vain oikea jalka, vain vasen jalka, ulkosyrjä, pohjakäännös, pallo pysähtyy pohjalla merkistä, nopea suunnanmuutos ja kiihdytys.\n\nVaikeutus: valmentaja nostaa käden ja näyttää sormia, pelaajat huutavat määrän. Näin katse nousee pallosta.',
+      coachingPoints: ['Paljon pieniä kosketuksia, pallo lähellä', 'Katse ylös: missä on tilaa', 'Suunnanmuutoksen jälkeen vauhtia'],
+    },
+    en: {
+      name: 'Dribbling routines in an area',
+      description:
+        'Everyone has a ball and everyone is in the same area, about 20 x 20 metres depending on the group. Dribble freely and avoid bumping into others.\n\nThe coach gives a new task about every 30 seconds: right foot only, left foot only, outside of the foot, sole turn, stop the ball with the sole on the signal, quick change of direction and accelerate.\n\nHarder: the coach raises a hand and shows fingers, the players call out the number. This gets the eyes off the ball.',
+      coachingPoints: ['Many small touches, ball close', 'Eyes up: where is the space', 'Speed up after the change of direction'],
+    },
+  },
+  {
+    id: 'starter_agility_course',
+    category: 'warmup',
+    minutes: 10,
+    players: [4, 20],
+    ages: ['9-11', '12-14'],
+    focus: ['warmup', 'physical'],
+    equipment: [[1, 'tikapuut', 'ladder'], [4, 'aitaa', 'hurdles'], [6, 'keilaa', 'pins'], [1, 'pallo / pelaaja', 'ball per player']],
+    diagram: diagram('grid', {
+      a: [[14, 92], [14, 97]],
+      ladders: [[14, 62, 0]],
+      hurdles: [[34, 74, 0], [34, 62, 0], [34, 50, 0], [34, 38, 0]],
+      pins: [[54, 80], [54, 70], [54, 60], [54, 50], [54, 40], [54, 30]],
+      balls: [[56.5, 90]],
+      coaches: [[34, 12]],
+      run: [[[14, 88], [14, 40], 0, 1], [[18, 30], [34, 82], -0.35, 2]],
+      drib: [[[54, 88], [54, 24], 0, 3]],
+      pass: [[[54, 22], [37, 13], 0, 0]],
+    }),
+    fi: {
+      name: 'Ketteryysrata: tikapuut, aidat, pujottelu',
+      description:
+        'Rata kolmessa osassa. Pelaajat lähtevät jonosta noin viiden sekunnin välein, ja paluu hölkäten radan sivua.\n\n1. Tikapuut: yksi askel jokaiseen ruutuun, sitten kaksi, sitten sivuttain.\n2. Aidat: tasajalkahypyt tai polvennostot aitojen yli.\n3. Pujottelu: kuljetus keilojen välistä ja syöttö valmentajalle.\n\nVaihda liikettä joka kierroksella, ja lopuksi kilpa kahdessa rinnakkaisessa jonossa.',
+      coachingPoints: ['Nopeat ja kevyet askeleet, päkiöillä', 'Kädet mukana, ryhti ylhäällä', 'Pujottelussa pallo lähellä, molemmat jalat käyttöön'],
+    },
+    en: {
+      name: 'Agility course: ladder, hurdles, slalom',
+      description:
+        'A course in three parts. Players leave the line about every five seconds and jog back along the side of the course.\n\n1. Ladder: one step in every square, then two, then sideways.\n2. Hurdles: two-footed jumps or high knees over the hurdles.\n3. Slalom: dribble through the pins and pass to the coach.\n\nChange the movement every round, and finish with a race in two lines side by side.',
+      coachingPoints: ['Quick, light steps on the balls of the feet', 'Arms working, stand tall', 'In the slalom keep the ball close and use both feet'],
     },
   },
 ];

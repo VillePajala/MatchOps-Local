@@ -1,0 +1,237 @@
+'use client';
+
+import React from 'react';
+import type { DiagramColor, DrillDiagram, DrillObjectType } from './types';
+
+/**
+ * How the drill diagram's pieces look: colours and the shapes of the things
+ * on the field, drawn at (0, 0) for a disc radius `r` (pixels). Shared by the
+ * board (DrillDiagramBoard) and the editor's tool buttons and palette, so a
+ * button looks like what it puts down.
+ */
+
+export const TEAM_A = '#ffb224';
+export const TEAM_B = '#5aa9ff';
+export const NEUTRAL = '#ffffff';
+export const NAVY = '#0f172a';
+/** The goalkeeper's own colour (with the team colour round it). */
+export const GK_COLOR = '#e879f9';
+
+export const COLOR_HEX: Record<DiagramColor, string> = {
+  yellow: TEAM_A,
+  blue: TEAM_B,
+  red: '#f0506e',
+  green: '#3ccf7a',
+  orange: '#ff8f1a',
+  white: '#f8fafc',
+  black: '#1e293b',
+  purple: '#a78bfa',
+};
+
+/** Colours on which a label is written in white (the rest get navy). */
+const DARK_COLORS = new Set<string>([COLOR_HEX.black, COLOR_HEX.red, COLOR_HEX.purple]);
+export const labelInk = (fill: string): string => (DARK_COLORS.has(fill) ? '#ffffff' : NAVY);
+
+export const teamHex = (diagram: Pick<DrillDiagram, 'teams'>, side: 'A' | 'B' | 'N'): string => {
+  if (side === 'N') return NEUTRAL;
+  const picked = diagram.teams?.[side];
+  return picked ? COLOR_HEX[picked] : side === 'A' ? TEAM_A : TEAM_B;
+};
+
+/** A palette name as its colour; a version 1 free colour as it was written. */
+export const colorHex = (color: string | undefined, fallback: string): string =>
+  !color ? fallback : color in COLOR_HEX ? COLOR_HEX[color as DiagramColor] : color;
+
+export const OBJECT_DEFAULT_COLOR: Record<DrillObjectType, string> = {
+  cone: '#ff8f1a',
+  goal_small: '#ffffff',
+  ball: '#ffffff',
+  goal: '#ffffff',
+  marker: TEAM_A,
+  pin: '#f0506e',
+  cone_tall: '#ff8f1a',
+  mannequin: '#facc15',
+  pole: TEAM_A,
+  ladder: TEAM_A,
+  hurdle: '#ff8f1a',
+  ring: TEAM_B,
+  balls: '#ffffff',
+  coach: NAVY,
+};
+
+/** `#rrggbb` with an alpha (zones are see-through). */
+export function withAlpha(hex: string, alpha: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+interface ShapeProps {
+  type: DrillObjectType;
+  r: number;
+  color?: string;
+  still?: boolean;
+  /** The id of the goal net pattern (one per board). */
+  netId: string;
+}
+
+/** One thing on the field, unturned, centred on (0, 0). */
+export function ObjectShape({ type, r, color, still = false, netId }: ShapeProps) {
+  const fill = colorHex(color, OBJECT_DEFAULT_COLOR[type]);
+  const edge = still ? 0.8 : 1.5;
+  switch (type) {
+    case 'cone': {
+      const s = r * 0.62;
+      return <path d={`M0 ${-s} L${s * 0.9} ${s * 0.65} L${-s * 0.9} ${s * 0.65} Z`} fill={fill} stroke="#fff" strokeWidth={edge} strokeLinejoin="round" />;
+    }
+    case 'cone_tall': {
+      const s = r * 0.78;
+      return (
+        <g>
+          <path d={`M0 ${-s * 1.15} L${s * 0.55} ${s * 0.75} L${-s * 0.55} ${s * 0.75} Z`} fill={fill} stroke="#fff" strokeWidth={edge} strokeLinejoin="round" />
+          <path d={`M${-s * 0.3} ${-s * 0.05} L${s * 0.3} ${-s * 0.05}`} stroke="#fff" strokeWidth={Math.max(1, s * 0.14)} strokeLinecap="round" />
+        </g>
+      );
+    }
+    case 'marker':
+      return (
+        <g>
+          <circle r={r * 0.52} fill={fill} stroke="rgba(15,23,42,0.45)" strokeWidth={edge} />
+          <circle r={r * 0.2} fill="rgba(15,23,42,0.28)" />
+        </g>
+      );
+    case 'pin':
+      return (
+        <g>
+          <ellipse cy={r * 0.18} rx={r * 0.3} ry={r * 0.46} fill="#fff" stroke={NAVY} strokeOpacity={0.5} strokeWidth={edge} />
+          <circle cy={-r * 0.42} r={r * 0.2} fill="#fff" stroke={NAVY} strokeOpacity={0.5} strokeWidth={edge} />
+          <rect x={-r * 0.28} y={-r * 0.12} width={r * 0.56} height={r * 0.14} fill={fill} />
+        </g>
+      );
+    case 'goal_small': {
+      const w = r * 2.4;
+      const h = r * 0.9;
+      return <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={2} fill={`url(#${netId})`} stroke="#fff" strokeWidth={still ? 1 : 2.5} />;
+    }
+    case 'goal': {
+      const w = r * 4.6;
+      const h = r * 1.15;
+      return (
+        <g>
+          <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={2} fill={`url(#${netId})`} stroke="#fff" strokeWidth={still ? 1.2 : 3} />
+          <path d={`M${-w / 2} ${h / 2} L${w / 2} ${h / 2}`} stroke="#fff" strokeWidth={still ? 2 : 4.5} strokeLinecap="round" />
+        </g>
+      );
+    }
+    case 'ball': {
+      const br = still ? Math.max(2.2, r * 0.42) : Math.max(5.5, r * 0.4);
+      return (
+        <g>
+          <circle r={br} cy={1.5} fill="rgba(0,0,0,0.35)" />
+          <circle r={br} fill="#fff" stroke={NAVY} strokeWidth={Math.max(1.2, br * 0.28)} />
+        </g>
+      );
+    }
+    case 'balls': {
+      const br = still ? Math.max(2, r * 0.32) : Math.max(4.5, r * 0.32);
+      const spots: [number, number][] = [
+        [-br * 1.05, br * 0.6],
+        [br * 1.05, br * 0.6],
+        [0, -br * 1.1],
+      ];
+      return (
+        <g>
+          {spots.map(([x, y], i) => (
+            <circle key={i} cx={x} cy={y} r={br} fill="#fff" stroke={NAVY} strokeWidth={Math.max(1, br * 0.28)} />
+          ))}
+        </g>
+      );
+    }
+    case 'mannequin':
+      // From above: the shoulders across, the head, and a nose showing which way it faces.
+      return (
+        <g>
+          <ellipse rx={r * 0.95} ry={r * 0.34} fill={fill} stroke={NAVY} strokeOpacity={0.55} strokeWidth={edge} />
+          <circle r={r * 0.27} fill={fill} stroke={NAVY} strokeOpacity={0.7} strokeWidth={edge} />
+          <path d={`M${-r * 0.12} ${-r * 0.3} L0 ${-r * 0.5} L${r * 0.12} ${-r * 0.3} Z`} fill={NAVY} />
+        </g>
+      );
+    case 'pole':
+      return (
+        <g>
+          <circle r={r * 0.3} cy={r * 0.08} fill="rgba(0,0,0,0.35)" />
+          <circle r={r * 0.26} fill={fill} stroke="#fff" strokeWidth={edge} />
+        </g>
+      );
+    case 'ladder': {
+      const w = r * 1.1;
+      const h = r * 5.2;
+      const rungs = 7;
+      return (
+        <g>
+          <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={2} fill="rgba(15,23,42,0.18)" stroke={fill} strokeWidth={still ? 1 : 2.2} />
+          {Array.from({ length: rungs }, (_, i) => {
+            const y = -h / 2 + (h / (rungs + 1)) * (i + 1);
+            return <path key={i} d={`M${-w / 2} ${y} L${w / 2} ${y}`} stroke={fill} strokeWidth={still ? 0.8 : 1.8} />;
+          })}
+        </g>
+      );
+    }
+    case 'hurdle': {
+      const w = r * 2.3;
+      const t = Math.max(2, r * 0.26);
+      return (
+        <g>
+          <rect x={-w / 2} y={-t / 2} width={w} height={t} rx={t / 2} fill={fill} stroke={NAVY} strokeOpacity={0.5} strokeWidth={still ? 0.6 : 1} />
+          <rect x={-w / 2 - t * 0.2} y={-r * 0.38} width={t * 0.9} height={r * 0.76} rx={t * 0.3} fill={fill} />
+          <rect x={w / 2 - t * 0.7} y={-r * 0.38} width={t * 0.9} height={r * 0.76} rx={t * 0.3} fill={fill} />
+        </g>
+      );
+    }
+    case 'ring':
+      return <circle r={r * 0.72} fill="none" stroke={fill} strokeWidth={Math.max(2, r * 0.2)} />;
+    case 'coach':
+      return (
+        <g>
+          <circle r={r * 0.92} fill={NAVY} stroke="#fff" strokeWidth={still ? 1 : 2} />
+          <circle cy={-r * 0.24} r={r * 0.24} fill="#fff" />
+          <path d={`M${-r * 0.46} ${r * 0.5} Q0 ${-r * 0.12} ${r * 0.46} ${r * 0.5} Z`} fill="#fff" />
+        </g>
+      );
+  }
+}
+
+/** A player disc as the board draws it (also the tool buttons' icon). */
+export function PlayerShape({ r, fill, gk, still = false }: { r: number; fill: string; gk?: boolean; still?: boolean }) {
+  return gk ? (
+    <circle r={r} fill={GK_COLOR} stroke={fill} strokeWidth={Math.max(still ? 1.2 : 2.5, r * 0.24)} />
+  ) : (
+    <circle r={r} fill={fill} stroke={NAVY} strokeOpacity={0.55} strokeWidth={still ? 0.8 : 1.5} />
+  );
+}
+
+/** The goal net pattern a board's goals fill with. */
+export function NetPattern({ id }: { id: string }) {
+  return (
+    <pattern id={id} width={4} height={4} patternUnits="userSpaceOnUse">
+      <rect width={4} height={4} fill="rgba(255,255,255,0.18)" />
+      <path d="M0 0 L4 4 M4 0 L0 4" stroke="rgba(255,255,255,0.55)" strokeWidth={0.6} />
+    </pattern>
+  );
+}
+
+/** A small picture of a thing for a button (28 x 28). */
+export function ObjectIcon({ type, color, id }: { type: DrillObjectType; color?: string; id: string }) {
+  const r = type === 'goal' || type === 'ladder' ? 5.4 : type === 'goal_small' || type === 'hurdle' ? 9 : 12;
+  return (
+    <svg width={28} height={28} viewBox="-14 -14 28 28" aria-hidden="true">
+      <defs>
+        <NetPattern id={id} />
+      </defs>
+      <g transform={type === 'ladder' ? 'rotate(90)' : undefined}>
+        <ObjectShape type={type} r={r} color={color} netId={id} />
+      </g>
+    </svg>
+  );
+}

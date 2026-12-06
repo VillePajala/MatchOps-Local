@@ -1,56 +1,91 @@
 /**
- * Drill diagram editing as pure functions (no React): what the select-and-place
- * editor (DrillDiagramEditor) does to a `DrillDiagram`, so it can be tested on
- * its own and reused by the session editor later.
+ * Drill diagram editing as pure functions (no React): what the diagram editor
+ * (DrillDiagramEditor) does to a `DrillDiagram`, so it can be tested on its
+ * own. Plan: training-planner-plan.md, sections 4.1, 5 and 13 #17.
  *
  * Coordinates are the Pelikirja convention (src/playbook/types.ts): x 0..68
  * across the drawn area, y 0..100 along it, whatever the area (full pitch,
- * half, grid). Plan: training-planner-plan.md, sections 4.1 and 5.
+ * half, grid). Lengths and angles are worked out in "even" units (y scaled
+ * by `evenK(area)`) so a rotation or a curve looks the same as on screen.
  *
- * Interaction (never drag): pick a tool, tap the board.
- * - A placing tool (player A / B, cone, small goal, ball) puts one item where
- *   the board is tapped and stays active, so six players are six taps.
- * - An arrow tool takes two taps: the start, then the end. A tap on a player
- *   snaps that end onto the player.
+ * Interaction (owner 2026-12-06: dragging is an exception to the app's
+ * select-and-place, which stays as an option):
+ * - A placing tool (players, things, text, zones) puts one item where the
+ *   board is tapped and stays on, so six players are six taps. A zone tool
+ *   also draws its box by dragging.
+ * - An arrow tool: drag from the start to the end, or tap the start, then the
+ *   end. An end on a player snaps onto the player.
+ * - With any tool, pressing an item and moving the finger drags it (and the
+ *   rest of the selection with it). Handles on a selected item rotate it,
+ *   bend an arrow, move an arrow's ends or resize a zone.
  * - The select tool: tap an item to select it, then tap where it goes, or
- *   delete it. Tapping the same item again lets go of it.
+ *   use the actions (delete, duplicate, rotate ...). Dragging on empty grass
+ *   selects everything inside the box; "select several" adds with taps.
+ * Every change is one undo step (a drag is one step, not one per frame).
  */
 
 import { PITCH_LENGTH, PITCH_WIDTH } from '@/playbook/types';
 import {
   DRILL_DIAGRAM_VERSION,
+  DRILL_OBJECT_TYPES,
   TRAINING_LIMITS,
+  type DiagramColor,
   type DrillDiagram,
   type DrillDiagramArea,
   type DrillDiagramArrow,
   type DrillDiagramObject,
   type DrillDiagramPlayer,
+  type DrillDiagramText,
+  type DrillDiagramZone,
+  type DrillObjectType,
+  type ZoneShade,
 } from './types';
 
 export type DiagramPoint = [number, number];
 
-export const DIAGRAM_TOOLS = [
-  'select',
-  'playerA',
-  'playerB',
-  'cone',
-  'goal_small',
-  'ball',
-  'pass',
-  'run',
-  'drib',
-] as const;
-export type DiagramTool = (typeof DIAGRAM_TOOLS)[number];
+// ---------------------------------------------------------------------------
+// Tools
+// ---------------------------------------------------------------------------
 
+export const PLAYER_TOOLS = ['playerA', 'playerB', 'playerN', 'gkA', 'gkB'] as const;
+export type PlayerTool = (typeof PLAYER_TOOLS)[number];
+export const ARROW_TOOLS = ['pass', 'run', 'drib'] as const;
 export type ArrowTool = DrillDiagramArrow['kind'];
-export const isArrowTool = (tool: DiagramTool): tool is ArrowTool =>
-  tool === 'pass' || tool === 'run' || tool === 'drib';
+export const ZONE_TOOLS = ['zone_rect', 'zone_circle', 'zone_line'] as const;
+export type ZoneTool = (typeof ZONE_TOOLS)[number];
 
-/** A placed item, by list and index (indexes change on delete: drop a ref after any change). */
-export type DiagramItemRef =
-  | { list: 'players'; index: number }
-  | { list: 'objects'; index: number }
-  | { list: 'arrows'; index: number };
+export type DiagramTool = 'select' | PlayerTool | DrillObjectType | ArrowTool | ZoneTool | 'text';
+
+export const DIAGRAM_TOOLS: readonly DiagramTool[] = [
+  'select',
+  ...PLAYER_TOOLS,
+  ...DRILL_OBJECT_TYPES,
+  ...ARROW_TOOLS,
+  ...ZONE_TOOLS,
+  'text',
+];
+
+export const isArrowTool = (tool: DiagramTool): tool is ArrowTool => (ARROW_TOOLS as readonly string[]).includes(tool);
+export const isZoneTool = (tool: DiagramTool): tool is ZoneTool => (ZONE_TOOLS as readonly string[]).includes(tool);
+export const isPlayerTool = (tool: DiagramTool): tool is PlayerTool => (PLAYER_TOOLS as readonly string[]).includes(tool);
+export const isObjectTool = (tool: DiagramTool): tool is DrillObjectType =>
+  (DRILL_OBJECT_TYPES as readonly string[]).includes(tool);
+
+/** Things that point somewhere and can be turned (owner: goals, mannequins, ladders, hurdles). */
+export const ROTATABLE_OBJECTS: readonly DrillObjectType[] = ['goal', 'goal_small', 'mannequin', 'ladder', 'hurdle'];
+/** Things whose colour the coach picks (a marker comes in many colours). */
+export const COLOURED_OBJECTS: readonly DrillObjectType[] = ['marker', 'cone', 'cone_tall', 'pin', 'pole', 'mannequin', 'ring', 'hurdle'];
+
+// ---------------------------------------------------------------------------
+// Items and geometry
+// ---------------------------------------------------------------------------
+
+export type DiagramList = 'players' | 'objects' | 'arrows' | 'zones' | 'texts';
+/** A placed item, by list and index (indexes change on delete: drop a ref after any removal). */
+export interface DiagramItemRef {
+  list: DiagramList;
+  index: number;
+}
 
 export const emptyDiagram = (area: DrillDiagramArea = 'half'): DrillDiagram => ({
   v: DRILL_DIAGRAM_VERSION,
@@ -59,10 +94,12 @@ export const emptyDiagram = (area: DrillDiagramArea = 'half'): DrillDiagram => (
   objects: [],
   arrows: [],
   zones: [],
+  texts: [],
 });
 
 export const isDiagramEmpty = (d: DrillDiagram | null | undefined): boolean =>
-  !d || (d.players.length === 0 && d.objects.length === 0 && d.arrows.length === 0 && d.zones.length === 0);
+  !d ||
+  (d.players.length === 0 && d.objects.length === 0 && d.arrows.length === 0 && d.zones.length === 0 && (d.texts ?? []).length === 0);
 
 /** Width : height of the drawn area, so discs stay round and a half pitch is wider than long. */
 export function diagramAspect(area: DrillDiagramArea): number {
@@ -77,6 +114,9 @@ export function diagramAspect(area: DrillDiagramArea): number {
   }
 }
 
+/** One y unit in x units on screen (full 1, half 0.5, grid 0.68): turns diagram units into even ones. */
+export const evenK = (area: DrillDiagramArea): number => PITCH_WIDTH / (diagramAspect(area) * PITCH_LENGTH);
+
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
 /** A point clamped onto the board and rounded to 0.1 (keeps stored JSON small). */
@@ -90,6 +130,100 @@ export function toDiagramPoint(px: number, py: number, width: number, height: nu
   return clampPoint([(px / width) * PITCH_WIDTH, (py / height) * PITCH_LENGTH]);
 }
 
+/** The light grid's step: 4 units across, the same distance on screen along. */
+export const GRID_STEP_X = 4;
+export const gridStepY = (area: DrillDiagramArea): number => GRID_STEP_X / evenK(area);
+
+/** A point on the nearest grid crossing. */
+export function snapToGrid([x, y]: DiagramPoint, area: DrillDiagramArea): DiagramPoint {
+  const sy = gridStepY(area);
+  return clampPoint([Math.round(x / GRID_STEP_X) * GRID_STEP_X, Math.round(y / sy) * sy]);
+}
+
+const normDeg = (deg: number): number => ((Math.round(deg) % 360) + 360) % 360;
+const withRot = <T extends { rot?: number }>(item: T, deg: number): T => {
+  const { rot: _old, ...rest } = item;
+  const rot = normDeg(deg);
+  return (rot === 0 ? rest : { ...rest, rot }) as T;
+};
+
+/** The centre of a zone box, or the middle of a line. */
+export function zoneCentre(z: DrillDiagramZone): DiagramPoint {
+  return z.kind === 'line' ? [(z.x + z.x2) / 2, (z.y + z.y2) / 2] : [z.x + z.w / 2, z.y + z.h / 2];
+}
+
+/** Where an item "is": what a tap-to-move puts on the tapped spot. An arrow moves by its start. */
+export function itemAnchor(d: DrillDiagram, ref: DiagramItemRef): DiagramPoint {
+  switch (ref.list) {
+    case 'players': {
+      const p = d.players[ref.index];
+      return [p.x, p.y];
+    }
+    case 'objects': {
+      const o = d.objects[ref.index];
+      return [o.x, o.y];
+    }
+    case 'texts': {
+      const t = d.texts[ref.index];
+      return [t.x, t.y];
+    }
+    case 'arrows':
+      return d.arrows[ref.index].from;
+    case 'zones':
+      return zoneCentre(d.zones[ref.index]);
+  }
+}
+
+/** The points an item covers (for keeping a moved group on the board and for the lasso). */
+function itemPoints(d: DrillDiagram, ref: DiagramItemRef): DiagramPoint[] {
+  switch (ref.list) {
+    case 'arrows': {
+      const a = d.arrows[ref.index];
+      return [a.from, a.to];
+    }
+    case 'zones': {
+      const z = d.zones[ref.index];
+      return z.kind === 'line'
+        ? [
+            [z.x, z.y],
+            [z.x2, z.y2],
+          ]
+        : [
+            [z.x, z.y],
+            [z.x + z.w, z.y + z.h],
+          ];
+    }
+    default:
+      return [itemAnchor(d, ref)];
+  }
+}
+
+/** Refs that point at an existing item, without duplicates. */
+export function validRefs(d: DrillDiagram, refs: readonly DiagramItemRef[]): DiagramItemRef[] {
+  const seen = new Set<string>();
+  return refs.filter((r) => {
+    const key = `${r.list}:${r.index}`;
+    if (seen.has(key) || r.index < 0 || r.index >= (d[r.list] ?? []).length) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export const sameRef = (a: DiagramItemRef | null | undefined, b: DiagramItemRef | null | undefined): boolean =>
+  !!a && !!b && a.list === b.list && a.index === b.index;
+export const hasRef = (refs: readonly DiagramItemRef[], ref: DiagramItemRef): boolean => refs.some((r) => sameRef(r, ref));
+
+export const isRotatable = (d: DrillDiagram, ref: DiagramItemRef): boolean => {
+  if (ref.list === 'texts') return true;
+  if (ref.list === 'objects') return ROTATABLE_OBJECTS.includes(d.objects[ref.index]?.type);
+  if (ref.list === 'zones') return d.zones[ref.index]?.kind !== 'line';
+  return false;
+};
+
+// ---------------------------------------------------------------------------
+// Placing
+// ---------------------------------------------------------------------------
+
 function nextPlayerId(players: DrillDiagramPlayer[]): string {
   let n = players.length + 1;
   const taken = new Set(players.map((p) => p.id));
@@ -98,67 +232,370 @@ function nextPlayerId(players: DrillDiagramPlayer[]): string {
 }
 
 export type PlaceResult =
-  | { ok: true; diagram: DrillDiagram }
+  | { ok: true; diagram: DrillDiagram; ref: DiagramItemRef }
   | { ok: false; reason: 'full' };
 
-/** Puts one item of a placing tool at the point. Lists are capped (TRAINING_LIMITS.DIAGRAM_ITEMS_MAX). */
-export function placeItem(diagram: DrillDiagram, tool: Exclude<DiagramTool, 'select' | ArrowTool>, at: DiagramPoint): PlaceResult {
-  const [x, y] = clampPoint(at);
-  const cap = TRAINING_LIMITS.DIAGRAM_ITEMS_MAX;
-  if (tool === 'playerA' || tool === 'playerB') {
-    if (diagram.players.length >= cap) return { ok: false, reason: 'full' };
-    const player: DrillDiagramPlayer = { id: nextPlayerId(diagram.players), x, y, side: tool === 'playerA' ? 'A' : 'B' };
-    return { ok: true, diagram: { ...diagram, players: [...diagram.players, player] } };
+const CAP = TRAINING_LIMITS.DIAGRAM_ITEMS_MAX;
+
+/** The zone a zone tool puts down with one tap: a box about a third of the board wide, or a line. */
+function defaultZone(tool: ZoneTool, [x, y]: DiagramPoint, area: DrillDiagramArea): DrillDiagramZone {
+  const w = 20;
+  const h = round1(20 / evenK(area));
+  if (tool === 'zone_line') {
+    return { kind: 'line', x: round1(Math.max(0, x - w / 2)), y, x2: round1(Math.min(PITCH_WIDTH, x + w / 2)), y2: y };
   }
-  if (diagram.objects.length >= cap) return { ok: false, reason: 'full' };
-  const object: DrillDiagramObject = { type: tool, x, y };
-  return { ok: true, diagram: { ...diagram, objects: [...diagram.objects, object] } };
+  const left = round1(Math.min(PITCH_WIDTH - w, Math.max(0, x - w / 2)));
+  const top = round1(Math.min(PITCH_LENGTH - h, Math.max(0, y - h / 2)));
+  return { kind: tool === 'zone_rect' ? 'rect' : 'circle', x: left, y: top, w, h };
+}
+
+export interface PlaceOptions {
+  /** The colour for a coloured thing (the last one picked). */
+  color?: DiagramColor;
+  /** A new text's words. */
+  text?: string;
+}
+
+/** The words a new text starts with (the coach types over them). */
+export const NEW_TEXT = 'Teksti';
+
+/** Puts one item of a placing tool at the point. Lists are capped (TRAINING_LIMITS.DIAGRAM_ITEMS_MAX). */
+export function placeItem(
+  diagram: DrillDiagram,
+  tool: Exclude<DiagramTool, 'select' | ArrowTool>,
+  at: DiagramPoint,
+  opts: PlaceOptions = {},
+): PlaceResult {
+  const [x, y] = clampPoint(at);
+  if (isPlayerTool(tool)) {
+    if (diagram.players.length >= CAP) return { ok: false, reason: 'full' };
+    const side = tool === 'playerA' || tool === 'gkA' ? 'A' : tool === 'playerB' || tool === 'gkB' ? 'B' : 'N';
+    const player: DrillDiagramPlayer = { id: nextPlayerId(diagram.players), x, y, side, ...(tool.startsWith('gk') ? { gk: true as const } : {}) };
+    return { ok: true, diagram: { ...diagram, players: [...diagram.players, player] }, ref: { list: 'players', index: diagram.players.length } };
+  }
+  if (tool === 'text') {
+    if (diagram.texts.length >= CAP) return { ok: false, reason: 'full' };
+    const text: DrillDiagramText = { x, y, text: (opts.text ?? '').trim().slice(0, TRAINING_LIMITS.DIAGRAM_TEXT_MAX) || NEW_TEXT };
+    return { ok: true, diagram: { ...diagram, texts: [...diagram.texts, text] }, ref: { list: 'texts', index: diagram.texts.length } };
+  }
+  if (isZoneTool(tool)) {
+    if (diagram.zones.length >= CAP) return { ok: false, reason: 'full' };
+    const zone = defaultZone(tool, [x, y], diagram.area);
+    return { ok: true, diagram: { ...diagram, zones: [...diagram.zones, zone] }, ref: { list: 'zones', index: diagram.zones.length } };
+  }
+  if (diagram.objects.length >= CAP) return { ok: false, reason: 'full' };
+  const object: DrillDiagramObject = { type: tool, x, y, ...(opts.color && COLOURED_OBJECTS.includes(tool) ? { color: opts.color } : {}) };
+  return { ok: true, diagram: { ...diagram, objects: [...diagram.objects, object] }, ref: { list: 'objects', index: diagram.objects.length } };
 }
 
 export function addArrow(diagram: DrillDiagram, kind: ArrowTool, from: DiagramPoint, to: DiagramPoint): PlaceResult {
-  if (diagram.arrows.length >= TRAINING_LIMITS.DIAGRAM_ITEMS_MAX) return { ok: false, reason: 'full' };
+  if (diagram.arrows.length >= CAP) return { ok: false, reason: 'full' };
   const arrow: DrillDiagramArrow = { kind, from: clampPoint(from), to: clampPoint(to) };
-  return { ok: true, diagram: { ...diagram, arrows: [...diagram.arrows, arrow] } };
+  return { ok: true, diagram: { ...diagram, arrows: [...diagram.arrows, arrow] }, ref: { list: 'arrows', index: diagram.arrows.length } };
 }
 
-export function removeItem(diagram: DrillDiagram, ref: DiagramItemRef): DrillDiagram {
-  switch (ref.list) {
-    case 'players':
-      return { ...diagram, players: diagram.players.filter((_, i) => i !== ref.index) };
-    case 'objects':
-      return { ...diagram, objects: diagram.objects.filter((_, i) => i !== ref.index) };
-    case 'arrows':
-      return { ...diagram, arrows: diagram.arrows.filter((_, i) => i !== ref.index) };
+/** A zone drawn by dragging from one corner to the other (a line: from one end to the other). */
+export function addZone(diagram: DrillDiagram, tool: ZoneTool, a: DiagramPoint, b: DiagramPoint): PlaceResult {
+  if (diagram.zones.length >= CAP) return { ok: false, reason: 'full' };
+  const [x1, y1] = clampPoint(a);
+  const [x2, y2] = clampPoint(b);
+  let zone: DrillDiagramZone;
+  if (tool === 'zone_line') {
+    if (x1 === x2 && y1 === y2) return placeItem(diagram, tool, a);
+    zone = { kind: 'line', x: x1, y: y1, x2, y2 };
+  } else {
+    const w = round1(Math.max(2, Math.abs(x2 - x1)));
+    const h = round1(Math.max(2, Math.abs(y2 - y1)));
+    zone = { kind: tool === 'zone_rect' ? 'rect' : 'circle', x: Math.min(x1, x2), y: Math.min(y1, y2), w, h };
   }
+  return { ok: true, diagram: { ...diagram, zones: [...diagram.zones, zone] }, ref: { list: 'zones', index: diagram.zones.length } };
 }
 
-/** Moves an item to the point. An arrow keeps its length and direction: its start goes to the point. */
-export function moveItem(diagram: DrillDiagram, ref: DiagramItemRef, to: DiagramPoint): DrillDiagram {
+// ---------------------------------------------------------------------------
+// Editing items
+// ---------------------------------------------------------------------------
+
+export function removeItems(diagram: DrillDiagram, refs: readonly DiagramItemRef[]): DrillDiagram {
+  const keep = <T>(items: T[], list: DiagramList): T[] => {
+    const gone = new Set(refs.filter((r) => r.list === list).map((r) => r.index));
+    return gone.size ? items.filter((_, i) => !gone.has(i)) : items;
+  };
+  return {
+    ...diagram,
+    players: keep(diagram.players, 'players'),
+    objects: keep(diagram.objects, 'objects'),
+    arrows: keep(diagram.arrows, 'arrows'),
+    zones: keep(diagram.zones, 'zones'),
+    texts: keep(diagram.texts, 'texts'),
+  };
+}
+
+export const removeItem = (diagram: DrillDiagram, ref: DiagramItemRef): DrillDiagram => removeItems(diagram, [ref]);
+
+const shift = ([x, y]: DiagramPoint, dx: number, dy: number): DiagramPoint => [round1(x + dx), round1(y + dy)];
+
+/** Moves the items by (dx, dy) as they are, no edge check. */
+function shiftItems(d: DrillDiagram, refs: readonly DiagramItemRef[], dx: number, dy: number): DrillDiagram {
+  const pick = (list: DiagramList) => new Set(refs.filter((r) => r.list === list).map((r) => r.index));
+  const P = pick('players');
+  const O = pick('objects');
+  const A = pick('arrows');
+  const Z = pick('zones');
+  const T = pick('texts');
+  const mv = <I extends { x: number; y: number }>(item: I): I => ({ ...item, x: round1(item.x + dx), y: round1(item.y + dy) });
+  return {
+    ...d,
+    players: P.size ? d.players.map((p, i) => (P.has(i) ? mv(p) : p)) : d.players,
+    objects: O.size ? d.objects.map((o, i) => (O.has(i) ? mv(o) : o)) : d.objects,
+    texts: T.size ? d.texts.map((t, i) => (T.has(i) ? mv(t) : t)) : d.texts,
+    arrows: A.size ? d.arrows.map((a, i) => (A.has(i) ? { ...a, from: shift(a.from, dx, dy), to: shift(a.to, dx, dy) } : a)) : d.arrows,
+    zones: Z.size
+      ? d.zones.map((z, i) => {
+          if (!Z.has(i)) return z;
+          return z.kind === 'line' ? { ...mv(z), x2: round1(z.x2 + dx), y2: round1(z.y2 + dy) } : mv(z);
+        })
+      : d.zones,
+  };
+}
+
+function bounds(d: DrillDiagram, refs: readonly DiagramItemRef[]) {
+  const pts = refs.flatMap((r) => itemPoints(d, r));
+  return {
+    minX: Math.min(...pts.map((p) => p[0])),
+    maxX: Math.max(...pts.map((p) => p[0])),
+    minY: Math.min(...pts.map((p) => p[1])),
+    maxY: Math.max(...pts.map((p) => p[1])),
+  };
+}
+
+/**
+ * Moves items by (dx, dy), together: the step is cut so every one of them
+ * stays on the board (a group pushed against the edge keeps its shape).
+ */
+export function translateItems(diagram: DrillDiagram, refs: readonly DiagramItemRef[], dx: number, dy: number): DrillDiagram {
+  const valid = validRefs(diagram, refs);
+  if (valid.length === 0 || (dx === 0 && dy === 0)) return diagram;
+  const b = bounds(diagram, valid);
+  const ddx = Math.min(PITCH_WIDTH - b.maxX, Math.max(-b.minX, dx));
+  const ddy = Math.min(PITCH_LENGTH - b.maxY, Math.max(-b.minY, dy));
+  if (ddx === 0 && ddy === 0) return diagram;
+  return shiftItems(diagram, valid, ddx, ddy);
+}
+
+/** The middle of a group of items (a single item: its anchor). */
+export function groupAnchor(diagram: DrillDiagram, refs: readonly DiagramItemRef[]): DiagramPoint | null {
+  const valid = validRefs(diagram, refs);
+  if (valid.length === 0) return null;
+  if (valid.length === 1) return itemAnchor(diagram, valid[0]);
+  const b = bounds(diagram, valid);
+  return [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2];
+}
+
+/** Moves items so their anchor lands on the point (select-and-tap). An arrow keeps its length and direction. */
+export function moveItemsTo(diagram: DrillDiagram, refs: readonly DiagramItemRef[], to: DiagramPoint): DrillDiagram {
+  const anchor = groupAnchor(diagram, refs);
+  if (!anchor) return diagram;
   const [x, y] = clampPoint(to);
-  switch (ref.list) {
-    case 'players':
-      return { ...diagram, players: diagram.players.map((p, i) => (i === ref.index ? { ...p, x, y } : p)) };
-    case 'objects':
-      return { ...diagram, objects: diagram.objects.map((o, i) => (i === ref.index ? { ...o, x, y } : o)) };
-    case 'arrows':
-      return {
-        ...diagram,
-        arrows: diagram.arrows.map((a, i) => {
-          if (i !== ref.index) return a;
-          const dx = a.to[0] - a.from[0];
-          const dy = a.to[1] - a.from[1];
-          return { ...a, from: [x, y], to: clampPoint([x + dx, y + dy]) };
-        }),
-      };
-  }
+  return translateItems(diagram, refs, x - anchor[0], y - anchor[1]);
 }
 
-/** Everything placed removed; the area stays. */
-export const clearDiagram = (diagram: DrillDiagram): DrillDiagram => emptyDiagram(diagram.area);
+export const moveItem = (diagram: DrillDiagram, ref: DiagramItemRef, to: DiagramPoint): DrillDiagram => moveItemsTo(diagram, [ref], to);
 
-export const setDiagramArea = (diagram: DrillDiagram, area: DrillDiagramArea): DrillDiagram => ({ ...diagram, area });
+export function rotationOf(d: DrillDiagram, ref: DiagramItemRef): number {
+  if (ref.list === 'objects') return d.objects[ref.index]?.rot ?? 0;
+  if (ref.list === 'texts') return d.texts[ref.index]?.rot ?? 0;
+  if (ref.list === 'zones') {
+    const z = d.zones[ref.index];
+    return z && z.kind !== 'line' ? z.rot ?? 0 : 0;
+  }
+  return 0;
+}
 
-/** Distance from p to the segment a-b, all in pixels. */
+export function setRotation(d: DrillDiagram, ref: DiagramItemRef, deg: number): DrillDiagram {
+  if (!isRotatable(d, ref)) return d;
+  if (ref.list === 'objects') return { ...d, objects: d.objects.map((o, i) => (i === ref.index ? withRot(o, deg) : o)) };
+  if (ref.list === 'texts') return { ...d, texts: d.texts.map((t, i) => (i === ref.index ? withRot(t, deg) : t)) };
+  return { ...d, zones: d.zones.map((z, i) => (i === ref.index && z.kind !== 'line' ? withRot(z, deg) : z)) };
+}
+
+/** Turns the rotatable ones among the items by `deg` degrees (clockwise). */
+export function rotateItems(diagram: DrillDiagram, refs: readonly DiagramItemRef[], deg: number): DrillDiagram {
+  const valid = validRefs(diagram, refs).filter((r) => isRotatable(diagram, r));
+  return valid.reduce((d, r) => setRotation(d, r, rotationOf(d, r) + deg), diagram);
+}
+
+/** The angle (degrees clockwise from "up") from the centre to the point, on screen; to `stepDeg`. */
+export function angleTo(centre: DiagramPoint, at: DiagramPoint, area: DrillDiagramArea, stepDeg = 15): number {
+  const k = evenK(area);
+  const dx = at[0] - centre[0];
+  const dy = (at[1] - centre[1]) * k;
+  if (dx === 0 && dy === 0) return 0;
+  const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
+  return normDeg(Math.round(deg / stepDeg) * stepDeg);
+}
+
+/** The bend that puts the middle of the arrow's curve at the point (0 near the straight line). */
+export function bendFor(arrow: Pick<DrillDiagramArrow, 'from' | 'to'>, at: DiagramPoint, area: DrillDiagramArea): number {
+  const k = evenK(area);
+  const dx = arrow.to[0] - arrow.from[0];
+  const dy = (arrow.to[1] - arrow.from[1]) * k;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return 0;
+  const mx = (arrow.from[0] + arrow.to[0]) / 2;
+  const my = ((arrow.from[1] + arrow.to[1]) / 2) * k;
+  // Pelikirja bendControl: c = mid + bend * (-dy, dx); the curve's middle sits halfway to c.
+  const off = (at[0] - mx) * -dy + (at[1] * k - my) * dx;
+  const bend = Math.max(-1, Math.min(1, (2 * off) / len2));
+  return Math.abs(bend) < 0.05 ? 0 : Math.round(bend * 100) / 100;
+}
+
+/** Where the middle of the arrow's curve is (its bend handle). */
+export function arrowMiddle(a: DrillDiagramArrow, area: DrillDiagramArea): DiagramPoint {
+  const k = evenK(area);
+  const bend = a.bend ?? 0;
+  const dx = a.to[0] - a.from[0];
+  const dy = (a.to[1] - a.from[1]) * k;
+  const mx = (a.from[0] + a.to[0]) / 2 - (bend * dy) / 2;
+  const my = ((a.from[1] + a.to[1]) / 2) * k + (bend * dx) / 2;
+  return [mx, my / k];
+}
+
+/** A box zone's corner handle dragged to the point: the box resized about its centre (rotation kept). */
+export function resizeZoneTo(z: DrillDiagramZone, at: DiagramPoint, area: DrillDiagramArea): DrillDiagramZone {
+  if (z.kind === 'line') return z;
+  const k = evenK(area);
+  const [cx, cy] = zoneCentre(z);
+  const rad = ((z.rot ?? 0) * Math.PI) / 180;
+  const ex = at[0] - cx;
+  const ey = (at[1] - cy) * k;
+  // Into the box's own frame (undo its rotation).
+  const lx = ex * Math.cos(rad) + ey * Math.sin(rad);
+  const ly = -ex * Math.sin(rad) + ey * Math.cos(rad);
+  const w = round1(Math.min(PITCH_WIDTH, Math.max(2, 2 * Math.abs(lx))));
+  const h = round1(Math.min(PITCH_LENGTH, Math.max(2, (2 * Math.abs(ly)) / k)));
+  return { ...z, x: round1(cx - w / 2), y: round1(cy - h / 2), w, h };
+}
+
+/** A box zone's lower-right corner (its resize handle), turned with the box. */
+export function zoneCorner(z: DrillDiagramZone, area: DrillDiagramArea): DiagramPoint {
+  if (z.kind === 'line') return [z.x2, z.y2];
+  const k = evenK(area);
+  const [cx, cy] = zoneCentre(z);
+  const rad = ((z.rot ?? 0) * Math.PI) / 180;
+  const lx = z.w / 2;
+  const ly = (z.h / 2) * k;
+  const ex = lx * Math.cos(rad) - ly * Math.sin(rad);
+  const ey = lx * Math.sin(rad) + ly * Math.cos(rad);
+  return [cx + ex, cy + ey / k];
+}
+
+/** Copies of the items a little down and right; returns the copies' refs (the new selection). */
+export function duplicateItems(
+  diagram: DrillDiagram,
+  refs: readonly DiagramItemRef[],
+): { ok: true; diagram: DrillDiagram; refs: DiagramItemRef[] } | { ok: false } {
+  const valid = validRefs(diagram, refs);
+  if (valid.length === 0) return { ok: false };
+  for (const list of ['players', 'objects', 'arrows', 'zones', 'texts'] as const) {
+    if (diagram[list].length + valid.filter((r) => r.list === list).length > CAP) return { ok: false };
+  }
+  let d = diagram;
+  const added: DiagramItemRef[] = [];
+  for (const r of valid) {
+    switch (r.list) {
+      case 'players':
+        added.push({ list: 'players', index: d.players.length });
+        d = { ...d, players: [...d.players, { ...diagram.players[r.index], id: nextPlayerId(d.players) }] };
+        break;
+      case 'objects':
+        added.push({ list: 'objects', index: d.objects.length });
+        d = { ...d, objects: [...d.objects, { ...diagram.objects[r.index] }] };
+        break;
+      case 'arrows': {
+        const a = diagram.arrows[r.index];
+        added.push({ list: 'arrows', index: d.arrows.length });
+        d = { ...d, arrows: [...d.arrows, { ...a, from: [a.from[0], a.from[1]], to: [a.to[0], a.to[1]] }] };
+        break;
+      }
+      case 'zones':
+        added.push({ list: 'zones', index: d.zones.length });
+        d = { ...d, zones: [...d.zones, { ...diagram.zones[r.index] }] };
+        break;
+      case 'texts':
+        added.push({ list: 'texts', index: d.texts.length });
+        d = { ...d, texts: [...d.texts, { ...diagram.texts[r.index] }] };
+        break;
+    }
+  }
+  const step = 4;
+  return { ok: true, diagram: translateItems(d, added, step, step / evenK(diagram.area)), refs: added };
+}
+
+/** Points the align actions work on: players, things and texts. */
+const POINT_LISTS: readonly DiagramList[] = ['players', 'objects', 'texts'];
+
+export type AlignHow = 'row' | 'column' | 'spread';
+
+/**
+ * Lines the selected players / things / texts up: `row` = the same height,
+ * `column` = the same line across, `spread` = even gaps along the longer side.
+ */
+export function alignItems(diagram: DrillDiagram, refs: readonly DiagramItemRef[], how: AlignHow): DrillDiagram {
+  const pts = validRefs(diagram, refs).filter((r) => POINT_LISTS.includes(r.list));
+  if (pts.length < 2) return diagram;
+  const at = pts.map((r) => ({ r, p: itemAnchor(diagram, r) }));
+  const next = new Map<string, DiagramPoint>();
+  const key = (r: DiagramItemRef) => `${r.list}:${r.index}`;
+  if (how === 'row' || how === 'column') {
+    const axis = how === 'row' ? 1 : 0;
+    const mean = at.reduce((s, x) => s + x.p[axis], 0) / at.length;
+    for (const x of at) next.set(key(x.r), how === 'row' ? [x.p[0], mean] : [mean, x.p[1]]);
+  } else {
+    const k = evenK(diagram.area);
+    const xs = at.map((x) => x.p[0]);
+    const ys = at.map((x) => x.p[1]);
+    const alongX = Math.max(...xs) - Math.min(...xs) >= (Math.max(...ys) - Math.min(...ys)) * k;
+    const axis = alongX ? 0 : 1;
+    const sorted = [...at].sort((a, b) => a.p[axis] - b.p[axis]);
+    const lo = sorted[0].p[axis];
+    const hi = sorted[sorted.length - 1].p[axis];
+    sorted.forEach((x, i) => {
+      const v = lo + ((hi - lo) * i) / (sorted.length - 1);
+      next.set(key(x.r), alongX ? [v, x.p[1]] : [x.p[0], v]);
+    });
+  }
+  const put =
+    <I extends { x: number; y: number }>(list: DiagramList) =>
+    (item: I, index: number): I => {
+      const p = next.get(key({ list, index }));
+      if (!p) return item;
+      const [x, y] = clampPoint(p);
+      return { ...item, x, y };
+    };
+  return {
+    ...diagram,
+    players: diagram.players.map(put('players')),
+    objects: diagram.objects.map(put('objects')),
+    texts: diagram.texts.map(put('texts')),
+  };
+}
+
+/** Numbers the selected players 1, 2, 3 ... in the order they were placed. */
+export function numberPlayers(diagram: DrillDiagram, refs: readonly DiagramItemRef[]): DrillDiagram {
+  const idx = validRefs(diagram, refs)
+    .filter((r) => r.list === 'players')
+    .map((r) => r.index)
+    .sort((a, b) => a - b);
+  if (idx.length === 0) return diagram;
+  const label = new Map(idx.map((i, n) => [i, String(n + 1)]));
+  return { ...diagram, players: diagram.players.map((p, i) => (label.has(i) ? { ...p, label: label.get(i) } : p)) };
+}
+
+// ---------------------------------------------------------------------------
+// Hit testing
+// ---------------------------------------------------------------------------
+
+/** Distance from p to the segment a-b. */
 function distToSegment(p: DiagramPoint, a: DiagramPoint, b: DiagramPoint): number {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
@@ -166,11 +603,98 @@ function distToSegment(p: DiagramPoint, a: DiagramPoint, b: DiagramPoint): numbe
   const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
   return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
 }
+const dist = (a: DiagramPoint, b: DiagramPoint): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/** An arrow as short straight pieces (its curve when bent), in board pixels. */
+function arrowPolyline(a: DrillDiagramArrow, px: (p: DiagramPoint) => DiagramPoint): DiagramPoint[] {
+  const p0 = px(a.from);
+  const p1 = px(a.to);
+  const bend = a.bend ?? 0;
+  if (bend === 0) return [p0, p1];
+  const dx = p1[0] - p0[0];
+  const dy = p1[1] - p0[1];
+  const c: DiagramPoint = [(p0[0] + p1[0]) / 2 - bend * dy, (p0[1] + p1[1]) / 2 + bend * dx];
+  const out: DiagramPoint[] = [];
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    const u = 1 - t;
+    out.push([u * u * p0[0] + 2 * u * t * c[0] + t * t * p1[0], u * u * p0[1] + 2 * u * t * c[1] + t * t * p1[1]]);
+  }
+  return out;
+}
+
+const distToPolyline = (p: DiagramPoint, line: DiagramPoint[]): number => {
+  let best = Infinity;
+  for (let i = 1; i < line.length; i++) best = Math.min(best, distToSegment(p, line[i - 1], line[i]));
+  return best;
+};
+
+/** How far a thing reaches from its centre along its long side, in disc radii (a ladder is long). */
+export const OBJECT_REACH: Record<DrillObjectType, number> = {
+  cone: 0.7,
+  goal_small: 1.2,
+  ball: 0.45,
+  goal: 2.3,
+  marker: 0.55,
+  pin: 0.6,
+  cone_tall: 0.8,
+  mannequin: 0.95,
+  pole: 0.45,
+  ladder: 2.6,
+  hurdle: 1.15,
+  ring: 0.8,
+  balls: 0.9,
+  coach: 0.95,
+};
+/** Long things lie across (goals, hurdles, mannequins) before they are turned; a ladder lies along. */
+export const LONG_ALONG: readonly DrillObjectType[] = ['ladder'];
+
+/** A thing's long axis in pixels: its two ends. */
+function objectAxis(o: DrillDiagramObject, c: DiagramPoint, r: number): [DiagramPoint, DiagramPoint] {
+  const reach = Math.max(0, OBJECT_REACH[o.type] - 0.6) * r;
+  const rad = ((o.rot ?? 0) * Math.PI) / 180;
+  const [ux, uy] = LONG_ALONG.includes(o.type) ? [-Math.sin(rad), Math.cos(rad)] : [Math.cos(rad), Math.sin(rad)];
+  return [
+    [c[0] - ux * reach, c[1] - uy * reach],
+    [c[0] + ux * reach, c[1] + uy * reach],
+  ];
+}
+
+/** The size of a text on the board for a board width (the editor's tap targets use it too). */
+export const textFontPx = (boardWidth: number): number => Math.max(11, boardWidth * 0.042);
+
+/** A text's box half-width in pixels (an estimate from its length). */
+export const textHalfWidth = (text: string, fontPx: number): number => Math.max(fontPx, text.length * fontPx * 0.29);
+
+/** Distance from a pixel point to a zone's outline (or its line). */
+function distToZoneEdge(z: DrillDiagramZone, p: DiagramPoint, px: (p: DiagramPoint) => DiagramPoint): number {
+  if (z.kind === 'line') return distToSegment(p, px([z.x, z.y]), px([z.x2, z.y2]));
+  const [cx, cy] = px(zoneCentre(z));
+  const [x2, y2] = px([z.x + z.w, z.y + z.h]);
+  const hw = x2 - cx;
+  const hh = y2 - cy;
+  const rad = ((z.rot ?? 0) * Math.PI) / 180;
+  const ex = p[0] - cx;
+  const ey = p[1] - cy;
+  const lx = ex * Math.cos(rad) + ey * Math.sin(rad);
+  const ly = -ex * Math.sin(rad) + ey * Math.cos(rad);
+  if (z.kind === 'circle') {
+    // Radial distance to the ellipse: good enough for a tap.
+    const ang = Math.atan2(ly / Math.max(1, hh), lx / Math.max(1, hw));
+    return Math.hypot(lx - hw * Math.cos(ang), ly - hh * Math.sin(ang));
+  }
+  const dx = Math.abs(lx) - hw;
+  const dy = Math.abs(ly) - hh;
+  if (dx <= 0 && dy <= 0) return Math.min(-dx, -dy);
+  return Math.hypot(Math.max(0, dx), Math.max(0, dy));
+}
 
 /**
  * The item under a tap, measured in board pixels (so the tap target is the
- * same size whatever the area). Players and objects win over arrows; the last
- * drawn (topmost) wins among equals.
+ * same size whatever the area). Players, things and texts win over arrows,
+ * arrows over zones (a zone is hit on its edge only, so a tap inside it still
+ * reaches the grass); the last drawn (topmost) wins among equals.
+ * `discPx` is the drawn disc radius (long things reach further).
  */
 export function hitTest(
   diagram: DrillDiagram,
@@ -178,6 +702,7 @@ export function hitTest(
   width: number,
   height: number,
   radiusPx: number,
+  discPx = radiusPx * 0.6,
 ): DiagramItemRef | null {
   const sx = width / PITCH_WIDTH;
   const sy = height / PITCH_LENGTH;
@@ -188,17 +713,29 @@ export function hitTest(
     for (const c of refs) if (c.d <= radiusPx && (!found || c.d <= found.d)) found = c;
     return found?.ref ?? null;
   };
+  const fontPx = textFontPx(width);
   const discs = nearest([
-    ...diagram.objects.map((o, index) => ({ ref: { list: 'objects', index } as DiagramItemRef, d: dist(px([o.x, o.y]), tap) })),
+    ...diagram.objects.map((o, index) => {
+      const [a, b] = objectAxis(o, px([o.x, o.y]), discPx);
+      return { ref: { list: 'objects', index } as DiagramItemRef, d: distToSegment(tap, a, b) };
+    }),
+    ...(diagram.texts ?? []).map((t, index) => {
+      const c = px([t.x, t.y]);
+      const rad = ((t.rot ?? 0) * Math.PI) / 180;
+      const reach = Math.max(0, textHalfWidth(t.text, fontPx) - radiusPx * 0.5);
+      const a: DiagramPoint = [c[0] - Math.cos(rad) * reach, c[1] - Math.sin(rad) * reach];
+      const b: DiagramPoint = [c[0] + Math.cos(rad) * reach, c[1] + Math.sin(rad) * reach];
+      return { ref: { list: 'texts', index } as DiagramItemRef, d: distToSegment(tap, a, b) };
+    }),
     ...diagram.players.map((p, index) => ({ ref: { list: 'players', index } as DiagramItemRef, d: dist(px([p.x, p.y]), tap) })),
   ]);
   if (discs) return discs;
-  return nearest(
-    diagram.arrows.map((a, index) => ({ ref: { list: 'arrows', index } as DiagramItemRef, d: distToSegment(tap, px(a.from), px(a.to)) })),
+  const arrow = nearest(
+    diagram.arrows.map((a, index) => ({ ref: { list: 'arrows', index } as DiagramItemRef, d: distToPolyline(tap, arrowPolyline(a, px)) })),
   );
+  if (arrow) return arrow;
+  return nearest(diagram.zones.map((z, index) => ({ ref: { list: 'zones', index } as DiagramItemRef, d: distToZoneEdge(z, tap, px) })));
 }
-
-const dist = (a: DiagramPoint, b: DiagramPoint): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** The position of a player near the tap (an arrow end snaps onto it), else the tap itself. */
 export function snapToPlayer(
@@ -208,14 +745,31 @@ export function snapToPlayer(
   height: number,
   radiusPx: number,
 ): DiagramPoint {
-  const ref = hitTest({ ...diagram, objects: [], arrows: [] }, at, width, height, radiusPx);
+  const ref = hitTest({ ...diagram, objects: [], arrows: [], zones: [], texts: [] }, at, width, height, radiusPx);
   if (ref?.list !== 'players') return at;
   const p = diagram.players[ref.index];
   return [p.x, p.y];
 }
 
-export const sameRef = (a: DiagramItemRef | null, b: DiagramItemRef | null): boolean =>
-  !!a && !!b && a.list === b.list && a.index === b.index;
+/** Everything whose anchor (an arrow: both ends) lies in the box from a to b: the lasso. */
+export function itemsInBox(diagram: DrillDiagram, a: DiagramPoint, b: DiagramPoint): DiagramItemRef[] {
+  const x1 = Math.min(a[0], b[0]);
+  const x2 = Math.max(a[0], b[0]);
+  const y1 = Math.min(a[1], b[1]);
+  const y2 = Math.max(a[1], b[1]);
+  const inside = ([x, y]: DiagramPoint) => x >= x1 && x <= x2 && y >= y1 && y <= y2;
+  const out: DiagramItemRef[] = [];
+  diagram.zones.forEach((z, index) => inside(zoneCentre(z)) && out.push({ list: 'zones', index }));
+  diagram.arrows.forEach((ar, index) => inside(ar.from) && inside(ar.to) && out.push({ list: 'arrows', index }));
+  diagram.objects.forEach((o, index) => inside([o.x, o.y]) && out.push({ list: 'objects', index }));
+  diagram.texts.forEach((t, index) => inside([t.x, t.y]) && out.push({ list: 'texts', index }));
+  diagram.players.forEach((p, index) => inside([p.x, p.y]) && out.push({ list: 'players', index }));
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Counts (the board's accessible summary)
+// ---------------------------------------------------------------------------
 
 export interface DiagramCounts {
   playersA: number;
@@ -234,38 +788,285 @@ export function countDiagram(d: DrillDiagram | null | undefined): DiagramCounts 
     else if (p.side === 'B') counts.playersB += 1;
   }
   for (const o of d.objects) {
-    if (o.type === 'cone') counts.cones += 1;
-    else if (o.type === 'goal_small') counts.goals += 1;
-    else counts.balls += 1;
+    if (o.type === 'goal_small' || o.type === 'goal') counts.goals += 1;
+    else if (o.type === 'ball' || o.type === 'balls') counts.balls += 1;
+    else if (o.type !== 'coach') counts.cones += 1;
   }
   counts.arrows = d.arrows.length;
   return counts;
 }
 
 // ---------------------------------------------------------------------------
+// Ready-made formations (owner #17 A): one tap puts them on the board,
+// selected, so a drag moves the whole group into place.
+// ---------------------------------------------------------------------------
+
+export const FORMATIONS = [
+  'line3',
+  'line4',
+  'line5',
+  'teams2',
+  'teams3',
+  'teams4',
+  'teams5',
+  'rondo4v1',
+  'rondo5v2',
+  'slalom',
+  'ladder',
+  'linesFacing',
+  'freeDribble',
+] as const;
+export type FormationId = (typeof FORMATIONS)[number];
+
+/** A formation's pieces in even units around (0, 0): x across, y along, both as on screen. */
+interface Pieces {
+  players?: { x: number; y: number; side: 'A' | 'B' | 'N' }[];
+  objects?: { type: DrillObjectType; x: number; y: number; rot?: number }[];
+  arrows?: { kind: ArrowTool; from: DiagramPoint; to: DiagramPoint; bend?: number; n?: number }[];
+  zones?: { kind: 'rect' | 'circle'; x: number; y: number; w: number; h: number }[];
+}
+
+function formationPieces(id: FormationId): Pieces {
+  switch (id) {
+    case 'line3':
+    case 'line4':
+    case 'line5': {
+      const n = Number(id.slice(4));
+      const top = -((n - 1) * 4) / 2;
+      return {
+        objects: [{ type: 'cone', x: 0, y: top - 5 }],
+        players: Array.from({ length: n }, (_, i) => ({ x: 0, y: top + i * 4, side: 'A' as const })),
+      };
+    }
+    case 'teams2':
+    case 'teams3':
+    case 'teams4':
+    case 'teams5': {
+      const n = Number(id.slice(5));
+      const across = (i: number) => (i - (n - 1) / 2) * 9;
+      return {
+        players: [
+          ...Array.from({ length: n }, (_, i) => ({ x: across(i), y: 8 + (i % 2) * 4, side: 'A' as const })),
+          ...Array.from({ length: n }, (_, i) => ({ x: across(i), y: -8 - (i % 2) * 4, side: 'B' as const })),
+        ],
+        objects: [{ type: 'ball', x: 2, y: 4 }],
+      };
+    }
+    case 'rondo4v1':
+    case 'rondo5v2': {
+      const outer = id === 'rondo4v1' ? 4 : 5;
+      const inner = id === 'rondo4v1' ? 1 : 2;
+      const R = 12;
+      const ring = Array.from({ length: outer }, (_, i) => {
+        const a = (i / outer) * Math.PI * 2 - Math.PI / 2;
+        return { x: Math.cos(a) * R, y: Math.sin(a) * R, side: 'A' as const };
+      });
+      const mid = Array.from({ length: inner }, (_, i) => ({ x: (i - (inner - 1) / 2) * 5, y: 1, side: 'B' as const }));
+      return {
+        zones: [{ kind: 'circle', x: -R - 3, y: -R - 3, w: (R + 3) * 2, h: (R + 3) * 2 }],
+        players: [...ring, ...mid],
+        objects: [{ type: 'ball', x: ring[0].x + 1.8, y: ring[0].y + 2 }],
+        arrows: [{ kind: 'pass', from: [ring[0].x, ring[0].y], to: [ring[1].x, ring[1].y], n: 1 }],
+      };
+    }
+    case 'slalom':
+      return {
+        players: [{ x: 0, y: 17, side: 'A' }],
+        objects: [{ type: 'ball', x: 1.8, y: 15 }, ...Array.from({ length: 6 }, (_, i) => ({ type: 'pin' as const, x: 0, y: 10 - i * 5 }))],
+        arrows: [{ kind: 'drib', from: [0, 14], to: [0, -18] }],
+      };
+    case 'ladder':
+      return {
+        objects: [{ type: 'ladder', x: 0, y: 0 }],
+        players: [{ x: 0, y: 14, side: 'A' }],
+        arrows: [{ kind: 'run', from: [0, 11], to: [0, -14] }],
+      };
+    case 'linesFacing':
+      return {
+        objects: [
+          { type: 'cone', x: 0, y: -12 },
+          { type: 'cone', x: 0, y: 12 },
+          { type: 'ball', x: 1.8, y: 13 },
+        ],
+        players: [
+          ...[0, 1, 2].map((i) => ({ x: 0, y: 15 + i * 3.5, side: 'A' as const })),
+          ...[0, 1, 2].map((i) => ({ x: 0, y: -15 - i * 3.5, side: 'A' as const })),
+        ],
+        arrows: [
+          { kind: 'pass', from: [0, 15], to: [0, -15], bend: 0.12, n: 1 },
+          { kind: 'run', from: [-2, 15], to: [-2, -13], bend: -0.15, n: 2 },
+        ],
+      };
+    case 'freeDribble': {
+      const spots: DiagramPoint[] = [
+        [-10, -9],
+        [6, -11],
+        [12, 2],
+        [-4, 2],
+        [-12, 10],
+        [6, 11],
+      ];
+      return {
+        zones: [{ kind: 'rect', x: -18, y: -17, w: 36, h: 34 }],
+        players: spots.map(([x, y]) => ({ x, y, side: 'A' as const })),
+        objects: spots.map(([x, y]) => ({ type: 'ball' as const, x: x + 1.8, y: y - 1.8 })),
+        arrows: [
+          { kind: 'drib', from: [-10, -9], to: [-2, -14], bend: 0.2 },
+          { kind: 'drib', from: [12, 2], to: [13, 12], bend: -0.2 },
+          { kind: 'drib', from: [-12, 10], to: [-15, 0], bend: 0.2 },
+        ],
+      };
+    }
+  }
+}
+
+/** Every point onto the board (a formation bigger than a small area is squeezed at the edge). */
+function clampAll(d: DrillDiagram): DrillDiagram {
+  const cl = <I extends { x: number; y: number }>(item: I): I => {
+    const [x, y] = clampPoint([item.x, item.y]);
+    return { ...item, x, y };
+  };
+  return {
+    ...d,
+    players: d.players.map(cl),
+    objects: d.objects.map(cl),
+    texts: d.texts.map(cl),
+    arrows: d.arrows.map((a) => ({ ...a, from: clampPoint(a.from), to: clampPoint(a.to) })),
+    zones: d.zones.map((z) => {
+      if (z.kind === 'line') {
+        const [x2, y2] = clampPoint([z.x2, z.y2]);
+        return { ...cl(z), x2, y2 };
+      }
+      const c = cl(z);
+      return { ...c, w: round1(Math.max(2, Math.min(c.w, PITCH_WIDTH - c.x))), h: round1(Math.max(2, Math.min(c.h, PITCH_LENGTH - c.y))) };
+    }),
+  };
+}
+
+/**
+ * A formation's items placed around `centre` (default: the middle of the
+ * board), the group shifted as a whole onto the board. Returns the diagram
+ * and the new items' refs (the new selection); not ok when a list is full.
+ */
+export function addFormation(
+  diagram: DrillDiagram,
+  id: FormationId,
+  centre: DiagramPoint = [PITCH_WIDTH / 2, PITCH_LENGTH / 2],
+): { ok: true; diagram: DrillDiagram; refs: DiagramItemRef[] } | { ok: false } {
+  const k = evenK(diagram.area);
+  const { players = [], objects = [], arrows = [], zones = [] } = formationPieces(id);
+  if (
+    diagram.players.length + players.length > CAP ||
+    diagram.objects.length + objects.length > CAP ||
+    diagram.arrows.length + arrows.length > CAP ||
+    diagram.zones.length + zones.length > CAP
+  ) {
+    return { ok: false };
+  }
+  const to = ([x, y]: DiagramPoint): DiagramPoint => [round1(centre[0] + x), round1(centre[1] + y / k)];
+  let d: DrillDiagram = diagram;
+  const refs: DiagramItemRef[] = [];
+  for (const z of zones) {
+    const [x, y] = to([z.x, z.y]);
+    refs.push({ list: 'zones', index: d.zones.length });
+    d = { ...d, zones: [...d.zones, { kind: z.kind, x, y, w: round1(z.w), h: round1(z.h / k) }] };
+  }
+  for (const o of objects) {
+    const [x, y] = to([o.x, o.y]);
+    refs.push({ list: 'objects', index: d.objects.length });
+    d = { ...d, objects: [...d.objects, { type: o.type, x, y, ...(o.rot ? { rot: o.rot } : {}) }] };
+  }
+  for (const a of arrows) {
+    refs.push({ list: 'arrows', index: d.arrows.length });
+    d = { ...d, arrows: [...d.arrows, { kind: a.kind, from: to(a.from), to: to(a.to), ...(a.bend ? { bend: a.bend } : {}), ...(a.n ? { n: a.n } : {}) }] };
+  }
+  for (const p of players) {
+    const [x, y] = to([p.x, p.y]);
+    refs.push({ list: 'players', index: d.players.length });
+    d = { ...d, players: [...d.players, { id: nextPlayerId(d.players), x, y, side: p.side }] };
+  }
+  // Bring the whole group onto the board before squeezing anything at the edge.
+  const b = bounds(d, refs);
+  const dx = b.minX < 0 ? -b.minX : b.maxX > PITCH_WIDTH ? PITCH_WIDTH - b.maxX : 0;
+  const dy = b.minY < 0 ? -b.minY : b.maxY > PITCH_LENGTH ? PITCH_LENGTH - b.maxY : 0;
+  if (dx !== 0 || dy !== 0) d = shiftItems(d, refs, dx, dy);
+  return { ok: true, diagram: clampAll(d), refs };
+}
+
+// ---------------------------------------------------------------------------
 // Editor state (reducer): the diagram, its undo history, the tool, the
-// selection and a pending arrow start. Pure so the hook stays thin.
+// selection, a pending arrow start and a drag in progress. Pure so the
+// component stays thin.
 // ---------------------------------------------------------------------------
 
 /** Undo steps kept; older ones drop off. */
 export const DIAGRAM_UNDO_MAX = 50;
 
+/** The tools that sit in the toolbar itself; any other tool goes to the "last used" slot. */
+export const TOOLBAR_TOOLS: readonly DiagramTool[] = ['select', 'playerA', 'playerB', 'pass', 'run', 'drib'];
+
+export type HandleKind = 'rotate' | 'from' | 'to' | 'bend' | 'resize';
+
 export interface DiagramEditorState {
   diagram: DrillDiagram;
   past: DrillDiagram[];
   tool: DiagramTool;
-  selected: DiagramItemRef | null;
+  selected: DiagramItemRef[];
   /** An arrow tool's first tap, waiting for the second. */
   arrowStart: DiagramPoint | null;
   /** The last tap could not place (a list is full). */
   full: boolean;
+  /** "Select several": a tap adds or removes an item instead of replacing the selection. */
+  multi: boolean;
+  /** Snap to the light grid. */
+  snap: boolean;
+  /** The last tool picked from the palette (kept one tap away in the toolbar). */
+  recent: DiagramTool;
+  /** The last colour picked per kind of thing (the next one placed gets it). */
+  colors: Partial<Record<DrillObjectType, DiagramColor>>;
+  /** The diagram when a drag started: the drag is drawn from it and is one undo step. */
+  dragBase: DrillDiagram | null;
+  /** Consecutive edits with the same key (typing a label) are one undo step. */
+  mergeKey: string | null;
 }
+
+export type PlayerPatch = { label?: string; gk?: boolean; side?: 'A' | 'B' | 'N' };
+export type ObjectPatch = { color?: DiagramColor; label?: string };
+export type ArrowPatch = { n?: number | null; bend?: number; kind?: ArrowTool };
+export type ZonePatch = { shade?: ZoneShade | null; color?: DiagramColor | null };
 
 export type DiagramEditorAction =
   | { type: 'tool'; tool: DiagramTool }
   /** A tap on the board. `hit` = the item under it (hitTest), `snap` = the arrow-end point (snapToPlayer). */
-  | { type: 'tap'; at: DiagramPoint; hit: DiagramItemRef | null; snap?: DiagramPoint }
+  | { type: 'tap'; at: DiagramPoint; hit: DiagramItemRef | null; snap?: DiagramPoint; text?: string }
+  /** A drag starts (on an item: it joins or becomes the selection; on a handle: no hit). */
+  | { type: 'dragStart'; hit?: DiagramItemRef }
+  /** The finger moved by (dx, dy) diagram units since the drag started. */
+  | { type: 'dragMove'; dx: number; dy: number }
+  /** A handle of the single selected item dragged to the point. */
+  | { type: 'dragHandle'; handle: HandleKind; at: DiagramPoint }
+  | { type: 'dragEnd' }
+  | { type: 'dragCancel' }
+  | { type: 'drawArrow'; kind: ArrowTool; from: DiagramPoint; to: DiagramPoint }
+  | { type: 'drawZone'; tool: ZoneTool; from: DiagramPoint; to: DiagramPoint }
+  | { type: 'lasso'; from: DiagramPoint; to: DiagramPoint }
+  | { type: 'select'; refs: DiagramItemRef[] }
+  | { type: 'deselect' }
   | { type: 'deleteSelected' }
+  | { type: 'duplicate' }
+  | { type: 'rotate'; deg: number }
+  | { type: 'align'; how: AlignHow }
+  | { type: 'numberPlayers' }
+  | { type: 'nudge'; dx: number; dy: number }
+  | { type: 'setPlayer'; patch: PlayerPatch }
+  | { type: 'setObject'; patch: ObjectPatch }
+  | { type: 'setArrow'; patch: ArrowPatch }
+  | { type: 'setZone'; patch: ZonePatch }
+  | { type: 'setText'; text: string }
+  | { type: 'teamColor'; side: 'A' | 'B'; color: DiagramColor }
+  | { type: 'formation'; id: FormationId }
+  | { type: 'multi'; on: boolean }
+  | { type: 'snap'; on: boolean }
   | { type: 'undo' }
   | { type: 'clear' }
   | { type: 'area'; area: DrillDiagramArea }
@@ -275,63 +1076,367 @@ export const initialEditorState = (diagram: DrillDiagram | null | undefined): Di
   diagram: diagram ?? emptyDiagram(),
   past: [],
   tool: 'playerA',
-  selected: null,
+  selected: [],
   arrowStart: null,
   full: false,
+  multi: false,
+  snap: false,
+  recent: 'marker',
+  colors: {},
+  dragBase: null,
+  mergeKey: null,
 });
 
-function commit(state: DiagramEditorState, diagram: DrillDiagram): DiagramEditorState {
-  if (diagram === state.diagram) return state;
+interface CommitOptions {
+  /** The selection after the change (default: kept while it still points at items). */
+  selected?: DiagramItemRef[];
+  mergeKey?: string;
+}
+
+function commit(state: DiagramEditorState, diagram: DrillDiagram, opts: CommitOptions = {}): DiagramEditorState {
+  if (diagram === state.diagram) return opts.selected ? { ...state, selected: opts.selected } : state;
+  const merge = !!opts.mergeKey && opts.mergeKey === state.mergeKey && state.past.length > 0;
   return {
     ...state,
     diagram,
-    past: [...state.past, state.diagram].slice(-DIAGRAM_UNDO_MAX),
-    selected: null,
+    past: merge ? state.past : [...state.past, state.diagram].slice(-DIAGRAM_UNDO_MAX),
+    selected: opts.selected ?? validRefs(diagram, state.selected),
     arrowStart: null,
     full: false,
+    mergeKey: opts.mergeKey ?? null,
   };
 }
+
+const snapIf = (state: DiagramEditorState, p: DiagramPoint): DiagramPoint => (state.snap ? snapToGrid(p, state.diagram.area) : p);
+
+/** The one selected item, if exactly one is selected. */
+const single = (state: DiagramEditorState): DiagramItemRef | null => (state.selected.length === 1 ? state.selected[0] : null);
+
+const patchAt = <I>(items: I[], index: number, patch: (item: I) => I): I[] => items.map((item, i) => (i === index ? patch(item) : item));
+
+function applyHandle(state: DiagramEditorState, base: DrillDiagram, handle: HandleKind, rawAt: DiagramPoint): DrillDiagram {
+  const ref = single(state);
+  if (!ref) return base;
+  const area = base.area;
+  const at = handle === 'rotate' || handle === 'bend' ? clampPoint(rawAt) : snapIf(state, clampPoint(rawAt));
+  if (handle === 'rotate') return setRotation(base, ref, angleTo(itemAnchor(base, ref), at, area));
+  if (ref.list === 'arrows') {
+    if (handle === 'bend') {
+      const bend = bendFor(base.arrows[ref.index], at, area);
+      return {
+        ...base,
+        arrows: patchAt(base.arrows, ref.index, (a) => {
+          const { bend: _b, ...rest } = a;
+          return bend === 0 ? rest : { ...rest, bend };
+        }),
+      };
+    }
+    if (handle === 'from' || handle === 'to') return { ...base, arrows: patchAt(base.arrows, ref.index, (a) => ({ ...a, [handle]: at })) };
+  }
+  if (ref.list === 'zones') {
+    if (handle === 'from' || handle === 'to') {
+      return {
+        ...base,
+        zones: patchAt(base.zones, ref.index, (l) =>
+          l.kind !== 'line' ? l : handle === 'from' ? { ...l, x: at[0], y: at[1] } : { ...l, x2: at[0], y2: at[1] },
+        ),
+      };
+    }
+    if (handle === 'resize') return { ...base, zones: patchAt(base.zones, ref.index, (b) => resizeZoneTo(b, at, area)) };
+  }
+  return base;
+}
+
+/** The selected indexes of one list. */
+const indexesOf = (state: DiagramEditorState, list: DiagramList): Set<number> =>
+  new Set(state.selected.filter((r) => r.list === list).map((r) => r.index));
 
 export function diagramEditorReducer(state: DiagramEditorState, action: DiagramEditorAction): DiagramEditorState {
   switch (action.type) {
     case 'tool':
-      return { ...state, tool: action.tool, selected: null, arrowStart: null, full: false };
+      return {
+        ...state,
+        tool: action.tool,
+        recent: TOOLBAR_TOOLS.includes(action.tool) ? state.recent : action.tool,
+        selected: action.tool === 'select' ? state.selected : [],
+        multi: action.tool === 'select' ? state.multi : false,
+        arrowStart: null,
+        full: false,
+        mergeKey: null,
+      };
     case 'tap': {
       const { tool } = state;
       if (tool === 'select') {
         if (action.hit) {
+          const hit = action.hit;
+          if (state.multi) {
+            const next = hasRef(state.selected, hit) ? state.selected.filter((r) => !sameRef(r, hit)) : [...state.selected, hit];
+            return { ...state, selected: next, full: false, mergeKey: null };
+          }
           // Tap the selected item again to let go of it.
-          return { ...state, selected: sameRef(action.hit, state.selected) ? null : action.hit, full: false };
+          const only = single(state);
+          return { ...state, selected: only && sameRef(only, hit) ? [] : [hit], full: false, mergeKey: null };
         }
-        if (state.selected) return commit(state, moveItem(state.diagram, state.selected, action.at));
+        if (state.selected.length > 0) return commit(state, moveItemsTo(state.diagram, state.selected, snapIf(state, action.at)));
         return state;
       }
       if (isArrowTool(tool)) {
-        const end = action.snap ?? action.at;
-        if (!state.arrowStart) return { ...state, arrowStart: clampPoint(end), full: false };
+        const end = clampPoint(snapIf(state, action.snap ?? action.at));
+        if (!state.arrowStart) return { ...state, arrowStart: end, full: false, selected: [] };
         const start = state.arrowStart;
-        if (start[0] === clampPoint(end)[0] && start[1] === clampPoint(end)[1]) {
-          // Same spot twice: no zero-length arrow; the start stays.
-          return state;
-        }
+        // Same spot twice: no zero-length arrow; the start stays.
+        if (start[0] === end[0] && start[1] === end[1]) return state;
         const result = addArrow(state.diagram, tool, start, end);
-        return result.ok ? commit(state, result.diagram) : { ...state, arrowStart: null, full: true };
+        return result.ok ? commit(state, result.diagram, { selected: [] }) : { ...state, arrowStart: null, full: true };
       }
-      const result = placeItem(state.diagram, tool, action.at);
-      return result.ok ? commit(state, result.diagram) : { ...state, full: true };
+      const color = isObjectTool(tool) ? state.colors[tool] : undefined;
+      const result = placeItem(state.diagram, tool, snapIf(state, action.at), { color, text: action.text });
+      if (!result.ok) return { ...state, full: true };
+      // A new text or coach is selected so its words / name tag can be typed straight away.
+      const pick = tool === 'text' || tool === 'coach';
+      return commit(state, result.diagram, { selected: pick ? [result.ref] : [] });
     }
+    case 'dragStart': {
+      let selected = state.selected;
+      if (action.hit && !hasRef(selected, action.hit)) selected = state.multi ? [...selected, action.hit] : [action.hit];
+      return { ...state, selected, dragBase: state.diagram, arrowStart: null, full: false, mergeKey: null };
+    }
+    case 'dragMove': {
+      const base = state.dragBase;
+      if (!base || state.selected.length === 0) return state;
+      let { dx, dy } = action;
+      if (state.snap) {
+        const anchor = itemAnchor(base, state.selected[0]);
+        const target = snapToGrid([anchor[0] + dx, anchor[1] + dy], base.area);
+        dx = target[0] - anchor[0];
+        dy = target[1] - anchor[1];
+      }
+      return { ...state, diagram: translateItems(base, state.selected, dx, dy) };
+    }
+    case 'dragHandle': {
+      const base = state.dragBase ?? state.diagram;
+      return { ...state, dragBase: base, diagram: applyHandle(state, base, action.handle, action.at) };
+    }
+    case 'dragEnd': {
+      const base = state.dragBase;
+      if (!base) return state;
+      if (base === state.diagram || JSON.stringify(base) === JSON.stringify(state.diagram)) return { ...state, diagram: base, dragBase: null };
+      return { ...state, past: [...state.past, base].slice(-DIAGRAM_UNDO_MAX), dragBase: null, mergeKey: null };
+    }
+    case 'dragCancel':
+      return state.dragBase ? { ...state, diagram: state.dragBase, dragBase: null } : state;
+    case 'drawArrow': {
+      const from = clampPoint(snapIf(state, action.from));
+      const to = clampPoint(snapIf(state, action.to));
+      if (from[0] === to[0] && from[1] === to[1]) return state;
+      const result = addArrow(state.diagram, action.kind, from, to);
+      return result.ok ? commit(state, result.diagram, { selected: [] }) : { ...state, arrowStart: null, full: true };
+    }
+    case 'drawZone': {
+      const result = addZone(state.diagram, action.tool, snapIf(state, action.from), snapIf(state, action.to));
+      return result.ok ? commit(state, result.diagram, { selected: [result.ref] }) : { ...state, full: true };
+    }
+    case 'lasso':
+      return { ...state, selected: itemsInBox(state.diagram, action.from, action.to), mergeKey: null };
+    case 'select':
+      return { ...state, selected: validRefs(state.diagram, action.refs), mergeKey: null };
+    case 'deselect':
+      return { ...state, selected: [], mergeKey: null };
     case 'deleteSelected':
-      return state.selected ? commit(state, removeItem(state.diagram, state.selected)) : state;
+      return state.selected.length ? commit(state, removeItems(state.diagram, state.selected), { selected: [] }) : state;
+    case 'duplicate': {
+      const result = duplicateItems(state.diagram, state.selected);
+      return result.ok ? commit(state, result.diagram, { selected: result.refs }) : { ...state, full: state.selected.length > 0 };
+    }
+    case 'rotate':
+      return commit(state, rotateItems(state.diagram, state.selected, action.deg));
+    case 'align':
+      return commit(state, alignItems(state.diagram, state.selected, action.how));
+    case 'numberPlayers':
+      return commit(state, numberPlayers(state.diagram, state.selected));
+    case 'nudge':
+      return commit(state, translateItems(state.diagram, state.selected, action.dx, action.dy), { mergeKey: 'nudge' });
+    case 'setPlayer': {
+      const idx = indexesOf(state, 'players');
+      if (idx.size === 0) return state;
+      const { label, gk, side } = action.patch;
+      const players = state.diagram.players.map((p, i) => {
+        if (!idx.has(i)) return p;
+        let next: DrillDiagramPlayer = side ? { ...p, side } : { ...p };
+        if (gk !== undefined) {
+          const { gk: _g, ...rest } = next;
+          next = gk ? { ...rest, gk: true } : rest;
+        }
+        if (label !== undefined) {
+          const { label: _l, ...rest } = next;
+          const text = label.trim().slice(0, TRAINING_LIMITS.DIAGRAM_LABEL_MAX);
+          next = text ? { ...rest, label: text } : rest;
+        }
+        return next;
+      });
+      return commit(state, { ...state.diagram, players }, label !== undefined ? { mergeKey: `label:${[...idx].join(',')}` } : {});
+    }
+    case 'setObject': {
+      const idx = indexesOf(state, 'objects');
+      if (idx.size === 0) return state;
+      const { color, label } = action.patch;
+      const objects = state.diagram.objects.map((o, i) => {
+        if (!idx.has(i)) return o;
+        let next: DrillDiagramObject = color && COLOURED_OBJECTS.includes(o.type) ? { ...o, color } : { ...o };
+        if (label !== undefined && o.type === 'coach') {
+          const { label: _l, ...rest } = next;
+          const text = label.trim().slice(0, TRAINING_LIMITS.DIAGRAM_TAG_MAX);
+          next = text ? { ...rest, label: text } : rest;
+        }
+        return next;
+      });
+      // The colour is remembered for the next one of the same kind.
+      const colors = { ...state.colors };
+      if (color) for (const i of idx) colors[state.diagram.objects[i].type] = color;
+      return { ...commit(state, { ...state.diagram, objects }, label !== undefined ? { mergeKey: `tag:${[...idx].join(',')}` } : {}), colors };
+    }
+    case 'setArrow': {
+      const ref = single(state);
+      if (!ref || ref.list !== 'arrows') return state;
+      const { n, bend, kind } = action.patch;
+      return commit(state, {
+        ...state.diagram,
+        arrows: patchAt(state.diagram.arrows, ref.index, (a) => {
+          let next: DrillDiagramArrow = kind ? { ...a, kind } : { ...a };
+          if (bend !== undefined) {
+            const { bend: _b, ...rest } = next;
+            next = bend === 0 ? rest : { ...rest, bend: Math.max(-1, Math.min(1, bend)) };
+          }
+          if (n !== undefined) {
+            const { n: _n, ...rest } = next;
+            next = n === null || n < 1 ? rest : { ...rest, n: Math.min(TRAINING_LIMITS.DIAGRAM_ORDER_MAX, Math.round(n)) };
+          }
+          return next;
+        }),
+      });
+    }
+    case 'setZone': {
+      const idx = indexesOf(state, 'zones');
+      if (idx.size === 0) return state;
+      const { shade, color } = action.patch;
+      const zones = state.diagram.zones.map((z, i): DrillDiagramZone => {
+        if (!idx.has(i)) return z;
+        let next: DrillDiagramZone = { ...z };
+        if (color !== undefined) {
+          const { color: _c, ...rest } = next;
+          next = (color === null ? rest : { ...rest, color }) as DrillDiagramZone;
+        }
+        if (shade !== undefined && next.kind !== 'line') {
+          const { shade: _s, ...rest } = next;
+          next = shade === null ? rest : { ...rest, shade };
+        }
+        return next;
+      });
+      return commit(state, { ...state.diagram, zones });
+    }
+    case 'setText': {
+      const ref = single(state);
+      if (!ref || ref.list !== 'texts') return state;
+      const text = action.text.slice(0, TRAINING_LIMITS.DIAGRAM_TEXT_MAX);
+      // An emptied text keeps its words until it is deleted (no invisible items on the board).
+      if (!text.trim()) return state;
+      return commit(state, { ...state.diagram, texts: patchAt(state.diagram.texts, ref.index, (t) => ({ ...t, text })) }, { mergeKey: `text:${ref.index}` });
+    }
+    case 'teamColor': {
+      if (state.diagram.teams?.[action.side] === action.color) return state;
+      return commit(state, { ...state.diagram, teams: { ...(state.diagram.teams ?? {}), [action.side]: action.color } });
+    }
+    case 'formation': {
+      const result = addFormation(state.diagram, action.id);
+      return result.ok ? { ...commit(state, result.diagram, { selected: result.refs }), tool: 'select' } : { ...state, full: true };
+    }
+    case 'multi':
+      return { ...state, multi: action.on, tool: action.on ? 'select' : state.tool, mergeKey: null };
+    case 'snap':
+      return { ...state, snap: action.on };
     case 'undo': {
       if (state.past.length === 0) return { ...state, arrowStart: null };
       const previous = state.past[state.past.length - 1];
-      return { ...state, diagram: previous, past: state.past.slice(0, -1), selected: null, arrowStart: null, full: false };
+      return { ...state, diagram: previous, past: state.past.slice(0, -1), selected: [], arrowStart: null, full: false, mergeKey: null, dragBase: null };
     }
     case 'clear':
-      return isDiagramEmpty(state.diagram) ? state : commit(state, clearDiagram(state.diagram));
+      return isDiagramEmpty(state.diagram)
+        ? state
+        : commit(state, { ...emptyDiagram(state.diagram.area), ...(state.diagram.teams ? { teams: state.diagram.teams } : {}) }, { selected: [] });
     case 'area':
-      return action.area === state.diagram.area ? state : commit(state, setDiagramArea(state.diagram, action.area));
+      return action.area === state.diagram.area ? state : commit(state, { ...state.diagram, area: action.area });
     case 'reset':
       return initialEditorState(action.diagram);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Handles of the selected item, in board pixels (the board draws them, the
+// editor hit-tests them before the items).
+// ---------------------------------------------------------------------------
+
+export interface DiagramHandle {
+  kind: HandleKind;
+  /** Board pixels. */
+  at: DiagramPoint;
+}
+
+/** How far a rotate handle sits beyond the item's edge, in pixels. */
+const HANDLE_GAP = 22;
+
+export function handlesFor(d: DrillDiagram, ref: DiagramItemRef | null, width: number, height: number, discPx: number): DiagramHandle[] {
+  if (!ref || validRefs(d, [ref]).length === 0) return [];
+  const sx = width / PITCH_WIDTH;
+  const sy = height / PITCH_LENGTH;
+  const px = (p: DiagramPoint): DiagramPoint => [p[0] * sx, p[1] * sy];
+  const up = (c: DiagramPoint, deg: number, distPx: number): DiagramPoint => {
+    const rad = (deg * Math.PI) / 180;
+    return [c[0] + Math.sin(rad) * distPx, c[1] - Math.cos(rad) * distPx];
+  };
+  switch (ref.list) {
+    case 'players':
+      return [];
+    case 'objects': {
+      const o = d.objects[ref.index];
+      if (!ROTATABLE_OBJECTS.includes(o.type)) return [];
+      const reach = LONG_ALONG.includes(o.type) ? OBJECT_REACH[o.type] * discPx : discPx * 0.9;
+      return [{ kind: 'rotate', at: up(px([o.x, o.y]), o.rot ?? 0, reach + HANDLE_GAP) }];
+    }
+    case 'texts': {
+      const t = d.texts[ref.index];
+      return [{ kind: 'rotate', at: up(px([t.x, t.y]), t.rot ?? 0, textFontPx(width) * 0.7 + HANDLE_GAP) }];
+    }
+    case 'arrows': {
+      const a = d.arrows[ref.index];
+      return [
+        { kind: 'from', at: px(a.from) },
+        { kind: 'to', at: px(a.to) },
+        { kind: 'bend', at: px(arrowMiddle(a, d.area)) },
+      ];
+    }
+    case 'zones': {
+      const z = d.zones[ref.index];
+      if (z.kind === 'line') {
+        return [
+          { kind: 'from', at: px([z.x, z.y]) },
+          { kind: 'to', at: px([z.x2, z.y2]) },
+        ];
+      }
+      const halfH = (z.h * sy) / 2;
+      return [
+        { kind: 'resize', at: px(zoneCorner(z, d.area)) },
+        { kind: 'rotate', at: up(px(zoneCentre(z)), z.rot ?? 0, halfH + HANDLE_GAP) },
+      ];
+    }
+  }
+}
+
+/** The handle under a tap (board pixels), nearest first. */
+export function hitHandle(handles: readonly DiagramHandle[], at: DiagramPoint, radiusPx: number): DiagramHandle | null {
+  let found: { h: DiagramHandle; d: number } | null = null;
+  for (const h of handles) {
+    const dd = Math.hypot(h.at[0] - at[0], h.at[1] - at[1]);
+    if (dd <= radiusPx && (!found || dd < found.d)) found = { h, d: dd };
+  }
+  return found?.h ?? null;
 }

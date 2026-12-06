@@ -20,6 +20,7 @@ const USER = 'user_1';
 /** What the database hands back for an insert (defaults filled, edited_at stamped). */
 const asDrillRow = (insert: ReturnType<typeof drillToDb>): DrillRow => ({
   age_groups: null,
+  points_heading: null,
   player_count_min: null,
   player_count_max: null,
   focus_tags: [],
@@ -76,6 +77,17 @@ describe('drill transforms', () => {
     expect(back).toEqual(open);
     expect(back).not.toHaveProperty('playersMax');
     expect(back).not.toHaveProperty('focusTags');
+  });
+
+  /** Migration 080 (#9): the heading of the goals list; the default "goals" is stored as NULL. */
+  it('round-trips the points heading; goals / none = NULL and absent on read', () => {
+    const tactical = drill({ pointsHeading: 'tactical' });
+    const row = drillToDb(tactical, USER);
+    expect(row.points_heading).toBe('tactical');
+    expect(drillFromDb(asDrillRow(row))).toEqual(tactical);
+    expect(drillToDb(drill(), USER).points_heading).toBeNull();
+    expect(drillToDb({ ...drill(), pointsHeading: 'goals' }, USER).points_heading).toBeNull();
+    expect(drillFromDb(asDrillRow({ ...drillToDb(drill(), USER), points_heading: null }))).not.toHaveProperty('pointsHeading');
   });
 
   it('writes the user id, an empty description as NULL and keeps false / 0', () => {

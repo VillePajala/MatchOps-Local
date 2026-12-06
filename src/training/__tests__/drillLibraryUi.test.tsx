@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { drill } from '../../../tests/fixtures/training';
 import DrillLibrary from '../DrillLibrary';
 import DrillDiagramEditor from '../DrillDiagramEditor';
-import type { Drill, DrillDiagram } from '../types';
+import DrillDiagramBoard from '../DrillDiagramBoard';
+import { DRILL_OBJECT_TYPES, normalizeDrillDiagram, type Drill, type DrillDiagram } from '../types';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -48,13 +49,43 @@ jest.mock('../useDrills', () => {
   };
 });
 
-/** The board's SVG reports a 340 x 250 px rect (a half pitch at 340 px). */
-const boardSvg = () => screen.getByTestId('drill-diagram-board').querySelector('svg') as SVGSVGElement;
-const tapBoard = (x: number, y: number) => {
-  const svg = boardSvg();
-  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 340, height: 250, right: 340, bottom: 250, x: 0, y: 0, toJSON: () => ({}) });
-  fireEvent.click(svg, { clientX: x, clientY: y });
+// jsdom has no PointerEvent: without one fireEvent.pointer* drops clientX / pointerId / isPrimary.
+if (typeof window.PointerEvent === 'undefined') {
+  class TestPointerEvent extends MouseEvent {
+    pointerId: number;
+    pointerType: string;
+    isPrimary: boolean;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1;
+      this.pointerType = init.pointerType ?? 'touch';
+      this.isPrimary = init.isPrimary ?? true;
+    }
+  }
+  (window as unknown as { PointerEvent: typeof TestPointerEvent }).PointerEvent = TestPointerEvent;
+}
+
+/** The board reports a 340 x 250 px rect (a half pitch at 340 px). */
+const surface = () => {
+  const el = screen.getByTestId('drill-diagram-surface');
+  el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 340, height: 250, right: 340, bottom: 250, x: 0, y: 0, toJSON: () => ({}) });
+  return el;
 };
+/** A finger down and up on the same spot. */
+const tapBoard = (x: number, y: number) => {
+  const el = surface();
+  fireEvent.pointerDown(el, { clientX: x, clientY: y, pointerId: 1 });
+  fireEvent.pointerUp(el, { clientX: x, clientY: y, pointerId: 1 });
+};
+/** A finger pressed at one spot, moved through the points, lifted at the last one. */
+const dragBoard = (from: [number, number], ...path: [number, number][]) => {
+  const el = surface();
+  fireEvent.pointerDown(el, { clientX: from[0], clientY: from[1], pointerId: 1 });
+  for (const [x, y] of path) fireEvent.pointerMove(el, { clientX: x, clientY: y, pointerId: 1 });
+  const [lx, ly] = path[path.length - 1];
+  fireEvent.pointerUp(el, { clientX: lx, clientY: ly, pointerId: 1 });
+};
+const lastDiagram = (onChange: jest.Mock) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as DrillDiagram;
 
 beforeEach(() => {
   mockInitial = [];
@@ -64,7 +95,7 @@ beforeEach(() => {
 });
 
 describe('DrillDiagramEditor', () => {
-  /** @critical select-and-place: a tool, then taps on the board (never drag). */
+  /** @critical tool, then taps on the board (select-and-place stays as an option). */
   it('places items with taps, draws an arrow with two taps, undoes and clears', () => {
     const onChange = jest.fn();
     render(<DrillDiagramEditor value={null} onChange={onChange} />);
@@ -75,20 +106,17 @@ describe('DrillDiagramEditor', () => {
     tapBoard(100, 200);
     fireEvent.click(screen.getByTestId('diagram-tool-playerB'));
     tapBoard(150, 50);
-    fireEvent.click(screen.getByTestId('diagram-tool-cone'));
-    tapBoard(20, 20);
     expect(screen.getAllByTestId('diagram-player').map((p) => p.getAttribute('data-side'))).toEqual(['A', 'A', 'B']);
-    expect(screen.getAllByTestId('diagram-object')).toHaveLength(1);
 
     fireEvent.click(screen.getByTestId('diagram-tool-pass'));
-    expect(screen.getByTestId('drill-diagram-hint')).toHaveTextContent('Tap where the arrow starts.');
+    expect(screen.getByTestId('drill-diagram-hint')).toHaveTextContent('Drag from start to end, or tap the start.');
     tapBoard(50, 200);
     expect(screen.getByTestId('diagram-arrow-start')).toBeInTheDocument();
     expect(screen.getByTestId('drill-diagram-hint')).toHaveTextContent('Tap where the arrow ends.');
     tapBoard(150, 50);
     expect(screen.getAllByTestId('diagram-arrow')).toHaveLength(1);
 
-    const last = onChange.mock.calls[onChange.mock.calls.length - 1][0] as DrillDiagram;
+    const last = lastDiagram(onChange);
     expect(last.players).toHaveLength(3);
     expect(last.arrows[0]).toMatchObject({ kind: 'pass', from: [10, 80] });
 
@@ -100,29 +128,157 @@ describe('DrillDiagramEditor', () => {
     expect(onChange).toHaveBeenLastCalledWith(null);
   });
 
+  /** @critical owner 2026-12-06: items move with a finger; one drag = one undo step, reported once. */
+  it('drags a player with a finger (pointer events), with any tool', () => {
+    const onChange = jest.fn();
+    render(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
+    // Player a1 sits at (10, 10) of 68 x 100: (50, 25) px. The placing tool is on.
+    dragBoard([50, 25], [60, 40], [100, 100], [170, 125]);
+    const d = lastDiagram(onChange);
+    expect(d.players[0]).toMatchObject({ id: 'a1', x: 34, y: 50 });
+    expect(d.players).toHaveLength(2);
+    // A drag is not a tap: nothing new was placed. One undo puts it back.
+    fireEvent.click(screen.getByTestId('diagram-undo'));
+    expect(lastDiagram(onChange).players[0]).toMatchObject({ x: 10, y: 10 });
+    expect(screen.getByTestId('diagram-undo')).toBeDisabled();
+  });
+
+  it('an arrow drawn by dragging; a lasso selects several and the panel acts on them', () => {
+    const onChange = jest.fn();
+    render(<DrillDiagramEditor value={null} onChange={onChange} />);
+    tapBoard(50, 50);
+    tapBoard(100, 50);
+    fireEvent.click(screen.getByTestId('diagram-tool-drib'));
+    dragBoard([50, 50], [120, 150], [200, 200]);
+    expect(lastDiagram(onChange).arrows).toEqual([{ kind: 'drib', from: [10, 20], to: [40, 80] }]);
+
+    fireEvent.click(screen.getByTestId('diagram-tool-select'));
+    dragBoard([10, 10], [80, 60], [130, 70]);
+    expect(screen.getByTestId('diagram-selection-count')).toHaveTextContent('2 selected');
+    fireEvent.click(screen.getByTestId('diagram-align-column'));
+    expect(lastDiagram(onChange).players.map((p) => p.x)).toEqual([15, 15]);
+    fireEvent.click(screen.getByTestId('diagram-number-players'));
+    expect(screen.getAllByTestId('diagram-player-label').map((l) => l.textContent)).toEqual(['1', '2']);
+    fireEvent.click(screen.getByTestId('diagram-duplicate'));
+    expect(screen.getAllByTestId('diagram-player')).toHaveLength(4);
+    fireEvent.click(screen.getByTestId('diagram-delete'));
+    expect(screen.getAllByTestId('diagram-player')).toHaveLength(2);
+  });
+
   it('select a placed item, then delete it', () => {
     render(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
     fireEvent.click(screen.getByTestId('diagram-tool-select'));
     expect(screen.queryByTestId('diagram-delete')).not.toBeInTheDocument();
-    // Player a1 sits at (10, 10) of 68 x 100: (50, 25) px on the 340 x 250 rect the board reports.
     tapBoard(50, 25);
     expect(screen.getByTestId('diagram-selected')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('diagram-delete'));
     expect(screen.getAllByTestId('diagram-player')).toHaveLength(1);
   });
 
-  it('keyboard: Enter on the board places at its centre', () => {
-    render(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
-    fireEvent.keyDown(screen.getByRole('application'), { key: 'Enter' });
-    expect(screen.getAllByTestId('diagram-player')).toHaveLength(1);
-    expect(screen.getByRole('application')).toHaveAccessibleName('Drill diagram: 1 players, 0 cones, 0 goals, 0 balls, 0 arrows');
+  it('the palette: things grouped in a sheet; the one picked stays one tap away', () => {
+    const onChange = jest.fn();
+    render(<DrillDiagramEditor value={null} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('diagram-palette-open'));
+    const sheet = screen.getByTestId('diagram-palette');
+    expect(within(sheet).getByRole('heading', { name: 'Equipment' })).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByTestId('diagram-tool-goal'));
+    expect(screen.queryByTestId('diagram-palette')).not.toBeInTheDocument();
+    expect(screen.getByTestId('diagram-tool-recent')).toHaveAccessibleName('Last used: Goal');
+    expect(screen.getByTestId('diagram-tool-recent')).toHaveAttribute('aria-pressed', 'true');
+    tapBoard(170, 20);
+    expect(lastDiagram(onChange).objects).toEqual([{ type: 'goal', x: 34, y: 8 }]);
+    // Select it: Turn 90 and the rotate handle are offered.
+    fireEvent.click(screen.getByTestId('diagram-tool-select'));
+    tapBoard(170, 20);
+    expect(screen.getByTestId('diagram-handle-rotate')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('diagram-rotate'));
+    expect(lastDiagram(onChange).objects[0].rot).toBe(90);
+    expect(screen.getByTestId('diagram-object')).toHaveAttribute('data-rot', '90');
   });
 
-  it('area switch redraws the board', () => {
+  /** #11: the empty board offers ready-made layouts; one tap puts one down, selected. */
+  it('the empty board offers layouts; the layouts sheet has them all', () => {
+    const onChange = jest.fn();
+    render(<DrillDiagramEditor value={null} onChange={onChange} />);
+    expect(screen.getByTestId('diagram-empty-cta')).toHaveTextContent('Start from a ready-made layout');
+    fireEvent.click(screen.getByTestId('diagram-quick-rondo4v1'));
+    expect(screen.queryByTestId('diagram-empty-cta')).not.toBeInTheDocument();
+    expect(lastDiagram(onChange).players.map((p) => p.side).join('')).toBe('AAAAB');
+    expect(screen.getByTestId('diagram-selection-count')).toHaveTextContent('8 selected');
+
+    fireEvent.click(screen.getByTestId('diagram-formations-open'));
+    fireEvent.click(within(screen.getByTestId('diagram-formations')).getByTestId('diagram-formation-ladder'));
+    expect(lastDiagram(onChange).objects.map((o) => o.type)).toContain('ladder');
+  });
+
+  it('player number and goalkeeper, an arrow number, a text label, a dark zone, team colours', () => {
+    const onChange = jest.fn();
+    render(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('diagram-tool-select'));
+    tapBoard(50, 25);
+    fireEvent.change(screen.getByTestId('diagram-player-label-input'), { target: { value: '9' } });
+    fireEvent.click(screen.getByTestId('diagram-player-gk'));
+    expect(lastDiagram(onChange).players[0]).toMatchObject({ label: '9', gk: true });
+    expect(screen.getAllByTestId('diagram-player')[0]).toHaveAttribute('data-gk', 'true');
+
+    // The arrow from (10, 10) to (30, 10): tap its middle at (20, 10) = (100, 25) px.
+    fireEvent.click(screen.getByTestId('diagram-done'));
+    tapBoard(100, 26);
+    fireEvent.click(screen.getByTestId('diagram-arrow-number-add'));
+    expect(screen.getByTestId('diagram-arrow-number')).toHaveTextContent('1');
+    expect(screen.getByTestId('diagram-handle-bend')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('diagram-palette-open'));
+    fireEvent.click(within(screen.getByTestId('diagram-palette')).getByTestId('diagram-tool-text'));
+    tapBoard(170, 200);
+    fireEvent.change(screen.getByTestId('diagram-text-input'), { target: { value: '20 m' } });
+    expect(screen.getByTestId('diagram-text')).toHaveTextContent('20 m');
+
+    fireEvent.click(screen.getByTestId('diagram-palette-open'));
+    fireEvent.click(within(screen.getByTestId('diagram-palette')).getByTestId('diagram-tool-zone_rect'));
+    dragBoard([200, 120], [260, 160], [320, 220]);
+    fireEvent.click(screen.getByTestId('diagram-zone-shade-dark'));
+    expect(screen.getAllByTestId('diagram-zone')[1]).toHaveAttribute('data-shade', 'dark');
+
+    fireEvent.click(screen.getByTestId('diagram-colors'));
+    fireEvent.click(screen.getByTestId('diagram-team-B-red'));
+    expect(lastDiagram(onChange).teams).toEqual({ B: 'red' });
+  });
+
+  it('keyboard: Enter places at the centre; arrows move, R turns, Delete removes the selection', () => {
+    const onChange = jest.fn();
+    render(<DrillDiagramEditor value={null} onChange={onChange} />);
+    const board = screen.getByRole('application');
+    fireEvent.keyDown(board, { key: 'Enter' });
+    expect(screen.getAllByTestId('diagram-player')).toHaveLength(1);
+    expect(board).toHaveAccessibleName('Drill diagram: 1 players, 0 cones, 0 goals, 0 balls, 0 arrows');
+    fireEvent.click(screen.getByTestId('diagram-tool-select'));
+    fireEvent.keyDown(board, { key: 'Enter' });
+    expect(screen.getByTestId('diagram-selection')).toBeInTheDocument();
+    fireEvent.keyDown(board, { key: 'ArrowRight', shiftKey: true });
+    expect(lastDiagram(onChange).players[0]).toMatchObject({ x: 39, y: 50 });
+    fireEvent.keyDown(board, { key: 'Delete' });
+    expect(screen.queryAllByTestId('diagram-player')).toHaveLength(0);
+  });
+
+  it('area switch redraws the board; the grid toggle shows the snap grid', () => {
     render(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
     expect(screen.getByTestId('drill-diagram-board')).toHaveAttribute('data-area', 'half');
     fireEvent.click(screen.getByRole('button', { name: 'Full pitch' }));
     expect(screen.getByTestId('drill-diagram-board')).toHaveAttribute('data-area', 'full');
+    expect(screen.queryByTestId('diagram-grid')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('diagram-snap'));
+    expect(screen.getByTestId('diagram-grid')).toBeInTheDocument();
+  });
+
+  /** Hit targets on a 360 px phone: every toolbar button is at least 40 px tall. */
+  it('toolbar: ten buttons, the most used visible', () => {
+    render(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
+    const bar = screen.getByRole('toolbar');
+    expect(within(bar).getAllByRole('button')).toHaveLength(10);
+    within(bar)
+      .getAllByRole('button')
+      .forEach((b) => expect(b.className).toMatch(/min-h-\[56px\]/));
   });
 });
 
@@ -148,6 +304,8 @@ describe('DrillLibrary', () => {
     fireEvent.change(screen.getByTestId('drill-name'), { target: { value: '  Kolmiosyötöt ' } });
     fireEvent.change(screen.getByTestId('drill-category'), { target: { value: 'rondo' } });
     fireEvent.click(screen.getByRole('button', { name: 'More minutes' }));
+    fireEvent.change(screen.getByTestId('drill-description'), { target: { value: 'Ensimmäinen kappale.\n\nToinen kappale.' } });
+    fireEvent.click(screen.getByTestId('drill-points-heading-technical'));
     fireEvent.change(screen.getByTestId('drill-points'), { target: { value: 'Katse ylös\n\nAvaa vartalo' } });
     fireEvent.click(screen.getByTestId('drill-equipment-add'));
     fireEvent.change(screen.getByRole('textbox', { name: 'Equipment 1' }), { target: { value: 'kartiot' } });
@@ -162,11 +320,14 @@ describe('DrillLibrary', () => {
       name: 'Kolmiosyötöt',
       category: 'rondo',
       durationMinutes: 15,
+      description: 'Ensimmäinen kappale.\n\nToinen kappale.',
       coachingPoints: ['Katse ylös', 'Avaa vartalo'],
+      pointsHeading: 'technical',
       equipment: [{ type: 'kartiot', quantity: 1 }],
       source: 'own',
     });
     expect(saved.diagram?.players).toHaveLength(1);
+    expect(saved.diagram?.v).toBe(2);
     await waitFor(() => expect(screen.queryByTestId('drill-editor')).not.toBeInTheDocument());
     expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
     expect(screen.getByText('Kolmiosyötöt')).toBeInTheDocument();
@@ -348,5 +509,88 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     expect(mockShowToast).toHaveBeenCalledWith('Could not save the drill. Try again.', 'error');
     expect(screen.getByTestId('drill-section-starter')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByTestId('drill-editor')).not.toBeInTheDocument();
+  });
+});
+
+describe('DrillDiagramBoard: every kind draws', () => {
+  /** v2: each object type, a goalkeeper, labels, curved numbered arrows, every zone, a text. */
+  it('renders every version 2 item', () => {
+    const v2: DrillDiagram = {
+      v: 2,
+      area: 'full',
+      players: [
+        { id: 'p1', x: 10, y: 10, side: 'A', label: '7' },
+        { id: 'p2', x: 20, y: 10, side: 'B', gk: true },
+        { id: 'p3', x: 30, y: 10, side: 'N' },
+      ],
+      objects: DRILL_OBJECT_TYPES.map((type, i) => ({ type, x: 4 + i * 4, y: 50, ...(type === 'goal' ? { rot: 90 } : {}), ...(type === 'coach' ? { label: 'Anna' } : {}) })),
+      arrows: [
+        { kind: 'pass', from: [10, 20], to: [40, 30], bend: 0.3, n: 1 },
+        { kind: 'run', from: [10, 30], to: [40, 40], n: 2 },
+        { kind: 'drib', from: [10, 40], to: [40, 60], bend: -0.4 },
+      ],
+      zones: [
+        { kind: 'rect', x: 5, y: 70, w: 20, h: 20, shade: 'dark', color: 'red', rot: 15 },
+        { kind: 'circle', x: 40, y: 70, w: 20, h: 20, shade: 'light' },
+        { kind: 'line', x: 0, y: 65, x2: 68, y2: 65, color: 'white' },
+      ],
+      texts: [{ x: 34, y: 95, text: '20 m' }],
+      teams: { A: 'red' },
+    };
+    render(<DrillDiagramBoard diagram={v2} width={340} gameType="soccer" />);
+    expect(screen.getAllByTestId('diagram-object').map((o) => o.getAttribute('data-object'))).toEqual([...DRILL_OBJECT_TYPES]);
+    expect(screen.getAllByTestId('diagram-object')[DRILL_OBJECT_TYPES.indexOf('goal')]).toHaveAttribute('data-rot', '90');
+    expect(screen.getByTestId('diagram-coach-tag')).toHaveTextContent('Anna');
+    expect(screen.getAllByTestId('diagram-player').map((p) => p.getAttribute('data-gk'))).toEqual([null, 'true', null]);
+    expect(screen.getByTestId('diagram-player-label')).toHaveTextContent('7');
+    expect(screen.getAllByTestId('diagram-arrow').map((a) => [a.getAttribute('data-arrow-kind'), a.getAttribute('data-bent')])).toEqual([
+      ['pass', 'true'],
+      ['run', null],
+      ['drib', 'true'],
+    ]);
+    expect(screen.getAllByTestId('diagram-arrow-number').map((n) => n.textContent)).toEqual(['1', '2']);
+    expect(screen.getAllByTestId('diagram-zone').map((z) => [z.getAttribute('data-zone-kind'), z.getAttribute('data-shade')])).toEqual([
+      ['rect', 'dark'],
+      ['circle', 'light'],
+      ['line', null],
+    ]);
+    expect(screen.getByTestId('diagram-text')).toHaveTextContent('20 m');
+  });
+
+  /** Owner 2026-12-06: a text label on an arrow's middle must not cover its order number. */
+  it('draws the arrow order badges above text labels, players and things', () => {
+    const d: DrillDiagram = {
+      v: 2,
+      area: 'full',
+      players: [{ id: 'p1', x: 34, y: 50, side: 'A' }],
+      objects: [{ type: 'cone', x: 34, y: 50 }],
+      arrows: [{ kind: 'pass', from: [14, 50], to: [54, 50], n: 2 }],
+      zones: [],
+      texts: [{ x: 34, y: 50, text: '15 m' }],
+    };
+    render(<DrillDiagramBoard diagram={d} width={340} gameType="soccer" />);
+    const badge = screen.getByTestId('diagram-arrow-number');
+    expect(badge).toHaveTextContent('2');
+    // Later in the SVG = painted on top.
+    for (const below of [screen.getByTestId('diagram-text'), screen.getByTestId('diagram-player'), screen.getByTestId('diagram-object'), screen.getByTestId('diagram-arrow')]) {
+      expect(below.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  /** @critical a stored version 1 diagram draws exactly as it did read through the version 2 normalizer. */
+  it('a version 1 diagram draws the same before and after the conversion', () => {
+    const v1 = {
+      v: 1,
+      area: 'half',
+      players: [{ id: 'a', x: 10, y: 10, side: 'A' }, { id: 'b', x: 20, y: 30, side: 'B', label: '4' }],
+      objects: [{ type: 'cone', x: 5, y: 5 }, { type: 'goal_small', x: 34, y: 2 }, { type: 'ball', x: 12, y: 12 }],
+      arrows: [{ kind: 'pass', from: [10, 10], to: [30, 10] }, { kind: 'run', from: [20, 30], to: [20, 60] }, { kind: 'drib', from: [30, 30], to: [40, 50] }],
+      zones: [{ kind: 'rect', x: 0, y: 0, w: 40, h: 40 }],
+    };
+    const converted = normalizeDrillDiagram(v1)!;
+    const { container: a } = render(<DrillDiagramBoard diagram={{ ...(v1 as unknown as DrillDiagram), texts: [] }} width={340} gameType="soccer" still />);
+    const { container: b } = render(<DrillDiagramBoard diagram={converted} width={340} gameType="soccer" still />);
+    const svg = (c: HTMLElement) => c.querySelector('svg')!.innerHTML.replace(/dg-net-[^"')]+/g, 'net');
+    expect(svg(b)).toBe(svg(a));
   });
 });

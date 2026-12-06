@@ -75,13 +75,16 @@ export function drillCopy(drill: Drill): DrillCopy {
     title: drill.name,
     diagram: drill.diagram,
     ...(drill.coachingPoints.length > 0 ? { coachingPoints: [...drill.coachingPoints] } : {}),
+    ...(drill.pointsHeading && drill.pointsHeading !== 'goals' ? { pointsHeading: drill.pointsHeading } : {}),
     ...(drill.description.trim() ? { description: drill.description } : {}),
   };
 }
 
 /** The copy's own fields, so a new copy replaces them all (level variants stay: they are the session's). */
-export function withoutCopy<X extends DrillCopy>(x: X): Omit<X, 'drillId' | 'title' | 'diagram' | 'coachingPoints' | 'description'> {
-  const { drillId: _i, title: _t, diagram: _d, coachingPoints: _p, description: _x, ...rest } = x;
+export function withoutCopy<X extends DrillCopy>(
+  x: X,
+): Omit<X, 'drillId' | 'title' | 'diagram' | 'coachingPoints' | 'pointsHeading' | 'description'> {
+  const { drillId: _i, title: _t, diagram: _d, coachingPoints: _p, pointsHeading: _h, description: _x, ...rest } = x;
   return rest;
 }
 
@@ -153,8 +156,12 @@ export function saveChoicesFor(item: Pick<DrillCopy, 'drillId'>, library: readon
  */
 export function drillForEditing(item: PracticeItem, library: readonly Drill[], gameType: GameType = 'soccer'): Drill {
   const base = (item.drillId ? library.find((d) => d.id === item.drillId) : undefined) ?? newDrill(gameType);
+  // The heading goes with the list it names: the copy's when the copy has its own points.
+  const { pointsHeading: _baseHeading, ...rest } = base;
+  const pointsHeading = item.coachingPoints ? item.pointsHeading : base.pointsHeading;
   return {
-    ...base,
+    ...rest,
+    ...(pointsHeading ? { pointsHeading } : {}),
     name: item.title ?? base.name,
     durationMinutes: item.minutes > 0 ? item.minutes : base.durationMinutes,
     description: item.description ?? base.description,

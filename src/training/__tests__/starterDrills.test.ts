@@ -41,6 +41,18 @@ describe('starter drills', () => {
     }
   });
 
+  /** #11: warm-ups and ball routines ship with a picture and several paragraphs of instructions. */
+  it('ships warm-up drills with diagrams and paragraph instructions', () => {
+    const ids = ['starter_ball_routines_pairs', 'starter_dribbling_routines_area', 'starter_agility_course'];
+    const warmups = getStarterDrills('fi').filter((d) => ids.includes(d.id));
+    expect(warmups).toHaveLength(3);
+    for (const d of warmups) {
+      expect(d.category).toBe('warmup');
+      expect(d.diagram?.v).toBe(2);
+      expect(d.description.split(/\n\s*\n/).length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
   it('Finnish and English are the same drills in two languages', () => {
     const fi = getStarterDrills('fi-FI');
     const en = getStarterDrills('en');

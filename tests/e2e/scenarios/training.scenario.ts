@@ -224,7 +224,7 @@ test('T6 warm-up: an old warm-up block reads as an ordinary harjoite with its te
   await expect(phone.page.getByTestId('card-description').first()).toContainText('Vanha versio');
 });
 
-test('T7 starter drills: 22, filter by age, read-only, copy becomes an own drill (offline too)', async ({ browser }) => {
+test('T7 starter drills: 25, filter by age, read-only, copy becomes an own drill (offline too)', async ({ browser }) => {
   const a = await actor('t7-a', TRAINING);
   await seedOwnData(a, { teamId: 'tm', teamName: 'P2015', players: ROSTER });
   const phone = await open(browser, a, 'phone');
@@ -233,11 +233,11 @@ test('T7 starter drills: 22, filter by age, read-only, copy becomes an own drill
   await phone.page.getByTestId('training-drills-row').click();
   await phone.page.getByTestId('drill-browse-starters').click();
   const cards = phone.page.getByTestId('starter-card');
-  await expect(cards).toHaveCount(22);
+  await expect(cards).toHaveCount(25);
   await phone.page.getByTestId('starter-age-9-11').click();
   const filtered = await cards.count();
   expect(filtered).toBeGreaterThan(0);
-  expect(filtered).toBeLessThan(22);
+  expect(filtered).toBeLessThan(25);
   await phone.context.setOffline(false);
   await cards.first().getByTestId('starter-card-copy').click();
   await expect.poll(async () =>
@@ -378,4 +378,161 @@ test('T12 model B on the card: the piste coach sees the groups coming; a second 
     await expect(d.page.getByTestId('card-coach-sequence')).toContainText('Karhut');
     await expect(d.page.getByTestId('card-coach-sequence')).toContainText('Leijonat');
   }
+});
+
+/** Screenshots of PR 3 (#17 / #9 / #11) go to SHOTS_DIR when it is set. */
+const SHOTS = process.env.SHOTS_DIR;
+const shot = async (page: Device['page'], name: string) => {
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/treenit-pr3-${name}.png` });
+};
+
+test('T13 diagram editor v2 at 360 px: layouts, palette, turn, curved numbered arrows, text, shaded zone; Practice Card draws v2', async ({ browser }) => {
+  const a = await actor('t13-a', TRAINING);
+  const diagram = {
+    v: 2, area: 'half',
+    players: [
+      { id: 'p1', x: 14, y: 30, side: 'A', label: '1' }, { id: 'p2', x: 54, y: 30, side: 'A', label: '2' },
+      { id: 'p3', x: 34, y: 62, side: 'B' }, { id: 'p4', x: 34, y: 10, side: 'B', gk: true },
+    ],
+    objects: [{ type: 'goal', x: 34, y: 3 }, { type: 'marker', x: 8, y: 80, color: 'red' }, { type: 'mannequin', x: 34, y: 44, rot: 90 }],
+    arrows: [{ kind: 'pass', from: [14, 30], to: [54, 30], bend: 0.3, n: 1 }, { kind: 'run', from: [54, 30], to: [44, 14], n: 2 }],
+    zones: [{ kind: 'rect', x: 4, y: 52, w: 60, h: 44, shade: 'dark', color: 'blue' }],
+    texts: [{ x: 34, y: 92, text: '20 m' }],
+  };
+  await seedOwnData(a, {
+    teamId: 'tm', teamName: 'P2015', players: ROSTER,
+    sessions: [{ id: 's1', date: day(1), time: '17:30', theme: 'Kuvat', blocks: [{
+      id: 'b1', type: 'activity', phase: 'main', minutes: 15, drillId: null, title: 'Kolmiopeli',
+      description: 'Kolme hyökkääjää, yksi puolustaja.\n\nPallo kiertää kolmiossa; puolustaja yrittää katkaista.',
+      coachingPoints: ['Kehon asento auki', 'Syöttö oikealle jalalle'], pointsHeading: 'tactical', diagram,
+    }] }],
+  });
+  const phone = await open(browser, a, 'phone');
+  const page = phone.page;
+  await page.setViewportSize({ width: 360, height: 760 });
+  // The Next.js dev badge (dev server only) sits over the bottom-left corner.
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  await openTraining(page);
+
+  // A new drill: the empty board offers ready-made layouts (#11).
+  await page.getByTestId('training-drills-row').click();
+  await page.getByTestId('drill-new-first').click();
+  await page.getByTestId('drill-name').fill('Rondo kuvalla');
+  await expect(page.getByTestId('diagram-empty-cta')).toBeVisible();
+  await page.getByTestId('diagram-quick-rondo4v1').click();
+  await expect(page.getByTestId('diagram-player')).toHaveCount(5);
+  const board = page.getByTestId('drill-diagram-surface');
+  await board.scrollIntoViewIfNeeded();
+  await shot(page, 'editor-rondo');
+
+  // Toolbar hit targets on a 360 px phone.
+  for (const b of await page.getByRole('toolbar').getByRole('button').all()) {
+    const box = await b.boundingBox();
+    expect(box && box.height >= 40 && box.width >= 40).toBeTruthy();
+  }
+
+  // The palette sheet: a goal, turned a quarter.
+  await page.getByTestId('diagram-done').click();
+  await page.getByTestId('diagram-palette-open').click();
+  await expect(page.getByTestId('diagram-palette')).toBeVisible();
+  await shot(page, 'palette');
+  await page.getByTestId('diagram-palette').getByTestId('diagram-tool-goal').click();
+  // The board's place on screen, read fresh each time: the page scrolls as panels open and close.
+  const at = async (x: number, y: number) => {
+    await board.scrollIntoViewIfNeeded();
+    const bb = (await board.boundingBox())!;
+    return [bb.x + (x / 68) * bb.width, bb.y + (y / 100) * bb.height] as const;
+  };
+  await page.mouse.click(...(await at(6, 50)));
+  await page.getByTestId('diagram-tool-select').click();
+  await page.mouse.click(...(await at(6, 50)));
+  await page.getByTestId('diagram-rotate').click();
+  await expect(page.locator('[data-testid="diagram-object"][data-object="goal"]')).toHaveAttribute('data-rot', '90');
+  await page.getByTestId('diagram-done').click();
+
+  // A pass drawn by dragging, bent by its middle handle and numbered.
+  await page.getByTestId('diagram-tool-pass').click();
+  await page.mouse.move(...(await at(10, 80)));
+  await page.mouse.down();
+  await page.mouse.move(...(await at(30, 85)), { steps: 4 });
+  await page.mouse.move(...(await at(58, 80)), { steps: 4 });
+  await page.mouse.up();
+  await page.getByTestId('diagram-tool-select').click();
+  await page.mouse.click(...(await at(50, 80)));
+  const bend = (await page.getByTestId('diagram-handle-bend').boundingBox())!;
+  await page.mouse.move(bend.x + bend.width / 2, bend.y + bend.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bend.x + bend.width / 2, bend.y + bend.height / 2 + 30, { steps: 4 });
+  await page.mouse.up();
+  await page.getByTestId('diagram-arrow-number-add').click();
+  await expect(page.locator('[data-testid="diagram-arrow"][data-bent="true"]')).toHaveCount(1);
+  await page.getByTestId('diagram-done').click();
+  // A run, numbered 2.
+  await page.getByTestId('diagram-tool-run').click();
+  await page.mouse.move(...(await at(62, 88)));
+  await page.mouse.down();
+  await page.mouse.move(...(await at(62, 62)), { steps: 4 });
+  await page.mouse.up();
+  await page.getByTestId('diagram-tool-select').click();
+  await page.mouse.click(...(await at(62, 75)));
+  await page.getByTestId('diagram-arrow-number-add').click();
+  await page.getByTestId('diagram-done').click();
+
+  // A text label and a dark shaded zone.
+  await page.getByTestId('diagram-palette-open').click();
+  await page.getByTestId('diagram-palette').getByTestId('diagram-tool-text').click();
+  await page.mouse.click(...(await at(34, 94)));
+  await page.getByTestId('diagram-text-input').fill('15 m');
+  await page.getByTestId('diagram-done').click();
+  await page.getByTestId('diagram-palette-open').click();
+  await page.getByTestId('diagram-palette').getByTestId('diagram-tool-zone_rect').click();
+  await page.mouse.move(...(await at(4, 62)));
+  await page.mouse.down();
+  await page.mouse.move(...(await at(30, 75)), { steps: 4 });
+  await page.mouse.move(...(await at(64, 90)), { steps: 4 });
+  await page.mouse.up();
+  await page.getByTestId('diagram-zone-shade-dark').click();
+  await page.getByTestId('diagram-done').click();
+  await expect(page.locator('[data-testid="diagram-zone"][data-shade="dark"]')).toHaveCount(1);
+  // The rondo layout's own pass is numbered too.
+  await expect(page.getByTestId('diagram-arrow-number')).toHaveCount(3);
+  await expect(page.getByTestId('diagram-text')).toContainText('15 m');
+  await board.scrollIntoViewIfNeeded();
+  await shot(page, 'editor-full');
+
+  // #9: paragraphs and the goals heading.
+  await page.getByTestId('drill-description').fill('Neljä ympärillä, yksi keskellä.\n\nKeskellä oleva vaihtuu, kun hän voittaa pallon.');
+  await page.getByTestId('drill-points-heading-technical').click();
+  await page.getByTestId('drill-points').fill('Katse ylös\nKehon asento auki');
+  await page.getByTestId('drill-save').click();
+  await expect(page.getByTestId('drill-editor')).toBeHidden();
+  await expect.poll(async () =>
+    (await sql<{ points_heading: string | null; v: number | null; texts: number | null }>(
+      `select points_heading, (diagram->>'v')::int as v, jsonb_array_length(diagram->'texts') as texts from public.drills where user_id = ${q(a.id)}`))[0] ?? null,
+  { timeout: 90_000 }).toEqual({ points_heading: 'technical', v: 2, texts: 1 });
+
+  // A warm-up starter drill with its picture and paragraphs (#11).
+  await page.getByTestId('drill-section-starter').click();
+  await page.getByTestId('starter-card').filter({ hasText: 'Pallorutiinit pareittain' }).getByRole('button').first().click();
+  const starter = page.getByTestId('starter-drill-view');
+  await expect(starter).toBeVisible();
+  await expect(starter.getByTestId('text-paragraph')).toHaveCount(3);
+  await shot(page, 'starter-warmup');
+
+  // The Practice Card draws the v2 picture, the paragraphs and the heading.
+  await reloadHome(page);
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  await openTraining(page);
+  await page.getByTestId('session-row').filter({ hasText: 'Kuvat' }).click();
+  const card = page.getByTestId('practice-card');
+  await expect(card).toBeVisible();
+  await expect(card.getByTestId('card-points-heading').first()).toHaveText(/Taktinen sisältö/i);
+  await shot(page, 'card');
+  await card.getByTestId('card-drill-thumb').first().click();
+  const view = page.getByTestId('card-drill-view');
+  await expect(view.getByTestId('text-paragraph')).toHaveCount(2);
+  await expect(view.getByRole('heading', { name: 'Taktinen sisältö' })).toBeVisible();
+  await expect(view.locator('[data-testid="diagram-arrow"][data-bent="true"]')).toHaveCount(1);
+  await expect(view.getByTestId('diagram-text')).toContainText('20 m');
+  await shot(page, 'card-drill-v2');
 });

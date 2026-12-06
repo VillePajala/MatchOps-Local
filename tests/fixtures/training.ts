@@ -15,7 +15,7 @@ export const drill = (overrides: Partial<Drill> = {}): Drill => ({
   coachingPoints: ['Open body shape', 'Pass to the far foot'],
   equipment: [{ type: 'cones', quantity: 4, color: 'orange' }],
   diagram: {
-    v: 1,
+    v: 2,
     area: 'grid',
     players: [
       { id: 'a1', x: 10, y: 10, side: 'A' },
@@ -24,6 +24,7 @@ export const drill = (overrides: Partial<Drill> = {}): Drill => ({
     objects: [{ type: 'cone', x: 5, y: 5 }],
     arrows: [{ kind: 'pass', from: [10, 10], to: [30, 10] }],
     zones: [{ kind: 'rect', x: 0, y: 0, w: 40, h: 40 }],
+    texts: [],
   },
   gameType: 'soccer',
   isFavorite: false,

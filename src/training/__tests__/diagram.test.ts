@@ -1,5 +1,21 @@
 import {
   DIAGRAM_UNDO_MAX,
+  FORMATIONS,
+  addFormation,
+  alignItems,
+  angleTo,
+  arrowMiddle,
+  bendFor,
+  duplicateItems,
+  handlesFor,
+  hitHandle,
+  itemsInBox,
+  numberPlayers,
+  resizeZoneTo,
+  rotateItems,
+  snapToGrid,
+  translateItems,
+  zoneCorner,
   addArrow,
   clampPoint,
   countDiagram,
@@ -171,13 +187,16 @@ describe('diagramEditorReducer (select-and-place)', () => {
     s = tap(s, 50, 50); // nothing selected, nothing there: no change
     expect(s.past).toHaveLength(1);
     s = tap(s, 11, 11);
-    expect(s.selected).toEqual({ list: 'players', index: 0 });
+    expect(s.selected).toEqual([{ list: 'players', index: 0 }]);
     s = tap(s, 11, 11);
-    expect(s.selected).toBeNull();
+    expect(s.selected).toEqual([]);
     s = tap(s, 10, 10);
     s = tap(s, 40, 70);
     expect(s.diagram.players[0]).toMatchObject({ x: 40, y: 70 });
-    expect(s.selected).toBeNull();
+    // It stays selected, so it can be moved again or turned.
+    expect(s.selected).toEqual([{ list: 'players', index: 0 }]);
+    s = diagramEditorReducer(s, { type: 'undo' });
+    expect(s.diagram.players[0]).toMatchObject({ x: 10, y: 10 });
   });
 
   it('delete removes the selected item; undo brings it back', () => {
@@ -230,5 +249,456 @@ describe('diagramEditorReducer (select-and-place)', () => {
     expect(s.full).toBe(true);
     expect(s.diagram).toBe(full);
     expect(diagramEditorReducer(s, { type: 'tool', tool: 'cone' }).full).toBe(false);
+  });
+});
+
+/** Applies actions one after another. */
+const run = (state: DiagramEditorState, ...actions: Parameters<typeof diagramEditorReducer>[1][]) =>
+  actions.reduce(diagramEditorReducer, state);
+
+/** A diagram with two players, a cone, a goal and an arrow (a grid board: one unit across = 0.68 along). */
+const sample = (): DrillDiagram => ({
+  ...emptyDiagram('full'),
+  players: [
+    { id: 'p1', x: 10, y: 10, side: 'A' },
+    { id: 'p2', x: 30, y: 40, side: 'B' },
+  ],
+  objects: [
+    { type: 'cone', x: 50, y: 50 },
+    { type: 'goal', x: 34, y: 90 },
+  ],
+  arrows: [{ kind: 'pass', from: [10, 10], to: [30, 40] }],
+});
+
+describe('version 2 items', () => {
+  it('places every kind of thing, player, zone and text', () => {
+    let d = emptyDiagram('full');
+    for (const tool of ['goal', 'marker', 'pin', 'cone_tall', 'mannequin', 'pole', 'ladder', 'hurdle', 'ring', 'balls', 'coach'] as const) {
+      const r = placeItem(d, tool, [20, 20], { color: 'red' });
+      if (!r.ok) throw new Error(tool);
+      d = r.diagram;
+    }
+    // The colour sticks only to things that come in colours.
+    expect(d.objects.filter((o) => o.color === 'red').map((o) => o.type)).toEqual(['marker', 'pin', 'cone_tall', 'mannequin', 'pole', 'hurdle', 'ring']);
+    for (const tool of ['playerN', 'gkA', 'gkB'] as const) {
+      const r = placeItem(d, tool, [30, 30]);
+      if (r.ok) d = r.diagram;
+    }
+    expect(d.players.map((p) => [p.side, !!p.gk])).toEqual([
+      ['N', false],
+      ['A', true],
+      ['B', true],
+    ]);
+    for (const tool of ['zone_rect', 'zone_circle', 'zone_line', 'text'] as const) {
+      const r = placeItem(d, tool, [34, 50], { text: 'Start' });
+      if (r.ok) d = r.diagram;
+    }
+    expect(d.zones.map((z) => z.kind)).toEqual(['rect', 'circle', 'line']);
+    expect(d.texts).toEqual([{ x: 34, y: 50, text: 'Start' }]);
+    expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(d)))).toEqual(d);
+  });
+
+  it('a dragged zone covers the box between the two corners; a line goes end to end', () => {
+    const s = run(
+      initialEditorState(emptyDiagram('full')),
+      { type: 'drawZone', tool: 'zone_rect', from: [40, 60], to: [10, 20] },
+      { type: 'drawZone', tool: 'zone_line', from: [0, 50], to: [68, 50] },
+    );
+    expect(s.diagram.zones).toEqual([
+      { kind: 'rect', x: 10, y: 20, w: 30, h: 40 },
+      { kind: 'line', x: 0, y: 50, x2: 68, y2: 50 },
+    ]);
+    // The new zone is selected (its shade and colour can be set straight away).
+    expect(s.selected).toEqual([{ list: 'zones', index: 1 }]);
+  });
+
+  it('a zone is hit on its edge, not inside (a tap inside still reaches the grass)', () => {
+    const d: DrillDiagram = { ...emptyDiagram('full'), zones: [{ kind: 'rect', x: 10, y: 10, w: 40, h: 40 }] };
+    expect(hitTest(d, [10, 30], W, H, 3)).toEqual({ list: 'zones', index: 0 });
+    expect(hitTest(d, [30, 30], W, H, 3)).toBeNull();
+  });
+});
+
+describe('rotation', () => {
+  it('turns goals, mannequins, ladders, hurdles, zones and texts; not players or balls', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('full'),
+      players: [{ id: 'p1', x: 1, y: 1, side: 'A' }],
+      objects: [
+        { type: 'goal', x: 34, y: 5 },
+        { type: 'ball', x: 2, y: 2 },
+        { type: 'ladder', x: 20, y: 50, rot: 300 },
+      ],
+      zones: [{ kind: 'rect', x: 0, y: 0, w: 10, h: 10 }],
+      texts: [{ x: 5, y: 5, text: 'A' }],
+    };
+    const all = [
+      { list: 'players', index: 0 },
+      { list: 'objects', index: 0 },
+      { list: 'objects', index: 1 },
+      { list: 'objects', index: 2 },
+      { list: 'zones', index: 0 },
+      { list: 'texts', index: 0 },
+    ] as const;
+    const r = rotateItems(d, [...all], 90);
+    expect(r.players[0]).not.toHaveProperty('rot');
+    expect(r.objects.map((o) => o.rot)).toEqual([90, undefined, 30]);
+    expect(r.zones[0]).toMatchObject({ rot: 90 });
+    expect(r.texts[0]).toMatchObject({ rot: 90 });
+    // A full turn stores nothing.
+    expect(rotateItems(r, [{ list: 'objects', index: 0 }], 270).objects[0]).not.toHaveProperty('rot');
+  });
+
+  it('the rotate handle sets the angle to where the finger is, in 15 degree steps', () => {
+    expect(angleTo([34, 50], [34, 10], 'full')).toBe(0);
+    expect(angleTo([34, 50], [60, 50], 'full')).toBe(90);
+    expect(angleTo([34, 50], [34, 90], 'full')).toBe(180);
+    expect(angleTo([34, 50], [10, 52], 'full')).toBe(270);
+    // On a half pitch a y unit is half as long on screen: (10, 20) along is 45 degrees.
+    expect(angleTo([30, 50], [40, 30], 'half')).toBe(45);
+    let s = initialEditorState({ ...emptyDiagram('full'), objects: [{ type: 'goal', x: 34, y: 50 }] });
+    s = run(s, { type: 'select', refs: [{ list: 'objects', index: 0 }] }, { type: 'dragStart' }, { type: 'dragHandle', handle: 'rotate', at: [60, 51] }, { type: 'dragEnd' });
+    expect(s.diagram.objects[0].rot).toBe(90);
+    expect(s.past).toHaveLength(1);
+    s = run(s, { type: 'undo' });
+    expect(s.diagram.objects[0]).not.toHaveProperty('rot');
+  });
+
+  it('"Turn 90" on the selection is one undo step', () => {
+    let s = initialEditorState({ ...emptyDiagram('full'), objects: [{ type: 'hurdle', x: 34, y: 50 }] });
+    s = run(s, { type: 'select', refs: [{ list: 'objects', index: 0 }] }, { type: 'rotate', deg: 90 }, { type: 'rotate', deg: 90 });
+    expect(s.diagram.objects[0].rot).toBe(180);
+    s = run(s, { type: 'undo' });
+    expect(s.diagram.objects[0].rot).toBe(90);
+  });
+});
+
+describe('arrows: curve, ends and order', () => {
+  it('the bend handle sits on the middle of the curve and dragging it sets the bend', () => {
+    const arrow = { kind: 'pass' as const, from: [10, 50] as [number, number], to: [50, 50] as [number, number] };
+    expect(arrowMiddle(arrow, 'full')).toEqual([30, 50]);
+    // A finger 8 units off the middle bends it by 2 x 8 / 40 = 0.4 (sign: the Pelikirja's bendControl).
+    const bend = bendFor(arrow, [30, 58], 'full');
+    expect(bend).toBe(0.4);
+    const mid = arrowMiddle({ ...arrow, bend }, 'full');
+    expect(mid[0]).toBeCloseTo(30);
+    expect(mid[1]).toBeCloseTo(58);
+    // Close to the straight line it snaps straight.
+    expect(bendFor(arrow, [30, 50.5], 'full')).toBe(0);
+  });
+
+  it('drag the bend, an end, number it, change its kind, straighten it: each one undo step', () => {
+    let s = initialEditorState(sample());
+    s = run(s, { type: 'select', refs: [{ list: 'arrows', index: 0 }] });
+    const steps: Parameters<typeof diagramEditorReducer>[1][][] = [
+      [{ type: 'dragStart' }, { type: 'dragHandle', handle: 'bend', at: [30, 20] }, { type: 'dragEnd' }],
+      [{ type: 'dragStart' }, { type: 'dragHandle', handle: 'to', at: [60, 60] }, { type: 'dragEnd' }],
+      [{ type: 'setArrow', patch: { n: 1 } }],
+      [{ type: 'setArrow', patch: { kind: 'run' } }],
+      [{ type: 'setArrow', patch: { bend: 0 } }],
+    ];
+    const seen: DrillDiagram[] = [s.diagram];
+    for (const group of steps) {
+      s = run(s, ...group);
+      seen.push(s.diagram);
+    }
+    expect(s.diagram.arrows[0]).toEqual({ kind: 'run', from: [10, 10], to: [60, 60], n: 1 });
+    expect(seen[1].arrows[0].bend).toBeDefined();
+    for (let i = seen.length - 2; i >= 0; i--) {
+      s = run(s, { type: 'undo' });
+      expect(s.diagram).toEqual(seen[i]);
+    }
+  });
+
+  it('an arrow drawn by dragging ends on the snapped point; a zero drag draws nothing', () => {
+    let s = initialEditorState(emptyDiagram('full'));
+    s = run(s, { type: 'drawArrow', kind: 'drib', from: [10, 10], to: [40, 60] }, { type: 'drawArrow', kind: 'pass', from: [5, 5], to: [5, 5] });
+    expect(s.diagram.arrows).toEqual([{ kind: 'drib', from: [10, 10], to: [40, 60] }]);
+  });
+
+  it('hit test follows a curved arrow', () => {
+    const d: DrillDiagram = { ...emptyDiagram('full'), arrows: [{ kind: 'pass', from: [10, 50], to: [50, 50], bend: 0.4 }] };
+    expect(hitTest(d, [30, 58], W, H, 2)).toEqual({ list: 'arrows', index: 0 });
+    expect(hitTest(d, [30, 50], W, H, 2)).toBeNull();
+  });
+});
+
+describe('zones: resize, shade and colour', () => {
+  it('the corner handle resizes about the centre, also when turned', () => {
+    const z = { kind: 'rect' as const, x: 20, y: 40, w: 20, h: 20 };
+    expect(zoneCorner(z, 'full')).toEqual([40, 60]);
+    expect(resizeZoneTo(z, [50, 70], 'full')).toEqual({ kind: 'rect', x: 10, y: 30, w: 40, h: 40 });
+    const turned = { ...z, rot: 90 };
+    // Turned a quarter, the box's own x runs down the screen.
+    expect(resizeZoneTo(turned, [30, 80], 'full')).toMatchObject({ w: 60, h: 2, rot: 90 });
+  });
+
+  it('shade, colour and resize are undoable steps', () => {
+    let s = initialEditorState({ ...emptyDiagram('full'), zones: [{ kind: 'circle', x: 20, y: 40, w: 20, h: 20 }] });
+    s = run(
+      s,
+      { type: 'select', refs: [{ list: 'zones', index: 0 }] },
+      { type: 'setZone', patch: { shade: 'dark' } },
+      { type: 'setZone', patch: { color: 'blue' } },
+      { type: 'dragStart' },
+      { type: 'dragHandle', handle: 'resize', at: [45, 65] },
+      { type: 'dragEnd' },
+    );
+    expect(s.diagram.zones[0]).toEqual({ kind: 'circle', x: 15, y: 35, w: 30, h: 30, shade: 'dark', color: 'blue' });
+    s = run(s, { type: 'undo' }, { type: 'undo' });
+    expect(s.diagram.zones[0]).toEqual({ kind: 'circle', x: 20, y: 40, w: 20, h: 20, shade: 'dark' });
+    s = run(s, { type: 'undo' });
+    expect(s.diagram.zones[0]).not.toHaveProperty('shade');
+  });
+
+  it('handles: a box zone has resize + rotate, a line its two ends, an arrow its ends and bend', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('full'),
+      zones: [
+        { kind: 'rect', x: 20, y: 40, w: 20, h: 20 },
+        { kind: 'line', x: 0, y: 10, x2: 68, y2: 10 },
+      ],
+      arrows: [{ kind: 'pass', from: [10, 10], to: [30, 10] }],
+      players: [{ id: 'p', x: 1, y: 1, side: 'A' }],
+    };
+    expect(handlesFor(d, { list: 'zones', index: 0 }, 68, 100, 10).map((h) => h.kind)).toEqual(['resize', 'rotate']);
+    expect(handlesFor(d, { list: 'zones', index: 1 }, 68, 100, 10).map((h) => h.kind)).toEqual(['from', 'to']);
+    const arrow = handlesFor(d, { list: 'arrows', index: 0 }, 68, 100, 10);
+    expect(arrow.map((h) => h.kind)).toEqual(['from', 'to', 'bend']);
+    expect(hitHandle(arrow, [20, 10], 5)?.kind).toBe('bend');
+    expect(handlesFor(d, { list: 'players', index: 0 }, 68, 100, 10)).toEqual([]);
+    // The rotate handle sits above the box (y down on screen).
+    const rotate = handlesFor(d, { list: 'zones', index: 0 }, 68, 100, 10)[1];
+    expect(rotate.at[0]).toBeCloseTo(30);
+    expect(rotate.at[1]).toBeLessThan(40);
+  });
+});
+
+describe('texts, numbers, goalkeepers, team colours', () => {
+  it('a new text is selected; typing is one undo step; an emptied text keeps its words', () => {
+    let s = run(initialEditorState(emptyDiagram('full')), { type: 'tool', tool: 'text' });
+    s = tap(s, 30, 30);
+    expect(s.diagram.texts).toHaveLength(1);
+    expect(s.selected).toEqual([{ list: 'texts', index: 0 }]);
+    s = run(s, { type: 'setText', text: '2' }, { type: 'setText', text: '20' }, { type: 'setText', text: '20 m' }, { type: 'setText', text: '  ' });
+    expect(s.diagram.texts[0].text).toBe('20 m');
+    s = run(s, { type: 'undo' });
+    expect(s.diagram.texts[0].text).toBe('Teksti');
+  });
+
+  it('player number, goalkeeper, side; the coach name tag', () => {
+    let s = initialEditorState({ ...sample(), objects: [{ type: 'coach', x: 5, y: 5 }] });
+    s = run(
+      s,
+      { type: 'select', refs: [{ list: 'players', index: 0 }] },
+      { type: 'setPlayer', patch: { label: '1' } },
+      { type: 'setPlayer', patch: { label: '10' } },
+      { type: 'setPlayer', patch: { gk: true } },
+      { type: 'setPlayer', patch: { side: 'N' } },
+      { type: 'select', refs: [{ list: 'objects', index: 0 }] },
+      { type: 'setObject', patch: { label: 'Coach' } },
+    );
+    expect(s.diagram.players[0]).toEqual({ id: 'p1', x: 10, y: 10, side: 'N', label: '10', gk: true });
+    expect(s.diagram.objects[0]).toEqual({ type: 'coach', x: 5, y: 5, label: 'Coach' });
+    // Two label keystrokes were one step: tag, side, gk, label back.
+    s = run(s, { type: 'undo' }, { type: 'undo' }, { type: 'undo' }, { type: 'undo' });
+    expect(s.diagram.players[0]).toEqual({ id: 'p1', x: 10, y: 10, side: 'A' });
+  });
+
+  it('numbers the selected players 1, 2, 3 in the order they were placed', () => {
+    const d = numberPlayers(sample(), [
+      { list: 'players', index: 1 },
+      { list: 'players', index: 0 },
+      { list: 'objects', index: 0 },
+    ]);
+    expect(d.players.map((p) => p.label)).toEqual(['1', '2']);
+  });
+
+  it('team colours are stored per drill and undoable; a colour picked for a thing is used for the next one', () => {
+    let s = initialEditorState(emptyDiagram('full'));
+    s = run(s, { type: 'teamColor', side: 'A', color: 'red' });
+    expect(s.diagram.teams).toEqual({ A: 'red' });
+    s = run(s, { type: 'tool', tool: 'marker' });
+    s = tap(s, 10, 10);
+    s = run(s, { type: 'select', refs: [{ list: 'objects', index: 0 }] }, { type: 'setObject', patch: { color: 'blue' } }, { type: 'tool', tool: 'marker' });
+    s = tap(s, 20, 20);
+    expect(s.diagram.objects.map((o) => o.color)).toEqual(['blue', 'blue']);
+    s = run(s, { type: 'undo' }, { type: 'undo' }, { type: 'undo' }, { type: 'undo' });
+    expect(s.diagram.teams).toBeUndefined();
+  });
+});
+
+describe('multi-select, duplicate, align', () => {
+  it('"select several": taps add and remove; the lasso selects what is inside', () => {
+    let s = run(initialEditorState(sample()), { type: 'multi', on: true });
+    expect(s.tool).toBe('select');
+    s = tap(s, 10, 10);
+    s = tap(s, 50, 50);
+    expect(s.selected).toEqual([
+      { list: 'players', index: 0 },
+      { list: 'objects', index: 0 },
+    ]);
+    s = tap(s, 10, 10);
+    expect(s.selected).toEqual([{ list: 'objects', index: 0 }]);
+    expect(itemsInBox(sample(), [0, 0], [35, 45])).toEqual([
+      { list: 'arrows', index: 0 },
+      { list: 'players', index: 0 },
+      { list: 'players', index: 1 },
+    ]);
+    s = run(s, { type: 'lasso', from: [0, 0], to: [35, 45] });
+    expect(s.selected).toHaveLength(3);
+  });
+
+  /** @critical drag: a group moves together, the group stays on the board, one undo step. */
+  it('dragging one selected item moves the whole selection, cut at the edge', () => {
+    let s = initialEditorState(sample());
+    s = run(s, { type: 'lasso', from: [0, 0], to: [35, 45] });
+    s = run(s, { type: 'dragStart', hit: { list: 'players', index: 1 } }, { type: 'dragMove', dx: 5, dy: 5 }, { type: 'dragMove', dx: -20, dy: 10 });
+    // p1 at (10, 10) can go only 10 left: the step is cut for everyone.
+    expect(s.diagram.players.map((p) => [p.x, p.y])).toEqual([
+      [0, 20],
+      [20, 50],
+    ]);
+    expect(s.diagram.arrows[0]).toEqual({ kind: 'pass', from: [0, 20], to: [20, 50] });
+    expect(s.diagram.objects).toEqual(sample().objects);
+    s = run(s, { type: 'dragEnd' });
+    expect(s.past).toHaveLength(1);
+    s = run(s, { type: 'undo' });
+    expect(s.diagram).toEqual(sample());
+  });
+
+  it('dragging an unselected item selects it alone; a cancelled drag puts it back; a still drag is no step', () => {
+    let s = initialEditorState(sample());
+    s = run(s, { type: 'dragStart', hit: { list: 'objects', index: 0 } }, { type: 'dragMove', dx: 3, dy: 3 });
+    expect(s.selected).toEqual([{ list: 'objects', index: 0 }]);
+    expect(s.diagram.objects[0]).toMatchObject({ x: 53, y: 53 });
+    s = run(s, { type: 'dragCancel' });
+    expect(s.diagram).toEqual(sample());
+    s = run(s, { type: 'dragStart', hit: { list: 'objects', index: 0 } }, { type: 'dragMove', dx: 0, dy: 0 }, { type: 'dragEnd' });
+    expect(s.past).toHaveLength(0);
+  });
+
+  it('drag with the grid on lands on a grid crossing', () => {
+    let s = run(initialEditorState(sample()), { type: 'snap', on: true });
+    s = run(s, { type: 'dragStart', hit: { list: 'players', index: 0 } }, { type: 'dragMove', dx: 3.3, dy: 1.2 }, { type: 'dragEnd' });
+    expect(s.diagram.players[0]).toMatchObject({ x: 12, y: 12 });
+    expect(snapToGrid([13.9, 13.9], 'half')).toEqual([12, 16]);
+  });
+
+  it('duplicate copies the selection a little aside with new player ids and selects the copies', () => {
+    const r = duplicateItems(sample(), [
+      { list: 'players', index: 0 },
+      { list: 'arrows', index: 0 },
+    ]);
+    if (!r.ok) throw new Error('not copied');
+    expect(r.diagram.players.map((p) => p.id)).toEqual(['p1', 'p2', 'p3']);
+    expect(r.diagram.players[2]).toMatchObject({ x: 14, y: 14, side: 'A' });
+    expect(r.diagram.arrows[1]).toEqual({ kind: 'pass', from: [14, 14], to: [34, 44] });
+    expect(r.refs).toEqual([
+      { list: 'players', index: 2 },
+      { list: 'arrows', index: 1 },
+    ]);
+    let s = run(initialEditorState(sample()), { type: 'select', refs: [{ list: 'objects', index: 1 }] }, { type: 'duplicate' });
+    expect(s.diagram.objects).toHaveLength(3);
+    expect(s.selected).toEqual([{ list: 'objects', index: 2 }]);
+    s = run(s, { type: 'undo' });
+    expect(s.diagram.objects).toHaveLength(2);
+  });
+
+  it('align: in a row, in a column, even gaps', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('full'),
+      players: [
+        { id: 'a', x: 10, y: 10, side: 'A' },
+        { id: 'b', x: 20, y: 30, side: 'A' },
+        { id: 'c', x: 60, y: 20, side: 'A' },
+      ],
+    };
+    const refs = [0, 1, 2].map((index) => ({ list: 'players' as const, index }));
+    expect(alignItems(d, refs, 'row').players.map((p) => p.y)).toEqual([20, 20, 20]);
+    expect(alignItems(d, refs, 'column').players.map((p) => p.x)).toEqual([30, 30, 30]);
+    expect(alignItems(d, refs, 'spread').players.map((p) => p.x)).toEqual([10, 35, 60]);
+    // Undo
+    let s = run(initialEditorState(d), { type: 'select', refs }, { type: 'align', how: 'row' });
+    s = run(s, { type: 'undo' });
+    expect(s.diagram).toEqual(d);
+  });
+
+  it('delete of a group, keyboard nudge (one step for a run of presses)', () => {
+    let s = run(initialEditorState(sample()), { type: 'lasso', from: [0, 0], to: [35, 45] }, { type: 'deleteSelected' });
+    expect(s.diagram.players).toHaveLength(0);
+    expect(s.diagram.arrows).toHaveLength(0);
+    s = run(s, { type: 'undo' }, { type: 'select', refs: [{ list: 'objects', index: 0 }] }, { type: 'nudge', dx: 1, dy: 0 }, { type: 'nudge', dx: 1, dy: 0 });
+    expect(s.diagram.objects[0]).toMatchObject({ x: 52 });
+    s = run(s, { type: 'undo' });
+    expect(s.diagram).toEqual(sample());
+  });
+
+  it('translateItems keeps a single item on the board', () => {
+    expect(translateItems(sample(), [{ list: 'objects', index: 1 }], 0, 50).objects[1]).toMatchObject({ y: 100 });
+  });
+});
+
+describe('ready-made formations', () => {
+  it.each(FORMATIONS.map((id) => [id]))('%s fits the board on every area and survives the normalizer', (id) => {
+    for (const area of ['full', 'half', 'grid'] as const) {
+      const r = addFormation(emptyDiagram(area), id);
+      if (!r.ok) throw new Error('no room');
+      expect(r.refs.length).toBeGreaterThan(0);
+      expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(r.diagram)))).toEqual(r.diagram);
+    }
+  });
+
+  it('the formations are what they say', () => {
+    const d = (id: (typeof FORMATIONS)[number]) => {
+      const r = addFormation(emptyDiagram('grid'), id);
+      if (!r.ok) throw new Error(id);
+      return r.diagram;
+    };
+    expect(d('line4').players).toHaveLength(4);
+    expect(d('teams3').players.map((p) => p.side).sort().join('')).toBe('AAABBB');
+    expect(d('rondo4v1').players.map((p) => p.side).join('')).toBe('AAAAB');
+    expect(d('rondo5v2').zones[0].kind).toBe('circle');
+    expect(d('slalom').objects.filter((o) => o.type === 'pin')).toHaveLength(6);
+    expect(d('ladder').objects.map((o) => o.type)).toContain('ladder');
+    expect(d('linesFacing').arrows.map((a) => a.n)).toEqual([1, 2]);
+    expect(d('freeDribble').zones[0].kind).toBe('rect');
+  });
+
+  it('a formation is one undo step, lands selected and switches to the select tool', () => {
+    let s = run(initialEditorState(emptyDiagram('half')), { type: 'formation', id: 'rondo4v1' });
+    expect(s.tool).toBe('select');
+    expect(s.selected.length).toBe(s.diagram.players.length + s.diagram.objects.length + s.diagram.arrows.length + s.diagram.zones.length);
+    s = run(s, { type: 'undo' });
+    expect(isDiagramEmpty(s.diagram)).toBe(true);
+  });
+
+  /** @edge-case */
+  it('a formation that does not fit the lists reports instead', () => {
+    const full: DrillDiagram = {
+      ...emptyDiagram(),
+      players: Array.from({ length: TRAINING_LIMITS.DIAGRAM_ITEMS_MAX - 2 }, (_, i) => ({ id: `p${i}`, x: 1, y: 1, side: 'A' as const })),
+    };
+    const s = run(initialEditorState(full), { type: 'formation', id: 'teams3' });
+    expect(s.full).toBe(true);
+    expect(s.diagram).toBe(full);
+  });
+});
+
+describe('the palette and the "last used" slot', () => {
+  it('a tool picked outside the toolbar becomes the last used one; the toolbar ones do not', () => {
+    let s = run(initialEditorState(null), { type: 'tool', tool: 'ladder' });
+    expect(s.recent).toBe('ladder');
+    s = run(s, { type: 'tool', tool: 'pass' });
+    expect(s.recent).toBe('ladder');
+  });
+
+  it('clear keeps the area and the team colours; undo brings the items back', () => {
+    let s = initialEditorState({ ...sample(), teams: { B: 'red' } });
+    s = run(s, { type: 'clear' });
+    expect(isDiagramEmpty(s.diagram)).toBe(true);
+    expect(s.diagram.teams).toEqual({ B: 'red' });
+    s = run(s, { type: 'undo' });
+    expect(s.diagram.players).toHaveLength(2);
   });
 });

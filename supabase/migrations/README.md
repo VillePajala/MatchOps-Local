@@ -51,7 +51,11 @@ service-role-only table of the rows a `club_link_own_team` move re-owns, written
 transaction before the move; `club_link_own_team` re-created as 077 + the snapshot block;
 `club_move_snapshots_cleanup()` + pg_cron `club-move-snapshots-retention` (90 days);
 `club_move_snapshot_restore(id)` for support's undo; snapshots go with the account; staging only).
-Next free number: 079.
+079 is the training planner's whole-group change (`079_training_whole_group.sql`: optional
+`training_sessions.team_id`, `expected_count`, `user_settings.training_settings`). 080 is the
+heading of a drill's goals list (`080_drill_points_heading.sql`: `drills.points_heading`, NULL =
+Tavoitteet; staging only until the PR that writes it merges).
+Next free number: 081.
 
 ## Deployment Order
 

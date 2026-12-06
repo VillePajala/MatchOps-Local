@@ -6,7 +6,7 @@ import { HiOutlineClipboardDocumentList, HiOutlineDocumentDuplicate, HiXMark } f
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
-import { categoryLabel, focusTagLabel } from './DrillEditor';
+import { TextParagraphs, categoryLabel, focusTagLabel, pointsHeadingLabel } from './DrillEditor';
 import { playerRangeText } from './drillLibrary';
 import type { Drill } from './types';
 
@@ -95,14 +95,12 @@ export default function StarterDrillView({
             </ul>
           )}
 
-          <p className="whitespace-pre-line text-[16px] leading-relaxed text-ink" data-testid="starter-drill-description">
-            {drill.description}
-          </p>
+          <TextParagraphs text={drill.description} className="text-[16px] leading-relaxed text-ink" testId="starter-drill-description" />
 
           {drill.coachingPoints.length > 0 && (
             <section aria-labelledby="starter-drill-points" className="flex flex-col gap-2">
               <h3 id="starter-drill-points" className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">
-                {t('training.starter.coachingPoints', 'Coaching points')}
+                {pointsHeadingLabel(t, drill.pointsHeading)}
               </h3>
               <ul className="flex flex-col gap-1.5">
                 {drill.coachingPoints.map((point) => (

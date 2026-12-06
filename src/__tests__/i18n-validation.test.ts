@@ -807,7 +807,10 @@ describe('Translation File Validation', () => {
       // Theme chips capped at 8: +training.session.themesAll/themesFewer. 4428.
       // Treenit iteration 1 PR 2: +64 (training.groups.*, levels.*, saveChoice.*, settings.*, card coach view,
       // session.expected / newDrill / editDrill / addGroups), -11 retired (team choice, free block, stations). 4481.
-      expect(enKeys.length).toBe(4481);
+      // Treenit iteration 1 PR 3 (diagram editor v2): +93 (training.diagram.* tools, layouts, colours, selection
+      // panel; training.pointsHeading.*; drills.pointsHeading / descriptionHint), -3 retired ("Coaching points"
+      // headings, now the chosen points heading). 4571.
+      expect(enKeys.length).toBe(4571);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1063,7 +1066,8 @@ describe('Translation File Validation', () => {
       // Club layer part 5 (+74, see EN above). 4417. Pre-move copy (+5). 4422.
       // Treenit iteration 1 PR 1 (+4, see EN above). 4426. Theme chips "Show all" (+2). 4428.
       // Treenit iteration 1 PR 2 (+64 -11, see EN above). 4481.
-      expect(fiKeys.length).toBe(4481);
+      // Treenit iteration 1 PR 3 (+93 -3, see EN above). 4571.
+      expect(fiKeys.length).toBe(4571);
     });
   });
 });

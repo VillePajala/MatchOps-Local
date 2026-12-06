@@ -21,6 +21,7 @@ import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import type { GameType } from '@/types/game';
 import DrillDiagramBoard, { DrillDiagramThumb } from './DrillDiagramBoard';
+import { TextParagraphs, pointsHeadingLabel } from './DrillEditor';
 import { blockName, groupLabel, modelName, partDrillName } from './SessionBlocks';
 import { effectiveGroups, groupPool, localDate, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
@@ -48,7 +49,7 @@ import {
   type TimerStatus,
   type TimelineEntry,
 } from './practiceCard';
-import type { DrillDiagram, GroupsBlock, LevelVariant, TrainingSession } from './types';
+import type { DrillCopy, GroupsBlock, LevelVariant, PointsHeading, TrainingSession } from './types';
 
 /**
  * The Practice Card (harjoituskortti): the whole session as one glanceable
@@ -199,7 +200,7 @@ export const attendanceLabel = (t: T, status: CardAttendance): string =>
 
 export default function PracticeCard({ session, onChange, onEdit, onClose, active = true }: PracticeCardProps) {
   const { t, i18n } = useTranslation();
-  const [view, setView] = useState<{ kind: 'drill'; title: string; diagram?: DrillDiagram | null; points?: string[] } | { kind: 'attendance' } | null>(null);
+  const [view, setView] = useState<{ kind: 'drill'; title: string; item: DrillCopy } | { kind: 'attendance' } | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [timer, setTimer] = usePracticeTimer(session.id);
   const now = useNow(!!timer);
@@ -431,7 +432,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
                   coachName={coachName}
                   levelName={levelName}
                   viewer={viewer}
-                  onOpenDrill={(title, diagram, points) => setView({ kind: 'drill', title, diagram, points })}
+                  onOpenDrill={(title, item) => setView({ kind: 'drill', title, item })}
                   onRegroup={attendanceEnabled ? regroup : undefined}
                 />
               ))}
@@ -516,7 +517,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
       )}
 
       {view?.kind === 'drill' && (
-        <DrillView t={t} title={view.title} diagram={view.diagram} points={view.points} gameType={gameType} onClose={() => setView(null)} />
+        <DrillView t={t} title={view.title} item={view.item} gameType={gameType} onClose={() => setView(null)} />
       )}
       {view?.kind === 'attendance' && (
         <AttendanceSheet
@@ -542,26 +543,26 @@ function clockRound(entry: TimelineEntry, start: number | null, now: Date): numb
 function Thumb({
   t,
   title,
-  diagram,
-  points,
+  item,
   gameType,
   onOpen,
   size = 76,
 }: {
   t: T;
   title: string;
-  diagram?: DrillDiagram | null;
-  points?: string[];
+  /** The harjoite's copy: its picture, instructions and points open full size. */
+  item: DrillCopy;
   gameType: GameType;
-  onOpen: (title: string, diagram?: DrillDiagram | null, points?: string[]) => void;
+  onOpen: (title: string, item: DrillCopy) => void;
   /** Width in px. */
   size?: number;
 }) {
-  if (!diagram && !(points && points.length)) return null;
+  const { diagram, coachingPoints: points, description } = item;
+  if (!diagram && !(points && points.length) && !description) return null;
   return (
     <button
       type="button"
-      onClick={() => onOpen(title, diagram, points)}
+      onClick={() => onOpen(title, item)}
       aria-label={t('training.card.openDrill', 'Open the drill: {{name}}', { name: title })}
       style={{ width: size }}
       className="block min-h-[44px] flex-shrink-0 overflow-hidden rounded-[10px] border border-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
@@ -578,19 +579,25 @@ function Thumb({
   );
 }
 
-function Points({ points }: { points?: string[] }) {
+/** The goals list under its heading (#9: Tavoitteet / Tekninen sisältö / Taktinen sisältö). */
+function Points({ t, points, heading }: { t: T; points?: string[]; heading?: PointsHeading }) {
   if (!points || points.length === 0) return null;
   return (
-    <ul className="mt-1 flex flex-col gap-0.5" data-testid="card-points">
-      {points.map((p, i) => (
-        <li key={i} className="flex gap-2 text-[15px] leading-snug text-ink">
-          <span aria-hidden="true" className="text-action">
-            •
-          </span>
-          <span>{p}</span>
-        </li>
-      ))}
-    </ul>
+    <div className="mt-1 flex flex-col gap-0.5" data-testid="card-points">
+      <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3" data-testid="card-points-heading">
+        {pointsHeadingLabel(t, heading)}
+      </span>
+      <ul className="flex flex-col gap-0.5">
+        {points.map((p, i) => (
+          <li key={i} className="flex gap-2 text-[15px] leading-snug text-ink">
+            <span aria-hidden="true" className="text-action">
+              •
+            </span>
+            <span>{p}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -609,14 +616,17 @@ function Variants({ variants, levelName }: { variants?: LevelVariant[]; levelNam
   );
 }
 
-/** A harjoite's instructions (several paragraphs; a converted warm-up keeps its lines). */
+/** A harjoite's instructions: paragraphs (a blank line) and line breaks kept; `clamp` = the first lines only. */
 function Description({ text, clamp }: { text?: string; clamp?: boolean }) {
   if (!text) return null;
-  return (
-    <p className={`whitespace-pre-line text-[15px] leading-snug text-ink-2 ${clamp ? 'line-clamp-4' : ''}`} data-testid="card-description">
-      {text}
-    </p>
-  );
+  if (clamp) {
+    return (
+      <p className="line-clamp-4 whitespace-pre-line text-[15px] leading-snug text-ink-2" data-testid="card-description">
+        {text}
+      </p>
+    );
+  }
+  return <TextParagraphs text={text} className="text-[15px] leading-snug text-ink-2" testId="card-description" />;
 }
 
 interface CardBlockProps {
@@ -635,7 +645,7 @@ interface CardBlockProps {
   levelName: (id?: string) => string | undefined;
   /** The coach whose own view is shown; null = everyone. */
   viewer: string | null;
-  onOpenDrill: (title: string, diagram?: DrillDiagram | null, points?: string[]) => void;
+  onOpenDrill: (title: string, item: DrillCopy) => void;
   /** Only with name-by-name attendance on: without it the groups already hold everyone (#3). */
   onRegroup?: (block: GroupsBlock) => void;
 }
@@ -675,9 +685,9 @@ function CardBlock(props: CardBlockProps) {
       {block.type === 'activity' && (
         <>
           <div className="flex gap-3 empty:hidden">
-            <Thumb t={t} title={name} diagram={block.diagram} points={block.coachingPoints} gameType={gameType} onOpen={onOpenDrill} />
+            <Thumb t={t} title={name} item={block} gameType={gameType} onOpen={onOpenDrill} />
             <div className="min-w-0 flex-1 empty:hidden">
-              <Points points={block.coachingPoints} />
+              <Points t={t} points={block.coachingPoints} heading={block.pointsHeading} />
             </div>
           </div>
           <Description text={block.description} />
@@ -791,9 +801,9 @@ function GroupsPartCard({
                 <span className="flex-shrink-0 text-[13px] font-semibold tabular-nums text-ink-2">{t('training.drills.minutesShort', '{{n}} min', { n: d.minutes })}</span>
               </div>
               <div className="flex gap-3 empty:hidden">
-                <Thumb t={t} title={dName(i)} diagram={d.diagram} points={d.coachingPoints} gameType={gameType} onOpen={onOpenDrill} size={64} />
+                <Thumb t={t} title={dName(i)} item={d} gameType={gameType} onOpen={onOpenDrill} size={64} />
                 <div className="min-w-0 flex-1 empty:hidden">
-                  <Points points={d.coachingPoints} />
+                  <Points t={t} points={d.coachingPoints} heading={d.pointsHeading} />
                 </div>
               </div>
               <Description text={d.description} clamp />
@@ -817,7 +827,7 @@ function GroupsPartCard({
                   <th key={s.id} scope="col" className="align-top font-normal" data-testid="card-station">
                     <span className="flex flex-col items-center gap-1">
                       <span className="font-display text-[20px] font-extrabold leading-none text-action">{stationLabel(i)}</span>
-                      <Thumb t={t} title={title} diagram={s.diagram} points={s.coachingPoints} gameType={gameType} onOpen={onOpenDrill} size={block.drills.length > 3 ? 56 : 72} />
+                      <Thumb t={t} title={title} item={s} gameType={gameType} onOpen={onOpenDrill} size={block.drills.length > 3 ? 56 : 72} />
                       {s.title && <span className="line-clamp-2 text-[13px] font-bold leading-tight text-white">{s.title}</span>}
                       {coaches && (
                         <span className="line-clamp-1 text-[12px] font-semibold text-action" data-testid="card-station-coach">
@@ -891,22 +901,21 @@ function GroupsPartCard({
   );
 }
 
-/** A drill full size: the picture across the screen and the coaching points. */
+/** A harjoite full size: the picture across the screen, the instructions and the goals list. */
 function DrillView({
   t,
   title,
-  diagram,
-  points,
+  item,
   gameType,
   onClose,
 }: {
   t: T;
   title: string;
-  diagram?: DrillDiagram | null;
-  points?: string[];
+  item: DrillCopy;
   gameType: GameType;
   onClose: () => void;
 }) {
+  const { diagram, coachingPoints: points, description, pointsHeading } = item;
   const [width, setWidth] = useState(() => (typeof window !== 'undefined' ? Math.min(window.innerWidth - 24, 616) : 340));
   useEffect(() => {
     const measure = () => setWidth(Math.min(window.innerWidth - 24, 616));
@@ -922,7 +931,7 @@ function DrillView({
       style={{ paddingTop: 'max(12px, env(safe-area-inset-top))', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
       data-testid="card-drill-view"
     >
-      <div className="mx-auto flex w-full max-w-[640px] flex-col gap-3 px-3">
+      <div className="mx-auto flex w-full max-w-[640px] flex-col gap-3 px-3 pb-6">
         <div className="flex items-center gap-2">
           <h2 id="card-drill-title" className="min-w-0 flex-1 font-display text-[26px] font-extrabold leading-tight text-white">
             {title}
@@ -942,10 +951,11 @@ function DrillView({
             <DrillDiagramBoard diagram={diagram} width={Math.max(200, Math.floor(width))} gameType={gameType} still ariaLabel={title} />
           </div>
         )}
+        <TextParagraphs text={description} className="text-[17px] leading-relaxed text-white" testId="card-drill-description" />
         {points && points.length > 0 && (
           <section aria-labelledby="card-drill-points" className="flex flex-col gap-1">
             <h3 id="card-drill-points" className="text-[14px] font-semibold uppercase tracking-[0.08em] text-ink-2">
-              {t('training.card.coachingPoints', 'Coaching points')}
+              {pointsHeadingLabel(t, pointsHeading)}
             </h3>
             <ul className="flex flex-col gap-1.5">
               {points.map((p, i) => (

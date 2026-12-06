@@ -43,7 +43,7 @@ describe('normalizeDrill', () => {
       durationMinutes: -5,
       coachingPoints: ['ok', 3, '', null],
       equipment: [{ type: 'balls' }, { quantity: 3 }, 'x'],
-      diagram: { v: 2 },
+      diagram: { v: 3 },
       gameType: 'beach',
       isFavorite: 'yes',
       source: 'starter',
@@ -81,22 +81,147 @@ describe('normalizeDrillDiagram', () => {
         { id: 'p', x: -4, y: 140, side: 'A' },
         { id: 'q', x: 1, y: 1, side: 'C' },
       ],
-      objects: [{ type: 'ladder', x: 1, y: 1 }, { type: 'ball', x: 70, y: 50 }],
+      objects: [{ type: 'trampoline', x: 1, y: 1 }, { type: 'ball', x: 70, y: 50 }],
       arrows: [{ kind: 'shot', from: [0, 0], to: [1, 1] }, { kind: 'run', from: [0, 0], to: [1] }, { kind: 'drib', from: [1, 2], to: [3, 4] }],
       zones: [{ kind: 'ellipse', cx: 1 }, { kind: 'rect', x: 1, y: 1, w: 0, h: 5 }],
     });
     expect(result).toEqual({
-      v: 1,
+      v: 2,
       area: 'full',
       players: [{ id: 'p', x: 0, y: 100, side: 'A' }],
       objects: [{ type: 'ball', x: 68, y: 50 }],
       arrows: [{ kind: 'drib', from: [1, 2], to: [3, 4] }],
       zones: [],
+      texts: [],
+    });
+  });
+
+  /**
+   * Version 1 -> 2 is lossless: every version 1 field means the same, nothing
+   * is added but the empty text list, so a version 1 picture draws as before.
+   * @critical
+   */
+  it('reads a version 1 diagram as version 2 without loss', () => {
+    const v1 = {
+      v: 1,
+      area: 'half',
+      players: [
+        { id: 'a1', x: 10, y: 10, side: 'A' },
+        { id: 'b1', x: 20, y: 20, side: 'B', label: '7' },
+        { id: 'n1', x: 30, y: 30, side: 'N' },
+      ],
+      objects: [
+        { type: 'cone', x: 5, y: 5, color: '#ff0000' },
+        { type: 'goal_small', x: 34, y: 2 },
+        { type: 'ball', x: 12, y: 12 },
+      ],
+      arrows: [
+        { kind: 'pass', from: [10, 10], to: [30, 10] },
+        { kind: 'run', from: [20, 20], to: [20, 40] },
+        { kind: 'drib', from: [30, 30], to: [40, 50] },
+      ],
+      zones: [{ kind: 'rect', x: 0, y: 0, w: 40, h: 40 }],
+    };
+    const v2 = normalizeDrillDiagram(JSON.parse(JSON.stringify(v1)));
+    expect(v2).toEqual({ ...v1, v: 2, texts: [] });
+    // Read again (a saved version 2 diagram) it stays the same.
+    expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(v2)))).toEqual(v2);
+  });
+
+  it('keeps every version 2 field', () => {
+    const v2 = {
+      v: 2,
+      area: 'grid',
+      players: [
+        { id: 'p1', x: 10, y: 10, side: 'A', label: '10', gk: true },
+        { id: 'p2', x: 20, y: 20, side: 'B', label: 'B' },
+      ],
+      objects: [
+        { type: 'goal', x: 34, y: 5, rot: 90 },
+        { type: 'marker', x: 5, y: 5, color: 'red' },
+        { type: 'ladder', x: 20, y: 50, rot: 45 },
+        { type: 'coach', x: 40, y: 40, label: 'Coach Anna' },
+        { type: 'mannequin', x: 30, y: 30, color: 'blue', rot: 180 },
+      ],
+      arrows: [
+        { kind: 'pass', from: [10, 10], to: [30, 10], bend: 0.3, n: 1 },
+        { kind: 'drib', from: [30, 30], to: [40, 50], bend: -0.25, n: 2 },
+      ],
+      zones: [
+        { kind: 'rect', x: 0, y: 0, w: 40, h: 40, rot: 15, shade: 'dark', color: 'blue' },
+        { kind: 'circle', x: 10, y: 10, w: 20, h: 30, shade: 'light' },
+        { kind: 'line', x: 0, y: 50, x2: 68, y2: 50, color: 'white' },
+      ],
+      texts: [{ x: 34, y: 90, text: '20 m', rot: 270 }],
+      teams: { A: 'red', B: 'green' },
+    };
+    expect(normalizeDrillDiagram(v2)).toEqual(v2);
+  });
+
+  /** @edge-case */
+  it('cleans malformed version 2 fields', () => {
+    const result = normalizeDrillDiagram({
+      v: 2,
+      area: 'half',
+      players: [{ id: 'p1', x: 1, y: 1, side: 'A', label: '1234', gk: 'yes' }],
+      objects: [
+        { type: 'hurdle', x: 1, y: 1, rot: 360 },
+        { type: 'hurdle', x: 1, y: 1, rot: -90 },
+        { type: 'marker', x: 1, y: 1, label: 'not a coach' },
+        { type: 'coach', x: 1, y: 1, label: '  ' },
+      ],
+      arrows: [
+        { kind: 'pass', from: [0, 0], to: [5, 5], bend: 5, n: 0 },
+        { kind: 'pass', from: [0, 0], to: [5, 5], bend: 0, n: 99.4 },
+      ],
+      zones: [
+        { kind: 'circle', x: 1, y: 1, w: 5, h: 5, shade: 'medium', color: 'pink' },
+        { kind: 'line', x: 1, y: 1, x2: 1, y2: 1 },
+      ],
+      texts: [{ x: 1, y: 1, text: '' }, { x: 2, y: 2, text: 'x'.repeat(60) }, { x: 3, y: 3 }],
+      teams: { A: 'teal', B: 'red' },
+    });
+    expect(result).toEqual({
+      v: 2,
+      area: 'half',
+      players: [{ id: 'p1', x: 1, y: 1, side: 'A', label: '123' }],
+      objects: [
+        { type: 'hurdle', x: 1, y: 1 },
+        { type: 'hurdle', x: 1, y: 1, rot: 270 },
+        { type: 'marker', x: 1, y: 1 },
+        { type: 'coach', x: 1, y: 1 },
+      ],
+      arrows: [
+        { kind: 'pass', from: [0, 0], to: [5, 5], bend: 1 },
+        { kind: 'pass', from: [0, 0], to: [5, 5], n: 20 },
+      ],
+      zones: [{ kind: 'circle', x: 1, y: 1, w: 5, h: 5 }],
+      texts: [{ x: 2, y: 2, text: 'x'.repeat(40) }],
+      teams: { B: 'red' },
     });
   });
 
   it('returns null for an unknown version', () => {
     expect(normalizeDrillDiagram({ v: 99, players: [] })).toBeNull();
+    expect(normalizeDrillDiagram({ v: 3, players: [] })).toBeNull();
+  });
+});
+
+describe('points heading (#9)', () => {
+  it('keeps technical / tactical; the default (goals) and anything else are stored as nothing', () => {
+    expect(normalizeDrill({ ...drill(), pointsHeading: 'tactical' })?.pointsHeading).toBe('tactical');
+    expect(normalizeDrill({ ...drill(), pointsHeading: 'technical' })?.pointsHeading).toBe('technical');
+    expect(normalizeDrill({ ...drill(), pointsHeading: 'goals' })).not.toHaveProperty('pointsHeading');
+    expect(normalizeDrill({ ...drill(), pointsHeading: 'shopping' })).not.toHaveProperty('pointsHeading');
+  });
+
+  it('a session copy keeps its heading and its multi-paragraph instructions', () => {
+    const text = 'First paragraph.\nA line in it.\n\nSecond paragraph.';
+    const s = normalizeTrainingSession({
+      ...session(),
+      blocks: [{ id: 'b', type: 'activity', phase: 'main', minutes: 10, drillId: null, coachingPoints: ['a'], pointsHeading: 'technical', description: text }],
+    });
+    expect(s?.blocks[0]).toMatchObject({ pointsHeading: 'technical', description: text });
   });
 });
 

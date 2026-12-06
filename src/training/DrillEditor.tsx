@@ -11,6 +11,7 @@ import { parseCoachingPoints } from './drillLibrary';
 import {
   DRILL_CATEGORIES,
   DRILL_FOCUS_TAGS,
+  POINTS_HEADINGS,
   TRAINING_LIMITS,
   isFixedFocusTag,
   normalizeFocusTags,
@@ -18,13 +19,15 @@ import {
   type Drill,
   type DrillCategory,
   type DrillEquipment,
+  type PointsHeading,
 } from './types';
 
 /**
  * Create or edit one own drill (full screen, over the library): name,
- * category, minutes, description, coaching points (one per line), equipment,
- * favourite and the diagram. Save needs a name. Leaving with unsaved changes
- * asks first. Back / Escape = cancel.
+ * category, minutes, the diagram, the instructions (several paragraphs), the
+ * goals list under a heading the coach picks (#9: Tavoitteet / Tekninen
+ * sisältö / Taktinen sisältö; one per line), equipment and favourite. Save
+ * needs a name. Leaving with unsaved changes asks first. Back / Escape = cancel.
  */
 
 interface DrillEditorProps {
@@ -46,6 +49,38 @@ export const categoryLabel = (t: ReturnType<typeof useTranslation>['t'], c: Dril
 /** A focus tag as shown: a fixed id translated, an own tag as typed. */
 export const focusTagLabel = (t: ReturnType<typeof useTranslation>['t'], tag: string): string =>
   isFixedFocusTag(tag) ? t(`training.focus.${tag}`, FOCUS_FALLBACK[tag]) : tag;
+
+export const POINTS_HEADING_FALLBACK: Record<PointsHeading, string> = {
+  goals: 'Goals',
+  technical: 'Technical content',
+  tactical: 'Tactical content',
+};
+
+/** The heading of a harjoite's points list (#9); absent = "Goals". */
+export const pointsHeadingLabel = (t: ReturnType<typeof useTranslation>['t'], heading: PointsHeading | undefined): string =>
+  t(`training.pointsHeading.${heading ?? 'goals'}`, POINTS_HEADING_FALLBACK[heading ?? 'goals']);
+
+/**
+ * A harjoite's instructions as paragraphs: a blank line starts a new
+ * paragraph, a single line break stays a line break (a converted warm-up keeps
+ * its "title / content" lines). Used wherever the instructions are shown.
+ */
+export function TextParagraphs({ text, className = '', testId }: { text?: string; className?: string; testId?: string }) {
+  const paragraphs = (text ?? '')
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (paragraphs.length === 0) return null;
+  return (
+    <div className={`flex flex-col gap-2 ${className}`} data-testid={testId}>
+      {paragraphs.map((p, i) => (
+        <p key={i} className="whitespace-pre-line" data-testid="text-paragraph">
+          {p}
+        </p>
+      ))}
+    </div>
+  );
+}
 
 export const FOCUS_FALLBACK: Record<(typeof DRILL_FOCUS_TAGS)[number], string> = {
   warmup: 'Warm-up',
@@ -86,6 +121,7 @@ interface Draft {
   playersMin: string;
   playersMax: string;
   focusTags: string[];
+  pointsHeading: PointsHeading;
 }
 
 const toDraft = (d: Drill): Draft => ({
@@ -100,6 +136,7 @@ const toDraft = (d: Drill): Draft => ({
   playersMin: d.playersMin === undefined ? '' : String(d.playersMin),
   playersMax: d.playersMax === undefined ? '' : String(d.playersMax),
   focusTags: d.focusTags ?? [],
+  pointsHeading: d.pointsHeading ?? 'goals',
 });
 
 const countOrUndefined = (text: string): number | undefined => {
@@ -144,13 +181,14 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
     }
     setSaving(true);
     // Drop the old count / tags first: an emptied field must not keep the old value.
-    const { playersMin: _min, playersMax: _max, focusTags: _tags, ...rest } = drill;
+    const { playersMin: _min, playersMax: _max, focusTags: _tags, pointsHeading: _heading, ...rest } = drill;
     const range = normalizePlayerRange(countOrUndefined(draft.playersMin), countOrUndefined(draft.playersMax));
     const focusTags = normalizeFocusTags(draft.focusTags);
     const ok = await onSave({
       ...rest,
       ...range,
       ...(focusTags.length > 0 ? { focusTags } : {}),
+      ...(draft.pointsHeading !== 'goals' ? { pointsHeading: draft.pointsHeading } : {}),
       name: name.slice(0, TRAINING_LIMITS.NAME_MAX),
       category: draft.category,
       durationMinutes: Math.min(TRAINING_LIMITS.MINUTES_MAX, Math.max(0, Math.round(draft.durationMinutes))),
@@ -413,31 +451,58 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
             <DrillDiagramEditor value={draft.diagram} gameType={drill.gameType} onChange={(d) => set('diagram', d)} />
           </section>
 
-          {/* Description */}
+          {/* Instructions: several paragraphs (#9) */}
           <div className="flex flex-col gap-1.5">
             <label htmlFor="drill-description" className={LABEL}>
               {t('training.drills.description', 'How it works')}
             </label>
             <textarea
               id="drill-description"
-              rows={4}
+              rows={6}
               value={draft.description}
               maxLength={TRAINING_LIMITS.TEXT_MAX}
               onChange={(e) => set('description', e.target.value)}
               placeholder={t('training.drills.descriptionPlaceholder', 'Organisation, rules, how to score…')}
-              className={`${FIELD} py-3 leading-relaxed`}
+              aria-describedby="drill-description-hint"
+              className={`${FIELD} min-h-[150px] resize-y py-3 leading-relaxed`}
               data-testid="drill-description"
             />
+            <p id="drill-description-hint" className="text-[13px] text-ink-3">
+              {t('training.drills.descriptionHint', 'Leave an empty line between paragraphs.')}
+            </p>
           </div>
 
-          {/* Coaching points */}
+          {/* The goals list and its heading (#9) */}
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="drill-points" className={LABEL}>
-              {t('training.drills.coachingPoints', 'Coaching points')}
+            <span id="drill-points-heading-label" className={LABEL}>
+              {t('training.drills.pointsHeading', 'List heading')}
+            </span>
+            <div role="radiogroup" aria-labelledby="drill-points-heading-label" className="flex flex-wrap gap-2" data-testid="drill-points-heading">
+              {POINTS_HEADINGS.map((heading) => {
+                const on = draft.pointsHeading === heading;
+                return (
+                  <button
+                    key={heading}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => set('pointsHeading', heading)}
+                    className={`h-11 rounded-full px-4 text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                      on ? 's1-primary' : 'border border-white/10 bg-surface-2 text-ink-2'
+                    }`}
+                    data-testid={`drill-points-heading-${heading}`}
+                  >
+                    {pointsHeadingLabel(t, heading)}
+                  </button>
+                );
+              })}
+            </div>
+            <label htmlFor="drill-points" className="sr-only">
+              {pointsHeadingLabel(t, draft.pointsHeading)}
             </label>
             <textarea
               id="drill-points"
-              rows={3}
+              rows={4}
               value={draft.coachingPointsText}
               onChange={(e) => set('coachingPointsText', e.target.value)}
               placeholder={t('training.drills.coachingPointsPlaceholder', 'One per line')}
