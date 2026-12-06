@@ -7,6 +7,16 @@ import { NextTrainingCard, TrainingWeekStrip, slimWhen, stripHeading } from '../
 import type { TrainingSession } from '../types';
 import type { TFunction } from 'i18next';
 
+/** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
+const mockGroups = { on: true };
+jest.mock('../feature', () => ({
+  ...jest.requireActual('../feature'),
+  get TRAINING_GROUPS_ENABLED() {
+    return mockGroups.on;
+  },
+}));
+
+
 const mockT = (key: string, fallback?: string | Record<string, unknown>, options?: Record<string, unknown>) => {
   const text = typeof fallback === 'string' ? fallback : key;
   const vars = typeof fallback === 'object' ? fallback : options;
@@ -43,7 +53,7 @@ jest.mock('@/hooks/usePersonnel', () => ({ usePersonnel: () => ({ data: [{ id: '
 jest.mock('@/hooks/useWakeLock', () => ({ useWakeLock: () => ({ syncWakeLock: jest.fn().mockResolvedValue(undefined) }) }));
 jest.mock('@/hooks/useKnownVenues', () => ({ useKnownVenues: () => [{ name: 'Kimpinen' }] }));
 /** The coach's warm-up plan (the real hook is tested on its own). */
-let mockWarmupPlan: { sections: { id: string; title: string; content: string }[] } | undefined = {
+const mockWarmupPlan: { sections: { id: string; title: string; content: string }[] } | undefined = {
   sections: [
     { id: 'w1', title: 'Kokoontuminen', content: 'Päivän ohjelma' },
     { id: 'w2', title: 'Pallotyöskentely', content: '• Parit\n• Maalivahdit' },
@@ -81,33 +91,39 @@ beforeEach(() => {
 
 describe('SessionEditor: the harjoitteet', () => {
   /** @critical A2 / #7: add a drill, a part in groups and the warm-up; reorder with buttons; total vs planned. */
-  it('adds a drill, a part in groups and the warm-up; reorders; shows the total against the planned length', async () => {
+  it('adds a drill, a part in groups and a warm-up harjoite; reorders; shows the total against the planned length', async () => {
     const { onSave } = renderEditor(blank());
     expect(screen.getByTestId('session-no-blocks')).toBeInTheDocument();
     // No team choice: a practice is for the whole age group (#2).
     expect(screen.queryByTestId('session-team')).not.toBeInTheDocument();
 
-    // A library drill: one tap on "Drill", one tap on the drill.
+    // A library drill: "Add a drill" (on the warm-up shelf for the first one, #18), all shelves, one tap on the drill.
     fireEvent.click(screen.getByTestId('add-drill'));
     const picker = screen.getByTestId('drill-picker');
+    expect(within(picker).getByTestId('drill-picker-shelf-warmup')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(picker).getByTestId('drill-picker-shelf-all'));
     // Favourites first.
     expect(within(picker).getAllByTestId('drill-picker-item')[0]).toHaveTextContent('Passing square');
     fireEvent.click(within(picker).getAllByTestId('drill-picker-item')[1]);
     expect(screen.queryByTestId('drill-picker')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('add-groups'));
-    fireEvent.click(screen.getByTestId('add-warmup'));
+    // The warm-up is an ordinary harjoite (#18): a warm-up starter from the picker.
+    fireEvent.click(screen.getByTestId('add-drill'));
+    expect(within(screen.getByTestId('drill-picker')).getByTestId('drill-picker-shelf-all')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(screen.getByTestId('drill-picker-search'), { target: { value: 'traffic' } });
+    fireEvent.click(screen.getAllByTestId('drill-picker-starter')[0]);
     expect(blockTypes()).toEqual(['activity', 'groups', 'activity']);
     expect(blockNumbers()).toEqual(['1', '2', '3']);
 
-    // 12 (drill) + 15 (A: one harjoite) + 15 (warm-up) = 42 of 60.
-    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('42 / 60 min');
-    expect(screen.getByTestId('session-balance')).toHaveTextContent('18 min unplanned');
+    // 12 (drill) + 15 (A: one harjoite) + 8 (warm-up starter) = 35 of 60.
+    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('35 / 60 min');
+    expect(screen.getByTestId('session-balance')).toHaveTextContent('25 min unplanned');
 
-    // The warm-up four steps longer: over the planned length.
+    // The warm-up longer: over the planned length.
     const warm = screen.getAllByTestId('session-block')[2];
-    for (let i = 0; i < 4; i++) fireEvent.click(within(warm).getByTestId('block-minutes-more'));
-    expect(screen.getByTestId('session-balance')).toHaveTextContent('2 min over');
+    for (let i = 0; i < 6; i++) fireEvent.click(within(warm).getByTestId('block-minutes-more'));
+    expect(screen.getByTestId('session-balance')).toHaveTextContent(/min over/);
 
     // Move the warm-up to the top: up twice. The first one's "up" is disabled.
     fireEvent.click(within(screen.getAllByTestId('session-block')[2]).getByTestId('block-up'));
@@ -124,7 +140,7 @@ describe('SessionEditor: the harjoitteet', () => {
     });
     const saved: TrainingSession = onSave.mock.calls[0][0];
     expect(saved.blocks.map((b) => b.type)).toEqual(['activity', 'groups']);
-    expect(saved.blocks[0]).toMatchObject({ type: 'activity', phase: 'warmup', drillId: null, minutes: 35 });
+    expect(saved.blocks[0]).toMatchObject({ type: 'activity', phase: 'warmup', drillId: 'starter_traffic_lights' });
     expect(saved.blocks[1]).toMatchObject({ type: 'groups', model: 'same' });
   });
 
@@ -175,39 +191,27 @@ describe('SessionEditor: the harjoitteet', () => {
 
 describe('SessionEditor: the warm-up and starter drills', () => {
   /**
-   * #7: the warm-up plan is added as an ordinary harjoite - a copy of its
-   * sections as the instructions, which later edits of the plan do not change.
+   * #18: no "Warm-up" button (it copied the match warm-up plan as text only);
+   * the first harjoite of an empty practice opens the picker on the warm-up shelf.
    * @critical
    */
-  it('"Warm-up" adds a copy of the warm-up plan as an ordinary harjoite', async () => {
-    const { onSave } = renderEditor(blank());
-    fireEvent.click(screen.getByTestId('add-warmup'));
+  it('an empty practice opens the picker on the warm-up shelf; later ones on all shelves', () => {
+    renderEditor(blank());
+    expect(screen.queryByTestId('add-warmup')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('add-drill'));
+    let picker = screen.getByTestId('drill-picker');
+    expect(within(picker).getByTestId('drill-picker-shelf-warmup')).toHaveAttribute('aria-pressed', 'true');
+    // Only warm-up / ball routines are listed (the own drills are on other shelves).
+    expect(within(picker).queryAllByTestId('drill-picker-item')).toHaveLength(0);
+    const starters = within(picker).getAllByTestId('drill-picker-starter');
+    expect(starters.length).toBeGreaterThan(0);
+    fireEvent.click(starters[0]);
     expect(blockTypes()).toEqual(['activity']);
-    expect(screen.getByTestId('block-description')).toHaveTextContent('Kokoontuminen Päivän ohjelma');
-    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('15 / 60 min');
 
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('session-save'));
-    });
-    const saved = onSave.mock.calls[0][0] as TrainingSession;
-    expect(saved.blocks[0]).toMatchObject({
-      type: 'activity',
-      phase: 'warmup',
-      minutes: 15,
-      drillId: null,
-      description: 'Kokoontuminen\nPäivän ohjelma\n\nPallotyöskentely\n• Parit\n• Maalivahdit',
-    });
-  });
-
-  it('"Warm-up" waits for the plan to load', () => {
-    const plan = mockWarmupPlan;
-    mockWarmupPlan = undefined;
-    try {
-      renderEditor(blank());
-      expect(screen.getByTestId('add-warmup')).toBeDisabled();
-    } finally {
-      mockWarmupPlan = plan;
-    }
+    fireEvent.click(screen.getByTestId('add-drill'));
+    picker = screen.getByTestId('drill-picker');
+    expect(within(picker).getByTestId('drill-picker-shelf-all')).toHaveAttribute('aria-pressed', 'true');
+    expect(within(picker).getByTestId('drill-picker-shelf-warmup')).toHaveAttribute('aria-pressed', 'false');
   });
 
   /** A6c: a starter drill can go straight into a session (the harjoite keeps a copy). */
@@ -215,6 +219,7 @@ describe('SessionEditor: the warm-up and starter drills', () => {
     const { onSave } = renderEditor(blank());
     fireEvent.click(screen.getByTestId('add-drill'));
     const picker = screen.getByTestId('drill-picker');
+    fireEvent.click(within(picker).getByTestId('drill-picker-shelf-all'));
     expect(within(picker).getAllByTestId('drill-picker-item')).toHaveLength(2);
     expect(within(picker).getByRole('heading', { name: 'Warm-up & ball routines' })).toBeInTheDocument();
     expect(within(picker).getAllByTestId('drill-picker-starter').length).toBeGreaterThan(2);
@@ -833,5 +838,116 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     expect(slimWhen(t, { date: '2026-12-10', startTime: '' }, today, 'en')).toBe('Tomorrow');
     expect(slimWhen(t, { date: '2026-12-15', startTime: '18:00' }, today, 'fi')).toBe('ti 18:00');
     expect(slimWhen(t, { date: '2026-12-16', startTime: '18:00' }, today, 'fi')).toMatch(/^ke 16\.12\.? 18:00$/);
+  });
+});
+
+/**
+ * #19 / #20 (owner 2026-12-06): Ryhmissä hidden (TRAINING_GROUPS_ENABLED off).
+ * The add row is "Suggest drills from the theme" (first, primary) and "Add a
+ * drill"; nothing that only serves groups shows. A session that already has a
+ * groups part still shows it, its harjoitteet stay editable, and it can be removed.
+ */
+describe('SessionEditor: Ryhmissä hidden', () => {
+  beforeEach(() => {
+    mockGroups.on = false;
+  });
+  afterEach(() => {
+    mockGroups.on = true;
+  });
+
+  /** @critical */
+  it('offers only "Suggest drills from the theme" (first) and "Add a drill"; no groups, warm-up or expected count', () => {
+    renderEditor(blank());
+    expect(screen.getByTestId('session-no-blocks')).toHaveTextContent('Start from the theme or add drills one at a time.');
+    const suggest = screen.getByTestId('session-suggest');
+    const add = screen.getByTestId('add-drill');
+    expect(add).toHaveTextContent('Add a drill');
+    // The theme suggestion comes first in the document.
+    expect(suggest.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(suggest.className).toContain('s1-primary');
+    expect(screen.queryByTestId('add-groups')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('add-warmup')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('session-expected')).not.toBeInTheDocument();
+    // Once there is a harjoite the theme suggestion steps aside (it would replace them).
+    fireEvent.click(add);
+    fireEvent.click(screen.getAllByTestId('drill-picker-starter')[0]);
+    expect(screen.queryByTestId('session-suggest')).not.toBeInTheDocument();
+    expect(screen.getByTestId('add-drill')).toBeInTheDocument();
+  });
+
+  /** @critical An old groups part (converted from stations) is kept, shown, editable as harjoitteet and removable. */
+  it('an existing groups part shows its harjoitteet and groups, edits a harjoite and can be removed', async () => {
+    mockSettings.levels = [{ id: 'lvl_1', name: 'Kilpa' }];
+    const old = session({
+      expectedCount: 30,
+      blocks: [
+        session().blocks[1],
+        {
+          ...(session().blocks[2] as Extract<TrainingSession['blocks'][number], { type: 'groups' }>),
+          groups: [
+            { id: 'g1', name: 'Leijonat', playerIds: ['p1', 'p2'], coachIds: ['c1'], levelId: 'lvl_1' },
+            { id: 'g2', name: 'Karhut', playerIds: ['p3'], coachIds: [] },
+            { id: 'g3', playerIds: ['p4'], coachIds: [] },
+          ],
+        },
+      ],
+    });
+    const { onSave } = renderEditor(old, false);
+    expect(blockTypes()).toEqual(['activity', 'groups']);
+    const part = screen.getAllByTestId('session-block')[1];
+    expect(within(part).getByTestId('groups-part-legacy')).toBeInTheDocument();
+    expect(within(part).getAllByTestId('station')).toHaveLength(3);
+    expect(within(part).getAllByTestId('station-edit')).toHaveLength(3);
+    // The groups and their players are shown, not their coaches or levels.
+    const groups = within(part).getAllByTestId('group-summary-item');
+    expect(groups[0]).toHaveTextContent('Leijonat · 2');
+    expect(groups[0]).not.toHaveTextContent('Kilpa');
+    expect(groups[0]).not.toHaveTextContent('Ville');
+    for (const id of ['group-model-same', 'station-coaches', 'rotation-table', 'edit-groups', 'group-sizing', 'station-count', 'level-variants-toggle', 'part-add-library']) {
+      expect(within(part).queryByTestId(id)).not.toBeInTheDocument();
+    }
+    expect(screen.queryByTestId('level-variants-toggle')).not.toBeInTheDocument();
+
+    // A harjoite of the part is still edited in place.
+    fireEvent.change(within(part).getAllByTestId('station-title')[0], { target: { value: 'Maalinteko' } });
+
+    // Remove the part: the rest stays.
+    fireEvent.click(within(part).getByTestId('block-remove'));
+    expect(blockTypes()).toEqual(['activity']);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    const saved: TrainingSession = onSave.mock.calls[0][0];
+    expect(saved.blocks.map((b) => b.id)).toEqual(['b_act']);
+    // Nothing else is dropped: the stored expected count stays.
+    expect(saved.expectedCount).toBe(30);
+  });
+
+  it('an existing groups part is saved as it was when only its harjoite changes', async () => {
+    const old = session({ blocks: [session().blocks[2]] });
+    const { onSave } = renderEditor(old, false);
+    fireEvent.change(screen.getAllByTestId('station-title')[0], { target: { value: 'Maalinteko' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    const block = onSave.mock.calls[0][0].blocks[0];
+    expect(block).toMatchObject({ type: 'groups', model: 'rotate', rotationMinutes: 8 });
+    expect(block.drills[0]).toMatchObject({ title: 'Maalinteko', coachIds: ['personnel_1'] });
+    expect(block.groups).toHaveLength(3);
+  });
+
+  it('the training settings have no levels', async () => {
+    mockSettings.levels = [{ id: 'lvl_1', name: 'Kilpa' }];
+    render(<TrainingHomePanel t={mockT as unknown as TFunction} />);
+    fireEvent.click(screen.getByTestId('training-settings-row'));
+    const sheet = await screen.findByTestId('training-settings');
+    expect(within(sheet).getByTestId('settings-attendance')).toBeInTheDocument();
+    expect(within(sheet).queryByTestId('settings-level')).not.toBeInTheDocument();
+    expect(within(sheet).queryByTestId('settings-player')).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(within(sheet).getByTestId('settings-save'));
+    });
+    // The stored levels are saved back unchanged.
+    expect(mockUpdateSettings.mock.calls[0][0].levels).toEqual([{ id: 'lvl_1', name: 'Kilpa' }]);
   });
 });

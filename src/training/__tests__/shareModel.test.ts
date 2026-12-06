@@ -5,6 +5,16 @@ import { buildPdf, pdfTextString } from '../sharePdf';
 import { fileStem } from '../sharePractice';
 import type { GroupsBlock, TrainingSession } from '../types';
 
+/** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
+const mockGroups = { on: true };
+jest.mock('../feature', () => ({
+  ...jest.requireActual('../feature'),
+  get TRAINING_GROUPS_ENABLED() {
+    return mockGroups.on;
+  },
+}));
+
+
 /** The fallback text with its {{vars}} filled in, as the app shows without a translation. */
 const t = ((key: string, fallback?: string | Record<string, unknown>, options?: Record<string, unknown>) => {
   const text = typeof fallback === 'string' ? fallback : key;
@@ -88,6 +98,32 @@ const practice = (): TrainingSession => {
     ],
   });
 };
+
+/** #20: Ryhmissä hidden - the shared files still draw an old groups part; the expected count (it sized the groups) is left out. */
+describe('buildShareModel with Ryhmissä hidden', () => {
+  beforeEach(() => {
+    mockGroups.on = false;
+  });
+  afterEach(() => {
+    mockGroups.on = true;
+  });
+
+  it('an old groups part is still in the files; no expected count', () => {
+    const m = buildShareModel(input(practice()));
+    expect(m.meta).not.toContain('≈30 players');
+    expect(m.timeline[1]).toEqual({ clock: '17:15', label: 'In groups: Rondo 4v1, Passing gates' });
+    expect(m.sections.length).toBeGreaterThan(1);
+    expect(m.groupSets.length).toBeGreaterThan(0);
+    expect(JSON.stringify(m)).not.toContain('Kilpa');
+  });
+
+  it('a practice without groups looks as before', () => {
+    const plain = { ...practice(), blocks: practice().blocks.filter((b) => b.type === 'activity') };
+    const m = buildShareModel(input(plain));
+    expect(m.groupSets).toEqual([]);
+    expect(m.timeline.map((x) => x.label)).toEqual(['Warm-up', 'Final game 5v5', 'End']);
+  });
+});
 
 describe('buildShareModel (#8)', () => {
   /** @critical The header, the timeline and every harjoite with its text, in order. */

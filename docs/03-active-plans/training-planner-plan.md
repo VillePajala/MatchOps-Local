@@ -76,6 +76,11 @@ use; they revise the team requirement, Q6 (attendance) and the warm-up block (Q4
 PRs (sections 13.3-13.6); **Iteration 1 is complete** (PR 4, 2026-12-06: the library by category,
 a practice from a theme, sharing as PDF / phone images). Migrations 079-081 must reach production
 before the flag goes to anyone but the owner.
+**Iteration 2 (owner observations 2026-12-06, section 13.7, #18-#21):** the warm-up button goes
+(the warm-up is an ordinary harjoite), "Ehdota harjoitteet teemasta" comes first, **"Ryhmissä" is
+hidden for now** (#20 revises #7 / #10 / #12 / #13: code and data kept behind
+`TRAINING_GROUPS_ENABLED`) and the diagram editor and the picture open on the full screen in either
+orientation. No migration.
 **Decision (owner, 2026-12-03):** the training planner is **part of MatchOps** - one app for the
 coach's whole week - not a separate "MatchOps Practice" app. One install, one account, one data core
 (teams, players, personnel, seasons, games).
@@ -510,7 +515,8 @@ manual = the owner on a phone. The tab is **Treenit** in Finnish from PR #1154 (
 The owner (P11 age group, ~45 players, always trains the **whole age group** at once) used the
 planner in production for the first time and gave 17 observations. They are recorded here with the
 decisions; where they **revise an earlier decision** it says so (and the earlier text in this plan
-carries a pointer here). Words: a session is a **harjoitus**; one unit inside it is a
+carries a pointer here). Iteration 2 (section 13.7) hides the groups again: **#20 revises #7 (the
+"Ryhmissä" models), #10 (coach names), #12 (named groups) and #13 (levels)**. Words: a session is a **harjoitus**; one unit inside it is a
 **harjoite** (this replaces "osio" / block in the UI).
 
 ### 13.1 The observations and decisions
@@ -749,3 +755,61 @@ the new categories would otherwise be refused by the cloud and stay unsynced).
   cross-reference table), UI (picker sections and filters, the theme sheet, "Jaa" on the card),
   staging smoke (081 categories) and staging scenario T14 (the picker, the theme suggestion saved
   to the database, the PDF and the phone images at 360 px, with screenshots).
+
+### 13.7 Iteration 2 - #18-#21 (owner observations 2026-12-06, branch `feat/treenit-iteration2`, behind `training`, no migration)
+
+The owner used the Iteration 1 build and gave four more observations. **#20 revises #7, #10, #12
+and #13** (section 13.1): the groups ("Ryhmissä") and everything that only serves them are hidden
+from the UI for now.
+
+| # | Observation | Decision |
+|---|---|---|
+| 18 | The "Lämmittely" add button copied the match warm-up plan as a text-only harjoite - against "a diagram and an explanation, always" (#11). | **Removed.** The warm-up is an ordinary harjoite: when the practice has no harjoitteet yet, "Lisää harjoite" opens the picker straight on the **Lämmittely & pallorutiinit** shelf (the chips change it). The match-side warm-up plan stays as it is in the match tools. |
+| 19 | The theme suggestion is the quickest start. | **"Ehdota harjoitteet teemasta" first**, as the primary button at the top of the harjoitteet (shown while the practice is empty, as before - it fills the whole set). The empty state is one line: FI "Aloita teemasta tai lisää harjoitteet yksi kerrallaan." / EN "Start from the theme or add drills one at a time." |
+| 20 | "Remove ryhmissä for now - an unnecessary complication and an edge case." | **Hidden, not deleted.** Hidden: the "Ryhmissä" add button, the models A / B / C, the groups editor, named groups, the player level tags, level groups and level variants (Tasoversiot) with their training settings, coach names per piste / group, the coach filter ("Näytä") and per-coach views and the rotation table on the Practice Card, the re-split button, and the "Odotettu määrä" field (it only sized the groups; also left out of the card and the shared header). The add button "Harjoite" becomes **"Lisää harjoite"**; the add row is [Ehdota harjoitteet teemasta] (primary) and [Lisää harjoite]. |
+| 21 | Drawing the picture on a phone needs more room. | **Full screen following the phone's orientation** (never locked): "Koko näyttö" under the picture opens the editor over the whole screen; turning the phone keeps the drawing. Tapping a picture in the Practice Card's drill view shows it on the full screen, read-only. |
+
+**Built:**
+
+- **#18 / #19** `SessionEditor`: no "Lämmittely" button (`warmupBlockFromPlan` stays in
+  `sessionBuilder` for reference, unused by the UI); `DrillPicker` takes `initialShelf`, given
+  `warmup` for the first harjoite of an empty practice. "Ehdota harjoitteet teemasta" is the first,
+  primary button of an empty practice, then "Lisää harjoite".
+- **#20** One constant, `TRAINING_GROUPS_ENABLED = false` in `src/training/feature.ts`, documented
+  there; set it to `true` to bring the groups back - every hidden piece reads it. The types, the
+  stored data, the conversion of old stations (`normalizeBlock`), migrations 079-081 and
+  `user_settings.training_settings` are untouched; the settings sheet saves the stored levels
+  back unchanged. **An existing groups part** (the owner has one, converted from old stations)
+  still shows: in the editor its harjoitteet (title, library pick, "Muokkaa", minutes, order,
+  remove) with a one-line note, its groups and players read-only, and the part's remove button;
+  on the Practice Card its harjoitteet as a list (A: clock times; B / C: pistes 1, 2, 3 with the
+  rotation minutes) and its groups with their players. The shared PDF / phone images still draw
+  such a part as before (who leads where included); a practice without groups is unchanged.
+- **#21** `src/training/DiagramFullscreen.tsx`: an overlay of its own over the whole screen
+  (rendered into `<body>`, inside the safe-area insets) whose layout follows
+  `matchMedia('(orientation: landscape)')` and resizes - portrait: the pitch across the width,
+  "Kumoa" and "Valmis" at the top, a compact row of six at the bottom (Valitse, Joukkue A,
+  Joukkue B, Syöttö, Lisää, Valmiit); landscape: the pitch over the height, the tools in a column
+  at the side (Kumoa among them). The rest (run, dribble, the palette, "Valitse useita",
+  "Tyhjennä") is under Lisää; the layouts under Valmiit. It is the **same editor state** (nothing
+  copied), so rotating or closing keeps every edit. "Valmis", Escape and the phone's back close it
+  (one `useModalHardwareBack` entry: back closes only the full screen, never the drill editor;
+  the drill editor's Escape stands down meanwhile). The Fullscreen API is asked for on open where
+  it exists and left on close; when the browser leaves its full screen by itself (Android back)
+  the overlay closes with it. Without the API (iOS Safari, a TWA that refuses) the overlay works
+  the same. The read-only viewer uses the same shell.
+- **Tests:** UI - the add row with the constant off (order, primary, no groups / warm-up /
+  expected count), the picker on the warm-up shelf for an empty practice and on all shelves after,
+  an old groups part shown, edited as harjoitteet and removed without losing the rest, the
+  settings sheet without levels (levels saved back), the card with an old part (no viewers,
+  rotation, coaches, levels, expected count); the full-screen editor: open, draw, rotate (layout
+  switches, drawing kept), the phone's back and Escape / "Valmis" close only the full screen,
+  the drawing saved, the Fullscreen API asked for and left, closing with the browser; the viewer
+  (open, orientation, Escape back to the drill view); share model with the constant off. The
+  existing groups tests run with the constant mocked on, so the kept code stays covered.
+  Staging scenarios: T5 (old stations part shown and converted on an edit), T11 (the add row,
+  warm-up shelf, no expected count), T12 (old model B part on two devices without coach views)
+  rewritten; T15 added (screenshots `treenit-r2-*`: the add row, the full-screen editor in
+  360 x 740 and 740 x 360 with the back closing only it, the viewer, an old groups part on the card).
+- **Open:** the shared files still show who leads where for an old groups part (only the expected
+  count is left out); owner decision whether to hide that too while the groups are off.

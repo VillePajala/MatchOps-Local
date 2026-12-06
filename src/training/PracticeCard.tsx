@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import {
   HiArrowPath,
   HiForward,
+  HiOutlineArrowsPointingOut,
   HiOutlineBellAlert,
   HiOutlineBellSlash,
   HiOutlineClipboardDocumentList,
@@ -22,6 +23,7 @@ import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import type { GameType } from '@/types/game';
 import DrillDiagramBoard, { DrillDiagramThumb } from './DrillDiagramBoard';
+import { DiagramFullscreenViewer } from './DiagramFullscreen';
 import { TextParagraphs, pointsHeadingLabel } from './DrillEditor';
 import { blockName, groupLabel, modelName, partDrillName } from './SessionBlocks';
 import { effectiveGroups, groupPool, localDate, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
@@ -52,6 +54,7 @@ import {
   type TimelineEntry,
 } from './practiceCard';
 import type { DrillCopy, GroupsBlock, LevelVariant, PointsHeading, TrainingSession } from './types';
+import { TRAINING_GROUPS_ENABLED } from './feature';
 
 /**
  * The Practice Card (harjoituskortti): the whole session as one glanceable
@@ -205,7 +208,9 @@ export const attendanceLabel = (t: T, status: CardAttendance): string =>
 
 export default function PracticeCard({ session, onChange, onEdit, onClose, active = true }: PracticeCardProps) {
   const { t, i18n } = useTranslation();
-  const [view, setView] = useState<{ kind: 'drill'; title: string; item: DrillCopy } | { kind: 'attendance' } | { kind: 'share' } | null>(null);
+  const [view, setView] = useState<
+    { kind: 'drill'; title: string; item: DrillCopy; big?: boolean } | { kind: 'attendance' } | { kind: 'share' } | null
+  >(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [timer, setTimer] = usePracticeTimer(session.id);
   const now = useNow(!!timer);
@@ -230,11 +235,13 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const names = useMemo(() => new Map(roster.map((p) => [p.id, p.nickname || p.name])), [roster]);
   const playerName = useCallback((id: string) => names.get(id) ?? '?', [names]);
   const coachName = useCallback((id: string) => personnel.find((p) => p.id === id)?.name, [personnel]);
-  const levelName = (id?: string) => (id ? levels.find((l) => l.id === id)?.name : undefined);
+  // Ryhmissä hidden (#20): no level names, no coach views; an old groups part still shows (harjoitteet, groups, players).
+  const levelName = (id?: string) => (TRAINING_GROUPS_ENABLED && id ? levels.find((l) => l.id === id)?.name : undefined);
   const here = useMemo(() => groupPool(rosterIds, session.attendance, attendanceEnabled), [rosterIds, session.attendance, attendanceEnabled]);
   // "Näytä": the coaches who lead a group or a piste in this session.
   const viewers = useMemo(
-    () => partCoachIds(session.blocks).map((id) => ({ id, name: coachName(id) })).filter((x): x is { id: string; name: string } => !!x.name),
+    () =>
+      (TRAINING_GROUPS_ENABLED ? partCoachIds(session.blocks) : []).map((id) => ({ id, name: coachName(id) })).filter((x): x is { id: string; name: string } => !!x.name),
     [session.blocks, coachName],
   );
   const viewer = viewers.some((v) => v.id === viewerId) ? viewerId : null;
@@ -257,7 +264,8 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
     return false;
   }, [view, onClose]);
   // The share sheet answers Escape itself (it stays open while the files are made).
-  useEscapeToClose(active && view?.kind !== 'share', () => void requestClose());
+  // The picture on the full screen (#21) answers Escape and back itself.
+  useEscapeToClose(active && view?.kind !== 'share' && !(view?.kind === 'drill' && view.big), () => void requestClose());
   useModalHardwareBack(true, requestClose);
 
   // --- What is on now: the timer's block, else the clock's (the session is today).
@@ -315,7 +323,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   );
   const coaches = session.coachIds.map(coachName).filter(Boolean).join(', ');
   const expected =
-    typeof session.expectedCount === 'number' && session.expectedCount > 0
+    TRAINING_GROUPS_ENABLED && typeof session.expectedCount === 'number' && session.expectedCount > 0
       ? t('training.card.expected', '≈{{n}} players', { n: session.expectedCount })
       : null;
   const covered = !!view || !active;
@@ -455,7 +463,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
                   levelName={levelName}
                   viewer={viewer}
                   onOpenDrill={(title, item) => setView({ kind: 'drill', title, item })}
-                  onRegroup={attendanceEnabled ? regroup : undefined}
+                  onRegroup={TRAINING_GROUPS_ENABLED && attendanceEnabled ? regroup : undefined}
                 />
               ))}
             </ol>
@@ -539,7 +547,15 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
       )}
 
       {view?.kind === 'drill' && (
-        <DrillView t={t} title={view.title} item={view.item} gameType={gameType} onClose={() => setView(null)} />
+        <DrillView
+          t={t}
+          title={view.title}
+          item={view.item}
+          gameType={gameType}
+          big={!!view.big}
+          onBig={(big) => setView({ ...view, big })}
+          onClose={() => setView(null)}
+        />
       )}
       {view?.kind === 'share' && (
         <PracticeShareSheet
@@ -754,7 +770,10 @@ function GroupsPartCard({
   onOpenDrill,
   onRegroup,
 }: CardBlockProps & { block: GroupsBlock; blockStart: number | null }) {
+  const full = TRAINING_GROUPS_ENABLED;
+  // Hidden (#20): every model lists its harjoitteet (A in turn; B / C as numbered pistes), no rotation table.
   const isA = block.model === 'same';
+  const asList = isA || !full;
   const schedule = isA ? [] : rotationSchedule(block);
   const starts = isA ? partDrillStarts(block) : schedule.map((r) => r.startMinute);
   const at = (turn: number) => (blockStart === null ? `${starts[turn] ?? 0}′` : minutesToClock(blockStart + (starts[turn] ?? 0)));
@@ -767,9 +786,11 @@ function GroupsPartCard({
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[14px] font-semibold text-ink-2" data-testid="card-model">
-        {modelName(t, block.model)}
-      </p>
+      {full && (
+        <p className="text-[14px] font-semibold text-ink-2" data-testid="card-model">
+          {modelName(t, block.model)}
+        </p>
+      )}
 
       {viewer && (
         <div className="rounded-[14px] border-2 border-action/70 bg-action/[0.08] px-3 py-2" data-testid="card-coach-view" data-model={block.model}>
@@ -819,19 +840,21 @@ function GroupsPartCard({
         </div>
       )}
 
-      {isA ? (
-        /* A: the harjoitteet in turn - every group does the same. */
+      {asList ? (
+        /* A: the harjoitteet in turn - every group does the same. (Hidden Ryhmissä: B / C pistes listed the same way.) */
         <ol className="flex flex-col gap-1.5" data-testid="card-part-drills">
           {block.drills.map((d, i) => (
             <li
               key={d.id}
-              className={`flex flex-col gap-1 rounded-[12px] px-2.5 py-2 ${round === i ? 'bg-action/15 ring-1 ring-action' : 'bg-surface-2/70'}`}
-              data-current={round === i ? 'true' : undefined}
+              className={`flex flex-col gap-1 rounded-[12px] px-2.5 py-2 ${isA && round === i ? 'bg-action/15 ring-1 ring-action' : 'bg-surface-2/70'}`}
+              data-current={isA && round === i ? 'true' : undefined}
             >
               <div className="flex items-baseline gap-2">
-                <span className="flex-shrink-0 font-display text-[15px] font-extrabold tabular-nums text-white">{at(i)}</span>
+                <span className="flex-shrink-0 font-display text-[15px] font-extrabold tabular-nums text-white">{isA ? at(i) : `${stationLabel(i)}.`}</span>
                 <span className="min-w-0 flex-1 text-[16px] font-bold text-white">{dName(i)}</span>
-                <span className="flex-shrink-0 text-[13px] font-semibold tabular-nums text-ink-2">{t('training.drills.minutesShort', '{{n}} min', { n: d.minutes })}</span>
+                <span className="flex-shrink-0 text-[13px] font-semibold tabular-nums text-ink-2">
+                  {t('training.drills.minutesShort', '{{n}} min', { n: isA ? d.minutes : block.rotationMinutes })}
+                </span>
               </div>
               <div className="flex gap-3 empty:hidden">
                 <Thumb t={t} title={dName(i)} item={d} gameType={gameType} onOpen={onOpenDrill} size={64} />
@@ -899,7 +922,7 @@ function GroupsPartCard({
       {/* The groups: name, coaches (A / C), level, players as they are today. */}
       <ul className="flex flex-col gap-0.5" data-testid="card-groups">
         {block.groups.map((g, i) => {
-          const coaches = block.model !== 'rotate' ? coachesOf(g.coachIds) : '';
+          const coaches = full && block.model !== 'rotate' ? coachesOf(g.coachIds) : '';
           const level = levelName(g.levelId);
           return (
             <li key={g.id} className="text-[14px] leading-snug text-ink">
@@ -940,12 +963,17 @@ function DrillView({
   title,
   item,
   gameType,
+  big,
+  onBig,
   onClose,
 }: {
   t: T;
   title: string;
   item: DrillCopy;
   gameType: GameType;
+  /** The picture on the full screen (#21: tap it; read-only, follows the orientation). */
+  big: boolean;
+  onBig: (big: boolean) => void;
   onClose: () => void;
 }) {
   const { diagram, coachingPoints: points, description, pointsHeading } = item;
@@ -980,10 +1008,23 @@ function DrillView({
           </button>
         </div>
         {diagram && (
-          <div className="overflow-hidden rounded-[14px]">
+          <button
+            type="button"
+            onClick={() => onBig(true)}
+            aria-label={t('training.card.openDiagram', 'Show the picture on the full screen: {{name}}', { name: title })}
+            className="relative block overflow-hidden rounded-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            data-testid="card-drill-diagram"
+          >
             <DrillDiagramBoard diagram={diagram} width={Math.max(200, Math.floor(width))} gameType={gameType} still ariaLabel={title} />
-          </div>
+            <span
+              aria-hidden="true"
+              className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white"
+            >
+              <HiOutlineArrowsPointingOut className="h-5 w-5" />
+            </span>
+          </button>
         )}
+        {diagram && big && <DiagramFullscreenViewer diagram={diagram} gameType={gameType} title={title} onClose={() => onBig(false)} />}
         <TextParagraphs text={description} className="text-[17px] leading-relaxed text-white" testId="card-drill-description" />
         {points && points.length > 0 && (
           <section aria-labelledby="card-drill-points" className="flex flex-col gap-1">
