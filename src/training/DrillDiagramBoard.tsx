@@ -212,31 +212,46 @@ function DrillDiagramBoard({
     );
   };
 
+  /** An arrow's drawn path (also where its order badge sits: the middle of the curve). */
+  const arrowGeom = (a: DrillDiagramArrow) => {
+    const bend = a.bend ?? 0;
+    return a.kind === 'drib' && bend !== 0
+      ? curvedDribble(a, px, unit, r * 0.35)
+      : arrowGeometry({ kind: a.kind, from: a.from, to: a.to, bend }, px, unit, r * 0.35);
+  };
+
   const arrowShape = (a: DrillDiagramArrow, i: number) => {
     const style = ARROW_STYLE[a.kind];
     const selectedArrow = isSel({ list: 'arrows', index: i });
     const sw = lineBase * style.width * (selectedArrow ? 1.6 : 1);
     const bend = a.bend ?? 0;
-    const g =
-      a.kind === 'drib' && bend !== 0
-        ? curvedDribble(a, px, unit, r * 0.35)
-        : arrowGeometry({ kind: a.kind, from: a.from, to: a.to, bend }, px, unit, r * 0.35);
+    const g = arrowGeom(a);
     const head = still ? Math.max(3.5, sw * 3.1) : Math.max(8, sw * 3.1);
     const dash = style.dash ? style.dash.split(' ').map((v) => Number(v) * sw).join(' ') : undefined;
-    const badge = still ? Math.max(5, r * 0.55) : Math.max(9, r * 0.55);
     return (
       <g key={`a${i}`} data-arrow-kind={a.kind} data-bent={bend !== 0 ? 'true' : undefined} data-testid="diagram-arrow">
         <path d={g.d} fill="none" stroke="rgba(15,23,42,0.28)" strokeWidth={sw + 2} strokeDasharray={dash} strokeLinecap="round" strokeLinejoin="round" transform="translate(0 1)" />
         <path d={g.d} fill="none" stroke={selectedArrow ? TEAM_A : style.color} strokeWidth={sw} strokeDasharray={dash} strokeLinecap="round" strokeLinejoin="round" />
         <path d={headPath(g.end, g.dir, head)} fill={selectedArrow ? TEAM_A : style.color} stroke="rgba(15,23,42,0.25)" strokeWidth={1} strokeLinejoin="round" />
-        {a.n !== undefined && showLabels && (
-          <g transform={`translate(${g.mid[0].toFixed(1)} ${g.mid[1].toFixed(1)})`} data-testid="diagram-arrow-number">
-            <circle r={badge} fill={NAVY} stroke="#fff" strokeWidth={still ? 1 : 1.5} />
-            <text textAnchor="middle" dominantBaseline="central" y={0.5} fill="#fff" style={{ font: font(badge * 1.25) }}>
-              {a.n}
-            </text>
-          </g>
-        )}
+      </g>
+    );
+  };
+
+  /**
+   * An arrow's order number (1, 2, 3). Drawn in its own layer above the
+   * players, things and text labels, so the order always stays readable
+   * whatever is placed on the arrow's middle.
+   */
+  const arrowBadge = (a: DrillDiagramArrow, i: number) => {
+    if (a.n === undefined || !showLabels) return null;
+    const g = arrowGeom(a);
+    const badge = still ? Math.max(5, r * 0.55) : Math.max(9, r * 0.55);
+    return (
+      <g key={`n${i}`} transform={`translate(${g.mid[0].toFixed(1)} ${g.mid[1].toFixed(1)})`} data-testid="diagram-arrow-number" data-arrow-index={i}>
+        <circle r={badge} fill={NAVY} stroke="#fff" strokeWidth={still ? 1 : 1.5} />
+        <text textAnchor="middle" dominantBaseline="central" y={0.5} fill="#fff" style={{ font: font(badge * 1.25) }}>
+          {a.n}
+        </text>
       </g>
     );
   };
@@ -413,6 +428,9 @@ function DrillDiagramBoard({
             </g>
           );
         })}
+
+        {/* Order badges last but the editing aids: never covered by a label, a player or a thing. */}
+        <g data-testid="diagram-arrow-numbers">{diagram.arrows.map(arrowBadge)}</g>
 
         {previewShape()}
 

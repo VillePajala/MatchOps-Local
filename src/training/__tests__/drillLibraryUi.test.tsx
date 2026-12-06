@@ -557,6 +557,26 @@ describe('DrillDiagramBoard: every kind draws', () => {
     expect(screen.getByTestId('diagram-text')).toHaveTextContent('20 m');
   });
 
+  /** Owner 2026-12-06: a text label on an arrow's middle must not cover its order number. */
+  it('draws the arrow order badges above text labels, players and things', () => {
+    const d: DrillDiagram = {
+      v: 2,
+      area: 'full',
+      players: [{ id: 'p1', x: 34, y: 50, side: 'A' }],
+      objects: [{ type: 'cone', x: 34, y: 50 }],
+      arrows: [{ kind: 'pass', from: [14, 50], to: [54, 50], n: 2 }],
+      zones: [],
+      texts: [{ x: 34, y: 50, text: '15 m' }],
+    };
+    render(<DrillDiagramBoard diagram={d} width={340} gameType="soccer" />);
+    const badge = screen.getByTestId('diagram-arrow-number');
+    expect(badge).toHaveTextContent('2');
+    // Later in the SVG = painted on top.
+    for (const below of [screen.getByTestId('diagram-text'), screen.getByTestId('diagram-player'), screen.getByTestId('diagram-object'), screen.getByTestId('diagram-arrow')]) {
+      expect(below.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
   /** @critical a stored version 1 diagram draws exactly as it did read through the version 2 normalizer. */
   it('a version 1 diagram draws the same before and after the conversion', () => {
     const v1 = {
