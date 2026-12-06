@@ -88,8 +88,6 @@ export default function TrainingHomePanel({
 
   /** A new session starts from the previous practice (owner 2026-12-06, plan section 13 #6). */
   const startNew = () => setEditing({ session: nextSessionDefaults(sessions), isNew: true });
-  const { drills } = useDrills();
-  const starterDrills = useMemo(() => getStarterDrills(locale), [locale]);
 
   const saveSession = async (session: TrainingSession): Promise<boolean> => {
     const saved = await save(session);
@@ -271,10 +269,9 @@ export default function TrainingHomePanel({
         {drillsOpen && <DrillLibrary isOpen onClose={() => setDrillsOpen(false)} />}
         {settingsOpen && <TrainingSettingsSheet onClose={() => setSettingsOpen(false)} />}
         {fromTheme && (
-          <ThemePracticeSheet
+          <ThemePracticeFromLibrary
+            locale={locale}
             sessions={sessions}
-            drills={drills}
-            starterDrills={starterDrills}
             initialMinutes={fromTheme.durationMinutes ?? 75}
             players={fromTheme.expectedCount}
             onApply={({ theme, minutes, blocks }) => {
@@ -309,6 +306,19 @@ export default function TrainingHomePanel({
 }
 
 /** "11/14" on a session row once attendance has been taken (here = present or late). */
+/**
+ * "Uusi harjoitus teemasta" with the coach's library and the starter drills.
+ * Only mounted while the sheet is open, so Home does not load the drills.
+ */
+function ThemePracticeFromLibrary({
+  locale,
+  ...props
+}: { locale?: string } & Omit<React.ComponentProps<typeof ThemePracticeSheet>, 'drills' | 'starterDrills'>) {
+  const { drills } = useDrills();
+  const starterDrills = useMemo(() => getStarterDrills(locale), [locale]);
+  return <ThemePracticeSheet {...props} drills={drills} starterDrills={starterDrills} />;
+}
+
 function AttendanceChip({ t, session }: { t: TFunction; session: TrainingSession }) {
   const summary = attendanceSummary(session.attendance);
   if (!summary) return null;
