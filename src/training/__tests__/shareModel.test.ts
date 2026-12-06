@@ -1,0 +1,246 @@
+import type { TFunction } from 'i18next';
+import { drill, session } from '../../../tests/fixtures/training';
+import { buildShareModel, paragraphsOf, type ShareInput } from '../shareModel';
+import { buildPdf, pdfTextString } from '../sharePdf';
+import { fileStem } from '../sharePractice';
+import type { GroupsBlock, TrainingSession } from '../types';
+
+/** The fallback text with its {{vars}} filled in, as the app shows without a translation. */
+const t = ((key: string, fallback?: string | Record<string, unknown>, options?: Record<string, unknown>) => {
+  const text = typeof fallback === 'string' ? fallback : key;
+  const vars = (typeof fallback === 'object' ? fallback : options) ?? {};
+  return text.replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String(vars[name] ?? ''));
+}) as unknown as TFunction;
+
+const players: Record<string, string> = { p1: 'Aino', p2: 'Eetu', p3: 'Iida', p4: 'Onni', p5: 'Ukko', p6: 'Venla' };
+const coaches: Record<string, string> = { c1: 'Matti', c2: 'Liisa', c3: 'Pekka' };
+
+const input = (s: TrainingSession, extra: Partial<ShareInput> = {}): ShareInput => ({
+  session: s,
+  t,
+  locale: 'en',
+  ageGroup: 'P11',
+  playerName: (id) => players[id] ?? '?',
+  coachName: (id) => coaches[id],
+  poolIds: Object.keys(players),
+  ...extra,
+});
+
+const LEVEL_NAMES = ['Kilpa', 'Harraste'];
+
+/** A practice with a warm-up, a model A part with level groups and variants, and a model B part. */
+const practice = (): TrainingSession => {
+  const partA: GroupsBlock = {
+    id: 'pa',
+    type: 'groups',
+    model: 'same',
+    phase: 'main',
+    minutes: 20,
+    rotationMinutes: 8,
+    grouping: 'level',
+    drills: [
+      {
+        id: 'a1',
+        drillId: 'drill_1',
+        title: 'Rondo 4v1',
+        minutes: 10,
+        coachIds: [],
+        description: 'Square of 8 x 8 m.\n\nThe outside players keep the ball.',
+        coachingPoints: ['Open body shape'],
+        pointsHeading: 'technical',
+        diagram: drill().diagram,
+        levelVariants: [
+          { levelId: 'lv1', text: 'Kilpa: two touches' },
+          { levelId: 'lv2', text: 'Harraste: free touches' },
+        ],
+      },
+      { id: 'a2', drillId: null, title: 'Passing gates', minutes: 10, coachIds: [] },
+    ],
+    groups: [
+      { id: 'g1', name: 'Lions', playerIds: ['p1', 'p2', 'p3'], coachIds: ['c1'], levelId: 'lv1' },
+      { id: 'g2', name: 'Bears', playerIds: ['p4', 'p5', 'p6'], coachIds: ['c2'], levelId: 'lv2' },
+    ],
+  };
+  const partB: GroupsBlock = {
+    id: 'pb',
+    type: 'groups',
+    model: 'rotate',
+    phase: 'main',
+    minutes: 16,
+    rotationMinutes: 8,
+    drills: [
+      { id: 'b1', drillId: null, title: 'Finishing', minutes: 8, coachIds: ['c3'] },
+      { id: 'b2', drillId: null, title: '1v1', minutes: 8, coachIds: ['c1', 'c2'] },
+    ],
+    groups: partA.groups,
+  };
+  return session({
+    theme: 'Passing',
+    location: 'Pitch 2',
+    startTime: '17:00',
+    coachIds: ['c1', 'c2', 'gone'],
+    expectedCount: 30,
+    blocks: [
+      { id: 'w', type: 'activity', phase: 'warmup', minutes: 15, drillId: null, description: 'Jog two laps.\n\nBall work in pairs.' },
+      partA,
+      partB,
+      { id: 'f', type: 'activity', phase: 'main', minutes: 20, drillId: 'g', title: 'Final game 5v5', coachingPoints: ['Play forward'] },
+    ],
+  });
+};
+
+describe('buildShareModel (#8)', () => {
+  /** @critical The header, the timeline and every harjoite with its text, in order. */
+  it('header with date, time, age group, place, coaches; timeline with clock times and the end', () => {
+    const m = buildShareModel(input(practice()));
+    expect(m.title).toBe('Passing');
+    expect(m.subtitle).toContain('17:00–18:11');
+    expect(m.subtitle).toContain('P11');
+    expect(m.subtitle).toContain('Pitch 2');
+    expect(m.subtitle.charAt(0)).toBe(m.subtitle.charAt(0).toUpperCase());
+    // A coach no longer in the personnel list is left out.
+    expect(m.meta).toContain('Coaches: Matti, Liisa');
+    expect(m.meta).toContain('≈30 players');
+    expect(m.timeline).toEqual([
+      { clock: '17:00', label: 'Warm-up' },
+      { clock: '17:15', label: 'In groups: Rondo 4v1, Passing gates' },
+      { clock: '17:35', label: 'In groups: Finishing, 1v1' },
+      { clock: '17:51', label: 'Final game 5v5' },
+      { clock: '18:11', label: 'End' },
+    ]);
+  });
+
+  it('a harjoite keeps its paragraphs, its goals list under its own heading and its diagram', () => {
+    const m = buildShareModel(input(practice()));
+    const warm = m.sections[0];
+    expect(warm.kind === 'item' && warm.item.paragraphs).toEqual(['Jog two laps.', 'Ball work in pairs.']);
+    const partA = m.sections[1];
+    if (partA.kind !== 'part') throw new Error('expected a part');
+    expect(partA.items[0]).toMatchObject({
+      clock: '17:15',
+      title: 'Rondo 4v1',
+      paragraphs: ['Square of 8 x 8 m.', 'The outside players keep the ball.'],
+      pointsHeading: 'Technical content',
+      points: ['Open body shape'],
+    });
+    expect(partA.items[0].diagram).not.toBeNull();
+    // Model A: the second harjoite starts after the first.
+    expect(partA.items[1].clock).toBe('17:25');
+    const final = m.sections[3];
+    expect(final.kind === 'item' && final.item.pointsHeading).toBe('Goals');
+  });
+
+  /** @critical Who leads where: the coach per group (A), per piste with the rotation (B). */
+  it('who leads where: groups and coaches (A), pistes with coaches and the rotation (B)', () => {
+    const m = buildShareModel(input(practice()));
+    const a = m.sections[1];
+    const b = m.sections[2];
+    if (a.kind !== 'part' || b.kind !== 'part') throw new Error('expected parts');
+    expect(a.heading).toBe('17:15–17:35 · In groups');
+    expect(a.leads).toEqual({ columns: ['Group', 'Coach'], rows: [['Lions', 'Matti'], ['Bears', 'Liisa']] });
+    expect(b.leads?.columns).toEqual(['Time', '1 · Finishing\nPekka', '2 · 1v1\nMatti, Liisa']);
+    expect(b.leads?.rows).toEqual([
+      ['17:35', 'Lions', 'Bears'],
+      ['17:43', 'Bears', 'Lions'],
+    ]);
+    expect(b.items.map((x) => x.context)).toEqual(['Station 1 · Pekka', 'Station 2 · Matti, Liisa']);
+  });
+
+  it('model C: each group with its coach and its route of pistes', () => {
+    const s = practice();
+    const b = s.blocks[2] as GroupsBlock;
+    s.blocks[2] = { ...b, model: 'coachMoves' };
+    const part = buildShareModel(input(s)).sections[2];
+    if (part.kind !== 'part') throw new Error('expected a part');
+    expect(part.leads?.columns).toEqual(['Time', 'Lions\nMatti', 'Bears\nLiisa']);
+    expect(part.leads?.rows).toEqual([
+      ['17:35', '1 · Finishing', '2 · 1v1'],
+      ['17:43', '2 · 1v1', '1 · Finishing'],
+    ]);
+  });
+
+  it('the groups with their players, once for parts that share the same groups', () => {
+    const m = buildShareModel(input(practice()));
+    // A and B share the groups; B lists no group coaches (its coaches are at the pistes), so two sets.
+    expect(m.groupSets[0].groups).toEqual([
+      { name: 'Lions', coaches: 'Matti', players: ['Aino', 'Eetu', 'Iida'] },
+      { name: 'Bears', coaches: 'Liisa', players: ['Onni', 'Ukko', 'Venla'] },
+    ]);
+    const s = practice();
+    s.blocks.splice(2, 1);
+    const one = buildShareModel(input(s));
+    expect(one.groupSets).toHaveLength(1);
+    expect(one.groupSets[0].title).toBeNull();
+  });
+
+  it('groups split on the day when none has players stored (only the players taking part)', () => {
+    const s = practice();
+    const a = s.blocks[1] as GroupsBlock;
+    s.blocks = [{ ...a, groups: a.groups.map((g) => ({ ...g, playerIds: [] })) }];
+    const m = buildShareModel(input(s, { poolIds: ['p1', 'p2', 'p3', 'p4'] }));
+    expect(m.groupSets[0].groups.map((g) => g.players.length)).toEqual([2, 2]);
+    expect(m.groupSets[0].groups.flatMap((g) => g.players).sort()).toEqual(['Aino', 'Eetu', 'Iida', 'Onni']);
+  });
+
+  /** @critical #13: level tags are never on the shared output - no level names, no level variants. */
+  it('never contains a level name, a level id or a level variant', () => {
+    const json = JSON.stringify(buildShareModel(input(practice())));
+    for (const word of [...LEVEL_NAMES, 'lv1', 'lv2', 'two touches', 'free touches', 'levelId', 'levelVariants']) {
+      expect(json).not.toContain(word);
+    }
+  });
+
+  it('without a start time the times are minutes from the start', () => {
+    const m = buildShareModel(input({ ...practice(), startTime: '' }));
+    expect(m.timeline[1].clock).toBe('+15 min');
+    expect(m.subtitle).not.toContain('–');
+  });
+
+  it('paragraphsOf: blank lines split paragraphs; single line breaks stay', () => {
+    expect(paragraphsOf('A\nB\n\n  \nC')).toEqual(['A\nB', 'C']);
+    expect(paragraphsOf(undefined)).toEqual([]);
+  });
+});
+
+describe('sharePdf', () => {
+  const decode = (bytes: Uint8Array) => Array.from(bytes, (b) => String.fromCharCode(b)).join('');
+
+  it('one page per image, a valid cross-reference table and the title as UTF-16', () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]);
+    const pdf = buildPdf(
+      [
+        { jpeg, widthPx: 2339, heightPx: 1654 },
+        { jpeg, widthPx: 2339, heightPx: 1654 },
+      ],
+      { title: 'Syöttäminen' },
+    );
+    const text = decode(pdf);
+    expect(text.startsWith('%PDF-1.4\n')).toBe(true);
+    expect(text.trimEnd().endsWith('%%EOF')).toBe(true);
+    expect(text).toContain('/Type /Pages /Count 2 /Kids [4 0 R 7 0 R]');
+    expect(text).toContain(`/Title ${pdfTextString('Syöttäminen')}`);
+    expect(text.match(/\/Subtype \/Image/g)).toHaveLength(2);
+    expect(text).toContain(`/Filter /DCTDecode /Length ${jpeg.length}`);
+    // Every xref offset points at its "n 0 obj".
+    const startxref = Number(/startxref\n(\d+)/.exec(text)?.[1]);
+    const xref = text.slice(startxref);
+    const entries = xref.split('\n').slice(3).filter((l) => / n $/.test(l));
+    expect(entries).toHaveLength(9);
+    entries.forEach((line, i) => {
+      const offset = Number(line.slice(0, 10));
+      expect(text.slice(offset, offset + 12).startsWith(`${i + 1} 0 obj`)).toBe(true);
+    });
+  });
+
+  it('pdfTextString writes UTF-16BE with a byte order mark', () => {
+    expect(pdfTextString('Aä')).toBe('<FEFF004100E4>');
+  });
+});
+
+describe('fileStem', () => {
+  it('a safe file name from the localized prefix and the date', () => {
+    expect(fileStem('Harjoitus', '2026-12-08')).toBe('harjoitus-2026-12-08');
+    expect(fileStem('Träning / plan', '2026-12-08')).toBe('traning-plan-2026-12-08');
+    expect(fileStem('', '2026-12-08')).toBe('practice-2026-12-08');
+  });
+});

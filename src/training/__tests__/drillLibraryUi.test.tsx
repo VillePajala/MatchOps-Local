@@ -407,7 +407,8 @@ describe('DrillLibrary', () => {
     expect(mockSave).not.toHaveBeenCalled();
   });
 
-  it('search and type filter', () => {
+  /** #14: the library browses by the same categories as "Lisää harjoite" (Pienpelit & rondot holds a rondo). */
+  it('search and category filter', () => {
     mockInitial = [drill({ id: 'a', name: 'Rondo 4v1', category: 'rondo' }), drill({ id: 'b', name: 'Pujottelu', category: 'technical', description: 'Kuljetus kartioiden läpi' })];
     render(<DrillLibrary isOpen onClose={jest.fn()} />);
     expect(screen.getAllByTestId('drill-card')).toHaveLength(2);
@@ -416,9 +417,12 @@ describe('DrillLibrary', () => {
     fireEvent.change(screen.getByTestId('drill-search'), { target: { value: 'zzz' } });
     expect(screen.getByTestId('drill-no-results')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Rondo' }));
+    fireEvent.click(screen.getByTestId('drill-shelf-smallGames'));
     expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
     expect(screen.getByText('Rondo 4v1')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('drill-shelf-technique'));
+    expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
+    expect(screen.getByText('Pujottelu')).toBeInTheDocument();
   });
 
   it('favourite, duplicate and delete (asks first)', async () => {

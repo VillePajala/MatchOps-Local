@@ -35,6 +35,9 @@ export const DRILL_CATEGORIES = [
   'goalkeeping',
   'cooldown',
   'other',
+  // Iteration 1 PR 4 (#14, migration 081): Maalinteko and Pelit (the final game / match play).
+  'finishing',
+  'game',
 ] as const;
 export type DrillCategory = (typeof DRILL_CATEGORIES)[number];
 

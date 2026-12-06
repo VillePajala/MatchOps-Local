@@ -2,7 +2,15 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { HiOutlineAdjustmentsHorizontal, HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineFire, HiOutlineSquares2X2, HiPlus } from 'react-icons/hi2';
+import {
+  HiOutlineAdjustmentsHorizontal,
+  HiOutlineChevronRight,
+  HiOutlineClipboardDocumentList,
+  HiOutlineFire,
+  HiOutlineLightBulb,
+  HiOutlineSquares2X2,
+  HiPlus,
+} from 'react-icons/hi2';
 import { HOME_CARD } from '@/components/HomeDashboard';
 import { lazyModal } from '@/components/lazyModal';
 import { useToast } from '@/contexts/ToastProvider';
@@ -10,6 +18,8 @@ import { blocksTotalMinutes, localDate, nextSessionDefaults, splitSessions } fro
 import BodyLayer from './BodyLayer';
 import { useTrainingSessions } from './useTrainingSessions';
 import { useTrainingSettings } from './useTrainingSettings';
+import { useDrills } from './useDrills';
+import { getStarterDrills } from './starterDrills';
 import { attendanceSummary } from './practiceCard';
 import type { TrainingSession } from './types';
 
@@ -17,6 +27,7 @@ import type { TrainingSession } from './types';
 const DrillLibrary = lazyModal(() => import('./DrillLibrary'), { warm: false });
 const SessionEditor = lazyModal(() => import('./SessionEditor'), { warm: false });
 const TrainingSettingsSheet = lazyModal(() => import('./TrainingSettingsSheet'), { warm: false });
+const ThemePracticeSheet = lazyModal(() => import('./ThemePracticeSheet'), { warm: false });
 const loadPracticeCard = () => import('./PracticeCard');
 const PracticeCard = lazyModal(loadPracticeCard, { warm: false });
 
@@ -45,6 +56,8 @@ export default function TrainingHomePanel({
 }) {
   const [drillsOpen, setDrillsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** "Uusi harjoitus teemasta" (#15): the new session's defaults, while the sheet is open. */
+  const [fromTheme, setFromTheme] = useState<TrainingSession | null>(null);
   const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean } | null>(null);
   /** The session whose Practice Card is open (by id: the card shows the stored session as it changes). */
   const [cardId, setCardId] = useState<string | null>(null);
@@ -112,6 +125,15 @@ export default function TrainingHomePanel({
             {t('training.sessions.new', 'New session')}
           </button>
         </div>
+        <button
+          type="button"
+          onClick={() => setFromTheme(nextSessionDefaults(sessions))}
+          className="s1-ghost flex h-11 items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          data-testid="training-new-from-theme"
+        >
+          <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
+          {t('training.suggest.title', 'New session from a theme')}
+        </button>
 
         {sessions.length > 0 && (
           <div role="group" aria-label={t('training.sessions.show', 'Show')} className="flex gap-1 rounded-full border border-white/10 bg-surface-2 p-1">
@@ -246,6 +268,20 @@ export default function TrainingHomePanel({
       <BodyLayer>
         {drillsOpen && <DrillLibrary isOpen onClose={() => setDrillsOpen(false)} />}
         {settingsOpen && <TrainingSettingsSheet onClose={() => setSettingsOpen(false)} />}
+        {fromTheme && (
+          <ThemePracticeFromLibrary
+            locale={locale}
+            sessions={sessions}
+            initialMinutes={fromTheme.durationMinutes ?? 75}
+            players={fromTheme.expectedCount}
+            onApply={({ theme, minutes, blocks }) => {
+              // The suggestion opens in the session editor, where everything stays editable.
+              setEditing({ session: { ...fromTheme, theme, durationMinutes: minutes, blocks }, isNew: true });
+              setFromTheme(null);
+            }}
+            onClose={() => setFromTheme(null)}
+          />
+        )}
         {cardSession && (
           <PracticeCard
             session={cardSession}
@@ -270,6 +306,19 @@ export default function TrainingHomePanel({
 }
 
 /** "11/14" on a session row once attendance has been taken (here = present or late). */
+/**
+ * "Uusi harjoitus teemasta" with the coach's library and the starter drills.
+ * Only mounted while the sheet is open, so Home does not load the drills.
+ */
+function ThemePracticeFromLibrary({
+  locale,
+  ...props
+}: { locale?: string } & Omit<React.ComponentProps<typeof ThemePracticeSheet>, 'drills' | 'starterDrills'>) {
+  const { drills } = useDrills();
+  const starterDrills = useMemo(() => getStarterDrills(locale), [locale]);
+  return <ThemePracticeSheet {...props} drills={drills} starterDrills={starterDrills} />;
+}
+
 function AttendanceChip({ t, session }: { t: TFunction; session: TrainingSession }) {
   const summary = attendanceSummary(session.attendance);
   if (!summary) return null;

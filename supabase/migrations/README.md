@@ -54,8 +54,10 @@ transaction before the move; `club_link_own_team` re-created as 077 + the snapsh
 079 is the training planner's whole-group change (`079_training_whole_group.sql`: optional
 `training_sessions.team_id`, `expected_count`, `user_settings.training_settings`). 080 is the
 heading of a drill's goals list (`080_drill_points_heading.sql`: `drills.points_heading`, NULL =
-Tavoitteet; staging only until the PR that writes it merges).
-Next free number: 081.
+Tavoitteet; staging only until the PR that writes it merges). 081 adds two drill categories
+(`081_drill_categories_finishing_game.sql`: `finishing`, `game` in the `drills.category` CHECK;
+staging only until the PR that writes them merges).
+Next free number: 082.
 
 ## Deployment Order
 

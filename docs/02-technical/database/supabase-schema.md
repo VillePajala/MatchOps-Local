@@ -1509,7 +1509,7 @@ ALTER TABLE teams ADD COLUMN club_team_id uuid REFERENCES club_teams ON DELETE R
   section 14 (076), section 15 (077) and section 16 (078). Fictional test club:
   `scripts/seed-club-layer-staging.sh`.
 
-### 24. `drills` and `training_sessions` (migrations 071, 073, 079, 080)
+### 24. `drills` and `training_sessions` (migrations 071, 073, 079, 080, 081)
 
 The training planner (Harjoitukset; plan `docs/03-active-plans/training-planner-plan.md`).
 The coach's **own** drills and dated sessions, one row per record. A session's blocks
@@ -1526,7 +1526,7 @@ defaults), every read normalized by `src/training/types.ts`.
 ```sql
 CREATE TABLE drills (
   user_id uuid REFERENCES auth.users ON DELETE CASCADE, id text,
-  name text NOT NULL, category text NOT NULL DEFAULT 'other',      -- 10 fixed categories
+  name text NOT NULL, category text NOT NULL DEFAULT 'other',      -- 12 fixed categories (081 adds finishing, game)
   duration_minutes int NOT NULL DEFAULT 0, description text,
   coaching_points jsonb NOT NULL DEFAULT '[]', equipment jsonb NOT NULL DEFAULT '[]',
   diagram jsonb,                                                    -- { v: 2, area, players, objects, arrows, zones, texts, teams? } (v 1 read as v 2)
@@ -1557,6 +1557,8 @@ CREATE TABLE training_sessions (
 
 - **No FKs** to teams / seasons / players / personnel / games (a record may reach the
   cloud before what it points at; a deleted team leaves its sessions as "no team").
+- **081** (iteration 1 PR 4): the `category` CHECK gets `finishing` and `game` (a superset; the
+  app shows the categories on seven shelves, e.g. Maalinteko, Pelit).
 - **080** (iteration 1 PR 3): `drills.points_heading`, the heading of the goals list
   (`coaching_points`). The diagram version 2 (more objects, rotation, curved / numbered arrows,
   circle / line zones, texts, team colours) needed no column: `diagram` is checked only as a

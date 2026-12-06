@@ -6,7 +6,7 @@
  * Actors: A coach with the training flag (A2 = A's second device), N a coach
  * without the flag, O another user.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect, type Download } from '@playwright/test';
 import { rest, rpc, sql, q, grantFeatures } from './support/staging';
 import { actor, day, seedOwnData } from './support/seed';
 import { closeDevice, openDevice, reloadHome, waitForCloudIdSeen, type Device } from './support/app';
@@ -535,4 +535,152 @@ test('T13 diagram editor v2 at 360 px: layouts, palette, turn, curved numbered a
   await expect(view.locator('[data-testid="diagram-arrow"][data-bent="true"]')).toHaveCount(1);
   await expect(view.getByTestId('diagram-text')).toContainText('20 m');
   await shot(page, 'card-drill-v2');
+});
+
+/** Screenshots and the shared files of PR 4 (#14 / #15 / #8) go to SHOTS_DIR when it is set. */
+const shot4 = async (page: Device['page'], name: string) => {
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/treenit-pr4-${name}.png` });
+};
+
+test('T14 library + sharing at 360 px: the picker by category and theme, a practice from a theme, the PDF and the phone images', async ({ browser }) => {
+  const a = await actor('t14-a', TRAINING);
+  const diagram = {
+    v: 2, area: 'grid',
+    players: [
+      { id: 'p1', x: 14, y: 20, side: 'A', label: '1' }, { id: 'p2', x: 54, y: 20, side: 'A', label: '2' },
+      { id: 'p3', x: 14, y: 80, side: 'A' }, { id: 'p4', x: 54, y: 80, side: 'A' }, { id: 'p5', x: 34, y: 50, side: 'B' },
+    ],
+    objects: [{ type: 'cone', x: 8, y: 12 }, { type: 'cone', x: 60, y: 12 }, { type: 'cone', x: 8, y: 88 }, { type: 'cone', x: 60, y: 88 }, { type: 'goal_small', x: 34, y: 96 }],
+    arrows: [{ kind: 'pass', from: [14, 20], to: [54, 20], n: 1 }, { kind: 'run', from: [54, 20], to: [54, 70], bend: 0.3, n: 2 }, { kind: 'drib', from: [14, 80], to: [40, 70] }],
+    zones: [{ kind: 'rect', x: 4, y: 6, w: 60, h: 88, shade: 'light', color: 'green' }],
+    texts: [{ x: 34, y: 4, text: '15 m' }],
+  };
+  const players = [...ROSTER, { id: 'p5', name: 'Eetu Eskola', no: '5' }, { id: 'p6', name: 'Fanni Forss', no: '6' }];
+  await seedOwnData(a, {
+    teamId: 'tm', teamName: 'P2015', players,
+    personnel: [{ id: 'c1', name: 'Matti' }, { id: 'c2', name: 'Liisa' }],
+    sessions: [
+      { id: 'past', date: day(-7), time: '17:00', theme: 'Syöttäminen', blocks: [{ id: 'x1', type: 'activity', phase: 'main', minutes: 15, drillId: 'd_pass', title: 'Syöttöneliö' }] },
+      { id: 'share', date: day(1), time: '17:00', theme: 'Syöttäminen', expected: 12, blocks: [
+        { id: 'w', type: 'activity', phase: 'warmup', minutes: 15, drillId: null, title: 'Lämmittely', description: 'Kaksi kierrosta hölkkää.\n\nPallo kaikille: kuljetusrutiinit alueella.' },
+        { id: 'g', type: 'groups', model: 'rotate', phase: 'main', minutes: 20, rotationMinutes: 10,
+          drills: [
+            { id: 'g1', drillId: 'd_pass', title: 'Syöttöneliö', minutes: 10, coachIds: ['c1'], diagram, coachingPoints: ['Katse ylös', 'Syöttö vauhtiin'], pointsHeading: 'technical',
+              description: 'Neljä kartiota, pelaajat kulmissa.\n\nSyötä ja seuraa syöttöäsi.', levelVariants: [{ levelId: 'lv1', text: 'Kilpa: kaksi kosketusta' }] },
+            { id: 'g2', drillId: null, title: 'Laukaukset pikkumaaleihin', minutes: 10, coachIds: ['c2'] },
+          ],
+          groups: [
+            { id: 'gA', name: 'Leijonat', playerIds: ['p1', 'p2', 'p3'], coachIds: [], levelId: 'lv1' },
+            { id: 'gB', name: 'Karhut', playerIds: ['p4', 'p5', 'p6'], coachIds: [] },
+          ] },
+        { id: 'f', type: 'activity', phase: 'main', minutes: 20, drillId: null, title: 'Loppupeli 4v4', coachingPoints: ['Pelaa eteenpäin'] },
+      ] },
+    ],
+  });
+  const own = (id: string, name: string, category: string, tags: string[], min: number, max: number, extra: Record<string, unknown> = {}) => ({
+    // PostgREST's bulk insert needs the same keys in every row.
+    user_id: a.id, id, name, category, duration_minutes: 15, focus_tags: tags, player_count_min: min, player_count_max: max,
+    diagram: null, description: null, coaching_points: [], ...extra,
+  });
+  const drills = await rest('POST', 'drills', a.jwt, [
+    own('d_pass', 'Syöttöneliö', 'technical', ['passing'], 4, 12, { diagram, description: 'Neljä kartiota, pelaajat kulmissa.', coaching_points: ['Katse ylös'] }),
+    own('d_fin', 'Laukaukset pikkumaaleihin', 'finishing', ['shooting'], 4, 10),
+    own('d_game', 'Loppupeli 4v4', 'game', ['small_sided'], 8, 12),
+    own('d_new', 'Uusi syöttökuvio', 'technical', ['passing'], 6, 14),
+  ]);
+  expect(drills.status).toBeLessThan(300);
+  // A level (#13): never on the shared output.
+  await trainingSettings(a.id, { levels: [{ id: 'lv1', name: 'Kilpa' }], playerLevels: { p1: 'lv1' } });
+
+  const phone = await open(browser, a, 'phone');
+  const page = phone.page;
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  await openTraining(page);
+
+  // --- #14 "Lisää harjoite": theme matches first (last time with this theme on top), categories, filters.
+  await page.getByTestId('session-row').filter({ hasText: 'Syöttäminen' }).first().click();
+  await page.getByTestId('card-edit').click();
+  await page.getByTestId('add-drill').click();
+  const picker = page.getByTestId('drill-picker');
+  await expect(picker).toBeVisible();
+  const themed = picker.getByTestId('drill-picker-section-theme');
+  await expect(themed).toBeVisible();
+  await expect(themed.getByRole('heading')).toHaveText(/Teemaan sopivat: Syöttäminen/i);
+  await expect(themed.getByTestId('drill-picker-item').first()).toContainText('Syöttöneliö');
+  await expect(themed.getByTestId('drill-picker-note').first()).toHaveText('Viime kerralla tällä teemalla');
+  await expect(picker.getByTestId('drill-picker-shelf-warmup')).toHaveText('Lämmittely & pallorutiinit');
+  await shot4(page, 'picker');
+  await picker.getByTestId('drill-picker-shelf-finishing').click();
+  await expect(picker.getByTestId('drill-picker-item')).toHaveCount(1);
+  await expect(picker.getByTestId('drill-picker-item')).toContainText('Laukaukset pikkumaaleihin');
+  await picker.getByTestId('drill-picker-shelf-all').click();
+  await picker.getByTestId('drill-picker-search').fill('laukominen');
+  await expect(picker.getByTestId('drill-picker-item').first()).toContainText('Laukaukset pikkumaaleihin');
+  await shot4(page, 'picker-filtered');
+  // The hit targets of the chips on a 360 px phone.
+  for (const b of await picker.getByTestId('drill-picker-shelves').getByRole('button').all()) {
+    const box = await b.boundingBox();
+    expect(box && box.height >= 40).toBeTruthy();
+  }
+  await picker.getByTestId('drill-picker-close').click();
+  await page.getByTestId('session-cancel').click();
+  await page.getByTestId('card-close').click();
+
+  // --- #8 "Jaa": the PDF and the phone images, made on the device and saved.
+  await page.getByTestId('session-row').filter({ hasText: 'Syöttäminen' }).first().click();
+  const card = page.getByTestId('practice-card');
+  await expect(card).toBeVisible();
+  await card.getByTestId('card-share').click();
+  const share = page.getByTestId('practice-share');
+  await expect(share).toBeVisible();
+  await shot4(page, 'share-sheet');
+  await share.getByTestId('share-make-pdf').click();
+  await expect(share.getByTestId('share-ready')).toContainText('PDF valmis', { timeout: 60_000 });
+  const [pdf] = await Promise.all([page.waitForEvent('download'), share.getByTestId('share-save').click()]);
+  expect(pdf.suggestedFilename()).toMatch(/^harjoitus-\d{4}-\d{2}-\d{2}\.pdf$/);
+  const pdfPath = SHOTS ? `${SHOTS}/treenit-pr4-practice.pdf` : await pdf.path();
+  if (SHOTS) await pdf.saveAs(pdfPath);
+  const { readFileSync } = await import('fs');
+  const bytes = readFileSync(pdfPath);
+  expect(bytes.subarray(0, 8).toString('latin1')).toBe('%PDF-1.4');
+  expect(bytes.toString('latin1')).toMatch(/\/Type \/Pages \/Count [1-9]/);
+
+  await share.getByTestId('share-back').click();
+  const downloads: Download[] = [];
+  page.on('download', (d) => downloads.push(d));
+  await share.getByTestId('share-make-images').click();
+  await expect(share.getByTestId('share-ready')).toContainText(/Kuva/, { timeout: 60_000 });
+  await share.getByTestId('share-save').click();
+  await expect.poll(() => downloads.length, { timeout: 30_000 }).toBeGreaterThan(0);
+  for (const d of downloads) {
+    expect(d.suggestedFilename()).toMatch(/^harjoitus-\d{4}-\d{2}-\d{2}(-\d+)?\.png$/);
+    if (SHOTS) await d.saveAs(`${SHOTS}/treenit-pr4-phone-${d.suggestedFilename().replace(/^.*?(\d+)?\.png$/, (_m, n) => n ?? '1')}.png`);
+  }
+  await share.getByTestId('practice-share-close').click();
+  await page.getByTestId('card-close').click();
+
+  // --- #15 "Uusi harjoitus teemasta": a full set summing to the length, one swapped, saved.
+  await page.getByTestId('training-new-from-theme').click();
+  const sheet = page.getByTestId('theme-practice');
+  await sheet.getByTestId('theme-practice-chip').filter({ hasText: /^Syöttäminen$/ }).click();
+  const items = sheet.getByTestId('theme-practice-item');
+  await expect(items).toHaveCount(5);
+  await expect(items.first()).toHaveAttribute('data-slot', 'warmup');
+  await expect(items.last()).toHaveAttribute('data-slot', 'final');
+  await expect(sheet.getByTestId('theme-practice-total')).toHaveText('75 / 75 min');
+  await shot4(page, 'theme-suggest');
+  const before = await items.nth(1).getByTestId('theme-practice-name').innerText();
+  await items.nth(1).getByTestId('theme-practice-swap').click();
+  await expect(items.nth(1).getByTestId('theme-practice-name')).not.toHaveText(before);
+  await sheet.getByTestId('theme-practice-apply').click();
+  await expect(page.getByTestId('session-editor')).toBeVisible();
+  await expect(page.getByTestId('session-total-minutes')).toHaveText('75 / 75 min');
+  await page.getByTestId('session-save').click();
+  await expect(page.getByTestId('session-editor')).toBeHidden();
+  await expect.poll(async () =>
+    (await sql<{ n: number; total: number }>(
+      `select jsonb_array_length(blocks) as n, (select sum((b->>'minutes')::int) from jsonb_array_elements(blocks) b) as total
+         from public.training_sessions where user_id = ${q(a.id)} and id not in ('past', 'share')`))[0] ?? null,
+  { timeout: 90_000 }).toEqual({ n: 5, total: 75 });
 });

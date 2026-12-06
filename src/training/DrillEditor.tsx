@@ -8,8 +8,8 @@ import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import DrillDiagramEditor from './DrillDiagramEditor';
 import { parseCoachingPoints } from './drillLibrary';
+import { DRILL_SHELVES, categoriesOfShelf, type DrillShelf } from './drillBrowse';
 import {
-  DRILL_CATEGORIES,
   DRILL_FOCUS_TAGS,
   POINTS_HEADINGS,
   TRAINING_LIMITS,
@@ -45,6 +45,19 @@ const LABEL = 'block text-[13px] font-semibold uppercase tracking-[0.08em] text-
 
 export const categoryLabel = (t: ReturnType<typeof useTranslation>['t'], c: DrillCategory): string =>
   t(`training.category.${c}`, CATEGORY_FALLBACK[c]);
+
+export const SHELF_FALLBACK: Record<DrillShelf, string> = {
+  warmup: 'Warm-up & ball routines',
+  technique: 'Technique',
+  smallGames: 'Small-sided games & rondos',
+  finishing: 'Finishing',
+  games: 'Games',
+  goalkeeper: 'Goalkeeper',
+};
+
+/** A browse category's name (#14). */
+export const shelfLabel = (t: ReturnType<typeof useTranslation>['t'], shelf: DrillShelf): string =>
+  t(`training.shelf.${shelf}`, SHELF_FALLBACK[shelf]);
 
 /** A focus tag as shown: a fixed id translated, an own tag as typed. */
 export const focusTagLabel = (t: ReturnType<typeof useTranslation>['t'], tag: string): string =>
@@ -106,6 +119,8 @@ export const CATEGORY_FALLBACK: Record<DrillCategory, string> = {
   goalkeeping: 'Goalkeeping',
   cooldown: 'Cool-down',
   other: 'Other',
+  finishing: 'Finishing',
+  game: 'Game',
 };
 
 interface Draft {
@@ -298,11 +313,17 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
                 className={`${FIELD} h-12`}
                 data-testid="drill-category"
               >
-                {DRILL_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {categoryLabel(t, c)}
-                  </option>
+                {/* Grouped by the browse categories the picker shows (#14); "Other" last. */}
+                {DRILL_SHELVES.map((shelf) => (
+                  <optgroup key={shelf} label={shelfLabel(t, shelf)}>
+                    {categoriesOfShelf(shelf).map((c) => (
+                      <option key={c} value={c}>
+                        {categoryLabel(t, c)}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
+                <option value="other">{categoryLabel(t, 'other')}</option>
               </select>
             </div>
             <div className="flex flex-col gap-1.5">

@@ -1,0 +1,276 @@
+/**
+ * What a shared practice says (plan section 13 #8), as a pure model the PDF
+ * and the phone images are drawn from (shareRender.ts): the header (date,
+ * time, age group, theme, place, coaches, expected count), a timeline
+ * ("17:00 Lämmittely · 17:15 Ryhmissä … · 18:15 Loppu"), every harjoite with
+ * its diagram, instructions (paragraphs) and goals list under its heading,
+ * who leads where (the coach per piste / group, the rotation) and the groups
+ * with their players.
+ *
+ * Level tags are NEVER part of it (#13: coach-internal): no level names, no
+ * level of a group, no level variants. Nothing here leaves the device except
+ * as the files the coach shares; there are no links.
+ */
+
+import type { TFunction } from 'i18next';
+import { pointsHeadingLabel } from './DrillEditor';
+import { blockName, groupLabel, partDrillName } from './SessionBlocks';
+import { minutesToClock, sessionTimeline } from './practiceCard';
+import { effectiveGroups, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
+import type { DrillCopy, DrillDiagram, GroupsBlock, TrainingSession } from './types';
+
+/** One harjoite as shared. */
+export interface ShareItem {
+  /** "17:15" (or "+15 min" without a start time). */
+  clock: string;
+  minutes: number;
+  title: string;
+  /** "Piste 2 · Matti" / "Ryhmissä" ... */
+  context: string | null;
+  diagram: DrillDiagram | null;
+  paragraphs: string[];
+  pointsHeading: string;
+  points: string[];
+}
+
+/** A small table: the header row, then the rows (a cell may hold line breaks). */
+export interface ShareTable {
+  columns: string[];
+  rows: string[][];
+}
+
+export type ShareSection =
+  | { kind: 'item'; item: ShareItem }
+  | {
+      kind: 'part';
+      /** "17:15–17:45 · Ryhmissä" */
+      heading: string;
+      /** How the part runs (the model, in words). */
+      how: string;
+      /** Who leads where (and, for B / C, the rotation). */
+      leads: ShareTable | null;
+      items: ShareItem[];
+    };
+
+export interface ShareGroup {
+  name: string;
+  coaches: string;
+  players: string[];
+}
+
+export interface ShareModel {
+  title: string;
+  /** "Tiistai 8.12.2026 · 17:00–18:15 · P11 · Kenttä 2" */
+  subtitle: string;
+  /** Coaches and the expected count, one line each (empty lines left out). */
+  meta: string[];
+  timeline: { clock: string; label: string }[];
+  sections: ShareSection[];
+  /** The practice's groups, each set once (parts that reuse the same groups share one table). */
+  groupSets: { title: string | null; groups: ShareGroup[] }[];
+  labels: {
+    timeline: string;
+    groups: string;
+    footer: string;
+  };
+}
+
+export interface ShareInput {
+  session: TrainingSession;
+  t: TFunction;
+  locale?: string;
+  /** The age group shown in the header ("P11"), when known. */
+  ageGroup?: string;
+  playerName: (id: string) => string;
+  /** A coach's name; undefined for one no longer in the personnel list. */
+  coachName: (id: string) => string | undefined;
+  /** The players the groups are made from (the roster, or those not marked away). */
+  poolIds: readonly string[];
+}
+
+/** The instructions as paragraphs: a blank line starts a new one (as TextParagraphs). */
+export function paragraphsOf(text: string | undefined): string[] {
+  return (text ?? '')
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
+const names = (ids: readonly string[], coachName: ShareInput['coachName']) =>
+  ids.map(coachName).filter((n): n is string => !!n).join(', ');
+
+function itemOf(
+  t: TFunction,
+  copy: DrillCopy,
+  title: string,
+  clock: string,
+  minutes: number,
+  context: string | null,
+): ShareItem {
+  return {
+    clock,
+    minutes,
+    title,
+    context,
+    diagram: copy.diagram ?? null,
+    paragraphs: paragraphsOf(copy.description),
+    pointsHeading: pointsHeadingLabel(t, copy.pointsHeading),
+    points: [...(copy.coachingPoints ?? [])],
+  };
+}
+
+/** Same names and players: the same groups (a later part that reused them). */
+const groupsKey = (groups: ShareGroup[]) => JSON.stringify(groups.map((g) => [g.name, g.coaches, g.players]));
+
+export function buildShareModel({ session, t, locale, ageGroup, playerName, coachName, poolIds }: ShareInput): ShareModel {
+  const timeline = sessionTimeline(session.blocks, session.startTime);
+  const hasClock = timeline.length > 0 && timeline[0].startClock !== undefined;
+  const clockAt = (entryStart: string | undefined, offset: number, fromStart: number) =>
+    entryStart !== undefined
+      ? minutesToClock(Number(entryStart.slice(0, 2)) * 60 + Number(entryStart.slice(3)) + offset)
+      : t('training.share.fromStart', '+{{n}} min', { n: fromStart + offset });
+  const total = timeline.length > 0 ? timeline[timeline.length - 1].endMinute : 0;
+
+  const date = new Intl.DateTimeFormat(locale || undefined, { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' }).format(
+    new Date(`${session.date}T12:00:00`),
+  );
+  const timeText =
+    hasClock && session.startTime ? `${session.startTime}–${timeline[timeline.length - 1].endClock}` : session.startTime || null;
+  const subtitle = [date.charAt(0).toLocaleUpperCase(locale) + date.slice(1), timeText, ageGroup?.trim() || null, session.location?.trim() || null]
+    .filter(Boolean)
+    .join(' · ');
+
+  const coaches = names(session.coachIds, coachName);
+  const meta = [
+    coaches ? t('training.share.coaches', 'Coaches: {{names}}', { names: coaches }) : null,
+    typeof session.expectedCount === 'number' && session.expectedCount > 0
+      ? t('training.card.expected', '≈{{n}} players', { n: session.expectedCount })
+      : null,
+    t('training.share.length', 'Length {{n}} min', { n: total }),
+  ].filter((x): x is string => !!x);
+
+  const sections: ShareSection[] = [];
+  const groupSets: ShareModel['groupSets'] = [];
+  const seenGroups = new Set<string>();
+
+  for (const entry of timeline) {
+    const b = entry.block;
+    if (b.type === 'activity') {
+      sections.push({
+        kind: 'item',
+        item: itemOf(t, b, blockName(t, b), clockAt(entry.startClock, 0, entry.startMinute), b.minutes, null),
+      });
+      continue;
+    }
+    const part = b as GroupsBlock;
+    const players = effectiveGroups(part, poolIds);
+    const groupName = (i: number) => groupLabel(t, part.groups[i], i);
+    const start = clockAt(entry.startClock, 0, entry.startMinute);
+    const end = clockAt(entry.startClock, entry.endMinute - entry.startMinute, entry.startMinute);
+    const items: ShareItem[] = [];
+    let leads: ShareTable | null = null;
+    let how: string;
+
+    if (part.model === 'same') {
+      how = t('training.share.howSame', 'Every coach runs the same drills with their own group, in turn.');
+      const starts = partDrillStarts(part);
+      part.drills.forEach((d, i) =>
+        items.push(itemOf(t, d, partDrillName(t, d, i, part.model), clockAt(entry.startClock, starts[i], entry.startMinute), d.minutes, null)),
+      );
+      if (part.groups.some((g) => g.coachIds.length > 0)) {
+        leads = {
+          columns: [t('training.share.group', 'Group'), t('training.share.coach', 'Coach')],
+          rows: part.groups.map((g, i) => [groupName(i), names(g.coachIds, coachName) || '–']),
+        };
+      }
+    } else {
+      const schedule = rotationSchedule(part);
+      const pisteName = (i: number) => `${stationLabel(i)} · ${partDrillName(t, part.drills[i], i, part.model)}`;
+      how =
+        part.model === 'rotate'
+          ? t('training.share.howRotate', 'Each drill is a station with its coach; the groups move on every {{n}} min.', { n: part.rotationMinutes })
+          : t('training.share.howCoachMoves', 'Each coach moves with their own group from station to station, every {{n}} min.', {
+              n: part.rotationMinutes,
+            });
+      part.drills.forEach((d, i) => {
+        const coachText = part.model === 'rotate' ? names(d.coachIds, coachName) : '';
+        const context = [t('training.share.station', 'Station {{label}}', { label: stationLabel(i) }), coachText || null].filter(Boolean).join(' · ');
+        items.push(itemOf(t, d, partDrillName(t, d, i, part.model), start, part.rotationMinutes, context));
+      });
+      const time = (round: number) => clockAt(entry.startClock, schedule[round].startMinute, entry.startMinute);
+      if (part.model === 'rotate') {
+        // Columns: the pistes (with their coaches); rows: the turns, which group is where.
+        leads = {
+          columns: [
+            t('training.share.time', 'Time'),
+            ...part.drills.map((d, i) => [pisteName(i), names(d.coachIds, coachName)].filter(Boolean).join('\n')),
+          ],
+          rows: schedule.map((r) => [
+            time(r.round),
+            ...part.drills.map((_, p) => {
+              const g = r.stationOfGroup.indexOf(p);
+              return g === -1 ? '–' : groupName(g);
+            }),
+          ]),
+        };
+      } else {
+        // Columns: the groups (with the coach who moves with them); rows: the turns, which piste.
+        leads = {
+          columns: [
+            t('training.share.time', 'Time'),
+            ...part.groups.map((g, i) => [groupName(i), names(g.coachIds, coachName)].filter(Boolean).join('\n')),
+          ],
+          rows: schedule.map((r) => [time(r.round), ...part.groups.map((_, g) => pisteName(r.stationOfGroup[g] ?? 0))]),
+        };
+      }
+    }
+
+    sections.push({
+      kind: 'part',
+      heading: `${start}–${end} · ${blockName(t, part)}`,
+      how,
+      leads,
+      items,
+    });
+
+    const groups: ShareGroup[] = part.groups.map((g, i) => ({
+      name: groupName(i),
+      coaches: part.model === 'rotate' ? '' : names(g.coachIds, coachName),
+      players: (players[i] ?? []).map(playerName),
+    }));
+    const key = groupsKey(groups);
+    if (groups.some((g) => g.players.length > 0) && !seenGroups.has(key)) {
+      seenGroups.add(key);
+      groupSets.push({ title: `${start}–${end} · ${blockName(t, part)}`, groups });
+    }
+  }
+  // One set of groups for the whole practice needs no title; two say which part each is for.
+  if (groupSets.length === 1) groupSets[0].title = null;
+
+  const tl = timeline.map((e) => {
+    const b = e.block;
+    const label =
+      b.type === 'activity'
+        ? blockName(t, b)
+        : `${blockName(t, b)}: ${b.drills.map((d, i) => partDrillName(t, d, i, b.model)).join(', ')}`;
+    return { clock: clockAt(e.startClock, 0, e.startMinute), label };
+  });
+  if (timeline.length > 0) {
+    const last = timeline[timeline.length - 1];
+    tl.push({ clock: clockAt(last.startClock, last.endMinute - last.startMinute, last.startMinute), label: t('training.share.end', 'End') });
+  }
+
+  return {
+    title: session.theme?.trim() || t('training.sessions.untitled', 'Training session'),
+    subtitle,
+    meta,
+    timeline: tl,
+    sections,
+    groupSets,
+    labels: {
+      timeline: t('training.share.timeline', 'Timeline'),
+      groups: t('training.share.groups', 'Groups'),
+      footer: t('training.share.footer', 'Made with MatchOps'),
+    },
+  };
+}

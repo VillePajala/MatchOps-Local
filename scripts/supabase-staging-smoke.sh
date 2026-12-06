@@ -376,6 +376,9 @@ case "$code" in 400|409|422) ok "073: a reversed player count is refused ($code)
 expect "080: the drill points heading is stored" "$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dh\",\"name\":\"Kolmiot\",\"points_heading\":\"tactical\"}" | cut -d' ' -f1)/$(rest GET "drills?id=eq.smoke_dh&select=points_heading" "$JWT_A" | cut -d' ' -f2- | jq -c .)" '201/[{"points_heading":"tactical"}]'
 code=$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dhx\",\"name\":\"X\",\"points_heading\":\"goals\"}" | cut -d' ' -f1)
 case "$code" in 400|409|422) ok "080: an unknown points heading is refused ($code)";; *) bad "080: an unknown points heading is refused" "$code";; esac
+expect "081: the finishing and game categories are stored" "$(rest POST drills "$JWT_A" "[{\"user_id\":\"$UID_A\",\"id\":\"smoke_dfin\",\"name\":\"Laukaus\",\"category\":\"finishing\"},{\"user_id\":\"$UID_A\",\"id\":\"smoke_dgame\",\"name\":\"Loppupeli\",\"category\":\"game\"}]" | cut -d' ' -f1)" "201"
+code=$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dcx\",\"name\":\"X\",\"category\":\"nonsense\"}" | cut -d' ' -f1)
+case "$code" in 400|409|422) ok "081: an unknown category is refused ($code)";; *) bad "081: an unknown category is refused" "$code";; esac
 expect "user A reads its session" "$(rest GET "training_sessions?id=eq.smoke_s&select=session_date,status" "$JWT_A" | cut -d' ' -f2- | jq -c .)" '[{"session_date":"2026-12-01","status":"planned"}]'
 expect "user B cannot read A's drill or session" "$(rest GET "drills?id=eq.smoke_d&select=id" "$JWT_B" | cut -d' ' -f2-)$(rest GET "training_sessions?id=eq.smoke_s&select=id" "$JWT_B" | cut -d' ' -f2-)" "[][]"
 code=$(rest POST drills "$JWT_B" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dx\",\"name\":\"X\"}" | cut -d' ' -f1)

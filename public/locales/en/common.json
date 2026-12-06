@@ -4507,7 +4507,9 @@
       "set_piece": "Set piece",
       "goalkeeping": "Goalkeeping",
       "cooldown": "Cool-down",
-      "other": "Other"
+      "other": "Other",
+      "finishing": "Finishing",
+      "game": "Game"
     },
     "drills": {
       "title": "Drills",
@@ -4939,6 +4941,75 @@
       "goals": "Goals",
       "technical": "Technical content",
       "tactical": "Tactical content"
+    },
+    "shelf": {
+      "warmup": "Warm-up & ball routines",
+      "technique": "Technique",
+      "smallGames": "Small-sided games & rondos",
+      "finishing": "Finishing",
+      "games": "Games",
+      "goalkeeper": "Goalkeeper"
+    },
+    "picker": {
+      "themeMatches": "Suits the theme: {{theme}}",
+      "recent": "Recently used",
+      "lastWithTheme": "Used last time with this theme",
+      "usedTimes_one": "Used once",
+      "usedTimes_other": "Used {{count}} times",
+      "neverUsed": "Not used yet",
+      "starter": "Starter",
+      "searchPlaceholder": "Search by name or tag…",
+      "categories": "Categories",
+      "own": "Mine"
+    },
+    "suggest": {
+      "title": "New session from a theme",
+      "fromTheme": "Suggest drills from the theme",
+      "slot": {
+        "warmup": "Warm-up",
+        "main": "Theme drill",
+        "final": "Final game"
+      },
+      "suitsTheme": "Suits the theme",
+      "swap": "Swap",
+      "swapOf": "Swap: {{name}}",
+      "pickTheme": "Choose a theme: the app suggests a warm-up, drills for the theme and a final game from your library.",
+      "none": "Your library has no drills to suggest yet.",
+      "listLabel": "Suggested drills",
+      "apply": "Use these"
+    },
+    "share": {
+      "open": "Share",
+      "title": "Share the practice",
+      "pdf": "PDF to print",
+      "pdfBody": "A4 landscape: timeline, drills with pictures, who leads where, groups.",
+      "images": "Images for phones",
+      "imagesBody": "Portrait pictures to read on the field, no PDF reader needed.",
+      "readyPdf_one": "PDF ready: 1 page, {{size}}",
+      "readyPdf_other": "PDF ready: {{count}} pages, {{size}}",
+      "readyImages_one": "Image ready: 1, {{size}}",
+      "readyImages_other": "Images ready: {{count}}, {{size}}",
+      "send": "Share",
+      "save": "Save on this device",
+      "other": "Make the other format",
+      "failed": "Could not make the files. Try again.",
+      "privacy": "Made on this phone. Player levels are never shown, and there is no link: you choose who gets the files.",
+      "filePrefix": "practice",
+      "page": "Page {{n}} / {{total}}",
+      "fromStart": "+{{n}} min",
+      "coaches": "Coaches: {{names}}",
+      "length": "Length {{n}} min",
+      "howSame": "Every coach runs the same drills with their own group, in turn.",
+      "howRotate": "Each drill is a station with its coach; the groups move on every {{n}} min.",
+      "howCoachMoves": "Each coach moves with their own group from station to station, every {{n}} min.",
+      "group": "Group",
+      "coach": "Coach",
+      "station": "Station {{label}}",
+      "time": "Time",
+      "end": "End",
+      "timeline": "Timeline",
+      "groups": "Groups",
+      "footer": "Made with MatchOps"
     }
   },
   "clubAdmin": {
