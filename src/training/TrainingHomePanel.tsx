@@ -14,7 +14,9 @@ import {
 import { HOME_CARD } from '@/components/HomeDashboard';
 import { lazyModal } from '@/components/lazyModal';
 import { useToast } from '@/contexts/ToastProvider';
-import { blocksTotalMinutes, localDate, nextSessionDefaults, splitSessions } from './sessionBuilder';
+import { blocksTotalMinutes, localDate, nextSessionDefaults, sessionForDate, sessionForSlot, splitSessions } from './sessionBuilder';
+import TrainingCalendar from './TrainingCalendar';
+import { useCalendarGames } from './useCalendarGames';
 import BodyLayer from './BodyLayer';
 import { useTrainingSessions } from './useTrainingSessions';
 import { useTrainingSettings } from './useTrainingSettings';
@@ -31,6 +33,17 @@ import {
   segmentTrackStyle,
 } from '@/styles/modalStyles';
 import type { TrainingSession } from './types';
+
+/** Kalenteri / Lista (#25): the last choice on this device; the calendar by default. */
+type PanelMode = 'calendar' | 'list';
+const MODE_KEY = 'matchops.training.panelMode';
+function storedMode(): PanelMode {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(MODE_KEY) === 'list' ? 'list' : 'calendar';
+  } catch {
+    return 'calendar';
+  }
+}
 
 /** Only accounts with the training flag open these: nobody else downloads them. */
 const DrillLibrary = lazyModal(() => import('./DrillLibrary'), { warm: false });
@@ -57,14 +70,19 @@ export default function TrainingHomePanel({
   t,
   locale,
   onOpenWarmup,
+  onOpenGame,
 }: {
   t: TFunction;
   locale?: string;
   /** Opens the warm-up plan (the same modal as Seura > Valmennus and the match menu). */
   onOpenWarmup?: () => void;
+  /** Opens a game from the calendar (#25). */
+  onOpenGame?: (id: string) => void;
 }) {
   const [drillsOpen, setDrillsOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  /** The training settings sheet: open at the top, or at the practice slots (the calendar's tip, #26). */
+  const [settingsOpen, setSettingsOpen] = useState<'top' | 'slots' | null>(null);
+  const [mode, setMode] = useState<PanelMode>(storedMode);
   /** "Uusi harjoitus teemasta" (#15): the new session's defaults, while the sheet is open. */
   const [fromTheme, setFromTheme] = useState<TrainingSession | null>(null);
   const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean } | null>(null);
@@ -75,7 +93,8 @@ export default function TrainingHomePanel({
   const { showToast } = useToast();
   const { sessions, isLoading, isError, save, remove, refetch } = useTrainingSessions();
   // Read here too, so the settings sheet opens with them loaded.
-  const { attendanceEnabled } = useTrainingSettings();
+  const { attendanceEnabled, schedule } = useTrainingSettings();
+  const games = useCalendarGames();
 
   // The Practice Card is opened on the field, often with no connection: fetch
   // its code now (the service worker keeps it), only for accounts that see this tab.
@@ -85,7 +104,8 @@ export default function TrainingHomePanel({
     });
   }, []);
 
-  const { upcoming, past } = useMemo(() => splitSessions(sessions, localDate()), [sessions]);
+  const today = localDate();
+  const { upcoming, past } = useMemo(() => splitSessions(sessions, today), [sessions, today]);
   const cardSession = cardId ? sessions.find((s) => s.id === cardId) : undefined;
   const list = view === 'upcoming' ? upcoming : allPast ? past : past.slice(0, PAST_SHOWN);
 
@@ -96,7 +116,15 @@ export default function TrainingHomePanel({
   const dateText = (date: string) => dateFmt.format(new Date(`${date}T12:00:00`));
 
   /** A new session starts from the previous practice (owner 2026-12-06, plan section 13 #6). */
-  const startNew = () => setEditing({ session: nextSessionDefaults(sessions), isNew: true });
+  const startNew = () => setEditing({ session: nextSessionDefaults(sessions, today, schedule), isNew: true });
+  const chooseMode = (next: PanelMode) => {
+    setMode(next);
+    try {
+      window.localStorage.setItem(MODE_KEY, next);
+    } catch {
+      // Storage refused: the choice lasts for this visit.
+    }
+  };
 
   const saveSession = async (session: TrainingSession): Promise<boolean> => {
     const saved = await save(session);
@@ -140,7 +168,7 @@ export default function TrainingHomePanel({
         </button>
         <button
           type="button"
-          onClick={() => setFromTheme(nextSessionDefaults(sessions))}
+          onClick={() => setFromTheme(nextSessionDefaults(sessions, today, schedule))}
           className={`${secondaryButtonStyle} w-full`}
           data-testid="training-new-from-theme"
         >
@@ -148,8 +176,33 @@ export default function TrainingHomePanel({
           {t('training.suggest.title', 'New session from a theme')}
         </button>
 
-        {sessions.length > 0 && (
-          <div role="group" aria-label={t('training.sessions.show', 'Show')} className={`${segmentTrackStyle} mt-1`}>
+        <div role="group" aria-label={t('training.calendar.modeLabel', 'Show as')} className={`${segmentTrackStyle} mt-1`}>
+          <button type="button" className={tab(mode === 'calendar')} aria-pressed={mode === 'calendar'} onClick={() => chooseMode('calendar')} data-testid="sessions-mode-calendar">
+            {t('training.calendar.title', 'Calendar')}
+          </button>
+          <button type="button" className={tab(mode === 'list')} aria-pressed={mode === 'list'} onClick={() => chooseMode('list')} data-testid="sessions-mode-list">
+            {t('training.calendar.list', 'List')}
+          </button>
+        </div>
+
+        {mode === 'calendar' && !isError && (
+          <TrainingCalendar
+            t={t}
+            locale={locale}
+            today={today}
+            sessions={sessions}
+            games={games}
+            schedule={schedule}
+            onOpenPractice={(s) => setCardId(s.id)}
+            onPlanDate={(date) => setEditing({ session: sessionForDate(sessions, date), isNew: true })}
+            onPlanSlot={(date, slot) => setEditing({ session: sessionForSlot(sessions, { date, slot }), isNew: true })}
+            onOpenGame={onOpenGame}
+            onAddSlots={() => setSettingsOpen('slots')}
+          />
+        )}
+
+        {mode === 'list' && sessions.length > 0 && (
+          <div role="group" aria-label={t('training.sessions.show', 'Show')} className={segmentTrackStyle}>
             <button type="button" className={tab(view === 'upcoming')} aria-pressed={view === 'upcoming'} onClick={() => setView('upcoming')} data-testid="sessions-upcoming">
               {t('training.sessions.upcoming', 'Upcoming')} ({upcoming.length})
             </button>
@@ -166,7 +219,7 @@ export default function TrainingHomePanel({
               {t('training.sessions.retry', 'Try again')}
             </button>
           </div>
-        ) : !isLoading && list.length === 0 ? (
+        ) : mode === 'calendar' ? null : !isLoading && list.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-4 text-center" data-testid="sessions-empty">
             <HiOutlineClipboardDocumentList className="h-9 w-9 text-ink-2" aria-hidden="true" />
             <p className="max-w-[34ch] text-sm leading-relaxed text-ink-3">
@@ -213,7 +266,7 @@ export default function TrainingHomePanel({
             ))}
           </ul>
         )}
-        {view === 'past' && !allPast && past.length > PAST_SHOWN && (
+        {mode === 'list' && view === 'past' && !allPast && past.length > PAST_SHOWN && (
           <button type="button" onClick={() => setAllPast(true)} className={`${secondaryButtonStyle} self-center`}>
             {t('training.sessions.showAllPast', 'Show all ({{n}})', { n: past.length })}
           </button>
@@ -240,7 +293,7 @@ export default function TrainingHomePanel({
         </button>
         <button
           type="button"
-          onClick={() => setSettingsOpen(true)}
+          onClick={() => setSettingsOpen('top')}
           data-testid="training-settings-row"
           className="group/row relative flex w-full items-stretch gap-3.5 rounded-[22px] pl-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
         >
@@ -251,7 +304,7 @@ export default function TrainingHomePanel({
               <span className="block break-words text-[13px] leading-tight text-ink-3">
                 {TRAINING_GROUPS_ENABLED
                   ? t('training.settings.rowSub', 'Attendance and player levels')
-                  : t('training.settings.rowSubPlain', 'Name-by-name attendance')}
+                  : t('training.settings.rowSubSlots', 'Practice slots and attendance')}
               </span>
             </span>
             <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
@@ -280,7 +333,7 @@ export default function TrainingHomePanel({
 
       <BodyLayer>
         {drillsOpen && <DrillLibrary isOpen onClose={() => setDrillsOpen(false)} />}
-        {settingsOpen && <TrainingSettingsSheet onClose={() => setSettingsOpen(false)} />}
+        {settingsOpen && <TrainingSettingsSheet initialSection={settingsOpen === 'slots' ? 'slots' : undefined} onClose={() => setSettingsOpen(null)} />}
         {fromTheme && (
           <ThemePracticeFromLibrary
             locale={locale}

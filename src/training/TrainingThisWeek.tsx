@@ -2,26 +2,37 @@
 
 import React, { useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineFlag } from 'react-icons/hi2';
+import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineDocumentDuplicate, HiOutlineFlag, HiPlus, HiXMark } from 'react-icons/hi2';
+import { useEscapeToClose } from '@/hooks/useEscapeToClose';
+import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { MODAL_BACKDROP_BLOCKING, Z_LAYER, dialogTitleStyle, wizardCloseButtonStyle } from '@/styles/modalStyles';
 import { HOME_CARD, HOME_FOCUS } from '@/components/HomeDashboard';
 import { lazyModal } from '@/components/lazyModal';
 import { useToast } from '@/contexts/ToastProvider';
 import type { HomeUpcomingGame } from '@/utils/homeSummary';
-import { localDate, nextSessionDefaults, nextTrainingSession } from './sessionBuilder';
+import {
+  localDate,
+  nextSessionDefaults,
+  nextTrainingSession,
+  previousPracticeWithDrills,
+  sessionForSlot,
+  sessionFromPrevious,
+} from './sessionBuilder';
+import { reminderComesFirst, slotReminder, type SlotReminder } from './calendar';
+import { useTrainingSettings } from './useTrainingSettings';
 import BodyLayer from './BodyLayer';
 import { useTrainingSessions } from './useTrainingSessions';
-import type { TrainingSession } from './types';
+import type { TrainingSchedule, TrainingSession } from './types';
 
 /**
  * The training planner on the Pelit tab and on the basic Home (plan section 3,
  * A6), both behind the `training` flag (the caller decides):
- * - `TrainingWeekStrip` ("Tällä viikolla" / "Seuraavaksi"): the next training
- *   and the next game side by side, with dates; a tap opens the session's
- *   Practice Card / the game. When the dashboard's next-match card already
- *   shows the next game (`gameOnCard`; owner 2026-12-06, plan section 13 #1),
- *   only ONE slim training row: "ti 18:00 · <theme>" opens the Practice Card,
- *   "Plan a training" opens a new session with the previous practice's
- *   defaults.
+ * - `TrainingWeekStrip` (the Pelit tab; owner 2026-12-06 #1 and 2026-12-07,
+ *   plan section 13.10): ONE slim training row - a slot reminder, "ti 18:00 ·
+ *   <theme>" (opens the Practice Card) or "Plan a training" (a new session with
+ *   the previous practice's defaults) - and a slim game row only for an
+ *   upcoming game that the dashboard's next-match card does not show. The
+ *   two-tile "Tällä viikolla" / "Seuraavaksi" strip is gone.
  * - `NextTrainingCard` (basic layout, the light version): the next training
  *   as one row that opens its Practice Card (attendance included). No editing:
  *   building sessions is in the full view only.
@@ -39,24 +50,6 @@ export function dayLabel(t: TFunction, date: string, today: string, locale?: str
   return new Intl.DateTimeFormat(locale || undefined, { weekday: 'short', day: 'numeric', month: 'numeric' }).format(new Date(`${date}T12:00:00`));
 }
 
-/** Monday of the week a YYYY-MM-DD date falls in (Finnish weeks start on Monday). */
-function weekStart(date: string): string {
-  const d = new Date(`${date}T12:00:00`);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  return localDate(d);
-}
-
-/**
- * The strip's heading (owner 2026-12-05): "This week" when both the next
- * training and the next game fall in the current week, else "Up next". The
- * tiles always show the dates.
- */
-export function stripHeading(t: TFunction, today: string, trainingDate?: string | null, gameDate?: string | null): string {
-  const week = weekStart(today);
-  const thisWeek = !!trainingDate && !!gameDate && weekStart(trainingDate) === week && weekStart(gameDate) === week;
-  return thisWeek ? t('training.week.title', 'This week') : t('training.week.upNext', 'Up next');
-}
-
 /**
  * The next session and its Practice Card. The card shows the stored session by
  * id, so attendance marked on it shows at once; `allowEdit` adds the card's
@@ -64,6 +57,7 @@ export function stripHeading(t: TFunction, today: string, trainingDate?: string 
  */
 function useNextTraining(t: TFunction, allowEdit: boolean) {
   const { sessions, save, remove } = useTrainingSessions();
+  const { schedule } = useTrainingSettings();
   const { showToast } = useToast();
   const [cardId, setCardId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean } | null>(null);
@@ -105,8 +99,14 @@ function useNextTraining(t: TFunction, allowEdit: boolean) {
     </BodyLayer>
   );
   /** A new session from the previous practice's defaults (plan section 13 #6). */
-  const startNew = () => setEditing({ session: nextSessionDefaults(sessions), isNew: true });
-  return { next, open: (id: string) => setCardId(id), startNew, host };
+  const startNew = () => setEditing({ session: nextSessionDefaults(sessions, localDate(), schedule), isNew: true });
+  /** A new practice for a slot date (#26), with the previous practice's harjoitteet when asked. */
+  const planSlot = (reminder: SlotReminder, fromPrevious: boolean) => {
+    const occurrence = { date: reminder.date, slot: reminder.slot };
+    const session = (fromPrevious ? sessionFromPrevious(sessions, occurrence) : null) ?? sessionForSlot(sessions, occurrence);
+    setEditing({ session, isNew: true });
+  };
+  return { next, sessions, schedule, open: (id: string) => setCardId(id), startNew, planSlot, host };
 }
 
 const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
@@ -129,117 +129,217 @@ export function slimWhen(t: TFunction, s: Pick<TrainingSession, 'date' | 'startT
   return [day, s.startTime || null].filter(Boolean).join(' ');
 }
 
-const TILE = `s1-raised flex min-h-[100px] w-full min-w-0 flex-col gap-1 rounded-[18px] p-3 text-left ${HOME_FOCUS}`;
+/** One slim Home row (owner 2026-12-06 #1 / 2026-12-07): one line, cut with an ellipsis, never wraps. */
+const SLIM_ROW = `flex min-h-[48px] w-full min-w-0 items-center gap-3 px-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] ${HOME_FOCUS}`;
 
+/**
+ * The Home training row's text and what a tap does (plan section 13.10 #26):
+ * an unplanned slot before the next planned practice reminds the day before
+ * ("Huomenna ti 17:00 harjoitus – ei vielä suunniteltu · Suunnittele") and on
+ * the day ("Tänään 17:00 – suunnittele tai käytä viime kerran pohjaa"); else
+ * the next practice ("ti 18:00 · <teema>"); else "Suunnittele harjoitus".
+ */
+export type TrainingRowState =
+  | { kind: 'reminder'; reminder: SlotReminder; hasPrevious: boolean }
+  | { kind: 'session'; session: TrainingSession }
+  | { kind: 'none' };
+
+export function trainingRowState(
+  sessions: readonly TrainingSession[],
+  schedule: TrainingSchedule,
+  now: Date = new Date(),
+): TrainingRowState {
+  const next = nextTrainingSession(sessions, now);
+  const reminder = slotReminder(schedule, sessions, now);
+  if (reminder && reminderComesFirst(reminder, next)) {
+    return { kind: 'reminder', reminder, hasPrevious: !!previousPracticeWithDrills(sessions, reminder.date) };
+  }
+  return next ? { kind: 'session', session: next } : { kind: 'none' };
+}
+
+export function trainingRowText(t: TFunction, state: TrainingRowState, today: string, locale?: string): string {
+  if (state.kind === 'session') {
+    return [slimWhen(t, state.session, today, locale), state.session.theme || t('training.sessions.untitled', 'Training session')].join(' · ');
+  }
+  if (state.kind === 'none') return t('training.week.planTraining', 'Plan a training');
+  const { reminder, hasPrevious } = state;
+  if (reminder.kind === 'tomorrow') {
+    const day = new Intl.DateTimeFormat(locale || undefined, { weekday: 'short' }).format(new Date(`${reminder.date}T12:00:00`));
+    return t('training.reminder.tomorrow', 'Tomorrow {{day}} {{time}} training – not planned yet · Plan', { day, time: reminder.slot.start });
+  }
+  return hasPrevious
+    ? t('training.reminder.todayOrPrevious', "Today {{time}} – plan it or use last time's as a base", { time: reminder.slot.start })
+    : t('training.reminder.today', 'Today {{time}} training – not planned yet · Plan', { time: reminder.slot.start });
+}
+
+/**
+ * The Pelit tab's training row (owner 2026-12-07): ALWAYS one slim row for
+ * the training - never the two-tile strip - and under it one slim game row
+ * only when there is an upcoming game that the dashboard's next-match card
+ * does not already show (the game is shown once; never an empty "no game"
+ * tile).
+ */
 export function TrainingWeekStrip({
   t,
   locale,
   nextGame,
   onOpenGame,
-  onOpenTrainingTab,
   gameOnCard = false,
 }: {
   t: TFunction;
   locale?: string;
   nextGame: HomeUpcomingGame | null | undefined;
   onOpenGame?: (id: string) => void;
-  /** With no session planned, the training tile opens the Treenit (Training) tab. */
-  onOpenTrainingTab?: () => void;
-  /** The dashboard's next-match card shows the next game: the strip is one slim training row. */
+  /** The dashboard's next-match card shows the next game: no game row here. */
   gameOnCard?: boolean;
 }) {
-  const { next, open, startNew, host } = useNextTraining(t, true);
+  const { sessions, schedule, open, startNew, planSlot, host } = useNextTraining(t, true);
+  const [choosing, setChoosing] = useState<SlotReminder | null>(null);
   const today = localDate();
+  const state = useMemo(() => trainingRowState(sessions, schedule, new Date()), [sessions, schedule]);
+  const text = trainingRowText(t, state, today, locale);
+  const showGame = !!nextGame && !gameOnCard;
 
-  if (gameOnCard) {
-    const text = next
-      ? [slimWhen(t, next, today, locale), next.theme || t('training.sessions.untitled', 'Training session')].join(' · ')
-      : t('training.week.planTraining', 'Plan a training');
-    return (
-      <section className={`${HOME_CARD} flex flex-col`} data-testid="training-week-strip">
-        <button
-          type="button"
-          onClick={() => (next ? open(next.id) : startNew())}
-          aria-label={next ? `${t('training.week.nextTraining', 'Next training')}: ${text}` : text}
-          className={`flex min-h-[48px] w-full min-w-0 items-center gap-3 rounded-[22px] px-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] ${HOME_FOCUS}`}
-          data-testid="week-training-row"
-        >
-          <HiOutlineClipboardDocumentList className={`h-5 w-5 flex-shrink-0 ${next ? 'text-ink-2' : 'text-ink-3'}`} aria-hidden="true" />
-          <span className={`min-w-0 flex-1 truncate whitespace-nowrap text-[15px] font-semibold ${next ? 'text-ink' : 'text-ink-2'}`}>{text}</span>
-          <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
-        </button>
-        {host}
-      </section>
-    );
-  }
+  const tap = () => {
+    if (state.kind === 'session') open(state.session.id);
+    else if (state.kind === 'none') startNew();
+    else if (state.reminder.kind === 'today' && state.hasPrevious) setChoosing(state.reminder);
+    else planSlot(state.reminder, false);
+  };
 
   return (
-    <section className={`${HOME_CARD} flex flex-col gap-2.5 p-3`} aria-labelledby="this-week-title" data-testid="training-week-strip">
-      <h2 id="this-week-title" className="px-1 text-xs font-semibold uppercase tracking-[0.09em] text-ink-3">
-        {stripHeading(t, today, next?.date, nextGame?.date)}
-      </h2>
-      <div className="grid grid-cols-2 gap-2.5">
-        {next ? (
-          <button type="button" className={TILE} onClick={() => open(next.id)} data-testid="week-next-training">
-            <span className="flex items-center gap-1.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-2">
-              <HiOutlineClipboardDocumentList className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-              {t('training.week.training', 'Training')}
-            </span>
-            <span className="text-[16px] font-bold leading-tight text-ink">{sessionWhen(t, next, today, locale)}</span>
-            <span className="line-clamp-2 text-[14px] leading-snug text-ink-2">{next.theme || t('training.sessions.untitled', 'Training session')}</span>
-          </button>
+    <section className={`${HOME_CARD} flex flex-col overflow-hidden`} data-testid="training-week-strip">
+      <button
+        type="button"
+        onClick={tap}
+        aria-label={state.kind === 'session' ? `${t('training.week.nextTraining', 'Next training')}: ${text}` : text}
+        className={`${SLIM_ROW} rounded-[22px]`}
+        data-testid="week-training-row"
+        data-state={state.kind === 'reminder' ? `reminder-${state.reminder.kind}` : state.kind}
+      >
+        {state.kind === 'reminder' ? (
+          // The calendar's "not planned" mark (a dashed ring): the row says it before its words do.
+          <span className="mx-px h-[18px] w-[18px] flex-shrink-0 rounded-full border-2 border-dashed border-ink-2" aria-hidden="true" data-testid="week-training-unplanned" />
         ) : (
-          <button
-            type="button"
-            className={TILE}
-            onClick={onOpenTrainingTab}
-            disabled={!onOpenTrainingTab}
-            data-testid="week-no-training"
-          >
-            <span className="flex items-center gap-1.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">
-              <HiOutlineClipboardDocumentList className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-              {t('training.week.training', 'Training')}
-            </span>
-            <span className="text-[15px] leading-snug text-ink-2">{t('training.week.noTraining', 'No session planned')}</span>
-            {onOpenTrainingTab && (
-              <span className="mt-auto flex items-center gap-1 text-[14px] font-semibold text-ink">
-                {t('training.week.plan', 'Plan one')}
-                <HiOutlineChevronRight className="h-4 w-4" aria-hidden="true" />
-              </span>
-            )}
-          </button>
+          <HiOutlineClipboardDocumentList className={`h-5 w-5 flex-shrink-0 ${state.kind === 'session' ? 'text-ink-2' : 'text-ink-3'}`} aria-hidden="true" />
         )}
-        {nextGame ? (
-          <button
-            type="button"
-            className={TILE}
-            onClick={() => onOpenGame?.(nextGame.id)}
-            disabled={!onOpenGame}
-            data-testid="week-next-game"
-          >
-            <span className="flex items-center gap-1.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-2">
-              <HiOutlineFlag className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-              {t('training.week.game', 'Game')}
-            </span>
-            <span className="text-[16px] font-bold leading-tight text-ink">
-              {capitalized([dayLabel(t, nextGame.date, today, locale), nextGame.time || null].filter(Boolean).join(' '))}
-            </span>
-            <span className="line-clamp-2 text-[14px] leading-snug text-ink-2">
-              {t('training.week.vs', 'vs {{opponent}}', { opponent: nextGame.opponent })}
-            </span>
-          </button>
-        ) : (
-          <div className={`${TILE} cursor-default`} data-testid="week-no-game">
-            <span className="flex items-center gap-1.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">
-              <HiOutlineFlag className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-              {t('training.week.game', 'Game')}
-            </span>
-            <span className="text-[15px] leading-snug text-ink-2">{t('training.week.noGame', 'No game booked')}</span>
-          </div>
-        )}
-      </div>
+        <span className={`min-w-0 flex-1 truncate whitespace-nowrap text-[15px] font-semibold ${state.kind === 'none' ? 'text-ink-2' : 'text-ink'}`}>{text}</span>
+        <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
+      </button>
+      {showGame && nextGame && (
+        <button
+          type="button"
+          onClick={() => onOpenGame?.(nextGame.id)}
+          disabled={!onOpenGame}
+          className={`${SLIM_ROW} relative rounded-b-[22px] before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline`}
+          data-testid="week-next-game"
+        >
+          <HiOutlineFlag className="h-5 w-5 flex-shrink-0 text-ink-2" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate whitespace-nowrap text-[15px] font-semibold text-ink">
+            {[
+              capitalized([dayLabel(t, nextGame.date, today, locale), nextGame.time || null].filter(Boolean).join(' ')),
+              t('training.week.vs', 'vs {{opponent}}', { opponent: nextGame.opponent }),
+            ].join(' · ')}
+          </span>
+          <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
+        </button>
+      )}
+      {choosing && (
+        <BodyLayer>
+          <ReminderChoiceSheet
+            t={t}
+            title={trainingRowText(t, { kind: 'reminder', reminder: choosing, hasPrevious: false }, today, locale).split(' – ')[0]}
+            previous={previousPracticeWithDrills(sessions, choosing.date)}
+            locale={locale}
+            onPlan={() => {
+              setChoosing(null);
+              planSlot(choosing, false);
+            }}
+            onUsePrevious={() => {
+              setChoosing(null);
+              planSlot(choosing, true);
+            }}
+            onClose={() => setChoosing(null)}
+          />
+        </BodyLayer>
+      )}
       {host}
     </section>
+  );
+}
+
+/** "Tänään 17:00": plan it from the slot, or start from the previous practice's harjoitteet (#26). */
+function ReminderChoiceSheet({
+  t,
+  title,
+  previous,
+  locale,
+  onPlan,
+  onUsePrevious,
+  onClose,
+}: {
+  t: TFunction;
+  title: string;
+  previous: TrainingSession | null;
+  locale?: string;
+  onPlan: () => void;
+  onUsePrevious: () => void;
+  onClose: () => void;
+}) {
+  useEscapeToClose(true, onClose);
+  useModalHardwareBack(true, () => {
+    onClose();
+    return false;
+  });
+  const option = 's1-raised flex min-h-[64px] w-full items-center gap-3 rounded-[16px] px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
+  const previousText = previous
+    ? [
+        new Intl.DateTimeFormat(locale || undefined, { weekday: 'short', day: 'numeric', month: 'numeric' }).format(new Date(`${previous.date}T12:00:00`)),
+        previous.theme,
+        t('training.sessions.drillCount', '{{count}} drills', { count: previous.blocks.length }),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+  return (
+    <div
+      className={`${MODAL_BACKDROP_BLOCKING} ${Z_LAYER.modal} items-end! font-ui text-ink sm:items-center!`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      data-testid="reminder-choice"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="reminder-choice-title"
+        className="s1-sheet flex w-full max-w-[480px] flex-col gap-3 rounded-t-[24px] p-4 sm:rounded-[24px]"
+        style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
+      >
+        <div className="flex items-center gap-3">
+          <h2 id="reminder-choice-title" className={`${dialogTitleStyle} min-w-0 flex-1`}>
+            {title}
+          </h2>
+          <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className={wizardCloseButtonStyle}>
+            <HiXMark className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+        <button type="button" onClick={onUsePrevious} className={option} data-testid="reminder-use-previous">
+          <HiOutlineDocumentDuplicate className="h-7 w-7 flex-shrink-0 text-ink" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[17px] font-bold text-ink">{t('training.reminder.usePrevious', "Use last time's as a base")}</span>
+            <span className="block truncate text-[13px] leading-snug text-ink-3">{previousText}</span>
+          </span>
+        </button>
+        <button type="button" onClick={onPlan} className={option} data-testid="reminder-plan">
+          <HiPlus className="h-7 w-7 flex-shrink-0 text-ink" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[17px] font-bold text-ink">{t('training.week.planTraining', 'Plan a training')}</span>
+            <span className="block text-[13px] leading-snug text-ink-3">{t('training.reminder.planHint', 'Time and place from the slot')}</span>
+          </span>
+        </button>
+      </div>
+    </div>
   );
 }
 

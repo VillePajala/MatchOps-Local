@@ -26,6 +26,7 @@ import TrainingModal from './TrainingModal';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
 import { TRAINING_LIMITS, type TrainingLevel } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
+import PracticeSlotsSection from './PracticeSlotsSection';
 
 /**
  * The training settings (plan section 13 #3 / #13), from the Treenit tab:
@@ -37,11 +38,14 @@ import { TRAINING_GROUPS_ENABLED } from './feature';
  *   training settings, never on the player, and hidden from shared output.
  *   Only with TRAINING_GROUPS_ENABLED (levels serve the groups, hidden for now,
  *   #20); stored levels are kept and saved back unchanged.
+ * - Practice slots ("Harjoitusvuorot", #26, PracticeSlotsSection): the weekly
+ *   slots, their period and the days off; `initialSection="slots"` opens the
+ *   sheet there (the calendar's tip).
  * Saved as one settings record (user_settings.training_settings, migration 079).
  * The attendance switch saves at once (design review 2026-12-06, X6: one
  * setting needs no Save); the levels, while they exist, keep their Save.
  */
-export default function TrainingSettingsSheet({ onClose }: { onClose: () => void }) {
+export default function TrainingSettingsSheet({ onClose, initialSection }: { onClose: () => void; initialSection?: 'slots' }) {
   const { t } = useTranslation();
   const { showToast } = useToast();
   const settings = useTrainingSettings();
@@ -134,6 +138,9 @@ export default function TrainingSettingsSheet({ onClose }: { onClose: () => void
           {t('training.settings.attendance', 'Name-by-name attendance')}
         </ModalSwitch>
       </div>
+
+      {/* Practice slots (#26): saved at once, like the attendance switch. */}
+      <PracticeSlotsSection focus={initialSection === 'slots'} />
 
       {/* Levels (only with Ryhmissä, #20) */}
       {TRAINING_GROUPS_ENABLED && (

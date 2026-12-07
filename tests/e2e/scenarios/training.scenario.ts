@@ -50,9 +50,14 @@ const sessionRow = async (userId: string, id: string) =>
 const trainingSettings = (userId: string, settings: Record<string, unknown>) =>
   sql(`update public.user_settings set training_settings = ${q(JSON.stringify(settings))}::jsonb, edited_at = now() + interval '1 hour' where user_id = ${q(userId)}`);
 
-async function openTraining(page: Device['page']) {
+/**
+ * Home -> Treenit. The panel opens on the calendar (iteration 4, #25); most
+ * scenarios read the session list, so it switches to "Lista" unless asked not to.
+ */
+async function openTraining(page: Device['page'], { list = true }: { list?: boolean } = {}) {
   await page.getByTestId('home-tab-training').click();
   await expect(page.getByTestId('home-training-panel')).toBeVisible();
+  if (list) await page.getByTestId('sessions-mode-list').click();
 }
 
 test('T1 the Treenit tab only with the flag (iPhone SE labels readable)', async ({ browser }) => {
@@ -280,8 +285,8 @@ test('T8 simplified view: the next training as one row, card without Edit (atten
 
 /**
  * Since iteration 1 PR 1 (#1): when the big next-match card shows the next game, the
- * strip is ONE slim training row (no game tile). The two-tile strip and its "Tällä
- * viikolla" / "Seuraavaksi" heading are covered by the unit tests (stripHeading).
+ * strip is ONE slim training row (no game tile). Since 2026-12-07 the training part is
+ * always that row and the two-tile strip is gone (T17 covers Home with no upcoming game).
  */
 test('T9 the training strip on Pelit: one slim row beside the next-match card', async ({ browser }) => {
   const a = await actor('t9-a', TRAINING);
@@ -983,4 +988,155 @@ test('T16 iteration 3 at 360 px: the pitch bar and its menus; the full screen bo
     (await sql<{ n: number; area: string }>(
       `select jsonb_array_length(diagram->'players') as n, diagram->>'area' as area from public.drills where user_id = ${q(a.id)} and name = 'Palkin testi'`))[0] ?? null,
   { timeout: 90_000 }).toEqual({ n: 7, area: 'full' });
+});
+
+/** Screenshots of iteration 4 (#25 / #26) go to SHOTS_DIR when it is set. */
+const shotR4 = async (page: Device['page'], name: string) => {
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/treenit-r4-${name}.png` });
+};
+/** ISO weekday (1 = Monday) of a yyyy-mm-dd date. */
+const isoDay = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay() || 7;
+const helsinkiHour = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Helsinki', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+const noHorizontalScroll = (page: Device['page']) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+
+test('T17 calendar + practice slots: month / week, a day with a game and a practice, an unplanned slot planned from its mark, the Home reminder', async ({ browser }) => {
+  // --- Owner 2026-12-07 addition: no upcoming game -> one slim training row, no game tile at all.
+  // (A played game only, as the owner: Home is the dashboard, with no upcoming game for its card.)
+  const b = await actor('t17-b', TRAINING);
+  await seedOwnData(b, { teamId: 'tm', teamName: 'P2015', players: ROSTER, games: [{ id: 'g_past', date: day(-3), opponent: 'Mennyt vastus', home: 2, away: 1 }] });
+  const empty = await open(browser, b, 'phone');
+  await empty.page.setViewportSize({ width: 360, height: 740 });
+  await empty.page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  const emptyStrip = empty.page.getByTestId('training-week-strip');
+  await expect(emptyStrip.getByTestId('week-training-row')).toContainText('Suunnittele harjoitus');
+  await expect(emptyStrip.getByTestId('week-next-game')).toHaveCount(0);
+  await expect(empty.page.getByTestId('week-no-game')).toHaveCount(0);
+  await expect(empty.page.getByTestId('week-no-training')).toHaveCount(0);
+  expect((await emptyStrip.getByTestId('week-training-row').boundingBox())!.height).toBeLessThan(60);
+  await shotR4(empty.page, 'home-nogame');
+  await closeDevice(opened.pop());
+
+  // --- A: two slots (tomorrow's weekday 17:00 at Kimpinen, and the day after tomorrow + 1), a game
+  // and a practice on the same day, an earlier practice with harjoitteet.
+  const a = await actor('t17-a', TRAINING);
+  const slotA = { id: 'slot_a', weekday: isoDay(day(1)), start: '17:00', end: '18:15', location: 'Kimpinen' };
+  const slotB = { id: 'slot_b', weekday: isoDay(day(3)), start: '18:00', end: '19:30' };
+  await seedOwnData(a, {
+    teamId: 'tm', teamName: 'P2015', players: ROSTER,
+    games: [{ id: 'g1', date: day(2), time: '18:30', opponent: 'Kalenterivastus' }],
+    sessions: [
+      { id: 's_game_day', date: day(2), time: '16:30', theme: 'Pelipäivän treeni', teamless: true },
+      { id: 's_before', date: day(-5), time: '17:00', theme: 'Syötöt', teamless: true,
+        blocks: [{ id: 'pb1', type: 'activity', phase: 'main', minutes: 20, drillId: null, title: 'Rondo 4v1' }] },
+    ],
+  });
+  await trainingSettings(a.id, { slots: [slotA, slotB] });
+
+  const phone = await open(browser, a, 'phone');
+  const page = phone.page;
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+
+  // Home: tomorrow's slot has nothing planned -> the reminder, one line.
+  const row = page.getByTestId('week-training-row');
+  await expect(row).toHaveAttribute('data-state', 'reminder-tomorrow');
+  await expect(row).toContainText('Huomenna');
+  await expect(row).toContainText('17:00 harjoitus – ei vielä suunniteltu');
+  expect((await row.boundingBox())!.height).toBeLessThan(60);
+  await shotR4(page, 'home-tomorrow');
+
+  // Treenit: the month view (the default) with the marks.
+  await openTraining(page, { list: false });
+  await expect(page.getByTestId('calendar-month-grid')).toBeVisible();
+  const cell = (date: string) => page.locator(`[data-testid="calendar-day"][data-date="${date}"]`);
+  await expect(cell(day(0))).toHaveAttribute('aria-current', 'date');
+  await expect(cell(day(1))).toHaveAttribute('aria-label', /Harjoitusvuoro 17:00 Suunnittelematta/);
+  await expect(cell(day(2))).toHaveAttribute('aria-label', /Harjoitus 16:30 · Pelipäivän treeni, Peli 18:30 · vs Kalenterivastus/);
+  expect(await noHorizontalScroll(page)).toBe(true);
+  await page.getByTestId('calendar-month-grid').scrollIntoViewIfNeeded();
+  await shotR4(page, 'month');
+
+  // A day with both: the day's list.
+  await cell(day(2)).click();
+  const list = page.getByTestId('calendar-day-list');
+  await expect(list.getByTestId('day-list-practice')).toContainText('Pelipäivän treeni');
+  await expect(list.getByTestId('day-list-game')).toContainText('Kalenterivastus');
+  await shotR4(page, 'day-game-practice');
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+
+  // The week view: remembered; the week holding tomorrow's slot.
+  await page.getByTestId('calendar-week').click();
+  const weekDay = (date: string) => page.locator(`[data-testid="calendar-week-day"][data-date="${date}"]`);
+  if ((await weekDay(day(1)).count()) === 0) await page.getByTestId('calendar-next').click();
+  const unplanned = weekDay(day(1)).getByTestId('calendar-mark-unplanned');
+  await expect(unplanned).toContainText('17:00 Suunnittelematta');
+  await page.getByTestId('calendar-week-list').scrollIntoViewIfNeeded();
+  await shotR4(page, 'week');
+  await shotR4(page, 'unplanned');
+
+  // Plan from the unplanned mark: the slot's date, time and place; "Toistuu joka viikko" on.
+  await unplanned.click();
+  const editor = page.getByTestId('session-editor');
+  await expect(editor).toBeVisible();
+  await expect(page.getByTestId('session-date')).toHaveValue(day(1));
+  await expect(page.getByTestId('session-time')).toHaveValue('17:00');
+  await expect(page.getByRole('button', { name: 'Kimpinen', pressed: true })).toBeVisible();
+  const repeat = page.getByTestId('session-repeat');
+  await expect(repeat).toHaveAttribute('aria-checked', 'true');
+  await repeat.scrollIntoViewIfNeeded();
+  await shotR4(page, 'repeat-switch');
+  await page.getByTestId('session-theme').fill('Vuorosta suunniteltu');
+  await page.getByTestId('session-save').click();
+  await page.getByRole('button', { name: 'Tallenna silti', exact: true }).click();
+  await expect(editor).toBeHidden();
+  await expect.poll(async () =>
+    (await sql<{ session_date: string; start_time: string; location: string; duration_minutes: number }>(
+      `select session_date::text, start_time, location, duration_minutes from public.training_sessions where user_id = ${q(a.id)} and theme = 'Vuorosta suunniteltu'`))[0] ?? null,
+  { timeout: 90_000 }).toEqual({ session_date: day(1), start_time: '17:00', location: 'Kimpinen', duration_minutes: 75 });
+  // The mark is now the practice; the slot is planned.
+  await expect(weekDay(day(1)).getByTestId('calendar-mark-practice')).toContainText('Vuorosta suunniteltu');
+  await expect(weekDay(day(1)).getByTestId('calendar-mark-unplanned')).toHaveCount(0);
+  // The slots were not changed by saving a practice that was already on one.
+  expect((await sql<{ s: unknown }>(`select training_settings->'slots' as s from public.user_settings where user_id = ${q(a.id)}`))[0].s).toEqual([slotA, slotB]);
+
+  // The slots in Treenit's own settings.
+  await page.getByTestId('training-settings-row').click();
+  await expect(page.getByTestId('settings-slot')).toHaveCount(2);
+  await page.getByTestId('settings-slots').scrollIntoViewIfNeeded();
+  await shotR4(page, 'slots-settings');
+  await page.keyboard.press('Escape');
+
+  // 320 px and a phone on its side: the month view fits.
+  await page.getByTestId('calendar-month').click();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(page.getByTestId('calendar-month-grid')).toBeVisible();
+  expect(await noHorizontalScroll(page)).toBe(true);
+  await page.getByTestId('calendar-month-grid').scrollIntoViewIfNeeded();
+  await shotR4(page, 'month-320');
+  await page.setViewportSize({ width: 740, height: 360 });
+  expect(await noHorizontalScroll(page)).toBe(true);
+  await shotR4(page, 'month-landscape');
+
+  // --- Today's reminder (a second device after a slot for today is added): plan or use last time's.
+  test.skip(helsinkiHour() >= 23, 'Too late in the day for a slot that has not ended yet.');
+  await trainingSettings(a.id, { slots: [slotA, slotB, { id: 'slot_today', weekday: isoDay(day(0)), start: '23:00', end: '23:59' }] });
+  const second = await open(browser, a, 'phone');
+  const p2 = second.page;
+  await p2.setViewportSize({ width: 360, height: 740 });
+  await p2.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  const todayRow = p2.getByTestId('week-training-row');
+  await expect(todayRow).toHaveAttribute('data-state', 'reminder-today');
+  await expect(todayRow).toContainText('Tänään 23:00 – suunnittele tai käytä viime kerran pohjaa');
+  expect((await todayRow.boundingBox())!.height).toBeLessThan(60);
+  await shotR4(p2, 'home-today');
+  await todayRow.click();
+  await expect(p2.getByTestId('reminder-choice')).toBeVisible();
+  await shotR4(p2, 'home-today-choice');
+  await p2.getByTestId('reminder-use-previous').click();
+  await expect(p2.getByTestId('session-editor')).toBeVisible();
+  await expect(p2.getByTestId('session-date')).toHaveValue(day(0));
+  await expect(p2.getByTestId('session-time')).toHaveValue('23:00');
+  await expect(p2.getByTestId('session-editor')).toContainText('Rondo 4v1');
 });

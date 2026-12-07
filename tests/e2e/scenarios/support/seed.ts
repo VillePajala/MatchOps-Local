@@ -110,7 +110,7 @@ export interface OwnData {
   teamId: string;
   teamName: string;
   players?: { id: string; name: string; no?: string }[];
-  games?: { id: string; date: string; opponent: string; notes?: string; home?: number; away?: number; goals?: number }[];
+  games?: { id: string; date: string; opponent: string; notes?: string; home?: number; away?: number; goals?: number; time?: string }[];
   sessions?: {
     id: string; date: string; time?: string; theme?: string; blocks?: unknown[]; attendance?: unknown[];
     /** Training iteration 1 (079): a session for the whole age group (no team) and its expected count. */
@@ -145,6 +145,7 @@ export async function seedOwnData(acc: Account, d: OwnData): Promise<void> {
     await post('games', {
       id: g.id, user_id: acc.id, team_id: d.teamId, team_name: d.teamName, opponent_name: g.opponent, game_date: g.date,
       home_score: g.home ?? 0, away_score: g.away ?? 0, game_notes: g.notes ?? '', is_played: g.date < day(0),
+      ...(g.time ? { game_time: g.time } : {}),
     });
     if (players.length) {
       await post('game_players', players.map((p) => ({

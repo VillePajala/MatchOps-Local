@@ -27,11 +27,14 @@ export async function openDevice(browser: Browser, account: Account, kind: Devic
   const { defaultBrowserType: _ignored, ...profile } = DEVICE[kind] as typeof DEVICE[DeviceKind] & { defaultBrowserType?: string };
   const context = await browser.newContext({ ...profile, locale: 'fi-FI', timezoneId: 'Europe/Helsinki' });
   // The cloud build (as on the Play Store); local dev otherwise starts in local mode.
-  // The device has seen the first-sign-in setup wizard (an existing coach).
+  // The device has seen the first-sign-in setup wizard (an existing coach)...
   await context.addInitScript((userId: string) => {
     try {
       localStorage.setItem('matchops_backend_mode', 'cloud');
       localStorage.setItem(`matchops_setup_wizard_done_${userId}`, '1');
+      // ...and has answered the marketing-consent prompt, which can otherwise pop up over a
+      // long scenario (it is not under test here).
+      localStorage.setItem(`matchops_marketing_prompt_seen_${userId}`, 'true');
     } catch {
       /* storage blocked: the test fails visibly later */
     }

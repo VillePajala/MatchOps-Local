@@ -17,6 +17,7 @@ import ThemePracticeSheet from './ThemePracticeSheet';
 import {
   MODAL_BACKDROP_BLOCKING,
   ModalStickyPrimary,
+  ModalSwitch,
   Z_LAYER,
   cardStyle,
   chipSelectedStyle,
@@ -57,6 +58,8 @@ import { useDrills } from './useDrills';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
 import { useTrainingSessions } from './useTrainingSessions';
 import { TRAINING_GROUPS_ENABLED } from './feature';
+import { matchingSlot, slotFromSession, upsertSlot } from './calendar';
+import { newTrainingId } from './drillLibrary';
 import {
   DRILL_FOCUS_TAGS,
   TRAINING_LIMITS,
@@ -140,14 +143,19 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   const { data: teams = [] } = useTeamsQuery();
   // The whole age group (#2): the master roster.
   const roster = useTrainingRoster();
-  const { attendanceEnabled, levels, playerLevels } = useTrainingSettings();
+  const { attendanceEnabled, levels, playerLevels, schedule, update: updateTrainingSettings } = useTrainingSettings();
   const { data: personnel = [] } = usePersonnel();
   const venues = useKnownVenues(null);
   const { sessions } = useTrainingSessions();
   const others = useMemo(() => sessions.filter((s) => s.id !== session.id), [sessions, session.id]);
+  // The places of the practice slots (#26) are chips too: a practice planned from a slot shows its place selected.
   const placeOptions = useMemo(
-    () => sessionPlaceOptions(others, venues.map((v) => v.name)).slice(0, PLACE_CHIPS_MAX),
-    [others, venues],
+    () =>
+      sessionPlaceOptions(others, [
+        ...schedule.slots.flatMap((x) => (x.location ? [x.location] : [])),
+        ...venues.map((v) => v.name),
+      ]).slice(0, PLACE_CHIPS_MAX),
+    [others, venues, schedule.slots],
   );
   const themeOptions = useMemo(
     () => sessionThemeOptions(others, DRILL_FOCUS_TAGS.map((tag) => t(`training.focus.${tag}`, tag))),
@@ -172,7 +180,17 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   const names = useMemo(() => new Map(roster.map((p) => [p.id, p.nickname || p.name])), [roster]);
   const playerName = useCallback((id: string) => names.get(id) ?? '?', [names]);
 
-  const dirty = JSON.stringify(draft) !== JSON.stringify(session);
+  /**
+   * "Toistuu joka viikko" (#26): on when the practice is on a slot (same
+   * weekday and start). Turned on by the coach, saving the practice also saves
+   * its weekday, time, length and place as a slot (or updates the slot it is
+   * on); turned off, the slot it was on goes. Untouched, no slot changes.
+   */
+  const initialSlot = useMemo(() => matchingSlot(schedule.slots, session), [schedule.slots, session]);
+  const [repeatChoice, setRepeatChoice] = useState<boolean | null>(null);
+  const repeat = repeatChoice ?? !!matchingSlot(schedule.slots, draft);
+
+  const dirty = JSON.stringify(draft) !== JSON.stringify(session) || repeatChoice !== null;
   const covered = !!confirm || !!picking || !!groupsOf || !!drillEdit || suggesting;
 
   const set = <K extends keyof TrainingSession>(key: K, value: TrainingSession[K]) => setDraft((d) => ({ ...d, [key]: value }));
@@ -344,8 +362,27 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
       ...(theme ? { theme: theme.slice(0, TRAINING_LIMITS.SHORT_TEXT_MAX) } : {}),
       blocks: draft.blocks.map((b) => (b.type === 'activity' && !b.drillId ? { ...b, title: b.title?.trim() || undefined } : b)),
     });
+    if (ok && repeatChoice !== null) await saveRepeat({ ...draft, location: location ?? '' });
     setSaving(false);
     if (ok) onClose();
+  };
+
+  /** The slot change the "Toistuu joka viikko" switch asked for, after the practice saved. */
+  const saveRepeat = async (saved: TrainingSession) => {
+    let slots = schedule.slots;
+    if (repeatChoice) {
+      const slot = slotFromSession(saved, matchingSlot(slots, saved)?.id ?? initialSlot?.id ?? newTrainingId('slot'));
+      if (!slot) return;
+      slots = upsertSlot(slots, slot);
+    } else {
+      // Off: the slot the switch showed (the practice's own now, else the one it was on when opened).
+      const shown = matchingSlot(slots, saved) ?? initialSlot;
+      if (!shown) return;
+      slots = slots.filter((x) => x.id !== shown.id);
+    }
+    if (!(await updateTrainingSettings({ slots: slots.length > 0 ? slots : undefined }))) {
+      showToast(t('training.slots.repeatFailed', 'The practice was saved, but its weekly slot was not. Try again in the training settings.'), 'error');
+    }
   };
 
   const confirmDelete = async () => {
@@ -504,6 +541,23 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
                 </datalist>
               </>
             )}
+          </div>
+
+          {/* "Toistuu joka viikko" (#26): this practice's weekday, time, length and place as a slot. */}
+          <div className="-my-2">
+            <ModalSwitch
+              checked={repeat}
+              onToggle={() => setRepeatChoice(!repeat)}
+              disabled={!draft.startTime}
+              hint={
+                draft.startTime
+                  ? t('training.slots.repeatHint', 'Saved as a practice slot: the calendar shows the weeks not planned yet.')
+                  : t('training.slots.repeatNeedsTime', 'Choose the time first.')
+              }
+              dataTestId="session-repeat"
+            >
+              {t('training.slots.repeat', 'Repeats every week')}
+            </ModalSwitch>
           </div>
 
           {/* Theme: the field, then the chips (used before + the focus tags) in one sideways row */}

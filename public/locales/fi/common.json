@@ -4883,17 +4883,12 @@
       "equipment": "Välineet"
     },
     "week": {
-      "title": "Tällä viikolla",
       "training": "Harjoitus",
       "game": "Peli",
-      "noTraining": "Ei suunniteltua harjoitusta",
-      "noGame": "Ei tulevaa peliä",
-      "plan": "Suunnittele",
       "vs": "vs {{opponent}}",
       "today": "Tänään",
       "tomorrow": "Huomenna",
       "nextTraining": "Seuraava harjoitus",
-      "upNext": "Seuraavaksi",
       "planTraining": "Suunnittele harjoitus"
     },
     "groups": {
@@ -4959,7 +4954,7 @@
       "saveFailed": "Asetuksia ei saatu tallennettua. Yritä uudelleen.",
       "title": "Treenien asetukset",
       "attendanceHintPlain": "Merkitse harjoituskortilla, kuka on paikalla.",
-      "rowSubPlain": "Läsnäolo pelaajittain"
+      "rowSubSlots": "Harjoitusvuorot ja läsnäolo"
     },
     "pointsHeading": {
       "goals": "Tavoitteet",
@@ -5036,6 +5031,59 @@
       "footer": "Tehty MatchOpsilla",
       "pdfBodyPlain": "A4 vaaka: aikataulu ja harjoitteet kuvineen.",
       "privacyPlain": "Tehdään tässä puhelimessa. Linkkiä ei ole: sinä valitset, kuka tiedostot saa."
+    },
+    "calendar": {
+      "title": "Kalenteri",
+      "list": "Lista",
+      "modeLabel": "Näytä",
+      "viewLabel": "Kalenterinäkymä",
+      "month": "Kuukausi",
+      "week": "Viikko",
+      "weekTitle": "Vk {{n}} · {{range}}",
+      "prevMonth": "Edellinen kuukausi",
+      "nextMonth": "Seuraava kuukausi",
+      "prevWeek": "Edellinen viikko",
+      "nextWeek": "Seuraava viikko",
+      "backToToday": "Takaisin tähän päivään",
+      "unplanned": "Suunnittelematta",
+      "slot": "Harjoitusvuoro",
+      "legend": "Selitteet",
+      "planOn": "Suunnittele harjoitus {{date}}",
+      "slotsTip": "Lisää harjoitusvuorot, niin näet suunnittelemattomat päivät"
+    },
+    "slots": {
+      "title": "Harjoitusvuorot",
+      "hint": "Viikoittaiset harjoitusajat. Kalenteri näyttää vuoropäivät, joille ei ole vielä suunniteltu harjoitusta, ja etusivu muistuttaa edellisenä päivänä.",
+      "add": "Lisää vuoro",
+      "edit": "Muokkaa vuoroa {{slot}}",
+      "remove": "Poista vuoro {{slot}}",
+      "weekday": "Viikonpäivä",
+      "start": "Alkaa",
+      "end": "Päättyy",
+      "save": "Tallenna vuoro",
+      "endAfterStart": "Päättymisajan pitää olla alkamisajan jälkeen.",
+      "period": "Voimassa",
+      "periodHint": "Valinnainen, esim. kausi. Tyhjänä vuorot toistuvat toistaiseksi.",
+      "periodFrom": "Alkaen",
+      "periodTo": "Asti",
+      "periodOrder": "Jakson lopun pitää olla sen alun jälkeen.",
+      "daysOff": "Vapaapäivät",
+      "daysOffHint": "Lomat ja muut tauot: näinä päivinä ei ole vuoroa.",
+      "dayOffFrom": "Vapaapäivä (ensimmäinen)",
+      "dayOffTo": "Viimeinen päivä (valinnainen)",
+      "addDayOff": "Lisää vapaapäivä",
+      "removeDayOff": "Poista vapaapäivä {{date}}",
+      "repeat": "Toistuu joka viikko",
+      "repeatHint": "Tallentuu harjoitusvuoroksi: kalenteri näyttää viikot, joita ei ole vielä suunniteltu.",
+      "repeatNeedsTime": "Valitse ensin kellonaika.",
+      "repeatFailed": "Harjoitus tallentui, mutta viikkovuoro ei. Yritä uudelleen treenien asetuksissa."
+    },
+    "reminder": {
+      "tomorrow": "Huomenna {{day}} {{time}} harjoitus – ei vielä suunniteltu · Suunnittele",
+      "today": "Tänään {{time}} harjoitus – ei vielä suunniteltu · Suunnittele",
+      "todayOrPrevious": "Tänään {{time}} – suunnittele tai käytä viime kerran pohjaa",
+      "usePrevious": "Käytä viime kerran pohjaa",
+      "planHint": "Aika ja paikka vuorosta"
     }
   },
   "clubAdmin": {

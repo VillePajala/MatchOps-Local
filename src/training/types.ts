@@ -376,12 +376,50 @@ export interface TrainingLevel {
   name: string;
 }
 
+/**
+ * A regular practice slot (harjoitusvuoro, owner 2026-12-07, plan section 13.10
+ * #26): every week on this weekday, start - end, optionally at a place.
+ */
+export interface TrainingSlot {
+  id: string;
+  /** ISO weekday: 1 = Monday ... 7 = Sunday (Finnish weeks start on Monday). */
+  weekday: number;
+  /** HH:MM */
+  start: string;
+  /** HH:MM, after `start` (a slot never runs past midnight). */
+  end: string;
+  location?: string;
+}
+
+/** A day off (holiday): one date, or a range when `to` is set (both ends inclusive). */
+export interface TrainingDayOff {
+  from: string;
+  to?: string;
+}
+
+/** When the slots apply (e.g. the season), both ends optional and inclusive. */
+export interface TrainingSlotPeriod {
+  from?: string;
+  to?: string;
+}
+
 export interface TrainingSettings {
   /** Name-by-name attendance on the Practice Card. Off by default (#3). */
   attendanceEnabled?: boolean;
   levels?: TrainingLevel[];
   /** playerId -> level id. Training-local: the core players table is not touched. */
   playerLevels?: Record<string, string>;
+  /** Regular practice slots (#26). Additive keys in the same JSONB record: no migration. */
+  slots?: TrainingSlot[];
+  slotPeriod?: TrainingSlotPeriod;
+  daysOff?: TrainingDayOff[];
+}
+
+/** The slots, their period and the days off: what the calendar and the reminder read. */
+export interface TrainingSchedule {
+  slots: TrainingSlot[];
+  period?: TrainingSlotPeriod;
+  daysOff: TrainingDayOff[];
 }
 
 // ---------------------------------------------------------------------------
@@ -404,6 +442,9 @@ export const TRAINING_LIMITS = {
   GROUPS_MIN: 2,
   GROUPS_MAX: 8,
   LEVELS_MAX: 6,
+  /** Regular practice slots (#26) and days off. */
+  SLOTS_MAX: 14,
+  DAYS_OFF_MAX: 100,
   EXPECTED_MAX: 200,
   ATTENDANCE_MAX: 100,
   DIAGRAM_ITEMS_MAX: 60,
@@ -949,12 +990,71 @@ export function normalizeTrainingSettings(raw: unknown): TrainingSettings | unde
       if (typeof levelId === 'string' && levelIds.has(levelId) && playerId.length <= 200) playerLevels[playerId] = levelId;
     }
   }
+  const slots = normalizeSlots(raw.slots);
+  const slotPeriod = normalizeSlotPeriod(raw.slotPeriod);
+  const daysOff = normalizeDaysOff(raw.daysOff);
   const out: TrainingSettings = {
     ...(typeof raw.attendanceEnabled === 'boolean' ? { attendanceEnabled: raw.attendanceEnabled } : {}),
     ...(levels.length > 0 ? { levels } : {}),
     ...(Object.keys(playerLevels).length > 0 ? { playerLevels } : {}),
+    ...(slots.length > 0 ? { slots } : {}),
+    ...(slotPeriod ? { slotPeriod } : {}),
+    ...(daysOff.length > 0 ? { daysOff } : {}),
   };
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** HH:MM -> minutes from midnight (the format is checked by the caller). */
+const clockMinutes = (time: string): number => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+
+/** The slots (#26): each checked; a malformed one is dropped, the rest kept. Sorted Monday first, then by start. */
+export function normalizeSlots(raw: unknown): TrainingSlot[] {
+  const out: TrainingSlot[] = [];
+  const ids = new Set<string>();
+  for (const s of Array.isArray(raw) ? raw.slice(0, TRAINING_LIMITS.SLOTS_MAX) : []) {
+    if (!isObject(s)) continue;
+    const id = str(s.id, 64);
+    const weekday = s.weekday;
+    const start = typeof s.start === 'string' && TIME_RE.test(s.start) ? s.start : null;
+    const end = typeof s.end === 'string' && TIME_RE.test(s.end) ? s.end : null;
+    if (!id || ids.has(id) || typeof weekday !== 'number' || !Number.isInteger(weekday) || weekday < 1 || weekday > 7) continue;
+    if (!start || !end || clockMinutes(end) <= clockMinutes(start)) continue;
+    ids.add(id);
+    const location = str(s.location, TRAINING_LIMITS.SHORT_TEXT_MAX);
+    out.push({ id, weekday, start, end, ...(location ? { location } : {}) });
+  }
+  return out.sort((a, b) => a.weekday - b.weekday || a.start.localeCompare(b.start));
+}
+
+/** The slots' period: either end may be open; a reversed range is dropped. */
+export function normalizeSlotPeriod(raw: unknown): TrainingSlotPeriod | undefined {
+  if (!isObject(raw)) return undefined;
+  const from = isTrainingDate(raw.from) ? raw.from : undefined;
+  const to = isTrainingDate(raw.to) ? raw.to : undefined;
+  if (!from && !to) return undefined;
+  if (from && to && to < from) return undefined;
+  return { ...(from ? { from } : {}), ...(to ? { to } : {}) };
+}
+
+/** The days off: single dates or ranges; a malformed or reversed one is dropped. Sorted by date. */
+export function normalizeDaysOff(raw: unknown): TrainingDayOff[] {
+  const out: TrainingDayOff[] = [];
+  for (const d of Array.isArray(raw) ? raw.slice(0, TRAINING_LIMITS.DAYS_OFF_MAX) : []) {
+    if (!isObject(d) || !isTrainingDate(d.from)) continue;
+    const to = isTrainingDate(d.to) && d.to > d.from ? d.to : undefined;
+    if (d.to != null && d.to !== d.from && !to) continue;
+    out.push({ from: d.from, ...(to ? { to } : {}) });
+  }
+  return out.sort((a, b) => a.from.localeCompare(b.from));
+}
+
+/** The schedule part of the settings, always with lists (never undefined). */
+export function trainingSchedule(settings: TrainingSettings | undefined): TrainingSchedule {
+  return {
+    slots: settings?.slots ?? [],
+    ...(settings?.slotPeriod ? { period: settings.slotPeriod } : {}),
+    daysOff: settings?.daysOff ?? [],
+  };
 }
 
 // ---------------------------------------------------------------------------

@@ -4883,17 +4883,12 @@
       "equipment": "Equipment"
     },
     "week": {
-      "title": "This week",
       "training": "Training",
       "game": "Game",
-      "noTraining": "No session planned",
-      "noGame": "No game booked",
-      "plan": "Plan one",
       "vs": "vs {{opponent}}",
       "today": "Today",
       "tomorrow": "Tomorrow",
       "nextTraining": "Next training",
-      "upNext": "Up next",
       "planTraining": "Plan a training"
     },
     "groups": {
@@ -4959,7 +4954,7 @@
       "saveFailed": "Could not save the settings. Try again.",
       "title": "Training settings",
       "attendanceHintPlain": "Mark who is here on the Practice Card.",
-      "rowSubPlain": "Name-by-name attendance"
+      "rowSubSlots": "Practice slots and attendance"
     },
     "pointsHeading": {
       "goals": "Goals",
@@ -5036,6 +5031,59 @@
       "footer": "Made with MatchOps",
       "pdfBodyPlain": "A4 landscape: the timeline and the drills with their pictures.",
       "privacyPlain": "Made on this phone. There is no link: you choose who gets the files."
+    },
+    "calendar": {
+      "title": "Calendar",
+      "list": "List",
+      "modeLabel": "Show as",
+      "viewLabel": "Calendar view",
+      "month": "Month",
+      "week": "Week",
+      "weekTitle": "Week {{n}} · {{range}}",
+      "prevMonth": "Previous month",
+      "nextMonth": "Next month",
+      "prevWeek": "Previous week",
+      "nextWeek": "Next week",
+      "backToToday": "Back to today",
+      "unplanned": "Not planned",
+      "slot": "Practice slot",
+      "legend": "Legend",
+      "planOn": "Plan a training on {{date}}",
+      "slotsTip": "Add your practice slots to see the days not planned yet"
+    },
+    "slots": {
+      "title": "Practice slots",
+      "hint": "Your weekly practice times. The calendar shows the slot days not planned yet, and Home reminds you the day before.",
+      "add": "Add a slot",
+      "edit": "Edit {{slot}}",
+      "remove": "Remove {{slot}}",
+      "weekday": "Weekday",
+      "start": "Starts",
+      "end": "Ends",
+      "save": "Save slot",
+      "endAfterStart": "The end must be after the start.",
+      "period": "Period",
+      "periodHint": "Optional, e.g. the season. Leave empty to repeat for good.",
+      "periodFrom": "From",
+      "periodTo": "Until",
+      "periodOrder": "The end of the period must be after its start.",
+      "daysOff": "Days off",
+      "daysOffHint": "Holidays and other breaks: no slot on these days.",
+      "dayOffFrom": "Day off (first day)",
+      "dayOffTo": "Last day (optional)",
+      "addDayOff": "Add a day off",
+      "removeDayOff": "Remove day off {{date}}",
+      "repeat": "Repeats every week",
+      "repeatHint": "Saved as a practice slot: the calendar shows the weeks not planned yet.",
+      "repeatNeedsTime": "Choose the time first.",
+      "repeatFailed": "The practice was saved, but its weekly slot was not. Try again in the training settings."
+    },
+    "reminder": {
+      "tomorrow": "Tomorrow {{day}} {{time}} training – not planned yet · Plan",
+      "today": "Today {{time}} training – not planned yet · Plan",
+      "todayOrPrevious": "Today {{time}} – plan it or use last time's as a base",
+      "usePrevious": "Use last time's as a base",
+      "planHint": "Time and place from the slot"
     }
   },
   "clubAdmin": {
