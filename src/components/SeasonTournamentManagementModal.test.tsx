@@ -1310,6 +1310,17 @@ describe('competition summary page', () => {
     expect(onOpenStats).toHaveBeenCalledWith('tournament', 't1');
   });
 
+  it('offers no stats link for an archived competition', async () => {
+    renderWithProviders({ kind: 'tournament', savedGames: games, onOpenStats: jest.fn(),
+      tournaments: [{ id: 't1', name: 'Tournament 1', archived: true }] } as Partial<typeof defaultProps>);
+    await act(async () => {});
+    if (!screen.queryByText('Tournament 1')) fireEvent.click(screen.getByTestId('competitions-toggle-archived'));
+    fireEvent.click(screen.getByText('Tournament 1'));
+    await act(async () => {});
+    expect(screen.getByTestId('summary-stats')).toBeInTheDocument();
+    expect(screen.queryByTestId('summary-open-stats')).not.toBeInTheDocument();
+  });
+
   it('opens the report, and the share view straight from "Share"', async () => {
     mockGetSavedGames.mockResolvedValue(games);
     await openSummary({ savedGames: games });

@@ -619,7 +619,9 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
           onClose={() => closeSheet(() => setSummaryId(null))}
           onEdit={() => handleEditClick(summaryItem, kind)}
           onOpenGame={onOpenGame}
-          onOpenStats={onOpenStats ? () => onOpenStats(kind, summaryItem.id) : undefined}
+          // Not for an archived one: Tilastot's pickers list only active
+          // competitions, so its filter could not show which one is applied.
+          onOpenStats={onOpenStats && !summaryItem.archived ? () => onOpenStats(kind, summaryItem.id) : undefined}
           onOpenReport={(share) => void handleOpenReport(summaryItem, share)}
           coveredByChild={selectedSeasonId !== null || selectedTournamentId !== null || report !== null}
         />
