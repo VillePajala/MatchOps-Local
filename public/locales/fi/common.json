@@ -4803,7 +4803,9 @@
       "emptySave": "Tallenna silti",
       "emptyTitle": "Tallennetaanko ilman harjoitteita?",
       "removed": "Poistettu: {{name}}",
-      "undoRemove": "Kumoa"
+      "undoRemove": "Kumoa",
+      "splitEven": "Jaa aika tasan",
+      "splitDone": "Aika jaettu tasan."
     },
     "sessions": {
       "emptyBody": "Suunnittele harjoitus: harjoitteet järjestyksessä, kirjastosta tai uusina, ja ryhmissä tehtävät osat.",
@@ -4983,19 +4985,17 @@
     },
     "suggest": {
       "title": "Uusi harjoitus teemasta",
-      "fromTheme": "Ehdota harjoitteet teemasta",
-      "slot": {
-        "warmup": "Lämmittely",
-        "main": "Teeman harjoite",
-        "final": "Loppupeli"
-      },
-      "suitsTheme": "Sopii teemaan",
-      "swap": "Vaihda",
-      "swapOf": "Vaihda: {{name}}",
-      "pickTheme": "Valitse teema: sovellus ehdottaa kirjastostasi lämmittelyn, teemaan sopivat harjoitteet ja loppupelin.",
+      "fromTheme": "Valitse teemaan sopivat",
+      "pickTheme": "Valitse teema: näet kirjastosi harjoitteet, jotka sopivat siihen.",
       "none": "Kirjastossasi ei ole vielä ehdotettavia harjoitteita.",
-      "listLabel": "Ehdotetut harjoitteet",
-      "apply": "Käytä näitä"
+      "matching": "Teemaan sopivat harjoitteet",
+      "noMatches": "Mikään harjoitteesi ei vielä sovi tähän teemaan.",
+      "inPractice": "Jo harjoituksessa",
+      "others": "Muut harjoitteet",
+      "count": "Harjoitteita",
+      "tickedCount_one": "{{count}} harjoite",
+      "tickedCount_other": "{{count}} harjoitetta",
+      "apply": "Lisää harjoitukseen"
     },
     "share": {
       "open": "Jaa",

@@ -4,6 +4,12 @@
     {
       "date": "2026-12-07",
       "internal": true,
+      "en": ["Training planning, in testing only: picking drills for a theme is a simple tick list with no fixed order, and a practice's time can be split evenly over its drills; nothing changes for you."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: teemaan sopivat harjoitteet valitaan rastilistasta ilman valmista järjestystä, ja harjoituksen ajan voi jakaa tasan harjoitteille; sinulle ei muutu mitään."]
+    },
+    {
+      "date": "2026-12-07",
+      "internal": true,
       "en": ["Training planning, in testing only: a month and week calendar with practices and games, weekly practice slots with the days not planned yet, and a reminder on Home; nothing changes for you."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: kuukausi- ja viikkokalenteri harjoituksineen ja peleineen, viikoittaiset harjoitusvuorot suunnittelemattomine päivineen ja muistutus etusivulla; sinulle ei muutu mitään."]
     },

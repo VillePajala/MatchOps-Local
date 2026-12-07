@@ -28,6 +28,8 @@ import {
   setPisteCount,
   setRotationMinutes,
   splitIntoGroups,
+  splitBlocksEvenly,
+  splitEvenly,
   splitSessions,
   warmupBlockFromPlan,
   withGroupPlayers,
@@ -334,6 +336,56 @@ describe('order and totals', () => {
 
   it('total minutes count a B part as pistes x rotation', () => {
     expect(blocksTotalMinutes(session().blocks)).toBe(10 + 15 + 24);
+  });
+});
+
+describe('"Jaa aika tasan" (#29b)', () => {
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+
+  /** @critical The owner's examples; whole 5-minute steps; the sum is always the length. */
+  it('splits in whole 5-minute steps, the leftover to the longest (on a tie the later ones)', () => {
+    expect(splitEvenly(80, 4)).toEqual([20, 20, 20, 20]);
+    expect(splitEvenly(80, 5)).toEqual([15, 15, 15, 15, 20]);
+    expect(splitEvenly(80, 6)).toEqual([10, 10, 15, 15, 15, 15]);
+    expect(splitEvenly(75, 4)).toEqual([15, 20, 20, 20]);
+    // The longest before the split gets the leftover first.
+    expect(splitEvenly(80, 5, [20, 10, 10, 10, 10])).toEqual([20, 15, 15, 15, 15]);
+    expect(splitEvenly(80, 6, [5, 30, 5, 5, 20, 5])).toEqual([10, 15, 10, 15, 15, 15]);
+  });
+
+  it('edge cases: one harjoite, a length not in fives, a length under 5 per harjoite, nothing to split', () => {
+    expect(splitEvenly(80, 1)).toEqual([80]);
+    expect(splitEvenly(77, 1)).toEqual([77]);
+    expect(splitEvenly(77, 4)).toEqual([15, 20, 20, 22]);
+    expect(splitEvenly(12, 4)).toEqual([3, 3, 3, 3]);
+    expect(splitEvenly(14, 4)).toEqual([3, 3, 4, 4]);
+    expect(splitEvenly(3, 4)).toEqual([0, 1, 1, 1]);
+    expect(splitEvenly(0, 3)).toEqual([0, 0, 0]);
+    expect(splitEvenly(60, 0)).toEqual([]);
+  });
+
+  /** @critical The sum invariant over a sweep of lengths and counts. */
+  it('always sums to the length, in fives when the length allows', () => {
+    for (let n = 1; n <= 12; n++) {
+      for (let total = 0; total <= 180; total++) {
+        const out = splitEvenly(total, n);
+        expect(out).toHaveLength(n);
+        expect(sum(out)).toBe(total);
+        expect(out.every((m) => m >= 0 && Number.isInteger(m))).toBe(true);
+        if (total >= 5 * n && total % 5 === 0) expect(out.every((m) => m % 5 === 0 && m >= 5)).toBe(true);
+        expect(Math.max(...out) - Math.min(...out)).toBeLessThanOrEqual(total >= 5 * n ? 9 : 1);
+      }
+    }
+  });
+
+  it('a practice: only its single harjoitteet change; an old groups part keeps its minutes', () => {
+    const blocks = session().blocks; // 10 + 15 + a groups part of 24
+    const out = splitBlocksEvenly(blocks, 74);
+    expect(blocksTotalMinutes(out)).toBe(74);
+    expect(out[2]).toBe(blocks[2]);
+    expect(out.slice(0, 2).map((b) => b.minutes)).toEqual([25, 25]);
+    // The input is not changed (the library and the practice before Undo keep their minutes).
+    expect(blocks.slice(0, 2).map((b) => b.minutes)).toEqual([10, 15]);
   });
 });
 

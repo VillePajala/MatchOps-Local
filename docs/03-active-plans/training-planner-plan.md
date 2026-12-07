@@ -549,7 +549,7 @@ carries a pointer here). Iteration 2 (section 13.7) hides the groups again: **#2
 | 12 | Groups have names. | Groups can be **named in advance** (optional). |
 | 13 | Levels depend on the context. | An optional **player level tag**; groups by level / mixed (spread evenly) / by hand per practice; optional **level variants inside a harjoite**; level tags are **hidden** on the shared PDF / image. |
 | 14 | Finding a harjoite to add. | "**Lisää harjoite**" by category (Lämmittely & pallorutiinit, Tekniikka, Pienpelit & rondot, Maalinteko, Pelit, Maalivahti, Omat), ordered: theme matches, recently used, then search / filters (player count included). |
-| 15 | The library should fill itself. | **Guiding principle: every harjoite designed (also inside a practice) goes to the library.** "Uusi harjoitus teemasta" suggests a full set that sums to the planned length; the library learns from use. |
+| 15 | The library should fill itself. | **Guiding principle: every harjoite designed (also inside a practice) goes to the library.** "Uusi harjoitus teemasta" suggests a full set that sums to the planned length; the library learns from use. **Revised 2026-12-07 by #28 (section 13.11): a tick list of the theme's drills, no roles, no fixed structure.** |
 | 16 | Designing happens while planning the practice. | Design and edit harjoitteet **inside a practice**; editing one asks "**Päivitä kirjastoon / Tallenna uutena versiona / Vain tähän harjoitukseen**". |
 | 17 | The diagram editor is too limited. | **Dragging** (owner decision: an exception to select-and-place, which stays as an option), rotation (goals, mannequins, ladders, zones), multi-select + copy, ready-made formations (jono, 2 teams, rondo, keilarata, tikapuut), snapping, more objects (full goal, coloured tötsä / keila / high cone, mannequin, pole, ladder, hurdle, ring, ball stack, coach), curved / dashed / wavy numbered arrows, text labels, zones with shading / colour / circle, player numbers, goalkeeper, team colours. **Later:** phases / frames, real size in metres, full-screen landscape. |
 
@@ -1037,3 +1037,73 @@ touch phone) and confirm the empty save.
   view, a day with a game and a practice, unplanned marks, planning from one (saved with the slot's
   date, time and place), the switch, the slots settings); the other training scenarios open
   "Lista" first (`openTraining`).
+
+### 13.11 Iteration 5 - #27-#29 (owner observations 2026-12-07, branch `feat/treenit-theme-list`, behind `training`, no migration)
+
+| # | Observation | Decision |
+|---|---|---|
+| 27 | The "Uusi harjoitus teemasta" sheet (#15): the "Vaihda" button was not understood (the owner read the list as suitable drills, not as one suggested whole practice); the button took a third of the row, so names and minutes wrapped ("15 / min"); a suggestion could not be dropped; the meta line said the same thing twice ("Teeman harjoite · ✓ Sopii teemaan"). | **Superseded by #28.** Each problem came from the suggested-whole model itself (a fixed set with a place per drill, swapped one by one): fixing the button or the wording would keep the model the owner did not want (#28). |
+| 28 | No forced structure: "what if a coach wants a warm-up kind of exercise at the end and start with a game?" | **A tick list "Teemaan sopivat harjoitteet"**: every drill of the coach's library and the starter drills that suits the theme, **no roles** (no Lämmittely / Teeman harjoite / Loppupeli labels; the warm-up -> theme -> final-game template is gone from the logic). Some are ticked to fill the practice's length; any row ticks or unticks. A sticky footer "4 harjoitetta · 60 / 75 min" + the primary **"Lisää harjoitukseen"** adds the ticked drills, in the list's order, after any harjoitteet already in the practice; the coach orders them in the practice. With fewer than 3 theme matches a "Muut harjoitteet" section follows. |
+| 29 | A practice's time is split variably; nothing is forced to 15 min. | (a) **"Harjoitteita: 3 · 4 · 5 · 6"** chips in the theme list tick that many and split the length evenly; (b) **"Jaa aika tasan"** in the theme list and in the practice's harjoitteet section (rule below), this practice only (the library's lengths stay), with an Undo toast; (c) the harjoitteet heading shows **"70 / 80 min"**, amber while the two differ, neutral when equal. |
+
+**Built:**
+
+- **Pure helpers (`drillBrowse.ts`, `sessionBuilder.ts`).** `themeDrillList` - the matches, ordered
+  own first, then the drills of the last practice with the same theme, the most used, favourites,
+  A-Z; `others` (the rest of the library, same order) only when there are fewer than `FEW_MATCHES`
+  = 3. `preTick` - in list order, each drill whose own length (15 min when it has none) still fits
+  in the practice, at most `PRETICK_MAX` = 6, a drill that would overshoot skipped (a shorter one
+  after it may still fit); nothing fits -> the first; a goalkeeper drill is never pre-ticked unless
+  the theme is goalkeeping (and comes last for the count chips). `tickFirst` (the count chips),
+  `tickedBlocks` (library copies in list order). `splitEvenly(total, n, current)` - **the rule:**
+  everyone gets the same whole 5-minute share (rounded down); the leftover goes out 5 minutes at a
+  time to the longest harjoitteet before the split, on a tie the later one; a leftover under 5 (a
+  length not in fives) goes to the first of those. The sum is always the length: 80 / 4 -> 20 x 4;
+  80 / 5 -> 15, 15, 15, 15, 20; 80 / 6 -> 10, 10, 15, 15, 15, 15; 77 / 4 -> 15, 20, 20, 22; n = 1 ->
+  the whole length. Under 5 minutes per harjoite it splits in whole minutes (12 / 4 -> 3 x 4; 3 / 4
+  -> 0, 1, 1, 1). `splitBlocksEvenly` does it for a practice: only the single harjoitteet change (an
+  old groups part keeps its minutes, taken off the length first). Removed: `suggestPractice`,
+  `swapSuggestion`, `slotCandidates`, `fitMinutes`, `mainCount`, `suggestionBlocks` and the slot types.
+- **`ThemePracticeSheet`** (the house modal shell, grouped list, chips, `checkboxStyle` and
+  `ModalStickyPrimary`): theme field + chips, the length stepper, one sideways row "Harjoitteita 3 4
+  5 6 | Jaa aika tasan", then the sections. A row is a `<label>` with the house checkbox (the whole
+  row, at least 56 px, toggles), a 56 px thumbnail when the drill has a picture, the name (two lines
+  at most) and "15 min · käytetty kerran" (the minutes never wrap). Until the coach touches the list
+  the pre-tick follows the theme and the length; a new theme starts again from the pre-tick. The
+  footer counts the ticked ones and their minutes against the length.
+- **Entry label: "Valitse teemaan sopivat" / "Pick drills for the theme"** (was "Ehdota harjoitteet
+  teemasta"): the sheet no longer proposes a practice, the coach picks; the label fits one line at
+  320 px. The sheet carries the same title when opened from the practice; from Home it stays
+  "Uusi harjoitus teemasta" (it starts a new practice there).
+- **`SessionEditor`**: the heading row "HARJOITTEET ... 70 / 80 min" (`session-blocks-total`,
+  amber when off), "Jaa aika tasan" under the list when the practice has a length and at least two
+  single harjoitteet (Undo puts only the minutes back), the theme list's drills appended (capped at
+  `BLOCKS_MAX`). **"Valitse teemaan sopivat" shows always** (owner 2026-12-07, on PR #1170), first in
+  the add row above "Lisää harjoite": with harjoitteet already in the practice the list marks the
+  library drills already there "Jo harjoituksessa" (greyed, the box disabled, never ticked or added
+  twice), the pre-tick fills only the minutes left (length - the practice's total; nothing is
+  ticked when nothing fits), the count chips and "Jaa aika tasan" split what is left, the footer
+  shows the practice's resulting total "x / L min", and "Lisää harjoitukseen" appends to the end.
+- **i18n:** +9 (`training.suggest.matching / noMatches / others / count / tickedCount_one / _other / inPractice`,
+  `training.session.splitEven / splitDone`), -7 (`training.suggest.slot.*`, `suitsTheme`, `swap`,
+  `swapOf`, `listLabel`); `fromTheme`, `pickTheme` and `apply` reworded. 4702 keys.
+- **Tests:** unit - the list order (own, last time with the theme, most used), no roles in the output,
+  "Muut harjoitteet" under 3 matches, the pre-tick (fills without overshooting, list order, the cap,
+  goalkeeper rule, nothing fits), the count chips, the blocks in list order; `splitEvenly` (the
+  owner's examples, the longest first, n = 1, a length not in fives, under 5 per harjoite, a sweep
+  of every length 0-180 for n = 1-12 keeping the sum) and `splitBlocksEvenly`. UI - the tick list
+  (no roles or "Vaihda", the meta, toggling by the row, the footer, apply in list order), the count
+  chips and the split with Undo, the pre-tick following the length until touched, "Muut
+  harjoitteet"; in the practice the heading total (tone), the split and its Undo, saved minutes, the
+  ticked drills appended in list order; a practice with harjoitteet (the one already there shown and
+  disabled, the minutes left filled, appended at the end, nothing twice). Staging: T14's theme part rewritten (the list, 4 chips, saved
+  4 harjoitteet = 75 min) and **T18** (screenshots `treenit-r5-*`: the tick list with its footer and
+  the count chips at 360 x 740, the heading "65 / 80 min", after "Jaa aika tasan" with Undo, the
+  list at 320 px; saved minutes 20 x 4).
+- **Open:** (1) the owner wrote "leftover to the first / longest" and the example 80 / 5 -> 15, 15,
+  15, 15, 20; the rule gives the leftover to the longest and on a tie to the later one, which matches
+  the example - confirm. (2) In the practice each harjoite still shows its
+  phase label from the drill's category (e.g. "Lämmittely" for a warm-up drill), as for a drill
+  added one at a time; that is the drill's own kind, not a place in a template - hide it too if it
+  reads as a role.
+

@@ -324,6 +324,50 @@ export function blocksTotalMinutes(blocks: readonly TrainingBlock[]): number {
   return blocks.reduce((sum, b) => sum + blockMinutes(b), 0);
 }
 
+/** The split's step: whole 5-minute steps while the length allows. */
+const SPLIT_STEP = 5;
+
+/**
+ * "Jaa aika tasan" (#29b): `total` minutes over `n` harjoitteet. The rule:
+ * everyone gets the same whole 5-minute share (floor), then the leftover
+ * goes out 5 minutes at a time to the longest harjoitteet (by `current`,
+ * the minutes before the split; on a tie the later one - the end of a
+ * practice is usually the game), and a leftover under 5 (a length not in
+ * fives) to the first of those. The sum is always `total`:
+ * 80 / 4 -> 20 x 4; 80 / 5 -> 15, 15, 15, 15, 20; 80 / 6 -> 10, 10, 15, 15, 15, 15;
+ * 77 / 4 -> 15, 20, 20, 22. A length under 5 per harjoite splits in whole
+ * minutes instead (12 / 4 -> 3 x 4), and one under 1 per harjoite leaves
+ * some at 0. n <= 0 -> []; total <= 0 -> all 0.
+ */
+export function splitEvenly(total: number, n: number, current: readonly number[] = []): number[] {
+  if (!(n > 0)) return [];
+  const length = Math.max(0, Math.round(total) || 0);
+  const step = length >= SPLIT_STEP * n ? SPLIT_STEP : 1;
+  const base = Math.floor(length / n / step) * step;
+  const out = Array.from({ length: n }, () => base);
+  const order = out.map((_, i) => i).sort((a, b) => (current[b] ?? 0) - (current[a] ?? 0) || b - a);
+  let left = length - base * n;
+  for (let k = 0; left >= step; k++) {
+    out[order[k % n]] += step;
+    left -= step;
+  }
+  if (left > 0) out[order[0]] += left;
+  return out;
+}
+
+/**
+ * "Jaa aika tasan" in a practice: `total` split evenly over its single
+ * harjoitteet (an old groups part keeps its own minutes, which come off the
+ * total first). Only this practice changes; the library's lengths stay.
+ */
+export function splitBlocksEvenly(blocks: readonly TrainingBlock[], total: number): TrainingBlock[] {
+  const singles = blocks.filter((b): b is ActivityBlock => b.type === 'activity');
+  const fixed = blocks.reduce((sum, b) => sum + (b.type === 'activity' ? 0 : blockMinutes(b)), 0);
+  const shares = splitEvenly(Math.max(0, total - fixed), singles.length, singles.map((b) => b.minutes));
+  const of = new Map(singles.map((b, i) => [b.id, shares[i]]));
+  return blocks.map((b) => (b.type === 'activity' ? { ...b, minutes: of.get(b.id) ?? b.minutes } : b));
+}
+
 // ---------------------------------------------------------------------------
 // Groups and rotation
 // ---------------------------------------------------------------------------

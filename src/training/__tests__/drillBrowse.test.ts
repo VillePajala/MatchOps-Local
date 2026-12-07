@@ -3,23 +3,25 @@ import {
   DRILL_SHELVES,
   SHELF_OF_CATEGORY,
   categoriesOfShelf,
+  FEW_MATCHES,
+  PRETICK_MAX,
+  drillMinutes,
   drillUsage,
-  fitMinutes,
   lastThemeDrillIds,
-  mainCount,
   matchesPickerQuery,
   matchesTheme,
   pickerSections,
   readTheme,
+  preTick,
   sessionDrillIds,
   shelfOf,
-  slotCandidates,
-  suggestPractice,
-  suggestionBlocks,
-  swapSuggestion,
+  shownDrills,
+  themeDrillList,
+  tickFirst,
+  tickedBlocks,
   usageNote,
   type PickerContext,
-  type SuggestContext,
+  type ThemeListContext,
 } from '../drillBrowse';
 import { getStarterDrills } from '../starterDrills';
 import { DRILL_CATEGORIES, type Drill, type TrainingBlock, type TrainingSession } from '../types';
@@ -169,19 +171,19 @@ describe('the picker sections (#14)', () => {
   });
 });
 
-describe('"Uusi harjoitus teemasta" (#15)', () => {
+describe('"Teemaan sopivat harjoitteet" tick list (#28)', () => {
   const lib: Drill[] = [
     drill({ id: 'w1', name: 'Hippa', category: 'warmup', durationMinutes: 10, focusTags: ['warmup'] }),
-    drill({ id: 'w2', name: 'Pallorutiinit', category: 'warmup', durationMinutes: 15, focusTags: ['warmup', 'passing'] }),
+    drill({ id: 'w2', name: 'Pallorutiinit', category: 'warmup', durationMinutes: 15, focusTags: ['warmup', 'passing'], source: 'starter' }),
     drill({ id: 'p1', name: 'Syöttöneliö', category: 'technical', durationMinutes: 15, focusTags: ['passing'] }),
-    drill({ id: 'p2', name: 'Kolmio', category: 'technical', durationMinutes: 12, focusTags: ['passing'] }),
+    drill({ id: 'p2', name: 'Kolmio', category: 'technical', durationMinutes: 12, focusTags: ['passing'], source: 'starter' }),
     drill({ id: 'p3', name: 'Rondo', category: 'rondo', durationMinutes: 10, focusTags: ['passing'] }),
-    drill({ id: 'p4', name: 'Pelaa läpi', category: 'small_sided_game', durationMinutes: 15, focusTags: ['passing'] }),
+    drill({ id: 'p4', name: 'Pelaa läpi', category: 'small_sided_game', durationMinutes: 20, focusTags: ['passing'] }),
     drill({ id: 'x1', name: 'Pujottelu', category: 'technical', durationMinutes: 10, focusTags: ['dribbling'] }),
-    drill({ id: 'g1', name: 'Loppupeli', category: 'game', durationMinutes: 20 }),
+    drill({ id: 'g1', name: 'Loppupeli', category: 'game', durationMinutes: 20, source: 'starter' }),
     drill({ id: 'gk', name: 'Maalivahti', category: 'goalkeeping', durationMinutes: 15, focusTags: ['goalkeeping', 'passing'] }),
   ];
-  const ctx = (extra: Partial<SuggestContext> = {}, theme = 'Syöttäminen', sessions: TrainingSession[] = []): SuggestContext => ({
+  const ctx = (extra: Partial<ThemeListContext> = {}, theme = 'Syöttäminen', sessions: TrainingSession[] = []): ThemeListContext => ({
     drills: lib,
     theme: readTheme(theme),
     usage: drillUsage(sessions),
@@ -189,81 +191,94 @@ describe('"Uusi harjoitus teemasta" (#15)', () => {
     ...extra,
   });
 
-  /** @critical A warm-up, 2-3 theme-matching harjoitteet and a final game; the minutes sum to the practice length. */
-  it('suggests a full practice whose minutes sum to the planned length', () => {
-    for (const total of [60, 75, 90, 93]) {
-      const items = suggestPractice(ctx(), total);
-      expect(items.map((x) => x.slot)).toEqual(['warmup', ...Array(mainCount(total)).fill('main'), 'final']);
-      expect(items.reduce((s, x) => s + x.minutes, 0)).toBe(total);
-      expect(items.every((x) => x.minutes >= 5)).toBe(true);
-      expect(items.filter((x) => x.slot === 'main').every((x) => x.themeMatch)).toBe(true);
-      expect(new Set(items.map((x) => x.drill.id)).size).toBe(items.length);
+  /** @critical Every theme match, own first then the most used; no roles, no warm-up -> theme -> final-game template. */
+  it('lists every theme match, own first, then last time with this theme and the most used', () => {
+    const sessions = [practice('s1', '2026-11-03', 'Muu', ['p3', 'p4']), practice('s2', '2026-11-04', 'Muu', ['p3', 'w2'])];
+    const list = themeDrillList(ctx({}, 'Syöttäminen', sessions));
+    // Own (p3 used twice, p4 once, then A-Z: Maalivahti, Syöttöneliö), then the starters (w2 used once, then Kolmio).
+    expect(ids(list.matching)).toEqual(['p3', 'p4', 'gk', 'p1', 'w2', 'p2']);
+    expect(list.others).toEqual([]);
+    // No roles anywhere: the items are plain drills, the order is not warm-up first / game last.
+    for (const d of list.matching) {
+      expect(d).not.toHaveProperty('slot');
+      expect(d).not.toHaveProperty('themeMatch');
     }
-    const items = suggestPractice(ctx(), 75);
-    // The warm-up that suits the theme; a real game at the end; no goalkeeper drill outside a goalkeeping theme.
-    expect(items[0].drill.id).toBe('w2');
-    expect(items[items.length - 1].drill.id).toBe('g1');
-    expect(items.some((x) => x.drill.id === 'gk')).toBe(false);
+    expect(list.matching.some((d) => d.id === 'g1')).toBe(false);
+    // The drills of the last practice with this theme lead their source group.
+    const last = themeDrillList(ctx({}, 'Syöttäminen', [...sessions, practice('s3', '2026-11-05', 'Syöttäminen', ['p1'])]));
+    expect(ids(last.matching).slice(0, 2)).toEqual(['p1', 'p3']);
   });
 
-  it('learns: the drills of the last practice with this theme and the most used come first', () => {
-    const sessions = [practice('s1', '2026-11-03', 'Syöttäminen', ['p4', 'p3']), practice('s2', '2026-11-04', 'Muu', ['p2', 'p2'])];
-    const main = slotCandidates('main', ctx({}, 'Syöttäminen', sessions)).map((d) => d.id);
-    expect(main.slice(0, 2).sort()).toEqual(['p3', 'p4']);
-    // Then the most used (p2 was in a practice with another theme), then the rest.
-    expect(main[2]).toBe('p2');
+  it('with fewer than three matches, "Muut harjoitteet" follows (own first); no theme lists nothing', () => {
+    const list = themeDrillList(ctx({}, 'Kuljettaminen'));
+    expect(FEW_MATCHES).toBe(3);
+    expect(ids(list.matching)).toEqual(['x1']);
+    expect(list.others.length).toBe(lib.length - 1);
+    expect(list.others.filter((d) => d.source === 'own').length).toBe(5);
+    expect(list.others.slice(0, 5).every((d) => d.source === 'own')).toBe(true);
+    expect(ids(shownDrills(list))[0]).toBe('x1');
+    expect(themeDrillList(ctx({}, ''))).toEqual({ matching: [], others: [] });
+    expect(themeDrillList(ctx({ drills: [] }))).toEqual({ matching: [], others: [] });
   });
 
-  it('the expected player count puts drills for that many first', () => {
-    const lib2 = [
-      drill({ id: 'small', name: 'A pieni', category: 'technical', focusTags: ['passing'], playersMin: 2, playersMax: 6 }),
-      drill({ id: 'big', name: 'B iso', category: 'technical', focusTags: ['passing'], playersMin: 10, playersMax: 40 }),
-    ];
-    expect(slotCandidates('main', ctx({ drills: lib2, players: 30 }))[0].id).toBe('big');
-  });
-
-  it('with too few theme matches, fills with other main drills (marked not matching)', () => {
-    const items = suggestPractice(ctx({}, 'Kuljettaminen'), 75);
-    const main = items.filter((x) => x.slot === 'main');
-    expect(main[0]).toMatchObject({ themeMatch: true });
-    expect(main[0].drill.id).toBe('x1');
-    expect(main.slice(1).every((x) => !x.themeMatch)).toBe(true);
-  });
-
-  it('"Vaihda" swaps to another theme-matching drill not already in the practice, keeping the minutes', () => {
-    const c = ctx();
-    const items = suggestPractice(c, 75);
-    const i = items.findIndex((x) => x.slot === 'main');
-    const swapped = swapSuggestion(items, i, c);
-    expect(swapped[i].drill.id).not.toBe(items[i].drill.id);
-    expect(swapped[i].themeMatch).toBe(true);
-    expect(swapped[i].minutes).toBe(items[i].minutes);
-    expect(new Set(swapped.map((x) => x.drill.id)).size).toBe(swapped.length);
-    // Swapping again and again cycles through the matches and never repeats one in use.
-    let cur = swapped;
-    for (let n = 0; n < 6; n++) {
-      cur = swapSuggestion(cur, i, c);
-      expect(new Set(cur.map((x) => x.drill.id)).size).toBe(cur.length);
-      expect(cur[i].themeMatch).toBe(true);
+  /** @critical The pre-tick fills the length with whole drills in list order and never overshoots. */
+  it('pre-ticks in list order to fill the practice length', () => {
+    const list = shownDrills(themeDrillList(ctx()));
+    // Own A-Z (none used yet), then the starters: gk is skipped (not a goalkeeping theme).
+    expect(ids(list)).toEqual(['gk', 'p4', 'p3', 'p1', 'p2', 'w2']);
+    const sum = (picked: string[]) => picked.reduce((s, id) => s + drillMinutes(lib.find((d) => d.id === id)!), 0);
+    expect(preTick(list, 45, readTheme('Syöttäminen'))).toEqual(['p4', 'p3', 'p1']);
+    expect(sum(preTick(list, 45, readTheme('Syöttäminen')))).toBe(45);
+    expect(preTick(list, 60, readTheme('Syöttäminen'))).toEqual(['p4', 'p3', 'p1', 'p2']);
+    // A drill that would overshoot is skipped, a shorter one after it still fits (20 + 10, not 15, then 12).
+    expect(preTick(list, 42, readTheme('Syöttäminen'))).toEqual(['p4', 'p3', 'p2']);
+    for (const total of [15, 30, 45, 75, 90, 120]) {
+      const picked = preTick(list, total, readTheme('Syöttäminen'));
+      expect(sum(picked)).toBeLessThanOrEqual(total);
+      expect(picked.length).toBeLessThanOrEqual(PRETICK_MAX);
+      expect(picked).not.toContain('gk');
+      // Ticked ids keep the list order.
+      expect(picked).toEqual(ids(list).filter((id) => picked.includes(id)));
     }
+    // Nothing fits -> the first; an empty list -> nothing.
+    expect(preTick(list, 5, readTheme('Syöttäminen'))).toEqual(['p4']);
+    expect(preTick([], 60, null)).toEqual([]);
+    // A goalkeeping theme may tick the goalkeeper drill.
+    const keeper = shownDrills(themeDrillList(ctx({}, 'Maalivahti')));
+    expect(preTick(keeper, 60, readTheme('Maalivahti'))).toContain('gk');
   });
 
-  it('becomes library copies with the fitted minutes', () => {
-    const blocks = suggestionBlocks(suggestPractice(ctx(), 60));
-    expect(blocks.map((b) => b.drillId)).toEqual(suggestPractice(ctx(), 60).map((x) => x.drill.id));
-    expect(blocks.reduce((s, b) => s + b.minutes, 0)).toBe(60);
-    expect(blocks[0].phase).toBe('warmup');
+  /** @critical Owner 2026-12-07: a practice with harjoitteet - skip those, fill only what is left, no forced first. */
+  it('skips the drills already in the practice and fills only the minutes left', () => {
+    const list = shownDrills(themeDrillList(ctx()));
+    const theme = readTheme('Syöttäminen');
+    const exclude = new Set(['p4']);
+    expect(preTick(list, 25, theme, { exclude, fallback: false })).toEqual(['p3', 'p1']);
+    expect(preTick(list, 25, theme, { exclude })).not.toContain('p4');
+    // Nothing fits in what is left: nothing ticked (the fallback is for an empty practice only).
+    expect(preTick(list, 5, theme, { exclude, fallback: false })).toEqual([]);
+    expect(preTick(list, 0, theme, { exclude, fallback: false })).toEqual([]);
+    expect(tickFirst(list, 3, theme, exclude)).toEqual(['p3', 'p1', 'p2']);
+    expect(tickFirst(list, 99, theme, exclude)).toHaveLength(list.length - 1);
   });
 
-  it('an empty library suggests nothing', () => {
-    expect(suggestPractice(ctx({ drills: [] }), 75)).toEqual([]);
+  it('"Harjoitteita: n" ticks the first n in list order (a goalkeeper drill last unless the theme is goalkeeping)', () => {
+    const list = shownDrills(themeDrillList(ctx()));
+    const theme = readTheme('Syöttäminen');
+    expect(tickFirst(list, 3, theme)).toEqual(['p4', 'p3', 'p1']);
+    expect(tickFirst(list, 4, theme)).toEqual(['p4', 'p3', 'p1', 'p2']);
+    expect(tickFirst(list, 6, theme)).toEqual(['gk', 'p4', 'p3', 'p1', 'p2', 'w2']);
+    expect(tickFirst(list, 0, theme)).toEqual([]);
+    expect(tickFirst(list, 99, theme)).toHaveLength(list.length);
   });
 
-  it('fitMinutes: exact sums in steps of 5, the main ones absorbing the difference', () => {
-    expect(fitMinutes([15, 15, 15, 20], 75, [1, 2]).reduce((a, b) => a + b, 0)).toBe(75);
-    expect(fitMinutes([10, 10], 93, [0])).toEqual([48, 45]);
-    expect(fitMinutes([10, 10, 10], 8).reduce((a, b) => a + b, 0)).toBe(8);
-    expect(fitMinutes([10, 20], 0)).toEqual([10, 20]);
-    expect(fitMinutes([], 60)).toEqual([]);
+  /** @critical Added to the practice in list order, as library copies with the minutes chosen here. */
+  it('the ticked drills become library copies in list order, whatever order they were ticked in', () => {
+    const list = shownDrills(themeDrillList(ctx()));
+    const blocks = tickedBlocks(list, new Set(['w2', 'p1', 'p4']), (d) => (d.id === 'p4' ? 25 : drillMinutes(d)));
+    expect(blocks.map((b) => b.drillId)).toEqual(['p4', 'p1', 'w2']);
+    expect(blocks.map((b) => b.minutes)).toEqual([25, 15, 15]);
+    expect(blocks.every((b) => b.type === 'activity' && b.title)).toBe(true);
+    expect(new Set(blocks.map((b) => b.id)).size).toBe(3);
   });
 });

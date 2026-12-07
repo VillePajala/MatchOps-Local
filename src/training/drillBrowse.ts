@@ -9,8 +9,8 @@
  *   drill was used, when last, and which drills the last practice with the
  *   same theme had (derived from the stored sessions: nothing new is stored);
  * - the picker's sections: theme matches, recently used, then by category;
- * - "Uusi harjoitus teemasta": a warm-up, 2-3 theme-matching harjoitteet and
- *   a final game whose minutes sum to the planned length, each swappable.
+ * - "Teemaan sopivat harjoitteet" (#28): a tick list of the drills that suit
+ *   the theme - no roles, no fixed structure - pre-ticked to fill the length.
  */
 
 import { fitsPlayers, hasTag, matchesDrillQuery } from './drillLibrary';
@@ -299,157 +299,118 @@ export function pickerSections(drills: readonly Drill[], filter: PickerFilter, c
 }
 
 // ---------------------------------------------------------------------------
-// "Uusi harjoitus teemasta" (#15)
+// "Teemaan sopivat harjoitteet" (#15, reworked by #28 / #29)
 // ---------------------------------------------------------------------------
 
-/** A suggested practice's three kinds of place: the warm-up, the theme's harjoitteet, the final game. */
-export type SuggestSlot = 'warmup' | 'main' | 'final';
-
-export interface SuggestedItem {
-  slot: SuggestSlot;
-  drill: Drill;
-  minutes: number;
-  /** The drill's focus tags match the theme (a main harjoite may not when the library has too few). */
-  themeMatch: boolean;
-}
-
-export interface SuggestContext {
+/**
+ * The theme's tick list (#28, owner 2026-12-07): no forced structure, no roles
+ * (warm-up / theme drill / final game) - a coach may start with a game and end
+ * with a warm-up kind of drill. Only the drills and what the library learned.
+ */
+export interface ThemeListContext {
   /** The coach's own drills and the starter drills. */
   drills: readonly Drill[];
   theme: ThemeMatch | null;
   usage: ReadonlyMap<string, DrillUse>;
   lastTheme: ReadonlySet<string>;
-  /** The expected player count, when known: drills for that many come first. */
-  players?: number;
 }
 
-const WARMUP_CATEGORIES: readonly DrillCategory[] = ['warmup', 'physical'];
-const FINAL_CATEGORIES: readonly DrillCategory[] = ['game', 'small_sided_game'];
-const NOT_MAIN: readonly DrillCategory[] = ['warmup', 'physical', 'cooldown', 'game'];
+export interface ThemeList {
+  /** Every drill that suits the theme: own first, then last time with this theme, the most used, favourites, A-Z. */
+  matching: Drill[];
+  /** The rest of the library (own first, the most used first): shown only when the theme has fewer than FEW_MATCHES. */
+  others: Drill[];
+}
 
-function eligible(drill: Drill, slot: SuggestSlot, theme: ThemeMatch | null): boolean {
-  if (slot === 'warmup') return WARMUP_CATEGORIES.includes(drill.category);
-  if (slot === 'final') return FINAL_CATEGORIES.includes(drill.category);
-  if (NOT_MAIN.includes(drill.category)) return false;
-  // A goalkeeper drill is a main harjoite only in a goalkeeping practice.
-  return drill.category !== 'goalkeeping' || !!theme?.tags.includes('goalkeeping');
+/** Fewer theme matches than this and "Muut harjoitteet" follows them. */
+export const FEW_MATCHES = 3;
+/** The "Harjoitteita" count chips (#29a). */
+export const COUNT_CHIPS = [3, 4, 5, 6] as const;
+/** The pre-tick never ticks more than this many (the largest count chip). */
+export const PRETICK_MAX = 6;
+
+/** A drill's own length (15 min when it has none). */
+export const drillMinutes = (drill: Pick<Drill, 'durationMinutes'>): number => (drill.durationMinutes > 0 ? drill.durationMinutes : 15);
+
+/** Own first, then last time with this theme, the most used, favourites, A-Z. */
+function themeListOrder(ctx: ThemeListContext) {
+  return (a: Drill, b: Drill): number => {
+    const own = (d: Drill) => (d.source === 'own' ? 0 : 1);
+    if (own(a) !== own(b)) return own(a) - own(b);
+    const last = (d: Drill) => (ctx.lastTheme.has(d.id) ? 0 : 1);
+    if (last(a) !== last(b)) return last(a) - last(b);
+    const used = (d: Drill) => ctx.usage.get(d.id)?.count ?? 0;
+    if (used(a) !== used(b)) return used(b) - used(a);
+    if (a.isFavorite !== b.isFavorite) return a.isFavorite ? -1 : 1;
+    return byName(a, b);
+  };
+}
+
+/** The theme's drills and, when there are few, the rest of the library (each drill once). */
+export function themeDrillList(ctx: ThemeListContext): ThemeList {
+  if (!ctx.theme) return { matching: [], others: [] };
+  const order = themeListOrder(ctx);
+  const matching = ctx.drills.filter((d) => matchesTheme(d, ctx.theme)).sort(order);
+  const others = matching.length < FEW_MATCHES ? ctx.drills.filter((d) => !matchesTheme(d, ctx.theme)).sort(order) : [];
+  return { matching, others };
+}
+
+/** The list as shown: the matches, then "Muut harjoitteet" when there are few. */
+export const shownDrills = (list: ThemeList): Drill[] => [...list.matching, ...list.others];
+
+/**
+ * The tick order: the list order, a goalkeeper drill only after the rest
+ * unless the theme is goalkeeping (it rarely suits the whole team).
+ */
+const isKeeperOnly = (d: Drill, theme: ThemeMatch | null) => d.category === 'goalkeeping' && !theme?.tags.includes('goalkeeping');
+
+function tickCandidates(list: readonly Drill[], theme: ThemeMatch | null, exclude: ReadonlySet<string>): Drill[] {
+  const free = list.filter((d) => !exclude.has(d.id));
+  return [...free.filter((d) => !isKeeperOnly(d, theme)), ...free.filter((d) => isKeeperOnly(d, theme))];
+}
+
+export interface TickOptions {
+  /** Drills already in the practice: never ticked (not added twice). */
+  exclude?: ReadonlySet<string>;
+  /** When nothing fits, tick the first one anyway (an empty practice); off when the practice already has harjoitteet. */
+  fallback?: boolean;
 }
 
 /**
- * How well a drill fits a place: the theme first, then what the library
- * learned (last time with this theme, how often used), the player count,
- * the coach's own and favourites; a real game before a small-sided one at
- * the end. Higher is better.
+ * What is ticked when the list opens (#28): in list order, each drill whose
+ * own length still fits in `totalMinutes` (the practice's length, or what is
+ * left of it when the practice already has harjoitteet), until it is filled
+ * (at most PRETICK_MAX). Drills already in the practice are skipped. Nothing
+ * fits -> the first one (only with `fallback`). A goalkeeper drill only for a
+ * goalkeeping theme. Returns ids in list order.
  */
-function score(drill: Drill, slot: SuggestSlot, ctx: SuggestContext): number {
-  let s = 0;
-  if (matchesTheme(drill, ctx.theme)) s += 1000;
-  if (ctx.lastTheme.has(drill.id)) s += 300;
-  s += Math.min(ctx.usage.get(drill.id)?.count ?? 0, 5) * 20;
-  if (ctx.players && (drill.playersMin !== undefined || drill.playersMax !== undefined)) s += fitsPlayers(drill, ctx.players) ? 100 : -200;
-  if (drill.source === 'own') s += 50;
-  if (drill.isFavorite) s += 30;
-  if (drill.diagram) s += 10;
-  if (slot === 'final' && drill.category === 'game') s += 400;
-  return s;
-}
-
-/** The drills that can fill a place, best first (ties: A-Z). */
-export function slotCandidates(slot: SuggestSlot, ctx: SuggestContext): Drill[] {
-  return ctx.drills
-    .filter((d) => eligible(d, slot, ctx.theme))
-    .map((d) => ({ d, s: score(d, slot, ctx) }))
-    .sort((a, b) => b.s - a.s || byName(a.d, b.d))
-    .map((x) => x.d);
-}
-
-const STEP = 5;
-const baseMinutes = (drill: Drill) => (drill.durationMinutes > 0 ? drill.durationMinutes : 15);
-
-/**
- * Minutes that sum exactly to `total`: each drill's own length scaled to fit,
- * in steps of 5 (at least 5 each while the total allows), the difference
- * taken from / given to the main harjoitteet first. `total` <= 0 keeps them.
- */
-export function fitMinutes(base: readonly number[], total: number, mainIndexes: readonly number[] = []): number[] {
-  if (base.length === 0) return [];
-  if (!(total > 0)) return [...base];
-  const sum = base.reduce((a, b) => a + b, 0) || base.length;
-  const floor = total >= STEP * base.length ? STEP : 1;
-  const out = base.map((m) => Math.max(floor, Math.round(((m || 1) * total) / sum / STEP) * STEP));
-  const order = [...mainIndexes, ...base.map((_, i) => i).filter((i) => !mainIndexes.includes(i))];
-  for (let guard = 0; guard < 1000; guard++) {
-    const diff = total - out.reduce((a, b) => a + b, 0);
-    if (diff === 0) break;
-    const step = Math.min(STEP, Math.abs(diff));
-    if (diff > 0) {
-      // Give to the shortest main harjoite (then the others).
-      const i = order.reduce((best, j) => (out[j] < out[best] ? j : best), order[0]);
-      out[i] += step;
-    } else {
-      // Take from the longest main harjoite that can spare it (then the others).
-      const can = order.filter((j) => out[j] > floor);
-      if (can.length === 0) break;
-      const i = can.reduce((best, j) => (out[j] > out[best] ? j : best), can[0]);
-      out[i] -= Math.min(step, out[i] - floor);
+export function preTick(list: readonly Drill[], totalMinutes: number, theme: ThemeMatch | null, options: TickOptions = {}): string[] {
+  const { exclude = new Set<string>(), fallback = true } = options;
+  const candidates = tickCandidates(list, theme, exclude);
+  const picked = new Set<string>();
+  let sum = 0;
+  for (const d of candidates.filter((x) => !isKeeperOnly(x, theme))) {
+    if (picked.size >= PRETICK_MAX || sum >= totalMinutes) break;
+    const m = drillMinutes(d);
+    if (sum + m <= totalMinutes) {
+      picked.add(d.id);
+      sum += m;
     }
   }
-  return out;
-}
-
-/** How many theme harjoitteet a practice of this length gets (2 or 3). */
-export const mainCount = (totalMinutes: number): number => (totalMinutes >= 75 ? 3 : 2);
-
-/**
- * A full practice for the theme (#15): a warm-up, 2-3 harjoitteet that suit
- * the theme (other main drills only when the library has too few) and a final
- * game, the minutes summing to `totalMinutes`. A place the library cannot
- * fill is left out.
- */
-export function suggestPractice(ctx: SuggestContext, totalMinutes: number): SuggestedItem[] {
-  const used = new Set<string>();
-  const first = (slot: SuggestSlot) => {
-    const d = slotCandidates(slot, ctx).find((x) => !used.has(x.id));
-    if (d) used.add(d.id);
-    return d;
-  };
-  const picks: { slot: SuggestSlot; drill: Drill }[] = [];
-  const warmup = first('warmup');
-  if (warmup) picks.push({ slot: 'warmup', drill: warmup });
-  for (let i = 0; i < mainCount(totalMinutes); i++) {
-    const d = first('main');
-    if (d) picks.push({ slot: 'main', drill: d });
-  }
-  const final = first('final');
-  if (final) picks.push({ slot: 'final', drill: final });
-  const minutes = fitMinutes(
-    picks.map((p) => baseMinutes(p.drill)),
-    totalMinutes,
-    picks.map((p, i) => (p.slot === 'main' ? i : -1)).filter((i) => i >= 0),
-  );
-  return picks.map((p, i) => ({ ...p, minutes: minutes[i], themeMatch: matchesTheme(p.drill, ctx.theme) }));
+  if (fallback && picked.size === 0 && candidates.length > 0) picked.add(candidates[0].id);
+  return list.filter((d) => picked.has(d.id)).map((d) => d.id);
 }
 
 /**
- * "Vaihda" (one tap): the next drill for the same place that is not already
- * in the practice, wrapping round; the minutes stay. Unchanged when there is
- * no other.
+ * "Harjoitteita: n" (#29a): the first n in list order (goalkeeper drills last
+ * unless the theme is goalkeeping), skipping the drills already in the practice.
  */
-export function swapSuggestion(items: readonly SuggestedItem[], index: number, ctx: SuggestContext): SuggestedItem[] {
-  const item = items[index];
-  if (!item) return [...items];
-  const others = new Set(items.filter((_, i) => i !== index).map((x) => x.drill.id));
-  const list = slotCandidates(item.slot, ctx).filter((d) => !others.has(d.id));
-  // Another theme-matching drill when there is one; any other only when there is none.
-  const matching = list.filter((d) => matchesTheme(d, ctx.theme));
-  const pool = matching.some((d) => d.id !== item.drill.id) ? matching : list;
-  const at = pool.findIndex((d) => d.id === item.drill.id);
-  const next = pool[(at + 1) % pool.length];
-  if (!next || next.id === item.drill.id) return [...items];
-  return items.map((x, i) => (i === index ? { ...x, drill: next, themeMatch: matchesTheme(next, ctx.theme) } : x));
+export function tickFirst(list: readonly Drill[], n: number, theme: ThemeMatch | null, exclude: ReadonlySet<string> = new Set()): string[] {
+  const picked = new Set(tickCandidates(list, theme, exclude).slice(0, Math.max(0, n)).map((d) => d.id));
+  return list.filter((d) => picked.has(d.id)).map((d) => d.id);
 }
 
-/** The suggestion as the practice's harjoitteet (library copies with the fitted minutes). */
-export function suggestionBlocks(items: readonly SuggestedItem[]): ActivityBlock[] {
-  return items.map((x) => ({ ...activityFromDrill(x.drill), minutes: x.minutes }));
+/** The ticked drills as the practice's harjoitteet, in list order (library copies with their minutes). */
+export function tickedBlocks(list: readonly Drill[], ticked: ReadonlySet<string>, minutes: (drill: Drill) => number): ActivityBlock[] {
+  return list.filter((d) => ticked.has(d.id)).map((d) => ({ ...activityFromDrill(d), minutes: minutes(d) }));
 }

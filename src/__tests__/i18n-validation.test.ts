@@ -820,7 +820,11 @@ describe('Translation File Validation', () => {
       // +25 training.slots.*, +5 training.reminder.*, +settings.rowSubSlots; -settings.rowSubPlain and
       // -week.noTraining / noGame / plan / title / upNext (the two-tile strip and its heading are gone,
       // owner 2026-12-07). 4700.
-      expect(enKeys.length).toBe(4700);
+      // Treenit iteration 5 (#28 theme tick list, #29 even split): +training.suggest.matching / noMatches /
+      // others / count / tickedCount_one / _other, +training.session.splitEven / splitDone; -training.suggest.slot.*
+      // (3), suitsTheme, swap, swapOf, listLabel (the roles and "Vaihda" are gone). 4701.
+      // Owner 2026-12-07 on #1170: +training.suggest.inPractice ("jo harjoituksessa"). 4702.
+      expect(enKeys.length).toBe(4702);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1080,7 +1084,9 @@ describe('Translation File Validation', () => {
       // Treenit iteration 1 PR 4 (+61, see EN above). 4632.
       // Treenit iteration 2 (+7 -1, see EN above). 4638.
       // Treenit design review (+18). 4658. Treenit iteration 4 (+48 -6, see EN above). 4700.
-      expect(fiKeys.length).toBe(4700);
+      // Treenit iteration 5 (+8 -7, see EN above). 4701.
+      // + training.suggest.inPractice. 4702.
+      expect(fiKeys.length).toBe(4702);
     });
   });
 });
