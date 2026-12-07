@@ -24,10 +24,6 @@ import type {
   DrillFocusTag,
 } from './types';
 
-/** The age groups the starter drills are tagged with (stored in `Drill.ageGroups`). */
-export const STARTER_AGE_GROUPS = ['6-8', '9-11', '12-14'] as const;
-export type StarterAgeGroup = (typeof STARTER_AGE_GROUPS)[number];
-
 /** Fixed timestamps: the drills are the same for everyone. */
 const STARTER_TIME = '2026-12-04T00:00:00.000Z';
 
@@ -38,6 +34,9 @@ interface StarterText {
   name: string;
   description: string;
   coachingPoints: string[];
+  /** "Helpota" / "Vaikeuta" (#31): one short line each. */
+  easier: string;
+  harder: string;
 }
 
 export interface StarterDrillDef {
@@ -46,7 +45,8 @@ export interface StarterDrillDef {
   category: DrillCategory;
   minutes: number;
   players: [number, number];
-  ages: StarterAgeGroup[];
+  /** The ages the drill suits, in years: [youngest, oldest] (#31). */
+  ages: [number, number];
   focus: DrillFocusTag[];
   /** quantity, Finnish name, English name */
   equipment: [number, string, string][];
@@ -138,7 +138,7 @@ function diagram(area: DrillDiagramArea, parts: Parts): DrillDiagram {
 }
 
 // ---------------------------------------------------------------------------
-// The drills (25). Age groups: 6-8, 9-11, 12-14 years. The last three (warm-up
+// The drills (25). Ages 6-14 (written for 6-8, 9-11 and 12-14 year olds). The last three (warm-up
 // and ball routines with version 2 pictures, plan section 13 #11) wait for the
 // owner's review like the first 22 did.
 // ---------------------------------------------------------------------------
@@ -149,7 +149,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'warmup',
     minutes: 10,
     players: [6, 16],
-    ages: ['6-8'],
+    ages: [6, 8],
     focus: ['warmup', 'dribbling'],
     equipment: [[1, 'pallo / pelaaja', 'ball per player'], [10, 'kartiota', 'cones'], [2, 'kiinniottajien liiviä', 'bibs for the taggers']],
     diagram: diagram('grid', {
@@ -166,12 +166,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Jokaisella on pallo, ja kentällä on kartioista tehtyjä portteja. Pelaajat kuljettavat ja yrittävät käydä mahdollisimman monen portin läpi. Kaksi kiinniottajaa (liivit, ei palloa) yrittää koskettaa. Kiinni jäänyt seisoo jalat haarallaan ja pallo käsissä; vapaa pelaaja vapauttaa hänet kuljettamalla pallon jalkojen välistä. Vaihda kiinniottajat minuutin välein.',
       coachingPoints: ['Pallo lähellä jalkaa, pienet kosketukset', 'Katse ylös: missä on vapaa portti ja missä kiinniottaja', 'Suunnanmuutos heti portin jälkeen'],
+      easier: 'Yksi kiinniottaja ja enemmän portteja. Kiinniottajat kävelevät.',
+      harder: 'Kolme kiinniottajaa ja vähemmän portteja. Portin läpi vain heikommalla jalalla.',
     },
     en: {
       name: 'Gate tag',
       description:
         'Everyone has a ball, and the area has gates made of cones. Players dribble and try to go through as many gates as they can. Two taggers (bibs, no ball) try to touch them. A tagged player stands with legs apart holding the ball; a free player sets them free by dribbling the ball between their legs. Change the taggers every minute.',
       coachingPoints: ['Ball close to the foot, small touches', 'Eyes up: where is a free gate, where is a tagger', 'Change direction right after the gate'],
+      easier: 'One tagger and more gates. The taggers walk.',
+      harder: 'Three taggers and fewer gates. Through a gate with the weaker foot only.',
     },
   },
   {
@@ -179,7 +183,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'warmup',
     minutes: 8,
     players: [4, 20],
-    ages: ['6-8'],
+    ages: [6, 8],
     focus: ['warmup', 'dribbling'],
     equipment: [[1, 'pallo / pelaaja', 'ball per player'], [4, 'kartiota', 'cones']],
     diagram: diagram('grid', {
@@ -195,12 +199,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Kaikki kuljettavat omaa palloa alueella. Valmentaja huutaa värin: vihreä = kuljeta reippaasti, keltainen = hidasta ja kuljeta varovasti, punainen = pysäytä pallo pohjalla ja seiso paikallasi. Lisää värejä kun homma sujuu, esim. sininen = vaihda suuntaa, violetti = kuljeta heikommalla jalalla.',
       coachingPoints: ['Pallo pysähtyy pohjalla, ei kädellä', 'Pienet kosketukset kun vauhti hidastuu', 'Kuuntele ja katso ylös, älä palloa'],
+      easier: 'Vain kolme väriä ja isompi alue. Näytä väri myös kädellä.',
+      harder: 'Lisää värejä ja vaihda nopeammin. Punaisella pysäytys heikommalla jalalla.',
     },
     en: {
       name: 'Traffic lights',
       description:
         'Everyone dribbles their own ball in the area. The coach calls a colour: green = dribble fast, yellow = slow down and dribble carefully, red = stop the ball with the sole and stand still. Add colours once it goes well, e.g. blue = change direction, purple = dribble with the weaker foot.',
       coachingPoints: ['Stop the ball with the sole, not the hand', 'Small touches when the speed drops', 'Listen and look up, not at the ball'],
+      easier: 'Only three colours and a bigger area. Show the colour with your hand too.',
+      harder: 'More colours, called faster. On red, stop the ball with the weaker foot.',
     },
   },
   {
@@ -208,7 +216,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'technical',
     minutes: 8,
     players: [6, 16],
-    ages: ['6-8', '9-11'],
+    ages: [6, 11],
     focus: ['dribbling', 'defending'],
     equipment: [[1, 'pallo / pelaaja', 'ball per player'], [4, 'kartiota', 'cones']],
     diagram: diagram('grid', {
@@ -223,12 +231,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Kaikki kuljettavat palloa pienessä laatikossa. Samalla suojataan omaa palloa ja yritetään potkaista muiden palloja ulos. Jos oma pallo menee ulos, haetaan se ja tehdään pieni tehtävä (esim. 5 pomputusta) ennen paluuta. Kierros kestää 60-90 sekuntia; kuka ei pudonnut kertaakaan?',
       coachingPoints: ['Vartalo pallon ja vastustajan väliin', 'Pallo kauempana jalasta, joka on lähempänä vastustajaa', 'Pidä katse ylhäällä, etsi tilaa'],
+      easier: 'Isompi laatikko. Ulos mennyt palaa heti ilman tehtävää.',
+      harder: 'Pienempi laatikko ja pidempi kierros. Vain heikompi jalka.',
     },
     en: {
       name: 'King of the box',
       description:
         'Everyone dribbles in a small box, protecting their own ball and trying to knock the others\' balls out. If your ball goes out, fetch it and do a small task (e.g. 5 juggles) before coming back. A round lasts 60-90 seconds; who never went out?',
       coachingPoints: ['Body between the ball and the opponent', 'Keep the ball on the foot away from the opponent', 'Head up, look for space'],
+      easier: 'A bigger box. A player whose ball went out comes straight back, no task.',
+      harder: 'A smaller box and a longer round. Weaker foot only.',
     },
   },
   {
@@ -236,7 +248,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'technical',
     minutes: 10,
     players: [6, 16],
-    ages: ['6-8'],
+    ages: [6, 8],
     focus: ['dribbling', 'defending'],
     equipment: [[1, 'pallo / kala', 'ball per fish'], [4, 'kartiota', 'cones'], [2, 'liiviä', 'bibs']],
     diagram: diagram('grid', {
@@ -253,12 +265,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Kalat (pallo jalassa) seisovat alueen toisessa päässä, hait (ilman palloa) keskellä. Merkistä kalat kuljettavat alueen toiseen päähän. Hait yrittävät voittaa pallon tai potkaista sen ulos. Kalasta, joka menettää pallon, tulee hai. Viimeinen kala voittaa.',
       coachingPoints: ['Kuljeta tilaan, pois hain luota', 'Hämäys ja vauhdinmuutos ohitukseen', 'Haina: mene lähelle ja odota hetki, älä syöksy'],
+      easier: 'Yksi hai ja leveämpi alue. Hai saa vain koskettaa palloa.',
+      harder: 'Enemmän haita tai kapeampi alue. Kala pysäyttää pallon päätyrajalle.',
     },
     en: {
       name: 'Sharks and fish',
       description:
         'The fish (each with a ball) stand at one end, the sharks (no ball) in the middle. On the signal the fish dribble to the other end. The sharks try to win a ball or kick it out. A fish who loses the ball becomes a shark. The last fish wins.',
       coachingPoints: ['Dribble into space, away from the shark', 'A feint and a change of pace to get past', 'As a shark: get close and wait a moment, do not dive in'],
+      easier: 'One shark and a wider area. The shark may only touch the ball.',
+      harder: 'More sharks or a narrower area. A fish must stop the ball on the end line.',
     },
   },
   {
@@ -266,7 +282,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'finishing',
     minutes: 10,
     players: [4, 12],
-    ages: ['6-8', '9-11'],
+    ages: [6, 11],
     focus: ['shooting', 'dribbling'],
     equipment: [[1, 'maali', 'goal'], [6, 'kartiota', 'cones'], [6, 'palloa', 'balls']],
     diagram: diagram('half', {
@@ -282,12 +298,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Kaksi jonoa maalin edessä. Vuorollaan pelaaja kuljettaa kartioiden ohi ja laukaisee maaliin. Hae pallo ja mene toisen jonon perään. Jonot vuorottelevat, jotta maalivahti ehtii valmiiksi. Laukaisu ennen merkittyä rajaa.',
       coachingPoints: ['Katse ylös ennen laukausta: missä maalivahti on', 'Tukijalka pallon viereen', 'Laukaisu jalan sisä- tai päälipuolella, ei varpailla'],
+      easier: 'Kartiot harvemmassa ja laukaisu lähempää. Aluksi ilman maalivahtia.',
+      harder: 'Laukaisu heikommalla jalalla. Puolustaja lähtee perään viimeiseltä kartiolta.',
     },
     en: {
       name: 'Dribble and shoot',
       description:
         'Two lines in front of the goal. In turn a player dribbles past the cones and shoots. Fetch your ball and join the other line. The lines take turns so the goalkeeper is ready. Shoot before the marked line.',
       coachingPoints: ['Look up before the shot: where is the goalkeeper', 'Standing foot next to the ball', 'Strike with the inside or the laces, not the toes'],
+      easier: 'Cones further apart and a closer shot. No goalkeeper at first.',
+      harder: 'Shoot with the weaker foot. A defender chases from the last cone.',
     },
   },
   {
@@ -295,7 +315,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'small_sided_game',
     minutes: 12,
     players: [4, 12],
-    ages: ['6-8', '9-11'],
+    ages: [6, 11],
     focus: ['attacking', 'defending'],
     equipment: [[2, 'pikkumaalia', 'small goals'], [4, 'kartiota', 'cones'], [8, 'palloa', 'balls']],
     diagram: diagram('grid', {
@@ -314,12 +334,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Kaksi joukkuetta jonoissa kentän sivuilla, kumpikin puolustaa omaa pikkumaaliaan. Valmentaja syöttää pallon kentälle, ja kummastakin jonosta lähtee yksi pelaaja. Pallon saanut hyökkää, toinen puolustaa. Peli päättyy maaliin tai kun pallo menee ulos; seuraava pari lähtee heti.',
       coachingPoints: ['Ensimmäinen kosketus eteenpäin, kohti maalia', 'Hyökkääjä: hämää ja mene ohi vauhdilla', 'Puolustaja: mene nopeasti lähelle, sitten hidasta ja odota'],
+      easier: 'Pallo selvästi hyökkääjälle ennen puolustajaa. Isommat maalit.',
+      harder: 'Pallo keskelle, jolloin siitä kamppaillaan. Aikaraja 6 sekuntia.',
     },
     en: {
       name: '1v1 to small goals',
       description:
         'Two teams in lines on the sides, each defending its own small goal. The coach plays a ball in and one player from each line goes. Whoever gets the ball attacks, the other defends. It ends with a goal or when the ball goes out; the next pair goes at once.',
       coachingPoints: ['First touch forward, towards the goal', 'Attacker: feint and go past with speed', 'Defender: close down fast, then slow down and wait'],
+      easier: 'Play the ball clearly to the attacker, ahead of the defender. Bigger goals.',
+      harder: 'Play the ball into the middle so both fight for it. A 6-second limit.',
     },
   },
   {
@@ -327,7 +351,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'small_sided_game',
     minutes: 15,
     players: [6, 12],
-    ages: ['6-8', '9-11'],
+    ages: [6, 11],
     focus: ['small_sided', 'attacking'],
     equipment: [[4, 'pikkumaalia', 'small goals'], [4, 'kartiota', 'cones'], [4, 'liiviä', 'bibs'], [4, 'palloa', 'balls']],
     diagram: diagram('grid', {
@@ -344,12 +368,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Kaksi joukkuetta, kummallakin kaksi pikkumaalia puolustettavana. Maalin saa tehdä kumpaan tahansa vastustajan maaliin. Kun toinen maali on tukossa, peli käännetään toiseen maaliin. Pelit 3-4 minuuttia, tauko välissä. Kentän ulkopuolella on varapalloja, jotta peli jatkuu nopeasti.',
       coachingPoints: ['Katso, kumpi maali on vapaa, ja käännä peli sinne', 'Leveys: yksi pelaaja kummallakin laidalla', 'Pallon menetyksen jälkeen heti takaisin'],
+      easier: 'Isompi kenttä ja leveämmät maalit.',
+      harder: 'Pienempi kenttä. Maali kelpaa vasta kolmen syötön jälkeen.',
     },
     en: {
       name: '3v3 to four goals',
       description:
         'Two teams, each defending two small goals. You can score in either of the opponents\' goals. When one goal is blocked, switch the play to the other one. Games of 3-4 minutes with a break in between. Spare balls around the area keep the game going.',
       coachingPoints: ['See which goal is free and switch the play there', 'Width: one player on each side', 'After losing the ball, win it back at once'],
+      easier: 'A bigger pitch and wider goals.',
+      harder: 'A smaller pitch. A goal counts only after three passes.',
     },
   },
   {
@@ -357,7 +385,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'technical',
     minutes: 8,
     players: [4, 16],
-    ages: ['6-8', '9-11'],
+    ages: [6, 11],
     focus: ['dribbling'],
     equipment: [[1, 'pallo / pelaaja', 'ball per player'], [12, 'kartiota', 'cones']],
     diagram: diagram('grid', {
@@ -371,12 +399,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Kaksi tai useampi kartiorata. Pelaaja pujottelee kartioiden välistä, kääntyy viimeisen kartion jälkeen ja kuljettaa suoraan takaisin jonon perään. Vaihda välillä tapaa: vain oikea jalka, vain vasen, vain ulkosyrjä, pohjavedot. Lopuksi rata kilpana jonojen kesken.',
       coachingPoints: ['Kosketus joka kartion välissä', 'Käytä jalan sisä- ja ulkosyrjää', 'Käännöksessä pallo mukaan yhdellä kosketuksella'],
+      easier: 'Kartiot harvemmassa, ensin kävellen. Jalan saa valita itse.',
+      harder: 'Kartiot tiheämmin ja aika otetaan. Sovittu käännös, esim. Cruyff.',
     },
     en: {
       name: 'Slalom and turn',
       description:
         'Two or more cone lanes. A player dribbles through the cones, turns after the last one and dribbles straight back to the end of the line. Change the way now and then: right foot only, left foot only, outside of the foot, sole rolls. Finish with a race between the lines.',
       coachingPoints: ['A touch between every pair of cones', 'Use the inside and the outside of the foot', 'Take the ball with you in one touch when turning'],
+      easier: 'Cones further apart, walking first. Players choose the foot.',
+      harder: 'Cones closer together, timed. A set turn, e.g. a Cruyff.',
     },
   },
   {
@@ -384,7 +416,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'technical',
     minutes: 8,
     players: [2, 20],
-    ages: ['6-8'],
+    ages: [6, 8],
     focus: ['passing'],
     equipment: [[1, 'pallo / pari', 'ball per pair']],
     diagram: diagram('grid', {
@@ -398,12 +430,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Parit noin 5 metrin päässä toisistaan. Toinen heittää pallon käsin, toinen ottaa sen haltuun ja syöttää takaisin maata pitkin. 10 heiton jälkeen vaihto. Haltuunotto ensin jalan sisäsyrjällä, sitten reidellä ja jalan päällä. Etäisyyttä voi kasvattaa.',
       coachingPoints: ['Liiku pallon alle ajoissa', 'Pehmeä kosketus: jalka "antaa periksi"', 'Pallo pysähtyy lähelle, sitten heti syöttö'],
+      easier: 'Lyhyempi matka ja heitto alakautta. Haltuunotto sisäsyrjällä.',
+      harder: 'Pidempi matka ja korkeampi heitto. Haltuunotto ja syöttö heikommalla jalalla.',
     },
     en: {
       name: 'Throw and control',
       description:
         'Pairs about 5 metres apart. One throws the ball by hand, the other controls it and passes it back along the ground. Swap after 10 throws. Control first with the inside of the foot, then with the thigh and the laces. Make the distance longer as it gets easier.',
       coachingPoints: ['Get under the ball in time', 'Soft touch: the foot "gives"', 'Ball stops close, then pass at once'],
+      easier: 'A shorter distance and an underarm throw. Control with the inside of the foot.',
+      harder: 'A longer distance and a higher throw. Control and pass with the weaker foot.',
     },
   },
   {
@@ -411,7 +447,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'technical',
     minutes: 10,
     players: [4, 20],
-    ages: ['9-11'],
+    ages: [9, 11],
     focus: ['passing'],
     equipment: [[1, 'pallo / pari', 'ball per pair'], [12, 'kartiota', 'cones']],
     diagram: diagram('grid', {
@@ -426,12 +462,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Parit liikkuvat alueella, jossa on kartioportteja. Pari syöttää pallon portin läpi toisilleen ja siirtyy sitten seuraavalle vapaalle portille. Laske, montako porttia pari ehtii minuutissa. Vaikeutus: vain kaksi kosketusta, tai portin läpi heikommalla jalalla.',
       coachingPoints: ['Syöttö maata pitkin, nilkka lukittuna', 'Vastaanotto suuntaan, jossa on seuraava portti', 'Puhu parille: "tänne!"'],
+      easier: 'Isommat portit ja vapaa kosketusmäärä.',
+      harder: 'Pari passiivista puolustajaa porttien väliin. Syöttö portin läpi yhdellä kosketuksella.',
     },
     en: {
       name: 'Passing gates',
       description:
         'Pairs move around an area with cone gates. The pair passes the ball through a gate to each other, then moves on to the next free gate. Count how many gates the pair manages in a minute. Harder: two touches only, or through the gate with the weaker foot.',
       coachingPoints: ['Pass along the ground, ankle locked', 'Receive towards the next gate', 'Talk to your partner: "here!"'],
+      easier: 'Bigger gates and free touches.',
+      harder: 'A couple of passive defenders between the gates. Pass through a gate first time.',
     },
   },
   {
@@ -439,7 +479,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'technical',
     minutes: 10,
     players: [4, 12],
-    ages: ['9-11', '12-14'],
+    ages: [9, 14],
     focus: ['passing'],
     equipment: [[3, 'kartiota / kolmio', 'cones per triangle'], [1, 'pallo / kolmio', 'ball per triangle']],
     diagram: diagram('grid', {
@@ -454,12 +494,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Kolme kartiota kolmioksi noin 10 metrin välein, yhdellä kartiolla kaksi pelaajaa. Syötä seuraavalle kartiolle ja juokse syöttösi perään. Vaihda suuntaa parin minuutin välein. Vaikeutus: vastaanotto kauemmalla jalalla ja eteenpäin, sitten kahdella kosketuksella.',
       coachingPoints: ['Avaa vartalo ennen kuin pallo tulee', 'Ensimmäinen kosketus vie palloa kohti seuraavaa', 'Syötön jälkeen heti liikkeelle'],
+      easier: 'Lyhyemmät välit ja vapaa kosketusmäärä.',
+      harder: 'Syöttö suoraan tai heikommalla jalalla. Toinen pallo samaan kolmioon.',
     },
     en: {
       name: 'Passing triangle',
       description:
         'Three cones in a triangle about 10 metres apart, two players at one cone. Pass to the next cone and follow your pass. Change direction every couple of minutes. Harder: receive on the far foot and forward, then two touches only.',
       coachingPoints: ['Open your body before the ball arrives', 'The first touch takes the ball towards the next player', 'Move right after your pass'],
+      easier: 'Shorter distances and free touches.',
+      harder: 'One-touch passes or the weaker foot. A second ball in the same triangle.',
     },
   },
   {
@@ -467,7 +511,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'rondo',
     minutes: 10,
     players: [5, 15],
-    ages: ['9-11', '12-14'],
+    ages: [9, 14],
     focus: ['passing'],
     equipment: [[4, 'kartiota / ruutu', 'cones per square'], [1, 'liivi / ruutu', 'bib per square'], [2, 'palloa / ruutu', 'balls per square']],
     diagram: diagram('grid', {
@@ -484,12 +528,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Neljä pelaajaa ruudun reunoilla, yksi keskellä. Reunapelaajat pitävät palloa, keskimmäinen yrittää voittaa sen. Kun keskimmäinen koskee palloon, virheen tehnyt menee keskelle. Ruutu noin 8 x 8 metriä; pienennä, kun sujuu.',
       coachingPoints: ['Liiku reunalla niin, että sinulle on syöttölinja', 'Syötä kauemmalle jalalle', 'Pallo liikkeessä: enintään kaksi kosketusta'],
+      easier: 'Isompi ruutu (10 x 10 m) tai 5v1. Kolme kosketusta.',
+      harder: 'Pienempi ruutu ja kaksi kosketusta. Syöttö ei saa kulkea ruudun yli ilmassa.',
     },
     en: {
       name: 'Rondo 4v1',
       description:
         'Four players on the sides of a square, one in the middle. The outside players keep the ball, the middle one tries to win it. When the middle player touches the ball, whoever made the mistake goes in. Square about 8 x 8 metres; make it smaller as it gets easier.',
       coachingPoints: ['Move along your side so there is a passing line to you', 'Pass to the far foot', 'Keep the ball moving: two touches at most'],
+      easier: 'A bigger box (10 x 10 m) or 5v1. Three touches.',
+      harder: 'A smaller box and two touches. No passes in the air.',
     },
   },
   {
@@ -497,7 +545,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'technical',
     minutes: 12,
     players: [4, 12],
-    ages: ['9-11', '12-14'],
+    ages: [9, 14],
     focus: ['dribbling', 'defending', 'attacking'],
     equipment: [[6, 'kartiota', 'cones'], [8, 'palloa', 'balls']],
     diagram: diagram('grid', {
@@ -515,12 +563,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Puolustaja syöttää pallon hyökkääjälle ja lähtee heti vastaan. Hyökkääjä yrittää kuljettaa pallon hallitusti puolustajan päätyrajan yli. Puolustaja voittaa, jos saa pallon tai potkaisee sen ulos. Roolit vaihtuvat: hyökkääjästä tulee seuraava puolustaja.',
       coachingPoints: ['Hyökkääjä: vauhti kohti puolustajaa, ohitus kun hän pysähtyy', 'Puolustaja: sivuttainen asento, ohjaa sivurajaan', 'Älä hyppää: odota, kunnes pallo on kaukana jalasta'],
+      easier: 'Leveämpi alue. Puolustaja lähtee vasta hyökkääjän kosketuksesta.',
+      harder: 'Kapeampi alue ja aikaraja 5 sekuntia. Pallo pysäytetään päätyrajalle.',
     },
     en: {
       name: '1v1 over the end line',
       description:
         'The defender passes to the attacker and closes down at once. The attacker tries to dribble the ball under control over the defender\'s end line. The defender wins by winning the ball or kicking it out. Roles change: the attacker becomes the next defender.',
       coachingPoints: ['Attacker: speed at the defender, go past when they stop', 'Defender: side-on, show them to the touchline', 'Do not dive in: wait until the ball is away from the foot'],
+      easier: 'A wider area. The defender goes only when the attacker touches the ball.',
+      harder: 'A narrower area and a 5-second limit. The ball must be stopped on the end line.',
     },
   },
   {
@@ -528,7 +580,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'finishing',
     minutes: 12,
     players: [6, 12],
-    ages: ['9-11', '12-14'],
+    ages: [9, 14],
     focus: ['attacking', 'shooting'],
     equipment: [[1, 'maali', 'goal'], [4, 'kartiota', 'cones'], [8, 'palloa', 'balls']],
     diagram: diagram('half', {
@@ -544,12 +596,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Kaksi hyökkääjää ja yksi puolustaja, maalissa maalivahti. Hyökkääjät lähtevät keskiympyrän tasolta. Pallollinen kuljettaa kohti puolustajaa; kun puolustaja tulee, syöttö kaverille, joka laukaisee. Jos puolustaja jää kaverin eteen, pallollinen jatkaa itse ja laukaisee.',
       coachingPoints: ['Kuljeta suoraan puolustajaa kohti, jotta hän joutuu valitsemaan', 'Kaveri pysyy leveänä ja vähän takana', 'Syötä oikealla hetkellä: kun puolustaja sitoutuu'],
+      easier: 'Puolustaja lähtee myöhemmin tai on ensin passiivinen.',
+      harder: 'Toinen puolustaja tulee perään (2v1+1). Laukaisu 8 sekunnin sisällä.',
     },
     en: {
       name: '2v1 to goal',
       description:
         'Two attackers and one defender, a goalkeeper in goal. The attackers start from the halfway area. The player on the ball dribbles at the defender; when the defender comes, pass to the partner who shoots. If the defender stays with the partner, keep going and shoot yourself.',
       coachingPoints: ['Dribble straight at the defender so they must choose', 'The partner stays wide and a little behind', 'Pass at the right moment: when the defender commits'],
+      easier: 'The defender starts later or is passive at first.',
+      harder: 'A second defender chases from behind (2v1+1). Shoot within 8 seconds.',
     },
   },
   {
@@ -557,7 +613,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'finishing',
     minutes: 12,
     players: [5, 12],
-    ages: ['9-11', '12-14'],
+    ages: [9, 14],
     focus: ['shooting', 'passing'],
     equipment: [[1, 'maali', 'goal'], [3, 'kartiota', 'cones'], [8, 'palloa', 'balls']],
     diagram: diagram('half', {
@@ -574,12 +630,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Jono maalin edessä ja yksi seinäpelaaja sivussa. Pelaaja syöttää seinälle, juoksee ohi ja saa pallon takaisin juoksuunsa ja laukaisee yhdellä tai kahdella kosketuksella. Seinäpelaaja vaihtuu muutaman vuoron jälkeen. Tee sama myös toiselta puolelta.',
       coachingPoints: ['Syötä ja lähde heti', 'Seinä: palauta pallo juoksun eteen', 'Laukaisu kohti kulmaa, ei maalivahtia'],
+      easier: 'Seinä ottaa pallon ensin haltuun. Laukaisu vapailla kosketuksilla.',
+      harder: 'Seinäsyöttö ja laukaus suoraan. Passiivinen puolustaja seinän selässä.',
     },
     en: {
       name: 'One-two and shoot',
       description:
         'A line in front of the goal and one wall player to the side. The player passes to the wall, runs past, gets the ball back into their run and shoots with one or two touches. Change the wall player every few turns. Do the same from the other side too.',
       coachingPoints: ['Pass and go at once', 'Wall: play the ball into the runner\'s path', 'Aim for the corner, not the goalkeeper'],
+      easier: 'The wall player controls the ball first. Free touches before the shot.',
+      harder: 'First-time wall pass and first-time shot. A passive defender behind the wall.',
     },
   },
   {
@@ -587,7 +647,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'technical',
     minutes: 10,
     players: [6, 12],
-    ages: ['12-14'],
+    ages: [12, 14],
     focus: ['passing', 'dribbling'],
     equipment: [[8, 'kartiota', 'cones'], [4, 'palloa', 'balls']],
     diagram: diagram('grid', {
@@ -603,12 +663,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Syöttäjä, vastaanottaja ja selän takana puolustaja (aluksi passiivinen). Vastaanottaja tarkistaa olan yli, ottaa pallon vastaan ja kääntyy puolustajan ohi kuljettaen jommankumman portin läpi. Roolit kiertävät. Kun käännös sujuu, puolustaja saa yrittää oikeasti.',
       coachingPoints: ['Katso olan yli ennen kuin pallo tulee', 'Vastaanotto kauemmalla jalalla, vartalo pallon ja puolustajan välissä', 'Käänny sille puolelle, jossa on tilaa'],
+      easier: 'Puolustaja pysyy passiivisena ja kauempana. Syöttö hitaammin.',
+      harder: 'Puolustaja yrittää täysillä alusta asti. Käännös yhdellä kosketuksella.',
     },
     en: {
       name: 'Receive and turn',
       description:
         'A passer, a receiver and a defender behind the receiver (passive at first). The receiver checks over the shoulder, receives and turns past the defender, dribbling through either gate. Roles rotate. Once the turn goes well, the defender may try for real.',
       coachingPoints: ['Check over your shoulder before the ball arrives', 'Receive on the far foot, body between the ball and the defender', 'Turn to the side where there is space'],
+      easier: 'The defender stays passive and further away. A slower pass.',
+      harder: 'The defender goes all out from the start. Turn with one touch.',
     },
   },
   {
@@ -616,7 +680,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'game',
     minutes: 20,
     players: [8, 12],
-    ages: ['9-11', '12-14'],
+    ages: [9, 14],
     focus: ['small_sided', 'attacking', 'defending'],
     equipment: [[2, 'maalia', 'goals'], [4, 'kartiota', 'cones'], [5, 'liiviä', 'bibs'], [6, 'palloa', 'balls']],
     diagram: diagram('grid', {
@@ -633,12 +697,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Pieni peli 4v4 maalivahdein. Pelit 4-5 minuuttia, tauon aikana yksi asia, johon keskitytään seuraavassa pelissä (esim. leveys tai heti takaisin menetyksen jälkeen). Varapallot maalien vierellä, jotta peli jatkuu nopeasti. Maalivahti aloittaa pelin heittämällä tai syöttämällä.',
       coachingPoints: ['Leveys ja syvyys: yksi kummallakin laidalla, yksi edessä', 'Laukaise kun on paikka', 'Menetyksen jälkeen lähin painaa heti'],
+      easier: 'Isompi kenttä tai yhteinen pelaaja pallolliselle (5v4).',
+      harder: 'Pienempi kenttä tai korkeintaan kolme kosketusta.',
     },
     en: {
       name: '4v4 with goalkeepers',
       description:
         'A small game of 4v4 with goalkeepers. Games of 4-5 minutes; in the break, one thing to focus on in the next game (e.g. width, or winning the ball straight back). Spare balls next to the goals keep the game going. The goalkeeper restarts with a throw or a pass.',
       coachingPoints: ['Width and depth: one on each side, one up front', 'Shoot when you have the chance', 'After losing the ball the nearest player presses at once'],
+      easier: 'A bigger pitch or a joker for the team in possession (5v4).',
+      harder: 'A smaller pitch or at most three touches.',
     },
   },
   {
@@ -646,7 +714,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'game',
     minutes: 15,
     players: [9, 12],
-    ages: ['12-14'],
+    ages: [12, 14],
     focus: ['transitions', 'small_sided'],
     equipment: [[2, 'pikkumaalia', 'small goals'], [4, 'kartiota', 'cones'], [8, 'liiviä (2 väriä)', 'bibs (2 colours)'], [8, 'palloa', 'balls']],
     diagram: diagram('grid', {
@@ -664,12 +732,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Kolme kolmen hengen joukkuetta. Kaksi pelaa 3v3, kolmas odottaa päätyrajan takana. Kun maali syntyy tai pallo menee ulos, joukkue, joka päästi maalin tai menetti pallon, menee odottamaan, ja odottava joukkue tulee heti sisään hyökkäämään toiseen suuntaan. Kierros 6-8 minuuttia; laske maalit.',
       coachingPoints: ['Siirtymä on nopeuskilpailu: ensimmäiset askeleet heti', 'Pallon voittaneet: ensimmäinen ajatus eteenpäin', 'Pallon menettäneet: estä ensin suora reitti maaliin'],
+      easier: 'Isompi kenttä. Uusi joukkue tulee sisään valmentajan syötöstä.',
+      harder: 'Pienempi kenttä. Sisään tulevalla joukkueella 6 sekuntia aikaa laukaista.',
     },
     en: {
       name: 'Three-team transition game',
       description:
         'Three teams of three. Two play 3v3, the third waits behind the end line. When a goal is scored or the ball goes out, the team that conceded or lost the ball goes off to wait, and the waiting team comes straight on and attacks the other way. Rounds of 6-8 minutes; count the goals.',
       coachingPoints: ['A transition is a race: the first steps at once', 'Ball won: first thought forward', 'Ball lost: first block the straight route to goal'],
+      easier: 'A bigger pitch. The new team comes on with a pass from the coach.',
+      harder: 'A smaller pitch. The team coming on has 6 seconds to shoot.',
     },
   },
   {
@@ -677,7 +749,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'rondo',
     minutes: 12,
     players: [7, 14],
-    ages: ['12-14'],
+    ages: [12, 14],
     focus: ['passing', 'defending'],
     equipment: [[4, 'kartiota / ruutu', 'cones per square'], [2, 'liiviä / ruutu', 'bibs per square'], [2, 'palloa / ruutu', 'balls per square']],
     diagram: diagram('grid', {
@@ -694,12 +766,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Viisi pelaajaa ruudun reunoilla, kaksi keskellä. Reunapelaajat pitävät palloa enintään kahdella kosketuksella. Kun keskimmäiset voittavat pallon, virheen tehnyt ja se, joka on ollut keskellä pisimpään, vaihtuvat. Laske syöttöjä: 10 peräkkäistä = piste. Ruutu noin 12 x 12 metriä.',
       coachingPoints: ['Syötä kahden puolustajan välistä, kun linja aukeaa', 'Puolustajat: toinen painaa, toinen sulkee keskilinjan', 'Ensimmäinen kosketus pois paineesta'],
+      easier: 'Isompi ruutu tai kolme kosketusta. Yksi lisäpelaaja ruudun keskelle.',
+      harder: 'Pienempi ruutu tai yksi kosketus. Keskimmäisille piste pallon voitosta.',
     },
     en: {
       name: 'Rondo 5v2',
       description:
         'Five players on the sides of a square, two in the middle. The outside players keep the ball with two touches at most. When the middle pair win the ball, the player who made the mistake and the one who has been in the middle longest swap. Count the passes: 10 in a row = a point. Square about 12 x 12 metres.',
       coachingPoints: ['Split the two defenders when the line opens', 'Defenders: one presses, the other closes the middle', 'First touch away from pressure'],
+      easier: 'A bigger box or three touches. One extra player in the middle of the box.',
+      harder: 'A smaller box or one touch. The defenders score a point for every ball won.',
     },
   },
   {
@@ -707,7 +783,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'tactical',
     minutes: 12,
     players: [4, 12],
-    ages: ['12-14'],
+    ages: [12, 14],
     focus: ['defending'],
     equipment: [[6, 'kartiota', 'cones'], [8, 'palloa', 'balls']],
     diagram: diagram('grid', {
@@ -725,12 +801,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Kapea kanava (noin 10 m leveä). Puolustaja syöttää pallon hyökkääjälle ja lähtee vastaan. Hyökkääjä yrittää kuljettaa päätyrajan yli, puolustaja voittaa pallon tai pysäyttää etenemisen kahdeksi sekunniksi. Keskity puolustajan työhön: lähestyminen, asento, ajoitus.',
       coachingPoints: ['Nopea lähestyminen, viimeiset metrit lyhyin askelin', 'Matala ja sivuttainen asento, ohjaa heikommalle jalalle', 'Taklaa vasta kun pallo karkaa hyökkääjältä'],
+      easier: 'Kapeampi kanava. Hyökkääjä etenee ensin puolivauhtia.',
+      harder: 'Leveämpi kanava tai hyökkääjälle tukipelaaja (2v1). Pallo pitää voittaa.',
     },
     en: {
       name: '1v1 defending in a channel',
       description:
         'A narrow channel (about 10 m wide). The defender passes to the attacker and closes down. The attacker tries to dribble over the end line; the defender wins the ball or stops the attacker going forward for two seconds. Focus on the defender\'s job: approach, body shape, timing.',
       coachingPoints: ['Fast approach, short steps for the last metres', 'Low and side-on, show them onto the weaker foot', 'Tackle only when the ball gets away from the attacker'],
+      easier: 'A narrower channel. The attacker goes at half speed at first.',
+      harder: 'A wider channel or a support player for the attacker (2v1). The ball must be won.',
     },
   },
   {
@@ -738,7 +818,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'warmup',
     minutes: 10,
     players: [4, 24],
-    ages: ['9-11', '12-14'],
+    ages: [9, 14],
     focus: ['warmup', 'physical'],
     equipment: [[8, 'kartiota', 'cones']],
     diagram: diagram('grid', {
@@ -751,12 +831,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Pelaajat jonoissa ratojen päässä, rata noin 20 metriä. Mennään radan päähän ja hölkätään takaisin. Liikkeet: hölkkä, polvennostot, kantapäät pakaraan, sivuaskeleet, ristiaskeleet, lantion avaus ja sulku, lyhyet kiihdytykset. Lopuksi sama pallon kanssa: kuljetus ja nopeat käännökset.',
       coachingPoints: ['Aloita rauhallisesti, vauhti kasvaa vähitellen', 'Ryhti ylhäällä, kädet mukana', 'Kiihdytyksissä lyhyet ja nopeat askeleet'],
+      easier: 'Lyhyempi rata ja ensin kävellen. Näytä jokainen liike.',
+      harder: 'Liikkeet nopeammin ja kiihdytys lopussa kilpana pareittain.',
     },
     en: {
       name: 'Moving warm-up in lanes',
       description:
         'Players in lines at the end of the lanes, a lane about 20 metres. Go to the end of the lane and jog back. Movements: jog, high knees, heels to the bottom, side steps, cross steps, hip openers and closers, short sprints. Finish the same way with a ball: dribbling and quick turns.',
       coachingPoints: ['Start easy, build the pace gradually', 'Stand tall, arms working', 'Short, quick steps in the sprints'],
+      easier: 'A shorter lane, walking first. Show every movement.',
+      harder: 'Quicker movements and a sprint race in pairs at the end.',
     },
   },
   {
@@ -764,7 +848,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'game',
     minutes: 15,
     players: [8, 14],
-    ages: ['12-14'],
+    ages: [12, 14],
     focus: ['small_sided', 'passing', 'attacking'],
     equipment: [[8, 'kartiota', 'cones'], [6, 'liiviä', 'bibs'], [4, 'palloa', 'balls']],
     diagram: diagram('grid', {
@@ -781,12 +865,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Kaksi joukkuetta, kummassakin päässä päätyalue. Piste tulee, kun pelaaja ottaa syötön haltuun vastustajan päätyalueella (juoksu alueelle syötön mukana, ei odottamaan sinne). Ei maalivahteja. Pelit 4-5 minuuttia. Helpotus: yksi yhteinen pelaaja pallolliselle joukkueelle.',
       coachingPoints: ['Ajoita juoksu: lähde kun syöttäjä nostaa katseen', 'Syötä juoksun eteen, ei jalkaan', 'Leveys venyttää puolustusta ja avaa välejä'],
+      easier: 'Isompi päätyalue ja yhteinen pelaaja pallolliselle.',
+      harder: 'Kapeampi päätyalue tai korkeintaan kolme kosketusta.',
     },
     en: {
       name: 'End zone game 5v5',
       description:
         'Two teams with an end zone at each end. A point is scored when a player controls a pass inside the opponents\' end zone (run in with the pass, do not wait there). No goalkeepers. Games of 4-5 minutes. Easier: one joker who plays for the team on the ball.',
       coachingPoints: ['Time the run: go when the passer looks up', 'Pass into the run, not to the feet', 'Width stretches the defence and opens gaps'],
+      easier: 'A bigger end zone and a joker for the team in possession.',
+      harder: 'A narrower end zone or at most three touches.',
     },
   },
   {
@@ -794,7 +882,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'warmup',
     minutes: 10,
     players: [4, 30],
-    ages: ['6-8', '9-11', '12-14'],
+    ages: [6, 14],
     focus: ['warmup', 'passing'],
     equipment: [[1, 'pallo / pari', 'ball per pair'], [12, 'tötsää', 'markers']],
     diagram: diagram('grid', {
@@ -812,12 +900,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Parit vastakkain noin 8-10 metrin päässä toisistaan, jokainen pari omalla kaistallaan. Yksi pallo paria kohden.\n\nRutiinit, noin minuutti kukin: sisäsyrjäsyöttö ja haltuunotto, haltuunotto toisella jalalla ja syöttö toisella, syöttö suoraan ensimmäisellä kosketuksella, syöttö ja juoksu pallon perään paikkaa vaihtaen, kuljetus kaistan puoliväliin ja syöttö sieltä.\n\nLopuksi pieni kilpailu: montako onnistunutta syöttöä pari saa 30 sekunnissa.',
       coachingPoints: ['Tukijalka pallon viereen, nilkka lukkoon', 'Ensimmäinen kosketus pois jaloista seuraavaan suuntaan', 'Katse kaveriin ennen syöttöä'],
+      easier: 'Lyhyempi matka ja vapaa kosketusmäärä. Pallon voi pysäyttää pohjalla.',
+      harder: 'Pidempi matka ja suorat syötöt. Vain heikompi jalka.',
     },
     en: {
       name: 'Ball routines in pairs',
       description:
         'Pairs face each other about 8-10 metres apart, each pair in its own lane. One ball per pair.\n\nRoutines, about a minute each: inside-foot pass and control, control with one foot and pass with the other, one-touch passing, pass and follow your pass to swap places, dribble to the middle of the lane and pass from there.\n\nFinish with a small contest: how many good passes can the pair make in 30 seconds.',
       coachingPoints: ['Standing foot beside the ball, ankle locked', 'First touch out of your feet towards the next direction', 'Look at your partner before you pass'],
+      easier: 'A shorter distance and free touches. Players may stop the ball with the sole.',
+      harder: 'A longer distance and first-time passes. Weaker foot only.',
     },
   },
   {
@@ -825,7 +917,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'warmup',
     minutes: 10,
     players: [6, 30],
-    ages: ['6-8', '9-11', '12-14'],
+    ages: [6, 14],
     focus: ['warmup', 'dribbling'],
     equipment: [[1, 'pallo / pelaaja', 'ball per player'], [4, 'tötsää', 'markers']],
     diagram: diagram('grid', {
@@ -842,12 +934,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Jokaisella pallo ja kaikki samalla alueella, noin 20 x 20 metriä ryhmän koon mukaan. Kuljetetaan vapaasti ja vältetään törmäyksiä.\n\nValmentaja antaa uuden tehtävän noin 30 sekunnin välein: vain oikea jalka, vain vasen jalka, ulkosyrjä, pohjakäännös, pallo pysähtyy pohjalla merkistä, nopea suunnanmuutos ja kiihdytys.\n\nVaikeutus: valmentaja nostaa käden ja näyttää sormia, pelaajat huutavat määrän. Näin katse nousee pallosta.',
       coachingPoints: ['Paljon pieniä kosketuksia, pallo lähellä', 'Katse ylös: missä on tilaa', 'Suunnanmuutoksen jälkeen vauhtia'],
+      easier: 'Isompi alue ja hitaampi tahti. Yksi tehtävä kerrallaan.',
+      harder: 'Pienempi alue ja tehtävät nopeammin. Kiinniottaja potkii palloja ulos.',
     },
     en: {
       name: 'Dribbling routines in an area',
       description:
         'Everyone has a ball and everyone is in the same area, about 20 x 20 metres depending on the group. Dribble freely and avoid bumping into others.\n\nThe coach gives a new task about every 30 seconds: right foot only, left foot only, outside of the foot, sole turn, stop the ball with the sole on the signal, quick change of direction and accelerate.\n\nHarder: the coach raises a hand and shows fingers, the players call out the number. This gets the eyes off the ball.',
       coachingPoints: ['Many small touches, ball close', 'Eyes up: where is the space', 'Speed up after the change of direction'],
+      easier: 'A bigger area and a slower pace. One task at a time.',
+      harder: 'A smaller area and quicker tasks. A tagger kicks balls out.',
     },
   },
   {
@@ -855,7 +951,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     category: 'warmup',
     minutes: 10,
     players: [4, 20],
-    ages: ['9-11', '12-14'],
+    ages: [9, 14],
     focus: ['warmup', 'physical'],
     equipment: [[1, 'tikapuut', 'ladder'], [4, 'aitaa', 'hurdles'], [6, 'keilaa', 'pins'], [1, 'pallo / pelaaja', 'ball per player']],
     diagram: diagram('grid', {
@@ -874,12 +970,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Rata kolmessa osassa. Pelaajat lähtevät jonosta noin viiden sekunnin välein, ja paluu hölkäten radan sivua.\n\n1. Tikapuut: yksi askel jokaiseen ruutuun, sitten kaksi, sitten sivuttain.\n2. Aidat: tasajalkahypyt tai polvennostot aitojen yli.\n3. Pujottelu: kuljetus keilojen välistä ja syöttö valmentajalle.\n\nVaihda liikettä joka kierroksella, ja lopuksi kilpa kahdessa rinnakkaisessa jonossa.',
       coachingPoints: ['Nopeat ja kevyet askeleet, päkiöillä', 'Kädet mukana, ryhti ylhäällä', 'Pujottelussa pallo lähellä, molemmat jalat käyttöön'],
+      easier: 'Vähemmän aitoja ja keilat harvemmassa. Ensin ilman palloa.',
+      harder: 'Aika otetaan ja rata kilpana. Pujottelu vain heikommalla jalalla.',
     },
     en: {
       name: 'Agility course: ladder, hurdles, slalom',
       description:
         'A course in three parts. Players leave the line about every five seconds and jog back along the side of the course.\n\n1. Ladder: one step in every square, then two, then sideways.\n2. Hurdles: two-footed jumps or high knees over the hurdles.\n3. Slalom: dribble through the pins and pass to the coach.\n\nChange the movement every round, and finish with a race in two lines side by side.',
       coachingPoints: ['Quick, light steps on the balls of the feet', 'Arms working, stand tall', 'In the slalom keep the ball close and use both feet'],
+      easier: 'Fewer hurdles and the poles further apart. Without a ball first.',
+      harder: 'Timed, as a race. The slalom with the weaker foot only.',
     },
   },
 ];
@@ -909,10 +1009,13 @@ export function getStarterDrills(language: string | undefined): Drill[] {
       gameType: 'soccer',
       isFavorite: false,
       source: 'starter',
-      ageGroups: [...def.ages],
+      ageMin: def.ages[0],
+      ageMax: def.ages[1],
       playersMin: def.players[0],
       playersMax: def.players[1],
       focusTags: [...def.focus],
+      easier: text.easier,
+      harder: text.harder,
       createdAt: STARTER_TIME,
       updatedAt: STARTER_TIME,
     };
@@ -922,8 +1025,3 @@ export function getStarterDrills(language: string | undefined): Drill[] {
 }
 
 export const isStarterDrill = (drill: Pick<Drill, 'source'>): boolean => drill.source === 'starter';
-
-/** Starter drills of one age group (all of them when none is chosen), in the given order. */
-export function filterByAgeGroup<T extends Pick<Drill, 'ageGroups'>>(drills: readonly T[], age: string | null): T[] {
-  return age ? drills.filter((d) => (d.ageGroups ?? []).includes(age)) : [...drills];
-}

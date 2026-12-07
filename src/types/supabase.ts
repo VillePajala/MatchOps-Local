@@ -270,16 +270,20 @@ export type Database = {
       drills: {
         Row: {
           age_groups: string[] | null
+          age_max: number | null
+          age_min: number | null
           category: string
           coaching_points: Json
           created_at: string
           description: string | null
           diagram: Json | null
           duration_minutes: number
+          easier: string | null
           edited_at: string | null
           equipment: Json
           focus_tags: string[]
           game_type: string
+          harder: string | null
           id: string
           is_favorite: boolean
           name: string
@@ -292,16 +296,20 @@ export type Database = {
         }
         Insert: {
           age_groups?: string[] | null
+          age_max?: number | null
+          age_min?: number | null
           category?: string
           coaching_points?: Json
           created_at?: string
           description?: string | null
           diagram?: Json | null
           duration_minutes?: number
+          easier?: string | null
           edited_at?: string | null
           equipment?: Json
           focus_tags?: string[]
           game_type?: string
+          harder?: string | null
           id: string
           is_favorite?: boolean
           name: string
@@ -314,16 +322,20 @@ export type Database = {
         }
         Update: {
           age_groups?: string[] | null
+          age_max?: number | null
+          age_min?: number | null
           category?: string
           coaching_points?: Json
           created_at?: string
           description?: string | null
           diagram?: Json | null
           duration_minutes?: number
+          easier?: string | null
           edited_at?: string | null
           equipment?: Json
           focus_tags?: string[]
           game_type?: string
+          harder?: string | null
           id?: string
           is_favorite?: boolean
           name?: string

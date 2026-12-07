@@ -540,6 +540,77 @@ describe('DrillLibrary', () => {
     expect(saved).not.toHaveProperty('focusTags');
   });
 
+  /** #31: the age range (quick ranges + one of its own) and Helpota / Vaikeuta, collapsed until used. @critical */
+  it('sets the ages and Helpota / Vaikeuta; the library filters by age', async () => {
+    mockInitial = [drill({ id: 'big', name: 'Isot', category: 'technical', ageMin: 13, ageMax: 15 })];
+    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('drill-new'));
+    fireEvent.change(screen.getByTestId('drill-name'), { target: { value: 'Pienet' } });
+    // The form stays short: no age selects and no note fields until asked for.
+    expect(screen.getByTestId('drill-age-any')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('drill-age-range')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('drill-easier')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('drill-harder')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('drill-age-6-9'));
+    expect(screen.getByTestId('drill-age-6-9')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('drill-age-6-9').textContent).toBe('6⁠–⁠9 yrs');
+    // "Other": two selects; reversed ends are put in order on save.
+    fireEvent.click(screen.getByTestId('drill-age-custom'));
+    expect(screen.getByTestId('drill-age-custom')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(screen.getByTestId('drill-age-min'), { target: { value: '11' } });
+    fireEvent.change(screen.getByTestId('drill-age-max'), { target: { value: '7' } });
+
+    fireEvent.click(screen.getByTestId('drill-easier-add'));
+    expect(screen.queryByTestId('drill-easier-add')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('drill-easier'), { target: { value: '  Isompi alue\nVapaat kosketukset ' } });
+    fireEvent.click(screen.getByTestId('drill-harder-add'));
+    fireEvent.change(screen.getByTestId('drill-harder'), { target: { value: '   ' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    const saved = mockSave.mock.calls[0][0] as Drill;
+    expect(saved).toMatchObject({ ageMin: 7, ageMax: 11, easier: 'Isompi alue\nVapaat kosketukset' });
+    expect(saved).not.toHaveProperty('harder');
+    await waitFor(() => expect(screen.queryByTestId('drill-editor')).not.toBeInTheDocument());
+
+    // The library's age filter: 6-9 keeps the new drill and drops the 13-15 one.
+    expect(screen.getAllByTestId('drill-card')).toHaveLength(2);
+    fireEvent.change(screen.getByTestId('drill-age-filter'), { target: { value: '6-9' } });
+    expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
+    expect(screen.getByText('Pienet')).toBeInTheDocument();
+    expect(screen.queryByTestId('drill-age-note')).not.toBeInTheDocument();
+  });
+
+  it('editing: a stored range of its own opens on "Other"; a stored note opens its field; clearing removes them', async () => {
+    mockInitial = [drill({ ageMin: 8, ageMax: 11, easier: 'Kävellen', harder: 'Yksi kosketus' })];
+    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit: Rondo 4v1' }));
+    expect(screen.getByTestId('drill-age-custom')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('drill-age-min')).toHaveValue('8');
+    expect(screen.getByTestId('drill-easier')).toHaveValue('Kävellen');
+    expect(screen.getByTestId('drill-harder')).toHaveValue('Yksi kosketus');
+    fireEvent.click(screen.getByTestId('drill-age-any'));
+    expect(screen.queryByTestId('drill-age-range')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('drill-easier'), { target: { value: '' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    const saved = mockSave.mock.calls[0][0] as Drill;
+    expect(saved).not.toHaveProperty('ageMin');
+    expect(saved).not.toHaveProperty('ageMax');
+    expect(saved).not.toHaveProperty('easier');
+    expect(saved.harder).toBe('Yksi kosketus');
+  });
+
+  it('the age filter never empties the library: nothing for the age shows all with a note', () => {
+    mockInitial = [drill({ id: 'big', name: 'Isot', ageMin: 13, ageMax: 15 })];
+    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    fireEvent.change(screen.getByTestId('drill-age-filter'), { target: { value: '6-9' } });
+    expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
+    expect(screen.getByTestId('drill-age-note').textContent).toContain('No drills for 6');
+  });
+
   it('a failed save keeps the editor open and says so', async () => {
     mockSave.mockReturnValue(null);
     render(<DrillLibrary isOpen onClose={jest.fn()} />);
@@ -626,12 +697,15 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     expect(screen.queryByTestId('drill-card-favorite')).not.toBeInTheDocument();
     expect(screen.queryByTestId('drill-new')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('starter-age-6-8'));
+    // #31: the quick ranges; a drill whose ages meet 6-9 stays, one for 12-14 goes.
+    fireEvent.click(screen.getByTestId('starter-age-6-9'));
     const young = screen.getAllByTestId('starter-card');
     expect(young.length).toBeLessThan(all);
     // The label never breaks (L2): word joiners round the dash, a no-break space before "yrs".
-    young.forEach((card) => expect(card.textContent).toContain('6\u2060–\u20608\u00a0yrs'));
+    young.forEach((card) => expect(card.textContent).toMatch(/\d\u2060–\u2060\d+\u00a0yrs/));
     expect(screen.queryByText('Rondo 5v2')).not.toBeInTheDocument();
+    expect(screen.getByText('Gate tag')).toBeInTheDocument();
+    expect(screen.queryByTestId('starter-age-note')).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByTestId('starter-search'), { target: { value: 'sharks' } });
     expect(screen.getAllByTestId('starter-card')).toHaveLength(1);
@@ -647,8 +721,12 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     const view = screen.getByTestId('starter-drill-view');
     expect(within(view).getByRole('heading', { name: 'Rondo 4v1' })).toBeInTheDocument();
     // Word joiners keep "9–11" whole (L2); they are invisible.
-    expect(within(view).getByTestId('starter-drill-meta').textContent?.replace(/\u2060/g, '')).toContain('10 min · 5–15 pl. · 9–11\u00a0yrs, 12–14\u00a0yrs');
+    expect(within(view).getByTestId('starter-drill-meta').textContent?.replace(/\u2060/g, '')).toContain('10 min · 5–15 pl. · 9–14\u00a0yrs');
     expect(within(view).getByText('Pass to the far foot')).toBeInTheDocument();
+    // #31: Helpota / Vaikeuta under their own headings.
+    const adapt = within(view).getByTestId('starter-drill-adaptations');
+    expect(within(adapt).getByRole('heading', { name: 'Easier' })).toBeInTheDocument();
+    expect(within(adapt).getByText('A bigger box (10 x 10 m) or 5v1. Three touches.')).toBeInTheDocument();
     expect(within(view).getByTestId('drill-diagram-thumb')).toBeInTheDocument();
 
     await act(async () => {

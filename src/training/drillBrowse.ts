@@ -13,7 +13,7 @@
  *   the theme - no roles, no fixed structure - pre-ticked to fill the length.
  */
 
-import { fitsPlayers, hasTag, matchesDrillQuery } from './drillLibrary';
+import { ageRank, filterByAge, fitsPlayers, hasTag, matchesDrillQuery, type AgeRange } from './drillLibrary';
 import { activityFromDrill } from './sessionBuilder';
 import {
   DRILL_FOCUS_TAGS,
@@ -194,6 +194,8 @@ export interface PickerFilter {
   shelf?: DrillShelf | 'own' | null;
   tag?: string | null;
   players?: number | null;
+  /** The age filter (#31): drills for other ages are left out; those that suit the age come first. */
+  age?: AgeRange | null;
 }
 
 export type PickerSection =
@@ -217,22 +219,25 @@ export const RECENT_MAX = 6;
 
 const byName = (a: Drill, b: Drill) => a.name.localeCompare(b.name, 'fi', { sensitivity: 'base' }) || a.id.localeCompare(b.id);
 
-/** Own drills first, favourites first, then A-Z. */
-function libraryOrder(a: Drill, b: Drill): number {
-  const own = (d: Drill) => (d.source === 'own' ? 0 : 1);
-  if (own(a) !== own(b)) return own(a) - own(b);
-  if (a.isFavorite !== b.isFavorite) return a.isFavorite ? -1 : 1;
-  return byName(a, b);
+/** Own drills first, then those that suit the age (#31), favourites first, then A-Z. */
+function libraryOrder(age: AgeRange | null | undefined) {
+  return (a: Drill, b: Drill): number => {
+    const own = (d: Drill) => (d.source === 'own' ? 0 : 1);
+    if (own(a) !== own(b)) return own(a) - own(b);
+    if (ageRank(a, age) !== ageRank(b, age)) return ageRank(a, age) - ageRank(b, age);
+    if (a.isFavorite !== b.isFavorite) return a.isFavorite ? -1 : 1;
+    return byName(a, b);
+  };
 }
 
 /** Theme matches: last time with this theme first, then the most used, then the library order. */
-function themeOrder(ctx: PickerContext) {
+function themeOrder(ctx: PickerContext, age: AgeRange | null | undefined) {
   return (a: Drill, b: Drill) => {
     const last = (d: Drill) => (ctx.lastTheme.has(d.id) ? 0 : 1);
     if (last(a) !== last(b)) return last(a) - last(b);
     const used = (d: Drill) => ctx.usage.get(d.id)?.count ?? 0;
     if (used(a) !== used(b)) return used(b) - used(a);
-    return libraryOrder(a, b);
+    return libraryOrder(age)(a, b);
   };
 }
 
@@ -250,6 +255,7 @@ function passes(drill: Drill, filter: PickerFilter, ctx: PickerContext): boolean
   if (filter.shelf && filter.shelf !== 'own' && shelfOf(drill) !== filter.shelf) return false;
   if (filter.tag && !hasTag(drill, filter.tag)) return false;
   if (filter.players && !fitsPlayers(drill, filter.players)) return false;
+  if (filter.age && ageRank(drill, filter.age) === 2) return false;
   return matchesPickerQuery(drill, filter.query ?? '', ctx.tagLabel);
 }
 
@@ -270,7 +276,7 @@ export function pickerSections(drills: readonly Drill[], filter: PickerFilter, c
       (a, b) =>
         theme(a) - theme(b) ||
         (recency(a) === recency(b) ? 0 : recency(a) < recency(b) ? 1 : -1) ||
-        themeOrder(ctx)(a, b),
+        themeOrder(ctx, filter.age)(a, b),
     );
     return sorted.length > 0 ? [{ kind: 'filtered', drills: sorted }] : [];
   }
@@ -280,20 +286,20 @@ export function pickerSections(drills: readonly Drill[], filter: PickerFilter, c
     return list;
   };
   const sections: PickerSection[] = [];
-  const themed = take(shown.filter((d) => matchesTheme(d, ctx.theme)).sort(themeOrder(ctx)));
+  const themed = take(shown.filter((d) => matchesTheme(d, ctx.theme)).sort(themeOrder(ctx, filter.age)));
   if (themed.length > 0) sections.push({ kind: 'theme', drills: themed });
   const recent = take(
     shown
       .filter((d) => !taken.has(d.id) && ctx.usage.has(d.id))
-      .sort((a, b) => (recency(a) === recency(b) ? libraryOrder(a, b) : recency(a) < recency(b) ? 1 : -1))
+      .sort((a, b) => (recency(a) === recency(b) ? libraryOrder(filter.age)(a, b) : recency(a) < recency(b) ? 1 : -1))
       .slice(0, RECENT_MAX),
   );
   if (recent.length > 0) sections.push({ kind: 'recent', drills: recent });
   for (const shelf of DRILL_SHELVES) {
-    const list = shown.filter((d) => !taken.has(d.id) && shelfOf(d) === shelf).sort(libraryOrder);
+    const list = shown.filter((d) => !taken.has(d.id) && shelfOf(d) === shelf).sort(libraryOrder(filter.age));
     if (list.length > 0) sections.push({ kind: 'shelf', shelf, drills: take(list) });
   }
-  const rest = shown.filter((d) => !taken.has(d.id)).sort(libraryOrder);
+  const rest = shown.filter((d) => !taken.has(d.id)).sort(libraryOrder(filter.age));
   if (rest.length > 0) sections.push({ kind: 'other', drills: rest });
   return sections;
 }
@@ -313,6 +319,8 @@ export interface ThemeListContext {
   theme: ThemeMatch | null;
   usage: ReadonlyMap<string, DrillUse>;
   lastTheme: ReadonlySet<string>;
+  /** The practice's ages (#31): drills for other ages are left out, those that suit them come first after own. */
+  age?: AgeRange | null;
 }
 
 export interface ThemeList {
@@ -320,6 +328,8 @@ export interface ThemeList {
   matching: Drill[];
   /** The rest of the library (own first, the most used first): shown only when the theme has fewer than FEW_MATCHES. */
   others: Drill[];
+  /** Nothing suited the practice's ages, so every drill is listed (#31: the screen says so). */
+  ageFellBack?: boolean;
 }
 
 /** Fewer theme matches than this and "Muut harjoitteet" follows them. */
@@ -332,11 +342,12 @@ export const PRETICK_MAX = 6;
 /** A drill's own length (15 min when it has none). */
 export const drillMinutes = (drill: Pick<Drill, 'durationMinutes'>): number => (drill.durationMinutes > 0 ? drill.durationMinutes : 15);
 
-/** Own first, then last time with this theme, the most used, favourites, A-Z. */
+/** Own first, then those that suit the age (#31), last time with this theme, the most used, favourites, A-Z. */
 function themeListOrder(ctx: ThemeListContext) {
   return (a: Drill, b: Drill): number => {
     const own = (d: Drill) => (d.source === 'own' ? 0 : 1);
     if (own(a) !== own(b)) return own(a) - own(b);
+    if (ageRank(a, ctx.age) !== ageRank(b, ctx.age)) return ageRank(a, ctx.age) - ageRank(b, ctx.age);
     const last = (d: Drill) => (ctx.lastTheme.has(d.id) ? 0 : 1);
     if (last(a) !== last(b)) return last(a) - last(b);
     const used = (d: Drill) => ctx.usage.get(d.id)?.count ?? 0;
@@ -350,9 +361,11 @@ function themeListOrder(ctx: ThemeListContext) {
 export function themeDrillList(ctx: ThemeListContext): ThemeList {
   if (!ctx.theme) return { matching: [], others: [] };
   const order = themeListOrder(ctx);
-  const matching = ctx.drills.filter((d) => matchesTheme(d, ctx.theme)).sort(order);
-  const others = matching.length < FEW_MATCHES ? ctx.drills.filter((d) => !matchesTheme(d, ctx.theme)).sort(order) : [];
-  return { matching, others };
+  // The age filter never empties the list: with nothing for the age, every drill stays (#31).
+  const { drills: pool, fellBack } = filterByAge(ctx.drills, ctx.age);
+  const matching = pool.filter((d) => matchesTheme(d, ctx.theme)).sort(order);
+  const others = matching.length < FEW_MATCHES ? pool.filter((d) => !matchesTheme(d, ctx.theme)).sort(order) : [];
+  return { matching, others, ...(fellBack ? { ageFellBack: true } : {}) };
 }
 
 /** The list as shown: the matches, then "Muut harjoitteet" when there are few. */

@@ -282,3 +282,40 @@ describe('"Teemaan sopivat harjoitteet" tick list (#28)', () => {
     expect(new Set(blocks.map((b) => b.id)).size).toBe(3);
   });
 });
+
+/** #31: the age filter in "Lisää harjoite" and "Valitse teemaan sopivat". @critical */
+describe('the age filter in the picker and the theme list (#31)', () => {
+  const lib: Drill[] = [
+    drill({ id: 'own_open', name: 'Oma ilman ikää', category: 'technical', focusTags: ['passing'] }),
+    drill({ id: 'own_old', name: 'Oma isoille', category: 'technical', focusTags: ['passing'], ageMin: 13, ageMax: 15 }),
+    drill({ id: 'own_young', name: 'Oma pienille', category: 'technical', focusTags: ['passing'], ageMin: 6, ageMax: 9 }),
+    drill({ id: 's_young', name: 'Aloitus pienille', category: 'technical', focusTags: ['passing'], source: 'starter', ageMin: 6, ageMax: 8 }),
+    drill({ id: 's_old', name: 'Aloitus isoille', category: 'technical', focusTags: ['passing'], source: 'starter', ageMin: 12, ageMax: 14 }),
+  ];
+  const pctx: PickerContext = { theme: null, usage: new Map(), lastTheme: new Set() };
+  const young = { min: 6, max: 9 };
+
+  it('the picker leaves out drills for other ages and puts the matches first (own still first)', () => {
+    const [shelf] = pickerSections(lib, { age: young }, pctx);
+    expect(shelf.kind).toBe('shelf');
+    expect(ids(shelf.drills)).toEqual(['own_young', 'own_open', 's_young']);
+    // A category chosen: one list, the same rule.
+    expect(ids(pickerSections(lib, { shelf: 'technique', age: young }, pctx)[0].drills)).toEqual(['own_young', 'own_open', 's_young']);
+    // No age: everything, as before.
+    expect(pickerSections(lib, {}, pctx)[0].drills).toHaveLength(5);
+  });
+
+  it('the theme list filters and orders by age, after own first; with nothing for the age it lists all and says so', () => {
+    const base: ThemeListContext = { drills: lib, theme: readTheme('Syöttäminen'), usage: new Map(), lastTheme: new Set() };
+    const list = themeDrillList({ ...base, age: young });
+    expect(ids(list.matching)).toEqual(['own_young', 'own_open', 's_young']);
+    expect(list.ageFellBack).toBeUndefined();
+    expect(themeDrillList({ ...base, age: { min: 13, max: 15 } }).matching.map((d) => d.id)).toEqual(['own_old', 'own_open', 's_old']);
+    // Only drills for other ages: every drill comes back, flagged.
+    const onlyOld = themeDrillList({ ...base, drills: [lib[1], lib[4]], age: young });
+    expect(ids(onlyOld.matching)).toEqual(['own_old', 's_old']);
+    expect(onlyOld.ageFellBack).toBe(true);
+    // No age chosen: the old order (own first, A-Z).
+    expect(ids(themeDrillList(base).matching)).toEqual(['own_open', 'own_old', 'own_young', 's_old', 's_young']);
+  });
+});

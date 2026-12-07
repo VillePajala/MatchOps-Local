@@ -32,14 +32,26 @@ import {
   subtextStyle,
   useCollapsingHeader,
 } from '@/styles/modalStyles';
-import { chipSelectClass } from './DrillPicker';
+import { AgeFilterSelect, ageFilterOptions, chipSelectClass } from './DrillPicker';
 import TrainingModal from './TrainingModal';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
-import DrillEditor, { categoryLabel, focusTagLabel, shelfLabel } from './DrillEditor';
-import { copyStarterDrill, duplicateDrill, filterDrills, newDrill, playerRangeText, tagsIn } from './drillLibrary';
+import DrillEditor, { ageLabel, categoryLabel, drillAgeLabel, focusTagLabel, shelfLabel } from './DrillEditor';
+import {
+  AGE_PRESETS,
+  ageKey,
+  copyStarterDrill,
+  drillAgeRange,
+  duplicateDrill,
+  filterByAge,
+  filterDrills,
+  newDrill,
+  parseAgeKey,
+  playerRangeText,
+  tagsIn,
+} from './drillLibrary';
 import { DRILL_SHELVES, matchesPickerQuery, shelfOf, type DrillShelf } from './drillBrowse';
-import { STARTER_AGE_GROUPS, filterByAgeGroup, getStarterDrills } from './starterDrills';
-import StarterDrillView, { ageGroupLabel } from './StarterDrillView';
+import { getStarterDrills } from './starterDrills';
+import StarterDrillView from './StarterDrillView';
 import { useDrills } from './useDrills';
 import { TRAINING_LIMITS, type Drill } from './types';
 
@@ -50,7 +62,7 @@ import { TRAINING_LIMITS, type Drill } from './types';
  * drill; it is stored only when saved with a name.
  *
  * A second view lists the MatchOps starter drills (MatchOps-perusharjoitteet,
- * plan A6c): read-only, filtered by age group, each opening a read-only view
+ * plan A6c): read-only, filtered by age (#31), each opening a read-only view
  * whose "Kopioi omaksi" saves an editable own copy and opens it.
  *
  * Lazily loaded from the Training tab, which only accounts with the
@@ -102,7 +114,10 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
   const { showToast } = useToast();
   const { drills, isLoading, isError, save, remove } = useDrills();
   const [section, setSection] = useState<'own' | 'starter'>('own');
-  const [age, setAge] = useState<string | null>(null);
+  // The age filter (#31), shared by both views: an ageKey, '' = all ages. The library has no practice: it starts on all.
+  const [ageValue, setAgeValue] = useState('');
+  const age = useMemo(() => parseAgeKey(ageValue), [ageValue]);
+  const ageOptions = useMemo(() => ageFilterOptions(t), [t]);
   const [starterOpen, setStarterOpen] = useState<Drill | null>(null);
   const [copying, setCopying] = useState(false);
   const starters = useMemo(() => getStarterDrills(i18n?.language), [i18n?.language]);
@@ -127,17 +142,21 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
   const tags = useMemo(() => tagsIn(drills), [drills]);
   const anyCount = drills.some((d) => d.playersMin !== undefined || d.playersMax !== undefined);
   const anyFavorite = drills.some((d) => d.isFavorite);
-  const filtered = !!query.trim() || !!shelf || favoritesOnly || !!tag || !!players;
+  const anyAge = drills.some((d) => drillAgeRange(d) !== null);
+  const filtered = !!query.trim() || !!shelf || favoritesOnly || !!tag || !!players || !!age;
   const resetFilters = () => {
     setQuery('');
     setShelf(null);
     setFavoritesOnly(false);
     setTag(null);
     setPlayers(null);
+    setAgeValue('');
   };
+  // Drills for other ages are left out, those that suit the age first; never an empty list because of the age (#31).
+  const ownAged = useMemo(() => filterByAge(shown, age), [shown, age]);
 
-  const shownStarters = useMemo(
-    () => filterByAgeGroup(starters, age).filter((d) => (!shelf || shelfOf(d) === shelf) && matchesPickerQuery(d, query, tagLabel)),
+  const startersAged = useMemo(
+    () => filterByAge(starters.filter((d) => (!shelf || shelfOf(d) === shelf) && matchesPickerQuery(d, query, tagLabel)), age),
     [starters, age, query, shelf, tagLabel],
   );
   const starterShelves = useMemo(() => DRILL_SHELVES.filter((x) => starters.some((d) => shelfOf(d) === x)), [starters]);
@@ -235,9 +254,10 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
           {section === 'starter' ? (
             <StarterSection
               t={t}
-              drills={shownStarters}
-              age={age}
-              onAge={setAge}
+              drills={startersAged.drills}
+              ageFellBack={startersAged.fellBack}
+              ageValue={ageValue}
+              onAge={setAgeValue}
               query={query}
               onQuery={setQuery}
               shelves={starterShelves}
@@ -323,9 +343,10 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
                 </div>
               )}
 
-              {/* Focus tags and player count */}
-              {(tags.length > 0 || anyCount) && (
+              {/* Ages (#31), focus tags and player count */}
+              {(tags.length > 0 || anyCount || anyAge) && (
                 <div className={`${CHIP_ROW} items-center`}>
+                  {anyAge && <AgeFilterSelect value={ageValue} onChange={setAgeValue} options={ageOptions} testId="drill-age-filter" />}
                   {anyCount && (
                     <label className="relative flex-shrink-0">
                       <span className="sr-only">{t('training.drills.playersFilter', 'Players')}</span>
@@ -356,6 +377,11 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
                 </div>
               )}
 
+              {ownAged.fellBack && (
+                <p className={`${subtextStyle} px-1`} role="status" data-testid="drill-age-note">
+                  {t('training.picker.ageNone', 'No drills for {{ages}} – showing all.', { ages: ageLabel(t, age) })}
+                </p>
+              )}
               {shown.length === 0 && !isLoading ? (
                 <div className="flex flex-col items-center gap-4 py-12 text-center" data-testid="drill-no-results">
                   <p className="text-[16px] text-ink-2">{t('training.drills.noResults', 'No drills match.')}</p>
@@ -367,7 +393,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
                 </div>
               ) : (
                 <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-label={t('training.drills.title', 'Drills')}>
-                  {shown.map((d) => (
+                  {ownAged.drills.map((d) => (
                     <li key={d.id} className="s1-raised flex h-full min-w-0 flex-col rounded-[20px] p-2.5" data-testid="drill-card">
                       <button
                         type="button"
@@ -389,6 +415,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
                             {d.durationMinutes > 0 ? ` · ${t('training.drills.minutesShort', '{{n}} min', { n: d.durationMinutes })}` : ''}
                             {playerRangeText(d) ? ` · ${t('training.drills.playersShort', '{{range}} pl.', { range: playerRangeText(d) })}` : ''}
                           </span>
+                          {drillAgeRange(d) && <span className="block truncate text-[13px] text-ink-3">{drillAgeLabel(t, d)}</span>}
                         </span>
                       </button>
                       <div className="mt-auto flex items-center justify-between pt-1">
@@ -460,7 +487,8 @@ const ageChip = chip;
 function StarterSection({
   t,
   drills,
-  age,
+  ageFellBack,
+  ageValue,
   onAge,
   query,
   onQuery,
@@ -472,8 +500,10 @@ function StarterSection({
 }: {
   t: ReturnType<typeof useTranslation>['t'];
   drills: Drill[];
-  age: string | null;
-  onAge: (age: string | null) => void;
+  ageFellBack: boolean;
+  /** An ageKey ('' = all ages). */
+  ageValue: string;
+  onAge: (age: string) => void;
   query: string;
   onQuery: (query: string) => void;
   shelves: readonly DrillShelf[];
@@ -494,15 +524,30 @@ function StarterSection({
       </div>
       <SearchField t={t} value={query} onChange={onQuery} testId="starter-search" />
       <div role="group" aria-label={t('training.starter.ageFilter', 'Age group')} className={CHIP_ROW}>
-        <button type="button" className={ageChip(!age)} aria-pressed={!age} onClick={() => onAge(null)}>
+        <button type="button" className={ageChip(!ageValue)} aria-pressed={!ageValue} onClick={() => onAge('')}>
           {t('training.drills.all', 'All')}
         </button>
-        {STARTER_AGE_GROUPS.map((a) => (
-          <button key={a} type="button" className={ageChip(age === a)} aria-pressed={age === a} onClick={() => onAge(age === a ? null : a)} data-testid={`starter-age-${a}`}>
-            {ageGroupLabel(t, a)}
-          </button>
-        ))}
+        {AGE_PRESETS.map((p) => {
+          const key = ageKey(p);
+          return (
+            <button
+              key={key}
+              type="button"
+              className={ageChip(ageValue === key)}
+              aria-pressed={ageValue === key}
+              onClick={() => onAge(ageValue === key ? '' : key)}
+              data-testid={`starter-age-${key}`}
+            >
+              {ageLabel(t, p)}
+            </button>
+          );
+        })}
       </div>
+      {ageFellBack && (
+        <p className={subtextStyle} role="status" data-testid="starter-age-note">
+          {t('training.picker.ageNone', 'No drills for {{ages}} – showing all.', { ages: ageLabel(t, parseAgeKey(ageValue)) })}
+        </p>
+      )}
       {shelves.length > 1 && (
         <div role="group" aria-label={t('training.picker.categories', 'Categories')} className={CHIP_ROW}>
           <button type="button" className={ageChip(!shelf)} aria-pressed={!shelf} onClick={() => onShelf(null)}>
@@ -550,7 +595,7 @@ function StarterSection({
                     {t('training.drills.minutesShort', '{{n}} min', { n: d.durationMinutes })}
                     {playerRangeText(d) ? ` · ${t('training.drills.playersShort', '{{range}} pl.', { range: playerRangeText(d) })}` : ''}
                   </span>
-                  <span className="block truncate text-[13px] text-ink-3">{(d.ageGroups ?? []).map((a) => ageGroupLabel(t, a)).join(', ')}</span>
+                  <span className="block truncate text-[13px] text-ink-3">{drillAgeLabel(t, d)}</span>
                 </span>
               </button>
               <button

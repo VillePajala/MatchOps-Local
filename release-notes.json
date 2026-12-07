@@ -3,6 +3,12 @@
   "releases": [
     {
       "date": "2026-12-07",
+      "internal": true,
+      "en": ["Training planning, in testing only: drills get an age range and easier / harder notes, and drill lists start at the practice's ages; nothing changes for you."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: harjoitteille ikätaso ja Helpota / Vaikeuta, ja listat alkavat harjoituksen ikätasosta; sinulle ei muutu mitään."]
+    },
+    {
+      "date": "2026-12-07",
       "en": ["Tournaments: each level has its own list of teams to pick the opponent from.", "Number fields: an emptied field no longer puts a zero in front."],
       "fi": ["Turnaukset: jokaiselle tasolle oma vastustajalista.", "Numerokentät: tyhjennetty kenttä ei enää lisää nollaa alkuun."]
     },

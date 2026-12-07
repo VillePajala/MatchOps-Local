@@ -22,6 +22,8 @@ import { useTrainingSessions } from './useTrainingSessions';
 import { useTrainingSettings } from './useTrainingSettings';
 import { useDrills } from './useDrills';
 import { getStarterDrills } from './starterDrills';
+import { practiceAgeOf } from './drillLibrary';
+import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { attendanceSummary } from './practiceCard';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 import {
@@ -337,6 +339,7 @@ export default function TrainingHomePanel({
         {fromTheme && (
           <ThemePracticeFromLibrary
             locale={locale}
+            teamId={fromTheme.teamId}
             sessions={sessions}
             initialMinutes={fromTheme.durationMinutes ?? 75}
             onApply={({ theme, minutes, blocks }) => {
@@ -376,11 +379,15 @@ export default function TrainingHomePanel({
  */
 function ThemePracticeFromLibrary({
   locale,
+  teamId,
   ...props
-}: { locale?: string } & Omit<React.ComponentProps<typeof ThemePracticeSheet>, 'drills' | 'starterDrills'>) {
+}: { locale?: string; teamId?: string } & Omit<React.ComponentProps<typeof ThemePracticeSheet>, 'drills' | 'starterDrills'>) {
   const { drills } = useDrills();
   const starterDrills = useMemo(() => getStarterDrills(locale), [locale]);
-  return <ThemePracticeSheet {...props} drills={drills} starterDrills={starterDrills} />;
+  // The new practice's team, else the one age group all the coach's teams share (#31).
+  const { data: teams = [] } = useTeamsQuery();
+  const practiceAge = useMemo(() => practiceAgeOf(teams, teamId), [teams, teamId]);
+  return <ThemePracticeSheet {...props} drills={drills} starterDrills={starterDrills} practiceAge={practiceAge} />;
 }
 
 /** "11/14" on a session row once attendance has been taken (here = present or late). */

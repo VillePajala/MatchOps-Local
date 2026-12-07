@@ -39,7 +39,8 @@ import { usePersonnel } from '@/hooks/usePersonnel';
 import type { GameType } from '@/types/game';
 import DrillDiagramBoard, { DrillDiagramThumb } from './DrillDiagramBoard';
 import { DiagramFullscreenViewer, useLandscape } from './DiagramFullscreen';
-import { TextParagraphs, pointsHeadingLabel } from './DrillEditor';
+import { DrillAdaptations, TextParagraphs, pointsHeadingLabel } from './DrillEditor';
+import { practiceAgeGroup } from './drillLibrary';
 import { blockName, groupLabel, modelName, partDrillName } from './SessionBlocks';
 import { effectiveGroups, groupPool, localDate, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
@@ -242,12 +243,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const [viewerId, setViewer] = useViewer();
   const gameType: GameType = teams.find((x) => x.id === session.teamId)?.gameType ?? 'soccer';
   // The age group for the shared header: the session's team, else the one age group all teams share.
-  const ageGroup = useMemo(() => {
-    const own = teams.find((x) => x.id === session.teamId)?.ageGroup?.trim();
-    if (own) return own;
-    const all = new Set(teams.map((x) => x.ageGroup?.trim()).filter((a): a is string => !!a));
-    return all.size === 1 ? [...all][0] : undefined;
-  }, [teams, session.teamId]);
+  const ageGroup = useMemo(() => practiceAgeGroup(teams, session.teamId), [teams, session.teamId]);
   const rosterIds = useMemo(() => roster.map((p) => p.id), [roster]);
   const names = useMemo(() => new Map(roster.map((p) => [p.id, p.nickname || p.name])), [roster]);
   const playerName = useCallback((id: string) => names.get(id) ?? '?', [names]);
@@ -585,8 +581,8 @@ function clockRound(entry: TimelineEntry, start: number | null, now: Date): numb
   return partRoundAt(entry.block, Math.max(0, minute) * 60);
 }
 
-/** The harjoite has something to open full size (its picture, instructions or points). */
-const canOpen = (item: DrillCopy): boolean => !!(item.diagram || item.coachingPoints?.length || item.description);
+/** The harjoite has something to open full size (its picture, instructions, points or Helpota / Vaikeuta). */
+const canOpen = (item: DrillCopy): boolean => !!(item.diagram || item.coachingPoints?.length || item.description || item.easier || item.harder);
 
 /** The drill's picture as a button that opens the drill full size. Only a real picture (C4). */
 function Thumb({
@@ -752,6 +748,7 @@ function CardBlock(props: CardBlockProps) {
             </div>
           </div>
           <Description text={block.description} />
+          <DrillAdaptations t={t} easier={block.easier} harder={block.harder} compact testId="card-adaptations" />
           <Variants variants={block.levelVariants} levelName={levelName} />
         </>
       )}
@@ -875,6 +872,7 @@ function GroupsPartCard({
                 </div>
               </div>
               <Description text={d.description} clamp />
+              <DrillAdaptations t={t} easier={d.easier} harder={d.harder} compact testId="card-adaptations" />
               {levelGroups && <Variants variants={d.levelVariants} levelName={levelName} />}
             </li>
           ))}
@@ -988,7 +986,7 @@ function DrillView({
   onBig: (big: boolean) => void;
   onClose: () => void;
 }) {
-  const { diagram, coachingPoints: points, description, pointsHeading } = item;
+  const { diagram, coachingPoints: points, description, pointsHeading, easier, harder } = item;
   const [width, setWidth] = useState(() => (typeof window !== 'undefined' ? Math.min(window.innerWidth - 24, 616) : 340));
   useEffect(() => {
     const measure = () => setWidth(Math.min(window.innerWidth - 24, 616));
@@ -1038,6 +1036,7 @@ function DrillView({
         </section>
       )}
       <TextParagraphs text={description} className="text-[17px] leading-relaxed text-ink" testId="card-drill-description" />
+      <DrillAdaptations t={t} easier={easier} harder={harder} testId="card-drill-adaptations" />
     </TrainingModal>
   );
 }

@@ -10,8 +10,28 @@ import {
   matchesDrillQuery,
   newDrill,
   parseCoachingPoints,
+  AGE_PRESETS,
+  ageKey,
+  ageRangeText,
+  ageRank,
+  drillAgeRange,
+  filterByAge,
+  fitsAge,
+  parseAgeKey,
+  practiceAgeGroup,
+  practiceAgeOf,
+  teamAgeRange,
 } from '../drillLibrary';
-import { DRILL_CATEGORIES, TRAINING_LIMITS, normalizeDrill, normalizeFocusTags, normalizePlayerRange, validateDrillForSave } from '../types';
+import {
+  DRILL_CATEGORIES,
+  TRAINING_LIMITS,
+  ageRangeOfGroups,
+  normalizeAgeRange,
+  normalizeDrill,
+  normalizeFocusTags,
+  normalizePlayerRange,
+  validateDrillForSave,
+} from '../types';
 
 const NOW = '2026-12-04T12:00:00.000Z';
 
@@ -130,5 +150,107 @@ describe('drill library helpers', () => {
     const d = normalizeDrill({ ...drill(), playersMin: 3.6, focusTags: [] });
     expect(d).toMatchObject({ playersMin: 4 });
     expect(d).not.toHaveProperty('focusTags');
+  });
+});
+
+/** #31: a drill's age range, the practice's age group and the age filter. @critical */
+describe('ages (#31)', () => {
+  it('normalizes an age range: whole years 3-25, ends in order, open ends kept', () => {
+    expect(normalizeAgeRange(6, 9)).toEqual({ ageMin: 6, ageMax: 9 });
+    expect(normalizeAgeRange(12, 7)).toEqual({ ageMin: 7, ageMax: 12 });
+    expect(normalizeAgeRange(1, 40)).toEqual({ ageMin: 3, ageMax: 25 });
+    expect(normalizeAgeRange(9.6, undefined)).toEqual({ ageMin: 10 });
+    expect(normalizeAgeRange('8', null)).toEqual({});
+  });
+
+  it('reads old starter age groups as the range they cover', () => {
+    expect(ageRangeOfGroups(['6-8', '9-11'])).toEqual({ ageMin: 6, ageMax: 11 });
+    expect(ageRangeOfGroups(['12-14'])).toEqual({ ageMin: 12, ageMax: 14 });
+    expect(ageRangeOfGroups(['U9', 7, null])).toEqual({});
+    expect(ageRangeOfGroups(undefined)).toEqual({});
+    // Through the normalizer: a stored range wins over the groups; the groups are not kept.
+    expect(normalizeDrill({ ...drill(), ageGroups: ['9-11'] })).toMatchObject({ ageMin: 9, ageMax: 11 });
+    expect(normalizeDrill({ ...drill(), ageGroups: ['9-11'], ageMin: 6, ageMax: 8 })).toMatchObject({ ageMin: 6, ageMax: 8 });
+    expect(normalizeDrill({ ...drill(), ageGroups: ['9-11'] })).not.toHaveProperty('ageGroups');
+  });
+
+  it('Helpota / Vaikeuta are trimmed, capped at 1000 characters and dropped when empty', () => {
+    const d = normalizeDrill({ ...drill(), easier: '  Isompi alue  ', harder: 'x'.repeat(1200) });
+    expect(d?.easier).toBe('Isompi alue');
+    expect(d?.harder).toHaveLength(TRAINING_LIMITS.ADAPT_MAX);
+    expect(normalizeDrill({ ...drill(), easier: '   ', harder: 7 })).not.toHaveProperty('easier');
+  });
+
+  it('age keys, labels text and the quick ranges', () => {
+    expect(AGE_PRESETS.map(ageKey)).toEqual(['6-9', '10-12', '13-15']);
+    expect(ageKey(null)).toBe('');
+    expect(ageKey({ min: 13 })).toBe('13-');
+    expect(parseAgeKey('6-9')).toEqual({ min: 6, max: 9 });
+    expect(parseAgeKey('-9')).toEqual({ max: 9 });
+    expect(parseAgeKey('12-6')).toEqual({ min: 6, max: 12 });
+    expect(parseAgeKey('')).toBeNull();
+    expect(parseAgeKey('-')).toBeNull();
+    expect(parseAgeKey('U10')).toBeNull();
+    expect(ageRangeText({ min: 6, max: 9 })).toBe('6–9');
+    expect(ageRangeText({ min: 13 })).toBe('13+');
+    expect(ageRangeText(null)).toBe('');
+    expect(drillAgeRange(drill())).toBeNull();
+    expect(drillAgeRange(drill({ ageMax: 9 }))).toEqual({ max: 9 });
+  });
+
+  it('a team age group as ages: U10 / P10 / T10 = 9-10; free text is not read', () => {
+    expect(teamAgeRange('U10')).toEqual({ min: 9, max: 10 });
+    expect(teamAgeRange('P11')).toEqual({ min: 10, max: 11 });
+    expect(teamAgeRange(' t9 ')).toEqual({ min: 8, max: 9 });
+    expect(teamAgeRange('12')).toEqual({ min: 11, max: 12 });
+    expect(teamAgeRange('Edustus')).toBeNull();
+    expect(teamAgeRange('U3')).toBeNull();
+    expect(teamAgeRange(undefined)).toBeNull();
+  });
+
+  it("the practice's age group: its team's, else the one all teams share, else none", () => {
+    const teams = [
+      { id: 't1', ageGroup: 'U10' },
+      { id: 't2', ageGroup: 'U12' },
+      { id: 't3' },
+    ];
+    expect(practiceAgeGroup(teams, 't2')).toBe('U12');
+    expect(practiceAgeGroup(teams, undefined)).toBeUndefined();
+    expect(practiceAgeGroup(teams, 't3')).toBeUndefined();
+    expect(practiceAgeGroup([{ id: 'a', ageGroup: 'U9' }, { id: 'b', ageGroup: ' U9' }, { id: 'c' }], undefined)).toBe('U9');
+    expect(practiceAgeOf(teams, 't1')).toEqual({ label: 'U10', range: { min: 9, max: 10 } });
+    expect(practiceAgeOf([{ id: 'x', ageGroup: 'Edustus' }], 'x')).toBeNull();
+  });
+
+  it('fits an age when the ranges meet; open ends reach anything; no range never fits', () => {
+    expect(fitsAge(drill({ ageMin: 6, ageMax: 9 }), { min: 9, max: 10 })).toBe(true);
+    expect(fitsAge(drill({ ageMin: 6, ageMax: 8 }), { min: 9, max: 10 })).toBe(false);
+    expect(fitsAge(drill({ ageMin: 13 }), { min: 15, max: 16 })).toBe(true);
+    expect(fitsAge(drill({ ageMax: 9 }), { min: 13 })).toBe(false);
+    expect(fitsAge(drill(), { min: 6, max: 9 })).toBe(false);
+    expect(ageRank(drill({ ageMin: 6, ageMax: 9 }), { min: 6, max: 9 })).toBe(0);
+    expect(ageRank(drill(), { min: 6, max: 9 })).toBe(1);
+    expect(ageRank(drill({ ageMin: 13, ageMax: 15 }), { min: 6, max: 9 })).toBe(2);
+    expect(ageRank(drill({ ageMin: 13, ageMax: 15 }), null)).toBe(0);
+  });
+
+  it('the age filter: matches first, then drills without ages; others out; never an empty list', () => {
+    const young = drill({ id: 'young', ageMin: 6, ageMax: 9 });
+    const open = drill({ id: 'open' });
+    const old = drill({ id: 'old', ageMin: 13, ageMax: 15 });
+    const young2 = drill({ id: 'young2', ageMin: 8, ageMax: 11 });
+    const list = [open, old, young, young2];
+    expect(filterByAge(list, { min: 6, max: 9 })).toEqual({ drills: [young, young2, open], fellBack: false });
+    expect(filterByAge(list, null)).toEqual({ drills: list, fellBack: false });
+    // Nothing for 20-year-olds but a drill without ages: that one stays.
+    expect(filterByAge(list, { min: 20 }).drills).toEqual([open]);
+    // Nothing at all fits: every drill comes back, and the screen is told.
+    expect(filterByAge([old], { min: 6, max: 9 })).toEqual({ drills: [old], fellBack: true });
+    expect(filterByAge([], { min: 6, max: 9 })).toEqual({ drills: [], fellBack: false });
+  });
+
+  it('the search also reads Helpota / Vaikeuta', () => {
+    expect(matchesDrillQuery(drill({ easier: 'Isompi alue' }), 'isompi')).toBe(true);
+    expect(matchesDrillQuery(drill({ harder: 'Kaksi kosketusta' }), 'kosketus')).toBe(true);
   });
 });

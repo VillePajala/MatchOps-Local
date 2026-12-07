@@ -4586,7 +4586,18 @@
       "show": "Näytä",
       "pointsHeading": "Listan otsikko",
       "descriptionHint": "Jätä tyhjä rivi kappaleiden väliin.",
-      "coachingPoints": "Valmennuspisteet"
+      "coachingPoints": "Valmennuspisteet",
+      "easier": "Helpota",
+      "harder": "Vaikeuta",
+      "easierPlaceholder": "Esim. isompi alue, vapaat kosketukset",
+      "harderPlaceholder": "Esim. pienempi alue, kaksi kosketusta",
+      "age": "Ikätaso",
+      "ageAny": "Kaikki iät",
+      "ageCustom": "Muu",
+      "ageMinLabel": "Nuorin",
+      "ageMaxLabel": "Vanhin",
+      "ageOpen": "–",
+      "ageYears": "{{n}} v"
     },
     "diagram": {
       "area": "Alue",
@@ -4985,7 +4996,11 @@
       "starter": "Perusharjoite",
       "searchPlaceholder": "Hae nimellä tai tunnisteella…",
       "categories": "Kategoriat",
-      "own": "Omat"
+      "own": "Omat",
+      "ageFilter": "Ikätaso",
+      "ageAll": "Ikä: kaikki",
+      "agePractice": "{{group}} ({{ages}})",
+      "ageNone": "Ei harjoitteita ikätasolle {{ages}} – näytetään kaikki."
     },
     "suggest": {
       "title": "Uusi harjoitus teemasta",

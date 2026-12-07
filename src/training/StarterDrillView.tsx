@@ -8,16 +8,10 @@ import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { ModalStickyPrimary, Z_LAYER, neutralBadgeStyle, sectionLabelStyle, subtextStyle } from '@/styles/modalStyles';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
 import TrainingModal from './TrainingModal';
-import { TextParagraphs, categoryLabel, focusTagLabel, pointsHeadingLabel } from './DrillEditor';
+import { DrillAdaptations, TextParagraphs, categoryLabel, drillAgeLabel, focusTagLabel, pointsHeadingLabel } from './DrillEditor';
 import { playerRangeText } from './drillLibrary';
 import type { Drill } from './types';
 
-type T = ReturnType<typeof useTranslation>['t'];
-
-/** "6–8 v." / "6–8 yrs" for a starter age group id ("6-8"). */
-export const ageGroupLabel = (t: T, age: string): string =>
-  // Kept on one line (L2): a no-break space before "v." and word joiners round the dash.
-  t('training.starter.ageGroup', '{{range}} yrs', { range: age.replace('-', '\u2060–\u2060') }).replace(/ /g, '\u00a0');
 
 /**
  * One MatchOps starter drill, read-only (plan A6c): the field picture, what is
@@ -43,7 +37,7 @@ export default function StarterDrillView({
     categoryLabel(t, drill.category),
     drill.durationMinutes > 0 ? t('training.drills.minutesShort', '{{n}} min', { n: drill.durationMinutes }) : null,
     range ? t('training.drills.playersShort', '{{range}} pl.', { range }) : null,
-    (drill.ageGroups ?? []).map((a) => ageGroupLabel(t, a)).join(', ') || null,
+    drillAgeLabel(t, drill) || null,
   ].filter(Boolean);
 
   return (
@@ -98,6 +92,8 @@ export default function StarterDrillView({
           </ul>
         </section>
       )}
+
+      <DrillAdaptations t={t} easier={drill.easier} harder={drill.harder} testId="starter-drill-adaptations" />
 
       {drill.equipment.length > 0 && (
         <section aria-labelledby="starter-drill-equipment" className="flex flex-col gap-2">

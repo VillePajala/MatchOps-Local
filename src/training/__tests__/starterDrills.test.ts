@@ -1,5 +1,6 @@
 import { copyStarterDrill, filterDrills } from '../drillLibrary';
-import { STARTER_AGE_GROUPS, STARTER_DRILL_DEFS, filterByAgeGroup, getStarterDrills, isStarterDrill } from '../starterDrills';
+import { AGE_PRESETS, filterByAge } from '../drillLibrary';
+import { STARTER_DRILL_DEFS, getStarterDrills, isStarterDrill } from '../starterDrills';
 import { DRILL_FOCUS_TAGS, normalizeDrill, validateDrillForSave } from '../types';
 import { ValidationError } from '@/interfaces/DataStoreErrors';
 
@@ -16,13 +17,31 @@ describe('starter drills', () => {
     ids.forEach((id) => expect(id).toMatch(/^starter_[a-z0-9_]+$/));
   });
 
-  it('every age group has drills, and of more than one kind', () => {
-    for (const age of STARTER_AGE_GROUPS) {
-      const list = filterByAgeGroup(getStarterDrills('fi'), age);
+  it('every quick age range has drills, and of more than one kind (#31)', () => {
+    for (const age of AGE_PRESETS) {
+      const { drills: list, fellBack } = filterByAge(getStarterDrills('fi'), age);
+      expect(fellBack).toBe(false);
       expect(list.length).toBeGreaterThanOrEqual(6);
       expect(new Set(list.map((d) => d.category)).size).toBeGreaterThanOrEqual(3);
     }
-    expect(filterByAgeGroup(getStarterDrills('fi'), null)).toHaveLength(STARTER_DRILL_DEFS.length);
+    expect(filterByAge(getStarterDrills('fi'), null).drills).toHaveLength(STARTER_DRILL_DEFS.length);
+  });
+
+  /** #31: an age range and short Helpota / Vaikeuta notes on every starter, in both languages. */
+  it.each(['fi', 'en'])('in %s: every drill has an age range and Helpota / Vaikeuta', (lang) => {
+    for (const d of getStarterDrills(lang)) {
+      expect(d.ageMin).toBeGreaterThanOrEqual(6);
+      expect(d.ageMax).toBeLessThanOrEqual(14);
+      expect(d.ageMin).toBeLessThanOrEqual(d.ageMax as number);
+      for (const text of [d.easier, d.harder]) {
+        expect(text?.length).toBeGreaterThan(10);
+        expect(text?.length).toBeLessThanOrEqual(160);
+      }
+      expect(d.easier).not.toBe(d.harder);
+    }
+    const fi = getStarterDrills('fi');
+    const en = getStarterDrills('en');
+    fi.forEach((d, i) => expect(d.easier).not.toBe(en[i].easier));
   });
 
   it.each(['fi', 'en'])('in %s: complete content that survives the storage normalizer unchanged', (lang) => {
@@ -80,7 +99,10 @@ describe('starter drills', () => {
       isFavorite: false,
       description: first.description,
       coachingPoints: first.coachingPoints,
-      ageGroups: first.ageGroups,
+      ageMin: first.ageMin,
+      ageMax: first.ageMax,
+      easier: first.easier,
+      harder: first.harder,
       createdAt: '2026-12-05T08:00:00.000Z',
     });
     expect(copy.diagram).toEqual(first.diagram);

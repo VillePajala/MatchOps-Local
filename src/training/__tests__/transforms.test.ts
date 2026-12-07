@@ -20,6 +20,10 @@ const USER = 'user_1';
 /** What the database hands back for an insert (defaults filled, edited_at stamped). */
 const asDrillRow = (insert: ReturnType<typeof drillToDb>): DrillRow => ({
   age_groups: null,
+  age_min: null,
+  age_max: null,
+  easier: null,
+  harder: null,
   points_heading: null,
   player_count_min: null,
   player_count_max: null,
@@ -59,8 +63,38 @@ const asSessionRow = (insert: ReturnType<typeof trainingSessionToDb>): TrainingS
 
 describe('drill transforms', () => {
   it('round-trips a drill without loss', () => {
-    const original = drill({ ageGroups: ['U9', 'U10'], isFavorite: true, gameType: 'futsal' });
+    const original = drill({ ageMin: 9, ageMax: 12, easier: 'Isompi alue', harder: 'Kaksi kosketusta', isFavorite: true, gameType: 'futsal' });
     expect(drillFromDb(asDrillRow(drillToDb(original, USER)))).toEqual(original);
+  });
+
+  /** Migration 083 (#31): the age range and Helpota / Vaikeuta; none = NULL and absent on read. */
+  it('round-trips the age range and the Helpota / Vaikeuta notes; none = NULL', () => {
+    const original = drill({ ageMin: 6, ageMax: 9, easier: 'Isompi alue\nVapaat kosketukset', harder: 'Pienempi alue' });
+    const row = drillToDb(original, USER);
+    expect(row).toMatchObject({ age_min: 6, age_max: 9, easier: 'Isompi alue\nVapaat kosketukset', harder: 'Pienempi alue', age_groups: null });
+    expect(drillFromDb(asDrillRow(row))).toEqual(original);
+
+    const open = drill({ ageMin: 13 });
+    const openRow = drillToDb(open, USER);
+    expect(openRow).toMatchObject({ age_min: 13, age_max: null, easier: null, harder: null });
+    const back = drillFromDb(asDrillRow(openRow));
+    expect(back).toEqual(open);
+    expect(back).not.toHaveProperty('ageMax');
+    expect(back).not.toHaveProperty('easier');
+    expect(back).not.toHaveProperty('harder');
+    // An emptied note is written as NULL (Rule 1).
+    expect(drillToDb(drill({ easier: '  ' }), USER).easier).toBeNull();
+  });
+
+  /** A row written before 083 (an own copy of a starter drill) still carries age groups: read as the range. */
+  it('reads legacy age groups as the age range, and an age range wins over them', () => {
+    const legacy = drillFromDb(asDrillRow({ ...drillToDb(drill(), USER), age_groups: ['6-8', '9-11'] }));
+    expect(legacy).toMatchObject({ ageMin: 6, ageMax: 11 });
+    expect(legacy).not.toHaveProperty('ageGroups');
+    const both = drillFromDb(asDrillRow({ ...drillToDb(drill(), USER), age_groups: ['6-8'], age_min: 10, age_max: 12 }));
+    expect(both).toMatchObject({ ageMin: 10, ageMax: 12 });
+    // Unreadable groups ("U9") give no range.
+    expect(drillFromDb(asDrillRow({ ...drillToDb(drill(), USER), age_groups: ['U9'] }))).not.toHaveProperty('ageMin');
   });
 
   /** Migration 073. */

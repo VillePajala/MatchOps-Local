@@ -79,14 +79,16 @@ export function drillCopy(drill: Drill): DrillCopy {
     ...(drill.coachingPoints.length > 0 ? { coachingPoints: [...drill.coachingPoints] } : {}),
     ...(drill.pointsHeading && drill.pointsHeading !== 'goals' ? { pointsHeading: drill.pointsHeading } : {}),
     ...(drill.description.trim() ? { description: drill.description } : {}),
+    ...(drill.easier?.trim() ? { easier: drill.easier } : {}),
+    ...(drill.harder?.trim() ? { harder: drill.harder } : {}),
   };
 }
 
 /** The copy's own fields, so a new copy replaces them all (level variants stay: they are the session's). */
 export function withoutCopy<X extends DrillCopy>(
   x: X,
-): Omit<X, 'drillId' | 'title' | 'diagram' | 'coachingPoints' | 'pointsHeading' | 'description'> {
-  const { drillId: _i, title: _t, diagram: _d, coachingPoints: _p, pointsHeading: _h, description: _x, ...rest } = x;
+): Omit<X, 'drillId' | 'title' | 'diagram' | 'coachingPoints' | 'pointsHeading' | 'description' | 'easier' | 'harder'> {
+  const { drillId: _i, title: _t, diagram: _d, coachingPoints: _p, pointsHeading: _h, description: _x, easier: _e, harder: _r, ...rest } = x;
   return rest;
 }
 
@@ -159,11 +161,16 @@ export function saveChoicesFor(item: Pick<DrillCopy, 'drillId'>, library: readon
 export function drillForEditing(item: PracticeItem, library: readonly Drill[], gameType: GameType = 'soccer'): Drill {
   const base = (item.drillId ? library.find((d) => d.id === item.drillId) : undefined) ?? newDrill(gameType);
   // The heading goes with the list it names: the copy's when the copy has its own points.
-  const { pointsHeading: _baseHeading, ...rest } = base;
+  const { pointsHeading: _baseHeading, easier: _baseEasier, harder: _baseHarder, ...rest } = base;
   const pointsHeading = item.coachingPoints ? item.pointsHeading : base.pointsHeading;
+  // Helpota / Vaikeuta (#31): the copy's; a copy made before #31 has none of its own, so the library's.
+  const easier = item.easier ?? base.easier;
+  const harder = item.harder ?? base.harder;
   return {
     ...rest,
     ...(pointsHeading ? { pointsHeading } : {}),
+    ...(easier ? { easier } : {}),
+    ...(harder ? { harder } : {}),
     name: item.title ?? base.name,
     durationMinutes: item.minutes > 0 ? item.minutes : base.durationMinutes,
     description: item.description ?? base.description,

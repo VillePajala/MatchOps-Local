@@ -109,6 +109,8 @@ export function day(days: number): string {
 export interface OwnData {
   teamId: string;
   teamName: string;
+  /** The team's age group ("U10"): the training pickers start on it (#31). */
+  ageGroup?: string;
   players?: { id: string; name: string; no?: string }[];
   games?: { id: string; date: string; opponent: string; notes?: string; home?: number; away?: number; goals?: number; time?: string }[];
   sessions?: {
@@ -130,7 +132,7 @@ export async function seedOwnData(acc: Account, d: OwnData): Promise<void> {
     const r = await rest('POST', table, acc.jwt, rows);
     if (r.status >= 300) throw new Error(`seed ${table} failed (${r.status}): ${JSON.stringify(r.body)}`);
   };
-  await post('teams', { id: d.teamId, user_id: acc.id, name: d.teamName });
+  await post('teams', { id: d.teamId, user_id: acc.id, name: d.teamName, ...(d.ageGroup ? { age_group: d.ageGroup } : {}) });
   if (d.personnel?.length) {
     await post('personnel', d.personnel.map((p) => ({ id: p.id, user_id: acc.id, name: p.name, role: p.role ?? 'coach' })));
   }

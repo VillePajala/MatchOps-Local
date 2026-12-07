@@ -127,6 +127,28 @@ describe('buildShareModel with Ryhmissä hidden', () => {
 });
 
 describe('buildShareModel (#8)', () => {
+  /** #31: Helpota / Vaikeuta go into the shared PDF and phone images, each only when present. @critical */
+  it('a harjoite carries its Helpota / Vaikeuta notes; none = none', () => {
+    const base = practice();
+    const blocks = base.blocks.map((b, i) =>
+      i === 0 && b.type === 'activity' ? { ...b, easier: 'Kävellen ensin', harder: 'Vain heikompi jalka' } : b,
+    );
+    const m = buildShareModel(input({ ...base, blocks }));
+    const warm = m.sections[0];
+    if (warm.kind !== 'item') throw new Error('expected an item');
+    expect(warm.item.adaptations).toEqual([
+      { label: 'Easier', text: 'Kävellen ensin' },
+      { label: 'Harder', text: 'Vain heikompi jalka' },
+    ]);
+    const final = m.sections[3];
+    expect(final.kind === 'item' && final.item.adaptations).toEqual([]);
+    // Only one of them.
+    const first = blocks[0];
+    if (first.type !== 'activity') throw new Error('expected a harjoite');
+    const one = buildShareModel(input({ ...base, blocks: [{ ...first, easier: undefined }] }));
+    expect(one.sections[0].kind === 'item' && one.sections[0].item.adaptations.map((a) => a.label)).toEqual(['Harder']);
+  });
+
   /** @critical The header, the timeline and every harjoite with its text, in order. */
   it('header with date, time, age group, place, coaches; timeline with clock times and the end', () => {
     const m = buildShareModel(input(practice()));

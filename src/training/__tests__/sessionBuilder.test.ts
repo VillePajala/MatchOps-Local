@@ -301,6 +301,20 @@ describe('edit inside a practice', () => {
     expect(item).not.toHaveProperty('pointsHeading');
   });
 
+  /** #31: Helpota / Vaikeuta travel with the drill into the practice and back into the editor. */
+  it("Helpota / Vaikeuta: copied with the drill, the copy's own first, cleared on \"only this practice\"", () => {
+    const adapted = { ...own, easier: 'Isompi alue', harder: 'Kaksi kosketusta' };
+    expect(activityFromDrill(adapted)).toMatchObject({ easier: 'Isompi alue', harder: 'Kaksi kosketusta' });
+    expect(activityFromDrill(own)).not.toHaveProperty('easier');
+    // A copy made before #31 has none: the library's show in the editor.
+    expect(drillForEditing({ drillId: 'drill_1', minutes: 10 }, [adapted])).toMatchObject({ easier: 'Isompi alue', harder: 'Kaksi kosketusta' });
+    expect(drillForEditing({ drillId: 'drill_1', minutes: 10, easier: 'Kävellen' }, [adapted]).easier).toBe('Kävellen');
+    // "Only this practice" without the notes: the copy drops them.
+    const { item } = applyPracticeSave({ ...activityFromDrill(adapted) }, { ...adapted, easier: undefined, harder: 'Yksi kosketus' }, 'only');
+    expect(item).not.toHaveProperty('easier');
+    expect(item.harder).toBe('Yksi kosketus');
+  });
+
   it('"update the library": the library drill gets the edit and the copy follows', () => {
     const item = { ...activityFromDrill(own), levelVariants: [{ levelId: 'k', text: '6v6' }] };
     const edited = { ...own, name: 'Rondo 5v2', durationMinutes: 18 };

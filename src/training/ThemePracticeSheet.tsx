@@ -37,6 +37,9 @@ import {
   type ThemeListContext,
 } from './drillBrowse';
 import { sessionThemeOptions, splitEvenly } from './sessionBuilder';
+import { AgeFilterSelect, ageFilterOptions, type PracticeAge } from './DrillPicker';
+import { drillAgeLabel } from './DrillEditor';
+import { ageKey, parseAgeKey } from './drillLibrary';
 import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, type ActivityBlock, type Drill, type TrainingSession } from './types';
 
 /** Theme chips shown (the most used first; the text field takes any other). */
@@ -80,6 +83,7 @@ export default function ThemePracticeSheet({
   sessionId,
   gameType = 'soccer',
   title,
+  practiceAge = null,
   onApply,
   onClose,
 }: {
@@ -100,6 +104,8 @@ export default function ThemePracticeSheet({
   gameType?: GameType;
   /** The sheet's title (default "Uusi harjoitus teemasta"). */
   title?: string;
+  /** The practice's age group (#31): the list starts filtered to it. */
+  practiceAge?: PracticeAge | null;
   onApply: (result: { theme: string; minutes: number; blocks: ActivityBlock[] }) => void;
   onClose: () => void;
 }) {
@@ -107,6 +113,8 @@ export default function ThemePracticeSheet({
   const { showToast } = useToast();
   const [theme, setTheme] = useState(initialTheme ?? '');
   const [minutes, setMinutes] = useState(initialMinutes > 0 ? initialMinutes : 75);
+  const [ageValue, setAgeValue] = useState(() => ageKey(practiceAge?.range));
+  const ageOptions = useMemo(() => ageFilterOptions(t, practiceAge), [t, practiceAge]);
   useEscapeToClose(true, onClose);
   useModalHardwareBack(true, onClose);
 
@@ -121,8 +129,9 @@ export default function ThemePracticeSheet({
       theme: readTheme(theme),
       usage: drillUsage(others),
       lastTheme: lastThemeDrillIds(others, theme),
+      age: parseAgeKey(ageValue),
     }),
-    [drills, starterDrills, theme, others],
+    [drills, starterDrills, theme, others, ageValue],
   );
   const list = useMemo(() => themeDrillList(ctx), [ctx]);
   const already = useMemo(() => inPractice ?? new Set<string>(), [inPractice]);
@@ -132,7 +141,8 @@ export default function ThemePracticeSheet({
   const shown = useMemo(() => shownDrills(list), [list]);
 
   // Until the coach touches the list, the pre-tick follows the theme and the length.
-  const themeKey = theme.trim().toLocaleLowerCase();
+  // A new age filter, like a new theme, starts again from the pre-tick.
+  const themeKey = `${theme.trim().toLocaleLowerCase()}|${ageValue}`;
   const [touched, setTouched] = useState<Picks | null>(null);
   const picks: Picks = useMemo(
     () => (touched?.themeKey === themeKey ? touched : { themeKey, ticked: preTick(shown, left, ctx.theme, { exclude: already, fallback: used === 0 }), minutes: {} }),
@@ -207,6 +217,7 @@ export default function ThemePracticeSheet({
             </span>
             <span className="block text-[13px] leading-snug text-ink-3" data-testid="theme-practice-meta">
               <span className="whitespace-nowrap tabular-nums">{minutesText(t, minutesOf(d))}</span>
+              {drillAgeLabel(t, d) ? ` · ${drillAgeLabel(t, d)}` : ''}
               {n ? ` · ${lowerFirst(n)}` : ''}
             </span>
           </span>
@@ -281,6 +292,18 @@ export default function ThemePracticeSheet({
 
       {/* #29: how many (ticks that many, the length split evenly) and an even split of the ticked ones;
           the split goes under the count chips when the row is too narrow for both (nothing scrolls out of sight). */}
+      {/* The ages (#31): starts on the practice's age group; never empties the list */}
+      <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1">
+        <AgeFilterSelect value={ageValue} onChange={setAgeValue} options={ageOptions} testId="theme-practice-age" />
+      </div>
+      {list.ageFellBack && theme.trim() && (
+        <p className={`${subtextStyle} px-1`} role="status" data-testid="theme-practice-age-note">
+          {t('training.picker.ageNone', 'No drills for {{ages}} – showing all.', {
+            ages: ageOptions.find((o) => o.value === ageValue)?.label ?? ageValue,
+          })}
+        </p>
+      )}
+
       {shown.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="theme-practice-count-row">
           <div role="group" aria-labelledby="theme-practice-count-label" className="flex flex-shrink-0 items-center gap-1.5">

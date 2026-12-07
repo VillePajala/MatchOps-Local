@@ -255,7 +255,8 @@ test('T7 starter drills: 25, filter by age, read-only, copy becomes an own drill
   await phone.page.getByTestId('drill-browse-starters').click();
   const cards = phone.page.getByTestId('starter-card');
   await expect(cards).toHaveCount(25);
-  await phone.page.getByTestId('starter-age-9-11').click();
+  // #31: the quick age ranges (the starters' ages meet them by overlap).
+  await phone.page.getByTestId('starter-age-13-15').click();
   const filtered = await cards.count();
   expect(filtered).toBeGreaterThan(0);
   expect(filtered).toBeLessThan(25);
@@ -1243,4 +1244,103 @@ test('T18 iteration 5 at 360 / 320 px: the theme tick list, count chips, the hea
   await expect(narrow.getByTestId('theme-practice-count-6')).toBeInViewport();
   await expect(narrow.getByTestId('theme-practice-split')).toBeInViewport();
   await shotR5(page, 'list-320');
+});
+
+/** Screenshots of iteration 6 (#31) go to SHOTS_DIR when it is set. */
+const shotR6 = async (page: Device['page'], name: string) => {
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/treenit-r6-${name}.png` });
+};
+
+/**
+ * Iteration 6, #31 (plan section 13.12): a drill's age range and its Helpota /
+ * Vaikeuta in the editor (saved to the database, migration 083), the picker
+ * starting on the practice's age group (the team's "U10"), and the Practice
+ * Card showing the notes.
+ */
+test('T19 ages + Helpota / Vaikeuta at 360 px: the editor, the database, the picker on the team age group, the Practice Card', async ({ browser }) => {
+  const a = await actor('t19-a', TRAINING);
+  await seedOwnData(a, { teamId: 'tm', teamName: 'P2016', ageGroup: 'U10', players: ROSTER });
+  const teens = await rest('POST', 'drills', a.jwt, {
+    user_id: a.id, id: 'd_teens', name: 'Prässipeli isoille', category: 'game', duration_minutes: 15, age_min: 13, age_max: 15,
+  });
+  expect(teens.status).toBeLessThan(300);
+  const phone = await open(browser, a, 'phone');
+  const page = phone.page;
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  await openTraining(page);
+
+  // --- The editor: Ikätaso chips, then Helpota / Vaikeuta (buttons until used).
+  await page.getByTestId('training-drills-row').click();
+  await page.getByTestId('drill-new').click();
+  const editor = page.getByTestId('drill-editor');
+  await editor.getByTestId('drill-name').fill('Syöttökolmio pienille');
+  await expect(editor.getByTestId('drill-easier')).toHaveCount(0);
+  await editor.getByTestId('drill-age-6-9').click();
+  await expect(editor.getByTestId('drill-age-6-9')).toHaveAttribute('aria-pressed', 'true');
+  await editor.getByTestId('drill-age').scrollIntoViewIfNeeded();
+  await shotR6(page, 'editor-age');
+  await editor.getByTestId('drill-age-custom').click();
+  await editor.getByTestId('drill-age-min').selectOption('7');
+  await editor.getByTestId('drill-age-max').selectOption('10');
+  await editor.getByTestId('drill-age').scrollIntoViewIfNeeded();
+  await shotR6(page, 'editor-age-custom');
+  await editor.getByTestId('drill-easier-add').click();
+  await editor.getByTestId('drill-easier').fill('Isompi kolmio ja vapaat kosketukset.');
+  await editor.getByTestId('drill-harder-add').click();
+  await editor.getByTestId('drill-harder').fill('Syöttö suoraan, vain heikompi jalka.');
+  await editor.getByTestId('drill-adapt').scrollIntoViewIfNeeded();
+  await shotR6(page, 'editor-adapt');
+  // Nothing wider than the phone.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await page.getByTestId('drill-save').click();
+  await expect(editor).toBeHidden();
+  await expect.poll(async () =>
+    (await sql<{ age_min: number; age_max: number; easier: string; harder: string }>(
+      `select age_min, age_max, easier, harder from public.drills where user_id = ${q(a.id)} and name = 'Syöttökolmio pienille'`))[0] ?? null,
+  { timeout: 90_000 }).toEqual({ age_min: 7, age_max: 10, easier: 'Isompi kolmio ja vapaat kosketukset.', harder: 'Syöttö suoraan, vain heikompi jalka.' });
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('drill-library')).toBeHidden();
+
+  // --- "Lisää harjoite": the age filter starts on the team's U10 (9-10); the drill for 13-15 is out.
+  await page.getByTestId('training-new-session').click();
+  await page.getByTestId('session-theme').fill('Syöttäminen');
+  await page.getByTestId('add-drill').click();
+  const picker = page.getByTestId('drill-picker');
+  await expect(picker).toBeVisible();
+  const age = picker.getByTestId('drill-picker-age');
+  await expect(age).toHaveValue('9-10');
+  await expect(age.locator('option:checked')).toHaveText(/^U10 \(9\W+10\sv\)$/);
+  await picker.getByTestId('drill-picker-shelf-own').click();
+  await expect(picker.getByTestId('drill-picker-item')).toHaveCount(1);
+  await expect(picker.getByTestId('drill-picker-item')).toContainText('Syöttökolmio pienille');
+  await expect(picker.getByTestId('drill-picker-item')).toContainText(/7\W+10\sv/);
+  await picker.getByTestId('drill-picker-shelf-all').click();
+  await expect(picker.getByText('Prässipeli isoille')).toHaveCount(0);
+  await shotR6(page, 'picker-age');
+  await age.selectOption('');
+  await expect(picker.getByText('Prässipeli isoille')).toHaveCount(1);
+  await age.selectOption('9-10');
+  await picker.getByTestId('drill-picker-shelf-own').click();
+  await picker.getByTestId('drill-picker-item').first().click();
+  await expect(picker).toBeHidden();
+  await page.getByTestId('session-save').click();
+  await expect(page.getByTestId('session-editor')).toBeHidden();
+  await expect.poll(async () =>
+    (await sql<{ easier: string; harder: string }>(
+      `select b->>'easier' as easier, b->>'harder' as harder from public.training_sessions s, jsonb_array_elements(s.blocks) b where s.user_id = ${q(a.id)}`))[0] ?? null,
+  { timeout: 90_000 }).toEqual({ easier: 'Isompi kolmio ja vapaat kosketukset.', harder: 'Syöttö suoraan, vain heikompi jalka.' });
+
+  // --- The Practice Card: compact notes under the harjoite, and the drill view.
+  await page.getByTestId('session-row').first().click();
+  const card = page.getByTestId('card-adaptations');
+  await expect(card).toContainText('Helpota:');
+  await expect(card).toContainText('Vaikeuta:');
+  await card.scrollIntoViewIfNeeded();
+  await shotR6(page, 'card');
+  await page.getByTestId('card-block-open').first().click();
+  const view = page.getByTestId('card-drill-adaptations');
+  await expect(view.getByRole('heading', { name: 'Helpota' })).toBeVisible();
+  await view.scrollIntoViewIfNeeded();
+  await shotR6(page, 'card-drill');
 });

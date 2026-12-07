@@ -4586,7 +4586,18 @@
       "show": "Show",
       "pointsHeading": "List heading",
       "descriptionHint": "Leave an empty line between paragraphs.",
-      "coachingPoints": "Coaching points"
+      "coachingPoints": "Coaching points",
+      "easier": "Easier",
+      "harder": "Harder",
+      "easierPlaceholder": "e.g. a bigger area, free touches",
+      "harderPlaceholder": "e.g. a smaller area, two touches",
+      "age": "Ages",
+      "ageAny": "All ages",
+      "ageCustom": "Other",
+      "ageMinLabel": "Youngest",
+      "ageMaxLabel": "Oldest",
+      "ageOpen": "–",
+      "ageYears": "{{n}} yrs"
     },
     "diagram": {
       "area": "Area",
@@ -4985,7 +4996,11 @@
       "starter": "Starter",
       "searchPlaceholder": "Search by name or tag…",
       "categories": "Categories",
-      "own": "Mine"
+      "own": "Mine",
+      "ageFilter": "Ages",
+      "ageAll": "Ages: all",
+      "agePractice": "{{group}} ({{ages}})",
+      "ageNone": "No drills for {{ages}} – showing all."
     },
     "suggest": {
       "title": "New session from a theme",
