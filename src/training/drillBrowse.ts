@@ -364,18 +364,29 @@ export const shownDrills = (list: ThemeList): Drill[] => [...list.matching, ...l
  */
 const isKeeperOnly = (d: Drill, theme: ThemeMatch | null) => d.category === 'goalkeeping' && !theme?.tags.includes('goalkeeping');
 
-function tickCandidates(list: readonly Drill[], theme: ThemeMatch | null): Drill[] {
-  return [...list.filter((d) => !isKeeperOnly(d, theme)), ...list.filter((d) => isKeeperOnly(d, theme))];
+function tickCandidates(list: readonly Drill[], theme: ThemeMatch | null, exclude: ReadonlySet<string>): Drill[] {
+  const free = list.filter((d) => !exclude.has(d.id));
+  return [...free.filter((d) => !isKeeperOnly(d, theme)), ...free.filter((d) => isKeeperOnly(d, theme))];
+}
+
+export interface TickOptions {
+  /** Drills already in the practice: never ticked (not added twice). */
+  exclude?: ReadonlySet<string>;
+  /** When nothing fits, tick the first one anyway (an empty practice); off when the practice already has harjoitteet. */
+  fallback?: boolean;
 }
 
 /**
  * What is ticked when the list opens (#28): in list order, each drill whose
- * own length still fits in the practice, until the length is filled (at most
- * PRETICK_MAX). Nothing fits -> the first one. A goalkeeper drill only for a
+ * own length still fits in `totalMinutes` (the practice's length, or what is
+ * left of it when the practice already has harjoitteet), until it is filled
+ * (at most PRETICK_MAX). Drills already in the practice are skipped. Nothing
+ * fits -> the first one (only with `fallback`). A goalkeeper drill only for a
  * goalkeeping theme. Returns ids in list order.
  */
-export function preTick(list: readonly Drill[], totalMinutes: number, theme: ThemeMatch | null): string[] {
-  const candidates = tickCandidates(list, theme);
+export function preTick(list: readonly Drill[], totalMinutes: number, theme: ThemeMatch | null, options: TickOptions = {}): string[] {
+  const { exclude = new Set<string>(), fallback = true } = options;
+  const candidates = tickCandidates(list, theme, exclude);
   const picked = new Set<string>();
   let sum = 0;
   for (const d of candidates.filter((x) => !isKeeperOnly(x, theme))) {
@@ -386,13 +397,16 @@ export function preTick(list: readonly Drill[], totalMinutes: number, theme: The
       sum += m;
     }
   }
-  if (picked.size === 0 && candidates.length > 0) picked.add(candidates[0].id);
+  if (fallback && picked.size === 0 && candidates.length > 0) picked.add(candidates[0].id);
   return list.filter((d) => picked.has(d.id)).map((d) => d.id);
 }
 
-/** "Harjoitteita: n" (#29a): the first n in list order (goalkeeper drills last unless the theme is goalkeeping). */
-export function tickFirst(list: readonly Drill[], n: number, theme: ThemeMatch | null): string[] {
-  const picked = new Set(tickCandidates(list, theme).slice(0, Math.max(0, n)).map((d) => d.id));
+/**
+ * "Harjoitteita: n" (#29a): the first n in list order (goalkeeper drills last
+ * unless the theme is goalkeeping), skipping the drills already in the practice.
+ */
+export function tickFirst(list: readonly Drill[], n: number, theme: ThemeMatch | null, exclude: ReadonlySet<string> = new Set()): string[] {
+  const picked = new Set(tickCandidates(list, theme, exclude).slice(0, Math.max(0, n)).map((d) => d.id));
   return list.filter((d) => picked.has(d.id)).map((d) => d.id);
 }
 

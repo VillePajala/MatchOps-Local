@@ -65,7 +65,9 @@ interface Picks {
  * ticked ones (with Undo). With fewer than three matches the rest of the
  * library follows under "Muut harjoitteet". "Lisää harjoitukseen" hands the
  * ticked drills (library copies, in list order) to the session editor, where
- * the coach orders them freely.
+ * the coach orders them freely. Opened on a practice that already has
+ * harjoitteet (owner 2026-12-07), the drills already there show as "Jo
+ * harjoituksessa" and are never ticked, and only the minutes left are filled.
  */
 export default function ThemePracticeSheet({
   sessions,
@@ -73,6 +75,8 @@ export default function ThemePracticeSheet({
   starterDrills,
   initialTheme,
   initialMinutes,
+  inPractice,
+  usedMinutes = 0,
   sessionId,
   gameType = 'soccer',
   title,
@@ -84,6 +88,13 @@ export default function ThemePracticeSheet({
   starterDrills: readonly Drill[];
   initialTheme?: string;
   initialMinutes: number;
+  /**
+   * The library drills already in the practice (owner 2026-12-07): shown as
+   * "jo harjoituksessa", never ticked, never added twice.
+   */
+  inPractice?: ReadonlySet<string>;
+  /** The minutes the practice's harjoitteet already take: the pre-tick fills only what is left. */
+  usedMinutes?: number;
   /** The practice being planned (left out of what the library learned). */
   sessionId?: string;
   gameType?: GameType;
@@ -114,31 +125,38 @@ export default function ThemePracticeSheet({
     [drills, starterDrills, theme, others],
   );
   const list = useMemo(() => themeDrillList(ctx), [ctx]);
+  const already = useMemo(() => inPractice ?? new Set<string>(), [inPractice]);
+  const used = Math.max(0, usedMinutes);
+  /** What is left of the length for the drills ticked here. */
+  const left = Math.max(0, minutes - used);
   const shown = useMemo(() => shownDrills(list), [list]);
 
   // Until the coach touches the list, the pre-tick follows the theme and the length.
   const themeKey = theme.trim().toLocaleLowerCase();
   const [touched, setTouched] = useState<Picks | null>(null);
   const picks: Picks = useMemo(
-    () => (touched?.themeKey === themeKey ? touched : { themeKey, ticked: preTick(shown, minutes, ctx.theme), minutes: {} }),
-    [touched, themeKey, shown, minutes, ctx.theme],
+    () => (touched?.themeKey === themeKey ? touched : { themeKey, ticked: preTick(shown, left, ctx.theme, { exclude: already, fallback: used === 0 }), minutes: {} }),
+    [touched, themeKey, shown, left, ctx.theme, already, used],
   );
   const ticked = useMemo(() => new Set(picks.ticked), [picks.ticked]);
   const minutesOf = (d: Drill) => picks.minutes[d.id] ?? drillMinutes(d);
-  const tickedList = shown.filter((d) => ticked.has(d.id));
-  const total = tickedList.reduce((sum, d) => sum + minutesOf(d), 0);
+  const tickedList = shown.filter((d) => ticked.has(d.id) && !already.has(d.id));
+  // The practice's resulting total: what it already has plus the ticked ones.
+  const total = used + tickedList.reduce((sum, d) => sum + minutesOf(d), 0);
+  const free = shown.filter((d) => !already.has(d.id)).length;
 
   const toggle = (id: string) =>
+    !already.has(id) &&
     setTouched({ ...picks, ticked: ticked.has(id) ? picks.ticked.filter((x) => x !== id) : [...picks.ticked, id] });
 
-  /** `ids` (in list order) get the length split evenly. */
+  /** `ids` (in list order) get what is left of the length, split evenly (the practice's own harjoitteet keep theirs). */
   const split = (ids: readonly string[], current: readonly number[]) => {
-    const shares = splitEvenly(minutes, ids.length, current);
+    const shares = splitEvenly(left, ids.length, current);
     return Object.fromEntries(ids.map((id, i) => [id, shares[i]]));
   };
 
   const chooseCount = (n: number) => {
-    const ids = tickFirst(shown, n, ctx.theme);
+    const ids = tickFirst(shown, n, ctx.theme, already);
     setTouched({ themeKey, ticked: ids, minutes: { ...picks.minutes, ...split(ids, []) } });
   };
 
@@ -160,11 +178,24 @@ export default function ThemePracticeSheet({
 
   /** A row: the whole row toggles (a native checkbox inside its label, at least 56 px tall). */
   const row = (d: Drill) => {
-    const n = note(d);
+    const inIt = already.has(d.id);
+    const n = inIt ? t('training.suggest.inPractice', 'Already in the session') : note(d);
     return (
       <li key={d.id} className="relative before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden">
-        <label className="flex min-h-14 cursor-pointer items-center gap-3 py-2.5 pl-4 pr-3" data-testid="theme-practice-item" data-drill-id={d.id}>
-          <input type="checkbox" className={checkboxStyle} checked={ticked.has(d.id)} onChange={() => toggle(d.id)} data-testid="theme-practice-tick" />
+        <label
+          className={`flex min-h-14 items-center gap-3 py-2.5 pl-4 pr-3 ${inIt ? 'cursor-default opacity-55' : 'cursor-pointer'}`}
+          data-testid="theme-practice-item"
+          data-drill-id={d.id}
+          data-in-practice={inIt || undefined}
+        >
+          <input
+            type="checkbox"
+            className={checkboxStyle}
+            checked={!inIt && ticked.has(d.id)}
+            disabled={inIt}
+            onChange={() => toggle(d.id)}
+            data-testid="theme-practice-tick"
+          />
           {d.diagram && (
             <span className="w-14 flex-shrink-0 overflow-hidden rounded-[8px]" aria-hidden="true">
               <DrillDiagramThumb diagram={d.diagram} gameType={gameType} fallbackWidth={56} />
@@ -202,7 +233,7 @@ export default function ThemePracticeSheet({
           <ModalStickyPrimary
             className="border-t-0! pt-2!"
             disabled={tickedList.length === 0}
-            onClick={() => onApply({ theme: theme.trim(), minutes, blocks: tickedBlocks(shown, ticked, minutesOf) })}
+            onClick={() => onApply({ theme: theme.trim(), minutes, blocks: tickedBlocks(tickedList, ticked, minutesOf) })}
             dataTestId="theme-practice-apply"
           >
             {t('training.suggest.apply', 'Add to the session')}
@@ -264,7 +295,7 @@ export default function ThemePracticeSheet({
                   type="button"
                   className={`${chip(on)} min-h-11! min-w-11 justify-center tabular-nums`}
                   aria-pressed={on}
-                  disabled={n > shown.length}
+                  disabled={n > free}
                   onClick={() => chooseCount(n)}
                   data-testid={`theme-practice-count-${n}`}
                 >

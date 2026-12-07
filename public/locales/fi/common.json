@@ -4990,6 +4990,7 @@
       "none": "Kirjastossasi ei ole vielä ehdotettavia harjoitteita.",
       "matching": "Teemaan sopivat harjoitteet",
       "noMatches": "Mikään harjoitteesi ei vielä sovi tähän teemaan.",
+      "inPractice": "Jo harjoituksessa",
       "others": "Muut harjoitteet",
       "count": "Harjoitteita",
       "tickedCount_one": "{{count}} harjoite",

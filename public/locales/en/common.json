@@ -4990,6 +4990,7 @@
       "none": "Your library has no drills to suggest yet.",
       "matching": "Drills that suit the theme",
       "noMatches": "None of your drills suits this theme yet.",
+      "inPractice": "Already in the session",
       "others": "Other drills",
       "count": "Drills",
       "tickedCount_one": "{{count}} drill",

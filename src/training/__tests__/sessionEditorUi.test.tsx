@@ -945,6 +945,7 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
   const act3 = (minutes: number[]) =>
     minutes.map((m, i) => ({ id: `a${i}`, type: 'activity' as const, phase: 'main' as const, minutes: m, drillId: null, title: `Harjoite ${i + 1}` }));
   const heading = () => screen.getByTestId('session-blocks-total');
+  const blocksTotal = () => Number(/^(\d+) \//.exec(heading().textContent ?? '')?.[1] ?? 0);
 
   /** @critical #29c: "70 / 80 min" beside the heading, amber while it differs, neutral when equal. */
   it('shows the total against the length beside the heading; split evenly; Undo puts the minutes back', async () => {
@@ -1000,6 +1001,51 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     expect(screen.queryByTestId('theme-practice')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('block-name').map((n) => n.textContent)).toEqual(ticked);
   });
+
+  /** @critical Owner 2026-12-07: with harjoitteet already there the list skips them, fills what is left and appends. */
+  it('with harjoitteet already in the practice: shown as already in it, the rest of the length filled, appended at the end', () => {
+    renderEditor(blank({ durationMinutes: 80, blocks: act3([30]) }), false);
+    // Put a theme-matching starter in the practice first.
+    fireEvent.click(screen.getByTestId('session-suggest'));
+    let sheet = screen.getByTestId('theme-practice');
+    fireEvent.click(within(sheet).getAllByTestId('theme-practice-chip').find((b) => b.textContent === 'passing') as HTMLElement);
+    const first = within(sheet).getAllByTestId('theme-practice-item')[0];
+    const firstId = first.getAttribute('data-drill-id');
+    const firstName = within(first).getByTestId('theme-practice-name').textContent;
+    // Only the first ticked.
+    if (!(within(first).getByTestId('theme-practice-tick') as HTMLInputElement).checked) fireEvent.click(first);
+    for (const r of within(sheet).getAllByTestId('theme-practice-item')) {
+      const box = within(r).getByTestId('theme-practice-tick') as HTMLInputElement;
+      if (box.checked && r !== first) fireEvent.click(box);
+    }
+    fireEvent.click(within(sheet).getByTestId('theme-practice-apply'));
+    expect(screen.getAllByTestId('block-name').map((n) => n.textContent)).toEqual(['Harjoite 1', firstName]);
+    const before = blocksTotal();
+
+    // Open again: the one already there is shown, cannot be ticked, and is not added twice.
+    fireEvent.click(screen.getByTestId('session-suggest'));
+    sheet = screen.getByTestId('theme-practice');
+    const again = within(sheet).getAllByTestId('theme-practice-item').find((r) => r.getAttribute('data-drill-id') === firstId) as HTMLElement;
+    expect(again).toHaveAttribute('data-in-practice', 'true');
+    const box = within(again).getByTestId('theme-practice-tick') as HTMLInputElement;
+    expect(box).toBeDisabled();
+    expect(box.checked).toBe(false);
+    expect(within(again).getByTestId('theme-practice-meta')).toHaveTextContent('already in the session');
+    // The footer counts the practice's own minutes too; the pre-tick fits what is left.
+    const footer = within(sheet).getByTestId('theme-practice-total').textContent ?? '';
+    const [, totalText] = /· (\d+) \/ 80 min$/.exec(footer) ?? [];
+    expect(Number(totalText)).toBeGreaterThan(before);
+    expect(Number(totalText)).toBeLessThanOrEqual(80);
+    const tickedNames = within(sheet)
+      .getAllByTestId('theme-practice-item')
+      .filter((r) => (within(r).getByTestId('theme-practice-tick') as HTMLInputElement).checked)
+      .map((r) => within(r).getByTestId('theme-practice-name').textContent);
+    expect(tickedNames).not.toContain(firstName);
+    fireEvent.click(within(sheet).getByTestId('theme-practice-apply'));
+    const names = screen.getAllByTestId('block-name').map((n) => n.textContent);
+    expect(names).toEqual(['Harjoite 1', firstName, ...tickedNames]);
+    expect(names.filter((n) => n === firstName)).toHaveLength(1);
+  });
 });
 
 describe('SessionEditor: Ryhmissä hidden', () => {
@@ -1026,11 +1072,12 @@ describe('SessionEditor: Ryhmissä hidden', () => {
     expect(screen.queryByTestId('add-groups')).not.toBeInTheDocument();
     expect(screen.queryByTestId('add-warmup')).not.toBeInTheDocument();
     expect(screen.queryByTestId('session-expected')).not.toBeInTheDocument();
-    // Once there is a harjoite the theme suggestion steps aside (it would replace them).
+    // With a harjoite in the practice the theme list stays, still first (owner 2026-12-07: it adds to the end).
     fireEvent.click(add);
     fireEvent.click(screen.getAllByTestId('drill-picker-starter')[0]);
-    expect(screen.queryByTestId('session-suggest')).not.toBeInTheDocument();
-    expect(screen.getByTestId('add-drill')).toBeInTheDocument();
+    const after = screen.getByTestId('session-suggest');
+    expect(after.compareDocumentPosition(screen.getByTestId('add-drill')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByTestId('session-no-blocks')).not.toBeInTheDocument();
   });
 
   /** @critical An old groups part (converted from stations) is kept, shown, editable as harjoitteet and removable. */

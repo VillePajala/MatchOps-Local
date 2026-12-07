@@ -184,6 +184,42 @@ describe('ThemePracticeSheet: the theme tick list (#28 / #29)', () => {
     expect(total()).toMatch(/^2 drills · 24 \/ 45 min$/);
   });
 
+  /** @critical Owner 2026-12-07: harjoitteet already in the practice are shown, never ticked; the rest of the length is filled. */
+  it('with harjoitteet already in the practice: "already in the session", the minutes left filled, the footer counts the whole practice', () => {
+    const onApply = jest.fn();
+    render(
+      <ThemePracticeSheet
+        sessions={[]}
+        drills={lib}
+        starterDrills={starters}
+        initialTheme="Passing"
+        initialMinutes={75}
+        inPractice={new Set(['pass2'])}
+        usedMinutes={40}
+        onApply={onApply}
+        onClose={jest.fn()}
+      />,
+    );
+    const inIt = rowOf('pass2');
+    expect(inIt).toHaveAttribute('data-in-practice', 'true');
+    expect(within(inIt).getByTestId('theme-practice-tick')).toBeDisabled();
+    expect(within(inIt).getByTestId('theme-practice-meta')).toHaveTextContent('12 min · already in the session');
+    // 35 min left: two of 12 fit, the third would overshoot.
+    expect(ticks()).toEqual([false, true, true, false]);
+    expect(total()).toBe('2 drills · 64 / 75 min');
+    // The row in the practice does not toggle.
+    fireEvent.click(within(inIt).getByTestId('theme-practice-name'));
+    expect(ticks()[0]).toBe(false);
+    // Count chips count only the free drills (3) and split what is left (35 -> 10, 10, 15).
+    expect(screen.getByTestId('theme-practice-count-4')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('theme-practice-count-3'));
+    expect(total()).toBe('3 drills · 75 / 75 min');
+    fireEvent.click(screen.getByTestId('theme-practice-apply'));
+    const { blocks } = onApply.mock.calls[0][0];
+    expect(blocks.map((b: { drillId: string }) => b.drillId)).toEqual(['pass', 'pass3', 'starter_pass']);
+    expect(blocks.map((b: { minutes: number }) => b.minutes)).toEqual([10, 10, 15]);
+  });
+
   it('with fewer than three matches the rest of the library follows under "Other drills"', () => {
     render(<ThemePracticeSheet sessions={history} drills={own} starterDrills={starters} initialTheme="Shooting" initialMinutes={60} onApply={jest.fn()} onClose={jest.fn()} />);
     expect(within(screen.getByTestId('theme-practice-matching')).getAllByTestId('theme-practice-item').map((r) => r.getAttribute('data-drill-id'))).toEqual(['shoot']);

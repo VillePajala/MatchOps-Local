@@ -1078,11 +1078,15 @@ touch phone) and confirm the empty save.
 - **`SessionEditor`**: the heading row "HARJOITTEET ... 70 / 80 min" (`session-blocks-total`,
   amber when off), "Jaa aika tasan" under the list when the practice has a length and at least two
   single harjoitteet (Undo puts only the minutes back), the theme list's drills appended (capped at
-  `BLOCKS_MAX`). The theme button still shows only while the practice is empty (#19); appending
-  makes it safe to offer later too, if the owner wants it.
-- **i18n:** +8 (`training.suggest.matching / noMatches / others / count / tickedCount_one / _other`,
+  `BLOCKS_MAX`). **"Valitse teemaan sopivat" shows always** (owner 2026-12-07, on PR #1170), first in
+  the add row above "Lisää harjoite": with harjoitteet already in the practice the list marks the
+  library drills already there "Jo harjoituksessa" (greyed, the box disabled, never ticked or added
+  twice), the pre-tick fills only the minutes left (length - the practice's total; nothing is
+  ticked when nothing fits), the count chips and "Jaa aika tasan" split what is left, the footer
+  shows the practice's resulting total "x / L min", and "Lisää harjoitukseen" appends to the end.
+- **i18n:** +9 (`training.suggest.matching / noMatches / others / count / tickedCount_one / _other / inPractice`,
   `training.session.splitEven / splitDone`), -7 (`training.suggest.slot.*`, `suitsTheme`, `swap`,
-  `swapOf`, `listLabel`); `fromTheme`, `pickTheme` and `apply` reworded. 4701 keys.
+  `swapOf`, `listLabel`); `fromTheme`, `pickTheme` and `apply` reworded. 4702 keys.
 - **Tests:** unit - the list order (own, last time with the theme, most used), no roles in the output,
   "Muut harjoitteet" under 3 matches, the pre-tick (fills without overshooting, list order, the cap,
   goalkeeper rule, nothing fits), the count chips, the blocks in list order; `splitEvenly` (the
@@ -1091,14 +1095,14 @@ touch phone) and confirm the empty save.
   (no roles or "Vaihda", the meta, toggling by the row, the footer, apply in list order), the count
   chips and the split with Undo, the pre-tick following the length until touched, "Muut
   harjoitteet"; in the practice the heading total (tone), the split and its Undo, saved minutes, the
-  ticked drills appended in list order. Staging: T14's theme part rewritten (the list, 4 chips, saved
+  ticked drills appended in list order; a practice with harjoitteet (the one already there shown and
+  disabled, the minutes left filled, appended at the end, nothing twice). Staging: T14's theme part rewritten (the list, 4 chips, saved
   4 harjoitteet = 75 min) and **T18** (screenshots `treenit-r5-*`: the tick list with its footer and
   the count chips at 360 x 740, the heading "65 / 80 min", after "Jaa aika tasan" with Undo, the
   list at 320 px; saved minutes 20 x 4).
 - **Open:** (1) the owner wrote "leftover to the first / longest" and the example 80 / 5 -> 15, 15,
   15, 15, 20; the rule gives the leftover to the longest and on a tie to the later one, which matches
-  the example - confirm. (2) Whether "Valitse teemaan sopivat" should also show once the practice has
-  harjoitteet (it now appends, so it could). (3) In the practice each harjoite still shows its
+  the example - confirm. (2) In the practice each harjoite still shows its
   phase label from the drill's category (e.g. "Lämmittely" for a warm-up drill), as for a drill
   added one at a time; that is the drill's own kind, not a place in a template - hide it too if it
   reads as a role.

@@ -248,6 +248,20 @@ describe('"Teemaan sopivat harjoitteet" tick list (#28)', () => {
     expect(preTick(keeper, 60, readTheme('Maalivahti'))).toContain('gk');
   });
 
+  /** @critical Owner 2026-12-07: a practice with harjoitteet - skip those, fill only what is left, no forced first. */
+  it('skips the drills already in the practice and fills only the minutes left', () => {
+    const list = shownDrills(themeDrillList(ctx()));
+    const theme = readTheme('Syöttäminen');
+    const exclude = new Set(['p4']);
+    expect(preTick(list, 25, theme, { exclude, fallback: false })).toEqual(['p3', 'p1']);
+    expect(preTick(list, 25, theme, { exclude })).not.toContain('p4');
+    // Nothing fits in what is left: nothing ticked (the fallback is for an empty practice only).
+    expect(preTick(list, 5, theme, { exclude, fallback: false })).toEqual([]);
+    expect(preTick(list, 0, theme, { exclude, fallback: false })).toEqual([]);
+    expect(tickFirst(list, 3, theme, exclude)).toEqual(['p3', 'p1', 'p2']);
+    expect(tickFirst(list, 99, theme, exclude)).toHaveLength(list.length - 1);
+  });
+
   it('"Harjoitteita: n" ticks the first n in list order (a goalkeeper drill last unless the theme is goalkeeping)', () => {
     const list = shownDrills(themeDrillList(ctx()));
     const theme = readTheme('Syöttäminen');

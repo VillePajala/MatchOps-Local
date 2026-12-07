@@ -4489,6 +4489,7 @@ export type TranslationKey =
   | 'training.suggest.apply'
   | 'training.suggest.count'
   | 'training.suggest.fromTheme'
+  | 'training.suggest.inPractice'
   | 'training.suggest.matching'
   | 'training.suggest.noMatches'
   | 'training.suggest.none'

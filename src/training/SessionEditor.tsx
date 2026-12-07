@@ -54,6 +54,7 @@ import {
   type PracticeSaveChoice,
 } from './sessionBuilder';
 import { getStarterDrills } from './starterDrills';
+import { sessionDrillIds } from './drillBrowse';
 import { newDrill } from './drillLibrary';
 import { useDrills } from './useDrills';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
@@ -349,6 +350,9 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
    * whole 5-minute steps (`splitBlocksEvenly`); only this practice changes,
    * and Undo in the toast puts the minutes back.
    */
+  /** The library drills already in the practice: the theme list shows them as "jo harjoituksessa". */
+  const inPracticeIds = useMemo(() => new Set(sessionDrillIds(draft.blocks)), [draft.blocks]);
+
   const canSplit = (planned ?? 0) > 0 && draft.blocks.filter((b) => b.type === 'activity').length >= 2;
   const splitTime = () => {
     const before = new Map(draft.blocks.map((b) => [b.id, b]));
@@ -653,18 +657,11 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
               </span>
             )}
           </div>
-          {/* #19: the whole set from the theme comes first; the empty state is one line. */}
+          {/* The empty state is one line (#19). */}
           {draft.blocks.length === 0 && (
-            <>
-              <p className="px-1 text-[15px] leading-snug text-ink-2" data-testid="session-no-blocks">
-                {t('training.session.noBlocks', 'Start from the theme or add drills one at a time.')}
-              </p>
-              {/* Not amber: the one amber action on this screen is Save (X3). */}
-              <button type="button" onClick={() => setSuggesting(true)} className={`${secondaryButtonStyle} min-h-12 w-full`} data-testid="session-suggest">
-                <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
-                {t('training.suggest.fromTheme', 'Pick drills for the theme')}
-              </button>
-            </>
+            <p className="px-1 text-[15px] leading-snug text-ink-2" data-testid="session-no-blocks">
+              {t('training.session.noBlocks', 'Start from the theme or add drills one at a time.')}
+            </p>
           )}
           {draft.blocks.length > 0 && (
             <ol className={groupedListStyle}>
@@ -700,7 +697,16 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
               </button>
             </div>
           )}
-          {/* #18 / #20: one at a time (the first opens on the warm-up shelf); "Ryhmissä" only when switched on. */}
+          {/*
+            The add row: the theme list first (#19; always, owner 2026-12-07 - with harjoitteet already in
+            the practice it adds to the end and skips the ones there), then one at a time (#18: the first
+            opens on the warm-up shelf); "Ryhmissä" only when switched on (#20). Not amber: the one amber
+            action on this screen is Save (X3).
+          */}
+          <button type="button" onClick={() => setSuggesting(true)} disabled={full} className={`${secondaryButtonStyle} min-h-12 w-full`} data-testid="session-suggest">
+            <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
+            {t('training.suggest.fromTheme', 'Pick drills for the theme')}
+          </button>
           <div className={`grid gap-2 ${TRAINING_GROUPS_ENABLED ? 'grid-cols-2' : 'grid-cols-1'}`} role="group" aria-label={t('training.session.addBlock', 'Add a drill')}>
             {[
               { id: 'drill', icon: HiPlus, label: t('training.session.addDrill', 'Add a drill'), onClick: () => setPicking({ kind: 'block' }) },
@@ -774,6 +780,8 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
           starterDrills={starterDrills}
           initialTheme={draft.theme}
           initialMinutes={planned ?? 75}
+          inPractice={inPracticeIds}
+          usedMinutes={total}
           sessionId={draft.id}
           gameType={gameType}
           title={t('training.suggest.fromTheme', 'Pick drills for the theme')}
