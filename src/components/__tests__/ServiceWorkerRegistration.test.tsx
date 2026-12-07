@@ -3,9 +3,17 @@ import ServiceWorkerRegistration, {
   SEEN_RELEASE_KEY,
   PENDING_CHECK_MS,
   CONTROLLER_CHANGE_TIMEOUT_MS,
+  MAX_POLL_ATTEMPTS,
+  SLOW_RETRY_MS,
+  UPDATE_CHECK_TIMEOUT_MS,
+  CHECK_RETRY_DELAYS_MS,
+  dialogOpen,
+  updateBlockers,
 } from '../ServiceWorkerRegistration';
 import { setHomeShowing } from '../setupWizardActive';
 import { setMatchLive } from '@/utils/matchTimerSignal';
+import { setRecordingSessionActive } from '@/utils/recordingSessionSignal';
+import logger from '@/utils/logger';
 import { navigateToAppRoot } from '@/utils/reloadApp';
 
 jest.mock('@/utils/reloadApp', () => ({
@@ -123,8 +131,10 @@ describe('ServiceWorkerRegistration', () => {
 
   afterEach(() => {
     jest.useRealTimers();
-    setHomeShowing(false);
+    // Still mounted here (cleanup runs after): the store update re-renders it.
+    act(() => setHomeShowing(false));
     setMatchLive(false);
+    setRecordingSessionActive(false);
     document.body.innerHTML = '';
     process.env.NEXT_PUBLIC_RELEASE_SEQ = originalSeq;
   });
@@ -330,6 +340,239 @@ describe('ServiceWorkerRegistration', () => {
       await flush();
       expect(worker.postMessage).toHaveBeenCalledTimes(2);
       expect(navigateToAppRoot).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('what holds an update back', () => {
+    const addDialog = (setup?: (el: HTMLElement) => void): HTMLElement => {
+      const el = document.createElement('div');
+      el.setAttribute('role', 'dialog');
+      setup?.(el);
+      document.body.appendChild(el);
+      return el;
+    };
+
+    it('nothing on Home: no blockers', () => {
+      setHomeShowing(true);
+      expect(updateBlockers()).toEqual([]);
+    });
+
+    it('names each blocking term', () => {
+      expect(updateBlockers()).toEqual(['not-home']);
+      setHomeShowing(true);
+      setMatchLive(true);
+      expect(updateBlockers()).toEqual(['match-live']);
+      setMatchLive(false);
+      setRecordingSessionActive(true);
+      expect(updateBlockers()).toEqual(['recording']);
+      setRecordingSessionActive(false);
+      addDialog();
+      expect(updateBlockers()).toEqual(['dialog-open']);
+      document.body.innerHTML = '';
+      const input = document.createElement('input');
+      document.body.appendChild(input);
+      input.focus();
+      expect(updateBlockers()).toEqual(['typing']);
+    });
+
+    it('a visible dialog, sheet or alert counts as open', () => {
+      addDialog();
+      expect(dialogOpen()).toBe(true);
+      document.body.innerHTML = '';
+      const alert = document.createElement('div');
+      alert.setAttribute('role', 'alertdialog');
+      document.body.appendChild(alert);
+      expect(dialogOpen()).toBe(true);
+      document.body.innerHTML = '';
+      const sheet = document.createElement('section');
+      sheet.setAttribute('aria-modal', 'true');
+      document.body.appendChild(sheet);
+      expect(dialogOpen()).toBe(true);
+    });
+
+    /**
+     * The reported bug class: a closed sheet left mounted in the page held every
+     * update back until the app was closed and opened again.
+     * @critical
+     */
+    it.each([
+      ['hidden attribute', (el: HTMLElement) => el.setAttribute('hidden', '')],
+      ['display:none', (el: HTMLElement) => { el.style.display = 'none'; }],
+      ['visibility:hidden', (el: HTMLElement) => { el.style.visibility = 'hidden'; }],
+      ['aria-hidden', (el: HTMLElement) => el.setAttribute('aria-hidden', 'true')],
+      ['inert', (el: HTMLElement) => el.setAttribute('inert', '')],
+    ])('a closed dialog left in the page does not count (%s)', (_label, setup) => {
+      addDialog(setup);
+      expect(dialogOpen()).toBe(false);
+    });
+
+    it('a dialog inside a hidden container does not count', () => {
+      const wrapper = document.createElement('div');
+      wrapper.style.display = 'none';
+      const el = document.createElement('div');
+      el.setAttribute('role', 'dialog');
+      wrapper.appendChild(el);
+      document.body.appendChild(wrapper);
+      expect(dialogOpen()).toBe(false);
+    });
+
+    it('uses the browser visibility check where there is one', () => {
+      const proto = HTMLElement.prototype as unknown as { checkVisibility?: () => boolean };
+      const check = jest.fn(() => false);
+      proto.checkVisibility = check;
+      try {
+        addDialog();
+        expect(dialogOpen()).toBe(false);
+        expect(check).toHaveBeenCalled();
+        check.mockReturnValue(true);
+        expect(dialogOpen()).toBe(true);
+      } finally {
+        delete proto.checkVisibility;
+      }
+    });
+
+    it('focus left on a hidden field is not typing', () => {
+      setHomeShowing(true);
+      const input = document.createElement('input');
+      document.body.appendChild(input);
+      input.focus();
+      input.style.display = 'none';
+      expect(updateBlockers()).toEqual([]);
+    });
+
+    /** @critical */
+    it('applies on Home with a closed sheet still mounted', async () => {
+      const worker = makeWorker('new');
+      activateOnSkipWaiting(worker);
+      registration.waiting = worker;
+      addDialog((el) => { el.style.display = 'none'; });
+      setHomeShowing(true);
+
+      render(<ServiceWorkerRegistration />);
+      await flush();
+      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+    });
+
+    it('logs at debug level what holds the update back', async () => {
+      const worker = makeWorker('new');
+      registration.waiting = worker;
+      addDialog();
+      setHomeShowing(true);
+
+      render(<ServiceWorkerRegistration />);
+      await flush();
+      expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('dialog-open'));
+      expect(worker.postMessage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('an update is never stranded', () => {
+    /** @critical */
+    it('a version waiting at launch applies even when the update check never answers', async () => {
+      const worker = makeWorker('new');
+      activateOnSkipWaiting(worker);
+      registration.waiting = worker;
+      registration.update.mockReturnValue(new Promise(() => {}));
+      setHomeShowing(true);
+
+      render(<ServiceWorkerRegistration />);
+      await flush();
+      expect(worker.postMessage).not.toHaveBeenCalled();
+
+      await act(async () => {
+        jest.advanceTimersByTime(UPDATE_CHECK_TIMEOUT_MS);
+      });
+      await flush();
+      expect(worker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+    });
+
+    it('a version waiting at launch applies once Home shows', async () => {
+      const worker = makeWorker('new');
+      activateOnSkipWaiting(worker);
+      registration.waiting = worker;
+
+      render(<ServiceWorkerRegistration />);
+      await flush();
+      expect(navigateToAppRoot).not.toHaveBeenCalled();
+
+      act(() => setHomeShowing(true));
+      await flush();
+      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+    });
+
+    /** @edge-case - the old cap stopped the poll for good */
+    it('after repeated failed attempts the poll slows down but still applies later', async () => {
+      const worker = makeWorker('slow'); // does not take over at first
+      registration.waiting = worker;
+      setHomeShowing(true);
+
+      render(<ServiceWorkerRegistration />);
+      await flush();
+      for (let i = 0; i < MAX_POLL_ATTEMPTS + 2; i++) {
+        await act(async () => {
+          jest.advanceTimersByTime(CONTROLLER_CHANGE_TIMEOUT_MS + PENDING_CHECK_MS);
+        });
+        await flush();
+      }
+      const attempts = (worker.postMessage as jest.Mock).mock.calls.length;
+      expect(attempts).toBeGreaterThanOrEqual(MAX_POLL_ATTEMPTS);
+
+      // Now it would take over.
+      activateOnSkipWaiting(worker);
+      await act(async () => {
+        jest.advanceTimersByTime(SLOW_RETRY_MS + PENDING_CHECK_MS);
+      });
+      await flush();
+      expect((worker.postMessage as jest.Mock).mock.calls.length).toBeGreaterThan(attempts);
+      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+    });
+
+    it('took over without a controllerchange event: still reloads', async () => {
+      const worker = makeWorker('new');
+      (worker.postMessage as jest.Mock).mockImplementation((msg: { type: string }) => {
+        if (msg.type !== 'SKIP_WAITING') return;
+        registration.waiting = null;
+        setController(worker); // no event
+      });
+      registration.waiting = worker;
+      setHomeShowing(true);
+
+      render(<ServiceWorkerRegistration />);
+      await flush();
+      expect(navigateToAppRoot).not.toHaveBeenCalled();
+      await act(async () => {
+        jest.advanceTimersByTime(CONTROLLER_CHANGE_TIMEOUT_MS);
+      });
+      await flush();
+      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+    });
+
+    /** @edge-case - back from the background before the network is up */
+    it('a failed check on resume is retried and the new version applied', async () => {
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await flush();
+
+      const worker = makeWorker('new');
+      activateOnSkipWaiting(worker);
+      registration.update
+        .mockRejectedValueOnce(new Error('network down'))
+        .mockImplementation(async () => {
+          registration.waiting = worker;
+        });
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await flush();
+      expect(navigateToAppRoot).not.toHaveBeenCalled();
+
+      await act(async () => {
+        jest.advanceTimersByTime(CHECK_RETRY_DELAYS_MS[0]);
+      });
+      await flush();
+      expect(worker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
     });
   });
 

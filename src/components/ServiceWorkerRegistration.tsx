@@ -24,11 +24,17 @@ import {
  *    service worker; it waits).
  * 2. At a SAFE moment the app applies it by itself with one quick reload:
  *    Home in front, no match open or live, no recording, no dialog open,
- *    nothing typed (isSafeToApplyUpdate). Never during a match. Checked when the worker
+ *    nothing typed (isSafeToApplyUpdate). Never during a match. Checked at launch
+ *    (also for a version downloaded in an earlier session), when the worker
  *    finishes installing, when Home comes to the front, when the app returns
- *    from the background, and every PENDING_CHECK_MS while an update waits.
- *    A cold launch needs none of this: the browser activates a waiting worker
- *    itself when the previous one has no pages left.
+ *    from the background, and every PENDING_CHECK_MS while an update waits
+ *    (slower after repeated failures, never stopped). Only dialogs actually on
+ *    screen count: a closed sheet left in the page must not hold an update back.
+ *    updateBlockers() names what holds it back (logged at debug level).
+ *    A failed or stalled update check (no network yet when the phone wakes the
+ *    app) is retried a couple of times, so the new version is still found in
+ *    this session. A cold launch needs none of this: the browser activates a
+ *    waiting worker itself when the previous one has no pages left.
  * 3. Before applying, the registration is checked once more so the worker
  *    activated is the NEWEST deploy. This is the old "three prompts in a row"
  *    bug: a worker installed during an earlier session (the app left open in
@@ -54,22 +60,98 @@ export const CONTROLLER_CHANGE_TIMEOUT_MS = 10_000;
 /** How long to wait for a newer worker that is still installing. */
 const INSTALL_WAIT_MS = 30_000;
 
-/** Poll-driven attempts that may fail before only real triggers retry (no tight loop). */
-const MAX_POLL_ATTEMPTS = 3;
+/** Poll-driven attempts that may fail before the poll slows down (no tight loop). */
+export const MAX_POLL_ATTEMPTS = 3;
 
-/** A dialog, sheet or modal is open (most register neither a store nor the back stack). */
-function dialogOpen(): boolean {
-  return (
-    liftedSurfaceCount() > 0 ||
-    document.querySelector('[aria-modal="true"], [role="dialog"], [role="alertdialog"]') !== null
+/** After MAX_POLL_ATTEMPTS failed attempts the poll still tries, this often. */
+export const SLOW_RETRY_MS = 2 * 60_000;
+
+/**
+ * Longest wait for an update check (registration.update()). A check that never
+ * answers (a stalled connection right after the phone wakes the app) must not
+ * hold every later attempt back for the rest of the session.
+ */
+export const UPDATE_CHECK_TIMEOUT_MS = 20_000;
+
+/**
+ * A failed update check (no network yet when the app comes back from the
+ * background) is tried again after these delays, so a new version is still found
+ * in this session instead of only at the next hourly check.
+ */
+export const CHECK_RETRY_DELAYS_MS = [15_000, 60_000] as const;
+
+const CHECK_TIMED_OUT = Symbol('update check timed out');
+
+/** registration.update() with a time limit; rejects on failure or timeout. */
+function updateWithTimeout(reg: ServiceWorkerRegistration): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeout = new Promise<typeof CHECK_TIMED_OUT>((resolve) => {
+    timer = setTimeout(() => resolve(CHECK_TIMED_OUT), UPDATE_CHECK_TIMEOUT_MS);
+  });
+  return Promise.race([reg.update(), timeout]).then(
+    (result) => {
+      if (timer) clearTimeout(timer);
+      if (result === CHECK_TIMED_OUT) throw new Error('Update check timed out');
+    },
+    (error: unknown) => {
+      if (timer) clearTimeout(timer);
+      throw error;
+    },
   );
+}
+
+const DIALOG_SELECTOR = '[aria-modal="true"], [role="dialog"], [role="alertdialog"]';
+
+/** The element takes up space on screen and is not hidden from the coach. */
+function isVisible(el: Element): boolean {
+  if (el.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
+  const html = el as HTMLElement & {
+    checkVisibility?: (options?: { visibilityProperty?: boolean; checkVisibilityCSS?: boolean }) => boolean;
+  };
+  if (typeof html.checkVisibility === 'function') {
+    // display:none on it or an ancestor, content-visibility, visibility:hidden.
+    return html.checkVisibility({ visibilityProperty: true, checkVisibilityCSS: true });
+  }
+  // Older engines: walk up for display:none, then visibility on the element.
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    if (window.getComputedStyle(node).display === 'none') return false;
+  }
+  const visibility = window.getComputedStyle(el).visibility;
+  return visibility !== 'hidden' && visibility !== 'collapse';
+}
+
+/**
+ * A dialog, sheet or modal is open on screen (most register neither a store
+ * nor the back stack). Only VISIBLE ones count: a closed sheet that stays
+ * mounted (hidden, display:none, behind `inert`) must not hold an update back
+ * forever.
+ */
+export function dialogOpen(): boolean {
+  if (liftedSurfaceCount() > 0) return true;
+  return Array.from(document.querySelectorAll(DIALOG_SELECTOR)).some(isVisible);
 }
 
 /** The coach is typing somewhere (a search box on Home, say). */
 function typing(): boolean {
   const el = document.activeElement as HTMLElement | null;
   if (!el) return false;
-  return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
+  const editable =
+    el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
+  // Focus left on a field that is no longer shown is not typing.
+  return editable && isVisible(el);
+}
+
+export type UpdateBlocker = 'not-home' | 'match-live' | 'recording' | 'dialog-open' | 'typing';
+
+/** Why an update cannot apply right now (empty = safe). Also the debug aid. */
+export function updateBlockers(): UpdateBlocker[] {
+  const blockers: UpdateBlocker[] = [];
+  if (!isHomeShowing()) blockers.push('not-home');
+  if (isMatchLive()) blockers.push('match-live');
+  if (isRecordingSessionActive()) blockers.push('recording');
+  if (dialogOpen()) blockers.push('dialog-open');
+  if (typing()) blockers.push('typing');
+  return blockers;
 }
 
 /**
@@ -78,13 +160,15 @@ function typing(): boolean {
  * nothing being typed.
  */
 export function isSafeToApplyUpdate(): boolean {
-  return (
-    isHomeShowing() &&
-    !isMatchLive() &&
-    !isRecordingSessionActive() &&
-    !dialogOpen() &&
-    !typing()
-  );
+  return updateBlockers().length === 0;
+}
+
+/** Safe check that logs (debug only - suppressed in production) what holds the update back. */
+function safeNow(reason: string): boolean {
+  const blockers = updateBlockers();
+  if (blockers.length === 0) return true;
+  logger.debug(`[PWA] Update waits (${reason}): ${blockers.join(', ')}`);
+  return false;
 }
 
 function readSeenRelease(): number | null {
@@ -208,9 +292,11 @@ export default function ServiceWorkerRegistration() {
     let reloading = false;
     let reloadPending = false;
     let failedAttempts = 0;
+    let lastAttemptAt = 0;
     let applyTimer: ReturnType<typeof setTimeout> | null = null;
     let updateInterval: ReturnType<typeof setInterval> | null = null;
     let pendingInterval: ReturnType<typeof setInterval> | null = null;
+    const retryTimers = new Set<ReturnType<typeof setTimeout>>();
 
     const reload = () => {
       if (reloading) return;
@@ -220,35 +306,62 @@ export default function ServiceWorkerRegistration() {
       void runBeforeReload().finally(() => navigateToAppRoot());
     };
 
+    /** The new version controls this page now: reload at the first safe moment. */
+    const onTakenOver = () => {
+      if (applyTimer) clearTimeout(applyTimer);
+      applyTimer = null;
+      applying = false;
+      reloadPending = true;
+      if (safeNow('taken-over')) reload();
+      else logger.log('[PWA] New version active - reloading at the next safe moment');
+    };
+
     const tryApply = async (reason: string) => {
       if (disposed || applying || reloading) return;
       if (reloadPending) {
-        if (isSafeToApplyUpdate()) reload();
+        if (safeNow(reason)) reload();
         return;
       }
       const reg = registration;
       if (!reg || (!reg.waiting && !reg.installing)) return;
-      if (reason === 'pending' && failedAttempts >= MAX_POLL_ATTEMPTS) return;
-      if (!isSafeToApplyUpdate()) return;
+      // After repeated failures the poll slows down instead of stopping: an update
+      // must never be stranded for the rest of the session.
+      if (
+        reason === 'pending' &&
+        failedAttempts >= MAX_POLL_ATTEMPTS &&
+        Date.now() - lastAttemptAt < SLOW_RETRY_MS
+      ) {
+        return;
+      }
+      if (!safeNow(reason)) return;
 
       applying = true;
+      lastAttemptAt = Date.now();
       try {
         // Jump straight to the newest deploy: a worker that has been waiting since
-        // an earlier session may already be outdated.
+        // an earlier session may already be outdated. Time-limited: a stalled
+        // check must not keep `applying` set forever.
         if (navigator.onLine) {
-          await reg.update().catch(() => undefined);
+          await updateWithTimeout(reg).catch(() => undefined);
         }
         if (reg.installing) await waitForInstall(reg.installing, INSTALL_WAIT_MS);
         const worker = reg.waiting;
-        if (disposed || !worker || !isSafeToApplyUpdate()) {
+        if (disposed || !worker || !safeNow(reason)) {
           applying = false;
           return;
         }
         logger.log(`[PWA] Safe moment (${reason}) - activating the new version`);
         worker.postMessage({ type: 'SKIP_WAITING' });
         applyTimer = setTimeout(() => {
-          // Did not take over: leave it waiting. A later safe moment or the next
-          // launch applies it.
+          applyTimer = null;
+          if (disposed) return;
+          // It did take over, but the controllerchange event was missed: reload anyway.
+          if (navigator.serviceWorker.controller === worker) {
+            onTakenOver();
+            return;
+          }
+          // Did not take over (the old version may still be finishing a request):
+          // leave it waiting. A later safe moment or the next launch applies it.
           applying = false;
           failedAttempts += 1;
           logger.warn('[PWA] New version did not take over in time - will retry later');
@@ -263,39 +376,56 @@ export default function ServiceWorkerRegistration() {
       void tryApply(reason);
     };
 
-    const checkForUpdates = (reg: ServiceWorkerRegistration, reason: string): Promise<void> => {
+    /**
+     * Look for a new version. A failed or stalled check (no network yet when the
+     * phone wakes the app) is tried again after CHECK_RETRY_DELAYS_MS when
+     * `retry` is set, so the update is still found and applied in this session.
+     */
+    const checkForUpdates = (reg: ServiceWorkerRegistration, reason: string, retry = false): Promise<void> => {
       if (!navigator.onLine) {
         logger.debug(`[PWA] Skipping update check (${reason}) - offline`);
         return Promise.resolve();
       }
-      return reg.update().then(
+      return updateWithTimeout(reg).then(
         () => undefined,
         (error) => {
           // Offline/network failures are expected in an offline-first app.
           logger.warn('[PWA] Update check failed (expected when offline):', error);
+          if (retry) scheduleRetry(reg, 0);
         },
       );
     };
 
+    const scheduleRetry = (reg: ServiceWorkerRegistration, attempt: number) => {
+      const delay = CHECK_RETRY_DELAYS_MS[attempt];
+      if (delay === undefined || disposed) return;
+      const timer = setTimeout(() => {
+        retryTimers.delete(timer);
+        if (disposed) return;
+        void (navigator.onLine ? updateWithTimeout(reg) : Promise.reject(new Error('offline'))).then(
+          () => tryApply('retry'),
+          () => scheduleRetry(reg, attempt + 1),
+        );
+      }, delay);
+      retryTimers.add(timer);
+    };
+
     const handleControllerChange = () => {
       if (!hadController) {
+        // A first install claims the page too (clients.claim) - not an update.
         hadController = true;
         return;
       }
-      if (applyTimer) clearTimeout(applyTimer);
-      applying = false;
       // The new version controls this page now (ours, or another tab applied it).
       // Reload when safe; until then the old page keeps working.
-      reloadPending = true;
-      if (isSafeToApplyUpdate()) reload();
-      else logger.log('[PWA] New version active - reloading at the next safe moment');
+      onTakenOver();
     };
     navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState !== 'visible' || !registration) return;
       const reg = registration;
-      void checkForUpdates(reg, 'visibility-change').then(() => tryApply('resume'));
+      void checkForUpdates(reg, 'visibility-change', true).then(() => tryApply('resume'));
     };
     const handleOnline = () => {
       if (!registration) return;
@@ -338,9 +468,11 @@ export default function ServiceWorkerRegistration() {
         document.addEventListener('visibilitychange', handleVisibilityChange);
         window.addEventListener('online', handleOnline);
 
-        // Launch: always look for a newer version, even when one is already
-        // waiting (it may be outdated), then apply if the moment is safe.
-        void checkForUpdates(reg, 'initial').then(() => tryApply('launch'));
+        // Launch: a version already waiting (downloaded in an earlier session)
+        // applies at once when the moment is safe - tryApply first looks for an
+        // even newer one. Then always look for a newer version and apply it.
+        if (reg.waiting) void tryApply('launch');
+        void checkForUpdates(reg, 'initial', true).then(() => tryApply('launch'));
       })
       .catch((error) => {
         logger.error('[PWA] Service Worker registration failed: ', error);
@@ -350,6 +482,8 @@ export default function ServiceWorkerRegistration() {
       disposed = true;
       tryApplyRef.current = () => {};
       if (applyTimer) clearTimeout(applyTimer);
+      retryTimers.forEach((timer) => clearTimeout(timer));
+      retryTimers.clear();
       if (updateInterval) clearInterval(updateInterval);
       if (pendingInterval) clearInterval(pendingInterval);
       navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
