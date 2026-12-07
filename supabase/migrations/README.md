@@ -24,6 +24,7 @@ This directory contains SQL migration files for the MatchOps-Local cloud backend
 | `015_composite_fk_indexes.sql` | Performance indexes for composite FK CASCADE operations (optional) |
 | `016_optimize_rls_policies_initplan.sql` | **PERFORMANCE**: Optimizes RLS policies to cache auth.uid() once per query |
 | `068_competition_report_text.sql` | Adds nullable `report_text` to `seasons` and `tournaments` (saved league / tournament report). Apply BEFORE releasing the client that writes it. |
+| `082_competition_venue.sql` | Adds nullable `location_address`, `location_lat`, `location_lng` (+ both-or-neither / range CHECK) to `seasons` and `tournaments`, so a competition's venue address and pin are picked once and copied to its games. Apply BEFORE releasing the client that writes it. |
 
 The table lists 000-016 and selected later files; every migration's own header
 explains what it does and what it depends on.
@@ -56,8 +57,10 @@ transaction before the move; `club_link_own_team` re-created as 077 + the snapsh
 heading of a drill's goals list (`080_drill_points_heading.sql`: `drills.points_heading`, NULL =
 Tavoitteet; staging only until the PR that writes it merges). 081 adds two drill categories
 (`081_drill_categories_finishing_game.sql`: `finishing`, `game` in the `drills.category` CHECK;
-staging only until the PR that writes them merges).
-Next free number: 082.
+staging only until the PR that writes them merges). 082 is the competition venue
+(`082_competition_venue.sql`: `location_address`, `location_lat`, `location_lng` on `seasons` and
+`tournaments`; staging only until the PR that writes them merges, PROD before that merge).
+Next free number: 083.
 
 ## Deployment Order
 

@@ -27,8 +27,11 @@ jest.mock('@/hooks/useDataStore', () => ({
 // Which games and teams use each level (review 7.15).
 let mockSavedGames: Record<string, unknown> = {};
 let mockTeams: unknown[] = [];
+const mockSaveGame = jest.fn(async (_id: string, game: unknown) => game);
 jest.mock('@/utils/savedGames', () => ({
   getSavedGames: jest.fn(async () => mockSavedGames),
+  getGame: jest.fn(async (id: string) => mockSavedGames[id] ?? null),
+  saveGame: (id: string, game: unknown) => mockSaveGame(id, game),
 }));
 jest.mock('@/datastore/factory', () => ({
   getDataStore: jest.fn(async () => ({ getTeams: async () => mockTeams })),
@@ -767,6 +770,123 @@ describe('TournamentDetailsModal', () => {
       await user.click(soccerButton);
       expect(soccerButton).toHaveAttribute('aria-pressed', 'true');
       expect(futsalButton).toHaveAttribute('aria-pressed', 'false');
+    });
+  });
+  /**
+   * #30: the tournament venue is the same VenueInput as a game's, and a
+   * CHANGED venue may carry over to the upcoming games still at the old one -
+   * only after the coach says yes, never past games or hand-picked venues.
+   * @critical
+   */
+  describe('venue (#30)', () => {
+    const pinnedTournament: Tournament = {
+      ...mockTournament,
+      location: 'Areena',
+      locationAddress: 'Muurarinkatu 4',
+      locationLat: 61.87,
+      locationLng: 28.88,
+    };
+    const atOldVenue = { gameLocation: 'Areena', locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88 };
+    const futureDate = '2999-01-01';
+    const baseGame = { tournamentId: 't1', gameStatus: 'notStarted', gameEvents: [], gameDate: futureDate, fieldNumber: 'TN 2' };
+
+    afterEach(() => {
+      mockSavedGames = {};
+    });
+
+    const renameVenueAndSave = async (updateMutation: ReturnType<typeof mockMutation>) => {
+      const user = userEvent.setup();
+      await act(async () => {
+        renderWithProviders({
+          tournament: pinnedTournament,
+          updateTournamentMutation: updateMutation as unknown as UseMutationResult<Tournament | null, Error, Tournament, unknown>,
+        });
+      });
+      const nameInput = document.getElementById('tournamentLocationInput') as HTMLInputElement;
+      expect(nameInput.value).toBe('Areena');
+      expect((document.getElementById('tournamentLocationInput-address') as HTMLInputElement).value).toBe('Muurarinkatu 4');
+      await user.clear(nameInput);
+      await user.type(nameInput, 'Uusi Areena');
+      await user.click(screen.getByRole('button', { name: i18n.t('common.save', 'Save') }));
+    };
+
+    it('shows the venue name and street address fields with the stored values', async () => {
+      await act(async () => {
+        renderWithProviders({ tournament: pinnedTournament });
+      });
+      expect(document.getElementById('tournamentLocationInput')).toHaveValue('Areena');
+      expect(document.getElementById('tournamentLocationInput-address')).toHaveValue('Muurarinkatu 4');
+    });
+
+    it('saves address and pin with the tournament', async () => {
+      const updateMutation = mockMutation();
+      const user = userEvent.setup();
+      await act(async () => {
+        renderWithProviders({
+          tournament: pinnedTournament,
+          updateTournamentMutation: updateMutation as unknown as UseMutationResult<Tournament | null, Error, Tournament, unknown>,
+        });
+      });
+      await user.click(screen.getByRole('button', { name: i18n.t('common.save', 'Save') }));
+      expect(updateMutation.mutate).toHaveBeenCalledWith(
+        expect.objectContaining({ location: 'Areena', locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88 }),
+        expect.anything(),
+      );
+    });
+
+    it('asks about the upcoming games at the old venue and updates only them on Yes', async () => {
+      mockSavedGames = {
+        future: { ...baseGame, ...atOldVenue },
+        past: { ...baseGame, ...atOldVenue, gameDate: '2000-01-01' },
+        played: { ...baseGame, ...atOldVenue, gameStatus: 'gameEnd' },
+        byHand: { ...baseGame, gameLocation: 'Oma kenttä' },
+        otherTournament: { ...baseGame, ...atOldVenue, tournamentId: 't2' },
+      };
+      const updateMutation = mockMutation();
+      await renameVenueAndSave(updateMutation);
+
+      const dialog = await screen.findByRole('dialog', { name: i18n.t('competitionVenue.updateGamesTitle') });
+      expect(dialog).toHaveTextContent(i18n.t('competitionVenue.updateGamesMessage', { count: 1 }));
+      // Nothing is saved until the coach answers.
+      expect(updateMutation.mutate).not.toHaveBeenCalled();
+
+      await userEvent.setup().click(screen.getByRole('button', { name: i18n.t('common.yes') }));
+
+      await waitFor(() => expect(mockSaveGame).toHaveBeenCalledTimes(1));
+      expect(updateMutation.mutate).toHaveBeenCalledWith(expect.objectContaining({ location: 'Uusi Areena' }), expect.anything());
+      expect(mockSaveGame).toHaveBeenCalledWith(
+        'future',
+        expect.objectContaining({
+          gameLocation: 'Uusi Areena',
+          locationAddress: 'Muurarinkatu 4',
+          locationLat: 61.87,
+          locationLng: 28.88,
+          // The pitch is per game.
+          fieldNumber: 'TN 2',
+        }),
+      );
+    });
+
+    it('saves the tournament but leaves the games on No', async () => {
+      mockSavedGames = { future: { ...baseGame, ...atOldVenue } };
+      const updateMutation = mockMutation();
+      await renameVenueAndSave(updateMutation);
+
+      await screen.findByRole('dialog', { name: i18n.t('competitionVenue.updateGamesTitle') });
+      await userEvent.setup().click(screen.getByRole('button', { name: i18n.t('common.no') }));
+
+      await waitFor(() => expect(updateMutation.mutate).toHaveBeenCalled());
+      expect(mockSaveGame).not.toHaveBeenCalled();
+    });
+
+    it('does not ask when no upcoming game is at the old venue', async () => {
+      mockSavedGames = { past: { ...baseGame, ...atOldVenue, gameDate: '2000-01-01' } };
+      const updateMutation = mockMutation();
+      await renameVenueAndSave(updateMutation);
+
+      await waitFor(() => expect(updateMutation.mutate).toHaveBeenCalled());
+      expect(screen.queryByRole('dialog', { name: i18n.t('competitionVenue.updateGamesTitle') })).not.toBeInTheDocument();
+      expect(mockSaveGame).not.toHaveBeenCalled();
     });
   });
 });

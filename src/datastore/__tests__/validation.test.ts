@@ -1,4 +1,4 @@
-import { validateGame, normalizeReportText, withNormalizedReportText } from '../validation';
+import { validateGame, normalizeReportText, withNormalizedReportText, withNormalizedCompetitionVenue, normalizeCompetitionRecord } from '../validation';
 import { ValidationError } from '@/interfaces/DataStoreErrors';
 import { VALIDATION_LIMITS } from '@/config/validationLimits';
 import type { AppState } from '@/types';
@@ -67,5 +67,39 @@ describe('normalizeReportText', () => {
   it('drops a blank report as a key, not as reportText: undefined', () => {
     expect(withNormalizedReportText({ id: 's', name: 'S', reportText: ' ' }, 'Season')).toStrictEqual({ id: 's', name: 'S' });
     expect(withNormalizedReportText({ id: 's', name: 'S', reportText: 'T' }, 'Season')).toStrictEqual({ id: 's', name: 'S', reportText: 'T' });
+  });
+});
+
+describe('withNormalizedCompetitionVenue (#30, migration 082)', () => {
+  it('keeps a trimmed address and a valid pin', () => {
+    expect(
+      withNormalizedCompetitionVenue({ id: 't', locationAddress: ' Muurarinkatu 4 ', locationLat: 61.87, locationLng: 28.88 }),
+    ).toStrictEqual({ id: 't', locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88 });
+  });
+
+  it('drops a blank address as a key', () => {
+    expect(withNormalizedCompetitionVenue({ id: 't', locationAddress: '  ' })).toStrictEqual({ id: 't' });
+  });
+
+  it.each([
+    ['half a pin', { locationLat: 61.87 }],
+    ['latitude out of range', { locationLat: 91, locationLng: 28.88 }],
+    ['longitude out of range', { locationLat: 61.87, locationLng: -181 }],
+    ['NaN', { locationLat: Number.NaN, locationLng: 28.88 }],
+    ['a string', { locationLat: '61.87' as unknown as number, locationLng: 28.88 }],
+  ])('drops both coordinates on %s (never throws)', (_label, pin) => {
+    expect(withNormalizedCompetitionVenue({ id: 't', locationAddress: 'Katu 1', ...pin })).toStrictEqual({
+      id: 't',
+      locationAddress: 'Katu 1',
+    });
+  });
+
+  it('normalizeCompetitionRecord does both the report and the venue', () => {
+    expect(
+      normalizeCompetitionRecord({ id: 's', name: 'S', reportText: ' ', locationAddress: ' ', locationLat: 1, locationLng: 2 }, 'Season'),
+    ).toStrictEqual({ id: 's', name: 'S', locationLat: 1, locationLng: 2 });
+    expect(() =>
+      normalizeCompetitionRecord({ id: 's', name: 'S', reportText: 'x'.repeat(VALIDATION_LIMITS.GAME_NOTES_MAX + 1) }, 'Season'),
+    ).toThrow(ValidationError);
   });
 });

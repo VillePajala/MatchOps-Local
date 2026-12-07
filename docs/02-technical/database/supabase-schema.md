@@ -290,6 +290,9 @@ CREATE TABLE seasons (
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name text NOT NULL,
   location text,
+  location_address text,                  -- venue street address, NULL = name only (migration 082)
+  location_lat double precision,           -- venue pin, both-or-neither + range CHECK (migration 082)
+  location_lng double precision,           -- 082
   period_count integer CHECK (period_count IN (1, 2)),
   period_duration integer, -- minutes
   start_date date,
@@ -354,6 +357,9 @@ CREATE TABLE tournaments (
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name text NOT NULL,
   location text,
+  location_address text,                  -- venue street address, NULL = name only (migration 082)
+  location_lat double precision,           -- venue pin, both-or-neither + range CHECK (migration 082)
+  location_lng double precision,           -- 082
   period_count integer CHECK (period_count IN (1, 2)),
   period_duration integer, -- minutes
   start_date date,

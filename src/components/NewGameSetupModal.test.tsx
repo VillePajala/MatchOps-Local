@@ -2613,4 +2613,97 @@ describe('NewGameSetupModal', () => {
       expect(screen.getByRole('textbox', { name: /Opponent Name/i })).toHaveValue('Old Foe');
     });
   });
+  /**
+   * #30: a season / tournament carries its venue's address and pin, and a game
+   * created in it starts with all three. The pitch stays per game; a name-only
+   * (legacy) competition brings no pin; a venue the coach set by hand stays.
+   * @critical
+   */
+  describe('competition venue (#30)', () => {
+    const pinnedTournament = {
+      id: 'tournament-venue', name: 'Venue Cup', gameType: 'soccer' as const,
+      location: 'Areena', locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88,
+    };
+    const pinnedSeason = {
+      id: 'season-venue', name: 'Venue League', gameType: 'soccer' as const,
+      location: 'Kenttä', locationAddress: 'Katu 1', locationLat: 60.1, locationLng: 24.9,
+    };
+    const legacyTournament = { id: 'tournament-legacy', name: 'Old Cup', gameType: 'soccer' as const, location: 'Vanha kenttä' };
+
+    const openModal = async () => {
+      render(
+        <ToastProvider>
+          <NewGameSetupModal
+            {...defaultProps}
+            seasons={[...mockSeasonsData, pinnedSeason]}
+            tournaments={[...mockTournamentsData, pinnedTournament, legacyTournament]}
+          />
+        </ToastProvider>,
+      );
+      await waitFor(() => expect(screen.getByRole('textbox', { name: /Your Team Name/i })).toHaveValue('Last Team'));
+      fireEvent.change(screen.getByRole('textbox', { name: /Opponent Name/i }), { target: { value: 'Rival' } });
+    };
+    const pickTournament = async (id: string) => {
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Tournament/i }));
+      });
+      await waitFor(() => expect(document.getElementById('tournamentSelect')).toBeInTheDocument());
+      await act(async () => {
+        fireEvent.change(document.getElementById('tournamentSelect') as HTMLSelectElement, { target: { value: id } });
+      });
+    };
+    const startAndGetVenue = async () => {
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Create Game/i }));
+      });
+      await waitFor(() => expect(mockOnStart).toHaveBeenCalled());
+      const args = mockOnStart.mock.calls[mockOnStart.mock.calls.length - 1];
+      return { gameLocation: args[4], fieldNumber: args[5], locationLat: args[6], locationLng: args[7], locationAddress: args[8] };
+    };
+
+    it('a tournament game starts with the tournament\'s name, address and pin', async () => {
+      await openModal();
+      await pickTournament('tournament-venue');
+      expect(document.getElementById('gameLocationInput')).toHaveValue('Areena');
+      expect(document.getElementById('gameLocationInput-address')).toHaveValue('Muurarinkatu 4');
+      expect(await startAndGetVenue()).toEqual({
+        gameLocation: 'Areena', fieldNumber: '', locationLat: 61.87, locationLng: 28.88, locationAddress: 'Muurarinkatu 4',
+      });
+    });
+
+    it('a league game starts with the league\'s name, address and pin', async () => {
+      await openModal();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /League/i }));
+      });
+      await waitFor(() => expect(document.getElementById('seasonSelect')).toBeInTheDocument());
+      await act(async () => {
+        fireEvent.change(document.getElementById('seasonSelect') as HTMLSelectElement, { target: { value: 'season-venue' } });
+      });
+      expect(await startAndGetVenue()).toMatchObject({
+        gameLocation: 'Kenttä', locationLat: 60.1, locationLng: 24.9, locationAddress: 'Katu 1',
+      });
+    });
+
+    it('a name-only (legacy) tournament clears the pin and address of the previous choice', async () => {
+      await openModal();
+      await pickTournament('tournament-venue');
+      await act(async () => {
+        fireEvent.change(document.getElementById('tournamentSelect') as HTMLSelectElement, { target: { value: 'tournament-legacy' } });
+      });
+      expect(await startAndGetVenue()).toEqual({
+        gameLocation: 'Vanha kenttä', fieldNumber: '', locationLat: undefined, locationLng: undefined, locationAddress: undefined,
+      });
+    });
+
+    it('keeps a venue the coach typed, and its pitch, when a tournament is picked after it', async () => {
+      await openModal();
+      fireEvent.change(document.getElementById('gameLocationInput') as HTMLInputElement, { target: { value: 'Oma kenttä' } });
+      fireEvent.change(document.getElementById('fieldNumberInput') as HTMLInputElement, { target: { value: 'TN 3' } });
+      await pickTournament('tournament-venue');
+      expect(await startAndGetVenue()).toEqual({
+        gameLocation: 'Oma kenttä', fieldNumber: 'TN 3', locationLat: undefined, locationLng: undefined, locationAddress: undefined,
+      });
+    });
+  });
 });

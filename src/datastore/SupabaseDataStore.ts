@@ -61,7 +61,7 @@ import {
   StorageError,
   ValidationError,
 } from '@/interfaces/DataStoreErrors';
-import { validateGame, normalizeOptionalString, isNewCompositeDuplicate, withNormalizedReportText } from '@/datastore/validation';
+import { validateGame, normalizeOptionalString, isNewCompositeDuplicate, normalizeCompetitionRecord } from '@/datastore/validation';
 
 /**
  * Options for a SYNC write (review 3.13b): `editedAt` is the server-computed edit time
@@ -2070,7 +2070,7 @@ export class SupabaseDataStore implements DataStore {
     }
 
     const now = new Date().toISOString();
-    const newSeason: Season = withNormalizedReportText({
+    const newSeason: Season = normalizeCompetitionRecord({
       id: generateId('season'),
       name: trimmedName,
       ...(extra || {}),
@@ -2166,7 +2166,7 @@ export class SupabaseDataStore implements DataStore {
       throw new AlreadyExistsError('season', trimmedName);
     }
 
-    const updatedSeason: Season = withNormalizedReportText({
+    const updatedSeason: Season = normalizeCompetitionRecord({
       ...this.transformSeasonFromDb(existing),
       ...season,
       name: trimmedName,
@@ -2176,6 +2176,11 @@ export class SupabaseDataStore implements DataStore {
     const updatePayload: SeasonUpdate = {
       name: updatedSeason.name,
       location: updatedSeason.location ?? null,
+      // Migration 082: undefined -> NULL (normalized before this point, so a
+      // pin is always a pair - the table's CHECK would refuse half of one).
+      location_address: updatedSeason.locationAddress ? updatedSeason.locationAddress : null,
+      location_lat: updatedSeason.locationLat ?? null,
+      location_lng: updatedSeason.locationLng ?? null,
       period_count: normalizePeriodCount(updatedSeason.periodCount),
       period_duration: normalizePositiveNumber(updatedSeason.periodDuration),
       start_date: normalizeDateString(updatedSeason.startDate),
@@ -2246,6 +2251,11 @@ export class SupabaseDataStore implements DataStore {
       id: row.id,
       name: row.name,
       location: row.location ?? undefined,
+      // Migration 082: NULL -> absent. A pin is read only as a pair.
+      locationAddress: row.location_address ? row.location_address : undefined,
+      ...(row.location_lat != null && row.location_lng != null
+        ? { locationLat: row.location_lat, locationLng: row.location_lng }
+        : {}),
       periodCount: normalizePeriodCount(row.period_count) ?? undefined,
       periodDuration: normalizePositiveNumber(row.period_duration) ?? undefined,
       startDate: row.start_date ?? undefined,
@@ -2277,6 +2287,11 @@ export class SupabaseDataStore implements DataStore {
       user_id: userId,
       name: season.name,
       location: season.location ?? null,
+      // Migration 082: undefined -> NULL (normalized before this point, so a
+      // pin is always a pair - the table's CHECK would refuse half of one).
+      location_address: season.locationAddress ? season.locationAddress : null,
+      location_lat: season.locationLat ?? null,
+      location_lng: season.locationLng ?? null,
       period_count: normalizePeriodCount(season.periodCount),
       period_duration: normalizePositiveNumber(season.periodDuration),
       start_date: normalizeDateString(season.startDate),
@@ -2345,7 +2360,7 @@ export class SupabaseDataStore implements DataStore {
 
     const now = new Date().toISOString();
     const userId = await this.getUserId();
-    const seasonToUpsert: Season = withNormalizedReportText({
+    const seasonToUpsert: Season = normalizeCompetitionRecord({
       ...season,
       name: trimmedName,
       ageGroup: normalizedAgeGroup ?? undefined,
@@ -2459,7 +2474,7 @@ export class SupabaseDataStore implements DataStore {
 
     const now = new Date().toISOString();
     const { level, ageGroup, ...rest } = extra || {};
-    const newTournament: Tournament = withNormalizedReportText({
+    const newTournament: Tournament = normalizeCompetitionRecord({
       id: generateId('tournament'),
       name: trimmedName,
       ...rest,
@@ -2556,7 +2571,7 @@ export class SupabaseDataStore implements DataStore {
       throw new AlreadyExistsError('tournament', trimmedName);
     }
 
-    const updatedTournament: Tournament = withNormalizedReportText({
+    const updatedTournament: Tournament = normalizeCompetitionRecord({
       ...this.transformTournamentFromDb(existing),
       ...tournament,
       name: trimmedName,
@@ -2566,6 +2581,11 @@ export class SupabaseDataStore implements DataStore {
     const updatePayload: TournamentUpdate = {
       name: updatedTournament.name,
       location: updatedTournament.location ?? null,
+      // Migration 082: undefined -> NULL (normalized before this point, so a
+      // pin is always a pair - the table's CHECK would refuse half of one).
+      location_address: updatedTournament.locationAddress ? updatedTournament.locationAddress : null,
+      location_lat: updatedTournament.locationLat ?? null,
+      location_lng: updatedTournament.locationLng ?? null,
       period_count: normalizePeriodCount(updatedTournament.periodCount),
       period_duration: normalizePositiveNumber(updatedTournament.periodDuration),
       start_date: normalizeDateString(updatedTournament.startDate),
@@ -2635,6 +2655,11 @@ export class SupabaseDataStore implements DataStore {
       startDate: row.start_date ?? undefined,
       endDate: row.end_date ?? undefined,
       location: row.location ?? undefined,
+      // Migration 082: NULL -> absent. A pin is read only as a pair.
+      locationAddress: row.location_address ? row.location_address : undefined,
+      ...(row.location_lat != null && row.location_lng != null
+        ? { locationLat: row.location_lat, locationLng: row.location_lng }
+        : {}),
       periodCount: normalizePeriodCount(row.period_count) ?? undefined,
       periodDuration: normalizePositiveNumber(row.period_duration) ?? undefined,
       gameDates: row.game_dates ?? undefined,
@@ -2663,6 +2688,11 @@ export class SupabaseDataStore implements DataStore {
       user_id: userId,
       name: tournament.name,
       location: tournament.location ?? null,
+      // Migration 082: undefined -> NULL (normalized before this point, so a
+      // pin is always a pair - the table's CHECK would refuse half of one).
+      location_address: tournament.locationAddress ? tournament.locationAddress : null,
+      location_lat: tournament.locationLat ?? null,
+      location_lng: tournament.locationLng ?? null,
       period_count: normalizePeriodCount(tournament.periodCount),
       period_duration: normalizePositiveNumber(tournament.periodDuration),
       start_date: normalizeDateString(tournament.startDate),
@@ -2728,7 +2758,7 @@ export class SupabaseDataStore implements DataStore {
 
     const now = new Date().toISOString();
     const userId = await this.getUserId();
-    const tournamentToUpsert: Tournament = withNormalizedReportText({
+    const tournamentToUpsert: Tournament = normalizeCompetitionRecord({
       ...tournament,
       name: trimmedName,
       ageGroup: normalizedAgeGroup ?? undefined,

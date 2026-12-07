@@ -449,6 +449,10 @@ describe('<GameSettingsModal />', () => {
         tournaments: [
           { id: 'tour-100', name: 'Elite Cup', location: 'Cup Arena', startDate: '2024-06-01', periodCount: 1, periodDuration: 15, level: 'A', ageGroup: 'u12' },
           { id: 'tour-bare', name: 'Bare Cup', location: 'Bare Arena', startDate: '2024-07-01', periodCount: 1, periodDuration: 12 },
+          {
+            id: 'tour-pinned', name: 'Pinned Cup', location: 'Areena', locationAddress: 'Muurarinkatu 4',
+            locationLat: 61.87, locationLng: 28.88, startDate: '2024-07-01', periodCount: 1, periodDuration: 12,
+          },
         ],
         ...handlers,
         updateGameDetailsMutation: {
@@ -493,6 +497,28 @@ describe('<GameSettingsModal />', () => {
       expect(updates).toMatchObject({ gameLocation: 'North Dome', ageGroup: 'u13', numberOfPeriods: 2, periodDurationMinutes: 30 });
       expect(updates).not.toHaveProperty('gameDate');
       expect('locationLat' in updates && updates.locationLat).toBeUndefined();
+    });
+
+    /**
+     * #30: a competition with an address and pin gives a game without a venue
+     * all three; a game with a venue (set by hand) keeps it.
+     * @critical
+     */
+    test('linking a tournament with an address and pin fills all three into a game without a venue', async () => {
+      const { handlers, updates } = await linkCompetition('tournament', { gameLocation: '', hasGameStarted: false }, 'tour-pinned');
+
+      expect(handlers.onGameLocationChange).toHaveBeenCalledWith('Areena');
+      expect(handlers.onLocationCoordsChange).toHaveBeenCalledWith({ lat: 61.87, lng: 28.88, address: 'Muurarinkatu 4' });
+      expect(updates).toMatchObject({ gameLocation: 'Areena', locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88 });
+    });
+
+    test('linking a tournament with a pin keeps a venue the game already has', async () => {
+      const { handlers, updates } = await linkCompetition('tournament', { gameLocation: 'Oma kenttä', hasGameStarted: false }, 'tour-pinned');
+
+      expect(handlers.onGameLocationChange).not.toHaveBeenCalled();
+      expect(handlers.onLocationCoordsChange).not.toHaveBeenCalled();
+      expect(updates).not.toHaveProperty('gameLocation');
+      expect(updates).not.toHaveProperty('locationLat');
     });
 
     /**

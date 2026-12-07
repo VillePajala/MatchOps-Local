@@ -352,4 +352,58 @@ describe('PlanCreateGamesSheet', () => {
       'Tali',
     ]);
   });
+  /**
+   * #30: the competition's address and pin come with its name; a competition
+   * change replaces only venues still at the previous competition's venue (a
+   * typed one stays), and a name-only competition brings no pin.
+   * @critical
+   */
+  it("copies the competition's address and pin, and follows a competition change but never over a typed venue", async () => {
+    const cup = {
+      id: 'tn1', name: 'Winter Cup', location: 'Areena', locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88,
+    } as Tournament;
+    const league = { id: 's1', name: 'Liiga', location: 'Kunnan kenttä' } as Season;
+    const { dialog, onSubmit } = renderSheet([planGame('g1', 'HJK'), planGame('g2', 'KuPS')], {
+      teams: [{ ...team, boundTournamentId: 'tn1' } as Team],
+      tournaments: [cup],
+      seasons: [league],
+    });
+    expect(within(dialog).getByLabelText('Venue name (optional)')).toHaveValue('Areena');
+    expect(within(dialog).getByLabelText('Street address (optional)')).toHaveValue('Muurarinkatu 4');
+
+    // Game 2's venue typed by hand: the competition change must leave it.
+    await act(async () => {
+      fireEvent.click(within(dialog).getByTestId('plan-create-toggle-g2'));
+    });
+    await act(async () => {
+      fireEvent.change(within(dialog).getAllByLabelText('Venue name (optional)')[1], { target: { value: 'Tali' } });
+    });
+    await act(async () => {
+      fireEvent.change(within(dialog).getByLabelText('League or tournament'), { target: { value: 'season:s1' } });
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 2 games' }));
+    });
+    const rows = onSubmit.mock.calls[0][1];
+    // The name-only league: its name, and no pin left over from the cup.
+    expect(rows[0]).toMatchObject({ gameLocation: 'Kunnan kenttä', locationLat: undefined, locationLng: undefined, locationAddress: undefined });
+    // Typed by hand (the rename keeps the cup's pin, as the venue field does).
+    expect(rows[1]).toMatchObject({ gameLocation: 'Tali' });
+  });
+
+  it('creates the games with the competition address and pin', async () => {
+    const cup = {
+      id: 'tn1', name: 'Winter Cup', location: 'Areena', locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88,
+    } as Tournament;
+    const { dialog, onSubmit } = renderSheet([planGame('g1', 'HJK'), planGame('g2', 'KuPS')], {
+      teams: [{ ...team, boundTournamentId: 'tn1' } as Team],
+      tournaments: [cup],
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create 2 games' }));
+    });
+    for (const row of onSubmit.mock.calls[0][1]) {
+      expect(row).toMatchObject({ gameLocation: 'Areena', locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88 });
+    }
+  });
 });

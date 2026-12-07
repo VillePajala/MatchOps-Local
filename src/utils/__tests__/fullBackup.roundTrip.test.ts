@@ -62,8 +62,11 @@ describe('full backup round trip', () => {
     await ds.saveSettings({ ...(await ds.getSettings()), clubSeasonStartDate: '2000-07-01', clubSeasonEndDate: '2000-06-30' });
     const alice = await ds.createPlayer({ name: 'Alice', jerseyNumber: '7', isGoalie: false });
     const bob = await ds.createPlayer({ name: 'Bob', nickname: 'B', jerseyNumber: '1', isGoalie: true });
-    const season = await ds.createSeason('Kevät', { startDate: '2025-07-15', gameType: 'soccer' });
-    await ds.createTournament('Cup', { startDate: '2025-07-20' });
+    // The competition venue (#30): name, address and pin survive the round trip.
+    const season = await ds.createSeason('Kevät', {
+      startDate: '2025-07-15', gameType: 'soccer', location: 'Areena', locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88,
+    });
+    await ds.createTournament('Cup', { startDate: '2025-07-20', location: 'Kenttä', locationAddress: 'Katu 1', locationLat: 60.1, locationLng: 24.9 });
     const team = await ds.createTeam({ name: 'PK-35 P12', color: '#ff0000', boundSeasonId: season.id });
     await ds.setTeamRoster(team.id, [{ id: alice.id, name: 'Alice', jerseyNumber: '7' }, { id: bob.id, name: 'Bob', isGoalie: true }]);
     await ds.addPersonnelMember({ name: 'Coach Carla', role: 'head_coach', phone: '', email: '', certifications: ['UEFA C'], notes: '' });
@@ -81,6 +84,8 @@ describe('full backup round trip', () => {
 
     const before = await snapshot(ds);
     expect(before.seasons[0].clubSeason).toBe('25/26');
+    expect(before.seasons[0]).toMatchObject({ locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88 });
+    expect(before.tournaments[0]).toMatchObject({ locationAddress: 'Katu 1', locationLat: 60.1, locationLng: 24.9 });
 
     const json = await generateFullBackupJson();
     await ds.clearAllUserData();

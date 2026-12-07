@@ -31,6 +31,7 @@ import { useTranslation } from 'react-i18next';
 import { HiOutlineChevronDown } from 'react-icons/hi2';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import VenueInput from '@/components/VenueInput';
+import { isEmptyVenue, sameVenue, venueFromCompetition, venueOfGame, type GameVenue } from '@/utils/competitionVenue';
 import TimeInput from '@/components/TimeInput';
 import SuggestionChips from '@/components/SuggestionChips';
 import { opponentSuggestions } from '@/utils/opponentNames';
@@ -131,12 +132,15 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
   );
   const team = teams.find((tm) => tm.id === teamId);
 
-  const competitionVenue = (c: PlanBatchCompetition): string =>
-    c.kind === 'season'
-      ? seasons.find((se) => se.id === c.id)?.location ?? ''
-      : c.kind === 'tournament'
-        ? tournaments.find((tt) => tt.id === c.id)?.location ?? ''
-        : '';
+  /** The competition's venue - name, and address and pin when it has them (#30). */
+  const competitionVenue = (c: PlanBatchCompetition): GameVenue =>
+    venueFromCompetition(
+      c.kind === 'season'
+        ? seasons.find((se) => se.id === c.id)
+        : c.kind === 'tournament'
+          ? tournaments.find((tt) => tt.id === c.id)
+          : undefined,
+    );
 
   const [rows, setRows] = useState<PlanBatchRow[]>(() => {
     const venue = competitionVenue(initialCompetition);
@@ -151,7 +155,7 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
         opponentName: fromLabel.opponent,
         gameDate: date,
         gameTime: '',
-        gameLocation: venue,
+        ...venue,
         homeOrAway: fromLabel.homeOrAway ?? 'home',
       };
     });
@@ -248,13 +252,15 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
     // like in the new-game form; a date the coach entered (or filled down
     // from one) stays - the same rule as the venue below.
     setRows((rs) => rs.map((r) => (r.gameDate === '' || r.gameDate === prevDate ? { ...r, gameDate: nextDate } : r)));
-    // The competition names a venue but not where it is: no pin travels with it.
+    // A row still empty or at the previous competition's venue (name, address
+    // and pin all the same) follows the new one, address and pin included
+    // (#30); a venue the coach entered stays. A name-only competition brings
+    // no pin, so none from the previous venue can ride along.
     setRows((rs) =>
-      rs.map((r) =>
-        r.gameLocation === '' || r.gameLocation === prevVenue
-          ? { ...r, gameLocation: nextVenue, locationLat: undefined, locationLng: undefined, locationAddress: undefined }
-          : r,
-      ),
+      rs.map((r) => {
+        const rowVenue = venueOfGame(r);
+        return isEmptyVenue(rowVenue) || sameVenue(rowVenue, prevVenue) ? { ...r, ...nextVenue } : r;
+      }),
     );
   };
 

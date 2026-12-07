@@ -1264,6 +1264,47 @@ describe('LocalDataStore', () => {
     });
   });
 
+  /**
+   * @critical - the competition venue (#30, migration 082). Address trimmed,
+   * blank dropped; a pin kept only as a valid pair - the same shape the cloud
+   * copy reads back (NULL -> absent), so local and cloud agree.
+   */
+  describe('competition venue (migration 082)', () => {
+    const venue = { location: 'Areena', locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88 };
+
+    it('creates and updates a tournament with its address and pin', async () => {
+      mockGetStorageItem.mockResolvedValue(JSON.stringify([]));
+      const created = await dataStore.createTournament('Cup', { ...venue, locationAddress: ' Muurarinkatu 4 ' });
+      expect(created).toMatchObject(venue);
+
+      mockGetStorageItem.mockResolvedValue(JSON.stringify([created]));
+      const cleared = await dataStore.updateTournament({ ...created, locationAddress: undefined, locationLat: undefined, locationLng: undefined });
+      expect(cleared?.location).toBe('Areena');
+      expect(cleared).not.toHaveProperty('locationAddress');
+      expect(cleared).not.toHaveProperty('locationLat');
+    });
+
+    it('creates and updates a season with its address and pin', async () => {
+      mockGetStorageItem.mockResolvedValue(JSON.stringify([]));
+      const created = await dataStore.createSeason('Sarja', venue);
+      expect(created).toMatchObject(venue);
+
+      mockGetStorageItem.mockResolvedValue(JSON.stringify([created]));
+      const updated = await dataStore.updateSeason({ ...created, locationAddress: 'Uusi katu 1', locationLat: 60.1, locationLng: 24.9 });
+      expect(updated).toMatchObject({ locationAddress: 'Uusi katu 1', locationLat: 60.1, locationLng: 24.9 });
+    });
+
+    it('keeps the venue through upsert (restore, reverse migration, sync pull) and drops half a pin', async () => {
+      mockGetStorageItem.mockResolvedValue(JSON.stringify([]));
+      const season = await dataStore.upsertSeason({ id: 'season_9', name: 'Sarja', ...venue });
+      expect(season).toMatchObject(venue);
+
+      const tournament = await dataStore.upsertTournament({ id: 'tournament_9', name: 'Cup', location: 'X', locationLng: 28.88 });
+      expect(tournament).not.toHaveProperty('locationLng');
+      expect(tournament).not.toHaveProperty('locationLat');
+    });
+  });
+
   describe('Tournaments', () => {
     const mockTournament: Tournament = {
       id: 'tournament_123',
