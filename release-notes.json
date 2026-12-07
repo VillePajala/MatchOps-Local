@@ -3,6 +3,11 @@
   "releases": [
     {
       "date": "2026-12-07",
+      "en": ["Updates: a new version now comes into use while you are on Home, without closing and reopening the app."],
+      "fi": ["Päivitykset: uusi versio otetaan nyt käyttöön etusivulla ilman, että sovellusta tarvitsee sulkea ja avata uudelleen."]
+    },
+    {
+      "date": "2026-12-07",
       "internal": true,
       "en": ["Training planning, in testing only: picking drills for a theme is a simple tick list with no fixed order, and a practice's time can be split evenly over its drills; nothing changes for you."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: teemaan sopivat harjoitteet valitaan rastilistasta ilman valmista järjestystä, ja harjoituksen ajan voi jakaa tasan harjoitteille; sinulle ei muutu mitään."]
