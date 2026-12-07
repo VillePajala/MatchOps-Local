@@ -19,6 +19,7 @@ import OpponentNameSweepModal from '@/components/OpponentNameSweepModal';
 import { useOpponentVariantGroups } from '@/hooks/useOpponentVariantGroups';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { Season, Tournament, Player } from '@/types';
+import type { SavedGamesCollection } from '@/types/game';
 import { HiOutlinePencil, HiOutlineTrash, HiOutlineEllipsisVertical, HiOutlineArchiveBox, HiOutlineMagnifyingGlass, HiOutlinePlus, HiOutlineBarsArrowDown, HiOutlineDocumentText } from 'react-icons/hi2';
 import { UseMutationResult } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -37,6 +38,7 @@ import logger from '@/utils/logger';
 import { MODAL_BACKDROP, Z_LAYER } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import PlanDayReportModal from '@/components/PlanDayReportModal';
+import CompetitionSummaryModal from '@/components/CompetitionSummaryModal';
 import { useToast } from '@/contexts/ToastProvider';
 import { isCompetitionGamePlayed, orderCompetitionGames } from '@/utils/competitionReport';
 import type { DayReportGameInput } from '@/utils/playtimePlanner/dayReport';
@@ -62,6 +64,13 @@ interface SeasonTournamentManagementModalProps {
     openItemId?: string;
     /** Opened from Home's "Lisää sarja / turnaus": the add sheet opens at once. */
     openCreate?: boolean;
+    /** The saved-games query's data, for the summary page (undefined while loading). */
+    savedGames?: SavedGamesCollection | null;
+    gamesLoading?: boolean;
+    /** A summary game row: open that game (the app's load path). */
+    onOpenGame?: (gameId: string) => void;
+    /** The summary's "Näytä kaikki tilastot": Tilastot filtered to this competition. */
+    onOpenStats?: (kind: 'season' | 'tournament', id: string) => void;
 }
 
 const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalProps> = ({
@@ -71,6 +80,10 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
     updateTournamentMutation, deleteTournamentMutation,
     openItemId,
     openCreate = false,
+    savedGames,
+    gamesLoading = false,
+    onOpenGame,
+    onOpenStats,
 }) => {
     const { t, i18n } = useTranslation();
     const headerCollapse = useCollapsingHeader();
@@ -96,15 +109,17 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
     // Modal state for edit
     const [selectedSeasonId, setSelectedSeasonId] = useState<string | null>(null);
     const [selectedTournamentId, setSelectedTournamentId] = useState<string | null>(null);
+    // The summary page (#34): what tapping a card (or a Home card) opens.
+    // The edit form opens over it from its "Muokkaa".
+    const [summaryId, setSummaryId] = useState<string | null>(null);
 
-    // A Home card asks for one item's sheet. The lists load after this modal
-    // mounts, so the sheet opens once the item is in them (adjust-during-render;
-    // an item that never appears - deleted meanwhile - leaves the list showing).
+    // A Home card asks for one item's summary. The lists load after this modal
+    // mounts, so it opens once the item is in them (adjust-during-render; an
+    // item that never appears - deleted meanwhile - leaves the list showing).
     const [pendingOpenId, setPendingOpenId] = useState<string | null>(openItemId ?? null);
     if (pendingOpenId && (kind === 'season' ? seasons : tournaments).some((d) => d.id === pendingOpenId)) {
         setPendingOpenId(null);
-        if (kind === 'season') setSelectedSeasonId(pendingOpenId);
-        else setSelectedTournamentId(pendingOpenId);
+        setSummaryId(pendingOpenId);
     }
     // Opened for one sheet: closing that sheet goes back to Home, not to a
     // list the coach never asked for.
@@ -122,7 +137,7 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
     // the competition "Raportti" over one item's played games.
     // `text` is the item's saved reportText, updated at once on Save (the
     // lists refresh only after the store write).
-    const [report, setReport] = useState<{ id: string; name: string; inputs: DayReportGameInput[]; text?: string } | null>(null);
+    const [report, setReport] = useState<{ id: string; name: string; inputs: DayReportGameInput[]; text?: string; share?: boolean } | null>(null);
 
     const [searchText, setSearchText] = useState('');
     // Remembered on this device, per list (review 7.L10).
@@ -137,7 +152,12 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
     // from the same hook, so the badge cannot advertise work that is not there.
     const nameConflicts = useOpponentVariantGroups(isOpen).length;
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-    useEscapeToClose(isOpen, onClose, !showDeleteConfirm && report === null);
+    // The summary's item from the current list (an edit shows at once there;
+    // a deleted item closes it).
+    const summaryItem = summaryId
+        ? (kind === 'season' ? seasons : tournaments).find((d) => d.id === summaryId) ?? null
+        : null;
+    useEscapeToClose(isOpen, onClose, !showDeleteConfirm && report === null && summaryItem === null);
     const [itemToDelete, setItemToDelete] = useState<{ id: string; name: string; type: 'season' | 'tournament' } | null>(null);
 
     // Delete blocked state
@@ -222,22 +242,20 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
     }
 
 
-    const handleSeasonClick = (seasonId: string) => {
-        setSelectedSeasonId(seasonId);
-    };
-
-    const handleTournamentClick = (tournamentId: string) => {
-        setSelectedTournamentId(tournamentId);
+    // A card opens the competition's summary; editing is behind its "Muokkaa"
+    // (and the card's ⋮ Edit, as before).
+    const handleCardClick = (itemId: string) => {
+        setSummaryId(itemId);
     };
 
     // The competition's played games, read fresh (one may have been played
     // since this list loaded), oldest first.
-    const handleOpenReport = async (item: Season | Tournament) => {
+    const handleOpenReport = async (item: Season | Tournament, share = false) => {
         setActionsMenuId(null);
         try {
             const { getSavedGames } = await import('@/utils/savedGames');
             const games = await getSavedGames(userId);
-            setReport({ id: item.id, name: item.name, inputs: orderCompetitionGames(games, kind, item.id), text: item.reportText });
+            setReport({ id: item.id, name: item.name, inputs: orderCompetitionGames(games, kind, item.id), text: item.reportText, share });
         } catch (error) {
             logger.error('[SeasonTournamentManagementModal] Failed to load games for the report:', error);
             showToast(t('planDayReport.loadError', 'Could not load the games. Try again.'), 'error');
@@ -412,7 +430,7 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
                             <button
                                 type="button"
                                 className="flex min-h-14 min-w-0 flex-1 items-center rounded-2xl py-1.5 pl-2.5 pr-1 text-left transition-colors hover:bg-white/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
-                                onClick={() => type === 'season' ? handleSeasonClick(item.id) : handleTournamentClick(item.id)}
+                                onClick={() => handleCardClick(item.id)}
                             >
                                 <CompetitionCard
                                     item={item}
@@ -589,6 +607,24 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
 
       </div>
 
+      {/* The summary page (#34). Before the edit sheets: "Muokkaa" opens
+          the edit form over it, and closing that returns here. */}
+      {summaryItem && (
+        <CompetitionSummaryModal
+          kind={kind}
+          item={summaryItem}
+          savedGames={savedGames}
+          gamesLoading={gamesLoading}
+          roster={masterRoster}
+          onClose={() => closeSheet(() => setSummaryId(null))}
+          onEdit={() => handleEditClick(summaryItem, kind)}
+          onOpenGame={onOpenGame}
+          onOpenStats={onOpenStats ? () => onOpenStats(kind, summaryItem.id) : undefined}
+          onOpenReport={(share) => void handleOpenReport(summaryItem, share)}
+          coveredByChild={selectedSeasonId !== null || selectedTournamentId !== null || report !== null}
+        />
+      )}
+
       {/* Season Create Modal */}
       <SeasonDetailsModal
         isOpen={createSeasonModalOpen}
@@ -600,7 +636,7 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
       {/* Season Edit Modal */}
       <SeasonDetailsModal
         isOpen={selectedSeasonId !== null}
-        onClose={() => closeSheet(() => setSelectedSeasonId(null))}
+        onClose={() => (summaryItem !== null ? setSelectedSeasonId(null) : closeSheet(() => setSelectedSeasonId(null)))}
         mode="edit"
         season={seasons.find(s => s.id === selectedSeasonId) || null}
         updateSeasonMutation={updateSeasonMutation}
@@ -623,7 +659,7 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
       {/* Tournament Edit Modal */}
       <TournamentDetailsModal
         isOpen={selectedTournamentId !== null}
-        onClose={() => closeSheet(() => setSelectedTournamentId(null))}
+        onClose={() => (summaryItem !== null ? setSelectedTournamentId(null) : closeSheet(() => setSelectedTournamentId(null)))}
         mode="edit"
         tournament={tournaments.find(t => t.id === selectedTournamentId) || null}
         masterRoster={masterRoster}
@@ -677,6 +713,7 @@ const SeasonTournamentManagementModal: React.FC<SeasonTournamentManagementModalP
           roster={masterRoster}
           onSave={handleSaveReport}
           onClose={() => setReport(null)}
+          initialShare={report.share}
           ownHardwareBack
         />
       )}

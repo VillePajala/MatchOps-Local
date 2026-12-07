@@ -168,6 +168,11 @@ interface GameStatsModalProps {
   initialTab?: StatsTab;
   /** Team filter to open with (Home's "Joukkueet" rows): a team id, or 'legacy'. */
   initialTeamId?: string;
+  /**
+   * League / tournament filter to open with (a competition summary's "Näytä
+   * kaikki tilastot"): applied to the 'season' or 'tournament' initialTab.
+   */
+  initialCompetitionId?: string;
   onGameClick?: (gameId: string) => void;
   masterRoster?: Player[];
   onOpenSettings?: () => void;
@@ -242,6 +247,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
   initialSelectedPlayerId = null,
   initialTab,
   initialTeamId,
+  initialCompetitionId,
   onGameClick = NOOP,
   aggregateOnly = false,
   currentGameOnly = false,
@@ -366,7 +372,10 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
   );
   const [playerQuery, setPlayerQuery] = useState('');
   const [allAdjustments, setAllAdjustments] = useState<PlayerStatAdjustment[]>([]);
-  const { filters, handlers } = useStatsFilters(initialTeamId);
+  const { filters, handlers } = useStatsFilters(initialTeamId, {
+    seasonId: initialTab === 'season' ? initialCompetitionId : undefined,
+    tournamentId: initialTab === 'tournament' ? initialCompetitionId : undefined,
+  });
   const {
     selectedSeasonIdFilter,
     selectedTournamentIdFilter,

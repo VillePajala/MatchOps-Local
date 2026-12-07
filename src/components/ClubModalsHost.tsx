@@ -189,6 +189,7 @@ export default function ClubModalsHost({ onEnterMatch, onActiveGameDeleted }: Cl
     setIsClubStatsOpen,
     clubStatsInitialTab,
     clubStatsInitialTeamId,
+    clubStatsInitialCompetitionId,
     openClubStatsToTab,
     selectedPlayerForStats,
     setSelectedPlayerForStats,
@@ -220,6 +221,8 @@ export default function ClubModalsHost({ onEnterMatch, onActiveGameDeleted }: Cl
       // keeps the surface open with the error visible.
       setIsLoadGameModalOpen(false);
       setIsClubStatsOpen(false);
+      // A competition summary's game row (#34).
+      setIsSeasonTournamentModalOpen(false);
       setSelectedPlayerForStats(null);
       onEnterMatch?.();
     },
@@ -481,6 +484,18 @@ export default function ClubModalsHost({ onEnterMatch, onActiveGameDeleted }: Cl
           deleteSeasonMutation={seasonTournament.deleteSeasonMutation}
           updateTournamentMutation={seasonTournament.updateTournamentMutation}
           deleteTournamentMutation={seasonTournament.deleteTournamentMutation}
+          /* The summary page (#34): the games from the saved-games query this
+             host already holds; a row is the LoadGame level crossing (the
+             manager closes on SUCCESS via onEnterMatch above). */
+          savedGames={loadGame.savedGames}
+          gamesLoading={loadGame.isLoadingGamesList}
+          onOpenGame={(gameId) => { void loadGame.handleLoadGame(gameId); }}
+          /* "Näytä kaikki tilastot": sideways into club stats, filtered to
+             this competition (as the roster's player-stats shortcut). */
+          onOpenStats={(competitionKind, competitionId) => {
+            setIsSeasonTournamentModalOpen(false);
+            openClubStatsToTab(competitionKind, { competitionId });
+          }}
         />
       )}
       {isLoadGameModalOpen && (
@@ -626,6 +641,7 @@ export default function ClubModalsHost({ onEnterMatch, onActiveGameDeleted }: Cl
           initialSelectedPlayerId={selectedPlayerForStats?.id}
           initialTab={clubStatsInitialTab}
           initialTeamId={clubStatsInitialTeamId}
+          initialCompetitionId={clubStatsInitialCompetitionId}
           onGameClick={(gameId) => {
             /* The log's game rows are the LoadGame level crossing. The
                surface closes via the load controller's onEnterMatch - i.e.

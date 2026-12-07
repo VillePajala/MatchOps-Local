@@ -94,6 +94,8 @@ export interface PlanDayReportModalProps {
    * passes false: its own ladder calls closeRequestRef.
    */
   ownHardwareBack?: boolean;
+  /** Open straight on the share view (a competition summary's "Jaa"). */
+  initialShare?: boolean;
 }
 
 const TOOL_BTN = `${secondaryButtonStyle} flex-1 min-w-0 px-3! text-sm!`;
@@ -108,6 +110,7 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
   onClose,
   closeRequestRef,
   ownHardwareBack = false,
+  initialShare = false,
 }) => {
   const { t, i18n } = useTranslation();
   const { showToast } = useToast();
@@ -128,7 +131,7 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(saved);
-  const [showShare, setShowShare] = useState(false);
+  const [showShare, setShowShare] = useState(initialShare);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [aiWorking, setAiWorking] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);

@@ -830,7 +830,8 @@ describe('Translation File Validation', () => {
       // Treenit #31 (ages, Helpota / Vaikeuta): +training.drills.easier / harder / easierPlaceholder /
       // harderPlaceholder / age / ageAny / ageCustom / ageMinLabel / ageMaxLabel / ageOpen / ageYears,
       // +training.picker.ageFilter / ageAll / agePractice / ageNone. 4719.
-      expect(enKeys.length).toBe(4719);
+      // Competition summary #34: +21 competitionSummary.* (gamesCount _one/_other). 4740.
+      expect(enKeys.length).toBe(4740);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1094,7 +1095,8 @@ describe('Translation File Validation', () => {
       // + training.suggest.inPractice. 4702.
       // #30 competition venue (+4 -4, see EN above). 4702.
       // Treenit #31 ages and Helpota / Vaikeuta (+15, see EN above). 4719.
-      expect(fiKeys.length).toBe(4719);
+      // Competition summary #34 (+21, see EN above). 4740.
+      expect(fiKeys.length).toBe(4740);
     });
   });
 });
