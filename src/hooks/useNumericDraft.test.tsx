@@ -168,6 +168,32 @@ describe('NumericInput / useNumericDraft', () => {
     expect(field()).toHaveValue(String(240));
   });
 
+  /** outOfRange="empty" (the extra-time length): an out-of-range draft reads as "no value" until blur. */
+  it('outOfRange="empty": "0" in a 1-60 field passes on no value; blur clamps to 1', () => {
+    const onValue = jest.fn();
+    render(<Harness initial={15} min={1} max={60} allowEmpty outOfRange="empty" onValue={onValue} />);
+    fireEvent.focus(field());
+    fireEvent.change(field(), { target: { value: '0' } });
+    expect(field()).toHaveValue('0');
+    expect(onValue).toHaveBeenLastCalledWith(undefined);
+    expect(screen.getByTestId('committed')).toHaveTextContent('none');
+    fireEvent.change(field(), { target: { value: '05' } });
+    expect(onValue).toHaveBeenLastCalledWith(5);
+    fireEvent.change(field(), { target: { value: '0' } });
+    fireEvent.blur(field());
+    expect(onValue).toHaveBeenLastCalledWith(1);
+    expect(field()).toHaveValue('1');
+  });
+
+  it('outOfRange="empty" needs allowEmpty: a required field still waits for blur', () => {
+    const onValue = jest.fn();
+    render(<Harness initial={15} min={1} max={60} outOfRange="empty" onValue={onValue} />);
+    fireEvent.focus(field());
+    fireEvent.change(field(), { target: { value: '0' } });
+    expect(onValue).not.toHaveBeenCalled();
+    expect(screen.getByTestId('committed')).toHaveTextContent('15');
+  });
+
   it('commit="blur" passes the value on only when the field is left', () => {
     const onValue = jest.fn();
     render(<Harness initial={12} min={1} max={60} commit="blur" onValue={onValue} />);

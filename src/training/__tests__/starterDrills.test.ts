@@ -9,9 +9,9 @@ import { ValidationError } from '@/interfaces/DataStoreErrors';
  * @critical
  */
 describe('starter drills', () => {
-  it('ships 15-25 drills with unique, stable starter ids', () => {
-    expect(STARTER_DRILL_DEFS.length).toBeGreaterThanOrEqual(15);
-    expect(STARTER_DRILL_DEFS.length).toBeLessThanOrEqual(25);
+  it('ships 45-80 drills with unique, stable starter ids (#32: ~60-80 in batches of ~20)', () => {
+    expect(STARTER_DRILL_DEFS.length).toBeGreaterThanOrEqual(45);
+    expect(STARTER_DRILL_DEFS.length).toBeLessThanOrEqual(80);
     const ids = STARTER_DRILL_DEFS.map((d) => d.id);
     expect(new Set(ids).size).toBe(ids.length);
     ids.forEach((id) => expect(id).toMatch(/^starter_[a-z0-9_]+$/));
@@ -72,6 +72,111 @@ describe('starter drills', () => {
     }
   });
 
+  /**
+   * #32 batch 1: 8 warm-ups with a ball and 12 small-sided games / rondos, each
+   * with a real picture (players, equipment, movement) that stays on the board.
+   * @critical
+   */
+  describe('batch 1 (#32)', () => {
+    const BATCH_1 = [
+      'starter_pass_follow_cross',
+      'starter_ball_thieves',
+      'starter_tail_tag',
+      'starter_throw_control_moving',
+      'starter_colour_gates',
+      'starter_numbers_passing',
+      'starter_ball_tag',
+      'starter_shadow_dribbling',
+      'starter_1v1_four_gates',
+      'starter_2v1_counter_gates',
+      'starter_2v2_side_players',
+      'starter_3v2_waves',
+      'starter_4v4_wingers',
+      'starter_rondo_3v1_triangle',
+      'starter_rondo_4v2_two_boxes',
+      'starter_possession_targets',
+      'starter_three_team_possession',
+      'starter_4v4_counter_goals',
+      'starter_3v3_joker',
+      'starter_numbers_game',
+    ];
+    const defs = STARTER_DRILL_DEFS.filter((d) => BATCH_1.includes(d.id));
+
+    it('ships all 20, after the first 25 (existing ids keep their place)', () => {
+      expect(defs.map((d) => d.id)).toEqual(BATCH_1);
+      expect(STARTER_DRILL_DEFS.slice(25).map((d) => d.id)).toEqual(BATCH_1);
+      expect(STARTER_DRILL_DEFS[0].id).toBe('starter_gate_tag');
+      expect(STARTER_DRILL_DEFS[24].id).toBe('starter_agility_course');
+    });
+
+    it('8 warm-ups with a ball, 12 small-sided games or rondos', () => {
+      const warmups = defs.filter((d) => d.category === 'warmup');
+      expect(warmups).toHaveLength(8);
+      warmups.forEach((d) => expect(d.diagram.objects.some((o) => o.type === 'ball')).toBe(true));
+      expect(defs.filter((d) => d.category === 'small_sided_game' || d.category === 'rondo')).toHaveLength(12);
+      expect(defs.filter((d) => d.category === 'rondo').length).toBeGreaterThanOrEqual(3);
+    });
+
+    it('sensible ages, players, time and text in both languages', () => {
+      for (const d of defs) {
+        const [min, max] = d.ages;
+        expect(min).toBeGreaterThanOrEqual(6);
+        expect(max).toBeLessThanOrEqual(14);
+        expect(max - min).toBeGreaterThanOrEqual(3);
+        expect(d.players[0]).toBeGreaterThanOrEqual(2);
+        expect(d.players[0]).toBeLessThanOrEqual(d.players[1]);
+        expect(d.minutes).toBeGreaterThanOrEqual(8);
+        expect(d.minutes).toBeLessThanOrEqual(20);
+        expect(d.equipment.length).toBeGreaterThan(0);
+        for (const text of [d.fi, d.en]) {
+          expect(text.coachingPoints.length).toBeGreaterThanOrEqual(2);
+          expect(text.coachingPoints.length).toBeLessThanOrEqual(4);
+          expect(text.description.split(/\n\s*\n/).length).toBeGreaterThanOrEqual(2);
+        }
+      }
+      // Names are unique across the whole catalogue in each language.
+      for (const lang of ['fi', 'en'] as const) {
+        const names = STARTER_DRILL_DEFS.map((d) => d[lang].name);
+        expect(new Set(names).size).toBe(names.length);
+      }
+    });
+
+    it('every picture has players, equipment and movement, all on the board', () => {
+      const inside = ([x, y]: [number, number]) => {
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(x).toBeLessThanOrEqual(68);
+        expect(y).toBeGreaterThanOrEqual(0);
+        expect(y).toBeLessThanOrEqual(100);
+      };
+      for (const d of defs) {
+        const g = d.diagram;
+        expect(g.v).toBe(2);
+        expect(g.players.length).toBeGreaterThanOrEqual(1);
+        expect(g.objects.length).toBeGreaterThanOrEqual(1);
+        expect(g.arrows.length).toBeGreaterThanOrEqual(1);
+        g.players.forEach((p) => inside([p.x, p.y]));
+        g.objects.forEach((o) => inside([o.x, o.y]));
+        g.arrows.forEach((a) => {
+          inside(a.from);
+          inside(a.to);
+        });
+        g.zones.forEach((z) => {
+          inside([z.x, z.y]);
+          if (z.kind === 'line') inside([z.x2, z.y2]);
+          else inside([z.x + z.w, z.y + z.h]);
+        });
+        // Player ids unique within the picture.
+        expect(new Set(g.players.map((p) => p.id)).size).toBe(g.players.length);
+      }
+    });
+
+    it('every one copies into a saveable own drill', () => {
+      for (const d of getStarterDrills('fi').filter((x) => BATCH_1.includes(x.id))) {
+        expect(() => validateDrillForSave(copyStarterDrill(d, '2026-12-08T08:00:00.000Z'))).not.toThrow();
+      }
+    });
+  });
+
   it('Finnish and English are the same drills in two languages', () => {
     const fi = getStarterDrills('fi-FI');
     const en = getStarterDrills('en');
@@ -112,7 +217,9 @@ describe('starter drills', () => {
 
   it('the library search and focus filter work on them', () => {
     const fi = getStarterDrills('fi');
-    expect(filterDrills(fi, { query: 'rondo' }).map((d) => d.id)).toEqual(['starter_rondo_4v1', 'starter_rondo_5v2']);
+    expect(filterDrills(fi, { query: 'rondo' }).map((d) => d.id)).toEqual(
+      expect.arrayContaining(['starter_rondo_4v1', 'starter_rondo_5v2', 'starter_rondo_3v1_triangle', 'starter_rondo_4v2_two_boxes']),
+    );
     expect(filterDrills(fi, { tag: 'shooting' }).length).toBeGreaterThanOrEqual(3);
     expect(filterDrills(fi, { players: 6 }).length).toBeGreaterThan(10);
   });

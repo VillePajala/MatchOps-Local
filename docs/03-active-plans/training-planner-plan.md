@@ -1114,7 +1114,7 @@ touch phone) and confirm the empty save.
 | # | Decision | When |
 |---|---|---|
 | 31 | **Age adaptations.** One drill with **"Helpota" / "Vaikeuta"** (easier / harder) notes rather than a separate drill per age; an **age range on every drill** (own and starter) as a library filter, the lists sorted by the practice's age group. Only clearly age-specific drills are drills of their own. | This PR (branch `feat/treenit-age-adaptations`, behind `training`, migration 083) |
-| 32 | **A bigger starter catalogue**: ~60-80 drills, added in batches of ~20, the owner reviews each batch. Categories: warm-up, technique, small-sided games & rondos, finishing, games, goalkeeping. The first batch: warm-ups + small-sided games. Our own material only (no Palloliitto or club material without permission). | A later PR |
+| 32 | **A bigger starter catalogue**: ~60-80 drills, added in batches of ~20, the owner reviews each batch. Categories: warm-up, technique, small-sided games & rondos, finishing, games, goalkeeping. The first batch: warm-ups + small-sided games. Our own material only (no Palloliitto or club material without permission). | Batch 1: branch `feat/treenit-drills-batch1` (no migration: starters are code); later batches follow |
 | 33 | **Phases + animation**: 2-4 frames per drill; the players tween between the frames (the coach only repositions, the motion is automatic); play / step on the Practice Card and in the editor; own and starter drills alike; the PDF shows the frames side by side. GIF / video later. | A later PR |
 
 **Built (#31):**
@@ -1184,3 +1184,27 @@ touch phone) and confirm the empty save.
   before); confirm, or say if the app should read it as 10 only. (2) A drill without an age range
   is never hidden by the age filter (it shows after the matches); say if such drills should be
   hidden too once most drills have ages.
+
+**Built (#32, batch 1 - waits for the owner's review before merge):**
+
+- **20 new starter drills** in `starterDrills.ts` (45 in all), appended after the first 25 so no
+  existing id or order changes. Each has Finnish + English name, description in paragraphs, 2-4
+  coaching points, players / minutes / equipment, an age range (6-14), one Helpota and one
+  Vaikeuta line, focus tags and a v2 diagram (players, equipment, numbered pass / run / dribble
+  arrows). Our own wording.
+  - **Warm-ups with a ball (8):** Syötä ja seuraa: risti; Pallovarkaat; Hännänryöstö pallon
+    kanssa; Heitot ja haltuunotot liikkeessä; Väriportit; Numerosyöttely; Pallohippa;
+    Varjokuljetus.
+  - **Small-sided games (9):** 1v1 neljään porttiin; 2v1 ja vastahyökkäys; 2v2 + reunapelaajat;
+    3v2 aallot; 4v4 + laitapelaajat; Pallonhallinta kohdepelaajiin 4v4+2; 4v4 +
+    vastahyökkäysmaalit; 3v3 + jokeri pikkumaaleihin; Numeropeli.
+  - **Rondos (3):** Rondo 3v1 kolmiossa; Rondo 4v2 kahdessa ruudussa; Kolmen joukkueen
+    pallonhallinta 4+4v4.
+- The diagram shorthand gained coloured cones, full-size goals, dividing lines and player numbers
+  (all existing v2 features; no model change).
+- **Tests:** all 20 present after the first 25, 8 warm-ups (each with a ball) and 12 games /
+  rondos, ages 6-14 with a span, players / minutes / points / paragraphs, names unique in both
+  languages, every picture with players, equipment and arrows inside the board, each copies into a
+  saveable own drill; the earlier checks (normalizer round-trip, both notes, age presets) cover them
+  too. Rendered at 360 px on staging (throwaway account, deleted).
+- **Open (#32):** the owner reviews the 20 drills (texts and pictures) before merge; say which to change or drop.

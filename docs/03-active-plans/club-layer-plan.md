@@ -452,7 +452,7 @@ taso-mock account. Staging only; production never had any of them.
     most once per 15 minutes per team; otherwise the app just re-reads the tables.
 - A run holds a per-club lock (a row lock or advisory lock) so two runs never overlap.
 
-### 6.2 What one run reads (allow-list, section 14 names)
+### 6.2 What one run reads (allow-list, `taso-torneopal-api.md` §14 names)
 | Call | Used for | Fields read (nothing else) |
 |---|---|---|
 | `getClub` | the club's teams; key validation | `club_id` (validation only), `teams[]`: `team_id`, `team_name`, `primary_category.category_name` |
@@ -735,6 +735,7 @@ is the only contact with the real API.
 | Q12 | Suspended club (3.8): do its coaches keep access to their teams' data, or lose it until the club is active again? | **Decided 2026-12-04:** coaches keep **read-only** access to their club teams' data (games, plans, players); no adding or changing club-team data until the club is active again; personal teams work normally. |
 | Q13 | How does Seuran hallinta show a coach, and may the club user see coaches' emails? | **Decided 2026-12-04:** by **name**, with the email underneath in small text. The name comes from the coach's profile, or from the name given in the invitation; when there is no name, the email is shown alone. Club users may see their coaches' emails (covered by the DPA). Migration 072 `get_club_coaches()` returns both (staging only for now); 074 adds the invitation name as the fallback. |
 | Q14 | A club user whose Home is in the simplified view (Kevennetty näkymä), which has no tabs: how do they reach Seuran hallinta? | **Decided 2026-12-04:** club users **always** get the Seura tab, also in the simplified view (a Pelit · Seura tab bar there). Ordinary coaches' simplified view stays unchanged. |
+| Q15 | Could Taso, instead of MatchOps, be where the club assigns coaches to teams? | **Open (owner idea 2026-12-08):** see section 14 - a hybrid is recommended; nothing is built before Palloliitto's permission and the DPA. |
 
 ---
 
@@ -1105,3 +1106,68 @@ pilot.
   8. Account deletion (owner decision 2026-12-05): if the coach deletes their account within the
      90 days, their pre-move snapshots are **deleted with the account**; the moved data itself
      stays with the club team (scenario C12).
+
+---
+
+## 14. Vaihtoehto: Taso tiedon lähteenä valmentajarooleille (owner idea 2026-12-08)
+
+**Status: idea, not built, not scheduled.** Blocked like every live Taso use (section 9): nothing
+of this is built before Palloliitto's permission and a DPA with the club. The club layer as built
+(sections 2-7: invitations, requests, removal, own team rights) stays the base and the fallback;
+this would layer on top of it, never replace it.
+
+**The idea.** Taso's read-only API reflects whatever the club's Taso main user changes in Taso's
+own UI: which officials are attached to which team, with what role (`getTeam` -> `officials`,
+`taso-torneopal-api.md` §9.4). The club user already keeps that up to date in Taso. If MatchOps
+followed it, the club user would keep assigning coaches and teams in Taso only, and MatchOps would
+not need its own team-rights and team-roster management for Taso teams: one place to maintain
+instead of two.
+
+**The open problem: identity.** Taso gives each official a first name, a last name, a role and an
+`official_id`, but **no email and no PalloID** (`taso-torneopal-api.md` §2 and §9.4). A MatchOps
+account is an email. A name match alone never proves that the signed-in user is that Taso
+official (`taso-torneopal-api.md` §9.6 point 3), so the link between the two has to be made once by
+someone who knows: the club user.
+
+### 14.1 Suositus (recommendation): a hybrid
+
+1. **One-time pairing at invitation.** The club user invites a coach by email, as today (7.1). The
+   app suggests the matching Taso official by name and team ("Miika Virtanen, P11, Valmentaja");
+   the club user confirms it with one tap. MatchOps stores the link *email <-> Taso person*
+   (`official_id`) for that club. From then on that person's team rights follow Taso.
+2. **Grants are added automatically, removals need confirmation.** At each sync, a paired person
+   whom Taso now shows on another team of the club gets access to that team automatically. A paired
+   person whom Taso no longer shows on a team does **not** lose access at once: the club user gets
+   a confirmation ("Miika ei ole enää P11:n valmentaja Tasossa - poistetaanko pääsy?") with
+   **Poista pääsy** / **Pidä pääsy**. This protects against a typo or a temporary edit in Taso
+   cutting a coach off on a game day. (Adding is safe to automate because it only follows what the
+   club user did in Taso; removing a coach's access to children's data is the step that deserves a
+   human check.)
+3. **Teams come from Taso; own teams stay possible.** The club's Taso teams are the club teams.
+   Teams that are not in Taso (training groups, a tournament-only team, a futsal group) can still
+   be created in the app by the club user, with the current simple own management (invite, remove)
+   for them.
+4. **Sync cadence: nightly + "Päivitä nyt".** The existing daily run (6.1) also reads the
+   officials of the teams in use; the club user's "Päivitä nyt" (today "Hae nyt", one run per 10
+   minutes) applies a change made in Taso straight away, e.g. right after attaching a new coach.
+5. **Nothing before permission.** No code is built before Palloliitto's written permission and the
+   DPA (section 9). Reading the officials is already decided (Q8: names and roles only, no emails
+   or phones); this would add **storing** the `official_id` and the pairing, which the DPA's data
+   list and retention (8.2, 8.3) must name.
+6. **To verify once there is access:** whether `official_id` is a **stable person id** in Taso
+   (the same person keeps the same id across teams and seasons, and after a name change). If it
+   is not, the pairing falls back to name + team, and a name change in Taso asks the club user to
+   confirm the pairing again instead of moving rights silently.
+
+### 14.2 Open questions
+
+- **Auto-revoke or confirm-before-revoke?** Recommended: confirm (14.1 point 2). Open: should a
+  removal that the club user has not answered in, say, 14 days go through by itself, or stay
+  waiting with a reminder?
+- **Teams not in Taso:** confirm that the simple own management (14.1 point 3) is enough for them.
+- **Sync cadence:** nightly + "Päivitä nyt" (14.1 point 4) - confirm, or should officials sync more
+  often than fixtures?
+- **Unpaired officials:** a Taso official whom nobody has invited gets nothing in MatchOps (no
+  email to invite); the club user sees them as "Ei kutsuttu" with an invite button. Confirm.
+- **Dependency:** all of it waits for Palloliitto's permission and the DPA; until then the current
+  club layer is the only way (Q6).
