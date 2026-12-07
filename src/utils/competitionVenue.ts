@@ -49,9 +49,10 @@ export function venueFromCompetition(competition: CompetitionVenueSource | null 
 
 /** A game's (or a form row's) venue in the same shape. */
 export function venueOfGame(game: Partial<GameVenue> | null | undefined): GameVenue {
+  const address = game?.locationAddress?.trim();
   return {
     gameLocation: game?.gameLocation ?? '',
-    locationAddress: game?.locationAddress?.trim() ? game.locationAddress.trim() : undefined,
+    locationAddress: address ? address : undefined,
     locationLat: game?.locationLat,
     locationLng: game?.locationLng,
   };
@@ -78,14 +79,32 @@ export function sameVenue(a: GameVenue, b: GameVenue): boolean {
 }
 
 /**
- * The games a changed competition venue may carry over to: in this
+ * Whether a changed competition venue may carry over to this game: in this
  * competition, NOT played yet (not started, no play events), dated today or
  * later, and still at the competition's OLD venue. Past games keep the venue
  * they were played at; a game whose venue the coach picked by hand (anything
  * that differs from the old venue) is never touched.
  *
  * @param today local "YYYY-MM-DD" (todayIso())
- * @returns the game ids, in no particular order
+ */
+export function isUpcomingAtVenue(
+  game: AppState | null | undefined,
+  kind: 'season' | 'tournament',
+  competitionId: string,
+  oldVenue: GameVenue,
+  today: string,
+): game is AppState {
+  if (!game) return false;
+  const linked = kind === 'season' ? game.seasonId === competitionId : game.tournamentId === competitionId;
+  if (!linked) return false;
+  if (!game.gameDate || game.gameDate < today) return false;
+  if (isGamePlayed(game)) return false;
+  return sameVenue(venueOfGame(game), oldVenue);
+}
+
+/**
+ * The ids of the games a changed competition venue may carry over to
+ * (isUpcomingAtVenue), in no particular order.
  */
 export function futureGamesAtVenue(
   games: SavedGamesCollection | null | undefined,
@@ -95,13 +114,6 @@ export function futureGamesAtVenue(
   today: string,
 ): string[] {
   return Object.entries(games ?? {})
-    .filter(([, game]: [string, AppState | undefined]) => {
-      if (!game) return false;
-      const linked = kind === 'season' ? game.seasonId === competitionId : game.tournamentId === competitionId;
-      if (!linked) return false;
-      if (!game.gameDate || game.gameDate < today) return false;
-      if (isGamePlayed(game)) return false;
-      return sameVenue(venueOfGame(game), oldVenue);
-    })
+    .filter(([, game]) => isUpcomingAtVenue(game, kind, competitionId, oldVenue, today))
     .map(([id]) => id);
 }

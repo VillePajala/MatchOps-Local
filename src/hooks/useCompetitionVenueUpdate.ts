@@ -6,7 +6,7 @@ import { queryKeys } from '@/config/queryKeys';
 import { useDataStore } from '@/hooks/useDataStore';
 import { getGame, getSavedGames, saveGame } from '@/utils/savedGames';
 import { useModalContextOptional } from '@/contexts/ModalProvider';
-import { futureGamesAtVenue, type GameVenue } from '@/utils/competitionVenue';
+import { futureGamesAtVenue, isUpcomingAtVenue, type GameVenue } from '@/utils/competitionVenue';
 import { todayIso } from '@/utils/todayIso';
 import logger from '@/utils/logger';
 
@@ -33,8 +33,17 @@ import logger from '@/utils/logger';
 export function useCompetitionVenueUpdate(): {
   /** Fresh read of the games the change would carry over to. */
   findGames: (kind: 'season' | 'tournament', competitionId: string, oldVenue: GameVenue) => Promise<string[]>;
-  /** Write `venue` (name, address, pin) to each game; the pitch is kept. */
-  applyVenue: (gameIds: readonly string[], venue: GameVenue) => Promise<number>;
+  /**
+   * Write `next` (name, address, pin) to each game that is STILL eligible -
+   * re-checked on a fresh read, since a sync pull or the open match may have
+   * changed a game while the question was open. The pitch is kept.
+   * @returns how many games were written
+   */
+  applyVenue: (
+    target: { kind: 'season' | 'tournament'; competitionId: string; gameIds: readonly string[] },
+    oldVenue: GameVenue,
+    next: GameVenue,
+  ) => Promise<number>;
 } {
   const { userId } = useDataStore();
   const queryClient = useQueryClient();
@@ -49,8 +58,12 @@ export function useCompetitionVenueUpdate(): {
   );
 
   const applyVenue = useCallback(
-    async (gameIds: readonly string[], venue: GameVenue): Promise<number> => {
-      if (gameIds.length === 0) return 0;
+    async (
+      target: { kind: 'season' | 'tournament'; competitionId: string; gameIds: readonly string[] },
+      oldVenue: GameVenue,
+      next: GameVenue,
+    ): Promise<number> => {
+      if (target.gameIds.length === 0) return 0;
       if (liveGame) {
         try {
           await liveGame.onFlushLiveGame();
@@ -59,25 +72,33 @@ export function useCompetitionVenueUpdate(): {
           throw error;
         }
       }
+      const today = todayIso();
       const updated: string[] = [];
-      for (const gameId of gameIds) {
-        const game = await getGame(gameId, userId);
-        if (!game) continue;
-        await saveGame(
-          gameId,
-          {
-            ...game,
-            gameLocation: venue.gameLocation,
-            locationAddress: venue.locationAddress,
-            locationLat: venue.locationLat,
-            locationLng: venue.locationLng,
-          },
-          userId,
-        );
-        updated.push(gameId);
+      try {
+        for (const gameId of target.gameIds) {
+          const game = await getGame(gameId, userId);
+          // Started, re-dated or given a venue by hand since the question was
+          // asked: no longer this change's to make.
+          if (!isUpcomingAtVenue(game, target.kind, target.competitionId, oldVenue, today)) continue;
+          await saveGame(
+            gameId,
+            {
+              ...game,
+              gameLocation: next.gameLocation,
+              locationAddress: next.locationAddress,
+              locationLat: next.locationLat,
+              locationLng: next.locationLng,
+            },
+            userId,
+          );
+          updated.push(gameId);
+        }
+      } finally {
+        // Also after a failure part-way: the games already written must reach
+        // the open match and the cache.
+        if (updated.length > 0) liveGame?.onLinkedGamesUpdated(updated);
+        await queryClient.invalidateQueries({ queryKey: queryKeys.savedGames });
       }
-      if (updated.length > 0) liveGame?.onLinkedGamesUpdated(updated);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.savedGames });
       return updated.length;
     },
     [userId, queryClient, liveGame],

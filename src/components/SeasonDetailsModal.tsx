@@ -81,6 +81,7 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
   const [venuePrompt, setVenuePrompt] = useState<{
     record: Season;
     gameIds: string[];
+    oldVenue: GameVenue;
     venue: GameVenue;
   } | null>(null);
   const [isCheckingGames, setIsCheckingGames] = useState(false);
@@ -292,7 +293,7 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
       findGames('season', season.id, oldVenue)
         .then((gameIds) => {
           if (gameIds.length > 0) {
-            setVenuePrompt({ record: updatedSeason, gameIds, venue: nextVenue });
+            setVenuePrompt({ record: updatedSeason, gameIds, oldVenue, venue: nextVenue });
           } else {
             saveUpdate(updatedSeason, null);
           }
@@ -311,8 +312,11 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
    * Save the edited league, then - only once it is saved - carry its new venue
    * over to `carry.gameIds` when the coach said yes.
    */
-  const saveUpdate = (record: Season, carry: { gameIds: string[]; venue: GameVenue } | null) => {
-    if (!updateSeasonMutation) return;
+  const saveUpdate = (record: Season, carry: { gameIds: string[]; oldVenue: GameVenue; venue: GameVenue } | null) => {
+    if (!updateSeasonMutation) {
+      logger.warn('[SeasonDetailsModal] No update mutation - season not saved');
+      return;
+    }
     updateSeasonMutation.mutate(record, {
       onSuccess: async (result) => {
         if (!result) {
@@ -323,7 +327,7 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
         }
         if (carry) {
           try {
-            await applyVenue(carry.gameIds, carry.venue);
+            await applyVenue({ kind: 'season', competitionId: record.id, gameIds: carry.gameIds }, carry.oldVenue, carry.venue);
           } catch (error) {
             logger.error('[SeasonDetailsModal] Carrying the league venue over to its games failed', { error });
             // The sheet stays open so the coach sees it; the record itself
@@ -344,7 +348,7 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
     const prompt = venuePrompt;
     setVenuePrompt(null);
     if (!prompt) return;
-    saveUpdate(prompt.record, carryOver ? { gameIds: prompt.gameIds, venue: prompt.venue } : null);
+    saveUpdate(prompt.record, carryOver ? { gameIds: prompt.gameIds, oldVenue: prompt.oldVenue, venue: prompt.venue } : null);
   };
 
   const handleCancel = () => {

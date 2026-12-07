@@ -2604,12 +2604,15 @@ describe('SupabaseDataStore', () => {
           data: [
             { ...baseRow, id: 't1', name: 'Cup', series: null, location: 'Areena', location_address: 'Muurarinkatu 4', location_lat: 61.87, location_lng: 28.88 },
             { ...baseRow, id: 't2', name: 'Cup 2', series: null, location: 'Kenttä', location_address: null, location_lat: null, location_lng: null },
+            // Half a pin (cannot pass the CHECK, but never trusted on read either).
+            { ...baseRow, id: 't3', name: 'Cup 3', series: null, location: 'X', location_address: null, location_lat: 61.87, location_lng: null },
           ],
           error: null,
         });
         mockSettings();
 
-        const [withPin, nameOnly] = await dataStore.getTournaments();
+        const [withPin, nameOnly, halfPin] = await dataStore.getTournaments();
+        expect(halfPin).not.toHaveProperty('locationLat');
 
         expect(withPin).toMatchObject({ location: 'Areena', locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88 });
         expect(nameOnly.locationAddress).toBeUndefined();

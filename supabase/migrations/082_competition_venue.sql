@@ -17,7 +17,7 @@
 --
 -- CHECKs: games carry no constraint on these columns; here they are added from
 -- the start because the app normalizes before every write (validation.ts
--- normalizeCompetitionVenue: a coordinate out of range, or one without the
+-- withNormalizedCompetitionVenue: a coordinate out of range, or one without the
 -- other, is dropped as a pair), so a valid client never trips them and a bad
 -- one cannot store half a pin.
 --

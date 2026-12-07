@@ -104,6 +104,7 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
   const [venuePrompt, setVenuePrompt] = useState<{
     record: Tournament;
     gameIds: string[];
+    oldVenue: GameVenue;
     venue: GameVenue;
   } | null>(null);
   const [isCheckingGames, setIsCheckingGames] = useState(false);
@@ -307,7 +308,7 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
       findGames('tournament', tournament.id, oldVenue)
         .then((gameIds) => {
           if (gameIds.length > 0) {
-            setVenuePrompt({ record: updatedTournament, gameIds, venue: nextVenue });
+            setVenuePrompt({ record: updatedTournament, gameIds, oldVenue, venue: nextVenue });
           } else {
             saveUpdate(updatedTournament, null);
           }
@@ -326,8 +327,11 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
    * Save the edited tournament, then - only once it is saved - carry its new
    * venue over to `carry.gameIds` when the coach said yes.
    */
-  const saveUpdate = (record: Tournament, carry: { gameIds: string[]; venue: GameVenue } | null) => {
-    if (!updateTournamentMutation) return;
+  const saveUpdate = (record: Tournament, carry: { gameIds: string[]; oldVenue: GameVenue; venue: GameVenue } | null) => {
+    if (!updateTournamentMutation) {
+      logger.warn('No update mutation - tournament not saved');
+      return;
+    }
     updateTournamentMutation.mutate(record, {
       onSuccess: async (result) => {
         if (!result) {
@@ -338,7 +342,7 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
         }
         if (carry) {
           try {
-            await applyVenue(carry.gameIds, carry.venue);
+            await applyVenue({ kind: 'tournament', competitionId: record.id, gameIds: carry.gameIds }, carry.oldVenue, carry.venue);
           } catch (error) {
             logger.error('Carrying the tournament venue over to its games failed', { error });
             // The sheet stays open so the coach sees it; the record itself
@@ -359,7 +363,7 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
     const prompt = venuePrompt;
     setVenuePrompt(null);
     if (!prompt) return;
-    saveUpdate(prompt.record, carryOver ? { gameIds: prompt.gameIds, venue: prompt.venue } : null);
+    saveUpdate(prompt.record, carryOver ? { gameIds: prompt.gameIds, oldVenue: prompt.oldVenue, venue: prompt.venue } : null);
   };
 
   const handleCancel = () => {
