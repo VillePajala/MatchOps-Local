@@ -55,7 +55,7 @@ import {
 } from './sessionBuilder';
 import { getStarterDrills } from './starterDrills';
 import { sessionDrillIds } from './drillBrowse';
-import { newDrill } from './drillLibrary';
+import { newDrill, practiceAgeOf } from './drillLibrary';
 import { useDrills } from './useDrills';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
 import { useTrainingSessions } from './useTrainingSessions';
@@ -143,6 +143,8 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   const starterDrills = useMemo(() => getStarterDrills(i18n?.language), [i18n?.language]);
   const library = useMemo(() => [...drills, ...starterDrills], [drills, starterDrills]);
   const { data: teams = [] } = useTeamsQuery();
+  // The practice's age group (#31): the age filters of the picker and the theme list start on it.
+  const practiceAge = useMemo(() => practiceAgeOf(teams, draft.teamId), [teams, draft.teamId]);
   // The whole age group (#2): the master roster.
   const roster = useTrainingRoster();
   const { attendanceEnabled, levels, playerLevels, schedule, update: updateTrainingSettings } = useTrainingSettings();
@@ -767,6 +769,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
           title={picking.kind === 'block' ? t('training.session.pickTitle', 'Add a drill') : t('training.session.pickStationTitle', 'Drill for the group part')}
           // #18: the warm-up is an ordinary harjoite - an empty practice starts on its shelf.
           initialShelf={picking.kind === 'block' && draft.blocks.length === 0 ? 'warmup' : undefined}
+          practiceAge={practiceAge}
           onPick={pick}
           onNew={() => startNewDrill(picking)}
           onClose={() => setPicking(null)}
@@ -785,6 +788,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
           sessionId={draft.id}
           gameType={gameType}
           title={t('training.suggest.fromTheme', 'Pick drills for the theme')}
+          practiceAge={practiceAge}
           onApply={({ theme, minutes, blocks }) => {
             // #28: the ticked ones are added after any already there; the coach orders them here.
             setDraft((d) => ({ ...d, theme, durationMinutes: minutes, blocks: [...d.blocks, ...blocks].slice(0, TRAINING_LIMITS.BLOCKS_MAX) }));

@@ -172,7 +172,9 @@ adjusted - no tab is folded into another.
   game / rondo / set piece / goalkeeping / cool-down / other), `durationMinutes`, `description`,
   `coachingPoints: string[]`, `equipment: {type, quantity, color?}[]`, `diagram: DrillDiagram | null`,
   `gameType` (soccer/futsal), `isFavorite`, `source` (`own` / `starter` / `club:<bankId>`),
-  `ageGroups?: string[]` (set on starter drills, used as a filter), `playersMin?` / `playersMax?`
+  `ageMin?` / `ageMax?` (years 3-25, either end open; every drill, a library filter - #31, migration
+  083; replaced the starter-only `ageGroups?: string[]`, read as the range), `easier?` / `harder?`
+  ("Helpota" / "Vaikeuta", #31), `playersMin?` / `playersMax?`
   (1-99, either end open) and `focusTags?: string[]` (fixed ids warmup / passing / dribbling /
   shooting / defending / attacking / transitions / goalkeeping / small_sided / physical, plus the
   coach's own tags; owner 2026-12-04, migration 073), `createdAt`, `updatedAt`.
@@ -1107,3 +1109,78 @@ touch phone) and confirm the empty save.
   added one at a time; that is the drill's own kind, not a place in a template - hide it too if it
   reads as a role.
 
+### 13.12 Iteration 6 — catalogue, ages, animation (#31–#33) (owner decisions 2026-12-07)
+
+| # | Decision | When |
+|---|---|---|
+| 31 | **Age adaptations.** One drill with **"Helpota" / "Vaikeuta"** (easier / harder) notes rather than a separate drill per age; an **age range on every drill** (own and starter) as a library filter, the lists sorted by the practice's age group. Only clearly age-specific drills are drills of their own. | This PR (branch `feat/treenit-age-adaptations`, behind `training`, migration 083) |
+| 32 | **A bigger starter catalogue**: ~60-80 drills, added in batches of ~20, the owner reviews each batch. Categories: warm-up, technique, small-sided games & rondos, finishing, games, goalkeeping. The first batch: warm-ups + small-sided games. Our own material only (no Palloliitto or club material without permission). | A later PR |
+| 33 | **Phases + animation**: 2-4 frames per drill; the players tween between the frames (the coach only repositions, the motion is automatic); play / step on the Practice Card and in the editor; own and starter drills alike; the PDF shows the frames side by side. GIF / video later. | A later PR |
+
+**Built (#31):**
+
+- **Data (migration 083, additive).** `Drill.easier?` / `Drill.harder?` (short multi-line text, at
+  most 1000 characters) and `Drill.ageMin?` / `Drill.ageMax?` (whole years 3-25, min <= max, either
+  end open) - columns `drills.easier`, `drills.harder`, `drills.age_min`, `drills.age_max` with
+  CHECKs. The numeric range replaces the starter-only `ageGroups` ("6-8") everywhere: the app no
+  longer writes `drills.age_groups` (kept for a later CONTRACT migration), and a row or a local
+  record that still carries age groups (an own copy of a starter made before this) is read as the
+  range they cover (`ageRangeOfGroups`, in `normalizeDrill`, so local, cloud, sync and backup /
+  restore all read it the same). A practice's harjoite copies the notes (`DrillCopy.easier` /
+  `harder`, inside `training_sessions.blocks` JSONB: no column); "Vain tähän harjoitukseen" and
+  "Päivitä kirjastoon" carry them as the other copied fields. Applied to **staging only**;
+  **production needs 083 before this PR merges** (PostgREST refuses the unknown columns, so a drill
+  saved with them would stay unsynced).
+- **Starter drills.** All 25 have an age range (the union of their old groups: 6-8, 6-11, 6-14,
+  9-14, 12-14 ...) and one short Helpota and Vaikeuta line each, Finnish and English, our own
+  wording (`starterDrills.ts`; the review list follows the file).
+- **Drill editor.** In the first card, under Pelaajat: **"Ikätaso"** - chips "Kaikki iät", "6-9 v",
+  "10-12 v", "13-15 v" and "Muu" (two selects, youngest / oldest, either open; selects, not number
+  inputs, so nothing clashes with the shared numeric input work in flight). After the
+  Valmennuspisteet card: **"+ Helpota"** and **"+ Vaikeuta"** buttons; each opens its field
+  (auto-growing textarea, the house primitives); a drill that has a note opens with its field shown.
+  An emptied note or "Kaikki iät" removes the value on save.
+- **Shown where the drill is read.** The Practice Card (compact "Helpota: ..." / "Vaikeuta: ..." under
+  the instructions, also for a harjoite of an old groups part), the card's drill view and the starter
+  view (under their own small headings), and the shared PDF / phone images (a small heading kept with
+  its text, after the points). The age range shows in the picker rows, the library cards and the
+  theme list rows ("6-9 v").
+- **The age filter** - "Lisää harjoite", "Valitse teemaan sopivat" / "Uusi harjoitus teemasta" and
+  the library (own drills: a select chip when any own drill has ages; starter drills: the chips
+  Kaikki / 6-9 / 10-12 / 13-15 instead of the old 6-8 / 9-11 / 12-14). A drill whose range meets
+  the filter's stays and comes first; a drill **without** an age range is never hidden (after the
+  matches); a drill for other ages is left out. Own drills stay first where they were first (the
+  owner's #28 order), the age match is the next key. **The filter never empties a list**: when
+  nothing would be left, every drill shows with the note "Ei harjoitteita ikätasolle X - näytetään
+  kaikki". In the theme list a new age, like a new theme, starts the pre-tick again.
+- **The practice's age group (the choice): derived, not stored.** The practice's team's age group
+  (`teams.ageGroup`, "U10"), else the one age group all the coach's teams share; the same rule the
+  shared header already used (`practiceAgeGroup`). "U10" (and "P10" / "T10" / "10") is read as the
+  9 and 10 year olds; free text ("Edustus") gives no default. The picker and the theme list start on
+  it ("U10 (9-10 v)" is the first choice of the select); without one they start on all ages. The
+  library has no practice, so it starts on all ages. **No Treenit setting "Ikäryhmä"** was added:
+  every coach with a team already has the age group there, and a setting would be a second place to
+  keep it.
+- **i18n:** +15 (`training.drills.easier / harder / easierPlaceholder / harderPlaceholder / age /
+  ageAny / ageCustom / ageMinLabel / ageMaxLabel / ageOpen / ageYears`, `training.picker.ageFilter /
+  ageAll / agePractice / ageNone`). 4717 keys.
+- **Tests:** unit - the range normalizer, the old age groups read as a range (a stored range wins),
+  the notes trimmed / capped / dropped, age keys and text, the team age group ("U10" -> 9-10, free
+  text none), the practice's age group, the overlap, the rank and the filter (matches first, no
+  range kept, others out, never empty), the search over the notes, the picker sections and the theme
+  list with an age (own first, then the age; the fall-back flag), the copies (`drillCopy`,
+  `drillForEditing`, "only this practice"), the transforms round-trip (range, notes, NULLs, legacy
+  `age_groups`), the share model's notes, every starter valid with a range and both notes in both
+  languages and every quick range with drills of several kinds. UI - the editor (chips, "Muu" with
+  reversed ends put in order, the notes collapsed until asked for, an emptied note and "Kaikki iät"
+  removing the values, a stored range opening on "Muu"), the library's age filter and its note, the
+  starter chips and the starter view's notes, the picker starting on the practice's age group, its
+  rows' ages and the note when nothing fits, the theme list on the practice's age group and back to
+  all, the Practice Card's compact notes and the drill view; the key-count snapshot. Staging: 083
+  applied, `scripts/supabase-staging-smoke.sh` (083 checks: stored, a reversed / too young range and
+  an over-long note refused), screenshots `treenit-r6-*` (the editor's Ikätaso and Helpota /
+  Vaikeuta, the Practice Card with them, the picker with the age filter) at 360 px.
+- **Open:** (1) "U10" is read as the 9-10 year olds (the year the players turn 10 and the one
+  before); confirm, or say if the app should read it as 10 only. (2) A drill without an age range
+  is never hidden by the age filter (it shows after the matches); say if such drills should be
+  hidden too once most drills have ages.

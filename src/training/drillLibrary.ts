@@ -4,7 +4,7 @@
  * the list is shown in. Used by DrillLibrary and useDrills.
  */
 
-import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, isFixedFocusTag, type Drill, type DrillCategory } from './types';
+import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, isFixedFocusTag, normalizeAgeRange, type Drill, type DrillCategory } from './types';
 import type { GameType } from '@/types/game';
 
 /** A random id with a readable prefix (crypto when there is one). */
@@ -60,7 +60,7 @@ export function duplicateDrill(drill: Drill, copySuffix: string, now: string = n
 /**
  * "Kopioi omaksi": an editable own copy of a starter drill under a new id,
  * with the same name (the coach's library does not hold the original). The
- * age groups stay, as a note of who the drill was written for.
+ * age range and the Helpota / Vaikeuta notes come along.
  */
 export function copyStarterDrill(drill: Drill, now: string = new Date().toISOString()): Drill {
   return { ...duplicateDrill(drill, '', now), name: drill.name.slice(0, TRAINING_LIMITS.NAME_MAX) };
@@ -124,6 +124,118 @@ export function playerRangeText(drill: Pick<Drill, 'playersMin' | 'playersMax'>)
   return '';
 }
 
+// ---------------------------------------------------------------------------
+// Ages (#31): a drill's age range, the practice's age group, the age filter
+// ---------------------------------------------------------------------------
+
+/** An age range in whole years; either end may be open. */
+export interface AgeRange {
+  min?: number;
+  max?: number;
+}
+
+/** The editor's and the filters' quick choices (owner 2026-12-07): 6-9, 10-12, 13-15 years. */
+export const AGE_PRESETS: readonly Required<AgeRange>[] = [
+  { min: 6, max: 9 },
+  { min: 10, max: 12 },
+  { min: 13, max: 15 },
+];
+
+/** "6-9", "13-", "-9": a range as a select value; '' for none. */
+export const ageKey = (range: AgeRange | null | undefined): string =>
+  range && (range.min !== undefined || range.max !== undefined) ? `${range.min ?? ''}-${range.max ?? ''}` : '';
+
+/** The inverse of ageKey; null for '' or anything else. */
+export function parseAgeKey(key: string): AgeRange | null {
+  const m = /^(\d{1,2})?-(\d{1,2})?$/.exec(key);
+  if (!m || (!m[1] && !m[2])) return null;
+  const range = normalizeAgeRange(m[1] ? Number(m[1]) : undefined, m[2] ? Number(m[2]) : undefined);
+  return { ...(range.ageMin !== undefined ? { min: range.ageMin } : {}), ...(range.ageMax !== undefined ? { max: range.ageMax } : {}) };
+}
+
+/** The drill's range, or null when it has none. */
+export function drillAgeRange(drill: Pick<Drill, 'ageMin' | 'ageMax'>): AgeRange | null {
+  const { ageMin: min, ageMax: max } = drill;
+  if (min === undefined && max === undefined) return null;
+  return { ...(min !== undefined ? { min } : {}), ...(max !== undefined ? { max } : {}) };
+}
+
+/** "6–9", "13+", "–9", or '' (as playerRangeText). */
+export function ageRangeText(range: AgeRange | null | undefined): string {
+  if (!range) return '';
+  return playerRangeText({ playersMin: range.min, playersMax: range.max });
+}
+
+/**
+ * A team's age group as ages (#31): "U10" (and the Finnish "P10" / "T10", the
+ * year the players turn 10) is the 9 and 10 year olds; a plain "10" the same.
+ * Anything else (a free text) is not read: null.
+ */
+export function teamAgeRange(ageGroup: string | undefined | null): Required<AgeRange> | null {
+  const m = /^\s*[UuPpTt]?\s*(\d{1,2})\s*$/.exec(ageGroup ?? '');
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (n - 1 < TRAINING_LIMITS.AGE_MIN || n > TRAINING_LIMITS.AGE_MAX) return null;
+  return { min: n - 1, max: n };
+}
+
+/**
+ * The practice's age group (#31; also the shared header's): the practice's own
+ * team, else the one age group all the coach's teams share; undefined when
+ * neither tells. Derived only: nothing new is stored (no Treenit setting).
+ */
+export function practiceAgeGroup(
+  teams: readonly { id: string; ageGroup?: string }[],
+  teamId: string | undefined,
+): string | undefined {
+  const own = teamId ? teams.find((x) => x.id === teamId)?.ageGroup?.trim() : undefined;
+  if (own) return own;
+  const all = new Set(teams.map((x) => x.ageGroup?.trim()).filter((a): a is string => !!a));
+  return all.size === 1 ? [...all][0] : undefined;
+}
+
+/** The practice's age group and the ages it means (#31), or null when unknown or not an age ("U10" -> 9-10). */
+export function practiceAgeOf(
+  teams: readonly { id: string; ageGroup?: string }[],
+  teamId: string | undefined,
+): { label: string; range: Required<AgeRange> } | null {
+  const label = practiceAgeGroup(teams, teamId);
+  const range = teamAgeRange(label);
+  return label && range ? { label, range } : null;
+}
+
+/** Whether the drill's range meets the filter's (an open end reaches anything). A drill without a range does not. */
+export function fitsAge(drill: Pick<Drill, 'ageMin' | 'ageMax'>, age: AgeRange): boolean {
+  if (drill.ageMin === undefined && drill.ageMax === undefined) return false;
+  const lo = drill.ageMin ?? -Infinity;
+  const hi = drill.ageMax ?? Infinity;
+  return lo <= (age.max ?? Infinity) && (age.min ?? -Infinity) <= hi;
+}
+
+/** 0 = the drill suits the age, 1 = it has no age range (never hidden), 2 = it is for other ages. */
+export function ageRank(drill: Pick<Drill, 'ageMin' | 'ageMax'>, age: AgeRange | null | undefined): 0 | 1 | 2 {
+  if (!age) return 0;
+  if (drill.ageMin === undefined && drill.ageMax === undefined) return 1;
+  return fitsAge(drill, age) ? 0 : 2;
+}
+
+/**
+ * The age filter (#31): the drills that suit the age first, then those without
+ * an age range (each group in the given order); drills for other ages are left
+ * out. When that would leave nothing, all the drills come back as given and
+ * `fellBack` says so (the screens show a note) - the filter never empties a list.
+ */
+export function filterByAge<T extends Pick<Drill, 'ageMin' | 'ageMax'>>(
+  drills: readonly T[],
+  age: AgeRange | null | undefined,
+): { drills: T[]; fellBack: boolean } {
+  if (!age) return { drills: [...drills], fellBack: false };
+  const fits = drills.filter((d) => ageRank(d, age) === 0);
+  const open = drills.filter((d) => ageRank(d, age) === 1);
+  if (fits.length + open.length === 0 && drills.length > 0) return { drills: [...drills], fellBack: true };
+  return { drills: [...fits, ...open], fellBack: false };
+}
+
 const fold = (s: string) => s.toLocaleLowerCase('fi').normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 /** Every word of the query appears in the name, description, coaching points or equipment. */
@@ -131,7 +243,15 @@ export function matchesDrillQuery(drill: Drill, query: string): boolean {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
   const haystack = fold(
-    [drill.name, drill.description, ...drill.coachingPoints, ...drill.equipment.map((e) => e.type), ...(drill.focusTags ?? []).filter((t) => !isFixedFocusTag(t))].join(' '),
+    [
+      drill.name,
+      drill.description,
+      ...drill.coachingPoints,
+      drill.easier ?? '',
+      drill.harder ?? '',
+      ...drill.equipment.map((e) => e.type),
+      ...(drill.focusTags ?? []).filter((t) => !isFixedFocusTag(t)),
+    ].join(' '),
   );
   return words.every((w) => haystack.includes(w));
 }

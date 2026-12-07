@@ -19,7 +19,7 @@ import {
 } from '@/styles/modalStyles';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
 import TrainingModal from './TrainingModal';
-import { categoryLabel, focusTagLabel, shelfLabel } from './DrillEditor';
+import { ageLabel, categoryLabel, drillAgeLabel, focusTagLabel, shelfLabel } from './DrillEditor';
 import {
   DRILL_SHELVES,
   drillUsage,
@@ -31,12 +31,70 @@ import {
   type DrillShelf,
   type PickerSection,
 } from './drillBrowse';
-import { playerRangeText, tagsIn } from './drillLibrary';
-import { ageGroupLabel } from './StarterDrillView';
+import { AGE_PRESETS, ageKey, parseAgeKey, playerRangeText, tagsIn, type AgeRange } from './drillLibrary';
 import { TRAINING_LIMITS, type Drill, type TrainingSession } from './types';
 
 /** The player-count filter's choices. */
 const PLAYER_OPTIONS = Array.from({ length: 30 }, (_, i) => i + 1).filter((n) => n <= TRAINING_LIMITS.PLAYERS_MAX);
+
+/** The practice's age group (#31): its name ("U10") and the ages it means. */
+export interface PracticeAge {
+  label: string;
+  range: AgeRange;
+}
+
+/**
+ * The age filter's choices (#31): the practice's age group first when known,
+ * then the quick ranges (one entry per range). Values are `ageKey`s.
+ */
+export function ageFilterOptions(t: ReturnType<typeof useTranslation>['t'], practiceAge?: PracticeAge | null): { value: string; label: string }[] {
+  const out: { value: string; label: string }[] = [];
+  if (practiceAge) {
+    out.push({
+      value: ageKey(practiceAge.range),
+      label: t('training.picker.agePractice', '{{group}} ({{ages}})', {
+        group: practiceAge.label,
+        ages: ageLabel(t, practiceAge.range),
+      }),
+    });
+  }
+  for (const p of AGE_PRESETS) {
+    if (!out.some((o) => o.value === ageKey(p))) out.push({ value: ageKey(p), label: ageLabel(t, p) });
+  }
+  return out;
+}
+
+/**
+ * The age filter as a chip that is a select (#31). `value` is an ageKey ('' = all ages).
+ */
+export function AgeFilterSelect({
+  value,
+  onChange,
+  options,
+  testId,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+  testId: string;
+}) {
+  const { t } = useTranslation();
+  // A range not among the choices (never from the UI) still shows as itself.
+  const shown = value && !options.some((o) => o.value === value) ? [...options, { value, label: ageLabel(t, parseAgeKey(value)) }] : options;
+  return (
+    <label className="relative flex-shrink-0">
+      <span className="sr-only">{t('training.picker.ageFilter', 'Ages')}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className={chipSelectClass(!!value)} data-testid={testId}>
+        <option value="">{t('training.picker.ageAll', 'Ages: all')}</option>
+        {shown.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-11! flex-shrink-0 whitespace-nowrap`;
 /** A filter chip that is a select: the chip with the house chevron (X7). */
@@ -68,6 +126,7 @@ export default function DrillPicker({
   onNew,
   onClose,
   initialShelf,
+  practiceAge = null,
 }: {
   drills: Drill[];
   /** The read-only MatchOps starter drills. */
@@ -85,6 +144,8 @@ export default function DrillPicker({
   onClose: () => void;
   /** The shelf open at the start (#18: an empty practice starts on the warm-up shelf); the chips change it. */
   initialShelf?: DrillShelf;
+  /** The practice's age group (#31): the age filter starts on it. */
+  practiceAge?: PracticeAge | null;
 }) {
   const { t } = useTranslation();
   const collapse = useCollapsingHeader();
@@ -92,6 +153,8 @@ export default function DrillPicker({
   const [shelf, setShelf] = useState<DrillShelf | 'own' | null>(initialShelf ?? null);
   const [tag, setTag] = useState<string | null>(null);
   const [players, setPlayers] = useState<number | null>(null);
+  const [ageValue, setAgeValue] = useState(() => ageKey(practiceAge?.range));
+  const age = useMemo(() => parseAgeKey(ageValue), [ageValue]);
   useEscapeToClose(true, onClose);
   useModalHardwareBack(true, onClose);
 
@@ -99,15 +162,20 @@ export default function DrillPicker({
   const usage = useMemo(() => drillUsage(sessions), [sessions]);
   const lastTheme = useMemo(() => lastThemeDrillIds(sessions, theme, sessionId), [sessions, theme, sessionId]);
   const themeMatch = useMemo(() => readTheme(theme), [theme]);
-  const sections = useMemo(
-    () =>
-      pickerSections(
-        all,
-        { query, shelf, tag, players },
-        { theme: themeMatch, usage, lastTheme, tagLabel: (x) => focusTagLabel(t, x) },
-      ),
-    [all, query, shelf, tag, players, themeMatch, usage, lastTheme, t],
-  );
+  // The age filter never empties the list (#31): with nothing for the age, the same list without it and a note.
+  const { sections, ageFellBack } = useMemo(() => {
+    const ctx = {
+      theme: themeMatch,
+      usage,
+      lastTheme,
+      tagLabel: (x: string) => focusTagLabel(t, x),
+    };
+    const aged = pickerSections(all, { query, shelf, tag, players, age }, ctx);
+    if (aged.length > 0 || !age) return { sections: aged, ageFellBack: false };
+    const unaged = pickerSections(all, { query, shelf, tag, players }, ctx);
+    return { sections: unaged, ageFellBack: unaged.length > 0 };
+  }, [all, query, shelf, tag, players, age, themeMatch, usage, lastTheme, t]);
+  const ageOptions = useMemo(() => ageFilterOptions(t, practiceAge), [t, practiceAge]);
   const shelves = useMemo(() => DRILL_SHELVES.filter((s) => all.some((d) => shelfOf(d) === s)), [all]);
   const tags = useMemo(() => tagsIn(all), [all]);
   const anyCount = all.some((d) => d.playersMin !== undefined || d.playersMax !== undefined);
@@ -115,7 +183,9 @@ export default function DrillPicker({
   const sectionTitle = (s: PickerSection): string | null => {
     switch (s.kind) {
       case 'theme':
-        return t('training.picker.themeMatches', 'Suits the theme: {{theme}}', { theme: theme?.trim() ?? '' });
+        return t('training.picker.themeMatches', 'Suits the theme: {{theme}}', {
+          theme: theme?.trim() ?? '',
+        });
       case 'recent':
         return t('training.picker.recent', 'Recently used');
       case 'shelf':
@@ -131,7 +201,10 @@ export default function DrillPicker({
     const note = usageNote(d, usage, lastTheme);
     if (!note) return null;
     if (note.kind === 'lastWithTheme') return t('training.picker.lastWithTheme', 'Used last time with this theme');
-    if (note.kind === 'used') return t('training.picker.usedTimes', 'Used {{count}} times', { count: note.count });
+    if (note.kind === 'used')
+      return t('training.picker.usedTimes', 'Used {{count}} times', {
+        count: note.count,
+      });
     return t('training.picker.neverUsed', 'Not used yet');
   };
 
@@ -161,13 +234,17 @@ export default function DrillPicker({
             <span className="mt-1 line-clamp-2 block text-[13px] leading-snug text-ink-3">
               {[
                 inShelf ? null : categoryLabel(t, d.category),
-                d.durationMinutes > 0 ? t('training.drills.minutesShort', '{{n}} min', { n: d.durationMinutes }) : null,
-                range ? t('training.drills.playersShort', '{{range}} pl.', { range }) : null,
-                d.source === 'starter'
-                  ? d.ageGroups?.length
-                    ? d.ageGroups.map((a) => ageGroupLabel(t, a)).join(', ')
-                    : t('training.picker.starter', 'Starter')
+                d.durationMinutes > 0
+                  ? t('training.drills.minutesShort', '{{n}} min', {
+                      n: d.durationMinutes,
+                    })
                   : null,
+                range
+                  ? t('training.drills.playersShort', '{{range}} pl.', {
+                      range,
+                    })
+                  : null,
+                drillAgeLabel(t, d) || (d.source === 'starter' ? t('training.picker.starter', 'Starter') : null),
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -184,7 +261,7 @@ export default function DrillPicker({
   };
 
   const nothing = all.length === 0;
-  const filtered = !!query.trim() || !!shelf || !!tag || !!players;
+  const filtered = !!query.trim() || !!shelf || !!tag || !!players || !!age;
 
   return (
     <TrainingModal
@@ -230,7 +307,12 @@ export default function DrillPicker({
               </label>
 
               {/* Categories (#14): all, the browse categories present, the coach's own */}
-              <div role="group" aria-label={t('training.picker.categories', 'Categories')} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" data-testid="drill-picker-shelves">
+              <div
+                role="group"
+                aria-label={t('training.picker.categories', 'Categories')}
+                className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
+                data-testid="drill-picker-shelves"
+              >
                 <button type="button" className={chip(!shelf)} aria-pressed={!shelf} onClick={() => setShelf(null)} data-testid="drill-picker-shelf-all">
                   {t('training.drills.all', 'All')}
                 </button>
@@ -259,41 +341,42 @@ export default function DrillPicker({
                 )}
               </div>
 
-              {/* Focus tags and the player count */}
-              {(tags.length > 0 || anyCount) && (
-                <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1" data-testid="drill-picker-tags">
-                  {anyCount && (
-                    <label className="relative flex-shrink-0">
-                      <span className="sr-only">{t('training.drills.playersFilter', 'Players')}</span>
-                      <select
-                        value={players ?? ''}
-                        onChange={(e) => setPlayers(e.target.value ? Number(e.target.value) : null)}
-                        className={chipSelectClass(!!players)}
-                        data-testid="drill-picker-players"
-                      >
-                        <option value="">{t('training.drills.playersAny', 'Players: any')}</option>
-                        {PLAYER_OPTIONS.map((n) => (
-                          <option key={n} value={n}>
-                            {t('training.drills.playersN', '{{n}} players', { n })}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {tags.map((x) => (
-                    <button
-                      key={x}
-                      type="button"
-                      className={chip(tag === x)}
-                      aria-pressed={tag === x}
-                      onClick={() => setTag(tag === x ? null : x)}
-                      data-testid="drill-picker-tag"
+              {/* The ages (#31), the player count and the focus tags */}
+              <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1" data-testid="drill-picker-tags">
+                <AgeFilterSelect value={ageValue} onChange={setAgeValue} options={ageOptions} testId="drill-picker-age" />
+                {anyCount && (
+                  <label className="relative flex-shrink-0">
+                    <span className="sr-only">{t('training.drills.playersFilter', 'Players')}</span>
+                    <select
+                      value={players ?? ''}
+                      onChange={(e) => setPlayers(e.target.value ? Number(e.target.value) : null)}
+                      className={chipSelectClass(!!players)}
+                      data-testid="drill-picker-players"
                     >
-                      {focusTagLabel(t, x)}
-                    </button>
-                  ))}
-                </div>
-              )}
+                      <option value="">{t('training.drills.playersAny', 'Players: any')}</option>
+                      {PLAYER_OPTIONS.map((n) => (
+                        <option key={n} value={n}>
+                          {t('training.drills.playersN', '{{n}} players', {
+                            n,
+                          })}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {tags.map((x) => (
+                  <button
+                    key={x}
+                    type="button"
+                    className={chip(tag === x)}
+                    aria-pressed={tag === x}
+                    onClick={() => setTag(tag === x ? null : x)}
+                    data-testid="drill-picker-tag"
+                  >
+                    {focusTagLabel(t, x)}
+                  </button>
+                ))}
+              </div>
             </>
           )}
         </div>
@@ -315,6 +398,7 @@ export default function DrillPicker({
                 setShelf(null);
                 setTag(null);
                 setPlayers(null);
+                setAgeValue('');
               }}
             >
               {t('training.drills.showAll', 'Show all')}
@@ -322,18 +406,27 @@ export default function DrillPicker({
           )}
         </div>
       ) : (
-        sections.map((s) => {
-          const heading = sectionTitle(s);
-          const key = s.kind === 'shelf' ? `shelf-${s.shelf}` : s.kind;
-          return (
-            <section key={key} className="flex flex-col gap-2" data-testid={`drill-picker-section-${key}`}>
-              {heading && <h3 className={`${sectionLabelStyle} truncate px-1`}>{heading}</h3>}
-              <ul className={groupedListStyle} aria-label={heading ?? title}>
-                {s.drills.map((d) => row(d, s.kind === 'shelf'))}
-              </ul>
-            </section>
-          );
-        })
+        <>
+          {ageFellBack && (
+            <p className={`${subtextStyle} px-1`} role="status" data-testid="drill-picker-age-note">
+              {t('training.picker.ageNone', 'No drills for {{ages}} – showing all.', {
+                ages: ageOptions.find((o) => o.value === ageValue)?.label ?? ageLabel(t, age),
+              })}
+            </p>
+          )}
+          {sections.map((s) => {
+            const heading = sectionTitle(s);
+            const key = s.kind === 'shelf' ? `shelf-${s.shelf}` : s.kind;
+            return (
+              <section key={key} className="flex flex-col gap-2" data-testid={`drill-picker-section-${key}`}>
+                {heading && <h3 className={`${sectionLabelStyle} truncate px-1`}>{heading}</h3>}
+                <ul className={groupedListStyle} aria-label={heading ?? title}>
+                  {s.drills.map((d) => row(d, s.kind === 'shelf'))}
+                </ul>
+              </section>
+            );
+          })}
+        </>
       )}
     </TrainingModal>
   );

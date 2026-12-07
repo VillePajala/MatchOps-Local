@@ -210,6 +210,25 @@ describe('PracticeCard: the session at a glance', () => {
     expect(within(viewer).getByTestId('diagram-text')).toHaveTextContent('20 m');
   });
 
+  /** #31: Helpota / Vaikeuta on the card (compact) and in the drill view; nothing when the drill has none. */
+  it('shows Helpota / Vaikeuta on the card and in the drill view', () => {
+    const base = cardSession();
+    renderCard({
+      ...base,
+      blocks: base.blocks.map((b) =>
+        b.type === 'activity' && b.drillId === 'drill_1' ? { ...b, easier: 'Isompi ruutu', harder: 'Kaksi kosketusta' } : b,
+      ),
+    });
+    const compact = screen.getAllByTestId('card-adaptations');
+    expect(compact).toHaveLength(1);
+    expect(compact[0].textContent).toBe('Easier:Isompi ruutuHarder:Kaksi kosketusta');
+    fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
+    const viewer = screen.getByTestId('card-drill-view');
+    const adapt = within(viewer).getByTestId('card-drill-adaptations');
+    expect(within(adapt).getByRole('heading', { name: 'Easier' })).toBeInTheDocument();
+    expect(within(adapt).getByText('Kaksi kosketusta')).toBeInTheDocument();
+  });
+
   it('highlights the block on now by the clock on the session day, and the rotation slot', () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 8, 18, 5) });
     renderCard(cardSession());

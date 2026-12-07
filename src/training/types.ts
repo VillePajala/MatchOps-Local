@@ -203,8 +203,16 @@ export interface Drill {
   gameType: GameType;
   isFavorite: boolean;
   source: DrillSource;
-  /** Set on starter drills (a filter); absent on the coach's own. */
-  ageGroups?: string[];
+  /**
+   * The ages the drill suits, in years (#31: a library filter; 3-25, min <= max,
+   * either end may be open). Migration 083. Replaces the starter drills' age
+   * groups ("6-8"): an older own copy's `ageGroups` is read as this range.
+   */
+  ageMin?: number;
+  ageMax?: number;
+  /** "Helpota" / "Vaikeuta" (#31): how to make the drill easier / harder. Migration 083. */
+  easier?: string;
+  harder?: string;
   /** How many players the drill suits (1-99, min <= max); either end may be open. Migration 073. */
   playersMin?: number;
   playersMax?: number;
@@ -265,6 +273,9 @@ export interface DrillCopy {
   pointsHeading?: PointsHeading;
   /** The instructions (several paragraphs). A converted warm-up block's sections land here. */
   description?: string;
+  /** "Helpota" / "Vaikeuta" (#31), copied with the drill. */
+  easier?: string;
+  harder?: string;
   levelVariants?: LevelVariant[];
 }
 
@@ -457,6 +468,11 @@ export const TRAINING_LIMITS = {
   TAGS_MAX: 20,
   TAG_MAX: 40,
   PLAYERS_MAX: 99,
+  /** A drill's age range in years (083). */
+  AGE_MIN: 3,
+  AGE_MAX: 25,
+  /** "Helpota" / "Vaikeuta" text (083). */
+  ADAPT_MAX: 1000,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -698,6 +714,42 @@ export function normalizeFocusTags(raw: unknown): string[] {
   return out;
 }
 
+/** An age end: whole years 3..25, else nothing. */
+const ageYears = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(TRAINING_LIMITS.AGE_MAX, Math.max(TRAINING_LIMITS.AGE_MIN, Math.round(value)))
+    : undefined;
+
+/** An age range with the ends in order (swapped when reversed); open ends stay open. */
+export function normalizeAgeRange(min: unknown, max: unknown): { ageMin?: number; ageMax?: number } {
+  let lo = ageYears(min);
+  let hi = ageYears(max);
+  if (lo !== undefined && hi !== undefined && lo > hi) [lo, hi] = [hi, lo];
+  return { ...optional('ageMin', lo), ...optional('ageMax', hi) };
+}
+
+/**
+ * The range covered by old starter age groups ("6-8", "9-11"): the lowest
+ * start to the highest end; nothing when none parses. Reads own copies made
+ * before #31, which carried the starter's `ageGroups`.
+ */
+export function ageRangeOfGroups(raw: unknown): { ageMin?: number; ageMax?: number } {
+  let lo: number | undefined;
+  let hi: number | undefined;
+  for (const item of Array.isArray(raw) ? raw : []) {
+    const m = typeof item === 'string' ? /^\s*(\d{1,2})\s*[-–]\s*(\d{1,2})\s*$/.exec(item) : null;
+    if (!m) continue;
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    lo = lo === undefined ? Math.min(a, b) : Math.min(lo, a, b);
+    hi = hi === undefined ? Math.max(a, b) : Math.max(hi, a, b);
+  }
+  return normalizeAgeRange(lo, hi);
+}
+
+/** "Helpota" / "Vaikeuta" text: trimmed, capped, nothing when empty. */
+const adaptText = (value: unknown): string | undefined => str(value, TRAINING_LIMITS.ADAPT_MAX);
+
 function normalizeSource(raw: unknown): DrillSource {
   if (raw === 'own' || raw === 'starter') return raw;
   if (typeof raw === 'string' && /^club:[^\s]{1,128}$/.test(raw)) return raw as DrillSource;
@@ -720,8 +772,10 @@ export function normalizeDrill(raw: unknown): Drill | null {
   const id = str(raw.id, 200);
   const name = str(raw.name, TRAINING_LIMITS.NAME_MAX);
   if (!id || !name) return null;
-  const ageGroups = stringList(raw.ageGroups, 20);
   const focusTags = normalizeFocusTags(raw.focusTags);
+  // The range when stored; else an older copy's starter age groups.
+  const hasRange = (raw.ageMin ?? null) !== null || (raw.ageMax ?? null) !== null;
+  const ages = hasRange ? normalizeAgeRange(raw.ageMin, raw.ageMax) : ageRangeOfGroups(raw.ageGroups);
   return {
     id,
     name,
@@ -734,10 +788,12 @@ export function normalizeDrill(raw: unknown): Drill | null {
     gameType: raw.gameType === 'futsal' ? 'futsal' : 'soccer',
     isFavorite: raw.isFavorite === true,
     source: normalizeSource(raw.source),
-    ...(ageGroups.length > 0 ? { ageGroups } : {}),
+    ...ages,
     ...normalizePlayerRange(raw.playersMin, raw.playersMax),
     ...(focusTags.length > 0 ? { focusTags } : {}),
     ...optional('pointsHeading', pointsHeadingOf(raw.pointsHeading)),
+    ...optional('easier', adaptText(raw.easier)),
+    ...optional('harder', adaptText(raw.harder)),
     createdAt: timestamp(raw.createdAt),
     updatedAt: timestamp(raw.updatedAt),
   };
@@ -768,6 +824,8 @@ function normalizeDrillCopy(raw: Raw): DrillCopy {
     ...(coachingPoints.length > 0 ? { coachingPoints } : {}),
     ...optional('pointsHeading', pointsHeadingOf(raw.pointsHeading)),
     ...optional('description', str(raw.description, TRAINING_LIMITS.LONG_TEXT_MAX)),
+    ...optional('easier', adaptText(raw.easier)),
+    ...optional('harder', adaptText(raw.harder)),
     ...(levelVariants.length > 0 ? { levelVariants } : {}),
   };
 }

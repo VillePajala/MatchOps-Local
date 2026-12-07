@@ -25,7 +25,7 @@ const own: Drill[] = [
   drill({ id: 'fresh', name: 'Brand new', category: 'technical', focusTags: ['dribbling'] }),
 ];
 const starters: Drill[] = [
-  drill({ id: 'starter_warm', name: 'Gate tag', category: 'warmup', focusTags: ['warmup'], source: 'starter', ageGroups: ['9-11'] }),
+  drill({ id: 'starter_warm', name: 'Gate tag', category: 'warmup', focusTags: ['warmup'], source: 'starter', ageMin: 9, ageMax: 11 }),
   drill({ id: 'starter_pass', name: 'Passing gates', category: 'technical', focusTags: ['passing'], source: 'starter' }),
 ];
 const history: TrainingSession[] = [
@@ -88,6 +88,54 @@ describe('DrillPicker (#14)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
     fireEvent.click(screen.getAllByTestId('drill-picker-item')[0]);
     expect(onPick).toHaveBeenCalledTimes(1);
+  });
+
+  /** #31: the age filter starts on the practice's age group; drills for other ages go; never an empty list. @critical */
+  it("the age filter starts on the practice's age group, can be changed, and never empties the list", () => {
+    const aged: Drill[] = [
+      drill({ id: 'kids', name: 'Kids game', category: 'game', ageMin: 6, ageMax: 9 }),
+      drill({ id: 'teens', name: 'Teen game', category: 'game', ageMin: 13, ageMax: 15 }),
+      drill({ id: 'any', name: 'Any game', category: 'game' }),
+    ];
+    render(
+      <DrillPicker
+        drills={aged}
+        starterDrills={starters}
+        title="Add a drill"
+        practiceAge={{ label: 'U10', range: { min: 9, max: 10 } }}
+        onPick={jest.fn()}
+        onClose={jest.fn()}
+      />,
+    );
+    const select = screen.getByTestId('drill-picker-age') as HTMLSelectElement;
+    expect(select.value).toBe('9-10');
+    expect(select.options[select.selectedIndex].textContent).toBe('U10 (9\u2060–\u206010\u00a0yrs)');
+    const shown = () => names(screen.getByTestId('drill-picker'));
+    // 9-10: the kids drill (6-9) and the starter for 9-11 suit, the drills without ages stay, the teens drill goes.
+    expect(shown()).toEqual(expect.arrayContaining(['kids', 'any', 'starter_warm', 'starter_pass']));
+    expect(shown()).not.toContain('teens');
+    // The row says the ages.
+    expect(screen.getByRole('button', { name: /Kids game/ }).textContent).toContain('6\u2060–\u20609\u00a0yrs');
+    fireEvent.change(select, { target: { value: '13-15' } });
+    expect(shown()).toContain('teens');
+    expect(shown()).not.toContain('kids');
+    fireEvent.change(select, { target: { value: '' } });
+    expect(shown()).toHaveLength(5);
+    expect(screen.queryByTestId('drill-picker-age-note')).not.toBeInTheDocument();
+  });
+
+  it('nothing for the age: the list without the filter and a note', () => {
+    render(
+      <DrillPicker
+        drills={[drill({ id: 'teens', name: 'Teen game', category: 'game', ageMin: 13, ageMax: 15 })]}
+        title="Add a drill"
+        practiceAge={{ label: 'U8', range: { min: 7, max: 8 } }}
+        onPick={jest.fn()}
+        onClose={jest.fn()}
+      />,
+    );
+    expect(names(screen.getByTestId('drill-picker'))).toEqual(['teens']);
+    expect(screen.getByTestId('drill-picker-age-note').textContent).toBe('No drills for U8 (7\u2060–\u20608\u00a0yrs) – showing all.');
   });
 });
 
@@ -230,5 +278,36 @@ describe('ThemePracticeSheet: the theme tick list (#28 / #29)', () => {
     fireEvent.change(screen.getByTestId('theme-practice-input'), { target: { value: 'Zzz' } });
     expect(screen.getByTestId('theme-practice-no-matches')).toBeInTheDocument();
     expect(within(screen.getByTestId('theme-practice-others')).getAllByTestId('theme-practice-item')).toHaveLength(6);
+  });
+
+  /** #31: the theme list starts on the practice's age group; the pre-tick follows a new age. */
+  it("starts on the practice's age group: drills for other ages are out; all ages brings them back", () => {
+    const aged = [
+      drill({ id: 'kids', name: 'Kids passing', category: 'technical', focusTags: ['passing'], ageMin: 6, ageMax: 9, durationMinutes: 15 }),
+      drill({ id: 'teens', name: 'Teen passing', category: 'technical', focusTags: ['passing'], ageMin: 13, ageMax: 15, durationMinutes: 15 }),
+    ];
+    render(
+      <ThemePracticeSheet
+        sessions={[]}
+        drills={aged}
+        starterDrills={[]}
+        initialTheme="Passing"
+        initialMinutes={60}
+        practiceAge={{ label: 'U9', range: { min: 8, max: 9 } }}
+        onApply={jest.fn()}
+        onClose={jest.fn()}
+      />,
+    );
+    expect((screen.getByTestId('theme-practice-age') as HTMLSelectElement).value).toBe('8-9');
+    expect(rows().map((r) => r.getAttribute('data-drill-id'))).toEqual(['kids']);
+    expect(within(rowOf('kids')).getByTestId('theme-practice-meta').textContent).toContain('6\u2060–\u20609\u00a0yrs');
+    expect(ticks()).toEqual([true]);
+    fireEvent.change(screen.getByTestId('theme-practice-age'), { target: { value: '' } });
+    expect(rows().map((r) => r.getAttribute('data-drill-id'))).toEqual(['kids', 'teens']);
+    expect(ticks()).toEqual([true, true]);
+    // Only drills for other ages: all of them, with a note.
+    fireEvent.change(screen.getByTestId('theme-practice-age'), { target: { value: '10-12' } });
+    expect(rows()).toHaveLength(2);
+    expect(screen.getByTestId('theme-practice-age-note')).toBeInTheDocument();
   });
 });

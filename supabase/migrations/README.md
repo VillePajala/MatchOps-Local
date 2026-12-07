@@ -59,8 +59,12 @@ Tavoitteet; staging only until the PR that writes it merges). 081 adds two drill
 (`081_drill_categories_finishing_game.sql`: `finishing`, `game` in the `drills.category` CHECK;
 staging only until the PR that writes them merges). 082 is the competition venue
 (`082_competition_venue.sql`: `location_address`, `location_lat`, `location_lng` on `seasons` and
-`tournaments`; staging only until the PR that writes them merges, PROD before that merge).
-Next free number: 083.
+`tournaments`; staging only until the PR that writes them merges, PROD before that merge). 083 is
+a drill's ages and its Helpota / Vaikeuta notes (`083_drill_age_adaptations.sql`: `drills.easier`,
+`drills.harder` (each at most 1000 characters), `drills.age_min` / `drills.age_max` (3-25 years, min
+<= max, either end open); `age_groups` is no longer written; staging only until the PR that writes
+them merges, PROD before that merge).
+Next free number: 084.
 
 ## Deployment Order
 

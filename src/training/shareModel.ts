@@ -32,6 +32,8 @@ export interface ShareItem {
   paragraphs: string[];
   pointsHeading: string;
   points: string[];
+  /** "Helpota" / "Vaikeuta" (#31), each when present: the label and the text. */
+  adaptations: { label: string; text: string }[];
 }
 
 /** A small table: the header row, then the rows (a cell may hold line breaks). */
@@ -117,6 +119,10 @@ function itemOf(
     paragraphs: paragraphsOf(copy.description),
     pointsHeading: pointsHeadingLabel(t, copy.pointsHeading),
     points: [...(copy.coachingPoints ?? [])],
+    adaptations: [
+      { label: t('training.drills.easier', 'Easier'), text: copy.easier?.trim() ?? '' },
+      { label: t('training.drills.harder', 'Harder'), text: copy.harder?.trim() ?? '' },
+    ].filter((a) => a.text),
   };
 }
 

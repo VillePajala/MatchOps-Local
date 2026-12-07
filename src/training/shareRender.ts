@@ -319,6 +319,12 @@ export function renderSharePages(model: ShareModel, format: ShareFormat, opts: R
         atoms.push(...textAtoms(point, font(400, B, body), INK, line, width, { indent: B * 1.1, bullet: '•' }));
       }
     }
+    // Helpota / Vaikeuta (#31): a small heading kept with its text.
+    for (const adapt of item.adaptations) {
+      atoms.push(spacer(Math.round(B * 0.3)));
+      atoms.push(...textAtoms(adapt.label, font(800, B * 0.92, body), INK_2, line, width, { keep: true }));
+      atoms.push(...textAtoms(adapt.text, font(400, B, body), INK, line, width));
+    }
     atoms.push(spacer(Math.round(B * 0.8)));
     return atoms;
   };

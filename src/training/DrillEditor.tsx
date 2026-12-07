@@ -30,13 +30,14 @@ import {
 } from '@/styles/modalStyles';
 import DrillDiagramEditor from './DrillDiagramEditor';
 import TrainingModal from './TrainingModal';
-import { parseCoachingPoints } from './drillLibrary';
+import { AGE_PRESETS, ageKey, ageRangeText, drillAgeRange, parseCoachingPoints, type AgeRange } from './drillLibrary';
 import { DRILL_SHELVES, categoriesOfShelf, type DrillShelf } from './drillBrowse';
 import {
   DRILL_FOCUS_TAGS,
   POINTS_HEADINGS,
   TRAINING_LIMITS,
   isFixedFocusTag,
+  normalizeAgeRange,
   normalizeFocusTags,
   normalizePlayerRange,
   type Drill,
@@ -51,7 +52,8 @@ import { sanitizeNumericDraft } from '@/hooks/useNumericDraft';
  * Create or edit one own drill (full screen, over the library): name,
  * category, minutes, the diagram, the instructions (several paragraphs), the
  * goals list under a heading the coach picks (#9: Tavoitteet / Tekninen
- * sisältö / Taktinen sisältö; one per line), equipment and favourite. Save
+ * sisältö / Taktinen sisältö; one per line), the age range and Helpota /
+ * Vaikeuta (#31), equipment and favourite. Save
  * needs a name. Leaving with unsaved changes asks first. Back / Escape = cancel.
  */
 
@@ -93,6 +95,16 @@ export const SHELF_FALLBACK: Record<DrillShelf, string> = {
   goalkeeper: 'Goalkeeper',
 };
 
+/** "6–9 v" / "6–9 yrs" (also "13+ v") for an age range (#31); '' for none. */
+export const ageLabel = (t: ReturnType<typeof useTranslation>['t'], range: AgeRange | null | undefined): string => {
+  const text = ageRangeText(range);
+  // Kept on one line (L2): a no-break space before "v" and word joiners round the dash.
+  return text ? t('training.starter.ageGroup', '{{range}} yrs', { range: text.replace('\u2013', '\u2060\u2013\u2060') }).replace(/ /g, '\u00a0') : '';
+};
+
+/** A drill's age range as shown ("6–9 v"), '' when it has none. */
+export const drillAgeLabel = (t: ReturnType<typeof useTranslation>['t'], drill: Pick<Drill, 'ageMin' | 'ageMax'>): string => ageLabel(t, drillAgeRange(drill));
+
 /** A browse category's name (#14). */
 export const shelfLabel = (t: ReturnType<typeof useTranslation>['t'], shelf: DrillShelf): string =>
   t(`training.shelf.${shelf}`, SHELF_FALLBACK[shelf]);
@@ -128,6 +140,53 @@ export function TextParagraphs({ text, className = '', testId }: { text?: string
         <p key={i} className="whitespace-pre-line" data-testid="text-paragraph">
           {p}
         </p>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * "Helpota" / "Vaikeuta" (#31): how to make the harjoite easier or harder, shown
+ * where the drill is read (drill views, the Practice Card). Nothing when both
+ * are empty. `compact`: one "Helpota: ..." line each, for the card's list.
+ */
+export function DrillAdaptations({
+  t,
+  easier,
+  harder,
+  compact = false,
+  testId,
+}: {
+  t: ReturnType<typeof useTranslation>['t'];
+  easier?: string;
+  harder?: string;
+  compact?: boolean;
+  testId?: string;
+}) {
+  const rows = [
+    { key: 'easier', label: t('training.drills.easier', 'Easier'), text: easier?.trim() },
+    { key: 'harder', label: t('training.drills.harder', 'Harder'), text: harder?.trim() },
+  ].filter((r): r is { key: string; label: string; text: string } => !!r.text);
+  if (rows.length === 0) return null;
+  if (compact) {
+    return (
+      <dl className="flex flex-col gap-0.5 text-[15px] leading-snug" data-testid={testId}>
+        {rows.map((r) => (
+          <div key={r.key} className="flex gap-1.5" data-testid={`adapt-${r.key}`}>
+            <dt className="flex-shrink-0 font-semibold text-ink-2">{r.label}:</dt>
+            <dd className="min-w-0 whitespace-pre-line text-ink-2">{r.text}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3" data-testid={testId}>
+      {rows.map((r) => (
+        <section key={r.key} className="flex flex-col gap-1" data-testid={`adapt-${r.key}`}>
+          <h3 className={sectionLabelStyle}>{r.label}</h3>
+          <p className="whitespace-pre-line text-[16px] leading-snug text-ink">{r.text}</p>
+        </section>
       ))}
     </div>
   );
@@ -175,6 +234,11 @@ interface Draft {
   playersMax: string;
   focusTags: string[];
   pointsHeading: PointsHeading;
+  /** The age range's select values ('' = open end) (#31). */
+  ageMin: string;
+  ageMax: string;
+  easier: string;
+  harder: string;
 }
 
 const toDraft = (d: Drill): Draft => ({
@@ -190,7 +254,18 @@ const toDraft = (d: Drill): Draft => ({
   playersMax: d.playersMax === undefined ? '' : String(d.playersMax),
   focusTags: d.focusTags ?? [],
   pointsHeading: d.pointsHeading ?? 'goals',
+  ageMin: d.ageMin === undefined ? '' : String(d.ageMin),
+  ageMax: d.ageMax === undefined ? '' : String(d.ageMax),
+  easier: d.easier ?? '',
+  harder: d.harder ?? '',
 });
+
+/** The ages the custom range offers (TRAINING_LIMITS.AGE_MIN..AGE_MAX). */
+const AGE_OPTIONS = Array.from({ length: TRAINING_LIMITS.AGE_MAX - TRAINING_LIMITS.AGE_MIN + 1 }, (_, i) => TRAINING_LIMITS.AGE_MIN + i);
+
+/** The preset the draft's range is, or null (none set, or a range of its own). */
+const presetOf = (min: string, max: string): string | null =>
+  AGE_PRESETS.map((p) => ageKey(p)).find((k) => k === `${min}-${max}`) ?? null;
 
 const countOrUndefined = (text: string): number | undefined => {
   const n = Number(text);
@@ -205,6 +280,10 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [nameError, setNameError] = useState(false);
   const [ownTag, setOwnTag] = useState('');
+  // The custom age selects show for a range that is not a preset, or once "Muu" is tapped (#31).
+  const [ageCustom, setAgeCustom] = useState(() => (initial.ageMin !== '' || initial.ageMax !== '') && !presetOf(initial.ageMin, initial.ageMax));
+  // Helpota / Vaikeuta stay a button each until used: the form stays short (#31).
+  const [adaptOpen, setAdaptOpen] = useState({ easier: !!initial.easier, harder: !!initial.harder });
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
@@ -236,12 +315,28 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
     }
     setSaving(true);
     // Drop the old count / tags first: an emptied field must not keep the old value.
-    const { playersMin: _min, playersMax: _max, focusTags: _tags, pointsHeading: _heading, ...rest } = drill;
+    const {
+      playersMin: _min,
+      playersMax: _max,
+      focusTags: _tags,
+      pointsHeading: _heading,
+      ageMin: _ageMin,
+      ageMax: _ageMax,
+      easier: _easier,
+      harder: _harder,
+      ...rest
+    } = drill;
     const range = normalizePlayerRange(countOrUndefined(draft.playersMin), countOrUndefined(draft.playersMax));
+    const ages = normalizeAgeRange(countOrUndefined(draft.ageMin), countOrUndefined(draft.ageMax));
+    const easier = draft.easier.trim().slice(0, TRAINING_LIMITS.ADAPT_MAX);
+    const harder = draft.harder.trim().slice(0, TRAINING_LIMITS.ADAPT_MAX);
     const focusTags = normalizeFocusTags(draft.focusTags);
     const ok = await onSave({
       ...rest,
       ...range,
+      ...ages,
+      ...(easier ? { easier } : {}),
+      ...(harder ? { harder } : {}),
       ...(focusTags.length > 0 ? { focusTags } : {}),
       ...(draft.pointsHeading !== 'goals' ? { pointsHeading: draft.pointsHeading } : {}),
       name: name.slice(0, TRAINING_LIMITS.NAME_MAX),
@@ -275,6 +370,29 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
 
   const descriptionRef = useAutoGrow(draft.description);
   const pointsRef = useAutoGrow(draft.coachingPointsText);
+  const easierRef = useAutoGrow(draft.easier);
+  const harderRef = useAutoGrow(draft.harder);
+
+  const agePreset = presetOf(draft.ageMin, draft.ageMax);
+  const noAge = draft.ageMin === '' && draft.ageMax === '';
+  const pickAge = (min: string, max: string, custom: boolean) => {
+    setDraft((d) => ({ ...d, ageMin: min, ageMax: max }));
+    setAgeCustom(custom);
+  };
+  const adaptFields = [
+    {
+      key: 'easier' as const,
+      label: t('training.drills.easier', 'Easier'),
+      placeholder: t('training.drills.easierPlaceholder', 'e.g. a bigger area, free touches'),
+      ref: easierRef,
+    },
+    {
+      key: 'harder' as const,
+      label: t('training.drills.harder', 'Harder'),
+      placeholder: t('training.drills.harderPlaceholder', 'e.g. a smaller area, two touches'),
+      ref: harderRef,
+    },
+  ];
 
   const updateEquipment = (i: number, patch: Partial<DrillEquipment>) =>
     set('equipment', draft.equipment.map((e, j) => (j === i ? { ...e, ...patch } : e)));
@@ -430,6 +548,72 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
               />
             </div>
           </div>
+
+          {/* Ikätaso (#31): a quick range, or one of its own; a filter in the library and the pickers */}
+          <div className="flex flex-col">
+            <span id="drill-age-label" className={labelStyle}>
+              {t('training.drills.age', 'Ages')}
+            </span>
+            <div role="group" aria-labelledby="drill-age-label" className="flex flex-wrap gap-2" data-testid="drill-age">
+              <button type="button" aria-pressed={noAge && !ageCustom} onClick={() => pickAge('', '', false)} className={chip(noAge && !ageCustom)} data-testid="drill-age-any">
+                {t('training.drills.ageAny', 'All ages')}
+              </button>
+              {AGE_PRESETS.map((p) => {
+                const key = ageKey(p);
+                const on = !ageCustom && agePreset === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => pickAge(String(p.min), String(p.max), false)}
+                    className={chip(on)}
+                    data-testid={`drill-age-${key}`}
+                  >
+                    {ageLabel(t, p)}
+                  </button>
+                );
+              })}
+              <button type="button" aria-pressed={ageCustom} onClick={() => setAgeCustom(true)} className={chip(ageCustom)} data-testid="drill-age-custom">
+                {t('training.drills.ageCustom', 'Other')}
+              </button>
+            </div>
+            {ageCustom && (
+              <div className="mt-2 flex items-center gap-2" data-testid="drill-age-range">
+                <select
+                  value={draft.ageMin}
+                  onChange={(e) => set('ageMin', e.target.value)}
+                  aria-label={t('training.drills.ageMinLabel', 'Youngest')}
+                  className={`${selectStyle} min-w-0 flex-1`}
+                  data-testid="drill-age-min"
+                >
+                  <option value="">{t('training.drills.ageOpen', '–')}</option>
+                  {AGE_OPTIONS.map((n) => (
+                    <option key={n} value={n}>
+                      {t('training.drills.ageYears', '{{n}} yrs', { n })}
+                    </option>
+                  ))}
+                </select>
+                <span aria-hidden="true" className="text-ink-3">
+                  –
+                </span>
+                <select
+                  value={draft.ageMax}
+                  onChange={(e) => set('ageMax', e.target.value)}
+                  aria-label={t('training.drills.ageMaxLabel', 'Oldest')}
+                  className={`${selectStyle} min-w-0 flex-1`}
+                  data-testid="drill-age-max"
+                >
+                  <option value="">{t('training.drills.ageOpen', '–')}</option>
+                  {AGE_OPTIONS.map((n) => (
+                    <option key={n} value={n}>
+                      {t('training.drills.ageYears', '{{n}} yrs', { n })}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Focus tags: the fixed list + the coach's own */}
@@ -565,6 +749,52 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
           <p id="drill-points-hint" className={fieldHintStyle}>
             {t('training.drills.coachingPointsHint', 'One point per line.')}
           </p>
+        </div>
+
+        {/* Helpota / Vaikeuta (#31): a button each until used, so the form stays short */}
+        <div className={`${cardStyle} flex flex-col gap-3`} data-testid="drill-adapt">
+          {adaptFields.map((f) =>
+            adaptOpen[f.key] ? (
+              <div key={f.key} className="flex flex-col">
+                <label htmlFor={`drill-${f.key}`} className={labelStyle}>
+                  {f.label}
+                </label>
+                <textarea
+                  ref={f.ref}
+                  id={`drill-${f.key}`}
+                  rows={2}
+                  value={draft[f.key]}
+                  maxLength={TRAINING_LIMITS.ADAPT_MAX}
+                  onChange={(e) => set(f.key, e.target.value)}
+                  placeholder={f.placeholder}
+                  className={`${textareaStyle} overflow-hidden leading-relaxed`}
+                  data-testid={`drill-${f.key}`}
+                />
+              </div>
+            ) : null,
+          )}
+          {(!adaptOpen.easier || !adaptOpen.harder) && (
+            <div className="flex flex-wrap gap-2">
+              {adaptFields
+                .filter((f) => !adaptOpen[f.key])
+                .map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => {
+                      setAdaptOpen((o) => ({ ...o, [f.key]: true }));
+                      // Focus the field once it is there.
+                      requestAnimationFrame(() => document.getElementById(`drill-${f.key}`)?.focus());
+                    }}
+                    className={`${secondaryButtonStyle} min-h-11! px-4! text-sm!`}
+                    data-testid={`drill-${f.key}-add`}
+                  >
+                    <HiPlus className="h-5 w-5" aria-hidden="true" />
+                    {f.label}
+                  </button>
+                ))}
+            </div>
+          )}
         </div>
 
         {/* Equipment: the name takes the row, the count a fixed 80 px (D1) */}

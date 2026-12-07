@@ -30,7 +30,9 @@
 #  11. training planner (071): drills / training_sessions own rows only, another user
 #      reads and changes nothing, anon is refused, sync_write_check covers both tables,
 #      clear_all_user_data deletes both; 073: player count min-max and focus tags
-#      stored, a reversed count refused; 080: the points heading stored, an unknown one refused.
+#      stored, a reversed count refused; 080: the points heading stored, an unknown one refused;
+#      083: the age range and Helpota / Vaikeuta stored, a reversed / too young range and an
+#      over-long note refused.
 #  12. club invitations, requests, removal (074; skipped until applied): a club user
 #      invites by email, the invited account (only) sees and accepts it, a duplicate /
 #      invalid / foreign-team invite is refused, cancel; club search + teams in use, one
@@ -379,6 +381,13 @@ case "$code" in 400|409|422) ok "080: an unknown points heading is refused ($cod
 expect "081: the finishing and game categories are stored" "$(rest POST drills "$JWT_A" "[{\"user_id\":\"$UID_A\",\"id\":\"smoke_dfin\",\"name\":\"Laukaus\",\"category\":\"finishing\"},{\"user_id\":\"$UID_A\",\"id\":\"smoke_dgame\",\"name\":\"Loppupeli\",\"category\":\"game\"}]" | cut -d' ' -f1)" "201"
 code=$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dcx\",\"name\":\"X\",\"category\":\"nonsense\"}" | cut -d' ' -f1)
 case "$code" in 400|409|422) ok "081: an unknown category is refused ($code)";; *) bad "081: an unknown category is refused" "$code";; esac
+expect "083: the drill age range and Helpota / Vaikeuta are stored" "$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dage\",\"name\":\"Rondo\",\"age_min\":6,\"age_max\":9,\"easier\":\"Isompi ruutu\",\"harder\":\"Kaksi kosketusta\"}" | cut -d' ' -f1)/$(rest GET "drills?id=eq.smoke_dage&select=age_min,age_max,easier,harder" "$JWT_A" | cut -d' ' -f2- | jq -c .)" '201/[{"age_min":6,"age_max":9,"easier":"Isompi ruutu","harder":"Kaksi kosketusta"}]'
+code=$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dagx\",\"name\":\"X\",\"age_min\":12,\"age_max\":8}" | cut -d' ' -f1)
+case "$code" in 400|409|422) ok "083: a reversed age range is refused ($code)";; *) bad "083: a reversed age range is refused" "$code";; esac
+code=$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dagy\",\"name\":\"X\",\"age_min\":2}" | cut -d' ' -f1)
+case "$code" in 400|409|422) ok "083: an age under 3 is refused ($code)";; *) bad "083: an age under 3 is refused" "$code";; esac
+code=$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dagz\",\"name\":\"X\",\"easier\":\"$(printf 'x%.0s' $(seq 1 1001))\"}" | cut -d' ' -f1)
+case "$code" in 400|409|422) ok "083: a Helpota note over 1000 characters is refused ($code)";; *) bad "083: a Helpota note over 1000 characters is refused" "$code";; esac
 expect "user A reads its session" "$(rest GET "training_sessions?id=eq.smoke_s&select=session_date,status" "$JWT_A" | cut -d' ' -f2- | jq -c .)" '[{"session_date":"2026-12-01","status":"planned"}]'
 expect "user B cannot read A's drill or session" "$(rest GET "drills?id=eq.smoke_d&select=id" "$JWT_B" | cut -d' ' -f2-)$(rest GET "training_sessions?id=eq.smoke_s&select=id" "$JWT_B" | cut -d' ' -f2-)" "[][]"
 code=$(rest POST drills "$JWT_B" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dx\",\"name\":\"X\"}" | cut -d' ' -f1)

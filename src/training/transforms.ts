@@ -1,6 +1,6 @@
 /**
  * Training planner: app <-> Supabase row transforms (drills, training_sessions;
- * migrations 071, 073, 079, 080).
+ * migrations 071, 073, 079, 080, 083).
  *
  * The CLAUDE.md transform rules that apply here:
  * - Optional text: '' / undefined -> NULL on the way in, NULL -> undefined (or
@@ -44,7 +44,12 @@ export function drillToDb(drill: Drill, userId: string): DrillInsert {
     game_type: drill.gameType ?? 'soccer',
     is_favorite: drill.isFavorite ?? false,
     source: drill.source ?? 'own',
-    age_groups: drill.ageGroups && drill.ageGroups.length > 0 ? drill.ageGroups : null,
+    // 083: the age range replaces the starter age groups; age_groups is no longer written.
+    age_groups: null,
+    age_min: drill.ageMin ?? null,
+    age_max: drill.ageMax ?? null,
+    easier: toNull(drill.easier),
+    harder: toNull(drill.harder),
     player_count_min: drill.playersMin ?? null,
     player_count_max: drill.playersMax ?? null,
     focus_tags: drill.focusTags ?? [],
@@ -69,7 +74,12 @@ export function drillFromDb(row: DrillRow): Drill | null {
     gameType: row.game_type ?? 'soccer',
     isFavorite: row.is_favorite ?? false,
     source: row.source ?? 'own',
+    // A row written before 083 may still carry age groups: read as the range.
     ageGroups: row.age_groups ?? undefined,
+    ageMin: row.age_min ?? undefined,
+    ageMax: row.age_max ?? undefined,
+    easier: row.easier ?? undefined,
+    harder: row.harder ?? undefined,
     playersMin: row.player_count_min ?? undefined,
     playersMax: row.player_count_max ?? undefined,
     focusTags: row.focus_tags ?? [],
