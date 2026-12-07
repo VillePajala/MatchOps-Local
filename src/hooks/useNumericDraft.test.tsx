@@ -134,6 +134,40 @@ describe('NumericInput / useNumericDraft', () => {
     expect(screen.getByTestId('committed')).toHaveTextContent('none');
   });
 
+  /**
+   * Coordinator 2026-12-07: a live field never sends a number other than the
+   * one it shows. Below the minimum nothing is sent; blur clamps, and then the
+   * field shows exactly the committed value.
+   * @critical
+   */
+  it('sends nothing while the draft is below the minimum, and shows the committed value after blur', () => {
+    const onValue = jest.fn();
+    render(<Harness initial={30} min={10} max={60} onValue={onValue} />);
+    fireEvent.focus(field());
+    fireEvent.change(field(), { target: { value: '4' } });
+    expect(field()).toHaveValue('4');
+    expect(onValue).not.toHaveBeenCalled();
+    expect(screen.getByTestId('committed')).toHaveTextContent('30');
+    fireEvent.change(field(), { target: { value: '45' } });
+    expect(onValue).toHaveBeenLastCalledWith(45);
+    fireEvent.change(field(), { target: { value: '4' } });
+    fireEvent.blur(field());
+    expect(onValue).toHaveBeenLastCalledWith(10);
+    expect(field()).toHaveValue('10');
+    expect(screen.getByTestId('committed')).toHaveTextContent('10');
+  });
+
+  it('sends nothing while the draft is above the maximum; blur clamps it', () => {
+    const onValue = jest.fn();
+    render(<Harness initial={30} min={0} max={240} onValue={onValue} />);
+    fireEvent.focus(field());
+    fireEvent.change(field(), { target: { value: '999' } });
+    expect(onValue).not.toHaveBeenCalled();
+    fireEvent.blur(field());
+    expect(onValue).toHaveBeenCalledWith(240);
+    expect(field()).toHaveValue(String(240));
+  });
+
   it('commit="blur" passes the value on only when the field is left', () => {
     const onValue = jest.fn();
     render(<Harness initial={12} min={1} max={60} commit="blur" onValue={onValue} />);

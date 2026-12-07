@@ -19,10 +19,13 @@ import type React from 'react';
  * - On blur the draft becomes a number clamped to [min, max]; an emptied field
  *   falls back to `emptyFallback`, else to the last valid value - unless
  *   `allowEmpty`, where empty means "no value" (undefined).
- * - `commit: 'live'` (default) also passes every typed number on as it is
- *   typed, clamped, so a value is never lost when a form closes without a
- *   blur. `commit: 'blur'` passes it on only when the field is left, for
- *   fields where each change is expensive (a whole plan is rebuilt).
+ * - `commit: 'live'` (default) also passes a typed number on as it is typed,
+ *   so a value is never lost when a form closes without a blur - but ONLY a
+ *   number inside [min, max], exactly as shown. A draft out of range (or an
+ *   emptied required field) passes nothing on until blur settles it, so the
+ *   committed value never differs from a number the field is showing.
+ *   `commit: 'blur'` passes it on only when the field is left, for fields
+ *   where each change is expensive (a whole plan is rebuilt).
  *
  * @module useNumericDraft
  * @category Hooks
@@ -112,11 +115,16 @@ export function useNumericDraft({
       if (draft === null) startValueRef.current = value;
       setDraft(next);
       if (commit !== 'live') return;
-      const parsed = parseNumericDraft(next, min, max);
-      if (parsed !== null) emit(parsed);
-      else if (allowEmpty) emit(undefined);
-      // An emptied required field passes nothing on: the coach is mid-edit,
-      // and blur decides what it falls back to.
+      if (next === '') {
+        // An emptied required field passes nothing on: the coach is mid-edit,
+        // and blur decides what it falls back to.
+        if (allowEmpty) emit(undefined);
+        return;
+      }
+      const typed = Number.parseInt(next, 10);
+      // Only a number the field can keep as typed: "4" on the way to "45" in
+      // a 10-60 field is not sent on as 10 while the field still shows 4.
+      if (parseNumericDraft(next, min, max) === typed) emit(typed);
     },
     [draft, value, commit, min, max, allowEmpty, emit],
   );

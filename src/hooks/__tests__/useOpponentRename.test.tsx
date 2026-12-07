@@ -129,6 +129,36 @@ describe('useOpponentRename', () => {
     );
   });
 
+  /**
+   * Coordinator 2026-12-07: the level lists are read from storage when the
+   * rename runs, so one started before any tournament query has loaded (or
+   * after a tournament changed) still renames them. Archived ones too.
+   */
+  it('reads the tournaments at rename time, archived included', async () => {
+    mockLiveGame = null;
+    const { getTournaments } = jest.requireMock('@/utils/tournaments') as { getTournaments: jest.Mock };
+    getTournaments.mockClear();
+    const { result } = renderHook(() => useOpponentRename(true), { wrapper });
+    await waitFor(() => expect(result.current).toBeTruthy());
+    // Nothing was read up front; a tournament added after mount still counts.
+    expect(getTournaments).not.toHaveBeenCalled();
+    tournaments.push({ id: 't2', name: 'Kevätcup', series: [{ id: 'k2', level: 'Kilpa', opponents: ['IPS'] }] } as never);
+    try {
+      await waitFor(async () => {
+        let out: unknown;
+        await act(async () => { out = await result.current.renameOpponent('IPS', 'IPS Punainen'); });
+        expect(out).not.toBeNull();
+      });
+      expect(getTournaments).toHaveBeenCalledWith('u1', true);
+      expect(updateTournament).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 't2', series: [{ id: 'k2', level: 'Kilpa', opponents: ['IPS Punainen'] }] }),
+        'u1',
+      );
+    } finally {
+      tournaments.pop();
+    }
+  });
+
   it('works from Home, with no match open', async () => {
     mockLiveGame = null;
     await rename();

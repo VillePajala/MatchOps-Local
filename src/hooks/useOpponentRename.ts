@@ -10,7 +10,7 @@ import { getGame, getSavedGames, saveGame } from '@/utils/savedGames';
 import { useModalContextOptional } from '@/contexts/ModalProvider';
 import logger from '@/utils/logger';
 import { planOpponentRename, renameInOpponentList } from '@/utils/opponentRename';
-import type { Season, Tournament } from '@/types';
+import type { Season } from '@/types';
 import type { SavedGamesCollection } from '@/types/game';
 
 /**
@@ -69,13 +69,6 @@ export function useOpponentRename(enabled = true): {
     queryFn: () => getSavedGames(userId),
     enabled,
   });
-  // Tournament levels carry lists too; a rename that skipped them would leave
-  // the old spelling behind, and the sweep would keep listing it.
-  const { data: tournaments } = useQuery<Tournament[]>({
-    queryKey: [...queryKeys.tournaments, userId],
-    queryFn: () => getTournaments(userId),
-    enabled,
-  });
 
   /**
    * @param key       any spelling of the name to replace - matching is by
@@ -85,7 +78,19 @@ export function useOpponentRename(enabled = true): {
    */
   const renameOpponent = useCallback(
     async (key: string, canonical: string): Promise<OpponentRenameResult | null> => {
-      const plan = planOpponentRename(key, canonical, savedGames, seasons, tournaments);
+      // Tournament levels carry lists too; a rename that skipped them would leave
+      // the old spelling behind and the sweep would keep listing it. Read from
+      // storage at rename time, not from the query cache: a rename started
+      // before that query had loaded used to skip every level list. Archived
+      // tournaments included - "everywhere" means everywhere.
+      // Games and leagues come from the cache when it has loaded, else from
+      // storage too, for the same reason: never plan from a list not yet read.
+      const [games, leagues, tournaments] = await Promise.all([
+        savedGames ? Promise.resolve(savedGames) : getSavedGames(userId),
+        seasons ? Promise.resolve(seasons) : getSeasons(userId),
+        getTournaments(userId, true),
+      ]);
+      const plan = planOpponentRename(key, canonical, games, leagues, tournaments);
       if (plan.isNoop) return null;
 
       setIsRenaming(true);
@@ -107,14 +112,14 @@ export function useOpponentRename(enabled = true): {
           }
         }
         for (const gameId of plan.gameIds) {
-          const game = (await getGame(gameId, userId)) ?? savedGames?.[gameId];
+          const game = (await getGame(gameId, userId)) ?? games?.[gameId];
           if (!game) continue;
           await saveGame(gameId, { ...game, opponentName: plan.canonical }, userId);
         }
         liveGame?.onLinkedGamesUpdated(plan.gameIds);
 
         for (const seasonId of plan.seasonIds) {
-          const season = (seasons ?? []).find((s) => s.id === seasonId);
+          const season = (leagues ?? []).find((s) => s.id === seasonId);
           if (!season) continue;
           await updateSeason(
             {
@@ -126,7 +131,7 @@ export function useOpponentRename(enabled = true): {
         }
 
         for (const tournamentId of plan.tournamentIds) {
-          const tournament = (tournaments ?? []).find((tt) => tt.id === tournamentId);
+          const tournament = tournaments.find((tt) => tt.id === tournamentId);
           if (!tournament) continue;
           await updateTournament(
             {
@@ -154,7 +159,7 @@ export function useOpponentRename(enabled = true): {
         setIsRenaming(false);
       }
     },
-    [savedGames, seasons, tournaments, userId, queryClient, liveGame],
+    [savedGames, seasons, userId, queryClient, liveGame],
   );
 
   return { renameOpponent, isRenaming };
