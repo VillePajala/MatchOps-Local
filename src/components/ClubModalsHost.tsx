@@ -262,8 +262,8 @@ export default function ClubModalsHost({ onEnterMatch, onActiveGameDeleted }: Cl
   // a global opponent list with an edit button is the first step back toward
   // treating opponents as entities, which is what the design rejects.
   const knownOpponents = React.useMemo(
-    () => knownOpponentPool(seasonTournament.seasons, Object.values(newGameSetup.savedGames ?? {})),
-    [seasonTournament.seasons, newGameSetup.savedGames],
+    () => knownOpponentPool(seasonTournament.seasons, Object.values(newGameSetup.savedGames ?? {}), seasonTournament.tournaments),
+    [seasonTournament.seasons, seasonTournament.tournaments, newGameSetup.savedGames],
   );
 
   /**

@@ -23,8 +23,12 @@ import ConfirmationModal from './ConfirmationModal';
 import logger from '@/utils/logger';
 import { ENTITY_DOT } from '@/config/palette';
 import { RESULT_CLASSES } from '@/utils/gameResult';
+import NumericInput from '@/components/NumericInput';
 
 const NO_POOL: string[] = [];
+
+/** A score field's state ('' = not entered) as NumericInput's value. */
+const scoreOrUndefined = (score: number | ''): number | undefined => (score === '' ? undefined : score);
 
 /**
  * A player's external games (ulkoiset pelit): the collapsible list plus the
@@ -624,9 +628,9 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                   <span>{rightScoreLabel}</span>
                 </div>
                 <div className="flex items-center gap-2" aria-label={`${leftScoreLabel} - ${rightScoreLabel}`}>
-                  <input aria-label={`${leftScoreLabel} ${t('playerStats.goals', 'Goals')}`} type="number" inputMode="numeric" pattern="[0-9]*" value={getLeftScore()} onChange={e => setLeftScore(e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0))} className={`${inputBaseStyle} w-20 text-center`} placeholder="0" min="0" />
+                  <NumericInput aria-label={`${leftScoreLabel} ${t('playerStats.goals', 'Goals')}`} allowEmpty min={0} value={scoreOrUndefined(getLeftScore())} onValueChange={n => setLeftScore(n ?? '')} className={`${inputBaseStyle} w-20 text-center`} placeholder="0" />
                   <span className="mx-1 text-lg font-bold">-</span>
-                  <input aria-label={`${rightScoreLabel} ${t('playerStats.goals', 'Goals')}`} type="number" inputMode="numeric" pattern="[0-9]*" value={getRightScore()} onChange={e => setRightScore(e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0))} className={`${inputBaseStyle} w-20 text-center`} placeholder="0" min="0" />
+                  <NumericInput aria-label={`${rightScoreLabel} ${t('playerStats.goals', 'Goals')}`} allowEmpty min={0} value={scoreOrUndefined(getRightScore())} onValueChange={n => setRightScore(n ?? '')} className={`${inputBaseStyle} w-20 text-center`} placeholder="0" />
                 </div>
               </div>
               <div>
@@ -637,7 +641,7 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                 <label className={labelStyle}>{t('playerStats.gamesPlayed', 'Games Played')}</label>
                 <div className="flex items-center gap-2">
                   <button type="button" aria-label={t('playerStats.decreaseGames', 'Decrease games')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setAdjGames(v => Math.max(0, (Number(v) || 0) - 1))}>-</button>
-                  <input type="tel" inputMode="numeric" pattern="[0-9]*" value={String(adjGames)} onChange={e => setAdjGames(Math.max(0, parseInt(e.target.value || '0', 10)))} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} min="0" />
+                  <NumericInput min={0} emptyFallback={0} value={adjGames} onValueChange={n => { if (n !== undefined) setAdjGames(n); }} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} />
                   <button type="button" aria-label={t('playerStats.increaseGames', 'Increase games')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setAdjGames(v => (Number(v) || 0) + 1)}>+</button>
                 </div>
               </div>
@@ -645,7 +649,7 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                 <label className={labelStyle}>{t('playerStats.goals', 'Goals')}</label>
                 <div className="flex items-center gap-2">
                   <button type="button" aria-label={t('playerStats.decreaseGoals', 'Decrease goals')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setAdjGoals(v => Math.max(0, (Number(v) || 0) - 1))}>-</button>
-                  <input type="tel" inputMode="numeric" pattern="[0-9]*" value={String(adjGoals)} onChange={e => setAdjGoals(Math.max(0, parseInt(e.target.value || '0', 10)))} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} min="0" />
+                  <NumericInput min={0} emptyFallback={0} value={adjGoals} onValueChange={n => { if (n !== undefined) setAdjGoals(n); }} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} />
                   <button type="button" aria-label={t('playerStats.increaseGoals', 'Increase goals')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setAdjGoals(v => (Number(v) || 0) + 1)}>+</button>
                 </div>
               </div>
@@ -653,7 +657,7 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                 <label className={labelStyle}>{t('playerStats.assists', 'Assists')}</label>
                 <div className="flex items-center gap-2">
                   <button type="button" aria-label={t('playerStats.decreaseAssists', 'Decrease assists')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setAdjAssists(v => Math.max(0, (Number(v) || 0) - 1))}>-</button>
-                  <input type="tel" inputMode="numeric" pattern="[0-9]*" value={String(adjAssists)} onChange={e => setAdjAssists(Math.max(0, parseInt(e.target.value || '0', 10)))} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} min="0" />
+                  <NumericInput min={0} emptyFallback={0} value={adjAssists} onValueChange={n => { if (n !== undefined) setAdjAssists(n); }} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} />
                   <button type="button" aria-label={t('playerStats.increaseAssists', 'Increase assists')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setAdjAssists(v => (Number(v) || 0) + 1)}>+</button>
                 </div>
               </div>
@@ -907,15 +911,15 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                             <span>{editHomeAway === 'away' ? (editExternalTeam || t('playerStats.team', 'Team')) : (editOpponentName || t('playerStats.opponent', 'Opponent'))}</span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <input type="number" inputMode="numeric" pattern="[0-9]*" value={editHomeAway === 'away' ? editScoreAgainst : editScoreFor} onChange={e => {
-                              const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0);
+                            <NumericInput allowEmpty min={0} value={scoreOrUndefined(editHomeAway === 'away' ? editScoreAgainst : editScoreFor)} onValueChange={n => {
+                              const val = n ?? '';
                               void (editHomeAway === 'away' ? setEditScoreAgainst(val) : setEditScoreFor(val));
-                            }} className={`${inputBaseStyle} w-20 text-center`} placeholder="0" min="0" />
+                            }} className={`${inputBaseStyle} w-20 text-center`} placeholder="0" />
                             <span className="mx-1 text-lg font-bold">-</span>
-                            <input type="number" inputMode="numeric" pattern="[0-9]*" value={editHomeAway === 'away' ? editScoreFor : editScoreAgainst} onChange={e => {
-                              const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0);
+                            <NumericInput allowEmpty min={0} value={scoreOrUndefined(editHomeAway === 'away' ? editScoreFor : editScoreAgainst)} onValueChange={n => {
+                              const val = n ?? '';
                               void (editHomeAway === 'away' ? setEditScoreFor(val) : setEditScoreAgainst(val));
-                            }} className={`${inputBaseStyle} w-20 text-center`} placeholder="0" min="0" />
+                            }} className={`${inputBaseStyle} w-20 text-center`} placeholder="0" />
                           </div>
                         </div>
                         <div>
@@ -926,7 +930,7 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                           <label className={labelStyle}>{t('playerStats.gamesPlayed', 'Games Played')}</label>
                           <div className="flex items-center gap-2">
                             <button type="button" aria-label={t('playerStats.decreaseGames', 'Decrease games')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setEditGames(v => Math.max(0, (Number(v) || 0) - 1))}>-</button>
-                            <input type="tel" inputMode="numeric" pattern="[0-9]*" value={String(editGames)} onChange={e => setEditGames(Math.max(0, parseInt(e.target.value || '0', 10)))} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} min="0" />
+                            <NumericInput min={0} emptyFallback={0} value={editGames} onValueChange={n => { if (n !== undefined) setEditGames(n); }} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} />
                             <button type="button" aria-label={t('playerStats.increaseGames', 'Increase games')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setEditGames(v => (Number(v) || 0) + 1)}>+</button>
                           </div>
                         </div>
@@ -934,7 +938,7 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                           <label className={labelStyle}>{t('playerStats.goals', 'Goals')}</label>
                           <div className="flex items-center gap-2">
                             <button type="button" aria-label={t('playerStats.decreaseGoals', 'Decrease goals')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setEditGoals(v => Math.max(0, (Number(v) || 0) - 1))}>-</button>
-                            <input type="tel" inputMode="numeric" pattern="[0-9]*" value={String(editGoals)} onChange={e => setEditGoals(Math.max(0, parseInt(e.target.value || '0', 10)))} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} min="0" />
+                            <NumericInput min={0} emptyFallback={0} value={editGoals} onValueChange={n => { if (n !== undefined) setEditGoals(n); }} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} />
                             <button type="button" aria-label={t('playerStats.increaseGoals', 'Increase goals')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setEditGoals(v => (Number(v) || 0) + 1)}>+</button>
                           </div>
                         </div>
@@ -942,7 +946,7 @@ const ExternalGamesSection: React.FC<ExternalGamesSectionProps> = ({ player, sea
                           <label className={labelStyle}>{t('playerStats.assists', 'Assists')}</label>
                           <div className="flex items-center gap-2">
                             <button type="button" aria-label={t('playerStats.decreaseAssists', 'Decrease assists')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setEditAssists(v => Math.max(0, (Number(v) || 0) - 1))}>-</button>
-                            <input type="tel" inputMode="numeric" pattern="[0-9]*" value={String(editAssists)} onChange={e => setEditAssists(Math.max(0, parseInt(e.target.value || '0', 10)))} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} min="0" />
+                            <NumericInput min={0} emptyFallback={0} value={editAssists} onValueChange={n => { if (n !== undefined) setEditAssists(n); }} className={`${inputBaseStyle} flex-1 min-w-0 text-center`} />
                             <button type="button" aria-label={t('playerStats.increaseAssists', 'Increase assists')} className={`${secondaryButtonStyle} min-w-12 px-0 text-xl`} onClick={() => setEditAssists(v => (Number(v) || 0) + 1)}>+</button>
                           </div>
                         </div>

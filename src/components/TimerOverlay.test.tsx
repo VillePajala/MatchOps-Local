@@ -537,7 +537,7 @@ describe('TimerOverlay', () => {
   /** Review 11.1 (owner 2026-11-17): extra time is offered at full time, never automatic. */
   describe('Extra time', () => {
     const fullTime = { ...baseProps, gameStatus: 'gameEnd' as const, currentPeriod: 2, timeElapsedInSeconds: 1200 };
-    const minutesInput = () => within(screen.getByTestId('extra-time-panel')).getByRole('spinbutton');
+    const minutesInput = () => within(screen.getByTestId('extra-time-panel')).getByRole('textbox');
     const openPanel = () => fireEvent.click(screen.getByTestId('extra-time-link'));
 
     /** Review R7: a quiet link at full time, not a second amber button. */
@@ -556,7 +556,7 @@ describe('TimerOverlay', () => {
       const onStartExtraTime = jest.fn();
       render(<TimerOverlay {...fullTime} onStartExtraTime={onStartExtraTime} />);
       openPanel();
-      expect(minutesInput()).toHaveValue(15);
+      expect(minutesInput()).toHaveValue('15');
       fireEvent.click(screen.getByTestId('start-extra-time'));
       expect(onStartExtraTime).toHaveBeenCalledWith(2, 15);
     });
@@ -565,7 +565,7 @@ describe('TimerOverlay', () => {
       const onStartExtraTime = jest.fn();
       render(<TimerOverlay {...fullTime} gameType="futsal" onStartExtraTime={onStartExtraTime} />);
       openPanel();
-      expect(minutesInput()).toHaveValue(5);
+      expect(minutesInput()).toHaveValue('5');
       const panel = within(screen.getByTestId('extra-time-panel'));
       fireEvent.click(panel.getAllByRole('button', { pressed: false })[0]);
       fireEvent.change(minutesInput(), { target: { value: '10' } });
@@ -576,12 +576,12 @@ describe('TimerOverlay', () => {
     it('follows the game type until a length is typed (the game can load after mount)', () => {
       const { rerender } = render(<TimerOverlay {...fullTime} onStartExtraTime={jest.fn()} />);
       openPanel();
-      expect(minutesInput()).toHaveValue(15);
+      expect(minutesInput()).toHaveValue('15');
       rerender(<TimerOverlay {...fullTime} gameType="futsal" onStartExtraTime={jest.fn()} />);
-      expect(minutesInput()).toHaveValue(5);
+      expect(minutesInput()).toHaveValue('5');
       fireEvent.change(minutesInput(), { target: { value: '8' } });
       rerender(<TimerOverlay {...fullTime} gameType="soccer" onStartExtraTime={jest.fn()} />);
-      expect(minutesInput()).toHaveValue(8);
+      expect(minutesInput()).toHaveValue('8');
     });
 
     it('cannot start with an empty length', () => {

@@ -57,6 +57,7 @@ import {
   type TrainingLevel,
 } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
+import NumericInput from '@/components/NumericInput';
 
 /**
  * The harjoitteet of the session editor (plan section 13 #7): a single
@@ -135,13 +136,13 @@ export function Stepper({
       >
         <HiMinus className="h-5 w-5" aria-hidden="true" />
       </button>
-      <input
-        type="number"
-        inputMode="numeric"
+      <NumericInput
         min={min}
         max={max}
         value={value}
-        onChange={(e) => onChange(clamp(Number(e.target.value) || 0))}
+        onValueChange={(next) => {
+          if (next !== undefined) onChange(clamp(next));
+        }}
         aria-label={label}
         className="h-10 w-11 bg-transparent text-center text-[17px] font-semibold tabular-nums text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
         data-testid={testId}

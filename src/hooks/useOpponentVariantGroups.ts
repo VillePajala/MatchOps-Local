@@ -5,14 +5,16 @@ import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/config/queryKeys';
 import { useDataStore } from '@/hooks/useDataStore';
 import { getSeasons } from '@/utils/seasons';
+import { getTournaments } from '@/utils/tournaments';
 import { getSavedGames } from '@/utils/savedGames';
 import {
+  curatedOpponentNames,
   groupOpponentVariants,
   listOpponents,
   type OpponentVariantGroup,
   type OpponentUsage,
 } from '@/utils/opponentNames';
-import type { Season } from '@/types';
+import type { Season, Tournament } from '@/types';
 import type { SavedGamesCollection } from '@/types/game';
 
 /**
@@ -37,6 +39,11 @@ export function useOpponentVariantGroups(enabled = true): OpponentVariantGroup[]
     queryFn: () => getSeasons(userId),
     enabled,
   });
+  const { data: tournaments } = useQuery<Tournament[]>({
+    queryKey: [...queryKeys.tournaments, userId],
+    queryFn: () => getTournaments(userId),
+    enabled,
+  });
   const { data: savedGames } = useQuery<SavedGamesCollection>({
     queryKey: [...queryKeys.savedGames, userId],
     queryFn: () => getSavedGames(userId),
@@ -47,9 +54,9 @@ export function useOpponentVariantGroups(enabled = true): OpponentVariantGroup[]
     // Every OCCURRENCE, not a deduplicated list: the repetition is what ranks
     // the suggested spelling, so one used in nine games outranks one used once.
     const fromGames = Object.values(savedGames ?? {}).map((g) => g?.opponentName ?? '');
-    const fromSeasons = (seasons ?? []).flatMap((s) => s.opponents ?? []);
-    return groupOpponentVariants([...fromGames, ...fromSeasons]);
-  }, [savedGames, seasons]);
+    const fromLists = curatedOpponentNames(seasons, tournaments);
+    return groupOpponentVariants([...fromGames, ...fromLists]);
+  }, [savedGames, seasons, tournaments]);
 }
 
 /**
@@ -65,6 +72,11 @@ export function useAllOpponents(enabled = true): OpponentUsage[] {
     queryFn: () => getSeasons(userId),
     enabled,
   });
+  const { data: tournaments } = useQuery<Tournament[]>({
+    queryKey: [...queryKeys.tournaments, userId],
+    queryFn: () => getTournaments(userId),
+    enabled,
+  });
   const { data: savedGames } = useQuery<SavedGamesCollection>({
     queryKey: [...queryKeys.savedGames, userId],
     queryFn: () => getSavedGames(userId),
@@ -73,10 +85,10 @@ export function useAllOpponents(enabled = true): OpponentUsage[] {
 
   return useMemo(() => {
     const fromGames = Object.values(savedGames ?? {}).map((g) => g?.opponentName ?? '');
-    const fromSeasons = (seasons ?? []).flatMap((s) => s.opponents ?? []);
-    // Games are the count; season lists only add names (review 5.10).
-    return listOpponents(fromGames, fromSeasons);
-  }, [savedGames, seasons]);
+    const fromLists = curatedOpponentNames(seasons, tournaments);
+    // Games are the count; curated lists (leagues, tournament levels) only add names (review 5.10).
+    return listOpponents(fromGames, fromLists);
+  }, [savedGames, seasons, tournaments]);
 }
 
 export default useOpponentVariantGroups;

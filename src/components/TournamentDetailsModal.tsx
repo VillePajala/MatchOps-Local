@@ -23,6 +23,10 @@ import ConfirmationModal from '@/components/ConfirmationModal';
 import { useKnownVenues } from '@/hooks/useKnownVenues';
 import { useCompetitionVenueUpdate } from '@/hooks/useCompetitionVenueUpdate';
 import { sameVenue, venueFromCompetition, type GameVenue } from '@/utils/competitionVenue';
+import NumericInput from '@/components/NumericInput';
+import OpponentListEditor from '@/components/OpponentListEditor';
+import { useOpponentSuggestions } from '@/hooks/useOpponentSuggestions';
+import type { TranslationKey } from '@/i18n-types';
 
 const logger = createLogger('TournamentDetailsModal');
 
@@ -114,6 +118,8 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
   const [ageGroup, setAgeGroup] = useState('');
   const [level, setLevel] = useState('');
   const [series, setSeries] = useState<TournamentSeries[]>([]);
+  // Every opponent name used anywhere - only to offer a spelling already in use.
+  const opponentSuggestions = useOpponentSuggestions();
   const [periodCount, setPeriodCount] = useState<number | undefined>(undefined);
   const [periodDuration, setPeriodDuration] = useState<number | undefined>(undefined);
   const [startDate, setStartDate] = useState('');
@@ -202,11 +208,6 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
       }
     }
   }, [mode, tournament, isOpen]);
-
-  const parseIntOrUndefined = (value: string): number | undefined => {
-    const parsed = parseInt(value, 10);
-    return isNaN(parsed) ? undefined : parsed;
-  };
 
   const handleSave = () => {
     if (!name.trim()) return;
@@ -559,6 +560,30 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
                 </p>
               )}
 
+              {/* The teams in each level (taso), as a league lists its teams:
+                  offered as a dropdown when a game is created for that level.
+                  Per level because each level has its own teams; a tournament
+                  without levels has no list (owner, 2026-12-07). Optional -
+                  free text on the game form never goes away. */}
+              {series.map((s) => {
+                const levelName = t(`common.level${s.level}` as TranslationKey, s.level);
+                return (
+                  <div key={s.id} data-testid={`series-opponents-${s.id}`}>
+                    <label className={labelStyle}>
+                      {t('opponentList.levelSectionTitle', 'Teams in {{level}}', { level: levelName })}
+                    </label>
+                    <OpponentListEditor
+                      value={s.opponents ?? []}
+                      onChange={(next) =>
+                        setSeries((prev) => prev.map((item) => (item.id === s.id ? { ...item, opponents: next } : item)))
+                      }
+                      suggestions={opponentSuggestions}
+                      hint={t('opponentList.levelSectionHint', 'List the teams in this level and you can pick the opponent from a list when creating a game for it. Optional.')}
+                    />
+                  </div>
+                );
+              })}
+
               {/* Start Date and End Date */}
               {/* Side by side only from 400px: below that a half-width date field clips its own date. */}
               <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
@@ -607,10 +632,12 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
                   <label className={labelStyle}>
                     {t('tournamentDetailsModal.periodCountLabel', 'Periods')}
                   </label>
-                  <input
-                    type="number"
-                    value={periodCount || ''}
-                    onChange={(e) => setPeriodCount(parseIntOrUndefined(e.target.value))}
+                  <NumericInput
+                    allowEmpty
+                    min={1}
+                    max={2}
+                    value={periodCount}
+                    onValueChange={setPeriodCount}
                     placeholder={t('tournamentDetailsModal.periodCountPlaceholder', 'e.g., 2')}
                     className={inputBaseStyle}
                   />
@@ -619,10 +646,12 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
                   <label className={labelStyle}>
                     {t('tournamentDetailsModal.periodDurationLabel', 'Minutes')}
                   </label>
-                  <input
-                    type="number"
-                    value={periodDuration || ''}
-                    onChange={(e) => setPeriodDuration(parseIntOrUndefined(e.target.value))}
+                  <NumericInput
+                    allowEmpty
+                    min={1}
+                    max={999}
+                    value={periodDuration}
+                    onValueChange={setPeriodDuration}
                     placeholder={t('tournamentDetailsModal.periodDurationPlaceholder', 'e.g., 20')}
                     className={inputBaseStyle}
                   />

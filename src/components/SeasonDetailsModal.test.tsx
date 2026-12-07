@@ -280,7 +280,7 @@ describe('SeasonDetailsModal', () => {
     expect(screen.getByDisplayValue('2024-07-01')).toBeInTheDocument();
   });
 
-  it('sanitizes period values when saving', async () => {
+  it('clamps an out-of-range period count to the allowed range when saving', async () => {
     const updateMutation = mockMutation();
     const user = userEvent.setup();
 
@@ -290,20 +290,22 @@ describe('SeasonDetailsModal', () => {
       });
     });
 
-    // Set invalid period count (not 1 or 2)
+    // Type an out-of-range period count (only 1 or 2 are valid)
     const periodCountInput = screen.getByDisplayValue('2');
     await user.clear(periodCountInput);
+    // Emptied, the field stays empty - it is not turned into 0 while typing.
+    expect(periodCountInput).toHaveValue('');
     await user.type(periodCountInput, '3');
 
-    // Click save
+    // Click save (leaving the field clamps it to the allowed range, visibly)
     const saveButton = screen.getByRole('button', { name: i18n.t('common.save', 'Save') });
     await user.click(saveButton);
+    expect(periodCountInput).toHaveValue('2');
 
-    // Period count should be sanitized to undefined (invalid value)
     expect(updateMutation.mutate).toHaveBeenCalled();
     const [[firstArg]] = (updateMutation.mutate as jest.Mock).mock.calls;
     expect(firstArg).toMatchObject({
-      periodCount: undefined,
+      periodCount: 2,
     });
   });
 

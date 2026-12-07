@@ -51,8 +51,18 @@ describe('buildUpdateNotes', () => {
     expect(buildUpdateNotes(releases, 0, 2, 'fi')).toEqual(['A', 'B', 'C']);
   });
 
-  it('truncates long lines', () => {
-    const long = 'Ottelusuunnittelu: suunnitellut vaihdot pysyvät, kun täytät automaattisesti, muutat peliaikaa tai valitset samalle minuutille uuden vaihdon.';
+  /** Owner 2026-12-07: the venue note was cut to "...ja ne…" at the old 70-character limit. */
+  it('shows a whole note of ordinary length - the card wraps it', () => {
+    const note = 'Ottelusuunnittelu: suunnitellut vaihdot pysyvät, kun täytät automaattisesti, muutat peliaikaa tai valitset samalle minuutille uuden vaihdon.';
+    expect(note.length).toBeGreaterThan(70);
+    expect(buildUpdateNotes([rel(1, [note])], 0, 1, 'fi')).toEqual([note]);
+    const venue = 'Turnaukset ja kaudet: paikka ja osoite valitaan kerran, ja ne tulevat valmiiksi jokaiseen peliin.';
+    expect(buildUpdateNotes([rel(1, [venue])], 0, 1, 'fi')).toEqual([venue]);
+  });
+
+  it(`still cuts a runaway line over ${MAX_NOTE_CHARS} characters`, () => {
+    const long = 'Ottelusuunnittelu: suunnitellut vaihdot pysyvät, kun täytät automaattisesti, muutat peliaikaa tai valitset samalle minuutille uuden vaihdon, ja lisäksi paljon muuta tekstiä.';
+    expect(long.length).toBeGreaterThan(MAX_NOTE_CHARS);
     const [line] = buildUpdateNotes([rel(1, [long])], 0, 1, 'fi')!;
     expect(line.length).toBeLessThanOrEqual(MAX_NOTE_CHARS);
     expect(line.endsWith('…')).toBe(true);

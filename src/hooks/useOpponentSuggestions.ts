@@ -5,9 +5,10 @@ import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/config/queryKeys';
 import { useDataStore } from '@/hooks/useDataStore';
 import { getSeasons } from '@/utils/seasons';
+import { getTournaments } from '@/utils/tournaments';
 import { getSavedGames } from '@/utils/savedGames';
-import { addOpponentToList, preferredSpellings } from '@/utils/opponentNames';
-import type { Season, SavedGamesCollection } from '@/types';
+import { addOpponentToList, curatedOpponentNames, preferredSpellings } from '@/utils/opponentNames';
+import type { Season, SavedGamesCollection, Tournament } from '@/types';
 
 /**
  * Every opponent name this coach has used anywhere.
@@ -35,6 +36,10 @@ export function useOpponentSuggestions(): string[] {
     queryKey: [...queryKeys.seasons, userId],
     queryFn: () => getSeasons(userId),
   });
+  const { data: tournaments } = useQuery<Tournament[]>({
+    queryKey: [...queryKeys.tournaments, userId],
+    queryFn: () => getTournaments(userId),
+  });
 
   const { data: savedGames } = useQuery<SavedGamesCollection>({
     queryKey: [...queryKeys.savedGames, userId],
@@ -44,7 +49,7 @@ export function useOpponentSuggestions(): string[] {
   return useMemo(() => {
     // Competition lists first: those names were curated deliberately, so when
     // two spellings exist the curated one is the better thing to offer.
-    const fromCompetitions = (seasons ?? []).flatMap((s) => s.opponents ?? []);
+    const fromCompetitions = curatedOpponentNames(seasons, tournaments);
     const fromGames = Object.values(savedGames ?? {}).map((g) => g?.opponentName ?? '');
 
     // Two tiers, not one ranking: a curated name outranks a frequent one
@@ -55,7 +60,7 @@ export function useOpponentSuggestions(): string[] {
       ...preferredSpellings(fromCompetitions),
       ...preferredSpellings(fromGames),
     ].reduce<string[]>((kept, name) => addOpponentToList(kept, name), []);
-  }, [seasons, savedGames]);
+  }, [seasons, tournaments, savedGames]);
 }
 
 export default useOpponentSuggestions;

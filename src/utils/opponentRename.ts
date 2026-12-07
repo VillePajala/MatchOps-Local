@@ -15,7 +15,7 @@
  */
 
 import type { AppState, SavedGamesCollection } from '@/types/game';
-import type { Season } from '@/types';
+import type { Season, Tournament } from '@/types';
 import { normalizeOpponentName, addOpponentToList } from './opponentNames';
 
 export interface OpponentRenamePlan {
@@ -23,8 +23,10 @@ export interface OpponentRenamePlan {
   canonical: string;
   /** Games whose opponentName changes. Games already spelled canonically are excluded. */
   gameIds: string[];
-  /** Competitions whose list changes. */
+  /** Leagues whose list changes. */
   seasonIds: string[];
+  /** Tournaments with at least one level (taso) whose list changes. */
+  tournamentIds: string[];
   /** True when nothing would change - the UI should not offer to apply it. */
   isNoop: boolean;
 }
@@ -58,6 +60,7 @@ export function planOpponentRename(
   canonical: string,
   savedGames: SavedGamesCollection | undefined,
   seasons: readonly Season[] | undefined,
+  tournaments: readonly Tournament[] | undefined = undefined,
 ): OpponentRenamePlan {
   const target = canonical.trim();
   const normalizedKey = normalizeOpponentName(key);
@@ -83,11 +86,24 @@ export function planOpponentRename(
     }
   }
 
+  const tournamentIds: string[] = [];
+  if (normalizedKey && target) {
+    for (const tournament of tournaments ?? []) {
+      const touches = (tournament.series ?? []).some((level) =>
+        (level.opponents ?? []).some(
+          (name) => normalizeOpponentName(name) === normalizedKey && name !== target,
+        ),
+      );
+      if (touches) tournamentIds.push(tournament.id);
+    }
+  }
+
   return {
     canonical: target,
     gameIds,
     seasonIds,
-    isNoop: !target || (gameIds.length === 0 && seasonIds.length === 0),
+    tournamentIds,
+    isNoop: !target || (gameIds.length === 0 && seasonIds.length === 0 && tournamentIds.length === 0),
   };
 }
 

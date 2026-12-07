@@ -3,8 +3,13 @@
   "releases": [
     {
       "date": "2026-12-07",
-      "en": ["Tournaments and leagues: pick the venue and its address once, and every game in it starts with them."],
-      "fi": ["Turnaukset ja kaudet: paikka ja osoite valitaan kerran, ja ne tulevat valmiiksi jokaiseen peliin."]
+      "en": ["Tournaments: each level has its own list of teams to pick the opponent from.", "Number fields: an emptied field no longer puts a zero in front."],
+      "fi": ["Turnaukset: jokaiselle tasolle oma vastustajalista.", "Numerokentät: tyhjennetty kenttä ei enää lisää nollaa alkuun."]
+    },
+    {
+      "date": "2026-12-07",
+      "en": ["Tournaments and leagues: pick the address once, and it comes with every game."],
+      "fi": ["Turnaukset ja kaudet: osoite valitaan kerran, ja se tulee jokaiseen peliin."]
     },
     {
       "date": "2026-12-07",

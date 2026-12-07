@@ -13,6 +13,8 @@ import {
   preferredSpellings,
   listOpponents,
   knownOpponentPool,
+  curatedOpponentNames,
+  competitionOpponents,
   opponentSuggestions,
   playedOpponentsByCompetition,
   settleSpelling,
@@ -256,6 +258,70 @@ describe('knownOpponentPool', () => {
       [{ opponentName: 'ips' }, { opponentName: 'HJK' }, { opponentName: 'Hjk' }, { opponentName: 'Hjk' }, null, { opponentName: '' }],
     );
     expect(pool).toEqual(['IPS', 'KuPS', 'Hjk']);
+  });
+
+  it("counts a tournament level's list as curated, ahead of played names", () => {
+    const pool = knownOpponentPool(
+      [{ opponents: ['IPS'] }],
+      [{ opponentName: 'HJK' }, { opponentName: 'pk-35' }],
+      [{ series: [{ id: 'se1', opponents: ['PK-35', 'Ilves'] }, { id: 'se2' }] }],
+    );
+    expect(pool).toEqual(['IPS', 'PK-35', 'Ilves', 'HJK']);
+  });
+});
+
+describe('curatedOpponentNames', () => {
+  it("lists leagues' names, then every tournament level's", () => {
+    expect(
+      curatedOpponentNames(
+        [{ opponents: ['IPS'] }, { opponents: null }],
+        [{ series: [{ id: 'a', opponents: ['KuPS'] }, { id: 'b', opponents: null }] }, { series: null }, {}],
+      ),
+    ).toEqual(['IPS', 'KuPS']);
+  });
+
+  it('survives missing data', () => {
+    expect(curatedOpponentNames(undefined, undefined)).toEqual([]);
+  });
+});
+
+/**
+ * The list a game's opponent field offers first. In a tournament it is the
+ * chosen level's (taso) list, so switching the level switches the list.
+ * @critical
+ */
+describe('competitionOpponents', () => {
+  const seasons = [{ id: 's1', opponents: ['IPS', 'KuPS'] }];
+  const tournaments = [
+    {
+      id: 't1',
+      series: [
+        { id: 'kilpa', opponents: ['HJK', 'PK-35'] },
+        { id: 'harraste', opponents: ['Ilves'] },
+        { id: 'haaste' },
+      ],
+    },
+    { id: 't_none' },
+  ];
+
+  it("offers a league's list", () => {
+    expect(competitionOpponents({ seasonId: 's1' }, seasons, tournaments)).toEqual(['IPS', 'KuPS']);
+  });
+
+  it("offers the chosen level's list, and switching the level switches it", () => {
+    expect(competitionOpponents({ tournamentId: 't1', seriesId: 'kilpa' }, seasons, tournaments)).toEqual(['HJK', 'PK-35']);
+    expect(competitionOpponents({ tournamentId: 't1', seriesId: 'harraste' }, seasons, tournaments)).toEqual(['Ilves']);
+  });
+
+  it('offers nothing for a tournament without a level chosen, a level without a list, or no levels', () => {
+    expect(competitionOpponents({ tournamentId: 't1' }, seasons, tournaments)).toEqual([]);
+    expect(competitionOpponents({ tournamentId: 't1', seriesId: 'haaste' }, seasons, tournaments)).toEqual([]);
+    expect(competitionOpponents({ tournamentId: 't_none', seriesId: 'kilpa' }, seasons, tournaments)).toEqual([]);
+    expect(competitionOpponents({}, seasons, tournaments)).toEqual([]);
+  });
+
+  it("never offers another tournament's level", () => {
+    expect(competitionOpponents({ tournamentId: 't_none', seriesId: 'harraste' }, seasons, tournaments)).toEqual([]);
   });
 });
 

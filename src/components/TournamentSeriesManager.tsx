@@ -40,9 +40,10 @@ const TournamentSeriesManager: React.FC<TournamentSeriesManagerProps> = ({
   const { t } = useTranslation();
   // The level whose removal was refused, for the message under the chips.
   const [blockedSeriesId, setBlockedSeriesId] = useState<string | null>(null);
-  // Levels removed in this edit, by level name: re-adding one gets its old id back,
-  // so anything still pointing at it (e.g. a game saved elsewhere meanwhile) matches.
-  const removedIdsRef = useRef<Record<string, string>>({});
+  // Levels removed in this edit, by level name: re-adding one gets its old id (and
+  // its team list) back, so anything still pointing at it (e.g. a game saved
+  // elsewhere meanwhile) matches, and an accidental removal loses nothing.
+  const removedRef = useRef<Record<string, TournamentSeries>>({});
 
   // UI state for adding new series
   const [isAddingNewSeries, setIsAddingNewSeries] = useState(false);
@@ -59,8 +60,8 @@ const TournamentSeriesManager: React.FC<TournamentSeriesManagerProps> = ({
     if (!newSeriesLevel || !LEVELS.includes(newSeriesLevel)) return;
     // Prevent duplicate levels (UI dropdown also filters, but defensive check for data integrity)
     if (series.some(s => s.level === newSeriesLevel)) return;
-    const newSeries: TournamentSeries = {
-      id: removedIdsRef.current[newSeriesLevel] ?? newSeriesId(),
+    const newSeries: TournamentSeries = removedRef.current[newSeriesLevel] ?? {
+      id: newSeriesId(),
       level: newSeriesLevel,
     };
     onSeriesChange([...series, newSeries]);
@@ -76,7 +77,7 @@ const TournamentSeriesManager: React.FC<TournamentSeriesManagerProps> = ({
     }
     setBlockedSeriesId(null);
     const removed = series.find(s => s.id === seriesId);
-    if (removed) removedIdsRef.current[removed.level] = removed.id;
+    if (removed) removedRef.current[removed.level] = removed;
     onSeriesChange(series.filter(s => s.id !== seriesId));
   };
 

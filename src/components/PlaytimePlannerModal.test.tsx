@@ -1660,7 +1660,7 @@ describe('PlaytimePlannerModal', () => {
     expect(screen.getByText('selected', { exact: false }).parentElement?.textContent).toContain('1 / 2');
     // "<competition> <date>": the tournament's (future) start date.
     expect(screen.getByDisplayValue(/^Winter Cup .*28/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Number of games')).toHaveValue(3);
+    expect(screen.getByLabelText('Number of games')).toHaveValue('3');
     expect(screen.getByDisplayValue('10')).toBeInTheDocument();
 
     await act(async () => {
@@ -1721,7 +1721,7 @@ describe('PlaytimePlannerModal', () => {
     });
     expect(screen.getByDisplayValue('Our day')).toBeInTheDocument();
     // A league round is one game, with the league's length.
-    expect(screen.getByLabelText('Number of games')).toHaveValue(1);
+    expect(screen.getByLabelText('Number of games')).toHaveValue('1');
     expect(screen.getByDisplayValue('25')).toBeInTheDocument();
 
     await act(async () => {

@@ -65,7 +65,7 @@ import {
   segmentSelectedStyle,
 } from '@/styles/modalStyles';
 import { resolveGameResult } from '@/utils/gameResult';
-import { groupOpponentVariants } from '@/utils/opponentNames';
+import { curatedOpponentNames, groupOpponentVariants } from '@/utils/opponentNames';
 import { computeHeadToHead } from '@/utils/headToHead';
 import HeadToHeadCard from '@/components/GameStatsModal/components/HeadToHeadCard';
 import OpponentNameSweepModal from '@/components/OpponentNameSweepModal';
@@ -356,9 +356,9 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
     () =>
       groupOpponentVariants([
         ...Object.values(savedGames ?? {}).map((g) => g?.opponentName ?? ''),
-        ...seasons.flatMap((season) => season.opponents ?? []),
+        ...curatedOpponentNames(seasons, tournaments),
       ]).length,
-    [savedGames, seasons],
+    [savedGames, seasons, tournaments],
   );
   const [showNameSweep, setShowNameSweep] = useState(false);
   const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(

@@ -76,3 +76,24 @@ jobs:
           fi
 
           echo "✓ New top entry present in release-notes.json."
+
+      - name: Every new note line fits the update banner
+        if: steps.deploys.outputs.deploys == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # The banner cuts a line longer than MAX_NOTE_CHARS (src/utils/updateNotes.ts)
+          # with "..."; check every entry this PR adds (at least the top one).
+          count() {
+            node -e '
+              try {
+                const r = JSON.parse(require("fs").readFileSync(0, "utf8")).releases;
+                process.stdout.write(String(Array.isArray(r) ? r.length : 0));
+              } catch { process.stdout.write("0"); }
+            '
+          }
+          BASE_COUNT=$(git show "$BASE_SHA:release-notes.json" 2>/dev/null | count)
+          HEAD_COUNT=$(count < release-notes.json)
+          NEW=$((HEAD_COUNT - BASE_COUNT))
+          if [ "$NEW" -lt 1 ]; then NEW=1; fi
+          node scripts/check-release-note-length.mjs "$NEW"

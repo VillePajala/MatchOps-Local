@@ -492,6 +492,61 @@ describe('NewGameSetupModal', () => {
       expect(screen.getByText('Recreational')).toBeInTheDocument(); // Harraste translated
     });
 
+    /**
+     * Owner request 2026-12-07: each level (taso) has its own team list, offered
+     * like a league's once the level is chosen. Free text stays available.
+     * @critical
+     */
+    test("offers the chosen level's teams, and switching the level switches them", async () => {
+      render(
+        <ToastProvider>
+          <NewGameSetupModal
+            {...defaultProps}
+            tournaments={[
+              ...mockTournamentsData,
+              {
+                ...tournamentWithSeries,
+                series: [
+                  { id: 'series-1', level: 'Kilpa', opponents: ['HJK', 'PK-35'] },
+                  { id: 'series-2', level: 'Harraste', opponents: ['Ilves'] },
+                ],
+              },
+            ]}
+          />
+        </ToastProvider>,
+      );
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Tournament/i }));
+      });
+      await waitFor(() => expect(document.getElementById('tournamentSelect')).toBeInTheDocument());
+      await act(async () => {
+        fireEvent.change(document.getElementById('tournamentSelect') as HTMLSelectElement, {
+          target: { value: 'tournament-series' },
+        });
+      });
+      await waitFor(() => expect(screen.getByText('Competition')).toBeInTheDocument());
+      const seriesSelect = document.getElementById('tournamentLevelInput') as HTMLSelectElement;
+
+      await act(async () => {
+        fireEvent.change(seriesSelect, { target: { value: 'series-1' } });
+      });
+      const options = await screen.findByTestId('opponent-options');
+      expect(options).toHaveTextContent('HJK');
+      expect(options).toHaveTextContent('PK-35');
+      expect(options).not.toHaveTextContent('Ilves');
+
+      await act(async () => {
+        fireEvent.change(seriesSelect, { target: { value: 'series-2' } });
+      });
+      expect(screen.getByTestId('opponent-options')).toHaveTextContent('Ilves');
+      expect(screen.getByTestId('opponent-options')).not.toHaveTextContent('HJK');
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Ilves' }));
+      });
+      expect(screen.getByRole('textbox', { name: /Opponent Name/i })).toHaveValue('Ilves');
+    });
+
     test('passes selected series ID to onStart callback', async () => {
       renderModalWithSeries();
 

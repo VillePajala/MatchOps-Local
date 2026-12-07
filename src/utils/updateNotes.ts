@@ -24,7 +24,10 @@ export interface ChangelogRelease {
 export type NotesLanguage = 'en' | 'fi';
 
 export const MAX_UPDATE_NOTES = 3;
-export const MAX_NOTE_CHARS = 70;
+// The card wraps lines, so a whole note fits; this only stops a runaway one.
+// The Release Notes Guard (scripts/check-release-note-length.mjs) fails a PR
+// whose new note is longer, so a real note is never cut.
+export const MAX_NOTE_CHARS = 160;
 
 const MORE_LINE: Record<NotesLanguage, string> = {
   fi: '…ja muita parannuksia',

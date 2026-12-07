@@ -110,6 +110,21 @@ describe('TournamentSeriesManager', () => {
     await waitFor(() => expect(mockOnSeriesChange).toHaveBeenLastCalledWith([{ id: 's1', level: 'Elite' }]));
   });
 
+  it('a level removed and added back in the same edit keeps its team list', async () => {
+    const { rerender } = render(
+      <TournamentSeriesManager series={[{ id: 's1', level: 'Elite', opponents: ['HJK'] }]} onSeriesChange={mockOnSeriesChange} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /remove level/i }));
+    rerender(<TournamentSeriesManager series={[]} onSeriesChange={mockOnSeriesChange} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /add level/i }));
+    fireEvent.change(screen.getByRole('combobox', { name: /select the new level/i }), { target: { value: 'Elite' } });
+    fireEvent.click(screen.getByRole('button', { name: /confirm add level/i }));
+    await waitFor(() =>
+      expect(mockOnSeriesChange).toHaveBeenLastCalledWith([{ id: 's1', level: 'Elite', opponents: ['HJK'] }]),
+    );
+  });
+
   it('shows add series UI when clicking add button', async () => {
     render(
       <TournamentSeriesManager

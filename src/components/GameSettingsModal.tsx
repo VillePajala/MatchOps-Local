@@ -1,7 +1,7 @@
 'use client';
 
 import LeagueSelectWithFilters from './LeagueSelectWithFilters';
-import { addOpponentToList } from '@/utils/opponentNames';
+import { addOpponentToList, competitionOpponents } from '@/utils/opponentNames';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import type { KnownVenue } from '@/utils/venueBook';
 import { useTranslation } from 'react-i18next';
@@ -50,6 +50,7 @@ import VenueInput from '@/components/VenueInput';
 import { isEmptyVenue, venueFromCompetition } from '@/utils/competitionVenue';
 import TimeInput from '@/components/TimeInput';
 import { teamMemberIds, activePlayers, sortPlayersByLastName, playerListLabel } from '@/utils/gamePlayerList';
+import { sanitizeNumericDraft } from '@/hooks/useNumericDraft';
 
 /**
  * Defer prefill mutations to prevent race conditions on mobile devices.
@@ -393,13 +394,14 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
   const archivedSuffix = ` (${t('teamManager.archivedLabel', 'Archived')})`;
 
   // The opponent suggestion chips, as in New Game (review 7.L9): the current
-  // league's curated teams first, then every name the coach has used.
+  // league's or tournament level's curated teams first, then every name the
+  // coach has used.
   const opponentOptions = useMemo<string[]>(
     () => [
-      ...(seasonId ? seasons.find((s) => s.id === seasonId)?.opponents ?? [] : []),
+      ...competitionOpponents({ seasonId, tournamentId, seriesId: effectiveSeriesId }, seasons, tournaments),
       ...(opponentPool ?? []),
     ].reduce<string[]>((kept, name) => addOpponentToList(kept, name), []),
-    [seasonId, seasons, opponentPool],
+    [seasonId, tournamentId, effectiveSeriesId, seasons, tournaments, opponentPool],
   );
 
   // Track if we've already applied season/tournament updates to prevent infinite loops.
@@ -2024,7 +2026,7 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
                     // Local-only while typing: keep digits, never persist
                     // intermediate values. Commit happens on blur.
                     editedSinceCommitRef.current.periodDuration = true;
-                    setPeriodDurationInput(e.target.value.replace(/[^0-9]/g, ''));
+                    setPeriodDurationInput(sanitizeNumericDraft(e.target.value));
                   }}
                   onBlur={commitPeriodDuration}
                   disabled={regulationLocked}

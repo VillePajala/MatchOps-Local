@@ -36,6 +36,11 @@ jest.mock('@/utils/seasons', () => ({
   getSeasons: (...a: unknown[]) => mockGetSeasons(...a),
   updateSeason: (...a: unknown[]) => mockUpdateSeason(...a),
 }));
+// Tournament levels carry lists too (each taso); none in these cases.
+jest.mock('@/utils/tournaments', () => ({
+  getTournaments: jest.fn(async () => []),
+  updateTournament: jest.fn(async (t: unknown) => t),
+}));
 
 const renderModal = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

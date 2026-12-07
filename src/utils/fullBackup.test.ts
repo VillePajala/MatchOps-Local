@@ -796,6 +796,29 @@ describe("importFullBackup", () => {
       );
     });
 
+    /**
+     * Each tournament level (taso) keeps its opponent list through a backup
+     * and restore: the restore hands the tournament to the DataStore whole.
+     * @critical
+     */
+    it("restores each tournament level's opponent list", async () => {
+      const tournament: Tournament = {
+        id: 't_cup',
+        name: 'Cup',
+        series: [
+          { id: 'series_kilpa', level: 'Kilpa', opponents: ['IPS Punainen', 'KuPS'] },
+          { id: 'series_harraste', level: 'Harraste' },
+        ],
+      };
+      (window.confirm as jest.Mock).mockReturnValue(true);
+
+      const result = await importFullBackup(JSON.stringify(createBackupData({ games: {}, tournaments: [tournament] })));
+
+      expect(result?.success).toBe(true);
+      expect(mockDataStore.upsertTournament).toHaveBeenCalledWith(tournament);
+      expect((mockStore[TOURNAMENTS_LIST_KEY] as Tournament[])[0].series).toEqual(tournament.series);
+    });
+
     it("still restores an older schema 1 backup (no training data)", async () => {
       const backupData = {
         meta: { schema: 1, exportedAt: new Date().toISOString() },
@@ -2028,7 +2051,8 @@ describe("exportFullBackup", () => {
     const rosterDataDb: RosterPlayer[] = [{ id: "p1", name: "Player One" }];
     const seasonsDataDb: SeasonObject[] = [{ id: "s1", name: "Season One" }];
     const tournamentsDataDb: TournamentObject[] = [
-      { id: "t1", name: "Tournament One" },
+      // A level's opponent list must reach the backup file too.
+      { id: "t1", name: "Tournament One", series: [{ id: "series_kilpa", level: "Kilpa", opponents: ["IPS", "KuPS"] }] },
     ];
     const teamsData = { team_1: { id: "team_1", name: "FC United", color: "#FF0000", createdAt: "2024-01-01", updatedAt: "2024-01-01" } };
     const teamRostersData = { team_1: [{ id: "p1", name: "Player One", jerseyNumber: "10", isGoalkeeper: false }] };

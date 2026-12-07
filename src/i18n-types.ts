@@ -1987,6 +1987,8 @@ export type TranslationKey =
   | 'opponentList.alreadyListed'
   | 'opponentList.empty'
   | 'opponentList.knownElsewhere'
+  | 'opponentList.levelSectionHint'
+  | 'opponentList.levelSectionTitle'
   | 'opponentList.placeholder'
   | 'opponentList.remove'
   | 'opponentList.sectionHint'

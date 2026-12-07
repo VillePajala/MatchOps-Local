@@ -10,6 +10,13 @@ import { AuthProvider } from '@/contexts/AuthProvider';
 import { allowConsoleMessagesInThisFile } from '../../tests/utils/allowConsole';
 import { APP_VERSION } from '@/config/constants';
 import { isLabsEnabled, resetLabsForTests, setLabsEnabled } from '@/utils/labs';
+import { updateAppSettings } from '@/utils/appSettings';
+
+// Real settings storage, with the writes observable (the arrival-buffer tests).
+jest.mock('@/utils/appSettings', () => {
+  const actual = jest.requireActual('@/utils/appSettings');
+  return { ...actual, updateAppSettings: jest.fn(actual.updateAppSettings) };
+});
 
 // This file drives these error paths on purpose (review 9.5: allowed here only).
 allowConsoleMessagesInThisFile(['Failed to save']);
@@ -207,6 +214,58 @@ describe('<SettingsModal />', () => {
     fireEvent.change(document.getElementById('team-name-input') as HTMLInputElement, { target: { value: 'FC Typed' } });
     rerender(<TestWrapper><SettingsModal {...defaultProps} isOpen={false} onDefaultTeamNameChange={onDefaultTeamNameChange} /></TestWrapper>);
     expect(onDefaultTeamNameChange).toHaveBeenCalledWith('FC Typed');
+  });
+
+  /**
+   * Owner screenshot 2026-12-07: emptying "Be at the ground before kick-off"
+   * turned it into 0 at once, so typing 45 showed "045". The field keeps an
+   * empty draft while typing and never saves the 0.
+   * @critical
+   */
+  test('the arrival-buffer field can be emptied and retyped without a leading zero', async () => {
+    const saveSpy = updateAppSettings as jest.Mock;
+    const actualSave = saveSpy.getMockImplementation();
+    // No settings storage in this environment: the write itself is what's checked.
+    saveSpy.mockImplementation(async (update: object) => update);
+    try {
+      render(<TestWrapper><SettingsModal {...defaultProps} /></TestWrapper>);
+      const field = await waitFor(() => {
+        const el = document.getElementById('arrival-buffer') as HTMLInputElement | null;
+        expect(el).toBeInTheDocument();
+        return el as HTMLInputElement;
+      });
+      fireEvent.focus(field);
+      fireEvent.change(field, { target: { value: '' } });
+      expect(field).toHaveValue('');
+      fireEvent.change(field, { target: { value: '4' } });
+      fireEvent.change(field, { target: { value: '45' } });
+      expect(field).toHaveValue('45');
+      fireEvent.blur(field);
+      expect(field).toHaveValue('45');
+      await waitFor(() =>
+        expect(saveSpy).toHaveBeenCalledWith(expect.objectContaining({ arrivalBufferMinutes: 45 }), undefined),
+      );
+      const savedBuffers = saveSpy.mock.calls
+        .map(([update]) => (update as { arrivalBufferMinutes?: number }).arrivalBufferMinutes)
+        .filter((v) => v !== undefined);
+      expect(savedBuffers).not.toContain(0);
+    } finally {
+      saveSpy.mockImplementation(actualSave);
+    }
+  });
+
+  test('an arrival-buffer field left empty returns to its previous value', async () => {
+    render(<TestWrapper><SettingsModal {...defaultProps} /></TestWrapper>);
+    const field = await waitFor(() => {
+      const el = document.getElementById('arrival-buffer') as HTMLInputElement | null;
+      expect(el).toBeInTheDocument();
+      return el as HTMLInputElement;
+    });
+    const before = field.value;
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: '' } });
+    fireEvent.blur(field);
+    expect(field).toHaveValue(before);
   });
 
   test('closing with an untouched default team name changes nothing', async () => {

@@ -146,6 +146,7 @@ import { knownOpponentPool, playedOpponentsByCompetition } from '@/utils/opponen
 import type { AppState, Player } from '@/types';
 import { teamMemberIds, activePlayers } from '@/utils/gamePlayerList';
 import { downloadBlob } from '@/utils/downloadBlob';
+import NumericInput from '@/components/NumericInput';
 
 interface PlaytimePlannerModalProps {
   isOpen: boolean;
@@ -369,11 +370,6 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // Open substitution sheet target: which game + slot (null = closed). Game id
   // is part of the target because the grid view edits ALL games at once.
   const [subSheetTarget, setSubSheetTarget] = useState<{ gameId: string; slotId: string } | null>(null);
-  // Minutes-per-period text while the field is being typed in. The length is
-  // applied on blur / Enter, not per keystroke: every applied change rescales
-  // the planned sub times, so typing "10" over "20" must not first squeeze the
-  // schedule into a 1-minute period on the way.
-  const [periodMinutesDraft, setPeriodMinutesDraft] = useState<string | null>(null);
   // "Luo kaikki pelit" sheet (create a game for every planned game without one).
   const [showCreateAll, setShowCreateAll] = useState(false);
   // "Raportti · <plan>": how many of the plan's games have been played
@@ -450,10 +446,10 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
   // coach has used, and the teams each competition has already played.
   const createAllOpponents = useMemo(
     () => ({
-      known: knownOpponentPool(seasons, createAllGameList),
+      known: knownOpponentPool(seasons, createAllGameList, tournaments),
       played: playedOpponentsByCompetition(createAllGameList),
     }),
-    [seasons, createAllGameList],
+    [seasons, tournaments, createAllGameList],
   );
 
   const resetSetupForm = useCallback((players: Player[]) => {
@@ -2389,16 +2385,16 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label htmlFor="setup-games" className={labelStyle}>{t('playtimePlanner.setup.gamesLabel', 'Number of games')}</label>
-                    <input
+                    <NumericInput
                       id="setup-games"
-                      type="number"
                       min={1}
                       max={20}
                       value={gameCount}
                       onFocus={(e) => e.target.select()}
-                      onChange={(e) => {
+                      onValueChange={(count) => {
+                        if (count === undefined) return;
                         setCountEdited(true);
-                        setGameCount(Math.max(1, Math.min(20, Math.floor(Number(e.target.value) || 1))));
+                        setGameCount(count);
                       }}
                       className={inputBaseStyle}
                     />
@@ -2434,15 +2430,16 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                   </div>
                   <div>
                     <label className={labelStyle}>{t('playtimePlanner.setup.periodMinutesLabel', 'Minutes per period')}</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       min={1}
                       max={60}
                       value={periodMinutes}
                       // Select on focus so typing replaces the value instead of appending
                       // to it (appending to "12" gave "12x" > 60, which clamped to 60).
                       onFocus={(e) => e.target.select()}
-                      onChange={(e) => setPeriodMinutes(Math.max(1, Math.min(60, Math.floor(Number(e.target.value) || 1))))}
+                      onValueChange={(minutes) => {
+                        if (minutes !== undefined) setPeriodMinutes(minutes);
+                      }}
                       className={inputBaseStyle}
                     />
                   </div>
@@ -2807,26 +2804,21 @@ const PlaytimePlannerModal: React.FC<PlaytimePlannerModalProps> = ({
                     </div>
                     <div>
                       <label htmlFor="overview-period-minutes" className={labelStyle}>{t('playtimePlanner.setup.periodMinutesLabel', 'Minutes per period')}</label>
-                      <input
+                      <NumericInput
                         id="overview-period-minutes"
-                        type="number"
                         min={1}
                         max={60}
-                        value={periodMinutesDraft ?? activePlan.games[0]?.periodMinutes ?? 12}
-                        onFocus={(e) => {
-                          setPeriodMinutesDraft(e.target.value);
-                          e.target.select();
-                        }}
-                        onChange={(e) => setPeriodMinutesDraft(e.target.value)}
+                        // Applied on blur / Enter, not per keystroke: every applied change
+                        // rescales the planned sub times, so typing "10" over "20" must not
+                        // first squeeze the schedule into a 1-minute period on the way.
+                        commit="blur"
+                        value={activePlan.games[0]?.periodMinutes ?? 12}
+                        onFocus={(e) => e.target.select()}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') e.currentTarget.blur();
                         }}
-                        onBlur={(e) => {
-                          setPeriodMinutesDraft(null);
-                          const minutes = Math.max(1, Math.min(60, Math.floor(Number(e.target.value) || 1)));
-                          if (minutes !== (activePlan.games[0]?.periodMinutes ?? 12)) {
-                            handleDurationChange({ periodMinutes: minutes });
-                          }
+                        onValueChange={(minutes) => {
+                          if (minutes !== undefined) handleDurationChange({ periodMinutes: minutes });
                         }}
                         className={inputBaseStyle}
                       />

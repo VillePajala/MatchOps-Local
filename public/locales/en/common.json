@@ -4134,7 +4134,9 @@
     "empty": "No teams listed yet. You can always type an opponent by hand when creating a game.",
     "remove": "Remove {{name}}",
     "sectionTitle": "Teams in this league",
-    "sectionHint": "List the teams in this league and you can pick the opponent from a list when creating a game. Optional."
+    "sectionHint": "List the teams in this league and you can pick the opponent from a list when creating a game. Optional.",
+    "levelSectionTitle": "Teams in {{level}}",
+    "levelSectionHint": "List the teams in this level and you can pick the opponent from a list when creating a game for it. Optional."
   },
   "opponentSweep": {
     "usedIn_one": "{{count}} game",

@@ -1429,6 +1429,40 @@ describe('LocalDataStore', () => {
       });
     });
 
+    /**
+     * @critical - each tournament level (taso) keeps its own opponent list
+     * inside `series`. Reading, editing and upserting must keep it.
+     */
+    describe('tournament level opponents', () => {
+      const series = [
+        { id: 'series_kilpa', level: 'Kilpa', opponents: ['IPS Punainen', 'KuPS'] },
+        { id: 'series_harraste', level: 'Harraste' },
+      ];
+
+      it('reads the lists back', async () => {
+        mockGetStorageItem.mockResolvedValue(JSON.stringify([{ ...mockTournament, series }]));
+
+        const [tournament] = await dataStore.getTournaments();
+        expect(tournament.series).toEqual(series);
+      });
+
+      it('keeps the lists on update', async () => {
+        mockGetStorageItem.mockResolvedValue(JSON.stringify([mockTournament]));
+
+        const updated = await dataStore.updateTournament({ ...mockTournament, series });
+        expect(updated?.series).toEqual(series);
+        const written = JSON.parse(mockSetStorageItem.mock.calls.at(-1)![1] as string) as Tournament[];
+        expect(written[0].series).toEqual(series);
+      });
+
+      it('keeps the lists on upsert (restore, cloud -> local)', async () => {
+        mockGetStorageItem.mockResolvedValue(JSON.stringify([]));
+
+        const upserted = await dataStore.upsertTournament({ ...mockTournament, series });
+        expect(upserted.series).toEqual(series);
+      });
+    });
+
     describe('deleteTournament', () => {
       it('should delete existing tournament', async () => {
         mockGetStorageItem.mockResolvedValue(JSON.stringify([mockTournament]));

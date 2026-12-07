@@ -5,7 +5,7 @@
  */
 import { planOpponentRename, renameInOpponentList, findMergeTarget } from './opponentRename';
 import type { SavedGamesCollection } from '@/types/game';
-import type { Season } from '@/types';
+import type { Season, Tournament } from '@/types';
 
 const games = {
   g1: { opponentName: 'IPS' },
@@ -57,6 +57,18 @@ describe('planOpponentRename', () => {
 
   it('survives missing data', () => {
     expect(planOpponentRename('ips', 'IPS', undefined, undefined).isNoop).toBe(true);
+  });
+
+  /** A level's (taso) list is renamed with everything else, or the sweep keeps listing it. */
+  it("includes tournaments whose level lists carry another spelling", () => {
+    const tournaments = [
+      { id: 't1', name: 'Cup', series: [{ id: 'k', level: 'Kilpa', opponents: ['Ips'] }, { id: 'h', level: 'Harraste' }] },
+      { id: 't2', name: 'Cup 2', series: [{ id: 'k2', level: 'Kilpa', opponents: ['IPS', 'IPS/Sininen'] }] },
+      { id: 't3', name: 'Cup 3' },
+    ] as Tournament[];
+    const plan = planOpponentRename('ips', 'IPS', {}, [], tournaments);
+    expect(plan.tournamentIds).toEqual(['t1']);
+    expect(plan.isNoop).toBe(false);
   });
 });
 

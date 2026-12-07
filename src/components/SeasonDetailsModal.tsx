@@ -31,6 +31,7 @@ import { useKnownVenues } from '@/hooks/useKnownVenues';
 import { useCompetitionVenueUpdate } from '@/hooks/useCompetitionVenueUpdate';
 import { sameVenue, venueFromCompetition, type GameVenue } from '@/utils/competitionVenue';
 import logger from '@/utils/logger';
+import NumericInput from '@/components/NumericInput';
 
 interface SeasonDetailsModalProps {
   isOpen: boolean;
@@ -192,11 +193,6 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
       }
     }
   }, [mode, season, isOpen]);
-
-  const parseIntOrUndefined = (value: string): number | undefined => {
-    const parsed = parseInt(value, 10);
-    return isNaN(parsed) ? undefined : parsed;
-  };
 
   const handleSave = () => {
     if (!name.trim()) return;
@@ -692,10 +688,12 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
                   <label className={labelStyle}>
                     {t('seasonDetailsModal.periodCountLabel', 'Periods')}
                   </label>
-                  <input
-                    type="number"
-                    value={periodCount || ''}
-                    onChange={(e) => setPeriodCount(parseIntOrUndefined(e.target.value))}
+                  <NumericInput
+                    allowEmpty
+                    min={1}
+                    max={2}
+                    value={periodCount}
+                    onValueChange={setPeriodCount}
                     placeholder={t('seasonDetailsModal.periodCountPlaceholder', 'e.g., 2')}
                     className={inputBaseStyle}
                   />
@@ -704,10 +702,12 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
                   <label className={labelStyle}>
                     {t('seasonDetailsModal.periodDurationLabel', 'Minutes')}
                   </label>
-                  <input
-                    type="number"
-                    value={periodDuration || ''}
-                    onChange={(e) => setPeriodDuration(parseIntOrUndefined(e.target.value))}
+                  <NumericInput
+                    allowEmpty
+                    min={1}
+                    max={999}
+                    value={periodDuration}
+                    onValueChange={setPeriodDuration}
                     placeholder={t('seasonDetailsModal.periodDurationPlaceholder', 'e.g., 20')}
                     className={inputBaseStyle}
                   />

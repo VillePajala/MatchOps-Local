@@ -55,7 +55,7 @@ import {
 import { FIELD_SIZES, PRESETS_BY_SIZE, getDefaultPresetIdForSize, getPresetById, getRecommendedFieldSize, type FieldSize } from '@/config/formationPresets';
 import { officialFieldSize } from '@/config/officialFieldSize';
 import { getStoredSetupAgeGroup, getStoredSetupFormat, useOnboardingUserId } from '@/components/setupWizardActive';
-import { findExistingSpelling, opponentSuggestions } from '@/utils/opponentNames';
+import { competitionOpponents, findExistingSpelling, opponentSuggestions } from '@/utils/opponentNames';
 import { MODAL_BACKDROP, Z_LAYER } from '@/styles/modalStyles';
 import { useFeatureEnabled } from '@/contexts/AccountFeaturesProvider';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
@@ -67,6 +67,7 @@ import VenueInput from '@/components/VenueInput';
 import { venueFromCompetition } from '@/utils/competitionVenue';
 import TimeInput from '@/components/TimeInput';
 import { teamMemberIds, activePlayers } from '@/utils/gamePlayerList';
+import { sanitizeNumericDraft } from '@/hooks/useNumericDraft';
 
 interface NewGameSetupModalProps {
   isOpen: boolean;
@@ -723,10 +724,16 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
   // order; everyone else - which prod says is everyone, 0 of 9 seasons have a
   // list - still gets a useful list built from their own fixtures.
   const competitionId = selectedSeasonId ?? selectedTournamentId;
+  // In a tournament the curated list is the chosen level's (taso), so switching
+  // the level switches the list.
   const seasonOpponents = useMemo<string[]>(() => opponentSuggestions({
-    curated: selectedSeasonId ? seasons.find((s) => s.id === selectedSeasonId)?.opponents ?? [] : [],
+    curated: competitionOpponents(
+      { seasonId: selectedSeasonId, tournamentId: selectedTournamentId, seriesId: selectedTournamentSeriesId },
+      seasons,
+      tournaments,
+    ),
     played: competitionId ? playedOpponentsByCompetition?.[competitionId] ?? [] : [],
-  }), [selectedSeasonId, seasons, competitionId, playedOpponentsByCompetition]);
+  }), [selectedSeasonId, selectedTournamentId, selectedTournamentSeriesId, seasons, tournaments, competitionId, playedOpponentsByCompetition]);
 
   // The competition's own teams lead, because those were curated for exactly
   // this fixture; everything else the coach has ever typed follows, so the
@@ -2054,7 +2061,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                   value={localPeriodDurationString}
                   onChange={(e) => {
                     const value = e.target.value;
-                    const numericValue = value.replace(/[^0-9]/g, '');
+                    const numericValue = sanitizeNumericDraft(value);
                     // Allow reasonable period durations (1-999 minutes)
                     if (numericValue === '' || (parseInt(numericValue, 10) >= 1 && parseInt(numericValue, 10) <= 999)) {
                       setLocalPeriodDurationString(numericValue);

@@ -44,6 +44,8 @@ import {
   type DrillEquipment,
   type PointsHeading,
 } from './types';
+import NumericInput from '@/components/NumericInput';
+import { sanitizeNumericDraft } from '@/hooks/useNumericDraft';
 
 /**
  * Create or edit one own drill (full screen, over the library): name,
@@ -371,13 +373,13 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
                 >
                   <HiMinus className="h-5 w-5" aria-hidden="true" />
                 </button>
-                <input
-                  type="number"
-                  inputMode="numeric"
+                <NumericInput
                   min={0}
                   max={TRAINING_LIMITS.MINUTES_MAX}
                   value={draft.durationMinutes}
-                  onChange={(e) => set('durationMinutes', Math.max(0, Number(e.target.value) || 0))}
+                  onValueChange={(minutes) => {
+                    if (minutes !== undefined) set('durationMinutes', minutes);
+                  }}
                   aria-labelledby="drill-minutes-label"
                   className="h-10 w-11 bg-transparent text-center text-[17px] font-semibold tabular-nums text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
                   data-testid="drill-minutes"
@@ -400,12 +402,12 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
             </span>
             <div role="group" aria-labelledby="drill-players-label" className="flex items-center gap-2">
               <input
-                type="number"
+                type="text"
                 inputMode="numeric"
-                min={1}
-                max={TRAINING_LIMITS.PLAYERS_MAX}
+                pattern="[0-9]*"
                 value={draft.playersMin}
-                onChange={(e) => set('playersMin', e.target.value)}
+                // A text draft (empty = no limit), checked on save; digits only, no leading zeros.
+                onChange={(e) => set('playersMin', sanitizeNumericDraft(e.target.value))}
                 placeholder={t('training.drills.playersMin', 'min')}
                 aria-label={t('training.drills.playersMinLabel', 'Fewest players')}
                 className={`${inputBaseStyle} min-w-0 flex-1 text-center tabular-nums`}
@@ -415,12 +417,12 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
                 –
               </span>
               <input
-                type="number"
+                type="text"
                 inputMode="numeric"
-                min={1}
-                max={TRAINING_LIMITS.PLAYERS_MAX}
+                pattern="[0-9]*"
                 value={draft.playersMax}
-                onChange={(e) => set('playersMax', e.target.value)}
+                // A text draft (empty = no limit), checked on save; digits only, no leading zeros.
+                onChange={(e) => set('playersMax', sanitizeNumericDraft(e.target.value))}
                 placeholder={t('training.drills.playersMax', 'max')}
                 aria-label={t('training.drills.playersMaxLabel', 'Most players')}
                 className={`${inputBaseStyle} min-w-0 flex-1 text-center tabular-nums`}
@@ -580,13 +582,13 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
                 className={`${inlineFieldStyle} min-w-0 flex-1`}
                 data-testid="drill-equipment-name"
               />
-              <input
-                type="number"
-                inputMode="numeric"
+              <NumericInput
                 min={0}
                 max={999}
                 value={e.quantity}
-                onChange={(ev) => updateEquipment(i, { quantity: Math.min(999, Math.max(0, Number(ev.target.value) || 0)) })}
+                onValueChange={(quantity) => {
+                  if (quantity !== undefined) updateEquipment(i, { quantity });
+                }}
                 aria-label={t('training.drills.equipmentQuantity', 'Quantity {{n}}', { n: i + 1 })}
                 className={`${inlineFieldStyle} w-20! flex-none text-center tabular-nums`}
                 data-testid="drill-equipment-quantity"

@@ -4134,7 +4134,9 @@
     "empty": "Ei joukkueita listalla. Voit aina kirjoittaa vastustajan käsin ottelua luodessa.",
     "remove": "Poista {{name}}",
     "sectionTitle": "Sarjan joukkueet",
-    "sectionHint": "Listaa sarjan joukkueet, niin voit valita vastustajan listalta ottelua luodessa. Vapaaehtoinen."
+    "sectionHint": "Listaa sarjan joukkueet, niin voit valita vastustajan listalta ottelua luodessa. Vapaaehtoinen.",
+    "levelSectionTitle": "Joukkueet tasolla {{level}}",
+    "levelSectionHint": "Listaa tämän tason joukkueet, niin voit valita vastustajan listalta, kun luot ottelun tälle tasolle. Vapaaehtoinen."
   },
   "opponentSweep": {
     "usedIn_one": "{{count}} ottelu",
