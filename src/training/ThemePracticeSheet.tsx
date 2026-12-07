@@ -2,7 +2,8 @@
 
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiArrowPath, HiCheck } from 'react-icons/hi2';
+import { HiOutlineScale } from 'react-icons/hi2';
+import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import type { GameType } from '@/types/game';
@@ -10,29 +11,32 @@ import { DrillDiagramThumb } from './DrillDiagramBoard';
 import {
   ModalStickyPrimary,
   Z_LAYER,
+  checkboxStyle,
   chipSelectedStyle,
   chipStyle,
   groupedListStyle,
   inputBaseStyle,
   labelStyle,
-  secondaryButtonStyle,
+  sectionLabelStyle,
   subtextStyle,
 } from '@/styles/modalStyles';
 import { Stepper, minutesText } from './SessionBlocks';
 import TrainingModal from './TrainingModal';
 import {
+  COUNT_CHIPS,
+  drillMinutes,
   drillUsage,
   lastThemeDrillIds,
+  preTick,
   readTheme,
-  suggestPractice,
-  suggestionBlocks,
-  swapSuggestion,
+  shownDrills,
+  themeDrillList,
+  tickFirst,
+  tickedBlocks,
   usageNote,
-  type SuggestContext,
-  type SuggestSlot,
-  type SuggestedItem,
+  type ThemeListContext,
 } from './drillBrowse';
-import { sessionThemeOptions } from './sessionBuilder';
+import { sessionThemeOptions, splitEvenly } from './sessionBuilder';
 import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, type ActivityBlock, type Drill, type TrainingSession } from './types';
 
 /** Theme chips shown (the most used first; the text field takes any other). */
@@ -40,16 +44,28 @@ const THEME_CHIPS_MAX = 10;
 
 const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10 flex-shrink-0 whitespace-nowrap`;
 const sameText = (a?: string, b?: string) => !!a && !!b && a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+/** "Käytetty kerran" reads as the second half of "15 min · käytetty kerran". */
+const lowerFirst = (s: string) => s.charAt(0).toLocaleLowerCase() + s.slice(1);
+
+/** What the coach has ticked, for one theme (a new theme starts again from the pre-tick). */
+interface Picks {
+  themeKey: string;
+  ticked: string[];
+  /** Minutes set by a count chip or "Jaa aika tasan" (per practice: the library keeps its own). */
+  minutes: Record<string, number>;
+}
 
 /**
- * "Uusi harjoitus teemasta" (plan section 13 #15): choose a theme and the
- * app suggests a whole practice from the coach's library and the starter
- * drills - a warm-up, 2-3 harjoitteet that suit the theme and a final game -
- * with the minutes summing to the practice's length. Each suggestion is
- * swapped with one tap ("Vaihda") for another that suits the same place and
- * theme. What the library learned shows on each row (used last time with
- * this theme / used n times / never used). "Käytä" hands the harjoitteet
- * (library copies) to the session editor, where everything stays editable.
+ * "Teemaan sopivat harjoitteet" (plan section 13 #15, reworked by #28 / #29):
+ * choose a theme and every drill of the coach's library and the starter drills
+ * that suits it is listed - own and most used first - as a tick list. No roles
+ * and no fixed order (a coach may start with a game). Some are ticked to fill
+ * the practice's length; any row toggles. "Harjoitteita: 3 4 5 6" ticks that
+ * many and splits the length evenly; "Jaa aika tasan" splits it over the
+ * ticked ones (with Undo). With fewer than three matches the rest of the
+ * library follows under "Muut harjoitteet". "Lisää harjoitukseen" hands the
+ * ticked drills (library copies, in list order) to the session editor, where
+ * the coach orders them freely.
  */
 export default function ThemePracticeSheet({
   sessions,
@@ -57,9 +73,9 @@ export default function ThemePracticeSheet({
   starterDrills,
   initialTheme,
   initialMinutes,
-  players,
   sessionId,
   gameType = 'soccer',
+  title,
   onApply,
   onClose,
 }: {
@@ -68,15 +84,16 @@ export default function ThemePracticeSheet({
   starterDrills: readonly Drill[];
   initialTheme?: string;
   initialMinutes: number;
-  /** The expected player count: drills for that many come first. */
-  players?: number;
   /** The practice being planned (left out of what the library learned). */
   sessionId?: string;
   gameType?: GameType;
+  /** The sheet's title (default "Uusi harjoitus teemasta"). */
+  title?: string;
   onApply: (result: { theme: string; minutes: number; blocks: ActivityBlock[] }) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const { showToast } = useToast();
   const [theme, setTheme] = useState(initialTheme ?? '');
   const [minutes, setMinutes] = useState(initialMinutes > 0 ? initialMinutes : 75);
   useEscapeToClose(true, onClose);
@@ -87,56 +104,110 @@ export default function ThemePracticeSheet({
     () => sessionThemeOptions(others, DRILL_FOCUS_TAGS.map((tag) => t(`training.focus.${tag}`, tag))).slice(0, THEME_CHIPS_MAX),
     [others, t],
   );
-  const ctx = useMemo<SuggestContext>(
+  const ctx = useMemo<ThemeListContext>(
     () => ({
       drills: [...drills, ...starterDrills],
       theme: readTheme(theme),
       usage: drillUsage(others),
       lastTheme: lastThemeDrillIds(others, theme),
-      ...(players && players > 0 ? { players } : {}),
     }),
-    [drills, starterDrills, theme, others, players],
+    [drills, starterDrills, theme, others],
   );
-  const suggested = useMemo(() => (theme.trim() ? suggestPractice(ctx, minutes) : []), [ctx, minutes, theme]);
-  // Swaps hold for the theme and length they were made for; a new theme or length suggests afresh.
-  const key = `${theme.trim().toLocaleLowerCase()}|${minutes}`;
-  const [swapped, setSwapped] = useState<{ key: string; items: SuggestedItem[] } | null>(null);
-  const items = swapped?.key === key ? swapped.items : suggested;
-  const total = items.reduce((sum, x) => sum + x.minutes, 0);
+  const list = useMemo(() => themeDrillList(ctx), [ctx]);
+  const shown = useMemo(() => shownDrills(list), [list]);
 
-  const swap = (index: number) => setSwapped({ key, items: swapSuggestion(items, index, ctx) });
+  // Until the coach touches the list, the pre-tick follows the theme and the length.
+  const themeKey = theme.trim().toLocaleLowerCase();
+  const [touched, setTouched] = useState<Picks | null>(null);
+  const picks: Picks = useMemo(
+    () => (touched?.themeKey === themeKey ? touched : { themeKey, ticked: preTick(shown, minutes, ctx.theme), minutes: {} }),
+    [touched, themeKey, shown, minutes, ctx.theme],
+  );
+  const ticked = useMemo(() => new Set(picks.ticked), [picks.ticked]);
+  const minutesOf = (d: Drill) => picks.minutes[d.id] ?? drillMinutes(d);
+  const tickedList = shown.filter((d) => ticked.has(d.id));
+  const total = tickedList.reduce((sum, d) => sum + minutesOf(d), 0);
 
-  const slotName = (slot: SuggestSlot): string =>
-    slot === 'warmup'
-      ? t('training.suggest.slot.warmup', 'Warm-up')
-      : slot === 'final'
-        ? t('training.suggest.slot.final', 'Final game')
-        : t('training.suggest.slot.main', 'Theme drill');
+  const toggle = (id: string) =>
+    setTouched({ ...picks, ticked: ticked.has(id) ? picks.ticked.filter((x) => x !== id) : [...picks.ticked, id] });
 
-  const note = (x: SuggestedItem): string | null => {
-    const n = usageNote(x.drill, ctx.usage, ctx.lastTheme);
+  /** `ids` (in list order) get the length split evenly. */
+  const split = (ids: readonly string[], current: readonly number[]) => {
+    const shares = splitEvenly(minutes, ids.length, current);
+    return Object.fromEntries(ids.map((id, i) => [id, shares[i]]));
+  };
+
+  const chooseCount = (n: number) => {
+    const ids = tickFirst(shown, n, ctx.theme);
+    setTouched({ themeKey, ticked: ids, minutes: { ...picks.minutes, ...split(ids, []) } });
+  };
+
+  const splitTicked = () => {
+    const before = picks;
+    setTouched({ ...picks, minutes: { ...picks.minutes, ...split(tickedList.map((d) => d.id), tickedList.map(minutesOf)) } });
+    showToast(t('training.session.splitDone', 'Time split evenly.'), 'info', {
+      action: { label: t('training.session.undoRemove', 'Undo'), onClick: () => setTouched(before) },
+    });
+  };
+
+  const note = (d: Drill): string | null => {
+    const n = usageNote(d, ctx.usage, ctx.lastTheme);
     if (n?.kind === 'lastWithTheme') return t('training.picker.lastWithTheme', 'Used last time with this theme');
     if (n?.kind === 'used') return t('training.picker.usedTimes', 'Used {{count}} times', { count: n.count });
     if (n?.kind === 'new') return t('training.picker.neverUsed', 'Not used yet');
     return null;
   };
 
+  /** A row: the whole row toggles (a native checkbox inside its label, at least 56 px tall). */
+  const row = (d: Drill) => {
+    const n = note(d);
+    return (
+      <li key={d.id} className="relative before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden">
+        <label className="flex min-h-14 cursor-pointer items-center gap-3 py-2.5 pl-4 pr-3" data-testid="theme-practice-item" data-drill-id={d.id}>
+          <input type="checkbox" className={checkboxStyle} checked={ticked.has(d.id)} onChange={() => toggle(d.id)} data-testid="theme-practice-tick" />
+          {d.diagram && (
+            <span className="w-14 flex-shrink-0 overflow-hidden rounded-[8px]" aria-hidden="true">
+              <DrillDiagramThumb diagram={d.diagram} gameType={gameType} fallbackWidth={56} />
+            </span>
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="line-clamp-2 break-words text-[16px] font-semibold leading-snug text-ink" data-testid="theme-practice-name">
+              {d.name}
+            </span>
+            <span className="block text-[13px] leading-snug text-ink-3" data-testid="theme-practice-meta">
+              <span className="whitespace-nowrap tabular-nums">{minutesText(t, minutesOf(d))}</span>
+              {n ? ` · ${lowerFirst(n)}` : ''}
+            </span>
+          </span>
+        </label>
+      </li>
+    );
+  };
+
   return (
     <TrainingModal
-      title={t('training.suggest.title', 'New session from a theme')}
+      title={title ?? t('training.suggest.title', 'New session from a theme')}
       onClose={onClose}
       closeLabel={t('common.close', 'Close')}
       closeTestId="theme-practice-close"
       zClass={Z_LAYER.modalNested}
       testId="theme-practice"
       footer={
-        <ModalStickyPrimary
-          disabled={items.length === 0}
-          onClick={() => onApply({ theme: theme.trim(), minutes, blocks: suggestionBlocks(items) })}
-          dataTestId="theme-practice-apply"
-        >
-          {t('training.suggest.apply', 'Use these')}
-        </ModalStickyPrimary>
+        <div className="border-t border-hairline">
+          <p className="px-4 pt-3 text-center text-[14px] font-semibold text-ink-2 tabular-nums" aria-live="polite" data-testid="theme-practice-total">
+            {t('training.suggest.tickedCount', '{{count}} drills', { count: tickedList.length })}
+            {' · '}
+            {t('training.session.totalOfPlanned', '{{total}} / {{planned}} min', { total, planned: minutes })}
+          </p>
+          <ModalStickyPrimary
+            className="border-t-0! pt-2!"
+            disabled={tickedList.length === 0}
+            onClick={() => onApply({ theme: theme.trim(), minutes, blocks: tickedBlocks(shown, ticked, minutesOf) })}
+            dataTestId="theme-practice-apply"
+          >
+            {t('training.suggest.apply', 'Add to the session')}
+          </ModalStickyPrimary>
+        </div>
       }
     >
       {/* Theme */}
@@ -173,77 +244,80 @@ export default function ThemePracticeSheet({
 
       {/* Length */}
       <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <span className={labelStyle}>{t('training.session.planned', 'Session length')}</span>
-          <p className="text-[14px] leading-snug text-ink-2">
-            {t('training.session.drillsTotal', 'Drills in total')}{' '}
-            <span className="font-semibold tabular-nums text-ink" data-testid="theme-practice-total">
-              {t('training.session.totalOfPlanned', '{{total}} / {{planned}} min', { total, planned: minutes })}
-            </span>
-          </p>
-        </div>
+        <span className={`${labelStyle} mb-0! min-w-0 flex-1`}>{t('training.session.planned', 'Session length')}</span>
         <Stepper value={minutes} onChange={(n) => setMinutes(Math.max(15, n))} min={15} label={t('training.session.planned', 'Session length')} testId="theme-practice-minutes" />
       </div>
 
-      {/* Suggestions */}
+      {/* #29: how many (ticks that many, the length split evenly) and an even split of the ticked ones;
+          the split goes under the count chips when the row is too narrow for both (nothing scrolls out of sight). */}
+      {shown.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="theme-practice-count-row">
+          <div role="group" aria-labelledby="theme-practice-count-label" className="flex flex-shrink-0 items-center gap-1.5">
+            <span id="theme-practice-count-label" className="mr-1 flex-shrink-0 text-[14px] font-medium text-ink-2">
+              {t('training.suggest.count', 'Drills')}
+            </span>
+            {COUNT_CHIPS.map((n) => {
+              const on = tickedList.length === n;
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  className={`${chip(on)} min-h-11! min-w-11 justify-center tabular-nums`}
+                  aria-pressed={on}
+                  disabled={n > shown.length}
+                  onClick={() => chooseCount(n)}
+                  data-testid={`theme-practice-count-${n}`}
+                >
+                  {n}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            className={`${chip(false)} min-h-11!`}
+            disabled={tickedList.length === 0}
+            onClick={splitTicked}
+            data-testid="theme-practice-split"
+          >
+            <HiOutlineScale className="h-4 w-4" aria-hidden="true" />
+            {t('training.session.splitEven', 'Split the time evenly')}
+          </button>
+        </div>
+      )}
+
+      {/* The tick list */}
       {!theme.trim() ? (
         <p className={`${subtextStyle} px-1 py-4 text-center`} data-testid="theme-practice-hint">
-          {t('training.suggest.pickTheme', 'Choose a theme: the app suggests a warm-up, drills for the theme and a final game from your library.')}
+          {t('training.suggest.pickTheme', 'Choose a theme to see the drills of your library that suit it.')}
         </p>
-      ) : items.length === 0 ? (
+      ) : shown.length === 0 ? (
         <p className={`${subtextStyle} px-1 py-4 text-center`} data-testid="theme-practice-empty">
           {t('training.suggest.none', 'Your library has no drills to suggest yet.')}
         </p>
       ) : (
-        <ol className={groupedListStyle} aria-label={t('training.suggest.listLabel', 'Suggested drills')}>
-          {items.map((x, i) => {
-            const n = note(x);
-            return (
-              <li
-                key={`${x.slot}-${i}`}
-                className="relative flex items-start gap-3 py-3 pl-4 pr-2 before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden"
-                data-testid="theme-practice-item"
-                data-slot={x.slot}
-              >
-                {x.drill.diagram && (
-                  <div className="w-[72px] flex-shrink-0 overflow-hidden rounded-[10px]">
-                    <DrillDiagramThumb diagram={x.drill.diagram} gameType={gameType} fallbackWidth={72} />
-                  </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-medium text-ink-3">
-                    {slotName(x.slot)} · {minutesText(t, x.minutes)}
-                  </p>
-                  <p className="break-words font-display text-[17px] font-extrabold leading-[1.15] text-ink" data-testid="theme-practice-name">
-                    {x.drill.name}
-                  </p>
-                  {(x.themeMatch || n) && (
-                    <p className="text-[12px] font-semibold text-ink-3">
-                      {x.themeMatch && (
-                        <span className="text-ink-2">
-                          <HiCheck className="mr-0.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />
-                          {t('training.suggest.suitsTheme', 'Suits the theme')}
-                        </span>
-                      )}
-                      {x.themeMatch && n ? ' · ' : ''}
-                      {n}
-                    </p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => swap(i)}
-                  aria-label={t('training.suggest.swapOf', 'Swap: {{name}}', { name: x.drill.name })}
-                  className={`${secondaryButtonStyle} min-h-11! flex-shrink-0 px-3! text-sm!`}
-                  data-testid="theme-practice-swap"
-                >
-                  <HiArrowPath className="h-4 w-4" aria-hidden="true" />
-                  {t('training.suggest.swap', 'Swap')}
-                </button>
-              </li>
-            );
-          })}
-        </ol>
+        <>
+          <section aria-labelledby="theme-practice-matching-title" className="flex flex-col gap-2" data-testid="theme-practice-matching">
+            <h3 id="theme-practice-matching-title" className={`${sectionLabelStyle} px-1`}>
+              {t('training.suggest.matching', 'Drills that suit the theme')}
+            </h3>
+            {list.matching.length > 0 ? (
+              <ul className={groupedListStyle}>{list.matching.map(row)}</ul>
+            ) : (
+              <p className={`${subtextStyle} px-1`} data-testid="theme-practice-no-matches">
+                {t('training.suggest.noMatches', 'None of your drills suits this theme yet.')}
+              </p>
+            )}
+          </section>
+          {list.others.length > 0 && (
+            <section aria-labelledby="theme-practice-others-title" className="flex flex-col gap-2" data-testid="theme-practice-others">
+              <h3 id="theme-practice-others-title" className={`${sectionLabelStyle} px-1`}>
+                {t('training.suggest.others', 'Other drills')}
+              </h3>
+              <ul className={groupedListStyle}>{list.others.map(row)}</ul>
+            </section>
+          )}
+        </>
       )}
     </TrainingModal>
   );

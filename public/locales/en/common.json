@@ -4803,7 +4803,9 @@
       "emptySave": "Save anyway",
       "emptyTitle": "Save without drills?",
       "removed": "Removed: {{name}}",
-      "undoRemove": "Undo"
+      "undoRemove": "Undo",
+      "splitEven": "Split the time evenly",
+      "splitDone": "Time split evenly."
     },
     "sessions": {
       "emptyBody": "Plan a session: the drills in order, from your library or new ones, and parts in groups.",
@@ -4983,19 +4985,16 @@
     },
     "suggest": {
       "title": "New session from a theme",
-      "fromTheme": "Suggest drills from the theme",
-      "slot": {
-        "warmup": "Warm-up",
-        "main": "Theme drill",
-        "final": "Final game"
-      },
-      "suitsTheme": "Suits the theme",
-      "swap": "Swap",
-      "swapOf": "Swap: {{name}}",
-      "pickTheme": "Choose a theme: the app suggests a warm-up, drills for the theme and a final game from your library.",
+      "fromTheme": "Pick drills for the theme",
+      "pickTheme": "Choose a theme to see the drills of your library that suit it.",
       "none": "Your library has no drills to suggest yet.",
-      "listLabel": "Suggested drills",
-      "apply": "Use these"
+      "matching": "Drills that suit the theme",
+      "noMatches": "None of your drills suits this theme yet.",
+      "others": "Other drills",
+      "count": "Drills",
+      "tickedCount_one": "{{count}} drill",
+      "tickedCount_other": "{{count}} drills",
+      "apply": "Add to the session"
     },
     "share": {
       "open": "Share",

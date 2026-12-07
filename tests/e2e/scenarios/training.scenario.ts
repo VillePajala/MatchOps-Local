@@ -677,19 +677,16 @@ test('T14 library + sharing at 360 px: the picker by category and theme, a pract
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('practice-card')).toBeHidden();
 
-  // --- #15 "Uusi harjoitus teemasta": a full set summing to the length, one swapped, saved.
+  // --- #15 / #28 "Uusi harjoitus teemasta": the theme's tick list (no roles), 4 ticked with the length split, saved.
   await page.getByTestId('training-new-from-theme').click();
   const sheet = page.getByTestId('theme-practice');
   await sheet.getByTestId('theme-practice-chip').filter({ hasText: /^Syöttäminen$/ }).click();
-  const items = sheet.getByTestId('theme-practice-item');
-  await expect(items).toHaveCount(5);
-  await expect(items.first()).toHaveAttribute('data-slot', 'warmup');
-  await expect(items.last()).toHaveAttribute('data-slot', 'final');
-  await expect(sheet.getByTestId('theme-practice-total')).toHaveText('75 / 75 min');
+  await expect(sheet.getByTestId('theme-practice-matching')).toBeVisible();
+  await expect(sheet.locator('[data-slot]')).toHaveCount(0);
+  await expect(sheet.getByTestId('theme-practice-swap')).toHaveCount(0);
+  await sheet.getByTestId('theme-practice-count-4').click();
+  await expect(sheet.getByTestId('theme-practice-total')).toHaveText('4 harjoitetta · 75 / 75 min');
   await shot4(page, 'theme-suggest');
-  const before = await items.nth(1).getByTestId('theme-practice-name').innerText();
-  await items.nth(1).getByTestId('theme-practice-swap').click();
-  await expect(items.nth(1).getByTestId('theme-practice-name')).not.toHaveText(before);
   await sheet.getByTestId('theme-practice-apply').click();
   await expect(page.getByTestId('session-editor')).toBeVisible();
   await expect(page.getByTestId('session-total-minutes')).toHaveText('75 / 75 min');
@@ -699,7 +696,7 @@ test('T14 library + sharing at 360 px: the picker by category and theme, a pract
     (await sql<{ n: number; total: number }>(
       `select jsonb_array_length(blocks) as n, (select sum((b->>'minutes')::int) from jsonb_array_elements(blocks) b) as total
          from public.training_sessions where user_id = ${q(a.id)} and id not in ('past', 'share')`))[0] ?? null,
-  { timeout: 90_000 }).toEqual({ n: 5, total: 75 });
+  { timeout: 90_000 }).toEqual({ n: 4, total: 75 });
 });
 
 /** Screenshots of iteration 2 (#18 - #21) go to SHOTS_DIR when it is set. */
@@ -1139,4 +1136,111 @@ test('T17 calendar + practice slots: month / week, a day with a game and a pract
   await expect(p2.getByTestId('session-date')).toHaveValue(day(0));
   await expect(p2.getByTestId('session-time')).toHaveValue('23:00');
   await expect(p2.getByTestId('session-editor')).toContainText('Rondo 4v1');
+});
+
+/** Screenshots of iteration 5 (#28 / #29) go to SHOTS_DIR when it is set. */
+const shotR5 = async (page: Device['page'], name: string) => {
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/treenit-r5-${name}.png` });
+};
+
+/**
+ * Iteration 5 (plan section 13.11): the theme's tick list with its sticky
+ * footer, the count chips, the ticked drills added in list order, the
+ * harjoitteet heading "x / 80 min" and "Jaa aika tasan" in the practice (with
+ * Undo), the list at 320 px.
+ */
+test('T18 iteration 5 at 360 / 320 px: the theme tick list, count chips, the heading total, "Jaa aika tasan" with Undo', async ({ browser }) => {
+  const a = await actor('t18-a', TRAINING);
+  await seedOwnData(a, {
+    teamId: 'tm', teamName: 'P2015', players: ROSTER,
+    sessions: [{ id: 'past', date: day(-7), time: '17:00', theme: 'Syöttäminen', teamless: true,
+      blocks: [{ id: 'x1', type: 'activity', phase: 'main', minutes: 15, drillId: null, title: 'Vanha harjoite' }] }],
+  });
+  const phone = await open(browser, a, 'phone');
+  const page = phone.page;
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  await openTraining(page);
+
+  // A new practice with a theme: "Valitse teemaan sopivat" opens the tick list on that theme.
+  await page.getByTestId('training-new-session').click();
+  await page.getByTestId('session-theme').fill('Syöttäminen');
+  await expect(page.getByTestId('session-suggest')).toHaveText('Valitse teemaan sopivat');
+  await page.getByTestId('session-suggest').click();
+  const sheet = page.getByTestId('theme-practice');
+  await expect(sheet.getByRole('heading', { level: 2 })).toHaveText('Valitse teemaan sopivat');
+  await sheet.getByTestId('theme-practice-minutes').fill('80');
+  const rows = sheet.getByTestId('theme-practice-item');
+  expect(await rows.count()).toBeGreaterThanOrEqual(5);
+  // No roles on the rows (the theme chips above may still offer "Lämmittely" as a theme).
+  await expect(rows.getByText(/^(Lämmittely|Loppupeli|Teeman harjoite)$|Sopii teemaan/)).toHaveCount(0);
+  await expect(sheet.getByTestId('theme-practice-split')).toBeInViewport();
+  await expect(sheet.getByTestId('theme-practice-total')).toContainText(/^\d+ harjoite(tta)? · \d+ \/ 80 min$/);
+  // The minutes never wrap and every row is a full-size target.
+  for (const r of (await rows.all()).slice(0, 5)) {
+    expect((await r.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const meta = r.getByTestId('theme-practice-meta');
+    expect((await meta.boundingBox())!.height).toBeLessThan(24);
+  }
+  await expect(page.getByTestId('theme-practice-apply')).toBeInViewport();
+  await shotR5(page, 'tick-list');
+
+  // "Harjoitteita: 5": the first five, 80 split evenly (15, 15, 15, 15, 20).
+  await sheet.getByTestId('theme-practice-count-5').click();
+  await expect(sheet.getByTestId('theme-practice-total')).toHaveText('5 harjoitetta · 80 / 80 min');
+  await shotR5(page, 'count-chips');
+  // Untick the first: 4 left, 65 / 80; added in list order.
+  const tickedNames = async () => {
+    const out: string[] = [];
+    for (const r of await rows.all()) if (await r.getByTestId('theme-practice-tick').isChecked()) out.push(await r.getByTestId('theme-practice-name').innerText());
+    return out;
+  };
+  await rows.filter({ has: page.locator('input:checked') }).first().click();
+  await expect(sheet.getByTestId('theme-practice-total')).toHaveText('4 harjoitetta · 65 / 80 min');
+  const names = await tickedNames();
+  await sheet.getByTestId('theme-practice-apply').click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByTestId('block-name')).toHaveText(names);
+
+  // The heading: 65 / 80 in the warning tone.
+  const heading = page.getByTestId('session-blocks-total');
+  await expect(heading).toHaveText('65 / 80 min');
+  await expect(heading).toHaveAttribute('data-balanced', 'false');
+  await page.locator('#session-blocks-title').scrollIntoViewIfNeeded();
+  await shotR5(page, 'heading-total');
+
+  // "Jaa aika tasan": 80 over 4 = 20 each; Undo puts the minutes back; again, then saved.
+  await page.getByTestId('session-split').click();
+  await expect(heading).toHaveText('80 / 80 min');
+  await expect(heading).toHaveAttribute('data-balanced', 'true');
+  await page.locator('#session-blocks-title').scrollIntoViewIfNeeded();
+  await shotR5(page, 'split');
+  await page.getByRole('button', { name: 'Kumoa' }).click();
+  await expect(heading).toHaveText('65 / 80 min');
+  await page.getByTestId('session-split').click();
+  await expect(heading).toHaveText('80 / 80 min');
+  await page.getByTestId('session-save').click();
+  await expect(page.getByTestId('session-editor')).toBeHidden();
+  await expect.poll(async () =>
+    (await sql<{ minutes: number[]; planned: number }>(
+      `select (select array_agg((b->>'minutes')::int order by o) from jsonb_array_elements(blocks) with ordinality as x(b, o)) as minutes,
+              duration_minutes as planned
+         from public.training_sessions where user_id = ${q(a.id)} and id <> 'past'`))[0] ?? null,
+  { timeout: 90_000 }).toEqual({ minutes: [20, 20, 20, 20], planned: 80 });
+
+  // 320 px: the list from Home, nothing wider than the screen, the footer whole.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.getByTestId('training-new-from-theme').click();
+  const narrow = page.getByTestId('theme-practice');
+  await narrow.getByTestId('theme-practice-chip').filter({ hasText: /^Syöttäminen$/ }).click();
+  await expect(narrow.getByTestId('theme-practice-matching')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  // The note may take a second line at 320 px; the minutes never break.
+  for (const r of (await narrow.getByTestId('theme-practice-item').all()).slice(0, 4)) {
+    expect((await r.getByTestId('theme-practice-meta').locator('span').first().boundingBox())!.height).toBeLessThan(24);
+  }
+  await expect(page.getByTestId('theme-practice-apply')).toBeInViewport();
+  await expect(narrow.getByTestId('theme-practice-count-6')).toBeInViewport();
+  await expect(narrow.getByTestId('theme-practice-split')).toBeInViewport();
+  await shotR5(page, 'list-320');
 });

@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import SessionEditor from '../SessionEditor';
 import TrainingHomePanel from '../TrainingHomePanel';
@@ -931,10 +931,77 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
 
 /**
  * #19 / #20 (owner 2026-12-06): Ryhmissä hidden (TRAINING_GROUPS_ENABLED off).
- * The add row is "Suggest drills from the theme" (first, primary) and "Add a
+ * The add row is "Pick drills for the theme" (first, primary) and "Add a
  * drill"; nothing that only serves groups shows. A session that already has a
  * groups part still shows it, its harjoitteet stay editable, and it can be removed.
  */
+/**
+ * Iteration 5 (#28 / #29, owner 2026-12-07): the theme's tick list adds the
+ * ticked drills after any already in the practice, in its list order; the
+ * harjoitteet heading shows their total against the length; "Jaa aika tasan"
+ * splits the length over this practice's harjoitteet, with Undo.
+ */
+describe('SessionEditor: the theme list, the heading total and the even split', () => {
+  const act3 = (minutes: number[]) =>
+    minutes.map((m, i) => ({ id: `a${i}`, type: 'activity' as const, phase: 'main' as const, minutes: m, drillId: null, title: `Harjoite ${i + 1}` }));
+  const heading = () => screen.getByTestId('session-blocks-total');
+
+  /** @critical #29c: "70 / 80 min" beside the heading, amber while it differs, neutral when equal. */
+  it('shows the total against the length beside the heading; split evenly; Undo puts the minutes back', async () => {
+    const { onSave } = renderEditor(blank({ durationMinutes: 80, blocks: act3([10, 15, 45]) }), false);
+    expect(heading()).toHaveTextContent('70 / 80 min');
+    expect(heading()).toHaveAttribute('data-balanced', 'false');
+    expect(heading().className).toContain('text-action');
+
+    fireEvent.click(screen.getByTestId('session-split'));
+    // 80 over 3 in fives: 25 each, the leftover 5 to the longest before the split.
+    expect(heading()).toHaveTextContent('80 / 80 min');
+    expect(heading()).toHaveAttribute('data-balanced', 'true');
+    expect(heading().className).toContain('text-ink-3');
+    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('80 / 80 min');
+    expect(mockShowToast).toHaveBeenCalledWith('Time split evenly.', 'info', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }));
+    const { action } = mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2];
+    act(() => action.onClick());
+    expect(heading()).toHaveTextContent('70 / 80 min');
+    fireEvent.click(screen.getByTestId('session-split'));
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    const saved = onSave.mock.calls[0][0] as TrainingSession;
+    expect(saved.blocks.map((b) => b.minutes)).toEqual([25, 25, 30]);
+    // Only the practice changed: the library was not touched.
+    expect(mockSaveDrill).not.toHaveBeenCalled();
+  });
+
+  it('no split with fewer than two harjoitteet or without a length; no heading total for an empty practice', () => {
+    renderEditor(blank({ durationMinutes: 80, blocks: act3([10]) }), false);
+    expect(screen.queryByTestId('session-split')).not.toBeInTheDocument();
+    expect(heading()).toHaveTextContent('10 / 80 min');
+    cleanup();
+    renderEditor(blank());
+    expect(screen.queryByTestId('session-blocks-total')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('session-split')).not.toBeInTheDocument();
+  });
+
+  /** @critical #28: the ticked drills are added in the list's order; no roles reach the practice. */
+  it('"Pick drills for the theme" adds the ticked drills in list order', () => {
+    renderEditor(blank({ durationMinutes: 60 }));
+    fireEvent.click(screen.getByTestId('session-suggest'));
+    const sheet = screen.getByTestId('theme-practice');
+    expect(within(sheet).getByRole('heading', { level: 2 })).toHaveTextContent('Pick drills for the theme');
+    fireEvent.click(within(sheet).getAllByTestId('theme-practice-chip').find((b) => b.textContent === 'passing') as HTMLElement);
+    const ticked = within(sheet)
+      .getAllByTestId('theme-practice-item')
+      .filter((r) => (within(r).getByTestId('theme-practice-tick') as HTMLInputElement).checked)
+      .map((r) => within(r).getByTestId('theme-practice-name').textContent);
+    expect(ticked.length).toBeGreaterThan(1);
+    fireEvent.click(within(sheet).getByTestId('theme-practice-apply'));
+    expect(screen.queryByTestId('theme-practice')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('block-name').map((n) => n.textContent)).toEqual(ticked);
+  });
+});
+
 describe('SessionEditor: Ryhmissä hidden', () => {
   beforeEach(() => {
     mockGroups.on = false;
@@ -944,7 +1011,7 @@ describe('SessionEditor: Ryhmissä hidden', () => {
   });
 
   /** @critical */
-  it('offers only "Suggest drills from the theme" (first) and "Add a drill"; no groups, warm-up or expected count', () => {
+  it('offers only "Pick drills for the theme" (first) and "Add a drill"; no groups, warm-up or expected count', () => {
     renderEditor(blank());
     expect(screen.getByTestId('session-no-blocks')).toHaveTextContent('Start from the theme or add drills one at a time.');
     const suggest = screen.getByTestId('session-suggest');

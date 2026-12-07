@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import DrillPicker from '../DrillPicker';
 import ThemePracticeSheet from '../ThemePracticeSheet';
@@ -15,6 +15,8 @@ jest.mock('react-i18next', () => ({
     },
   }),
 }));
+const mockShowToast = jest.fn();
+jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
 
 const own: Drill[] = [
   drill({ id: 'pass', name: 'Passing square', category: 'technical', focusTags: ['passing'], playersMin: 4, playersMax: 12 }),
@@ -89,43 +91,108 @@ describe('DrillPicker (#14)', () => {
   });
 });
 
-describe('ThemePracticeSheet (#15)', () => {
-  /** @critical Choose a theme -> a full set summing to the length; swap one; use them. */
-  it('suggests a warm-up, theme drills and a final game that fill the length; swap and apply', () => {
-    const lib = [
-      ...own,
-      drill({ id: 'pass2', name: 'Pass and move', category: 'rondo', focusTags: ['passing'] }),
-      drill({ id: 'pass3', name: 'Wall passes', category: 'technical', focusTags: ['passing'] }),
-    ];
+describe('ThemePracticeSheet: the theme tick list (#28 / #29)', () => {
+  const lib = [
+    ...own,
+    drill({ id: 'pass2', name: 'Pass and move', category: 'rondo', focusTags: ['passing'] }),
+    drill({ id: 'pass3', name: 'Wall passes', category: 'technical', focusTags: ['passing'] }),
+  ];
+  const rows = () => screen.getAllByTestId('theme-practice-item');
+  const rowOf = (id: string) => rows().find((r) => r.getAttribute('data-drill-id') === id) as HTMLElement;
+  const ticks = () => rows().map((r) => (within(r).getByTestId('theme-practice-tick') as HTMLInputElement).checked);
+  const total = () => screen.getByTestId('theme-practice-total').textContent;
+  beforeEach(() => mockShowToast.mockClear());
+
+  /** @critical Every match as a tick list (own first), pre-ticked to the length; no roles and no "Swap". */
+  it('lists the matching drills without roles, pre-ticked; any row toggles; the footer counts', () => {
     const onApply = jest.fn();
     render(<ThemePracticeSheet sessions={history} drills={lib} starterDrills={starters} initialMinutes={75} onApply={onApply} onClose={jest.fn()} />);
     expect(screen.getByTestId('theme-practice-hint')).toBeInTheDocument();
     expect(screen.getByTestId('theme-practice-apply')).toBeDisabled();
 
     fireEvent.click(screen.getAllByTestId('theme-practice-chip').find((b) => b.textContent === 'Passing') as HTMLElement);
-    const items = screen.getAllByTestId('theme-practice-item');
-    expect(items.map((x) => x.getAttribute('data-slot'))).toEqual(['warmup', 'main', 'main', 'main', 'final']);
-    expect(screen.getByTestId('theme-practice-total')).toHaveTextContent('75 / 75 min');
+    expect(within(screen.getByTestId('theme-practice-matching')).getByRole('heading')).toHaveTextContent('Drills that suit the theme');
+    // Own A-Z, then the starter used last time with this theme.
+    expect(rows().map((r) => r.getAttribute('data-drill-id'))).toEqual(['pass2', 'pass', 'pass3', 'starter_pass']);
+    expect(screen.queryByTestId('theme-practice-others')).not.toBeInTheDocument();
+    // No roles anywhere: no slot, no warm-up / final-game label, no "Suits the theme", no swap.
+    for (const r of rows()) expect(r).not.toHaveAttribute('data-slot');
+    expect(screen.getByTestId('theme-practice').textContent).not.toMatch(/Warm-up|Final game|Theme drill|Suits the theme|Swap/);
+    expect(screen.queryByTestId('theme-practice-swap')).not.toBeInTheDocument();
+    // The meta: minutes, then what the library learned (lower case after the dot); the name clamps to two lines.
+    expect(within(rowOf('starter_pass')).getByTestId('theme-practice-meta')).toHaveTextContent('12 min · used last time with this theme');
+    expect(within(rowOf('pass')).getByTestId('theme-practice-meta')).toHaveTextContent('12 min · not used yet');
+    expect(within(rowOf('pass')).getByTestId('theme-practice-name').className).toContain('line-clamp-2');
+    // 4 x 12 min fit in 75: all ticked.
+    expect(ticks()).toEqual([true, true, true, true]);
+    expect(total()).toBe('4 drills · 48 / 75 min');
 
-    const before = screen.getAllByTestId('theme-practice-name')[1].textContent;
-    fireEvent.click(screen.getAllByTestId('theme-practice-swap')[1]);
-    const after = screen.getAllByTestId('theme-practice-name')[1].textContent;
-    expect(after).not.toBe(before);
-    expect(screen.getByTestId('theme-practice-total')).toHaveTextContent('75 / 75 min');
+    // The whole row toggles (the checkbox sits in the row's label).
+    fireEvent.click(within(rowOf('pass')).getByTestId('theme-practice-name'));
+    expect(ticks()).toEqual([true, false, true, true]);
+    expect(total()).toBe('3 drills · 36 / 75 min');
+    fireEvent.click(within(rowOf('pass')).getByTestId('theme-practice-tick'));
+    expect(total()).toBe('4 drills · 48 / 75 min');
 
+    // Untick two, tick one back: added in the list order, not the tick order.
+    fireEvent.click(within(rowOf('pass2')).getByTestId('theme-practice-tick'));
+    fireEvent.click(within(rowOf('pass3')).getByTestId('theme-practice-tick'));
+    fireEvent.click(within(rowOf('pass2')).getByTestId('theme-practice-tick'));
+    expect(total()).toBe('3 drills · 36 / 75 min');
     fireEvent.click(screen.getByTestId('theme-practice-apply'));
     const { theme, minutes, blocks } = onApply.mock.calls[0][0];
     expect(theme).toBe('Passing');
     expect(minutes).toBe(75);
-    expect(blocks).toHaveLength(5);
-    expect(blocks.reduce((s: number, b: { minutes: number }) => s + b.minutes, 0)).toBe(75);
-    expect(blocks.map((b: { title: string }) => b.title)).toContain(after);
+    expect(blocks.map((b: { drillId: string }) => b.drillId)).toEqual(['pass2', 'pass', 'starter_pass']);
+    expect(blocks.map((b: { minutes: number }) => b.minutes)).toEqual([12, 12, 12]);
   });
 
-  it('a longer or shorter practice re-suggests and still sums', () => {
-    render(<ThemePracticeSheet sessions={[]} drills={own} starterDrills={starters} initialTheme="Passing" initialMinutes={60} onApply={jest.fn()} onClose={jest.fn()} />);
-    expect(screen.getByTestId('theme-practice-total')).toHaveTextContent('60 / 60 min');
+  /** @critical #29: the count chips tick that many and split the length; "Jaa aika tasan" splits the ticked ones, with Undo. */
+  it('count chips and the even split (with Undo)', () => {
+    const onApply = jest.fn();
+    render(<ThemePracticeSheet sessions={history} drills={lib} starterDrills={starters} initialTheme="Passing" initialMinutes={75} onApply={onApply} onClose={jest.fn()} />);
+    expect(screen.getByTestId('theme-practice-count-5')).toBeDisabled(); // only 4 drills listed
+    fireEvent.click(screen.getByTestId('theme-practice-count-3'));
+    expect(ticks()).toEqual([true, true, true, false]);
+    expect(screen.getByTestId('theme-practice-count-3')).toHaveAttribute('aria-pressed', 'true');
+    expect(total()).toBe('3 drills · 75 / 75 min');
+    expect(within(rowOf('pass2')).getByTestId('theme-practice-meta')).toHaveTextContent(/^25 min/);
+
+    // A fourth ticked at its own 12 min, then split evenly: 75 over 4 in fives, the leftover to the longest.
+    fireEvent.click(within(rowOf('starter_pass')).getByTestId('theme-practice-tick'));
+    expect(total()).toBe('4 drills · 87 / 75 min');
+    fireEvent.click(screen.getByTestId('theme-practice-split'));
+    expect(total()).toBe('4 drills · 75 / 75 min');
+    expect(rows().map((r) => within(r).getByTestId('theme-practice-meta').textContent?.split(' ')[0])).toEqual(['20', '20', '20', '15']);
+    // Undo in the toast puts the minutes back.
+    const [, , options] = mockShowToast.mock.calls[0];
+    act(() => options.action.onClick());
+    expect(total()).toBe('4 drills · 87 / 75 min');
+    fireEvent.click(screen.getByTestId('theme-practice-split'));
+    fireEvent.click(screen.getByTestId('theme-practice-apply'));
+    expect(onApply.mock.calls[0][0].blocks.map((b: { minutes: number }) => b.minutes)).toEqual([20, 20, 20, 15]);
+  });
+
+  it('a longer practice pre-ticks again until the coach touches the list', () => {
+    render(<ThemePracticeSheet sessions={[]} drills={lib} starterDrills={starters} initialTheme="Passing" initialMinutes={30} onApply={jest.fn()} onClose={jest.fn()} />);
+    expect(total()).toBe('2 drills · 24 / 30 min');
     fireEvent.click(screen.getByTestId('theme-practice-minutes-more'));
-    expect(screen.getByTestId('theme-practice-total')).toHaveTextContent('65 / 65 min');
+    fireEvent.click(screen.getByTestId('theme-practice-minutes-more'));
+    expect(total()).toBe('3 drills · 36 / 40 min');
+    fireEvent.click(within(rowOf('pass')).getByTestId('theme-practice-tick'));
+    fireEvent.click(screen.getByTestId('theme-practice-minutes-more'));
+    expect(total()).toMatch(/^2 drills · 24 \/ 45 min$/);
+  });
+
+  it('with fewer than three matches the rest of the library follows under "Other drills"', () => {
+    render(<ThemePracticeSheet sessions={history} drills={own} starterDrills={starters} initialTheme="Shooting" initialMinutes={60} onApply={jest.fn()} onClose={jest.fn()} />);
+    expect(within(screen.getByTestId('theme-practice-matching')).getAllByTestId('theme-practice-item').map((r) => r.getAttribute('data-drill-id'))).toEqual(['shoot']);
+    const others = screen.getByTestId('theme-practice-others');
+    expect(within(others).getByRole('heading')).toHaveTextContent('Other drills');
+    expect(within(others).getAllByTestId('theme-practice-item')).toHaveLength(5);
+
+    fireEvent.change(screen.getByTestId('theme-practice-input'), { target: { value: 'Zzz' } });
+    expect(screen.getByTestId('theme-practice-no-matches')).toBeInTheDocument();
+    expect(within(screen.getByTestId('theme-practice-others')).getAllByTestId('theme-practice-item')).toHaveLength(6);
   });
 });

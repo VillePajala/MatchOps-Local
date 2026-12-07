@@ -339,7 +339,6 @@ export default function TrainingHomePanel({
             locale={locale}
             sessions={sessions}
             initialMinutes={fromTheme.durationMinutes ?? 75}
-            players={fromTheme.expectedCount}
             onApply={({ theme, minutes, blocks }) => {
               // The suggestion opens in the session editor, where everything stays editable.
               setEditing({ session: { ...fromTheme, theme, durationMinutes: minutes, blocks }, isNew: true });

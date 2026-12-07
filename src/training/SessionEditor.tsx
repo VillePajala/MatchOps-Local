@@ -2,7 +2,7 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiOutlineLightBulb, HiOutlineTrash, HiOutlineUserGroup, HiPlus } from 'react-icons/hi2';
+import { HiOutlineLightBulb, HiOutlineScale, HiOutlineTrash, HiOutlineUserGroup, HiPlus } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
@@ -48,6 +48,7 @@ import {
   sessionPlaceOptions,
   sessionThemeOptions,
   setPartDrillCopy,
+  splitBlocksEvenly,
   updatePartDrill,
   type PracticeItem,
   type PracticeSaveChoice,
@@ -343,6 +344,30 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
     });
   };
 
+  /**
+   * "Jaa aika tasan" (#29b): the practice's length over its harjoitteet in
+   * whole 5-minute steps (`splitBlocksEvenly`); only this practice changes,
+   * and Undo in the toast puts the minutes back.
+   */
+  const canSplit = (planned ?? 0) > 0 && draft.blocks.filter((b) => b.type === 'activity').length >= 2;
+  const splitTime = () => {
+    const before = new Map(draft.blocks.map((b) => [b.id, b]));
+    setBlocks((bs) => splitBlocksEvenly(bs, planned ?? 0));
+    showToast(t('training.session.splitDone', 'Time split evenly.'), 'info', {
+      action: {
+        label: t('training.session.undoRemove', 'Undo'),
+        // Only the minutes go back: a harjoite added or removed since stays as it is.
+        onClick: () =>
+          setBlocks((bs) =>
+            bs.map((b) => {
+              const old = before.get(b.id);
+              return old && b.type === 'activity' && old.type === 'activity' ? { ...b, minutes: old.minutes } : b;
+            }),
+          ),
+      },
+    });
+  };
+
   /** A practice with no drills asks first (E7): it used to be saved silently as "0 drills". */
   const requestSave = () => {
     if (draft.blocks.length === 0) setConfirm('empty');
@@ -613,9 +638,21 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
 
         {/* Harjoitteet (#7): in order, single ones and "Ryhmissä" parts - one grouped list (X4) */}
         <section aria-labelledby="session-blocks-title" className="flex flex-col gap-2">
-          <h3 id="session-blocks-title" className={`${sectionLabelStyle} px-1`}>
-            {t('training.session.blocks', 'Drills')}
-          </h3>
+          {/* #29c: the drills' total against the length beside the heading - amber while they differ. */}
+          <div className="flex items-baseline justify-between gap-3 px-1">
+            <h3 id="session-blocks-title" className={sectionLabelStyle}>
+              {t('training.session.blocks', 'Drills')}
+            </h3>
+            {planned !== undefined && draft.blocks.length > 0 && (
+              <span
+                className={`font-ui text-[13px] font-semibold tabular-nums whitespace-nowrap ${total === planned ? 'text-ink-3' : 'text-action'}`}
+                data-testid="session-blocks-total"
+                data-balanced={total === planned}
+              >
+                {t('training.session.totalOfPlanned', '{{total}} / {{planned}} min', { total, planned })}
+              </span>
+            )}
+          </div>
           {/* #19: the whole set from the theme comes first; the empty state is one line. */}
           {draft.blocks.length === 0 && (
             <>
@@ -625,7 +662,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
               {/* Not amber: the one amber action on this screen is Save (X3). */}
               <button type="button" onClick={() => setSuggesting(true)} className={`${secondaryButtonStyle} min-h-12 w-full`} data-testid="session-suggest">
                 <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
-                {t('training.suggest.fromTheme', 'Suggest drills from the theme')}
+                {t('training.suggest.fromTheme', 'Pick drills for the theme')}
               </button>
             </>
           )}
@@ -653,6 +690,15 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
                 />
               ))}
             </ol>
+          )}
+          {/* #29b: the length split evenly over the harjoitteet of this practice (Undo in the toast). */}
+          {canSplit && (
+            <div className="flex justify-end">
+              <button type="button" onClick={splitTime} className={`${secondaryButtonStyle} min-h-11! px-4! text-sm!`} data-testid="session-split">
+                <HiOutlineScale className="h-4 w-4" aria-hidden="true" />
+                {t('training.session.splitEven', 'Split the time evenly')}
+              </button>
+            </div>
           )}
           {/* #18 / #20: one at a time (the first opens on the warm-up shelf); "Ryhmissä" only when switched on. */}
           <div className={`grid gap-2 ${TRAINING_GROUPS_ENABLED ? 'grid-cols-2' : 'grid-cols-1'}`} role="group" aria-label={t('training.session.addBlock', 'Add a drill')}>
@@ -728,11 +774,12 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
           starterDrills={starterDrills}
           initialTheme={draft.theme}
           initialMinutes={planned ?? 75}
-          players={draft.expectedCount}
           sessionId={draft.id}
           gameType={gameType}
+          title={t('training.suggest.fromTheme', 'Pick drills for the theme')}
           onApply={({ theme, minutes, blocks }) => {
-            setDraft((d) => ({ ...d, theme, durationMinutes: minutes, blocks }));
+            // #28: the ticked ones are added after any already there; the coach orders them here.
+            setDraft((d) => ({ ...d, theme, durationMinutes: minutes, blocks: [...d.blocks, ...blocks].slice(0, TRAINING_LIMITS.BLOCKS_MAX) }));
             setSuggesting(false);
           }}
           onClose={() => setSuggesting(false)}
