@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, act, waitFor } from '@testing-library/react';
+import { render, screen, act, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import TournamentDetailsModal from './TournamentDetailsModal';
 import { QueryClient, QueryClientProvider, UseMutationResult } from '@tanstack/react-query';
@@ -369,7 +369,7 @@ describe('TournamentDetailsModal', () => {
     expect(screen.getByDisplayValue('2024-06-05')).toBeInTheDocument();
   });
 
-  it('sanitizes period values when saving', async () => {
+  it('clamps an out-of-range period count to the allowed range when saving', async () => {
     const updateMutation = mockMutation();
     const user = userEvent.setup();
 
@@ -379,20 +379,22 @@ describe('TournamentDetailsModal', () => {
       });
     });
 
-    // Set invalid period count (not 1 or 2)
+    // Type an out-of-range period count (only 1 or 2 are valid)
     const periodCountInput = screen.getByDisplayValue('2');
     await user.clear(periodCountInput);
+    // Emptied, the field stays empty - it is not turned into 0 while typing.
+    expect(periodCountInput).toHaveValue('');
     await user.type(periodCountInput, '5');
 
-    // Click save
+    // Click save (leaving the field clamps it to the allowed range, visibly)
     const saveButton = screen.getByRole('button', { name: i18n.t('common.save', 'Save') });
     await user.click(saveButton);
+    expect(periodCountInput).toHaveValue('2');
 
-    // Period count should be sanitized to undefined (invalid value)
     expect(updateMutation.mutate).toHaveBeenCalled();
     const [[firstArg]] = (updateMutation.mutate as jest.Mock).mock.calls;
     expect(firstArg).toMatchObject({
-      periodCount: undefined,
+      periodCount: 2,
     });
   });
 
@@ -887,6 +889,72 @@ describe('TournamentDetailsModal', () => {
       await waitFor(() => expect(updateMutation.mutate).toHaveBeenCalled());
       expect(screen.queryByRole('dialog', { name: i18n.t('competitionVenue.updateGamesTitle') })).not.toBeInTheDocument();
       expect(mockSaveGame).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * Owner request 2026-12-07: each level (taso) has its own team list, edited
+   * here and offered when a game is created for that level. Loading and
+   * saving it are the whole feature: a list that does not load is lost on the
+   * next save.
+   * @critical
+   */
+  describe('teams per level', () => {
+    const withLevels: Tournament = {
+      ...mockTournament,
+      level: undefined,
+      series: [
+        { id: 'se_kilpa', level: 'Kilpa', opponents: ['HJK'] },
+        { id: 'se_harraste', level: 'Harraste' },
+      ],
+    };
+
+    it("shows each level's own list", async () => {
+      await act(async () => {
+        renderWithProviders({ tournament: withLevels });
+      });
+      const kilpa = screen.getByTestId('series-opponents-se_kilpa');
+      expect(within(kilpa).getByTestId('opponent-list')).toHaveTextContent('HJK');
+      const harraste = screen.getByTestId('series-opponents-se_harraste');
+      expect(within(harraste).queryByTestId('opponent-list')).not.toBeInTheDocument();
+      expect(within(harraste).getByTestId('opponent-empty')).toBeInTheDocument();
+    });
+
+    it("saves a team added to one level onto that level only", async () => {
+      const updateMutation = mockMutation();
+      await act(async () => {
+        renderWithProviders({
+          tournament: withLevels,
+          updateTournamentMutation: updateMutation as unknown as UseMutationResult<Tournament | null, Error, Tournament, unknown>,
+        });
+      });
+      const harraste = screen.getByTestId('series-opponents-se_harraste');
+      await act(async () => {
+        await userEvent.type(within(harraste).getByTestId('opponent-input'), 'Ilves');
+      });
+      await act(async () => {
+        await userEvent.click(within(harraste).getByTestId('opponent-add'));
+      });
+      await act(async () => {
+        await userEvent.click(screen.getByRole('button', { name: i18n.t('common.save', 'Save') }));
+      });
+
+      expect(updateMutation.mutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          series: [
+            { id: 'se_kilpa', level: 'Kilpa', opponents: ['HJK'] },
+            { id: 'se_harraste', level: 'Harraste', opponents: ['Ilves'] },
+          ],
+        }),
+        expect.anything(),
+      );
+    });
+
+    it('shows no team list for a tournament without levels', async () => {
+      await act(async () => {
+        renderWithProviders({ tournament: { ...mockTournament, level: undefined, series: undefined } });
+      });
+      expect(screen.queryByTestId('opponent-input')).not.toBeInTheDocument();
     });
   });
 });

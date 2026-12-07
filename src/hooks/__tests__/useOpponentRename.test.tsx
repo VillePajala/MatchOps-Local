@@ -35,6 +35,22 @@ jest.mock('@/utils/seasons', () => ({
   getSeasons: jest.fn(async () => []),
   updateSeason: jest.fn(),
 }));
+// A tournament whose Kilpa level lists the team under another spelling.
+const tournaments = [
+  {
+    id: 't1',
+    name: 'Cup',
+    series: [
+      { id: 'kilpa', level: 'Kilpa', opponents: ['ips', 'KuPS'] },
+      { id: 'harraste', level: 'Harraste' },
+    ],
+  },
+];
+const updateTournament = jest.fn(async (t: unknown) => t);
+jest.mock('@/utils/tournaments', () => ({
+  getTournaments: jest.fn(async () => tournaments),
+  updateTournament: (...a: unknown[]) => updateTournament(...(a as [unknown])),
+}));
 
 const liveGame = {
   onFlushLiveGame: jest.fn(async () => { calls.push('flush'); }),
@@ -95,6 +111,22 @@ describe('useOpponentRename', () => {
     } finally {
       liveGame.onFlushLiveGame.mockImplementation(original);
     }
+  });
+
+  /** A level's (taso) list takes the new spelling too, or the sweep keeps listing it. */
+  it("renames the name in a tournament level's list, leaving other levels alone", async () => {
+    mockLiveGame = null;
+    await rename();
+    expect(updateTournament).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 't1',
+        series: [
+          { id: 'kilpa', level: 'Kilpa', opponents: ['IPS Punainen', 'KuPS'] },
+          { id: 'harraste', level: 'Harraste' },
+        ],
+      }),
+      'u1',
+    );
   });
 
   it('works from Home, with no match open', async () => {

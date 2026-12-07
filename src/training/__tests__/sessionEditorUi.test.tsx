@@ -421,7 +421,7 @@ describe('SessionEditor: parts in groups (Ryhmissä)', () => {
     fireEvent.click(screen.getByTestId('station-count-more'));
     expect(screen.getAllByTestId('station')).toHaveLength(4);
     fireEvent.click(screen.getByTestId('rotation-minutes-less'));
-    expect(screen.getByTestId('rotation-minutes')).toHaveValue(7);
+    expect(screen.getByTestId('rotation-minutes')).toHaveValue('7');
     expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('28 / 60 min');
 
     // Piste 1 from the library, piste 2 as free text, coaches at piste 1.

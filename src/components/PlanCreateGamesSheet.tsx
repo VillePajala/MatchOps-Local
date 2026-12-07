@@ -34,7 +34,7 @@ import VenueInput from '@/components/VenueInput';
 import { isEmptyVenue, sameVenue, venueFromCompetition, venueOfGame, type GameVenue } from '@/utils/competitionVenue';
 import TimeInput from '@/components/TimeInput';
 import SuggestionChips from '@/components/SuggestionChips';
-import { opponentSuggestions } from '@/utils/opponentNames';
+import { competitionOpponents, opponentSuggestions } from '@/utils/opponentNames';
 import type { KnownVenue } from '@/utils/venueBook';
 import {
   Z_LAYER,
@@ -184,17 +184,26 @@ const PlanCreateGamesSheet: React.FC<PlanCreateGamesSheetProps> = ({
 
   /**
    * The opponent chips - the new-game form's list: the chosen competition's
-   * own teams first (a league's curated list, then the teams it has played),
+   * own teams first (a league's or the chosen level's curated list, then the
+   * teams it has played),
    * then every name the coach has used.
    */
   const opponentOptions = useMemo(() => {
     const id = competition.kind === 'none' ? '' : competition.id;
     return opponentSuggestions({
-      curated: competition.kind === 'season' ? seasons.find((se) => se.id === competition.id)?.opponents ?? [] : [],
+      curated: competitionOpponents(
+        competition.kind === 'season'
+          ? { seasonId: competition.id }
+          : competition.kind === 'tournament'
+            ? { tournamentId: competition.id, seriesId: competition.seriesId }
+            : {},
+        seasons,
+        tournaments,
+      ),
       played: id ? playedOpponentsByCompetition?.[id] ?? [] : [],
       known: knownOpponents,
     });
-  }, [competition, seasons, playedOpponentsByCompetition, knownOpponents]);
+  }, [competition, seasons, tournaments, playedOpponentsByCompetition, knownOpponents]);
 
   const labelOf = (planGameId: string) => plan.games.find((g) => g.id === planGameId)?.label ?? '';
 

@@ -435,6 +435,22 @@ const normalizeOpponentList = (value: unknown): string[] => {
   }, []);
 };
 
+/**
+ * A tournament's levels with each level's `opponents` list cleaned the way a
+ * league's is (normalizeOpponentList). Every other key of a level passes
+ * through untouched - the series jsonb is the app's own shape, and stripping
+ * it to {id, level} would silently drop the lists. A level with no list stays
+ * without one, so an untouched tournament round-trips byte-for-byte.
+ */
+const normalizeSeriesOpponents = (series: unknown): TournamentSeries[] | undefined => {
+  if (!Array.isArray(series)) return undefined;
+  return (series as TournamentSeries[]).map((level) =>
+    level && typeof level === 'object' && 'opponents' in level
+      ? { ...level, opponents: normalizeOpponentList(level.opponents) }
+      : level,
+  );
+};
+
 const normalizeTeamPlacements = (value?: Record<string, TeamPlacementInfo>): Json | null => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   return value as unknown as Json;
@@ -2601,7 +2617,7 @@ export class SupabaseDataStore implements DataStore {
       badge: updatedTournament.badge ?? null,
       awarded_player_id: updatedTournament.awardedPlayerId ?? null,
       team_placements: normalizeTeamPlacements(updatedTournament.teamPlacements),
-      series: (updatedTournament.series as unknown as Json) ?? null,
+      series: (normalizeSeriesOpponents(updatedTournament.series) as unknown as Json) ?? null,
       archived: updatedTournament.archived ?? false,
       // Hand-built payload (not transformTournamentToDb): a new column goes here too.
       report_text: updatedTournament.reportText ? updatedTournament.reportText : null,
@@ -2668,7 +2684,7 @@ export class SupabaseDataStore implements DataStore {
       gender: normalizeGender(row.gender) ?? undefined,
       ageGroup: row.age_group ?? undefined,
       level: row.level ?? undefined,
-      series: Array.isArray(row.series) ? (row.series as unknown as TournamentSeries[]) : undefined,
+      series: normalizeSeriesOpponents(row.series),
       archived: row.archived ?? false,
       notes: row.notes ?? undefined,
       color: row.color ?? undefined,
@@ -2708,7 +2724,7 @@ export class SupabaseDataStore implements DataStore {
       badge: tournament.badge ?? null,
       awarded_player_id: tournament.awardedPlayerId ?? null,
       team_placements: normalizeTeamPlacements(tournament.teamPlacements),
-      series: (tournament.series as unknown as Json) ?? null,
+      series: (normalizeSeriesOpponents(tournament.series) as unknown as Json) ?? null,
       archived: tournament.archived ?? false,
       // Migration 068: blank -> NULL (Rule 1 pattern).
       report_text: tournament.reportText ? tournament.reportText : null,

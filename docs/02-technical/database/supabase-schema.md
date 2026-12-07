@@ -384,7 +384,8 @@ CREATE TABLE tournaments (
   team_placements jsonb DEFAULT '{}'::jsonb,  -- { [teamId]: { placement: 1, award?: "Champion", note?: "..." } }
 
   -- Tournament series (multiple competition levels)
-  series jsonb DEFAULT '[]'::jsonb,  -- [{ id: "series_...", level: "Elite" }, ...]
+  series jsonb DEFAULT '[]'::jsonb,  -- [{ id: "series_...", level: "Elite", opponents?: ["IPS", ...] }, ...]
+                                     -- opponents: the level's team list (like seasons.opponents), no migration
 
   report_text text,  -- Coach's tournament report (Turnauksen raportti), NULL = none (migration 068)
 

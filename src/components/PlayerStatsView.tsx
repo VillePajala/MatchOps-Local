@@ -344,7 +344,10 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
 
   // The same opponent pool the game form draws from, built from what this
   // view already holds; the added-game boxes then adopt the same spellings.
-  const opponentPool = useMemo(() => knownOpponentPool(seasons, Object.values(savedGames)), [seasons, savedGames]);
+  const opponentPool = useMemo(
+    () => knownOpponentPool(seasons, Object.values(savedGames), tournaments),
+    [seasons, savedGames, tournaments],
+  );
 
   /** Ids that actually reach the totals, so the list can say which do. */
   const countedAdjustmentIds = useMemo(

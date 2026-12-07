@@ -23,8 +23,9 @@ interface OpponentListEditorProps {
 /**
  * The teams a competition is played against.
  *
- * Shared by leagues and (slice 2) tournament series, which is why it takes a
- * plain value/onChange rather than reaching for a season.
+ * Shared by leagues and tournament levels (each taso has its own list),
+ * which is why it takes a plain value/onChange rather than reaching for a
+ * season.
  *
  * These are STRING LABELS, not entities - no ids, no team data. The reasoning
  * is in utils/opponentNames.ts, and it is load-bearing: "IPS Punainen" is one

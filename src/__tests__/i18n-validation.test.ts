@@ -827,7 +827,7 @@ describe('Translation File Validation', () => {
       // #30 competition venue: +competitionVenue.updateGamesTitle / updateGamesMessage_one / _other /
       // gamesUpdateFailed; -tournamentDetailsModal.locationLabel / locationPlaceholder and
       // -seasonDetailsModal.locationLabel / locationPlaceholder (VenueInput labels its own fields). 4702.
-      expect(enKeys.length).toBe(4702);
+      expect(enKeys.length).toBe(4704);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1090,7 +1090,7 @@ describe('Translation File Validation', () => {
       // Treenit iteration 5 (+8 -7, see EN above). 4701.
       // + training.suggest.inPractice. 4702.
       // #30 competition venue (+4 -4, see EN above). 4702.
-      expect(fiKeys.length).toBe(4702);
+      expect(fiKeys.length).toBe(4704);
     });
   });
 });

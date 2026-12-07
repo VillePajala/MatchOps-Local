@@ -93,11 +93,54 @@ export function addOpponentToList(list: readonly string[], name: string): string
 export function knownOpponentPool(
   seasons: ReadonlyArray<{ opponents?: readonly string[] | null }>,
   games: ReadonlyArray<{ opponentName?: string | null } | null | undefined>,
+  tournaments: ReadonlyArray<TournamentWithSeriesOpponents> = [],
 ): string[] {
   return [
-    ...preferredSpellings(seasons.flatMap((s) => s.opponents ?? [])),
+    ...preferredSpellings(curatedOpponentNames(seasons, tournaments)),
     ...preferredSpellings(games.map((g) => g?.opponentName ?? '')),
   ].reduce<string[]>((kept, name) => addOpponentToList(kept, name), []);
+}
+
+/** The shape the helpers below read from a tournament: its levels' lists. */
+export type TournamentWithSeriesOpponents = {
+  series?: ReadonlyArray<{ id: string; opponents?: readonly string[] | null }> | null;
+};
+
+/**
+ * Every curated name, as occurrences: the leagues' lists, then each
+ * tournament level's list. Every reader of "the names a coach listed on
+ * purpose" goes through here, so a level's list counts wherever a league's
+ * does - suggestions, spelling adoption, the variant sweep.
+ */
+export function curatedOpponentNames(
+  seasons: ReadonlyArray<{ opponents?: readonly string[] | null }> | null | undefined,
+  tournaments: ReadonlyArray<TournamentWithSeriesOpponents> | null | undefined,
+): string[] {
+  return [
+    ...(seasons ?? []).flatMap((s) => s.opponents ?? []),
+    ...(tournaments ?? []).flatMap((tt) => (tt.series ?? []).flatMap((se) => se.opponents ?? [])),
+  ];
+}
+
+/**
+ * The curated list for the competition a game is being created in: the
+ * league's list, or the chosen level's list in a tournament. A tournament
+ * without a level chosen (or without levels at all) has none - the owner kept
+ * tournament lists per level (2026-12-07).
+ */
+export function competitionOpponents(
+  pick: { seasonId?: string | null; tournamentId?: string | null; seriesId?: string | null },
+  seasons: ReadonlyArray<{ id: string; opponents?: readonly string[] | null }>,
+  tournaments: ReadonlyArray<{ id: string } & TournamentWithSeriesOpponents>,
+): string[] {
+  if (pick.seasonId) {
+    return [...(seasons.find((s) => s.id === pick.seasonId)?.opponents ?? [])];
+  }
+  if (pick.tournamentId && pick.seriesId) {
+    const tournament = tournaments.find((tt) => tt.id === pick.tournamentId);
+    return [...(tournament?.series?.find((se) => se.id === pick.seriesId)?.opponents ?? [])];
+  }
+  return [];
 }
 
 /**
@@ -132,7 +175,7 @@ export function playedOpponentsByCompetition(
  * new-game form and in "Luo kaikki pelit".
  */
 export function opponentSuggestions(input: {
-  /** The chosen league's curated `opponents` (none for a tournament). */
+  /** The chosen competition's curated list (competitionOpponents). */
   curated?: readonly string[];
   /** The teams the chosen competition has already played. */
   played?: readonly string[];

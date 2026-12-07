@@ -777,6 +777,30 @@ describe('<GameSettingsModal />', () => {
       expect(within(chips).getByText('KuPS')).toBeInTheDocument();
     });
 
+    /** Owner request 2026-12-07: a tournament game offers its level's (taso) own teams first. */
+    it("offers the game's tournament level teams before the pool", async () => {
+      renderModal({
+        ...defaultProps,
+        opponentName: '',
+        opponentPool: ['KuPS'],
+        tournaments: [
+          {
+            id: 'cup',
+            name: 'Cup',
+            series: [
+              { id: 'se_kilpa', level: 'Kilpa', opponents: ['HJK', 'PK-35'] },
+              { id: 'se_harraste', level: 'Harraste', opponents: ['Ilves'] },
+            ],
+          },
+        ],
+        seasonId: '',
+        tournamentId: 'cup',
+        tournamentSeriesId: 'se_kilpa',
+      });
+      const chips = await screen.findByTestId('opponent-options');
+      expect(within(chips).getAllByRole('button').map((b) => b.textContent)).toEqual(['HJK', 'PK-35', 'KuPS']);
+    });
+
     it('scrolls to the requested section anchor on open; none without the prop', async () => {
       const scrollSpy = jest.fn();
       window.HTMLElement.prototype.scrollIntoView = scrollSpy;

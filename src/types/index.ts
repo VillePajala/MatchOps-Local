@@ -194,6 +194,14 @@ export interface Season {
 export interface TournamentSeries {
   id: string;      // UUID format: series_timestamp_random
   level: string;   // One of LEVELS from gameOptions.ts
+  /**
+   * The teams in this level (taso) of the tournament - the same curated list
+   * a league has (`Season.opponents`), one per level because each level has
+   * its own teams. Offered when creating a game for this level; free text is
+   * always allowed. Labels, not entities (see `utils/opponentNames.ts`).
+   * Lives inside the `tournaments.series` jsonb, so it needs no migration.
+   */
+  opponents?: string[];
 }
 
 export interface Tournament {

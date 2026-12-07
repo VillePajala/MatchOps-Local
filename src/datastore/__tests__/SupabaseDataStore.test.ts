@@ -2565,6 +2565,98 @@ describe('SupabaseDataStore', () => {
     });
 
     /**
+     * @critical - each tournament level (taso) carries its own opponent list
+     * INSIDE the series jsonb (no migration). Nothing on the way to or from
+     * the database may strip a level down to {id, level}: that would drop the
+     * lists on every save, which looks exactly like a save that works.
+     */
+    describe('tournament level opponents (series jsonb)', () => {
+      const mockSettings = () => {
+        (mockSupabaseClient.from as jest.Mock).mockImplementation((table: string) => {
+          if (table === 'user_settings') {
+            return {
+              select: jest.fn().mockReturnThis(),
+              single: jest.fn().mockResolvedValue({ data: null, error: null }),
+            };
+          }
+          return mockQueryBuilder;
+        });
+      };
+      const baseRow = {
+        archived: false,
+        club_season: '26/27',
+        created_at: '2026-01-01T00:00:00.000Z',
+        updated_at: '2026-01-01T00:00:00.000Z',
+        user_id: 'user_123',
+      };
+      const series = [
+        { id: 'series_kilpa', level: 'Kilpa', opponents: ['IPS Punainen', 'KuPS'] },
+        { id: 'series_harraste', level: 'Harraste' },
+      ];
+
+      it('reads each level\'s list back, and leaves a level without one alone', async () => {
+        mockQueryBuilder.eq = jest.fn().mockReturnThis();
+        mockQueryBuilder.order = jest.fn().mockResolvedValue({
+          data: [{ ...baseRow, id: 'tournament_1', name: 'Cup', series }],
+          error: null,
+        });
+        mockSettings();
+
+        const [tournament] = await dataStore.getTournaments();
+
+        expect(tournament.series).toEqual(series);
+      });
+
+      it('cleans a stored list as it reads (non-strings, two spellings of one team)', async () => {
+        mockQueryBuilder.eq = jest.fn().mockReturnThis();
+        mockQueryBuilder.order = jest.fn().mockResolvedValue({
+          data: [{
+            ...baseRow,
+            id: 'tournament_1',
+            name: 'Cup',
+            series: [{ id: 'series_kilpa', level: 'Kilpa', opponents: ['IPS', 'Ips', 42, 'IPS/Sininen'] }],
+          }],
+          error: null,
+        });
+        mockSettings();
+
+        const [tournament] = await dataStore.getTournaments();
+
+        expect(tournament.series?.[0].opponents).toEqual(['IPS', 'IPS/Sininen']);
+      });
+
+      it('writes the lists on UPDATE (hand-built payload)', async () => {
+        const existingRow = { ...baseRow, id: 'tournament_123', name: 'Cup', series: null };
+        mockQueryBuilder.single = jest.fn().mockResolvedValue({ data: existingRow, error: null });
+        mockQueryBuilder.eq = jest.fn().mockReturnThis();
+        mockQueryBuilder.order = jest.fn().mockResolvedValue({ data: [existingRow], error: null });
+        const updateSpy = jest.fn().mockReturnValue({
+          eq: jest.fn().mockReturnValue({
+            eq: jest.fn().mockResolvedValue({ data: null, error: null }),
+          }),
+        });
+        mockQueryBuilder.update = updateSpy;
+        mockSettings();
+
+        const saved = await dataStore.updateTournament({ id: 'tournament_123', name: 'Cup', series } as Tournament);
+
+        expect(updateSpy).toHaveBeenCalledWith(expect.objectContaining({ series }));
+        expect(saved?.series).toEqual(series);
+      });
+
+      it('writes the lists on upsert (sync push, cloud migration, backup restore)', async () => {
+        mockSettings();
+
+        await dataStore.upsertTournament({ id: 'tournament_9', name: 'Cup', series });
+
+        expect(mockQueryBuilder.upsert).toHaveBeenLastCalledWith(
+          expect.objectContaining({ series }),
+          expect.anything(),
+        );
+      });
+    });
+
+    /**
      * The competition venue (#30, migration 082): address + pin round-trip
      * (undefined <-> NULL), on every write path - insert/upsert AND the
      * hand-built UPDATE payload (migration 043's defect class).

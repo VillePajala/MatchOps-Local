@@ -162,8 +162,8 @@ export function ModalManager({ state, data, handlers, ratingStyle = 'words', ass
   const knownVenues = useKnownVenues(data.savedGames);
   // Opponent suggestions for Match details, built as New Game builds them (review 7.L9).
   const opponentPool = React.useMemo(
-    () => knownOpponentPool(data.seasons, Object.values(data.savedGames ?? {})),
-    [data.seasons, data.savedGames],
+    () => knownOpponentPool(data.seasons, Object.values(data.savedGames ?? {}), data.tournaments),
+    [data.seasons, data.savedGames, data.tournaments],
   );
   const { t } = useTranslation();
   const assessmentsEnabled = useAssessmentsEnabled();

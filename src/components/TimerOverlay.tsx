@@ -16,6 +16,7 @@ import { clockContinuation } from '@/utils/clockContinuation';
 import { liveScoreNumeralClass } from '@/utils/gameResult';
 import { formatAppDecimal } from '@/utils/localeFormat';
 import { extraTimePeriodCount, isExtraTimePeriod, isLastPeriod, periodEndSeconds, type MatchStructure } from '@/utils/matchStructure';
+import NumericInput from '@/components/NumericInput';
 
 
 interface TimerOverlayProps {
@@ -743,13 +744,13 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
                   {n} ×
                 </button>
               ))}
-              <input
-                type="number"
-                inputMode="numeric"
+              <NumericInput
+                allowEmpty
                 min={1}
                 max={60}
-                value={Number.isFinite(extraMinutesChoice) ? extraMinutesChoice : ''}
-                onChange={(e) => setExtraMinutesChoice(Number.parseInt(e.target.value, 10))}
+                value={extraMinutesChoice}
+                // Emptied = no length yet (NaN), which keeps Start disabled.
+                onValueChange={(minutes) => setExtraMinutesChoice(minutes ?? Number.NaN)}
                 aria-label={t('timerOverlay.extraTimeMinutes', 'Minutes per period')}
                 className={`${inlineFieldStyle} w-20! text-center`}
               />

@@ -5,11 +5,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/config/queryKeys';
 import { useDataStore } from '@/hooks/useDataStore';
 import { getSeasons, updateSeason } from '@/utils/seasons';
+import { getTournaments, updateTournament } from '@/utils/tournaments';
 import { getGame, getSavedGames, saveGame } from '@/utils/savedGames';
 import { useModalContextOptional } from '@/contexts/ModalProvider';
 import logger from '@/utils/logger';
 import { planOpponentRename, renameInOpponentList } from '@/utils/opponentRename';
-import type { Season } from '@/types';
+import type { Season, Tournament } from '@/types';
 import type { SavedGamesCollection } from '@/types/game';
 
 /**
@@ -68,6 +69,13 @@ export function useOpponentRename(enabled = true): {
     queryFn: () => getSavedGames(userId),
     enabled,
   });
+  // Tournament levels carry lists too; a rename that skipped them would leave
+  // the old spelling behind, and the sweep would keep listing it.
+  const { data: tournaments } = useQuery<Tournament[]>({
+    queryKey: [...queryKeys.tournaments, userId],
+    queryFn: () => getTournaments(userId),
+    enabled,
+  });
 
   /**
    * @param key       any spelling of the name to replace - matching is by
@@ -77,7 +85,7 @@ export function useOpponentRename(enabled = true): {
    */
   const renameOpponent = useCallback(
     async (key: string, canonical: string): Promise<OpponentRenameResult | null> => {
-      const plan = planOpponentRename(key, canonical, savedGames, seasons);
+      const plan = planOpponentRename(key, canonical, savedGames, seasons, tournaments);
       if (plan.isNoop) return null;
 
       setIsRenaming(true);
@@ -117,16 +125,36 @@ export function useOpponentRename(enabled = true): {
           );
         }
 
+        for (const tournamentId of plan.tournamentIds) {
+          const tournament = (tournaments ?? []).find((tt) => tt.id === tournamentId);
+          if (!tournament) continue;
+          await updateTournament(
+            {
+              ...tournament,
+              series: (tournament.series ?? []).map((level) =>
+                level.opponents
+                  ? { ...level, opponents: renameInOpponentList(level.opponents, key, plan.canonical) }
+                  : level,
+              ),
+            },
+            userId,
+          );
+        }
+
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: queryKeys.savedGames }),
           queryClient.invalidateQueries({ queryKey: queryKeys.seasons }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.tournaments }),
         ]);
-        return { gamesChanged: plan.gameIds.length, listsChanged: plan.seasonIds.length };
+        return {
+          gamesChanged: plan.gameIds.length,
+          listsChanged: plan.seasonIds.length + plan.tournamentIds.length,
+        };
       } finally {
         setIsRenaming(false);
       }
     },
-    [savedGames, seasons, userId, queryClient, liveGame],
+    [savedGames, seasons, tournaments, userId, queryClient, liveGame],
   );
 
   return { renameOpponent, isRenaming };

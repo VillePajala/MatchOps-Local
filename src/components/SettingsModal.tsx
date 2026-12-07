@@ -51,6 +51,7 @@ import CloudSyncSection from './CloudSyncSection';
 import TransitionOverlay from './TransitionOverlay';
 import { MODAL_BACKDROP, MODAL_BACKDROP_BLOCKING, Z_LAYER } from '@/styles/modalStyles';
 import { formatAppDateTime } from '@/utils/localeFormat';
+import NumericInput from '@/components/NumericInput';
 
 /**
  * MarketingConsentToggle - Toggle for granting/withdrawing marketing consent.
@@ -782,13 +783,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <label className={labelStyle} htmlFor="arrival-buffer">
                   {t('settingsModal.arrivalBufferLabel', 'Be at the ground before kick-off (minutes)')}
                 </label>
-                <input
+                <NumericInput
                   id="arrival-buffer"
-                  type="number"
                   min={0}
                   max={240}
                   value={arrivalBuffer}
-                  onChange={(e) => handleArrivalBufferChange(Number(e.target.value))}
+                  onValueChange={(minutes) => {
+                    if (minutes !== undefined) void handleArrivalBufferChange(minutes);
+                  }}
                   className={inputStyle}
                 />
                 <p className={`${subtextStyle} mt-1.5`}>

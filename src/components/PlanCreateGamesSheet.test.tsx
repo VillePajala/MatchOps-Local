@@ -285,6 +285,37 @@ describe('PlanCreateGamesSheet', () => {
     expect((within(dialog).getByLabelText('Opponent') as HTMLInputElement).value).toBe('KuPS');
   });
 
+  /**
+   * Owner request 2026-12-07: in a tournament the chips start with the chosen
+   * level's (taso) own list, and switching the level switches it.
+   * @critical
+   */
+  it("offers the chosen level's teams first, and switching the level switches them", async () => {
+    const cup = {
+      id: 'tn1',
+      name: 'Winter Cup',
+      series: [
+        { id: 'se1', level: 'Kilpa', opponents: ['HJK'] },
+        { id: 'se2', level: 'Haaste', opponents: ['Ilves', 'KuPS'] },
+      ],
+    } as unknown as Tournament;
+    const { dialog } = renderSheet([planGame('g1', 'Game 1')], {
+      tournaments: [cup],
+      knownOpponents: ['PK-35'],
+      plan: { competition: { kind: 'tournament', id: 'tn1', seriesId: 'se2' } },
+    });
+    const chipsText = () =>
+      within(within(dialog).getByTestId('plan-create-opponent-options-g1'))
+        .getAllByRole('button')
+        .map((b) => b.textContent);
+    expect(chipsText()).toEqual(['Ilves', 'KuPS', 'PK-35']);
+
+    await act(async () => {
+      fireEvent.change(within(dialog).getByLabelText('Level'), { target: { value: 'se1' } });
+    });
+    expect(chipsText()).toEqual(['HJK', 'PK-35']);
+  });
+
   /** @critical venue: same field as the new-game form, filled down like the date */
   it('fills a picked venue (name, pin, address) into the empty venues after it, but not over a typed one', async () => {
     const { dialog, onSubmit } = renderSheet(threeGames());
