@@ -18,6 +18,11 @@ import { getClubSeasonForDate } from '@/utils/clubSeason';
 import { HiOutlineDocumentText } from 'react-icons/hi2';
 import { MODAL_BACKDROP, Z_LAYER, secondaryButtonStyle } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
+import VenueInput from '@/components/VenueInput';
+import ConfirmationModal from '@/components/ConfirmationModal';
+import { useKnownVenues } from '@/hooks/useKnownVenues';
+import { useCompetitionVenueUpdate } from '@/hooks/useCompetitionVenueUpdate';
+import { sameVenue, venueFromCompetition, type GameVenue } from '@/utils/competitionVenue';
 
 const logger = createLogger('TournamentDetailsModal');
 
@@ -84,10 +89,28 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
   }, [savedGamesForUsage, teamsForUsage]);
 
   // Form state
-  useEscapeToClose(isOpen, onClose, !reportOpen);
   const modalTitleId = useId();
   const [name, setName] = useState('');
   const [location, setLocation] = useState('');
+  // The venue's address and pin (#30): picked once here, copied to each new game.
+  const [locationAddress, setLocationAddress] = useState<string | undefined>(undefined);
+  const [locationLat, setLocationLat] = useState<number | undefined>(undefined);
+  const [locationLng, setLocationLng] = useState<number | undefined>(undefined);
+  /**
+   * "Päivitetäänkö myös N tulevan pelin paikka?" - open while the coach decides
+   * whether a changed venue carries over to the upcoming games still at the old
+   * one. Holds the tournament to save once they answer.
+   */
+  const [venuePrompt, setVenuePrompt] = useState<{
+    record: Tournament;
+    gameIds: string[];
+    oldVenue: GameVenue;
+    venue: GameVenue;
+  } | null>(null);
+  const [isCheckingGames, setIsCheckingGames] = useState(false);
+  useEscapeToClose(isOpen, onClose, !reportOpen && !venuePrompt);
+  const knownVenues = useKnownVenues(savedGamesForUsage);
+  const { findGames, applyVenue } = useCompetitionVenueUpdate();
   const [ageGroup, setAgeGroup] = useState('');
   const [level, setLevel] = useState('');
   const [series, setSeries] = useState<TournamentSeries[]>([]);
@@ -120,6 +143,10 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
         // Reset form for create mode
         setName('');
         setLocation('');
+        setLocationAddress(undefined);
+        setLocationLat(undefined);
+        setLocationLng(undefined);
+        setVenuePrompt(null);
         setAgeGroup('');
         setLevel('');
         setSeries([]);
@@ -137,6 +164,10 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
         // Load existing tournament data for edit mode
         setName(tournament.name || '');
         setLocation(tournament.location || '');
+        setLocationAddress(tournament.locationAddress);
+        setLocationLat(tournament.locationLat);
+        setLocationLng(tournament.locationLng);
+        setVenuePrompt(null);
         setAgeGroup(tournament.ageGroup || '');
         setLevel(tournament.level || '');
         // Migrate legacy level to series if needed
@@ -195,6 +226,9 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
       const newTournament: Partial<Tournament> & { name: string } = {
         name: name.trim(),
         location: location.trim() || undefined,
+        locationAddress: locationAddress?.trim() || undefined,
+        locationLat,
+        locationLng,
         ageGroup: ageGroup || undefined,
         // Clear legacy level field when series is present (series is now source of truth)
         level: series.length > 0 ? undefined : (level || undefined),
@@ -243,6 +277,9 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
         ...tournament,
         name: name.trim(),
         location: location.trim() || undefined,
+        locationAddress: locationAddress?.trim() || undefined,
+        locationLat,
+        locationLng,
         ageGroup: ageGroup || undefined,
         // Clear legacy level field when series is present (series is now source of truth)
         // This is intentional one-way migration - data is preserved in series array
@@ -259,21 +296,74 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
         gender,
       };
 
-      updateTournamentMutation.mutate(updatedTournament, {
-        onSuccess: (result) => {
-          if (result) {
-            onClose();
+      // A CHANGED venue may carry over to the upcoming games still at the old
+      // one (#30) - ask first. Past games and hand-picked venues never move.
+      const oldVenue = venueFromCompetition(tournament);
+      const nextVenue = venueFromCompetition(updatedTournament);
+      if (sameVenue(oldVenue, nextVenue)) {
+        saveUpdate(updatedTournament, null);
+        return;
+      }
+      setIsCheckingGames(true);
+      findGames('tournament', tournament.id, oldVenue)
+        .then((gameIds) => {
+          if (gameIds.length > 0) {
+            setVenuePrompt({ record: updatedTournament, gameIds, oldVenue, venue: nextVenue });
           } else {
-            setErrorMessage(
-              t('tournamentDetailsModal.errors.duplicateName', 'A tournament with this name already exists. Please choose a different name.')
-            );
+            saveUpdate(updatedTournament, null);
           }
-        },
-        onError: () => {
-          setErrorMessage(t('tournamentDetailsModal.errors.updateFailed', 'Failed to update tournament. Please try again.'));
-        }
-      });
+        })
+        .catch((error) => {
+          // Not knowing which games to offer must not block saving the
+          // tournament itself: save it and leave the games as they are.
+          logger.warn('Could not read games for the venue carry-over', { error });
+          saveUpdate(updatedTournament, null);
+        })
+        .finally(() => setIsCheckingGames(false));
     }
+  };
+
+  /**
+   * Save the edited tournament, then - only once it is saved - carry its new
+   * venue over to `carry.gameIds` when the coach said yes.
+   */
+  const saveUpdate = (record: Tournament, carry: { gameIds: string[]; oldVenue: GameVenue; venue: GameVenue } | null) => {
+    if (!updateTournamentMutation) {
+      logger.warn('No update mutation - tournament not saved');
+      return;
+    }
+    updateTournamentMutation.mutate(record, {
+      onSuccess: async (result) => {
+        if (!result) {
+          setErrorMessage(
+            t('tournamentDetailsModal.errors.duplicateName', 'A tournament with this name already exists. Please choose a different name.')
+          );
+          return;
+        }
+        if (carry) {
+          try {
+            await applyVenue({ kind: 'tournament', competitionId: record.id, gameIds: carry.gameIds }, carry.oldVenue, carry.venue);
+          } catch (error) {
+            logger.error('Carrying the tournament venue over to its games failed', { error });
+            // The sheet stays open so the coach sees it; the record itself
+            // is already saved.
+            setErrorMessage(t('competitionVenue.gamesUpdateFailed', 'The venue was saved, but the upcoming games could not be updated.'));
+            return;
+          }
+        }
+        onClose();
+      },
+      onError: () => {
+        setErrorMessage(t('tournamentDetailsModal.errors.updateFailed', 'Failed to update tournament. Please try again.'));
+      }
+    });
+  };
+
+  const answerVenuePrompt = (carryOver: boolean) => {
+    const prompt = venuePrompt;
+    setVenuePrompt(null);
+    if (!prompt) return;
+    saveUpdate(prompt.record, carryOver ? { gameIds: prompt.gameIds, oldVenue: prompt.oldVenue, venue: prompt.venue } : null);
   };
 
   const handleCancel = () => {
@@ -285,6 +375,10 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
   // back#2 still reaches the manager's sentinel - no fragile re-arm-after-a-back
   // (which fails on Android WebViews and would exit the app on back#2).
   useHardwareBackSubLevel(isOpen && !reportOpen, handleCancel);
+  // The venue question sits above the sheet, so back answers IT, not the
+  // sheet - the same as "Ei" and Escape: the tournament (already confirmed
+  // with Save) is saved and no game is touched.
+  useHardwareBackSubLevel(isOpen && !!venuePrompt, () => answerVenuePrompt(false));
 
   if (!isOpen) {
     return null;
@@ -352,16 +446,26 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
                 />
               </div>
 
-              {/* Location */}
+              {/* Venue (#30): the same two fields as a game's - the name from
+                  your own venues, the street address from the map - so the
+                  address and pin are picked once and every new game in this
+                  tournament starts with them. No heading over the two
+                  labelled fields (see VenueInput). */}
               <div>
-                <label className={labelStyle}>
-                  {t('tournamentDetailsModal.locationLabel', 'Location')}
-                </label>
-                <input
-                  type="text"
+                <VenueInput
+                  id="tournamentLocationInput"
                   value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  placeholder={t('tournamentDetailsModal.locationPlaceholder', 'Enter location')}
+                  hasCoordinates={locationLat !== undefined}
+                  latitude={locationLat}
+                  longitude={locationLng}
+                  address={locationAddress}
+                  knownVenues={knownVenues}
+                  onChange={(venue) => {
+                    setLocation(venue.name);
+                    setLocationAddress(venue.address);
+                    setLocationLat(venue.latitude);
+                    setLocationLng(venue.longitude);
+                  }}
                   className={inputBaseStyle}
                 />
               </div>
@@ -566,7 +670,7 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <ModalStickyPrimary onClick={handleSave} disabled={!name.trim() || isPending}>
+        <ModalStickyPrimary onClick={handleSave} disabled={!name.trim() || isPending || isCheckingGames}>
           {isPending
             ? t('common.saving', 'Saving...')
             : mode === 'create'
@@ -574,6 +678,19 @@ const TournamentDetailsModal: React.FC<TournamentDetailsModalProps> = ({
             : t('common.save', 'Save')}
         </ModalStickyPrimary>
       </div>
+
+      <ConfirmationModal
+        isOpen={!!venuePrompt}
+        title={t('competitionVenue.updateGamesTitle', 'Update upcoming games?')}
+        message={t('competitionVenue.updateGamesMessage', {
+          count: venuePrompt?.gameIds.length ?? 0,
+          defaultValue: 'Update the venue of {{count}} upcoming games too?',
+        })}
+        confirmLabel={t('common.yes', 'Yes')}
+        cancelLabel={t('common.no', 'No')}
+        onConfirm={() => answerVenuePrompt(true)}
+        onCancel={() => answerVenuePrompt(false)}
+      />
     </div>
   );
 };

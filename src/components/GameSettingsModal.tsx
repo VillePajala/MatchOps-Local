@@ -47,6 +47,7 @@ import { LazyGameThemeRow } from '@/playbook/lazyEntryPoints';
 import { HiOutlineMapPin } from 'react-icons/hi2';
 import { mapsSearchUrl } from '@/config/externalLinks';
 import VenueInput from '@/components/VenueInput';
+import { isEmptyVenue, venueFromCompetition } from '@/utils/competitionVenue';
 import TimeInput from '@/components/TimeInput';
 import { teamMemberIds, activePlayers, sortPlayersByLastName, playerListLabel } from '@/utils/gamePlayerList';
 
@@ -722,8 +723,10 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
    * the game lacks and never rewrites what already happened:
    * - date: never touched (a competition's start date is not this match's date);
    * - venue: only when the game has none - no name, no picked address and no
-   *   pin (an address-only venue is still a venue); the pin and address are
-   *   cleared with it so they cannot point at a different place than the name;
+   *   pin (an address-only venue is still a venue), so a venue the coach set
+   *   by hand is never overwritten. The competition's address and pin come
+   *   with its name when it has them (#30); a name-only competition clears
+   *   them, so they cannot point at a different place than the name;
    * - period format: only before the game has started - a played game keeps
    *   the format it was actually played with;
    * - age group: taken when the competition has one, otherwise the game keeps
@@ -733,18 +736,19 @@ const GameSettingsModal: React.FC<GameSettingsModalProps> = ({
    * @returns whether anything was applied.
    */
   const applyCompetitionDefaults = (
-    competition: Pick<Season, 'location' | 'ageGroup' | 'periodCount' | 'periodDuration'>,
+    competition: Pick<Season, 'location' | 'locationAddress' | 'locationLat' | 'locationLng' | 'ageGroup' | 'periodCount' | 'periodDuration'>,
     updates: Partial<AppState>,
   ): boolean => {
     let applied = false;
     const gameHasVenue = !!gameLocation?.trim() || !!locationAddress?.trim() || locationLat !== undefined;
-    if (competition.location && !gameHasVenue) {
-      onGameLocationChange(competition.location);
-      onLocationCoordsChange({ lat: undefined, lng: undefined, address: undefined });
-      updates.gameLocation = competition.location;
-      updates.locationLat = undefined;
-      updates.locationLng = undefined;
-      updates.locationAddress = undefined;
+    const venue = venueFromCompetition(competition);
+    if (!isEmptyVenue(venue) && !gameHasVenue) {
+      onGameLocationChange(venue.gameLocation);
+      onLocationCoordsChange({ lat: venue.locationLat, lng: venue.locationLng, address: venue.locationAddress });
+      updates.gameLocation = venue.gameLocation;
+      updates.locationLat = venue.locationLat;
+      updates.locationLng = venue.locationLng;
+      updates.locationAddress = venue.locationAddress;
       applied = true;
     }
     if (competition.ageGroup) {

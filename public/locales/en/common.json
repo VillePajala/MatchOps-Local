@@ -1630,8 +1630,6 @@
     "goals": "Goals",
     "nameLabel": "Name",
     "namePlaceholder": "Enter a name",
-    "locationLabel": "Location",
-    "locationPlaceholder": "Enter location",
     "ageGroupLabel": "Age Group",
     "startDateLabel": "Start Date",
     "endDateLabel": "End Date",
@@ -1690,8 +1688,6 @@
     "goals": "Goals",
     "nameLabel": "Tournament Name",
     "namePlaceholder": "Enter tournament name",
-    "locationLabel": "Location",
-    "locationPlaceholder": "Enter location",
     "ageGroupLabel": "Age Group",
     "levelLabel": "Level",
     "startDateLabel": "Start Date",
@@ -4161,6 +4157,12 @@
     "allTeamsHint": "Rename any team, even one that is spelled the same way everywhere.",
     "allTeamsTitle": "All teams",
     "filterPlaceholder": "Search teams"
+  },
+  "competitionVenue": {
+    "updateGamesTitle": "Update upcoming games?",
+    "updateGamesMessage_one": "Update the venue of the upcoming game too?",
+    "updateGamesMessage_other": "Update the venue of {{count}} upcoming games too?",
+    "gamesUpdateFailed": "The venue was saved, but the upcoming games could not be updated."
   },
   "venueInput": {
     "pinned": "Pinned to a map location",

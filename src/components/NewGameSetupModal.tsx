@@ -64,6 +64,7 @@ import type { GameTheme } from '@/playbook/gameThemeTypes';
 import { HiOutlineMapPin, HiOutlineArrowPath } from 'react-icons/hi2';
 import { mapsSearchUrl } from '@/config/externalLinks';
 import VenueInput from '@/components/VenueInput';
+import { venueFromCompetition } from '@/utils/competitionVenue';
 import TimeInput from '@/components/TimeInput';
 import { teamMemberIds, activePlayers } from '@/utils/gamePlayerList';
 
@@ -249,6 +250,13 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
   const homeNameLockedRef = useRef(false);
   /** The venue came from the previous game and is untouched, so a home/away flip may swap it. */
   const venueFromDefaultsRef = useRef(false);
+  /**
+   * The coach typed or picked the venue in this form (#30). A season or
+   * tournament chosen after that no longer replaces it - the same rule as the
+   * team name (isTeamNameAutoFilled): what the coach set by hand is never
+   * overwritten silently. Clearing the venue by hand hands it back.
+   */
+  const venueByHandRef = useRef(false);
   /** Assigned every render below (it closes over the handlers); run once per opening. */
   const applyNewGameDefaultsRef = useRef<() => void>(() => {});
   /** The planner's "Luo ottelu" source, read once per opening (after the defaults). */
@@ -536,6 +544,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
       resetForm();
       homeNameLockedRef.current = false;
       venueFromDefaultsRef.current = false;
+      venueByHandRef.current = false;
       // The coach's team, its players and its previous game's settings (D6).
       // Once per opening: the host renders this form only after the teams,
       // games and competitions have loaded, and nothing re-applies it later
@@ -898,20 +907,35 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
     return seriesExists ? selectedTournamentSeriesId : null;
   }, [validSeries, selectedTournamentSeriesId]);
 
+  /**
+   * The competition sets the venue: its name, and its address and pin when it
+   * has them (#30) - picked once on the season / tournament, so every game in
+   * it starts with them. A name-only (legacy) competition clears the address
+   * and pin, so a pin from a previously picked venue cannot point at the wrong
+   * place.
+   *
+   * The pitch goes with the old venue: a season or tournament cannot know
+   * which pitch a given match lands on - and before the split, a competition
+   * whose location read "Kimpisen kentta TN 2" handed TN 2 to every game in it.
+   *
+   * A venue the coach set by hand in this form stays (venueByHandRef), and so
+   * does its pitch.
+   */
+  const applyCompetitionVenue = useCallback((competition: Season | Tournament) => {
+    if (venueByHandRef.current) return;
+    const venue = venueFromCompetition(competition);
+    setGameLocation(venue.gameLocation);
+    setLocationAddress(venue.locationAddress);
+    setLocationLat(venue.locationLat);
+    setLocationLng(venue.locationLng);
+    setFieldNumber('');
+  }, []);
+
   // Helper to apply season settings to form
   const applySeasonSettings = useCallback((seasonId: string) => {
     const s = seasons.find(se => se.id === seasonId);
     if (s) {
-      setGameLocation(s.location || '');
-      // The competition sets the VENUE, so the pitch that belonged to the
-      // previous venue must go. A season or tournament cannot know which pitch
-      // a given match lands on - and before the split, a competition whose
-      // location read "Kimpisen kentta TN 2" handed TN 2 to every game in it.
-      setFieldNumber('');
-      // The competition names a venue but does not know where it is, so any pin
-      // from a previously picked location would now point at the wrong place.
-      setLocationLat(undefined);
-      setLocationLng(undefined);
+      applyCompetitionVenue(s);
       setAgeGroup(s.ageGroup || '');
       // With a plan prefill active, the match format belongs to the PLAN: the
       // planned subs carry absolute times (e.g. half-time of 2x12), so letting
@@ -950,7 +974,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
       // Prefill gender from season (undefined if not set)
       setGender(s.gender);
     }
-  }, [seasons, prefillPayload]);
+  }, [seasons, prefillPayload, applyCompetitionVenue]);
 
   const handleSeasonChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const value = e.target.value;
@@ -1108,16 +1132,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
     if (tournament) {
       // Clear previous series selection before applying new tournament settings
       setSelectedTournamentSeriesId(null);
-      setGameLocation(tournament.location || '');
-      // The competition sets the VENUE, so the pitch that belonged to the
-      // previous venue must go. A season or tournament cannot know which pitch
-      // a given match lands on - and before the split, a competition whose
-      // location read "Kimpisen kentta TN 2" handed TN 2 to every game in it.
-      setFieldNumber('');
-      // The competition names a venue but does not know where it is, so any pin
-      // from a previously picked location would now point at the wrong place.
-      setLocationLat(undefined);
-      setLocationLng(undefined);
+      applyCompetitionVenue(tournament);
       setAgeGroup(tournament.ageGroup || '');
       // UX decision: Pre-select first valid series when tournament is selected.
       // Rationale: Most tournaments have a single series (e.g., "Kilpa"), so auto-selecting
@@ -1147,7 +1162,7 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
       // Prefill gender from tournament (undefined if not set)
       setGender(tournament.gender);
     }
-  }, [tournaments, prefillPayload]);
+  }, [tournaments, prefillPayload, applyCompetitionVenue]);
 
   /**
    * Select one league or tournament (+ its series) and fill the form from it.
@@ -1936,6 +1951,8 @@ const NewGameSetupModal: React.FC<NewGameSetupModalProps> = ({
                           knownVenues={knownVenues}
                           onChange={(venue) => {
                             venueFromDefaultsRef.current = false;
+                            venueByHandRef.current =
+                              !!venue.name.trim() || !!venue.address?.trim() || venue.latitude !== undefined;
                             handleVenueChange(venue);
                           }}
                           onKeyDown={handleKeyDown}

@@ -2564,6 +2564,148 @@ describe('SupabaseDataStore', () => {
       });
     });
 
+    /**
+     * The competition venue (#30, migration 082): address + pin round-trip
+     * (undefined <-> NULL), on every write path - insert/upsert AND the
+     * hand-built UPDATE payload (migration 043's defect class).
+     */
+    describe('competition venue (migration 082)', () => {
+      const mockSettings = () => {
+        (mockSupabaseClient.from as jest.Mock).mockImplementation((table: string) => {
+          if (table === 'user_settings') {
+            return {
+              select: jest.fn().mockReturnThis(),
+              single: jest.fn().mockResolvedValue({ data: null, error: null }),
+            };
+          }
+          return mockQueryBuilder;
+        });
+      };
+      const baseRow = {
+        archived: false,
+        club_season: '26/27',
+        created_at: '2026-01-01T00:00:00.000Z',
+        updated_at: '2026-01-01T00:00:00.000Z',
+        user_id: 'user_123',
+      };
+      const spyUpdate = () => {
+        const updateSpy = jest.fn().mockReturnValue({
+          eq: jest.fn().mockReturnValue({
+            eq: jest.fn().mockResolvedValue({ data: null, error: null }),
+          }),
+        });
+        mockQueryBuilder.update = updateSpy;
+        return updateSpy;
+      };
+
+      it('reads a tournament row\'s address and pin, and NULLs as absent', async () => {
+        mockQueryBuilder.eq = jest.fn().mockReturnThis();
+        mockQueryBuilder.order = jest.fn().mockResolvedValue({
+          data: [
+            { ...baseRow, id: 't1', name: 'Cup', series: null, location: 'Areena', location_address: 'Muurarinkatu 4', location_lat: 61.87, location_lng: 28.88 },
+            { ...baseRow, id: 't2', name: 'Cup 2', series: null, location: 'Kenttä', location_address: null, location_lat: null, location_lng: null },
+            // Half a pin (cannot pass the CHECK, but never trusted on read either).
+            { ...baseRow, id: 't3', name: 'Cup 3', series: null, location: 'X', location_address: null, location_lat: 61.87, location_lng: null },
+          ],
+          error: null,
+        });
+        mockSettings();
+
+        const [withPin, nameOnly, halfPin] = await dataStore.getTournaments();
+        expect(halfPin).not.toHaveProperty('locationLat');
+
+        expect(withPin).toMatchObject({ location: 'Areena', locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88 });
+        expect(nameOnly.locationAddress).toBeUndefined();
+        expect(nameOnly).not.toHaveProperty('locationLat');
+        expect(nameOnly).not.toHaveProperty('locationLng');
+      });
+
+      it('reads a season row\'s address and pin', async () => {
+        mockQueryBuilder.eq = jest.fn().mockReturnThis();
+        mockQueryBuilder.order = jest.fn().mockResolvedValue({
+          data: [{ ...baseRow, id: 's1', name: 'Sarja', location: 'Areena', location_address: 'Muurarinkatu 4', location_lat: 61.87, location_lng: 28.88 }],
+          error: null,
+        });
+        mockSettings();
+
+        const [season] = await dataStore.getSeasons();
+
+        expect(season).toMatchObject({ locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88 });
+      });
+
+      it('writes the venue on the season UPDATE payload, and clearing it writes NULLs', async () => {
+        const existingRow = { ...baseRow, id: 'season_123', name: 'Sarja' };
+        mockQueryBuilder.single = jest.fn().mockResolvedValue({ data: existingRow, error: null });
+        mockQueryBuilder.eq = jest.fn().mockReturnThis();
+        mockQueryBuilder.order = jest.fn().mockResolvedValue({ data: [existingRow], error: null });
+        const updateSpy = spyUpdate();
+        mockSettings();
+
+        const saved = await dataStore.updateSeason({
+          id: 'season_123', name: 'Sarja', location: 'Areena', locationAddress: ' Muurarinkatu 4 ', locationLat: 61.87, locationLng: 28.88,
+        } as Season);
+        expect(updateSpy).toHaveBeenLastCalledWith(
+          expect.objectContaining({ location: 'Areena', location_address: 'Muurarinkatu 4', location_lat: 61.87, location_lng: 28.88 }),
+        );
+        expect(saved).toMatchObject({ locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88 });
+
+        await dataStore.updateSeason({ id: 'season_123', name: 'Sarja', location: 'Areena' } as Season);
+        expect(updateSpy).toHaveBeenLastCalledWith(
+          expect.objectContaining({ location_address: null, location_lat: null, location_lng: null }),
+        );
+      });
+
+      it('writes the venue on the tournament UPDATE payload', async () => {
+        const existingRow = { ...baseRow, id: 'tournament_123', name: 'Cup', series: null };
+        mockQueryBuilder.single = jest.fn().mockResolvedValue({ data: existingRow, error: null });
+        mockQueryBuilder.eq = jest.fn().mockReturnThis();
+        mockQueryBuilder.order = jest.fn().mockResolvedValue({ data: [existingRow], error: null });
+        const updateSpy = spyUpdate();
+        mockSettings();
+
+        await dataStore.updateTournament({
+          id: 'tournament_123', name: 'Cup', location: 'Areena', locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88,
+        } as Tournament);
+
+        expect(updateSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ location_address: 'Muurarinkatu 4', location_lat: 61.87, location_lng: 28.88 }),
+        );
+      });
+
+      it('upserts the venue (sync push / migration / restore), and never half a pin', async () => {
+        mockSettings();
+
+        await dataStore.upsertTournament({ id: 'tournament_9', name: 'Cup', locationAddress: 'Muurarinkatu 4', locationLat: 61.87, locationLng: 28.88 });
+        expect(mockQueryBuilder.upsert).toHaveBeenLastCalledWith(
+          expect.objectContaining({ location_address: 'Muurarinkatu 4', location_lat: 61.87, location_lng: 28.88 }),
+          expect.anything(),
+        );
+
+        // Half a pin (an old / hand-edited backup) is dropped as a pair - the
+        // table's CHECK would refuse it and lose the whole record.
+        await dataStore.upsertSeason({ id: 'season_9', name: 'Sarja', locationAddress: '', locationLat: 61.87 });
+        expect(mockQueryBuilder.upsert).toHaveBeenLastCalledWith(
+          expect.objectContaining({ location_address: null, location_lat: null, location_lng: null }),
+          expect.anything(),
+        );
+      });
+
+      it('the migration adds the three nullable columns to both tables with the pin CHECK', () => {
+        const migration = fs.readFileSync(
+          path.join(process.cwd(), 'supabase/migrations/082_competition_venue.sql'),
+          'utf8',
+        );
+        for (const table of ['seasons', 'tournaments']) {
+          expect(migration).toContain(`ALTER TABLE public.${table} ADD COLUMN IF NOT EXISTS location_address text;`);
+          expect(migration).toContain(`ALTER TABLE public.${table} ADD COLUMN IF NOT EXISTS location_lat double precision;`);
+          expect(migration).toContain(`ALTER TABLE public.${table} ADD COLUMN IF NOT EXISTS location_lng double precision;`);
+          expect(migration).toContain(`ADD CONSTRAINT ${table}_location_coords_check`);
+        }
+        const sql = migration.replace(/--.*$/gm, '');
+        expect(sql).not.toMatch(/NOT NULL DEFAULT|SET DEFAULT|UPDATE\s|CREATE (OR REPLACE )?FUNCTION/i);
+      });
+    });
+
     describe('upsertTournament', () => {
       it('should upsert tournament successfully', async () => {
         const mockRow = {

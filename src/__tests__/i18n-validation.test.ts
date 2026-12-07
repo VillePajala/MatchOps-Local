@@ -824,6 +824,9 @@ describe('Translation File Validation', () => {
       // others / count / tickedCount_one / _other, +training.session.splitEven / splitDone; -training.suggest.slot.*
       // (3), suitsTheme, swap, swapOf, listLabel (the roles and "Vaihda" are gone). 4701.
       // Owner 2026-12-07 on #1170: +training.suggest.inPractice ("jo harjoituksessa"). 4702.
+      // #30 competition venue: +competitionVenue.updateGamesTitle / updateGamesMessage_one / _other /
+      // gamesUpdateFailed; -tournamentDetailsModal.locationLabel / locationPlaceholder and
+      // -seasonDetailsModal.locationLabel / locationPlaceholder (VenueInput labels its own fields). 4702.
       expect(enKeys.length).toBe(4702);
     });
 
@@ -1086,6 +1089,7 @@ describe('Translation File Validation', () => {
       // Treenit design review (+18). 4658. Treenit iteration 4 (+48 -6, see EN above). 4700.
       // Treenit iteration 5 (+8 -7, see EN above). 4701.
       // + training.suggest.inPractice. 4702.
+      // #30 competition venue (+4 -4, see EN above). 4702.
       expect(fiKeys.length).toBe(4702);
     });
   });

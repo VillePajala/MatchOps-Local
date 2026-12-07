@@ -37,7 +37,7 @@ import {
   NotInitializedError,
   ValidationError,
 } from '@/interfaces/DataStoreErrors';
-import { validateGame, normalizeOptionalString, isNewCompositeDuplicate, withNormalizedReportText } from '@/datastore/validation';
+import { validateGame, normalizeOptionalString, isNewCompositeDuplicate, normalizeCompetitionRecord } from '@/datastore/validation';
 import { normalizeWarmupPlanForSave } from '@/datastore/normalizers';
 import { adjustScoreForRemovedEvent } from '@/datastore/gameEventScore';
 import { validateUserId } from '@/datastore/userDatabase';
@@ -1197,7 +1197,7 @@ export class LocalDataStore implements DataStore {
         throw new AlreadyExistsError('season', trimmedName);
       }
 
-      const newSeason: Season = withNormalizedReportText({
+      const newSeason: Season = normalizeCompetitionRecord({
         id: generateId('season'),
         name: trimmedName,
         ...(extra || {}),
@@ -1266,7 +1266,7 @@ export class LocalDataStore implements DataStore {
         throw new AlreadyExistsError('season', trimmedName);
       }
 
-      const updatedSeason: Season = withNormalizedReportText({
+      const updatedSeason: Season = normalizeCompetitionRecord({
         ...season,
         name: trimmedName,
         clubSeason: newClubSeason,
@@ -1337,7 +1337,7 @@ export class LocalDataStore implements DataStore {
       // Only a record without a label is computed.
       const clubSeason = season.clubSeason ?? calculateClubSeason(season.startDate, start, end);
 
-      const normalizedSeason: Season = withNormalizedReportText({
+      const normalizedSeason: Season = normalizeCompetitionRecord({
         ...season,
         name: trimmedName,
         ageGroup: normalizedAgeGroup ?? undefined,
@@ -1432,7 +1432,7 @@ export class LocalDataStore implements DataStore {
       }
 
       const { level, ageGroup, ...rest } = extra || {};
-      const newTournament: Tournament = withNormalizedReportText({
+      const newTournament: Tournament = normalizeCompetitionRecord({
         id: generateId('tournament'),
         name: trimmedName,
         ...rest,
@@ -1493,7 +1493,7 @@ export class LocalDataStore implements DataStore {
         throw new AlreadyExistsError('tournament', trimmedName);
       }
 
-      const updatedTournament: Tournament = withNormalizedReportText({
+      const updatedTournament: Tournament = normalizeCompetitionRecord({
         ...currentTournaments[tournamentIndex],
         ...tournament,
         name: trimmedName,
@@ -1597,7 +1597,7 @@ export class LocalDataStore implements DataStore {
       // Only a record without a label is computed.
       const clubSeason = tournament.clubSeason ?? calculateClubSeason(tournament.startDate, start, end);
 
-      const normalizedTournament: Tournament = withNormalizedReportText({
+      const normalizedTournament: Tournament = normalizeCompetitionRecord({
         ...tournament,
         name: trimmedName,
         ageGroup: normalizedAgeGroup ?? undefined,

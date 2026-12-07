@@ -1161,6 +1161,9 @@ export type Database = {
           id: string
           league_id: string | null
           location: string | null
+          location_address: string | null
+          location_lat: number | null
+          location_lng: number | null
           name: string
           notes: string | null
           opponents: string[] | null
@@ -1187,6 +1190,9 @@ export type Database = {
           id: string
           league_id?: string | null
           location?: string | null
+          location_address?: string | null
+          location_lat?: number | null
+          location_lng?: number | null
           name: string
           notes?: string | null
           opponents?: string[] | null
@@ -1213,6 +1219,9 @@ export type Database = {
           id?: string
           league_id?: string | null
           location?: string | null
+          location_address?: string | null
+          location_lat?: number | null
+          location_lng?: number | null
           name?: string
           notes?: string | null
           opponents?: string[] | null
@@ -1418,6 +1427,9 @@ export type Database = {
           id: string
           level: string | null
           location: string | null
+          location_address: string | null
+          location_lat: number | null
+          location_lng: number | null
           name: string
           notes: string | null
           period_count: number | null
@@ -1444,6 +1456,9 @@ export type Database = {
           id: string
           level?: string | null
           location?: string | null
+          location_address?: string | null
+          location_lat?: number | null
+          location_lng?: number | null
           name: string
           notes?: string | null
           period_count?: number | null
@@ -1470,6 +1485,9 @@ export type Database = {
           id?: string
           level?: string | null
           location?: string | null
+          location_address?: string | null
+          location_lat?: number | null
+          location_lng?: number | null
           name?: string
           notes?: string | null
           period_count?: number | null

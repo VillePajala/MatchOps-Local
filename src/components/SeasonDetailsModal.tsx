@@ -25,6 +25,12 @@ import { getClubSeasonForDate } from '@/utils/clubSeason';
 import { HiOutlineDocumentText } from 'react-icons/hi2';
 import { MODAL_BACKDROP, Z_LAYER, secondaryButtonStyle } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
+import VenueInput from '@/components/VenueInput';
+import ConfirmationModal from '@/components/ConfirmationModal';
+import { useKnownVenues } from '@/hooks/useKnownVenues';
+import { useCompetitionVenueUpdate } from '@/hooks/useCompetitionVenueUpdate';
+import { sameVenue, venueFromCompetition, type GameVenue } from '@/utils/competitionVenue';
+import logger from '@/utils/logger';
 
 interface SeasonDetailsModalProps {
   isOpen: boolean;
@@ -60,10 +66,28 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
   });
 
   // Form state
-  useEscapeToClose(isOpen, onClose, !reportOpen);
   const modalTitleId = useId();
   const [name, setName] = useState('');
   const [location, setLocation] = useState('');
+  // The venue's address and pin (#30): picked once here, copied to each new game.
+  const [locationAddress, setLocationAddress] = useState<string | undefined>(undefined);
+  const [locationLat, setLocationLat] = useState<number | undefined>(undefined);
+  const [locationLng, setLocationLng] = useState<number | undefined>(undefined);
+  /**
+   * "Päivitetäänkö myös N tulevan pelin paikka?" - open while the coach decides
+   * whether a changed venue carries over to the upcoming games still at the old
+   * one. Holds the league to save once they answer.
+   */
+  const [venuePrompt, setVenuePrompt] = useState<{
+    record: Season;
+    gameIds: string[];
+    oldVenue: GameVenue;
+    venue: GameVenue;
+  } | null>(null);
+  const [isCheckingGames, setIsCheckingGames] = useState(false);
+  useEscapeToClose(isOpen, onClose, !reportOpen && !venuePrompt);
+  const knownVenues = useKnownVenues(null);
+  const { findGames, applyVenue } = useCompetitionVenueUpdate();
   const [ageGroup, setAgeGroup] = useState('');
   const [periodCount, setPeriodCount] = useState<number | undefined>(undefined);
   const [periodDuration, setPeriodDuration] = useState<number | undefined>(undefined);
@@ -120,6 +144,10 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
         // Reset form for create mode
         setName('');
         setLocation('');
+        setLocationAddress(undefined);
+        setLocationLat(undefined);
+        setLocationLng(undefined);
+        setVenuePrompt(null);
         setOpponents([]);
         setAgeGroup('');
         setPeriodCount(undefined);
@@ -139,6 +167,10 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
         // Load existing season data for edit mode
         setName(season.name || '');
         setLocation(season.location || '');
+        setLocationAddress(season.locationAddress);
+        setLocationLat(season.locationLat);
+        setLocationLng(season.locationLng);
+        setVenuePrompt(null);
         setOpponents(season.opponents ?? []);
         setAgeGroup(season.ageGroup || '');
         setPeriodCount(season.periodCount);
@@ -193,6 +225,9 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
       const newSeason: Partial<Season> & { name: string } = {
         name: name.trim(),
         location: location.trim() || undefined,
+        locationAddress: locationAddress?.trim() || undefined,
+        locationLat,
+        locationLng,
         ageGroup: ageGroup || undefined,
         periodCount: sanitizedPeriodCount,
         periodDuration: sanitizedPeriodDuration,
@@ -229,6 +264,9 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
         ...season,
         name: name.trim(),
         location: location.trim() || undefined,
+        locationAddress: locationAddress?.trim() || undefined,
+        locationLat,
+        locationLng,
         ageGroup: ageGroup || undefined,
         periodCount: sanitizedPeriodCount,
         periodDuration: sanitizedPeriodDuration,
@@ -243,21 +281,74 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
         opponents,
       };
 
-      updateSeasonMutation.mutate(updatedSeason, {
-        onSuccess: (result) => {
-          if (result) {
-            onClose();
+      // A CHANGED venue may carry over to the upcoming games still at the old
+      // one (#30) - ask first. Past games and hand-picked venues never move.
+      const oldVenue = venueFromCompetition(season);
+      const nextVenue = venueFromCompetition(updatedSeason);
+      if (sameVenue(oldVenue, nextVenue)) {
+        saveUpdate(updatedSeason, null);
+        return;
+      }
+      setIsCheckingGames(true);
+      findGames('season', season.id, oldVenue)
+        .then((gameIds) => {
+          if (gameIds.length > 0) {
+            setVenuePrompt({ record: updatedSeason, gameIds, oldVenue, venue: nextVenue });
           } else {
-            setErrorMessage(
-              t('seasonDetailsModal.errors.duplicateName', 'A league with this name already exists. Please choose a different name.')
-            );
+            saveUpdate(updatedSeason, null);
           }
-        },
-        onError: () => {
-          setErrorMessage(t('seasonDetailsModal.errors.updateFailed', 'Failed to update league. Please try again.'));
-        }
-      });
+        })
+        .catch((error) => {
+          // Not knowing which games to offer must not block saving the league
+          // itself: save it and leave the games as they are.
+          logger.warn('[SeasonDetailsModal] Could not read games for the venue carry-over', { error });
+          saveUpdate(updatedSeason, null);
+        })
+        .finally(() => setIsCheckingGames(false));
     }
+  };
+
+  /**
+   * Save the edited league, then - only once it is saved - carry its new venue
+   * over to `carry.gameIds` when the coach said yes.
+   */
+  const saveUpdate = (record: Season, carry: { gameIds: string[]; oldVenue: GameVenue; venue: GameVenue } | null) => {
+    if (!updateSeasonMutation) {
+      logger.warn('[SeasonDetailsModal] No update mutation - season not saved');
+      return;
+    }
+    updateSeasonMutation.mutate(record, {
+      onSuccess: async (result) => {
+        if (!result) {
+          setErrorMessage(
+            t('seasonDetailsModal.errors.duplicateName', 'A league with this name already exists. Please choose a different name.')
+          );
+          return;
+        }
+        if (carry) {
+          try {
+            await applyVenue({ kind: 'season', competitionId: record.id, gameIds: carry.gameIds }, carry.oldVenue, carry.venue);
+          } catch (error) {
+            logger.error('[SeasonDetailsModal] Carrying the league venue over to its games failed', { error });
+            // The sheet stays open so the coach sees it; the record itself
+            // is already saved.
+            setErrorMessage(t('competitionVenue.gamesUpdateFailed', 'The venue was saved, but the upcoming games could not be updated.'));
+            return;
+          }
+        }
+        onClose();
+      },
+      onError: () => {
+        setErrorMessage(t('seasonDetailsModal.errors.updateFailed', 'Failed to update league. Please try again.'));
+      }
+    });
+  };
+
+  const answerVenuePrompt = (carryOver: boolean) => {
+    const prompt = venuePrompt;
+    setVenuePrompt(null);
+    if (!prompt) return;
+    saveUpdate(prompt.record, carryOver ? { gameIds: prompt.gameIds, oldVenue: prompt.oldVenue, venue: prompt.venue } : null);
   };
 
   const handleCancel = () => {
@@ -270,6 +361,10 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
   // still reaches the manager's sentinel - no fragile re-arm-after-a-back, which
   // fails on Android WebViews and would exit the app on back#2.
   useHardwareBackSubLevel(isOpen && !reportOpen, handleCancel);
+  // The venue question sits above the sheet, so back answers IT, not the
+  // sheet - the same as "Ei" and Escape: the league (already confirmed with
+  // Save) is saved and no game is touched.
+  useHardwareBackSubLevel(isOpen && !!venuePrompt, () => answerVenuePrompt(false));
 
   if (!isOpen) {
     return null;
@@ -337,16 +432,26 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
                 />
               </div>
 
-              {/* Location */}
+              {/* Venue (#30): the same two fields as a game's - the name from
+                  your own venues, the street address from the map - so the
+                  address and pin are picked once and every new game in this
+                  league starts with them. No heading over the two labelled
+                  fields (see VenueInput). */}
               <div>
-                <label className={labelStyle}>
-                  {t('seasonDetailsModal.locationLabel', 'Location')}
-                </label>
-                <input
-                  type="text"
+                <VenueInput
+                  id="seasonLocationInput"
                   value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  placeholder={t('seasonDetailsModal.locationPlaceholder', 'Enter location')}
+                  hasCoordinates={locationLat !== undefined}
+                  latitude={locationLat}
+                  longitude={locationLng}
+                  address={locationAddress}
+                  knownVenues={knownVenues}
+                  onChange={(venue) => {
+                    setLocation(venue.name);
+                    setLocationAddress(venue.address);
+                    setLocationLat(venue.latitude);
+                    setLocationLng(venue.longitude);
+                  }}
                   className={inputBaseStyle}
                 />
               </div>
@@ -632,7 +737,7 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <ModalStickyPrimary onClick={handleSave} disabled={!name.trim() || isPending}>
+        <ModalStickyPrimary onClick={handleSave} disabled={!name.trim() || isPending || isCheckingGames}>
           {isPending
             ? t('common.saving', 'Saving...')
             : mode === 'create'
@@ -640,6 +745,19 @@ const SeasonDetailsModal: React.FC<SeasonDetailsModalProps> = ({
             : t('common.save', 'Save')}
         </ModalStickyPrimary>
       </div>
+
+      <ConfirmationModal
+        isOpen={!!venuePrompt}
+        title={t('competitionVenue.updateGamesTitle', 'Update upcoming games?')}
+        message={t('competitionVenue.updateGamesMessage', {
+          count: venuePrompt?.gameIds.length ?? 0,
+          defaultValue: 'Update the venue of {{count}} upcoming games too?',
+        })}
+        confirmLabel={t('common.yes', 'Yes')}
+        cancelLabel={t('common.no', 'No')}
+        onConfirm={() => answerVenuePrompt(true)}
+        onCancel={() => answerVenuePrompt(false)}
+      />
     </div>
   );
 };

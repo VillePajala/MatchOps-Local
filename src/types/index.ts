@@ -79,7 +79,22 @@ export interface TeamPlacementInfo {
 export interface Season {
   id: string;
   name: string;
+  /**
+   * The venue NAME (what the coach calls the place). Copied to each new game
+   * in this competition, with the address and pin below when they are set.
+   */
   location?: string;
+  /**
+   * Street address picked from the map search (VenueInput) - migration 082.
+   * Absent = name only. Cloud: NULL when absent.
+   */
+  locationAddress?: string;
+  /**
+   * The venue's pin, set only by picking (never by typing) - migration 082.
+   * Both or neither; normalized by normalizeCompetitionVenue.
+   */
+  locationLat?: number;
+  locationLng?: number;
   periodCount?: number;
   periodDuration?: number;
   startDate?: string;
@@ -184,7 +199,13 @@ export interface TournamentSeries {
 export interface Tournament {
   id: string;
   name: string;
+  /** Venue name; see Season.location. */
   location?: string;
+  /** See Season.locationAddress (migration 082). */
+  locationAddress?: string;
+  /** See Season.locationLat (migration 082). Both or neither. */
+  locationLat?: number;
+  locationLng?: number;
   periodCount?: number;
   periodDuration?: number;
   startDate?: string;

@@ -1476,8 +1476,6 @@
     "goals": "Maalia",
     "nameLabel": "Nimi",
     "namePlaceholder": "Syötä nimi",
-    "locationLabel": "Sijainti",
-    "locationPlaceholder": "Syötä sijainti",
     "ageGroupLabel": "Ikäluokka",
     "startDateLabel": "Alkupäivä",
     "endDateLabel": "Loppupäivä",
@@ -1538,8 +1536,6 @@
     "goals": "Maalia",
     "nameLabel": "Turnauksen nimi",
     "namePlaceholder": "Syötä turnauksen nimi",
-    "locationLabel": "Sijainti",
-    "locationPlaceholder": "Syötä sijainti",
     "ageGroupLabel": "Ikäluokka",
     "levelLabel": "Taso",
     "startDateLabel": "Alkupäivä",
@@ -4161,6 +4157,12 @@
     "allTeamsHint": "Nimeä mikä tahansa joukkue uudelleen, myös sellainen, joka on kirjoitettu kaikkialla samoin.",
     "allTeamsTitle": "Kaikki joukkueet",
     "filterPlaceholder": "Hae joukkueita"
+  },
+  "competitionVenue": {
+    "updateGamesTitle": "Päivitetäänkö tulevat pelit?",
+    "updateGamesMessage_one": "Päivitetäänkö myös tulevan pelin paikka?",
+    "updateGamesMessage_other": "Päivitetäänkö myös {{count}} tulevan pelin paikka?",
+    "gamesUpdateFailed": "Paikka tallennettiin, mutta tulevien pelien paikkaa ei voitu päivittää."
   },
   "venueInput": {
     "pinned": "Kiinnitetty karttasijaintiin",

@@ -3,6 +3,11 @@
   "releases": [
     {
       "date": "2026-12-07",
+      "en": ["Tournaments and leagues: pick the venue and its address once, and every game in it starts with them."],
+      "fi": ["Turnaukset ja kaudet: paikka ja osoite valitaan kerran, ja ne tulevat valmiiksi jokaiseen peliin."]
+    },
+    {
+      "date": "2026-12-07",
       "en": ["Updates: a new version now comes into use while you are on Home, without closing and reopening the app."],
       "fi": ["Päivitykset: uusi versio otetaan nyt käyttöön etusivulla ilman, että sovellusta tarvitsee sulkea ja avata uudelleen."]
     },

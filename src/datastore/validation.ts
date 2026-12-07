@@ -168,3 +168,50 @@ export function withNormalizedReportText<T extends { reportText?: string }>(
   const { reportText: _previous, ...rest } = record;
   return (reportText === undefined ? rest : { ...rest, reportText }) as T;
 }
+
+/** The venue fields a league / tournament carries (migration 082). */
+interface CompetitionVenueFields {
+  locationAddress?: string;
+  locationLat?: number;
+  locationLng?: number;
+}
+
+const isLatitude = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= -90 && v <= 90;
+const isLongitude = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= -180 && v <= 180;
+
+/**
+ * `record` with its venue address and pin normalized (migration 082), so the
+ * local record and its cloud copy read back the same and the cloud CHECK
+ * (both-or-neither, in range) can never refuse a write:
+ * - address: trimmed; blank is dropped as a key (cloud: NULL);
+ * - pin: kept only as a valid PAIR. Half a pin, a non-number or an
+ *   out-of-range value drops both - a pin that points nowhere is worse than
+ *   none, and refusing the whole competition over it (e.g. on restore of an
+ *   old backup) would lose everything else in it.
+ *
+ * Never throws. Used by both data stores on create / update / upsert.
+ */
+export function withNormalizedCompetitionVenue<T extends CompetitionVenueFields>(record: T): T {
+  const { locationAddress, locationLat, locationLng, ...rest } = record;
+  const address = typeof locationAddress === 'string' ? locationAddress.trim() : '';
+  const hasPin = isLatitude(locationLat) && isLongitude(locationLng);
+  return {
+    ...rest,
+    ...(address ? { locationAddress: address } : {}),
+    ...(hasPin ? { locationLat, locationLng } : {}),
+  } as T;
+}
+
+/**
+ * Every normalization a league / tournament gets before it is stored: the
+ * report text (withNormalizedReportText) and the venue
+ * (withNormalizedCompetitionVenue).
+ * @throws ValidationError when the report is over the cap
+ */
+export function normalizeCompetitionRecord<
+  T extends { reportText?: string } & CompetitionVenueFields,
+>(record: T, entity: 'Season' | 'Tournament'): T {
+  return withNormalizedCompetitionVenue(withNormalizedReportText(record, entity));
+}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import SeasonDetailsModal from './SeasonDetailsModal';
 import { QueryClient, QueryClientProvider, UseMutationResult } from '@tanstack/react-query';
@@ -17,7 +17,13 @@ const queryClient = new QueryClient({
 
 // Mock useDataStore for user-scoped storage
 jest.mock('@/utils/seasons', () => ({ getSeasons: jest.fn().mockResolvedValue([]) }));
-jest.mock('@/utils/savedGames', () => ({ getSavedGames: jest.fn().mockResolvedValue({}) }));
+let mockSavedGames: Record<string, Record<string, unknown>> = {};
+const mockSaveGame = jest.fn(async (_id: string, game: unknown) => game);
+jest.mock('@/utils/savedGames', () => ({
+  getSavedGames: jest.fn(async () => mockSavedGames),
+  getGame: jest.fn(async (id: string) => mockSavedGames[id] ?? null),
+  saveGame: (id: string, game: unknown) => mockSaveGame(id, game),
+}));
 
 jest.mock('@/hooks/useDataStore', () => ({
   useDataStore: () => ({
@@ -1083,4 +1089,43 @@ describe('SeasonDetailsModal', () => {
     });
   });
 
+  /**
+   * #30: a league's venue uses VenueInput, and a changed venue may carry over
+   * to its upcoming games still at the old (here legacy name-only) venue.
+   * @critical
+   */
+  describe('venue (#30)', () => {
+    afterEach(() => {
+      mockSavedGames = {};
+    });
+
+    it('offers to update the upcoming games at the old venue, and updates them on Yes', async () => {
+      const game = { seasonId: 's1', gameStatus: 'notStarted', gameEvents: [], gameDate: '2999-01-01', gameLocation: 'Main Stadium' };
+      mockSavedGames = {
+        future: game,
+        past: { ...game, gameDate: '2000-01-01' },
+        byHand: { ...game, gameLocation: 'Main Stadium', locationAddress: 'Oma katu 1', locationLat: 60, locationLng: 24 },
+      };
+      const updateMutation = mockMutation();
+      const user = userEvent.setup();
+      await act(async () => {
+        renderWithProviders({
+          updateSeasonMutation: updateMutation as unknown as UseMutationResult<Season | null, Error, Season, unknown>,
+        });
+      });
+
+      const nameInput = document.getElementById('seasonLocationInput') as HTMLInputElement;
+      expect(nameInput).toHaveValue('Main Stadium');
+      await user.clear(nameInput);
+      await user.type(nameInput, 'North Field');
+      await user.click(screen.getByRole('button', { name: i18n.t('common.save', 'Save') }));
+
+      await screen.findByRole('dialog', { name: i18n.t('competitionVenue.updateGamesTitle') });
+      await user.click(screen.getByRole('button', { name: i18n.t('common.yes') }));
+
+      await waitFor(() => expect(mockSaveGame).toHaveBeenCalledTimes(1));
+      expect(mockSaveGame).toHaveBeenCalledWith('future', expect.objectContaining({ gameLocation: 'North Field', locationLat: undefined }));
+      expect(updateMutation.mutate).toHaveBeenCalledWith(expect.objectContaining({ location: 'North Field' }), expect.anything());
+    });
+  });
 });
