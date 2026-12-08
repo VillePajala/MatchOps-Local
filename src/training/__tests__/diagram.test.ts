@@ -32,6 +32,16 @@ import {
   snapToPlayer,
   toDiagramPoint,
   type DiagramEditorState,
+  PHASE_TWEEN_MS,
+  addFrame,
+  diagramAtFrame,
+  foldFrame,
+  frameCount,
+  hasPhases,
+  moveFrame,
+  removeFrame,
+  tweenFrames,
+  withObjectIds,
 } from '../diagram';
 import { TRAINING_LIMITS, normalizeDrillDiagram, type DrillDiagram } from '../types';
 
@@ -792,5 +802,318 @@ describe('full screen board sizing (fitBoard)', () => {
     expect(turnedNudge(1, 0, true)).toEqual([0, -1]); // screen right = up the board
     expect(turnedNudge(0, 1, true)).toEqual([1, 0]); // screen down = right on the board
     expect(turnedNudge(1, 0, false)).toEqual([1, 0]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phases (plan section 13.12 #33)
+// ---------------------------------------------------------------------------
+
+/** Two players, a ball (o1) and a turned small goal (o2) with an arrow; frame 2 moves the ball and p1. */
+const phased = (): DrillDiagram => ({
+  v: 2,
+  area: 'grid',
+  players: [
+    { id: 'p1', x: 10, y: 10, side: 'A' },
+    { id: 'p2', x: 50, y: 50, side: 'B', label: '7' },
+  ],
+  objects: [
+    { id: 'o1', type: 'ball', x: 12, y: 12 },
+    { id: 'o2', type: 'goal_small', x: 34, y: 95, rot: 350 },
+  ],
+  arrows: [{ kind: 'pass', from: [12, 12], to: [50, 50] }],
+  zones: [],
+  texts: [{ x: 5, y: 5, text: 'A' }],
+  phases: [
+    { at: { o1: { x: 50, y: 50 }, p1: { x: 20, y: 30 }, o2: { x: 34, y: 95, rot: 10 } }, arrows: [{ kind: 'run', from: [20, 30], to: [30, 60] }] },
+    // Frame 3 lists only p1: the rest stays where frame 2 put it.
+    { at: { p1: { x: 30, y: 60 } }, arrows: [] },
+  ],
+});
+
+describe('phases: frames of a drill (#33)', () => {
+  it('counts frames; a diagram without phases is one frame and is returned unchanged', () => {
+    const still = emptyDiagram('grid');
+    expect(frameCount(still)).toBe(1);
+    expect(hasPhases(still)).toBe(false);
+    expect(diagramAtFrame(still, 0)).toBe(still);
+    expect(diagramAtFrame(still, 3)).toBe(still);
+    expect(frameCount(phased())).toBe(3);
+    expect(frameCount(null)).toBe(0);
+  });
+
+  it('draws a frame: its positions (carried forward when not listed), its arrows, the shared rest', () => {
+    const d = phased();
+    const f1 = diagramAtFrame(d, 0);
+    expect(f1.phases).toBeUndefined();
+    expect(f1.players[0]).toMatchObject({ x: 10, y: 10 });
+    expect(f1.arrows).toEqual(d.arrows);
+    const f2 = diagramAtFrame(d, 1);
+    expect(f2.players[0]).toMatchObject({ id: 'p1', x: 20, y: 30 });
+    expect(f2.players[1]).toEqual(d.players[1]);
+    expect(f2.objects[0]).toMatchObject({ id: 'o1', x: 50, y: 50 });
+    expect(f2.objects[1]).toMatchObject({ rot: 10 });
+    expect(f2.arrows).toEqual([{ kind: 'run', from: [20, 30], to: [30, 60] }]);
+    expect(f2.texts).toEqual(d.texts);
+    const f3 = diagramAtFrame(d, 2);
+    expect(f3.players[0]).toMatchObject({ x: 30, y: 60 });
+    // The ball stays where frame 2 left it.
+    expect(f3.objects[0]).toMatchObject({ x: 50, y: 50 });
+    expect(f3.arrows).toEqual([]);
+    // Out of range: the nearest frame.
+    expect(diagramAtFrame(d, 9).players[0]).toMatchObject({ x: 30, y: 60 });
+  });
+
+  it('gives things ids once, keeping unique ones and renaming a duplicate copy', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('grid'),
+      players: [{ id: 'o1', x: 1, y: 1, side: 'A' }],
+      objects: [
+        { type: 'cone', x: 1, y: 1 },
+        { id: 'o5', type: 'ball', x: 2, y: 2 },
+        { id: 'o5', type: 'ball', x: 3, y: 3 },
+      ],
+    };
+    const ids = withObjectIds(d).objects.map((o) => o.id);
+    expect(ids[1]).toBe('o5');
+    expect(new Set(ids).size).toBe(3);
+    expect(ids).not.toContain('o1'); // a player's id
+    const once = withObjectIds(d);
+    expect(withObjectIds(once)).toBe(once);
+  });
+
+  it('"+" adds a copy of the frame shown after it, without arrows; at most four frames', () => {
+    const still: DrillDiagram = { ...emptyDiagram('grid'), players: [{ id: 'p1', x: 10, y: 10, side: 'A' }], objects: [{ type: 'ball', x: 11, y: 11 }], arrows: [{ kind: 'pass', from: [1, 1], to: [5, 5] }] };
+    const one = addFrame(still, 0);
+    expect(one.ok).toBe(true);
+    if (!one.ok) return;
+    expect(one.frame).toBe(1);
+    expect(frameCount(one.diagram)).toBe(2);
+    expect(one.diagram.objects[0].id).toBe('o1');
+    expect(diagramAtFrame(one.diagram, 1).players[0]).toMatchObject({ x: 10, y: 10 });
+    expect(diagramAtFrame(one.diagram, 1).arrows).toEqual([]);
+    // Frame 1 is untouched.
+    expect(diagramAtFrame(one.diagram, 0).arrows).toEqual(still.arrows);
+    let d = one.diagram;
+    for (let i = 0; i < 2; i++) {
+      const r = addFrame(d, frameCount(d) - 1);
+      if (!r.ok) throw new Error('add');
+      d = r.diagram;
+    }
+    expect(frameCount(d)).toBe(TRAINING_LIMITS.DIAGRAM_FRAMES_MAX);
+    expect(addFrame(d, 0).ok).toBe(false);
+  });
+
+  it('a copy of a middle frame lands right after it', () => {
+    const r = addFrame(phased(), 1);
+    if (!r.ok) throw new Error('add');
+    expect(r.frame).toBe(2);
+    expect(diagramAtFrame(r.diagram, 2).players[0]).toMatchObject({ x: 20, y: 30 });
+    expect(diagramAtFrame(r.diagram, 3).players[0]).toMatchObject({ x: 30, y: 60 });
+  });
+
+  it('deletes a frame (frame 1 too: frame 2 takes its place) and the last one left stays', () => {
+    const d = phased();
+    const r = removeFrame(d, 0);
+    if (!r.ok) throw new Error('remove');
+    expect(frameCount(r.diagram)).toBe(2);
+    expect(r.diagram.players[0]).toMatchObject({ x: 20, y: 30 });
+    expect(r.diagram.arrows).toEqual(d.phases![0].arrows);
+    expect(r.frame).toBe(0);
+    const middle = removeFrame(d, 1);
+    if (!middle.ok) throw new Error('remove');
+    // Frame 3 keeps its own picture (positions it inherited from frame 2 included).
+    expect(diagramAtFrame(middle.diagram, 1).objects[0]).toMatchObject({ x: 50, y: 50 });
+    expect(diagramAtFrame(middle.diagram, 1).players[0]).toMatchObject({ x: 30, y: 60 });
+    const last = removeFrame(removeFrame(middle.diagram, 1).ok ? (removeFrame(middle.diagram, 1) as { diagram: DrillDiagram }).diagram : middle.diagram, 0);
+    expect(last.ok).toBe(false);
+  });
+
+  it('removing down to one frame leaves an ordinary diagram (no phases)', () => {
+    const r = removeFrame(removeFrame(phased(), 2).ok ? (removeFrame(phased(), 2) as { diagram: DrillDiagram }).diagram : phased(), 1);
+    if (!r.ok) throw new Error('remove');
+    expect(r.diagram.phases).toBeUndefined();
+    expect(r.diagram.players[0]).toMatchObject({ x: 10, y: 10 });
+  });
+
+  it('moves a frame earlier / later (frame 1 included) and refuses past the ends', () => {
+    const d = phased();
+    const r = moveFrame(d, 1, -1);
+    if (!r.ok) throw new Error('move');
+    expect(r.frame).toBe(0);
+    expect(r.diagram.players[0]).toMatchObject({ x: 20, y: 30 });
+    expect(diagramAtFrame(r.diagram, 1).players[0]).toMatchObject({ x: 10, y: 10 });
+    expect(diagramAtFrame(r.diagram, 1).arrows).toEqual(d.arrows);
+    expect(moveFrame(d, 0, -1).ok).toBe(false);
+    expect(moveFrame(d, 2, 1).ok).toBe(false);
+  });
+
+  it('folds an edited later frame back: moves to that frame, added / deleted items and colours to all', () => {
+    const d = phased();
+    const view = diagramAtFrame(d, 1);
+    const edited: DrillDiagram = {
+      ...view,
+      players: [{ ...view.players[0], x: 40, y: 40 }, { ...view.players[1], label: '9' }, { id: 'p3', x: 60, y: 60, side: 'N' }],
+      objects: [view.objects[0], { type: 'cone', x: 5, y: 90 }],
+      arrows: [],
+    };
+    const doc = foldFrame(d, 1, edited);
+    // Frame 1 keeps p1's spot and its arrows; the new label holds everywhere.
+    expect(doc.players[0]).toMatchObject({ x: 10, y: 10 });
+    expect(doc.players[1].label).toBe('9');
+    expect(doc.arrows).toEqual(d.arrows);
+    expect(diagramAtFrame(doc, 1).players[0]).toMatchObject({ x: 40, y: 40 });
+    expect(diagramAtFrame(doc, 1).arrows).toEqual([]);
+    // The new player stands on the same spot in frame 1 and frame 3; the new cone got an id.
+    expect(diagramAtFrame(doc, 0).players[2]).toMatchObject({ id: 'p3', x: 60, y: 60 });
+    expect(diagramAtFrame(doc, 2).players[2]).toMatchObject({ x: 60, y: 60 });
+    expect(doc.objects).toHaveLength(2);
+    // A fresh id: the deleted goal's (o2) is never reused, so its old frame entries cannot move the cone.
+    expect(doc.objects[1].id).toBeTruthy();
+    expect(doc.objects[1].id).not.toBe('o2');
+    // The deleted goal (o2) is gone from every frame.
+    expect(doc.phases!.every((f) => !('o2' in f.at))).toBe(true);
+  });
+
+  it('folds frame 1: the diagram itself, the later frames kept', () => {
+    const d = phased();
+    const view = diagramAtFrame(d, 0);
+    const doc = foldFrame(d, 0, { ...view, players: [{ ...view.players[0], x: 1, y: 1 }, view.players[1]] });
+    expect(doc.players[0]).toMatchObject({ x: 1, y: 1 });
+    expect(diagramAtFrame(doc, 1).players[0]).toMatchObject({ x: 20, y: 30 });
+    // Without phases a fold is the view itself.
+    const still = emptyDiagram('grid');
+    expect(foldFrame(still, 0, still)).toBe(still);
+  });
+
+  describe('tweenFrames (interpolation)', () => {
+    it('starts on the first frame and ends on the second, arrows fully shown', () => {
+      const d = phased();
+      expect(tweenFrames(d, 0, 1, 0)).toEqual({ diagram: diagramAtFrame(d, 0), arrowOpacity: 1 });
+      expect(tweenFrames(d, 0, 1, 1)).toEqual({ diagram: diagramAtFrame(d, 1), arrowOpacity: 1 });
+      expect(tweenFrames(d, 0, 1, -2).diagram).toEqual(diagramAtFrame(d, 0));
+      expect(tweenFrames(d, 0, 1, 5).diagram).toEqual(diagramAtFrame(d, 1));
+    });
+
+    it('moves players and the ball part of the way, eased (symmetric at the middle)', () => {
+      const d = phased();
+      const mid = tweenFrames(d, 0, 1, 0.5).diagram;
+      // p1 10,10 -> 20,30; the ball 12,12 -> 50,50: on the way, on the straight line between.
+      const p = mid.players[0];
+      expect(p.x).toBeGreaterThan(10);
+      expect(p.x).toBeLessThan(20);
+      expect((p.y - 10) / (p.x - 10)).toBeCloseTo(2, 1);
+      expect(mid.objects[0].x).toBeGreaterThan(12);
+      expect(mid.objects[0].x).toBeLessThan(50);
+      // Eased (the Pelikirja's standard curve), not linear: half the time is not half the way.
+      expect(p.x).not.toBeCloseTo(15, 1);
+      // Further along at every later moment.
+      const xs = [0.1, 0.3, 0.6, 0.9].map((t) => tweenFrames(d, 0, 1, t).diagram.objects[0].x);
+      expect([...xs].sort((a, b) => a - b)).toEqual(xs);
+      // Something that does not move stays put.
+      expect(mid.players[1]).toEqual(d.players[1]);
+    });
+
+    it('turns a thing the short way round (350 -> 10 through 0)', () => {
+      const mid = tweenFrames(phased(), 0, 1, 0.5).diagram;
+      const rot = mid.objects[1].rot ?? 0;
+      // Through 0, never the long way via 180.
+      expect(rot < 15 || rot > 345).toBe(true);
+    });
+
+    it('fades the old arrows out, then the new ones in', () => {
+      const d = phased();
+      const a = tweenFrames(d, 0, 1, 0.2);
+      expect(a.diagram.arrows).toEqual(d.arrows);
+      expect(a.arrowOpacity).toBeCloseTo(0.6);
+      const b = tweenFrames(d, 0, 1, 0.8);
+      expect(b.diagram.arrows).toEqual(d.phases![0].arrows);
+      expect(b.arrowOpacity).toBeCloseTo(0.6);
+    });
+
+    it('also runs backwards (a step back) and the transition is about 1.2 s', () => {
+      const d = phased();
+      expect(tweenFrames(d, 1, 0, 1).diagram).toEqual(diagramAtFrame(d, 0));
+      expect(PHASE_TWEEN_MS).toBe(1200);
+    });
+  });
+
+  describe('editor reducer with frames', () => {
+    const start = (d: DrillDiagram = phased()): DiagramEditorState => ({ ...initialEditorState(d), tool: 'select' });
+
+    it('opens on frame 1; switching frames draws that frame and lets go of the selection', () => {
+      let s = start();
+      expect(s.frame).toBe(0);
+      expect(s.diagram.phases).toBeUndefined();
+      s = diagramEditorReducer(s, { type: 'select', refs: [{ list: 'players', index: 0 }] });
+      s = diagramEditorReducer(s, { type: 'frame', index: 1 });
+      expect(s.frame).toBe(1);
+      expect(s.selected).toEqual([]);
+      expect(s.diagram.players[0]).toMatchObject({ x: 20, y: 30 });
+      expect(s.past).toHaveLength(0);
+    });
+
+    it('a move in frame 2 changes only frame 2 and is one undo step', () => {
+      let s = diagramEditorReducer(start(), { type: 'frame', index: 1 });
+      s = diagramEditorReducer(s, { type: 'select', refs: [{ list: 'players', index: 0 }] });
+      s = diagramEditorReducer(s, { type: 'tap', at: [60, 80], hit: null });
+      expect(s.diagram.players[0]).toMatchObject({ x: 60, y: 80 });
+      expect(s.doc.players[0]).toMatchObject({ x: 10, y: 10 });
+      expect(diagramAtFrame(s.doc, 1).players[0]).toMatchObject({ x: 60, y: 80 });
+      s = diagramEditorReducer(s, { type: 'undo' });
+      expect(diagramAtFrame(s.doc, 1).players[0]).toMatchObject({ x: 20, y: 30 });
+      expect(s.frame).toBe(1);
+    });
+
+    it('a drag in frame 2 is folded in at its end', () => {
+      let s = diagramEditorReducer(start(), { type: 'frame', index: 1 });
+      s = diagramEditorReducer(s, { type: 'dragStart', hit: { list: 'objects', index: 0 } });
+      s = diagramEditorReducer(s, { type: 'dragMove', dx: -10, dy: 0 });
+      expect(s.doc).toEqual(phased()); // nothing stored mid-drag
+      s = diagramEditorReducer(s, { type: 'dragEnd' });
+      expect(diagramAtFrame(s.doc, 1).objects[0]).toMatchObject({ x: 40, y: 50 });
+      expect(s.doc.objects[0]).toMatchObject({ x: 12, y: 12 });
+      expect(s.past).toHaveLength(1);
+    });
+
+    it('places an item in frame 3: it is in every frame (with an id) and deleting it removes it from all', () => {
+      let s = diagramEditorReducer(start(), { type: 'frame', index: 2 });
+      s = diagramEditorReducer(s, { type: 'tool', tool: 'cone' });
+      s = diagramEditorReducer(s, { type: 'tap', at: [30, 30], hit: null });
+      expect(s.doc.objects).toHaveLength(3);
+      const id = s.doc.objects[2].id;
+      expect(id).toBeTruthy();
+      expect(s.diagram.objects[2].id).toBe(id);
+      expect(diagramAtFrame(s.doc, 0).objects[2]).toMatchObject({ x: 30, y: 30 });
+      s = diagramEditorReducer(s, { type: 'select', refs: [{ list: 'objects', index: 2 }] });
+      s = diagramEditorReducer(s, { type: 'deleteSelected' });
+      expect(s.doc.objects).toHaveLength(2);
+      expect(s.doc.phases!.every((f) => !(id! in f.at))).toBe(true);
+    });
+
+    it('add / delete / move frame are undoable steps; clear empties every frame', () => {
+      let s = start({ ...emptyDiagram('grid'), players: [{ id: 'p1', x: 10, y: 10, side: 'A' }] });
+      s = diagramEditorReducer(s, { type: 'addFrame' });
+      expect(frameCount(s.doc)).toBe(2);
+      expect(s.frame).toBe(1);
+      s = diagramEditorReducer(s, { type: 'moveFrame', dir: -1 });
+      expect(s.frame).toBe(0);
+      s = diagramEditorReducer(s, { type: 'removeFrame' });
+      expect(frameCount(s.doc)).toBe(1);
+      s = diagramEditorReducer(s, { type: 'undo' });
+      expect(frameCount(s.doc)).toBe(2);
+      s = diagramEditorReducer(s, { type: 'clear' });
+      expect(frameCount(s.doc)).toBe(1);
+      expect(isDiagramEmpty(s.doc)).toBe(true);
+      expect(s.frame).toBe(0);
+    });
+
+    it('a drill without phases edits exactly as before (the document is the diagram)', () => {
+      let s: DiagramEditorState = { ...initialEditorState(null), tool: 'playerA' };
+      s = diagramEditorReducer(s, { type: 'tap', at: [10, 10], hit: null });
+      expect(s.doc).toBe(s.diagram);
+      expect(s.doc.phases).toBeUndefined();
+      expect(s.doc.objects.every((o) => o.id === undefined)).toBe(true);
+    });
   });
 });

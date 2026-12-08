@@ -2,7 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import PracticeCard from '../PracticeCard';
-import type { GroupsBlock, TrainingSession } from '../types';
+import type { DrillDiagram, GroupsBlock, TrainingSession } from '../types';
 
 /** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
 const mockGroups = { on: true };
@@ -711,5 +711,158 @@ describe('PracticeCard: the picture on the full screen', () => {
     } finally {
       delete (document.documentElement as unknown as { requestFullscreen?: unknown }).requestFullscreen;
     }
+  });
+});
+
+/**
+ * #33 phases: the drill view plays a phased harjoite (tween between frames,
+ * the arrows of the frame reached fading in), steps and jumps with the dots;
+ * prefers-reduced-motion leaves steps only (no play, no tween).
+ */
+describe('PracticeCard: phases (#33)', () => {
+  const phasedDiagram = (): DrillDiagram => {
+    const d = drill().diagram!;
+    return {
+      ...d,
+      objects: [{ id: 'o1', type: 'ball' as const, x: 12, y: 12 }],
+      phases: [
+        { at: { a1: { x: 34, y: 50 }, o1: { x: 36, y: 52 } }, arrows: [{ kind: 'run' as const, from: [34, 50] as [number, number], to: [50, 80] as [number, number] }] },
+        { at: { a1: { x: 50, y: 80 } }, arrows: [] },
+      ],
+    };
+  };
+  const phasedSession = () => {
+    const base = session();
+    return session({ attendance: [], blocks: base.blocks.map((b) => (b.type === 'activity' ? { ...b, diagram: phasedDiagram() } : b)) });
+  };
+
+  let queue = new Map<number, FrameRequestCallback>();
+  let nextId = 0;
+  const cancelSpy = jest.fn();
+  /** Runs the waiting animation frame(s) at time `now` (ms). */
+  const frameAt = (now: number) =>
+    act(() => {
+      const callbacks = [...queue.values()];
+      queue = new Map();
+      callbacks.forEach((cb) => cb(now));
+    });
+  const setReducedMotion = (reduced: boolean) => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: query.includes('reduced-motion') ? reduced : false,
+        media: query,
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+      }),
+    });
+  };
+  /** The first player's drawn spot (the board's translate). */
+  const firstPlayer = () => screen.getByTestId('card-drill-diagram').querySelector('[data-testid="diagram-player"]')!.getAttribute('transform');
+  const openDrill = () => {
+    renderCard(phasedSession());
+    fireEvent.click(screen.getAllByRole('button', { name: /Open the drill:/ })[0]);
+  };
+
+  beforeEach(() => {
+    queue = new Map();
+    nextId = 0;
+    cancelSpy.mockReset();
+    jest.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      nextId += 1;
+      queue.set(nextId, cb);
+      return nextId;
+    });
+    jest.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      cancelSpy(id);
+      queue.delete(id);
+    });
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    delete (window as unknown as { matchMedia?: unknown }).matchMedia;
+  });
+
+  it('marks a phased picture on the card and shows play, steps and a dot per frame in the drill view', () => {
+    renderCard(phasedSession());
+    expect(screen.getAllByTestId('diagram-phases-badge')[0]).toHaveTextContent('3');
+    fireEvent.click(screen.getAllByRole('button', { name: /Open the drill:/ })[0]);
+    const controls = screen.getByTestId('card-phase-controls');
+    expect(within(controls).getByRole('button', { name: 'Play' })).toBeInTheDocument();
+    expect(within(controls).getByTestId('card-phase-controls-dot-1')).toHaveAttribute('aria-current', 'step');
+    expect(within(controls).getByTestId('card-phase-controls-dot-3')).toBeInTheDocument();
+    expect(within(controls).getByTestId('card-phase-controls-prev')).toBeDisabled();
+    expect(screen.getByTestId('card-drill-diagram')).toHaveAttribute('data-frame', '1');
+  });
+
+  /** @critical the tween: the players and the ball move between the frames, the arrows fade. */
+  it('a step tweens to the next frame over about 1.2 s', () => {
+    openDrill();
+    const start = firstPlayer();
+    fireEvent.click(screen.getByTestId('card-phase-controls-next'));
+    frameAt(1000);
+    frameAt(1600); // half way
+    const middle = firstPlayer();
+    expect(middle).not.toBe(start);
+    const arrows = screen.getByTestId('card-drill-diagram').querySelector('[data-testid="diagram-arrows"]')!;
+    expect(Number(arrows.getAttribute('opacity'))).toBeLessThan(1);
+    frameAt(2300); // done
+    expect(screen.getByTestId('card-drill-diagram')).toHaveAttribute('data-frame', '2');
+    const end = firstPlayer();
+    expect(end).not.toBe(middle);
+    expect(screen.getByTestId('card-drill-diagram').querySelector('[data-testid="diagram-arrows"]')!.getAttribute('opacity')).toBeNull();
+    expect(queue.size).toBe(0);
+  });
+
+  it('play runs through every frame and stops on the last; play again starts over', () => {
+    openDrill();
+    fireEvent.click(screen.getByTestId('card-phase-controls-play'));
+    expect(screen.getByTestId('card-phase-controls-play')).toHaveAccessibleName('Pause');
+    let now = 0;
+    for (let i = 0; i < 20 && queue.size > 0; i++) {
+      frameAt(now);
+      now += 400;
+    }
+    expect(screen.getByTestId('card-drill-diagram')).toHaveAttribute('data-frame', '3');
+    expect(screen.getByTestId('card-phase-controls-play')).toHaveAccessibleName('Play');
+    expect(screen.getByTestId('card-phase-controls-next')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('card-phase-controls-play'));
+    expect(screen.getByTestId('card-drill-diagram')).toHaveAttribute('data-frame', '1');
+  });
+
+  it('the dots jump straight to a frame; closing the view stops the animation', () => {
+    openDrill();
+    fireEvent.click(screen.getByTestId('card-phase-controls-dot-3'));
+    expect(screen.getByTestId('card-drill-diagram')).toHaveAttribute('data-frame', '3');
+    fireEvent.click(screen.getByTestId('card-phase-controls-dot-1'));
+    fireEvent.click(screen.getByTestId('card-phase-controls-play'));
+    frameAt(0);
+    expect(queue.size).toBe(1);
+    fireEvent.click(screen.getByTestId('card-drill-close'));
+    expect(cancelSpy).toHaveBeenCalled();
+    expect(queue.size).toBe(0);
+  });
+
+  it('prefers-reduced-motion: no play button and the steps jump without a tween', () => {
+    setReducedMotion(true);
+    openDrill();
+    expect(screen.queryByTestId('card-phase-controls-play')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('card-phase-controls-next'));
+    expect(screen.getByTestId('card-drill-diagram')).toHaveAttribute('data-frame', '2');
+    expect(queue.size).toBe(0);
+  });
+
+  it('the full screen view plays too', () => {
+    openDrill();
+    fireEvent.click(screen.getByTestId('card-drill-diagram'));
+    expect(within(screen.getByTestId('diagram-fullscreen-view')).getByTestId('fullscreen-phase-controls')).toBeInTheDocument();
+  });
+
+  it('a harjoite without phases has no controls and no badge', () => {
+    renderCard(cardSession());
+    expect(screen.queryByTestId('diagram-phases-badge')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
+    expect(screen.queryByTestId('card-phase-controls')).not.toBeInTheDocument();
   });
 });

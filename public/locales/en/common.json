@@ -5126,6 +5126,21 @@
       "todayOrPrevious": "Today {{time}} – plan it or use last time's as a base",
       "usePrevious": "Use last time's as a base",
       "planHint": "Time and place from the slot"
+    },
+    "phases": {
+      "label": "Phases",
+      "strip": "Phase",
+      "play": "Play",
+      "pause": "Pause",
+      "prev": "Previous phase",
+      "next": "Next phase",
+      "frame": "Phase {{n}}",
+      "frameOf": "Phase {{n}} / {{total}}",
+      "add": "Add a phase (a copy of phase {{n}})",
+      "remove": "Delete phase {{n}}",
+      "moveEarlier": "Move phase {{n}} earlier",
+      "moveLater": "Move phase {{n}} later",
+      "hintFrame": "Phase {{n}}: move the players and the ball to where they go."
     }
   },
   "clubAdmin": {

@@ -1344,3 +1344,145 @@ test('T19 ages + Helpota / Vaikeuta at 360 px: the editor, the database, the pic
   await view.scrollIntoViewIfNeeded();
   await shotR6(page, 'card-drill');
 });
+
+/** Screenshots of #33 (phases) go to SHOTS_DIR when it is set. */
+const shotPhases = async (page: Device['page'], name: string) => {
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/phases-${name}.png` });
+};
+
+/**
+ * #33 phases (plan section 13.12): a phased starter (Rondo 4v1) copied into an
+ * own drill keeps its frames; the editor's frame strip ("Vaihe 1 2 3 +") in
+ * portrait and on the full screen; a fourth frame added and a player moved in
+ * it; the frames stored in drills.diagram (JSONB, no migration); the Practice
+ * Card playing them (a sequence of frames of the tween); the PDF and the phone
+ * images with the frames side by side.
+ */
+test('T20 phases at 360 px: the frame strip, the database, playback on the Practice Card, the shared frames', async ({ browser }) => {
+  const a = await actor('t20-a', TRAINING);
+  await seedOwnData(a, { teamId: 'tm', teamName: 'P2015', players: ROSTER });
+  const phone = await open(browser, a, 'phone');
+  const page = phone.page;
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  await openTraining(page);
+
+  // --- The starter view plays; "Kopioi omaksi" keeps the frames.
+  await page.getByTestId('training-drills-row').click();
+  await page.getByTestId('drill-browse-starters').click();
+  await page.getByTestId('starter-search').fill('Rondo 4v1');
+  await page.getByTestId('starter-card').first().getByRole('button', { name: /Rondo 4v1$/ }).first().click();
+  const starter = page.getByTestId('starter-drill-view');
+  await expect(starter.getByTestId('phase-controls-dot-3')).toBeVisible();
+  await starter.getByTestId('starter-drill-copy').click();
+  const editor = page.getByTestId('drill-editor');
+  await expect(editor).toBeVisible();
+
+  // --- The frame strip under the pitch (portrait, 360 px).
+  const strip = editor.getByTestId('diagram-frames');
+  await expect(strip.getByTestId('diagram-frame-3')).toBeVisible();
+  await editor.getByTestId('drill-diagram-surface').scrollIntoViewIfNeeded();
+  await strip.scrollIntoViewIfNeeded();
+  await shotPhases(page, 'editor');
+  await strip.getByTestId('diagram-frame-2').click();
+  await expect(strip.getByTestId('diagram-frame-2')).toHaveAttribute('aria-pressed', 'true');
+  // "+" copies frame 3 into frame 4; move the defender there.
+  await strip.getByTestId('diagram-frame-3').click();
+  await strip.getByTestId('diagram-frame-add').click();
+  await expect(strip.getByTestId('diagram-frame-4')).toHaveAttribute('aria-pressed', 'true');
+  await expect(strip.getByTestId('diagram-frame-add')).toHaveCount(0);
+  const defender = editor.locator('[data-testid="diagram-player"][data-side="B"]').first();
+  const box = (await defender.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2 + 30, { steps: 6 });
+  await page.mouse.up();
+  // The strip and the toolbar fit the phone (nothing wider than 360 px), also at 320 px.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await shotPhases(page, 'editor-frame4');
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  // Every strip button inside the pitch's width.
+  const boardBox = (await editor.getByTestId('drill-diagram-box').boundingBox())!;
+  for (const b of await strip.getByRole('button').all()) {
+    const bb = (await b.boundingBox())!;
+    expect(bb.x + bb.width).toBeLessThanOrEqual(boardBox.x + boardBox.width + 1);
+  }
+  await shotPhases(page, 'editor-320');
+  await page.setViewportSize({ width: 360, height: 740 });
+
+  // --- The full screen editor: the strip under the pitch (portrait), at the side (landscape).
+  await editor.getByTestId('diagram-fullscreen-open').click();
+  const full = page.getByTestId('diagram-fullscreen');
+  await expect(full.getByTestId('diagram-frames')).toBeVisible();
+  await shotPhases(page, 'editor-fullscreen');
+  await page.setViewportSize({ width: 740, height: 360 });
+  await expect(full).toHaveAttribute('data-orientation', 'landscape');
+  await expect(full.getByTestId('diagram-fullscreen-side').getByTestId('diagram-frames')).toBeVisible();
+  await shotPhases(page, 'editor-fullscreen-landscape');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await full.getByTestId('diagram-fullscreen-done').click();
+  await expect(full).toBeHidden();
+  await page.getByTestId('drill-save').click();
+  await expect(editor).toBeHidden();
+
+  // --- Stored in drills.diagram (JSONB): frame 1 + three phases, the moved defender in frame 4.
+  await expect.poll(async () =>
+    (await sql<{ n: number }>(
+      `select jsonb_array_length(diagram->'phases') as n from public.drills where user_id = ${q(a.id)} and name = 'Rondo 4v1'`))[0]?.n ?? null,
+  { timeout: 90_000 }).toBe(3);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('drill-library')).toBeHidden();
+
+  // --- A practice with it; the Practice Card's drill view plays the frames.
+  await page.getByTestId('training-new-session').click();
+  await page.getByTestId('session-theme').fill('Rondot');
+  await page.getByTestId('add-drill').click();
+  const picker = page.getByTestId('drill-picker');
+  await picker.getByTestId('drill-picker-shelf-own').click();
+  await expect(picker.getByTestId('drill-picker-item').first().getByTestId('diagram-phases-badge')).toHaveText('4');
+  await picker.getByTestId('drill-picker-item').first().click();
+  await expect(picker).toBeHidden();
+  await page.getByTestId('session-save').click();
+  await expect(page.getByTestId('session-editor')).toBeHidden();
+  await page.getByTestId('session-row').filter({ hasText: 'Rondot' }).first().click();
+  const card = page.getByTestId('practice-card');
+  await expect(card).toBeVisible();
+  await shotPhases(page, 'card');
+  await card.getByTestId('card-block-open').first().click();
+  const picture = page.getByTestId('card-drill-diagram');
+  await expect(picture).toHaveAttribute('data-frame', '1');
+  await shotPhases(page, 'anim-1');
+  await page.getByTestId('card-phase-controls-play').click();
+  // The hold (0.7 s), then the move (1.2 s): pictures along the way.
+  // (A screenshot itself takes a moment: the pictures fall along the first moves.)
+  await page.waitForTimeout(800);
+  await shotPhases(page, 'anim-2');
+  await shotPhases(page, 'anim-3');
+  await shotPhases(page, 'anim-4');
+  await shotPhases(page, 'card-playing');
+  await expect(picture).toHaveAttribute('data-frame', '4', { timeout: 15_000 });
+  await expect(page.getByTestId('card-phase-controls-play')).toHaveAccessibleName('Toista');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('card-drill-view')).toBeHidden();
+
+  // --- "Jaa": the PDF and the phone images draw the frames side by side.
+  await card.getByTestId('card-share').click();
+  const share = page.getByTestId('practice-share');
+  await share.getByTestId('share-make-pdf').click();
+  await expect(share.getByTestId('share-ready')).toContainText('PDF valmis', { timeout: 60_000 });
+  const [pdf] = await Promise.all([page.waitForEvent('download'), share.getByTestId('share-save').click()]);
+  if (SHOTS) {
+    await pdf.saveAs(`${SHOTS}/phases-practice.pdf`);
+    const { execFileSync } = await import('child_process');
+    execFileSync('pdftoppm', ['-png', '-r', '70', '-f', '1', '-l', '1', '-singlefile', `${SHOTS}/phases-practice.pdf`, `${SHOTS}/phases-pdf`]);
+  }
+  await share.getByTestId('share-back').click();
+  const downloads: Download[] = [];
+  page.on('download', (d) => downloads.push(d));
+  await share.getByTestId('share-make-images').click();
+  await expect(share.getByTestId('share-ready')).toContainText(/Kuva/, { timeout: 60_000 });
+  await share.getByTestId('share-save').click();
+  await expect.poll(() => downloads.length, { timeout: 30_000 }).toBeGreaterThan(0);
+  if (SHOTS) await downloads[0].saveAs(`${SHOTS}/phases-phone.png`);
+});

@@ -6,7 +6,7 @@ import { HiOutlineDocumentDuplicate } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { ModalStickyPrimary, Z_LAYER, neutralBadgeStyle, sectionLabelStyle, subtextStyle } from '@/styles/modalStyles';
-import { DrillDiagramThumb } from './DrillDiagramBoard';
+import { PhasedDiagram } from './DrillDiagramBoard';
 import TrainingModal from './TrainingModal';
 import { DrillAdaptations, TextParagraphs, categoryLabel, drillAgeLabel, focusTagLabel, pointsHeadingLabel } from './DrillEditor';
 import { playerRangeText } from './drillLibrary';
@@ -59,11 +59,7 @@ export default function StarterDrillView({
         {meta.join(' · ')}
       </p>
 
-      {drill.diagram && (
-        <div className="overflow-hidden rounded-[16px]">
-          <DrillDiagramThumb diagram={drill.diagram} gameType={drill.gameType} fallbackWidth={320} />
-        </div>
-      )}
+      {drill.diagram && <PhasedDiagram diagram={drill.diagram} gameType={drill.gameType} fallbackWidth={320} />}
 
       {(drill.focusTags ?? []).length > 0 && (
         <ul className="flex flex-wrap gap-2" aria-label={t('training.drills.focus', 'Focus')}>

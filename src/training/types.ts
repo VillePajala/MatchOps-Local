@@ -82,7 +82,9 @@ export type DrillSource = 'own' | 'starter' | `club:${string}`;
  * zones with shading and colour, text labels, player numbers, goalkeepers and
  * team colours. Every new field is optional, so a version 1 diagram is read as
  * version 2 unchanged (normalizeDrillDiagram) and draws exactly as before.
- * Phases / frames and real metres come later; they will bump the version again.
+ * Phases (plan section 13.12 #33) are optional fields on version 2 (`phases`,
+ * an object `id`), not a new version: an older app reads a phased diagram as
+ * its first frame instead of "no picture". Real metres come later.
  */
 export const DRILL_DIAGRAM_VERSION = 2;
 export const DRILL_DIAGRAM_AREAS = ['full', 'half', 'quarter', 'grid'] as const;
@@ -128,6 +130,11 @@ export const DRILL_OBJECT_TYPES = [
 ] as const;
 export type DrillObjectType = (typeof DRILL_OBJECT_TYPES)[number];
 export interface DrillDiagramObject {
+  /**
+   * Set when the diagram has phases (#33): a frame says where the thing stands
+   * by this id. Without phases things need no id (version 1 / 2 pictures).
+   */
+  id?: string;
   type: DrillObjectType;
   x: number;
   y: number;
@@ -171,6 +178,30 @@ export interface DrillDiagramText {
   rot?: number;
 }
 
+/** Where a player or a thing stands in a later frame (a thing may also be turned). */
+export interface DrillFramePosition {
+  x: number;
+  y: number;
+  rot?: number;
+}
+
+/**
+ * A later frame of a phased drill (plan section 13.12 #33). Frame 1 is the
+ * diagram itself; frames 2-4 hold only what moves:
+ * - `at`: positions keyed by player id / thing id. An item missing from a frame
+ *   stands where it stood in the frame before (so an item added later, or one
+ *   that does not move, needs no entry).
+ * - `arrows`: this frame's own arrows (frame 1's are the diagram's `arrows`).
+ * Everything else - which items there are, their kind, colour, number and
+ * name, the zones, the texts, the area and the team colours - is shared by all
+ * frames: an item exists in every frame (added or deleted in any frame, it is
+ * added to or deleted from all of them).
+ */
+export interface DrillDiagramFrame {
+  at: Record<string, DrillFramePosition>;
+  arrows: DrillDiagramArrow[];
+}
+
 export interface DrillDiagram {
   v: typeof DRILL_DIAGRAM_VERSION;
   area: DrillDiagramArea;
@@ -181,6 +212,8 @@ export interface DrillDiagram {
   texts: DrillDiagramText[];
   /** The two teams' colours for this drill; absent = A yellow, B blue. */
   teams?: { A?: DiagramColor; B?: DiagramColor };
+  /** Frames 2-4 of a phased drill (#33); absent = one frame, drawn exactly as before. */
+  phases?: DrillDiagramFrame[];
 }
 
 /**
@@ -464,6 +497,8 @@ export const TRAINING_LIMITS = {
   DIAGRAM_TAG_MAX: 24,
   DIAGRAM_TEXT_MAX: 40,
   DIAGRAM_ORDER_MAX: 20,
+  /** Frames of a phased drill, the first (the diagram itself) included (#33). */
+  DIAGRAM_FRAMES_MAX: 4,
   /** Focus tags per drill, and one own tag's length (073). */
   TAGS_MAX: 20,
   TAG_MAX: 40,
@@ -583,6 +618,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
       ...(p.gk === true ? { gk: true as const } : {}),
     });
   }
+  const ids = new Set(players.map((p) => p.id));
   const objects: DrillDiagramObject[] = [];
   for (const o of list(raw.objects)) {
     if (!isObject(o)) continue;
@@ -590,7 +626,12 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     const x = coord(o.x, 68);
     const y = coord(o.y, 100);
     if (!type || x === undefined || y === undefined) continue;
+    // A thing's id (phases, #33): one per diagram, never a player's.
+    const id = str(o.id, 64);
+    const freeId = id !== undefined && !ids.has(id);
+    if (freeId) ids.add(id);
     objects.push({
+      ...(freeId ? { id } : {}),
       type,
       x,
       y,
@@ -599,21 +640,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
       ...(type === 'coach' ? optional('label', str(o.label, TRAINING_LIMITS.DIAGRAM_TAG_MAX)) : {}),
     });
   }
-  const arrows: DrillDiagramArrow[] = [];
-  for (const a of list(raw.arrows)) {
-    if (!isObject(a)) continue;
-    const kind = oneOf(DRILL_ARROW_KINDS, a.kind);
-    const from = point(a.from);
-    const to = point(a.to);
-    if (!kind || !from || !to) continue;
-    const bend =
-      typeof a.bend === 'number' && Number.isFinite(a.bend) ? Math.round(Math.min(1, Math.max(-1, a.bend)) * 100) / 100 : 0;
-    const n =
-      typeof a.n === 'number' && Number.isFinite(a.n) && a.n >= 1
-        ? Math.min(TRAINING_LIMITS.DIAGRAM_ORDER_MAX, Math.round(a.n))
-        : undefined;
-    arrows.push({ kind, from, to, ...(bend !== 0 ? { bend } : {}), ...optional('n', n) });
-  }
+  const arrows = normalizeArrows(list(raw.arrows));
   const zones: DrillDiagramZone[] = [];
   for (const z of list(raw.zones)) {
     if (!isObject(z)) continue;
@@ -656,6 +683,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
   const rawTeams = isObject(raw.teams) ? raw.teams : {};
   const teamA = colorOf(rawTeams.A);
   const teamB = colorOf(rawTeams.B);
+  const phases = normalizePhases(raw.phases, players, objects);
   return {
     v: DRILL_DIAGRAM_VERSION,
     area: oneOf(DRILL_DIAGRAM_AREAS, raw.area) ?? 'full',
@@ -665,7 +693,58 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     zones,
     texts,
     ...(teamA || teamB ? { teams: { ...optional('A', teamA), ...optional('B', teamB) } } : {}),
+    ...(phases.length > 0 ? { phases } : {}),
   };
+}
+
+function normalizeArrows(items: unknown[]): DrillDiagramArrow[] {
+  const arrows: DrillDiagramArrow[] = [];
+  for (const a of items) {
+    if (!isObject(a)) continue;
+    const kind = oneOf(DRILL_ARROW_KINDS, a.kind);
+    const from = point(a.from);
+    const to = point(a.to);
+    if (!kind || !from || !to) continue;
+    const bend =
+      typeof a.bend === 'number' && Number.isFinite(a.bend) ? Math.round(Math.min(1, Math.max(-1, a.bend)) * 100) / 100 : 0;
+    const n =
+      typeof a.n === 'number' && Number.isFinite(a.n) && a.n >= 1
+        ? Math.min(TRAINING_LIMITS.DIAGRAM_ORDER_MAX, Math.round(a.n))
+        : undefined;
+    arrows.push({ kind, from, to, ...(bend !== 0 ? { bend } : {}), ...optional('n', n) });
+  }
+  return arrows;
+}
+
+/**
+ * Frames 2-4 (#33): at most DIAGRAM_FRAMES_MAX - 1 of them; a position kept
+ * only for an id the diagram has (a player, or a thing with an id), on the
+ * board; a turn only for a thing. Anything else is dropped.
+ */
+function normalizePhases(raw: unknown, players: DrillDiagramPlayer[], objects: DrillDiagramObject[]): DrillDiagramFrame[] {
+  if (!Array.isArray(raw)) return [];
+  const known = new Map<string, 'player' | 'object'>();
+  for (const p of players) known.set(p.id, 'player');
+  for (const o of objects) if (o.id) known.set(o.id, 'object');
+  const cap = TRAINING_LIMITS.DIAGRAM_ITEMS_MAX;
+  const frames: DrillDiagramFrame[] = [];
+  for (const f of raw.slice(0, cap)) {
+    if (frames.length >= TRAINING_LIMITS.DIAGRAM_FRAMES_MAX - 1) break;
+    if (!isObject(f)) continue;
+    const at: Record<string, DrillFramePosition> = {};
+    if (isObject(f.at)) {
+      for (const [id, pos] of Object.entries(f.at)) {
+        const kind = known.get(id);
+        if (!kind || !isObject(pos)) continue;
+        const x = coord(pos.x, 68);
+        const y = coord(pos.y, 100);
+        if (x === undefined || y === undefined) continue;
+        at[id] = { x, y, ...(kind === 'object' ? optional('rot', rotation(pos.rot)) : {}) };
+      }
+    }
+    frames.push({ at, arrows: normalizeArrows(Array.isArray(f.arrows) ? f.arrows.slice(0, cap) : []) });
+  }
+  return frames;
 }
 
 function normalizeEquipment(raw: unknown): DrillEquipment[] {

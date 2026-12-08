@@ -1,6 +1,8 @@
 'use client';
 
-import React, { memo, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { HiChevronLeft, HiChevronRight, HiPause, HiPlay } from 'react-icons/hi2';
 import { getFieldConfig } from '@/config/fieldConfigs';
 import { ARROW_STYLE, GrassCanvas, arrowGeometry, discRadii, headPath } from '@/playbook/PlaybookPitch';
 import { bendControl, quadPoint } from '@/playbook/motion';
@@ -10,11 +12,16 @@ import {
   GRID_STEP_X,
   LONG_ALONG,
   OBJECT_REACH,
+  PHASE_HOLD_MS,
+  PHASE_TWEEN_MS,
   diagramAspect,
+  diagramAtFrame,
+  frameCount,
   gridStepY,
   hasRef,
   textFontPx,
   textHalfWidth,
+  tweenFrames,
   type ArrowTool,
   type DiagramHandle,
   type DiagramItemRef,
@@ -77,6 +84,8 @@ interface DrillDiagramBoardProps {
    * stored turn and hit area) turns with the drawing. Nothing stored changes.
    */
   turn?: 0 | 90;
+  /** The arrows' visibility (0..1): a phased drill's playback fades them between frames (#33). */
+  arrowOpacity?: number;
 }
 
 /** The board's height for a width: the area's aspect (a half pitch is wider than long). */
@@ -143,6 +152,7 @@ function DrillDiagramBoard({
   grid = false,
   ariaLabel,
   turn = 0,
+  arrowOpacity = 1,
 }: DrillDiagramBoardProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const netId = `dg-net-${uid}`;
@@ -356,7 +366,9 @@ function DrillDiagramBoard({
 
         {diagram.zones.map((z, i) => zoneShape(z, i, isSel({ list: 'zones', index: i })))}
 
-        {diagram.arrows.map(arrowShape)}
+        <g opacity={arrowOpacity < 1 ? arrowOpacity : undefined} data-testid="diagram-arrows">
+          {diagram.arrows.map(arrowShape)}
+        </g>
 
         {diagram.objects.map((o, i) => {
           const [x, y] = px([o.x, o.y]);
@@ -441,7 +453,9 @@ function DrillDiagramBoard({
         })}
 
         {/* Order badges last but the editing aids: never covered by a label, a player or a thing. */}
-        <g data-testid="diagram-arrow-numbers">{diagram.arrows.map(arrowBadge)}</g>
+        <g data-testid="diagram-arrow-numbers" opacity={arrowOpacity < 1 ? arrowOpacity : undefined}>
+          {diagram.arrows.map(arrowBadge)}
+        </g>
 
         {previewShape()}
 
@@ -501,9 +515,314 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
     return () => ro.disconnect();
   }, []);
   const width = Math.floor(w > 0 ? w : fallbackWidth);
+  const frames = frameCount(diagram);
+  const first = useMemo(() => diagramAtFrame(diagram, 0), [diagram]);
   return (
-    <div ref={ref} className="w-full" aria-hidden="true">
-      <DrillDiagramBoard diagram={diagram} width={width} gameType={gameType} still />
+    <div ref={ref} className="relative w-full" aria-hidden="true">
+      <DrillDiagramBoard diagram={first} width={width} gameType={gameType} still />
+      {/* A phased drill (#33) says so on its small picture: a play mark and the number of frames. */}
+      {frames > 1 && (
+        <span
+          className="absolute bottom-1 left-1 flex items-center gap-0.5 rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
+          data-testid="diagram-phases-badge"
+        >
+          <HiPlay className="h-2.5 w-2.5" />
+          {frames}
+        </span>
+      )}
+    </div>
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Phase playback (plan section 13.12 #33): play / step through a phased
+// drill's frames. The items tween (tweenFrames, requestAnimationFrame) and the
+// arrows of the frame reached fade in. Under prefers-reduced-motion there is
+// no play and no tween: the steps jump. The loop stops on unmount.
+// ---------------------------------------------------------------------------
+
+/** prefers-reduced-motion, following the setting while mounted. */
+export function usePrefersReducedMotion(): boolean {
+  const query = '(prefers-reduced-motion: reduce)';
+  const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(query);
+    const update = () => setReduced(mq.matches);
+    update();
+    mq.addEventListener?.('change', update);
+    return () => mq.removeEventListener?.('change', update);
+  }, []);
+  return reduced;
+}
+
+export interface PhasePlayback {
+  /** Frames in all (1 = no phases: no controls). */
+  count: number;
+  /** The frame shown (during a transition: the one it is heading to). */
+  frame: number;
+  /** What to draw now. */
+  diagram: DrillDiagram;
+  arrowOpacity: number;
+  playing: boolean;
+  /** Motion is off (prefers-reduced-motion): no play, steps jump. */
+  reduced: boolean;
+  toggle: () => void;
+  step: (dir: -1 | 1) => void;
+  goTo: (frame: number) => void;
+}
+
+interface Tween {
+  from: number;
+  to: number;
+  t: number;
+}
+
+export function usePhasePlayback(diagram: DrillDiagram): PhasePlayback {
+  const count = frameCount(diagram);
+  const reduced = usePrefersReducedMotion();
+  const [frame, setFrame] = useState(0);
+  const [tween, setTween] = useState<Tween | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const raf = useRef<number | null>(null);
+  const frameRef = useRef(0);
+  const tweenRef = useRef<Tween | null>(null);
+
+  const show = useCallback((f: number) => {
+    frameRef.current = f;
+    setFrame(f);
+  }, []);
+  const setT = useCallback((tw: Tween | null) => {
+    tweenRef.current = tw;
+    setTween(tw);
+  }, []);
+  const cancel = useCallback(() => {
+    if (raf.current !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf.current);
+    raf.current = null;
+  }, []);
+
+  // A changed drill (the editor) starts over on its first frame: the frame, a transition and play
+  // belong to the drill they were started on (`owner`); the loop stops on a change and on unmount.
+  const [owner, setOwner] = useState(diagram);
+  const stale = owner !== diagram;
+  useEffect(() => cancel, [diagram, cancel]);
+
+  /** Where a stop lands mid-transition: the nearer frame. */
+  const settle = useCallback(() => {
+    cancel();
+    if (stale) {
+      setOwner(diagram);
+      setT(null);
+      show(0);
+      return 0;
+    }
+    const tw = tweenRef.current;
+    if (tw) {
+      setT(null);
+      show(tw.t >= 0.5 ? tw.to : tw.from);
+    }
+    return tw ? (tw.t >= 0.5 ? tw.to : tw.from) : frameRef.current;
+  }, [cancel, setT, show, stale, diagram]);
+
+  /** Moves through `path` from `start`: a hold on each frame first when `hold`, then the transition. */
+  const run = useCallback(
+    (start: number, path: number[], hold: boolean) => {
+      cancel();
+      if (path.length === 0 || typeof requestAnimationFrame !== 'function') {
+        setPlaying(false);
+        return;
+      }
+      let from = start;
+      let index = 0;
+      let t0: number | null = null;
+      let holdMs = hold ? PHASE_HOLD_MS : 0;
+      const tick = (now: number) => {
+        if (t0 === null) t0 = now;
+        const elapsed = now - t0;
+        if (elapsed < holdMs) {
+          raf.current = requestAnimationFrame(tick);
+          return;
+        }
+        const to = path[index];
+        const t = Math.min(1, (elapsed - holdMs) / PHASE_TWEEN_MS);
+        if (t < 1) {
+          setT({ from, to, t });
+          raf.current = requestAnimationFrame(tick);
+          return;
+        }
+        setT(null);
+        show(to);
+        from = to;
+        index += 1;
+        t0 = null;
+        holdMs = PHASE_HOLD_MS;
+        if (index >= path.length) {
+          raf.current = null;
+          setPlaying(false);
+          return;
+        }
+        raf.current = requestAnimationFrame(tick);
+      };
+      raf.current = requestAnimationFrame(tick);
+    },
+    [cancel, setT, show],
+  );
+
+  const toggle = useCallback(() => {
+    if (count < 2 || reduced) return;
+    if (playing && !stale) {
+      settle();
+      setPlaying(false);
+      return;
+    }
+    const at = settle();
+    // From the last frame, play starts over from the first.
+    const start = at >= count - 1 ? 0 : at;
+    show(start);
+    setPlaying(true);
+    run(start, Array.from({ length: count - 1 - start }, (_, i) => start + 1 + i), true);
+  }, [count, reduced, playing, stale, settle, show, run]);
+
+  const step = useCallback(
+    (dir: -1 | 1) => {
+      setPlaying(false);
+      const at = settle();
+      const to = Math.max(0, Math.min(count - 1, at + dir));
+      if (to === at) return;
+      if (reduced) show(to);
+      else run(at, [to], false);
+    },
+    [count, reduced, settle, show, run],
+  );
+
+  const goTo = useCallback(
+    (f: number) => {
+      setPlaying(false);
+      settle();
+      show(Math.max(0, Math.min(count - 1, f)));
+    },
+    [count, settle, show],
+  );
+
+  const shownFrame = stale ? 0 : Math.min(frame, count - 1);
+  const shownTween = stale ? null : tween;
+  const still = useMemo(() => diagramAtFrame(diagram, shownFrame), [diagram, shownFrame]);
+  const moving = shownTween ? tweenFrames(diagram, shownTween.from, shownTween.to, shownTween.t) : null;
+  return {
+    count,
+    frame: shownTween ? shownTween.to : shownFrame,
+    diagram: moving ? moving.diagram : still,
+    arrowOpacity: moving ? moving.arrowOpacity : 1,
+    playing: playing && !stale,
+    reduced,
+    toggle,
+    step,
+    goTo,
+  };
+}
+
+const CONTROL_BTN =
+  'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
+
+/**
+ * Play, the step buttons and a dot per frame (#33). Nothing for a drill
+ * without phases; no play button under prefers-reduced-motion.
+ */
+export function PhaseControls({
+  playback,
+  className = '',
+  testId = 'phase-controls',
+  vertical = false,
+}: {
+  playback: PhasePlayback;
+  className?: string;
+  testId?: string;
+  /** A column (the full screen's side in landscape): play is an icon only. */
+  vertical?: boolean;
+}) {
+  const { t } = useTranslation();
+  const { count, frame, playing, reduced, toggle, step, goTo } = playback;
+  if (count < 2) return null;
+  const playLabel = playing ? t('training.phases.pause', 'Pause') : t('training.phases.play', 'Play');
+  return (
+    <div className={`flex items-center justify-center gap-1.5 ${vertical ? 'flex-col' : ''} ${className}`} role="group" aria-label={t('training.phases.label', 'Phases')} data-testid={testId}>
+      {!reduced && (
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label={playLabel}
+          aria-pressed={playing}
+          className={`flex h-11 flex-shrink-0 items-center justify-center gap-1.5 rounded-full ${vertical ? 'w-11' : 'px-3.5'} text-[14px] font-bold ${playing ? 'border border-white/10 bg-surface-2 text-ink' : 's1-primary'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`}
+          data-testid={`${testId}-play`}
+        >
+          {playing ? <HiPause className="h-5 w-5" aria-hidden="true" /> : <HiPlay className="h-5 w-5" aria-hidden="true" />}
+          {!vertical && playLabel}
+        </button>
+      )}
+      <button type="button" onClick={() => step(-1)} disabled={frame === 0} aria-label={t('training.phases.prev', 'Previous phase')} className={CONTROL_BTN} data-testid={`${testId}-prev`}>
+        <HiChevronLeft className="h-5 w-5" aria-hidden="true" />
+      </button>
+      <div className={`flex items-center ${vertical ? 'flex-col' : ''}`}>
+        {Array.from({ length: count }, (_, i) => (
+          <button
+            key={i}
+            type="button"
+            onClick={() => goTo(i)}
+            aria-label={t('training.phases.frame', 'Phase {{n}}', { n: i + 1 })}
+            aria-current={i === frame ? 'step' : undefined}
+            className={`flex ${vertical ? 'h-7 w-11' : 'h-11 w-7'} items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-full`}
+            data-testid={`${testId}-dot-${i + 1}`}
+          >
+            <span className={`block rounded-full transition-colors ${i === frame ? 'h-3 w-3 bg-action' : 'h-2.5 w-2.5 bg-white/30'}`} />
+          </button>
+        ))}
+      </div>
+      <button type="button" onClick={() => step(1)} disabled={frame >= count - 1} aria-label={t('training.phases.next', 'Next phase')} className={CONTROL_BTN} data-testid={`${testId}-next`}>
+        <HiChevronRight className="h-5 w-5" aria-hidden="true" />
+      </button>
+      <span className="sr-only" aria-live="polite" data-testid={`${testId}-status`}>
+        {t('training.phases.frameOf', 'Phase {{n}} / {{total}}', { n: frame + 1, total: count })}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * A drill picture that fills its container's width and plays its phases
+ * (the starter drill view): the board, then the controls under it. A drill
+ * without phases is the plain still picture.
+ */
+export const PhasedDiagram = memo(function PhasedDiagram({
+  diagram,
+  gameType,
+  fallbackWidth = 320,
+  ariaLabel,
+}: {
+  diagram: DrillDiagram;
+  gameType?: GameType;
+  fallbackWidth?: number;
+  ariaLabel?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setW(el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const playback = usePhasePlayback(diagram);
+  const width = Math.floor(w > 0 ? w : fallbackWidth);
+  return (
+    <div className="flex flex-col gap-2" data-testid="phased-diagram" data-frame={playback.frame + 1}>
+      <div ref={ref} className="w-full overflow-hidden rounded-[16px]" aria-hidden={ariaLabel ? undefined : true}>
+        <DrillDiagramBoard diagram={playback.diagram} width={width} gameType={gameType} still arrowOpacity={playback.arrowOpacity} ariaLabel={ariaLabel} />
+      </div>
+      <PhaseControls playback={playback} />
     </div>
   );
 });

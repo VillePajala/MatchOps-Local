@@ -831,7 +831,9 @@ describe('Translation File Validation', () => {
       // harderPlaceholder / age / ageAny / ageCustom / ageMinLabel / ageMaxLabel / ageOpen / ageYears,
       // +training.picker.ageFilter / ageAll / agePractice / ageNone. 4719.
       // Competition summary #34: +21 competitionSummary.* (gamesCount _one/_other). 4740.
-      expect(enKeys.length).toBe(4740);
+      // Treenit #33 phases: +13 training.phases.* (label, strip, play, pause, prev, next, frame,
+      // frameOf, add, remove, moveEarlier, moveLater, hintFrame). 4753.
+      expect(enKeys.length).toBe(4753);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1096,7 +1098,8 @@ describe('Translation File Validation', () => {
       // #30 competition venue (+4 -4, see EN above). 4702.
       // Treenit #31 ages and Helpota / Vaikeuta (+15, see EN above). 4719.
       // Competition summary #34 (+21, see EN above). 4740.
-      expect(fiKeys.length).toBe(4740);
+      // Treenit #33 phases (+13, see EN above). 4753.
+      expect(fiKeys.length).toBe(4753);
     });
   });
 });

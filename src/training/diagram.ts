@@ -24,6 +24,7 @@
  * Every change is one undo step (a drag is one step, not one per frame).
  */
 
+import { easeStandard } from '@/playbook/motion';
 import { PITCH_LENGTH, PITCH_WIDTH } from '@/playbook/types';
 import {
   DRILL_DIAGRAM_VERSION,
@@ -33,10 +34,12 @@ import {
   type DrillDiagram,
   type DrillDiagramArea,
   type DrillDiagramArrow,
+  type DrillDiagramFrame,
   type DrillDiagramObject,
   type DrillDiagramPlayer,
   type DrillDiagramText,
   type DrillDiagramZone,
+  type DrillFramePosition,
   type DrillObjectType,
   type ZoneShade,
 } from './types';
@@ -994,6 +997,270 @@ export function addFormation(
 }
 
 // ---------------------------------------------------------------------------
+// Phases (plan section 13.12 #33): 2-4 frames of one drill. Frame 1 is the
+// diagram itself; a later frame stores where its players / things stand (by
+// id) and its own arrows. An item exists in every frame: the editor adds it
+// to, or deletes it from, all frames at once. See DrillDiagramFrame (types).
+// ---------------------------------------------------------------------------
+
+/** How many frames the drill has (1 = an ordinary still picture). */
+export const frameCount = (d: DrillDiagram | null | undefined): number => (d ? 1 + (d.phases?.length ?? 0) : 0);
+
+/** The drill has phases (two frames or more). */
+export const hasPhases = (d: DrillDiagram | null | undefined): boolean => frameCount(d) > 1;
+
+/**
+ * Every thing gets an id (o1, o2 ...) unless it has one of its own that no
+ * other item uses. `reserved` ids are never handed out (a deleted thing's id:
+ * its old frame entries must not move a new thing).
+ */
+export function withObjectIds(d: DrillDiagram, reserved: Iterable<string> = []): DrillDiagram {
+  const taken = new Set([...d.players.map((p) => p.id), ...reserved]);
+  for (const o of d.objects) if (o.id && !taken.has(o.id)) taken.add(o.id);
+  const seen = new Set(d.players.map((p) => p.id));
+  let n = 1;
+  let changed = false;
+  const objects = d.objects.map((o) => {
+    if (o.id && !seen.has(o.id)) {
+      seen.add(o.id);
+      return o;
+    }
+    while (taken.has(`o${n}`)) n += 1;
+    const id = `o${n}`;
+    taken.add(id);
+    seen.add(id);
+    changed = true;
+    return { ...o, id };
+  });
+  return changed ? { ...d, objects } : d;
+}
+
+const withoutPhases = (d: DrillDiagram): DrillDiagram => {
+  if (d.phases === undefined) return d;
+  const { phases: _p, ...rest } = d;
+  return rest;
+};
+
+type Positions = Map<string, DrillFramePosition>;
+
+const positionOf = (item: { x: number; y: number; rot?: number }): DrillFramePosition =>
+  item.rot ? { x: item.x, y: item.y, rot: item.rot } : { x: item.x, y: item.y };
+
+/** Where every player / thing with an id stands in frame `k` (0 = frame 1): the frame's own entry, else the frame before's. */
+function positionsAt(d: DrillDiagram, k: number): Positions {
+  const at: Positions = new Map();
+  for (const p of d.players) at.set(p.id, { x: p.x, y: p.y });
+  for (const o of d.objects) if (o.id) at.set(o.id, positionOf(o));
+  const phases = d.phases ?? [];
+  for (let i = 0; i < Math.min(k, phases.length); i++) {
+    for (const [id, pos] of Object.entries(phases[i].at)) if (at.has(id)) at.set(id, pos);
+  }
+  return at;
+}
+
+const clampFrame = (d: DrillDiagram, k: number): number => Math.max(0, Math.min(frameCount(d) - 1, Math.round(k)));
+
+/**
+ * Frame `k` (0 = frame 1) as an ordinary diagram (no `phases`): the items at
+ * their spots of that frame, with that frame's arrows. A diagram without
+ * phases is returned as it is.
+ */
+export function diagramAtFrame(d: DrillDiagram, k: number): DrillDiagram {
+  if (!d.phases || d.phases.length === 0) return withoutPhases(d);
+  const frame = clampFrame(d, k);
+  const base = withoutPhases(d);
+  if (frame === 0) return base;
+  const at = positionsAt(d, frame);
+  return {
+    ...base,
+    players: base.players.map((p) => {
+      const pos = at.get(p.id);
+      return pos ? { ...p, x: pos.x, y: pos.y } : p;
+    }),
+    objects: base.objects.map((o) => {
+      const pos = o.id ? at.get(o.id) : undefined;
+      if (!pos) return o;
+      const { rot: _r, ...rest } = o;
+      return pos.rot ? { ...rest, x: pos.x, y: pos.y, rot: pos.rot } : { ...rest, x: pos.x, y: pos.y };
+    }),
+    arrows: d.phases[frame - 1].arrows,
+  };
+}
+
+/** The frames' entries only for items the diagram still has (a turn only for a thing). */
+function prunePhases(phases: DrillDiagramFrame[], d: DrillDiagram): DrillDiagramFrame[] {
+  const kinds = new Map<string, 'player' | 'object'>();
+  for (const p of d.players) kinds.set(p.id, 'player');
+  for (const o of d.objects) if (o.id) kinds.set(o.id, 'object');
+  return phases.map((f) => {
+    const at: Record<string, DrillFramePosition> = {};
+    for (const [id, pos] of Object.entries(f.at)) {
+      const kind = kinds.get(id);
+      if (!kind) continue;
+      at[id] = kind === 'player' ? { x: pos.x, y: pos.y } : pos;
+    }
+    return { at, arrows: f.arrows };
+  });
+}
+
+/**
+ * Puts an edited frame back into the drill. `view` is frame `k` as the editor
+ * changed it (diagramAtFrame + edits): in frame 1 it is the diagram itself;
+ * in a later frame the moves and arrows go to that frame, while what is shared
+ * (items added or deleted, colours, numbers, zones, texts, the area) goes to
+ * the diagram, so it holds in every frame. An item added in a later frame
+ * stands on the same spot in the frames before it.
+ */
+export function foldFrame(doc: DrillDiagram, k: number, view: DrillDiagram): DrillDiagram {
+  const phases = doc.phases ?? [];
+  if (phases.length === 0) return withoutPhases(view);
+  const used = new Set<string>();
+  for (const o of doc.objects) if (o.id) used.add(o.id);
+  for (const f of phases) for (const id of Object.keys(f.at)) used.add(id);
+  const v = withObjectIds(withoutPhases(view), used);
+  const frame = clampFrame(doc, k);
+  if (frame === 0) return { ...v, phases: prunePhases(phases, v) };
+  const basePlayers = new Map(doc.players.map((p) => [p.id, p]));
+  const baseObjects = new Map(doc.objects.filter((o) => o.id).map((o) => [o.id as string, o]));
+  const at: Record<string, DrillFramePosition> = {};
+  for (const p of v.players) at[p.id] = { x: p.x, y: p.y };
+  for (const o of v.objects) if (o.id) at[o.id] = positionOf(o);
+  const base: DrillDiagram = {
+    ...v,
+    players: v.players.map((p) => {
+      const b = basePlayers.get(p.id);
+      return b ? { ...p, x: b.x, y: b.y } : p;
+    }),
+    objects: v.objects.map((o) => {
+      const b = o.id ? baseObjects.get(o.id) : undefined;
+      if (!b) return o;
+      const { rot: _r, ...rest } = o;
+      return b.rot ? { ...rest, x: b.x, y: b.y, rot: b.rot } : { ...rest, x: b.x, y: b.y };
+    }),
+    arrows: doc.arrows,
+  };
+  const next = phases.map((f, i) => (i === frame - 1 ? { at, arrows: v.arrows } : f));
+  return { ...base, phases: prunePhases(next, base) };
+}
+
+interface FrameSnapshot {
+  at: Positions;
+  arrows: DrillDiagramArrow[];
+}
+
+const snapshots = (d: DrillDiagram): FrameSnapshot[] =>
+  Array.from({ length: frameCount(d) }, (_, k) => ({ at: positionsAt(d, k), arrows: k === 0 ? d.arrows : (d.phases ?? [])[k - 1].arrows }));
+
+/** A drill from its frames: the first is the diagram itself, the rest its phases (each with every position). */
+function fromSnapshots(d: DrillDiagram, frames: FrameSnapshot[]): DrillDiagram {
+  const [first, ...rest] = frames;
+  const base = withoutPhases(d);
+  const head: DrillDiagram = {
+    ...base,
+    players: base.players.map((p) => {
+      const pos = first.at.get(p.id);
+      return pos ? { ...p, x: pos.x, y: pos.y } : p;
+    }),
+    objects: base.objects.map((o) => {
+      const pos = o.id ? first.at.get(o.id) : undefined;
+      if (!pos) return o;
+      const { rot: _r, ...other } = o;
+      return pos.rot ? { ...other, x: pos.x, y: pos.y, rot: pos.rot } : { ...other, x: pos.x, y: pos.y };
+    }),
+    arrows: first.arrows,
+  };
+  if (rest.length === 0) return head;
+  return { ...head, phases: prunePhases(rest.map((f) => ({ at: Object.fromEntries(f.at), arrows: f.arrows })), head) };
+}
+
+export type FrameResult = { ok: true; diagram: DrillDiagram; frame: number } | { ok: false };
+
+/**
+ * "+": a new frame after `k`, the players and things where they stand in
+ * frame `k` (the coach then moves them). It starts without arrows: the
+ * arrows of frame `k` show what happens next, so they would be wrong here.
+ */
+export function addFrame(doc: DrillDiagram, k: number): FrameResult {
+  if (frameCount(doc) >= TRAINING_LIMITS.DIAGRAM_FRAMES_MAX) return { ok: false };
+  const d = withObjectIds(doc);
+  const frame = clampFrame(d, k);
+  const frames = snapshots(d);
+  frames.splice(frame + 1, 0, { at: new Map(frames[frame].at), arrows: [] });
+  return { ok: true, diagram: fromSnapshots(d, frames), frame: frame + 1 };
+}
+
+/** Deletes frame `k` (the last one left cannot go); returns the frame shown next. */
+export function removeFrame(doc: DrillDiagram, k: number): FrameResult {
+  if (frameCount(doc) <= 1) return { ok: false };
+  const frame = clampFrame(doc, k);
+  const frames = snapshots(doc);
+  frames.splice(frame, 1);
+  return { ok: true, diagram: fromSnapshots(doc, frames), frame: Math.min(frame, frames.length - 1) };
+}
+
+/** Moves frame `k` one place earlier (-1) or later (+1). */
+export function moveFrame(doc: DrillDiagram, k: number, dir: -1 | 1): FrameResult {
+  const frame = clampFrame(doc, k);
+  const to = frame + dir;
+  if (to < 0 || to >= frameCount(doc)) return { ok: false };
+  const frames = snapshots(doc);
+  [frames[frame], frames[to]] = [frames[to], frames[frame]];
+  return { ok: true, diagram: fromSnapshots(doc, frames), frame: to };
+}
+
+/** One transition between two frames (ms), and how long a frame is shown before the next one starts. */
+export const PHASE_TWEEN_MS = 1200;
+export const PHASE_HOLD_MS = 700;
+
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+/** Turns the short way round (350 -> 10 goes through 0). */
+function lerpDeg(a: number, b: number, t: number): number {
+  const delta = ((((b - a) % 360) + 540) % 360) - 180;
+  const deg = (a + delta * t + 360) % 360;
+  return Math.round(deg * 10) / 10;
+}
+
+export interface FrameTween {
+  /** The picture to draw: the items between the frames, the arrows of one of them. */
+  diagram: DrillDiagram;
+  /** How visible the arrows are (0..1): the old frame's fade out, then the new frame's fade in. */
+  arrowOpacity: number;
+}
+
+/**
+ * The picture `t` (0..1) of the way from frame `from` to frame `to`: every
+ * player and thing (the ball included) moves along a straight line, eased
+ * (the Pelikirja's standard curve); a thing turns the short way. The arrows
+ * of `from` fade out over the first half, those of `to` fade in over the
+ * second. Pure: the player calls it once per animation frame.
+ */
+export function tweenFrames(d: DrillDiagram, from: number, to: number, t: number): FrameTween {
+  const a = diagramAtFrame(d, from);
+  const b = diagramAtFrame(d, to);
+  const k = Math.max(0, Math.min(1, t));
+  if (k <= 0) return { diagram: a, arrowOpacity: 1 };
+  if (k >= 1) return { diagram: b, arrowOpacity: 1 };
+  const e = easeStandard(k);
+  const r1 = (n: number) => Math.round(n * 100) / 100;
+  const diagram: DrillDiagram = {
+    ...b,
+    players: b.players.map((p, i) => {
+      const s = a.players[i];
+      return s && s.id === p.id ? { ...p, x: r1(lerp(s.x, p.x, e)), y: r1(lerp(s.y, p.y, e)) } : p;
+    }),
+    objects: b.objects.map((o, i) => {
+      const s = a.objects[i];
+      if (!s) return o;
+      const rot = lerpDeg(s.rot ?? 0, o.rot ?? 0, e);
+      const { rot: _r, ...rest } = o;
+      return { ...rest, x: r1(lerp(s.x, o.x, e)), y: r1(lerp(s.y, o.y, e)), ...(rot ? { rot } : {}) };
+    }),
+    arrows: k < 0.5 ? a.arrows : b.arrows,
+  };
+  return { diagram, arrowOpacity: k < 0.5 ? 1 - k * 2 : k * 2 - 1 };
+}
+
+// ---------------------------------------------------------------------------
 // Editor state (reducer): the diagram, its undo history, the tool, the
 // selection, a pending arrow start and a drag in progress. Pure so the
 // component stays thin.
@@ -1007,9 +1274,20 @@ export const TOOLBAR_TOOLS: readonly DiagramTool[] = ['select', 'playerA', 'play
 
 export type HandleKind = 'rotate' | 'from' | 'to' | 'bend' | 'resize';
 
+/** An undo step: the whole drill (every frame) and the frame that was shown. */
+export interface EditorSnapshot {
+  doc: DrillDiagram;
+  frame: number;
+}
+
 export interface DiagramEditorState {
+  /** The frame being edited as an ordinary diagram (what the board draws and every edit works on). */
   diagram: DrillDiagram;
-  past: DrillDiagram[];
+  /** The whole drill: frame 1 and its phases (#33). Without phases it is `diagram`. */
+  doc: DrillDiagram;
+  /** The frame shown and edited (0 = frame 1). */
+  frame: number;
+  past: EditorSnapshot[];
   tool: DiagramTool;
   selected: DiagramItemRef[];
   /** An arrow tool's first tap, waiting for the second. */
@@ -1070,24 +1348,34 @@ export type DiagramEditorAction =
   | { type: 'undo' }
   | { type: 'clear' }
   | { type: 'area'; area: DrillDiagramArea }
+  /** Phases (#33): show frame `index`; "+" duplicates the frame shown; delete / move the frame shown. */
+  | { type: 'frame'; index: number }
+  | { type: 'addFrame' }
+  | { type: 'removeFrame' }
+  | { type: 'moveFrame'; dir: -1 | 1 }
   | { type: 'reset'; diagram: DrillDiagram };
 
-export const initialEditorState = (diagram: DrillDiagram | null | undefined): DiagramEditorState => ({
-  diagram: diagram ?? emptyDiagram(),
-  past: [],
-  // An empty picture starts ready to place players; one with content starts on
-  // select, so a first tap does not add a stray player (design review G1).
-  tool: diagram && !isDiagramEmpty(diagram) ? 'select' : 'playerA',
-  selected: [],
-  arrowStart: null,
-  full: false,
-  multi: false,
-  snap: false,
-  recent: 'marker',
-  colors: {},
-  dragBase: null,
-  mergeKey: null,
-});
+export const initialEditorState = (diagram: DrillDiagram | null | undefined): DiagramEditorState => {
+  const doc = diagram ? (hasPhases(diagram) ? withObjectIds(diagram) : diagram) : emptyDiagram();
+  return {
+    diagram: diagramAtFrame(doc, 0),
+    doc,
+    frame: 0,
+    past: [],
+    // An empty picture starts ready to place players; one with content starts on
+    // select, so a first tap does not add a stray player (design review G1).
+    tool: diagram && !isDiagramEmpty(diagram) ? 'select' : 'playerA',
+    selected: [],
+    arrowStart: null,
+    full: false,
+    multi: false,
+    snap: false,
+    recent: 'marker',
+    colors: {},
+    dragBase: null,
+    mergeKey: null,
+  };
+};
 
 interface CommitOptions {
   /** The selection after the change (default: kept while it still points at items). */
@@ -1095,14 +1383,39 @@ interface CommitOptions {
   mergeKey?: string;
 }
 
+const snapshot = (state: DiagramEditorState): EditorSnapshot => ({ doc: state.doc, frame: state.frame });
+
+/** The drill with the edited frame put back, and that frame drawn again from it. */
+function folded(state: DiagramEditorState, diagram: DrillDiagram): { doc: DrillDiagram; diagram: DrillDiagram } {
+  const doc = foldFrame(state.doc, state.frame, diagram);
+  return { doc, diagram: hasPhases(doc) ? diagramAtFrame(doc, state.frame) : diagram };
+}
+
+/** A frame operation (#33): one undo step; the selection and a pending arrow are let go. */
+function commitFrames(state: DiagramEditorState, doc: DrillDiagram, frame: number): DiagramEditorState {
+  return {
+    ...state,
+    doc,
+    frame,
+    diagram: diagramAtFrame(doc, frame),
+    past: [...state.past, snapshot(state)].slice(-DIAGRAM_UNDO_MAX),
+    selected: [],
+    arrowStart: null,
+    full: false,
+    mergeKey: null,
+  };
+}
+
 function commit(state: DiagramEditorState, diagram: DrillDiagram, opts: CommitOptions = {}): DiagramEditorState {
   if (diagram === state.diagram) return opts.selected ? { ...state, selected: opts.selected } : state;
   const merge = !!opts.mergeKey && opts.mergeKey === state.mergeKey && state.past.length > 0;
+  const next = folded(state, diagram);
   return {
     ...state,
-    diagram,
-    past: merge ? state.past : [...state.past, state.diagram].slice(-DIAGRAM_UNDO_MAX),
-    selected: opts.selected ?? validRefs(diagram, state.selected),
+    diagram: next.diagram,
+    doc: next.doc,
+    past: merge ? state.past : [...state.past, snapshot(state)].slice(-DIAGRAM_UNDO_MAX),
+    selected: opts.selected ?? validRefs(next.diagram, state.selected),
     arrowStart: null,
     full: false,
     mergeKey: opts.mergeKey ?? null,
@@ -1223,7 +1536,8 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       const base = state.dragBase;
       if (!base) return state;
       if (base === state.diagram || JSON.stringify(base) === JSON.stringify(state.diagram)) return { ...state, diagram: base, dragBase: null };
-      return { ...state, past: [...state.past, base].slice(-DIAGRAM_UNDO_MAX), dragBase: null, mergeKey: null };
+      // The drill itself did not change during the drag (only the frame drawn): fold the drag in now.
+      return { ...state, ...folded(state, state.diagram), past: [...state.past, snapshot(state)].slice(-DIAGRAM_UNDO_MAX), dragBase: null, mergeKey: null };
     }
     case 'dragCancel':
       return state.dragBase ? { ...state, diagram: state.dragBase, dragBase: null } : state;
@@ -1359,12 +1673,41 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     case 'undo': {
       if (state.past.length === 0) return { ...state, arrowStart: null };
       const previous = state.past[state.past.length - 1];
-      return { ...state, diagram: previous, past: state.past.slice(0, -1), selected: [], arrowStart: null, full: false, mergeKey: null, dragBase: null };
+      return {
+        ...state,
+        doc: previous.doc,
+        frame: previous.frame,
+        diagram: diagramAtFrame(previous.doc, previous.frame),
+        past: state.past.slice(0, -1),
+        selected: [],
+        arrowStart: null,
+        full: false,
+        mergeKey: null,
+        dragBase: null,
+      };
     }
     case 'clear':
-      return isDiagramEmpty(state.diagram)
+      // Clear empties the whole drill: every frame goes with the items.
+      return isDiagramEmpty(state.diagram) && !hasPhases(state.doc)
         ? state
-        : commit(state, { ...emptyDiagram(state.diagram.area), ...(state.diagram.teams ? { teams: state.diagram.teams } : {}) }, { selected: [] });
+        : commitFrames(state, { ...emptyDiagram(state.diagram.area), ...(state.diagram.teams ? { teams: state.diagram.teams } : {}) }, 0);
+    case 'frame': {
+      const index = Math.max(0, Math.min(frameCount(state.doc) - 1, action.index));
+      if (index === state.frame) return state;
+      return { ...state, frame: index, diagram: diagramAtFrame(state.doc, index), selected: [], arrowStart: null, full: false, mergeKey: null, dragBase: null };
+    }
+    case 'addFrame': {
+      const result = addFrame(state.doc, state.frame);
+      return result.ok ? commitFrames(state, result.diagram, result.frame) : state;
+    }
+    case 'removeFrame': {
+      const result = removeFrame(state.doc, state.frame);
+      return result.ok ? commitFrames(state, result.diagram, result.frame) : state;
+    }
+    case 'moveFrame': {
+      const result = moveFrame(state.doc, state.frame, action.dir);
+      return result.ok ? commitFrames(state, result.diagram, result.frame) : state;
+    }
     case 'area':
       return action.area === state.diagram.area ? state : commit(state, { ...state.diagram, area: action.area });
     case 'reset':

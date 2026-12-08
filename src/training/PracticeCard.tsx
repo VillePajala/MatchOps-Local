@@ -37,7 +37,7 @@ import { useWakeLock } from '@/hooks/useWakeLock';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import type { GameType } from '@/types/game';
-import DrillDiagramBoard, { DrillDiagramThumb } from './DrillDiagramBoard';
+import DrillDiagramBoard, { DrillDiagramThumb, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
 import { DiagramFullscreenViewer, useLandscape } from './DiagramFullscreen';
 import { DrillAdaptations, TextParagraphs, pointsHeadingLabel } from './DrillEditor';
 import { practiceAgeGroup } from './drillLibrary';
@@ -69,7 +69,7 @@ import {
   type TimerStatus,
   type TimelineEntry,
 } from './practiceCard';
-import type { DrillCopy, GroupsBlock, LevelVariant, PointsHeading, TrainingSession } from './types';
+import type { DrillCopy, DrillDiagram, GroupsBlock, LevelVariant, PointsHeading, TrainingSession } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 
 /**
@@ -967,6 +967,53 @@ function GroupsPartCard({
   );
 }
 
+/**
+ * The drill view's picture: a tap opens it on the full screen. A phased drill
+ * (#33) plays here, its controls under the picture.
+ */
+function DrillViewPicture({
+  t,
+  title,
+  diagram,
+  gameType,
+  width,
+  onBig,
+}: {
+  t: T;
+  title: string;
+  diagram: DrillDiagram;
+  gameType: GameType;
+  width: number;
+  onBig: () => void;
+}) {
+  const playback = usePhasePlayback(diagram);
+  return (
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        onClick={onBig}
+        aria-label={t('training.card.openDiagram', 'Show the picture on the full screen: {{name}}', { name: title })}
+        className="relative block overflow-hidden rounded-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        data-testid="card-drill-diagram"
+        data-frame={playback.count > 1 ? playback.frame + 1 : undefined}
+      >
+        <DrillDiagramBoard
+          diagram={playback.diagram}
+          width={Math.max(200, Math.floor(width))}
+          gameType={gameType}
+          still
+          ariaLabel={title}
+          arrowOpacity={playback.arrowOpacity}
+        />
+        <span aria-hidden="true" className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white">
+          <HiOutlineArrowsPointingOut className="h-5 w-5" />
+        </span>
+      </button>
+      <PhaseControls playback={playback} testId="card-phase-controls" />
+    </div>
+  );
+}
+
 /** A harjoite full size: the picture across the screen, the instructions and the goals list. */
 function DrillView({
   t,
@@ -1002,20 +1049,7 @@ function DrillView({
       zClass={Z_LAYER.modalNested}
       testId="card-drill-view"
     >
-      {diagram && (
-        <button
-          type="button"
-          onClick={() => onBig(true)}
-          aria-label={t('training.card.openDiagram', 'Show the picture on the full screen: {{name}}', { name: title })}
-          className="relative block overflow-hidden rounded-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-          data-testid="card-drill-diagram"
-        >
-          <DrillDiagramBoard diagram={diagram} width={Math.max(200, Math.floor(width))} gameType={gameType} still ariaLabel={title} />
-          <span aria-hidden="true" className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white">
-            <HiOutlineArrowsPointingOut className="h-5 w-5" />
-          </span>
-        </button>
-      )}
+      {diagram && <DrillViewPicture t={t} title={title} diagram={diagram} gameType={gameType} width={width} onBig={() => onBig(true)} />}
       {diagram && big && <DiagramFullscreenViewer diagram={diagram} gameType={gameType} title={title} onClose={() => onBig(false)} />}
       {/* The points first, the instructions under them: the same order as on the card (C5). */}
       {points && points.length > 0 && (

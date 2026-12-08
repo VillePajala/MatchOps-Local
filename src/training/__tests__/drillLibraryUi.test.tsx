@@ -5,6 +5,7 @@ import DrillLibrary from '../DrillLibrary';
 import DrillDiagramEditor from '../DrillDiagramEditor';
 import DrillDiagramBoard from '../DrillDiagramBoard';
 import DrillEditor from '../DrillEditor';
+import { diagramAtFrame } from '../diagram';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 import { DRILL_OBJECT_TYPES, normalizeDrillDiagram, type Drill, type DrillDiagram } from '../types';
 
@@ -434,6 +435,121 @@ describe('DrillDiagramEditor', () => {
   });
 });
 
+/**
+ * #33 phases in the editor: "Vaihe 1 2 3 +" under the pitch. "+" copies the
+ * frame shown; the coach moves players / the ball in it; frames are chosen,
+ * moved and deleted; play previews the movement on the board.
+ * @critical
+ */
+describe('DrillDiagramEditor: phases (#33)', () => {
+  it('no strip on an empty board; "Phase 1 +" once there is something to move', () => {
+    render(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
+    expect(screen.queryByTestId('diagram-frames')).not.toBeInTheDocument();
+    tapBoard(50, 50);
+    expect(screen.getByTestId('diagram-frames')).toBeInTheDocument();
+    expect(screen.getByTestId('diagram-frame-1')).toHaveAttribute('aria-pressed', 'true');
+    // One frame: nothing to play yet.
+    expect(screen.queryByTestId('diagram-frame-play')).not.toBeInTheDocument();
+  });
+
+  it('"+" copies the frame; a drag in frame 2 moves it only there; frame 1 keeps its picture', () => {
+    const onChange = jest.fn();
+    render(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
+    const startSpot = screen.getAllByTestId('diagram-player')[0].getAttribute('transform');
+    fireEvent.click(screen.getByTestId('diagram-frame-add'));
+    expect(screen.getByTestId('diagram-frame-2')).toHaveAttribute('aria-pressed', 'true');
+    let d = lastDiagram(onChange);
+    expect(d.phases).toHaveLength(1);
+    expect(d.phases![0].arrows).toEqual([]);
+    // The tip says what to do in a later frame.
+    expect(screen.getByTestId('drill-diagram-hint')).toHaveTextContent('Phase 2: move the players and the ball');
+    // a1 at (10, 10) = (50, 25) px; drag it to the middle in frame 2.
+    dragBoard([50, 25], [100, 100], [170, 125]);
+    d = lastDiagram(onChange);
+    expect(d.players[0]).toMatchObject({ id: 'a1', x: 10, y: 10 });
+    expect(d.phases![0].at.a1).toEqual({ x: 34, y: 50 });
+    // Frame 1 shows the player where it was, frame 2 where it moved.
+    fireEvent.click(screen.getByTestId('diagram-frame-1'));
+    expect(screen.getAllByTestId('diagram-player')[0].getAttribute('transform')).toBe(startSpot);
+    fireEvent.click(screen.getByTestId('diagram-frame-2'));
+    expect(screen.getAllByTestId('diagram-player')[0].getAttribute('transform')).not.toBe(startSpot);
+  });
+
+  it('frames are moved and deleted from the "..." menu (undoable); at most four', () => {
+    const onChange = jest.fn();
+    render(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('diagram-frame-add'));
+    fireEvent.click(screen.getByTestId('diagram-frame-add'));
+    fireEvent.click(screen.getByTestId('diagram-frame-add'));
+    expect(screen.getByTestId('diagram-frame-4')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('diagram-frame-add')).not.toBeInTheDocument();
+    fromActions('diagram-frame-earlier');
+    expect(screen.getByTestId('diagram-frame-3')).toHaveAttribute('aria-pressed', 'true');
+    fromActions('diagram-frame-delete');
+    expect(screen.queryByTestId('diagram-frame-4')).not.toBeInTheDocument();
+    expect(lastDiagram(onChange).phases).toHaveLength(2);
+    fireEvent.click(screen.getByTestId('diagram-undo'));
+    expect(screen.getByTestId('diagram-frame-4')).toBeInTheDocument();
+    // Down to one frame: an ordinary picture again.
+    for (let i = 0; i < 3; i++) fromActions('diagram-frame-delete');
+    expect(screen.queryByTestId('diagram-frame-2')).not.toBeInTheDocument();
+    expect(lastDiagram(onChange).phases).toBeUndefined();
+  });
+
+  it('play previews the movement on the board; a touch stops it', () => {
+    const queue: FrameRequestCallback[] = [];
+    const raf = jest.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => queue.push(cb));
+    const caf = jest.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    try {
+      render(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
+      const spot = () => screen.getAllByTestId('diagram-player')[0].getAttribute('transform');
+      const first = spot();
+      fireEvent.click(screen.getByTestId('diagram-frame-add'));
+      dragBoard([50, 25], [100, 100], [170, 125]);
+      const second = spot();
+      fireEvent.click(screen.getByTestId('diagram-frame-play'));
+      expect(screen.getByTestId('diagram-frame-play')).toHaveAccessibleName('Pause');
+      // Playback starts on frame 1.
+      expect(screen.getByTestId('diagram-frame-1')).toHaveAttribute('aria-pressed', 'true');
+      const run = (now: number) => act(() => queue.splice(0).forEach((cb) => cb(now)));
+      run(0);
+      run(1300); // past the hold, into the move
+      const moving = spot();
+      expect(moving).not.toBe(first);
+      expect(moving).not.toBe(second);
+      // A touch stops the preview and gives the board back for editing (frame 2 was being edited).
+      tapBoard(5, 5);
+      expect(screen.getByTestId('diagram-frame-play')).toHaveAccessibleName('Play');
+      expect(screen.getByTestId('diagram-frame-2')).toHaveAttribute('aria-pressed', 'true');
+      expect(spot()).toBe(second);
+    } finally {
+      raf.mockRestore();
+      caf.mockRestore();
+    }
+  });
+
+  it('opens a stored phased drill on frame 1 and keeps the phases when saving untouched', () => {
+    const onChange = jest.fn();
+    const value: DrillDiagram = {
+      ...drill().diagram!,
+      objects: [{ id: 'o1', type: 'ball', x: 12, y: 12 }],
+      phases: [{ at: { a1: { x: 34, y: 50 } }, arrows: [] }],
+    };
+    render(<DrillDiagramEditor value={value} onChange={onChange} />);
+    expect(screen.getByTestId('diagram-frame-1')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('diagram-frame-2')).toBeInTheDocument();
+    // Area change in frame 2 holds for every frame.
+    fireEvent.click(screen.getByTestId('diagram-frame-2'));
+    fireEvent.click(screen.getByTestId('diagram-area-open'));
+    fireEvent.click(screen.getByTestId('diagram-area-full'));
+    const d = lastDiagram(onChange);
+    expect(d.area).toBe('full');
+    expect(d.phases).toHaveLength(1);
+    expect(diagramAtFrame(d, 1).players[0]).toMatchObject({ x: 34, y: 50 });
+    expect(diagramAtFrame(d, 0).players[0]).toMatchObject({ x: 10, y: 10 });
+  });
+});
+
 describe('DrillLibrary', () => {
   it('empty state leads to creating the first drill; Save needs a name', async () => {
     render(<DrillLibrary isOpen onClose={jest.fn()} />);
@@ -728,6 +844,10 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     expect(within(adapt).getByRole('heading', { name: 'Easier' })).toBeInTheDocument();
     expect(within(adapt).getByText('A bigger box (10 x 10 m) or 5v1. Three touches.')).toBeInTheDocument();
     expect(within(view).getByTestId('drill-diagram-thumb')).toBeInTheDocument();
+    // #33: Rondo 4v1 has phases: it plays in the view (a dot per frame).
+    expect(within(view).getByTestId('phase-controls-dot-3')).toBeInTheDocument();
+    fireEvent.click(within(view).getByTestId('phase-controls-dot-2'));
+    expect(within(view).getByTestId('phased-diagram')).toHaveAttribute('data-frame', '2');
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('starter-drill-copy'));
@@ -736,6 +856,7 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     const copy = mockSave.mock.calls[0][0] as Drill;
     expect(copy).toMatchObject({ name: 'Rondo 4v1', source: 'own', category: 'rondo', playersMin: 5, playersMax: 15 });
     expect(copy.id).not.toBe('starter_rondo_4v1');
+    expect(copy.diagram?.phases).toHaveLength(2);
     expect(mockShowToast).toHaveBeenCalledWith('Copied to your drills.', 'success');
     // The copy opens in the editor, among the own drills.
     expect(screen.queryByTestId('starter-drill-view')).not.toBeInTheDocument();

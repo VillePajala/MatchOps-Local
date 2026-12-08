@@ -1115,7 +1115,7 @@ touch phone) and confirm the empty save.
 |---|---|---|
 | 31 | **Age adaptations.** One drill with **"Helpota" / "Vaikeuta"** (easier / harder) notes rather than a separate drill per age; an **age range on every drill** (own and starter) as a library filter, the lists sorted by the practice's age group. Only clearly age-specific drills are drills of their own. | This PR (branch `feat/treenit-age-adaptations`, behind `training`, migration 083) |
 | 32 | **A bigger starter catalogue**: ~60-80 drills, added in batches of ~20, the owner reviews each batch. Categories: warm-up, technique, small-sided games & rondos, finishing, games, goalkeeping. The first batch: warm-ups + small-sided games. Our own material only (no Palloliitto or club material without permission). | Batch 1: branch `feat/treenit-drills-batch1` (no migration: starters are code); later batches follow |
-| 33 | **Phases + animation**: 2-4 frames per drill; the players tween between the frames (the coach only repositions, the motion is automatic); play / step on the Practice Card and in the editor; own and starter drills alike; the PDF shows the frames side by side. GIF / video later. | A later PR |
+| 33 | **Phases + animation**: 2-4 frames per drill; the players tween between the frames (the coach only repositions, the motion is automatic); play / step on the Practice Card and in the editor; own and starter drills alike; the PDF shows the frames side by side. GIF / video later. | Branch `feat/treenit-phases`, behind `training`, no migration |
 
 **Built (#31):**
 
@@ -1208,3 +1208,57 @@ touch phone) and confirm the empty save.
   saveable own drill; the earlier checks (normalizer round-trip, both notes, age presets) cover them
   too. Rendered at 360 px on staging (throwaway account, deleted).
 - **Open (#32):** the owner reviews the 20 drills (texts and pictures) before merge; say which to change or drop.
+
+**Built (#33, branch `feat/treenit-phases`, behind `training`, no migration):**
+
+- **Data.** `DrillDiagram.phases?` = frames 2-4 (`DrillDiagramFrame`: `at` = positions keyed by player
+  id / thing id, a thing may also be turned; `arrows` = the frame's own arrows). Frame 1 is the
+  diagram itself, so a diagram without `phases` is a one-frame drill and draws exactly as before. A
+  thing (`DrillDiagramObject`) gets an `id` only once the drill has phases. Still diagram version 2
+  (optional fields, no version bump): an app from before this reads a phased drill as its first
+  frame (and would drop the frames if it saved the drill - only the owner has the flag and the app
+  updates itself). `drills.diagram` is a JSONB object and a practice's copy lives in
+  `training_sessions.blocks` JSONB, so **no migration**; the one normalizer (local reads, cloud
+  reads, backup restore, sync) caps the frames at four, keeps an entry only for an id the drill has,
+  clamps positions to the board, drops a player's turn and keeps a thing's id unique (never a
+  player's).
+- **Rule for adding / removing items: an item exists in every frame.** Added in any frame, it is
+  added to all of them (on the same spot in the frames before; the frames after carry it on); deleted
+  in any frame, it is deleted from all. A frame lists only positions; an item a frame does not list
+  stands where it stood in the frame before. What is not a position is shared: kind, colour, number,
+  name tag, zones, texts, area, team colours. No per-frame visibility (open question below).
+- **Editor.** Under the pitch (in the landscape full screen: at the top of the side column) a strip
+  "Vaihe 1 2 3 +" and play: a number shows that frame for editing; "+" adds a copy of the frame shown
+  right after it (positions copied, no arrows: the old arrows would show the move just made), up to
+  four; play previews the movement on the board (a touch stops it). Moving a frame earlier / later
+  and deleting it are in the pitch bar's "..." menu. In frame 2+ the coach just moves players and the
+  ball; the arrows drawn there belong to that frame. Every frame operation is one undo step; Clear
+  empties every frame. Buttons are 40 px; four frames fit a 320 px phone.
+- **Playback** (the Practice Card's drill view, its full screen picture, the starter drill view,
+  the editor preview): play / pause, step back / forward, a dot per frame. Play holds each frame
+  0.7 s, then every player and thing (ball included) moves to the next frame in 1.2 s with the
+  Pelikirja's easing, a thing turning the short way; the old frame's arrows fade out, the new ones in
+  (`tweenFrames` in `diagram.ts`, pure; `requestAnimationFrame`, stopped on unmount). Play stops on
+  the last frame (play again starts over). Under prefers-reduced-motion there is no play and the
+  steps jump. Small pictures (library, picker, card rows) show frame 1 with a small "play 3" mark.
+- **Share.** The PDF and the phone images draw a phased drill's frames side by side as small
+  numbered pictures with "→" between them; a drill without phases is unchanged. GIF / video later.
+- **Starter drills.** Phases (3-4 frames, frame 1 = the reviewed picture unchanged) on 8 starters
+  where the movement matters most: Rondo 4v1, Rondo 3v1 kolmiossa, Seinäsyöttö ja laukaus,
+  2v1 maalille, Syöttökolmio, Syötä ja seuraa: risti, Kuljetus ja laukaus, 1v1 päätyrajan yli. Ids
+  unchanged. **Owner to review the movement in them.**
+- **i18n:** +13 (`training.phases.*`). 4753 keys.
+- **Tests:** unit - frames drawn (positions carried forward), ids (unique, a deleted thing's id
+  never reused), add / delete / move frame (frame 1 included, down to one frame = no phases), fold of
+  an edited frame (moves to that frame, added / deleted / recoloured items to all), the
+  interpolation (ends, on the line, eased, monotonic, short-way turn, arrow fades, backwards), the
+  editor reducer with frames (undo, drag, place / delete in a later frame, clear), the normalizer
+  (round trip, JSON, caps, unknown ids, a player's turn, duplicate ids), the row transforms round
+  trip, the starters (which have phases, every frame valid, the ball moves, copies keep them), the
+  shared pages (one picture per frame in a row, numbered, arrows; one picture without phases). UI -
+  the editor's strip (add, drag in frame 2 only, frame switch, move / delete / undo, at most four,
+  preview and stop), the Practice Card's drill view (badge, controls, a step's tween, play to the end,
+  dots, stop on close, reduced motion, the full screen), the starter view.
+- **Open (#33):** (1) Items cannot yet appear or disappear in a frame (a per-frame "hidden" flag);
+  say if a drill needs it. (2) Play stops on the last frame; say if it should loop. (3) Frames carry
+  no caption ("notes") of their own; the drill's instructions explain them.
