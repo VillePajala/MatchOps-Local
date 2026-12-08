@@ -833,7 +833,9 @@ describe('Translation File Validation', () => {
       // Competition summary #34: +21 competitionSummary.* (gamesCount _one/_other). 4740.
       // Treenit #33 phases: +13 training.phases.* (label, strip, play, pause, prev, next, frame,
       // frameOf, add, remove, moveEarlier, moveLater, hintFrame). 4753.
-      expect(enKeys.length).toBe(4753);
+      // Treenit route arrows + pen: +7 training.diagram.* (tool.pen, section.draw, penWidth, penThin,
+      // penThick, hintPen, hintRoute). 4760.
+      expect(enKeys.length).toBe(4760);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1099,7 +1101,8 @@ describe('Translation File Validation', () => {
       // Treenit #31 ages and Helpota / Vaikeuta (+15, see EN above). 4719.
       // Competition summary #34 (+21, see EN above). 4740.
       // Treenit #33 phases (+13, see EN above). 4753.
-      expect(fiKeys.length).toBe(4753);
+      // Treenit route arrows + pen (+7, see EN above). 4760.
+      expect(fiKeys.length).toBe(4760);
     });
   });
 });

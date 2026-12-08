@@ -19,6 +19,10 @@ import {
   frameCount,
   gridStepY,
   hasRef,
+  hasVia,
+  routeGeometry,
+  routePoints,
+  smoothPathD,
   textFontPx,
   textHalfWidth,
   tweenFrames,
@@ -39,7 +43,7 @@ import {
   teamHex,
   withAlpha,
 } from './diagramShapes';
-import type { DrillDiagram, DrillDiagramArrow, DrillDiagramZone } from './types';
+import type { DrillDiagram, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, PenColor, PenWidth } from './types';
 
 export { TEAM_A, TEAM_B } from './diagramShapes';
 
@@ -48,9 +52,9 @@ export { TEAM_A, TEAM_B } from './diagramShapes';
  * canvas and arrow drawing, src/playbook/PlaybookPitch.tsx - no third pitch
  * renderer): players of two teams (numbers, goalkeepers, team colours),
  * the things on the field (turned as stored), straight or curved numbered
- * arrows, rectangle / circle zones (light or dark, coloured), dividing lines
- * and texts, in pixel space so discs stay round. A version 1 diagram draws
- * exactly as before.
+ * arrows (one bend, or a route through waypoints), rectangle / circle zones
+ * (light or dark, coloured), dividing lines, texts and pen strokes, in pixel
+ * space so discs stay round. A version 1 diagram draws exactly as before.
  *
  * `still` draws a static picture (library cards, the Practice Card). The
  * editor (DrillDiagramEditor) puts its pointer handling round the board and
@@ -61,7 +65,9 @@ export { TEAM_A, TEAM_B } from './diagramShapes';
 export type BoardPreview =
   | { kind: 'arrow'; arrow: ArrowTool; from: DiagramPoint; to: DiagramPoint }
   | { kind: 'zone'; tool: ZoneTool; from: DiagramPoint; to: DiagramPoint }
-  | { kind: 'lasso'; from: DiagramPoint; to: DiagramPoint };
+  | { kind: 'lasso'; from: DiagramPoint; to: DiagramPoint }
+  /** The pen's stroke while the finger draws it (the raw path). */
+  | { kind: 'stroke'; points: DiagramPoint[]; color: PenColor; w: PenWidth };
 
 interface DrillDiagramBoardProps {
   diagram: DrillDiagram;
@@ -169,6 +175,8 @@ function DrillDiagramBoard({
   const fontPx = textFontPx(W);
   const font = (size: number, weight = 700) => `${weight} ${size.toFixed(1)}px var(--font-barlow-condensed), 'Barlow Condensed', 'Arial Narrow', sans-serif`;
   const texts = diagram.texts ?? [];
+  /** The waypoint last touched (it has the "x" handle): drawn filled. */
+  const activeVia = handles?.find((h) => h.kind === 'viaRemove')?.index;
   /** Turns a label back upright on a turned display. */
   const upright = turn ? `rotate(${-turn})` : undefined;
 
@@ -234,6 +242,7 @@ function DrillDiagramBoard({
 
   /** An arrow's drawn path (also where its order badge sits: the middle of the curve). */
   const arrowGeom = (a: DrillDiagramArrow) => {
+    if (hasVia(a)) return routeGeometry(routePoints(a).map(px), a.kind, unit, r * 0.35);
     const bend = a.bend ?? 0;
     return a.kind === 'drib' && bend !== 0
       ? curvedDribble(a, px, unit, r * 0.35)
@@ -249,7 +258,13 @@ function DrillDiagramBoard({
     const head = still ? Math.max(3.5, sw * 3.1) : Math.max(8, sw * 3.1);
     const dash = style.dash ? style.dash.split(' ').map((v) => Number(v) * sw).join(' ') : undefined;
     return (
-      <g key={`a${i}`} data-arrow-kind={a.kind} data-bent={bend !== 0 ? 'true' : undefined} data-testid="diagram-arrow">
+      <g
+        key={`a${i}`}
+        data-arrow-kind={a.kind}
+        data-bent={bend !== 0 ? 'true' : undefined}
+        data-via={hasVia(a) ? a.via!.length : undefined}
+        data-testid="diagram-arrow"
+      >
         <path d={g.d} fill="none" stroke="rgba(15,23,42,0.28)" strokeWidth={sw + 2} strokeDasharray={dash} strokeLinecap="round" strokeLinejoin="round" transform="translate(0 1)" />
         <path d={g.d} fill="none" stroke={selectedArrow ? TEAM_A : style.color} strokeWidth={sw} strokeDasharray={dash} strokeLinecap="round" strokeLinejoin="round" />
         <path d={headPath(g.end, g.dir, head)} fill={selectedArrow ? TEAM_A : style.color} stroke="rgba(15,23,42,0.25)" strokeWidth={1} strokeLinejoin="round" />
@@ -272,6 +287,21 @@ function DrillDiagramBoard({
         <text textAnchor="middle" dominantBaseline="central" y={0.5} fill="#fff" transform={upright} style={{ font: font(badge * 1.25) }}>
           {a.n}
         </text>
+      </g>
+    );
+  };
+
+  /** A pen stroke: the smooth curve through its points, with the arrows' soft shadow. */
+  const penWidth = (w: PenWidth | undefined) => lineBase * (w === 2 ? 2.4 : 1.25);
+  const drawingShape = (s: DrillDiagramDrawing, i: number) => {
+    const d = smoothPathD(s.points.map(px));
+    const sw = penWidth(s.w);
+    const sel = isSel({ list: 'drawings', index: i });
+    return (
+      <g key={`d${i}`} data-testid="diagram-drawing" data-color={s.color} data-w={s.w ?? 1}>
+        {sel && <path d={d} fill="none" stroke={TEAM_A} strokeOpacity={0.45} strokeWidth={sw + Math.max(8, unit * 2)} strokeLinecap="round" strokeLinejoin="round" data-testid="diagram-selected" />}
+        <path d={d} fill="none" stroke="rgba(15,23,42,0.28)" strokeWidth={sw + 2} strokeLinecap="round" strokeLinejoin="round" transform="translate(0 1)" />
+        <path d={d} fill="none" stroke={COLOR_HEX[s.color]} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" />
       </g>
     );
   };
@@ -319,6 +349,21 @@ function DrillDiagramBoard({
 
   const previewShape = () => {
     if (!preview) return null;
+    if (preview.kind === 'stroke') {
+      if (preview.points.length < 2) return null;
+      return (
+        <path
+          d={preview.points.map((p, i) => `${i ? 'L' : 'M'}${px(p)[0].toFixed(1)} ${px(p)[1].toFixed(1)}`).join(' ')}
+          fill="none"
+          stroke={COLOR_HEX[preview.color]}
+          strokeOpacity={0.85}
+          strokeWidth={penWidth(preview.w)}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          data-testid="diagram-preview"
+        />
+      );
+    }
     const [x1, y1] = px(preview.from);
     const [x2, y2] = px(preview.to);
     if (preview.kind === 'arrow') {
@@ -365,6 +410,8 @@ function DrillDiagramBoard({
         {grid && gridLines()}
 
         {diagram.zones.map((z, i) => zoneShape(z, i, isSel({ list: 'zones', index: i })))}
+
+        {(diagram.drawings ?? []).map(drawingShape)}
 
         <g opacity={arrowOpacity < 1 ? arrowOpacity : undefined} data-testid="diagram-arrows">
           {diagram.arrows.map(arrowShape)}
@@ -474,6 +521,13 @@ function DrillDiagramBoard({
                 <path d="M-5 1 A5 5 0 1 0 -1.5 -4.8" fill="none" stroke={NAVY} strokeWidth={1.8} strokeLinecap="round" />
                 <path d="M-1.2 -8 L-1.2 -2.6 L-6 -4.6 Z" fill={NAVY} />
               </>
+            ) : h.kind === 'viaRemove' ? (
+              <>
+                <circle r={10} fill="#dc2626" stroke="#fff" strokeWidth={2} />
+                <path d="M-3.6 -3.6 L3.6 3.6 M3.6 -3.6 L-3.6 3.6" stroke="#fff" strokeWidth={2.2} strokeLinecap="round" />
+              </>
+            ) : h.kind === 'via' ? (
+              <circle r={7.5} fill={activeVia === h.index ? TEAM_A : '#fff'} stroke={activeVia === h.index ? '#fff' : TEAM_A} strokeWidth={2.5} data-via-index={h.index} />
             ) : h.kind === 'resize' ? (
               <rect x={-8} y={-8} width={16} height={16} rx={3} fill="#fff" stroke={TEAM_A} strokeWidth={2.5} />
             ) : (

@@ -62,8 +62,11 @@ export interface StarterDrillDef {
 // goal on a half pitch). Player ids are numbered in the order given.
 // ---------------------------------------------------------------------------
 
-/** An arrow: from, to, and optionally its bend (-1..1) and order number. */
-type Arrow = [P, P] | [P, P, number] | [P, P, number, number];
+/**
+ * An arrow: from, to, and optionally its bend (-1..1) and order number; or a
+ * route through waypoints (a slalom between cones), with an optional number.
+ */
+type Arrow = [P, P] | [P, P, number] | [P, P, number, number] | { from: P; via: P[]; to: P; n?: number };
 
 interface Parts {
   a?: P[];
@@ -144,13 +147,11 @@ function diagram(area: DrillDiagramArea, parts: Parts): DrillDiagram {
     ...(parts.hurdles ?? []).map(turned('hurdle')),
     ...(parts.coaches ?? []).map(at('coach')),
   ];
-  const arrow = (kind: DrillDiagramArrow['kind']) => ([from, to, bend, n]: Arrow): DrillDiagramArrow => ({
-    kind,
-    from,
-    to,
-    ...(bend ? { bend } : {}),
-    ...(n ? { n } : {}),
-  });
+  const arrow = (kind: DrillDiagramArrow['kind']) => (a: Arrow): DrillDiagramArrow => {
+    if (!Array.isArray(a)) return { kind, from: a.from, to: a.to, via: a.via, ...(a.n ? { n: a.n } : {}) };
+    const [from, to, bend, n] = a;
+    return { kind, from, to, ...(bend ? { bend } : {}), ...(n ? { n } : {}) };
+  };
   const arrowsOf = (p: Pick<Parts, 'pass' | 'run' | 'drib'>): DrillDiagramArrow[] => [
     ...(p.pass ?? []).map(arrow('pass')),
     ...(p.run ?? []).map(arrow('run')),
@@ -343,11 +344,15 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       a: [[20, 82], [20, 88], [48, 82], [48, 88]],
       cones: [[20, 66], [20, 54], [48, 66], [48, 54]],
       balls: [[22, 79], [50, 79]],
-      drib: [[[20, 78], [26, 44]], [[48, 78], [42, 44]]],
+      // Each dribble goes round the two cones of its lane: outside the first, inside the second.
+      drib: [
+        { from: [20, 78], via: [[25, 66], [15, 54]], to: [26, 44] },
+        { from: [48, 78], via: [[43, 66], [53, 54]], to: [42, 44] },
+      ],
       pass: [[[27, 40], [32, 7]]],
       phases: [
         { at: { p1: [25, 46], ball1: [27, 43] }, pass: [[[27, 40], [32, 7]]] },
-        { at: { ball1: [31, 3], p5: [29, 5], p1: [27, 40], p2: [20, 82] }, drib: [[[48, 78], [42, 44]]] },
+        { at: { ball1: [31, 3], p5: [29, 5], p1: [27, 40], p2: [20, 82] }, drib: [{ from: [48, 78], via: [[43, 66], [53, 54]], to: [42, 44] }] },
       ],
     }),
     fi: {
@@ -449,7 +454,12 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       cones: [[22, 20], [22, 32], [22, 44], [22, 56], [22, 68], [46, 20], [46, 32], [46, 44], [46, 56], [46, 68]],
       a: [[22, 84], [22, 92], [46, 84], [46, 92]],
       balls: [[24, 81], [48, 81]],
-      drib: [[[22, 80], [27, 62]], [[27, 62], [17, 50]], [[46, 80], [51, 62]]],
+      // The route weaves between the cones, turns after the last one and comes straight back outside them.
+      drib: [
+        { from: [22, 80], via: [[27, 68], [17, 56], [27, 44], [17, 32], [27, 20], [22, 10]], to: [14, 16], n: 1 },
+        { from: [13, 22], via: [[12.5, 49]], to: [13, 76], n: 2 },
+        { from: [46, 80], via: [[51, 68], [41, 56], [51, 44], [41, 32], [51, 20]], to: [46, 12] },
+      ],
     }),
     fi: {
       name: 'Pujottelu ja käännös',
@@ -1041,7 +1051,8 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       balls: [[56.5, 90]],
       coaches: [[34, 12]],
       run: [[[14, 88], [14, 40], 0, 1], [[18, 30], [34, 82], -0.35, 2]],
-      drib: [[[54, 88], [54, 24], 0, 3]],
+      // The slalom weaves between the pins.
+      drib: [{ from: [54, 88], via: [[58, 80], [50, 70], [58, 60], [50, 50], [58, 40], [50, 30]], to: [54, 22], n: 3 }],
       pass: [[[54, 22], [37, 13], 0, 0]],
     }),
     fi: {

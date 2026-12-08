@@ -44,11 +44,13 @@ import {
   hitHandle,
   hitTest,
   initialEditorState,
+  insertVia,
   isArrowTool,
   isDiagramEmpty,
   isObjectTool,
   isRotatable,
   isZoneTool,
+  sameRef,
   snapToPlayer,
   toDiagramPoint,
   type ArrowTool,
@@ -61,7 +63,17 @@ import {
 } from './diagram';
 import { COLOR_HEX, GK_COLOR, ObjectIcon, PlayerShape, teamHex } from './diagramShapes';
 import { FullscreenShell, boxToBoard, fitBoard, turnedBoardStyle, turnedNudge, useElementSize, useLandscape, type BoardFit } from './DiagramFullscreen';
-import { DIAGRAM_COLORS, TRAINING_LIMITS, type DiagramColor, type DrillDiagram, type DrillDiagramArea, type DrillObjectType } from './types';
+import {
+  DIAGRAM_COLORS,
+  PEN_COLORS,
+  TRAINING_LIMITS,
+  type DiagramColor,
+  type DrillDiagram,
+  type DrillDiagramArea,
+  type DrillObjectType,
+  type PenColor,
+  type PenWidth,
+} from './types';
 
 /**
  * The drill diagram editor (plan section 13 #17). Dragging is allowed here (an
@@ -73,6 +85,15 @@ import { DIAGRAM_COLORS, TRAINING_LIMITS, type DiagramColor, type DrillDiagram, 
  * - Press an item and move the finger: it moves (with the rest of the
  *   selection). A selected item shows handles: turn, bend an arrow, move an
  *   arrow's ends, resize a zone.
+ * - A selected arrow is a route: a tap or a drag on its line adds a waypoint
+ *   there (an old single bend becomes the first one), the round handles move
+ *   them, and a double-tap on one - or its small "x" after a tap - takes it
+ *   away (a slalom between cones). A drag on an arrow that is not selected
+ *   still moves the whole arrow.
+ * - "Kynä" (the pen, under More): the finger draws a free line, simplified
+ *   and smoothed when it lifts; its colour (white / yellow / red) and width
+ *   are picked under the board. A stroke is selected, moved, recoloured and
+ *   deleted like any item.
  * - Select: tap an item, then tap where it goes, or drag over several items to
  *   select them all; "Select several" adds with taps. The panel under the
  *   board deletes, duplicates, turns, aligns, numbers and colours.
@@ -119,6 +140,10 @@ export const TIP_MS = 2000;
 const HIT_RADIUS = 22;
 /** A finger that moves less than this is a tap, not a drag. */
 const DRAG_THRESHOLD = 6;
+/** Two taps on one waypoint within this time take it away. */
+const DOUBLE_TAP_MS = 400;
+/** The pen keeps a point once the finger has moved this far (pixels). */
+const PEN_STEP_PX = 3;
 
 /** The full screen palette starts with the arrows its short tool row leaves out. */
 const FULLSCREEN_ARROWS: { id: string; tools: DiagramTool[] } = { id: 'arrows', tools: ['pass', 'run', 'drib'] };
@@ -130,7 +155,8 @@ const PALETTE: { id: string; tools: DiagramTool[] }[] = [
   { id: 'people', tools: ['playerN', 'gkA', 'gkB', 'coach'] },
   { id: 'equipment', tools: ['marker', 'cone', 'cone_tall', 'pin', 'pole', 'mannequin', 'ladder', 'hurdle', 'ring'] },
   { id: 'goals', tools: ['goal', 'goal_small', 'ball', 'balls'] },
-  { id: 'zones', tools: ['zone_rect', 'zone_circle', 'zone_line', 'text'] },
+  { id: 'zones', tools: ['zone_rect', 'zone_circle', 'zone_line'] },
+  { id: 'draw', tools: ['pen', 'text'] },
 ];
 
 const FORMATION_SECTIONS: { id: string; ids: FormationId[] }[] = [
@@ -171,6 +197,7 @@ export const TOOL_FALLBACK: Record<DiagramTool, string> = {
   zone_circle: 'Circle',
   zone_line: 'Line',
   text: 'Text',
+  pen: 'Pen',
 };
 
 const AREA_FALLBACK: Record<DrillDiagramArea, string> = {
@@ -211,7 +238,8 @@ const SECTION_FALLBACK: Record<string, string> = {
   people: 'Players and coach',
   equipment: 'Equipment',
   goals: 'Goals and balls',
-  zones: 'Areas and text',
+  zones: 'Areas',
+  draw: 'Draw and write',
   arrows: 'Arrows',
   warmup: 'Warm-up',
   drills: 'Drills',
@@ -274,6 +302,13 @@ function ToolIcon({ tool, diagram }: { tool: DiagramTool; diagram: Pick<DrillDia
       return (
         <svg {...common}>
           <path d="M3 13 L23 13" stroke="#fff" strokeWidth={2} strokeDasharray="4 2.5" strokeLinecap="round" />
+        </svg>
+      );
+    case 'pen':
+      return (
+        <svg {...common}>
+          <path d="M3 19 C6 12, 9 21, 12 15 S17 9, 19 12" fill="none" stroke="#ffd27a" strokeWidth={2} strokeLinecap="round" />
+          <path d="M17.5 4.5 L21.5 8.5 L13 17 L8.8 18.2 L10 14 Z" fill="#fff" stroke="#0f172a" strokeWidth={0.8} strokeLinejoin="round" />
         </svg>
       );
     case 'text':
@@ -434,8 +469,11 @@ interface DrillDiagramEditorProps {
 }
 
 type Target =
-  | { kind: 'handle'; handle: HandleKind }
+  | { kind: 'handle'; handle: HandleKind; index?: number }
   | { kind: 'item'; hit: DiagramItemRef }
+  /** The line of the selected arrow: a drag puts a new waypoint in at `at` (its index will be `index`). */
+  | { kind: 'route'; at: DiagramPoint; index: number }
+  | { kind: 'pen' }
   | { kind: 'arrow'; tool: ArrowTool; from: DiagramPoint }
   | { kind: 'zone'; tool: ZoneTool }
   | { kind: 'empty' };
@@ -541,13 +579,27 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const barW = Math.max(fit.boxW, Math.min(fullscreen ? slot.w || fit.boxW : containerW || fit.boxW, fullscreen ? 320 : 300));
 
   const only = selected.length === 1 ? selected[0] : null;
+  // The waypoint last touched on the selected arrow (it shows an "x"); let go with the selection.
+  const onlyKey = only ? `${only.list}:${only.index}` : '';
+  const [touchedVia, setTouchedVia] = useState<{ key: string; index: number } | null>(null);
+  // Let go of it with the selection (a render-time reset, so a later reselection starts without an "x").
+  if (touchedVia && touchedVia.key !== onlyKey) setTouchedVia(null);
+  const activeVia = touchedVia && touchedVia.key === onlyKey ? touchedVia.index : null;
+  const setActiveVia = (index: number | null) => setTouchedVia(index === null ? null : { key: onlyKey, index });
   // Handles hide while something is dragged (the finger is on one).
-  const handles = useMemo(() => (dragging ? [] : handlesFor(diagram, only, width, height, disc)), [diagram, only, width, height, disc, dragging]);
+  const handles = useMemo(
+    () => (dragging ? [] : handlesFor(diagram, only, width, height, disc, activeVia)),
+    [diagram, only, width, height, disc, dragging, activeVia],
+  );
   const newText = t('training.diagram.newText', 'Text');
 
   // ---- pointer handling (tap, drag, handles, drawn arrows / zones, lasso) ----
   const boardRef = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
+  /** The pen's path so far (diagram units) and the last kept point in pixels. */
+  const stroke = useRef<{ points: DiagramPoint[]; lastPx: DiagramPoint } | null>(null);
+  /** The last tap on a waypoint (a second one soon after takes it away). */
+  const lastViaTap = useRef<{ index: number; time: number } | null>(null);
   /** The finger in the board's own pixels (a turned display maps back, see boxToBoard). */
   const local = (e: React.PointerEvent): { px: DiagramPoint; at: DiagramPoint; w: number; h: number } => {
     const rect = boardRef.current?.getBoundingClientRect();
@@ -575,13 +627,19 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     setTipGone(hint);
     const { px, at, w, h } = local(e);
     let target: Target;
-    const handle = hitHandle(handlesFor(diagram, only, w, h, boardDiscRadius(w)), px, HIT_RADIUS);
-    if (handle) target = { kind: 'handle', handle: handle.kind };
-    else if (isArrowTool(tool)) target = { kind: 'arrow', tool, from: snapToPlayer(diagram, at, w, h, HIT_RADIUS) };
+    const handle = hitHandle(handlesFor(diagram, only, w, h, boardDiscRadius(w), activeVia), px, HIT_RADIUS);
+    if (handle) target = { kind: 'handle', handle: handle.kind, index: handle.index };
+    else if (tool === 'pen') {
+      target = { kind: 'pen' };
+      stroke.current = { points: [at], lastPx: px };
+    } else if (isArrowTool(tool)) target = { kind: 'arrow', tool, from: snapToPlayer(diagram, at, w, h, HIT_RADIUS) };
     else if (isZoneTool(tool)) target = { kind: 'zone', tool };
     else {
       const hit = hitTest(diagram, at, w, h, HIT_RADIUS, boardDiscRadius(w));
-      target = hit ? { kind: 'item', hit } : { kind: 'empty' };
+      // On the line of the one selected arrow: shape its route (a new waypoint follows the finger).
+      const route = hit && only && !multi && hit.list === 'arrows' && sameRef(hit, only) ? insertVia(diagram.arrows[hit.index], at, diagram.area) : null;
+      if (route) target = { kind: 'route', at, index: route.index };
+      else target = hit ? { kind: 'item', hit } : { kind: 'empty' };
     }
     gesture.current = { pointerId: e.pointerId, startPx: px, startAt: at, target, moved: false };
     try {
@@ -599,15 +657,28 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       if (Math.hypot(px[0] - g.startPx[0], px[1] - g.startPx[1]) < DRAG_THRESHOLD) return;
       g.moved = true;
       if (g.target.kind === 'item') dispatch({ type: 'dragStart', hit: g.target.hit });
-      else if (g.target.kind === 'handle') dispatch({ type: 'dragStart' });
+      else if (g.target.kind === 'handle' || g.target.kind === 'route') dispatch({ type: 'dragStart' });
     }
     switch (g.target.kind) {
       case 'item':
         dispatch({ type: 'dragMove', dx: at[0] - g.startAt[0], dy: at[1] - g.startAt[1] });
         break;
       case 'handle':
-        dispatch({ type: 'dragHandle', handle: g.target.handle, at });
+        // The "x" is not dragged.
+        if (g.target.handle !== 'viaRemove') dispatch({ type: 'dragHandle', handle: g.target.handle, at, index: g.target.index });
         break;
+      case 'route':
+        dispatch({ type: 'dragHandle', handle: 'via', at, insertAt: g.target.at });
+        break;
+      case 'pen': {
+        const s = stroke.current;
+        if (s && Math.hypot(px[0] - s.lastPx[0], px[1] - s.lastPx[1]) >= PEN_STEP_PX) {
+          s.points.push(at);
+          s.lastPx = px;
+          setPreview({ kind: 'stroke', points: [...s.points], color: state.pen.color, w: state.pen.w });
+        }
+        break;
+      }
       case 'arrow':
         setPreview({ kind: 'arrow', arrow: g.target.tool, from: g.target.from, to: snapToPlayer(diagram, at, w, h, HIT_RADIUS) });
         break;
@@ -626,15 +697,50 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     gesture.current = null;
     const { at, w, h } = local(e);
     setPreview(null);
+    const path = stroke.current;
+    stroke.current = null;
     if (!g.moved) {
-      // A tap on a handle does nothing (it must not move the item onto the handle's spot).
-      if (g.target.kind !== 'handle') tapAt(g.startAt, w, h);
+      const target = g.target;
+      if (target.kind === 'handle') {
+        // A tap on a handle never moves the item onto the handle's spot. On a waypoint it
+        // shows the "x" (a second tap soon after removes the point); the "x" removes it.
+        if (target.handle === 'viaRemove' && target.index !== undefined) {
+          dispatch({ type: 'removeVia', index: target.index });
+          setActiveVia(null);
+        } else if (target.handle === 'via' && target.index !== undefined) {
+          const last = lastViaTap.current;
+          const now = Date.now();
+          if (last && last.index === target.index && now - last.time <= DOUBLE_TAP_MS) {
+            dispatch({ type: 'removeVia', index: target.index });
+            setActiveVia(null);
+            lastViaTap.current = null;
+          } else {
+            setActiveVia(target.index);
+            lastViaTap.current = { index: target.index, time: now };
+          }
+        }
+        return;
+      }
+      if (target.kind === 'pen') return;
+      tapAt(g.startAt, w, h);
+      // A tap on the selected arrow's line put a waypoint there: it is the one to drag or take away.
+      if (target.kind === 'route' && tool === 'select') setActiveVia(target.index);
       return;
     }
     switch (g.target.kind) {
       case 'item':
+        dispatch({ type: 'dragEnd' });
+        break;
       case 'handle':
         dispatch({ type: 'dragEnd' });
+        if (g.target.handle === 'via' && g.target.index !== undefined) setActiveVia(g.target.index);
+        break;
+      case 'route':
+        dispatch({ type: 'dragEnd' });
+        setActiveVia(g.target.index);
+        break;
+      case 'pen':
+        if (path) dispatch({ type: 'drawStroke', points: [...path.points, at] });
         break;
       case 'arrow':
         dispatch({ type: 'drawArrow', kind: g.target.tool, from: g.target.from, to: snapToPlayer(diagram, at, w, h, HIT_RADIUS) });
@@ -651,6 +757,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const onPointerCancel = () => {
     if (!gesture.current) return;
     gesture.current = null;
+    stroke.current = null;
     setPreview(null);
     dispatch({ type: 'dragCancel' });
   };
@@ -697,6 +804,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   let hint: string;
   if (full) hint = t('training.diagram.hintFull', 'The board is full for this item.');
   else if (selected.length > 1) hint = t('training.diagram.hintGroup', '{{n}} selected: drag one to move them all, or tap a spot.', { n: selected.length });
+  else if (only?.list === 'arrows') hint = t('training.diagram.hintRoute', 'Drag the line to add a bend point. Double-tap a point to remove it.');
   else if (selected.length === 1) hint = t('training.diagram.hintMove', 'Drag it, or tap a new spot. The handles turn, bend and resize.');
   else if (tool === 'select' && frame > 0 && !multi) {
     hint = t('training.phases.hintFrame', 'Phase {{n}}: move the players and the ball to where they go.', { n: frame + 1 });
@@ -708,6 +816,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     hint = arrowStart
       ? t('training.diagram.hintArrowEnd', 'Tap where the arrow ends.')
       : t('training.diagram.hintArrowStart', 'Drag from start to end, or tap the start.');
+  } else if (tool === 'pen') {
+    hint = t('training.diagram.hintPen', 'Draw with your finger. Pick the colour below.');
   } else if (isZoneTool(tool)) {
     hint = t('training.diagram.hintZone', 'Tap the field, or drag its size: {{tool}}', { tool: toolLabel(t, tool) });
   } else {
@@ -1140,6 +1250,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     // The selection panel waits for the finger to lift: in portrait it takes room from the board,
     // and the board must not change size under a drag.
     const showPanel = selected.length > 0 && !dragging;
+    const showPen = tool === 'pen' && selected.length === 0;
+    const penPanel = <PenPanel t={t} value={state.pen} onPick={(patch) => dispatch({ type: 'penStyle', patch })} />;
     // Undo lives in the bar (top-left), so the tool row has room for the six most used.
     const fsTools = (
       <>
@@ -1179,6 +1291,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             <div className="flex w-[196px] flex-shrink-0 flex-col gap-2 overflow-y-auto pl-2" data-testid="diagram-fullscreen-side">
               {strip}
               {showPanel && <SelectionPanel t={t} state={state} dispatch={dispatch} />}
+              {showPen && penPanel}
               <div role="toolbar" aria-label={t('training.diagram.tools', 'Tools')} className="grid grid-cols-2 gap-1.5" data-testid="diagram-fullscreen-tools">
                 {fsTools}
               </div>
@@ -1190,6 +1303,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                   <SelectionPanel t={t} state={state} dispatch={dispatch} />
                 </div>
               )}
+              {showPen && <div className="flex-shrink-0 pt-1.5">{penPanel}</div>}
               <div role="toolbar" aria-label={t('training.diagram.tools', 'Tools')} className="grid flex-shrink-0 grid-cols-6 gap-1 pt-1.5" data-testid="diagram-fullscreen-tools">
                 {fsTools}
               </div>
@@ -1232,6 +1346,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       </div>
 
       {selected.length > 0 && <SelectionPanel t={t} state={state} dispatch={dispatch} />}
+      {selected.length === 0 && tool === 'pen' && <PenPanel t={t} value={state.pen} onPick={(patch) => dispatch({ type: 'penStyle', patch })} />}
 
       {/* Tools: the most used ones, the last one from the palette, the palette, the layouts and Undo. */}
       <div role="toolbar" aria-label={t('training.diagram.tools', 'Tools')} className="grid grid-cols-5 gap-1.5">
@@ -1471,6 +1586,64 @@ function BarMenu({
   );
 }
 
+/**
+ * The pen's colour (white / yellow / red) and width (thin / thick): under the
+ * board while the pen is on, and for a selected stroke. One row: three 40 px
+ * swatches and two chips fit a 320 px phone.
+ */
+function PenPanel({
+  t,
+  value,
+  onPick,
+  testId = 'diagram-pen',
+  bare = false,
+}: {
+  t: T;
+  value: { color?: PenColor; w?: PenWidth };
+  onPick: (patch: { color?: PenColor; w?: PenWidth }) => void;
+  testId?: string;
+  /** Inside the selection panel: no box of its own. */
+  bare?: boolean;
+}) {
+  const label = (key: string, fallback: string) => t(`training.diagram.${key}`, fallback);
+  return (
+    <div
+      className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${bare ? '' : 'rounded-[14px] border border-white/10 bg-surface p-2.5'}`}
+      data-testid={testId}
+    >
+      <div role="group" aria-label={label('colour', 'Colour')} className="flex gap-1.5">
+        {PEN_COLORS.map((c) => {
+          const on = value.color === c;
+          return (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={on}
+              aria-label={colorLabel(t, c)}
+              onClick={() => onPick({ color: c })}
+              className={`flex h-10 w-10 items-center justify-center rounded-full border-2 ${on ? 'border-white' : 'border-white/15'} ${BTN_FOCUS}`}
+              style={{ background: COLOR_HEX[c] }}
+              data-testid={`${testId}-color-${c}`}
+            >
+              {on && <HiCheck className="h-5 w-5" style={{ color: c === 'red' ? '#fff' : '#0f172a' }} aria-hidden="true" />}
+            </button>
+          );
+        })}
+      </div>
+      <div role="group" aria-label={label('penWidth', 'Line')} className="flex gap-1.5">
+        {([1, 2] as const).map((w) => {
+          const on = (value.w ?? 1) === w;
+          return (
+            <button key={w} type="button" aria-pressed={on} onClick={() => onPick({ w })} className={chipClass(on)} data-testid={`${testId}-w-${w}`}>
+              {w === 1 ? label('penThin', 'Thin') : label('penThick', 'Thick')}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** What can be done to the selection: delete, duplicate, turn, align, numbers, colours, words. */
 function SelectionPanel({
   t,
@@ -1491,6 +1664,7 @@ function SelectionPanel({
   const arrow = only?.list === 'arrows' ? diagram.arrows[only.index] : null;
   const zone = only?.list === 'zones' ? diagram.zones[only.index] : null;
   const text = only?.list === 'texts' ? diagram.texts[only.index] : null;
+  const drawing = only?.list === 'drawings' ? (diagram.drawings ?? [])[only.index] : null;
   const colouredObjects = selected.filter((r) => r.list === 'objects' && COLOURED_OBJECTS.includes(diagram.objects[r.index].type as DrillObjectType));
   const nextNumber = Math.min(TRAINING_LIMITS.DIAGRAM_ORDER_MAX, Math.max(0, ...diagram.arrows.map((a) => a.n ?? 0)) + 1);
   const label = (key: string, fallback: string, opts?: Record<string, unknown>) => t(`training.diagram.${key}`, fallback, opts);
@@ -1635,7 +1809,7 @@ function SelectionPanel({
                 {toolLabel(t, k)}
               </button>
             ))}
-            {arrow.bend !== undefined && (
+            {(arrow.bend !== undefined || (arrow.via?.length ?? 0) > 0) && (
               <button type="button" onClick={() => dispatch({ type: 'setArrow', patch: { bend: 0 } })} className={chipClass(false)} data-testid="diagram-arrow-straighten">
                 {label('straighten', 'Straighten')}
               </button>
@@ -1684,6 +1858,10 @@ function SelectionPanel({
             )}
           </div>
         </div>
+      )}
+
+      {drawing && (
+        <PenPanel t={t} value={drawing} onPick={(patch) => dispatch({ type: 'setDrawing', patch })} testId="diagram-drawing-style" bare />
       )}
 
       {zone && (

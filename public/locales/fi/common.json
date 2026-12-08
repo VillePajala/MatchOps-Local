@@ -4660,7 +4660,8 @@
         "zone_rect": "Alue",
         "zone_circle": "Ympyrä",
         "zone_line": "Jakoviiva",
-        "text": "Teksti"
+        "text": "Teksti",
+        "pen": "Kynä"
       },
       "undo": "Kumoa",
       "clear": "Tyhjennä",
@@ -4702,11 +4703,12 @@
         "people": "Pelaajat ja valmentaja",
         "equipment": "Välineet",
         "goals": "Maalit ja pallot",
-        "zones": "Alueet ja teksti",
+        "zones": "Alueet",
         "warmup": "Lämmittely",
         "drills": "Harjoitteet",
         "teams": "Kaksi joukkuetta",
-        "arrows": "Nuolet"
+        "arrows": "Nuolet",
+        "draw": "Piirrä ja kirjoita"
       },
       "newText": "Teksti",
       "hintGroup": "{{n}} valittu: vedä yhtä, niin kaikki liikkuvat, tai napauta paikkaa.",
@@ -4753,7 +4755,12 @@
       "fullscreen": "Koko näyttö",
       "fullscreenDone": "Valmis",
       "fullscreenOpen": "Kuva on auki koko näytöllä.",
-      "fullscreenTitle": "Harjoitteen kuva, koko näyttö"
+      "fullscreenTitle": "Harjoitteen kuva, koko näyttö",
+      "penWidth": "Viiva",
+      "penThin": "Ohut",
+      "penThick": "Paksu",
+      "hintPen": "Piirrä sormella. Valitse väri alta.",
+      "hintRoute": "Vedä viivasta uusi taitepiste. Poista piste kaksoisnapautuksella."
     },
     "focus": {
       "warmup": "Lämmittely",

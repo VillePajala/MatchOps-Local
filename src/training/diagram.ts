@@ -18,6 +18,9 @@
  * - With any tool, pressing an item and moving the finger drags it (and the
  *   rest of the selection with it). Handles on a selected item rotate it,
  *   bend an arrow, move an arrow's ends or resize a zone.
+ * - A selected arrow is a route: a tap or a drag on its line adds a waypoint
+ *   (`via`, the old single bend becomes the first one); its handles move them.
+ * - The pen draws a free stroke (`drawings`), simplified when the finger lifts.
  * - The select tool: tap an item to select it, then tap where it goes, or
  *   use the actions (delete, duplicate, rotate ...). Dragging on empty grass
  *   selects everything inside the box; "select several" adds with taps.
@@ -34,6 +37,7 @@ import {
   type DrillDiagram,
   type DrillDiagramArea,
   type DrillDiagramArrow,
+  type DrillDiagramDrawing,
   type DrillDiagramFrame,
   type DrillDiagramObject,
   type DrillDiagramPlayer,
@@ -41,6 +45,8 @@ import {
   type DrillDiagramZone,
   type DrillFramePosition,
   type DrillObjectType,
+  type PenColor,
+  type PenWidth,
   type ZoneShade,
 } from './types';
 
@@ -57,7 +63,7 @@ export type ArrowTool = DrillDiagramArrow['kind'];
 export const ZONE_TOOLS = ['zone_rect', 'zone_circle', 'zone_line'] as const;
 export type ZoneTool = (typeof ZONE_TOOLS)[number];
 
-export type DiagramTool = 'select' | PlayerTool | DrillObjectType | ArrowTool | ZoneTool | 'text';
+export type DiagramTool = 'select' | PlayerTool | DrillObjectType | ArrowTool | ZoneTool | 'text' | 'pen';
 
 export const DIAGRAM_TOOLS: readonly DiagramTool[] = [
   'select',
@@ -66,6 +72,7 @@ export const DIAGRAM_TOOLS: readonly DiagramTool[] = [
   ...ARROW_TOOLS,
   ...ZONE_TOOLS,
   'text',
+  'pen',
 ];
 
 export const isArrowTool = (tool: DiagramTool): tool is ArrowTool => (ARROW_TOOLS as readonly string[]).includes(tool);
@@ -83,7 +90,7 @@ export const COLOURED_OBJECTS: readonly DrillObjectType[] = ['marker', 'cone', '
 // Items and geometry
 // ---------------------------------------------------------------------------
 
-export type DiagramList = 'players' | 'objects' | 'arrows' | 'zones' | 'texts';
+export type DiagramList = 'players' | 'objects' | 'arrows' | 'zones' | 'texts' | 'drawings';
 /** A placed item, by list and index (indexes change on delete: drop a ref after any removal). */
 export interface DiagramItemRef {
   list: DiagramList;
@@ -102,7 +109,20 @@ export const emptyDiagram = (area: DrillDiagramArea = 'half'): DrillDiagram => (
 
 export const isDiagramEmpty = (d: DrillDiagram | null | undefined): boolean =>
   !d ||
-  (d.players.length === 0 && d.objects.length === 0 && d.arrows.length === 0 && d.zones.length === 0 && (d.texts ?? []).length === 0);
+  (d.players.length === 0 &&
+    d.objects.length === 0 &&
+    d.arrows.length === 0 &&
+    d.zones.length === 0 &&
+    (d.texts ?? []).length === 0 &&
+    (d.drawings ?? []).length === 0);
+
+/** The pen strokes set (the key left out when there are none, as a stored diagram without strokes has it). */
+export function withDrawings(d: DrillDiagram, drawings: DrillDiagramDrawing[]): DrillDiagram {
+  if (drawings.length > 0) return { ...d, drawings };
+  if (d.drawings === undefined) return d;
+  const { drawings: _d, ...rest } = d;
+  return rest;
+}
 
 /** Width : height of the drawn area, so discs stay round and a half pitch is wider than long. */
 export function diagramAspect(area: DrillDiagramArea): number {
@@ -155,9 +175,18 @@ export function zoneCentre(z: DrillDiagramZone): DiagramPoint {
   return z.kind === 'line' ? [(z.x + z.x2) / 2, (z.y + z.y2) / 2] : [z.x + z.w / 2, z.y + z.h / 2];
 }
 
-/** Where an item "is": what a tap-to-move puts on the tapped spot. An arrow moves by its start. */
+/** The middle of the box round the points. */
+function boxMiddle(points: readonly DiagramPoint[]): DiagramPoint {
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+}
+
+/** Where an item "is": what a tap-to-move puts on the tapped spot. An arrow moves by its start, a pen stroke by its middle. */
 export function itemAnchor(d: DrillDiagram, ref: DiagramItemRef): DiagramPoint {
   switch (ref.list) {
+    case 'drawings':
+      return boxMiddle((d.drawings ?? [])[ref.index].points);
     case 'players': {
       const p = d.players[ref.index];
       return [p.x, p.y];
@@ -180,10 +209,10 @@ export function itemAnchor(d: DrillDiagram, ref: DiagramItemRef): DiagramPoint {
 /** The points an item covers (for keeping a moved group on the board and for the lasso). */
 function itemPoints(d: DrillDiagram, ref: DiagramItemRef): DiagramPoint[] {
   switch (ref.list) {
-    case 'arrows': {
-      const a = d.arrows[ref.index];
-      return [a.from, a.to];
-    }
+    case 'arrows':
+      return routePoints(d.arrows[ref.index]);
+    case 'drawings':
+      return (d.drawings ?? [])[ref.index].points;
     case 'zones': {
       const z = d.zones[ref.index];
       return z.kind === 'line'
@@ -265,7 +294,7 @@ export const NEW_TEXT = 'Teksti';
 /** Puts one item of a placing tool at the point. Lists are capped (TRAINING_LIMITS.DIAGRAM_ITEMS_MAX). */
 export function placeItem(
   diagram: DrillDiagram,
-  tool: Exclude<DiagramTool, 'select' | ArrowTool>,
+  tool: Exclude<DiagramTool, 'select' | ArrowTool | 'pen'>,
   at: DiagramPoint,
   opts: PlaceOptions = {},
 ): PlaceResult {
@@ -323,14 +352,17 @@ export function removeItems(diagram: DrillDiagram, refs: readonly DiagramItemRef
     const gone = new Set(refs.filter((r) => r.list === list).map((r) => r.index));
     return gone.size ? items.filter((_, i) => !gone.has(i)) : items;
   };
-  return {
-    ...diagram,
-    players: keep(diagram.players, 'players'),
-    objects: keep(diagram.objects, 'objects'),
-    arrows: keep(diagram.arrows, 'arrows'),
-    zones: keep(diagram.zones, 'zones'),
-    texts: keep(diagram.texts, 'texts'),
-  };
+  return withDrawings(
+    {
+      ...diagram,
+      players: keep(diagram.players, 'players'),
+      objects: keep(diagram.objects, 'objects'),
+      arrows: keep(diagram.arrows, 'arrows'),
+      zones: keep(diagram.zones, 'zones'),
+      texts: keep(diagram.texts, 'texts'),
+    },
+    keep(diagram.drawings ?? [], 'drawings'),
+  );
 }
 
 export const removeItem = (diagram: DrillDiagram, ref: DiagramItemRef): DrillDiagram => removeItems(diagram, [ref]);
@@ -345,13 +377,23 @@ function shiftItems(d: DrillDiagram, refs: readonly DiagramItemRef[], dx: number
   const A = pick('arrows');
   const Z = pick('zones');
   const T = pick('texts');
+  const D = pick('drawings');
   const mv = <I extends { x: number; y: number }>(item: I): I => ({ ...item, x: round1(item.x + dx), y: round1(item.y + dy) });
+  const moved: DrillDiagram = D.size
+    ? { ...d, drawings: (d.drawings ?? []).map((s, i) => (D.has(i) ? { ...s, points: s.points.map((p) => shift(p, dx, dy)) } : s)) }
+    : d;
   return {
-    ...d,
+    ...moved,
     players: P.size ? d.players.map((p, i) => (P.has(i) ? mv(p) : p)) : d.players,
     objects: O.size ? d.objects.map((o, i) => (O.has(i) ? mv(o) : o)) : d.objects,
     texts: T.size ? d.texts.map((t, i) => (T.has(i) ? mv(t) : t)) : d.texts,
-    arrows: A.size ? d.arrows.map((a, i) => (A.has(i) ? { ...a, from: shift(a.from, dx, dy), to: shift(a.to, dx, dy) } : a)) : d.arrows,
+    arrows: A.size
+      ? d.arrows.map((a, i) =>
+          A.has(i)
+            ? { ...a, from: shift(a.from, dx, dy), to: shift(a.to, dx, dy), ...(a.via ? { via: a.via.map((p) => shift(p, dx, dy)) } : {}) }
+            : a,
+        )
+      : d.arrows,
     zones: Z.size
       ? d.zones.map((z, i) => {
           if (!Z.has(i)) return z;
@@ -502,6 +544,9 @@ export function duplicateItems(
   for (const list of ['players', 'objects', 'arrows', 'zones', 'texts'] as const) {
     if (diagram[list].length + valid.filter((r) => r.list === list).length > CAP) return { ok: false };
   }
+  if ((diagram.drawings ?? []).length + valid.filter((r) => r.list === 'drawings').length > TRAINING_LIMITS.DIAGRAM_DRAWINGS_MAX) {
+    return { ok: false };
+  }
   let d = diagram;
   const added: DiagramItemRef[] = [];
   for (const r of valid) {
@@ -517,7 +562,9 @@ export function duplicateItems(
       case 'arrows': {
         const a = diagram.arrows[r.index];
         added.push({ list: 'arrows', index: d.arrows.length });
-        d = { ...d, arrows: [...d.arrows, { ...a, from: [a.from[0], a.from[1]], to: [a.to[0], a.to[1]] }] };
+        const copy: DrillDiagramArrow = { ...a, from: [a.from[0], a.from[1]], to: [a.to[0], a.to[1]] };
+        if (a.via) copy.via = a.via.map((p): DiagramPoint => [p[0], p[1]]);
+        d = { ...d, arrows: [...d.arrows, copy] };
         break;
       }
       case 'zones':
@@ -528,6 +575,13 @@ export function duplicateItems(
         added.push({ list: 'texts', index: d.texts.length });
         d = { ...d, texts: [...d.texts, { ...diagram.texts[r.index] }] };
         break;
+      case 'drawings': {
+        const list = d.drawings ?? [];
+        const s = (diagram.drawings ?? [])[r.index];
+        added.push({ list: 'drawings', index: list.length });
+        d = { ...d, drawings: [...list, { ...s, points: s.points.map((p): DiagramPoint => [p[0], p[1]]) }] };
+        break;
+      }
     }
   }
   const step = 4;
@@ -595,6 +649,281 @@ export function numberPlayers(diagram: DrillDiagram, refs: readonly DiagramItemR
 }
 
 // ---------------------------------------------------------------------------
+// Routes (an arrow through waypoints) and pen strokes: smooth curves through
+// points. Uniform Catmull-Rom turned into cubic Béziers: the curve passes
+// through every point, and as it is affine the same curve comes out in
+// diagram units and in board pixels (the board maps with a plain scale).
+// ---------------------------------------------------------------------------
+
+/** An arrow's route: its start, its waypoints, its end. */
+export const routePoints = (a: Pick<DrillDiagramArrow, 'from' | 'to' | 'via'>): DiagramPoint[] => [a.from, ...(a.via ?? []), a.to];
+
+/** The arrow runs through waypoints (a route), not along a single bend. */
+export const hasVia = (a: Pick<DrillDiagramArrow, 'via'>): boolean => (a.via?.length ?? 0) > 0;
+
+/** A cubic Bézier piece: start, two control points, end. */
+export type Bezier = [DiagramPoint, DiagramPoint, DiagramPoint, DiagramPoint];
+
+/** The smooth curve through the points as Bézier pieces (one per gap; the ends' tangents point at their neighbours). */
+export function smoothBeziers(points: readonly DiagramPoint[]): Bezier[] {
+  const out: Bezier[] = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i - 1] ?? points[i];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[i + 2] ?? points[i + 1];
+    out.push([
+      p1,
+      [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6],
+      [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6],
+      p2,
+    ]);
+  }
+  return out;
+}
+
+export function bezierPoint([a, b, c, d]: Bezier, t: number): DiagramPoint {
+  const u = 1 - t;
+  const w0 = u * u * u;
+  const w1 = 3 * u * u * t;
+  const w2 = 3 * u * t * t;
+  const w3 = t * t * t;
+  return [w0 * a[0] + w1 * b[0] + w2 * c[0] + w3 * d[0], w0 * a[1] + w1 * b[1] + w2 * c[1] + w3 * d[1]];
+}
+
+const segLen = (a: DiagramPoint, b: DiagramPoint): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/** The smooth curve through the points as short straight pieces, about `step` long (4..64 per gap). */
+export function smoothPolyline(points: readonly DiagramPoint[], step: number): DiagramPoint[] {
+  if (points.length < 2) return points.map((p): DiagramPoint => [p[0], p[1]]);
+  const out: DiagramPoint[] = [[points[0][0], points[0][1]]];
+  for (const b of smoothBeziers(points)) {
+    const approx = segLen(b[0], b[1]) + segLen(b[1], b[2]) + segLen(b[2], b[3]);
+    const n = Math.max(4, Math.min(64, Math.ceil(approx / Math.max(0.5, step))));
+    for (let j = 1; j <= n; j++) out.push(bezierPoint(b, j / n));
+  }
+  return out;
+}
+
+const f1 = (n: number) => n.toFixed(1);
+
+/** An SVG path of the smooth curve through the points (a pen stroke). */
+export function smoothPathD(points: readonly DiagramPoint[]): string {
+  if (points.length === 0) return '';
+  let d = `M${f1(points[0][0])} ${f1(points[0][1])}`;
+  for (const [, c1, c2, e] of smoothBeziers(points)) d += ` C${f1(c1[0])} ${f1(c1[1])} ${f1(c2[0])} ${f1(c2[1])} ${f1(e[0])} ${f1(e[1])}`;
+  return d;
+}
+
+export function polylineLength(poly: readonly DiagramPoint[]): number {
+  let total = 0;
+  for (let i = 1; i < poly.length; i++) total += segLen(poly[i - 1], poly[i]);
+  return total;
+}
+
+/** The point `s` along the polyline and the unit direction there (clamped to its ends). */
+export function pointAlong(poly: readonly DiagramPoint[], s: number): { p: DiagramPoint; dir: DiagramPoint } {
+  let left = Math.max(0, s);
+  let dir: DiagramPoint = [1, 0];
+  for (let i = 1; i < poly.length; i++) {
+    const len = segLen(poly[i - 1], poly[i]);
+    if (len === 0) continue;
+    dir = [(poly[i][0] - poly[i - 1][0]) / len, (poly[i][1] - poly[i - 1][1]) / len];
+    if (left <= len) return { p: [poly[i - 1][0] + dir[0] * left, poly[i - 1][1] + dir[1] * left], dir };
+    left -= len;
+  }
+  const last = poly[poly.length - 1] ?? [0, 0];
+  return { p: [last[0], last[1]], dir };
+}
+
+/** The polyline up to `s` along it. */
+export function polylineTo(poly: readonly DiagramPoint[], s: number): DiagramPoint[] {
+  const out: DiagramPoint[] = poly.length ? [poly[0]] : [];
+  let left = s;
+  for (let i = 1; i < poly.length; i++) {
+    const len = segLen(poly[i - 1], poly[i]);
+    if (left <= len) {
+      if (len > 0) out.push(pointAlong([poly[i - 1], poly[i]], left).p);
+      return out;
+    }
+    out.push(poly[i]);
+    left -= len;
+  }
+  return out;
+}
+
+/**
+ * A route arrow drawn in board pixels: the smooth curve through its points
+ * (`pts`, already in pixels), stopped `shorten` short of the end so the head
+ * is not hidden under a disc. A dribble zigzags along the curve, then runs
+ * straight into the head, as the straight dribble does. `dir` is the curve's
+ * direction at the head (the head lies along it); `mid` is the middle of the
+ * route (the order badge).
+ */
+export function routeGeometry(
+  pts: readonly DiagramPoint[],
+  kind: ArrowTool,
+  unit: number,
+  shorten: number,
+): { d: string; end: DiagramPoint; dir: DiagramPoint; mid: DiagramPoint } {
+  const poly = smoothPolyline(pts, 3);
+  const total = polylineLength(poly);
+  const cut = Math.min(shorten, total * 0.35);
+  const reach = total - cut;
+  const body = polylineTo(poly, reach);
+  const { p: end, dir } = pointAlong(poly, reach);
+  const mid = pointAlong(poly, total / 2).p;
+  const start = poly[0] ?? end;
+  let d = `M${f1(start[0])} ${f1(start[1])}`;
+  if (kind === 'drib') {
+    // A wave along the curve (whole half-waves of the straight dribble's size), then a
+    // straight lead-in for the head. Sampled finely so it stays even round tight turns.
+    const lead = Math.min(reach * 0.25, unit * 3.2);
+    const zig = reach - lead;
+    const amp = unit * 0.9;
+    const halves = Math.max(2, Math.round(zig / (unit * 2.4)));
+    const steps = Math.max(halves * 6, Math.ceil(zig / 1.5));
+    for (let i = 1; i <= steps; i++) {
+      const s = (i / steps) * zig;
+      const at = pointAlong(body, s);
+      const off = amp * Math.sin((Math.PI * halves * s) / Math.max(zig, 1e-6));
+      d += ` L${f1(at.p[0] - at.dir[1] * off)} ${f1(at.p[1] + at.dir[0] * off)}`;
+    }
+  } else {
+    for (let i = 1; i < body.length - 1; i++) d += ` L${f1(body[i][0])} ${f1(body[i][1])}`;
+  }
+  d += ` L${f1(end[0])} ${f1(end[1])}`;
+  return { d, end, dir, mid };
+}
+
+/** Diagram units -> even units (y scaled as on screen) and back. */
+const toEven = (p: DiagramPoint, k: number): DiagramPoint => [p[0], p[1] * k];
+
+/** An old single bend as one waypoint on the middle of its curve (the arrow keeps its look closely). */
+export function bendToVia(a: DrillDiagramArrow, area: DrillDiagramArea): DrillDiagramArrow {
+  if (a.bend === undefined) return a;
+  const { bend: _b, ...rest } = a;
+  if (hasVia(a) || a.bend === 0) return rest;
+  return { ...rest, via: [clampPoint(arrowMiddle(a, area))] };
+}
+
+/**
+ * Where a new waypoint at `at` goes in the route: in the gap whose curve runs
+ * nearest to it. Returns the arrow with the waypoint (an old bend becomes a
+ * waypoint first) and the new waypoint's index; null when the route is full.
+ */
+export function insertVia(a: DrillDiagramArrow, at: DiagramPoint, area: DrillDiagramArea): { arrow: DrillDiagramArrow; index: number } | null {
+  const base = bendToVia(a, area);
+  const via = base.via ?? [];
+  if (via.length >= TRAINING_LIMITS.DIAGRAM_VIA_MAX) return null;
+  const k = evenK(area);
+  const pts = routePoints(base).map((p) => toEven(p, k));
+  const tap = toEven(at, k);
+  let best = 0;
+  let bestD = Infinity;
+  smoothBeziers(pts).forEach((b, i) => {
+    const line: DiagramPoint[] = [];
+    for (let j = 0; j <= 16; j++) line.push(bezierPoint(b, j / 16));
+    for (let j = 1; j < line.length; j++) {
+      const dd = distToSegment(tap, line[j - 1], line[j]);
+      if (dd < bestD) {
+        bestD = dd;
+        best = i;
+      }
+    }
+  });
+  const next = [...via.slice(0, best), clampPoint(at), ...via.slice(best)];
+  return { arrow: { ...base, via: next }, index: best };
+}
+
+/** The waypoint `index` moved to the point. */
+export function moveVia(a: DrillDiagramArrow, index: number, at: DiagramPoint): DrillDiagramArrow {
+  if (!a.via || index < 0 || index >= a.via.length) return a;
+  return { ...a, via: a.via.map((p, i) => (i === index ? clampPoint(at) : p)) };
+}
+
+/** The waypoint `index` taken out (the last one out: an ordinary straight arrow). */
+export function removeVia(a: DrillDiagramArrow, index: number): DrillDiagramArrow {
+  if (!a.via || index < 0 || index >= a.via.length) return a;
+  const { via: _v, ...rest } = a;
+  const via = a.via.filter((_, i) => i !== index);
+  return via.length ? { ...rest, via } : rest;
+}
+
+/**
+ * Ramer-Douglas-Peucker: the fewest points that keep the line within
+ * `epsilon` of the original (the ends always stay).
+ */
+export function simplifyLine(points: readonly DiagramPoint[], epsilon: number): DiagramPoint[] {
+  if (points.length <= 2) return points.map((p): DiagramPoint => [p[0], p[1]]);
+  const keep = new Array<boolean>(points.length).fill(false);
+  keep[0] = true;
+  keep[points.length - 1] = true;
+  const stack: [number, number][] = [[0, points.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop()!;
+    let far = -1;
+    let farD = epsilon;
+    for (let i = a + 1; i < b; i++) {
+      const dd = distToSegment(points[i], points[a], points[b]);
+      if (dd > farD) {
+        farD = dd;
+        far = i;
+      }
+    }
+    if (far >= 0) {
+      keep[far] = true;
+      stack.push([a, far], [far, b]);
+    }
+  }
+  return points.filter((_, i) => keep[i]).map((p): DiagramPoint => [p[0], p[1]]);
+}
+
+/** Below this length (even units) a stroke is a tap, not a line. */
+const STROKE_MIN = 1.5;
+
+/**
+ * A finger's path as a pen stroke: smoothed (a light moving average takes the
+ * shake out), simplified (RDP, in even units so the screen's proportions
+ * count), clamped onto the board and rounded. Never more than
+ * DIAGRAM_STROKE_POINTS_MAX points; null for a tap.
+ */
+export function strokeFromPath(raw: readonly DiagramPoint[], area: DrillDiagramArea): DiagramPoint[] | null {
+  const k = evenK(area);
+  const pts = raw.map((p) => toEven(clampPoint(p), k));
+  if (pts.length < 2 || polylineLength(pts) < STROKE_MIN) return null;
+  const smooth = pts.map((p, i): DiagramPoint => {
+    if (i === 0 || i === pts.length - 1) return p;
+    const a = pts[i - 1];
+    const c = pts[i + 1];
+    return [(a[0] + 2 * p[0] + c[0]) / 4, (a[1] + 2 * p[1] + c[1]) / 4];
+  });
+  let eps = 0.4;
+  let out = simplifyLine(smooth, eps);
+  while (out.length > TRAINING_LIMITS.DIAGRAM_STROKE_POINTS_MAX) {
+    eps *= 1.6;
+    out = simplifyLine(smooth, eps);
+  }
+  const back = out.map(([x, y]) => clampPoint([x, y / k]));
+  // Rounding may fold neighbours onto one spot: keep each spot once.
+  const unique = back.filter((p, i) => i === 0 || p[0] !== back[i - 1][0] || p[1] !== back[i - 1][1]);
+  return unique.length >= 2 ? unique : null;
+}
+
+/** Adds a pen stroke (the list is capped at DIAGRAM_DRAWINGS_MAX). */
+export function addDrawing(
+  diagram: DrillDiagram,
+  points: readonly DiagramPoint[],
+  color: PenColor,
+  w: PenWidth,
+): PlaceResult {
+  const list = diagram.drawings ?? [];
+  if (list.length >= TRAINING_LIMITS.DIAGRAM_DRAWINGS_MAX) return { ok: false, reason: 'full' };
+  const stroke: DrillDiagramDrawing = { points: points.map((p): DiagramPoint => [p[0], p[1]]), color, ...(w === 2 ? { w: 2 as const } : {}) };
+  return { ok: true, diagram: { ...diagram, drawings: [...list, stroke] }, ref: { list: 'drawings', index: list.length } };
+}
+
+// ---------------------------------------------------------------------------
 // Hit testing
 // ---------------------------------------------------------------------------
 
@@ -608,8 +937,9 @@ function distToSegment(p: DiagramPoint, a: DiagramPoint, b: DiagramPoint): numbe
 }
 const dist = (a: DiagramPoint, b: DiagramPoint): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
-/** An arrow as short straight pieces (its curve when bent), in board pixels. */
+/** An arrow as short straight pieces (its curve when bent or routed), in board pixels. */
 function arrowPolyline(a: DrillDiagramArrow, px: (p: DiagramPoint) => DiagramPoint): DiagramPoint[] {
+  if (hasVia(a)) return smoothPolyline(routePoints(a).map(px), 6);
   const p0 = px(a.from);
   const p1 = px(a.to);
   const bend = a.bend ?? 0;
@@ -694,9 +1024,12 @@ function distToZoneEdge(z: DrillDiagramZone, p: DiagramPoint, px: (p: DiagramPoi
 
 /**
  * The item under a tap, measured in board pixels (so the tap target is the
- * same size whatever the area). Players, things and texts win over arrows,
- * arrows over zones (a zone is hit on its edge only, so a tap inside it still
- * reaches the grass); the last drawn (topmost) wins among equals.
+ * same size whatever the area). Players, things and texts win over arrows -
+ * unless the tap is off the thing's own body and nearer an arrow's line (a
+ * route weaving close past cones stays easy to pick) - arrows over pen
+ * strokes, strokes over zones (a zone is hit on its edge only, so a tap
+ * inside it still reaches the grass); the last drawn (topmost) wins among
+ * equals.
  * `discPx` is the drawn disc radius (long things reach further).
  */
 export function hitTest(
@@ -711,13 +1044,14 @@ export function hitTest(
   const sy = height / PITCH_LENGTH;
   const px = (p: DiagramPoint): DiagramPoint => [p[0] * sx, p[1] * sy];
   const tap = px(at);
-  const nearest = (refs: { ref: DiagramItemRef; d: number }[]): DiagramItemRef | null => {
+  const closest = (refs: { ref: DiagramItemRef; d: number }[]): { ref: DiagramItemRef; d: number } | null => {
     let found: { ref: DiagramItemRef; d: number } | undefined;
     for (const c of refs) if (c.d <= radiusPx && (!found || c.d <= found.d)) found = c;
-    return found?.ref ?? null;
+    return found ?? null;
   };
+  const nearest = (refs: { ref: DiagramItemRef; d: number }[]): DiagramItemRef | null => closest(refs)?.ref ?? null;
   const fontPx = textFontPx(width);
-  const discs = nearest([
+  const discs = closest([
     ...diagram.objects.map((o, index) => {
       const [a, b] = objectAxis(o, px([o.x, o.y]), discPx);
       return { ref: { list: 'objects', index } as DiagramItemRef, d: distToSegment(tap, a, b) };
@@ -732,11 +1066,18 @@ export function hitTest(
     }),
     ...diagram.players.map((p, index) => ({ ref: { list: 'players', index } as DiagramItemRef, d: dist(px([p.x, p.y]), tap) })),
   ]);
-  if (discs) return discs;
-  const arrow = nearest(
+  const arrow = closest(
     diagram.arrows.map((a, index) => ({ ref: { list: 'arrows', index } as DiagramItemRef, d: distToPolyline(tap, arrowPolyline(a, px)) })),
   );
-  if (arrow) return arrow;
+  if (discs && !(arrow && discs.d > discPx * 0.8 && arrow.d < discs.d)) return discs.ref;
+  if (arrow) return arrow.ref;
+  const stroke = nearest(
+    (diagram.drawings ?? []).map((s, index) => ({
+      ref: { list: 'drawings', index } as DiagramItemRef,
+      d: distToPolyline(tap, smoothPolyline(s.points.map(px), 6)),
+    })),
+  );
+  if (stroke) return stroke;
   return nearest(diagram.zones.map((z, index) => ({ ref: { list: 'zones', index } as DiagramItemRef, d: distToZoneEdge(z, tap, px) })));
 }
 
@@ -748,13 +1089,13 @@ export function snapToPlayer(
   height: number,
   radiusPx: number,
 ): DiagramPoint {
-  const ref = hitTest({ ...diagram, objects: [], arrows: [], zones: [], texts: [] }, at, width, height, radiusPx);
+  const ref = hitTest({ ...withDrawings(diagram, []), objects: [], arrows: [], zones: [], texts: [] }, at, width, height, radiusPx);
   if (ref?.list !== 'players') return at;
   const p = diagram.players[ref.index];
   return [p.x, p.y];
 }
 
-/** Everything whose anchor (an arrow: both ends) lies in the box from a to b: the lasso. */
+/** Everything whose anchor (an arrow: its whole route, a pen stroke: all of it) lies in the box from a to b: the lasso. */
 export function itemsInBox(diagram: DrillDiagram, a: DiagramPoint, b: DiagramPoint): DiagramItemRef[] {
   const x1 = Math.min(a[0], b[0]);
   const x2 = Math.max(a[0], b[0]);
@@ -763,7 +1104,8 @@ export function itemsInBox(diagram: DrillDiagram, a: DiagramPoint, b: DiagramPoi
   const inside = ([x, y]: DiagramPoint) => x >= x1 && x <= x2 && y >= y1 && y <= y2;
   const out: DiagramItemRef[] = [];
   diagram.zones.forEach((z, index) => inside(zoneCentre(z)) && out.push({ list: 'zones', index }));
-  diagram.arrows.forEach((ar, index) => inside(ar.from) && inside(ar.to) && out.push({ list: 'arrows', index }));
+  (diagram.drawings ?? []).forEach((s, index) => s.points.every(inside) && out.push({ list: 'drawings', index }));
+  diagram.arrows.forEach((ar, index) => routePoints(ar).every(inside) && out.push({ list: 'arrows', index }));
   diagram.objects.forEach((o, index) => inside([o.x, o.y]) && out.push({ list: 'objects', index }));
   diagram.texts.forEach((t, index) => inside([t.x, t.y]) && out.push({ list: 'texts', index }));
   diagram.players.forEach((p, index) => inside([p.x, p.y]) && out.push({ list: 'players', index }));
@@ -825,7 +1167,7 @@ export type FormationId = (typeof FORMATIONS)[number];
 interface Pieces {
   players?: { x: number; y: number; side: 'A' | 'B' | 'N' }[];
   objects?: { type: DrillObjectType; x: number; y: number; rot?: number }[];
-  arrows?: { kind: ArrowTool; from: DiagramPoint; to: DiagramPoint; bend?: number; n?: number }[];
+  arrows?: { kind: ArrowTool; from: DiagramPoint; to: DiagramPoint; bend?: number; via?: DiagramPoint[]; n?: number }[];
   zones?: { kind: 'rect' | 'circle'; x: number; y: number; w: number; h: number }[];
 }
 
@@ -873,10 +1215,18 @@ function formationPieces(id: FormationId): Pieces {
       };
     }
     case 'slalom':
+      // Pins far enough apart for the route to weave between them (it passes beside each one).
       return {
-        players: [{ x: 0, y: 17, side: 'A' }],
-        objects: [{ type: 'ball', x: 1.8, y: 15 }, ...Array.from({ length: 6 }, (_, i) => ({ type: 'pin' as const, x: 0, y: 10 - i * 5 }))],
-        arrows: [{ kind: 'drib', from: [0, 14], to: [0, -18] }],
+        players: [{ x: 0, y: 23, side: 'A' }],
+        objects: [{ type: 'ball', x: 1.8, y: 21 }, ...Array.from({ length: 6 }, (_, i) => ({ type: 'pin' as const, x: 0, y: 14 - i * 7 }))],
+        arrows: [
+          {
+            kind: 'drib',
+            from: [0, 20],
+            to: [0, -27],
+            via: Array.from({ length: 6 }, (_, i): DiagramPoint => [i % 2 === 0 ? 4.5 : -4.5, 14 - i * 7]),
+          },
+        ],
       };
     case 'ladder':
       return {
@@ -934,7 +1284,7 @@ function clampAll(d: DrillDiagram): DrillDiagram {
     players: d.players.map(cl),
     objects: d.objects.map(cl),
     texts: d.texts.map(cl),
-    arrows: d.arrows.map((a) => ({ ...a, from: clampPoint(a.from), to: clampPoint(a.to) })),
+    arrows: d.arrows.map((a) => ({ ...a, from: clampPoint(a.from), to: clampPoint(a.to), ...(a.via ? { via: a.via.map(clampPoint) } : {}) })),
     zones: d.zones.map((z) => {
       if (z.kind === 'line') {
         const [x2, y2] = clampPoint([z.x2, z.y2]);
@@ -981,7 +1331,20 @@ export function addFormation(
   }
   for (const a of arrows) {
     refs.push({ list: 'arrows', index: d.arrows.length });
-    d = { ...d, arrows: [...d.arrows, { kind: a.kind, from: to(a.from), to: to(a.to), ...(a.bend ? { bend: a.bend } : {}), ...(a.n ? { n: a.n } : {}) }] };
+    d = {
+      ...d,
+      arrows: [
+        ...d.arrows,
+        {
+          kind: a.kind,
+          from: to(a.from),
+          to: to(a.to),
+          ...(a.bend ? { bend: a.bend } : {}),
+          ...(a.via ? { via: a.via.map(to) } : {}),
+          ...(a.n ? { n: a.n } : {}),
+        },
+      ],
+    };
   }
   for (const p of players) {
     const [x, y] = to([p.x, p.y]);
@@ -1272,7 +1635,8 @@ export const DIAGRAM_UNDO_MAX = 50;
 /** The tools that sit in the toolbar itself; any other tool goes to the "last used" slot. */
 export const TOOLBAR_TOOLS: readonly DiagramTool[] = ['select', 'playerA', 'playerB', 'pass', 'run', 'drib'];
 
-export type HandleKind = 'rotate' | 'from' | 'to' | 'bend' | 'resize';
+/** `via`: a route's waypoint (its `index`); `viaRemove`: the small "x" by the waypoint last touched. */
+export type HandleKind = 'rotate' | 'from' | 'to' | 'bend' | 'resize' | 'via' | 'viaRemove';
 
 /** An undo step: the whole drill (every frame) and the frame that was shown. */
 export interface EditorSnapshot {
@@ -1306,12 +1670,15 @@ export interface DiagramEditorState {
   dragBase: DrillDiagram | null;
   /** Consecutive edits with the same key (typing a label) are one undo step. */
   mergeKey: string | null;
+  /** The pen's colour and width for the next stroke ("Kynä"). */
+  pen: { color: PenColor; w: PenWidth };
 }
 
 export type PlayerPatch = { label?: string; gk?: boolean; side?: 'A' | 'B' | 'N' };
 export type ObjectPatch = { color?: DiagramColor; label?: string };
 export type ArrowPatch = { n?: number | null; bend?: number; kind?: ArrowTool };
 export type ZonePatch = { shade?: ZoneShade | null; color?: DiagramColor | null };
+export type DrawingPatch = { color?: PenColor; w?: PenWidth };
 
 export type DiagramEditorAction =
   | { type: 'tool'; tool: DiagramTool }
@@ -1321,12 +1688,23 @@ export type DiagramEditorAction =
   | { type: 'dragStart'; hit?: DiagramItemRef }
   /** The finger moved by (dx, dy) diagram units since the drag started. */
   | { type: 'dragMove'; dx: number; dy: number }
-  /** A handle of the single selected item dragged to the point. */
-  | { type: 'dragHandle'; handle: HandleKind; at: DiagramPoint }
+  /**
+   * A handle of the single selected item dragged to the point. `index` = which
+   * waypoint (`via`); `insertAt` = the drag started on the route's line there:
+   * a new waypoint goes in at that spot and follows the finger.
+   */
+  | { type: 'dragHandle'; handle: HandleKind; at: DiagramPoint; index?: number; insertAt?: DiagramPoint }
   | { type: 'dragEnd' }
   | { type: 'dragCancel' }
   | { type: 'drawArrow'; kind: ArrowTool; from: DiagramPoint; to: DiagramPoint }
   | { type: 'drawZone'; tool: ZoneTool; from: DiagramPoint; to: DiagramPoint }
+  /** The pen's finger path (diagram units), simplified into a stroke. */
+  | { type: 'drawStroke'; points: DiagramPoint[] }
+  /** A waypoint added to / taken from the single selected arrow. */
+  | { type: 'addVia'; at: DiagramPoint }
+  | { type: 'removeVia'; index: number }
+  | { type: 'setDrawing'; patch: DrawingPatch }
+  | { type: 'penStyle'; patch: DrawingPatch }
   | { type: 'lasso'; from: DiagramPoint; to: DiagramPoint }
   | { type: 'select'; refs: DiagramItemRef[] }
   | { type: 'deselect' }
@@ -1374,6 +1752,7 @@ export const initialEditorState = (diagram: DrillDiagram | null | undefined): Di
     colors: {},
     dragBase: null,
     mergeKey: null,
+    pen: { color: 'white', w: 1 },
   };
 };
 
@@ -1429,12 +1808,29 @@ const single = (state: DiagramEditorState): DiagramItemRef | null => (state.sele
 
 const patchAt = <I>(items: I[], index: number, patch: (item: I) => I): I[] => items.map((item, i) => (i === index ? patch(item) : item));
 
-function applyHandle(state: DiagramEditorState, base: DrillDiagram, handle: HandleKind, rawAt: DiagramPoint): DrillDiagram {
+function applyHandle(
+  state: DiagramEditorState,
+  base: DrillDiagram,
+  handle: HandleKind,
+  rawAt: DiagramPoint,
+  index = -1,
+  insertAt?: DiagramPoint,
+): DrillDiagram {
   const ref = single(state);
   if (!ref) return base;
   const area = base.area;
   const at = handle === 'rotate' || handle === 'bend' ? clampPoint(rawAt) : snapIf(state, clampPoint(rawAt));
   if (handle === 'rotate') return setRotation(base, ref, angleTo(itemAnchor(base, ref), at, area));
+  if (ref.list === 'arrows' && handle === 'via') {
+    return {
+      ...base,
+      arrows: patchAt(base.arrows, ref.index, (a) => {
+        if (!insertAt) return moveVia(a, index, at);
+        const added = insertVia(a, insertAt, area);
+        return added ? moveVia(added.arrow, added.index, at) : a;
+      }),
+    };
+  }
   if (ref.list === 'arrows') {
     if (handle === 'bend') {
       const bend = bendFor(base.arrows[ref.index], at, area);
@@ -1481,9 +1877,16 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       };
     case 'tap': {
       const { tool } = state;
+      // The pen draws with a moving finger only: a tap leaves no mark.
+      if (tool === 'pen') return state;
       if (tool === 'select') {
         if (action.hit) {
           const hit = action.hit;
+          const one = single(state);
+          // A tap on the line of the selected arrow adds a waypoint there (then drag its handle).
+          if (!state.multi && hit.list === 'arrows' && one && sameRef(one, hit)) {
+            return diagramEditorReducer(state, { type: 'addVia', at: action.at });
+          }
           if (state.multi) {
             const next = hasRef(state.selected, hit) ? state.selected.filter((r) => !sameRef(r, hit)) : [...state.selected, hit];
             return { ...state, selected: next, full: false, mergeKey: null };
@@ -1530,7 +1933,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     }
     case 'dragHandle': {
       const base = state.dragBase ?? state.diagram;
-      return { ...state, dragBase: base, diagram: applyHandle(state, base, action.handle, action.at) };
+      return { ...state, dragBase: base, diagram: applyHandle(state, base, action.handle, action.at, action.index, action.insertAt) };
     }
     case 'dragEnd': {
       const base = state.dragBase;
@@ -1552,6 +1955,44 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       const result = addZone(state.diagram, action.tool, snapIf(state, action.from), snapIf(state, action.to));
       return result.ok ? commit(state, result.diagram, { selected: [result.ref] }) : { ...state, full: true };
     }
+    case 'drawStroke': {
+      const points = strokeFromPath(action.points, state.diagram.area);
+      if (!points) return state;
+      const result = addDrawing(state.diagram, points, state.pen.color, state.pen.w);
+      return result.ok ? commit(state, result.diagram, { selected: [] }) : { ...state, full: true };
+    }
+    case 'addVia':
+    case 'removeVia': {
+      const ref = single(state);
+      if (!ref || ref.list !== 'arrows') return state;
+      const arrow = state.diagram.arrows[ref.index];
+      let next: DrillDiagramArrow;
+      if (action.type === 'removeVia') next = removeVia(arrow, action.index);
+      else {
+        const added = insertVia(arrow, snapIf(state, action.at), state.diagram.area);
+        if (!added) return { ...state, full: true };
+        next = added.arrow;
+      }
+      return next === arrow ? state : commit(state, { ...state.diagram, arrows: patchAt(state.diagram.arrows, ref.index, () => next) });
+    }
+    case 'setDrawing': {
+      const idx = indexesOf(state, 'drawings');
+      if (idx.size === 0) return state;
+      const { color, w } = action.patch;
+      const drawings = (state.diagram.drawings ?? []).map((d, i): DrillDiagramDrawing => {
+        if (!idx.has(i)) return d;
+        let next: DrillDiagramDrawing = color ? { ...d, color } : { ...d };
+        if (w !== undefined) {
+          const { w: _w, ...rest } = next;
+          next = w === 2 ? { ...rest, w: 2 } : rest;
+        }
+        return next;
+      });
+      // The pen keeps the last colour / width picked.
+      return { ...commit(state, { ...state.diagram, drawings }), pen: { ...state.pen, ...action.patch } };
+    }
+    case 'penStyle':
+      return { ...state, pen: { ...state.pen, ...action.patch } };
     case 'lasso':
       return { ...state, selected: itemsInBox(state.diagram, action.from, action.to), mergeKey: null };
     case 'select':
@@ -1620,7 +2061,8 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
         arrows: patchAt(state.diagram.arrows, ref.index, (a) => {
           let next: DrillDiagramArrow = kind ? { ...a, kind } : { ...a };
           if (bend !== undefined) {
-            const { bend: _b, ...rest } = next;
+            // "Straighten" (bend 0) takes a route's waypoints away too; a bend replaces them.
+            const { bend: _b, via: _v, ...rest } = next;
             next = bend === 0 ? rest : { ...rest, bend: Math.max(-1, Math.min(1, bend)) };
           }
           if (n !== undefined) {
@@ -1724,12 +2166,25 @@ export interface DiagramHandle {
   kind: HandleKind;
   /** Board pixels. */
   at: DiagramPoint;
+  /** Which waypoint (`via`, `viaRemove`). */
+  index?: number;
 }
+
+/** How far the waypoint's "x" sits from it (up and right), in pixels. */
+const VIA_REMOVE_GAP = 26;
 
 /** How far a rotate handle sits beyond the item's edge, in pixels. */
 const HANDLE_GAP = 22;
 
-export function handlesFor(d: DrillDiagram, ref: DiagramItemRef | null, width: number, height: number, discPx: number): DiagramHandle[] {
+export function handlesFor(
+  d: DrillDiagram,
+  ref: DiagramItemRef | null,
+  width: number,
+  height: number,
+  discPx: number,
+  /** The waypoint last touched: it gets an "x" to take it away. */
+  activeVia: number | null = null,
+): DiagramHandle[] {
   if (!ref || validRefs(d, [ref]).length === 0) return [];
   const sx = width / PITCH_WIDTH;
   const sy = height / PITCH_LENGTH;
@@ -1753,12 +2208,29 @@ export function handlesFor(d: DrillDiagram, ref: DiagramItemRef | null, width: n
     }
     case 'arrows': {
       const a = d.arrows[ref.index];
+      if (hasVia(a)) {
+        const via = a.via ?? [];
+        const out: DiagramHandle[] = [
+          { kind: 'from', at: px(a.from) },
+          { kind: 'to', at: px(a.to) },
+          ...via.map((p, index): DiagramHandle => ({ kind: 'via', at: px(p), index })),
+        ];
+        if (activeVia !== null && activeVia >= 0 && activeVia < via.length) {
+          const [x, y] = px(via[activeVia]);
+          const g = VIA_REMOVE_GAP * Math.SQRT1_2;
+          // Up and right of the point, kept on the board.
+          out.push({ kind: 'viaRemove', at: [Math.min(width - 12, Math.max(12, x + g)), Math.max(12, y - g)], index: activeVia });
+        }
+        return out;
+      }
       return [
         { kind: 'from', at: px(a.from) },
         { kind: 'to', at: px(a.to) },
         { kind: 'bend', at: px(arrowMiddle(a, d.area)) },
       ];
     }
+    case 'drawings':
+      return [];
     case 'zones': {
       const z = d.zones[ref.index];
       if (z.kind === 'line') {

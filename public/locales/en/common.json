@@ -4660,7 +4660,8 @@
         "zone_rect": "Area",
         "zone_circle": "Circle",
         "zone_line": "Line",
-        "text": "Text"
+        "text": "Text",
+        "pen": "Pen"
       },
       "undo": "Undo",
       "clear": "Clear",
@@ -4702,11 +4703,12 @@
         "people": "Players and coach",
         "equipment": "Equipment",
         "goals": "Goals and balls",
-        "zones": "Areas and text",
+        "zones": "Areas",
         "warmup": "Warm-up",
         "drills": "Drills",
         "teams": "Two teams",
-        "arrows": "Arrows"
+        "arrows": "Arrows",
+        "draw": "Draw and write"
       },
       "newText": "Text",
       "hintGroup": "{{n}} selected: drag one to move them all, or tap a spot.",
@@ -4753,7 +4755,12 @@
       "fullscreen": "Full screen",
       "fullscreenDone": "Done",
       "fullscreenOpen": "The picture is open on the full screen.",
-      "fullscreenTitle": "Drill picture, full screen"
+      "fullscreenTitle": "Drill picture, full screen",
+      "penWidth": "Line",
+      "penThin": "Thin",
+      "penThick": "Thick",
+      "hintPen": "Draw with your finger. Pick the colour below.",
+      "hintRoute": "Drag the line to add a bend point. Double-tap a point to remove it."
     },
     "focus": {
       "warmup": "Warm-up",
