@@ -4,8 +4,9 @@
 open questions closed in section 11). **Phase 1 starts now** with fictional/mock data on staging; it
 does not wait for Jopox. Nothing is built yet except Phase 0 (the structure probe) and the
 single-coach read trial it replaces (PR #1134, staging only, not merged). **Live use of Taso data is
-blocked** by Palloliitto's answer to the processor question and by a data processing agreement (DPA)
-with each club (section 9). If Palloliitto says no, the club layer is still released, without Taso.
+blocked** until a data processing agreement (DPA) is signed with each club (section 9).
+**Palloliitto answered the processor question on 2026-12-08: informally yes** (section 9, item 1);
+a short written confirmation is still being sought before the first club goes live.
 
 **Phase 1 progress (staging only, behind the `club_layer` flag):** part 1, the foundation (070:
 clubs, club users, club teams, team access; PR #1145). Part 2, the club user's **Seuran hallinta**
@@ -690,6 +691,17 @@ club's state is not `ok`.
 1. **Palloliitto's answer to the processor question** (sent to Jan Lodenius 2026-12-03, §13): the
    standard key terms forbid transferring usage rights to a third party and require club-server ↔
    Palloliitto use, with a EUR 10,000 penalty on the club.
+   **Answered 2026-12-08 (Jan Lodenius, Head of IT; "not a lawyer"): informally YES - the first row
+   below.** His points: the question is whether data is handed over to an outsider; in the systems
+   clubs use, ownership stays with the club and the provider has no right of its own to the personal
+   data even though it is processed in the provider's system; the key's protection requirement is
+   mainly that it must not be made public - a club main user adding it to the provider's system,
+   used in the background to fetch data, is fine if outsiders cannot reach it; the physical server
+   and its location matter less than who controls it (keep services in the EU); and an agreement
+   with the club is advisable. **Status: green light in principle; not a formal amendment of the key
+   terms.** Before the first live club: ask for a one-line written confirmation that a processor
+   acting for the club under a DPA is not a "3. osapuoli" under the key terms, and for the usage
+   volume instruction (§13 / 6.4). Items 2 and 3 below remain the real gate.
    | Answer | Consequence |
    |---|---|
    | **Yes** - a processor under a DPA is not a third party / may act as the club's server | This plan, club by club, from Phase 3 |
