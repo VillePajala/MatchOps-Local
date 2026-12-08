@@ -3,8 +3,8 @@ import { drill, session } from '../../../tests/fixtures/training';
 import { buildShareModel, paragraphsOf, type ShareInput } from '../shareModel';
 import { buildPdf, pdfTextString } from '../sharePdf';
 import { fileStem } from '../sharePractice';
-import type { GroupsBlock, TrainingSession } from '../types';
-import { paginateAtoms, type LayoutAtom } from '../shareRender';
+import type { DrillDiagram, GroupsBlock, TrainingSession } from '../types';
+import { framesRowLayout, paginateAtoms, renderSharePages, type LayoutAtom } from '../shareRender';
 
 /** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
 const mockGroups = { on: true };
@@ -353,5 +353,77 @@ describe('paginateAtoms', () => {
     const { placements } = paginateAtoms(atoms, { cols: 1, colTop: () => 100, bottom: 1000 });
     expect(where(placements, 1)).toMatchObject({ page: 1, y: 100 });
     expect(where(placements, 2)).toMatchObject({ page: 1, y: 140 });
+  });
+});
+
+/**
+ * #33: a phased harjoite is shared as its frames side by side, small numbered
+ * pictures (1 → 2 → 3); a harjoite without phases as its one picture.
+ * @critical
+ */
+describe('shared pictures of a phased drill (#33)', () => {
+  const phasedDiagram = (): DrillDiagram => ({
+    ...drill().diagram!,
+    objects: [{ id: 'o1', type: 'ball' as const, x: 12, y: 12 }],
+    phases: [
+      { at: { a1: { x: 34, y: 50 }, o1: { x: 36, y: 52 } }, arrows: [] },
+      { at: { a1: { x: 50, y: 80 } }, arrows: [] },
+    ],
+  });
+  const withDiagram = (diagram: DrillDiagram | null) => {
+    const base = session();
+    const first = base.blocks.find((b) => b.type === 'activity');
+    if (!first || first.type !== 'activity') throw new Error('expected a harjoite');
+    return { ...base, blocks: [{ ...first, diagram }] };
+  };
+  const draw = (diagram: DrillDiagram | null, format: 'print' | 'phone') => {
+    const asked: unknown[] = [];
+    const image = document.createElement('canvas');
+    const drawImage = jest.spyOn(CanvasRenderingContext2D.prototype, 'drawImage');
+    const fillText = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
+    try {
+      renderSharePages(buildShareModel(input(withDiagram(diagram))), format, {
+        pageLabel: (n, total) => `${n}/${total}`,
+        diagramImage: (d) => {
+          asked.push(d);
+          return { image, aspect: 1 };
+        },
+      });
+      return { asked, drawn: drawImage.mock.calls.filter((c) => c[0] === image), texts: fillText.mock.calls.map((c) => String(c[0])) };
+    } finally {
+      drawImage.mockRestore();
+      fillText.mockRestore();
+    }
+  };
+
+  it.each(['print', 'phone'] as const)('%s: one picture per frame, in a row, numbered with arrows between', (format) => {
+    const { asked, drawn, texts } = draw(phasedDiagram(), format);
+    expect(asked).toHaveLength(3);
+    expect(asked.map((d) => (d as { players: { x: number }[] }).players[0].x)).toEqual([10, 34, 50]);
+    expect(asked.every((d) => !(d as object).hasOwnProperty('phases'))).toBe(true);
+    expect(drawn).toHaveLength(3);
+    // Side by side: the same top, left to right, each narrower than a single picture.
+    const [a, b, c] = drawn.map((call) => call.slice(1, 5) as number[]);
+    expect(a[1]).toBe(b[1]);
+    expect(a[0]).toBeLessThan(b[0]);
+    expect(b[0]).toBeLessThan(c[0]);
+    expect(texts).toEqual(expect.arrayContaining(['1', '2', '3', '→']));
+  });
+
+  it('a drill without phases is one picture, as before', () => {
+    const { asked, drawn, texts } = draw(drill().diagram, 'print');
+    expect(asked).toHaveLength(1);
+    expect(drawn).toHaveLength(1);
+    expect(texts).not.toContain('→');
+  });
+
+  it('framesRowLayout: equal pictures inside the width, no taller than allowed', () => {
+    const row = framesRowLayout(3, 900, 1, 1000, 200, 30);
+    expect(row.h).toBeLessThanOrEqual(200);
+    expect(row.lefts).toHaveLength(3);
+    expect(row.lefts[2] + row.w).toBeLessThanOrEqual(900 + 0.001);
+    expect(row.lefts[1] - row.lefts[0]).toBeCloseTo(row.w + 30);
+    const wide = framesRowLayout(4, 968, 1.36, 1210, 900, 48);
+    expect(wide.w * 4 + 48 * 3).toBeCloseTo(968);
   });
 });

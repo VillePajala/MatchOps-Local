@@ -20,6 +20,7 @@ import type {
   DrillDiagram,
   DrillDiagramArea,
   DrillDiagramArrow,
+  DrillDiagramFrame,
   DrillDiagramObject,
   DrillDiagramPlayer,
   DrillFocusTag,
@@ -97,6 +98,19 @@ interface Parts {
   /** Dividing lines: [x, y, x2, y2]. */
   lines?: [number, number, number, number][];
   texts?: [number, number, string][];
+  /**
+   * Phases (#33): frames 2-4. `at` moves players by id (`p1` ... in the order
+   * above) and balls by their order (`ball1`, `ball2`); anything not listed
+   * stays where it was in the frame before. Each frame has its own arrows.
+   */
+  phases?: PhaseParts[];
+}
+
+interface PhaseParts {
+  at: Record<string, P>;
+  pass?: Arrow[];
+  run?: Arrow[];
+  drib?: Arrow[];
 }
 
 function diagram(area: DrillDiagramArea, parts: Parts): DrillDiagram {
@@ -137,11 +151,29 @@ function diagram(area: DrillDiagramArea, parts: Parts): DrillDiagram {
     ...(bend ? { bend } : {}),
     ...(n ? { n } : {}),
   });
-  const arrows: DrillDiagramArrow[] = [
-    ...(parts.pass ?? []).map(arrow('pass')),
-    ...(parts.run ?? []).map(arrow('run')),
-    ...(parts.drib ?? []).map(arrow('drib')),
+  const arrowsOf = (p: Pick<Parts, 'pass' | 'run' | 'drib'>): DrillDiagramArrow[] => [
+    ...(p.pass ?? []).map(arrow('pass')),
+    ...(p.run ?? []).map(arrow('run')),
+    ...(p.drib ?? []).map(arrow('drib')),
   ];
+  const arrows = arrowsOf(parts);
+  // A phased drill: every thing gets an id (o1, o2 ... in order); `ballN` names the Nth ball.
+  let phases: DrillDiagramFrame[] | undefined;
+  if (parts.phases?.length) {
+    objects.forEach((o, i) => (o.id = `o${i + 1}`));
+    const balls = objects.filter((o) => o.type === 'ball');
+    phases = parts.phases.map((f) => ({
+      at: Object.fromEntries(
+        Object.entries(f.at).map(([key, [x, y]]) => {
+          const ball = /^ball(\d+)$/.exec(key);
+          const id = ball ? balls[Number(ball[1]) - 1]?.id : key;
+          if (!id) throw new Error(`Starter diagram: no ${key}`);
+          return [id, { x, y }];
+        }),
+      ),
+      arrows: arrowsOf(f),
+    }));
+  }
   return {
     v: 2,
     area,
@@ -154,6 +186,7 @@ function diagram(area: DrillDiagramArea, parts: Parts): DrillDiagram {
       ...(parts.lines ?? []).map(([x, y, x2, y2]) => ({ kind: 'line' as const, x, y, x2, y2 })),
     ],
     texts: (parts.texts ?? []).map(([x, y, text]) => ({ x, y, text })),
+    ...(phases ? { phases } : {}),
   };
 }
 
@@ -312,6 +345,10 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       balls: [[22, 79], [50, 79]],
       drib: [[[20, 78], [26, 44]], [[48, 78], [42, 44]]],
       pass: [[[27, 40], [32, 7]]],
+      phases: [
+        { at: { p1: [25, 46], ball1: [27, 43] }, pass: [[[27, 40], [32, 7]]] },
+        { at: { ball1: [31, 3], p5: [29, 5], p1: [27, 40], p2: [20, 82] }, drib: [[[48, 78], [42, 44]]] },
+      ],
     }),
     fi: {
       name: 'Kuljetus ja laukaus',
@@ -508,6 +545,10 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       balls: [[36, 27]],
       pass: [[[33, 27], [18, 68]], [[20, 74], [48, 74]], [[52, 68], [37, 28]]],
       run: [[[38, 24], [22, 64]]],
+      phases: [
+        { at: { ball1: [18, 70], p1: [21, 64], p2: [34, 24] }, pass: [[[20, 74], [48, 74]]], run: [[[14, 75], [46, 80], 0.3]] },
+        { at: { ball1: [50, 73], p3: [47, 79], p1: [16, 72] }, pass: [[[52, 68], [37, 28]]], run: [[[55, 69], [38, 21], -0.3]] },
+      ],
     }),
     fi: {
       name: 'Syöttökolmio',
@@ -542,6 +583,10 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       balls: [[17, 53]],
       pass: [[[16, 48], [31, 28]], [[37, 28], [52, 47]]],
       run: [[[34, 48], [40, 40]]],
+      phases: [
+        { at: { ball1: [34, 29], p5: [38, 41] }, pass: [[[37, 28], [52, 47]]], run: [[[39, 42], [45, 47]]] },
+        { at: { ball1: [51, 50], p5: [44, 46] }, pass: [[[52, 53], [37, 72]]] },
+      ],
     }),
     fi: {
       name: 'Rondo 4v1',
@@ -577,6 +622,10 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       pass: [[[34, 17], [34, 70]]],
       run: [[[34, 18], [34, 44]]],
       drib: [[[36, 70], [48, 14]]],
+      phases: [
+        { at: { p4: [34, 44], p1: [40, 56], ball1: [42, 53] }, drib: [[[42, 50], [48, 14]]], run: [[[32, 44], [40, 30]]] },
+        { at: { p1: [48, 16], ball1: [50, 11], p4: [42, 28] } },
+      ],
     }),
     fi: {
       name: '1v1 päätyrajan yli',
@@ -610,6 +659,11 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       drib: [[[24, 62], [26, 46]]],
       pass: [[[28, 44], [44, 38]], [[46, 34], [37, 7]]],
       run: [[[46, 62], [46, 40]]],
+      phases: [
+        { at: { p1: [26, 47], ball1: [28, 45], p2: [46, 41], p4: [31, 42] }, pass: [[[28, 44], [44, 38]]] },
+        { at: { ball1: [44, 38], p1: [28, 40], p4: [37, 40] }, pass: [[[46, 34], [37, 7]]] },
+        { at: { ball1: [38, 3], p3: [30, 5], p2: [44, 34] } },
+      ],
     }),
     fi: {
       name: '2v1 maalille',
@@ -644,6 +698,11 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       balls: [[36, 71]],
       pass: [[[33, 70], [24, 42]], [[24, 36], [35, 32]], [[37, 29], [34, 7]]],
       run: [[[37, 70], [37, 35]]],
+      phases: [
+        { at: { ball1: [24, 41], p1: [37, 52] }, pass: [[[24, 36], [35, 32]]], run: [[[37, 50], [37, 36]]] },
+        { at: { ball1: [36, 33], p1: [37, 36] }, pass: [[[37, 29], [34, 7]]] },
+        { at: { ball1: [33, 3], p4: [30, 5], p1: [38, 30], p2: [34, 74], p3: [34, 80] } },
+      ],
     }),
     fi: {
       name: 'Seinäsyöttö ja laukaus',
@@ -1021,6 +1080,10 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       balls: [[37.5, 21]],
       pass: [[[33, 22], [15, 46], 0, 1]],
       run: [[[30, 18], [9, 44], 0.35, 2]],
+      phases: [
+        { at: { ball1: [15, 48], p1: [9, 43], p2: [34, 17] }, pass: [[[15, 54], [31, 79], 0, 1]], run: [[[10, 55], [29, 88], 0.35, 2]] },
+        { at: { ball1: [36, 80], p7: [29, 88], p1: [12, 50], p8: [4, 50] } },
+      ],
     }),
     fi: {
       name: 'Syötä ja seuraa: risti',
@@ -1476,6 +1539,10 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       balls: [[21.5, 47]],
       pass: [[[22, 48], [32, 76], 0, 1]],
       run: [[[51, 40], [44, 29], 0, 2], [[34, 59], [31, 66]]],
+      phases: [
+        { at: { ball1: [33, 77], p2: [44, 29], p4: [31, 64] }, pass: [[[36, 77], [43, 33], 0, 1]], run: [[[32, 62], [40, 44]]] },
+        { at: { ball1: [43, 32], p4: [39, 46] }, pass: [[[41, 30], [21, 42], 0, 1]] },
+      ],
     }),
     fi: {
       name: 'Rondo 3v1 kolmiossa',

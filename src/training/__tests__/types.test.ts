@@ -205,6 +205,66 @@ describe('normalizeDrillDiagram', () => {
     expect(normalizeDrillDiagram({ v: 99, players: [] })).toBeNull();
     expect(normalizeDrillDiagram({ v: 3, players: [] })).toBeNull();
   });
+
+  describe('phases (#33)', () => {
+    const phased = () => ({
+      v: 2 as const,
+      area: 'grid' as const,
+      players: [{ id: 'p1', x: 10, y: 10, side: 'A' as const }],
+      objects: [{ id: 'o1', type: 'ball' as const, x: 12, y: 12 }, { id: 'o2', type: 'goal_small' as const, x: 34, y: 90, rot: 90 }],
+      arrows: [{ kind: 'pass' as const, from: [12, 12] as [number, number], to: [40, 40] as [number, number] }],
+      zones: [],
+      texts: [],
+      phases: [
+        { at: { p1: { x: 20, y: 30 }, o1: { x: 40, y: 40 }, o2: { x: 34, y: 90, rot: 180 } }, arrows: [{ kind: 'run' as const, from: [20, 30] as [number, number], to: [30, 50] as [number, number] }] },
+        { at: { p1: { x: 30, y: 50 } }, arrows: [] },
+      ],
+    });
+
+    /** @critical local / cloud / backup / sync all read through this normalizer. */
+    it('keeps a valid phased diagram unchanged, also through JSON (storage, cloud JSONB, backup)', () => {
+      expect(normalizeDrillDiagram(phased())).toEqual(phased());
+      expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(phased())))).toEqual(phased());
+    });
+
+    it('a diagram without phases reads exactly as before (no phases key, no ids added)', () => {
+      const { phases: _p, ...still } = phased();
+      const plain = { ...still, objects: still.objects.map(({ id: _id, ...o }) => o) };
+      const read = normalizeDrillDiagram(plain);
+      expect(read).toEqual(plain);
+      expect(read).not.toHaveProperty('phases');
+      expect(normalizeDrillDiagram({ ...plain, phases: [] })).not.toHaveProperty('phases');
+    });
+
+    /** @edge-case */
+    it('caps the frames at four, drops unknown ids, malformed frames and a player\'s turn; clamps to the board', () => {
+      const raw = {
+        ...phased(),
+        phases: [
+          { at: { p1: { x: -5, y: 140, rot: 45 }, ghost: { x: 1, y: 1 }, o1: { x: 'a', y: 2 }, o2: { x: 1, y: 1, rot: 370 } }, arrows: [{ kind: 'shot', from: [0, 0], to: [1, 1] }] },
+          'not a frame',
+          { at: 'nope' },
+          { at: {}, arrows: [] },
+          { at: {}, arrows: [] },
+        ],
+      };
+      const read = normalizeDrillDiagram(raw)!;
+      expect(read.phases).toHaveLength(3);
+      expect(read.phases![0]).toEqual({ at: { p1: { x: 0, y: 100 }, o2: { x: 1, y: 1, rot: 10 } }, arrows: [] });
+      expect(read.phases![1]).toEqual({ at: {}, arrows: [] });
+    });
+
+    it('a thing\'s id is unique and never a player\'s; a frame entry for a lost id is dropped', () => {
+      const raw = {
+        ...phased(),
+        objects: [{ id: 'p1', type: 'cone', x: 1, y: 1 }, { id: 'o1', type: 'ball', x: 2, y: 2 }, { id: 'o1', type: 'ball', x: 3, y: 3 }],
+        phases: [{ at: { o1: { x: 5, y: 5 } }, arrows: [] }],
+      };
+      const read = normalizeDrillDiagram(raw)!;
+      expect(read.objects.map((o) => o.id)).toEqual([undefined, 'o1', undefined]);
+      expect(read.phases![0].at).toEqual({ o1: { x: 5, y: 5 } });
+    });
+  });
 });
 
 describe('points heading (#9)', () => {

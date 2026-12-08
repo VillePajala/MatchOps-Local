@@ -13,6 +13,7 @@
  * on paper. No club logos or branding (#8): MatchOps only.
  */
 
+import { diagramAtFrame, frameCount } from './diagram';
 import type { DrillDiagram } from './types';
 import type { ShareItem, ShareModel, ShareTable } from './shareModel';
 
@@ -147,6 +148,24 @@ export function paginateAtoms(
 
 const font = (weight: number, size: number, family: string) => `${weight} ${Math.round(size)}px ${family}`;
 
+/**
+ * A phased drill's frames side by side (#33): each picture's size and left
+ * edge in a row `width` wide, a gap between them for the "→". Every picture
+ * is the same size; the row is no taller than `maxH`.
+ */
+export function framesRowLayout(n: number, width: number, aspect: number, maxW: number, maxH: number, gap: number): { w: number; h: number; lefts: number[] } {
+  const rowW = Math.min(width, maxW);
+  let w = (rowW - gap * (n - 1)) / n;
+  let h = w / aspect;
+  if (h > maxH) {
+    h = maxH;
+    w = h * aspect;
+  }
+  const used = w * n + gap * (n - 1);
+  const start = (width - used) / 2;
+  return { w, h, lefts: Array.from({ length: n }, (_, i) => start + i * (w + gap)) };
+}
+
 /** Break text into lines that fit `width` (words; a word longer than the line is cut by characters). */
 export function wrapText(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
   const out: string[] = [];
@@ -272,8 +291,69 @@ export function renderSharePages(model: ShareModel, format: ShareFormat, opts: R
     ];
   };
 
+  /** A picture's rounded corners (clip). */
+  const roundRect = (ctx: CanvasRenderingContext2D, left: number, top: number, w: number, h: number, r: number) => {
+    ctx.beginPath();
+    ctx.moveTo(left + r, top);
+    ctx.arcTo(left + w, top, left + w, top + h, r);
+    ctx.arcTo(left + w, top + h, left, top + h, r);
+    ctx.arcTo(left, top + h, left, top, r);
+    ctx.arcTo(left, top, left + w, top, r);
+    ctx.closePath();
+  };
+
+  /** A phased drill (#33): its frames as small numbered pictures in a row, 1 → 2 → 3. */
+  const framesAtom = (diagram: DrillDiagram, width: number): Atom | null => {
+    const n = frameCount(diagram);
+    const images = Array.from({ length: n }, (_, k) => opts.diagramImage(diagramAtFrame(diagram, k)));
+    if (images.some((img) => !img)) return null;
+    const imgs = images as DiagramImage[];
+    const gap = Math.round(B * 1.2);
+    const { w, h, lefts } = framesRowLayout(n, width, imgs[0].aspect, spec.diagramMaxW * 1.25, spec.diagramMaxH, gap);
+    const pad = Math.round(B * 0.35);
+    const badge = Math.round(B * 0.62);
+    return {
+      h: Math.round(h) + pad * 2,
+      draw: (ctx, x, y) => {
+        const top = y + pad;
+        imgs.forEach((img, i) => {
+          const left = x + lefts[i];
+          ctx.save();
+          roundRect(ctx, left, top, w, h, Math.round(B * 0.3));
+          ctx.clip();
+          ctx.drawImage(img.image, left, top, w, h);
+          ctx.restore();
+          // The frame's number on the picture's corner.
+          const cx = left + badge + Math.round(B * 0.2);
+          const cy = top + badge + Math.round(B * 0.2);
+          ctx.beginPath();
+          ctx.arc(cx, cy, badge, 0, Math.PI * 2);
+          ctx.fillStyle = BAND;
+          ctx.fill();
+          ctx.lineWidth = Math.max(2, B * 0.08);
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+          ctx.font = font(800, badge * 1.15, body);
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(i + 1), cx, cy + 1);
+          if (i < n - 1) {
+            ctx.font = font(800, B * 1.1, body);
+            ctx.fillStyle = INK_3;
+            ctx.fillText('→', left + w + gap / 2, top + h / 2);
+          }
+        });
+      },
+    };
+  };
+
   const diagramAtom = (diagram: DrillDiagram, width: number): Atom | null => {
-    const img = opts.diagramImage(diagram);
+    if (frameCount(diagram) > 1) {
+      const row = framesAtom(diagram, width);
+      if (row) return row;
+    }
+    const img = opts.diagramImage(diagramAtFrame(diagram, 0));
     if (!img) return null;
     let w = Math.min(width, spec.diagramMaxW);
     let h = w / img.aspect;

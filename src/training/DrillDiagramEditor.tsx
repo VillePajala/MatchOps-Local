@@ -7,6 +7,8 @@ import {
   HiArrowUturnLeft,
   HiOutlineArrowsPointingOut,
   HiOutlineArrowPath,
+  HiOutlineArrowLeft,
+  HiOutlineArrowRight,
   HiOutlineCursorArrowRays,
   HiOutlineDocumentDuplicate,
   HiOutlineRectangleGroup,
@@ -18,6 +20,8 @@ import {
   HiChevronDown,
   HiEllipsisHorizontal,
   HiMinus,
+  HiPause,
+  HiPlay,
   HiPlus,
   HiXMark,
 } from 'react-icons/hi2';
@@ -25,7 +29,7 @@ import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import type { GameType } from '@/types/game';
 import { chipSelectedStyle, chipStyle, inlineFieldStyle } from '@/styles/modalStyles';
-import DrillDiagramBoard, { boardDiscRadius, type BoardPreview } from './DrillDiagramBoard';
+import DrillDiagramBoard, { boardDiscRadius, usePhasePlayback, type BoardPreview } from './DrillDiagramBoard';
 import {
   COLOURED_OBJECTS,
   TOOLBAR_TOOLS,
@@ -35,6 +39,7 @@ import {
   diagramEditorReducer,
   emptyDiagram,
   evenK,
+  frameCount,
   handlesFor,
   hitHandle,
   hitTest,
@@ -105,6 +110,8 @@ const AREAS: DrillDiagramArea[] = ['half', 'full', 'grid'];
 
 /** The pitch bar's height with its gap (44 px buttons + 6 px): the full screen board fits under it. */
 const BAR_H = 50;
+/** The frame strip's height with its gap (40 px chips + 6 px), under the pitch in portrait (#33). */
+const STRIP_H = 46;
 /** How long a new tip stays on the pitch (#22) unless the board is touched first. */
 export const TIP_MS = 2000;
 
@@ -444,7 +451,8 @@ interface Gesture {
 export default function DrillDiagramEditor({ value, gameType = 'soccer', onChange, onFullscreenChange }: DrillDiagramEditorProps) {
   const { t } = useTranslation();
   const [state, dispatch] = useReducer(diagramEditorReducer, value, initialEditorState);
-  const { diagram, tool, selected, arrowStart, full, past, multi, snap, recent } = state;
+  const { diagram, doc, frame, tool, selected, arrowStart, full, past, multi, snap, recent } = state;
+  const frames = frameCount(doc);
   const [sheet, setSheet] = useState<'palette' | 'formations' | 'colors' | null>(null);
   /** The pitch bar's open menu (#22). */
   const [menu, setMenu] = useState<'area' | 'actions' | null>(null);
@@ -465,8 +473,32 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       return;
     }
     if (dragging) return;
-    onChangeRef.current(isDiagramEmpty(diagram) ? null : diagram);
-  }, [diagram, dragging]);
+    // The whole drill goes up (every frame), not only the frame shown.
+    onChangeRef.current(isDiagramEmpty(doc) ? null : doc);
+  }, [doc, dragging]);
+
+  // Phases (#33): "Play" in the frame strip previews the drill on the board; any touch stops it.
+  const playback = usePhasePlayback(doc);
+  const [previewOn, setPreviewOn] = useState(false);
+  // The preview ends with the playback (it stops on the last frame).
+  const previewing = previewOn && playback.playing;
+  const startPreview = () => {
+    if (previewing) {
+      playback.toggle();
+      setPreviewOn(false);
+      return;
+    }
+    setMenu(null);
+    dispatch({ type: 'deselect' });
+    setPreviewOn(true);
+    playback.goTo(0);
+    playback.toggle();
+  };
+  const stopPreview = () => {
+    if (!previewing) return;
+    playback.toggle();
+    setPreviewOn(false);
+  };
 
   // Board size: the container's width, but never taller than about half the screen.
   // (A callback ref: the measured element changes when the full screen opens and closes.)
@@ -497,8 +529,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const landscape = useLandscape();
   const [slotRef, slot] = useElementSize<HTMLDivElement>();
   // #23: the largest board between the bar and the tools, its display turned where that is bigger.
+  // The frame strip sits under the pitch in portrait (in landscape it is in the side column).
+  const showStrip = !isDiagramEmpty(diagram) || frames > 1;
+  const stripUnder = fullscreen && !landscape && showStrip ? STRIP_H : 0;
   const fit: BoardFit = fullscreen
-    ? fitBoard({ w: slot.w, h: Math.max(0, slot.h - BAR_H) }, aspect, inlineWidth, { landscape })
+    ? fitBoard({ w: slot.w, h: Math.max(0, slot.h - BAR_H - stripUnder) }, aspect, inlineWidth, { landscape })
     : { width: inlineWidth, height: Math.round(inlineWidth / aspect), turned: false, boxW: inlineWidth, boxH: Math.round(inlineWidth / aspect) };
   const { width, height, turned } = fit;
   const disc = boardDiscRadius(width);
@@ -531,6 +566,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (previewing) {
+      // A touch during the preview only stops it (the board is back on the frame being edited).
+      stopPreview();
+      return;
+    }
     // The first touch puts the tip away (#22).
     setTipGone(hint);
     const { px, at, w, h } = local(e);
@@ -658,7 +698,9 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   if (full) hint = t('training.diagram.hintFull', 'The board is full for this item.');
   else if (selected.length > 1) hint = t('training.diagram.hintGroup', '{{n}} selected: drag one to move them all, or tap a spot.', { n: selected.length });
   else if (selected.length === 1) hint = t('training.diagram.hintMove', 'Drag it, or tap a new spot. The handles turn, bend and resize.');
-  else if (tool === 'select') {
+  else if (tool === 'select' && frame > 0 && !multi) {
+    hint = t('training.phases.hintFrame', 'Phase {{n}}: move the players and the ball to where they go.', { n: frame + 1 });
+  } else if (tool === 'select') {
     hint = multi
       ? t('training.diagram.hintMulti', 'Tap items to add them to the selection.')
       : t('training.diagram.hintSelect', 'Tap an item to select it, or drag over several.');
@@ -706,16 +748,17 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         data-testid="drill-diagram-surface"
       >
         <DrillDiagramBoard
-          diagram={diagram}
+          diagram={previewing ? playback.diagram : diagram}
           width={width}
           gameType={gameType}
-          selected={selected}
-          arrowStart={arrowStart}
-          handles={handles}
-          preview={preview}
-          grid={snap}
+          selected={previewing ? undefined : selected}
+          arrowStart={previewing ? null : arrowStart}
+          handles={previewing ? undefined : handles}
+          preview={previewing ? null : preview}
+          grid={snap && !previewing}
           ariaLabel={summary}
           turn={turned ? 90 : 0}
+          arrowOpacity={previewing ? playback.arrowOpacity : 1}
         />
       </div>
       <p id="drill-diagram-hint" aria-live="polite" className="sr-only" data-testid="drill-diagram-hint">
@@ -860,6 +903,52 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             <HiOutlineSwatch className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
             <span className="flex-1">{t('training.diagram.teamColors', 'Team colours')}</span>
           </button>
+          {frames > 1 && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={frame === 0}
+                onClick={() => {
+                  dispatch({ type: 'moveFrame', dir: -1 });
+                  closeMenu();
+                }}
+                className={menuItem}
+                data-testid="diagram-frame-earlier"
+              >
+                <HiOutlineArrowLeft className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
+                <span className="flex-1">{t('training.phases.moveEarlier', 'Move phase {{n}} earlier', { n: frame + 1 })}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={frame >= frames - 1}
+                onClick={() => {
+                  dispatch({ type: 'moveFrame', dir: 1 });
+                  closeMenu();
+                }}
+                className={menuItem}
+                data-testid="diagram-frame-later"
+              >
+                <HiOutlineArrowRight className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
+                <span className="flex-1">{t('training.phases.moveLater', 'Move phase {{n}} later', { n: frame + 1 })}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  // Undoable, like every change.
+                  dispatch({ type: 'removeFrame' });
+                  closeMenu();
+                }}
+                className={`${menuItem} text-loss`}
+                data-testid="diagram-frame-delete"
+              >
+                <HiOutlineTrash className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
+                <span className="flex-1">{t('training.phases.remove', 'Delete phase {{n}}', { n: frame + 1 })}</span>
+              </button>
+            </>
+          )}
           <button
             type="button"
             role="menuitem"
@@ -1014,11 +1103,36 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     </>
   );
 
-  /** The bar and the pitch as one piece, centred in the space it has. */
+  const strip = showStrip ? (
+    <FrameStrip
+      t={t}
+      count={frames}
+      frame={previewing ? playback.frame : frame}
+      previewing={previewing}
+      canPlay={frames > 1 && !playback.reduced}
+      onFrame={(index) => {
+        stopPreview();
+        dispatch({ type: 'frame', index });
+      }}
+      onAdd={() => {
+        stopPreview();
+        dispatch({ type: 'addFrame' });
+      }}
+      onPlay={startPreview}
+      wrap={fullscreen && landscape}
+    />
+  ) : null;
+
+  /** The bar and the pitch as one piece, centred in the space it has (the frame strip under it, but in the landscape full screen). */
   const pitchColumn = (
     <div className="flex min-w-0 flex-col items-center">
       {bar}
       {pitch}
+      {strip && !(fullscreen && landscape) && (
+        <div className="pt-1.5" style={{ width: fit.boxW, maxWidth: '100%' }}>
+          {strip}
+        </div>
+      )}
     </div>
   );
 
@@ -1063,6 +1177,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           </div>
           {landscape ? (
             <div className="flex w-[196px] flex-shrink-0 flex-col gap-2 overflow-y-auto pl-2" data-testid="diagram-fullscreen-side">
+              {strip}
               {showPanel && <SelectionPanel t={t} state={state} dispatch={dispatch} />}
               <div role="toolbar" aria-label={t('training.diagram.tools', 'Tools')} className="grid grid-cols-2 gap-1.5" data-testid="diagram-fullscreen-tools">
                 {fsTools}
@@ -1145,6 +1260,90 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       </div>
 
       {sheets}
+    </div>
+  );
+}
+
+/**
+ * The frame strip (#33): "Vaihe 1 2 3 +" and play. A number shows that frame
+ * for editing; "+" adds a copy of the frame shown after it (up to four);
+ * play previews the movement on the board. Moving and deleting a frame are in
+ * the pitch bar's "..." menu. Every button is 40 px; with four frames the row
+ * fits a 320 px phone (the word "Vaihe" hides below 360 px).
+ */
+function FrameStrip({
+  t,
+  count,
+  frame,
+  previewing,
+  canPlay,
+  onFrame,
+  onAdd,
+  onPlay,
+  wrap,
+}: {
+  t: T;
+  count: number;
+  frame: number;
+  previewing: boolean;
+  canPlay: boolean;
+  onFrame: (index: number) => void;
+  onAdd: () => void;
+  onPlay: () => void;
+  /** The landscape side column: the play button may go to the next line. */
+  wrap?: boolean;
+}) {
+  const chip = (on: boolean) =>
+    `flex h-10 min-w-10 flex-shrink-0 items-center justify-center rounded-full px-2 text-[15px] font-bold tabular-nums ${BTN_FOCUS} ${
+      on ? 'bg-action text-on-action' : 'border border-white/10 bg-surface-2 text-ink'
+    }`;
+  const playLabel = previewing ? t('training.phases.pause', 'Pause') : t('training.phases.play', 'Play');
+  return (
+    <div role="group" aria-label={t('training.phases.label', 'Phases')} className={`flex items-center gap-1.5 ${wrap ? 'flex-wrap' : ''}`} data-testid="diagram-frames">
+      {/* The word gives way where room is short (a 320 px phone, the landscape side column); the group keeps its name. */}
+      <span className={`mr-0.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3 ${wrap ? 'hidden' : 'max-[359px]:hidden'}`} aria-hidden="true">
+        {t('training.phases.strip', 'Phase')}
+      </span>
+      {Array.from({ length: count }, (_, i) => (
+        <button
+          key={i}
+          type="button"
+          onClick={() => onFrame(i)}
+          aria-pressed={i === frame}
+          aria-label={t('training.phases.frame', 'Phase {{n}}', { n: i + 1 })}
+          className={chip(i === frame)}
+          data-testid={`diagram-frame-${i + 1}`}
+        >
+          {i + 1}
+        </button>
+      ))}
+      {count < TRAINING_LIMITS.DIAGRAM_FRAMES_MAX && (
+        <button
+          type="button"
+          onClick={onAdd}
+          aria-label={t('training.phases.add', 'Add a phase (a copy of phase {{n}})', { n: frame + 1 })}
+          title={t('training.phases.add', 'Add a phase (a copy of phase {{n}})', { n: frame + 1 })}
+          className={chip(false)}
+          data-testid="diagram-frame-add"
+        >
+          <HiPlus className="h-5 w-5" aria-hidden="true" />
+        </button>
+      )}
+      {canPlay && (
+        <>
+          <span className="flex-1" />
+          <button
+            type="button"
+            onClick={onPlay}
+            aria-label={playLabel}
+            aria-pressed={previewing}
+            className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full ${previewing ? 'border border-white/10 bg-surface-2 text-ink' : 's1-primary'} ${BTN_FOCUS}`}
+            data-testid="diagram-frame-play"
+          >
+            {previewing ? <HiPause className="h-5 w-5" aria-hidden="true" /> : <HiPlay className="h-5 w-5" aria-hidden="true" />}
+          </button>
+        </>
+      )}
     </div>
   );
 }

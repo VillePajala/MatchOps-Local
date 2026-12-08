@@ -1,7 +1,8 @@
 import { copyStarterDrill, filterDrills } from '../drillLibrary';
 import { AGE_PRESETS, filterByAge } from '../drillLibrary';
 import { STARTER_DRILL_DEFS, getStarterDrills, isStarterDrill } from '../starterDrills';
-import { DRILL_FOCUS_TAGS, normalizeDrill, validateDrillForSave } from '../types';
+import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, normalizeDrill, validateDrillForSave } from '../types';
+import { diagramAtFrame, frameCount } from '../diagram';
 import { ValidationError } from '@/interfaces/DataStoreErrors';
 
 /**
@@ -212,6 +213,55 @@ describe('starter drills', () => {
     });
     expect(copy.diagram).toEqual(first.diagram);
     expect(copy.diagram).not.toBe(first.diagram);
+    expect(() => validateDrillForSave(copy)).not.toThrow();
+  });
+
+  /**
+   * #33: phases on the starters where the movement matters most (rondos,
+   * combinations, finishing, 1v1 / 2v1, pass and follow). Frame 1 is the
+   * picture the owner reviewed; the later frames move players and the ball.
+   */
+  it('ships phases on about eight starters, each frame on the board and the ball moving', () => {
+    const phasedIds = [
+      'starter_rondo_4v1',
+      'starter_rondo_3v1_triangle',
+      'starter_one_two_and_shoot',
+      'starter_2v1_to_goal',
+      'starter_passing_triangle',
+      'starter_pass_follow_cross',
+      'starter_dribble_and_shoot',
+      'starter_1v1_end_line',
+    ];
+    const withPhases = STARTER_DRILL_DEFS.filter((d) => frameCount(d.diagram) > 1).map((d) => d.id);
+    expect(withPhases.sort()).toEqual([...phasedIds].sort());
+    for (const def of STARTER_DRILL_DEFS.filter((d) => phasedIds.includes(d.id))) {
+      const d = def.diagram;
+      expect(frameCount(d)).toBeGreaterThanOrEqual(3);
+      expect(frameCount(d)).toBeLessThanOrEqual(TRAINING_LIMITS.DIAGRAM_FRAMES_MAX);
+      // Every thing has its own id; every frame entry names an item of the drill.
+      const ids = new Set([...d.players.map((p) => p.id), ...d.objects.map((o) => o.id)]);
+      expect(ids.size).toBe(d.players.length + d.objects.length);
+      for (const f of d.phases ?? []) for (const id of Object.keys(f.at)) expect(ids.has(id)).toBe(true);
+      // The ball moves at some point, and each later frame moves something.
+      const ballAt = (k: number) => diagramAtFrame(d, k).objects.find((o) => o.type === 'ball');
+      const last = frameCount(d) - 1;
+      expect(ballAt(last)).not.toEqual(ballAt(0));
+      for (let k = 1; k <= last; k++) expect(JSON.stringify(diagramAtFrame(d, k))).not.toBe(JSON.stringify(diagramAtFrame(d, k - 1)));
+      // Frame 1 is the reviewed picture: no phases key leaks into it.
+      expect(diagramAtFrame(d, 0)).not.toHaveProperty('phases');
+    }
+    // The rest stay ordinary still pictures (no ids added).
+    for (const def of STARTER_DRILL_DEFS.filter((d) => !phasedIds.includes(d.id))) {
+      expect(def.diagram.phases).toBeUndefined();
+      expect(def.diagram.objects.every((o) => o.id === undefined)).toBe(true);
+    }
+  });
+
+  it('a phased starter copies into an own drill with its phases', () => {
+    const starter = getStarterDrills('fi').find((d) => d.id === 'starter_rondo_4v1')!;
+    const copy = copyStarterDrill(starter, '2026-12-08T08:00:00.000Z');
+    expect(frameCount(copy.diagram)).toBe(frameCount(starter.diagram));
+    expect(normalizeDrill(copy)).toEqual(copy);
     expect(() => validateDrillForSave(copy)).not.toThrow();
   });
 

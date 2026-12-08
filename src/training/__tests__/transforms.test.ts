@@ -67,6 +67,20 @@ describe('drill transforms', () => {
     expect(drillFromDb(asDrillRow(drillToDb(original, USER)))).toEqual(original);
   });
 
+  /** #33: phases live inside drills.diagram (JSONB object): no column, no migration. */
+  it('round-trips a phased diagram through the row', () => {
+    const base = drill();
+    const diagram = {
+      ...base.diagram!,
+      objects: [{ id: 'o1', type: 'ball' as const, x: 12, y: 12 }],
+      phases: [{ at: { a1: { x: 30, y: 40 }, o1: { x: 31, y: 41 } }, arrows: [{ kind: 'pass' as const, from: [31, 41] as [number, number], to: [50, 50] as [number, number] }] }],
+    };
+    const original = { ...base, diagram };
+    const row = drillToDb(original, USER);
+    expect(row.diagram).toMatchObject({ phases: diagram.phases });
+    expect(drillFromDb(asDrillRow(row))).toEqual(original);
+  });
+
   /** Migration 083 (#31): the age range and Helpota / Vaikeuta; none = NULL and absent on read. */
   it('round-trips the age range and the Helpota / Vaikeuta notes; none = NULL', () => {
     const original = drill({ ageMin: 6, ageMax: 9, easier: 'Isompi alue\nVapaat kosketukset', harder: 'Pienempi alue' });

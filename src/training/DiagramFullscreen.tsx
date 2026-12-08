@@ -7,7 +7,7 @@ import { HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import type { GameType } from '@/types/game';
-import DrillDiagramBoard from './DrillDiagramBoard';
+import DrillDiagramBoard, { PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
 import { diagramAspect } from './diagram';
 import type { DrillDiagram } from './types';
 
@@ -221,6 +221,9 @@ export function DiagramFullscreenViewer({
   const landscape = useLandscape();
   const [slotRef, slot] = useElementSize<HTMLDivElement>();
   const fit = fitBoard(slot, diagramAspect(diagram.area), 320, { landscape });
+  // A phased drill (#33) plays here too: the controls under the picture (beside it in landscape).
+  const playback = usePhasePlayback(diagram);
+  const phased = playback.count > 1;
   return (
     <FullscreenShell label={title} onClose={onClose} landscape={landscape} testId="diagram-fullscreen-view">
       <div className={`flex flex-shrink-0 items-center gap-2 ${landscape ? 'order-2 w-[64px] flex-col-reverse justify-end pl-1.5' : 'px-1 pb-1.5'}`}>
@@ -243,10 +246,26 @@ export function DiagramFullscreenViewer({
       <div ref={slotRef} className="flex min-h-0 min-w-0 flex-1 items-center justify-center">
         <div className="relative overflow-hidden rounded-[14px]" style={{ width: fit.boxW, height: fit.boxH }} data-testid="diagram-fullscreen-box" data-turned={fit.turned ? 'true' : undefined}>
           <div style={fit.turned ? turnedBoardStyle(fit.height) : undefined}>
-            <DrillDiagramBoard diagram={diagram} width={fit.width} gameType={gameType} still ariaLabel={title} turn={fit.turned ? 90 : 0} />
+            <DrillDiagramBoard
+              diagram={playback.diagram}
+              width={fit.width}
+              gameType={gameType}
+              still
+              ariaLabel={title}
+              turn={fit.turned ? 90 : 0}
+              arrowOpacity={playback.arrowOpacity}
+            />
           </div>
         </div>
       </div>
+      {phased && (
+        <PhaseControls
+          playback={playback}
+          vertical={landscape}
+          className={landscape ? 'order-1 flex-shrink-0 pl-1.5' : 'flex-shrink-0 pt-1.5'}
+          testId="fullscreen-phase-controls"
+        />
+      )}
     </FullscreenShell>
   );
 }

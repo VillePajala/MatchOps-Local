@@ -5126,6 +5126,21 @@
       "todayOrPrevious": "Tänään {{time}} – suunnittele tai käytä viime kerran pohjaa",
       "usePrevious": "Käytä viime kerran pohjaa",
       "planHint": "Aika ja paikka vuorosta"
+    },
+    "phases": {
+      "label": "Vaiheet",
+      "strip": "Vaihe",
+      "play": "Toista",
+      "pause": "Tauko",
+      "prev": "Edellinen vaihe",
+      "next": "Seuraava vaihe",
+      "frame": "Vaihe {{n}}",
+      "frameOf": "Vaihe {{n}} / {{total}}",
+      "add": "Lisää vaihe (kopio vaiheesta {{n}})",
+      "remove": "Poista vaihe {{n}}",
+      "moveEarlier": "Siirrä vaihe {{n}} aiemmaksi",
+      "moveLater": "Siirrä vaihe {{n}} myöhemmäksi",
+      "hintFrame": "Vaihe {{n}}: siirrä pelaajat ja pallo sinne, minne ne liikkuvat."
     }
   },
   "clubAdmin": {

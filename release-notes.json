@@ -3,6 +3,12 @@
   "releases": [
     {
       "date": "2026-12-08",
+      "internal": true,
+      "en": ["Training planning, in testing only: a drill picture can have 2-4 phases that play as an animation, and shared practices show them side by side."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: harjoitekuvaan 2-4 vaihetta animaationa; jaetussa harjoituksessa ne näkyvät rinnakkain."]
+    },
+    {
+      "date": "2026-12-08",
       "en": ["Competitions: all of a tournament's or league's games, results and stats on one page."],
       "fi": ["Kilpailut: turnauksen ja sarjan kaikki pelit, tulokset ja tilastot yhdellä sivulla."]
     },
