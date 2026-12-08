@@ -1,0 +1,405 @@
+'use client';
+
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { HiArrowUturnLeft, HiOutlineSparkles, HiOutlineTrash } from 'react-icons/hi2';
+import NumericInput from '@/components/NumericInput';
+import { useEscapeToClose } from '@/hooks/useEscapeToClose';
+import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import {
+  ModalStickyPrimary,
+  Z_LAYER,
+  cardStyle,
+  chipSelectedStyle,
+  chipStyle,
+  inputBaseStyle,
+  labelStyle,
+  secondaryButtonStyle,
+  subtextStyle,
+  textareaStyle,
+} from '@/styles/modalStyles';
+import type { GameType } from '@/types/game';
+import { DraftingError, type DraftingFailure } from '@/utils/aiDrafting';
+import { useAiProviderState } from '@/utils/aiProvider';
+import { recordAiUsage } from '@/utils/aiUsage';
+import logger from '@/utils/logger';
+import DrillDiagramBoard, { type BoardPreview } from './DrillDiagramBoard';
+import { PenPanel } from './DrillDiagramEditor';
+import { useElementSize } from './DiagramFullscreen';
+import TrainingModal from './TrainingModal';
+import {
+  SKETCH_AREAS,
+  SKETCH_IDEA_MAX,
+  SKETCH_IMAGE_MAX_PX,
+  SKETCH_TIMEOUT_MS,
+  draftDrillFromSketch,
+  estimateSketchUsd,
+  sketchModelFor,
+  type SketchInput,
+  type SketchResult,
+} from './aiSketch';
+import { diagramAspect, emptyDiagram, strokeFromPath, toDiagramPoint, type DiagramPoint } from './diagram';
+import { TRAINING_LIMITS, type DrillDiagram, type DrillDiagramArea, type DrillDiagramDrawing, type PenColor, type PenWidth } from './types';
+
+/**
+ * "Luonnostele (AI)" (Treenit #35): draw the idea with the pen, say it in
+ * words (the phone keyboard's microphone is enough), optionally give players /
+ * minutes / age, and "Luo harjoite" asks the coach's own AI provider for a
+ * drill. The answer opens in the drill editor as an unsaved draft (the
+ * library does that with `onResult`); nothing is saved here.
+ *
+ * Shown only by the library, and only while the AI is connected (labs on,
+ * consent for the current text, a key) - see aiProvider `connected`. The
+ * library itself exists only for accounts with the `training` flag.
+ *
+ * Before sending: the model that will be used and a cost estimate. While
+ * sending: a progress line and Cancel. After a failure: a short, sanitized
+ * reason and one "Try again".
+ */
+
+export interface SketchState {
+  area: DrillDiagramArea;
+  strokes: DrillDiagramDrawing[];
+  idea: string;
+  players?: number;
+  minutes?: number;
+  age?: number;
+}
+
+export const EMPTY_SKETCH: SketchState = { area: 'half', strokes: [], idea: '' };
+
+interface DrillSketchSheetProps {
+  gameType?: GameType;
+  /** The last sketch (kept by the library, so a discarded draft can be sketched again). */
+  initial?: SketchState;
+  onChange?: (sketch: SketchState) => void;
+  onResult: (result: SketchResult, sketch: SketchState) => void;
+  onClose: () => void;
+}
+
+/** The pen keeps a point once the finger has moved this far (pixels). */
+const PEN_STEP_PX = 3;
+const AREA_FALLBACK: Record<DrillDiagramArea, string> = { full: 'Full pitch', half: 'Half', quarter: 'Quarter', grid: 'Grid' };
+
+/** The sketch as a PNG data URL (the board's own renderer), or null when it cannot be drawn here. */
+async function sketchPng(area: DrillDiagramArea, strokes: DrillDiagramDrawing[], gameType: GameType): Promise<string | null> {
+  if (strokes.length === 0) return null;
+  try {
+    const { drawDiagram } = await import('./sharePractice');
+    const aspect = diagramAspect(area);
+    const width = Math.round(aspect >= 1 ? SKETCH_IMAGE_MAX_PX : SKETCH_IMAGE_MAX_PX * aspect);
+    const diagram: DrillDiagram = { ...emptyDiagram(area), drawings: strokes };
+    const drawn = drawDiagram(diagram, gameType, width);
+    const canvas = drawn?.image as HTMLCanvasElement | undefined;
+    const url = canvas && typeof canvas.toDataURL === 'function' ? canvas.toDataURL('image/png') : null;
+    return url && url.startsWith('data:image/png;base64,') ? url : null;
+  } catch {
+    // The strokes still go as coordinates; the picture is a help, not a must.
+    return null;
+  }
+}
+
+type Phase = { kind: 'edit' } | { kind: 'sending' } | { kind: 'error'; failure: DraftingFailure | 'timeout' };
+
+export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_SKETCH, onChange, onResult, onClose }: DrillSketchSheetProps) {
+  const { t, i18n } = useTranslation();
+  const ai = useAiProviderState();
+  const [sketch, setSketch] = useState<SketchState>(initial);
+  const [pen, setPen] = useState<{ color: PenColor; w: PenWidth }>({ color: 'white', w: 2 });
+  const [phase, setPhase] = useState<Phase>({ kind: 'edit' });
+  const [preview, setPreview] = useState<BoardPreview | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const language = i18n?.language ?? 'fi';
+
+  const update = useCallback((patch: Partial<SketchState>) => setSketch((s) => ({ ...s, ...patch })), []);
+  // The library keeps the latest sketch (told after the render, never during it).
+  const onChangeRef = useRef(onChange);
+  useLayoutEffect(() => {
+    onChangeRef.current = onChange;
+  });
+  useEffect(() => {
+    onChangeRef.current?.(sketch);
+  }, [sketch]);
+
+  // Leaving cancels a request in flight: the coach is not billed for an answer nobody will see.
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const cancel = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setPhase({ kind: 'edit' });
+  }, []);
+  const requestClose = useCallback(() => {
+    if (phase.kind === 'sending') {
+      cancel();
+      return true;
+    }
+    onClose();
+    return false;
+  }, [phase.kind, cancel, onClose]);
+  useEscapeToClose(true, () => void requestClose());
+  useModalHardwareBack(true, requestClose);
+
+  const { model, own } = sketchModelFor(ai.model);
+  const input: SketchInput = useMemo(
+    () => ({ ...sketch, language, gameType }),
+    [sketch, language, gameType],
+  );
+  const estimate = useMemo(() => estimateSketchUsd(input), [input]);
+  const canSend = ai.connected && (sketch.strokes.length > 0 || sketch.idea.trim().length > 0);
+
+  const send = useCallback(async () => {
+    if (!canSend || phase.kind === 'sending') return;
+    setPhase({ kind: 'sending' });
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const started = Date.now();
+    try {
+      const imageDataUrl = await sketchPng(sketch.area, sketch.strokes, gameType);
+      if (controller.signal.aborted) return;
+      const result = await draftDrillFromSketch({ input, imageDataUrl, signal: controller.signal });
+      if (controller.signal.aborted) return;
+      recordAiUsage('sketch', result.usd);
+      setPhase({ kind: 'edit' });
+      onResult(result, sketch);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const failure = error instanceof DraftingError ? error.kind : 'network';
+      const billed = error instanceof DraftingError ? error.billedUsd : undefined;
+      if (billed) recordAiUsage('sketch', billed);
+      // A request that ran to the time limit failed as "network"; say what it was.
+      const timedOut = failure === 'network' && Date.now() - started >= SKETCH_TIMEOUT_MS * 0.95;
+      logger.warn('[drillSketch] sketch request failed', { kind: timedOut ? 'timeout' : failure });
+      setPhase({ kind: 'error', failure: timedOut ? 'timeout' : failure });
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+    }
+  }, [canSend, phase.kind, sketch, gameType, input, onResult]);
+
+  // ---- the pen ----
+  const [wrapRef, wrap] = useElementSize<HTMLDivElement>();
+  const [viewportH, setViewportH] = useState(typeof window !== 'undefined' ? window.innerHeight : 800);
+  useEffect(() => {
+    const measure = () => setViewportH(window.innerHeight);
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+  const aspect = diagramAspect(sketch.area);
+  const width = Math.max(200, Math.floor(Math.min(wrap.w > 0 ? wrap.w : 340, viewportH * 0.5 * aspect)));
+  const height = Math.round(width / aspect);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const stroke = useRef<{ pointerId: number; points: DiagramPoint[]; lastPx: DiagramPoint } | null>(null);
+  const local = (e: React.PointerEvent): { px: DiagramPoint; at: DiagramPoint } => {
+    const rect = boardRef.current?.getBoundingClientRect();
+    const w = rect?.width || width;
+    const h = rect?.height || height;
+    const x = e.clientX - (rect?.left ?? 0);
+    const y = e.clientY - (rect?.top ?? 0);
+    return { px: [x, y], at: toDiagramPoint(x, y, w, h) };
+  };
+  const sending = phase.kind === 'sending';
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (sending || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const { px, at } = local(e);
+    stroke.current = { pointerId: e.pointerId, points: [at], lastPx: px };
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Capture is a nicety; the stroke still works on the board.
+    }
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = stroke.current;
+    if (!s || s.pointerId !== e.pointerId) return;
+    const { px, at } = local(e);
+    if (Math.hypot(px[0] - s.lastPx[0], px[1] - s.lastPx[1]) < PEN_STEP_PX) return;
+    s.points.push(at);
+    s.lastPx = px;
+    setPreview({ kind: 'stroke', points: [...s.points], color: pen.color, w: pen.w });
+  };
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = stroke.current;
+    if (!s || s.pointerId !== e.pointerId) return;
+    stroke.current = null;
+    setPreview(null);
+    s.points.push(local(e).at);
+    const points = strokeFromPath(s.points, sketch.area);
+    if (!points || sketch.strokes.length >= TRAINING_LIMITS.DIAGRAM_DRAWINGS_MAX) return;
+    update({ strokes: [...sketch.strokes, { points, color: pen.color, ...(pen.w === 2 ? { w: 2 as const } : {}) }] });
+  };
+  const board = useMemo<DrillDiagram>(() => ({ ...emptyDiagram(sketch.area), drawings: sketch.strokes }), [sketch.area, sketch.strokes]);
+
+  const failureText = (failure: DraftingFailure | 'timeout'): string =>
+    ({
+      unauthorized: t('training.ai.errorUnauthorized', 'Connect an AI provider in Settings first.'),
+      rateLimited: t('training.ai.errorQuota', 'Your AI provider is limiting requests or your quota is used up. Try again later.'),
+      network: t('training.ai.errorNetwork', 'Could not reach your AI provider. Check the connection.'),
+      timeout: t('training.ai.errorTimeout', 'Your AI provider took too long to answer.'),
+      rejected: t('training.ai.errorRejected', 'Your AI provider refused this request.'),
+      tooLarge: t('training.ai.errorRejected', 'Your AI provider refused this request.'),
+      noOutput: t('training.ai.errorInvalid', 'The answer could not be read as a drill.'),
+      invalidResponse: t('training.ai.errorInvalid', 'The answer could not be read as a drill.'),
+    })[failure];
+
+  const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-11!`;
+  const areaName = (a: DrillDiagramArea) => t(`training.diagram.areaName.${a}`, AREA_FALLBACK[a]);
+
+  return (
+    <TrainingModal
+      title={t('training.ai.sketch', 'Sketch (AI)')}
+      onClose={() => void requestClose()}
+      closeLabel={t('common.cancel', 'Cancel')}
+      closeTestId="drill-sketch-close"
+      zClass={Z_LAYER.modalNested}
+      testId="drill-sketch"
+      footer={
+        <ModalStickyPrimary onClick={() => void send()} disabled={!canSend || sending} dataTestId="drill-sketch-send">
+          {t('training.ai.create', 'Create drill')}
+        </ModalStickyPrimary>
+      }
+    >
+      <p className={`${subtextStyle} px-1`}>
+        {t('training.ai.sketchIntro', 'Draw the idea on the pitch and tell it in words. AI turns it into a drill you can edit before saving.')}
+      </p>
+
+      {/* The board: pen only */}
+      <section className="s1-list flex flex-col gap-3 p-3 sm:p-4" aria-label={t('training.ai.sketchBoard', 'Sketch')}>
+        <div role="group" aria-label={t('training.diagram.area', 'Area')} className="flex flex-wrap gap-1.5">
+          {SKETCH_AREAS.map((a) => (
+            <button key={a} type="button" aria-pressed={sketch.area === a} onClick={() => update({ area: a })} className={chip(sketch.area === a)} data-testid={`sketch-area-${a}`}>
+              {areaName(a)}
+            </button>
+          ))}
+        </div>
+        <div ref={wrapRef} className="w-full">
+          <div
+            ref={boardRef}
+            className="relative mx-auto"
+            style={{ width, height, touchAction: 'none' }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={() => {
+              stroke.current = null;
+              setPreview(null);
+            }}
+            data-testid="sketch-surface"
+          >
+            <DrillDiagramBoard diagram={board} width={width} gameType={gameType} preview={preview} ariaLabel={t('training.ai.sketchBoard', 'Sketch')} />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <PenPanel t={t} value={pen} onPick={(patch) => setPen((p) => ({ ...p, ...patch }))} testId="sketch-pen" bare />
+          <div className="ml-auto flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => update({ strokes: sketch.strokes.slice(0, -1) })}
+              disabled={sketch.strokes.length === 0 || sending}
+              aria-label={t('training.diagram.undo', 'Undo')}
+              className={`${secondaryButtonStyle} min-h-11! px-3!`}
+              data-testid="sketch-undo"
+            >
+              <HiArrowUturnLeft className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => update({ strokes: [] })}
+              disabled={sketch.strokes.length === 0 || sending}
+              aria-label={t('training.diagram.clear', 'Clear')}
+              className={`${secondaryButtonStyle} min-h-11! px-3!`}
+              data-testid="sketch-clear"
+            >
+              <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* The idea, and the optional hints */}
+      <div className={`${cardStyle} flex flex-col gap-4`}>
+        <div className="flex flex-col">
+          <label htmlFor="sketch-idea" className={labelStyle}>
+            {t('training.ai.idea', 'Tell the idea')}
+          </label>
+          <textarea
+            id="sketch-idea"
+            rows={4}
+            value={sketch.idea}
+            maxLength={SKETCH_IDEA_MAX}
+            onChange={(e) => update({ idea: e.target.value })}
+            placeholder={t('training.ai.ideaPlaceholder', 'e.g. 4v2 in a box, two touches; when the defenders win the ball they counter to two small goals')}
+            className={textareaStyle}
+            data-testid="sketch-idea"
+          />
+          <p className={`${subtextStyle} mt-1`}>{t('training.ai.ideaHint', 'You can dictate with your keyboard\'s microphone.')}</p>
+        </div>
+        <div className="grid grid-cols-3 gap-3" data-testid="sketch-hints">
+          {(
+            [
+              ['players', t('training.ai.hintPlayers', 'Players'), TRAINING_LIMITS.PLAYERS_MAX],
+              ['minutes', t('training.ai.hintMinutes', 'Minutes'), TRAINING_LIMITS.MINUTES_MAX],
+              ['age', t('training.ai.hintAge', 'Age'), TRAINING_LIMITS.AGE_MAX],
+            ] as const
+          ).map(([key, label, max]) => (
+            <div key={key} className="flex min-w-0 flex-col">
+              <label htmlFor={`sketch-${key}`} className={labelStyle}>
+                {label}
+              </label>
+              <NumericInput
+                id={`sketch-${key}`}
+                min={1}
+                max={max}
+                value={sketch[key]}
+                allowEmpty
+                onValueChange={(v) => update({ [key]: v } as Partial<SketchState>)}
+                placeholder="–"
+                className={`${inputBaseStyle} text-center`}
+                data-testid={`sketch-${key}`}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* What goes where, which model, roughly what it costs */}
+      <div className="flex flex-col gap-1 px-1" data-testid="sketch-send-info">
+        <p className={subtextStyle} data-testid="sketch-model">
+          {own
+            ? t('training.ai.model', 'Model: {{model}}', { model })
+            : t('training.ai.modelFallback', 'Model: {{model}} (your chosen model cannot read pictures)', { model })}
+          {' · '}
+          {t('training.ai.cost', 'about ${{usd}} on your account', { usd: estimate.toFixed(2) })}
+        </p>
+        <p className={subtextStyle}>
+          {t('training.ai.privacy', 'Only the drawing and your text go to your own AI provider, on your key. No players, no names.')}
+        </p>
+      </div>
+
+      {phase.kind === 'sending' && (
+        <div className={`${cardStyle} flex items-center gap-3`} role="status" data-testid="sketch-sending">
+          <HiOutlineSparkles className="h-6 w-6 flex-none animate-pulse text-action" aria-hidden="true" />
+          <p className="flex-1 text-[15px] text-ink">{t('training.ai.sending', 'AI is drawing the drill... this can take up to a minute.')}</p>
+          <button type="button" onClick={cancel} className={`${secondaryButtonStyle} min-h-11! px-4! text-sm!`} data-testid="sketch-cancel">
+            {t('common.cancel', 'Cancel')}
+          </button>
+        </div>
+      )}
+
+      {phase.kind === 'error' && (
+        <div className={`${cardStyle} flex flex-col gap-3`} role="alert" data-testid="sketch-error" data-failure={phase.failure}>
+          <p className="text-[15px] leading-snug text-ink">{failureText(phase.failure)}</p>
+          {phase.failure !== 'unauthorized' && (
+            <button
+              type="button"
+              onClick={() => void send()}
+              className={`${secondaryButtonStyle} min-h-11! self-start px-4! text-sm!`}
+              data-testid="sketch-retry"
+            >
+              {t('training.ai.retry', 'Try again')}
+            </button>
+          )}
+        </div>
+      )}
+    </TrainingModal>
+  );
+}

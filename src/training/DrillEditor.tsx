@@ -23,6 +23,8 @@ import {
   sectionLabelStyle,
   secondaryButtonStyle,
   segmentSelectedStyle,
+  subtextStyle,
+  switchInputStyle,
   segmentStyle,
   segmentTrackStyle,
   selectStyle,
@@ -42,6 +44,8 @@ import {
   normalizePlayerRange,
   type Drill,
   type DrillCategory,
+  type DrillDiagramArea,
+  type DrillDiagramDrawing,
   type DrillEquipment,
   type PointsHeading,
 } from './types';
@@ -57,9 +61,24 @@ import { sanitizeNumericDraft } from '@/hooks/useNumericDraft';
  * needs a name. Leaving with unsaved changes asks first. Back / Escape = cancel.
  */
 
+/**
+ * An AI draft from a sketch ("Luonnostele (AI)", Treenit #35): the editor opens
+ * it unsaved, says so, and keeps the coach's own strokes as a faint overlay to
+ * compare with (never saved). Closing it asks first, like unsaved changes.
+ */
+export interface AiDrillDraftInfo {
+  /** The coach's sketch, on the area it was drawn on. */
+  overlay: DrillDiagramDrawing[];
+  overlayArea: DrillDiagramArea;
+  /** Items of the answer left out as invalid. */
+  dropped: number;
+  model: string;
+}
+
 interface DrillEditorProps {
   drill: Drill;
   isNew: boolean;
+  aiDraft?: AiDrillDraftInfo;
   /** Resolves false when the save failed (the editor stays open). */
   onSave: (drill: Drill) => Promise<boolean>;
   onClose: () => void;
@@ -272,7 +291,7 @@ const countOrUndefined = (text: string): number | undefined => {
   return text.trim() === '' || !Number.isFinite(n) || n < 1 ? undefined : n;
 };
 
-export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEditorProps) {
+export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: DrillEditorProps) {
   const { t } = useTranslation();
   const initial = useMemo(() => toDraft(drill), [drill]);
   const [draft, setDraft] = useState<Draft>(initial);
@@ -286,7 +305,11 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
   const [adaptOpen, setAdaptOpen] = useState({ easier: !!initial.easier, harder: !!initial.harder });
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  // An AI draft is unsaved work from the start: leaving it asks first.
+  const dirty = !!aiDraft || JSON.stringify(draft) !== JSON.stringify(initial);
+  const [overlayOn, setOverlayOn] = useState(true);
+  // The strokes line up only on the area they were drawn on.
+  const overlayFits = !!aiDraft && aiDraft.overlay.length > 0 && (draft.diagram?.area ?? 'half') === aiDraft.overlayArea;
 
   const requestClose = useCallback(() => {
     if (confirmDiscard) {
@@ -400,7 +423,13 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
   return (
     <>
       <TrainingModal
-        title={isNew ? t('training.drills.newTitle', 'New drill') : t('training.drills.editTitle', 'Edit drill')}
+        title={
+          aiDraft
+            ? t('training.ai.draftTitle', 'AI draft – check it')
+            : isNew
+              ? t('training.drills.newTitle', 'New drill')
+              : t('training.drills.editTitle', 'Edit drill')
+        }
         onClose={() => void requestClose()}
         closeLabel={t('common.cancel', 'Cancel')}
         closeTestId="drill-editor-cancel"
@@ -425,6 +454,20 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
           </ModalStickyPrimary>
         }
       >
+        {aiDraft && (
+          <div className={`${cardStyle} flex flex-col gap-2`} data-testid="drill-ai-draft-note">
+            <p className="text-[15px] leading-snug text-ink">
+              {t('training.ai.draftNote', 'Made by AI from your sketch. Check everything: nothing is saved until you press Save drill.')}
+            </p>
+            {aiDraft.dropped > 0 && (
+              <p className={subtextStyle} data-testid="drill-ai-dropped">
+                {t('training.ai.dropped', '{{count}} invalid items in the answer were left out.', { count: aiDraft.dropped })}
+              </p>
+            )}
+            <p className={subtextStyle}>{t('training.ai.model', 'Model: {{model}}', { model: aiDraft.model })}</p>
+          </div>
+        )}
+
         {/* Name, type, minutes, players */}
         <div className={`${cardStyle} flex flex-col gap-4`}>
           <div className="flex flex-col">
@@ -681,7 +724,26 @@ export default function DrillEditor({ drill, isNew, onSave, onClose }: DrillEdit
             {t('training.drills.diagram', 'Picture')}
           </h3>
           <div className="s1-list flex flex-col gap-3 p-3 sm:p-4">
-            <DrillDiagramEditor value={draft.diagram} gameType={drill.gameType} onChange={(d) => set('diagram', d)} onFullscreenChange={setDiagramFull} />
+            <DrillDiagramEditor
+              value={draft.diagram}
+              gameType={drill.gameType}
+              onChange={(d) => set('diagram', d)}
+              onFullscreenChange={setDiagramFull}
+              overlay={overlayFits && overlayOn ? aiDraft?.overlay : undefined}
+            />
+            {overlayFits && (
+              <label className="flex min-h-11 items-center justify-between gap-3 px-1">
+                <span className="text-[15px] text-ink-2">{t('training.ai.showSketch', 'Show my sketch')}</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={overlayOn}
+                  onChange={(e) => setOverlayOn(e.target.checked)}
+                  className={switchInputStyle}
+                  data-testid="drill-ai-overlay-toggle"
+                />
+              </label>
+            )}
           </div>
         </section>
 

@@ -3989,7 +3989,9 @@
     "modelLoad": "Show the models on my account",
     "modelLoading": "Reading your model list...",
     "modelHint": "Only the low-cost models on your account are offered, so a mis-tap here cannot run up a bill. There is no automatic fallback either: if a model stops working the draft says so, rather than quietly using another one.",
-    "modelCustomHint": "The cost figures here are the default model's prices, so they are only a rough guide for {{model}}. Larger models write better and cost more."
+    "modelCustomHint": "The cost figures here are the default model's prices, so they are only a rough guide for {{model}}. Larger models write better and cost more.",
+    "drillSketchNote": "Treenit: a drill sketch (the drawing and the idea text, no players or names) goes the same way - from this phone to your own provider, on your key, only when you press Create drill.",
+    "usageSketches": "Drill sketches: {{n}}"
   },
   "aiConsent": {
     "title": "Before you connect an AI provider",
@@ -5148,6 +5150,35 @@
       "moveEarlier": "Move phase {{n}} earlier",
       "moveLater": "Move phase {{n}} later",
       "hintFrame": "Phase {{n}}: move the players and the ball to where they go."
+    },
+    "ai": {
+      "sketch": "Sketch (AI)",
+      "sketchIntro": "Draw the idea on the pitch and tell it in words. AI turns it into a drill you can edit before saving.",
+      "sketchBoard": "Sketch",
+      "idea": "Tell the idea",
+      "ideaPlaceholder": "e.g. 4v2 in a box, two touches; when the defenders win the ball they counter to two small goals",
+      "ideaHint": "You can dictate with your keyboard's microphone.",
+      "hintPlayers": "Players",
+      "hintMinutes": "Minutes",
+      "hintAge": "Age",
+      "model": "Model: {{model}}",
+      "modelFallback": "Model: {{model}} (your chosen model cannot read pictures)",
+      "cost": "about ${{usd}} on your account",
+      "privacy": "Only the drawing and your text go to your own AI provider, on your key. No players, no names.",
+      "create": "Create drill",
+      "sending": "AI is drawing the drill... this can take up to a minute.",
+      "retry": "Try again",
+      "errorUnauthorized": "Connect an AI provider in Settings first.",
+      "errorQuota": "Your AI provider is limiting requests or your quota is used up. Try again later.",
+      "errorNetwork": "Could not reach your AI provider. Check the connection.",
+      "errorTimeout": "Your AI provider took too long to answer.",
+      "errorRejected": "Your AI provider refused this request.",
+      "errorInvalid": "The answer could not be read as a drill.",
+      "draftTitle": "AI draft – check it",
+      "draftNote": "Made by AI from your sketch. Check everything: nothing is saved until you press Save drill.",
+      "dropped_one": "{{count}} invalid item in the answer was left out.",
+      "dropped_other": "{{count}} invalid items in the answer were left out.",
+      "showSketch": "Show my sketch"
     }
   },
   "clubAdmin": {

@@ -166,6 +166,10 @@ const AiSettingsCard: React.FC<AiSettingsCardProps> = ({ userId }) => {
             {t('aiSettings.parentPageLink', 'Page for families: what leaves the phone')}
           </a>
         </p>
+        {/* Treenit #35: a drill sketch takes the same path (this card shows only with labs on). */}
+        <p className={`${subtextStyle} leading-relaxed`} data-testid="ai-drill-sketch-note">
+          {t('aiSettings.drillSketchNote', 'Treenit: a drill sketch (the drawing and the idea text, no players or names) goes the same way - from this phone to your own provider, on your key, only when you press Create drill.')}
+        </p>
       </div>
 
       {!state.hasConsent && (
@@ -303,6 +307,11 @@ const AiSettingsCard: React.FC<AiSettingsCardProps> = ({ userId }) => {
                 readbacks: usage.readbacks,
               })}
             </p>
+            {usage.sketches > 0 && (
+              <p className={subtextStyle} data-testid="ai-usage-sketches">
+                {t('aiSettings.usageSketches', 'Drill sketches: {{n}}', { n: usage.sketches })}
+              </p>
+            )}
             <button type="button" onClick={resetAiUsage} className={`${secondary} mt-1`} data-testid="ai-usage-reset">
               {t('aiSettings.usageReset', 'Start counting again')}
             </button>

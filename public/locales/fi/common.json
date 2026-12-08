@@ -3989,7 +3989,9 @@
     "modelLoad": "Näytä tilini mallit",
     "modelLoading": "Luetaan mallilistaa...",
     "modelHint": "Vain tilisi edulliset mallit ovat valittavissa, joten vahinkovalinta ei voi kasvattaa laskua. Automaattista varamallia ei myöskään ole: jos malli lakkaa toimimasta, luonnos kertoo sen sen sijaan että vaihtaisi hiljaa toiseen.",
-    "modelCustomHint": "Tässä näkyvät kulut ovat oletusmallin hintoja, joten ne ovat vain karkea arvio mallille {{model}}. Isommat mallit kirjoittavat paremmin ja kustantavat enemmän."
+    "modelCustomHint": "Tässä näkyvät kulut ovat oletusmallin hintoja, joten ne ovat vain karkea arvio mallille {{model}}. Isommat mallit kirjoittavat paremmin ja kustantavat enemmän.",
+    "drillSketchNote": "Treenit: harjoitteen luonnos (piirros ja ideateksti, ei pelaajia eikä nimiä) lähtee samaa reittiä – puhelimesta omalle palveluntarjoajallesi, omalla avaimellasi, vain kun painat Luo harjoite.",
+    "usageSketches": "Harjoiteluonnoksia: {{n}}"
   },
   "aiConsent": {
     "title": "Ennen kuin yhdistät tekoälypalvelun",
@@ -5148,6 +5150,35 @@
       "moveEarlier": "Siirrä vaihe {{n}} aiemmaksi",
       "moveLater": "Siirrä vaihe {{n}} myöhemmäksi",
       "hintFrame": "Vaihe {{n}}: siirrä pelaajat ja pallo sinne, minne ne liikkuvat."
+    },
+    "ai": {
+      "sketch": "Luonnostele (AI)",
+      "sketchIntro": "Piirrä idea kentälle ja kerro se sanoin. Tekoäly tekee siitä harjoitteen, jota voit muokata ennen tallennusta.",
+      "sketchBoard": "Luonnos",
+      "idea": "Kerro idea",
+      "ideaPlaceholder": "Esim. 4v2 ruudussa, kaksi kosketusta; kun puolustajat voittavat pallon, he hyökkäävät kahteen pikkumaaliin",
+      "ideaHint": "Voit sanella näppäimistön mikrofonilla.",
+      "hintPlayers": "Pelaajia",
+      "hintMinutes": "Minuutit",
+      "hintAge": "Ikä (v)",
+      "model": "Malli: {{model}}",
+      "modelFallback": "Malli: {{model}} (valitsemasi malli ei lue kuvia)",
+      "cost": "noin ${{usd}} tililläsi",
+      "privacy": "Vain piirros ja tekstisi lähtevät omalle tekoälypalvelullesi omalla avaimellasi. Ei pelaajia, ei nimiä.",
+      "create": "Luo harjoite",
+      "sending": "Tekoäly piirtää harjoitetta… tämä voi kestää minuutin.",
+      "retry": "Yritä uudelleen",
+      "errorUnauthorized": "Yhdistä tekoälypalvelu ensin asetuksissa.",
+      "errorQuota": "Tekoälypalvelusi rajoittaa pyyntöjä tai kiintiösi on käytetty. Yritä myöhemmin.",
+      "errorNetwork": "Tekoälypalveluun ei saatu yhteyttä. Tarkista yhteys.",
+      "errorTimeout": "Tekoälypalvelu vastasi liian hitaasti.",
+      "errorRejected": "Tekoälypalvelusi kieltäytyi tästä pyynnöstä.",
+      "errorInvalid": "Vastausta ei voitu lukea harjoitteeksi.",
+      "draftTitle": "AI-luonnos – tarkista",
+      "draftNote": "Tekoäly teki tämän luonnoksestasi. Tarkista kaikki: mitään ei tallenneta ennen kuin painat Tallenna harjoite.",
+      "dropped_one": "{{count}} virheellinen kohta vastauksesta jätettiin pois.",
+      "dropped_other": "{{count}} virheellistä kohtaa vastauksesta jätettiin pois.",
+      "showSketch": "Näytä oma luonnos"
     }
   },
   "clubAdmin": {

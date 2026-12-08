@@ -48,8 +48,11 @@ const cssVar = (name: string): string => {
   }
 };
 
-/** A diagram as a canvas at `pixelWidth`: the grass, then the board's SVG painted on top. */
-function drawDiagram(diagram: DrillDiagram, gameType: GameType, pixelWidth: number): DiagramImage | null {
+/**
+ * A diagram as a canvas at `pixelWidth`: the grass, then the board's SVG painted
+ * on top. Also draws the AI sketch's picture (Treenit #35, aiSketch.ts).
+ */
+export function drawDiagram(diagram: DrillDiagram, gameType: GameType, pixelWidth: number): DiagramImage | null {
   const W = BOARD_CSS_WIDTH;
   const H = boardHeight(diagram, W);
   if (H <= 0) return null;

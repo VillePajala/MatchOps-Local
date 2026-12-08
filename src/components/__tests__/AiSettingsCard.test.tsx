@@ -41,6 +41,8 @@ describe('AiSettingsCard', () => {
     render(<AiSettingsCard userId="u1" />);
     expect(screen.getByTestId('ai-experimental')).toHaveTextContent('Experimental');
     expect(screen.getByTestId('ai-parent-page')).toHaveAttribute('href', '/voice-notes');
+    // Treenit #35: drill sketches take the same own-provider path, and the help text says so.
+    expect(screen.getByTestId('ai-drill-sketch-note')).toHaveTextContent('your own provider');
   });
 
   it('starts with Set up only - no key field before consent', () => {
@@ -111,6 +113,12 @@ describe('AiSettingsCard', () => {
     const usage = screen.getByTestId('ai-usage');
     expect(usage).toHaveTextContent('~$0.01');
     expect(usage).toHaveTextContent('1 transcriptions, 1 report drafts');
+    expect(screen.queryByTestId('ai-usage-sketches')).not.toBeInTheDocument();
+    act(() => {
+      recordAiUsage('sketch', 0.01);
+    });
+    rerender(<AiSettingsCard userId="u1" />);
+    expect(screen.getByTestId('ai-usage-sketches')).toHaveTextContent('Drill sketches: 1');
     // Never presented as the real bill.
     expect(usage).toHaveTextContent(/estimate/i);
 
