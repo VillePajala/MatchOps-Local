@@ -81,6 +81,20 @@ describe('drill transforms', () => {
     expect(drillFromDb(asDrillRow(row))).toEqual(original);
   });
 
+  /** Route arrows (waypoints) and pen strokes live inside drills.diagram (JSONB): no column, no migration. */
+  it('round-trips route arrows and pen strokes through the row', () => {
+    const base = drill();
+    const diagram = {
+      ...base.diagram!,
+      arrows: [{ kind: 'drib' as const, from: [34, 90] as [number, number], to: [34, 10] as [number, number], via: [[40, 60], [28, 40]] as [number, number][], n: 1 }],
+      drawings: [{ points: [[10, 10], [20, 14], [30, 10]] as [number, number][], color: 'yellow' as const, w: 2 as const }],
+    };
+    const original = { ...base, diagram };
+    const row = drillToDb(original, USER);
+    expect(row.diagram).toMatchObject({ arrows: diagram.arrows, drawings: diagram.drawings });
+    expect(drillFromDb(asDrillRow(JSON.parse(JSON.stringify(row))))).toEqual(original);
+  });
+
   /** Migration 083 (#31): the age range and Helpota / Vaikeuta; none = NULL and absent on read. */
   it('round-trips the age range and the Helpota / Vaikeuta notes; none = NULL', () => {
     const original = drill({ ageMin: 6, ageMax: 9, easier: 'Isompi alue\nVapaat kosketukset', harder: 'Pienempi alue' });

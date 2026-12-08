@@ -1262,3 +1262,62 @@ touch phone) and confirm the empty save.
 - **Open (#33):** (1) Items cannot yet appear or disappear in a frame (a per-frame "hidden" flag);
   say if a drill needs it. (2) Play stops on the last frame; say if it should loop. (3) Frames carry
   no caption ("notes") of their own; the drill's instructions explain them.
+
+### 13.13 Route arrows and the pen (owner 2026-12-08, branch `feat/treenit-route-arrow-pen`, behind `training`, no migration)
+
+The owner: an arrow has only one bend, so a slalom (pujottelu) between cones looks wrong; and Treenit
+has no free drawing (the match view's tactics board has).
+
+**Built:**
+
+- **Route arrows.** `DrillDiagramArrow.via?` = waypoints (at most 8, on the board): the arrow runs
+  as one smooth curve from its start through every point to its end (uniform Catmull-Rom as cubic
+  Béziers, so it is the same curve in diagram units and on screen), the head along the curve at the
+  end. Run stays dashed, a pass a plain line; a dribble along a route is a smooth wave (a zigzag
+  tangles on tight turns), a straight or once-bent dribble keeps its zigzag. An arrow is one or the
+  other: a `bend` (drawn exactly as before) or waypoints (the normalizer drops the bend when both
+  come). **Editing:** a selected arrow is a route - a tap on its line adds a waypoint there, a drag
+  on its line adds one that follows the finger; the round handles move them; a tap on one shows a
+  small "x" that removes it, a double-tap removes it at once; "Suorista" takes them all away. The
+  first waypoint added to a bent arrow turns the bend into a waypoint on the middle of its curve. A
+  drag on an arrow that is not selected still moves the whole arrow. A tap off a thing's own body
+  and nearer an arrow's line picks the arrow (a slalom weaves close past its cones). A group move,
+  the lasso (the whole route inside), copy and the formations carry the waypoints.
+- **Phases (#33).** Arrows belong to their frame (as before), so a frame's routes keep their own
+  waypoints; playback fades them out and in like other arrows (no tween of a waypoint between two
+  frames: the arrows of two frames are different arrows).
+- **The pen ("Kynä", under More > "Piirrä ja kirjoita").** The finger draws a line; when it lifts
+  the path is smoothed, simplified (Ramer-Douglas-Peucker, at most 80 points) and drawn as a smooth
+  curve. Colour white / yellow / red and width thin / thick are picked under the board while the
+  pen is on (they stay for the next stroke) and for a selected stroke. A stroke is selected, moved,
+  copied, recoloured and deleted like any item; a tap with the pen leaves nothing. Stored as
+  `DrillDiagram.drawings?` (at most 30 strokes); shared by every frame, like texts and zones (moved
+  in any frame, it moves in all). The PDF / phone images and the small pictures draw the strokes
+  (the same board renderer).
+- **Data.** Both are optional fields inside `drills.diagram` / a practice's copy in
+  `training_sessions.blocks` (JSONB): **no migration**, still diagram version 2. The one normalizer
+  (local reads, cloud reads, backup restore, sync) caps them, keeps points on the board and drops
+  unknown fields. An app from before this reads a route as a straight arrow and ignores strokes
+  (only the owner has the flag and the app updates itself).
+- **Starter drills redrawn with routes** (ids unchanged): Pujottelu ja käännös (the dribble weaves
+  through all five cones, turns and comes back outside them; the second lane weaves too),
+  Ketteryysrata (the slalom between the pins) and Kuljetus ja laukaus (each lane's dribble goes
+  round its two cones, in frames 1 and 3). The "Slalom" ready-made layout weaves too, its pins a
+  little further apart. **Owner to review the three pictures.**
+- **i18n:** +7 (`training.diagram.tool.pen`, `section.draw`, `penWidth`, `penThin`, `penThick`,
+  `hintPen`, `hintRoute`); "Alueet ja teksti" became "Alueet" (text moved to the new section). 4760
+  keys.
+- **Tests:** unit - the curve through the points, the head along it, the bend -> waypoint
+  conversion, insert / move / remove (cap 8), the editor reducer (tap / drag on the line, the
+  handles, undo, "select several"), the handles and the "x", hit test / group move / lasso / copy,
+  the slalom layout, the frames, RDP and the stroke from a finger's path, the pen in the reducer,
+  the normalizer (round trip, caps, a route wins over a bend, unknown fields), the row transforms,
+  the redrawn starters (routes on the board, the slalom alternating sides), the shared pictures of
+  every frame carrying the strokes. UI - add / drag / double-tap / "x" a waypoint, Straighten, a
+  pen stroke drawn, recoloured and deleted, the pen in the full screen palette. Staging (throwaway
+  account, deleted): screenshots `route-*` at 360 / 320 px - editing the slalom with its handles, a
+  pen stroke, the three starters before / after, the toolbar at 320 px, the full screen; a saved
+  drill with a route and a stroke read back from `drills.diagram`.
+- **Open:** (1) A dribble along a route is drawn as a wave, the others as a zigzag - say if all
+  dribbles should look the same. (2) Strokes are shared by all frames; say if a stroke should belong
+  to one frame (like arrows).

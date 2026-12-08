@@ -4,6 +4,12 @@
     {
       "date": "2026-12-08",
       "internal": true,
+      "en": ["Training planning, in testing only: arrows can bend through several points (a slalom between cones), and a free pen draws on the drill picture."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: nuoli voi kiertää useamman pisteen kautta (pujottelu kartioiden välistä), ja kynällä voi piirtää vapaasti."]
+    },
+    {
+      "date": "2026-12-08",
+      "internal": true,
       "en": ["Training planning, in testing only: a drill picture can have 2-4 phases that play as an animation, and shared practices show them side by side."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: harjoitekuvaan 2-4 vaihetta animaationa; jaetussa harjoituksessa ne näkyvät rinnakkain."]
     },

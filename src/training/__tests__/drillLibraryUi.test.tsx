@@ -550,6 +550,117 @@ describe('DrillDiagramEditor: phases (#33)', () => {
   });
 });
 
+/**
+ * Owner 2026-12-08: route arrows through waypoints (a slalom) and the free pen.
+ * The board reports 340 x 250 px (a half pitch): x px = x * 5, y px = y * 2.5.
+ * @critical
+ */
+describe('DrillDiagramEditor: route arrows and the pen', () => {
+  const routeDiagram = (): DrillDiagram => ({
+    v: 2,
+    area: 'half',
+    players: [{ id: 'p1', x: 60, y: 95, side: 'A' }],
+    objects: [],
+    arrows: [{ kind: 'drib', from: [34, 90], to: [34, 10] }],
+    zones: [],
+    texts: [],
+  });
+  const handle = (kind: string, i = 0) => screen.getAllByTestId(`diagram-handle-${kind}`)[i];
+  const spot = (el: Element): [number, number] => {
+    const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(el.getAttribute('transform') ?? '')!;
+    return [Number(m[1]), Number(m[2])];
+  };
+
+  it('select an arrow, tap its line to add a waypoint, drag it, double-tap to remove it', () => {
+    const onChange = jest.fn();
+    render(<DrillDiagramEditor value={routeDiagram()} onChange={onChange} />);
+    // The first tap selects the arrow; its bend handle shows (no waypoints yet).
+    tapBoard(170, 125);
+    expect(screen.getByTestId('diagram-handle-bend')).toBeInTheDocument();
+    expect(screen.getByTestId('drill-diagram-hint')).toHaveTextContent('Drag the line to add a bend point.');
+    // A tap on the selected arrow's line adds a waypoint there (the "x" shows by it).
+    tapBoard(170, 175);
+    expect(lastDiagram(onChange).arrows[0].via).toEqual([[34, 70]]);
+    expect(screen.queryByTestId('diagram-handle-bend')).not.toBeInTheDocument();
+    expect(screen.getByTestId('diagram-handle-viaRemove')).toBeInTheDocument();
+    // Drag the waypoint sideways: the route bends round it.
+    dragBoard([170, 175], [190, 175], [220, 175]);
+    expect(lastDiagram(onChange).arrows[0].via).toEqual([[44, 70]]);
+    expect(screen.getByTestId('diagram-arrow')).toHaveAttribute('data-via', '1');
+    // A drag on the line elsewhere puts a second waypoint in and moves it with the finger.
+    dragBoard([170, 50], [140, 50], [120, 50]);
+    expect(lastDiagram(onChange).arrows[0].via).toEqual([
+      [44, 70],
+      [24, 20],
+    ]);
+    // Double-tap the first one: gone.
+    const [x, y] = spot(handle('via', 0));
+    tapBoard(x, y);
+    tapBoard(x, y);
+    expect(lastDiagram(onChange).arrows[0].via).toEqual([[24, 20]]);
+    // One undo brings it back.
+    fireEvent.click(screen.getByTestId('diagram-undo'));
+    expect(lastDiagram(onChange).arrows[0].via).toHaveLength(2);
+  });
+
+  it('a tap on a waypoint shows its "x"; the "x" removes it; "Straighten" takes them all away', () => {
+    const onChange = jest.fn();
+    const value = routeDiagram();
+    value.arrows[0] = { ...value.arrows[0], via: [[44, 70], [24, 40]] };
+    render(<DrillDiagramEditor value={value} onChange={onChange} />);
+    tapBoard(220, 175); // on the route: selects it
+    expect(screen.getAllByTestId('diagram-handle-via')).toHaveLength(2);
+    expect(screen.queryByTestId('diagram-handle-viaRemove')).not.toBeInTheDocument();
+    tapBoard(...spot(handle('via', 1)));
+    const x = screen.getByTestId('diagram-handle-viaRemove');
+    tapBoard(...spot(x));
+    expect(lastDiagram(onChange).arrows[0].via).toEqual([[44, 70]]);
+    fireEvent.click(screen.getByTestId('diagram-arrow-straighten'));
+    expect(lastDiagram(onChange).arrows[0]).toEqual({ kind: 'drib', from: [34, 90], to: [34, 10] });
+  });
+
+  it('the pen draws a stroke in the colour picked; the stroke is selected and deleted like any item', () => {
+    const onChange = jest.fn();
+    render(<DrillDiagramEditor value={routeDiagram()} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('diagram-palette-open'));
+    fireEvent.click(screen.getByTestId('diagram-tool-pen'));
+    // The pen sits in the "last used" slot; its colours and widths under the board.
+    expect(screen.getByTestId('diagram-tool-recent')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('drill-diagram-hint')).toHaveTextContent('Draw with your finger.');
+    fireEvent.click(screen.getByTestId('diagram-pen-color-red'));
+    fireEvent.click(screen.getByTestId('diagram-pen-w-2'));
+    expect(screen.getByTestId('diagram-pen-color-red')).toHaveAttribute('aria-pressed', 'true');
+    // A tap leaves nothing; a stroke over a player draws (it does not drag the player).
+    tapBoard(100, 100);
+    expect(screen.queryByTestId('diagram-drawing')).not.toBeInTheDocument();
+    dragBoard([250, 200], [270, 190], [290, 200], [300, 230], [280, 240], [255, 232]);
+    expect(screen.getByTestId('diagram-drawing')).toHaveAttribute('data-color', 'red');
+    const d = lastDiagram(onChange);
+    expect(d.players[0]).toMatchObject({ x: 60, y: 95 });
+    expect(d.drawings).toHaveLength(1);
+    expect(d.drawings![0]).toMatchObject({ color: 'red', w: 2 });
+    expect(d.drawings![0].points.length).toBeGreaterThanOrEqual(2);
+    // Select it with a tap on its line, recolour it, then delete it.
+    fireEvent.click(screen.getByTestId('diagram-tool-select'));
+    const [px0, py0] = d.drawings![0].points[0];
+    tapBoard(px0 * 5, py0 * 2.5);
+    expect(screen.getByTestId('diagram-drawing-style')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('diagram-drawing-style-color-yellow'));
+    expect(lastDiagram(onChange).drawings![0].color).toBe('yellow');
+    fireEvent.click(screen.getByTestId('diagram-delete'));
+    expect(screen.queryByTestId('diagram-drawing')).not.toBeInTheDocument();
+    expect(lastDiagram(onChange).drawings).toBeUndefined();
+  });
+
+  it('the pen is under More > Draw and write; on the full screen too', () => {
+    render(<DrillDiagramEditor value={routeDiagram()} onChange={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
+    fireEvent.click(screen.getByTestId('diagram-palette-open'));
+    fireEvent.click(screen.getByTestId('diagram-tool-pen'));
+    expect(screen.getByTestId('diagram-pen')).toBeInTheDocument();
+  });
+});
+
 describe('DrillLibrary', () => {
   it('empty state leads to creating the first drill; Save needs a name', async () => {
     render(<DrillLibrary isOpen onClose={jest.fn()} />);

@@ -274,3 +274,48 @@ describe('starter drills', () => {
     expect(filterDrills(fi, { players: 6 }).length).toBeGreaterThan(10);
   });
 });
+
+/**
+ * Owner 2026-12-08: routes that bend several times (a slalom between cones)
+ * are drawn as route arrows (`via`) so the line actually weaves between them.
+ */
+describe('starter drills: redrawn slalom routes', () => {
+  const byId = (id: string) => STARTER_DRILL_DEFS.find((d) => d.id === id)!;
+  const ROUTED = ['starter_dribble_slalom', 'starter_agility_course', 'starter_dribble_and_shoot'];
+
+  it('the slalom-type starters keep their ids and route their dribbles through waypoints', () => {
+    for (const id of ROUTED) {
+      const d = byId(id);
+      expect(d).toBeDefined();
+      const routes = d.diagram.arrows.filter((a) => (a.via?.length ?? 0) > 0);
+      expect(routes.length).toBeGreaterThanOrEqual(1);
+      for (const a of routes) {
+        expect(a.bend).toBeUndefined();
+        expect(a.via!.length).toBeLessThanOrEqual(TRAINING_LIMITS.DIAGRAM_VIA_MAX);
+        for (const [x, y] of a.via!) {
+          expect(x).toBeGreaterThanOrEqual(0);
+          expect(x).toBeLessThanOrEqual(68);
+          expect(y).toBeGreaterThanOrEqual(0);
+          expect(y).toBeLessThanOrEqual(100);
+        }
+      }
+    }
+  });
+
+  it('the slalom weaves: its waypoints pass the cones on alternate sides', () => {
+    const d = byId('starter_dribble_slalom').diagram;
+    const lane = d.objects.filter((o) => o.type === 'cone' && o.x === 22).sort((a, b) => b.y - a.y);
+    const route = d.arrows[0];
+    const sides = lane.map((cone) => {
+      const beside = route.via!.find(([, y]) => y === cone.y)!;
+      return Math.sign(beside[0] - cone.x);
+    });
+    expect(sides).toEqual([1, -1, 1, -1, 1]);
+  });
+
+  it('every starter still reads back unchanged through the normalizer (routes included)', () => {
+    for (const lang of ['fi', 'en'] as const) {
+      for (const d of getStarterDrills(lang).filter((x) => ROUTED.includes(x.id))) expect(normalizeDrill(d)).toEqual(d);
+    }
+  });
+});

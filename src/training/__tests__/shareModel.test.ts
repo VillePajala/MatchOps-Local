@@ -1,3 +1,5 @@
+import React from 'react';
+import { render } from '@testing-library/react';
 import type { TFunction } from 'i18next';
 import { drill, session } from '../../../tests/fixtures/training';
 import { buildShareModel, paragraphsOf, type ShareInput } from '../shareModel';
@@ -5,6 +7,7 @@ import { buildPdf, pdfTextString } from '../sharePdf';
 import { fileStem } from '../sharePractice';
 import type { DrillDiagram, GroupsBlock, TrainingSession } from '../types';
 import { framesRowLayout, paginateAtoms, renderSharePages, type LayoutAtom } from '../shareRender';
+import DrillDiagramBoard from '../DrillDiagramBoard';
 
 /** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
 const mockGroups = { on: true };
@@ -415,6 +418,25 @@ describe('shared pictures of a phased drill (#33)', () => {
     expect(asked).toHaveLength(1);
     expect(drawn).toHaveLength(1);
     expect(texts).not.toContain('→');
+  });
+
+  /** Route arrows and pen strokes: every frame's shared picture carries them, and the still board (painted into the PDF / images) draws them. */
+  it('pen strokes and route arrows reach the shared pictures of every frame', () => {
+    const diagram: DrillDiagram = {
+      ...phasedDiagram(),
+      arrows: [{ kind: 'drib', from: [10, 90], to: [10, 10], via: [[16, 60], [4, 40]] }],
+      drawings: [{ points: [[30, 30], [40, 34], [50, 30]], color: 'red', w: 2 }],
+    };
+    const { asked } = draw(diagram, 'print');
+    expect(asked).toHaveLength(3);
+    for (const d of asked as DrillDiagram[]) expect(d.drawings).toEqual(diagram.drawings);
+    expect((asked[0] as DrillDiagram).arrows[0].via).toHaveLength(2);
+    // What sharePractice renders off-screen and paints onto the page.
+    const { container } = render(React.createElement(DrillDiagramBoard, { diagram: asked[0] as DrillDiagram, width: 300, still: true }));
+    const stroke = container.querySelector('[data-testid="diagram-drawing"]');
+    expect(stroke).toHaveAttribute('data-color', 'red');
+    expect(stroke!.querySelector('path')!.getAttribute('d')).toMatch(/^M[\d.]+ [\d.]+ C/);
+    expect(container.querySelector('[data-testid="diagram-arrow"]')).toHaveAttribute('data-via', '2');
   });
 
   it('framesRowLayout: equal pictures inside the width, no taller than allowed', () => {

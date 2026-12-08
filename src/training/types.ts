@@ -154,8 +154,32 @@ export interface DrillDiagramArrow {
   to: [number, number];
   /** Sideways bend as a fraction of the arrow's length (-1..1), as in the Pelikirja; absent = straight. */
   bend?: number;
+  /**
+   * Waypoints of a route (a slalom between cones): the arrow runs as one smooth
+   * curve from `from` through every point to `to` (at most DIAGRAM_VIA_MAX).
+   * An arrow with waypoints has no `bend`; one without draws exactly as before.
+   */
+  via?: [number, number][];
   /** The order number shown on the arrow (1, 2, 3 ...). */
   n?: number;
+}
+
+/** The pen's colours and widths (a small palette: white, yellow, red; thin or thick). */
+export const PEN_COLORS = ['white', 'yellow', 'red'] as const;
+export type PenColor = (typeof PEN_COLORS)[number];
+export const PEN_WIDTHS = [1, 2] as const;
+export type PenWidth = (typeof PEN_WIDTHS)[number];
+
+/**
+ * A freehand stroke ("Kynä"): the simplified points of the finger's path,
+ * drawn as a smooth curve through them. Shared by every frame of a phased
+ * drill, like zones and texts (moved in any frame, it moves in all).
+ */
+export interface DrillDiagramDrawing {
+  points: [number, number][];
+  color: PenColor;
+  /** 1 = thin (default), 2 = thick. */
+  w?: PenWidth;
 }
 
 export const ZONE_SHADES = ['light', 'dark'] as const;
@@ -214,6 +238,8 @@ export interface DrillDiagram {
   teams?: { A?: DiagramColor; B?: DiagramColor };
   /** Frames 2-4 of a phased drill (#33); absent = one frame, drawn exactly as before. */
   phases?: DrillDiagramFrame[];
+  /** Freehand pen strokes; absent = none. */
+  drawings?: DrillDiagramDrawing[];
 }
 
 /**
@@ -499,6 +525,10 @@ export const TRAINING_LIMITS = {
   DIAGRAM_ORDER_MAX: 20,
   /** Frames of a phased drill, the first (the diagram itself) included (#33). */
   DIAGRAM_FRAMES_MAX: 4,
+  /** Waypoints of one route arrow; pen strokes per drill and points per stroke. */
+  DIAGRAM_VIA_MAX: 8,
+  DIAGRAM_DRAWINGS_MAX: 30,
+  DIAGRAM_STROKE_POINTS_MAX: 80,
   /** Focus tags per drill, and one own tag's length (073). */
   TAGS_MAX: 20,
   TAG_MAX: 40,
@@ -684,6 +714,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
   const teamA = colorOf(rawTeams.A);
   const teamB = colorOf(rawTeams.B);
   const phases = normalizePhases(raw.phases, players, objects);
+  const drawings = normalizeDrawings(raw.drawings);
   return {
     v: DRILL_DIAGRAM_VERSION,
     area: oneOf(DRILL_DIAGRAM_AREAS, raw.area) ?? 'full',
@@ -694,7 +725,33 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     texts,
     ...(teamA || teamB ? { teams: { ...optional('A', teamA), ...optional('B', teamB) } } : {}),
     ...(phases.length > 0 ? { phases } : {}),
+    ...(drawings.length > 0 ? { drawings } : {}),
   };
+}
+
+/** Points on the board, capped; anything not a point is dropped. */
+const pointList = (value: unknown, max: number): [number, number][] =>
+  Array.isArray(value)
+    ? value
+        .slice(0, max * 2)
+        .map(point)
+        .filter((p): p is [number, number] => p !== undefined)
+        .slice(0, max)
+    : [];
+
+/** Pen strokes: at most DIAGRAM_DRAWINGS_MAX, each with 2..DIAGRAM_STROKE_POINTS_MAX points and a palette colour. */
+function normalizeDrawings(raw: unknown): DrillDiagramDrawing[] {
+  if (!Array.isArray(raw)) return [];
+  const out: DrillDiagramDrawing[] = [];
+  for (const d of raw.slice(0, TRAINING_LIMITS.DIAGRAM_DRAWINGS_MAX * 2)) {
+    if (out.length >= TRAINING_LIMITS.DIAGRAM_DRAWINGS_MAX) break;
+    if (!isObject(d)) continue;
+    const points = pointList(d.points, TRAINING_LIMITS.DIAGRAM_STROKE_POINTS_MAX);
+    if (points.length < 2) continue;
+    const color = oneOf(PEN_COLORS, d.color) ?? 'white';
+    out.push({ points, color, ...(d.w === 2 ? { w: 2 as const } : {}) });
+  }
+  return out;
 }
 
 function normalizeArrows(items: unknown[]): DrillDiagramArrow[] {
@@ -705,13 +762,17 @@ function normalizeArrows(items: unknown[]): DrillDiagramArrow[] {
     const from = point(a.from);
     const to = point(a.to);
     if (!kind || !from || !to) continue;
+    // Waypoints win over a bend (an arrow is one or the other).
+    const via = pointList(a.via, TRAINING_LIMITS.DIAGRAM_VIA_MAX);
     const bend =
-      typeof a.bend === 'number' && Number.isFinite(a.bend) ? Math.round(Math.min(1, Math.max(-1, a.bend)) * 100) / 100 : 0;
+      via.length === 0 && typeof a.bend === 'number' && Number.isFinite(a.bend)
+        ? Math.round(Math.min(1, Math.max(-1, a.bend)) * 100) / 100
+        : 0;
     const n =
       typeof a.n === 'number' && Number.isFinite(a.n) && a.n >= 1
         ? Math.min(TRAINING_LIMITS.DIAGRAM_ORDER_MAX, Math.round(a.n))
         : undefined;
-    arrows.push({ kind, from, to, ...(bend !== 0 ? { bend } : {}), ...optional('n', n) });
+    arrows.push({ kind, from, to, ...(bend !== 0 ? { bend } : {}), ...(via.length > 0 ? { via } : {}), ...optional('n', n) });
   }
   return arrows;
 }

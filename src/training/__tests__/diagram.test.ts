@@ -42,8 +42,22 @@ import {
   removeFrame,
   tweenFrames,
   withObjectIds,
+  bendToVia,
+  insertVia,
+  moveVia,
+  removeVia,
+  routeGeometry,
+  routePoints,
+  simplifyLine,
+  smoothBeziers,
+  smoothPathD,
+  smoothPolyline,
+  strokeFromPath,
+  pointAlong,
+  polylineLength,
+  type DiagramPoint,
 } from '../diagram';
-import { TRAINING_LIMITS, normalizeDrillDiagram, type DrillDiagram } from '../types';
+import { TRAINING_LIMITS, normalizeDrillDiagram, type DrillDiagram, type DrillDiagramArrow } from '../types';
 
 /** A 68 x 100 px board: one pixel = one diagram unit, so distances read easily. */
 const W = 68;
@@ -1115,5 +1129,356 @@ describe('phases: frames of a drill (#33)', () => {
       expect(s.doc.phases).toBeUndefined();
       expect(s.doc.objects.every((o) => o.id === undefined)).toBe(true);
     });
+  });
+});
+
+
+// ---------------------------------------------------------------------------
+// Route arrows (waypoints) and the pen (owner 2026-12-08: a slalom needs more
+// than one bend; free drawing).
+// ---------------------------------------------------------------------------
+
+/** The smallest distance from p to the polyline's points. */
+const nearestOn = (poly: DiagramPoint[], p: DiagramPoint) => Math.min(...poly.map((q) => Math.hypot(q[0] - p[0], q[1] - p[1])));
+
+describe('route curves', () => {
+  const pts: DiagramPoint[] = [
+    [10, 90],
+    [20, 70],
+    [10, 50],
+    [20, 30],
+    [10, 10],
+  ];
+
+  it('the smooth curve passes through every point, one Bézier piece per gap', () => {
+    const pieces = smoothBeziers(pts);
+    expect(pieces).toHaveLength(4);
+    pieces.forEach((b, i) => {
+      expect(b[0]).toEqual(pts[i]);
+      expect(b[3]).toEqual(pts[i + 1]);
+    });
+    const poly = smoothPolyline(pts, 1);
+    for (const p of pts) expect(nearestOn(poly, p)).toBeLessThan(1e-9);
+    // It weaves: it reaches both sides of the middle line x = 15.
+    expect(Math.max(...poly.map((p) => p[0]))).toBeGreaterThanOrEqual(20);
+    expect(Math.min(...poly.map((p) => p[0]))).toBeLessThanOrEqual(10);
+    // A pen stroke's path is the same curve as Béziers.
+    expect(smoothPathD(pts).match(/C/g)).toHaveLength(4);
+  });
+
+  it('the head lies along the curve at the end (tangent), stopped short of the end', () => {
+    const px = pts.map(([x, y]): DiagramPoint => [x * 4, y * 4]);
+    for (const kind of ['pass', 'run', 'drib'] as const) {
+      const g = routeGeometry(px, kind, 3, 12);
+      // 12 px short of the end along the curve, pointing on towards it.
+      const end = px[px.length - 1];
+      const toEnd: DiagramPoint = [end[0] - g.end[0], end[1] - g.end[1]];
+      const len = Math.hypot(...toEnd);
+      expect(len).toBeGreaterThan(9);
+      expect(len).toBeLessThan(13);
+      expect(Math.hypot(...g.dir)).toBeCloseTo(1);
+      expect((toEnd[0] * g.dir[0] + toEnd[1] * g.dir[1]) / len).toBeGreaterThan(0.95);
+      expect(g.d.startsWith('M40.0 360.0')).toBe(true);
+    }
+    // A dribble waves along it: many more pieces than a pass.
+    expect(routeGeometry(px, 'drib', 3, 12).d.length).toBeGreaterThan(routeGeometry(px, 'pass', 3, 12).d.length);
+  });
+
+  it('pointAlong / polylineLength', () => {
+    const line: DiagramPoint[] = [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+    ];
+    expect(polylineLength(line)).toBe(20);
+    expect(pointAlong(line, 15)).toEqual({ p: [10, 5], dir: [0, 1] });
+    expect(pointAlong(line, 99).p).toEqual([10, 10]);
+  });
+});
+
+describe('route arrows: waypoints', () => {
+  const straight = { kind: 'drib' as const, from: [34, 90] as DiagramPoint, to: [34, 10] as DiagramPoint };
+
+  it('an old single bend becomes one waypoint on the middle of its curve', () => {
+    const bent = { ...straight, bend: 0.3 };
+    const v = bendToVia(bent, 'full');
+    expect(v.bend).toBeUndefined();
+    expect(v.via).toEqual([arrowMiddle(bent, 'full').map((n) => Math.round(n * 10) / 10)]);
+    // No bend: unchanged; a bend of 0 is dropped.
+    expect(bendToVia(straight, 'full')).toBe(straight);
+    expect(bendToVia({ ...straight, bend: 0 }, 'full')).toEqual(straight);
+  });
+
+  it('a waypoint goes into the gap nearest to it; moved and removed; the last one out = a plain arrow', () => {
+    let r = insertVia(straight, [40, 50], 'full')!;
+    expect(r).toEqual({ arrow: { ...straight, via: [[40, 50]] }, index: 0 });
+    r = insertVia(r.arrow, [28, 30], 'full')!; // after the first point (nearer the end)
+    expect(r.index).toBe(1);
+    expect(r.arrow.via).toEqual([
+      [40, 50],
+      [28, 30],
+    ]);
+    r = insertVia(r.arrow, [28, 72], 'full')!; // before it
+    expect(r.index).toBe(0);
+    let a = moveVia(r.arrow, 1, [44, 52]);
+    expect(a.via![1]).toEqual([44, 52]);
+    a = removeVia(removeVia(removeVia(a, 0), 0), 0);
+    expect(a).toEqual(straight);
+    expect('via' in a).toBe(false);
+  });
+
+  it('adding a waypoint to a bent arrow converts the bend first; at most DIAGRAM_VIA_MAX', () => {
+    const r = insertVia({ ...straight, bend: 0.3 }, [34, 20], 'full')!;
+    expect(r.arrow.bend).toBeUndefined();
+    expect(r.arrow.via).toHaveLength(2);
+    let a: DrillDiagramArrow = straight;
+    for (let i = 0; i < TRAINING_LIMITS.DIAGRAM_VIA_MAX; i++) a = insertVia(a, [34 + (i % 2 ? 4 : -4), 85 - i * 9], 'full')!.arrow;
+    expect(a.via).toHaveLength(TRAINING_LIMITS.DIAGRAM_VIA_MAX);
+    expect(insertVia(a, [30, 50], 'full')).toBeNull();
+  });
+
+  it('the editor: tap the selected arrow\'s line, drag a waypoint, remove it; each one undo step', () => {
+    let s = initialEditorState({ ...emptyDiagram('full'), arrows: [{ ...straight, bend: 0.2 }] });
+    const ref = { list: 'arrows' as const, index: 0 };
+    s = run(s, { type: 'tool', tool: 'select' }, { type: 'select', refs: [ref] });
+    const seen = [s.diagram];
+    // A tap on the selected arrow adds a waypoint (the bend became the first one); it stays selected.
+    s = diagramEditorReducer(s, { type: 'tap', at: [34, 25], hit: ref });
+    expect(s.diagram.arrows[0].bend).toBeUndefined();
+    expect(s.diagram.arrows[0].via).toHaveLength(2);
+    expect(s.selected).toEqual([ref]);
+    seen.push(s.diagram);
+    // Drag the new one (index 1: nearer the end).
+    s = run(s, { type: 'dragStart' }, { type: 'dragHandle', handle: 'via', index: 1, at: [44, 25] }, { type: 'dragHandle', handle: 'via', index: 1, at: [46, 24] }, { type: 'dragEnd' });
+    expect(s.diagram.arrows[0].via![1]).toEqual([46, 24]);
+    seen.push(s.diagram);
+    // A drag that starts on the line puts a new waypoint in there and moves it with the finger.
+    s = run(s, { type: 'dragStart' }, { type: 'dragHandle', handle: 'via', at: [20, 80], insertAt: [34, 82] }, { type: 'dragEnd' });
+    expect(s.diagram.arrows[0].via).toHaveLength(3);
+    expect(s.diagram.arrows[0].via![0]).toEqual([20, 80]);
+    seen.push(s.diagram);
+    s = run(s, { type: 'removeVia', index: 0 });
+    expect(s.diagram.arrows[0].via).toHaveLength(2);
+    seen.push(s.diagram);
+    // "Straighten" takes every waypoint away.
+    s = run(s, { type: 'setArrow', patch: { bend: 0 } });
+    expect(s.diagram.arrows[0]).toEqual(straight);
+    for (let i = seen.length - 1; i >= 0; i--) {
+      s = run(s, { type: 'undo' });
+      expect(s.diagram).toEqual(seen[i]);
+    }
+  });
+
+  it('tapping the selected arrow with "select several" on still toggles it (no waypoint)', () => {
+    let s = initialEditorState({ ...emptyDiagram('full'), arrows: [straight] });
+    const ref = { list: 'arrows' as const, index: 0 };
+    s = run(s, { type: 'tool', tool: 'select' }, { type: 'multi', on: true }, { type: 'select', refs: [ref] });
+    s = diagramEditorReducer(s, { type: 'tap', at: [34, 50], hit: ref });
+    expect(s.selected).toEqual([]);
+    expect(s.diagram.arrows[0].via).toBeUndefined();
+  });
+
+  it('handles: the ends and one per waypoint (no bend handle); the touched one gets an "x"', () => {
+    const d: DrillDiagram = { ...emptyDiagram('full'), arrows: [{ ...straight, via: [[40, 60], [28, 30]] }] };
+    const ref = { list: 'arrows' as const, index: 0 };
+    const hs = handlesFor(d, ref, W, H, 3);
+    expect(hs.map((h) => [h.kind, h.index])).toEqual([
+      ['from', undefined],
+      ['to', undefined],
+      ['via', 0],
+      ['via', 1],
+    ]);
+    const withX = handlesFor(d, ref, W, H, 3, 1);
+    expect(withX[withX.length - 1]).toMatchObject({ kind: 'viaRemove', index: 1 });
+    expect(hitHandle(hs, [40, 60], 3)).toMatchObject({ kind: 'via', index: 0 });
+    // An arrow without waypoints keeps its bend handle.
+    expect(handlesFor({ ...d, arrows: [straight] }, ref, W, H, 3).map((h) => h.kind)).toEqual(['from', 'to', 'bend']);
+  });
+
+  it('hit test follows the route; a group move, the lasso and a copy take the waypoints along', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('full'),
+      objects: [{ type: 'pin', x: 34, y: 60 }],
+      arrows: [{ ...straight, via: [[44, 60], [24, 40]] }],
+    };
+    expect(hitTest(d, [44, 60], W, H, 2)).toEqual({ list: 'arrows', index: 0 });
+    expect(hitTest(d, [55, 30], W, H, 1)).toBeNull();
+    // Off the pin's body and right on the route: the route, not the pin.
+    expect(hitTest(d, [41, 60], W, H, 8, 2)).toEqual({ list: 'arrows', index: 0 });
+    expect(hitTest(d, [34.5, 60], W, H, 8, 2)).toEqual({ list: 'objects', index: 0 });
+    const moved = translateItems(d, [{ list: 'arrows', index: 0 }], 2, -3);
+    expect(moved.arrows[0].via).toEqual([
+      [46, 57],
+      [26, 37],
+    ]);
+    // The lasso needs the whole route inside it.
+    expect(itemsInBox(d, [30, 5], [50, 95])).toEqual([{ list: 'objects', index: 0 }]);
+    expect(itemsInBox(d, [20, 5], [50, 95])).toEqual([
+      { list: 'arrows', index: 0 },
+      { list: 'objects', index: 0 },
+    ]);
+    const copy = duplicateItems(d, [{ list: 'arrows', index: 0 }]);
+    expect(copy.ok && copy.diagram.arrows[1].via).toHaveLength(2);
+    expect(copy.ok && copy.diagram.arrows[1].via).not.toBe(d.arrows[0].via);
+  });
+
+  it('the slalom layout weaves between its pins', () => {
+    const r = addFormation(emptyDiagram('grid'), 'slalom');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const route = r.diagram.arrows[0];
+    expect(route.via).toHaveLength(6);
+    const pins = r.diagram.objects.filter((o) => o.type === 'pin');
+    // Each waypoint is beside a pin, alternately left and right of it.
+    route.via!.forEach(([x, y], i) => {
+      expect(y).toBeCloseTo(pins[i].y, 0);
+      expect(Math.sign(x - pins[i].x)).toBe(i % 2 === 0 ? 1 : -1);
+    });
+    expect(routePoints(route)).toHaveLength(8);
+  });
+});
+
+describe('phases: route arrows belong to their frame', () => {
+  it('a frame\'s arrows keep their waypoints; the tween fades them like other arrows', () => {
+    const route = { kind: 'drib' as const, from: [34, 90] as DiagramPoint, to: [34, 10] as DiagramPoint, via: [[40, 60]] as DiagramPoint[] };
+    const d: DrillDiagram = {
+      ...emptyDiagram('full'),
+      players: [{ id: 'p1', x: 34, y: 90, side: 'A' }],
+      arrows: [route],
+      phases: [{ at: { p1: { x: 34, y: 10 } }, arrows: [{ ...route, via: [[28, 40]] }] }],
+    };
+    expect(diagramAtFrame(d, 0).arrows[0].via).toEqual([[40, 60]]);
+    expect(diagramAtFrame(d, 1).arrows[0].via).toEqual([[28, 40]]);
+    const early = tweenFrames(d, 0, 1, 0.25);
+    expect(early.diagram.arrows[0].via).toEqual([[40, 60]]);
+    expect(early.arrowOpacity).toBeCloseTo(0.5);
+    const late = tweenFrames(d, 0, 1, 0.75);
+    expect(late.diagram.arrows[0].via).toEqual([[28, 40]]);
+    // A waypoint dragged in frame 2 stays in frame 2.
+    let s = initialEditorState(d);
+    s = run(s, { type: 'frame', index: 1 }, { type: 'tool', tool: 'select' }, { type: 'select', refs: [{ list: 'arrows', index: 0 }] });
+    s = run(s, { type: 'dragStart' }, { type: 'dragHandle', handle: 'via', index: 0, at: [20, 40] }, { type: 'dragEnd' });
+    expect(s.doc.phases![0].arrows[0].via).toEqual([[20, 40]]);
+    expect(s.doc.arrows[0].via).toEqual([[40, 60]]);
+  });
+});
+
+describe('the pen (Kynä)', () => {
+  it('simplifyLine (Ramer-Douglas-Peucker) keeps the ends and the corners, drops the points on a line', () => {
+    const line: DiagramPoint[] = [
+      [0, 0],
+      [1, 0.01],
+      [2, -0.01],
+      [3, 0],
+      [3, 1],
+      [3, 2],
+      [3, 3],
+    ];
+    expect(simplifyLine(line, 0.1)).toEqual([
+      [0, 0],
+      [3, 0],
+      [3, 3],
+    ]);
+    expect(simplifyLine([[1, 1]], 0.1)).toEqual([[1, 1]]);
+  });
+
+  it('strokeFromPath: a finger\'s circle becomes a few smooth points on the board; a tap is nothing', () => {
+    const raw: DiagramPoint[] = Array.from({ length: 200 }, (_, i) => {
+      const a = (i / 199) * Math.PI * 2;
+      return [34 + Math.cos(a) * 10 + Math.sin(i * 7) * 0.05, 50 + Math.sin(a) * 10];
+    });
+    const stroke = strokeFromPath(raw, 'full')!;
+    expect(stroke.length).toBeGreaterThan(6);
+    expect(stroke.length).toBeLessThan(60);
+    for (const [x, y] of stroke) {
+      expect(Math.abs(Math.hypot(x - 34, y - 50) - 10)).toBeLessThan(1);
+      expect(Math.round(x * 10)).toBe(x * 10);
+    }
+    expect(strokeFromPath([[10, 10], [10.2, 10.1]], 'full')).toBeNull();
+    // Off the board: clamped onto it.
+    expect(strokeFromPath([[-5, 50], [80, 50]], 'full')).toEqual([[0, 50], [68, 50]]);
+    // Never more than the cap, however long the scribble.
+    const scribble: DiagramPoint[] = Array.from({ length: 2000 }, (_, i) => [((i * 37) % 68), ((i * 53) % 100)]);
+    expect(strokeFromPath(scribble, 'full')!.length).toBeLessThanOrEqual(TRAINING_LIMITS.DIAGRAM_STROKE_POINTS_MAX);
+  });
+
+  it('the editor draws, styles, selects, moves, copies and deletes a stroke (one undo step each)', () => {
+    let s = initialEditorState(emptyDiagram('full'));
+    s = run(s, { type: 'tool', tool: 'pen' }, { type: 'penStyle', patch: { color: 'yellow', w: 2 } });
+    // A tap with the pen leaves nothing.
+    s = diagramEditorReducer(s, { type: 'tap', at: [20, 20], hit: null });
+    expect(s.diagram.drawings).toBeUndefined();
+    s = run(s, { type: 'drawStroke', points: [[10, 10], [20, 12], [30, 10], [40, 14]] });
+    expect(s.diagram.drawings).toHaveLength(1);
+    expect(s.diagram.drawings![0]).toMatchObject({ color: 'yellow', w: 2 });
+    expect(s.tool).toBe('pen');
+    expect(isDiagramEmpty(s.diagram)).toBe(false);
+    // Picked by a tap on its line.
+    const hit = hitTest(s.diagram, [20, 12], W, H, 3);
+    expect(hit).toEqual({ list: 'drawings', index: 0 });
+    s = run(s, { type: 'tool', tool: 'select' }, { type: 'select', refs: [hit!] }, { type: 'setDrawing', patch: { color: 'red', w: 1 } });
+    expect(s.diagram.drawings![0].color).toBe('red');
+    expect(s.diagram.drawings![0].w).toBeUndefined();
+    expect(s.pen).toEqual({ color: 'red', w: 1 });
+    s = run(s, { type: 'nudge', dx: 2, dy: 3 });
+    expect(s.diagram.drawings![0].points[0]).toEqual([12, 13]);
+    s = run(s, { type: 'duplicate' });
+    expect(s.diagram.drawings).toHaveLength(2);
+    s = run(s, { type: 'select', refs: [{ list: 'drawings', index: 0 }, { list: 'drawings', index: 1 }] }, { type: 'deleteSelected' });
+    // The key goes with the last stroke (a picture without strokes stores none).
+    expect(s.diagram.drawings).toBeUndefined();
+    expect(isDiagramEmpty(s.diagram)).toBe(true);
+    s = run(s, { type: 'undo' });
+    expect(s.diagram.drawings).toHaveLength(2);
+  });
+
+  it('strokes are shared by every frame (like texts and zones)', () => {
+    let s = initialEditorState({ ...emptyDiagram('full'), players: [{ id: 'p1', x: 10, y: 10, side: 'A' }] });
+    s = run(s, { type: 'addFrame' }, { type: 'tool', tool: 'pen' }, { type: 'drawStroke', points: [[10, 50], [30, 50], [50, 52]] });
+    expect(s.frame).toBe(1);
+    expect(s.doc.drawings).toHaveLength(1);
+    expect(diagramAtFrame(s.doc, 0).drawings).toHaveLength(1);
+    expect(tweenFrames(s.doc, 0, 1, 0.5).diagram.drawings).toHaveLength(1);
+  });
+
+  it('a full list of strokes refuses another', () => {
+    const many = Array.from({ length: TRAINING_LIMITS.DIAGRAM_DRAWINGS_MAX }, () => ({ points: [[1, 1], [5, 5]] as DiagramPoint[], color: 'white' as const }));
+    let s = initialEditorState({ ...emptyDiagram('full'), drawings: many });
+    s = run(s, { type: 'tool', tool: 'pen' }, { type: 'drawStroke', points: [[10, 10], [40, 40]] });
+    expect(s.full).toBe(true);
+    expect(s.diagram.drawings).toHaveLength(TRAINING_LIMITS.DIAGRAM_DRAWINGS_MAX);
+  });
+});
+
+describe('normalizeDrillDiagram: waypoints and strokes', () => {
+  it('round-trips (JSON) and caps; a waypoint list wins over a bend; unknown fields are dropped', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('half'),
+      arrows: [{ kind: 'drib', from: [34, 90], to: [34, 10], via: [[40, 60], [28, 30]], n: 1 }],
+      drawings: [{ points: [[10, 10], [20, 20], [30, 12]], color: 'yellow', w: 2 }],
+    };
+    expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(d)))).toEqual(d);
+    const raw = {
+      ...d,
+      arrows: [
+        { kind: 'pass', from: [1, 1], to: [9, 9], bend: 0.4, via: [[5, 2], 'x', [500, -3], [1, 2, 3]], extra: true },
+        { kind: 'run', from: [1, 1], to: [9, 9], via: Array.from({ length: 20 }, (_, i) => [i, i]) },
+        { kind: 'run', from: [1, 1], to: [9, 9], bend: 0.2, via: [] },
+      ],
+      drawings: [
+        { points: [[1, 1]], color: 'white' }, // one point: not a line
+        { points: [[1, 1], [2, 2]], color: 'purple', w: 7, junk: 1 },
+        ...Array.from({ length: 40 }, () => ({ points: [[1, 1], [3, 3]], color: 'red' })),
+      ],
+    };
+    const n = normalizeDrillDiagram(raw)!;
+    expect(n.arrows[0]).toEqual({ kind: 'pass', from: [1, 1], to: [9, 9], via: [[5, 2], [68, 0]] });
+    expect(n.arrows[1].via).toHaveLength(TRAINING_LIMITS.DIAGRAM_VIA_MAX);
+    expect(n.arrows[2]).toEqual({ kind: 'run', from: [1, 1], to: [9, 9], bend: 0.2 });
+    expect(n.drawings![0]).toEqual({ points: [[1, 1], [2, 2]], color: 'white' });
+    expect(n.drawings).toHaveLength(TRAINING_LIMITS.DIAGRAM_DRAWINGS_MAX);
+    // A diagram without either stores neither key.
+    const plain = normalizeDrillDiagram({ ...emptyDiagram('half'), drawings: [] })!;
+    expect('drawings' in plain).toBe(false);
   });
 });
