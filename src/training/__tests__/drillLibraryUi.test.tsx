@@ -934,7 +934,7 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     expect(screen.getByText('Gate tag')).toBeInTheDocument();
     expect(screen.queryByTestId('starter-age-note')).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByTestId('starter-search'), { target: { value: 'sharks' } });
+    fireEvent.change(screen.getByTestId('starter-search'), { target: { value: 'afraid' } });
     expect(screen.getAllByTestId('starter-card')).toHaveLength(1);
     fireEvent.change(screen.getByTestId('starter-search'), { target: { value: 'zzz' } });
     expect(screen.getByTestId('starter-no-results')).toBeInTheDocument();

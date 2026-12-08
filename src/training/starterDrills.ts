@@ -210,15 +210,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       zones: [[6, 10, 56, 80]],
       cones: [[17, 30], [25, 30], [43, 30], [51, 30], [30, 52], [38, 52], [17, 72], [25, 72], [43, 72], [51, 72]],
       a: [[12, 46], [30, 20], [56, 60], [36, 82], [16, 86]],
-      b: [[34, 64], [56, 20]],
+      b: [[34, 60], [56, 20]],
       balls: [[14, 42], [32, 17], [54, 57], [38, 79], [18, 83]],
       drib: [[[14, 44], [21, 26]], [[54, 58], [47, 76]]],
-      run: [[[34, 66], [36, 78]]],
+      // The taggers chase: each runs at a player with a ball.
+      run: [[[34, 63], [36, 78]], [[53, 20], [36, 20]]],
     }),
     fi: {
       name: 'Porttihippa',
       description:
-        'Jokaisella on pallo, ja kentällä on kartioista tehtyjä portteja. Pelaajat kuljettavat ja yrittävät käydä mahdollisimman monen portin läpi. Kaksi kiinniottajaa (liivit, ei palloa) yrittää koskettaa. Kiinni jäänyt seisoo jalat haarallaan ja pallo käsissä; vapaa pelaaja vapauttaa hänet kuljettamalla pallon jalkojen välistä. Vaihda kiinniottajat minuutin välein.',
+        'Jokaisella on pallo, ja kentällä on kartioista tehtyjä portteja. Pelaajat yrittävät kuljettaa pallon mahdollisimman monen portin läpi. Kaksi kiinniottajaa (liivit, ei palloa) jahtaa heitä ja yrittää koskettaa. Kiinni jäänyt seisoo jalat haarallaan ja pallo käsissä; vapaa pelaaja vapauttaa hänet kuljettamalla pallon jalkojen välistä. Vaihda kiinniottajat minuutin välein.',
       coachingPoints: ['Pallo lähellä jalkaa, pienet kosketukset', 'Katse ylös: missä on vapaa portti ja missä kiinniottaja', 'Suunnanmuutos heti portin jälkeen'],
       easier: 'Yksi kiinniottaja ja enemmän portteja. Kiinniottajat kävelevät.',
       harder: 'Kolme kiinniottajaa ja vähemmän portteja. Portin läpi vain heikommalla jalalla.',
@@ -226,7 +227,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     en: {
       name: 'Gate tag',
       description:
-        'Everyone has a ball, and the area has gates made of cones. Players dribble and try to go through as many gates as they can. Two taggers (bibs, no ball) try to touch them. A tagged player stands with legs apart holding the ball; a free player sets them free by dribbling the ball between their legs. Change the taggers every minute.',
+        'Everyone has a ball, and the area has gates made of cones. Players try to dribble the ball through as many gates as they can. Two taggers (bibs, no ball) chase them and try to touch them. A tagged player stands with legs apart holding the ball; a free player sets them free by dribbling the ball between their legs. Change the taggers every minute.',
       coachingPoints: ['Ball close to the foot, small touches', 'Eyes up: where is a free gate, where is a tagger', 'Change direction right after the gate'],
       easier: 'One tagger and more gates. The taggers walk.',
       harder: 'Three taggers and fewer gates. Through a gate with the weaker foot only.',
@@ -251,8 +252,8 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     fi: {
       name: 'Liikennevalot',
       description:
-        'Kaikki kuljettavat omaa palloa alueella. Valmentaja huutaa värin: vihreä = kuljeta reippaasti, keltainen = hidasta ja kuljeta varovasti, punainen = pysäytä pallo pohjalla ja seiso paikallasi. Lisää värejä kun homma sujuu, esim. sininen = vaihda suuntaa, violetti = kuljeta heikommalla jalalla.',
-      coachingPoints: ['Pallo pysähtyy pohjalla, ei kädellä', 'Pienet kosketukset kun vauhti hidastuu', 'Kuuntele ja katso ylös, älä palloa'],
+        'Kaikki kuljettavat omaa palloa alueella. Valmentaja huutaa värin: vihreä = kuljeta reippaasti, keltainen = hidasta ja kuljeta varovasti, punainen = pysäytä pallo jalkapohjalla ja seiso paikallasi. Lisää värejä kun homma sujuu, esim. sininen = vaihda suuntaa, violetti = kuljeta heikommalla jalalla.',
+      coachingPoints: ['Pallo pysähtyy jalkapohjalla, ei kädellä', 'Pienet kosketukset kun vauhti hidastuu', 'Kuuntele ja katso ylös, älä palloa'],
       easier: 'Vain kolme väriä ja isompi alue. Näytä väri myös kädellä.',
       harder: 'Lisää värejä ja vaihda nopeammin. Punaisella pysäytys heikommalla jalalla.',
     },
@@ -304,31 +305,33 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     players: [6, 16],
     ages: [6, 8],
     focus: ['dribbling', 'defending'],
-    equipment: [[1, 'pallo / kala', 'ball per fish'], [4, 'kartiota', 'cones'], [2, 'liiviä', 'bibs']],
+    equipment: [[1, 'pallo / pelaaja', 'ball per player'], [4, 'kartiota', 'cones'], [2, 'liiviä', 'bibs']],
+    // Theme: the Finnish playground game "Kuka pelkää mustaa miestä?", as "Kuka pelkää puolustajaa?".
+    // The id keeps its first name (ids never change).
     diagram: diagram('grid', {
       zones: [[6, 10, 56, 80]],
       cones: [[6, 10], [62, 10], [6, 90], [62, 90]],
       a: [[14, 86], [26, 86], [38, 86], [50, 86]],
-      b: [[24, 50], [44, 46]],
+      b: [[24, 50], [52, 44]],
       balls: [[16, 82], [28, 82], [40, 82], [52, 82]],
       drib: [[[16, 80], [14, 16]], [[40, 80], [44, 16]]],
-      run: [[[24, 52], [17, 44]], [[44, 48], [42, 40]]],
+      run: [[[24, 52], [17, 44]], [[50, 45], [45, 41]]],
     }),
     fi: {
-      name: 'Hait ja kalat',
+      name: 'Kuka pelkää puolustajaa?',
       description:
-        'Kalat (pallo jalassa) seisovat alueen toisessa päässä, hait (ilman palloa) keskellä. Merkistä kalat kuljettavat alueen toiseen päähän. Hait yrittävät voittaa pallon tai potkaista sen ulos. Kalasta, joka menettää pallon, tulee hai. Viimeinen kala voittaa.',
-      coachingPoints: ['Kuljeta tilaan, pois hain luota', 'Hämäys ja vauhdinmuutos ohitukseen', 'Haina: mene lähelle ja odota hetki, älä syöksy'],
-      easier: 'Yksi hai ja leveämpi alue. Hai saa vain koskettaa palloa.',
-      harder: 'Enemmän haita tai kapeampi alue. Kala pysäyttää pallon päätyrajalle.',
+        'Pelaajat seisovat alueen toisessa päädyssä, jokaisella pallo. Puolustajat (liivit, ei palloa) ovat keskellä ja huutavat: "Kuka pelkää puolustajaa?" Pelaajat vastaavat "Ei kukaan!" ja kuljettavat pallon alueen toiseen päätyyn. Puolustajat yrittävät voittaa pallon tai potkaista sen ulos. Pallon menettänyt vie pallonsa sivuun ja on seuraavalla kierroksella puolustaja. Viimeinen pallon kanssa perille päässyt voittaa ja aloittaa uuden pelin puolustajana.',
+      coachingPoints: ['Kuljeta tilaan, pois puolustajan luota', 'Hämäys ja vauhdinmuutos ohitukseen', 'Puolustajana: mene lähelle ja odota hetki, älä syöksy'],
+      easier: 'Yksi puolustaja ja leveämpi alue. Puolustaja saa vain koskettaa palloa.',
+      harder: 'Enemmän puolustajia alussa tai kapeampi alue. Pallo pysäytetään päätyrajalle.',
     },
     en: {
-      name: 'Sharks and fish',
+      name: "Who's afraid of the defender?",
       description:
-        'The fish (each with a ball) stand at one end, the sharks (no ball) in the middle. On the signal the fish dribble to the other end. The sharks try to win a ball or kick it out. A fish who loses the ball becomes a shark. The last fish wins.',
-      coachingPoints: ['Dribble into space, away from the shark', 'A feint and a change of pace to get past', 'As a shark: get close and wait a moment, do not dive in'],
-      easier: 'One shark and a wider area. The shark may only touch the ball.',
-      harder: 'More sharks or a narrower area. A fish must stop the ball on the end line.',
+        'The players stand at one end, each with a ball. The defenders (bibs, no ball) are in the middle and call out: "Who\'s afraid of the defender?" The players answer "Nobody!" and dribble to the other end. The defenders try to win a ball or kick it out. A player who loses the ball puts it aside and is a defender in the next round. The last player to get across with the ball wins and starts the new game as the defender.',
+      coachingPoints: ['Dribble into space, away from the defender', 'A feint and a change of pace to get past', 'As a defender: get close and wait a moment, do not dive in'],
+      easier: 'One defender and a wider area. The defender may only touch the ball.',
+      harder: 'More defenders at the start or a narrower area. The ball must be stopped on the end line.',
     },
   },
   {
@@ -342,33 +345,31 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     diagram: diagram('half', {
       b: [[34, 4]],
       a: [[20, 82], [20, 88], [48, 82], [48, 88]],
-      cones: [[20, 66], [20, 54], [48, 66], [48, 54]],
+      // Not a slalom: each dribble goes straight past its lane's two cones (on the inside),
+      // and the shot comes before the marked line (the last two cones).
+      cones: [[16, 66], [16, 54], [52, 66], [52, 54], [10, 40], [58, 40]],
+      lines: [[10, 40, 58, 40]],
       balls: [[22, 79], [50, 79]],
-      // Each dribble goes round the two cones of its lane: outside the first, inside the second.
-      drib: [
-        { from: [20, 78], via: [[25, 66], [15, 54]], to: [26, 44] },
-        { from: [48, 78], via: [[43, 66], [53, 54]], to: [42, 44] },
-      ],
-      pass: [[[27, 40], [32, 7]]],
+      drib: [[[22, 77], [27, 47]]],
       phases: [
-        { at: { p1: [25, 46], ball1: [27, 43] }, pass: [[[27, 40], [32, 7]]] },
-        { at: { ball1: [31, 3], p5: [29, 5], p1: [27, 40], p2: [20, 82] }, drib: [{ from: [48, 78], via: [[43, 66], [53, 54]], to: [42, 44] }] },
+        { at: { p1: [25, 48], ball1: [27, 45] }, pass: [[[27, 44], [32, 7]]] },
+        { at: { ball1: [31, 3], p5: [29, 5], p2: [20, 82] }, drib: [[[50, 77], [41, 47]]] },
       ],
     }),
     fi: {
       name: 'Kuljetus ja laukaus',
       description:
-        'Kaksi jonoa maalin edessä. Vuorollaan pelaaja kuljettaa kartioiden ohi ja laukaisee maaliin. Hae pallo ja mene toisen jonon perään. Jonot vuorottelevat, jotta maalivahti ehtii valmiiksi. Laukaisu ennen merkittyä rajaa.',
+        'Kaksi jonoa maalin edessä. Vuorollaan pelaaja kuljettaa vauhdilla kartioiden ohi ja laukaisee maaliin ennen merkittyä rajaa. Hae pallo ja mene toisen jonon perään. Jonot vuorottelevat, jotta maalivahti ehtii valmiiksi.',
       coachingPoints: ['Katse ylös ennen laukausta: missä maalivahti on', 'Tukijalka pallon viereen', 'Laukaisu jalan sisä- tai päälipuolella, ei varpailla'],
-      easier: 'Kartiot harvemmassa ja laukaisu lähempää. Aluksi ilman maalivahtia.',
+      easier: 'Raja lähemmäs maalia, jolloin laukaisu tulee lähempää. Aluksi ilman maalivahtia.',
       harder: 'Laukaisu heikommalla jalalla. Puolustaja lähtee perään viimeiseltä kartiolta.',
     },
     en: {
       name: 'Dribble and shoot',
       description:
-        'Two lines in front of the goal. In turn a player dribbles past the cones and shoots. Fetch your ball and join the other line. The lines take turns so the goalkeeper is ready. Shoot before the marked line.',
+        'Two lines in front of the goal. In turn a player dribbles at speed past the cones and shoots before the marked line. Fetch your ball and join the other line. The lines take turns so the goalkeeper is ready.',
       coachingPoints: ['Look up before the shot: where is the goalkeeper', 'Standing foot next to the ball', 'Strike with the inside or the laces, not the toes'],
-      easier: 'Cones further apart and a closer shot. No goalkeeper at first.',
+      easier: 'Move the line closer to the goal for a closer shot. No goalkeeper at first.',
       harder: 'Shoot with the weaker foot. A defender chases from the last cone.',
     },
   },
@@ -421,9 +422,10 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       goals: [[20, 10], [48, 10], [20, 90], [48, 90]],
       a: [[20, 70], [40, 62], [54, 78]],
       b: [[24, 34], [44, 28], [34, 48]],
-      balls: [[42, 59]],
-      pass: [[[40, 60], [22, 68]]],
-      drib: [[[20, 66], [14, 24]]],
+      // 1: the centre player passes from his ball to the free teammate; 2: who dribbles at the free goal.
+      balls: [[37, 64]],
+      pass: [[[36, 65], [24, 69], 0, 1]],
+      drib: [[[21, 66], [15, 22], 0, 2]],
     }),
     fi: {
       name: '3v3 neljään pikkumaaliin',
