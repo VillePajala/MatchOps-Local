@@ -949,7 +949,7 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     expect(within(view).getByRole('heading', { name: 'Rondo 4v1' })).toBeInTheDocument();
     // Word joiners keep "9–11" whole (L2); they are invisible.
     expect(within(view).getByTestId('starter-drill-meta').textContent?.replace(/\u2060/g, '')).toContain('10 min · 5–15 pl. · 9–14\u00a0yrs');
-    expect(within(view).getByText('Pass to the far foot')).toBeInTheDocument();
+    expect(within(view).getByText("Pass to your team-mate's far foot")).toBeInTheDocument();
     // #31: Helpota / Vaikeuta under their own headings.
     const adapt = within(view).getByTestId('starter-drill-adaptations');
     expect(within(adapt).getByRole('heading', { name: 'Easier' })).toBeInTheDocument();
