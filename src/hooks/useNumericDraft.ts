@@ -26,6 +26,10 @@ import type React from 'react';
  *   committed value never differs from a number the field is showing.
  *   `commit: 'blur'` passes it on only when the field is left, for fields
  *   where each change is expensive (a whole plan is rebuilt).
+ * - `outOfRange: 'empty'` (with `allowEmpty` and live commit): a draft out of
+ *   range ("0" in a 1-60 field) passes on "no value" while it is shown, so a
+ *   form that disables its action on an empty value never acts on an older
+ *   number the field no longer shows. Blur then clamps it as usual.
  *
  * @module useNumericDraft
  * @category Hooks
@@ -60,6 +64,11 @@ export interface UseNumericDraftOptions {
   emptyFallback?: number;
   /** When the value is passed on: as it is typed (default) or only on blur. */
   commit?: 'live' | 'blur';
+  /**
+   * What live commit does with a draft outside [min, max]: wait for blur
+   * (default), or pass on "no value" (`'empty'`, only with `allowEmpty`).
+   */
+  outOfRange?: 'wait' | 'empty';
   onFocus?: React.FocusEventHandler<HTMLInputElement>;
   onBlur?: React.FocusEventHandler<HTMLInputElement>;
 }
@@ -82,6 +91,7 @@ export function useNumericDraft({
   allowEmpty = false,
   emptyFallback,
   commit = 'live',
+  outOfRange = 'wait',
   onFocus,
   onBlur,
 }: UseNumericDraftOptions): NumericDraftInputProps {
@@ -125,8 +135,10 @@ export function useNumericDraft({
       // Only a number the field can keep as typed: "4" on the way to "45" in
       // a 10-60 field is not sent on as 10 while the field still shows 4.
       if (parseNumericDraft(next, min, max) === typed) emit(typed);
+      // ...or, when asked, "no value" while the field shows one it cannot keep.
+      else if (allowEmpty && outOfRange === 'empty') emit(undefined);
     },
-    [draft, value, commit, min, max, allowEmpty, emit],
+    [draft, value, commit, min, max, allowEmpty, outOfRange, emit],
   );
 
   const handleBlur = useCallback<React.FocusEventHandler<HTMLInputElement>>(

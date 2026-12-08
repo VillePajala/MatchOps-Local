@@ -592,6 +592,37 @@ describe('TimerOverlay', () => {
       expect(screen.getByTestId('start-extra-time')).toBeDisabled();
     });
 
+    /** PR #1173 follow-up: "0" must not leave Start on the old 15 while the field shows 0. */
+    it('cannot start while the length shown is out of range; blur clamps it and Start uses what is shown', () => {
+      const onStartExtraTime = jest.fn();
+      render(<TimerOverlay {...fullTime} onStartExtraTime={onStartExtraTime} />);
+      openPanel();
+      fireEvent.focus(minutesInput());
+      fireEvent.change(minutesInput(), { target: { value: '0' } });
+      expect(minutesInput()).toHaveValue('0');
+      expect(screen.getByTestId('start-extra-time')).toBeDisabled();
+      fireEvent.click(screen.getByTestId('start-extra-time'));
+      expect(onStartExtraTime).not.toHaveBeenCalled();
+      fireEvent.blur(minutesInput());
+      expect(minutesInput()).toHaveValue('1');
+      expect(screen.getByTestId('start-extra-time')).toBeEnabled();
+      fireEvent.click(screen.getByTestId('start-extra-time'));
+      expect(onStartExtraTime).toHaveBeenCalledWith(2, 1);
+    });
+
+    it('a length typed past the range keeps Start disabled until it is back in range', () => {
+      const onStartExtraTime = jest.fn();
+      render(<TimerOverlay {...fullTime} onStartExtraTime={onStartExtraTime} />);
+      openPanel();
+      fireEvent.focus(minutesInput());
+      fireEvent.change(minutesInput(), { target: { value: '90' } });
+      expect(screen.getByTestId('start-extra-time')).toBeDisabled();
+      fireEvent.change(minutesInput(), { target: { value: '9' } });
+      expect(screen.getByTestId('start-extra-time')).toBeEnabled();
+      fireEvent.click(screen.getByTestId('start-extra-time'));
+      expect(onStartExtraTime).toHaveBeenCalledWith(2, 9);
+    });
+
     it('is not offered before full time, once extra time exists, or without the handler', () => {
       const { rerender } = render(<TimerOverlay {...baseProps} gameStatus="periodEnd" currentPeriod={1} timeElapsedInSeconds={600} onStartExtraTime={jest.fn()} />);
       expect(screen.queryByTestId('extra-time-link')).not.toBeInTheDocument();

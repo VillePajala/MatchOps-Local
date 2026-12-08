@@ -24,10 +24,10 @@ export interface NumericInputProps extends NativeInputProps, Omit<UseNumericDraf
  * own steppers already provide.
  */
 const NumericInput = React.forwardRef<HTMLInputElement, NumericInputProps>(function NumericInput(
-  { value, onValueChange, min, max, allowEmpty, emptyFallback, commit, onFocus, onBlur, ...rest },
+  { value, onValueChange, min, max, allowEmpty, emptyFallback, commit, outOfRange, onFocus, onBlur, ...rest },
   ref,
 ) {
-  const draftProps = useNumericDraft({ value, onValueChange, min, max, allowEmpty, emptyFallback, commit, onFocus, onBlur });
+  const draftProps = useNumericDraft({ value, onValueChange, min, max, allowEmpty, emptyFallback, commit, outOfRange, onFocus, onBlur });
   return (
     <input
       ref={ref}
