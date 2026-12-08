@@ -746,10 +746,12 @@ const TimerOverlay: React.FC<TimerOverlayProps> = ({
               ))}
               <NumericInput
                 allowEmpty
+                outOfRange="empty"
                 min={1}
                 max={60}
                 value={extraMinutesChoice}
-                // Emptied = no length yet (NaN), which keeps Start disabled.
+                // Emptied or out of range ("0") = no length yet (NaN), which keeps
+                // Start disabled until the field shows a length it can start with.
                 onValueChange={(minutes) => setExtraMinutesChoice(minutes ?? Number.NaN)}
                 aria-label={t('timerOverlay.extraTimeMinutes', 'Minutes per period')}
                 className={`${inlineFieldStyle} w-20! text-center`}

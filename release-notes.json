@@ -7,6 +7,12 @@
       "fi": ["Kilpailut: turnauksen ja sarjan kaikki pelit, tulokset ja tilastot yhdellä sivulla."]
     },
     {
+      "date": "2026-12-08",
+      "internal": true,
+      "en": ["Training planning, in testing only: 20 new ready-made drills. Extra time no longer starts with a length other than the one shown."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: 20 uutta valmista harjoitetta. Jatkoaika ei enää ala eri pituisena kuin kentässä näkyy."]
+    },
+    {
       "date": "2026-12-07",
       "internal": true,
       "en": ["Training planning, in testing only: drills get an age range and easier / harder notes, and drill lists start at the practice's ages; nothing changes for you."],

@@ -245,7 +245,7 @@ test('T6 warm-up: an old warm-up block reads as an ordinary harjoite with its te
   await expect(phone.page.getByTestId('card-description').first()).toContainText('Vanha versio');
 });
 
-test('T7 starter drills: 25, filter by age, read-only, copy becomes an own drill (offline too)', async ({ browser }) => {
+test('T7 starter drills: 45, filter by age, read-only, copy becomes an own drill (offline too)', async ({ browser }) => {
   const a = await actor('t7-a', TRAINING);
   await seedOwnData(a, { teamId: 'tm', teamName: 'P2015', players: ROSTER });
   const phone = await open(browser, a, 'phone');
@@ -254,12 +254,12 @@ test('T7 starter drills: 25, filter by age, read-only, copy becomes an own drill
   await phone.page.getByTestId('training-drills-row').click();
   await phone.page.getByTestId('drill-browse-starters').click();
   const cards = phone.page.getByTestId('starter-card');
-  await expect(cards).toHaveCount(25);
+  await expect(cards).toHaveCount(45);
   // #31: the quick age ranges (the starters' ages meet them by overlap).
   await phone.page.getByTestId('starter-age-13-15').click();
   const filtered = await cards.count();
   expect(filtered).toBeGreaterThan(0);
-  expect(filtered).toBeLessThan(25);
+  expect(filtered).toBeLessThan(45);
   await phone.context.setOffline(false);
   await cards.first().getByTestId('starter-card-copy').click();
   await expect.poll(async () =>

@@ -14,6 +14,7 @@
  */
 
 import type {
+  DiagramColor,
   Drill,
   DrillCategory,
   DrillDiagram,
@@ -76,6 +77,13 @@ interface Parts {
   /** Version 2 things (plan section 13 #17). */
   markers?: P[];
   pins?: P[];
+  /** Cones of a given colour ([x, y, colour]), e.g. the gates of "Väriportit". */
+  colorCones?: [number, number, DiagramColor][];
+  /** Full-size goals: [x, y, degrees]. */
+  bigGoals?: [number, number, number][];
+  /** Shirt numbers / letters of team A and B, in the order of `a` / `b` (up to 3 characters). */
+  aLabels?: string[];
+  bLabels?: string[];
   /** [x, y, degrees]: a ladder lies along the pitch at 0. */
   ladders?: [number, number, number][];
   /** [x, y, degrees]: a hurdle lies across the pitch at 0. */
@@ -86,15 +94,24 @@ interface Parts {
   drib?: Arrow[];
   zones?: [number, number, number, number][];
   circles?: [number, number, number, number][];
+  /** Dividing lines: [x, y, x2, y2]. */
+  lines?: [number, number, number, number][];
   texts?: [number, number, string][];
 }
 
 function diagram(area: DrillDiagramArea, parts: Parts): DrillDiagram {
   const players: DrillDiagramPlayer[] = [];
-  const add = (side: DrillDiagramPlayer['side'], gk = false) => (point: P) =>
-    players.push({ id: `p${players.length + 1}`, x: point[0], y: point[1], side, ...(gk ? { gk: true as const } : {}) });
-  (parts.a ?? []).forEach(add('A'));
-  (parts.b ?? []).forEach(add('B'));
+  const add = (side: DrillDiagramPlayer['side'], gk = false, labels: string[] = []) => (point: P, i: number) =>
+    players.push({
+      id: `p${players.length + 1}`,
+      x: point[0],
+      y: point[1],
+      side,
+      ...(labels[i] ? { label: labels[i] } : {}),
+      ...(gk ? { gk: true as const } : {}),
+    });
+  (parts.a ?? []).forEach(add('A', false, parts.aLabels));
+  (parts.b ?? []).forEach(add('B', false, parts.bLabels));
   (parts.n ?? []).forEach(add('N'));
   (parts.gkA ?? []).forEach(add('A', true));
   (parts.gkB ?? []).forEach(add('B', true));
@@ -103,7 +120,9 @@ function diagram(area: DrillDiagramArea, parts: Parts): DrillDiagram {
     rot ? { type, x, y, rot } : { type, x, y };
   const objects: DrillDiagramObject[] = [
     ...(parts.cones ?? []).map(at('cone')),
+    ...(parts.colorCones ?? []).map(([x, y, color]): DrillDiagramObject => ({ type: 'cone', x, y, color })),
     ...(parts.goals ?? []).map(at('goal_small')),
+    ...(parts.bigGoals ?? []).map(turned('goal')),
     ...(parts.balls ?? []).map(at('ball')),
     ...(parts.markers ?? []).map(at('marker')),
     ...(parts.pins ?? []).map(at('pin')),
@@ -132,15 +151,16 @@ function diagram(area: DrillDiagramArea, parts: Parts): DrillDiagram {
     zones: [
       ...(parts.zones ?? []).map(([x, y, w, h]) => ({ kind: 'rect' as const, x, y, w, h })),
       ...(parts.circles ?? []).map(([x, y, w, h]) => ({ kind: 'circle' as const, x, y, w, h })),
+      ...(parts.lines ?? []).map(([x, y, x2, y2]) => ({ kind: 'line' as const, x, y, x2, y2 })),
     ],
     texts: (parts.texts ?? []).map(([x, y, text]) => ({ x, y, text })),
   };
 }
 
 // ---------------------------------------------------------------------------
-// The drills (25). Ages 6-14 (written for 6-8, 9-11 and 12-14 year olds). The last three (warm-up
-// and ball routines with version 2 pictures, plan section 13 #11) wait for the
-// owner's review like the first 22 did.
+// The drills (45). Ages 6-14. The first 25 are reviewed; the last 20 (batch 1 of the bigger
+// catalogue, plan section 13.12 #32: warm-ups and small-sided games / rondos) wait for the
+// owner's review.
 // ---------------------------------------------------------------------------
 
 export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
@@ -980,6 +1000,710 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       coachingPoints: ['Quick, light steps on the balls of the feet', 'Arms working, stand tall', 'In the slalom keep the ball close and use both feet'],
       easier: 'Fewer hurdles and the poles further apart. Without a ball first.',
       harder: 'Timed, as a race. The slalom with the weaker foot only.',
+    },
+  },
+  // -------------------------------------------------------------------------
+  // Batch 1 of the bigger catalogue (plan section 13.12 #32): 8 warm-ups with
+  // a ball and 12 small-sided games / rondos. Our own wording; the owner
+  // reviews the batch before it ships.
+  // -------------------------------------------------------------------------
+  {
+    id: 'starter_pass_follow_cross',
+    category: 'warmup',
+    minutes: 10,
+    players: [8, 16],
+    ages: [8, 14],
+    focus: ['warmup', 'passing'],
+    equipment: [[4, 'kartiota', 'cones'], [2, 'palloa', 'balls']],
+    diagram: diagram('grid', {
+      cones: [[34, 26], [48, 50], [34, 74], [20, 50]],
+      a: [[34, 17], [34, 6], [56, 50], [64, 50], [34, 83], [34, 94], [12, 50], [4, 50]],
+      balls: [[37.5, 21]],
+      pass: [[[33, 22], [15, 46], 0, 1]],
+      run: [[[30, 18], [9, 44], 0.35, 2]],
+    }),
+    fi: {
+      name: 'Syötä ja seuraa: risti',
+      description:
+        'Neljä jonoa ristin muotoon, kartiot noin 12-15 metrin päässä toisistaan. Jonon ensimmäinen syöttää oikealla olevaan jonoon ja juoksee syöttönsä perässä sen jonon perään.\n\nAloita yhdellä pallolla, sitten kaksi palloa vastakkaisista jonoista. Vaihda suuntaa (syöttö vasemmalle) parin minuutin välein.\n\nLisää: vastaanotto takajalalla ja syöttö suoraan eteenpäin seuraavaan jonoon, tai syöttö ensimmäisellä kosketuksella.',
+      coachingPoints: ['Avaa vartalo sinne, minne syötät seuraavaksi', 'Maata pitkin, kaverin etummaiseen jalkaan', 'Seuraa syöttöä heti, ei kävellen'],
+      easier: 'Lyhyempi matka ja yksi pallo. Pallon saa pysäyttää ennen syöttöä.',
+      harder: 'Kaksi tai kolme palloa yhtä aikaa. Syöttö ensimmäisellä kosketuksella.',
+    },
+    en: {
+      name: 'Pass and follow: cross',
+      description:
+        'Four lines in a cross, the cones about 12-15 metres apart. The first player passes to the line on the right and follows the pass to the back of that line.\n\nStart with one ball, then two balls from opposite lines. Change direction (pass to the left) every couple of minutes.\n\nMore: receive with the back foot and pass straight on to the next line, or pass first time.',
+      coachingPoints: ['Open your body to where the next pass goes', 'Along the ground, to the front foot', 'Follow your pass at once, not walking'],
+      easier: 'A shorter distance and one ball. Players may stop the ball before passing.',
+      harder: 'Two or three balls at once. First-time passes.',
+    },
+  },
+  {
+    id: 'starter_ball_thieves',
+    category: 'warmup',
+    minutes: 10,
+    players: [6, 20],
+    ages: [6, 10],
+    focus: ['warmup', 'dribbling'],
+    equipment: [[16, 'tötsää', 'markers'], [12, 'palloa', 'balls'], [3, 'liivisarjaa', 'sets of bibs']],
+    diagram: diagram('grid', {
+      zones: [[4, 6, 14, 20], [50, 6, 14, 20], [27, 74, 14, 20]],
+      circles: [[22, 32, 24, 34]],
+      a: [[9, 12], [13, 20], [23, 34]],
+      b: [[55, 12], [59, 20], [42, 40]],
+      n: [[31, 82], [37, 88], [28, 60]],
+      balls: [[30, 45], [36, 50], [31, 56], [44.5, 43], [30.5, 63]],
+      run: [[[16, 23], [24, 32]]],
+      drib: [[[43, 38], [53, 24], 0.2], [[31, 66], [33, 75]]],
+    }),
+    fi: {
+      name: 'Pallovarkaat',
+      description:
+        'Kolme tai neljä joukkuetta, kullakin oma kotiruutu kentän reunalla. Pallot ovat keskellä ympyrässä.\n\nMerkistä jokaisesta joukkueesta lähtee yksi pelaaja kerrallaan: hae pallo kuljettamalla omaan kotiruutuun, sitten vuoro seuraavalle. Kun keskeltä loppuvat pallot, palloja saa hakea toisten kotiruuduista. Omaa ruutua ei saa puolustaa.\n\nKierros 60-90 sekuntia; eniten palloja kotona voittaa.',
+      coachingPoints: ['Paluu kuljettaen, pallo lähellä jalkaa', 'Katse ylös: mistä ruudusta pallo on helpoin hakea', 'Pallo pysäytetään kotiruudussa pohjalla'],
+      easier: 'Kaksi pelaajaa lähtee kerrallaan. Kotiruudut lähempänä keskustaa.',
+      harder: 'Paluu vain heikommalla jalalla. Yksi vartija saa puolustaa omaa ruutua.',
+    },
+    en: {
+      name: 'Ball thieves',
+      description:
+        'Three or four teams, each with its own home square at the edge of the area. The balls are in a circle in the middle.\n\nOn the signal one player from each team goes at a time: dribble a ball back to your home square, then the next one goes. When the middle is empty, balls may be taken from the other home squares. Nobody may defend their own square.\n\nRounds of 60-90 seconds; most balls at home wins.',
+      coachingPoints: ['Dribble back with the ball close to the foot', 'Eyes up: which square is the easiest to take from', 'Stop the ball with the sole in your home square'],
+      easier: 'Two players go at a time. Home squares closer to the middle.',
+      harder: 'Dribble back with the weaker foot only. One guard may defend the home square.',
+    },
+  },
+  {
+    id: 'starter_tail_tag',
+    category: 'warmup',
+    minutes: 8,
+    players: [6, 20],
+    ages: [6, 11],
+    focus: ['warmup', 'dribbling'],
+    equipment: [[1, 'pallo / pelaaja', 'ball per player'], [1, 'liivi / pelaaja', 'bib per player'], [4, 'kartiota', 'cones']],
+    diagram: diagram('grid', {
+      zones: [[8, 12, 52, 76]],
+      cones: [[8, 12], [60, 12], [8, 88], [60, 88]],
+      a: [[18, 26], [44, 22], [32, 48], [52, 58], [16, 68], [40, 76]],
+      balls: [[20.5, 29], [46.5, 25], [34.5, 51], [54.5, 61], [18.5, 71], [42.5, 79]],
+      drib: [[[20, 31], [29, 45], 0.25], [[52, 63], [44, 73], -0.25]],
+      run: [[[34, 53], [44, 60]]],
+    }),
+    fi: {
+      name: 'Hännänryöstö pallon kanssa',
+      description:
+        'Jokaisella on pallo ja liivi takataskussa tai housujen vyötäröllä "häntänä". Kaikki kuljettavat alueella ja yrittävät napata muiden hännät, mutta pitää samalla oman.\n\nHännän menettänyt ei putoa pois: hän jatkaa kuljetusta ja yrittää saada hännän takaisin. Pallo ei saa jäädä: kuljeta koko ajan.\n\nKierros 60 sekuntia; laske, montako häntää kullakin on.',
+      coachingPoints: ['Pallo lähellä, jotta käsi ja katse ovat vapaina', 'Suojaa häntää kääntämällä vartalo', 'Nopea suunnanmuutos, kun joku tulee lähelle'],
+      easier: 'Isompi alue. Ensin ilman palloa, sitten pallon kanssa.',
+      harder: 'Pienempi alue. Häntä napataan vain, jos oma pallo on hallussa.',
+    },
+    en: {
+      name: 'Tail tag with a ball',
+      description:
+        'Everyone has a ball and a bib tucked into the back of the shorts as a "tail". Everyone dribbles in the area and tries to grab other tails while keeping their own.\n\nA player who loses a tail is not out: keep dribbling and try to win a tail back. Keep the ball moving all the time.\n\nRounds of 60 seconds; count how many tails each player has.',
+      coachingPoints: ['Ball close, so the hands and eyes are free', 'Protect your tail by turning your body', 'Quick change of direction when someone comes close'],
+      easier: 'A bigger area. First without a ball, then with one.',
+      harder: 'A smaller area. A tail counts only if your own ball is under control.',
+    },
+  },
+  {
+    id: 'starter_throw_control_moving',
+    category: 'warmup',
+    minutes: 8,
+    players: [4, 24],
+    ages: [8, 14],
+    focus: ['warmup', 'passing'],
+    equipment: [[1, 'pallo / pari', 'ball per pair'], [6, 'tötsää', 'markers']],
+    diagram: diagram('grid', {
+      markers: [[14, 88], [34, 88], [54, 88], [14, 12], [34, 12], [54, 12]],
+      b: [[14, 36], [34, 30], [54, 40]],
+      a: [[14, 54], [34, 48], [54, 58]],
+      balls: [[36.5, 39]],
+      pass: [[[34, 33], [34, 45], 0, 1]],
+      run: [[[39, 54], [39, 40], 0, 2], [[29, 34], [29, 20]]],
+    }),
+    fi: {
+      name: 'Heitot ja haltuunotot liikkeessä',
+      description:
+        'Parit, pari kerrallaan kaistalla noin 20-25 metriä. Heittäjä liikkuu takaperin ja heittää pallon käsin; kaveri hölkkää vastaan, ottaa pallon haltuun ja syöttää sen maata pitkin takaisin käsiin.\n\nHaltuunotot vuorotellen: sisäsyrjä, reisi, rinta, päälaki pehmeästi. Kaistan päässä vaihdetaan rooleja ja palataan.\n\nLopuksi heittäjä heittää vasemmalle tai oikealle, ja kaveri ottaa pallon haltuun liikkeen suuntaan.',
+      coachingPoints: ['Pehmeä haltuunotto: jousta pallon tullessa', 'Pallo jalkojen eteen, ei alle', 'Syöttö takaisin heti, jotta liike jatkuu'],
+      easier: 'Heitto alakautta lähelle ja kävellen. Haltuunotto ensin vain jalalla.',
+      harder: 'Haltuunotto ja syöttö kahdella kosketuksella. Vain heikompi jalka.',
+    },
+    en: {
+      name: 'Throw and control on the move',
+      description:
+        'Pairs, one pair per lane of about 20-25 metres. The thrower moves backwards and throws the ball by hand; the partner jogs towards them, controls the ball and passes it back along the ground into the hands.\n\nControl in turn with: the inside of the foot, the thigh, the chest, a soft header. Swap roles at the end of the lane and come back.\n\nFinish with the thrower throwing to the left or right, and the partner controlling the ball in that direction.',
+      coachingPoints: ['Soft control: give with the ball as it arrives', 'Ball in front of the feet, not under them', 'Pass back at once so the movement goes on'],
+      easier: 'An underarm throw from close, walking. Control with the foot only at first.',
+      harder: 'Control and pass in two touches. Weaker foot only.',
+    },
+  },
+  {
+    id: 'starter_colour_gates',
+    category: 'warmup',
+    minutes: 8,
+    players: [4, 20],
+    ages: [6, 9],
+    focus: ['warmup', 'dribbling'],
+    equipment: [[1, 'pallo / pelaaja', 'ball per player'], [10, 'kartiota (3 väriä)', 'cones (3 colours)']],
+    diagram: diagram('grid', {
+      zones: [[6, 8, 56, 80]],
+      colorCones: [
+        [14, 22, 'red'], [24, 22, 'red'],
+        [44, 22, 'blue'], [54, 22, 'blue'],
+        [29, 48, 'white'], [39, 48, 'white'],
+        [14, 74, 'blue'], [24, 74, 'blue'],
+        [44, 74, 'red'], [54, 74, 'red'],
+      ],
+      a: [[30, 32], [54, 46], [14, 42], [34, 62], [50, 84]],
+      balls: [[32.5, 35], [56.5, 49], [16.5, 45], [36.5, 65], [52.5, 87]],
+      coaches: [[34, 95]],
+      drib: [[[30, 36], [19, 16], 0.3], [[34, 58], [34, 38]], [[50, 80], [49, 64]]],
+    }),
+    fi: {
+      name: 'Väriportit',
+      description:
+        'Alueella on kartioporteista kolmea väriä. Kaikki kuljettavat omaa palloa vapaasti.\n\nValmentaja huutaa värin, ja jokainen kuljettaa jonkin sen värisen portin läpi ja jatkaa vapaasti. Kuka ehtii ensimmäisenä?\n\nLisää tehtäviä kun sujuu: kaksi väriä peräkkäin, portin läpi pohjalla vetäen, portin jälkeen pysäytys ja käännös.',
+      coachingPoints: ['Katse ylös, jotta näet portin värin', 'Pienet kosketukset, kun portti on lähellä', 'Vauhti ylös portin jälkeen'],
+      easier: 'Kaksi väriä ja isommat portit. Valmentaja näyttää värin myös kädellä.',
+      harder: 'Värit nopeasti peräkkäin. Portin läpi vain heikommalla jalalla.',
+    },
+    en: {
+      name: 'Colour gates',
+      description:
+        'The area has cone gates in three colours. Everyone dribbles their own ball freely.\n\nThe coach calls a colour, and everyone dribbles through a gate of that colour and carries on. Who is first?\n\nAdd tasks when it goes well: two colours in a row, through the gate pulling the ball with the sole, stop and turn after the gate.',
+      coachingPoints: ['Eyes up so you can see the gate colours', 'Small touches when the gate is close', 'Speed up after the gate'],
+      easier: 'Two colours and wider gates. The coach also shows the colour by hand.',
+      harder: 'Colours called quickly one after another. Through a gate with the weaker foot only.',
+    },
+  },
+  {
+    id: 'starter_numbers_passing',
+    category: 'warmup',
+    minutes: 10,
+    players: [5, 18],
+    ages: [9, 14],
+    focus: ['warmup', 'passing'],
+    equipment: [[4, 'kartiota', 'cones'], [2, 'palloa / ryhmä', 'balls per group'], [1, 'liivisarja / ryhmä', 'set of bibs per group']],
+    diagram: diagram('grid', {
+      zones: [[8, 10, 52, 80]],
+      cones: [[8, 10], [60, 10], [8, 90], [60, 90]],
+      a: [[18, 24], [46, 20], [54, 50], [34, 60], [16, 66], [42, 82]],
+      aLabels: ['1', '2', '3', '4', '5', '6'],
+      balls: [[21, 27]],
+      pass: [[[21, 23], [42, 20], 0, 1], [[47, 24], [53, 46], 0, 2], [[51, 53], [37, 59], 0, 3]],
+      run: [[[18, 29], [24, 44], 0.3]],
+    }),
+    fi: {
+      name: 'Numerosyöttely',
+      description:
+        'Ryhmissä 5-6 pelaajaa, jokaisella numero. Kaikki liikkuvat alueella koko ajan, ja pallo kulkee numerojärjestyksessä: 1 syöttää 2:lle, 2 syöttää 3:lle ja niin edelleen, viimeinen taas 1:lle.\n\nSyötön jälkeen liiku uuteen paikkaan. Kun järjestys sujuu, lisää toinen pallo (aloittaa numero 4) ja sitten kaksi kosketusta.\n\nMuunnelma: syötä numerolle, joka on kaksi edellä.',
+      coachingPoints: ['Tiedä etukäteen, missä seuraava on: katse ylös ennen palloa', 'Huuda nimi tai numero syöttäessä', 'Syötön jälkeen liikkeelle, ei jäädä katsomaan'],
+      easier: 'Pienempi ryhmä ja vapaa kosketusmäärä. Pelaajat kävelevät.',
+      harder: 'Kaksi tai kolme palloa. Kaksi kosketusta ja yksi puolustaja häiritsee.',
+    },
+    en: {
+      name: 'Numbers passing',
+      description:
+        'Groups of 5-6, each player with a number. Everyone keeps moving in the area, and the ball goes in number order: 1 passes to 2, 2 passes to 3 and so on, the last one back to 1.\n\nAfter your pass, move to a new place. When the order works, add a second ball (number 4 starts it) and then two touches.\n\nVariation: pass to the number two ahead.',
+      coachingPoints: ['Know where the next player is: eyes up before the ball comes', 'Call the name or number as you pass', 'Move after your pass, do not stand and watch'],
+      easier: 'A smaller group and free touches. Players walk.',
+      harder: 'Two or three balls. Two touches and one defender disturbing.',
+    },
+  },
+  {
+    id: 'starter_ball_tag',
+    category: 'warmup',
+    minutes: 8,
+    players: [6, 20],
+    ages: [7, 12],
+    focus: ['warmup', 'passing', 'dribbling'],
+    equipment: [[3, 'palloa', 'balls'], [3, 'liiviä', 'bibs'], [4, 'kartiota', 'cones']],
+    diagram: diagram('grid', {
+      zones: [[8, 10, 52, 80]],
+      cones: [[8, 10], [60, 10], [8, 90], [60, 90]],
+      b: [[22, 42], [46, 66]],
+      a: [[16, 20], [40, 22], [54, 38], [30, 60], [16, 78], [52, 84]],
+      balls: [[24.5, 45], [48.5, 69]],
+      pass: [[[24, 40], [38, 26]]],
+      drib: [[[46, 70], [50, 80], 0.2]],
+      run: [[[42, 24], [52, 18]], [[56, 41], [58, 54]]],
+    }),
+    fi: {
+      name: 'Pallohippa',
+      description:
+        'Kahdella tai kolmella kiinniottajalla (liivit) on pallo, muut juoksevat ilman palloa. Kiinniottaja kuljettaa ja yrittää osua toiseen syötöllä polven alapuolelle.\n\nOsuman saanut ottaa pallon ja liivin ja on uusi kiinniottaja; edellinen kiinniottaja jatkaa juoksijana. Ei pitkiä kovia potkuja: syöttö maata pitkin.\n\nKierros 60-90 sekuntia, tauko ja uusi kierros.',
+      coachingPoints: ['Kuljeta lähelle ennen syöttöä', 'Syötä sisäsyrjällä, tarkasti maata pitkin', 'Juoksijat: katse ylös ja suunnanmuutokset'],
+      easier: 'Isompi alue ja yksi kiinniottaja enemmän. Osuma riittää mihin tahansa jalkaan.',
+      harder: 'Syöttö vain heikommalla jalalla. Kiinniottajat saavat syöttää toisilleen ennen osumaa.',
+    },
+    en: {
+      name: 'Ball tag',
+      description:
+        'Two or three taggers (bibs) have a ball, the others run without one. A tagger dribbles and tries to hit a runner below the knee with a pass.\n\nThe player who is hit takes the ball and the bib and becomes a tagger; the old tagger becomes a runner. No hard long kicks: pass along the ground.\n\nRounds of 60-90 seconds, a break and a new round.',
+      coachingPoints: ['Dribble close before you pass', 'Pass with the inside of the foot, accurately along the ground', 'Runners: eyes up and change direction'],
+      easier: 'A bigger area and one more tagger. A hit on any part of the leg counts.',
+      harder: 'Pass with the weaker foot only. Taggers may pass to each other before the hit.',
+    },
+  },
+  {
+    id: 'starter_shadow_dribbling',
+    category: 'warmup',
+    minutes: 8,
+    players: [2, 24],
+    ages: [6, 12],
+    focus: ['warmup', 'dribbling'],
+    equipment: [[1, 'pallo / pelaaja', 'ball per player'], [4, 'kartiota', 'cones']],
+    diagram: diagram('grid', {
+      zones: [[8, 10, 52, 80]],
+      cones: [[8, 10], [60, 10], [8, 90], [60, 90]],
+      a: [[22, 26], [48, 30], [36, 64]],
+      b: [[18, 38], [52, 42], [30, 76]],
+      balls: [[24.5, 29], [50.5, 33], [38.5, 67], [20.5, 41], [54.5, 45], [32.5, 79]],
+      drib: [[[24, 24], [38, 18], 0.3], [[50, 28], [44, 14], -0.3], [[38, 62], [50, 54], 0.3], [[20, 36], [25, 30]]],
+    }),
+    fi: {
+      name: 'Varjokuljetus',
+      description:
+        'Parit, kummallakin oma pallo. Edellä menevä kuljettaa ja tekee harhautuksia, käännöksiä ja pysäytyksiä; varjo seuraa parin metrin päässä ja tekee samat liikkeet.\n\nVaihda vetäjää 45 sekunnin välein. Valmentaja voi antaa vetäjille vinkkejä: pohjakäännös, sivuharhautus, nopea kiihdytys.\n\nLopuksi vetäjä näyttää käden merkin, ja varjon pitää huutaa sormien määrä.',
+      coachingPoints: ['Varjo: katse vetäjään, ei omaan palloon', 'Pienet kosketukset, jotta ehdit reagoida', 'Vetäjä: vaihtele vauhtia ja suuntaa'],
+      easier: 'Vetäjä kuljettaa hitaasti ja ilman yllätyksiä. Varjo ensin ilman palloa.',
+      harder: 'Varjo yrittää pysyä metrin päässä. Vetäjä saa yrittää karata.',
+    },
+    en: {
+      name: 'Shadow dribbling',
+      description:
+        'Pairs, each with a ball. The leader dribbles and makes feints, turns and stops; the shadow follows a couple of metres behind and copies every move.\n\nChange the leader every 45 seconds. The coach can give the leaders ideas: sole turn, side feint, quick acceleration.\n\nFinish with the leader showing a hand signal, and the shadow calling out the number of fingers.',
+      coachingPoints: ['Shadow: eyes on the leader, not your own ball', 'Small touches so you can react', 'Leader: change speed and direction'],
+      easier: 'The leader dribbles slowly without surprises. The shadow first without a ball.',
+      harder: 'The shadow tries to stay within a metre. The leader may try to break away.',
+    },
+  },
+  {
+    id: 'starter_1v1_four_gates',
+    category: 'small_sided_game',
+    minutes: 12,
+    players: [2, 20],
+    ages: [6, 11],
+    focus: ['attacking', 'defending', 'dribbling'],
+    equipment: [[8, 'kartiota / pari', 'cones per pair'], [1, 'pallo / pari', 'ball per pair']],
+    diagram: diagram('grid', {
+      zones: [[12, 10, 44, 80]],
+      cones: [[14, 10], [26, 10], [42, 10], [54, 10], [14, 90], [26, 90], [42, 90], [54, 90]],
+      a: [[30, 64]],
+      b: [[38, 42]],
+      balls: [[32.5, 61]],
+      drib: [[[31, 59], [20, 16], 0.3]],
+      run: [[[38, 45], [30, 50]]],
+    }),
+    fi: {
+      name: '1v1 neljään porttiin',
+      description:
+        'Pareittain omalla alueella, noin 10 x 15 metriä. Kummassakin päässä kaksi kartioporttia. Pelaaja hyökkää vastustajan pään portteihin ja puolustaa omiaan; maali syntyy kuljettamalla pallo portin läpi.\n\nKierros 45 sekuntia, sitten tauko yhtä pitkään. Kun maali syntyy, vastustaja aloittaa omasta päästään.\n\nVaihda paria muutaman kierroksen välein.',
+      coachingPoints: ['Hyökkääjä: harhauta toiseen porttiin ja mene toiseen', 'Vauhti ohituksen jälkeen', 'Puolustaja: ohjaa yhteen porttiin, älä hyppää'],
+      easier: 'Isommat portit ja vain yksi puolustettava portti. Lyhyemmät kierrokset.',
+      harder: 'Portit kapeammiksi. Maali vain, jos pallo pysähtyy portin jälkeen pohjalla.',
+    },
+    en: {
+      name: '1v1 to four gates',
+      description:
+        'In pairs, each pair in its own area of about 10 x 15 metres. Two cone gates at each end. A player attacks the gates at the opponent\'s end and defends their own; a goal is scored by dribbling through a gate.\n\nRounds of 45 seconds with an equal rest. After a goal the opponent starts from their own end.\n\nChange partners every few rounds.',
+      coachingPoints: ['Attacker: fake towards one gate and go to the other', 'Speed after beating the defender', 'Defender: show the attacker to one gate, do not dive in'],
+      easier: 'Wider gates and only one gate to defend. Shorter rounds.',
+      harder: 'Narrower gates. A goal counts only if the ball is stopped with the sole after the gate.',
+    },
+  },
+  {
+    id: 'starter_2v1_counter_gates',
+    category: 'small_sided_game',
+    minutes: 12,
+    players: [6, 15],
+    ages: [8, 14],
+    focus: ['attacking', 'defending', 'transitions'],
+    equipment: [[2, 'pikkumaalia', 'small goals'], [8, 'kartiota', 'cones'], [10, 'palloa', 'balls']],
+    diagram: diagram('grid', {
+      zones: [[8, 10, 52, 74]],
+      goals: [[22, 10], [46, 10]],
+      cones: [[12, 84], [22, 84], [46, 84], [56, 84]],
+      a: [[24, 64], [44, 62], [30, 94], [38, 94]],
+      b: [[34, 32], [62, 5]],
+      balls: [[26.5, 67], [33, 97]],
+      drib: [[[24, 60], [30, 44], 0, 1]],
+      pass: [[[31, 42], [43, 40], 0, 2], [[44, 37], [45, 14], 0, 3]],
+      run: [[[44, 58], [46, 44]], [[34, 35], [32, 41]]],
+    }),
+    fi: {
+      name: '2v1 ja vastahyökkäys',
+      description:
+        'Kaksi hyökkääjää lähtee pallon kanssa päädystä ja hyökkää kahteen pikkumaaliin; yksi puolustaja tulee vastaan. Jos puolustaja voittaa pallon, hän hyökkää heti vastaan ja tekee maalin kuljettamalla jommankumman päädyn kartioportin läpi.\n\nKun hyökkäys päättyy, seuraava kaksikko lähtee. Puolustaja vaihtuu kolmen hyökkäyksen jälkeen.\n\nLaske hyökkääjien maalit ja puolustajien vastahyökkäysmaalit.',
+      coachingPoints: ['Kuljeta puolustajaa kohti, jotta hän joutuu valitsemaan', 'Kaveri leveänä ja vähän edellä', 'Pallon menetyksen jälkeen kumpikin heti takaisin'],
+      easier: 'Puolustaja lähtee vasta ensimmäisestä syötöstä. Isommat maalit.',
+      harder: 'Hyökkäykseen 8 sekuntia. Toinen puolustaja tulee perään (2v1+1).',
+    },
+    en: {
+      name: '2v1 with a counter',
+      description:
+        'Two attackers start from the end line with the ball and attack two small goals; one defender comes to meet them. If the defender wins the ball, they counter at once and score by dribbling through either cone gate at the attackers\' end.\n\nWhen the attack ends, the next pair goes. Change the defender after three attacks.\n\nCount the attackers\' goals and the defenders\' counter goals.',
+      coachingPoints: ['Dribble at the defender so they have to choose', 'Partner wide and slightly ahead', 'After losing the ball both win it back at once'],
+      easier: 'The defender starts only on the first pass. Bigger goals.',
+      harder: 'Eight seconds for the attack. A second defender chases (2v1+1).',
+    },
+  },
+  {
+    id: 'starter_2v2_side_players',
+    category: 'small_sided_game',
+    minutes: 12,
+    players: [8, 12],
+    ages: [9, 14],
+    focus: ['passing', 'attacking', 'small_sided'],
+    equipment: [[4, 'kartiota', 'cones'], [4, 'liiviä (2 väriä)', 'bibs (2 colours)'], [6, 'palloa', 'balls']],
+    diagram: diagram('grid', {
+      zones: [[14, 24, 40, 52]],
+      cones: [[14, 24], [54, 24], [14, 76], [54, 76]],
+      n: [[34, 20], [34, 80], [10, 50], [58, 50]],
+      a: [[26, 60], [42, 38]],
+      b: [[34, 56], [44, 60]],
+      balls: [[28.5, 63]],
+      pass: [[[25, 58], [13, 52], 0, 1], [[13, 47], [39, 38], 0, 2], [[42, 35], [35, 23], 0, 3]],
+      run: [[[34, 53], [37, 46]]],
+    }),
+    fi: {
+      name: '2v2 + reunapelaajat',
+      description:
+        'Ruudussa (noin 15 x 15 metriä) pelataan 2v2. Jokaisella reunalla on yksi reunapelaaja, joka pelaa aina pallollisen joukkueen kanssa enintään kahdella kosketuksella.\n\nPiste tulee, kun joukkue saa pallon kulkemaan päätyreunapelaajalta toiselle (sisäpelaajan kautta). Reunapelaajat eivät syötä suoraan toisilleen.\n\nKierros 90 sekuntia, sitten sisä- ja reunapelaajat vaihtavat.',
+      coachingPoints: ['Tee syöttökulma: älä seiso puolustajan takana', 'Käytä reunapelaajaa ja liiku heti uuteen paikkaan', 'Puolustajat: toinen painaa, toinen peittää'],
+      easier: 'Reunapelaajat saavat syöttää toisilleen. Ruutu isommaksi.',
+      harder: 'Reunapelaajilla yksi kosketus. Piste vain, jos pallo tulee sisäpelaajalta suoraan.',
+    },
+    en: {
+      name: '2v2 with side players',
+      description:
+        'A 2v2 game in a box of about 15 x 15 metres. Each side has one side player who always plays with the team in possession, two touches at most.\n\nA point is scored when the team gets the ball from one end player to the other (through an inside player). Side players may not pass straight to each other.\n\nRounds of 90 seconds, then the inside and side players swap.',
+      coachingPoints: ['Make a passing angle: do not stand behind a defender', 'Use a side player, then move to a new place at once', 'Defenders: one presses, one covers'],
+      easier: 'Side players may pass to each other. A bigger box.',
+      harder: 'Side players have one touch. A point only if the inside player passes first time.',
+    },
+  },
+  {
+    id: 'starter_3v2_waves',
+    category: 'small_sided_game',
+    minutes: 15,
+    players: [8, 16],
+    ages: [10, 14],
+    focus: ['attacking', 'defending', 'transitions', 'shooting'],
+    equipment: [[1, 'maali', 'goal'], [2, 'pikkumaalia', 'small goals'], [10, 'palloa', 'balls'], [6, 'liiviä', 'bibs']],
+    diagram: diagram('half', {
+      gkB: [[34, 5]],
+      b: [[26, 30], [42, 32]],
+      a: [[14, 66], [34, 70], [54, 66]],
+      goals: [[18, 96], [50, 96]],
+      balls: [[36.5, 73]],
+      drib: [[[34, 66], [34, 50], 0, 1]],
+      pass: [[[33, 47], [18, 40], 0, 2]],
+      run: [[[54, 62], [46, 28], 0.2], [[26, 33], [22, 40]]],
+    }),
+    fi: {
+      name: '3v2 aallot',
+      description:
+        'Kolme hyökkääjää lähtee keskiviivalta pallon kanssa ja hyökkää kahta puolustajaa ja maalivahtia vastaan. Kun puolustajat tai maalivahti voittavat pallon, he hyökkäävät heti vastaan kahteen pikkumaaliin keskiviivalla; hyökkääjistä yksi palaa puolustamaan (2v1).\n\nSeuraava kolmikko lähtee, kun edellinen hyökkäys on päättynyt. Puolustajat vaihtuvat muutaman aallon jälkeen.\n\nLaske maalit kummallekin.',
+      coachingPoints: ['Ylivoimassa kuljeta ensin, jotta puolustaja sitoutuu', 'Leveys: laidat leveinä, keskellä kuljettaja', 'Puolustajat: hidasta, odota apua ja suojaa keskusta'],
+      easier: 'Puolustajat lähtevät vasta ensimmäisestä syötöstä. Ei vastahyökkäystä.',
+      harder: 'Hyökkäykseen 10 sekuntia. Kaksi hyökkääjää palaa puolustamaan.',
+    },
+    en: {
+      name: '3v2 waves',
+      description:
+        'Three attackers start from the halfway line with the ball and attack two defenders and a goalkeeper. When the defenders or the goalkeeper win the ball, they counter at once to two small goals on the halfway line; one attacker comes back to defend (2v1).\n\nThe next three go when the previous attack is over. Change the defenders after a few waves.\n\nCount the goals for both.',
+      coachingPoints: ['With the extra player, dribble first so a defender commits', 'Width: wide players wide, the dribbler in the middle', 'Defenders: delay, wait for help and protect the middle'],
+      easier: 'The defenders start only on the first pass. No counter.',
+      harder: 'Ten seconds for the attack. Two attackers come back to defend.',
+    },
+  },
+  {
+    id: 'starter_4v4_wingers',
+    category: 'small_sided_game',
+    minutes: 18,
+    players: [10, 12],
+    ages: [10, 14],
+    focus: ['attacking', 'small_sided', 'shooting'],
+    equipment: [[2, 'maalia', 'goals'], [8, 'kartiota', 'cones'], [6, 'liiviä (2 väriä)', 'bibs (2 colours)'], [8, 'palloa', 'balls']],
+    diagram: diagram('grid', {
+      zones: [[4, 6, 60, 88]],
+      lines: [[14, 6, 14, 94], [54, 6, 54, 94]],
+      goals: [[34, 6], [34, 94]],
+      gkA: [[34, 89]],
+      gkB: [[34, 11]],
+      n: [[9, 44], [59, 62]],
+      a: [[22, 72], [44, 68], [30, 52], [46, 38]],
+      b: [[24, 34], [40, 26], [36, 44], [28, 64]],
+      balls: [[46.5, 71]],
+      pass: [[[43, 66], [12, 47], 0, 1], [[11, 26], [31, 16], 0.3, 3]],
+      drib: [[[9, 40], [9, 29], 0, 2]],
+      run: [[[46, 35], [38, 18], 0.2]],
+    }),
+    fi: {
+      name: '4v4 + laitapelaajat',
+      description:
+        'Peli 4v4 maalivahdein. Kummallakin laidalla on kapea kaista, jossa on laitapelaaja; laitapelaajat pelaavat aina pallollisen joukkueen kanssa, eikä kaistalla saa taklata.\n\nLaitapelaaja saa kuljettaa kaistallaan ja keskittää tai syöttää takaisin keskelle; maali keskityksestä on kaksi pistettä.\n\nPelit 4 minuuttia, laitapelaajat vaihtuvat jokaisen pelin jälkeen.',
+      coachingPoints: ['Käännä peli laidalle, kun keskellä on ahdasta', 'Hyökkää keskitykseen: yksi lähelle, yksi kauas', 'Laitapelaaja: katse ylös ennen keskitystä'],
+      easier: 'Leveämmät kaistat ja laitapelaajalle vapaa kosketusmäärä.',
+      harder: 'Laitapelaajalla kolme kosketusta. Maali vain keskityksen jälkeisestä tilanteesta.',
+    },
+    en: {
+      name: '4v4 with wingers',
+      description:
+        'A 4v4 game with goalkeepers. Each side has a narrow channel with a winger; the wingers always play with the team in possession, and there is no tackling in the channel.\n\nA winger may dribble along the channel and cross, or pass back into the middle; a goal from a cross is worth two points.\n\nGames of 4 minutes, the wingers change after every game.',
+      coachingPoints: ['Switch the play wide when the middle is crowded', 'Attack the cross: one near, one far', 'Winger: look up before the cross'],
+      easier: 'Wider channels and free touches for the wingers.',
+      harder: 'Wingers have three touches. A goal counts only from the play after a cross.',
+    },
+  },
+  {
+    id: 'starter_rondo_3v1_triangle',
+    category: 'rondo',
+    minutes: 10,
+    players: [4, 12],
+    ages: [8, 12],
+    focus: ['passing'],
+    equipment: [[3, 'kartiota / kolmio', 'cones per triangle'], [1, 'liivi / kolmio', 'bib per triangle'], [2, 'palloa / kolmio', 'balls per triangle']],
+    diagram: diagram('grid', {
+      cones: [[34, 22], [14, 72], [54, 72]],
+      lines: [[34, 22, 14, 72], [14, 72, 54, 72], [54, 72, 34, 22]],
+      a: [[19, 44], [49, 44], [34, 80]],
+      b: [[34, 56]],
+      balls: [[21.5, 47]],
+      pass: [[[22, 48], [32, 76], 0, 1]],
+      run: [[[51, 40], [44, 29], 0, 2], [[34, 59], [31, 66]]],
+    }),
+    fi: {
+      name: 'Rondo 3v1 kolmiossa',
+      description:
+        'Kolme kartiota kolmioksi, sivut noin 8-10 metriä. Kolme pelaajaa pitää palloa, yksi keskellä yrittää voittaa sen. Ulkopelaajat liikkuvat kolmion sivuja pitkin niin, että pallolliselle on aina kaksi syöttösuuntaa.\n\nKun keskimmäinen koskee palloon, virheen tehnyt vaihtaa hänen kanssaan. Laske syöttöjä: kuka saa sarjan 10?\n\nHyvä ensimmäinen rondo nuoremmille ennen 4v1:tä.',
+      coachingPoints: ['Liiku niin, että keskimmäinen ei ole sinun ja pallon välissä', 'Syötä kaverin kauempaan jalkaan', 'Ensimmäinen kosketus kohti seuraavaa syöttöä'],
+      easier: 'Isompi kolmio ja vapaa kosketusmäärä. Keskimmäinen kävelee.',
+      harder: 'Pienempi kolmio ja kaksi kosketusta. Syöttö vain maata pitkin.',
+    },
+    en: {
+      name: 'Rondo 3v1 in a triangle',
+      description:
+        'Three cones in a triangle with sides of about 8-10 metres. Three players keep the ball, one in the middle tries to win it. The outside players move along the sides so the player on the ball always has two passing options.\n\nWhen the middle player touches the ball, whoever made the mistake swaps with them. Count the passes: who gets a run of 10?\n\nA good first rondo for younger players before 4v1.',
+      coachingPoints: ['Move so the middle player is not between you and the ball', 'Pass to your team-mate\'s far foot', 'First touch towards the next pass'],
+      easier: 'A bigger triangle and free touches. The middle player walks.',
+      harder: 'A smaller triangle and two touches. Passes along the ground only.',
+    },
+  },
+  {
+    id: 'starter_rondo_4v2_two_boxes',
+    category: 'rondo',
+    minutes: 12,
+    players: [10, 12],
+    ages: [11, 14],
+    focus: ['passing', 'transitions', 'defending'],
+    equipment: [[6, 'kartiota', 'cones'], [10, 'liiviä (2 väriä)', 'bibs (2 colours)'], [6, 'palloa', 'balls']],
+    diagram: diagram('grid', {
+      zones: [[4, 30, 26, 38], [38, 30, 26, 38]],
+      cones: [[4, 30], [30, 30], [4, 68], [30, 68], [38, 30], [64, 30], [38, 68], [64, 68]],
+      a: [[4, 49], [17, 30], [30, 49], [17, 68]],
+      b: [[13, 44], [21, 55], [38, 49], [51, 30], [64, 49], [51, 68]],
+      balls: [[6.5, 52]],
+      pass: [[[7, 47], [15, 33], 0, 1], [[24, 57], [48, 66], 0.15, 2]],
+      run: [[[31, 46], [44, 42], -0.2, 3], [[20, 30], [46, 37], -0.2, 3]],
+    }),
+    fi: {
+      name: 'Rondo 4v2 kahdessa ruudussa',
+      description:
+        'Kaksi ruutua vierekkäin, noin 10 x 10 metriä ja pieni väli. Sininen joukkue (4) pitää palloa ruudussa 1, ja punaisista kaksi puolustaa siellä; punaisten muut neljä odottavat ruudussa 2.\n\nKun punaiset voittavat pallon, he syöttävät sen ruutuun 2 omilleen. Siniset lähettävät heti kaksi pelaajaa ruutuun 2 puolustamaan, ja peli jatkuu siellä 4v2:na.\n\nPiste joka kahdeksasta syötöstä peräkkäin.',
+      coachingPoints: ['Pallo liikkeessä, enintään kaksi kosketusta', 'Voitettu pallo heti toiseen ruutuun', 'Menetys: kaksi lähintä painaa toiseen ruutuun heti'],
+      easier: 'Isommat ruudut tai 5v2. Kolme kosketusta.',
+      harder: 'Pienemmät ruudut ja kaksi kosketusta. Siirtosyöttö maata pitkin 4 sekunnissa.',
+    },
+    en: {
+      name: 'Rondo 4v2 in two boxes',
+      description:
+        'Two boxes side by side, about 10 x 10 metres with a small gap. The blue team (4) keeps the ball in box 1, and two reds defend there; the other four reds wait in box 2.\n\nWhen the reds win the ball, they pass it into box 2 to their team-mates. The blues send two players into box 2 at once to defend, and the game goes on there as 4v2.\n\nA point for every eight passes in a row.',
+      coachingPoints: ['Keep the ball moving, two touches at most', 'Ball won: straight into the other box', 'Ball lost: the two nearest go to press in the other box at once'],
+      easier: 'Bigger boxes or 5v2. Three touches.',
+      harder: 'Smaller boxes and two touches. The switch pass along the ground within 4 seconds.',
+    },
+  },
+  {
+    id: 'starter_possession_targets',
+    category: 'small_sided_game',
+    minutes: 15,
+    players: [10, 12],
+    ages: [10, 14],
+    focus: ['passing', 'attacking', 'small_sided'],
+    equipment: [[4, 'kartiota', 'cones'], [10, 'liiviä (3 väriä)', 'bibs (3 colours)'], [6, 'palloa', 'balls']],
+    diagram: diagram('grid', {
+      zones: [[8, 12, 52, 76]],
+      cones: [[8, 12], [60, 12], [8, 88], [60, 88]],
+      n: [[34, 8], [34, 92]],
+      a: [[20, 30], [48, 36], [26, 60], [46, 72]],
+      b: [[30, 40], [42, 52], [18, 74], [54, 58]],
+      balls: [[36.5, 11]],
+      pass: [[[33, 11], [21, 26], 0, 1], [[22, 33], [44, 69], 0.2, 2], [[46, 75], [36, 89], 0, 3]],
+      run: [[[30, 42], [24, 36]]],
+    }),
+    fi: {
+      name: 'Pallonhallinta kohdepelaajiin 4v4+2',
+      description:
+        'Kaksi joukkuetta 4v4, ja alueen kummassakin päädyssä on kohdepelaaja, joka pelaa aina pallollisen joukkueen kanssa.\n\nPiste tulee, kun joukkue saa pallon kulkemaan päädyn kohdepelaajalta toiselle omien kauttaan. Sen jälkeen sama joukkue jatkaa toiseen suuntaan. Kohdepelaajilla kaksi kosketusta, eikä heitä saa taklata.\n\nPelit 3-4 minuuttia, kohdepelaajat vaihtuvat.',
+      coachingPoints: ['Leveys ja syvyys: joku aina syöttölinjaan kohdepelaajasta', 'Katse ylös: näetkö kohdepelaajan ennen kuin saat pallon', 'Menetyksen jälkeen lähin painaa heti'],
+      easier: 'Yksi yhteinen pelaaja lisää keskelle (5v4).',
+      harder: 'Korkeintaan kaksi kosketusta. Kohdepelaajalla yksi kosketus.',
+    },
+    en: {
+      name: 'Possession to targets 4v4+2',
+      description:
+        'Two teams play 4v4, and at each end of the area there is a target player who always plays with the team in possession.\n\nA point is scored when the team gets the ball from one target player to the other through its own players. The same team then goes the other way. Target players have two touches and may not be tackled.\n\nGames of 3-4 minutes, then change the target players.',
+      coachingPoints: ['Width and depth: someone always in a passing line from the target', 'Eyes up: can you see the target before the ball comes', 'After losing the ball the nearest player presses at once'],
+      easier: 'One more joker in the middle (5v4).',
+      harder: 'Two touches at most. One touch for the target players.',
+    },
+  },
+  {
+    id: 'starter_three_team_possession',
+    category: 'rondo',
+    minutes: 15,
+    players: [12, 15],
+    ages: [11, 14],
+    focus: ['passing', 'defending', 'transitions'],
+    equipment: [[4, 'kartiota', 'cones'], [12, 'liiviä (3 väriä)', 'bibs (3 colours)'], [6, 'palloa', 'balls']],
+    diagram: diagram('grid', {
+      zones: [[6, 10, 56, 80]],
+      cones: [[6, 10], [62, 10], [6, 90], [62, 90]],
+      a: [[12, 28], [46, 12], [60, 62], [22, 88]],
+      n: [[26, 18], [62, 32], [46, 86], [8, 66]],
+      b: [[28, 40], [42, 36], [34, 58], [22, 62]],
+      balls: [[48.5, 15]],
+      pass: [[[43, 14], [29, 18], 0, 1], [[25, 22], [10, 62], 0.2, 2]],
+      run: [[[22, 59], [14, 60]]],
+    }),
+    fi: {
+      name: 'Kolmen joukkueen pallonhallinta 4+4v4',
+      description:
+        'Kolme neljän hengen joukkuetta. Kaksi joukkuetta pitää palloa yhdessä (8), ja kolmas puolustaa (4).\n\nKun puolustajat voittavat pallon, pallon menettänyt joukkue puolustaa seuraavaksi, ja pallon voittaneet pitävät palloa yhdessä toisen joukkueen kanssa. Vaihto tapahtuu heti, ilman taukoa.\n\nLaske, kuinka monta kertaa kukin joukkue joutuu puolustamaan; vähiten voittaa.',
+      coachingPoints: ['Pidä alue leveänä: pelaajat reunoille', 'Kaksi kosketusta, pallo liikkeessä', 'Menetys: siirry puolustamaan heti, ei harmittelua'],
+      easier: 'Isompi alue ja vapaa kosketusmäärä.',
+      harder: 'Pienempi alue ja kaksi kosketusta. Piste vain 10 syötön sarjasta.',
+    },
+    en: {
+      name: 'Three-team possession 4+4v4',
+      description:
+        'Three teams of four. Two teams keep the ball together (8), and the third defends (4).\n\nWhen the defenders win the ball, the team that lost it defends next, and the winners keep the ball together with the other team. The change happens at once, with no break.\n\nCount how many times each team has to defend; the fewest wins.',
+      coachingPoints: ['Keep the area wide: players to the edges', 'Two touches, ball moving', 'Ball lost: switch to defending at once, no sulking'],
+      easier: 'A bigger area and free touches.',
+      harder: 'A smaller area and two touches. A point only for a run of 10 passes.',
+    },
+  },
+  {
+    id: 'starter_4v4_counter_goals',
+    category: 'small_sided_game',
+    minutes: 15,
+    players: [9, 12],
+    ages: [11, 14],
+    focus: ['transitions', 'attacking', 'defending'],
+    equipment: [[1, 'maali', 'goal'], [2, 'pikkumaalia', 'small goals'], [4, 'kartiota', 'cones'], [8, 'liiviä', 'bibs'], [10, 'palloa', 'balls']],
+    diagram: diagram('grid', {
+      zones: [[6, 8, 56, 84]],
+      bigGoals: [[34, 5, 0]],
+      gkB: [[34, 11]],
+      goals: [[16, 95], [52, 95]],
+      a: [[18, 38], [34, 30], [50, 42], [30, 56]],
+      b: [[24, 24], [42, 22], [36, 44], [46, 60]],
+      balls: [[32.5, 59]],
+      pass: [[[30, 53], [20, 41], 0, 1]],
+      drib: [[[46, 64], [51, 89], 0, 2]],
+    }),
+    fi: {
+      name: '4v4 + vastahyökkäysmaalit',
+      description:
+        'Siniset hyökkäävät isoon maaliin, jossa on maalivahti. Punaiset puolustavat, ja kun he voittavat pallon, he hyökkäävät heti kahteen pikkumaaliin alueen toisessa päässä.\n\nPunaisten vastahyökkäysmaali kelpaa vain 8 sekunnin sisällä pallon voittamisesta. Sinisten menetyksen jälkeen tavoite on voittaa pallo takaisin ennen kuin maali syntyy.\n\nRoolit vaihtuvat 4 minuutin välein.',
+      coachingPoints: ['Pallon voittaneet: ensimmäinen syöttö eteenpäin, jos mahdollista', 'Pallon menettäneet: lähin painaa, muut suojaavat maaleja', 'Hyökkäyksessä ajattele jo menetystä: joku turvaamaan'],
+      easier: 'Vastahyökkäykseen 12 sekuntia. Punaisilla yksi pelaaja enemmän.',
+      harder: 'Vastahyökkäykseen 6 sekuntia. Sininen maali vain 6 syötön jälkeen.',
+    },
+    en: {
+      name: '4v4 with counter goals',
+      description:
+        'The blues attack a big goal with a goalkeeper. The reds defend, and when they win the ball they counter at once to two small goals at the other end of the area.\n\nA red counter goal counts only within 8 seconds of winning the ball. After losing the ball, the blues try to win it back before a goal is scored.\n\nChange roles every 4 minutes.',
+      coachingPoints: ['Ball won: first pass forward if you can', 'Ball lost: the nearest presses, the others protect the goals', 'While attacking think about losing the ball: someone covers'],
+      easier: 'Twelve seconds for the counter. The reds get one extra player.',
+      harder: 'Six seconds for the counter. A blue goal only after 6 passes.',
+    },
+  },
+  {
+    id: 'starter_3v3_joker',
+    category: 'small_sided_game',
+    minutes: 15,
+    players: [7, 9],
+    ages: [8, 12],
+    focus: ['small_sided', 'passing', 'attacking'],
+    equipment: [[2, 'pikkumaalia', 'small goals'], [4, 'kartiota', 'cones'], [7, 'liiviä (3 väriä)', 'bibs (3 colours)'], [6, 'palloa', 'balls']],
+    diagram: diagram('grid', {
+      zones: [[8, 10, 52, 80]],
+      goals: [[34, 10], [34, 90]],
+      a: [[20, 66], [46, 70], [32, 50]],
+      b: [[24, 30], [44, 30], [38, 40]],
+      n: [[52, 48]],
+      balls: [[34.5, 53]],
+      pass: [[[35, 50], [49, 48], 0, 1], [[52, 45], [46, 32], 0, 2]],
+      run: [[[20, 62], [22, 38], 0.2, 3], [[38, 42], [44, 46]]],
+    }),
+    fi: {
+      name: '3v3 + jokeri pikkumaaleihin',
+      description:
+        'Peli 3v3 pikkumaaleihin, ja mukana on jokeri (oma liivi), joka pelaa aina pallollisen joukkueen kanssa. Hyökkäävällä joukkueella on näin aina ylivoima 4v3.\n\nJokeri ei tee itse maaleja, vaan syöttää maalintekijälle. Jokeri vaihtuu jokaisen pelin jälkeen.\n\nPelit 3 minuuttia, tauko välissä.',
+      coachingPoints: ['Ylivoima: etsi vapaa pelaaja', 'Käytä jokeria ja liiku heti syötön jälkeen', 'Puolustajat: ohjaa peli yhdelle puolelle'],
+      easier: 'Kaksi jokeria (5v3). Isompi kenttä.',
+      harder: 'Jokerilla yksi kosketus. Maali kelpaa vain jokerin syötöstä.',
+    },
+    en: {
+      name: '3v3 with a joker to small goals',
+      description:
+        'A 3v3 game to small goals with a joker (own bib) who always plays with the team in possession. So the attacking team is always 4v3.\n\nThe joker may not score; they can only set up a goal. Change the joker after every game.\n\nGames of 3 minutes with a break in between.',
+      coachingPoints: ['With the extra player: find the free one', 'Use the joker and move straight after your pass', 'Defenders: push the play to one side'],
+      easier: 'Two jokers (5v3). A bigger pitch.',
+      harder: 'The joker has one touch. A goal counts only from the joker\'s pass.',
+    },
+  },
+  {
+    id: 'starter_numbers_game',
+    category: 'small_sided_game',
+    minutes: 12,
+    players: [8, 16],
+    ages: [6, 12],
+    focus: ['attacking', 'defending', 'small_sided'],
+    equipment: [[2, 'pikkumaalia', 'small goals'], [4, 'kartiota', 'cones'], [8, 'liiviä', 'bibs'], [10, 'palloa', 'balls']],
+    diagram: diagram('grid', {
+      zones: [[12, 12, 44, 76]],
+      goals: [[34, 12], [34, 88]],
+      a: [[5, 24], [5, 36], [5, 64], [5, 76], [26, 50]],
+      aLabels: ['1', '2', '4', '5', '3'],
+      b: [[63, 24], [63, 36], [63, 64], [63, 76], [44, 50]],
+      bLabels: ['1', '2', '4', '5', '3'],
+      coaches: [[8, 94]],
+      balls: [[34, 66]],
+      pass: [[[11, 92], [32, 68]]],
+      run: [[[5, 50], [21, 50], 0, 1], [[63, 50], [49, 50], 0, 1]],
+    }),
+    fi: {
+      name: 'Numeropeli',
+      description:
+        'Kaksi joukkuetta kentän vastakkaisilla sivuilla, jokaisella pelaajalla numero. Valmentaja syöttää pallon kentälle ja huutaa numeron: kummankin joukkueen sen numeron pelaaja juoksee sisään, ja peli on 1v1 pikkumaaleihin.\n\nPeli päättyy maaliin tai kun pallo menee ulos, ja pelaajat palaavat paikoilleen. Huuda myös kaksi tai kolme numeroa, jolloin peli on 2v2 tai 3v3.\n\nLaske joukkueiden maalit.',
+      coachingPoints: ['Nopea lähtö: ensimmäinen pallolle', 'Hyökkää heti kohti maalia', 'Kun pelaajia on useampi: puhu ja levitä'],
+      easier: 'Pallo syötetään selvästi toiselle. Isommat maalit.',
+      harder: 'Valmentaja huutaa numeron vasta pallon lähdettyä. Maaliin 6 sekunnissa.',
+    },
+    en: {
+      name: 'Numbers game',
+      description:
+        'Two teams on opposite sides of the pitch, every player with a number. The coach plays a ball in and calls a number: that number from each team runs in, and it is 1v1 to small goals.\n\nIt ends with a goal or when the ball goes out, and the players go back to their places. Also call two or three numbers for 2v2 or 3v3.\n\nCount the goals for each team.',
+      coachingPoints: ['Quick start: first to the ball', 'Attack the goal straight away', 'With more players: talk and spread out'],
+      easier: 'The ball is played clearly to one player. Bigger goals.',
+      harder: 'The coach calls the number only after the ball is played. Score within 6 seconds.',
     },
   },
 ];
