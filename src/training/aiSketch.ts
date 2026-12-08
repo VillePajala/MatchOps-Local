@@ -63,10 +63,13 @@ export const DRILL_SKETCH_MODEL = 'gpt-5-mini';
 export const SKETCH_MAX_COMPLETION_TOKENS = MAX_SKETCH_COMPLETION_TOKENS;
 /** Looking at a picture and writing a diagram takes longer than a report. */
 export const SKETCH_TIMEOUT_MS = 90_000;
-/** The sketch image's longest side, in pixels: what a "low" detail image is read at anyway (a few hundred KB PNG). */
-export const SKETCH_IMAGE_MAX_PX = 512;
-/** Image input tokens, rounded up generously for the pre-flight estimate. */
-const SKETCH_IMAGE_TOKENS = 1500;
+/**
+ * Image input tokens for the pre-flight estimate: a "low" detail image is a
+ * small fixed count (under a hundred at the GPT-4o tiers, a few hundred at
+ * most); rounded up. The picture itself is a plain-background sketch of a few
+ * tens of KB (sketchImage.ts).
+ */
+const SKETCH_IMAGE_TOKENS = 300;
 /** The idea text's cap: a few spoken sentences, not an essay. */
 export const SKETCH_IDEA_MAX = 2000;
 /** The areas a sketch can be drawn on (quarter is kept for stored data only). */
@@ -378,10 +381,10 @@ function composeInstructions(language: string): string {
   ].join('\n');
 }
 
-/** The user message: the data as text, and the sketch as a low-detail image. */
+/** The user message: the data as text, and the sketch (a PNG or JPEG data URL) as a low-detail image. */
 export function buildSketchUserContent(input: SketchInput, imageDataUrl: string | null): ChatContentPart[] {
   const parts: ChatContentPart[] = [{ type: 'text', text: JSON.stringify(sketchPayload(input)) }];
-  if (imageDataUrl && imageDataUrl.startsWith('data:image/png;base64,')) {
+  if (imageDataUrl && /^data:image\/(png|jpeg);base64,/.test(imageDataUrl)) {
     parts.push({ type: 'image_url', image_url: { url: imageDataUrl, detail: 'low' } });
   }
   return parts;
@@ -624,7 +627,7 @@ export async function draftDrillFromSketch({
   signal,
 }: {
   input: SketchInput;
-  /** The sketch as a PNG data URL, or null when it could not be drawn (the strokes still go). */
+  /** The sketch as a PNG / JPEG data URL, or null when it could not be drawn (the strokes still go). */
   imageDataUrl: string | null;
   signal?: AbortSignal;
 }): Promise<SketchResult> {

@@ -257,7 +257,8 @@ describe('the request', () => {
       hints: { players: 8, minutes: 12, age: null },
       strokes: [{ color: 'white', points: [[10, 20], [30, 40.1]] }],
     });
-    // Anything that is not a PNG data URL is not sent as an image.
+    // A JPEG data URL goes too (the smaller encoding is picked); anything else is not sent as an image.
+    expect(buildSketchUserContent(input(), 'data:image/jpeg;base64,/9j/4AAQ')).toHaveLength(2);
     expect(buildSketchUserContent(input(), 'https://example.com/x.png')).toHaveLength(1);
     expect(buildSketchUserContent(input(), null)).toHaveLength(1);
   });

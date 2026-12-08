@@ -35,11 +35,9 @@ jest.mock('@/utils/logger', () => ({
 const mockShowToast = jest.fn();
 jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
 
-/** jsdom has no canvas: the sketch's picture is the board renderer's job (tested with the share). */
+/** jsdom has no canvas: the sketch's picture is tested on its own (sketchImage.test.ts). */
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
-jest.mock('../sharePractice', () => ({
-  drawDiagram: () => ({ image: { toDataURL: () => PNG }, aspect: 1 }),
-}));
+jest.mock('../sketchImage', () => ({ renderSketchImage: () => PNG }));
 
 const mockSave = jest.fn();
 jest.mock('../useDrills', () => {
@@ -205,6 +203,8 @@ describe('Luonnostele (AI): the sketch screen', () => {
     });
 
     await waitFor(() => expect(screen.getByTestId('drill-editor')).toBeInTheDocument());
+    // The plain-background picture went with the request.
+    expect(String((fetchMock.mock.calls[0][1] as RequestInit).body)).toContain(PNG);
     expect(screen.queryByTestId('drill-sketch')).not.toBeInTheDocument();
     expect(screen.getByText('AI draft – check it')).toBeInTheDocument();
     expect(screen.getByTestId('drill-name')).toHaveValue('Rondo 3v1');

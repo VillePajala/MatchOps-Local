@@ -745,7 +745,7 @@ spine is cheap. Ordered by value for effort:
   header only, never logged; timeout; abort; a hard output cap - extended with image content
   parts and a per-call budget of at most 8000 tokens), the no-silent-fallback model rule and
   the usage counter (its own "sketches" line). What leaves the phone: the coach's pen strokes
-  (as a small PNG and as coordinates) and the idea text - no roster, no names, no match data,
+  (as a small plain-background picture, ~30 KB, and as coordinates) and the idea text - no roster, no names, no match data,
   so the consent text did not change. The answer is a draft drill opened unsaved in the
   editor. See training-planner-plan.md section 13.14.
 - **Season summaries: NOT low-hanging.** They widen what leaves the device from one match

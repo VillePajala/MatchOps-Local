@@ -27,10 +27,10 @@ import DrillDiagramBoard, { type BoardPreview } from './DrillDiagramBoard';
 import { PenPanel } from './DrillDiagramEditor';
 import { useElementSize } from './DiagramFullscreen';
 import TrainingModal from './TrainingModal';
+import { renderSketchImage } from './sketchImage';
 import {
   SKETCH_AREAS,
   SKETCH_IDEA_MAX,
-  SKETCH_IMAGE_MAX_PX,
   SKETCH_TIMEOUT_MS,
   draftDrillFromSketch,
   estimateSketchUsd,
@@ -81,20 +81,11 @@ interface DrillSketchSheetProps {
 const PEN_STEP_PX = 3;
 const AREA_FALLBACK: Record<DrillDiagramArea, string> = { full: 'Full pitch', half: 'Half', quarter: 'Quarter', grid: 'Grid' };
 
-/** The sketch as a PNG data URL (the board's own renderer), or null when it cannot be drawn here. */
-async function sketchPng(area: DrillDiagramArea, strokes: DrillDiagramDrawing[], gameType: GameType): Promise<string | null> {
-  if (strokes.length === 0) return null;
+/** The sketch's picture, or null when it cannot be drawn (the strokes still go as coordinates). */
+function renderSketchImageSafe(area: DrillDiagramArea, strokes: DrillDiagramDrawing[]): string | null {
   try {
-    const { drawDiagram } = await import('./sharePractice');
-    const aspect = diagramAspect(area);
-    const width = Math.round(aspect >= 1 ? SKETCH_IMAGE_MAX_PX : SKETCH_IMAGE_MAX_PX * aspect);
-    const diagram: DrillDiagram = { ...emptyDiagram(area), drawings: strokes };
-    const drawn = drawDiagram(diagram, gameType, width);
-    const canvas = drawn?.image as HTMLCanvasElement | undefined;
-    const url = canvas && typeof canvas.toDataURL === 'function' ? canvas.toDataURL('image/png') : null;
-    return url && url.startsWith('data:image/png;base64,') ? url : null;
+    return renderSketchImage(area, strokes);
   } catch {
-    // The strokes still go as coordinates; the picture is a help, not a must.
     return null;
   }
 }
@@ -155,7 +146,8 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
     abortRef.current = controller;
     const started = Date.now();
     try {
-      const imageDataUrl = await sketchPng(sketch.area, sketch.strokes, gameType);
+      // A plain-background picture for the model (sketchImage.ts); the board on screen is unchanged.
+      const imageDataUrl = renderSketchImageSafe(sketch.area, sketch.strokes);
       if (controller.signal.aborted) return;
       const result = await draftDrillFromSketch({ input, imageDataUrl, signal: controller.signal });
       if (controller.signal.aborted) return;
@@ -174,7 +166,7 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
     }
-  }, [canSend, phase.kind, sketch, gameType, input, onResult]);
+  }, [canSend, phase.kind, sketch, input, onResult]);
 
   // ---- the pen ----
   const [wrapRef, wrap] = useElementSize<HTMLDivElement>();

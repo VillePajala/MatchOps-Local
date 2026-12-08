@@ -1341,8 +1341,10 @@ has no free drawing (the match view's tactics board has).
   sketched again.
 - **Request** (`src/training/aiSketch.ts`, on the Kirjuri BYOK spine: `postChatCompletion` gained
   image content parts, a per-call output budget capped at 8000 tokens and a per-call timeout, 90 s
-  here). The user message carries the sketch as a PNG (the board's own renderer, at most 512 px,
-  `detail: low`), the strokes as coordinates in the pitch's system (x 0..68, y 0..100) and the idea
+  here). The user message carries the sketch as a picture made for the model (owner 2026-12-09,
+  `sketchImage.ts`): a plain flat dark-green background with only the area's lines and the strokes
+  in high-contrast colours, at most 768 px, the shorter of PNG and JPEG (~30 KB for a typical
+  sketch; the on-screen board is unchanged), `detail: low`, the strokes as coordinates in the pitch's system (x 0..68, y 0..100) and the idea
   text with the hints. Nothing else: no roster, no names. Structured output (`json_schema`, strict):
   name, description, coaching points + heading, minutes, players and ages min / max, easier / harder,
   equipment, category, and the diagram (area, team colours, players, things, pass / run / dribble
@@ -1362,12 +1364,12 @@ has no free drawing (the match view's tactics board has).
 - **Cost.** Counted on the device's AI usage as its own line ("Harjoiteluonnoksia"), from the
   provider's token counts, a failed-but-billed answer included.
 - **i18n:** +27 `training.ai.*`, +2 `aiSettings.*` (drillSketchNote, usageSketches). 4789 keys.
-- **Tests** (fetch mocked; nothing calls a real provider): the mapping (valid, a starter round trip,
+- **Tests** (fetch mocked; nothing calls a real provider): the sketch picture (flat background,
+  lines per area, stroke colours / widths, the shorter encoding, the size cap), the mapping (valid, a starter round trip,
   partial, garbage, off the board, too many frames / waypoints / items, text caps), the request (image
   part, key only in the header and never in the body or URL, abort, the strict schema, the model
   choice, every failure kind), the gate (labs / consent / key), the sketch screen, the draft opening
   unsaved with the overlay, the error states with retry, cancel. Staging (throwaway account with the
   flag, deleted; the provider answered by a mocked route): screenshots `ai35-*` at 360 px.
 - **Open:** (1) Live quality with a real key is untested (only the owner has one): try a few
-  sketches and say what the model gets wrong. (2) The image is the board with its grass texture
-  (a few hundred KB); a plain background would be smaller - say if uploads feel slow.
+  sketches and say what the model gets wrong.
