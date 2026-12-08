@@ -32,10 +32,15 @@ export interface StatsFiltersHandlers {
 /**
  * @param initialTeamId The team filter to open with (Home's "Joukkueet" rows);
  *   'legacy' for games naming no team. Omitted = all teams.
+ * @param initialCompetition The league / tournament filter to open with (a
+ *   competition summary's "Näytä kaikki tilastot"). Omitted = all.
  */
-export function useStatsFilters(initialTeamId?: string | 'legacy') {
-  const [selectedSeasonIdFilter, setSelectedSeasonIdFilter] = useState<string | 'all'>('all');
-  const [selectedTournamentIdFilter, setSelectedTournamentIdFilter] = useState<string | 'all'>('all');
+export function useStatsFilters(
+  initialTeamId?: string | 'legacy',
+  initialCompetition?: { seasonId?: string; tournamentId?: string },
+) {
+  const [selectedSeasonIdFilter, setSelectedSeasonIdFilter] = useState<string | 'all'>(initialCompetition?.seasonId ?? 'all');
+  const [selectedTournamentIdFilter, setSelectedTournamentIdFilter] = useState<string | 'all'>(initialCompetition?.tournamentId ?? 'all');
   const [selectedTeamIdFilter, setSelectedTeamIdFilter] = useState<string | 'all' | 'legacy'>(initialTeamId ?? 'all');
   const [selectedSeriesIdFilter, setSelectedSeriesIdFilter] = useState<string | 'all'>('all');
   const [selectedGameTypeFilter, setSelectedGameTypeFilter] = useState<GameType | 'all'>('all');

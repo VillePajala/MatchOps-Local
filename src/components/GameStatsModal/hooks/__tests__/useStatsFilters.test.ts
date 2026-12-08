@@ -68,4 +68,13 @@ describe('useStatsFilters', () => {
     });
     expect(result.current.filters.selectedTeamIdFilter).toBe('all');
   });
+
+  it('opens with a league or tournament filter when given (a competition summary)', () => {
+    const season = renderHook(() => useStatsFilters(undefined, { seasonId: 's1' }));
+    expect(season.result.current.filters.selectedSeasonIdFilter).toBe('s1');
+    expect(season.result.current.filters.selectedTournamentIdFilter).toBe('all');
+    const tournament = renderHook(() => useStatsFilters(undefined, { tournamentId: 't1' }));
+    expect(tournament.result.current.filters.selectedTournamentIdFilter).toBe('t1');
+    expect(tournament.result.current.filters.selectedSeasonIdFilter).toBe('all');
+  });
 });

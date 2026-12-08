@@ -440,12 +440,13 @@ describe('SeasonTournamentManagementModal', () => {
       });
       await act(async () => {});
 
-      // Click tournament to open details modal
+      // The card opens the summary (#34); its "Muokkaa" opens the details form.
       const tournamentItem = screen.getByText('Championship Cup');
       await user.click(tournamentItem);
+      await user.click(await screen.findByTestId('summary-edit'));
 
       // TournamentDetailsModal should open with player award dropdown (shows tournament name)
-      expect(await screen.findByRole('heading', { name: 'Championship Cup' })).toBeInTheDocument();
+      expect(await screen.findByRole('combobox', { name: /select player of tournament/i })).toBeInTheDocument();
 
       const awardDropdown = screen.getByRole('combobox', { name: /select player of tournament/i });
       expect(awardDropdown).toBeInTheDocument();
@@ -980,8 +981,9 @@ describe('competition cards', () => {
 
 /**
  * Home's Kilpailut tab (owner, 2026-11-19): a card opens that league or
- * tournament's sheet straight away, an add row the add sheet, and closing the
- * sheet goes back to Home rather than to a list the coach never asked for.
+ * tournament straight away - its summary page since #34 - an add row the add
+ * sheet, and closing goes back to Home rather than to a list the coach never
+ * asked for.
  */
 describe('opened from a Home card', () => {
   beforeEach(() => {
@@ -1001,27 +1003,40 @@ describe('opened from a Home card', () => {
     </QueryClientProvider>
   );
 
-  it('opens the item sheet at once, and closing it closes the manager', async () => {
+  it('opens the item summary at once, and closing it closes the manager', async () => {
     const onClose = jest.fn();
     await act(async () => {
       render(tree({ openItemId: 's1', onClose }));
     });
     await act(async () => {});
-    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    expect(screen.getByTestId('competition-summary-top')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
-    fireEvent.click(cancel);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('waits for the list to load before opening the sheet', async () => {
+  /** @critical the edit form is still reachable, and closing it returns to the summary */
+  it('opened for one item, Muokkaa opens the edit sheet and Cancel returns to the summary', async () => {
+    const onClose = jest.fn();
+    await act(async () => {
+      render(tree({ openItemId: 's1', onClose }));
+    });
+    await act(async () => {});
+    fireEvent.click(screen.getByTestId('summary-edit'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('competition-summary-top')).toBeInTheDocument();
+  });
+
+  it('waits for the list to load before opening the summary', async () => {
     const onClose = jest.fn();
     const view = render(tree({ seasons: [], openItemId: 's1', onClose }));
     await act(async () => {});
-    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('competition-summary-top')).not.toBeInTheDocument();
     await act(async () => {
       view.rerender(tree({ seasons: [{ id: 's1', name: 'Season 1' }], openItemId: 's1', onClose }));
     });
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    expect(screen.getByTestId('competition-summary-top')).toBeInTheDocument();
   });
 
   it('opens the add sheet at once for an add row, and closing it closes the manager', async () => {
@@ -1035,7 +1050,7 @@ describe('opened from a Home card', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('opened plainly, closing a sheet keeps the list open', async () => {
+  it('opened plainly, a card opens its summary and closing it keeps the list open', async () => {
     const onClose = jest.fn();
     await act(async () => {
       render(tree({ onClose }));
@@ -1043,9 +1058,22 @@ describe('opened from a Home card', () => {
     await act(async () => {});
     fireEvent.click(screen.getByText('Season 1'));
     await act(async () => {});
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByTestId('competition-summary-top')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('competition-summary-top')).not.toBeInTheDocument();
     expect(screen.getByText('Season 1')).toBeInTheDocument();
+  });
+
+  it('the card menu\'s Edit still opens the edit sheet directly', async () => {
+    await act(async () => {
+      render(tree({}));
+    });
+    await act(async () => {});
+    fireEvent.click(screen.getByLabelText('Actions for Season 1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(await screen.findByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    expect(screen.queryByTestId('competition-summary-top')).not.toBeInTheDocument();
   });
 
   describe('competition report (Turnauksen raportti / Sarjaraportti)', () => {
@@ -1198,6 +1226,7 @@ describe('opened from a Home card', () => {
       renderWithProviders({ kind: 'season' });
       await act(async () => {});
       fireEvent.click(screen.getByText('Season 1'));
+      fireEvent.click(await screen.findByTestId('summary-edit'));
       await act(async () => {
         fireEvent.click(await screen.findByTestId('competition-details-report'));
       });
@@ -1208,3 +1237,103 @@ describe('opened from a Home card', () => {
   });
 });
 
+
+/**
+ * The competition summary page (#34): a card opens it; its rows open games,
+ * its stats link opens Tilastot filtered to it, and the report is at the bottom.
+ */
+describe('competition summary page', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGetFilteredGames.mockResolvedValue([]);
+  });
+
+  const game = (over: Partial<AppState>): AppState =>
+    TestFixtures.games.completed({
+      teamName: 'Kotkat P11',
+      homeOrAway: 'home',
+      availablePlayers: [{ id: 'p1', name: 'Test Player' } as Player],
+      selectedPlayerIds: ['p1'],
+      playersOnField: [],
+      playerPositions: undefined,
+      gameEvents: [],
+      shootoutKicks: undefined,
+      isPlayed: true,
+      seasonId: '',
+      tournamentId: 't1',
+      ...over,
+    });
+  const games = {
+    won: game({ gameDate: '2026-12-12', gameTime: '09:00', opponentName: 'Early FC', homeScore: 2, awayScore: 0,
+      gameEvents: [{ id: 'e1', type: 'goal', time: 60, scorerId: 'p1' }] }),
+    next: game({ gameDate: '2026-12-13', gameTime: '10:00', opponentName: 'Tomorrow FC', isPlayed: false,
+      gameStatus: 'notStarted', homeScore: 0, awayScore: 0 }),
+  };
+
+  const openSummary = async (props: Record<string, unknown> = {}) => {
+    renderWithProviders({ kind: 'tournament', ...props } as Partial<typeof defaultProps>);
+    await act(async () => {});
+    fireEvent.click(screen.getByText('Tournament 1'));
+    await act(async () => {});
+  };
+
+  /** @critical tapping a competition opens its summary, not the edit form */
+  it('a card opens the summary with the record, upcoming and played games', async () => {
+    await openSummary({ savedGames: games });
+    expect(screen.getByTestId('competition-summary-top')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: /select player of tournament/i })).not.toBeInTheDocument();
+    expect(screen.getByTestId('summary-wdl')).toHaveTextContent('1-0-0');
+    expect(screen.getByTestId('summary-upcoming-next')).toHaveTextContent('Tomorrow FC');
+    expect(screen.getByTestId('summary-played-won')).toHaveTextContent('2–0');
+    expect(screen.getByTestId('summary-top-scorers')).toHaveTextContent('Test1');
+  });
+
+  it('Muokkaa opens the unchanged edit form over the summary', async () => {
+    await openSummary({ savedGames: games });
+    fireEvent.click(screen.getByTestId('summary-edit'));
+    expect(await screen.findByRole('combobox', { name: /select player of tournament/i })).toBeInTheDocument();
+  });
+
+  /** @critical a game row opens that game through the app's load path */
+  it('a game row opens that game', async () => {
+    const onOpenGame = jest.fn();
+    await openSummary({ savedGames: games, onOpenGame });
+    fireEvent.click(screen.getByTestId('summary-played-won'));
+    fireEvent.click(screen.getByTestId('summary-upcoming-next'));
+    expect(onOpenGame.mock.calls).toEqual([['won'], ['next']]);
+  });
+
+  it('"Show all stats" asks for Tilastot filtered to this competition', async () => {
+    const onOpenStats = jest.fn();
+    await openSummary({ savedGames: games, onOpenStats });
+    fireEvent.click(screen.getByTestId('summary-open-stats'));
+    expect(onOpenStats).toHaveBeenCalledWith('tournament', 't1');
+  });
+
+  it('offers no stats link for an archived competition', async () => {
+    renderWithProviders({ kind: 'tournament', savedGames: games, onOpenStats: jest.fn(),
+      tournaments: [{ id: 't1', name: 'Tournament 1', archived: true }] } as Partial<typeof defaultProps>);
+    await act(async () => {});
+    if (!screen.queryByText('Tournament 1')) fireEvent.click(screen.getByTestId('competitions-toggle-archived'));
+    fireEvent.click(screen.getByText('Tournament 1'));
+    await act(async () => {});
+    expect(screen.getByTestId('summary-stats')).toBeInTheDocument();
+    expect(screen.queryByTestId('summary-open-stats')).not.toBeInTheDocument();
+  });
+
+  it('opens the report, and the share view straight from "Share"', async () => {
+    mockGetSavedGames.mockResolvedValue(games);
+    await openSummary({ savedGames: games });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('summary-share'));
+    });
+    expect(await screen.findByText('Share tournament report')).toBeInTheDocument();
+  });
+
+  it('offers no report before a game is played, and says when there are no games', async () => {
+    await openSummary({ savedGames: { next: games.next } });
+    expect(screen.queryByTestId('summary-report')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('summary-share')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('summary-stats')).not.toBeInTheDocument();
+  });
+});

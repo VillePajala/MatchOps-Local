@@ -137,11 +137,17 @@ interface ModalContextValue {
    * Open club stats on a specific aggregate tab (menu "Team stats" links),
    * optionally with its team filter preset (Home's "Joukkueet" rows).
    */
-  openClubStatsToTab: (tab: StatsTab, opts?: { teamId?: string }) => void;
+  openClubStatsToTab: (tab: StatsTab, opts?: { teamId?: string; competitionId?: string }) => void;
   /** The tab club stats opens on (undefined = the surface's own default). */
   clubStatsInitialTab: StatsTab | undefined;
   /** The team filter club stats opens with (undefined = all teams). */
   clubStatsInitialTeamId: string | undefined;
+  /**
+   * The league / tournament club stats opens filtered to (a competition
+   * summary's "Näytä kaikki tilastot"): read on the 'season' / 'tournament'
+   * tab. undefined = all.
+   */
+  clubStatsInitialCompetitionId: string | undefined;
   isSettingsModalOpen: boolean;
   setIsSettingsModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   /** Open settings modal to a specific tab */
@@ -203,6 +209,7 @@ export const ModalProvider = ({ children, currentUserId }: {
   const [clubStatsOpen, setClubStatsOpen] = useState(false);
   const [clubStatsInitialTab, setClubStatsInitialTab] = useState<StatsTab | undefined>(undefined);
   const [clubStatsInitialTeamId, setClubStatsInitialTeamId] = useState<string | undefined>(undefined);
+  const [clubStatsInitialCompetitionId, setClubStatsInitialCompetitionId] = useState<string | undefined>(undefined);
   // Deep-review Minor 7: whenever club stats is CLOSED - by the host
   // handler, the mutual exclusion, or the user-change reset - the player
   // deep-link must not linger for the next open. Adjust-during-render
@@ -340,6 +347,7 @@ export const ModalProvider = ({ children, currentUserId }: {
       setClubStatsOpen(false);
       setClubStatsInitialTab(undefined);
       setClubStatsInitialTeamId(undefined);
+      setClubStatsInitialCompetitionId(undefined);
       dispatchModal({ type: 'OPEN_MODAL', id: 'gameStats', at: Date.now() });
       return;
     }
@@ -367,14 +375,16 @@ export const ModalProvider = ({ children, currentUserId }: {
         // reset tab and team filter on close
         setClubStatsInitialTab(undefined);
         setClubStatsInitialTeamId(undefined);
+        setClubStatsInitialCompetitionId(undefined);
       }
       return next;
     });
   }, [setIsGameStatsModalOpen]);
-  const openClubStatsToTab = useCallback((tab: StatsTab, opts?: { teamId?: string }) => {
+  const openClubStatsToTab = useCallback((tab: StatsTab, opts?: { teamId?: string; competitionId?: string }) => {
     setIsGameStatsModalOpen(false);
     setClubStatsInitialTab(tab);
     setClubStatsInitialTeamId(opts?.teamId);
+    setClubStatsInitialCompetitionId(opts?.competitionId);
     setClubStatsOpen(true);
   }, [setIsGameStatsModalOpen]);
 
@@ -434,6 +444,7 @@ export const ModalProvider = ({ children, currentUserId }: {
     setSelectedPlayerForStats(null);
     setClubStatsOpen(false);
     setClubStatsInitialTeamId(undefined);
+    setClubStatsInitialCompetitionId(undefined);
     setAttendanceRequest(null);
     setPlanQuickViewTarget(null);
     // Club-scope (the #681 gap): these stayed open across sign-out and popped
@@ -516,6 +527,7 @@ export const ModalProvider = ({ children, currentUserId }: {
     openClubStatsToTab,
     clubStatsInitialTab,
     clubStatsInitialTeamId,
+    clubStatsInitialCompetitionId,
     isSettingsModalOpen: modalState.settings,
     setIsSettingsModalOpen,
     openSettingsToTab,
@@ -545,7 +557,7 @@ export const ModalProvider = ({ children, currentUserId }: {
     plannerTarget, setPlannerTarget,
     attendanceRequest, planQuickViewTarget,
     plannerLiveGameHooks, setPlannerLiveGameHooks,
-    clubStatsOpen, setIsClubStatsOpen, openClubStatsToTab, clubStatsInitialTab, clubStatsInitialTeamId,
+    clubStatsOpen, setIsClubStatsOpen, openClubStatsToTab, clubStatsInitialTab, clubStatsInitialTeamId, clubStatsInitialCompetitionId,
     modalState.settings, setIsSettingsModalOpen,
     openSettingsToTab, settingsInitialTab,
     isPlayerAssessmentModalOpen, setIsPlayerAssessmentModalOpen,

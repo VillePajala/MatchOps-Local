@@ -3,6 +3,11 @@
   "releases": [
     {
       "date": "2026-12-08",
+      "en": ["Competitions: all of a tournament's or league's games, results and stats on one page."],
+      "fi": ["Kilpailut: turnauksen ja sarjan kaikki pelit, tulokset ja tilastot yhdellä sivulla."]
+    },
+    {
+      "date": "2026-12-08",
       "internal": true,
       "en": ["Training planning, in testing only: 20 new ready-made drills. Extra time no longer starts with a length other than the one shown."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: 20 uutta valmista harjoitetta. Jatkoaika ei enää ala eri pituisena kuin kentässä näkyy."]
