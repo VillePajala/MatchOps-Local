@@ -231,6 +231,7 @@ describe('starter drills', () => {
       'starter_pass_follow_cross',
       'starter_dribble_and_shoot',
       'starter_1v1_end_line',
+      'starter_4v4_counter_goals',
     ];
     const withPhases = STARTER_DRILL_DEFS.filter((d) => frameCount(d.diagram) > 1).map((d) => d.id);
     expect(withPhases.sort()).toEqual([...phasedIds].sort());
