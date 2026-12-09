@@ -11,7 +11,8 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import DrillLibrary from '../DrillLibrary';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
-import { acceptAiConsent, resetAiProviderStateForTests, setAiProviderKey } from '@/utils/aiProvider';
+import { acceptAiConsent, resetAiProviderStateForTests, setAiProviderKey, setAiSketchModel } from '@/utils/aiProvider';
+import { DRILL_SKETCH_MODEL } from '@/utils/aiDrafting';
 import { getAiUsage, resetAiUsageStateForTests } from '@/utils/aiUsage';
 import { setLabsEnabled } from '@/utils/labs';
 import type { Drill } from '../types';
@@ -183,7 +184,7 @@ describe('Luonnostele (AI): the sketch screen', () => {
     drawStroke();
     expect(screen.getAllByTestId('diagram-drawing')).toHaveLength(1);
     expect(screen.getByTestId('drill-sketch-send')).toBeEnabled();
-    expect(screen.getByTestId('sketch-model')).toHaveTextContent('Model: gpt-5-mini');
+    expect(screen.getByTestId('sketch-model')).toHaveTextContent(`Model: ${DRILL_SKETCH_MODEL}`);
     expect(screen.getByTestId('sketch-model')).toHaveTextContent(/about \$0\.\d\d on your account/);
     fireEvent.click(screen.getByTestId('sketch-undo'));
     expect(screen.queryByTestId('diagram-drawing')).not.toBeInTheDocument();
@@ -275,6 +276,82 @@ describe('Luonnostele (AI): the sketch screen', () => {
       fireEvent.click(screen.getByTestId('drill-sketch-send'));
     });
     await waitFor(() => expect(screen.getByTestId('sketch-error')).toHaveTextContent('Could not reach your AI provider'));
+  });
+
+  /** What is shown is what is used: the sketch model setting, named before sending and sent. */
+  it('names the chosen sketch model before sending and sends that model', async () => {
+    connect();
+    setAiSketchModel('gpt-6-luna');
+    fetchMock.mockResolvedValue(ok());
+    openSketch();
+    expect(screen.getByTestId('sketch-model')).toHaveTextContent('Model: gpt-6-luna');
+    fireEvent.change(screen.getByTestId('sketch-idea'), { target: { value: 'rondo' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-sketch-send'));
+    });
+    await waitFor(() => expect(screen.getByTestId('drill-editor')).toBeInTheDocument());
+    expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body)).model).toBe('gpt-6-luna');
+  });
+
+  it('counts the seconds while the AI draws, with Cancel next to them', async () => {
+    jest.useFakeTimers();
+    try {
+      connect();
+      fetchMock.mockImplementation(() => new Promise(() => {}));
+      openSketch();
+      fireEvent.change(screen.getByTestId('sketch-idea'), { target: { value: 'rondo' } });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('drill-sketch-send'));
+      });
+      expect(screen.getByTestId('sketch-elapsed')).toHaveTextContent('0 s (can take up to 180 s)');
+      await act(async () => {
+        jest.advanceTimersByTime(7000);
+      });
+      expect(screen.getByTestId('sketch-elapsed')).toHaveTextContent('7 s (can take up to 180 s)');
+      expect(screen.getByTestId('sketch-cancel')).toBeInTheDocument();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('sketch-cancel'));
+      });
+      expect(screen.queryByTestId('sketch-sending')).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  /** @critical the request was sent: the coach is told it may still be charged. */
+  it('a timeout says it may still be charged and suggests a faster model', async () => {
+    connect();
+    fetchMock.mockRejectedValue(new DOMException('The operation timed out.', 'TimeoutError'));
+    openSketch();
+    fireEvent.change(screen.getByTestId('sketch-idea'), { target: { value: 'rondo' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-sketch-send'));
+    });
+    await waitFor(() => expect(screen.getByTestId('sketch-error')).toHaveAttribute('data-failure', 'timeout'));
+    expect(screen.getByTestId('sketch-error')).toHaveTextContent('did not answer within 180 seconds');
+    expect(screen.getByTestId('sketch-error')).toHaveTextContent('may still charge for it');
+    expect(screen.getByTestId('sketch-error')).toHaveTextContent('faster sketch model');
+    expect(screen.getByTestId('sketch-retry')).toBeInTheDocument();
+  });
+
+  it('an answer cut off at its length budget says so, and its cost is counted', async () => {
+    connect();
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{ message: { content: '{"name":"Ron' }, finish_reason: 'length' }],
+        usage: { prompt_tokens: 3000, completion_tokens: 12000 },
+      }),
+    });
+    openSketch();
+    fireEvent.change(screen.getByTestId('sketch-idea'), { target: { value: 'rondo' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-sketch-send'));
+    });
+    await waitFor(() => expect(screen.getByTestId('sketch-error')).toHaveAttribute('data-failure', 'cutOff'));
+    expect(screen.getByTestId('sketch-error')).toHaveTextContent('cut off before the drill was complete');
+    expect(getAiUsage().sketches).toBe(1);
   });
 
   it('Cancel while sending aborts the request and goes back to the sketch', async () => {

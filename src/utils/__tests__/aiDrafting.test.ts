@@ -123,6 +123,8 @@ describe('draftMatchReport - the request', () => {
     const sent = JSON.parse(init.body as string);
     expect(sent.model).toBe(DRAFTING_MODEL);
     expect(sent.max_completion_tokens).toBe(MAX_COMPLETION_TOKENS);
+    // The report path is unchanged by the sketch's thinking budget: never sent here.
+    expect(sent).not.toHaveProperty('reasoning_effort');
     expect(sent.response_format.json_schema.strict).toBe(true);
     expect(sent.response_format.json_schema.schema.properties.sections.items.properties.section.enum).toEqual([
       ...REPORT_SECTIONS,

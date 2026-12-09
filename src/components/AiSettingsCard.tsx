@@ -21,6 +21,7 @@ import {
   setAiProviderKey,
   listAiModels,
   setAiModel,
+  setAiSketchModel,
   setPseudonymizeNames,
   testAiProviderKey,
   useAiProviderState,
@@ -41,7 +42,7 @@ import {
   pillQuietStyle,
 } from '@/styles/modalStyles';
 import { resetAiUsage, useAiUsage } from '@/utils/aiUsage';
-import { DRAFTING_MODEL } from '@/utils/aiDrafting';
+import { DRAFTING_MODEL, DRILL_SKETCH_MODEL, SKETCH_MODEL_CHOICES, isVisionModel } from '@/utils/aiDrafting';
 
 interface AiSettingsCardProps {
   userId?: string;
@@ -284,6 +285,40 @@ const AiSettingsCard: React.FC<AiSettingsCardProps> = ({ userId }) => {
             {state.model && state.model !== DRAFTING_MODEL
               ? t('aiSettings.modelCustomHint', 'The cost figures here are the default model\'s prices, so they are only a rough guide for {{model}}. Larger models write better and cost more.', { model: state.model })
               : t('aiSettings.modelHint', 'Only the low-cost models on your account are offered, so a mis-tap here cannot run up a bill. There is no automatic fallback either: if a model stops working the draft says so, rather than quietly using another one.')}
+          </p>
+        </div>
+      )}
+
+      {state.connected && (
+        <div className={`${rowStyle} space-y-2`} data-testid="ai-sketch-model">
+          <label htmlFor="ai-sketch-model-select" className={`block ${rowKey}`}>
+            {t('aiSettings.sketchModelLabel', 'Model used for drill sketches')}
+          </label>
+          <select
+            id="ai-sketch-model-select"
+            value={state.sketchModel ?? DRILL_SKETCH_MODEL}
+            onChange={(e) => setAiSketchModel(e.target.value === DRILL_SKETCH_MODEL ? null : e.target.value)}
+            className={selectStyle}
+            data-testid="ai-sketch-model-select"
+          >
+            <option value={DRILL_SKETCH_MODEL}>
+              {t('aiSettings.modelDefault', '{{model}} (default)', { model: DRILL_SKETCH_MODEL })}
+            </option>
+            {/* The stored choice is always an option: the select never claims a model that is not used. */}
+            {[
+              ...SKETCH_MODEL_CHOICES,
+              ...(state.sketchModel ? [state.sketchModel] : []),
+              ...models.filter(isVisionModel),
+            ]
+              .filter((m, i, all) => m !== DRILL_SKETCH_MODEL && all.indexOf(m) === i)
+              .map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+          </select>
+          <p className={subtextStyle}>
+            {t('aiSettings.sketchModelHint', 'A sketch is a drawing job: the model has to read your picture. The default is a fast model; the sketch screen shows the model before you send.')}
           </p>
         </div>
       )}

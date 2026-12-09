@@ -28,8 +28,9 @@ const PROVIDER = 'matchops_ai_provider';
 const CONSENT = 'matchops_ai_consent';
 const PSEUDONYMIZE = 'matchops_ai_pseudonymize';
 const MODEL = 'matchops_ai_model';
+const SKETCH_MODEL = 'matchops_ai_sketch_model';
 
-const ALL_KEYS = [KEY, PROVIDER, CONSENT, PSEUDONYMIZE, MODEL];
+const ALL_KEYS = [KEY, PROVIDER, CONSENT, PSEUDONYMIZE, MODEL, SKETCH_MODEL];
 
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
@@ -132,6 +133,12 @@ export interface AiProviderState {
    * team's data, and it must never travel in a backup or to another device.
    */
   model: string | null;
+  /**
+   * The model for drill sketches (Treenit), or null for the sketch default.
+   * Separate from the drafting model: a sketch is a drawing job that has to
+   * read a picture and answer fast, a report is a writing job.
+   */
+  sketchModel: string | null;
 }
 
 // Cached snapshot: useSyncExternalStore needs referential stability.
@@ -155,6 +162,7 @@ function compute(): AiProviderState {
     connected: isLabsEnabled() && hasConsent && hasKey,
     pseudonymize: read(PSEUDONYMIZE) !== '0',
     model: read(MODEL),
+    sketchModel: read(SKETCH_MODEL),
   };
 }
 
@@ -214,6 +222,12 @@ export function setAiModel(model: string | null): void {
   refresh();
 }
 
+/** Pick the drill-sketch model, or pass null to go back to the sketch default. */
+export function setAiSketchModel(model: string | null): void {
+  write(SKETCH_MODEL, model && model.trim() ? model.trim() : null);
+  refresh();
+}
+
 /**
  * Models from THIS account that are safe to offer for a match report.
  *
@@ -264,7 +278,7 @@ const subscribe = (listener: () => void) => {
   };
 };
 const serverSnapshot: AiProviderState = {
-  provider: 'openai', hasKey: false, keyHint: null, consentVersion: null, hasConsent: false, connected: false, pseudonymize: true, model: null,
+  provider: 'openai', hasKey: false, keyHint: null, consentVersion: null, hasConsent: false, connected: false, pseudonymize: true, model: null, sketchModel: null,
 };
 const getServerSnapshot = () => serverSnapshot;
 

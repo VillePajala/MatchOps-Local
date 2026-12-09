@@ -4,6 +4,12 @@
     {
       "date": "2026-12-09",
       "internal": true,
+      "en": ["Training planning, in testing only: AI drill sketches use a faster model of their own, show the seconds while drawing, and wait longer."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: tekoälyluonnos käyttää omaa nopeampaa mallia, näyttää kuluvat sekunnit ja odottaa pidempään."]
+    },
+    {
+      "date": "2026-12-09",
+      "internal": true,
       "en": ["Training planning, in testing only: sketch a drill with the pen, tell the idea, and your own AI turns it into a drill to check and edit."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: piirrä harjoite kynällä, kerro idea, ja oma tekoälysi tekee siitä tarkistettavan harjoitteen."]
     },

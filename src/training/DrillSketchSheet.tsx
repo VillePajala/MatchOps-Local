@@ -19,7 +19,7 @@ import {
   textareaStyle,
 } from '@/styles/modalStyles';
 import type { GameType } from '@/types/game';
-import { DraftingError, type DraftingFailure } from '@/utils/aiDrafting';
+import { DraftingError, TIMEOUT_MESSAGE, type DraftingFailure } from '@/utils/aiDrafting';
 import { useAiProviderState } from '@/utils/aiProvider';
 import { recordAiUsage } from '@/utils/aiUsage';
 import logger from '@/utils/logger';
@@ -30,6 +30,7 @@ import TrainingModal from './TrainingModal';
 import { renderSketchImage } from './sketchImage';
 import {
   SKETCH_AREAS,
+  SKETCH_CUT_OFF,
   SKETCH_IDEA_MAX,
   SKETCH_TIMEOUT_MS,
   draftDrillFromSketch,
@@ -53,8 +54,8 @@ import { TRAINING_LIMITS, type DrillDiagram, type DrillDiagramArea, type DrillDi
  * library itself exists only for accounts with the `training` flag.
  *
  * Before sending: the model that will be used and a cost estimate. While
- * sending: a progress line and Cancel. After a failure: a short, sanitized
- * reason and one "Try again".
+ * sending: a progress line with the seconds so far, and Cancel. After a
+ * failure: a short, sanitized reason and one "Try again".
  */
 
 export interface SketchState {
@@ -90,7 +91,9 @@ function renderSketchImageSafe(area: DrillDiagramArea, strokes: DrillDiagramDraw
   }
 }
 
-type Phase = { kind: 'edit' } | { kind: 'sending' } | { kind: 'error'; failure: DraftingFailure | 'timeout' };
+/** 'timeout': the time limit ran out; 'cutOff': the answer hit its token budget mid-drill. */
+type SketchFailure = DraftingFailure | 'timeout' | 'cutOff';
+type Phase = { kind: 'edit' } | { kind: 'sending'; started: number } | { kind: 'error'; failure: SketchFailure };
 
 export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_SKETCH, onChange, onResult, onClose }: DrillSketchSheetProps) {
   const { t, i18n } = useTranslation();
@@ -131,20 +134,30 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
   useEscapeToClose(true, () => void requestClose());
   useModalHardwareBack(true, requestClose);
 
-  const { model, own } = sketchModelFor(ai.model);
+  const { model, own } = sketchModelFor(ai.sketchModel);
   const input: SketchInput = useMemo(
     () => ({ ...sketch, language, gameType }),
     [sketch, language, gameType],
   );
-  const estimate = useMemo(() => estimateSketchUsd(input), [input]);
+  const estimate = useMemo(() => estimateSketchUsd(input, model), [input, model]);
+
+  // The seconds so far while sending: a long wait that visibly moves is not a hang.
+  const [elapsed, setElapsed] = useState(0);
+  const sendingSince = phase.kind === 'sending' ? phase.started : null;
+  useEffect(() => {
+    if (sendingSince === null) return;
+    const id = setInterval(() => setElapsed(Math.floor((Date.now() - sendingSince) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [sendingSince]);
   const canSend = ai.connected && (sketch.strokes.length > 0 || sketch.idea.trim().length > 0);
 
   const send = useCallback(async () => {
     if (!canSend || phase.kind === 'sending') return;
-    setPhase({ kind: 'sending' });
+    const started = Date.now();
+    setElapsed(0);
+    setPhase({ kind: 'sending', started });
     const controller = new AbortController();
     abortRef.current = controller;
-    const started = Date.now();
     try {
       // A plain-background picture for the model (sketchImage.ts); the board on screen is unchanged.
       const imageDataUrl = renderSketchImageSafe(sketch.area, sketch.strokes);
@@ -156,13 +169,18 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
       onResult(result, sketch);
     } catch (error) {
       if (controller.signal.aborted) return;
-      const failure = error instanceof DraftingError ? error.kind : 'network';
+      const kind = error instanceof DraftingError ? error.kind : 'network';
       const billed = error instanceof DraftingError ? error.billedUsd : undefined;
       if (billed) recordAiUsage('sketch', billed);
-      // A request that ran to the time limit failed as "network"; say what it was.
-      const timedOut = failure === 'network' && Date.now() - started >= SKETCH_TIMEOUT_MS * 0.95;
-      logger.warn('[drillSketch] sketch request failed', { kind: timedOut ? 'timeout' : failure });
-      setPhase({ kind: 'error', failure: timedOut ? 'timeout' : failure });
+      // A request that ran to the time limit failed as "network"; say what it was
+      // (the TimeoutError itself, or the elapsed time where the browser lost it).
+      const timedOut =
+        kind === 'network' &&
+        ((error instanceof DraftingError && error.message === TIMEOUT_MESSAGE) || Date.now() - started >= SKETCH_TIMEOUT_MS * 0.95);
+      const cutOff = kind === 'noOutput' && error instanceof DraftingError && error.message === SKETCH_CUT_OFF;
+      const failure: SketchFailure = timedOut ? 'timeout' : cutOff ? 'cutOff' : kind;
+      logger.warn('[drillSketch] sketch request failed', { kind: failure });
+      setPhase({ kind: 'error', failure });
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
     }
@@ -221,12 +239,20 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
   };
   const board = useMemo<DrillDiagram>(() => ({ ...emptyDiagram(sketch.area), drawings: sketch.strokes }), [sketch.area, sketch.strokes]);
 
-  const failureText = (failure: DraftingFailure | 'timeout'): string =>
+  const failureText = (failure: SketchFailure): string =>
     ({
       unauthorized: t('training.ai.errorUnauthorized', 'Connect an AI provider in Settings first.'),
       rateLimited: t('training.ai.errorQuota', 'Your AI provider is limiting requests or your quota is used up. Try again later.'),
       network: t('training.ai.errorNetwork', 'Could not reach your AI provider. Check the connection.'),
-      timeout: t('training.ai.errorTimeout', 'Your AI provider took too long to answer.'),
+      timeout: t(
+        'training.ai.errorTimeout',
+        'Your AI provider did not answer within {{seconds}} seconds. The request was sent, so your provider may still charge for it. Try again, or pick a faster sketch model in Settings.',
+        { seconds: SKETCH_TIMEOUT_MS / 1000 },
+      ),
+      cutOff: t(
+        'training.ai.errorCutOff',
+        'The answer was cut off before the drill was complete, and your provider charges for it. Try again with a simpler drill, or pick another sketch model in Settings.',
+      ),
       rejected: t('training.ai.errorRejected', 'Your AI provider refused this request.'),
       tooLarge: t('training.ai.errorRejected', 'Your AI provider refused this request.'),
       noOutput: t('training.ai.errorInvalid', 'The answer could not be read as a drill.'),
@@ -370,7 +396,12 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
       {phase.kind === 'sending' && (
         <div className={`${cardStyle} flex items-center gap-3`} role="status" data-testid="sketch-sending">
           <HiOutlineSparkles className="h-6 w-6 flex-none animate-pulse text-action" aria-hidden="true" />
-          <p className="flex-1 text-[15px] text-ink">{t('training.ai.sending', 'AI is drawing the drill... this can take up to a minute.')}</p>
+          <p className="flex-1 text-[15px] text-ink" data-testid="sketch-elapsed">
+            {t('training.ai.sending', 'AI is drawing the drill... {{seconds}} s (can take up to {{max}} s)', {
+              seconds: elapsed,
+              max: SKETCH_TIMEOUT_MS / 1000,
+            })}
+          </p>
           <button type="button" onClick={cancel} className={`${secondaryButtonStyle} min-h-11! px-4! text-sm!`} data-testid="sketch-cancel">
             {t('common.cancel', 'Cancel')}
           </button>

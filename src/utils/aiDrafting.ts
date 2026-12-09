@@ -40,6 +40,33 @@ const CODES_EXAMPLE = `${playerRef(1)}, ${playerRef(2)} and ${UNKNOWN_PLAYER_REF
  * prose, the price and the result without telling anyone.
  */
 export const DRAFTING_MODEL = 'gpt-5-mini';
+
+/**
+ * The default sketch model. OpenAI's docs (models + deprecations pages,
+ * read 2026-12-09): gpt-5-mini - the drafting default - is retired on
+ * 2026-12-11 with gpt-6.1-terra named as its replacement; gpt-4.1-mini is
+ * retired 2027-01-14. GPT-6.1 Terra is the "fast, efficient" tier, reads
+ * images and supports structured outputs on Chat Completions. With
+ * `reasoning_effort: 'low'` it looks at the picture without the default
+ * (medium) amount of thinking that made the first sketch run out of time.
+ */
+export const DRILL_SKETCH_MODEL = 'gpt-6.1-terra';
+/**
+ * What the sketch settings offer besides the account's own cheap vision
+ * models: the default, and GPT-6 Luna (the docs' "most efficient" tier:
+ * faster and cheaper, a plainer drawing). No flagship: a mis-tap must not run
+ * up a bill.
+ */
+export const SKETCH_MODEL_CHOICES = [DRILL_SKETCH_MODEL, 'gpt-6-luna'] as const;
+
+/**
+ * Model ids that read images: the GPT-4o / 4.1 / 5 / 6 families and the
+ * o-series. The settings offer only such ids; this guards a hand-set or future id.
+ */
+export function isVisionModel(model: string): boolean {
+  return /^(gpt-4o|gpt-4\.1|gpt-5|gpt-6|o[134])(\b|-|$)/.test(model);
+}
+
 /**
  * Rough list prices in USD per 1M tokens, for the cost hint only - and they are
  * the DEFAULT model's prices. `estimateDraftUsd` is therefore an estimate for
@@ -59,10 +86,12 @@ export const DRAFTING_USD_PER_1M_OUTPUT = 2.0;
 export const MAX_COMPLETION_TOKENS = 4000;
 /**
  * The highest budget any caller may ask for: a drill sketch (Treenit #35)
- * writes a whole diagram as JSON after thinking about the picture. 8000 output
- * tokens is under two cents at the default tier.
+ * writes a whole diagram as JSON after thinking about the picture. Reasoning
+ * tokens count against it too, so it leaves room for both: a budget that runs
+ * out mid-JSON is a failed, billed answer. 12000 output tokens is about six
+ * cents at the sketch model's list price (aiSketch.ts).
  */
-export const MAX_SKETCH_COMPLETION_TOKENS = 8000;
+export const MAX_SKETCH_COMPLETION_TOKENS = 12_000;
 /** Refuse before sending: a packet this big means something is wrong upstream. */
 export const MAX_PACKET_CHARS = 60_000;
 const REQUEST_TIMEOUT_MS = 60_000;
@@ -423,6 +452,17 @@ export type ChatContentPart =
   | { type: 'text'; text: string }
   | { type: 'image_url'; image_url: { url: string; detail?: 'low' | 'high' | 'auto' } };
 
+/**
+ * How long a reasoning model thinks before it answers (OpenAI's
+ * `reasoning_effort`). Not every model accepts every value, and a model that
+ * does not reason rejects the parameter outright, so a caller sends it only to
+ * the models it knows take it (aiSketch.sketchReasoningEffort).
+ */
+export type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high';
+
+/** The message a request that hit its time limit fails with (kind 'network'). */
+export const TIMEOUT_MESSAGE = 'timeout';
+
 export interface ChatMessage {
   role: 'system' | 'user';
   content: string | ChatContentPart[];
@@ -456,6 +496,7 @@ export async function postChatCompletion({
   signal,
   maxCompletionTokens = MAX_COMPLETION_TOKENS,
   timeoutMs = REQUEST_TIMEOUT_MS,
+  reasoningEffort,
 }: {
   model: string;
   messages: ChatMessage[];
@@ -468,6 +509,8 @@ export async function postChatCompletion({
    */
   maxCompletionTokens?: number;
   timeoutMs?: number;
+  /** Sent only when given: the report paths never send it. */
+  reasoningEffort?: ReasoningEffort;
 }): Promise<CompletionResult> {
   const key = getAiProviderKey();
   if (!key) throw new DraftingError('unauthorized', 'No provider key on this device');
@@ -485,13 +528,17 @@ export async function postChatCompletion({
         max_completion_tokens: Math.max(1, Math.min(MAX_SKETCH_COMPLETION_TOKENS, Math.round(maxCompletionTokens))),
         messages,
         ...(responseFormat ? { response_format: responseFormat } : {}),
+        ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
       }),
       signal: withTimeout(signal, timeoutMs),
     });
   } catch (error) {
     // Never log the request: it carries the key and the match data.
-    logger.warn('[aiDrafting] request failed', { name: error instanceof Error ? error.name : 'unknown' });
-    throw new DraftingError('network');
+    const name = error instanceof Error || error instanceof DOMException ? error.name : 'unknown';
+    logger.warn('[aiDrafting] request failed', { name });
+    // AbortSignal.timeout rejects with a TimeoutError: the request went out and
+    // the time ran out, which the caller may want to say differently.
+    throw new DraftingError('network', name === 'TimeoutError' ? TIMEOUT_MESSAGE : 'network');
   }
 
   if (response.status === 401 || response.status === 403) throw new DraftingError('unauthorized');

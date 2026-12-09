@@ -10,6 +10,7 @@ import { deleteAllClips } from '@/utils/audioClipStore';
 import { acceptAiConsent, getAiProviderState, resetAiProviderStateForTests, setAiProviderKey } from '@/utils/aiProvider';
 import { recordAiUsage, resetAiUsageStateForTests } from '@/utils/aiUsage';
 import { setLabsEnabled } from '@/utils/labs';
+import { DRILL_SKETCH_MODEL, SKETCH_MODEL_CHOICES } from '@/utils/aiDrafting';
 
 const showToast = jest.fn();
 jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast }) }));
@@ -97,6 +98,31 @@ describe('AiSettingsCard', () => {
     expect(box.checked).toBe(true);
     fireEvent.click(box);
     expect(getAiProviderState().pseudonymize).toBe(false);
+  });
+
+  /** The sketch has its own model, next to the drafting one; the choice persists and never moves the drafting model. */
+  it('sketch model select: fast default, the choice persists, drafting model untouched', () => {
+    acceptAiConsent();
+    setAiProviderKey('sk-abcdefghijklmnop');
+    const { unmount } = render(<AiSettingsCard userId="u1" />);
+    const select = screen.getByTestId('ai-sketch-model-select') as HTMLSelectElement;
+    expect(select.value).toBe(DRILL_SKETCH_MODEL);
+    expect([...select.options].map((o) => o.value)).toEqual(expect.arrayContaining([...SKETCH_MODEL_CHOICES]));
+    act(() => {
+      fireEvent.change(select, { target: { value: 'gpt-6-luna' } });
+    });
+    expect(getAiProviderState().sketchModel).toBe('gpt-6-luna');
+    expect(getAiProviderState().model).toBeNull();
+    unmount();
+
+    // Shown again from storage: the select names the model that will be used.
+    resetAiProviderStateForTests();
+    render(<AiSettingsCard userId="u1" />);
+    expect((screen.getByTestId('ai-sketch-model-select') as HTMLSelectElement).value).toBe('gpt-6-luna');
+    act(() => {
+      fireEvent.change(screen.getByTestId('ai-sketch-model-select'), { target: { value: DRILL_SKETCH_MODEL } });
+    });
+    expect(getAiProviderState().sketchModel).toBeNull();
   });
 
   /** The number a coach checks to answer "is this costing me anything?". */
