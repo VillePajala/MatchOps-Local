@@ -599,11 +599,10 @@ describe('TrainingHomePanel', () => {
 
   /** H2 @edge-case: a session without drills says so instead of "0 drills · 0 min". */
   it('a session row without drills says "No drills yet"', () => {
-    // An upcoming date relative to today (the fixture's fixed date turns into the past).
-    const d = new Date();
-    d.setDate(d.getDate() + 2);
-    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    mockSessions = [session({ id: 'empty', date, blocks: [], theme: 'Tyhjä' })];
+    // Today, not the fixture's fixed date: the panel lists only sessions from today on.
+    const today = new Date();
+    const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    mockSessions = [session({ id: 'empty', date: iso, blocks: [], theme: 'Tyhjä' })];
     render(<TrainingHomePanel t={t} locale="fi" />);
     expect(screen.getByTestId('session-row-summary')).toHaveTextContent('No drills yet');
     expect(screen.getByTestId('session-row-summary')).not.toHaveTextContent(/0 min/);

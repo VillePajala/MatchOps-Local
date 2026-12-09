@@ -231,6 +231,7 @@ describe('starter drills', () => {
       'starter_pass_follow_cross',
       'starter_dribble_and_shoot',
       'starter_1v1_end_line',
+      'starter_4v4_counter_goals',
     ];
     const withPhases = STARTER_DRILL_DEFS.filter((d) => frameCount(d.diagram) > 1).map((d) => d.id);
     expect(withPhases.sort()).toEqual([...phasedIds].sort());
@@ -281,7 +282,7 @@ describe('starter drills', () => {
  */
 describe('starter drills: redrawn slalom routes', () => {
   const byId = (id: string) => STARTER_DRILL_DEFS.find((d) => d.id === id)!;
-  const ROUTED = ['starter_dribble_slalom', 'starter_agility_course', 'starter_dribble_and_shoot'];
+  const ROUTED = ['starter_dribble_slalom', 'starter_agility_course'];
 
   it('the slalom-type starters keep their ids and route their dribbles through waypoints', () => {
     for (const id of ROUTED) {
@@ -311,6 +312,34 @@ describe('starter drills: redrawn slalom routes', () => {
       return Math.sign(beside[0] - cone.x);
     });
     expect(sides).toEqual([1, -1, 1, -1, 1]);
+  });
+
+  /** Owner review 1 (2026-12-09): "Kuljetus ja laukaus" is not a slalom - the text says "kartioiden ohi". */
+  it('dribble and shoot: every frame dribbles straight past the cones, never through them', () => {
+    const d = byId('starter_dribble_and_shoot');
+    expect(d.fi.description).toContain('kartioiden ohi');
+    const cones = d.diagram.objects.filter((o) => o.type === 'cone');
+    const dribbles = [d.diagram.arrows, ...(d.diagram.phases ?? []).map((f) => f.arrows)].flat().filter((a) => a.kind === 'drib');
+    expect(dribbles.length).toBeGreaterThanOrEqual(2);
+    for (const a of dribbles) {
+      expect(a.via).toBeUndefined();
+      expect(a.bend).toBeUndefined();
+      for (const c of cones) {
+        // Distance from the cone to the straight segment.
+        const [[fx, fy], [tx, ty]] = [a.from, a.to];
+        const [dx, dy] = [tx - fx, ty - fy];
+        const t = Math.max(0, Math.min(1, ((c.x - fx) * dx + (c.y - fy) * dy) / (dx * dx + dy * dy)));
+        expect(Math.hypot(fx + t * dx - c.x, fy + t * dy - c.y)).toBeGreaterThan(3);
+      }
+    }
+  });
+
+  /** Owner review 1: the pass leaves from the side of the passer where his ball is. */
+  it('3v3 to four goals: the pass starts at the ball', () => {
+    const d = byId('starter_3v3_four_goals').diagram;
+    const ball = d.objects.find((o) => o.type === 'ball')!;
+    const pass = d.arrows.find((a) => a.kind === 'pass')!;
+    expect(Math.hypot(pass.from[0] - ball.x, pass.from[1] - ball.y)).toBeLessThan(2);
   });
 
   it('every starter still reads back unchanged through the normalizer (routes included)', () => {
