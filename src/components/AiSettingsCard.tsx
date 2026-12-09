@@ -225,7 +225,7 @@ const AiSettingsCard: React.FC<AiSettingsCardProps> = ({ userId }) => {
         </p>
         {/* Treenit #35: a drill sketch takes the same path (this card shows only with labs on). */}
         <p className={`${subtextStyle} leading-relaxed`} data-testid="ai-drill-sketch-note">
-          {t('aiSettings.drillSketchNote', 'Treenit: a drill sketch (the drawing and the idea text, no players or names) goes the same way - from this phone to your own provider, on your key, only when you press Create drill.')}
+          {t('aiSettings.drillSketchNote', 'Treenit: a drill sketch (the drawing and the idea text, no players or names) goes the same way - from this phone to your own provider, on your key, only when you press Create drill. Dictating the idea sends only your own voice for transcription when you press Stop; the audio is not kept.')}
         </p>
       </div>
 

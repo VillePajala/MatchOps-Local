@@ -4,7 +4,7 @@
  * session signal honest, and fail loudly (toast) on every device/permission path.
  */
 import { renderHook, act } from '@testing-library/react';
-import { useDictationCapture } from '../useDictationCapture';
+import { classifyMicError, useDictationCapture, useInMemoryRecorder } from '../useDictationCapture';
 import { saveClip, countClips } from '@/utils/audioClipStore';
 import { isRecordingSessionActive, setRecordingSessionActive } from '@/utils/recordingSessionSignal';
 
@@ -240,5 +240,91 @@ describe('useDictationCapture', () => {
     });
     expect(tracks[0].stop).toHaveBeenCalled();
     expect(isRecordingSessionActive()).toBe(false);
+  });
+});
+
+/**
+ * The drill sketch's one-off recorder: in memory only.
+ * @critical - the audio never reaches the clip store, the mic is released when
+ * the take ends, a cancelled or abandoned take is never delivered.
+ */
+describe('useInMemoryRecorder', () => {
+  let tracks: ReturnType<typeof makeTrack>[];
+  let getUserMedia: jest.Mock;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-09T10:00:00Z'));
+    tracks = [makeTrack()];
+    getUserMedia = jest.fn().mockResolvedValue({ getTracks: () => tracks });
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+    (globalThis as unknown as { MediaRecorder: unknown }).MediaRecorder = FakeRecorder;
+    FakeRecorder.instances = [];
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('stops by itself at the limit and delivers the take; nothing is stored, the mic is released', async () => {
+    const onClip = jest.fn();
+    const { result } = renderHook(() => useInMemoryRecorder({ maxMs: 120_000, onClip }));
+    await act(async () => {
+      expect(await result.current.start()).toBeNull();
+    });
+    expect(result.current.isRecording).toBe(true);
+    act(() => {
+      jest.advanceTimersByTime(30_000);
+    });
+    expect(result.current.elapsedMs).toBeGreaterThanOrEqual(29_000);
+    act(() => {
+      jest.advanceTimersByTime(90_000);
+    });
+    expect(onClip).toHaveBeenCalledTimes(1);
+    expect(onClip.mock.calls[0][0].durationMs).toBe(120_000);
+    expect(onClip.mock.calls[0][0].blob).toBeInstanceOf(Blob);
+    expect(result.current.isRecording).toBe(false);
+    expect(tracks[0].stop).toHaveBeenCalled();
+    expect(saveClip).not.toHaveBeenCalled();
+    expect(isRecordingSessionActive()).toBe(false);
+  });
+
+  it('cancel and unmount drop the take without delivering it', async () => {
+    const onClip = jest.fn();
+    const { result, unmount } = renderHook(() => useInMemoryRecorder({ maxMs: 120_000, onClip }));
+    await act(async () => {
+      await result.current.start();
+    });
+    act(() => {
+      jest.advanceTimersByTime(5_000);
+      result.current.cancel();
+    });
+    expect(onClip).not.toHaveBeenCalled();
+    expect(tracks[0].stop).toHaveBeenCalled();
+
+    await act(async () => {
+      await result.current.start();
+    });
+    unmount();
+    expect(onClip).not.toHaveBeenCalled();
+    expect(saveClip).not.toHaveBeenCalled();
+  });
+
+  it('reports why the mic could not open, and "unsupported" without MediaRecorder', async () => {
+    getUserMedia.mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'NotAllowedError' }));
+    const { result } = renderHook(() => useInMemoryRecorder({ maxMs: 1000, onClip: jest.fn() }));
+    await act(async () => {
+      expect(await result.current.start()).toBe('denied');
+    });
+    expect(classifyMicError(Object.assign(new Error('x'), { name: 'NotFoundError' }))).toBe('noMicrophone');
+    expect(classifyMicError(new Error('other'))).toBe('startFailed');
+
+    delete (globalThis as unknown as { MediaRecorder?: unknown }).MediaRecorder;
+    const unsupported = renderHook(() => useInMemoryRecorder({ maxMs: 1000, onClip: jest.fn() }));
+    expect(unsupported.result.current.isSupported).toBe(false);
+    await act(async () => {
+      expect(await unsupported.result.current.start()).toBe('unsupported');
+    });
   });
 });

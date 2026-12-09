@@ -81,6 +81,40 @@ export const SKETCH_CUT_OFF = 'cut off';
 const SKETCH_IMAGE_TOKENS = 300;
 /** The idea text's cap: a few spoken sentences, not an essay. */
 export const SKETCH_IDEA_MAX = 2000;
+/** One spoken take of the idea: two minutes is a long description; the recorder stops itself there. */
+export const SKETCH_DICTATION_MAX_MS = 120_000;
+
+/**
+ * The transcription hint for dictating a drill idea: coaching words the
+ * recognizer otherwise mishears. Only these words - a drill has no players, so
+ * unlike match dictation no names or roster go with the audio.
+ */
+const SKETCH_DICTATION_TERMS: Record<'fi' | 'en', string> = {
+  fi:
+    'Jalkapalloharjoite: rondo, kartio, tötsä, jalkapohja, laituri, keskitys, seinäsyöttö, pujottelu, pienpeli, ' +
+    'maalivahti, harhautus, puolustaja, hyökkääjä, pikkumaali, ylivoima, alivoima, prässi, kosketus.',
+  en:
+    'Football drill: rondo, cones, sole of the foot, winger, cross, one-two, dribbling slalom, small-sided game, ' +
+    'goalkeeper, feint, defender, attacker, small goals, overload, press, touch.',
+};
+
+/** The transcription language for the coach's UI language (fi or en). */
+export function sketchDictationLanguage(language: string): 'fi' | 'en' {
+  return language.toLowerCase().startsWith('en') ? 'en' : 'fi';
+}
+
+export function sketchDictationPrompt(language: string): string {
+  return SKETCH_DICTATION_TERMS[sketchDictationLanguage(language)];
+}
+
+/** Appends a transcribed take to the idea text (on its own line), within the idea's cap. */
+export function appendDictatedIdea(idea: string, spoken: string): string {
+  const words = spoken.trim();
+  if (!words) return idea;
+  const kept = idea.replace(/\s+$/, '');
+  return (kept ? `${kept}\n${words}` : words).slice(0, SKETCH_IDEA_MAX);
+}
+
 /** The areas a sketch can be drawn on (quarter is kept for stored data only). */
 export const SKETCH_AREAS: DrillDiagramArea[] = ['half', 'full', 'grid'];
 

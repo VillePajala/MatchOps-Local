@@ -2,16 +2,18 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiArrowUturnLeft, HiOutlineSparkles, HiOutlineTrash } from 'react-icons/hi2';
+import { HiArrowUturnLeft, HiOutlineMicrophone, HiOutlineSparkles, HiOutlineStop, HiOutlineTrash } from 'react-icons/hi2';
 import NumericInput from '@/components/NumericInput';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { useInMemoryRecorder, type MemoryClip, type MicFailure } from '@/hooks/useDictationCapture';
 import {
   ModalStickyPrimary,
   Z_LAYER,
   cardStyle,
   chipSelectedStyle,
   chipStyle,
+  dangerButtonStyle,
   inputBaseStyle,
   labelStyle,
   secondaryButtonStyle,
@@ -23,6 +25,15 @@ import { DraftingError, TIMEOUT_MESSAGE, modelPrice, useResolvedAiModel, type Dr
 import { useAiProviderState } from '@/utils/aiProvider';
 import { recordAiUsage } from '@/utils/aiUsage';
 import logger from '@/utils/logger';
+import {
+  OPENAI_TRANSCRIBE_MODEL,
+  TRANSCRIPTION_TIMEOUT_MESSAGE,
+  TRANSCRIPTION_TIMEOUT_MS,
+  TranscriptionError,
+  estimateTranscriptionUsd,
+  getTranscriptionEngine,
+  type TranscriptionFailure,
+} from '@/utils/transcription';
 import DrillDiagramBoard, { type BoardPreview } from './DrillDiagramBoard';
 import { PenPanel } from './DrillDiagramEditor';
 import { useElementSize } from './DiagramFullscreen';
@@ -31,10 +42,14 @@ import { renderSketchImage } from './sketchImage';
 import {
   SKETCH_AREAS,
   SKETCH_CUT_OFF,
+  SKETCH_DICTATION_MAX_MS,
   SKETCH_IDEA_MAX,
+  appendDictatedIdea,
   SKETCH_TIMEOUT_MS,
   draftDrillFromSketch,
   estimateSketchUsd,
+  sketchDictationLanguage,
+  sketchDictationPrompt,
   type SketchInput,
   type SketchResult,
 } from './aiSketch';
@@ -43,7 +58,8 @@ import { TRAINING_LIMITS, type DrillDiagram, type DrillDiagramArea, type DrillDi
 
 /**
  * "Luonnostele (AI)" (Treenit #35): draw the idea with the pen, say it in
- * words (the phone keyboard's microphone is enough), optionally give players /
+ * words (typed, or dictated with the mic button - see IdeaDictation below),
+ * optionally give players /
  * minutes / age, and "Luo harjoite" asks the coach's own AI provider for a
  * drill. The answer opens in the drill editor as an unsaved draft (the
  * library does that with `onResult`); nothing is saved here.
@@ -150,7 +166,9 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
     const id = setInterval(() => setElapsed(Math.floor((Date.now() - sendingSince) / 1000)), 1000);
     return () => clearInterval(id);
   }, [sendingSince]);
-  const canSend = ai.connected && resolved.settled && (sketch.strokes.length > 0 || sketch.idea.trim().length > 0);
+  // While the idea is being spoken or written out, Create waits: the text is not there yet.
+  const [dictating, setDictating] = useState(false);
+  const canSend = ai.connected && resolved.settled && !dictating && (sketch.strokes.length > 0 || sketch.idea.trim().length > 0);
 
   const send = useCallback(async () => {
     if (!canSend || phase.kind === 'sending') return;
@@ -350,7 +368,13 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
             className={textareaStyle}
             data-testid="sketch-idea"
           />
-          <p className={`${subtextStyle} mt-1`}>{t('training.ai.ideaHint', 'You can dictate with your keyboard\'s microphone.')}</p>
+          <IdeaDictation
+            language={language}
+            disabled={sending}
+            onText={(spoken) => setSketch((s) => ({ ...s, idea: appendDictatedIdea(s.idea, spoken) }))}
+            onBusyChange={setDictating}
+            fallback={<p className={`${subtextStyle} mt-1`}>{t('training.ai.ideaHint', 'You can dictate with your keyboard\'s microphone.')}</p>}
+          />
         </div>
         <div className="grid grid-cols-3 gap-3" data-testid="sketch-hints">
           {(
@@ -394,7 +418,10 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
             : t('training.ai.costUnknown', '≈ ${{usd}} on your account (no list price for this model, so a high guess)', { usd: estimate.toFixed(2) })}
         </p>
         <p className={subtextStyle}>
-          {t('training.ai.privacy', 'Only the drawing and your text go to your own AI provider, on your key. No players, no names.')}
+          {t(
+            'training.ai.privacy',
+            'Only the drawing, your text and (when you dictate) your voice go to your own AI provider, on your key. No players, no names.',
+          )}
         </p>
       </div>
 
@@ -429,5 +456,220 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
         </div>
       )}
     </TrainingModal>
+  );
+}
+
+/**
+ * The mic for the idea text (Treenit #35, Kirjuri principles): push to talk,
+ * Stop sends the take from this device straight to the coach's own provider
+ * (same engine, model and key as match dictation), and the words are APPENDED
+ * to the idea - editable, never sent on. The audio lives only in memory for
+ * the one request and is dropped whatever the outcome: nothing is stored on
+ * the device and nothing reaches MatchOps. The transcription hint carries
+ * coaching terms only - a drill has no players, so no names or roster go.
+ *
+ * Hidden (the keyboard-mic hint instead) where the browser cannot record.
+ */
+type DictationFailure = MicFailure | TranscriptionFailure | 'noKey' | 'timeout' | 'empty';
+type DictationStatus =
+  | { kind: 'idle' }
+  | { kind: 'starting' }
+  | { kind: 'transcribing' }
+  | { kind: 'done' }
+  | { kind: 'error'; failure: DictationFailure };
+
+interface IdeaDictationProps {
+  language: string;
+  disabled: boolean;
+  onText: (spoken: string) => void;
+  onBusyChange: (busy: boolean) => void;
+  fallback: React.ReactNode;
+}
+
+function IdeaDictation({ language, disabled, onText, onBusyChange, fallback }: IdeaDictationProps) {
+  const { t } = useTranslation();
+  const [status, setStatus] = useState<DictationStatus>({ kind: 'idle' });
+  const abortRef = useRef<AbortController | null>(null);
+  const onTextRef = useRef(onText);
+  useLayoutEffect(() => {
+    onTextRef.current = onText;
+  });
+  const lang = sketchDictationLanguage(language);
+
+  const transcribe = useCallback(
+    async (clip: MemoryClip | null) => {
+      if (!clip) {
+        setStatus({ kind: 'error', failure: 'empty' });
+        return;
+      }
+      const engine = getTranscriptionEngine();
+      if (!engine) {
+        setStatus({ kind: 'error', failure: 'noKey' });
+        return;
+      }
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setStatus({ kind: 'transcribing' });
+      try {
+        const spoken = await engine.transcribe(clip.blob, {
+          language: lang,
+          vocabulary: [],
+          prompt: sketchDictationPrompt(lang),
+          signal: controller.signal,
+        });
+        // Billed whether or not words came back.
+        recordAiUsage('transcription', estimateTranscriptionUsd(clip.durationMs));
+        if (controller.signal.aborted) return;
+        if (!spoken.trim()) {
+          setStatus({ kind: 'error', failure: 'empty' });
+          return;
+        }
+        onTextRef.current(spoken);
+        setStatus({ kind: 'done' });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        const kind: TranscriptionFailure = error instanceof TranscriptionError ? error.kind : 'network';
+        const failure: DictationFailure =
+          kind === 'network' && error instanceof TranscriptionError && error.message === TRANSCRIPTION_TIMEOUT_MESSAGE ? 'timeout' : kind;
+        logger.warn('[drillSketch] idea transcription failed', { kind: failure });
+        setStatus({ kind: 'error', failure });
+      } finally {
+        if (abortRef.current === controller) abortRef.current = null;
+      }
+    },
+    [lang],
+  );
+
+  const recorder = useInMemoryRecorder({ maxMs: SKETCH_DICTATION_MAX_MS, onClip: (clip) => void transcribe(clip) });
+  const busy = status.kind === 'starting' || status.kind === 'transcribing' || recorder.isRecording;
+  useEffect(() => {
+    onBusyChange(busy);
+  }, [busy, onBusyChange]);
+  // Leaving stops a transcription in flight (the recorder drops its own take).
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const startRecording = async () => {
+    setStatus({ kind: 'starting' });
+    const failure = await recorder.start();
+    setStatus(failure ? { kind: 'error', failure } : { kind: 'idle' });
+  };
+  const cancelTranscription = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setStatus({ kind: 'idle' });
+  };
+
+  if (!recorder.isSupported) return <>{fallback}</>;
+
+  const failureText = (failure: DictationFailure): string =>
+    ({
+      unsupported: t('dictation.unsupported', 'Voice notes are not supported on this device.'),
+      denied: t('dictation.permissionDenied', "Microphone access was denied. Allow it in your phone's app settings to dictate notes."),
+      noMicrophone: t('dictation.noMicrophone', 'No microphone found.'),
+      startFailed: t('dictation.startFailed', 'Could not start recording.'),
+      noKey: t('training.ai.errorUnauthorized', 'Connect an AI provider in Settings first.'),
+      unauthorized: t('dictation.transcribeUnauthorized', 'The provider rejected your key. Check it in Settings.'),
+      rateLimited: t('dictation.transcribeRateLimited', 'The provider is rate-limiting requests. Try again in a minute.'),
+      network: t('dictation.transcribeNetwork', 'Could not reach the provider. Check your connection and try again.'),
+      timeout: t('training.ai.dictateTimeout', 'The transcription did not finish within {{seconds}} seconds. Try again, or type the idea.', {
+        seconds: TRANSCRIPTION_TIMEOUT_MS / 1000,
+      }),
+      rejected: t('training.ai.dictateRejected', 'Your AI provider could not transcribe that. Try again, or type the idea.'),
+      empty: t('training.ai.dictateEmpty', 'No words were heard. Try again a little closer to the microphone.'),
+    })[failure];
+
+  const maxSeconds = SKETCH_DICTATION_MAX_MS / 1000;
+  const seconds = Math.floor(recorder.elapsedMs / 1000);
+
+  if (recorder.isRecording) {
+    return (
+      <div className="mt-2 flex flex-col gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-2.5" role="status" data-testid="sketch-dictate-recording">
+        <div className="flex items-center gap-2.5">
+          <span className="relative flex h-3 w-3 flex-none" aria-hidden="true">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-60" />
+            <span className="relative inline-flex h-3 w-3 rounded-full bg-red-500" />
+          </span>
+          <p className="flex-1 text-[15px] tabular-nums text-ink" data-testid="sketch-dictate-elapsed">
+            {t('training.ai.dictateRecording', 'Recording {{seconds}} s / {{max}} s', { seconds, max: maxSeconds })}
+          </p>
+        </div>
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-ink/10" aria-hidden="true">
+          <div
+            className="h-full rounded-full bg-red-500 transition-[width] duration-100"
+            style={{ width: `${Math.max(6, Math.round(recorder.level * 100))}%` }}
+            data-testid="sketch-dictate-level"
+          />
+        </div>
+        <div className="flex gap-2">
+          <button type="button" onClick={recorder.stop} className={`${dangerButtonStyle} min-h-11! flex-1 gap-2`} data-testid="sketch-dictate-stop">
+            <HiOutlineStop className="h-5 w-5" aria-hidden="true" />
+            {t('training.ai.dictateStop', 'Stop')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              recorder.cancel();
+              setStatus({ kind: 'idle' });
+            }}
+            className={`${secondaryButtonStyle} min-h-11! px-4!`}
+            data-testid="sketch-dictate-cancel"
+          >
+            {t('common.cancel', 'Cancel')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (status.kind === 'transcribing') {
+    return (
+      <div className={`mt-2 flex items-center gap-3 rounded-lg bg-ink/5 p-2.5`} role="status" data-testid="sketch-dictate-transcribing">
+        <HiOutlineSparkles className="h-5 w-5 flex-none animate-pulse text-action" aria-hidden="true" />
+        <p className="flex-1 text-[15px] text-ink">{t('training.ai.dictateTranscribing', 'Transcribing…')}</p>
+        <button type="button" onClick={cancelTranscription} className={`${secondaryButtonStyle} min-h-11! px-4! text-sm!`} data-testid="sketch-dictate-transcribe-cancel">
+          {t('common.cancel', 'Cancel')}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={() => void startRecording()}
+          disabled={disabled || status.kind === 'starting'}
+          aria-label={t('training.ai.dictate', 'Dictate the idea')}
+          className={`${secondaryButtonStyle} min-h-11! min-w-11! flex-none gap-2 px-3!`}
+          data-testid="sketch-dictate"
+        >
+          <HiOutlineMicrophone className="h-5 w-5 text-action" aria-hidden="true" />
+          <span>{t('training.ai.dictateShort', 'Dictate')}</span>
+        </button>
+        <p className={`${subtextStyle} min-w-0 flex-1`} data-testid="sketch-dictate-cost">
+          {t('training.ai.dictateCost', 'Up to {{minutes}} min · about ${{usd}} · {{model}}', {
+            minutes: SKETCH_DICTATION_MAX_MS / 60_000,
+            usd: estimateTranscriptionUsd(SKETCH_DICTATION_MAX_MS).toFixed(2),
+            model: OPENAI_TRANSCRIBE_MODEL,
+          })}
+        </p>
+      </div>
+      {status.kind === 'starting' && (
+        <p className={subtextStyle} role="status">
+          {t('training.ai.dictateStarting', 'Opening the microphone…')}
+        </p>
+      )}
+      {status.kind === 'done' && (
+        <p className={subtextStyle} role="status" data-testid="sketch-dictate-done">
+          {t('training.ai.dictateDone', 'Check the text and press Create drill.')}
+        </p>
+      )}
+      {status.kind === 'error' && (
+        <p className="text-sm leading-snug text-ink" role="alert" data-testid="sketch-dictate-error" data-failure={status.failure}>
+          {failureText(status.failure)}
+        </p>
+      )}
+    </div>
   );
 }

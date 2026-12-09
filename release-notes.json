@@ -4,6 +4,12 @@
     {
       "date": "2026-12-09",
       "internal": true,
+      "en": ["Training planning, in testing only: dictate the drill idea with the microphone; your own AI writes it out for you to check."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: sanele harjoitteen idea mikrofonilla; oma tekoälysi kirjoittaa sen auki tarkistettavaksi."]
+    },
+    {
+      "date": "2026-12-09",
+      "internal": true,
       "en": ["AI tools, in testing only: the model is picked from your own account as old ones retire; drill sketches are faster and count the seconds."],
       "fi": ["Tekoälytyökalut, vain testikäytössä: malli valitaan tililtäsi vanhojen poistuessa; harjoiteluonnos on nopeampi ja näyttää kuluvat sekunnit."]
     },

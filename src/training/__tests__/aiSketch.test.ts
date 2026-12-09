@@ -34,6 +34,10 @@ import {
   sketchReasoningEffort,
   sketchResponseSchema,
   type SketchInput,
+  SKETCH_IDEA_MAX as IDEA_MAX_FOR_DICTATION,
+  appendDictatedIdea,
+  sketchDictationLanguage,
+  sketchDictationPrompt,
 } from '../aiSketch';
 import { getStarterDrills } from '../starterDrills';
 import { TRAINING_LIMITS } from '../types';
@@ -464,5 +468,25 @@ describe('draftDrillFromSketch (mocked fetch)', () => {
     connect();
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
     await expect(draftDrillFromSketch({ input: input(), imageDataUrl: PNG })).rejects.toMatchObject({ kind: 'network' });
+  });
+});
+
+describe('dictating the idea (helpers)', () => {
+  it('appends a take on its own line, trimmed, within the idea cap', () => {
+    expect(appendDictatedIdea('', '  rondo 4v1 ')).toBe('rondo 4v1');
+    expect(appendDictatedIdea('4v2 ruudussa  \n', 'kaksi kosketusta')).toBe('4v2 ruudussa\nkaksi kosketusta');
+    expect(appendDictatedIdea('rondo', '   ')).toBe('rondo');
+    expect(appendDictatedIdea('a'.repeat(IDEA_MAX_FOR_DICTATION - 2), 'pitkä lisäys')).toHaveLength(IDEA_MAX_FOR_DICTATION);
+  });
+
+  it('hints coaching words in the coach language, and never any names', () => {
+    expect(sketchDictationLanguage('fi')).toBe('fi');
+    expect(sketchDictationLanguage('en-GB')).toBe('en');
+    expect(sketchDictationLanguage('sv')).toBe('fi');
+    for (const term of ['rondo', 'kartio', 'jalkapohja', 'laituri', 'keskitys', 'seinäsyöttö', 'pujottelu', 'pienpeli', 'tötsä', 'maalivahti', 'harhautus', 'puolustaja', 'hyökkääjä']) {
+      expect(sketchDictationPrompt('fi')).toContain(term);
+    }
+    expect(sketchDictationPrompt('en')).toContain('one-two');
+    expect(sketchDictationPrompt('fi')).not.toContain('Pelaajat');
   });
 });

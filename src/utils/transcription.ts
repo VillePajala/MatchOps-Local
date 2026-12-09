@@ -25,6 +25,11 @@ export interface TranscriptionOptions {
   language: string;
   /** Roster nicknames / first names to bias recognition toward. */
   vocabulary: string[];
+  /**
+   * Optional free-text hint in front of the vocabulary (e.g. the drill sketch's
+   * coaching terms). Absent for match dictation, whose prompt is unchanged.
+   */
+  prompt?: string;
   signal?: AbortSignal;
 }
 
@@ -46,7 +51,9 @@ export class TranscriptionError extends Error {
 export const OPENAI_TRANSCRIBE_MODEL = 'gpt-4o-mini-transcribe';
 /** Rough list price, USD per minute of audio - for the cost hint only. */
 export const OPENAI_TRANSCRIBE_USD_PER_MINUTE = 0.003;
-const REQUEST_TIMEOUT_MS = 60_000;
+export const TRANSCRIPTION_TIMEOUT_MS = 60_000;
+/** The message of a TranscriptionError('network') that ran out of time (kind unchanged for existing callers). */
+export const TRANSCRIPTION_TIMEOUT_MESSAGE = 'timeout';
 /** Whisper-style prompts are capped; keep the vocabulary hint short. */
 const MAX_VOCABULARY_TERMS = 40;
 
@@ -97,7 +104,7 @@ function extensionFor(mimeType: string): string {
 }
 
 function withTimeout(signal?: AbortSignal): AbortSignal | undefined {
-  const timeout = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(REQUEST_TIMEOUT_MS) : undefined;
+  const timeout = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS) : undefined;
   if (signal && timeout && typeof AbortSignal.any === 'function') return AbortSignal.any([signal, timeout]);
   return signal ?? timeout;
 }
@@ -113,7 +120,7 @@ const byokOpenAi: TranscriptionEngine = {
     form.append('model', OPENAI_TRANSCRIBE_MODEL);
     form.append('language', options.language);
     form.append('response_format', 'json');
-    const prompt = buildVocabularyPrompt(options.vocabulary);
+    const prompt = [options.prompt?.trim(), buildVocabularyPrompt(options.vocabulary)].filter(Boolean).join(' ');
     if (prompt) form.append('prompt', prompt);
 
     let response: Response;
@@ -126,8 +133,9 @@ const byokOpenAi: TranscriptionEngine = {
       });
     } catch (error) {
       // Never include the request (it carries the key) in what we log.
-      logger.warn('[transcription] request failed', { name: error instanceof Error ? error.name : 'unknown' });
-      throw new TranscriptionError('network');
+      const name = error instanceof Error ? error.name : 'unknown';
+      logger.warn('[transcription] request failed', { name });
+      throw new TranscriptionError('network', name === 'TimeoutError' ? TRANSCRIPTION_TIMEOUT_MESSAGE : 'network');
     }
 
     if (response.status === 401 || response.status === 403) throw new TranscriptionError('unauthorized');
