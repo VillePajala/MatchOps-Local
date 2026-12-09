@@ -172,6 +172,8 @@ export function getAiProviderState(): AiProviderState {
 }
 
 function refresh(): void {
+  // Another key or another account: another model list.
+  if (modelIdsScope !== null && modelIdsScope !== modelScope()) dropModelIds();
   snapshot = compute();
   notify();
 }
@@ -229,43 +231,99 @@ export function setAiSketchModel(model: string | null): void {
 }
 
 /**
- * Models from THIS account that are safe to offer for a match report.
+ * The ids the provider lists for THIS account, read once per session (the
+ * models endpoint is free - the same one the key test uses). Null when the
+ * list could not be read; a failure is not kept, so the next use asks again.
+ * Changing the key or the signed-in account drops it (see refresh()).
  *
- * Two filters, for two different reasons.
- *
- * 1. We cannot know what any given account has, so the list is read from the
- *    account itself. The models endpoint is free - it is the same one the key
- *    test uses - so listing costs nothing.
- *
- * 2. Only the cheap tiers are offered: ids ending in `-mini` or `-nano`. A
- *    match report is a summarising job and does not need a flagship model, and
- *    a mis-tap in a settings list should not be able to run up a real bill. It
- *    also keeps the cost figures meaningful, since they are the default's
- *    prices and the cheap tiers sit in the same ballpark - a flagship would
- *    make every estimate in the app a lie.
+ * Used for two things: which default model to use (aiDrafting
+ * resolveModelFrom - OpenAI retires models, so no single id is hard-coded)
+ * and what the settings pickers offer (listAiModels).
  */
-export async function listAiModels(provider: AiProviderId = 'openai'): Promise<string[]> {
+let modelIdsPromise: Promise<string[] | null> | null = null;
+let modelIds: string[] | null | undefined;
+let modelIdsScope: string | null = null;
+
+async function fetchModelIds(provider: AiProviderId): Promise<string[] | null> {
   const key = getAiProviderKey();
-  if (!key) return [];
+  if (!key) return null;
   try {
     const response = await fetch(`${AI_PROVIDERS[provider].host}/v1/models`, {
       headers: { Authorization: `Bearer ${key}` },
       signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(KEY_TEST_TIMEOUT_MS) : undefined,
     });
-    if (!response.ok) return [];
-    const body = (await response.json()) as { data?: Array<{ id?: unknown }> };
-    const ids = (body.data ?? [])
-      .map((m) => (typeof m.id === 'string' ? m.id : ''))
-      .filter((id) => id.startsWith('gpt-'))
-      .filter((id) => !/(codex|search|audio|realtime|transcribe|tts|image|embedding|instruct)/.test(id))
-      .filter((id) => !/-\d{4}-\d{2}-\d{2}$/.test(id))
-      // Cheap tiers only - see (2) above.
-      .filter((id) => /-(mini|nano)$/.test(id));
-    return [...new Set(ids)].sort();
+    if (!response.ok) return null;
+    const body = (await response.json()) as { data?: unknown };
+    if (!Array.isArray(body.data)) return null;
+    const ids = (body.data as Array<{ id?: unknown }>).map((m) => (typeof m?.id === 'string' ? m.id : '')).filter(Boolean);
+    // An empty list says nothing about what the account can use: treated as unknown.
+    return ids.length > 0 ? [...new Set(ids)].sort() : null;
   } catch {
-    // A picker that cannot list simply offers the default.
-    return [];
+    return null;
   }
+}
+
+/** The account's model ids (cached for the session), or null when they could not be read. */
+export function getAccountModelIds(provider: AiProviderId = 'openai'): Promise<string[] | null> {
+  if (!modelIdsPromise) {
+    modelIdsScope = modelScope();
+    const pending = fetchModelIds(provider).then((ids) => {
+      if (modelIdsPromise === pending) {
+        modelIds = ids;
+        if (ids === null) modelIdsPromise = null;
+      }
+      return ids;
+    });
+    modelIdsPromise = pending;
+  }
+  return modelIdsPromise;
+}
+
+/** What the last read gave, without asking: undefined = not read yet, null = could not be read. */
+export function peekAccountModelIds(): string[] | null | undefined {
+  return modelIds;
+}
+
+function dropModelIds(): void {
+  modelIdsPromise = null;
+  modelIds = undefined;
+  modelIdsScope = null;
+}
+
+/** Whose list it is: the account and the key it was read with. */
+const modelScope = () => `${accountId ?? ''}|${read(KEY) ?? ''}`;
+
+/**
+ * The cheap tiers, by id suffix: `-mini` / `-nano`, and the GPT-6 era's
+ * `-terra` ("fast, efficient") and `-luna` ("most efficient, high-volume") -
+ * https://developers.openai.com/api/docs/models (read 2026-12-09). The
+ * flagships (`-sol`, `-astra`, `-pro`, plain ids) stay out: a mis-tap in a
+ * settings list must not be able to run up a real bill.
+ */
+export function isCheapTierModel(id: string): boolean {
+  return /-(mini|nano|terra|luna)$/.test(id);
+}
+
+/**
+ * Models from THIS account that are safe to offer in the settings pickers:
+ * text models of the cheap tiers only (isCheapTierModel), no dated snapshots.
+ */
+export async function listAiModels(provider: AiProviderId = 'openai'): Promise<string[]> {
+  const ids = await getAccountModelIds(provider);
+  if (!ids) return [];
+  return ids
+    .filter((id) => id.startsWith('gpt-'))
+    .filter((id) => !/(codex|search|audio|realtime|transcribe|tts|image|embedding|instruct)/.test(id))
+    .filter((id) => !/-\d{4}-\d{2}-\d{2}$/.test(id))
+    .filter(isCheapTierModel);
+}
+
+/** Test-only: what the account's model list is, without a request (null = could not be read). */
+export function primeAccountModelIdsForTests(ids: string[] | null): void {
+  modelIds = ids;
+  modelIdsPromise = Promise.resolve(ids);
+  // No scope: connecting a key in the test keeps the primed list.
+  modelIdsScope = null;
 }
 
 // The labs switch changes `connected`; recompute when it flips.
@@ -290,6 +348,7 @@ export function useAiProviderState(): AiProviderState {
 export function resetAiProviderStateForTests(): void {
   snapshot = null;
   accountId = null;
+  dropModelIds();
   rawWrite(SCOPED_MARKER, null);
   rawWrite(LEGACY_PENDING, null);
 }

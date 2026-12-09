@@ -6,7 +6,7 @@
  */
 import type { Player } from '@/types';
 import { TestFixtures } from '../../../tests/fixtures';
-import { acceptAiConsent, resetAiProviderStateForTests, setAiProviderKey } from '@/utils/aiProvider';
+import { acceptAiConsent, primeAccountModelIdsForTests, resetAiProviderStateForTests, setAiProviderKey } from '@/utils/aiProvider';
 import { setLabsEnabled } from '@/utils/labs';
 import { DraftingError, REPORT_SECTIONS, draftDaySummary, validateDaySummary } from '@/utils/aiDrafting';
 import { buildDayReport, type DayReportGameInput } from './dayReport';
@@ -25,6 +25,8 @@ beforeEach(() => {
   resetAiProviderStateForTests();
   setLabsEnabled(true);
   global.fetch = fetchMock as unknown as typeof fetch;
+  // The account's model list is unknown here (no GET /v1/models).
+  primeAccountModelIdsForTests(null);
 });
 
 const roster: Player[] = [

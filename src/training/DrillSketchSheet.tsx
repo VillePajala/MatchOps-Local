@@ -19,7 +19,7 @@ import {
   textareaStyle,
 } from '@/styles/modalStyles';
 import type { GameType } from '@/types/game';
-import { DraftingError, TIMEOUT_MESSAGE, type DraftingFailure } from '@/utils/aiDrafting';
+import { DraftingError, TIMEOUT_MESSAGE, modelPrice, useResolvedAiModel, type DraftingFailure } from '@/utils/aiDrafting';
 import { useAiProviderState } from '@/utils/aiProvider';
 import { recordAiUsage } from '@/utils/aiUsage';
 import logger from '@/utils/logger';
@@ -35,7 +35,6 @@ import {
   SKETCH_TIMEOUT_MS,
   draftDrillFromSketch,
   estimateSketchUsd,
-  sketchModelFor,
   type SketchInput,
   type SketchResult,
 } from './aiSketch';
@@ -134,7 +133,9 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
   useEscapeToClose(true, () => void requestClose());
   useModalHardwareBack(true, requestClose);
 
-  const { model, own } = sketchModelFor(ai.sketchModel);
+  // The model named on screen is the one sent (resolved from the account's list).
+  const resolved = useResolvedAiModel('sketch');
+  const { model } = resolved;
   const input: SketchInput = useMemo(
     () => ({ ...sketch, language, gameType }),
     [sketch, language, gameType],
@@ -149,7 +150,7 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
     const id = setInterval(() => setElapsed(Math.floor((Date.now() - sendingSince) / 1000)), 1000);
     return () => clearInterval(id);
   }, [sendingSince]);
-  const canSend = ai.connected && (sketch.strokes.length > 0 || sketch.idea.trim().length > 0);
+  const canSend = ai.connected && resolved.settled && (sketch.strokes.length > 0 || sketch.idea.trim().length > 0);
 
   const send = useCallback(async () => {
     if (!canSend || phase.kind === 'sending') return;
@@ -162,7 +163,7 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
       // A plain-background picture for the model (sketchImage.ts); the board on screen is unchanged.
       const imageDataUrl = renderSketchImageSafe(sketch.area, sketch.strokes);
       if (controller.signal.aborted) return;
-      const result = await draftDrillFromSketch({ input, imageDataUrl, signal: controller.signal });
+      const result = await draftDrillFromSketch({ input, imageDataUrl, model, signal: controller.signal });
       if (controller.signal.aborted) return;
       recordAiUsage('sketch', result.usd);
       setPhase({ kind: 'edit' });
@@ -184,7 +185,7 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
     }
-  }, [canSend, phase.kind, sketch, input, onResult]);
+  }, [canSend, phase.kind, sketch, input, model, onResult]);
 
   // ---- the pen ----
   const [wrapRef, wrap] = useElementSize<HTMLDivElement>();
@@ -382,11 +383,15 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
       {/* What goes where, which model, roughly what it costs */}
       <div className="flex flex-col gap-1 px-1" data-testid="sketch-send-info">
         <p className={subtextStyle} data-testid="sketch-model">
-          {own
-            ? t('training.ai.model', 'Model: {{model}}', { model })
-            : t('training.ai.modelFallback', 'Model: {{model}} (your chosen model cannot read pictures)', { model })}
+          {resolved.reason === 'noVision'
+            ? t('training.ai.modelFallback', 'Model: {{model}} (your chosen model cannot read pictures)', { model })
+            : resolved.reason === 'retired'
+              ? t('training.ai.modelRetired', 'Model: {{model}} (your chosen {{chosen}} is no longer on your account)', { model, chosen: resolved.replaced })
+              : t('training.ai.model', 'Model: {{model}}', { model })}
           {' · '}
-          {t('training.ai.cost', 'about ${{usd}} on your account', { usd: estimate.toFixed(2) })}
+          {modelPrice(model).known
+            ? t('training.ai.cost', 'about ${{usd}} on your account', { usd: estimate.toFixed(2) })
+            : t('training.ai.costUnknown', '≈ ${{usd}} on your account (no list price for this model, so a high guess)', { usd: estimate.toFixed(2) })}
         </p>
         <p className={subtextStyle}>
           {t('training.ai.privacy', 'Only the drawing and your text go to your own AI provider, on your key. No players, no names.')}

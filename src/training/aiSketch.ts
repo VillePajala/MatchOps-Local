@@ -13,9 +13,11 @@
  *   coordinates and the coach's idea text (plus the optional players /
  *   minutes / age hints) are sent. No roster, no names, no team data.
  * - The sketch has its own model setting (a drawing job, not the drafting
- *   model), defaulting to DRILL_SKETCH_MODEL. No silent fallback: the model
- *   shown before sending is the one used, and a hand-set model that cannot
- *   read pictures is replaced by the default only with the UI saying so.
+ *   model). Its default is the first of SKETCH_MODEL_PREFERENCES that the
+ *   coach's account lists (aiDrafting.resolveModelFrom). No silent fallback:
+ *   the sheet names the model before sending and sends that one; a saved
+ *   choice that is gone from the account, or cannot read pictures, is named
+ *   as replaced.
  * - Speed (the first real try ran out of time at 90 s): a reasoning model is
  *   asked to think little (`reasoning_effort: 'low'`), the timeout is 180 s
  *   and the sheet counts the seconds with Cancel next to them.
@@ -30,8 +32,9 @@ import {
   DRILL_SKETCH_MODEL,
   DraftingError,
   MAX_SKETCH_COMPLETION_TOKENS,
-  isVisionModel,
+  completionUsd,
   postChatCompletion,
+  resolveAiModel,
   type ChatContentPart,
   type ReasoningEffort,
 } from '@/utils/aiDrafting';
@@ -60,7 +63,7 @@ import {
 } from './types';
 
 // The sketch model's settings live next to the drafting model's (Settings reads them without the drill code).
-export { DRILL_SKETCH_MODEL, SKETCH_MODEL_CHOICES, isVisionModel } from '@/utils/aiDrafting';
+export { DRILL_SKETCH_MODEL, SKETCH_MODEL_PREFERENCES, isVisionModel } from '@/utils/aiDrafting';
 
 /** A whole diagram as JSON after looking at a picture, thinking included: more room than a report. */
 export const SKETCH_MAX_COMPLETION_TOKENS = MAX_SKETCH_COMPLETION_TOKENS;
@@ -68,28 +71,6 @@ export const SKETCH_MAX_COMPLETION_TOKENS = MAX_SKETCH_COMPLETION_TOKENS;
 export const SKETCH_TIMEOUT_MS = 180_000;
 /** The message a sketch fails with when the answer was cut off at its token budget. */
 export const SKETCH_CUT_OFF = 'cut off';
-
-/**
- * List prices per 1M tokens [input, output] (OpenAI model pages, 2026-12-09)
- * for the cost line and the usage counter. A model not listed is priced as
- * the default: an estimate, never a bill.
- */
-const SKETCH_USD_PER_1M: Record<string, readonly [number, number]> = {
-  'gpt-6.1-terra': [1, 5],
-  'gpt-6-luna': [0.1, 0.5],
-  'gpt-5-mini': [0.25, 2],
-  'gpt-5-nano': [0.05, 0.4],
-  'gpt-4.1-mini': [0.4, 1.6],
-  'gpt-4.1-nano': [0.1, 0.4],
-  'gpt-4o-mini': [0.15, 0.6],
-};
-const priceOf = (model: string) => SKETCH_USD_PER_1M[model] ?? SKETCH_USD_PER_1M[DRILL_SKETCH_MODEL];
-
-/** What a sketch request costs from token counts, at the model's list price. */
-export function sketchUsd(model: string, inputTokens: number, outputTokens: number): number {
-  const [inUsd, outUsd] = priceOf(model);
-  return Math.ceil(((inputTokens / 1_000_000) * inUsd + (outputTokens / 1_000_000) * outUsd) * 10_000) / 10_000;
-}
 
 /**
  * Image input tokens for the pre-flight estimate: a "low" detail image is a
@@ -113,16 +94,6 @@ export const SKETCH_AREAS: DrillDiagramArea[] = ['half', 'full', 'grid'];
 export function sketchReasoningEffort(model: string): ReasoningEffort | undefined {
   if (/-chat(\b|-|$)/.test(model)) return undefined;
   return /^(gpt-5|gpt-6|o[134])(\b|-|$)/.test(model) ? 'low' : undefined;
-}
-
-/**
- * The model a sketch goes to, from the coach's sketch-model setting. `own` is
- * false only when a hand-set model cannot read pictures and the default is used
- * instead - the sheet says so (no silent fallback).
- */
-export function sketchModelFor(chosen: string | null | undefined): { model: string; own: boolean } {
-  if (chosen && isVisionModel(chosen)) return { model: chosen, own: true };
-  return { model: DRILL_SKETCH_MODEL, own: !chosen };
 }
 
 export interface SketchInput {
@@ -433,7 +404,7 @@ const CHARS_PER_TOKEN = 4;
 export function estimateSketchUsd(input: SketchInput, model: string = DRILL_SKETCH_MODEL): number {
   const inputTokens =
     (buildSketchInstructions(input.language).length + JSON.stringify(sketchPayload(input)).length) / CHARS_PER_TOKEN + SKETCH_IMAGE_TOKENS;
-  return Math.ceil(sketchUsd(model, inputTokens, SKETCH_MAX_COMPLETION_TOKENS) * 100) / 100;
+  return Math.ceil(completionUsd(inputTokens, SKETCH_MAX_COMPLETION_TOKENS, model) * 100) / 100;
 }
 
 // ---------------------------------------------------------------------------
@@ -659,18 +630,21 @@ export interface SketchResult extends SketchDraft {
 export async function draftDrillFromSketch({
   input,
   imageDataUrl,
+  model: shownModel,
   signal,
 }: {
   input: SketchInput;
   /** The sketch as a PNG / JPEG data URL, or null when it could not be drawn (the strokes still go). */
   imageDataUrl: string | null;
+  /** The model the sheet named before sending (useResolvedAiModel): what is shown is what is used. */
+  model?: string;
   signal?: AbortSignal;
 }): Promise<SketchResult> {
   const state = getAiProviderState();
   if (!state.connected) throw new DraftingError('unauthorized', 'No AI provider is connected on this device');
-  const { model } = sketchModelFor(state.sketchModel);
+  const model = shownModel ?? (await resolveAiModel('sketch')).model;
 
-  const { content, ranOut, inputTokens, outputTokens, shape } = await postChatCompletion({
+  const { content, ranOut, billed, inputTokens, outputTokens, shape } = await postChatCompletion({
     model,
     messages: [
       { role: 'system', content: buildSketchInstructions(input.language) },
@@ -685,9 +659,6 @@ export async function draftDrillFromSketch({
     reasoningEffort: sketchReasoningEffort(model),
     signal,
   });
-  // At this model's price, not the drafting default's.
-  const billed = sketchUsd(model, inputTokens, outputTokens);
-
   // finish_reason 'length': the budget ran out (thinking counts too), so the
   // JSON is unfinished whatever came back. Its own message, so the sheet can
   // say "cut off" instead of "unreadable".

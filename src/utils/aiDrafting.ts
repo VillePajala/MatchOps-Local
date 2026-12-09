@@ -23,7 +23,15 @@
  * review screen renders them in the coach's language.
  */
 
-import { AI_PROVIDERS, getAiProviderKey, getAiProviderState } from '@/utils/aiProvider';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AI_PROVIDERS,
+  getAccountModelIds,
+  getAiProviderKey,
+  getAiProviderState,
+  peekAccountModelIds,
+  useAiProviderState,
+} from '@/utils/aiProvider';
 import type { GamePacket } from '@/utils/gamePacket';
 import type { DayPacket } from '@/utils/playtimePlanner/dayReportPacket';
 import { gamePacketFingerprint, playerRef, UNKNOWN_PLAYER_REF } from '@/utils/gamePacket';
@@ -33,31 +41,23 @@ import logger from '@/utils/logger';
 const CODES_EXAMPLE = `${playerRef(1)}, ${playerRef(2)} and ${UNKNOWN_PLAYER_REF}`;
 
 /**
- * The default drafting model: the cheap tier, because this is the coach's own
- * bill and a match report is a summarising job. Confirmed present on the
- * owner's account. A coach can pick another in Settings; there is deliberately
- * NO automatic fallback, because silently swapping the model would change the
- * prose, the price and the result without telling anyone.
+ * The default model, as a PREFERENCE LIST rather than one id: OpenAI retires
+ * models (gpt-5-mini, the old default, is shut down on 2026-12-11 -
+ * https://developers.openai.com/api/docs/deprecations) and its own pages do
+ * not agree on the replacement's name. So the first of these that the coach's
+ * account actually lists is used (resolveModelFrom). All are cheap-tier
+ * models that read images and write structured output.
+ *
+ * A coach can pick another in Settings; there is deliberately NO silent
+ * fallback: the model shown is the one used, and a saved choice that has
+ * disappeared from the account is named as replaced, not swapped quietly.
  */
-export const DRAFTING_MODEL = 'gpt-5-mini';
-
-/**
- * The default sketch model. OpenAI's docs (models + deprecations pages,
- * read 2026-12-09): gpt-5-mini - the drafting default - is retired on
- * 2026-12-11 with gpt-6.1-terra named as its replacement; gpt-4.1-mini is
- * retired 2027-01-14. GPT-6.1 Terra is the "fast, efficient" tier, reads
- * images and supports structured outputs on Chat Completions. With
- * `reasoning_effort: 'low'` it looks at the picture without the default
- * (medium) amount of thinking that made the first sketch run out of time.
- */
-export const DRILL_SKETCH_MODEL = 'gpt-6.1-terra';
-/**
- * What the sketch settings offer besides the account's own cheap vision
- * models: the default, and GPT-6 Luna (the docs' "most efficient" tier:
- * faster and cheaper, a plainer drawing). No flagship: a mis-tap must not run
- * up a bill.
- */
-export const SKETCH_MODEL_CHOICES = [DRILL_SKETCH_MODEL, 'gpt-6-luna'] as const;
+export const DRAFTING_MODEL_PREFERENCES = ['gpt-6.1-terra', 'gpt-5.6-terra', 'gpt-5.4-mini', 'gpt-5-mini'] as const;
+/** A drill sketch is a drawing job: the same cheap vision tiers, in the same order. */
+export const SKETCH_MODEL_PREFERENCES = DRAFTING_MODEL_PREFERENCES;
+/** The first preference: used when the account's list cannot be read (and still shown by name). */
+export const DRAFTING_MODEL: string = DRAFTING_MODEL_PREFERENCES[0];
+export const DRILL_SKETCH_MODEL: string = SKETCH_MODEL_PREFERENCES[0];
 
 /**
  * Model ids that read images: the GPT-4o / 4.1 / 5 / 6 families and the
@@ -67,14 +67,95 @@ export function isVisionModel(model: string): boolean {
   return /^(gpt-4o|gpt-4\.1|gpt-5|gpt-6|o[134])(\b|-|$)/.test(model);
 }
 
+export type AiModelUse = 'drafting' | 'sketch';
+
+export interface ResolvedModel {
+  /** The model a request goes to - and the one the screen names. */
+  model: string;
+  /**
+   * The coach's saved choice when it is NOT the one used: it has disappeared
+   * from the account (retired), or - for a sketch - it cannot read pictures.
+   */
+  replaced: string | null;
+  reason: 'retired' | 'noVision' | null;
+}
+
 /**
- * Rough list prices in USD per 1M tokens, for the cost hint only - and they are
- * the DEFAULT model's prices. `estimateDraftUsd` is therefore an estimate for
- * the default and a rough order of magnitude for anything else, which is what
- * the settings card says when another model is chosen.
+ * Which model to use, from the coach's saved choice and the account's model
+ * list (null = the list could not be read). The choice wins when the account
+ * has it (or when the list is unknown); otherwise the first preference the
+ * account lists, else the first preference.
  */
-export const DRAFTING_USD_PER_1M_INPUT = 0.25;
-export const DRAFTING_USD_PER_1M_OUTPUT = 2.0;
+export function resolveModelFrom(use: AiModelUse, chosen: string | null | undefined, accountIds: string[] | null | undefined): ResolvedModel {
+  const prefs: readonly string[] = use === 'sketch' ? SKETCH_MODEL_PREFERENCES : DRAFTING_MODEL_PREFERENCES;
+  const ids = accountIds && accountIds.length > 0 ? accountIds : null;
+  const fallback = (ids && prefs.find((p) => ids.includes(p))) || prefs[0];
+  if (chosen) {
+    if (use === 'sketch' && !isVisionModel(chosen)) return { model: fallback, replaced: chosen, reason: 'noVision' };
+    if (ids && !ids.includes(chosen)) return { model: fallback, replaced: chosen, reason: 'retired' };
+    return { model: chosen, replaced: null, reason: null };
+  }
+  return { model: fallback, replaced: null, reason: null };
+}
+
+/** The model for a request now: reads the account's list (once per session) and resolves. */
+export async function resolveAiModel(use: AiModelUse): Promise<ResolvedModel> {
+  const state = getAiProviderState();
+  const ids = await getAccountModelIds(state.provider);
+  return resolveModelFrom(use, use === 'sketch' ? state.sketchModel : state.model, ids);
+}
+
+/**
+ * The same resolution for a screen, so it can name the model before sending.
+ * `settled` is false while the account's list is still being read;
+ * `defaultModel` is what the default resolves to (the pickers name it).
+ */
+export function useResolvedAiModel(use: AiModelUse): ResolvedModel & { settled: boolean; defaultModel: string } {
+  const state = useAiProviderState();
+  const chosen = use === 'sketch' ? state.sketchModel : state.model;
+  const [ids, setIds] = useState<string[] | null | undefined>(() => peekAccountModelIds());
+  useEffect(() => {
+    if (!state.connected) return;
+    let live = true;
+    void getAccountModelIds(state.provider).then((read) => {
+      if (live) setIds(read);
+    });
+    return () => {
+      live = false;
+    };
+  }, [state.connected, state.provider, state.keyHint]);
+  return useMemo(
+    () => ({ ...resolveModelFrom(use, chosen, ids), settled: ids !== undefined, defaultModel: resolveModelFrom(use, null, ids).model }),
+    [use, chosen, ids],
+  );
+}
+
+/**
+ * List prices in USD per 1M tokens [input, output], from the model pages at
+ * https://developers.openai.com/api/docs/models (read 2026-12-09). For the
+ * cost hints and the usage counter only - the provider's bill is the real
+ * number.
+ */
+const MODEL_USD_PER_1M: Record<string, readonly [number, number]> = {
+  'gpt-6.1-terra': [1, 5],
+  'gpt-5.6-terra': [2, 12],
+  'gpt-5.4-mini': [0.75, 4.5],
+  'gpt-5-mini': [0.25, 2],
+  'gpt-5-nano': [0.05, 0.4],
+  'gpt-6-luna': [0.1, 0.5],
+  'gpt-4.1-mini': [0.4, 1.6],
+  'gpt-4.1-nano': [0.1, 0.4],
+  'gpt-4o-mini': [0.15, 0.6],
+};
+/** A model without a listed price: the dearest cheap tier above, so the estimate errs high. */
+const UNKNOWN_MODEL_USD_PER_1M = [2, 12] as const;
+
+/** A model's list price; `known` false means a conservative guess (shown as "≈"). */
+export function modelPrice(model: string): { input: number; output: number; known: boolean } {
+  const listed = MODEL_USD_PER_1M[model];
+  const [input, output] = listed ?? UNKNOWN_MODEL_USD_PER_1M;
+  return { input, output, known: !!listed };
+}
 /**
  * Hard ceiling on what we will pay for in one answer.
  *
@@ -175,22 +256,19 @@ export class DraftingError extends Error {
   }
 }
 
-/** Cost of a completion from its own token counts. */
-export function completionUsd(inputTokens: number, outputTokens: number): number {
-  const usd =
-    (inputTokens / 1_000_000) * DRAFTING_USD_PER_1M_INPUT + (outputTokens / 1_000_000) * DRAFTING_USD_PER_1M_OUTPUT;
+/** Cost of a completion from its own token counts, at the model's list price. */
+export function completionUsd(inputTokens: number, outputTokens: number, model: string = DRAFTING_MODEL): number {
+  const { input, output } = modelPrice(model);
+  const usd = (inputTokens / 1_000_000) * input + (outputTokens / 1_000_000) * output;
   return Math.ceil(usd * 10_000) / 10_000;
 }
 
 /** Chars per token, near enough for a pre-flight cost hint. */
 const CHARS_PER_TOKEN = 4;
 
-export function estimateDraftUsd(packet: GamePacket): number {
+export function estimateDraftUsd(packet: GamePacket, model: string = DRAFTING_MODEL): number {
   const inputTokens = JSON.stringify(packet).length / CHARS_PER_TOKEN;
-  const usd =
-    (inputTokens / 1_000_000) * DRAFTING_USD_PER_1M_INPUT +
-    (MAX_COMPLETION_TOKENS / 1_000_000) * DRAFTING_USD_PER_1M_OUTPUT;
-  return Math.ceil(usd * 100) / 100;
+  return Math.ceil(completionUsd(inputTokens, MAX_COMPLETION_TOKENS, model) * 100) / 100;
 }
 
 /**
@@ -587,7 +665,7 @@ export async function postChatCompletion({
   return {
     content,
     ranOut: choice?.finish_reason === 'length',
-    billed: completionUsd(shape.promptTokens, shape.completionTokens),
+    billed: completionUsd(shape.promptTokens, shape.completionTokens, model),
     inputTokens: shape.promptTokens,
     outputTokens: shape.completionTokens,
     shape,
@@ -604,8 +682,6 @@ export async function draftMatchReport({
   if (!state.connected) {
     throw new DraftingError('unauthorized', 'No AI provider is connected on this device');
   }
-  // Explicit argument, else the coach's own choice, else the app's default.
-  const chosenModel = model ?? state.model ?? DRAFTING_MODEL;
   const key = getAiProviderKey();
   if (!key) throw new DraftingError('unauthorized', 'No provider key on this device');
 
@@ -614,6 +690,8 @@ export async function draftMatchReport({
     // Refused here rather than billed to the coach.
     throw new DraftingError('tooLarge', 'This match has more data than one request should carry');
   }
+  // Explicit argument, else the coach's own choice if the account has it, else the resolved default.
+  const chosenModel = model ?? (await resolveAiModel('drafting')).model;
 
   const { content, ranOut, billed, inputTokens, outputTokens, shape } = await postChatCompletion({
     model: chosenModel,
@@ -662,7 +740,7 @@ export async function draftMatchReport({
           usage: {
             inputTokens,
             outputTokens,
-            estimatedUsd: completionUsd(inputTokens, outputTokens),
+            estimatedUsd: completionUsd(inputTokens, outputTokens, chosenModel),
           },
         }
       : {}),
@@ -731,7 +809,7 @@ export async function translateReport({
     throw new DraftingError('tooLarge', 'This report is longer than one translation request should carry');
   }
 
-  const chosenModel = model ?? state.model ?? DRAFTING_MODEL;
+  const chosenModel = model ?? (await resolveAiModel('drafting')).model;
   const target = LANGUAGE_NAMES[language];
 
   const { content, ranOut, billed } = await postChatCompletion({
@@ -829,7 +907,7 @@ export async function groupPlayerNotes({
     throw new DraftingError('tooLarge', 'There are more notes here than one request should carry');
   }
 
-  const chosenModel = model ?? state.model ?? DRAFTING_MODEL;
+  const chosenModel = model ?? (await resolveAiModel('drafting')).model;
 
   const { content, ranOut, billed } = await postChatCompletion({
     model: chosenModel,
@@ -874,12 +952,9 @@ export async function groupPlayerNotes({
 // ── Plan report (Raportti · <plan>) ──────────────────────────────────────────
 
 /** Rough cost of a day-summary request, same formula as a match draft. */
-export function estimateDaySummaryUsd(packet: DayPacket): number {
+export function estimateDaySummaryUsd(packet: DayPacket, model: string = DRAFTING_MODEL): number {
   const inputTokens = JSON.stringify(packet).length / CHARS_PER_TOKEN;
-  const usd =
-    (inputTokens / 1_000_000) * DRAFTING_USD_PER_1M_INPUT +
-    (MAX_COMPLETION_TOKENS / 1_000_000) * DRAFTING_USD_PER_1M_OUTPUT;
-  return Math.ceil(usd * 100) / 100;
+  return Math.ceil(completionUsd(inputTokens, MAX_COMPLETION_TOKENS, model) * 100) / 100;
 }
 
 export interface DaySummaryDraft {
@@ -1001,7 +1076,6 @@ export async function draftDaySummary({
   if (!state.connected) {
     throw new DraftingError('unauthorized', 'No AI provider is connected on this device');
   }
-  const chosenModel = model ?? state.model ?? DRAFTING_MODEL;
   if (packet.games.length === 0) throw new DraftingError('invalidResponse', 'No played games to summarise');
 
   const packetJson = JSON.stringify(packet);
@@ -1009,6 +1083,7 @@ export async function draftDaySummary({
     // Refused here rather than billed to the coach.
     throw new DraftingError('tooLarge', 'This day has more data than one request should carry');
   }
+  const chosenModel = model ?? (await resolveAiModel('drafting')).model;
 
   const { content, ranOut, billed, inputTokens, outputTokens, shape } = await postChatCompletion({
     model: chosenModel,
@@ -1052,7 +1127,7 @@ export async function draftDaySummary({
     sections,
     model: chosenModel,
     ...(inputTokens || outputTokens
-      ? { usage: { inputTokens, outputTokens, estimatedUsd: completionUsd(inputTokens, outputTokens) } }
+      ? { usage: { inputTokens, outputTokens, estimatedUsd: completionUsd(inputTokens, outputTokens, chosenModel) } }
       : {}),
   };
 }

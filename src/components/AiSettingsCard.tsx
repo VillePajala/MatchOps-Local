@@ -9,7 +9,7 @@
 
 'use client';
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '@/contexts/ToastProvider';
 import ConfirmationModal from '@/components/ConfirmationModal';
@@ -42,7 +42,7 @@ import {
   pillQuietStyle,
 } from '@/styles/modalStyles';
 import { resetAiUsage, useAiUsage } from '@/utils/aiUsage';
-import { DRAFTING_MODEL, DRILL_SKETCH_MODEL, SKETCH_MODEL_CHOICES, isVisionModel } from '@/utils/aiDrafting';
+import { isVisionModel, useResolvedAiModel, type AiModelUse } from '@/utils/aiDrafting';
 
 interface AiSettingsCardProps {
   userId?: string;
@@ -59,6 +59,51 @@ const primary = secondary;
 // pill; the solid red is only on the confirm dialog's final button.
 const danger = `${dangerButtonStyle} shrink-0 min-h-11! px-4! text-sm!`;
 const rowKey = 'font-ui text-base font-medium text-ink';
+
+/**
+ * One model picker: "(default)" names the model the default resolves to on
+ * this account (aiDrafting.resolveModelFrom), the account's cheap-tier models
+ * follow. A saved choice that is gone from the account is named, with the
+ * model used instead - never swapped silently.
+ */
+function ModelSelect({
+  use,
+  id,
+  chosen,
+  models,
+  onPick,
+}: {
+  use: AiModelUse;
+  id: string;
+  chosen: string | null;
+  models: string[];
+  onPick: (model: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  const resolved = useResolvedAiModel(use);
+  const replaced = resolved.replaced;
+  const value = chosen && !replaced ? chosen : '';
+  const options = [...(chosen && !replaced ? [chosen] : []), ...models].filter((m, i, all) => all.indexOf(m) === i);
+  return (
+    <>
+      <select id={id} value={value} onChange={(e) => onPick(e.target.value || null)} className={selectStyle} data-testid={id}>
+        <option value="">{t('aiSettings.modelDefault', '{{model}} (default)', { model: resolved.defaultModel })}</option>
+        {options.map((m) => (
+          <option key={m} value={m}>
+            {m}
+          </option>
+        ))}
+      </select>
+      {replaced && (
+        <p className={`${subtextStyle} text-ink!`} role="status" data-testid={`${id}-replaced`}>
+          {resolved.reason === 'noVision'
+            ? t('aiSettings.modelNoVision', '{{chosen}} cannot read pictures, so {{model}} is used instead.', { chosen: replaced, model: resolved.model })
+            : t('aiSettings.modelRetired', '{{chosen}} is no longer on your account, so {{model}} is used instead. Pick another model, or keep the default.', { chosen: replaced, model: resolved.model })}
+        </p>
+      )}
+    </>
+  );
+}
 
 const AiSettingsCard: React.FC<AiSettingsCardProps> = ({ userId }) => {
   const { t } = useTranslation();
@@ -79,6 +124,17 @@ const AiSettingsCard: React.FC<AiSettingsCardProps> = ({ userId }) => {
       setLoadingModels(false);
     }
   }, [loadingModels]);
+  // Read once the AI is connected: the pickers and the defaults both need the account's list.
+  useEffect(() => {
+    if (!state.connected) return;
+    let live = true;
+    void listAiModels().then((list) => {
+      if (live) setModels(list);
+    });
+    return () => {
+      live = false;
+    };
+  }, [state.connected, state.keyHint]);
   const [gateOpen, setGateOpen] = useState(false);
   const [keyInput, setKeyInput] = useState('');
   const [testing, setTesting] = useState(false);
@@ -244,30 +300,7 @@ const AiSettingsCard: React.FC<AiSettingsCardProps> = ({ userId }) => {
           <label htmlFor="ai-model-select" className={`block ${rowKey}`}>
             {t('aiSettings.modelLabel', 'Model used for report drafts')}
           </label>
-          <select
-            id="ai-model-select"
-            value={state.model ?? DRAFTING_MODEL}
-            onChange={(e) => setAiModel(e.target.value === DRAFTING_MODEL ? null : e.target.value)}
-            className={selectStyle}
-            data-testid="ai-model-select"
-          >
-            <option value={DRAFTING_MODEL}>
-              {t('aiSettings.modelDefault', '{{model}} (default)', { model: DRAFTING_MODEL })}
-            </option>
-            {/* The stored choice first, even before the list loads: otherwise the
-                only option is the default and the dropdown claims a model the
-                coach is not using. */}
-            {state.model && state.model !== DRAFTING_MODEL && !models.includes(state.model) && (
-              <option value={state.model}>{state.model}</option>
-            )}
-            {models
-              .filter((m) => m !== DRAFTING_MODEL)
-              .map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-          </select>
+          <ModelSelect use="drafting" id="ai-model-select" chosen={state.model} models={models} onPick={setAiModel} />
           {models.length === 0 && (
             <button
               type="button"
@@ -282,8 +315,8 @@ const AiSettingsCard: React.FC<AiSettingsCardProps> = ({ userId }) => {
             </button>
           )}
           <p className={subtextStyle}>
-            {state.model && state.model !== DRAFTING_MODEL
-              ? t('aiSettings.modelCustomHint', 'The cost figures here are the default model\'s prices, so they are only a rough guide for {{model}}. Larger models write better and cost more.', { model: state.model })
+            {state.model
+              ? t('aiSettings.modelCustomHint', 'Cost figures use the list price of {{model}} when it is known, otherwise a deliberately high guess. Larger models write better and cost more.', { model: state.model })
               : t('aiSettings.modelHint', 'Only the low-cost models on your account are offered, so a mis-tap here cannot run up a bill. There is no automatic fallback either: if a model stops working the draft says so, rather than quietly using another one.')}
           </p>
         </div>
@@ -294,29 +327,7 @@ const AiSettingsCard: React.FC<AiSettingsCardProps> = ({ userId }) => {
           <label htmlFor="ai-sketch-model-select" className={`block ${rowKey}`}>
             {t('aiSettings.sketchModelLabel', 'Model used for drill sketches')}
           </label>
-          <select
-            id="ai-sketch-model-select"
-            value={state.sketchModel ?? DRILL_SKETCH_MODEL}
-            onChange={(e) => setAiSketchModel(e.target.value === DRILL_SKETCH_MODEL ? null : e.target.value)}
-            className={selectStyle}
-            data-testid="ai-sketch-model-select"
-          >
-            <option value={DRILL_SKETCH_MODEL}>
-              {t('aiSettings.modelDefault', '{{model}} (default)', { model: DRILL_SKETCH_MODEL })}
-            </option>
-            {/* The stored choice is always an option: the select never claims a model that is not used. */}
-            {[
-              ...SKETCH_MODEL_CHOICES,
-              ...(state.sketchModel ? [state.sketchModel] : []),
-              ...models.filter(isVisionModel),
-            ]
-              .filter((m, i, all) => m !== DRILL_SKETCH_MODEL && all.indexOf(m) === i)
-              .map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-          </select>
+          <ModelSelect use="sketch" id="ai-sketch-model-select" chosen={state.sketchModel} models={models.filter(isVisionModel)} onPick={setAiSketchModel} />
           <p className={subtextStyle}>
             {t('aiSettings.sketchModelHint', 'A sketch is a drawing job: the model has to read your picture. The default is a fast model; the sketch screen shows the model before you send.')}
           </p>

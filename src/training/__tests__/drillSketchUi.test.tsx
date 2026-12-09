@@ -11,7 +11,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import DrillLibrary from '../DrillLibrary';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
-import { acceptAiConsent, resetAiProviderStateForTests, setAiProviderKey, setAiSketchModel } from '@/utils/aiProvider';
+import { acceptAiConsent, primeAccountModelIdsForTests, resetAiProviderStateForTests, setAiProviderKey, setAiSketchModel } from '@/utils/aiProvider';
 import { DRILL_SKETCH_MODEL } from '@/utils/aiDrafting';
 import { getAiUsage, resetAiUsageStateForTests } from '@/utils/aiUsage';
 import { setLabsEnabled } from '@/utils/labs';
@@ -86,6 +86,8 @@ beforeEach(() => {
   __resetModalHardwareBackForTests();
   setLabsEnabled(false);
   global.fetch = fetchMock as unknown as typeof fetch;
+  // The account's model list is unknown (no GET /v1/models): the first preference is named.
+  primeAccountModelIdsForTests(null);
 });
 
 const connect = () => {
@@ -291,6 +293,30 @@ describe('Luonnostele (AI): the sketch screen', () => {
     });
     await waitFor(() => expect(screen.getByTestId('drill-editor')).toBeInTheDocument());
     expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body)).model).toBe('gpt-6-luna');
+  });
+
+  /** @critical a saved sketch model that is gone from the account is named as replaced, and the replacement is sent. */
+  it('names a retired sketch model and sends the resolved one', async () => {
+    primeAccountModelIdsForTests(['gpt-5.4-mini', 'gpt-6-luna']);
+    connect();
+    setAiSketchModel('gpt-5-mini');
+    fetchMock.mockResolvedValue(ok());
+    openSketch();
+    expect(screen.getByTestId('sketch-model')).toHaveTextContent('Model: gpt-5.4-mini (your chosen gpt-5-mini is no longer on your account)');
+    fireEvent.change(screen.getByTestId('sketch-idea'), { target: { value: 'rondo' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-sketch-send'));
+    });
+    await waitFor(() => expect(screen.getByTestId('drill-editor')).toBeInTheDocument());
+    expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body)).model).toBe('gpt-5.4-mini');
+  });
+
+  it('a model without a list price shows its cost as a high guess', () => {
+    connect();
+    setAiSketchModel('gpt-6.9-mini');
+    openSketch();
+    expect(screen.getByTestId('sketch-model')).toHaveTextContent('Model: gpt-6.9-mini');
+    expect(screen.getByTestId('sketch-model')).toHaveTextContent(/≈ \$\d+\.\d\d on your account \(no list price/);
   });
 
   it('counts the seconds while the AI draws, with Cancel next to them', async () => {

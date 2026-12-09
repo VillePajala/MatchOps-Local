@@ -7,10 +7,17 @@ import React from 'react';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import AiSettingsCard from '../AiSettingsCard';
 import { deleteAllClips } from '@/utils/audioClipStore';
-import { acceptAiConsent, getAiProviderState, resetAiProviderStateForTests, setAiProviderKey } from '@/utils/aiProvider';
+import {
+  acceptAiConsent,
+  getAiProviderState,
+  primeAccountModelIdsForTests,
+  resetAiProviderStateForTests,
+  setAiModel,
+  setAiProviderKey,
+} from '@/utils/aiProvider';
 import { recordAiUsage, resetAiUsageStateForTests } from '@/utils/aiUsage';
 import { setLabsEnabled } from '@/utils/labs';
-import { DRILL_SKETCH_MODEL, SKETCH_MODEL_CHOICES } from '@/utils/aiDrafting';
+import { DRAFTING_MODEL, DRILL_SKETCH_MODEL } from '@/utils/aiDrafting';
 
 const showToast = jest.fn();
 jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast }) }));
@@ -100,14 +107,33 @@ describe('AiSettingsCard', () => {
     expect(getAiProviderState().pseudonymize).toBe(false);
   });
 
+  /** The pickers list the account's cheap tiers - the GPT-6 era's terra / luna too - never a flagship. */
+  it('model pickers: default named as resolved, new cheap families offered, flagships not', async () => {
+    primeAccountModelIdsForTests(['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-5.4-mini', 'gpt-5-mini-2025-08-07', 'gpt-4.1-mini']);
+    acceptAiConsent();
+    setAiProviderKey('sk-abcdefghijklmnop');
+    render(<AiSettingsCard userId="u1" />);
+    const drafting = screen.getByTestId('ai-model-select') as HTMLSelectElement;
+    await waitFor(() => expect([...drafting.options].map((o) => o.value)).toContain('gpt-6-luna'));
+    const values = [...drafting.options].map((o) => o.value);
+    expect(values).toEqual(expect.arrayContaining(['', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-5.4-mini', 'gpt-4.1-mini']));
+    expect(values).not.toEqual(expect.arrayContaining(['gpt-6.2-sol']));
+    expect(values).not.toEqual(expect.arrayContaining(['gpt-6.2-astra']));
+    expect(values).not.toContain('gpt-5-mini-2025-08-07');
+    expect(drafting.options[0].textContent).toBe('gpt-6.1-terra (default)');
+    expect(screen.getByTestId('ai-sketch-model-select')).toHaveValue('');
+  });
+
   /** The sketch has its own model, next to the drafting one; the choice persists and never moves the drafting model. */
-  it('sketch model select: fast default, the choice persists, drafting model untouched', () => {
+  it('sketch model select: the choice persists, drafting model untouched', async () => {
+    primeAccountModelIdsForTests([DRILL_SKETCH_MODEL, 'gpt-6-luna']);
     acceptAiConsent();
     setAiProviderKey('sk-abcdefghijklmnop');
     const { unmount } = render(<AiSettingsCard userId="u1" />);
     const select = screen.getByTestId('ai-sketch-model-select') as HTMLSelectElement;
-    expect(select.value).toBe(DRILL_SKETCH_MODEL);
-    expect([...select.options].map((o) => o.value)).toEqual(expect.arrayContaining([...SKETCH_MODEL_CHOICES]));
+    await waitFor(() => expect([...select.options].map((o) => o.value)).toContain('gpt-6-luna'));
+    expect(select.value).toBe('');
+    expect(select.options[0].textContent).toBe(`${DRILL_SKETCH_MODEL} (default)`);
     act(() => {
       fireEvent.change(select, { target: { value: 'gpt-6-luna' } });
     });
@@ -116,13 +142,28 @@ describe('AiSettingsCard', () => {
     unmount();
 
     // Shown again from storage: the select names the model that will be used.
-    resetAiProviderStateForTests();
     render(<AiSettingsCard userId="u1" />);
-    expect((screen.getByTestId('ai-sketch-model-select') as HTMLSelectElement).value).toBe('gpt-6-luna');
+    expect(screen.getByTestId('ai-sketch-model-select')).toHaveValue('gpt-6-luna');
     act(() => {
-      fireEvent.change(screen.getByTestId('ai-sketch-model-select'), { target: { value: DRILL_SKETCH_MODEL } });
+      fireEvent.change(screen.getByTestId('ai-sketch-model-select'), { target: { value: '' } });
     });
     expect(getAiProviderState().sketchModel).toBeNull();
+  });
+
+  /** @critical a retired saved choice is named with the model used instead - never swapped silently. */
+  it('a saved model that is gone from the account is named, with what is used instead', async () => {
+    primeAccountModelIdsForTests(['gpt-5.4-mini', 'gpt-6-luna']);
+    acceptAiConsent();
+    setAiProviderKey('sk-abcdefghijklmnop');
+    setAiModel('gpt-5-mini');
+    render(<AiSettingsCard userId="u1" />);
+    const note = await screen.findByTestId('ai-model-select-replaced');
+    expect(note).toHaveTextContent('gpt-5-mini is no longer on your account, so gpt-5.4-mini is used instead.');
+    expect(screen.getByTestId('ai-model-select')).toHaveValue('');
+    expect((screen.getByTestId('ai-model-select') as HTMLSelectElement).options[0].textContent).toBe('gpt-5.4-mini (default)');
+    // The saved choice is kept (it may come back), only not used.
+    expect(getAiProviderState().model).toBe('gpt-5-mini');
+    expect(DRAFTING_MODEL).toBe('gpt-6.1-terra');
   });
 
   /** The number a coach checks to answer "is this costing me anything?". */
