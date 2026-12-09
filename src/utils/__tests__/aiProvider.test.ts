@@ -11,6 +11,9 @@ import {
   acceptAiConsent,
   clearAiProviderKey,
   forgetAiAccount,
+  getAccountModelIds,
+  isCheapTierModel,
+  listAiModels,
   setAiAccount,
   getAiProviderKey,
   getAiProviderState,
@@ -184,5 +187,43 @@ describe('testAiProviderKey', () => {
     expect(await testAiProviderKey('sk-abcdefghijklmnop')).toBe('network');
     expect(await testAiProviderKey('   ')).toBe('unauthorized');
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('the account\'s model list (mocked fetch)', () => {
+  const fetchMock = jest.fn();
+  beforeEach(() => {
+    fetchMock.mockReset();
+    global.fetch = fetchMock as unknown as typeof fetch;
+    acceptAiConsent();
+    setAiProviderKey('sk-abcdefghijklmnop');
+  });
+  const listing = (ids: string[]) => ({ ok: true, status: 200, json: async () => ({ data: ids.map((id) => ({ id })) }) });
+
+  it('is read once per session and dropped when the key changes', async () => {
+    fetchMock.mockResolvedValue(listing(['gpt-6.1-terra', 'gpt-5-mini']));
+    expect(await getAccountModelIds()).toEqual(['gpt-5-mini', 'gpt-6.1-terra']);
+    expect(await getAccountModelIds()).toEqual(['gpt-5-mini', 'gpt-6.1-terra']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.openai.com/v1/models');
+    setAiProviderKey('sk-anotherkey123456');
+    await getAccountModelIds();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('a list that cannot be read is null and asked again next time', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({}) }).mockResolvedValueOnce(listing(['gpt-6-luna']));
+    expect(await getAccountModelIds()).toBeNull();
+    expect(await getAccountModelIds()).toEqual(['gpt-6-luna']);
+  });
+
+  /** Docs: terra = "fast, efficient", luna = "most efficient"; sol / astra are the flagships. */
+  it('the pickers offer the cheap tiers, the GPT-6 era\'s terra / luna included, and no flagship', async () => {
+    fetchMock.mockResolvedValue(
+      listing(['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-5.4-mini', 'gpt-5-nano', 'gpt-5-mini-2025-08-07', 'gpt-5.4-pro', 'gpt-realtime-mini']),
+    );
+    expect(await listAiModels()).toEqual(['gpt-5-nano', 'gpt-5.4-mini', 'gpt-6-luna', 'gpt-6.1-terra']);
+    expect(isCheapTierModel('gpt-6.2-sol')).toBe(false);
+    expect(isCheapTierModel('gpt-5.6-terra')).toBe(true);
   });
 });

@@ -9,11 +9,21 @@
  *
  * fetch is mocked throughout: no test ever calls a real provider.
  */
-import { acceptAiConsent, resetAiProviderStateForTests, setAiModel, setAiProviderKey } from '@/utils/aiProvider';
-import { MAX_SKETCH_COMPLETION_TOKENS } from '@/utils/aiDrafting';
+import {
+  acceptAiConsent,
+  getAiProviderState,
+  primeAccountModelIdsForTests,
+  resetAiProviderStateForTests,
+  setAiModel,
+  setAiProviderKey,
+  setAiSketchModel,
+} from '@/utils/aiProvider';
+import { MAX_SKETCH_COMPLETION_TOKENS, TIMEOUT_MESSAGE, completionUsd, resolveModelFrom } from '@/utils/aiDrafting';
 import { setLabsEnabled } from '@/utils/labs';
 import {
   DRILL_SKETCH_MODEL,
+  SKETCH_CUT_OFF,
+  SKETCH_TIMEOUT_MS,
   buildSketchInstructions,
   buildSketchUserContent,
   draftDrillFromSketch,
@@ -21,7 +31,7 @@ import {
   estimateSketchUsd,
   isVisionModel,
   mapSketchAnswer,
-  sketchModelFor,
+  sketchReasoningEffort,
   sketchResponseSchema,
   type SketchInput,
 } from '../aiSketch';
@@ -43,6 +53,8 @@ beforeEach(() => {
   resetAiProviderStateForTests();
   setLabsEnabled(true);
   global.fetch = fetchMock as unknown as typeof fetch;
+  // The account's model list, as GET /v1/models would give it (no request in these tests).
+  primeAccountModelIdsForTests([DRILL_SKETCH_MODEL, 'gpt-6-luna', 'gpt-4.1-mini', 'gpt-5-nano']);
 });
 
 const connect = () => {
@@ -289,16 +301,36 @@ describe('the request', () => {
     expect(isVisionModel('gpt-5-mini')).toBe(true);
     expect(isVisionModel('gpt-4.1-nano')).toBe(true);
     expect(isVisionModel('gpt-4o-mini')).toBe(true);
+    expect(isVisionModel('gpt-6.1-terra')).toBe(true);
+    expect(isVisionModel('gpt-6-luna')).toBe(true);
     expect(isVisionModel('gpt-3.5-turbo')).toBe(false);
-    expect(sketchModelFor(null)).toEqual({ model: DRILL_SKETCH_MODEL, own: true });
-    expect(sketchModelFor('gpt-4.1-mini')).toEqual({ model: 'gpt-4.1-mini', own: true });
-    expect(sketchModelFor('gpt-3.5-turbo-mini')).toEqual({ model: DRILL_SKETCH_MODEL, own: false });
+    expect(resolveModelFrom('sketch', null, null)).toEqual({ model: DRILL_SKETCH_MODEL, replaced: null, reason: null });
+    expect(resolveModelFrom('sketch', 'gpt-4.1-mini', ['gpt-4.1-mini'])).toEqual({ model: 'gpt-4.1-mini', replaced: null, reason: null });
+    expect(resolveModelFrom('sketch', 'gpt-3.5-turbo-mini', null)).toEqual({ model: DRILL_SKETCH_MODEL, replaced: 'gpt-3.5-turbo-mini', reason: 'noVision' });
   });
 
-  it('estimates a small cost before sending', () => {
+  /** @critical a model that does not reason rejects the parameter: it goes only to reasoning models. */
+  it('sends a low thinking budget only to reasoning models', () => {
+    for (const m of ['gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.2-sol', 'gpt-5-mini', 'gpt-5.1-mini', 'o3-mini', 'o4-mini', 'o1']) {
+      expect(sketchReasoningEffort(m)).toBe('low');
+    }
+    for (const m of ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4.1-nano', 'gpt-5-chat-latest', 'gpt-3.5-turbo']) {
+      expect(sketchReasoningEffort(m)).toBeUndefined();
+    }
+  });
+
+  it('a sketch has 180 s; the default model is a fast vision model with its own price', () => {
+    expect(SKETCH_TIMEOUT_MS).toBe(180_000);
+    expect(isVisionModel(DRILL_SKETCH_MODEL)).toBe(true);
+    expect(sketchReasoningEffort(DRILL_SKETCH_MODEL)).toBe('low');
+    expect(completionUsd(1_000_000, 0, 'gpt-6-luna')).toBeLessThan(completionUsd(1_000_000, 0, DRILL_SKETCH_MODEL));
+  });
+
+  it('estimates a small cost before sending, at the model\'s own price', () => {
     const usd = estimateSketchUsd(input());
     expect(usd).toBeGreaterThan(0);
-    expect(usd).toBeLessThan(0.05);
+    expect(usd).toBeLessThan(0.1);
+    expect(estimateSketchUsd(input(), 'gpt-6-luna')).toBeLessThan(usd);
   });
 });
 
@@ -312,7 +344,7 @@ describe('draftDrillFromSketch (mocked fetch)', () => {
   /** @critical the key only in the Authorization header; the image part, the strict schema and the budget cap in the body. */
   it('sends the image part with the key only in the header', async () => {
     connect();
-    setAiModel('gpt-4.1-mini');
+    setAiSketchModel('gpt-4.1-mini');
     fetchMock.mockResolvedValue(okResponse(answer(), { prompt_tokens: 2000, completion_tokens: 3000 }));
     const result = await draftDrillFromSketch({ input: input(), imageDataUrl: PNG });
 
@@ -325,6 +357,8 @@ describe('draftDrillFromSketch (mocked fetch)', () => {
     expect(body.model).toBe('gpt-4.1-mini');
     expect(body.max_completion_tokens).toBe(MAX_SKETCH_COMPLETION_TOKENS);
     expect(body.response_format.json_schema.strict).toBe(true);
+    // gpt-4.1 does not reason: the parameter would be rejected.
+    expect(body).not.toHaveProperty('reasoning_effort');
     expect(body.messages[0].role).toBe('system');
     expect(body.messages[1].content).toEqual(expect.arrayContaining([{ type: 'image_url', image_url: { url: PNG, detail: 'low' } }]));
     // Nothing but the sketch, the strokes and the idea: no roster fields.
@@ -335,12 +369,75 @@ describe('draftDrillFromSketch (mocked fetch)', () => {
     expect(result.usd).toBeGreaterThan(0);
   });
 
+  /** @critical the sketch has its own model setting; the drafting model does not change it. */
+  it('uses the sketch model setting with a low thinking budget, not the drafting model', async () => {
+    connect();
+    setAiModel('gpt-5-nano');
+    fetchMock.mockResolvedValue(okResponse(answer(), { prompt_tokens: 2000, completion_tokens: 3000 }));
+    let result = await draftDrillFromSketch({ input: input(), imageDataUrl: PNG });
+    let body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    expect(body.model).toBe(DRILL_SKETCH_MODEL);
+    expect(body.reasoning_effort).toBe('low');
+    expect(result.model).toBe(DRILL_SKETCH_MODEL);
+    expect(result.usd).toBe(completionUsd(2000, 3000, DRILL_SKETCH_MODEL));
+
+    setAiSketchModel('gpt-6-luna');
+    expect(getAiProviderState().sketchModel).toBe('gpt-6-luna');
+    expect(getAiProviderState().model).toBe('gpt-5-nano');
+    // Persisted on the device: a fresh read sees it.
+    resetAiProviderStateForTests();
+    primeAccountModelIdsForTests([DRILL_SKETCH_MODEL, 'gpt-6-luna']);
+    expect(getAiProviderState().sketchModel).toBe('gpt-6-luna');
+    result = await draftDrillFromSketch({ input: input(), imageDataUrl: PNG });
+    body = JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body));
+    expect(body.model).toBe('gpt-6-luna');
+    expect(result.model).toBe('gpt-6-luna');
+
+    setAiSketchModel(null);
+    expect(getAiProviderState().sketchModel).toBeNull();
+  });
+
+  /** @critical finish_reason 'length': the JSON is unfinished - a clear, billed "cut off", never a half drill. */
+  it('an answer cut off at the token budget fails as cut off, with its cost', async () => {
+    connect();
+    const half = JSON.stringify(answer()).slice(0, 200);
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{ message: { content: half }, finish_reason: 'length' }],
+        usage: { prompt_tokens: 3000, completion_tokens: MAX_SKETCH_COMPLETION_TOKENS },
+      }),
+    });
+    const error = await draftDrillFromSketch({ input: input(), imageDataUrl: PNG }).catch((e: unknown) => e);
+    expect(error).toMatchObject({ kind: 'noOutput', message: SKETCH_CUT_OFF });
+    expect((error as { billedUsd: number }).billedUsd).toBe(completionUsd(3000, MAX_SKETCH_COMPLETION_TOKENS, DRILL_SKETCH_MODEL));
+  });
+
+  it('a request that runs out of time is told apart from a lost connection', async () => {
+    connect();
+    fetchMock.mockRejectedValue(new DOMException('The operation timed out.', 'TimeoutError'));
+    await expect(draftDrillFromSketch({ input: input(), imageDataUrl: PNG })).rejects.toMatchObject({ kind: 'network', message: TIMEOUT_MESSAGE });
+  });
+
+  /** @critical what the sheet named is what is sent, even if the settings changed in between. */
+  it('sends the model the sheet named', async () => {
+    connect();
+    fetchMock.mockResolvedValue(okResponse(answer(), { prompt_tokens: 2000, completion_tokens: 3000 }));
+    const result = await draftDrillFromSketch({ input: input(), imageDataUrl: PNG, model: 'gpt-6-luna' });
+    expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body)).model).toBe('gpt-6-luna');
+    expect(result.model).toBe('gpt-6-luna');
+  });
+
   it('honours the caller\'s abort', async () => {
     connect();
     const controller = new AbortController();
     fetchMock.mockImplementation((_url: string, init: RequestInit) =>
       new Promise((_resolve, reject) => {
-        init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+        // Like fetch: an already-aborted signal rejects at once.
+        const abort = () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+        if (init.signal?.aborted) abort();
+        init.signal?.addEventListener('abort', abort);
       }),
     );
     const pending = draftDrillFromSketch({ input: input(), imageDataUrl: null, signal: controller.signal });

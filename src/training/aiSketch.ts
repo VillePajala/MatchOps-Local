@@ -12,8 +12,15 @@
  * - Only the sketch (a PNG of the pen strokes on the pitch), the strokes as
  *   coordinates and the coach's idea text (plus the optional players /
  *   minutes / age hints) are sent. No roster, no names, no team data.
- * - No silent model fallback: the coach's drafting model is used when it
- *   reads images; otherwise DRILL_SKETCH_MODEL is used and the UI names it.
+ * - The sketch has its own model setting (a drawing job, not the drafting
+ *   model). Its default is the first of SKETCH_MODEL_PREFERENCES that the
+ *   coach's account lists (aiDrafting.resolveModelFrom). No silent fallback:
+ *   the sheet names the model before sending and sends that one; a saved
+ *   choice that is gone from the account, or cannot read pictures, is named
+ *   as replaced.
+ * - Speed (the first real try ran out of time at 90 s): a reasoning model is
+ *   asked to think little (`reasoning_effort: 'low'`), the timeout is 180 s
+ *   and the sheet counts the seconds with Cancel next to them.
  *
  * The answer is mapped tolerantly: the schema makes the shape likely, not
  * certain, so every item goes through the app's own normalizer (bounds,
@@ -22,15 +29,17 @@
  */
 
 import {
+  DRILL_SKETCH_MODEL,
   DraftingError,
-  DRAFTING_USD_PER_1M_INPUT,
-  DRAFTING_USD_PER_1M_OUTPUT,
   MAX_SKETCH_COMPLETION_TOKENS,
   completionUsd,
   postChatCompletion,
+  resolveAiModel,
   type ChatContentPart,
+  type ReasoningEffort,
 } from '@/utils/aiDrafting';
 import { getAiProviderState } from '@/utils/aiProvider';
+
 import logger from '@/utils/logger';
 import type { GameType } from '@/types/game';
 import { withObjectIds } from './diagram';
@@ -53,16 +62,16 @@ import {
   type DrillDiagramDrawing,
 } from './types';
 
-/**
- * The model used when the coach's own drafting model cannot read images. The
- * cheap tier, like drafting; it reads images. Named in the UI whenever it is
- * the one used (no silent fallback).
- */
-export const DRILL_SKETCH_MODEL = 'gpt-5-mini';
-/** A whole diagram as JSON after looking at a picture: more room than a report. */
+// The sketch model's settings live next to the drafting model's (Settings reads them without the drill code).
+export { DRILL_SKETCH_MODEL, SKETCH_MODEL_PREFERENCES, isVisionModel } from '@/utils/aiDrafting';
+
+/** A whole diagram as JSON after looking at a picture, thinking included: more room than a report. */
 export const SKETCH_MAX_COMPLETION_TOKENS = MAX_SKETCH_COMPLETION_TOKENS;
 /** Looking at a picture and writing a diagram takes longer than a report. */
-export const SKETCH_TIMEOUT_MS = 90_000;
+export const SKETCH_TIMEOUT_MS = 180_000;
+/** The message a sketch fails with when the answer was cut off at its token budget. */
+export const SKETCH_CUT_OFF = 'cut off';
+
 /**
  * Image input tokens for the pre-flight estimate: a "low" detail image is a
  * small fixed count (under a hundred at the GPT-4o tiers, a few hundred at
@@ -76,18 +85,15 @@ export const SKETCH_IDEA_MAX = 2000;
 export const SKETCH_AREAS: DrillDiagramArea[] = ['half', 'full', 'grid'];
 
 /**
- * Model ids that read images: the GPT-4o / 4.1 / 5 families and the o-series.
- * The settings picker only offers `gpt-*-mini` / `-nano` ids, so in practice
- * the coach's choice is used; this guards a hand-set or future id.
+ * The thinking budget to send, or undefined for a model that must not get the
+ * parameter. Only reasoning models take it (gpt-5 / gpt-6 families, o1 / o3 /
+ * o4); gpt-4o / 4.1 and the `-chat` ids reject it. 'low' is the one value every
+ * one of them accepts: the gpt-6 models do not take 'minimal', the o-series
+ * takes neither 'minimal' nor 'none' (OpenAI reasoning guide and model pages).
  */
-export function isVisionModel(model: string): boolean {
-  return /^(gpt-4o|gpt-4\.1|gpt-5|o[134])(\b|-|$)/.test(model);
-}
-
-/** The model a sketch goes to, and whether it is the coach's own drafting choice. */
-export function sketchModelFor(chosen: string | null | undefined): { model: string; own: boolean } {
-  if (chosen && isVisionModel(chosen)) return { model: chosen, own: true };
-  return { model: DRILL_SKETCH_MODEL, own: !chosen };
+export function sketchReasoningEffort(model: string): ReasoningEffort | undefined {
+  if (/-chat(\b|-|$)/.test(model)) return undefined;
+  return /^(gpt-5|gpt-6|o[134])(\b|-|$)/.test(model) ? 'low' : undefined;
 }
 
 export interface SketchInput {
@@ -142,9 +148,9 @@ const ARROW = {
     kind: { type: 'string', enum: [...DRILL_ARROW_KINDS] },
     from: POINT,
     to: POINT,
-    via: { type: 'array', items: POINT, description: `Waypoints of a route (a slalom), at most ${TRAINING_LIMITS.DIAGRAM_VIA_MAX}; empty for a straight or bent arrow.` },
-    bend: nullable({ type: 'number', description: 'Sideways bend -1..1 as a fraction of the length; null = straight. Never with via.' }),
-    n: nullable({ type: 'integer', description: 'Order number shown on the arrow (1, 2, 3 ...), or null.' }),
+    via: { type: 'array', items: POINT },
+    bend: nullable({ type: 'number' }),
+    n: nullable({ type: 'integer' }),
   },
 };
 const COLOR = nullable({ type: 'string', enum: [...DIAGRAM_COLORS] });
@@ -256,7 +262,6 @@ export function sketchResponseSchema(): Record<string, unknown> {
           },
           phases: {
             type: 'array',
-            description: `Frames 2..${TRAINING_LIMITS.DIAGRAM_FRAMES_MAX} of a phased drill; empty for one picture.`,
             items: {
               type: 'object',
               additionalProperties: false,
@@ -368,7 +373,7 @@ function composeInstructions(language: string): string {
     'DIAGRAM:',
     '- players: side A / B are the two teams (A = attackers / the team with the ball, B = defenders), N = neutral (joker). gk true for a goalkeeper. label = a shirt number or letter (max 3 characters) or null. ids p1, p2, ... unique.',
     `- objects: ${DRILL_OBJECT_TYPES.join(', ')}. A ball is an object of type "ball". Goals stand on the goal line, rot in degrees (0 = facing the top). ids o1, o2, ... unique and different from player ids. color only for cones / markers / poles (${DIAGRAM_COLORS.join(', ')}) or null.`,
-    '- arrows: pass = the ball travels, run = a player runs without the ball, drib = a player dribbles. from / to as points; via = waypoints of a curved route (a slalom), otherwise empty; n = the order number when the order matters.',
+    `- arrows: pass = the ball travels, run = a player runs without the ball, drib = a player dribbles. from / to as points; via = waypoints of a curved route (a slalom, at most ${TRAINING_LIMITS.DIAGRAM_VIA_MAX}), otherwise empty; bend = a sideways curve -1..1 (fraction of the length) or null for straight, never together with via; n = the order number (1, 2, 3 ...) when the order matters, else null.`,
     '- zones: rect / circle with x, y = the top-left corner and w, h the size; line with x, y, x2, y2. shade light / dark or null.',
     '- texts: short labels on the field ("10 m", "Start"), max 40 characters.',
     `- phases: only when the drill has a sequence worth animating (2-${TRAINING_LIMITS.DIAGRAM_FRAMES_MAX} frames in all, so at most ${TRAINING_LIMITS.DIAGRAM_FRAMES_MAX - 1} entries). Frame 1 is the diagram itself; each phase lists in "at" only the players / objects (by id) that MOVE, and its own arrows. Otherwise an empty list.`,
@@ -392,13 +397,14 @@ export function buildSketchUserContent(input: SketchInput, imageDataUrl: string 
 
 const CHARS_PER_TOKEN = 4;
 
-/** Rough cost before sending, at the default tier's list prices (the input is small, the diagram is the cost). */
-export function estimateSketchUsd(input: SketchInput): number {
+/**
+ * Rough cost before sending, at the model's list price: the whole output budget
+ * (thinking included) as the ceiling, so the figure is an upper bound.
+ */
+export function estimateSketchUsd(input: SketchInput, model: string = DRILL_SKETCH_MODEL): number {
   const inputTokens =
     (buildSketchInstructions(input.language).length + JSON.stringify(sketchPayload(input)).length) / CHARS_PER_TOKEN + SKETCH_IMAGE_TOKENS;
-  const usd =
-    (inputTokens / 1_000_000) * DRAFTING_USD_PER_1M_INPUT + (SKETCH_MAX_COMPLETION_TOKENS / 1_000_000) * DRAFTING_USD_PER_1M_OUTPUT;
-  return Math.ceil(usd * 100) / 100;
+  return Math.ceil(completionUsd(inputTokens, SKETCH_MAX_COMPLETION_TOKENS, model) * 100) / 100;
 }
 
 // ---------------------------------------------------------------------------
@@ -624,16 +630,19 @@ export interface SketchResult extends SketchDraft {
 export async function draftDrillFromSketch({
   input,
   imageDataUrl,
+  model: shownModel,
   signal,
 }: {
   input: SketchInput;
   /** The sketch as a PNG / JPEG data URL, or null when it could not be drawn (the strokes still go). */
   imageDataUrl: string | null;
+  /** The model the sheet named before sending (useResolvedAiModel): what is shown is what is used. */
+  model?: string;
   signal?: AbortSignal;
 }): Promise<SketchResult> {
   const state = getAiProviderState();
   if (!state.connected) throw new DraftingError('unauthorized', 'No AI provider is connected on this device');
-  const { model } = sketchModelFor(state.model);
+  const model = shownModel ?? (await resolveAiModel('sketch')).model;
 
   const { content, ranOut, billed, inputTokens, outputTokens, shape } = await postChatCompletion({
     model,
@@ -647,19 +656,26 @@ export async function draftDrillFromSketch({
     },
     maxCompletionTokens: SKETCH_MAX_COMPLETION_TOKENS,
     timeoutMs: SKETCH_TIMEOUT_MS,
+    reasoningEffort: sketchReasoningEffort(model),
     signal,
   });
-
+  // finish_reason 'length': the budget ran out (thinking counts too), so the
+  // JSON is unfinished whatever came back. Its own message, so the sheet can
+  // say "cut off" instead of "unreadable".
+  if (ranOut) {
+    logger.warn('[aiSketch] answer was cut off at the token budget', shape);
+    throw new DraftingError('noOutput', SKETCH_CUT_OFF, billed);
+  }
   if (!content) {
     logger.warn('[aiSketch] provider returned no content', shape);
-    throw new DraftingError('noOutput', ranOut ? 'The model ran out of budget' : 'No drill came back', billed);
+    throw new DraftingError('noOutput', 'No drill came back', billed);
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(content);
   } catch {
     logger.warn('[aiSketch] answer was not JSON', shape);
-    throw new DraftingError(ranOut ? 'noOutput' : 'invalidResponse', 'The drill was not valid JSON', billed);
+    throw new DraftingError('invalidResponse', 'The drill was not valid JSON', billed);
   }
   const draft = mapSketchAnswer(parsed, { area: input.area, gameType: input.gameType, minutes: input.minutes });
   if (!draft) {
@@ -667,6 +683,6 @@ export async function draftDrillFromSketch({
     throw new DraftingError('invalidResponse', 'The drill had nothing usable', billed);
   }
   if (draft.dropped > 0) logger.warn('[aiSketch] dropped invalid items from the answer', { dropped: draft.dropped });
-  const usd = inputTokens || outputTokens ? completionUsd(inputTokens, outputTokens) : estimateSketchUsd(input);
+  const usd = inputTokens || outputTokens ? billed : estimateSketchUsd(input, model);
   return { ...draft, model, usd };
 }

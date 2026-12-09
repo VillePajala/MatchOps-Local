@@ -9,6 +9,7 @@
  */
 import {
   DRAFTING_MODEL,
+  DRAFTING_MODEL_PREFERENCES,
   DraftingError,
   MAX_COMPLETION_TOKENS,
   MAX_PACKET_CHARS,
@@ -23,10 +24,12 @@ import {
   groupPlayerNotes,
   MAX_GROUPED_NOTES,
   validateDraft,
+  modelPrice,
+  resolveModelFrom,
 } from '../aiDrafting';
 import { buildGamePacket } from '../gamePacket';
 import type { GamePacket } from '../gamePacket';
-import { acceptAiConsent, resetAiProviderStateForTests, setAiProviderKey } from '@/utils/aiProvider';
+import { acceptAiConsent, primeAccountModelIdsForTests, resetAiProviderStateForTests, setAiModel, setAiProviderKey } from '@/utils/aiProvider';
 import type { AppState } from '@/types/game';
 import type { Player } from '@/types';
 import { setLabsEnabled } from '@/utils/labs';
@@ -44,6 +47,8 @@ beforeEach(() => {
   resetAiProviderStateForTests();
   setLabsEnabled(true); // the AI is reachable only with the labs switch on
   global.fetch = fetchMock as unknown as typeof fetch;
+  // The account's model list is unknown here (no GET /v1/models): the first preference is used.
+  primeAccountModelIdsForTests(null);
 });
 
 const connect = () => {
@@ -123,6 +128,8 @@ describe('draftMatchReport - the request', () => {
     const sent = JSON.parse(init.body as string);
     expect(sent.model).toBe(DRAFTING_MODEL);
     expect(sent.max_completion_tokens).toBe(MAX_COMPLETION_TOKENS);
+    // The report path is unchanged by the sketch's thinking budget: never sent here.
+    expect(sent).not.toHaveProperty('reasoning_effort');
     expect(sent.response_format.json_schema.strict).toBe(true);
     expect(sent.response_format.json_schema.schema.properties.sections.items.properties.section.enum).toEqual([
       ...REPORT_SECTIONS,
@@ -215,8 +222,8 @@ describe('draftMatchReport - the request', () => {
     await expect(draftMatchReport({ packet: makePacket() })).rejects.toMatchObject({
       kind: 'noOutput',
       message: expect.stringMatching(/budget/i),
-      // 1200/1M * 0.25 + 4000/1M * 2.00 = 0.0003 + 0.008, rounded up to 4 places.
-      billedUsd: 0.0083,
+      // At the default's list price (gpt-6.1-terra, $1 / $5 per 1M): 0.0012 + 0.02.
+      billedUsd: 0.0212,
     });
 
     const logged = JSON.stringify(logger.warn.mock.calls);
@@ -272,8 +279,8 @@ describe('draftMatchReport - the request', () => {
     expect(draft.usage).toEqual({
       inputTokens: 1500,
       outputTokens: 800,
-      // 1500/1M * 0.25 + 800/1M * 2.00 = 0.000375 + 0.0016
-      estimatedUsd: 0.002,
+      // 1500/1M * 1 + 800/1M * 5 = 0.0015 + 0.004
+      estimatedUsd: 0.0055,
     });
   });
 });
@@ -433,7 +440,7 @@ describe('instructions and cost hint', () => {
   it('estimates a cost the UI can show before spending anything', () => {
     const usd = estimateDraftUsd(makePacket());
     expect(usd).toBeGreaterThan(0);
-    expect(usd).toBeLessThan(0.02);
+    expect(usd).toBeLessThan(0.05);
   });
 });
 
@@ -651,5 +658,63 @@ describe('groupPlayerNotes', () => {
       }) as unknown as typeof fetch;
       await expect(groupPlayerNotes({ notes: ['a', 'b'], language: 'fi' })).rejects.toMatchObject({ kind });
     }
+  });
+});
+
+/**
+ * OpenAI retires models (gpt-5-mini: 2026-12-11) and its pages disagree on the
+ * replacement's name, so the default is the first preference the account lists.
+ * @critical
+ */
+describe('model resolution', () => {
+  it('takes the first preference the account lists', () => {
+    expect([...DRAFTING_MODEL_PREFERENCES]).toEqual(['gpt-6.1-terra', 'gpt-5.6-terra', 'gpt-5.4-mini', 'gpt-5-mini']);
+    expect(resolveModelFrom('drafting', null, ['gpt-5-mini', 'gpt-5.4-mini', 'gpt-6-luna']).model).toBe('gpt-5.4-mini');
+    expect(resolveModelFrom('drafting', null, ['gpt-5.6-terra', 'gpt-5-mini']).model).toBe('gpt-5.6-terra');
+    expect(resolveModelFrom('drafting', null, ['gpt-6.1-terra', 'gpt-5-mini']).model).toBe('gpt-6.1-terra');
+    // None of them listed: the first one, still named.
+    expect(resolveModelFrom('drafting', null, ['gpt-4.1-mini']).model).toBe('gpt-6.1-terra');
+  });
+
+  it('without a list: the first preference, and the coach\'s choice is trusted', () => {
+    expect(resolveModelFrom('drafting', null, null)).toEqual({ model: 'gpt-6.1-terra', replaced: null, reason: null });
+    expect(resolveModelFrom('drafting', null, [])).toEqual({ model: 'gpt-6.1-terra', replaced: null, reason: null });
+    expect(resolveModelFrom('drafting', 'gpt-6-luna', null).model).toBe('gpt-6-luna');
+  });
+
+  it('the coach\'s choice wins when the account has it; a retired one is named as replaced', () => {
+    expect(resolveModelFrom('drafting', 'gpt-6-luna', ['gpt-6-luna', 'gpt-6.1-terra'])).toEqual({ model: 'gpt-6-luna', replaced: null, reason: null });
+    expect(resolveModelFrom('drafting', 'gpt-5-mini', ['gpt-6-luna', 'gpt-5.4-mini'])).toEqual({
+      model: 'gpt-5.4-mini',
+      replaced: 'gpt-5-mini',
+      reason: 'retired',
+    });
+  });
+
+  /** @critical drafting reads the account's list and does not send a retired model. */
+  it('a report draft goes to the resolved model, not a retired saved one', async () => {
+    resetAiProviderStateForTests();
+    acceptAiConsent();
+    setAiProviderKey('sk-proj-abcdefghijklmnop');
+    setAiModel('gpt-5-mini');
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/v1/models')
+        ? { ok: true, status: 200, json: async () => ({ data: [{ id: 'gpt-5.6-terra' }, { id: 'gpt-5.4-mini' }] }) }
+        : okResponse(fullDraft),
+    );
+    const draft = await draftMatchReport({ packet: makePacket() });
+    const completion = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/chat/completions'));
+    expect(JSON.parse(completion![1].body as string).model).toBe('gpt-5.6-terra');
+    expect(draft.model).toBe('gpt-5.6-terra');
+    // The list is read once per session.
+    await translateReport({ text: 'Raportti', language: 'en' }).catch(() => undefined);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/v1/models'))).toHaveLength(1);
+  });
+
+  it('prices each candidate; an unknown model is a high guess, flagged', () => {
+    for (const m of DRAFTING_MODEL_PREFERENCES) expect(modelPrice(m).known).toBe(true);
+    const unknown = modelPrice('gpt-7-mini');
+    expect(unknown.known).toBe(false);
+    for (const m of DRAFTING_MODEL_PREFERENCES) expect(unknown.output).toBeGreaterThanOrEqual(modelPrice(m).output);
   });
 });
