@@ -104,7 +104,19 @@ export interface DrillDiagramPlayer {
   label?: string;
   /** A goalkeeper: drawn in the goalkeeper colour with the team colour round it. */
   gk?: true;
+  /**
+   * This player's own size, a multiple of the normal size
+   * (DIAGRAM_ITEM_SCALE_MIN..MAX); absent = 1. The same in every frame.
+   */
+  scale?: number;
 }
+
+/** A player's or a thing's own size: the smallest and the largest multiple of the normal size. */
+export const DIAGRAM_ITEM_SCALE_MIN = 0.5;
+export const DIAGRAM_ITEM_SCALE_MAX = 2.5;
+/** The drill-wide size of the marks (`DrillDiagram.itemScale`): the smallest and the largest. */
+export const DIAGRAM_SIZE_MIN = 0.5;
+export const DIAGRAM_SIZE_MAX = 1.5;
 
 /**
  * The things on the field. Version 1 had cone, goal_small and ball; version 2
@@ -144,6 +156,8 @@ export interface DrillDiagramObject {
   rot?: number;
   /** The coach's name tag (coach only). */
   label?: string;
+  /** This thing's own size, as a player's `scale`; absent = 1. A goal grows in length and depth alike. */
+  scale?: number;
 }
 
 /** The MVP subset of the Pelikirja arrow kinds (pass / run / dribble). */
@@ -240,6 +254,14 @@ export interface DrillDiagram {
   phases?: DrillDiagramFrame[];
   /** Freehand pen strokes; absent = none. */
   drawings?: DrillDiagramDrawing[];
+  /**
+   * The size of every mark on the drawing ("Merkkien koko"): players, things,
+   * texts and the arrows' width and heads, a multiple of the normal size
+   * (DIAGRAM_SIZE_MIN..MAX). Positions do not change. Absent = 1, so a
+   * drawing saved before it draws exactly as before. A drill on a big area
+   * (a full pitch) wants smaller marks.
+   */
+  itemScale?: number;
 }
 
 /**
@@ -612,6 +634,13 @@ const point = (value: unknown): [number, number] | undefined => {
 const optional = <K extends string, V>(key: K, value: V | undefined): Partial<Record<K, V>> =>
   value === undefined ? {} : ({ [key]: value } as Record<K, V>);
 
+/** A size multiple clamped to min..max (two decimals), or undefined for none / 1 / not a number. */
+const sizeOf = (value: unknown, min: number, max: number): number | undefined => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+  const k = Math.round(Math.min(max, Math.max(min, value)) * 100) / 100;
+  return k === 1 ? undefined : k;
+};
+
 /** Degrees 0..359 (whole), or undefined for none / 0. */
 const rotation = (value: unknown): number | undefined => {
   if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
@@ -646,6 +675,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
       side,
       ...optional('label', str(p.label, TRAINING_LIMITS.DIAGRAM_LABEL_MAX)),
       ...(p.gk === true ? { gk: true as const } : {}),
+      ...optional('scale', sizeOf(p.scale, DIAGRAM_ITEM_SCALE_MIN, DIAGRAM_ITEM_SCALE_MAX)),
     });
   }
   const ids = new Set(players.map((p) => p.id));
@@ -668,6 +698,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
       ...optional('color', str(o.color, 32)),
       ...optional('rot', rotation(o.rot)),
       ...(type === 'coach' ? optional('label', str(o.label, TRAINING_LIMITS.DIAGRAM_TAG_MAX)) : {}),
+      ...optional('scale', sizeOf(o.scale, DIAGRAM_ITEM_SCALE_MIN, DIAGRAM_ITEM_SCALE_MAX)),
     });
   }
   const arrows = normalizeArrows(list(raw.arrows));
@@ -726,6 +757,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     ...(teamA || teamB ? { teams: { ...optional('A', teamA), ...optional('B', teamB) } } : {}),
     ...(phases.length > 0 ? { phases } : {}),
     ...(drawings.length > 0 ? { drawings } : {}),
+    ...optional('itemScale', sizeOf(raw.itemScale, DIAGRAM_SIZE_MIN, DIAGRAM_SIZE_MAX)),
   };
 }
 

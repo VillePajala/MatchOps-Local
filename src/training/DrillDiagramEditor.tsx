@@ -11,6 +11,7 @@ import {
   HiOutlineArrowRight,
   HiOutlineCursorArrowRays,
   HiOutlineDocumentDuplicate,
+  HiOutlineMagnifyingGlassPlus,
   HiOutlineRectangleGroup,
   HiOutlineSquares2X2,
   HiOutlineSquaresPlus,
@@ -32,6 +33,8 @@ import { chipSelectedStyle, chipStyle, inlineFieldStyle } from '@/styles/modalSt
 import DrillDiagramBoard, { boardDiscRadius, usePhasePlayback, type BoardPreview } from './DrillDiagramBoard';
 import {
   COLOURED_OBJECTS,
+  DIAGRAM_SIZE_STEPS,
+  ITEM_SCALE_STEPS,
   TOOLBAR_TOOLS,
   addFormation,
   countDiagram,
@@ -50,6 +53,8 @@ import {
   isObjectTool,
   isRotatable,
   isZoneTool,
+  itemScaleOf,
+  ownScale,
   sameRef,
   snapToPlayer,
   toDiagramPoint,
@@ -457,6 +462,20 @@ function ColorSwatches({
 
 /** The house chips (X9), a little lower to fit the selection panel. */
 const chipClass = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10! py-1.5!`;
+
+const SIZE_KEYS: Record<number, { key: string; fallback: string }> = {
+  0.5: { key: 'xs', fallback: 'Very small' },
+  0.75: { key: 's', fallback: 'Small' },
+  1: { key: 'm', fallback: 'Normal' },
+  1.25: { key: 'l', fallback: 'Large' },
+};
+/** The drawing's size for the marks by name; a stored size between the steps as a percentage. */
+function sizeName(t: T, value: number): string {
+  const named = SIZE_KEYS[value];
+  return named
+    ? t(`training.diagram.sizeName.${named.key}`, named.fallback)
+    : t('training.diagram.itemSizeValue', '{{n}}%', { n: Math.round(value * 100) });
+}
 /** The selection's main actions: icon over a short label, so the label fits a third of a 360 px phone. */
 const ACTION_TILE = `flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-[14px] px-1 py-1 text-center text-[13px] font-semibold leading-tight ${BTN_FOCUS}`;
 const ACTION = `flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-full px-3 text-[14px] font-semibold ${BTN_FOCUS}`;
@@ -494,7 +513,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const [state, dispatch] = useReducer(diagramEditorReducer, value, initialEditorState);
   const { diagram, doc, frame, tool, selected, arrowStart, full, past, multi, snap, recent } = state;
   const frames = frameCount(doc);
-  const [sheet, setSheet] = useState<'palette' | 'formations' | 'colors' | null>(null);
+  const [sheet, setSheet] = useState<'palette' | 'formations' | 'colors' | 'size' | null>(null);
   /** The pitch bar's open menu (#22). */
   const [menu, setMenu] = useState<'area' | 'actions' | null>(null);
   const areaTriggerRef = useRef<HTMLButtonElement>(null);
@@ -1017,6 +1036,20 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             <HiOutlineSwatch className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
             <span className="flex-1">{t('training.diagram.teamColors', 'Team colours')}</span>
           </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              closeMenu();
+              setSheet('size');
+            }}
+            className={menuItem}
+            data-testid="diagram-size-open"
+          >
+            <HiOutlineMagnifyingGlassPlus className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
+            <span className="flex-1">{t('training.diagram.size', 'Size of marks')}</span>
+            <span className="text-[13px] font-semibold text-ink-3">{sizeName(t, itemScaleOf(diagram))}</span>
+          </button>
           {frames > 1 && (
             <>
               <button
@@ -1176,6 +1209,34 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             <p className="flex items-center gap-2 text-[13px] text-ink-3">
               <span className="inline-block h-3.5 w-3.5 rounded-full" style={{ background: GK_COLOR }} aria-hidden="true" />
               {t('training.diagram.gkColorNote', 'Goalkeepers have their own colour, ringed in the team colour.')}
+            </p>
+          </div>
+        </Sheet>
+      )}
+
+      {sheet === 'size' && (
+        <Sheet title={t('training.diagram.size', 'Size of marks')} onClose={() => setSheet(null)} testId="diagram-size">
+          <div className="flex flex-col gap-3">
+            <div role="radiogroup" aria-label={t('training.diagram.size', 'Size of marks')} className="grid grid-cols-4 gap-1.5">
+              {DIAGRAM_SIZE_STEPS.map((value) => {
+                const on = itemScaleOf(diagram) === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => dispatch({ type: 'itemScale', value })}
+                    className={`${chipClass(on)} justify-center px-1! text-center leading-tight`}
+                    data-testid={`diagram-size-${value}`}
+                  >
+                    {sizeName(t, value)}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[13px] leading-snug text-ink-3">
+              {t('training.diagram.sizeHint', "Smaller marks suit a drill on a big area. One player's or thing's own size: select it.")}
             </p>
           </div>
         </Sheet>
@@ -1670,6 +1731,12 @@ function SelectionPanel({
   const text = only?.list === 'texts' ? diagram.texts[only.index] : null;
   const drawing = only?.list === 'drawings' ? (diagram.drawings ?? [])[only.index] : null;
   const colouredObjects = selected.filter((r) => r.list === 'objects' && COLOURED_OBJECTS.includes(diagram.objects[r.index].type as DrillObjectType));
+  // Players and things have their own size (the first one's is shown; - / + step each from its own).
+  const sizable = selected.filter((r) => r.list === 'players' || r.list === 'objects');
+  const sizes = sizable.map((r) => ownScale(r.list === 'players' ? diagram.players[r.index] : diagram.objects[r.index]));
+  const shownSize = sizes[0] ?? 1;
+  const sizeMin = ITEM_SCALE_STEPS[0];
+  const sizeMax = ITEM_SCALE_STEPS[ITEM_SCALE_STEPS.length - 1];
   const nextNumber = Math.min(TRAINING_LIMITS.DIAGRAM_ORDER_MAX, Math.max(0, ...diagram.arrows.map((a) => a.n ?? 0)) + 1);
   const label = (key: string, fallback: string, opts?: Record<string, unknown>) => t(`training.diagram.${key}`, fallback, opts);
   const FIELD = `${inlineFieldStyle} min-w-0`;
@@ -1720,6 +1787,44 @@ function SelectionPanel({
           {players.length > 1 && (
             <button type="button" onClick={() => dispatch({ type: 'numberPlayers' })} className={chipClass(false)} data-testid="diagram-number-players">
               {label('numberPlayers', 'Number 1, 2, 3')}
+            </button>
+          )}
+        </div>
+      )}
+
+      {sizable.length > 0 && (
+        <div className="flex items-center gap-2" data-testid="diagram-item-size">
+          <span id="diagram-item-size-label" className="text-[14px] font-semibold text-ink-2">
+            {label('itemSize', 'Size')}
+          </span>
+          <div role="group" aria-labelledby="diagram-item-size-label" className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => dispatch({ type: 'scaleItems', dir: -1 })}
+              disabled={sizes.every((v) => v <= sizeMin)}
+              aria-label={label('itemSizeLess', 'Smaller')}
+              className={`flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-surface-2 disabled:opacity-35 ${BTN_FOCUS}`}
+              data-testid="diagram-item-size-less"
+            >
+              <HiMinus className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <span className="w-14 text-center text-[15px] font-bold tabular-nums" aria-live="polite" data-testid="diagram-item-size-value">
+              {label('itemSizeValue', '{{n}}%', { n: Math.round(shownSize * 100) })}
+            </span>
+            <button
+              type="button"
+              onClick={() => dispatch({ type: 'scaleItems', dir: 1 })}
+              disabled={sizes.every((v) => v >= sizeMax)}
+              aria-label={label('itemSizeMore', 'Bigger')}
+              className={`flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-surface-2 disabled:opacity-35 ${BTN_FOCUS}`}
+              data-testid="diagram-item-size-more"
+            >
+              <HiPlus className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+          {sizes.some((v) => v !== 1) && (
+            <button type="button" onClick={() => dispatch({ type: 'resetScale' })} className={chipClass(false)} data-testid="diagram-item-size-reset">
+              {label('itemSizeReset', 'Reset')}
             </button>
           )}
         </div>

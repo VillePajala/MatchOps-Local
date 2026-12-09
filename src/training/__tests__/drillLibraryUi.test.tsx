@@ -1352,3 +1352,68 @@ describe('DrillDiagramEditor: full screen', () => {
     }
   });
 });
+
+describe('sizes ("Merkkien koko" and an item\'s own size)', () => {
+  it('the "..." menu opens the drawing\'s size: a smaller size shrinks every mark, positions stay', () => {
+    const onChange = jest.fn();
+    render(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
+    const before = Number(screen.getAllByTestId('diagram-player')[0].getAttribute('data-r'));
+    fromActions('diagram-size-open');
+    const sheet = screen.getByTestId('diagram-size');
+    expect(within(sheet).getByTestId('diagram-size-1')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(within(sheet).getByTestId('diagram-size-0.5'));
+    expect(within(sheet).getByTestId('diagram-size-0.5')).toHaveAttribute('aria-checked', 'true');
+    const d = lastDiagram(onChange);
+    expect(d.itemScale).toBe(0.5);
+    expect(d.players[0]).toMatchObject({ x: 10, y: 10 });
+    expect(Number(screen.getAllByTestId('diagram-player')[0].getAttribute('data-r'))).toBeCloseTo(before / 2, 0);
+    fireEvent.click(within(sheet).getByTestId('diagram-size-1'));
+    expect('itemScale' in lastDiagram(onChange)).toBe(false);
+  });
+
+  it('a selected player gets its own size with - / +, shown as a percentage; "Reset" puts it back', () => {
+    const onChange = jest.fn();
+    render(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
+    // Player a1 at (10, 10) of 68 x 100: (50, 25) px; the select tool is on for a drawing with content.
+    tapBoard(50, 25);
+    expect(screen.getByTestId('diagram-selection-count')).toHaveTextContent('1 selected');
+    expect(screen.getByTestId('diagram-item-size-value')).toHaveTextContent('100%');
+    expect(screen.queryByTestId('diagram-item-size-reset')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('diagram-item-size-more'));
+    fireEvent.click(screen.getByTestId('diagram-item-size-more'));
+    expect(screen.getByTestId('diagram-item-size-value')).toHaveTextContent('150%');
+    expect(lastDiagram(onChange).players[0]).toMatchObject({ id: 'a1', x: 10, y: 10, scale: 1.5 });
+    expect(lastDiagram(onChange).players[1].scale).toBeUndefined();
+    const [a1, b1] = screen.getAllByTestId('diagram-player').map((p) => Number(p.getAttribute('data-r')));
+    expect(a1).toBeCloseTo(b1 * 1.5, 0);
+    fireEvent.click(screen.getByTestId('diagram-item-size-reset'));
+    expect('scale' in lastDiagram(onChange).players[0]).toBe(false);
+    // Down to the smallest: "-" turns off there.
+    for (let i = 0; i < 2; i++) fireEvent.click(screen.getByTestId('diagram-item-size-less'));
+    expect(screen.getByTestId('diagram-item-size-value')).toHaveTextContent('50%');
+    expect(screen.getByTestId('diagram-item-size-less')).toBeDisabled();
+  });
+
+  it('a cone and a goal are scaled as a whole on the board (the share images paint the same SVG)', () => {
+    const diagram: DrillDiagram = {
+      ...drill().diagram!,
+      itemScale: 0.5,
+      objects: [
+        { type: 'cone', x: 5, y: 5, scale: 2 },
+        { type: 'goal', x: 34, y: 95 },
+      ],
+    };
+    const { container } = render(<DrillDiagramBoard diagram={diagram} width={340} still />);
+    const [cone, goal] = screen.getAllByTestId('diagram-object');
+    expect(cone).toHaveAttribute('data-scale', '2');
+    // 0.5 x 2 = the normal size: no scale group transform.
+    expect(cone.firstElementChild?.getAttribute('transform')).toBeNull();
+    expect(goal.firstElementChild?.getAttribute('transform')).toBe('scale(0.5)');
+    expect(container.querySelectorAll('[data-testid="diagram-player"] > g[transform="scale(0.5)"]')).toHaveLength(2);
+  });
+
+  it('a drawing without sizes draws exactly as before (no scale transforms)', () => {
+    const { container } = render(<DrillDiagramBoard diagram={drill().diagram!} width={340} still />);
+    expect(container.querySelectorAll('g[transform^="scale"]')).toHaveLength(0);
+  });
+});

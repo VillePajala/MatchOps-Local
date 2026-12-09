@@ -20,6 +20,8 @@ import {
   gridStepY,
   hasRef,
   hasVia,
+  itemScaleOf,
+  ownScale,
   routeGeometry,
   routePoints,
   smoothPathD,
@@ -55,6 +57,10 @@ export { TEAM_A, TEAM_B } from './diagramShapes';
  * arrows (one bend, or a route through waypoints), rectangle / circle zones
  * (light or dark, coloured), dividing lines, texts and pen strokes, in pixel
  * space so discs stay round. A version 1 diagram draws exactly as before.
+ *
+ * Sizes: the drawing's `itemScale` sizes every mark (players, things,
+ * texts, the arrows' width, heads and badges) and a player's or a thing's own
+ * `scale` comes on top; positions never change. Absent = 1, as before.
  *
  * `still` draws a static picture (library cards, the Practice Card). The
  * editor (DrillDiagramEditor) puts its pointer handling round the board and
@@ -170,7 +176,13 @@ function DrillDiagramBoard({
   const netId = `dg-net-${uid}`;
   const H = boardHeight(diagram, W);
   const unit = W / 100;
+  /** The drawing's size for every mark ("Merkkien koko"). */
+  const k = itemScaleOf(diagram);
+  /** The disc radius at the normal size (labels show by it); `rk` = at the drawing's size. */
   const r = boardDiscRadius(W, still);
+  const rk = r * k;
+  /** The dribble's zigzag follows the marks' size. */
+  const arrowUnit = unit * k;
   const px = (p: DiagramPoint): DiagramPoint => [(p[0] / PITCH_WIDTH) * W, (p[1] / PITCH_LENGTH) * H];
   const lineBase = still ? Math.max(1, W * 0.008) : Math.max(2, W * 0.0062);
   const config = getFieldConfig(gameType);
@@ -178,7 +190,7 @@ function DrillDiagramBoard({
   const isSel = (ref: DiagramItemRef) => hasRef(selected, ref);
   // Numbers and name tags only where they can be read (not on small cards).
   const showLabels = !still || r >= 9;
-  const fontPx = textFontPx(W);
+  const fontPx = textFontPx(W) * k;
   const font = (size: number, weight = 700) => `${weight} ${size.toFixed(1)}px var(--font-barlow-condensed), 'Barlow Condensed', 'Arial Narrow', sans-serif`;
   const texts = diagram.texts ?? [];
   /** The waypoint last touched (it has the "x" handle): drawn filled. */
@@ -186,13 +198,13 @@ function DrillDiagramBoard({
   /** Turns a label back upright on a turned display. */
   const upright = turn ? `rotate(${-turn})` : undefined;
 
-  const ring = (key: string, radius = r) => (
+  const ring = (key: string, radius: number) => (
     <circle
       key={key}
-      r={radius + Math.max(4, r * 0.3)}
+      r={radius + Math.max(4, radius * 0.3)}
       fill="rgba(255,178,36,0.2)"
       stroke={TEAM_A}
-      strokeWidth={Math.max(2.5, r * 0.16)}
+      strokeWidth={Math.max(2.5, radius * 0.16)}
       data-testid="diagram-selected"
     />
   );
@@ -248,20 +260,20 @@ function DrillDiagramBoard({
 
   /** An arrow's drawn path (also where its order badge sits: the middle of the curve). */
   const arrowGeom = (a: DrillDiagramArrow) => {
-    if (hasVia(a)) return routeGeometry(routePoints(a).map(px), a.kind, unit, r * 0.35);
+    if (hasVia(a)) return routeGeometry(routePoints(a).map(px), a.kind, arrowUnit, rk * 0.35);
     const bend = a.bend ?? 0;
     return a.kind === 'drib' && bend !== 0
-      ? curvedDribble(a, px, unit, r * 0.35)
-      : arrowGeometry({ kind: a.kind, from: a.from, to: a.to, bend }, px, unit, r * 0.35);
+      ? curvedDribble(a, px, arrowUnit, rk * 0.35)
+      : arrowGeometry({ kind: a.kind, from: a.from, to: a.to, bend }, px, arrowUnit, rk * 0.35);
   };
 
   const arrowShape = (a: DrillDiagramArrow, i: number) => {
     const style = ARROW_STYLE[a.kind];
     const selectedArrow = isSel({ list: 'arrows', index: i });
-    const sw = lineBase * style.width * (selectedArrow ? 1.6 : 1);
+    const sw = lineBase * k * style.width * (selectedArrow ? 1.6 : 1);
     const bend = a.bend ?? 0;
     const g = arrowGeom(a);
-    const head = still ? Math.max(3.5, sw * 3.1) : Math.max(8, sw * 3.1);
+    const head = still ? Math.max(3.5 * k, sw * 3.1) : Math.max(8 * k, sw * 3.1);
     const dash = style.dash ? style.dash.split(' ').map((v) => Number(v) * sw).join(' ') : undefined;
     return (
       <g
@@ -286,7 +298,7 @@ function DrillDiagramBoard({
   const arrowBadge = (a: DrillDiagramArrow, i: number) => {
     if (a.n === undefined || !showLabels) return null;
     const g = arrowGeom(a);
-    const badge = still ? Math.max(5, r * 0.55) : Math.max(9, r * 0.55);
+    const badge = still ? Math.max(5 * k, rk * 0.55) : Math.max(9 * k, rk * 0.55);
     return (
       <g key={`n${i}`} transform={`translate(${g.mid[0].toFixed(1)} ${g.mid[1].toFixed(1)})`} data-testid="diagram-arrow-number" data-arrow-index={i}>
         <circle r={badge} fill={NAVY} stroke="#fff" strokeWidth={still ? 1 : 1.5} />
@@ -312,12 +324,13 @@ function DrillDiagramBoard({
     );
   };
 
-  const objectSelection = (type: DrillDiagram['objects'][number]['type']) => {
+  /** `ir` = the thing's disc radius at its size. */
+  const objectSelection = (type: DrillDiagram['objects'][number]['type'], ir: number) => {
     const reach = OBJECT_REACH[type];
-    if (reach <= 1.25) return ring('sel', r * Math.max(0.7, reach));
+    if (reach <= 1.25) return ring('sel', ir * Math.max(0.7, reach));
     // A long thing: an outline along it.
-    const long = (reach * 2 + 0.6) * r;
-    const thick = r * 1.6;
+    const long = (reach * 2 + 0.6) * ir;
+    const thick = ir * 1.6;
     const along = LONG_ALONG.includes(type);
     return (
       <rect
@@ -329,7 +342,7 @@ function DrillDiagramBoard({
         rx={thick / 2}
         fill="rgba(255,178,36,0.2)"
         stroke={TEAM_A}
-        strokeWidth={Math.max(2.5, r * 0.16)}
+        strokeWidth={Math.max(2.5, ir * 0.16)}
         data-testid="diagram-selected"
       />
     );
@@ -374,11 +387,11 @@ function DrillDiagramBoard({
     const [x2, y2] = px(preview.to);
     if (preview.kind === 'arrow') {
       const style = ARROW_STYLE[preview.arrow];
-      const g = arrowGeometry({ kind: preview.arrow, from: preview.from, to: preview.to, bend: 0 }, px, unit, r * 0.35);
+      const g = arrowGeometry({ kind: preview.arrow, from: preview.from, to: preview.to, bend: 0 }, px, arrowUnit, rk * 0.35);
       return (
         <g opacity={0.75} data-testid="diagram-preview">
-          <path d={g.d} fill="none" stroke={style.color} strokeWidth={lineBase * style.width} strokeDasharray="4 4" strokeLinecap="round" />
-          <path d={headPath(g.end, g.dir, Math.max(8, lineBase * 3.1))} fill={style.color} />
+          <path d={g.d} fill="none" stroke={style.color} strokeWidth={lineBase * k * style.width} strokeDasharray="4 4" strokeLinecap="round" />
+          <path d={headPath(g.end, g.dir, Math.max(8 * k, lineBase * k * 3.1))} fill={style.color} />
         </g>
       );
     }
@@ -426,26 +439,32 @@ function DrillDiagramBoard({
         {diagram.objects.map((o, i) => {
           const [x, y] = px([o.x, o.y]);
           const sel = isSel({ list: 'objects', index: i });
+          const os = k * ownScale(o);
+          const or = r * os;
           return (
             <g
               key={`o${i}`}
               transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})${o.rot ? ` rotate(${o.rot})` : ''}`}
               data-object={o.type}
               data-rot={o.rot}
+              data-scale={o.scale}
               data-testid="diagram-object"
             >
-              {sel && objectSelection(o.type)}
-              <ObjectShape type={o.type} r={r} color={o.color} still={still} netId={netId} />
+              {sel && objectSelection(o.type, or)}
+              {/* Drawn at the normal size and scaled as a whole, so every part (outlines, the ball's least size) follows. */}
+              <g transform={os !== 1 ? `scale(${os})` : undefined}>
+                <ObjectShape type={o.type} r={r} color={o.color} still={still} netId={netId} />
+              </g>
               {o.type === 'coach' && o.label && showLabels && (
                 <g transform={o.rot || turn ? `rotate(${-(o.rot ?? 0) - turn})` : undefined}>
                   <text
                     textAnchor="middle"
-                    y={r * 1.75}
+                    y={or * 1.75}
                     fill="#fff"
                     stroke="rgba(15,23,42,0.85)"
                     strokeWidth={3}
                     paintOrder="stroke"
-                    style={{ font: font(Math.max(10, r * 0.85)) }}
+                    style={{ font: font(Math.max(10, or * 0.85)) }}
                     data-testid="diagram-coach-tag"
                   >
                     {o.label}
@@ -459,9 +478,19 @@ function DrillDiagramBoard({
         {diagram.players.map((p, i) => {
           const [x, y] = px([p.x, p.y]);
           const fill = teamHex(diagram, p.side);
+          const ps = k * ownScale(p);
+          const pr = r * ps;
           return (
-            <g key={p.id} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`} data-side={p.side} data-gk={p.gk ? 'true' : undefined} data-testid="diagram-player">
-              {isSel({ list: 'players', index: i }) && ring('sel')}
+            <g
+              key={p.id}
+              transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}
+              data-side={p.side}
+              data-gk={p.gk ? 'true' : undefined}
+              data-r={pr.toFixed(1)}
+              data-testid="diagram-player"
+            >
+              {isSel({ list: 'players', index: i }) && ring('sel', pr)}
+              <g transform={ps !== 1 ? `scale(${ps})` : undefined}>
               {!still && <circle r={r} cy={r * 0.14} fill="rgba(0,0,0,0.35)" style={{ filter: 'blur(2px)' }} />}
               <PlayerShape r={r} fill={fill} gk={p.gk} still={still} />
               {p.label && showLabels && (
@@ -477,6 +506,7 @@ function DrillDiagramBoard({
                   {p.label}
                 </text>
               )}
+              </g>
             </g>
           );
         })}
@@ -497,7 +527,7 @@ function DrillDiagramBoard({
                 stroke="rgba(15,23,42,0.85)"
                 strokeWidth={still ? 2 : 3.5}
                 paintOrder="stroke"
-                style={{ font: font(still ? Math.max(6, fontPx * 0.9) : fontPx) }}
+                style={{ font: font(still ? Math.max(6 * k, fontPx * 0.9) : fontPx) }}
               >
                 {t.text}
               </text>
