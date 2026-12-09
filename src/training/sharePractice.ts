@@ -22,7 +22,7 @@ import { drawFieldBackground, drawFieldMarkings } from '@/utils/fieldDrawing';
 import type { GameType } from '@/types/game';
 import DrillDiagramBoard, { boardHeight } from './DrillDiagramBoard';
 import { buildPdf, type PdfPage } from './sharePdf';
-import { renderSharePages, SHARE_SPECS, type DiagramImage, type ShareFormat } from './shareRender';
+import { sharePageCanvases, SHARE_SPECS, type DiagramImage, type ShareFormat } from './shareRender';
 import { paintSvg } from './shareSvgPaint';
 import type { ShareModel } from './shareModel';
 import type { DrillDiagram } from './types';
@@ -128,7 +128,10 @@ export async function makeShareFiles(
   await fontsReady([body, display]);
 
   const drawn = new Map<DrillDiagram, DiagramImage | null>();
-  const canvases = renderSharePages(model, format, {
+  // Memory (release review T12): one page canvas at a time - drawn, encoded,
+  // released - and the diagram pictures released when the files are made (or
+  // the making fails). A weak phone never holds every page at once.
+  const pageCanvases = sharePageCanvases(model, format, {
     fonts: { body: body ? `${body}, system-ui, sans-serif` : undefined, display: display ? `${display}, ${body || 'system-ui'}, sans-serif` : undefined },
     pageLabel,
     diagramImage: (diagram) => {
@@ -136,29 +139,43 @@ export async function makeShareFiles(
       return drawn.get(diagram) ?? null;
     },
   });
+  const release = (canvas: HTMLCanvasElement) => {
+    canvas.width = 0;
+    canvas.height = 0;
+  };
 
   const stem = fileStem(filePrefix, date);
-  if (kind === 'pdf') {
-    const pages: PdfPage[] = [];
-    for (const canvas of canvases) {
-      const blob = await toBlob(canvas, 'image/jpeg', 0.9);
-      pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), widthPx: canvas.width, heightPx: canvas.height });
-      // Free the page's pixels before the next one.
-      canvas.width = 0;
-      canvas.height = 0;
+  try {
+    if (kind === 'pdf') {
+      const pages: PdfPage[] = [];
+      for (const canvas of pageCanvases) {
+        try {
+          const blob = await toBlob(canvas, 'image/jpeg', 0.9);
+          pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), widthPx: canvas.width, heightPx: canvas.height });
+        } finally {
+          release(canvas);
+        }
+      }
+      const bytes = buildPdf(pages, { title: `${model.title} · ${model.subtitle}` });
+      const file = new File([bytes], `${stem}.pdf`, { type: 'application/pdf' });
+      return { kind, files: [file], bytes: file.size, pages: pages.length };
     }
-    const bytes = buildPdf(pages, { title: `${model.title} · ${model.subtitle}` });
-    const file = new File([bytes], `${stem}.pdf`, { type: 'application/pdf' });
-    return { kind, files: [file], bytes: file.size, pages: pages.length };
+    const blobs: Blob[] = [];
+    for (const canvas of pageCanvases) {
+      try {
+        blobs.push(await toBlob(canvas, 'image/png'));
+      } finally {
+        release(canvas);
+      }
+    }
+    const files = blobs.map((blob, i) => new File([blob], blobs.length > 1 ? `${stem}-${i + 1}.png` : `${stem}.png`, { type: 'image/png' }));
+    return { kind, files, bytes: files.reduce((s, f) => s + f.size, 0), pages: files.length };
+  } finally {
+    for (const img of drawn.values()) {
+      if (img && typeof HTMLCanvasElement !== 'undefined' && img.image instanceof HTMLCanvasElement) release(img.image);
+    }
+    drawn.clear();
   }
-  const files: File[] = [];
-  for (let i = 0; i < canvases.length; i++) {
-    const blob = await toBlob(canvases[i], 'image/png');
-    files.push(new File([blob], canvases.length > 1 ? `${stem}-${i + 1}.png` : `${stem}.png`, { type: 'image/png' }));
-    canvases[i].width = 0;
-    canvases[i].height = 0;
-  }
-  return { kind, files, bytes: files.reduce((s, f) => s + f.size, 0), pages: files.length };
 }
 
 /** Whether this device can share these files with the share sheet (WhatsApp etc.). */

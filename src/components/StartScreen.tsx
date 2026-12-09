@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppLanguage } from '@/hooks/useAppLanguage';
 // Note: Do NOT import updateAppSettings here. StartScreen is for local mode,
@@ -49,7 +49,7 @@ import {
 import { TASO_URL } from '@/config/externalLinks';
 import { useAccountFeatures } from '@/hooks/useAccountFeatures';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
-import { TRAINING_FEATURE } from '@/training/feature';
+import { TRAINING_FEATURE, isTrainingVisible } from '@/training/feature';
 import { CLUB_LAYER_FEATURE } from '@/club/feature';
 import ClubAdminEntry from '@/club/ClubAdminEntry';
 import ClubJoinEntry from '@/club/ClubJoinEntry';
@@ -57,7 +57,8 @@ import ClubLinkTeamEntry from '@/club/ClubLinkTeamEntry';
 import ClubInvitationsCard from '@/club/ClubInvitationsCard';
 import ClubFixturesCard from '@/club/ClubFixturesCard';
 import { useAdminClubs } from '@/club/useClubAccess';
-import TrainingHomePanel from '@/training/TrainingHomePanel';
+import TrainingHomePanel, { TrainingPanelModal } from '@/training/TrainingHomePanel';
+import BodyLayer from '@/training/BodyLayer';
 import { NextTrainingCard, TrainingWeekStrip } from '@/training/TrainingThisWeek';
 import { lazyModal } from '@/components/lazyModal';
 
@@ -199,6 +200,37 @@ const HOME_TAB_ORDER: HomeTabId[] = ['games', 'team', 'seasons', 'stats'];
  * after Pelit - Pelit · Treenit · Seura · Kilpailut · Tilastot.
  */
 const HOME_TAB_ORDER_WITH_TRAINING: HomeTabId[] = ['games', 'training', 'team', 'seasons', 'stats'];
+/** Set (this device) once the coach has opened Treenit: the tab's "Uusi" badge goes away. */
+const TRAINING_SEEN_KEY = 'matchops.training.tabSeen';
+// The "seen" mark as a tiny external store (read during render, no effect): storage
+// is the truth; `seenThisVisit` covers a device whose storage refuses the write.
+let seenThisVisit = false;
+const trainingSeenListeners = new Set<() => void>();
+const readTrainingSeen = (): boolean => {
+  if (seenThisVisit) return true;
+  try {
+    return window.localStorage.getItem(TRAINING_SEEN_KEY) === '1';
+  } catch {
+    return true; // Storage refused: no badge.
+  }
+};
+const subscribeTrainingSeen = (listener: () => void) => {
+  trainingSeenListeners.add(listener);
+  return () => {
+    trainingSeenListeners.delete(listener);
+  };
+};
+/** The coach opened Treenit (the tab, a swipe to it, or the basic layout's row). */
+function markTrainingSeen(): void {
+  if (readTrainingSeen()) return;
+  try {
+    window.localStorage.setItem(TRAINING_SEEN_KEY, '1');
+  } catch {
+    // Storage refused: the badge is gone for this visit.
+    seenThisVisit = true;
+  }
+  trainingSeenListeners.forEach((listener) => listener());
+}
 
 interface StartScreenProps {
   onLoadGame: () => void;
@@ -336,8 +368,15 @@ const StartScreen: React.FC<StartScreenProps> = ({
   const { t } = useTranslation();
   const { hasFeature } = useAccountFeatures();
   const playbookOn = hasFeature(PLAYBOOK_FEATURE);
-  // Training planner (Treenit tab, owner 2026-12-05): a fifth Home tab, only with the account flag.
-  const trainingOn = hasFeature(TRAINING_FEATURE);
+  // Training planner (Treenit tab, owner 2026-12-05): a fifth Home tab. Released to
+  // everyone 2026-12-09 (TRAINING_FOR_EVERYONE, src/training/feature.ts - the one
+  // rollback switch; with it off only the account flag shows the tab).
+  const trainingOn = isTrainingVisible(hasFeature(TRAINING_FEATURE));
+  // The basic layout's Treenit (no tab bar there): the panel in a full-screen modal.
+  const [basicTrainingOpen, setBasicTrainingOpen] = useState(false);
+  // "Uusi" on the Treenit tab until the coach first opens Treenit (this device).
+  // The server render counts as seen, so it never shows a badge the client drops.
+  const trainingSeen = useSyncExternalStore(subscribeTrainingSeen, readTrainingSeen, () => true);
   // Club layer (club_layer flag): "Seuran hallinta" on the Seura tab for club users.
   const clubLayerOn = hasFeature(CLUB_LAYER_FEATURE);
   // Is the account a club user of any club? (Empty without the flag: no fetch.)
@@ -498,10 +537,15 @@ const StartScreen: React.FC<StartScreenProps> = ({
     </button>
   );
 
-  const tabs: Array<{ id: HomeTabId; label: string; testId?: string }> = [
+  const tabs: Array<{ id: HomeTabId; label: string; testId?: string; badge?: string }> = [
     { id: 'games', label: t('startScreen.tabGames', 'Games'), testId: 'tour-tab-games' },
     ...(trainingOn
-      ? [{ id: 'training' as const, label: t('startScreen.tabTraining', 'Training'), testId: 'home-tab-training' }]
+      ? [{
+          id: 'training' as const,
+          label: t('startScreen.tabTraining', 'Training'),
+          testId: 'home-tab-training',
+          badge: trainingSeen ? undefined : t('startScreen.newBadge', 'New'),
+        }]
       : []),
     { id: 'team', label: t('startScreen.tabTeam', 'Club'), testId: 'tour-tab-club' },
     // 3.1b (owner feedback 2026-07-17): Kaudet & Tilastot are REAL tabs - same
@@ -626,8 +670,17 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   </>
                 ) : null
               }
-              // Light version of the training planner (plan Q2): the next training only.
+              // Light version of the training planner (plan Q2): the next training,
+              // and the "Treenit" row into the whole planner (release review U1).
               nextTraining={trainingOn ? <NextTrainingCard t={t} locale={language} /> : null}
+              onOpenTraining={
+                trainingOn
+                  ? () => {
+                      setBasicTrainingOpen(true);
+                      markTrainingSeen();
+                    }
+                  : undefined
+              }
               locale={language}
               t={t}
             />
@@ -1142,7 +1195,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
           role="tablist"
           aria-label={t('startScreen.homeTabs', 'Home sections')}
         >
-          {(isBasic ? tabs.filter((tab) => tab.id === 'games' || tab.id === 'team') : tabs).map(({ id, label, testId }) => {
+          {(isBasic ? tabs.filter((tab) => tab.id === 'games' || tab.id === 'team') : tabs).map(({ id, label, testId, badge }) => {
             const on = shownTab === id;
             return (
               <button
@@ -1151,7 +1204,11 @@ const StartScreen: React.FC<StartScreenProps> = ({
                 role="tab"
                 aria-selected={on}
                 data-testid={testId}
-                onClick={() => { setSlideDir(null); setActiveTab(id); }}
+                onClick={() => {
+                  setSlideDir(null);
+                  setActiveTab(id);
+                  if (id === 'training') markTrainingSeen();
+                }}
                 // Five tabs on a phone under 360 px: no side padding and a smaller label,
                 // so "Kilpailut" and "Tilastot" stay whole on a 320 px phone (Treenit review H4).
                 className={`relative flex min-h-[46px] items-center justify-center rounded-xl font-semibold transition-colors ${
@@ -1172,11 +1229,29 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   />
                 )}
                 <span className={`max-w-full truncate ${fiveTabs ? 'min-[360px]:px-0.5' : 'px-0.5'}`}>{label}</span>
+                {/* "Uusi" (Treenit until first opened): a small pill over the label's
+                    top edge, so the label keeps its whole width on a 320 px phone. */}
+                {badge && (
+                  <span
+                    className="pointer-events-none absolute left-1/2 top-0.5 -translate-x-1/2 rounded-full bg-action px-1.5 text-[9.5px] font-bold uppercase leading-[14px] tracking-[0.04em] text-on-action"
+                    data-testid={`${testId}-badge`}
+                  >
+                    <span className="sr-only">, </span>
+                    {badge}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
       </div>
+      )}
+
+      {/* Treenit in the basic layout (release review U1): the panel, full screen. */}
+      {trainingOn && isBasic && basicTrainingOpen && (
+        <BodyLayer>
+          <TrainingPanelModal t={t} locale={language} onOpenGame={onOpenGameById} onClose={() => setBasicTrainingOpen(false)} />
+        </BodyLayer>
       )}
 
       {/* ⚙ sheet (restructure PR 1.4): every device/account-scope item in one

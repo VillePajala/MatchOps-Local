@@ -3,7 +3,9 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { drill } from '../../../tests/fixtures/training';
 import DrillLibrary from '../DrillLibrary';
 import DrillDiagramEditor from '../DrillDiagramEditor';
-import DrillDiagramBoard from '../DrillDiagramBoard';
+import DrillDiagramBoard, { DrillDiagramThumb } from '../DrillDiagramBoard';
+import TrainingModal from '../TrainingModal';
+import { TRAINING_FOR_EVERYONE, isTrainingVisible } from '../feature';
 import DrillEditor from '../DrillEditor';
 import { diagramAtFrame } from '../diagram';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
@@ -19,6 +21,10 @@ jest.mock('react-i18next', () => ({
     },
   }),
 }));
+
+// Sentry's area tag while a Treenit surface is open (release monitoring): the global
+// test double (src/setupTests.mjs) is already loaded, so read its setTag.
+const mockSetTag = jest.requireMock<{ setTag: jest.Mock }>('@sentry/nextjs').setTag;
 
 const mockShowToast = jest.fn();
 jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
@@ -985,6 +991,94 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     expect(mockShowToast).toHaveBeenCalledWith('Could not save the drill. Try again.', 'error');
     expect(screen.getByTestId('drill-section-starter')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByTestId('drill-editor')).not.toBeInTheDocument();
+  });
+});
+
+describe('Treenit release: starter filters, copy button, first view (release review U6 / U7)', () => {
+  it('the two chip rows say what they are: "All ages" and "All types"', () => {
+    render(<DrillLibrary isOpen onClose={jest.fn()} initialSection="starter" />);
+    expect(screen.getByTestId('starter-age-all')).toHaveTextContent('All ages');
+    expect(screen.getByTestId('starter-shelf-all')).toHaveTextContent('All types');
+    expect(screen.queryByRole('button', { name: 'All' })).not.toBeInTheDocument();
+  });
+
+  it('opens on the starter drills when asked (the first-open card)', () => {
+    render(<DrillLibrary isOpen onClose={jest.fn()} initialSection="starter" />);
+    expect(screen.getByTestId('drill-section-starter')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('"Copy" is one short line; its accessible name still names the drill', () => {
+    render(<DrillLibrary isOpen onClose={jest.fn()} initialSection="starter" />);
+    const copy = screen.getAllByTestId('starter-card-copy')[0];
+    expect(copy).toHaveTextContent(/^Copy$/);
+    expect(copy).toHaveClass('whitespace-nowrap');
+    expect(copy).toHaveAccessibleName(/^Copy to my drills: .+/);
+  });
+});
+
+describe('Treenit release: the switch and the monitoring tag', () => {
+  it('Treenit is on for everyone; the switch alone decides, the flag only matters with it off', () => {
+    expect(TRAINING_FOR_EVERYONE).toBe(true);
+    expect(isTrainingVisible(false)).toBe(true);
+    expect(isTrainingVisible(true)).toBe(true);
+  });
+
+  it('a Treenit surface tags Sentry events "area: training" while open, nested ones counted', () => {
+    mockSetTag.mockClear();
+    const modal = (id: string) => (
+      <TrainingModal title={id} onClose={jest.fn()} closeLabel="Close" zClass="z-[60]" testId={id}>
+        <p>{id}</p>
+      </TrainingModal>
+    );
+    const outer = render(modal('outer'));
+    expect(mockSetTag).toHaveBeenLastCalledWith('area', 'training');
+    const inner = render(modal('inner'));
+    inner.unmount();
+    // The outer surface is still open: the tag stays.
+    expect(mockSetTag).not.toHaveBeenCalledWith('area', undefined);
+    outer.unmount();
+    expect(mockSetTag).toHaveBeenLastCalledWith('area', undefined);
+  });
+});
+
+/**
+ * Release review T11: lists hold many thumbnails; each grass canvas is painted at
+ * no more than 1.5x and only while the thumb is on or near the screen.
+ */
+describe('DrillDiagramThumb: thumbnail memory', () => {
+  const diagram = normalizeDrillDiagram({ v: 2, area: 'full', players: [], objects: [], arrows: [], zones: [] })!;
+  const realIO = (window as unknown as { IntersectionObserver?: unknown }).IntersectionObserver;
+  const realDpr = window.devicePixelRatio;
+  afterEach(() => {
+    (window as unknown as { IntersectionObserver?: unknown }).IntersectionObserver = realIO;
+    Object.defineProperty(window, 'devicePixelRatio', { value: realDpr, configurable: true });
+  });
+
+  it('caps the grass at 1.5x the CSS size on a 3x phone', () => {
+    delete (window as unknown as { IntersectionObserver?: unknown }).IntersectionObserver;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 3, configurable: true });
+    const { container } = render(<DrillDiagramThumb diagram={diagram} fallbackWidth={120} />);
+    const canvas = container.querySelector('canvas')!;
+    expect(canvas.width).toBe(180);
+  });
+
+  it('paints the grass only while near the screen', () => {
+    let callback: ((entries: Array<{ isIntersecting: boolean }>) => void) | null = null;
+    class FakeIO {
+      constructor(cb: (entries: Array<{ isIntersecting: boolean }>) => void) {
+        callback = cb;
+      }
+      observe() {}
+      disconnect() {}
+    }
+    (window as unknown as { IntersectionObserver: unknown }).IntersectionObserver = FakeIO;
+    const { container } = render(<DrillDiagramThumb diagram={diagram} />);
+    expect(container.querySelector('canvas')).toBeNull();
+    expect(screen.getByTestId('drill-diagram-grass-placeholder')).toBeInTheDocument();
+    act(() => callback!([{ isIntersecting: true }]));
+    expect(container.querySelector('canvas')).not.toBeNull();
+    act(() => callback!([{ isIntersecting: false }]));
+    expect(container.querySelector('canvas')).toBeNull();
   });
 });
 

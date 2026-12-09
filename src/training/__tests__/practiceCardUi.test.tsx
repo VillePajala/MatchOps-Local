@@ -345,6 +345,28 @@ describe('PracticeCard: block timer', () => {
     renderCard(cardSession());
     expect(currentBlocks()).toEqual([1]);
     fireEvent.click(screen.getByTestId('timer-stop'));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(screen.getByTestId('timer-start')).toBeInTheDocument();
+  });
+
+  /**
+   * Release review U3: the stop square sits next to "Next" - one mis-tap on the
+   * field must not end the practice. Stop asks; "Keep going" keeps the timer.
+   * @critical
+   */
+  it('stop asks first: "Keep going" keeps the running timer, "Stop" resets it', () => {
+    renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('timer-start'));
+    fireEvent.click(screen.getByTestId('timer-stop'));
+    expect(screen.getByRole('heading', { name: 'Stop the session?' })).toBeInTheDocument();
+    expect(screen.getByTestId('timer-next')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep going' }));
+    expect(screen.queryByRole('heading', { name: 'Stop the session?' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('timer-next')).toBeInTheDocument();
+    expect(screen.queryByTestId('timer-start')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('timer-stop'));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(screen.getByTestId('timer-start')).toBeInTheDocument();
   });
 });

@@ -4,10 +4,11 @@
  * context per device, throwaway accounts, removed after the run.
  *
  * Actors: A coach with the training flag (A2 = A's second device), N a coach
- * without the flag, O another user.
+ * without the flag, O another user. Since the release (2026-12-09, TRAINING_FOR_EVERYONE)
+ * the flag no longer decides who sees Treenit; it is kept for a rollback.
  */
 import { test, expect, type Download } from '@playwright/test';
-import { rest, rpc, sql, q, grantFeatures } from './support/staging';
+import { rest, rpc, sql, q } from './support/staging';
 import { actor, day, seedOwnData } from './support/seed';
 import { closeDevice, openDevice, reloadHome, waitForCloudIdSeen, type Device } from './support/app';
 
@@ -60,26 +61,31 @@ async function openTraining(page: Device['page'], { list = true }: { list?: bool
   if (list) await page.getByTestId('sessions-mode-list').click();
 }
 
-test('T1 the Treenit tab only with the flag (iPhone SE labels readable)', async ({ browser }) => {
+test('T1 released: the Treenit tab for every coach, flag or not (iPhone SE labels readable)', async ({ browser }) => {
   const a = await actor('t1-a', TRAINING);
   const n = await actor('t1-n', []);
   const da = await open(browser, a, 'iphoneSE');
   const tabs = da.page.getByRole('tab');
   await expect(tabs).toHaveCount(5);
-  await expect(da.page.getByTestId('home-tab-training')).toHaveText('Treenit');
+  // "Uusi" until Treenit is first opened on this device.
+  await expect(da.page.getByTestId('home-tab-training')).toContainText('Treenit');
+  await expect(da.page.getByTestId('home-tab-training-badge')).toHaveText('Uusi');
   for (const tab of await tabs.all()) {
     const box = await tab.boundingBox();
     expect(box && box.width > 40).toBe(true);
     expect((await tab.innerText()).trim().length).toBeGreaterThan(0);
   }
+  // N has no flag and no grant: Treenit all the same (the code switch).
   const dn = await open(browser, n, 'phone');
-  await expect(dn.page.getByRole('tab')).toHaveCount(4);
-  await expect(dn.page.getByTestId('home-tab-training')).toHaveCount(0);
+  await expect(dn.page.getByRole('tab')).toHaveCount(5);
+  // No practice and no slot yet: no training row on Pelit (U5).
   await expect(dn.page.getByTestId('training-week-strip')).toHaveCount(0);
-  // Switching the flag on shows the tab on the next load.
-  await grantFeatures(n.id, TRAINING);
+  await openTraining(dn.page, { list: false });
+  await expect(dn.page.getByTestId('training-intro')).toBeVisible();
+  await expect(dn.page.getByTestId('home-tab-training-badge')).toHaveCount(0);
   await reloadHome(dn.page);
   await expect(dn.page.getByTestId('home-tab-training')).toBeVisible({ timeout: 30_000 });
+  await expect(dn.page.getByTestId('home-tab-training-badge')).toHaveCount(0);
 });
 
 test('T2 a session built offline reaches the second device; a deletion stays deleted', async ({ browser }) => {
@@ -1001,8 +1007,13 @@ const noHorizontalScroll = (page: Device['page']) =>
 test('T17 calendar + practice slots: month / week, a day with a game and a practice, an unplanned slot planned from its mark, the Home reminder', async ({ browser }) => {
   // --- Owner 2026-12-07 addition: no upcoming game -> one slim training row, no game tile at all.
   // (A played game only, as the owner: Home is the dashboard, with no upcoming game for its card.)
+  // A past practice: the row is only for a coach who uses Treenit (release review U5).
   const b = await actor('t17-b', TRAINING);
-  await seedOwnData(b, { teamId: 'tm', teamName: 'P2015', players: ROSTER, games: [{ id: 'g_past', date: day(-3), opponent: 'Mennyt vastus', home: 2, away: 1 }] });
+  await seedOwnData(b, {
+    teamId: 'tm', teamName: 'P2015', players: ROSTER,
+    games: [{ id: 'g_past', date: day(-3), opponent: 'Mennyt vastus', home: 2, away: 1 }],
+    sessions: [{ id: 's_past', date: day(-4), theme: 'Mennyt treeni', teamless: true }],
+  });
   const empty = await open(browser, b, 'phone');
   await empty.page.setViewportSize({ width: 360, height: 740 });
   await empty.page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
@@ -1039,8 +1050,9 @@ test('T17 calendar + practice slots: month / week, a day with a game and a pract
   // Home: tomorrow's slot has nothing planned -> the reminder, one line.
   const row = page.getByTestId('week-training-row');
   await expect(row).toHaveAttribute('data-state', 'reminder-tomorrow');
-  await expect(row).toContainText('Huomenna');
-  await expect(row).toContainText('17:00 harjoitus – ei vielä suunniteltu');
+  // The short text fits 320 px (U4); the full sentence is the row's accessible name.
+  await expect(row).toContainText('Huomenna 17:00: suunnittele');
+  await expect(row).toHaveAttribute('aria-label', /17:00 harjoitus – ei vielä suunniteltu/);
   expect((await row.boundingBox())!.height).toBeLessThan(60);
   await shotR4(page, 'home-tomorrow');
 
@@ -1126,7 +1138,8 @@ test('T17 calendar + practice slots: month / week, a day with a game and a pract
   await p2.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
   const todayRow = p2.getByTestId('week-training-row');
   await expect(todayRow).toHaveAttribute('data-state', 'reminder-today');
-  await expect(todayRow).toContainText('Tänään 23:00 – suunnittele tai käytä viime kerran pohjaa');
+  await expect(todayRow).toContainText('Tänään 23:00: suunnittele');
+  await expect(todayRow).toHaveAttribute('aria-label', 'Tänään 23:00 – suunnittele tai käytä viime kerran pohjaa');
   expect((await todayRow.boundingBox())!.height).toBeLessThan(60);
   await shotR4(p2, 'home-today');
   await todayRow.click();
