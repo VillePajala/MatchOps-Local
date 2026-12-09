@@ -39,7 +39,10 @@ import {
 import { sessionThemeOptions, splitEvenly } from './sessionBuilder';
 import { AgeFilterSelect, ageFilterOptions, type PracticeAge } from './DrillPicker';
 import { drillAgeLabel } from './DrillEditor';
-import { ageKey, parseAgeKey } from './drillLibrary';
+import { ageKey, parseAgeKey, practiceAgeOf } from './drillLibrary';
+import { getStarterDrills } from './starterDrills';
+import { useDrills } from './useDrills';
+import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, type ActivityBlock, type Drill, type TrainingSession } from './types';
 
 /** Theme chips shown (the most used first; the text field takes any other). */
@@ -343,7 +346,7 @@ export default function ThemePracticeSheet({
       {/* The tick list */}
       {!theme.trim() ? (
         <p className={`${subtextStyle} px-1 py-4 text-center`} data-testid="theme-practice-hint">
-          {t('training.suggest.pickTheme', 'Choose a theme to see the drills of your library that suit it.')}
+          {t('training.suggest.pickTheme', 'Choose a theme to see the drills that suit it, your own and the basic drills.')}
         </p>
       ) : shown.length === 0 ? (
         <p className={`${subtextStyle} px-1 py-4 text-center`} data-testid="theme-practice-empty">
@@ -375,4 +378,22 @@ export default function ThemePracticeSheet({
       )}
     </TrainingModal>
   );
+}
+
+/**
+ * "Uusi harjoitus teemasta" from the Treenit tab, with the coach's library and
+ * the starter drills. Loaded with this sheet's chunk (T8), so Home does not
+ * carry the starter drills.
+ */
+export function ThemePracticeFromLibrary({
+  locale,
+  teamId,
+  ...props
+}: { locale?: string; teamId?: string } & Omit<React.ComponentProps<typeof ThemePracticeSheet>, 'drills' | 'starterDrills' | 'practiceAge'>) {
+  const { drills } = useDrills();
+  const starterDrills = useMemo(() => getStarterDrills(locale), [locale]);
+  // The new practice's team, else the one age group all the coach's teams share (#31).
+  const { data: teams = [] } = useTeamsQuery();
+  const practiceAge = useMemo(() => practiceAgeOf(teams, teamId), [teams, teamId]);
+  return <ThemePracticeSheet {...props} drills={drills} starterDrills={starterDrills} practiceAge={practiceAge} />;
 }

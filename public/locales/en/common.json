@@ -4603,6 +4603,7 @@
       "playersMinLabel": "Fewest players",
       "playersMaxLabel": "Most players",
       "focus": "Focus",
+      "focusHint": "What the drill works on – a theme finds the drill by these.",
       "tagRemove": "Remove tag {{tag}}",
       "ownTagPlaceholder": "Own tag, e.g. 1v1",
       "ownTagLabel": "Own tag",
@@ -4792,7 +4793,6 @@
       "deleteFailed": "Could not delete the session. Try again.",
       "deleteTitle": "Delete session?",
       "discardBody": "Your changes to this session are not saved.",
-      "drillBlock": "Drill",
       "editGroups": "Make groups",
       "editTitle": "Edit session",
       "emptyGroup": "No players",
@@ -4923,7 +4923,7 @@
     "starter": {
       "title": "MatchOps starter drills",
       "tab": "Starter drills",
-      "intro": "Basic drills by age group, written for MatchOps. Read-only: copy one to your drills to change it.",
+      "intro": "MatchOps' own basic drills. Read-only: copy one to your drills to change it.",
       "ageGroup": "{{range}} yrs",
       "ageFilter": "Age group",
       "open": "Open: {{name}}",
@@ -5041,7 +5041,7 @@
     "suggest": {
       "title": "New session from a theme",
       "fromTheme": "Pick drills for the theme",
-      "pickTheme": "Choose a theme to see the drills of your library that suit it.",
+      "pickTheme": "Choose a theme to see the drills that suit it, your own and the basic drills.",
       "none": "Your library has no drills to suggest yet.",
       "matching": "Drills that suit the theme",
       "noMatches": "None of your drills suits this theme yet.",
@@ -5065,6 +5065,7 @@
       "readyImages_other": "Images ready: {{count}}, {{size}}",
       "send": "Share",
       "save": "Save on this device",
+      "saveSeveral": "Several images: the browser may ask you to allow saving them all. The PDF is one file.",
       "other": "Make the other format",
       "failed": "Could not make the files. Try again.",
       "privacy": "Made on this phone. Player levels are never shown, and there is no link: you choose who gets the files.",
@@ -5088,7 +5089,6 @@
       "privacyPlain": "Made on this phone. There is no link: you choose who gets the files."
     },
     "calendar": {
-      "title": "Calendar",
       "list": "List",
       "modeLabel": "Show as",
       "viewLabel": "Calendar view",
@@ -5129,7 +5129,7 @@
       "addDayOff": "Add a day off",
       "removeDayOff": "Remove day off {{date}}",
       "repeat": "Repeats every week",
-      "repeatHint": "Saved as a practice slot: the calendar shows the weeks not planned yet.",
+      "repeatHint": "Saved as a practice slot: the calendar shows the slot days not planned yet.",
       "repeatNeedsTime": "Choose the time first.",
       "repeatFailed": "The practice was saved, but its weekly slot was not. Try again in the training settings."
     },

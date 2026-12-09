@@ -46,6 +46,24 @@ const renderPicker = (theme?: string) => {
 };
 
 describe('DrillPicker (#14)', () => {
+  /** U18: a row's name is the drill's text, not the picture's labels or its phases badge. */
+  it("a row's accessible name leaves out the picture's text", () => {
+    const pictured = drill({
+      id: 'pic',
+      name: 'Pictured drill',
+      category: 'technical',
+      diagram: {
+        ...drill().diagram!,
+        texts: [{ x: 30, y: 30, text: '8–10 m' }],
+        phases: [{ at: {}, arrows: [] }],
+      },
+    });
+    render(<DrillPicker drills={[pictured]} starterDrills={[]} sessions={[]} title="Add a drill" onPick={jest.fn()} onClose={jest.fn()} />);
+    const row = screen.getByRole('button', { name: /^Pictured drill/ });
+    expect(row).toHaveTextContent('8–10 m');
+    expect(screen.queryByRole('button', { name: /8–10 m/ })).not.toBeInTheDocument();
+  });
+
   /** @critical The owner's order: theme matches, recently used, then by category. */
   it('lists theme matches first, then recently used, then the rest by category', () => {
     renderPicker('Passing');

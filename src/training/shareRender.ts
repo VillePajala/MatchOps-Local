@@ -223,20 +223,28 @@ export function renderSharePages(model: ShareModel, format: ShareFormat, opts: R
 
   const spacer = (h: number): Atom => ({ h, spacer: true, draw: () => undefined });
 
-  /** Wrapped text, one atom per line (so a long text can continue in the next column). */
+  /** A paragraph up to this many lines moves on whole rather than end a page mid-sentence (S2). */
+  const WHOLE_LINES_MAX = 8;
+
+  /**
+   * Wrapped text, one atom per line (so a long text can continue in the next
+   * column). `whole`: a short paragraph's lines stay together - a phone image
+   * used to end in the middle of a sentence (S2).
+   */
   const textAtoms = (
     text: string,
     f: string,
     color: string,
     lh: number,
     width: number,
-    { indent = 0, bullet, keep = false }: { indent?: number; bullet?: string; keep?: boolean } = {},
+    { indent = 0, bullet, keep = false, whole = false }: { indent?: number; bullet?: string; keep?: boolean; whole?: boolean } = {},
   ): Atom[] => {
     measure.font = f;
     const lines = wrapText(measure, text, width - indent);
+    const together = whole && lines.length <= WHOLE_LINES_MAX;
     return lines.map((l, i) => ({
       h: lh,
-      keepWithNext: keep,
+      keepWithNext: keep || (together && i < lines.length - 1),
       draw: (ctx, x, y) => {
         ctx.font = f;
         ctx.fillStyle = color;
@@ -390,20 +398,20 @@ export function renderSharePages(model: ShareModel, format: ShareFormat, opts: R
       if (d) atoms.push(d);
     }
     for (const p of item.paragraphs) {
-      atoms.push(...textAtoms(p, font(400, B, body), INK, line, width));
+      atoms.push(...textAtoms(p, font(400, B, body), INK, line, width, { whole: true }));
       atoms.push(spacer(Math.round(B * 0.45)));
     }
     if (item.points.length > 0) {
       atoms.push(...textAtoms(item.pointsHeading, font(800, B * 0.92, body), INK_2, line, width, { keep: true }));
       for (const point of item.points) {
-        atoms.push(...textAtoms(point, font(400, B, body), INK, line, width, { indent: B * 1.1, bullet: '•' }));
+        atoms.push(...textAtoms(point, font(400, B, body), INK, line, width, { indent: B * 1.1, bullet: '•', whole: true }));
       }
     }
     // Helpota / Vaikeuta (#31): a small heading kept with its text.
     for (const adapt of item.adaptations) {
       atoms.push(spacer(Math.round(B * 0.3)));
       atoms.push(...textAtoms(adapt.label, font(800, B * 0.92, body), INK_2, line, width, { keep: true }));
-      atoms.push(...textAtoms(adapt.text, font(400, B, body), INK, line, width));
+      atoms.push(...textAtoms(adapt.text, font(400, B, body), INK, line, width, { whole: true }));
     }
     atoms.push(spacer(Math.round(B * 0.8)));
     return atoms;

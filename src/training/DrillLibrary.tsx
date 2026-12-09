@@ -553,7 +553,7 @@ function StarterSection({
           {t('training.starter.title', 'MatchOps starter drills')}
         </h3>
         <p className={subtextStyle}>
-          {t('training.starter.intro', 'Basic drills by age group, written for MatchOps. Read-only: copy one to your drills to change it.')}
+          {t('training.starter.intro', "MatchOps' own basic drills. Read-only: copy one to your drills to change it.")}
         </p>
       </div>
       <SearchField t={t} value={query} onChange={onQuery} testId="starter-search" />

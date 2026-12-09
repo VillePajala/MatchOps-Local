@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppLanguage } from '@/hooks/useAppLanguage';
 // Note: Do NOT import updateAppSettings here. StartScreen is for local mode,
@@ -525,6 +525,13 @@ const StartScreen: React.FC<StartScreenProps> = ({
     onSwipeRight: () => stepTab(-1),
   });
 
+  // A new tab opens at its top (Treenit review U14): the scroll offset of the
+  // tab before used to carry over, hiding e.g. the training row on Pelit.
+  const contentRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+  }, [shownTab]);
+
   return (
     <div className="s1-canvas relative flex flex-col h-screen h-[100dvh] overflow-hidden font-ui text-ink antialiased">
 
@@ -588,6 +595,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
       <main
         className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 pt-3 pb-5 [mask-image:linear-gradient(to_bottom,transparent_0,black_14px)]"
         data-testid="home-tab-content"
+        ref={contentRef}
         {...swipe}
       >
         {/* Keyed by tab so a swipe's slide-in replays on every change. */}

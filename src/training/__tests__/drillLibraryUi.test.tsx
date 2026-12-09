@@ -1193,8 +1193,11 @@ describe('DrillDiagramEditor: full screen', () => {
     expect(full).toHaveAttribute('data-orientation', 'landscape');
     expect(full.className).toContain('flex-row');
     expect(within(full).getByTestId('diagram-fullscreen-side')).toContainElement(within(full).getByTestId('diagram-fullscreen-tools'));
-    // The same bar as in portrait, on the pitch.
-    expect(within(full).getByTestId('diagram-bar')).toContainElement(within(full).getByTestId('diagram-fullscreen-done'));
+    // The same bar as in portrait, on the pitch; "Done" heads the side column at the screen's edge (G3).
+    const side = within(full).getByTestId('diagram-fullscreen-side');
+    expect(within(full).getByTestId('diagram-bar')).not.toContainElement(within(full).getByTestId('diagram-fullscreen-done'));
+    expect(side.firstElementChild).toContainElement(within(full).getByTestId('diagram-fullscreen-done'));
+    expect(within(full).getAllByTestId('diagram-fullscreen-done')).toHaveLength(1);
   });
 
   /** #22: the full screen bar is [Undo] [area] [...] ... [Done], and the area changes from it (owner asked). */
@@ -1210,7 +1213,9 @@ describe('DrillDiagramEditor: full screen', () => {
       'diagram-actions-open',
       'diagram-fullscreen-done',
     ]);
-    expect(bar.nextElementSibling).toBe(within(full).getByTestId('drill-diagram-box'));
+    // G4: the pitch sits in the middle of the room under the bar; the phases strip goes down with the tools.
+    expect(bar.nextElementSibling).toBe(within(full).getByTestId('diagram-fullscreen-pitch'));
+    expect(within(full).getByTestId('diagram-fullscreen-pitch')).toContainElement(within(full).getByTestId('drill-diagram-box'));
     // No hint row: the tip is on the pitch.
     expect(within(full).getByTestId('drill-diagram-box')).toContainElement(within(full).getByTestId('diagram-tip'));
 

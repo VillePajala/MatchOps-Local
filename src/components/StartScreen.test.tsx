@@ -702,6 +702,18 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
   });
 
+  /** Treenit review U14: the scroll offset of one tab never hides the top of the next. */
+  it('a tab switch opens the new tab at its top', () => {
+    render(<StartScreen {...shellProps()} />);
+    const content = screen.getByTestId('home-tab-content');
+    content.scrollTop = 240;
+    fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
+    expect(content.scrollTop).toBe(0);
+    content.scrollTop = 120;
+    fireEvent.click(screen.getByRole('tab', { name: 'Games' }));
+    expect(content.scrollTop).toBe(0);
+  });
+
   it('Team tab switches to the club panel; its rows open the existing modals', () => {
     const props = { ...shellProps(), onManageTeams: jest.fn(), onManagePersonnel: jest.fn(), onOpenTraining: jest.fn() };
     render(<StartScreen {...props} />);

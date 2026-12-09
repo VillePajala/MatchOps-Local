@@ -4603,6 +4603,7 @@
       "playersMinLabel": "Pelaajia vähintään",
       "playersMaxLabel": "Pelaajia enintään",
       "focus": "Painopisteet",
+      "focusHint": "Mihin harjoite keskittyy – näillä harjoite löytyy teemasta.",
       "tagRemove": "Poista tunniste {{tag}}",
       "ownTagPlaceholder": "Oma tunniste, esim. 1v1",
       "ownTagLabel": "Oma tunniste",
@@ -4792,7 +4793,6 @@
       "deleteFailed": "Harjoitusta ei saatu poistettua. Yritä uudelleen.",
       "deleteTitle": "Poistetaanko harjoitus?",
       "discardBody": "Muutoksiasi tähän harjoitukseen ei ole tallennettu.",
-      "drillBlock": "Harjoite",
       "editGroups": "Muodosta ryhmät",
       "editTitle": "Muokkaa harjoitusta",
       "emptyGroup": "Ei pelaajia",
@@ -4923,7 +4923,7 @@
     "starter": {
       "title": "MatchOps-perusharjoitteet",
       "tab": "Perusharjoitteet",
-      "intro": "Perusharjoitteita ikäryhmittäin, kirjoitettu MatchOpsiin. Vain luettavissa: kopioi omaksi, niin voit muokata.",
+      "intro": "MatchOpsin omat perusharjoitteet. Vain luettavissa: kopioi omaksi, niin voit muokata.",
       "ageGroup": "{{range}} v",
       "ageFilter": "Ikäryhmä",
       "open": "Avaa: {{name}}",
@@ -5041,7 +5041,7 @@
     "suggest": {
       "title": "Uusi harjoitus teemasta",
       "fromTheme": "Valitse teemaan sopivat",
-      "pickTheme": "Valitse teema: näet kirjastosi harjoitteet, jotka sopivat siihen.",
+      "pickTheme": "Valitse teema: näet siihen sopivat harjoitteet, omat ja perusharjoitteet.",
       "none": "Kirjastossasi ei ole vielä ehdotettavia harjoitteita.",
       "matching": "Teemaan sopivat harjoitteet",
       "noMatches": "Mikään harjoitteesi ei vielä sovi tähän teemaan.",
@@ -5065,6 +5065,7 @@
       "readyImages_other": "Kuvat valmiina: {{count}}, {{size}}",
       "send": "Jaa",
       "save": "Tallenna laitteelle",
+      "saveSeveral": "Useampi kuva: selain voi kysyä luvan tallentaa ne kaikki. PDF on yksi tiedosto.",
       "other": "Tee toinen muoto",
       "failed": "Tiedostojen teko ei onnistunut. Yritä uudelleen.",
       "privacy": "Tehdään tässä puhelimessa. Pelaajien tasot eivät näy, eikä linkkiä ole: sinä valitset, kuka tiedostot saa.",
@@ -5088,7 +5089,6 @@
       "privacyPlain": "Tehdään tässä puhelimessa. Linkkiä ei ole: sinä valitset, kuka tiedostot saa."
     },
     "calendar": {
-      "title": "Kalenteri",
       "list": "Lista",
       "modeLabel": "Näytä",
       "viewLabel": "Kalenterinäkymä",
@@ -5129,7 +5129,7 @@
       "addDayOff": "Lisää vapaapäivä",
       "removeDayOff": "Poista vapaapäivä {{date}}",
       "repeat": "Toistuu joka viikko",
-      "repeatHint": "Tallentuu harjoitusvuoroksi: kalenteri näyttää viikot, joita ei ole vielä suunniteltu.",
+      "repeatHint": "Tallentuu harjoitusvuoroksi: kalenteri näyttää vuoropäivät, joita ei ole vielä suunniteltu.",
       "repeatNeedsTime": "Valitse ensin kellonaika.",
       "repeatFailed": "Harjoitus tallentui, mutta viikkovuoro ei. Yritä uudelleen treenien asetuksissa."
     },

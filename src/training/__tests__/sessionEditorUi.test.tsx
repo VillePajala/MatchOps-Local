@@ -2,6 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import SessionEditor from '../SessionEditor';
+import { getStarterDrills } from '../starterDrills';
 import TrainingHomePanel from '../TrainingHomePanel';
 import { NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
 import type { TrainingSchedule, TrainingSession } from '../types';
@@ -111,6 +112,20 @@ beforeEach(() => {
 });
 
 describe('SessionEditor: the harjoitteet', () => {
+  /** U12: a row names its drill's own type; a practice-only harjoite has no kind, a warm-up says so. */
+  it("each row's kind is the library drill's type, not a bare \"Drill\"", () => {
+    renderEditor(
+      blank({
+        blocks: [
+          { id: 'w', type: 'activity', phase: 'warmup', minutes: 10, drillId: null, title: 'Lämppä' },
+          { id: 'r', type: 'activity', phase: 'main', minutes: 15, drillId: 'drill_1', title: 'Rondo 4v1' },
+          { id: 'f', type: 'activity', phase: 'main', minutes: 20, drillId: null, title: 'Peli' },
+        ],
+      }),
+    );
+    expect(screen.getAllByTestId('block-kind').map((k) => k.textContent)).toEqual(['Warm-up', 'Rondo', '']);
+  });
+
   /** @critical A2 / #7: add a drill, a part in groups and the warm-up; reorder with buttons; total vs planned. */
   it('adds a drill, a part in groups and a warm-up harjoite; reorders; shows the total against the planned length', async () => {
     const { onSave } = renderEditor(blank());
@@ -988,21 +1003,23 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     expect(screen.queryByTestId('session-split')).not.toBeInTheDocument();
   });
 
-  /** @critical #28: the ticked drills are added in the list's order; no roles reach the practice. */
-  it('"Pick drills for the theme" adds the ticked drills in list order', () => {
+  /** @critical #28: the ticked drills are added in the list's order (a warm-up first, U12); no roles reach the practice. */
+  it('"Pick drills for the theme" adds the ticked drills in list order, a warm-up first', () => {
     renderEditor(blank({ durationMinutes: 60 }));
     fireEvent.click(screen.getByTestId('session-suggest'));
     const sheet = screen.getByTestId('theme-practice');
     expect(within(sheet).getByRole('heading', { level: 2 })).toHaveTextContent('Pick drills for the theme');
     fireEvent.click(within(sheet).getAllByTestId('theme-practice-chip').find((b) => b.textContent === 'passing') as HTMLElement);
+    const categories = new Map([...mockDrills, ...getStarterDrills('en')].map((d) => [d.id, d.category]));
     const ticked = within(sheet)
       .getAllByTestId('theme-practice-item')
       .filter((r) => (within(r).getByTestId('theme-practice-tick') as HTMLInputElement).checked)
-      .map((r) => within(r).getByTestId('theme-practice-name').textContent);
+      .map((r) => ({ name: within(r).getByTestId('theme-practice-name').textContent, warmup: categories.get(r.getAttribute('data-drill-id') ?? '') === 'warmup' }));
     expect(ticked.length).toBeGreaterThan(1);
     fireEvent.click(within(sheet).getByTestId('theme-practice-apply'));
     expect(screen.queryByTestId('theme-practice')).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('block-name').map((n) => n.textContent)).toEqual(ticked);
+    const expected = [...ticked.filter((x) => x.warmup), ...ticked.filter((x) => !x.warmup)].map((x) => x.name);
+    expect(screen.getAllByTestId('block-name').map((n) => n.textContent)).toEqual(expected);
   });
 
   /** @critical Owner 2026-12-07: with harjoitteet already there the list skips them, fills what is left and appends. */
@@ -1046,7 +1063,9 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     expect(tickedNames).not.toContain(firstName);
     fireEvent.click(within(sheet).getByTestId('theme-practice-apply'));
     const names = screen.getAllByTestId('block-name').map((n) => n.textContent);
-    expect(names).toEqual(['Harjoite 1', firstName, ...tickedNames]);
+    expect(names.slice(0, 2)).toEqual(['Harjoite 1', firstName]);
+    // Appended at the end (in list order, a ticked warm-up first among them, U12).
+    expect([...names.slice(2)].sort()).toEqual([...tickedNames].sort());
     expect(names.filter((n) => n === firstName)).toHaveLength(1);
   });
 });

@@ -10,7 +10,7 @@ import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import { useKnownVenues } from '@/hooks/useKnownVenues';
-import DrillEditor from './DrillEditor';
+import DrillEditor, { categoryLabel } from './DrillEditor';
 import DrillPicker from './DrillPicker';
 import GroupsEditor from './GroupsEditor';
 import ThemePracticeSheet from './ThemePracticeSheet';
@@ -142,6 +142,12 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   const { drills, save: saveDrill } = useDrills();
   const starterDrills = useMemo(() => getStarterDrills(i18n?.language), [i18n?.language]);
   const library = useMemo(() => [...drills, ...starterDrills], [drills, starterDrills]);
+  // U12: each harjoite row names its drill's own type ("Pienpeli", "Rondo"), not a bare "Harjoite".
+  const categoryOf = useMemo(() => new Map(library.map((d) => [d.id, d.category])), [library]);
+  const kindLabelOf = (b: TrainingBlock): string | undefined => {
+    const c = b.type === 'activity' && b.drillId ? categoryOf.get(b.drillId) : undefined;
+    return c && c !== 'other' ? categoryLabel(t, c) : undefined;
+  };
   const { data: teams = [] } = useTeamsQuery();
   // The practice's age group (#31): the age filters of the picker and the theme list start on it.
   const practiceAge = useMemo(() => practiceAgeOf(teams, draft.teamId), [teams, draft.teamId]);
@@ -582,7 +588,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
               disabled={!draft.startTime}
               hint={
                 draft.startTime
-                  ? t('training.slots.repeatHint', 'Saved as a practice slot: the calendar shows the weeks not planned yet.')
+                  ? t('training.slots.repeatHint', 'Saved as a practice slot: the calendar shows the slot days not planned yet.')
                   : t('training.slots.repeatNeedsTime', 'Choose the time first.')
               }
               dataTestId="session-repeat"
@@ -678,6 +684,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
                   levels={TRAINING_GROUPS_ENABLED ? levels : []}
                   groups={b.type === 'groups' ? effectiveGroups(b, pool) : undefined}
                   sizingPlayers={sizingPlayers}
+                  kindLabel={kindLabelOf(b)}
                   playerName={playerName}
                   onChange={replaceBlock}
                   onMove={(dir) => setBlocks((bs) => moveBlock(bs, i, dir))}

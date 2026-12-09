@@ -463,7 +463,7 @@ function DrillDiagramBoard({
             <g key={p.id} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`} data-side={p.side} data-gk={p.gk ? 'true' : undefined} data-testid="diagram-player">
               {isSel({ list: 'players', index: i }) && ring('sel')}
               {!still && <circle r={r} cy={r * 0.14} fill="rgba(0,0,0,0.35)" style={{ filter: 'blur(2px)' }} />}
-              <PlayerShape r={r} fill={fill} gk={p.gk} still={still} />
+              <PlayerShape r={r} fill={fill} gk={p.gk} neutral={p.side === 'N'} still={still} />
               {p.label && showLabels && (
                 <text
                   textAnchor="middle"

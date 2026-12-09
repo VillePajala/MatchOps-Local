@@ -837,6 +837,9 @@ describe('Translation File Validation', () => {
       // penThick, hintPen, hintRoute). 4760.
       // Treenit #35 Luonnostele (AI): +27 training.ai.* (sketch screen, errors, the draft note,
       // dropped_one / _other, showSketch), +aiSettings.drillSketchNote / usageSketches. 4789.
+      // Treenit LATER polish: +training.drills.focusHint, +training.share.saveSeveral;
+      // -training.session.drillBlock (rows name the drill's type), -training.calendar.title
+      // (one "Month · Week · List" control). Net 0: 4807.
       expect(enKeys.length).toBe(4807);
     });
 

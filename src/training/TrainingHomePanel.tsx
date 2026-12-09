@@ -15,15 +15,11 @@ import { HOME_CARD } from '@/components/HomeDashboard';
 import { lazyModal } from '@/components/lazyModal';
 import { useToast } from '@/contexts/ToastProvider';
 import { blocksTotalMinutes, localDate, nextSessionDefaults, sessionForDate, sessionForSlot, splitSessions } from './sessionBuilder';
-import TrainingCalendar from './TrainingCalendar';
+import TrainingCalendar, { storeCalendarView, storedCalendarView, type CalendarView } from './TrainingCalendar';
 import { useCalendarGames } from './useCalendarGames';
 import BodyLayer from './BodyLayer';
 import { useTrainingSessions } from './useTrainingSessions';
 import { useTrainingSettings } from './useTrainingSettings';
-import { useDrills } from './useDrills';
-import { getStarterDrills } from './starterDrills';
-import { practiceAgeOf } from './drillLibrary';
-import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { attendanceSummary } from './practiceCard';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 import {
@@ -35,6 +31,7 @@ import {
   segmentTrackStyle,
 } from '@/styles/modalStyles';
 import type { TrainingSession } from './types';
+import type { ThemePracticeFromLibrary as FromLibrary } from './ThemePracticeSheet';
 
 /** Kalenteri / Lista (#25): the last choice on this device; the calendar by default. */
 type PanelMode = 'calendar' | 'list';
@@ -51,7 +48,11 @@ function storedMode(): PanelMode {
 const DrillLibrary = lazyModal(() => import('./DrillLibrary'), { warm: false });
 const SessionEditor = lazyModal(() => import('./SessionEditor'), { warm: false });
 const TrainingSettingsSheet = lazyModal(() => import('./TrainingSettingsSheet'), { warm: false });
-const ThemePracticeSheet = lazyModal(() => import('./ThemePracticeSheet'), { warm: false });
+// With the coach's library and the starter drills (T8): the starters (~110 kB) load with this chunk, not with Home.
+const ThemePracticeFromLibrary = lazyModal<React.ComponentProps<typeof FromLibrary>>(
+  () => import('./ThemePracticeSheet').then((m) => ({ default: m.ThemePracticeFromLibrary })),
+  { warm: false },
+);
 const loadPracticeCard = () => import('./PracticeCard');
 const PracticeCard = lazyModal(loadPracticeCard, { warm: false });
 
@@ -85,6 +86,7 @@ export default function TrainingHomePanel({
   /** The training settings sheet: open at the top, or at the practice slots (the calendar's tip, #26). */
   const [settingsOpen, setSettingsOpen] = useState<'top' | 'slots' | null>(null);
   const [mode, setMode] = useState<PanelMode>(storedMode);
+  const [calendarView, setCalendarView] = useState<CalendarView>(storedCalendarView);
   /** "Uusi harjoitus teemasta" (#15): the new session's defaults, while the sheet is open. */
   const [fromTheme, setFromTheme] = useState<TrainingSession | null>(null);
   const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean } | null>(null);
@@ -126,6 +128,11 @@ export default function TrainingHomePanel({
     } catch {
       // Storage refused: the choice lasts for this visit.
     }
+  };
+  const chooseCalendar = (next: CalendarView) => {
+    chooseMode('calendar');
+    setCalendarView(next);
+    storeCalendarView(next);
   };
 
   const saveSession = async (session: TrainingSession): Promise<boolean> => {
@@ -178,10 +185,16 @@ export default function TrainingHomePanel({
           {t('training.suggest.title', 'New session from a theme')}
         </button>
 
+        {/* One control for how the practices show (U20): it used to be Calendar / List with Month / Week under it. */}
         <div role="group" aria-label={t('training.calendar.modeLabel', 'Show as')} className={`${segmentTrackStyle} mt-1`}>
-          <button type="button" className={tab(mode === 'calendar')} aria-pressed={mode === 'calendar'} onClick={() => chooseMode('calendar')} data-testid="sessions-mode-calendar">
-            {t('training.calendar.title', 'Calendar')}
-          </button>
+          {(['month', 'week'] as const).map((v) => {
+            const on = mode === 'calendar' && calendarView === v;
+            return (
+              <button key={v} type="button" className={tab(on)} aria-pressed={on} onClick={() => chooseCalendar(v)} data-testid={`sessions-mode-${v}`}>
+                {v === 'month' ? t('training.calendar.month', 'Month') : t('training.calendar.week', 'Week')}
+              </button>
+            );
+          })}
           <button type="button" className={tab(mode === 'list')} aria-pressed={mode === 'list'} onClick={() => chooseMode('list')} data-testid="sessions-mode-list">
             {t('training.calendar.list', 'List')}
           </button>
@@ -200,6 +213,7 @@ export default function TrainingHomePanel({
             onPlanSlot={(date, slot) => setEditing({ session: sessionForSlot(sessions, { date, slot }), isNew: true })}
             onOpenGame={onOpenGame}
             onAddSlots={() => setSettingsOpen('slots')}
+            view={calendarView}
           />
         )}
 
@@ -371,23 +385,6 @@ export default function TrainingHomePanel({
       </BodyLayer>
     </>
   );
-}
-
-/**
- * "Uusi harjoitus teemasta" with the coach's library and the starter drills.
- * Only mounted while the sheet is open, so Home does not load the drills.
- */
-function ThemePracticeFromLibrary({
-  locale,
-  teamId,
-  ...props
-}: { locale?: string; teamId?: string } & Omit<React.ComponentProps<typeof ThemePracticeSheet>, 'drills' | 'starterDrills'>) {
-  const { drills } = useDrills();
-  const starterDrills = useMemo(() => getStarterDrills(locale), [locale]);
-  // The new practice's team, else the one age group all the coach's teams share (#31).
-  const { data: teams = [] } = useTeamsQuery();
-  const practiceAge = useMemo(() => practiceAgeOf(teams, teamId), [teams, teamId]);
-  return <ThemePracticeSheet {...props} drills={drills} starterDrills={starterDrills} practiceAge={practiceAge} />;
 }
 
 /** "11/14" on a session row once attendance has been taken (here = present or late). */

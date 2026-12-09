@@ -4,6 +4,12 @@
     {
       "date": "2026-12-09",
       "internal": true,
+      "en": ["Training planning, in testing only: one Month / Week / List switch, drill rows show their type and take less room, and shared images keep paragraphs whole."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: yksi Kuukausi / Viikko / Lista -valinta, tiiviit harjoiterivit tyypin kanssa, ehjät kappaleet jaetuissa kuvissa."]
+    },
+    {
+      "date": "2026-12-09",
+      "internal": true,
       "en": ["Training planning, in testing only: dictate the drill idea with the microphone; your own AI writes it out for you to check."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: sanele harjoitteen idea mikrofonilla; oma tekoälysi kirjoittaa sen auki tarkistettavaksi."]
     },

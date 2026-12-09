@@ -101,7 +101,9 @@ describe('PracticeCard: the session at a glance', () => {
     renderCard(cardSession({ expectedCount: 30 }));
     const card = screen.getByTestId('practice-card');
     expect(within(card).getByRole('heading', { name: 'Syötöt' })).toBeInTheDocument();
-    expect(card).toHaveTextContent('Whole age group');
+    // U11: the coach's only team names the practice, as on the PDF.
+    expect(card).toHaveTextContent('PEPO P10 · ');
+    expect(card).not.toHaveTextContent('Whole age group');
     expect(screen.getByTestId('card-meta')).toHaveTextContent('17:30–18:19 · 49 min · Kimpinen · ≈30 players · Ville');
     // The warm-up converted from the old warm-up block: its text as the instructions.
     expect(screen.getAllByTestId('card-description')[0]).toHaveTextContent('Jog Two laps');
