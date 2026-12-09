@@ -1116,6 +1116,7 @@ touch phone) and confirm the empty save.
 | 31 | **Age adaptations.** One drill with **"Helpota" / "Vaikeuta"** (easier / harder) notes rather than a separate drill per age; an **age range on every drill** (own and starter) as a library filter, the lists sorted by the practice's age group. Only clearly age-specific drills are drills of their own. | This PR (branch `feat/treenit-age-adaptations`, behind `training`, migration 083) |
 | 32 | **A bigger starter catalogue**: ~60-80 drills, added in batches of ~20, the owner reviews each batch. Categories: warm-up, technique, small-sided games & rondos, finishing, games, goalkeeping. The first batch: warm-ups + small-sided games. Our own material only (no Palloliitto or club material without permission). | Batch 1: branch `feat/treenit-drills-batch1` (no migration: starters are code); later batches follow |
 | 33 | **Phases + animation**: 2-4 frames per drill; the players tween between the frames (the coach only repositions, the motion is automatic); play / step on the Practice Card and in the editor; own and starter drills alike; the PDF shows the frames side by side. GIF / video later. | Branch `feat/treenit-phases`, behind `training`, no migration |
+| 35 | **"Luonnostele (AI)"** (owner 2026-12-08): sketch a drill with the pen and type / dictate the idea; the coach's own AI provider returns a polished, EDITABLE drill in the app's own format, opened unsaved in the drill editor. Only with Treenit AND the Kirjuri labs / consent / own key. | Branch `feat/treenit-ai-sketch`, behind `training` + labs, no migration (section 13.14) |
 
 **Built (#31):**
 
@@ -1321,3 +1322,54 @@ has no free drawing (the match view's tactics board has).
 - **Open:** (1) A dribble along a route is drawn as a wave, the others as a zigzag - say if all
   dribbles should look the same. (2) Strokes are shared by all frames; say if a stroke should belong
   to one frame (like arrows).
+
+### 13.14 Luonnostele (AI) (#35, owner 2026-12-08, branch `feat/treenit-ai-sketch`, behind `training` + labs, no migration)
+
+**Built:**
+
+- **Gate.** The "Luonnostele (AI)" button sits under "Uusi harjoite" in the drill library (and in its
+  empty state) only while the Kirjuri AI is connected: labs on, consent for the current text and a
+  key on this device (`aiProvider` `connected`); the library itself exists only with `training`.
+  Hidden otherwise. The consent text was not changed (no re-consent): a drill sketch holds no player
+  data. The AI settings card says that a drill sketch goes the same own-provider path.
+- **Sketch screen.** The diagram board in pen-only mode (white / yellow / red, thin / thick, undo,
+  clear; half / full / grid), a "Kerro idea" text field (dictation via the keyboard's microphone),
+  optional players / minutes / age, then "Luo harjoite". Before sending it shows the model and a cost
+  estimate; while sending a progress line with Cancel (aborts the request); after a failure a short,
+  sanitized reason (no key, quota / rate limit, network, timeout, refused, unreadable answer) and one
+  "Yritä uudelleen". The last sketch stays while the library is open, so a discarded draft can be
+  sketched again.
+- **Request** (`src/training/aiSketch.ts`, on the Kirjuri BYOK spine: `postChatCompletion` gained
+  image content parts, a per-call output budget capped at 8000 tokens and a per-call timeout, 90 s
+  here). The user message carries the sketch as a picture made for the model (owner 2026-12-09,
+  `sketchImage.ts`): a plain flat dark-green background with only the area's lines and the strokes
+  in high-contrast colours, at most 768 px, the shorter of PNG and JPEG (~30 KB for a typical
+  sketch; the on-screen board is unchanged), `detail: low`, the strokes as coordinates in the pitch's system (x 0..68, y 0..100) and the idea
+  text with the hints. Nothing else: no roster, no names. Structured output (`json_schema`, strict):
+  name, description, coaching points + heading, minutes, players and ages min / max, easier / harder,
+  equipment, category, and the diagram (area, team colours, players, things, pass / run / dribble
+  arrows with optional waypoints, zones, texts, 2-4 frames). The system prompt is in English, the
+  drill's texts in the coach's language, with the coordinate system and one starter drill (Rondo 4v1,
+  three frames) as the example, generated from the starter itself so it cannot drift.
+- **Model.** The coach's drafting model when it reads images (the GPT-4o / 4.1 / 5 families; the
+  settings picker only offers those), else `gpt-5-mini`, and the screen then says so - no silent
+  fallback. The model is named before sending and in the draft.
+- **Answer.** Mapped through the app's own normalizer (`normalizeDrill` / `normalizeDrillDiagram`):
+  points far off the board, duplicate or unknown ids, unknown kinds, frames past 4, waypoints past 8
+  and items past the caps are dropped and counted; a partly bad answer opens what is valid and the
+  draft says how many items were left out; an answer with nothing usable is an "unreadable" error,
+  never a throw. The draft opens in the normal drill editor titled "AI-luonnos – tarkista", unsaved
+  (leaving asks first); the coach's strokes show as a faint dashed overlay with a "Näytä oma
+  luonnos" switch (never saved). Nothing is saved until "Tallenna harjoite".
+- **Cost.** Counted on the device's AI usage as its own line ("Harjoiteluonnoksia"), from the
+  provider's token counts, a failed-but-billed answer included.
+- **i18n:** +27 `training.ai.*`, +2 `aiSettings.*` (drillSketchNote, usageSketches). 4789 keys.
+- **Tests** (fetch mocked; nothing calls a real provider): the sketch picture (flat background,
+  lines per area, stroke colours / widths, the shorter encoding, the size cap), the mapping (valid, a starter round trip,
+  partial, garbage, off the board, too many frames / waypoints / items, text caps), the request (image
+  part, key only in the header and never in the body or URL, abort, the strict schema, the model
+  choice, every failure kind), the gate (labs / consent / key), the sketch screen, the draft opening
+  unsaved with the overlay, the error states with retry, cancel. Staging (throwaway account with the
+  flag, deleted; the provider answered by a mocked route): screenshots `ai35-*` at 360 px.
+- **Open:** (1) Live quality with a real key is untested (only the owner has one): try a few
+  sketches and say what the model gets wrong.

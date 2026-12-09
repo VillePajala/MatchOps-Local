@@ -28,7 +28,7 @@ const STORAGE_KEY = 'matchops_ai_usage';
  * report drafts made the breakdown say the coach had drafted reports they
  * never drafted, which is exactly what this module claims not to do.
  */
-export type AiUsageKind = 'transcription' | 'drafting' | 'readback';
+export type AiUsageKind = 'transcription' | 'drafting' | 'readback' | 'sketch';
 
 export interface AiUsage {
   /** ISO date the count started (first use, or the last reset). */
@@ -37,11 +37,13 @@ export interface AiUsage {
   drafts: number;
   /** Translations and grouped notes: text produced to read, never saved. */
   readbacks: number;
+  /** Drill sketches turned into drills (Treenit #35). */
+  sketches: number;
   /** Sum of per-request estimates, in USD. */
   estimatedUsd: number;
 }
 
-const EMPTY: AiUsage = { since: '', transcriptions: 0, drafts: 0, readbacks: 0, estimatedUsd: 0 };
+const EMPTY: AiUsage = { since: '', transcriptions: 0, drafts: 0, readbacks: 0, sketches: 0, estimatedUsd: 0 };
 
 const listeners = new Set<() => void>();
 let snapshot: AiUsage | null = null;
@@ -58,6 +60,7 @@ function read(): AiUsage {
       drafts: Number.isFinite(parsed.drafts) ? Number(parsed.drafts) : 0,
       // Absent in counters written before this field existed.
       readbacks: Number.isFinite(parsed.readbacks) ? Number(parsed.readbacks) : 0,
+      sketches: Number.isFinite(parsed.sketches) ? Number(parsed.sketches) : 0,
       estimatedUsd: Number.isFinite(parsed.estimatedUsd) ? Number(parsed.estimatedUsd) : 0,
     };
   } catch {
@@ -93,6 +96,7 @@ export function recordAiUsage(kind: AiUsageKind, estimatedUsd: number): void {
     transcriptions: current.transcriptions + (kind === 'transcription' ? 1 : 0),
     drafts: current.drafts + (kind === 'drafting' ? 1 : 0),
     readbacks: current.readbacks + (kind === 'readback' ? 1 : 0),
+    sketches: current.sketches + (kind === 'sketch' ? 1 : 0),
     // Kept to four decimals: single requests here cost fractions of a cent.
     estimatedUsd: Math.round((current.estimatedUsd + usd) * 10_000) / 10_000,
   });

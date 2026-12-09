@@ -19,7 +19,7 @@ beforeEach(() => {
 
 describe('aiUsage', () => {
   it('starts empty, with no date claimed before anything was used', () => {
-    expect(getAiUsage()).toEqual({ since: '', transcriptions: 0, drafts: 0, readbacks: 0, estimatedUsd: 0 });
+    expect(getAiUsage()).toEqual({ since: '', transcriptions: 0, drafts: 0, readbacks: 0, sketches: 0, estimatedUsd: 0 });
   });
 
   it('counts each kind separately and sums the estimates', () => {
@@ -55,7 +55,7 @@ describe('aiUsage', () => {
     localStorage.setItem('matchops_ai_usage', 'not json at all');
     resetAiUsageStateForTests();
 
-    expect(getAiUsage()).toEqual({ since: '', transcriptions: 0, drafts: 0, readbacks: 0, estimatedUsd: 0 });
+    expect(getAiUsage()).toEqual({ since: '', transcriptions: 0, drafts: 0, readbacks: 0, sketches: 0, estimatedUsd: 0 });
     recordAiUsage('drafting', 0.001);
     expect(getAiUsage().drafts).toBe(1);
   });
@@ -76,6 +76,16 @@ describe('aiUsage', () => {
     expect(usage.estimatedUsd).toBeCloseTo(0.004, 4);
   });
 
+  it('counts a drill sketch on its own line (Treenit #35)', () => {
+    recordAiUsage('drafting', 0.002);
+    recordAiUsage('sketch', 0.01);
+
+    const usage = getAiUsage();
+    expect(usage.drafts).toBe(1);
+    expect(usage.sketches).toBe(1);
+    expect(usage.estimatedUsd).toBeCloseTo(0.012, 4);
+  });
+
   it('reads a counter written before read-backs existed', () => {
     localStorage.setItem(
       'matchops_ai_usage',
@@ -89,6 +99,7 @@ describe('aiUsage', () => {
       transcriptions: 3,
       drafts: 2,
       readbacks: 0,
+      sketches: 0,
       estimatedUsd: 0.05,
     });
   });
@@ -97,7 +108,7 @@ describe('aiUsage', () => {
     recordAiUsage('transcription', 0.01);
     resetAiUsage();
 
-    expect(getAiUsage()).toEqual({ since: '', transcriptions: 0, drafts: 0, readbacks: 0, estimatedUsd: 0 });
+    expect(getAiUsage()).toEqual({ since: '', transcriptions: 0, drafts: 0, readbacks: 0, sketches: 0, estimatedUsd: 0 });
   });
 
   /** @critical - device-local like the key, and it must not touch the key itself. */

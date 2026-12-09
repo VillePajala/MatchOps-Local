@@ -740,6 +740,14 @@ spine is cheap. Ordered by value for effort:
   presses anything, caps the request at 60 notes and says when it left some out. It stops
   short of the season-summary escalation below because it never generates judgement - but it
   is the nearest thing to it that exists, and worth the owner's eye before master.
+- **Drill sketches, Treenit "Luonnostele (AI)" (done, 2026-12-08).** Reuses the BYOK path
+  unchanged: the same consent and key gate (`connected`), `postChatCompletion` (key in the
+  header only, never logged; timeout; abort; a hard output cap - extended with image content
+  parts and a per-call budget of at most 8000 tokens), the no-silent-fallback model rule and
+  the usage counter (its own "sketches" line). What leaves the phone: the coach's pen strokes
+  (as a small plain-background picture, ~30 KB, and as coordinates) and the idea text - no roster, no names, no match data,
+  so the consent text did not change. The answer is a draft drill opened unsaved in the
+  editor. See training-planner-plan.md section 13.14.
 - **Season summaries: NOT low-hanging.** They widen what leaves the device from one match
   to a season of observations about a child. That is a real privacy escalation and the
   point where the legal review this doc recommends stops being optional.

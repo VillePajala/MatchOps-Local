@@ -70,6 +70,7 @@ import {
   type DiagramColor,
   type DrillDiagram,
   type DrillDiagramArea,
+  type DrillDiagramDrawing,
   type DrillObjectType,
   type PenColor,
   type PenWidth,
@@ -466,6 +467,8 @@ interface DrillDiagramEditorProps {
   onChange: (diagram: DrillDiagram | null) => void;
   /** Told when the full screen opens / closes (the drill editor stands its Escape down meanwhile). */
   onFullscreenChange?: (open: boolean) => void;
+  /** Faint strokes over the board, never edited or saved (the AI draft's sketch, #35). */
+  overlay?: readonly DrillDiagramDrawing[];
 }
 
 type Target =
@@ -486,7 +489,7 @@ interface Gesture {
   moved: boolean;
 }
 
-export default function DrillDiagramEditor({ value, gameType = 'soccer', onChange, onFullscreenChange }: DrillDiagramEditorProps) {
+export default function DrillDiagramEditor({ value, gameType = 'soccer', onChange, onFullscreenChange, overlay }: DrillDiagramEditorProps) {
   const { t } = useTranslation();
   const [state, dispatch] = useReducer(diagramEditorReducer, value, initialEditorState);
   const { diagram, doc, frame, tool, selected, arrowStart, full, past, multi, snap, recent } = state;
@@ -869,6 +872,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           ariaLabel={summary}
           turn={turned ? 90 : 0}
           arrowOpacity={previewing ? playback.arrowOpacity : 1}
+          overlay={overlay}
         />
       </div>
       <p id="drill-diagram-hint" aria-live="polite" className="sr-only" data-testid="drill-diagram-hint">
@@ -1591,7 +1595,7 @@ function BarMenu({
  * board while the pen is on, and for a selected stroke. One row: three 40 px
  * swatches and two chips fit a 320 px phone.
  */
-function PenPanel({
+export function PenPanel({
   t,
   value,
   onPick,

@@ -4,6 +4,12 @@
     {
       "date": "2026-12-09",
       "internal": true,
+      "en": ["Training planning, in testing only: sketch a drill with the pen, tell the idea, and your own AI turns it into a drill to check and edit."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: piirrä harjoite kynällä, kerro idea, ja oma tekoälysi tekee siitä tarkistettavan harjoitteen."]
+    },
+    {
+      "date": "2026-12-09",
+      "internal": true,
       "en": ["Training planning, in testing only: clearer pictures and wording in the ready-made drills."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: valmiiden harjoitteiden kuvat ja tekstit selkeämmiksi."]
     },

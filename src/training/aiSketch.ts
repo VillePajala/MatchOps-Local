@@ -1,0 +1,672 @@
+/**
+ * "Luonnostele (AI)" (Treenit #35, owner 2026-12-08): the coach sketches a
+ * drill with the pen and says the idea in words; their own AI provider turns
+ * it into a drill in the app's own format, which opens in the drill editor as
+ * an UNSAVED draft. Nothing here saves anything.
+ *
+ * The Kirjuri BYOK path, unchanged (docs/03-active-plans/kirjuri-ai-plan.md):
+ * - The request goes from this device to the coach's provider on the coach's
+ *   key (aiDrafting.postChatCompletion: key in the Authorization header only,
+ *   never logged; timeout; the caller's AbortSignal; a hard output cap).
+ *   MatchOps is never in the data path.
+ * - Only the sketch (a PNG of the pen strokes on the pitch), the strokes as
+ *   coordinates and the coach's idea text (plus the optional players /
+ *   minutes / age hints) are sent. No roster, no names, no team data.
+ * - No silent model fallback: the coach's drafting model is used when it
+ *   reads images; otherwise DRILL_SKETCH_MODEL is used and the UI names it.
+ *
+ * The answer is mapped tolerantly: the schema makes the shape likely, not
+ * certain, so every item goes through the app's own normalizer (bounds,
+ * counts, unknown ids, frames, waypoints) and anything invalid is dropped and
+ * counted - a partly bad answer opens what is valid instead of failing.
+ */
+
+import {
+  DraftingError,
+  DRAFTING_USD_PER_1M_INPUT,
+  DRAFTING_USD_PER_1M_OUTPUT,
+  MAX_SKETCH_COMPLETION_TOKENS,
+  completionUsd,
+  postChatCompletion,
+  type ChatContentPart,
+} from '@/utils/aiDrafting';
+import { getAiProviderState } from '@/utils/aiProvider';
+import logger from '@/utils/logger';
+import type { GameType } from '@/types/game';
+import { withObjectIds } from './diagram';
+import { newTrainingId } from './drillLibrary';
+import { getStarterDrills } from './starterDrills';
+import {
+  DIAGRAM_COLORS,
+  DRILL_ARROW_KINDS,
+  DRILL_CATEGORIES,
+  DRILL_DIAGRAM_VERSION,
+  DRILL_OBJECT_TYPES,
+  POINTS_HEADINGS,
+  TRAINING_LIMITS,
+  ZONE_SHADES,
+  normalizeDrill,
+  type Drill,
+  type DrillDiagram,
+  type DrillDiagramArea,
+  type DrillDiagramArrow,
+  type DrillDiagramDrawing,
+} from './types';
+
+/**
+ * The model used when the coach's own drafting model cannot read images. The
+ * cheap tier, like drafting; it reads images. Named in the UI whenever it is
+ * the one used (no silent fallback).
+ */
+export const DRILL_SKETCH_MODEL = 'gpt-5-mini';
+/** A whole diagram as JSON after looking at a picture: more room than a report. */
+export const SKETCH_MAX_COMPLETION_TOKENS = MAX_SKETCH_COMPLETION_TOKENS;
+/** Looking at a picture and writing a diagram takes longer than a report. */
+export const SKETCH_TIMEOUT_MS = 90_000;
+/**
+ * Image input tokens for the pre-flight estimate: a "low" detail image is a
+ * small fixed count (under a hundred at the GPT-4o tiers, a few hundred at
+ * most); rounded up. The picture itself is a plain-background sketch of a few
+ * tens of KB (sketchImage.ts).
+ */
+const SKETCH_IMAGE_TOKENS = 300;
+/** The idea text's cap: a few spoken sentences, not an essay. */
+export const SKETCH_IDEA_MAX = 2000;
+/** The areas a sketch can be drawn on (quarter is kept for stored data only). */
+export const SKETCH_AREAS: DrillDiagramArea[] = ['half', 'full', 'grid'];
+
+/**
+ * Model ids that read images: the GPT-4o / 4.1 / 5 families and the o-series.
+ * The settings picker only offers `gpt-*-mini` / `-nano` ids, so in practice
+ * the coach's choice is used; this guards a hand-set or future id.
+ */
+export function isVisionModel(model: string): boolean {
+  return /^(gpt-4o|gpt-4\.1|gpt-5|o[134])(\b|-|$)/.test(model);
+}
+
+/** The model a sketch goes to, and whether it is the coach's own drafting choice. */
+export function sketchModelFor(chosen: string | null | undefined): { model: string; own: boolean } {
+  if (chosen && isVisionModel(chosen)) return { model: chosen, own: true };
+  return { model: DRILL_SKETCH_MODEL, own: !chosen };
+}
+
+export interface SketchInput {
+  area: DrillDiagramArea;
+  strokes: DrillDiagramDrawing[];
+  idea: string;
+  players?: number;
+  minutes?: number;
+  age?: number;
+  /** The coach's language: the drill's text is written in it. */
+  language: string;
+  gameType: GameType;
+}
+
+const isFinnish = (language: string | undefined): boolean => !!language && language.toLowerCase().startsWith('fi');
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/** What the model reads as data: the idea, the hints and the strokes in pitch coordinates. */
+export function sketchPayload(input: SketchInput): Record<string, unknown> {
+  return {
+    area: input.area,
+    idea: input.idea.trim().slice(0, SKETCH_IDEA_MAX),
+    hints: {
+      players: input.players ?? null,
+      minutes: input.minutes ?? null,
+      age: input.age ?? null,
+    },
+    strokes: input.strokes.slice(0, TRAINING_LIMITS.DIAGRAM_DRAWINGS_MAX).map((s) => ({
+      color: s.color,
+      points: s.points.map(([x, y]) => [round1(x), round1(y)]),
+    })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The answer's shape (structured outputs, strict)
+// ---------------------------------------------------------------------------
+
+const nullable = (schema: Record<string, unknown>) => ({ anyOf: [schema, { type: 'null' }] });
+const POINT = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['x', 'y'],
+  properties: { x: { type: 'number' }, y: { type: 'number' } },
+};
+const ARROW = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['kind', 'from', 'to', 'via', 'bend', 'n'],
+  properties: {
+    kind: { type: 'string', enum: [...DRILL_ARROW_KINDS] },
+    from: POINT,
+    to: POINT,
+    via: { type: 'array', items: POINT, description: `Waypoints of a route (a slalom), at most ${TRAINING_LIMITS.DIAGRAM_VIA_MAX}; empty for a straight or bent arrow.` },
+    bend: nullable({ type: 'number', description: 'Sideways bend -1..1 as a fraction of the length; null = straight. Never with via.' }),
+    n: nullable({ type: 'integer', description: 'Order number shown on the arrow (1, 2, 3 ...), or null.' }),
+  },
+};
+const COLOR = nullable({ type: 'string', enum: [...DIAGRAM_COLORS] });
+
+/** Structured-outputs schema: what one drill looks like in the app's own format. */
+export function sketchResponseSchema(): Record<string, unknown> {
+  return {
+    type: 'object',
+    additionalProperties: false,
+    required: [
+      'name', 'category', 'durationMinutes', 'description', 'pointsHeading', 'coachingPoints',
+      'playersMin', 'playersMax', 'ageMin', 'ageMax', 'easier', 'harder', 'equipment', 'diagram',
+    ],
+    properties: {
+      name: { type: 'string' },
+      category: { type: 'string', enum: [...DRILL_CATEGORIES] },
+      durationMinutes: { type: 'integer' },
+      description: { type: 'string' },
+      pointsHeading: { type: 'string', enum: [...POINTS_HEADINGS] },
+      coachingPoints: { type: 'array', items: { type: 'string' } },
+      playersMin: nullable({ type: 'integer' }),
+      playersMax: nullable({ type: 'integer' }),
+      ageMin: nullable({ type: 'integer' }),
+      ageMax: nullable({ type: 'integer' }),
+      easier: nullable({ type: 'string' }),
+      harder: nullable({ type: 'string' }),
+      equipment: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['type', 'quantity'],
+          properties: { type: { type: 'string' }, quantity: { type: 'integer' } },
+        },
+      },
+      diagram: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['area', 'teams', 'players', 'objects', 'arrows', 'zones', 'texts', 'phases'],
+        properties: {
+          area: { type: 'string', enum: [...SKETCH_AREAS] },
+          teams: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['A', 'B'],
+            properties: { A: COLOR, B: COLOR },
+          },
+          players: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['id', 'x', 'y', 'side', 'label', 'gk'],
+              properties: {
+                id: { type: 'string' },
+                x: { type: 'number' },
+                y: { type: 'number' },
+                side: { type: 'string', enum: ['A', 'B', 'N'] },
+                label: nullable({ type: 'string' }),
+                gk: { type: 'boolean' },
+              },
+            },
+          },
+          objects: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['id', 'type', 'x', 'y', 'color', 'rot', 'label'],
+              properties: {
+                id: { type: 'string' },
+                type: { type: 'string', enum: [...DRILL_OBJECT_TYPES] },
+                x: { type: 'number' },
+                y: { type: 'number' },
+                color: COLOR,
+                rot: nullable({ type: 'integer' }),
+                label: nullable({ type: 'string' }),
+              },
+            },
+          },
+          arrows: { type: 'array', items: ARROW },
+          zones: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['kind', 'x', 'y', 'w', 'h', 'x2', 'y2', 'shade', 'color'],
+              properties: {
+                kind: { type: 'string', enum: ['rect', 'circle', 'line'] },
+                x: { type: 'number' },
+                y: { type: 'number' },
+                w: nullable({ type: 'number' }),
+                h: nullable({ type: 'number' }),
+                x2: nullable({ type: 'number' }),
+                y2: nullable({ type: 'number' }),
+                shade: nullable({ type: 'string', enum: [...ZONE_SHADES] }),
+                color: COLOR,
+              },
+            },
+          },
+          texts: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['x', 'y', 'text'],
+              properties: { x: { type: 'number' }, y: { type: 'number' }, text: { type: 'string' } },
+            },
+          },
+          phases: {
+            type: 'array',
+            description: `Frames 2..${TRAINING_LIMITS.DIAGRAM_FRAMES_MAX} of a phased drill; empty for one picture.`,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['at', 'arrows'],
+              properties: {
+                at: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    additionalProperties: false,
+                    required: ['id', 'x', 'y'],
+                    properties: { id: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' } },
+                  },
+                },
+                arrows: { type: 'array', items: ARROW },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The prompt
+// ---------------------------------------------------------------------------
+
+const pt = ([x, y]: [number, number]) => ({ x, y });
+const arrowOut = (a: DrillDiagramArrow) => ({
+  kind: a.kind,
+  from: pt(a.from),
+  to: pt(a.to),
+  via: (a.via ?? []).map(pt),
+  bend: a.bend ?? null,
+  n: a.n ?? null,
+});
+
+/** A drill in the answer's own shape: the prompt's example (and a round-trip test seam). */
+export function drillToSketchAnswer(drill: Drill): Record<string, unknown> {
+  const d: DrillDiagram | null = drill.diagram;
+  return {
+    name: drill.name,
+    category: drill.category,
+    durationMinutes: drill.durationMinutes,
+    description: drill.description,
+    pointsHeading: drill.pointsHeading ?? 'goals',
+    coachingPoints: drill.coachingPoints,
+    playersMin: drill.playersMin ?? null,
+    playersMax: drill.playersMax ?? null,
+    ageMin: drill.ageMin ?? null,
+    ageMax: drill.ageMax ?? null,
+    easier: drill.easier ?? null,
+    harder: drill.harder ?? null,
+    equipment: drill.equipment.map((e) => ({ type: e.type, quantity: e.quantity })),
+    diagram: d
+      ? {
+          area: d.area,
+          teams: { A: d.teams?.A ?? null, B: d.teams?.B ?? null },
+          players: d.players.map((p) => ({ id: p.id, x: p.x, y: p.y, side: p.side, label: p.label ?? null, gk: p.gk === true })),
+          objects: d.objects.map((o, i) => ({ id: o.id ?? `o${i + 1}`, type: o.type, x: o.x, y: o.y, color: o.color ?? null, rot: o.rot ?? null, label: o.label ?? null })),
+          arrows: d.arrows.map(arrowOut),
+          zones: d.zones.map((z) =>
+            z.kind === 'line'
+              ? { kind: 'line', x: z.x, y: z.y, w: null, h: null, x2: z.x2, y2: z.y2, shade: null, color: z.color ?? null }
+              : { kind: z.kind, x: z.x, y: z.y, w: z.w, h: z.h, x2: null, y2: null, shade: z.shade ?? null, color: z.color ?? null },
+          ),
+          texts: (d.texts ?? []).map((t) => ({ x: t.x, y: t.y, text: t.text })),
+          phases: (d.phases ?? []).map((f) => ({
+            at: Object.entries(f.at).map(([id, p]) => ({ id, x: p.x, y: p.y })),
+            arrows: f.arrows.map(arrowOut),
+          })),
+        }
+      : null,
+  };
+}
+
+/** The few-shot example: a starter drill (a rondo with three frames), in the coach's language. */
+const EXAMPLE_ID = 'starter_rondo_4v1';
+function exampleAnswer(language: string): string {
+  const drill = getStarterDrills(language).find((d) => d.id === EXAMPLE_ID);
+  return drill ? JSON.stringify(drillToSketchAnswer(drill)) : '';
+}
+
+const instructionsCache = new Map<string, string>();
+
+/** What the model is told before it sees the sketch. English; the drill's text in the coach's language. */
+export function buildSketchInstructions(language: string): string {
+  const key = isFinnish(language) ? 'fi' : 'en';
+  const hit = instructionsCache.get(key);
+  if (hit) return hit;
+  const text = composeInstructions(language);
+  instructionsCache.set(key, text);
+  return text;
+}
+
+function composeInstructions(language: string): string {
+  const outLanguage = isFinnish(language) ? 'Finnish' : 'English';
+  const example = exampleAnswer(language);
+  return [
+    'You turn a youth football coach\'s rough drill sketch and spoken idea into one clear, practical drill for a training-planner app.',
+    `Write every text field (name, description, coaching points, easier, harder, equipment, diagram texts) in ${outLanguage}. Plain words a volunteer coach of 6-15 year olds understands; short sentences.`,
+    '',
+    'INPUT: a picture of the sketch (pen strokes on the pitch) and JSON with: area, idea (the coach\'s own words, maybe dictated with typos), hints (players / minutes / age, null when not given) and strokes (the pen strokes as points in pitch coordinates - use these for exact positions; the picture shows the whole).',
+    'Strokes are freehand: dots or small circles are usually players or cones, long lines with a head are movements, boxes are areas. Colours mean nothing fixed; the idea text wins over your reading of the picture.',
+    '',
+    'COORDINATES: x 0..68 across the drawn area (left to right), y 0..100 along it (top to bottom), whatever the area. "half" = half a pitch, the goal at the top (y 0), the halfway line at the bottom (y 100). "full" = a whole pitch, goals at y 0 and y 100. "grid" = a square practice area without pitch markings. Keep the sketch\'s area and put things where the sketch has them. Every x, y must be inside these ranges.',
+    '',
+    'DIAGRAM:',
+    '- players: side A / B are the two teams (A = attackers / the team with the ball, B = defenders), N = neutral (joker). gk true for a goalkeeper. label = a shirt number or letter (max 3 characters) or null. ids p1, p2, ... unique.',
+    `- objects: ${DRILL_OBJECT_TYPES.join(', ')}. A ball is an object of type "ball". Goals stand on the goal line, rot in degrees (0 = facing the top). ids o1, o2, ... unique and different from player ids. color only for cones / markers / poles (${DIAGRAM_COLORS.join(', ')}) or null.`,
+    '- arrows: pass = the ball travels, run = a player runs without the ball, drib = a player dribbles. from / to as points; via = waypoints of a curved route (a slalom), otherwise empty; n = the order number when the order matters.',
+    '- zones: rect / circle with x, y = the top-left corner and w, h the size; line with x, y, x2, y2. shade light / dark or null.',
+    '- texts: short labels on the field ("10 m", "Start"), max 40 characters.',
+    `- phases: only when the drill has a sequence worth animating (2-${TRAINING_LIMITS.DIAGRAM_FRAMES_MAX} frames in all, so at most ${TRAINING_LIMITS.DIAGRAM_FRAMES_MAX - 1} entries). Frame 1 is the diagram itself; each phase lists in "at" only the players / objects (by id) that MOVE, and its own arrows. Otherwise an empty list.`,
+    `- Keep it readable: at most ${TRAINING_LIMITS.DIAGRAM_ITEMS_MAX} items per list, typically 4-16 players.`,
+    '',
+    `DRILL: category one of ${DRILL_CATEGORIES.join(', ')}. durationMinutes a whole number (use the hint when given). pointsHeading goals / technical / tactical. 2-4 coaching points. easier / harder one short line each. equipment with quantities. playersMin / playersMax and ageMin / ageMax (years) from the hints and the idea, else null.`,
+    'Do not invent player names. Never include real people.',
+    '',
+    `EXAMPLE of a complete answer (a 4v1 rondo with three frames, area "grid"):\n${example}`,
+  ].join('\n');
+}
+
+/** The user message: the data as text, and the sketch (a PNG or JPEG data URL) as a low-detail image. */
+export function buildSketchUserContent(input: SketchInput, imageDataUrl: string | null): ChatContentPart[] {
+  const parts: ChatContentPart[] = [{ type: 'text', text: JSON.stringify(sketchPayload(input)) }];
+  if (imageDataUrl && /^data:image\/(png|jpeg);base64,/.test(imageDataUrl)) {
+    parts.push({ type: 'image_url', image_url: { url: imageDataUrl, detail: 'low' } });
+  }
+  return parts;
+}
+
+const CHARS_PER_TOKEN = 4;
+
+/** Rough cost before sending, at the default tier's list prices (the input is small, the diagram is the cost). */
+export function estimateSketchUsd(input: SketchInput): number {
+  const inputTokens =
+    (buildSketchInstructions(input.language).length + JSON.stringify(sketchPayload(input)).length) / CHARS_PER_TOKEN + SKETCH_IMAGE_TOKENS;
+  const usd =
+    (inputTokens / 1_000_000) * DRAFTING_USD_PER_1M_INPUT + (SKETCH_MAX_COMPLETION_TOKENS / 1_000_000) * DRAFTING_USD_PER_1M_OUTPUT;
+  return Math.ceil(usd * 100) / 100;
+}
+
+// ---------------------------------------------------------------------------
+// The answer -> a Drill
+// ---------------------------------------------------------------------------
+
+type Raw = Record<string, unknown>;
+const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/** How far off the board a point may be and still be pulled onto it (rounding); beyond that it is invalid. */
+const EDGE_TOLERANCE = 2;
+
+/** A point on the board ([x, y]), pulled in from just outside; null when it is not one or far outside. */
+function boardPoint(x: unknown, y: unknown): [number, number] | null {
+  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  if (x < -EDGE_TOLERANCE || x > 68 + EDGE_TOLERANCE || y < -EDGE_TOLERANCE || y > 100 + EDGE_TOLERANCE) return null;
+  return [Math.min(68, Math.max(0, x)), Math.min(100, Math.max(0, y))];
+}
+const pointOf = (p: unknown): [number, number] | null => (isObject(p) ? boardPoint(p.x, p.y) : null);
+
+const nonNull = <T>(v: T | null | undefined): v is T => v !== null && v !== undefined;
+const orUndefined = <T>(v: T | null | undefined): T | undefined => (v === null ? undefined : v);
+
+export interface SketchDraft {
+  /** The draft drill: a new own drill, never saved here. */
+  drill: Drill;
+  /** Items of the answer left out because they were invalid (off the board, unknown kind or id, over a cap). */
+  dropped: number;
+}
+
+/** One arrow of the answer as stored, or null when it is invalid. Counts dropped waypoints. */
+function arrowIn(a: unknown, count: () => void): Raw | null {
+  if (!isObject(a)) return null;
+  const from = pointOf(a.from);
+  const to = pointOf(a.to);
+  if (!from || !to || !(DRILL_ARROW_KINDS as readonly unknown[]).includes(a.kind)) return null;
+  const rawVia = list(a.via);
+  const via = rawVia.map(pointOf).filter(nonNull);
+  for (let i = via.length; i < rawVia.length; i++) count();
+  if (via.length > TRAINING_LIMITS.DIAGRAM_VIA_MAX) for (let i = TRAINING_LIMITS.DIAGRAM_VIA_MAX; i < via.length; i++) count();
+  return { kind: a.kind, from, to, via, bend: orUndefined(a.bend), n: orUndefined(a.n) };
+}
+
+/**
+ * The provider's answer as a draft drill, or null when nothing in it is usable.
+ * Never throws. Everything goes through the app's own normalizer
+ * (normalizeDrill / normalizeDrillDiagram) after the points far off the board,
+ * duplicate ids and invalid kinds are taken out; the count of what was left out
+ * is returned so the editor can say so.
+ */
+export function mapSketchAnswer(
+  raw: unknown,
+  options: { area: DrillDiagramArea; gameType: GameType; minutes?: number; now?: string },
+): SketchDraft | null {
+  if (!isObject(raw)) return null;
+  let dropped = 0;
+  const count = () => {
+    dropped += 1;
+  };
+  const now = options.now ?? new Date().toISOString();
+
+  // --- The diagram, item by item.
+  const d = isObject(raw.diagram) ? raw.diagram : null;
+  let diagram: Raw | null = null;
+  if (d) {
+    const ids = new Set<string>();
+    const players: Raw[] = [];
+    for (const p of list(d.players)) {
+      const at = isObject(p) ? boardPoint(p.x, p.y) : null;
+      const id = isObject(p) && typeof p.id === 'string' ? p.id.trim() : '';
+      if (!isObject(p) || !at || !id || ids.has(id) || !['A', 'B', 'N'].includes(p.side as string)) {
+        count();
+        continue;
+      }
+      ids.add(id);
+      players.push({ id, x: at[0], y: at[1], side: p.side, label: orUndefined(p.label), gk: p.gk === true ? true : undefined });
+    }
+    const objects: Raw[] = [];
+    for (const o of list(d.objects)) {
+      const at = isObject(o) ? boardPoint(o.x, o.y) : null;
+      if (!isObject(o) || !at || !(DRILL_OBJECT_TYPES as readonly unknown[]).includes(o.type)) {
+        count();
+        continue;
+      }
+      const id = typeof o.id === 'string' && o.id.trim() && !ids.has(o.id.trim()) ? o.id.trim() : undefined;
+      if (id) ids.add(id);
+      objects.push({ id, type: o.type, x: at[0], y: at[1], color: orUndefined(o.color), rot: orUndefined(o.rot), label: orUndefined(o.label) });
+    }
+    const arrows = list(d.arrows).map((a) => arrowIn(a, count));
+    dropped += arrows.filter((a) => a === null).length;
+    const zones: Raw[] = [];
+    for (const z of list(d.zones)) {
+      if (!isObject(z)) {
+        count();
+        continue;
+      }
+      const a = boardPoint(z.x, z.y);
+      if (z.kind === 'line') {
+        const b = boardPoint(z.x2, z.y2);
+        if (!a || !b) count();
+        else zones.push({ kind: 'line', x: a[0], y: a[1], x2: b[0], y2: b[1], color: orUndefined(z.color) });
+        continue;
+      }
+      const corner = typeof z.w === 'number' && typeof z.h === 'number' ? boardPoint((z.x as number) + z.w, (z.y as number) + z.h) : null;
+      if (!a || !corner || (z.kind !== 'rect' && z.kind !== 'circle')) {
+        count();
+        continue;
+      }
+      zones.push({ kind: z.kind, x: a[0], y: a[1], w: corner[0] - a[0], h: corner[1] - a[1], shade: orUndefined(z.shade), color: orUndefined(z.color) });
+    }
+    const texts: Raw[] = [];
+    for (const tx of list(d.texts)) {
+      const at = isObject(tx) ? boardPoint(tx.x, tx.y) : null;
+      if (!isObject(tx) || !at || typeof tx.text !== 'string' || !tx.text.trim()) {
+        count();
+        continue;
+      }
+      texts.push({ x: at[0], y: at[1], text: tx.text });
+    }
+    const rawPhases = list(d.phases);
+    const phases: Raw[] = [];
+    for (const f of rawPhases) {
+      if (phases.length >= TRAINING_LIMITS.DIAGRAM_FRAMES_MAX - 1 || !isObject(f)) {
+        count();
+        continue;
+      }
+      const at: Record<string, Raw> = {};
+      for (const pos of list(f.at)) {
+        const p = isObject(pos) ? boardPoint(pos.x, pos.y) : null;
+        const id = isObject(pos) && typeof pos.id === 'string' ? pos.id.trim() : '';
+        // An id the diagram does not have would move nothing: dropped, not guessed.
+        if (!p || !ids.has(id)) {
+          count();
+          continue;
+        }
+        at[id] = { x: p[0], y: p[1] };
+      }
+      const frameArrows = list(f.arrows).map((a) => arrowIn(a, count));
+      dropped += frameArrows.filter((a) => a === null).length;
+      phases.push({ at, arrows: frameArrows.filter(nonNull) });
+    }
+    const teams = isObject(d.teams) ? { A: orUndefined(d.teams.A), B: orUndefined(d.teams.B) } : undefined;
+    diagram = {
+      v: DRILL_DIAGRAM_VERSION,
+      // The sketch's area: the coordinates were drawn on it (and the overlay lines up).
+      area: (SKETCH_AREAS as unknown[]).includes(d.area) ? d.area : options.area,
+      players,
+      objects,
+      arrows: arrows.filter(nonNull),
+      zones,
+      texts,
+      ...(teams ? { teams } : {}),
+      ...(phases.length > 0 ? { phases } : {}),
+    };
+  } else if (raw.diagram !== null && raw.diagram !== undefined) {
+    count();
+  }
+
+  // --- The drill, through the app's own normalizer (caps, enums, lengths).
+  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name : '';
+  const drill = normalizeDrill({
+    id: newTrainingId('drill'),
+    name: name || 'AI',
+    category: raw.category,
+    durationMinutes: typeof raw.durationMinutes === 'number' ? raw.durationMinutes : options.minutes ?? 10,
+    description: raw.description,
+    coachingPoints: raw.coachingPoints,
+    pointsHeading: raw.pointsHeading,
+    equipment: raw.equipment,
+    diagram,
+    gameType: options.gameType,
+    isFavorite: false,
+    source: 'own',
+    playersMin: orUndefined(raw.playersMin),
+    playersMax: orUndefined(raw.playersMax),
+    ageMin: orUndefined(raw.ageMin),
+    ageMax: orUndefined(raw.ageMax),
+    easier: orUndefined(raw.easier),
+    harder: orUndefined(raw.harder),
+    createdAt: now,
+    updatedAt: now,
+  });
+  if (!drill) return null;
+
+  // What the normalizer itself still capped or dropped (over the item cap, unknown colours are kept as none).
+  let out = drill;
+  if (diagram && drill.diagram) {
+    const before = (k: string) => list(diagram![k]).length;
+    const after = drill.diagram;
+    dropped += Math.max(0, before('players') - after.players.length);
+    dropped += Math.max(0, before('objects') - after.objects.length);
+    dropped += Math.max(0, before('arrows') - after.arrows.length);
+    dropped += Math.max(0, before('zones') - after.zones.length);
+    dropped += Math.max(0, before('texts') - after.texts.length);
+    // A phased drill's things need ids for the frames to move them (the editor's own rule).
+    if (after.phases && after.phases.length > 0) out = { ...drill, diagram: withObjectIds(after) };
+  }
+
+  const hasText = !!name || !!drill.description || drill.coachingPoints.length > 0;
+  const hasPicture = !!drill.diagram && (drill.diagram.players.length > 0 || drill.diagram.objects.length > 0 || drill.diagram.arrows.length > 0);
+  if (!hasText && !hasPicture) return null;
+  // No name: the editor's own "give it a name" rule asks for one on save.
+  if (!name) out = { ...out, name: '' };
+  return { drill: out, dropped };
+}
+
+// ---------------------------------------------------------------------------
+// The request
+// ---------------------------------------------------------------------------
+
+export interface SketchResult extends SketchDraft {
+  model: string;
+  /** What the request cost, from the provider's own token counts when it gave them, else the estimate. */
+  usd: number;
+}
+
+/**
+ * Ask the coach's provider for a drill from the sketch. Only ever called from
+ * the coach's "Luo harjoite". Throws DraftingError (the same kinds as the
+ * report draft) when the request fails or nothing in the answer is usable.
+ */
+export async function draftDrillFromSketch({
+  input,
+  imageDataUrl,
+  signal,
+}: {
+  input: SketchInput;
+  /** The sketch as a PNG / JPEG data URL, or null when it could not be drawn (the strokes still go). */
+  imageDataUrl: string | null;
+  signal?: AbortSignal;
+}): Promise<SketchResult> {
+  const state = getAiProviderState();
+  if (!state.connected) throw new DraftingError('unauthorized', 'No AI provider is connected on this device');
+  const { model } = sketchModelFor(state.model);
+
+  const { content, ranOut, billed, inputTokens, outputTokens, shape } = await postChatCompletion({
+    model,
+    messages: [
+      { role: 'system', content: buildSketchInstructions(input.language) },
+      { role: 'user', content: buildSketchUserContent(input, imageDataUrl) },
+    ],
+    responseFormat: {
+      type: 'json_schema',
+      json_schema: { name: 'drill_from_sketch', strict: true, schema: sketchResponseSchema() },
+    },
+    maxCompletionTokens: SKETCH_MAX_COMPLETION_TOKENS,
+    timeoutMs: SKETCH_TIMEOUT_MS,
+    signal,
+  });
+
+  if (!content) {
+    logger.warn('[aiSketch] provider returned no content', shape);
+    throw new DraftingError('noOutput', ranOut ? 'The model ran out of budget' : 'No drill came back', billed);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    logger.warn('[aiSketch] answer was not JSON', shape);
+    throw new DraftingError(ranOut ? 'noOutput' : 'invalidResponse', 'The drill was not valid JSON', billed);
+  }
+  const draft = mapSketchAnswer(parsed, { area: input.area, gameType: input.gameType, minutes: input.minutes });
+  if (!draft) {
+    logger.warn('[aiSketch] answer had nothing usable', shape);
+    throw new DraftingError('invalidResponse', 'The drill had nothing usable', billed);
+  }
+  if (draft.dropped > 0) logger.warn('[aiSketch] dropped invalid items from the answer', { dropped: draft.dropped });
+  const usd = inputTokens || outputTokens ? completionUsd(inputTokens, outputTokens) : estimateSketchUsd(input);
+  return { ...draft, model, usd };
+}

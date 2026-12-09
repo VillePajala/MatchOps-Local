@@ -57,6 +57,12 @@ export const DRAFTING_USD_PER_1M_OUTPUT = 2.0;
  * a cent at this tier.
  */
 export const MAX_COMPLETION_TOKENS = 4000;
+/**
+ * The highest budget any caller may ask for: a drill sketch (Treenit #35)
+ * writes a whole diagram as JSON after thinking about the picture. 8000 output
+ * tokens is under two cents at the default tier.
+ */
+export const MAX_SKETCH_COMPLETION_TOKENS = 8000;
 /** Refuse before sending: a packet this big means something is wrong upstream. */
 export const MAX_PACKET_CHARS = 60_000;
 const REQUEST_TIMEOUT_MS = 60_000;
@@ -387,8 +393,8 @@ async function describeProviderError(response: Response): Promise<Record<string,
   }
 }
 
-function withTimeout(signal?: AbortSignal): AbortSignal | undefined {
-  const timeout = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(REQUEST_TIMEOUT_MS) : undefined;
+function withTimeout(signal?: AbortSignal, timeoutMs: number = REQUEST_TIMEOUT_MS): AbortSignal | undefined {
+  const timeout = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined;
   if (signal && timeout && typeof AbortSignal.any === 'function') return AbortSignal.any([signal, timeout]);
   return signal ?? timeout;
 }
@@ -408,8 +414,22 @@ export interface DraftReportOptions {
  * Only ever called from an explicit coach action. Throws `DraftingError` with a
  * kind the UI can explain; never resolves with a half-checked draft.
  */
+/**
+ * One part of a user message: text, or an image as a data URL (the drill
+ * sketch, Treenit #35). Images go only where the caller built them from the
+ * coach's own drawing - never anything from the roster.
+ */
+export type ChatContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string; detail?: 'low' | 'high' | 'auto' } };
+
+export interface ChatMessage {
+  role: 'system' | 'user';
+  content: string | ChatContentPart[];
+}
+
 /** What one provider call gives back, whatever the caller asked it to write. */
-interface CompletionResult {
+export interface CompletionResult {
   content: string;
   /** True when the model spent its whole budget before finishing. */
   ranOut: boolean;
@@ -429,16 +449,25 @@ interface CompletionResult {
  * here ever logs the request or the answer's words: the request carries the key
  * and the match data, and the answer is about children.
  */
-async function postChatCompletion({
+export async function postChatCompletion({
   model,
   messages,
   responseFormat,
   signal,
+  maxCompletionTokens = MAX_COMPLETION_TOKENS,
+  timeoutMs = REQUEST_TIMEOUT_MS,
 }: {
   model: string;
-  messages: Array<{ role: 'system' | 'user'; content: string }>;
+  messages: ChatMessage[];
   responseFormat?: Record<string, unknown>;
   signal?: AbortSignal;
+  /**
+   * A caller's own output budget (a drill sketch writes a whole diagram).
+   * Never above MAX_SKETCH_COMPLETION_TOKENS, whatever is asked: the ceiling on
+   * one answer's cost stays here, next to the request.
+   */
+  maxCompletionTokens?: number;
+  timeoutMs?: number;
 }): Promise<CompletionResult> {
   const key = getAiProviderKey();
   if (!key) throw new DraftingError('unauthorized', 'No provider key on this device');
@@ -453,11 +482,11 @@ async function postChatCompletion({
       },
       body: JSON.stringify({
         model,
-        max_completion_tokens: MAX_COMPLETION_TOKENS,
+        max_completion_tokens: Math.max(1, Math.min(MAX_SKETCH_COMPLETION_TOKENS, Math.round(maxCompletionTokens))),
         messages,
         ...(responseFormat ? { response_format: responseFormat } : {}),
       }),
-      signal: withTimeout(signal),
+      signal: withTimeout(signal, timeoutMs),
     });
   } catch (error) {
     // Never log the request: it carries the key and the match data.

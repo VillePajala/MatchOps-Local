@@ -92,6 +92,11 @@ interface DrillDiagramBoardProps {
   turn?: 0 | 90;
   /** The arrows' visibility (0..1): a phased drill's playback fades them between frames (#33). */
   arrowOpacity?: number;
+  /**
+   * Pen strokes drawn faintly over everything (the coach's own sketch while
+   * reviewing an AI draft, Treenit #35). Never part of the diagram.
+   */
+  overlay?: readonly DrillDiagramDrawing[];
 }
 
 /** The board's height for a width: the area's aspect (a half pitch is wider than long). */
@@ -159,6 +164,7 @@ function DrillDiagramBoard({
   ariaLabel,
   turn = 0,
   arrowOpacity = 1,
+  overlay,
 }: DrillDiagramBoardProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const netId = `dg-net-${uid}`;
@@ -535,6 +541,23 @@ function DrillDiagramBoard({
             )}
           </g>
         ))}
+
+        {overlay && overlay.length > 0 && (
+          <g opacity={0.45} pointerEvents="none" data-testid="diagram-sketch-overlay">
+            {overlay.map((s, i) => (
+              <path
+                key={`k${i}`}
+                d={smoothPathD(s.points.map(px))}
+                fill="none"
+                stroke={COLOR_HEX[s.color]}
+                strokeWidth={penWidth(s.w)}
+                strokeDasharray={`${(lineBase * 2.5).toFixed(1)} ${(lineBase * 2).toFixed(1)}`}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ))}
+          </g>
+        )}
 
         <defs>
           <NetPattern id={netId} />

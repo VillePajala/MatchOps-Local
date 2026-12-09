@@ -11,6 +11,7 @@ import {
   HiOutlineDocumentDuplicate,
   HiOutlineTrash,
   HiOutlineClipboardDocumentList,
+  HiOutlineSparkles,
 } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
@@ -35,7 +36,9 @@ import {
 import { AgeFilterSelect, ageFilterOptions, chipSelectClass } from './DrillPicker';
 import TrainingModal from './TrainingModal';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
-import DrillEditor, { ageLabel, categoryLabel, drillAgeLabel, focusTagLabel, shelfLabel } from './DrillEditor';
+import DrillEditor, { ageLabel, categoryLabel, drillAgeLabel, focusTagLabel, shelfLabel, type AiDrillDraftInfo } from './DrillEditor';
+import DrillSketchSheet, { EMPTY_SKETCH, type SketchState } from './DrillSketchSheet';
+import { useAiProviderState } from '@/utils/aiProvider';
 import {
   AGE_PRESETS,
   ageKey,
@@ -127,7 +130,12 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [tag, setTag] = useState<string | null>(null);
   const [players, setPlayers] = useState<number | null>(null);
-  const [editing, setEditing] = useState<{ drill: Drill; isNew: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ drill: Drill; isNew: boolean; ai?: AiDrillDraftInfo } | null>(null);
+  // "Luonnostele (AI)" (#35): only while the coach's own AI is connected (labs, consent, key).
+  const ai = useAiProviderState();
+  const [sketching, setSketching] = useState(false);
+  // The last sketch stays until the library closes, so a discarded draft can be sketched again.
+  const [lastSketch, setLastSketch] = useState<SketchState>(EMPTY_SKETCH);
   const [deleting, setDeleting] = useState<Drill | null>(null);
 
   const tagLabel = useCallback((x: string) => focusTagLabel(t, x), [t]);
@@ -161,7 +169,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
   );
   const starterShelves = useMemo(() => DRILL_SHELVES.filter((x) => starters.some((d) => shelfOf(d) === x)), [starters]);
 
-  const covered = !!editing || !!deleting || !!starterOpen;
+  const covered = !!editing || !!deleting || !!starterOpen || sketching;
   useEscapeToClose(isOpen && !covered, onClose);
   const collapse = useCollapsingHeader();
   // Back answers an open delete question first ("keep it"), then closes the library.
@@ -199,6 +207,13 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
   };
 
   const startNew = () => setEditing({ drill: newDrill(), isNew: true });
+  const sketchButton = (testId: string, extra = '') =>
+    ai.connected ? (
+      <button type="button" onClick={() => setSketching(true)} className={`${secondaryButtonStyle} w-full min-h-12 ${extra}`} data-testid={testId}>
+        <HiOutlineSparkles className="h-5 w-5" aria-hidden="true" />
+        {t('training.ai.sketch', 'Sketch (AI)')}
+      </button>
+    ) : null;
 
   /** "Kopioi omaksi": save an own copy, then open it in the editor among the own drills. */
   const copyStarter = async (drill: Drill) => {
@@ -239,6 +254,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
                 {t('training.drills.new', 'New drill')}
               </button>
             )}
+            {section === 'own' && drills.length > 0 && sketchButton('drill-sketch-open')}
             {/* Own drills | MatchOps starter drills */}
             <div role="group" aria-label={t('training.drills.show', 'Show')} className={segmentTrackStyle}>
               <button type="button" className={sectionTab(section === 'own')} aria-pressed={section === 'own'} onClick={() => setSection('own')} data-testid="drill-section-own">
@@ -294,6 +310,7 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
                 <HiPlus className="h-5 w-5" aria-hidden="true" />
                 {t('training.drills.createFirst', 'Create your first drill')}
               </button>
+              {sketchButton('drill-sketch-open-first', 'max-w-[320px]')}
               <button
                 type="button"
                 onClick={() => setSection('starter')}
@@ -462,8 +479,25 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
         <StarterDrillView drill={starterOpen} copying={copying} onCopy={() => void copyStarter(starterOpen)} onClose={() => setStarterOpen(null)} />
       )}
 
+      {sketching && (
+        <DrillSketchSheet
+          initial={lastSketch}
+          onChange={setLastSketch}
+          onResult={(result, sketch) => {
+            setSketching(false);
+            setSection('own');
+            setEditing({
+              drill: result.drill,
+              isNew: true,
+              ai: { overlay: sketch.strokes, overlayArea: sketch.area, dropped: result.dropped, model: result.model },
+            });
+          }}
+          onClose={() => setSketching(false)}
+        />
+      )}
+
       {editing && (
-        <DrillEditor drill={editing.drill} isNew={editing.isNew} onSave={saveDrill} onClose={() => setEditing(null)} />
+        <DrillEditor drill={editing.drill} isNew={editing.isNew} aiDraft={editing.ai} onSave={saveDrill} onClose={() => setEditing(null)} />
       )}
 
       <ConfirmationModal
