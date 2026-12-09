@@ -1373,3 +1373,25 @@ has no free drawing (the match view's tactics board has).
   flag, deleted; the provider answered by a mocked route): screenshots `ai35-*` at 360 px.
 - **Open:** (1) Live quality with a real key is untested (only the owner has one): try a few
   sketches and say what the model gets wrong.
+- **Dictating the idea** (owner 2026-12-09, branch `feat/treenit-ai-sketch-dictation`, no migration).
+  A "Sanele" mic button (44 px) under "Kerro idea", on the Kirjuri transcription engine
+  (`src/utils/transcription.ts`, BYOK `/v1/audio/transcriptions`, model `gpt-4o-mini-transcribe`,
+  the coach's language fi / en). Push to talk: recording shows the seconds / 120 s, a pulsing dot
+  and a level bar, Stop and Cancel; it stops by itself at `SKETCH_DICTATION_MAX_MS` (2 min). Stop
+  sends the take from the device to the coach's own provider ("Litteroidaan…" with Cancel) and the
+  words are APPENDED to the idea on their own line (within the 2000-char cap), editable; "Luo
+  harjoite" waits while recording / transcribing and is never pressed for the coach ("Tarkista teksti
+  ja paina Luo harjoite."). The transcription hint (`prompt`, a new optional option that leaves match
+  dictation's prompt unchanged) carries Finnish / English coaching terms only (rondo, kartio, tötsä,
+  jalkapohja, laituri, keskitys, seinäsyöttö, pujottelu, pienpeli, ...): a drill has no players, so
+  no roster or names go. Audio is held in memory only (`useInMemoryRecorder` in
+  `useDictationCapture.ts`, sharing the match recorder's MIME candidates and permission handling):
+  never written to IndexedDB, never synced, dropped after the request whatever the outcome; the mic
+  is released when the take ends. Cost: "Enintään 2 min · noin $0.01 · gpt-4o-mini-transcribe" beside
+  the button, and each take on the device's usage as a transcription. Errors are short and
+  sanitized (mic denied / missing, no key, key rejected, rate limit, network, timeout, provider
+  refused, nothing heard / an accidental tap). Hidden where MediaRecorder is missing (the
+  keyboard-mic hint instead). Gate unchanged (the sheet's own). The consent text is unchanged; the
+  sheet's privacy line and the AI settings note mention the coach's own voice. i18n +11
+  `training.ai.dictate*` (4807 keys). Tests mock MediaRecorder / getUserMedia / fetch.
+

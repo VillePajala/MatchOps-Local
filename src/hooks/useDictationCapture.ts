@@ -86,9 +86,21 @@ export function isDictationSupported(): boolean {
   );
 }
 
-function pickMimeType(): string | undefined {
+export function pickMimeType(): string | undefined {
   if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') return undefined;
   return MIME_CANDIDATES.find((type) => MediaRecorder.isTypeSupported(type));
+}
+
+/** Why the microphone could not be opened, in the words the UI has strings for. */
+export type MicFailure = 'unsupported' | 'denied' | 'noMicrophone' | 'startFailed';
+
+export function classifyMicError(error: unknown): Exclude<MicFailure, 'unsupported'> {
+  const name = error instanceof Error || (typeof error === 'object' && error !== null && 'name' in error)
+    ? String((error as { name: unknown }).name)
+    : '';
+  if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'PermissionDeniedError') return 'denied';
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') return 'noMicrophone';
+  return 'startFailed';
 }
 
 function readIntroSeen(): boolean {
@@ -212,8 +224,8 @@ export function useDictationCapture({
       });
       return stream;
     } catch (error) {
-      const name = error instanceof Error ? error.name : '';
-      if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'PermissionDeniedError') {
+      const kind = classifyMicError(error);
+      if (kind === 'denied') {
         setPermission('denied');
         toastRef.current(
           tRef.current(
@@ -222,7 +234,7 @@ export function useDictationCapture({
           ),
           'error',
         );
-      } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      } else if (kind === 'noMicrophone') {
         toastRef.current(tRef.current('dictation.noMicrophone', 'No microphone found.'), 'error');
       } else {
         logger.warn('[dictation] getUserMedia failed', error);
@@ -399,4 +411,212 @@ export function useDictationCapture({
   }, [currentGameId, disarm]);
 
   return { isSupported, available, permission, isRecording, clipCount, needsIntro, lastClip, acknowledgeIntro, start, stop };
+}
+
+/** One recording held in memory only: never written to IndexedDB, never synced. */
+export interface MemoryClip {
+  blob: Blob;
+  durationMs: number;
+}
+
+export interface InMemoryRecorder {
+  isSupported: boolean;
+  isRecording: boolean;
+  /** Milliseconds since the recording started (0 when idle). */
+  elapsedMs: number;
+  /** Input level 0..1 for a meter; stays 0 where the browser cannot measure it. */
+  level: number;
+  /** Opens the mic and starts recording; resolves to the reason it could not, or null. */
+  start: () => Promise<MicFailure | null>;
+  /** Ends the recording; the clip arrives through `onClip`. */
+  stop: () => void;
+  /** Ends the recording and throws the audio away (no `onClip`). */
+  cancel: () => void;
+}
+
+interface UseInMemoryRecorderProps {
+  /** The recording stops by itself after this long, and is then delivered like a Stop. */
+  maxMs: number;
+  /** A finished recording, or null when it was too short or empty to be worth sending. */
+  onClip: (clip: MemoryClip | null) => void;
+}
+
+/**
+ * Push-to-talk capture for a one-off transcription (the drill sketch's idea
+ * text). Same mic, MIME candidates and permission handling as the match
+ * recorder above, but nothing is stored: the chunks live in this hook until
+ * Stop, become one Blob handed to `onClip`, and the hook keeps no reference
+ * to it. The mic is released as soon as the recording ends - there is no
+ * warm idle period here, because a drill idea is one take, not a stream of
+ * notes during a match.
+ */
+export function useInMemoryRecorder({ maxMs, onClip }: UseInMemoryRecorderProps): InMemoryRecorder {
+  const [isSupported] = useState(isDictationSupported);
+  const [isRecording, setIsRecording] = useState(false);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [level, setLevel] = useState(0);
+
+  const onClipRef = useRef(onClip);
+  useEffect(() => {
+    onClipRef.current = onClip;
+  }, [onClip]);
+
+  const streamRef = useRef<MediaStream | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const startedAtRef = useRef(0);
+  const timersRef = useRef<Array<ReturnType<typeof setTimeout> | ReturnType<typeof setInterval>>>([]);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  /** Bumped by every start/stop/cancel so a slow getUserMedia cannot revive a cancelled take. */
+  const tokenRef = useRef(0);
+  const discardRef = useRef(false);
+
+  const release = useCallback(() => {
+    timersRef.current.forEach((id) => clearInterval(id as ReturnType<typeof setInterval>));
+    timersRef.current = [];
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close().catch(() => undefined);
+      audioCtxRef.current = null;
+    }
+    setIsRecording(false);
+    setElapsedMs(0);
+    setLevel(0);
+  }, []);
+
+  const stop = useCallback(() => {
+    tokenRef.current += 1;
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop(); // onstop delivers the clip and releases the mic
+        return;
+      } catch (error) {
+        logger.warn('[dictation] recorder.stop failed', { name: error instanceof Error ? error.name : 'unknown' });
+      }
+    }
+    chunksRef.current = [];
+    release();
+  }, [release]);
+
+  const cancel = useCallback(() => {
+    discardRef.current = true;
+    stop();
+  }, [stop]);
+
+  const start = useCallback(async (): Promise<MicFailure | null> => {
+    if (!isSupported) return 'unsupported';
+    if (recorderRef.current) return null;
+    const token = ++tokenRef.current;
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (error) {
+      const kind = classifyMicError(error);
+      if (kind === 'startFailed') logger.warn('[dictation] getUserMedia failed', { name: error instanceof Error ? error.name : 'unknown' });
+      return kind;
+    }
+    if (token !== tokenRef.current) {
+      // Cancelled (or closed) while the permission prompt was up.
+      stream.getTracks().forEach((track) => track.stop());
+      return null;
+    }
+    streamRef.current = stream;
+    try {
+      const mimeType = pickMimeType();
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      chunksRef.current = [];
+      discardRef.current = false;
+      recorder.ondataavailable = (event: BlobEvent) => {
+        if (event.data.size > 0) chunksRef.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        const chunks = chunksRef.current;
+        chunksRef.current = [];
+        const durationMs = Date.now() - startedAtRef.current;
+        const discard = discardRef.current;
+        discardRef.current = false;
+        release();
+        if (discard) return;
+        const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || 'audio/webm' });
+        onClipRef.current(durationMs < MIN_CLIP_MS || blob.size === 0 ? null : { blob, durationMs });
+      };
+      recorder.onerror = () => {
+        logger.warn('[dictation] recorder error');
+        discardRef.current = true;
+        stop();
+      };
+      // The OS can take the mic away mid-take (a call comes in): keep what was said.
+      stream.getTracks().forEach((track) => track.addEventListener?.('ended', () => stop(), { once: true }));
+      recorder.start();
+      recorderRef.current = recorder;
+      startedAtRef.current = Date.now();
+      setIsRecording(true);
+      setElapsedMs(0);
+      timersRef.current.push(setInterval(() => setElapsedMs(Date.now() - startedAtRef.current), 250));
+      timersRef.current.push(setTimeout(stop, maxMs));
+      startLevelMeter(stream);
+      return null;
+    } catch (error) {
+      logger.warn('[dictation] MediaRecorder start failed', { name: error instanceof Error ? error.name : 'unknown' });
+      recorderRef.current = null;
+      release();
+      return 'startFailed';
+    }
+
+    function startLevelMeter(source: MediaStream) {
+      const Ctx =
+        typeof window !== 'undefined'
+          ? window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+          : undefined;
+      if (!Ctx) return; // the pulse alone shows it is listening
+      try {
+        const ctx = new Ctx();
+        // A context made after an await may start suspended; the Dictate tap is the user gesture.
+        if (ctx.state === 'suspended') ctx.resume().catch(() => undefined);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        ctx.createMediaStreamSource(source).connect(analyser);
+        audioCtxRef.current = ctx;
+        const data = new Uint8Array(analyser.fftSize);
+        timersRef.current.push(
+          setInterval(() => {
+            analyser.getByteTimeDomainData(data);
+            let sum = 0;
+            for (const v of data) sum += ((v - 128) / 128) ** 2;
+            // Speech sits around 0.05-0.2 RMS; scale so normal talk fills most of the bar.
+            setLevel(Math.min(1, Math.sqrt(sum / data.length) * 4));
+          }, 100),
+        );
+      } catch {
+        // The meter is a nicety; the recording does not depend on it.
+      }
+    }
+  }, [isSupported, maxMs, release, stop]);
+
+  // Leaving drops the take: nothing outlives the screen it was recorded on.
+  useEffect(() => () => {
+    discardRef.current = true;
+    tokenRef.current += 1;
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {
+        // Already stopping.
+      }
+    }
+    chunksRef.current = [];
+    timersRef.current.forEach((id) => clearInterval(id as ReturnType<typeof setInterval>));
+    timersRef.current = [];
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    audioCtxRef.current?.close().catch(() => undefined);
+    audioCtxRef.current = null;
+  }, []);
+
+  return { isSupported, isRecording, elapsedMs, level, start, stop, cancel };
 }

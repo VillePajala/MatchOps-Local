@@ -33,6 +33,17 @@ jest.mock('@/utils/logger', () => ({
   default: { log: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn(), info: jest.fn() },
 }));
 
+/** Dictation must never write audio to the device: the clip store is watched, not used. */
+jest.mock('@/utils/audioClipStore', () => ({
+  saveClip: jest.fn(),
+  deleteClip: jest.fn(),
+  countClips: jest.fn(),
+  rotateOldClips: jest.fn(),
+  getClipBlob: jest.fn(),
+  setClipTranscript: jest.fn(),
+  AudioQuotaError: class AudioQuotaError extends Error {},
+}));
+
 const mockShowToast = jest.fn();
 jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
 
@@ -403,5 +414,240 @@ describe('Luonnostele (AI): the sketch screen', () => {
     expect(screen.queryByTestId('sketch-sending')).not.toBeInTheDocument();
     expect(screen.queryByTestId('sketch-error')).not.toBeInTheDocument();
     expect(screen.getByTestId('sketch-idea')).toHaveValue('rondo');
+  });
+});
+
+/** A MediaRecorder stand-in: stop() hands over one chunk, as the browser does. */
+class FakeRecorder {
+  static instances: FakeRecorder[] = [];
+  static isTypeSupported = (type: string) => type === 'audio/webm;codecs=opus';
+  state: 'inactive' | 'recording' = 'inactive';
+  mimeType: string;
+  ondataavailable: ((event: { data: Blob }) => void) | null = null;
+  onstop: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(_stream: unknown, options?: { mimeType?: string }) {
+    this.mimeType = options?.mimeType ?? 'audio/webm';
+    FakeRecorder.instances.push(this);
+  }
+  start() {
+    this.state = 'recording';
+  }
+  stop() {
+    this.state = 'inactive';
+    this.ondataavailable?.({ data: new Blob(['voice-bytes'], { type: this.mimeType }) });
+    this.onstop?.();
+  }
+}
+
+describe('Luonnostele (AI): dictating the idea', () => {
+  let tracks: Array<{ stop: jest.Mock; addEventListener: jest.Mock }>;
+  let getUserMedia: jest.Mock;
+  let now: number;
+
+  beforeEach(() => {
+    tracks = [{ stop: jest.fn(), addEventListener: jest.fn() }];
+    getUserMedia = jest.fn().mockResolvedValue({ getTracks: () => tracks });
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+    (globalThis as unknown as { MediaRecorder: unknown }).MediaRecorder = FakeRecorder;
+    FakeRecorder.instances = [];
+    now = 1_000_000;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    delete (globalThis as unknown as { MediaRecorder?: unknown }).MediaRecorder;
+    delete (navigator as unknown as { mediaDevices?: unknown }).mediaDevices;
+  });
+
+  const transcribed = (text: string) => ({ ok: true, status: 200, json: async () => ({ text }) });
+
+  const record = async (seconds = 8) => {
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('sketch-dictate'));
+    });
+    await waitFor(() => expect(screen.getByTestId('sketch-dictate-recording')).toBeInTheDocument());
+    now += seconds * 1000;
+  };
+  const stop = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('sketch-dictate-stop'));
+    });
+  };
+
+  it('offers the mic with its cost and model instead of the keyboard hint', () => {
+    connect();
+    openSketch();
+    expect(screen.getByTestId('sketch-dictate')).toHaveAccessibleName('Dictate the idea');
+    expect(screen.getByTestId('sketch-dictate-cost')).toHaveTextContent('Up to 2 min · about $0.01 · gpt-4o-mini-transcribe');
+    expect(screen.queryByText("You can dictate with your keyboard's microphone.")).not.toBeInTheDocument();
+  });
+
+  /**
+   * @critical record → Stop → the coach's own provider writes it out → the words
+   * are APPENDED to the idea for editing; nothing is created, nothing stored.
+   */
+  it('records, transcribes with the coaching hint and appends the words; never sends on its own', async () => {
+    connect();
+    let release: (value: unknown) => void = () => undefined;
+    fetchMock.mockImplementation(() => new Promise((resolve) => (release = resolve)));
+    openSketch();
+    fireEvent.change(screen.getByTestId('sketch-idea'), { target: { value: '4v2 ruudussa' } });
+
+    await record(8);
+    expect(getUserMedia).toHaveBeenCalledWith({ audio: true });
+    expect(FakeRecorder.instances[0].mimeType).toBe('audio/webm;codecs=opus');
+    // The text is not there yet: Create waits for it.
+    expect(screen.getByTestId('drill-sketch-send')).toBeDisabled();
+    await waitFor(() => expect(screen.getByTestId('sketch-dictate-elapsed')).toHaveTextContent('Recording 8 s / 120 s'));
+    expect(screen.getByTestId('sketch-dictate-level')).toBeInTheDocument();
+
+    await stop();
+    expect(screen.getByTestId('sketch-dictate-transcribing')).toHaveTextContent('Transcribing…');
+    // The mic is let go as soon as the take ends.
+    expect(tracks[0].stop).toHaveBeenCalled();
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://api.openai.com/v1/audio/transcriptions');
+    const form = init.body as FormData;
+    expect(form.get('model')).toBe('gpt-4o-mini-transcribe');
+    expect(form.get('language')).toBe('fi');
+    const prompt = String(form.get('prompt'));
+    for (const term of ['rondo', 'kartio', 'jalkapohja', 'laituri', 'seinäsyöttö', 'tötsä', 'maalivahti']) expect(prompt).toContain(term);
+    // A drill has no players: no roster, no names go with the audio.
+    expect(prompt).not.toContain('Pelaajat');
+    expect((form.get('file') as File).type).toBe('audio/webm;codecs=opus');
+
+    await act(async () => {
+      release(transcribed('  hyökkääjät pelaavat seinäsyötöllä pikkumaaleihin  '));
+    });
+    await waitFor(() => expect(screen.getByTestId('sketch-idea')).toHaveValue('4v2 ruudussa\nhyökkääjät pelaavat seinäsyötöllä pikkumaaleihin'));
+    expect(screen.getByTestId('sketch-dictate-done')).toHaveTextContent('Check the text and press Create drill.');
+    expect(screen.getByTestId('drill-sketch-send')).toBeEnabled();
+    // Only the transcription went out; the drill is not asked for.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('drill-editor')).not.toBeInTheDocument();
+    expect(getAiUsage().transcriptions).toBe(1);
+    expect(getAiUsage().sketches).toBe(0);
+    // Audio is kept in memory only: never written to the device's clip store.
+    const clipStore = jest.requireMock('@/utils/audioClipStore') as { saveClip: jest.Mock };
+    expect(clipStore.saveClip).not.toHaveBeenCalled();
+  });
+
+  it('Cancel while recording throws the take away: nothing is sent, the text is untouched', async () => {
+    connect();
+    openSketch();
+    fireEvent.change(screen.getByTestId('sketch-idea'), { target: { value: 'rondo' } });
+    await record(5);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('sketch-dictate-cancel'));
+    });
+    expect(screen.queryByTestId('sketch-dictate-recording')).not.toBeInTheDocument();
+    expect(tracks[0].stop).toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByTestId('sketch-idea')).toHaveValue('rondo');
+    expect(screen.getByTestId('sketch-dictate')).toBeEnabled();
+  });
+
+  it('Cancel while transcribing aborts the request and leaves the text as it was', async () => {
+    connect();
+    let signal: AbortSignal | undefined;
+    fetchMock.mockImplementation((_url: string, init: RequestInit) => {
+      signal = init.signal ?? undefined;
+      return new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      });
+    });
+    openSketch();
+    await record(4);
+    await stop();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('sketch-dictate-transcribe-cancel'));
+    });
+    expect(signal?.aborted).toBe(true);
+    expect(screen.queryByTestId('sketch-dictate-transcribing')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('sketch-dictate-error')).not.toBeInTheDocument();
+    expect(screen.getByTestId('sketch-idea')).toHaveValue('');
+  });
+
+  it.each([
+    ['unauthorized', () => fetchMock.mockResolvedValue({ ok: false, status: 401 }), 'rejected your key'],
+    ['rateLimited', () => fetchMock.mockResolvedValue({ ok: false, status: 429 }), 'rate-limiting'],
+    ['network', () => fetchMock.mockRejectedValue(new Error('offline')), 'Could not reach the provider'],
+    ['timeout', () => fetchMock.mockRejectedValue(Object.assign(new Error('t'), { name: 'TimeoutError' })), 'within 60 seconds'],
+    ['rejected', () => fetchMock.mockResolvedValue({ ok: false, status: 400 }), 'could not transcribe that'],
+    ['empty', () => fetchMock.mockResolvedValue(transcribed('   ')), 'No words were heard'],
+  ])('a %s failure gets a short, sanitized message and the idea is untouched', async (failure, arrange, text) => {
+    connect();
+    arrange();
+    openSketch();
+    await record(3);
+    await stop();
+    await waitFor(() => expect(screen.getByTestId('sketch-dictate-error')).toHaveAttribute('data-failure', failure));
+    expect(screen.getByTestId('sketch-dictate-error')).toHaveTextContent(text);
+    expect(screen.getByTestId('sketch-dictate-error').textContent).not.toMatch(/sk-|Bearer|status|TimeoutError/);
+    expect(screen.getByTestId('sketch-idea')).toHaveValue('');
+    // The mic is offered again.
+    expect(screen.getByTestId('sketch-dictate')).toBeEnabled();
+  });
+
+  it('a denied or missing microphone says so without sending anything', async () => {
+    connect();
+    getUserMedia.mockRejectedValueOnce(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
+    openSketch();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('sketch-dictate'));
+    });
+    await waitFor(() => expect(screen.getByTestId('sketch-dictate-error')).toHaveAttribute('data-failure', 'denied'));
+    expect(screen.getByTestId('sketch-dictate-error')).toHaveTextContent('Microphone access was denied');
+
+    getUserMedia.mockRejectedValueOnce(Object.assign(new Error('none'), { name: 'NotFoundError' }));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('sketch-dictate'));
+    });
+    await waitFor(() => expect(screen.getByTestId('sketch-dictate-error')).toHaveAttribute('data-failure', 'noMicrophone'));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('an accidental tap (too short to say anything) is not sent', async () => {
+    connect();
+    openSketch();
+    await record(0);
+    await stop();
+    await waitFor(() => expect(screen.getByTestId('sketch-dictate-error')).toHaveAttribute('data-failure', 'empty'));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('no key on this device: says to connect, nothing is sent', async () => {
+    connect();
+    openSketch();
+    await record(3);
+    localStorage.removeItem('matchops_ai_key');
+    resetAiProviderStateForTests();
+    await stop();
+    await waitFor(() => expect(screen.getByTestId('sketch-dictate-error')).toHaveAttribute('data-failure', 'noKey'));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('the mic waits while the drill is being created', async () => {
+    connect();
+    fetchMock.mockImplementation(() => new Promise(() => undefined));
+    openSketch();
+    fireEvent.change(screen.getByTestId('sketch-idea'), { target: { value: 'rondo' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-sketch-send'));
+    });
+    await waitFor(() => expect(screen.getByTestId('sketch-sending')).toBeInTheDocument());
+    expect(screen.getByTestId('sketch-dictate')).toBeDisabled();
+  });
+
+  it('is hidden where the browser cannot record: the keyboard-mic hint instead', () => {
+    delete (globalThis as unknown as { MediaRecorder?: unknown }).MediaRecorder;
+    connect();
+    openSketch();
+    expect(screen.queryByTestId('sketch-dictate')).not.toBeInTheDocument();
+    expect(screen.getByText("You can dictate with your keyboard's microphone.")).toBeInTheDocument();
   });
 });

@@ -748,6 +748,10 @@ spine is cheap. Ordered by value for effort:
   (as a small plain-background picture, ~30 KB, and as coordinates) and the idea text - no roster, no names, no match data,
   so the consent text did not change. The answer is a draft drill opened unsaved in the
   editor. See training-planner-plan.md section 13.14.
+  The idea can also be DICTATED (2026-12-09): push to talk, the take goes from the device to the
+  coach's own provider on the same transcription engine, with a coaching-terms hint and no names;
+  the audio stays in memory only (never stored, never synced) and the words are appended for
+  editing, never sent on automatically.
 - **Season summaries: NOT low-hanging.** They widen what leaves the device from one match
   to a season of observations about a child. That is a real privacy escalation and the
   point where the legal review this doc recommends stops being optional.

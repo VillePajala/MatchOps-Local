@@ -7,6 +7,7 @@
 import {
   dictationVocabularyFor,
   TranscriptionError,
+  TRANSCRIPTION_TIMEOUT_MESSAGE,
   buildVocabularyPrompt,
   estimateTranscriptionUsd,
   getTranscriptionEngine,
@@ -61,6 +62,34 @@ describe('byok-openai engine', () => {
     expect(form.get('prompt')).toBe('Pelaajat: Emma, Matti.');
     const file = form.get('file') as File;
     expect(file.name).toBe('clip.webm');
+  });
+
+  it('puts an optional prompt hint in front of the roster prompt; without one the prompt is unchanged', async () => {
+    connect();
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ text: 'rondo' }) });
+    const engine = getTranscriptionEngine()!;
+    const clip = new Blob(['abc'], { type: 'audio/webm' });
+
+    await engine.transcribe(clip, { language: 'fi', vocabulary: [], prompt: 'Jalkapalloharjoite: rondo, kartio.' });
+    expect((fetchMock.mock.calls[0][1].body as FormData).get('prompt')).toBe('Jalkapalloharjoite: rondo, kartio.');
+
+    await engine.transcribe(clip, { language: 'fi', vocabulary: ['Emma'], prompt: 'Hint.' });
+    expect((fetchMock.mock.calls[1][1].body as FormData).get('prompt')).toBe('Hint. Pelaajat: Emma.');
+
+    await engine.transcribe(clip, { language: 'fi', vocabulary: [] });
+    expect((fetchMock.mock.calls[2][1].body as FormData).get('prompt')).toBeNull();
+  });
+
+  it('a request that ran out of time is a network failure marked as a timeout', async () => {
+    connect();
+    fetchMock.mockRejectedValueOnce(Object.assign(new Error('timed out'), { name: 'TimeoutError' }));
+    await expect(
+      getTranscriptionEngine()!.transcribe(new Blob(['x']), { language: 'fi', vocabulary: [] }),
+    ).rejects.toMatchObject({ kind: 'network', message: TRANSCRIPTION_TIMEOUT_MESSAGE });
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    await expect(
+      getTranscriptionEngine()!.transcribe(new Blob(['x']), { language: 'fi', vocabulary: [] }),
+    ).rejects.toMatchObject({ kind: 'network', message: 'network' });
   });
 
   it('maps provider failures to typed errors', async () => {
