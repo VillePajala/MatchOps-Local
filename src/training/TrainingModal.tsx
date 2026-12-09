@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useId } from 'react';
+import React, { useEffect, useId } from 'react';
+import * as Sentry from '@sentry/nextjs';
 import {
   CollapsibleModalHeader,
   MODAL_BACKDROP,
@@ -16,6 +17,30 @@ import {
  * modals that is ModalStickyPrimary, the ONE commit action (Cancel is the X /
  * the phone's back). Escape and back stay with each surface's own hooks.
  */
+/** How many Treenit surfaces are mounted now (nested ones count once each). */
+let trainingAreaDepth = 0;
+const setAreaTag = (value: string | undefined) => {
+  // Guarded like launchTiming: a Sentry build (or test double) without setTag is a no-op.
+  if (typeof Sentry.setTag === 'function') Sentry.setTag('area', value);
+};
+
+/**
+ * Tags Sentry events with `area: training` while any Treenit surface is shown
+ * (the tab's panel, a Treenit modal), so issues from the newly released
+ * planner can be filtered without stack frames (release review, monitoring).
+ * Counted, so a closing nested surface does not clear the tag under another.
+ */
+export function useTrainingSentryArea(): void {
+  useEffect(() => {
+    trainingAreaDepth += 1;
+    if (trainingAreaDepth === 1) setAreaTag('training');
+    return () => {
+      trainingAreaDepth = Math.max(0, trainingAreaDepth - 1);
+      if (trainingAreaDepth === 0) setAreaTag(undefined);
+    };
+  }, []);
+}
+
 export interface TrainingModalProps {
   title: React.ReactNode;
   onClose: () => void;
@@ -61,6 +86,7 @@ export default function TrainingModal({
   children,
 }: TrainingModalProps) {
   const titleId = useId();
+  useTrainingSentryArea();
   return (
     <div
       className={`${MODAL_BACKDROP} ${zClass} font-ui text-ink antialiased`}

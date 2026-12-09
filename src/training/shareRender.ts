@@ -208,6 +208,16 @@ export function wrapText(ctx: CanvasRenderingContext2D, text: string, width: num
  * page cut to its content).
  */
 export function renderSharePages(model: ShareModel, format: ShareFormat, opts: RenderOptions): HTMLCanvasElement[] {
+  return [...sharePageCanvases(model, format, opts)];
+}
+
+/**
+ * The pages one at a time (release review T12): each A4 page canvas is ~15 MB
+ * of pixels, so the caller encodes and releases a page before the next one is
+ * drawn instead of holding them all. Layout (and so the page count) is done
+ * before the first page is yielded.
+ */
+export function* sharePageCanvases(model: ShareModel, format: ShareFormat, opts: RenderOptions): Generator<HTMLCanvasElement, void, undefined> {
   const spec = SHARE_SPECS[format];
   const body = opts.fonts?.body || 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
   const display = opts.fonts?.display || body;
@@ -543,7 +553,6 @@ export function renderSharePages(model: ShareModel, format: ShareFormat, opts: R
 
   // --- Drawing -----------------------------------------------------------------------
 
-  const canvases: HTMLCanvasElement[] = [];
   for (let p = 0; p < pages; p++) {
     const canvas = document.createElement('canvas');
     canvas.width = spec.w;
@@ -609,7 +618,6 @@ export function renderSharePages(model: ShareModel, format: ShareFormat, opts: R
       ctx.textAlign = 'right';
       ctx.fillText(opts.pageLabel(p + 1, pages), spec.w - spec.margin, fy);
     }
-    canvases.push(canvas);
+    yield canvas;
   }
-  return canvases;
 }

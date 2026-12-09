@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import {
   HiOutlineAdjustmentsHorizontal,
@@ -10,6 +10,7 @@ import {
   HiOutlineLightBulb,
   HiOutlineSquares2X2,
   HiPlus,
+  HiXMark,
 } from 'react-icons/hi2';
 import { HOME_CARD } from '@/components/HomeDashboard';
 import { lazyModal } from '@/components/lazyModal';
@@ -26,7 +27,11 @@ import { practiceAgeOf } from './drillLibrary';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { attendanceSummary } from './practiceCard';
 import { TRAINING_GROUPS_ENABLED } from './feature';
+import TrainingModal, { useTrainingSentryArea } from './TrainingModal';
+import { useEscapeToClose } from '@/hooks/useEscapeToClose';
+import { liftedSurfaceCount, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import {
+  Z_LAYER,
   groupedListStyle,
   primaryButtonStyle,
   secondaryButtonStyle,
@@ -39,6 +44,16 @@ import type { TrainingSession } from './types';
 /** Kalenteri / Lista (#25): the last choice on this device; the calendar by default. */
 type PanelMode = 'calendar' | 'list';
 const MODE_KEY = 'matchops.training.panelMode';
+/** The first-open card (release review U2): set once the coach dismisses it, on this device. */
+const INTRO_KEY = 'matchops.training.introDismissed';
+function storedIntroDismissed(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(INTRO_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 function storedMode(): PanelMode {
   try {
     return typeof window !== 'undefined' && window.localStorage.getItem(MODE_KEY) === 'list' ? 'list' : 'calendar';
@@ -81,7 +96,10 @@ export default function TrainingHomePanel({
   /** Opens a game from the calendar (#25). */
   onOpenGame?: (id: string) => void;
 }) {
-  const [drillsOpen, setDrillsOpen] = useState(false);
+  useTrainingSentryArea();
+  /** The drill library, open on the own drills or on the starter drills (the first-open card). */
+  const [drillsOpen, setDrillsOpen] = useState<false | 'own' | 'starter'>(false);
+  const [introDismissed, setIntroDismissed] = useState(storedIntroDismissed);
   /** The training settings sheet: open at the top, or at the practice slots (the calendar's tip, #26). */
   const [settingsOpen, setSettingsOpen] = useState<'top' | 'slots' | null>(null);
   const [mode, setMode] = useState<PanelMode>(storedMode);
@@ -116,6 +134,18 @@ export default function TrainingHomePanel({
     [locale],
   );
   const dateText = (date: string) => dateFmt.format(new Date(`${date}T12:00:00`));
+
+  // "Näin aloitat" (U2): until the coach dismisses it, while there is no practice yet.
+  const showIntro = !introDismissed && !isLoading && !isError && sessions.length === 0;
+  const starterCount = useMemo(() => getStarterDrills(locale).length, [locale]);
+  const dismissIntro = () => {
+    setIntroDismissed(true);
+    try {
+      window.localStorage.setItem(INTRO_KEY, '1');
+    } catch {
+      // Storage refused: the card stays away for this visit.
+    }
+  };
 
   /** A new session starts from the previous practice (owner 2026-12-06, plan section 13 #6). */
   const startNew = () => setEditing({ session: nextSessionDefaults(sessions, today, schedule), isNew: true });
@@ -159,6 +189,45 @@ export default function TrainingHomePanel({
 
   return (
     <>
+      {showIntro && (
+        <section className={`${HOME_CARD} relative flex flex-col gap-3 p-4`} aria-labelledby="training-intro-title" data-testid="training-intro">
+          <button
+            type="button"
+            onClick={dismissIntro}
+            aria-label={t('training.intro.dismissLabel', 'Hide the introduction')}
+            className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            data-testid="training-intro-close"
+          >
+            <HiXMark className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <h2 id="training-intro-title" className="pr-10 font-display text-[20px] font-bold leading-tight text-ink">
+            {t('training.intro.title', 'Training: plan a practice in a few minutes')}
+          </h2>
+          <p className="text-[15px] leading-relaxed text-ink-2">
+            {t(
+              'training.intro.body',
+              'Pick a theme and we suggest drills from {{count}} ready-made starter drills. On the pitch, open the practice: you see a timer and the next drill.',
+              { count: starterCount },
+            )}
+          </p>
+          <button
+            type="button"
+            onClick={() => setFromTheme(nextSessionDefaults(sessions, today, schedule))}
+            className={`${primaryButtonStyle} w-full`}
+            data-testid="training-intro-theme"
+          >
+            <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
+            {t('training.suggest.title', 'New session from a theme')}
+          </button>
+          <button type="button" onClick={() => setDrillsOpen('starter')} className={`${secondaryButtonStyle} w-full`} data-testid="training-intro-starters">
+            <HiOutlineSquares2X2 className="h-5 w-5" aria-hidden="true" />
+            {t('training.starter.browse', 'Browse the starter drills')}
+          </button>
+          <button type="button" onClick={dismissIntro} className={`${secondaryButtonStyle} w-full`} data-testid="training-intro-ok">
+            {t('training.intro.ok', 'Got it')}
+          </button>
+        </section>
+      )}
       <section className={`${HOME_CARD} flex flex-col gap-3 p-4`} data-testid="home-training-panel" aria-labelledby="home-training-title">
         {/* The tab already says "Treenit": the heading is for screen readers only (X8). */}
         <h2 id="home-training-title" className="sr-only">
@@ -278,7 +347,7 @@ export default function TrainingHomePanel({
       <div className={`${HOME_CARD} flex flex-col`}>
         <button
           type="button"
-          onClick={() => setDrillsOpen(true)}
+          onClick={() => setDrillsOpen('own')}
           data-testid="training-drills-row"
           className="group/row relative flex w-full items-stretch gap-3.5 rounded-[22px] pl-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
         >
@@ -334,7 +403,7 @@ export default function TrainingHomePanel({
       </div>
 
       <BodyLayer>
-        {drillsOpen && <DrillLibrary isOpen onClose={() => setDrillsOpen(false)} />}
+        {drillsOpen && <DrillLibrary isOpen initialSection={drillsOpen} onClose={() => setDrillsOpen(false)} />}
         {settingsOpen && <TrainingSettingsSheet initialSection={settingsOpen === 'slots' ? 'slots' : undefined} onClose={() => setSettingsOpen(null)} />}
         {fromTheme && (
           <ThemePracticeFromLibrary
@@ -370,6 +439,63 @@ export default function TrainingHomePanel({
         )}
       </BodyLayer>
     </>
+  );
+}
+
+/**
+ * Treenit in the basic layout (Kevennetty näkymä has no tab bar; release
+ * review U1): the same panel in the house full-screen modal, opened from the
+ * basic Home's "Treenit" row. Everything the panel opens stacks above it (its
+ * surfaces portal to the body later, on the same layer).
+ */
+export function TrainingPanelModal({
+  t,
+  locale,
+  onOpenGame,
+  onClose,
+}: {
+  t: TFunction;
+  locale?: string;
+  /** Opens a game from the calendar: the modal closes first. */
+  onOpenGame?: (id: string) => void;
+  onClose: () => void;
+}) {
+  useModalHardwareBack(true, () => {
+    onClose();
+    return false;
+  });
+  // Escape closes this modal only while nothing the panel opened is on top
+  // (each of those registers with the back stack and handles its own Escape).
+  const ownDepth = useRef<number | null>(null);
+  useEffect(() => {
+    ownDepth.current = liftedSurfaceCount();
+  }, []);
+  const escape = useCallback(() => {
+    if (ownDepth.current === null || liftedSurfaceCount() <= ownDepth.current) onClose();
+  }, [onClose]);
+  useEscapeToClose(true, escape);
+  return (
+    <TrainingModal
+      title={t('startScreen.tabTraining', 'Training')}
+      onClose={onClose}
+      closeLabel={t('common.close', 'Close')}
+      closeTestId="training-panel-modal-close"
+      zClass={Z_LAYER.modal}
+      testId="training-panel-modal"
+    >
+      <TrainingHomePanel
+        t={t}
+        locale={locale}
+        onOpenGame={
+          onOpenGame
+            ? (id) => {
+                onClose();
+                onOpenGame(id);
+              }
+            : undefined
+        }
+      />
+    </TrainingModal>
   );
 }
 
