@@ -300,7 +300,7 @@ export default function DrillLibrary({ isOpen, onClose, initialSection = 'own' }
               <p className="max-w-[34ch] text-sm leading-relaxed text-ink-3">
                 {t(
                   'training.drills.emptyBody',
-                  'Save the drills you use: minutes, coaching points and a quick picture of the field. You can then build your sessions from them.',
+                  'Save the drills you use: minutes, key points and a quick picture of the field. You can then build your practice sessions from them.',
                 )}
               </p>
               <button
@@ -385,7 +385,7 @@ export default function DrillLibrary({ isOpen, onClose, initialSection = 'own' }
                     </label>
                   )}
                   {tags.length > 0 && (
-                    <div role="group" aria-label={t('training.drills.focus', 'Focus')} className="flex gap-2 sm:flex-wrap">
+                    <div role="group" aria-label={t('training.drills.focus', 'Themes')} className="flex gap-2 sm:flex-wrap">
                       {tags.map((x) => (
                         <button key={x} type="button" className={chip(tag === x)} aria-pressed={tag === x} onClick={() => setTag(tag === x ? null : x)}>
                           {focusTagLabel(t, x)}
@@ -508,7 +508,7 @@ export default function DrillLibrary({ isOpen, onClose, initialSection = 'own' }
       <ConfirmationModal
         isOpen={!!deleting}
         title={t('training.drills.deleteTitle', 'Delete drill?')}
-        message={t('training.drills.deleteBody', '"{{name}}" is removed from your drills. Sessions that already use it keep their copy.', {
+        message={t('training.drills.deleteBody', '"{{name}}" is removed from your drills. Practice sessions that already use it keep their copy.', {
           name: deleting?.name ?? '',
         })}
         confirmLabel={t('training.drills.delete', 'Delete')}

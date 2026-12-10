@@ -105,7 +105,7 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose }
                     <li>{t('appGuide.homeBasicNextGame', 'Next game card: the date, opponent and plan. Tap "Start match" on game day or "Mark absences" before it; "Show plan" opens the plan.')}</li>
                     <li>{t('appGuide.homeBasicNewGame', 'New game: pick a date and an opponent and you get a ready plan.')}</li>
                     <li>{t('appGuide.homeBasicTeam', 'Team row: opens the player list where you edit names, numbers and the keeper, and add or remove players.')}</li>
-                    <li>{t('appGuide.homeBasicTraining', 'Training row: opens the training planner - practices, drills and the calendar.')}</li>
+                    <li>{t('appGuide.homeBasicTraining', 'Training row: opens the training planner - practice sessions, drills and the calendar.')}</li>
                     <li>{t('appGuide.homeBasicAll', 'All features: shows what the Full view adds and switches to it. You can switch back in Settings.')}</li>
                     <li>{t('appGuide.homeGearBasic', 'The gear icon (top-right): settings (including Basic view/Full view), backups, your account and this guide.')}</li>
                 {/* The one behaviour in the app that changes what a coach
@@ -121,7 +121,7 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose }
             <div>
               <ul className={list}>
                 <li>{t('appGuide.homeGamesTab', 'Games: your landing view with a summary of your league and recent games — start a new match, continue where you left off, open saved games and the match planner.')}</li>
-                <li>{t('appGuide.homeTrainingTab', 'Training: practices as a calendar or list, a new practice, your drill library and the ready-made drills.')}</li>
+                <li>{t('appGuide.homeTrainingTab', 'Training: practice sessions as a calendar or list, a new practice session, your drill library and the ready-made drills.')}</li>
                 <li>{t('appGuide.homeTeamTab', 'Club: your players, teams, staff, the warmup plan, the rules for your age group and coaching materials.')}</li>
                 <li>{t('appGuide.homeCompetitionsTab', 'Competitions: set up leagues and tournaments to group your games.')}</li>
                 <li>{t('appGuide.homeStatsTab', 'Stats: league, tournament, overall and player statistics (available once you\'ve played a game).')}</li>
@@ -141,11 +141,11 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose }
           <GuideSection title={t('appGuide.trainingTitle', 'Training')}>
             <div>
               <ul className={list}>
-                <li>{t('appGuide.trainingNew', 'New practice: date, time, place and drills. "New session from a theme" suggests drills that suit the theme; "Repeats every week" saves a practice slot.')}</li>
-                <li>{t('appGuide.trainingDrills', 'Drills: your own drills with a picture of the pitch, and the ready-made starter drills - "Copy to my drills" makes an editable copy.')}</li>
-                <li>{t('appGuide.trainingCard', 'On the pitch: open the practice to see the schedule, the drill on now with its picture, and a timer. It works without a connection.')}</li>
+                <li>{t('appGuide.trainingNew', 'New practice session: date, time, place and drills. "New practice session from a theme" suggests drills that suit the theme; "Repeats every week" saves a practice slot.')}</li>
+                <li>{t('appGuide.trainingDrills', 'Drills: your own drills with a picture of the pitch, key points and themes, and the ready-made starter drills - "Copy to my drills" makes an editable copy.')}</li>
+                <li>{t('appGuide.trainingCard', 'On the pitch: open the practice session to see the schedule, the drill on now with its picture, and a timer. It works without a connection.')}</li>
                 <li>{t('appGuide.trainingAttendance', 'Attendance (optional, in Training settings): only present or absent is stored for a player.')}</li>
-                <li>{t('appGuide.trainingShare', 'Share: a practice as a PDF or phone images, made on your phone.')}</li>
+                <li>{t('appGuide.trainingShare', 'Share: a practice session as a PDF or phone images, made on your phone.')}</li>
               </ul>
             </div>
           </GuideSection>

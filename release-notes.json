@@ -4,6 +4,12 @@
     {
       "date": "2026-12-10",
       "internal": true,
+      "en": ["Training: clearer words - a whole practice is a practice session, a drill's list is Key points and its tags are Themes."],
+      "fi": ["Treenit: selkeämmät sanat - koko treeni on harjoitustapahtuma, harjoitteen lista on Painopisteet ja sen tunnisteet ovat Teemat."]
+    },
+    {
+      "date": "2026-12-10",
+      "internal": true,
       "en": ["Training planning, in testing only: a whole practice from a photo of your written plan; your own AI fills it in with your drills to check."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: koko harjoitus kuvasta kirjoitetusta suunnitelmasta; oma tekoälysi täyttää sen harjoitteillasi tarkistettavaksi."]
     },
@@ -40,16 +46,16 @@
     {
       "date": "2026-12-09",
       "en": [
-        "Training: plan your practices in the same app as your games - on its own tab, or the Training row on a Basic Home.",
+        "Training: plan your practice sessions in the same app as your games - on its own tab, or the Training row on a Basic Home.",
         "Drills with pictures: draw your own drill, or copy a ready-made starter drill and make it yours.",
-        "On the pitch: the practice's schedule, pictures and a timer on your phone, also without a connection.",
-        "Calendar and sharing: practices and games in one calendar; share a practice as a PDF or images."
+        "On the pitch: the practice session's schedule, pictures and a timer on your phone, also without a connection.",
+        "Calendar and sharing: practice sessions and games in one calendar; share a practice session as a PDF or images."
       ],
       "fi": [
-        "Treenit: suunnittele harjoitukset samassa sovelluksessa kuin ottelut - omalla välilehdellään tai Kevennetyn etusivun Treenit-riviltä.",
+        "Treenit: suunnittele harjoitustapahtumat samassa sovelluksessa kuin ottelut - omalla välilehdellään tai Kevennetyn etusivun Treenit-riviltä.",
         "Harjoitteet kuvineen: piirrä oma harjoite tai kopioi valmis perusharjoite omaksesi ja muokkaa sitä.",
-        "Kentällä: harjoituksen aikataulu, kuvat ja ajastin puhelimessa, myös ilman verkkoyhteyttä.",
-        "Kalenteri ja jakaminen: harjoitukset ja pelit samassa kalenterissa; jaa harjoitus PDF:nä tai kuvina."
+        "Kentällä: harjoitustapahtuman aikataulu, kuvat ja ajastin puhelimessa, myös ilman verkkoyhteyttä.",
+        "Kalenteri ja jakaminen: harjoitustapahtumat ja pelit samassa kalenterissa; jaa harjoitustapahtuma PDF:nä tai kuvina."
       ]
     },
     {

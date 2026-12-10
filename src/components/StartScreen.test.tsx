@@ -919,7 +919,7 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
       render(<StartScreen {...shellProps()} onOpenTraining={onOpenTraining} />);
       expect(screen.getByTestId('training-week-strip')).toBeInTheDocument();
       // Owner 2026-12-07: never the two-tile strip; never an empty "no game" tile.
-      expect(screen.getByTestId('week-training-row')).toHaveTextContent('Plan a training');
+      expect(screen.getByTestId('week-training-row')).toHaveTextContent('Plan a practice session');
       expect(screen.queryByTestId('week-no-training')).not.toBeInTheDocument();
       expect(screen.queryByTestId('week-no-game')).not.toBeInTheDocument();
       expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
@@ -945,7 +945,7 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Training' }));
       expect(screen.getByRole('tab', { name: 'Training' })).toHaveAttribute('aria-selected', 'true');
       const panel = screen.getByTestId('home-training-panel');
-      expect(within(panel).getByRole('heading', { name: 'Sessions' })).toBeInTheDocument();
+      expect(within(panel).getByRole('heading', { name: 'Practice sessions' })).toBeInTheDocument();
       expect(within(panel).getByTestId('training-new-session')).toBeInTheDocument();
       expect(screen.getByTestId('training-drills-row')).toBeInTheDocument();
       // Only the training panel: the Games front page is not shown under it.

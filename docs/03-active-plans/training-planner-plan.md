@@ -148,14 +148,19 @@ coach's whole week - not a separate "MatchOps Practice" app. One install, one ac
 
 | fi | en | Code |
 |---|---|---|
-| Harjoitukset | Training | `training.*` i18n keys, `src/training/` |
-| harjoitus | training session | `TrainingSession` |
+| Treenit (the tab) | Training | `training.*` i18n keys, `src/training/` |
+| harjoitustapahtuma (Palloliitto's term; owner 2026-12-10, replaces "harjoitus"; inflected: harjoitustapahtuman, -tapahtumaa, -tapahtumat, -tapahtumassa, -tapahtumaan) | practice session | `TrainingSession` |
 | harjoite | drill | `Drill` |
+| Painopisteet (a drill's list; was "Valmennuspisteet", share heading was "Tavoitteet") | Key points | `coachingPoints` (+ `pointsHeading`, default `goals`) |
+| Teemat (a drill's tags; were "Painopisteet") | Themes | `focusTags` |
 | osio | block | `TrainingBlock` |
 | pisteet / piste | stations / station | `Station` |
-| Harjoituskortti | Practice Card | `PracticeCard` component |
+| Harjoituskortti (internal name; the UI says "avattu harjoitustapahtuma") | Practice Card | `PracticeCard` component |
 | harjoitepankki | drill bank (club) | `drill_banks` |
 | läsnäolo | attendance | `attendance` |
+
+Where space is very tight (calendar cells, the Home training row, share file names) only the time and the
+theme show, without the word "harjoitustapahtuma" (owner 2026-12-10). "Harjoitusvuoro" (practice slot) keeps its name.
 
 ---
 

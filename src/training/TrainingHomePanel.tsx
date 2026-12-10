@@ -79,7 +79,7 @@ const ThemePracticeFromLibrary = lazyModal<React.ComponentProps<typeof FromLibra
   () => import('./ThemePracticeSheet').then((m) => ({ default: m.ThemePracticeFromLibrary })),
   { warm: false },
 );
-/** "Harjoitus kuvasta (AI)": labs only; the sheet, the library and the starters load only when it opens. */
+/** "Harjoitustapahtuma kuvasta (AI)": labs only; the sheet, the library and the starters load only when it opens. */
 const PracticePhotoFromLibrary = lazyModal<React.ComponentProps<typeof import('./PracticePhotoSheet').PracticePhotoFromLibrary>>(
   () => import('./PracticePhotoSheet').then((m) => ({ default: m.PracticePhotoFromLibrary })),
   { warm: false },
@@ -121,10 +121,10 @@ export default function TrainingHomePanel({
   const [settingsOpen, setSettingsOpen] = useState<'top' | 'slots' | null>(null);
   const [mode, setMode] = useState<PanelMode>(storedMode);
   const [calendarView, setCalendarView] = useState<CalendarView>(storedCalendarView);
-  /** "Uusi harjoitus teemasta" (#15): the new session's defaults, while the sheet is open. */
+  /** "Uusi harjoitustapahtuma teemasta" (#15): the new session's defaults, while the sheet is open. */
   const [fromTheme, setFromTheme] = useState<TrainingSession | null>(null);
   const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean; ai?: AiPracticeDraftInfo } | null>(null);
-  /** "Harjoitus kuvasta (AI)" (#35): the sheet is open. */
+  /** "Harjoitustapahtuma kuvasta (AI)" (#35): the sheet is open. */
   const [fromPhoto, setFromPhoto] = useState(false);
   const ai = useAiProviderState();
   /** The session whose Practice Card is open (by id: the card shows the stored session as it changes). */
@@ -185,7 +185,7 @@ export default function TrainingHomePanel({
 
   const saveSession = async (session: TrainingSession): Promise<boolean> => {
     const saved = await save(session);
-    if (!saved) showToast(t('training.session.saveFailed', 'Could not save the session. Try again.'), 'error');
+    if (!saved) showToast(t('training.session.saveFailed', 'Could not save the practice session. Try again.'), 'error');
     return !!saved;
   };
   /** A change made on the Practice Card (attendance, groups): saved at once, local-first. */
@@ -193,7 +193,7 @@ export default function TrainingHomePanel({
   const deleteSession = async (id: string): Promise<boolean> => {
     const ok = await remove(id);
     if (ok && id === cardId) setCardId(null);
-    if (!ok) showToast(t('training.session.deleteFailed', 'Could not delete the session. Try again.'), 'error');
+    if (!ok) showToast(t('training.session.deleteFailed', 'Could not delete the practice session. Try again.'), 'error');
     return ok;
   };
 
@@ -226,12 +226,12 @@ export default function TrainingHomePanel({
             <HiXMark className="h-5 w-5" aria-hidden="true" />
           </button>
           <h2 id="training-intro-title" className="pr-10 font-display text-[20px] font-bold leading-tight text-ink">
-            {t('training.intro.title', 'Training: plan a practice in a few minutes')}
+            {t('training.intro.title', 'Training: plan a practice session in a few minutes')}
           </h2>
           <p className="text-[15px] leading-relaxed text-ink-2">
             {t(
               'training.intro.body',
-              'Pick a theme and we suggest drills from {{count}} ready-made starter drills. On the pitch, open the practice: you see a timer and the next drill.',
+              'Pick a theme and we suggest drills from {{count}} ready-made starter drills. On the pitch, open the practice session: you see a timer and the next drill.',
               { count: STARTER_DRILL_COUNT },
             )}
           </p>
@@ -242,7 +242,7 @@ export default function TrainingHomePanel({
             data-testid="training-intro-theme"
           >
             <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
-            {t('training.suggest.title', 'New session from a theme')}
+            {t('training.suggest.title', 'New practice session from a theme')}
           </button>
           <button type="button" onClick={() => setDrillsOpen('starter')} className={`${secondaryButtonStyle} w-full`} data-testid="training-intro-starters">
             <HiOutlineSquares2X2 className="h-5 w-5" aria-hidden="true" />
@@ -256,11 +256,11 @@ export default function TrainingHomePanel({
       <section className={`${HOME_CARD} flex flex-col gap-3 p-4`} data-testid="home-training-panel" aria-labelledby="home-training-title">
         {/* The tab already says "Treenit": the heading is for screen readers only (X8). */}
         <h2 id="home-training-title" className="sr-only">
-          {t('training.sessions.title', 'Sessions')}
+          {t('training.sessions.title', 'Practice sessions')}
         </h2>
         <button type="button" onClick={startNew} className={`${primaryButtonStyle} w-full`} data-testid="training-new-session">
           <HiPlus className="h-5 w-5" aria-hidden="true" />
-          {t('training.sessions.new', 'New session')}
+          {t('training.sessions.new', 'New practice session')}
         </button>
         <button
           type="button"
@@ -269,12 +269,12 @@ export default function TrainingHomePanel({
           data-testid="training-new-from-theme"
         >
           <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
-          {t('training.suggest.title', 'New session from a theme')}
+          {t('training.suggest.title', 'New practice session from a theme')}
         </button>
         {ai.connected && (
           <button type="button" onClick={() => setFromPhoto(true)} className={`${secondaryButtonStyle} w-full`} data-testid="training-new-from-photo">
             <HiOutlineSparkles className="h-5 w-5" aria-hidden="true" />
-            {t('training.aiPlan.entry', 'Practice from a photo (AI)')}
+            {t('training.aiPlan.entry', 'Practice session from a photo (AI)')}
           </button>
         )}
 
@@ -323,7 +323,7 @@ export default function TrainingHomePanel({
 
         {isError ? (
           <div role="alert" className="flex flex-col items-center gap-2 py-3 text-center" data-testid="sessions-load-error">
-            <p className="text-[14px] text-ink-2">{t('training.sessions.loadFailed', 'Could not load your sessions. Try again later.')}</p>
+            <p className="text-[14px] text-ink-2">{t('training.sessions.loadFailed', 'Could not load your practice sessions. Try again later.')}</p>
             <button type="button" onClick={refetch} className={secondaryButtonStyle} data-testid="sessions-retry">
               {t('training.sessions.retry', 'Try again')}
             </button>
@@ -334,11 +334,11 @@ export default function TrainingHomePanel({
             <p className="max-w-[34ch] text-sm leading-relaxed text-ink-3">
               {sessions.length === 0
                 ? TRAINING_GROUPS_ENABLED
-                  ? t('training.sessions.emptyBody', 'Plan a session: the drills in order, from your library or new ones, and parts in groups.')
-                  : t('training.sessions.emptyBodyPlain', 'Plan a session: the drills in order, from your library or new ones.')
+                  ? t('training.sessions.emptyBody', 'Plan a practice session: the drills in order, from your library or new ones, and parts in groups.')
+                  : t('training.sessions.emptyBodyPlain', 'Plan a practice session: the drills in order, from your library or new ones.')
                 : view === 'upcoming'
-                  ? t('training.sessions.noUpcoming', 'No upcoming sessions.')
-                  : t('training.sessions.noPast', 'No past sessions.')}
+                  ? t('training.sessions.noUpcoming', 'No upcoming practice sessions.')
+                  : t('training.sessions.noPast', 'No past practice sessions.')}
             </p>
           </div>
         ) : (
@@ -362,8 +362,12 @@ export default function TrainingHomePanel({
                   </span>
                   <span className="min-w-0 flex-1">
                     {/* The theme may take two lines: it is what tells the sessions apart (H1). */}
-                    <span className="line-clamp-2 break-words text-[16px] font-semibold leading-snug text-ink">
-                      {s.theme || t('training.sessions.untitled', 'Training session')}
+                    {/* No theme: a short muted "Ei teemaa" - the word "harjoitustapahtuma" does not fit a 320 px row (owner 2026-12-10, W). */}
+                    <span
+                      className={`line-clamp-2 break-words text-[16px] leading-snug ${s.theme?.trim() ? 'font-semibold text-ink' : 'font-medium text-ink-3'}`}
+                      data-testid="session-row-title"
+                    >
+                      {s.theme?.trim() || t('training.sessions.noTheme', 'No theme')}
                     </span>
                     <span className="mt-0.5 block text-[13px] leading-snug text-ink-3" data-testid="session-row-summary">
                       {[s.location, summaryText(s)].filter(Boolean).join(' · ')}
@@ -431,7 +435,7 @@ export default function TrainingHomePanel({
               <span className="min-w-0 flex-1">
                 <span className="block break-words text-base font-semibold leading-snug text-ink">{t('training.warmupRow', 'Warm-up')}</span>
                 <span className="block break-words text-[13px] leading-tight text-ink-3">
-                  {t('training.warmupRowSub', 'Before games, and as a drill in your sessions')}
+                  {t('training.warmupRowSub', 'Before games, and as a drill in your practice sessions')}
                 </span>
               </span>
               <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />

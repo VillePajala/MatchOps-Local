@@ -29,7 +29,7 @@ import type { TrainingSchedule, TrainingSession } from './types';
  * A6), both behind the `training` flag (the caller decides):
  * - `TrainingWeekStrip` (the Pelit tab; owner 2026-12-06 #1 and 2026-12-07,
  *   plan section 13.10): ONE slim training row - a slot reminder, "ti 18:00 ·
- *   <theme>" (opens the Practice Card) or "Plan a training" (a new session with
+ *   <theme>" (opens the Practice Card) or "Plan a practice session" (a new one with
  *   the previous practice's defaults) - and a slim game row only for an
  *   upcoming game that the dashboard's next-match card does not show. The
  *   two-tile "Tällä viikolla" / "Seuraavaksi" strip is gone.
@@ -81,7 +81,7 @@ function useNextTraining(t: TFunction, allowEdit: boolean) {
           isNew={editing.isNew}
           onSave={async (s) => {
             const ok = !!(await save(s));
-            if (!ok) showToast(t('training.session.saveFailed', 'Could not save the session. Try again.'), 'error');
+            if (!ok) showToast(t('training.session.saveFailed', 'Could not save the practice session. Try again.'), 'error');
             return ok;
           }}
           onDelete={
@@ -91,7 +91,7 @@ function useNextTraining(t: TFunction, allowEdit: boolean) {
                   const ok = await remove(id);
                   if (ok && id === cardId) setCardId(null);
                   // Same feedback as the Treenit tab (release review T13).
-                  if (!ok) showToast(t('training.session.deleteFailed', 'Could not delete the session. Try again.'), 'error');
+                  if (!ok) showToast(t('training.session.deleteFailed', 'Could not delete the practice session. Try again.'), 'error');
                   return ok;
                 }
           }
@@ -137,9 +137,10 @@ const SLIM_ROW = `flex min-h-[48px] w-full min-w-0 items-center gap-3 px-4 text-
 /**
  * The Home training row's text and what a tap does (plan section 13.10 #26):
  * an unplanned slot before the next planned practice reminds the day before
- * ("Huomenna ti 17:00 harjoitus – ei vielä suunniteltu · Suunnittele") and on
- * the day ("Tänään 17:00 – suunnittele tai käytä viime kerran pohjaa"); else
- * the next practice ("ti 18:00 · <teema>"); else "Suunnittele harjoitus".
+ * ("Huomenna ti 17:00 – harjoitustapahtumaa ei ole vielä suunniteltu ·
+ * Suunnittele") and on the day ("Tänään 17:00 – suunnittele tai käytä viime
+ * kerran pohjaa"); else the next practice ("ti 18:00 · <teema>", or only the
+ * time when it has no theme); else "Suunnittele harjoitustapahtuma".
  */
 export type TrainingRowState =
   | { kind: 'reminder'; reminder: SlotReminder; hasPrevious: boolean }
@@ -161,17 +162,18 @@ export function trainingRowState(
 
 export function trainingRowText(t: TFunction, state: TrainingRowState, today: string, locale?: string): string {
   if (state.kind === 'session') {
-    return [slimWhen(t, state.session, today, locale), state.session.theme || t('training.sessions.untitled', 'Training session')].join(' · ');
+    // The slim row (owner 2026-12-10, W): the time and the theme only, never the word "harjoitustapahtuma".
+    return [slimWhen(t, state.session, today, locale), state.session.theme?.trim()].filter(Boolean).join(' · ');
   }
-  if (state.kind === 'none') return t('training.week.planTraining', 'Plan a training');
+  if (state.kind === 'none') return t('training.week.planTraining', 'Plan a practice session');
   const { reminder, hasPrevious } = state;
   if (reminder.kind === 'tomorrow') {
     const day = new Intl.DateTimeFormat(locale || undefined, { weekday: 'short' }).format(new Date(`${reminder.date}T12:00:00`));
-    return t('training.reminder.tomorrow', 'Tomorrow {{day}} {{time}} training – not planned yet · Plan', { day, time: reminder.slot.start });
+    return t('training.reminder.tomorrow', 'Tomorrow {{day}} {{time}} – no practice session planned yet · Plan', { day, time: reminder.slot.start });
   }
   return hasPrevious
     ? t('training.reminder.todayOrPrevious', "Today {{time}} – plan it or use last time's as a base", { time: reminder.slot.start })
-    : t('training.reminder.today', 'Today {{time}} training – not planned yet · Plan', { time: reminder.slot.start });
+    : t('training.reminder.today', 'Today {{time}} – no practice session planned yet · Plan', { time: reminder.slot.start });
 }
 
 /**
@@ -245,7 +247,7 @@ export function TrainingWeekStrip({
       <button
         type="button"
         onClick={tap}
-        aria-label={state.kind === 'session' ? `${t('training.week.nextTraining', 'Next training')}: ${text}` : text}
+        aria-label={state.kind === 'session' ? `${t('training.week.nextTraining', 'Next practice session')}: ${text}` : text}
         className={`${SLIM_ROW} rounded-[22px]`}
         data-testid="week-training-row"
         data-state={state.kind === 'reminder' ? `reminder-${state.reminder.kind}` : state.kind}
@@ -376,7 +378,7 @@ function ReminderChoiceSheet({
         <button type="button" onClick={onPlan} className={option} data-testid="reminder-plan">
           <HiPlus className="h-7 w-7 flex-shrink-0 text-ink" aria-hidden="true" />
           <span className="min-w-0 flex-1">
-            <span className="block text-[17px] font-bold text-ink">{t('training.week.planTraining', 'Plan a training')}</span>
+            <span className="block text-[17px] font-bold text-ink">{t('training.week.planTraining', 'Plan a practice session')}</span>
             <span className="block text-[13px] leading-snug text-ink-3">{t('training.reminder.planHint', 'Time and place from the slot')}</span>
           </span>
         </button>
@@ -401,7 +403,7 @@ export function NextTrainingCard({ t, locale }: { t: TFunction; locale?: string 
         >
           <HiOutlineClipboardDocumentList className="h-[22px] w-[22px] flex-shrink-0 text-ink-2" aria-hidden="true" />
           <span className="min-w-0 flex-1 py-2.5">
-            <span className="block text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">{t('training.week.nextTraining', 'Next training')}</span>
+            <span className="block text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">{t('training.week.nextTraining', 'Next practice session')}</span>
             <span className="block truncate text-base font-semibold leading-snug text-ink">
               {[sessionWhen(t, next, today, locale), next.theme].filter(Boolean).join(' · ')}
             </span>

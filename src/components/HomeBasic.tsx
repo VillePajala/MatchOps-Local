@@ -398,7 +398,7 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
         {onOpenTraining && (
           <BasicRow
             icon={HiOutlineClipboardDocumentList}
-            label={t('basicHome.trainingRow', 'Training · plan practices')}
+            label={t('basicHome.trainingRow', 'Training · plan practice sessions')}
             onClick={onOpenTraining}
             testId="basic-training-row"
           />

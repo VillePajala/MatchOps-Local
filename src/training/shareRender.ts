@@ -519,7 +519,7 @@ function createPainter(opts: RenderOptions) {
     return rows;
   };
 
-  /** The heading of a section ("Tavoitteet"): a thick navy rule above, italic condensed. */
+  /** The heading of a section ("Painopisteet"): a thick navy rule above, italic condensed. */
   const sectionHead = (s: string, W: number, k: number): Block => {
     const f = F.d(800, 44 * k, true);
     const ls = wrap(s, f, W);

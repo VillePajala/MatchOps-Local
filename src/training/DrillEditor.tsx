@@ -55,7 +55,7 @@ import { sanitizeNumericDraft } from '@/hooks/useNumericDraft';
 /**
  * Create or edit one own drill (full screen, over the library): name,
  * category, minutes, the diagram, the instructions (several paragraphs), the
- * goals list under a heading the coach picks (#9: Tavoitteet / Tekninen
+ * goals list under a heading the coach picks (#9: Painopisteet / Tekninen
  * sisältö / Taktinen sisältö; one per line), the age range and Helpota /
  * Vaikeuta (#31), equipment and favourite. Save
  * needs a name. Leaving with unsaved changes asks first. Back / Escape = cancel.
@@ -137,12 +137,12 @@ export const focusTagLabel = (t: ReturnType<typeof useTranslation>['t'], tag: st
   isFixedFocusTag(tag) ? t(`training.focus.${tag}`, FOCUS_FALLBACK[tag]) : tag;
 
 export const POINTS_HEADING_FALLBACK: Record<PointsHeading, string> = {
-  goals: 'Goals',
+  goals: 'Key points',
   technical: 'Technical content',
   tactical: 'Tactical content',
 };
 
-/** The heading of a harjoite's points list (#9); absent = "Goals". */
+/** The heading of a harjoite's points list (#9); absent = "Key points" (Painopisteet). */
 export const pointsHeadingLabel = (t: ReturnType<typeof useTranslation>['t'], heading: PointsHeading | undefined): string =>
   t(`training.pointsHeading.${heading ?? 'goals'}`, POINTS_HEADING_FALLBACK[heading ?? 'goals']);
 
@@ -671,14 +671,14 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
           </div>
         </div>
 
-        {/* Focus tags: the fixed list + the coach's own */}
+        {/* Themes (Teemat, the focus tags): the fixed list + the coach's own */}
         <div className={`${cardStyle} flex flex-col gap-2`}>
           <span id="drill-tags-label" className={`${labelStyle} mb-0!`}>
-            {t('training.drills.focus', 'Focus')}
+            {t('training.drills.focus', 'Themes')}
           </span>
           {/* U13: how the focus differs from the type above (some words are in both). */}
           <p id="drill-tags-hint" className="text-[13px] leading-snug text-ink-3" data-testid="drill-tags-hint">
-            {t('training.drills.focusHint', 'What the drill works on – a theme finds the drill by these.')}
+            {t('training.drills.focusHint', 'What the drill works on – these themes find the drill when you make a practice session from a theme.')}
           </p>
           <div role="group" aria-labelledby="drill-tags-label" aria-describedby="drill-tags-hint" className="flex flex-wrap gap-2" data-testid="drill-tags">
             {DRILL_FOCUS_TAGS.map((tag) => {
@@ -694,7 +694,7 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
                 key={tag}
                 type="button"
                 onClick={() => toggleTag(tag)}
-                aria-label={t('training.drills.tagRemove', 'Remove tag {{tag}}', { tag })}
+                aria-label={t('training.drills.tagRemove', 'Remove theme {{tag}}', { tag })}
                 className={`${chipSelectedStyle} min-h-11! pr-3!`}
                 data-testid="drill-own-tag"
               >
@@ -716,8 +716,8 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
                 }
               }}
               disabled={tagsFull}
-              placeholder={t('training.drills.ownTagPlaceholder', 'Own tag, e.g. 1v1')}
-              aria-label={t('training.drills.ownTagLabel', 'Own tag')}
+              placeholder={t('training.drills.ownTagPlaceholder', 'Own theme, e.g. 1v1')}
+              aria-label={t('training.drills.ownTagLabel', 'Own theme')}
               className={`${inlineFieldStyle} min-w-0 flex-1`}
               data-testid="drill-own-tag-input"
             />
@@ -785,10 +785,10 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
           </p>
         </div>
 
-        {/* The coaching points and the heading they show under (#9, D2) */}
+        {/* The key points (Painopisteet) and the heading they show under (#9, D2) */}
         <div className={`${cardStyle} flex flex-col`}>
           <label htmlFor="drill-points" className={labelStyle}>
-            {t('training.drills.coachingPoints', 'Coaching points')}
+            {t('training.drills.coachingPoints', 'Key points')}
           </label>
           <div
             role="radiogroup"

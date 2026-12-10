@@ -23,7 +23,7 @@ import { useDrills } from './useDrills';
 import type { Drill } from './types';
 
 /**
- * "Harjoitus kuvasta (AI)" (Treenit #35 step 2, owner 2026-12-10): take or
+ * "Harjoitustapahtuma kuvasta (AI)" (Treenit #35 step 2, owner 2026-12-10): take or
  * pick a photo of a written practice plan, crop it, optionally tell what it
  * is, and the coach's own AI provider returns the practice. The result opens
  * in the session editor, unsaved (TrainingHomePanel does that with
@@ -141,19 +141,19 @@ export default function PracticePhotoSheet({ drills, starterDrills, gameType = '
       ),
       cutOff: t(
         'training.aiPlan.errorCutOff',
-        'The answer was cut off before the practice was complete, and your provider charges for it. Crop to fewer parts of the plan, or pick another sketch model in Settings.',
+        'The answer was cut off before the practice session was complete, and your provider charges for it. Crop to fewer parts of the plan, or pick another sketch model in Settings.',
       ),
       rejected: t('training.ai.errorRejected', 'Your AI provider refused this request.'),
       tooLarge: t('training.ai.errorRejected', 'Your AI provider refused this request.'),
-      noOutput: t('training.aiPlan.errorInvalid', 'The answer could not be read as a practice.'),
-      invalidResponse: t('training.aiPlan.errorInvalid', 'The answer could not be read as a practice.'),
+      noOutput: t('training.aiPlan.errorInvalid', 'The answer could not be read as a practice session.'),
+      invalidResponse: t('training.aiPlan.errorInvalid', 'The answer could not be read as a practice session.'),
       photoTooLarge: t('training.ai.photo.errorTooLarge', 'The picture is too large. Crop it smaller or pick a smaller picture.'),
       photoDecode: t('training.ai.photo.errorDecode', 'The picture could not be opened. Try another one.'),
     })[failure];
 
   return (
     <TrainingModal
-      title={t('training.aiPlan.title', 'Practice from a photo (AI)')}
+      title={t('training.aiPlan.title', 'Practice session from a photo (AI)')}
       onClose={() => void requestClose()}
       closeLabel={t('common.cancel', 'Cancel')}
       closeTestId="practice-photo-close"
@@ -161,14 +161,14 @@ export default function PracticePhotoSheet({ drills, starterDrills, gameType = '
       testId="practice-photo"
       footer={
         <ModalStickyPrimary onClick={() => void send()} disabled={!canSend || sending} dataTestId="practice-photo-send">
-          {t('training.aiPlan.create', 'Create practice')}
+          {t('training.aiPlan.create', 'Create practice session')}
         </ModalStickyPrimary>
       }
     >
       <p className={`${subtextStyle} px-1`}>
         {t(
           'training.aiPlan.intro',
-          'Photograph your written practice plan (whiteboard, paper or a page) or pick a screenshot, and crop it. AI fills in the practice with your drills where they match; you check it before saving.',
+          'Photograph your written practice plan (whiteboard, paper or a page) or pick a screenshot, and crop it. AI fills in the practice session with your drills where they match; you check it before saving.',
         )}
       </p>
 
@@ -195,7 +195,7 @@ export default function PracticePhotoSheet({ drills, starterDrills, gameType = '
           disabled={sending}
           onText={(spoken) => setIdea((s) => appendDictatedIdea(s, spoken))}
           onBusyChange={setDictating}
-          doneText={t('training.aiPlan.dictateDone', 'Check the text and press Create practice.')}
+          doneText={t('training.aiPlan.dictateDone', 'Check the text and press Create practice session.')}
           fallback={<p className={`${subtextStyle} mt-1`}>{t('training.ai.ideaHint', "You can dictate with your keyboard's microphone.")}</p>}
         />
       </div>

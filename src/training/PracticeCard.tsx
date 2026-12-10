@@ -424,7 +424,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
               data-testid="timer-start"
             >
               <HiPlay className="h-6 w-6" aria-hidden="true" />
-              {t('training.card.start', 'Start the session')}
+              {t('training.card.start', 'Start')}
             </button>
           )}
         </div>
@@ -434,7 +434,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   return (
     <>
       <TrainingModal
-        title={session.theme || t('training.sessions.untitled', 'Training session')}
+        title={session.theme || t('training.sessions.untitled', 'Practice session')}
         onClose={() => void requestClose()}
         closeLabel={t('common.close', 'Close')}
         closeTestId="card-close"
@@ -452,7 +452,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
               {t('training.share.open', 'Share')}
             </button>
             {onEdit && (
-              <button type="button" onClick={onEdit} aria-label={t('training.card.edit', 'Edit session')} className={`${secondaryButtonStyle} min-w-0 flex-1`} data-testid="card-edit">
+              <button type="button" onClick={onEdit} aria-label={t('training.card.edit', 'Edit practice session')} className={`${secondaryButtonStyle} min-w-0 flex-1`} data-testid="card-edit">
                 <HiOutlinePencilSquare className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
                 {t('training.card.editShort', 'Edit')}
               </button>
@@ -522,7 +522,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
         {/* Blocks */}
         {timeline.length === 0 ? (
           <p className={`${subtextStyle} py-5 text-center`} data-testid="card-no-blocks">
-            {t('training.card.noBlocks', 'This session has no drills yet. Add them with Edit.')}
+            {t('training.card.noBlocks', 'This practice session has no drills yet. Add them with Edit.')}
           </p>
         ) : (
           <ol className="flex flex-col gap-2.5" aria-label={t('training.session.blocks', 'Drills')}>
@@ -586,7 +586,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
       )}
       <ConfirmationModal
         isOpen={stopAsk}
-        title={t('training.card.stopTitle', 'Stop the session?')}
+        title={t('training.card.stopTitle', 'Stop the practice session?')}
         message={t('training.card.stopBody', 'The timer is reset.')}
         confirmLabel={t('training.card.stopConfirm', 'Stop')}
         cancelLabel={t('training.card.stopCancel', 'Keep going')}
@@ -644,7 +644,7 @@ function Thumb({
   );
 }
 
-/** The goals list under its heading (#9: Tavoitteet / Tekninen sisältö / Taktinen sisältö). */
+/** The goals list under its heading (#9: Painopisteet / Tekninen sisältö / Taktinen sisältö). */
 function Points({ t, points, heading }: { t: T; points?: string[]; heading?: PointsHeading }) {
   if (!points || points.length === 0) return null;
   return (

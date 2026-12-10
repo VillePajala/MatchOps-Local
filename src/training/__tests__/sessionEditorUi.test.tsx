@@ -613,7 +613,7 @@ describe('TrainingHomePanel', () => {
     it('shows while there is no practice; "Got it" hides it for good (this device)', () => {
       const { unmount } = render(<TrainingHomePanel t={t} locale="fi" />);
       const card = screen.getByTestId('training-intro');
-      expect(within(card).getByRole('heading', { name: 'Training: plan a practice in a few minutes' })).toBeInTheDocument();
+      expect(within(card).getByRole('heading', { name: 'Training: plan a practice session in a few minutes' })).toBeInTheDocument();
       // The real starter count, not a hard-coded number.
       expect(card).toHaveTextContent(/drills from \d+ ready-made starter drills/);
       fireEvent.click(within(card).getByTestId('training-intro-ok'));
@@ -679,7 +679,7 @@ describe('TrainingHomePanel', () => {
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('card-edit'));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Edit session' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Edit practice session' })).toBeInTheDocument();
     // The card stays underneath, hidden from assistive tech while the editor is on top.
     expect(screen.getByTestId('practice-card')).toHaveAttribute('aria-hidden', 'true');
   });
@@ -693,6 +693,17 @@ describe('TrainingHomePanel', () => {
     render(<TrainingHomePanel t={t} locale="fi" />);
     expect(screen.getByTestId('session-row-summary')).toHaveTextContent('No drills yet');
     expect(screen.getByTestId('session-row-summary')).not.toHaveTextContent(/0 min/);
+  });
+
+  /** Owner 2026-12-10 (W): no theme - a short muted "No theme", never the long word that breaks on a 320 px row. */
+  it('a session row without a theme says "No theme"', () => {
+    const today = new Date();
+    const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    mockSessions = [session({ id: 'nt', date: iso, theme: '' })];
+    render(<TrainingHomePanel t={t} locale="fi" />);
+    expect(screen.getByTestId('session-row-title')).toHaveTextContent(/^No theme$/);
+    expect(screen.getByTestId('session-row-title')).toHaveClass('text-ink-3');
+    expect(screen.getByTestId('session-row')).not.toHaveTextContent('Practice session');
   });
 
   it('shows the attendance summary on a session row only with attendance on', () => {
@@ -839,7 +850,7 @@ describe('Training part 5 on Home', () => {
     // A past practice only (a coach who uses Treenit, nothing planned next).
     mockSessions = [session({ id: 'old', date: iso(-3) })];
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} />);
-    expect(screen.getByTestId('week-training-row')).toHaveTextContent('Plan a training');
+    expect(screen.getByTestId('week-training-row')).toHaveTextContent('Plan a practice session');
     expect(screen.getByTestId('week-training-row').querySelector('.truncate')).toHaveClass('whitespace-nowrap');
     expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
     expect(screen.queryByTestId('week-no-game')).not.toBeInTheDocument();
@@ -866,7 +877,7 @@ describe('Training part 5 on Home', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     });
-    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('Could not delete the session. Try again.', 'error'));
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('Could not delete the practice session. Try again.', 'error'));
     expect(screen.getByTestId('session-editor')).toBeInTheDocument();
   });
 
@@ -888,7 +899,7 @@ describe('Training part 5 on Home', () => {
     mockSessions = [session({ id: 'next', date: iso(0), startTime: '', theme: 'Syötöt' })];
     render(<NextTrainingCard t={t} locale="en" />);
     const row = screen.getByTestId('basic-next-training');
-    expect(row).toHaveTextContent('Next training');
+    expect(row).toHaveTextContent('Next practice session');
     expect(row).toHaveTextContent('Today · Syötöt');
     fireEvent.click(row);
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
@@ -1016,7 +1027,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} gameOnCard />);
     const row = screen.getByTestId('week-training-row');
     expect(row).toHaveTextContent('Tomorrow 18:00 · Syötöt');
-    expect(row).toHaveAccessibleName('Next training: Tomorrow 18:00 · Syötöt');
+    expect(row).toHaveAccessibleName('Next practice session: Tomorrow 18:00 · Syötöt');
     expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
     expect(screen.queryByTestId('week-no-game')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
@@ -1028,10 +1039,10 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     mockSessions = [session({ id: 'old', date: iso(-7), startTime: '17:30', location: 'Halli' })];
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} gameOnCard />);
     const row = screen.getByTestId('week-training-row');
-    expect(row).toHaveTextContent('Plan a training');
+    expect(row).toHaveTextContent('Plan a practice session');
     fireEvent.click(row);
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'New session' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'New practice session' })).toBeInTheDocument();
     expect(screen.getByTestId('session-time')).toHaveValue('17:30');
     expect(screen.queryByTestId('session-delete')).not.toBeInTheDocument();
   });
@@ -1148,7 +1159,7 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     const box = within(again).getByTestId('theme-practice-tick') as HTMLInputElement;
     expect(box).toBeDisabled();
     expect(box.checked).toBe(false);
-    expect(within(again).getByTestId('theme-practice-meta')).toHaveTextContent('already in the session');
+    expect(within(again).getByTestId('theme-practice-meta')).toHaveTextContent('already in the practice session');
     // The footer counts the practice's own minutes too; the pre-tick fits what is left.
     const footer = within(sheet).getByTestId('theme-practice-total').textContent ?? '';
     const [, totalText] = /· (\d+) \/ 80 min$/.exec(footer) ?? [];
@@ -1271,7 +1282,7 @@ describe('SessionEditor: Ryhmissä hidden', () => {
     expect(within(sheet).queryByTestId('settings-player')).not.toBeInTheDocument();
     // One setting, saved on the tap: no Save button (X6), and the hint does not mention groups (H3).
     expect(within(sheet).queryByTestId('settings-save')).not.toBeInTheDocument();
-    expect(sheet).toHaveTextContent('Mark who is here on the Practice Card.');
+    expect(sheet).toHaveTextContent('Mark who is here in the open practice session.');
     expect(sheet).not.toHaveTextContent(/groups/i);
     await act(async () => {
       fireEvent.click(within(sheet).getByTestId('settings-attendance'));
@@ -1358,7 +1369,7 @@ describe('Harjoitus kuvasta (AI): a practice from a photo of a written plan', ()
     view.unmount();
     connect();
     render(<TrainingHomePanel t={t} />);
-    expect(screen.getByTestId('training-new-from-photo')).toHaveTextContent('Practice from a photo (AI)');
+    expect(screen.getByTestId('training-new-from-photo')).toHaveTextContent('Practice session from a photo (AI)');
   });
 
   /** @critical the practice opens in the session editor prefilled and UNSAVED: matches as references, new drills practice-only. */
@@ -1385,7 +1396,7 @@ describe('Harjoitus kuvasta (AI): a practice from a photo of a written plan', ()
 
     expect(screen.queryByTestId('practice-photo')).not.toBeInTheDocument();
     expect(screen.getByTestId('session-ai-draft-note')).toHaveTextContent('Made by AI from your photo.');
-    expect(screen.getByTestId('session-ai-counts')).toHaveTextContent('Drills you have: 2 · new for this practice: 1 · 1 unclear parts were left out');
+    expect(screen.getByTestId('session-ai-counts')).toHaveTextContent('Drills you have: 2 · new for this practice session: 1 · 1 unclear parts were left out');
     expect(screen.getByTestId('session-ai-note')).toHaveTextContent('maalivahtien osuus');
     expect(screen.getByLabelText('Date')).toHaveValue('2026-12-14');
     expect(screen.getAllByTestId('session-block')).toHaveLength(3);
@@ -1411,7 +1422,7 @@ describe('Harjoitus kuvasta (AI): a practice from a photo of a written plan', ()
       fireEvent.click(screen.getByTestId('practice-photo-send'));
     });
     await waitFor(() => expect(screen.getByTestId('practice-photo-error')).toHaveAttribute('data-failure', 'cutOff'));
-    expect(screen.getByTestId('practice-photo-error')).toHaveTextContent('cut off before the practice was complete');
+    expect(screen.getByTestId('practice-photo-error')).toHaveTextContent('cut off before the practice session was complete');
     expect(screen.getByTestId('practice-photo-picker-preview')).toBeInTheDocument();
 
     const { PhotoError } = jest.requireActual('../photoImage');

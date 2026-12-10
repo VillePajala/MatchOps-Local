@@ -48,7 +48,8 @@ import { makeShareFiles } from '../sharePractice';
 const model = { title: 'Syötöt', subtitle: 'ti 8.12.' } as unknown as ShareModel;
 const opts = {
   date: '2026-12-08',
-  filePrefix: 'Harjoitus',
+  time: '17:30',
+  theme: 'Syötöt',
   pageLabel: (n: number, total: number) => `${n}/${total}`,
   phasesLabel: (n: number) => `${n} phases`,
 };
@@ -81,7 +82,7 @@ describe('makeShareFiles: one page in memory at a time', () => {
   it('PDF: each page is encoded and released before the next is drawn', async () => {
     const result = await makeShareFiles(model, 'pdf', opts);
     expect(result.pages).toBe(3);
-    expect(result.files[0].name).toBe('harjoitus-2026-12-08.pdf');
+    expect(result.files[0].name).toBe('2026-12-08-1730-syotot.pdf');
     expect(mockReleasedBeforeNext).toEqual([true, true]);
     expect(mockPages.every((p) => p.width === 0 && p.height === 0)).toBe(true);
   });

@@ -514,7 +514,7 @@ export function buildShareModel({ session, t, locale, ageGroup, teamName, player
   const dayMonth = new Intl.DateTimeFormat(locale || undefined, { day: 'numeric', month: 'numeric' }).format(new Date(`${session.date}T12:00:00`));
 
   return {
-    title: session.theme?.trim() || t('training.sessions.untitled', 'Training session'),
+    title: session.theme?.trim() || t('training.sessions.untitled', 'Practice session'),
     subtitle,
     when: {
       weekday: weekday.charAt(0).toLocaleUpperCase(locale) + weekday.slice(1),
