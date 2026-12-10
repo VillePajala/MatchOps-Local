@@ -5236,13 +5236,52 @@
       "draftNote": "Tekoäly teki tämän luonnoksestasi. Tarkista kaikki: mitään ei tallenneta ennen kuin painat Tallenna harjoite.",
       "dropped_one": "{{count}} virheellinen kohta vastauksesta jätettiin pois.",
       "dropped_other": "{{count}} virheellistä kohtaa vastauksesta jätettiin pois.",
-      "showSketch": "Näytä oma luonnos"
+      "showSketch": "Näytä oma luonnos",
+      "mode": "Piirrä tai kuva",
+      "modeDraw": "Piirrä",
+      "modePhoto": "Kuva",
+      "photoIntro": "Ota kuva taulusta, paperista tai sivusta tai valitse kuvakaappaus. Rajaa se harjoitteeseen; tekoäly tekee siitä harjoitteen, jota voit muokata ennen tallennusta.",
+      "privacyPhoto": "Vain rajattu kuva, tekstisi ja (jos sanelet) äänesi lähtevät omalle tekoälypalvelullesi omalla avaimellasi. Mitään ei tallenneta.",
+      "draftNotePhoto": "Tekoäly teki tämän kuvastasi. Tarkista kaikki: mitään ei tallenneta ennen kuin painat Tallenna harjoite.",
+      "note": "Tekoäly: {{note}}",
+      "photo": {
+        "take": "Ota kuva",
+        "pick": "Valitse kuvista",
+        "loading": "Avataan kuvaa…",
+        "privacy": "Rajaa pois nimet ja kasvot – vain rajattu alue lähetetään.",
+        "cropLabel": "Rajausalue: vedä kulmista",
+        "cropHint": "Vedä kulmista ja rajaa vain harjoite.",
+        "rotate": "Käännä 90°",
+        "fullCrop": "Koko kuva",
+        "change": "Toinen kuva",
+        "errorUnsupported": "Tiedosto ei ole kuva. Valitse valokuva tai kuvakaappaus.",
+        "errorHeic": "Tämä selain ei avaa HEIC-kuvia. Ota kuvasta kuvakaappaus tai vaihda kameran muodoksi \"Yhteensopivin\" (JPEG).",
+        "errorTooLarge": "Kuva on liian suuri. Rajaa pienemmäksi tai valitse pienempi kuva.",
+        "errorDecode": "Kuvaa ei voitu avata. Kokeile toista kuvaa."
+      }
     },
     "intro": {
       "title": "Treenit: suunnittele harjoitus muutamassa minuutissa",
       "body": "Valitse teema, niin ehdotamme sopivat harjoitteet {{count}} valmiista perusharjoitteesta. Kentällä avaat harjoituksen: näet ajastimen ja seuraavan harjoitteen.",
       "ok": "Selvä",
       "dismissLabel": "Piilota esittely"
+    },
+    "aiPlan": {
+      "entry": "Harjoitus kuvasta (AI)",
+      "title": "Harjoitus kuvasta (AI)",
+      "intro": "Ota kuva kirjoitetusta harjoitussuunnitelmasta (taulu, paperi tai sivu) tai valitse kuvakaappaus ja rajaa se. Tekoäly täyttää harjoituksen ja käyttää harjoitteitasi, kun ne sopivat; tarkistat sen ennen tallennusta.",
+      "idea": "Lisättävää (valinnainen)",
+      "ideaPlaceholder": "Esim. P11, 75 minuuttia; kolmas osa on 4v4-peli",
+      "dictateDone": "Tarkista teksti ja paina Luo harjoitus.",
+      "privacy": "Vain rajattu kuva, tekstisi ja harjoitteidesi nimet lähtevät omalle tekoälypalvelullesi omalla avaimellasi. Ei pelaajia. Mitään ei tallenneta.",
+      "create": "Luo harjoitus",
+      "sending": "Tekoäly lukee suunnitelmaa… {{seconds}} s (voi kestää {{max}} s)",
+      "errorCutOff": "Vastaus katkesi ennen kuin harjoitus oli valmis, ja palvelu veloittaa siitä. Rajaa kuvaan vähemmän osia tai valitse asetuksista toinen luonnosmalli.",
+      "errorInvalid": "Vastausta ei voitu lukea harjoitukseksi.",
+      "draftNote": "Tekoäly teki tämän kuvastasi. Tarkista kaikki: mitään ei tallenneta ennen kuin painat Tallenna harjoitus.",
+      "counts": "Omia harjoitteita: {{matched}} · uusia tähän harjoitukseen: {{created}}",
+      "leftOut_one": "{{count}} epäselvä kohta jätettiin pois",
+      "leftOut_other": "{{count}} epäselvää kohtaa jätettiin pois"
     }
   },
   "clubAdmin": {

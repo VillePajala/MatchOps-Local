@@ -39,6 +39,8 @@ import { PenPanel } from './DrillDiagramEditor';
 import { useElementSize } from './DiagramFullscreen';
 import TrainingModal from './TrainingModal';
 import { renderSketchImage } from './sketchImage';
+import PhotoCropPicker, { type PhotoValue } from './PhotoCropPicker';
+import { PhotoError, croppedOutputSize, exportCroppedPhoto, type PhotoFailure } from './photoImage';
 import {
   SKETCH_AREAS,
   SKETCH_CUT_OFF,
@@ -71,9 +73,18 @@ import { TRAINING_LIMITS, type DrillDiagram, type DrillDiagramArea, type DrillDi
  * Before sending: the model that will be used and a cost estimate. While
  * sending: a progress line with the seconds so far, and Cancel. After a
  * failure: a short, sanitized reason and one "Try again".
+ *
+ * "Piirrä | Kuva" (owner 2026-12-10): instead of the pen, a photo of a
+ * whiteboard / paper / printed page / screenshot, cropped and turned on the
+ * device (PhotoCropPicker). Only the cropped area goes, re-encoded as a JPEG
+ * (no EXIF); the photo lives in this sheet's memory and is gone when it closes.
  */
 
+export type SketchMode = 'draw' | 'photo';
+
 export interface SketchState {
+  /** Pen or photo; default the pen. */
+  mode?: SketchMode;
   area: DrillDiagramArea;
   strokes: DrillDiagramDrawing[];
   idea: string;
@@ -107,7 +118,7 @@ function renderSketchImageSafe(area: DrillDiagramArea, strokes: DrillDiagramDraw
 }
 
 /** 'timeout': the time limit ran out; 'cutOff': the answer hit its token budget mid-drill. */
-type SketchFailure = DraftingFailure | 'timeout' | 'cutOff';
+type SketchFailure = DraftingFailure | 'timeout' | 'cutOff' | 'photoTooLarge' | 'photoDecode';
 type Phase = { kind: 'edit' } | { kind: 'sending'; started: number } | { kind: 'error'; failure: SketchFailure };
 
 export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_SKETCH, onChange, onResult, onClose }: DrillSketchSheetProps) {
@@ -117,6 +128,9 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
   const [pen, setPen] = useState<{ color: PenColor; w: PenWidth }>({ color: 'white', w: 2 });
   const [phase, setPhase] = useState<Phase>({ kind: 'edit' });
   const [preview, setPreview] = useState<BoardPreview | null>(null);
+  // The photo: memory only, never handed to the library (it closes with the sheet).
+  const [photo, setPhoto] = useState<PhotoValue | null>(null);
+  const mode: SketchMode = sketch.mode ?? 'draw';
   const abortRef = useRef<AbortController | null>(null);
   const language = i18n?.language ?? 'fi';
 
@@ -152,9 +166,13 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
   // The model named on screen is the one sent (resolved from the account's list).
   const resolved = useResolvedAiModel('sketch');
   const { model } = resolved;
+  const photoSize = useMemo(() => (photo ? croppedOutputSize(photo.photo, photo.crop) : undefined), [photo]);
   const input: SketchInput = useMemo(
-    () => ({ ...sketch, language, gameType }),
-    [sketch, language, gameType],
+    () =>
+      mode === 'photo'
+        ? { ...sketch, strokes: [], source: 'photo' as const, photoSize, language, gameType }
+        : { ...sketch, source: 'sketch' as const, language, gameType },
+    [sketch, mode, photoSize, language, gameType],
   );
   const estimate = useMemo(() => estimateSketchUsd(input, model), [input, model]);
 
@@ -168,7 +186,8 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
   }, [sendingSince]);
   // While the idea is being spoken or written out, Create waits: the text is not there yet.
   const [dictating, setDictating] = useState(false);
-  const canSend = ai.connected && resolved.settled && !dictating && (sketch.strokes.length > 0 || sketch.idea.trim().length > 0);
+  const hasContent = mode === 'photo' ? !!photo : sketch.strokes.length > 0 || sketch.idea.trim().length > 0;
+  const canSend = ai.connected && resolved.settled && !dictating && hasContent;
 
   const send = useCallback(async () => {
     if (!canSend || phase.kind === 'sending') return;
@@ -178,8 +197,22 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      // A plain-background picture for the model (sketchImage.ts); the board on screen is unchanged.
-      const imageDataUrl = renderSketchImageSafe(sketch.area, sketch.strokes);
+      // Photo: only the cropped area, re-encoded on the device. Pen: a
+      // plain-background picture (sketchImage.ts); the board on screen is unchanged.
+      let imageDataUrl: string | null;
+      if (mode === 'photo') {
+        if (!photo) return;
+        try {
+          imageDataUrl = exportCroppedPhoto(photo.photo, photo.crop).dataUrl;
+        } catch (error) {
+          const kind: PhotoFailure = error instanceof PhotoError ? error.kind : 'decode';
+          logger.warn('[drillSketch] photo could not be prepared', { kind });
+          setPhase({ kind: 'error', failure: kind === 'tooLarge' ? 'photoTooLarge' : 'photoDecode' });
+          return;
+        }
+      } else {
+        imageDataUrl = renderSketchImageSafe(sketch.area, sketch.strokes);
+      }
       if (controller.signal.aborted) return;
       const result = await draftDrillFromSketch({ input, imageDataUrl, model, signal: controller.signal });
       if (controller.signal.aborted) return;
@@ -203,7 +236,7 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
     }
-  }, [canSend, phase.kind, sketch, input, model, onResult]);
+  }, [canSend, phase.kind, sketch, input, model, onResult, mode, photo]);
 
   // ---- the pen ----
   const [wrapRef, wrap] = useElementSize<HTMLDivElement>();
@@ -276,6 +309,8 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
       tooLarge: t('training.ai.errorRejected', 'Your AI provider refused this request.'),
       noOutput: t('training.ai.errorInvalid', 'The answer could not be read as a drill.'),
       invalidResponse: t('training.ai.errorInvalid', 'The answer could not be read as a drill.'),
+      photoTooLarge: t('training.ai.photo.errorTooLarge', 'The picture is too large. Crop it smaller or pick a smaller picture.'),
+      photoDecode: t('training.ai.photo.errorDecode', 'The picture could not be opened. Try another one.'),
     })[failure];
 
   const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-11!`;
@@ -295,62 +330,100 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
         </ModalStickyPrimary>
       }
     >
+      {/* Pen or photo */}
+      <div role="group" aria-label={t('training.ai.mode', 'Draw or photo')} className="grid grid-cols-2 gap-1.5" data-testid="sketch-mode">
+        {(
+          [
+            ['draw', t('training.ai.modeDraw', 'Draw')],
+            ['photo', t('training.ai.modePhoto', 'Photo')],
+          ] as const
+        ).map(([m, label]) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={mode === m}
+            disabled={sending}
+            onClick={() => {
+              update({ mode: m });
+              if (phase.kind === 'error') setPhase({ kind: 'edit' });
+            }}
+            className={chip(mode === m)}
+            data-testid={`sketch-mode-${m}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       <p className={`${subtextStyle} px-1`}>
-        {t('training.ai.sketchIntro', 'Draw the idea on the pitch and tell it in words. AI turns it into a drill you can edit before saving.')}
+        {mode === 'photo'
+          ? t(
+              'training.ai.photoIntro',
+              'Photograph a whiteboard, a paper sketch or a page, or pick a screenshot. Crop it to the drill; AI turns it into a drill you can edit before saving.',
+            )
+          : t('training.ai.sketchIntro', 'Draw the idea on the pitch and tell it in words. AI turns it into a drill you can edit before saving.')}
       </p>
 
+      {mode === 'photo' && (
+        <section className="s1-list flex flex-col gap-3 p-3 sm:p-4" aria-label={t('training.ai.modePhoto', 'Photo')}>
+          <PhotoCropPicker value={photo} onChange={setPhoto} disabled={sending} testId="sketch-photo" />
+        </section>
+      )}
+
       {/* The board: pen only */}
-      <section className="s1-list flex flex-col gap-3 p-3 sm:p-4" aria-label={t('training.ai.sketchBoard', 'Sketch')}>
-        <div role="group" aria-label={t('training.diagram.area', 'Area')} className="flex flex-wrap gap-1.5">
-          {SKETCH_AREAS.map((a) => (
-            <button key={a} type="button" aria-pressed={sketch.area === a} onClick={() => update({ area: a })} className={chip(sketch.area === a)} data-testid={`sketch-area-${a}`}>
-              {areaName(a)}
-            </button>
-          ))}
-        </div>
-        <div ref={wrapRef} className="w-full">
-          <div
-            ref={boardRef}
-            className="relative mx-auto"
-            style={{ width, height, touchAction: 'none' }}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={() => {
-              stroke.current = null;
-              setPreview(null);
-            }}
-            data-testid="sketch-surface"
-          >
-            <DrillDiagramBoard diagram={board} width={width} gameType={gameType} preview={preview} ariaLabel={t('training.ai.sketchBoard', 'Sketch')} />
+      {mode === 'draw' && (
+        <section className="s1-list flex flex-col gap-3 p-3 sm:p-4" aria-label={t('training.ai.sketchBoard', 'Sketch')}>
+          <div role="group" aria-label={t('training.diagram.area', 'Area')} className="flex flex-wrap gap-1.5">
+            {SKETCH_AREAS.map((a) => (
+              <button key={a} type="button" aria-pressed={sketch.area === a} onClick={() => update({ area: a })} className={chip(sketch.area === a)} data-testid={`sketch-area-${a}`}>
+                {areaName(a)}
+              </button>
+            ))}
           </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <PenPanel t={t} value={pen} onPick={(patch) => setPen((p) => ({ ...p, ...patch }))} testId="sketch-pen" bare />
-          <div className="ml-auto flex gap-1.5">
-            <button
-              type="button"
-              onClick={() => update({ strokes: sketch.strokes.slice(0, -1) })}
-              disabled={sketch.strokes.length === 0 || sending}
-              aria-label={t('training.diagram.undo', 'Undo')}
-              className={`${secondaryButtonStyle} min-h-11! px-3!`}
-              data-testid="sketch-undo"
+          <div ref={wrapRef} className="w-full">
+            <div
+              ref={boardRef}
+              className="relative mx-auto"
+              style={{ width, height, touchAction: 'none' }}
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              onPointerCancel={() => {
+                stroke.current = null;
+                setPreview(null);
+              }}
+              data-testid="sketch-surface"
             >
-              <HiArrowUturnLeft className="h-5 w-5" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => update({ strokes: [] })}
-              disabled={sketch.strokes.length === 0 || sending}
-              aria-label={t('training.diagram.clear', 'Clear')}
-              className={`${secondaryButtonStyle} min-h-11! px-3!`}
-              data-testid="sketch-clear"
-            >
-              <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
-            </button>
+              <DrillDiagramBoard diagram={board} width={width} gameType={gameType} preview={preview} ariaLabel={t('training.ai.sketchBoard', 'Sketch')} />
+            </div>
           </div>
-        </div>
-      </section>
+          <div className="flex flex-wrap items-center gap-2">
+            <PenPanel t={t} value={pen} onPick={(patch) => setPen((p) => ({ ...p, ...patch }))} testId="sketch-pen" bare />
+            <div className="ml-auto flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => update({ strokes: sketch.strokes.slice(0, -1) })}
+                disabled={sketch.strokes.length === 0 || sending}
+                aria-label={t('training.diagram.undo', 'Undo')}
+                className={`${secondaryButtonStyle} min-h-11! px-3!`}
+                data-testid="sketch-undo"
+              >
+                <HiArrowUturnLeft className="h-5 w-5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => update({ strokes: [] })}
+                disabled={sketch.strokes.length === 0 || sending}
+                aria-label={t('training.diagram.clear', 'Clear')}
+                className={`${secondaryButtonStyle} min-h-11! px-3!`}
+                data-testid="sketch-clear"
+              >
+                <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* The idea, and the optional hints */}
       <div className={`${cardStyle} flex flex-col gap-4`}>
@@ -417,11 +490,16 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
             ? t('training.ai.cost', 'about ${{usd}} on your account', { usd: estimate.toFixed(2) })
             : t('training.ai.costUnknown', '≈ ${{usd}} on your account (no list price for this model, so a high guess)', { usd: estimate.toFixed(2) })}
         </p>
-        <p className={subtextStyle}>
-          {t(
-            'training.ai.privacy',
-            'Only the drawing, your text and (when you dictate) your voice go to your own AI provider, on your key. No players, no names.',
-          )}
+        <p className={subtextStyle} data-testid="sketch-privacy">
+          {mode === 'photo'
+            ? t(
+                'training.ai.privacyPhoto',
+                'Only the cropped picture, your text and (when you dictate) your voice go to your own AI provider, on your key. Nothing is stored.',
+              )
+            : t(
+                'training.ai.privacy',
+                'Only the drawing, your text and (when you dictate) your voice go to your own AI provider, on your key. No players, no names.',
+              )}
         </p>
       </div>
 
@@ -484,9 +562,11 @@ interface IdeaDictationProps {
   onText: (spoken: string) => void;
   onBusyChange: (busy: boolean) => void;
   fallback: React.ReactNode;
+  /** After a take is in: what to press next (default: Create drill). */
+  doneText?: string;
 }
 
-function IdeaDictation({ language, disabled, onText, onBusyChange, fallback }: IdeaDictationProps) {
+export function IdeaDictation({ language, disabled, onText, onBusyChange, fallback, doneText }: IdeaDictationProps) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<DictationStatus>({ kind: 'idle' });
   const abortRef = useRef<AbortController | null>(null);
@@ -672,7 +752,7 @@ function IdeaDictation({ language, disabled, onText, onBusyChange, fallback }: I
       )}
       {status.kind === 'done' && (
         <p className={subtextStyle} role="status" data-testid="sketch-dictate-done">
-          {t('training.ai.dictateDone', 'Check the text and press Create drill.')}
+          {doneText ?? t('training.ai.dictateDone', 'Check the text and press Create drill.')}
         </p>
       )}
       {status.kind === 'error' && (

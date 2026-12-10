@@ -845,7 +845,13 @@ describe('Translation File Validation', () => {
       // itemSizeLess, itemSizeMore, itemSizeReset, itemSizeValue). 4844.
       // Dictation echo guard: +training.ai.dictateTooShort / dictateSilent. 4846.
       // Share per drill: +3 training.share.overview / phase / fromStartRange. 4849.
-      expect(enKeys.length).toBe(4849);
+      // Treenit #35 Luonnostele (AI) "Kuva": +20 training.ai.* (mode, modeDraw, modePhoto, photoIntro,
+      // privacyPhoto, draftNotePhoto, note, photo.* x13). 4829.
+      // Treenit #35 "Harjoitus kuvasta (AI)": +15 training.aiPlan.* (entry, title, intro, idea,
+      // ideaPlaceholder, dictateDone, privacy, create, sending, errorCutOff, errorInvalid, draftNote,
+      // counts, leftOut_one / _other). 4844.
+      // preview/treenit-all: both above together. 4884.
+      expect(enKeys.length).toBe(4884);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1116,7 +1122,10 @@ describe('Translation File Validation', () => {
       // Treenit release (see EN above). 4833. Treenit item size (+11, see EN above). 4844.
       // Dictation echo guard (+2, see EN above). 4846.
       // Share per drill: +3 training.share.overview / phase / fromStartRange. 4849.
-      expect(fiKeys.length).toBe(4849);
+      // Treenit #35 "Kuva" (+20, see EN above). 4829.
+      // Treenit #35 "Harjoitus kuvasta" (+15, see EN above). 4844.
+      // preview/treenit-all: both above together. 4884.
+      expect(fiKeys.length).toBe(4884);
     });
   });
 });

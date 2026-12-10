@@ -4,6 +4,18 @@
     {
       "date": "2026-12-10",
       "internal": true,
+      "en": ["Training planning, in testing only: a whole practice from a photo of your written plan; your own AI fills it in with your drills to check."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: koko harjoitus kuvasta kirjoitetusta suunnitelmasta; oma tekoälysi täyttää sen harjoitteillasi tarkistettavaksi."]
+    },
+    {
+      "date": "2026-12-10",
+      "internal": true,
+      "en": ["Training planning, in testing only: make a drill from a photo of a whiteboard, paper or page; crop it and your own AI drafts the drill."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: tee harjoite kuvasta (taulu, paperi tai sivu); rajaa kuva, ja oma tekoälysi luonnostelee harjoitteen."]
+    },
+    {
+      "date": "2026-12-10",
+      "internal": true,
       "en": ["Dictation, in testing only: a quiet or unclear take is no longer turned into stray words; the app version no longer overlaps in Settings."],
       "fi": ["Sanelu, vain testikäytössä: hiljaisesta tai epäselvästä tallenteesta ei enää tule ylimääräistä tekstiä; versiorivi ei mene päällekkäin asetuksissa."]
     },
