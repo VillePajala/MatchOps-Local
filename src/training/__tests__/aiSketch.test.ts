@@ -483,10 +483,16 @@ describe('dictating the idea (helpers)', () => {
     expect(sketchDictationLanguage('fi')).toBe('fi');
     expect(sketchDictationLanguage('en-GB')).toBe('en');
     expect(sketchDictationLanguage('sv')).toBe('fi');
-    for (const term of ['rondo', 'kartio', 'jalkapohja', 'laituri', 'keskitys', 'seinäsyöttö', 'pujottelu', 'pienpeli', 'tötsä', 'maalivahti', 'harhautus', 'puolustaja', 'hyökkääjä']) {
+    // Stems: the hint is Finnish prose, so the words are inflected.
+    for (const term of ['rondo', 'kartio', 'jalkapohja', 'laitur', 'keskity', 'seinäsyöt', 'pujottelu', 'pienpeli', 'töts', 'maalivah', 'harhautu', 'puolusta', 'hyökkää']) {
       expect(sketchDictationPrompt('fi')).toContain(term);
     }
     expect(sketchDictationPrompt('en')).toContain('one-two');
+    // A short sentence of context in the audio's language, not a "Label: a, b, c" list.
+    expect(sketchDictationPrompt('fi')).toMatch(/^Valmentaja kuvailee jalkapalloharjoitetta\. /);
+    expect(sketchDictationPrompt('en')).toMatch(/^A coach describes a football drill\. /);
+    expect(sketchDictationPrompt('fi')).not.toContain(':');
+    for (const lang of ['fi', 'en']) expect(sketchDictationPrompt(lang).length).toBeLessThan(300);
     expect(sketchDictationPrompt('fi')).not.toContain('Pelaajat');
   });
 });
