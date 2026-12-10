@@ -354,6 +354,8 @@ describe('the plan photo after a from-photo import', () => {
     connect();
     fetchMock.mockResolvedValueOnce(planReply()).mockResolvedValueOnce(reply('Pienpeli 4v4'));
     render(<TrainingHomePanel t={t} locale="fi" />);
+    // Phase 1 S: the photo is a row of the "+ Uusi harjoitustapahtuma" sheet.
+    fireEvent.click(screen.getByTestId('training-new-session'));
     fireEvent.click(screen.getByTestId('training-new-from-photo'));
     expect(await screen.findByTestId('practice-photo')).toBeInTheDocument();
     await act(async () => {
@@ -397,6 +399,8 @@ describe('the plan photo after a from-photo import', () => {
       json: async () => ({ choices: [{ message: { content: JSON.stringify({ ...planAnswer, blocks: planAnswer.blocks.slice(0, 2) }) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } }),
     });
     render(<TrainingHomePanel t={t} locale="fi" />);
+    // Phase 1 S: the photo is a row of the "+ Uusi harjoitustapahtuma" sheet.
+    fireEvent.click(screen.getByTestId('training-new-session'));
     fireEvent.click(screen.getByTestId('training-new-from-photo'));
     expect(await screen.findByTestId('practice-photo')).toBeInTheDocument();
     await act(async () => {

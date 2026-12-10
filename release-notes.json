@@ -4,6 +4,12 @@
     {
       "date": "2026-12-10",
       "internal": true,
+      "en": ["Training: Sessions and Drills at the top; one New practice session and one New drill button, each with its ways to start."],
+      "fi": ["Treenit: ylhäällä Tapahtumat ja Harjoitteet; yksi Uusi harjoitustapahtuma- ja yksi Uusi harjoite -painike, kummassakin aloitustavat."]
+    },
+    {
+      "date": "2026-12-10",
+      "internal": true,
       "en": ["Training, in testing only: rows without a drill offer Create drill (AI), or Create all with the cost shown first; save a drill to the library."],
       "fi": ["Treenit, vain testikäytössä: rivi ilman harjoitetta tarjoaa Luo harjoite (AI) tai Luo kaikki, hinta näkyy ensin; harjoitteen voi tallentaa kirjastoon."]
     },

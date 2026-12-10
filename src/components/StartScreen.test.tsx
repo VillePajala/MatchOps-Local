@@ -902,6 +902,20 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     expect(screen.queryByTestId('home-tab-training-badge')).not.toBeInTheDocument();
   });
 
+  /** Phase 1 S: a swipe to Treenit counts as opening it (it used to leave "New" on). */
+  it('a swipe to Treenit retires "New" too', () => {
+    localStorage.removeItem('matchops.training.tabSeen');
+    render(<StartScreen {...shellProps()} />);
+    expect(screen.getByTestId('home-tab-training-badge')).toBeInTheDocument();
+    const content = screen.getByTestId('home-tab-content');
+    fireEvent.touchStart(content, { touches: [{ clientX: 300, clientY: 300 }] });
+    fireEvent.touchMove(content, { touches: [{ clientX: 225, clientY: 300 }] });
+    fireEvent.touchEnd(content, { changedTouches: [{ clientX: 150, clientY: 300 }] });
+    expect(screen.getByTestId('home-tab-training')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('home-tab-training-badge')).not.toBeInTheDocument();
+    expect(localStorage.getItem('matchops.training.tabSeen')).toBe('1');
+  });
+
   /** Owner 2026-12-09 (release review U5): the Pelit row only for a coach who uses Treenit. */
   it('no training row on Games for a coach with no practice and no slot', () => {
     mockTrainingSessions = [];
@@ -947,7 +961,10 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
       const panel = screen.getByTestId('home-training-panel');
       expect(within(panel).getByRole('heading', { name: 'Practice sessions' })).toBeInTheDocument();
       expect(within(panel).getByTestId('training-new-session')).toBeInTheDocument();
-      expect(screen.getByTestId('training-drills-row')).toBeInTheDocument();
+      // Phase 1 S: Tapahtumat | Harjoitteet at the top of Treenit (the drill library is the second part, not a row).
+      expect(screen.getByTestId('training-segment-sessions')).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByTestId('training-segment-drills')).toBeInTheDocument();
+      expect(screen.queryByTestId('training-drills-row')).not.toBeInTheDocument();
       // Only the training panel: the Games front page is not shown under it.
       expect(screen.queryByRole('button', { name: 'New Game' })).not.toBeInTheDocument();
     }
@@ -1716,6 +1733,8 @@ describe('Home guide + empty-state guidance', () => {
     it('basic: the Treenit row opens the training planner; close returns to Home', () => {
       localStorage.removeItem('matchops.training.tabSeen');
       render(<StartScreen {...shellProps()} appLayout="basic" homeSummary={summary} />);
+      // No tab bar here: "New" sits on the Treenit row until Treenit is first opened.
+      expect(screen.getByTestId('basic-training-row-badge')).toHaveTextContent('New');
       fireEvent.click(screen.getByTestId('basic-training-row'));
       const modal = screen.getByTestId('training-panel-modal');
       expect(within(modal).getByTestId('home-training-panel')).toBeInTheDocument();
@@ -1725,6 +1744,7 @@ describe('Home guide + empty-state guidance', () => {
       fireEvent.click(screen.getByTestId('training-panel-modal-close'));
       expect(screen.queryByTestId('training-panel-modal')).not.toBeInTheDocument();
       expect(screen.getByTestId('basic-training-row')).toBeInTheDocument();
+      expect(screen.queryByTestId('basic-training-row-badge')).not.toBeInTheDocument();
     });
 
     /**

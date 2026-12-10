@@ -125,6 +125,8 @@ beforeEach(() => {
   mockSettings.schedule = { slots: [], daysOff: [] };
   // These tests drive the session list; the calendar has its own (trainingCalendarUi.test.tsx).
   window.localStorage.setItem('matchops.training.panelMode', 'list');
+  // Treenit opens on Tapahtumat unless a test switches (the choice is kept on this device).
+  window.localStorage.removeItem('matchops.training.segment');
 });
 
 describe('SessionEditor: the harjoitteet', () => {
@@ -623,11 +625,34 @@ describe('TrainingHomePanel', () => {
       expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
     });
 
-    it('"Browse the starter drills" opens the library on the starter drills', async () => {
+    it('tells where things are: Sessions and Drills', () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      expect(screen.getByTestId('training-intro-where')).toHaveTextContent(
+        'Sessions has your calendar and practice sessions; Drills has your own drills and the starter drills.',
+      );
+    });
+
+    it('"Browse the starter drills" switches to Drills, on the starter drills', async () => {
       render(<TrainingHomePanel t={t} locale="fi" />);
       fireEvent.click(screen.getByTestId('training-intro-starters'));
       expect(await screen.findByTestId('drill-library')).toBeInTheDocument();
+      expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
       expect(screen.getByTestId('drill-section-starter')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByTestId('starter-drills')).toBeInTheDocument();
+      // The card belongs to Tapahtumat; it is still there (not dismissed) when the coach comes back.
+      expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('training-segment-sessions'));
+      expect(screen.getByTestId('training-intro')).toBeInTheDocument();
+    });
+
+    it('the X hides it for good, like "Got it"', () => {
+      const { unmount } = render(<TrainingHomePanel t={t} locale="fi" />);
+      fireEvent.click(screen.getByTestId('training-intro-close'));
+      expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
+      expect(window.localStorage.getItem('matchops.training.introDismissed')).toBe('1');
+      unmount();
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
     });
 
     it('its primary is "New session from a theme" (the theme sheet)', async () => {
@@ -644,18 +669,135 @@ describe('TrainingHomePanel', () => {
   });
 
   /** Release review U1: the basic layout's Treenit modal. Escape closes it only when nothing is on top. */
-  it('the basic layout modal: Escape closes it, but not while a surface it opened is on top', async () => {
+  it('the basic layout modal: both parts are there; Escape closes it, but not while a surface it opened is on top', async () => {
     window.localStorage.setItem('matchops.training.introDismissed', '1');
     const onClose = jest.fn();
     render(<TrainingPanelModal t={t} locale="fi" onClose={onClose} />);
-    expect(within(screen.getByTestId('training-panel-modal')).getByTestId('home-training-panel')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('training-drills-row'));
-    expect(await screen.findByTestId('drill-library')).toBeInTheDocument();
+    const modal = screen.getByTestId('training-panel-modal');
+    expect(within(modal).getByTestId('home-training-panel')).toBeInTheDocument();
+    fireEvent.click(within(modal).getByTestId('training-segment-drills'));
+    expect(await within(modal).findByTestId('drill-library')).toBeInTheDocument();
+    fireEvent.click(within(modal).getByTestId('training-segment-sessions'));
+    fireEvent.click(screen.getByTestId('training-new-session'));
+    expect(screen.getByTestId('training-new-sheet')).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.queryByTestId('drill-library')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByTestId('training-new-sheet')).not.toBeInTheDocument());
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Phase 1 S (owner 2026-12-10): Tapahtumat | Harjoitteet at the top; the
+   * choice is kept on this device. @critical
+   */
+  describe('Tapahtumat | Harjoitteet', () => {
+    it('opens on Sessions; Drills shows the library in place; the choice is kept', async () => {
+      const { unmount } = render(<TrainingHomePanel t={t} locale="fi" />);
+      const tabs = within(screen.getByRole('tablist', { name: 'Training' })).getAllByRole('tab');
+      expect(tabs.map((x) => x.textContent)).toEqual(['Sessions', 'Drills']);
+      expect(screen.getByTestId('training-segment-sessions')).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tabpanel', { name: 'Sessions' })).toContainElement(screen.getByTestId('home-training-panel'));
+      expect(screen.queryByTestId('drill-library')).not.toBeInTheDocument();
+      // No separate "Drills" row any more: the segment is the way in.
+      expect(screen.queryByTestId('training-drills-row')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('training-segment-drills'));
+      expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
+      const panel = screen.getByRole('tabpanel', { name: 'Drills' });
+      expect(await within(panel).findByTestId('drill-library')).toBeInTheDocument();
+      expect(within(panel).getByTestId('drill-section-own')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.queryByTestId('home-training-panel')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('training-settings-row')).not.toBeInTheDocument();
+      expect(window.localStorage.getItem('matchops.training.segment')).toBe('drills');
+
+      unmount();
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
+      expect(await screen.findByTestId('drill-library')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('training-segment-sessions'));
+      expect(window.localStorage.getItem('matchops.training.segment')).toBe('sessions');
+      expect(screen.getByTestId('home-training-panel')).toBeInTheDocument();
+    });
+
+    /** @edge-case an unknown stored value, or storage that refuses: Sessions. */
+    it('an unknown stored value opens Sessions; refused storage still switches', () => {
+      window.localStorage.setItem('matchops.training.segment', 'nonsense');
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      expect(screen.getByTestId('training-segment-sessions')).toHaveAttribute('aria-selected', 'true');
+      const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('QuotaExceededError');
+      });
+      fireEvent.click(screen.getByTestId('training-segment-drills'));
+      expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
+      setItem.mockRestore();
+    });
+
+    it('the month calendar stays on Sessions, with Week and List', () => {
+      window.localStorage.setItem('matchops.training.panelMode', 'calendar');
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      expect(screen.getByTestId('sessions-mode-month')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByTestId('sessions-mode-week')).toBeInTheDocument();
+      expect(screen.getByTestId('sessions-mode-list')).toBeInTheDocument();
+    });
+  });
+
+  /** Phase 1 S: one "+ New practice session" opens a sheet - Blank · From a theme · From a photo (AI, labs only). @critical */
+  describe('the "+ New practice session" sheet', () => {
+    afterEach(() => {
+      setLabsEnabled(false);
+      localStorage.clear();
+      resetAiProviderStateForTests();
+    });
+
+    it('without the AI: Blank and From a theme; Blank opens the editor, From a theme the theme sheet', async () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      fireEvent.click(screen.getByTestId('training-new-session'));
+      const sheet = screen.getByTestId('training-new-sheet');
+      expect(within(sheet).getByRole('dialog', { name: 'New practice session' })).toBeInTheDocument();
+      expect(within(sheet).getAllByRole('button').map((b) => b.getAttribute('data-testid'))).toEqual([
+        null, // the X
+        'training-new-blank',
+        'training-new-from-theme',
+      ]);
+      expect(within(sheet).getByTestId('training-new-blank')).toHaveTextContent('BlankYou pick the drills yourself');
+      fireEvent.click(within(sheet).getByTestId('training-new-blank'));
+      expect(screen.queryByTestId('training-new-sheet')).not.toBeInTheDocument();
+      expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+    });
+
+    it('From a theme opens the theme sheet and closes this one', async () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      fireEvent.click(screen.getByTestId('training-new-session'));
+      fireEvent.click(screen.getByTestId('training-new-from-theme'));
+      expect(screen.queryByTestId('training-new-sheet')).not.toBeInTheDocument();
+      expect(await screen.findByTestId('theme-practice')).toBeInTheDocument();
+    });
+
+    it('with the AI connected: From a photo (AI) is the third row', () => {
+      setLabsEnabled(true);
+      acceptAiConsent();
+      setAiProviderKey('sk-proj-sheettest1234');
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      fireEvent.click(screen.getByTestId('training-new-session'));
+      const rows = within(screen.getByTestId('training-new-sheet')).getAllByRole('button').slice(1);
+      expect(rows.map((b) => b.getAttribute('data-testid'))).toEqual(['training-new-blank', 'training-new-from-theme', 'training-new-from-photo']);
+      expect(rows[2]).toHaveTextContent('From a photo (AI)');
+    });
+
+    it('the X, Escape and a tap outside close it without starting anything', async () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      fireEvent.click(screen.getByTestId('training-new-session'));
+      fireEvent.click(within(screen.getByTestId('training-new-sheet')).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByTestId('training-new-sheet')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('training-new-session'));
+      fireEvent.keyDown(document, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByTestId('training-new-sheet')).not.toBeInTheDocument());
+      fireEvent.click(screen.getByTestId('training-new-session'));
+      fireEvent.click(screen.getByTestId('training-new-sheet'));
+      expect(screen.queryByTestId('training-new-sheet')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('session-editor')).not.toBeInTheDocument();
+    });
   });
 
   it('lists upcoming and past sessions of every team; a row opens its Practice Card, Edit the editor', async () => {
@@ -733,6 +875,7 @@ describe('TrainingHomePanel', () => {
     render(<TrainingHomePanel t={t} />);
     expect(screen.getByTestId('sessions-empty')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('training-new-session'));
+    fireEvent.click(screen.getByTestId('training-new-blank'));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
     expect(screen.queryByTestId('session-team')).not.toBeInTheDocument();
   });
@@ -1012,6 +1155,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     mockSessions = [session({ id: 'prev', date: iso(-7), startTime: '18:00', durationMinutes: 90, location: 'Halli', theme: 'Syötöt' })];
     render(<TrainingHomePanel t={t} />);
     fireEvent.click(screen.getByTestId('training-new-session'));
+    fireEvent.click(screen.getByTestId('training-new-blank'));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
     expect(screen.getByTestId('session-time')).toHaveValue('18:00');
     // One practice a week ago on this weekday: the rhythm is this weekday, today is free.
@@ -1350,6 +1494,7 @@ describe('Harjoitus kuvasta (AI): a practice from a photo of a written plan', ()
 
   const openSheet = async () => {
     render(<TrainingHomePanel t={t} locale="fi" />);
+    fireEvent.click(screen.getByTestId('training-new-session'));
     fireEvent.click(screen.getByTestId('training-new-from-photo'));
     expect(await screen.findByTestId('practice-photo')).toBeInTheDocument();
   };
@@ -1362,14 +1507,16 @@ describe('Harjoitus kuvasta (AI): a practice from a photo of a written plan', ()
   };
 
   /** @critical labs-only: the entry exists only with the AI connected (labs + consent + key). */
-  it('the entry sits beside "New session from a theme" only while the AI is connected', () => {
+  it('the entry sits beside "From a theme" in the new-session sheet only while the AI is connected', () => {
     const view = render(<TrainingHomePanel t={t} />);
+    fireEvent.click(screen.getByTestId('training-new-session'));
     expect(screen.getByTestId('training-new-from-theme')).toBeInTheDocument();
     expect(screen.queryByTestId('training-new-from-photo')).not.toBeInTheDocument();
     view.unmount();
     connect();
     render(<TrainingHomePanel t={t} />);
-    expect(screen.getByTestId('training-new-from-photo')).toHaveTextContent('Practice session from a photo (AI)');
+    fireEvent.click(screen.getByTestId('training-new-session'));
+    expect(screen.getByTestId('training-new-from-photo')).toHaveTextContent('From a photo (AI)');
   });
 
   /** @critical the practice opens in the session editor prefilled and UNSAVED: matches as references, new drills practice-only. */
