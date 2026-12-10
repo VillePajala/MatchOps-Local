@@ -130,7 +130,7 @@ export interface ShareInput {
   /** The players the groups are made from (the roster, or those not marked away). */
   poolIds: readonly string[];
   /** The library drill (own or starter) a harjoite was copied from: its type, player count and equipment. */
-  drillInfo?: (drillId: string) => Pick<Drill, 'category' | 'playersMin' | 'playersMax' | 'equipment'> | undefined;
+  drillInfo?: (drillId: string) => (Pick<Drill, 'category' | 'playersMin' | 'playersMax' | 'equipment'> & { name?: string }) | undefined;
 }
 
 /** The instructions as paragraphs: a blank line starts a new one (as TextParagraphs). */
@@ -196,7 +196,8 @@ export function teamLabel(teamName: string | undefined, ageGroup: string | undef
   return `${name} ${age}`;
 }
 
-const PER_UNIT: Record<string, number | null> = {
+/** Players per unit, for "1 pallo / pelaaja" and the like. */
+const PER_UNIT: Record<string, number> = {
   pelaaja: 1,
   player: 1,
   pari: 2,
@@ -204,6 +205,23 @@ const PER_UNIT: Record<string, number | null> = {
   kolmio: 3,
   triangle: 3,
 };
+/** Units whose size is the drill's own group ("Rondo 4v1": 5 a square). */
+const GROUP_UNITS = new Set(['ruutu', 'ruudukko', 'alue', 'ryhmä', 'kenttä', 'square', 'grid', 'area', 'group', 'field', 'pitch']);
+
+/** The players in one of the drill's groups, from its name ("Rondo 4v1" -> 5, "3v3 + 2" -> 6), or undefined. */
+export function drillGroupSize(name: string | undefined): number | undefined {
+  const m = name?.match(/(\d+)\s*[vV]\s*(\d+)/);
+  if (!m) return undefined;
+  const n = Number(m[1]) + Number(m[2]);
+  return n > 0 ? n : undefined;
+}
+
+/** One harjoite's equipment for the kit list, with its group size when known. */
+export interface KitSource {
+  equipment: readonly DrillEquipment[];
+  groupSize?: number;
+}
+
 const VOWELS = 'aeiouyäö';
 
 /** A noun's base form, to match "kartio" / "kartiota" / "Kartiot", "goal" / "goals" (the last word only). */
@@ -227,67 +245,77 @@ function pluralOf(noun: string, locale?: string): string {
 }
 
 /**
- * "Mukaan kentälle": every harjoite's equipment as one list. The same thing
- * (its base form: "kartio" / "kartiota", any case) is one row, at the largest
- * quantity any harjoite needs (they are run one after another). "1 pallo /
- * pelaaja" ("/ pari", "/ kolmio") counts with the practice's players when
- * known: "14 palloa (1 / pelaaja)". Balls first, then cones, goals and bibs.
+ * "Mukaan kentälle": every harjoite's equipment as one list, one row per thing
+ * (its base form: "kartio" / "kartiota", any case). The harjoitteet are run one
+ * after another, so a thing's row has the LARGEST quantity any of them needs.
+ * A per-unit amount counts with the practice's players when known: "/ pelaaja"
+ * (1), "/ pari" (2), "/ kolmio" (3), and "/ ruutu", "/ ryhmä" ... with the
+ * drill's own group size (drillGroupSize): "14 palloa (1 / pelaaja)". One that
+ * cannot be counted stays on the thing's row as a note: "10 palloa (+2 / ruutu)".
+ * Balls first, then cones, goals and bibs.
  */
-export function mergeEquipment(lists: readonly (readonly DrillEquipment[])[], players: number | null, locale?: string): string[] {
+export function mergeEquipment(sources: readonly KitSource[], players: number | null, locale?: string): string[] {
   interface Row {
     key: string;
+    /** The largest count resolved (0: none). */
     quantity: number;
+    /** "1 / pelaaja" when that count came from a per-unit amount. */
+    per?: string;
+    /** Per-unit amounts that could not be counted, the largest per unit. */
+    open: Map<string, number>;
     /** The words as written for one and for many, when seen. */
     one?: string;
     many?: string;
-    /** "1 / pelaaja" when the largest count came from a per-player amount. */
-    per?: string;
     order: number;
   }
   const rows = new Map<string, Row>();
   let order = 0;
-  for (const list of lists) {
-    for (const e of list) {
+  for (const { equipment, groupSize } of sources) {
+    for (const e of equipment) {
       const [nounRaw, unitRaw] = e.type.split(/\s*\/\s*|\s+per\s+/i);
       const noun = nounRaw.trim();
-      const unit = unitRaw?.trim().toLocaleLowerCase();
+      const unitText = unitRaw?.trim();
+      const unit = unitText?.toLocaleLowerCase();
       if (!noun || !(e.quantity > 0)) continue;
-      const divisor = unit ? PER_UNIT[unit] : undefined;
-      // An amount "per group" (no known size) stays a row of its own, as written.
-      const key = unit && !divisor ? `${equipmentKey(noun, locale)}/${unit}` : equipmentKey(noun, locale);
-      let quantity = e.quantity;
-      let per: string | undefined;
-      if (unit && divisor) {
-        per = `${e.quantity} / ${unitRaw.trim()}`;
-        quantity = players ? e.quantity * Math.ceil(players / divisor) : 0;
-      }
-      const row = rows.get(key) ?? { key, quantity: 0, order: order++ };
+      const key = equipmentKey(noun, locale);
+      const row = rows.get(key) ?? { key, quantity: 0, open: new Map<string, number>(), order: order++ };
       if (e.quantity === 1) row.one ??= noun;
       else row.many ??= noun;
-      if (unit && !divisor) row.per ??= `/ ${unitRaw.trim()}`;
+      let quantity = e.quantity;
+      let per: string | undefined;
+      if (unit && unitText) {
+        const size = PER_UNIT[unit] ?? (GROUP_UNITS.has(unit) ? groupSize : undefined);
+        if (!players || !size) {
+          row.open.set(unitText, Math.max(row.open.get(unitText) ?? 0, e.quantity));
+          rows.set(key, row);
+          continue;
+        }
+        quantity = e.quantity * Math.ceil(players / size);
+        per = `${e.quantity} / ${unitText}`;
+      }
       if (quantity > row.quantity || (quantity === row.quantity && per && !row.per)) {
         row.quantity = quantity;
-        if (divisor) row.per = per;
-        // A larger fixed count wins over a per-player one (when the players are known).
-        else if (!unit && players) row.per = undefined;
+        row.per = per;
       }
-      if (quantity === 0 && per && !row.per) row.per = per;
       rows.set(key, row);
     }
   }
   const rank = (key: string) =>
     /pallo|ball/.test(key) ? 0 : /kartio|cone|merkki|marker|lautas/.test(key) ? 1 : /maali|goal/.test(key) ? 2 : /liivi|bib/.test(key) ? 3 : 4;
+  // "Maalia" after a number reads "2 maalia" (an all-caps word stays).
+  const tidy = (w: string) => (w.length > 1 && w.charAt(1) === w.charAt(1).toLocaleLowerCase() ? w.charAt(0).toLocaleLowerCase() + w.slice(1) : w);
+  const counted = (r: Row, n: number) => `${n} ${tidy(n === 1 ? (r.one ?? r.many ?? r.key) : (r.many ?? pluralOf(r.one ?? r.key, locale)))}`;
   return [...rows.values()]
     .sort((a, b) => rank(a.key) - rank(b.key) || a.order - b.order)
     .map((r) => {
-      const noun = r.one ?? r.many ?? r.key;
-      if (r.key.includes('/')) return `${r.quantity} ${r.quantity === 1 ? noun : (r.many ?? pluralOf(noun, locale))} ${r.per ?? ''}`.trim();
-      // Per-player only, without a player count: as written.
-      if (r.quantity === 0) return `${r.per?.split(' / ')[0] ?? '1'} ${noun} / ${r.per?.split(' / ')[1] ?? ''}`.trim();
-      // "Maalia" after a number reads "2 maalia" (an all-caps word stays).
-      const tidy = (w: string) => (w.length > 1 && w.charAt(1) === w.charAt(1).toLocaleLowerCase() ? w.charAt(0).toLocaleLowerCase() + w.slice(1) : w);
-      const words = tidy(r.quantity === 1 ? (r.one ?? noun) : (r.many ?? pluralOf(r.one ?? noun, locale)));
-      return r.per ? `${r.quantity} ${words} (${r.per})` : `${r.quantity} ${words}`;
+      const open = [...r.open.entries()];
+      // Only per-unit amounts nobody could count: as written ("2 palloa / ruutu").
+      if (r.quantity === 0) {
+        const [[unit, q], ...rest] = open;
+        return `${counted(r, q)} / ${unit}${rest.length ? ` (${rest.map(([u, n]) => `+${n} / ${u}`).join(', ')})` : ''}`;
+      }
+      const notes = [...(r.per ? [r.per] : []), ...open.map(([u, n]) => `+${n} / ${u}`)];
+      return notes.length ? `${counted(r, r.quantity)} (${notes.join(', ')})` : counted(r, r.quantity);
     });
 }
 
@@ -467,7 +495,7 @@ export function buildShareModel({ session, t, locale, ageGroup, teamName, player
   }
 
   // The library drill's type, player count and equipment; the practice's kit list.
-  const kitLists: DrillEquipment[][] = [];
+  const kitLists: KitSource[] = [];
   for (const item of sections.flatMap((s) => (s.kind === 'item' ? [s.item] : s.items))) {
     const info = item.drillId ? drillInfo?.(item.drillId) : undefined;
     if (!info) continue;
@@ -477,7 +505,7 @@ export function buildShareModel({ session, t, locale, ageGroup, teamName, player
     }
     const things = (info.equipment ?? []).filter((e) => e.type.trim() && e.quantity > 0);
     item.equipment = things.map((e) => `${e.quantity} ${e.type.trim()}`);
-    if (hasDrillContent(item)) kitLists.push(things);
+    if (hasDrillContent(item)) kitLists.push({ equipment: things, groupSize: drillGroupSize(info.name ?? item.title) });
   }
   // The player count, for "1 pallo / pelaaja": the expected count, else the players who are here.
   const playerCount =

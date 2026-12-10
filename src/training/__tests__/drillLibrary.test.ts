@@ -20,6 +20,7 @@ import {
   parseAgeKey,
   practiceAgeGroup,
   practiceGroupLabel,
+  practiceTeamName,
   practiceAgeOf,
   teamAgeRange,
 } from '../drillLibrary';
@@ -233,6 +234,18 @@ describe('ages (#31)', () => {
     expect(practiceGroupLabel([teams[0]], undefined)).toBe('Testi P10');
     expect(practiceGroupLabel([{ id: 'a', name: ' ', ageGroup: 'U9' }, { id: 'b', name: 'B', ageGroup: 'U9' }], undefined)).toBe('U9');
     expect(practiceGroupLabel([], undefined)).toBeUndefined();
+  });
+
+  /** Bug report 2026-12-10: a whole-group practice (no team of its own) lost the team from the shared files' header. */
+  it("the shared files' team: the practice's team, else the coach's only team; none with several and none chosen", () => {
+    const teams = [
+      { id: 't1', name: 'FC Esimerkki P10' },
+      { id: 't2', name: 'Testi P12' },
+    ];
+    expect(practiceTeamName(teams, 't2')).toBe('Testi P12');
+    expect(practiceTeamName([teams[0]], undefined)).toBe('FC Esimerkki P10');
+    expect(practiceTeamName(teams, undefined)).toBeUndefined();
+    expect(practiceTeamName([{ id: 'a', name: ' ' }], undefined)).toBeUndefined();
   });
 
   it('fits an age when the ranges meet; open ends reach anything; no range never fits', () => {

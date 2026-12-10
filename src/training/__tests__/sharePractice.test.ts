@@ -34,7 +34,15 @@ jest.mock('../shareRender', () => ({
   },
 }));
 jest.mock('../sharePdf', () => ({ buildPdf: jest.fn(() => new Uint8Array([1, 2, 3])) }));
+/** The fonts: resolved by a test when it wants to (default: at once). */
+let mockFontsGate: Promise<void> = Promise.resolve();
+const mockLoadShareFonts = jest.fn(async () => {
+  await mockFontsGate;
+  return { body: '"MatchOps Share Inter", system-ui', display: '"MatchOps Share Barlow", system-ui' };
+});
+jest.mock('../shareFonts', () => ({ loadShareFonts: () => mockLoadShareFonts() }));
 
+import { waitFor } from '@testing-library/react';
 import { makeShareFiles } from '../sharePractice';
 
 const model = { title: 'Syötöt', subtitle: 'ti 8.12.' } as unknown as ShareModel;
@@ -49,6 +57,24 @@ beforeEach(() => {
   mockPages.length = 0;
   mockReleasedBeforeNext.length = 0;
   mockFailOnPage = -1;
+  mockFontsGate = Promise.resolve();
+  mockLoadShareFonts.mockClear();
+});
+
+/** Owner's bug report 2026-12-10: the pages were drawn before the fonts had loaded (system font). */
+describe('makeShareFiles: the fonts are loaded before anything is drawn', () => {
+  it.each(['pdf', 'images'] as const)('%s: no page is drawn until the fonts are loaded', async (kind) => {
+    let open!: () => void;
+    mockFontsGate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const made = makeShareFiles(model, kind, opts);
+    await waitFor(() => expect(mockLoadShareFonts).toHaveBeenCalledTimes(1));
+    expect(mockPages).toHaveLength(0);
+    open();
+    await made;
+    expect(mockPages).toHaveLength(3);
+  });
 });
 
 describe('makeShareFiles: one page in memory at a time', () => {

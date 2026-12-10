@@ -2,7 +2,7 @@ import React from 'react';
 import { render } from '@testing-library/react';
 import type { TFunction } from 'i18next';
 import { drill, session } from '../../../tests/fixtures/training';
-import { buildShareModel, equipmentKey, mergeEquipment, paragraphsOf, teamLabel, type ShareInput } from '../shareModel';
+import { buildShareModel, drillGroupSize, equipmentKey, mergeEquipment, paragraphsOf, teamLabel, type ShareInput } from '../shareModel';
 import { buildPdf, pdfTextString } from '../sharePdf';
 import { fileStem, imageFileName, slugify } from '../sharePractice';
 import type { ActivityBlock, Drill, DrillDiagram, GroupsBlock, TrainingSession } from '../types';
@@ -428,17 +428,18 @@ describe('the equipment summary', () => {
 
   /** The owner (2026-12-10): "1 pallo / pelaaja" and "8 palloa" are one row, "14 palloa (1 / pelaaja)". */
   it('mergeEquipment: per-player amounts count with the players; singular / plural / case are one thing', () => {
+    const src = (...equipment: { type: string; quantity: number }[]) => ({ equipment });
     const lists = [
-      [{ type: 'pallo / pelaaja', quantity: 1 }, { type: 'kartiota', quantity: 10 }],
-      [{ type: 'maali', quantity: 1 }, { type: 'palloa', quantity: 8 }, { type: 'Kartio', quantity: 1 }],
-      [{ type: 'Maalia', quantity: 2 }, { type: 'kartiota / kolmio', quantity: 3 }, { type: 'palloa / ryhmä', quantity: 2 }],
+      src({ type: 'pallo / pelaaja', quantity: 1 }, { type: 'kartiota', quantity: 10 }),
+      src({ type: 'maali', quantity: 1 }, { type: 'palloa', quantity: 8 }, { type: 'Kartio', quantity: 1 }),
+      src({ type: 'Maalia', quantity: 2 }, { type: 'kartiota / kolmio', quantity: 3 }),
     ];
-    expect(mergeEquipment(lists, 14, 'fi')).toEqual(['14 palloa (1 / pelaaja)', '2 palloa / ryhmä', '15 kartiota (3 / kolmio)', '2 maalia']);
-    // Without a player count the fixed count stays, with the per-player note.
-    expect(mergeEquipment(lists, null, 'fi')).toEqual(['8 palloa (1 / pelaaja)', '2 palloa / ryhmä', '10 kartiota (3 / kolmio)', '2 maalia']);
+    expect(mergeEquipment(lists, 14, 'fi')).toEqual(['14 palloa (1 / pelaaja)', '15 kartiota (3 / kolmio)', '2 maalia']);
+    // Without a player count the fixed count stays; what could not be counted is a note on the same row.
+    expect(mergeEquipment(lists, null, 'fi')).toEqual(['8 palloa (+1 / pelaaja)', '10 kartiota (+3 / kolmio)', '2 maalia']);
     // A larger fixed count wins.
-    expect(mergeEquipment([[{ type: 'pallo / pari', quantity: 1 }], [{ type: 'palloa', quantity: 10 }]], 12, 'fi')).toEqual(['10 palloa']);
-    expect(mergeEquipment([[{ type: 'ball per player', quantity: 1 }, { type: 'cones', quantity: 4 }], [{ type: 'Cone', quantity: 1 }, { type: 'goal', quantity: 1 }]], 10, 'en')).toEqual([
+    expect(mergeEquipment([src({ type: 'pallo / pari', quantity: 1 }), src({ type: 'palloa', quantity: 10 })], 12, 'fi')).toEqual(['10 palloa']);
+    expect(mergeEquipment([src({ type: 'ball per player', quantity: 1 }, { type: 'cones', quantity: 4 }), src({ type: 'Cone', quantity: 1 }, { type: 'goal', quantity: 1 })], 10, 'en')).toEqual([
       '10 balls (1 / player)',
       '4 cones',
       '1 goal',
@@ -451,6 +452,34 @@ describe('the equipment summary', () => {
       'liivi',
       'liivi',
     ]);
+  });
+
+  /** Bug report 2026-12-10 (the owner's 5-drill practice): "10 palloa" + "2 palloa / ruutu" were two rows. */
+  it('mergeEquipment: "/ ruutu" counts with the drill\'s own group size; one that cannot be counted is a note, never a second row', () => {
+    const lists = [
+      { equipment: [{ type: 'kartiota', quantity: 4 }, { type: 'palloa', quantity: 2 }] },
+      { equipment: [{ type: 'kartiota / kolmio', quantity: 3 }, { type: 'pallo / kolmio', quantity: 1 }] },
+      { equipment: [{ type: 'kartiota / ruutu', quantity: 4 }, { type: 'liivi / ruutu', quantity: 1 }, { type: 'palloa / ruutu', quantity: 2 }], groupSize: drillGroupSize('Rondo 4v1') },
+      { equipment: [{ type: 'maali', quantity: 1 }, { type: 'kartiota', quantity: 3 }, { type: 'palloa', quantity: 8 }] },
+      { equipment: [{ type: 'maali', quantity: 1 }, { type: 'pikkumaalia', quantity: 2 }, { type: 'liiviä', quantity: 8 }, { type: 'palloa', quantity: 10 }] },
+    ];
+    expect(drillGroupSize('Rondo 4v1')).toBe(5);
+    expect(drillGroupSize('4v4 + vastahyökkäysmaalit')).toBe(8);
+    expect(drillGroupSize('Syöttökolmio')).toBeUndefined();
+    // 14 players: 3 squares of 5, 5 triangles of 3.
+    expect(mergeEquipment(lists, 14, 'fi')).toEqual(['10 palloa', '15 kartiota (3 / kolmio)', '1 maali', '2 pikkumaalia', '8 liiviä']);
+    // No player count: one row each, the per-unit amounts as notes.
+    expect(mergeEquipment(lists, null, 'fi')).toEqual([
+      '10 palloa (+1 / kolmio, +2 / ruutu)',
+      '4 kartiota (+3 / kolmio, +4 / ruutu)',
+      '1 maali',
+      '2 pikkumaalia',
+      '8 liiviä (+1 / ruutu)',
+    ]);
+    // A unit with no size anywhere ("/ ryhmä" in a drill without "NvM"): a note too.
+    expect(mergeEquipment([{ equipment: [{ type: 'palloa', quantity: 10 }, { type: 'palloa / ryhmä', quantity: 2 }] }], 14, 'fi')).toEqual(['10 palloa (+2 / ryhmä)']);
+    // Only per-unit, uncounted: as written.
+    expect(mergeEquipment([{ equipment: [{ type: 'palloa / ryhmä', quantity: 2 }] }], 14, 'fi')).toEqual(['2 palloa / ryhmä']);
   });
 
   it("the band's team line: the team's name, with the age group when the name lacks it", () => {
