@@ -4,11 +4,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { TFunction } from 'i18next';
 import {
   HiOutlineAdjustmentsHorizontal,
+  HiOutlineCamera,
   HiOutlineChevronRight,
   HiOutlineClipboardDocumentList,
+  HiOutlineDocument,
   HiOutlineFire,
   HiOutlineLightBulb,
-  HiOutlineSparkles,
   HiOutlineSquares2X2,
   HiPlus,
   HiXMark,
@@ -20,6 +21,8 @@ import { blocksTotalMinutes, localDate, nextSessionDefaults, sessionForDate, ses
 import TrainingCalendar, { storeCalendarView, storedCalendarView, type CalendarView } from './TrainingCalendar';
 import { useCalendarGames } from './useCalendarGames';
 import BodyLayer from './BodyLayer';
+import ChoiceSheet from './ChoiceSheet';
+import type { DrillSection } from './DrillLibrary';
 import { useTrainingSessions } from './useTrainingSessions';
 import { useTrainingSettings } from './useTrainingSettings';
 import { attendanceSummary } from './practiceCard';
@@ -49,6 +52,21 @@ import type { ThemePracticeFromLibrary as FromLibrary } from './ThemePracticeShe
  */
 export const STARTER_DRILL_COUNT = 45;
 
+/**
+ * Treenit's two parts (phase 1 S, owner 2026-12-10): Tapahtumat (the practice
+ * sessions: calendar, list, "+ Uusi harjoitustapahtuma") and Harjoitteet (the
+ * drill library in place). The last choice on this device; Tapahtumat by default.
+ */
+export type TrainingSegment = 'sessions' | 'drills';
+export const SEGMENT_KEY = 'matchops.training.segment';
+function storedSegment(): TrainingSegment {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(SEGMENT_KEY) === 'drills' ? 'drills' : 'sessions';
+  } catch {
+    return 'sessions';
+  }
+}
+
 /** Kalenteri / Lista (#25): the last choice on this device; the calendar by default. */
 type PanelMode = 'calendar' | 'list';
 const MODE_KEY = 'matchops.training.panelMode';
@@ -70,7 +88,7 @@ function storedMode(): PanelMode {
   }
 }
 
-/** Only accounts with the training flag open these: nobody else downloads them. */
+/** Loaded when the coach first opens Harjoitteet (nobody who never does downloads it). */
 const DrillLibrary = lazyModal(() => import('./DrillLibrary'), { warm: false });
 const SessionEditor = lazyModal(() => import('./SessionEditor'), { warm: false });
 const TrainingSettingsSheet = lazyModal(() => import('./TrainingSettingsSheet'), { warm: false });
@@ -91,14 +109,17 @@ const PracticeCard = lazyModal(loadPracticeCard, { warm: false });
 const PAST_SHOWN = 5;
 
 /**
- * The Harjoitukset (Training) Home tab's panel. Shown only to accounts with
- * the `training` flag (src/training/feature.ts): "New session", the
- * sessions (upcoming, then past; every practice is for the whole age group,
- * plan section 13 #2), the training settings (attendance, player levels), the drill library
- * ("Harjoitteet", own + MatchOps starter drills) and the warm-up plan
- * ("Lämmittely": the one plan the match view opens too, edited in one place;
- * a session's warm-up block is a copy of it). Plan: training-planner-plan.md,
- * section 3.
+ * The Treenit (Training) Home tab's panel (src/training/feature.ts decides who
+ * sees it). At the top a segmented control (phase 1 S, owner 2026-12-10):
+ * - Tapahtumat: one "+ Uusi harjoitustapahtuma" (a sheet: Tyhjä · Teemasta ·
+ *   Kuvasta (AI)), the month calendar / week / list of the sessions (every
+ *   practice is for the whole age group, plan section 13 #2), the training
+ *   settings (slots, attendance) and the warm-up plan ("Lämmittely": the one
+ *   plan the match view opens too; a session's warm-up block is a copy of it).
+ * - Harjoitteet: the drill library in place (own + MatchOps starter drills,
+ *   with filters; "+ Uusi harjoite": Käsin · Luonnoksesta (AI) · Kuvasta (AI)).
+ * The AI rows show only while the coach's own AI is connected (labs).
+ * Plan: training-planner-plan.md, section 3.
  */
 export default function TrainingHomePanel({
   t,
@@ -114,8 +135,11 @@ export default function TrainingHomePanel({
   onOpenGame?: (id: string) => void;
 }) {
   useTrainingSentryArea();
-  /** The drill library, open on the own drills or on the starter drills (the first-open card). */
-  const [drillsOpen, setDrillsOpen] = useState<false | 'own' | 'starter'>(false);
+  const [segment, setSegment] = useState<TrainingSegment>(storedSegment);
+  /** Harjoitteet: own drills or the starter drills (the first-open card opens the starters). */
+  const [drillSection, setDrillSection] = useState<DrillSection>('own');
+  /** "+ Uusi harjoitustapahtuma": the ways to start. */
+  const [choosingNew, setChoosingNew] = useState(false);
   const [introDismissed, setIntroDismissed] = useState(storedIntroDismissed);
   /** The training settings sheet: open at the top, or at the practice slots (the calendar's tip, #26). */
   const [settingsOpen, setSettingsOpen] = useState<'top' | 'slots' | null>(null);
@@ -169,6 +193,20 @@ export default function TrainingHomePanel({
 
   /** A new session starts from the previous practice (owner 2026-12-06, plan section 13 #6). */
   const startNew = () => setEditing({ session: nextSessionDefaults(sessions, today, schedule), isNew: true });
+  const startFromTheme = () => setFromTheme(nextSessionDefaults(sessions, today, schedule));
+  const chooseSegment = (next: TrainingSegment) => {
+    setSegment(next);
+    try {
+      window.localStorage.setItem(SEGMENT_KEY, next);
+    } catch {
+      // Storage refused: the choice lasts for this visit.
+    }
+  };
+  /** The first-open card's "Selaa perusharjoitteita": Harjoitteet, on the starter drills. */
+  const browseStarters = () => {
+    setDrillSection('starter');
+    chooseSegment('drills');
+  };
   const chooseMode = (next: PanelMode) => {
     setMode(next);
     try {
@@ -214,6 +252,37 @@ export default function TrainingHomePanel({
 
   return (
     <>
+      {/* Tapahtumat | Harjoitteet: a view switch, so tabs (the panels below are their tab panels). */}
+      <div role="tablist" aria-label={t('training.segment.label', 'Training')} className={segmentTrackStyle} data-testid="training-segments">
+        {(['sessions', 'drills'] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`training-segment-${id}`}
+            aria-selected={segment === id}
+            aria-controls={`training-panel-${id}`}
+            className={`${tab(segment === id)} min-h-11`}
+            onClick={() => chooseSegment(id)}
+            data-testid={`training-segment-${id}`}
+          >
+            {id === 'sessions' ? t('training.segment.sessions', 'Sessions') : t('training.segment.drills', 'Drills')}
+          </button>
+        ))}
+      </div>
+      {segment === 'drills' ? (
+        <section
+          id="training-panel-drills"
+          role="tabpanel"
+          aria-labelledby="training-segment-drills"
+          // No card around it: the drill cards are the cards, and the filter rows run to the screen edge.
+          className="flex flex-col gap-3"
+          data-testid="home-training-drills"
+        >
+          <DrillLibrary section={drillSection} onSectionChange={setDrillSection} />
+        </section>
+      ) : (
+      <div id="training-panel-sessions" role="tabpanel" aria-labelledby="training-segment-sessions" className="flex flex-col gap-3.5">
       {showIntro && (
         <section className={`${HOME_CARD} relative flex flex-col gap-3 p-4`} aria-labelledby="training-intro-title" data-testid="training-intro">
           <button
@@ -235,16 +304,14 @@ export default function TrainingHomePanel({
               { count: STARTER_DRILL_COUNT },
             )}
           </p>
-          <button
-            type="button"
-            onClick={() => setFromTheme(nextSessionDefaults(sessions, today, schedule))}
-            className={`${primaryButtonStyle} w-full`}
-            data-testid="training-intro-theme"
-          >
+          <p className="text-[15px] leading-relaxed text-ink-2" data-testid="training-intro-where">
+            {t('training.intro.where', 'Sessions has your calendar and practice sessions; Drills has your own drills and the starter drills.')}
+          </p>
+          <button type="button" onClick={startFromTheme} className={`${primaryButtonStyle} w-full`} data-testid="training-intro-theme">
             <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
             {t('training.suggest.title', 'New practice session from a theme')}
           </button>
-          <button type="button" onClick={() => setDrillsOpen('starter')} className={`${secondaryButtonStyle} w-full`} data-testid="training-intro-starters">
+          <button type="button" onClick={browseStarters} className={`${secondaryButtonStyle} w-full`} data-testid="training-intro-starters">
             <HiOutlineSquares2X2 className="h-5 w-5" aria-hidden="true" />
             {t('training.starter.browse', 'Browse the starter drills')}
           </button>
@@ -258,25 +325,10 @@ export default function TrainingHomePanel({
         <h2 id="home-training-title" className="sr-only">
           {t('training.sessions.title', 'Practice sessions')}
         </h2>
-        <button type="button" onClick={startNew} className={`${primaryButtonStyle} w-full`} data-testid="training-new-session">
+        <button type="button" onClick={() => setChoosingNew(true)} className={`${primaryButtonStyle} w-full`} data-testid="training-new-session">
           <HiPlus className="h-5 w-5" aria-hidden="true" />
           {t('training.sessions.new', 'New practice session')}
         </button>
-        <button
-          type="button"
-          onClick={() => setFromTheme(nextSessionDefaults(sessions, today, schedule))}
-          className={`${secondaryButtonStyle} w-full`}
-          data-testid="training-new-from-theme"
-        >
-          <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
-          {t('training.suggest.title', 'New practice session from a theme')}
-        </button>
-        {ai.connected && (
-          <button type="button" onClick={() => setFromPhoto(true)} className={`${secondaryButtonStyle} w-full`} data-testid="training-new-from-photo">
-            <HiOutlineSparkles className="h-5 w-5" aria-hidden="true" />
-            {t('training.aiPlan.entry', 'Practice session from a photo (AI)')}
-          </button>
-        )}
 
         {/* One control for how the practices show (U20): it used to be Calendar / List with Month / Week under it. */}
         <div role="group" aria-label={t('training.calendar.modeLabel', 'Show as')} className={`${segmentTrackStyle} mt-1`}>
@@ -389,29 +441,12 @@ export default function TrainingHomePanel({
       <div className={`${HOME_CARD} flex flex-col`}>
         <button
           type="button"
-          onClick={() => setDrillsOpen('own')}
-          data-testid="training-drills-row"
-          className="group/row relative flex w-full items-stretch gap-3.5 rounded-[22px] pl-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
-        >
-          <HiOutlineSquares2X2 className="h-[22px] w-[22px] flex-shrink-0 self-center text-ink-2" aria-hidden="true" />
-          <span className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2.5 pr-4">
-            <span className="min-w-0 flex-1">
-              <span className="block break-words text-base font-semibold leading-snug text-ink">{t('training.drills.title', 'Drills')}</span>
-              <span className="block break-words text-[13px] leading-tight text-ink-3">
-                {t('training.drillsRowSub', 'Your own drills and the MatchOps starter drills')}
-              </span>
-            </span>
-            <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
-          </span>
-        </button>
-        <button
-          type="button"
           onClick={() => setSettingsOpen('top')}
           data-testid="training-settings-row"
           className="group/row relative flex w-full items-stretch gap-3.5 rounded-[22px] pl-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
         >
           <HiOutlineAdjustmentsHorizontal className="h-[22px] w-[22px] flex-shrink-0 self-center text-ink-2" aria-hidden="true" />
-          <span className="flex min-h-14 min-w-0 flex-1 items-center gap-3 border-t border-hairline py-2.5 pr-4">
+          <span className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2.5 pr-4">
             <span className="min-w-0 flex-1">
               <span className="block break-words text-base font-semibold leading-snug text-ink">{t('training.settings.title', 'Training settings')}</span>
               <span className="block break-words text-[13px] leading-tight text-ink-3">
@@ -443,9 +478,54 @@ export default function TrainingHomePanel({
           </button>
         )}
       </div>
+      </div>
+      )}
 
       <BodyLayer>
-        {drillsOpen && <DrillLibrary isOpen initialSection={drillsOpen} onClose={() => setDrillsOpen(false)} />}
+        {choosingNew && (
+          <ChoiceSheet
+            t={t}
+            title={t('training.sessions.new', 'New practice session')}
+            testId="training-new-sheet"
+            onClose={() => setChoosingNew(false)}
+            options={[
+              {
+                id: 'training-new-blank',
+                icon: HiOutlineDocument,
+                label: t('training.newSession.blank', 'Blank'),
+                hint: t('training.newSession.blankHint', 'You pick the drills yourself'),
+                onSelect: () => {
+                  setChoosingNew(false);
+                  startNew();
+                },
+              },
+              {
+                id: 'training-new-from-theme',
+                icon: HiOutlineLightBulb,
+                label: t('training.newSession.theme', 'From a theme'),
+                hint: t('training.newSession.themeHint', 'We suggest drills that suit the theme'),
+                onSelect: () => {
+                  setChoosingNew(false);
+                  startFromTheme();
+                },
+              },
+              ...(ai.connected
+                ? [
+                    {
+                      id: 'training-new-from-photo',
+                      icon: HiOutlineCamera,
+                      label: t('training.newSession.photo', 'From a photo (AI)'),
+                      hint: t('training.newSession.photoHint', 'A photo of your paper plan becomes a practice session'),
+                      onSelect: () => {
+                        setChoosingNew(false);
+                        setFromPhoto(true);
+                      },
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        )}
         {settingsOpen && <TrainingSettingsSheet initialSection={settingsOpen === 'slots' ? 'slots' : undefined} onClose={() => setSettingsOpen(null)} />}
         {fromTheme && (
           <ThemePracticeFromLibrary

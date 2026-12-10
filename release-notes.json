@@ -4,6 +4,12 @@
     {
       "date": "2026-12-10",
       "internal": true,
+      "en": ["Training: Sessions and Drills at the top; one New practice session and one New drill button, each with its ways to start."],
+      "fi": ["Treenit: ylhäällä Tapahtumat ja Harjoitteet; yksi Uusi harjoitustapahtuma- ja yksi Uusi harjoite -painike, kummassakin aloitustavat."]
+    },
+    {
+      "date": "2026-12-10",
+      "internal": true,
       "en": ["Training: clearer words - a whole practice is a practice session, a drill's list is Key points and its tags are Themes."],
       "fi": ["Treenit: selkeämmät sanat - koko treeni on harjoitustapahtuma, harjoitteen lista on Painopisteet ja sen tunnisteet ovat Teemat."]
     },

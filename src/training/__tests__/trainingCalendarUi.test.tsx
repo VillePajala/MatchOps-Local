@@ -247,6 +247,8 @@ describe('the Treenit panel with the calendar', () => {
     const source = readFileSync(join(__dirname, '../TrainingHomePanel.tsx'), 'utf8');
     expect(source).not.toMatch(/^import [^;]*from '\.\/starterDrills';/m);
     expect(source).not.toMatch(/^import [^;]*from '\.\/useDrills';/m);
+    // Harjoitteet is in place now (phase 1 S): the library still loads only when the coach opens it.
+    expect(source).not.toMatch(/^import (?!type )[^;]*from '\.\/DrillLibrary';/m);
   });
 
   /** The first-open card names the starter count without loading the drills: the constant must follow the list. */

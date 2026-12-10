@@ -854,7 +854,10 @@ describe('Translation File Validation', () => {
       // Ottelulehti share style: +4 training.share.phases / kitTitle / kitBody / playersRange. 4888.
       // Words (W, owner 2026-12-10): -1 training.share.filePrefix (a file name is the date, time and theme),
       // +1 training.sessions.noTheme (a list row with no theme). 4888.
-      expect(enKeys.length).toBe(4888);
+      // Treenit structure (S, owner 2026-12-10): +3 training.segment.*, +1 training.intro.where,
+      // +6 training.newSession.*, +6 training.newDrill.* (the two "+ Uusi" sheets); -1 training.aiPlan.entry,
+      // -1 training.drillsRowSub (the photo button and the Harjoitteet row are gone). 4902.
+      expect(enKeys.length).toBe(4902);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1130,7 +1133,8 @@ describe('Translation File Validation', () => {
       // preview/treenit-all: both above together. 4884.
       // Ottelulehti share style (+4, see EN above). 4888.
       // Words (-1 +1, see EN above). 4888.
-      expect(fiKeys.length).toBe(4888);
+      // Treenit structure (+16 -2, see EN above). 4902.
+      expect(fiKeys.length).toBe(4902);
     });
   });
 });

@@ -8,7 +8,7 @@
  * reachable with it.
  */
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import DrillLibrary from '../DrillLibrary';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 import { acceptAiConsent, primeAccountModelIdsForTests, resetAiProviderStateForTests, setAiProviderKey, setAiSketchModel } from '@/utils/aiProvider';
@@ -170,23 +170,32 @@ const drawStroke = () => {
 };
 
 const openSketch = () => {
-  render(<DrillLibrary isOpen onClose={jest.fn()} />);
-  fireEvent.click(screen.getByTestId('drill-sketch-open-first'));
+  render(<DrillLibrary />);
+  fireEvent.click(screen.getByTestId('drill-new-first'));
+  fireEvent.click(screen.getByTestId('drill-new-sketch'));
   expect(screen.getByTestId('drill-sketch')).toBeInTheDocument();
 };
 
 describe('Luonnostele (AI): the gate', () => {
+  /** "+ New drill" without the AI: straight to the editor - no sheet, no AI rows. */
+  const expectNoAiEntry = () => {
+    fireEvent.click(screen.getByTestId('drill-new-first'));
+    expect(screen.queryByTestId('drill-new-sheet')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('drill-new-sketch')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'New drill' })).toBeInTheDocument();
+  };
+
   /** @critical hidden unless labs + consent + key: no AI entry point otherwise. */
   it('is hidden without labs, consent or a key; shown with all three', () => {
-    const { unmount } = render(<DrillLibrary isOpen onClose={jest.fn()} />);
-    expect(screen.queryByTestId('drill-sketch-open-first')).not.toBeInTheDocument();
+    const { unmount } = render(<DrillLibrary />);
+    expectNoAiEntry();
     unmount();
 
     // A key and consent, but labs off.
     acceptAiConsent();
     setAiProviderKey('sk-proj-uitestkey9876');
-    const second = render(<DrillLibrary isOpen onClose={jest.fn()} />);
-    expect(screen.queryByTestId('drill-sketch-open-first')).not.toBeInTheDocument();
+    const second = render(<DrillLibrary />);
+    expectNoAiEntry();
     second.unmount();
 
     // Labs on, but no key.
@@ -194,13 +203,49 @@ describe('Luonnostele (AI): the gate', () => {
     resetAiProviderStateForTests();
     setLabsEnabled(true);
     acceptAiConsent();
-    const third = render(<DrillLibrary isOpen onClose={jest.fn()} />);
-    expect(screen.queryByTestId('drill-sketch-open-first')).not.toBeInTheDocument();
+    const third = render(<DrillLibrary />);
+    expectNoAiEntry();
     third.unmount();
 
     setAiProviderKey('sk-proj-uitestkey9876');
-    render(<DrillLibrary isOpen onClose={jest.fn()} />);
-    expect(screen.getByTestId('drill-sketch-open-first')).toBeInTheDocument();
+    render(<DrillLibrary />);
+    fireEvent.click(screen.getByTestId('drill-new-first'));
+    const sheet = screen.getByTestId('drill-new-sheet');
+    expect(within(sheet).getByRole('dialog', { name: 'New drill' })).toBeInTheDocument();
+    expect(within(sheet).getAllByRole('button').slice(1).map((b) => b.getAttribute('data-testid'))).toEqual([
+      'drill-new-manual',
+      'drill-new-sketch',
+      'drill-new-photo',
+    ]);
+  });
+});
+
+/** Phase 1 S: "+ New drill" - By hand · From a sketch (AI) · From a photo (AI). @critical */
+describe('"+ New drill" sheet', () => {
+  it('By hand opens the empty editor; the sheet closes', () => {
+    connect();
+    render(<DrillLibrary />);
+    fireEvent.click(screen.getByTestId('drill-new-first'));
+    fireEvent.click(screen.getByTestId('drill-new-manual'));
+    expect(screen.queryByTestId('drill-new-sheet')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'New drill' })).toBeInTheDocument();
+    expect(screen.getByTestId('drill-name')).toHaveValue('');
+  });
+
+  it('From a sketch opens the sketch on the pen, From a photo on the photo', () => {
+    connect();
+    const view = render(<DrillLibrary />);
+    fireEvent.click(screen.getByTestId('drill-new-first'));
+    fireEvent.click(screen.getByTestId('drill-new-sketch'));
+    expect(screen.queryByTestId('drill-new-sheet')).not.toBeInTheDocument();
+    expect(screen.getByTestId('sketch-mode-draw')).toHaveAttribute('aria-pressed', 'true');
+    view.unmount();
+
+    render(<DrillLibrary />);
+    fireEvent.click(screen.getByTestId('drill-new-first'));
+    fireEvent.click(screen.getByTestId('drill-new-photo'));
+    expect(screen.getByTestId('drill-sketch')).toBeInTheDocument();
+    expect(screen.getByTestId('sketch-mode-photo')).toHaveAttribute('aria-pressed', 'true');
   });
 });
 

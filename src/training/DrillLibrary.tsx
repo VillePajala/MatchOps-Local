@@ -12,13 +12,13 @@ import {
   HiOutlineTrash,
   HiOutlineClipboardDocumentList,
   HiOutlineSparkles,
+  HiOutlineCamera,
+  HiOutlinePencilSquare,
 } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
-import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import {
-  Z_LAYER,
   chipSelectedStyle,
   chipStyle,
   iconButtonCancelStyle,
@@ -31,10 +31,10 @@ import {
   segmentStyle,
   segmentTrackStyle,
   subtextStyle,
-  useCollapsingHeader,
 } from '@/styles/modalStyles';
 import { AgeFilterSelect, ageFilterOptions, chipSelectClass } from './DrillPicker';
-import TrainingModal from './TrainingModal';
+import BodyLayer from './BodyLayer';
+import ChoiceSheet from './ChoiceSheet';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
 import DrillEditor, { ageLabel, categoryLabel, drillAgeLabel, focusTagLabel, shelfLabel, type AiDrillDraftInfo } from './DrillEditor';
 import DrillSketchSheet, { EMPTY_SKETCH, type SketchState } from './DrillSketchSheet';
@@ -59,24 +59,34 @@ import { useDrills } from './useDrills';
 import { TRAINING_LIMITS, type Drill } from './types';
 
 /**
- * Harjoitteet: the coach's own drill library (full screen, portrait). Search,
- * filter by type or favourites, and per drill: open to edit, favourite,
- * duplicate, delete (asks first). "New drill" opens the editor on a blank
- * drill; it is stored only when saved with a name.
+ * Harjoitteet: the coach's own drill library, shown in place as Treenit's
+ * "Harjoitteet" segment (phase 1 S, owner 2026-12-10; it was a full-screen
+ * modal behind a "Harjoitteet" row). Search, filter by type or favourites,
+ * and per drill: open to edit, favourite, duplicate, delete (asks first).
+ *
+ * "+ Uusi harjoite" is the one way in to a new drill: with the AI connected
+ * (labs, consent, key) it opens a sheet - Käsin · Luonnoksesta (AI) · Kuvasta
+ * (AI); without it there is only one way, so the editor opens at once (a
+ * one-row sheet would be a wasted tap). A new drill is stored only when saved
+ * with a name.
  *
  * A second view lists the MatchOps starter drills (MatchOps-perusharjoitteet,
  * plan A6c): read-only, filtered by age (#31), each opening a read-only view
  * whose "Kopioi omaksi" saves an editable own copy and opens it.
  *
- * Lazily loaded from the Training tab, which only accounts with the
- * `training` flag see.
+ * Lazily loaded from the Training tab. Its full-screen surfaces (the drill
+ * editor, a starter drill, the AI sketch, the delete question) are portalled
+ * to the body: Home's tab content is its own stacking context (BodyLayer).
  */
 
+export type DrillSection = 'own' | 'starter';
+
 interface DrillLibraryProps {
-  isOpen: boolean;
-  onClose: () => void;
-  /** Which view opens first (Treenit's first-open card opens the starter drills). */
-  initialSection?: 'own' | 'starter';
+  /** Own drills or the starter drills, when the caller holds the choice (Treenit's first-open card opens the starters). */
+  section?: DrillSection;
+  onSectionChange?: (section: DrillSection) => void;
+  /** Which view shows first when the library holds the choice itself. */
+  initialSection?: DrillSection;
 }
 
 const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-11! flex-shrink-0 whitespace-nowrap`;
@@ -114,11 +124,16 @@ function SearchField({ t, value, onChange, testId }: { t: ReturnType<typeof useT
 const PLAYER_OPTIONS = Array.from({ length: 30 }, (_, i) => i + 1).filter((n) => n <= TRAINING_LIMITS.PLAYERS_MAX);
 
 
-export default function DrillLibrary({ isOpen, onClose, initialSection = 'own' }: DrillLibraryProps) {
+export default function DrillLibrary({ section: sectionProp, onSectionChange, initialSection = 'own' }: DrillLibraryProps) {
   const { t, i18n } = useTranslation();
   const { showToast } = useToast();
   const { drills, isLoading, isError, save, remove } = useDrills();
-  const [section, setSection] = useState<'own' | 'starter'>(initialSection);
+  const [ownSection, setOwnSection] = useState<DrillSection>(initialSection);
+  const section = sectionProp ?? ownSection;
+  const setSection = (next: DrillSection) => {
+    setOwnSection(next);
+    onSectionChange?.(next);
+  };
   // The age filter (#31), shared by both views: an ageKey, '' = all ages. The library has no practice: it starts on all.
   const [ageValue, setAgeValue] = useState('');
   const age = useMemo(() => parseAgeKey(ageValue), [ageValue]);
@@ -136,6 +151,8 @@ export default function DrillLibrary({ isOpen, onClose, initialSection = 'own' }
   // "Luonnostele (AI)" (#35): only while the coach's own AI is connected (labs, consent, key).
   const ai = useAiProviderState();
   const [sketching, setSketching] = useState(false);
+  /** "+ Uusi harjoite": the ways to start (only while the AI is connected). */
+  const [choosingNew, setChoosingNew] = useState(false);
   // The last sketch stays until the library closes, so a discarded draft can be sketched again.
   const [lastSketch, setLastSketch] = useState<SketchState>(EMPTY_SKETCH);
   const [deleting, setDeleting] = useState<Drill | null>(null);
@@ -171,16 +188,9 @@ export default function DrillLibrary({ isOpen, onClose, initialSection = 'own' }
   );
   const starterShelves = useMemo(() => DRILL_SHELVES.filter((x) => starters.some((d) => shelfOf(d) === x)), [starters]);
 
-  const covered = !!editing || !!deleting || !!starterOpen || sketching;
-  useEscapeToClose(isOpen && !covered, onClose);
-  const collapse = useCollapsingHeader();
-  // Back answers an open delete question first ("keep it"), then closes the library.
-  useModalHardwareBack(isOpen, () => {
-    if (deleting) {
-      setDeleting(null);
-      return true;
-    }
-    onClose();
+  // The phone's back answers an open delete question ("keep it"); the question has no back handling of its own.
+  useModalHardwareBack(!!deleting, () => {
+    setDeleting(null);
     return false;
   });
 
@@ -208,14 +218,14 @@ export default function DrillLibrary({ isOpen, onClose, initialSection = 'own' }
     if (!ok) showToast(t('training.drills.deleteFailed', 'Could not delete the drill. Try again.'), 'error');
   };
 
-  const startNew = () => setEditing({ drill: newDrill(), isNew: true });
-  const sketchButton = (testId: string, extra = '') =>
-    ai.connected ? (
-      <button type="button" onClick={() => setSketching(true)} className={`${secondaryButtonStyle} w-full min-h-12 ${extra}`} data-testid={testId}>
-        <HiOutlineSparkles className="h-5 w-5" aria-hidden="true" />
-        {t('training.ai.sketch', 'Sketch (AI)')}
-      </button>
-    ) : null;
+  const startManual = () => setEditing({ drill: newDrill(), isNew: true });
+  /** "+ Uusi harjoite": the sheet while the AI is connected, else straight to the editor. */
+  const startNew = () => (ai.connected ? setChoosingNew(true) : startManual());
+  /** Luonnoksesta (AI) opens the sketch on the pen, Kuvasta (AI) on the photo; the last sketch is kept. */
+  const startSketch = (mode: 'draw' | 'photo') => {
+    setLastSketch((s) => ({ ...s, mode }));
+    setSketching(true);
+  };
 
   /** "Kopioi omaksi": save an own copy, then open it in the editor among the own drills. */
   const copyStarter = async (drill: Drill) => {
@@ -234,41 +244,24 @@ export default function DrillLibrary({ isOpen, onClose, initialSection = 'own' }
   // A view switch, not an action: the house segmented control (X3).
   const sectionTab = (on: boolean) => `${on ? segmentSelectedStyle : segmentStyle} py-1.5 leading-tight`;
 
-  if (!isOpen) return null;
-
   return (
     <>
-      <TrainingModal
-        title={t('training.drills.title', 'Drills')}
-        onClose={onClose}
-        closeLabel={t('common.close', 'Close')}
-        closeTestId="drill-library-close"
-        zClass={Z_LAYER.modal}
-        testId="drill-library"
-        covered={covered}
-        collapse={collapse}
-        maxWidthClass="max-w-[1040px]"
-        header={
-          <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-3 px-4 pt-1 pb-3">
-            {section === 'own' && drills.length > 0 && (
-              <button type="button" onClick={startNew} className={`${primaryButtonStyle} w-full min-h-[52px] text-base`} data-testid="drill-new">
-                <HiPlus className="h-5 w-5" aria-hidden="true" />
-                {t('training.drills.new', 'New drill')}
-              </button>
-            )}
-            {section === 'own' && drills.length > 0 && sketchButton('drill-sketch-open')}
-            {/* Own drills | MatchOps starter drills */}
-            <div role="group" aria-label={t('training.drills.show', 'Show')} className={segmentTrackStyle}>
-              <button type="button" className={sectionTab(section === 'own')} aria-pressed={section === 'own'} onClick={() => setSection('own')} data-testid="drill-section-own">
-                {t('training.drills.ownTitle', 'Your drills')}
-              </button>
-              <button type="button" className={sectionTab(section === 'starter')} aria-pressed={section === 'starter'} onClick={() => setSection('starter')} data-testid="drill-section-starter">
-                {t('training.starter.tab', 'Starter drills')}
-              </button>
-            </div>
+      <div className="flex flex-col gap-3" data-testid="drill-library">
+          {section === 'own' && drills.length > 0 && (
+            <button type="button" onClick={startNew} className={`${primaryButtonStyle} w-full min-h-[52px] text-base`} data-testid="drill-new">
+              <HiPlus className="h-5 w-5" aria-hidden="true" />
+              {t('training.drills.new', 'New drill')}
+            </button>
+          )}
+          {/* Own drills | MatchOps starter drills */}
+          <div role="group" aria-label={t('training.drills.show', 'Show')} className={segmentTrackStyle}>
+            <button type="button" className={sectionTab(section === 'own')} aria-pressed={section === 'own'} onClick={() => setSection('own')} data-testid="drill-section-own">
+              {t('training.drills.ownTitle', 'Your drills')}
+            </button>
+            <button type="button" className={sectionTab(section === 'starter')} aria-pressed={section === 'starter'} onClick={() => setSection('starter')} data-testid="drill-section-starter">
+              {t('training.starter.tab', 'Starter drills')}
+            </button>
           </div>
-        }
-      >
           {section === 'starter' ? (
             <StarterSection
               t={t}
@@ -288,7 +281,7 @@ export default function DrillLibrary({ isOpen, onClose, initialSection = 'own' }
           <>
           {isError && (
             <p role="alert" className="rounded-2xl bg-surface px-4 py-3 text-[14px] text-ink-2" data-testid="drill-load-error">
-              {t('training.drills.loadFailed', 'Could not load your drills. Close and try again.')}
+              {t('training.drills.loadFailed', 'Could not load your drills. Try again later.')}
             </p>
           )}
 
@@ -312,7 +305,6 @@ export default function DrillLibrary({ isOpen, onClose, initialSection = 'own' }
                 <HiPlus className="h-5 w-5" aria-hidden="true" />
                 {t('training.drills.createFirst', 'Create your first drill')}
               </button>
-              {sketchButton('drill-sketch-open-first', 'max-w-[320px]')}
               <button
                 type="button"
                 onClick={() => setSection('starter')}
@@ -475,7 +467,49 @@ export default function DrillLibrary({ isOpen, onClose, initialSection = 'own' }
           )}
           </>
           )}
-      </TrainingModal>
+      </div>
+
+      <BodyLayer>
+      {choosingNew && (
+        <ChoiceSheet
+          t={t}
+          title={t('training.drills.new', 'New drill')}
+          testId="drill-new-sheet"
+          onClose={() => setChoosingNew(false)}
+          options={[
+            {
+              id: 'drill-new-manual',
+              icon: HiOutlinePencilSquare,
+              label: t('training.newDrill.manual', 'By hand'),
+              hint: t('training.newDrill.manualHint', 'Draw the field and write the drill yourself'),
+              onSelect: () => {
+                setChoosingNew(false);
+                startManual();
+              },
+            },
+            {
+              id: 'drill-new-sketch',
+              icon: HiOutlineSparkles,
+              label: t('training.newDrill.sketch', 'From a sketch (AI)'),
+              hint: t('training.newDrill.sketchHint', 'Sketch or dictate it, and the AI drafts the drill'),
+              onSelect: () => {
+                setChoosingNew(false);
+                startSketch('draw');
+              },
+            },
+            {
+              id: 'drill-new-photo',
+              icon: HiOutlineCamera,
+              label: t('training.newDrill.photo', 'From a photo (AI)'),
+              hint: t('training.newDrill.photoHint', 'A photo of a drill drawn on paper'),
+              onSelect: () => {
+                setChoosingNew(false);
+                startSketch('photo');
+              },
+            },
+          ]}
+        />
+      )}
 
       {starterOpen && (
         <StarterDrillView drill={starterOpen} copying={copying} onCopy={() => void copyStarter(starterOpen)} onClose={() => setStarterOpen(null)} />
@@ -516,6 +550,7 @@ export default function DrillLibrary({ isOpen, onClose, initialSection = 'own' }
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleting(null)}
       />
+      </BodyLayer>
     </>
   );
 }

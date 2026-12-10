@@ -3946,11 +3946,11 @@
     "matchMenuNote": "Ottelun aikana valikko sisältää ottelupäivän toiminnot:",
     "opponentNames": "Vastustajien nimet: kun kirjoitat joukkueen, jota vastaan olet jo pelannut, kenttä asettuu aiemmin käyttämääsi kirjoitusasuun, jotta sama joukkue pysyy tilastoissa yhtenä joukkueena. Jos vanha kirjoitusasu on väärä, valitse \"käytä minun kirjoitusasuani\", niin se korjataan myös kaikkiin aiempiin otteluihin.",
     "externalGames": "Lisätyt tilastot: pelin, jota ei kirjattu sovelluksessa otteluna, voi lisätä pelaajan tilastoihin Tilastot-välilehden Täydennä pelaajan tilastoja -riviltä tai Seura-välilehdellä pelaajan valikosta. Pelipaikat, laji ja sukupuoli vievät pelin oikeisiin tilastoihin.",
-    "homeTrainingTab": "Treenit: harjoitustapahtumat kalenterissa tai listana, uusi harjoitustapahtuma, harjoitekirjasto ja perusharjoitteet.",
+    "homeTrainingTab": "Treenit: ylhäällä Tapahtumat ja Harjoitteet. Tapahtumissa ovat harjoitustapahtumat kalenterina tai listana, Harjoitteissa omat harjoitteesi ja perusharjoitteet.",
     "homeBasicTraining": "Treenit-rivi: avaa treenien suunnittelun - harjoitustapahtumat, harjoitteet ja kalenterin.",
     "trainingTitle": "Treenit",
-    "trainingNew": "Uusi harjoitustapahtuma: päivä, aika, paikka ja harjoitteet. \"Uusi harjoitustapahtuma teemasta\" ehdottaa teemaan sopivia harjoitteita; \"Toistuu joka viikko\" tallentaa harjoitusvuoron.",
-    "trainingDrills": "Harjoitteet: omat harjoitteesi kenttäkuvineen, painopisteineen ja teemoineen sekä valmiit perusharjoitteet - \"Kopioi omaksi\" tekee muokattavan kopion.",
+    "trainingNew": "Tapahtumat: \"Uusi harjoitustapahtuma\" alkaa tyhjästä tai teemasta - teemasta ehdotamme teemaan sopivat harjoitteet. Päivä, aika ja paikka; \"Toistuu joka viikko\" tallentaa harjoitusvuoron.",
+    "trainingDrills": "Harjoitteet: omat harjoitteesi kenttäkuvineen, painopisteineen ja teemoineen sekä valmiit perusharjoitteet - \"Kopioi omaksi\" tekee muokattavan kopion. \"Uusi harjoite\" lisää oman.",
     "trainingCard": "Harjoitustapahtuma kentällä: avaa harjoitustapahtuma, niin näet aikataulun, menossa olevan harjoitteen kuvineen ja ajastimen. Toimii myös ilman verkkoa.",
     "trainingAttendance": "Läsnäolo (valinnainen, Treenien asetuksissa): pelaajasta tallennetaan vain paikalla tai poissa.",
     "trainingShare": "Jakaminen: harjoitustapahtuma PDF:nä tai puhelimen kuvina, tehdään puhelimessasi."
@@ -4542,7 +4542,6 @@
     "move": "Siirrä pilveen"
   },
   "training": {
-    "drillsRowSub": "Omat harjoitteet ja MatchOps-perusharjoitteet",
     "category": {
       "warmup": "Lämmittely",
       "technical": "Tekniikka",
@@ -4573,7 +4572,7 @@
       "favorites": "Suosikit",
       "noResults": "Ei osuvia harjoitteita.",
       "showAll": "Näytä kaikki",
-      "loadFailed": "Harjoitteita ei saatu ladattua. Sulje ja yritä uudelleen.",
+      "loadFailed": "Harjoitteita ei saatu ladattua. Yritä myöhemmin uudelleen.",
       "open": "Muokkaa: {{name}}",
       "favoriteOf": "Suosikki: {{name}}",
       "duplicateOf": "Monista: {{name}}",
@@ -5268,10 +5267,10 @@
       "title": "Treenit: suunnittele harjoitustapahtuma muutamassa minuutissa",
       "body": "Valitse teema, niin ehdotamme sopivat harjoitteet {{count}} valmiista perusharjoitteesta. Kentällä avaat harjoitustapahtuman: näet ajastimen ja seuraavan harjoitteen.",
       "ok": "Selvä",
-      "dismissLabel": "Piilota esittely"
+      "dismissLabel": "Piilota esittely",
+      "where": "Tapahtumat-kohdassa ovat kalenteri ja harjoitustapahtumasi, Harjoitteet-kohdassa omat harjoitteesi ja perusharjoitteet."
     },
     "aiPlan": {
-      "entry": "Harjoitustapahtuma kuvasta (AI)",
       "title": "Harjoitustapahtuma kuvasta (AI)",
       "intro": "Ota kuva kirjoitetusta harjoitussuunnitelmasta (taulu, paperi tai sivu) tai valitse kuvakaappaus ja rajaa se. Tekoäly täyttää harjoitustapahtuman ja käyttää harjoitteitasi, kun ne sopivat; tarkistat sen ennen tallennusta.",
       "idea": "Lisättävää (valinnainen)",
@@ -5286,6 +5285,27 @@
       "counts": "Omia harjoitteita: {{matched}} · uusia tähän harjoitustapahtumaan: {{created}}",
       "leftOut_one": "{{count}} epäselvä kohta jätettiin pois",
       "leftOut_other": "{{count}} epäselvää kohtaa jätettiin pois"
+    },
+    "segment": {
+      "label": "Treenit",
+      "sessions": "Tapahtumat",
+      "drills": "Harjoitteet"
+    },
+    "newSession": {
+      "blank": "Tyhjä",
+      "blankHint": "Valitset harjoitteet itse",
+      "theme": "Teemasta",
+      "themeHint": "Ehdotamme teemaan sopivat harjoitteet",
+      "photo": "Kuvasta (AI)",
+      "photoHint": "Paperisuunnitelman kuvasta tulee harjoitustapahtuma"
+    },
+    "newDrill": {
+      "manual": "Käsin",
+      "manualHint": "Piirrät kentän ja kirjoitat harjoitteen itse",
+      "sketch": "Luonnoksesta (AI)",
+      "sketchHint": "Piirrä tai sanele luonnos, niin tekoäly tekee harjoitteen",
+      "photo": "Kuvasta (AI)",
+      "photoHint": "Kuva paperille piirretystä harjoitteesta"
     }
   },
   "clubAdmin": {
