@@ -50,6 +50,8 @@ jest.mock('@/hooks/usePersonnel', () => ({
 const mockSyncWakeLock = jest.fn().mockResolvedValue(undefined);
 jest.mock('@/hooks/useWakeLock', () => ({ useWakeLock: () => ({ syncWakeLock: mockSyncWakeLock }) }));
 jest.mock('@/hooks/useModalHardwareBack', () => ({ useModalHardwareBack: jest.fn() }));
+/** The share sheet reads the drill library (a harjoite's equipment); none here. */
+jest.mock('../useDrills', () => ({ useDrills: () => ({ drills: [], isLoading: false, isError: false }) }));
 
 /** The fixture with a picture on the rondo block (17:30 start: 17:30 / 17:40 / 17:55-18:19). */
 const cardSession = (overrides: Partial<TrainingSession> = {}) => {
@@ -101,7 +103,9 @@ describe('PracticeCard: the session at a glance', () => {
     renderCard(cardSession({ expectedCount: 30 }));
     const card = screen.getByTestId('practice-card');
     expect(within(card).getByRole('heading', { name: 'Syötöt' })).toBeInTheDocument();
-    expect(card).toHaveTextContent('Whole age group');
+    // U11: the coach's only team names the practice, as on the PDF.
+    expect(card).toHaveTextContent('PEPO P10 · ');
+    expect(card).not.toHaveTextContent('Whole age group');
     expect(screen.getByTestId('card-meta')).toHaveTextContent('17:30–18:19 · 49 min · Kimpinen · ≈30 players · Ville');
     // The warm-up converted from the old warm-up block: its text as the instructions.
     expect(screen.getAllByTestId('card-description')[0]).toHaveTextContent('Jog Two laps');
@@ -345,6 +349,28 @@ describe('PracticeCard: block timer', () => {
     renderCard(cardSession());
     expect(currentBlocks()).toEqual([1]);
     fireEvent.click(screen.getByTestId('timer-stop'));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(screen.getByTestId('timer-start')).toBeInTheDocument();
+  });
+
+  /**
+   * Release review U3: the stop square sits next to "Next" - one mis-tap on the
+   * field must not end the practice. Stop asks; "Keep going" keeps the timer.
+   * @critical
+   */
+  it('stop asks first: "Keep going" keeps the running timer, "Stop" resets it', () => {
+    renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('timer-start'));
+    fireEvent.click(screen.getByTestId('timer-stop'));
+    expect(screen.getByRole('heading', { name: 'Stop the practice session?' })).toBeInTheDocument();
+    expect(screen.getByTestId('timer-next')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep going' }));
+    expect(screen.queryByRole('heading', { name: 'Stop the practice session?' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('timer-next')).toBeInTheDocument();
+    expect(screen.queryByTestId('timer-start')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('timer-stop'));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(screen.getByTestId('timer-start')).toBeInTheDocument();
   });
 });

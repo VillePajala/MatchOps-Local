@@ -39,7 +39,10 @@ import {
 import { sessionThemeOptions, splitEvenly } from './sessionBuilder';
 import { AgeFilterSelect, ageFilterOptions, type PracticeAge } from './DrillPicker';
 import { drillAgeLabel } from './DrillEditor';
-import { ageKey, parseAgeKey } from './drillLibrary';
+import { ageKey, parseAgeKey, practiceAgeOf } from './drillLibrary';
+import { getStarterDrills } from './starterDrills';
+import { useDrills } from './useDrills';
+import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, type ActivityBlock, type Drill, type TrainingSession } from './types';
 
 /** Theme chips shown (the most used first; the text field takes any other). */
@@ -66,7 +69,7 @@ interface Picks {
  * the practice's length; any row toggles. "Harjoitteita: 3 4 5 6" ticks that
  * many and splits the length evenly; "Jaa aika tasan" splits it over the
  * ticked ones (with Undo). With fewer than three matches the rest of the
- * library follows under "Muut harjoitteet". "Lisää harjoitukseen" hands the
+ * library follows under "Muut harjoitteet". "Lisää harjoitustapahtumaan" hands the
  * ticked drills (library copies, in list order) to the session editor, where
  * the coach orders them freely. Opened on a practice that already has
  * harjoitteet (owner 2026-12-07), the drills already there show as "Jo
@@ -94,7 +97,7 @@ export default function ThemePracticeSheet({
   initialMinutes: number;
   /**
    * The library drills already in the practice (owner 2026-12-07): shown as
-   * "jo harjoituksessa", never ticked, never added twice.
+   * "jo harjoitustapahtumassa", never ticked, never added twice.
    */
   inPractice?: ReadonlySet<string>;
   /** The minutes the practice's harjoitteet already take: the pre-tick fills only what is left. */
@@ -102,7 +105,7 @@ export default function ThemePracticeSheet({
   /** The practice being planned (left out of what the library learned). */
   sessionId?: string;
   gameType?: GameType;
-  /** The sheet's title (default "Uusi harjoitus teemasta"). */
+  /** The sheet's title (default "Uusi harjoitustapahtuma teemasta"). */
   title?: string;
   /** The practice's age group (#31): the list starts filtered to it. */
   practiceAge?: PracticeAge | null;
@@ -189,7 +192,7 @@ export default function ThemePracticeSheet({
   /** A row: the whole row toggles (a native checkbox inside its label, at least 56 px tall). */
   const row = (d: Drill) => {
     const inIt = already.has(d.id);
-    const n = inIt ? t('training.suggest.inPractice', 'Already in the session') : note(d);
+    const n = inIt ? t('training.suggest.inPractice', 'Already in the practice session') : note(d);
     return (
       <li key={d.id} className="relative before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden">
         <label
@@ -228,7 +231,7 @@ export default function ThemePracticeSheet({
 
   return (
     <TrainingModal
-      title={title ?? t('training.suggest.title', 'New session from a theme')}
+      title={title ?? t('training.suggest.title', 'New practice session from a theme')}
       onClose={onClose}
       closeLabel={t('common.close', 'Close')}
       closeTestId="theme-practice-close"
@@ -247,7 +250,7 @@ export default function ThemePracticeSheet({
             onClick={() => onApply({ theme: theme.trim(), minutes, blocks: tickedBlocks(tickedList, ticked, minutesOf) })}
             dataTestId="theme-practice-apply"
           >
-            {t('training.suggest.apply', 'Add to the session')}
+            {t('training.suggest.apply', 'Add to the practice session')}
           </ModalStickyPrimary>
         </div>
       }
@@ -343,7 +346,7 @@ export default function ThemePracticeSheet({
       {/* The tick list */}
       {!theme.trim() ? (
         <p className={`${subtextStyle} px-1 py-4 text-center`} data-testid="theme-practice-hint">
-          {t('training.suggest.pickTheme', 'Choose a theme to see the drills of your library that suit it.')}
+          {t('training.suggest.pickTheme', 'Choose a theme to see the drills that suit it, your own and the basic drills.')}
         </p>
       ) : shown.length === 0 ? (
         <p className={`${subtextStyle} px-1 py-4 text-center`} data-testid="theme-practice-empty">
@@ -375,4 +378,22 @@ export default function ThemePracticeSheet({
       )}
     </TrainingModal>
   );
+}
+
+/**
+ * "Uusi harjoitustapahtuma teemasta" from the Treenit tab, with the coach's library and
+ * the starter drills. Loaded with this sheet's chunk (T8), so Home does not
+ * carry the starter drills.
+ */
+export function ThemePracticeFromLibrary({
+  locale,
+  teamId,
+  ...props
+}: { locale?: string; teamId?: string } & Omit<React.ComponentProps<typeof ThemePracticeSheet>, 'drills' | 'starterDrills' | 'practiceAge'>) {
+  const { drills } = useDrills();
+  const starterDrills = useMemo(() => getStarterDrills(locale), [locale]);
+  // The new practice's team, else the one age group all the coach's teams share (#31).
+  const { data: teams = [] } = useTeamsQuery();
+  const practiceAge = useMemo(() => practiceAgeOf(teams, teamId), [teams, teamId]);
+  return <ThemePracticeSheet {...props} drills={drills} starterDrills={starterDrills} practiceAge={practiceAge} />;
 }

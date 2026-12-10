@@ -10,7 +10,7 @@ import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import { useKnownVenues } from '@/hooks/useKnownVenues';
-import DrillEditor from './DrillEditor';
+import DrillEditor, { categoryLabel } from './DrillEditor';
 import DrillPicker from './DrillPicker';
 import GroupsEditor from './GroupsEditor';
 import ThemePracticeSheet from './ThemePracticeSheet';
@@ -20,6 +20,7 @@ import {
   ModalSwitch,
   Z_LAYER,
   cardStyle,
+  subtextStyle,
   chipSelectedStyle,
   chipStyle,
   dangerButtonStyle,
@@ -91,9 +92,25 @@ import {
  * changes asks first; an existing session can be deleted (asks first).
  */
 
+/**
+ * A practice drafted by AI from a photo of a written plan ("Harjoitustapahtuma kuvasta
+ * (AI)", Treenit #35): the editor says so, shows the model's note and how the
+ * blocks were read, and leaving asks first (the draft is unsaved work).
+ */
+export interface AiPracticeDraftInfo {
+  model: string;
+  note?: string;
+  /** Blocks matched to a drill the coach has / made as new practice-only harjoitteet. */
+  matched: number;
+  created: number;
+  /** Parts of the answer left out (unknown drill references, unusable blocks). */
+  leftOut: number;
+}
+
 export interface SessionEditorProps {
   session: TrainingSession;
   isNew: boolean;
+  aiDraft?: AiPracticeDraftInfo;
   /** Resolves false when the save failed (the editor stays open). */
   onSave: (session: TrainingSession) => Promise<boolean>;
   /** Existing sessions only. Resolves false when the delete failed. */
@@ -127,7 +144,7 @@ interface SaveQuestion {
   resolve: (ok: boolean) => void;
 }
 
-export default function SessionEditor({ session, isNew, onSave, onDelete, onClose }: SessionEditorProps) {
+export default function SessionEditor({ session, isNew, aiDraft, onSave, onDelete, onClose }: SessionEditorProps) {
   const { t, i18n } = useTranslation();
   const { showToast } = useToast();
   const [draft, setDraft] = useState<TrainingSession>(session);
@@ -142,6 +159,12 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   const { drills, save: saveDrill } = useDrills();
   const starterDrills = useMemo(() => getStarterDrills(i18n?.language), [i18n?.language]);
   const library = useMemo(() => [...drills, ...starterDrills], [drills, starterDrills]);
+  // U12: each harjoite row names its drill's own type ("Pienpeli", "Rondo"), not a bare "Harjoite".
+  const categoryOf = useMemo(() => new Map(library.map((d) => [d.id, d.category])), [library]);
+  const kindLabelOf = (b: TrainingBlock): string | undefined => {
+    const c = b.type === 'activity' && b.drillId ? categoryOf.get(b.drillId) : undefined;
+    return c && c !== 'other' ? categoryLabel(t, c) : undefined;
+  };
   const { data: teams = [] } = useTeamsQuery();
   // The practice's age group (#31): the age filters of the picker and the theme list start on it.
   const practiceAge = useMemo(() => practiceAgeOf(teams, draft.teamId), [teams, draft.teamId]);
@@ -194,7 +217,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   const [repeatChoice, setRepeatChoice] = useState<boolean | null>(null);
   const repeat = repeatChoice ?? !!matchingSlot(schedule.slots, draft);
 
-  const dirty = JSON.stringify(draft) !== JSON.stringify(session) || repeatChoice !== null;
+  const dirty = JSON.stringify(draft) !== JSON.stringify(session) || repeatChoice !== null || (isNew && !!aiDraft);
   const covered = !!confirm || !!picking || !!groupsOf || !!drillEdit || suggesting;
 
   const set = <K extends keyof TrainingSession>(key: K, value: TrainingSession[K]) => setDraft((d) => ({ ...d, [key]: value }));
@@ -352,7 +375,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
    * whole 5-minute steps (`splitBlocksEvenly`); only this practice changes,
    * and Undo in the toast puts the minutes back.
    */
-  /** The library drills already in the practice: the theme list shows them as "jo harjoituksessa". */
+  /** The library drills already in the practice: the theme list shows them as "jo harjoitustapahtumassa". */
   const inPracticeIds = useMemo(() => new Set(sessionDrillIds(draft.blocks)), [draft.blocks]);
 
   const canSplit = (planned ?? 0) > 0 && draft.blocks.filter((b) => b.type === 'activity').length >= 2;
@@ -412,7 +435,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
       slots = slots.filter((x) => x.id !== shown.id);
     }
     if (!(await updateTrainingSettings({ slots: slots.length > 0 ? slots : undefined }))) {
-      showToast(t('training.slots.repeatFailed', 'The practice was saved, but its weekly slot was not. Try again in the training settings.'), 'error');
+      showToast(t('training.slots.repeatFailed', 'The practice session was saved, but its weekly slot was not. Try again in the training settings.'), 'error');
     }
   };
 
@@ -437,7 +460,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   return (
     <>
       <TrainingModal
-        title={isNew ? t('training.session.newTitle', 'New session') : t('training.session.editTitle', 'Edit session')}
+        title={isNew ? t('training.session.newTitle', 'New practice session') : t('training.session.editTitle', 'Edit practice session')}
         onClose={() => void requestClose()}
         closeLabel={t('common.cancel', 'Cancel')}
         closeTestId="session-cancel"
@@ -446,10 +469,31 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
         covered={covered}
         footer={
           <ModalStickyPrimary onClick={requestSave} disabled={saving} dataTestId="session-save">
-            {t('training.session.save', 'Save session')}
+            {t('training.session.save', 'Save practice session')}
           </ModalStickyPrimary>
         }
       >
+        {aiDraft && (
+          <div className={`${cardStyle} flex flex-col gap-2`} data-testid="session-ai-draft-note">
+            <p className="text-[15px] leading-snug text-ink">
+              {t('training.aiPlan.draftNote', 'Made by AI from your photo. Check everything: nothing is saved until you press Save practice session.')}
+            </p>
+            <p className={subtextStyle} data-testid="session-ai-counts">
+              {t('training.aiPlan.counts', 'Drills you have: {{matched}} · new for this practice session: {{created}}', {
+                matched: aiDraft.matched,
+                created: aiDraft.created,
+              })}
+              {aiDraft.leftOut > 0 && ` · ${t('training.aiPlan.leftOut', '{{count}} unclear parts were left out', { count: aiDraft.leftOut })}`}
+            </p>
+            {aiDraft.note && (
+              <p className="text-[15px] leading-snug text-ink" data-testid="session-ai-note">
+                {t('training.ai.note', 'AI: {{note}}', { note: aiDraft.note })}
+              </p>
+            )}
+            <p className={subtextStyle}>{t('training.ai.model', 'Model: {{model}}', { model: aiDraft.model })}</p>
+          </div>
+        )}
+
         {/* When and where, and the theme: one card (the house form card). */}
         <div className={`${cardStyle} flex flex-col gap-4`}>
           {/* Date + time: side by side from 360 px; stacked on a narrower phone so the date shows whole (E6). */}
@@ -582,7 +626,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
               disabled={!draft.startTime}
               hint={
                 draft.startTime
-                  ? t('training.slots.repeatHint', 'Saved as a practice slot: the calendar shows the weeks not planned yet.')
+                  ? t('training.slots.repeatHint', 'Saved as a practice slot: the calendar shows the slot days not planned yet.')
                   : t('training.slots.repeatNeedsTime', 'Choose the time first.')
               }
               dataTestId="session-repeat"
@@ -678,6 +722,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
                   levels={TRAINING_GROUPS_ENABLED ? levels : []}
                   groups={b.type === 'groups' ? effectiveGroups(b, pool) : undefined}
                   sizingPlayers={sizingPlayers}
+                  kindLabel={kindLabelOf(b)}
                   playerName={playerName}
                   onChange={replaceBlock}
                   onMove={(dir) => setBlocks((bs) => moveBlock(bs, i, dir))}
@@ -754,7 +799,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
         {!isNew && onDelete && (
           <button type="button" onClick={() => setConfirm('delete')} className={`${dangerButtonStyle} w-full`} data-testid="session-delete">
             <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
-            {t('training.session.delete', 'Delete session')}
+            {t('training.session.delete', 'Delete practice session')}
           </button>
         )}
       </TrainingModal>
@@ -827,7 +872,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
       <ConfirmationModal
         isOpen={confirm === 'discard'}
         title={t('training.drills.discardTitle', 'Discard changes?')}
-        message={t('training.session.discardBody', 'Your changes to this session are not saved.')}
+        message={t('training.session.discardBody', 'Your changes to this practice session are not saved.')}
         confirmLabel={t('training.drills.discard', 'Discard')}
         cancelLabel={t('training.drills.keepEditing', 'Keep editing')}
         variant="danger"
@@ -839,8 +884,8 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
       />
       <ConfirmationModal
         isOpen={confirm === 'delete'}
-        title={t('training.session.deleteTitle', 'Delete session?')}
-        message={t('training.session.deleteBody', 'The session is removed. Your drills stay in the library.')}
+        title={t('training.session.deleteTitle', 'Delete practice session?')}
+        message={t('training.session.deleteBody', 'The practice session is removed. Your drills stay in the library.')}
         confirmLabel={t('training.drills.delete', 'Delete')}
         variant="danger"
         onConfirm={() => void confirmDelete()}
@@ -849,7 +894,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
       <ConfirmationModal
         isOpen={confirm === 'empty'}
         title={t('training.session.emptyTitle', 'Save without drills?')}
-        message={t('training.session.emptyBody', 'This session has no drills yet. You can add them later.')}
+        message={t('training.session.emptyBody', 'This practice session has no drills yet. You can add them later.')}
         confirmLabel={t('training.session.emptySave', 'Save anyway')}
         cancelLabel={t('training.drills.keepEditing', 'Keep editing')}
         onConfirm={() => void save()}
@@ -877,7 +922,7 @@ function SaveChoiceDialog({
   const label: Record<PracticeSaveChoice, { title: string; body: string }> = {
     library: {
       title: t('training.saveChoice.library', 'Update the library'),
-      body: t('training.saveChoice.libraryBody', 'The drill changes in your library too. Earlier practices keep their own copy.'),
+      body: t('training.saveChoice.libraryBody', 'The drill changes in your library too. Earlier practice sessions keep their own copy.'),
     },
     version: {
       title: options.includes('library')
@@ -888,7 +933,7 @@ function SaveChoiceDialog({
         : t('training.saveChoice.toLibraryBody', 'The drill is added to your library as your own.'),
     },
     only: {
-      title: t('training.saveChoice.only', 'Only this practice'),
+      title: t('training.saveChoice.only', 'Only this practice session'),
       body: t('training.saveChoice.onlyBody', 'The library stays as it was.'),
     },
   };
