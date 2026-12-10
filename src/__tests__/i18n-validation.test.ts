@@ -844,7 +844,8 @@ describe('Translation File Validation', () => {
       // Treenit item size: +11 training.diagram.* (size, sizeHint, sizeName.xs / s / m / l, itemSize,
       // itemSizeLess, itemSizeMore, itemSizeReset, itemSizeValue). 4844.
       // Share per drill: +3 training.share.overview / phase / fromStartRange. 4847.
-      expect(enKeys.length).toBe(4847);
+      // Ottelulehti share style: +4 training.share.phases / kitTitle / kitBody / playersRange. 4851.
+      expect(enKeys.length).toBe(4851);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1114,7 +1115,8 @@ describe('Translation File Validation', () => {
       // Treenit #35 Luonnostele (AI) (+29, see EN above). 4789.
       // Treenit release (see EN above). 4833. Treenit item size (+11, see EN above). 4844.
       // Share per drill: +3 training.share.overview / phase / fromStartRange. 4847.
-      expect(fiKeys.length).toBe(4847);
+      // Ottelulehti share style (+4, see EN above). 4851.
+      expect(fiKeys.length).toBe(4851);
     });
   });
 });

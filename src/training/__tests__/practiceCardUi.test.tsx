@@ -50,6 +50,8 @@ jest.mock('@/hooks/usePersonnel', () => ({
 const mockSyncWakeLock = jest.fn().mockResolvedValue(undefined);
 jest.mock('@/hooks/useWakeLock', () => ({ useWakeLock: () => ({ syncWakeLock: mockSyncWakeLock }) }));
 jest.mock('@/hooks/useModalHardwareBack', () => ({ useModalHardwareBack: jest.fn() }));
+/** The share sheet reads the drill library (a harjoite's equipment); none here. */
+jest.mock('../useDrills', () => ({ useDrills: () => ({ drills: [], isLoading: false, isError: false }) }));
 
 /** The fixture with a picture on the rondo block (17:30 start: 17:30 / 17:40 / 17:55-18:19). */
 const cardSession = (overrides: Partial<TrainingSession> = {}) => {

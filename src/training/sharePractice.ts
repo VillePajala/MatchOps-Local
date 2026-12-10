@@ -3,9 +3,8 @@
  * the coach taps "Jaa" (a dynamic import from the Practice Card), so none of
  * this is in the app's first download.
  *
- * - PDF: A4 landscape pages (shareRender: a quick-reference page of big
- *   pictures, then every harjoite whole) as JPEG images in a small PDF
- *   (sharePdf) - for printing and for a PDF reader.
+ * - PDF: phone-screen pages (1:2, sharePdf PHONE_PAGE; shareRender: the
+ *   overview, then one harjoite a page) as JPEG images in a small PDF.
  * - Images: phone PNGs - an overview, then one image per harjoite
  *   ("01-yleiskuva.png", "02-rondo-4v1.png" ...) - glanceable on the field
  *   without a PDF reader.
@@ -23,7 +22,7 @@ import { downloadBlob } from '@/utils/downloadBlob';
 import { drawFieldBackground, drawFieldMarkings } from '@/utils/fieldDrawing';
 import type { GameType } from '@/types/game';
 import DrillDiagramBoard, { boardHeight } from './DrillDiagramBoard';
-import { buildPdf, type PdfPage } from './sharePdf';
+import { PHONE_PAGE, buildPdf, type PdfPage } from './sharePdf';
 import { phoneImageCanvases, sharePageCanvases, type DiagramImage, type RenderOptions } from './shareRender';
 import { paintSvg } from './shareSvgPaint';
 import type { ShareModel } from './shareModel';
@@ -114,11 +113,19 @@ export function imageFileName(index: number, label: string, fallback: string): s
   return `${String(index + 1).padStart(2, '0')}-${slugify(label) || slugify(fallback) || 'image'}.png`;
 }
 
-/** Wait for the app's web fonts, so the pages use them (offline they come from the cache). */
-async function fontsReady(families: string[]): Promise<void> {
+/**
+ * Wait for the app's web fonts (next/font, self-hosted: Inter and Barlow
+ * Condensed, both SIL OFL) in the weights the pages use, so the pages use them
+ * (offline they come from the cache; when one fails the system font is used).
+ */
+async function fontsReady(body: string, display: string): Promise<void> {
   try {
     if (typeof document === 'undefined' || !document.fonts) return;
-    await Promise.all(families.filter(Boolean).map((f) => document.fonts.load(`700 32px ${f}`).catch(() => undefined)));
+    const faces = [
+      ...(body ? ['400', '500', '600'].map((w) => `${w} 32px ${body}`) : []),
+      ...(display ? ['700 32px', 'italic 800 32px', '800 32px'].map((w) => `${w} ${display}`) : []),
+    ];
+    await Promise.all(faces.map((f) => document.fonts.load(f).catch(() => undefined)));
     await document.fonts.ready;
   } catch {
     // The system font is used instead.
@@ -133,18 +140,18 @@ export async function makeShareFiles(
     date,
     filePrefix,
     pageLabel,
-    phaseLabel,
+    phasesLabel,
   }: {
     gameType?: GameType;
     date: string;
     filePrefix: string;
     pageLabel: (n: number, total: number) => string;
-    phaseLabel: (n: number, total: number) => string;
+    phasesLabel: (total: number) => string;
   },
 ): Promise<ShareFiles> {
   const body = cssVar('--font-inter');
   const display = cssVar('--font-barlow-condensed');
-  await fontsReady([body, display]);
+  await fontsReady(body, display);
 
   const drawn: DiagramImage[] = [];
   // Memory (release review T12): one page / image canvas at a time - drawn,
@@ -153,7 +160,7 @@ export async function makeShareFiles(
   const renderOpts: RenderOptions = {
     fonts: { body: body ? `${body}, system-ui, sans-serif` : undefined, display: display ? `${display}, ${body || 'system-ui'}, sans-serif` : undefined },
     pageLabel,
-    phaseLabel,
+    phasesLabel,
     diagramImage: (diagram, pixelWidth) => {
       const img = drawDiagram(diagram, gameType, pixelWidth);
       if (img) drawn.push(img);
@@ -177,7 +184,7 @@ export async function makeShareFiles(
           release(canvas);
         }
       }
-      const bytes = buildPdf(pages, { title: `${model.title} · ${model.subtitle}` });
+      const bytes = buildPdf(pages, { title: `${model.title} · ${model.subtitle}`, size: PHONE_PAGE });
       const file = new File([bytes], `${stem}.pdf`, { type: 'application/pdf' });
       return { kind, files: [file], bytes: file.size, pages: pages.length };
     }

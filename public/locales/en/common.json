@@ -5087,8 +5087,8 @@
     "share": {
       "open": "Share",
       "title": "Share the practice",
-      "pdf": "PDF to print",
-      "pdfBody": "A4 landscape: page 1 shows every drill as a big picture, then the drills in full, who leads where, groups.",
+      "pdf": "PDF file",
+      "pdfBody": "Readable on a phone: first the running order, every drill as a picture and the equipment, then each drill on its own page, who leads where, the groups.",
       "images": "Images for phones",
       "imagesBody": "An overview, then one picture per drill: to read on the field, no PDF reader needed.",
       "readyPdf_one": "PDF ready: 1 page, {{size}}",
@@ -5117,11 +5117,15 @@
       "timeline": "Timeline",
       "groups": "Groups",
       "footer": "Made with MatchOps",
-      "pdfBodyPlain": "A4 landscape: page 1 shows every drill as a big picture, then the drills in full.",
+      "pdfBodyPlain": "Readable on a phone: first the running order, every drill as a picture and the equipment, then each drill on its own page.",
       "privacyPlain": "Made on this phone. There is no link: you choose who gets the files.",
       "overview": "Overview",
-      "phase": "Phase {{n}}/{{total}}",
-      "fromStartRange": "+{{from}}–{{to}} min"
+      "phase": "phase",
+      "fromStartRange": "+{{from}}–{{to}} min",
+      "phases": "{{n}} phases",
+      "kitTitle": "Take to the pitch",
+      "kitBody": "The equipment of every drill together.",
+      "playersRange": "{{min}}–{{max}} players"
     },
     "calendar": {
       "list": "List",

@@ -750,16 +750,28 @@ the new categories would otherwise be refused by the cloud and stay unsynced).
   picture); **nothing new is stored**. The guiding principle "every harjoite goes to the library"
   holds as built in PR 2: a harjoite designed inside a practice is saved to the library, editing one
   asks Päivitä kirjastoon / Tallenna uutena versiona / Vain tähän harjoitukseen.
-- **#8 "Jaa"** (Practice Card header): **PDF tulostettavaksi** (A4 landscape) or **Kuvat
-  puhelimeen** (1080 px wide PNGs). Since 2026-12-10 (owner): the PDF's page 1 is a quick
-  reference - the header, then every harjoite as a big numbered picture with its time, name and
-  minutes (a grid sized to fit; many harjoitteet go on to page 2); then the details in two
-  columns. The phone images are an overview ("01-yleiskuva.png": header, timeline, the same
-  picture tiles) and then ONE image per harjoite ("02-<name>.png" ...), as tall as its content. A
-  harjoite is never split across pages or images: one too long is drawn smaller and, only then,
-  its longest texts end with "…". A phased drill shows its key frame (the most arrows) with a
-  "Vaihe n/N" badge, its frames as a small strip in the details. A bare block (no picture or
-  text, e.g. a drinks break) is in the timeline only. Content: a title band (theme, date, time range, age group, place, coaches,
+- **#8 "Jaa"** (Practice Card header): **PDF-tiedosto** or **Kuvat puhelimeen**, both in the
+  "Ottelulehti" style the owner chose on 2026-12-10 (a matchday programme: a navy band with a
+  slanted cut, big italic Barlow Condensed titles, amber numbers and times, Inter body text, white
+  paper). Coaches read them on PHONES, never print, so both are 1080 px wide with body text at
+  34 px (about 13 px on a phone screen, readable without zooming); the PDF's pages are 1:2 (A4
+  wide, twice as tall: the shape of a phone screen, so a page fills it at fit-width). The overview
+  ("01-yleiskuva.png" / the PDF's first page or two): the band (age group, theme, weekday, big
+  date, time range, place), the running order (one row per block with its clock time and the
+  harjoite's number; a bare block such as a drinks break is a light row without a number), every
+  harjoite as a numbered tile (its key picture, name, time and minutes) and **"Mukaan
+  kentälle"**: every harjoite's equipment together, one tick box per thing. The equipment comes
+  from the library drill each harjoite was copied from (`drillId`: own and starter drills; a
+  harjoite without one adds nothing); the same thing in several harjoitteet (same name and
+  colour) is listed once at its LARGEST quantity, since the drills are run one after another.
+  Then ONE image / PDF page per harjoite ("02-<name>.png" ...): a strip with the practice and
+  "n / N", the big outlined number, its type, name, time range, minutes and player count, the big
+  picture, for a phased drill its frames as numbered steps, the instructions, Tavoitteet,
+  Helpota / Vaikeuta and Välineet. A harjoite is never split: one too long gets a smaller picture
+  (to half), then smaller text (to 80 %), and only then its longest texts end with "…". A phased
+  drill's tile shows its key frame (the most arrows) with an "n vaihetta" badge. In the PDF the
+  kit card moves full width under the running order when it would otherwise stand alone on a
+  page. Content: a title band (theme, date, time range, age group, place, coaches,
   expected count, length), the timeline with clock times and the end, each harjoite with its
   picture (drawn by the app's own v2 board), paragraphs and goals list under its heading, for a
   part in groups who leads where (A: group - coach; B: pistes with their coach and the rotation by
