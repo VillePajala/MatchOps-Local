@@ -6,7 +6,7 @@ import { HiArrowUturnLeft, HiOutlineMicrophone, HiOutlineSparkles, HiOutlineStop
 import NumericInput from '@/components/NumericInput';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import { useInMemoryRecorder, type MemoryClip, type MicFailure } from '@/hooks/useDictationCapture';
+import { SILENT_PEAK_LEVEL, useInMemoryRecorder, type MemoryClip, type MicFailure } from '@/hooks/useDictationCapture';
 import {
   ModalStickyPrimary,
   Z_LAYER,
@@ -470,7 +470,7 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
  *
  * Hidden (the keyboard-mic hint instead) where the browser cannot record.
  */
-type DictationFailure = MicFailure | TranscriptionFailure | 'noKey' | 'timeout' | 'empty';
+type DictationFailure = MicFailure | TranscriptionFailure | 'noKey' | 'timeout' | 'empty' | 'tooShort' | 'silent';
 type DictationStatus =
   | { kind: 'idle' }
   | { kind: 'starting' }
@@ -498,8 +498,15 @@ function IdeaDictation({ language, disabled, onText, onBusyChange, fallback }: I
 
   const transcribe = useCallback(
     async (clip: MemoryClip | null) => {
+      // Not sent (no cost): a take under a second, or one the level meter
+      // heard no speech in. Silent audio is what makes the model hand the
+      // hint back as the "transcript".
       if (!clip) {
-        setStatus({ kind: 'error', failure: 'empty' });
+        setStatus({ kind: 'error', failure: 'tooShort' });
+        return;
+      }
+      if (clip.peakLevel !== null && clip.peakLevel < SILENT_PEAK_LEVEL) {
+        setStatus({ kind: 'error', failure: 'silent' });
         return;
       }
       const engine = getTranscriptionEngine();
@@ -520,6 +527,7 @@ function IdeaDictation({ language, disabled, onText, onBusyChange, fallback }: I
         // Billed whether or not words came back.
         recordAiUsage('transcription', estimateTranscriptionUsd(clip.durationMs));
         if (controller.signal.aborted) return;
+        // Empty also covers a reply that only repeated the hint (the engine drops it).
         if (!spoken.trim()) {
           setStatus({ kind: 'error', failure: 'empty' });
           return;
@@ -575,7 +583,9 @@ function IdeaDictation({ language, disabled, onText, onBusyChange, fallback }: I
         seconds: TRANSCRIPTION_TIMEOUT_MS / 1000,
       }),
       rejected: t('training.ai.dictateRejected', 'Your AI provider could not transcribe that. Try again, or type the idea.'),
-      empty: t('training.ai.dictateEmpty', 'No words were heard. Try again a little closer to the microphone.'),
+      empty: t('training.ai.dictateEmpty', 'The speech did not come through clearly. Try again closer to the phone.'),
+      tooShort: t('training.ai.dictateTooShort', 'The recording was under a second, so nothing was sent. Keep recording while you tell the idea.'),
+      silent: t('training.ai.dictateSilent', 'The microphone heard no speech, so nothing was sent. Try again closer to the phone.'),
     })[failure];
 
   const maxSeconds = SKETCH_DICTATION_MAX_MS / 1000;

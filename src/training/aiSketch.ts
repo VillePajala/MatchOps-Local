@@ -85,17 +85,28 @@ export const SKETCH_IDEA_MAX = 2000;
 export const SKETCH_DICTATION_MAX_MS = 120_000;
 
 /**
- * The transcription hint for dictating a drill idea: coaching words the
+ * The transcription hint for dictating a drill idea: one or two sentences of
+ * context, in the audio's language, that name the coaching words the
  * recognizer otherwise mishears. Only these words - a drill has no players, so
  * unlike match dictation no names or roster go with the audio.
+ *
+ * Prose, not a word list: OpenAI's guide shows a transcription prompt as a
+ * sentence of context ("A customer support call about ...") and says the
+ * prompt should match the audio language
+ * (developers.openai.com/api/docs/guides/speech-to-text, "Prompting"). The
+ * earlier bare "Jalkapalloharjoite: rondo, kartio, ..." list was what the
+ * model handed back as the transcript of a quiet take; anything it still
+ * echoes is caught by isPromptEcho in the engine.
  */
-const SKETCH_DICTATION_TERMS: Record<'fi' | 'en', string> = {
+const SKETCH_DICTATION_HINT: Record<'fi' | 'en', string> = {
   fi:
-    'Jalkapalloharjoite: rondo, kartio, tötsä, jalkapohja, laituri, keskitys, seinäsyöttö, pujottelu, pienpeli, ' +
-    'maalivahti, harhautus, puolustaja, hyökkääjä, pikkumaali, ylivoima, alivoima, prässi, kosketus.',
+    'Valmentaja kuvailee jalkapalloharjoitetta. Siinä voi olla rondoja, kartioita, tötsiä, jalkapohjalla ' +
+    'kuljetusta, laitureita, keskityksiä, seinäsyöttöjä, pujottelua, pienpeliä, maalivahteja, harhautuksia, ' +
+    'puolustajia, hyökkääjiä, pikkumaaleja, ylivoimaa ja prässiä.',
   en:
-    'Football drill: rondo, cones, sole of the foot, winger, cross, one-two, dribbling slalom, small-sided game, ' +
-    'goalkeeper, feint, defender, attacker, small goals, overload, press, touch.',
+    'A coach describes a football drill. It may have rondos, cones, sole-of-the-foot touches, wingers, crosses, ' +
+    'one-twos, a dribbling slalom, a small-sided game, goalkeepers, feints, defenders, attackers, small goals, ' +
+    'an overload and a press.',
 };
 
 /** The transcription language for the coach's UI language (fi or en). */
@@ -104,7 +115,7 @@ export function sketchDictationLanguage(language: string): 'fi' | 'en' {
 }
 
 export function sketchDictationPrompt(language: string): string {
-  return SKETCH_DICTATION_TERMS[sketchDictationLanguage(language)];
+  return SKETCH_DICTATION_HINT[sketchDictationLanguage(language)];
 }
 
 /** Appends a transcribed take to the idea text (on its own line), within the idea's cap. */

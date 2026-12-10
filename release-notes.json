@@ -4,6 +4,12 @@
     {
       "date": "2026-12-10",
       "internal": true,
+      "en": ["Dictation, in testing only: a quiet or unclear take is no longer turned into stray words; the app version no longer overlaps in Settings."],
+      "fi": ["Sanelu, vain testikäytössä: hiljaisesta tai epäselvästä tallenteesta ei enää tule ylimääräistä tekstiä; versiorivi ei mene päällekkäin asetuksissa."]
+    },
+    {
+      "date": "2026-12-10",
+      "internal": true,
       "en": ["Training planning, in testing only: make the marks on a drill picture smaller or bigger, all at once or one player or thing at a time."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: harjoitekuvan merkit pienemmiksi tai isommiksi, kaikki kerralla tai yksi pelaaja tai väline kerrallaan."]
     },
