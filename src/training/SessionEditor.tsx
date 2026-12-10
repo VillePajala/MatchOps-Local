@@ -35,6 +35,8 @@ import {
 } from '@/styles/modalStyles';
 import { BlockCard, Stepper, blockName, minutesText, type HarjoiteTarget } from './SessionBlocks';
 import TrainingModal from './TrainingModal';
+import { RowFunnelControls, useAiRowFunnel } from './AiRowFunnel';
+import type { PlanPhotoMemory } from './aiFunnel';
 import {
   activityFromDrill,
   addPartDrill,
@@ -105,12 +107,19 @@ export interface AiPracticeDraftInfo {
   created: number;
   /** Parts of the answer left out (unknown drill references, unusable blocks). */
   leftOut: number;
+  /** The breaks the photo showed (drinks, a talk): the AI funnel does not offer a drill for them. */
+  breakIds?: string[];
 }
 
 export interface SessionEditorProps {
   session: TrainingSession;
   isNew: boolean;
   aiDraft?: AiPracticeDraftInfo;
+  /**
+   * The plan photo of a from-photo import, in memory while this editor is open
+   * (the AI funnel crops each row's part from it). The opener releases it.
+   */
+  planPhoto?: PlanPhotoMemory;
   /** Resolves false when the save failed (the editor stays open). */
   onSave: (session: TrainingSession) => Promise<boolean>;
   /** Existing sessions only. Resolves false when the delete failed. */
@@ -144,7 +153,7 @@ interface SaveQuestion {
   resolve: (ok: boolean) => void;
 }
 
-export default function SessionEditor({ session, isNew, aiDraft, onSave, onDelete, onClose }: SessionEditorProps) {
+export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSave, onDelete, onClose }: SessionEditorProps) {
   const { t, i18n } = useTranslation();
   const { showToast } = useToast();
   const [draft, setDraft] = useState<TrainingSession>(session);
@@ -217,11 +226,23 @@ export default function SessionEditor({ session, isNew, aiDraft, onSave, onDelet
   const [repeatChoice, setRepeatChoice] = useState<boolean | null>(null);
   const repeat = repeatChoice ?? !!matchingSlot(schedule.slots, draft);
 
-  const dirty = JSON.stringify(draft) !== JSON.stringify(session) || repeatChoice !== null || (isNew && !!aiDraft);
-  const covered = !!confirm || !!picking || !!groupsOf || !!drillEdit || suggesting;
-
   const set = <K extends keyof TrainingSession>(key: K, value: TrainingSession[K]) => setDraft((d) => ({ ...d, [key]: value }));
-  const setBlocks = (update: (blocks: TrainingBlock[]) => TrainingBlock[]) => setDraft((d) => ({ ...d, blocks: update(d.blocks) }));
+  const setBlocks = useCallback((update: (blocks: TrainingBlock[]) => TrainingBlock[]) => setDraft((d) => ({ ...d, blocks: update(d.blocks) })), []);
+
+  // The AI funnel (phase 1 "A"): "Ei harjoitetta" rows, "Luo harjoite (AI)", "Luo kaikki (AI)".
+  const funnel = useAiRowFunnel({
+    blocks: draft.blocks,
+    setBlocks,
+    photo: planPhoto,
+    breaks: aiDraft?.breakIds,
+    theme: draft.theme,
+    age: practiceAge?.range.max,
+    gameType,
+    saveDrill,
+  });
+
+  const dirty = JSON.stringify(draft) !== JSON.stringify(session) || repeatChoice !== null || (isNew && !!aiDraft);
+  const covered = !!confirm || !!picking || !!groupsOf || !!drillEdit || suggesting || funnel.asking;
   const replaceBlock = (block: TrainingBlock) => setBlocks((bs) => bs.map((b) => (b.id === block.id ? block : b)));
   const changePart = (blockId: string, change: (b: GroupsBlock) => GroupsBlock) =>
     setBlocks((bs) => bs.map((b) => (b.id === blockId && b.type === 'groups' ? change(b) : b)));
@@ -709,9 +730,12 @@ export default function SessionEditor({ session, isNew, aiDraft, onSave, onDelet
               {t('training.session.noBlocks', 'Start from the theme or add drills one at a time.')}
             </p>
           )}
+          {funnel.band}
           {draft.blocks.length > 0 && (
             <ol className={groupedListStyle}>
-              {draft.blocks.map((b, i) => (
+              {draft.blocks.map((b, i) => {
+                const rowFunnel = funnel.rowProps(b);
+                return (
                 <BlockCard
                   key={b.id}
                   block={b}
@@ -731,8 +755,11 @@ export default function SessionEditor({ session, isNew, aiDraft, onSave, onDelet
                   onNewPartDrill={(blockId) => startNewDrill({ kind: 'part', blockId, itemId: null })}
                   onEdit={startEdit}
                   onEditGroups={TRAINING_GROUPS_ENABLED ? () => setGroupsOf(b.id) : undefined}
+                  noDrill={rowFunnel?.noDrill}
+                  funnel={rowFunnel && <RowFunnelControls funnel={rowFunnel} failureText={funnel.failureText} />}
                 />
-              ))}
+                );
+              })}
             </ol>
           )}
           {/* #29b: the length split evenly over the harjoitteet of this practice (Undo in the toast). */}
@@ -851,6 +878,8 @@ export default function SessionEditor({ session, isNew, aiDraft, onSave, onDelet
           onClose={() => setDrillEdit(null)}
         />
       )}
+
+      {funnel.confirm}
 
       {question && <SaveChoiceDialog t={t} options={question.options} onAnswer={(c) => void answer(c)} />}
 

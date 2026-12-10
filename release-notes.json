@@ -4,6 +4,12 @@
     {
       "date": "2026-12-10",
       "internal": true,
+      "en": ["Training, in testing only: rows without a drill offer Create drill (AI), or Create all with the cost shown first; save a drill to the library."],
+      "fi": ["Treenit, vain testikäytössä: rivi ilman harjoitetta tarjoaa Luo harjoite (AI) tai Luo kaikki, hinta näkyy ensin; harjoitteen voi tallentaa kirjastoon."]
+    },
+    {
+      "date": "2026-12-10",
+      "internal": true,
       "en": ["Training: clearer words - a whole practice is a practice session, a drill's list is Key points and its tags are Themes."],
       "fi": ["Treenit: selkeämmät sanat - koko treeni on harjoitustapahtuma, harjoitteen lista on Painopisteet ja sen tunnisteet ovat Teemat."]
     },

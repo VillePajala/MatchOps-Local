@@ -200,6 +200,10 @@ export interface BlockCardProps {
   onEdit?: (target: HarjoiteTarget) => void;
   /** Open the groups editor (groups parts). */
   onEditGroups?: () => void;
+  /** The AI funnel (AiRowFunnel.tsx): the row has no drill - its edit button reads "Edit by hand". */
+  noDrill?: boolean;
+  /** The AI funnel's mark and buttons for this row, shown under the row's buttons. */
+  funnel?: React.ReactNode;
 }
 
 /** The title a unit shows in headings and button labels. */
@@ -332,7 +336,7 @@ export function LevelVariantsEditor({
   );
 }
 
-function ActivityBody({ block, gameType, levels, onChange, onEdit }: BlockCardProps & { block: ActivityBlock }) {
+function ActivityBody({ block, gameType, levels, onChange, onEdit, noDrill, funnel }: BlockCardProps & { block: ActivityBlock }) {
   const { t } = useTranslation();
   const name = blockName(t, block);
   // Only a real picture: an empty placeholder read as a broken image (C4).
@@ -366,10 +370,11 @@ function ActivityBody({ block, gameType, levels, onChange, onEdit }: BlockCardPr
         {onEdit && (
           <button type="button" className={SMALL_BTN} onClick={() => onEdit({ kind: 'block', blockId: block.id })} data-testid="block-edit">
             <HiOutlinePencilSquare className="h-4 w-4" aria-hidden="true" />
-            {t('training.session.editDrill', 'Edit')}
+            {noDrill ? t('training.aiFunnel.editByHand', 'Edit by hand') : t('training.session.editDrill', 'Edit')}
           </button>
         )}
       </div>
+      {funnel}
       <LevelVariantsEditor levels={levels} variants={block.levelVariants} name={name} onChange={(levelVariants) => onChange({ ...block, levelVariants })} />
     </div>
   );

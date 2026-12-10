@@ -854,7 +854,7 @@ describe('Translation File Validation', () => {
       // Ottelulehti share style: +4 training.share.phases / kitTitle / kitBody / playersRange. 4888.
       // Words (W, owner 2026-12-10): -1 training.share.filePrefix (a file name is the date, time and theme),
       // +1 training.sessions.noTheme (a list row with no theme). 4888.
-      expect(enKeys.length).toBe(4888);
+      expect(enKeys.length).toBe(4912);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1130,7 +1130,7 @@ describe('Translation File Validation', () => {
       // preview/treenit-all: both above together. 4884.
       // Ottelulehti share style (+4, see EN above). 4888.
       // Words (-1 +1, see EN above). 4888.
-      expect(fiKeys.length).toBe(4888);
+      expect(fiKeys.length).toBe(4912);
     });
   });
 });
