@@ -51,6 +51,21 @@ jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: moc
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 jest.mock('../sketchImage', () => ({ renderSketchImage: () => PNG }));
 
+/** The photo path: decoding and cropping need a real canvas (photoImage.test.ts); here they are stand-ins. */
+const CROPPED = 'data:image/jpeg;base64,Q1JPUFBFRA==';
+const mockLoadPhoto = jest.fn();
+const mockExportCropped = jest.fn();
+jest.mock('../photoImage', () => {
+  const actual = jest.requireActual<typeof import('../photoImage')>('../photoImage');
+  return {
+    ...actual,
+    loadPhoto: (file: File) => mockLoadPhoto(file),
+    exportCroppedPhoto: (photo: unknown, crop: unknown) => mockExportCropped(photo, crop),
+    turnPhoto: (p: { width: number; height: number; canvas: unknown }) => ({ ...p, width: p.height, height: p.width }),
+  };
+});
+const workingPhoto = () => ({ canvas: { marker: 'working' }, width: 1200, height: 900 });
+
 const mockSave = jest.fn();
 jest.mock('../useDrills', () => {
   const ReactActual = jest.requireActual<typeof import('react')>('react');
@@ -733,5 +748,150 @@ describe('Luonnostele (AI): dictating the idea', () => {
     openSketch();
     expect(screen.queryByTestId('sketch-dictate')).not.toBeInTheDocument();
     expect(screen.getByText("You can dictate with your keyboard's microphone.")).toBeInTheDocument();
+  });
+});
+
+describe('Luonnostele (AI): Kuva (a cropped photo)', () => {
+  const photoFile = () => new File([new Uint8Array([0xff, 0xd8, 0xff])], 'board.jpg', { type: 'image/jpeg' });
+  const pickPhoto = async (file: File = photoFile()) => {
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('sketch-photo-input-gallery'), { target: { files: [file] } });
+    });
+  };
+
+  const previewDraws = jest.fn();
+  beforeEach(() => {
+    // The preview is a canvas (the CSP allows no data: images); jsdom has none, so a stand-in context.
+    // jsdom has no canvas: only the preview gets a stand-in context (its drawImage watched); others stay without one.
+    jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      return this.getAttribute('data-testid') === 'sketch-photo-preview'
+        ? ({ clearRect: jest.fn(), drawImage: previewDraws } as unknown as CanvasRenderingContext2D)
+        : null;
+    } as unknown as typeof HTMLCanvasElement.prototype.getContext);
+    mockLoadPhoto.mockImplementation(async () => workingPhoto());
+    mockExportCropped.mockImplementation(() => ({ dataUrl: CROPPED, w: 1200, h: 450 }));
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('switches between Draw and Photo; Photo offers the camera and the gallery with the privacy reminder', () => {
+    connect();
+    openSketch();
+    expect(screen.getByTestId('sketch-mode-draw')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('sketch-surface')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('sketch-mode-photo'));
+    expect(screen.getByTestId('sketch-mode-photo')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('sketch-surface')).not.toBeInTheDocument();
+    expect(screen.getByTestId('sketch-photo-input-camera')).toHaveAttribute('capture', 'environment');
+    expect(screen.getByTestId('sketch-photo-input-camera')).toHaveAttribute('accept', expect.stringContaining('image/*'));
+    expect(screen.getByTestId('sketch-photo-input-gallery')).not.toHaveAttribute('capture');
+    expect(screen.getByTestId('sketch-photo-privacy')).toHaveTextContent('Crop out names and faces – only the cropped area is sent.');
+    expect(screen.getByTestId('sketch-privacy')).toHaveTextContent('Only the cropped picture');
+    // Text alone is not enough in photo mode: a photo is the input.
+    fireEvent.change(screen.getByTestId('sketch-idea'), { target: { value: 'rondo' } });
+    expect(screen.getByTestId('drill-sketch-send')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('sketch-mode-draw'));
+    expect(screen.getByTestId('sketch-surface')).toBeInTheDocument();
+  });
+
+  it('crops by dragging a corner, turns 90° and resets to the whole picture', async () => {
+    connect();
+    openSketch();
+    fireEvent.click(screen.getByTestId('sketch-mode-photo'));
+    await pickPhoto();
+    expect(screen.getByTestId('sketch-photo-preview').tagName).toBe('CANVAS');
+    expect(previewDraws).toHaveBeenCalledWith({ marker: 'working' }, 0, 0, 1200, 900);
+    expect(screen.getByTestId('sketch-photo-crop')).toHaveAttribute('data-crop', '0.000,0.000,1.000,1.000');
+    const frame = screen.getByTestId('sketch-photo-crop').parentElement as HTMLElement;
+    frame.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300, right: 400, bottom: 300, x: 0, y: 0, toJSON: () => ({}) });
+    const handle = screen.getByTestId('sketch-photo-handle-nw');
+    fireEvent.pointerDown(handle, { clientX: 0, clientY: 0, pointerId: 3 });
+    fireEvent.pointerMove(handle, { clientX: 100, clientY: 150, pointerId: 3 });
+    fireEvent.pointerUp(handle, { clientX: 100, clientY: 150, pointerId: 3 });
+    expect(screen.getByTestId('sketch-photo-crop')).toHaveAttribute('data-crop', '0.250,0.500,0.750,0.500');
+    fireEvent.click(screen.getByTestId('sketch-photo-rotate'));
+    // The same area stays selected after the turn.
+    expect(screen.getByTestId('sketch-photo-crop')).toHaveAttribute('data-crop', '0.000,0.250,0.500,0.750');
+    fireEvent.click(screen.getByTestId('sketch-photo-full'));
+    expect(screen.getByTestId('sketch-photo-crop')).toHaveAttribute('data-crop', '0.000,0.000,1.000,1.000');
+  });
+
+  /** @critical only the cropped picture goes - one image, high detail, no strokes - and the draft opens unsaved with the note. */
+  it('sends only the cropped image and opens the draft with the AI note', async () => {
+    connect();
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{ message: { content: JSON.stringify({ ...answer, note: 'Kuvassa on myös toinen harjoite.' }) }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 3000, completion_tokens: 3000 },
+      }),
+    });
+    openSketch();
+    drawStroke(); // a stroke drawn first must not travel with the photo
+    fireEvent.click(screen.getByTestId('sketch-mode-photo'));
+    await pickPhoto();
+    expect(screen.getByTestId('drill-sketch-send')).toBeEnabled();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-sketch-send'));
+    });
+    await waitFor(() => expect(screen.getByTestId('drill-editor')).toBeInTheDocument());
+
+    const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body)) as {
+      messages: { role: string; content: string | { type: string; text?: string; image_url?: { url: string; detail: string } }[] }[];
+    };
+    const user = body.messages.find((m) => m.role === 'user')!.content as { type: string; text?: string; image_url?: { url: string; detail: string } }[];
+    const images = user.filter((p) => p.type === 'image_url');
+    expect(images).toHaveLength(1);
+    expect(images[0].image_url).toEqual({ url: CROPPED, detail: 'high' });
+    expect(String((fetchMock.mock.calls[0][1] as RequestInit).body)).not.toContain(PNG);
+    const data = JSON.parse(user[0].text!);
+    expect(data.source).toBe('photo');
+    expect(data.strokes).toBeUndefined();
+    expect(mockExportCropped).toHaveBeenCalledWith(expect.objectContaining({ width: 1200 }), { x: 0, y: 0, w: 1, h: 1 });
+
+    expect(screen.getByTestId('drill-ai-draft-note')).toHaveTextContent('Made by AI from your photo.');
+    expect(screen.getByTestId('drill-ai-note')).toHaveTextContent('AI: Kuvassa on myös toinen harjoite.');
+    expect(screen.queryByTestId('drill-ai-overlay-toggle')).not.toBeInTheDocument();
+    expect(mockSave).not.toHaveBeenCalled();
+  });
+
+  it('says why a picture cannot be used: not a picture, HEIC the browser cannot open, decode failure', async () => {
+    connect();
+    openSketch();
+    fireEvent.click(screen.getByTestId('sketch-mode-photo'));
+    const { PhotoError } = jest.requireActual<typeof import('../photoImage')>('../photoImage');
+
+    mockLoadPhoto.mockRejectedValueOnce(new PhotoError('unsupported'));
+    await pickPhoto(new File(['x'], 'notes.pdf', { type: 'application/pdf' }));
+    expect(screen.getByTestId('sketch-photo-error')).toHaveAttribute('data-failure', 'unsupported');
+
+    mockLoadPhoto.mockRejectedValueOnce(new PhotoError('heic'));
+    await pickPhoto(new File(['x'], 'IMG_1.HEIC', { type: 'image/heic' }));
+    expect(screen.getByTestId('sketch-photo-error')).toHaveTextContent('cannot open HEIC');
+
+    mockLoadPhoto.mockRejectedValueOnce(new Error('boom'));
+    await pickPhoto();
+    expect(screen.getByTestId('sketch-photo-error')).toHaveAttribute('data-failure', 'decode');
+    expect(screen.getByTestId('drill-sketch-send')).toBeDisabled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('a crop that cannot be made small enough is not sent', async () => {
+    connect();
+    openSketch();
+    fireEvent.click(screen.getByTestId('sketch-mode-photo'));
+    await pickPhoto();
+    const { PhotoError } = jest.requireActual<typeof import('../photoImage')>('../photoImage');
+    mockExportCropped.mockImplementationOnce(() => {
+      throw new PhotoError('tooLarge');
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-sketch-send'));
+    });
+    expect(screen.getByTestId('sketch-error')).toHaveAttribute('data-failure', 'photoTooLarge');
+    expect(screen.getByTestId('sketch-error')).toHaveTextContent('too large');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

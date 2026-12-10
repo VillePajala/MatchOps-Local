@@ -489,7 +489,10 @@ export default function DrillLibrary({ isOpen, onClose }: DrillLibraryProps) {
             setEditing({
               drill: result.drill,
               isNew: true,
-              ai: { overlay: sketch.strokes, overlayArea: sketch.area, dropped: result.dropped, model: result.model },
+              ai:
+                sketch.mode === 'photo'
+                  ? { overlay: [], overlayArea: sketch.area, dropped: result.dropped, model: result.model, source: 'photo', note: result.note }
+                  : { overlay: sketch.strokes, overlayArea: sketch.area, dropped: result.dropped, model: result.model, note: result.note },
             });
           }}
           onClose={() => setSketching(false)}

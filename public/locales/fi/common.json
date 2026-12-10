@@ -5198,7 +5198,29 @@
       "draftNote": "Tekoäly teki tämän luonnoksestasi. Tarkista kaikki: mitään ei tallenneta ennen kuin painat Tallenna harjoite.",
       "dropped_one": "{{count}} virheellinen kohta vastauksesta jätettiin pois.",
       "dropped_other": "{{count}} virheellistä kohtaa vastauksesta jätettiin pois.",
-      "showSketch": "Näytä oma luonnos"
+      "showSketch": "Näytä oma luonnos",
+      "mode": "Piirrä tai kuva",
+      "modeDraw": "Piirrä",
+      "modePhoto": "Kuva",
+      "photoIntro": "Ota kuva taulusta, paperista tai sivusta tai valitse kuvakaappaus. Rajaa se harjoitteeseen; tekoäly tekee siitä harjoitteen, jota voit muokata ennen tallennusta.",
+      "privacyPhoto": "Vain rajattu kuva, tekstisi ja (jos sanelet) äänesi lähtevät omalle tekoälypalvelullesi omalla avaimellasi. Mitään ei tallenneta.",
+      "draftNotePhoto": "Tekoäly teki tämän kuvastasi. Tarkista kaikki: mitään ei tallenneta ennen kuin painat Tallenna harjoite.",
+      "note": "Tekoäly: {{note}}",
+      "photo": {
+        "take": "Ota kuva",
+        "pick": "Valitse kuvista",
+        "loading": "Avataan kuvaa…",
+        "privacy": "Rajaa pois nimet ja kasvot – vain rajattu alue lähetetään.",
+        "cropLabel": "Rajausalue: vedä kulmista",
+        "cropHint": "Vedä kulmista ja rajaa vain harjoite.",
+        "rotate": "Käännä 90°",
+        "fullCrop": "Koko kuva",
+        "change": "Toinen kuva",
+        "errorUnsupported": "Tiedosto ei ole kuva. Valitse valokuva tai kuvakaappaus.",
+        "errorHeic": "Tämä selain ei avaa HEIC-kuvia. Ota kuvasta kuvakaappaus tai vaihda kameran muodoksi \"Yhteensopivin\" (JPEG).",
+        "errorTooLarge": "Kuva on liian suuri. Rajaa pienemmäksi tai valitse pienempi kuva.",
+        "errorDecode": "Kuvaa ei voitu avata. Kokeile toista kuvaa."
+      }
     }
   },
   "clubAdmin": {

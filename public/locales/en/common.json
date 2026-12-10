@@ -5198,7 +5198,29 @@
       "draftNote": "Made by AI from your sketch. Check everything: nothing is saved until you press Save drill.",
       "dropped_one": "{{count}} invalid item in the answer was left out.",
       "dropped_other": "{{count}} invalid items in the answer were left out.",
-      "showSketch": "Show my sketch"
+      "showSketch": "Show my sketch",
+      "mode": "Draw or photo",
+      "modeDraw": "Draw",
+      "modePhoto": "Photo",
+      "photoIntro": "Photograph a whiteboard, a paper sketch or a page, or pick a screenshot. Crop it to the drill; AI turns it into a drill you can edit before saving.",
+      "privacyPhoto": "Only the cropped picture, your text and (when you dictate) your voice go to your own AI provider, on your key. Nothing is stored.",
+      "draftNotePhoto": "Made by AI from your photo. Check everything: nothing is saved until you press Save drill.",
+      "note": "AI: {{note}}",
+      "photo": {
+        "take": "Take a photo",
+        "pick": "Pick a picture",
+        "loading": "Opening the picture…",
+        "privacy": "Crop out names and faces – only the cropped area is sent.",
+        "cropLabel": "Crop area: drag the corners",
+        "cropHint": "Drag the corners to crop to the drill only.",
+        "rotate": "Turn 90°",
+        "fullCrop": "Whole picture",
+        "change": "Other picture",
+        "errorUnsupported": "That file is not a picture. Pick a photo or a screenshot.",
+        "errorHeic": "This browser cannot open HEIC photos. Take a screenshot of the photo, or set the camera to \"Most compatible\" (JPEG).",
+        "errorTooLarge": "The picture is too large. Crop it smaller or pick a smaller picture.",
+        "errorDecode": "The picture could not be opened. Try another one."
+      }
     }
   },
   "clubAdmin": {

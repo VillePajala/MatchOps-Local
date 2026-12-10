@@ -33,6 +33,7 @@ import {
   mapSketchAnswer,
   sketchReasoningEffort,
   sketchResponseSchema,
+  SKETCH_NOTE_MAX,
   type SketchInput,
   SKETCH_IDEA_MAX as IDEA_MAX_FOR_DICTATION,
   appendDictatedIdea,
@@ -335,6 +336,56 @@ describe('the request', () => {
     expect(usd).toBeGreaterThan(0);
     expect(usd).toBeLessThan(0.1);
     expect(estimateSketchUsd(input(), 'gpt-6-luna')).toBeLessThan(usd);
+  });
+});
+
+describe('Kuva: a cropped photo instead of the pen', () => {
+  const photoInput = (): SketchInput => ({ ...input(), source: 'photo', photoSize: { w: 1600, h: 1200 } });
+  const JPEG = 'data:image/jpeg;base64,/9j/4AAQ';
+
+  it('sends the idea and hints, no strokes or area, and the photo as ONE high-detail image', () => {
+    const parts = buildSketchUserContent(photoInput(), JPEG);
+    expect(parts).toHaveLength(2);
+    expect(parts[1]).toEqual({ type: 'image_url', image_url: { url: JPEG, detail: 'high' } });
+    expect(JSON.parse((parts[0] as { text: string }).text)).toEqual({
+      source: 'photo',
+      idea: '3v1 rondo, kaksi kosketusta',
+      hints: { players: 8, minutes: 12, age: null },
+    });
+  });
+
+  it('the photo instructions read text, map common symbols, ignore the rest and pick one drill', () => {
+    const text = buildSketchInstructions('fi', 'photo');
+    expect(text).toContain('whiteboard');
+    expect(text).toContain('handwritten or printed text');
+    expect(text).toMatch(/solid arrow = a pass, a dashed arrow = a run without the ball, a wavy \/ zigzag arrow = a dribble/);
+    expect(text).toContain('conventions');
+    expect(text).toContain('vary');
+    expect(text).toContain('Ignore what is not about the drill');
+    expect(text).toContain('most prominent / central one');
+    expect(text).toContain('in Finnish');
+    // The pen instructions stay as they were (no photo rules).
+    expect(buildSketchInstructions('fi')).not.toContain('whiteboard');
+  });
+
+  it('the schema carries an optional note; the mapper keeps it trimmed and capped', () => {
+    const schema = sketchResponseSchema() as { required: string[]; properties: Record<string, unknown> };
+    expect(schema.required).toContain('note');
+    expect(schema.properties.note).toEqual({ anyOf: [{ type: 'string' }, { type: 'null' }] });
+    const base = { name: 'Rondo', category: 'rondo', durationMinutes: 10, description: 'x', coachingPoints: [], equipment: [], diagram: null };
+    expect(mapSketchAnswer({ ...base, note: '  Kuvassa on toinenkin harjoite.  ' }, { area: 'half', gameType: 'soccer' })?.note).toBe(
+      'Kuvassa on toinenkin harjoite.',
+    );
+    expect(mapSketchAnswer({ ...base, note: 'x'.repeat(2000) }, { area: 'half', gameType: 'soccer' })?.note).toHaveLength(SKETCH_NOTE_MAX);
+    expect(mapSketchAnswer({ ...base, note: null }, { area: 'half', gameType: 'soccer' })).not.toHaveProperty('note');
+    expect(mapSketchAnswer({ ...base, note: '   ' }, { area: 'half', gameType: 'soccer' })).not.toHaveProperty('note');
+  });
+
+  it('a photo is estimated with its larger image (more tokens than the sketch)', () => {
+    expect(estimateSketchUsd(photoInput())).toBeGreaterThanOrEqual(estimateSketchUsd(input()));
+    const small = estimateSketchUsd({ ...photoInput(), photoSize: { w: 400, h: 300 } }, 'gpt-4.1-mini');
+    const big = estimateSketchUsd({ ...photoInput(), photoSize: { w: 1600, h: 1200 } }, 'gpt-4.1-mini');
+    expect(big).toBeGreaterThanOrEqual(small);
   });
 });
 

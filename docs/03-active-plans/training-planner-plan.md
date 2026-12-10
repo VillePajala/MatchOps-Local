@@ -1373,6 +1373,7 @@ has no free drawing (the match view's tactics board has).
   flag, deleted; the provider answered by a mocked route): screenshots `ai35-*` at 360 px.
 - **Open:** (1) Live quality with a real key is untested (only the owner has one): try a few
   sketches and say what the model gets wrong.
+- **"Piirrä | Kuva"** (owner 2026-12-10, branch `feat/treenit-ai-photo`, no migration): a photo (camera `capture=environment` or gallery; HEIC where the browser decodes it, else a clear message) of a whiteboard / paper / page / screenshot instead of the pen, cropped (a plain draggable rectangle, no dependency) and turned 90° on the device, upright by EXIF, sent as ONE re-encoded JPEG of the cropped area only (≤1600 px, ~0.8, ≤400 KB, no EXIF; `photoImage.ts`, `PhotoCropPicker.tsx`) at `detail: high`; nothing stored. The prompt reads handwritten / printed text, maps common symbols (conventions vary), ignores the rest, builds the most central drill and names others in a new optional `note` shown in the draft. +20 `training.ai.*` (4829 keys).
 - **Dictating the idea** (owner 2026-12-09, branch `feat/treenit-ai-sketch-dictation`, no migration).
   A "Sanele" mic button (44 px) under "Kerro idea", on the Kirjuri transcription engine
   (`src/utils/transcription.ts`, BYOK `/v1/audio/transcriptions`, model `gpt-4o-mini-transcribe`,
