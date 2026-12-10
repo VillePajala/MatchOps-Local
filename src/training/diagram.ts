@@ -1824,6 +1824,8 @@ export type DiagramEditorAction =
   /** The selected players' and things' own size one step up / down, or back to normal (`reset`). */
   | { type: 'scaleItems'; dir: -1 | 1 }
   | { type: 'resetScale' }
+  /** The selected players' and things' own size set to `value` (the selection sheet's slider). */
+  | { type: 'setItemScale'; value: number }
   /** The drawing's size for every mark ("Merkkien koko"). */
   | { type: 'itemScale'; value: number }
   | { type: 'setObject'; patch: ObjectPatch }
@@ -2130,12 +2132,16 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     case 'nudge':
       return commit(state, translateItems(state.diagram, state.selected, action.dx, action.dy), { mergeKey: 'nudge' });
     case 'scaleItems':
-    case 'resetScale': {
+    case 'resetScale':
+    case 'setItemScale': {
       const players = indexesOf(state, 'players');
       const objects = indexesOf(state, 'objects');
       if (players.size === 0 && objects.size === 0) return state;
       const size = <I extends { scale?: number }>(item: I): I =>
-        withOwnScale(item, action.type === 'resetScale' ? 1 : stepItemScale(ownScale(item), action.dir));
+        withOwnScale(
+          item,
+          action.type === 'resetScale' ? 1 : action.type === 'setItemScale' ? action.value : stepItemScale(ownScale(item), action.dir),
+        );
       const next = {
         ...state.diagram,
         players: state.diagram.players.map((p, i) => (players.has(i) ? size(p) : p)),
@@ -2145,9 +2151,9 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
         next.players.every((p, i) => ownScale(p) === ownScale(state.diagram.players[i])) &&
         next.objects.every((o, i) => ownScale(o) === ownScale(state.diagram.objects[i]));
       if (same) return state;
-      // Repeated taps on - / + for the same selection are one undo step.
+      // Repeated taps on - / + (or a slide) for the same selection are one undo step.
       const key = `scale:${state.selected.map((r) => `${r.list}${r.index}`).join(',')}`;
-      return commit(state, next, action.type === 'scaleItems' ? { mergeKey: key } : {});
+      return commit(state, next, action.type === 'resetScale' ? {} : { mergeKey: key });
     }
     case 'itemScale': {
       const next = withItemScale(state.diagram, action.value);

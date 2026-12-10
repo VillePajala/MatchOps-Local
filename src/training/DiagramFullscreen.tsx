@@ -189,10 +189,12 @@ export interface FullscreenShellProps {
   escape?: boolean;
   testId: string;
   children: React.ReactNode;
+  /** Edge to edge (the editor's tray and dock reach the screen's sides and bottom); the safe areas stay. */
+  bare?: boolean;
 }
 
 /** The overlay itself: the whole screen, inside the safe areas, above the drill editor. */
-export function FullscreenShell({ label, onClose, escape = true, testId, children }: FullscreenShellProps) {
+export function FullscreenShell({ label, onClose, escape = true, testId, children, bare = false }: FullscreenShellProps) {
   useFullscreenLifetime(onClose, escape);
   if (typeof document === 'undefined') return null;
   return createPortal(
@@ -203,9 +205,9 @@ export function FullscreenShell({ label, onClose, escape = true, testId, childre
       className={`s1-canvas fixed inset-0 z-[75] flex flex-col overflow-hidden font-ui text-ink antialiased`}
       style={{
         paddingTop: 'env(safe-area-inset-top)',
-        paddingBottom: 'max(6px, env(safe-area-inset-bottom))',
-        paddingLeft: 'max(6px, env(safe-area-inset-left))',
-        paddingRight: 'max(6px, env(safe-area-inset-right))',
+        paddingBottom: bare ? 'env(safe-area-inset-bottom)' : 'max(6px, env(safe-area-inset-bottom))',
+        paddingLeft: bare ? 'env(safe-area-inset-left)' : 'max(6px, env(safe-area-inset-left))',
+        paddingRight: bare ? 'env(safe-area-inset-right)' : 'max(6px, env(safe-area-inset-right))',
       }}
       data-testid={testId}
     >

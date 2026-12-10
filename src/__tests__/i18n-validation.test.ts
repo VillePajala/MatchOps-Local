@@ -868,7 +868,10 @@ describe('Translation File Validation', () => {
       // Round 2 (owner 2026-12-10): +7 ai.sendingTitle, ai.elapsed, aiPlan.sendingTitle, aiFunnel.progressTitle,
       // equipment.less, equipment.more, session.dragHintOnce; -5 ai.sending, aiPlan.sending, equipment.manual,
       // equipment.reset, diagram.sizeShort. 4981.
-      expect(enKeys.length).toBe(4981);
+      // Round 3 design (Välineet C, editor B + C's selection sheet): +25 (equipment summary/source
+      // lines, quick add; the dock groups, the tray, the templates strip, the selection sheet)
+      // -14 (the palette, the last-used tool, the old popover and strip words). 4992.
+      expect(enKeys.length).toBe(4992);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1151,7 +1154,10 @@ describe('Translation File Validation', () => {
       // Round 2 (owner 2026-12-10): +7 ai.sendingTitle, ai.elapsed, aiPlan.sendingTitle, aiFunnel.progressTitle,
       // equipment.less, equipment.more, session.dragHintOnce; -5 ai.sending, aiPlan.sending, equipment.manual,
       // equipment.reset, diagram.sizeShort. 4981.
-      expect(fiKeys.length).toBe(4981);
+      // Round 3 design (Välineet C, editor B + C's selection sheet): +25 (equipment summary/source
+      // lines, quick add; the dock groups, the tray, the templates strip, the selection sheet)
+      // -14 (the palette, the last-used tool, the old popover and strip words). 4992.
+      expect(fiKeys.length).toBe(4992);
     });
   });
 });
