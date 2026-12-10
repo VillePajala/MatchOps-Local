@@ -837,9 +837,13 @@ describe('Translation File Validation', () => {
       // penThick, hintPen, hintRoute). 4760.
       // Treenit #35 Luonnostele (AI): +27 training.ai.* (sketch screen, errors, the draft note,
       // dropped_one / _other, showSketch), +aiSettings.drillSketchNote / usageSketches. 4789.
+      // Treenit LATER polish: +training.drills.focusHint, +training.share.saveSeveral;
+      // -training.session.drillBlock (rows name the drill's type), -training.calendar.title
+      // (one "Month · Week · List" control). Net 0: 4807.
+      // Treenit release (feature switch, Basic row, first-open card, guide, legal): 4833.
       // Treenit item size: +11 training.diagram.* (size, sizeHint, sizeName.xs / s / m / l, itemSize,
-      // itemSizeLess, itemSizeMore, itemSizeReset, itemSizeValue). 4818.
-      expect(enKeys.length).toBe(4818);
+      // itemSizeLess, itemSizeMore, itemSizeReset, itemSizeValue). 4844.
+      expect(enKeys.length).toBe(4844);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1107,8 +1111,8 @@ describe('Translation File Validation', () => {
       // Treenit #33 phases (+13, see EN above). 4753.
       // Treenit route arrows + pen (+7, see EN above). 4760.
       // Treenit #35 Luonnostele (AI) (+29, see EN above). 4789.
-      // Treenit item size (+11, see EN above). 4818.
-      expect(fiKeys.length).toBe(4818);
+      // Treenit release (see EN above). 4833. Treenit item size (+11, see EN above). 4844.
+      expect(fiKeys.length).toBe(4844);
     });
   });
 });

@@ -31,6 +31,7 @@ import {
   useCollapsingHeader,
 } from '@/styles/modalStyles';
 import TrainingModal from './TrainingModal';
+import ConfirmationModal from '@/components/ConfirmationModal';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useWakeLock } from '@/hooks/useWakeLock';
@@ -40,7 +41,7 @@ import type { GameType } from '@/types/game';
 import DrillDiagramBoard, { DrillDiagramThumb, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
 import { DiagramFullscreenViewer, useLandscape } from './DiagramFullscreen';
 import { DrillAdaptations, TextParagraphs, pointsHeadingLabel } from './DrillEditor';
-import { practiceAgeGroup } from './drillLibrary';
+import { practiceAgeGroup, practiceGroupLabel } from './drillLibrary';
 import { blockName, groupLabel, modelName, partDrillName } from './SessionBlocks';
 import { effectiveGroups, groupPool, localDate, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
@@ -231,6 +232,9 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   >(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [timer, setTimer] = usePracticeTimer(session.id);
+  // Stop asks first (release review U3): the stop square sits next to "Seuraava",
+  // and one mis-tap on the field must not end the running practice.
+  const [stopAsk, setStopAsk] = useState(false);
   const now = useNow(!!timer);
   const [vibrateOn, setVibrateOn] = useVibrationSetting();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -244,6 +248,8 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const gameType: GameType = teams.find((x) => x.id === session.teamId)?.gameType ?? 'soccer';
   // The age group for the shared header: the session's team, else the one age group all teams share.
   const ageGroup = useMemo(() => practiceAgeGroup(teams, session.teamId), [teams, session.teamId]);
+  // The header names who the practice is for, as the PDF does (U11): "Whole age group" only when nothing tells.
+  const forWhom = useMemo(() => practiceGroupLabel(teams, session.teamId), [teams, session.teamId]);
   const rosterIds = useMemo(() => roster.map((p) => p.id), [roster]);
   const names = useMemo(() => new Map(roster.map((p) => [p.id, p.nickname || p.name])), [roster]);
   const playerName = useCallback((id: string) => names.get(id) ?? '?', [names]);
@@ -269,16 +275,21 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   }, [syncWakeLock]);
 
   const requestClose = useCallback(() => {
+    if (stopAsk) {
+      setStopAsk(false);
+      return true;
+    }
     if (view) {
       setView(null);
       return true;
     }
     onClose();
     return false;
-  }, [view, onClose]);
+  }, [stopAsk, view, onClose]);
   // The share sheet answers Escape itself (it stays open while the files are made).
   // The picture on the full screen (#21) answers Escape and back itself.
-  useEscapeToClose(active && view?.kind !== 'share' && !(view?.kind === 'drill' && view.big), () => void requestClose());
+  // The stop question answers Escape itself (ConfirmationModal).
+  useEscapeToClose(active && !stopAsk && view?.kind !== 'share' && !(view?.kind === 'drill' && view.big), () => void requestClose());
   useModalHardwareBack(true, requestClose);
 
   // --- What is on now: the timer's block, else the clock's (the session is today).
@@ -389,7 +400,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           </button>
           {status ? (
             <>
-              <button type="button" onClick={() => setTimer(null)} aria-label={t('training.card.stop', 'Stop the timer')} className={TIMER_ICON_BTN} data-testid="timer-stop">
+              <button type="button" onClick={() => setStopAsk(true)} aria-label={t('training.card.stop', 'Stop the timer')} className={TIMER_ICON_BTN} data-testid="timer-stop">
                 <HiStop className="h-6 w-6" aria-hidden="true" />
               </button>
               <button
@@ -449,7 +460,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
         footer={timerBar}
       >
         <div className="flex flex-col items-center gap-0.5 text-center">
-          <p className="text-[14px] font-medium text-ink-2">{[t('training.card.wholeGroup', 'Whole age group'), dateText].join(' · ')}</p>
+          <p className="text-[14px] font-medium text-ink-2">{[forWhom ?? t('training.card.wholeGroup', 'Whole age group'), dateText].join(' · ')}</p>
           <p className="text-[15px] font-semibold text-ink" data-testid="card-meta">
             {[
               start !== null ? `${session.startTime}–${minutesToClock(start + totalMinutes)}` : null,
@@ -570,6 +581,19 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           onClose={() => setView(null)}
         />
       )}
+      <ConfirmationModal
+        isOpen={stopAsk}
+        title={t('training.card.stopTitle', 'Stop the session?')}
+        message={t('training.card.stopBody', 'The timer is reset.')}
+        confirmLabel={t('training.card.stopConfirm', 'Stop')}
+        cancelLabel={t('training.card.stopCancel', 'Keep going')}
+        variant="danger"
+        onConfirm={() => {
+          setStopAsk(false);
+          setTimer(null);
+        }}
+        onCancel={() => setStopAsk(false)}
+      />
     </>
   );
 }

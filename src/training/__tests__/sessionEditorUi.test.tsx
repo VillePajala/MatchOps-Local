@@ -2,7 +2,8 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import SessionEditor from '../SessionEditor';
-import TrainingHomePanel from '../TrainingHomePanel';
+import { getStarterDrills } from '../starterDrills';
+import TrainingHomePanel, { TrainingPanelModal } from '../TrainingHomePanel';
 import { NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
 import type { TrainingSchedule, TrainingSession } from '../types';
 import type { TFunction } from 'i18next';
@@ -111,6 +112,20 @@ beforeEach(() => {
 });
 
 describe('SessionEditor: the harjoitteet', () => {
+  /** U12: a row names its drill's own type; a practice-only harjoite has no kind, a warm-up says so. */
+  it("each row's kind is the library drill's type, not a bare \"Drill\"", () => {
+    renderEditor(
+      blank({
+        blocks: [
+          { id: 'w', type: 'activity', phase: 'warmup', minutes: 10, drillId: null, title: 'Lämppä' },
+          { id: 'r', type: 'activity', phase: 'main', minutes: 15, drillId: 'drill_1', title: 'Rondo 4v1' },
+          { id: 'f', type: 'activity', phase: 'main', minutes: 20, drillId: null, title: 'Peli' },
+        ],
+      }),
+    );
+    expect(screen.getAllByTestId('block-kind').map((k) => k.textContent)).toEqual(['Warm-up', 'Rondo', '']);
+  });
+
   /** @critical A2 / #7: add a drill, a part in groups and the warm-up; reorder with buttons; total vs planned. */
   it('adds a drill, a part in groups and a warm-up harjoite; reorders; shows the total against the planned length', async () => {
     const { onSave } = renderEditor(blank());
@@ -571,6 +586,62 @@ describe('SessionEditor: parts in groups (Ryhmissä)', () => {
 describe('TrainingHomePanel', () => {
   const t = mockT as unknown as TFunction;
 
+  /**
+   * Release review U2: on first open, while there is no practice, a one-time
+   * "Näin aloitat" card points at the ready drills and a practice from a theme.
+   * @critical
+   */
+  describe('the first-open card', () => {
+    beforeEach(() => window.localStorage.removeItem('matchops.training.introDismissed'));
+
+    it('shows while there is no practice; "Got it" hides it for good (this device)', () => {
+      const { unmount } = render(<TrainingHomePanel t={t} locale="fi" />);
+      const card = screen.getByTestId('training-intro');
+      expect(within(card).getByRole('heading', { name: 'Training: plan a practice in a few minutes' })).toBeInTheDocument();
+      // The real starter count, not a hard-coded number.
+      expect(card).toHaveTextContent(/drills from \d+ ready-made starter drills/);
+      fireEvent.click(within(card).getByTestId('training-intro-ok'));
+      expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
+      unmount();
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
+    });
+
+    it('"Browse the starter drills" opens the library on the starter drills', async () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      fireEvent.click(screen.getByTestId('training-intro-starters'));
+      expect(await screen.findByTestId('drill-library')).toBeInTheDocument();
+      expect(screen.getByTestId('drill-section-starter')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('its primary is "New session from a theme" (the theme sheet)', async () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      fireEvent.click(screen.getByTestId('training-intro-theme'));
+      expect(await screen.findByTestId('theme-practice')).toBeInTheDocument();
+    });
+
+    it('never once there is a practice', () => {
+      mockSessions = [session({ id: 'one' })];
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
+    });
+  });
+
+  /** Release review U1: the basic layout's Treenit modal. Escape closes it only when nothing is on top. */
+  it('the basic layout modal: Escape closes it, but not while a surface it opened is on top', async () => {
+    window.localStorage.setItem('matchops.training.introDismissed', '1');
+    const onClose = jest.fn();
+    render(<TrainingPanelModal t={t} locale="fi" onClose={onClose} />);
+    expect(within(screen.getByTestId('training-panel-modal')).getByTestId('home-training-panel')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('training-drills-row'));
+    expect(await screen.findByTestId('drill-library')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByTestId('drill-library')).not.toBeInTheDocument());
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('lists upcoming and past sessions of every team; a row opens its Practice Card, Edit the editor', async () => {
     const today = new Date();
     const iso = (days: number) => {
@@ -749,6 +820,8 @@ describe('Training part 5 on Home', () => {
 
   /** Owner 2026-12-07: no upcoming game -> only the slim training row, never the two tiles or an empty game tile. */
   it('no upcoming game: one slim training row, no game row, no tiles', () => {
+    // A past practice only (a coach who uses Treenit, nothing planned next).
+    mockSessions = [session({ id: 'old', date: iso(-3) })];
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} />);
     expect(screen.getByTestId('week-training-row')).toHaveTextContent('Plan a training');
     expect(screen.getByTestId('week-training-row').querySelector('.truncate')).toHaveClass('whitespace-nowrap');
@@ -758,7 +831,31 @@ describe('Training part 5 on Home', () => {
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
   });
 
+  /** Owner 2026-12-09 (release review U5): Treenit opts in by use. @critical */
+  it('no practice and no slot: no training row at all (and no game row either)', () => {
+    render(<TrainingWeekStrip t={t} locale="en" nextGame={game} onOpenGame={jest.fn()} />);
+    expect(screen.queryByTestId('training-week-strip')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('week-training-row')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
+  });
+
+  /** Release review T13: a failed delete from the Home row's editor says so, like the Treenit tab. */
+  it('a failed delete from the Home row shows the error toast', async () => {
+    mockSessions = [session({ id: 'next', date: iso(1), startTime: '17:30', theme: 'Syötöt' })];
+    mockRemove.mockResolvedValueOnce(false);
+    render(<TrainingWeekStrip t={t} locale="en" nextGame={null} />);
+    fireEvent.click(screen.getByTestId('week-training-row'));
+    fireEvent.click(await screen.findByTestId('card-edit'));
+    fireEvent.click(await screen.findByTestId('session-delete'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    });
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('Could not delete the session. Try again.', 'error'));
+    expect(screen.getByTestId('session-editor')).toBeInTheDocument();
+  });
+
   it('a game the big card already shows: no game row (the game is shown once)', () => {
+    mockSessions = [session({ id: 'old', date: iso(-3) })];
     render(<TrainingWeekStrip t={t} locale="en" nextGame={game} onOpenGame={jest.fn()} gameOnCard />);
     expect(screen.getByTestId('week-training-row')).toBeInTheDocument();
     expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
@@ -988,21 +1085,23 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     expect(screen.queryByTestId('session-split')).not.toBeInTheDocument();
   });
 
-  /** @critical #28: the ticked drills are added in the list's order; no roles reach the practice. */
-  it('"Pick drills for the theme" adds the ticked drills in list order', () => {
+  /** @critical #28: the ticked drills are added in the list's order (a warm-up first, U12); no roles reach the practice. */
+  it('"Pick drills for the theme" adds the ticked drills in list order, a warm-up first', () => {
     renderEditor(blank({ durationMinutes: 60 }));
     fireEvent.click(screen.getByTestId('session-suggest'));
     const sheet = screen.getByTestId('theme-practice');
     expect(within(sheet).getByRole('heading', { level: 2 })).toHaveTextContent('Pick drills for the theme');
     fireEvent.click(within(sheet).getAllByTestId('theme-practice-chip').find((b) => b.textContent === 'passing') as HTMLElement);
+    const categories = new Map([...mockDrills, ...getStarterDrills('en')].map((d) => [d.id, d.category]));
     const ticked = within(sheet)
       .getAllByTestId('theme-practice-item')
       .filter((r) => (within(r).getByTestId('theme-practice-tick') as HTMLInputElement).checked)
-      .map((r) => within(r).getByTestId('theme-practice-name').textContent);
+      .map((r) => ({ name: within(r).getByTestId('theme-practice-name').textContent, warmup: categories.get(r.getAttribute('data-drill-id') ?? '') === 'warmup' }));
     expect(ticked.length).toBeGreaterThan(1);
     fireEvent.click(within(sheet).getByTestId('theme-practice-apply'));
     expect(screen.queryByTestId('theme-practice')).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('block-name').map((n) => n.textContent)).toEqual(ticked);
+    const expected = [...ticked.filter((x) => x.warmup), ...ticked.filter((x) => !x.warmup)].map((x) => x.name);
+    expect(screen.getAllByTestId('block-name').map((n) => n.textContent)).toEqual(expected);
   });
 
   /** @critical Owner 2026-12-07: with harjoitteet already there the list skips them, fills what is left and appends. */
@@ -1046,7 +1145,9 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     expect(tickedNames).not.toContain(firstName);
     fireEvent.click(within(sheet).getByTestId('theme-practice-apply'));
     const names = screen.getAllByTestId('block-name').map((n) => n.textContent);
-    expect(names).toEqual(['Harjoite 1', firstName, ...tickedNames]);
+    expect(names.slice(0, 2)).toEqual(['Harjoite 1', firstName]);
+    // Appended at the end (in list order, a ticked warm-up first among them, U12).
+    expect([...names.slice(2)].sort()).toEqual([...tickedNames].sort());
     expect(names.filter((n) => n === firstName)).toHaveLength(1);
   });
 });

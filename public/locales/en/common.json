@@ -1442,7 +1442,8 @@
     "stepPlan": "Plan the games",
     "stepPlanSub": "Line-ups and planned playing time",
     "stepCompetitionDone": "League or tournament",
-    "stepPlanDone": "Match plan"
+    "stepPlanDone": "Match plan",
+    "newBadge": "New"
   },
   "workspace": {
     "unsavedIndicator": "Temporary Workspace - Changes won't be saved until you create a new game",
@@ -2548,7 +2549,7 @@
   "privacyPolicy": {
     "title": "Privacy Policy for MatchOps",
     "version": "Policy Version: 2026-11",
-    "lastUpdated": "Last Updated: 25 November 2026",
+    "lastUpdated": "Last Updated: 9 December 2026",
     "dataController": {
       "title": "Data Controller",
       "content": "MatchOps is developed and operated by Ville Pajala, based in Finland. We are the controller of your account data (your email, settings, consent records) and of the error reports and usage statistics described below. For the personal data entered about other people (players, staff), the controller is the coach who uses the app - or the club, if the coach uses the app as part of the club's activity - and we act as processor (see Data Processing in the Terms of Service)."
@@ -2566,7 +2567,8 @@
         "gameRecords": "Game records and statistics",
         "settings": "Settings and preferences",
         "seasonData": "League and tournament data",
-        "personnelInfo": "Personnel information (names, roles, contact details if you choose to enter them)"
+        "personnelInfo": "Personnel information (names, roles, contact details if you choose to enter them)",
+        "training": "Practices and drills (schedule, pictures, coaching points) and, if you turn it on, practice attendance (present / absent)"
       },
       "localDataNote": "This on-device copy is protected by your device and is not directly accessible to us. The synced copy is stored in your private cloud account (see Cloud Sync below).",
       "noAccountTitle": "Accounts",
@@ -2660,7 +2662,7 @@
       "photonDesc": "Place search in the match venue field and the starting-point field (Settings): it receives the text you type. When a saved venue has a map pin but no address, the app also sends that pin's coordinates to Photon in the background to fill in the address. Photon never receives player data, account details or your device's location; like any web service, it sees your device's IP address (EU, Germany).",
       "photonLink": "Komoot Privacy Policy",
       "openai": "OpenAI, or the AI provider you connect",
-      "openaiDesc": "Only if you connect your own account: the voice notes and text you choose to send go to that provider under your own key. We hold no key and see no content (see Voice notes and AI).",
+      "openaiDesc": "Only if you connect your own account: the voice notes, text and drill sketches you choose to send go to that provider under your own key. We hold no key and see no content (see Voice notes and AI).",
       "openaiLink": "OpenAI Privacy Policy",
       "palloliitto": "palloliitto.fi (Football Association of Finland)",
       "palloliittoDesc": "The rulebook PDF is fetched from their site when you open a law; they see the request as they would any website visit (IP address), nothing else.",
@@ -2676,7 +2678,7 @@
     "yourRights": {
       "title": "Your Rights (GDPR)",
       "intro": "Under GDPR and applicable data protection laws, you have the right to:",
-      "access": "Access (Art. 15): export all your data at any time in Settings → Data → Backup & Export - your games, players, staff, settings, your account email and your consent records",
+      "access": "Access (Art. 15): export all your data at any time in Settings → Data → Backup & Export - your games, players, practices and drills, staff, settings, your account email and your consent records",
       "rectification": "Rectification (Art. 16): correct your data directly in the app",
       "erasure": "Erasure (Art. 17): delete the data on your device, your cloud data or your whole account at any time in Settings → Data",
       "portability": "Portability (Art. 20): the export is a standard JSON file you can take elsewhere",
@@ -2691,7 +2693,7 @@
     },
     "childrensPrivacy": {
       "title": "Children's Privacy",
-      "content": "MatchOps is a tool for adult coaches, not for children. Players do not use the app: the coach enters player names, statistics and notes. That data is stored on the coach's device and in the coach's cloud account in the EU only to provide the service, and we never send it to third parties other than our sub-processors listed above - except when the coach connects their own AI provider and chooses to send notes or recordings to it (see Voice Notes and Optional AI). Venue search text and saved venue pin coordinates can go to Photon for place search and address lookup; no player data does. The coach - or the club, if the coach uses the app as part of the club's activity - is the controller of the player data and is responsible for informing players' families; Settings → Data has a ready-made notice for that. Families can ask the coach to delete the data and can lodge a complaint with the Office of the Data Protection Ombudsman (tietosuoja.fi)."
+      "content": "MatchOps is a tool for adult coaches, not for children. Players do not use the app: the coach enters player names, statistics and notes. That data is stored on the coach's device and in the coach's cloud account in the EU only to provide the service, and we never send it to third parties other than our sub-processors listed above - except when the coach connects their own AI provider and chooses to send notes or recordings to it (see Voice Notes and Optional AI). Venue search text and saved venue pin coordinates can go to Photon for place search and address lookup; no player data does. The coach - or the club, if the coach uses the app as part of the club's activity - is the controller of the player data and is responsible for informing players' families; Settings → Data has a ready-made notice for that. Families can ask the coach to delete the data and can lodge a complaint with the Office of the Data Protection Ombudsman (tietosuoja.fi). If the coach turns on name-by-name attendance (off by default), a practice stores only present or absent for a player - no reason for an absence and no other text. Attendance is visible only to the coach and is deleted with the practice, the player or the account."
     },
     "dataSecurity": {
       "title": "Data Security",
@@ -2732,12 +2734,13 @@
         "neverReceived": "MatchOps never receives your recordings. Notes and report text you choose to save are game data and are handled as described above."
       },
       "aiTitle": "Optional AI provider (your own account)",
-      "aiIntro": "This is an experimental feature that is currently hidden and not in normal use; without it, nothing is transcribed or sent to any AI service. When it is turned on, you may connect your own account with an AI provider (for example OpenAI) to transcribe recordings, draft or tidy match reports, translate a report, and read back your own notes about one player as prose. If you do:",
+      "aiIntro": "This is an experimental feature that is currently hidden and not in normal use; without it, nothing is transcribed or sent to any AI service. When it is turned on, you may connect your own account with an AI provider (for example OpenAI) to transcribe recordings, draft or tidy match reports, translate a report, read back your own notes about one player as prose, and draft a drill from your own sketch and description (Training). If you do:",
       "aiItems": {
         "yourAccount": "Data is sent directly from your device to the provider you chose, under your own account and your own API key. MatchOps is not a party to that processing and has no access to it.",
-        "onlyOnAction": "Nothing is sent automatically. Data leaves your device only when you press a button that says so (Transcribe, Draft, Tidy, Translate, Group these notes), and the app tells you what it is about to send first.",
+        "onlyOnAction": "Nothing is sent automatically. Data leaves your device only when you press a button that says so (Transcribe, Draft, Tidy, Translate, Group these notes, Create drill), and the app tells you what it is about to send first. A dictation is sent when you stop it.",
         "providerTerms": "The provider processes and retains data under its own terms, which you accepted when you created the account. MatchOps has no control over that retention.",
         "pseudonymized": "Before drafting requests, player names are replaced with codes on your device (on by default). Transcription requests necessarily contain the words you spoke, and the first names of the players in that match are sent with them so the service spells them correctly.",
+        "drillSketch": "A drill sketch sends the service only your drawing as an image, the idea you typed or dictated, and the player count, length and age you chose - no player names or other team data. Dictated audio is held only in the phone's memory while it is sent: it is not stored on the device, synced or backed up. The draft the service returns is saved only after you check it and press Save drill.",
         "disconnect": "You can disconnect the provider and delete all recordings at any time from Settings. The key is stored only on your device."
       }
     },
@@ -2773,7 +2776,7 @@
   "termsOfService": {
     "title": "Terms of Service for MatchOps",
     "version": "Terms Version: 2026-11",
-    "lastUpdated": "Last Updated: 23 November 2026",
+    "lastUpdated": "Last Updated: 9 December 2026",
     "agreement": {
       "title": "Agreement to Terms",
       "content": "By downloading, installing, or using MatchOps (\"the app\"), you agree to these Terms of Service. If you do not agree, do not use the app."
@@ -2785,7 +2788,8 @@
         "trackTime": "Track game time and scores",
         "manageRosters": "Manage player rosters",
         "recordStats": "Record player statistics",
-        "organizeSeasons": "Organize leagues and tournaments"
+        "organizeSeasons": "Organize leagues and tournaments",
+        "planTraining": "Plan practices and keep a drill library"
       },
       "note": "Your data is stored in your private cloud account and cached on your device for offline use."
     },
@@ -2827,7 +2831,7 @@
     },
     "intellectualProperty": {
       "title": "Intellectual Property",
-      "content": "MatchOps and all related trademarks, logos, and content are the property of the developer (Ville Pajala). You do not acquire any ownership rights by using the app."
+      "content": "MatchOps and all related trademarks, logos, and content are the property of the developer (Ville Pajala). You do not acquire any ownership rights by using the app. You may use, adapt and share the MatchOps ready-made drills as part of your own coaching."
     },
     "disclaimer": {
       "title": "Disclaimer of Warranties",
@@ -2868,7 +2872,7 @@
       "photon": "Photon (Komoot)",
       "photonDesc": "For place search in the match venue and starting-point fields; it receives the text you type there",
       "openai": "OpenAI, or another AI provider you connect",
-      "openaiDesc": "For voice-note transcription and match report drafts, only through your own account and API key, and only if you connect one",
+      "openaiDesc": "For voice-note transcription, match report drafts and drafting drills, only through your own account and API key, and only if you connect one",
       "palloliitto": "palloliitto.fi",
       "palloliittoDesc": "The rulebook is fetched from the Football Association of Finland's own site when you open a law",
       "note": "Your use of these services is governed by their respective terms and policies.",
@@ -2932,7 +2936,7 @@
     },
     "aiServices": {
       "title": "Optional AI Services",
-      "content1": "MatchOps lets you connect your own account with a third-party AI provider to transcribe voice notes and draft reports. Any such use is governed by your agreement with that provider. MatchOps is not a party to it, does not receive the data, and is not responsible for the provider's processing, availability, output or fees.",
+      "content1": "MatchOps lets you connect your own account with a third-party AI provider to transcribe voice notes, draft reports and draft drills. Any such use is governed by your agreement with that provider. MatchOps is not a party to it, does not receive the data, and is not responsible for the provider's processing, availability, output or fees.",
       "content2": "You are responsible for the content you record or dictate and for having the right to process it. Do not record health information or other special categories of personal data (see Player Data: Your Responsibilities).",
       "content3": "AI output is a draft. You review and accept every item before it is saved, and you remain responsible for what you keep."
     },
@@ -2941,7 +2945,7 @@
       "intro": "This section is the data processing agreement between you and us under GDPR Art. 28(3). It is based on the standard contractual clauses between controllers and processors adopted by the European Commission in Implementing Decision (EU) 2021/915, and it applies whenever you enter personal data about other people (players and staff).",
       "items": {
         "roles": "Roles: you - or the club you act for - are the controller of that data. MatchOps (Ville Pajala) is your processor.",
-        "scope": "Subject, nature and duration: storing, syncing and showing the data you enter (such as names, shirt numbers, positions, match events, statistics, notes and staff contact details) about the players and staff of your teams, for as long as your account exists.",
+        "scope": "Subject, nature and duration: storing, syncing and showing the data you enter (such as names, shirt numbers, positions, match events, statistics, notes, practice attendance marks and staff contact details) about the players and staff of your teams, for as long as your account exists.",
         "instructions": "Instructions: we process the data only to provide the service, on your documented instructions - these Terms and the actions you take in the app - unless EU or Finnish law requires otherwise; in that case we tell you first, unless the law forbids it.",
         "confidentiality": "Confidentiality: everyone authorised to process the data on our behalf is bound by confidentiality. We do not look at your content except when you ask us to or the law requires it.",
         "security": "Security (Art. 32): the data is hosted in the EU (Stockholm, Sweden), encrypted in transit (HTTPS/TLS) and at rest, and separated per account by row-level security. If a personal data breach affects your data, we notify you without undue delay.",
@@ -3926,7 +3930,7 @@
   },
   "appGuide": {
     "homeTitle": "Home — your club hub",
-    "homeIntro": "The Home screen has four tabs plus the gear menu. Everything about your club lives here; a match opens on its own field.",
+    "homeIntro": "The Home screen has five tabs plus the gear menu. Everything about your club lives here; a match opens on its own field.",
     "homeGamesTab": "Games: your landing view with a summary of your league and recent games — start a new match, continue where you left off, open saved games and the match planner.",
     "homeTeamTab": "Club: your players, teams, staff, the warmup plan, the rules for your age group and coaching materials.",
     "homeCompetitionsTab": "Competitions: set up leagues and tournaments to group your games.",
@@ -3941,7 +3945,15 @@
     "matchMenuTitle": "The match menu",
     "matchMenuNote": "While in a match, the menu holds match-day actions:",
     "opponentNames": "Opponent names: type a team you have played before and the field settles on the spelling you already used, so one team stays one team in your statistics. If that earlier spelling is the wrong one, choose \"use mine instead\" and it is corrected in every past game too.",
-    "externalGames": "Added stats: a game not recorded in the app as a match can be added to a player's stats from the Add to player stats row on the Stats tab or from the player's menu on the Club tab. Positions, sport and gender place it in the right stats."
+    "externalGames": "Added stats: a game not recorded in the app as a match can be added to a player's stats from the Add to player stats row on the Stats tab or from the player's menu on the Club tab. Positions, sport and gender place it in the right stats.",
+    "homeTrainingTab": "Training: practices as a calendar or list, a new practice, your drill library and the ready-made drills.",
+    "homeBasicTraining": "Training row: opens the training planner - practices, drills and the calendar.",
+    "trainingTitle": "Training",
+    "trainingNew": "New practice: date, time, place and drills. \"New session from a theme\" suggests drills that suit the theme; \"Repeats every week\" saves a practice slot.",
+    "trainingDrills": "Drills: your own drills with a picture of the pitch, and the ready-made starter drills - \"Copy to my drills\" makes an editable copy.",
+    "trainingCard": "On the pitch: open the practice to see the schedule, the drill on now with its picture, and a timer. It works without a connection.",
+    "trainingAttendance": "Attendance (optional, in Training settings): only present or absent is stored for a player.",
+    "trainingShare": "Share: a practice as a PDF or phone images, made on your phone."
   },
   "aiSettings": {
     "title": "Voice notes and AI",
@@ -4248,13 +4260,14 @@
     "addPlayersHint": "Paste the list or type the names, one per line. First names are enough.",
     "addPlayersPlaceholder": "Onni\nToivo\nAatos",
     "addPlayersContinue": "Continue",
-    "allGamesRow": "All games · {{count}}"
+    "allGamesRow": "All games · {{count}}",
+    "trainingRow": "Training · plan practices"
   },
   "allFeatures": {
     "fullAppLine": "Basic view · See the full app",
     "title": "All features",
     "intro": "The Basic view shows what matters on match day. The Full view adds:",
-    "itemTabs": "Home with tabs: games, club, competitions and statistics",
+    "itemTabs": "Home with tabs: games, training, club, competitions and statistics",
     "itemPlanner": "Match planning for several games, such as a tournament day",
     "itemCompetitions": "Leagues and tournaments",
     "itemClub": "Staff, warm-up plan and rules",
@@ -4290,7 +4303,7 @@
     "diagnosticsHint": "Sends error reports to help fix bugs and records when you reach the first onboarding steps. Never your game data. Turning this off stops both for your account.",
     "familyNoticeTitle": "Notice to players' families",
     "familyNoticeHint": "A ready-made message you can send to families: what the app stores about players, why, where and for how long, and who to ask.",
-    "familyNoticeText": "Hi! As the coach I use the MatchOps app to run the team. The controller of the players' data is me as the coach - or the club, if I use the app as part of the club's activity. In the app I store each player's first name or nickname, shirt number, positions, playing time and planned playing time, goals, assists and other match events, and short coaching notes. If I record a voice note during a match, the recording stays only on my phone: it is not sent to MatchOps or anyone else, not synced and not backed up, and it is deleted once I have written the note, or after 30 days at the latest. The app's AI features are experimental and off; I would use them only if I turned them on myself with my own AI service, and I would tell you about it first. I use this information only to coach the team: line-ups, planning playing time and match statistics. It is kept on my phone and in my coaching account, on a server in the EU (Stockholm, Sweden). It is not shared with anyone else, sold or used for advertising, and I do not record health information. I keep it while I coach the team and delete it when it is no longer needed. You can ask me at any time what has been stored about your child and ask me to correct or delete it - deletion requests go to me, the coach. You also have the right to lodge a complaint with the supervisory authority, the Office of the Data Protection Ombudsman in Finland (tietosuoja.fi)."
+    "familyNoticeText": "Hi! As the coach I use the MatchOps app to run the team. The controller of the players' data is me as the coach - or the club, if I use the app as part of the club's activity. In the app I store each player's first name or nickname, shirt number, positions, playing time and planned playing time, goals, assists and other match events, and short coaching notes. If I mark attendance at practices, I store only whether a player was present or absent - not the reason for an absence. If I record a voice note during a match, the recording stays only on my phone: it is not sent to MatchOps or anyone else, not synced and not backed up, and it is deleted once I have written the note, or after 30 days at the latest. The app's AI features are experimental and off; I would use them only if I turned them on myself with my own AI service, and I would tell you about it first. I use this information only to coach the team: line-ups, planning playing time, planning practices and match statistics. It is kept on my phone and in my coaching account, on a server in the EU (Stockholm, Sweden). It is not shared with anyone else, sold or used for advertising, and I do not record health information. I keep it while I coach the team and delete it when it is no longer needed. You can ask me at any time what has been stored about your child and ask me to correct or delete it - deletion requests go to me, the coach. You also have the right to lodge a complaint with the supervisory authority, the Office of the Data Protection Ombudsman in Finland (tietosuoja.fi)."
   },
   "privacyHints": {
     "noHealthData": "Do not record health information.",
@@ -4603,6 +4616,7 @@
       "playersMinLabel": "Fewest players",
       "playersMaxLabel": "Most players",
       "focus": "Focus",
+      "focusHint": "What the drill works on – a theme finds the drill by these.",
       "tagRemove": "Remove tag {{tag}}",
       "ownTagPlaceholder": "Own tag, e.g. 1v1",
       "ownTagLabel": "Own tag",
@@ -4805,7 +4819,6 @@
       "deleteFailed": "Could not delete the session. Try again.",
       "deleteTitle": "Delete session?",
       "discardBody": "Your changes to this session are not saved.",
-      "drillBlock": "Drill",
       "editGroups": "Make groups",
       "editTitle": "Edit session",
       "emptyGroup": "No players",
@@ -4929,14 +4942,18 @@
       "wholeGroup": "Whole age group",
       "openDiagram": "Show the picture on the full screen: {{name}}",
       "editShort": "Edit",
-      "nextShort": "Next"
+      "nextShort": "Next",
+      "stopTitle": "Stop the session?",
+      "stopBody": "The timer is reset.",
+      "stopConfirm": "Stop",
+      "stopCancel": "Keep going"
     },
     "warmupRow": "Warm-up",
     "warmupRowSub": "Before games, and as a drill in your sessions",
     "starter": {
       "title": "MatchOps starter drills",
       "tab": "Starter drills",
-      "intro": "Basic drills by age group, written for MatchOps. Read-only: copy one to your drills to change it.",
+      "intro": "MatchOps' own basic drills. Read-only: copy one to your drills to change it.",
       "ageGroup": "{{range}} yrs",
       "ageFilter": "Age group",
       "open": "Open: {{name}}",
@@ -4946,7 +4963,9 @@
       "copied": "Copied to your drills.",
       "readOnlyHint": "Read-only. Copy it to change it.",
       "browse": "Browse the starter drills",
-      "equipment": "Equipment"
+      "equipment": "Equipment",
+      "allTypes": "All types",
+      "copyCompact": "Copy"
     },
     "week": {
       "training": "Training",
@@ -5054,7 +5073,7 @@
     "suggest": {
       "title": "New session from a theme",
       "fromTheme": "Pick drills for the theme",
-      "pickTheme": "Choose a theme to see the drills of your library that suit it.",
+      "pickTheme": "Choose a theme to see the drills that suit it, your own and the basic drills.",
       "none": "Your library has no drills to suggest yet.",
       "matching": "Drills that suit the theme",
       "noMatches": "None of your drills suits this theme yet.",
@@ -5078,6 +5097,7 @@
       "readyImages_other": "Images ready: {{count}}, {{size}}",
       "send": "Share",
       "save": "Save on this device",
+      "saveSeveral": "Several images: the browser may ask you to allow saving them all. The PDF is one file.",
       "other": "Make the other format",
       "failed": "Could not make the files. Try again.",
       "privacy": "Made on this phone. Player levels are never shown, and there is no link: you choose who gets the files.",
@@ -5101,7 +5121,6 @@
       "privacyPlain": "Made on this phone. There is no link: you choose who gets the files."
     },
     "calendar": {
-      "title": "Calendar",
       "list": "List",
       "modeLabel": "Show as",
       "viewLabel": "Calendar view",
@@ -5142,7 +5161,7 @@
       "addDayOff": "Add a day off",
       "removeDayOff": "Remove day off {{date}}",
       "repeat": "Repeats every week",
-      "repeatHint": "Saved as a practice slot: the calendar shows the weeks not planned yet.",
+      "repeatHint": "Saved as a practice slot: the calendar shows the slot days not planned yet.",
       "repeatNeedsTime": "Choose the time first.",
       "repeatFailed": "The practice was saved, but its weekly slot was not. Try again in the training settings."
     },
@@ -5151,7 +5170,10 @@
       "today": "Today {{time}} training – not planned yet · Plan",
       "todayOrPrevious": "Today {{time}} – plan it or use last time's as a base",
       "usePrevious": "Use last time's as a base",
-      "planHint": "Time and place from the slot"
+      "planHint": "Time and place from the slot",
+      "tomorrowShort": "Tomorrow {{time}}",
+      "todayShort": "Today {{time}}",
+      "planShort": "plan it"
     },
     "phases": {
       "label": "Phases",
@@ -5210,6 +5232,12 @@
       "dropped_one": "{{count}} invalid item in the answer was left out.",
       "dropped_other": "{{count}} invalid items in the answer were left out.",
       "showSketch": "Show my sketch"
+    },
+    "intro": {
+      "title": "Training: plan a practice in a few minutes",
+      "body": "Pick a theme and we suggest drills from {{count}} ready-made starter drills. On the pitch, open the practice: you see a timer and the next drill.",
+      "ok": "Got it",
+      "dismissLabel": "Hide the introduction"
     }
   },
   "clubAdmin": {

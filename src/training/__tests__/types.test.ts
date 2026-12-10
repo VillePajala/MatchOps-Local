@@ -19,6 +19,7 @@ import {
   validateTrainingSessionForSave,
   type GroupsBlock,
 } from '../types';
+import { COLOR_HEX, colorHex } from '../diagramShapes';
 
 const { drill, session, legacySessionRaw } = TestFixtures.training;
 
@@ -267,6 +268,46 @@ describe('normalizeDrillDiagram', () => {
   });
 });
 
+describe('normalizeDrillDiagram: ids and colours (T14, T15)', () => {
+  it('gives a repeated player id a free one; the first keeps its id', () => {
+    const d = normalizeDrillDiagram({
+      v: 2,
+      area: 'half',
+      players: [
+        { id: 'p1', x: 1, y: 1, side: 'A' },
+        { id: 'p1', x: 2, y: 2, side: 'B' },
+        { id: 'p1', x: 3, y: 3, side: 'N' },
+      ],
+      objects: [{ id: 'p1~2', type: 'cone', x: 4, y: 4 }],
+    });
+    expect(d?.players.map((p) => p.id)).toEqual(['p1', 'p1~2', 'p1~3']);
+    expect(d?.players.map((p) => p.side)).toEqual(['A', 'B', 'N']);
+    // An object's id is never a player's.
+    expect(d?.objects[0].id).toBeUndefined();
+  });
+
+  it("keeps a palette name or a version 1 hex colour on a thing; drops other text", () => {
+    const d = normalizeDrillDiagram({
+      v: 2,
+      area: 'half',
+      objects: [
+        { type: 'cone', x: 1, y: 1, color: 'red' },
+        { type: 'cone', x: 1, y: 1, color: '#FF8800' },
+        { type: 'cone', x: 1, y: 1, color: 'toString' },
+        { type: 'cone', x: 1, y: 1, color: 'url(#x)' },
+      ],
+    });
+    expect(d?.objects.map((o) => o.color)).toEqual(['red', '#FF8800', undefined, undefined]);
+  });
+
+  it('draws a palette name as its colour, never an inherited name as one', () => {
+    expect(colorHex('red', '#000')).toBe(COLOR_HEX.red);
+    expect(colorHex('#ff8800', '#000')).toBe('#ff8800');
+    expect(colorHex(undefined, '#000')).toBe('#000');
+    expect(typeof colorHex('toString', '#000')).toBe('string');
+  });
+});
+
 describe('points heading (#9)', () => {
   it('keeps technical / tactical; the default (goals) and anything else are stored as nothing', () => {
     expect(normalizeDrill({ ...drill(), pointsHeading: 'tactical' })?.pointsHeading).toBe('tactical');
@@ -293,6 +334,10 @@ describe('normalizeTrainingSession', () => {
   it('refuses a session without a valid date; the team is optional (#2)', () => {
     expect(normalizeTrainingSession({ ...session(), date: '8.12.2026' })).toBeNull();
     expect(normalizeTrainingSession({ ...session(), date: '2026-13-45' })).toBeNull();
+    // T6: a day the month does not have (Date.parse rolls it over; Postgres refuses it).
+    expect(normalizeTrainingSession({ ...session(), date: '2026-02-30' })).toBeNull();
+    expect(normalizeTrainingSession({ ...session(), date: '2026-04-31' })).toBeNull();
+    expect(normalizeTrainingSession({ ...session(), date: '2028-02-29' })?.date).toBe('2028-02-29');
     const { teamId: _t, ...teamless } = session();
     expect(normalizeTrainingSession({ ...session(), teamId: '' })).toEqual(teamless);
     expect(normalizeTrainingSession(teamless)).toEqual(teamless);

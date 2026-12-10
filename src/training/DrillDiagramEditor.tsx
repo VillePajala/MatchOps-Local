@@ -265,7 +265,7 @@ function ToolIcon({ tool, diagram }: { tool: DiagramTool; diagram: Pick<DrillDia
     const side = tool === 'playerA' || tool === 'gkA' ? 'A' : tool === 'playerB' || tool === 'gkB' ? 'B' : 'N';
     return (
       <svg width={28} height={28} viewBox="-14 -14 28 28" aria-hidden="true">
-        <PlayerShape r={9} fill={teamHex(diagram, side)} gk={tool.startsWith('gk')} />
+        <PlayerShape r={9} fill={teamHex(diagram, side)} gk={tool.startsWith('gk')} neutral={side === 'N'} />
       </svg>
     );
   }
@@ -1145,7 +1145,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           {areaChip}
           {actionsButton}
           <span className="flex-1" />
-          {doneButton}
+          {/* Landscape: "Valmis" heads the side column, at the screen's edge, not mid-screen (G3). */}
+          {!landscape && doneButton}
         </>
       ) : (
         <>
@@ -1348,16 +1349,39 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           landscape={landscape}
           testId="diagram-fullscreen"
         >
-          {/* Portrait: the bar sits at the top (no empty band above it when the board is width-bound). */}
-          <div ref={slotRef} className={`flex min-h-0 min-w-0 flex-1 justify-center ${landscape ? 'items-center' : 'items-start'}`} data-testid="diagram-fullscreen-slot">
-            {pitchColumn}
+          {/*
+            Portrait (G4): the bar at the top, the pitch in the middle of the room left, and the phases
+            strip down with the tools - the room the width-bound board cannot use no longer sits as one
+            empty band under the strip. Landscape: the pitch with its bar, centred.
+          */}
+          <div
+            ref={slotRef}
+            className={`flex min-h-0 min-w-0 flex-1 ${landscape ? 'items-center justify-center' : 'flex-col items-center'}`}
+            data-testid="diagram-fullscreen-slot"
+          >
+            {landscape ? (
+              pitchColumn
+            ) : (
+              <>
+                {bar}
+                <div className="flex min-h-0 w-full flex-1 items-center justify-center" data-testid="diagram-fullscreen-pitch">
+                  {pitch}
+                </div>
+                {strip && (
+                  <div className="flex-shrink-0 pt-1.5" style={{ width: fit.boxW, maxWidth: '100%' }}>
+                    {strip}
+                  </div>
+                )}
+              </>
+            )}
           </div>
           {landscape ? (
             <div className="flex w-[196px] flex-shrink-0 flex-col gap-2 overflow-y-auto pl-2" data-testid="diagram-fullscreen-side">
+              <div className="flex justify-end">{doneButton}</div>
               {strip}
               {showPanel && <SelectionPanel t={t} state={state} dispatch={dispatch} />}
               {showPen && penPanel}
-              <div role="toolbar" aria-label={t('training.diagram.tools', 'Tools')} className="grid grid-cols-2 gap-1.5" data-testid="diagram-fullscreen-tools">
+              <div role="toolbar" aria-label={t('training.diagram.tools', 'Tools')} className="grid select-none grid-cols-2 gap-1.5" data-testid="diagram-fullscreen-tools">
                 {fsTools}
               </div>
             </div>
@@ -1369,7 +1393,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                 </div>
               )}
               {showPen && <div className="flex-shrink-0 pt-1.5">{penPanel}</div>}
-              <div role="toolbar" aria-label={t('training.diagram.tools', 'Tools')} className="grid flex-shrink-0 grid-cols-6 gap-1 pt-1.5" data-testid="diagram-fullscreen-tools">
+              <div role="toolbar" aria-label={t('training.diagram.tools', 'Tools')} className="grid flex-shrink-0 select-none grid-cols-6 gap-1 pt-1.5" data-testid="diagram-fullscreen-tools">
                 {fsTools}
               </div>
             </>
@@ -1414,7 +1438,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       {selected.length === 0 && tool === 'pen' && <PenPanel t={t} value={state.pen} onPick={(patch) => dispatch({ type: 'penStyle', patch })} />}
 
       {/* Tools: the most used ones, the last one from the palette, the palette, the layouts and Undo. */}
-      <div role="toolbar" aria-label={t('training.diagram.tools', 'Tools')} className="grid grid-cols-5 gap-1.5">
+      <div role="toolbar" aria-label={t('training.diagram.tools', 'Tools')} className="grid select-none grid-cols-5 gap-1.5" data-testid="diagram-tools">
         {(['select', 'playerA', 'playerB'] as const).map((k) => (
           <ToolButton key={k} label={toolLabel(t, k)} on={tool === k} onClick={() => dispatch({ type: 'tool', tool: k })} testId={`diagram-tool-${k}`}>
             <ToolIcon tool={k} diagram={diagram} />
@@ -1479,7 +1503,8 @@ function FrameStrip({
     }`;
   const playLabel = previewing ? t('training.phases.pause', 'Pause') : t('training.phases.play', 'Play');
   return (
-    <div role="group" aria-label={t('training.phases.label', 'Phases')} className={`flex items-center gap-1.5 ${wrap ? 'flex-wrap' : ''}`} data-testid="diagram-frames">
+    <div role="group" aria-label={t('training.phases.label', 'Phases')} // U15: a drag on the board that slides over the strip never selects its text ("Vaihe 1").
+      className={`flex select-none items-center gap-1.5 ${wrap ? 'flex-wrap' : ''}`} data-testid="diagram-frames">
       {/* The word gives way where room is short (a 320 px phone, the landscape side column); the group keeps its name. */}
       <span className={`mr-0.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3 ${wrap ? 'hidden' : 'max-[359px]:hidden'}`} aria-hidden="true">
         {t('training.phases.strip', 'Phase')}

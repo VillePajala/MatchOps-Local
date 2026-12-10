@@ -103,7 +103,15 @@ interface DrillDiagramBoardProps {
    * reviewing an AI draft, Treenit #35). Never part of the diagram.
    */
   overlay?: readonly DrillDiagramDrawing[];
+  /**
+   * Paint the grass canvas (default true). A thumbnail off screen leaves it
+   * out (release review T11): the drawing stays, the canvas memory does not.
+   */
+  grass?: boolean;
 }
+
+/** Still pictures paint the grass at no more than this pixel ratio (T11). */
+const STILL_MAX_DPR = 1.5;
 
 /** The board's height for a width: the area's aspect (a half pitch is wider than long). */
 export const boardHeight = (diagram: Pick<DrillDiagram, 'area'>, width: number): number =>
@@ -171,6 +179,7 @@ function DrillDiagramBoard({
   turn = 0,
   arrowOpacity = 1,
   overlay,
+  grass = true,
 }: DrillDiagramBoardProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const netId = `dg-net-${uid}`;
@@ -416,7 +425,18 @@ function DrillDiagramBoard({
       data-testid={still ? 'drill-diagram-thumb' : 'drill-diagram-board'}
       data-area={diagram.area}
     >
-      <GrassCanvas width={W} height={H} config={config} markings={markings} fullHeight={diagram.area === 'half' ? H * 2 : undefined} />
+      {grass ? (
+        <GrassCanvas
+          width={W}
+          height={H}
+          config={config}
+          markings={markings}
+          fullHeight={diagram.area === 'half' ? H * 2 : undefined}
+          maxDpr={still ? STILL_MAX_DPR : undefined}
+        />
+      ) : (
+        <div className="absolute inset-0 bg-white/[0.04]" aria-hidden="true" data-testid="drill-diagram-grass-placeholder" />
+      )}
       <svg
         width={W}
         height={H}
@@ -492,7 +512,7 @@ function DrillDiagramBoard({
               {isSel({ list: 'players', index: i }) && ring('sel', pr)}
               <g transform={ps !== 1 ? `scale(${ps})` : undefined}>
               {!still && <circle r={r} cy={r * 0.14} fill="rgba(0,0,0,0.35)" style={{ filter: 'blur(2px)' }} />}
-              <PlayerShape r={r} fill={fill} gk={p.gk} still={still} />
+              <PlayerShape r={r} fill={fill} gk={p.gk} neutral={p.side === 'N'} still={still} />
               {p.label && showLabels && (
                 <text
                   textAnchor="middle"
@@ -621,12 +641,22 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // Lists hold many thumbnails (T11): the grass canvas only while the thumb is
+  // on or near the screen. Without IntersectionObserver every thumb paints.
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((entries) => setNear(entries.some((e) => e.isIntersecting)), { rootMargin: '300px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const width = Math.floor(w > 0 ? w : fallbackWidth);
   const frames = frameCount(diagram);
   const first = useMemo(() => diagramAtFrame(diagram, 0), [diagram]);
   return (
-    <div ref={ref} className="relative w-full" aria-hidden="true">
-      <DrillDiagramBoard diagram={first} width={width} gameType={gameType} still />
+    <div ref={ref} className="relative w-full" aria-hidden="true" data-near={near ? 'true' : 'false'}>
+      <DrillDiagramBoard diagram={first} width={width} gameType={gameType} still grass={near} />
       {/* A phased drill (#33) says so on its small picture: a play mark and the number of frames. */}
       {frames > 1 && (
         <span
