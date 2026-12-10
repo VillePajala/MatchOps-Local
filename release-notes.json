@@ -4,6 +4,12 @@
     {
       "date": "2026-12-10",
       "internal": true,
+      "en": ["Training planning, in testing only: preview a drill before adding it, drag to reorder, equipment counted from the drawing, a 16+ age."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: harjoitteen esikatselu, järjestys vetämällä, välineet piirroksesta laskettuna, ikä 16+."]
+    },
+    {
+      "date": "2026-12-10",
+      "internal": true,
       "en": ["Training: clearer words - a whole practice is a practice session, a drill's list is Key points and its tags are Themes."],
       "fi": ["Treenit: selkeämmät sanat - koko treeni on harjoitustapahtuma, harjoitteen lista on Painopisteet ja sen tunnisteet ovat Teemat."]
     },

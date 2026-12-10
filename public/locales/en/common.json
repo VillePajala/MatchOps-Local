@@ -4600,7 +4600,7 @@
       "coachingPointsPlaceholder": "One per line",
       "coachingPointsHint": "One point per line.",
       "equipment": "Equipment",
-      "equipmentType": "e.g. cones",
+      "equipmentType": "e.g. a set of bibs",
       "equipmentTypeLabel": "Equipment {{n}}",
       "equipmentQuantity": "Quantity {{n}}",
       "equipmentRemove": "Remove equipment {{n}}",
@@ -4640,7 +4640,8 @@
       "ageMinLabel": "Youngest",
       "ageMaxLabel": "Oldest",
       "ageOpen": "–",
-      "ageYears": "{{n}} yrs"
+      "ageYears": "{{n}} yrs",
+      "focusShowAll": "Show all ({{count}})"
     },
     "diagram": {
       "area": "Area",
@@ -4882,7 +4883,9 @@
       "removed": "Removed: {{name}}",
       "undoRemove": "Undo",
       "splitEven": "Split the time evenly",
-      "splitDone": "Time split evenly."
+      "splitDone": "Time split evenly.",
+      "dragHandle": "Reorder: {{name}}",
+      "dragHint": "Drag a drill by its handle to change the order, or use the arrow keys on the handle."
     },
     "sessions": {
       "emptyBody": "Plan a practice session: the drills in order, from your library or new ones, and parts in groups.",
@@ -4947,7 +4950,8 @@
       "stopTitle": "Stop the practice session?",
       "stopBody": "The timer is reset.",
       "stopConfirm": "Stop",
-      "stopCancel": "Keep going"
+      "stopCancel": "Keep going",
+      "tapToEnlarge": "Tap to enlarge"
     },
     "warmupRow": "Warm-up",
     "warmupRowSub": "Before games, and as a drill in your practice sessions",
@@ -5069,7 +5073,8 @@
       "ageFilter": "Ages",
       "ageAll": "Ages: all",
       "agePractice": "{{group}} ({{ages}})",
-      "ageNone": "No drills for {{ages}} – showing all."
+      "ageNone": "No drills for {{ages}} – showing all.",
+      "preview": "Show the drill: {{name}}"
     },
     "suggest": {
       "title": "New practice session from a theme",
@@ -5286,6 +5291,49 @@
       "counts": "Drills you have: {{matched}} · new for this practice session: {{created}}",
       "leftOut_one": "{{count}} unclear part was left out",
       "leftOut_other": "{{count}} unclear parts were left out"
+    },
+    "equipment": {
+      "kind": {
+        "cone_one": "cone",
+        "cone_other": "cones",
+        "ball_one": "ball",
+        "ball_other": "balls",
+        "goal_small_one": "mini goal",
+        "goal_small_other": "mini goals",
+        "goal_one": "goal",
+        "goal_other": "goals",
+        "bib_one": "bib",
+        "bib_other": "bibs",
+        "marker_one": "flat marker",
+        "marker_other": "flat markers",
+        "pole_one": "pole",
+        "pole_other": "poles",
+        "hurdle_one": "hurdle",
+        "hurdle_other": "hurdles",
+        "ring_one": "ring",
+        "ring_other": "rings",
+        "pin_one": "pin",
+        "pin_other": "pins",
+        "cone_tall_one": "tall cone",
+        "cone_tall_other": "tall cones",
+        "ladder_one": "agility ladder",
+        "ladder_other": "agility ladders",
+        "mannequin_one": "mannequin",
+        "mannequin_other": "mannequins"
+      },
+      "unitPlayer": "player",
+      "groups": "× groups",
+      "groupsLess": "Fewer groups",
+      "groupsMore": "More groups",
+      "groupsHint": "The drawing shows one group: its equipment counts times the groups.",
+      "own": "Own item",
+      "unitLabel": "Unit: {{name}}",
+      "unitCount": "pcs",
+      "unitPerPlayer": "/ player",
+      "fromDiagram": "From the drawing",
+      "manual": "by hand",
+      "reset": "Reset",
+      "resetLabel": "Use the drawing's count: {{name}}"
     }
   },
   "clubAdmin": {

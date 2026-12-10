@@ -13,6 +13,7 @@ import {
   HiPlus,
   HiXMark,
 } from 'react-icons/hi2';
+import { MdDragIndicator } from 'react-icons/md';
 import type { Personnel } from '@/types/personnel';
 import type { GameType } from '@/types/game';
 import {
@@ -57,6 +58,7 @@ import {
   type TrainingLevel,
 } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
+import type { DragHandleProps } from './useDragReorder';
 import NumericInput from '@/components/NumericInput';
 
 /**
@@ -191,6 +193,8 @@ export interface BlockCardProps {
   playerName: (id: string) => string;
   onChange: (block: TrainingBlock) => void;
   onMove: (direction: -1 | 1) => void;
+  /** The drag handle's handlers (P: reorder by ⋮⋮); without them no handle shows. */
+  dragHandle?: DragHandleProps;
   onRemove: () => void;
   /** Pick a library drill for a harjoite of a part (an existing one, or a new one when itemId is null). */
   onPickPartDrill?: (blockId: string, itemId: string | null) => void;
@@ -220,13 +224,13 @@ export function partDrillName(t: T, item: PartDrill, index: number, model: Group
 
 export function BlockCard(props: BlockCardProps) {
   const { t } = useTranslation();
-  const { block, index, count, onMove, onRemove } = props;
+  const { block, index, count, onMove, onRemove, dragHandle } = props;
   const name = blockName(t, block);
   // One row of the grouped list (X4): the kind and the order controls, the name on its own
   // line (two lines when it needs them, never cut), then the body. The same layout for a
   // library harjoite and one made only for this practice (E2); its name changes in Muokkaa.
   return (
-    <li className={LIST_ITEM_ROW} data-testid="session-block" data-block-type={block.type}>
+    <li className={LIST_ITEM_ROW} data-testid="session-block" data-block-type={block.type} data-reorder-item="">
       <div className="flex items-center gap-2">
         <span
           className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[14px] font-bold tabular-nums text-ink-2"
@@ -242,25 +246,40 @@ export function BlockCard(props: BlockCardProps) {
               ? t('training.session.warmup', 'Warm-up')
               : (props.kindLabel ?? '')}
         </h4>
+        {/* P: reorder by dragging the handle (⋮⋮; the arrow keys on it move one place). */}
+        {dragHandle && (
+          <button
+            type="button"
+            {...dragHandle}
+            data-reorder-index={index}
+            aria-label={t('training.session.dragHandle', 'Reorder: {{name}}', { name })}
+            aria-describedby="session-drag-hint"
+            className={`${iconButtonEditStyle} cursor-grab active:cursor-grabbing`}
+            data-testid="block-drag"
+          >
+            <MdDragIndicator className="h-6 w-6" aria-hidden="true" />
+          </button>
+        )}
+        {/* "Siirrä ylös / alas" for screen readers (the handle's drag is not for them); out of the Tab order. */}
         <button
           type="button"
-          className={iconButtonEditStyle}
+          className="sr-only"
+          tabIndex={-1}
           disabled={index === 0}
           onClick={() => onMove(-1)}
-          aria-label={t('training.session.moveUp', 'Move up: {{name}}', { name })}
           data-testid="block-up"
         >
-          <HiArrowUp className="h-5 w-5" aria-hidden="true" />
+          {t('training.session.moveUp', 'Move up: {{name}}', { name })}
         </button>
         <button
           type="button"
-          className={iconButtonEditStyle}
+          className="sr-only"
+          tabIndex={-1}
           disabled={index === count - 1}
           onClick={() => onMove(1)}
-          aria-label={t('training.session.moveDown', 'Move down: {{name}}', { name })}
           data-testid="block-down"
         >
-          <HiArrowDown className="h-5 w-5" aria-hidden="true" />
+          {t('training.session.moveDown', 'Move down: {{name}}', { name })}
         </button>
         <button
           type="button"

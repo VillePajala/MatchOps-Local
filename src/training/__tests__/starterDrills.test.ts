@@ -27,13 +27,23 @@ describe('starter drills', () => {
   });
 
   it('every quick age range has drills, and of more than one kind (#31)', () => {
-    for (const age of AGE_PRESETS) {
+    // The starters are for 6-14 year olds: 16+ (P) has none of its own (next test).
+    for (const age of AGE_PRESETS.filter((a) => a.max !== undefined)) {
       const { drills: list, fellBack } = filterByAge(getStarterDrills('fi'), age);
       expect(fellBack).toBe(false);
       expect(list.length).toBeGreaterThanOrEqual(6);
       expect(new Set(list.map((d) => d.category)).size).toBeGreaterThanOrEqual(3);
     }
     expect(filterByAge(getStarterDrills('fi'), null).drills).toHaveLength(STARTER_DRILL_DEFS.length);
+  });
+
+  /** P: 16+ never empties the list - the starters (6-14) all show, and the screens say so. */
+  it('16+ falls back to every starter drill with the note', () => {
+    const sixteen = AGE_PRESETS.find((a) => a.max === undefined);
+    expect(sixteen).toEqual({ min: 16 });
+    const { drills: list, fellBack } = filterByAge(getStarterDrills('fi'), sixteen);
+    expect(fellBack).toBe(true);
+    expect(list).toHaveLength(STARTER_DRILL_DEFS.length);
   });
 
   /** #31: an age range and short Helpota / Vaikeuta notes on every starter, in both languages. */

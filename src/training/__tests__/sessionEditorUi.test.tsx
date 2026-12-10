@@ -2,6 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import SessionEditor from '../SessionEditor';
+import { dropIndex, shiftOf } from '../useDragReorder';
 import { getStarterDrills } from '../starterDrills';
 import TrainingHomePanel, { TrainingPanelModal } from '../TrainingHomePanel';
 import { NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
@@ -92,6 +93,22 @@ const mockRemove = jest.fn();
 jest.mock('../useTrainingSessions', () => ({
   useTrainingSessions: () => ({ sessions: mockSessions, isLoading: false, isError: false, save: mockSave, remove: mockRemove }),
 }));
+
+// jsdom has no PointerEvent: without one fireEvent.pointer* drops clientY / pointerId / button.
+if (typeof window.PointerEvent === 'undefined') {
+  class TestPointerEvent extends MouseEvent {
+    pointerId: number;
+    pointerType: string;
+    isPrimary: boolean;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1;
+      this.pointerType = init.pointerType ?? 'touch';
+      this.isPrimary = init.isPrimary ?? true;
+    }
+  }
+  (window as unknown as { PointerEvent: typeof TestPointerEvent }).PointerEvent = TestPointerEvent;
+}
 
 const blank = (overrides: Partial<TrainingSession> = {}) => session({ blocks: [], attendance: [], durationMinutes: 60, theme: undefined, ...overrides });
 
@@ -194,6 +211,96 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(saved.blocks.map((b) => b.type)).toEqual(['activity', 'groups']);
     expect(saved.blocks[0]).toMatchObject({ type: 'activity', phase: 'warmup', drillId: 'starter_traffic_lights' });
     expect(saved.blocks[1]).toMatchObject({ type: 'groups', model: 'same' });
+  });
+
+  /** P (owner 2026-12-10): rows reorder by the drag handle; no arrows; the keyboard and screen readers still move them. */
+  describe('reorder by the drag handle (P)', () => {
+    const three = () =>
+      blank({
+        blocks: [
+          { id: 'a', type: 'activity', phase: 'main', minutes: 10, drillId: null, title: 'Alpha' },
+          { id: 'b', type: 'activity', phase: 'main', minutes: 10, drillId: null, title: 'Bravo' },
+          { id: 'c', type: 'activity', phase: 'main', minutes: 10, drillId: null, title: 'Charlie' },
+        ],
+      });
+    const titles = () => screen.getAllByTestId('block-name').map((n) => n.textContent);
+    /** jsdom has no layout: the rows stand 100 px tall, one under the other. */
+    const layRows = () =>
+      screen.getAllByTestId('session-block').forEach((li, i) => {
+        li.getBoundingClientRect = () => ({ top: i * 100, height: 100, bottom: i * 100 + 100, left: 0, right: 300, width: 300, x: 0, y: i * 100, toJSON: () => ({}) });
+      });
+    const handle = (i: number) => within(screen.getAllByTestId('session-block')[i]).getByTestId('block-drag');
+
+    it('a drag drops the row where it is let go; the others slide aside meanwhile', async () => {
+      const { onSave } = renderEditor(three());
+      // No visible arrows: the up / down buttons are for screen readers only.
+      expect(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-up')).toHaveClass('sr-only');
+      expect(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-up')).toHaveAttribute('tabindex', '-1');
+      expect(handle(0)).toHaveAccessibleName('Reorder: Alpha');
+      expect(handle(0).style.touchAction).toBe('none');
+      layRows();
+      fireEvent.pointerDown(handle(0), { button: 0, pointerId: 7, clientY: 50 });
+      fireEvent.pointerMove(handle(0), { pointerId: 7, clientY: 210 });
+      const rows = screen.getAllByTestId('session-block');
+      // Past Bravo's middle, not Charlie's: Alpha follows the finger, Bravo slides up.
+      expect(rows[0].style.transform).toBe('translateY(160px)');
+      expect(rows[1].style.transform).toBe('translateY(-100px)');
+      expect(rows[2].style.transform).toBe('translateY(0px)');
+      fireEvent.pointerMove(handle(0), { pointerId: 7, clientY: 900 });
+      // Never out of the list.
+      expect(rows[0].style.transform).toBe('translateY(200px)');
+      fireEvent.pointerUp(handle(0), { pointerId: 7, clientY: 900 });
+      expect(titles()).toEqual(['Bravo', 'Charlie', 'Alpha']);
+      expect(screen.getAllByTestId('session-block').every((li) => li.style.transform === '')).toBe(true);
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('session-save'));
+      });
+      expect((onSave.mock.calls[0][0] as TrainingSession).blocks.map((b) => b.id)).toEqual(['b', 'c', 'a']);
+    });
+
+    it('a cancelled drag or Escape puts the row back (the editor stays open)', () => {
+      const { onClose } = renderEditor(three());
+      layRows();
+      fireEvent.pointerDown(handle(2), { button: 0, pointerId: 3, clientY: 250 });
+      fireEvent.pointerMove(handle(2), { pointerId: 3, clientY: 20 });
+      fireEvent.pointerCancel(handle(2), { pointerId: 3 });
+      expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']);
+      fireEvent.pointerDown(handle(2), { button: 0, pointerId: 4, clientY: 250 });
+      fireEvent.pointerMove(handle(2), { pointerId: 4, clientY: 20 });
+      act(() => {
+        fireEvent.keyDown(window, { key: 'Escape' });
+      });
+      fireEvent.pointerUp(handle(2), { pointerId: 4, clientY: 20 });
+      expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByTestId('session-editor')).toBeInTheDocument();
+    });
+
+    it('the arrow keys on a handle move the row one place; the screen reader buttons still work', () => {
+      renderEditor(three());
+      fireEvent.keyDown(handle(0), { key: 'ArrowDown' });
+      expect(titles()).toEqual(['Bravo', 'Alpha', 'Charlie']);
+      fireEvent.keyDown(handle(0), { key: 'ArrowUp' });
+      expect(titles()).toEqual(['Bravo', 'Alpha', 'Charlie']);
+      fireEvent.click(within(screen.getAllByTestId('session-block')[2]).getByTestId('block-up'));
+      expect(titles()).toEqual(['Bravo', 'Charlie', 'Alpha']);
+      // One row alone has nothing to reorder: no handle.
+      cleanup();
+      renderEditor(blank({ blocks: [{ id: 'a', type: 'activity', phase: 'main', minutes: 10, drillId: null, title: 'Alpha' }] }));
+      expect(screen.queryByTestId('block-drag')).not.toBeInTheDocument();
+    });
+
+    it('dropIndex / shiftOf: the middle of a passed row decides; the rows between slide by the dragged row\'s size', () => {
+      const rects = [0, 100, 200, 300].map((top) => ({ top, height: 100 }));
+      expect(dropIndex(rects, 0, 60)).toBe(0);
+      expect(dropIndex(rects, 0, 100)).toBe(1);
+      expect(dropIndex(rects, 0, 300)).toBe(3);
+      expect(dropIndex(rects, 3, -160)).toBe(2);
+      expect(dropIndex(rects, 3, -200)).toBe(1);
+      expect(dropIndex([], 0, 10)).toBe(0);
+      expect([0, 1, 2, 3].map((i) => shiftOf(i, 0, 2, 100))).toEqual([0, -100, -100, 0]);
+      expect([0, 1, 2, 3].map((i) => shiftOf(i, 3, 1, 100))).toEqual([0, 100, 100, 0]);
+    });
   });
 
   it('place, theme, time and the expected count are saved; blank text is dropped; an old team is kept', async () => {

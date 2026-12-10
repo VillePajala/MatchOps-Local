@@ -91,6 +91,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   window.sessionStorage.clear();
   window.localStorage.removeItem('matchops.training.cardViewer');
+  // The one-time "tap to enlarge" hint is seen: tests of it clear this themselves.
+  window.localStorage.setItem('matchops.training.thumbHintSeen', '1');
   mockSettings.attendanceEnabled = true;
 });
 afterEach(() => {
@@ -890,5 +892,31 @@ describe('PracticeCard: phases (#33)', () => {
     expect(screen.queryByTestId('diagram-phases-badge')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
     expect(screen.queryByTestId('card-phase-controls')).not.toBeInTheDocument();
+  });
+});
+
+/** Phase 1 P (owner 2026-12-10): the picture shows it opens big. */
+describe('PracticeCard: the picture says it opens big', () => {
+  it('⤢ in the corner of every picture; "Tap to enlarge" once, under the first picture only', () => {
+    window.localStorage.removeItem('matchops.training.thumbHintSeen');
+    const first = render(<PracticeCard session={cardSession()} onChange={jest.fn()} onEdit={jest.fn()} onClose={jest.fn()} />);
+    const thumbs = screen.getAllByTestId('card-drill-thumb');
+    expect(thumbs.length).toBeGreaterThan(1);
+    for (const th of thumbs) expect(within(th).getByTestId('card-drill-thumb-expand')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getAllByTestId('card-thumb-hint')).toHaveLength(1);
+    expect(screen.getByTestId('card-thumb-hint')).toHaveTextContent('Tap to enlarge');
+    expect(window.localStorage.getItem('matchops.training.thumbHintSeen')).toBe('1');
+    first.unmount();
+    // The next time: no hint, the icon stays.
+    render(<PracticeCard session={cardSession()} onChange={jest.fn()} onEdit={jest.fn()} onClose={jest.fn()} />);
+    expect(screen.queryByTestId('card-thumb-hint')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('card-drill-thumb-expand').length).toBeGreaterThan(1);
+  });
+
+  it('no picture: no hint, and it is not used up', () => {
+    window.localStorage.removeItem('matchops.training.thumbHintSeen');
+    render(<PracticeCard session={session({ attendance: [] })} onChange={jest.fn()} onEdit={jest.fn()} onClose={jest.fn()} />);
+    expect(screen.queryByTestId('card-thumb-hint')).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('matchops.training.thumbHintSeen')).toBeNull();
   });
 });

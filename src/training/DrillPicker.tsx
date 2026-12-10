@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiMagnifyingGlass, HiOutlinePencilSquare, HiStar, HiXMark } from 'react-icons/hi2';
+import { HiMagnifyingGlass, HiOutlineInformationCircle, HiOutlinePencilSquare, HiStar, HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import {
@@ -11,6 +11,7 @@ import {
   chipStyle,
   groupedListStyle,
   iconButtonCancelStyle,
+  iconButtonEditStyle,
   searchInputStyle,
   sectionLabelStyle,
   secondaryButtonStyle,
@@ -19,6 +20,7 @@ import {
 } from '@/styles/modalStyles';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
 import TrainingModal from './TrainingModal';
+import DrillPreviewSheet, { useLongPress } from './DrillPreviewSheet';
 import { ageLabel, categoryLabel, drillAgeLabel, focusTagLabel, shelfLabel } from './DrillEditor';
 import {
   DRILL_SHELVES,
@@ -155,10 +157,16 @@ export default function DrillPicker({
   const [players, setPlayers] = useState<number | null>(null);
   const [ageValue, setAgeValue] = useState(() => ageKey(practiceAge?.range));
   const age = useMemo(() => parseAgeKey(ageValue), [ageValue]);
-  useEscapeToClose(true, onClose);
+  // P: the preview sheet over the list owns Escape and back while it is open.
+  const [preview, setPreview] = useState<Drill | null>(null);
+  useEscapeToClose(true, onClose, !preview);
   useModalHardwareBack(true, onClose);
 
   const all = useMemo(() => [...drills, ...starterDrills], [drills, starterDrills]);
+  const longPress = useLongPress((row) => {
+    const d = all.find((x) => x.id === row.dataset.drillId);
+    if (d) setPreview(d);
+  });
   const usage = useMemo(() => drillUsage(sessions), [sessions]);
   const lastTheme = useMemo(() => lastThemeDrillIds(sessions, theme, sessionId), [sessions, theme, sessionId]);
   const themeMatch = useMemo(() => readTheme(theme), [theme]);
@@ -213,11 +221,12 @@ export default function DrillPicker({
     const note = noteText(d);
     const range = playerRangeText(d);
     return (
-      <li key={d.id} className={ROW}>
+      <li key={d.id} className={`${ROW} flex items-stretch`}>
         <button
           type="button"
           onClick={() => onPick(d)}
-          className="flex min-h-[72px] w-full items-start gap-3 py-3 pl-4 pr-3 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
+          {...longPress}
+          className="flex min-h-[72px] min-w-0 flex-1 items-start gap-3 py-3 pl-4 pr-1 text-left transition-colors select-none [-webkit-touch-callout:none] hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
           data-testid={d.source === 'starter' ? 'drill-picker-starter' : 'drill-picker-item'}
           data-drill-id={d.id}
         >
@@ -255,6 +264,16 @@ export default function DrillPicker({
               </span>
             )}
           </span>
+        </button>
+        {/* P: the drill before it goes in (also a long press on the row) */}
+        <button
+          type="button"
+          onClick={() => setPreview(d)}
+          aria-label={t('training.picker.preview', 'Show the drill: {{name}}', { name: d.name })}
+          className={`${iconButtonEditStyle} my-auto mr-1.5 flex-shrink-0`}
+          data-testid="drill-picker-info"
+        >
+          <HiOutlineInformationCircle className="h-6 w-6" aria-hidden="true" />
         </button>
       </li>
     );
@@ -427,6 +446,16 @@ export default function DrillPicker({
             );
           })}
         </>
+      )}
+      {preview && (
+        <DrillPreviewSheet
+          drill={preview}
+          onAdd={() => {
+            setPreview(null);
+            onPick(preview);
+          }}
+          onClose={() => setPreview(null)}
+        />
       )}
     </TrainingModal>
   );

@@ -179,6 +179,33 @@ function useViewer(): [string | null, (id: string | null) => void] {
   return [viewer, setViewer];
 }
 
+const THUMB_HINT_KEY = 'matchops.training.thumbHintSeen';
+
+/**
+ * "Napauta suurentaaksesi" (phase 1 P): shown once on this device, under the
+ * first drill picture of the first Practice Card that has one; remembered as
+ * seen as soon as it shows. Storage unavailable: shown, never remembered.
+ */
+function useThumbHint(hasPicture: boolean): boolean {
+  const [show] = useState(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage.getItem(THUMB_HINT_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  });
+  const shown = show && hasPicture;
+  useEffect(() => {
+    if (!shown) return;
+    try {
+      window.localStorage.setItem(THUMB_HINT_KEY, '1');
+    } catch {
+      // Storage unavailable: the hint shows again next time.
+    }
+  }, [shown]);
+  return shown;
+}
+
 const VIBRATE_KEY = 'matchops.training.vibrate';
 
 /**
@@ -296,6 +323,9 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
 
   // --- What is on now: the timer's block, else the clock's (the session is today).
   const timeline = useMemo(() => sessionTimeline(session.blocks, session.startTime), [session.blocks, session.startTime]);
+  // P: the one-time "Napauta suurentaaksesi" under the first single drill's picture.
+  const hintIndex = timeline.findIndex((e) => e.block.type === 'activity' && !!e.block.diagram);
+  const tapHint = useThumbHint(hintIndex >= 0);
   const status = timer ? timerStatus(timer, session.blocks, now) : null;
   const nowDate = new Date(now);
   const clockIndex = blockIndexByClock(timeline, session, localDate(nowDate), nowDate.getHours() * 60 + nowDate.getMinutes());
@@ -544,6 +574,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
                 levelName={levelName}
                 viewer={viewer}
                 onOpenDrill={(title, item) => setView({ kind: 'drill', title, item })}
+                tapHint={tapHint && i === hintIndex}
                 onRegroup={TRAINING_GROUPS_ENABLED && attendanceEnabled ? regroup : undefined}
               />
             ))}
@@ -636,10 +667,18 @@ function Thumb({
       onClick={() => onOpen(title, item)}
       aria-label={t('training.card.openDrill', 'Open the drill: {{name}}', { name: title })}
       style={{ width: size }}
-      className="block min-h-[44px] flex-shrink-0 overflow-hidden rounded-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+      className="relative block min-h-[44px] flex-shrink-0 overflow-hidden rounded-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
       data-testid="card-drill-thumb"
     >
       <DrillDiagramThumb diagram={item.diagram} gameType={gameType} fallbackWidth={size} />
+      {/* P: the picture opens big (⤢ in its corner). */}
+      <span
+        aria-hidden="true"
+        className="absolute right-1 top-1 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-black/60 text-white"
+        data-testid="card-drill-thumb-expand"
+      >
+        <HiOutlineArrowsPointingOut className="h-3.5 w-3.5" />
+      </span>
     </button>
   );
 }
@@ -711,6 +750,8 @@ interface CardBlockProps {
   /** The coach whose own view is shown; null = everyone. */
   viewer: string | null;
   onOpenDrill: (title: string, item: DrillCopy) => void;
+  /** P: this block's picture carries the one-time "Napauta suurentaaksesi" hint. */
+  tapHint?: boolean;
   /** Only with name-by-name attendance on: without it the groups already hold everyone (#3). */
   onRegroup?: (block: GroupsBlock) => void;
 }
@@ -769,7 +810,16 @@ function CardBlock(props: CardBlockProps) {
       {block.type === 'activity' && (
         <>
           <div className="flex items-start gap-3 empty:hidden">
-            <Thumb t={t} title={name} item={block} gameType={gameType} onOpen={onOpenDrill} />
+            {props.tapHint && block.diagram ? (
+              <span className="flex w-[76px] flex-shrink-0 flex-col gap-1">
+                <Thumb t={t} title={name} item={block} gameType={gameType} onOpen={onOpenDrill} />
+                <span className="text-center text-[12px] font-semibold leading-tight text-action" data-testid="card-thumb-hint">
+                  {t('training.card.tapToEnlarge', 'Tap to enlarge')}
+                </span>
+              </span>
+            ) : (
+              <Thumb t={t} title={name} item={block} gameType={gameType} onOpen={onOpenDrill} />
+            )}
             <div className="min-w-0 flex-1 empty:hidden">
               <Points t={t} points={block.coachingPoints} heading={block.pointsHeading} />
             </div>
