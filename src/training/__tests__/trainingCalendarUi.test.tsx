@@ -103,11 +103,20 @@ describe('the calendar (#25)', () => {
     expect(day(TODAY)).toHaveAttribute('aria-current', 'date');
     expect(screen.getAllByTestId('calendar-day')[0]).toHaveAttribute('data-date', '2026-11-30');
     // Thursday 10th: the practice and the game, its slot planned by the practice.
-    expect(day('2026-12-10')).toHaveAccessibleName(/Training 17:30 · Syötöt, Game 18:30 · vs FC Kontu$/);
+    expect(day('2026-12-10')).toHaveAccessibleName(/Practice session 17:30 · Syötöt, Game 18:30 · vs FC Kontu$/);
     // Tuesday 15th: the slot with nothing planned; Tuesday 8th is past - no mark.
     expect(day('2026-12-15')).toHaveAccessibleName(/Practice slot 17:00 Not planned/);
     expect(day('2026-12-08').getAttribute('aria-label')).not.toMatch(/Practice slot/);
     expect(screen.getByTestId('calendar-legend')).toHaveTextContent('Not planned');
+  });
+
+  /** Owner 2026-12-10 (W): a tight cell shows the time and the theme only, never the word for the session. */
+  it('a practice with no theme: the week row shows its time only; the accessible names still say what it is', () => {
+    window.localStorage.setItem('matchops.training.calendarView', 'week');
+    renderCalendar({ sessions: [session({ id: 'p', date: '2026-12-11', startTime: '18:00' })] });
+    const mark = screen.getByTestId('calendar-mark-practice');
+    expect(mark).toHaveTextContent(/^18:00$/);
+    expect(mark).toHaveAccessibleName('Practice session 18:00');
   });
 
   it('a tap: one practice opens; an unplanned slot plans it; an empty day plans that date; several open the list', () => {
@@ -360,15 +369,17 @@ describe('the Home reminder (#26)', () => {
   it('chooses the text: tomorrow / today / today with a base / planned / none', () => {
     const rowText = (sessions: TrainingSession[], now: Date, schedule = tueSchedule) =>
       trainingRowText(t, trainingRowState(sessions, schedule, now), localDate(now), 'fi');
-    expect(rowText([], monday)).toBe('Tomorrow ti 17:00 training – not planned yet · Plan');
-    expect(rowText([], tuesday)).toBe('Today 17:00 training – not planned yet · Plan');
+    expect(rowText([], monday)).toBe('Tomorrow ti 17:00 – no practice session planned yet · Plan');
+    expect(rowText([], tuesday)).toBe('Today 17:00 – no practice session planned yet · Plan');
     const earlier = session({ id: 'e', date: '2026-12-03', startTime: '17:00', blocks: [freeBlock('Rondo')] });
     expect(rowText([earlier], tuesday)).toBe("Today 17:00 – plan it or use last time's as a base");
     // Already planned: the practice itself.
     expect(rowText([session({ id: 'p', date: '2026-12-08', startTime: '17:00', theme: 'Syötöt' })], monday)).toBe('Tomorrow 17:00 · Syötöt');
     // A practice planned before the reminder's slot comes first.
     expect(rowText([session({ id: 'p', date: '2026-12-07', startTime: '18:00', theme: 'Tänään' })], monday)).toBe('Today 18:00 · Tänään');
-    expect(rowText([], monday, { slots: [], daysOff: [] })).toBe('Plan a training');
+    expect(rowText([], monday, { slots: [], daysOff: [] })).toBe('Plan a practice session');
+    // The slim row is tight (owner 2026-12-10, W): a practice with no theme shows its time only.
+    expect(rowText([session({ id: 'p', date: '2026-12-08', startTime: '17:00' })], monday)).toBe('Tomorrow 17:00');
   });
 
   describe('in the row', () => {
@@ -389,7 +400,7 @@ describe('the Home reminder (#26)', () => {
       expect(row.querySelector('.truncate')).toHaveClass('whitespace-nowrap');
       fireEvent.click(row);
       const sheet = screen.getByTestId('reminder-choice');
-      expect(within(sheet).getByRole('heading')).toHaveTextContent('Today 17:00 training');
+      expect(within(sheet).getByRole('heading')).toHaveTextContent(/^Today 17:00$/);
       fireEvent.click(within(sheet).getByTestId('reminder-use-previous'));
       expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
       expect(screen.getByTestId('session-date')).toHaveValue('2026-12-08');
@@ -408,7 +419,7 @@ describe('the Home reminder (#26)', () => {
       expect(row).toHaveTextContent('Tomorrow 17:00: plan it');
       // On a 320 px phone only the day and time (the action from 360 px up).
       expect(screen.getByTestId('week-reminder-action')).toHaveClass('hidden', 'min-[360px]:inline');
-      expect(row).toHaveAccessibleName(/Tomorrow .*17:00 training – not planned yet · Plan/);
+      expect(row).toHaveAccessibleName(/Tomorrow .*17:00 – no practice session planned yet · Plan/);
       fireEvent.click(row);
       expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
       expect(screen.getByTestId('session-date')).toHaveValue('2026-12-08');

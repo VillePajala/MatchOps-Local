@@ -141,7 +141,7 @@ export type PracticeItem = DrillCopy & { minutes: number };
 /**
  * "Päivitä kirjastoon" (the library drill gets the edit), "Tallenna uutena
  * versiona" (a new own drill; for a harjoite made only for this practice it
- * is how it joins the library) and "Vain tähän harjoitukseen" (only the copy
+ * is how it joins the library) and "Vain tähän harjoitustapahtumaan" (only the copy
  * in this practice changes).
  */
 export const PRACTICE_SAVE_CHOICES = ['library', 'version', 'only'] as const;
@@ -717,7 +717,7 @@ export function sessionForSlot(sessions: readonly TrainingSession[], occurrence:
   };
 }
 
-/** A practice for a date with no slot: the #6 defaults on that date (the calendar's "Suunnittele harjoitus"). */
+/** A practice for a date with no slot: the #6 defaults on that date (the calendar's "Suunnittele harjoitustapahtuma"). */
 export function sessionForDate(sessions: readonly TrainingSession[], date: string): TrainingSession {
   return defaultsForDate(sessions, date);
 }

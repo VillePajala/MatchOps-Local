@@ -26,7 +26,7 @@ Your data is also stored on your device for offline use, including:
 - Settings and preferences
 - League and tournament data
 - Personnel information (names, roles, contact details if you choose to enter them)
-- Practices and drills (schedule, pictures, coaching points) and, if you turn it on, practice attendance (present / absent)
+- Practices and drills (schedule, pictures, key points) and, if you turn it on, practice attendance (present / absent)
 
 This on-device copy is protected by your device and is not directly accessible to us. The synced copy is stored in your private cloud account (see Cloud Sync below).
 

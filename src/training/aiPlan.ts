@@ -1,5 +1,5 @@
 /**
- * "Harjoitus kuvasta (AI)" (Treenit #35 step 2, owner 2026-12-10): a WHOLE
+ * "Harjoitustapahtuma kuvasta (AI)" (Treenit #35 step 2, owner 2026-12-10): a WHOLE
  * practice from a photo of a written practice plan (a whiteboard, paper, a
  * printed page or a screenshot). The coach's own AI provider reads the cropped
  * photo and returns the practice: a title / theme, the date and start time
@@ -172,21 +172,21 @@ export function planResponseSchema(): Record<string, unknown> {
 
 const isFinnish = (language: string) => language.toLowerCase().startsWith('fi');
 
-/** What the model is told. English; the practice's texts in the coach's language. */
+/** What the model is told. English; the practice session's texts in the coach's language. */
 export function buildPlanInstructions(language: string): string {
   const out = isFinnish(language) ? 'Finnish' : 'English';
   return [
-    'You turn a PHOTO of a youth football coach\'s written practice plan (a whiteboard, paper, a printed page or a screenshot) into a practice for a training-planner app.',
-    `Write every text (title, block names, descriptions, coaching points, note, new drills) in ${out}. Plain words; short sentences. Keep what the plan says; fix only obvious spelling.`,
+    'You turn a PHOTO of a youth football coach\'s written practice plan (a whiteboard, paper, a printed page or a screenshot) into a practice session for a training-planner app.',
+    `Write every text (title, block names, descriptions, key points, note, new drills) in ${out}. Plain words; short sentences. Keep what the plan says; fix only obvious spelling.`,
     '',
-    'INPUT: the photo (cropped by the coach), JSON with the coach\'s idea (may be empty) and today\'s date, and a CATALOGUE of drills the coach already has, one per line: "alias | name | category | minutes | focus tags".',
-    '- title: the practice\'s theme or title as written (e.g. "Syöttöpeli ja vapaaksi juokseminen"); a short summary of the blocks if none is written.',
+    'INPUT: the photo (cropped by the coach), JSON with the coach\'s idea (may be empty) and today\'s date, and a CATALOGUE of drills the coach already has, one per line: "alias | name | category | minutes | themes".',
+    '- title: the practice session\'s theme or title as written (e.g. "Syöttöpeli ja vapaaksi juokseminen"); a short summary of the blocks if none is written.',
     '- date (YYYY-MM-DD) and startTime (HH:MM, 24 h) only when the photo shows them; else null. A weekday or date without a year: the next such date from today.',
-    `- blocks: the plan's parts IN ORDER (at most ${PLAN_BLOCKS_MAX}). start = its clock time (HH:MM) when written, else null; minutes = its length when written or clear from the times, else null. name, description (one or two sentences) and coaching points (0-4) from the plan.`,
+    `- blocks: the plan's parts IN ORDER (at most ${PLAN_BLOCKS_MAX}). start = its clock time (HH:MM) when written, else null; minutes = its length when written or clear from the times, else null. name, description (one or two sentences) and coachingPoints = key points (0-4) from the plan.`,
     '- match: the catalogue alias (e.g. "s12", "o3") ONLY when the block is clearly that drill or the same exercise under another name; then newDrill is null. Never invent an alias.',
-    '- newDrill: when nothing in the catalogue fits - a drill draft (name, category, description, 2-4 coaching points, easier / harder or null). diagram only when the photo DRAWS that block (players, arrows, an area); otherwise null. Drawing conventions vary: circles, crosses and triangles are players or cones, a solid arrow = a pass, dashed = a run, wavy = a dribble.',
+    '- newDrill: when nothing in the catalogue fits - a drill draft (name, category, description, coachingPoints = 2-4 key points, easier / harder or null). diagram only when the photo DRAWS that block (players, arrows, an area); otherwise null. Drawing conventions vary: circles, crosses and triangles are players or cones, a solid arrow = a pass, dashed = a run, wavy = a dribble.',
     '- A break, drinks or a talk is a block with match null and newDrill null.',
-    '- Ignore what is not about the practice (other notes, logos, people). note: one or two short sentences for the coach (something unreadable, a second plan in the photo) or null. Never names of people.',
+    '- Ignore what is not about the practice session (other notes, logos, people). note: one or two short sentences for the coach (something unreadable, a second plan in the photo) or null. Never names of people.',
     '',
     diagramRules(),
   ].join('\n');
@@ -369,7 +369,7 @@ export interface PlanResult extends PlanDraft {
 
 /**
  * Ask the coach's provider for a practice from the cropped photo. Only called
- * from the coach's "Luo harjoitus". Throws DraftingError like the sketch.
+ * from the coach's "Luo harjoitustapahtuma". Throws DraftingError like the sketch.
  */
 export async function draftPracticeFromPhoto({
   input,

@@ -362,10 +362,10 @@ describe('PracticeCard: block timer', () => {
     renderCard(cardSession());
     fireEvent.click(screen.getByTestId('timer-start'));
     fireEvent.click(screen.getByTestId('timer-stop'));
-    expect(screen.getByRole('heading', { name: 'Stop the session?' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Stop the practice session?' })).toBeInTheDocument();
     expect(screen.getByTestId('timer-next')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Keep going' }));
-    expect(screen.queryByRole('heading', { name: 'Stop the session?' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Stop the practice session?' })).not.toBeInTheDocument();
     expect(screen.getByTestId('timer-next')).toBeInTheDocument();
     expect(screen.queryByTestId('timer-start')).not.toBeInTheDocument();
 

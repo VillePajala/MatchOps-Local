@@ -498,7 +498,7 @@
         "settings": "Settings and preferences",
         "seasonData": "League and tournament data",
         "personnelInfo": "Personnel information (names, roles, contact details if you choose to enter them)",
-        "training": "Practices and drills (schedule, pictures, coaching points) and, if you turn it on, practice attendance (present / absent)"
+        "training": "Practices and drills (schedule, pictures, key points) and, if you turn it on, practice attendance (present / absent)"
       },
       "localDataNote": "This on-device copy is protected by your device and is not directly accessible to us. The synced copy is stored in your private cloud account (see Cloud Sync below).",
       "noAccountTitle": "Accounts",

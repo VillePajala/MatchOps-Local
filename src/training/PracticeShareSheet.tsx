@@ -81,7 +81,8 @@ export default function PracticeShareSheet({
       const result = await share.makeShareFiles(model, kind, {
         gameType,
         date: session.date,
-        filePrefix: t('training.share.filePrefix', 'practice'),
+        time: session.startTime,
+        theme: session.theme,
         pageLabel: (n, total) => t('training.share.page', 'Page {{n}} / {{total}}', { n, total }),
         phasesLabel: (n) => t('training.share.phases', '{{n}} phases', { n }),
       });
@@ -95,7 +96,7 @@ export default function PracticeShareSheet({
   const shareNow = async (result: ShareFiles) => {
     const share = await import('./sharePractice');
     try {
-      await share.shareFiles(result.files, session.theme?.trim() || t('training.sessions.untitled', 'Training session'));
+      await share.shareFiles(result.files, session.theme?.trim() || t('training.sessions.untitled', 'Practice session'));
     } catch (error) {
       // The share sheet failed (not a cancel): save the files instead.
       logger.warn('[PracticeShareSheet] Share failed, downloading instead', error);
@@ -131,8 +132,8 @@ export default function PracticeShareSheet({
             {kind === 'images'
               ? t('training.share.imagesBody', 'An overview, then one picture per drill: to read on the field, no PDF reader needed.')
               : TRAINING_GROUPS_ENABLED
-                ? t('training.share.pdfBody', 'A4 pages: the whole practice on page 1 (running order, every drill as a picture, equipment), then who leads where, the groups and each drill on its own page.')
-                : t('training.share.pdfBodyPlain', 'A4 pages: the whole practice on page 1 (running order, every drill as a picture, equipment), then each drill on its own page.')}
+                ? t('training.share.pdfBody', 'A4 pages: the whole practice session on page 1 (running order, every drill as a picture, equipment), then who leads where, the groups and each drill on its own page.')
+                : t('training.share.pdfBodyPlain', 'A4 pages: the whole practice session on page 1 (running order, every drill as a picture, equipment), then each drill on its own page.')}
           </span>
         </span>
         {state.step === 'making' && state.kind === kind && (
@@ -154,7 +155,7 @@ export default function PracticeShareSheet({
       >
         <div className="flex items-center gap-3">
           <h2 id="practice-share-title" className={`${dialogTitleStyle} min-w-0 flex-1`}>
-            {t('training.share.title', 'Share the practice')}
+            {t('training.share.title', 'Share the practice session')}
           </h2>
           <button
             type="button"

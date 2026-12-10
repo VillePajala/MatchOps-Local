@@ -164,7 +164,7 @@ export default function PracticeSlotsSection({ focus = false }: { focus?: boolea
         {t('training.slots.title', 'Practice slots')}
       </h3>
       <p className={`${subtextStyle} px-1`}>
-        {t('training.slots.hint', 'Your weekly practice times. The calendar shows the slot days not planned yet, and Home reminds you the day before.')}
+        {t('training.slots.hint', 'Your weekly practice times. The calendar shows the slot days with no practice session planned yet, and Home reminds you the day before.')}
       </p>
 
       {slots.length > 0 && (

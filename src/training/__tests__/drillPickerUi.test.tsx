@@ -269,7 +269,7 @@ describe('ThemePracticeSheet: the theme tick list (#28 / #29)', () => {
     const inIt = rowOf('pass2');
     expect(inIt).toHaveAttribute('data-in-practice', 'true');
     expect(within(inIt).getByTestId('theme-practice-tick')).toBeDisabled();
-    expect(within(inIt).getByTestId('theme-practice-meta')).toHaveTextContent('12 min · already in the session');
+    expect(within(inIt).getByTestId('theme-practice-meta')).toHaveTextContent('12 min · already in the practice session');
     // 35 min left: two of 12 fit, the third would overshoot.
     expect(ticks()).toEqual([false, true, true, false]);
     expect(total()).toBe('2 drills · 64 / 75 min');

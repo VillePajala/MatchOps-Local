@@ -216,7 +216,7 @@ describe('buildShareModel (#8)', () => {
     // Model A: the second harjoite starts after the first.
     expect(partA.items[1].clock).toBe('17:25');
     const final = m.sections[3];
-    expect(final.kind === 'item' && final.item.pointsHeading).toBe('Goals');
+    expect(final.kind === 'item' && final.item.pointsHeading).toBe('Key points');
   });
 
   /** @critical Who leads where: the coach per group (A), per piste with the rotation (B). */
@@ -327,10 +327,13 @@ describe('sharePdf', () => {
 });
 
 describe('fileStem', () => {
-  it('a safe file name from the localized prefix and the date', () => {
-    expect(fileStem('Harjoitus', '2026-12-08')).toBe('harjoitus-2026-12-08');
-    expect(fileStem('Träning / plan', '2026-12-08')).toBe('traning-plan-2026-12-08');
-    expect(fileStem('', '2026-12-08')).toBe('practice-2026-12-08');
+  /** Owner 2026-12-10 (W): a file name is too tight for the word - only the date, the time and the theme. */
+  it('a safe file name from the date, the start time and the theme (no word for the session)', () => {
+    expect(fileStem('2026-12-08', '17:30', 'Syötä ja liiku')).toBe('2026-12-08-1730-syota-ja-liiku');
+    expect(fileStem('2026-12-08', '17:30', 'Träning / plan')).toBe('2026-12-08-1730-traning-plan');
+    expect(fileStem('2026-12-08', '', 'Syötöt')).toBe('2026-12-08-syotot');
+    expect(fileStem('2026-12-08', '18:00', '  ')).toBe('2026-12-08-1800');
+    expect(fileStem('2026-12-08')).toBe('2026-12-08');
   });
 });
 

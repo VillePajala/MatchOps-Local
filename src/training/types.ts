@@ -265,7 +265,7 @@ export interface DrillDiagram {
 }
 
 /**
- * The heading of a harjoite's goals list (plan section 13 #9): "Tavoitteet"
+ * The heading of a harjoite's goals list (plan section 13 #9): "Painopisteet"
  * (the default), "Tekninen sisältö" or "Taktinen sisältö". The list itself is
  * `coachingPoints`.
  */
@@ -299,7 +299,7 @@ export interface Drill {
   playersMax?: number;
   /** Fixed focus tag ids (DRILL_FOCUS_TAGS) and own tags; absent when none. Migration 073. */
   focusTags?: string[];
-  /** The heading of `coachingPoints` (#9); absent = "goals" (Tavoitteet). Migration 080. */
+  /** The heading of `coachingPoints` (#9); absent = "goals" (Painopisteet). Migration 080. */
   pointsHeading?: PointsHeading;
   createdAt: string;
   updatedAt: string;

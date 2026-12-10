@@ -661,7 +661,8 @@ test('T14 library + sharing at 360 px: the picker by category and theme, a pract
   await share.getByTestId('share-make-pdf').click();
   await expect(share.getByTestId('share-ready')).toContainText('PDF valmis', { timeout: 60_000 });
   const [pdf] = await Promise.all([page.waitForEvent('download'), share.getByTestId('share-save').click()]);
-  expect(pdf.suggestedFilename()).toMatch(/^harjoitus-\d{4}-\d{2}-\d{2}\.pdf$/);
+  // The file name: the date, the time and the theme, no word for the session (owner 2026-12-10, W).
+  expect(pdf.suggestedFilename()).toMatch(/^\d{4}-\d{2}-\d{2}(-\d{4})?-syottaminen\.pdf$/);
   const pdfPath = SHOTS ? `${SHOTS}/treenit-pr4-practice.pdf` : await pdf.path();
   if (SHOTS) await pdf.saveAs(pdfPath);
   const { readFileSync } = await import('fs');
@@ -677,14 +678,14 @@ test('T14 library + sharing at 360 px: the picker by category and theme, a pract
   await share.getByTestId('share-save').click();
   await expect.poll(() => downloads.length, { timeout: 30_000 }).toBeGreaterThan(0);
   for (const d of downloads) {
-    expect(d.suggestedFilename()).toMatch(/^harjoitus-\d{4}-\d{2}-\d{2}(-\d+)?\.png$/);
+    expect(d.suggestedFilename()).toMatch(/^\d{2}-[a-z0-9-]+\.png$/);
     if (SHOTS) await d.saveAs(`${SHOTS}/treenit-pr4-phone-${d.suggestedFilename().replace(/^.*?(\d+)?\.png$/, (_m, n) => n ?? '1')}.png`);
   }
   await share.getByTestId('practice-share-close').click();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('practice-card')).toBeHidden();
 
-  // --- #15 / #28 "Uusi harjoitus teemasta": the theme's tick list (no roles), 4 ticked with the length split, saved.
+  // --- #15 / #28 "Uusi harjoitustapahtuma teemasta": the theme's tick list (no roles), 4 ticked with the length split, saved.
   await page.getByTestId('training-new-from-theme').click();
   const sheet = page.getByTestId('theme-practice');
   await sheet.getByTestId('theme-practice-chip').filter({ hasText: /^Syöttäminen$/ }).click();
@@ -1018,7 +1019,7 @@ test('T17 calendar + practice slots: month / week, a day with a game and a pract
   await empty.page.setViewportSize({ width: 360, height: 740 });
   await empty.page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
   const emptyStrip = empty.page.getByTestId('training-week-strip');
-  await expect(emptyStrip.getByTestId('week-training-row')).toContainText('Suunnittele harjoitus');
+  await expect(emptyStrip.getByTestId('week-training-row')).toContainText('Suunnittele harjoitustapahtuma');
   await expect(emptyStrip.getByTestId('week-next-game')).toHaveCount(0);
   await expect(empty.page.getByTestId('week-no-game')).toHaveCount(0);
   await expect(empty.page.getByTestId('week-no-training')).toHaveCount(0);
@@ -1052,7 +1053,7 @@ test('T17 calendar + practice slots: month / week, a day with a game and a pract
   await expect(row).toHaveAttribute('data-state', 'reminder-tomorrow');
   // The short text fits 320 px (U4); the full sentence is the row's accessible name.
   await expect(row).toContainText('Huomenna 17:00: suunnittele');
-  await expect(row).toHaveAttribute('aria-label', /17:00 harjoitus – ei vielä suunniteltu/);
+  await expect(row).toHaveAttribute('aria-label', /17:00 – harjoitustapahtumaa ei ole vielä suunniteltu/);
   expect((await row.boundingBox())!.height).toBeLessThan(60);
   await shotR4(page, 'home-tomorrow');
 
@@ -1062,7 +1063,7 @@ test('T17 calendar + practice slots: month / week, a day with a game and a pract
   const cell = (date: string) => page.locator(`[data-testid="calendar-day"][data-date="${date}"]`);
   await expect(cell(day(0))).toHaveAttribute('aria-current', 'date');
   await expect(cell(day(1))).toHaveAttribute('aria-label', /Harjoitusvuoro 17:00 Suunnittelematta/);
-  await expect(cell(day(2))).toHaveAttribute('aria-label', /Harjoitus 16:30 · Pelipäivän treeni, Peli 18:30 · vs Kalenterivastus/);
+  await expect(cell(day(2))).toHaveAttribute('aria-label', /Harjoitustapahtuma 16:30 · Pelipäivän treeni, Peli 18:30 · vs Kalenterivastus/);
   expect(await noHorizontalScroll(page)).toBe(true);
   await page.getByTestId('calendar-month-grid').scrollIntoViewIfNeeded();
   await shotR4(page, 'month');

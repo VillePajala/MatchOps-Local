@@ -448,7 +448,7 @@ export function diagramRules(): string {
 const PHOTO_INPUT = [
   'INPUT: a PHOTO the coach took or picked and cropped, and JSON with: source "photo", idea (the coach\'s own words, maybe dictated with typos, maybe empty) and hints (players / minutes / age, null when not given).',
   'The photo may be a whiteboard, a paper sketch, a printed page or book, or a screenshot. It may be tilted, blurry or partly cut off.',
-  '- Read the handwritten or printed text (Finnish or English) and use it for the description, coaching points, easier / harder and equipment. Keep what it says; fix only obvious spelling.',
+  '- Read the handwritten or printed text (Finnish or English) and use it for the description, key points, easier / harder and equipment. Keep what it says; fix only obvious spelling.',
   '- Drawn symbols, common conventions (they vary between coaches and books, so prefer a legend or the text when the picture has one): circles, crosses (X) and triangles are players (two shapes or colours = two teams) or cones; small filled dots are cones or balls; a solid arrow = a pass, a dashed arrow = a run without the ball, a wavy / zigzag arrow = a dribble; rectangles are areas or small goals.',
   '- Choose the area that fits: "half" when a goal and a penalty box are drawn, "full" for a whole pitch, otherwise "grid". Place things where the photo has them, mapped onto the coordinates below.',
   '- Ignore what is not about the drill (other notes, logos, page numbers, people, the room).',
@@ -470,13 +470,13 @@ function composeInstructions(language: string, source: SketchSource): string {
     source === 'photo'
       ? 'You turn a photo of a drill (a youth football coach\'s whiteboard, paper or a printed page) and the coach\'s idea into one clear, practical drill for a training-planner app.'
       : 'You turn a youth football coach\'s rough drill sketch and spoken idea into one clear, practical drill for a training-planner app.',
-    `Write every text field (name, description, coaching points, easier, harder, equipment, diagram texts, note) in ${outLanguage}. Plain words a volunteer coach of 6-15 year olds understands; short sentences.`,
+    `Write every text field (name, description, key points, easier, harder, equipment, diagram texts, note) in ${outLanguage}. Plain words a volunteer coach of 6-15 year olds understands; short sentences.`,
     '',
     input,
     '',
     diagramRules(),
     '',
-    `DRILL: category one of ${DRILL_CATEGORIES.join(', ')}. durationMinutes a whole number (use the hint when given). pointsHeading goals / technical / tactical. 2-4 coaching points. easier / harder one short line each. equipment with quantities. playersMin / playersMax and ageMin / ageMax (years) from the hints and the idea, else null.`,
+    `DRILL: category one of ${DRILL_CATEGORIES.join(', ')}. durationMinutes a whole number (use the hint when given). pointsHeading goals / technical / tactical. coachingPoints = 2-4 key points (what the coach watches for). easier / harder one short line each. equipment with quantities. playersMin / playersMax and ageMin / ageMax (years) from the hints and the idea, else null.`,
     'Do not invent player names. Never include real people.',
     '',
     `EXAMPLE of a complete answer (a 4v1 rondo with three frames, area "grid"):\n${example}`,

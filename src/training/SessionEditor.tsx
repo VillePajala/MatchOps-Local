@@ -93,7 +93,7 @@ import {
  */
 
 /**
- * A practice drafted by AI from a photo of a written plan ("Harjoitus kuvasta
+ * A practice drafted by AI from a photo of a written plan ("Harjoitustapahtuma kuvasta
  * (AI)", Treenit #35): the editor says so, shows the model's note and how the
  * blocks were read, and leaving asks first (the draft is unsaved work).
  */
@@ -375,7 +375,7 @@ export default function SessionEditor({ session, isNew, aiDraft, onSave, onDelet
    * whole 5-minute steps (`splitBlocksEvenly`); only this practice changes,
    * and Undo in the toast puts the minutes back.
    */
-  /** The library drills already in the practice: the theme list shows them as "jo harjoituksessa". */
+  /** The library drills already in the practice: the theme list shows them as "jo harjoitustapahtumassa". */
   const inPracticeIds = useMemo(() => new Set(sessionDrillIds(draft.blocks)), [draft.blocks]);
 
   const canSplit = (planned ?? 0) > 0 && draft.blocks.filter((b) => b.type === 'activity').length >= 2;
@@ -435,7 +435,7 @@ export default function SessionEditor({ session, isNew, aiDraft, onSave, onDelet
       slots = slots.filter((x) => x.id !== shown.id);
     }
     if (!(await updateTrainingSettings({ slots: slots.length > 0 ? slots : undefined }))) {
-      showToast(t('training.slots.repeatFailed', 'The practice was saved, but its weekly slot was not. Try again in the training settings.'), 'error');
+      showToast(t('training.slots.repeatFailed', 'The practice session was saved, but its weekly slot was not. Try again in the training settings.'), 'error');
     }
   };
 
@@ -460,7 +460,7 @@ export default function SessionEditor({ session, isNew, aiDraft, onSave, onDelet
   return (
     <>
       <TrainingModal
-        title={isNew ? t('training.session.newTitle', 'New session') : t('training.session.editTitle', 'Edit session')}
+        title={isNew ? t('training.session.newTitle', 'New practice session') : t('training.session.editTitle', 'Edit practice session')}
         onClose={() => void requestClose()}
         closeLabel={t('common.cancel', 'Cancel')}
         closeTestId="session-cancel"
@@ -469,17 +469,17 @@ export default function SessionEditor({ session, isNew, aiDraft, onSave, onDelet
         covered={covered}
         footer={
           <ModalStickyPrimary onClick={requestSave} disabled={saving} dataTestId="session-save">
-            {t('training.session.save', 'Save session')}
+            {t('training.session.save', 'Save practice session')}
           </ModalStickyPrimary>
         }
       >
         {aiDraft && (
           <div className={`${cardStyle} flex flex-col gap-2`} data-testid="session-ai-draft-note">
             <p className="text-[15px] leading-snug text-ink">
-              {t('training.aiPlan.draftNote', 'Made by AI from your photo. Check everything: nothing is saved until you press Save session.')}
+              {t('training.aiPlan.draftNote', 'Made by AI from your photo. Check everything: nothing is saved until you press Save practice session.')}
             </p>
             <p className={subtextStyle} data-testid="session-ai-counts">
-              {t('training.aiPlan.counts', 'Drills you have: {{matched}} · new for this practice: {{created}}', {
+              {t('training.aiPlan.counts', 'Drills you have: {{matched}} · new for this practice session: {{created}}', {
                 matched: aiDraft.matched,
                 created: aiDraft.created,
               })}
@@ -799,7 +799,7 @@ export default function SessionEditor({ session, isNew, aiDraft, onSave, onDelet
         {!isNew && onDelete && (
           <button type="button" onClick={() => setConfirm('delete')} className={`${dangerButtonStyle} w-full`} data-testid="session-delete">
             <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
-            {t('training.session.delete', 'Delete session')}
+            {t('training.session.delete', 'Delete practice session')}
           </button>
         )}
       </TrainingModal>
@@ -872,7 +872,7 @@ export default function SessionEditor({ session, isNew, aiDraft, onSave, onDelet
       <ConfirmationModal
         isOpen={confirm === 'discard'}
         title={t('training.drills.discardTitle', 'Discard changes?')}
-        message={t('training.session.discardBody', 'Your changes to this session are not saved.')}
+        message={t('training.session.discardBody', 'Your changes to this practice session are not saved.')}
         confirmLabel={t('training.drills.discard', 'Discard')}
         cancelLabel={t('training.drills.keepEditing', 'Keep editing')}
         variant="danger"
@@ -884,8 +884,8 @@ export default function SessionEditor({ session, isNew, aiDraft, onSave, onDelet
       />
       <ConfirmationModal
         isOpen={confirm === 'delete'}
-        title={t('training.session.deleteTitle', 'Delete session?')}
-        message={t('training.session.deleteBody', 'The session is removed. Your drills stay in the library.')}
+        title={t('training.session.deleteTitle', 'Delete practice session?')}
+        message={t('training.session.deleteBody', 'The practice session is removed. Your drills stay in the library.')}
         confirmLabel={t('training.drills.delete', 'Delete')}
         variant="danger"
         onConfirm={() => void confirmDelete()}
@@ -894,7 +894,7 @@ export default function SessionEditor({ session, isNew, aiDraft, onSave, onDelet
       <ConfirmationModal
         isOpen={confirm === 'empty'}
         title={t('training.session.emptyTitle', 'Save without drills?')}
-        message={t('training.session.emptyBody', 'This session has no drills yet. You can add them later.')}
+        message={t('training.session.emptyBody', 'This practice session has no drills yet. You can add them later.')}
         confirmLabel={t('training.session.emptySave', 'Save anyway')}
         cancelLabel={t('training.drills.keepEditing', 'Keep editing')}
         onConfirm={() => void save()}
@@ -922,7 +922,7 @@ function SaveChoiceDialog({
   const label: Record<PracticeSaveChoice, { title: string; body: string }> = {
     library: {
       title: t('training.saveChoice.library', 'Update the library'),
-      body: t('training.saveChoice.libraryBody', 'The drill changes in your library too. Earlier practices keep their own copy.'),
+      body: t('training.saveChoice.libraryBody', 'The drill changes in your library too. Earlier practice sessions keep their own copy.'),
     },
     version: {
       title: options.includes('library')
@@ -933,7 +933,7 @@ function SaveChoiceDialog({
         : t('training.saveChoice.toLibraryBody', 'The drill is added to your library as your own.'),
     },
     only: {
-      title: t('training.saveChoice.only', 'Only this practice'),
+      title: t('training.saveChoice.only', 'Only this practice session'),
       body: t('training.saveChoice.onlyBody', 'The library stays as it was.'),
     },
   };

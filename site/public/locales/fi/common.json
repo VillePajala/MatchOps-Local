@@ -498,7 +498,7 @@
         "settings": "Asetukset ja mieltymykset",
         "seasonData": "Sarja- ja turnaustiedot",
         "personnelInfo": "Henkilöstötiedot (nimet, roolit, yhteystiedot jos valitset syöttää ne)",
-        "training": "Harjoitukset ja harjoitteet (aikataulu, kuvat, valmennuspisteet) sekä, jos otat sen käyttöön, harjoitusten läsnäolo (paikalla / poissa)"
+        "training": "Harjoitustapahtumat ja harjoitteet (aikataulu, kuvat, painopisteet) sekä, jos otat sen käyttöön, harjoitustapahtumien läsnäolo (paikalla / poissa)"
       },
       "localDataNote": "Tämä laitteella oleva kopio on laitteesi suojaama, eikä se ole suoraan meidän käytettävissämme. Synkronoitu kopio tallennetaan yksityiselle pilvitilillesi (katso Pilvisynkronointi alla).",
       "noAccountTitle": "Tilit",
@@ -608,7 +608,7 @@
     "yourRights": {
       "title": "Oikeutesi (GDPR)",
       "intro": "GDPR:n ja sovellettavan tietosuojalainsäädännön mukaan sinulla on oikeus:",
-      "access": "Pääsy (15 art.): vie kaikki tietosi milloin tahansa kohdassa Asetukset → Tiedot → Varmuuskopiointi ja vienti - ottelut, pelaajat, harjoitukset ja harjoitteet, henkilöstö, asetukset, tilisi sähköpostiosoite ja suostumustietosi",
+      "access": "Pääsy (15 art.): vie kaikki tietosi milloin tahansa kohdassa Asetukset → Tiedot → Varmuuskopiointi ja vienti - ottelut, pelaajat, harjoitustapahtumat ja harjoitteet, henkilöstö, asetukset, tilisi sähköpostiosoite ja suostumustietosi",
       "rectification": "Oikaisu (16 art.): korjaa tietosi suoraan sovelluksessa",
       "erasure": "Poistaminen (17 art.): poista laitteesi tiedot, pilvitietosi tai koko tilisi milloin tahansa kohdassa Asetukset → Tiedot",
       "portability": "Siirrettävyys (20 art.): vienti on standardi JSON-tiedosto, jonka voit viedä muualle",
@@ -623,7 +623,7 @@
     },
     "childrensPrivacy": {
       "title": "Lasten yksityisyys",
-      "content": "MatchOps on aikuisille valmentajille tarkoitettu työkalu, ei lasten käyttöön. Pelaajat eivät käytä sovellusta: valmentaja syöttää pelaajien nimet, tilastot ja muistiinpanot. Nämä tiedot tallennetaan valmentajan laitteelle ja valmentajan pilvitilille EU:ssa vain palvelun tarjoamiseksi, emmekä koskaan lähetä niitä kolmansille osapuolille yllä lueteltuja alikäsittelijöitämme lukuun ottamatta - paitsi kun valmentaja yhdistää oman tekoälypalvelunsa ja päättää lähettää sinne muistiinpanoja tai tallenteita (ks. Äänimuistiinpanot ja valinnainen tekoäly). Paikkahaun teksti ja tallennettujen ottelupaikkojen karttamerkintöjen koordinaatit voivat mennä Photonille paikkahakua ja osoitteen täydentämistä varten; pelaajatietoja sinne ei mene. Pelaajatietojen rekisterinpitäjä on valmentaja - tai seura, jos valmentaja käyttää sovellusta osana seuran toimintaa - ja hän vastaa pelaajien perheiden informoinnista; kohdassa Asetukset → Tiedot on siihen valmis tiedote. Perheet voivat pyytää tietojen poistamista valmentajalta ja tehdä valituksen Tietosuojavaltuutetun toimistolle (tietosuoja.fi). Jos valmentaja ottaa käyttöön läsnäolon pelaajittain (oletuksena pois päältä), harjoitukseen tallennetaan pelaajasta vain tieto paikalla tai poissa - ei poissaolon syytä eikä muuta tekstiä. Läsnäolo näkyy vain valmentajalle, ja se poistetaan harjoituksen, pelaajan tai tilin mukana."
+      "content": "MatchOps on aikuisille valmentajille tarkoitettu työkalu, ei lasten käyttöön. Pelaajat eivät käytä sovellusta: valmentaja syöttää pelaajien nimet, tilastot ja muistiinpanot. Nämä tiedot tallennetaan valmentajan laitteelle ja valmentajan pilvitilille EU:ssa vain palvelun tarjoamiseksi, emmekä koskaan lähetä niitä kolmansille osapuolille yllä lueteltuja alikäsittelijöitämme lukuun ottamatta - paitsi kun valmentaja yhdistää oman tekoälypalvelunsa ja päättää lähettää sinne muistiinpanoja tai tallenteita (ks. Äänimuistiinpanot ja valinnainen tekoäly). Paikkahaun teksti ja tallennettujen ottelupaikkojen karttamerkintöjen koordinaatit voivat mennä Photonille paikkahakua ja osoitteen täydentämistä varten; pelaajatietoja sinne ei mene. Pelaajatietojen rekisterinpitäjä on valmentaja - tai seura, jos valmentaja käyttää sovellusta osana seuran toimintaa - ja hän vastaa pelaajien perheiden informoinnista; kohdassa Asetukset → Tiedot on siihen valmis tiedote. Perheet voivat pyytää tietojen poistamista valmentajalta ja tehdä valituksen Tietosuojavaltuutetun toimistolle (tietosuoja.fi). Jos valmentaja ottaa käyttöön läsnäolon pelaajittain (oletuksena pois päältä), harjoitustapahtumaan tallennetaan pelaajasta vain tieto paikalla tai poissa - ei poissaolon syytä eikä muuta tekstiä. Läsnäolo näkyy vain valmentajalle, ja se poistetaan harjoitustapahtuman, pelaajan tai tilin mukana."
     },
     "dataSecurity": {
       "title": "Tietoturva",
@@ -695,7 +695,7 @@
         "manageRosters": "Hallitsemaan pelaajalistoja",
         "recordStats": "Tallentamaan pelaajatilastoja",
         "organizeSeasons": "Järjestämään sarjoja ja turnauksia",
-        "planTraining": "Suunnittelemaan harjoituksia ja ylläpitämään harjoitekirjastoa"
+        "planTraining": "Suunnittelemaan harjoitustapahtumia ja ylläpitämään harjoitekirjastoa"
       },
       "note": "Tietosi tallennetaan yksityiselle pilvitilillesi ja välimuistiin laitteellesi offline-käyttöä varten."
     },
@@ -851,7 +851,7 @@
       "intro": "Tämä kohta on GDPR:n 28(3) artiklan mukainen henkilötietojen käsittelysopimus välillämme. Se perustuu Euroopan komission täytäntöönpanopäätöksellä (EU) 2021/915 hyväksymiin rekisterinpitäjien ja henkilötietojen käsittelijöiden välisiin vakiosopimuslausekkeisiin, ja sitä sovelletaan aina, kun syötät muita henkilöitä (pelaajia ja henkilöstöä) koskevia henkilötietoja.",
       "items": {
         "roles": "Roolit: näiden tietojen rekisterinpitäjä olet sinä - tai seura, jonka puolesta toimit. MatchOps (Ville Pajala) on henkilötietojen käsittelijäsi.",
-        "scope": "Kohde, luonne ja kesto: syöttämiesi tietojen (kuten nimet, pelinumerot, pelipaikat, ottelutapahtumat, tilastot, muistiinpanot, harjoitusten läsnäolomerkinnät ja henkilöstön yhteystiedot) tallentaminen, synkronointi ja näyttäminen joukkueidesi pelaajista ja henkilöstöstä niin kauan kuin tilisi on olemassa.",
+        "scope": "Kohde, luonne ja kesto: syöttämiesi tietojen (kuten nimet, pelinumerot, pelipaikat, ottelutapahtumat, tilastot, muistiinpanot, harjoitustapahtumien läsnäolomerkinnät ja henkilöstön yhteystiedot) tallentaminen, synkronointi ja näyttäminen joukkueidesi pelaajista ja henkilöstöstä niin kauan kuin tilisi on olemassa.",
         "instructions": "Ohjeet: käsittelemme tietoja vain palvelun tarjoamiseksi dokumentoitujen ohjeidesi mukaisesti - nämä ehdot ja sovelluksessa tekemäsi toimet - ellei EU:n tai Suomen laki edellytä muuta; siinä tapauksessa kerromme siitä ensin, ellei laki sitä kiellä.",
         "confidentiality": "Luottamuksellisuus: jokainen, jolla on lupa käsitellä tietoja puolestamme, on sitoutunut salassapitoon. Emme katso sisältöäsi muulloin kuin pyynnöstäsi tai lain edellyttäessä.",
         "security": "Turvallisuus (32 art.): tiedot säilytetään EU:ssa (Tukholma, Ruotsi), ne salataan siirron aikana (HTTPS/TLS) ja tallennettuina, ja rivitason suojaus erottaa jokaisen tilin tiedot. Jos henkilötietojen tietoturvaloukkaus koskee tietojasi, ilmoitamme siitä sinulle ilman aiheetonta viivytystä.",

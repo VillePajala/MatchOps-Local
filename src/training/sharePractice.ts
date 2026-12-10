@@ -97,9 +97,13 @@ export function slugify(text: string): string {
     .replace(/-+$/, '');
 }
 
-/** A safe file name stem: "harjoitus-2026-12-08". */
-export function fileStem(prefix: string, date: string): string {
-  return `${slugify(prefix) || 'practice'}-${date}`;
+/**
+ * A safe file name stem: the date, the start time and the theme
+ * ("2026-12-08-1730-syota-ja-liiku"). No word for the practice session (owner
+ * 2026-12-10, W): a file name is too tight for "harjoitustapahtuma".
+ */
+export function fileStem(date: string, time?: string, theme?: string): string {
+  return [date, (time ?? '').replace(/[^0-9]/g, ''), slugify(theme ?? '')].filter(Boolean).join('-');
 }
 
 /** A phone image's file name: its place in the order and what it shows ("02-rondo-4v1.png"). */
@@ -118,13 +122,16 @@ export async function makeShareFiles(
   {
     gameType = 'soccer',
     date,
-    filePrefix,
+    time,
+    theme,
     pageLabel,
     phasesLabel,
   }: {
     gameType?: GameType;
     date: string;
-    filePrefix: string;
+    /** The start time (HH:MM) and the theme: with the date, the file names. */
+    time?: string;
+    theme?: string;
     pageLabel: (n: number, total: number) => string;
     phasesLabel: (total: number) => string;
   },
@@ -151,7 +158,7 @@ export async function makeShareFiles(
     canvas.height = 0;
   };
 
-  const stem = fileStem(filePrefix, date);
+  const stem = fileStem(date, time, theme);
   try {
     if (kind === 'pdf') {
       const pages: PdfPage[] = [];
@@ -171,7 +178,7 @@ export async function makeShareFiles(
     for (const { canvas, label } of phoneImageCanvases(model, renderOpts)) {
       try {
         const blob = await toBlob(canvas, 'image/png');
-        files.push(new File([blob], imageFileName(files.length, label, filePrefix), { type: 'image/png' }));
+        files.push(new File([blob], imageFileName(files.length, label, stem), { type: 'image/png' }));
       } finally {
         release(canvas);
       }
