@@ -17,7 +17,7 @@ import { pointsHeadingLabel } from './DrillEditor';
 import { blockName, groupLabel, partDrillName } from './SessionBlocks';
 import { minutesToClock, sessionTimeline } from './practiceCard';
 import { effectiveGroups, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
-import type { DrillCopy, DrillDiagram, GroupsBlock, TrainingSession } from './types';
+import type { Drill, DrillCopy, DrillDiagram, GroupsBlock, TrainingSession } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 
 /** One harjoite as shared. */
@@ -36,6 +36,14 @@ export interface ShareItem {
   points: string[];
   /** "Helpota" / "Vaikeuta" (#31), each when present: the label and the text. */
   adaptations: { label: string; text: string }[];
+  /** The library drill it was copied from (its type, player count and equipment come from there). */
+  drillId: string | null;
+  /** "Maalinteko": the library drill's type, when known. */
+  category?: string;
+  /** "4–12 pelaajaa", when the library drill says. */
+  players?: string;
+  /** What the drill needs ("6 kartiota"), from the library drill. */
+  equipment: string[];
 }
 
 /** A small table: the header row, then the rows (a cell may hold line breaks). */
@@ -67,9 +75,19 @@ export interface ShareModel {
   title: string;
   /** "Tiistai 8.12.2026 · 17:00–18:15 · P11 · Kenttä 2" */
   subtitle: string;
+  /** The header's parts: "Torstai", "10.12.", "Torstaina 10.12.2026", "18:00–19:30", "P11", "Kenttä 2". */
+  when: { weekday: string; dayMonth: string; date: string; time: string | null; ageGroup: string | null; place: string | null };
+  /** "Kesto 90 min" */
+  lengthText: string;
+  /**
+   * "Mukaan kentälle": every harjoite's equipment together, one line per thing
+   * (the same thing in several drills counts once, at its largest quantity).
+   */
+  equipment: string[];
   /** Coaches and the expected count, one line each (empty lines left out). */
   meta: string[];
-  timeline: { clock: string; label: string }[];
+  /** `minutes` for a block (not the end); `muted`: a bare block (no picture or text) or the end; `end`: the last row. */
+  timeline: { clock: string; label: string; minutes?: number; muted?: boolean; end?: boolean }[];
   sections: ShareSection[];
   /** The practice's groups, each set once (parts that reuse the same groups share one table). */
   groupSets: { title: string | null; groups: ShareGroup[] }[];
@@ -79,6 +97,13 @@ export interface ShareModel {
     footer: string;
     /** The phone images' first picture ("Yleiskuva"), also its file name. */
     overview: string;
+    /** "Mukaan kentälle" and its line. */
+    kitTitle: string;
+    kitBody: string;
+    /** "Välineet" (a drill's equipment). */
+    equipment: string;
+    /** "vaihe" ("1. vaihe" under a phase picture). */
+    phase: string;
   };
 }
 
@@ -93,6 +118,8 @@ export interface ShareInput {
   coachName: (id: string) => string | undefined;
   /** The players the groups are made from (the roster, or those not marked away). */
   poolIds: readonly string[];
+  /** The library drill (own or starter) a harjoite was copied from: its type, player count and equipment. */
+  drillInfo?: (drillId: string) => Pick<Drill, 'category' | 'playersMin' | 'playersMax' | 'equipment'> | undefined;
 }
 
 /** The instructions as paragraphs: a blank line starts a new one (as TextParagraphs). */
@@ -129,6 +156,8 @@ function itemOf(
       { label: t('training.drills.easier', 'Easier'), text: copy.easier?.trim() ?? '' },
       { label: t('training.drills.harder', 'Harder'), text: copy.harder?.trim() ?? '' },
     ].filter((a) => a.text),
+    drillId: copy.drillId ?? null,
+    equipment: [],
   };
 }
 
@@ -147,7 +176,7 @@ export const shareItems = (model: ShareModel): ShareItem[] =>
 /** Same names and players: the same groups (a later part that reused them). */
 const groupsKey = (groups: ShareGroup[]) => JSON.stringify(groups.map((g) => [g.name, g.coaches, g.players]));
 
-export function buildShareModel({ session, t, locale, ageGroup, playerName, coachName, poolIds }: ShareInput): ShareModel {
+export function buildShareModel({ session, t, locale, ageGroup, playerName, coachName, poolIds, drillInfo }: ShareInput): ShareModel {
   const timeline = sessionTimeline(session.blocks, session.startTime);
   const hasClock = timeline.length > 0 && timeline[0].startClock !== undefined;
   const clockAt = (entryStart: string | undefined, offset: number, fromStart: number) =>
@@ -297,22 +326,66 @@ export function buildShareModel({ session, t, locale, ageGroup, playerName, coac
   // One set of groups for the whole practice needs no title; two say which part each is for.
   if (groupSets.length === 1) groupSets[0].title = null;
 
-  const tl = timeline.map((e) => {
+  const tl: ShareModel['timeline'] = timeline.map((e) => {
     const b = e.block;
     const label =
       b.type === 'activity'
         ? blockName(t, b)
         : `${blockName(t, b)}: ${b.drills.map((d, i) => partDrillName(t, d, i, b.model)).join(', ')}`;
-    return { clock: clockAt(e.startClock, 0, e.startMinute), label };
+    const muted =
+      b.type === 'activity' &&
+      !b.diagram &&
+      paragraphsOf(b.description).length === 0 &&
+      !b.coachingPoints?.length &&
+      !b.easier?.trim() &&
+      !b.harder?.trim();
+    return { clock: clockAt(e.startClock, 0, e.startMinute), label, minutes: b.minutes, ...(muted ? { muted } : {}) };
   });
   if (timeline.length > 0) {
     const last = timeline[timeline.length - 1];
-    tl.push({ clock: clockAt(last.startClock, last.endMinute - last.startMinute, last.startMinute), label: t('training.share.end', 'End') });
+    tl.push({
+      clock: clockAt(last.startClock, last.endMinute - last.startMinute, last.startMinute),
+      label: t('training.share.end', 'End'),
+      muted: true,
+      end: true,
+    });
   }
+
+  // The library drill's type, player count and equipment; the practice's kit list.
+  const kit = new Map<string, { type: string; quantity: number }>();
+  for (const item of sections.flatMap((s) => (s.kind === 'item' ? [s.item] : s.items))) {
+    const info = item.drillId ? drillInfo?.(item.drillId) : undefined;
+    if (!info) continue;
+    if (info.category && info.category !== 'other') item.category = t(`training.category.${info.category}`, info.category);
+    if (info.playersMin && info.playersMax) {
+      item.players = t('training.share.playersRange', '{{min}}–{{max}} players', { min: info.playersMin, max: info.playersMax });
+    }
+    const things = (info.equipment ?? []).filter((e) => e.type.trim() && e.quantity > 0);
+    item.equipment = things.map((e) => `${e.quantity} ${e.type.trim()}`);
+    if (!hasDrillContent(item)) continue;
+    for (const e of things) {
+      const key = `${e.type.trim().toLocaleLowerCase()}|${e.color ?? ''}`;
+      const had = kit.get(key);
+      if (!had) kit.set(key, { type: e.type.trim(), quantity: e.quantity });
+      else if (had.quantity < e.quantity) had.quantity = e.quantity;
+    }
+  }
+  const weekday = new Intl.DateTimeFormat(locale || undefined, { weekday: 'long' }).format(new Date(`${session.date}T12:00:00`));
+  const dayMonth = new Intl.DateTimeFormat(locale || undefined, { day: 'numeric', month: 'numeric' }).format(new Date(`${session.date}T12:00:00`));
 
   return {
     title: session.theme?.trim() || t('training.sessions.untitled', 'Training session'),
     subtitle,
+    when: {
+      weekday: weekday.charAt(0).toLocaleUpperCase(locale) + weekday.slice(1),
+      dayMonth,
+      date: date.charAt(0).toLocaleUpperCase(locale) + date.slice(1),
+      time: timeText,
+      ageGroup: ageGroup?.trim() || null,
+      place: session.location?.trim() || null,
+    },
+    lengthText: t('training.share.length', 'Length {{n}} min', { n: total }),
+    equipment: [...kit.values()].map((e) => `${e.quantity} ${e.type}`),
     meta,
     timeline: tl,
     sections,
@@ -322,6 +395,10 @@ export function buildShareModel({ session, t, locale, ageGroup, playerName, coac
       groups: t('training.share.groups', 'Groups'),
       footer: t('training.share.footer', 'Made with MatchOps'),
       overview: t('training.share.overview', 'Overview'),
+      kitTitle: t('training.share.kitTitle', 'Take to the pitch'),
+      kitBody: t('training.share.kitBody', 'The equipment of every drill together.'),
+      equipment: t('training.drills.equipment', 'Equipment'),
+      phase: t('training.share.phase', 'phase'),
     },
   };
 }

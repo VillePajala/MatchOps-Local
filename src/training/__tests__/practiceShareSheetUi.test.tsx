@@ -4,8 +4,9 @@
  */
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { session } from '../../../tests/fixtures/training';
+import { drill, session } from '../../../tests/fixtures/training';
 import PracticeShareSheet from '../PracticeShareSheet';
+import type { ShareModel } from '../shareModel';
 import type { ShareFiles, ShareKind } from '../sharePractice';
 
 jest.mock('react-i18next', () => ({
@@ -17,6 +18,10 @@ jest.mock('react-i18next', () => ({
     },
     i18n: { language: 'en' },
   }),
+}));
+/** The coach's own library: the practice's "Rondo 4v1" was copied from it. */
+jest.mock('../useDrills', () => ({
+  useDrills: () => ({ drills: [drill({ equipment: [{ type: 'cones', quantity: 6 }, { type: 'bibs', quantity: 4 }] })], isLoading: false, isError: false }),
 }));
 jest.mock('@/hooks/useModalHardwareBack', () => ({ useModalHardwareBack: jest.fn() }));
 jest.mock('@/utils/logger', () => ({
@@ -70,6 +75,18 @@ describe('PracticeShareSheet', () => {
       fireEvent.click(screen.getByTestId('share-save'));
     });
     expect(mockDownload).toHaveBeenCalledWith(files);
+  });
+
+  it("the kit list and each harjoite's equipment come from the library drill it was copied from", async () => {
+    mockMake.mockResolvedValue({ kind: 'pdf', files: [file('practice.pdf')], bytes: 4096, pages: 3 });
+    renderSheet();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('share-make-pdf'));
+    });
+    const model = mockMake.mock.calls[0][0] as ShareModel;
+    expect(model.equipment).toEqual(['6 cones', '4 bibs']);
+    const rondo = model.sections.flatMap((x) => (x.kind === 'item' ? [x.item] : x.items)).find((i) => i.title === 'Rondo 4v1');
+    expect(rondo).toMatchObject({ equipment: ['6 cones', '4 bibs'], category: 'rondo' });
   });
 
   it('one image or a PDF: no note about several files', async () => {

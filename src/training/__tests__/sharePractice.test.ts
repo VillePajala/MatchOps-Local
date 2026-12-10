@@ -42,7 +42,7 @@ const opts = {
   date: '2026-12-08',
   filePrefix: 'Harjoitus',
   pageLabel: (n: number, total: number) => `${n}/${total}`,
-  phaseLabel: (n: number, total: number) => `${n}/${total}`,
+  phasesLabel: (n: number) => `${n} phases`,
 };
 
 beforeEach(() => {

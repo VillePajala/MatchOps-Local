@@ -851,7 +851,8 @@ describe('Translation File Validation', () => {
       // ideaPlaceholder, dictateDone, privacy, create, sending, errorCutOff, errorInvalid, draftNote,
       // counts, leftOut_one / _other). 4844.
       // preview/treenit-all: both above together. 4884.
-      expect(enKeys.length).toBe(4884);
+      // Ottelulehti share style: +4 training.share.phases / kitTitle / kitBody / playersRange. 4888.
+      expect(enKeys.length).toBe(4888);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1125,7 +1126,8 @@ describe('Translation File Validation', () => {
       // Treenit #35 "Kuva" (+20, see EN above). 4829.
       // Treenit #35 "Harjoitus kuvasta" (+15, see EN above). 4844.
       // preview/treenit-all: both above together. 4884.
-      expect(fiKeys.length).toBe(4884);
+      // Ottelulehti share style (+4, see EN above). 4888.
+      expect(fiKeys.length).toBe(4888);
     });
   });
 });

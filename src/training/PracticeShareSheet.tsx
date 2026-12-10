@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiArrowDownTray, HiOutlineDevicePhoneMobile, HiOutlineDocumentText, HiOutlineShare, HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
@@ -18,6 +18,8 @@ import {
   wizardCloseButtonStyle,
 } from '@/styles/modalStyles';
 import { buildShareModel } from './shareModel';
+import { getStarterDrills } from './starterDrills';
+import { useDrills } from './useDrills';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 import type { ShareFiles, ShareKind } from './sharePractice';
 import type { TrainingSession } from './types';
@@ -30,7 +32,7 @@ type State =
 
 /**
  * "Jaa" on the Practice Card (plan section 13 #8): the practice as a PDF
- * (A4 landscape, to print) or as phone-portrait images (to read on the field
+ * (portrait pages, read on a phone) or as phone-portrait images (to read on the field
  * without a PDF reader), made on the device. Once made, "Jaa" opens the
  * phone's share sheet (WhatsApp ...) where the device can share files, and
  * "Tallenna" saves them. Level tags never appear; there are no links.
@@ -53,6 +55,12 @@ export default function PracticeShareSheet({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  // The library drills (own and starter): a harjoite's type, player count and equipment come from there.
+  const { drills } = useDrills();
+  const drillInfo = useMemo(() => {
+    const byId = new Map([...getStarterDrills(i18n?.language), ...drills].map((d) => [d.id, d]));
+    return (id: string) => byId.get(id);
+  }, [drills, i18n?.language]);
   const [state, setState] = useState<State>({ step: 'choose' });
   const busy = state.step === 'making';
   useEscapeToClose(!busy, onClose);
@@ -67,13 +75,13 @@ export default function PracticeShareSheet({
     setState({ step: 'making', kind });
     try {
       const share = await import('./sharePractice');
-      const model = buildShareModel({ session, t, locale: i18n?.language, ageGroup, playerName, coachName, poolIds });
+      const model = buildShareModel({ session, t, locale: i18n?.language, ageGroup, playerName, coachName, poolIds, drillInfo });
       const result = await share.makeShareFiles(model, kind, {
         gameType,
         date: session.date,
         filePrefix: t('training.share.filePrefix', 'practice'),
         pageLabel: (n, total) => t('training.share.page', 'Page {{n}} / {{total}}', { n, total }),
-        phaseLabel: (n, total) => t('training.share.phase', 'Phase {{n}}/{{total}}', { n, total }),
+        phasesLabel: (n) => t('training.share.phases', '{{n}} phases', { n }),
       });
       setState({ step: 'ready', result, canShare: share.canShareFiles(result.files) });
     } catch (error) {
@@ -115,14 +123,14 @@ export default function PracticeShareSheet({
         <Icon className="h-7 w-7 flex-shrink-0 text-ink" aria-hidden="true" />
         <span className="min-w-0 flex-1">
           <span className="block text-[17px] font-bold text-ink">
-            {kind === 'pdf' ? t('training.share.pdf', 'PDF to print') : t('training.share.images', 'Images for phones')}
+            {kind === 'pdf' ? t('training.share.pdf', 'PDF file') : t('training.share.images', 'Images for phones')}
           </span>
           <span className="block text-[13px] leading-snug text-ink-3">
             {kind === 'images'
               ? t('training.share.imagesBody', 'An overview, then one picture per drill: to read on the field, no PDF reader needed.')
               : TRAINING_GROUPS_ENABLED
-                ? t('training.share.pdfBody', 'A4 landscape: page 1 shows every drill as a big picture, then the drills in full, who leads where, groups.')
-                : t('training.share.pdfBodyPlain', 'A4 landscape: page 1 shows every drill as a big picture, then the drills in full.')}
+                ? t('training.share.pdfBody', 'Readable on a phone: first the running order, every drill as a picture and the equipment, then each drill on its own page, who leads where, the groups.')
+                : t('training.share.pdfBodyPlain', 'Readable on a phone: first the running order, every drill as a picture and the equipment, then each drill on its own page.')}
           </span>
         </span>
         {state.step === 'making' && state.kind === kind && (

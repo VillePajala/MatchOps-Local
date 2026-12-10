@@ -17,6 +17,12 @@ export interface PdfPage {
 
 /** A4 landscape in PDF points (1/72 inch). */
 export const A4_LANDSCAPE = { w: 841.89, h: 595.28 } as const;
+/**
+ * The shared practice's pages (owner 2026-12-10: coaches read them on phones,
+ * never print): A4 wide and twice as tall, 1:2 like a phone screen, so a page
+ * fills the screen at fit-width (1080 x 2160 px canvases).
+ */
+export const PHONE_PAGE = { w: 595.28, h: 1190.56 } as const;
 
 /** A PDF text string as UTF-16BE hex (any language in the document title). */
 export function pdfTextString(text: string): string {

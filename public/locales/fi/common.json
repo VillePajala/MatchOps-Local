@@ -5087,8 +5087,8 @@
     "share": {
       "open": "Jaa",
       "title": "Jaa harjoitus",
-      "pdf": "PDF tulostettavaksi",
-      "pdfBody": "A4 vaaka: sivulla 1 kaikki harjoitteet isoina kuvina, sitten harjoitteet tarkemmin, kuka vetää missä, ryhmät.",
+      "pdf": "PDF-tiedosto",
+      "pdfBody": "Puhelimella luettava: ensin aikataulu, kaikki harjoitteet kuvina ja välineet, sitten jokainen harjoite omalla sivullaan, kuka vetää missä, ryhmät.",
       "images": "Kuvat puhelimeen",
       "imagesBody": "Yleiskuva ja sitten kuva per harjoite – luettavissa kentällä ilman PDF-lukijaa.",
       "readyPdf_one": "PDF valmis: 1 sivu, {{size}}",
@@ -5117,11 +5117,15 @@
       "timeline": "Aikataulu",
       "groups": "Ryhmät",
       "footer": "Tehty MatchOpsilla",
-      "pdfBodyPlain": "A4 vaaka: sivulla 1 kaikki harjoitteet isoina kuvina, sitten harjoitteet tarkemmin.",
+      "pdfBodyPlain": "Puhelimella luettava: ensin aikataulu, kaikki harjoitteet kuvina ja välineet, sitten jokainen harjoite omalla sivullaan.",
       "privacyPlain": "Tehdään tässä puhelimessa. Linkkiä ei ole: sinä valitset, kuka tiedostot saa.",
       "overview": "Yleiskuva",
-      "phase": "Vaihe {{n}}/{{total}}",
-      "fromStartRange": "+{{from}}–{{to}} min"
+      "phase": "vaihe",
+      "fromStartRange": "+{{from}}–{{to}} min",
+      "phases": "{{n}} vaihetta",
+      "kitTitle": "Mukaan kentälle",
+      "kitBody": "Kaikkien harjoitteiden välineet yhdessä.",
+      "playersRange": "{{min}}–{{max}} pelaajaa"
     },
     "calendar": {
       "list": "Lista",
