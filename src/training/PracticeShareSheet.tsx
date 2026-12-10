@@ -190,6 +190,12 @@ export default function PracticeShareSheet({
               <HiArrowDownTray className="h-5 w-5" aria-hidden="true" />
               {t('training.share.save', 'Save on this device')}
             </button>
+            {/* T17: several images download one by one, and the browser may stop at the first to ask. */}
+            {state.result.kind === 'images' && state.result.pages > 1 && (
+              <p className={`${subtextStyle} text-[13px]!`} data-testid="share-save-several">
+                {t('training.share.saveSeveral', 'Several images: the browser may ask you to allow saving them all. The PDF is one file.')}
+              </p>
+            )}
             <button
               type="button"
               onClick={() => setState({ step: 'choose' })}

@@ -208,6 +208,16 @@ export function wrapText(ctx: CanvasRenderingContext2D, text: string, width: num
  * page cut to its content).
  */
 export function renderSharePages(model: ShareModel, format: ShareFormat, opts: RenderOptions): HTMLCanvasElement[] {
+  return [...sharePageCanvases(model, format, opts)];
+}
+
+/**
+ * The pages one at a time (release review T12): each A4 page canvas is ~15 MB
+ * of pixels, so the caller encodes and releases a page before the next one is
+ * drawn instead of holding them all. Layout (and so the page count) is done
+ * before the first page is yielded.
+ */
+export function* sharePageCanvases(model: ShareModel, format: ShareFormat, opts: RenderOptions): Generator<HTMLCanvasElement, void, undefined> {
   const spec = SHARE_SPECS[format];
   const body = opts.fonts?.body || 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
   const display = opts.fonts?.display || body;
@@ -223,20 +233,28 @@ export function renderSharePages(model: ShareModel, format: ShareFormat, opts: R
 
   const spacer = (h: number): Atom => ({ h, spacer: true, draw: () => undefined });
 
-  /** Wrapped text, one atom per line (so a long text can continue in the next column). */
+  /** A paragraph up to this many lines moves on whole rather than end a page mid-sentence (S2). */
+  const WHOLE_LINES_MAX = 8;
+
+  /**
+   * Wrapped text, one atom per line (so a long text can continue in the next
+   * column). `whole`: a short paragraph's lines stay together - a phone image
+   * used to end in the middle of a sentence (S2).
+   */
   const textAtoms = (
     text: string,
     f: string,
     color: string,
     lh: number,
     width: number,
-    { indent = 0, bullet, keep = false }: { indent?: number; bullet?: string; keep?: boolean } = {},
+    { indent = 0, bullet, keep = false, whole = false }: { indent?: number; bullet?: string; keep?: boolean; whole?: boolean } = {},
   ): Atom[] => {
     measure.font = f;
     const lines = wrapText(measure, text, width - indent);
+    const together = whole && lines.length <= WHOLE_LINES_MAX;
     return lines.map((l, i) => ({
       h: lh,
-      keepWithNext: keep,
+      keepWithNext: keep || (together && i < lines.length - 1),
       draw: (ctx, x, y) => {
         ctx.font = f;
         ctx.fillStyle = color;
@@ -390,20 +408,20 @@ export function renderSharePages(model: ShareModel, format: ShareFormat, opts: R
       if (d) atoms.push(d);
     }
     for (const p of item.paragraphs) {
-      atoms.push(...textAtoms(p, font(400, B, body), INK, line, width));
+      atoms.push(...textAtoms(p, font(400, B, body), INK, line, width, { whole: true }));
       atoms.push(spacer(Math.round(B * 0.45)));
     }
     if (item.points.length > 0) {
       atoms.push(...textAtoms(item.pointsHeading, font(800, B * 0.92, body), INK_2, line, width, { keep: true }));
       for (const point of item.points) {
-        atoms.push(...textAtoms(point, font(400, B, body), INK, line, width, { indent: B * 1.1, bullet: '•' }));
+        atoms.push(...textAtoms(point, font(400, B, body), INK, line, width, { indent: B * 1.1, bullet: '•', whole: true }));
       }
     }
     // Helpota / Vaikeuta (#31): a small heading kept with its text.
     for (const adapt of item.adaptations) {
       atoms.push(spacer(Math.round(B * 0.3)));
       atoms.push(...textAtoms(adapt.label, font(800, B * 0.92, body), INK_2, line, width, { keep: true }));
-      atoms.push(...textAtoms(adapt.text, font(400, B, body), INK, line, width));
+      atoms.push(...textAtoms(adapt.text, font(400, B, body), INK, line, width, { whole: true }));
     }
     atoms.push(spacer(Math.round(B * 0.8)));
     return atoms;
@@ -543,7 +561,6 @@ export function renderSharePages(model: ShareModel, format: ShareFormat, opts: R
 
   // --- Drawing -----------------------------------------------------------------------
 
-  const canvases: HTMLCanvasElement[] = [];
   for (let p = 0; p < pages; p++) {
     const canvas = document.createElement('canvas');
     canvas.width = spec.w;
@@ -609,7 +626,6 @@ export function renderSharePages(model: ShareModel, format: ShareFormat, opts: R
       ctx.textAlign = 'right';
       ctx.fillText(opts.pageLabel(p + 1, pages), spec.w - spec.margin, fy);
     }
-    canvases.push(canvas);
+    yield canvas;
   }
-  return canvases;
 }

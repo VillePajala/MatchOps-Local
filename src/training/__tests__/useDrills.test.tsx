@@ -69,6 +69,27 @@ describe('useDrills', () => {
     expect(mockStore.saveDrill).toHaveBeenCalledTimes(1);
   });
 
+  /** @edge-case T16: two saves overlap and the first fails - the second keeps its entry. */
+  it('a failed save rolls back only its own drill, not one saved meanwhile', async () => {
+    mockStore.getDrills.mockResolvedValue([drill({ id: 'a', name: 'A' }), drill({ id: 'b', name: 'B' })]);
+    const { result } = setup();
+    await waitFor(() => expect(result.current.drills).toHaveLength(2));
+    let failFirst: (error: Error) => void = () => undefined;
+    mockStore.saveDrill
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => { failFirst = reject; }))
+      .mockImplementationOnce(async (d) => d);
+    let first: Promise<Drill | null> = Promise.resolve(null);
+    await act(async () => {
+      first = result.current.save(drill({ id: 'b', name: 'B renamed' }));
+      await result.current.save(drill({ id: 'c', name: 'C' }));
+    });
+    await act(async () => {
+      failFirst(new Error('quota'));
+      await first;
+    });
+    await waitFor(() => expect(result.current.drills.map((d) => `${d.id}:${d.name}`)).toEqual(['c:C', 'b:B', 'a:A']));
+  });
+
   it('remove takes the drill out; a failure puts it back', async () => {
     const { result } = setup();
     await waitFor(() => expect(result.current.drills).toHaveLength(1));

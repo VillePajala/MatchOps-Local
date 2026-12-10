@@ -1,0 +1,93 @@
+/**
+ * "Jaa" on the Practice Card: make the files, then share or save them.
+ * The rendering itself (canvas, PDF) is mocked: this pins the sheet's flow.
+ */
+import React from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { session } from '../../../tests/fixtures/training';
+import PracticeShareSheet from '../PracticeShareSheet';
+import type { ShareFiles, ShareKind } from '../sharePractice';
+
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, fallback?: string | Record<string, unknown>, options?: Record<string, unknown>) => {
+      const vars = (typeof fallback === 'object' ? fallback : options) ?? {};
+      const text = typeof fallback === 'string' ? fallback : key;
+      return text.replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String(vars[name] ?? ''));
+    },
+    i18n: { language: 'en' },
+  }),
+}));
+jest.mock('@/hooks/useModalHardwareBack', () => ({ useModalHardwareBack: jest.fn() }));
+jest.mock('@/utils/logger', () => ({
+  __esModule: true,
+  default: { log: jest.fn(), debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },
+}));
+
+const file = (name: string) => new File(['x'], name, { type: 'image/png' });
+const mockMake = jest.fn<Promise<ShareFiles>, [unknown, ShareKind]>();
+const mockDownload = jest.fn();
+const mockCanShare = jest.fn(() => false);
+jest.mock('../sharePractice', () => ({
+  makeShareFiles: (model: unknown, kind: ShareKind) => mockMake(model, kind),
+  canShareFiles: () => mockCanShare(),
+  shareFiles: jest.fn(),
+  downloadFiles: (files: File[]) => mockDownload(files),
+}));
+
+const renderSheet = () =>
+  render(
+    <PracticeShareSheet
+      session={session({ theme: 'Syötöt' })}
+      gameType="soccer"
+      playerName={() => '?'}
+      coachName={() => undefined}
+      poolIds={[]}
+      onClose={jest.fn()}
+    />,
+  );
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockCanShare.mockReturnValue(false);
+});
+
+describe('PracticeShareSheet', () => {
+  it('makes the images; Save downloads them; several images say the browser may ask (T17)', async () => {
+    const files = [file('practice-1.png'), file('practice-2.png')];
+    mockMake.mockResolvedValue({ kind: 'images', files, bytes: 4096, pages: 2 });
+    renderSheet();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('share-make-images'));
+    });
+    expect(mockMake).toHaveBeenCalledWith(expect.anything(), 'images');
+    expect(screen.getByTestId('share-ready')).toHaveTextContent('Images ready: 2, 4 kB');
+    // No share sheet on this device: Save is the primary and the only way.
+    expect(screen.queryByTestId('share-send')).not.toBeInTheDocument();
+    expect(screen.getByTestId('share-save-several')).toHaveTextContent('The PDF is one file.');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('share-save'));
+    });
+    expect(mockDownload).toHaveBeenCalledWith(files);
+  });
+
+  it('one image or a PDF: no note about several files', async () => {
+    mockMake.mockResolvedValue({ kind: 'pdf', files: [file('practice.pdf')], bytes: 2048, pages: 3 });
+    renderSheet();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('share-make-pdf'));
+    });
+    expect(screen.getByTestId('share-ready')).toHaveTextContent('PDF ready: 3 pages, 2 kB');
+    expect(screen.queryByTestId('share-save-several')).not.toBeInTheDocument();
+  });
+
+  it('a failure shows the translated message and the formats again', async () => {
+    mockMake.mockRejectedValue(new Error('canvas'));
+    renderSheet();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('share-make-images'));
+    });
+    expect(screen.getByTestId('share-error')).toHaveTextContent('Could not make the files. Try again.');
+    expect(screen.getByTestId('share-make-pdf')).toBeEnabled();
+  });
+});

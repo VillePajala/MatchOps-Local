@@ -449,3 +449,73 @@ describe('shared pictures of a phased drill (#33)', () => {
     expect(wide.w * 4 + 48 * 3).toBeCloseTo(968);
   });
 });
+
+/** S2: a phone image never ends in the middle of a short paragraph; the paragraph moves on whole. */
+describe('phone images keep a short paragraph together (S2)', () => {
+  const sentence = 'Pass and move to the next cone.';
+  const drillBlock = (id: string, description: string) => ({
+    id,
+    type: 'activity' as const,
+    phase: 'main' as const,
+    minutes: 15,
+    drillId: null,
+    title: `Drill ${id}`,
+    diagram: drill().diagram,
+    description,
+  });
+  const pagesOfTexts = (s: TrainingSession) => {
+    const fillText = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
+    try {
+      const canvases = renderSharePages(buildShareModel(input(s)), 'phone', {
+        pageLabel: (n, total) => `${n}/${total}`,
+        diagramImage: () => ({ image: document.createElement('canvas'), aspect: 1 }),
+      });
+      const ctxs = canvases.map((c) => c.getContext('2d'));
+      return fillText.mock.calls.map((c, i) => ({ text: String(c[0]), page: ctxs.indexOf(fillText.mock.contexts[i] as CanvasRenderingContext2D) }));
+    } finally {
+      fillText.mockRestore();
+    }
+  };
+
+  it('a paragraph that would cross the page end starts on the next image instead', () => {
+    // A fixed text width, so lines wrap the same on every machine (20 px a character).
+    const measureText = jest
+      .spyOn(CanvasRenderingContext2D.prototype, 'measureText')
+      .mockImplementation((text: string) => ({ width: text.length * 20 }) as TextMetrics);
+    try {
+      for (let shift = 0; shift < 3; shift++) {
+        // Four paragraphs of 3-5 sentences (each sentence tagged P<paragraph>.<n>): one of them meets the page end.
+        const paragraphs = Array.from({ length: 4 }, (_, k) =>
+          Array.from({ length: 3 + ((k + shift) % 3) }, (_, j) => `${sentence} P${k}.${j}`).join(' '),
+        );
+        const texts = pagesOfTexts(session({ blocks: [drillBlock('a', paragraphs.join('\n\n'))] }));
+        const pagesOf = (k: number) => new Set(texts.filter((x) => x.text.includes(`P${k}.`)).map((x) => x.page));
+        const pages = paragraphs.map((_, k) => pagesOf(k));
+        expect(pages.every((p) => p.size === 1)).toBe(true);
+        // The text did go on to a second image (the case being tested).
+        expect(Math.max(...pages.map((p) => [...p][0]))).toBe(1);
+      }
+    } finally {
+      measureText.mockRestore();
+    }
+  });
+});
+
+/** C6: a neutral / joker is a white disc like the ball - it carries a ring so it reads as a player. */
+describe('the neutral player on the board (C6)', () => {
+  it('draws a ring inside a neutral player only, on the editor board and the still one', () => {
+    const diagram: DrillDiagram = {
+      ...drill().diagram!,
+      players: [
+        { id: 'a', x: 10, y: 10, side: 'A' },
+        { id: 'n', x: 20, y: 20, side: 'N', label: 'J' },
+      ],
+    };
+    for (const still of [false, true]) {
+      const { container, unmount } = render(React.createElement(DrillDiagramBoard, { diagram, width: 300, still }));
+      const players = [...container.querySelectorAll('[data-testid="diagram-player"]')];
+      expect(players.map((p) => !!p.querySelector('[data-testid="player-neutral-ring"]'))).toEqual([false, true]);
+      unmount();
+    }
+  });
+});
