@@ -8,6 +8,7 @@ import {
   HiOutlineClipboardDocumentList,
   HiOutlineFire,
   HiOutlineLightBulb,
+  HiOutlineSparkles,
   HiOutlineSquares2X2,
   HiPlus,
 } from 'react-icons/hi2';
@@ -26,6 +27,9 @@ import { practiceAgeOf } from './drillLibrary';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { attendanceSummary } from './practiceCard';
 import { TRAINING_GROUPS_ENABLED } from './feature';
+import { useAiProviderState } from '@/utils/aiProvider';
+import type { PlanResult } from './aiPlan';
+import type { AiPracticeDraftInfo } from './SessionEditor';
 import {
   groupedListStyle,
   primaryButtonStyle,
@@ -52,6 +56,11 @@ const DrillLibrary = lazyModal(() => import('./DrillLibrary'), { warm: false });
 const SessionEditor = lazyModal(() => import('./SessionEditor'), { warm: false });
 const TrainingSettingsSheet = lazyModal(() => import('./TrainingSettingsSheet'), { warm: false });
 const ThemePracticeSheet = lazyModal(() => import('./ThemePracticeSheet'), { warm: false });
+/** "Harjoitus kuvasta (AI)": labs only; the sheet, the library and the starters load only when it opens. */
+const PracticePhotoFromLibrary = lazyModal<React.ComponentProps<typeof import('./PracticePhotoSheet').PracticePhotoFromLibrary>>(
+  () => import('./PracticePhotoSheet').then((m) => ({ default: m.PracticePhotoFromLibrary })),
+  { warm: false },
+);
 const loadPracticeCard = () => import('./PracticeCard');
 const PracticeCard = lazyModal(loadPracticeCard, { warm: false });
 
@@ -87,7 +96,10 @@ export default function TrainingHomePanel({
   const [mode, setMode] = useState<PanelMode>(storedMode);
   /** "Uusi harjoitus teemasta" (#15): the new session's defaults, while the sheet is open. */
   const [fromTheme, setFromTheme] = useState<TrainingSession | null>(null);
-  const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean; ai?: AiPracticeDraftInfo } | null>(null);
+  /** "Harjoitus kuvasta (AI)" (#35): the sheet is open. */
+  const [fromPhoto, setFromPhoto] = useState(false);
+  const ai = useAiProviderState();
   /** The session whose Practice Card is open (by id: the card shows the stored session as it changes). */
   const [cardId, setCardId] = useState<string | null>(null);
   const [view, setView] = useState<'upcoming' | 'past'>('upcoming');
@@ -177,6 +189,12 @@ export default function TrainingHomePanel({
           <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
           {t('training.suggest.title', 'New session from a theme')}
         </button>
+        {ai.connected && (
+          <button type="button" onClick={() => setFromPhoto(true)} className={`${secondaryButtonStyle} w-full`} data-testid="training-new-from-photo">
+            <HiOutlineSparkles className="h-5 w-5" aria-hidden="true" />
+            {t('training.aiPlan.entry', 'Practice from a photo (AI)')}
+          </button>
+        )}
 
         <div role="group" aria-label={t('training.calendar.modeLabel', 'Show as')} className={`${segmentTrackStyle} mt-1`}>
           <button type="button" className={tab(mode === 'calendar')} aria-pressed={mode === 'calendar'} onClick={() => chooseMode('calendar')} data-testid="sessions-mode-calendar">
@@ -350,6 +368,35 @@ export default function TrainingHomePanel({
             onClose={() => setFromTheme(null)}
           />
         )}
+        {fromPhoto && (
+          <PracticePhotoFromLibrary
+            locale={locale}
+            onResult={(result: PlanResult) => {
+              // The practice opens in the session editor, unsaved; the date and time the photo did not show come from the next practice.
+              const base = nextSessionDefaults(sessions, today, schedule);
+              setEditing({
+                session: {
+                  ...base,
+                  theme: result.title || base.theme,
+                  date: result.date ?? base.date,
+                  startTime: result.startTime ?? base.startTime,
+                  durationMinutes: undefined,
+                  blocks: result.blocks,
+                },
+                isNew: true,
+                ai: {
+                  model: result.model,
+                  note: result.note,
+                  matched: result.matched,
+                  created: result.created,
+                  leftOut: result.unknownIds + result.dropped,
+                },
+              });
+              setFromPhoto(false);
+            }}
+            onClose={() => setFromPhoto(false)}
+          />
+        )}
         {cardSession && (
           <PracticeCard
             session={cardSession}
@@ -363,6 +410,7 @@ export default function TrainingHomePanel({
           <SessionEditor
             session={editing.session}
             isNew={editing.isNew}
+            aiDraft={editing.ai}
             onSave={saveSession}
             onDelete={editing.isNew ? undefined : deleteSession}
             onClose={() => setEditing(null)}

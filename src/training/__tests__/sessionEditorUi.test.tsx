@@ -6,6 +6,9 @@ import TrainingHomePanel from '../TrainingHomePanel';
 import { NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
 import type { TrainingSchedule, TrainingSession } from '../types';
 import type { TFunction } from 'i18next';
+import { acceptAiConsent, primeAccountModelIdsForTests, resetAiProviderStateForTests, setAiProviderKey } from '@/utils/aiProvider';
+import { setLabsEnabled } from '@/utils/labs';
+import { getStarterDrills } from '../starterDrills';
 
 /** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
 const mockGroups = { on: true };
@@ -24,6 +27,11 @@ const mockT = (key: string, fallback?: string | Record<string, unknown>, options
   return text.replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String(vars[name] ?? ''));
 };
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockT }) }));
+
+jest.mock('@/utils/logger', () => ({
+  __esModule: true,
+  default: { log: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn(), info: jest.fn() },
+}));
 
 const mockShowToast = jest.fn();
 jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
@@ -68,6 +76,15 @@ const mockWarmupPlan: { sections: { id: string; title: string; content: string }
   ],
 };
 jest.mock('@/hooks/useWarmupPlan', () => ({ useWarmupPlan: () => ({ plan: mockWarmupPlan }) }));
+
+/** "Harjoitus kuvasta (AI)": decoding and cropping need a real canvas (photoImage.test.ts); stand-ins here. */
+const mockLoadPhoto = jest.fn();
+const mockExportCropped = jest.fn();
+jest.mock('../photoImage', () => ({
+  ...jest.requireActual('../photoImage'),
+  loadPhoto: (file: File) => mockLoadPhoto(file),
+  exportCroppedPhoto: (photo: unknown, crop: unknown) => mockExportCropped(photo, crop),
+}));
 
 let mockSessions: TrainingSession[] = [];
 const mockSave = jest.fn();
@@ -1162,5 +1179,149 @@ describe('SessionEditor: Ryhmissä hidden', () => {
     // Only the switch is written: the stored levels are left as they are.
     expect(mockUpdateSettings).toHaveBeenCalledTimes(1);
     expect(mockUpdateSettings.mock.calls[0][0]).toEqual({ attendanceEnabled: true });
+  });
+});
+
+describe('Harjoitus kuvasta (AI): a practice from a photo of a written plan', () => {
+  const t = mockT as unknown as TFunction;
+  const CROPPED = 'data:image/jpeg;base64,UExBTg==';
+  const fetchMock = jest.fn();
+  const connect = () => {
+    setLabsEnabled(true);
+    acceptAiConsent();
+    setAiProviderKey('sk-proj-planuitest5678');
+  };
+  const starter = getStarterDrills('fi')[0];
+  const answer = {
+    title: 'Syöttöpeli ja vapaaksi juokseminen',
+    date: '2026-12-14',
+    startTime: '17:30',
+    note: 'Kuvassa oli myös maalivahtien osuus, jota ei luettu.',
+    blocks: [
+      { start: '17:30', minutes: null, name: 'Lämmittely', description: null, coachingPoints: [], match: 's1', newDrill: null },
+      { start: '17:45', minutes: 20, name: 'Passing square', description: null, coachingPoints: [], match: 'o1', newDrill: null },
+      {
+        start: null,
+        minutes: 25,
+        name: 'Pienpeli 4v4',
+        description: null,
+        coachingPoints: [],
+        match: 'x77',
+        newDrill: { name: 'Pienpeli 4v4', category: 'game', description: 'Kaksi pikkumaalia kummallakin.', coachingPoints: ['Leveys'], easier: null, harder: null, diagram: null },
+      },
+    ],
+  };
+  const ok = () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ choices: [{ message: { content: JSON.stringify(answer) }, finish_reason: 'stop' }], usage: { prompt_tokens: 5000, completion_tokens: 2000 } }),
+  });
+
+  beforeEach(() => {
+    localStorage.clear();
+    window.localStorage.setItem('matchops.training.panelMode', 'list');
+    resetAiProviderStateForTests();
+    primeAccountModelIdsForTests(null);
+    global.fetch = fetchMock as unknown as typeof fetch;
+    fetchMock.mockReset();
+    jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      return this.getAttribute('data-testid') === 'practice-photo-picker-preview'
+        ? ({ clearRect: jest.fn(), drawImage: jest.fn() } as unknown as CanvasRenderingContext2D)
+        : null;
+    } as unknown as typeof HTMLCanvasElement.prototype.getContext);
+    mockLoadPhoto.mockImplementation(async () => ({ canvas: {}, width: 900, height: 1200 }));
+    mockExportCropped.mockImplementation(() => ({ dataUrl: CROPPED, w: 900, h: 1200 }));
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    setLabsEnabled(false);
+  });
+
+  const openSheet = async () => {
+    render(<TrainingHomePanel t={t} locale="fi" />);
+    fireEvent.click(screen.getByTestId('training-new-from-photo'));
+    expect(await screen.findByTestId('practice-photo')).toBeInTheDocument();
+  };
+  const pickPhoto = async () => {
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('practice-photo-picker-input-gallery'), {
+        target: { files: [new File([new Uint8Array([0xff, 0xd8])], 'plan.jpg', { type: 'image/jpeg' })] },
+      });
+    });
+  };
+
+  /** @critical labs-only: the entry exists only with the AI connected (labs + consent + key). */
+  it('the entry sits beside "New session from a theme" only while the AI is connected', () => {
+    const view = render(<TrainingHomePanel t={t} />);
+    expect(screen.getByTestId('training-new-from-theme')).toBeInTheDocument();
+    expect(screen.queryByTestId('training-new-from-photo')).not.toBeInTheDocument();
+    view.unmount();
+    connect();
+    render(<TrainingHomePanel t={t} />);
+    expect(screen.getByTestId('training-new-from-photo')).toHaveTextContent('Practice from a photo (AI)');
+  });
+
+  /** @critical the practice opens in the session editor prefilled and UNSAVED: matches as references, new drills practice-only. */
+  it('sends only the cropped photo with the catalogue and opens the practice editor prefilled', async () => {
+    connect();
+    fetchMock.mockResolvedValue(ok());
+    await openSheet();
+    expect(screen.getByTestId('practice-photo-send')).toBeDisabled();
+    expect(screen.getByTestId('practice-photo-picker-privacy')).toHaveTextContent('Crop out names and faces');
+    await pickPhoto();
+    expect(screen.getByTestId('practice-photo-model')).toHaveTextContent(/about \$\d+\.\d\d on your account/);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('practice-photo-send'));
+    });
+    expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+
+    const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    const user = body.messages[1].content as { type: string; text?: string; image_url?: { url: string; detail: string } }[];
+    expect(user.filter((p) => p.type === 'image_url')).toEqual([{ type: 'image_url', image_url: { url: CROPPED, detail: 'high' } }]);
+    const catalogue = user[1].text!;
+    expect(catalogue).toContain(`s1 | ${starter.name}`);
+    expect(catalogue).toContain('o1 | Passing square');
+    expect(catalogue).not.toContain('drill_');
+
+    expect(screen.queryByTestId('practice-photo')).not.toBeInTheDocument();
+    expect(screen.getByTestId('session-ai-draft-note')).toHaveTextContent('Made by AI from your photo.');
+    expect(screen.getByTestId('session-ai-counts')).toHaveTextContent('Drills you have: 2 · new for this practice: 1 · 1 unclear parts were left out');
+    expect(screen.getByTestId('session-ai-note')).toHaveTextContent('maalivahtien osuus');
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-12-14');
+    expect(screen.getAllByTestId('session-block')).toHaveLength(3);
+    expect(screen.getByTestId('session-editor')).toHaveTextContent(starter.name);
+    expect(screen.getByTestId('session-editor')).toHaveTextContent('Pienpeli 4v4');
+    expect(mockSave).not.toHaveBeenCalled();
+
+    // Leaving asks first: the draft is unsaved work.
+    fireEvent.click(screen.getByTestId('session-cancel'));
+    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
+  });
+
+  it('a failure says why and keeps the photo for one retry; a crop too large is not sent', async () => {
+    connect();
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ choices: [{ message: { content: '{"title":"x","bl' }, finish_reason: 'length' }], usage: { prompt_tokens: 1, completion_tokens: 12000 } }),
+    });
+    await openSheet();
+    await pickPhoto();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('practice-photo-send'));
+    });
+    await waitFor(() => expect(screen.getByTestId('practice-photo-error')).toHaveAttribute('data-failure', 'cutOff'));
+    expect(screen.getByTestId('practice-photo-error')).toHaveTextContent('cut off before the practice was complete');
+    expect(screen.getByTestId('practice-photo-picker-preview')).toBeInTheDocument();
+
+    const { PhotoError } = jest.requireActual('../photoImage');
+    mockExportCropped.mockImplementationOnce(() => {
+      throw new PhotoError('tooLarge');
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('practice-photo-retry'));
+    });
+    expect(screen.getByTestId('practice-photo-error')).toHaveAttribute('data-failure', 'photoTooLarge');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
