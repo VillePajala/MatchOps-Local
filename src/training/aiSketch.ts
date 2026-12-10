@@ -146,8 +146,25 @@ export function sketchReasoningEffort(model: string): ReasoningEffort | undefine
   return /^(gpt-5|gpt-6|o[134])(\b|-|$)/.test(model) ? 'low' : undefined;
 }
 
-/** Where the picture came from: the pen ('sketch') or a cropped photo ('photo'). */
-export type SketchSource = 'sketch' | 'photo';
+/**
+ * Where the drill comes from: the pen ('sketch'), a cropped photo ('photo'), or
+ * one ROW of a practice session read from a photo of a written plan ('row',
+ * "Luo harjoite (AI)", aiFunnel.ts): the row's name and text, the session's
+ * theme and the team's age, and maybe the part of the plan photo by that row.
+ */
+export type SketchSource = 'sketch' | 'photo' | 'row';
+
+/** The row a 'row' drill is for (aiFunnel.ts). */
+export interface SketchRow {
+  /** The row's number in the practice session, from 1. */
+  n: number;
+  name: string;
+  /** The text read from the plan photo for this row (may be empty). */
+  text: string;
+  theme: string;
+  /** The picture is the WHOLE plan, not a crop by the row: the model finds row n itself. */
+  wholePlan: boolean;
+}
 
 /** The note's cap: one or two sentences for the coach. */
 export const SKETCH_NOTE_MAX = 400;
@@ -166,6 +183,8 @@ export interface SketchInput {
   /** The coach's language: the drill's text is written in it. */
   language: string;
   gameType: GameType;
+  /** source 'row' only. */
+  row?: SketchRow;
 }
 
 const isFinnish = (language: string | undefined): boolean => !!language && language.toLowerCase().startsWith('fi');
@@ -174,6 +193,20 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 
 /** What the model reads as data: the idea, the hints and the strokes in pitch coordinates. */
 export function sketchPayload(input: SketchInput): Record<string, unknown> {
+  if (input.source === 'row') {
+    const row = input.row;
+    return {
+      source: 'row',
+      row: {
+        n: row?.n ?? 1,
+        name: (row?.name ?? '').trim().slice(0, TRAINING_LIMITS.NAME_MAX),
+        text: (row?.text ?? '').trim().slice(0, SKETCH_IDEA_MAX),
+        picture: row?.wholePlan ? 'whole plan' : 'by this row',
+      },
+      theme: (row?.theme ?? '').trim().slice(0, TRAINING_LIMITS.SHORT_TEXT_MAX),
+      hints: { players: input.players ?? null, minutes: input.minutes ?? null, age: input.age ?? null },
+    };
+  }
   if (input.source === 'photo') {
     // A photo has no strokes and no drawn area: the model picks the area.
     return {
@@ -456,18 +489,33 @@ const PHOTO_INPUT = [
   '- note: one or two short sentences for the coach in the output language - other drills in the photo, or text you could not read - else null. Never put names of people in it.',
 ].join('\n');
 
+/** The INPUT part for one row of a practice session read from a plan photo (aiFunnel.ts). */
+const ROW_INPUT = [
+  'INPUT: JSON with: source "row", row (n = the row\'s number in the practice session, name = the row\'s name, text = what the coach\'s written plan says for that row, maybe empty, picture = what the picture shows), theme (the practice session\'s theme, maybe empty) and hints (players / minutes / age in years, null when not known). Maybe a PHOTO of the coach\'s written plan.',
+  '- Build the drill for THIS row only: its name, what the text says, fitting the theme, the age and the minutes. Keep the row\'s name as the drill name unless it is empty.',
+  '- picture "by this row": the photo is the part of the plan next to this row; use its drawing (players, arrows, an area) for the diagram when it has one. picture "whole plan": the photo is the whole plan; use only the drawing that belongs to row n (the n-th part of the plan, or the one by the row\'s name).',
+  '- No photo, or no drawing for this row: design a simple, typical diagram that fits the text.',
+  '- Drawn symbols, common conventions (they vary): circles, crosses (X) and triangles are players or cones; a solid arrow = a pass, a dashed arrow = a run without the ball, a wavy / zigzag arrow = a dribble.',
+  '- Choose the area that fits: "half" when a goal and a penalty box are drawn, "full" for a whole pitch, otherwise "grid".',
+  '- note: null, or one short sentence for the coach (the drawing could not be read). Never names of people.',
+].join('\n');
+
 function composeInstructions(language: string, source: SketchSource): string {
   const outLanguage = isFinnish(language) ? 'Finnish' : 'English';
   const example = exampleAnswer(language);
   const input =
-    source === 'photo'
+    source === 'row'
+      ? ROW_INPUT
+      : source === 'photo'
       ? PHOTO_INPUT
       : [
           'INPUT: a picture of the sketch (pen strokes on the pitch) and JSON with: area, idea (the coach\'s own words, maybe dictated with typos), hints (players / minutes / age, null when not given) and strokes (the pen strokes as points in pitch coordinates - use these for exact positions; the picture shows the whole).',
           'Strokes are freehand: dots or small circles are usually players or cones, long lines with a head are movements, boxes are areas. Colours mean nothing fixed; the idea text wins over your reading of the picture. note: null (or one short sentence if something in the sketch was unclear).',
         ].join('\n');
   return [
-    source === 'photo'
+    source === 'row'
+      ? 'You turn one row of a youth football coach\'s practice plan (its name, its text and maybe the drawing by it on a photo of the plan) into one clear, practical drill for a training-planner app.'
+      : source === 'photo'
       ? 'You turn a photo of a drill (a youth football coach\'s whiteboard, paper or a printed page) and the coach\'s idea into one clear, practical drill for a training-planner app.'
       : 'You turn a youth football coach\'s rough drill sketch and spoken idea into one clear, practical drill for a training-planner app.',
     `Write every text field (name, description, key points, easier, harder, equipment, diagram texts, note) in ${outLanguage}. Plain words a volunteer coach of 6-15 year olds understands; short sentences.`,
@@ -491,7 +539,7 @@ function composeInstructions(language: string, source: SketchSource): string {
 export function buildSketchUserContent(input: SketchInput, imageDataUrl: string | null): ChatContentPart[] {
   const parts: ChatContentPart[] = [{ type: 'text', text: JSON.stringify(sketchPayload(input)) }];
   if (imageDataUrl && /^data:image\/(png|jpeg);base64,/.test(imageDataUrl)) {
-    parts.push({ type: 'image_url', image_url: { url: imageDataUrl, detail: input.source === 'photo' ? 'high' : 'low' } });
+    parts.push({ type: 'image_url', image_url: { url: imageDataUrl, detail: input.source === 'sketch' || !input.source ? 'low' : 'high' } });
   }
   return parts;
 }
@@ -503,8 +551,13 @@ const CHARS_PER_TOKEN = 4;
  * (thinking included) as the ceiling, so the figure is an upper bound.
  */
 export function estimateSketchUsd(input: SketchInput, model: string = DRILL_SKETCH_MODEL): number {
+  // A row without a photo sends no picture at all.
   const imageTokens =
-    input.source === 'photo' ? photoImageTokens(input.photoSize?.w ?? 1600, input.photoSize?.h ?? 1600) : SKETCH_IMAGE_TOKENS;
+    input.source === 'photo' || (input.source === 'row' && input.photoSize)
+      ? photoImageTokens(input.photoSize?.w ?? 1600, input.photoSize?.h ?? 1600)
+      : input.source === 'row'
+        ? 0
+        : SKETCH_IMAGE_TOKENS;
   const inputTokens =
     (buildSketchInstructions(input.language, input.source).length + JSON.stringify(sketchPayload(input)).length) / CHARS_PER_TOKEN + imageTokens;
   return Math.ceil(completionUsd(inputTokens, SKETCH_MAX_COMPLETION_TOKENS, model) * 100) / 100;

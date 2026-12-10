@@ -29,6 +29,8 @@ import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { liftedSurfaceCount, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useAiProviderState } from '@/utils/aiProvider';
 import type { PlanResult } from './aiPlan';
+import { PlanPhotoMemory } from './aiFunnel';
+import type { PhotoValue } from './PhotoCropPicker';
 import type { AiPracticeDraftInfo } from './SessionEditor';
 import {
   Z_LAYER,
@@ -123,7 +125,18 @@ export default function TrainingHomePanel({
   const [calendarView, setCalendarView] = useState<CalendarView>(storedCalendarView);
   /** "Uusi harjoitustapahtuma teemasta" (#15): the new session's defaults, while the sheet is open. */
   const [fromTheme, setFromTheme] = useState<TrainingSession | null>(null);
-  const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean; ai?: AiPracticeDraftInfo } | null>(null);
+  /** `photo`: the plan photo of a from-photo import, in memory while the editor is open (the AI funnel); released on close. */
+  const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean; ai?: AiPracticeDraftInfo; photo?: PlanPhotoMemory } | null>(null);
+  const editingPhotoRef = useRef<PlanPhotoMemory | undefined>(undefined);
+  useEffect(() => {
+    editingPhotoRef.current = editing?.photo;
+  }, [editing?.photo]);
+  // Leaving Treenit with the editor open drops the photo too.
+  useEffect(() => () => editingPhotoRef.current?.release(), []);
+  const closeEditor = useCallback(() => {
+    editing?.photo?.release();
+    setEditing(null);
+  }, [editing]);
   /** "Harjoitustapahtuma kuvasta (AI)" (#35): the sheet is open. */
   const [fromPhoto, setFromPhoto] = useState(false);
   const ai = useAiProviderState();
@@ -464,7 +477,7 @@ export default function TrainingHomePanel({
         {fromPhoto && (
           <PracticePhotoFromLibrary
             locale={locale}
-            onResult={(result: PlanResult) => {
+            onResult={(result: PlanResult, photo: PhotoValue) => {
               // The practice opens in the session editor, unsaved; the date and time the photo did not show come from the next practice.
               const base = nextSessionDefaults(sessions, today, schedule);
               setEditing({
@@ -483,7 +496,10 @@ export default function TrainingHomePanel({
                   matched: result.matched,
                   created: result.created,
                   leftOut: result.unknownIds + result.dropped,
+                  breakIds: result.breakIds,
                 },
+                // Held only when a row has no drill (the funnel's "Luo harjoite (AI)" crops by the row).
+                ...(result.unfilledRows.length > 0 ? { photo: new PlanPhotoMemory(photo.photo, photo.crop, result.unfilledRows) } : {}),
               });
               setFromPhoto(false);
             }}
@@ -504,9 +520,10 @@ export default function TrainingHomePanel({
             session={editing.session}
             isNew={editing.isNew}
             aiDraft={editing.ai}
+            planPhoto={editing.photo}
             onSave={saveSession}
             onDelete={editing.isNew ? undefined : deleteSession}
-            onClose={() => setEditing(null)}
+            onClose={closeEditor}
           />
         )}
       </BodyLayer>

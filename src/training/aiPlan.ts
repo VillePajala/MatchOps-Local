@@ -141,8 +141,15 @@ export function planResponseSchema(): Record<string, unknown> {
         items: {
           type: 'object',
           additionalProperties: false,
-          required: ['start', 'minutes', 'name', 'description', 'coachingPoints', 'match', 'newDrill'],
+          required: ['start', 'minutes', 'name', 'description', 'coachingPoints', 'match', 'newDrill', 'isBreak', 'bbox'],
           properties: {
+            isBreak: { type: 'boolean' },
+            bbox: nullable({
+              type: 'object',
+              additionalProperties: false,
+              required: ['x', 'y', 'w', 'h'],
+              properties: { x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' } },
+            }),
             start: nullable({ type: 'string' }),
             minutes: nullable({ type: 'integer' }),
             name: { type: 'string' },
@@ -185,7 +192,8 @@ export function buildPlanInstructions(language: string): string {
     `- blocks: the plan's parts IN ORDER (at most ${PLAN_BLOCKS_MAX}). start = its clock time (HH:MM) when written, else null; minutes = its length when written or clear from the times, else null. name, description (one or two sentences) and coachingPoints = key points (0-4) from the plan.`,
     '- match: the catalogue alias (e.g. "s12", "o3") ONLY when the block is clearly that drill or the same exercise under another name; then newDrill is null. Never invent an alias.',
     '- newDrill: when nothing in the catalogue fits - a drill draft (name, category, description, coachingPoints = 2-4 key points, easier / harder or null). diagram only when the photo DRAWS that block (players, arrows, an area); otherwise null. Drawing conventions vary: circles, crosses and triangles are players or cones, a solid arrow = a pass, dashed = a run, wavy = a dribble.',
-    '- A break, drinks or a talk is a block with match null and newDrill null.',
+    '- A break, drinks or a talk is a block with match null, newDrill null and isBreak true; isBreak is false for every other block.',
+    '- bbox: where this block is on the photo - its text and the drawing that belongs to it, if any - as fractions of the photo (x, y = the top-left corner, w, h = the size, each 0..1). null when unsure.',
     '- Ignore what is not about the practice session (other notes, logos, people). note: one or two short sentences for the coach (something unreadable, a second plan in the photo) or null. Never names of people.',
     '',
     diagramRules(),
@@ -239,6 +247,34 @@ export function validDate(v: unknown): string | null {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : null;
 }
 
+/**
+ * A block the plan names but has no drill for (no match, no new drill, not a
+ * break): the practice editor offers "Luo harjoite (AI)" for it (aiFunnel.ts).
+ * Kept in memory with the editor only; never stored.
+ */
+export interface PlanRow {
+  blockId: string;
+  /** The block's number in the practice session, from 1. */
+  row: number;
+  /** Where the block is on the cropped plan photo (fractions), when the model gave a sane one. */
+  bbox?: { x: number; y: number; w: number; h: number };
+}
+
+/** A bbox in 0..1 that is big enough to hold something, else undefined. */
+export function validBbox(v: unknown): PlanRow['bbox'] {
+  if (!isObject(v)) return undefined;
+  const n = (k: string) => (typeof v[k] === 'number' && Number.isFinite(v[k]) ? (v[k] as number) : NaN);
+  const x = n('x');
+  const y = n('y');
+  const w = n('w');
+  const h = n('h');
+  if ([x, y, w, h].some(Number.isNaN)) return undefined;
+  if (x < -0.02 || y < -0.02 || w <= 0.02 || h <= 0.02 || x + w > 1.02 || y + h > 1.02) return undefined;
+  const cx = Math.max(0, x);
+  const cy = Math.max(0, y);
+  return { x: cx, y: cy, w: Math.min(1 - cx, w), h: Math.min(1 - cy, h) };
+}
+
 export interface PlanDraft {
   title: string;
   /** YYYY-MM-DD when the photo showed it, else undefined (the coach picks in the form). */
@@ -255,6 +291,10 @@ export interface PlanDraft {
   unknownIds: number;
   /** Blocks left out (no name and nothing usable, or over the cap). */
   dropped: number;
+  /** The blocks with no drill (see PlanRow). */
+  unfilledRows: PlanRow[];
+  /** The breaks (drinks, a talk): no drill wanted, so the editor's funnel leaves them alone. */
+  breakIds: string[];
 }
 
 /**
@@ -275,6 +315,8 @@ export function mapPlanAnswer(
   let unknownIds = 0;
   let dropped = 0;
   const blocks: ActivityBlock[] = [];
+  const unfilledRows: PlanRow[] = [];
+  const breakIds: string[] = [];
 
   rawBlocks.forEach((b, i) => {
     if (blocks.length >= PLAN_BLOCKS_MAX || !isObject(b)) {
@@ -295,6 +337,7 @@ export function mapPlanAnswer(
     if (minutes === null && here != null && next != null && next > here) minutes = next - here;
 
     let block: ActivityBlock | null = null;
+    let unfilled = false;
     const alias = typeof b.match === 'string' ? b.match.trim().toLowerCase() : '';
     const drill = alias ? byAlias.get(alias) : undefined;
     if (alias && !drill) unknownIds += 1;
@@ -327,6 +370,7 @@ export function mapPlanAnswer(
         dropped += 1;
         return;
       }
+      unfilled = b.isBreak !== true;
       block = {
         id: newTrainingId('blk'),
         type: 'activity',
@@ -343,6 +387,11 @@ export function mapPlanAnswer(
     // The plan's own block name shows when the drill is a match under another name.
     const focus = drill && name && name.toLocaleLowerCase() !== drill.name.toLocaleLowerCase() ? name.slice(0, TRAINING_LIMITS.SHORT_TEXT_MAX) : undefined;
     blocks.push({ ...block, minutes: finalMinutes, ...(focus ? { focus } : {}) });
+    if (b.isBreak === true && !drill && !isObject(b.newDrill)) breakIds.push(block.id);
+    if (unfilled) {
+      const bbox = validBbox(b.bbox);
+      unfilledRows.push({ blockId: block.id, row: blocks.length, ...(bbox ? { bbox } : {}) });
+    }
   });
 
   if (blocks.length === 0) return null;
@@ -359,6 +408,8 @@ export function mapPlanAnswer(
     created,
     unknownIds,
     dropped,
+    unfilledRows,
+    breakIds,
   };
 }
 

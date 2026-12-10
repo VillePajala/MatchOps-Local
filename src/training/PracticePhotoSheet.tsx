@@ -41,7 +41,11 @@ interface PracticePhotoSheetProps {
   drills: readonly Drill[];
   starterDrills: readonly Drill[];
   gameType?: GameType;
-  onResult: (result: PlanResult) => void;
+  /**
+   * The practice, and the cropped plan photo (in memory) for the editor's AI
+   * funnel: the opener keeps it only while the editor is open, never stores it.
+   */
+  onResult: (result: PlanResult, photo: PhotoValue) => void;
   onClose: () => void;
 }
 
@@ -111,7 +115,7 @@ export default function PracticePhotoSheet({ drills, starterDrills, gameType = '
       if (controller.signal.aborted) return;
       recordAiUsage('sketch', result.usd);
       setPhase({ kind: 'edit' });
-      onResult(result);
+      onResult(result, photo);
     } catch (error) {
       if (controller.signal.aborted) return;
       const kind = error instanceof DraftingError ? error.kind : 'network';

@@ -5286,6 +5286,32 @@
       "counts": "Drills you have: {{matched}} · new for this practice session: {{created}}",
       "leftOut_one": "{{count}} unclear part was left out",
       "leftOut_other": "{{count}} unclear parts were left out"
+    },
+    "aiFunnel": {
+      "noDrill": "No drill",
+      "create": "Create drill (AI)",
+      "editByHand": "Edit by hand",
+      "band_one": "{{count}} row without a drill",
+      "band_other": "{{count}} rows without a drill",
+      "createAll": "Create all (AI)",
+      "about": "about ${{usd}}",
+      "progress": "AI is making drills… {{n}} / {{total}}",
+      "working": "AI is making the drill…",
+      "queued": "Waiting",
+      "cancelled": "Stopped. Drills made: {{made}}",
+      "doneSome": "Drills made: {{made}} · not made: {{failed}}",
+      "doneAll": "Drills made: {{made}}",
+      "saveToLibrary": "Save to the library",
+      "savedToLibrary": "Saved to the library: {{name}}",
+      "errorTimeout": "No answer within {{seconds}} s. Try again.",
+      "errorCutOff": "The answer was cut off. Try again.",
+      "errorInvalid": "The answer could not be read as a drill. Try again.",
+      "confirmOneTitle": "Create the drill with AI?",
+      "confirmAllTitle": "Create {{n}} drills with AI?",
+      "confirm": "Create",
+      "privacy": "The row's name and text, the theme, the age and the minutes go to your own AI provider, on your key. No players. Nothing is stored.",
+      "privacyPhoto": "The row's name and text, the theme, the age, the minutes and the part of your plan photo by the row go to your own AI provider, on your key. No players. Nothing is stored.",
+      "onlyHere": "The drill is only for this practice session. \"Save to the library\" adds it to your drills."
     }
   },
   "clubAdmin": {

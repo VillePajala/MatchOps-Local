@@ -5286,6 +5286,32 @@
       "counts": "Omia harjoitteita: {{matched}} · uusia tähän harjoitustapahtumaan: {{created}}",
       "leftOut_one": "{{count}} epäselvä kohta jätettiin pois",
       "leftOut_other": "{{count}} epäselvää kohtaa jätettiin pois"
+    },
+    "aiFunnel": {
+      "noDrill": "Ei harjoitetta",
+      "create": "Luo harjoite (AI)",
+      "editByHand": "Muokkaa käsin",
+      "band_one": "{{count}} rivi ilman harjoitetta",
+      "band_other": "{{count}} riviä ilman harjoitetta",
+      "createAll": "Luo kaikki (AI)",
+      "about": "noin ${{usd}}",
+      "progress": "Tekoäly luo harjoitteita… {{n}} / {{total}}",
+      "working": "Tekoäly luo harjoitetta…",
+      "queued": "Odottaa",
+      "cancelled": "Keskeytetty. Harjoitteita luotiin: {{made}}",
+      "doneSome": "Harjoitteita luotiin: {{made}} · ei onnistunut: {{failed}}",
+      "doneAll": "Harjoitteita luotiin: {{made}}",
+      "saveToLibrary": "Tallenna kirjastoon",
+      "savedToLibrary": "Tallennettu kirjastoon: {{name}}",
+      "errorTimeout": "Ei vastausta {{seconds}} sekunnissa. Yritä uudelleen.",
+      "errorCutOff": "Vastaus katkesi kesken. Yritä uudelleen.",
+      "errorInvalid": "Vastausta ei voitu lukea harjoitteeksi. Yritä uudelleen.",
+      "confirmOneTitle": "Luodaanko harjoite tekoälyllä?",
+      "confirmAllTitle": "Luodaanko {{n}} harjoitetta tekoälyllä?",
+      "confirm": "Luo",
+      "privacy": "Rivin nimi ja teksti, teema, ikä ja minuutit lähtevät omalle tekoälypalvelullesi omalla avaimellasi. Ei pelaajia. Mitään ei tallenneta.",
+      "privacyPhoto": "Rivin nimi ja teksti, teema, ikä, minuutit ja rivin kohta suunnitelmasi kuvasta lähtevät omalle tekoälypalvelullesi omalla avaimellasi. Ei pelaajia. Mitään ei tallenneta.",
+      "onlyHere": "Harjoite on vain tässä harjoitustapahtumassa. ”Tallenna kirjastoon” lisää sen omiin harjoitteisiisi."
     }
   },
   "clubAdmin": {
