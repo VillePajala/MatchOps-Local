@@ -11,6 +11,16 @@ with a practice or a slot. Groups (`TRAINING_GROUPS_ENABLED`), the club layer an
 (labs) stay off. LATER (after the 1-2 month watch): remove the flag, the switch and the prod
 `account_features` training rows (release review 1.3 option A).
 
+**Structure (2026-12-10, owner, pre-release phase 1 S, PR `feat/treenit-structure`):** Treenit opens with a
+segmented control "Tapahtumat | Harjoitteet" (kept per device). Tapahtumat: one "+ Uusi harjoitustapahtuma"
+(a sheet: Tyhjä · Teemasta · Kuvasta (AI)), the month calendar / week / list unchanged, then Treeniasetukset
+and Lämmittely. Harjoitteet: the drill library in place (no longer a modal behind a row), own +
+Perusharjoitteet with the filters; "+ Uusi harjoite" opens a sheet Käsin · Luonnoksesta (AI) · Kuvasta (AI),
+or the editor at once when the AI is not connected (a one-row sheet is a wasted tap). AI rows only with the
+AI connected (labs + consent + key). The "Näin aloitat" card says where things are and its "Selaa
+perusharjoitteita" opens Harjoitteet on the starters; the "Uusi" badge also goes on a swipe to Treenit and
+shows on the basic layout's Treenit row.
+
 **Status (2026-12-04):** owner decisions of 2026-12-04 recorded (all open questions closed, section
 11). **The MVP starts now** on coaches' own accounts, behind an account flag. **Built so far
 (PR 1, foundation, branch `feat/training-p1-foundation`):** the data model (`src/training/`),

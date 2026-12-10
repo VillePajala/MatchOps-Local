@@ -57,6 +57,8 @@ const trainingSettings = (userId: string, settings: Record<string, unknown>) =>
  */
 async function openTraining(page: Device['page'], { list = true }: { list?: boolean } = {}) {
   await page.getByTestId('home-tab-training').click();
+  // Tapahtumat | Harjoitteet (phase 1 S): the sessions part, whatever this device chose last.
+  await page.getByTestId('training-segment-sessions').click();
   await expect(page.getByTestId('home-training-panel')).toBeVisible();
   if (list) await page.getByTestId('sessions-mode-list').click();
 }
@@ -97,6 +99,7 @@ test('T2 a session built offline reaches the second device; a deletion stays del
 
   await phone.context.setOffline(true);
   await phone.page.getByTestId('training-new-session').click();
+  await phone.page.getByTestId('training-new-blank').click();
   await phone.page.getByTestId('session-date').fill(day(2));
   await phone.page.getByTestId('session-theme').fill('Offline-harjoitus');
   await phone.page.getByTestId('session-save').click();
@@ -257,7 +260,7 @@ test('T7 starter drills: 45, filter by age, read-only, copy becomes an own drill
   const phone = await open(browser, a, 'phone');
   await openTraining(phone.page);
   await phone.context.setOffline(true); // shipped with the app
-  await phone.page.getByTestId('training-drills-row').click();
+  await phone.page.getByTestId('training-segment-drills').click();
   await phone.page.getByTestId('drill-browse-starters').click();
   const cards = phone.page.getByTestId('starter-card');
   await expect(cards).toHaveCount(45);
@@ -341,6 +344,7 @@ test('T11 whole age group: no team; the add row is the theme suggestion and "Lis
   const phone = await open(browser, a, 'phone');
   await openTraining(phone.page);
   await phone.page.getByTestId('training-new-session').click();
+  await phone.page.getByTestId('training-new-blank').click();
   await expect(phone.page.getByTestId('session-team')).toHaveCount(0);
   await phone.page.getByTestId('session-date').fill(day(1));
   await phone.page.getByTestId('session-theme').fill('Koko ikäluokka');
@@ -434,7 +438,7 @@ test('T13 diagram editor v2 at 360 px: layouts, palette, turn, curved numbered a
   await openTraining(page);
 
   // A new drill: the empty board offers ready-made layouts (#11).
-  await page.getByTestId('training-drills-row').click();
+  await page.getByTestId('training-segment-drills').click();
   await page.getByTestId('drill-new-first').click();
   await page.getByTestId('drill-name').fill('Rondo kuvalla');
   await expect(page.getByTestId('diagram-empty-cta')).toBeVisible();
@@ -686,6 +690,7 @@ test('T14 library + sharing at 360 px: the picker by category and theme, a pract
   await expect(page.getByTestId('practice-card')).toBeHidden();
 
   // --- #15 / #28 "Uusi harjoitustapahtuma teemasta": the theme's tick list (no roles), 4 ticked with the length split, saved.
+  await page.getByTestId('training-new-session').click();
   await page.getByTestId('training-new-from-theme').click();
   const sheet = page.getByTestId('theme-practice');
   await sheet.getByTestId('theme-practice-chip').filter({ hasText: /^Syöttäminen$/ }).click();
@@ -759,6 +764,7 @@ test('T15 iteration 2 at 360 px: add row, full screen diagram editor (portrait /
 
   // --- #18 / #19 / #20: the add row of a new practice.
   await page.getByTestId('training-new-session').click();
+  await page.getByTestId('training-new-blank').click();
   await page.getByTestId('session-theme').fill('Syöttäminen');
   await page.getByTestId('session-suggest').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('add-drill')).toHaveText('Lisää harjoite');
@@ -873,7 +879,7 @@ test('T16 iteration 3 at 360 px: the pitch bar and its menus; the full screen bo
   await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
   await openTraining(page);
 
-  await page.getByTestId('training-drills-row').click();
+  await page.getByTestId('training-segment-drills').click();
   await page.getByTestId('drill-new-first').click();
   await page.getByTestId('drill-name').fill('Palkin testi');
   await page.getByTestId('diagram-quick-rondo4v1').click();
@@ -1179,6 +1185,7 @@ test('T18 iteration 5 at 360 / 320 px: the theme tick list, count chips, the hea
 
   // A new practice with a theme: "Valitse teemaan sopivat" opens the tick list on that theme.
   await page.getByTestId('training-new-session').click();
+  await page.getByTestId('training-new-blank').click();
   await page.getByTestId('session-theme').fill('Syöttäminen');
   await expect(page.getByTestId('session-suggest')).toHaveText('Valitse teemaan sopivat');
   await page.getByTestId('session-suggest').click();
@@ -1245,6 +1252,7 @@ test('T18 iteration 5 at 360 / 320 px: the theme tick list, count chips, the hea
 
   // 320 px: the list from Home, nothing wider than the screen, the footer whole.
   await page.setViewportSize({ width: 320, height: 640 });
+  await page.getByTestId('training-new-session').click();
   await page.getByTestId('training-new-from-theme').click();
   const narrow = page.getByTestId('theme-practice');
   await narrow.getByTestId('theme-practice-chip').filter({ hasText: /^Syöttäminen$/ }).click();
@@ -1285,7 +1293,7 @@ test('T19 ages + Helpota / Vaikeuta at 360 px: the editor, the database, the pic
   await openTraining(page);
 
   // --- The editor: Ikätaso chips, then Helpota / Vaikeuta (buttons until used).
-  await page.getByTestId('training-drills-row').click();
+  await page.getByTestId('training-segment-drills').click();
   await page.getByTestId('drill-new').click();
   const editor = page.getByTestId('drill-editor');
   await editor.getByTestId('drill-name').fill('Syöttökolmio pienille');
@@ -1313,11 +1321,13 @@ test('T19 ages + Helpota / Vaikeuta at 360 px: the editor, the database, the pic
     (await sql<{ age_min: number; age_max: number; easier: string; harder: string }>(
       `select age_min, age_max, easier, harder from public.drills where user_id = ${q(a.id)} and name = 'Syöttökolmio pienille'`))[0] ?? null,
   { timeout: 90_000 }).toEqual({ age_min: 7, age_max: 10, easier: 'Isompi kolmio ja vapaat kosketukset.', harder: 'Syöttö suoraan, vain heikompi jalka.' });
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('drill-library')).toBeHidden();
+  // Harjoitteet is in place (phase 1 S): back to Tapahtumat.
+  await page.getByTestId('training-segment-sessions').click();
+  await expect(page.getByTestId('home-training-panel')).toBeVisible();
 
   // --- "Lisää harjoite": the age filter starts on the team's U10 (9-10); the drill for 13-15 is out.
   await page.getByTestId('training-new-session').click();
+  await page.getByTestId('training-new-blank').click();
   await page.getByTestId('session-theme').fill('Syöttäminen');
   await page.getByTestId('add-drill').click();
   const picker = page.getByTestId('drill-picker');
@@ -1382,7 +1392,7 @@ test('T20 phases at 360 px: the frame strip, the database, playback on the Pract
   await openTraining(page);
 
   // --- The starter view plays; "Kopioi omaksi" keeps the frames.
-  await page.getByTestId('training-drills-row').click();
+  await page.getByTestId('training-segment-drills').click();
   await page.getByTestId('drill-browse-starters').click();
   await page.getByTestId('starter-search').fill('Rondo 4v1');
   await page.getByTestId('starter-card').first().getByRole('button', { name: /Rondo 4v1$/ }).first().click();
@@ -1445,11 +1455,13 @@ test('T20 phases at 360 px: the frame strip, the database, playback on the Pract
     (await sql<{ n: number }>(
       `select jsonb_array_length(diagram->'phases') as n from public.drills where user_id = ${q(a.id)} and name = 'Rondo 4v1'`))[0]?.n ?? null,
   { timeout: 90_000 }).toBe(3);
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('drill-library')).toBeHidden();
+  // Harjoitteet is in place (phase 1 S): back to Tapahtumat.
+  await page.getByTestId('training-segment-sessions').click();
+  await expect(page.getByTestId('home-training-panel')).toBeVisible();
 
   // --- A practice with it; the Practice Card's drill view plays the frames.
   await page.getByTestId('training-new-session').click();
+  await page.getByTestId('training-new-blank').click();
   await page.getByTestId('session-theme').fill('Rondot');
   await page.getByTestId('add-drill').click();
   const picker = page.getByTestId('drill-picker');

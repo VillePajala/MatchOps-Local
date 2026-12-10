@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppLanguage } from '@/hooks/useAppLanguage';
 // Note: Do NOT import updateAppSettings here. StartScreen is for local mode,
@@ -477,6 +477,12 @@ const StartScreen: React.FC<StartScreenProps> = ({
   const clubFixtures = clubLayerOn ? <ClubFixturesCard onOpenGame={onOpenGameById} locale={language} /> : null;
   const shownTab: HomeTabId = isBasic ? (basicClubTabs && activeTab === 'team' ? 'team' : 'games') : activeTab;
   const showBasicBody = isBasic && shownTab !== 'team';
+  // "Uusi" goes once Treenit is shown in the full layout, however the coach got
+  // there: a tap on the tab or a swipe to it (the basic layout's row marks it itself).
+  const trainingShown = layoutKnown && shownTab === 'training';
+  useEffect(() => {
+    if (trainingShown) markTrainingSeen();
+  }, [trainingShown]);
   // Which way the last SWIPE moved, for the content's slide-in (null after a
   // tab tap: a tap needs no motion to explain it). Reduced motion: none.
   const [slideDir, setSlideDir] = useState<'fwd' | 'back' | null>(null);
@@ -689,6 +695,8 @@ const StartScreen: React.FC<StartScreenProps> = ({
                     }
                   : undefined
               }
+              // The basic layout has no tab bar: "Uusi" is on its Treenit row instead.
+              trainingBadge={trainingSeen ? undefined : t('startScreen.newBadge', 'New')}
               locale={language}
               t={t}
             />
@@ -1215,7 +1223,6 @@ const StartScreen: React.FC<StartScreenProps> = ({
                 onClick={() => {
                   setSlideDir(null);
                   setActiveTab(id);
-                  if (id === 'training') markTrainingSeen();
                 }}
                 // Five tabs on a phone under 360 px: no side padding and a smaller label,
                 // so "Kilpailut" and "Tilastot" stay whole on a 320 px phone (Treenit review H4).

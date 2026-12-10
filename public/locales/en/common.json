@@ -3946,11 +3946,11 @@
     "matchMenuNote": "While in a match, the menu holds match-day actions:",
     "opponentNames": "Opponent names: type a team you have played before and the field settles on the spelling you already used, so one team stays one team in your statistics. If that earlier spelling is the wrong one, choose \"use mine instead\" and it is corrected in every past game too.",
     "externalGames": "Added stats: a game not recorded in the app as a match can be added to a player's stats from the Add to player stats row on the Stats tab or from the player's menu on the Club tab. Positions, sport and gender place it in the right stats.",
-    "homeTrainingTab": "Training: practice sessions as a calendar or list, a new practice session, your drill library and the ready-made drills.",
+    "homeTrainingTab": "Training: Sessions and Drills at the top. Sessions shows your practice sessions as a calendar or list; Drills has your own drills and the starter drills.",
     "homeBasicTraining": "Training row: opens the training planner - practice sessions, drills and the calendar.",
     "trainingTitle": "Training",
-    "trainingNew": "New practice session: date, time, place and drills. \"New practice session from a theme\" suggests drills that suit the theme; \"Repeats every week\" saves a practice slot.",
-    "trainingDrills": "Drills: your own drills with a picture of the pitch, key points and themes, and the ready-made starter drills - \"Copy to my drills\" makes an editable copy.",
+    "trainingNew": "Sessions: \"New practice session\" starts blank or from a theme - from a theme, we suggest drills that suit it. Date, time and place; \"Repeats every week\" saves a practice slot.",
+    "trainingDrills": "Drills: your own drills with a picture of the pitch, key points and themes, and the ready-made starter drills - \"Copy to my drills\" makes an editable copy. \"New drill\" adds your own.",
     "trainingCard": "On the pitch: open the practice session to see the schedule, the drill on now with its picture, and a timer. It works without a connection.",
     "trainingAttendance": "Attendance (optional, in Training settings): only present or absent is stored for a player.",
     "trainingShare": "Share: a practice session as a PDF or phone images, made on your phone."
@@ -4542,7 +4542,6 @@
     "move": "Move to the cloud"
   },
   "training": {
-    "drillsRowSub": "Your own drills and the MatchOps starter drills",
     "category": {
       "warmup": "Warm-up",
       "technical": "Technique",
@@ -4573,7 +4572,7 @@
       "favorites": "Favourites",
       "noResults": "No drills match.",
       "showAll": "Show all",
-      "loadFailed": "Could not load your drills. Close and try again.",
+      "loadFailed": "Could not load your drills. Try again later.",
       "open": "Edit: {{name}}",
       "favoriteOf": "Favourite: {{name}}",
       "duplicateOf": "Duplicate: {{name}}",
@@ -5277,10 +5276,10 @@
       "title": "Training: plan a practice session in a few minutes",
       "body": "Pick a theme and we suggest drills from {{count}} ready-made starter drills. On the pitch, open the practice session: you see a timer and the next drill.",
       "ok": "Got it",
-      "dismissLabel": "Hide the introduction"
+      "dismissLabel": "Hide the introduction",
+      "where": "Sessions has your calendar and practice sessions; Drills has your own drills and the starter drills."
     },
     "aiPlan": {
-      "entry": "Practice session from a photo (AI)",
       "title": "Practice session from a photo (AI)",
       "intro": "Photograph your written practice plan (whiteboard, paper or a page) or pick a screenshot, and crop it. AI fills in the practice session with your drills where they match; you check it before saving.",
       "idea": "Anything to add (optional)",
@@ -5321,6 +5320,27 @@
       "privacy": "The row's name and text, the theme, the age and the minutes go to your own AI provider, on your key. No players. Nothing is stored.",
       "privacyPhoto": "The row's name and text, the theme, the age, the minutes and the part of your plan photo by the row go to your own AI provider, on your key. No players. Nothing is stored.",
       "onlyHere": "The drill is only for this practice session. \"Save to the library\" adds it to your drills."
+    },
+    "segment": {
+      "label": "Training",
+      "sessions": "Sessions",
+      "drills": "Drills"
+    },
+    "newDrill": {
+      "manual": "By hand",
+      "manualHint": "Draw the field and write the drill yourself",
+      "sketch": "From a sketch (AI)",
+      "sketchHint": "Sketch or dictate it, and the AI drafts the drill",
+      "photo": "From a photo (AI)",
+      "photoHint": "A photo of a drill drawn on paper"
+    },
+    "newSession": {
+      "blank": "Blank",
+      "blankHint": "You pick the drills yourself",
+      "theme": "From a theme",
+      "themeHint": "We suggest drills that suit the theme",
+      "photo": "From a photo (AI)",
+      "photoHint": "A photo of your paper plan becomes a practice session"
     }
   },
   "clubAdmin": {

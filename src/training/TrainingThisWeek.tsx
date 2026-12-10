@@ -2,10 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineDocumentDuplicate, HiOutlineFlag, HiPlus, HiXMark } from 'react-icons/hi2';
-import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import { MODAL_BACKDROP_BLOCKING, Z_LAYER, dialogTitleStyle, wizardCloseButtonStyle } from '@/styles/modalStyles';
+import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineDocumentDuplicate, HiOutlineFlag, HiPlus } from 'react-icons/hi2';
 import { HOME_CARD, HOME_FOCUS } from '@/components/HomeDashboard';
 import { lazyModal } from '@/components/lazyModal';
 import { useToast } from '@/contexts/ToastProvider';
@@ -21,6 +18,7 @@ import {
 import { reminderComesFirst, slotReminder, type SlotReminder } from './calendar';
 import { useTrainingSettings } from './useTrainingSettings';
 import BodyLayer from './BodyLayer';
+import ChoiceSheet from './ChoiceSheet';
 import { useTrainingSessions } from './useTrainingSessions';
 import type { TrainingSchedule, TrainingSession } from './types';
 
@@ -330,12 +328,6 @@ function ReminderChoiceSheet({
   onUsePrevious: () => void;
   onClose: () => void;
 }) {
-  useEscapeToClose(true, onClose);
-  useModalHardwareBack(true, () => {
-    onClose();
-    return false;
-  });
-  const option = 's1-raised flex min-h-[64px] w-full items-center gap-3 rounded-[16px] px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
   const previousText = previous
     ? [
         new Intl.DateTimeFormat(locale || undefined, { weekday: 'short', day: 'numeric', month: 'numeric' }).format(new Date(`${previous.date}T12:00:00`)),
@@ -346,44 +338,28 @@ function ReminderChoiceSheet({
         .join(' · ')
     : '';
   return (
-    <div
-      className={`${MODAL_BACKDROP_BLOCKING} ${Z_LAYER.modal} items-end! font-ui text-ink sm:items-center!`}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      data-testid="reminder-choice"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="reminder-choice-title"
-        className="s1-sheet flex w-full max-w-[480px] flex-col gap-3 rounded-t-[24px] p-4 sm:rounded-[24px]"
-        style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
-      >
-        <div className="flex items-center gap-3">
-          <h2 id="reminder-choice-title" className={`${dialogTitleStyle} min-w-0 flex-1`}>
-            {title}
-          </h2>
-          <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className={wizardCloseButtonStyle}>
-            <HiXMark className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
-        <button type="button" onClick={onUsePrevious} className={option} data-testid="reminder-use-previous">
-          <HiOutlineDocumentDuplicate className="h-7 w-7 flex-shrink-0 text-ink" aria-hidden="true" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-[17px] font-bold text-ink">{t('training.reminder.usePrevious', "Use last time's as a base")}</span>
-            <span className="block truncate text-[13px] leading-snug text-ink-3">{previousText}</span>
-          </span>
-        </button>
-        <button type="button" onClick={onPlan} className={option} data-testid="reminder-plan">
-          <HiPlus className="h-7 w-7 flex-shrink-0 text-ink" aria-hidden="true" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-[17px] font-bold text-ink">{t('training.week.planTraining', 'Plan a practice session')}</span>
-            <span className="block text-[13px] leading-snug text-ink-3">{t('training.reminder.planHint', 'Time and place from the slot')}</span>
-          </span>
-        </button>
-      </div>
-    </div>
+    <ChoiceSheet
+      t={t}
+      title={title}
+      testId="reminder-choice"
+      onClose={onClose}
+      options={[
+        {
+          id: 'reminder-use-previous',
+          icon: HiOutlineDocumentDuplicate,
+          label: t('training.reminder.usePrevious', "Use last time's as a base"),
+          hint: previousText,
+          onSelect: onUsePrevious,
+        },
+        {
+          id: 'reminder-plan',
+          icon: HiPlus,
+          label: t('training.week.planTraining', 'Plan a practice session'),
+          hint: t('training.reminder.planHint', 'Time and place from the slot'),
+          onSelect: onPlan,
+        },
+      ]}
+    />
   );
 }
 
