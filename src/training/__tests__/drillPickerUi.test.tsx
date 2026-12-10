@@ -46,6 +46,24 @@ const renderPicker = (theme?: string) => {
 };
 
 describe('DrillPicker (#14)', () => {
+  /** U18: a row's name is the drill's text, not the picture's labels or its phases badge. */
+  it("a row's accessible name leaves out the picture's text", () => {
+    const pictured = drill({
+      id: 'pic',
+      name: 'Pictured drill',
+      category: 'technical',
+      diagram: {
+        ...drill().diagram!,
+        texts: [{ x: 30, y: 30, text: '8–10 m' }],
+        phases: [{ at: {}, arrows: [] }],
+      },
+    });
+    render(<DrillPicker drills={[pictured]} starterDrills={[]} sessions={[]} title="Add a drill" onPick={jest.fn()} onClose={jest.fn()} />);
+    const row = screen.getByRole('button', { name: /^Pictured drill/ });
+    expect(row).toHaveTextContent('8–10 m');
+    expect(screen.queryByRole('button', { name: /8–10 m/ })).not.toBeInTheDocument();
+  });
+
   /** @critical The owner's order: theme matches, recently used, then by category. */
   it('lists theme matches first, then recently used, then the rest by category', () => {
     renderPicker('Passing');
@@ -251,7 +269,7 @@ describe('ThemePracticeSheet: the theme tick list (#28 / #29)', () => {
     const inIt = rowOf('pass2');
     expect(inIt).toHaveAttribute('data-in-practice', 'true');
     expect(within(inIt).getByTestId('theme-practice-tick')).toBeDisabled();
-    expect(within(inIt).getByTestId('theme-practice-meta')).toHaveTextContent('12 min · already in the session');
+    expect(within(inIt).getByTestId('theme-practice-meta')).toHaveTextContent('12 min · already in the practice session');
     // 35 min left: two of 12 fit, the third would overshoot.
     expect(ticks()).toEqual([false, true, true, false]);
     expect(total()).toBe('2 drills · 64 / 75 min');

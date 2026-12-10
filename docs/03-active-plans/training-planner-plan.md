@@ -1,5 +1,16 @@
 # Training planner plan (Harjoitukset, inside MatchOps)
 
+**Released to everyone (2026-12-09, PR `feat/treenit-release`):** Treenit is on for every coach,
+cloud and local mode, with no SQL grant - the code switch `TRAINING_FOR_EVERYONE` in
+`src/training/feature.ts` is the one rollback (false = only accounts with the `training` flag see
+the UI). The training data paths (cloud->local download and delete-cloud check, launch hydration,
+the deletion pass, sync, backup, migration, data / account deletion) are never gated. The basic
+layout has a "Treenit" row that opens the whole planner; the tab carries an "Uusi" badge until first
+opened; a one-time "Näin aloitat" card on the tab; the Pelit training row shows only for coaches
+with a practice or a slot. Groups (`TRAINING_GROUPS_ENABLED`), the club layer and the AI sketch
+(labs) stay off. LATER (after the 1-2 month watch): remove the flag, the switch and the prod
+`account_features` training rows (release review 1.3 option A).
+
 **Status (2026-12-04):** owner decisions of 2026-12-04 recorded (all open questions closed, section
 11). **The MVP starts now** on coaches' own accounts, behind an account flag. **Built so far
 (PR 1, foundation, branch `feat/training-p1-foundation`):** the data model (`src/training/`),
@@ -137,14 +148,19 @@ coach's whole week - not a separate "MatchOps Practice" app. One install, one ac
 
 | fi | en | Code |
 |---|---|---|
-| Harjoitukset | Training | `training.*` i18n keys, `src/training/` |
-| harjoitus | training session | `TrainingSession` |
+| Treenit (the tab) | Training | `training.*` i18n keys, `src/training/` |
+| harjoitustapahtuma (Palloliitto's term; owner 2026-12-10, replaces "harjoitus"; inflected: harjoitustapahtuman, -tapahtumaa, -tapahtumat, -tapahtumassa, -tapahtumaan) | practice session | `TrainingSession` |
 | harjoite | drill | `Drill` |
+| Painopisteet (a drill's list; was "Valmennuspisteet", share heading was "Tavoitteet") | Key points | `coachingPoints` (+ `pointsHeading`, default `goals`) |
+| Teemat (a drill's tags; were "Painopisteet") | Themes | `focusTags` |
 | osio | block | `TrainingBlock` |
 | pisteet / piste | stations / station | `Station` |
-| Harjoituskortti | Practice Card | `PracticeCard` component |
+| Harjoituskortti (internal name; the UI says "avattu harjoitustapahtuma") | Practice Card | `PracticeCard` component |
 | harjoitepankki | drill bank (club) | `drill_banks` |
 | läsnäolo | attendance | `attendance` |
+
+Where space is very tight (calendar cells, the Home training row, share file names) only the time and the
+theme show, without the word "harjoitustapahtuma" (owner 2026-12-10). "Harjoitusvuoro" (practice slot) keeps its name.
 
 ---
 
@@ -739,9 +755,37 @@ the new categories would otherwise be refused by the cloud and stay unsynced).
   picture); **nothing new is stored**. The guiding principle "every harjoite goes to the library"
   holds as built in PR 2: a harjoite designed inside a practice is saved to the library, editing one
   asks Päivitä kirjastoon / Tallenna uutena versiona / Vain tähän harjoitukseen.
-- **#8 "Jaa"** (Practice Card header): **PDF tulostettavaksi** (A4 landscape, two columns) or
-  **Kuvat puhelimeen** (1080 x 1920 portrait PNGs, one per screen-height chunk, the last cropped
-  to its content). Content: a title band (theme, date, time range, age group, place, coaches,
+- **#8 "Jaa"** (Practice Card header): **PDF-tiedosto** or **Kuvat puhelimeen**, both in the
+  "Ottelulehti" style the owner chose on 2026-12-10 (a matchday programme: a navy band with a
+  slanted cut, big italic Barlow Condensed titles, amber numbers and times, Inter body text, white
+  paper; mock-ups ottelulehti-a..d). The images are 1080 px wide with body text at 34 px (about
+  13 px on a phone screen). The PDF has A4 portrait pages at the mock-ups' sizes (owner
+  2026-12-10, after a 1:2 phone-page try left page 1 half empty): **page 1 is the whole practice**
+  - the band (team and age group, theme, weekday, big date, time range, place, coaches), the
+  running order as a horizontal strip of tiles (clock time, name, the harjoite's number; widths by
+  minutes; a bare block such as a drinks break is a pale tile without a number), a 2-column grid of
+  every harjoite's picture (number tab, "N vaihetta", name, time, minutes) sized so that all fit,
+  and **"Mukaan kentälle"** in the free grid cell. With more than 6 harjoitteet the grid goes on
+  to page 2 (8 a page) before the details. The phone overview ("01-yleiskuva.png") has the same
+  parts stacked. "Mukaan kentälle" lists every harjoite's equipment together, one tick box per
+  thing. The equipment comes from the library drill each harjoite was copied from (`drillId`: own
+  and starter drills; a harjoite without one adds nothing). The same thing is one row: singular /
+  plural and case merge (maali / maalia), colours in brackets merge, and the LARGEST quantity
+  wins since the drills are run one after another; a per-player / per-pair / per-triangle amount
+  is counted with the practice's player count when known ("14 palloa (1 / pelaaja)"), a per-square
+  / per-group amount with the drill's own group size from its name ("Rondo 4v1": 5 a square). One
+  that cannot be counted is a note on the same row ("10 palloa (+2 / ruutu)"), never a second row.
+  Balls first, then cones, goals, bibs, the rest. The band's team is the practice's team, else the
+  coach's only team. The share loads its own fonts before drawing (public/fonts/share: Inter and
+  Barlow Condensed, same-origin for the CSP, precached for offline; at most 5 s), and every text is
+  measured in the font actually drawn, so a fallback font never overlaps (owner's bug report
+  2026-12-10: the real app had drawn in the system font).
+  Then ONE image / PDF page per harjoite ("02-<name>.png" ...): a strip with the practice and
+  "n / N" (in the PDF: the practice, the weekday and date, the team), the big outlined number, its type, name, time range, minutes and player count, the big
+  picture, for a phased drill its frames as numbered steps, the instructions, Tavoitteet,
+  Helpota / Vaikeuta and Välineet. A harjoite is never split: one too long gets a smaller picture
+  (to half), then smaller text (to 80 %), and only then its longest texts end with "…". A phased
+  drill's tile shows its key frame (the most arrows) with an "n vaihetta" badge. Content: a title band (theme, date, time range, age group, place, coaches,
   expected count, length), the timeline with clock times and the end, each harjoite with its
   picture (drawn by the app's own v2 board), paragraphs and goals list under its heading, for a
   part in groups who leads where (A: group - coach; B: pistes with their coach and the rotation by
@@ -1373,6 +1417,8 @@ has no free drawing (the match view's tactics board has).
   flag, deleted; the provider answered by a mocked route): screenshots `ai35-*` at 360 px.
 - **Open:** (1) Live quality with a real key is untested (only the owner has one): try a few
   sketches and say what the model gets wrong.
+- **"Piirrä | Kuva"** (owner 2026-12-10, branch `feat/treenit-ai-photo`, no migration): a photo (camera `capture=environment` or gallery; HEIC where the browser decodes it, else a clear message) of a whiteboard / paper / page / screenshot instead of the pen, cropped (a plain draggable rectangle, no dependency) and turned 90° on the device, upright by EXIF, sent as ONE re-encoded JPEG of the cropped area only (≤1600 px, ~0.8, ≤400 KB, no EXIF; `photoImage.ts`, `PhotoCropPicker.tsx`) at `detail: high`; nothing stored. The prompt reads handwritten / printed text, maps common symbols (conventions vary), ignores the rest, builds the most central drill and names others in a new optional `note` shown in the draft. +20 `training.ai.*` (4829 keys).
+- **"Harjoitus kuvasta (AI)"** (owner 2026-12-10, branch `feat/treenit-ai-plan-photo`, no migration): beside "Uusi harjoitus teemasta", labs-only, the same photo / crop / dictation UI (`PracticePhotoSheet.tsx`, `aiPlan.ts`). The cropped photo of a written plan + a compact drill catalogue (every starter, then own drills, favourites first, as short aliases `s1` / `o1` with name, category, minutes and fixed focus tags only; ≤6000 tokens, ~1.2k for the 45 starters) go to the coach's provider; strict schema: title, date / start time if visible, ordered blocks each a catalogue match or a new drill draft (diagram only when drawn). Unknown aliases never become ids; minutes as written, else to the next block's start. Opens in SessionEditor prefilled and unsaved (matches as library / starter references like the theme flow, new drills practice-only - the existing save choice puts one in the library), with the AI note and counts. 12k output cap, `finish_reason: length` -> "cut off". +15 `training.aiPlan.*` (4844 keys).
 - **Dictating the idea** (owner 2026-12-09, branch `feat/treenit-ai-sketch-dictation`, no migration).
   A "Sanele" mic button (44 px) under "Kerro idea", on the Kirjuri transcription engine
   (`src/utils/transcription.ts`, BYOK `/v1/audio/transcriptions`, model `gpt-4o-mini-transcribe`,
@@ -1395,3 +1441,27 @@ has no free drawing (the match view's tactics board has).
   sheet's privacy line and the AI settings note mention the coach's own voice. i18n +11
   `training.ai.dictate*` (4807 keys). Tests mock MediaRecorder / getUserMedia / fetch.
 
+
+### 13.15 Phase 1 E: the drawing editor on the full screen (owner 2026-12-10, branch `feat/treenit-editor-fullscreen`, no migration)
+
+- **The full screen is the editing mode.** In the drill form (own drills, AI drafts) the picture is a still preview; a tap
+  opens the full-screen editor, "Valmis" / Escape / the phone's back return with the drawing kept. The AI sketch
+  ("Luonnostele") draws on a full-screen canvas too: pen colours and width, undo, an eraser (a touched stroke goes), clear.
+- **Layout.** Top: Undo, "Koko" (Hyvin pieni / Pieni / Normaali / Suuri, one tap away), "..." (area, ready-made layouts,
+  snapping, select several, team colours, moving / deleting a phase, clear) and Valmis; the phases (1·2·3·+, play) under
+  them in portrait, in the same row in landscape. Bottom: the tool row (portrait: select, A, B, pass, last used, More;
+  landscape adds run and dribble). An empty board shows the area and a small "Valmis asettelu ▾" chip on the pitch;
+  both go with the first item (the area and the layouts stay under "...").
+- **Selection popover.** Selecting opens a small popover over the full screen, on the side away from the selection
+  (portrait: top / bottom; landscape: left / right): own size −/+, duplicate, turn, delete, done, then what the item
+  needs (team, goalkeeper, number, colour, coach's name tag, text, arrow type and order, shading, alignment).
+- **Orientation.** The display follows the phone (`(orientation)` media query, `screen.orientation` change events):
+  the board turns 90° where the pitch's long side then lies along the screen's. The stored drawing keeps ONE orientation
+  (PDF, images, thumbnails and playback unchanged). What is read stays upright on the screen: player numbers, order
+  badges, the coach and other things the coach cannot turn (cones, poles, balls...) and free texts (a text's turn is
+  counted from the screen's up). Goals, ladders, hurdles and mannequins belong to the pitch's lines and turn with it.
+  Fixes the coach drawn sideways on a turned half pitch.
+- **Straight corners** on the pitch (editor, preview, still pictures, share images).
+- **Phases: up to six** (`DIAGRAM_FRAMES_MAX` 6, was 4). Normalisation drops frames past the sixth from the end; older
+  drills read unchanged. Share images lay five and six frames out in rows of three.
+- "Piirrä | Kuva" uses the app's segmented control. i18n: +13 / −4 keys (4897).

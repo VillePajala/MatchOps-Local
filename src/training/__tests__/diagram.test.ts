@@ -1,4 +1,4 @@
-import { boxToBoard, fitBoard, shouldTurnBoard, turnedNudge } from '../DiagramFullscreen';
+import { boardToBox, boxToBoard, fitBoard, shouldTurnBoard, turnedNudge } from '../DiagramFullscreen';
 import {
   DIAGRAM_UNDO_MAX,
   FORMATIONS,
@@ -56,6 +56,13 @@ import {
   pointAlong,
   polylineLength,
   type DiagramPoint,
+  defaultItemScale,
+  stepItemScale,
+  withItemScale,
+  withOwnScale,
+  keepsUpright,
+  objectDrawnRot,
+  textDrawnRot,
 } from '../diagram';
 import { TRAINING_LIMITS, normalizeDrillDiagram, type DrillDiagram, type DrillDiagramArrow } from '../types';
 
@@ -812,6 +819,82 @@ describe('full screen board sizing (fitBoard)', () => {
     expect(boxToBoard(12, 34, 340, 250, false)).toEqual({ x: 12, y: 34, w: 340, h: 250 });
   });
 
+  /** Owner 2026-12-10: the display's turn and the stored drawing map both ways, exactly. */
+  it('the rotation mapping round-trips: board -> box -> board and box -> board -> box', () => {
+    const W = 473;
+    const H = 348;
+    for (const turned of [true, false]) {
+      const boxW = turned ? H : W;
+      const boxH = turned ? W : H;
+      for (const [bx, by] of [[0, 0], [10, 20], [225, 248], [472, 1], [W, H]]) {
+        const onBox = boardToBox(bx, by, W, H, turned);
+        expect([onBox.w, onBox.h]).toEqual([boxW, boxH]);
+        const back = boxToBoard(onBox.x, onBox.y, onBox.w, onBox.h, turned);
+        expect([back.x, back.y, back.w, back.h]).toEqual([bx, by, W, H]);
+      }
+      for (const [x, y] of [[0, 0], [100, 225], [boxW, boxH]]) {
+        const onBoard = boxToBoard(x, y, boxW, boxH, turned);
+        const again = boardToBox(onBoard.x, onBoard.y, onBoard.w, onBoard.h, turned);
+        expect([again.x, again.y]).toEqual([x, y]);
+      }
+    }
+    // Turned: the board's top edge is the box's right side; its left edge the box's top.
+    expect(boardToBox(0, 0, W, H, true)).toMatchObject({ x: H, y: 0 });
+    expect(boardToBox(W, 0, W, H, true)).toMatchObject({ x: H, y: W });
+    expect(boardToBox(0, H, W, H, true)).toMatchObject({ x: 0, y: 0 });
+  });
+
+  /** Owner 2026-12-10: what is read stays upright on a turned display; goals keep to the pitch. */
+  it('drawn rotation: the coach and the things the coach cannot turn turn back; texts count from the screen', () => {
+    for (const type of ['coach', 'cone', 'cone_tall', 'pin', 'pole', 'ball', 'balls', 'marker', 'ring'] as const) {
+      expect(keepsUpright(type)).toBe(true);
+      expect(objectDrawnRot({ type }, 90)).toBe(-90);
+      expect(objectDrawnRot({ type }, 0)).toBe(0);
+    }
+    for (const type of ['goal', 'goal_small', 'ladder', 'hurdle', 'mannequin'] as const) {
+      expect(keepsUpright(type)).toBe(false);
+      // Turned with the pitch: the stored turn, whatever the display.
+      expect(objectDrawnRot({ type, rot: 30 }, 90)).toBe(30);
+      expect(objectDrawnRot({ type }, 90)).toBe(0);
+    }
+    // On screen = the board's turn + the drawn turn: rot 0 is upright on every display.
+    expect(90 + textDrawnRot({}, 90)).toBe(0);
+    expect(textDrawnRot({ rot: 45 }, 0)).toBe(45);
+    expect(90 + textDrawnRot({ rot: 45 }, 90)).toBe(45);
+  });
+
+  it('a text on a turned display: hit along the screen, its turn handle above it on the screen, a drag sets the screen angle', () => {
+    const d: DrillDiagram = { ...emptyDiagram('grid'), texts: [{ x: 34, y: 50, text: 'Long label text' }] };
+    const W = 300;
+    const H = 300;
+    const fontPx = Math.max(11, W * 0.042);
+    // A tap along the text's screen line: unturned that is board x, turned it is board y.
+    const alongBoardY: DiagramPoint = [34, 50 + ((fontPx * 3) / H) * 100];
+    expect(hitTest(d, alongBoardY, W, H, 10, 6, 90)).toEqual({ list: 'texts', index: 0 });
+    expect(hitTest(d, alongBoardY, W, H, 10, 6, 0)).toBeNull();
+    const [unturned] = handlesFor(d, { list: 'texts', index: 0 }, W, H, 12);
+    const [turned] = handlesFor(d, { list: 'texts', index: 0 }, W, H, 12, null, 90);
+    const cx = (34 / 68) * W;
+    const cy = (50 / 100) * H;
+    expect(unturned.at[0]).toBeCloseTo(cx, 5);
+    expect(unturned.at[1]).toBeLessThan(cy);
+    // Turned +90 on the screen: the screen's up is the board's left.
+    expect(turned.at[0]).toBeLessThan(cx);
+    expect(turned.at[1]).toBeCloseTo(cy, 5);
+    // Dragging the handle straight up on the screen (the board's left) keeps the text upright: rot 0.
+    let state = initialEditorState(d);
+    state = diagramEditorReducer(state, { type: 'select', refs: [{ list: 'texts', index: 0 }] });
+    state = diagramEditorReducer(state, { type: 'dragHandle', handle: 'rotate', at: [10, 50], turn: 90 });
+    expect(state.diagram.texts[0].rot).toBeUndefined();
+    // Unturned, the same drag would have laid it on its side.
+    const flat = diagramEditorReducer(diagramEditorReducer(initialEditorState(d), { type: 'select', refs: [{ list: 'texts', index: 0 }] }), {
+      type: 'dragHandle',
+      handle: 'rotate',
+      at: [10, 50],
+    });
+    expect(flat.diagram.texts[0].rot).toBe(270);
+  });
+
   it('arrow keys move what the user sees on a turned board', () => {
     expect(turnedNudge(1, 0, true)).toEqual([0, -1]); // screen right = up the board
     expect(turnedNudge(0, 1, true)).toEqual([1, 0]); // screen down = right on the board
@@ -896,7 +979,7 @@ describe('phases: frames of a drill (#33)', () => {
     expect(withObjectIds(once)).toBe(once);
   });
 
-  it('"+" adds a copy of the frame shown after it, without arrows; at most four frames', () => {
+  it('"+" adds a copy of the frame shown after it, without arrows; at most six frames (phase 1)', () => {
     const still: DrillDiagram = { ...emptyDiagram('grid'), players: [{ id: 'p1', x: 10, y: 10, side: 'A' }], objects: [{ type: 'ball', x: 11, y: 11 }], arrows: [{ kind: 'pass', from: [1, 1], to: [5, 5] }] };
     const one = addFrame(still, 0);
     expect(one.ok).toBe(true);
@@ -908,8 +991,9 @@ describe('phases: frames of a drill (#33)', () => {
     expect(diagramAtFrame(one.diagram, 1).arrows).toEqual([]);
     // Frame 1 is untouched.
     expect(diagramAtFrame(one.diagram, 0).arrows).toEqual(still.arrows);
+    expect(TRAINING_LIMITS.DIAGRAM_FRAMES_MAX).toBe(6);
     let d = one.diagram;
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 4; i++) {
       const r = addFrame(d, frameCount(d) - 1);
       if (!r.ok) throw new Error('add');
       d = r.diagram;
@@ -1450,6 +1534,30 @@ describe('the pen (Kynä)', () => {
   });
 });
 
+describe('normalizeDrillDiagram: phases (up to six frames, phase 1)', () => {
+  const withPhases = (n: number): DrillDiagram => ({
+    ...emptyDiagram('grid'),
+    players: [{ id: 'p1', x: 10, y: 10, side: 'A' }],
+    phases: Array.from({ length: n }, (_, i) => ({ at: { p1: { x: 10 + i, y: 20 } }, arrows: [] })),
+  });
+
+  it('keeps older drills (up to four frames) as they were and allows six', () => {
+    for (const n of [1, 3, 5]) {
+      const d = withPhases(n);
+      expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(d)))).toEqual(d);
+    }
+    expect(TRAINING_LIMITS.DIAGRAM_FRAMES_MAX).toBe(6);
+  });
+
+  it('drops frames past the sixth from the end, keeping the first ones in order', () => {
+    const n = normalizeDrillDiagram(JSON.parse(JSON.stringify(withPhases(9))))!;
+    expect(frameCount(n)).toBe(6);
+    expect(n.phases!.map((f) => f.at.p1.x)).toEqual([10, 11, 12, 13, 14]);
+    // Normalising again changes nothing.
+    expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(n)))).toEqual(n);
+  });
+});
+
 describe('normalizeDrillDiagram: waypoints and strokes', () => {
   it('round-trips (JSON) and caps; a waypoint list wins over a bend; unknown fields are dropped', () => {
     const d: DrillDiagram = {
@@ -1480,5 +1588,175 @@ describe('normalizeDrillDiagram: waypoints and strokes', () => {
     // A diagram without either stores neither key.
     const plain = normalizeDrillDiagram({ ...emptyDiagram('half'), drawings: [] })!;
     expect('drawings' in plain).toBe(false);
+  });
+});
+
+describe('sizes: the drawing\'s size for the marks and an item\'s own size', () => {
+  const sized = (): DrillDiagram => ({
+    ...emptyDiagram('half'),
+    players: [{ id: 'p1', x: 20, y: 50, side: 'A' }],
+    objects: [
+      { type: 'cone', x: 40, y: 50 },
+      { type: 'goal', x: 34, y: 90 },
+    ],
+    texts: [{ x: 34, y: 10, text: 'Aloitus' }],
+  });
+
+  it('normalize clamps, rounds and drops NaN / 1; a drawing saved before sizes reads as before', () => {
+    const raw = {
+      ...sized(),
+      itemScale: 9,
+      players: [
+        { id: 'p1', x: 1, y: 1, side: 'A', scale: 0.1 },
+        { id: 'p2', x: 2, y: 2, side: 'B', scale: Number.NaN },
+        { id: 'p3', x: 3, y: 3, side: 'B', scale: 1 },
+        { id: 'p4', x: 4, y: 4, side: 'B', scale: '2' },
+        { id: 'p5', x: 5, y: 5, side: 'B', scale: 1.333 },
+      ],
+      objects: [
+        { type: 'cone', x: 1, y: 1, scale: 7 },
+        { type: 'goal', x: 2, y: 2, scale: 1.5 },
+      ],
+    };
+    const n = normalizeDrillDiagram(raw)!;
+    expect(n.itemScale).toBe(1.5);
+    expect(n.players.map((p) => p.scale)).toEqual([0.5, undefined, undefined, undefined, 1.33]);
+    expect(n.players.slice(1, 4).every((p) => !('scale' in p))).toBe(true);
+    expect(n.objects.map((o) => o.scale)).toEqual([2.5, 1.5]);
+    expect(normalizeDrillDiagram({ ...sized(), itemScale: 0.1 })!.itemScale).toBe(0.5);
+    expect('itemScale' in normalizeDrillDiagram({ ...sized(), itemScale: Number.POSITIVE_INFINITY })!).toBe(false);
+    // Legacy: no size fields at all, nothing added.
+    const legacy = normalizeDrillDiagram(JSON.parse(JSON.stringify(sized())))!;
+    expect(legacy).toEqual(sized());
+    expect('itemScale' in legacy).toBe(false);
+    // Round trip with sizes (JSON, as stored in drills.diagram).
+    const withSizes: DrillDiagram = { ...sized(), itemScale: 0.75, players: [{ ...sized().players[0], scale: 2 }] };
+    expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(withSizes)))).toEqual(withSizes);
+  });
+
+  it('a new drawing on a full pitch starts with smaller marks; other areas at the normal size', () => {
+    expect(defaultItemScale('full')).toBe(0.75);
+    expect(emptyDiagram('full').itemScale).toBe(0.75);
+    for (const area of ['half', 'quarter', 'grid'] as const) expect('itemScale' in emptyDiagram(area)).toBe(false);
+  });
+
+  it('withItemScale / withOwnScale clamp and leave the key out at 1; steps stop at the ends', () => {
+    expect(withItemScale(sized(), 3).itemScale).toBe(1.5);
+    expect('itemScale' in withItemScale({ ...sized(), itemScale: 0.5 }, 1)).toBe(false);
+    const d = sized();
+    expect(withItemScale(d, 1)).toBe(d);
+    const cone: DrillDiagram['objects'][number] = { type: 'cone', x: 1, y: 1 };
+    expect(withOwnScale(cone, 9).scale).toBe(2.5);
+    expect('scale' in withOwnScale({ ...cone, scale: 2 }, 1)).toBe(false);
+    expect(stepItemScale(1, 1)).toBe(1.25);
+    expect(stepItemScale(1, -1)).toBe(0.75);
+    expect(stepItemScale(0.5, -1)).toBe(0.5);
+    expect(stepItemScale(2.5, 1)).toBe(2.5);
+    // A stored size between the steps goes to the next step.
+    expect(stepItemScale(1.33, 1)).toBe(1.5);
+    expect(stepItemScale(1.33, -1)).toBe(1.25);
+  });
+
+  it('the size control sets the drawing\'s size (one undo step) and keeps positions', () => {
+    let s = initialEditorState(sized());
+    s = diagramEditorReducer(s, { type: 'itemScale', value: 0.5 });
+    expect(s.diagram.itemScale).toBe(0.5);
+    expect(s.diagram.players[0]).toEqual(sized().players[0]);
+    expect(s.past).toHaveLength(1);
+    expect(diagramEditorReducer(s, { type: 'itemScale', value: 0.5 })).toBe(s);
+    s = diagramEditorReducer(s, { type: 'undo' });
+    expect('itemScale' in s.diagram).toBe(false);
+  });
+
+  it('- / + size the selected players and things only; repeated taps are one undo step; reset', () => {
+    let s = initialEditorState(sized());
+    s = diagramEditorReducer(s, { type: 'select', refs: [{ list: 'players', index: 0 }, { list: 'objects', index: 1 }, { list: 'texts', index: 0 }] });
+    s = run(s, { type: 'scaleItems', dir: 1 }, { type: 'scaleItems', dir: 1 });
+    expect(s.diagram.players[0].scale).toBe(1.5);
+    expect(s.diagram.objects[1].scale).toBe(1.5);
+    expect(s.diagram.objects[0].scale).toBeUndefined();
+    expect(s.diagram.players[0]).toMatchObject({ x: 20, y: 50 });
+    expect(s.past).toHaveLength(1);
+    s = diagramEditorReducer(s, { type: 'resetScale' });
+    expect('scale' in s.diagram.players[0]).toBe(false);
+    expect('scale' in s.diagram.objects[1]).toBe(false);
+    expect(s.past).toHaveLength(2);
+    // Nothing to size (only a text selected): no change.
+    const t = diagramEditorReducer(s, { type: 'select', refs: [{ list: 'texts', index: 0 }] });
+    expect(diagramEditorReducer(t, { type: 'scaleItems', dir: 1 })).toBe(t);
+    // At the smallest step "-" changes nothing.
+    let u = diagramEditorReducer(s, { type: 'select', refs: [{ list: 'objects', index: 0 }] });
+    u = run(u, { type: 'scaleItems', dir: -1 }, { type: 'scaleItems', dir: -1 });
+    expect(u.diagram.objects[0].scale).toBe(0.5);
+    expect(diagramEditorReducer(u, { type: 'scaleItems', dir: -1 })).toBe(u);
+  });
+
+  it('a duplicate keeps its size', () => {
+    let s = initialEditorState({ ...sized(), objects: [{ type: 'cone', x: 40, y: 50, scale: 2 }] });
+    s = run(s, { type: 'select', refs: [{ list: 'objects', index: 0 }] }, { type: 'duplicate' });
+    expect(s.diagram.objects.map((o) => o.scale)).toEqual([2, 2]);
+  });
+
+  it('an empty new drawing takes the new area\'s size; a drawing with content or a picked size keeps its own', () => {
+    let s = initialEditorState(null);
+    s = diagramEditorReducer(s, { type: 'area', area: 'full' });
+    expect(s.diagram.itemScale).toBe(0.75);
+    s = diagramEditorReducer(s, { type: 'area', area: 'grid' });
+    expect('itemScale' in s.diagram).toBe(false);
+    // Picked by the coach: kept.
+    s = run(s, { type: 'itemScale', value: 1.25 }, { type: 'area', area: 'full' });
+    expect(s.diagram.itemScale).toBe(1.25);
+    // With content: the look stays.
+    let c = initialEditorState(sized());
+    c = diagramEditorReducer(c, { type: 'area', area: 'full' });
+    expect('itemScale' in c.diagram).toBe(false);
+    // Clear keeps the drawing's size.
+    c = run(c, { type: 'itemScale', value: 0.5 }, { type: 'clear' });
+    expect(c.diagram.itemScale).toBe(0.5);
+  });
+
+  it('frames: an item\'s size is the same in every frame (sized in a later frame, too); tweens keep it', () => {
+    const base: DrillDiagram = { ...sized(), itemScale: 0.75, objects: [{ id: 'o1', type: 'cone', x: 40, y: 50 }] };
+    const added = addFrame(base, 0);
+    if (!added.ok) throw new Error('no frame');
+    let s = initialEditorState(added.diagram);
+    s = run(s, { type: 'frame', index: 1 }, { type: 'select', refs: [{ list: 'objects', index: 0 }] }, { type: 'nudge', dx: 5, dy: 0 }, { type: 'scaleItems', dir: 1 });
+    expect(s.doc.objects[0].scale).toBe(1.25);
+    expect(s.doc.objects[0].x).toBe(40);
+    expect(diagramAtFrame(s.doc, 0).objects[0].scale).toBe(1.25);
+    expect(diagramAtFrame(s.doc, 1).objects[0]).toMatchObject({ x: 45, scale: 1.25 });
+    expect(diagramAtFrame(s.doc, 1).itemScale).toBe(0.75);
+    const mid = tweenFrames(s.doc, 0, 1, 0.5).diagram;
+    expect(mid.objects[0].scale).toBe(1.25);
+    expect(mid.itemScale).toBe(0.75);
+    expect(mid.objects[0].x).toBeGreaterThan(40);
+    expect(mid.objects[0].x).toBeLessThan(45);
+  });
+
+  it('hit tests and handles follow the sizes; the finger\'s reach stays for small marks', () => {
+    // 680 x 500 px board (half pitch): 10 px per unit across, 5 px along.
+    const w = 680;
+    const h = 500;
+    const disc = 20;
+    const d: DrillDiagram = { ...emptyDiagram('half'), players: [{ id: 'p1', x: 20, y: 50, side: 'A' }] };
+    // 50 px off the centre: outside the normal disc's reach (24 px finger)...
+    const off = toDiagramPoint(20 * 10 + 50, 50 * 5, w, h);
+    expect(hitTest(d, off, w, h, 24, disc)).toBeNull();
+    // ...inside a player at 2.5 x (disc 50 px).
+    expect(hitTest({ ...d, players: [{ ...d.players[0], scale: 2.5 }] }, off, w, h, 24, disc)).toEqual({ list: 'players', index: 0 });
+    // A tiny player keeps the finger's reach.
+    const near = toDiagramPoint(20 * 10 + 20, 50 * 5, w, h);
+    expect(hitTest({ ...d, itemScale: 0.5, players: [{ ...d.players[0], scale: 0.5 }] }, near, w, h, 24, disc)).toEqual({ list: 'players', index: 0 });
+    // A goal's reach grows with its size (and the drawing's).
+    const goal: DrillDiagram = { ...emptyDiagram('half'), objects: [{ type: 'goal', x: 34, y: 50 }] };
+    const side = toDiagramPoint(340 + 90, 250, w, h);
+    expect(hitTest(goal, side, w, h, 24, disc)).toBeNull();
+    expect(hitTest({ ...goal, objects: [{ ...goal.objects[0], scale: 2 }] }, side, w, h, 24, disc)).toEqual({ list: 'objects', index: 0 });
+    expect(hitTest({ ...goal, itemScale: 0.5, objects: [{ ...goal.objects[0], scale: 2 }] }, side, w, h, 24, disc)).toBeNull();
+    // The rotate handle moves out with a big goal.
+    const ref = { list: 'objects' as const, index: 0 };
+    const small = handlesFor(goal, ref, w, h, disc)[0].at[1];
+    const big = handlesFor({ ...goal, objects: [{ ...goal.objects[0], scale: 2.5 }] }, ref, w, h, disc)[0].at[1];
+    expect(big).toBeLessThan(small);
   });
 });

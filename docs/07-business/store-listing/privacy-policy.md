@@ -1,6 +1,6 @@
 # Privacy Policy for MatchOps
 
-**Last Updated**: November 2026
+**Last Updated**: 9 December 2026
 **Policy Version**: 2026-11
 
 > **Hosted URL**: https://match-ops.com/privacy-policy (use this URL for Play Store submission). It redirects to the marketing-site privacy page `https://www.match-ops.com/privacy` (`site/next.config.mjs`) - verified live 2026-11-20. The app also renders it at `https://app.match-ops.com/privacy-policy`.
@@ -26,6 +26,7 @@ Your data is also stored on your device for offline use, including:
 - Settings and preferences
 - League and tournament data
 - Personnel information (names, roles, contact details if you choose to enter them)
+- Practices and drills (schedule, pictures, key points) and, if you turn it on, practice attendance (present / absent)
 
 This on-device copy is protected by your device and is not directly accessible to us. The synced copy is stored in your private cloud account (see Cloud Sync below).
 
@@ -130,7 +131,7 @@ Supabase, Sentry, Resend and Vercel are our sub-processors; data processing agre
 
 **Photon (Komoot)** - Place search in the match venue field and the starting-point field (Settings): it receives the text you type. When a saved venue has a map pin but no address, the app also sends that pin's coordinates to Photon in the background to fill in the address. Photon never receives player data, account details or your device's location; like any web service, it sees your device's IP address (EU, Germany). [Komoot Privacy Policy](https://www.komoot.com/privacy)
 
-**OpenAI, or the AI provider you connect** - Only if you connect your own account: the voice notes and text you choose to send go to that provider under your own key. We hold no key and see no content (see Voice notes and AI). [OpenAI Privacy Policy](https://openai.com/policies/privacy-policy)
+**OpenAI, or the AI provider you connect** - Only if you connect your own account: the voice notes, text and drill sketches you choose to send go to that provider under your own key. We hold no key and see no content (see Voice notes and AI). [OpenAI Privacy Policy](https://openai.com/policies/privacy-policy)
 
 **palloliitto.fi (Football Association of Finland)** - The rulebook PDF is fetched from their site when you open a law; they see the request as they would any website visit (IP address), nothing else. [Palloliitto Privacy Notice](https://www.palloliitto.fi/tietosuoja)
 
@@ -149,19 +150,20 @@ MatchOps can record short voice notes during a game. This is how they are handle
 
 ### Optional AI provider (your own account)
 
-You may connect your own account with an AI provider (for example OpenAI) to transcribe recordings, draft or tidy match reports, translate a report, and read back your own notes about one player as prose. If you do:
+You may connect your own account with an AI provider (for example OpenAI) to transcribe recordings, draft or tidy match reports, translate a report, read back your own notes about one player as prose, and draft a drill from your own sketch and description (Training). If you do:
 
 - Data is sent directly from your device to the provider you chose, under your own account and your own API key. MatchOps is not a party to that processing and has no access to it.
-- Nothing is sent automatically. Data leaves your device only when you press a button that says so (Transcribe, Draft, Tidy, Translate, Group these notes), and the app tells you what it is about to send first.
+- Nothing is sent automatically. Data leaves your device only when you press a button that says so (Transcribe, Draft, Tidy, Translate, Group these notes, Create drill), and the app tells you what it is about to send first. A dictation is sent when you stop it.
 - The provider processes and retains data under its own terms, which you accepted when you created the account. MatchOps has no control over that retention.
 - Before drafting requests, player names are replaced with codes on your device (on by default). Transcription requests necessarily contain the words you spoke.
+- A drill sketch sends the service only your drawing as an image, the idea you typed or dictated, and the player count, length and age you chose - no player names or other team data. Dictated audio is held only in the phone's memory while it is sent: it is not stored on the device, synced or backed up. The draft the service returns is saved only after you check it and press Save drill.
 - You can disconnect the provider and delete all recordings at any time from Settings. The key is stored only on your device.
 
 ## Your Rights (GDPR)
 
 Under GDPR and applicable data protection laws, you have the right to:
 
-- **Access (Art. 15): export all your data at any time in Settings → Data → Backup & Export - your games, players, staff, settings, your account email and your consent records**
+- **Access (Art. 15): export all your data at any time in Settings → Data → Backup & Export - your games, players, practices and drills, staff, settings, your account email and your consent records**
 - **Rectification (Art. 16): correct your data directly in the app**
 - **Erasure (Art. 17): delete the data on your device, your cloud data or your whole account at any time in Settings → Data**
 - **Portability (Art. 20): the export is a standard JSON file you can take elsewhere**
@@ -179,7 +181,7 @@ If you believe your data protection rights have been violated, you have the righ
 
 ## Children's Privacy
 
-MatchOps is a tool for adult coaches, not for children. Players do not use the app: the coach enters player names, statistics and notes. That data is stored on the coach's device and in the coach's cloud account in the EU only to provide the service, and we never send it to third parties other than our sub-processors listed above - except when the coach connects their own AI provider and chooses to send notes or recordings to it (see Voice Notes and Optional AI). Venue search text and saved venue pin coordinates can go to Photon for place search and address lookup; no player data does. The coach, or the club the coach acts for, is the controller of the player data and is responsible for informing players' families; Settings → Data has a ready-made notice for that.
+MatchOps is a tool for adult coaches, not for children. Players do not use the app: the coach enters player names, statistics and notes. That data is stored on the coach's device and in the coach's cloud account in the EU only to provide the service, and we never send it to third parties other than our sub-processors listed above - except when the coach connects their own AI provider and chooses to send notes or recordings to it (see Voice Notes and Optional AI). Venue search text and saved venue pin coordinates can go to Photon for place search and address lookup; no player data does. The coach, or the club the coach acts for, is the controller of the player data and is responsible for informing players' families; Settings → Data has a ready-made notice for that. If the coach turns on name-by-name attendance (off by default), a practice stores only present or absent for a player - no reason for an absence and no other text. Attendance is visible only to the coach and is deleted with the practice, the player or the account.
 
 ## Data Security
 

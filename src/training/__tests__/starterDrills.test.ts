@@ -10,6 +10,14 @@ import { ValidationError } from '@/interfaces/DataStoreErrors';
  * @critical
  */
 describe('starter drills', () => {
+  it('draw at the normal size: no drawing size and no own sizes (they look as before sizes came)', () => {
+    for (const d of getStarterDrills('fi')) {
+      if (!d.diagram) continue;
+      expect(d.diagram.itemScale).toBeUndefined();
+      expect([...d.diagram.players, ...d.diagram.objects].some((item) => item.scale !== undefined)).toBe(false);
+    }
+  });
+
   it('ships 45-80 drills with unique, stable starter ids (#32: ~60-80 in batches of ~20)', () => {
     expect(STARTER_DRILL_DEFS.length).toBeGreaterThanOrEqual(45);
     expect(STARTER_DRILL_DEFS.length).toBeLessThanOrEqual(80);

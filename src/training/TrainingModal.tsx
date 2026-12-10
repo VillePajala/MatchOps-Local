@@ -1,12 +1,38 @@
 'use client';
 
-import React, { useId } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import * as Sentry from '@sentry/nextjs';
+import { focusTrapManager } from '@/hooks/useFocusTrap';
 import {
   CollapsibleModalHeader,
   MODAL_BACKDROP,
   modalContainerStyle,
   type CollapsingHeaderController,
 } from '@/styles/modalStyles';
+
+/** How many Treenit surfaces are mounted now (nested ones count once each). */
+let trainingAreaDepth = 0;
+const setAreaTag = (value: string | undefined) => {
+  // Guarded like launchTiming: a Sentry build (or test double) without setTag is a no-op.
+  if (typeof Sentry.setTag === 'function') Sentry.setTag('area', value);
+};
+
+/**
+ * Tags Sentry events with `area: training` while any Treenit surface is shown
+ * (the tab's panel, a Treenit modal), so issues from the newly released
+ * planner can be filtered without stack frames (release review, monitoring).
+ * Counted, so a closing nested surface does not clear the tag under another.
+ */
+export function useTrainingSentryArea(): void {
+  useEffect(() => {
+    trainingAreaDepth += 1;
+    if (trainingAreaDepth === 1) setAreaTag('training');
+    return () => {
+      trainingAreaDepth = Math.max(0, trainingAreaDepth - 1);
+      if (trainingAreaDepth === 0) setAreaTag(undefined);
+    };
+  }, []);
+}
 
 /**
  * The Treenit full-screen surfaces in the app's own modal shell (design review
@@ -15,6 +41,13 @@ import {
  * 2026-07-17), a scrolling body and an optional pinned footer - in the house
  * modals that is ModalStickyPrimary, the ONE commit action (Cancel is the X /
  * the phone's back). Escape and back stay with each surface's own hooks.
+ *
+ * While open, the app behind (#app-root) is `inert` (U17): Tab no longer
+ * walks into the calendar under a Practice Card, and screen readers do not
+ * read it. Only the background is made inert - no Tab trap of its own, since
+ * Treenit dialogs open inline inside these surfaces (confirmations, the share
+ * sheet) and keep their own focus handling. The house modals are unchanged;
+ * the same reference count (focusTrapManager) is shared with them.
  */
 export interface TrainingModalProps {
   title: React.ReactNode;
@@ -61,8 +94,20 @@ export default function TrainingModal({
   children,
 }: TrainingModalProps) {
   const titleId = useId();
+  useTrainingSentryArea();
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const modal = ref.current;
+    const appRoot = focusTrapManager.getAppRoot();
+    // Only a surface outside the app root (BodyLayer portals them to <body>): an inert
+    // root that contained the modal would make the modal itself unusable.
+    if (!modal || !appRoot || appRoot === modal || appRoot.contains(modal) || modal.contains(appRoot)) return;
+    focusTrapManager.increment();
+    return () => focusTrapManager.decrement();
+  }, []);
   return (
     <div
+      ref={ref}
       className={`${MODAL_BACKDROP} ${zClass} font-ui text-ink antialiased`}
       role="dialog"
       aria-modal="true"
