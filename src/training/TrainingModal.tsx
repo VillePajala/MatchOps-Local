@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useId, useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import * as Sentry from '@sentry/nextjs';
 import { focusTrapManager } from '@/hooks/useFocusTrap';
 import {
   CollapsibleModalHeader,
@@ -8,6 +9,30 @@ import {
   modalContainerStyle,
   type CollapsingHeaderController,
 } from '@/styles/modalStyles';
+
+/** How many Treenit surfaces are mounted now (nested ones count once each). */
+let trainingAreaDepth = 0;
+const setAreaTag = (value: string | undefined) => {
+  // Guarded like launchTiming: a Sentry build (or test double) without setTag is a no-op.
+  if (typeof Sentry.setTag === 'function') Sentry.setTag('area', value);
+};
+
+/**
+ * Tags Sentry events with `area: training` while any Treenit surface is shown
+ * (the tab's panel, a Treenit modal), so issues from the newly released
+ * planner can be filtered without stack frames (release review, monitoring).
+ * Counted, so a closing nested surface does not clear the tag under another.
+ */
+export function useTrainingSentryArea(): void {
+  useEffect(() => {
+    trainingAreaDepth += 1;
+    if (trainingAreaDepth === 1) setAreaTag('training');
+    return () => {
+      trainingAreaDepth = Math.max(0, trainingAreaDepth - 1);
+      if (trainingAreaDepth === 0) setAreaTag(undefined);
+    };
+  }, []);
+}
 
 /**
  * The Treenit full-screen surfaces in the app's own modal shell (design review
@@ -69,6 +94,7 @@ export default function TrainingModal({
   children,
 }: TrainingModalProps) {
   const titleId = useId();
+  useTrainingSentryArea();
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const modal = ref.current;

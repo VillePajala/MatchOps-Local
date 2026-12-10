@@ -446,7 +446,7 @@
       "friendlies": "Friendly matches",
       "friendliesDesc": "Track practice games and friendlies without skewing your competitive stats.",
       "dashboard": "Dashboard",
-      "dashboardDesc": "Games, Club, Competitions and Stats: swipe from tab to tab and see your season at a glance.",
+      "dashboardDesc": "Games, Training, Club, Competitions and Stats: swipe from tab to tab and see your season at a glance.",
       "tasoReport": "Match sheet",
       "tasoReportDesc": "The match data ready to copy and paste into any system: the squad with shirt numbers, goalkeeper and captain, final score, half-time score and every goal with its minute."
     },
@@ -479,7 +479,7 @@
   "privacyPolicy": {
     "title": "Privacy Policy for MatchOps",
     "version": "Policy Version: 2026-11",
-    "lastUpdated": "Last Updated: 25 November 2026",
+    "lastUpdated": "Last Updated: 9 December 2026",
     "dataController": {
       "title": "Data Controller",
       "content": "MatchOps is developed and operated by Ville Pajala, based in Finland. We are the controller of your account data (your email, settings, consent records) and of the error reports and usage statistics described below. For the personal data entered about other people (players, staff), the controller is the coach who uses the app - or the club, if the coach uses the app as part of the club's activity - and we act as processor (see Data Processing in the Terms of Service)."
@@ -497,7 +497,8 @@
         "gameRecords": "Game records and statistics",
         "settings": "Settings and preferences",
         "seasonData": "League and tournament data",
-        "personnelInfo": "Personnel information (names, roles, contact details if you choose to enter them)"
+        "personnelInfo": "Personnel information (names, roles, contact details if you choose to enter them)",
+        "training": "Practices and drills (schedule, pictures, coaching points) and, if you turn it on, practice attendance (present / absent)"
       },
       "localDataNote": "This on-device copy is protected by your device and is not directly accessible to us. The synced copy is stored in your private cloud account (see Cloud Sync below).",
       "noAccountTitle": "Accounts",
@@ -591,7 +592,7 @@
       "photonDesc": "Place search in the match venue field and the starting-point field (Settings): it receives the text you type. When a saved venue has a map pin but no address, the app also sends that pin's coordinates to Photon in the background to fill in the address. Photon never receives player data, account details or your device's location; like any web service, it sees your device's IP address (EU, Germany).",
       "photonLink": "Komoot Privacy Policy",
       "openai": "OpenAI, or the AI provider you connect",
-      "openaiDesc": "Only if you connect your own account: the voice notes and text you choose to send go to that provider under your own key. We hold no key and see no content (see Voice notes and AI).",
+      "openaiDesc": "Only if you connect your own account: the voice notes, text and drill sketches you choose to send go to that provider under your own key. We hold no key and see no content (see Voice notes and AI).",
       "openaiLink": "OpenAI Privacy Policy",
       "palloliitto": "palloliitto.fi (Football Association of Finland)",
       "palloliittoDesc": "The rulebook PDF is fetched from their site when you open a law; they see the request as they would any website visit (IP address), nothing else.",
@@ -607,7 +608,7 @@
     "yourRights": {
       "title": "Your Rights (GDPR)",
       "intro": "Under GDPR and applicable data protection laws, you have the right to:",
-      "access": "Access (Art. 15): export all your data at any time in Settings → Data → Backup & Export - your games, players, staff, settings, your account email and your consent records",
+      "access": "Access (Art. 15): export all your data at any time in Settings → Data → Backup & Export - your games, players, practices and drills, staff, settings, your account email and your consent records",
       "rectification": "Rectification (Art. 16): correct your data directly in the app",
       "erasure": "Erasure (Art. 17): delete the data on your device, your cloud data or your whole account at any time in Settings → Data",
       "portability": "Portability (Art. 20): the export is a standard JSON file you can take elsewhere",
@@ -622,7 +623,7 @@
     },
     "childrensPrivacy": {
       "title": "Children's Privacy",
-      "content": "MatchOps is a tool for adult coaches, not for children. Players do not use the app: the coach enters player names, statistics and notes. That data is stored on the coach's device and in the coach's cloud account in the EU only to provide the service, and we never send it to third parties other than our sub-processors listed above - except when the coach connects their own AI provider and chooses to send notes or recordings to it (see Voice Notes and Optional AI). Venue search text and saved venue pin coordinates can go to Photon for place search and address lookup; no player data does. The coach - or the club, if the coach uses the app as part of the club's activity - is the controller of the player data and is responsible for informing players' families; Settings → Data has a ready-made notice for that. Families can ask the coach to delete the data and can lodge a complaint with the Office of the Data Protection Ombudsman (tietosuoja.fi)."
+      "content": "MatchOps is a tool for adult coaches, not for children. Players do not use the app: the coach enters player names, statistics and notes. That data is stored on the coach's device and in the coach's cloud account in the EU only to provide the service, and we never send it to third parties other than our sub-processors listed above - except when the coach connects their own AI provider and chooses to send notes or recordings to it (see Voice Notes and Optional AI). Venue search text and saved venue pin coordinates can go to Photon for place search and address lookup; no player data does. The coach - or the club, if the coach uses the app as part of the club's activity - is the controller of the player data and is responsible for informing players' families; Settings → Data has a ready-made notice for that. Families can ask the coach to delete the data and can lodge a complaint with the Office of the Data Protection Ombudsman (tietosuoja.fi). If the coach turns on name-by-name attendance (off by default), a practice stores only present or absent for a player - no reason for an absence and no other text. Attendance is visible only to the coach and is deleted with the practice, the player or the account."
     },
     "dataSecurity": {
       "title": "Data Security",
@@ -663,12 +664,13 @@
         "neverReceived": "MatchOps never receives your recordings. Notes and report text you choose to save are game data and are handled as described above."
       },
       "aiTitle": "Optional AI provider (your own account)",
-      "aiIntro": "This is an experimental feature that is currently hidden and not in normal use; without it, nothing is transcribed or sent to any AI service. When it is turned on, you may connect your own account with an AI provider (for example OpenAI) to transcribe recordings, draft or tidy match reports, translate a report, and read back your own notes about one player as prose. If you do:",
+      "aiIntro": "This is an experimental feature that is currently hidden and not in normal use; without it, nothing is transcribed or sent to any AI service. When it is turned on, you may connect your own account with an AI provider (for example OpenAI) to transcribe recordings, draft or tidy match reports, translate a report, read back your own notes about one player as prose, and draft a drill from your own sketch and description (Training). If you do:",
       "aiItems": {
         "yourAccount": "Data is sent directly from your device to the provider you chose, under your own account and your own API key. MatchOps is not a party to that processing and has no access to it.",
-        "onlyOnAction": "Nothing is sent automatically. Data leaves your device only when you press a button that says so (Transcribe, Draft, Tidy, Translate, Group these notes), and the app tells you what it is about to send first.",
+        "onlyOnAction": "Nothing is sent automatically. Data leaves your device only when you press a button that says so (Transcribe, Draft, Tidy, Translate, Group these notes, Create drill), and the app tells you what it is about to send first. A dictation is sent when you stop it.",
         "providerTerms": "The provider processes and retains data under its own terms, which you accepted when you created the account. MatchOps has no control over that retention.",
         "pseudonymized": "Before drafting requests, player names are replaced with codes on your device (on by default). Transcription requests necessarily contain the words you spoke, and the first names of the players in that match are sent with them so the service spells them correctly.",
+        "drillSketch": "A drill sketch sends the service only your drawing as an image, the idea you typed or dictated, and the player count, length and age you chose - no player names or other team data. Dictated audio is held only in the phone's memory while it is sent: it is not stored on the device, synced or backed up. The draft the service returns is saved only after you check it and press Save drill.",
         "disconnect": "You can disconnect the provider and delete all recordings at any time from Settings. The key is stored only on your device."
       }
     },
@@ -680,7 +682,7 @@
   "termsOfService": {
     "title": "Terms of Service for MatchOps",
     "version": "Terms Version: 2026-11",
-    "lastUpdated": "Last Updated: 23 November 2026",
+    "lastUpdated": "Last Updated: 9 December 2026",
     "agreement": {
       "title": "Agreement to Terms",
       "content": "By downloading, installing, or using MatchOps (\"the app\"), you agree to these Terms of Service. If you do not agree, do not use the app."
@@ -692,7 +694,8 @@
         "trackTime": "Track game time and scores",
         "manageRosters": "Manage player rosters",
         "recordStats": "Record player statistics",
-        "organizeSeasons": "Organize leagues and tournaments"
+        "organizeSeasons": "Organize leagues and tournaments",
+        "planTraining": "Plan practices and keep a drill library"
       },
       "note": "Your data is stored in your private cloud account and cached on your device for offline use."
     },
@@ -734,7 +737,7 @@
     },
     "intellectualProperty": {
       "title": "Intellectual Property",
-      "content": "MatchOps and all related trademarks, logos, and content are the property of the developer (Ville Pajala). You do not acquire any ownership rights by using the app."
+      "content": "MatchOps and all related trademarks, logos, and content are the property of the developer (Ville Pajala). You do not acquire any ownership rights by using the app. You may use, adapt and share the MatchOps ready-made drills as part of your own coaching."
     },
     "disclaimer": {
       "title": "Disclaimer of Warranties",
@@ -775,7 +778,7 @@
       "photon": "Photon (Komoot)",
       "photonDesc": "For place search in the match venue and starting-point fields; it receives the text you type there",
       "openai": "OpenAI, or another AI provider you connect",
-      "openaiDesc": "For voice-note transcription and match report drafts, only through your own account and API key, and only if you connect one",
+      "openaiDesc": "For voice-note transcription, match report drafts and drafting drills, only through your own account and API key, and only if you connect one",
       "palloliitto": "palloliitto.fi",
       "palloliittoDesc": "The rulebook is fetched from the Football Association of Finland's own site when you open a law",
       "note": "Your use of these services is governed by their respective terms and policies.",
@@ -839,7 +842,7 @@
     },
     "aiServices": {
       "title": "Optional AI Services",
-      "content1": "This is an experimental feature that is not currently available to users. When it is turned on, MatchOps lets you connect your own account with a third-party AI provider to transcribe voice notes and draft reports. Any such use is governed by your agreement with that provider. MatchOps is not a party to it, does not receive the data, and is not responsible for the provider's processing, availability, output or fees.",
+      "content1": "This is an experimental feature that is not currently available to users. When it is turned on, MatchOps lets you connect your own account with a third-party AI provider to transcribe voice notes, draft reports and draft drills. Any such use is governed by your agreement with that provider. MatchOps is not a party to it, does not receive the data, and is not responsible for the provider's processing, availability, output or fees.",
       "content2": "You are responsible for the content you record or dictate and for having the right to process it. Do not record health information or other special categories of personal data (see Player Data: Your Responsibilities).",
       "content3": "AI output is a draft. You review and accept every item before it is saved, and you remain responsible for what you keep."
     },
@@ -848,7 +851,7 @@
       "intro": "This section is the data processing agreement between you and us under GDPR Art. 28(3). It is based on the standard contractual clauses between controllers and processors adopted by the European Commission in Implementing Decision (EU) 2021/915, and it applies whenever you enter personal data about other people (players and staff).",
       "items": {
         "roles": "Roles: you - or the club you act for - are the controller of that data. MatchOps (Ville Pajala) is your processor.",
-        "scope": "Subject, nature and duration: storing, syncing and showing the data you enter (such as names, shirt numbers, positions, match events, statistics, notes and staff contact details) about the players and staff of your teams, for as long as your account exists.",
+        "scope": "Subject, nature and duration: storing, syncing and showing the data you enter (such as names, shirt numbers, positions, match events, statistics, notes, practice attendance marks and staff contact details) about the players and staff of your teams, for as long as your account exists.",
         "instructions": "Instructions: we process the data only to provide the service, on your documented instructions - these Terms and the actions you take in the app - unless EU or Finnish law requires otherwise; in that case we tell you first, unless the law forbids it.",
         "confidentiality": "Confidentiality: everyone authorised to process the data on our behalf is bound by confidentiality. We do not look at your content except when you ask us to or the law requires it.",
         "security": "Security (Art. 32): the data is hosted in the EU (Stockholm, Sweden), encrypted in transit (HTTPS/TLS) and at rest, and separated per account by row-level security. If a personal data breach affects your data, we notify you without undue delay.",

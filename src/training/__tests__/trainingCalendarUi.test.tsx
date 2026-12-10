@@ -5,7 +5,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type { TFunction } from 'i18next';
 import { session } from '../../../tests/fixtures/training';
 import TrainingCalendar from '../TrainingCalendar';
-import TrainingHomePanel from '../TrainingHomePanel';
+import TrainingHomePanel, { STARTER_DRILL_COUNT } from '../TrainingHomePanel';
+import { STARTER_DRILL_DEFS } from '../starterDrills';
 import TrainingSettingsSheet from '../TrainingSettingsSheet';
 import SessionEditor from '../SessionEditor';
 import { TrainingWeekStrip, trainingRowState, trainingRowText } from '../TrainingThisWeek';
@@ -239,6 +240,11 @@ describe('the Treenit panel with the calendar', () => {
     expect(source).not.toMatch(/^import [^;]*from '\.\/useDrills';/m);
   });
 
+  /** The first-open card names the starter count without loading the drills: the constant must follow the list. */
+  it('STARTER_DRILL_COUNT matches the starter drill list', () => {
+    expect(STARTER_DRILL_COUNT).toBe(STARTER_DRILL_DEFS.length);
+  });
+
   it('the empty-calendar tip opens the training settings at the slots', async () => {
     render(<TrainingHomePanel t={t} locale="en" />);
     fireEvent.click(screen.getByTestId('calendar-slots-tip'));
@@ -397,6 +403,12 @@ describe('the Home reminder (#26)', () => {
       render(<TrainingWeekStrip t={t} locale="en" nextGame={null} gameOnCard />);
       const row = screen.getByTestId('week-training-row');
       expect(row).toHaveAttribute('data-state', 'reminder-tomorrow');
+      // A slot alone (no practice yet) is enough for the row (U5). The row SHOWS the short
+      // text that fits a 320 px phone; the full sentence is its accessible name (U4).
+      expect(row).toHaveTextContent('Tomorrow 17:00: plan it');
+      // On a 320 px phone only the day and time (the action from 360 px up).
+      expect(screen.getByTestId('week-reminder-action')).toHaveClass('hidden', 'min-[360px]:inline');
+      expect(row).toHaveAccessibleName(/Tomorrow .*17:00 training – not planned yet · Plan/);
       fireEvent.click(row);
       expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
       expect(screen.getByTestId('session-date')).toHaveValue('2026-12-08');

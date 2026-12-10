@@ -840,7 +840,8 @@ describe('Translation File Validation', () => {
       // Treenit LATER polish: +training.drills.focusHint, +training.share.saveSeveral;
       // -training.session.drillBlock (rows name the drill's type), -training.calendar.title
       // (one "Month · Week · List" control). Net 0: 4807.
-      expect(enKeys.length).toBe(4807);
+      // Treenit release (feature switch, Basic row, first-open card, guide, legal): 4833.
+      expect(enKeys.length).toBe(4833);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1108,7 +1109,7 @@ describe('Translation File Validation', () => {
       // Treenit #33 phases (+13, see EN above). 4753.
       // Treenit route arrows + pen (+7, see EN above). 4760.
       // Treenit #35 Luonnostele (AI) (+29, see EN above). 4789.
-      expect(fiKeys.length).toBe(4807);
+      expect(fiKeys.length).toBe(4833);
     });
   });
 });
