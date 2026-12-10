@@ -4720,15 +4720,9 @@
         "purple": "Purple"
       },
       "section": {
-        "people": "Players and coach",
-        "equipment": "Equipment",
-        "goals": "Goals and balls",
-        "zones": "Areas",
         "warmup": "Warm-up",
         "drills": "Drills",
-        "teams": "Two teams",
-        "arrows": "Arrows",
-        "draw": "Draw and write"
+        "teams": "Two teams"
       },
       "newText": "Text",
       "hintGroup": "{{n}} selected: drag one to move them all, or tap a spot.",
@@ -4750,16 +4744,11 @@
       "itemSizeMore": "Bigger",
       "itemSizeReset": "Reset",
       "itemSizeValue": "{{n}}%",
-      "recent": "Last used: {{tool}}",
-      "more": "More",
       "multi": "Select several",
-      "paletteTitle": "Add to the picture",
       "formationsTitle": "Ready-made layouts",
       "formationsHint": "The layout lands in the middle, selected: drag it into place.",
       "selectedCount": "{{n}} selected",
-      "done": "Done",
       "duplicate": "Duplicate",
-      "rotate": "Turn 90°",
       "align": "Line up",
       "alignRow": "In a row",
       "alignColumn": "In a column",
@@ -4791,12 +4780,28 @@
       "hintPen": "Draw with your finger. Pick the colour below.",
       "hintRoute": "Drag the line to add a bend point. Double-tap a point to remove it.",
       "sizeChip": "Size of marks: {{size}}",
-      "layoutChip": "Ready-made layout",
       "previewDraw": "Draw the drill picture (opens on the full screen)",
       "previewEdit": "Edit the picture on the full screen: {{summary}}",
       "previewDrawShort": "Draw the picture",
       "previewHint": "Opens on the full screen",
-      "previewEditShort": "Edit"
+      "previewEditShort": "Edit",
+      "group": {
+        "players": "Players",
+        "moves": "Movement",
+        "equipment": "Equipment",
+        "draw": "Draw"
+      },
+      "layoutShort": "Layout",
+      "templatesTitle": "Start from a ready-made layout",
+      "templatesAll": "All",
+      "trayHintArrow": "Drag from start to end",
+      "trayHintPlace": "Tap the field to add",
+      "trayMore": "More…",
+      "trayLess": "Fewer",
+      "selPlayer": "Player {{n}}",
+      "deselect": "Close the selection",
+      "itemSizeResetTo": "Size {{n}}: back to 100%",
+      "rotateShort": "Turn"
     },
     "focus": {
       "warmup": "Warm-up",
@@ -5192,7 +5197,6 @@
     },
     "phases": {
       "label": "Phases",
-      "strip": "Phase",
       "play": "Play",
       "pause": "Pause",
       "prev": "Previous phase",
@@ -5203,7 +5207,8 @@
       "remove": "Delete phase {{n}}",
       "moveEarlier": "Move phase {{n}} earlier",
       "moveLater": "Move phase {{n}} later",
-      "hintFrame": "Phase {{n}}: move the players and the ball to where they go."
+      "hintFrame": "Phase {{n}}: move the players and the ball to where they go.",
+      "playNeedsTwo": "Add a phase to play the movement"
     },
     "ai": {
       "sketch": "Sketch (AI)",
@@ -5387,10 +5392,18 @@
       "unitLabel": "Unit: {{name}}",
       "unitCount": "pcs",
       "unitPerPlayer": "/ player",
-      "fromDiagram": "From the drawing",
       "resetLabel": "Use the drawing's count: {{name}}",
       "less": "Fewer: {{name}}",
-      "more": "More: {{name}}"
+      "more": "More: {{name}}",
+      "groupsUnit": "groups",
+      "summaryLabel": "In the bag",
+      "srcDrawn": "Drawing {{n}}",
+      "srcDrawnTimes": "Drawing {{n}} × {{groups}}",
+      "srcDrawnPerPlayer": "Drawing: 1 {{unit}}",
+      "srcByHand": "By hand (drawing {{drawn}})",
+      "srcAdded": "Added",
+      "addShort": "Add",
+      "ownShort": "Own…"
     }
   },
   "clubAdmin": {

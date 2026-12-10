@@ -4720,15 +4720,9 @@
         "purple": "Violetti"
       },
       "section": {
-        "people": "Pelaajat ja valmentaja",
-        "equipment": "Välineet",
-        "goals": "Maalit ja pallot",
-        "zones": "Alueet",
         "warmup": "Lämmittely",
         "drills": "Harjoitteet",
-        "teams": "Kaksi joukkuetta",
-        "arrows": "Nuolet",
-        "draw": "Piirrä ja kirjoita"
+        "teams": "Kaksi joukkuetta"
       },
       "newText": "Teksti",
       "hintGroup": "{{n}} valittu: vedä yhtä, niin kaikki liikkuvat, tai napauta paikkaa.",
@@ -4750,16 +4744,11 @@
       "itemSizeMore": "Isommaksi",
       "itemSizeReset": "Palauta",
       "itemSizeValue": "{{n}} %",
-      "recent": "Viimeksi käytetty: {{tool}}",
-      "more": "Lisää",
       "multi": "Valitse useita",
-      "paletteTitle": "Lisää kuvaan",
       "formationsTitle": "Valmiit asettelut",
       "formationsHint": "Asettelu tulee keskelle valittuna: vedä se paikalleen.",
       "selectedCount": "{{n}} valittu",
-      "done": "Valmis",
-      "duplicate": "Monista",
-      "rotate": "Käännä 90°",
+      "duplicate": "Kopioi",
       "align": "Asettele",
       "alignRow": "Riviin",
       "alignColumn": "Jonoon",
@@ -4791,12 +4780,28 @@
       "hintPen": "Piirrä sormella. Valitse väri alta.",
       "hintRoute": "Vedä viivasta uusi taitepiste. Poista piste kaksoisnapautuksella.",
       "sizeChip": "Merkkien koko: {{size}}",
-      "layoutChip": "Valmis asettelu",
       "previewDraw": "Piirrä harjoitteen kuva (avautuu koko näytölle)",
       "previewEdit": "Muokkaa kuvaa koko näytöllä: {{summary}}",
       "previewDrawShort": "Piirrä kuva",
       "previewHint": "Avautuu koko näytölle",
-      "previewEditShort": "Muokkaa"
+      "previewEditShort": "Muokkaa",
+      "group": {
+        "players": "Pelaajat",
+        "moves": "Liike",
+        "equipment": "Välineet",
+        "draw": "Piirto"
+      },
+      "layoutShort": "Asettelu",
+      "templatesTitle": "Aloita valmiista asettelusta",
+      "templatesAll": "Kaikki",
+      "trayHintArrow": "Vedä alusta loppuun",
+      "trayHintPlace": "Napauta kenttää lisätäksesi",
+      "trayMore": "Lisää…",
+      "trayLess": "Vähemmän",
+      "selPlayer": "Pelaaja {{n}}",
+      "deselect": "Sulje valinta",
+      "itemSizeResetTo": "Koko {{n}}: takaisin 100 %:iin",
+      "rotateShort": "Käännä"
     },
     "focus": {
       "warmup": "Lämmittely",
@@ -5192,7 +5197,6 @@
     },
     "phases": {
       "label": "Vaiheet",
-      "strip": "Vaihe",
       "play": "Toista",
       "pause": "Tauko",
       "prev": "Edellinen vaihe",
@@ -5203,7 +5207,8 @@
       "remove": "Poista vaihe {{n}}",
       "moveEarlier": "Siirrä vaihe {{n}} aiemmaksi",
       "moveLater": "Siirrä vaihe {{n}} myöhemmäksi",
-      "hintFrame": "Vaihe {{n}}: siirrä pelaajat ja pallo sinne, minne ne liikkuvat."
+      "hintFrame": "Vaihe {{n}}: siirrä pelaajat ja pallo sinne, minne ne liikkuvat.",
+      "playNeedsTwo": "Lisää vaihe, niin liikkeen voi toistaa"
     },
     "ai": {
       "sketch": "Luonnostele (AI)",
@@ -5387,10 +5392,18 @@
       "unitLabel": "Yksikkö: {{name}}",
       "unitCount": "kpl",
       "unitPerPlayer": "/ pelaaja",
-      "fromDiagram": "Piirroksesta",
       "resetLabel": "Käytä piirroksen määrää: {{name}}",
       "less": "Vähemmän: {{name}}",
-      "more": "Enemmän: {{name}}"
+      "more": "Enemmän: {{name}}",
+      "groupsUnit": "ryhmää",
+      "summaryLabel": "Välineet kassiin",
+      "srcDrawn": "Piirros {{n}}",
+      "srcDrawnTimes": "Piirros {{n}} × {{groups}}",
+      "srcDrawnPerPlayer": "Piirros: 1 {{unit}}",
+      "srcByHand": "Käsin (piirros {{drawn}})",
+      "srcAdded": "Lisätty",
+      "addShort": "Lisää",
+      "ownShort": "Oma…"
     }
   },
   "clubAdmin": {
