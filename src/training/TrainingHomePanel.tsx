@@ -528,7 +528,7 @@ export default function TrainingHomePanel({
                       id: 'training-new-from-photo',
                       icon: HiOutlineCamera,
                       label: t('training.newSession.photo', 'From a photo (AI)'),
-                      hint: t('training.newSession.photoHint', 'A photo of your paper plan becomes a practice session'),
+                      hint: t('training.newSession.photoHint', 'Take a photo of your plan and the AI makes a practice session'),
                       onSelect: () => {
                         setChoosingNew(false);
                         setFromPhoto(true);

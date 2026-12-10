@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import PracticeCard from '../PracticeCard';
 import type { DrillDiagram, GroupsBlock, TrainingSession } from '../types';
+import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 
 /** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
 const mockGroups = { on: true };
@@ -693,24 +694,26 @@ describe('PracticeCard: the picture on the full screen', () => {
     delete (window as unknown as { matchMedia?: unknown }).matchMedia;
   });
 
-  it('opens from the drill view, follows the orientation and closes back to the drill view', () => {
+  it('opens from the drill view, keeps its one orientation and closes back to the drill view', () => {
     setOrientation(false);
     renderCard(cardSession());
     fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
     fireEvent.click(screen.getByTestId('card-drill-diagram'));
     const big = screen.getByTestId('diagram-fullscreen-view');
-    expect(big).toHaveAttribute('data-orientation', 'portrait');
+    expect(big).not.toHaveAttribute('data-orientation');
+    const turned = within(big).getByTestId('diagram-fullscreen-box').getAttribute('data-turned');
     expect(big.querySelector('svg')).not.toBeNull();
     // Read-only: no editing tools.
     expect(within(big).queryByTestId('drill-diagram-surface')).not.toBeInTheDocument();
     expect(within(big).getByTestId('diagram-fullscreen-title')).toHaveTextContent('Rondo 4v1');
 
-    // Turning the phone changes only the layout.
+    // Round 2: portrait only - turning the phone changes nothing.
     setOrientation(true);
     act(() => {
       window.dispatchEvent(new Event('resize'));
     });
-    expect(screen.getByTestId('diagram-fullscreen-view')).toHaveAttribute('data-orientation', 'landscape');
+    expect(screen.getByTestId('diagram-fullscreen-view')).not.toHaveAttribute('data-orientation');
+    expect(screen.getByTestId('diagram-fullscreen-box').getAttribute('data-turned')).toBe(turned);
 
     // Escape closes the full screen only; the drill view stays.
     act(() => {
@@ -722,6 +725,45 @@ describe('PracticeCard: the picture on the full screen', () => {
     fireEvent.click(screen.getByTestId('diagram-fullscreen-close'));
     expect(screen.queryByTestId('diagram-fullscreen-view')).not.toBeInTheDocument();
     expect(screen.getByTestId('card-drill-view')).toBeInTheDocument();
+  });
+
+  /**
+   * Owner round 2: the lightbox has a clear X top right, and back and a tap on the empty
+   * space close it too; the expand mark is bottom right, never where the X is looked for.
+   * @critical
+   */
+  it('the drill view closes by its X, the phone back and a tap on the empty space; ⤢ sits bottom right', async () => {
+    setOrientation(false);
+    renderCard(cardSession());
+    expect(screen.getAllByTestId('card-drill-thumb-expand')[0].className).toMatch(/\bbottom-1\b.*\bright-1\b/);
+    const open = () => fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
+    open();
+    const view = screen.getByTestId('card-drill-view');
+    expect(within(view).getByTestId('card-drill-x')).toHaveAccessibleName('Close');
+    // One X only: the header's own (left) one gives way.
+    expect(within(view).getByTestId('card-drill-close')).toHaveClass('hidden');
+    expect(within(view).getByTestId('card-drill-diagram-expand').className).toMatch(/\bbottom-2\b.*\bright-2\b/);
+    fireEvent.click(within(view).getByTestId('card-drill-x'));
+    expect(screen.queryByTestId('card-drill-view')).not.toBeInTheDocument();
+    expect(screen.getByTestId('practice-card')).toBeInTheDocument();
+
+    open();
+    fireEvent.click(screen.getByTestId('card-drill-view-backdrop'));
+    expect(screen.queryByTestId('card-drill-view')).not.toBeInTheDocument();
+    // A tap on the content does not close it.
+    open();
+    fireEvent.click(within(screen.getByTestId('card-drill-view')).getAllByRole('heading')[0]);
+    expect(screen.getByTestId('card-drill-view')).toBeInTheDocument();
+
+    // The phone's back (the card's handler, the newest registered): the drill view goes, the card stays.
+    const calls = (useModalHardwareBack as jest.Mock).mock.calls;
+    let kept = false;
+    await act(async () => {
+      kept = calls[calls.length - 1][1]();
+    });
+    expect(kept).toBe(true);
+    expect(screen.queryByTestId('card-drill-view')).not.toBeInTheDocument();
+    expect(screen.getByTestId('practice-card')).toBeInTheDocument();
   });
 
   /** The viewer never asks for the browser's full screen (Android shows a toast over it). */

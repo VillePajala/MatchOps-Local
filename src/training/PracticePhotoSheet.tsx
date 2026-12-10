@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiOutlineSparkles } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { ModalStickyPrimary, Z_LAYER, cardStyle, labelStyle, secondaryButtonStyle, subtextStyle, textareaStyle } from '@/styles/modalStyles';
@@ -12,6 +11,7 @@ import { useAiProviderState } from '@/utils/aiProvider';
 import { recordAiUsage } from '@/utils/aiUsage';
 import logger from '@/utils/logger';
 import { IdeaDictation } from './DrillSketchSheet';
+import AiProgressOverlay from './AiProgressOverlay';
 import PhotoCropPicker, { type PhotoValue } from './PhotoCropPicker';
 import TrainingModal from './TrainingModal';
 import { SKETCH_CUT_OFF, SKETCH_IDEA_MAX, appendDictatedIdea } from './aiSketch';
@@ -224,19 +224,17 @@ export default function PracticePhotoSheet({ drills, starterDrills, gameType = '
         </p>
       </div>
 
+      {/* Owner round 2: the progress is a centred card over the screen, never below the fold. */}
       {phase.kind === 'sending' && (
-        <div className={`${cardStyle} flex items-center gap-3`} role="status" data-testid="practice-photo-sending">
-          <HiOutlineSparkles className="h-6 w-6 flex-none animate-pulse text-action" aria-hidden="true" />
-          <p className="flex-1 text-[15px] text-ink" data-testid="practice-photo-elapsed">
-            {t('training.aiPlan.sending', 'AI is reading the plan... {{seconds}} s (can take up to {{max}} s)', {
-              seconds: elapsed,
-              max: PLAN_TIMEOUT_MS / 1000,
-            })}
-          </p>
-          <button type="button" onClick={cancel} className={`${secondaryButtonStyle} min-h-11! px-4! text-sm!`} data-testid="practice-photo-cancel">
-            {t('common.cancel', 'Cancel')}
-          </button>
-        </div>
+        <AiProgressOverlay
+          title={t('training.aiPlan.sendingTitle', 'AI is reading the plan')}
+          detail={t('training.ai.elapsed', '{{seconds}} s (can take up to {{max}} s)', { seconds: elapsed, max: PLAN_TIMEOUT_MS / 1000 })}
+          cancelLabel={t('common.cancel', 'Cancel')}
+          onCancel={cancel}
+          testId="practice-photo-sending"
+          textTestId="practice-photo-elapsed"
+          cancelTestId="practice-photo-cancel"
+        />
       )}
 
       {phase.kind === 'error' && (

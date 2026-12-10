@@ -27,6 +27,7 @@ import { A4_PORTRAIT, buildPdf, type PdfPage } from './sharePdf';
 import { loadShareFonts } from './shareFonts';
 import { phoneImageCanvases, sharePageCanvases, type DiagramImage, type RenderOptions } from './shareRender';
 import { paintSvg } from './shareSvgPaint';
+import { displayTurn } from './diagram';
 import type { ShareModel } from './shareModel';
 import type { DrillDiagram } from './types';
 
@@ -43,18 +44,32 @@ export interface ShareFiles {
 /** The board is drawn at this CSS width (the Practice Card's full view) and scaled up, so it looks as in the app. */
 const BOARD_CSS_WIDTH = 400;
 
-/** A diagram as a canvas at `pixelWidth`: the grass, then the board's SVG painted on top. */
-function drawDiagram(diagram: DrillDiagram, gameType: GameType, pixelWidth: number): DiagramImage | null {
+/**
+ * A diagram as a canvas `pixelWidth` wide on the page: the grass, then the
+ * board's SVG painted on top - shown the one way every surface shows it
+ * (displayTurn, owner round 2: a half pitch turned 90 degrees, goal on the
+ * right, what is read upright). The returned aspect is the picture's as shown.
+ */
+export function drawDiagram(diagram: DrillDiagram, gameType: GameType, pixelWidth: number): DiagramImage | null {
+  const turn = displayTurn(diagram.area);
   const W = BOARD_CSS_WIDTH;
   const H = boardHeight(diagram, W);
   if (H <= 0) return null;
-  const scale = pixelWidth / W;
+  // The board's CSS box as shown: turned, its height runs across the picture.
+  const boxW = turn ? H : W;
+  const boxH = turn ? W : H;
+  const scale = pixelWidth / boxW;
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(W * scale);
-  canvas.height = Math.round(H * scale);
+  canvas.width = Math.round(boxW * scale);
+  canvas.height = Math.round(boxH * scale);
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   ctx.scale(scale, scale);
+  if (turn) {
+    // Board (x, y) -> box (H - y, x): the same clockwise turn as the screen (turnedBoardStyle).
+    ctx.translate(H, 0);
+    ctx.rotate(Math.PI / 2);
+  }
   const config = getFieldConfig(gameType);
   const markings = diagram.area === 'full' || diagram.area === 'half';
   const paintH = diagram.area === 'half' ? H * 2 : H;
@@ -71,13 +86,13 @@ function drawDiagram(diagram: DrillDiagram, gameType: GameType, pixelWidth: numb
   const host = document.createElement('div');
   const root = createRoot(host);
   try {
-    flushSync(() => root.render(React.createElement(DrillDiagramBoard, { diagram, width: W, gameType, still: true, grass: false })));
+    flushSync(() => root.render(React.createElement(DrillDiagramBoard, { diagram, width: W, gameType, still: true, grass: false, turn })));
     const svg = host.querySelector('svg');
     if (svg) paintSvg(ctx, svg);
   } finally {
     root.unmount();
   }
-  return { image: canvas, aspect: W / H };
+  return { image: canvas, aspect: boxW / boxH };
 }
 
 const toBlob = (canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> =>

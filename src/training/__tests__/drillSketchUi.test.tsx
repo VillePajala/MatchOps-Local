@@ -461,17 +461,24 @@ describe('Luonnostele (AI): the sketch screen', () => {
     expect(screen.getByTestId('sketch-model')).toHaveTextContent(/≈ \$\d+\.\d\d on your account \(no list price/);
   });
 
-  it('counts the seconds while the AI draws, with Cancel next to them', async () => {
+  /** Round 2: the progress is a centred card over the whole screen; Escape and the phone's back cancel it. */
+  it('counts the seconds while the AI draws, in a card over the screen with Cancel', async () => {
     jest.useFakeTimers();
     try {
       connect();
       fetchMock.mockImplementation(() => new Promise(() => {}));
       openSketch();
       fireEvent.change(screen.getByTestId('sketch-idea'), { target: { value: 'rondo' } });
+      // Round 2: "Luo tekoälyllä" with the sparkle.
+      expect(screen.getByTestId('drill-sketch-send')).toHaveTextContent('Create with AI');
+      expect(screen.getByTestId('drill-sketch-send').querySelector('svg')).not.toBeNull();
       await act(async () => {
         fireEvent.click(screen.getByTestId('drill-sketch-send'));
       });
       expect(screen.getByTestId('sketch-elapsed')).toHaveTextContent('0 s (can take up to 180 s)');
+      expect(screen.getByRole('alertdialog', { name: 'AI is drawing the drill' })).toContainElement(screen.getByTestId('sketch-elapsed'));
+      expect(screen.getByTestId('sketch-sending-overlay').parentElement).toBe(document.body);
+      expect(screen.getByTestId('sketch-cancel')).toHaveFocus();
       await act(async () => {
         jest.advanceTimersByTime(7000);
       });
@@ -656,7 +663,7 @@ describe('Luonnostele (AI): dictating the idea', () => {
       release(transcribed('  hyökkääjät pelaavat seinäsyötöllä pikkumaaleihin  '));
     });
     await waitFor(() => expect(screen.getByTestId('sketch-idea')).toHaveValue('4v2 ruudussa\nhyökkääjät pelaavat seinäsyötöllä pikkumaaleihin'));
-    expect(screen.getByTestId('sketch-dictate-done')).toHaveTextContent('Check the text and press Create drill.');
+    expect(screen.getByTestId('sketch-dictate-done')).toHaveTextContent('Check the text and press Create with AI.');
     expect(screen.getByTestId('drill-sketch-send')).toBeEnabled();
     // Only the transcription went out; the drill is not asked for.
     expect(fetchMock).toHaveBeenCalledTimes(1);

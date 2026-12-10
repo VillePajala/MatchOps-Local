@@ -1465,7 +1465,7 @@ has no free drawing (the match view's tactics board has).
 - **Selection popover.** Selecting opens a small popover over the full screen, on the side away from the selection
   (portrait: top / bottom; landscape: left / right): own size −/+, duplicate, turn, delete, done, then what the item
   needs (team, goalkeeper, number, colour, coach's name tag, text, arrow type and order, shading, alignment).
-- **Orientation.** The display follows the phone (`(orientation)` media query, `screen.orientation` change events):
+- **Orientation** (superseded by 13.16: portrait only, one transform). The display follows the phone (`(orientation)` media query, `screen.orientation` change events):
   the board turns 90° where the pitch's long side then lies along the screen's. The stored drawing keeps ONE orientation
   (PDF, images, thumbnails and playback unchanged). What is read stays upright on the screen: player numbers, order
   badges, the coach and other things the coach cannot turn (cones, poles, balls...) and free texts (a text's turn is
@@ -1475,3 +1475,34 @@ has no free drawing (the match view's tactics board has).
 - **Phases: up to six** (`DIAGRAM_FRAMES_MAX` 6, was 4). Normalisation drops frames past the sixth from the end; older
   drills read unchanged. Share images lay five and six frames out in rows of three.
 - "Piirrä | Kuva" uses the app's segmented control. i18n: +13 / −4 keys (4897).
+
+### 13.16 Phase 1 round 2: one orientation, AI progress, closing, sharing, Välineet (owner 2026-12-10, branch `feat/treenit-round2`, no migration)
+
+- **One orientation, portrait only** (replaces the "follows the phone" rule of 13.15). Every surface shows a drawing
+  through ONE display transform (`diagram.ts` `displayTurn`): a half pitch is always turned 90° with its goal on the
+  RIGHT; the full pitch, the quarter and the grid stay upright. The same in the form preview, the full-screen editor
+  and viewer, after leaving the full screen, the sketch, the cards and picker thumbnails (`DisplayBoard`), the share
+  images and the PDF (`sharePractice.drawDiagram`). Turning the phone changes nothing. The stored drawing keeps its one
+  orientation; what is read stays upright (unchanged from 13.15). Tests: every surface agrees with `displayTurn`, and
+  a point maps board → screen → board exactly.
+- **The field stays free.** The empty board's area (Puolikas / Koko kenttä) and "Valmis asettelu" chips sit in a row
+  under the top bar, not on the pitch; they still go with the first item (the area and layouts stay under "...").
+  "Koko" shows its value with a small size picture (the word "Koko" cut the value on a 360 px phone).
+- **AI progress over the screen** (`AiProgressOverlay`): the sketch, the photo of a plan and the funnel's "Luo kaikki"
+  show a centred card above everything (sparkle, what is happening, seconds or "Harjoite 2 / 3" with a bar, Cancel).
+  Cancel, Escape and the phone's back cancel the request; the backdrop does not.
+- **Harjoitekortti lightbox:** an X top right (the header's left X gives way), the phone's back and a tap on the empty
+  space close it; the ⤢ mark moved to the picture's bottom-right corner (card thumbnails and the drill view).
+- **Share as images:** the first image is the PDF's page 1 at the phone width (band, running-order strip, every
+  harjoite's picture in the grid, "Mukaan kentälle"); with more harjoitteet than page 1 holds it grows taller with all
+  of them. Then one image per harjoite (unchanged).
+- **Words:** "Ota kuva suunnitelmastasi ja tekoäly luo harjoitustapahtuman"; "Piirrä ja/tai sanele, niin tekoäly tekee
+  harjoitteen"; the sketch's button "Luo tekoälyllä" with the sparkle.
+- **Välineet designed:** each row has its type's diagram picture (a vest for bibs, a tag for an own item), a −/+
+  count stepper (the number can still be typed), the unit, and "Piirroksesta" when it follows the drawing. No "käsin"
+  label: a row of a drawn type that differs from the drawing shows only a small reset button. "× ryhmää" is one
+  clear stepper block; "+ Lisää väline" is a dashed add row; the types to add show their pictures. Data unchanged.
+- **Drag handle:** a 48 px raised grip with the ⋮⋮ texture; "Raahaa tästä järjestystä" shows once (this device) by
+  the first row's handle and goes for good after the first drag or a tap (`matchops.training.dragHintSeen`).
+- Editor: the tool row is the portrait one everywhere (select, A, B, pass, last used, More); a selected tool has an
+  amber ring. i18n +7 / −5 keys (4981).

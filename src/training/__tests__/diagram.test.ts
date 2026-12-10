@@ -1,4 +1,4 @@
-import { boardToBox, boxToBoard, fitBoard, shouldTurnBoard, turnedNudge } from '../DiagramFullscreen';
+import { boardToBox, boxToBoard, fitBoard, turnedNudge } from '../DiagramFullscreen';
 import {
   DIAGRAM_UNDO_MAX,
   FORMATIONS,
@@ -753,21 +753,20 @@ describe('the palette and the "last used" slot', () => {
 });
 
 /**
- * #23 (owner 2026-12-06): the full screen board takes the largest size between
- * the bar and the tools; its display turns 90 degrees where the area's long side
- * then lies along the screen's. The stored drawing never changes.
+ * #23 (owner 2026-12-06) and round 2 (owner 2026-12-10): the full screen board
+ * takes the largest size between the bar and the tools. Portrait only: a half
+ * pitch is always shown turned 90 degrees (goal on the right), whatever the
+ * phone does; a full pitch and the squares stay upright. The stored drawing
+ * never changes.
  */
 describe('full screen board sizing (fitBoard)', () => {
-  const HALF = diagramAspect('half'); // 1.36: wider than long
-  const FULL = diagramAspect('full'); // 0.68: longer than wide
-  const GRID = diagramAspect('grid'); // 1
   // 360 x 740 portrait: 348 across, 610 between the bar and the tool row.
   const portrait = { w: 348, h: 610 };
-  // 740 x 360 landscape: 524 beside the tool column, 298 under the bar.
-  const landscape = { w: 524, h: 298 };
+  // The same phone held sideways: nothing turns differently.
+  const sideways = { w: 524, h: 298 };
 
-  it('portrait, half pitch: turned, using the height (upright it was 348 x 256, about a third of the screen)', () => {
-    const fit = fitBoard(portrait, HALF, 300, { landscape: false });
+  it('half pitch: turned, using the height (upright it was 348 x 256, about a third of the screen)', () => {
+    const fit = fitBoard(portrait, 'half', 300);
     expect(fit.turned).toBe(true);
     expect(fit.width).toBe(473); // the board's own width runs down the screen
     expect(fit.height).toBe(348);
@@ -777,32 +776,26 @@ describe('full screen board sizing (fitBoard)', () => {
     expect(fit.boxW * fit.boxH).toBeGreaterThan(348 * 256 * 1.8);
   });
 
-  it('portrait, full pitch: upright, filling the width', () => {
-    const fit = fitBoard(portrait, FULL, 300, { landscape: false });
+  it('full pitch: upright, filling the width', () => {
+    const fit = fitBoard(portrait, 'full', 300);
     expect(fit).toMatchObject({ turned: false, width: 348, boxW: 348 });
     expect(fit.boxH).toBeLessThanOrEqual(portrait.h);
   });
 
-  it('landscape, full pitch: turned, filling the height', () => {
-    const fit = fitBoard(landscape, FULL, 300, { landscape: true });
-    expect(fit.turned).toBe(true);
-    expect(fit.width).toBe(298);
-    expect(fit.boxH).toBe(298);
-    expect(fit.boxW).toBe(438);
-    expect(fit.boxW).toBeLessThanOrEqual(landscape.w);
+  it('a phone held sideways changes the size only, never the orientation', () => {
+    expect(fitBoard(sideways, 'half', 300).turned).toBe(true);
+    expect(fitBoard(sideways, 'full', 300).turned).toBe(false);
+    const half = fitBoard(sideways, 'half', 300);
+    expect(half.boxH).toBeLessThanOrEqual(sideways.h);
+    expect(half.boxW).toBeLessThanOrEqual(sideways.w);
   });
 
-  it('landscape, half pitch: upright, filling the height', () => {
-    const fit = fitBoard(landscape, HALF, 300, { landscape: true });
-    expect(fit).toMatchObject({ turned: false, width: Math.floor(298 * HALF), boxH: 298 });
-  });
-
-  it('a square board never turns; no turning without the option or a measured slot', () => {
-    expect(fitBoard(portrait, GRID, 300, { landscape: false })).toMatchObject({ turned: false, width: 348, height: 348 });
-    expect(fitBoard(landscape, GRID, 300, { landscape: true })).toMatchObject({ turned: false, width: 298, height: 298 });
-    expect(fitBoard(portrait, HALF, 300).turned).toBe(false);
-    expect(fitBoard({ w: 0, h: 0 }, HALF, 300, { landscape: false })).toMatchObject({ turned: false, width: 300 });
-    expect(shouldTurnBoard(1.02, false)).toBe(false);
+  it('a square board never turns; an unmeasured slot uses the fallback width across the screen', () => {
+    expect(fitBoard(portrait, 'grid', 300)).toMatchObject({ turned: false, width: 348, height: 348 });
+    expect(fitBoard(portrait, 'quarter', 300).turned).toBe(false);
+    expect(fitBoard({ w: 0, h: 0 }, 'full', 300)).toMatchObject({ turned: false, width: 300 });
+    // Turned, the fallback is the box's width (the board's height).
+    expect(fitBoard({ w: 0, h: 0 }, 'half', 300)).toMatchObject({ turned: true, boxW: 300 });
   });
 
   it('maps a point on the turned box back onto the board (and the inverse holds)', () => {

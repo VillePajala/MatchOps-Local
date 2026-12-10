@@ -865,7 +865,10 @@ describe('Translation File Validation', () => {
       // unitPerPlayer, fromDiagram, manual, reset, resetLabel), +5 drills.focusShowAll, picker.preview,
       // card.tapToEnlarge, session.dragHandle, session.dragHint.
       // preview/treenit-all with P: 4979.
-      expect(enKeys.length).toBe(4979);
+      // Round 2 (owner 2026-12-10): +7 ai.sendingTitle, ai.elapsed, aiPlan.sendingTitle, aiFunnel.progressTitle,
+      // equipment.less, equipment.more, session.dragHintOnce; -5 ai.sending, aiPlan.sending, equipment.manual,
+      // equipment.reset, diagram.sizeShort. 4981.
+      expect(enKeys.length).toBe(4981);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1145,7 +1148,10 @@ describe('Translation File Validation', () => {
       // + full-screen editor (E, +13 -4). 4935.
       // Planning + sharing (+44, see EN above).
       // preview/treenit-all with P: 4979.
-      expect(fiKeys.length).toBe(4979);
+      // Round 2 (owner 2026-12-10): +7 ai.sendingTitle, ai.elapsed, aiPlan.sendingTitle, aiFunnel.progressTitle,
+      // equipment.less, equipment.more, session.dragHintOnce; -5 ai.sending, aiPlan.sending, equipment.manual,
+      // equipment.reset, diagram.sizeShort. 4981.
+      expect(fiKeys.length).toBe(4981);
     });
   });
 });

@@ -72,6 +72,10 @@ export interface TrainingModalProps {
   onScroll?: React.UIEventHandler<HTMLDivElement>;
   /** The body column's width (default 640 px). */
   maxWidthClass?: string;
+  /** The surface puts its own X in `actions` (a lightbox: top right); no X on the left. */
+  hideClose?: boolean;
+  /** A tap on the body's empty space (beside or under the content) - a lightbox closes on it. */
+  onBackdropClick?: () => void;
   children: React.ReactNode;
 }
 
@@ -91,6 +95,8 @@ export default function TrainingModal({
   bodyTestId,
   onScroll,
   maxWidthClass = 'max-w-[640px]',
+  onBackdropClick,
+  hideClose,
   children,
 }: TrainingModalProps) {
   const titleId = useId();
@@ -124,6 +130,7 @@ export default function TrainingModal({
           closeTestId={closeTestId}
           actions={actions}
           collapse={collapse}
+          hideClose={hideClose}
         >
           {header}
         </CollapsibleModalHeader>
@@ -135,8 +142,15 @@ export default function TrainingModal({
             collapse?.onScroll(e);
             onScroll?.(e);
           }}
+          onClick={onBackdropClick ? (e) => e.target === e.currentTarget && onBackdropClick() : undefined}
         >
-          <div className={`mx-auto flex w-full ${maxWidthClass} flex-col gap-4 px-4 pt-3 pb-6`}>{children}</div>
+          <div
+            className={`mx-auto flex w-full ${maxWidthClass} flex-col gap-4 px-4 pt-3 pb-6 ${onBackdropClick ? 'min-h-full' : ''}`}
+            onClick={onBackdropClick ? (e) => e.target === e.currentTarget && onBackdropClick() : undefined}
+            data-testid={onBackdropClick && testId ? `${testId}-backdrop` : undefined}
+          >
+            {children}
+          </div>
         </div>
         {footer && <div className={`mx-auto w-full ${maxWidthClass}`}>{footer}</div>}
       </div>

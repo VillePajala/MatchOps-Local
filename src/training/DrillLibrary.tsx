@@ -493,7 +493,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
               id: 'drill-new-sketch',
               icon: HiOutlineSparkles,
               label: t('training.newDrill.sketch', 'From a sketch (AI)'),
-              hint: t('training.newDrill.sketchHint', 'Sketch or dictate it, and the AI drafts the drill'),
+              hint: t('training.newDrill.sketchHint', 'Draw and/or dictate, and the AI makes the drill'),
               onSelect: () => {
                 setChoosingNew(false);
                 startSketch('draw');

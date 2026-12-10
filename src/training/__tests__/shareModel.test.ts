@@ -18,6 +18,7 @@ import {
   paginateBlocks,
   phoneImageCanvases,
   renderSharePages,
+  sharePageCanvases,
   stepsLayout,
   wrapText,
 } from '../shareRender';
@@ -740,6 +741,30 @@ describe('the phone images (owner 2026-12-10: one image per harjoite)', () => {
     for (const [i, id] of ['a', 'b', 'c'].entries()) {
       expect(new Set(texts.filter((x) => x.text === `About ${id}.`).map((x) => x.page))).toEqual(new Set([i + 1]));
     }
+  });
+
+  /**
+   * Owner round 2 (2026-12-10): the first image is the whole practice the way the PDF's
+   * page 1 shows it (the band, the running order strip, every picture in the grid, the kit).
+   * @critical
+   */
+  it('the overview image is the PDF page 1 at the phone width; with more harjoitteet than page 1 holds it grows, all on it', () => {
+    const small = session({ blocks: [drillBlock('a'), drillBlock('b'), drillBlock('c')] });
+    const { texts, canvases } = images(small);
+    const pdf = withTexts(() => [...sharePageCanvases(buildShareModel(input(small)), renderOpts())]);
+    // The same words in the same order as the PDF page 1 (its footer's page number aside), scaled to the phone width.
+    const words = (list: { text: string; page: number }[]) => list.filter((x) => x.page === 0).map((x) => x.text);
+    const pdfPage1 = words(pdf.texts).filter((w) => w !== '1/1');
+    expect(words(texts).slice(0, pdfPage1.length - 1)).toEqual(pdfPage1.slice(0, -1));
+    expect(canvases[0].width).toBe(SHARE_PAGE.w);
+    expect(canvases[0].height).toBe(Math.round(PDF_PAGE.h * (SHARE_PAGE.w / PDF_PAGE.w)));
+
+    // Eleven harjoitteet do not fit page 1: the image is taller and every one of them is on it.
+    const ids = 'abcdefghijk'.split('');
+    const many = images(session({ blocks: ids.map((id) => drillBlock(id)) }));
+    expect(many.canvases[0].height).toBeGreaterThan(canvases[0].height);
+    for (const id of ids) expect(many.texts.some((x) => x.page === 0 && x.text.includes(`Drill ${id}`))).toBe(true);
+    expect(many.labels).toHaveLength(12);
   });
 
   it('as tall as the content; a very long harjoite is drawn smaller and cut with "…", never split', () => {

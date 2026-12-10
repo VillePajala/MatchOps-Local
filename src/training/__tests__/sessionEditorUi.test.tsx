@@ -260,6 +260,32 @@ describe('SessionEditor: the harjoitteet', () => {
       expect((onSave.mock.calls[0][0] as TrainingSession).blocks.map((b) => b.id)).toEqual(['b', 'c', 'a']);
     });
 
+    /** Owner round 2: a clear grip and "Raahaa tästä järjestystä" once, by the first row's handle. */
+    it('the one-time drag hint: by the first handle; the first drag puts it away for good, a tap on it too', () => {
+      window.localStorage.removeItem('matchops.training.dragHintSeen');
+      renderEditor(three());
+      expect(screen.getAllByTestId('block-drag-hint')).toHaveLength(1);
+      expect(within(screen.getAllByTestId('session-block')[0]).getByTestId('block-drag-hint')).toHaveTextContent('Drag from here to reorder');
+      // The grip: a 48 px pad, not a faint 44 px icon.
+      expect(handle(0).className).toMatch(/\bh-12\b.*\bw-12\b/);
+      layRows();
+      fireEvent.pointerDown(handle(1), { button: 0, pointerId: 9, clientY: 150 });
+      fireEvent.pointerUp(handle(1), { pointerId: 9, clientY: 150 });
+      expect(screen.queryByTestId('block-drag-hint')).not.toBeInTheDocument();
+      expect(window.localStorage.getItem('matchops.training.dragHintSeen')).toBe('1');
+      cleanup();
+      renderEditor(three());
+      expect(screen.queryByTestId('block-drag-hint')).not.toBeInTheDocument();
+
+      // A tap on the hint puts it away too.
+      cleanup();
+      window.localStorage.removeItem('matchops.training.dragHintSeen');
+      renderEditor(three());
+      fireEvent.click(screen.getByTestId('block-drag-hint'));
+      expect(screen.queryByTestId('block-drag-hint')).not.toBeInTheDocument();
+      expect(window.localStorage.getItem('matchops.training.dragHintSeen')).toBe('1');
+    });
+
     it('a cancelled drag, a lost capture or Escape puts the row back (the editor stays open)', () => {
       const { onClose } = renderEditor(three());
       layRows();
@@ -1630,6 +1656,27 @@ describe('Harjoitus kuvasta (AI): a practice from a photo of a written plan', ()
     render(<TrainingHomePanel t={t} />);
     fireEvent.click(screen.getByTestId('training-new-session'));
     expect(screen.getByTestId('training-new-from-photo')).toHaveTextContent('From a photo (AI)');
+    // Round 2 wording.
+    expect(screen.getByTestId('training-new-from-photo')).toHaveTextContent('Take a photo of your plan and the AI makes a practice session');
+  });
+
+  /** Round 2: while the AI reads the plan, a centred card over the screen with Cancel (never below the fold). */
+  it('reading the plan shows a card over the screen; Cancel takes it away and keeps the sheet', async () => {
+    connect();
+    fetchMock.mockImplementation(() => new Promise(() => {}));
+    await openSheet();
+    await pickPhoto();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('practice-photo-send'));
+    });
+    expect(screen.getByRole('alertdialog', { name: 'AI is reading the plan' })).toContainElement(screen.getByTestId('practice-photo-elapsed'));
+    expect(screen.getByTestId('practice-photo-elapsed')).toHaveTextContent(/^0 s \(can take up to \d+ s\)$/);
+    expect(screen.getByTestId('practice-photo-sending-overlay').parentElement).toBe(document.body);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('practice-photo-cancel'));
+    });
+    expect(screen.queryByTestId('practice-photo-sending')).not.toBeInTheDocument();
+    expect(screen.getByTestId('practice-photo')).toBeInTheDocument();
   });
 
   /** @critical the practice opens in the session editor prefilled and UNSAVED: matches as references, new drills practice-only. */

@@ -14,6 +14,7 @@ import {
   HiOutlineUserGroup,
   HiPlay,
   HiStop,
+  HiXMark,
 } from 'react-icons/hi2';
 import {
   ModalStickyPrimary,
@@ -29,6 +30,7 @@ import {
   sectionLabelStyle,
   subtextStyle,
   useCollapsingHeader,
+  wizardCloseButtonStyle,
 } from '@/styles/modalStyles';
 import TrainingModal from './TrainingModal';
 import ConfirmationModal from '@/components/ConfirmationModal';
@@ -38,8 +40,8 @@ import { useWakeLock } from '@/hooks/useWakeLock';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import type { GameType } from '@/types/game';
-import DrillDiagramBoard, { DrillDiagramThumb, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
-import { DiagramFullscreenViewer, useLandscape } from './DiagramFullscreen';
+import { DisplayBoard, DrillDiagramThumb, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
+import { DiagramFullscreenViewer, fitBoard, useLandscape } from './DiagramFullscreen';
 import { DrillAdaptations, TextParagraphs, pointsHeadingLabel } from './DrillEditor';
 import { practiceAgeGroup, practiceGroupLabel, practiceTeamName } from './drillLibrary';
 import { blockName, groupLabel, modelName, partDrillName } from './SessionBlocks';
@@ -674,7 +676,7 @@ function Thumb({
       {/* P: the picture opens big (⤢ in its corner). */}
       <span
         aria-hidden="true"
-        className="absolute right-1 top-1 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-black/60 text-white"
+        className="absolute bottom-1 right-1 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-black/60 text-white"
         data-testid="card-drill-thumb-expand"
       >
         <HiOutlineArrowsPointingOut className="h-3.5 w-3.5" />
@@ -1064,6 +1066,8 @@ function DrillViewPicture({
   onBig: () => void;
 }) {
   const playback = usePhasePlayback(diagram);
+  // A turned half pitch is taller than wide: never taller than about 60 % of the screen.
+  const maxHeight = typeof window !== 'undefined' ? Math.max(240, window.innerHeight * 0.6) : 520;
   return (
     <div className="flex flex-col gap-2">
       <button
@@ -1074,15 +1078,16 @@ function DrillViewPicture({
         data-testid="card-drill-diagram"
         data-frame={playback.count > 1 ? playback.frame + 1 : undefined}
       >
-        <DrillDiagramBoard
+        <DisplayBoard
           diagram={playback.diagram}
-          width={Math.max(200, Math.floor(width))}
+          boxWidth={fitBoard({ w: Math.max(200, Math.floor(width)), h: maxHeight }, diagram.area, 340).boxW}
           gameType={gameType}
           still
           ariaLabel={title}
           arrowOpacity={playback.arrowOpacity}
         />
-        <span aria-hidden="true" className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white">
+        {/* Owner round 2: the expand mark sits bottom right - top right is where the X is expected. */}
+        <span aria-hidden="true" className="absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white" data-testid="card-drill-diagram-expand">
           <HiOutlineArrowsPointingOut className="h-5 w-5" />
         </span>
       </button>
@@ -1105,7 +1110,7 @@ function DrillView({
   title: string;
   item: DrillCopy;
   gameType: GameType;
-  /** The picture on the full screen (#21: tap it; read-only, follows the orientation). */
+  /** The picture on the full screen (#21: tap it; read-only, one orientation). */
   big: boolean;
   onBig: (big: boolean) => void;
   onClose: () => void;
@@ -1125,6 +1130,15 @@ function DrillView({
       closeTestId="card-drill-close"
       zClass={Z_LAYER.modalNested}
       testId="card-drill-view"
+      // Owner round 2: a clear X top right (where it is looked for); back and a tap on the empty
+      // space close it too.
+      actions={
+        <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className={wizardCloseButtonStyle} data-testid="card-drill-x">
+          <HiXMark className="h-6 w-6" aria-hidden="true" />
+        </button>
+      }
+      onBackdropClick={onClose}
+      hideClose
     >
       {diagram && <DrillViewPicture t={t} title={title} diagram={diagram} gameType={gameType} width={width} onBig={() => onBig(true)} />}
       {diagram && big && <DiagramFullscreenViewer diagram={diagram} gameType={gameType} title={title} onClose={() => onBig(false)} />}

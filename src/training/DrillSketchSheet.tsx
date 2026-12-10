@@ -37,9 +37,10 @@ import {
   getTranscriptionEngine,
   type TranscriptionFailure,
 } from '@/utils/transcription';
-import DrillDiagramBoard, { type BoardPreview } from './DrillDiagramBoard';
+import DrillDiagramBoard, { DisplayBoard, type BoardPreview } from './DrillDiagramBoard';
+import AiProgressOverlay from './AiProgressOverlay';
 import { PenPanel } from './DrillDiagramEditor';
-import { FullscreenShell, boxToBoard, fitBoard, turnedBoardStyle, useElementSize, useLandscape } from './DiagramFullscreen';
+import { FullscreenShell, boxToBoard, fitBoard, turnedBoardStyle, useElementSize } from './DiagramFullscreen';
 import TrainingModal from './TrainingModal';
 import { renderSketchImage } from './sketchImage';
 import PhotoCropPicker, { type PhotoValue } from './PhotoCropPicker';
@@ -58,7 +59,7 @@ import {
   type SketchInput,
   type SketchResult,
 } from './aiSketch';
-import { diagramAspect, emptyDiagram, hitTest, strokeFromPath, toDiagramPoint, type DiagramPoint } from './diagram';
+import { emptyDiagram, hitTest, strokeFromPath, toDiagramPoint, type DiagramPoint } from './diagram';
 import { TRAINING_LIMITS, type DrillDiagram, type DrillDiagramArea, type DrillDiagramDrawing, type PenColor, type PenWidth } from './types';
 
 /**
@@ -80,8 +81,8 @@ import { TRAINING_LIMITS, type DrillDiagram, type DrillDiagramArea, type DrillDi
  * The pen draws on the full screen (owner 2026-12-10, the same shell as the
  * drill editor): the sheet shows the sketch as a preview, a tap opens it.
  * There: the pen's colours and width, undo, an eraser (a stroke touched goes)
- * and clear; the pitch turns with the phone like the editor's, the strokes
- * kept in the one stored orientation.
+ * and clear; the pitch is shown like the editor's (a half pitch turned, goal on
+ * the right), the strokes kept in the one stored orientation.
  *
  * "Piirrä | Kuva" (owner 2026-12-10, the app's segmented control): instead of the pen, a photo of a
  * whiteboard / paper / printed page / screenshot, cropped and turned on the
@@ -257,9 +258,8 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, []);
-  const aspect = diagramAspect(sketch.area);
-  const width = Math.max(200, Math.floor(Math.min(wrap.w > 0 ? wrap.w : 340, viewportH * 0.4 * aspect)));
-  const height = Math.round(width / aspect);
+  // The preview is shown the one way every surface shows it (a half pitch turned, goal on the right).
+  const previewFit = fitBoard({ w: wrap.w > 0 ? wrap.w : 340, h: Math.max(200, viewportH * 0.4) }, sketch.area, 340);
   const sending = phase.kind === 'sending';
   /** Earlier stroke lists: undo steps back through strokes drawn, erased and cleared. */
   const [past, setPast] = useState<DrillDiagramDrawing[][]>([]);
@@ -322,7 +322,10 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
       testId="drill-sketch"
       footer={
         <ModalStickyPrimary onClick={() => void send()} disabled={!canSend || sending} dataTestId="drill-sketch-send">
-          {t('training.ai.create', 'Create drill')}
+          <span className="inline-flex items-center justify-center gap-2">
+            <HiOutlineSparkles className="h-5 w-5" aria-hidden="true" />
+            {t('training.ai.create', 'Create with AI')}
+          </span>
         </ModalStickyPrimary>
       }
     >
@@ -386,10 +389,10 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
                 disabled={sending}
                 aria-label={t('training.ai.sketchDraw', 'Draw on the full screen')}
                 className="relative block flex-shrink-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-60"
-                style={{ width, height }}
+                style={{ width: previewFit.boxW, height: previewFit.boxH }}
                 data-testid="sketch-open"
               >
-                <DrillDiagramBoard diagram={board} width={width} gameType={gameType} still />
+                <DisplayBoard diagram={board} boxWidth={previewFit.boxW} gameType={gameType} still />
                 {sketch.strokes.length === 0 ? (
                   <span className="absolute inset-0 flex items-center justify-center bg-black/35 px-4">
                     <span className="flex items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-[15px] font-bold text-white shadow-lg">
@@ -524,19 +527,17 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
         </p>
       </div>
 
+      {/* Owner round 2: the progress is a centred card over the screen, never below the fold. */}
       {phase.kind === 'sending' && (
-        <div className={`${cardStyle} flex items-center gap-3`} role="status" data-testid="sketch-sending">
-          <HiOutlineSparkles className="h-6 w-6 flex-none animate-pulse text-action" aria-hidden="true" />
-          <p className="flex-1 text-[15px] text-ink" data-testid="sketch-elapsed">
-            {t('training.ai.sending', 'AI is drawing the drill... {{seconds}} s (can take up to {{max}} s)', {
-              seconds: elapsed,
-              max: SKETCH_TIMEOUT_MS / 1000,
-            })}
-          </p>
-          <button type="button" onClick={cancel} className={`${secondaryButtonStyle} min-h-11! px-4! text-sm!`} data-testid="sketch-cancel">
-            {t('common.cancel', 'Cancel')}
-          </button>
-        </div>
+        <AiProgressOverlay
+          title={t('training.ai.sendingTitle', 'AI is drawing the drill')}
+          detail={t('training.ai.elapsed', '{{seconds}} s (can take up to {{max}} s)', { seconds: elapsed, max: SKETCH_TIMEOUT_MS / 1000 })}
+          cancelLabel={t('common.cancel', 'Cancel')}
+          onCancel={cancel}
+          testId="sketch-sending"
+          textTestId="sketch-elapsed"
+          cancelTestId="sketch-cancel"
+        />
       )}
 
       {phase.kind === 'error' && (
@@ -563,7 +564,7 @@ const ERASER_REACH_PX = 18;
 
 /**
  * The sketch on the full screen (owner 2026-12-10): the pitch as large as the
- * screen allows, turned with the phone like the drill editor's (fitBoard /
+ * screen allows, shown like the drill editor's (fitBoard /
  * boxToBoard: the strokes are stored in the one orientation), the pen's
  * colours and width and the eraser at the bottom, Undo, Clear and Done at the
  * top. Done, Escape and the phone's back return to the sheet, keeping the
@@ -591,9 +592,8 @@ function SketchCanvas({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const landscape = useLandscape();
   const [slotRef, slot] = useElementSize<HTMLDivElement>();
-  const fit = fitBoard(slot, diagramAspect(area), 320, { landscape });
+  const fit = fitBoard(slot, area, 320);
   const [erasing, setErasing] = useState(false);
   const [preview, setPreview] = useState<BoardPreview | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -672,7 +672,7 @@ function SketchCanvas({
   const round = 'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
   const sketchLabel = t('training.ai.sketchBoard', 'Sketch');
   return (
-    <FullscreenShell label={t('training.ai.sketchFullscreen', 'Sketch, full screen')} onClose={onClose} landscape={landscape} column testId="sketch-fullscreen">
+    <FullscreenShell label={t('training.ai.sketchFullscreen', 'Sketch, full screen')} onClose={onClose} testId="sketch-fullscreen">
       <div className="flex w-full flex-shrink-0 items-center gap-1.5 pb-1.5" data-testid="sketch-bar">
         <button type="button" onClick={onUndo} disabled={!canUndo} aria-label={t('training.diagram.undo', 'Undo')} title={t('training.diagram.undo', 'Undo')} className={round} data-testid="sketch-undo">
           <HiArrowUturnLeft className="h-5 w-5" aria-hidden="true" />
@@ -779,7 +779,7 @@ interface IdeaDictationProps {
   onText: (spoken: string) => void;
   onBusyChange: (busy: boolean) => void;
   fallback: React.ReactNode;
-  /** After a take is in: what to press next (default: Create drill). */
+  /** After a take is in: what to press next (default: Create with AI). */
   doneText?: string;
 }
 
@@ -969,7 +969,7 @@ export function IdeaDictation({ language, disabled, onText, onBusyChange, fallba
       )}
       {status.kind === 'done' && (
         <p className={subtextStyle} role="status" data-testid="sketch-dictate-done">
-          {doneText ?? t('training.ai.dictateDone', 'Check the text and press Create drill.')}
+          {doneText ?? t('training.ai.dictateDone', 'Check the text and press Create with AI.')}
         </p>
       )}
       {status.kind === 'error' && (

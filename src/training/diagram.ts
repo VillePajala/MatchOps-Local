@@ -89,11 +89,10 @@ export const isObjectTool = (tool: DiagramTool): tool is DrillObjectType =>
 export const ROTATABLE_OBJECTS: readonly DrillObjectType[] = ['goal', 'goal_small', 'mannequin', 'ladder', 'hurdle'];
 
 /**
- * Orientation (Treenit phase 1, E). The stored drawing has ONE orientation
- * (the canonical one the PDF, the images, the thumbnails and the playback
- * use). The editor may show it turned (`turn`, degrees clockwise: the half
- * pitch lies along a portrait phone), and what the coach reads stays upright
- * on the screen whichever way the board is shown:
+ * Orientation (Treenit phase 1, E; round 2). The stored drawing has ONE
+ * orientation. Every surface shows it turned by `displayTurn(area)` (degrees
+ * clockwise: the half pitch lies along the portrait phone, goal on the right),
+ * and what the coach reads stays upright on the screen:
  * - a thing the coach cannot turn (the coach, cones, poles, balls...) is
  *   drawn turned back by `turn`;
  * - a text's own turn is measured from the screen's up, so a text is
@@ -213,6 +212,25 @@ export function diagramAspect(area: DrillDiagramArea): number {
       return 1;
   }
 }
+
+/**
+ * The ONE display transform (owner round 2, 2026-12-10). The installed app is
+ * locked to portrait, so every surface shows a drawing the same way: a board
+ * wider than long (the half pitch) turned 90 degrees clockwise - its goal on
+ * the RIGHT - and every other board as stored. The form preview, the full
+ * screen, the cards, the picker's thumbnails, the share images and the PDF all
+ * ask this, so the field never changes direction between them. The stored
+ * drawing keeps its one canonical orientation; what is read stays upright
+ * (objectDrawnRot / textDrawnRot with this turn).
+ */
+export const displayTurned = (area: DrillDiagramArea): boolean => diagramAspect(area) > 1.05;
+
+/** The display's turn in degrees clockwise (0 or 90). */
+export const displayTurn = (area: DrillDiagramArea): 0 | 90 => (displayTurned(area) ? 90 : 0);
+
+/** The width : height of the picture as shown (the turned half pitch is taller than wide). */
+export const displayAspect = (area: DrillDiagramArea): number =>
+  displayTurned(area) ? 1 / diagramAspect(area) : diagramAspect(area);
 
 /** One y unit in x units on screen (full 1, half 0.5, grid 0.68): turns diagram units into even ones. */
 export const evenK = (area: DrillDiagramArea): number => PITCH_WIDTH / (diagramAspect(area) * PITCH_LENGTH);
