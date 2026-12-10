@@ -1441,3 +1441,27 @@ has no free drawing (the match view's tactics board has).
   sheet's privacy line and the AI settings note mention the coach's own voice. i18n +11
   `training.ai.dictate*` (4807 keys). Tests mock MediaRecorder / getUserMedia / fetch.
 
+
+### 13.15 Phase 1 E: the drawing editor on the full screen (owner 2026-12-10, branch `feat/treenit-editor-fullscreen`, no migration)
+
+- **The full screen is the editing mode.** In the drill form (own drills, AI drafts) the picture is a still preview; a tap
+  opens the full-screen editor, "Valmis" / Escape / the phone's back return with the drawing kept. The AI sketch
+  ("Luonnostele") draws on a full-screen canvas too: pen colours and width, undo, an eraser (a touched stroke goes), clear.
+- **Layout.** Top: Undo, "Koko" (Hyvin pieni / Pieni / Normaali / Suuri, one tap away), "..." (area, ready-made layouts,
+  snapping, select several, team colours, moving / deleting a phase, clear) and Valmis; the phases (1·2·3·+, play) under
+  them in portrait, in the same row in landscape. Bottom: the tool row (portrait: select, A, B, pass, last used, More;
+  landscape adds run and dribble). An empty board shows the area and a small "Valmis asettelu ▾" chip on the pitch;
+  both go with the first item (the area and the layouts stay under "...").
+- **Selection popover.** Selecting opens a small popover over the full screen, on the side away from the selection
+  (portrait: top / bottom; landscape: left / right): own size −/+, duplicate, turn, delete, done, then what the item
+  needs (team, goalkeeper, number, colour, coach's name tag, text, arrow type and order, shading, alignment).
+- **Orientation.** The display follows the phone (`(orientation)` media query, `screen.orientation` change events):
+  the board turns 90° where the pitch's long side then lies along the screen's. The stored drawing keeps ONE orientation
+  (PDF, images, thumbnails and playback unchanged). What is read stays upright on the screen: player numbers, order
+  badges, the coach and other things the coach cannot turn (cones, poles, balls...) and free texts (a text's turn is
+  counted from the screen's up). Goals, ladders, hurdles and mannequins belong to the pitch's lines and turn with it.
+  Fixes the coach drawn sideways on a turned half pitch.
+- **Straight corners** on the pitch (editor, preview, still pictures, share images).
+- **Phases: up to six** (`DIAGRAM_FRAMES_MAX` 6, was 4). Normalisation drops frames past the sixth from the end; older
+  drills read unchanged. Share images lay five and six frames out in rows of three.
+- "Piirrä | Kuva" uses the app's segmented control. i18n: +13 / −4 keys (4897).

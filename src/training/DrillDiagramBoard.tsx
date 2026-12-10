@@ -21,10 +21,12 @@ import {
   hasRef,
   hasVia,
   itemScaleOf,
+  objectDrawnRot,
   ownScale,
   routeGeometry,
   routePoints,
   smoothPathD,
+  textDrawnRot,
   textFontPx,
   textHalfWidth,
   tweenFrames,
@@ -91,9 +93,11 @@ interface DrillDiagramBoardProps {
   ariaLabel?: string;
   /**
    * The display is turned this much clockwise (the full screen, section 13.8
-   * #23). Player numbers, order badges and coach name tags turn back so they
-   * stay upright; everything else (free texts included, they keep their own
-   * stored turn and hit area) turns with the drawing. Nothing stored changes.
+   * #23). What is read stays upright on the screen: player numbers, order
+   * badges, the coach and the other things the coach cannot turn, their name
+   * tags and free texts turn back (objectDrawnRot / textDrawnRot). Goals,
+   * ladders, hurdles and mannequins belong to the pitch's lines and turn with
+   * it. Nothing stored changes.
    */
   turn?: 0 | 90;
   /** The arrows' visibility (0..1): a phased drill's playback fades them between frames (#33). */
@@ -421,7 +425,8 @@ function DrillDiagramBoard({
   return (
     <div
       className="relative overflow-hidden"
-      style={{ width: W, height: H, borderRadius: still ? 10 : 16 }}
+      // The pitch has straight corners (owner 2026-12-10).
+      style={{ width: W, height: H }}
       data-testid={still ? 'drill-diagram-thumb' : 'drill-diagram-board'}
       data-area={diagram.area}
     >
@@ -461,10 +466,11 @@ function DrillDiagramBoard({
           const sel = isSel({ list: 'objects', index: i });
           const os = k * ownScale(o);
           const or = r * os;
+          const drawn = objectDrawnRot(o, turn);
           return (
             <g
               key={`o${i}`}
-              transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})${o.rot ? ` rotate(${o.rot})` : ''}`}
+              transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})${drawn ? ` rotate(${drawn})` : ''}`}
               data-object={o.type}
               data-rot={o.rot}
               data-scale={o.scale}
@@ -476,7 +482,7 @@ function DrillDiagramBoard({
                 <ObjectShape type={o.type} r={r} color={o.color} still={still} netId={netId} />
               </g>
               {o.type === 'coach' && o.label && showLabels && (
-                <g transform={o.rot || turn ? `rotate(${-(o.rot ?? 0) - turn})` : undefined}>
+                <g transform={drawn + turn ? `rotate(${-drawn - turn})` : undefined}>
                   <text
                     textAnchor="middle"
                     y={or * 1.75}
@@ -535,8 +541,9 @@ function DrillDiagramBoard({
           const [x, y] = px([t.x, t.y]);
           const sel = isSel({ list: 'texts', index: i });
           const hw = textHalfWidth(t.text, fontPx);
+          const drawn = textDrawnRot(t, turn);
           return (
-            <g key={`t${i}`} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})${t.rot ? ` rotate(${t.rot})` : ''}`} data-testid="diagram-text" data-rot={t.rot}>
+            <g key={`t${i}`} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})${drawn ? ` rotate(${drawn})` : ''}`} data-testid="diagram-text" data-rot={t.rot}>
               {sel && (
                 <rect x={-hw - 6} y={-fontPx * 0.85} width={hw * 2 + 12} height={fontPx * 1.7} rx={6} fill="rgba(255,178,36,0.2)" stroke={TEAM_A} strokeWidth={2} data-testid="diagram-selected" />
               )}
@@ -956,7 +963,7 @@ export const PhasedDiagram = memo(function PhasedDiagram({
   const width = Math.floor(w > 0 ? w : fallbackWidth);
   return (
     <div className="flex flex-col gap-2" data-testid="phased-diagram" data-frame={playback.frame + 1}>
-      <div ref={ref} className="w-full overflow-hidden rounded-[16px]" aria-hidden={ariaLabel ? undefined : true}>
+      <div ref={ref} className="w-full overflow-hidden" aria-hidden={ariaLabel ? undefined : true}>
         <DrillDiagramBoard diagram={playback.diagram} width={width} gameType={gameType} still arrowOpacity={playback.arrowOpacity} ariaLabel={ariaLabel} />
       </div>
       <PhaseControls playback={playback} />

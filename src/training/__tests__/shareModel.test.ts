@@ -405,12 +405,15 @@ describe('keyFrameIndex (#33)', () => {
     expect(keyFrameIndex(base)).toBe(0);
   });
 
-  it('stepsLayout: three frames to a row (four from four up), inside the width', () => {
+  it('stepsLayout: three frames to a row (four frames in one row), inside the width', () => {
     const three = stepsLayout(3, 968, 1, 18);
     expect(three.cols).toBe(3);
     expect(three.w * 3 + 18 * 2).toBeCloseTo(968);
     expect(three.h).toBeCloseTo(three.w);
-    expect(stepsLayout(5, 968, 0.5, 18)).toMatchObject({ cols: 4 });
+    expect(stepsLayout(4, 968, 0.5, 18)).toMatchObject({ cols: 4 });
+    // Five and six (up to six frames, phase 1): rows of three.
+    expect(stepsLayout(5, 968, 0.5, 18)).toMatchObject({ cols: 3 });
+    expect(stepsLayout(6, 968, 0.5, 18)).toMatchObject({ cols: 3 });
   });
 });
 

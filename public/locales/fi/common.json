@@ -4750,11 +4750,8 @@
       "itemSizeMore": "Isommaksi",
       "itemSizeReset": "Palauta",
       "itemSizeValue": "{{n}} %",
-      "emptyTitle": "Aloita valmiista asettelusta",
-      "emptyBody": "Kuva ja lyhyt selitys tekevät harjoitteesta selkeän. Pelkkä teksti käy myös.",
       "recent": "Viimeksi käytetty: {{tool}}",
       "more": "Lisää",
-      "formations": "Valmiit",
       "multi": "Valitse useita",
       "paletteTitle": "Lisää kuvaan",
       "formationsTitle": "Valmiit asettelut",
@@ -4785,7 +4782,6 @@
       "shade": "Sävy",
       "shadeLight": "Vaalea",
       "shadeDark": "Tumma",
-      "fullscreen": "Koko näyttö",
       "fullscreenDone": "Valmis",
       "fullscreenOpen": "Kuva on auki koko näytöllä.",
       "fullscreenTitle": "Harjoitteen kuva, koko näyttö",
@@ -4793,7 +4789,15 @@
       "penThin": "Ohut",
       "penThick": "Paksu",
       "hintPen": "Piirrä sormella. Valitse väri alta.",
-      "hintRoute": "Vedä viivasta uusi taitepiste. Poista piste kaksoisnapautuksella."
+      "hintRoute": "Vedä viivasta uusi taitepiste. Poista piste kaksoisnapautuksella.",
+      "sizeShort": "Koko",
+      "sizeChip": "Merkkien koko: {{size}}",
+      "layoutChip": "Valmis asettelu",
+      "previewDraw": "Piirrä harjoitteen kuva (avautuu koko näytölle)",
+      "previewEdit": "Muokkaa kuvaa koko näytöllä: {{summary}}",
+      "previewDrawShort": "Piirrä kuva",
+      "previewHint": "Avautuu koko näytölle",
+      "previewEditShort": "Muokkaa"
     },
     "focus": {
       "warmup": "Lämmittely",
@@ -5262,7 +5266,12 @@
         "errorHeic": "Tämä selain ei avaa HEIC-kuvia. Ota kuvasta kuvakaappaus tai vaihda kameran muodoksi \"Yhteensopivin\" (JPEG).",
         "errorTooLarge": "Kuva on liian suuri. Rajaa pienemmäksi tai valitse pienempi kuva.",
         "errorDecode": "Kuvaa ei voitu avata. Kokeile toista kuvaa."
-      }
+      },
+      "sketchOpen": "Luonnos on auki koko näytöllä.",
+      "sketchDraw": "Piirrä koko näytöllä",
+      "sketchDrawShort": "Piirrä idea",
+      "sketchFullscreen": "Luonnos, koko näyttö",
+      "eraser": "Pyyhekumi"
     },
     "intro": {
       "title": "Treenit: suunnittele harjoitustapahtuma muutamassa minuutissa",

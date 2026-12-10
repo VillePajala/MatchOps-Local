@@ -1,4 +1,4 @@
-import { boxToBoard, fitBoard, shouldTurnBoard, turnedNudge } from '../DiagramFullscreen';
+import { boardToBox, boxToBoard, fitBoard, shouldTurnBoard, turnedNudge } from '../DiagramFullscreen';
 import {
   DIAGRAM_UNDO_MAX,
   FORMATIONS,
@@ -60,6 +60,9 @@ import {
   stepItemScale,
   withItemScale,
   withOwnScale,
+  keepsUpright,
+  objectDrawnRot,
+  textDrawnRot,
 } from '../diagram';
 import { TRAINING_LIMITS, normalizeDrillDiagram, type DrillDiagram, type DrillDiagramArrow } from '../types';
 
@@ -816,6 +819,82 @@ describe('full screen board sizing (fitBoard)', () => {
     expect(boxToBoard(12, 34, 340, 250, false)).toEqual({ x: 12, y: 34, w: 340, h: 250 });
   });
 
+  /** Owner 2026-12-10: the display's turn and the stored drawing map both ways, exactly. */
+  it('the rotation mapping round-trips: board -> box -> board and box -> board -> box', () => {
+    const W = 473;
+    const H = 348;
+    for (const turned of [true, false]) {
+      const boxW = turned ? H : W;
+      const boxH = turned ? W : H;
+      for (const [bx, by] of [[0, 0], [10, 20], [225, 248], [472, 1], [W, H]]) {
+        const onBox = boardToBox(bx, by, W, H, turned);
+        expect([onBox.w, onBox.h]).toEqual([boxW, boxH]);
+        const back = boxToBoard(onBox.x, onBox.y, onBox.w, onBox.h, turned);
+        expect([back.x, back.y, back.w, back.h]).toEqual([bx, by, W, H]);
+      }
+      for (const [x, y] of [[0, 0], [100, 225], [boxW, boxH]]) {
+        const onBoard = boxToBoard(x, y, boxW, boxH, turned);
+        const again = boardToBox(onBoard.x, onBoard.y, onBoard.w, onBoard.h, turned);
+        expect([again.x, again.y]).toEqual([x, y]);
+      }
+    }
+    // Turned: the board's top edge is the box's right side; its left edge the box's top.
+    expect(boardToBox(0, 0, W, H, true)).toMatchObject({ x: H, y: 0 });
+    expect(boardToBox(W, 0, W, H, true)).toMatchObject({ x: H, y: W });
+    expect(boardToBox(0, H, W, H, true)).toMatchObject({ x: 0, y: 0 });
+  });
+
+  /** Owner 2026-12-10: what is read stays upright on a turned display; goals keep to the pitch. */
+  it('drawn rotation: the coach and the things the coach cannot turn turn back; texts count from the screen', () => {
+    for (const type of ['coach', 'cone', 'cone_tall', 'pin', 'pole', 'ball', 'balls', 'marker', 'ring'] as const) {
+      expect(keepsUpright(type)).toBe(true);
+      expect(objectDrawnRot({ type }, 90)).toBe(-90);
+      expect(objectDrawnRot({ type }, 0)).toBe(0);
+    }
+    for (const type of ['goal', 'goal_small', 'ladder', 'hurdle', 'mannequin'] as const) {
+      expect(keepsUpright(type)).toBe(false);
+      // Turned with the pitch: the stored turn, whatever the display.
+      expect(objectDrawnRot({ type, rot: 30 }, 90)).toBe(30);
+      expect(objectDrawnRot({ type }, 90)).toBe(0);
+    }
+    // On screen = the board's turn + the drawn turn: rot 0 is upright on every display.
+    expect(90 + textDrawnRot({}, 90)).toBe(0);
+    expect(textDrawnRot({ rot: 45 }, 0)).toBe(45);
+    expect(90 + textDrawnRot({ rot: 45 }, 90)).toBe(45);
+  });
+
+  it('a text on a turned display: hit along the screen, its turn handle above it on the screen, a drag sets the screen angle', () => {
+    const d: DrillDiagram = { ...emptyDiagram('grid'), texts: [{ x: 34, y: 50, text: 'Long label text' }] };
+    const W = 300;
+    const H = 300;
+    const fontPx = Math.max(11, W * 0.042);
+    // A tap along the text's screen line: unturned that is board x, turned it is board y.
+    const alongBoardY: DiagramPoint = [34, 50 + ((fontPx * 3) / H) * 100];
+    expect(hitTest(d, alongBoardY, W, H, 10, 6, 90)).toEqual({ list: 'texts', index: 0 });
+    expect(hitTest(d, alongBoardY, W, H, 10, 6, 0)).toBeNull();
+    const [unturned] = handlesFor(d, { list: 'texts', index: 0 }, W, H, 12);
+    const [turned] = handlesFor(d, { list: 'texts', index: 0 }, W, H, 12, null, 90);
+    const cx = (34 / 68) * W;
+    const cy = (50 / 100) * H;
+    expect(unturned.at[0]).toBeCloseTo(cx, 5);
+    expect(unturned.at[1]).toBeLessThan(cy);
+    // Turned +90 on the screen: the screen's up is the board's left.
+    expect(turned.at[0]).toBeLessThan(cx);
+    expect(turned.at[1]).toBeCloseTo(cy, 5);
+    // Dragging the handle straight up on the screen (the board's left) keeps the text upright: rot 0.
+    let state = initialEditorState(d);
+    state = diagramEditorReducer(state, { type: 'select', refs: [{ list: 'texts', index: 0 }] });
+    state = diagramEditorReducer(state, { type: 'dragHandle', handle: 'rotate', at: [10, 50], turn: 90 });
+    expect(state.diagram.texts[0].rot).toBeUndefined();
+    // Unturned, the same drag would have laid it on its side.
+    const flat = diagramEditorReducer(diagramEditorReducer(initialEditorState(d), { type: 'select', refs: [{ list: 'texts', index: 0 }] }), {
+      type: 'dragHandle',
+      handle: 'rotate',
+      at: [10, 50],
+    });
+    expect(flat.diagram.texts[0].rot).toBe(270);
+  });
+
   it('arrow keys move what the user sees on a turned board', () => {
     expect(turnedNudge(1, 0, true)).toEqual([0, -1]); // screen right = up the board
     expect(turnedNudge(0, 1, true)).toEqual([1, 0]); // screen down = right on the board
@@ -900,7 +979,7 @@ describe('phases: frames of a drill (#33)', () => {
     expect(withObjectIds(once)).toBe(once);
   });
 
-  it('"+" adds a copy of the frame shown after it, without arrows; at most four frames', () => {
+  it('"+" adds a copy of the frame shown after it, without arrows; at most six frames (phase 1)', () => {
     const still: DrillDiagram = { ...emptyDiagram('grid'), players: [{ id: 'p1', x: 10, y: 10, side: 'A' }], objects: [{ type: 'ball', x: 11, y: 11 }], arrows: [{ kind: 'pass', from: [1, 1], to: [5, 5] }] };
     const one = addFrame(still, 0);
     expect(one.ok).toBe(true);
@@ -912,8 +991,9 @@ describe('phases: frames of a drill (#33)', () => {
     expect(diagramAtFrame(one.diagram, 1).arrows).toEqual([]);
     // Frame 1 is untouched.
     expect(diagramAtFrame(one.diagram, 0).arrows).toEqual(still.arrows);
+    expect(TRAINING_LIMITS.DIAGRAM_FRAMES_MAX).toBe(6);
     let d = one.diagram;
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 4; i++) {
       const r = addFrame(d, frameCount(d) - 1);
       if (!r.ok) throw new Error('add');
       d = r.diagram;
@@ -1451,6 +1531,30 @@ describe('the pen (Kynä)', () => {
     s = run(s, { type: 'tool', tool: 'pen' }, { type: 'drawStroke', points: [[10, 10], [40, 40]] });
     expect(s.full).toBe(true);
     expect(s.diagram.drawings).toHaveLength(TRAINING_LIMITS.DIAGRAM_DRAWINGS_MAX);
+  });
+});
+
+describe('normalizeDrillDiagram: phases (up to six frames, phase 1)', () => {
+  const withPhases = (n: number): DrillDiagram => ({
+    ...emptyDiagram('grid'),
+    players: [{ id: 'p1', x: 10, y: 10, side: 'A' }],
+    phases: Array.from({ length: n }, (_, i) => ({ at: { p1: { x: 10 + i, y: 20 } }, arrows: [] })),
+  });
+
+  it('keeps older drills (up to four frames) as they were and allows six', () => {
+    for (const n of [1, 3, 5]) {
+      const d = withPhases(n);
+      expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(d)))).toEqual(d);
+    }
+    expect(TRAINING_LIMITS.DIAGRAM_FRAMES_MAX).toBe(6);
+  });
+
+  it('drops frames past the sixth from the end, keeping the first ones in order', () => {
+    const n = normalizeDrillDiagram(JSON.parse(JSON.stringify(withPhases(9))))!;
+    expect(frameCount(n)).toBe(6);
+    expect(n.phases!.map((f) => f.at.p1.x)).toEqual([10, 11, 12, 13, 14]);
+    // Normalising again changes nothing.
+    expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(n)))).toEqual(n);
   });
 });
 
