@@ -2,10 +2,13 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import SessionEditor from '../SessionEditor';
-import TrainingHomePanel from '../TrainingHomePanel';
+import { getStarterDrills } from '../starterDrills';
+import TrainingHomePanel, { TrainingPanelModal } from '../TrainingHomePanel';
 import { NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
 import type { TrainingSchedule, TrainingSession } from '../types';
 import type { TFunction } from 'i18next';
+import { acceptAiConsent, primeAccountModelIdsForTests, resetAiProviderStateForTests, setAiProviderKey } from '@/utils/aiProvider';
+import { setLabsEnabled } from '@/utils/labs';
 
 /** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
 const mockGroups = { on: true };
@@ -24,6 +27,11 @@ const mockT = (key: string, fallback?: string | Record<string, unknown>, options
   return text.replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String(vars[name] ?? ''));
 };
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockT }) }));
+
+jest.mock('@/utils/logger', () => ({
+  __esModule: true,
+  default: { log: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn(), info: jest.fn() },
+}));
 
 const mockShowToast = jest.fn();
 jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
@@ -69,6 +77,15 @@ const mockWarmupPlan: { sections: { id: string; title: string; content: string }
 };
 jest.mock('@/hooks/useWarmupPlan', () => ({ useWarmupPlan: () => ({ plan: mockWarmupPlan }) }));
 
+/** "Harjoitus kuvasta (AI)": decoding and cropping need a real canvas (photoImage.test.ts); stand-ins here. */
+const mockLoadPhoto = jest.fn();
+const mockExportCropped = jest.fn();
+jest.mock('../photoImage', () => ({
+  ...jest.requireActual('../photoImage'),
+  loadPhoto: (file: File) => mockLoadPhoto(file),
+  exportCroppedPhoto: (photo: unknown, crop: unknown) => mockExportCropped(photo, crop),
+}));
+
 let mockSessions: TrainingSession[] = [];
 const mockSave = jest.fn();
 const mockRemove = jest.fn();
@@ -111,6 +128,20 @@ beforeEach(() => {
 });
 
 describe('SessionEditor: the harjoitteet', () => {
+  /** U12: a row names its drill's own type; a practice-only harjoite has no kind, a warm-up says so. */
+  it("each row's kind is the library drill's type, not a bare \"Drill\"", () => {
+    renderEditor(
+      blank({
+        blocks: [
+          { id: 'w', type: 'activity', phase: 'warmup', minutes: 10, drillId: null, title: 'Lämppä' },
+          { id: 'r', type: 'activity', phase: 'main', minutes: 15, drillId: 'drill_1', title: 'Rondo 4v1' },
+          { id: 'f', type: 'activity', phase: 'main', minutes: 20, drillId: null, title: 'Peli' },
+        ],
+      }),
+    );
+    expect(screen.getAllByTestId('block-kind').map((k) => k.textContent)).toEqual(['Warm-up', 'Rondo', '']);
+  });
+
   /** @critical A2 / #7: add a drill, a part in groups and the warm-up; reorder with buttons; total vs planned. */
   it('adds a drill, a part in groups and a warm-up harjoite; reorders; shows the total against the planned length', async () => {
     const { onSave } = renderEditor(blank());
@@ -571,6 +602,62 @@ describe('SessionEditor: parts in groups (Ryhmissä)', () => {
 describe('TrainingHomePanel', () => {
   const t = mockT as unknown as TFunction;
 
+  /**
+   * Release review U2: on first open, while there is no practice, a one-time
+   * "Näin aloitat" card points at the ready drills and a practice from a theme.
+   * @critical
+   */
+  describe('the first-open card', () => {
+    beforeEach(() => window.localStorage.removeItem('matchops.training.introDismissed'));
+
+    it('shows while there is no practice; "Got it" hides it for good (this device)', () => {
+      const { unmount } = render(<TrainingHomePanel t={t} locale="fi" />);
+      const card = screen.getByTestId('training-intro');
+      expect(within(card).getByRole('heading', { name: 'Training: plan a practice session in a few minutes' })).toBeInTheDocument();
+      // The real starter count, not a hard-coded number.
+      expect(card).toHaveTextContent(/drills from \d+ ready-made starter drills/);
+      fireEvent.click(within(card).getByTestId('training-intro-ok'));
+      expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
+      unmount();
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
+    });
+
+    it('"Browse the starter drills" opens the library on the starter drills', async () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      fireEvent.click(screen.getByTestId('training-intro-starters'));
+      expect(await screen.findByTestId('drill-library')).toBeInTheDocument();
+      expect(screen.getByTestId('drill-section-starter')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('its primary is "New session from a theme" (the theme sheet)', async () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      fireEvent.click(screen.getByTestId('training-intro-theme'));
+      expect(await screen.findByTestId('theme-practice')).toBeInTheDocument();
+    });
+
+    it('never once there is a practice', () => {
+      mockSessions = [session({ id: 'one' })];
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
+    });
+  });
+
+  /** Release review U1: the basic layout's Treenit modal. Escape closes it only when nothing is on top. */
+  it('the basic layout modal: Escape closes it, but not while a surface it opened is on top', async () => {
+    window.localStorage.setItem('matchops.training.introDismissed', '1');
+    const onClose = jest.fn();
+    render(<TrainingPanelModal t={t} locale="fi" onClose={onClose} />);
+    expect(within(screen.getByTestId('training-panel-modal')).getByTestId('home-training-panel')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('training-drills-row'));
+    expect(await screen.findByTestId('drill-library')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByTestId('drill-library')).not.toBeInTheDocument());
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('lists upcoming and past sessions of every team; a row opens its Practice Card, Edit the editor', async () => {
     const today = new Date();
     const iso = (days: number) => {
@@ -592,7 +679,7 @@ describe('TrainingHomePanel', () => {
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('card-edit'));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Edit session' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Edit practice session' })).toBeInTheDocument();
     // The card stays underneath, hidden from assistive tech while the editor is on top.
     expect(screen.getByTestId('practice-card')).toHaveAttribute('aria-hidden', 'true');
   });
@@ -606,6 +693,17 @@ describe('TrainingHomePanel', () => {
     render(<TrainingHomePanel t={t} locale="fi" />);
     expect(screen.getByTestId('session-row-summary')).toHaveTextContent('No drills yet');
     expect(screen.getByTestId('session-row-summary')).not.toHaveTextContent(/0 min/);
+  });
+
+  /** Owner 2026-12-10 (W): no theme - a short muted "No theme", never the long word that breaks on a 320 px row. */
+  it('a session row without a theme says "No theme"', () => {
+    const today = new Date();
+    const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    mockSessions = [session({ id: 'nt', date: iso, theme: '' })];
+    render(<TrainingHomePanel t={t} locale="fi" />);
+    expect(screen.getByTestId('session-row-title')).toHaveTextContent(/^No theme$/);
+    expect(screen.getByTestId('session-row-title')).toHaveClass('text-ink-3');
+    expect(screen.getByTestId('session-row')).not.toHaveTextContent('Practice session');
   });
 
   it('shows the attendance summary on a session row only with attendance on', () => {
@@ -749,8 +847,10 @@ describe('Training part 5 on Home', () => {
 
   /** Owner 2026-12-07: no upcoming game -> only the slim training row, never the two tiles or an empty game tile. */
   it('no upcoming game: one slim training row, no game row, no tiles', () => {
+    // A past practice only (a coach who uses Treenit, nothing planned next).
+    mockSessions = [session({ id: 'old', date: iso(-3) })];
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} />);
-    expect(screen.getByTestId('week-training-row')).toHaveTextContent('Plan a training');
+    expect(screen.getByTestId('week-training-row')).toHaveTextContent('Plan a practice session');
     expect(screen.getByTestId('week-training-row').querySelector('.truncate')).toHaveClass('whitespace-nowrap');
     expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
     expect(screen.queryByTestId('week-no-game')).not.toBeInTheDocument();
@@ -758,7 +858,31 @@ describe('Training part 5 on Home', () => {
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
   });
 
+  /** Owner 2026-12-09 (release review U5): Treenit opts in by use. @critical */
+  it('no practice and no slot: no training row at all (and no game row either)', () => {
+    render(<TrainingWeekStrip t={t} locale="en" nextGame={game} onOpenGame={jest.fn()} />);
+    expect(screen.queryByTestId('training-week-strip')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('week-training-row')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
+  });
+
+  /** Release review T13: a failed delete from the Home row's editor says so, like the Treenit tab. */
+  it('a failed delete from the Home row shows the error toast', async () => {
+    mockSessions = [session({ id: 'next', date: iso(1), startTime: '17:30', theme: 'Syötöt' })];
+    mockRemove.mockResolvedValueOnce(false);
+    render(<TrainingWeekStrip t={t} locale="en" nextGame={null} />);
+    fireEvent.click(screen.getByTestId('week-training-row'));
+    fireEvent.click(await screen.findByTestId('card-edit'));
+    fireEvent.click(await screen.findByTestId('session-delete'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    });
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('Could not delete the practice session. Try again.', 'error'));
+    expect(screen.getByTestId('session-editor')).toBeInTheDocument();
+  });
+
   it('a game the big card already shows: no game row (the game is shown once)', () => {
+    mockSessions = [session({ id: 'old', date: iso(-3) })];
     render(<TrainingWeekStrip t={t} locale="en" nextGame={game} onOpenGame={jest.fn()} gameOnCard />);
     expect(screen.getByTestId('week-training-row')).toBeInTheDocument();
     expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
@@ -775,7 +899,7 @@ describe('Training part 5 on Home', () => {
     mockSessions = [session({ id: 'next', date: iso(0), startTime: '', theme: 'Syötöt' })];
     render(<NextTrainingCard t={t} locale="en" />);
     const row = screen.getByTestId('basic-next-training');
-    expect(row).toHaveTextContent('Next training');
+    expect(row).toHaveTextContent('Next practice session');
     expect(row).toHaveTextContent('Today · Syötöt');
     fireEvent.click(row);
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
@@ -903,7 +1027,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} gameOnCard />);
     const row = screen.getByTestId('week-training-row');
     expect(row).toHaveTextContent('Tomorrow 18:00 · Syötöt');
-    expect(row).toHaveAccessibleName('Next training: Tomorrow 18:00 · Syötöt');
+    expect(row).toHaveAccessibleName('Next practice session: Tomorrow 18:00 · Syötöt');
     expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
     expect(screen.queryByTestId('week-no-game')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
@@ -915,10 +1039,10 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     mockSessions = [session({ id: 'old', date: iso(-7), startTime: '17:30', location: 'Halli' })];
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} gameOnCard />);
     const row = screen.getByTestId('week-training-row');
-    expect(row).toHaveTextContent('Plan a training');
+    expect(row).toHaveTextContent('Plan a practice session');
     fireEvent.click(row);
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'New session' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'New practice session' })).toBeInTheDocument();
     expect(screen.getByTestId('session-time')).toHaveValue('17:30');
     expect(screen.queryByTestId('session-delete')).not.toBeInTheDocument();
   });
@@ -988,21 +1112,23 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     expect(screen.queryByTestId('session-split')).not.toBeInTheDocument();
   });
 
-  /** @critical #28: the ticked drills are added in the list's order; no roles reach the practice. */
-  it('"Pick drills for the theme" adds the ticked drills in list order', () => {
+  /** @critical #28: the ticked drills are added in the list's order (a warm-up first, U12); no roles reach the practice. */
+  it('"Pick drills for the theme" adds the ticked drills in list order, a warm-up first', () => {
     renderEditor(blank({ durationMinutes: 60 }));
     fireEvent.click(screen.getByTestId('session-suggest'));
     const sheet = screen.getByTestId('theme-practice');
     expect(within(sheet).getByRole('heading', { level: 2 })).toHaveTextContent('Pick drills for the theme');
     fireEvent.click(within(sheet).getAllByTestId('theme-practice-chip').find((b) => b.textContent === 'passing') as HTMLElement);
+    const categories = new Map([...mockDrills, ...getStarterDrills('en')].map((d) => [d.id, d.category]));
     const ticked = within(sheet)
       .getAllByTestId('theme-practice-item')
       .filter((r) => (within(r).getByTestId('theme-practice-tick') as HTMLInputElement).checked)
-      .map((r) => within(r).getByTestId('theme-practice-name').textContent);
+      .map((r) => ({ name: within(r).getByTestId('theme-practice-name').textContent, warmup: categories.get(r.getAttribute('data-drill-id') ?? '') === 'warmup' }));
     expect(ticked.length).toBeGreaterThan(1);
     fireEvent.click(within(sheet).getByTestId('theme-practice-apply'));
     expect(screen.queryByTestId('theme-practice')).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('block-name').map((n) => n.textContent)).toEqual(ticked);
+    const expected = [...ticked.filter((x) => x.warmup), ...ticked.filter((x) => !x.warmup)].map((x) => x.name);
+    expect(screen.getAllByTestId('block-name').map((n) => n.textContent)).toEqual(expected);
   });
 
   /** @critical Owner 2026-12-07: with harjoitteet already there the list skips them, fills what is left and appends. */
@@ -1033,7 +1159,7 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     const box = within(again).getByTestId('theme-practice-tick') as HTMLInputElement;
     expect(box).toBeDisabled();
     expect(box.checked).toBe(false);
-    expect(within(again).getByTestId('theme-practice-meta')).toHaveTextContent('already in the session');
+    expect(within(again).getByTestId('theme-practice-meta')).toHaveTextContent('already in the practice session');
     // The footer counts the practice's own minutes too; the pre-tick fits what is left.
     const footer = within(sheet).getByTestId('theme-practice-total').textContent ?? '';
     const [, totalText] = /· (\d+) \/ 80 min$/.exec(footer) ?? [];
@@ -1046,7 +1172,9 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     expect(tickedNames).not.toContain(firstName);
     fireEvent.click(within(sheet).getByTestId('theme-practice-apply'));
     const names = screen.getAllByTestId('block-name').map((n) => n.textContent);
-    expect(names).toEqual(['Harjoite 1', firstName, ...tickedNames]);
+    expect(names.slice(0, 2)).toEqual(['Harjoite 1', firstName]);
+    // Appended at the end (in list order, a ticked warm-up first among them, U12).
+    expect([...names.slice(2)].sort()).toEqual([...tickedNames].sort());
     expect(names.filter((n) => n === firstName)).toHaveLength(1);
   });
 });
@@ -1154,7 +1282,7 @@ describe('SessionEditor: Ryhmissä hidden', () => {
     expect(within(sheet).queryByTestId('settings-player')).not.toBeInTheDocument();
     // One setting, saved on the tap: no Save button (X6), and the hint does not mention groups (H3).
     expect(within(sheet).queryByTestId('settings-save')).not.toBeInTheDocument();
-    expect(sheet).toHaveTextContent('Mark who is here on the Practice Card.');
+    expect(sheet).toHaveTextContent('Mark who is here in the open practice session.');
     expect(sheet).not.toHaveTextContent(/groups/i);
     await act(async () => {
       fireEvent.click(within(sheet).getByTestId('settings-attendance'));
@@ -1162,5 +1290,149 @@ describe('SessionEditor: Ryhmissä hidden', () => {
     // Only the switch is written: the stored levels are left as they are.
     expect(mockUpdateSettings).toHaveBeenCalledTimes(1);
     expect(mockUpdateSettings.mock.calls[0][0]).toEqual({ attendanceEnabled: true });
+  });
+});
+
+describe('Harjoitus kuvasta (AI): a practice from a photo of a written plan', () => {
+  const t = mockT as unknown as TFunction;
+  const CROPPED = 'data:image/jpeg;base64,UExBTg==';
+  const fetchMock = jest.fn();
+  const connect = () => {
+    setLabsEnabled(true);
+    acceptAiConsent();
+    setAiProviderKey('sk-proj-planuitest5678');
+  };
+  const starter = getStarterDrills('fi')[0];
+  const answer = {
+    title: 'Syöttöpeli ja vapaaksi juokseminen',
+    date: '2026-12-14',
+    startTime: '17:30',
+    note: 'Kuvassa oli myös maalivahtien osuus, jota ei luettu.',
+    blocks: [
+      { start: '17:30', minutes: null, name: 'Lämmittely', description: null, coachingPoints: [], match: 's1', newDrill: null },
+      { start: '17:45', minutes: 20, name: 'Passing square', description: null, coachingPoints: [], match: 'o1', newDrill: null },
+      {
+        start: null,
+        minutes: 25,
+        name: 'Pienpeli 4v4',
+        description: null,
+        coachingPoints: [],
+        match: 'x77',
+        newDrill: { name: 'Pienpeli 4v4', category: 'game', description: 'Kaksi pikkumaalia kummallakin.', coachingPoints: ['Leveys'], easier: null, harder: null, diagram: null },
+      },
+    ],
+  };
+  const ok = () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ choices: [{ message: { content: JSON.stringify(answer) }, finish_reason: 'stop' }], usage: { prompt_tokens: 5000, completion_tokens: 2000 } }),
+  });
+
+  beforeEach(() => {
+    localStorage.clear();
+    window.localStorage.setItem('matchops.training.panelMode', 'list');
+    resetAiProviderStateForTests();
+    primeAccountModelIdsForTests(null);
+    global.fetch = fetchMock as unknown as typeof fetch;
+    fetchMock.mockReset();
+    jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      return this.getAttribute('data-testid') === 'practice-photo-picker-preview'
+        ? ({ clearRect: jest.fn(), drawImage: jest.fn() } as unknown as CanvasRenderingContext2D)
+        : null;
+    } as unknown as typeof HTMLCanvasElement.prototype.getContext);
+    mockLoadPhoto.mockImplementation(async () => ({ canvas: {}, width: 900, height: 1200 }));
+    mockExportCropped.mockImplementation(() => ({ dataUrl: CROPPED, w: 900, h: 1200 }));
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    setLabsEnabled(false);
+  });
+
+  const openSheet = async () => {
+    render(<TrainingHomePanel t={t} locale="fi" />);
+    fireEvent.click(screen.getByTestId('training-new-from-photo'));
+    expect(await screen.findByTestId('practice-photo')).toBeInTheDocument();
+  };
+  const pickPhoto = async () => {
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('practice-photo-picker-input-gallery'), {
+        target: { files: [new File([new Uint8Array([0xff, 0xd8])], 'plan.jpg', { type: 'image/jpeg' })] },
+      });
+    });
+  };
+
+  /** @critical labs-only: the entry exists only with the AI connected (labs + consent + key). */
+  it('the entry sits beside "New session from a theme" only while the AI is connected', () => {
+    const view = render(<TrainingHomePanel t={t} />);
+    expect(screen.getByTestId('training-new-from-theme')).toBeInTheDocument();
+    expect(screen.queryByTestId('training-new-from-photo')).not.toBeInTheDocument();
+    view.unmount();
+    connect();
+    render(<TrainingHomePanel t={t} />);
+    expect(screen.getByTestId('training-new-from-photo')).toHaveTextContent('Practice session from a photo (AI)');
+  });
+
+  /** @critical the practice opens in the session editor prefilled and UNSAVED: matches as references, new drills practice-only. */
+  it('sends only the cropped photo with the catalogue and opens the practice editor prefilled', async () => {
+    connect();
+    fetchMock.mockResolvedValue(ok());
+    await openSheet();
+    expect(screen.getByTestId('practice-photo-send')).toBeDisabled();
+    expect(screen.getByTestId('practice-photo-picker-privacy')).toHaveTextContent('Crop out names and faces');
+    await pickPhoto();
+    expect(screen.getByTestId('practice-photo-model')).toHaveTextContent(/about \$\d+\.\d\d on your account/);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('practice-photo-send'));
+    });
+    expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+
+    const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    const user = body.messages[1].content as { type: string; text?: string; image_url?: { url: string; detail: string } }[];
+    expect(user.filter((p) => p.type === 'image_url')).toEqual([{ type: 'image_url', image_url: { url: CROPPED, detail: 'high' } }]);
+    const catalogue = user[1].text!;
+    expect(catalogue).toContain(`s1 | ${starter.name}`);
+    expect(catalogue).toContain('o1 | Passing square');
+    expect(catalogue).not.toContain('drill_');
+
+    expect(screen.queryByTestId('practice-photo')).not.toBeInTheDocument();
+    expect(screen.getByTestId('session-ai-draft-note')).toHaveTextContent('Made by AI from your photo.');
+    expect(screen.getByTestId('session-ai-counts')).toHaveTextContent('Drills you have: 2 · new for this practice session: 1 · 1 unclear parts were left out');
+    expect(screen.getByTestId('session-ai-note')).toHaveTextContent('maalivahtien osuus');
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-12-14');
+    expect(screen.getAllByTestId('session-block')).toHaveLength(3);
+    expect(screen.getByTestId('session-editor')).toHaveTextContent(starter.name);
+    expect(screen.getByTestId('session-editor')).toHaveTextContent('Pienpeli 4v4');
+    expect(mockSave).not.toHaveBeenCalled();
+
+    // Leaving asks first: the draft is unsaved work.
+    fireEvent.click(screen.getByTestId('session-cancel'));
+    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
+  });
+
+  it('a failure says why and keeps the photo for one retry; a crop too large is not sent', async () => {
+    connect();
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ choices: [{ message: { content: '{"title":"x","bl' }, finish_reason: 'length' }], usage: { prompt_tokens: 1, completion_tokens: 12000 } }),
+    });
+    await openSheet();
+    await pickPhoto();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('practice-photo-send'));
+    });
+    await waitFor(() => expect(screen.getByTestId('practice-photo-error')).toHaveAttribute('data-failure', 'cutOff'));
+    expect(screen.getByTestId('practice-photo-error')).toHaveTextContent('cut off before the practice session was complete');
+    expect(screen.getByTestId('practice-photo-picker-preview')).toBeInTheDocument();
+
+    const { PhotoError } = jest.requireActual('../photoImage');
+    mockExportCropped.mockImplementationOnce(() => {
+      throw new PhotoError('tooLarge');
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('practice-photo-retry'));
+    });
+    expect(screen.getByTestId('practice-photo-error')).toHaveAttribute('data-failure', 'photoTooLarge');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

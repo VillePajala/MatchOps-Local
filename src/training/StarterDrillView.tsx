@@ -62,7 +62,7 @@ export default function StarterDrillView({
       {drill.diagram && <PhasedDiagram diagram={drill.diagram} gameType={drill.gameType} fallbackWidth={320} />}
 
       {(drill.focusTags ?? []).length > 0 && (
-        <ul className="flex flex-wrap gap-2" aria-label={t('training.drills.focus', 'Focus')}>
+        <ul className="flex flex-wrap gap-2" aria-label={t('training.drills.focus', 'Themes')}>
           {(drill.focusTags ?? []).map((tag) => (
             <li key={tag} className={neutralBadgeStyle}>
               {focusTagLabel(t, tag)}
