@@ -767,8 +767,14 @@ the new categories would otherwise be refused by the cloud and stay unsynced).
   and starter drills; a harjoite without one adds nothing). The same thing is one row: singular /
   plural and case merge (maali / maalia), colours in brackets merge, and the LARGEST quantity
   wins since the drills are run one after another; a per-player / per-pair / per-triangle amount
-  is counted with the practice's player count when known ("14 palloa (1 / pelaaja)"), other
-  per-unit amounts (per group) stay their own row. Balls first, then cones, goals, bibs, the rest.
+  is counted with the practice's player count when known ("14 palloa (1 / pelaaja)"), a per-square
+  / per-group amount with the drill's own group size from its name ("Rondo 4v1": 5 a square). One
+  that cannot be counted is a note on the same row ("10 palloa (+2 / ruutu)"), never a second row.
+  Balls first, then cones, goals, bibs, the rest. The band's team is the practice's team, else the
+  coach's only team. The share loads its own fonts before drawing (public/fonts/share: Inter and
+  Barlow Condensed, same-origin for the CSP, precached for offline; at most 5 s), and every text is
+  measured in the font actually drawn, so a fallback font never overlaps (owner's bug report
+  2026-12-10: the real app had drawn in the system font).
   Then ONE image / PDF page per harjoite ("02-<name>.png" ...): a strip with the practice and
   "n / N" (in the PDF: the practice, the weekday and date, the team), the big outlined number, its type, name, time range, minutes and player count, the big
   picture, for a phased drill its frames as numbered steps, the instructions, Tavoitteet,

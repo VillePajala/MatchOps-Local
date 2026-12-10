@@ -24,6 +24,7 @@ import { drawFieldBackground, drawFieldMarkings } from '@/utils/fieldDrawing';
 import type { GameType } from '@/types/game';
 import DrillDiagramBoard, { boardHeight } from './DrillDiagramBoard';
 import { A4_PORTRAIT, buildPdf, type PdfPage } from './sharePdf';
+import { loadShareFonts } from './shareFonts';
 import { phoneImageCanvases, sharePageCanvases, type DiagramImage, type RenderOptions } from './shareRender';
 import { paintSvg } from './shareSvgPaint';
 import type { ShareModel } from './shareModel';
@@ -41,14 +42,6 @@ export interface ShareFiles {
 
 /** The board is drawn at this CSS width (the Practice Card's full view) and scaled up, so it looks as in the app. */
 const BOARD_CSS_WIDTH = 400;
-
-const cssVar = (name: string): string => {
-  try {
-    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  } catch {
-    return '';
-  }
-};
 
 /** A diagram as a canvas at `pixelWidth`: the grass, then the board's SVG painted on top. */
 function drawDiagram(diagram: DrillDiagram, gameType: GameType, pixelWidth: number): DiagramImage | null {
@@ -119,20 +112,6 @@ export function imageFileName(index: number, label: string, fallback: string): s
  * Condensed, both SIL OFL) in the weights the pages use, so the pages use them
  * (offline they come from the cache; when one fails the system font is used).
  */
-async function fontsReady(body: string, display: string): Promise<void> {
-  try {
-    if (typeof document === 'undefined' || !document.fonts) return;
-    const faces = [
-      ...(body ? ['400', '500', '600'].map((w) => `${w} 32px ${body}`) : []),
-      ...(display ? ['700 32px', 'italic 800 32px', '800 32px'].map((w) => `${w} ${display}`) : []),
-    ];
-    await Promise.all(faces.map((f) => document.fonts.load(f).catch(() => undefined)));
-    await document.fonts.ready;
-  } catch {
-    // The system font is used instead.
-  }
-}
-
 export async function makeShareFiles(
   model: ShareModel,
   kind: ShareKind,
@@ -150,16 +129,15 @@ export async function makeShareFiles(
     phasesLabel: (total: number) => string;
   },
 ): Promise<ShareFiles> {
-  const body = cssVar('--font-inter');
-  const display = cssVar('--font-barlow-condensed');
-  await fontsReady(body, display);
+  // The fonts first (shareFonts.ts): a canvas draws only with loaded fonts.
+  const fonts = await loadShareFonts();
 
   const drawn: DiagramImage[] = [];
   // Memory (release review T12): one page / image canvas at a time - drawn,
   // encoded, released - and the diagram pictures (drawn once each by the
   // renderer) released when the files are made (or the making fails).
   const renderOpts: RenderOptions = {
-    fonts: { body: body ? `${body}, system-ui, sans-serif` : undefined, display: display ? `${display}, ${body || 'system-ui'}, sans-serif` : undefined },
+    fonts,
     pageLabel,
     phasesLabel,
     diagramImage: (diagram, pixelWidth) => {

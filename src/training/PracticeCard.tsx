@@ -41,7 +41,7 @@ import type { GameType } from '@/types/game';
 import DrillDiagramBoard, { DrillDiagramThumb, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
 import { DiagramFullscreenViewer, useLandscape } from './DiagramFullscreen';
 import { DrillAdaptations, TextParagraphs, pointsHeadingLabel } from './DrillEditor';
-import { practiceAgeGroup, practiceGroupLabel } from './drillLibrary';
+import { practiceAgeGroup, practiceGroupLabel, practiceTeamName } from './drillLibrary';
 import { blockName, groupLabel, modelName, partDrillName } from './SessionBlocks';
 import { effectiveGroups, groupPool, localDate, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
@@ -250,6 +250,8 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const ageGroup = useMemo(() => practiceAgeGroup(teams, session.teamId), [teams, session.teamId]);
   // The header names who the practice is for, as the PDF does (U11): "Whole age group" only when nothing tells.
   const forWhom = useMemo(() => practiceGroupLabel(teams, session.teamId), [teams, session.teamId]);
+  // The shared files' header (#8): the practice's team, else the coach's only team.
+  const teamName = useMemo(() => practiceTeamName(teams, session.teamId), [teams, session.teamId]);
   const rosterIds = useMemo(() => roster.map((p) => p.id), [roster]);
   const names = useMemo(() => new Map(roster.map((p) => [p.id, p.nickname || p.name])), [roster]);
   const playerName = useCallback((id: string) => names.get(id) ?? '?', [names]);
@@ -564,7 +566,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
         <PracticeShareSheet
           session={session}
           ageGroup={ageGroup}
-          teamName={teams.find((x) => x.id === session.teamId)?.name}
+          teamName={teamName}
           gameType={gameType}
           playerName={playerName}
           coachName={coachName}

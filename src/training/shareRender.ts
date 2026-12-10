@@ -228,6 +228,12 @@ function createPainter(opts: RenderOptions) {
     measure.font = f;
     return measure.measureText(s).width;
   };
+  /** How far a text's ink reaches right: more than its width for a slanted (italic, or a fallback's synthetic oblique) glyph. */
+  const inkRight = (s: string, f: string) => {
+    measure.font = f;
+    const m = measure.measureText(s);
+    return Math.max(m.width, Number.isFinite(m.actualBoundingBoxRight) ? m.actualBoundingBoxRight : 0);
+  };
   const wrap = (s: string, f: string, w: number) => {
     measure.font = f;
     return wrapText(measure, s, w);
@@ -628,7 +634,7 @@ function createPainter(opts: RenderOptions) {
     const parts: Block[] = [];
     // The big number, the type, the name, the time / minutes / players.
     const bigF = F.d(800, 250 * k, true);
-    const numW = widthOf(String(o.number), bigF) + 26 * k;
+    const numW = inkRight(String(o.number), bigF) + 4 * k + 26 * k;
     const textW = W - numW;
     const catF = F.d(700, 28 * k);
     const h1F = F.d(800, 96 * k, true);
@@ -822,7 +828,7 @@ function createPainter(opts: RenderOptions) {
     if (right) text(ctx, right, W - m, base, f, INK_2, 'right');
   };
 
-  const helpers = { F, measure, widthOf, wrap, clampLines, imageOf, text, roundRect, picture, stack, space, lines, numberTag, phasesBadge };
+  const helpers = { F, measure, widthOf, inkRight, wrap, clampLines, imageOf, text, roundRect, picture, stack, space, lines, numberTag, phasesBadge };
   return { band, orderRow, tileRows, partBlock, groupsBlocks, detailStrip, fitDetail, drawFooter, FOOTER_H, space, helpers };
 }
 
@@ -938,12 +944,32 @@ export function gridPages(
 }
 
 function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel, opts: RenderOptions) {
-  const { F, widthOf, wrap, clampLines, imageOf, text, roundRect, picture, numberTag, phasesBadge, measure } = P.helpers;
+  const { F, widthOf, inkRight, wrap, clampLines, imageOf, text, roundRect, picture, numberTag, phasesBadge, measure } = P.helpers;
   const u = (n: number) => n * PDF_SCALE;
   const PW = PDF_PAGE.w;
   const PH = PDF_PAGE.h;
   const M = u(44);
   const W = PW - M * 2;
+
+  /**
+   * `s` in at most `maxLines` lines of `width`, at the largest size from `max`
+   * down to `min` (mock px) at which it fits whole; at `min` its last line and
+   * any word wider than the box end with "…". Measured with the font actually
+   * drawn, so a fallback font (when the share fonts did not load) still never
+   * overlaps its neighbours.
+   */
+  const fitText = (s: string, font: (size: number) => string, width: number, maxLines: number, max: number, min: number, step = 0.5) => {
+    const fits = (size: number) => {
+      const f = font(u(size));
+      return s.split(/\s+/).every((w) => widthOf(w, f) <= width) && wrap(s, f, width).length <= maxLines;
+    };
+    let size = max;
+    while (size > min && !fits(size)) size = Math.max(min, size - step);
+    const f = font(u(size));
+    measure.font = f;
+    const words = s.split(/\s+/).map((w) => (widthOf(w, f) > width ? ellipsize(measure, w, width) : w));
+    return { size, font: f, lines: clampLines(words.join(' '), f, width, maxLines) };
+  };
 
   /** The navy band: the team on the left in amber, the big title; on the right the weekday, big date, time and place. */
   const band = (): Block => {
@@ -1008,10 +1034,19 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
   const strip = (): Block => {
     const rows = orderRows(model);
     const gap = u(3);
-    // Each tile at least as wide as its name's longest word (at 9.5 px), between 62 and 130 px.
+    const clockF = F.d(700, u(18));
+    const numF = F.d(800, u(34), true);
+    const numRoom = (number: number | undefined) => (number !== undefined ? inkRight(String(number), numF) + u(10) : 0);
+    // Each tile at least as wide as its clock time beside its number, and as its name's
+    // longest word (at 9.5 px) - measured, so a wider fallback font gets wider tiles.
     const minOf = (r: (typeof rows)[number]) => {
-      const word = r.row.label.split(/\s+/).reduce((a, x) => (x.length > a.length ? x : a), '');
-      return Math.min(u(130), Math.max(u(62), widthOf(word, F.b(500, u(9.5))) + u(18) + (r.number !== undefined ? u(22) : 0)));
+      // Room for the name in two lines at 9.5 px: its longest word, and about half of it.
+      const f = F.b(500, u(9.5));
+      const words = r.row.label.split(/\s+/).map((x) => widthOf(x, f));
+      const half = widthOf(r.row.label, f) * 0.55;
+      const forName = Math.min(u(130), Math.max(...words, half)) + u(18) + (r.number !== undefined ? u(22) : 0);
+      const forClock = widthOf(r.row.clock, clockF) + u(9) + u(6) + numRoom(r.number);
+      return Math.max(u(62), forName, forClock);
     };
     const minW = rows.map(minOf);
     let lines: (typeof rows)[] = [rows];
@@ -1027,8 +1062,6 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
         : (stripWidths(line.map((r) => r.row.minutes ?? 0), W, gap, line.map(minOf)) ??
           line.map(() => (W - gap * (line.length - 1)) / line.length));
     const H = u(72);
-    const clockF = F.d(700, u(18));
-    const numF = F.d(800, u(34), true);
     return {
       h: lines.length * H + (lines.length - 1) * gap,
       draw: (ctx, x, y) => {
@@ -1041,18 +1074,15 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
             ctx.fillStyle = row.muted ? MUTED_BG : NAVY;
             ctx.fillRect(cx, top, w, H);
             const fg = row.muted ? INK_2 : '#ffffff';
-            text(ctx, row.clock, cx + u(9), top + u(7) + u(15), clockF, fg);
-            const numW = number !== undefined ? widthOf(String(number), numF) + u(10) : 0;
+            // The clock never runs into the number: smaller when the tile is narrow.
+            const numW = numRoom(number);
+            const clock = fitText(row.clock, (px) => F.d(700, px), w - u(9) - u(6) - numW, 1, 18, 11);
+            text(ctx, clock.lines[0] ?? '', cx + u(9), top + u(7) + u(15), clock.font, fg);
             const nameW = Math.max(u(20), w - u(18) - (number !== undefined ? Math.max(u(22), numW - u(8)) : 0));
-            // A narrow tile: the name a little smaller so that no word is broken (then "…").
-            let size = 11.5;
-            const longestWord = row.label.split(/\s+/).reduce((a, x) => (x.length > a.length ? x : a), '');
-            while (size > 8.5 && widthOf(longestWord, F.b(500, u(size))) > nameW) size -= 0.5;
-            const f = F.b(500, u(size));
-            measure.font = f;
-            const words = row.label.split(/\s+/).map((x) => (widthOf(x, f) > nameW ? ellipsize(measure, x, nameW) : x));
-            clampLines(words.join(' '), f, nameW, 3).forEach((l, j) =>
-              text(ctx, l, cx + u(9), top + u(7) + u(18) + u(5) + u(size * 1.2) * j + u(size * 0.82), f, fg),
+            // The name in at most two lines, a little smaller in a narrow tile; no word is broken.
+            const name = fitText(row.label, (px) => F.b(500, px), nameW, 2, 11.5, 8.5);
+            name.lines.forEach((l, j) =>
+              text(ctx, l, cx + u(9), top + u(7) + u(18) + u(5) + u(name.size * 1.2) * j + u(name.size * 0.82), name.font, fg),
             );
             if (number !== undefined) text(ctx, String(number), cx + w - u(7), top + u(4) + u(29), numF, AMBER, 'right');
             cx += w + gap;
@@ -1065,13 +1095,18 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
   const cellW = (W - u(22)) / 2;
 
   /** A grid tile at picture height `picH`: the key picture on navy, the number tab, the phase badge, the name and time. */
-  const tile = (item: ShareItem, number: number, picH: number): Block => {
-    const nameF = F.d(700, u(25));
-    const tmF = F.d(700, u(18));
+  const tmF = F.d(700, u(18));
+  /** The caption's time column: as wide as the widest "18:40 15 min" on the page, so every name wraps in the same width. */
+  const timeColOf = (items: ShareItem[]) => Math.max(0, ...items.map((it) => widthOf(`${it.clock} ${it.minutes} min`, tmF))) + u(14);
+
+  const tile = (item: ShareItem, number: number, picH: number, timeCol = timeColOf([item])): Block => {
     const tmMin = ` ${item.minutes} min`;
-    const tmW = widthOf(item.clock + tmMin, tmF);
-    const nameLines = clampLines(item.title, nameF, cellW - tmW - u(8), 2);
-    const capH = u(7) + nameLines.length * u(25 * 1.05) + u(4);
+    // The name wraps within its own column (never under the time), smaller when it would not fit two lines.
+    const name = fitText(item.title, (px) => F.d(700, px), cellW - timeCol, 2, 25, 17);
+    const nameLines = name.lines;
+    const nameF = name.font;
+    const nameLh = u(name.size * 1.05);
+    const capH = u(7) + Math.max(u(25 * 1.05), nameLines.length * nameLh) + u(4);
     const descF = F.b(400, u(12));
     return {
       h: picH + capH,
@@ -1092,7 +1127,7 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
         }
         numberTag(ctx, number, x, y, u(46));
         const base = y + picH + u(7) + u(21);
-        nameLines.forEach((l, i) => text(ctx, l, x, base + u(25 * 1.05) * i, nameF, INK));
+        nameLines.forEach((l, i) => text(ctx, l, x, base + nameLh * i, nameF, INK));
         text(ctx, tmMin, x + cellW, base, tmF, INK_2, 'right');
         text(ctx, item.clock, x + cellW - widthOf(tmMin, tmF), base, tmF, AMBER_DARK, 'right');
       },
@@ -1148,7 +1183,8 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
 
   /** Tiles two to a row (the kit box in the next free cell), at picture height `picH`. */
   const grid = (drills: { item: ShareItem; number: number }[], withKit: boolean, picH: number): Block => {
-    const cells: Block[] = drills.map((d) => tile(d.item, d.number, picH));
+    const timeCol = timeColOf(drills.map((d) => d.item));
+    const cells: Block[] = drills.map((d) => tile(d.item, d.number, picH, timeCol));
     if (withKit) cells.push(kit());
     const rows: Block[][] = [];
     for (let i = 0; i < cells.length; i += 2) rows.push(cells.slice(i, i + 2));
@@ -1204,7 +1240,7 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
   const detail = (item: ShareItem, number: number, k: number, heroMaxH: number): Block & { heroH: number } => {
     const parts: Block[] = [];
     const bigF = F.d(800, u(150 * k), true);
-    const numW = widthOf(String(number), bigF) + u(18 * k);
+    const numW = inkRight(String(number), bigF) + u(3) + u(18 * k);
     const textW = W - numW;
     const catF = F.d(700, u(16 * k));
     const h1F = F.d(800, u(60 * k), true);
