@@ -56,8 +56,11 @@ const DrillLibrary = lazyModal(() => import('./DrillLibrary'), { warm: false });
 const SessionEditor = lazyModal(() => import('./SessionEditor'), { warm: false });
 const TrainingSettingsSheet = lazyModal(() => import('./TrainingSettingsSheet'), { warm: false });
 const ThemePracticeSheet = lazyModal(() => import('./ThemePracticeSheet'), { warm: false });
-/** "Harjoitus kuvasta (AI)": labs only, loaded only when opened. */
-const PracticePhotoSheet = lazyModal(() => import('./PracticePhotoSheet'), { warm: false });
+/** "Harjoitus kuvasta (AI)": labs only; the sheet, the library and the starters load only when it opens. */
+const PracticePhotoFromLibrary = lazyModal<React.ComponentProps<typeof import('./PracticePhotoSheet').PracticePhotoFromLibrary>>(
+  () => import('./PracticePhotoSheet').then((m) => ({ default: m.PracticePhotoFromLibrary })),
+  { warm: false },
+);
 const loadPracticeCard = () => import('./PracticeCard');
 const PracticeCard = lazyModal(loadPracticeCard, { warm: false });
 
@@ -433,16 +436,6 @@ function ThemePracticeFromLibrary({
   const { data: teams = [] } = useTeamsQuery();
   const practiceAge = useMemo(() => practiceAgeOf(teams, teamId), [teams, teamId]);
   return <ThemePracticeSheet {...props} drills={drills} starterDrills={starterDrills} practiceAge={practiceAge} />;
-}
-
-/** "Harjoitus kuvasta (AI)" with the coach's library and the starter drills (the catalogue). */
-function PracticePhotoFromLibrary({
-  locale,
-  ...props
-}: { locale?: string } & Omit<React.ComponentProps<typeof PracticePhotoSheet>, 'drills' | 'starterDrills'>) {
-  const { drills } = useDrills();
-  const starterDrills = useMemo(() => getStarterDrills(locale), [locale]);
-  return <PracticePhotoSheet {...props} drills={drills} starterDrills={starterDrills} />;
 }
 
 /** "11/14" on a session row once attendance has been taken (here = present or late). */

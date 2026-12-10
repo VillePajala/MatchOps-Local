@@ -18,6 +18,8 @@ import { SKETCH_CUT_OFF, SKETCH_IDEA_MAX, appendDictatedIdea } from './aiSketch'
 import { PLAN_TIMEOUT_MS, buildDrillCatalogue, draftPracticeFromPhoto, estimatePlanUsd, type PlanInput, type PlanResult } from './aiPlan';
 import { PhotoError, croppedOutputSize, exportCroppedPhoto, type PhotoFailure } from './photoImage';
 import { localDate } from './sessionBuilder';
+import { getStarterDrills } from './starterDrills';
+import { useDrills } from './useDrills';
 import type { Drill } from './types';
 
 /**
@@ -245,4 +247,17 @@ export default function PracticePhotoSheet({ drills, starterDrills, gameType = '
       )}
     </TrainingModal>
   );
+}
+
+/**
+ * The sheet with the coach's library and the starter drills (the catalogue).
+ * Lazy-loaded by the Home panel, so the starters load with this chunk only when it opens.
+ */
+export function PracticePhotoFromLibrary({
+  locale,
+  ...props
+}: { locale?: string } & Omit<PracticePhotoSheetProps, 'drills' | 'starterDrills'>) {
+  const { drills } = useDrills();
+  const starterDrills = useMemo(() => getStarterDrills(locale), [locale]);
+  return <PracticePhotoSheet {...props} drills={drills} starterDrills={starterDrills} />;
 }
