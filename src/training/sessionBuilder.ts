@@ -141,7 +141,7 @@ export type PracticeItem = DrillCopy & { minutes: number };
 /**
  * "Päivitä kirjastoon" (the library drill gets the edit), "Tallenna uutena
  * versiona" (a new own drill; for a harjoite made only for this practice it
- * is how it joins the library) and "Vain tähän harjoitukseen" (only the copy
+ * is how it joins the library) and "Vain tähän harjoitustapahtumaan" (only the copy
  * in this practice changes).
  */
 export const PRACTICE_SAVE_CHOICES = ['library', 'version', 'only'] as const;
@@ -323,6 +323,15 @@ export function moveBlock<T>(blocks: readonly T[], index: number, direction: -1 
   if (index < 0 || index >= blocks.length || target < 0 || target >= blocks.length) return [...blocks];
   const next = [...blocks];
   [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
+/** The block at `from` taken out and put at `to` (a drag, phase 1 P); out of range: unchanged. */
+export function moveBlockTo<T>(blocks: readonly T[], from: number, to: number): T[] {
+  if (from < 0 || from >= blocks.length || to < 0 || to >= blocks.length || from === to) return [...blocks];
+  const next = [...blocks];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
   return next;
 }
 
@@ -717,7 +726,7 @@ export function sessionForSlot(sessions: readonly TrainingSession[], occurrence:
   };
 }
 
-/** A practice for a date with no slot: the #6 defaults on that date (the calendar's "Suunnittele harjoitus"). */
+/** A practice for a date with no slot: the #6 defaults on that date (the calendar's "Suunnittele harjoitustapahtuma"). */
 export function sessionForDate(sessions: readonly TrainingSession[], date: string): TrainingSession {
   return defaultsForDate(sessions, date);
 }

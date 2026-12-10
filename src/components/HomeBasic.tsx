@@ -13,8 +13,8 @@
  *        no players yet             -> "Lisää pelaajat" (then the next game)
  *        otherwise                  -> the last result and "Uusi ottelu"
  *   2. rows that appear once there is something behind them: the team (opens
- *      the player list), all games (from the first), statistics (from the
- *      first played game),
+ *      the player list), all games (from the first), Treenit (always, opens
+ *      the training planner), statistics (from the first played game),
  *   3. "Kaikki toiminnot": what the Full view adds, and one switch to it.
  *
  * Copy rule: facts only - "Suunnitelma valmis · 14 pelaajaa", never a fairness
@@ -34,6 +34,7 @@ import {
   HiOutlineFolderOpen,
   HiOutlineChartBar,
   HiOutlineChevronRight,
+  HiOutlineClipboardDocumentList,
   HiOutlineXMark,
 } from 'react-icons/hi2';
 import type { HomeSummary } from '@/utils/homeSummary';
@@ -81,8 +82,13 @@ export interface HomeBasicProps {
   onSwitchToFull?: () => void;
   /** "<plan> valmis · Tee raportti" (DayReportPromptRow), when a played day has no report yet. */
   dayReportPrompt?: React.ReactNode;
-  /** The next training (training flag only): one row that opens its Practice Card. */
+  /** The next training (Treenit on): one row that opens its Practice Card. */
   nextTraining?: React.ReactNode;
+  /**
+   * The "Treenit" row (Treenit on; release review U1): the basic layout has no
+   * tab bar, so this row is its way into the training planner.
+   */
+  onOpenTraining?: () => void;
   locale: string;
   t: TFunction;
 }
@@ -116,7 +122,7 @@ function AllFeaturesSheet({ onClose, onSwitchToFull, t }: {
   useModalHardwareBack(true, onClose);
   useEscapeToClose(true, onClose);
   const items = [
-    t('allFeatures.itemTabs', 'Home with tabs: games, club, competitions and statistics'),
+    t('allFeatures.itemTabs', 'Home with tabs: games, training, club, competitions and statistics'),
     t('allFeatures.itemPlanner', 'Match planning for several games, such as a tournament day'),
     t('allFeatures.itemCompetitions', 'Leagues and tournaments'),
     t('allFeatures.itemClub', 'Staff, warm-up plan and rules'),
@@ -286,6 +292,7 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
   onSwitchToFull,
   dayReportPrompt,
   nextTraining,
+  onOpenTraining,
   locale,
   t,
 }) => {
@@ -386,6 +393,14 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
             label={t('basicHome.allGamesRow', 'All games · {{count}}', { count: gameCount })}
             onClick={onLoadGame}
             testId="basic-all-games-row"
+          />
+        )}
+        {onOpenTraining && (
+          <BasicRow
+            icon={HiOutlineClipboardDocumentList}
+            label={t('basicHome.trainingRow', 'Training · plan practice sessions')}
+            onClick={onOpenTraining}
+            testId="basic-training-row"
           />
         )}
         {playedCount >= STATS_ROW_FROM_GAMES && (

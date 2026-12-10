@@ -95,6 +95,21 @@ describe('drill transforms', () => {
     expect(drillFromDb(asDrillRow(JSON.parse(JSON.stringify(row))))).toEqual(original);
   });
 
+  /** Sizes ("Merkkien koko", an item's own size) live inside drills.diagram (JSONB): no column, no migration. */
+  it('round-trips the drawing\'s size and the items\' own sizes through the row', () => {
+    const base = drill();
+    const diagram = {
+      ...base.diagram!,
+      itemScale: 0.75,
+      players: base.diagram!.players.map((p, i) => (i === 0 ? { ...p, scale: 2 } : p)),
+      objects: [{ type: 'goal_small' as const, x: 34, y: 5, scale: 1.5 }],
+    };
+    const original = { ...base, diagram };
+    const row = drillToDb(original, USER);
+    expect(row.diagram).toMatchObject({ itemScale: 0.75, objects: [{ scale: 1.5 }] });
+    expect(drillFromDb(asDrillRow(JSON.parse(JSON.stringify(row))))).toEqual(original);
+  });
+
   /** Migration 083 (#31): the age range and Helpota / Vaikeuta; none = NULL and absent on read. */
   it('round-trips the age range and the Helpota / Vaikeuta notes; none = NULL', () => {
     const original = drill({ ageMin: 6, ageMax: 9, easier: 'Isompi alue\nVapaat kosketukset', harder: 'Pienempi alue' });

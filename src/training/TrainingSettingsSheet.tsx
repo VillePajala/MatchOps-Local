@@ -130,8 +130,8 @@ export default function TrainingSettingsSheet({ onClose, initialSection }: { onC
           disabled={saving}
           hint={
             TRAINING_GROUPS_ENABLED
-              ? t('training.settings.attendanceHint', 'Mark who is here on the Practice Card. Off: the groups are made from everyone.')
-              : t('training.settings.attendanceHintPlain', 'Mark who is here on the Practice Card.')
+              ? t('training.settings.attendanceHint', 'Mark who is here in the open practice session. Off: the groups are made from everyone.')
+              : t('training.settings.attendanceHintPlain', 'Mark who is here in the open practice session.')
           }
           dataTestId="settings-attendance"
         >

@@ -13,6 +13,7 @@ import {
   HiPlus,
   HiXMark,
 } from 'react-icons/hi2';
+import { MdDragIndicator } from 'react-icons/md';
 import type { Personnel } from '@/types/personnel';
 import type { GameType } from '@/types/game';
 import {
@@ -57,6 +58,7 @@ import {
   type TrainingLevel,
 } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
+import type { DragHandleProps } from './useDragReorder';
 import NumericInput from '@/components/NumericInput';
 
 /**
@@ -163,7 +165,8 @@ export function Stepper({
 
 function Thumb({ diagram, gameType, size = 'w-[84px]' }: { diagram: DrillDiagram; gameType: GameType; size?: string }) {
   return (
-    <div className={`${size} flex-shrink-0 overflow-hidden rounded-[10px]`}>
+    // A picture only: its text labels are not read out with the row (U18).
+    <div className={`${size} flex-shrink-0 overflow-hidden rounded-[10px]`} aria-hidden="true">
       <DrillDiagramThumb diagram={diagram} gameType={gameType} fallbackWidth={84} />
     </div>
   );
@@ -185,9 +188,13 @@ export interface BlockCardProps {
   groups?: string[][];
   /** How many players the groups are sized for (the expected count, else the roster). */
   sizingPlayers: number;
+  /** The library drill's own type ("Small-sided game"), shown as the row's kind (U12); none for a practice-only harjoite. */
+  kindLabel?: string;
   playerName: (id: string) => string;
   onChange: (block: TrainingBlock) => void;
   onMove: (direction: -1 | 1) => void;
+  /** The drag handle's handlers (P: reorder by ⋮⋮); without them no handle shows. */
+  dragHandle?: DragHandleProps;
   onRemove: () => void;
   /** Pick a library drill for a harjoite of a part (an existing one, or a new one when itemId is null). */
   onPickPartDrill?: (blockId: string, itemId: string | null) => void;
@@ -217,13 +224,13 @@ export function partDrillName(t: T, item: PartDrill, index: number, model: Group
 
 export function BlockCard(props: BlockCardProps) {
   const { t } = useTranslation();
-  const { block, index, count, onMove, onRemove } = props;
+  const { block, index, count, onMove, onRemove, dragHandle } = props;
   const name = blockName(t, block);
   // One row of the grouped list (X4): the kind and the order controls, the name on its own
   // line (two lines when it needs them, never cut), then the body. The same layout for a
   // library harjoite and one made only for this practice (E2); its name changes in Muokkaa.
   return (
-    <li className={LIST_ITEM_ROW} data-testid="session-block" data-block-type={block.type}>
+    <li className={LIST_ITEM_ROW} data-testid="session-block" data-block-type={block.type} data-reorder-item="">
       <div className="flex items-center gap-2">
         <span
           className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[14px] font-bold tabular-nums text-ink-2"
@@ -232,32 +239,47 @@ export function BlockCard(props: BlockCardProps) {
         >
           {index + 1}
         </span>
-        <h4 className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-3">
+        <h4 className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-3" data-testid="block-kind">
           {block.type === 'groups'
             ? t('training.groups.titleMinutes', 'In groups · {{n}} min', { n: groupsBlockMinutes(block) })
             : block.phase === 'warmup'
               ? t('training.session.warmup', 'Warm-up')
-              : t('training.session.drillBlock', 'Drill')}
+              : (props.kindLabel ?? '')}
         </h4>
+        {/* P: reorder by dragging the handle (⋮⋮; the arrow keys on it move one place). */}
+        {dragHandle && (
+          <button
+            type="button"
+            {...dragHandle}
+            data-reorder-index={index}
+            aria-label={t('training.session.dragHandle', 'Reorder: {{name}}', { name })}
+            aria-describedby="session-drag-hint"
+            className={`${iconButtonEditStyle} cursor-grab active:cursor-grabbing`}
+            data-testid="block-drag"
+          >
+            <MdDragIndicator className="h-6 w-6" aria-hidden="true" />
+          </button>
+        )}
+        {/* "Siirrä ylös / alas" for screen readers (the handle's drag is not for them); out of the Tab order. */}
         <button
           type="button"
-          className={iconButtonEditStyle}
+          className="sr-only"
+          tabIndex={-1}
           disabled={index === 0}
           onClick={() => onMove(-1)}
-          aria-label={t('training.session.moveUp', 'Move up: {{name}}', { name })}
           data-testid="block-up"
         >
-          <HiArrowUp className="h-5 w-5" aria-hidden="true" />
+          {t('training.session.moveUp', 'Move up: {{name}}', { name })}
         </button>
         <button
           type="button"
-          className={iconButtonEditStyle}
+          className="sr-only"
+          tabIndex={-1}
           disabled={index === count - 1}
           onClick={() => onMove(1)}
-          aria-label={t('training.session.moveDown', 'Move down: {{name}}', { name })}
           data-testid="block-down"
         >
-          <HiArrowDown className="h-5 w-5" aria-hidden="true" />
+          {t('training.session.moveDown', 'Move down: {{name}}', { name })}
         </button>
         <button
           type="button"
@@ -333,25 +355,26 @@ function ActivityBody({ block, gameType, levels, onChange, onEdit }: BlockCardPr
   const { t } = useTranslation();
   const name = blockName(t, block);
   // Only a real picture: an empty placeholder read as a broken image (C4).
-  const hasThumb = !!block.diagram;
+  // E5: the name and the start of the instructions sit beside the picture, so a row is
+  // about 200 px tall instead of 250-290 and more of the practice fits on a phone.
   return (
     <div className="flex flex-col gap-2.5">
-      <p
-        className={`break-words font-display text-[19px] font-extrabold leading-[1.1] ${block.title?.trim() || block.drillId ? 'text-ink' : 'text-ink-3'}`}
-        data-testid="block-name"
-      >
-        {name}
-      </p>
-      {(hasThumb || block.description) && (
-        <div className="flex items-start gap-3">
-          {block.diagram && <Thumb diagram={block.diagram} gameType={gameType} />}
+      <div className="flex items-start gap-3">
+        {block.diagram && <Thumb diagram={block.diagram} gameType={gameType} size="w-16" />}
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <p
+            className={`break-words font-display text-[18px] font-extrabold leading-[1.1] ${block.title?.trim() || block.drillId ? 'text-ink' : 'text-ink-3'}`}
+            data-testid="block-name"
+          >
+            {name}
+          </p>
           {block.description && (
-            <p className="line-clamp-3 min-w-0 flex-1 whitespace-pre-line text-[14px] leading-snug text-ink-3" data-testid="block-description">
+            <p className="line-clamp-2 whitespace-pre-line text-[13px] leading-snug text-ink-3" data-testid="block-description">
               {block.description}
             </p>
           )}
         </div>
-      )}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <Stepper
           value={block.minutes}
