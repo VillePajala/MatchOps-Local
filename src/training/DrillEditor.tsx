@@ -14,12 +14,12 @@ import {
   chipStyle,
   fieldErrorStyle,
   fieldHintStyle,
-  iconButtonCancelStyle,
   iconButtonEditStyle,
   inlineFieldStyle,
   inputBaseStyle,
   inputErrorStyle,
   labelStyle,
+  linkStyle,
   sectionLabelStyle,
   secondaryButtonStyle,
   segmentSelectedStyle,
@@ -31,8 +31,10 @@ import {
   textareaStyle,
 } from '@/styles/modalStyles';
 import DrillDiagramEditor from './DrillDiagramEditor';
+import EquipmentEditor from './EquipmentEditor';
+import { equipmentForSave, resolveEquipment, syncEquipment } from './equipment';
 import TrainingModal from './TrainingModal';
-import { AGE_PRESETS, ageKey, ageRangeText, drillAgeRange, parseCoachingPoints, type AgeRange } from './drillLibrary';
+import { AGE_PRESETS, FOCUS_TAGS_SHOWN, ageKey, ageRangeText, drillAgeRange, focusTagRanking, parseCoachingPoints, type AgeRange } from './drillLibrary';
 import { DRILL_SHELVES, categoriesOfShelf, type DrillShelf } from './drillBrowse';
 import {
   DRILL_FOCUS_TAGS,
@@ -55,7 +57,7 @@ import { sanitizeNumericDraft } from '@/hooks/useNumericDraft';
 /**
  * Create or edit one own drill (full screen, over the library): name,
  * category, minutes, the diagram, the instructions (several paragraphs), the
- * goals list under a heading the coach picks (#9: Tavoitteet / Tekninen
+ * goals list under a heading the coach picks (#9: Painopisteet / Tekninen
  * sisältö / Taktinen sisältö; one per line), the age range and Helpota /
  * Vaikeuta (#31), equipment and favourite. Save
  * needs a name. Leaving with unsaved changes asks first. Back / Escape = cancel.
@@ -73,6 +75,10 @@ export interface AiDrillDraftInfo {
   /** Items of the answer left out as invalid. */
   dropped: number;
   model: string;
+  /** 'photo': made from a cropped photo (no overlay). Default the pen sketch. */
+  source?: 'sketch' | 'photo';
+  /** The model's short note for the coach (e.g. other drills in the photo). */
+  note?: string;
 }
 
 interface DrillEditorProps {
@@ -82,6 +88,8 @@ interface DrillEditorProps {
   /** Resolves false when the save failed (the editor stays open). */
   onSave: (drill: Drill) => Promise<boolean>;
   onClose: () => void;
+  /** The coach's drills (and the starter drills): the most used themes show first (P). */
+  library?: readonly Pick<Drill, 'focusTags'>[];
 }
 
 const MINUTES_STEP = 5;
@@ -133,12 +141,12 @@ export const focusTagLabel = (t: ReturnType<typeof useTranslation>['t'], tag: st
   isFixedFocusTag(tag) ? t(`training.focus.${tag}`, FOCUS_FALLBACK[tag]) : tag;
 
 export const POINTS_HEADING_FALLBACK: Record<PointsHeading, string> = {
-  goals: 'Goals',
+  goals: 'Key points',
   technical: 'Technical content',
   tactical: 'Tactical content',
 };
 
-/** The heading of a harjoite's points list (#9); absent = "Goals". */
+/** The heading of a harjoite's points list (#9); absent = "Key points" (Painopisteet). */
 export const pointsHeadingLabel = (t: ReturnType<typeof useTranslation>['t'], heading: PointsHeading | undefined): string =>
   t(`training.pointsHeading.${heading ?? 'goals'}`, POINTS_HEADING_FALLBACK[heading ?? 'goals']);
 
@@ -266,7 +274,8 @@ const toDraft = (d: Drill): Draft => ({
   durationMinutes: d.durationMinutes,
   description: d.description,
   coachingPointsText: d.coachingPoints.join('\n'),
-  equipment: d.equipment.map((e) => ({ ...e })),
+  // The drawing's things as rows from the start (P), so opening a drill is not a change.
+  equipment: syncEquipment(d.equipment.map(resolveEquipment), d.diagram),
   isFavorite: d.isFavorite,
   diagram: d.diagram,
   playersMin: d.playersMin === undefined ? '' : String(d.playersMin),
@@ -291,7 +300,7 @@ const countOrUndefined = (text: string): number | undefined => {
   return text.trim() === '' || !Number.isFinite(n) || n < 1 ? undefined : n;
 };
 
-export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: DrillEditorProps) {
+export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, library }: DrillEditorProps) {
   const { t } = useTranslation();
   const initial = useMemo(() => toDraft(drill), [drill]);
   const [draft, setDraft] = useState<Draft>(initial);
@@ -305,6 +314,8 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
   const [adaptOpen, setAdaptOpen] = useState({ easier: !!initial.easier, harder: !!initial.harder });
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
+  // The equipment follows the drawing (P): its things as rows, the coach's own rows untouched.
+  const equipment = useMemo(() => syncEquipment(draft.equipment, draft.diagram), [draft.equipment, draft.diagram]);
   // An AI draft is unsaved work from the start: leaving it asks first.
   const dirty = !!aiDraft || JSON.stringify(draft) !== JSON.stringify(initial);
   const [overlayOn, setOverlayOn] = useState(true);
@@ -367,10 +378,7 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
       durationMinutes: Math.min(TRAINING_LIMITS.MINUTES_MAX, Math.max(0, Math.round(draft.durationMinutes))),
       description: draft.description.trim().slice(0, TRAINING_LIMITS.TEXT_MAX),
       coachingPoints: parseCoachingPoints(draft.coachingPointsText),
-      equipment: draft.equipment
-        .map((e) => ({ ...e, type: e.type.trim() }))
-        .filter((e) => e.type)
-        .slice(0, TRAINING_LIMITS.LIST_MAX),
+      equipment: equipmentForSave(t, equipment, TRAINING_LIMITS.LIST_MAX),
       isFavorite: draft.isFavorite,
       diagram: draft.diagram,
       source: 'own',
@@ -381,14 +389,29 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
 
   const hasTagIn = (list: string[], tag: string) => list.some((x) => x.toLocaleLowerCase('fi') === tag.toLocaleLowerCase('fi'));
   const toggleTag = (tag: string) =>
-    set('focusTags', hasTagIn(draft.focusTags, tag) ? draft.focusTags.filter((x) => x !== tag) : [...draft.focusTags, tag]);
+    set(
+      'focusTags',
+      hasTagIn(draft.focusTags, tag)
+        ? draft.focusTags.filter((x) => x.toLocaleLowerCase('fi') !== tag.toLocaleLowerCase('fi'))
+        : [...draft.focusTags, tag],
+    );
   const addOwnTag = () => {
     const tag = ownTag.trim().slice(0, TRAINING_LIMITS.TAG_MAX);
     if (!tag) return;
     if (!hasTagIn(draft.focusTags, tag) && draft.focusTags.length < TRAINING_LIMITS.TAGS_MAX) set('focusTags', [...draft.focusTags, tag]);
     setOwnTag('');
   };
-  const ownTags = draft.focusTags.filter((x) => !isFixedFocusTag(x));
+  // Teemat (P): the selected ones and the most used, the rest behind "Näytä kaikki (N)".
+  const ranking = useMemo(() => focusTagRanking(library ?? []), [library]);
+  const [allTags, setAllTags] = useState(false);
+  const tagCandidates = useMemo(() => {
+    const list = [...ranking];
+    for (const tag of draft.focusTags) if (!hasTagIn(list, tag)) list.push(tag);
+    return list;
+  }, [ranking, draft.focusTags]);
+  const shownTags = allTags
+    ? tagCandidates
+    : tagCandidates.filter((tag, i) => i < FOCUS_TAGS_SHOWN || hasTagIn(draft.focusTags, tag));
   const tagsFull = draft.focusTags.length >= TRAINING_LIMITS.TAGS_MAX;
 
   const descriptionRef = useAutoGrow(draft.description);
@@ -416,9 +439,6 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
       ref: harderRef,
     },
   ];
-
-  const updateEquipment = (i: number, patch: Partial<DrillEquipment>) =>
-    set('equipment', draft.equipment.map((e, j) => (j === i ? { ...e, ...patch } : e)));
 
   return (
     <>
@@ -457,8 +477,15 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
         {aiDraft && (
           <div className={`${cardStyle} flex flex-col gap-2`} data-testid="drill-ai-draft-note">
             <p className="text-[15px] leading-snug text-ink">
-              {t('training.ai.draftNote', 'Made by AI from your sketch. Check everything: nothing is saved until you press Save drill.')}
+              {aiDraft.source === 'photo'
+                ? t('training.ai.draftNotePhoto', 'Made by AI from your photo. Check everything: nothing is saved until you press Save drill.')
+                : t('training.ai.draftNote', 'Made by AI from your sketch. Check everything: nothing is saved until you press Save drill.')}
             </p>
+            {aiDraft.note && (
+              <p className="text-[15px] leading-snug text-ink" data-testid="drill-ai-note">
+                {t('training.ai.note', 'AI: {{note}}', { note: aiDraft.note })}
+              </p>
+            )}
             {aiDraft.dropped > 0 && (
               <p className={subtextStyle} data-testid="drill-ai-dropped">
                 {t('training.ai.dropped', '{{count}} invalid items in the answer were left out.', { count: aiDraft.dropped })}
@@ -496,7 +523,8 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
             )}
           </div>
 
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
+          {/* Below 360 px the type sits above the minutes, so its name is never cut ("Tek…", U13). */}
+          <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-[minmax(0,1fr)_auto]">
             <div className="flex min-w-0 flex-col">
               <label htmlFor="drill-category" className={labelStyle}>
                 {t('training.drills.category', 'Type')}
@@ -609,7 +637,7 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
                     key={key}
                     type="button"
                     aria-pressed={on}
-                    onClick={() => pickAge(String(p.min), String(p.max), false)}
+                    onClick={() => pickAge(String(p.min), p.max === undefined ? '' : String(p.max), false)}
                     className={chip(on)}
                     data-testid={`drill-age-${key}`}
                   >
@@ -659,33 +687,57 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
           </div>
         </div>
 
-        {/* Focus tags: the fixed list + the coach's own */}
+        {/* Themes (Teemat, the focus tags): the fixed list + the coach's own */}
         <div className={`${cardStyle} flex flex-col gap-2`}>
           <span id="drill-tags-label" className={`${labelStyle} mb-0!`}>
-            {t('training.drills.focus', 'Focus')}
+            {t('training.drills.focus', 'Themes')}
           </span>
-          <div role="group" aria-labelledby="drill-tags-label" className="flex flex-wrap gap-2" data-testid="drill-tags">
-            {DRILL_FOCUS_TAGS.map((tag) => {
-              const on = draft.focusTags.includes(tag);
-              return (
-                <button key={tag} type="button" aria-pressed={on} disabled={!on && tagsFull} onClick={() => toggleTag(tag)} className={chip(on)}>
+          {/* U13: how the focus differs from the type above (some words are in both). */}
+          <p id="drill-tags-hint" className="text-[13px] leading-snug text-ink-3" data-testid="drill-tags-hint">
+            {t('training.drills.focusHint', 'What the drill works on – these themes find the drill when you make a practice session from a theme.')}
+          </p>
+          <div role="group" aria-labelledby="drill-tags-label" aria-describedby="drill-tags-hint" className="flex flex-wrap gap-2" data-testid="drill-tags">
+            {shownTags.map((tag) => {
+              const on = hasTagIn(draft.focusTags, tag);
+              // A selected own theme is removed with its X; any other chip toggles.
+              return on && !isFixedFocusTag(tag) ? (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleTag(tag)}
+                  aria-label={t('training.drills.tagRemove', 'Remove theme {{tag}}', { tag })}
+                  className={`${chipSelectedStyle} min-h-11! pr-3!`}
+                  data-testid="drill-own-tag"
+                >
+                  {tag}
+                  <HiXMark className="h-4 w-4" aria-hidden="true" />
+                </button>
+              ) : (
+                <button
+                  key={tag}
+                  type="button"
+                  aria-pressed={on}
+                  disabled={!on && tagsFull}
+                  onClick={() => toggleTag(tag)}
+                  className={chip(on)}
+                  data-testid="drill-tag"
+                  data-tag={tag}
+                >
                   {focusTagLabel(t, tag)}
                 </button>
               );
             })}
-            {ownTags.map((tag) => (
+            {tagCandidates.length > shownTags.length && (
               <button
-                key={tag}
                 type="button"
-                onClick={() => toggleTag(tag)}
-                aria-label={t('training.drills.tagRemove', 'Remove tag {{tag}}', { tag })}
-                className={`${chipSelectedStyle} min-h-11! pr-3!`}
-                data-testid="drill-own-tag"
+                onClick={() => setAllTags(true)}
+                aria-expanded={false}
+                className={`${linkStyle} min-h-11 px-2 text-[14px]`}
+                data-testid="drill-tags-all"
               >
-                {tag}
-                <HiXMark className="h-4 w-4" aria-hidden="true" />
+                {t('training.drills.focusShowAll', 'Show all ({{count}})', { count: tagCandidates.length })}
               </button>
-            ))}
+            )}
           </div>
           <div className="flex items-center gap-2">
             <input
@@ -700,8 +752,8 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
                 }
               }}
               disabled={tagsFull}
-              placeholder={t('training.drills.ownTagPlaceholder', 'Own tag, e.g. 1v1')}
-              aria-label={t('training.drills.ownTagLabel', 'Own tag')}
+              placeholder={t('training.drills.ownTagPlaceholder', 'Own theme, e.g. 1v1')}
+              aria-label={t('training.drills.ownTagLabel', 'Own theme')}
               className={`${inlineFieldStyle} min-w-0 flex-1`}
               data-testid="drill-own-tag-input"
             />
@@ -769,10 +821,10 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
           </p>
         </div>
 
-        {/* The coaching points and the heading they show under (#9, D2) */}
+        {/* The key points (Painopisteet) and the heading they show under (#9, D2) */}
         <div className={`${cardStyle} flex flex-col`}>
           <label htmlFor="drill-points" className={labelStyle}>
-            {t('training.drills.coachingPoints', 'Coaching points')}
+            {t('training.drills.coachingPoints', 'Key points')}
           </label>
           <div
             role="radiogroup"
@@ -859,54 +911,8 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
           )}
         </div>
 
-        {/* Equipment: the name takes the row, the count a fixed 80 px (D1) */}
-        <div className={`${cardStyle} flex flex-col gap-2`}>
-          <span className={`${labelStyle} mb-0!`}>{t('training.drills.equipment', 'Equipment')}</span>
-          {draft.equipment.map((e, i) => (
-            <div key={i} className="flex items-center gap-2" data-testid="drill-equipment-row">
-              <input
-                type="text"
-                value={e.type}
-                onChange={(ev) => updateEquipment(i, { type: ev.target.value })}
-                placeholder={t('training.drills.equipmentType', 'e.g. cones')}
-                aria-label={t('training.drills.equipmentTypeLabel', 'Equipment {{n}}', { n: i + 1 })}
-                maxLength={TRAINING_LIMITS.SHORT_TEXT_MAX}
-                className={`${inlineFieldStyle} min-w-0 flex-1`}
-                data-testid="drill-equipment-name"
-              />
-              <NumericInput
-                min={0}
-                max={999}
-                value={e.quantity}
-                onValueChange={(quantity) => {
-                  if (quantity !== undefined) updateEquipment(i, { quantity });
-                }}
-                aria-label={t('training.drills.equipmentQuantity', 'Quantity {{n}}', { n: i + 1 })}
-                className={`${inlineFieldStyle} w-20! flex-none text-center tabular-nums`}
-                data-testid="drill-equipment-quantity"
-              />
-              <button
-                type="button"
-                onClick={() => set('equipment', draft.equipment.filter((_, j) => j !== i))}
-                aria-label={t('training.drills.equipmentRemove', 'Remove equipment {{n}}', { n: i + 1 })}
-                className={iconButtonCancelStyle}
-              >
-                <HiXMark className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </div>
-          ))}
-          {draft.equipment.length < TRAINING_LIMITS.LIST_MAX && (
-            <button
-              type="button"
-              onClick={() => set('equipment', [...draft.equipment, { type: '', quantity: 1 }])}
-              className={`${secondaryButtonStyle} min-h-11! self-start px-4! text-sm!`}
-              data-testid="drill-equipment-add"
-            >
-              <HiPlus className="h-5 w-5" aria-hidden="true" />
-              {t('training.drills.equipmentAdd', 'Add equipment')}
-            </button>
-          )}
-        </div>
+        {/* Välineet (P): fixed types, the drawing's things, "× ryhmää" and own rows */}
+        <EquipmentEditor rows={equipment} diagram={draft.diagram} onChange={(rows) => set('equipment', rows)} />
       </TrainingModal>
 
       <ConfirmationModal
