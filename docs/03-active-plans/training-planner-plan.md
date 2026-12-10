@@ -1,5 +1,16 @@
 # Training planner plan (Harjoitukset, inside MatchOps)
 
+**Released to everyone (2026-12-09, PR `feat/treenit-release`):** Treenit is on for every coach,
+cloud and local mode, with no SQL grant - the code switch `TRAINING_FOR_EVERYONE` in
+`src/training/feature.ts` is the one rollback (false = only accounts with the `training` flag see
+the UI). The training data paths (cloud->local download and delete-cloud check, launch hydration,
+the deletion pass, sync, backup, migration, data / account deletion) are never gated. The basic
+layout has a "Treenit" row that opens the whole planner; the tab carries an "Uusi" badge until first
+opened; a one-time "Näin aloitat" card on the tab; the Pelit training row shows only for coaches
+with a practice or a slot. Groups (`TRAINING_GROUPS_ENABLED`), the club layer and the AI sketch
+(labs) stay off. LATER (after the 1-2 month watch): remove the flag, the switch and the prod
+`account_features` training rows (release review 1.3 option A).
+
 **Status (2026-12-04):** owner decisions of 2026-12-04 recorded (all open questions closed, section
 11). **The MVP starts now** on coaches' own accounts, behind an account flag. **Built so far
 (PR 1, foundation, branch `feat/training-p1-foundation`):** the data model (`src/training/`),

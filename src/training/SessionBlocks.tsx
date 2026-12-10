@@ -163,7 +163,8 @@ export function Stepper({
 
 function Thumb({ diagram, gameType, size = 'w-[84px]' }: { diagram: DrillDiagram; gameType: GameType; size?: string }) {
   return (
-    <div className={`${size} flex-shrink-0 overflow-hidden rounded-[10px]`}>
+    // A picture only: its text labels are not read out with the row (U18).
+    <div className={`${size} flex-shrink-0 overflow-hidden rounded-[10px]`} aria-hidden="true">
       <DrillDiagramThumb diagram={diagram} gameType={gameType} fallbackWidth={84} />
     </div>
   );
@@ -185,6 +186,8 @@ export interface BlockCardProps {
   groups?: string[][];
   /** How many players the groups are sized for (the expected count, else the roster). */
   sizingPlayers: number;
+  /** The library drill's own type ("Small-sided game"), shown as the row's kind (U12); none for a practice-only harjoite. */
+  kindLabel?: string;
   playerName: (id: string) => string;
   onChange: (block: TrainingBlock) => void;
   onMove: (direction: -1 | 1) => void;
@@ -232,12 +235,12 @@ export function BlockCard(props: BlockCardProps) {
         >
           {index + 1}
         </span>
-        <h4 className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-3">
+        <h4 className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-3" data-testid="block-kind">
           {block.type === 'groups'
             ? t('training.groups.titleMinutes', 'In groups · {{n}} min', { n: groupsBlockMinutes(block) })
             : block.phase === 'warmup'
               ? t('training.session.warmup', 'Warm-up')
-              : t('training.session.drillBlock', 'Drill')}
+              : (props.kindLabel ?? '')}
         </h4>
         <button
           type="button"
@@ -333,25 +336,26 @@ function ActivityBody({ block, gameType, levels, onChange, onEdit }: BlockCardPr
   const { t } = useTranslation();
   const name = blockName(t, block);
   // Only a real picture: an empty placeholder read as a broken image (C4).
-  const hasThumb = !!block.diagram;
+  // E5: the name and the start of the instructions sit beside the picture, so a row is
+  // about 200 px tall instead of 250-290 and more of the practice fits on a phone.
   return (
     <div className="flex flex-col gap-2.5">
-      <p
-        className={`break-words font-display text-[19px] font-extrabold leading-[1.1] ${block.title?.trim() || block.drillId ? 'text-ink' : 'text-ink-3'}`}
-        data-testid="block-name"
-      >
-        {name}
-      </p>
-      {(hasThumb || block.description) && (
-        <div className="flex items-start gap-3">
-          {block.diagram && <Thumb diagram={block.diagram} gameType={gameType} />}
+      <div className="flex items-start gap-3">
+        {block.diagram && <Thumb diagram={block.diagram} gameType={gameType} size="w-16" />}
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <p
+            className={`break-words font-display text-[18px] font-extrabold leading-[1.1] ${block.title?.trim() || block.drillId ? 'text-ink' : 'text-ink-3'}`}
+            data-testid="block-name"
+          >
+            {name}
+          </p>
           {block.description && (
-            <p className="line-clamp-3 min-w-0 flex-1 whitespace-pre-line text-[14px] leading-snug text-ink-3" data-testid="block-description">
+            <p className="line-clamp-2 whitespace-pre-line text-[13px] leading-snug text-ink-3" data-testid="block-description">
               {block.description}
             </p>
           )}
         </div>
-      )}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <Stepper
           value={block.minutes}

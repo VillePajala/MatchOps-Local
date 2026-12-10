@@ -138,7 +138,7 @@ export interface DrillDiagramObject {
   type: DrillObjectType;
   x: number;
   y: number;
-  /** A palette colour (DIAGRAM_COLORS); version 1 allowed any short text, kept as is. */
+  /** A palette colour (DIAGRAM_COLORS); a version 1 hex colour is kept as is (other text is dropped on read). */
   color?: string;
   /** Degrees clockwise, 0..359 (goals, mannequins, ladders, hurdles). */
   rot?: number;
@@ -563,8 +563,16 @@ export function sessionDurationMinutes(session: Pick<TrainingSession, 'durationM
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export const isTrainingDate = (value: unknown): value is string =>
-  typeof value === 'string' && DATE_RE.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+/**
+ * A real calendar date "YYYY-MM-DD". The round trip rejects an impossible day
+ * ("2026-02-30"), which Date.parse rolls over but Postgres `date` refuses (T6):
+ * such a session could never sync.
+ */
+export const isTrainingDate = (value: unknown): value is string => {
+  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
+  const ms = Date.parse(`${value}T00:00:00Z`);
+  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === value;
+};
 
 // ---------------------------------------------------------------------------
 // Normalizers (storage / cloud -> app). Tolerant: drop what is malformed.
@@ -625,6 +633,20 @@ const rotation = (value: unknown): number | undefined => {
  * fields are optional (texts defaults to none), so a version 1 diagram draws
  * exactly as before. An unknown (newer) version is null.
  */
+/** A hex colour a version 1 picture may hold ("#f80", "#ff8800", with alpha too). */
+const HEX_COLOR_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+/**
+ * A thing's colour (T15): a palette name, or a hex colour kept from a version 1
+ * picture. Any other text ("toString", a CSS keyword) is dropped and the thing
+ * draws in its own colour.
+ */
+const objectColor = (value: unknown): string | undefined => {
+  const palette = oneOf(DIAGRAM_COLORS, value);
+  if (palette) return palette;
+  return typeof value === 'string' && HEX_COLOR_RE.test(value) ? value : undefined;
+};
+
 export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
   if (!isObject(raw) || (raw.v !== 1 && raw.v !== DRILL_DIAGRAM_VERSION)) return null;
   const cap = TRAINING_LIMITS.DIAGRAM_ITEMS_MAX;
@@ -632,13 +654,19 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
   const colorOf = (value: unknown) => oneOf(DIAGRAM_COLORS, value);
 
   const players: DrillDiagramPlayer[] = [];
+  const playerIds = new Set<string>();
   for (const p of list(raw.players)) {
     if (!isObject(p)) continue;
-    const id = str(p.id, 64);
+    const givenId = str(p.id, 64);
     const x = coord(p.x, 68);
     const y = coord(p.y, 100);
     const side = oneOf(['A', 'B', 'N'] as const, p.side);
-    if (!id || x === undefined || y === undefined || !side) continue;
+    if (!givenId || x === undefined || y === undefined || !side) continue;
+    // T14: a repeated id (malformed data, an AI draft) gets a free one, so every player stays drawn
+    // and keys / phase positions are never ambiguous. The first keeps the id its phases name.
+    let id = givenId;
+    for (let n = 2; playerIds.has(id); n++) id = `${givenId.slice(0, 58)}~${n}`;
+    playerIds.add(id);
     players.push({
       id,
       x,
@@ -665,7 +693,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
       type,
       x,
       y,
-      ...optional('color', str(o.color, 32)),
+      ...optional('color', objectColor(o.color)),
       ...optional('rot', rotation(o.rot)),
       ...(type === 'coach' ? optional('label', str(o.label, TRAINING_LIMITS.DIAGRAM_TAG_MAX)) : {}),
     });

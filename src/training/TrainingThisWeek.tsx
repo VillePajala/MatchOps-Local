@@ -90,6 +90,8 @@ function useNextTraining(t: TFunction, allowEdit: boolean) {
               : async (id) => {
                   const ok = await remove(id);
                   if (ok && id === cardId) setCardId(null);
+                  // Same feedback as the Treenit tab (release review T13).
+                  if (!ok) showToast(t('training.session.deleteFailed', 'Could not delete the session. Try again.'), 'error');
                   return ok;
                 }
           }
@@ -173,6 +175,33 @@ export function trainingRowText(t: TFunction, state: TrainingRowState, today: st
 }
 
 /**
+ * The reminder as SHOWN on the row (release review U4): the day and time, then
+ * the action ("Huomenna 17:30: suunnittele"). The action is shown from 360 px
+ * up; on a 320 px phone the row keeps the day and time whole and its dashed
+ * "not planned" ring says the rest. The full sentence (trainingRowText) stays
+ * the row's accessible name.
+ */
+export function reminderShortText(t: TFunction, state: Extract<TrainingRowState, { kind: 'reminder' }>): { when: string; action: string } {
+  const time = state.reminder.slot.start;
+  // Today with an earlier practice too: the sheet behind the row offers "use last time's".
+  const when = state.reminder.kind === 'tomorrow'
+    ? t('training.reminder.tomorrowShort', 'Tomorrow {{time}}', { time })
+    : t('training.reminder.todayShort', 'Today {{time}}', { time });
+  return { when, action: t('training.reminder.planShort', 'plan it') };
+}
+
+/**
+ * Whether the Pelit tab shows the training row at all (owner 2026-12-09,
+ * release review U5): only for a coach who uses Treenit - at least one
+ * practice or one practice slot. Everyone else finds Treenit on its tab, and a
+ * coach who never plans practices in the app gets no training row above the
+ * next match.
+ */
+export function showsTrainingRow(sessions: readonly TrainingSession[], schedule: TrainingSchedule): boolean {
+  return sessions.length > 0 || schedule.slots.length > 0;
+}
+
+/**
  * The Pelit tab's training row (owner 2026-12-07): ALWAYS one slim row for
  * the training - never the two-tile strip - and under it one slim game row
  * only when there is an upcoming game that the dashboard's next-match card
@@ -198,7 +227,11 @@ export function TrainingWeekStrip({
   const today = localDate();
   const state = useMemo(() => trainingRowState(sessions, schedule, new Date()), [sessions, schedule]);
   const text = trainingRowText(t, state, today, locale);
+  const short = state.kind === 'reminder' ? reminderShortText(t, state) : null;
   const showGame = !!nextGame && !gameOnCard;
+  // U5: no row for a coach who has neither a practice nor a slot. (The Practice
+  // Card / editor host stays mounted: a session just deleted from it closes cleanly.)
+  if (!showsTrainingRow(sessions, schedule)) return host;
 
   const tap = () => {
     if (state.kind === 'session') open(state.session.id);
@@ -223,7 +256,16 @@ export function TrainingWeekStrip({
         ) : (
           <HiOutlineClipboardDocumentList className={`h-5 w-5 flex-shrink-0 ${state.kind === 'session' ? 'text-ink-2' : 'text-ink-3'}`} aria-hidden="true" />
         )}
-        <span className={`min-w-0 flex-1 truncate whitespace-nowrap text-[15px] font-semibold ${state.kind === 'none' ? 'text-ink-2' : 'text-ink'}`}>{text}</span>
+        <span className={`min-w-0 flex-1 truncate whitespace-nowrap text-[15px] font-semibold ${state.kind === 'none' ? 'text-ink-2' : 'text-ink'}`}>
+          {short ? (
+            <>
+              {short.when}
+              <span className="hidden min-[360px]:inline" data-testid="week-reminder-action">: {short.action}</span>
+            </>
+          ) : (
+            text
+          )}
+        </span>
         <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
       </button>
       {showGame && nextGame && (
