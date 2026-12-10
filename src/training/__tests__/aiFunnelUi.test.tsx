@@ -273,7 +273,12 @@ describe('Luo kaikki (AI)', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     });
-    expect(screen.getByTestId('ai-funnel-progress-text')).toHaveTextContent('AI is making drills… 1 / 3');
+    expect(screen.getByTestId('ai-funnel-progress-text')).toHaveTextContent('Drill 1 / 3');
+    // Round 2: the progress is a centred card over the whole screen (in <body>), with its title and bar.
+    const overlay = screen.getByTestId('ai-funnel-progress-overlay');
+    expect(overlay.parentElement).toBe(document.body);
+    expect(screen.getByRole('alertdialog', { name: 'AI is making drills' })).toContainElement(screen.getByTestId('ai-funnel-cancel'));
+    expect(screen.getByTestId('ai-funnel-progress-bar')).toHaveAttribute('aria-valuenow', '0');
     expect(within(rowOf('Yksi')).getByTestId('row-funnel-working')).toBeInTheDocument();
     expect(within(rowOf('Kaksi')).getByTestId('row-funnel-queued')).toBeInTheDocument();
     // While a run goes, no second one can start.

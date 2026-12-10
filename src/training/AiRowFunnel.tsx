@@ -24,6 +24,7 @@ import {
   type RowPicture,
 } from './aiFunnel';
 import { SKETCH_TIMEOUT_MS, type SketchInput, type SketchResult } from './aiSketch';
+import AiProgressOverlay from './AiProgressOverlay';
 import { applyPracticeSave } from './sessionBuilder';
 import type { ActivityBlock, Drill, TrainingBlock } from './types';
 
@@ -262,15 +263,17 @@ export function useAiRowFunnel({
 
   const band =
     !available ? null : run ? (
-      <div className={`${cardStyle} flex items-center gap-3`} role="status" data-testid="ai-funnel-progress">
-        <HiOutlineSparkles className="h-6 w-6 flex-none animate-pulse text-action" aria-hidden="true" />
-        <p className="min-w-0 flex-1 text-[15px] leading-snug text-ink" data-testid="ai-funnel-progress-text">
-          {t('training.aiFunnel.progress', 'AI is making drills… {{n}} / {{total}}', { n: run.index + 1, total: run.total })}
-        </p>
-        <button type="button" onClick={cancel} className={`${secondaryButtonStyle} min-h-11! px-4! text-sm!`} data-testid="ai-funnel-cancel">
-          {t('common.cancel', 'Cancel')}
-        </button>
-      </div>
+      // Owner round 2: the progress is a centred card over the screen, never below the fold.
+      <AiProgressOverlay
+        title={t('training.aiFunnel.progressTitle', 'AI is making drills')}
+        detail={t('training.aiFunnel.progress', 'Drill {{n}} / {{total}}', { n: run.index + 1, total: run.total })}
+        progress={run.index / run.total}
+        cancelLabel={t('common.cancel', 'Cancel')}
+        onCancel={cancel}
+        testId="ai-funnel-progress"
+        textTestId="ai-funnel-progress-text"
+        cancelTestId="ai-funnel-cancel"
+      />
     ) : noDrillIds.length >= 2 ? (
       <div className={`${cardStyle} flex flex-col gap-2`} data-testid="ai-funnel-band">
         <p className="text-[15px] leading-snug text-ink" data-testid="ai-funnel-band-text">

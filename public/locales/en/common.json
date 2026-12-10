@@ -4006,7 +4006,7 @@
     "modelNoVision": "{{chosen}} cannot read pictures, so {{model}} is used instead.",
     "sketchModelLabel": "Model used for drill sketches",
     "sketchModelHint": "A sketch is a drawing job: the model has to read your picture. The default is a fast model; the sketch screen shows the model before you send.",
-    "drillSketchNote": "Treenit: a drill sketch (the drawing and the idea text, no players or names) goes the same way - from this phone to your own provider, on your key, only when you press Create drill. Dictating the idea sends only your own voice for transcription when you press Stop; the audio is not kept.",
+    "drillSketchNote": "Treenit: a drill sketch (the drawing and the idea text, no players or names) goes the same way - from this phone to your own provider, on your key, only when you press Create with AI. Dictating the idea sends only your own voice for transcription when you press Stop; the audio is not kept.",
     "usageSketches": "Drill sketches: {{n}}"
   },
   "aiConsent": {
@@ -4790,7 +4790,6 @@
       "penThick": "Thick",
       "hintPen": "Draw with your finger. Pick the colour below.",
       "hintRoute": "Drag the line to add a bend point. Double-tap a point to remove it.",
-      "sizeShort": "Size",
       "sizeChip": "Size of marks: {{size}}",
       "layoutChip": "Ready-made layout",
       "previewDraw": "Draw the drill picture (opens on the full screen)",
@@ -4888,7 +4887,8 @@
       "splitEven": "Split the time evenly",
       "splitDone": "Time split evenly.",
       "dragHandle": "Reorder: {{name}}",
-      "dragHint": "Drag a drill by its handle to change the order, or use the arrow keys on the handle."
+      "dragHint": "Drag a drill by its handle to change the order, or use the arrow keys on the handle.",
+      "dragHintOnce": "Drag from here to reorder"
     },
     "sessions": {
       "emptyBody": "Plan a practice session: the drills in order, from your library or new ones, and parts in groups.",
@@ -5227,15 +5227,14 @@
       "dictateStop": "Stop",
       "dictateTranscribing": "Transcribing…",
       "dictateStarting": "Opening the microphone…",
-      "dictateDone": "Check the text and press Create drill.",
+      "dictateDone": "Check the text and press Create with AI.",
       "dictateTimeout": "The transcription did not finish within {{seconds}} seconds. Try again, or type the idea.",
       "dictateRejected": "Your AI provider could not transcribe that. Try again, or type the idea.",
       "dictateEmpty": "The speech did not come through clearly. Try again closer to the phone.",
       "dictateTooShort": "The recording was under a second, so nothing was sent. Keep recording while you tell the idea.",
       "dictateSilent": "The microphone heard no speech, so nothing was sent. Try again closer to the phone.",
       "privacy": "Only the drawing, your text and (when you dictate) your voice go to your own AI provider, on your key. No players, no names.",
-      "create": "Create drill",
-      "sending": "AI is drawing the drill... {{seconds}} s (can take up to {{max}} s)",
+      "create": "Create with AI",
       "retry": "Try again",
       "errorUnauthorized": "Connect an AI provider in Settings first.",
       "errorQuota": "Your AI provider is limiting requests or your quota is used up. Try again later.",
@@ -5275,7 +5274,9 @@
       "sketchDraw": "Draw on the full screen",
       "sketchDrawShort": "Draw the idea",
       "sketchFullscreen": "Sketch, full screen",
-      "eraser": "Eraser"
+      "eraser": "Eraser",
+      "sendingTitle": "AI is drawing the drill",
+      "elapsed": "{{seconds}} s (can take up to {{max}} s)"
     },
     "intro": {
       "title": "Training: plan a practice session in a few minutes",
@@ -5292,13 +5293,13 @@
       "dictateDone": "Check the text and press Create practice session.",
       "privacy": "Only the cropped picture, your text and the names of your drills go to your own AI provider, on your key. No players. Nothing is stored.",
       "create": "Create practice session",
-      "sending": "AI is reading the plan... {{seconds}} s (can take up to {{max}} s)",
       "errorCutOff": "The answer was cut off before the practice session was complete, and your provider charges for it. Crop to fewer parts of the plan, or pick another sketch model in Settings.",
       "errorInvalid": "The answer could not be read as a practice session.",
       "draftNote": "Made by AI from your photo. Check everything: nothing is saved until you press Save practice session.",
       "counts": "Drills you have: {{matched}} · new for this practice session: {{created}}",
       "leftOut_one": "{{count}} unclear part was left out",
-      "leftOut_other": "{{count}} unclear parts were left out"
+      "leftOut_other": "{{count}} unclear parts were left out",
+      "sendingTitle": "AI is reading the plan"
     },
     "aiFunnel": {
       "noDrill": "No drill",
@@ -5308,7 +5309,7 @@
       "band_other": "{{count}} rows without a drill",
       "createAll": "Create all (AI)",
       "about": "about ${{usd}}",
-      "progress": "AI is making drills… {{n}} / {{total}}",
+      "progress": "Drill {{n}} / {{total}}",
       "working": "AI is making the drill…",
       "queued": "Waiting",
       "cancelled": "Stopped. Drills made: {{made}}",
@@ -5324,7 +5325,8 @@
       "confirm": "Create",
       "privacy": "The row's name and text, the theme, the age and the minutes go to your own AI provider, on your key. No players. Nothing is stored.",
       "privacyPhoto": "The row's name and text, the theme, the age, the minutes and the part of your plan photo by the row go to your own AI provider, on your key. No players. Nothing is stored.",
-      "onlyHere": "The drill is only for this practice session. \"Save to the library\" adds it to your drills."
+      "onlyHere": "The drill is only for this practice session. \"Save to the library\" adds it to your drills.",
+      "progressTitle": "AI is making drills"
     },
     "segment": {
       "label": "Training",
@@ -5335,7 +5337,7 @@
       "manual": "By hand",
       "manualHint": "Draw the field and write the drill yourself",
       "sketch": "From a sketch (AI)",
-      "sketchHint": "Sketch or dictate it, and the AI drafts the drill",
+      "sketchHint": "Draw and/or dictate, and the AI makes the drill",
       "photo": "From a photo (AI)",
       "photoHint": "A photo of a drill drawn on paper"
     },
@@ -5345,7 +5347,7 @@
       "theme": "From a theme",
       "themeHint": "We suggest drills that suit the theme",
       "photo": "From a photo (AI)",
-      "photoHint": "A photo of your paper plan becomes a practice session"
+      "photoHint": "Take a photo of your plan and the AI makes a practice session"
     },
     "equipment": {
       "kind": {
@@ -5386,9 +5388,9 @@
       "unitCount": "pcs",
       "unitPerPlayer": "/ player",
       "fromDiagram": "From the drawing",
-      "manual": "by hand",
-      "reset": "Reset",
-      "resetLabel": "Use the drawing's count: {{name}}"
+      "resetLabel": "Use the drawing's count: {{name}}",
+      "less": "Fewer: {{name}}",
+      "more": "More: {{name}}"
     }
   },
   "clubAdmin": {

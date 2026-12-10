@@ -19,7 +19,7 @@
  * No club logos or branding (#8): MatchOps only.
  */
 
-import { diagramAspect, diagramAtFrame, frameCount } from './diagram';
+import { diagramAtFrame, displayAspect, frameCount } from './diagram';
 import type { DrillDiagram } from './types';
 import { hasDrillContent, shareItems, type ShareItem, type ShareModel, type ShareTable } from './shareModel';
 
@@ -299,84 +299,6 @@ function createPainter(opts: RenderOptions) {
     draw: (ctx, x, y) => ls.forEach((l, i) => text(ctx, l, x + indent, y + lh * i + lh * asc, f, color)),
   });
 
-  // --- The band (overview) ---
-
-  /** The navy band with the slanted cut: age group, title, the day and time, the place and coaches. Full width (x = 0). */
-  const band = (model: ShareModel, W: number, m: number): Block => {
-    const inner = W - m * 2;
-    const teamF = F.d(700, 28);
-    let titleSize = 150;
-    const longest = model.title.split(/\s+/).reduce((a, w) => (w.length > a.length ? w : a), '');
-    while (titleSize > 84 && widthOf(longest, F.d(800, titleSize, true)) > inner) titleSize -= 6;
-    const titleF = F.d(800, titleSize, true);
-    const titleLines = clampLines(model.title, titleF, inner, 3);
-    const titleLh = Math.round(titleSize * 0.9);
-    const wdF = F.d(700, 30);
-    const bigF = F.d(800, 84, true);
-    const timeF = F.d(700, 44);
-    const placeF = F.b(500, 28);
-    // The place, then the coaches (the length is in the footer).
-    const extra = [model.when.place, ...model.meta.filter((x) => x !== model.lengthText)].filter((x): x is string => !!x);
-    const placeLines = extra.flatMap((x) => clampLines(x, placeF, inner, 2));
-    const top = 52;
-    const teamH = model.when.team ? 40 : 0;
-    const whenH = 92;
-    const bottomPad = 78;
-    const h = top + teamH + titleLines.length * titleLh + 22 + whenH + placeLines.length * 40 + bottomPad;
-    return {
-      h,
-      draw: (ctx, x, y) => {
-        ctx.fillStyle = NAVY;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + W, y);
-        ctx.lineTo(x + W, y + h * 0.82);
-        ctx.lineTo(x, y + h);
-        ctx.closePath();
-        ctx.fill();
-        let yy = y + top;
-        if (model.when.team) {
-          text(ctx, model.when.team, x + m, yy + 26, teamF, AMBER);
-          yy += teamH;
-        }
-        titleLines.forEach((l, i) => text(ctx, l, x + m - 4, yy + titleLh * i + titleSize * 0.8, titleF, '#ffffff'));
-        yy += titleLines.length * titleLh + 22;
-        const base = yy + 74;
-        let cx = x + m;
-        text(ctx, model.when.weekday, cx, base, wdF, BAND_SOFT);
-        cx += widthOf(model.when.weekday, wdF) + 20;
-        text(ctx, model.when.dayMonth, cx, base, bigF, AMBER);
-        cx += widthOf(model.when.dayMonth, bigF) + 20;
-        if (model.when.time) text(ctx, model.when.time, cx, base, timeF, '#ffffff');
-        yy += whenH;
-        placeLines.forEach((l, i) => text(ctx, l, x + m, yy + 40 * i + 30, placeF, BAND_SOFT));
-      },
-    };
-  };
-
-  /** One running-order row: the time, the name and the harjoite's number (a bare block is light, without a number). */
-  const orderRow = (row: ShareModel['timeline'][number], number: number | undefined, W: number): Block => {
-    const clockF = F.d(700, 40);
-    const nameF = F.b(600, 32);
-    const numF = F.d(800, 52, true);
-    const numW = number !== undefined ? widthOf(String(number), numF) + 24 : 0;
-    const nameX = 24 + 100 + 24;
-    const nameLines = clampLines(row.label, nameF, W - nameX - 24 - numW, 2);
-    const h = Math.max(84, nameLines.length * 40 + 44);
-    return {
-      h: h + 4,
-      draw: (ctx, x, y) => {
-        ctx.fillStyle = row.muted ? MUTED_BG : NAVY;
-        ctx.fillRect(x, y, W, h);
-        const fg = row.muted ? INK_2 : '#ffffff';
-        text(ctx, row.clock, x + 24, y + h / 2 + 14, clockF, fg);
-        const top = y + (h - nameLines.length * 40) / 2;
-        nameLines.forEach((l, i) => text(ctx, l, x + nameX, top + 40 * i + 30, nameF, fg));
-        if (number !== undefined) text(ctx, String(number), x + W - 24, y + h / 2 + 19, numF, AMBER, 'right');
-      },
-    };
-  };
-
   /** The amber number tag on a tile's top-left corner (a parallelogram). */
   const numberTag = (ctx: Ctx, n: number, x: number, y: number, size: number) => {
     const f = F.d(800, size, true);
@@ -404,118 +326,6 @@ function createPainter(opts: RenderOptions) {
     text(ctx, label, right - w / 2, top + h * 0.68, f, '#ffffff', 'center');
   };
 
-  const TILE_PIC_H = 340;
-
-  /** A tile: the key picture on navy with the number tag (and the phase badge), then the name and the time. */
-  const tile = (item: ShareItem, number: number, cellW: number): Block => {
-    const nameF = F.d(700, 38);
-    const tmF = F.d(700, 28);
-    const tmW = widthOf(`${item.clock} ${item.minutes} min`, tmF);
-    const nameLines = clampLines(item.title, nameF, cellW - tmW - 12, 2);
-    const capH = 8 + nameLines.length * 40 + 6;
-    const descF = F.b(400, 26);
-    const desc = item.diagram ? [] : clampTexts(measure, [...item.paragraphs, ...item.points], cellW - 40, 7);
-    return {
-      h: TILE_PIC_H + capH,
-      draw: (ctx, x, y) => {
-        ctx.fillStyle = NAVY;
-        roundRect(ctx, x, y, cellW, TILE_PIC_H, 4);
-        ctx.fill();
-        if (item.diagram) {
-          const k = keyFrameIndex(item.diagram);
-          const p = fit(diagramAspect(item.diagram.area), cellW, TILE_PIC_H);
-          picture(ctx, imageOf(item.diagram, k, SMALL_PX), x + (cellW - p.w) / 2, y + (TILE_PIC_H - p.h) / 2, p.w, p.h, 4);
-          const n = frameCount(item.diagram);
-          if (n > 1) phasesBadge(ctx, opts.phasesLabel(n), x + cellW - 10, y + 10, 20);
-        } else {
-          const ls = desc.flatMap((d) => wrap(d, descF, cellW - 40)).slice(0, 7);
-          ls.forEach((l, i) => text(ctx, l, x + 20, y + 100 + 36 * i, descF, '#e2e8f0'));
-        }
-        numberTag(ctx, number, x, y, 64);
-        const base = y + TILE_PIC_H + 8 + 32;
-        nameLines.forEach((l, i) => text(ctx, l, x, base + 40 * i, nameF, INK));
-        const tmMin = ` ${item.minutes} min`;
-        text(ctx, tmMin, x + cellW, base, tmF, INK_2, 'right');
-        text(ctx, item.clock, x + cellW - widthOf(tmMin, tmF), base, tmF, AMBER_DARK, 'right');
-      },
-    };
-  };
-
-  /** "Mukaan kentälle": every drill's equipment, one tick box a line. */
-  const kitCard = (model: ShareModel, cellW: number, cols = 1): Block => {
-    const pad = 26;
-    const inner = cellW - pad * 2;
-    const colGap = 36;
-    const colW = (inner - colGap * (cols - 1)) / cols;
-    const titleF = F.d(800, 46, true);
-    const bodyF = F.b(500, 22);
-    const itemF = F.b(500, 26);
-    const itemLh = 32;
-    const titleLines = wrap(model.labels.kitTitle, titleF, inner);
-    const bodyLines = wrap(model.labels.kitBody, bodyF, inner);
-    const items = model.equipment.map((e) => wrap(e, itemF, colW - 42));
-    // Row by row, `cols` things to a row.
-    const rows: string[][][] = [];
-    for (let i = 0; i < items.length; i += cols) rows.push(items.slice(i, i + cols));
-    const rowH = (r: string[][]) => Math.max(...r.map((l) => l.length)) * itemLh + 22;
-    const itemsH = rows.reduce((sum, r) => sum + rowH(r), 0);
-    const h = pad + titleLines.length * 50 + 8 + bodyLines.length * 30 + 14 + itemsH + pad;
-    return {
-      h,
-      draw: (ctx, x, y) => {
-        ctx.strokeStyle = NAVY;
-        ctx.lineWidth = 3;
-        roundRect(ctx, x + 1.5, y + 1.5, cellW - 3, h - 3, 4);
-        ctx.stroke();
-        let yy = y + pad;
-        titleLines.forEach((l) => {
-          text(ctx, l, x + pad, yy + 42, titleF, NAVY);
-          yy += 50;
-        });
-        yy += 8;
-        bodyLines.forEach((l) => {
-          text(ctx, l, x + pad, yy + 23, bodyF, INK_2);
-          yy += 30;
-        });
-        yy += 14;
-        for (const r of rows) {
-          r.forEach((ls, c) => {
-            const cx = x + pad + c * (colW + colGap);
-            ctx.strokeStyle = RULE;
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.moveTo(cx, yy);
-            ctx.lineTo(cx + colW, yy);
-            ctx.stroke();
-            ctx.strokeStyle = NAVY;
-            ctx.lineWidth = 2.5;
-            roundRect(ctx, cx, yy + 12, 26, 26, 3);
-            ctx.stroke();
-            ls.forEach((l, i) => text(ctx, l, cx + 42, yy + 11 + itemLh * i + 24, itemF, INK));
-          });
-          yy += rowH(r);
-        }
-      },
-    };
-  };
-
-  /** Two tiles (or a tile and the kit card) side by side. */
-  const tileRow = (cells: Block[], W: number, gap: number): Block => {
-    const cellW = (W - gap) / 2;
-    const h = Math.max(...cells.map((c) => c.h));
-    return { h, draw: (ctx, x, y) => cells.forEach((c, i) => c.draw(ctx, x + i * (cellW + gap), y, cellW)) };
-  };
-
-  /** The tiles two to a row, with the kit card in the next free cell. */
-  const tileRows = (model: ShareModel, drills: { item: ShareItem; number: number }[], W: number): Block[] => {
-    const gapX = 26;
-    const cellW = (W - gapX) / 2;
-    const cells: Block[] = drills.map((d) => tile(d.item, d.number, cellW));
-    const rows: Block[] = [];
-    if (model.equipment.length > 0) cells.push(kitCard(model, cellW));
-    for (let i = 0; i < cells.length; i += 2) rows.push(tileRow(cells.slice(i, i + 2), W, gapX));
-    return rows;
-  };
 
   /** The heading of a section ("Painopisteet"): a thick navy rule above, italic condensed. */
   const sectionHead = (s: string, W: number, k: number): Block => {
@@ -688,7 +498,7 @@ function createPainter(opts: RenderOptions) {
     // The key picture, then the phase steps.
     if (item.diagram) {
       const diagram = item.diagram;
-      const aspect = diagramAspect(diagram.area);
+      const aspect = displayAspect(diagram.area);
       const p = fit(aspect, W, o.heroMaxH);
       heroH = p.h;
       parts.push(space(34 * k), {
@@ -827,7 +637,7 @@ function createPainter(opts: RenderOptions) {
   };
 
   const helpers = { F, measure, widthOf, inkRight, wrap, clampLines, imageOf, text, roundRect, picture, stack, space, lines, numberTag, phasesBadge };
-  return { band, orderRow, tileRows, partBlock, groupsBlocks, detailStrip, fitDetail, drawFooter, FOOTER_H, space, helpers };
+  return { partBlock, groupsBlocks, detailStrip, fitDetail, drawFooter, FOOTER_H, space, helpers };
 }
 
 /** The harjoitteet that get a number, a tile and (on the phone) their own image, in order. */
@@ -865,16 +675,6 @@ const newCanvas = (w: number, h: number): { canvas: HTMLCanvasElement; ctx: Ctx 
   ctx.fillRect(0, 0, w, canvas.height);
   return { canvas, ctx };
 };
-
-/** The overview's blocks under the band: the running order, the tiles with the kit card, the parts and groups. */
-function overviewBlocks(P: ReturnType<typeof createPainter>, model: ShareModel, W: number): { block: Block; gapBefore: number }[] {
-  const out: { block: Block; gapBefore: number }[] = [];
-  orderRows(model).forEach(({ row, number }, i) => out.push({ block: P.orderRow(row, number, W), gapBefore: i === 0 ? 34 : 0 }));
-  P.tileRows(model, numberedDrills(model), W).forEach((b, i) => out.push({ block: b, gapBefore: i === 0 ? 34 : 30 }));
-  for (const s of model.sections) if (s.kind === 'part') out.push({ block: P.partBlock(s, W), gapBefore: 20 });
-  for (const g of P.groupsBlocks(model, W)) out.push({ block: g, gapBefore: 20 });
-  return out;
-}
 
 // --- The PDF's pages ---------------------------------------------------------------------
 //
@@ -1144,7 +944,7 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
         roundRect(ctx, x, y, cellW, picH, u(4));
         ctx.fill();
         if (item.diagram) {
-          const p = fit(diagramAspect(item.diagram.area), cellW, picH);
+          const p = fit(displayAspect(item.diagram.area), cellW, picH);
           picture(ctx, imageOf(item.diagram, keyFrameIndex(item.diagram), SMALL_PX), x + (cellW - p.w) / 2, y + (picH - p.h) / 2, p.w, p.h, u(3));
           const n = frameCount(item.diagram);
           if (n > 1) phasesBadge(ctx, opts.phasesLabel(n), x + cellW - u(8), y + u(8), u(12));
@@ -1325,7 +1125,7 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
     let heroH = 0;
     if (item.diagram) {
       const diagram = item.diagram;
-      const aspect = diagramAspect(diagram.area);
+      const aspect = displayAspect(diagram.area);
       // The mock-up: the picture 60 % and the steps 80 % of the page's width.
       const p = fit(aspect, PW * 0.6, heroMaxH);
       heroH = p.h;
@@ -1477,10 +1277,10 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
     return block;
   };
 
-  /** The footer (mock-up): the MatchOps mark and "Tehty MatchOpsilla" left, the page right. */
-  const footer = (ctx: Ctx, right: string | null) => {
+  /** The footer (mock-up): the MatchOps mark and "Tehty MatchOpsilla" left, the page right (at the foot of `pageH`). */
+  const footer = (ctx: Ctx, right: string | null, pageH: number = PH) => {
     const f = F.b(600, u(13));
-    const base = PH - u(22) - u(4);
+    const base = pageH - u(22) - u(4);
     ctx.beginPath();
     ctx.arc(M + u(11), base - u(4.5), u(11), 0, Math.PI * 2);
     ctx.fillStyle = AMBER;
@@ -1602,10 +1402,51 @@ export interface PhoneImage {
 }
 
 /**
+ * The overview image (owner round 2, 2026-12-10): the whole practice as the
+ * PDF's page 1 shows it - the band, the running order as a strip, every
+ * harjoite's picture in the two-column grid and "Mukaan kentälle" - drawn at
+ * the phone images' width. All the harjoitteet are on it: where they do not
+ * fit an A4 page at the smallest pictures, the image grows taller.
+ */
+export function overviewImageCanvas(model: ShareModel, opts: RenderOptions, P: ReturnType<typeof createPainter> = createPainter(opts)): HTMLCanvasElement {
+  const D = createPdfPainter(P, model, opts);
+  const { u, M, W } = D;
+  const drills = numberedDrills(model);
+  const band = D.band();
+  const strip = D.strip();
+  const top = band.h + u(20) + strip.h + u(18);
+  const withKit = model.equipment.length > 0;
+  const picH = D.fitGrid(drills, withKit, D.FOOT_TOP - top) ?? u(PDF_TILE_PIC.min);
+  const grid = D.grid(drills, withKit, picH);
+  // Ryhmissä (hidden for now, #20): who leads where and the groups, under the grid.
+  const extra: Block[] = [];
+  for (const sct of model.sections) if (sct.kind === 'part') extra.push(P.partBlock(sct, W));
+  extra.push(...P.groupsBlocks(model, W));
+  const gap = u(14);
+  const contentBottom = top + grid.h + extra.reduce((sum, b) => sum + gap + b.h, 0);
+  const pageH = Math.max(PDF_PAGE.h, Math.ceil(contentBottom + (PDF_PAGE.h - D.FOOT_TOP)));
+  const k = SHARE_PAGE.w / PDF_PAGE.w;
+  const { canvas, ctx } = newCanvas(SHARE_PAGE.w, Math.round(pageH * k));
+  ctx.scale(k, k);
+  band.draw(ctx, 0, 0, PDF_PAGE.w);
+  strip.draw(ctx, M, band.h + u(20), W);
+  grid.draw(ctx, M, top, W);
+  let y = top + grid.h;
+  for (const b of extra) {
+    y += gap;
+    b.draw(ctx, M, y, W);
+    y += b.h;
+  }
+  D.footer(ctx, model.when.team ?? model.lengthText, pageH);
+  return canvas;
+}
+
+/**
  * The phone images one at a time (T12: drawn, encoded and released before
- * the next): the overview first, then one image per harjoite, each as tall
- * as its content (at most PHONE_MAX_H; a longer harjoite is drawn smaller and
- * its longest texts end with "…", never split).
+ * the next): the overview first (the PDF's page 1, overviewImageCanvas), then
+ * one image per harjoite, each as tall as its content (at most PHONE_MAX_H; a
+ * longer harjoite is drawn smaller and its longest texts end with "…", never
+ * split).
  */
 export function* phoneImageCanvases(model: ShareModel, opts: RenderOptions): Generator<PhoneImage, void, undefined> {
   const { w: PW, margin: m } = SHARE_PAGE;
@@ -1614,22 +1455,7 @@ export function* phoneImageCanvases(model: ShareModel, opts: RenderOptions): Gen
   const drills = numberedDrills(model);
   const right = model.when.team;
 
-  {
-    const band = P.band(model, PW, m);
-    const blocks = overviewBlocks(P, model, W);
-    const contentH = blocks.reduce((s, b) => s + b.gapBefore + b.block.h, 0);
-    const height = band.h + contentH + 40 + P.FOOTER_H;
-    const { canvas, ctx } = newCanvas(PW, height);
-    band.draw(ctx, 0, 0, PW);
-    let y = band.h;
-    for (const b of blocks) {
-      y += b.gapBefore;
-      b.block.draw(ctx, m, y, W);
-      y += b.block.h;
-    }
-    P.drawFooter(ctx, model, PW, height, m, model.when.team ?? model.lengthText);
-    yield { canvas, label: model.labels.overview };
-  }
+  yield { canvas: overviewImageCanvas(model, opts, P), label: model.labels.overview };
 
   for (const { item, number } of drills) {
     const strip = P.detailStrip(model, `${number} / ${drills.length}`, PW, m);

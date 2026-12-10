@@ -16,6 +16,7 @@ import {
   PHASE_TWEEN_MS,
   diagramAspect,
   diagramAtFrame,
+  displayTurn,
   frameCount,
   gridStepY,
   hasRef,
@@ -626,6 +627,40 @@ function DrillDiagramBoard({
 
 export default memo(DrillDiagramBoard);
 
+/** The CSS that turns a board W x H into its screen box (top-left origin, clockwise). */
+export const turnedBoardStyle = (boardH: number): React.CSSProperties => ({
+  position: 'absolute',
+  left: 0,
+  top: 0,
+  transformOrigin: '0 0',
+  transform: `translate(${boardH}px, 0) rotate(90deg)`,
+});
+
+/**
+ * The board as every still surface shows it (owner round 2: the ONE display
+ * transform, `displayTurn`): `boxWidth` is the width on the screen. A half
+ * pitch is turned 90 degrees clockwise (goal on the right) with what is read
+ * kept upright; other areas draw as stored. The form preview, the full
+ * screen, the cards, thumbnails and the share images use the same transform.
+ */
+export const DisplayBoard = memo(function DisplayBoard({
+  boxWidth,
+  ...props
+}: Omit<DrillDiagramBoardProps, 'width' | 'turn'> & { boxWidth: number }) {
+  const turn = displayTurn(props.diagram.area);
+  if (!turn) return <DrillDiagramBoard {...props} width={boxWidth} />;
+  // Turned: the board's own width runs down the box, its height across it.
+  const W = Math.max(1, Math.round(boxWidth * diagramAspect(props.diagram.area)));
+  const H = boardHeight(props.diagram, W);
+  return (
+    <div className="relative overflow-hidden" style={{ width: H, height: W }} data-testid="display-board" data-turned="true">
+      <div style={turnedBoardStyle(H)}>
+        <DrillDiagramBoard {...props} width={W} turn={turn} />
+      </div>
+    </div>
+  );
+});
+
 /** A still diagram that fills its container's width (library cards, the Practice Card). */
 export const DrillDiagramThumb = memo(function DrillDiagramThumb({
   diagram,
@@ -663,7 +698,7 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
   const first = useMemo(() => diagramAtFrame(diagram, 0), [diagram]);
   return (
     <div ref={ref} className="relative w-full" aria-hidden="true" data-near={near ? 'true' : 'false'}>
-      <DrillDiagramBoard diagram={first} width={width} gameType={gameType} still grass={near} />
+      <DisplayBoard diagram={first} boxWidth={width} gameType={gameType} still grass={near} />
       {/* A phased drill (#33) says so on its small picture: a play mark and the number of frames. */}
       {frames > 1 && (
         <span
@@ -876,37 +911,34 @@ export function PhaseControls({
   playback,
   className = '',
   testId = 'phase-controls',
-  vertical = false,
 }: {
   playback: PhasePlayback;
   className?: string;
   testId?: string;
-  /** A column (the full screen's side in landscape): play is an icon only. */
-  vertical?: boolean;
 }) {
   const { t } = useTranslation();
   const { count, frame, playing, reduced, toggle, step, goTo } = playback;
   if (count < 2) return null;
   const playLabel = playing ? t('training.phases.pause', 'Pause') : t('training.phases.play', 'Play');
   return (
-    <div className={`flex items-center justify-center gap-1.5 ${vertical ? 'flex-col' : ''} ${className}`} role="group" aria-label={t('training.phases.label', 'Phases')} data-testid={testId}>
+    <div className={`flex items-center justify-center gap-1.5 ${className}`} role="group" aria-label={t('training.phases.label', 'Phases')} data-testid={testId}>
       {!reduced && (
         <button
           type="button"
           onClick={toggle}
           aria-label={playLabel}
           aria-pressed={playing}
-          className={`flex h-11 flex-shrink-0 items-center justify-center gap-1.5 rounded-full ${vertical ? 'w-11' : 'px-3.5'} text-[14px] font-bold ${playing ? 'border border-white/10 bg-surface-2 text-ink' : 's1-primary'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`}
+          className={`flex h-11 flex-shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-[14px] font-bold ${playing ? 'border border-white/10 bg-surface-2 text-ink' : 's1-primary'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`}
           data-testid={`${testId}-play`}
         >
           {playing ? <HiPause className="h-5 w-5" aria-hidden="true" /> : <HiPlay className="h-5 w-5" aria-hidden="true" />}
-          {!vertical && playLabel}
+          {playLabel}
         </button>
       )}
       <button type="button" onClick={() => step(-1)} disabled={frame === 0} aria-label={t('training.phases.prev', 'Previous phase')} className={CONTROL_BTN} data-testid={`${testId}-prev`}>
         <HiChevronLeft className="h-5 w-5" aria-hidden="true" />
       </button>
-      <div className={`flex items-center ${vertical ? 'flex-col' : ''}`}>
+      <div className="flex items-center">
         {Array.from({ length: count }, (_, i) => (
           <button
             key={i}
@@ -914,7 +946,7 @@ export function PhaseControls({
             onClick={() => goTo(i)}
             aria-label={t('training.phases.frame', 'Phase {{n}}', { n: i + 1 })}
             aria-current={i === frame ? 'step' : undefined}
-            className={`flex ${vertical ? 'h-7 w-11' : 'h-11 w-7'} items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-full`}
+            className={`flex h-11 w-7 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-full`}
             data-testid={`${testId}-dot-${i + 1}`}
           >
             <span className={`block rounded-full transition-colors ${i === frame ? 'h-3 w-3 bg-action' : 'h-2.5 w-2.5 bg-white/30'}`} />
@@ -964,7 +996,7 @@ export const PhasedDiagram = memo(function PhasedDiagram({
   return (
     <div className="flex flex-col gap-2" data-testid="phased-diagram" data-frame={playback.frame + 1}>
       <div ref={ref} className="w-full overflow-hidden" aria-hidden={ariaLabel ? undefined : true}>
-        <DrillDiagramBoard diagram={playback.diagram} width={width} gameType={gameType} still arrowOpacity={playback.arrowOpacity} ariaLabel={ariaLabel} />
+        <DisplayBoard diagram={playback.diagram} boxWidth={width} gameType={gameType} still arrowOpacity={playback.arrowOpacity} ariaLabel={ariaLabel} />
       </div>
       <PhaseControls playback={playback} />
     </div>

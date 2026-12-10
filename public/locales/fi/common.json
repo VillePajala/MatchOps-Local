@@ -4006,7 +4006,7 @@
     "modelNoVision": "{{chosen}} ei lue kuvia, joten tilalla käytetään mallia {{model}}.",
     "sketchModelLabel": "Malli harjoiteluonnoksille",
     "sketchModelHint": "Luonnos on piirtotyö: mallin pitää lukea kuvasi. Oletus on nopea malli; luonnosnäkymä näyttää mallin ennen lähetystä.",
-    "drillSketchNote": "Treenit: harjoitteen luonnos (piirros ja ideateksti, ei pelaajia eikä nimiä) lähtee samaa reittiä – puhelimesta omalle palveluntarjoajallesi, omalla avaimellasi, vain kun painat Luo harjoite. Idean sanelu lähettää litteroitavaksi vain oman äänesi, kun painat Lopeta; ääntä ei säilytetä.",
+    "drillSketchNote": "Treenit: harjoitteen luonnos (piirros ja ideateksti, ei pelaajia eikä nimiä) lähtee samaa reittiä – puhelimesta omalle palveluntarjoajallesi, omalla avaimellasi, vain kun painat Luo tekoälyllä. Idean sanelu lähettää litteroitavaksi vain oman äänesi, kun painat Lopeta; ääntä ei säilytetä.",
     "usageSketches": "Harjoiteluonnoksia: {{n}}"
   },
   "aiConsent": {
@@ -4790,7 +4790,6 @@
       "penThick": "Paksu",
       "hintPen": "Piirrä sormella. Valitse väri alta.",
       "hintRoute": "Vedä viivasta uusi taitepiste. Poista piste kaksoisnapautuksella.",
-      "sizeShort": "Koko",
       "sizeChip": "Merkkien koko: {{size}}",
       "layoutChip": "Valmis asettelu",
       "previewDraw": "Piirrä harjoitteen kuva (avautuu koko näytölle)",
@@ -4888,7 +4887,8 @@
       "splitEven": "Jaa aika tasan",
       "splitDone": "Aika jaettu tasan.",
       "dragHandle": "Järjestä: {{name}}",
-      "dragHint": "Vedä harjoitetta kahvasta muuttaaksesi järjestystä, tai käytä kahvassa nuolinäppäimiä."
+      "dragHint": "Vedä harjoitetta kahvasta muuttaaksesi järjestystä, tai käytä kahvassa nuolinäppäimiä.",
+      "dragHintOnce": "Raahaa tästä järjestystä"
     },
     "sessions": {
       "emptyBody": "Suunnittele harjoitustapahtuma: harjoitteet järjestyksessä, kirjastosta tai uusina, ja ryhmissä tehtävät osat.",
@@ -5227,15 +5227,14 @@
       "dictateStop": "Lopeta",
       "dictateTranscribing": "Litteroidaan…",
       "dictateStarting": "Avataan mikrofonia…",
-      "dictateDone": "Tarkista teksti ja paina Luo harjoite.",
+      "dictateDone": "Tarkista teksti ja paina Luo tekoälyllä.",
       "dictateTimeout": "Litterointi ei valmistunut {{seconds}} sekunnissa. Yritä uudelleen tai kirjoita idea.",
       "dictateRejected": "Tekoälypalvelusi ei pystynyt litteroimaan tätä. Yritä uudelleen tai kirjoita idea.",
       "dictateEmpty": "Puhetta ei saatu selvästi talteen. Yritä uudelleen lähempänä puhelinta.",
       "dictateTooShort": "Tallenne jäi alle sekunnin mittaiseksi, joten mitään ei lähetetty. Puhu koko idea ennen kuin painat Lopeta.",
       "dictateSilent": "Mikrofoni ei kuullut puhetta, joten mitään ei lähetetty. Yritä uudelleen lähempänä puhelinta.",
       "privacy": "Vain piirros, tekstisi ja (jos sanelet) äänesi lähtevät omalle tekoälypalvelullesi omalla avaimellasi. Ei pelaajia, ei nimiä.",
-      "create": "Luo harjoite",
-      "sending": "Tekoäly piirtää harjoitetta… {{seconds}} s (voi kestää {{max}} s)",
+      "create": "Luo tekoälyllä",
       "retry": "Yritä uudelleen",
       "errorUnauthorized": "Yhdistä tekoälypalvelu ensin asetuksissa.",
       "errorQuota": "Tekoälypalvelusi rajoittaa pyyntöjä tai kiintiösi on käytetty. Yritä myöhemmin.",
@@ -5275,7 +5274,9 @@
       "sketchDraw": "Piirrä koko näytöllä",
       "sketchDrawShort": "Piirrä idea",
       "sketchFullscreen": "Luonnos, koko näyttö",
-      "eraser": "Pyyhekumi"
+      "eraser": "Pyyhekumi",
+      "sendingTitle": "Tekoäly piirtää harjoitetta",
+      "elapsed": "{{seconds}} s (voi kestää {{max}} s)"
     },
     "intro": {
       "title": "Treenit: suunnittele harjoitustapahtuma muutamassa minuutissa",
@@ -5292,13 +5293,13 @@
       "dictateDone": "Tarkista teksti ja paina Luo harjoitustapahtuma.",
       "privacy": "Vain rajattu kuva, tekstisi ja harjoitteidesi nimet lähtevät omalle tekoälypalvelullesi omalla avaimellasi. Ei pelaajia. Mitään ei tallenneta.",
       "create": "Luo harjoitustapahtuma",
-      "sending": "Tekoäly lukee suunnitelmaa… {{seconds}} s (voi kestää {{max}} s)",
       "errorCutOff": "Vastaus katkesi ennen kuin harjoitustapahtuma oli valmis, ja palvelu veloittaa siitä. Rajaa kuvaan vähemmän osia tai valitse asetuksista toinen luonnosmalli.",
       "errorInvalid": "Vastausta ei voitu lukea harjoitustapahtumaksi.",
       "draftNote": "Tekoäly teki tämän kuvastasi. Tarkista kaikki: mitään ei tallenneta ennen kuin painat Tallenna harjoitustapahtuma.",
       "counts": "Omia harjoitteita: {{matched}} · uusia tähän harjoitustapahtumaan: {{created}}",
       "leftOut_one": "{{count}} epäselvä kohta jätettiin pois",
-      "leftOut_other": "{{count}} epäselvää kohtaa jätettiin pois"
+      "leftOut_other": "{{count}} epäselvää kohtaa jätettiin pois",
+      "sendingTitle": "Tekoäly lukee suunnitelmaa"
     },
     "aiFunnel": {
       "noDrill": "Ei harjoitetta",
@@ -5308,7 +5309,7 @@
       "band_other": "{{count}} riviä ilman harjoitetta",
       "createAll": "Luo kaikki (AI)",
       "about": "noin ${{usd}}",
-      "progress": "Tekoäly luo harjoitteita… {{n}} / {{total}}",
+      "progress": "Harjoite {{n}} / {{total}}",
       "working": "Tekoäly luo harjoitetta…",
       "queued": "Odottaa",
       "cancelled": "Keskeytetty. Harjoitteita luotiin: {{made}}",
@@ -5324,7 +5325,8 @@
       "confirm": "Luo",
       "privacy": "Rivin nimi ja teksti, teema, ikä ja minuutit lähtevät omalle tekoälypalvelullesi omalla avaimellasi. Ei pelaajia. Mitään ei tallenneta.",
       "privacyPhoto": "Rivin nimi ja teksti, teema, ikä, minuutit ja rivin kohta suunnitelmasi kuvasta lähtevät omalle tekoälypalvelullesi omalla avaimellasi. Ei pelaajia. Mitään ei tallenneta.",
-      "onlyHere": "Harjoite on vain tässä harjoitustapahtumassa. ”Tallenna kirjastoon” lisää sen omiin harjoitteisiisi."
+      "onlyHere": "Harjoite on vain tässä harjoitustapahtumassa. ”Tallenna kirjastoon” lisää sen omiin harjoitteisiisi.",
+      "progressTitle": "Tekoäly luo harjoitteita"
     },
     "segment": {
       "label": "Treenit",
@@ -5335,7 +5337,7 @@
       "manual": "Käsin",
       "manualHint": "Piirrät kentän ja kirjoitat harjoitteen itse",
       "sketch": "Luonnoksesta (AI)",
-      "sketchHint": "Piirrä tai sanele luonnos, niin tekoäly tekee harjoitteen",
+      "sketchHint": "Piirrä ja/tai sanele, niin tekoäly tekee harjoitteen",
       "photo": "Kuvasta (AI)",
       "photoHint": "Kuva paperille piirretystä harjoitteesta"
     },
@@ -5345,7 +5347,7 @@
       "theme": "Teemasta",
       "themeHint": "Ehdotamme teemaan sopivat harjoitteet",
       "photo": "Kuvasta (AI)",
-      "photoHint": "Paperisuunnitelman kuvasta tulee harjoitustapahtuma"
+      "photoHint": "Ota kuva suunnitelmastasi ja tekoäly luo harjoitustapahtuman"
     },
     "equipment": {
       "kind": {
@@ -5386,9 +5388,9 @@
       "unitCount": "kpl",
       "unitPerPlayer": "/ pelaaja",
       "fromDiagram": "Piirroksesta",
-      "manual": "käsin",
-      "reset": "Palauta",
-      "resetLabel": "Käytä piirroksen määrää: {{name}}"
+      "resetLabel": "Käytä piirroksen määrää: {{name}}",
+      "less": "Vähemmän: {{name}}",
+      "more": "Enemmän: {{name}}"
     }
   },
   "clubAdmin": {
