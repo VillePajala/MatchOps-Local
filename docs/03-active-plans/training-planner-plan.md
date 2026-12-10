@@ -750,9 +750,16 @@ the new categories would otherwise be refused by the cloud and stay unsynced).
   picture); **nothing new is stored**. The guiding principle "every harjoite goes to the library"
   holds as built in PR 2: a harjoite designed inside a practice is saved to the library, editing one
   asks Päivitä kirjastoon / Tallenna uutena versiona / Vain tähän harjoitukseen.
-- **#8 "Jaa"** (Practice Card header): **PDF tulostettavaksi** (A4 landscape, two columns) or
-  **Kuvat puhelimeen** (1080 x 1920 portrait PNGs, one per screen-height chunk, the last cropped
-  to its content). Content: a title band (theme, date, time range, age group, place, coaches,
+- **#8 "Jaa"** (Practice Card header): **PDF tulostettavaksi** (A4 landscape) or **Kuvat
+  puhelimeen** (1080 px wide PNGs). Since 2026-12-10 (owner): the PDF's page 1 is a quick
+  reference - the header, then every harjoite as a big numbered picture with its time, name and
+  minutes (a grid sized to fit; many harjoitteet go on to page 2); then the details in two
+  columns. The phone images are an overview ("01-yleiskuva.png": header, timeline, the same
+  picture tiles) and then ONE image per harjoite ("02-<name>.png" ...), as tall as its content. A
+  harjoite is never split across pages or images: one too long is drawn smaller and, only then,
+  its longest texts end with "…". A phased drill shows its key frame (the most arrows) with a
+  "Vaihe n/N" badge, its frames as a small strip in the details. A bare block (no picture or
+  text, e.g. a drinks break) is in the timeline only. Content: a title band (theme, date, time range, age group, place, coaches,
   expected count, length), the timeline with clock times and the end, each harjoite with its
   picture (drawn by the app's own v2 board), paragraphs and goals list under its heading, for a
   part in groups who leads where (A: group - coach; B: pistes with their coach and the rotation by

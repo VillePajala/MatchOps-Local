@@ -844,7 +844,8 @@ describe('Translation File Validation', () => {
       // Treenit item size: +11 training.diagram.* (size, sizeHint, sizeName.xs / s / m / l, itemSize,
       // itemSizeLess, itemSizeMore, itemSizeReset, itemSizeValue). 4844.
       // Dictation echo guard: +training.ai.dictateTooShort / dictateSilent. 4846.
-      expect(enKeys.length).toBe(4846);
+      // Share per drill: +3 training.share.overview / phase / fromStartRange. 4849.
+      expect(enKeys.length).toBe(4849);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1114,7 +1115,8 @@ describe('Translation File Validation', () => {
       // Treenit #35 Luonnostele (AI) (+29, see EN above). 4789.
       // Treenit release (see EN above). 4833. Treenit item size (+11, see EN above). 4844.
       // Dictation echo guard (+2, see EN above). 4846.
-      expect(fiKeys.length).toBe(4846);
+      // Share per drill: +3 training.share.overview / phase / fromStartRange. 4849.
+      expect(fiKeys.length).toBe(4849);
     });
   });
 });

@@ -3,10 +3,12 @@
  * the coach taps "Jaa" (a dynamic import from the Practice Card), so none of
  * this is in the app's first download.
  *
- * - PDF: A4 landscape pages (shareRender 'print') as JPEG images in a small
- *   PDF (sharePdf) - for printing and for a PDF reader.
- * - Images: phone-portrait PNGs (shareRender 'phone'), one per screen-height
- *   chunk - glanceable on the field without a PDF reader.
+ * - PDF: A4 landscape pages (shareRender: a quick-reference page of big
+ *   pictures, then every harjoite whole) as JPEG images in a small PDF
+ *   (sharePdf) - for printing and for a PDF reader.
+ * - Images: phone PNGs - an overview, then one image per harjoite
+ *   ("01-yleiskuva.png", "02-rondo-4v1.png" ...) - glanceable on the field
+ *   without a PDF reader.
  *
  * The diagrams are drawn by the app's own board (DrillDiagramBoard, the v2
  * renderer) and painted onto the pages (shareSvgPaint). Everything happens
@@ -22,7 +24,7 @@ import { drawFieldBackground, drawFieldMarkings } from '@/utils/fieldDrawing';
 import type { GameType } from '@/types/game';
 import DrillDiagramBoard, { boardHeight } from './DrillDiagramBoard';
 import { buildPdf, type PdfPage } from './sharePdf';
-import { sharePageCanvases, SHARE_SPECS, type DiagramImage, type ShareFormat } from './shareRender';
+import { phoneImageCanvases, sharePageCanvases, type DiagramImage, type RenderOptions } from './shareRender';
 import { paintSvg } from './shareSvgPaint';
 import type { ShareModel } from './shareModel';
 import type { DrillDiagram } from './types';
@@ -71,11 +73,12 @@ function drawDiagram(diagram: DrillDiagram, gameType: GameType, pixelWidth: numb
   if (markings) drawFieldMarkings(ctx, W, paintH, config);
   ctx.restore();
 
-  // The board's own SVG, rendered off-screen and painted (never shown).
+  // The board's own SVG, rendered off-screen and painted (never shown); the grass
+  // is painted above, so the board makes no grass canvas of its own.
   const host = document.createElement('div');
   const root = createRoot(host);
   try {
-    flushSync(() => root.render(React.createElement(DrillDiagramBoard, { diagram, width: W, gameType, still: true })));
+    flushSync(() => root.render(React.createElement(DrillDiagramBoard, { diagram, width: W, gameType, still: true, grass: false })));
     const svg = host.querySelector('svg');
     if (svg) paintSvg(ctx, svg);
   } finally {
@@ -89,15 +92,26 @@ const toBlob = (canvas: HTMLCanvasElement, type: string, quality?: number): Prom
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not encode the page'))), type, quality),
   );
 
-/** A safe file name stem: "harjoitus-2026-12-08". */
-export function fileStem(prefix: string, date: string): string {
-  const clean = prefix
+/** Text as a safe file name part: "Rondo 4v1 – ääkköset" -> "rondo-4v1-aakkoset" (at most 40 characters). */
+export function slugify(text: string): string {
+  return text
     .toLocaleLowerCase('fi')
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return `${clean || 'practice'}-${date}`;
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '');
+}
+
+/** A safe file name stem: "harjoitus-2026-12-08". */
+export function fileStem(prefix: string, date: string): string {
+  return `${slugify(prefix) || 'practice'}-${date}`;
+}
+
+/** A phone image's file name: its place in the order and what it shows ("02-rondo-4v1.png"). */
+export function imageFileName(index: number, label: string, fallback: string): string {
+  return `${String(index + 1).padStart(2, '0')}-${slugify(label) || slugify(fallback) || 'image'}.png`;
 }
 
 /** Wait for the app's web fonts, so the pages use them (offline they come from the cache). */
@@ -119,26 +133,33 @@ export async function makeShareFiles(
     date,
     filePrefix,
     pageLabel,
-  }: { gameType?: GameType; date: string; filePrefix: string; pageLabel: (n: number, total: number) => string },
+    phaseLabel,
+  }: {
+    gameType?: GameType;
+    date: string;
+    filePrefix: string;
+    pageLabel: (n: number, total: number) => string;
+    phaseLabel: (n: number, total: number) => string;
+  },
 ): Promise<ShareFiles> {
-  const format: ShareFormat = kind === 'pdf' ? 'print' : 'phone';
-  const spec = SHARE_SPECS[format];
   const body = cssVar('--font-inter');
   const display = cssVar('--font-barlow-condensed');
   await fontsReady([body, display]);
 
-  const drawn = new Map<DrillDiagram, DiagramImage | null>();
-  // Memory (release review T12): one page canvas at a time - drawn, encoded,
-  // released - and the diagram pictures released when the files are made (or
-  // the making fails). A weak phone never holds every page at once.
-  const pageCanvases = sharePageCanvases(model, format, {
+  const drawn: DiagramImage[] = [];
+  // Memory (release review T12): one page / image canvas at a time - drawn,
+  // encoded, released - and the diagram pictures (drawn once each by the
+  // renderer) released when the files are made (or the making fails).
+  const renderOpts: RenderOptions = {
     fonts: { body: body ? `${body}, system-ui, sans-serif` : undefined, display: display ? `${display}, ${body || 'system-ui'}, sans-serif` : undefined },
     pageLabel,
-    diagramImage: (diagram) => {
-      if (!drawn.has(diagram)) drawn.set(diagram, drawDiagram(diagram, gameType, spec.diagramMaxW));
-      return drawn.get(diagram) ?? null;
+    phaseLabel,
+    diagramImage: (diagram, pixelWidth) => {
+      const img = drawDiagram(diagram, gameType, pixelWidth);
+      if (img) drawn.push(img);
+      return img;
     },
-  });
+  };
   const release = (canvas: HTMLCanvasElement) => {
     canvas.width = 0;
     canvas.height = 0;
@@ -148,7 +169,7 @@ export async function makeShareFiles(
   try {
     if (kind === 'pdf') {
       const pages: PdfPage[] = [];
-      for (const canvas of pageCanvases) {
+      for (const canvas of sharePageCanvases(model, renderOpts)) {
         try {
           const blob = await toBlob(canvas, 'image/jpeg', 0.9);
           pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), widthPx: canvas.width, heightPx: canvas.height });
@@ -160,21 +181,21 @@ export async function makeShareFiles(
       const file = new File([bytes], `${stem}.pdf`, { type: 'application/pdf' });
       return { kind, files: [file], bytes: file.size, pages: pages.length };
     }
-    const blobs: Blob[] = [];
-    for (const canvas of pageCanvases) {
+    const files: File[] = [];
+    for (const { canvas, label } of phoneImageCanvases(model, renderOpts)) {
       try {
-        blobs.push(await toBlob(canvas, 'image/png'));
+        const blob = await toBlob(canvas, 'image/png');
+        files.push(new File([blob], imageFileName(files.length, label, filePrefix), { type: 'image/png' }));
       } finally {
         release(canvas);
       }
     }
-    const files = blobs.map((blob, i) => new File([blob], blobs.length > 1 ? `${stem}-${i + 1}.png` : `${stem}.png`, { type: 'image/png' }));
     return { kind, files, bytes: files.reduce((s, f) => s + f.size, 0), pages: files.length };
   } finally {
-    for (const img of drawn.values()) {
-      if (img && typeof HTMLCanvasElement !== 'undefined' && img.image instanceof HTMLCanvasElement) release(img.image);
+    for (const img of drawn) {
+      if (typeof HTMLCanvasElement !== 'undefined' && img.image instanceof HTMLCanvasElement) release(img.image);
     }
-    drawn.clear();
+    drawn.length = 0;
   }
 }
 

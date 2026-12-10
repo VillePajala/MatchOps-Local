@@ -5088,9 +5088,9 @@
       "open": "Share",
       "title": "Share the practice",
       "pdf": "PDF to print",
-      "pdfBody": "A4 landscape: timeline, drills with pictures, who leads where, groups.",
+      "pdfBody": "A4 landscape: page 1 shows every drill as a big picture, then the drills in full, who leads where, groups.",
       "images": "Images for phones",
-      "imagesBody": "Portrait pictures to read on the field, no PDF reader needed.",
+      "imagesBody": "An overview, then one picture per drill: to read on the field, no PDF reader needed.",
       "readyPdf_one": "PDF ready: 1 page, {{size}}",
       "readyPdf_other": "PDF ready: {{count}} pages, {{size}}",
       "readyImages_one": "Image ready: 1, {{size}}",
@@ -5117,8 +5117,11 @@
       "timeline": "Timeline",
       "groups": "Groups",
       "footer": "Made with MatchOps",
-      "pdfBodyPlain": "A4 landscape: the timeline and the drills with their pictures.",
-      "privacyPlain": "Made on this phone. There is no link: you choose who gets the files."
+      "pdfBodyPlain": "A4 landscape: page 1 shows every drill as a big picture, then the drills in full.",
+      "privacyPlain": "Made on this phone. There is no link: you choose who gets the files.",
+      "overview": "Overview",
+      "phase": "Phase {{n}}/{{total}}",
+      "fromStartRange": "+{{from}}–{{to}} min"
     },
     "calendar": {
       "list": "List",

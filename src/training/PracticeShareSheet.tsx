@@ -73,6 +73,7 @@ export default function PracticeShareSheet({
         date: session.date,
         filePrefix: t('training.share.filePrefix', 'practice'),
         pageLabel: (n, total) => t('training.share.page', 'Page {{n}} / {{total}}', { n, total }),
+        phaseLabel: (n, total) => t('training.share.phase', 'Phase {{n}}/{{total}}', { n, total }),
       });
       setState({ step: 'ready', result, canShare: share.canShareFiles(result.files) });
     } catch (error) {
@@ -118,10 +119,10 @@ export default function PracticeShareSheet({
           </span>
           <span className="block text-[13px] leading-snug text-ink-3">
             {kind === 'images'
-              ? t('training.share.imagesBody', 'Portrait pictures to read on the field, no PDF reader needed.')
+              ? t('training.share.imagesBody', 'An overview, then one picture per drill: to read on the field, no PDF reader needed.')
               : TRAINING_GROUPS_ENABLED
-                ? t('training.share.pdfBody', 'A4 landscape: timeline, drills with pictures, who leads where, groups.')
-                : t('training.share.pdfBodyPlain', 'A4 landscape: the timeline and the drills with their pictures.')}
+                ? t('training.share.pdfBody', 'A4 landscape: page 1 shows every drill as a big picture, then the drills in full, who leads where, groups.')
+                : t('training.share.pdfBodyPlain', 'A4 landscape: page 1 shows every drill as a big picture, then the drills in full.')}
           </span>
         </span>
         {state.step === 'making' && state.kind === kind && (

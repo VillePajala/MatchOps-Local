@@ -24,6 +24,8 @@ import { TRAINING_GROUPS_ENABLED } from './feature';
 export interface ShareItem {
   /** "17:15" (or "+15 min" without a start time). */
   clock: string;
+  /** "17:10–17:25" (or "+10–25 min"): when it runs; a piste runs the whole part. */
+  slot: string;
   minutes: number;
   title: string;
   /** "Piste 2 · Matti" / "Ryhmissä" ... */
@@ -75,6 +77,8 @@ export interface ShareModel {
     timeline: string;
     groups: string;
     footer: string;
+    /** The phone images' first picture ("Yleiskuva"), also its file name. */
+    overview: string;
   };
 }
 
@@ -107,11 +111,13 @@ function itemOf(
   copy: DrillCopy,
   title: string,
   clock: string,
+  slot: string,
   minutes: number,
   context: string | null,
 ): ShareItem {
   return {
     clock,
+    slot,
     minutes,
     title,
     context,
@@ -126,6 +132,18 @@ function itemOf(
   };
 }
 
+/**
+ * Whether a harjoite gets its own phone image: it has something to read or
+ * look at (a picture, instructions, points, Helpota / Vaikeuta). A bare block
+ * ("Juomatauko", a warm-up with only its name) is in the overview's timeline only.
+ */
+export const hasDrillContent = (item: ShareItem): boolean =>
+  !!item.diagram || item.paragraphs.length > 0 || item.points.length > 0 || item.adaptations.length > 0;
+
+/** Every harjoite in the practice's order (single ones and those inside parts). */
+export const shareItems = (model: ShareModel): ShareItem[] =>
+  model.sections.flatMap((s) => (s.kind === 'item' ? [s.item] : s.items));
+
 /** Same names and players: the same groups (a later part that reused them). */
 const groupsKey = (groups: ShareGroup[]) => JSON.stringify(groups.map((g) => [g.name, g.coaches, g.players]));
 
@@ -136,6 +154,11 @@ export function buildShareModel({ session, t, locale, ageGroup, playerName, coac
     entryStart !== undefined
       ? minutesToClock(Number(entryStart.slice(0, 2)) * 60 + Number(entryStart.slice(3)) + offset)
       : t('training.share.fromStart', '+{{n}} min', { n: fromStart + offset });
+  /** The time from `from` to `to` minutes into an entry: "17:10–17:25", or "+10–25 min" without a start time. */
+  const slotAt = (entryStart: string | undefined, from: number, to: number, fromStart: number) =>
+    entryStart !== undefined
+      ? `${clockAt(entryStart, from, fromStart)}–${clockAt(entryStart, to, fromStart)}`
+      : t('training.share.fromStartRange', '+{{from}}–{{to}} min', { from: fromStart + from, to: fromStart + to });
   const total = timeline.length > 0 ? timeline[timeline.length - 1].endMinute : 0;
 
   const date = new Intl.DateTimeFormat(locale || undefined, { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' }).format(
@@ -166,7 +189,15 @@ export function buildShareModel({ session, t, locale, ageGroup, playerName, coac
     if (b.type === 'activity') {
       sections.push({
         kind: 'item',
-        item: itemOf(t, b, blockName(t, b), clockAt(entry.startClock, 0, entry.startMinute), b.minutes, null),
+        item: itemOf(
+          t,
+          b,
+          blockName(t, b),
+          clockAt(entry.startClock, 0, entry.startMinute),
+          slotAt(entry.startClock, 0, b.minutes, entry.startMinute),
+          b.minutes,
+          null,
+        ),
       });
       continue;
     }
@@ -183,7 +214,17 @@ export function buildShareModel({ session, t, locale, ageGroup, playerName, coac
       how = t('training.share.howSame', 'Every coach runs the same drills with their own group, in turn.');
       const starts = partDrillStarts(part);
       part.drills.forEach((d, i) =>
-        items.push(itemOf(t, d, partDrillName(t, d, i, part.model), clockAt(entry.startClock, starts[i], entry.startMinute), d.minutes, null)),
+        items.push(
+          itemOf(
+            t,
+            d,
+            partDrillName(t, d, i, part.model),
+            clockAt(entry.startClock, starts[i], entry.startMinute),
+            slotAt(entry.startClock, starts[i], starts[i] + d.minutes, entry.startMinute),
+            d.minutes,
+            null,
+          ),
+        ),
       );
       if (part.groups.some((g) => g.coachIds.length > 0)) {
         leads = {
@@ -203,7 +244,8 @@ export function buildShareModel({ session, t, locale, ageGroup, playerName, coac
       part.drills.forEach((d, i) => {
         const coachText = part.model === 'rotate' ? names(d.coachIds, coachName) : '';
         const context = [t('training.share.station', 'Station {{label}}', { label: stationLabel(i) }), coachText || null].filter(Boolean).join(' · ');
-        items.push(itemOf(t, d, partDrillName(t, d, i, part.model), start, part.rotationMinutes, context));
+        const partSlot = slotAt(entry.startClock, 0, entry.endMinute - entry.startMinute, entry.startMinute);
+        items.push(itemOf(t, d, partDrillName(t, d, i, part.model), start, partSlot, part.rotationMinutes, context));
       });
       const time = (round: number) => clockAt(entry.startClock, schedule[round].startMinute, entry.startMinute);
       if (part.model === 'rotate') {
@@ -279,6 +321,7 @@ export function buildShareModel({ session, t, locale, ageGroup, playerName, coac
       timeline: t('training.share.timeline', 'Timeline'),
       groups: t('training.share.groups', 'Groups'),
       footer: t('training.share.footer', 'Made with MatchOps'),
+      overview: t('training.share.overview', 'Overview'),
     },
   };
 }
