@@ -4,6 +4,12 @@
     {
       "date": "2026-12-10",
       "internal": true,
+      "en": ["Training planning, in testing only: shared practice images are one per drill, and the PDF opens with every drill as a big picture."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: jaetuissa kuvissa yksi kuva per harjoite, ja PDF alkaa kaikkien harjoitteiden isoilla kuvilla."]
+    },
+    {
+      "date": "2026-12-10",
+      "internal": true,
       "en": ["Training planning, in testing only: make the marks on a drill picture smaller or bigger, all at once or one player or thing at a time."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: harjoitekuvan merkit pienemmiksi tai isommiksi, kaikki kerralla tai yksi pelaaja tai väline kerrallaan."]
     },

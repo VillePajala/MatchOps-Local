@@ -843,7 +843,8 @@ describe('Translation File Validation', () => {
       // Treenit release (feature switch, Basic row, first-open card, guide, legal): 4833.
       // Treenit item size: +11 training.diagram.* (size, sizeHint, sizeName.xs / s / m / l, itemSize,
       // itemSizeLess, itemSizeMore, itemSizeReset, itemSizeValue). 4844.
-      expect(enKeys.length).toBe(4844);
+      // Share per drill: +3 training.share.overview / phase / fromStartRange. 4847.
+      expect(enKeys.length).toBe(4847);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1112,7 +1113,8 @@ describe('Translation File Validation', () => {
       // Treenit route arrows + pen (+7, see EN above). 4760.
       // Treenit #35 Luonnostele (AI) (+29, see EN above). 4789.
       // Treenit release (see EN above). 4833. Treenit item size (+11, see EN above). 4844.
-      expect(fiKeys.length).toBe(4844);
+      // Share per drill: +3 training.share.overview / phase / fromStartRange. 4847.
+      expect(fiKeys.length).toBe(4847);
     });
   });
 });

@@ -28,10 +28,11 @@ const file = (name: string) => new File(['x'], name, { type: 'image/png' });
 const mockMake = jest.fn<Promise<ShareFiles>, [unknown, ShareKind]>();
 const mockDownload = jest.fn();
 const mockCanShare = jest.fn(() => false);
+const mockShare = jest.fn<Promise<'shared' | 'cancelled'>, [File[], string]>();
 jest.mock('../sharePractice', () => ({
   makeShareFiles: (model: unknown, kind: ShareKind) => mockMake(model, kind),
   canShareFiles: () => mockCanShare(),
-  shareFiles: jest.fn(),
+  shareFiles: (files: File[], title: string) => mockShare(files, title),
   downloadFiles: (files: File[]) => mockDownload(files),
 }));
 
@@ -79,6 +80,26 @@ describe('PracticeShareSheet', () => {
     });
     expect(screen.getByTestId('share-ready')).toHaveTextContent('PDF ready: 3 pages, 2 kB');
     expect(screen.queryByTestId('share-save-several')).not.toBeInTheDocument();
+  });
+
+  it('one image per drill goes to the share sheet; when sharing fails the files are saved instead', async () => {
+    const files = [file('01-yleiskuva.png'), file('02-rondo-4v1.png'), file('03-syotot.png')];
+    mockMake.mockResolvedValue({ kind: 'images', files, bytes: 9000, pages: 3 });
+    mockCanShare.mockReturnValue(true);
+    mockShare.mockResolvedValueOnce('shared').mockRejectedValueOnce(new Error('NotAllowedError'));
+    renderSheet();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('share-make-images'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('share-send'));
+    });
+    expect(mockShare).toHaveBeenCalledWith(files, 'Syötöt');
+    expect(mockDownload).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('share-send'));
+    });
+    expect(mockDownload).toHaveBeenCalledWith(files);
   });
 
   it('a failure shows the translated message and the formats again', async () => {

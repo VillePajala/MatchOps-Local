@@ -13,19 +13,24 @@ const mockBlob = (text: string): Blob => {
   const blob = new Blob([text], { type: 'image/png' });
   return Object.assign(blob, { arrayBuffer: async () => Uint8Array.from(text, (c) => c.charCodeAt(0)).buffer });
 };
+const mockPage = (i: number) => {
+  if (i > 0) mockReleasedBeforeNext.push(mockPages[i - 1].width === 0 && mockPages[i - 1].height === 0);
+  const page = {
+    width: 2339,
+    height: 1654,
+    toBlob: (cb: (b: Blob | null) => void) => cb(i === mockFailOnPage ? null : mockBlob(`page${i}`)),
+  };
+  mockPages.push(page);
+  return page as unknown as HTMLCanvasElement;
+};
+const mockLabels = ['Yleiskuva', 'Rondo 4v1', 'Syötä ja liiku'];
 jest.mock('../shareRender', () => ({
   ...jest.requireActual('../shareRender'),
   sharePageCanvases: function* () {
-    for (let i = 0; i < 3; i++) {
-      if (i > 0) mockReleasedBeforeNext.push(mockPages[i - 1].width === 0 && mockPages[i - 1].height === 0);
-      const page = {
-        width: 2339,
-        height: 1654,
-        toBlob: (cb: (b: Blob | null) => void) => cb(i === mockFailOnPage ? null : mockBlob(`page${i}`)),
-      };
-      mockPages.push(page);
-      yield page as unknown as HTMLCanvasElement;
-    }
+    for (let i = 0; i < 3; i++) yield mockPage(i);
+  },
+  phoneImageCanvases: function* () {
+    for (let i = 0; i < 3; i++) yield { canvas: mockPage(i), label: mockLabels[i] };
   },
 }));
 jest.mock('../sharePdf', () => ({ buildPdf: jest.fn(() => new Uint8Array([1, 2, 3])) }));
@@ -33,7 +38,12 @@ jest.mock('../sharePdf', () => ({ buildPdf: jest.fn(() => new Uint8Array([1, 2, 
 import { makeShareFiles } from '../sharePractice';
 
 const model = { title: 'Syötöt', subtitle: 'ti 8.12.' } as unknown as ShareModel;
-const opts = { date: '2026-12-08', filePrefix: 'Harjoitus', pageLabel: (n: number, total: number) => `${n}/${total}` };
+const opts = {
+  date: '2026-12-08',
+  filePrefix: 'Harjoitus',
+  pageLabel: (n: number, total: number) => `${n}/${total}`,
+  phaseLabel: (n: number, total: number) => `${n}/${total}`,
+};
 
 beforeEach(() => {
   mockPages.length = 0;
@@ -50,10 +60,12 @@ describe('makeShareFiles: one page in memory at a time', () => {
     expect(mockPages.every((p) => p.width === 0 && p.height === 0)).toBe(true);
   });
 
-  it('images: the same, one PNG per page', async () => {
+  it('images: the same, one PNG per image, named by order and content (01-yleiskuva, 02-<drill>)', async () => {
     const result = await makeShareFiles(model, 'images', opts);
-    expect(result.files.map((f) => f.name)).toEqual(['harjoitus-2026-12-08-1.png', 'harjoitus-2026-12-08-2.png', 'harjoitus-2026-12-08-3.png']);
+    expect(result.files.map((f) => f.name)).toEqual(['01-yleiskuva.png', '02-rondo-4v1.png', '03-syota-ja-liiku.png']);
+    expect(result.pages).toBe(3);
     expect(mockReleasedBeforeNext).toEqual([true, true]);
+    expect(mockPages.every((p) => p.width === 0 && p.height === 0)).toBe(true);
   });
 
   it('a page that cannot be encoded fails the share and is still released', async () => {

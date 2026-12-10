@@ -4,9 +4,20 @@ import type { TFunction } from 'i18next';
 import { drill, session } from '../../../tests/fixtures/training';
 import { buildShareModel, paragraphsOf, type ShareInput } from '../shareModel';
 import { buildPdf, pdfTextString } from '../sharePdf';
-import { fileStem } from '../sharePractice';
-import type { DrillDiagram, GroupsBlock, TrainingSession } from '../types';
-import { framesRowLayout, paginateAtoms, renderSharePages, type LayoutAtom } from '../shareRender';
+import { fileStem, imageFileName, slugify } from '../sharePractice';
+import type { ActivityBlock, DrillDiagram, GroupsBlock, TrainingSession } from '../types';
+import {
+  SHARE_SPECS,
+  chooseTileGrid,
+  clampTexts,
+  framesRowLayout,
+  keyFrameIndex,
+  paginateBlocks,
+  phoneImageCanvases,
+  renderSharePages,
+  splitTiles,
+  wrapText,
+} from '../shareRender';
 import DrillDiagramBoard from '../DrillDiagramBoard';
 
 /** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
@@ -307,132 +318,233 @@ describe('fileStem', () => {
   });
 });
 
-/**
- * Design review S1: the PDF and the images never break inside a harjoite
- * that fits in a column - its picture, instructions and points stay together.
- */
-describe('paginateAtoms', () => {
-  const layout = { cols: 2, colTop: (page: number) => (page === 0 ? 200 : 100), bottom: 1000 };
-  const drillAtoms = (group: number, heights: number[]): LayoutAtom[] => [
-    ...heights.map((h, i) => ({ h, group, keepWithNext: i === 0 })),
-    { h: 20, group, spacer: true },
-  ];
-  const where = (placements: ReturnType<typeof paginateAtoms>['placements'], index: number) =>
-    placements.find((p) => p.index === index);
-
-  /** @critical */
-  it('moves a whole drill to the next column when it does not fit where it would start', () => {
-    // Drill 1 fills most of the first column (200 -> 820); drill 2 (300 high) would cross the bottom.
-    const atoms = [...drillAtoms(1, [60, 400, 160]), ...drillAtoms(2, [60, 160, 80])];
-    const { placements, pages } = paginateAtoms(atoms, layout);
-    const second = [4, 5, 6].map((i) => where(placements, i)!);
-    expect(second.every((p) => p.page === 0 && p.col === 1)).toBe(true);
-    expect(second[0].y).toBe(200);
-    expect(pages).toBe(1);
-  });
-
-  it('a drill that fits goes on in the same column, and a drill taller than a column still breaks', () => {
-    const atoms = [...drillAtoms(1, [60, 100]), ...drillAtoms(2, [60, 500, 500])];
-    const { placements } = paginateAtoms(atoms, layout);
-    // Drill 2 starts right under drill 1 (it could not fit whole in any column).
-    expect(where(placements, 3)).toMatchObject({ page: 0, col: 0, y: 380 });
-    const cols = [3, 4, 5].map((i) => where(placements, i)!.col);
-    expect(new Set(cols).size).toBeGreaterThan(1);
-  });
-
-  it('crosses to the next page from the last column, and drops space at the top of a column', () => {
-    const one = { cols: 1, colTop: () => 100, bottom: 1000 };
-    const atoms = [...drillAtoms(1, [60, 830]), ...drillAtoms(2, [60, 300])];
-    const { placements, pages, pageBottoms } = paginateAtoms(atoms, one);
-    expect(where(placements, 3)).toMatchObject({ page: 1, col: 0, y: 100 });
-    // Drill 1's trailing spacer did not fit at the bottom: not placed.
-    expect(where(placements, 2)).toBeUndefined();
-    expect(pages).toBe(2);
-    expect(pageBottoms[1]).toBe(100 + 60 + 300 + 20);
-  });
-
-  it('keeps a heading with what follows it (keepWithNext) outside drills too', () => {
-    const atoms: LayoutAtom[] = [{ h: 800 }, { h: 40, keepWithNext: true }, { h: 100 }];
-    const { placements } = paginateAtoms(atoms, { cols: 1, colTop: () => 100, bottom: 1000 });
-    expect(where(placements, 1)).toMatchObject({ page: 1, y: 100 });
-    expect(where(placements, 2)).toMatchObject({ page: 1, y: 140 });
+describe('slugify and image file names', () => {
+  it('a phone image is named by its place and what it shows', () => {
+    expect(imageFileName(0, 'Yleiskuva', 'harjoitus')).toBe('01-yleiskuva.png');
+    expect(imageFileName(1, 'Rondo 4v1 – ääkköset!', 'harjoitus')).toBe('02-rondo-4v1-aakkoset.png');
+    expect(imageFileName(11, '???', 'harjoitus')).toBe('12-harjoitus.png');
+    expect(slugify('A'.repeat(60))).toHaveLength(40);
   });
 });
 
 /**
- * #33: a phased harjoite is shared as its frames side by side, small numbered
- * pictures (1 → 2 → 3); a harjoite without phases as its one picture.
+ * The owner's case (2026-12-10): a harjoite was split across pages - its
+ * "Vaikeuta" continued at the top of the next page. Blocks never split.
  * @critical
  */
-describe('shared pictures of a phased drill (#33)', () => {
-  const phasedDiagram = (): DrillDiagram => ({
-    ...drill().diagram!,
-    objects: [{ id: 'o1', type: 'ball' as const, x: 12, y: 12 }],
-    phases: [
-      { at: { a1: { x: 34, y: 50 }, o1: { x: 36, y: 52 } }, arrows: [] },
-      { at: { a1: { x: 50, y: 80 } }, arrows: [] },
-    ],
+describe('paginateBlocks: a harjoite is never split', () => {
+  const layout = { cols: 2, colTop: () => 100, bottom: 1000, gap: 20 };
+
+  it('moves a whole block to the next column when it does not fit what is left', () => {
+    // Block 0 fills 100 -> 700; block 1 (400) would cross the bottom: it starts the next column whole.
+    const { placements, pages } = paginateBlocks([600, 400, 300], layout);
+    expect(placements[1]).toMatchObject({ page: 0, col: 1, y: 100 });
+    expect(placements[2]).toMatchObject({ page: 0, col: 1, y: 520 });
+    expect(pages).toBe(1);
   });
-  const withDiagram = (diagram: DrillDiagram | null) => {
-    const base = session();
-    const first = base.blocks.find((b) => b.type === 'activity');
-    if (!first || first.type !== 'activity') throw new Error('expected a harjoite');
-    return { ...base, blocks: [{ ...first, diagram }] };
-  };
-  const draw = (diagram: DrillDiagram | null, format: 'print' | 'phone') => {
-    const asked: unknown[] = [];
-    const image = document.createElement('canvas');
-    const drawImage = jest.spyOn(CanvasRenderingContext2D.prototype, 'drawImage');
-    const fillText = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
-    try {
-      renderSharePages(buildShareModel(input(withDiagram(diagram))), format, {
-        pageLabel: (n, total) => `${n}/${total}`,
-        diagramImage: (d) => {
-          asked.push(d);
-          return { image, aspect: 1 };
-        },
-      });
-      return { asked, drawn: drawImage.mock.calls.filter((c) => c[0] === image), texts: fillText.mock.calls.map((c) => String(c[0])) };
-    } finally {
-      drawImage.mockRestore();
-      fillText.mockRestore();
+
+  it('crosses to the next page from the last column', () => {
+    const { placements, pages } = paginateBlocks([800, 800, 800], layout);
+    expect(placements.map((p) => [p.page, p.col])).toEqual([
+      [0, 0],
+      [0, 1],
+      [1, 0],
+    ]);
+    expect(pages).toBe(2);
+  });
+
+  it('a block as tall as a whole column stands alone at a column top; numbering starts at firstPage', () => {
+    const { placements, pages } = paginateBlocks([100, 900, 50], { ...layout, firstPage: 1 });
+    expect(placements[1]).toMatchObject({ page: 1, col: 1, y: 100 });
+    expect(placements[2]).toMatchObject({ page: 2, col: 0, y: 100 });
+    expect(pages).toBe(2);
+  });
+});
+
+describe('the quick reference grid', () => {
+  const FULL = 0.68;
+  it('chooses the columns that make the smallest picture biggest', () => {
+    // Four tall (full-pitch) pictures on an A4 landscape area: side by side beats 2 x 2.
+    const four = chooseTileGrid([FULL, FULL, FULL, FULL], 2159, 1300, 100, 30);
+    expect(four.cols).toBe(4);
+    const square = chooseTileGrid([1, 1, 1, 1], 2159, 1300, 100, 30);
+    expect(square.size).toBeGreaterThan(0);
+    expect(square.cols * square.rows).toBeGreaterThanOrEqual(4);
+  });
+
+  it('as many tiles a page as keep the pictures big; the rest go on to the next page', () => {
+    const area = (page: number) => ({ width: 2159, height: page === 0 ? 1100 : 1300 });
+    expect(splitTiles(Array(6).fill(1), area, 100, 30, 380)).toEqual([6]);
+    const many = splitTiles(Array(20).fill(1), area, 100, 30, 380);
+    expect(many.reduce((s, n) => s + n, 0)).toBe(20);
+    expect(many.length).toBeGreaterThan(1);
+    many.forEach((n, p) => {
+      const start = many.slice(0, p).reduce((s, x) => s + x, 0);
+      expect(chooseTileGrid(Array(n).fill(1).slice(start - start), area(p).width, area(p).height, 100, 30).size).toBeGreaterThanOrEqual(380);
+    });
+  });
+});
+
+describe('keyFrameIndex (#33)', () => {
+  it('the frame with the most arrows; the first on a tie', () => {
+    const base = drill().diagram!;
+    const one = { kind: 'pass' as const, from: [0, 0] as [number, number], to: [1, 1] as [number, number] };
+    expect(keyFrameIndex({ ...base, arrows: [one], phases: [{ at: {}, arrows: [one, one] }, { at: {}, arrows: [] }] })).toBe(1);
+    expect(keyFrameIndex({ ...base, arrows: [one], phases: [{ at: {}, arrows: [one] }] })).toBe(0);
+    expect(keyFrameIndex(base)).toBe(0);
+  });
+});
+
+/** Shared drawing: which page / image each text went to, with a fixed text width (20 px a character). */
+const renderOpts = (asked: DrillDiagram[] = []) => ({
+  pageLabel: (n: number, total: number) => `${n}/${total}`,
+  phaseLabel: (n: number, total: number) => `Phase ${n}/${total}`,
+  diagramImage: (d: DrillDiagram) => {
+    asked.push(d);
+    return { image: document.createElement('canvas'), aspect: 1 };
+  },
+});
+const withTexts = <T,>(run: () => HTMLCanvasElement[], extra?: () => T) => {
+  const fillText = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
+  const measureText = jest
+    .spyOn(CanvasRenderingContext2D.prototype, 'measureText')
+    .mockImplementation((text: string) => ({ width: text.length * 20 }) as TextMetrics);
+  try {
+    const canvases = run();
+    const ctxs = canvases.map((c) => c.getContext('2d'));
+    const texts = fillText.mock.calls.map((c, i) => ({ text: String(c[0]), page: ctxs.indexOf(fillText.mock.contexts[i] as CanvasRenderingContext2D) }));
+    return { canvases, texts, extra: extra?.() };
+  } finally {
+    fillText.mockRestore();
+    measureText.mockRestore();
+  }
+};
+const drillBlock = (id: string, extra: Partial<ActivityBlock> = {}): ActivityBlock => ({
+  id,
+  type: 'activity',
+  phase: 'main',
+  minutes: 15,
+  drillId: null,
+  title: `Drill ${id}`,
+  diagram: drill().diagram,
+  description: `About ${id}.`,
+  coachingPoints: [`Point ${id}`],
+  ...extra,
+});
+const long = (tag: string, n: number) => Array.from({ length: n }, (_, k) => `Pass and move to the next cone ${tag}${k}.`).join(' ');
+
+/** @critical The PDF: page 1 is the quick reference; then every harjoite whole on one page. */
+describe('the PDF (#8, owner 2026-12-10)', () => {
+  it('page 1 shows every harjoite as a numbered tile; the details follow', () => {
+    const s = session({ blocks: [drillBlock('a'), drillBlock('b'), drillBlock('c'), drillBlock('d')] });
+    const { texts } = withTexts(() => renderSharePages(buildShareModel(input(s)), renderOpts()));
+    for (const id of ['a', 'b', 'c', 'd']) {
+      const pages = texts.filter((x) => x.text === `Drill ${id}`).map((x) => x.page);
+      // On page 1 (the timeline and the tile) and once in the details.
+      expect(pages.filter((p) => p === 0).length).toBeGreaterThanOrEqual(1);
+      expect(pages.filter((p) => p > 0)).toHaveLength(1);
     }
+    expect(texts.filter((x) => x.page === 0).map((x) => x.text)).toEqual(expect.arrayContaining(['1', '2', '3', '4']));
+  });
+
+  it("the owner's case: a harjoite whose text overflows the column moves on whole, and a huge one is drawn to fit", () => {
+    const blocks = [
+      drillBlock('a', { description: long('A', 30) }),
+      drillBlock('b', { description: long('B', 12), easier: `Easier ${long('E', 3)}`, harder: `Harder ${long('H', 3)}` }),
+      drillBlock('c', { description: long('C', 400) }),
+      drillBlock('d'),
+    ];
+    const { texts } = withTexts(() => renderSharePages(buildShareModel(input(session({ blocks }))), renderOpts()));
+    for (const tag of ['A', 'B', 'E', 'H', 'C']) {
+      const pages = new Set(texts.filter((x) => x.page > 0 && x.text.includes(`${tag}0`)).map((x) => x.page));
+      expect(pages.size).toBe(1);
+    }
+    // B's Vaikeuta is on the same page as B's head.
+    const bHead = texts.find((x) => x.page > 0 && x.text === 'Drill b')!.page;
+    expect(texts.filter((x) => x.text.includes('H0') || x.text === 'Harder').every((x) => x.page === bHead)).toBe(true);
+    // The huge one ends with "…" (its text was cut, never continued).
+    const cLines = texts.filter((x) => x.page > 0 && /C\d+/.test(x.text));
+    expect(cLines[cLines.length - 1].text.endsWith('…')).toBe(true);
+  });
+
+  it('a phased drill: the tile shows its key frame with the phase badge; the details add every frame', () => {
+    const one = { kind: 'pass' as const, from: [10, 10] as [number, number], to: [30, 10] as [number, number] };
+    const diagram: DrillDiagram = {
+      ...drill().diagram!,
+      objects: [{ id: 'o1', type: 'ball' as const, x: 12, y: 12 }],
+      phases: [
+        { at: { a1: { x: 34, y: 50 } }, arrows: [one, one] },
+        { at: { a1: { x: 50, y: 80 } }, arrows: [] },
+      ],
+    };
+    const asked: DrillDiagram[] = [];
+    const { texts } = withTexts(() => renderSharePages(buildShareModel(input(session({ blocks: [drillBlock('p', { diagram })] }))), renderOpts(asked)));
+    expect(texts.filter((x) => x.text === 'Phase 2/3').length).toBeGreaterThanOrEqual(2);
+    // Frames are drawn once each per size (key frame big; all three small).
+    expect(asked.map((d) => d.players[0].x).sort()).toEqual([10, 34, 34, 50]);
+    expect(asked.every((d) => !(d as object).hasOwnProperty('phases'))).toBe(true);
+  });
+});
+
+/** @critical The phone images: an overview, then one image per harjoite, never cut. */
+describe('the phone images (owner 2026-12-10: one image per harjoite)', () => {
+  const images = (s: TrainingSession) => {
+    const labels: string[] = [];
+    const out = withTexts(() => [...phoneImageCanvases(buildShareModel(input(s)), renderOpts())].map((img) => (labels.push(img.label), img.canvas)));
+    return { ...out, labels };
   };
 
-  it.each(['print', 'phone'] as const)('%s: one picture per frame, in a row, numbered with arrows between', (format) => {
-    const { asked, drawn, texts } = draw(phasedDiagram(), format);
-    expect(asked).toHaveLength(3);
-    expect(asked.map((d) => (d as { players: { x: number }[] }).players[0].x)).toEqual([10, 34, 50]);
-    expect(asked.every((d) => !(d as object).hasOwnProperty('phases'))).toBe(true);
-    expect(drawn).toHaveLength(3);
-    // Side by side: the same top, left to right, each narrower than a single picture.
-    const [a, b, c] = drawn.map((call) => call.slice(1, 5) as number[]);
-    expect(a[1]).toBe(b[1]);
-    expect(a[0]).toBeLessThan(b[0]);
-    expect(b[0]).toBeLessThan(c[0]);
-    expect(texts).toEqual(expect.arrayContaining(['1', '2', '3', '→']));
+  it('the overview first, then one image per harjoite in order; a bare block is in the overview only', () => {
+    const blocks = [drillBlock('a'), { id: 'brk', type: 'activity' as const, phase: 'main' as const, minutes: 5, drillId: null, title: 'Drinks' }, drillBlock('b'), drillBlock('c')];
+    const { labels, texts, canvases } = images(session({ blocks }));
+    expect(labels).toEqual(['Overview', 'Drill a', 'Drill b', 'Drill c']);
+    expect(canvases).toHaveLength(4);
+    expect(texts.filter((x) => x.text === 'Drinks').map((x) => x.page)).toEqual([0]);
+    expect(texts.filter((x) => x.text === '2/3').some((x) => x.page === 2)).toBe(true);
+    // Each harjoite's own text is on its own image only (plus its tile on the overview).
+    for (const [i, id] of ['a', 'b', 'c'].entries()) {
+      expect(new Set(texts.filter((x) => x.text === `About ${id}.`).map((x) => x.page))).toEqual(new Set([i + 1]));
+    }
   });
 
-  it('a drill without phases is one picture, as before', () => {
-    const { asked, drawn, texts } = draw(drill().diagram, 'print');
-    expect(asked).toHaveLength(1);
-    expect(drawn).toHaveLength(1);
-    expect(texts).not.toContain('→');
+  it('as tall as the content; a very long harjoite is drawn smaller and cut with "…", never split', () => {
+    const { canvases, texts } = images(session({ blocks: [drillBlock('a'), drillBlock('b', { description: long('L', 300) })] }));
+    expect(canvases).toHaveLength(3);
+    expect(canvases[1].height).toBeLessThan(canvases[2].height);
+    expect(canvases[2].height).toBeLessThanOrEqual(SHARE_SPECS.phone.h);
+    const lines = texts.filter((x) => /L\d+/.test(x.text));
+    expect(new Set(lines.map((x) => x.page))).toEqual(new Set([2]));
+    expect(lines[lines.length - 1].text.endsWith('…')).toBe(true);
+    // The points after the long text are still there.
+    expect(texts.some((x) => x.page === 2 && x.text === 'Point b')).toBe(true);
   });
 
-  /** Route arrows and pen strokes: every frame's shared picture carries them, and the still board (painted into the PDF / images) draws them. */
-  it('pen strokes and route arrows reach the shared pictures of every frame', () => {
+  it('clampTexts cuts at the line limit with "…" and leaves the rest out', () => {
+    const measureText = jest
+      .spyOn(CanvasRenderingContext2D.prototype, 'measureText')
+      .mockImplementation((text: string) => ({ width: text.length * 10 }) as TextMetrics);
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    try {
+      expect(clampTexts(ctx, ['short', 'also short'], 200, 5)).toEqual(['short', 'also short']);
+      const out = clampTexts(ctx, ['one two three four five six seven eight nine ten', 'gone'], 100, 2);
+      expect(out).toHaveLength(1);
+      expect(out[0].endsWith('…')).toBe(true);
+      expect(wrapText(ctx, out[0], 100)).toHaveLength(2);
+    } finally {
+      measureText.mockRestore();
+    }
+  });
+});
+
+/** Route arrows and pen strokes: the still board (painted into the PDF / images) draws them. */
+describe('the still board in the shared pictures', () => {
+  it('pen strokes and route arrows reach the still board', () => {
     const diagram: DrillDiagram = {
-      ...phasedDiagram(),
+      ...drill().diagram!,
       arrows: [{ kind: 'drib', from: [10, 90], to: [10, 10], via: [[16, 60], [4, 40]] }],
       drawings: [{ points: [[30, 30], [40, 34], [50, 30]], color: 'red', w: 2 }],
     };
-    const { asked } = draw(diagram, 'print');
-    expect(asked).toHaveLength(3);
-    for (const d of asked as DrillDiagram[]) expect(d.drawings).toEqual(diagram.drawings);
-    expect((asked[0] as DrillDiagram).arrows[0].via).toHaveLength(2);
-    // What sharePractice renders off-screen and paints onto the page.
-    const { container } = render(React.createElement(DrillDiagramBoard, { diagram: asked[0] as DrillDiagram, width: 300, still: true }));
+    const { container } = render(React.createElement(DrillDiagramBoard, { diagram, width: 300, still: true, grass: false }));
     const stroke = container.querySelector('[data-testid="diagram-drawing"]');
     expect(stroke).toHaveAttribute('data-color', 'red');
     expect(stroke!.querySelector('path')!.getAttribute('d')).toMatch(/^M[\d.]+ [\d.]+ C/);
@@ -445,59 +557,6 @@ describe('shared pictures of a phased drill (#33)', () => {
     expect(row.lefts).toHaveLength(3);
     expect(row.lefts[2] + row.w).toBeLessThanOrEqual(900 + 0.001);
     expect(row.lefts[1] - row.lefts[0]).toBeCloseTo(row.w + 30);
-    const wide = framesRowLayout(4, 968, 1.36, 1210, 900, 48);
-    expect(wide.w * 4 + 48 * 3).toBeCloseTo(968);
-  });
-});
-
-/** S2: a phone image never ends in the middle of a short paragraph; the paragraph moves on whole. */
-describe('phone images keep a short paragraph together (S2)', () => {
-  const sentence = 'Pass and move to the next cone.';
-  const drillBlock = (id: string, description: string) => ({
-    id,
-    type: 'activity' as const,
-    phase: 'main' as const,
-    minutes: 15,
-    drillId: null,
-    title: `Drill ${id}`,
-    diagram: drill().diagram,
-    description,
-  });
-  const pagesOfTexts = (s: TrainingSession) => {
-    const fillText = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
-    try {
-      const canvases = renderSharePages(buildShareModel(input(s)), 'phone', {
-        pageLabel: (n, total) => `${n}/${total}`,
-        diagramImage: () => ({ image: document.createElement('canvas'), aspect: 1 }),
-      });
-      const ctxs = canvases.map((c) => c.getContext('2d'));
-      return fillText.mock.calls.map((c, i) => ({ text: String(c[0]), page: ctxs.indexOf(fillText.mock.contexts[i] as CanvasRenderingContext2D) }));
-    } finally {
-      fillText.mockRestore();
-    }
-  };
-
-  it('a paragraph that would cross the page end starts on the next image instead', () => {
-    // A fixed text width, so lines wrap the same on every machine (20 px a character).
-    const measureText = jest
-      .spyOn(CanvasRenderingContext2D.prototype, 'measureText')
-      .mockImplementation((text: string) => ({ width: text.length * 20 }) as TextMetrics);
-    try {
-      for (let shift = 0; shift < 3; shift++) {
-        // Four paragraphs of 3-5 sentences (each sentence tagged P<paragraph>.<n>): one of them meets the page end.
-        const paragraphs = Array.from({ length: 4 }, (_, k) =>
-          Array.from({ length: 3 + ((k + shift) % 3) }, (_, j) => `${sentence} P${k}.${j}`).join(' '),
-        );
-        const texts = pagesOfTexts(session({ blocks: [drillBlock('a', paragraphs.join('\n\n'))] }));
-        const pagesOf = (k: number) => new Set(texts.filter((x) => x.text.includes(`P${k}.`)).map((x) => x.page));
-        const pages = paragraphs.map((_, k) => pagesOf(k));
-        expect(pages.every((p) => p.size === 1)).toBe(true);
-        // The text did go on to a second image (the case being tested).
-        expect(Math.max(...pages.map((p) => [...p][0]))).toBe(1);
-      }
-    } finally {
-      measureText.mockRestore();
-    }
   });
 });
 
