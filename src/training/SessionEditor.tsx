@@ -20,6 +20,7 @@ import {
   ModalSwitch,
   Z_LAYER,
   cardStyle,
+  subtextStyle,
   chipSelectedStyle,
   chipStyle,
   dangerButtonStyle,
@@ -91,9 +92,25 @@ import {
  * changes asks first; an existing session can be deleted (asks first).
  */
 
+/**
+ * A practice drafted by AI from a photo of a written plan ("Harjoitus kuvasta
+ * (AI)", Treenit #35): the editor says so, shows the model's note and how the
+ * blocks were read, and leaving asks first (the draft is unsaved work).
+ */
+export interface AiPracticeDraftInfo {
+  model: string;
+  note?: string;
+  /** Blocks matched to a drill the coach has / made as new practice-only harjoitteet. */
+  matched: number;
+  created: number;
+  /** Parts of the answer left out (unknown drill references, unusable blocks). */
+  leftOut: number;
+}
+
 export interface SessionEditorProps {
   session: TrainingSession;
   isNew: boolean;
+  aiDraft?: AiPracticeDraftInfo;
   /** Resolves false when the save failed (the editor stays open). */
   onSave: (session: TrainingSession) => Promise<boolean>;
   /** Existing sessions only. Resolves false when the delete failed. */
@@ -127,7 +144,7 @@ interface SaveQuestion {
   resolve: (ok: boolean) => void;
 }
 
-export default function SessionEditor({ session, isNew, onSave, onDelete, onClose }: SessionEditorProps) {
+export default function SessionEditor({ session, isNew, aiDraft, onSave, onDelete, onClose }: SessionEditorProps) {
   const { t, i18n } = useTranslation();
   const { showToast } = useToast();
   const [draft, setDraft] = useState<TrainingSession>(session);
@@ -194,7 +211,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   const [repeatChoice, setRepeatChoice] = useState<boolean | null>(null);
   const repeat = repeatChoice ?? !!matchingSlot(schedule.slots, draft);
 
-  const dirty = JSON.stringify(draft) !== JSON.stringify(session) || repeatChoice !== null;
+  const dirty = JSON.stringify(draft) !== JSON.stringify(session) || repeatChoice !== null || (isNew && !!aiDraft);
   const covered = !!confirm || !!picking || !!groupsOf || !!drillEdit || suggesting;
 
   const set = <K extends keyof TrainingSession>(key: K, value: TrainingSession[K]) => setDraft((d) => ({ ...d, [key]: value }));
@@ -450,6 +467,27 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
           </ModalStickyPrimary>
         }
       >
+        {aiDraft && (
+          <div className={`${cardStyle} flex flex-col gap-2`} data-testid="session-ai-draft-note">
+            <p className="text-[15px] leading-snug text-ink">
+              {t('training.aiPlan.draftNote', 'Made by AI from your photo. Check everything: nothing is saved until you press Save session.')}
+            </p>
+            <p className={subtextStyle} data-testid="session-ai-counts">
+              {t('training.aiPlan.counts', 'Drills you have: {{matched}} · new for this practice: {{created}}', {
+                matched: aiDraft.matched,
+                created: aiDraft.created,
+              })}
+              {aiDraft.leftOut > 0 && ` · ${t('training.aiPlan.leftOut', '{{count}} unclear parts were left out', { count: aiDraft.leftOut })}`}
+            </p>
+            {aiDraft.note && (
+              <p className="text-[15px] leading-snug text-ink" data-testid="session-ai-note">
+                {t('training.ai.note', 'AI: {{note}}', { note: aiDraft.note })}
+              </p>
+            )}
+            <p className={subtextStyle}>{t('training.ai.model', 'Model: {{model}}', { model: aiDraft.model })}</p>
+          </div>
+        )}
+
         {/* When and where, and the theme: one card (the house form card). */}
         <div className={`${cardStyle} flex flex-col gap-4`}>
           {/* Date + time: side by side from 360 px; stacked on a narrower phone so the date shows whole (E6). */}

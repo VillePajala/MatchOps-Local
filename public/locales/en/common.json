@@ -5221,6 +5221,23 @@
         "errorTooLarge": "The picture is too large. Crop it smaller or pick a smaller picture.",
         "errorDecode": "The picture could not be opened. Try another one."
       }
+    },
+    "aiPlan": {
+      "entry": "Practice from a photo (AI)",
+      "title": "Practice from a photo (AI)",
+      "intro": "Photograph your written practice plan (whiteboard, paper or a page) or pick a screenshot, and crop it. AI fills in the practice with your drills where they match; you check it before saving.",
+      "idea": "Anything to add (optional)",
+      "ideaPlaceholder": "e.g. U11, 75 minutes; the third part is a 4v4 game",
+      "dictateDone": "Check the text and press Create practice.",
+      "privacy": "Only the cropped picture, your text and the names of your drills go to your own AI provider, on your key. No players. Nothing is stored.",
+      "create": "Create practice",
+      "sending": "AI is reading the plan... {{seconds}} s (can take up to {{max}} s)",
+      "errorCutOff": "The answer was cut off before the practice was complete, and your provider charges for it. Crop to fewer parts of the plan, or pick another sketch model in Settings.",
+      "errorInvalid": "The answer could not be read as a practice.",
+      "draftNote": "Made by AI from your photo. Check everything: nothing is saved until you press Save session.",
+      "counts": "Drills you have: {{matched}} · new for this practice: {{created}}",
+      "leftOut_one": "{{count}} unclear part was left out",
+      "leftOut_other": "{{count}} unclear parts were left out"
     }
   },
   "clubAdmin": {

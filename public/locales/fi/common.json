@@ -5221,6 +5221,23 @@
         "errorTooLarge": "Kuva on liian suuri. Rajaa pienemmäksi tai valitse pienempi kuva.",
         "errorDecode": "Kuvaa ei voitu avata. Kokeile toista kuvaa."
       }
+    },
+    "aiPlan": {
+      "entry": "Harjoitus kuvasta (AI)",
+      "title": "Harjoitus kuvasta (AI)",
+      "intro": "Ota kuva kirjoitetusta harjoitussuunnitelmasta (taulu, paperi tai sivu) tai valitse kuvakaappaus ja rajaa se. Tekoäly täyttää harjoituksen ja käyttää harjoitteitasi, kun ne sopivat; tarkistat sen ennen tallennusta.",
+      "idea": "Lisättävää (valinnainen)",
+      "ideaPlaceholder": "Esim. P11, 75 minuuttia; kolmas osa on 4v4-peli",
+      "dictateDone": "Tarkista teksti ja paina Luo harjoitus.",
+      "privacy": "Vain rajattu kuva, tekstisi ja harjoitteidesi nimet lähtevät omalle tekoälypalvelullesi omalla avaimellasi. Ei pelaajia. Mitään ei tallenneta.",
+      "create": "Luo harjoitus",
+      "sending": "Tekoäly lukee suunnitelmaa… {{seconds}} s (voi kestää {{max}} s)",
+      "errorCutOff": "Vastaus katkesi ennen kuin harjoitus oli valmis, ja palvelu veloittaa siitä. Rajaa kuvaan vähemmän osia tai valitse asetuksista toinen luonnosmalli.",
+      "errorInvalid": "Vastausta ei voitu lukea harjoitukseksi.",
+      "draftNote": "Tekoäly teki tämän kuvastasi. Tarkista kaikki: mitään ei tallenneta ennen kuin painat Tallenna harjoitus.",
+      "counts": "Omia harjoitteita: {{matched}} · uusia tähän harjoitukseen: {{created}}",
+      "leftOut_one": "{{count}} epäselvä kohta jätettiin pois",
+      "leftOut_other": "{{count}} epäselvää kohtaa jätettiin pois"
     }
   },
   "clubAdmin": {

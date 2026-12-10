@@ -562,9 +562,11 @@ interface IdeaDictationProps {
   onText: (spoken: string) => void;
   onBusyChange: (busy: boolean) => void;
   fallback: React.ReactNode;
+  /** After a take is in: what to press next (default: Create drill). */
+  doneText?: string;
 }
 
-function IdeaDictation({ language, disabled, onText, onBusyChange, fallback }: IdeaDictationProps) {
+export function IdeaDictation({ language, disabled, onText, onBusyChange, fallback, doneText }: IdeaDictationProps) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<DictationStatus>({ kind: 'idle' });
   const abortRef = useRef<AbortController | null>(null);
@@ -750,7 +752,7 @@ function IdeaDictation({ language, disabled, onText, onBusyChange, fallback }: I
       )}
       {status.kind === 'done' && (
         <p className={subtextStyle} role="status" data-testid="sketch-dictate-done">
-          {t('training.ai.dictateDone', 'Check the text and press Create drill.')}
+          {doneText ?? t('training.ai.dictateDone', 'Check the text and press Create drill.')}
         </p>
       )}
       {status.kind === 'error' && (

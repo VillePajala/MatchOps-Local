@@ -428,6 +428,22 @@ export function buildSketchInstructions(language: string, source: SketchSource =
   return text;
 }
 
+/** The coordinate system and the diagram's rules: shared by a drill sketch and a practice from a photo (aiPlan.ts). */
+export function diagramRules(): string {
+  return [
+    'COORDINATES: x 0..68 across the drawn area (left to right), y 0..100 along it (top to bottom), whatever the area. "half" = half a pitch, the goal at the top (y 0), the halfway line at the bottom (y 100). "full" = a whole pitch, goals at y 0 and y 100. "grid" = a square practice area without pitch markings. Keep the sketch\'s area and put things where the sketch has them. Every x, y must be inside these ranges.',
+    '',
+    'DIAGRAM:',
+    '- players: side A / B are the two teams (A = attackers / the team with the ball, B = defenders), N = neutral (joker). gk true for a goalkeeper. label = a shirt number or letter (max 3 characters) or null. ids p1, p2, ... unique.',
+    `- objects: ${DRILL_OBJECT_TYPES.join(', ')}. A ball is an object of type "ball". Goals stand on the goal line, rot in degrees (0 = facing the top). ids o1, o2, ... unique and different from player ids. color only for cones / markers / poles (${DIAGRAM_COLORS.join(', ')}) or null.`,
+    `- arrows: pass = the ball travels, run = a player runs without the ball, drib = a player dribbles. from / to as points; via = waypoints of a curved route (a slalom, at most ${TRAINING_LIMITS.DIAGRAM_VIA_MAX}), otherwise empty; bend = a sideways curve -1..1 (fraction of the length) or null for straight, never together with via; n = the order number (1, 2, 3 ...) when the order matters, else null.`,
+    '- zones: rect / circle with x, y = the top-left corner and w, h the size; line with x, y, x2, y2. shade light / dark or null.',
+    '- texts: short labels on the field ("10 m", "Start"), max 40 characters.',
+    `- phases: only when the drill has a sequence worth animating (2-${TRAINING_LIMITS.DIAGRAM_FRAMES_MAX} frames in all, so at most ${TRAINING_LIMITS.DIAGRAM_FRAMES_MAX - 1} entries). Frame 1 is the diagram itself; each phase lists in "at" only the players / objects (by id) that MOVE, and its own arrows. Otherwise an empty list.`,
+    `- Keep it readable: at most ${TRAINING_LIMITS.DIAGRAM_ITEMS_MAX} items per list, typically 4-16 players.`,
+  ].join('\n');
+}
+
 /** The INPUT part for a photo instead of a pen sketch. */
 const PHOTO_INPUT = [
   'INPUT: a PHOTO the coach took or picked and cropped, and JSON with: source "photo", idea (the coach\'s own words, maybe dictated with typos, maybe empty) and hints (players / minutes / age, null when not given).',
@@ -458,16 +474,7 @@ function composeInstructions(language: string, source: SketchSource): string {
     '',
     input,
     '',
-    'COORDINATES: x 0..68 across the drawn area (left to right), y 0..100 along it (top to bottom), whatever the area. "half" = half a pitch, the goal at the top (y 0), the halfway line at the bottom (y 100). "full" = a whole pitch, goals at y 0 and y 100. "grid" = a square practice area without pitch markings. Keep the sketch\'s area and put things where the sketch has them. Every x, y must be inside these ranges.',
-    '',
-    'DIAGRAM:',
-    '- players: side A / B are the two teams (A = attackers / the team with the ball, B = defenders), N = neutral (joker). gk true for a goalkeeper. label = a shirt number or letter (max 3 characters) or null. ids p1, p2, ... unique.',
-    `- objects: ${DRILL_OBJECT_TYPES.join(', ')}. A ball is an object of type "ball". Goals stand on the goal line, rot in degrees (0 = facing the top). ids o1, o2, ... unique and different from player ids. color only for cones / markers / poles (${DIAGRAM_COLORS.join(', ')}) or null.`,
-    `- arrows: pass = the ball travels, run = a player runs without the ball, drib = a player dribbles. from / to as points; via = waypoints of a curved route (a slalom, at most ${TRAINING_LIMITS.DIAGRAM_VIA_MAX}), otherwise empty; bend = a sideways curve -1..1 (fraction of the length) or null for straight, never together with via; n = the order number (1, 2, 3 ...) when the order matters, else null.`,
-    '- zones: rect / circle with x, y = the top-left corner and w, h the size; line with x, y, x2, y2. shade light / dark or null.',
-    '- texts: short labels on the field ("10 m", "Start"), max 40 characters.',
-    `- phases: only when the drill has a sequence worth animating (2-${TRAINING_LIMITS.DIAGRAM_FRAMES_MAX} frames in all, so at most ${TRAINING_LIMITS.DIAGRAM_FRAMES_MAX - 1} entries). Frame 1 is the diagram itself; each phase lists in "at" only the players / objects (by id) that MOVE, and its own arrows. Otherwise an empty list.`,
-    `- Keep it readable: at most ${TRAINING_LIMITS.DIAGRAM_ITEMS_MAX} items per list, typically 4-16 players.`,
+    diagramRules(),
     '',
     `DRILL: category one of ${DRILL_CATEGORIES.join(', ')}. durationMinutes a whole number (use the hint when given). pointsHeading goals / technical / tactical. 2-4 coaching points. easier / harder one short line each. equipment with quantities. playersMin / playersMax and ageMin / ageMax (years) from the hints and the idea, else null.`,
     'Do not invent player names. Never include real people.',
