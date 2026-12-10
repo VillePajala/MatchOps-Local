@@ -40,7 +40,8 @@ export const teamHex = (diagram: Pick<DrillDiagram, 'teams'>, side: 'A' | 'B' | 
 
 /** A palette name as its colour; a version 1 free colour as it was written. */
 export const colorHex = (color: string | undefined, fallback: string): string =>
-  !color ? fallback : color in COLOR_HEX ? COLOR_HEX[color as DiagramColor] : color;
+  // Own keys only: an inherited name ("toString") is not a colour (T15).
+  !color ? fallback : Object.prototype.hasOwnProperty.call(COLOR_HEX, color) ? COLOR_HEX[color as DiagramColor] : color;
 
 export const OBJECT_DEFAULT_COLOR: Record<DrillObjectType, string> = {
   cone: '#ff8f1a',
@@ -203,11 +204,26 @@ export function ObjectShape({ type, r, color, still = false, netId }: ShapeProps
 }
 
 /** A player disc as the board draws it (also the tool buttons' icon). */
-export function PlayerShape({ r, fill, gk, still = false }: { r: number; fill: string; gk?: boolean; still?: boolean }) {
-  return gk ? (
-    <circle r={r} fill={GK_COLOR} stroke={fill} strokeWidth={Math.max(still ? 1.2 : 2.5, r * 0.24)} />
-  ) : (
-    <circle r={r} fill={fill} stroke={NAVY} strokeOpacity={0.55} strokeWidth={still ? 0.8 : 1.5} />
+export function PlayerShape({
+  r,
+  fill,
+  gk,
+  neutral = false,
+  still = false,
+}: {
+  r: number;
+  fill: string;
+  gk?: boolean;
+  /** A neutral / joker: a ring inside the disc, so the white disc does not read as a ball (C6). */
+  neutral?: boolean;
+  still?: boolean;
+}) {
+  if (gk) return <circle r={r} fill={GK_COLOR} stroke={fill} strokeWidth={Math.max(still ? 1.2 : 2.5, r * 0.24)} />;
+  return (
+    <>
+      <circle r={r} fill={fill} stroke={NAVY} strokeOpacity={0.55} strokeWidth={still ? 0.8 : 1.5} />
+      {neutral && <circle r={r * 0.74} fill="none" stroke={NAVY} strokeOpacity={0.7} strokeWidth={Math.max(1, r * 0.16)} data-testid="player-neutral-ring" />}
+    </>
   );
 }
 
