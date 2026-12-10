@@ -1,19 +1,16 @@
 /**
  * Draw a shared practice (shareModel.ts) on canvases (#8), in the "Ottelulehti"
- * style the owner chose (2026-12-10): a navy band with a slanted cut, big
- * italic condensed titles, amber numbers and times on white paper.
+ * style the owner chose (2026-12-10; mock-ups share-styles ottelulehti-a..d):
+ * a navy band with a slanted cut, big italic condensed titles, amber numbers
+ * and times on white paper.
  *
- * Coaches read these on PHONES, so both outputs use one page width of 1080 px
- * and the same type sizes (body text 34 px: about 13 px on a phone screen,
- * readable without zooming):
- *
- * - Phone images: the overview (band, running order, a tile with the picture
- *   of every harjoite, "Mukaan kentälle") and then ONE image per harjoite, each
- *   as tall as its content.
- * - PDF: the same blocks on 1080 x 2160 px pages (1:2, the shape of a phone
- *   screen, so a page fills it at fit-width and nothing needs zooming): the
- *   overview flowed onto as many pages as it takes (a running-order row or a
- *   row of tiles is never cut), then one harjoite per page.
+ * - Phone images (mock-ups c / d), 1080 px wide, body text 34 px: the
+ *   overview (band, running order, a tile with the picture of every harjoite,
+ *   "Mukaan kentälle") and then ONE image per harjoite, each as tall as its
+ *   content.
+ * - PDF (mock-ups a / b), A4 portrait: page 1 the whole practice (band, the
+ *   running order as a strip, every picture in a grid sized to fit, the kit
+ *   box), more than 6 harjoitteet going on to page 2; then one harjoite a page.
  *
  * A harjoite is never split: one too long for its page / image is drawn
  * smaller (text, then picture) and only then are its longest texts cut with
@@ -26,8 +23,8 @@ import { diagramAspect, diagramAtFrame, frameCount } from './diagram';
 import type { DrillDiagram } from './types';
 import { hasDrillContent, shareItems, type ShareItem, type ShareModel, type ShareTable } from './shareModel';
 
-/** The page / image width and the PDF page height (1:2, a phone screen's shape). */
-export const SHARE_PAGE = { w: 1080, h: 2160, margin: 56 } as const;
+/** The phone images' width and side margin. */
+export const SHARE_PAGE = { w: 1080, margin: 56 } as const;
 /** A phone image is never taller than this (a harjoite is drawn to fit it). */
 export const PHONE_MAX_H = 3200;
 /** Body text size on every page and image (px at 1080 wide). */
@@ -318,7 +315,7 @@ function createPainter(opts: RenderOptions) {
     const extra = [model.when.place, ...model.meta.filter((x) => x !== model.lengthText)].filter((x): x is string => !!x);
     const placeLines = extra.flatMap((x) => clampLines(x, placeF, inner, 2));
     const top = 52;
-    const teamH = model.when.ageGroup ? 40 : 0;
+    const teamH = model.when.team ? 40 : 0;
     const whenH = 92;
     const bottomPad = 78;
     const h = top + teamH + titleLines.length * titleLh + 22 + whenH + placeLines.length * 40 + bottomPad;
@@ -334,8 +331,8 @@ function createPainter(opts: RenderOptions) {
         ctx.closePath();
         ctx.fill();
         let yy = y + top;
-        if (model.when.ageGroup) {
-          text(ctx, model.when.ageGroup, x + m, yy + 26, teamF, AMBER);
+        if (model.when.team) {
+          text(ctx, model.when.team, x + m, yy + 26, teamF, AMBER);
           yy += teamH;
         }
         titleLines.forEach((l, i) => text(ctx, l, x + m - 4, yy + titleLh * i + titleSize * 0.8, titleF, '#ffffff'));
@@ -505,16 +502,13 @@ function createPainter(opts: RenderOptions) {
     return { h, draw: (ctx, x, y) => cells.forEach((c, i) => c.draw(ctx, x + i * (cellW + gap), y, cellW)) };
   };
 
-  /** The tiles two to a row, with the kit card in the next free cell (or, `kitFirst`, full width with two columns of things, before them). */
-  const tileRows = (model: ShareModel, drills: { item: ShareItem; number: number }[], W: number, kitFirst = false): Block[] => {
+  /** The tiles two to a row, with the kit card in the next free cell. */
+  const tileRows = (model: ShareModel, drills: { item: ShareItem; number: number }[], W: number): Block[] => {
     const gapX = 26;
     const cellW = (W - gapX) / 2;
     const cells: Block[] = drills.map((d) => tile(d.item, d.number, cellW));
     const rows: Block[] = [];
-    if (model.equipment.length > 0) {
-      if (kitFirst) rows.push(kitCard(model, W, 2));
-      else cells.push(kitCard(model, cellW));
-    }
+    if (model.equipment.length > 0) cells.push(kitCard(model, cellW));
     for (let i = 0; i < cells.length; i += 2) rows.push(tileRow(cells.slice(i, i + 2), W, gapX));
     return rows;
   };
@@ -828,7 +822,8 @@ function createPainter(opts: RenderOptions) {
     if (right) text(ctx, right, W - m, base, f, INK_2, 'right');
   };
 
-  return { band, orderRow, tileRows, partBlock, groupsBlocks, detailStrip, fitDetail, drawFooter, FOOTER_H, space };
+  const helpers = { F, measure, widthOf, wrap, clampLines, imageOf, text, roundRect, picture, stack, space, lines, numberTag, phasesBadge };
+  return { band, orderRow, tileRows, partBlock, groupsBlocks, detailStrip, fitDetail, drawFooter, FOOTER_H, space, helpers };
 }
 
 /** The harjoitteet that get a number, a tile and (on the phone) their own image, in order. */
@@ -868,99 +863,655 @@ const newCanvas = (w: number, h: number): { canvas: HTMLCanvasElement; ctx: Ctx 
 };
 
 /** The overview's blocks under the band: the running order, the tiles with the kit card, the parts and groups. */
-function overviewBlocks(
-  P: ReturnType<typeof createPainter>,
-  model: ShareModel,
-  W: number,
-  kitFirst = false,
-): { block: Block; gapBefore: number; kitAlone?: boolean }[] {
-  const out: { block: Block; gapBefore: number; kitAlone?: boolean }[] = [];
+function overviewBlocks(P: ReturnType<typeof createPainter>, model: ShareModel, W: number): { block: Block; gapBefore: number }[] {
+  const out: { block: Block; gapBefore: number }[] = [];
   orderRows(model).forEach(({ row, number }, i) => out.push({ block: P.orderRow(row, number, W), gapBefore: i === 0 ? 34 : 0 }));
-  const drills = numberedDrills(model);
-  const rows = P.tileRows(model, drills, W, kitFirst);
-  // With an even number of tiles the kit card ends up in a row of its own (the last).
-  const aloneAt = !kitFirst && model.equipment.length > 0 && drills.length % 2 === 0 ? rows.length - 1 : -1;
-  rows.forEach((b, i) => out.push({ block: b, gapBefore: i === 0 ? 34 : 30, ...(i === aloneAt ? { kitAlone: true } : {}) }));
+  P.tileRows(model, numberedDrills(model), W).forEach((b, i) => out.push({ block: b, gapBefore: i === 0 ? 34 : 30 }));
   for (const s of model.sections) if (s.kind === 'part') out.push({ block: P.partBlock(s, W), gapBefore: 20 });
   for (const g of P.groupsBlocks(model, W)) out.push({ block: g, gapBefore: 20 });
   return out;
 }
 
 // --- The PDF's pages ---------------------------------------------------------------------
+//
+// The PDF follows the owner's "Ottelulehti" mock-ups (share-styles ottelulehti-a / -b) on A4
+// portrait: they were designed on a 794 x 1123 CSS px page, drawn here at 1654 x 2339 px
+// (200 dpi), so every mock-up size is multiplied by PDF_SCALE.
 
-/** Block `index` starts a page and nothing follows it there (pure: unit-tested). */
-export function kitOnItsOwnPage(placements: readonly BlockPlacement[], index: number): boolean {
-  const page = placements[index]?.page;
-  if (page === undefined || index === 0) return false;
-  return placements[index - 1].page !== page && placements.filter((p) => p.page === page).length === 1;
+/** The PDF's page in pixels (A4 portrait at 200 dpi) and the mock-up's page width it is scaled from. */
+export const PDF_PAGE = { w: 1654, h: 2339 } as const;
+const PDF_SCALE = PDF_PAGE.w / 794;
+/** Page 1 shows at most this many harjoitteet; more go on to the next page(s), in the same grid. */
+export const PDF_FIRST_PAGE_DRILLS = 6;
+/** A later grid page: at most this many. */
+export const PDF_GRID_PAGE_DRILLS = 8;
+/** The tile pictures' height (mock-up px): as drawn, and the smallest the grid shrinks them to. */
+export const PDF_TILE_PIC = { max: 204, min: 104 } as const;
+
+/**
+ * The running order's tile widths: shared by minutes, none narrower than its
+ * `minW` (one for all, or one each: room for the name's longest word) (pure:
+ * unit-tested). Returns null when even the narrowest do not fit in one row.
+ */
+export function stripWidths(minutes: readonly number[], width: number, gap: number, minW: number | readonly number[]): number[] | null {
+  const n = minutes.length;
+  const room = width - gap * (n - 1);
+  if (n === 0) return [];
+  const mins = minutes.map((_, i) => (typeof minW === 'number' ? minW : minW[i]));
+  if (mins.reduce((s, m) => s + m, 0) > room) return null;
+  const weights = minutes.map((m) => Math.max(1, m));
+  const fixed = new Set<number>();
+  for (;;) {
+    const freeRoom = room - [...fixed].reduce((s, i) => s + mins[i], 0);
+    const freeWeight = weights.reduce((s, w, i) => (fixed.has(i) ? s : s + w), 0);
+    const widths = weights.map((w, i) => (fixed.has(i) ? mins[i] : (w / freeWeight) * freeRoom));
+    const tooNarrow = widths.findIndex((w, i) => !fixed.has(i) && w < mins[i]);
+    if (tooNarrow === -1) return widths;
+    fixed.add(tooNarrow);
+  }
+}
+
+/**
+ * The PDF's grid pages: how many harjoitteet each holds (page 1 at most
+ * PDF_FIRST_PAGE_DRILLS, later ones PDF_GRID_PAGE_DRILLS) and on which the
+ * kit card goes (the last, when it fits; else a page of its own). `fits` tells
+ * whether `count` tiles (+ the kit card) fit on grid page `page` (pure: unit-tested).
+ */
+export function gridPages(
+  drills: number,
+  kit: boolean,
+  fits: (page: number, count: number, withKit: boolean) => boolean,
+): { counts: number[]; kitPage: number | null } {
+  const counts: number[] = [];
+  let left = drills;
+  while (left > 0 || counts.length === 0) {
+    const cap = counts.length === 0 ? PDF_FIRST_PAGE_DRILLS : PDF_GRID_PAGE_DRILLS;
+    const take = Math.min(cap, left);
+    counts.push(take);
+    left -= take;
+  }
+  if (!kit) return { counts, kitPage: null };
+  const last = counts.length - 1;
+  if (fits(last, counts[last], true)) return { counts, kitPage: last };
+  counts.push(0);
+  return { counts, kitPage: counts.length - 1 };
+}
+
+function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel, opts: RenderOptions) {
+  const { F, widthOf, wrap, clampLines, imageOf, text, roundRect, picture, numberTag, phasesBadge, measure } = P.helpers;
+  const u = (n: number) => n * PDF_SCALE;
+  const PW = PDF_PAGE.w;
+  const PH = PDF_PAGE.h;
+  const M = u(44);
+  const W = PW - M * 2;
+
+  /** The navy band: the team on the left in amber, the big title; on the right the weekday, big date, time and place. */
+  const band = (): Block => {
+    const wdF = F.d(700, u(18));
+    const bigF = F.d(800, u(74), true);
+    const tF = F.d(700, u(26));
+    const plF = F.b(500, u(14));
+    const extra = [model.when.place, ...model.meta.filter((x) => x !== model.lengthText)].filter((x): x is string => !!x);
+    const rightW = Math.max(
+      widthOf(model.when.weekday, wdF),
+      widthOf(model.when.dayMonth, bigF),
+      model.when.time ? widthOf(model.when.time, tF) : 0,
+      ...extra.map((x) => Math.min(u(260), widthOf(x, plF))),
+    );
+    const plLines = extra.flatMap((x) => clampLines(x, plF, Math.max(rightW, u(200)), 2));
+    const titleW = W - rightW - u(30);
+    let size = 104;
+    const longest = model.title.split(/\s+/).reduce((a, w) => (w.length > a.length ? w : a), '');
+    // As big as the mock-up's, smaller until the longest word fits and the title takes at most two lines.
+    while (size > 52 && (widthOf(longest, F.d(800, u(size), true)) > titleW || wrap(model.title, F.d(800, u(size), true), titleW).length > 2)) size -= 4;
+    const titleF = F.d(800, u(size), true);
+    const titleLines = clampLines(model.title, titleF, titleW, 2);
+    const titleLh = u(size * 0.86);
+    const teamF = F.d(700, u(17));
+    const leftH = u(34) + (model.when.team ? u(17) + u(10) : 0) + titleLines.length * titleLh;
+    const rightH = u(30) + u(18) + u(74 * 0.95) + (model.when.time ? u(26 * 1.1) : 0) + u(4) + plLines.length * u(14 * 1.3);
+    const h = Math.max(leftH, rightH) + u(46);
+    return {
+      h,
+      draw: (ctx, x, y) => {
+        ctx.fillStyle = NAVY;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + PW, y);
+        ctx.lineTo(x + PW, y + h * 0.82);
+        ctx.lineTo(x, y + h);
+        ctx.closePath();
+        ctx.fill();
+        let yy = y + u(34);
+        if (model.when.team) {
+          text(ctx, model.when.team, x + M, yy + u(14), teamF, AMBER);
+          yy += u(17) + u(10);
+        }
+        titleLines.forEach((l, i) => text(ctx, l, x + M - u(2), yy + titleLh * i + u(size * 0.78), titleF, '#ffffff'));
+        const rx = x + PW - M;
+        let ry = y + u(30);
+        text(ctx, model.when.weekday, rx, ry + u(15), wdF, BAND_SOFT, 'right');
+        ry += u(18);
+        text(ctx, model.when.dayMonth, rx, ry + u(62), bigF, AMBER, 'right');
+        ry += u(74 * 0.95);
+        if (model.when.time) {
+          text(ctx, model.when.time, rx, ry + u(23), tF, '#ffffff', 'right');
+          ry += u(26 * 1.1);
+        }
+        ry += u(4);
+        plLines.forEach((l, i) => text(ctx, l, rx, ry + u(14 * 1.3) * i + u(14), plF, BAND_SOFT, 'right'));
+      },
+    };
+  };
+
+  /** The running order as a strip of tiles (widths by minutes): time, name and the big number; a bare block pale. */
+  const strip = (): Block => {
+    const rows = orderRows(model);
+    const gap = u(3);
+    // Each tile at least as wide as its name's longest word (at 9.5 px), between 62 and 130 px.
+    const minOf = (r: (typeof rows)[number]) => {
+      const word = r.row.label.split(/\s+/).reduce((a, x) => (x.length > a.length ? x : a), '');
+      return Math.min(u(130), Math.max(u(62), widthOf(word, F.b(500, u(9.5))) + u(18) + (r.number !== undefined ? u(22) : 0)));
+    };
+    const minW = rows.map(minOf);
+    let lines: (typeof rows)[] = [rows];
+    const widths = stripWidths(rows.map((r) => r.row.minutes ?? 0), W, gap, minW);
+    if (!widths && rows.length > 1) {
+      // Too many for one row: two rows.
+      const half = Math.ceil(rows.length / 2);
+      lines = [rows.slice(0, half), rows.slice(half)];
+    }
+    const widthsOf = (line: typeof rows) =>
+      widths && lines.length === 1
+        ? widths
+        : (stripWidths(line.map((r) => r.row.minutes ?? 0), W, gap, line.map(minOf)) ??
+          line.map(() => (W - gap * (line.length - 1)) / line.length));
+    const H = u(72);
+    const clockF = F.d(700, u(18));
+    const numF = F.d(800, u(34), true);
+    return {
+      h: lines.length * H + (lines.length - 1) * gap,
+      draw: (ctx, x, y) => {
+        lines.forEach((line, li) => {
+          const ws = widthsOf(line);
+          let cx = x;
+          const top = y + li * (H + gap);
+          line.forEach(({ row, number }, i) => {
+            const w = ws[i];
+            ctx.fillStyle = row.muted ? MUTED_BG : NAVY;
+            ctx.fillRect(cx, top, w, H);
+            const fg = row.muted ? INK_2 : '#ffffff';
+            text(ctx, row.clock, cx + u(9), top + u(7) + u(15), clockF, fg);
+            const numW = number !== undefined ? widthOf(String(number), numF) + u(10) : 0;
+            const nameW = Math.max(u(20), w - u(18) - (number !== undefined ? Math.max(u(22), numW - u(8)) : 0));
+            // A narrow tile: the name a little smaller so that no word is broken (then "…").
+            let size = 11.5;
+            const longestWord = row.label.split(/\s+/).reduce((a, x) => (x.length > a.length ? x : a), '');
+            while (size > 8.5 && widthOf(longestWord, F.b(500, u(size))) > nameW) size -= 0.5;
+            const f = F.b(500, u(size));
+            measure.font = f;
+            const words = row.label.split(/\s+/).map((x) => (widthOf(x, f) > nameW ? ellipsize(measure, x, nameW) : x));
+            clampLines(words.join(' '), f, nameW, 3).forEach((l, j) =>
+              text(ctx, l, cx + u(9), top + u(7) + u(18) + u(5) + u(size * 1.2) * j + u(size * 0.82), f, fg),
+            );
+            if (number !== undefined) text(ctx, String(number), cx + w - u(7), top + u(4) + u(29), numF, AMBER, 'right');
+            cx += w + gap;
+          });
+        });
+      },
+    };
+  };
+
+  const cellW = (W - u(22)) / 2;
+
+  /** A grid tile at picture height `picH`: the key picture on navy, the number tab, the phase badge, the name and time. */
+  const tile = (item: ShareItem, number: number, picH: number): Block => {
+    const nameF = F.d(700, u(25));
+    const tmF = F.d(700, u(18));
+    const tmMin = ` ${item.minutes} min`;
+    const tmW = widthOf(item.clock + tmMin, tmF);
+    const nameLines = clampLines(item.title, nameF, cellW - tmW - u(8), 2);
+    const capH = u(7) + nameLines.length * u(25 * 1.05) + u(4);
+    const descF = F.b(400, u(12));
+    return {
+      h: picH + capH,
+      draw: (ctx, x, y) => {
+        ctx.fillStyle = NAVY;
+        roundRect(ctx, x, y, cellW, picH, u(4));
+        ctx.fill();
+        if (item.diagram) {
+          const p = fit(diagramAspect(item.diagram.area), cellW, picH);
+          picture(ctx, imageOf(item.diagram, keyFrameIndex(item.diagram), SMALL_PX), x + (cellW - p.w) / 2, y + (picH - p.h) / 2, p.w, p.h, u(3));
+          const n = frameCount(item.diagram);
+          if (n > 1) phasesBadge(ctx, opts.phasesLabel(n), x + cellW - u(8), y + u(8), u(12));
+        } else {
+          measure.font = descF;
+          const ls = clampTexts(measure, [...item.paragraphs, ...item.points], cellW - u(80), Math.max(1, Math.floor((picH - u(20)) / u(16))))
+            .flatMap((d) => wrap(d, descF, cellW - u(80)));
+          ls.forEach((l, i) => text(ctx, l, x + u(64), y + u(22) + u(16) * i, descF, '#e2e8f0'));
+        }
+        numberTag(ctx, number, x, y, u(46));
+        const base = y + picH + u(7) + u(21);
+        nameLines.forEach((l, i) => text(ctx, l, x, base + u(25 * 1.05) * i, nameF, INK));
+        text(ctx, tmMin, x + cellW, base, tmF, INK_2, 'right');
+        text(ctx, item.clock, x + cellW - widthOf(tmMin, tmF), base, tmF, AMBER_DARK, 'right');
+      },
+    };
+  };
+
+  /** "Mukaan kentälle": a navy-edged box with a tick box per thing. */
+  const kit = (): Block => {
+    const padX = u(18);
+    const padY = u(14);
+    const inner = cellW - padX * 2;
+    const h3F = F.d(800, u(32), true);
+    const pF = F.b(500, u(13));
+    const liF = F.b(500, u(14));
+    const h3 = wrap(model.labels.kitTitle, h3F, inner);
+    const body = wrap(model.labels.kitBody, pF, inner);
+    const items = model.equipment.map((e) => wrap(e, liF, inner - u(30)));
+    const liLh = u(14 * 1.2);
+    const itemsH = items.reduce((sum, l) => sum + l.length * liLh + u(10) + u(1), 0);
+    const h = padY + h3.length * u(32) + u(4) + body.length * u(13 * 1.4) + u(12) + itemsH + padY + u(3);
+    return {
+      h,
+      draw: (ctx, x, y) => {
+        ctx.strokeStyle = NAVY;
+        ctx.lineWidth = u(3);
+        roundRect(ctx, x + u(1.5), y + u(1.5), cellW - u(3), h - u(3), u(4));
+        ctx.stroke();
+        let yy = y + u(3) + padY;
+        h3.forEach((l) => {
+          text(ctx, l, x + padX + u(3), yy + u(27), h3F, NAVY);
+          yy += u(32);
+        });
+        yy += u(4);
+        body.forEach((l) => {
+          text(ctx, l, x + padX + u(3), yy + u(13), pF, INK_2);
+          yy += u(13 * 1.4);
+        });
+        yy += u(12);
+        for (const ls of items) {
+          ctx.fillStyle = RULE;
+          ctx.fillRect(x + padX + u(3), yy, inner - u(6), u(1));
+          yy += u(1);
+          ctx.strokeStyle = NAVY;
+          ctx.lineWidth = u(2);
+          roundRect(ctx, x + padX + u(4), yy + u(4), u(17), u(17), u(3));
+          ctx.stroke();
+          ls.forEach((l, i) => text(ctx, l, x + padX + u(33), yy + u(5) + liLh * i + u(12.5), liF, INK));
+          yy += ls.length * liLh + u(10);
+        }
+      },
+    };
+  };
+
+  /** Tiles two to a row (the kit box in the next free cell), at picture height `picH`. */
+  const grid = (drills: { item: ShareItem; number: number }[], withKit: boolean, picH: number): Block => {
+    const cells: Block[] = drills.map((d) => tile(d.item, d.number, picH));
+    if (withKit) cells.push(kit());
+    const rows: Block[][] = [];
+    for (let i = 0; i < cells.length; i += 2) rows.push(cells.slice(i, i + 2));
+    const rowGap = u(14);
+    const heights = rows.map((r) => Math.max(...r.map((c) => c.h)));
+    return {
+      h: heights.reduce((sum, h) => sum + h, 0) + Math.max(0, rows.length - 1) * rowGap,
+      draw: (ctx, x, y) => {
+        let yy = y;
+        rows.forEach((r, ri) => {
+          r.forEach((c, ci) => c.draw(ctx, x + ci * (cellW + u(22)), yy, cellW));
+          yy += heights[ri] + rowGap;
+        });
+      },
+    };
+  };
+
+  /** The tallest picture height (mock px) at which the grid fits `room`; null when not even at the smallest. */
+  const fitGrid = (drills: { item: ShareItem; number: number }[], withKit: boolean, room: number): number | null => {
+    for (let h = PDF_TILE_PIC.max; h >= PDF_TILE_PIC.min; h -= 4) if (grid(drills, withKit, u(h)).h <= room) return u(h);
+    return null;
+  };
+
+  /** A later page's navy strip: the practice and the day on the left, the team on the right. */
+  const dhead = (): Block => {
+    const f = F.d(700, u(17));
+    const h = u(14 + 17 + 22);
+    return {
+      h,
+      draw: (ctx, x, y) => {
+        ctx.fillStyle = NAVY;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + PW, y);
+        ctx.lineTo(x + PW, y + h * 0.7);
+        ctx.lineTo(x, y + h);
+        ctx.closePath();
+        ctx.fill();
+        const base = y + u(14) + u(14);
+        const day = ` ${model.when.weekday} ${model.when.dayMonth}`;
+        const right = model.when.team ?? '';
+        const room = W - widthOf(right, f) - u(30) - widthOf(day, f);
+        measure.font = f;
+        const title = widthOf(model.title, f) > room ? ellipsize(measure, model.title, room) : model.title;
+        text(ctx, title, x + M, base, f, '#ffffff');
+        text(ctx, day, x + M + widthOf(title, f), base, f, AMBER);
+        if (right) text(ctx, right, x + PW - M, base, f, '#ffffff', 'right');
+      },
+    };
+  };
+
+  /** A harjoite's page body (mock-up b) at text scale `k` and largest picture height `heroMaxH`. */
+  const detail = (item: ShareItem, number: number, k: number, heroMaxH: number): Block & { heroH: number } => {
+    const parts: Block[] = [];
+    const bigF = F.d(800, u(150 * k), true);
+    const numW = widthOf(String(number), bigF) + u(18 * k);
+    const textW = W - numW;
+    const catF = F.d(700, u(16 * k));
+    const h1F = F.d(800, u(60 * k), true);
+    const metaF = F.d(700, u(22 * k));
+    const h1Lines = clampLines(item.title, h1F, textW, 3);
+    const metaParts = [item.slot, `${item.minutes} min`, item.players, item.context].filter((x): x is string => !!x);
+    const metaRows: string[][] = [[]];
+    let mw = 0;
+    for (const p of metaParts) {
+      const w = widthOf(p, metaF) + u(22 * k);
+      if (mw > 0 && mw + w > textW) {
+        metaRows.push([]);
+        mw = 0;
+      }
+      metaRows[metaRows.length - 1].push(p);
+      mw += w;
+    }
+    const h1Lh = u(60 * 0.92 * k);
+    const rightH = (item.category ? u(16 * k) : 0) + u(6 * k) + h1Lines.length * h1Lh + u(8 * k) + metaRows.length * u(26 * k);
+    const numH = u(150 * 0.78 * k);
+    const headH = Math.max(rightH, numH);
+    parts.push({
+      h: u(14) + headH,
+      draw: (ctx, x, y) => {
+        const bottom = y + u(14) + headH;
+        ctx.font = bigF;
+        ctx.lineWidth = u(3 * k) * 2;
+        ctx.strokeStyle = NAVY;
+        ctx.lineJoin = 'round';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.strokeText(String(number), x + u(3), bottom - u(2));
+        ctx.fillStyle = AMBER;
+        ctx.fillText(String(number), x + u(3), bottom - u(2));
+        let yy = bottom - rightH;
+        const tx = x + numW;
+        if (item.category) {
+          text(ctx, item.category, tx, yy + u(13 * k), catF, AMBER_DARK);
+          yy += u(16 * k);
+        }
+        yy += u(6 * k);
+        h1Lines.forEach((l, i) => text(ctx, l, tx, yy + h1Lh * i + u(50 * k), h1F, NAVY));
+        yy += h1Lines.length * h1Lh + u(8 * k);
+        metaRows.forEach((row, ri) => {
+          let mx = tx;
+          row.forEach((p, i) => {
+            text(ctx, p, mx, yy + u(26 * k) * ri + u(19 * k), metaF, i === 0 && ri === 0 ? INK : INK_2);
+            mx += widthOf(p, metaF) + u(22 * k);
+          });
+        });
+      },
+    });
+    let heroH = 0;
+    if (item.diagram) {
+      const diagram = item.diagram;
+      const aspect = diagramAspect(diagram.area);
+      // The mock-up: the picture 60 % and the steps 80 % of the page's width.
+      const p = fit(aspect, PW * 0.6, heroMaxH);
+      heroH = p.h;
+      parts.push({ h: u(20), draw: () => undefined }, {
+        h: p.h,
+        draw: (ctx, x, y) => picture(ctx, imageOf(diagram, keyFrameIndex(diagram), BIG_PX), x + (W - p.w) / 2, y, p.w, p.h, u(4)),
+      });
+      const n = frameCount(diagram);
+      if (n > 1) {
+        const stepsW = Math.min(W, PW * 0.8);
+        const gap = u(12);
+        const s = stepsLayout(n, stepsW, aspect, gap);
+        const capF = F.d(700, u(15 * k));
+        const numF = F.d(800, u(19 * k), true);
+        const rowsN = Math.ceil(n / s.cols);
+        const rowH = s.h + u(5) + u(19 * k);
+        parts.push({ h: u(12), draw: () => undefined }, {
+          h: rowsN * rowH + (rowsN - 1) * gap,
+          draw: (ctx, x, y) => {
+            const left = x + (W - stepsW) / 2;
+            for (let i = 0; i < n; i++) {
+              const cx = left + (i % s.cols) * (s.w + gap);
+              const cy = y + Math.floor(i / s.cols) * (rowH + gap);
+              picture(ctx, imageOf(diagram, i, SMALL_PX), cx, cy, s.w, s.h, u(3));
+              text(ctx, `${i + 1}.`, cx, cy + s.h + u(5) + u(16 * k), numF, NAVY);
+              text(ctx, model.labels.phase, cx + widthOf(`${i + 1}.`, numF) + u(4), cy + s.h + u(5) + u(16 * k), capF, INK_2);
+            }
+          },
+        });
+      }
+    }
+    // Two columns: the instructions and the points; Helpota / Vaikeuta / Välineet.
+    const colGap = u(26);
+    const leftW = ((W - colGap) * 1.25) / 2.25;
+    const rightW = W - colGap - leftW;
+    const head = (label: string, w: number, first: boolean): Block => {
+      const f = F.d(800, u(22 * k), true);
+      const top = first ? 0 : u(14 * k);
+      const ls = wrap(label, f, w);
+      return {
+        h: top + u(3) + u(8 * k) + ls.length * u(22 * k) + u(6 * k),
+        draw: (ctx, x, y) => {
+          ctx.fillStyle = NAVY;
+          ctx.fillRect(x, y + top, w, u(3));
+          ls.forEach((l, i) => text(ctx, l, x, y + top + u(3) + u(8 * k) + u(22 * k) * i + u(18 * k), f, NAVY));
+        },
+      };
+    };
+    const descF = F.b(400, u(14.5 * k));
+    const descLh = u(14.5 * 1.5 * k);
+    const left: Block[] = [];
+    item.paragraphs.forEach((para, i) => {
+      if (i > 0) left.push({ h: u(8 * k), draw: () => undefined });
+      left.push(P.helpers.lines(wrap(para, descF, leftW), descF, INK, descLh));
+    });
+    if (item.points.length > 0) {
+      left.push(head(item.pointsHeading, leftW, false));
+      const liF = F.b(500, u(14 * k));
+      const liLh = u(14 * 1.4 * k);
+      for (const point of item.points) {
+        const ls = wrap(point, liF, leftW - u(18));
+        left.push({
+          h: ls.length * liLh + u(4 * k),
+          draw: (ctx, x, y) => {
+            ctx.fillStyle = AMBER;
+            const s = u(9 * k);
+            const top = y + u(5 * k);
+            ctx.beginPath();
+            ctx.moveTo(x + s * 0.2, top);
+            ctx.lineTo(x + s * 1.2, top);
+            ctx.lineTo(x + s, top + s);
+            ctx.lineTo(x, top + s);
+            ctx.closePath();
+            ctx.fill();
+            ls.forEach((l, i) => text(ctx, l, x + u(18), y + liLh * i + liLh * 0.72, liF, INK));
+          },
+        });
+      }
+    }
+    const adjF = F.b(400, u(14 * k));
+    const adjLh = u(14 * 1.45 * k);
+    const right: Block[] = [];
+    const adds: { label: string; text: string }[] = [
+      ...item.adaptations,
+      ...(item.equipment.length > 0 ? [{ label: model.labels.equipment, text: item.equipment.join(', ') }] : []),
+    ];
+    adds.forEach((a, i) => right.push(head(a.label, rightW, i === 0), P.helpers.lines(wrap(a.text, adjF, rightW), adjF, INK, adjLh)));
+    const L = P.helpers.stack(left);
+    const R = P.helpers.stack(right);
+    if (left.length || right.length) {
+      parts.push({ h: u(14), draw: () => undefined }, {
+        h: Math.max(L.h, R.h),
+        draw: (ctx, x, y) => {
+          L.draw(ctx, x, y, leftW);
+          R.draw(ctx, x + leftW + colGap, y, rightW);
+        },
+      });
+    }
+    return { ...P.helpers.stack(parts), heroH };
+  };
+
+  /** A harjoite drawn to fit `room`: a smaller picture (to half), then smaller text (to 80 %), then its longest texts cut with "…". */
+  const fitDetail = (item: ShareItem, number: number, room: number): Block => {
+    const heroMax = u(420);
+    let k = 1;
+    let heroMaxH = heroMax;
+    let block = detail(item, number, k, heroMaxH);
+    if (block.h > room && block.heroH > 0) {
+      heroMaxH = Math.max(heroMax / 2, block.heroH - (block.h - room));
+      block = detail(item, number, k, heroMaxH);
+    }
+    for (let i = 1; i <= 6 && block.h > room; i++) {
+      k = 1 - (0.2 * i) / 6;
+      heroMaxH = Math.min(heroMaxH, heroMax / 2);
+      block = detail(item, number, k, heroMaxH);
+    }
+    let it = item;
+    for (let pass = 0; pass < 24 && block.h > room; pass++) {
+      measure.font = F.b(400, u(14.5 * k));
+      const lw = ((W - u(26)) * 1.25) / 2.25;
+      const count = (texts: readonly string[], w: number) => texts.reduce((s, t) => s + wrapText(measure, t, w).length, 0);
+      const need = Math.ceil((block.h - room) / u(14.5 * 1.5 * k)) + 1;
+      const pl = count(it.paragraphs, lw);
+      const ptl = count(it.points, lw - u(18));
+      const al = count(
+        it.adaptations.map((a) => a.text),
+        W - u(26) - lw,
+      );
+      if (pl > 2) it = { ...it, paragraphs: clampTexts(measure, it.paragraphs, lw, Math.max(2, pl - need)) };
+      else if (ptl > 2) it = { ...it, points: clampTexts(measure, it.points, lw - u(18), Math.max(2, ptl - need)) };
+      else if (al > 1) {
+        const texts = clampTexts(
+          measure,
+          it.adaptations.map((a) => a.text),
+          W - u(26) - lw,
+          Math.max(1, al - need),
+        );
+        it = { ...it, adaptations: it.adaptations.slice(0, texts.length).map((a, i) => ({ ...a, text: texts[i] })) };
+      } else break;
+      block = detail(it, number, k, heroMaxH);
+    }
+    return block;
+  };
+
+  /** The footer (mock-up): the MatchOps mark and "Tehty MatchOpsilla" left, the page right. */
+  const footer = (ctx: Ctx, right: string | null) => {
+    const f = F.b(600, u(13));
+    const base = PH - u(22) - u(4);
+    ctx.beginPath();
+    ctx.arc(M + u(11), base - u(4.5), u(11), 0, Math.PI * 2);
+    ctx.fillStyle = AMBER;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(M + u(11), base - u(4.5), u(5), 0, Math.PI * 2);
+    ctx.fillStyle = NAVY;
+    ctx.fill();
+    text(ctx, model.labels.footer, M + u(30), base, f, INK_2);
+    if (right) text(ctx, right, PW - M, base, f, INK_2, 'right');
+  };
+  const FOOT_TOP = PH - u(22 + 13 + 16);
+
+  return { u, M, W, band, strip, grid, fitGrid, dhead, fitDetail, footer, FOOT_TOP };
 }
 
 /**
  * The PDF's pages one at a time (release review T12): each page is drawn,
  * encoded and released by the caller before the next. The whole layout (and
  * so the page count) is done first.
+ *
+ * Page 1 (mock-up ottelulehti-a) holds the whole practice: the band, the
+ * running order as a strip, every harjoite's picture in a two-column grid
+ * (sized to fit) and "Mukaan kentälle" in the free cell. More than
+ * PDF_FIRST_PAGE_DRILLS harjoitteet continue in the same grid on the next
+ * page. Then (with Ryhmissä) who leads where and the groups; then one
+ * harjoite a page (mock-up ottelulehti-b).
  */
 export function* sharePageCanvases(model: ShareModel, opts: RenderOptions): Generator<HTMLCanvasElement, void, undefined> {
-  const { w: PW, h: PH, margin: m } = SHARE_PAGE;
-  const W = PW - m * 2;
   const P = createPainter(opts);
-  const band = P.band(model, PW, m);
-  const bottom = PH - P.FOOTER_H - 24;
+  const D = createPdfPainter(P, model, opts);
+  const { u, M, W } = D;
+  const PW = PDF_PAGE.w;
+  const PH = PDF_PAGE.h;
+  const drills = numberedDrills(model);
+  const band = D.band();
+  const strip = D.strip();
+  const dhead = D.dhead();
+  const topOf = (page: number) => (page === 0 ? band.h + u(20) + strip.h + u(18) : dhead.h + u(18));
+  const room = (page: number) => D.FOOT_TOP - topOf(page);
 
-  // The overview, flowed onto pages (the band on the first).
-  const flowOf = (bs: { block: Block; gapBefore: number }[]) =>
-    paginateBlocks(
-      bs.map((b) => ({ h: b.block.h + b.gapBefore })),
-      { top: (p) => (p === 0 ? band.h : m), bottom, gap: 0 },
-    );
-  let blocks = overviewBlocks(P, model, W);
-  let flow = flowOf(blocks);
-  // The kit card alone on a page of its own: full width right under the running order
-  // instead, unless that takes more pages.
-  const kit = blocks.findIndex((b) => b.kitAlone);
-  if (kit > 0 && kitOnItsOwnPage(flow.placements, kit)) {
-    const first = overviewBlocks(P, model, W, true);
-    const firstFlow = flowOf(first);
-    if (firstFlow.pages <= flow.pages) {
-      blocks = first;
-      flow = firstFlow;
-    }
-  }
-  type Page = (ctx: Ctx) => void;
+  // The grid pages: page 1 up to 6 harjoitteet, then up to 8 a page; the kit box last.
+  const withKit = model.equipment.length > 0;
+  const slice = (page: number, counts: number[]) => {
+    const start = counts.slice(0, page).reduce((s, n) => s + n, 0);
+    return drills.slice(start, start + counts[page]);
+  };
+  const plan = gridPages(drills.length, withKit, (page, count, kit) => {
+    const start = page === 0 ? 0 : PDF_FIRST_PAGE_DRILLS + (page - 1) * PDF_GRID_PAGE_DRILLS;
+    return D.fitGrid(drills.slice(start, start + count), kit, room(page)) !== null;
+  });
+  const counts = plan.counts;
+
+  type Page = (ctx: CanvasRenderingContext2D) => void;
   const pages: Page[] = [];
-  for (let p = 0; p < flow.pages; p++) {
+  counts.forEach((_, page) => {
+    const these = slice(page, counts);
+    const kit = plan.kitPage === page;
+    const picH = D.fitGrid(these, kit, room(page)) ?? u(PDF_TILE_PIC.min);
+    const grid = D.grid(these, kit, picH);
     pages.push((ctx) => {
-      if (p === 0) band.draw(ctx, 0, 0, PW);
-      for (const pl of flow.placements) {
-        if (pl.page !== p) continue;
-        const b = blocks[pl.index];
-        const atTop = pl.y === (p === 0 ? band.h : m);
-        b.block.draw(ctx, m, pl.y + (atTop && p > 0 ? 0 : b.gapBefore), W);
-      }
+      if (page === 0) {
+        band.draw(ctx, 0, 0, PW);
+        strip.draw(ctx, M, band.h + u(20), W);
+      } else dhead.draw(ctx, 0, 0, PW);
+      grid.draw(ctx, M, topOf(page), W);
     });
+  });
+
+  // Ryhmissä (hidden for now, #20): who leads where and the groups, flowed whole onto pages.
+  const extra: Block[] = [];
+  for (const s of model.sections) if (s.kind === 'part') extra.push(P.partBlock(s, W));
+  extra.push(...P.groupsBlocks(model, W));
+  if (extra.length) {
+    const flow = paginateBlocks(extra, { top: () => dhead.h + u(18), bottom: D.FOOT_TOP, gap: u(14) });
+    for (let p = 0; p < flow.pages; p++) {
+      pages.push((ctx) => {
+        dhead.draw(ctx, 0, 0, PW);
+        for (const pl of flow.placements) if (pl.page === p) extra[pl.index].draw(ctx, M, pl.y, W);
+      });
+    }
   }
 
   // Then one harjoite a page.
-  const drills = numberedDrills(model);
-  drills.forEach(({ item, number }) => {
+  for (const { item, number } of drills) {
     pages.push((ctx) => {
-      const strip = P.detailStrip(model, `${number} / ${drills.length}`, PW, m);
-      strip.draw(ctx, 0, 0, PW);
-      const top = strip.h;
-      const block = P.fitDetail(model, item, { W, k: 1, heroMaxH: 968, number, total: drills.length, strip: null }, bottom - top);
+      dhead.draw(ctx, 0, 0, PW);
+      const top = dhead.h;
+      const r = D.FOOT_TOP - top - u(10);
+      const block = D.fitDetail(item, number, r);
       ctx.save();
       ctx.beginPath();
-      ctx.rect(0, top, PW, bottom - top);
+      ctx.rect(0, top, PW, r);
       ctx.clip();
-      block.draw(ctx, m, top, W);
+      block.draw(ctx, M, top, W);
       ctx.restore();
     });
-  });
+  }
 
   for (let p = 0; p < pages.length; p++) {
     const { canvas, ctx } = newCanvas(PW, PH);
     pages[p](ctx);
-    P.drawFooter(ctx, model, PW, PH, m, pages.length > 1 ? opts.pageLabel(p + 1, pages.length) : null);
+    D.footer(ctx, pages.length > 1 ? opts.pageLabel(p + 1, pages.length) : null);
     yield canvas;
   }
 }
@@ -989,7 +1540,7 @@ export function* phoneImageCanvases(model: ShareModel, opts: RenderOptions): Gen
   const W = PW - m * 2;
   const P = createPainter(opts);
   const drills = numberedDrills(model);
-  const right = model.when.ageGroup;
+  const right = model.when.team;
 
   {
     const band = P.band(model, PW, m);
@@ -1004,7 +1555,7 @@ export function* phoneImageCanvases(model: ShareModel, opts: RenderOptions): Gen
       b.block.draw(ctx, m, y, W);
       y += b.block.h;
     }
-    P.drawFooter(ctx, model, PW, height, m, model.lengthText);
+    P.drawFooter(ctx, model, PW, height, m, model.when.team ?? model.lengthText);
     yield { canvas, label: model.labels.overview };
   }
 

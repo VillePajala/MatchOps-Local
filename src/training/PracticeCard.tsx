@@ -564,6 +564,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
         <PracticeShareSheet
           session={session}
           ageGroup={ageGroup}
+          teamName={teams.find((x) => x.id === session.teamId)?.name}
           gameType={gameType}
           playerName={playerName}
           coachName={coachName}

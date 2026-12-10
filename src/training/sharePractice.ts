@@ -3,8 +3,9 @@
  * the coach taps "Jaa" (a dynamic import from the Practice Card), so none of
  * this is in the app's first download.
  *
- * - PDF: phone-screen pages (1:2, sharePdf PHONE_PAGE; shareRender: the
- *   overview, then one harjoite a page) as JPEG images in a small PDF.
+ * - PDF: A4 portrait pages (shareRender, the Ottelulehti mock-ups: page 1
+ *   the whole practice, then one harjoite a page) as JPEG images in a small
+ *   PDF (sharePdf).
  * - Images: phone PNGs - an overview, then one image per harjoite
  *   ("01-yleiskuva.png", "02-rondo-4v1.png" ...) - glanceable on the field
  *   without a PDF reader.
@@ -22,7 +23,7 @@ import { downloadBlob } from '@/utils/downloadBlob';
 import { drawFieldBackground, drawFieldMarkings } from '@/utils/fieldDrawing';
 import type { GameType } from '@/types/game';
 import DrillDiagramBoard, { boardHeight } from './DrillDiagramBoard';
-import { PHONE_PAGE, buildPdf, type PdfPage } from './sharePdf';
+import { A4_PORTRAIT, buildPdf, type PdfPage } from './sharePdf';
 import { phoneImageCanvases, sharePageCanvases, type DiagramImage, type RenderOptions } from './shareRender';
 import { paintSvg } from './shareSvgPaint';
 import type { ShareModel } from './shareModel';
@@ -184,7 +185,7 @@ export async function makeShareFiles(
           release(canvas);
         }
       }
-      const bytes = buildPdf(pages, { title: `${model.title} · ${model.subtitle}`, size: PHONE_PAGE });
+      const bytes = buildPdf(pages, { title: `${model.title} · ${model.subtitle}`, size: A4_PORTRAIT });
       const file = new File([bytes], `${stem}.pdf`, { type: 'application/pdf' });
       return { kind, files: [file], bytes: file.size, pages: pages.length };
     }
