@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import PracticeCard from '../PracticeCard';
 import type { DrillDiagram, GroupsBlock, TrainingSession } from '../types';
+import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 
 /** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
 const mockGroups = { on: true };
@@ -50,6 +51,8 @@ jest.mock('@/hooks/usePersonnel', () => ({
 const mockSyncWakeLock = jest.fn().mockResolvedValue(undefined);
 jest.mock('@/hooks/useWakeLock', () => ({ useWakeLock: () => ({ syncWakeLock: mockSyncWakeLock }) }));
 jest.mock('@/hooks/useModalHardwareBack', () => ({ useModalHardwareBack: jest.fn() }));
+/** The share sheet reads the drill library (a harjoite's equipment); none here. */
+jest.mock('../useDrills', () => ({ useDrills: () => ({ drills: [], isLoading: false, isError: false }) }));
 
 /** The fixture with a picture on the rondo block (17:30 start: 17:30 / 17:40 / 17:55-18:19). */
 const cardSession = (overrides: Partial<TrainingSession> = {}) => {
@@ -89,6 +92,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   window.sessionStorage.clear();
   window.localStorage.removeItem('matchops.training.cardViewer');
+  // The one-time "tap to enlarge" hint is seen: tests of it clear this themselves.
+  window.localStorage.setItem('matchops.training.thumbHintSeen', '1');
   mockSettings.attendanceEnabled = true;
 });
 afterEach(() => {
@@ -101,7 +106,9 @@ describe('PracticeCard: the session at a glance', () => {
     renderCard(cardSession({ expectedCount: 30 }));
     const card = screen.getByTestId('practice-card');
     expect(within(card).getByRole('heading', { name: 'Syötöt' })).toBeInTheDocument();
-    expect(card).toHaveTextContent('Whole age group');
+    // U11: the coach's only team names the practice, as on the PDF.
+    expect(card).toHaveTextContent('PEPO P10 · ');
+    expect(card).not.toHaveTextContent('Whole age group');
     expect(screen.getByTestId('card-meta')).toHaveTextContent('17:30–18:19 · 49 min · Kimpinen · ≈30 players · Ville');
     // The warm-up converted from the old warm-up block: its text as the instructions.
     expect(screen.getAllByTestId('card-description')[0]).toHaveTextContent('Jog Two laps');
@@ -345,6 +352,28 @@ describe('PracticeCard: block timer', () => {
     renderCard(cardSession());
     expect(currentBlocks()).toEqual([1]);
     fireEvent.click(screen.getByTestId('timer-stop'));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(screen.getByTestId('timer-start')).toBeInTheDocument();
+  });
+
+  /**
+   * Release review U3: the stop square sits next to "Next" - one mis-tap on the
+   * field must not end the practice. Stop asks; "Keep going" keeps the timer.
+   * @critical
+   */
+  it('stop asks first: "Keep going" keeps the running timer, "Stop" resets it', () => {
+    renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('timer-start'));
+    fireEvent.click(screen.getByTestId('timer-stop'));
+    expect(screen.getByRole('heading', { name: 'Stop the practice session?' })).toBeInTheDocument();
+    expect(screen.getByTestId('timer-next')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep going' }));
+    expect(screen.queryByRole('heading', { name: 'Stop the practice session?' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('timer-next')).toBeInTheDocument();
+    expect(screen.queryByTestId('timer-start')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('timer-stop'));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(screen.getByTestId('timer-start')).toBeInTheDocument();
   });
 });
@@ -665,24 +694,26 @@ describe('PracticeCard: the picture on the full screen', () => {
     delete (window as unknown as { matchMedia?: unknown }).matchMedia;
   });
 
-  it('opens from the drill view, follows the orientation and closes back to the drill view', () => {
+  it('opens from the drill view, keeps its one orientation and closes back to the drill view', () => {
     setOrientation(false);
     renderCard(cardSession());
     fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
     fireEvent.click(screen.getByTestId('card-drill-diagram'));
     const big = screen.getByTestId('diagram-fullscreen-view');
-    expect(big).toHaveAttribute('data-orientation', 'portrait');
+    expect(big).not.toHaveAttribute('data-orientation');
+    const turned = within(big).getByTestId('diagram-fullscreen-box').getAttribute('data-turned');
     expect(big.querySelector('svg')).not.toBeNull();
     // Read-only: no editing tools.
     expect(within(big).queryByTestId('drill-diagram-surface')).not.toBeInTheDocument();
     expect(within(big).getByTestId('diagram-fullscreen-title')).toHaveTextContent('Rondo 4v1');
 
-    // Turning the phone changes only the layout.
+    // Round 2: portrait only - turning the phone changes nothing.
     setOrientation(true);
     act(() => {
       window.dispatchEvent(new Event('resize'));
     });
-    expect(screen.getByTestId('diagram-fullscreen-view')).toHaveAttribute('data-orientation', 'landscape');
+    expect(screen.getByTestId('diagram-fullscreen-view')).not.toHaveAttribute('data-orientation');
+    expect(screen.getByTestId('diagram-fullscreen-box').getAttribute('data-turned')).toBe(turned);
 
     // Escape closes the full screen only; the drill view stays.
     act(() => {
@@ -694,6 +725,45 @@ describe('PracticeCard: the picture on the full screen', () => {
     fireEvent.click(screen.getByTestId('diagram-fullscreen-close'));
     expect(screen.queryByTestId('diagram-fullscreen-view')).not.toBeInTheDocument();
     expect(screen.getByTestId('card-drill-view')).toBeInTheDocument();
+  });
+
+  /**
+   * Owner round 2: the lightbox has a clear X top right, and back and a tap on the empty
+   * space close it too; the expand mark is bottom right, never where the X is looked for.
+   * @critical
+   */
+  it('the drill view closes by its X, the phone back and a tap on the empty space; ⤢ sits bottom right', async () => {
+    setOrientation(false);
+    renderCard(cardSession());
+    expect(screen.getAllByTestId('card-drill-thumb-expand')[0].className).toMatch(/\bbottom-1\b.*\bright-1\b/);
+    const open = () => fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
+    open();
+    const view = screen.getByTestId('card-drill-view');
+    expect(within(view).getByTestId('card-drill-x')).toHaveAccessibleName('Close');
+    // One X only: the header's own (left) one gives way.
+    expect(within(view).getByTestId('card-drill-close')).toHaveClass('hidden');
+    expect(within(view).getByTestId('card-drill-diagram-expand').className).toMatch(/\bbottom-2\b.*\bright-2\b/);
+    fireEvent.click(within(view).getByTestId('card-drill-x'));
+    expect(screen.queryByTestId('card-drill-view')).not.toBeInTheDocument();
+    expect(screen.getByTestId('practice-card')).toBeInTheDocument();
+
+    open();
+    fireEvent.click(screen.getByTestId('card-drill-view-backdrop'));
+    expect(screen.queryByTestId('card-drill-view')).not.toBeInTheDocument();
+    // A tap on the content does not close it.
+    open();
+    fireEvent.click(within(screen.getByTestId('card-drill-view')).getAllByRole('heading')[0]);
+    expect(screen.getByTestId('card-drill-view')).toBeInTheDocument();
+
+    // The phone's back (the card's handler, the newest registered): the drill view goes, the card stays.
+    const calls = (useModalHardwareBack as jest.Mock).mock.calls;
+    let kept = false;
+    await act(async () => {
+      kept = calls[calls.length - 1][1]();
+    });
+    expect(kept).toBe(true);
+    expect(screen.queryByTestId('card-drill-view')).not.toBeInTheDocument();
+    expect(screen.getByTestId('practice-card')).toBeInTheDocument();
   });
 
   /** The viewer never asks for the browser's full screen (Android shows a toast over it). */
@@ -864,5 +934,31 @@ describe('PracticeCard: phases (#33)', () => {
     expect(screen.queryByTestId('diagram-phases-badge')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
     expect(screen.queryByTestId('card-phase-controls')).not.toBeInTheDocument();
+  });
+});
+
+/** Phase 1 P (owner 2026-12-10): the picture shows it opens big. */
+describe('PracticeCard: the picture says it opens big', () => {
+  it('⤢ in the corner of every picture; "Tap to enlarge" once, under the first picture only', () => {
+    window.localStorage.removeItem('matchops.training.thumbHintSeen');
+    const first = render(<PracticeCard session={cardSession()} onChange={jest.fn()} onEdit={jest.fn()} onClose={jest.fn()} />);
+    const thumbs = screen.getAllByTestId('card-drill-thumb');
+    expect(thumbs.length).toBeGreaterThan(1);
+    for (const th of thumbs) expect(within(th).getByTestId('card-drill-thumb-expand')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getAllByTestId('card-thumb-hint')).toHaveLength(1);
+    expect(screen.getByTestId('card-thumb-hint')).toHaveTextContent('Tap to enlarge');
+    expect(window.localStorage.getItem('matchops.training.thumbHintSeen')).toBe('1');
+    first.unmount();
+    // The next time: no hint, the icon stays.
+    render(<PracticeCard session={cardSession()} onChange={jest.fn()} onEdit={jest.fn()} onClose={jest.fn()} />);
+    expect(screen.queryByTestId('card-thumb-hint')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('card-drill-thumb-expand').length).toBeGreaterThan(1);
+  });
+
+  it('no picture: no hint, and it is not used up', () => {
+    window.localStorage.removeItem('matchops.training.thumbHintSeen');
+    render(<PracticeCard session={session({ attendance: [] })} onChange={jest.fn()} onEdit={jest.fn()} onClose={jest.fn()} />);
+    expect(screen.queryByTestId('card-thumb-hint')).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('matchops.training.thumbHintSeen')).toBeNull();
   });
 });

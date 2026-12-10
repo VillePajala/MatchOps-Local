@@ -1209,19 +1209,22 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <div className="space-y-2">
                 {/* Version */}
-                <div className={`${listRowStyle} py-3 pr-4`}>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-ui text-base font-medium text-ink">
-                      {t('settingsModal.appVersion', 'App Version')}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
+                {/*
+                  The label keeps its natural width (never squeezed under the
+                  value); when a long preview value + badge does not fit beside
+                  it (320-360px) the value wraps onto its own line, right-aligned.
+                */}
+                <div className={`${listRowStyle} flex-wrap gap-y-1 py-3 pr-4`} data-testid="app-version-row">
+                  <p className="font-ui text-base font-medium text-ink shrink-0 whitespace-nowrap">
+                    {t('settingsModal.appVersion', 'App Version')}
+                  </p>
+                  <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
                     {/* Also the labs switch: tapped LABS_TAP_COUNT times in a row. */}
                     <button
                       type="button"
                       onClick={handleVersionTap}
                       data-testid="app-version"
-                      className="font-ui text-base text-ink-2 bg-transparent border-0 p-0 cursor-default select-none"
+                      className="font-ui text-base text-ink-2 bg-transparent border-0 p-0 cursor-default select-none text-right [overflow-wrap:anywhere]"
                     >
                       {APP_VERSION}
                     </button>

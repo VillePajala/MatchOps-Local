@@ -3,9 +3,13 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { drill } from '../../../tests/fixtures/training';
 import DrillLibrary from '../DrillLibrary';
 import DrillDiagramEditor from '../DrillDiagramEditor';
-import DrillDiagramBoard from '../DrillDiagramBoard';
+import DrillDiagramBoard, { DisplayBoard, DrillDiagramThumb } from '../DrillDiagramBoard';
+import TrainingModal from '../TrainingModal';
+import { TRAINING_FOR_EVERYONE, isTrainingVisible } from '../feature';
 import DrillEditor from '../DrillEditor';
-import { diagramAtFrame } from '../diagram';
+import { diagramAtFrame, diagramAspect, displayAspect, displayTurned } from '../diagram';
+import { boardToBox, boxToBoard, fitBoard } from '../DiagramFullscreen';
+import { drawDiagram } from '../sharePractice';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 import { DRILL_OBJECT_TYPES, normalizeDrillDiagram, type Drill, type DrillDiagram } from '../types';
 
@@ -19,6 +23,10 @@ jest.mock('react-i18next', () => ({
     },
   }),
 }));
+
+// Sentry's area tag while a Treenit surface is open (release monitoring): the global
+// test double (src/setupTests.mjs) is already loaded, so read its setTag.
+const mockSetTag = jest.requireMock<{ setTag: jest.Mock }>('@sentry/nextjs').setTag;
 
 const mockShowToast = jest.fn();
 jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
@@ -68,25 +76,40 @@ if (typeof window.PointerEvent === 'undefined') {
   (window as unknown as { PointerEvent: typeof TestPointerEvent }).PointerEvent = TestPointerEvent;
 }
 
-/** The board reports a 340 x 250 px rect (a half pitch at 340 px). */
+/**
+ * The board as a 340 x 250 px picture (a half pitch at 340 px). Round 2: a half
+ * pitch is always shown turned (goal on the right), so its box is 250 x 340 on
+ * the screen; the helpers take the points in the picture's own pixels and
+ * touch the screen where that point is shown (board (x, y) -> box (250 - y, x)).
+ */
 const surface = () => {
   const el = screen.getByTestId('drill-diagram-surface');
-  el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 340, height: 250, right: 340, bottom: 250, x: 0, y: 0, toJSON: () => ({}) });
+  const turned = el.parentElement?.getAttribute('data-turned') === 'true';
+  const [w, h] = turned ? [250, 340] : [340, 250];
+  el.getBoundingClientRect = () => ({ left: 0, top: 0, width: w, height: h, right: w, bottom: h, x: 0, y: 0, toJSON: () => ({}) });
   return el;
 };
+const onScreen = (el: HTMLElement, x: number, y: number) =>
+  el.parentElement?.getAttribute('data-turned') === 'true' ? { clientX: 250 - y, clientY: x } : { clientX: x, clientY: y };
 /** A finger down and up on the same spot. */
 const tapBoard = (x: number, y: number) => {
   const el = surface();
-  fireEvent.pointerDown(el, { clientX: x, clientY: y, pointerId: 1 });
-  fireEvent.pointerUp(el, { clientX: x, clientY: y, pointerId: 1 });
+  fireEvent.pointerDown(el, { ...onScreen(el, x, y), pointerId: 1 });
+  fireEvent.pointerUp(el, { ...onScreen(el, x, y), pointerId: 1 });
 };
 /** A finger pressed at one spot, moved through the points, lifted at the last one. */
 const dragBoard = (from: [number, number], ...path: [number, number][]) => {
   const el = surface();
-  fireEvent.pointerDown(el, { clientX: from[0], clientY: from[1], pointerId: 1 });
-  for (const [x, y] of path) fireEvent.pointerMove(el, { clientX: x, clientY: y, pointerId: 1 });
+  fireEvent.pointerDown(el, { ...onScreen(el, from[0], from[1]), pointerId: 1 });
+  for (const [x, y] of path) fireEvent.pointerMove(el, { ...onScreen(el, x, y), pointerId: 1 });
   const [lx, ly] = path[path.length - 1];
-  fireEvent.pointerUp(el, { clientX: lx, clientY: ly, pointerId: 1 });
+  fireEvent.pointerUp(el, { ...onScreen(el, lx, ly), pointerId: 1 });
+};
+/** The editor opens on the full screen (owner 2026-12-10: the form shows the picture as a preview only). */
+const renderEditor = (ui: React.ReactElement) => {
+  const result = render(ui);
+  fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
+  return result;
 };
 const lastDiagram = (onChange: jest.Mock) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as DrillDiagram;
 /** The pitch bar's "..." menu, then one of its rows (#22). */
@@ -106,7 +129,7 @@ describe('DrillDiagramEditor', () => {
   /** @critical tool, then taps on the board (select-and-place stays as an option). */
   it('places items with taps, draws an arrow with two taps, undoes and clears', () => {
     const onChange = jest.fn();
-    render(<DrillDiagramEditor value={null} onChange={onChange} />);
+    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} />);
     expect(screen.getByTestId('diagram-tool-playerA')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('diagram-undo')).toBeDisabled();
 
@@ -139,7 +162,7 @@ describe('DrillDiagramEditor', () => {
   /** @critical owner 2026-12-06: items move with a finger; one drag = one undo step, reported once. */
   it('drags a player with a finger (pointer events), with any tool', () => {
     const onChange = jest.fn();
-    render(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
+    renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
     // Player a1 sits at (10, 10) of 68 x 100: (50, 25) px. The placing tool is on.
     dragBoard([50, 25], [60, 40], [100, 100], [170, 125]);
     const d = lastDiagram(onChange);
@@ -153,10 +176,12 @@ describe('DrillDiagramEditor', () => {
 
   it('an arrow drawn by dragging; a lasso selects several and the panel acts on them', () => {
     const onChange = jest.fn();
-    render(<DrillDiagramEditor value={null} onChange={onChange} />);
+    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} />);
     tapBoard(50, 50);
     tapBoard(100, 50);
-    fireEvent.click(screen.getByTestId('diagram-tool-drib'));
+    // Round 2: the portrait row has no Dribble - it is in the palette.
+    fireEvent.click(screen.getByTestId('diagram-palette-open'));
+    fireEvent.click(within(screen.getByTestId('diagram-palette')).getByTestId('diagram-tool-drib'));
     dragBoard([50, 50], [120, 150], [200, 200]);
     expect(lastDiagram(onChange).arrows).toEqual([{ kind: 'drib', from: [10, 20], to: [40, 80] }]);
 
@@ -174,7 +199,7 @@ describe('DrillDiagramEditor', () => {
   });
 
   it('select a placed item, then delete it', () => {
-    render(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
+    renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
     fireEvent.click(screen.getByTestId('diagram-tool-select'));
     expect(screen.queryByTestId('diagram-delete')).not.toBeInTheDocument();
     tapBoard(50, 25);
@@ -185,7 +210,7 @@ describe('DrillDiagramEditor', () => {
 
   it('the palette: things grouped in a sheet; the one picked stays one tap away', () => {
     const onChange = jest.fn();
-    render(<DrillDiagramEditor value={null} onChange={onChange} />);
+    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} />);
     fireEvent.click(screen.getByTestId('diagram-palette-open'));
     const sheet = screen.getByTestId('diagram-palette');
     expect(within(sheet).getByRole('heading', { name: 'Equipment' })).toBeInTheDocument();
@@ -205,14 +230,30 @@ describe('DrillDiagramEditor', () => {
   });
 
   /** #11: the empty board offers ready-made layouts; one tap puts one down, selected. */
-  it('the empty board offers layouts; the layouts sheet has them all', () => {
+  /** Owner 2026-12-10: a small "Ready-made layout" chip on the pitch, only while the board is empty. */
+  it('the empty board has a small "Ready-made layout" chip; it goes with the first item, the layouts stay under "..."', () => {
     const onChange = jest.fn();
-    render(<DrillDiagramEditor value={null} onChange={onChange} />);
-    expect(screen.getByTestId('diagram-empty-cta')).toHaveTextContent('Start from a ready-made layout');
-    fireEvent.click(screen.getByTestId('diagram-quick-rondo4v1'));
-    expect(screen.queryByTestId('diagram-empty-cta')).not.toBeInTheDocument();
+    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} />);
+    const chips = screen.getByTestId('diagram-empty-chips');
+    // Round 2: in a row under the top bar, never on the pitch (the field stays free), with the area beside it.
+    expect(screen.getByTestId('drill-diagram-box')).not.toContainElement(chips);
+    expect(screen.getByTestId('diagram-bar').nextElementSibling).toBe(chips);
+    expect(within(chips).getByTestId('diagram-layout-chip')).toHaveTextContent('Ready-made layout');
+    expect(within(chips).getByTestId('diagram-area-open')).toHaveAccessibleName('Area: Half');
+    fireEvent.click(within(chips).getByTestId('diagram-layout-chip'));
+    fireEvent.click(within(screen.getByTestId('diagram-formations')).getByTestId('diagram-formation-rondo4v1'));
+    expect(screen.queryByTestId('diagram-empty-chips')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('diagram-layout-chip')).not.toBeInTheDocument();
     expect(lastDiagram(onChange).players.map((p) => p.side).join('')).toBe('AAAAB');
     expect(screen.getByTestId('diagram-selection-count')).toHaveTextContent('8 selected');
+    // Undo brings the empty board, and the chip, back.
+    fireEvent.click(screen.getByTestId('diagram-undo'));
+    expect(screen.getByTestId('diagram-layout-chip')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('diagram-tool-playerA'));
+    tapBoard(50, 50);
+    expect(screen.queryByTestId('diagram-layout-chip')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
 
     fireEvent.click(screen.getByTestId('diagram-formations-open'));
     fireEvent.click(within(screen.getByTestId('diagram-formations')).getByTestId('diagram-formation-ladder'));
@@ -221,7 +262,7 @@ describe('DrillDiagramEditor', () => {
 
   it('player number and goalkeeper, an arrow number, a text label, a dark zone, team colours', () => {
     const onChange = jest.fn();
-    render(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
+    renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
     fireEvent.click(screen.getByTestId('diagram-tool-select'));
     tapBoard(50, 25);
     fireEvent.change(screen.getByTestId('diagram-player-label-input'), { target: { value: '9' } });
@@ -255,7 +296,7 @@ describe('DrillDiagramEditor', () => {
 
   it('keyboard: Enter places at the centre; arrows move, R turns, Delete removes the selection', () => {
     const onChange = jest.fn();
-    render(<DrillDiagramEditor value={null} onChange={onChange} />);
+    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} />);
     const board = screen.getByRole('application');
     fireEvent.keyDown(board, { key: 'Enter' });
     expect(screen.getAllByTestId('diagram-player')).toHaveLength(1);
@@ -264,13 +305,14 @@ describe('DrillDiagramEditor', () => {
     fireEvent.keyDown(board, { key: 'Enter' });
     expect(screen.getByTestId('diagram-selection')).toBeInTheDocument();
     fireEvent.keyDown(board, { key: 'ArrowRight', shiftKey: true });
-    expect(lastDiagram(onChange).players[0]).toMatchObject({ x: 39, y: 50 });
+    // The (turned) half pitch: Right on the screen is up the board, towards the goal.
+    expect(lastDiagram(onChange).players[0]).toMatchObject({ x: 34, y: 40 });
     fireEvent.keyDown(board, { key: 'Delete' });
     expect(screen.queryAllByTestId('diagram-player')).toHaveLength(0);
   });
 
   it('area switch redraws the board; the grid toggle shows the snap grid', () => {
-    render(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
+    renderEditor(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
     expect(screen.getByTestId('drill-diagram-board')).toHaveAttribute('data-area', 'half');
     fireEvent.click(screen.getByRole('button', { name: 'Area: Half' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Full pitch' }));
@@ -281,35 +323,14 @@ describe('DrillDiagramEditor', () => {
     expect(screen.getByTestId('diagram-grid')).toBeInTheDocument();
   });
 
-  /**
-   * #22 (owner 2026-12-06): one slim bar on the pitch - the area chip, "..." and
-   * full screen; no separate rows for the area, the grid, "Select several",
-   * "Clear" or the hint.
-   */
-  it('one bar on the pitch: area chip, the "..." menu and full screen', () => {
-    render(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
-    const bar = screen.getByTestId('diagram-bar');
-    expect(within(bar).getAllByRole('button').map((b) => b.getAttribute('data-testid'))).toEqual([
-      'diagram-area-open',
-      'diagram-actions-open',
-      'diagram-fullscreen-open',
-    ]);
-    // The bar sits directly on the pitch.
-    expect(bar.nextElementSibling).toBe(screen.getByTestId('drill-diagram-box'));
-    // The menus' rows are not on the page until opened.
-    for (const id of ['diagram-snap', 'diagram-multi', 'diagram-clear', 'diagram-colors']) expect(screen.queryByTestId(id)).not.toBeInTheDocument();
-    // Undo stays one tap away, in the tool grid.
-    expect(within(screen.getByRole('toolbar')).getByTestId('diagram-undo')).toBeInTheDocument();
-  });
-
-  it('area menu: four-way pictograms, checked current, keyboard and Escape back to the chip', () => {
+  it('area menu (the empty board\'s chip): pictograms, checked current, keyboard and Escape back to the chip', () => {
     const onEditorEscape = jest.fn();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onEditorEscape();
     };
     document.addEventListener('keydown', onKey);
     try {
-      render(<DrillDiagramEditor value={{ ...drill().diagram!, area: 'half' }} onChange={jest.fn()} />);
+      renderEditor(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
       const chip = screen.getByTestId('diagram-area-open');
       expect(chip).toHaveAttribute('aria-haspopup', 'menu');
       fireEvent.click(chip);
@@ -342,8 +363,10 @@ describe('DrillDiagramEditor', () => {
   });
 
   it('a stored quarter area shows as such and stays offered while it is the current one', () => {
-    render(<DrillDiagramEditor value={{ ...drill().diagram!, area: 'quarter' }} onChange={jest.fn()} />);
-    expect(screen.getByTestId('diagram-area-open')).toHaveAccessibleName('Area: Quarter');
+    renderEditor(<DrillDiagramEditor value={{ ...drill().diagram!, area: 'quarter' }} onChange={jest.fn()} />);
+    // A drawing with content has the area under "...".
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    expect(screen.getByTestId('diagram-area-open')).toHaveTextContent('Area: Quarter');
     fireEvent.click(screen.getByTestId('diagram-area-open'));
     expect(screen.getByTestId('diagram-area-quarter')).toHaveAttribute('aria-checked', 'true');
   });
@@ -351,7 +374,7 @@ describe('DrillDiagramEditor', () => {
   /** @critical the "..." menu: snapping, select several, clear - and clear is undoable. */
   it('"..." menu: snap toggle, select several, team colours, clear and undo', () => {
     const onChange = jest.fn();
-    render(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
+    renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
     const before = screen.getAllByTestId('diagram-player').length;
 
     fireEvent.click(screen.getByTestId('diagram-actions-open'));
@@ -388,7 +411,7 @@ describe('DrillDiagramEditor', () => {
   it('the tip fades after 2 s or at the first touch, and comes back for a new hint', () => {
     jest.useFakeTimers();
     try {
-      render(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
+      renderEditor(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
       const tip = () => screen.getByTestId('diagram-tip');
       expect(tip()).toHaveAttribute('data-visible', 'true');
       expect(tip()).toHaveTextContent('Tap the field to place: Team A');
@@ -409,9 +432,9 @@ describe('DrillDiagramEditor', () => {
       // A new hint shows again; touching the board puts it away at once.
       fireEvent.click(screen.getByTestId('diagram-tool-pass'));
       expect(tip()).toHaveAttribute('data-visible', 'true');
-      fireEvent.pointerDown(surface(), { clientX: 50, clientY: 200, pointerId: 1 });
+      fireEvent.pointerDown(surface(), { ...onScreen(surface(), 50, 200), pointerId: 1 });
       expect(tip()).toHaveAttribute('data-visible', 'false');
-      fireEvent.pointerUp(surface(), { clientX: 50, clientY: 200, pointerId: 1 });
+      fireEvent.pointerUp(surface(), { ...onScreen(surface(), 50, 200), pointerId: 1 });
       // The arrow's first tap gives a new hint, shown for its own 2 s.
       expect(tip()).toHaveTextContent('Tap where the arrow ends.');
       expect(tip()).toHaveAttribute('data-visible', 'true');
@@ -424,14 +447,24 @@ describe('DrillDiagramEditor', () => {
     }
   });
 
-  /** Hit targets on a 360 px phone: every toolbar button is at least 40 px tall. */
-  it('toolbar: ten buttons, the most used visible', () => {
-    render(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
-    const bar = screen.getByRole('toolbar');
-    expect(within(bar).getAllByRole('button')).toHaveLength(10);
-    within(bar)
+  /** Owner 2026-12-10: the tools at the bottom; hit targets of at least 56 px. */
+  it('the tool row at the bottom: the most used tools, the last used and More', () => {
+    renderEditor(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
+    const full = screen.getByTestId('diagram-fullscreen');
+    const row = screen.getByRole('toolbar');
+    // The last thing in the full screen; one portrait row of six places (round 2: also on a landscape window).
+    expect(full.lastElementChild).toBe(row);
+    expect(within(row).getAllByRole('button').map((b) => b.getAttribute('data-testid'))).toEqual([
+      'diagram-tool-select',
+      'diagram-tool-playerA',
+      'diagram-tool-playerB',
+      'diagram-tool-pass',
+      'diagram-tool-recent',
+      'diagram-palette-open',
+    ]);
+    within(row)
       .getAllByRole('button')
-      .forEach((b) => expect(b.className).toMatch(/min-h-\[56px\]/));
+      .forEach((b) => expect(b.className).toMatch(/min-h-\[58px\]/));
   });
 });
 
@@ -443,7 +476,7 @@ describe('DrillDiagramEditor', () => {
  */
 describe('DrillDiagramEditor: phases (#33)', () => {
   it('no strip on an empty board; "Phase 1 +" once there is something to move', () => {
-    render(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
+    renderEditor(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
     expect(screen.queryByTestId('diagram-frames')).not.toBeInTheDocument();
     tapBoard(50, 50);
     expect(screen.getByTestId('diagram-frames')).toBeInTheDocument();
@@ -454,7 +487,7 @@ describe('DrillDiagramEditor: phases (#33)', () => {
 
   it('"+" copies the frame; a drag in frame 2 moves it only there; frame 1 keeps its picture', () => {
     const onChange = jest.fn();
-    render(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
+    renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
     const startSpot = screen.getAllByTestId('diagram-player')[0].getAttribute('transform');
     fireEvent.click(screen.getByTestId('diagram-frame-add'));
     expect(screen.getByTestId('diagram-frame-2')).toHaveAttribute('aria-pressed', 'true');
@@ -475,23 +508,23 @@ describe('DrillDiagramEditor: phases (#33)', () => {
     expect(screen.getAllByTestId('diagram-player')[0].getAttribute('transform')).not.toBe(startSpot);
   });
 
-  it('frames are moved and deleted from the "..." menu (undoable); at most four', () => {
+  /** Owner 2026-12-10: up to six phases (was four). */
+  it('frames are moved and deleted from the "..." menu (undoable); at most six', () => {
     const onChange = jest.fn();
-    render(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
-    fireEvent.click(screen.getByTestId('diagram-frame-add'));
-    fireEvent.click(screen.getByTestId('diagram-frame-add'));
-    fireEvent.click(screen.getByTestId('diagram-frame-add'));
-    expect(screen.getByTestId('diagram-frame-4')).toHaveAttribute('aria-pressed', 'true');
+    renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
+    for (let i = 0; i < 5; i++) fireEvent.click(screen.getByTestId('diagram-frame-add'));
+    expect(screen.getByTestId('diagram-frame-6')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByTestId('diagram-frame-add')).not.toBeInTheDocument();
+    expect(lastDiagram(onChange).phases).toHaveLength(5);
     fromActions('diagram-frame-earlier');
-    expect(screen.getByTestId('diagram-frame-3')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('diagram-frame-5')).toHaveAttribute('aria-pressed', 'true');
     fromActions('diagram-frame-delete');
-    expect(screen.queryByTestId('diagram-frame-4')).not.toBeInTheDocument();
-    expect(lastDiagram(onChange).phases).toHaveLength(2);
+    expect(screen.queryByTestId('diagram-frame-6')).not.toBeInTheDocument();
+    expect(lastDiagram(onChange).phases).toHaveLength(4);
     fireEvent.click(screen.getByTestId('diagram-undo'));
-    expect(screen.getByTestId('diagram-frame-4')).toBeInTheDocument();
+    expect(screen.getByTestId('diagram-frame-6')).toBeInTheDocument();
     // Down to one frame: an ordinary picture again.
-    for (let i = 0; i < 3; i++) fromActions('diagram-frame-delete');
+    for (let i = 0; i < 5; i++) fromActions('diagram-frame-delete');
     expect(screen.queryByTestId('diagram-frame-2')).not.toBeInTheDocument();
     expect(lastDiagram(onChange).phases).toBeUndefined();
   });
@@ -501,7 +534,7 @@ describe('DrillDiagramEditor: phases (#33)', () => {
     const raf = jest.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => queue.push(cb));
     const caf = jest.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
     try {
-      render(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
+      renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
       const spot = () => screen.getAllByTestId('diagram-player')[0].getAttribute('transform');
       const first = spot();
       fireEvent.click(screen.getByTestId('diagram-frame-add'));
@@ -535,12 +568,12 @@ describe('DrillDiagramEditor: phases (#33)', () => {
       objects: [{ id: 'o1', type: 'ball', x: 12, y: 12 }],
       phases: [{ at: { a1: { x: 34, y: 50 } }, arrows: [] }],
     };
-    render(<DrillDiagramEditor value={value} onChange={onChange} />);
+    renderEditor(<DrillDiagramEditor value={value} onChange={onChange} />);
     expect(screen.getByTestId('diagram-frame-1')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('diagram-frame-2')).toBeInTheDocument();
     // Area change in frame 2 holds for every frame.
     fireEvent.click(screen.getByTestId('diagram-frame-2'));
-    fireEvent.click(screen.getByTestId('diagram-area-open'));
+    fromActions('diagram-area-open');
     fireEvent.click(screen.getByTestId('diagram-area-full'));
     const d = lastDiagram(onChange);
     expect(d.area).toBe('full');
@@ -573,7 +606,7 @@ describe('DrillDiagramEditor: route arrows and the pen', () => {
 
   it('select an arrow, tap its line to add a waypoint, drag it, double-tap to remove it', () => {
     const onChange = jest.fn();
-    render(<DrillDiagramEditor value={routeDiagram()} onChange={onChange} />);
+    renderEditor(<DrillDiagramEditor value={routeDiagram()} onChange={onChange} />);
     // The first tap selects the arrow; its bend handle shows (no waypoints yet).
     tapBoard(170, 125);
     expect(screen.getByTestId('diagram-handle-bend')).toBeInTheDocument();
@@ -607,7 +640,7 @@ describe('DrillDiagramEditor: route arrows and the pen', () => {
     const onChange = jest.fn();
     const value = routeDiagram();
     value.arrows[0] = { ...value.arrows[0], via: [[44, 70], [24, 40]] };
-    render(<DrillDiagramEditor value={value} onChange={onChange} />);
+    renderEditor(<DrillDiagramEditor value={value} onChange={onChange} />);
     tapBoard(220, 175); // on the route: selects it
     expect(screen.getAllByTestId('diagram-handle-via')).toHaveLength(2);
     expect(screen.queryByTestId('diagram-handle-viaRemove')).not.toBeInTheDocument();
@@ -621,7 +654,7 @@ describe('DrillDiagramEditor: route arrows and the pen', () => {
 
   it('the pen draws a stroke in the colour picked; the stroke is selected and deleted like any item', () => {
     const onChange = jest.fn();
-    render(<DrillDiagramEditor value={routeDiagram()} onChange={onChange} />);
+    renderEditor(<DrillDiagramEditor value={routeDiagram()} onChange={onChange} />);
     fireEvent.click(screen.getByTestId('diagram-palette-open'));
     fireEvent.click(screen.getByTestId('diagram-tool-pen'));
     // The pen sits in the "last used" slot; its colours and widths under the board.
@@ -663,7 +696,7 @@ describe('DrillDiagramEditor: route arrows and the pen', () => {
 
 describe('DrillLibrary', () => {
   it('empty state leads to creating the first drill; Save needs a name', async () => {
-    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    render(<DrillLibrary />);
     const empty = screen.getByTestId('drill-empty');
     expect(within(empty).getByRole('heading', { name: 'No drills yet' })).toBeInTheDocument();
 
@@ -678,7 +711,7 @@ describe('DrillLibrary', () => {
 
   /** @critical create a drill with a picture and see it in the library */
   it('creates a drill with details and a diagram', async () => {
-    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    render(<DrillLibrary />);
     fireEvent.click(screen.getByTestId('drill-new-first'));
     fireEvent.change(screen.getByTestId('drill-name'), { target: { value: '  Kolmiosyötöt ' } });
     fireEvent.change(screen.getByTestId('drill-category'), { target: { value: 'rondo' } });
@@ -686,17 +719,29 @@ describe('DrillLibrary', () => {
     fireEvent.change(screen.getByTestId('drill-description'), { target: { value: 'Ensimmäinen kappale.\n\nToinen kappale.' } });
     fireEvent.click(screen.getByTestId('drill-points-heading-technical'));
     fireEvent.change(screen.getByTestId('drill-points'), { target: { value: 'Katse ylös\n\nAvaa vartalo' } });
+    // P: a fixed type from the list, then an own thing (free text).
     fireEvent.click(screen.getByTestId('drill-equipment-add'));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Equipment 1' }), { target: { value: 'kartiot' } });
+    fireEvent.click(screen.getByTestId('drill-equipment-add-cone'));
+    fireEvent.change(screen.getAllByTestId('drill-equipment-quantity')[0], { target: { value: '6' } });
+    fireEvent.click(screen.getByTestId('drill-equipment-add'));
+    // A type already in the list is not offered twice.
+    expect(screen.queryByTestId('drill-equipment-add-cone')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('drill-equipment-add-own'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Equipment 2' }), { target: { value: ' liivisarja ' } });
     // D1: the name takes the row and the count a fixed width - the count's field never
     // takes the full width (it used to, and the name shrank to nothing).
     const nameField = screen.getByTestId('drill-equipment-name');
-    const quantityField = screen.getByTestId('drill-equipment-quantity');
-    expect(nameField).toHaveValue('kartiot');
+    const quantityField = screen.getAllByTestId('drill-equipment-quantity')[1];
+    expect(nameField).toHaveValue(' liivisarja ');
     expect(nameField.className.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'min-w-0']));
-    expect(nameField.className).not.toMatch(/\bw-20/);
-    expect(quantityField.className.split(' ')).toEqual(expect.arrayContaining(['w-20!', 'flex-none']));
+    expect(nameField.className).not.toMatch(/\bw-16/);
+    // Round 2: the count sits in a −/+ stepper of a fixed width.
+    expect(quantityField.className.split(' ')).toEqual(expect.arrayContaining(['w-10']));
+    expect(quantityField.parentElement!.className.split(' ')).toEqual(expect.arrayContaining(['flex-none']));
+    // The picture is drawn on the full screen (the form shows a preview).
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     tapBoard(100, 100);
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-done'));
     await act(async () => {
       fireEvent.click(screen.getByTestId('drill-save'));
     });
@@ -710,7 +755,11 @@ describe('DrillLibrary', () => {
       description: 'Ensimmäinen kappale.\n\nToinen kappale.',
       coachingPoints: ['Katse ylös', 'Avaa vartalo'],
       pointsHeading: 'technical',
-      equipment: [{ type: 'kartiot', quantity: 1 }],
+      // A fixed type is stored with its name for older versions; own text trimmed.
+      equipment: [
+        { type: 'cones', kind: 'cone', quantity: 6 },
+        { type: 'liivisarja', quantity: 1 },
+      ],
       source: 'own',
     });
     expect(saved.diagram?.players).toHaveLength(1);
@@ -723,7 +772,7 @@ describe('DrillLibrary', () => {
   /** Owner 2026-12-04: player count min-max and focus tags (fixed list + own). */
   it('sets a player count and focus tags; the library filters by them', async () => {
     mockInitial = [drill({ id: 'other', name: 'Pujottelu', category: 'technical', playersMin: 1, playersMax: 2 })];
-    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    render(<DrillLibrary />);
     fireEvent.click(screen.getByTestId('drill-new'));
     fireEvent.change(screen.getByTestId('drill-name'), { target: { value: 'Kolmiot' } });
     // Reversed ends are put in order on save.
@@ -754,10 +803,11 @@ describe('DrillLibrary', () => {
 
   it('emptying the player count on edit removes it', async () => {
     mockInitial = [drill({ playersMin: 4, playersMax: 8, focusTags: ['passing'] })];
-    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    render(<DrillLibrary />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit: Rondo 4v1' }));
     fireEvent.change(screen.getByTestId('drill-players-max'), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Passing' }));
+    // The editor's own theme chip: the library's filter chip of the same name is under it (inert in the app).
+    fireEvent.click(within(screen.getByTestId('drill-editor')).getByRole('button', { name: 'Passing' }));
     await act(async () => {
       fireEvent.click(screen.getByTestId('drill-save'));
     });
@@ -770,7 +820,7 @@ describe('DrillLibrary', () => {
   /** #31: the age range (quick ranges + one of its own) and Helpota / Vaikeuta, collapsed until used. @critical */
   it('sets the ages and Helpota / Vaikeuta; the library filters by age', async () => {
     mockInitial = [drill({ id: 'big', name: 'Isot', category: 'technical', ageMin: 13, ageMax: 15 })];
-    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    render(<DrillLibrary />);
     fireEvent.click(screen.getByTestId('drill-new'));
     fireEvent.change(screen.getByTestId('drill-name'), { target: { value: 'Pienet' } });
     // The form stays short: no age selects and no note fields until asked for.
@@ -811,7 +861,7 @@ describe('DrillLibrary', () => {
 
   it('editing: a stored range of its own opens on "Other"; a stored note opens its field; clearing removes them', async () => {
     mockInitial = [drill({ ageMin: 8, ageMax: 11, easier: 'Kävellen', harder: 'Yksi kosketus' })];
-    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    render(<DrillLibrary />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit: Rondo 4v1' }));
     expect(screen.getByTestId('drill-age-custom')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('drill-age-min')).toHaveValue('8');
@@ -832,7 +882,7 @@ describe('DrillLibrary', () => {
 
   it('the age filter never empties the library: nothing for the age shows all with a note', () => {
     mockInitial = [drill({ id: 'big', name: 'Isot', ageMin: 13, ageMax: 15 })];
-    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    render(<DrillLibrary />);
     fireEvent.change(screen.getByTestId('drill-age-filter'), { target: { value: '6-9' } });
     expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
     expect(screen.getByTestId('drill-age-note').textContent).toContain('No drills for 6');
@@ -840,7 +890,7 @@ describe('DrillLibrary', () => {
 
   it('a failed save keeps the editor open and says so', async () => {
     mockSave.mockReturnValue(null);
-    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    render(<DrillLibrary />);
     fireEvent.click(screen.getByTestId('drill-new-first'));
     fireEvent.change(screen.getByTestId('drill-name'), { target: { value: 'X' } });
     await act(async () => {
@@ -852,7 +902,7 @@ describe('DrillLibrary', () => {
 
   it('cancel with changes asks before discarding', async () => {
     mockInitial = [drill()];
-    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    render(<DrillLibrary />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit: Rondo 4v1' }));
     fireEvent.change(screen.getByTestId('drill-name'), { target: { value: 'Rondo 5v2' } });
     fireEvent.click(screen.getByTestId('drill-editor-cancel'));
@@ -868,7 +918,7 @@ describe('DrillLibrary', () => {
   /** #14: the library browses by the same categories as "Lisää harjoite" (Pienpelit & rondot holds a rondo). */
   it('search and category filter', () => {
     mockInitial = [drill({ id: 'a', name: 'Rondo 4v1', category: 'rondo' }), drill({ id: 'b', name: 'Pujottelu', category: 'technical', description: 'Kuljetus kartioiden läpi' })];
-    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    render(<DrillLibrary />);
     expect(screen.getAllByTestId('drill-card')).toHaveLength(2);
     fireEvent.change(screen.getByTestId('drill-search'), { target: { value: 'kartioiden' } });
     expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
@@ -885,7 +935,7 @@ describe('DrillLibrary', () => {
 
   it('favourite, duplicate and delete (asks first)', async () => {
     mockInitial = [drill()];
-    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    render(<DrillLibrary />);
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('drill-card-favorite'));
@@ -912,7 +962,7 @@ describe('DrillLibrary', () => {
 
 describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
   it('lists the starter drills by age group, read-only', () => {
-    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    render(<DrillLibrary />);
     // From the empty own library: "Browse the starter drills".
     fireEvent.click(screen.getByTestId('drill-browse-starters'));
     expect(screen.getByTestId('drill-section-starter')).toHaveAttribute('aria-pressed', 'true');
@@ -942,7 +992,7 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
 
   /** "Kopioi omaksi": an own copy is saved and opened in the editor; the starter stays. @critical */
   it('opens a starter drill and copies it to the own drills', async () => {
-    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    render(<DrillLibrary />);
     fireEvent.click(screen.getByTestId('drill-section-starter'));
     fireEvent.click(screen.getByRole('button', { name: 'Open: Rondo 4v1' }));
     const view = screen.getByTestId('starter-drill-view');
@@ -977,7 +1027,7 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
 
   it('a failed copy keeps the starter drill open', async () => {
     mockSave.mockReturnValueOnce(null);
-    render(<DrillLibrary isOpen onClose={jest.fn()} />);
+    render(<DrillLibrary />);
     fireEvent.click(screen.getByTestId('drill-section-starter'));
     await act(async () => {
       fireEvent.click(screen.getAllByTestId('starter-card-copy')[0]);
@@ -985,6 +1035,94 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     expect(mockShowToast).toHaveBeenCalledWith('Could not save the drill. Try again.', 'error');
     expect(screen.getByTestId('drill-section-starter')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByTestId('drill-editor')).not.toBeInTheDocument();
+  });
+});
+
+describe('Treenit release: starter filters, copy button, first view (release review U6 / U7)', () => {
+  it('the two chip rows say what they are: "All ages" and "All types"', () => {
+    render(<DrillLibrary initialSection="starter" />);
+    expect(screen.getByTestId('starter-age-all')).toHaveTextContent('All ages');
+    expect(screen.getByTestId('starter-shelf-all')).toHaveTextContent('All types');
+    expect(screen.queryByRole('button', { name: 'All' })).not.toBeInTheDocument();
+  });
+
+  it('opens on the starter drills when asked (the first-open card)', () => {
+    render(<DrillLibrary initialSection="starter" />);
+    expect(screen.getByTestId('drill-section-starter')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('"Copy" is one short line; its accessible name still names the drill', () => {
+    render(<DrillLibrary initialSection="starter" />);
+    const copy = screen.getAllByTestId('starter-card-copy')[0];
+    expect(copy).toHaveTextContent(/^Copy$/);
+    expect(copy).toHaveClass('whitespace-nowrap');
+    expect(copy).toHaveAccessibleName(/^Copy to my drills: .+/);
+  });
+});
+
+describe('Treenit release: the switch and the monitoring tag', () => {
+  it('Treenit is on for everyone; the switch alone decides, the flag only matters with it off', () => {
+    expect(TRAINING_FOR_EVERYONE).toBe(true);
+    expect(isTrainingVisible(false)).toBe(true);
+    expect(isTrainingVisible(true)).toBe(true);
+  });
+
+  it('a Treenit surface tags Sentry events "area: training" while open, nested ones counted', () => {
+    mockSetTag.mockClear();
+    const modal = (id: string) => (
+      <TrainingModal title={id} onClose={jest.fn()} closeLabel="Close" zClass="z-[60]" testId={id}>
+        <p>{id}</p>
+      </TrainingModal>
+    );
+    const outer = render(modal('outer'));
+    expect(mockSetTag).toHaveBeenLastCalledWith('area', 'training');
+    const inner = render(modal('inner'));
+    inner.unmount();
+    // The outer surface is still open: the tag stays.
+    expect(mockSetTag).not.toHaveBeenCalledWith('area', undefined);
+    outer.unmount();
+    expect(mockSetTag).toHaveBeenLastCalledWith('area', undefined);
+  });
+});
+
+/**
+ * Release review T11: lists hold many thumbnails; each grass canvas is painted at
+ * no more than 1.5x and only while the thumb is on or near the screen.
+ */
+describe('DrillDiagramThumb: thumbnail memory', () => {
+  const diagram = normalizeDrillDiagram({ v: 2, area: 'full', players: [], objects: [], arrows: [], zones: [] })!;
+  const realIO = (window as unknown as { IntersectionObserver?: unknown }).IntersectionObserver;
+  const realDpr = window.devicePixelRatio;
+  afterEach(() => {
+    (window as unknown as { IntersectionObserver?: unknown }).IntersectionObserver = realIO;
+    Object.defineProperty(window, 'devicePixelRatio', { value: realDpr, configurable: true });
+  });
+
+  it('caps the grass at 1.5x the CSS size on a 3x phone', () => {
+    delete (window as unknown as { IntersectionObserver?: unknown }).IntersectionObserver;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 3, configurable: true });
+    const { container } = render(<DrillDiagramThumb diagram={diagram} fallbackWidth={120} />);
+    const canvas = container.querySelector('canvas')!;
+    expect(canvas.width).toBe(180);
+  });
+
+  it('paints the grass only while near the screen', () => {
+    let callback: ((entries: Array<{ isIntersecting: boolean }>) => void) | null = null;
+    class FakeIO {
+      constructor(cb: (entries: Array<{ isIntersecting: boolean }>) => void) {
+        callback = cb;
+      }
+      observe() {}
+      disconnect() {}
+    }
+    (window as unknown as { IntersectionObserver: unknown }).IntersectionObserver = FakeIO;
+    const { container } = render(<DrillDiagramThumb diagram={diagram} />);
+    expect(container.querySelector('canvas')).toBeNull();
+    expect(screen.getByTestId('drill-diagram-grass-placeholder')).toBeInTheDocument();
+    act(() => callback!([{ isIntersecting: true }]));
+    expect(container.querySelector('canvas')).not.toBeNull();
+    act(() => callback!([{ isIntersecting: false }]));
+    expect(container.querySelector('canvas')).toBeNull();
   });
 });
 
@@ -1123,9 +1261,11 @@ describe('DrillDiagramEditor: full screen', () => {
     const before = players();
     fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     const full = screen.getByTestId('diagram-fullscreen');
-    expect(full).toHaveAttribute('data-orientation', 'portrait');
-    // The most used tools in view; the rest under More / Ready-made.
-    for (const id of ['diagram-tool-select', 'diagram-tool-playerA', 'diagram-tool-playerB', 'diagram-tool-pass', 'diagram-undo', 'diagram-palette-open', 'diagram-formations-open']) {
+    // Round 2: one orientation (portrait) - the phone's turn changes nothing.
+    expect(full).not.toHaveAttribute('data-orientation');
+    const turnedBefore = screen.getByTestId('drill-diagram-box').getAttribute('data-turned');
+    // The most used tools in view; the rest under More, the rarer actions under "...".
+    for (const id of ['diagram-tool-select', 'diagram-tool-playerA', 'diagram-tool-playerB', 'diagram-tool-pass', 'diagram-tool-recent', 'diagram-undo', 'diagram-size-open', 'diagram-palette-open']) {
       expect(within(full).getByTestId(id)).toBeInTheDocument();
     }
     expect(screen.queryByTestId('diagram-tool-run')).not.toBeInTheDocument();
@@ -1136,12 +1276,12 @@ describe('DrillDiagramEditor: full screen', () => {
     tapBoard(170, 125);
     expect(players()).toBe(before + 1);
 
-    // Turning the phone: the tools move to the side, the drawing stays.
+    // Turning the phone: the pitch keeps its one orientation and the drawing stays.
     rotate(true);
-    expect(screen.getByTestId('diagram-fullscreen')).toHaveAttribute('data-orientation', 'landscape');
+    expect(screen.getByTestId('diagram-fullscreen')).not.toHaveAttribute('data-orientation');
+    expect(screen.getByTestId('drill-diagram-box').getAttribute('data-turned')).toBe(turnedBefore);
     expect(players()).toBe(before + 1);
     rotate(false);
-    expect(screen.getByTestId('diagram-fullscreen')).toHaveAttribute('data-orientation', 'portrait');
 
     // The palette has the tools the short row leaves out; the "..." menu the actions.
     fireEvent.click(screen.getByTestId('diagram-palette-open'));
@@ -1185,20 +1325,24 @@ describe('DrillDiagramEditor: full screen', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('opens in landscape with the tools at the side', () => {
+  /** Round 2 (owner 2026-12-10): portrait only - a phone held sideways shows the same layout, nothing moves. */
+  it('a landscape phone shows the portrait layout: the bar, the phases, the pitch, the tools at the bottom', () => {
     landscape = true;
     render(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
     fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     const full = screen.getByTestId('diagram-fullscreen');
-    expect(full).toHaveAttribute('data-orientation', 'landscape');
-    expect(full.className).toContain('flex-row');
-    expect(within(full).getByTestId('diagram-fullscreen-side')).toContainElement(within(full).getByTestId('diagram-fullscreen-tools'));
-    // The same bar as in portrait, on the pitch.
-    expect(within(full).getByTestId('diagram-bar')).toContainElement(within(full).getByTestId('diagram-fullscreen-done'));
+    expect(full).not.toHaveAttribute('data-orientation');
+    expect(full.className).toContain('flex-col');
+    const bar = within(full).getByTestId('diagram-bar');
+    expect(full.firstElementChild).toBe(bar);
+    expect(bar).not.toContainElement(within(full).getByTestId('diagram-frames'));
+    expect(bar.nextElementSibling).toBe(within(full).getByTestId('diagram-fullscreen-phases'));
+    expect(full.lastElementChild).toBe(within(full).getByTestId('diagram-fullscreen-tools'));
+    expect(within(full).getAllByTestId('diagram-fullscreen-done')).toHaveLength(1);
   });
 
-  /** #22: the full screen bar is [Undo] [area] [...] ... [Done], and the area changes from it (owner asked). */
-  it('full screen bar: undo top-left, the area changes, the "..." menu works, Escape closes only the menu', () => {
+  /** Owner 2026-12-10: the top is [Undo] [Size] [...] ... [Done], the phases under it (portrait). */
+  it('full screen top: undo, size, "...", done; the phases under them; the area under "..."; Escape closes only the menu', () => {
     const onChange = jest.fn();
     render(<DrillDiagramEditor value={{ ...drill().diagram!, area: 'half' }} onChange={onChange} />);
     fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
@@ -1206,15 +1350,22 @@ describe('DrillDiagramEditor: full screen', () => {
     const bar = within(full).getByTestId('diagram-bar');
     expect(within(bar).getAllByRole('button').map((b) => b.getAttribute('data-testid'))).toEqual([
       'diagram-undo',
-      'diagram-area-open',
+      'diagram-size-open',
       'diagram-actions-open',
       'diagram-fullscreen-done',
     ]);
-    expect(bar.nextElementSibling).toBe(within(full).getByTestId('drill-diagram-box'));
+    // At the top: the bar, the phases, then the pitch; the tools last.
+    expect(full.firstElementChild).toBe(bar);
+    expect(bar.nextElementSibling).toBe(within(full).getByTestId('diagram-fullscreen-phases'));
+    expect(within(full).getByTestId('diagram-fullscreen-phases').nextElementSibling).toBe(within(full).getByTestId('diagram-fullscreen-slot'));
+    expect(full.lastElementChild).toBe(within(full).getByTestId('diagram-fullscreen-tools'));
+    // G4: the pitch sits in the middle of the room under the bar; the phases strip goes down with the tools.
+    expect(within(full).getByTestId('diagram-fullscreen-slot')).toContainElement(within(full).getByTestId('drill-diagram-box'));
     // No hint row: the tip is on the pitch.
     expect(within(full).getByTestId('drill-diagram-box')).toContainElement(within(full).getByTestId('diagram-tip'));
 
-    fireEvent.click(within(bar).getByTestId('diagram-area-open'));
+    fireEvent.click(within(bar).getByTestId('diagram-actions-open'));
+    fireEvent.click(within(full).getByTestId('diagram-area-open'));
     fireEvent.click(within(full).getByTestId('diagram-area-full'));
     expect(within(full).getByTestId('drill-diagram-board')).toHaveAttribute('data-area', 'full');
     expect(lastDiagram(onChange).area).toBe('full');
@@ -1247,7 +1398,7 @@ describe('DrillDiagramEditor: full screen', () => {
   });
 
   /**
-   * #23: on a portrait phone a half pitch (wider than long) turns its display
+   * #23: a half pitch (wider than long) turns its display
    * 90 degrees to fill the screen. Taps, drags and the keyboard map back onto
    * the stored coordinates, which never change.
    */
@@ -1312,7 +1463,85 @@ describe('DrillDiagramEditor: full screen', () => {
       expect(screen.getByTestId('diagram-player-label')).toHaveAttribute('transform', 'rotate(-90)');
     });
 
-    it('a full pitch stays upright in portrait and turns in landscape; the drawing never changes', () => {
+    /**
+     * Owner 2026-12-10 (the bug: a coach added on a turned half pitch showed sideways):
+     * what is read stays upright on the screen, goals keep to the pitch's lines, and the
+     * stored drawing has its one orientation (no turn written for the coach or a text).
+     * @critical
+     */
+    it('a coach, a cone and a text added on the turned half pitch stand upright; a goal keeps to the pitch', () => {
+      const onChange = jest.fn();
+      const value: DrillDiagram = { ...drill().diagram!, area: 'half', players: [], arrows: [], objects: [], zones: [], texts: [] };
+      render(<DrillDiagramEditor value={value} onChange={onChange} />);
+      fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
+      expect(screen.getByTestId('drill-diagram-box')).toHaveAttribute('data-turned', 'true');
+      const place = (tool: string, x: number, y: number) => {
+        fireEvent.click(screen.getByTestId('diagram-palette-open'));
+        fireEvent.click(within(screen.getByTestId('diagram-palette')).getByTestId(`diagram-tool-${tool}`));
+        const el = turnedBox();
+        fireEvent.pointerDown(el, { clientX: x, clientY: y, pointerId: 1 });
+        fireEvent.pointerUp(el, { clientX: x, clientY: y, pointerId: 1 });
+      };
+      place('coach', 100, 100);
+      place('cone', 200, 100);
+      place('goal', 300, 100);
+      place('text', 150, 300);
+      const groups = screen.getAllByTestId('diagram-object');
+      const byType = (type: string) => groups.find((g) => g.getAttribute('data-object') === type)!;
+      // The board turns +90 on the screen: a thing the coach cannot turn turns back -90.
+      expect(byType('coach').getAttribute('transform')).toMatch(/rotate\(-90\)$/);
+      expect(byType('cone').getAttribute('transform')).toMatch(/rotate\(-90\)$/);
+      expect(byType('goal').getAttribute('transform')).not.toMatch(/rotate/);
+      expect(screen.getByTestId('diagram-text').getAttribute('transform')).toMatch(/rotate\(-90\)$/);
+      // Stored: the one orientation, nothing turned.
+      const d = lastDiagram(onChange);
+      expect(d.objects.map((o) => [o.type, o.rot])).toEqual([
+        ['coach', undefined],
+        ['cone', undefined],
+        ['goal', undefined],
+      ]);
+      expect(d.texts[0].rot).toBeUndefined();
+      // The text's turn handle sits above it on the screen (left of it on the board).
+      const handle = screen.getByTestId('diagram-handle-rotate').getAttribute('transform')!;
+      const text = screen.getByTestId('diagram-text').getAttribute('transform')!;
+      const xy = (tr: string) => tr.match(/translate\(([\d.]+) ([\d.]+)\)/)!.slice(1).map(Number);
+      expect(xy(handle)[0]).toBeLessThan(xy(text)[0] - 10);
+      expect(xy(handle)[1]).toBeCloseTo(xy(text)[1], 0);
+    });
+
+    /** The popover keeps to the side of the screen away from the selection (mapped through the turn). */
+    it('places the selection popover away from the selected item on the turned board', () => {
+      const value: DrillDiagram = {
+        ...drill().diagram!,
+        area: 'half',
+        arrows: [],
+        objects: [],
+        zones: [],
+        texts: [],
+        // Board x runs down the turned screen: x 10 is near the top, x 60 near the bottom.
+        players: [
+          { id: 'top', x: 10, y: 50, side: 'A' },
+          { id: 'low', x: 60, y: 50, side: 'B' },
+        ],
+      };
+      render(<DrillDiagramEditor value={value} onChange={jest.fn()} />);
+      fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
+      const el = turnedBox();
+      // Board (x, y) px = ((x / 68) * 473, (y / 100) * 348); the screen = (348 - by, bx).
+      const tap = (x: number, y: number) => {
+        const bx = (x / 68) * 473;
+        const by = (y / 100) * 348;
+        fireEvent.pointerDown(el, { clientX: 348 - by, clientY: bx, pointerId: 1 });
+        fireEvent.pointerUp(el, { clientX: 348 - by, clientY: bx, pointerId: 1 });
+      };
+      tap(10, 50);
+      expect(screen.getByTestId('diagram-popover')).toHaveAttribute('data-place', 'bottom');
+      fireEvent.click(screen.getByTestId('diagram-done'));
+      tap(60, 50);
+      expect(screen.getByTestId('diagram-popover')).toHaveAttribute('data-place', 'top');
+    });
+
+    it('a full pitch stays upright, also with the phone held sideways; the drawing never changes', () => {
       const onChange = jest.fn();
       render(<DrillDiagramEditor value={{ ...drill().diagram!, area: 'full' }} onChange={onChange} />);
       fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
@@ -1320,12 +1549,115 @@ describe('DrillDiagramEditor: full screen', () => {
       sizes.w = 524;
       sizes.h = 348;
       rotate(true);
-      expect(screen.getByTestId('drill-diagram-box')).toHaveAttribute('data-turned', 'true');
+      expect(screen.getByTestId('drill-diagram-box')).not.toHaveAttribute('data-turned');
       rotate(false);
       sizes.w = 348;
       sizes.h = 660;
       expect(onChange).not.toHaveBeenCalled();
     });
+  });
+
+  /**
+   * Owner 2026-12-10: selecting opens a small popover ON the full screen (size, colour /
+   * team, delete, arrow type); the full screen never closes for it. Escape lets go first.
+   * @critical
+   */
+  it('a selection opens a popover over the full screen, away from the item; Escape lets go, then closes', () => {
+    const onChange = jest.fn();
+    const value: DrillDiagram = {
+      ...drill().diagram!,
+      // Upright (a full pitch): the popover's side follows the item's height on the screen.
+      area: 'full',
+      objects: [],
+      zones: [],
+      texts: [],
+      players: [
+        { id: 'top', x: 34, y: 10, side: 'A' },
+        { id: 'low', x: 34, y: 90, side: 'B' },
+      ],
+      arrows: [{ kind: 'pass', from: [10, 50], to: [60, 50] }],
+    };
+    render(<DrillDiagramEditor value={value} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
+    const full = screen.getByTestId('diagram-fullscreen');
+    expect(screen.queryByTestId('diagram-popover')).not.toBeInTheDocument();
+    // (The surface reports 340 x 250: x px = x * 5, y px = y * 2.5.)
+    tapBoard(170, 25);
+    const pop = within(full).getByTestId('diagram-popover');
+    // Inside the full screen, over the pitch's room - not a panel that resizes the board.
+    expect(within(full).getByTestId('diagram-fullscreen-slot')).toContainElement(pop);
+    expect(pop).toHaveAttribute('data-place', 'bottom');
+    for (const id of ['diagram-item-size-less', 'diagram-item-size-more', 'diagram-delete', 'diagram-player-side-B', 'diagram-done']) {
+      expect(within(pop).getByTestId(id)).toBeInTheDocument();
+    }
+    fireEvent.click(within(pop).getByTestId('diagram-player-side-B'));
+    expect(lastDiagram(onChange).players[0].side).toBe('B');
+    // The lower player: the popover goes to the top.
+    tapBoard(170, 225);
+    expect(screen.getByTestId('diagram-popover')).toHaveAttribute('data-place', 'top');
+    // An arrow: its type in the popover.
+    tapBoard(150, 125);
+    fireEvent.click(within(screen.getByTestId('diagram-popover')).getByTestId('diagram-arrow-kind-run'));
+    expect(lastDiagram(onChange).arrows[0].kind).toBe('run');
+    // Delete from the popover; the full screen stays.
+    fireEvent.click(within(screen.getByTestId('diagram-popover')).getByTestId('diagram-delete'));
+    expect(lastDiagram(onChange).arrows).toHaveLength(0);
+    expect(screen.queryByTestId('diagram-popover')).not.toBeInTheDocument();
+    expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
+    // Escape: first the selection, then the full screen.
+    tapBoard(170, 25);
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(screen.queryByTestId('diagram-popover')).not.toBeInTheDocument();
+    expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(screen.queryByTestId('diagram-fullscreen')).not.toBeInTheDocument();
+  });
+
+  /**
+   * Owner 2026-12-10: the full screen is THE editing mode; in the form the picture is a
+   * preview only - no tools, no board to draw on - and a tap opens the full screen.
+   * @critical
+   */
+  it('the form shows a preview only: a tap opens the full screen, "Done" returns to it', () => {
+    const onChange = jest.fn();
+    const { unmount } = render(<DrillDiagramEditor value={null} onChange={onChange} />);
+    const open = screen.getByTestId('diagram-fullscreen-open');
+    expect(open.tagName).toBe('BUTTON');
+    expect(open).toHaveAccessibleName('Draw the drill picture (opens on the full screen)');
+    expect(screen.getByTestId('diagram-preview-empty')).toHaveTextContent('Draw the picture');
+    // Nothing to edit in the form.
+    for (const id of ['drill-diagram-surface', 'diagram-tool-select', 'diagram-undo', 'diagram-bar']) expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+    // The preview is a still picture: a tap on it opens the editor, it never places anything.
+    expect(within(open).getByTestId('drill-diagram-thumb')).toBeInTheDocument();
+    fireEvent.click(open);
+    expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+    tapBoard(100, 100);
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-done'));
+    expect(screen.queryByTestId('diagram-fullscreen')).not.toBeInTheDocument();
+    expect(lastDiagram(onChange).players).toHaveLength(1);
+    expect(screen.getByTestId('diagram-fullscreen-open')).toHaveAccessibleName(/^Edit the picture on the full screen: 1 players/);
+    expect(screen.queryByTestId('diagram-preview-empty')).not.toBeInTheDocument();
+    unmount();
+
+    // A phased drill says so on its preview.
+    render(<DrillDiagramEditor value={{ ...drill().diagram!, objects: [{ id: 'o1', type: 'ball', x: 12, y: 12 }], phases: [{ at: { a1: { x: 34, y: 50 } }, arrows: [] }] }} onChange={jest.fn()} />);
+    expect(screen.getByTestId('diagram-preview-phases')).toHaveTextContent('2');
+  });
+
+  /** Owner 2026-12-10: the pitch has straight corners (the editor, the preview and the still pictures). */
+  it('the pitch has straight corners', () => {
+    render(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
+    expect(screen.getByTestId('drill-diagram-thumb').style.borderRadius).toBe('');
+    expect(screen.getByTestId('diagram-fullscreen-open').className).not.toMatch(/rounded/);
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
+    expect(screen.getByTestId('drill-diagram-board').style.borderRadius).toBe('');
+    expect(screen.getByTestId('drill-diagram-surface').className).not.toMatch(/rounded/);
   });
 
   /**
@@ -1349,6 +1681,253 @@ describe('DrillDiagramEditor: full screen', () => {
     } finally {
       delete (document.documentElement as unknown as { requestFullscreen?: unknown }).requestFullscreen;
       delete (document as unknown as { exitFullscreen?: unknown }).exitFullscreen;
+    }
+  });
+});
+
+describe('sizes ("Merkkien koko" and an item\'s own size)', () => {
+  /** Owner 2026-12-10: "Koko" is in view at the top (not under "..."). */
+  it('"Size" at the top sets the drawing\'s size: a smaller size shrinks every mark, positions stay', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
+    const before = Number(screen.getAllByTestId('diagram-player')[0].getAttribute('data-r'));
+    const chip = within(screen.getByTestId('diagram-bar')).getByTestId('diagram-size-open');
+    expect(chip).toHaveTextContent('Normal');
+    expect(chip).toHaveAccessibleName('Size of marks: Normal');
+    fireEvent.click(chip);
+    const menu = screen.getByRole('menu', { name: 'Size of marks' });
+    expect(within(menu).getAllByRole('menuitemradio').map((i) => i.textContent)).toEqual(['Very small', 'Small', 'Normal', 'Large']);
+    expect(within(menu).getByTestId('diagram-size-1')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(within(menu).getByTestId('diagram-size-0.5'));
+    expect(screen.queryByTestId('diagram-size')).not.toBeInTheDocument();
+    expect(screen.getByTestId('diagram-size-value')).toHaveTextContent('Very small');
+    const d = lastDiagram(onChange);
+    expect(d.itemScale).toBe(0.5);
+    expect(d.players[0]).toMatchObject({ x: 10, y: 10 });
+    expect(Number(screen.getAllByTestId('diagram-player')[0].getAttribute('data-r'))).toBeCloseTo(before / 2, 0);
+    fireEvent.click(chip);
+    fireEvent.click(screen.getByTestId('diagram-size-1'));
+    expect('itemScale' in lastDiagram(onChange)).toBe(false);
+    // Not under "..." any more.
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    expect(within(screen.getByTestId('diagram-actions-menu')).queryByTestId('diagram-size-open')).not.toBeInTheDocument();
+  });
+
+  it('a selected player gets its own size with - / +, shown as a percentage; "Reset" puts it back', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
+    // Player a1 at (10, 10) of 68 x 100: (50, 25) px; the select tool is on for a drawing with content.
+    tapBoard(50, 25);
+    expect(screen.getByTestId('diagram-selection-count')).toHaveTextContent('1 selected');
+    expect(screen.getByTestId('diagram-item-size-value')).toHaveTextContent('100%');
+    expect(screen.queryByTestId('diagram-item-size-reset')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('diagram-item-size-more'));
+    fireEvent.click(screen.getByTestId('diagram-item-size-more'));
+    expect(screen.getByTestId('diagram-item-size-value')).toHaveTextContent('150%');
+    expect(lastDiagram(onChange).players[0]).toMatchObject({ id: 'a1', x: 10, y: 10, scale: 1.5 });
+    expect(lastDiagram(onChange).players[1].scale).toBeUndefined();
+    const [a1, b1] = screen.getAllByTestId('diagram-player').map((p) => Number(p.getAttribute('data-r')));
+    expect(a1).toBeCloseTo(b1 * 1.5, 0);
+    fireEvent.click(screen.getByTestId('diagram-item-size-reset'));
+    expect('scale' in lastDiagram(onChange).players[0]).toBe(false);
+    // Down to the smallest: "-" turns off there.
+    for (let i = 0; i < 2; i++) fireEvent.click(screen.getByTestId('diagram-item-size-less'));
+    expect(screen.getByTestId('diagram-item-size-value')).toHaveTextContent('50%');
+    expect(screen.getByTestId('diagram-item-size-less')).toBeDisabled();
+  });
+
+  it('a cone and a goal are scaled as a whole on the board (the share images paint the same SVG)', () => {
+    const diagram: DrillDiagram = {
+      ...drill().diagram!,
+      itemScale: 0.5,
+      objects: [
+        { type: 'cone', x: 5, y: 5, scale: 2 },
+        { type: 'goal', x: 34, y: 95 },
+      ],
+    };
+    const { container } = render(<DrillDiagramBoard diagram={diagram} width={340} still />);
+    const [cone, goal] = screen.getAllByTestId('diagram-object');
+    expect(cone).toHaveAttribute('data-scale', '2');
+    // 0.5 x 2 = the normal size: no scale group transform.
+    expect(cone.firstElementChild?.getAttribute('transform')).toBeNull();
+    expect(goal.firstElementChild?.getAttribute('transform')).toBe('scale(0.5)');
+    expect(container.querySelectorAll('[data-testid="diagram-player"] > g[transform="scale(0.5)"]')).toHaveLength(2);
+  });
+
+  it('a drawing without sizes draws exactly as before (no scale transforms)', () => {
+    const { container } = render(<DrillDiagramBoard diagram={drill().diagram!} width={340} still />);
+    expect(container.querySelectorAll('g[transform^="scale"]')).toHaveLength(0);
+  });
+});
+
+/** Phase 1 P (owner 2026-12-10): Välineet, Teemat and 16+ in the drill editor. */
+describe('DrillEditor: planning (P)', () => {
+  const pictured = (equipment: Drill['equipment'] = []) =>
+    drill({
+      equipment,
+      diagram: {
+        ...drill().diagram!,
+        objects: [
+          { type: 'cone', x: 5, y: 5 },
+          { type: 'cone', x: 15, y: 5 },
+          { type: 'cone', x: 25, y: 5 },
+          { type: 'goal_small', x: 30, y: 90 },
+          { type: 'coach', x: 50, y: 50 },
+        ],
+      },
+    });
+  const rows = () => screen.getAllByTestId('drill-equipment-row');
+  const row = (kind: string) => rows().find((r) => r.getAttribute('data-kind') === kind)!;
+  const quantity = (kind: string) => (within(row(kind)).getByTestId('drill-equipment-quantity') as HTMLInputElement).value;
+
+  /** @critical the drawing fills the list; the multiplier counts; a row by hand is never overwritten */
+  it('equipment from the drawing, × groups, a row by hand with Reset, per player, and what is saved', async () => {
+    const onSave = jest.fn().mockResolvedValue(true);
+    render(<DrillEditor drill={pictured([{ type: 'liivisarja', quantity: 2 }])} isNew={false} onSave={onSave} onClose={jest.fn()} />);
+    // The coach is not equipment; the own row stays first.
+    expect(rows().map((r) => r.getAttribute('data-kind'))).toEqual(['own', 'cone', 'goal_small']);
+    expect(within(row('cone')).getByTestId('drill-equipment-from-diagram')).toHaveTextContent('From the drawing');
+    expect(quantity('cone')).toBe('3');
+    // Opening a drill is not a change: no auto row may make it dirty.
+    fireEvent.click(screen.getByTestId('drill-editor-cancel'));
+    expect(screen.queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument();
+
+    // × 2 groups: the drawing's counts double, the own row does not.
+    fireEvent.click(screen.getByTestId('drill-equipment-groups-more'));
+    expect(screen.getByTestId('drill-equipment-groups-value')).toHaveTextContent('2');
+    expect(quantity('cone')).toBe('6');
+    expect(quantity('goal_small')).toBe('2');
+    expect(quantity('own')).toBe('2');
+
+    // The cones by hand: no "by hand" label (round 2), a small reset; the multiplier no longer touches them.
+    fireEvent.change(within(row('cone')).getByTestId('drill-equipment-quantity'), { target: { value: '10' } });
+    fireEvent.blur(within(row('cone')).getByTestId('drill-equipment-quantity'));
+    expect(within(row('cone')).queryByText('by hand')).not.toBeInTheDocument();
+    expect(within(row('cone')).getByTestId('drill-equipment-reset')).toHaveAccessibleName("Use the drawing's count: Cone");
+    expect(within(row('cone')).queryByTestId('drill-equipment-from-diagram')).not.toBeInTheDocument();
+    // The steppers count by one (and make the row the coach's own).
+    fireEvent.click(within(row('cone')).getByTestId('drill-equipment-more'));
+    expect(quantity('cone')).toBe('11');
+    fireEvent.click(within(row('cone')).getByTestId('drill-equipment-less'));
+    expect(quantity('cone')).toBe('10');
+    expect(within(row('goal_small')).queryByTestId('drill-equipment-reset')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('drill-equipment-groups-more'));
+    expect(quantity('cone')).toBe('10');
+    expect(quantity('goal_small')).toBe('3');
+    fireEvent.click(within(row('cone')).getByTestId('drill-equipment-reset'));
+    expect(quantity('cone')).toBe('9');
+    expect(within(row('cone')).getByTestId('drill-equipment-from-diagram')).toBeInTheDocument();
+
+    // A ball each: "+ Add equipment" > Ball, "/ player".
+    fireEvent.click(screen.getByTestId('drill-equipment-add'));
+    fireEvent.click(screen.getByTestId('drill-equipment-add-ball'));
+    fireEvent.change(within(row('ball')).getByTestId('drill-equipment-unit'), { target: { value: 'player' } });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    expect(onSave.mock.calls[0][0].equipment).toEqual([
+      { type: 'liivisarja', quantity: 2, groups: 3 },
+      { type: 'cones', kind: 'cone', quantity: 9, auto: true, groups: 3 },
+      { type: 'mini goals', kind: 'goal_small', quantity: 3, auto: true, groups: 3 },
+      { type: 'ball / player', kind: 'ball', quantity: 1, perPlayer: true, groups: 3 },
+    ]);
+  });
+
+  it('an older text row is read as its type and overrides the drawing (reset shown); a new drawn thing joins as an auto row', () => {
+    render(<DrillEditor drill={pictured([{ type: 'Kartiot', quantity: 8 }])} isNew={false} onSave={jest.fn()} onClose={jest.fn()} />);
+    expect(rows().map((r) => r.getAttribute('data-kind'))).toEqual(['cone', 'goal_small']);
+    expect(quantity('cone')).toBe('8');
+    expect(within(row('cone')).getByTestId('drill-equipment-reset')).toBeInTheDocument();
+    // Every row shows its type's picture.
+    expect(within(row('cone')).getByTestId('drill-equipment-icon')).toBeInTheDocument();
+    expect(within(row('goal_small')).getByTestId('drill-equipment-from-diagram')).toHaveTextContent('From the drawing');
+    expect((within(row('cone')).getByTestId('drill-equipment-kind') as HTMLSelectElement).value).toBe('cone');
+  });
+
+  it('Teemat: the selected ones and the six most used; "Show all (N)" opens the rest', () => {
+    const library = [
+      drill({ focusTags: ['physical', 'goalkeeping'] }),
+      drill({ focusTags: ['physical'] }),
+      drill({ focusTags: ['Pressing'] }),
+    ];
+    render(<DrillEditor drill={drill({ focusTags: ['transitions'] })} isNew={false} library={library} onSave={jest.fn()} onClose={jest.fn()} />);
+    const shown = () => screen.getAllByTestId('drill-tag').map((b) => b.getAttribute('data-tag'));
+    // physical (2), goalkeeping (1), the own Pressing (1), then the fixed order; "transitions" because it is selected.
+    expect(shown()).toEqual(['physical', 'goalkeeping', 'Pressing', 'warmup', 'passing', 'dribbling', 'transitions']);
+    expect(screen.getByRole('button', { name: 'Transitions' })).toHaveAttribute('aria-pressed', 'true');
+    // 10 fixed + 1 own theme of the library.
+    fireEvent.click(screen.getByTestId('drill-tags-all'));
+    expect(screen.queryByTestId('drill-tags-all')).not.toBeInTheDocument();
+    expect(shown()).toHaveLength(11);
+    expect(shown()).toContain('Pressing');
+  });
+
+  it('16+: a quick age open at the top', async () => {
+    const onSave = jest.fn().mockResolvedValue(true);
+    render(<DrillEditor drill={drill()} isNew={false} onSave={onSave} onClose={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('drill-age-16-'));
+    expect(screen.getByTestId('drill-age-16-')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('drill-age-16-').textContent).toBe('16+ yrs');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    expect(onSave.mock.calls[0][0]).toMatchObject({ ageMin: 16 });
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('ageMax');
+  });
+});
+
+/**
+ * Round 2 (owner 2026-12-10): one orientation, portrait only. Every surface - the
+ * form preview, the full-screen editor and viewer, the sketch, the cards and picker
+ * thumbnails, the share images and the PDF - shows a drawing through the one display
+ * transform (diagram.ts displayTurn): a half pitch turned 90 degrees with its goal on
+ * the right, the other areas upright. The stored drawing never changes.
+ * @critical
+ */
+describe('one display transform on every surface', () => {
+  const areas = ['half', 'full', 'quarter', 'grid'] as const;
+  const of = (area: (typeof areas)[number]): DrillDiagram => ({ ...drill().diagram!, area });
+
+  it.each(areas)('%s: the editor and viewer fit, the still board and the share picture agree', (area) => {
+    const turned = displayTurned(area);
+    expect(turned).toBe(area === 'half');
+    // The full screen and inline editor, the viewer and the sketch (fitBoard), measured or not.
+    for (const slot of [{ w: 348, h: 610 }, { w: 524, h: 298 }, { w: 0, h: 0 }]) {
+      const fit = fitBoard(slot, area, 300);
+      expect(fit.turned).toBe(turned);
+      expect(fit.boxW / fit.boxH).toBeCloseTo(displayAspect(area), 1);
+    }
+    // Thumbnails, cards, the picker and previews (DisplayBoard / DrillDiagramThumb).
+    const { container, unmount } = render(<DisplayBoard diagram={of(area)} boxWidth={300} still />);
+    const box = container.firstElementChild as HTMLElement;
+    if (turned) {
+      expect(box).toHaveAttribute('data-turned', 'true');
+      expect(parseFloat(box.style.width) / parseFloat(box.style.height)).toBeCloseTo(displayAspect(area), 1);
+      expect(parseFloat(box.style.width)).toBe(300);
+    } else {
+      expect(screen.queryByTestId('display-board')).not.toBeInTheDocument();
+    }
+    unmount();
+    // The share images and the PDF (drawDiagram): the same shape as on the screen.
+    let image: ReturnType<typeof drawDiagram> = null;
+    act(() => {
+      image = drawDiagram(of(area), 'soccer', 600);
+    });
+    expect(image).not.toBeNull();
+    expect(image!.aspect).toBeCloseTo(displayAspect(area), 1);
+    expect((image!.image as HTMLCanvasElement).width).toBe(600);
+  });
+
+  it('a half pitch: the goal (board top) is on the right of the screen; a point maps there and back exactly', () => {
+    const W = 473;
+    const H = Math.round(W / diagramAspect('half'));
+    // The goal line (board y = 0) lies along the box's right edge.
+    expect(boardToBox(0, 0, W, H, true).x).toBe(H);
+    expect(boardToBox(W, 0, W, H, true).x).toBe(H);
+    for (const [bx, by] of [[0, 0], [10, 20], [236, 174], [472, 347]]) {
+      const b = boardToBox(bx, by, W, H, true);
+      expect(boxToBoard(b.x, b.y, b.w, b.h, true)).toEqual({ x: bx, y: by, w: W, h: H });
     }
   });
 });

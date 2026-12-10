@@ -15,6 +15,7 @@ import {
   localDate,
   mixedGroups,
   moveBlock,
+  moveBlockTo,
   movePlayerToGroup,
   newGroupsBlock,
   newTrainingSession,
@@ -346,6 +347,15 @@ describe('order and totals', () => {
     expect(moveBlock(['a', 'b', 'c'], 2, -1)).toEqual(['a', 'c', 'b']);
     expect(moveBlock(['a', 'b'], 0, -1)).toEqual(['a', 'b']);
     expect(moveBlock(['a', 'b'], 1, 1)).toEqual(['a', 'b']);
+  });
+
+  /** P: a drag takes a row out and puts it at its new place (the others keep their order). */
+  it('moveBlockTo: from one place to another; out of range or the same place is a no-op', () => {
+    expect(moveBlockTo(['a', 'b', 'c', 'd'], 0, 2)).toEqual(['b', 'c', 'a', 'd']);
+    expect(moveBlockTo(['a', 'b', 'c', 'd'], 3, 0)).toEqual(['d', 'a', 'b', 'c']);
+    expect(moveBlockTo(['a', 'b'], 1, 1)).toEqual(['a', 'b']);
+    expect(moveBlockTo(['a', 'b'], 0, 5)).toEqual(['a', 'b']);
+    expect(moveBlockTo(['a', 'b'], -1, 0)).toEqual(['a', 'b']);
   });
 
   it('total minutes count a B part as pistes x rotation', () => {
