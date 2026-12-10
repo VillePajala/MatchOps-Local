@@ -164,6 +164,68 @@ export function turnedNudge(dx: number, dy: number, turned: boolean): [number, n
 }
 
 /**
+ * The editor's pinch zoom (round 4, design A): the board box is drawn at its
+ * fitted size and a layer over it is moved and scaled - `translate(x, y)
+ * scale(s)` from the box's top-left corner. `s` stays within ZOOM_MIN..ZOOM_MAX
+ * (100 %..400 %); the zoomed picture always covers the box (no grass beyond
+ * the pitch's own edges shows up inside it), so at 100 % it sits exactly where
+ * it was. The finger's spot on the screen maps back through the layer's own
+ * screen rectangle (the editor reads it), so nothing else changes while zoomed.
+ */
+export const ZOOM_MIN = 1;
+export const ZOOM_MAX = 4;
+
+export interface ZoomView {
+  s: number;
+  x: number;
+  y: number;
+}
+
+export const ZOOM_FIT: ZoomView = { s: 1, x: 0, y: 0 };
+
+export const isZoomed = (v: ZoomView): boolean => v.s > ZOOM_MIN + 1e-3;
+
+/** The view kept inside the limits: the scale clamped, the picture covering the box. */
+export function clampView(v: ZoomView, box: { w: number; h: number }): ZoomView {
+  const s = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number.isFinite(v.s) ? v.s : 1));
+  if (s <= ZOOM_MIN + 1e-3) return ZOOM_FIT;
+  const x = Math.min(0, Math.max(box.w - box.w * s, v.x));
+  const y = Math.min(0, Math.max(box.h - box.h * s, v.y));
+  return { s, x, y };
+}
+
+/**
+ * Two fingers: the scale follows the fingers' distance, and the spot of the
+ * picture that was between them when they landed stays between them (so a
+ * pinch also pans). Points are in the box's own pixels (from its top-left).
+ */
+export function pinchView(
+  start: ZoomView,
+  startMid: { x: number; y: number },
+  startDist: number,
+  mid: { x: number; y: number },
+  dist: number,
+  box: { w: number; h: number },
+): ZoomView {
+  const s = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, start.s * (dist / Math.max(1, startDist))));
+  // The picture's spot under the fingers at the start (unscaled box pixels).
+  const cx = (startMid.x - start.x) / start.s;
+  const cy = (startMid.y - start.y) / start.s;
+  return clampView({ s, x: mid.x - cx * s, y: mid.y - cy * s }, box);
+}
+
+/** The part of the picture in view, as fractions of the box (0..1), for the mini-map. */
+export function viewWindow(v: ZoomView, box: { w: number; h: number }, visible: { x: number; y: number; w: number; h: number }) {
+  const f = (n: number) => Math.min(1, Math.max(0, n));
+  return {
+    u0: f((visible.x - v.x) / (box.w * v.s)),
+    v0: f((visible.y - v.y) / (box.h * v.s)),
+    u1: f((visible.x + visible.w - v.x) / (box.w * v.s)),
+    v1: f((visible.y + visible.h - v.y) / (box.h * v.s)),
+  };
+}
+
+/**
  * The overlay's lifetime: back / Escape close it. `escape` false stands Escape
  * down while a sheet over the overlay owns the key. The browser's own
  * Fullscreen API is deliberately not used: on Android it shows a system toast

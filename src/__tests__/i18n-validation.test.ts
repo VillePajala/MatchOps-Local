@@ -871,7 +871,11 @@ describe('Translation File Validation', () => {
       // Round 3 design (Välineet C, editor B + C's selection sheet): +25 (equipment summary/source
       // lines, quick add; the dock groups, the tray, the templates strip, the selection sheet)
       // -14 (the palette, the last-used tool, the old popover and strip words). 4992.
-      expect(enKeys.length).toBe(4992);
+      // Round 4 design A (magnet sheet, start card, zoom; Välineet magnets): +16 (diagram hintSelected, hintZoom,
+      // more, moreTitle, moreAside, moreGroup.players/equipment/draw, sheetCollapse, sheetExpand, startTitle,
+      // startHint, startBlank, team, zoneRectLong, zoomFit) -12 (diagram group.players/moves/equipment/draw,
+      // areaChip, hintMove, layoutShort, trayHintArrow, trayHintPlace, trayMore, trayLess; equipment.ownShort). 4996.
+      expect(enKeys.length).toBe(4996);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1157,7 +1161,11 @@ describe('Translation File Validation', () => {
       // Round 3 design (Välineet C, editor B + C's selection sheet): +25 (equipment summary/source
       // lines, quick add; the dock groups, the tray, the templates strip, the selection sheet)
       // -14 (the palette, the last-used tool, the old popover and strip words). 4992.
-      expect(fiKeys.length).toBe(4992);
+      // Round 4 design A (magnet sheet, start card, zoom; Välineet magnets): +16 (diagram hintSelected, hintZoom,
+      // more, moreTitle, moreAside, moreGroup.players/equipment/draw, sheetCollapse, sheetExpand, startTitle,
+      // startHint, startBlank, team, zoneRectLong, zoomFit) -12 (diagram group.players/moves/equipment/draw,
+      // areaChip, hintMove, layoutShort, trayHintArrow, trayHintPlace, trayMore, trayLess; equipment.ownShort). 4996.
+      expect(fiKeys.length).toBe(4996);
     });
   });
 });
