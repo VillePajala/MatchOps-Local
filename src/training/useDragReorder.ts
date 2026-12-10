@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
  * on native pointer events - touch, pen and mouse alike, no library:
  * - the handle (touch-action: none) is pressed and the row follows the finger;
  *   the rows it passes slide out of the way; letting go drops it there
- *   (`onMove(from, to)`), a pointercancel / Escape puts it back;
+ *   (`onMove(from, to)`), a pointercancel / lost capture / Escape puts it back;
  * - near the scrolling area's top or bottom edge the area scrolls along;
  * - the keyboard: ArrowUp / ArrowDown on the handle move the row one place
  *   (focus stays on its handle). Screen readers also get "Siirrä ylös / alas"
@@ -215,8 +215,10 @@ export function useDragReorder<L extends HTMLElement>({ count, onMove }: { count
         if (drag.current && e.pointerId === drag.current.pointerId) finish(true);
       },
       onPointerCancel: () => finish(false),
+      // Capture taken away without a pointerup (a system gesture, the handle leaving the page):
+      // the row goes back - a drop is only ever the coach letting go.
       onLostPointerCapture: (e: React.PointerEvent<HTMLElement>) => {
-        if (drag.current && e.pointerId === drag.current.pointerId) finish(true);
+        if (drag.current && e.pointerId === drag.current.pointerId) finish(false);
       },
       onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
         const dir = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;

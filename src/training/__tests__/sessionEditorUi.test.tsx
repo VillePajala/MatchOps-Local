@@ -260,7 +260,7 @@ describe('SessionEditor: the harjoitteet', () => {
       expect((onSave.mock.calls[0][0] as TrainingSession).blocks.map((b) => b.id)).toEqual(['b', 'c', 'a']);
     });
 
-    it('a cancelled drag or Escape puts the row back (the editor stays open)', () => {
+    it('a cancelled drag, a lost capture or Escape puts the row back (the editor stays open)', () => {
       const { onClose } = renderEditor(three());
       layRows();
       fireEvent.pointerDown(handle(2), { button: 0, pointerId: 3, clientY: 250 });
@@ -274,6 +274,12 @@ describe('SessionEditor: the harjoitteet', () => {
       });
       fireEvent.pointerUp(handle(2), { pointerId: 4, clientY: 20 });
       expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']);
+      // Capture lost without a pointerup (a system gesture): back too.
+      fireEvent.pointerDown(handle(2), { button: 0, pointerId: 5, clientY: 250 });
+      fireEvent.pointerMove(handle(2), { pointerId: 5, clientY: 20 });
+      fireEvent(handle(2), new window.PointerEvent('lostpointercapture', { bubbles: true, pointerId: 5 }));
+      expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']);
+      expect(screen.getAllByTestId('session-block').every((li) => li.style.transform === '')).toBe(true);
       expect(onClose).not.toHaveBeenCalled();
       expect(screen.getByTestId('session-editor')).toBeInTheDocument();
     });
