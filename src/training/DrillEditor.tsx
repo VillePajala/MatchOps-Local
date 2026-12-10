@@ -496,7 +496,8 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
             )}
           </div>
 
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
+          {/* Below 360 px the type sits above the minutes, so its name is never cut ("Tek…", U13). */}
+          <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-[minmax(0,1fr)_auto]">
             <div className="flex min-w-0 flex-col">
               <label htmlFor="drill-category" className={labelStyle}>
                 {t('training.drills.category', 'Type')}
@@ -664,7 +665,11 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
           <span id="drill-tags-label" className={`${labelStyle} mb-0!`}>
             {t('training.drills.focus', 'Focus')}
           </span>
-          <div role="group" aria-labelledby="drill-tags-label" className="flex flex-wrap gap-2" data-testid="drill-tags">
+          {/* U13: how the focus differs from the type above (some words are in both). */}
+          <p id="drill-tags-hint" className="text-[13px] leading-snug text-ink-3" data-testid="drill-tags-hint">
+            {t('training.drills.focusHint', 'What the drill works on – a theme finds the drill by these.')}
+          </p>
+          <div role="group" aria-labelledby="drill-tags-label" aria-describedby="drill-tags-hint" className="flex flex-wrap gap-2" data-testid="drill-tags">
             {DRILL_FOCUS_TAGS.map((tag) => {
               const on = draft.focusTags.includes(tag);
               return (

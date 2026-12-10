@@ -446,7 +446,7 @@
       "friendlies": "Harjoitusottelut",
       "friendliesDesc": "Kirjaa harjoitusottelut niin, etteivät ne sekoitu sarja- ja turnauspelien tilastoihin.",
       "dashboard": "Hallintapaneeli",
-      "dashboardDesc": "Pelit, Seura, Kilpailut ja Tilastot: pyyhkäise välilehdeltä toiselle ja näe kauden tilanne yhdellä silmäyksellä.",
+      "dashboardDesc": "Pelit, Treenit, Seura, Kilpailut ja Tilastot: pyyhkäise välilehdeltä toiselle ja näe kauden tilanne yhdellä silmäyksellä.",
       "tasoReport": "Pöytäkirja",
       "tasoReportDesc": "Ottelun tiedot valmiina kopioitavaksi ja liitettäväksi mihin tahansa järjestelmään: kokoonpano pelinumeroineen, maalivahti ja kapteeni, lopputulos, puoliaikatilanne ja maalit minuutteineen."
     },
@@ -479,7 +479,7 @@
   "privacyPolicy": {
     "title": "MatchOpsin tietosuojakäytäntö",
     "version": "Käytännön versio: 2026-11",
-    "lastUpdated": "Päivitetty: 25.11.2026",
+    "lastUpdated": "Päivitetty: 9.12.2026",
     "dataController": {
       "title": "Rekisterinpitäjä",
       "content": "MatchOpsin kehittää ja ylläpitää Ville Pajala, Suomi. Olemme rekisterinpitäjä tilisi tiedoille (sähköpostiosoite, asetukset, suostumustiedot) sekä alla kuvatuille virheraporteille ja käyttötilastoille. Muista henkilöistä (pelaajat, henkilöstö) syötettyjen henkilötietojen rekisterinpitäjä on sovellusta käyttävä valmentaja - tai seura, jos valmentaja käyttää sovellusta osana seuran toimintaa - ja me olemme henkilötietojen käsittelijä (ks. käyttöehtojen kohta Henkilötietojen käsittely)."
@@ -497,7 +497,8 @@
         "gameRecords": "Pelitallenteet ja tilastot",
         "settings": "Asetukset ja mieltymykset",
         "seasonData": "Sarja- ja turnaustiedot",
-        "personnelInfo": "Henkilöstötiedot (nimet, roolit, yhteystiedot jos valitset syöttää ne)"
+        "personnelInfo": "Henkilöstötiedot (nimet, roolit, yhteystiedot jos valitset syöttää ne)",
+        "training": "Harjoitukset ja harjoitteet (aikataulu, kuvat, valmennuspisteet) sekä, jos otat sen käyttöön, harjoitusten läsnäolo (paikalla / poissa)"
       },
       "localDataNote": "Tämä laitteella oleva kopio on laitteesi suojaama, eikä se ole suoraan meidän käytettävissämme. Synkronoitu kopio tallennetaan yksityiselle pilvitilillesi (katso Pilvisynkronointi alla).",
       "noAccountTitle": "Tilit",
@@ -591,7 +592,7 @@
       "photonDesc": "Paikkahaku ottelupaikan ja lähtöpaikan (Asetukset) kentissä: se vastaanottaa kirjoittamasi tekstin. Jos tallennetulla ottelupaikalla on karttamerkintä mutta ei osoitetta, sovellus lähettää taustalla myös merkinnän koordinaatit Photonille osoitteen täydentämiseksi. Photon ei koskaan vastaanota pelaajatietoja, tilitietoja eikä laitteesi sijaintia; kuten mikä tahansa verkkopalvelu, se näkee laitteesi IP-osoitteen (EU, Saksa).",
       "photonLink": "Komootin tietosuojakäytäntö",
       "openai": "OpenAI tai yhdistämäsi tekoälypalvelu",
-      "openaiDesc": "Vain jos yhdistät oman tilisi: valitsemasi äänimuistiinpanot ja tekstit lähetetään palveluun omalla avaimellasi. Meillä ei ole avainta emmekä näe sisältöä (ks. Äänimuistiinpanot ja tekoäly).",
+      "openaiDesc": "Vain jos yhdistät oman tilisi: valitsemasi äänimuistiinpanot, tekstit ja harjoiteluonnokset lähetetään palveluun omalla avaimellasi. Meillä ei ole avainta emmekä näe sisältöä (ks. Äänimuistiinpanot ja tekoäly).",
       "openaiLink": "OpenAI:n tietosuojakäytäntö",
       "palloliitto": "palloliitto.fi (Suomen Palloliitto)",
       "palloliittoDesc": "Sääntökirjan PDF haetaan heidän sivustoltaan, kun avaat säännön; he näkevät pyynnön kuten minkä tahansa sivustokäynnin (IP-osoite), eivät muuta.",
@@ -607,7 +608,7 @@
     "yourRights": {
       "title": "Oikeutesi (GDPR)",
       "intro": "GDPR:n ja sovellettavan tietosuojalainsäädännön mukaan sinulla on oikeus:",
-      "access": "Pääsy (15 art.): vie kaikki tietosi milloin tahansa kohdassa Asetukset → Tiedot → Varmuuskopiointi ja vienti - ottelut, pelaajat, henkilöstö, asetukset, tilisi sähköpostiosoite ja suostumustietosi",
+      "access": "Pääsy (15 art.): vie kaikki tietosi milloin tahansa kohdassa Asetukset → Tiedot → Varmuuskopiointi ja vienti - ottelut, pelaajat, harjoitukset ja harjoitteet, henkilöstö, asetukset, tilisi sähköpostiosoite ja suostumustietosi",
       "rectification": "Oikaisu (16 art.): korjaa tietosi suoraan sovelluksessa",
       "erasure": "Poistaminen (17 art.): poista laitteesi tiedot, pilvitietosi tai koko tilisi milloin tahansa kohdassa Asetukset → Tiedot",
       "portability": "Siirrettävyys (20 art.): vienti on standardi JSON-tiedosto, jonka voit viedä muualle",
@@ -622,7 +623,7 @@
     },
     "childrensPrivacy": {
       "title": "Lasten yksityisyys",
-      "content": "MatchOps on aikuisille valmentajille tarkoitettu työkalu, ei lasten käyttöön. Pelaajat eivät käytä sovellusta: valmentaja syöttää pelaajien nimet, tilastot ja muistiinpanot. Nämä tiedot tallennetaan valmentajan laitteelle ja valmentajan pilvitilille EU:ssa vain palvelun tarjoamiseksi, emmekä koskaan lähetä niitä kolmansille osapuolille yllä lueteltuja alikäsittelijöitämme lukuun ottamatta - paitsi kun valmentaja yhdistää oman tekoälypalvelunsa ja päättää lähettää sinne muistiinpanoja tai tallenteita (ks. Äänimuistiinpanot ja valinnainen tekoäly). Paikkahaun teksti ja tallennettujen ottelupaikkojen karttamerkintöjen koordinaatit voivat mennä Photonille paikkahakua ja osoitteen täydentämistä varten; pelaajatietoja sinne ei mene. Pelaajatietojen rekisterinpitäjä on valmentaja - tai seura, jos valmentaja käyttää sovellusta osana seuran toimintaa - ja hän vastaa pelaajien perheiden informoinnista; kohdassa Asetukset → Tiedot on siihen valmis tiedote. Perheet voivat pyytää tietojen poistamista valmentajalta ja tehdä valituksen Tietosuojavaltuutetun toimistolle (tietosuoja.fi)."
+      "content": "MatchOps on aikuisille valmentajille tarkoitettu työkalu, ei lasten käyttöön. Pelaajat eivät käytä sovellusta: valmentaja syöttää pelaajien nimet, tilastot ja muistiinpanot. Nämä tiedot tallennetaan valmentajan laitteelle ja valmentajan pilvitilille EU:ssa vain palvelun tarjoamiseksi, emmekä koskaan lähetä niitä kolmansille osapuolille yllä lueteltuja alikäsittelijöitämme lukuun ottamatta - paitsi kun valmentaja yhdistää oman tekoälypalvelunsa ja päättää lähettää sinne muistiinpanoja tai tallenteita (ks. Äänimuistiinpanot ja valinnainen tekoäly). Paikkahaun teksti ja tallennettujen ottelupaikkojen karttamerkintöjen koordinaatit voivat mennä Photonille paikkahakua ja osoitteen täydentämistä varten; pelaajatietoja sinne ei mene. Pelaajatietojen rekisterinpitäjä on valmentaja - tai seura, jos valmentaja käyttää sovellusta osana seuran toimintaa - ja hän vastaa pelaajien perheiden informoinnista; kohdassa Asetukset → Tiedot on siihen valmis tiedote. Perheet voivat pyytää tietojen poistamista valmentajalta ja tehdä valituksen Tietosuojavaltuutetun toimistolle (tietosuoja.fi). Jos valmentaja ottaa käyttöön läsnäolon pelaajittain (oletuksena pois päältä), harjoitukseen tallennetaan pelaajasta vain tieto paikalla tai poissa - ei poissaolon syytä eikä muuta tekstiä. Läsnäolo näkyy vain valmentajalle, ja se poistetaan harjoituksen, pelaajan tai tilin mukana."
     },
     "dataSecurity": {
       "title": "Tietoturva",
@@ -663,12 +664,13 @@
         "neverReceived": "MatchOps ei koskaan vastaanota tallenteitasi. Muistiinpanot ja raporttiteksti, jotka päätät tallentaa, ovat pelitietoa ja niitä käsitellään yllä kuvatulla tavalla."
       },
       "aiTitle": "Valinnainen tekoälypalvelu (oma tilisi)",
-      "aiIntro": "Tämä on kokeellinen ominaisuus, joka on tällä hetkellä piilotettu eikä ole tavallisessa käytössä; ilman sitä mitään ei litteroida eikä lähetetä millekään tekoälypalvelulle. Kun se on käytössä, voit yhdistää oman tilisi tekoälypalveluun (esimerkiksi OpenAI) tallenteiden litterointia, otteluraporttien luonnostelua ja siistimistä, raportin kääntämistä sekä yhtä pelaajaa koskevien omien muistiinpanojesi lukemista yhtenäisenä tekstinä varten. Jos teet niin:",
+      "aiIntro": "Tämä on kokeellinen ominaisuus, joka on tällä hetkellä piilotettu eikä ole tavallisessa käytössä; ilman sitä mitään ei litteroida eikä lähetetä millekään tekoälypalvelulle. Kun se on käytössä, voit yhdistää oman tilisi tekoälypalveluun (esimerkiksi OpenAI) tallenteiden litterointia, otteluraporttien luonnostelua ja siistimistä, raportin kääntämistä, yhtä pelaajaa koskevien omien muistiinpanojesi lukemista yhtenäisenä tekstinä sekä harjoitteen luonnostelua omasta piirroksestasi ja kuvauksestasi (Treenit) varten. Jos teet niin:",
       "aiItems": {
         "yourAccount": "Tiedot lähetetään suoraan laitteeltasi valitsemallesi palvelulle omalla tililläsi ja omalla API-avaimellasi. MatchOps ei ole tämän käsittelyn osapuoli eikä pääse siihen käsiksi.",
-        "onlyOnAction": "Mitään ei lähetetä automaattisesti. Tiedot lähtevät laitteeltasi vain, kun painat sen sanovaa painiketta (Litteroi, Luonnostele, Siisti, Käännä, Kokoa muistiinpanot), ja sovellus kertoo ensin, mitä se on lähettämässä.",
+        "onlyOnAction": "Mitään ei lähetetä automaattisesti. Tiedot lähtevät laitteeltasi vain, kun painat sen sanovaa painiketta (Litteroi, Luonnostele, Siisti, Käännä, Kokoa muistiinpanot, Luo harjoite), ja sovellus kertoo ensin, mitä se on lähettämässä. Sanelu lähetetään, kun lopetat sen.",
         "providerTerms": "Palvelu käsittelee ja säilyttää tietoja omien ehtojensa mukaan, jotka hyväksyit tiliä luodessasi. MatchOps ei voi vaikuttaa tähän säilytykseen.",
         "pseudonymized": "Ennen luonnostelupyyntöjä pelaajien nimet korvataan laitteellasi koodeilla (oletuksena päällä). Litterointipyynnöt sisältävät väistämättä puhumasi sanat, ja niiden mukana lähetetään kyseisen ottelun pelaajien etunimet, jotta palvelu kirjoittaa ne oikein.",
+        "drillSketch": "Harjoiteluonnos lähettää palvelulle vain piirroksesi kuvana, kirjoittamasi tai sanelemasi idean ja valitsemasi pelaajamäärän, keston ja iän - ei pelaajien nimiä eikä muita joukkueen tietoja. Saneltu ääni pidetään vain puhelimen muistissa lähetyksen ajan: sitä ei tallenneta laitteelle, synkronoida eikä varmuuskopioida. Palvelun palauttama luonnos tallennetaan vasta, kun tarkistat sen ja painat Tallenna harjoite.",
         "disconnect": "Voit irrottaa palvelun ja poistaa kaikki tallenteet milloin tahansa asetuksista. Avain säilytetään vain laitteellasi."
       }
     },
@@ -680,7 +682,7 @@
   "termsOfService": {
     "title": "MatchOpsin käyttöehdot",
     "version": "Ehtojen versio: 2026-11",
-    "lastUpdated": "Päivitetty: 23.11.2026",
+    "lastUpdated": "Päivitetty: 9.12.2026",
     "agreement": {
       "title": "Ehtojen hyväksyminen",
       "content": "Lataamalla, asentamalla tai käyttämällä MatchOpsia (\"sovellus\") hyväksyt nämä käyttöehdot. Jos et hyväksy ehtoja, älä käytä sovellusta."
@@ -692,7 +694,8 @@
         "trackTime": "Seuraamaan peliaikaa ja tuloksia",
         "manageRosters": "Hallitsemaan pelaajalistoja",
         "recordStats": "Tallentamaan pelaajatilastoja",
-        "organizeSeasons": "Järjestämään sarjoja ja turnauksia"
+        "organizeSeasons": "Järjestämään sarjoja ja turnauksia",
+        "planTraining": "Suunnittelemaan harjoituksia ja ylläpitämään harjoitekirjastoa"
       },
       "note": "Tietosi tallennetaan yksityiselle pilvitilillesi ja välimuistiin laitteellesi offline-käyttöä varten."
     },
@@ -734,7 +737,7 @@
     },
     "intellectualProperty": {
       "title": "Immateriaalioikeudet",
-      "content": "MatchOps ja kaikki siihen liittyvät tavaramerkit, logot ja sisältö ovat kehittäjän (Ville Pajala) omaisuutta. Et saa omistusoikeuksia käyttämällä sovellusta."
+      "content": "MatchOps ja kaikki siihen liittyvät tavaramerkit, logot ja sisältö ovat kehittäjän (Ville Pajala) omaisuutta. Et saa omistusoikeuksia käyttämällä sovellusta. MatchOpsin perusharjoitteita saat käyttää, muokata ja jakaa osana omaa valmennustasi."
     },
     "disclaimer": {
       "title": "Takuuvapauslauseke",
@@ -775,7 +778,7 @@
       "photon": "Photon (Komoot)",
       "photonDesc": "Paikkahakuun ottelupaikan ja lähtöpaikan kentissä; se vastaanottaa niihin kirjoittamasi tekstin",
       "openai": "OpenAI tai muu yhdistämäsi tekoälypalvelu",
-      "openaiDesc": "Äänimuistiinpanojen litterointiin ja otteluraporttien luonnoksiin, vain omalla tililläsi ja API-avaimellasi ja vain jos yhdistät sellaisen",
+      "openaiDesc": "Äänimuistiinpanojen litterointiin, otteluraporttien luonnoksiin ja harjoitteiden luonnosteluun, vain omalla tililläsi ja API-avaimellasi ja vain jos yhdistät sellaisen",
       "palloliitto": "palloliitto.fi",
       "palloliittoDesc": "Sääntökirja haetaan Palloliiton omalta sivustolta, kun avaat säännön",
       "note": "Näiden palveluiden käyttöäsi koskevat niiden omat ehdot ja käytännöt.",
@@ -839,7 +842,7 @@
     },
     "aiServices": {
       "title": "Valinnaiset tekoälypalvelut",
-      "content1": "Tämä on kokeellinen ominaisuus, joka ei ole tällä hetkellä käyttäjien saatavilla. Kun se on käytössä, MatchOpsissa voit yhdistää oman tilisi kolmannen osapuolen tekoälypalveluun äänimuistiinpanojen litterointia ja raporttien luonnostelua varten. Tällaiseen käyttöön sovelletaan sopimustasi kyseisen palvelun kanssa. MatchOps ei ole sen osapuoli, ei vastaanota tietoja eikä vastaa palvelun käsittelystä, saatavuudesta, tuloksista tai maksuista.",
+      "content1": "Tämä on kokeellinen ominaisuus, joka ei ole tällä hetkellä käyttäjien saatavilla. Kun se on käytössä, MatchOpsissa voit yhdistää oman tilisi kolmannen osapuolen tekoälypalveluun äänimuistiinpanojen litterointia, raporttien luonnostelua ja harjoitteiden luonnostelua varten. Tällaiseen käyttöön sovelletaan sopimustasi kyseisen palvelun kanssa. MatchOps ei ole sen osapuoli, ei vastaanota tietoja eikä vastaa palvelun käsittelystä, saatavuudesta, tuloksista tai maksuista.",
       "content2": "Vastaat itse tallentamastasi tai sanelemastasi sisällöstä ja oikeudestasi käsitellä sitä. Älä tallenna terveystietoja tai muita erityisiin henkilötietoryhmiin kuuluvia tietoja (ks. Pelaajatiedot: sinun vastuusi).",
       "content3": "Tekoälyn tuottama sisältö on luonnos. Tarkistat ja hyväksyt jokaisen kohdan ennen tallennusta ja vastaat siitä, mitä säilytät."
     },
@@ -848,7 +851,7 @@
       "intro": "Tämä kohta on GDPR:n 28(3) artiklan mukainen henkilötietojen käsittelysopimus välillämme. Se perustuu Euroopan komission täytäntöönpanopäätöksellä (EU) 2021/915 hyväksymiin rekisterinpitäjien ja henkilötietojen käsittelijöiden välisiin vakiosopimuslausekkeisiin, ja sitä sovelletaan aina, kun syötät muita henkilöitä (pelaajia ja henkilöstöä) koskevia henkilötietoja.",
       "items": {
         "roles": "Roolit: näiden tietojen rekisterinpitäjä olet sinä - tai seura, jonka puolesta toimit. MatchOps (Ville Pajala) on henkilötietojen käsittelijäsi.",
-        "scope": "Kohde, luonne ja kesto: syöttämiesi tietojen (kuten nimet, pelinumerot, pelipaikat, ottelutapahtumat, tilastot, muistiinpanot ja henkilöstön yhteystiedot) tallentaminen, synkronointi ja näyttäminen joukkueidesi pelaajista ja henkilöstöstä niin kauan kuin tilisi on olemassa.",
+        "scope": "Kohde, luonne ja kesto: syöttämiesi tietojen (kuten nimet, pelinumerot, pelipaikat, ottelutapahtumat, tilastot, muistiinpanot, harjoitusten läsnäolomerkinnät ja henkilöstön yhteystiedot) tallentaminen, synkronointi ja näyttäminen joukkueidesi pelaajista ja henkilöstöstä niin kauan kuin tilisi on olemassa.",
         "instructions": "Ohjeet: käsittelemme tietoja vain palvelun tarjoamiseksi dokumentoitujen ohjeidesi mukaisesti - nämä ehdot ja sovelluksessa tekemäsi toimet - ellei EU:n tai Suomen laki edellytä muuta; siinä tapauksessa kerromme siitä ensin, ellei laki sitä kiellä.",
         "confidentiality": "Luottamuksellisuus: jokainen, jolla on lupa käsitellä tietoja puolestamme, on sitoutunut salassapitoon. Emme katso sisältöäsi muulloin kuin pyynnöstäsi tai lain edellyttäessä.",
         "security": "Turvallisuus (32 art.): tiedot säilytetään EU:ssa (Tukholma, Ruotsi), ne salataan siirron aikana (HTTPS/TLS) ja tallennettuina, ja rivitason suojaus erottaa jokaisen tilin tiedot. Jos henkilötietojen tietoturvaloukkaus koskee tietojasi, ilmoitamme siitä sinulle ilman aiheetonta viivytystä.",

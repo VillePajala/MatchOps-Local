@@ -2,6 +2,39 @@
   "_comment": "User-facing release notes shown in the in-app update banner. EVERY merge to master ships a new build, so EVERY PR to master must add a NEW entry at the TOP of releases[] — no exceptions (CI's Release Notes Guard blocks PRs that don't). After an update the app shows the entries newer than the version the coach had (merged: at most 3 short lines). NEVER delete or reorder old entries - an entry's position is its release number. Write plain, user-friendly bullets (no commit-speak), in both EN and FI, describing what changed for the user. KEEP THEM SHORT: one or two sentences per bullet, a handful of bullets. They render in an in-app banner read on a phone by a coach, not a developer. The entry is one RELEASE, not one commit - later work on the same branch EDITS these lines rather than appending to them, or the entry grows with the work instead of with what changed for the user. Two exceptions to the prompt: a PR that touches nothing in the app (docs, CI, tests, tooling - see scripts/vercel-ignore-build.mjs) does not deploy and needs no entry; a PR that changes the app but nothing a coach can see (deps, refactors) adds an entry with \"internal\": true, which updates like any release but adds nothing to the after-update banner. STYLE (owner, 2026-11-26): at most 3-4 bullets; each starts with a short label of what it is, then a colon and one short benefit line (the banner renders plain text, no Markdown: e.g. \"Kello varoittaa vaihdosta: oranssi minuuttia ennen, punainen kun on aika.\") in the coach's words; no internal or technical terms (e.g. \"+N\", chains, keskiarvot, component names) - details belong in the guide; group several small fixes into ONE bullet. When a release is not a big deal, a single plain bullet is enough: FI \"Pieniä korjauksia ja parannuksia.\" / EN \"Small fixes and improvements.\" (or \"Korjauksia\" / \"Bug fixes\" for fix-only releases).",
   "releases": [
     {
+      "date": "2026-12-10",
+      "internal": true,
+      "en": ["Training planning, in testing only: shared practices get a new look, the whole practice on the PDF's first page and one merged kit list."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: jaetuille harjoituksille uusi ilme, koko harjoitus PDF:n ensimmäisellä sivulla ja yhdistetty välinelista."]
+    },
+    {
+      "date": "2026-12-10",
+      "internal": true,
+      "en": ["Training planning, in testing only: make the marks on a drill picture smaller or bigger, all at once or one player or thing at a time."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: harjoitekuvan merkit pienemmiksi tai isommiksi, kaikki kerralla tai yksi pelaaja tai väline kerrallaan."]
+    },
+    {
+      "date": "2026-12-09",
+      "internal": true,
+      "en": ["Training planning, in testing only: one Month / Week / List switch, drill rows show their type and take less room, and shared images keep paragraphs whole."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: yksi Kuukausi / Viikko / Lista -valinta, tiiviit harjoiterivit tyypin kanssa, ehjät kappaleet jaetuissa kuvissa."]
+    },
+    {
+      "date": "2026-12-09",
+      "en": [
+        "Training: plan your practices in the same app as your games - on its own tab, or the Training row on a Basic Home.",
+        "Drills with pictures: draw your own drill, or copy a ready-made starter drill and make it yours.",
+        "On the pitch: the practice's schedule, pictures and a timer on your phone, also without a connection.",
+        "Calendar and sharing: practices and games in one calendar; share a practice as a PDF or images."
+      ],
+      "fi": [
+        "Treenit: suunnittele harjoitukset samassa sovelluksessa kuin ottelut - omalla välilehdellään tai Kevennetyn etusivun Treenit-riviltä.",
+        "Harjoitteet kuvineen: piirrä oma harjoite tai kopioi valmis perusharjoite omaksesi ja muokkaa sitä.",
+        "Kentällä: harjoituksen aikataulu, kuvat ja ajastin puhelimessa, myös ilman verkkoyhteyttä.",
+        "Kalenteri ja jakaminen: harjoitukset ja pelit samassa kalenterissa; jaa harjoitus PDF:nä tai kuvina."
+      ]
+    },
+    {
       "date": "2026-12-09",
       "internal": true,
       "en": ["Training planning, in testing only: dictate the drill idea with the microphone; your own AI writes it out for you to check."],

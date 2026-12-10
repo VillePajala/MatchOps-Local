@@ -26,6 +26,7 @@ export function TermsOfServiceClient() {
             <li>{t('termsOfService.description.items.manageRosters')}</li>
             <li>{t('termsOfService.description.items.recordStats')}</li>
             <li>{t('termsOfService.description.items.organizeSeasons')}</li>
+            <li>{t('termsOfService.description.items.planTraining')}</li>
           </ul>
           <p className="text-slate-300 mt-3">{t('termsOfService.description.note')}</p>
         </section>

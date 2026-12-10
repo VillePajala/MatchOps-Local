@@ -13,6 +13,31 @@ jest.mock('@/utils/logger', () => {
 
 const { drill, session, legacySessionRaw } = TestFixtures.training;
 
+// Count normalisations (release review T4) - the real function, wrapped.
+jest.mock('../types', () => {
+  const actual = jest.requireActual<typeof import('../types')>('../types');
+  return { ...actual, normalizeTrainingSession: jest.fn(actual.normalizeTrainingSession) };
+});
+const normalizeSessionSpy = jest.requireMock<{ normalizeTrainingSession: jest.Mock }>('../types').normalizeTrainingSession;
+
+/** The LocalDataStore-shaped IO: JSON helpers over the same raw strings, plus raw access. */
+const rawIO = () => {
+  const data = new Map<string, string>();
+  const io: TrainingStoreIO & { data: Map<string, string> } = {
+    data,
+    getJSON: jest.fn(async <T,>(key: string, defaultValue: T): Promise<T> =>
+      (data.has(key) ? JSON.parse(data.get(key)!) : defaultValue) as T),
+    setJSON: jest.fn(async (key: string, value: unknown) => {
+      data.set(key, JSON.stringify(value));
+    }),
+    getRaw: jest.fn(async (key: string) => data.get(key) ?? null),
+    setRaw: jest.fn(async (key: string, value: string) => {
+      data.set(key, value);
+    }),
+  };
+  return io;
+};
+
 const memoryIO = () => {
   const data = new Map<string, unknown>();
   const io: TrainingStoreIO & { data: Map<string, unknown> } = {
@@ -228,6 +253,91 @@ describe('createLocalTrainingStore', () => {
       await expect(store.removePlayerFromSessions('nobody')).resolves.toEqual([]);
       await expect(store.removeCoachFromSessions('nobody')).resolves.toEqual([]);
       expect(io.setJSON).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * Release review T4: with raw IO an unchanged collection is not normalised again on
+   * every read or save (each attendance tap) - and memory never wins over storage.
+   * @critical
+   */
+  describe('unchanged-collection snapshot (raw IO)', () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => session({ id: `ts_${i}`, date: `2026-03-${String((i % 28) + 1).padStart(2, '0')}` }));
+
+    it('a save after a save normalises only the saved session, not the whole collection', async () => {
+      const io = rawIO();
+      const store = createLocalTrainingStore(io);
+      for (const s of many(5)) await store.saveTrainingSession(s);
+      normalizeSessionSpy.mockClear();
+      await store.saveTrainingSession({ ...session({ id: 'ts_2' }), theme: 'Muutettu' });
+      expect(normalizeSessionSpy).toHaveBeenCalledTimes(1);
+      const all = await store.getTrainingSessions();
+      expect(normalizeSessionSpy).toHaveBeenCalledTimes(1);
+      expect(all).toHaveLength(5);
+      expect(all.find((x) => x.id === 'ts_2')?.theme).toBe('Muutettu');
+      expect(io.setJSON).not.toHaveBeenCalled();
+    });
+
+    it('a write by anyone else (another store instance, a restore) is read, never overwritten from memory', async () => {
+      const io = rawIO();
+      const store = createLocalTrainingStore(io);
+      const other = createLocalTrainingStore(io);
+      await store.saveTrainingSession(session({ id: 'mine' }));
+      await other.saveTrainingSession(session({ id: 'theirs' }));
+      await store.saveTrainingSession(session({ id: 'mine2' }));
+      expect((await store.getTrainingSessions()).map((x) => x.id).sort()).toEqual(['mine', 'mine2', 'theirs']);
+      // The data cleared under it: empty, and a save starts from empty.
+      io.data.clear();
+      expect(await store.getTrainingSessions()).toEqual([]);
+      await store.saveTrainingSession(session({ id: 'after' }));
+      expect(Object.keys(JSON.parse(io.data.get(TRAINING_SESSIONS_KEY)!))).toEqual(['after']);
+    });
+
+    it('hands out fresh objects: changing a returned session changes nothing stored', async () => {
+      const store = createLocalTrainingStore(rawIO());
+      const saved = await store.saveTrainingSession(session({ id: 'x', theme: 'Alkuperäinen' }));
+      saved.theme = 'Muutettu muistissa';
+      const first = (await store.getTrainingSessions())[0];
+      first.theme = 'Muutettu taas';
+      expect((await store.getTrainingSessions())[0].theme).toBe('Alkuperäinen');
+    });
+
+    it('reads a corrupt stored value as empty (logged), like the JSON IO', async () => {
+      const io = rawIO();
+      io.data.set(TRAINING_SESSIONS_KEY, '{not json');
+      const store = createLocalTrainingStore(io);
+      expect(await store.getTrainingSessions()).toEqual([]);
+    });
+
+    it('a stored legacy session is normalised on read (the snapshot starts from what is stored)', async () => {
+      const io = rawIO();
+      io.data.set(TRAINING_SESSIONS_KEY, JSON.stringify({ legacy: legacySessionRaw() }));
+      const store = createLocalTrainingStore(io);
+      const [first] = await store.getTrainingSessions();
+      normalizeSessionSpy.mockClear();
+      const [again] = await store.getTrainingSessions();
+      expect(normalizeSessionSpy).not.toHaveBeenCalled();
+      expect(again).toEqual(first);
+    });
+
+    it('a cascade write is not trusted as normalised: the next read normalises again', async () => {
+      const io = rawIO();
+      const store = createLocalTrainingStore(io);
+      await store.saveTrainingSession(session({ id: 's1', attendance: [{ playerId: 'p1', status: 'present' }] }));
+      await store.removePlayerFromSessions('p1');
+      normalizeSessionSpy.mockClear();
+      const [s1] = await store.getTrainingSessions();
+      expect(normalizeSessionSpy).toHaveBeenCalledTimes(1);
+      expect(s1.attendance.some((a) => a.playerId === 'p1')).toBe(false);
+    });
+
+    it('a failed write leaves no snapshot behind: the next read goes to storage', async () => {
+      const io = rawIO();
+      const store = createLocalTrainingStore(io);
+      await store.saveTrainingSession(session({ id: 'kept' }));
+      (io.setRaw as jest.Mock).mockRejectedValueOnce(new Error('QuotaExceededError'));
+      await expect(store.saveTrainingSession(session({ id: 'lost' }))).rejects.toThrow('QuotaExceededError');
+      expect((await store.getTrainingSessions()).map((x) => x.id)).toEqual(['kept']);
     });
   });
 });

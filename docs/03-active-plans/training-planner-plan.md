@@ -1,5 +1,16 @@
 # Training planner plan (Harjoitukset, inside MatchOps)
 
+**Released to everyone (2026-12-09, PR `feat/treenit-release`):** Treenit is on for every coach,
+cloud and local mode, with no SQL grant - the code switch `TRAINING_FOR_EVERYONE` in
+`src/training/feature.ts` is the one rollback (false = only accounts with the `training` flag see
+the UI). The training data paths (cloud->local download and delete-cloud check, launch hydration,
+the deletion pass, sync, backup, migration, data / account deletion) are never gated. The basic
+layout has a "Treenit" row that opens the whole planner; the tab carries an "Uusi" badge until first
+opened; a one-time "Näin aloitat" card on the tab; the Pelit training row shows only for coaches
+with a practice or a slot. Groups (`TRAINING_GROUPS_ENABLED`), the club layer and the AI sketch
+(labs) stay off. LATER (after the 1-2 month watch): remove the flag, the switch and the prod
+`account_features` training rows (release review 1.3 option A).
+
 **Status (2026-12-04):** owner decisions of 2026-12-04 recorded (all open questions closed, section
 11). **The MVP starts now** on coaches' own accounts, behind an account flag. **Built so far
 (PR 1, foundation, branch `feat/training-p1-foundation`):** the data model (`src/training/`),
@@ -739,9 +750,37 @@ the new categories would otherwise be refused by the cloud and stay unsynced).
   picture); **nothing new is stored**. The guiding principle "every harjoite goes to the library"
   holds as built in PR 2: a harjoite designed inside a practice is saved to the library, editing one
   asks Päivitä kirjastoon / Tallenna uutena versiona / Vain tähän harjoitukseen.
-- **#8 "Jaa"** (Practice Card header): **PDF tulostettavaksi** (A4 landscape, two columns) or
-  **Kuvat puhelimeen** (1080 x 1920 portrait PNGs, one per screen-height chunk, the last cropped
-  to its content). Content: a title band (theme, date, time range, age group, place, coaches,
+- **#8 "Jaa"** (Practice Card header): **PDF-tiedosto** or **Kuvat puhelimeen**, both in the
+  "Ottelulehti" style the owner chose on 2026-12-10 (a matchday programme: a navy band with a
+  slanted cut, big italic Barlow Condensed titles, amber numbers and times, Inter body text, white
+  paper; mock-ups ottelulehti-a..d). The images are 1080 px wide with body text at 34 px (about
+  13 px on a phone screen). The PDF has A4 portrait pages at the mock-ups' sizes (owner
+  2026-12-10, after a 1:2 phone-page try left page 1 half empty): **page 1 is the whole practice**
+  - the band (team and age group, theme, weekday, big date, time range, place, coaches), the
+  running order as a horizontal strip of tiles (clock time, name, the harjoite's number; widths by
+  minutes; a bare block such as a drinks break is a pale tile without a number), a 2-column grid of
+  every harjoite's picture (number tab, "N vaihetta", name, time, minutes) sized so that all fit,
+  and **"Mukaan kentälle"** in the free grid cell. With more than 6 harjoitteet the grid goes on
+  to page 2 (8 a page) before the details. The phone overview ("01-yleiskuva.png") has the same
+  parts stacked. "Mukaan kentälle" lists every harjoite's equipment together, one tick box per
+  thing. The equipment comes from the library drill each harjoite was copied from (`drillId`: own
+  and starter drills; a harjoite without one adds nothing). The same thing is one row: singular /
+  plural and case merge (maali / maalia), colours in brackets merge, and the LARGEST quantity
+  wins since the drills are run one after another; a per-player / per-pair / per-triangle amount
+  is counted with the practice's player count when known ("14 palloa (1 / pelaaja)"), a per-square
+  / per-group amount with the drill's own group size from its name ("Rondo 4v1": 5 a square). One
+  that cannot be counted is a note on the same row ("10 palloa (+2 / ruutu)"), never a second row.
+  Balls first, then cones, goals, bibs, the rest. The band's team is the practice's team, else the
+  coach's only team. The share loads its own fonts before drawing (public/fonts/share: Inter and
+  Barlow Condensed, same-origin for the CSP, precached for offline; at most 5 s), and every text is
+  measured in the font actually drawn, so a fallback font never overlaps (owner's bug report
+  2026-12-10: the real app had drawn in the system font).
+  Then ONE image / PDF page per harjoite ("02-<name>.png" ...): a strip with the practice and
+  "n / N" (in the PDF: the practice, the weekday and date, the team), the big outlined number, its type, name, time range, minutes and player count, the big
+  picture, for a phased drill its frames as numbered steps, the instructions, Tavoitteet,
+  Helpota / Vaikeuta and Välineet. A harjoite is never split: one too long gets a smaller picture
+  (to half), then smaller text (to 80 %), and only then its longest texts end with "…". A phased
+  drill's tile shows its key frame (the most arrows) with an "n vaihetta" badge. Content: a title band (theme, date, time range, age group, place, coaches,
   expected count, length), the timeline with clock times and the end, each harjoite with its
   picture (drawn by the app's own v2 board), paragraphs and goals list under its heading, for a
   part in groups who leads where (A: group - coach; B: pistes with their coach and the rotation by
