@@ -290,7 +290,7 @@ export default function DrillPicker({
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder={t('training.picker.searchPlaceholder', 'Search by name or tag…')}
+                  placeholder={t('training.picker.searchPlaceholder', 'Search by name or theme…')}
                   className={`${searchInputStyle} pr-12 [&::-webkit-search-cancel-button]:hidden`}
                   data-testid="drill-picker-search"
                 />

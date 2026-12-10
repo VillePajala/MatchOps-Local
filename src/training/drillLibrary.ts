@@ -194,6 +194,30 @@ export function practiceAgeGroup(
   return all.size === 1 ? [...all][0] : undefined;
 }
 
+/**
+ * Who the practice is for, in the Practice Card's header (U11): the practice's
+ * own team, else the coach's only team, else the one age group all teams share
+ * (as the PDF shows). Undefined (the caller says "Whole age group") only when
+ * there are several teams with different or no age groups.
+ */
+export function practiceGroupLabel(
+  teams: readonly { id: string; name?: string; ageGroup?: string }[],
+  teamId: string | undefined,
+): string | undefined {
+  return practiceTeamName(teams, teamId) || practiceAgeGroup(teams, teamId);
+}
+
+/**
+ * The team a practice is for, by name (the shared files' header, #8): the
+ * practice's own team, else the coach's only team (a whole-age-group practice
+ * has no team of its own). Undefined with several teams and none chosen.
+ */
+export function practiceTeamName(teams: readonly { id: string; name?: string }[], teamId: string | undefined): string | undefined {
+  const own = teamId ? teams.find((x) => x.id === teamId) : undefined;
+  const one = own ?? (teams.length === 1 ? teams[0] : undefined);
+  return one?.name?.trim() || undefined;
+}
+
 /** The practice's age group and the ages it means (#31), or null when unknown or not an age ("U10" -> 9-10). */
 export function practiceAgeOf(
   teams: readonly { id: string; ageGroup?: string }[],

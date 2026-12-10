@@ -13,8 +13,8 @@
  *        no players yet             -> "Lisää pelaajat" (then the next game)
  *        otherwise                  -> the last result and "Uusi ottelu"
  *   2. rows that appear once there is something behind them: the team (opens
- *      the player list), all games (from the first), statistics (from the
- *      first played game),
+ *      the player list), all games (from the first), Treenit (always, opens
+ *      the training planner), statistics (from the first played game),
  *   3. "Kaikki toiminnot": what the Full view adds, and one switch to it.
  *
  * Copy rule: facts only - "Suunnitelma valmis · 14 pelaajaa", never a fairness
@@ -34,6 +34,7 @@ import {
   HiOutlineFolderOpen,
   HiOutlineChartBar,
   HiOutlineChevronRight,
+  HiOutlineClipboardDocumentList,
   HiOutlineXMark,
 } from 'react-icons/hi2';
 import type { HomeSummary } from '@/utils/homeSummary';
@@ -81,8 +82,15 @@ export interface HomeBasicProps {
   onSwitchToFull?: () => void;
   /** "<plan> valmis · Tee raportti" (DayReportPromptRow), when a played day has no report yet. */
   dayReportPrompt?: React.ReactNode;
-  /** The next training (training flag only): one row that opens its Practice Card. */
+  /** The next training (Treenit on): one row that opens its Practice Card. */
   nextTraining?: React.ReactNode;
+  /**
+   * The "Treenit" row (Treenit on; release review U1): the basic layout has no
+   * tab bar, so this row is its way into the training planner.
+   */
+  onOpenTraining?: () => void;
+  /** "Uusi" on the Treenit row until the coach first opens Treenit (this device). */
+  trainingBadge?: string;
   locale: string;
   t: TFunction;
 }
@@ -90,17 +98,28 @@ export interface HomeBasicProps {
 const ROW =
   `group/row relative flex w-full min-h-14 items-center gap-3.5 pl-4 pr-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] first:rounded-t-[22px] last:rounded-b-[22px] ${HOME_FOCUS}`;
 
-function BasicRow({ icon: Icon, label, onClick, testId }: {
+function BasicRow({ icon: Icon, label, onClick, testId, badge }: {
   icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
   label: string;
   onClick?: () => void;
   testId?: string;
+  /** A small "Uusi" pill after the label (Treenit until first opened). */
+  badge?: string;
 }) {
   return (
     <button type="button" onClick={onClick} disabled={!onClick} className={ROW} data-testid={testId}>
       <Icon className="h-[22px] w-[22px] flex-shrink-0 text-ink-2" aria-hidden="true" />
       <span className="flex min-h-14 flex-1 items-center gap-3 border-t border-hairline group-first/row:border-transparent">
         <span className="flex-1 break-words text-base font-semibold leading-snug text-ink">{label}</span>
+        {badge && (
+          <span
+            className="flex-shrink-0 rounded-full bg-action px-1.5 text-[10px] font-bold uppercase leading-[16px] tracking-[0.04em] text-on-action"
+            data-testid={testId ? `${testId}-badge` : undefined}
+          >
+            <span className="sr-only">, </span>
+            {badge}
+          </span>
+        )}
         <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
       </span>
     </button>
@@ -116,7 +135,7 @@ function AllFeaturesSheet({ onClose, onSwitchToFull, t }: {
   useModalHardwareBack(true, onClose);
   useEscapeToClose(true, onClose);
   const items = [
-    t('allFeatures.itemTabs', 'Home with tabs: games, club, competitions and statistics'),
+    t('allFeatures.itemTabs', 'Home with tabs: games, training, club, competitions and statistics'),
     t('allFeatures.itemPlanner', 'Match planning for several games, such as a tournament day'),
     t('allFeatures.itemCompetitions', 'Leagues and tournaments'),
     t('allFeatures.itemClub', 'Staff, warm-up plan and rules'),
@@ -286,6 +305,8 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
   onSwitchToFull,
   dayReportPrompt,
   nextTraining,
+  onOpenTraining,
+  trainingBadge,
   locale,
   t,
 }) => {
@@ -386,6 +407,15 @@ const HomeBasic: React.FC<HomeBasicProps> = ({
             label={t('basicHome.allGamesRow', 'All games · {{count}}', { count: gameCount })}
             onClick={onLoadGame}
             testId="basic-all-games-row"
+          />
+        )}
+        {onOpenTraining && (
+          <BasicRow
+            icon={HiOutlineClipboardDocumentList}
+            label={t('basicHome.trainingRow', 'Training · plan practice sessions')}
+            onClick={onOpenTraining}
+            testId="basic-training-row"
+            badge={trainingBadge}
           />
         )}
         {playedCount >= STATS_ROW_FROM_GAMES && (

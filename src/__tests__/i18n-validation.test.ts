@@ -837,7 +837,27 @@ describe('Translation File Validation', () => {
       // penThick, hintPen, hintRoute). 4760.
       // Treenit #35 Luonnostele (AI): +27 training.ai.* (sketch screen, errors, the draft note,
       // dropped_one / _other, showSketch), +aiSettings.drillSketchNote / usageSketches. 4789.
-      expect(enKeys.length).toBe(4807);
+      // Treenit LATER polish: +training.drills.focusHint, +training.share.saveSeveral;
+      // -training.session.drillBlock (rows name the drill's type), -training.calendar.title
+      // (one "Month · Week · List" control). Net 0: 4807.
+      // Treenit release (feature switch, Basic row, first-open card, guide, legal): 4833.
+      // Treenit item size: +11 training.diagram.* (size, sizeHint, sizeName.xs / s / m / l, itemSize,
+      // itemSizeLess, itemSizeMore, itemSizeReset, itemSizeValue). 4844.
+      // Dictation echo guard: +training.ai.dictateTooShort / dictateSilent. 4846.
+      // Share per drill: +3 training.share.overview / phase / fromStartRange. 4849.
+      // Treenit #35 Luonnostele (AI) "Kuva": +20 training.ai.* (mode, modeDraw, modePhoto, photoIntro,
+      // privacyPhoto, draftNotePhoto, note, photo.* x13). 4829.
+      // Treenit #35 "Harjoitus kuvasta (AI)": +15 training.aiPlan.* (entry, title, intro, idea,
+      // ideaPlaceholder, dictateDone, privacy, create, sending, errorCutOff, errorInvalid, draftNote,
+      // counts, leftOut_one / _other). 4844.
+      // preview/treenit-all: both above together. 4884.
+      // Ottelulehti share style: +4 training.share.phases / kitTitle / kitBody / playersRange. 4888.
+      // Words (W, owner 2026-12-10): -1 training.share.filePrefix (a file name is the date, time and theme),
+      // +1 training.sessions.noTheme (a list row with no theme). 4888.
+      // Treenit structure (S, owner 2026-12-10): +3 training.segment.*, +1 training.intro.where,
+      // +6 training.newSession.*, +6 training.newDrill.* (the two "+ Uusi" sheets); -1 training.aiPlan.entry,
+      // -1 training.drillsRowSub (the photo button and the Harjoitteet row are gone). 4902.
+      expect(enKeys.length).toBe(4902);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1105,7 +1125,16 @@ describe('Translation File Validation', () => {
       // Treenit #33 phases (+13, see EN above). 4753.
       // Treenit route arrows + pen (+7, see EN above). 4760.
       // Treenit #35 Luonnostele (AI) (+29, see EN above). 4789.
-      expect(fiKeys.length).toBe(4807);
+      // Treenit release (see EN above). 4833. Treenit item size (+11, see EN above). 4844.
+      // Dictation echo guard (+2, see EN above). 4846.
+      // Share per drill: +3 training.share.overview / phase / fromStartRange. 4849.
+      // Treenit #35 "Kuva" (+20, see EN above). 4829.
+      // Treenit #35 "Harjoitus kuvasta" (+15, see EN above). 4844.
+      // preview/treenit-all: both above together. 4884.
+      // Ottelulehti share style (+4, see EN above). 4888.
+      // Words (-1 +1, see EN above). 4888.
+      // Treenit structure (+16 -2, see EN above). 4902.
+      expect(fiKeys.length).toBe(4902);
     });
   });
 });
