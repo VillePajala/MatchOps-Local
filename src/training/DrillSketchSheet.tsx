@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiArrowUturnLeft, HiOutlineMicrophone, HiOutlineSparkles, HiOutlineStop, HiOutlineTrash } from 'react-icons/hi2';
+import { HiArrowUturnLeft, HiCheck, HiOutlineArrowsPointingOut, HiOutlineMicrophone, HiOutlinePencil, HiOutlineSparkles, HiOutlineStop, HiOutlineTrash } from 'react-icons/hi2';
 import NumericInput from '@/components/NumericInput';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
@@ -17,6 +17,9 @@ import {
   inputBaseStyle,
   labelStyle,
   secondaryButtonStyle,
+  segmentSelectedStyle,
+  segmentStyle,
+  segmentTrackStyle,
   subtextStyle,
   textareaStyle,
 } from '@/styles/modalStyles';
@@ -36,7 +39,7 @@ import {
 } from '@/utils/transcription';
 import DrillDiagramBoard, { type BoardPreview } from './DrillDiagramBoard';
 import { PenPanel } from './DrillDiagramEditor';
-import { useElementSize } from './DiagramFullscreen';
+import { FullscreenShell, boxToBoard, fitBoard, turnedBoardStyle, useElementSize, useLandscape } from './DiagramFullscreen';
 import TrainingModal from './TrainingModal';
 import { renderSketchImage } from './sketchImage';
 import PhotoCropPicker, { type PhotoValue } from './PhotoCropPicker';
@@ -55,7 +58,7 @@ import {
   type SketchInput,
   type SketchResult,
 } from './aiSketch';
-import { diagramAspect, emptyDiagram, strokeFromPath, toDiagramPoint, type DiagramPoint } from './diagram';
+import { diagramAspect, emptyDiagram, hitTest, strokeFromPath, toDiagramPoint, type DiagramPoint } from './diagram';
 import { TRAINING_LIMITS, type DrillDiagram, type DrillDiagramArea, type DrillDiagramDrawing, type PenColor, type PenWidth } from './types';
 
 /**
@@ -74,7 +77,13 @@ import { TRAINING_LIMITS, type DrillDiagram, type DrillDiagramArea, type DrillDi
  * sending: a progress line with the seconds so far, and Cancel. After a
  * failure: a short, sanitized reason and one "Try again".
  *
- * "Piirrä | Kuva" (owner 2026-12-10): instead of the pen, a photo of a
+ * The pen draws on the full screen (owner 2026-12-10, the same shell as the
+ * drill editor): the sheet shows the sketch as a preview, a tap opens it.
+ * There: the pen's colours and width, undo, an eraser (a stroke touched goes)
+ * and clear; the pitch turns with the phone like the editor's, the strokes
+ * kept in the one stored orientation.
+ *
+ * "Piirrä | Kuva" (owner 2026-12-10, the app's segmented control): instead of the pen, a photo of a
  * whiteboard / paper / printed page / screenshot, cropped and turned on the
  * device (PhotoCropPicker). Only the cropped area goes, re-encoded as a JPEG
  * (no EXIF); the photo lives in this sheet's memory and is gone when it closes.
@@ -127,7 +136,8 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
   const [sketch, setSketch] = useState<SketchState>(initial);
   const [pen, setPen] = useState<{ color: PenColor; w: PenWidth }>({ color: 'white', w: 2 });
   const [phase, setPhase] = useState<Phase>({ kind: 'edit' });
-  const [preview, setPreview] = useState<BoardPreview | null>(null);
+  /** The pen's full-screen canvas is open. */
+  const [canvasOpen, setCanvasOpen] = useState(false);
   // The photo: memory only, never handed to the library (it closes with the sheet).
   const [photo, setPhoto] = useState<PhotoValue | null>(null);
   const mode: SketchMode = sketch.mode ?? 'draw';
@@ -160,7 +170,8 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
     onClose();
     return false;
   }, [phase.kind, cancel, onClose]);
-  useEscapeToClose(true, () => void requestClose());
+  // The full-screen canvas owns Escape while it is open (it returns to this sheet).
+  useEscapeToClose(true, () => void requestClose(), !canvasOpen);
   useModalHardwareBack(true, requestClose);
 
   // The model named on screen is the one sent (resolved from the account's list).
@@ -238,7 +249,7 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
     }
   }, [canSend, phase.kind, sketch, input, model, onResult, mode, photo]);
 
-  // ---- the pen ----
+  // ---- the pen: a preview here, the drawing on the full screen ----
   const [wrapRef, wrap] = useElementSize<HTMLDivElement>();
   const [viewportH, setViewportH] = useState(typeof window !== 'undefined' ? window.innerHeight : 800);
   useEffect(() => {
@@ -247,47 +258,32 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
     return () => window.removeEventListener('resize', measure);
   }, []);
   const aspect = diagramAspect(sketch.area);
-  const width = Math.max(200, Math.floor(Math.min(wrap.w > 0 ? wrap.w : 340, viewportH * 0.5 * aspect)));
+  const width = Math.max(200, Math.floor(Math.min(wrap.w > 0 ? wrap.w : 340, viewportH * 0.4 * aspect)));
   const height = Math.round(width / aspect);
-  const boardRef = useRef<HTMLDivElement>(null);
-  const stroke = useRef<{ pointerId: number; points: DiagramPoint[]; lastPx: DiagramPoint } | null>(null);
-  const local = (e: React.PointerEvent): { px: DiagramPoint; at: DiagramPoint } => {
-    const rect = boardRef.current?.getBoundingClientRect();
-    const w = rect?.width || width;
-    const h = rect?.height || height;
-    const x = e.clientX - (rect?.left ?? 0);
-    const y = e.clientY - (rect?.top ?? 0);
-    return { px: [x, y], at: toDiagramPoint(x, y, w, h) };
-  };
   const sending = phase.kind === 'sending';
-  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (sending || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    const { px, at } = local(e);
-    stroke.current = { pointerId: e.pointerId, points: [at], lastPx: px };
-    try {
-      e.currentTarget.setPointerCapture?.(e.pointerId);
-    } catch {
-      // Capture is a nicety; the stroke still works on the board.
+  /** Earlier stroke lists: undo steps back through strokes drawn, erased and cleared. */
+  const [past, setPast] = useState<DrillDiagramDrawing[][]>([]);
+  // The strokes as last set (an eraser sweep sets several times before the next render).
+  const strokesNow = useRef(sketch.strokes);
+  useLayoutEffect(() => {
+    strokesNow.current = sketch.strokes;
+  }, [sketch.strokes]);
+  const setStrokes = useCallback(
+    (next: DrillDiagramDrawing[]) => {
+      const before = strokesNow.current;
+      strokesNow.current = next;
+      setPast((p) => [...p, before].slice(-50));
+      update({ strokes: next });
+    },
+    [update],
+  );
+  const undo = () => {
+    if (past.length === 0) {
+      update({ strokes: sketch.strokes.slice(0, -1) });
+      return;
     }
-  };
-  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const s = stroke.current;
-    if (!s || s.pointerId !== e.pointerId) return;
-    const { px, at } = local(e);
-    if (Math.hypot(px[0] - s.lastPx[0], px[1] - s.lastPx[1]) < PEN_STEP_PX) return;
-    s.points.push(at);
-    s.lastPx = px;
-    setPreview({ kind: 'stroke', points: [...s.points], color: pen.color, w: pen.w });
-  };
-  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const s = stroke.current;
-    if (!s || s.pointerId !== e.pointerId) return;
-    stroke.current = null;
-    setPreview(null);
-    s.points.push(local(e).at);
-    const points = strokeFromPath(s.points, sketch.area);
-    if (!points || sketch.strokes.length >= TRAINING_LIMITS.DIAGRAM_DRAWINGS_MAX) return;
-    update({ strokes: [...sketch.strokes, { points, color: pen.color, ...(pen.w === 2 ? { w: 2 as const } : {}) }] });
+    update({ strokes: past[past.length - 1] });
+    setPast((p) => p.slice(0, -1));
   };
   const board = useMemo<DrillDiagram>(() => ({ ...emptyDiagram(sketch.area), drawings: sketch.strokes }), [sketch.area, sketch.strokes]);
 
@@ -331,7 +327,7 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
       }
     >
       {/* Pen or photo */}
-      <div role="group" aria-label={t('training.ai.mode', 'Draw or photo')} className="grid grid-cols-2 gap-1.5" data-testid="sketch-mode">
+      <div role="group" aria-label={t('training.ai.mode', 'Draw or photo')} className={segmentTrackStyle} data-testid="sketch-mode">
         {(
           [
             ['draw', t('training.ai.modeDraw', 'Draw')],
@@ -347,7 +343,7 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
               update({ mode: m });
               if (phase.kind === 'error') setPhase({ kind: 'edit' });
             }}
-            className={chip(mode === m)}
+            className={`${mode === m ? segmentSelectedStyle : segmentStyle} text-center`}
             data-testid={`sketch-mode-${m}`}
           >
             {label}
@@ -380,30 +376,42 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
               </button>
             ))}
           </div>
-          <div ref={wrapRef} className="w-full">
-            <div
-              ref={boardRef}
-              className="relative mx-auto"
-              style={{ width, height, touchAction: 'none' }}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={() => {
-                stroke.current = null;
-                setPreview(null);
-              }}
-              data-testid="sketch-surface"
-            >
-              <DrillDiagramBoard diagram={board} width={width} gameType={gameType} preview={preview} ariaLabel={t('training.ai.sketchBoard', 'Sketch')} />
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <PenPanel t={t} value={pen} onPick={(patch) => setPen((p) => ({ ...p, ...patch }))} testId="sketch-pen" bare />
-            <div className="ml-auto flex gap-1.5">
+          <div ref={wrapRef} className="flex w-full justify-center">
+            {canvasOpen ? (
+              <p className="w-full bg-surface px-4 py-6 text-center text-[14px] text-ink-3">{t('training.ai.sketchOpen', 'The sketch is open on the full screen.')}</p>
+            ) : (
               <button
                 type="button"
-                onClick={() => update({ strokes: sketch.strokes.slice(0, -1) })}
-                disabled={sketch.strokes.length === 0 || sending}
+                onClick={() => setCanvasOpen(true)}
+                disabled={sending}
+                aria-label={t('training.ai.sketchDraw', 'Draw on the full screen')}
+                className="relative block flex-shrink-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-60"
+                style={{ width, height }}
+                data-testid="sketch-open"
+              >
+                <DrillDiagramBoard diagram={board} width={width} gameType={gameType} still />
+                {sketch.strokes.length === 0 ? (
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/35 px-4">
+                    <span className="flex items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-[15px] font-bold text-white shadow-lg">
+                      <HiOutlinePencil className="h-5 w-5" aria-hidden="true" />
+                      {t('training.ai.sketchDrawShort', 'Draw the idea')}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="absolute right-2 top-2 flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[13px] font-semibold text-white shadow-lg" aria-hidden="true">
+                    <HiOutlineArrowsPointingOut className="h-4 w-4" />
+                    {t('training.diagram.previewEditShort', 'Edit')}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
+          {!canvasOpen && sketch.strokes.length > 0 && (
+            <div className="flex justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={undo}
+                disabled={sending}
                 aria-label={t('training.diagram.undo', 'Undo')}
                 className={`${secondaryButtonStyle} min-h-11! px-3!`}
                 data-testid="sketch-undo"
@@ -412,8 +420,8 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
               </button>
               <button
                 type="button"
-                onClick={() => update({ strokes: [] })}
-                disabled={sketch.strokes.length === 0 || sending}
+                onClick={() => setStrokes([])}
+                disabled={sending}
                 aria-label={t('training.diagram.clear', 'Clear')}
                 className={`${secondaryButtonStyle} min-h-11! px-3!`}
                 data-testid="sketch-clear"
@@ -421,7 +429,20 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
                 <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
-          </div>
+          )}
+          {canvasOpen && (
+            <SketchCanvas
+              area={sketch.area}
+              strokes={sketch.strokes}
+              gameType={gameType}
+              pen={pen}
+              onPen={(patch) => setPen((p) => ({ ...p, ...patch }))}
+              onStrokes={setStrokes}
+              onUndo={undo}
+              canUndo={past.length > 0 || sketch.strokes.length > 0}
+              onClose={() => setCanvasOpen(false)}
+            />
+          )}
         </section>
       )}
 
@@ -534,6 +555,202 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
         </div>
       )}
     </TrainingModal>
+  );
+}
+
+/** How near (pixels) the eraser has to touch a stroke to take it away. */
+const ERASER_REACH_PX = 18;
+
+/**
+ * The sketch on the full screen (owner 2026-12-10): the pitch as large as the
+ * screen allows, turned with the phone like the drill editor's (fitBoard /
+ * boxToBoard: the strokes are stored in the one orientation), the pen's
+ * colours and width and the eraser at the bottom, Undo, Clear and Done at the
+ * top. Done, Escape and the phone's back return to the sheet, keeping the
+ * strokes. Every change goes up at once (the sheet owns the strokes and undo).
+ */
+function SketchCanvas({
+  area,
+  strokes,
+  gameType,
+  pen,
+  onPen,
+  onStrokes,
+  onUndo,
+  canUndo,
+  onClose,
+}: {
+  area: DrillDiagramArea;
+  strokes: DrillDiagramDrawing[];
+  gameType: GameType;
+  pen: { color: PenColor; w: PenWidth };
+  onPen: (patch: { color?: PenColor; w?: PenWidth }) => void;
+  onStrokes: (next: DrillDiagramDrawing[]) => void;
+  onUndo: () => void;
+  canUndo: boolean;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const landscape = useLandscape();
+  const [slotRef, slot] = useElementSize<HTMLDivElement>();
+  const fit = fitBoard(slot, diagramAspect(area), 320, { landscape });
+  const [erasing, setErasing] = useState(false);
+  const [preview, setPreview] = useState<BoardPreview | null>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const stroke = useRef<{ pointerId: number; points: DiagramPoint[]; lastPx: DiagramPoint } | null>(null);
+  const erasingPointer = useRef<number | null>(null);
+  // The latest strokes for a gesture that erases several in one sweep.
+  const strokesRef = useRef(strokes);
+  useLayoutEffect(() => {
+    strokesRef.current = strokes;
+  });
+  const board = useMemo<DrillDiagram>(() => ({ ...emptyDiagram(area), drawings: strokes }), [area, strokes]);
+
+  /** The finger in the board's own pixels (a turned display maps back). */
+  const local = (e: React.PointerEvent): { px: DiagramPoint; at: DiagramPoint; w: number; h: number } => {
+    const rect = boardRef.current?.getBoundingClientRect();
+    const p = boxToBoard(e.clientX - (rect?.left ?? 0), e.clientY - (rect?.top ?? 0), rect?.width || fit.boxW, rect?.height || fit.boxH, fit.turned);
+    return { px: [p.x, p.y], at: toDiagramPoint(p.x, p.y, p.w, p.h), w: p.w, h: p.h };
+  };
+  const eraseAt = (e: React.PointerEvent) => {
+    const { at, w, h } = local(e);
+    const current = strokesRef.current;
+    const hit = hitTest({ ...emptyDiagram(area), drawings: current }, at, w, h, ERASER_REACH_PX);
+    if (hit?.list !== 'drawings') return;
+    const next = current.filter((_, i) => i !== hit.index);
+    strokesRef.current = next;
+    onStrokes(next);
+  };
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Capture is a nicety; the stroke still works on the board.
+    }
+    if (erasing) {
+      erasingPointer.current = e.pointerId;
+      eraseAt(e);
+      return;
+    }
+    const { px, at } = local(e);
+    stroke.current = { pointerId: e.pointerId, points: [at], lastPx: px };
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (erasingPointer.current === e.pointerId) {
+      eraseAt(e);
+      return;
+    }
+    const s = stroke.current;
+    if (!s || s.pointerId !== e.pointerId) return;
+    const { px, at } = local(e);
+    if (Math.hypot(px[0] - s.lastPx[0], px[1] - s.lastPx[1]) < PEN_STEP_PX) return;
+    s.points.push(at);
+    s.lastPx = px;
+    setPreview({ kind: 'stroke', points: [...s.points], color: pen.color, w: pen.w });
+  };
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (erasingPointer.current === e.pointerId) {
+      erasingPointer.current = null;
+      return;
+    }
+    const s = stroke.current;
+    if (!s || s.pointerId !== e.pointerId) return;
+    stroke.current = null;
+    setPreview(null);
+    s.points.push(local(e).at);
+    const points = strokeFromPath(s.points, area);
+    if (!points || strokes.length >= TRAINING_LIMITS.DIAGRAM_DRAWINGS_MAX) return;
+    onStrokes([...strokes, { points, color: pen.color, ...(pen.w === 2 ? { w: 2 as const } : {}) }]);
+  };
+  const onPointerCancel = () => {
+    stroke.current = null;
+    erasingPointer.current = null;
+    setPreview(null);
+  };
+
+  const round = 'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
+  const sketchLabel = t('training.ai.sketchBoard', 'Sketch');
+  return (
+    <FullscreenShell label={t('training.ai.sketchFullscreen', 'Sketch, full screen')} onClose={onClose} landscape={landscape} column testId="sketch-fullscreen">
+      <div className="flex w-full flex-shrink-0 items-center gap-1.5 pb-1.5" data-testid="sketch-bar">
+        <button type="button" onClick={onUndo} disabled={!canUndo} aria-label={t('training.diagram.undo', 'Undo')} title={t('training.diagram.undo', 'Undo')} className={round} data-testid="sketch-undo">
+          <HiArrowUturnLeft className="h-5 w-5" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={() => onStrokes([])}
+          disabled={strokes.length === 0}
+          aria-label={t('training.diagram.clear', 'Clear')}
+          title={t('training.diagram.clear', 'Clear')}
+          className={round}
+          data-testid="sketch-clear"
+        >
+          <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
+        </button>
+        <span className="flex-1" />
+        <button
+          type="button"
+          onClick={onClose}
+          className="s1-primary flex h-11 flex-shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-3.5 text-[15px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          data-testid="sketch-fullscreen-done"
+        >
+          <HiCheck className="h-5 w-5" aria-hidden="true" />
+          {t('training.diagram.fullscreenDone', 'Done')}
+        </button>
+      </div>
+      <div ref={slotRef} className="flex min-h-0 w-full flex-1 items-center justify-center" data-testid="sketch-fullscreen-slot">
+        <div className="relative flex-shrink-0" style={{ width: fit.boxW, height: fit.boxH }} data-testid="sketch-box" data-turned={fit.turned ? 'true' : undefined}>
+          <div
+            ref={boardRef}
+            role="application"
+            aria-label={sketchLabel}
+            className="select-none"
+            style={{ width: fit.width, height: fit.height, touchAction: 'none', ...(fit.turned ? turnedBoardStyle(fit.height) : {}) }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerCancel}
+            data-testid="sketch-surface"
+            data-erasing={erasing ? 'true' : undefined}
+          >
+            <DrillDiagramBoard diagram={board} width={fit.width} gameType={gameType} preview={preview} ariaLabel={sketchLabel} turn={fit.turned ? 90 : 0} />
+          </div>
+        </div>
+      </div>
+      <div className="flex w-full flex-shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 pt-1.5" data-testid="sketch-tools">
+        <PenPanel
+          t={t}
+          value={erasing ? {} : pen}
+          onPick={(patch) => {
+            setErasing(false);
+            onPen(patch);
+          }}
+          testId="sketch-pen"
+          bare
+        />
+        <button
+          type="button"
+          aria-pressed={erasing}
+          onClick={() => setErasing((on) => !on)}
+          className={`${erasing ? chipSelectedStyle : chipStyle} min-h-11! gap-1.5`}
+          data-testid="sketch-eraser"
+        >
+          <EraserIcon />
+          {t('training.ai.eraser', 'Eraser')}
+        </button>
+      </div>
+    </FullscreenShell>
+  );
+}
+
+function EraserIcon() {
+  return (
+    <svg width={20} height={20} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round">
+      <path d="M15.5 4.5 L20.5 9.5 L11 19 H6.5 L3.5 16 Z" />
+      <path d="M9 11 L14 16" />
+      <path d="M11 19 H20.5" />
+    </svg>
   );
 }
 

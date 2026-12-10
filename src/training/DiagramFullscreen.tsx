@@ -28,24 +28,39 @@ import type { DrillDiagram } from './types';
  *   Android it shows a "swipe from the top to exit" toast over the tools).
  */
 
-/** Landscape by the CSS media query (falls back to comparing the sides). */
+/**
+ * Landscape by the CSS media query - the viewport's own orientation, which is
+ * what the layout has to fit (a split screen or a desktop window can differ
+ * from the device's). Without matchMedia: the device's screen.orientation,
+ * then the sides compared.
+ */
 function isLandscapeNow(): boolean {
   if (typeof window === 'undefined') return false;
   const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(orientation: landscape)') : null;
-  return mq ? mq.matches : window.innerWidth > window.innerHeight;
+  if (mq) return mq.matches;
+  const type = typeof screen !== 'undefined' ? screen.orientation?.type : undefined;
+  if (type) return type.startsWith('landscape');
+  return window.innerWidth > window.innerHeight;
 }
 
-/** The orientation, following the phone: the media query's change event and resizes. */
+/**
+ * The orientation, following the phone as it turns: the media query's change
+ * event, the device's screen.orientation change, and resizes (whichever
+ * arrives first; they all re-read the same value).
+ */
 export function useLandscape(): boolean {
   const [landscape, setLandscape] = useState(isLandscapeNow);
   useEffect(() => {
     const update = () => setLandscape(isLandscapeNow());
     const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(orientation: landscape)') : null;
+    const so = typeof screen !== 'undefined' ? screen.orientation : undefined;
     mq?.addEventListener?.('change', update);
+    so?.addEventListener?.('change', update);
     window.addEventListener('resize', update);
     window.addEventListener('orientationchange', update);
     return () => {
       mq?.removeEventListener?.('change', update);
+      so?.removeEventListener?.('change', update);
       window.removeEventListener('resize', update);
       window.removeEventListener('orientationchange', update);
     };
@@ -130,6 +145,15 @@ export function boxToBoard(x: number, y: number, boxW: number, boxH: number, tur
   return turned ? { x: y, y: boxW - x, w: boxH, h: boxW } : { x, y, w: boxW, h: boxH };
 }
 
+/**
+ * The other way: a point of the board's own pixels (a W x H board) to the
+ * screen box. Turned, box (x, y) = (H - by, bx). `boxToBoard(boardToBox(p))`
+ * is `p` again (the editor places its selection popover with this).
+ */
+export function boardToBox(bx: number, by: number, boardW: number, boardH: number, turned: boolean): { x: number; y: number; w: number; h: number } {
+  return turned ? { x: boardH - by, y: bx, w: boardH, h: boardW } : { x: bx, y: by, w: boardW, h: boardH };
+}
+
 /** The CSS that turns a board W x H into its box (top-left origin, clockwise). */
 export const turnedBoardStyle = (boardH: number): React.CSSProperties => ({
   position: 'absolute',
@@ -172,12 +196,14 @@ export interface FullscreenShellProps {
   /** Stand Escape down (a sheet over the overlay owns it). */
   escape?: boolean;
   landscape: boolean;
+  /** One column in both orientations (the editor: the top bar, the pitch, the tools at the bottom). */
+  column?: boolean;
   testId: string;
   children: React.ReactNode;
 }
 
 /** The overlay itself: the whole screen, inside the safe areas, above the drill editor. */
-export function FullscreenShell({ label, onClose, escape = true, landscape, testId, children }: FullscreenShellProps) {
+export function FullscreenShell({ label, onClose, escape = true, landscape, column = false, testId, children }: FullscreenShellProps) {
   useFullscreenLifetime(onClose, escape);
   if (typeof document === 'undefined') return null;
   return createPortal(
@@ -185,7 +211,7 @@ export function FullscreenShell({ label, onClose, escape = true, landscape, test
       role="dialog"
       aria-modal="true"
       aria-label={label}
-      className={`s1-canvas fixed inset-0 z-[75] flex overflow-hidden font-ui text-ink antialiased ${landscape ? 'flex-row' : 'flex-col'}`}
+      className={`s1-canvas fixed inset-0 z-[75] flex overflow-hidden font-ui text-ink antialiased ${landscape && !column ? 'flex-row' : 'flex-col'}`}
       style={{
         paddingTop: 'env(safe-area-inset-top)',
         paddingBottom: 'max(6px, env(safe-area-inset-bottom))',
@@ -244,7 +270,7 @@ export function DiagramFullscreenViewer({
         </button>
       </div>
       <div ref={slotRef} className="flex min-h-0 min-w-0 flex-1 items-center justify-center">
-        <div className="relative overflow-hidden rounded-[14px]" style={{ width: fit.boxW, height: fit.boxH }} data-testid="diagram-fullscreen-box" data-turned={fit.turned ? 'true' : undefined}>
+        <div className="relative overflow-hidden" style={{ width: fit.boxW, height: fit.boxH }} data-testid="diagram-fullscreen-box" data-turned={fit.turned ? 'true' : undefined}>
           <div style={fit.turned ? turnedBoardStyle(fit.height) : undefined}>
             <DrillDiagramBoard
               diagram={playback.diagram}

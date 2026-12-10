@@ -4,6 +4,12 @@
     {
       "date": "2026-12-10",
       "internal": true,
+      "en": ["Training planning, in testing only: drill pictures are drawn on the full screen, turn with the phone and keep the coach upright; up to six phases."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: harjoitekuva piirretään koko näytöllä, kääntyy puhelimen mukana ja valmentaja pysyy pystyssä; jopa kuusi vaihetta."]
+    },
+    {
+      "date": "2026-12-10",
+      "internal": true,
       "en": ["Training, in testing only: rows without a drill offer Create drill (AI), or Create all with the cost shown first; save a drill to the library."],
       "fi": ["Treenit, vain testikäytössä: rivi ilman harjoitetta tarjoaa Luo harjoite (AI) tai Luo kaikki, hinta näkyy ensin; harjoitteen voi tallentaa kirjastoon."]
     },

@@ -18,6 +18,7 @@ import {
   validateDrillForSave,
   validateTrainingSessionForSave,
   type GroupsBlock,
+  TRAINING_LIMITS,
 } from '../types';
 import { COLOR_HEX, colorHex } from '../diagramShapes';
 
@@ -238,19 +239,18 @@ describe('normalizeDrillDiagram', () => {
     });
 
     /** @edge-case */
-    it('caps the frames at four, drops unknown ids, malformed frames and a player\'s turn; clamps to the board', () => {
+    it('caps the frames at six (phase 1), drops unknown ids, malformed frames and a player\'s turn; clamps to the board', () => {
       const raw = {
         ...phased(),
         phases: [
           { at: { p1: { x: -5, y: 140, rot: 45 }, ghost: { x: 1, y: 1 }, o1: { x: 'a', y: 2 }, o2: { x: 1, y: 1, rot: 370 } }, arrows: [{ kind: 'shot', from: [0, 0], to: [1, 1] }] },
           'not a frame',
           { at: 'nope' },
-          { at: {}, arrows: [] },
-          { at: {}, arrows: [] },
+          ...Array.from({ length: 5 }, () => ({ at: {}, arrows: [] })),
         ],
       };
       const read = normalizeDrillDiagram(raw)!;
-      expect(read.phases).toHaveLength(3);
+      expect(read.phases).toHaveLength(TRAINING_LIMITS.DIAGRAM_FRAMES_MAX - 1);
       expect(read.phases![0]).toEqual({ at: { p1: { x: 0, y: 100 }, o2: { x: 1, y: 1, rot: 10 } }, arrows: [] });
       expect(read.phases![1]).toEqual({ at: {}, arrows: [] });
     });

@@ -218,7 +218,8 @@ describe('mapSketchAnswer: answer -> Drill', () => {
     const frame = { at: [{ id: 'p1', x: 20, y: 50 }], arrows: [] };
     const via = Array.from({ length: 11 }, (_, i) => ({ x: 10 + i, y: 30 }));
     const raw = answer({}, {
-      phases: [frame, frame, frame, frame, frame],
+      // Two more than the limit's five phases (six frames).
+      phases: Array.from({ length: TRAINING_LIMITS.DIAGRAM_FRAMES_MAX + 1 }, () => frame),
       arrows: [{ kind: 'drib', from: { x: 5, y: 30 }, to: { x: 60, y: 30 }, via, bend: 0.5, n: null }],
     });
     const result = mapSketchAnswer(raw, opts)!;

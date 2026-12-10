@@ -4750,11 +4750,8 @@
       "itemSizeMore": "Bigger",
       "itemSizeReset": "Reset",
       "itemSizeValue": "{{n}}%",
-      "emptyTitle": "Start from a ready-made layout",
-      "emptyBody": "A picture and a short explanation make the drill clear. Text only is fine too.",
       "recent": "Last used: {{tool}}",
       "more": "More",
-      "formations": "Ready-made",
       "multi": "Select several",
       "paletteTitle": "Add to the picture",
       "formationsTitle": "Ready-made layouts",
@@ -4785,7 +4782,6 @@
       "shade": "Shading",
       "shadeLight": "Light",
       "shadeDark": "Dark",
-      "fullscreen": "Full screen",
       "fullscreenDone": "Done",
       "fullscreenOpen": "The picture is open on the full screen.",
       "fullscreenTitle": "Drill picture, full screen",
@@ -4793,7 +4789,15 @@
       "penThin": "Thin",
       "penThick": "Thick",
       "hintPen": "Draw with your finger. Pick the colour below.",
-      "hintRoute": "Drag the line to add a bend point. Double-tap a point to remove it."
+      "hintRoute": "Drag the line to add a bend point. Double-tap a point to remove it.",
+      "sizeShort": "Size",
+      "sizeChip": "Size of marks: {{size}}",
+      "layoutChip": "Ready-made layout",
+      "previewDraw": "Draw the drill picture (opens on the full screen)",
+      "previewEdit": "Edit the picture on the full screen: {{summary}}",
+      "previewDrawShort": "Draw the picture",
+      "previewHint": "Opens on the full screen",
+      "previewEditShort": "Edit"
     },
     "focus": {
       "warmup": "Warm-up",
@@ -5262,7 +5266,12 @@
         "errorHeic": "This browser cannot open HEIC photos. Take a screenshot of the photo, or set the camera to \"Most compatible\" (JPEG).",
         "errorTooLarge": "The picture is too large. Crop it smaller or pick a smaller picture.",
         "errorDecode": "The picture could not be opened. Try another one."
-      }
+      },
+      "sketchOpen": "The sketch is open on the full screen.",
+      "sketchDraw": "Draw on the full screen",
+      "sketchDrawShort": "Draw the idea",
+      "sketchFullscreen": "Sketch, full screen",
+      "eraser": "Eraser"
     },
     "intro": {
       "title": "Training: plan a practice session in a few minutes",

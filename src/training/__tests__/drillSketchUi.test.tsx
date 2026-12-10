@@ -8,7 +8,7 @@
  * reachable with it.
  */
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import DrillLibrary from '../DrillLibrary';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 import { acceptAiConsent, primeAccountModelIdsForTests, resetAiProviderStateForTests, setAiProviderKey, setAiSketchModel } from '@/utils/aiProvider';
@@ -160,13 +160,24 @@ const ok = () => ({
   }),
 });
 
-/** A pen stroke across the sketch board (340 x 250 px). */
-const drawStroke = () => {
+/** The sketch board on the full screen reports a 340 x 250 px rect. */
+const sketchSurface = () => {
   const el = screen.getByTestId('sketch-surface');
   el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 340, height: 250, right: 340, bottom: 250, x: 0, y: 0, toJSON: () => ({}) });
-  fireEvent.pointerDown(el, { clientX: 40, clientY: 40, pointerId: 1 });
-  for (const x of [80, 120, 160, 200]) fireEvent.pointerMove(el, { clientX: x, clientY: 40 + x / 4, pointerId: 1 });
-  fireEvent.pointerUp(el, { clientX: 240, clientY: 100, pointerId: 1 });
+  return el;
+};
+/** One pen stroke across the board (the canvas open). */
+const penStroke = (y = 40) => {
+  const el = sketchSurface();
+  fireEvent.pointerDown(el, { clientX: 40, clientY: y, pointerId: 1 });
+  for (const x of [80, 120, 160, 200]) fireEvent.pointerMove(el, { clientX: x, clientY: y + x / 4, pointerId: 1 });
+  fireEvent.pointerUp(el, { clientX: 240, clientY: y + 60, pointerId: 1 });
+};
+/** Owner 2026-12-10: the pen draws on the full screen - open it, draw a stroke, "Done". */
+const drawStroke = () => {
+  fireEvent.click(screen.getByTestId('sketch-open'));
+  penStroke();
+  fireEvent.click(screen.getByTestId('sketch-fullscreen-done'));
 };
 
 const openSketch = () => {
@@ -218,6 +229,66 @@ describe('Luonnostele (AI): the sketch screen', () => {
     expect(screen.queryByTestId('diagram-drawing')).not.toBeInTheDocument();
     fireEvent.change(screen.getByTestId('sketch-idea'), { target: { value: '3v1 rondo' } });
     expect(screen.getByTestId('drill-sketch-send')).toBeEnabled();
+  });
+
+  /**
+   * Owner 2026-12-10: the sketch is drawn on a full-screen canvas - the pen's
+   * colours, undo and an eraser - and "Done" returns to the sheet with it.
+   * @critical
+   */
+  it('the full-screen canvas: pen colours, an eraser that takes the touched stroke, undo, Done keeps the strokes', () => {
+    connect();
+    openSketch();
+    expect(screen.queryByTestId('sketch-surface')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('sketch-open'));
+    const full = screen.getByTestId('sketch-fullscreen');
+    expect(full).toHaveAttribute('role', 'dialog');
+    expect(within(full).getByTestId('sketch-surface')).toBeInTheDocument();
+    // The sheet gives the picture way while the canvas is open: one board only.
+    expect(screen.getAllByTestId('drill-diagram-board')).toHaveLength(1);
+    for (const id of ['sketch-undo', 'sketch-clear', 'sketch-eraser', 'sketch-pen-color-white', 'sketch-pen-color-yellow', 'sketch-pen-color-red', 'sketch-fullscreen-done']) {
+      expect(within(full).getByTestId(id)).toBeInTheDocument();
+    }
+    fireEvent.click(within(full).getByTestId('sketch-pen-color-red'));
+    penStroke(40);
+    fireEvent.click(within(full).getByTestId('sketch-pen-color-yellow'));
+    penStroke(150);
+    expect(screen.getAllByTestId('diagram-drawing').map((d) => d.getAttribute('data-color'))).toEqual(['red', 'yellow']);
+
+    // The eraser: a touch on the red stroke's start takes it away; the yellow one stays.
+    fireEvent.click(within(full).getByTestId('sketch-eraser'));
+    expect(within(full).getByTestId('sketch-eraser')).toHaveAttribute('aria-pressed', 'true');
+    const el = sketchSurface();
+    fireEvent.pointerDown(el, { clientX: 40, clientY: 40, pointerId: 1 });
+    fireEvent.pointerUp(el, { clientX: 40, clientY: 40, pointerId: 1 });
+    expect(screen.getAllByTestId('diagram-drawing').map((d) => d.getAttribute('data-color'))).toEqual(['yellow']);
+    // A touch on the grass erases nothing.
+    fireEvent.pointerDown(el, { clientX: 320, clientY: 10, pointerId: 1 });
+    fireEvent.pointerUp(el, { clientX: 320, clientY: 10, pointerId: 1 });
+    expect(screen.getAllByTestId('diagram-drawing')).toHaveLength(1);
+    // Undo brings the erased stroke back; picking a colour puts the pen back on.
+    fireEvent.click(within(full).getByTestId('sketch-undo'));
+    expect(screen.getAllByTestId('diagram-drawing')).toHaveLength(2);
+    fireEvent.click(within(full).getByTestId('sketch-pen-color-white'));
+    expect(within(full).getByTestId('sketch-eraser')).toHaveAttribute('aria-pressed', 'false');
+
+    // Done: back on the sheet, the strokes kept in its preview.
+    fireEvent.click(within(full).getByTestId('sketch-fullscreen-done'));
+    expect(screen.queryByTestId('sketch-fullscreen')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-sketch')).toBeInTheDocument();
+    expect(screen.getAllByTestId('diagram-drawing')).toHaveLength(2);
+    expect(screen.getByTestId('drill-sketch-send')).toBeEnabled();
+  });
+
+  it('Escape on the canvas returns to the sheet (the sheet stays open)', () => {
+    connect();
+    openSketch();
+    fireEvent.click(screen.getByTestId('sketch-open'));
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(screen.queryByTestId('sketch-fullscreen')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-sketch')).toBeInTheDocument();
   });
 
   /** @critical the draft opens in the editor UNSAVED, with the sketch overlay; nothing is saved until Save. */
@@ -779,10 +850,16 @@ describe('Luonnostele (AI): Kuva (a cropped photo)', () => {
     connect();
     openSketch();
     expect(screen.getByTestId('sketch-mode-draw')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('sketch-surface')).toBeInTheDocument();
+    // Owner 2026-12-10: the app's own segmented control (the raised track, the chosen segment lifted, text centred).
+    expect(screen.getByTestId('sketch-mode').className).toContain('s1-raised');
+    expect(screen.getByTestId('sketch-mode-draw').className).toContain('s1-seg-on');
+    expect(screen.getByTestId('sketch-mode-photo').className).not.toContain('s1-seg-on');
+    expect(screen.getByTestId('sketch-mode-photo').className).toContain('text-center');
+    expect(screen.getByTestId('sketch-open')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('sketch-mode-photo'));
+    expect(screen.getByTestId('sketch-mode-photo').className).toContain('s1-seg-on');
     expect(screen.getByTestId('sketch-mode-photo')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByTestId('sketch-surface')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('sketch-open')).not.toBeInTheDocument();
     expect(screen.getByTestId('sketch-photo-input-camera')).toHaveAttribute('capture', 'environment');
     expect(screen.getByTestId('sketch-photo-input-camera')).toHaveAttribute('accept', expect.stringContaining('image/*'));
     expect(screen.getByTestId('sketch-photo-input-gallery')).not.toHaveAttribute('capture');
@@ -792,7 +869,7 @@ describe('Luonnostele (AI): Kuva (a cropped photo)', () => {
     fireEvent.change(screen.getByTestId('sketch-idea'), { target: { value: 'rondo' } });
     expect(screen.getByTestId('drill-sketch-send')).toBeDisabled();
     fireEvent.click(screen.getByTestId('sketch-mode-draw'));
-    expect(screen.getByTestId('sketch-surface')).toBeInTheDocument();
+    expect(screen.getByTestId('sketch-open')).toBeInTheDocument();
   });
 
   it('crops by dragging a corner, turns 90° and resets to the whole picture', async () => {

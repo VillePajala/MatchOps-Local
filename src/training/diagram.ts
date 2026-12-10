@@ -87,6 +87,28 @@ export const isObjectTool = (tool: DiagramTool): tool is DrillObjectType =>
 
 /** Things that point somewhere and can be turned (owner: goals, mannequins, ladders, hurdles). */
 export const ROTATABLE_OBJECTS: readonly DrillObjectType[] = ['goal', 'goal_small', 'mannequin', 'ladder', 'hurdle'];
+
+/**
+ * Orientation (Treenit phase 1, E). The stored drawing has ONE orientation
+ * (the canonical one the PDF, the images, the thumbnails and the playback
+ * use). The editor may show it turned (`turn`, degrees clockwise: the half
+ * pitch lies along a portrait phone), and what the coach reads stays upright
+ * on the screen whichever way the board is shown:
+ * - a thing the coach cannot turn (the coach, cones, poles, balls...) is
+ *   drawn turned back by `turn`;
+ * - a text's own turn is measured from the screen's up, so a text is
+ *   upright on the screen at rot 0 in every view;
+ * - a thing the coach turns (goals, ladders, hurdles, mannequins) belongs to
+ *   the pitch's lines and turns with the pitch (a goal stays on its line).
+ */
+export const keepsUpright = (type: DrillObjectType): boolean => !ROTATABLE_OBJECTS.includes(type);
+
+/** The angle (degrees clockwise) a thing is drawn at on the board, the display turned `turn`. */
+export const objectDrawnRot = (o: { type: DrillObjectType; rot?: number }, turn = 0): number =>
+  keepsUpright(o.type) ? (o.rot ?? 0) - turn : (o.rot ?? 0);
+
+/** The angle a text is drawn at on the board, the display turned `turn` (rot 0 = upright on the screen). */
+export const textDrawnRot = (t: { rot?: number }, turn = 0): number => (t.rot ?? 0) - turn;
 /** Things whose colour the coach picks (a marker comes in many colours). */
 export const COLOURED_OBJECTS: readonly DrillObjectType[] = ['marker', 'cone', 'cone_tall', 'pin', 'pole', 'mannequin', 'ring', 'hurdle'];
 
@@ -1097,6 +1119,8 @@ export function hitTest(
   height: number,
   radiusPx: number,
   discPx = radiusPx * 0.6,
+  /** The display's turn (texts are measured from the screen's up, see textDrawnRot). */
+  turn = 0,
 ): DiagramItemRef | null {
   const sx = width / PITCH_WIDTH;
   const sy = height / PITCH_LENGTH;
@@ -1118,7 +1142,7 @@ export function hitTest(
     }),
     ...(diagram.texts ?? []).map((t, index) => {
       const c = px([t.x, t.y]);
-      const rad = ((t.rot ?? 0) * Math.PI) / 180;
+      const rad = (textDrawnRot(t, turn) * Math.PI) / 180;
       const reach = Math.max(0, textHalfWidth(t.text, fontPx) - radiusPx * 0.5);
       const a: DiagramPoint = [c[0] - Math.cos(rad) * reach, c[1] - Math.sin(rad) * reach];
       const b: DiagramPoint = [c[0] + Math.cos(rad) * reach, c[1] + Math.sin(rad) * reach];
@@ -1424,7 +1448,7 @@ export function addFormation(
 }
 
 // ---------------------------------------------------------------------------
-// Phases (plan section 13.12 #33): 2-4 frames of one drill. Frame 1 is the
+// Phases (plan section 13.12 #33): 2-6 frames of one drill (TRAINING_LIMITS.DIAGRAM_FRAMES_MAX). Frame 1 is the
 // diagram itself; a later frame stores where its players / things stand (by
 // id) and its own arrows. An item exists in every frame: the editor adds it
 // to, or deletes it from, all frames at once. See DrillDiagramFrame (types).
@@ -1757,7 +1781,7 @@ export type DiagramEditorAction =
    * waypoint (`via`); `insertAt` = the drag started on the route's line there:
    * a new waypoint goes in at that spot and follows the finger.
    */
-  | { type: 'dragHandle'; handle: HandleKind; at: DiagramPoint; index?: number; insertAt?: DiagramPoint }
+  | { type: 'dragHandle'; handle: HandleKind; at: DiagramPoint; index?: number; insertAt?: DiagramPoint; turn?: number }
   | { type: 'dragEnd' }
   | { type: 'dragCancel' }
   | { type: 'drawArrow'; kind: ArrowTool; from: DiagramPoint; to: DiagramPoint }
@@ -1884,12 +1908,17 @@ function applyHandle(
   rawAt: DiagramPoint,
   index = -1,
   insertAt?: DiagramPoint,
+  turn = 0,
 ): DrillDiagram {
   const ref = single(state);
   if (!ref) return base;
   const area = base.area;
   const at = handle === 'rotate' || handle === 'bend' ? clampPoint(rawAt) : snapIf(state, clampPoint(rawAt));
-  if (handle === 'rotate') return setRotation(base, ref, angleTo(itemAnchor(base, ref), at, area));
+  if (handle === 'rotate') {
+    // A text's turn is counted from the screen's up (textDrawnRot): the board's angle plus the display's turn.
+    const angle = angleTo(itemAnchor(base, ref), at, area);
+    return setRotation(base, ref, ref.list === 'texts' ? angle + turn : angle);
+  }
   if (ref.list === 'arrows' && handle === 'via') {
     return {
       ...base,
@@ -2002,7 +2031,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     }
     case 'dragHandle': {
       const base = state.dragBase ?? state.diagram;
-      return { ...state, dragBase: base, diagram: applyHandle(state, base, action.handle, action.at, action.index, action.insertAt) };
+      return { ...state, dragBase: base, diagram: applyHandle(state, base, action.handle, action.at, action.index, action.insertAt, action.turn) };
     }
     case 'dragEnd': {
       const base = state.dragBase;
@@ -2284,6 +2313,8 @@ export function handlesFor(
   discPx: number,
   /** The waypoint last touched: it gets an "x" to take it away. */
   activeVia: number | null = null,
+  /** The display's turn: a text's turn handle sits above it on the screen. */
+  turn = 0,
 ): DiagramHandle[] {
   if (!ref || validRefs(d, [ref]).length === 0) return [];
   const sx = width / PITCH_WIDTH;
@@ -2305,7 +2336,7 @@ export function handlesFor(
     }
     case 'texts': {
       const t = d.texts[ref.index];
-      return [{ kind: 'rotate', at: up(px([t.x, t.y]), t.rot ?? 0, textFontPx(width) * itemScaleOf(d) * 0.7 + HANDLE_GAP) }];
+      return [{ kind: 'rotate', at: up(px([t.x, t.y]), textDrawnRot(t, turn), textFontPx(width) * itemScaleOf(d) * 0.7 + HANDLE_GAP) }];
     }
     case 'arrows': {
       const a = d.arrows[ref.index];

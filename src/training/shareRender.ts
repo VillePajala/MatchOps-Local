@@ -196,7 +196,8 @@ export function paginateBlocks(
 
 /** The phase steps under a big picture: as many to a row as fit (3, or 4 for four or more frames). */
 export function stepsLayout(n: number, width: number, aspect: number, gap: number): { cols: number; w: number; h: number } {
-  const cols = n <= 3 ? 3 : 4;
+  // Up to six frames (phase 1): four in one row, five and six in rows of three.
+  const cols = n === 4 ? 4 : 3;
   const w = (width - gap * (cols - 1)) / cols;
   return { cols, w, h: w / aspect };
 }
@@ -274,13 +275,10 @@ function createPainter(opts: RenderOptions) {
     ctx.closePath();
   };
 
-  const picture = (ctx: Ctx, img: DiagramImage | null, left: number, top: number, w: number, h: number, r: number) => {
+  // The pitch has straight corners (owner 2026-12-10): the picture is drawn whole, unclipped.
+  const picture = (ctx: Ctx, img: DiagramImage | null, left: number, top: number, w: number, h: number, _r: number) => {
     if (!img) return;
-    ctx.save();
-    roundRect(ctx, left, top, w, h, r);
-    ctx.clip();
     ctx.drawImage(img.image, left, top, w, h);
-    ctx.restore();
   };
 
   const stack = (blocks: Block[]): Block => ({

@@ -546,7 +546,7 @@ export const TRAINING_LIMITS = {
   DIAGRAM_TEXT_MAX: 40,
   DIAGRAM_ORDER_MAX: 20,
   /** Frames of a phased drill, the first (the diagram itself) included (#33). */
-  DIAGRAM_FRAMES_MAX: 4,
+  DIAGRAM_FRAMES_MAX: 6,
   /** Waypoints of one route arrow; pen strokes per drill and points per stroke. */
   DIAGRAM_VIA_MAX: 8,
   DIAGRAM_DRAWINGS_MAX: 30,
@@ -838,7 +838,9 @@ function normalizeArrows(items: unknown[]): DrillDiagramArrow[] {
 }
 
 /**
- * Frames 2-4 (#33): at most DIAGRAM_FRAMES_MAX - 1 of them; a position kept
+ * Frames 2-6 (#33; up to 4 frames before phase 1 of the release): at most
+ * DIAGRAM_FRAMES_MAX - 1 of them, extra ones dropped from the end (older data
+ * has at most 3, so it reads as it was); a position kept
  * only for an id the diagram has (a player, or a thing with an id), on the
  * board; a turn only for a thing. Anything else is dropped.
  */
