@@ -17,7 +17,7 @@ import { pointsHeadingLabel } from './DrillEditor';
 import { blockName, groupLabel, partDrillName } from './SessionBlocks';
 import { minutesToClock, sessionTimeline } from './practiceCard';
 import { effectiveGroups, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
-import type { Drill, DrillCopy, DrillDiagram, GroupsBlock, TrainingSession } from './types';
+import type { Drill, DrillCopy, DrillDiagram, DrillEquipment, GroupsBlock, TrainingSession } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 
 /** One harjoite as shared. */
@@ -76,7 +76,16 @@ export interface ShareModel {
   /** "Tiistai 8.12.2026 · 17:00–18:15 · P11 · Kenttä 2" */
   subtitle: string;
   /** The header's parts: "Torstai", "10.12.", "Torstaina 10.12.2026", "18:00–19:30", "P11", "Kenttä 2". */
-  when: { weekday: string; dayMonth: string; date: string; time: string | null; ageGroup: string | null; place: string | null };
+  when: {
+    weekday: string;
+    dayMonth: string;
+    date: string;
+    time: string | null;
+    ageGroup: string | null;
+    place: string | null;
+    /** "FC Esimerkki P10": the team's name (with the age group when the name lacks it), else the age group. */
+    team: string | null;
+  };
   /** "Kesto 90 min" */
   lengthText: string;
   /**
@@ -113,6 +122,8 @@ export interface ShareInput {
   locale?: string;
   /** The age group shown in the header ("P11"), when known. */
   ageGroup?: string;
+  /** The practice's team ("FC Esimerkki"), when known: the band's team line. */
+  teamName?: string;
   playerName: (id: string) => string;
   /** A coach's name; undefined for one no longer in the personnel list. */
   coachName: (id: string) => string | undefined;
@@ -176,7 +187,111 @@ export const shareItems = (model: ShareModel): ShareItem[] =>
 /** Same names and players: the same groups (a later part that reused them). */
 const groupsKey = (groups: ShareGroup[]) => JSON.stringify(groups.map((g) => [g.name, g.coaches, g.players]));
 
-export function buildShareModel({ session, t, locale, ageGroup, playerName, coachName, poolIds, drillInfo }: ShareInput): ShareModel {
+/** The band's team line: the team's name, with the age group added when the name does not already say it. */
+export function teamLabel(teamName: string | undefined, ageGroup: string | undefined): string | null {
+  const name = teamName?.trim();
+  const age = ageGroup?.trim();
+  if (!name) return age || null;
+  if (!age || name.toLocaleLowerCase().includes(age.toLocaleLowerCase())) return name;
+  return `${name} ${age}`;
+}
+
+const PER_UNIT: Record<string, number | null> = {
+  pelaaja: 1,
+  player: 1,
+  pari: 2,
+  pair: 2,
+  kolmio: 3,
+  triangle: 3,
+};
+const VOWELS = 'aeiouyäö';
+
+/** A noun's base form, to match "kartio" / "kartiota" / "Kartiot", "goal" / "goals" (the last word only). */
+export function equipmentKey(noun: string, locale?: string): string {
+  const words = noun.trim().toLocaleLowerCase().replace(/\(.*?\)/g, '').trim().split(/\s+/);
+  let last = words.pop() ?? '';
+  if ((locale ?? 'fi').startsWith('fi')) {
+    if (/[aeiouyäö](ta|tä)$/.test(last)) last = last.slice(0, -2);
+    else if (/[aeiouyäö][aä]$/.test(last) && last.length > 3) last = last.slice(0, -1);
+    else if (/[aeiouyäö]t$/.test(last)) last = last.slice(0, -1);
+  } else if (/[^s]s$/.test(last) && last.length > 3) last = last.slice(0, -1);
+  return [...words, last].join(' ');
+}
+
+/** The plural / partitive a count takes ("pallo" -> "palloa", "kartio" -> "kartiota", "ball" -> "balls"). */
+function pluralOf(noun: string, locale?: string): string {
+  if (!(locale ?? 'fi').startsWith('fi')) return /s$/.test(noun) ? noun : `${noun}s`;
+  const back = /[aou]/.test(noun.toLocaleLowerCase());
+  const end = noun.slice(-2).split('').every((c) => VOWELS.includes(c.toLocaleLowerCase())) ? (back ? 'ta' : 'tä') : back ? 'a' : 'ä';
+  return VOWELS.includes(noun.slice(-1).toLocaleLowerCase()) ? noun + end : noun;
+}
+
+/**
+ * "Mukaan kentälle": every harjoite's equipment as one list. The same thing
+ * (its base form: "kartio" / "kartiota", any case) is one row, at the largest
+ * quantity any harjoite needs (they are run one after another). "1 pallo /
+ * pelaaja" ("/ pari", "/ kolmio") counts with the practice's players when
+ * known: "14 palloa (1 / pelaaja)". Balls first, then cones, goals and bibs.
+ */
+export function mergeEquipment(lists: readonly (readonly DrillEquipment[])[], players: number | null, locale?: string): string[] {
+  interface Row {
+    key: string;
+    quantity: number;
+    /** The words as written for one and for many, when seen. */
+    one?: string;
+    many?: string;
+    /** "1 / pelaaja" when the largest count came from a per-player amount. */
+    per?: string;
+    order: number;
+  }
+  const rows = new Map<string, Row>();
+  let order = 0;
+  for (const list of lists) {
+    for (const e of list) {
+      const [nounRaw, unitRaw] = e.type.split(/\s*\/\s*|\s+per\s+/i);
+      const noun = nounRaw.trim();
+      const unit = unitRaw?.trim().toLocaleLowerCase();
+      if (!noun || !(e.quantity > 0)) continue;
+      const divisor = unit ? PER_UNIT[unit] : undefined;
+      // An amount "per group" (no known size) stays a row of its own, as written.
+      const key = unit && !divisor ? `${equipmentKey(noun, locale)}/${unit}` : equipmentKey(noun, locale);
+      let quantity = e.quantity;
+      let per: string | undefined;
+      if (unit && divisor) {
+        per = `${e.quantity} / ${unitRaw.trim()}`;
+        quantity = players ? e.quantity * Math.ceil(players / divisor) : 0;
+      }
+      const row = rows.get(key) ?? { key, quantity: 0, order: order++ };
+      if (e.quantity === 1) row.one ??= noun;
+      else row.many ??= noun;
+      if (unit && !divisor) row.per ??= `/ ${unitRaw.trim()}`;
+      if (quantity > row.quantity || (quantity === row.quantity && per && !row.per)) {
+        row.quantity = quantity;
+        if (divisor) row.per = per;
+        // A larger fixed count wins over a per-player one (when the players are known).
+        else if (!unit && players) row.per = undefined;
+      }
+      if (quantity === 0 && per && !row.per) row.per = per;
+      rows.set(key, row);
+    }
+  }
+  const rank = (key: string) =>
+    /pallo|ball/.test(key) ? 0 : /kartio|cone|merkki|marker|lautas/.test(key) ? 1 : /maali|goal/.test(key) ? 2 : /liivi|bib/.test(key) ? 3 : 4;
+  return [...rows.values()]
+    .sort((a, b) => rank(a.key) - rank(b.key) || a.order - b.order)
+    .map((r) => {
+      const noun = r.one ?? r.many ?? r.key;
+      if (r.key.includes('/')) return `${r.quantity} ${r.quantity === 1 ? noun : (r.many ?? pluralOf(noun, locale))} ${r.per ?? ''}`.trim();
+      // Per-player only, without a player count: as written.
+      if (r.quantity === 0) return `${r.per?.split(' / ')[0] ?? '1'} ${noun} / ${r.per?.split(' / ')[1] ?? ''}`.trim();
+      // "Maalia" after a number reads "2 maalia" (an all-caps word stays).
+      const tidy = (w: string) => (w.length > 1 && w.charAt(1) === w.charAt(1).toLocaleLowerCase() ? w.charAt(0).toLocaleLowerCase() + w.slice(1) : w);
+      const words = tidy(r.quantity === 1 ? (r.one ?? noun) : (r.many ?? pluralOf(r.one ?? noun, locale)));
+      return r.per ? `${r.quantity} ${words} (${r.per})` : `${r.quantity} ${words}`;
+    });
+}
+
+export function buildShareModel({ session, t, locale, ageGroup, teamName, playerName, coachName, poolIds, drillInfo }: ShareInput): ShareModel {
   const timeline = sessionTimeline(session.blocks, session.startTime);
   const hasClock = timeline.length > 0 && timeline[0].startClock !== undefined;
   const clockAt = (entryStart: string | undefined, offset: number, fromStart: number) =>
@@ -352,7 +467,7 @@ export function buildShareModel({ session, t, locale, ageGroup, playerName, coac
   }
 
   // The library drill's type, player count and equipment; the practice's kit list.
-  const kit = new Map<string, { type: string; quantity: number }>();
+  const kitLists: DrillEquipment[][] = [];
   for (const item of sections.flatMap((s) => (s.kind === 'item' ? [s.item] : s.items))) {
     const info = item.drillId ? drillInfo?.(item.drillId) : undefined;
     if (!info) continue;
@@ -362,14 +477,11 @@ export function buildShareModel({ session, t, locale, ageGroup, playerName, coac
     }
     const things = (info.equipment ?? []).filter((e) => e.type.trim() && e.quantity > 0);
     item.equipment = things.map((e) => `${e.quantity} ${e.type.trim()}`);
-    if (!hasDrillContent(item)) continue;
-    for (const e of things) {
-      const key = `${e.type.trim().toLocaleLowerCase()}|${e.color ?? ''}`;
-      const had = kit.get(key);
-      if (!had) kit.set(key, { type: e.type.trim(), quantity: e.quantity });
-      else if (had.quantity < e.quantity) had.quantity = e.quantity;
-    }
+    if (hasDrillContent(item)) kitLists.push(things);
   }
+  // The player count, for "1 pallo / pelaaja": the expected count, else the players who are here.
+  const playerCount =
+    typeof session.expectedCount === 'number' && session.expectedCount > 0 ? session.expectedCount : poolIds.length > 0 ? poolIds.length : null;
   const weekday = new Intl.DateTimeFormat(locale || undefined, { weekday: 'long' }).format(new Date(`${session.date}T12:00:00`));
   const dayMonth = new Intl.DateTimeFormat(locale || undefined, { day: 'numeric', month: 'numeric' }).format(new Date(`${session.date}T12:00:00`));
 
@@ -382,10 +494,11 @@ export function buildShareModel({ session, t, locale, ageGroup, playerName, coac
       date: date.charAt(0).toLocaleUpperCase(locale) + date.slice(1),
       time: timeText,
       ageGroup: ageGroup?.trim() || null,
+      team: teamLabel(teamName, ageGroup),
       place: session.location?.trim() || null,
     },
     lengthText: t('training.share.length', 'Length {{n}} min', { n: total }),
-    equipment: [...kit.values()].map((e) => `${e.quantity} ${e.type}`),
+    equipment: mergeEquipment(kitLists, playerCount, locale),
     meta,
     timeline: tl,
     sections,

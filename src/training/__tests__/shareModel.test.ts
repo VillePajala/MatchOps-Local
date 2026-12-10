@@ -2,17 +2,18 @@ import React from 'react';
 import { render } from '@testing-library/react';
 import type { TFunction } from 'i18next';
 import { drill, session } from '../../../tests/fixtures/training';
-import { buildShareModel, paragraphsOf, type ShareInput } from '../shareModel';
+import { buildShareModel, equipmentKey, mergeEquipment, paragraphsOf, teamLabel, type ShareInput } from '../shareModel';
 import { buildPdf, pdfTextString } from '../sharePdf';
 import { fileStem, imageFileName, slugify } from '../sharePractice';
 import type { ActivityBlock, Drill, DrillDiagram, GroupsBlock, TrainingSession } from '../types';
 import {
-  BODY_PX,
+  PDF_PAGE,
   PHONE_MAX_H,
   SHARE_PAGE,
   clampTexts,
   keyFrameIndex,
-  kitOnItsOwnPage,
+  gridPages,
+  stripWidths,
   paginateBlocks,
   phoneImageCanvases,
   renderSharePages,
@@ -369,12 +370,26 @@ describe('paginateBlocks: a block is never split', () => {
     expect(pages).toBe(4);
   });
 
-  it('kitOnItsOwnPage: only a block that starts a page and has it to itself', () => {
-    const at = (pages: number[]) => pages.map((page, index) => ({ index, page, y: 0 }));
-    expect(kitOnItsOwnPage(at([0, 0, 1]), 2)).toBe(true);
-    expect(kitOnItsOwnPage(at([0, 1, 1]), 2)).toBe(false);
-    expect(kitOnItsOwnPage(at([0, 0, 1, 1]), 2)).toBe(false);
-    expect(kitOnItsOwnPage(at([0]), 0)).toBe(false);
+});
+
+describe('the PDF grid and running order (mock-up ottelulehti-a)', () => {
+  it('stripWidths: widths by minutes, none narrower than its minimum; null when they cannot fit', () => {
+    const w = stripWidths([15, 15, 20, 5, 15], 1000, 10, 100)!;
+    expect(w.reduce((sum, x) => sum + x, 0) + 40).toBeCloseTo(1000);
+    expect(w[3]).toBe(100);
+    expect(w[2]).toBeGreaterThan(w[0]);
+    expect(w[0]).toBeCloseTo(w[1]);
+    expect(stripWidths([10, 10, 10], 400, 10, [50, 200, 50])![1]).toBe(200);
+    expect(stripWidths(Array(12).fill(10), 1000, 10, 100)).toBeNull();
+  });
+
+  it('gridPages: page 1 up to 6, then up to 8 a page; the kit box last, on a page of its own only when it does not fit', () => {
+    expect(gridPages(4, true, () => true)).toEqual({ counts: [4], kitPage: 0 });
+    expect(gridPages(6, true, () => true)).toEqual({ counts: [6], kitPage: 0 });
+    expect(gridPages(8, true, () => true)).toEqual({ counts: [6, 2], kitPage: 1 });
+    expect(gridPages(15, false, () => true)).toEqual({ counts: [6, 8, 1], kitPage: null });
+    expect(gridPages(6, true, () => false)).toEqual({ counts: [6, 0], kitPage: 1 });
+    expect(gridPages(0, true, () => true)).toEqual({ counts: [0], kitPage: 0 });
   });
 });
 
@@ -407,7 +422,42 @@ describe('the equipment summary', () => {
 
   it('lists every thing once, at the largest quantity any harjoite needs', () => {
     const m = model([drillBlock('a', { drillId: 'd1' }), drillBlock('b', { drillId: 'd2' }), drillBlock('c', { drillId: 'd3' })]);
-    expect(m.equipment).toEqual(['10 kartiota', '6 palloa', '4 liiviä', '2 liiviä', '4 pikkumaalia']);
+    // Balls first, then cones, goals and bibs; "Kartiota " is the same thing as "kartiota"; colours merge.
+    expect(m.equipment).toEqual(['6 palloa', '10 kartiota', '4 pikkumaalia', '4 liiviä']);
+  });
+
+  /** The owner (2026-12-10): "1 pallo / pelaaja" and "8 palloa" are one row, "14 palloa (1 / pelaaja)". */
+  it('mergeEquipment: per-player amounts count with the players; singular / plural / case are one thing', () => {
+    const lists = [
+      [{ type: 'pallo / pelaaja', quantity: 1 }, { type: 'kartiota', quantity: 10 }],
+      [{ type: 'maali', quantity: 1 }, { type: 'palloa', quantity: 8 }, { type: 'Kartio', quantity: 1 }],
+      [{ type: 'Maalia', quantity: 2 }, { type: 'kartiota / kolmio', quantity: 3 }, { type: 'palloa / ryhmä', quantity: 2 }],
+    ];
+    expect(mergeEquipment(lists, 14, 'fi')).toEqual(['14 palloa (1 / pelaaja)', '2 palloa / ryhmä', '15 kartiota (3 / kolmio)', '2 maalia']);
+    // Without a player count the fixed count stays, with the per-player note.
+    expect(mergeEquipment(lists, null, 'fi')).toEqual(['8 palloa (1 / pelaaja)', '2 palloa / ryhmä', '10 kartiota (3 / kolmio)', '2 maalia']);
+    // A larger fixed count wins.
+    expect(mergeEquipment([[{ type: 'pallo / pari', quantity: 1 }], [{ type: 'palloa', quantity: 10 }]], 12, 'fi')).toEqual(['10 palloa']);
+    expect(mergeEquipment([[{ type: 'ball per player', quantity: 1 }, { type: 'cones', quantity: 4 }], [{ type: 'Cone', quantity: 1 }, { type: 'goal', quantity: 1 }]], 10, 'en')).toEqual([
+      '10 balls (1 / player)',
+      '4 cones',
+      '1 goal',
+    ]);
+    expect(['kartiota', 'kartiot', 'palloa', 'maalia', 'liiviä', 'liiviä (2 väriä)'].map((x) => equipmentKey(x, 'fi'))).toEqual([
+      'kartio',
+      'kartio',
+      'pallo',
+      'maali',
+      'liivi',
+      'liivi',
+    ]);
+  });
+
+  it("the band's team line: the team's name, with the age group when the name lacks it", () => {
+    expect(teamLabel('FC Esimerkki', 'P10')).toBe('FC Esimerkki P10');
+    expect(teamLabel('FC Esimerkki P10', 'P10')).toBe('FC Esimerkki P10');
+    expect(teamLabel(undefined, 'P10')).toBe('P10');
+    expect(teamLabel(' ', undefined)).toBeNull();
   });
 
   it("each harjoite gets its own equipment, type and player count; 'other' is not shown", () => {
@@ -468,59 +518,75 @@ const drillBlock = (id: string, extra: Partial<ActivityBlock> = {}): ActivityBlo
 });
 const long = (tag: string, n: number) => Array.from({ length: n }, (_, k) => `Pass and move to the next cone ${tag}${k}.`).join(' ');
 
-/** @critical The PDF: the overview first, then one harjoite a page, whole. */
-describe('the PDF (#8, owner 2026-12-10: read on phones)', () => {
-  it('phone-shaped pages; the overview has every harjoite as a numbered tile; then one harjoite a page', () => {
-    const s = session({ blocks: [drillBlock('a'), drillBlock('b'), drillBlock('c'), drillBlock('d')] });
-    const { texts, canvases } = withTexts(() => renderSharePages(buildShareModel(input(s)), renderOpts()));
-    expect(canvases.every((c) => c.width === SHARE_PAGE.w && c.height === SHARE_PAGE.h)).toBe(true);
-    expect(SHARE_PAGE.h / SHARE_PAGE.w).toBe(2);
-    const details = ['a', 'b', 'c', 'd'].map((id) => texts.filter((x) => x.text === `About ${id}.`).map((x) => x.page));
-    // Each description once, each on its own page, the last pages in order.
-    details.forEach((pages) => expect(pages).toHaveLength(1));
-    const pages = details.map((p) => p[0]);
-    expect(pages).toEqual([...pages].sort((x, y) => x - y));
-    expect(new Set(pages).size).toBe(4);
-    expect(pages[3]).toBe(canvases.length - 1);
-    const overview = texts.filter((x) => x.page < pages[0]).map((x) => x.text);
-    expect(overview).toEqual(expect.arrayContaining(['1', '2', '3', '4', 'Drill a', 'Drill d']));
+/** @critical The PDF (mock-ups ottelulehti-a / -b): page 1 the whole practice, then one harjoite a page, whole. */
+describe('the PDF (#8, owner 2026-12-10: the Ottelulehti mock-ups)', () => {
+  const pagesOf = (blocks: ActivityBlock[], extra: Partial<TrainingSession> = {}) =>
+    withTexts(() => renderSharePages(buildShareModel(input(session({ blocks, ...extra }))), renderOpts()));
+
+  it('A4 portrait pages; page 1 has the band, the running order, every tile and the kit box; then one harjoite a page', () => {
+    const blocks = ['a', 'b', 'c', 'd'].map((id) => drillBlock(id, { drillId: 'lib' }));
+    const { texts, canvases } = withTexts(() =>
+      renderSharePages(
+        buildShareModel(input(session({ blocks }), { drillInfo: () => ({ category: 'rondo', equipment: [{ type: 'kartiota', quantity: 4 }] }) })),
+        renderOpts(),
+      ),
+    );
+    expect(canvases.every((c) => c.width === PDF_PAGE.w && c.height === PDF_PAGE.h)).toBe(true);
+    expect(PDF_PAGE.h / PDF_PAGE.w).toBeCloseTo(Math.SQRT2, 2);
+    expect(canvases).toHaveLength(1 + 4);
+    const page0 = texts.filter((x) => x.page === 0).map((x) => x.text);
+    // The running order and the tiles: every name twice, every number twice; the kit box.
+    for (const id of ['a', 'b', 'c', 'd']) expect(page0.filter((x) => x === `Drill ${id}`)).toHaveLength(2);
+    for (const n of ['1', '2', '3', '4']) expect(page0.filter((x) => x === n)).toHaveLength(2);
+    expect(page0).toEqual(expect.arrayContaining(['Take to the pitch', '4 kartiota']));
+    // One harjoite a page, in order.
+    ['a', 'b', 'c', 'd'].forEach((id, i) => expect(texts.filter((x) => x.text === `About ${id}.`).map((x) => x.page)).toEqual([i + 1]));
   });
 
-  it('readable on a phone: body text 34 px on a 1080 px page; everything inside the margins', () => {
-    const s = session({ coachIds: ['c1'], blocks: [drillBlock('a', { easier: 'Easier a', harder: 'Harder a' })] });
-    const { texts } = withTexts(() => renderSharePages(buildShareModel(input(s)), renderOpts()));
-    // The band names the coaches; the length is in the footer only.
+  it('more than 6 harjoitteet: the grid goes on to page 2 (before the details); every tile shows', () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    const { texts, canvases } = pagesOf(ids.map((id) => drillBlock(id)));
+    expect(canvases).toHaveLength(2 + 8);
+    const tilePage = (id: string) => texts.filter((x) => x.text === `Drill ${id}` && x.page < 2).map((x) => x.page);
+    expect(tilePage('f')).toEqual([0, 0]);
+    expect(tilePage('g')).toEqual([0, 1]);
+    expect(tilePage('h')).toEqual([0, 1]);
+    expect(texts.find((x) => x.text === 'About a.')!.page).toBe(2);
+  });
+
+  it("the mock-up's sizes: body 14.5 px, points 14 px, Helpota 14 px on its 794 px page; inside the margins", () => {
+    const { texts } = pagesOf([drillBlock('a', { easier: 'Easier a', harder: 'Harder a' })], { coachIds: ['c1'] });
+    const scale = PDF_PAGE.w / 794;
+    const size = (t: string) => pxOf(texts.find((x) => x.text === t)!.font) / scale;
+    expect(size('About a.')).toBeCloseTo(14.5, 0);
+    expect(size('Point a')).toBeCloseTo(14, 0);
+    expect(size('Easier a')).toBeCloseTo(14, 0);
+    for (const t of ['About a.', 'Point a', 'Easier a']) expect(texts.find((x) => x.text === t)!.x).toBeGreaterThanOrEqual(44 * scale - 1);
+    // The band names the coaches; the length is not repeated there.
     expect(texts.find((x) => x.text === 'Coaches: Matti')!.page).toBe(0);
-    for (const t of ['About a.', 'Point a', 'Easier a', 'Harder a']) {
-      const line = texts.find((x) => x.text === t)!;
-      expect(pxOf(line.font)).toBeGreaterThanOrEqual(33);
-      expect(line.x).toBeGreaterThanOrEqual(SHARE_PAGE.margin);
-    }
-    expect(BODY_PX).toBeGreaterThanOrEqual(34);
-    // The running order and the tile names are no smaller than 32 / 38 px.
-    expect(Math.min(...texts.filter((x) => x.text === 'Drill a').map((x) => pxOf(x.font)))).toBeGreaterThanOrEqual(32);
+    expect(texts.some((x) => x.text === 'Length 15 min')).toBe(false);
   });
 
   it("the owner's case: a long harjoite stays whole on its page; a huge one is drawn smaller and cut with \"…\"", () => {
     const blocks = [
-      drillBlock('a', { description: long('A', 8) }),
-      drillBlock('b', { description: long('B', 12), easier: `Easier ${long('E', 3)}`, harder: `Harder ${long('H', 3)}` }),
+      drillBlock('a', { description: long('A', 3) }),
+      drillBlock('b', { description: long('B', 6), easier: `Easier ${long('E', 2)}`, harder: `Harder ${long('H', 2)}` }),
       drillBlock('c', { description: long('C', 400) }),
     ];
-    const { texts } = withTexts(() => renderSharePages(buildShareModel(input(session({ blocks }))), renderOpts()));
+    const { texts } = pagesOf(blocks);
+    const scale = PDF_PAGE.w / 794;
     const bHead = texts.filter((x) => x.text === 'Drill b').map((x) => x.page).pop()!;
     for (const tag of ['B', 'E', 'H']) {
-      expect(new Set(texts.filter((x) => x.text.includes(`${tag}0`)).map((x) => x.page))).toEqual(new Set([bHead]));
+      expect(new Set(texts.filter((x) => x.text.includes(`${tag}0`) && x.page > 0).map((x) => x.page))).toEqual(new Set([bHead]));
     }
     expect(texts.find((x) => x.text === 'Harder')!.page).toBe(bHead);
-    const cLines = texts.filter((x) => /C\d+/.test(x.text));
+    const cLines = texts.filter((x) => /C\d+/.test(x.text) && x.page > 0);
     expect(new Set(cLines.map((x) => x.page)).size).toBe(1);
     expect(cLines[cLines.length - 1].text.endsWith('…')).toBe(true);
-    // Drawn smaller first (to 80 %), never below that.
-    expect(pxOf(cLines[0].font)).toBeLessThan(BODY_PX);
-    expect(pxOf(cLines[0].font)).toBeGreaterThanOrEqual(Math.floor(BODY_PX * 0.8));
-    // A merely long one keeps the full size.
-    expect(pxOf(texts.find((x) => x.text.includes('A0'))!.font)).toBe(BODY_PX);
+    // Drawn smaller first (to 80 %), never below that; a merely long one keeps the size.
+    expect(pxOf(cLines[0].font) / scale).toBeLessThan(14.5);
+    expect(pxOf(cLines[0].font) / scale).toBeGreaterThanOrEqual(14.5 * 0.8 - 0.5);
+    expect(pxOf(texts.find((x) => x.text.includes('A0') && x.page > 0)!.font) / scale).toBeCloseTo(14.5, 0);
   });
 
   it('a phased drill: the tile shows its key frame with the phase badge; the details add every frame', () => {

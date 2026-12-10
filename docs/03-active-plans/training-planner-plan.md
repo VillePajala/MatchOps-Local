@@ -753,25 +753,28 @@ the new categories would otherwise be refused by the cloud and stay unsynced).
 - **#8 "Jaa"** (Practice Card header): **PDF-tiedosto** or **Kuvat puhelimeen**, both in the
   "Ottelulehti" style the owner chose on 2026-12-10 (a matchday programme: a navy band with a
   slanted cut, big italic Barlow Condensed titles, amber numbers and times, Inter body text, white
-  paper). Coaches read them on PHONES, never print, so both are 1080 px wide with body text at
-  34 px (about 13 px on a phone screen, readable without zooming); the PDF's pages are 1:2 (A4
-  wide, twice as tall: the shape of a phone screen, so a page fills it at fit-width). The overview
-  ("01-yleiskuva.png" / the PDF's first page or two): the band (age group, theme, weekday, big
-  date, time range, place), the running order (one row per block with its clock time and the
-  harjoite's number; a bare block such as a drinks break is a light row without a number), every
-  harjoite as a numbered tile (its key picture, name, time and minutes) and **"Mukaan
-  kentälle"**: every harjoite's equipment together, one tick box per thing. The equipment comes
-  from the library drill each harjoite was copied from (`drillId`: own and starter drills; a
-  harjoite without one adds nothing); the same thing in several harjoitteet (same name and
-  colour) is listed once at its LARGEST quantity, since the drills are run one after another.
+  paper; mock-ups ottelulehti-a..d). The images are 1080 px wide with body text at 34 px (about
+  13 px on a phone screen). The PDF has A4 portrait pages at the mock-ups' sizes (owner
+  2026-12-10, after a 1:2 phone-page try left page 1 half empty): **page 1 is the whole practice**
+  - the band (team and age group, theme, weekday, big date, time range, place, coaches), the
+  running order as a horizontal strip of tiles (clock time, name, the harjoite's number; widths by
+  minutes; a bare block such as a drinks break is a pale tile without a number), a 2-column grid of
+  every harjoite's picture (number tab, "N vaihetta", name, time, minutes) sized so that all fit,
+  and **"Mukaan kentälle"** in the free grid cell. With more than 6 harjoitteet the grid goes on
+  to page 2 (8 a page) before the details. The phone overview ("01-yleiskuva.png") has the same
+  parts stacked. "Mukaan kentälle" lists every harjoite's equipment together, one tick box per
+  thing. The equipment comes from the library drill each harjoite was copied from (`drillId`: own
+  and starter drills; a harjoite without one adds nothing). The same thing is one row: singular /
+  plural and case merge (maali / maalia), colours in brackets merge, and the LARGEST quantity
+  wins since the drills are run one after another; a per-player / per-pair / per-triangle amount
+  is counted with the practice's player count when known ("14 palloa (1 / pelaaja)"), other
+  per-unit amounts (per group) stay their own row. Balls first, then cones, goals, bibs, the rest.
   Then ONE image / PDF page per harjoite ("02-<name>.png" ...): a strip with the practice and
-  "n / N", the big outlined number, its type, name, time range, minutes and player count, the big
+  "n / N" (in the PDF: the practice, the weekday and date, the team), the big outlined number, its type, name, time range, minutes and player count, the big
   picture, for a phased drill its frames as numbered steps, the instructions, Tavoitteet,
   Helpota / Vaikeuta and Välineet. A harjoite is never split: one too long gets a smaller picture
   (to half), then smaller text (to 80 %), and only then its longest texts end with "…". A phased
-  drill's tile shows its key frame (the most arrows) with an "n vaihetta" badge. In the PDF the
-  kit card moves full width under the running order when it would otherwise stand alone on a
-  page. Content: a title band (theme, date, time range, age group, place, coaches,
+  drill's tile shows its key frame (the most arrows) with an "n vaihetta" badge. Content: a title band (theme, date, time range, age group, place, coaches,
   expected count, length), the timeline with clock times and the end, each harjoite with its
   picture (drawn by the app's own v2 board), paragraphs and goals list under its heading, for a
   part in groups who leads where (A: group - coach; B: pistes with their coach and the rotation by

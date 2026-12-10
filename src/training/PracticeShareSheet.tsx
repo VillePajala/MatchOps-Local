@@ -40,6 +40,7 @@ type State =
 export default function PracticeShareSheet({
   session,
   ageGroup,
+  teamName,
   gameType,
   playerName,
   coachName,
@@ -48,6 +49,7 @@ export default function PracticeShareSheet({
 }: {
   session: TrainingSession;
   ageGroup?: string;
+  teamName?: string;
   gameType: GameType;
   playerName: (id: string) => string;
   coachName: (id: string) => string | undefined;
@@ -75,7 +77,7 @@ export default function PracticeShareSheet({
     setState({ step: 'making', kind });
     try {
       const share = await import('./sharePractice');
-      const model = buildShareModel({ session, t, locale: i18n?.language, ageGroup, playerName, coachName, poolIds, drillInfo });
+      const model = buildShareModel({ session, t, locale: i18n?.language, ageGroup, teamName, playerName, coachName, poolIds, drillInfo });
       const result = await share.makeShareFiles(model, kind, {
         gameType,
         date: session.date,
@@ -129,8 +131,8 @@ export default function PracticeShareSheet({
             {kind === 'images'
               ? t('training.share.imagesBody', 'An overview, then one picture per drill: to read on the field, no PDF reader needed.')
               : TRAINING_GROUPS_ENABLED
-                ? t('training.share.pdfBody', 'Readable on a phone: first the running order, every drill as a picture and the equipment, then each drill on its own page, who leads where, the groups.')
-                : t('training.share.pdfBodyPlain', 'Readable on a phone: first the running order, every drill as a picture and the equipment, then each drill on its own page.')}
+                ? t('training.share.pdfBody', 'A4 pages: the whole practice on page 1 (running order, every drill as a picture, equipment), then who leads where, the groups and each drill on its own page.')
+                : t('training.share.pdfBodyPlain', 'A4 pages: the whole practice on page 1 (running order, every drill as a picture, equipment), then each drill on its own page.')}
           </span>
         </span>
         {state.step === 'making' && state.kind === kind && (
