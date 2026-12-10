@@ -4644,7 +4644,6 @@
     },
     "diagram": {
       "area": "Alue",
-      "areaChip": "Alue: {{area}}",
       "actions": "Lisää toimintoja",
       "areaName": {
         "full": "Koko kenttä",
@@ -4689,7 +4688,6 @@
       "summary": "{{players}} pelaajaa, {{cones}} kartiota, {{goals}} maalia, {{balls}} palloa, {{arrows}} nuolta",
       "boardLabel": "Harjoitteen kuva: {{summary}}",
       "hintFull": "Tätä kohdetta ei mahdu kuvaan enempää.",
-      "hintMove": "Vedä sormella tai napauta uutta paikkaa. Kahvoilla käännät, taivutat ja muutat kokoa.",
       "hintSelect": "Napauta kohdetta valitaksesi sen, tai vedä usean yli.",
       "hintArrowEnd": "Napauta, mihin nuoli päättyy.",
       "hintArrowStart": "Vedä alusta loppuun, tai napauta mistä nuoli alkaa.",
@@ -4785,23 +4783,30 @@
       "previewDrawShort": "Piirrä kuva",
       "previewHint": "Avautuu koko näytölle",
       "previewEditShort": "Muokkaa",
-      "group": {
-        "players": "Pelaajat",
-        "moves": "Liike",
-        "equipment": "Välineet",
-        "draw": "Piirto"
-      },
-      "layoutShort": "Asettelu",
-      "templatesTitle": "Aloita valmiista asettelusta",
+      "templatesTitle": "Tai aloita valmiista asettelusta",
       "templatesAll": "Kaikki",
-      "trayHintArrow": "Vedä alusta loppuun",
-      "trayHintPlace": "Napauta kenttää lisätäksesi",
-      "trayMore": "Lisää…",
-      "trayLess": "Vähemmän",
       "selPlayer": "Pelaaja {{n}}",
       "deselect": "Sulje valinta",
       "itemSizeResetTo": "Koko {{n}}: takaisin 100 %:iin",
-      "rotateShort": "Käännä"
+      "rotateShort": "Käännä",
+      "hintSelected": "{{name}} · vedä siirtääksesi",
+      "hintZoom": "Kaksi sormea: zoomaa ja siirrä · kaksoisnapautus sovittaa",
+      "moreTitle": "Kaikki työkalut",
+      "moreAside": "Valinta sulkee – jää aktiiviseksi",
+      "zoneRectLong": "Suorakulmio",
+      "more": "Lisää…",
+      "sheetCollapse": "Pienennä työkalut",
+      "sheetExpand": "Näytä kaikki työkalut",
+      "zoomFit": "Sovita",
+      "startTitle": "Mihin harjoite piirretään?",
+      "startHint": "Valitse kerran – kortti katoaa. Kentän voi vaihtaa myöhemmin ⋯-valikosta.",
+      "startBlank": "Tyhjä kenttä – aloita piirtäminen",
+      "team": "Joukkue",
+      "moreGroup": {
+        "players": "Pelaajat",
+        "equipment": "Välineet",
+        "draw": "Alue ja piirto"
+      }
     },
     "focus": {
       "warmup": "Lämmittely",
@@ -5402,8 +5407,7 @@
       "srcDrawnPerPlayer": "Piirros: 1 {{unit}}",
       "srcByHand": "Käsin (piirros {{drawn}})",
       "srcAdded": "Lisätty",
-      "addShort": "Lisää",
-      "ownShort": "Oma…"
+      "addShort": "Lisää…"
     }
   },
   "clubAdmin": {

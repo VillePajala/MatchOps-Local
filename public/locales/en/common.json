@@ -4644,7 +4644,6 @@
     },
     "diagram": {
       "area": "Area",
-      "areaChip": "Area: {{area}}",
       "actions": "More actions",
       "areaName": {
         "full": "Full pitch",
@@ -4689,7 +4688,6 @@
       "summary": "{{players}} players, {{cones}} cones, {{goals}} goals, {{balls}} balls, {{arrows}} arrows",
       "boardLabel": "Drill diagram: {{summary}}",
       "hintFull": "The board is full for this item.",
-      "hintMove": "Drag it, or tap a new spot. The handles turn, bend and resize.",
       "hintSelect": "Tap an item to select it, or drag over several.",
       "hintArrowEnd": "Tap where the arrow ends.",
       "hintArrowStart": "Drag from start to end, or tap the start.",
@@ -4785,23 +4783,30 @@
       "previewDrawShort": "Draw the picture",
       "previewHint": "Opens on the full screen",
       "previewEditShort": "Edit",
-      "group": {
-        "players": "Players",
-        "moves": "Movement",
-        "equipment": "Equipment",
-        "draw": "Draw"
-      },
-      "layoutShort": "Layout",
-      "templatesTitle": "Start from a ready-made layout",
+      "templatesTitle": "Or start from a ready-made layout",
       "templatesAll": "All",
-      "trayHintArrow": "Drag from start to end",
-      "trayHintPlace": "Tap the field to add",
-      "trayMore": "More…",
-      "trayLess": "Fewer",
       "selPlayer": "Player {{n}}",
       "deselect": "Close the selection",
       "itemSizeResetTo": "Size {{n}}: back to 100%",
-      "rotateShort": "Turn"
+      "rotateShort": "Turn",
+      "hintSelected": "{{name}} · drag to move",
+      "hintZoom": "Two fingers: zoom and move · double-tap fits",
+      "moreTitle": "All tools",
+      "moreAside": "A pick closes this – the tool stays on",
+      "zoneRectLong": "Rectangle",
+      "more": "More…",
+      "sheetCollapse": "Fewer tools",
+      "sheetExpand": "Show all tools",
+      "zoomFit": "Fit",
+      "startTitle": "Where is the drill drawn?",
+      "startHint": "Pick once – the card goes away. The field can be changed later in the ⋯ menu.",
+      "startBlank": "Empty field – start drawing",
+      "team": "Team",
+      "moreGroup": {
+        "players": "Players",
+        "equipment": "Equipment",
+        "draw": "Areas and drawing"
+      }
     },
     "focus": {
       "warmup": "Warm-up",
@@ -5402,8 +5407,7 @@
       "srcDrawnPerPlayer": "Drawing: 1 {{unit}}",
       "srcByHand": "By hand (drawing {{drawn}})",
       "srcAdded": "Added",
-      "addShort": "Add",
-      "ownShort": "Own…"
+      "addShort": "More…"
     }
   },
   "clubAdmin": {

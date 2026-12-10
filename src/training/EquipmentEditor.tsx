@@ -2,10 +2,10 @@
 
 import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiArrowPath, HiMinus, HiOutlinePencil, HiOutlineTag, HiPlus, HiXMark } from 'react-icons/hi2';
+import { HiArrowPath, HiMinus, HiOutlinePencil, HiOutlineSquaresPlus, HiOutlineTag, HiPlus, HiXMark } from 'react-icons/hi2';
 import NumericInput from '@/components/NumericInput';
-import { chipStyle, linkStyle } from '@/styles/modalStyles';
-import { ObjectIcon } from './diagramShapes';
+import { linkStyle } from '@/styles/modalStyles';
+import { MagnetDisc, ObjectIcon } from './diagramShapes';
 import {
   EQUIPMENT_GROUPS_MAX,
   EQUIPMENT_GROUPS_MIN,
@@ -23,37 +23,51 @@ import { TRAINING_LIMITS, type DrillDiagram, type DrillEquipment } from './types
 
 const OWN = 'own';
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
-/** A dark well (the steppers, round 3 design C). */
+/** A dark well (the steppers): the editor's magnet sheet language, round. */
 const WELL = 'bg-[#0b1222] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]';
-/** A row's stepper button: 44 px tall, narrow (the row has to keep the name readable on a 360 px phone). */
-const ROW_STEP = `flex h-11 w-7 flex-none items-center justify-center rounded-[12px] text-ink-3 hover:text-ink disabled:opacity-35 ${FOCUS}`;
-const HEAD_STEP = `flex h-11 w-10 flex-none items-center justify-center rounded-full text-ink-2 hover:text-ink disabled:opacity-35 ${FOCUS}`;
-/** The fixed types the quick-add row offers first (the rest are under "+ Lisää"). */
-const QUICK_KINDS: readonly EquipmentKind[] = ['bib', 'marker', 'hurdle', 'pole', 'cone', 'ball', 'goal_small'];
-const QUICK_MAX = 3;
+/** A stepper's − / + (the app's 44 px target; a little narrow so the name keeps its room on a phone). */
+const ROW_STEP = `flex h-11 w-[38px] flex-none items-center justify-center rounded-full text-ink-2 hover:text-ink disabled:opacity-35 ${FOCUS}`;
+const HEAD_STEP = `flex h-11 w-11 flex-none items-center justify-center rounded-full text-ink-2 hover:text-ink disabled:opacity-35 ${FOCUS}`;
+/** The fixed types the quick-add magnets offer first (the rest are under "Lisää…"). */
+const QUICK_KINDS: readonly EquipmentKind[] = ['bib', 'marker', 'hurdle', 'pole', 'cone', 'ball', 'goal_small', 'ladder'];
+const QUICK_MAX = 4;
 
-/** A type's picture: the diagram's own glyph (a bib has none on the pitch: a vest; an own item: a tag). */
-function EquipmentGlyph({ kind, size = 'row' }: { kind: EquipmentKind | undefined; size?: 'row' | 'chip' }) {
+/**
+ * A type's picture on a round magnet - the same face as the drawing editor's
+ * magnet sheet (MagnetDisc), with the diagram's own glyph (a bib has none on
+ * the pitch: a vest; an own item: a tag).
+ */
+function EquipmentGlyph({ kind, px, glyph, testId }: { kind: EquipmentKind | undefined; px: number; glyph: number; testId?: string }) {
   const id = `eq-net-${useId().replace(/:/g, '')}`;
-  const own = !kind;
-  const box =
-    size === 'row'
-      ? `h-[34px] w-[34px] rounded-[10px] ${own ? 'bg-[#1e293b]' : 'bg-[#1f6b3a]'} shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)]`
-      : 'h-6 w-6';
+  let inner: React.ReactNode;
+  if (!kind) inner = <HiOutlineTag className="text-white/85" style={{ width: glyph * 0.8, height: glyph * 0.8 }} />;
+  else if (kind === 'bib')
+    inner = (
+      <svg width={glyph} height={glyph} viewBox="0 0 26 26">
+        <path d="M8 3h3.2a1.8 1.8 0 0 0 3.6 0H18l4 4-3 3-1-1v14H8V9l-1 1-3-3z" fill="#ff7a1a" stroke="#0b1324" strokeWidth={1.2} strokeLinejoin="round" />
+      </svg>
+    );
+  else inner = <ObjectIcon type={kind} id={id} px={glyph} />;
   return (
-    <span className={`flex flex-none items-center justify-center ${box}`} aria-hidden="true" data-testid={size === 'row' ? 'drill-equipment-icon' : undefined}>
-      <span className={size === 'row' ? 'scale-[0.85]' : 'scale-[0.72]'}>
-        {own ? (
-          <HiOutlineTag className="h-6 w-6 text-white/85" />
-        ) : kind === 'bib' ? (
-          <svg width={26} height={26} viewBox="0 0 26 26">
-            <path d="M8 3h3.2a1.8 1.8 0 0 0 3.6 0H18l4 4-3 3-1-1v14H8V9l-1 1-3-3z" fill="#ff7a1a" stroke="#0b1324" strokeWidth={1.2} strokeLinejoin="round" />
-          </svg>
-        ) : (
-          <ObjectIcon type={kind} id={id} />
-        )}
-      </span>
-    </span>
+    <MagnetDisc px={px} testId={testId}>
+      {inner}
+    </MagnetDisc>
+  );
+}
+
+/** A magnet button of the quick-add row (as on the editor's sheet: the disc, the name under it). */
+function AddMagnet({ label, onClick, testId, children, ariaLabel }: { label: string; onClick: () => void; testId: string; children: React.ReactNode; ariaLabel?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={ariaLabel}
+      className={`flex min-w-0 max-w-[64px] flex-1 basis-0 flex-col items-center gap-[5px] rounded-[16px] text-[11px] font-semibold leading-tight tracking-[-0.01em] text-ink-2 hover:text-ink ${FOCUS}`}
+      data-testid={testId}
+    >
+      {children}
+      <span className="max-w-full truncate">{label}</span>
+    </button>
   );
 }
 
@@ -68,15 +82,18 @@ interface SummaryChip {
 }
 
 /**
- * Välineet (phase 1 P, owner 2026-12-10; round 3 design C, owner 2026-12-10):
+ * Välineet (phase 1 P, owner 2026-12-10; round 3 design C; round 4, owner
+ * 2026-12-11: the drawing editor's magnet language - round magnet glyphs, the
+ * same navy card, chips and 44 px steppers):
  * a header with the title and the "× N ryhmää" multiplier, a summary line of
  * chips (each type's total, "1 / pelaaja" where per player), a short hint, then
  * compact rows: the type's picture, its name, where it comes from ("Piirros
  * 4 × 3", "Käsin (piirros 12)", "Lisätty", "Oma väline"), a −/+ count, the unit
  * (kpl ↔ / pelaaja), and remove - or, on a row the coach changed away from the
  * drawing, a reset back to the drawing's count (the only sign of "by hand":
- * the subline and the reset). Last, a quick-add chip row: "+ Lisää" (every
- * type), a few common types and "Oma…" (free text).
+ * the subline and the reset). Last, a quick-add row of magnets like the
+ * editor's sheet: a few common types, "Oma väline" (free text) and "Lisää…"
+ * (every type).
  *
  * Fixed types have fixed names and the diagram's pictures and are filled from
  * the drawing; the multiplier counts the drawing's things; a row the coach
@@ -167,10 +184,10 @@ export default function EquipmentEditor({
 
   const groupsLabelId = 'drill-equipment-groups-label';
   return (
-    <div className="s1-list flex flex-col pb-1 pt-3.5" data-testid="drill-equipment">
+    <div className="s1-list flex flex-col pb-1.5 pt-3.5" data-testid="drill-equipment">
       {/* The header: the title and "× N ryhmää" beside it. */}
-      <div className="flex min-h-11 items-center gap-2.5 px-3.5">
-        <h3 id="drill-equipment-label" className="min-w-0 flex-1 font-display text-[22px] font-bold leading-none text-ink">
+      <div className="flex min-h-11 items-center gap-2.5 pl-4 pr-3.5">
+        <h3 id="drill-equipment-label" className="min-w-0 flex-1 font-display text-[24px] font-bold leading-none text-ink">
           {t('training.drills.equipment', 'Equipment')}
         </h3>
         {multipliable && (
@@ -188,7 +205,7 @@ export default function EquipmentEditor({
             >
               <HiMinus className="h-4 w-4" aria-hidden="true" />
             </button>
-            <span className="flex items-baseline gap-1 whitespace-nowrap px-0.5 text-[14px] font-semibold text-ink-2" aria-live="polite">
+            <span className="flex items-baseline gap-1 whitespace-nowrap text-[14px] font-semibold text-ink-2" aria-live="polite">
               <span className="text-[17px] font-extrabold text-ink">
                 ×&nbsp;<span data-testid="drill-equipment-groups-value">{groups}</span>
               </span>
@@ -210,18 +227,22 @@ export default function EquipmentEditor({
 
       {/* The summary line ("Välineet kassiin"): each type's total, for packing the bag. */}
       {summary.length > 0 && (
-        <ul aria-label={t('training.equipment.summaryLabel', 'In the bag')} className="flex flex-wrap gap-1 px-2.5 pb-2.5 pt-3" data-testid="drill-equipment-summary">
+        <>
+        <p id="drill-equipment-summary-label" className="px-4 pb-2 pt-3.5 text-[11.5px] font-semibold uppercase tracking-[0.08em] text-ink-3">
+          {t('training.equipment.summaryLabel', 'In the bag')}
+        </p>
+        <ul aria-labelledby="drill-equipment-summary-label" className="flex flex-wrap gap-1.5 px-3 pb-2.5" data-testid="drill-equipment-summary">
           {summary.map((c) => (
             <li
               key={c.key}
-              className={`flex h-8 flex-none items-center gap-0.5 rounded-full bg-white/[0.06] pl-0.5 pr-2 text-[15px] font-bold tabular-nums text-ink ${
-                c.byHand ? 'shadow-[inset_0_0_0_1px_rgb(255_178_36/0.45)]' : 'shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]'
+              className={`flex h-[34px] flex-none items-center gap-1.5 rounded-full bg-white/[0.05] pl-[3px] pr-[11px] text-[15px] font-bold tabular-nums text-ink ${
+                c.byHand ? 'shadow-[inset_0_0_0_1px_rgb(255_178_36/0.5)]' : 'shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]'
               }`}
               data-testid="drill-equipment-sum"
               data-kind={c.kind ?? OWN}
             >
               <span className="sr-only">{c.label}</span>
-              <EquipmentGlyph kind={c.kind} size="chip" />
+              <EquipmentGlyph kind={c.kind} px={28} glyph={18} />
               <span aria-hidden="true">{c.quantity}</span>
               {c.perPlayer && (
                 <small className="ml-0.5 text-[11px] font-semibold text-ink-3" aria-hidden="true">
@@ -231,9 +252,10 @@ export default function EquipmentEditor({
             </li>
           ))}
         </ul>
+        </>
       )}
       {multipliable && (
-        <p className="px-3.5 pb-1.5 text-[12.5px] leading-snug text-ink-3" data-testid="drill-equipment-hint">
+        <p className="px-4 pb-2 text-[12.5px] leading-snug text-ink-3" data-testid="drill-equipment-hint">
           {t('training.equipment.groupsHint', 'The drawing shows one group: its equipment counts times the groups.')}
         </p>
       )}
@@ -257,9 +279,9 @@ export default function EquipmentEditor({
               );
             } else if (changed && d) {
               source = (
-                <span className="flex min-w-0 items-center gap-1 text-[#ffc76b]" data-testid="drill-equipment-by-hand">
-                  <span className="h-1.5 w-1.5 flex-none rounded-full bg-[#ffc76b]" aria-hidden="true" />
-                  <span className="truncate">
+                <span className="flex min-w-0 items-start gap-1 text-[#ffc76b]" data-testid="drill-equipment-by-hand">
+                  <span className="mt-[5px] h-1.5 w-1.5 flex-none rounded-full bg-[#ffc76b]" aria-hidden="true" />
+                  <span className="line-clamp-2">
                     {t('training.equipment.srcByHand', 'By hand (drawing {{drawn}})', {
                       drawn: d.perPlayer ? `1 ${perPlayerText}` : wanted(d),
                     })}
@@ -276,13 +298,13 @@ export default function EquipmentEditor({
             return (
               <li
                 key={i}
-                className="flex min-h-[60px] items-center gap-1 py-1 pl-3 pr-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]"
+                className="flex min-h-16 items-center gap-1.5 py-1.5 pl-3 pr-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]"
                 data-testid="drill-equipment-row"
                 data-kind={r.kind ?? OWN}
                 data-auto={r.auto ? 'true' : undefined}
               >
-                <EquipmentGlyph kind={r.kind} />
-                <div className="ml-1 mr-0.5 flex min-w-0 flex-1 flex-col">
+                <EquipmentGlyph kind={r.kind} px={42} glyph={27} testId="drill-equipment-icon" />
+                <div className="ml-1 mr-0.5 flex min-w-0 flex-1 flex-col gap-0.5">
                   {r.auto ? (
                     <span className="truncate text-[15px] font-semibold leading-tight text-ink" data-testid="drill-equipment-name">
                       {name}
@@ -318,9 +340,9 @@ export default function EquipmentEditor({
                       data-testid="drill-equipment-name"
                     />
                   )}
-                  <span className="mt-0.5 flex min-w-0 text-[11.5px] font-medium leading-tight">{source}</span>
+                  <span className="flex min-w-0 text-[11.5px] font-medium leading-tight">{source}</span>
                 </div>
-                <div role="group" aria-label={t('training.drills.equipmentQuantity', 'Quantity {{n}}', { n: i + 1 }) + `: ${name}`} className={`flex h-11 flex-none items-center rounded-[12px] ${WELL}`}>
+                <div role="group" aria-label={t('training.drills.equipmentQuantity', 'Quantity {{n}}', { n: i + 1 }) + `: ${name}`} className={`flex h-11 flex-none items-center rounded-full ${WELL}`}>
                   <button
                     type="button"
                     onClick={() => update(i, { quantity: Math.max(0, r.quantity - 1) })}
@@ -359,10 +381,10 @@ export default function EquipmentEditor({
                   onClick={() => update(i, { perPlayer: r.perPlayer ? undefined : true })}
                   aria-label={`${t('training.equipment.unitLabel', 'Unit: {{name}}', { name })}, ${unitText}`}
                   aria-pressed={!!r.perPlayer}
-                  className={`flex h-11 min-w-[44px] flex-none items-center justify-center whitespace-nowrap rounded-[12px] px-1.5 text-[13px] font-semibold ${FOCUS} ${
+                  className={`flex h-11 min-w-[46px] flex-none items-center justify-center whitespace-nowrap rounded-full px-2.5 text-[13px] font-semibold ${FOCUS} ${
                     r.perPlayer
-                      ? 'bg-action/[0.12] text-ink shadow-[inset_0_0_0_1px_rgb(255_178_36/0.35)]'
-                      : 'bg-white/[0.05] text-ink-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]'
+                      ? 'bg-action/[0.13] text-ink shadow-[inset_0_0_0_1.5px_rgb(255_178_36/0.6)]'
+                      : 'bg-white/[0.05] text-ink-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.09)]'
                   }`}
                   data-testid="drill-equipment-unit"
                   data-unit={r.perPlayer ? 'player' : 'count'}
@@ -376,7 +398,7 @@ export default function EquipmentEditor({
                     onClick={() => reset(i)}
                     aria-label={t('training.equipment.resetLabel', "Use the drawing's count: {{name}}", { name })}
                     title={t('training.equipment.resetLabel', "Use the drawing's count: {{name}}", { name })}
-                    className={`flex h-11 w-7 flex-none items-center justify-center rounded-[12px] text-[#ffc76b] hover:bg-white/[0.06] ${FOCUS}`}
+                    className={`flex h-11 w-[34px] flex-none items-center justify-center rounded-full text-[#ffc76b] hover:bg-white/[0.06] ${FOCUS}`}
                     data-testid="drill-equipment-reset"
                   >
                     <HiArrowPath className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -386,14 +408,14 @@ export default function EquipmentEditor({
                     type="button"
                     onClick={() => remove(i)}
                     aria-label={t('training.drills.equipmentRemove', 'Remove equipment {{n}}', { n: i + 1 })}
-                    className={`flex h-11 w-7 flex-none items-center justify-center rounded-[12px] text-ink-3 hover:bg-white/[0.06] hover:text-ink ${FOCUS}`}
+                    className={`flex h-11 w-[34px] flex-none items-center justify-center rounded-full text-ink-3 hover:bg-white/[0.06] hover:text-ink ${FOCUS}`}
                     data-testid="drill-equipment-remove"
                   >
                     <HiXMark className="h-[18px] w-[18px]" aria-hidden="true" />
                   </button>
                 ) : (
                   // The drawing's own row goes with the drawing (a removed one would only come back).
-                  <span className="w-7 flex-none" aria-hidden="true" />
+                  <span className="w-[34px] flex-none" aria-hidden="true" />
                 )}
               </li>
             );
@@ -401,73 +423,53 @@ export default function EquipmentEditor({
         </ul>
       )}
 
-      {rows.length < TRAINING_LIMITS.LIST_MAX &&
-        (adding ? (
-          <div
-            role="group"
-            aria-label={t('training.drills.equipmentAdd', 'Add equipment')}
-            className="flex flex-col gap-2 px-3 pb-2 pt-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]"
-            data-testid="drill-equipment-choices"
-          >
-            <div className="flex flex-wrap gap-2">
-              {free.map((k) => (
-                <button key={k} type="button" onClick={() => add(k)} className={`${chipStyle} min-h-11! gap-1! pl-2!`} data-testid={`drill-equipment-add-${k}`}>
-                  <EquipmentGlyph kind={k} size="chip" />
-                  {kindLabel(k)}
-                </button>
-              ))}
-              <button type="button" onClick={() => add(OWN)} className={`${chipStyle} min-h-11! gap-1! pl-2!`} data-testid="drill-equipment-add-own">
-                <EquipmentGlyph kind={undefined} size="chip" />
-                {t('training.equipment.own', 'Own item')}
+      {rows.length < TRAINING_LIMITS.LIST_MAX && (
+        <div className="px-1.5 pb-1 pt-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]">
+          <p id="drill-equipment-add-label" className="px-2.5 pb-2.5 text-[12px] font-semibold text-ink-3">
+            {t('training.drills.equipmentAdd', 'Add equipment')}
+          </p>
+          {adding ? (
+            // Every type not on the list yet, as magnets; "Oma väline"; cancel.
+            <div role="group" aria-labelledby="drill-equipment-add-label" className="flex flex-col gap-2" data-testid="drill-equipment-choices">
+              <div className="grid grid-cols-5 gap-x-1 gap-y-3 [&>button]:max-w-none">
+                {free.map((k) => (
+                  <AddMagnet key={k} label={kindLabel(k)} onClick={() => add(k)} testId={`drill-equipment-add-${k}`}>
+                    <EquipmentGlyph kind={k} px={48} glyph={30} />
+                  </AddMagnet>
+                ))}
+                <AddMagnet label={t('training.equipment.own', 'Own item')} onClick={() => add(OWN)} testId="drill-equipment-add-own">
+                  <EquipmentGlyph kind={undefined} px={48} glyph={30} />
+                </AddMagnet>
+              </div>
+              <button type="button" onClick={() => setAdding(false)} className={`${linkStyle} min-h-11 self-start px-2.5 text-[14px]`} data-testid="drill-equipment-add-cancel">
+                {t('common.cancel', 'Cancel')}
               </button>
             </div>
-            <button type="button" onClick={() => setAdding(false)} className={`${linkStyle} min-h-11 self-start px-1 text-[14px]`} data-testid="drill-equipment-add-cancel">
-              {t('common.cancel', 'Cancel')}
-            </button>
-          </div>
-        ) : (
-          // The quick-add row: "+ Lisää" (every type), a few common types, "Oma…".
-          <div
-            role="group"
-            aria-label={t('training.drills.equipmentAdd', 'Add equipment')}
-            className="flex gap-2 overflow-x-auto px-3 pb-2 pt-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] [scrollbar-width:none]"
-            data-testid="drill-equipment-quick"
-          >
-            <button
-              type="button"
-              onClick={() => setAdding(true)}
-              aria-expanded={false}
-              aria-label={t('training.drills.equipmentAdd', 'Add equipment')}
-              className={`${chipStyle} min-h-11! flex-none gap-1! pl-3! font-semibold! text-ink!`}
-              data-testid="drill-equipment-add"
-            >
-              <HiPlus className="h-[18px] w-[18px]" aria-hidden="true" />
-              {t('training.equipment.addShort', 'Add')}
-            </button>
-            {quick.map((k) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => add(k)}
-                className={`${chipStyle} min-h-11! flex-none gap-1! pl-2! font-semibold!`}
-                data-testid={`drill-equipment-quick-${k}`}
+          ) : (
+            // The quick-add magnets (as on the editor's sheet): a few common types, "Oma väline", "Lisää…".
+            <div role="group" aria-labelledby="drill-equipment-add-label" className="flex justify-between gap-0.5 px-0.5 pb-1" data-testid="drill-equipment-quick">
+              {quick.map((k) => (
+                <AddMagnet key={k} label={kindLabel(k)} onClick={() => add(k)} testId={`drill-equipment-quick-${k}`}>
+                  <EquipmentGlyph kind={k} px={52} glyph={32} />
+                </AddMagnet>
+              ))}
+              <AddMagnet label={t('training.equipment.own', 'Own item')} onClick={() => add(OWN)} testId="drill-equipment-quick-own">
+                <EquipmentGlyph kind={undefined} px={52} glyph={32} />
+              </AddMagnet>
+              <AddMagnet
+                label={t('training.equipment.addShort', 'More…')}
+                ariaLabel={t('training.drills.equipmentAdd', 'Add equipment')}
+                onClick={() => setAdding(true)}
+                testId="drill-equipment-add"
               >
-                <EquipmentGlyph kind={k} size="chip" />
-                {kindLabel(k)}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => add(OWN)}
-              aria-label={t('training.equipment.own', 'Own item')}
-              className={`${chipStyle} min-h-11! flex-none gap-1! pl-2! font-semibold!`}
-              data-testid="drill-equipment-quick-own"
-            >
-              <EquipmentGlyph kind={undefined} size="chip" />
-              {t('training.equipment.ownShort', 'Own…')}
-            </button>
-          </div>
-        ))}
+                <MagnetDisc px={52}>
+                  <HiOutlineSquaresPlus className="h-[22px] w-[22px] text-[#e2e8f0]" />
+                </MagnetDisc>
+              </AddMagnet>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
