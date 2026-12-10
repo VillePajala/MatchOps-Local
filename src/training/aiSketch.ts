@@ -12,6 +12,10 @@
  * - Only the sketch (a PNG of the pen strokes on the pitch), the strokes as
  *   coordinates and the coach's idea text (plus the optional players /
  *   minutes / age hints) are sent. No roster, no names, no team data.
+ * - "Kuva" (owner 2026-12-10): instead of the pen, a photo (whiteboard, paper,
+ *   printed page, screenshot) CROPPED on the device (photoImage.ts) goes as a
+ *   high-detail JPEG; no strokes. The answer may carry a short `note` for the
+ *   coach (e.g. "the photo has two more drills").
  * - The sketch has its own model setting (a drawing job, not the drafting
  *   model). Its default is the first of SKETCH_MODEL_PREFERENCES that the
  *   coach's account lists (aiDrafting.resolveModelFrom). No silent fallback:
@@ -39,6 +43,7 @@ import {
   type ReasoningEffort,
 } from '@/utils/aiDrafting';
 import { getAiProviderState } from '@/utils/aiProvider';
+import { photoImageTokens } from './photoImage';
 
 import logger from '@/utils/logger';
 import type { GameType } from '@/types/game';
@@ -85,17 +90,28 @@ export const SKETCH_IDEA_MAX = 2000;
 export const SKETCH_DICTATION_MAX_MS = 120_000;
 
 /**
- * The transcription hint for dictating a drill idea: coaching words the
+ * The transcription hint for dictating a drill idea: one or two sentences of
+ * context, in the audio's language, that name the coaching words the
  * recognizer otherwise mishears. Only these words - a drill has no players, so
  * unlike match dictation no names or roster go with the audio.
+ *
+ * Prose, not a word list: OpenAI's guide shows a transcription prompt as a
+ * sentence of context ("A customer support call about ...") and says the
+ * prompt should match the audio language
+ * (developers.openai.com/api/docs/guides/speech-to-text, "Prompting"). The
+ * earlier bare "Jalkapalloharjoite: rondo, kartio, ..." list was what the
+ * model handed back as the transcript of a quiet take; anything it still
+ * echoes is caught by isPromptEcho in the engine.
  */
-const SKETCH_DICTATION_TERMS: Record<'fi' | 'en', string> = {
+const SKETCH_DICTATION_HINT: Record<'fi' | 'en', string> = {
   fi:
-    'Jalkapalloharjoite: rondo, kartio, tötsä, jalkapohja, laituri, keskitys, seinäsyöttö, pujottelu, pienpeli, ' +
-    'maalivahti, harhautus, puolustaja, hyökkääjä, pikkumaali, ylivoima, alivoima, prässi, kosketus.',
+    'Valmentaja kuvailee jalkapalloharjoitetta. Siinä voi olla rondoja, kartioita, tötsiä, jalkapohjalla ' +
+    'kuljetusta, laitureita, keskityksiä, seinäsyöttöjä, pujottelua, pienpeliä, maalivahteja, harhautuksia, ' +
+    'puolustajia, hyökkääjiä, pikkumaaleja, ylivoimaa ja prässiä.',
   en:
-    'Football drill: rondo, cones, sole of the foot, winger, cross, one-two, dribbling slalom, small-sided game, ' +
-    'goalkeeper, feint, defender, attacker, small goals, overload, press, touch.',
+    'A coach describes a football drill. It may have rondos, cones, sole-of-the-foot touches, wingers, crosses, ' +
+    'one-twos, a dribbling slalom, a small-sided game, goalkeepers, feints, defenders, attackers, small goals, ' +
+    'an overload and a press.',
 };
 
 /** The transcription language for the coach's UI language (fi or en). */
@@ -104,7 +120,7 @@ export function sketchDictationLanguage(language: string): 'fi' | 'en' {
 }
 
 export function sketchDictationPrompt(language: string): string {
-  return SKETCH_DICTATION_TERMS[sketchDictationLanguage(language)];
+  return SKETCH_DICTATION_HINT[sketchDictationLanguage(language)];
 }
 
 /** Appends a transcribed take to the idea text (on its own line), within the idea's cap. */
@@ -130,7 +146,17 @@ export function sketchReasoningEffort(model: string): ReasoningEffort | undefine
   return /^(gpt-5|gpt-6|o[134])(\b|-|$)/.test(model) ? 'low' : undefined;
 }
 
+/** Where the picture came from: the pen ('sketch') or a cropped photo ('photo'). */
+export type SketchSource = 'sketch' | 'photo';
+
+/** The note's cap: one or two sentences for the coach. */
+export const SKETCH_NOTE_MAX = 400;
+
 export interface SketchInput {
+  /** Default 'sketch'. */
+  source?: SketchSource;
+  /** The size of the cropped photo that will be sent (for the estimate). */
+  photoSize?: { w: number; h: number };
   area: DrillDiagramArea;
   strokes: DrillDiagramDrawing[];
   idea: string;
@@ -148,6 +174,14 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 
 /** What the model reads as data: the idea, the hints and the strokes in pitch coordinates. */
 export function sketchPayload(input: SketchInput): Record<string, unknown> {
+  if (input.source === 'photo') {
+    // A photo has no strokes and no drawn area: the model picks the area.
+    return {
+      source: 'photo',
+      idea: input.idea.trim().slice(0, SKETCH_IDEA_MAX),
+      hints: { players: input.players ?? null, minutes: input.minutes ?? null, age: input.age ?? null },
+    };
+  }
   return {
     area: input.area,
     idea: input.idea.trim().slice(0, SKETCH_IDEA_MAX),
@@ -196,7 +230,7 @@ export function sketchResponseSchema(): Record<string, unknown> {
     additionalProperties: false,
     required: [
       'name', 'category', 'durationMinutes', 'description', 'pointsHeading', 'coachingPoints',
-      'playersMin', 'playersMax', 'ageMin', 'ageMax', 'easier', 'harder', 'equipment', 'diagram',
+      'playersMin', 'playersMax', 'ageMin', 'ageMax', 'easier', 'harder', 'equipment', 'diagram', 'note',
     ],
     properties: {
       name: { type: 'string' },
@@ -211,6 +245,7 @@ export function sketchResponseSchema(): Record<string, unknown> {
       ageMax: nullable({ type: 'integer' }),
       easier: nullable({ type: 'string' }),
       harder: nullable({ type: 'string' }),
+      note: nullable({ type: 'string' }),
       equipment: {
         type: 'array',
         items: {
@@ -350,6 +385,7 @@ export function drillToSketchAnswer(drill: Drill): Record<string, unknown> {
     ageMax: drill.ageMax ?? null,
     easier: drill.easier ?? null,
     harder: drill.harder ?? null,
+    note: null,
     equipment: drill.equipment.map((e) => ({ type: e.type, quantity: e.quantity })),
     diagram: d
       ? {
@@ -383,24 +419,44 @@ function exampleAnswer(language: string): string {
 const instructionsCache = new Map<string, string>();
 
 /** What the model is told before it sees the sketch. English; the drill's text in the coach's language. */
-export function buildSketchInstructions(language: string): string {
-  const key = isFinnish(language) ? 'fi' : 'en';
+export function buildSketchInstructions(language: string, source: SketchSource = 'sketch'): string {
+  const key = `${isFinnish(language) ? 'fi' : 'en'}:${source}`;
   const hit = instructionsCache.get(key);
   if (hit) return hit;
-  const text = composeInstructions(language);
+  const text = composeInstructions(language, source);
   instructionsCache.set(key, text);
   return text;
 }
 
-function composeInstructions(language: string): string {
+/** The INPUT part for a photo instead of a pen sketch. */
+const PHOTO_INPUT = [
+  'INPUT: a PHOTO the coach took or picked and cropped, and JSON with: source "photo", idea (the coach\'s own words, maybe dictated with typos, maybe empty) and hints (players / minutes / age, null when not given).',
+  'The photo may be a whiteboard, a paper sketch, a printed page or book, or a screenshot. It may be tilted, blurry or partly cut off.',
+  '- Read the handwritten or printed text (Finnish or English) and use it for the description, coaching points, easier / harder and equipment. Keep what it says; fix only obvious spelling.',
+  '- Drawn symbols, common conventions (they vary between coaches and books, so prefer a legend or the text when the picture has one): circles, crosses (X) and triangles are players (two shapes or colours = two teams) or cones; small filled dots are cones or balls; a solid arrow = a pass, a dashed arrow = a run without the ball, a wavy / zigzag arrow = a dribble; rectangles are areas or small goals.',
+  '- Choose the area that fits: "half" when a goal and a penalty box are drawn, "full" for a whole pitch, otherwise "grid". Place things where the photo has them, mapped onto the coordinates below.',
+  '- Ignore what is not about the drill (other notes, logos, page numbers, people, the room).',
+  '- If the photo has SEVERAL drills, build only the most prominent / central one and name the others in note.',
+  '- note: one or two short sentences for the coach in the output language - other drills in the photo, or text you could not read - else null. Never put names of people in it.',
+].join('\n');
+
+function composeInstructions(language: string, source: SketchSource): string {
   const outLanguage = isFinnish(language) ? 'Finnish' : 'English';
   const example = exampleAnswer(language);
+  const input =
+    source === 'photo'
+      ? PHOTO_INPUT
+      : [
+          'INPUT: a picture of the sketch (pen strokes on the pitch) and JSON with: area, idea (the coach\'s own words, maybe dictated with typos), hints (players / minutes / age, null when not given) and strokes (the pen strokes as points in pitch coordinates - use these for exact positions; the picture shows the whole).',
+          'Strokes are freehand: dots or small circles are usually players or cones, long lines with a head are movements, boxes are areas. Colours mean nothing fixed; the idea text wins over your reading of the picture. note: null (or one short sentence if something in the sketch was unclear).',
+        ].join('\n');
   return [
-    'You turn a youth football coach\'s rough drill sketch and spoken idea into one clear, practical drill for a training-planner app.',
-    `Write every text field (name, description, coaching points, easier, harder, equipment, diagram texts) in ${outLanguage}. Plain words a volunteer coach of 6-15 year olds understands; short sentences.`,
+    source === 'photo'
+      ? 'You turn a photo of a drill (a youth football coach\'s whiteboard, paper or a printed page) and the coach\'s idea into one clear, practical drill for a training-planner app.'
+      : 'You turn a youth football coach\'s rough drill sketch and spoken idea into one clear, practical drill for a training-planner app.',
+    `Write every text field (name, description, coaching points, easier, harder, equipment, diagram texts, note) in ${outLanguage}. Plain words a volunteer coach of 6-15 year olds understands; short sentences.`,
     '',
-    'INPUT: a picture of the sketch (pen strokes on the pitch) and JSON with: area, idea (the coach\'s own words, maybe dictated with typos), hints (players / minutes / age, null when not given) and strokes (the pen strokes as points in pitch coordinates - use these for exact positions; the picture shows the whole).',
-    'Strokes are freehand: dots or small circles are usually players or cones, long lines with a head are movements, boxes are areas. Colours mean nothing fixed; the idea text wins over your reading of the picture.',
+    input,
     '',
     'COORDINATES: x 0..68 across the drawn area (left to right), y 0..100 along it (top to bottom), whatever the area. "half" = half a pitch, the goal at the top (y 0), the halfway line at the bottom (y 100). "full" = a whole pitch, goals at y 0 and y 100. "grid" = a square practice area without pitch markings. Keep the sketch\'s area and put things where the sketch has them. Every x, y must be inside these ranges.',
     '',
@@ -420,11 +476,15 @@ function composeInstructions(language: string): string {
   ].join('\n');
 }
 
-/** The user message: the data as text, and the sketch (a PNG or JPEG data URL) as a low-detail image. */
+/**
+ * The user message: the data as text, and ONE picture - the sketch (PNG / JPEG,
+ * low detail: flat strokes) or the cropped photo (JPEG, high detail: the model
+ * has to read handwriting).
+ */
 export function buildSketchUserContent(input: SketchInput, imageDataUrl: string | null): ChatContentPart[] {
   const parts: ChatContentPart[] = [{ type: 'text', text: JSON.stringify(sketchPayload(input)) }];
   if (imageDataUrl && /^data:image\/(png|jpeg);base64,/.test(imageDataUrl)) {
-    parts.push({ type: 'image_url', image_url: { url: imageDataUrl, detail: 'low' } });
+    parts.push({ type: 'image_url', image_url: { url: imageDataUrl, detail: input.source === 'photo' ? 'high' : 'low' } });
   }
   return parts;
 }
@@ -436,8 +496,10 @@ const CHARS_PER_TOKEN = 4;
  * (thinking included) as the ceiling, so the figure is an upper bound.
  */
 export function estimateSketchUsd(input: SketchInput, model: string = DRILL_SKETCH_MODEL): number {
+  const imageTokens =
+    input.source === 'photo' ? photoImageTokens(input.photoSize?.w ?? 1600, input.photoSize?.h ?? 1600) : SKETCH_IMAGE_TOKENS;
   const inputTokens =
-    (buildSketchInstructions(input.language).length + JSON.stringify(sketchPayload(input)).length) / CHARS_PER_TOKEN + SKETCH_IMAGE_TOKENS;
+    (buildSketchInstructions(input.language, input.source).length + JSON.stringify(sketchPayload(input)).length) / CHARS_PER_TOKEN + imageTokens;
   return Math.ceil(completionUsd(inputTokens, SKETCH_MAX_COMPLETION_TOKENS, model) * 100) / 100;
 }
 
@@ -468,6 +530,8 @@ export interface SketchDraft {
   drill: Drill;
   /** Items of the answer left out because they were invalid (off the board, unknown kind or id, over a cap). */
   dropped: number;
+  /** The model's short note for the coach (e.g. other drills in a photo), when it gave one. */
+  note?: string;
 }
 
 /** One arrow of the answer as stored, or null when it is invalid. Counts dropped waypoints. */
@@ -643,7 +707,8 @@ export function mapSketchAnswer(
   if (!hasText && !hasPicture) return null;
   // No name: the editor's own "give it a name" rule asks for one on save.
   if (!name) out = { ...out, name: '' };
-  return { drill: out, dropped };
+  const note = typeof raw.note === 'string' ? raw.note.trim().slice(0, SKETCH_NOTE_MAX) : '';
+  return { drill: out, dropped, ...(note ? { note } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -681,7 +746,7 @@ export async function draftDrillFromSketch({
   const { content, ranOut, billed, inputTokens, outputTokens, shape } = await postChatCompletion({
     model,
     messages: [
-      { role: 'system', content: buildSketchInstructions(input.language) },
+      { role: 'system', content: buildSketchInstructions(input.language, input.source) },
       { role: 'user', content: buildSketchUserContent(input, imageDataUrl) },
     ],
     responseFormat: {

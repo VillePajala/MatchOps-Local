@@ -73,6 +73,10 @@ export interface AiDrillDraftInfo {
   /** Items of the answer left out as invalid. */
   dropped: number;
   model: string;
+  /** 'photo': made from a cropped photo (no overlay). Default the pen sketch. */
+  source?: 'sketch' | 'photo';
+  /** The model's short note for the coach (e.g. other drills in the photo). */
+  note?: string;
 }
 
 interface DrillEditorProps {
@@ -457,8 +461,15 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose }: 
         {aiDraft && (
           <div className={`${cardStyle} flex flex-col gap-2`} data-testid="drill-ai-draft-note">
             <p className="text-[15px] leading-snug text-ink">
-              {t('training.ai.draftNote', 'Made by AI from your sketch. Check everything: nothing is saved until you press Save drill.')}
+              {aiDraft.source === 'photo'
+                ? t('training.ai.draftNotePhoto', 'Made by AI from your photo. Check everything: nothing is saved until you press Save drill.')
+                : t('training.ai.draftNote', 'Made by AI from your sketch. Check everything: nothing is saved until you press Save drill.')}
             </p>
+            {aiDraft.note && (
+              <p className="text-[15px] leading-snug text-ink" data-testid="drill-ai-note">
+                {t('training.ai.note', 'AI: {{note}}', { note: aiDraft.note })}
+              </p>
+            )}
             {aiDraft.dropped > 0 && (
               <p className={subtextStyle} data-testid="drill-ai-dropped">
                 {t('training.ai.dropped', '{{count}} invalid items in the answer were left out.', { count: aiDraft.dropped })}
