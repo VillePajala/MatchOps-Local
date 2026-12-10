@@ -19,6 +19,7 @@
 
 import { ValidationError } from '@/interfaces/DataStoreErrors';
 import type { GameType } from '@/types/game';
+import { EQUIPMENT_GROUPS_MAX, isEquipmentKind, type EquipmentKind } from './equipment';
 
 // ---------------------------------------------------------------------------
 // Drills
@@ -41,11 +42,27 @@ export const DRILL_CATEGORIES = [
 ] as const;
 export type DrillCategory = (typeof DRILL_CATEGORIES)[number];
 
+/**
+ * One row of a drill's equipment (Välineet). The fields after `color` are the
+ * phase 1 model (equipment.ts): older versions read only `type` and `quantity`.
+ */
 export interface DrillEquipment {
-  /** Free text the coach types ("kartiot", "liivit"); never translated. */
+  /**
+   * An own thing's name as the coach typed it ("liivisarja"), never translated;
+   * for a fixed type (`kind`) its name when saved ("kartiota", "pallo / pelaaja").
+   */
   type: string;
+  /** How many (an auto row: the diagram's count x groups); per player: how many each player needs. */
   quantity: number;
   color?: string;
+  /** A fixed type (EQUIPMENT_KINDS); absent = own text ("Oma väline"). */
+  kind?: EquipmentKind;
+  /** The count is per player ("1 / pelaaja"). */
+  perPlayer?: true;
+  /** Filled from the diagram ("Piirroksesta"), recomputed with it; absent = the coach's own row, never overwritten. */
+  auto?: true;
+  /** The drill's "× ryhmää" multiplier (2-20), on every row; absent = 1. */
+  groups?: number;
 }
 
 /**
@@ -880,7 +897,23 @@ function normalizeEquipment(raw: unknown): DrillEquipment[] {
     const quantity = typeof item.quantity === 'number' && Number.isFinite(item.quantity)
       ? Math.min(999, Math.max(0, Math.round(item.quantity)))
       : 1;
-    out.push({ type, quantity, ...optional('color', str(item.color, 32)) });
+    // The phase 1 fields as stored (P: Välineet); an older free-text row stays as it is
+    // (the editor and the kit list read its fixed type from the text: equipment.ts resolveEquipment).
+    const kind = isEquipmentKind(item.kind) ? item.kind : undefined;
+    const perPlayer = kind !== undefined && item.perPlayer === true;
+    const groups =
+      typeof item.groups === 'number' && Number.isFinite(item.groups) && item.groups >= 2
+        ? Math.min(EQUIPMENT_GROUPS_MAX, Math.round(item.groups))
+        : undefined;
+    out.push({
+      type,
+      quantity,
+      ...optional('color', str(item.color, 32)),
+      ...optional('kind', kind),
+      ...(perPlayer ? { perPlayer: true as const } : {}),
+      ...(kind !== undefined && item.auto === true ? { auto: true as const } : {}),
+      ...optional('groups', groups),
+    });
   }
   return out;
 }

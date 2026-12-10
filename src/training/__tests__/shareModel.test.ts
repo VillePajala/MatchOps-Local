@@ -11,6 +11,7 @@ import {
   PHONE_MAX_H,
   SHARE_PAGE,
   clampTexts,
+  detailColumns,
   keyFrameIndex,
   gridPages,
   stripWidths,
@@ -32,8 +33,20 @@ jest.mock('../feature', () => ({
 }));
 
 
-/** The fallback text with its {{vars}} filled in, as the app shows without a translation. */
+/** The equipment types' Finnish names (P): the kit list reads a fixed type in the coach's language. */
+const FI_KIND: Record<string, [string, string]> = {
+  cone: ['kartio', 'kartiota'],
+  ball: ['pallo', 'palloa'],
+  goal_small: ['pikkumaali', 'pikkumaalia'],
+  goal: ['maali', 'maalia'],
+  bib: ['liivi', 'liiviä'],
+};
+
+/** The fallback text with its {{vars}} filled in, as the app shows without a translation (the equipment in Finnish). */
 const t = ((key: string, fallback?: string | Record<string, unknown>, options?: Record<string, unknown>) => {
+  const kind = /^training\.equipment\.kind\.(\w+)$/.exec(key)?.[1];
+  if (kind && FI_KIND[kind]) return FI_KIND[kind][options?.count === 1 ? 0 : 1];
+  if (key === 'training.equipment.unitPlayer') return 'pelaaja';
   const text = typeof fallback === 'string' ? fallback : key;
   const vars = (typeof fallback === 'object' ? fallback : options) ?? {};
   return text.replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String(vars[name] ?? ''));
@@ -396,6 +409,47 @@ describe('the PDF grid and running order (mock-up ottelulehti-a)', () => {
   });
 });
 
+/** Bug (owner 2026-12-10): a PDF detail page's column started with a divider line. */
+describe('detailColumns: a column starts with its heading, never a divider', () => {
+  const item = (over: Partial<Parameters<typeof detailColumns>[0]> = {}) => ({
+    paragraphs: ['Do this.', 'Then that.'],
+    points: ['Look up'],
+    pointsHeading: 'Painopisteet',
+    adaptations: [
+      { label: 'Helpota', text: 'Bigger area' },
+      { label: 'Vaikeuta', text: 'Two touches' },
+    ],
+    equipment: ['4 kartiota'],
+    ...over,
+  });
+  const firstIsClean = (col: ReturnType<typeof detailColumns>['left']) => col.length === 0 || col[0].kind !== 'head' || !col[0].rule;
+
+  it('the right column starts with Helpota (no rule); the later headings part with a rule', () => {
+    const { left, right } = detailColumns(item(), 'Välineet');
+    expect(right[0]).toEqual({ kind: 'head', label: 'Helpota', rule: false });
+    expect(right.filter((p) => p.kind === 'head').map((p) => p.kind === 'head' && p.rule)).toEqual([false, true, true]);
+    // The points' heading under the instructions keeps its rule.
+    expect(left.map((p) => p.kind)).toEqual(['paragraph', 'paragraph', 'head', 'point']);
+    expect(left[2]).toEqual({ kind: 'head', label: 'Painopisteet', rule: true });
+  });
+
+  it('without instructions the left column starts with Painopisteet, not a divider; any mix starts clean', () => {
+    expect(detailColumns(item({ paragraphs: [] }), 'Välineet').left[0]).toEqual({ kind: 'head', label: 'Painopisteet', rule: false });
+    const cases = [
+      item({ paragraphs: [], adaptations: [] }),
+      item({ adaptations: [], equipment: [] }),
+      item({ points: [], adaptations: [{ label: 'Vaikeuta', text: 'x' }] }),
+      item({ paragraphs: [], points: [], adaptations: [], equipment: ['1 maali'] }),
+    ];
+    for (const c of cases) {
+      const cols = detailColumns(c, 'Välineet');
+      expect(firstIsClean(cols.left)).toBe(true);
+      expect(firstIsClean(cols.right)).toBe(true);
+    }
+    expect(detailColumns(item({ adaptations: [], equipment: [] }), 'Välineet').right).toEqual([]);
+  });
+});
+
 describe('keyFrameIndex (#33)', () => {
   it('the frame with the most arrows; the first on a tie', () => {
     const base = drill().diagram!;
@@ -486,6 +540,30 @@ describe('the equipment summary', () => {
     expect(mergeEquipment([{ equipment: [{ type: 'palloa', quantity: 10 }, { type: 'palloa / ryhmä', quantity: 2 }] }], 14, 'fi')).toEqual(['10 palloa (+2 / ryhmä)']);
     // Only per-unit, uncounted: as written.
     expect(mergeEquipment([{ equipment: [{ type: 'palloa / ryhmä', quantity: 2 }] }], 14, 'fi')).toEqual(['2 palloa / ryhmä']);
+  });
+
+  /** P (owner 2026-12-10): fixed types merge with older text rows; the multiplier is in the count; per player counts with the team. */
+  it('fixed types: one row per type with the older text rows, the groups already counted, per player with the team size', () => {
+    const lib: Record<string, Pick<Drill, 'category' | 'equipment'> & { name?: string }> = {
+      d1: {
+        category: 'technical',
+        equipment: [
+          { type: 'kartiota', kind: 'cone', quantity: 12, auto: true, groups: 3 },
+          { type: 'pallo / pelaaja', kind: 'ball', quantity: 1, perPlayer: true, groups: 3 },
+        ],
+      },
+      d2: { category: 'rondo', equipment: [{ type: 'Kartiot', quantity: 8 }, { type: 'palloa', quantity: 6 }, { type: 'liivisarja', quantity: 2 }] },
+      d3: { category: 'game', equipment: [{ type: 'pikkumaalia', kind: 'goal_small', quantity: 4 }, { type: 'liiviä (2 väriä)', quantity: 8 }, { type: 'liivi', kind: 'bib', quantity: 6 }] },
+    };
+    const m = buildShareModel(
+      input(session({ expectedCount: 14, blocks: [drillBlock('a', { drillId: 'd1' }), drillBlock('b', { drillId: 'd2' }), drillBlock('c', { drillId: 'd3' })] }), {
+        drillInfo: (id) => lib[id],
+      }),
+    );
+    // "Kartiot" and the fixed cone are one row; "liiviä (2 väriä)" and the fixed bib too; 14 players x 1 ball.
+    expect(m.equipment).toEqual(['14 palloa (1 / pelaaja)', '12 kartiota', '4 pikkumaalia', '2 liivisarja', '8 liiviä']);
+    const a = m.sections.flatMap((x) => (x.kind === 'item' ? [x.item] : []))[0];
+    expect(a.equipment).toEqual(['12 kartiota', '1 pallo / pelaaja']);
   });
 
   it("the band's team line: the team's name, with the age group when the name lacks it", () => {

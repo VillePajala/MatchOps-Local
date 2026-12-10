@@ -706,16 +706,23 @@ describe('DrillLibrary', () => {
     fireEvent.change(screen.getByTestId('drill-description'), { target: { value: 'Ensimmäinen kappale.\n\nToinen kappale.' } });
     fireEvent.click(screen.getByTestId('drill-points-heading-technical'));
     fireEvent.change(screen.getByTestId('drill-points'), { target: { value: 'Katse ylös\n\nAvaa vartalo' } });
+    // P: a fixed type from the list, then an own thing (free text).
     fireEvent.click(screen.getByTestId('drill-equipment-add'));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Equipment 1' }), { target: { value: 'kartiot' } });
+    fireEvent.click(screen.getByTestId('drill-equipment-add-cone'));
+    fireEvent.change(screen.getAllByTestId('drill-equipment-quantity')[0], { target: { value: '6' } });
+    fireEvent.click(screen.getByTestId('drill-equipment-add'));
+    // A type already in the list is not offered twice.
+    expect(screen.queryByTestId('drill-equipment-add-cone')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('drill-equipment-add-own'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Equipment 2' }), { target: { value: ' liivisarja ' } });
     // D1: the name takes the row and the count a fixed width - the count's field never
     // takes the full width (it used to, and the name shrank to nothing).
     const nameField = screen.getByTestId('drill-equipment-name');
-    const quantityField = screen.getByTestId('drill-equipment-quantity');
-    expect(nameField).toHaveValue('kartiot');
+    const quantityField = screen.getAllByTestId('drill-equipment-quantity')[1];
+    expect(nameField).toHaveValue(' liivisarja ');
     expect(nameField.className.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'min-w-0']));
-    expect(nameField.className).not.toMatch(/\bw-20/);
-    expect(quantityField.className.split(' ')).toEqual(expect.arrayContaining(['w-20!', 'flex-none']));
+    expect(nameField.className).not.toMatch(/\bw-16/);
+    expect(quantityField.className.split(' ')).toEqual(expect.arrayContaining(['w-16!', 'flex-none']));
     // The picture is drawn on the full screen (the form shows a preview).
     fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     tapBoard(100, 100);
@@ -733,7 +740,11 @@ describe('DrillLibrary', () => {
       description: 'Ensimmäinen kappale.\n\nToinen kappale.',
       coachingPoints: ['Katse ylös', 'Avaa vartalo'],
       pointsHeading: 'technical',
-      equipment: [{ type: 'kartiot', quantity: 1 }],
+      // A fixed type is stored with its name for older versions; own text trimmed.
+      equipment: [
+        { type: 'cones', kind: 'cone', quantity: 6 },
+        { type: 'liivisarja', quantity: 1 },
+      ],
       source: 'own',
     });
     expect(saved.diagram?.players).toHaveLength(1);
@@ -1730,5 +1741,112 @@ describe('sizes ("Merkkien koko" and an item\'s own size)', () => {
   it('a drawing without sizes draws exactly as before (no scale transforms)', () => {
     const { container } = render(<DrillDiagramBoard diagram={drill().diagram!} width={340} still />);
     expect(container.querySelectorAll('g[transform^="scale"]')).toHaveLength(0);
+  });
+});
+
+/** Phase 1 P (owner 2026-12-10): Välineet, Teemat and 16+ in the drill editor. */
+describe('DrillEditor: planning (P)', () => {
+  const pictured = (equipment: Drill['equipment'] = []) =>
+    drill({
+      equipment,
+      diagram: {
+        ...drill().diagram!,
+        objects: [
+          { type: 'cone', x: 5, y: 5 },
+          { type: 'cone', x: 15, y: 5 },
+          { type: 'cone', x: 25, y: 5 },
+          { type: 'goal_small', x: 30, y: 90 },
+          { type: 'coach', x: 50, y: 50 },
+        ],
+      },
+    });
+  const rows = () => screen.getAllByTestId('drill-equipment-row');
+  const row = (kind: string) => rows().find((r) => r.getAttribute('data-kind') === kind)!;
+  const quantity = (kind: string) => (within(row(kind)).getByTestId('drill-equipment-quantity') as HTMLInputElement).value;
+
+  /** @critical the drawing fills the list; the multiplier counts; a row by hand is never overwritten */
+  it('equipment from the drawing, × groups, a row by hand with Reset, per player, and what is saved', async () => {
+    const onSave = jest.fn().mockResolvedValue(true);
+    render(<DrillEditor drill={pictured([{ type: 'liivisarja', quantity: 2 }])} isNew={false} onSave={onSave} onClose={jest.fn()} />);
+    // The coach is not equipment; the own row stays first.
+    expect(rows().map((r) => r.getAttribute('data-kind'))).toEqual(['own', 'cone', 'goal_small']);
+    expect(within(row('cone')).getByTestId('drill-equipment-from-diagram')).toHaveTextContent('From the drawing');
+    expect(quantity('cone')).toBe('3');
+    // Opening a drill is not a change: no auto row may make it dirty.
+    fireEvent.click(screen.getByTestId('drill-editor-cancel'));
+    expect(screen.queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument();
+
+    // × 2 groups: the drawing's counts double, the own row does not.
+    fireEvent.click(screen.getByTestId('drill-equipment-groups-more'));
+    expect(screen.getByTestId('drill-equipment-groups-value')).toHaveTextContent('2');
+    expect(quantity('cone')).toBe('6');
+    expect(quantity('goal_small')).toBe('2');
+    expect(quantity('own')).toBe('2');
+
+    // The cones by hand: "by hand" and Reset; the multiplier no longer touches them.
+    fireEvent.change(within(row('cone')).getByTestId('drill-equipment-quantity'), { target: { value: '10' } });
+    fireEvent.blur(within(row('cone')).getByTestId('drill-equipment-quantity'));
+    expect(within(row('cone')).getByTestId('drill-equipment-manual')).toHaveTextContent('by hand');
+    expect(within(row('cone')).queryByTestId('drill-equipment-from-diagram')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('drill-equipment-groups-more'));
+    expect(quantity('cone')).toBe('10');
+    expect(quantity('goal_small')).toBe('3');
+    fireEvent.click(within(row('cone')).getByTestId('drill-equipment-reset'));
+    expect(quantity('cone')).toBe('9');
+    expect(within(row('cone')).getByTestId('drill-equipment-from-diagram')).toBeInTheDocument();
+
+    // A ball each: "+ Add equipment" > Ball, "/ player".
+    fireEvent.click(screen.getByTestId('drill-equipment-add'));
+    fireEvent.click(screen.getByTestId('drill-equipment-add-ball'));
+    fireEvent.change(within(row('ball')).getByTestId('drill-equipment-unit'), { target: { value: 'player' } });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    expect(onSave.mock.calls[0][0].equipment).toEqual([
+      { type: 'liivisarja', quantity: 2, groups: 3 },
+      { type: 'cones', kind: 'cone', quantity: 9, auto: true, groups: 3 },
+      { type: 'mini goals', kind: 'goal_small', quantity: 3, auto: true, groups: 3 },
+      { type: 'ball / player', kind: 'ball', quantity: 1, perPlayer: true, groups: 3 },
+    ]);
+  });
+
+  it('an older text row is read as its type and overrides the drawing ("by hand"); a new drawn thing joins as an auto row', () => {
+    render(<DrillEditor drill={pictured([{ type: 'Kartiot', quantity: 8 }])} isNew={false} onSave={jest.fn()} onClose={jest.fn()} />);
+    expect(rows().map((r) => r.getAttribute('data-kind'))).toEqual(['cone', 'goal_small']);
+    expect(quantity('cone')).toBe('8');
+    expect(within(row('cone')).getByTestId('drill-equipment-manual')).toBeInTheDocument();
+    expect((within(row('cone')).getByTestId('drill-equipment-kind') as HTMLSelectElement).value).toBe('cone');
+  });
+
+  it('Teemat: the selected ones and the six most used; "Show all (N)" opens the rest', () => {
+    const library = [
+      drill({ focusTags: ['physical', 'goalkeeping'] }),
+      drill({ focusTags: ['physical'] }),
+      drill({ focusTags: ['Pressing'] }),
+    ];
+    render(<DrillEditor drill={drill({ focusTags: ['transitions'] })} isNew={false} library={library} onSave={jest.fn()} onClose={jest.fn()} />);
+    const shown = () => screen.getAllByTestId('drill-tag').map((b) => b.getAttribute('data-tag'));
+    // physical (2), goalkeeping (1), the own Pressing (1), then the fixed order; "transitions" because it is selected.
+    expect(shown()).toEqual(['physical', 'goalkeeping', 'Pressing', 'warmup', 'passing', 'dribbling', 'transitions']);
+    expect(screen.getByRole('button', { name: 'Transitions' })).toHaveAttribute('aria-pressed', 'true');
+    // 10 fixed + 1 own theme of the library.
+    fireEvent.click(screen.getByTestId('drill-tags-all'));
+    expect(screen.queryByTestId('drill-tags-all')).not.toBeInTheDocument();
+    expect(shown()).toHaveLength(11);
+    expect(shown()).toContain('Pressing');
+  });
+
+  it('16+: a quick age open at the top', async () => {
+    const onSave = jest.fn().mockResolvedValue(true);
+    render(<DrillEditor drill={drill()} isNew={false} onSave={onSave} onClose={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('drill-age-16-'));
+    expect(screen.getByTestId('drill-age-16-')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('drill-age-16-').textContent).toBe('16+ yrs');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    expect(onSave.mock.calls[0][0]).toMatchObject({ ageMin: 16 });
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('ageMax');
   });
 });

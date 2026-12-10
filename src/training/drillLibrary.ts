@@ -115,6 +115,43 @@ export function tagsIn(drills: readonly Pick<Drill, 'focusTags'>[]): string[] {
   ];
 }
 
+/** Teemat chips shown before "Näytä kaikki" (phase 1 P): the selected ones and this many of the most used. */
+export const FOCUS_TAGS_SHOWN = 6;
+
+/**
+ * Every theme the editor offers, the most used first (phase 1 P): each fixed
+ * theme and each own theme of the given drills, by how many drills have it;
+ * ties keep the fixed list's order, then own themes A-Z. Own themes count
+ * case-insensitively (the first spelling seen).
+ */
+export function focusTagRanking(drills: readonly Pick<Drill, 'focusTags'>[]): string[] {
+  const counts = new Map<string, number>();
+  const spelling = new Map<string, string>();
+  for (const tag of DRILL_FOCUS_TAGS) {
+    counts.set(tag, 0);
+    spelling.set(tag, tag);
+  }
+  for (const d of drills) {
+    for (const tag of new Set(d.focusTags ?? [])) {
+      const key = isFixedFocusTag(tag) ? tag : tag.toLocaleLowerCase('fi');
+      if (!spelling.has(key)) spelling.set(key, tag);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  const fixedOrder = (key: string) => {
+    const i = (DRILL_FOCUS_TAGS as readonly string[]).indexOf(key);
+    return i < 0 ? DRILL_FOCUS_TAGS.length : i;
+  };
+  return [...counts.keys()]
+    .sort(
+      (a, b) =>
+        (counts.get(b) ?? 0) - (counts.get(a) ?? 0) ||
+        fixedOrder(a) - fixedOrder(b) ||
+        (spelling.get(a) ?? a).localeCompare(spelling.get(b) ?? b, 'fi', { sensitivity: 'base' }),
+    )
+    .map((key) => spelling.get(key) ?? key);
+}
+
 /** "4-8", "4+", "-8", or '' when the drill has no count. */
 export function playerRangeText(drill: Pick<Drill, 'playersMin' | 'playersMax'>): string {
   const { playersMin: min, playersMax: max } = drill;
@@ -134,11 +171,15 @@ export interface AgeRange {
   max?: number;
 }
 
-/** The editor's and the filters' quick choices (owner 2026-12-07): 6-9, 10-12, 13-15 years. */
-export const AGE_PRESETS: readonly Required<AgeRange>[] = [
+/**
+ * The editor's and the filters' quick choices (owner 2026-12-07): 6-9, 10-12,
+ * 13-15 years, and 16+ (phase 1 P, 2026-12-10: open at the top - youth and adults).
+ */
+export const AGE_PRESETS: readonly (AgeRange & { min: number })[] = [
   { min: 6, max: 9 },
   { min: 10, max: 12 },
   { min: 13, max: 15 },
+  { min: 16 },
 ];
 
 /** "6-9", "13-", "-9": a range as a select value; '' for none. */

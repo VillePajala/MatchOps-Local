@@ -10,6 +10,7 @@ import { PhasedDiagram } from './DrillDiagramBoard';
 import TrainingModal from './TrainingModal';
 import { DrillAdaptations, TextParagraphs, categoryLabel, drillAgeLabel, focusTagLabel, pointsHeadingLabel } from './DrillEditor';
 import { playerRangeText } from './drillLibrary';
+import { equipmentText } from './equipment';
 import type { Drill } from './types';
 
 
@@ -96,7 +97,7 @@ export default function StarterDrillView({
           <h3 id="starter-drill-equipment" className={sectionLabelStyle}>
             {t('training.starter.equipment', 'Equipment')}
           </h3>
-          <p className="text-[15px] leading-snug text-ink-2">{drill.equipment.map((e) => `${e.quantity} ${e.type}`).join(' · ')}</p>
+          <p className="text-[15px] leading-snug text-ink-2">{drill.equipment.map((e) => equipmentText(t, e)).join(' · ')}</p>
         </section>
       )}
 

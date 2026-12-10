@@ -17,6 +17,7 @@ import { pointsHeadingLabel } from './DrillEditor';
 import { blockName, groupLabel, partDrillName } from './SessionBlocks';
 import { minutesToClock, sessionTimeline } from './practiceCard';
 import { effectiveGroups, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
+import { equipmentNoun, kindName, kindOfNoun, type EquipmentKind } from './equipment';
 import type { Drill, DrillCopy, DrillDiagram, DrillEquipment, GroupsBlock, TrainingSession } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 
@@ -254,9 +255,16 @@ function pluralOf(noun: string, locale?: string): string {
  * cannot be counted stays on the thing's row as a note: "10 palloa (+2 / ruutu)".
  * Balls first, then cones, goals and bibs.
  */
-export function mergeEquipment(sources: readonly KitSource[], players: number | null, locale?: string): string[] {
+export function mergeEquipment(
+  sources: readonly KitSource[],
+  players: number | null,
+  locale?: string,
+  /** A fixed type's name for a count, in the coach's language (P): a fixed type's row reads in it whatever words the rows used. */
+  kindNameOf?: (kind: EquipmentKind, count: number) => string,
+): string[] {
   interface Row {
     key: string;
+    kind?: EquipmentKind;
     /** The largest count resolved (0: none). */
     quantity: number;
     /** "1 / pelaaja" when that count came from a per-unit amount. */
@@ -277,8 +285,11 @@ export function mergeEquipment(sources: readonly KitSource[], players: number | 
       const unitText = unitRaw?.trim();
       const unit = unitText?.toLocaleLowerCase();
       if (!noun || !(e.quantity > 0)) continue;
-      const key = equipmentKey(noun, locale);
-      const row = rows.get(key) ?? { key, quantity: 0, open: new Map<string, number>(), order: order++ };
+      // One row per fixed type (P: Välineet): "kartiota", "Kartiot / ruutu" and a fixed "kartio" are all cones.
+      const base = equipmentKey(noun, locale);
+      const kind = kindOfNoun(noun) ?? kindOfNoun(base);
+      const key = kind ? `#${kind}` : base;
+      const row = rows.get(key) ?? { key, ...(kind ? { kind } : {}), quantity: 0, open: new Map<string, number>(), order: order++ };
       if (e.quantity === 1) row.one ??= noun;
       else row.many ??= noun;
       let quantity = e.quantity;
@@ -304,7 +315,10 @@ export function mergeEquipment(sources: readonly KitSource[], players: number | 
     /pallo|ball/.test(key) ? 0 : /kartio|cone|merkki|marker|lautas/.test(key) ? 1 : /maali|goal/.test(key) ? 2 : /liivi|bib/.test(key) ? 3 : 4;
   // "Maalia" after a number reads "2 maalia" (an all-caps word stays).
   const tidy = (w: string) => (w.length > 1 && w.charAt(1) === w.charAt(1).toLocaleLowerCase() ? w.charAt(0).toLocaleLowerCase() + w.slice(1) : w);
-  const counted = (r: Row, n: number) => `${n} ${tidy(n === 1 ? (r.one ?? r.many ?? r.key) : (r.many ?? pluralOf(r.one ?? r.key, locale)))}`;
+  const counted = (r: Row, n: number) =>
+    r.kind && kindNameOf
+      ? `${n} ${kindNameOf(r.kind, n)}`
+      : `${n} ${tidy(n === 1 ? (r.one ?? r.many ?? r.key) : (r.many ?? pluralOf(r.one ?? r.key, locale)))}`;
   return [...rows.values()]
     .sort((a, b) => rank(a.key) - rank(b.key) || a.order - b.order)
     .map((r) => {
@@ -503,8 +517,11 @@ export function buildShareModel({ session, t, locale, ageGroup, teamName, player
     if (info.playersMin && info.playersMax) {
       item.players = t('training.share.playersRange', '{{min}}–{{max}} players', { min: info.playersMin, max: info.playersMax });
     }
-    const things = (info.equipment ?? []).filter((e) => e.type.trim() && e.quantity > 0);
-    item.equipment = things.map((e) => `${e.quantity} ${e.type.trim()}`);
+    // A fixed type by its name in this language ("4 kartiota", "1 pallo / pelaaja"); own text as written.
+    const things = (info.equipment ?? [])
+      .map((e) => ({ type: equipmentNoun(t, e), quantity: e.quantity }))
+      .filter((e) => e.type && e.quantity > 0);
+    item.equipment = things.map((e) => `${e.quantity} ${e.type}`);
     if (hasDrillContent(item)) kitLists.push({ equipment: things, groupSize: drillGroupSize(info.name ?? item.title) });
   }
   // The player count, for "1 pallo / pelaaja": the expected count, else the players who are here.
@@ -526,7 +543,7 @@ export function buildShareModel({ session, t, locale, ageGroup, teamName, player
       place: session.location?.trim() || null,
     },
     lengthText: t('training.share.length', 'Length {{n}} min', { n: total }),
-    equipment: mergeEquipment(kitLists, playerCount, locale),
+    equipment: mergeEquipment(kitLists, playerCount, locale, (kind, n) => kindName(t, kind, n)),
     meta,
     timeline: tl,
     sections,

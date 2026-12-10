@@ -141,6 +141,8 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
   const [starterOpen, setStarterOpen] = useState<Drill | null>(null);
   const [copying, setCopying] = useState(false);
   const starters = useMemo(() => getStarterDrills(i18n?.language), [i18n?.language]);
+  // The editor's most used themes (P): the coach's drills and the starter drills.
+  const themeLibrary = useMemo(() => [...drills, ...starters], [drills, starters]);
   const [query, setQuery] = useState('');
   // Browse category (#14): the same categories as "Lisää harjoite".
   const [shelf, setShelf] = useState<DrillShelf | null>(null);
@@ -536,7 +538,14 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
       )}
 
       {editing && (
-        <DrillEditor drill={editing.drill} isNew={editing.isNew} aiDraft={editing.ai} onSave={saveDrill} onClose={() => setEditing(null)} />
+        <DrillEditor
+          drill={editing.drill}
+          isNew={editing.isNew}
+          aiDraft={editing.ai}
+          library={themeLibrary}
+          onSave={saveDrill}
+          onClose={() => setEditing(null)}
+        />
       )}
 
       <ConfirmationModal

@@ -46,6 +46,7 @@ import {
   effectiveGroups,
   groupPool,
   moveBlock,
+  moveBlockTo,
   newGroupsBlock,
   saveChoicesFor,
   sessionPlaceOptions,
@@ -60,6 +61,7 @@ import { getStarterDrills } from './starterDrills';
 import { sessionDrillIds } from './drillBrowse';
 import { newDrill, practiceAgeOf } from './drillLibrary';
 import { useDrills } from './useDrills';
+import { useDragReorder } from './useDragReorder';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
 import { useTrainingSessions } from './useTrainingSessions';
 import { TRAINING_GROUPS_ENABLED } from './feature';
@@ -228,6 +230,11 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
 
   const set = <K extends keyof TrainingSession>(key: K, value: TrainingSession[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const setBlocks = useCallback((update: (blocks: TrainingBlock[]) => TrainingBlock[]) => setDraft((d) => ({ ...d, blocks: update(d.blocks) })), []);
+  // P: the rows reorder by their drag handle (⋮⋮).
+  const { listRef: reorderListRef, handle: dragHandle } = useDragReorder<HTMLOListElement>({
+    count: draft.blocks.length,
+    onMove: (from, to) => setBlocks((bs) => moveBlockTo(bs, from, to)),
+  });
 
   // The AI funnel (phase 1 "A"): "Ei harjoitetta" rows, "Luo harjoite (AI)", "Luo kaikki (AI)".
   const funnel = useAiRowFunnel({
@@ -732,7 +739,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           )}
           {funnel.band}
           {draft.blocks.length > 0 && (
-            <ol className={groupedListStyle}>
+            <ol ref={reorderListRef} className={groupedListStyle} aria-describedby="session-drag-hint">
               {draft.blocks.map((b, i) => {
                 const rowFunnel = funnel.rowProps(b);
                 return (
@@ -750,6 +757,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                   playerName={playerName}
                   onChange={replaceBlock}
                   onMove={(dir) => setBlocks((bs) => moveBlock(bs, i, dir))}
+                  dragHandle={draft.blocks.length > 1 ? dragHandle : undefined}
                   onRemove={() => removeBlock(b.id)}
                   onPickPartDrill={(blockId, itemId) => setPicking({ kind: 'part', blockId, itemId })}
                   onNewPartDrill={(blockId) => startNewDrill({ kind: 'part', blockId, itemId: null })}
@@ -762,6 +770,9 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
               })}
             </ol>
           )}
+          <p id="session-drag-hint" className="sr-only">
+            {t('training.session.dragHint', 'Drag a drill by its handle to change the order, or use the arrow keys on the handle.')}
+          </p>
           {/* #29b: the length split evenly over the harjoitteet of this practice (Undo in the toast). */}
           {canSplit && (
             <div className="flex justify-end">
@@ -874,6 +885,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
         <DrillEditor
           drill={drillEdit.drill}
           isNew={drillEdit.mode === 'new'}
+          library={library}
           onSave={saveFromDrillEditor}
           onClose={() => setDrillEdit(null)}
         />

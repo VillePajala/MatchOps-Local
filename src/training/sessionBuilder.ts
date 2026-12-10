@@ -326,6 +326,15 @@ export function moveBlock<T>(blocks: readonly T[], index: number, direction: -1 
   return next;
 }
 
+/** The block at `from` taken out and put at `to` (a drag, phase 1 P); out of range: unchanged. */
+export function moveBlockTo<T>(blocks: readonly T[], from: number, to: number): T[] {
+  if (from < 0 || from >= blocks.length || to < 0 || to >= blocks.length || from === to) return [...blocks];
+  const next = [...blocks];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}
+
 /** The blocks' minutes added up (a groups part as its own total). */
 export function blocksTotalMinutes(blocks: readonly TrainingBlock[]): number {
   return blocks.reduce((sum, b) => sum + blockMinutes(b), 0);

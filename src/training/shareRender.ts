@@ -941,6 +941,37 @@ export function gridPages(
   return { counts, kitPage: counts.length - 1 };
 }
 
+/** One piece of a PDF detail page's two text columns. */
+export type DetailPart =
+  | { kind: 'paragraph'; text: string }
+  | { kind: 'head'; label: string; rule: boolean }
+  | { kind: 'point'; text: string }
+  | { kind: 'text'; text: string };
+
+/**
+ * A PDF detail page's two text columns (phase 1 P): left the instructions and
+ * the points, right Helpota / Vaikeuta / Välineet. A heading has a navy rule
+ * above it to part it from what is above - never at a column's top: a column
+ * starts with its first paragraph or its first heading, not a divider. Pure:
+ * unit-tested.
+ */
+export function detailColumns(
+  item: Pick<ShareItem, 'paragraphs' | 'points' | 'pointsHeading' | 'adaptations' | 'equipment'>,
+  equipmentLabel: string,
+): { left: DetailPart[]; right: DetailPart[] } {
+  const left: DetailPart[] = item.paragraphs.map((text) => ({ kind: 'paragraph' as const, text }));
+  if (item.points.length > 0) {
+    left.push({ kind: 'head', label: item.pointsHeading, rule: left.length > 0 });
+    left.push(...item.points.map((text) => ({ kind: 'point' as const, text })));
+  }
+  const right: DetailPart[] = [];
+  const adds = [...item.adaptations, ...(item.equipment.length > 0 ? [{ label: equipmentLabel, text: item.equipment.join(', ') }] : [])];
+  for (const a of adds) {
+    right.push({ kind: 'head', label: a.label, rule: right.length > 0 }, { kind: 'text', text: a.text });
+  }
+  return { left, right };
+}
+
 function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel, opts: RenderOptions) {
   const { F, widthOf, inkRight, wrap, clampLines, imageOf, text, roundRect, picture, numberTag, phasesBadge, measure } = P.helpers;
   const u = (n: number) => n * PDF_SCALE;
@@ -1330,58 +1361,65 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
     const colGap = u(26);
     const leftW = ((W - colGap) * 1.25) / 2.25;
     const rightW = W - colGap - leftW;
-    const head = (label: string, w: number, first: boolean): Block => {
+    /** A section heading in a column: a navy rule above it, except at the column's top (P: a column starts with its heading). */
+    const head = (label: string, w: number, rule: boolean): Block => {
       const f = F.d(800, u(22 * k), true);
-      const top = first ? 0 : u(14 * k);
+      const top = rule ? u(14 * k) : 0;
+      const ruleH = rule ? u(3) + u(8 * k) : 0;
       const ls = wrap(label, f, w);
       return {
-        h: top + u(3) + u(8 * k) + ls.length * u(22 * k) + u(6 * k),
+        h: top + ruleH + ls.length * u(22 * k) + u(6 * k),
         draw: (ctx, x, y) => {
-          ctx.fillStyle = NAVY;
-          ctx.fillRect(x, y + top, w, u(3));
-          ls.forEach((l, i) => text(ctx, l, x, y + top + u(3) + u(8 * k) + u(22 * k) * i + u(18 * k), f, NAVY));
+          if (rule) {
+            ctx.fillStyle = NAVY;
+            ctx.fillRect(x, y + top, w, u(3));
+          }
+          ls.forEach((l, i) => text(ctx, l, x, y + top + ruleH + u(22 * k) * i + u(18 * k), f, NAVY));
         },
       };
     };
     const descF = F.b(400, u(14.5 * k));
     const descLh = u(14.5 * 1.5 * k);
-    const left: Block[] = [];
-    item.paragraphs.forEach((para, i) => {
-      if (i > 0) left.push({ h: u(8 * k), draw: () => undefined });
-      left.push(P.helpers.lines(wrap(para, descF, leftW), descF, INK, descLh));
-    });
-    if (item.points.length > 0) {
-      left.push(head(item.pointsHeading, leftW, false));
-      const liF = F.b(500, u(14 * k));
-      const liLh = u(14 * 1.4 * k);
-      for (const point of item.points) {
-        const ls = wrap(point, liF, leftW - u(18));
-        left.push({
-          h: ls.length * liLh + u(4 * k),
-          draw: (ctx, x, y) => {
-            ctx.fillStyle = AMBER;
-            const s = u(9 * k);
-            const top = y + u(5 * k);
-            ctx.beginPath();
-            ctx.moveTo(x + s * 0.2, top);
-            ctx.lineTo(x + s * 1.2, top);
-            ctx.lineTo(x + s, top + s);
-            ctx.lineTo(x, top + s);
-            ctx.closePath();
-            ctx.fill();
-            ls.forEach((l, i) => text(ctx, l, x + u(18), y + liLh * i + liLh * 0.72, liF, INK));
-          },
-        });
-      }
-    }
+    const liF = F.b(500, u(14 * k));
+    const liLh = u(14 * 1.4 * k);
     const adjF = F.b(400, u(14 * k));
     const adjLh = u(14 * 1.45 * k);
-    const right: Block[] = [];
-    const adds: { label: string; text: string }[] = [
-      ...item.adaptations,
-      ...(item.equipment.length > 0 ? [{ label: model.labels.equipment, text: item.equipment.join(', ') }] : []),
-    ];
-    adds.forEach((a, i) => right.push(head(a.label, rightW, i === 0), P.helpers.lines(wrap(a.text, adjF, rightW), adjF, INK, adjLh)));
+    const cols = detailColumns(item, model.labels.equipment);
+    const columnBlocks = (parts: readonly DetailPart[], w: number): Block[] =>
+      parts.map((part, i): Block => {
+        switch (part.kind) {
+          case 'head':
+            return head(part.label, w, part.rule);
+          case 'paragraph':
+            return P.helpers.stack([
+              ...(i > 0 && parts[i - 1].kind === 'paragraph' ? [{ h: u(8 * k), draw: () => undefined }] : []),
+              P.helpers.lines(wrap(part.text, descF, w), descF, INK, descLh),
+            ]);
+          case 'text':
+            return P.helpers.lines(wrap(part.text, adjF, w), adjF, INK, adjLh);
+          case 'point': {
+            const ls = wrap(part.text, liF, w - u(18));
+            return {
+              h: ls.length * liLh + u(4 * k),
+              draw: (ctx, x, y) => {
+                ctx.fillStyle = AMBER;
+                const s = u(9 * k);
+                const top = y + u(5 * k);
+                ctx.beginPath();
+                ctx.moveTo(x + s * 0.2, top);
+                ctx.lineTo(x + s * 1.2, top);
+                ctx.lineTo(x + s, top + s);
+                ctx.lineTo(x, top + s);
+                ctx.closePath();
+                ctx.fill();
+                ls.forEach((l, j) => text(ctx, l, x + u(18), y + liLh * j + liLh * 0.72, liF, INK));
+              },
+            };
+          }
+        }
+      });
+    const left = columnBlocks(cols.left, leftW);
+    const right = columnBlocks(cols.right, rightW);
     const L = P.helpers.stack(left);
     const R = P.helpers.stack(right);
     if (left.length || right.length) {

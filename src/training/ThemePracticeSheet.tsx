@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiOutlineScale } from 'react-icons/hi2';
+import { HiOutlineInformationCircle, HiOutlineScale } from 'react-icons/hi2';
 import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
@@ -15,6 +15,7 @@ import {
   chipSelectedStyle,
   chipStyle,
   groupedListStyle,
+  iconButtonEditStyle,
   inputBaseStyle,
   labelStyle,
   sectionLabelStyle,
@@ -22,6 +23,7 @@ import {
 } from '@/styles/modalStyles';
 import { Stepper, minutesText } from './SessionBlocks';
 import TrainingModal from './TrainingModal';
+import DrillPreviewSheet, { useLongPress } from './DrillPreviewSheet';
 import {
   COUNT_CHIPS,
   drillMinutes,
@@ -118,7 +120,9 @@ export default function ThemePracticeSheet({
   const [minutes, setMinutes] = useState(initialMinutes > 0 ? initialMinutes : 75);
   const [ageValue, setAgeValue] = useState(() => ageKey(practiceAge?.range));
   const ageOptions = useMemo(() => ageFilterOptions(t, practiceAge), [t, practiceAge]);
-  useEscapeToClose(true, onClose);
+  // P: the preview sheet over the list owns Escape while it is open (back closes the topmost by itself).
+  const [preview, setPreview] = useState<Drill | null>(null);
+  useEscapeToClose(true, onClose, !preview);
   useModalHardwareBack(true, onClose);
 
   const others = useMemo(() => sessions.filter((s) => s.id !== sessionId), [sessions, sessionId]);
@@ -158,6 +162,11 @@ export default function ThemePracticeSheet({
   const total = used + tickedList.reduce((sum, d) => sum + minutesOf(d), 0);
   const free = shown.filter((d) => !already.has(d.id)).length;
 
+  const longPress = useLongPress((row) => {
+    const d = shown.find((x) => x.id === row.dataset.drillId);
+    if (d) setPreview(d);
+  });
+
   const toggle = (id: string) =>
     !already.has(id) &&
     setTouched({ ...picks, ticked: ticked.has(id) ? picks.ticked.filter((x) => x !== id) : [...picks.ticked, id] });
@@ -194,9 +203,13 @@ export default function ThemePracticeSheet({
     const inIt = already.has(d.id);
     const n = inIt ? t('training.suggest.inPractice', 'Already in the practice session') : note(d);
     return (
-      <li key={d.id} className="relative before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden">
+      <li
+        key={d.id}
+        className="relative flex items-stretch before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden"
+      >
         <label
-          className={`flex min-h-14 items-center gap-3 py-2.5 pl-4 pr-3 ${inIt ? 'cursor-default opacity-55' : 'cursor-pointer'}`}
+          {...longPress}
+          className={`flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 pr-1 select-none [-webkit-touch-callout:none] ${inIt ? 'cursor-default opacity-55' : 'cursor-pointer'}`}
           data-testid="theme-practice-item"
           data-drill-id={d.id}
           data-in-practice={inIt || undefined}
@@ -225,6 +238,16 @@ export default function ThemePracticeSheet({
             </span>
           </span>
         </label>
+        {/* P: the drill before it is ticked (also a long press on the row) */}
+        <button
+          type="button"
+          onClick={() => setPreview(d)}
+          aria-label={t('training.picker.preview', 'Show the drill: {{name}}', { name: d.name })}
+          className={`${iconButtonEditStyle} my-auto mr-1.5 flex-shrink-0`}
+          data-testid="theme-practice-info"
+        >
+          <HiOutlineInformationCircle className="h-6 w-6" aria-hidden="true" />
+        </button>
       </li>
     );
   };
@@ -375,6 +398,19 @@ export default function ThemePracticeSheet({
             </section>
           )}
         </>
+      )}
+      {preview && (
+        <DrillPreviewSheet
+          drill={preview}
+          gameType={gameType}
+          addDisabledText={already.has(preview.id) ? t('training.suggest.inPractice', 'Already in the practice session') : undefined}
+          onAdd={() => {
+            // Adding = ticking it here (the sheet's own button adds the ticked ones).
+            if (!ticked.has(preview.id)) toggle(preview.id);
+            setPreview(null);
+          }}
+          onClose={() => setPreview(null)}
+        />
       )}
     </TrainingModal>
   );

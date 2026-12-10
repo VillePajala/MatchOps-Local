@@ -4,6 +4,12 @@
     {
       "date": "2026-12-10",
       "internal": true,
+      "en": ["Training planning, in testing only: preview a drill before adding it, drag to reorder, equipment counted from the drawing, a 16+ age."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: harjoitteen esikatselu, järjestys vetämällä, välineet piirroksesta laskettuna, ikä 16+."]
+    },
+    {
+      "date": "2026-12-10",
+      "internal": true,
       "en": ["Training planning, in testing only: drill pictures are drawn on the full screen, turn with the phone and keep the coach upright; up to six phases."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: harjoitekuva piirretään koko näytöllä, kääntyy puhelimen mukana ja valmentaja pysyy pystyssä; jopa kuusi vaihetta."]
     },

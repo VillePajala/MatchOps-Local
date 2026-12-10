@@ -860,7 +860,12 @@ describe('Translation File Validation', () => {
       // -1 training.drillsRowSub (the photo button and the Harjoitteet row are gone). 4902 on its own;
       // preview/treenit-all with the AI funnel: 4926.
       // + full-screen editor (E, +13 -4). 4935.
-      expect(enKeys.length).toBe(4935);
+      // Planning + sharing (P, owner 2026-12-10): +26 training.equipment.kind.* (13 fixed types, _one / _other),
+      // +13 training.equipment.* (unitPlayer, groups, groupsLess, groupsMore, groupsHint, own, unitLabel, unitCount,
+      // unitPerPlayer, fromDiagram, manual, reset, resetLabel), +5 drills.focusShowAll, picker.preview,
+      // card.tapToEnlarge, session.dragHandle, session.dragHint.
+      // preview/treenit-all with P: 4979.
+      expect(enKeys.length).toBe(4979);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1138,7 +1143,9 @@ describe('Translation File Validation', () => {
       // Words (-1 +1, see EN above). 4888.
       // Treenit structure (+16 -2, see EN above). preview/treenit-all with the AI funnel: 4926.
       // + full-screen editor (E, +13 -4). 4935.
-      expect(fiKeys.length).toBe(4935);
+      // Planning + sharing (+44, see EN above).
+      // preview/treenit-all with P: 4979.
+      expect(fiKeys.length).toBe(4979);
     });
   });
 });
