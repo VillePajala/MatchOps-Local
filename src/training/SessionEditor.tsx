@@ -11,7 +11,7 @@ import {
   HiOutlineMinusCircle,
   HiOutlinePencil,
   HiOutlineScale,
-  HiOutlineShare,
+  HiOutlineArrowUpOnSquare,
   HiOutlineTrash,
   HiOutlineUserGroup,
   HiPlus,
@@ -94,23 +94,20 @@ import {
 } from './types';
 
 /**
- * Build one training session (harjoitus), full screen. A practice is for the
- * whole age group (plan section 13 #2: no team choice). Date, time, place and
- * theme as chips (#4 / #5); the planned length; the harjoitteet in order
- * (#7) - "Suggest drills from the theme" first (#19), or one at a time from
- * the library or designed here ("New drill" opens the drill editor in place
- * and saves it to the library too, #16); the first one opens the picker on
- * the warm-up shelf (#18: the warm-up is an ordinary harjoite) - moved with
- * up / down buttons (never drag), with the total shown against the planned
- * length. "Ryhmissä" parts (models A / B / C, named groups, coaches, levels,
- * #10 / #12 / #13) and the expected count (#3, it sized the groups) are
- * offered only with TRAINING_GROUPS_ENABLED (hidden for now, #20); a session
- * that already has a groups part still shows it, its harjoitteet stay
- * editable and the part can be removed. Editing a harjoite asks where the
- * change goes: the library, a new version, or only this practice (#16).
- *
- * Saves through useTrainingSessions (local-first). Leaving with unsaved
- * changes asks first; an existing session can be deleted (asks first).
+ * Build one training session (harjoitustapahtuma), full screen. r5 (owner
+ * 2026-12-11): a summary card on top ("Ti 15.12. · 17:30-18:55", the theme as
+ * chips with "+ teema", the drills' minutes against the length as a bar; the
+ * pencil opens SessionSettingsSheet for date, time, length, team, place and
+ * "Toistuu joka viikko"), then the harjoitteet as a timeline: one compact row
+ * each with its clock time and a minutes stepper, reordered by the ⋮⋮ handle;
+ * a break is blue; a row with no drill is amber with "Luo harjoite (AI)" (AI
+ * connected only) and "Kirjastosta". "+ Harjoite", "Tauko" and the theme list
+ * add rows; the sticky bar shows "85 / 90 min · 5 min vapaana" and Save. The
+ * ⋯ menu holds "Jaa aika tasan", "Poista harjoitteita" and delete; the share
+ * button shares the practice as it stands. "Ryhmissä" parts (#10-#13) only
+ * with TRAINING_GROUPS_ENABLED (hidden for now, #20). Editing a harjoite asks
+ * where the change goes: the library, a new version, or only this practice
+ * (#16).
  */
 
 /**
@@ -593,10 +590,10 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                 type="button"
                 onClick={() => setSharing(true)}
                 aria-label={t('training.session.share', 'Share')}
-                className={iconButtonEditStyle}
+                className={`${iconButtonEditStyle} s1-raised mr-2 h-11 w-11 text-ink!`}
                 data-testid="session-share"
               >
-                <HiOutlineShare className="h-5 w-5" aria-hidden="true" />
+                <HiOutlineArrowUpOnSquare className="h-5 w-5" aria-hidden="true" />
               </button>
             )}
             <button
@@ -605,7 +602,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
               aria-label={t('training.session.menu', 'More')}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className={iconButtonEditStyle}
+              className={`${iconButtonEditStyle} s1-raised h-11 w-11 text-ink!`}
               data-testid="session-menu"
             >
               <HiEllipsisHorizontal className="h-6 w-6" aria-hidden="true" />
@@ -741,7 +738,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
               type="button"
               onClick={() => setSettingsOpen(true)}
               aria-label={t('training.session.settingsOpen', 'Change the time and place')}
-              className={`${iconButtonEditStyle} s1-raised -mr-1`}
+              className={`${iconButtonEditStyle} s1-raised -mr-1 h-12 w-12 text-action!`}
               data-testid="session-settings-open"
             >
               <HiOutlinePencil className="h-5 w-5" aria-hidden="true" />

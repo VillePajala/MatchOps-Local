@@ -67,10 +67,11 @@ import NumericInput from '@/components/NumericInput';
  * harjoite (from the library, made for this practice, or the warm-up) and a
  * "Ryhmissä" part - consecutive harjoitteet done in groups with one of three
  * models (A same harjoitteet per group, B pistes with a coach each and the
- * groups rotating, C the coach moving with their group). Each unit moves with
- * up / down buttons (never drag). A harjoite opens in the drill editor
- * ("Muokkaa", #16); level variants (#13) are typed here. Pure presentation:
- * SessionEditor owns the session.
+ * groups rotating, C the coach moving with their group). r5 (owner
+ * 2026-12-11): a single harjoite or a break is one compact timeline row
+ * (clock time, name, minutes, the ⋮⋮ drag handle); a tap opens the harjoite
+ * in the drill editor (#16); level variants (#13) are typed here. Pure
+ * presentation: SessionEditor owns the session.
  */
 
 type T = ReturnType<typeof useTranslation>['t'];
