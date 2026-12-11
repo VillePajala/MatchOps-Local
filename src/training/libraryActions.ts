@@ -54,7 +54,7 @@ export interface FilteredLibrary {
  * The library's two lists under the same filters. Search, type, theme,
  * players and minutes narrow both; the age keeps the drills that suit it
  * first and falls back to all when none does; the source decides which lists
- * show (Suosikit = the own favourites: starter drills are not stored per user).
+ * show (Suosikit = the starred own drills and the starred starter drills, fix C).
  */
 export function filterLibrary(
   own: readonly Drill[],
@@ -72,9 +72,11 @@ export function filterLibrary(
     matchesPickerQuery(d, query, tagLabel);
   // The own drills in the library's order (favourites first); the starter drills keep their curated order.
   const narrowOwn = () => filterByAge(filterDrills(own, { favoritesOnly: filters.source === 'favorites' }).filter(keep), age);
-  const narrowStarters = () => filterByAge(starters.filter(keep), age);
+  const narrowStarters = () =>
+    filterByAge(starters.filter((d) => keep(d) && (filters.source !== 'favorites' || d.isFavorite)), age);
   const showOwn = filters.source !== 'starter';
-  const showStarters = filters.source === 'all' || filters.source === 'starter';
+  // Fix C: Suosikit holds the starred starter drills too.
+  const showStarters = filters.source === 'all' || filters.source === 'starter' || filters.source === 'favorites';
   const ownResult = showOwn ? narrowOwn() : { drills: [], fellBack: false };
   const starterResult = showStarters ? narrowStarters() : { drills: [], fellBack: false };
   return {

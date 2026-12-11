@@ -76,6 +76,8 @@ export interface TrainingModalProps {
   hideClose?: boolean;
   /** A tap on the body's empty space (beside or under the content) - a lightbox closes on it. */
   onBackdropClick?: () => void;
+  /** A page-like surface: a "<" back arrow on the left (always shown) and a left-aligned title. */
+  back?: boolean;
   children: React.ReactNode;
 }
 
@@ -97,6 +99,7 @@ export default function TrainingModal({
   maxWidthClass = 'max-w-[640px]',
   onBackdropClick,
   hideClose,
+  back,
   children,
 }: TrainingModalProps) {
   const titleId = useId();
@@ -131,6 +134,7 @@ export default function TrainingModal({
           actions={actions}
           collapse={collapse}
           hideClose={hideClose}
+          back={back}
         >
           {header}
         </CollapsibleModalHeader>

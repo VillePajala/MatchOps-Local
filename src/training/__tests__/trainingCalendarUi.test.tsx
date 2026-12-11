@@ -176,6 +176,10 @@ describe('the calendar (#25)', () => {
     expect(within(days[5]).getByTestId('calendar-mark-game')).toHaveTextContent('11:00 · vs FC Kontu');
     fireEvent.click(within(days[3]).getByTestId('calendar-mark-practice'));
     expect(props.onOpenPractice).toHaveBeenCalledWith(practice);
+    // Polish #8: an empty day is one quiet tap target (no "+" icon per day); one hint under the week.
+    expect(within(days[4]).getByTestId('calendar-week-plan')).toBeEmptyDOMElement();
+    expect(within(days[4]).getByTestId('calendar-week-plan')).toHaveAccessibleName(/^Plan a practice session on /);
+    expect(screen.getByTestId('calendar-week-hint')).toBeInTheDocument();
     fireEvent.click(within(days[4]).getByTestId('calendar-week-plan'));
     expect(props.onPlanDate).toHaveBeenCalledWith('2026-12-11');
     fireEvent.click(screen.getByTestId('calendar-next'));
@@ -380,13 +384,24 @@ describe('"Harjoitusvuorot" in the training settings (#26)', () => {
     expect(mockShowToast).toHaveBeenCalledWith(expect.stringMatching(/Could not save/), 'error');
   });
 
+  /** Polish #12: two short rows ("For good", "None") that open in place, one at a time. */
   it('the period and the days off', async () => {
     mockSettings.schedule = { slots: [tue], daysOff: [] };
     render(<TrainingSettingsSheet onClose={jest.fn()} />);
+    expect(screen.queryByTestId('slot-period-to')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('day-off-from')).not.toBeInTheDocument();
+    expect(screen.getByTestId('settings-slot-period-value')).toHaveTextContent('For good');
+    expect(screen.getByTestId('settings-days-off-value')).toHaveTextContent('None');
+    fireEvent.click(screen.getByTestId('settings-slot-period-toggle'));
+    expect(screen.getByTestId('settings-slot-period-toggle')).toHaveAttribute('aria-expanded', 'true');
     await act(async () => {
       fireEvent.change(screen.getByTestId('slot-period-to'), { target: { value: '2027-05-31' } });
     });
     expect(mockUpdate).toHaveBeenLastCalledWith({ slotPeriod: { to: '2027-05-31' } });
+    expect(screen.getByTestId('settings-slot-period-value')).toHaveTextContent(/^until /);
+    // Opening the days off closes the period.
+    fireEvent.click(screen.getByTestId('settings-days-off-toggle'));
+    expect(screen.queryByTestId('slot-period-to')).not.toBeInTheDocument();
     fireEvent.change(screen.getByTestId('day-off-from'), { target: { value: '2026-12-22' } });
     fireEvent.change(screen.getByTestId('day-off-to'), { target: { value: '2027-01-06' } });
     await act(async () => {
@@ -394,6 +409,7 @@ describe('"Harjoitusvuorot" in the training settings (#26)', () => {
     });
     expect(mockUpdate).toHaveBeenLastCalledWith({ daysOff: [{ from: '2026-12-22', to: '2027-01-06' }] });
     expect(screen.getByTestId('settings-day-off')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-days-off-value')).toHaveTextContent('1 days off');
     await act(async () => {
       fireEvent.click(screen.getByTestId('settings-day-off-remove'));
     });

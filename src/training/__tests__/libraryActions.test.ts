@@ -10,13 +10,16 @@ describe('libraryActions: the library filters (r5 design 5)', () => {
   const own = [drill({ id: 'o1', name: 'Oma', isFavorite: true, durationMinutes: 8 }), drill({ id: 'o2', name: 'Toinen', durationMinutes: 25 })];
   const starters = [drill({ id: 's1', name: 'Perus', source: 'starter', durationMinutes: 15 })];
 
-  it('all shows both lists; own / starter / favourites pick one (favourites never holds starter drills)', () => {
+  it('all shows both lists; own / starter pick one; favourites holds the starred of both (fix C)', () => {
     expect(filterLibrary(own, starters, NO_FILTERS, '', label)).toMatchObject({ own: own, starters: starters });
     expect(filterLibrary(own, starters, { ...NO_FILTERS, source: 'own' }, '', label).starters).toEqual([]);
     expect(filterLibrary(own, starters, { ...NO_FILTERS, source: 'starter' }, '', label).own).toEqual([]);
     const fav = filterLibrary(own, starters, { ...NO_FILTERS, source: 'favorites' }, '', label);
     expect(fav.own.map((d) => d.id)).toEqual(['o1']);
     expect(fav.starters).toEqual([]);
+    // A starred starter drill (isFavorite set by the library from the training settings) is a favourite too.
+    const starred = [...starters, drill({ id: 's2', name: 'Tähti', source: 'starter', isFavorite: true })];
+    expect(filterLibrary(own, starred, { ...NO_FILTERS, source: 'favorites' }, '', label).starters.map((d) => d.id)).toEqual(['s2']);
   });
 
   it('the minutes buckets: up to 10, 11-20, over 20; a drill with no minutes fits none', () => {

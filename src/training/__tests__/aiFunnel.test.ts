@@ -11,6 +11,7 @@
 import { drill } from '../../../tests/fixtures/training';
 import { acceptAiConsent, primeAccountModelIdsForTests, resetAiProviderStateForTests, setAiProviderKey } from '@/utils/aiProvider';
 import { DraftingError } from '@/utils/aiDrafting';
+import { aiCostWords } from '../AiCostInfo';
 import { setLabsEnabled } from '@/utils/labs';
 import {
   PlanPhotoMemory,
@@ -271,5 +272,21 @@ describe('draftDrillForRow (mocked fetch)', () => {
     setLabsEnabled(false);
     await expect(draftDrillForRow({ input: rowSketchInput(row(), ctx), imageDataUrl: null, model: 'gpt-4.1-mini' })).rejects.toMatchObject({ kind: 'unauthorized' });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('aiCostWords (polish #9)', () => {
+  const t = ((key: string, fallback: string, vars: Record<string, unknown> = {}) =>
+    fallback.replace(/\{\{(\w+)\}\}/g, (_m, name: string) => String(vars[name]))) as unknown as Parameters<typeof aiCostWords>[0];
+  it('says the price in words: under a cent, whole cents rounded up, dollars from one up', () => {
+    expect(aiCostWords(t, 0, true)).toBe('under 1 cent');
+    expect(aiCostWords(t, 0.0049, true)).toBe('under 1 cent');
+    expect(aiCostWords(t, 0.01, true)).toBe('about 1 cents');
+    expect(aiCostWords(t, 0.0612, true)).toBe('about 7 cents');
+    expect(aiCostWords(t, 1.234, true)).toBe('about $1.23');
+  });
+  it('a model with no list price says "up to" (the estimate is a high guess)', () => {
+    expect(aiCostWords(t, 0.07, false)).toBe('up to 7 cents');
+    expect(aiCostWords(t, 0.001, false)).toBe('under 1 cent');
   });
 });

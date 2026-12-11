@@ -51,6 +51,7 @@ import { BlockCard, DropIcon, blockName, minutesText, type HarjoiteTarget } from
 import SessionSettingsSheet, { sameText } from './SessionSettingsSheet';
 import { clockToMinutes, minutesToClock, sessionTimeline } from './practiceCard';
 import TrainingModal from './TrainingModal';
+import { AiDetails } from './AiCostInfo';
 import { RowFunnelControls, useAiRowFunnel } from './AiRowFunnel';
 import type { PlanPhotoMemory } from './aiFunnel';
 import {
@@ -145,12 +146,11 @@ export interface SessionEditorProps {
 
 /** Chips shown at most (the rest are reached by typing). */
 const PLACE_CHIPS_MAX = 8;
-/** Theme chips shown before "Show all" (owner 2026-12-06): the 8 most used. */
-const THEME_CHIPS_MAX = 8;
+/** Theme chips on the summary card before "+ teema" opens them all (r5 mockup 3a; was 8 in one scrolling row). */
+const THEME_CHIPS_COMPACT = 2;
 
-/** The house choice chip (X1); chips sit in ONE row that scrolls sideways (E1). */
+/** The house choice chip (X1). */
 const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10 flex-shrink-0 whitespace-nowrap`;
-const CHIP_ROW = '-mx-4 flex gap-2 overflow-x-auto px-4 pb-1';
 /** "+ Tauko" (r5): a drinks break's minutes. */
 const BREAK_MINUTES = 5;
 const PracticeShareSheet = lazyModal(() => import('./PracticeShareSheet'), { warm: false });
@@ -224,14 +224,14 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     () => sessionThemeOptions(others, DRILL_FOCUS_TAGS.map((tag) => t(`training.focus.${tag}`, tag))),
     [others, t],
   );
-  const [allThemes, setAllThemes] = useState(false);
-  // Collapsed: the 8 most used, plus the selected theme when it is further down the list.
-  const shownThemes = allThemes
-    ? themeOptions
-    : [
-        ...themeOptions.slice(0, THEME_CHIPS_MAX),
-        ...themeOptions.slice(THEME_CHIPS_MAX).filter((x) => sameText(x, draft.theme)),
-      ];
+  // Fix B (r5 mockup 3a): the summary card shows the themes compactly - the chosen theme first,
+  // then the most used up to THEME_CHIPS_COMPACT, wrapping inside the card - and "+ teema" opens
+  // every theme chip with the field to type a new one.
+  const [themesOpen, setThemesOpen] = useState(false);
+  const chosenTheme = draft.theme?.trim() ?? '';
+  const shownThemes = themesOpen
+    ? [...(chosenTheme && !themeOptions.some((x) => sameText(x, chosenTheme)) ? [chosenTheme] : []), ...themeOptions]
+    : [...(chosenTheme ? [chosenTheme] : []), ...themeOptions.filter((x) => !sameText(x, chosenTheme))].slice(0, THEME_CHIPS_COMPACT);
   // "+ New" place: the text field. Open from the start when the stored place is not a chip.
   const [newPlace, setNewPlace] = useState(() => !!session.location?.trim() && !placeOptions.some((p) => sameText(p, session.location)));
 
@@ -565,8 +565,6 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   }, [others, draft]);
 
   // Theme chips (r5): the chosen theme first when it is not one of the chips; "+ Teema" types a new one.
-  const customTheme = !!draft.theme?.trim() && !themeOptions.some((x) => sameText(x, draft.theme));
-  const [typingTheme, setTypingTheme] = useState(false);
 
   const coachName = useCallback((id: string) => personnel.find((p) => p.id === id)?.name, [personnel]);
 
@@ -578,7 +576,9 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
       <TrainingModal
         title={t('training.session.editorTitle', 'Practice session')}
         onClose={() => void requestClose()}
-        closeLabel={t('common.cancel', 'Cancel')}
+        // Fix A (r5 mockup 3a): "<" before the title; it asks before leaving unsaved changes, like back.
+        back
+        closeLabel={t('common.back', 'Back')}
         closeTestId="session-cancel"
         zClass={Z_LAYER.modal}
         testId="session-editor"
@@ -610,51 +610,69 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
             {menuOpen && (
               <>
                 <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setMenuOpen(false)} />
-                <div role="menu" className={`${popoverMenuStyle} top-12`} data-testid="session-menu-list">
+                {/* Fix E: each entry says what it does under its name; the delete sits apart, under a rule.
+                    The behaviour is unchanged. */}
+                <div role="menu" className={`${popoverMenuStyle} top-12 w-[min(300px,calc(100vw-32px))]`} data-testid="session-menu-list">
                   {canSplit && (
                     <button
                       type="button"
                       role="menuitem"
-                      className={popoverItemStyle}
+                      className={`${popoverItemStyle} min-h-14! py-2`}
                       onClick={() => {
                         setMenuOpen(false);
                         splitTime();
                       }}
                       data-testid="session-split"
                     >
-                      <HiOutlineScale className="h-5 w-5" aria-hidden="true" />
-                      {t('training.session.splitEven', 'Split the time evenly')}
+                      <HiOutlineScale className="h-5 w-5 flex-shrink-0 text-ink" aria-hidden="true" />
+                      <span className="min-w-0">
+                        <span className="block text-ink">{t('training.session.splitEven', 'Split the time evenly')}</span>
+                        <span className="block text-[13px] font-normal leading-snug text-ink-3">{t('training.session.menuSplitHint', 'The same minutes for every drill')}</span>
+                      </span>
                     </button>
                   )}
                   {draft.blocks.length > 0 && (
                     <button
                       type="button"
                       role="menuitem"
-                      className={popoverItemStyle}
+                      className={`${popoverItemStyle} min-h-14! py-2`}
                       onClick={() => {
                         setMenuOpen(false);
                         setRemoving((v) => !v);
                       }}
                       data-testid="session-remove-mode"
                     >
-                      <HiOutlineMinusCircle className="h-5 w-5" aria-hidden="true" />
-                      {removing ? t('training.session.removeDone', 'Stop removing') : t('training.session.removeMode', 'Remove drills')}
+                      <HiOutlineMinusCircle className="h-5 w-5 flex-shrink-0 text-ink" aria-hidden="true" />
+                      <span className="min-w-0">
+                        <span className="block text-ink">
+                          {removing ? t('training.session.removeDone', 'Stop removing') : t('training.session.removeMode', 'Remove drills')}
+                        </span>
+                        {!removing && (
+                          <span className="block text-[13px] font-normal leading-snug text-ink-3">{t('training.session.menuRemoveHint', 'A bin appears on each row')}</span>
+                        )}
+                      </span>
                     </button>
                   )}
                   {!isNew && onDelete && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={`${popoverItemStyle} text-red-400!`}
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setConfirm('delete');
-                      }}
-                      data-testid="session-delete"
-                    >
-                      <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
-                      {t('training.session.delete', 'Delete practice session')}
-                    </button>
+                    <>
+                      {(canSplit || draft.blocks.length > 0) && <div className="my-1 h-px bg-hairline" role="separator" />}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={`${popoverItemStyle} min-h-14! py-2 text-red-400!`}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setConfirm('delete');
+                        }}
+                        data-testid="session-delete"
+                      >
+                        <HiOutlineTrash className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                        <span className="min-w-0">
+                          <span className="block">{t('training.session.delete', 'Delete practice session')}</span>
+                          <span className="block text-[13px] font-normal leading-snug text-ink-3">{t('training.session.menuDeleteHint', 'Asks you first')}</span>
+                        </span>
+                      </button>
+                    </>
                   )}
                   {!canSplit && draft.blocks.length === 0 && (isNew || !onDelete) && (
                     <p className="px-4 py-2.5 text-[14px] text-ink-3">{t('training.session.menuEmpty', 'Nothing here yet.')}</p>
@@ -714,7 +732,10 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                 {t('training.ai.note', 'AI: {{note}}', { note: aiDraft.note })}
               </p>
             )}
-            <p className={subtextStyle}>{t('training.ai.model', 'Model: {{model}}', { model: aiDraft.model })}</p>
+            {/* Polish #9: the model id only behind "Tiedot". */}
+            <AiDetails t={t} testId="session-ai-details">
+              {t('training.ai.model', 'Model: {{model}}', { model: aiDraft.model })}
+            </AiDetails>
           </div>
         )}
 
@@ -745,55 +766,36 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
             </button>
           </div>
 
-          <div role="group" aria-label={t('training.session.themeChips', 'Themes')} className={`${CHIP_ROW}`} data-testid="session-theme-chips">
-            {customTheme && !typingTheme && (
-              <button type="button" className={chip(true)} aria-pressed onClick={() => set('theme', '')} data-testid="session-theme-chip">
-                {draft.theme}
-              </button>
-            )}
+          <div role="group" aria-label={t('training.session.themeChips', 'Themes')} className="flex flex-wrap items-center gap-2" data-testid="session-theme-chips">
             {shownThemes.map((theme) => {
               const on = sameText(theme, draft.theme);
               return (
                 <button
                   key={theme}
                   type="button"
-                  className={chip(on)}
+                  className={`${chip(on)} max-w-full truncate`}
                   aria-pressed={on}
-                  onClick={() => {
-                    setTypingTheme(false);
-                    set('theme', on ? '' : theme);
-                  }}
+                  onClick={() => set('theme', on ? '' : theme)}
                   data-testid="session-theme-chip"
                 >
                   {theme}
                 </button>
               );
             })}
-            {themeOptions.length > THEME_CHIPS_MAX && (
-              <button
-                type="button"
-                className={`${chip(false)} border border-dashed border-white/20`}
-                aria-expanded={allThemes}
-                onClick={() => setAllThemes((v) => !v)}
-                data-testid="session-theme-more"
-              >
-                {allThemes ? t('training.session.themesFewer', 'Show fewer') : t('training.session.themesAll', 'Show all')}
-              </button>
-            )}
             <button
               type="button"
-              className={`inline-flex min-h-9 flex-shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-sm font-medium ${typingTheme ? 'text-action' : 'text-ink-3 hover:text-ink'}`}
-              aria-expanded={typingTheme}
+              className={`inline-flex min-h-10 flex-shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-[15px] font-medium ${themesOpen ? 'text-action' : 'text-ink-2 hover:text-ink'}`}
+              aria-expanded={themesOpen}
               onClick={() => {
-                if (!typingTheme) requestAnimationFrame(() => document.getElementById('session-theme')?.focus());
-                setTypingTheme((v) => !v);
+                if (!themesOpen) requestAnimationFrame(() => document.getElementById('session-theme')?.focus());
+                setThemesOpen((v) => !v);
               }}
               data-testid="session-theme-new"
             >
-              {t('training.session.themeNew', '+ theme')}
+              {themesOpen ? t('training.session.settingsDone', 'Done') : t('training.session.themeNew', '+ theme')}
             </button>
           </div>
-          {typingTheme && (
+          {themesOpen && (
             <input
               id="session-theme"
               type="text"

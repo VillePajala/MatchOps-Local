@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { HiOutlineSparkles } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
-import { cardStyle, primaryButtonStyle, secondaryButtonStyle } from '@/styles/modalStyles';
+import { primaryButtonStyle, secondaryButtonStyle } from '@/styles/modalStyles';
 import type { GameType } from '@/types/game';
 import { modelPrice, useResolvedAiModel } from '@/utils/aiDrafting';
 import { useAiProviderState } from '@/utils/aiProvider';
@@ -25,6 +25,7 @@ import {
 } from './aiFunnel';
 import { SKETCH_TIMEOUT_MS, type SketchInput, type SketchResult } from './aiSketch';
 import AiProgressOverlay from './AiProgressOverlay';
+import AiCostInfo, { AiModelLine, aiCostWords } from './AiCostInfo';
 import { applyPracticeSave } from './sessionBuilder';
 import type { ActivityBlock, Drill, TrainingBlock } from './types';
 
@@ -258,8 +259,8 @@ export function useAiRowFunnel({
       invalidResponse: t('training.aiFunnel.errorInvalid', 'The answer could not be read as a drill. Try again.'),
     })[failure];
 
-  const usdText = (usd: number) =>
-    modelPrice(model).known ? t('training.aiFunnel.about', 'about ${{usd}}', { usd: usd.toFixed(2) }) : `≈ $${usd.toFixed(2)}`;
+  // Polish #9: the cost in plain words ("alle 1 snt"); the model and the exact figure behind "Tiedot".
+  const usdText = (usd: number) => aiCostWords(t, usd, modelPrice(model).known);
 
   const band =
     !available ? null : run ? (
@@ -275,19 +276,29 @@ export function useAiRowFunnel({
         cancelTestId="ai-funnel-cancel"
       />
     ) : noDrillIds.length >= 2 ? (
-      <div className={`${cardStyle} flex flex-col gap-2`} data-testid="ai-funnel-band">
-        <p className="text-[15px] leading-snug text-ink" data-testid="ai-funnel-band-text">
-          {t('training.aiFunnel.band', '{{count}} rows without a drill', { count: noDrillIds.length })}
-        </p>
+      // Polish #10: the band reads as the amber "Ei harjoitetta" rows it fills, and its button is the
+      // orange action (the grey one looked disabled); the price sits under the count, not on the button.
+      <div
+        className="flex items-center gap-3 rounded-[16px] border-[1.5px] border-dashed border-action/45 bg-action/[0.06] px-4 py-3"
+        data-testid="ai-funnel-band"
+      >
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-semibold leading-snug text-ink" data-testid="ai-funnel-band-text">
+            {t('training.aiFunnel.band', '{{count}} rows without a drill', { count: noDrillIds.length })}
+          </p>
+          <p className="text-[13px] leading-snug text-ink-3" data-testid="ai-funnel-band-cost">
+            {t('training.ai.costLine', 'Estimated price: {{cost}}', { cost: usdText(estimateFor(noDrillIds)) })}
+          </p>
+        </div>
         <button
           type="button"
           onClick={() => setAsking(noDrillIds)}
           disabled={!resolved.settled}
-          className={`${secondaryButtonStyle} min-h-11! w-full text-sm!`}
+          className={`${primaryButtonStyle} min-h-11! flex-shrink-0 px-4! text-sm!`}
           data-testid="ai-funnel-all"
         >
           <HiOutlineSparkles className="h-4 w-4" aria-hidden="true" />
-          {t('training.aiFunnel.createAll', 'Create all (AI)')} · {usdText(estimateFor(noDrillIds))}
+          {t('training.aiFunnel.createAll', 'Create all (AI)')}
         </button>
       </div>
     ) : null;
@@ -302,10 +313,14 @@ export function useAiRowFunnel({
           : t('training.aiFunnel.confirmOneTitle', 'Create the drill with AI?')
       }
       message={
-        <span className="flex flex-col gap-2" data-testid="ai-funnel-confirm-body">
-          <span data-testid="ai-funnel-confirm-cost">
-            {t('training.ai.model', 'Model: {{model}}', { model })} · {usdText(askingUsd)}
-          </span>
+        <div className="flex flex-col gap-2" data-testid="ai-funnel-confirm-body">
+          <AiCostInfo
+            t={t}
+            usd={askingUsd}
+            known={modelPrice(model).known}
+            testId="ai-funnel-confirm-cost"
+            details={<AiModelLine t={t} resolved={resolved} usd={askingUsd} testId="ai-funnel-confirm-model" />}
+          />
           <span>
             {photo?.held
               ? t(
@@ -318,7 +333,7 @@ export function useAiRowFunnel({
                 )}
           </span>
           <span>{t('training.aiFunnel.onlyHere', 'The drill is only for this practice session. "Save to the library" adds it to your drills.')}</span>
-        </span>
+        </div>
       }
       confirmLabel={t('training.aiFunnel.confirm', 'Create')}
       cancelLabel={t('common.cancel', 'Cancel')}

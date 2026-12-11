@@ -517,6 +517,16 @@ describe('normalizeTrainingSettings', () => {
     });
   });
 
+  /** Fix C: the starred starter drills - starter ids only, each once, capped. */
+  it('keeps the starred starter drills: starter ids only, each once, at most 200', () => {
+    expect(
+      normalizeTrainingSettings({ favoriteStarters: ['starter_rondo_4v1', 'starter_rondo_4v1', 'drill_own_1', 5, 'starter_gate_tag', 'starter_<script>'] }),
+    ).toEqual({ favoriteStarters: ['starter_rondo_4v1', 'starter_gate_tag'] });
+    const many = Array.from({ length: 250 }, (_, i) => `starter_x${i}`);
+    expect(normalizeTrainingSettings({ favoriteStarters: many })?.favoriteStarters).toHaveLength(200);
+    expect(normalizeTrainingSettings({ favoriteStarters: 'starter_rondo_4v1' })).toBeUndefined();
+  });
+
   it('is undefined for nothing usable', () => {
     expect(normalizeTrainingSettings(null)).toBeUndefined();
     expect(normalizeTrainingSettings({})).toBeUndefined();

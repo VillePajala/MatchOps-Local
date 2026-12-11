@@ -15,7 +15,7 @@
  */
 
 import React, { useCallback, useRef, useSyncExternalStore } from 'react';
-import { HiOutlineXMark } from 'react-icons/hi2';
+import { HiChevronLeft, HiOutlineXMark } from 'react-icons/hi2';
 
 /**
  * The house focus ring: amber, only for keyboard focus (`focus-visible`), so a
@@ -619,8 +619,15 @@ export const CollapsibleModalHeader: React.FC<{
   closeTestId?: string;
   /** The surface draws its own close button (in `actions`): no X on the left. */
   hideClose?: boolean;
-}> = ({ title, onClose, closeLabel = 'Close', closeDisabled, actions, children, collapse, titleId, closeTestId, hideClose }) => {
-  const showClose = useModalCloseVisible() && !hideClose;
+  /**
+   * A page-like surface (the Treenit session editor): a "<" back arrow on the
+   * left on every screen size, and the title beside it, left-aligned - as in
+   * the approved r5 design. Same `onClose`, same label.
+   */
+  back?: boolean;
+}> = ({ title, onClose, closeLabel = 'Close', closeDisabled, actions, children, collapse, titleId, closeTestId, hideClose, back = false }) => {
+  const closeVisible = useModalCloseVisible();
+  const showClose = (closeVisible || back) && !hideClose;
   // Balanced fixed-width side slots keep the title centered when the X shows or
   // a right-side action cluster is present. But on phones (X hidden) with no
   // actions, those 40px slots just steal width and wrap otherwise-one-line
@@ -635,16 +642,24 @@ export const CollapsibleModalHeader: React.FC<{
   return (
   <div className="flex-shrink-0">
     <div className="flex items-center gap-2 pt-8 pb-3 px-4">
-      <div className={`flex items-center justify-start ${sideSlot} shrink-0`}>
-        <button type="button" onClick={onClose} disabled={closeDisabled} aria-label={closeLabel} title={closeLabel} data-testid={closeTestId} className={`${showClose ? 'flex' : 'hidden'} ${modalCloseButtonStyle} disabled:opacity-50 disabled:cursor-not-allowed`}>
-          <HiOutlineXMark className="w-5 h-5" />
+      <div className={`flex items-center justify-start ${back ? 'shrink-0' : `${sideSlot} shrink-0`}`}>
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={closeDisabled}
+          aria-label={closeLabel}
+          title={closeLabel}
+          data-testid={closeTestId}
+          className={`${showClose ? 'flex' : 'hidden'} ${back ? `items-center justify-center w-11 h-11 -ml-2 rounded-full text-ink hover:bg-white/[0.06] flex-shrink-0 ${focusRing}` : modalCloseButtonStyle} disabled:opacity-50 disabled:cursor-not-allowed`}
+        >
+          {back ? <HiChevronLeft className="w-6 h-6" aria-hidden="true" /> : <HiOutlineXMark className="w-5 h-5" />}
         </button>
       </div>
       {/* No truncation: the full title must always show (owner feedback
-          2026-07-17). Centered; a long title takes one size step down rather
-          than wrapping. `break-words` so even a single long word (e.g. a
-          Finnish compound) wraps instead of overflowing/clipping. */}
-      <h2 id={titleId} className={`${titleStyleFor(title)} flex-1 text-center text-balance break-words leading-tight min-w-0`}>{title}</h2>
+          2026-07-17). Centered (left beside a back arrow); a long title takes one
+          size step down rather than wrapping. `break-words` so even a single long
+          word (e.g. a Finnish compound) wraps instead of overflowing/clipping. */}
+      <h2 id={titleId} className={`${titleStyleFor(title)} flex-1 ${back ? 'text-left' : 'text-center'} text-balance break-words leading-tight min-w-0`}>{title}</h2>
       <div className={`flex items-center justify-end gap-1.5 ${sideSlot} shrink-0`}>{actions}</div>
     </div>
     {children && (

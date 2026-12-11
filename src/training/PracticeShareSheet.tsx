@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiArrowDownTray, HiOutlineDevicePhoneMobile, HiOutlineDocumentText, HiOutlineShare, HiXMark } from 'react-icons/hi2';
+import { HiArrowDownTray, HiCheckCircle, HiOutlineDevicePhoneMobile, HiOutlineDocumentText, HiOutlineShare, HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import logger from '@/utils/logger';
@@ -33,9 +33,11 @@ type State =
 /**
  * "Jaa" on the Practice Card (plan section 13 #8): the practice as a PDF
  * (portrait pages, read on a phone) or as phone-portrait images (to read on the field
- * without a PDF reader), made on the device. Once made, "Jaa" opens the
- * phone's share sheet (WhatsApp ...) where the device can share files, and
- * "Tallenna" saves them. Level tags never appear; there are no links.
+ * without a PDF reader), made on the device. One tap on a format makes the
+ * files AND saves them on the device (polish #6: no second "Tallenna" step);
+ * then "Jaa" opens the phone's share sheet (WhatsApp ...) where the device can
+ * share files, and "Tallenna uudelleen" saves again (a browser that blocked
+ * the download). Level tags never appear; there are no links.
  */
 export default function PracticeShareSheet({
   session,
@@ -86,6 +88,8 @@ export default function PracticeShareSheet({
         pageLabel: (n, total) => t('training.share.page', 'Page {{n}} / {{total}}', { n, total }),
         phasesLabel: (n) => t('training.share.phases', '{{n}} phases', { n }),
       });
+      // Saved straight away: a download needs no fresh tap, unlike the share sheet.
+      share.downloadFiles(result.files);
       setState({ step: 'ready', result, canShare: share.canShareFiles(result.files) });
     } catch (error) {
       logger.error('[PracticeShareSheet] Could not make the files', error);
@@ -171,16 +175,19 @@ export default function PracticeShareSheet({
 
         {state.step === 'ready' ? (
           <>
-            <p className="text-[15px] text-ink-2" role="status" data-testid="share-ready">
-              {state.result.kind === 'pdf'
-                ? t('training.share.readyPdf', 'PDF ready: {{count}} pages, {{size}}', {
-                    count: state.result.pages,
-                    size: sizeText(state.result.bytes),
-                  })
-                : t('training.share.readyImages', 'Images ready: {{count}}, {{size}}', {
-                    count: state.result.pages,
-                    size: sizeText(state.result.bytes),
-                  })}
+            <p className="flex items-start gap-2 text-[15px] text-ink-2" role="status" data-testid="share-ready">
+              <HiCheckCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-win" aria-hidden="true" />
+              <span className="min-w-0">
+                {state.result.kind === 'pdf'
+                  ? t('training.share.savedPdf', 'PDF saved on this device: {{count}} pages, {{size}}', {
+                      count: state.result.pages,
+                      size: sizeText(state.result.bytes),
+                    })
+                  : t('training.share.savedImages', 'Images saved on this device: {{count}}, {{size}}', {
+                      count: state.result.pages,
+                      size: sizeText(state.result.bytes),
+                    })}
+              </span>
             </p>
             {state.canShare && (
               <button
@@ -196,11 +203,11 @@ export default function PracticeShareSheet({
             <button
               type="button"
               onClick={() => void save(state.result)}
-              className={`${state.canShare ? secondaryButtonStyle : primaryButtonStyle} min-h-12`}
+              className={`${secondaryButtonStyle} min-h-12`}
               data-testid="share-save"
             >
               <HiArrowDownTray className="h-5 w-5" aria-hidden="true" />
-              {t('training.share.save', 'Save on this device')}
+              {t('training.share.saveAgain', 'Save again')}
             </button>
             {/* T17: several images download one by one, and the browser may stop at the first to ask. */}
             {state.result.kind === 'images' && state.result.pages > 1 && (
@@ -219,6 +226,9 @@ export default function PracticeShareSheet({
           </>
         ) : (
           <>
+            <p className={`${subtextStyle} text-[14px]!`} data-testid="share-hint">
+              {t('training.share.oneTap', 'Tap a format: the files are made and saved on this device.')}
+            </p>
             {option('pdf')}
             {option('images')}
             {state.step === 'error' && (

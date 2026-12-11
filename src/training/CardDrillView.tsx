@@ -114,7 +114,16 @@ export function DrillView({
       hideClose
     >
       {diagram && <DrillViewPicture t={t} title={title} diagram={diagram} gameType={gameType} width={width} onBig={() => onBig(true)} />}
-      {diagram && big && <DiagramFullscreenViewer diagram={diagram} gameType={gameType} title={title} onClose={() => onBig(false)} />}
+      {diagram && big && (
+        <DiagramFullscreenViewer
+          diagram={diagram}
+          gameType={gameType}
+          title={title}
+          points={points}
+          pointsHeading={pointsHeadingLabel(t, pointsHeading)}
+          onClose={() => onBig(false)}
+        />
+      )}
       {/* The points first, the instructions under them: the same order as on the card (C5). */}
       {points && points.length > 0 && (
         <section aria-labelledby="card-drill-points" className="flex flex-col gap-1.5">

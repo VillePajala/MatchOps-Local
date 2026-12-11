@@ -34,7 +34,11 @@ import {
   type PickerSection,
 } from './drillBrowse';
 import { AGE_PRESETS, ageKey, parseAgeKey, playerRangeText, tagsIn, type AgeRange } from './drillLibrary';
+import { emptyDiagram } from './diagram';
 import { TRAINING_LIMITS, type Drill, type TrainingSession } from './types';
+
+/** The picture of a drill without a drawing (polish #2: every row keeps the same shape). */
+const EMPTY_PITCH = emptyDiagram('half');
 
 /** The player-count filter's choices. */
 const PLAYER_OPTIONS = Array.from({ length: 30 }, (_, i) => i + 1).filter((n) => n <= TRAINING_LIMITS.PLAYERS_MAX);
@@ -230,11 +234,10 @@ export default function DrillPicker({
           data-testid={d.source === 'starter' ? 'drill-picker-starter' : 'drill-picker-item'}
           data-drill-id={d.id}
         >
-          {d.diagram && (
-            <div className="w-[76px] flex-shrink-0 overflow-hidden rounded-[10px]">
-              <DrillDiagramThumb diagram={d.diagram} gameType={d.gameType} fallbackWidth={76} />
-            </div>
-          )}
+          {/* Polish #2: one square shape for every row; a drill without a drawing shows an empty pitch. */}
+          <div className="w-[76px] flex-shrink-0 overflow-hidden rounded-[10px]" data-testid="drill-picker-thumb">
+            <DrillDiagramThumb diagram={d.diagram ?? EMPTY_PITCH} gameType={d.gameType} fallbackWidth={76} square />
+          </div>
           <span className="min-w-0 flex-1">
             <span className="flex items-start gap-1.5">
               {d.isFavorite && <HiStar className="mt-0.5 h-4 w-4 flex-shrink-0 text-action" aria-label={t('training.drills.favorite', 'Favourite')} />}

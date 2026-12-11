@@ -336,6 +336,17 @@ export default function TrainingCalendar({
                     {fmt.dayMonth.format(noonOf(date))}
                   </span>
                 </button>
+                {/* Polish #8: an empty day has no "+" of its own (seven of them read as noise); the whole
+                    row plans a practice on it, as the date does, and one line under the week says so. */}
+                {dayMarks.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => onPlanDate(date)}
+                    aria-label={t('training.calendar.planOn', 'Plan a practice session on {{date}}', { date: fmt.dayShort.format(noonOf(date)) })}
+                    className="min-w-0 flex-1 rounded-xl hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                    data-testid="calendar-week-plan"
+                  />
+                ) : (
                 <span className="flex min-w-0 flex-1 flex-col justify-center gap-1">
                   {dayMarks.map((m, i) => (
                     <button
@@ -357,21 +368,16 @@ export default function TrainingCalendar({
                     </button>
                   ))}
                 </span>
-                {dayMarks.length === 0 && (
-                  <button
-                    type="button"
-                    onClick={() => onPlanDate(date)}
-                    aria-label={t('training.calendar.planOn', 'Plan a practice session on {{date}}', { date: fmt.dayShort.format(noonOf(date)) })}
-                    className={`${navButton} self-center`}
-                    data-testid="calendar-week-plan"
-                  >
-                    <HiPlus className="h-5 w-5" aria-hidden="true" />
-                  </button>
                 )}
               </li>
             );
           })}
         </ul>
+      )}
+      {view === 'week' && (
+        <p className="px-1 pt-2 text-[13px] text-ink-3" data-testid="calendar-week-hint">
+          {t('training.calendar.weekTapHint', 'Tap a free day to plan a practice session on it.')}
+        </p>
       )}
 
       {schedule.slots.length === 0 && (

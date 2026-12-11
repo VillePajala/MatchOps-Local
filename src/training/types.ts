@@ -528,6 +528,13 @@ export interface TrainingSettings {
    * RUNS_MAX, the oldest dropped. Never holds anything about a child.
    */
   runs?: Record<string, TrainingRunRecord>;
+  /**
+   * The starter drills the coach has starred (fix C): their ids. The starter
+   * drills are the app's own, so the star is kept here, not on a drill row.
+   * Additive key in the same JSONB record (no migration); at most
+   * FAVORITE_STARTERS_MAX.
+   */
+  favoriteStarters?: string[];
 }
 
 /** "Miten treeni meni?" (optional): Takkusi / Ihan ok / Onnistui. */
@@ -577,6 +584,8 @@ export const TRAINING_LIMITS = {
   DAYS_OFF_MAX: 100,
   /** Run records kept in the training settings (r5): the newest. */
   RUNS_MAX: 100,
+  /** Starred starter drills kept at most (fix C). */
+  FAVORITE_STARTERS_MAX: 200,
   EXPECTED_MAX: 200,
   ATTENDANCE_MAX: 100,
   DIAGRAM_ITEMS_MAX: 60,
@@ -1310,6 +1319,7 @@ export function normalizeTrainingSettings(raw: unknown): TrainingSettings | unde
   const slotPeriod = normalizeSlotPeriod(raw.slotPeriod);
   const daysOff = normalizeDaysOff(raw.daysOff);
   const runs = normalizeRuns(raw.runs);
+  const favoriteStarters = normalizeFavoriteStarters(raw.favoriteStarters);
   const out: TrainingSettings = {
     ...(typeof raw.attendanceEnabled === 'boolean' ? { attendanceEnabled: raw.attendanceEnabled } : {}),
     ...(levels.length > 0 ? { levels } : {}),
@@ -1318,8 +1328,16 @@ export function normalizeTrainingSettings(raw: unknown): TrainingSettings | unde
     ...(slotPeriod ? { slotPeriod } : {}),
     ...(daysOff.length > 0 ? { daysOff } : {}),
     ...(runs ? { runs } : {}),
+    ...(favoriteStarters.length > 0 ? { favoriteStarters } : {}),
   };
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** The starred starter drills (fix C): starter ids only, each once, at most FAVORITE_STARTERS_MAX. */
+export function normalizeFavoriteStarters(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const ids = raw.filter((id): id is string => typeof id === 'string' && /^starter_[a-z0-9_]{1,80}$/.test(id));
+  return [...new Set(ids)].slice(0, TRAINING_LIMITS.FAVORITE_STARTERS_MAX);
 }
 
 /** A sane epoch ms (2020 .. 2100). */

@@ -493,16 +493,7 @@ export default function TrainingHomePanel({
             testId="training-new-sheet"
             onClose={() => setChoosingNew(false)}
             options={[
-              {
-                id: 'training-new-blank',
-                icon: HiOutlineDocument,
-                label: t('training.newSession.blank', 'Blank'),
-                hint: t('training.newSession.blankHint', 'You pick the drills yourself'),
-                onSelect: () => {
-                  setChoosingNew(false);
-                  startNew();
-                },
-              },
+              // Polish #11: the suggested way first (as on a slot day's sheet), then blank, then the AI.
               {
                 id: 'training-new-from-theme',
                 icon: HiOutlineLightBulb,
@@ -511,6 +502,16 @@ export default function TrainingHomePanel({
                 onSelect: () => {
                   setChoosingNew(false);
                   startFromTheme();
+                },
+              },
+              {
+                id: 'training-new-blank',
+                icon: HiOutlineDocument,
+                label: t('training.newSession.blank', 'Blank'),
+                hint: t('training.newSession.blankHint', 'You pick the drills yourself'),
+                onSelect: () => {
+                  setChoosingNew(false);
+                  startNew();
                 },
               },
               ...(ai.connected

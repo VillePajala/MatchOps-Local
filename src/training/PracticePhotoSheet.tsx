@@ -11,6 +11,7 @@ import { useAiProviderState } from '@/utils/aiProvider';
 import { recordAiUsage } from '@/utils/aiUsage';
 import logger from '@/utils/logger';
 import { IdeaDictation } from './DrillSketchSheet';
+import AiCostInfo, { AiModelLine } from './AiCostInfo';
 import AiProgressOverlay from './AiProgressOverlay';
 import PhotoCropPicker, { type PhotoValue } from './PhotoCropPicker';
 import TrainingModal from './TrainingModal';
@@ -205,17 +206,14 @@ export default function PracticePhotoSheet({ drills, starterDrills, gameType = '
       </div>
 
       <div className="flex flex-col gap-1 px-1" data-testid="practice-photo-send-info">
-        <p className={subtextStyle} data-testid="practice-photo-model">
-          {resolved.reason === 'noVision'
-            ? t('training.ai.modelFallback', 'Model: {{model}} (your chosen model cannot read pictures)', { model })
-            : resolved.reason === 'retired'
-              ? t('training.ai.modelRetired', 'Model: {{model}} (your chosen {{chosen}} is no longer on your account)', { model, chosen: resolved.replaced })
-              : t('training.ai.model', 'Model: {{model}}', { model })}
-          {' · '}
-          {modelPrice(model).known
-            ? t('training.ai.cost', 'about ${{usd}} on your account', { usd: estimate.toFixed(2) })
-            : t('training.ai.costUnknown', '≈ ${{usd}} on your account (no list price for this model, so a high guess)', { usd: estimate.toFixed(2) })}
-        </p>
+        {/* Polish #9: a plain cost line; the model and the exact figure behind "Tiedot". */}
+        <AiCostInfo
+          t={t}
+          usd={estimate}
+          known={modelPrice(model).known}
+          testId="practice-photo-cost"
+          details={<AiModelLine t={t} resolved={resolved} usd={estimate} testId="practice-photo-model" />}
+        />
         <p className={subtextStyle} data-testid="practice-photo-privacy">
           {t(
             'training.aiPlan.privacy',

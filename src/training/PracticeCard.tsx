@@ -1206,7 +1206,9 @@ function GroupsPartCard({
 
 /**
  * The roster sheet: one row per player, one tap toggles Paikalla / Poissa
- * (owner 2026-12-04). Status only: no reasons, no notes.
+ * (owner 2026-12-04). Status only: no reasons, no notes. Each row ends in a
+ * round check (filled = here, empty ring = away or not marked yet); "Poissa"
+ * is written out only on the away rows (polish #5).
  */
 function AttendanceSheet({
   t,
@@ -1283,10 +1285,22 @@ function AttendanceSheet({
                   {p.number && (
                     <span className={`w-8 flex-shrink-0 text-center text-[15px] font-bold tabular-nums ${here ? 'text-ink-2' : 'text-ink-3'}`}>{p.number}</span>
                   )}
-                  <span className={`min-w-0 flex-1 truncate text-[18px] font-semibold ${here ? 'text-ink' : 'text-ink-3 line-through decoration-1'}`}>{p.name}</span>
-                  <span className={`flex flex-shrink-0 items-center gap-1 text-[15px] font-semibold ${marked && here ? 'text-ink' : 'text-ink-3'}`} aria-hidden="true">
-                    {marked && here && <HiOutlineCheck className="h-5 w-5" />}
-                    {marked ? label : '–'}
+                  <span className={`min-w-0 flex-1 truncate text-[18px] font-semibold ${!marked || here ? 'text-ink' : 'text-ink-3 line-through decoration-1'}`}>{p.name}</span>
+                  {/* Polish #5: a check disc per row instead of the word "Paikalla" fourteen times; only the
+                      exception (away) is spelled out. The words stay in the row's accessible name. */}
+                  {marked && !here && (
+                    <span className="flex-shrink-0 text-[14px] font-semibold text-ink-3" aria-hidden="true">
+                      {label}
+                    </span>
+                  )}
+                  <span
+                    className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full transition-colors ${
+                      marked && here ? 'bg-action text-carbon' : 'border-2 border-white/20 text-transparent'
+                    }`}
+                    aria-hidden="true"
+                    data-testid="attendance-toggle"
+                  >
+                    <HiOutlineCheck className="h-5 w-5 stroke-[2.5]" />
                   </span>
                 </button>
               </li>

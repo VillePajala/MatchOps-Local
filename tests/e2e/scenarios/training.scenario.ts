@@ -669,9 +669,9 @@ test('T14 library + sharing at 360 px: the picker by category and theme, a pract
   const share = page.getByTestId('practice-share');
   await expect(share).toBeVisible();
   await shot4(page, 'share-sheet');
-  await share.getByTestId('share-make-pdf').click();
-  await expect(share.getByTestId('share-ready')).toContainText('PDF valmis', { timeout: 60_000 });
-  const [pdf] = await Promise.all([page.waitForEvent('download'), share.getByTestId('share-save').click()]);
+  // Polish #6: one tap makes the PDF and saves it.
+  const [pdf] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), share.getByTestId('share-make-pdf').click()]);
+  await expect(share.getByTestId('share-ready')).toContainText('PDF tallennettu', { timeout: 60_000 });
   // The file name: the date, the time and the theme, no word for the session (owner 2026-12-10, W).
   expect(pdf.suggestedFilename()).toMatch(/^\d{4}-\d{2}-\d{2}(-\d{4})?-syottaminen\.pdf$/);
   const pdfPath = SHOTS ? `${SHOTS}/treenit-pr4-practice.pdf` : await pdf.path();
@@ -686,7 +686,6 @@ test('T14 library + sharing at 360 px: the picker by category and theme, a pract
   page.on('download', (d) => downloads.push(d));
   await share.getByTestId('share-make-images').click();
   await expect(share.getByTestId('share-ready')).toContainText(/Kuva/, { timeout: 60_000 });
-  await share.getByTestId('share-save').click();
   await expect.poll(() => downloads.length, { timeout: 30_000 }).toBeGreaterThan(0);
   for (const d of downloads) {
     expect(d.suggestedFilename()).toMatch(/^\d{2}-[a-z0-9-]+\.png$/);
@@ -1512,9 +1511,9 @@ test('T20 phases at 360 px: the frame strip, the database, playback on the Pract
   // --- "Jaa": the PDF and the phone images draw the frames side by side.
   await card.getByTestId('card-share').click();
   const share = page.getByTestId('practice-share');
-  await share.getByTestId('share-make-pdf').click();
-  await expect(share.getByTestId('share-ready')).toContainText('PDF valmis', { timeout: 60_000 });
-  const [pdf] = await Promise.all([page.waitForEvent('download'), share.getByTestId('share-save').click()]);
+  // Polish #6: one tap makes the PDF and saves it.
+  const [pdf] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), share.getByTestId('share-make-pdf').click()]);
+  await expect(share.getByTestId('share-ready')).toContainText('PDF tallennettu', { timeout: 60_000 });
   if (SHOTS) {
     await pdf.saveAs(`${SHOTS}/phases-practice.pdf`);
     const { execFileSync } = await import('child_process');
@@ -1525,7 +1524,6 @@ test('T20 phases at 360 px: the frame strip, the database, playback on the Pract
   page.on('download', (d) => downloads.push(d));
   await share.getByTestId('share-make-images').click();
   await expect(share.getByTestId('share-ready')).toContainText(/Kuva/, { timeout: 60_000 });
-  await share.getByTestId('share-save').click();
   await expect.poll(() => downloads.length, { timeout: 30_000 }).toBeGreaterThan(0);
   if (SHOTS) await downloads[0].saveAs(`${SHOTS}/phases-phone.png`);
 });

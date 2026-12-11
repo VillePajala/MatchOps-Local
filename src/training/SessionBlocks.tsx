@@ -176,7 +176,7 @@ function Thumb({ diagram, gameType, size = 'w-[84px]' }: { diagram: DrillDiagram
   return (
     // A picture only: its text labels are not read out with the row (U18).
     <div className={`${size} flex-shrink-0 overflow-hidden rounded-[10px]`} aria-hidden="true">
-      <DrillDiagramThumb diagram={diagram} gameType={gameType} fallbackWidth={84} />
+      <DrillDiagramThumb diagram={diagram} gameType={gameType} fallbackWidth={84} square />
     </div>
   );
 }

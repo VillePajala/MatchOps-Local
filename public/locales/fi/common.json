@@ -720,7 +720,10 @@
     "contentPlaceholder": "Kirjoita sisältö tähän... Käytä • luettelomerkkeihin",
     "newSectionTitle": "Uusi osio",
     "saveError": "Lämmittelysuunnitelman tallennus epäonnistui",
-    "resetError": "Lämmittelysuunnitelman palautus epäonnistui"
+    "resetError": "Lämmittelysuunnitelman palautus epäonnistui",
+    "total": "Yhteensä {{minutes}} min",
+    "showAll": "Näytä kaikki ({{count}})",
+    "showLess": "Näytä vähemmän"
   },
   "goalLogModal": {
     "title": "Kirjaa maalitapahtuma",
@@ -4881,8 +4884,6 @@
       "placeNew": "+ Uusi",
       "placeNewLabel": "Uusi paikka",
       "themeChips": "Teemat",
-      "themesAll": "Näytä kaikki",
-      "themesFewer": "Näytä vähemmän",
       "addGroups": "Ryhmissä",
       "editDrill": "Muokkaa",
       "expected": "Odotettu määrä",
@@ -4919,7 +4920,10 @@
       "lastNote": "Viimeksi:",
       "themeNew": "+ teema",
       "addDrillShort": "Harjoite",
-      "addBreak": "Tauko"
+      "addBreak": "Tauko",
+      "menuSplitHint": "Sama minuuttimäärä jokaiselle harjoitteelle",
+      "menuRemoveHint": "Jokaiselle riville tulee roskakori",
+      "menuDeleteHint": "Kysyy ensin varmistuksen"
     },
     "sessions": {
       "emptyBody": "Suunnittele harjoitustapahtuma: harjoitteet järjestyksessä, kirjastosta tai uusina, ja ryhmissä tehtävät osat.",
@@ -5124,10 +5128,11 @@
       "noMatches": "Mikään harjoitteesi ei vielä sovi tähän teemaan.",
       "inPractice": "Jo harjoitustapahtumassa",
       "others": "Muut harjoitteet",
-      "count": "Harjoitteita",
       "tickedCount_one": "{{count}} harjoite",
       "tickedCount_other": "{{count}} harjoitetta",
-      "apply": "Lisää harjoitustapahtumaan"
+      "apply": "Lisää harjoitustapahtumaan",
+      "countQuestion": "Montako harjoitetta?",
+      "countHint": "Rastittaa listan kärjestä niin monta ja jakaa ajan tasan."
     },
     "share": {
       "open": "Jaa",
@@ -5136,12 +5141,7 @@
       "pdfBody": "A4-sivut: ensimmäisellä sivulla koko harjoitustapahtuma (aikataulu, harjoitteet kuvina, välineet), sitten kuka vetää missä, ryhmät ja jokainen harjoite omalla sivullaan.",
       "images": "Kuvat puhelimeen",
       "imagesBody": "Yleiskuva ja sitten kuva per harjoite – luettavissa kentällä ilman PDF-lukijaa.",
-      "readyPdf_one": "PDF valmis: 1 sivu, {{size}}",
-      "readyPdf_other": "PDF valmis: {{count}} sivua, {{size}}",
-      "readyImages_one": "Kuva valmis: 1, {{size}}",
-      "readyImages_other": "Kuvat valmiina: {{count}}, {{size}}",
       "send": "Jaa",
-      "save": "Tallenna laitteelle",
       "saveSeveral": "Useampi kuva: selain voi kysyä luvan tallentaa ne kaikki. PDF on yksi tiedosto.",
       "other": "Tee toinen muoto",
       "failed": "Tiedostojen teko ei onnistunut. Yritä uudelleen.",
@@ -5169,7 +5169,13 @@
       "phases": "{{n}} vaihetta",
       "kitTitle": "Mukaan kentälle",
       "kitBody": "Kaikkien harjoitteiden välineet yhdessä.",
-      "playersRange": "{{min}}–{{max}} pelaajaa"
+      "playersRange": "{{min}}–{{max}} pelaajaa",
+      "savedPdf_one": "PDF tallennettu laitteelle: 1 sivu, {{size}}",
+      "savedPdf_other": "PDF tallennettu laitteelle: {{count}} sivua, {{size}}",
+      "savedImages_one": "Kuva tallennettu laitteelle: 1, {{size}}",
+      "savedImages_other": "Kuvat tallennettu laitteelle: {{count}}, {{size}}",
+      "saveAgain": "Tallenna uudelleen",
+      "oneTap": "Napauta muotoa: tiedostot tehdään ja tallennetaan laitteelle."
     },
     "calendar": {
       "viewLabel": "Kalenterinäkymä",
@@ -5185,7 +5191,8 @@
       "slot": "Harjoitusvuoro",
       "legend": "Selitteet",
       "planOn": "Suunnittele harjoitustapahtuma {{date}}",
-      "slotsTip": "Lisää harjoitusvuorot, niin näet suunnittelemattomat päivät"
+      "slotsTip": "Lisää harjoitusvuorot, niin näet suunnittelemattomat päivät",
+      "weekTapHint": "Napauta vapaata päivää, niin voit suunnitella sille harjoituksen."
     },
     "slots": {
       "title": "Harjoitusvuorot",
@@ -5212,7 +5219,13 @@
       "repeat": "Toistuu joka viikko",
       "repeatHint": "Tallentuu harjoitusvuoroksi: kalenteri näyttää vuoropäivät, joita ei ole vielä suunniteltu.",
       "repeatNeedsTime": "Valitse ensin kellonaika.",
-      "repeatFailed": "Harjoitustapahtuma tallentui, mutta viikkovuoro ei. Yritä uudelleen treenien asetuksissa."
+      "repeatFailed": "Harjoitustapahtuma tallentui, mutta viikkovuoro ei. Yritä uudelleen treenien asetuksissa.",
+      "periodAlways": "Toistaiseksi",
+      "periodFromOnly": "{{date}} alkaen",
+      "periodToOnly": "{{date}} asti",
+      "daysOffNone": "Ei vapaapäiviä",
+      "daysOffCount_one": "{{count}} vapaapäivä",
+      "daysOffCount_other": "{{count}} vapaapäivää"
     },
     "reminder": {
       "tomorrow": "Huomenna {{day}} {{time}} – harjoitustapahtumaa ei ole vielä suunniteltu · Suunnittele",
@@ -5256,7 +5269,6 @@
       "costUnknown": "≈ ${{usd}} tililläsi (mallille ei ole listahintaa, joten arvio on yläkanttiin)",
       "dictate": "Sanele idea",
       "dictateShort": "Sanele",
-      "dictateCost": "Enintään {{minutes}} min · noin ${{usd}} · {{model}}",
       "dictateRecording": "Nauhoitetaan {{seconds}} s / {{max}} s",
       "dictateStop": "Lopeta",
       "dictateTranscribing": "Litteroidaan…",
@@ -5310,7 +5322,15 @@
       "sketchFullscreen": "Luonnos, koko näyttö",
       "eraser": "Pyyhekumi",
       "sendingTitle": "Tekoäly piirtää harjoitetta",
-      "elapsed": "{{seconds}} s (voi kestää {{max}} s)"
+      "elapsed": "{{seconds}} s (voi kestää {{max}} s)",
+      "costLine": "Arvioitu hinta: {{cost}}",
+      "costUnderCent": "alle 1 snt",
+      "costCents_one": "noin {{count}} snt",
+      "costCents_other": "noin {{count}} snt",
+      "costCentsMax_one": "enintään {{count}} snt",
+      "costCentsMax_other": "enintään {{count}} snt",
+      "details": "Tiedot",
+      "dictateCostShort": "Enintään {{minutes}} min · {{cost}}"
     },
     "intro": {
       "title": "Treenit: suunnittele harjoitustapahtuma muutamassa minuutissa",

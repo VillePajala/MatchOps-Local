@@ -224,7 +224,7 @@ export default function ThemePracticeSheet({
           />
           {d.diagram && (
             <span className="w-14 flex-shrink-0 overflow-hidden rounded-[8px]" aria-hidden="true">
-              <DrillDiagramThumb diagram={d.diagram} gameType={gameType} fallbackWidth={56} />
+              <DrillDiagramThumb diagram={d.diagram} gameType={gameType} fallbackWidth={56} square />
             </span>
           )}
           <span className="min-w-0 flex-1">
@@ -262,11 +262,24 @@ export default function ThemePracticeSheet({
       testId="theme-practice"
       footer={
         <div className="border-t border-hairline">
-          <p className="px-4 pt-3 text-center text-[14px] font-semibold text-ink-2 tabular-nums" aria-live="polite" data-testid="theme-practice-total">
-            {t('training.suggest.tickedCount', '{{count}} drills', { count: tickedList.length })}
-            {' · '}
-            {t('training.session.totalOfPlanned', '{{total}} / {{planned}} min', { total, planned: minutes })}
-          </p>
+          {/* Polish #1: the even split sits by the total it changes (one row less in the body). */}
+          <div className="flex items-center gap-2 px-4 pt-2">
+            <p className="min-w-0 flex-1 text-[14px] font-semibold text-ink-2 tabular-nums" aria-live="polite" data-testid="theme-practice-total">
+              {t('training.suggest.tickedCount', '{{count}} drills', { count: tickedList.length })}
+              {' · '}
+              {t('training.session.totalOfPlanned', '{{total}} / {{planned}} min', { total, planned: minutes })}
+            </p>
+            <button
+              type="button"
+              className="inline-flex min-h-11 flex-shrink-0 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold text-action hover:bg-white/[0.05] disabled:text-ink-3 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+              disabled={tickedList.length === 0}
+              onClick={splitTicked}
+              data-testid="theme-practice-split"
+            >
+              <HiOutlineScale className="h-4 w-4" aria-hidden="true" />
+              {t('training.session.splitEven', 'Split the time evenly')}
+            </button>
+          </div>
           <ModalStickyPrimary
             className="border-t-0! pt-2!"
             disabled={tickedList.length === 0}
@@ -310,17 +323,14 @@ export default function ThemePracticeSheet({
         </div>
       </div>
 
-      {/* Length */}
-      <div className="flex items-center gap-3">
-        <span className={`${labelStyle} mb-0! min-w-0 flex-1`}>{t('training.session.planned', 'Session length')}</span>
-        <Stepper value={minutes} onChange={(n) => setMinutes(Math.max(15, n))} min={15} label={t('training.session.planned', 'Session length')} testId="theme-practice-minutes" />
-      </div>
-
-      {/* #29: how many (ticks that many, the length split evenly) and an even split of the ticked ones;
-          the split goes under the count chips when the row is too narrow for both (nothing scrolls out of sight). */}
-      {/* The ages (#31): starts on the practice's age group; never empties the list */}
-      <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1">
+      {/* Polish #1: the ages and the length share one row (two half-empty rows before). The ages
+          (#31) start on the practice's age group and never empty the list. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2" data-testid="theme-practice-settings-row">
         <AgeFilterSelect value={ageValue} onChange={setAgeValue} options={ageOptions} testId="theme-practice-age" />
+        <div className="flex items-center gap-2">
+          <span className="text-[14px] font-medium text-ink-2">{t('training.session.planned', 'Session length')}</span>
+          <Stepper value={minutes} onChange={(n) => setMinutes(Math.max(15, n))} min={15} label={t('training.session.planned', 'Session length')} testId="theme-practice-minutes" />
+        </div>
       </div>
       {list.ageFellBack && theme.trim() && (
         <p className={`${subtextStyle} px-1`} role="status" data-testid="theme-practice-age-note">
@@ -330,39 +340,35 @@ export default function ThemePracticeSheet({
         </p>
       )}
 
+      {/* Polish #1: "how many drills?" in words, the numbers as one joined control, and what a tap does. */}
       {shown.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="theme-practice-count-row">
-          <div role="group" aria-labelledby="theme-practice-count-label" className="flex flex-shrink-0 items-center gap-1.5">
-            <span id="theme-practice-count-label" className="mr-1 flex-shrink-0 text-[14px] font-medium text-ink-2">
-              {t('training.suggest.count', 'Drills')}
+        <div className="flex flex-col gap-1.5" data-testid="theme-practice-count-row">
+          <div className="flex items-center gap-3">
+            <span id="theme-practice-count-label" className="min-w-0 flex-1 text-[15px] font-semibold text-ink">
+              {t('training.suggest.countQuestion', 'How many drills?')}
             </span>
-            {COUNT_CHIPS.map((n) => {
-              const on = tickedList.length === n;
-              return (
-                <button
-                  key={n}
-                  type="button"
-                  className={`${chip(on)} min-h-11! min-w-11 justify-center tabular-nums`}
-                  aria-pressed={on}
-                  disabled={n > free}
-                  onClick={() => chooseCount(n)}
-                  data-testid={`theme-practice-count-${n}`}
-                >
-                  {n}
-                </button>
-              );
-            })}
+            <div role="group" aria-labelledby="theme-practice-count-label" className="flex flex-shrink-0 overflow-hidden rounded-full border border-white/15">
+              {COUNT_CHIPS.map((n) => {
+                const on = tickedList.length === n;
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    className={`min-h-11 min-w-12 px-2 font-display text-[19px] font-bold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action disabled:opacity-35 [&:not(:first-child)]:border-l [&:not(:first-child)]:border-white/10 ${
+                      on ? 'bg-action text-carbon' : 'text-ink hover:bg-white/[0.06]'
+                    }`}
+                    aria-pressed={on}
+                    disabled={n > free}
+                    onClick={() => chooseCount(n)}
+                    data-testid={`theme-practice-count-${n}`}
+                  >
+                    {n}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <button
-            type="button"
-            className={`${chip(false)} min-h-11!`}
-            disabled={tickedList.length === 0}
-            onClick={splitTicked}
-            data-testid="theme-practice-split"
-          >
-            <HiOutlineScale className="h-4 w-4" aria-hidden="true" />
-            {t('training.session.splitEven', 'Split the time evenly')}
-          </button>
+          <p className={`${subtextStyle} text-[13px]!`}>{t('training.suggest.countHint', 'Ticks that many from the top of the list and splits the time evenly.')}</p>
         </div>
       )}
 

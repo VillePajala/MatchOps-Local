@@ -74,6 +74,26 @@ jest.mock('../useTrainingSessions', () => ({
   }),
 }));
 
+/** The starred starter drills (fix C): an in-memory list; the real hook is tested on its own. */
+let mockFavoriteStarters: string[] = [];
+const mockToggleFavoriteStarter = jest.fn();
+jest.mock('../useTrainingSettings', () => {
+  const ReactActual = jest.requireActual<typeof import('react')>('react');
+  return {
+    useTrainingSettings: () => {
+      const [favoriteStarters, setFavoriteStarters] = ReactActual.useState<string[]>(mockFavoriteStarters);
+      return {
+        favoriteStarters,
+        toggleFavoriteStarter: async (id: string) => {
+          const ok = (mockToggleFavoriteStarter(id) as boolean | undefined) ?? true;
+          if (ok) setFavoriteStarters((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
+          return ok;
+        },
+      };
+    },
+  };
+});
+
 // jsdom has no PointerEvent: without one fireEvent.pointer* drops clientX / pointerId / isPrimary.
 if (typeof window.PointerEvent === 'undefined') {
   class TestPointerEvent extends MouseEvent {
@@ -156,6 +176,8 @@ beforeEach(() => {
   mockSave.mockReset().mockReturnValue(undefined);
   mockRemove.mockReset();
   mockShowToast.mockReset();
+  mockFavoriteStarters = [];
+  mockToggleFavoriteStarter.mockReset().mockReturnValue(true);
 });
 
 describe('DrillDiagramEditor', () => {
@@ -1258,6 +1280,29 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     expect(screen.getByTestId('drill-no-results')).toBeInTheDocument();
   });
 
+  /** Fix C (mockup 5c): the star on a starter drill; it shows on the card and under Suosikit; a failed save says so. */
+  it('stars a starter drill: the card shows the star and Favourites lists it; a failed save says so', async () => {
+    render(<DrillLibrary initialSection="starter" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open: Rondo 4v1' }));
+    const star = within(screen.getByTestId('drill-detail')).getByTestId('drill-detail-favorite');
+    await act(async () => {
+      fireEvent.click(star);
+    });
+    expect(mockToggleFavoriteStarter).toHaveBeenCalledWith('starter_rondo_4v1');
+    expect(star).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('drill-detail-back'));
+    const card = screen.getByRole('button', { name: 'Open: Rondo 4v1' }).closest('li') as HTMLElement;
+    expect(within(card).getByTestId('drill-card-star')).toBeInTheDocument();
+    // A failed save: the star stays as it was and the coach is told.
+    mockToggleFavoriteStarter.mockReturnValueOnce(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Open: Rondo 4v1' }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByTestId('drill-detail')).getByTestId('drill-detail-favorite'));
+    });
+    expect(within(screen.getByTestId('drill-detail')).getByTestId('drill-detail-favorite')).toHaveAttribute('aria-pressed', 'true');
+    expect(mockShowToast).toHaveBeenCalledWith('Could not save the drill. Try again.', 'error');
+  });
+
   /** r5 design 5c: the picture first, then the facts, Painopisteet numbered; "Kopioi omaksi" saves an own copy. @critical */
   it('opens a starter drill read first and copies it to the own drills', async () => {
     render(<DrillLibrary initialSection="starter" />);
@@ -1278,8 +1323,8 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     expect(within(adapt).getByText('A bigger box (10 x 10 m) or 5v1. Three touches.')).toBeInTheDocument();
     // #33: Rondo 4v1 has phases: the pill says where it is.
     expect(within(view).getByTestId('drill-detail-phase')).toHaveTextContent('Phase 1/3');
-    // No star on a starter drill (they are not stored per coach); "Full screen" opens the large view.
-    expect(within(view).queryByTestId('drill-detail-favorite')).not.toBeInTheDocument();
+    // Fix C: a starter drill has the star too (kept in the training settings); "Full screen" opens the large view.
+    expect(within(view).getByTestId('drill-detail-favorite')).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(within(view).getByTestId('drill-detail-fullscreen'));
     expect(screen.getByTestId('diagram-fullscreen-view')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('diagram-fullscreen-close'));

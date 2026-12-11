@@ -32,6 +32,7 @@ import DrillDiagramEditor from './DrillDiagramEditor';
 import EquipmentEditor from './EquipmentEditor';
 import { equipmentForSave, resolveEquipment, syncEquipment } from './equipment';
 import TrainingModal from './TrainingModal';
+import { AiDetails } from './AiCostInfo';
 import { AGE_PRESETS, FOCUS_TAGS_SHOWN, ageKey, ageRangeText, drillAgeRange, focusTagRanking, parseCoachingPoints, type AgeRange } from './drillLibrary';
 import { DRILL_SHELVES, categoriesOfShelf, type DrillShelf } from './drillBrowse';
 import {
@@ -535,7 +536,10 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
                 {t('training.ai.dropped', '{{count}} invalid items in the answer were left out.', { count: aiDraft.dropped })}
               </p>
             )}
-            <p className={subtextStyle}>{t('training.ai.model', 'Model: {{model}}', { model: aiDraft.model })}</p>
+            {/* Polish #9: the model id only behind "Tiedot". */}
+            <AiDetails t={t} testId="drill-ai-details">
+              {t('training.ai.model', 'Model: {{model}}', { model: aiDraft.model })}
+            </AiDetails>
           </div>
         )}
 
