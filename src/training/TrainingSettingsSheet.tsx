@@ -82,7 +82,11 @@ export default function TrainingSettingsSheet({ onClose, initialSection }: { onC
     }
     onClose();
   });
-  useHardwareBackSubLevel(dirty && !confirmDiscard && !saving, () => setConfirmDiscard(true));
+  // Kept while saving too (back then does nothing), so a back never falls
+  // through to the re-arm safety net above.
+  useHardwareBackSubLevel(dirty && !confirmDiscard, () => {
+    if (!saving) setConfirmDiscard(true);
+  });
 
   const addLevel = () => {
     const name = newLevel.trim().slice(0, 40);

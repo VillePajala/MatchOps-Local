@@ -65,10 +65,21 @@ export function TileThumb({ diagram, className = 'h-[54px] w-[72px]' }: { diagra
  * otherwise, and at once when this tab or another one changes a run.
  */
 export function useLiveRun(sessions: readonly TrainingSession[]): LiveRun | null {
-  const [live, setLive] = useState<LiveRun | null>(() => findLiveRun(sessions));
+  // Read in the effect (not during render: storage is client-only); a tick that
+  // changes nothing keeps the same object, so the host does not re-render.
+  const [live, setLive] = useState<LiveRun | null>(null);
   const running = live?.kind === 'running';
   useEffect(() => {
-    const read = () => setLive(findLiveRun(sessions));
+    const read = () =>
+      setLive((prev) => {
+        const next = findLiveRun(sessions);
+        if (!prev || !next) return prev === next ? prev : next;
+        const same =
+          prev.kind === next.kind &&
+          prev.session === next.session &&
+          (prev.kind !== 'running' || (next.kind === 'running' && prev.remainingSeconds === next.remainingSeconds));
+        return same ? prev : next;
+      });
     read();
     const id = window.setInterval(read, running ? 1000 : 30_000);
     window.addEventListener(RUN_CHANGED_EVENT, read);
