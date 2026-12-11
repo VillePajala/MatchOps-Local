@@ -881,6 +881,10 @@ describe('Translation File Validation', () => {
       // r5 RUN (run mode, end-of-practice summary, held practice): +41 (training.run.* x11, training.summary.* x17,
       // training.past.* x7, card allPresent/attendanceHintUnmarked/notMarked/notMarkedShort/notMarkedTitle, lastNote). 5037.
       // preview/treenit-all: the r5 HUB, the r5 session editor and the r5 run mode together. 5067.
+      // r5 session editor (timeline): +22 session.editorTitle, minutesFree, break, fromLibrary, noDrillMinutes,
+      // blockMinutesOf, saveShort, settingsTitle, settingsDone, settingsOpen, team, wholeAgeGroup, share, menu,
+      // removeMode, removeDone, removingHint, menuEmpty, lastNote, themeNew, addDrillShort, addBreak; -6 session.newTitle,
+      // editTitle, minutesLeft, save, drillsTotal, addDrill. 5012.
       // r5 library (Harjoitteet): +41 (detail.*, library.*, drills.pointsHeadingShort and the player stepper labels, library.searchShort). 5052.
       // preview/treenit-all: HUB + session editor + run mode + library together. 5109.
       expect(enKeys.length).toBe(5109);
@@ -1179,6 +1183,7 @@ describe('Translation File Validation', () => {
       // r5 RUN (run mode, end-of-practice summary, held practice): +41 (training.run.* x11, training.summary.* x17,
       // training.past.* x7, card allPresent/attendanceHintUnmarked/notMarked/notMarkedShort/notMarkedTitle, lastNote). 5037.
       // preview/treenit-all: the r5 HUB, the r5 session editor and the r5 run mode together. 5067.
+      // r5 session editor: +22 -6 (see EN above). 5012.
       // r5 library (Harjoitteet): +41 (detail.*, library.*, drills.pointsHeadingShort and the player stepper labels, library.searchShort). 5052.
       // preview/treenit-all: HUB + session editor + run mode + library together. 5109.
       expect(fiKeys.length).toBe(5109);
