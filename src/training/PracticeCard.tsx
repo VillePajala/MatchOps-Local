@@ -38,7 +38,7 @@ import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import type { GameType } from '@/types/game';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
-import { useLandscape } from './DiagramFullscreen';
+import { fitBoard, useLandscape } from './DiagramFullscreen';
 import { DrillAdaptations, TextParagraphs, pointsHeadingLabel } from './DrillEditor';
 import { DrillView } from './CardDrillView';
 import PracticeRun, { BREAK_BLUE, BreakDropIcon, runBlockName } from './PracticeRun';
@@ -789,7 +789,14 @@ function Thumb({
       className={`relative block min-h-[44px] flex-shrink-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${full ? 'w-full rounded-[14px] bg-[#2f6b3d]' : 'rounded-[10px]'}`}
       data-testid="card-drill-thumb"
     >
-      <DrillDiagramThumb diagram={item.diagram} gameType={gameType} fallbackWidth={full ? 340 : size} />
+      {full ? (
+        // r5: the plan's hero never taller than about 220 px (a square or turned picture would fill the screen).
+        <span className="mx-auto block" style={{ width: `min(100%, ${fitBoard({ w: 2000, h: 220 }, item.diagram.area, 340).boxW}px)` }}>
+          <DrillDiagramThumb diagram={item.diagram} gameType={gameType} fallbackWidth={340} />
+        </span>
+      ) : (
+        <DrillDiagramThumb diagram={item.diagram} gameType={gameType} fallbackWidth={size} />
+      )}
       {/* P: the picture opens big (⤢ in its corner). */}
       <span
         aria-hidden="true"

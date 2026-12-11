@@ -2,7 +2,8 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiBackward, HiForward, HiOutlineArrowsPointingOut, HiPause, HiPlay, HiStop } from 'react-icons/hi2';
+import { HiOutlineArrowsPointingOut, HiPause, HiPlay } from 'react-icons/hi2';
+import { MdSkipNext, MdSkipPrevious } from 'react-icons/md';
 import { MODAL_BACKDROP, modalContainerStyle, Z_LAYER } from '@/styles/modalStyles';
 import { focusTrapManager } from '@/hooks/useFocusTrap';
 import type { GameType } from '@/types/game';
@@ -119,7 +120,7 @@ export function RunHero({ t, title, diagram, gameType }: { t: T; title: string; 
     const id = window.setTimeout(toggle, 1400);
     return () => window.clearTimeout(id);
   }, [count, reduced, playing, paused, big, toggle]);
-  const fit = fitBoard({ w: Math.max(200, slot.w || 412), h: Math.max(260, slot.w ? slot.w * 0.72 : 300) }, diagram.area, 340);
+  const fit = fitBoard({ w: Math.max(200, slot.w || 412), h: Math.max(230, slot.w ? slot.w * 0.62 : 260) }, diagram.area, 340);
   return (
     <div ref={slotRef} className="relative flex w-full justify-center overflow-hidden bg-[#2f6b3d]" data-testid="run-hero">
       <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} gameType={gameType} still ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
@@ -163,9 +164,9 @@ function RunPoints({ points }: { points?: string[] }) {
   const shown = (points ?? []).filter((p) => p.trim()).slice(0, 3);
   if (shown.length === 0) return null;
   return (
-    <ol className="flex flex-col gap-2" data-testid="run-points">
+    <ol className="flex flex-col gap-1.5" data-testid="run-points">
       {shown.map((p, i) => (
-        <li key={i} className="flex items-start gap-3 text-[17px] font-medium leading-snug text-ink">
+        <li key={i} className="flex items-start gap-3 text-[16px] font-medium leading-snug text-ink">
           <span
             aria-hidden="true"
             className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-action font-display text-[15px] font-extrabold text-on-action"
@@ -232,7 +233,7 @@ export default function PracticeRun({ session, timer, status, gameType, covered,
         <span className="block h-4 w-4 rounded-[3px] bg-loss" aria-hidden="true" />
       </button>
       <button type="button" onClick={onPrevious} disabled={index === 0} aria-label={t('training.run.previous', 'Previous drill')} className={ROUND_BTN} data-testid="timer-previous">
-        <HiBackward className="h-6 w-6" aria-hidden="true" />
+        <MdSkipPrevious className="h-7 w-7" aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -252,7 +253,7 @@ export default function PracticeRun({ session, timer, status, gameType, covered,
         data-testid="timer-next"
       >
         {last ? t('training.card.finish', 'Finish') : t('training.card.nextShort', 'Next')}
-        <HiForward className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
+        <MdSkipNext className="h-7 w-7 flex-shrink-0" aria-hidden="true" />
       </button>
     </div>
   );
@@ -320,7 +321,7 @@ export default function PracticeRun({ session, timer, status, gameType, covered,
           {!isBreak && (
             <>
               <div className="flex items-start gap-3">
-                <h3 className="min-w-0 flex-1 break-words font-display text-[36px] font-extrabold leading-[1.02] text-ink" data-testid="run-name">
+                <h3 className="min-w-0 flex-1 break-words font-display text-[34px] font-extrabold leading-[1.02] text-ink" data-testid="run-name">
                   {name}
                 </h3>
                 {minutesChip(t, minutes)}
@@ -332,7 +333,7 @@ export default function PracticeRun({ session, timer, status, gameType, covered,
           <div className="flex flex-col items-center" aria-live="off">
             <p
               className={`font-display font-extrabold leading-[0.95] tabular-nums tracking-tight transition-colors ${warning ? 'text-action' : 'text-ink'}`}
-              style={{ fontSize: 'min(156px, 38vw)' }}
+              style={{ fontSize: 'min(150px, 37vw)' }}
               data-testid="timer-remaining"
               data-warning={warning ? 'true' : undefined}
             >
@@ -357,9 +358,7 @@ export default function PracticeRun({ session, timer, status, gameType, covered,
                 <BreakDropIcon className="h-7 w-7" />
               ) : nextRun?.item?.diagram ? (
                 <DrillDiagramThumb diagram={nextRun.item.diagram} gameType={gameType} fallbackWidth={72} />
-              ) : (
-                <HiStop className="h-6 w-6 opacity-0" aria-hidden="true" />
-              )}
+              ) : null}
             </span>
             <span className="min-w-0 flex-1">
               <span className={`block text-[13px] font-bold uppercase tracking-[0.16em] ${nextBreak ? 'text-sky-400' : 'text-action'}`}>
