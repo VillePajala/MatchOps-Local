@@ -123,6 +123,26 @@ describe('DepartureSheet', () => {
       expect(onAdjust).not.toHaveBeenCalled();
     });
 
+    it('does not save a drive past ten hours (a typo)', async () => {
+      const { onAdjust, field } = renderSheet();
+
+      await userEvent.clear(field);
+      await userEvent.type(field, '5000');
+      await userEvent.tab();
+
+      expect(onAdjust).not.toHaveBeenCalled();
+    });
+
+    it('saves and closes on Enter', async () => {
+      const { onAdjust, onClose, field } = renderSheet();
+
+      await userEvent.clear(field);
+      await userEvent.type(field, '36{Enter}');
+
+      expect(onAdjust).toHaveBeenCalledWith({ travelMinutes: 36 });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
     /** Opening and closing must not turn the estimate into a measured drive. */
     it('does not confirm the estimate when nothing was typed', async () => {
       const { onAdjust, field } = renderSheet();

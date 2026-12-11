@@ -19,8 +19,9 @@
  *
  * AND THE DERIVED TIME IS AN ESTIMATE, SAID PLAINLY. Straight-line distance
  * times a detour factor, over speeds assumed per stretch of the drive (see
- * SPEED_TIERS), is a guess about roads it has never seen. It is useful and it must never be dressed as a promise; callers
- * carry `isEstimate` for exactly that reason. A time the coach has confirmed
+ * SPEED_TIERS), is a guess about roads it has never seen. It is useful and
+ * it must never be dressed as a promise; callers carry `isEstimate` for
+ * exactly that reason. A time the coach has confirmed
  * from actually driving it replaces the guess and is not an estimate at all.
  *
  * @module travelPlan
@@ -40,8 +41,9 @@ const DETOUR_FACTOR = 1.3;
  * Average speeds over successive stretches of the ROAD distance, in km/h - not
  * speed limits. A drive is slow at the ends (streets, junctions, finding the
  * car park) and fast in the middle (main roads), so one flat speed is wrong at
- * both ends: the old flat 60 km/h made a 50 km drive 51 minutes when the map
- * route said 36 (owner, real match, December 2026).
+ * both ends: the old flat 60 km/h made 39 km as the crow flies (about 51 km of
+ * road) 51 minutes when the map route said 36 (owner, real match, December
+ * 2026).
  *
  *   first 5 km    40 km/h  town streets, junctions, parking
  *   5 - 20 km     70 km/h  regional roads, still some junctions

@@ -48,6 +48,9 @@ import {
 /** The arrival buffers offered for one match, in minutes. */
 export const ARRIVAL_BUFFER_CHOICES = [30, 45, 60] as const;
 
+/** The longest drive the field accepts, in minutes. */
+const MAX_DRIVE_MINUTES = 600;
+
 export interface DepartureSheetProps {
   travel: TravelPlan;
   onAdjust?: (next: { arrivalBufferMinutes?: number; travelMinutes?: number }) => void;
@@ -89,7 +92,9 @@ const DepartureSheet: React.FC<DepartureSheetProps> = ({ travel, onAdjust, onClo
     const raw = inputRef.current?.value.trim() ?? '';
     if (!raw) return;
     const minutes = Number(raw);
-    if (Number.isFinite(minutes) && minutes > 0) {
+    // Ten hours is the field's ceiling; anything past it is a typo, and a typo
+    // here would stand for every later match at the venue.
+    if (Number.isFinite(minutes) && minutes > 0 && minutes <= MAX_DRIVE_MINUTES) {
       onAdjust?.({ travelMinutes: Math.round(minutes) });
     }
   }, [onAdjust]);
@@ -130,6 +135,8 @@ const DepartureSheet: React.FC<DepartureSheetProps> = ({ travel, onAdjust, onClo
         tabIndex={-1}
         data-testid="departure-sheet"
         onClick={(e) => e.stopPropagation()}
+        // With the keyboard up, 85% of what is still visible, not of the screen.
+        style={keyboardInset > 0 ? { maxHeight: `calc((100vh - ${keyboardInset}px) * 0.85)` } : undefined}
         className={`w-full max-w-md s1-sheet rounded-t-[26px] px-4 pt-3 ${
           // With the keyboard up the safe area is under the keyboard, not the sheet.
           keyboardInset > 0 ? 'pb-4' : 'pb-[max(24px,env(safe-area-inset-bottom))]'
@@ -172,7 +179,7 @@ const DepartureSheet: React.FC<DepartureSheetProps> = ({ travel, onAdjust, onClo
                 id="departure-sheet-drive"
                 type="number"
                 min={0}
-                max={600}
+                max={MAX_DRIVE_MINUTES}
                 inputMode="numeric"
                 defaultValue={travel.travelMinutes}
                 onChange={() => {

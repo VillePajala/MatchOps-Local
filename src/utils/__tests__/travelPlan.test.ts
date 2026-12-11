@@ -72,6 +72,13 @@ describe('estimateTravelMinutes', () => {
     }
   });
 
+  /** Road km = straight-line x 1.3; the tiers change at 5 and 20 road km. */
+  it('joins the speed tiers without a jump at their edges', () => {
+    // 5 road km at 40 km/h = 7.5 min; 20 road km = 7.5 + 15/70*60 = 20.4 min.
+    expect(estimateTravelMinutesForKm(5 / 1.3)).toBe(8);
+    expect(estimateTravelMinutesForKm(20 / 1.3)).toBe(20);
+  });
+
   it('keeps the minimum for no distance at all, or a nonsense one', () => {
     expect(estimateTravelMinutesForKm(0)).toBe(5);
     expect(estimateTravelMinutesForKm(-4)).toBe(5);
