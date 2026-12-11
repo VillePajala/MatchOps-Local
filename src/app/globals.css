@@ -712,3 +712,32 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background-color: rgba(71, 85, 105, 0.8);
 }
+
+/*
+ * A horizontal strip that scrolls with no bar showing (Treenit's chip rows and
+ * thumbnail strips). Unlayered like the `*` rule above, so it beats it: a
+ * Tailwind `[scrollbar-width:none]` utility sits in a cascade layer and loses
+ * to that unlayered `*` rule - which is why the strips still showed a bar line.
+ */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+/* The strip's ends fade out (it runs on past the edge). Use on a row with ~16 px side padding. */
+:root {
+  /* The fade sits inside the row's side padding (left 14 px, right 22 px: the cut-off item reads as "more"). */
+  --scroll-fade-x: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+}
+.scroll-fade-x {
+  -webkit-mask-image: var(--scroll-fade-x);
+  mask-image: var(--scroll-fade-x);
+}
+/* The same fade on a phone only (a row that wraps on a wider screen). */
+@media (max-width: 639.98px) {
+  .scroll-fade-x-phone {
+    -webkit-mask-image: var(--scroll-fade-x);
+    mask-image: var(--scroll-fade-x);
+  }
+}

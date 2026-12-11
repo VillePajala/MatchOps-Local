@@ -272,14 +272,25 @@ describe('"Teemaan sopivat harjoitteet" tick list (#28)', () => {
     expect(tickFirst(list, 99, theme)).toHaveLength(list.length);
   });
 
-  /** @critical Added to the practice in list order, as library copies with the minutes chosen here. */
-  it('the ticked drills become library copies in list order, whatever order they were ticked in', () => {
+  /** @critical Added to the practice in list order (a warm-up first, U12), as library copies with the minutes chosen here. */
+  it('the ticked drills become library copies in list order, a warm-up first, whatever order they were ticked in', () => {
     const list = shownDrills(themeDrillList(ctx()));
     const blocks = tickedBlocks(list, new Set(['w2', 'p1', 'p4']), (d) => (d.id === 'p4' ? 25 : drillMinutes(d)));
-    expect(blocks.map((b) => b.drillId)).toEqual(['p4', 'p1', 'w2']);
-    expect(blocks.map((b) => b.minutes)).toEqual([25, 15, 15]);
+    expect(blocks.map((b) => b.drillId)).toEqual(['w2', 'p4', 'p1']);
+    expect(blocks.map((b) => b.minutes)).toEqual([15, 25, 15]);
+    expect(blocks[0].phase).toBe('warmup');
     expect(blocks.every((b) => b.type === 'activity' && b.title)).toBe(true);
     expect(new Set(blocks.map((b) => b.id)).size).toBe(3);
+  });
+
+  it('a ticked cool-down goes last; the others keep the list order (U12)', () => {
+    const list = [
+      drill({ id: 'c', name: 'Loppuverryttely', category: 'cooldown' }),
+      drill({ id: 'a', name: 'A', category: 'technical' }),
+      drill({ id: 'w', name: 'Lämppä', category: 'warmup' }),
+      drill({ id: 'b', name: 'B', category: 'small_sided_game' }),
+    ];
+    expect(tickedBlocks(list, new Set(['a', 'b', 'c', 'w']), drillMinutes).map((x) => x.drillId)).toEqual(['w', 'a', 'b', 'c']);
   });
 });
 

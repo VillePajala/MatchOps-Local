@@ -2,10 +2,14 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import SessionEditor from '../SessionEditor';
-import TrainingHomePanel from '../TrainingHomePanel';
-import { NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
+import { dropIndex, shiftOf } from '../useDragReorder';
+import { getStarterDrills } from '../starterDrills';
+import TrainingHomePanel, { TrainingPanelModal } from '../TrainingHomePanel';
+import { HomeRunningPracticeChip, NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
 import type { TrainingSchedule, TrainingSession } from '../types';
 import type { TFunction } from 'i18next';
+import { acceptAiConsent, primeAccountModelIdsForTests, resetAiProviderStateForTests, setAiProviderKey } from '@/utils/aiProvider';
+import { setLabsEnabled } from '@/utils/labs';
 
 /** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
 const mockGroups = { on: true };
@@ -24,6 +28,11 @@ const mockT = (key: string, fallback?: string | Record<string, unknown>, options
   return text.replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String(vars[name] ?? ''));
 };
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockT }) }));
+
+jest.mock('@/utils/logger', () => ({
+  __esModule: true,
+  default: { log: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn(), info: jest.fn() },
+}));
 
 const mockShowToast = jest.fn();
 jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
@@ -69,12 +78,37 @@ const mockWarmupPlan: { sections: { id: string; title: string; content: string }
 };
 jest.mock('@/hooks/useWarmupPlan', () => ({ useWarmupPlan: () => ({ plan: mockWarmupPlan }) }));
 
+/** "Harjoitus kuvasta (AI)": decoding and cropping need a real canvas (photoImage.test.ts); stand-ins here. */
+const mockLoadPhoto = jest.fn();
+const mockExportCropped = jest.fn();
+jest.mock('../photoImage', () => ({
+  ...jest.requireActual('../photoImage'),
+  loadPhoto: (file: File) => mockLoadPhoto(file),
+  exportCroppedPhoto: (photo: unknown, crop: unknown) => mockExportCropped(photo, crop),
+}));
+
 let mockSessions: TrainingSession[] = [];
 const mockSave = jest.fn();
 const mockRemove = jest.fn();
 jest.mock('../useTrainingSessions', () => ({
   useTrainingSessions: () => ({ sessions: mockSessions, isLoading: false, isError: false, save: mockSave, remove: mockRemove }),
 }));
+
+// jsdom has no PointerEvent: without one fireEvent.pointer* drops clientY / pointerId / button.
+if (typeof window.PointerEvent === 'undefined') {
+  class TestPointerEvent extends MouseEvent {
+    pointerId: number;
+    pointerType: string;
+    isPrimary: boolean;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1;
+      this.pointerType = init.pointerType ?? 'touch';
+      this.isPrimary = init.isPrimary ?? true;
+    }
+  }
+  (window as unknown as { PointerEvent: typeof TestPointerEvent }).PointerEvent = TestPointerEvent;
+}
 
 const blank = (overrides: Partial<TrainingSession> = {}) => session({ blocks: [], attendance: [], durationMinutes: 60, theme: undefined, ...overrides });
 
@@ -96,6 +130,19 @@ const saveEmpty = async () => {
   });
 };
 
+/** r5: date, time, length, place and "Toistuu joka viikko" are in the sheet behind the summary card's pencil. */
+const openSettings = () => fireEvent.click(screen.getByTestId('session-settings-open'));
+/** r5: the theme field opens from "+ Teema" in the summary card. */
+const typeTheme = (value: string) => {
+  if (!screen.queryByTestId('session-theme')) fireEvent.click(screen.getByTestId('session-theme-new'));
+  fireEvent.change(screen.getByTestId('session-theme'), { target: { value } });
+};
+/** r5: the ⋯ menu's entries (Jaa aika tasan, Poista harjoitteita, Poista harjoitustapahtuma). */
+const menuItem = (id: string) => {
+  fireEvent.click(screen.getByTestId('session-menu'));
+  fireEvent.click(screen.getByTestId(id));
+};
+
 const blockTypes = () => screen.queryAllByTestId('session-block').map((b) => b.getAttribute('data-block-type'));
 const blockNumbers = () => screen.queryAllByTestId('block-number').map((n) => n.textContent);
 
@@ -106,11 +153,34 @@ beforeEach(() => {
   mockSettings.levels = [];
   mockSettings.playerLevels = {};
   mockSettings.schedule = { slots: [], daysOff: [] };
-  // These tests drive the session list; the calendar has its own (trainingCalendarUi.test.tsx).
-  window.localStorage.setItem('matchops.training.panelMode', 'list');
+  // Treenit opens on Tapahtumat unless a test switches (the choice is kept on this device).
+  window.localStorage.removeItem('matchops.training.segment');
 });
 
 describe('SessionEditor: the harjoitteet', () => {
+  /** U12: a row names its drill's own type; a practice-only harjoite has no kind, a warm-up says so. */
+  it("each row's kind is the library drill's type, not a bare \"Drill\"", () => {
+    renderEditor(
+      blank({
+        blocks: [
+          { id: 'w', type: 'activity', phase: 'warmup', minutes: 10, drillId: null, title: 'Lämppä', description: 'Kevyt hölkkä' },
+          { id: 'r', type: 'activity', phase: 'main', minutes: 15, drillId: 'drill_1', title: 'Rondo 4v1' },
+          { id: 'f', type: 'activity', phase: 'main', minutes: 20, drillId: null, title: 'Peli' },
+        ],
+      }),
+    );
+    // r5: each row starts with its clock time; a harjoite with no drill reads "… min to fill".
+    expect(screen.getAllByTestId('block-kind').map((k) => k.textContent)).toEqual(['17:30 · Warm-up', '17:40 · Rondo', '17:55 · 20 min to fill']);
+  });
+
+  /** owner r3 2026-12-11: a row whose harjoite has no picture shows the no-picture tile (the name is beside it). */
+  it('a row with no picture: the no-picture tile with the part\'s glyph, no text on it', () => {
+    renderEditor(blank({ blocks: [{ id: 'r', type: 'activity', phase: 'warmup', minutes: 15, drillId: 'drill_1', title: 'Rondo 4v1' }] }));
+    const none = within(screen.getByTestId('session-block')).getByTestId('drill-thumb-none');
+    expect(none).toHaveAttribute('data-kind', 'warmup');
+    expect(within(none).queryByTestId('drill-thumb-none-label')).not.toBeInTheDocument();
+  });
+
   /** @critical A2 / #7: add a drill, a part in groups and the warm-up; reorder with buttons; total vs planned. */
   it('adds a drill, a part in groups and a warm-up harjoite; reorders; shows the total against the planned length', async () => {
     const { onSave } = renderEditor(blank());
@@ -135,11 +205,11 @@ describe('SessionEditor: the harjoitteet', () => {
     fireEvent.change(screen.getByTestId('drill-picker-search'), { target: { value: 'traffic' } });
     fireEvent.click(screen.getAllByTestId('drill-picker-starter')[0]);
     expect(blockTypes()).toEqual(['activity', 'groups', 'activity']);
-    expect(blockNumbers()).toEqual(['1', '2', '3']);
+    expect(blockNumbers()).toEqual(['2']);
 
     // 12 (drill) + 15 (A: one harjoite) + 8 (warm-up starter) = 35 of 60.
     expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('35 / 60 min');
-    expect(screen.getByTestId('session-balance')).toHaveTextContent('25 min unplanned');
+    expect(screen.getByTestId('session-balance')).toHaveTextContent('25 min free');
 
     // The warm-up longer: over the planned length.
     const warm = screen.getAllByTestId('session-block')[2];
@@ -150,9 +220,10 @@ describe('SessionEditor: the harjoitteet', () => {
     fireEvent.click(within(screen.getAllByTestId('session-block')[2]).getByTestId('block-up'));
     fireEvent.click(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-up'));
     expect(within(screen.getAllByTestId('session-block')[0]).getByTestId('block-up')).toBeDisabled();
-    expect(blockNumbers()).toEqual(['1', '2', '3']);
+    expect(blockNumbers()).toEqual(['3']);
 
-    // Remove the drill.
+    // Remove the drill ("Poista harjoitteita" in the ⋯ menu shows the bins).
+    menuItem('session-remove-mode');
     fireEvent.click(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-remove'));
     expect(blockTypes()).toEqual(['activity', 'groups']);
 
@@ -165,16 +236,141 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(saved.blocks[1]).toMatchObject({ type: 'groups', model: 'same' });
   });
 
+  /** P (owner 2026-12-10): rows reorder by the drag handle; no arrows; the keyboard and screen readers still move them. */
+  describe('reorder by the drag handle (P)', () => {
+    const three = () =>
+      blank({
+        blocks: [
+          { id: 'a', type: 'activity', phase: 'main', minutes: 10, drillId: null, title: 'Alpha' },
+          { id: 'b', type: 'activity', phase: 'main', minutes: 10, drillId: null, title: 'Bravo' },
+          { id: 'c', type: 'activity', phase: 'main', minutes: 10, drillId: null, title: 'Charlie' },
+        ],
+      });
+    const titles = () => screen.getAllByTestId('block-name').map((n) => n.textContent);
+    /** jsdom has no layout: the rows stand 100 px tall, one under the other. */
+    const layRows = () =>
+      screen.getAllByTestId('session-block').forEach((li, i) => {
+        li.getBoundingClientRect = () => ({ top: i * 100, height: 100, bottom: i * 100 + 100, left: 0, right: 300, width: 300, x: 0, y: i * 100, toJSON: () => ({}) });
+      });
+    const handle = (i: number) => within(screen.getAllByTestId('session-block')[i]).getByTestId('block-drag');
+
+    it('a drag drops the row where it is let go; the others slide aside meanwhile', async () => {
+      const { onSave } = renderEditor(three());
+      // No visible arrows: the up / down buttons are for screen readers only.
+      expect(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-up')).toHaveClass('sr-only');
+      expect(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-up')).toHaveAttribute('tabindex', '-1');
+      expect(handle(0)).toHaveAccessibleName('Reorder: Alpha');
+      expect(handle(0).style.touchAction).toBe('none');
+      layRows();
+      fireEvent.pointerDown(handle(0), { button: 0, pointerId: 7, clientY: 50 });
+      fireEvent.pointerMove(handle(0), { pointerId: 7, clientY: 210 });
+      const rows = screen.getAllByTestId('session-block');
+      // Past Bravo's middle, not Charlie's: Alpha follows the finger, Bravo slides up.
+      expect(rows[0].style.transform).toBe('translateY(160px)');
+      expect(rows[1].style.transform).toBe('translateY(-100px)');
+      expect(rows[2].style.transform).toBe('translateY(0px)');
+      fireEvent.pointerMove(handle(0), { pointerId: 7, clientY: 900 });
+      // Never out of the list.
+      expect(rows[0].style.transform).toBe('translateY(200px)');
+      fireEvent.pointerUp(handle(0), { pointerId: 7, clientY: 900 });
+      expect(titles()).toEqual(['Bravo', 'Charlie', 'Alpha']);
+      expect(screen.getAllByTestId('session-block').every((li) => li.style.transform === '')).toBe(true);
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('session-save'));
+      });
+      expect((onSave.mock.calls[0][0] as TrainingSession).blocks.map((b) => b.id)).toEqual(['b', 'c', 'a']);
+    });
+
+    /** Owner round 2: a clear grip and "Raahaa tästä järjestystä" once, by the first row's handle. */
+    it('the one-time drag hint: by the first handle; the first drag puts it away for good, a tap on it too', () => {
+      window.localStorage.removeItem('matchops.training.dragHintSeen');
+      renderEditor(three());
+      expect(screen.getAllByTestId('block-drag-hint')).toHaveLength(1);
+      expect(within(screen.getAllByTestId('session-block')[0]).getByTestId('block-drag-hint')).toHaveTextContent('Drag from here to reorder');
+      // The grip: 48 px tall (r5: a slim ⋮⋮ column beside the minutes).
+      expect(handle(0).className).toMatch(/\bh-12\b/);
+      layRows();
+      fireEvent.pointerDown(handle(1), { button: 0, pointerId: 9, clientY: 150 });
+      fireEvent.pointerUp(handle(1), { pointerId: 9, clientY: 150 });
+      expect(screen.queryByTestId('block-drag-hint')).not.toBeInTheDocument();
+      expect(window.localStorage.getItem('matchops.training.dragHintSeen')).toBe('1');
+      cleanup();
+      renderEditor(three());
+      expect(screen.queryByTestId('block-drag-hint')).not.toBeInTheDocument();
+
+      // A tap on the hint puts it away too.
+      cleanup();
+      window.localStorage.removeItem('matchops.training.dragHintSeen');
+      renderEditor(three());
+      fireEvent.click(screen.getByTestId('block-drag-hint'));
+      expect(screen.queryByTestId('block-drag-hint')).not.toBeInTheDocument();
+      expect(window.localStorage.getItem('matchops.training.dragHintSeen')).toBe('1');
+    });
+
+    it('a cancelled drag, a lost capture or Escape puts the row back (the editor stays open)', () => {
+      const { onClose } = renderEditor(three());
+      layRows();
+      fireEvent.pointerDown(handle(2), { button: 0, pointerId: 3, clientY: 250 });
+      fireEvent.pointerMove(handle(2), { pointerId: 3, clientY: 20 });
+      fireEvent.pointerCancel(handle(2), { pointerId: 3 });
+      expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']);
+      fireEvent.pointerDown(handle(2), { button: 0, pointerId: 4, clientY: 250 });
+      fireEvent.pointerMove(handle(2), { pointerId: 4, clientY: 20 });
+      act(() => {
+        fireEvent.keyDown(window, { key: 'Escape' });
+      });
+      fireEvent.pointerUp(handle(2), { pointerId: 4, clientY: 20 });
+      expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']);
+      // Capture lost without a pointerup (a system gesture): back too.
+      fireEvent.pointerDown(handle(2), { button: 0, pointerId: 5, clientY: 250 });
+      fireEvent.pointerMove(handle(2), { pointerId: 5, clientY: 20 });
+      fireEvent(handle(2), new window.PointerEvent('lostpointercapture', { bubbles: true, pointerId: 5 }));
+      expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']);
+      expect(screen.getAllByTestId('session-block').every((li) => li.style.transform === '')).toBe(true);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByTestId('session-editor')).toBeInTheDocument();
+    });
+
+    it('the arrow keys on a handle move the row one place; the screen reader buttons still work', () => {
+      renderEditor(three());
+      fireEvent.keyDown(handle(0), { key: 'ArrowDown' });
+      expect(titles()).toEqual(['Bravo', 'Alpha', 'Charlie']);
+      fireEvent.keyDown(handle(0), { key: 'ArrowUp' });
+      expect(titles()).toEqual(['Bravo', 'Alpha', 'Charlie']);
+      fireEvent.click(within(screen.getAllByTestId('session-block')[2]).getByTestId('block-up'));
+      expect(titles()).toEqual(['Bravo', 'Charlie', 'Alpha']);
+      // One row alone has nothing to reorder: no handle.
+      cleanup();
+      renderEditor(blank({ blocks: [{ id: 'a', type: 'activity', phase: 'main', minutes: 10, drillId: null, title: 'Alpha' }] }));
+      expect(screen.queryByTestId('block-drag')).not.toBeInTheDocument();
+    });
+
+    it('dropIndex / shiftOf: the middle of a passed row decides; the rows between slide by the dragged row\'s size', () => {
+      const rects = [0, 100, 200, 300].map((top) => ({ top, height: 100 }));
+      expect(dropIndex(rects, 0, 60)).toBe(0);
+      expect(dropIndex(rects, 0, 100)).toBe(1);
+      expect(dropIndex(rects, 0, 300)).toBe(3);
+      expect(dropIndex(rects, 3, -160)).toBe(2);
+      expect(dropIndex(rects, 3, -200)).toBe(1);
+      expect(dropIndex([], 0, 10)).toBe(0);
+      expect([0, 1, 2, 3].map((i) => shiftOf(i, 0, 2, 100))).toEqual([0, -100, -100, 0]);
+      expect([0, 1, 2, 3].map((i) => shiftOf(i, 3, 1, 100))).toEqual([0, 100, 100, 0]);
+    });
+  });
+
   it('place, theme, time and the expected count are saved; blank text is dropped; an old team is kept', async () => {
     const { onSave, onClose } = renderEditor(blank());
     // "+ New" opens the text field, which still completes from the venue book.
+    openSettings();
     expect(screen.queryByTestId('session-place')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('session-place-new'));
     expect(document.querySelector('#session-place-venues option[value="Kimpinen"]')).not.toBeNull();
     fireEvent.change(screen.getByTestId('session-place'), { target: { value: 'Kimpinen' } });
-    fireEvent.change(screen.getByTestId('session-theme'), { target: { value: '   ' } });
     fireEvent.change(screen.getByTestId('session-time'), { target: { value: '17:30' } });
     fireEvent.change(screen.getByTestId('session-expected-count'), { target: { value: '30' } });
+    fireEvent.click(screen.getByTestId('session-settings-done'));
+    expect(screen.queryByTestId('session-settings')).not.toBeInTheDocument();
+    typeTheme('   ');
     await saveEmpty();
     const saved: TrainingSession = onSave.mock.calls[0][0];
     expect(saved).toMatchObject({ location: 'Kimpinen', startTime: '17:30', expectedCount: 30, teamId: 'team_1' });
@@ -226,6 +422,10 @@ describe('SessionEditor: the harjoitteet', () => {
     const names = () => screen.getAllByTestId('block-name').map((n) => n.textContent);
     const before = names();
     expect(before).toHaveLength(3);
+    // r5: the bins show in "Poista harjoitteita" (the ⋯ menu), in place of the minutes.
+    expect(screen.queryByTestId('block-remove')).not.toBeInTheDocument();
+    menuItem('session-remove-mode');
+    expect(screen.queryAllByTestId('block-minutes')).toHaveLength(0);
     fireEvent.click(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-remove'));
     expect(names()).toEqual([before[0], before[2]]);
     expect(mockShowToast).toHaveBeenCalledWith(`Removed: ${before[1]}`, 'info', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }));
@@ -241,6 +441,23 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(onSave.mock.calls[0][0].blocks).toHaveLength(3);
   });
 
+  /** Fix A + E (r5 mockup 3a): a "<" back arrow before the title; the ⋯ entries say what they do, delete apart. */
+  it('has a back arrow before the title, and a ⋯ menu whose entries explain themselves', () => {
+    const blocks = [10, 15].map((m, i) => ({ id: `a${i}`, type: 'activity' as const, phase: 'main' as const, minutes: m, drillId: null, title: `Harjoite ${i + 1}` }));
+    const { onClose } = renderEditor(blank({ durationMinutes: 60, blocks }), false);
+    const back = screen.getByTestId('session-cancel');
+    expect(back).toHaveAccessibleName('Back');
+    expect(back).toBeVisible();
+    fireEvent.click(screen.getByTestId('session-menu'));
+    const list = screen.getByTestId('session-menu-list');
+    expect(within(list).getByTestId('session-split')).toHaveTextContent('The same minutes for every drill');
+    expect(within(list).getByTestId('session-remove-mode')).toHaveTextContent('A bin appears on each row');
+    expect(within(list).getByTestId('session-delete')).toHaveTextContent('Asks you first');
+    expect(within(list).getByRole('separator')).toBeInTheDocument();
+    // Nothing happens until an entry is chosen.
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('asks before throwing away changes; deletes an existing session after asking', async () => {
     const { onClose, onDelete } = renderEditor(blank(), false);
     fireEvent.click(screen.getByTestId('add-groups'));
@@ -248,7 +465,7 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
 
-    fireEvent.click(screen.getByTestId('session-delete'));
+    menuItem('session-delete');
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     });
@@ -571,7 +788,238 @@ describe('SessionEditor: parts in groups (Ryhmissä)', () => {
 describe('TrainingHomePanel', () => {
   const t = mockT as unknown as TFunction;
 
-  it('lists upcoming and past sessions of every team; a row opens its Practice Card, Edit the editor', async () => {
+  /**
+   * Release review U2: on first open, while there is no practice, a one-time
+   * "Näin aloitat" card points at the ready drills and a practice from a theme.
+   * @critical
+   */
+  describe('the first-open card', () => {
+    beforeEach(() => window.localStorage.removeItem('matchops.training.introDismissed'));
+
+    it('shows while there is no practice; "Got it" hides it for good (this device)', () => {
+      const { unmount } = render(<TrainingHomePanel t={t} locale="fi" />);
+      const card = screen.getByTestId('training-intro');
+      expect(within(card).getByRole('heading', { name: 'Training: plan a practice session in a few minutes' })).toBeInTheDocument();
+      // The real starter count, not a hard-coded number.
+      expect(card).toHaveTextContent(/from \d+ ready-made starter drills/);
+      fireEvent.click(within(card).getByTestId('training-intro-close'));
+      expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
+      unmount();
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
+    });
+
+    /** r5: three steps as a picture and ONE primary button. */
+    it('shows three numbered steps and one primary button', () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      const steps = within(screen.getByTestId('training-intro-steps')).getAllByRole('listitem');
+      expect(steps.map((li) => li.textContent)).toEqual([
+        expect.stringContaining('Pick a theme'),
+        expect.stringContaining('Get the drills'),
+        expect.stringContaining('Open it on the pitch'),
+      ]);
+      const card = screen.getByTestId('training-intro');
+      // The X, the step-2 link and the one primary.
+      expect(within(card).getAllByRole('button').map((b) => b.getAttribute('data-testid'))).toEqual([
+        'training-intro-close',
+        'training-intro-starters',
+        'training-intro-theme',
+      ]);
+      // The intro is the empty state: no second "nothing planned" card under it.
+      expect(screen.queryByTestId('sessions-empty')).not.toBeInTheDocument();
+    });
+
+    it('"Browse the starter drills" switches to Drills, on the starter drills', async () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      fireEvent.click(screen.getByTestId('training-intro-starters'));
+      expect(await screen.findByTestId('drill-library')).toBeInTheDocument();
+      expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
+      // r5: one library; the starter drills are shown by its source filter (a removable chip).
+      expect(screen.getByTestId('drill-active-source')).toHaveTextContent('Starter drills');
+      expect(screen.getByTestId('starter-drills')).toBeInTheDocument();
+      expect(screen.queryByTestId('drill-empty')).not.toBeInTheDocument();
+      // The card belongs to Tapahtumat; it is still there (not dismissed) when the coach comes back.
+      expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('training-segment-sessions'));
+      expect(screen.getByTestId('training-intro')).toBeInTheDocument();
+    });
+
+    it('the X hides it for good', () => {
+      const { unmount } = render(<TrainingHomePanel t={t} locale="fi" />);
+      fireEvent.click(screen.getByTestId('training-intro-close'));
+      expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
+      expect(window.localStorage.getItem('matchops.training.introDismissed')).toBe('1');
+      unmount();
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
+    });
+
+    it('its primary is "New session from a theme" (the theme sheet)', async () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      fireEvent.click(screen.getByTestId('training-intro-theme'));
+      expect(await screen.findByTestId('theme-practice')).toBeInTheDocument();
+    });
+
+    it('never once there is a practice', () => {
+      mockSessions = [session({ id: 'one' })];
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
+    });
+  });
+
+  /** Release review U1: the basic layout's Treenit modal. Escape closes it only when nothing is on top. */
+  it('the basic layout modal: both parts are there; Escape closes it, but not while a surface it opened is on top', async () => {
+    window.localStorage.setItem('matchops.training.introDismissed', '1');
+    const onClose = jest.fn();
+    render(<TrainingPanelModal t={t} locale="fi" onClose={onClose} />);
+    const modal = screen.getByTestId('training-panel-modal');
+    expect(within(modal).getByTestId('home-training-panel')).toBeInTheDocument();
+    fireEvent.click(within(modal).getByTestId('training-segment-drills'));
+    expect(await within(modal).findByTestId('drill-library')).toBeInTheDocument();
+    fireEvent.click(within(modal).getByTestId('training-segment-sessions'));
+    fireEvent.click(screen.getByTestId('training-new-session'));
+    expect(screen.getByTestId('training-new-sheet')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByTestId('training-new-sheet')).not.toBeInTheDocument());
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Phase 1 S (owner 2026-12-10): Tapahtumat | Harjoitteet at the top; the
+   * choice is kept on this device. @critical
+   */
+  describe('Tapahtumat | Harjoitteet', () => {
+    it('opens on Sessions; Drills shows the library in place; the choice is kept', async () => {
+      const { unmount } = render(<TrainingHomePanel t={t} locale="fi" />);
+      const tabs = within(screen.getByRole('tablist', { name: 'Training' })).getAllByRole('tab');
+      expect(tabs.map((x) => x.textContent)).toEqual(['Sessions', 'Drills']);
+      expect(screen.getByTestId('training-segment-sessions')).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tabpanel', { name: 'Sessions' })).toContainElement(screen.getByTestId('home-training-panel'));
+      expect(screen.queryByTestId('drill-library')).not.toBeInTheDocument();
+      // No separate "Drills" row any more: the segment is the way in.
+      expect(screen.queryByTestId('training-drills-row')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('training-segment-drills'));
+      expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
+      const panel = screen.getByRole('tabpanel', { name: 'Drills' });
+      // The library loads lazily (its first import takes a moment in jsdom).
+      expect(await within(panel).findByTestId('drill-library', {}, { timeout: 5000 })).toBeInTheDocument();
+      // r5: no filter on - the own drills and the starter drills in one library.
+      expect(within(panel).queryByTestId('drill-active-filters')).not.toBeInTheDocument();
+      expect(within(panel).getByTestId('starter-drills')).toBeInTheDocument();
+      expect(screen.queryByTestId('home-training-panel')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('training-settings-row')).not.toBeInTheDocument();
+      expect(window.localStorage.getItem('matchops.training.segment')).toBe('drills');
+
+      unmount();
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
+      expect(await screen.findByTestId('drill-library')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('training-segment-sessions'));
+      expect(window.localStorage.getItem('matchops.training.segment')).toBe('sessions');
+      expect(screen.getByTestId('home-training-panel')).toBeInTheDocument();
+    });
+
+    /** owner r3 2026-12-11: the "+" is the same button in the same row on both tabs; on Drills it starts a new drill. */
+    it('the "+" sits beside the segment on both tabs; on Drills it starts a new drill', async () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      const row = screen.getByTestId('training-segments').parentElement as HTMLElement;
+      expect(within(row).getByTestId('training-new-session')).toHaveAccessibleName('New practice session');
+      fireEvent.click(screen.getByTestId('training-segment-drills'));
+      const library = await screen.findByTestId('drill-library', {}, { timeout: 5000 });
+      // The same place: the drill's "+" in the segment's row; the search row is search + filter only.
+      expect(within(row).getByTestId('drill-new')).toHaveAccessibleName('New drill');
+      expect(within(row).queryByTestId('training-new-session')).not.toBeInTheDocument();
+      expect(within(library).queryByTestId('drill-new')).not.toBeInTheDocument();
+      fireEvent.click(within(row).getByTestId('drill-new'));
+      expect(await screen.findByTestId('drill-editor', {}, { timeout: 5000 })).toBeInTheDocument();
+    });
+
+    /** @edge-case an unknown stored value, or storage that refuses: Sessions. */
+    it('an unknown stored value opens Sessions; refused storage still switches', () => {
+      window.localStorage.setItem('matchops.training.segment', 'nonsense');
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      expect(screen.getByTestId('training-segment-sessions')).toHaveAttribute('aria-selected', 'true');
+      const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('QuotaExceededError');
+      });
+      fireEvent.click(screen.getByTestId('training-segment-drills'));
+      expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
+      setItem.mockRestore();
+    });
+
+    it('the compact month calendar stays on Sessions, with a small Month / Week toggle (no List)', () => {
+      window.localStorage.removeItem('matchops.training.calendarView');
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      expect(screen.getByTestId('sessions-mode-month')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByTestId('sessions-mode-week')).toBeInTheDocument();
+      expect(screen.queryByTestId('sessions-mode-list')).not.toBeInTheDocument();
+      expect(screen.getByTestId('calendar-month-grid')).toBeInTheDocument();
+    });
+  });
+
+  /** Phase 1 S: one "+ New practice session" opens a sheet - Blank · From a theme · From a photo (AI, labs only). @critical */
+  describe('the "+ New practice session" sheet', () => {
+    afterEach(() => {
+      setLabsEnabled(false);
+      localStorage.clear();
+      resetAiProviderStateForTests();
+    });
+
+    /** Polish #11: the suggested way (From a theme) first, as on a slot day's sheet; Blank after it. */
+    it('without the AI: From a theme, then Blank; Blank opens the editor', async () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      fireEvent.click(screen.getByTestId('training-new-session'));
+      const sheet = screen.getByTestId('training-new-sheet');
+      expect(within(sheet).getByRole('dialog', { name: 'New practice session' })).toBeInTheDocument();
+      expect(within(sheet).getAllByRole('button').map((b) => b.getAttribute('data-testid'))).toEqual([
+        null, // the X
+        'training-new-from-theme',
+        'training-new-blank',
+      ]);
+      expect(within(sheet).getByTestId('training-new-blank')).toHaveTextContent('BlankYou pick the drills yourself');
+      fireEvent.click(within(sheet).getByTestId('training-new-blank'));
+      expect(screen.queryByTestId('training-new-sheet')).not.toBeInTheDocument();
+      expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+    });
+
+    it('From a theme opens the theme sheet and closes this one', async () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      fireEvent.click(screen.getByTestId('training-new-session'));
+      fireEvent.click(screen.getByTestId('training-new-from-theme'));
+      expect(screen.queryByTestId('training-new-sheet')).not.toBeInTheDocument();
+      expect(await screen.findByTestId('theme-practice')).toBeInTheDocument();
+    });
+
+    it('with the AI connected: From a photo (AI) is the third row', () => {
+      setLabsEnabled(true);
+      acceptAiConsent();
+      setAiProviderKey('sk-proj-sheettest1234');
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      fireEvent.click(screen.getByTestId('training-new-session'));
+      const rows = within(screen.getByTestId('training-new-sheet')).getAllByRole('button').slice(1);
+      expect(rows.map((b) => b.getAttribute('data-testid'))).toEqual(['training-new-from-theme', 'training-new-blank', 'training-new-from-photo']);
+      expect(rows[2]).toHaveTextContent('From a photo (AI)');
+    });
+
+    it('the X, Escape and a tap outside close it without starting anything', async () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      fireEvent.click(screen.getByTestId('training-new-session'));
+      fireEvent.click(within(screen.getByTestId('training-new-sheet')).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByTestId('training-new-sheet')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('training-new-session'));
+      fireEvent.keyDown(document, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByTestId('training-new-sheet')).not.toBeInTheDocument());
+      fireEvent.click(screen.getByTestId('training-new-session'));
+      fireEvent.click(screen.getByTestId('training-new-sheet'));
+      expect(screen.queryByTestId('training-new-sheet')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('session-editor')).not.toBeInTheDocument();
+    });
+  });
+
+  it('the next practice is the hero; the rest of every team are in "Coming up", the past behind a toggle; a row opens its Practice Card, Edit the editor', async () => {
     const today = new Date();
     const iso = (days: number) => {
       const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
@@ -583,35 +1031,65 @@ describe('TrainingHomePanel', () => {
       session({ id: 'old', date: iso(-7), theme: 'Laukaukset' }),
     ];
     render(<TrainingHomePanel t={t} locale="fi" />);
-    expect(screen.getAllByTestId('session-row').map((r) => r.textContent)).toEqual([expect.stringContaining('Syötöt'), expect.stringContaining('Other team')]);
-    expect(screen.getAllByTestId('session-row')[0]).toHaveTextContent('3 drills · 49 min');
+    expect(screen.getByTestId('practice-hero-theme')).toHaveTextContent('Syötöt');
+    expect(screen.getAllByTestId('session-row').map((r) => r.textContent)).toEqual([expect.stringContaining('Other team')]);
+    expect(screen.getByTestId('session-row-summary')).toHaveTextContent('3 drills · 49 min');
     fireEvent.click(screen.getByTestId('sessions-past'));
-    expect(screen.getByTestId('session-row')).toHaveTextContent('Laukaukset');
+    expect(screen.getAllByTestId('session-row')[1]).toHaveTextContent('Laukaukset');
 
-    fireEvent.click(screen.getByTestId('session-row'));
+    fireEvent.click(screen.getAllByTestId('session-row')[1]);
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('card-edit'));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Edit session' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Practice session' })).toBeInTheDocument();
     // The card stays underneath, hidden from assistive tech while the editor is on top.
     expect(screen.getByTestId('practice-card')).toHaveAttribute('aria-hidden', 'true');
   });
 
   /** H2 @edge-case: a session without drills says so instead of "0 drills · 0 min". */
   it('a session row without drills says "No drills yet"', () => {
-    // Today, not the fixture's fixed date: the panel lists only sessions from today on.
-    const today = new Date();
-    const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    mockSessions = [session({ id: 'empty', date: iso, blocks: [], theme: 'Tyhjä' })];
+    // Tomorrow, after a practice today that is the hero card: the row is in "Coming up".
+    const day = (n: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + n);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const iso = day(1);
+    const heroSession = session({ id: 'hero', date: day(0), startTime: '', theme: 'Hero' });
+    mockSessions = [heroSession, session({ id: 'empty', date: iso, blocks: [], theme: 'Tyhjä' })];
     render(<TrainingHomePanel t={t} locale="fi" />);
     expect(screen.getByTestId('session-row-summary')).toHaveTextContent('No drills yet');
     expect(screen.getByTestId('session-row-summary')).not.toHaveTextContent(/0 min/);
   });
 
+  /** Owner 2026-12-10 (W): no theme - a short muted "No theme", never the long word that breaks on a 320 px row. */
+  it('a session row without a theme says "No theme"', () => {
+    // Tomorrow, after a practice today that is the hero card: the row is in "Coming up".
+    const day = (n: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + n);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const iso = day(1);
+    const heroSession = session({ id: 'hero', date: day(0), startTime: '', theme: 'Hero' });
+    mockSessions = [heroSession, session({ id: 'nt', date: iso, theme: '' })];
+    render(<TrainingHomePanel t={t} locale="fi" />);
+    expect(screen.getByTestId('session-row-title')).toHaveTextContent(/^No theme$/);
+    expect(screen.getByTestId('session-row-title')).toHaveClass('text-ink-3');
+    expect(screen.getByTestId('session-row')).not.toHaveTextContent('Practice session');
+  });
+
   it('shows the attendance summary on a session row only with attendance on', () => {
-    const today = new Date();
-    const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    // Tomorrow, after a practice today that is the hero card: the row is in "Coming up".
+    const day = (n: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + n);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const iso = day(1);
+    const heroSession = session({ id: 'hero', date: day(0), startTime: '', theme: 'Hero' });
     mockSessions = [
+      heroSession,
       session({ id: 'taken', date: iso, theme: 'A', attendance: [
         { playerId: 'p1', status: 'present' },
         { playerId: 'p2', status: 'late' },
@@ -632,9 +1110,11 @@ describe('TrainingHomePanel', () => {
   });
 
   it('empty: explains sessions; New session opens the editor, for the whole age group', async () => {
+    window.localStorage.setItem('matchops.training.introDismissed', '1');
     render(<TrainingHomePanel t={t} />);
     expect(screen.getByTestId('sessions-empty')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('training-new-session'));
+    fireEvent.click(screen.getByTestId('training-new-blank'));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
     expect(screen.queryByTestId('session-team')).not.toBeInTheDocument();
   });
@@ -749,8 +1229,10 @@ describe('Training part 5 on Home', () => {
 
   /** Owner 2026-12-07: no upcoming game -> only the slim training row, never the two tiles or an empty game tile. */
   it('no upcoming game: one slim training row, no game row, no tiles', () => {
+    // A past practice only (a coach who uses Treenit, nothing planned next).
+    mockSessions = [session({ id: 'old', date: iso(-3) })];
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} />);
-    expect(screen.getByTestId('week-training-row')).toHaveTextContent('Plan a training');
+    expect(screen.getByTestId('week-training-row')).toHaveTextContent('Plan a practice session');
     expect(screen.getByTestId('week-training-row').querySelector('.truncate')).toHaveClass('whitespace-nowrap');
     expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
     expect(screen.queryByTestId('week-no-game')).not.toBeInTheDocument();
@@ -758,7 +1240,32 @@ describe('Training part 5 on Home', () => {
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
   });
 
+  /** Owner 2026-12-09 (release review U5): Treenit opts in by use. @critical */
+  it('no practice and no slot: no training row at all (and no game row either)', () => {
+    render(<TrainingWeekStrip t={t} locale="en" nextGame={game} onOpenGame={jest.fn()} />);
+    expect(screen.queryByTestId('training-week-strip')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('week-training-row')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
+  });
+
+  /** Release review T13: a failed delete from the Home row's editor says so, like the Treenit tab. */
+  it('a failed delete from the Home row shows the error toast', async () => {
+    mockSessions = [session({ id: 'next', date: iso(1), startTime: '17:30', theme: 'Syötöt' })];
+    mockRemove.mockResolvedValueOnce(false);
+    render(<TrainingWeekStrip t={t} locale="en" nextGame={null} />);
+    fireEvent.click(screen.getByTestId('week-training-row'));
+    fireEvent.click(await screen.findByTestId('card-edit'));
+    fireEvent.click(await screen.findByTestId('session-menu'));
+    fireEvent.click(screen.getByTestId('session-delete'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    });
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('Could not delete the practice session. Try again.', 'error'));
+    expect(screen.getByTestId('session-editor')).toBeInTheDocument();
+  });
+
   it('a game the big card already shows: no game row (the game is shown once)', () => {
+    mockSessions = [session({ id: 'old', date: iso(-3) })];
     render(<TrainingWeekStrip t={t} locale="en" nextGame={game} onOpenGame={jest.fn()} gameOnCard />);
     expect(screen.getByTestId('week-training-row')).toBeInTheDocument();
     expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
@@ -772,11 +1279,11 @@ describe('Training part 5 on Home', () => {
 
   /** A6, basic layout: the next training on Home opens its Practice Card - no editing (light version). @critical */
   it('basic Home: the next training opens its Practice Card without Edit', async () => {
-    mockSessions = [session({ id: 'next', date: iso(0), startTime: '', theme: 'Syötöt' })];
+    mockSessions = [session({ id: 'next', date: iso(1), startTime: '', theme: 'Syötöt' })];
     render(<NextTrainingCard t={t} locale="en" />);
     const row = screen.getByTestId('basic-next-training');
-    expect(row).toHaveTextContent('Next training');
-    expect(row).toHaveTextContent('Today · Syötöt');
+    expect(row).toHaveTextContent('Next practice session');
+    expect(row).toHaveTextContent('Tomorrow · Syötöt');
     fireEvent.click(row);
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     expect(screen.queryByTestId('card-edit')).not.toBeInTheDocument();
@@ -784,9 +1291,44 @@ describe('Training part 5 on Home', () => {
     expect(screen.queryByTestId('card-attendance-open')).not.toBeInTheDocument();
   });
 
+  /** r5 design 4: on a practice day the basic Home shows the practice as a hero card (no pencil: no editing here). @critical */
+  it('basic Home on a practice day: the hero card opens the Practice Card; no edit', async () => {
+    mockSessions = [session({ id: 'next', date: iso(0), startTime: '', theme: 'Syötöt', expectedCount: 16 })];
+    render(<NextTrainingCard t={t} locale="en" />);
+    expect(screen.queryByTestId('basic-next-training')).not.toBeInTheDocument();
+    const hero = screen.getByTestId('basic-practice-hero');
+    expect(within(hero).getByTestId('practice-hero-badge')).toHaveTextContent('Today');
+    expect(within(hero).getByTestId('practice-hero-theme')).toHaveTextContent('Syötöt');
+    expect(within(hero).getByTestId('practice-hero-expected')).toHaveTextContent('16 players');
+    expect(within(hero).getAllByTestId('hero-tile-drill')).toHaveLength(3);
+    expect(within(hero).queryByTestId('practice-hero-edit')).not.toBeInTheDocument();
+    fireEvent.click(within(hero).getByTestId('practice-hero-primary'));
+    expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('card-edit')).not.toBeInTheDocument();
+  });
+
+  /** owner r3 2026-12-11: a harjoite with no picture is a navy tile with its name and glyph, never an empty field. */
+  it('the hero strip: a harjoite with no picture shows the no-picture tile with its name', () => {
+    mockSessions = [
+      session({
+        id: 'next',
+        date: iso(0),
+        startTime: '',
+        blocks: [{ id: 'a', type: 'activity', phase: 'main', minutes: 10, drillId: null, title: 'Kuljetus ja laukaus' }],
+      }),
+    ];
+    render(<NextTrainingCard t={t} locale="en" />);
+    const hero = screen.getByTestId('basic-practice-hero');
+    // The label stays one line beside the day badge (owner r3: it wrapped next to "Tomorrow").
+    expect(within(hero).getByTestId('practice-hero-label').parentElement).toHaveClass('whitespace-nowrap');
+    const tile = within(hero).getByTestId('hero-tile-drill');
+    expect(within(tile).getByTestId('drill-thumb-none')).toHaveAttribute('data-kind', 'main');
+    expect(within(tile).getByTestId('drill-thumb-none-label')).toHaveTextContent('Kuljetus ja laukaus');
+  });
+
   it('basic Home with attendance on: the Practice Card has the attendance step', async () => {
     mockSettings.attendanceEnabled = true;
-    mockSessions = [session({ id: 'next', date: iso(0), startTime: '', theme: 'Syötöt' })];
+    mockSessions = [session({ id: 'next', date: iso(1), startTime: '', theme: 'Syötöt' })];
     render(<NextTrainingCard t={t} locale="en" />);
     fireEvent.click(screen.getByTestId('basic-next-training'));
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
@@ -817,6 +1359,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
   it('place chips: earlier places first, then the venue book; a tap sets it, a second tap clears it', async () => {
     mockSessions = [session({ id: 'old', date: iso(-7), location: 'Halli' })];
     const { onSave } = renderEditor(blank({ location: undefined }));
+    openSettings();
     expect(placeChips()).toEqual(['Halli', 'Kimpinen']);
     const kimpinen = screen.getAllByTestId('session-place-chip')[1];
     fireEvent.click(kimpinen);
@@ -831,6 +1374,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
   it('a stored place that is not a chip opens in the text field; the session itself is not a chip source', () => {
     mockSessions = [session({ id: 'ts_1', location: 'Koulun kenttä' })];
     renderEditor(blank({ location: 'Koulun kenttä' }), false);
+    openSettings();
     expect(placeChips()).toEqual(['Kimpinen']);
     expect(screen.getByTestId('session-place')).toHaveValue('Koulun kenttä');
     expect(screen.getByTestId('session-place-new')).toHaveAttribute('aria-pressed', 'true');
@@ -844,43 +1388,50 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
       session({ id: 'c', date: iso(-3), theme: 'Rohkeus' }),
     ];
     const { onSave } = renderEditor(blank());
+    // Fix B: the card shows the two most used; "+ theme" opens them all with the field.
+    expect(screen.getAllByTestId('session-theme-chip').map((c) => c.textContent)).toEqual(['Pienpelit', 'Rohkeus']);
+    fireEvent.click(screen.getByTestId('session-theme-new'));
     const chips = screen.getAllByTestId('session-theme-chip').map((c) => c.textContent);
     // The mocked t returns the focus tag id as its label.
     expect(chips.slice(0, 4)).toEqual(['Pienpelit', 'Rohkeus', 'warmup', 'passing']);
     fireEvent.click(screen.getAllByTestId('session-theme-chip')[1]);
+    expect(screen.getAllByTestId('session-theme-chip')[1]).toHaveAttribute('aria-pressed', 'true');
+    // The field holds the chosen theme.
     expect(screen.getByTestId('session-theme')).toHaveValue('Rohkeus');
-    fireEvent.change(screen.getByTestId('session-theme'), { target: { value: 'Rohkeus ja 1v1' } });
+    typeTheme('Rohkeus ja 1v1');
     await saveEmpty();
     expect(onSave.mock.calls[0][0]).toMatchObject({ theme: 'Rohkeus ja 1v1' });
   });
 
-  /** Owner 2026-12-06: the 8 most used theme chips, "Show all" for the rest; a selected theme further down stays visible. */
-  it('theme chips: 8 shown, "Show all" expands and "Show fewer" collapses; a selected later theme stays visible', () => {
+  /** Fix B (r5 mockup 3a): compact in the card - the chosen theme first, wrapping, never a sideways-scrolling row. */
+  it('theme chips: the chosen theme first and the most used up to two; "+ theme" opens all and the field, "Done" closes', () => {
     mockSessions = [session({ id: 'a', date: iso(-7), theme: 'Rohkeus' })];
-    // 1 own theme + 10 focus tags = 11 options.
+    // 1 own theme + 10 focus tags = 11 options; the chosen one is the 11th.
     renderEditor(blank({ theme: 'physical' }));
     const shown = () => screen.getAllByTestId('session-theme-chip').map((c) => c.textContent);
-    // The first 8 + the selected 'physical' (11th).
-    expect(shown()).toEqual(['Rohkeus', 'warmup', 'passing', 'dribbling', 'shooting', 'defending', 'attacking', 'transitions', 'physical']);
+    expect(shown()).toEqual(['physical', 'Rohkeus']);
     expect(screen.getByRole('button', { name: 'physical', pressed: true })).toBeInTheDocument();
-    const more = screen.getByTestId('session-theme-more');
-    expect(more).toHaveTextContent('Show all');
+    expect(screen.getByTestId('session-theme-chips').className).toContain('flex-wrap');
+    expect(screen.getByTestId('session-theme-chips').className).not.toContain('overflow-x-auto');
+    const more = screen.getByTestId('session-theme-new');
     expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('session-theme')).not.toBeInTheDocument();
     fireEvent.click(more);
     expect(shown()).toHaveLength(11);
-    expect(more).toHaveTextContent('Show fewer');
+    expect(screen.getByTestId('session-theme')).toHaveValue('physical');
+    expect(more).toHaveTextContent('Done');
     fireEvent.click(more);
-    expect(shown()).toHaveLength(9);
-    // Clearing the selection drops it back behind "Show all".
+    expect(shown()).toHaveLength(2);
+    // Clearing the choice shows the two most used.
     fireEvent.click(screen.getByRole('button', { name: 'physical', pressed: true }));
-    expect(shown()).toHaveLength(8);
+    expect(shown()).toEqual(['Rohkeus', 'warmup']);
   });
 
-  it('a coach with no themes yet sees 8 of the 10 focus tags and "Show all"', () => {
+  it('a typed theme that is not a chip shows first, as the chosen chip', () => {
     mockSessions = [];
-    renderEditor(blank());
-    expect(screen.getAllByTestId('session-theme-chip')).toHaveLength(8);
-    expect(screen.getByTestId('session-theme-more')).toBeInTheDocument();
+    renderEditor(blank({ theme: 'Oma teema' }));
+    expect(screen.getAllByTestId('session-theme-chip')[0]).toHaveTextContent('Oma teema');
+    expect(screen.getAllByTestId('session-theme-chip')[0]).toHaveAttribute('aria-pressed', 'true');
   });
 
   /** #6: "New session" starts from the previous practice. @critical */
@@ -888,13 +1439,16 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     mockSessions = [session({ id: 'prev', date: iso(-7), startTime: '18:00', durationMinutes: 90, location: 'Halli', theme: 'Syötöt' })];
     render(<TrainingHomePanel t={t} />);
     fireEvent.click(screen.getByTestId('training-new-session'));
+    fireEvent.click(screen.getByTestId('training-new-blank'));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('0 / 90 min');
+    expect(screen.queryByTestId('session-theme')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('session-theme-chip').filter((c) => c.getAttribute('aria-pressed') === 'true')).toHaveLength(0);
+    openSettings();
     expect(screen.getByTestId('session-time')).toHaveValue('18:00');
     // One practice a week ago on this weekday: the rhythm is this weekday, today is free.
     expect(screen.getByTestId('session-date')).toHaveValue(iso(0));
-    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('0 / 90 min');
     expect(screen.getByRole('button', { name: 'Halli', pressed: true })).toBeInTheDocument();
-    expect(screen.getByTestId('session-theme')).toHaveValue('');
   });
 
   /** #1: with the next game on the big card, the strip is one slim training row (no game tile). @critical */
@@ -903,7 +1457,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} gameOnCard />);
     const row = screen.getByTestId('week-training-row');
     expect(row).toHaveTextContent('Tomorrow 18:00 · Syötöt');
-    expect(row).toHaveAccessibleName('Next training: Tomorrow 18:00 · Syötöt');
+    expect(row).toHaveAccessibleName('Next practice session: Tomorrow 18:00 · Syötöt');
     expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
     expect(screen.queryByTestId('week-no-game')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
@@ -915,12 +1469,15 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     mockSessions = [session({ id: 'old', date: iso(-7), startTime: '17:30', location: 'Halli' })];
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} gameOnCard />);
     const row = screen.getByTestId('week-training-row');
-    expect(row).toHaveTextContent('Plan a training');
+    expect(row).toHaveTextContent('Plan a practice session');
     fireEvent.click(row);
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'New session' })).toBeInTheDocument();
-    expect(screen.getByTestId('session-time')).toHaveValue('17:30');
+    expect(screen.getByRole('heading', { name: 'Practice session' })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('session-menu'));
     expect(screen.queryByTestId('session-delete')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('session-menu'));
+    openSettings();
+    expect(screen.getByTestId('session-time')).toHaveValue('17:30');
   });
 
   it('slimWhen: today / tomorrow, the weekday within six days, else weekday and date', () => {
@@ -950,24 +1507,23 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
   const heading = () => screen.getByTestId('session-blocks-total');
   const blocksTotal = () => Number(/^(\d+) \//.exec(heading().textContent ?? '')?.[1] ?? 0);
 
-  /** @critical #29c: "70 / 80 min" beside the heading, amber while it differs, neutral when equal. */
+  /** @critical #29c: "70 / 80 min" by the progress bar (r5); red only when over the length. */
   it('shows the total against the length beside the heading; split evenly; Undo puts the minutes back', async () => {
     const { onSave } = renderEditor(blank({ durationMinutes: 80, blocks: act3([10, 15, 45]) }), false);
     expect(heading()).toHaveTextContent('70 / 80 min');
     expect(heading()).toHaveAttribute('data-balanced', 'false');
-    expect(heading().className).toContain('text-action');
+    expect(heading().className).not.toContain('text-loss');
 
-    fireEvent.click(screen.getByTestId('session-split'));
+    menuItem('session-split');
     // 80 over 3 in fives: 25 each, the leftover 5 to the longest before the split.
     expect(heading()).toHaveTextContent('80 / 80 min');
     expect(heading()).toHaveAttribute('data-balanced', 'true');
-    expect(heading().className).toContain('text-ink-3');
     expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('80 / 80 min');
     expect(mockShowToast).toHaveBeenCalledWith('Time split evenly.', 'info', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }));
     const { action } = mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2];
     act(() => action.onClick());
     expect(heading()).toHaveTextContent('70 / 80 min');
-    fireEvent.click(screen.getByTestId('session-split'));
+    menuItem('session-split');
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('session-save'));
@@ -980,29 +1536,33 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
 
   it('no split with fewer than two harjoitteet or without a length; no heading total for an empty practice', () => {
     renderEditor(blank({ durationMinutes: 80, blocks: act3([10]) }), false);
+    fireEvent.click(screen.getByTestId('session-menu'));
     expect(screen.queryByTestId('session-split')).not.toBeInTheDocument();
     expect(heading()).toHaveTextContent('10 / 80 min');
     cleanup();
     renderEditor(blank());
     expect(screen.queryByTestId('session-blocks-total')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('session-menu'));
     expect(screen.queryByTestId('session-split')).not.toBeInTheDocument();
   });
 
-  /** @critical #28: the ticked drills are added in the list's order; no roles reach the practice. */
-  it('"Pick drills for the theme" adds the ticked drills in list order', () => {
+  /** @critical #28: the ticked drills are added in the list's order (a warm-up first, U12); no roles reach the practice. */
+  it('"Pick drills for the theme" adds the ticked drills in list order, a warm-up first', () => {
     renderEditor(blank({ durationMinutes: 60 }));
     fireEvent.click(screen.getByTestId('session-suggest'));
     const sheet = screen.getByTestId('theme-practice');
     expect(within(sheet).getByRole('heading', { level: 2 })).toHaveTextContent('Pick drills for the theme');
     fireEvent.click(within(sheet).getAllByTestId('theme-practice-chip').find((b) => b.textContent === 'passing') as HTMLElement);
+    const categories = new Map([...mockDrills, ...getStarterDrills('en')].map((d) => [d.id, d.category]));
     const ticked = within(sheet)
       .getAllByTestId('theme-practice-item')
       .filter((r) => (within(r).getByTestId('theme-practice-tick') as HTMLInputElement).checked)
-      .map((r) => within(r).getByTestId('theme-practice-name').textContent);
+      .map((r) => ({ name: within(r).getByTestId('theme-practice-name').textContent, warmup: categories.get(r.getAttribute('data-drill-id') ?? '') === 'warmup' }));
     expect(ticked.length).toBeGreaterThan(1);
     fireEvent.click(within(sheet).getByTestId('theme-practice-apply'));
     expect(screen.queryByTestId('theme-practice')).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('block-name').map((n) => n.textContent)).toEqual(ticked);
+    const expected = [...ticked.filter((x) => x.warmup), ...ticked.filter((x) => !x.warmup)].map((x) => x.name);
+    expect(screen.getAllByTestId('block-name').map((n) => n.textContent)).toEqual(expected);
   });
 
   /** @critical Owner 2026-12-07: with harjoitteet already there the list skips them, fills what is left and appends. */
@@ -1033,7 +1593,7 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     const box = within(again).getByTestId('theme-practice-tick') as HTMLInputElement;
     expect(box).toBeDisabled();
     expect(box.checked).toBe(false);
-    expect(within(again).getByTestId('theme-practice-meta')).toHaveTextContent('already in the session');
+    expect(within(again).getByTestId('theme-practice-meta')).toHaveTextContent('already in the practice session');
     // The footer counts the practice's own minutes too; the pre-tick fits what is left.
     const footer = within(sheet).getByTestId('theme-practice-total').textContent ?? '';
     const [, totalText] = /· (\d+) \/ 80 min$/.exec(footer) ?? [];
@@ -1046,7 +1606,9 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     expect(tickedNames).not.toContain(firstName);
     fireEvent.click(within(sheet).getByTestId('theme-practice-apply'));
     const names = screen.getAllByTestId('block-name').map((n) => n.textContent);
-    expect(names).toEqual(['Harjoite 1', firstName, ...tickedNames]);
+    expect(names.slice(0, 2)).toEqual(['Harjoite 1', firstName]);
+    // Appended at the end (in list order, a ticked warm-up first among them, U12).
+    expect([...names.slice(2)].sort()).toEqual([...tickedNames].sort());
     expect(names.filter((n) => n === firstName)).toHaveLength(1);
   });
 });
@@ -1060,26 +1622,26 @@ describe('SessionEditor: Ryhmissä hidden', () => {
   });
 
   /** @critical */
-  it('offers only "Pick drills for the theme" (first) and "Add a drill"; no groups, warm-up or expected count', () => {
+  it('offers "+ Drill", "Break" and "Pick drills for the theme"; no groups, warm-up or expected count', () => {
     renderEditor(blank());
     expect(screen.getByTestId('session-no-blocks')).toHaveTextContent('Start from the theme or add drills one at a time.');
     const suggest = screen.getByTestId('session-suggest');
     const add = screen.getByTestId('add-drill');
-    expect(add).toHaveTextContent('Add a drill');
-    // The theme suggestion comes first in the document.
-    expect(suggest.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Not amber (X3): the screen's one primary is Save; the suggestion is a secondary button.
-    expect(suggest.className).toContain('s1-ghost');
+    expect(add).toHaveTextContent('Drill');
+    expect(screen.getByTestId('add-break')).toHaveTextContent('Break');
+    // r5: the add buttons sit in the list; the theme list is a quiet link under it.
+    expect(add.compareDocumentPosition(suggest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Not amber (X3): the screen's one primary is Save.
     expect(suggest.className).not.toContain('s1-primary');
     expect(screen.getByTestId('session-save').className).toContain('s1-primary');
     expect(screen.queryByTestId('add-groups')).not.toBeInTheDocument();
     expect(screen.queryByTestId('add-warmup')).not.toBeInTheDocument();
     expect(screen.queryByTestId('session-expected')).not.toBeInTheDocument();
-    // With a harjoite in the practice the theme list stays, still first (owner 2026-12-07: it adds to the end).
+    // With a harjoite in the practice the theme list stays (owner 2026-12-07: it adds to the end).
     fireEvent.click(add);
     fireEvent.click(screen.getAllByTestId('drill-picker-starter')[0]);
     const after = screen.getByTestId('session-suggest');
-    expect(after.compareDocumentPosition(screen.getByTestId('add-drill')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(after).toBeEnabled();
     expect(screen.queryByTestId('session-no-blocks')).not.toBeInTheDocument();
   });
 
@@ -1154,7 +1716,7 @@ describe('SessionEditor: Ryhmissä hidden', () => {
     expect(within(sheet).queryByTestId('settings-player')).not.toBeInTheDocument();
     // One setting, saved on the tap: no Save button (X6), and the hint does not mention groups (H3).
     expect(within(sheet).queryByTestId('settings-save')).not.toBeInTheDocument();
-    expect(sheet).toHaveTextContent('Mark who is here on the Practice Card.');
+    expect(sheet).toHaveTextContent('Mark who is here in the open practice session.');
     expect(sheet).not.toHaveTextContent(/groups/i);
     await act(async () => {
       fireEvent.click(within(sheet).getByTestId('settings-attendance'));
@@ -1162,5 +1724,410 @@ describe('SessionEditor: Ryhmissä hidden', () => {
     // Only the switch is written: the stored levels are left as they are.
     expect(mockUpdateSettings).toHaveBeenCalledTimes(1);
     expect(mockUpdateSettings.mock.calls[0][0]).toEqual({ attendanceEnabled: true });
+  });
+});
+
+describe('Harjoitus kuvasta (AI): a practice from a photo of a written plan', () => {
+  const t = mockT as unknown as TFunction;
+  const CROPPED = 'data:image/jpeg;base64,UExBTg==';
+  const fetchMock = jest.fn();
+  const connect = () => {
+    setLabsEnabled(true);
+    acceptAiConsent();
+    setAiProviderKey('sk-proj-planuitest5678');
+  };
+  const starter = getStarterDrills('fi')[0];
+  const answer = {
+    title: 'Syöttöpeli ja vapaaksi juokseminen',
+    date: '2026-12-14',
+    startTime: '17:30',
+    note: 'Kuvassa oli myös maalivahtien osuus, jota ei luettu.',
+    blocks: [
+      { start: '17:30', minutes: null, name: 'Lämmittely', description: null, coachingPoints: [], match: 's1', newDrill: null },
+      { start: '17:45', minutes: 20, name: 'Passing square', description: null, coachingPoints: [], match: 'o1', newDrill: null },
+      {
+        start: null,
+        minutes: 25,
+        name: 'Pienpeli 4v4',
+        description: null,
+        coachingPoints: [],
+        match: 'x77',
+        newDrill: { name: 'Pienpeli 4v4', category: 'game', description: 'Kaksi pikkumaalia kummallakin.', coachingPoints: ['Leveys'], easier: null, harder: null, diagram: null },
+      },
+    ],
+  };
+  const ok = () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ choices: [{ message: { content: JSON.stringify(answer) }, finish_reason: 'stop' }], usage: { prompt_tokens: 5000, completion_tokens: 2000 } }),
+  });
+
+  beforeEach(() => {
+    localStorage.clear();
+    window.localStorage.setItem('matchops.training.panelMode', 'list');
+    resetAiProviderStateForTests();
+    primeAccountModelIdsForTests(null);
+    global.fetch = fetchMock as unknown as typeof fetch;
+    fetchMock.mockReset();
+    jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      return this.getAttribute('data-testid') === 'practice-photo-picker-preview'
+        ? ({ clearRect: jest.fn(), drawImage: jest.fn() } as unknown as CanvasRenderingContext2D)
+        : null;
+    } as unknown as typeof HTMLCanvasElement.prototype.getContext);
+    mockLoadPhoto.mockImplementation(async () => ({ canvas: {}, width: 900, height: 1200 }));
+    mockExportCropped.mockImplementation(() => ({ dataUrl: CROPPED, w: 900, h: 1200 }));
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    setLabsEnabled(false);
+  });
+
+  const openSheet = async () => {
+    render(<TrainingHomePanel t={t} locale="fi" />);
+    fireEvent.click(screen.getByTestId('training-new-session'));
+    fireEvent.click(screen.getByTestId('training-new-from-photo'));
+    expect(await screen.findByTestId('practice-photo')).toBeInTheDocument();
+  };
+  const pickPhoto = async () => {
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('practice-photo-picker-input-gallery'), {
+        target: { files: [new File([new Uint8Array([0xff, 0xd8])], 'plan.jpg', { type: 'image/jpeg' })] },
+      });
+    });
+  };
+
+  /** @critical labs-only: the entry exists only with the AI connected (labs + consent + key). */
+  it('the entry sits beside "From a theme" in the new-session sheet only while the AI is connected', () => {
+    const view = render(<TrainingHomePanel t={t} />);
+    fireEvent.click(screen.getByTestId('training-new-session'));
+    expect(screen.getByTestId('training-new-from-theme')).toBeInTheDocument();
+    expect(screen.queryByTestId('training-new-from-photo')).not.toBeInTheDocument();
+    view.unmount();
+    connect();
+    render(<TrainingHomePanel t={t} />);
+    fireEvent.click(screen.getByTestId('training-new-session'));
+    expect(screen.getByTestId('training-new-from-photo')).toHaveTextContent('From a photo (AI)');
+    // Round 2 wording.
+    expect(screen.getByTestId('training-new-from-photo')).toHaveTextContent('Take a photo of your plan and the AI makes a practice session');
+  });
+
+  /** Round 2: while the AI reads the plan, a centred card over the screen with Cancel (never below the fold). */
+  it('reading the plan shows a card over the screen; Cancel takes it away and keeps the sheet', async () => {
+    connect();
+    fetchMock.mockImplementation(() => new Promise(() => {}));
+    await openSheet();
+    await pickPhoto();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('practice-photo-send'));
+    });
+    expect(screen.getByRole('alertdialog', { name: 'AI is reading the plan' })).toContainElement(screen.getByTestId('practice-photo-elapsed'));
+    expect(screen.getByTestId('practice-photo-elapsed')).toHaveTextContent(/^0 s \(can take up to \d+ s\)$/);
+    expect(screen.getByTestId('practice-photo-sending-overlay').parentElement).toBe(document.body);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('practice-photo-cancel'));
+    });
+    expect(screen.queryByTestId('practice-photo-sending')).not.toBeInTheDocument();
+    expect(screen.getByTestId('practice-photo')).toBeInTheDocument();
+  });
+
+  /** @critical the practice opens in the session editor prefilled and UNSAVED: matches as references, new drills practice-only. */
+  it('sends only the cropped photo with the catalogue and opens the practice editor prefilled', async () => {
+    connect();
+    fetchMock.mockResolvedValue(ok());
+    await openSheet();
+    expect(screen.getByTestId('practice-photo-send')).toBeDisabled();
+    expect(screen.getByTestId('practice-photo-picker-privacy')).toHaveTextContent('Crop out names and faces');
+    await pickPhoto();
+    expect(screen.getByTestId('practice-photo-model')).toHaveTextContent(/about \$\d+\.\d\d on your account/);
+    // Polish #9: the model and the dollars sit behind "Details"; the face says the price in words.
+    expect(screen.getByTestId('practice-photo-cost-details')).toContainElement(screen.getByTestId('practice-photo-model'));
+    expect(screen.getByTestId('practice-photo-cost-cost')).toHaveTextContent(/^Estimated price: /);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('practice-photo-send'));
+    });
+    expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+
+    const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    const user = body.messages[1].content as { type: string; text?: string; image_url?: { url: string; detail: string } }[];
+    expect(user.filter((p) => p.type === 'image_url')).toEqual([{ type: 'image_url', image_url: { url: CROPPED, detail: 'high' } }]);
+    const catalogue = user[1].text!;
+    expect(catalogue).toContain(`s1 | ${starter.name}`);
+    expect(catalogue).toContain('o1 | Passing square');
+    expect(catalogue).not.toContain('drill_');
+
+    expect(screen.queryByTestId('practice-photo')).not.toBeInTheDocument();
+    expect(screen.getByTestId('session-ai-draft-note')).toHaveTextContent('Made by AI from your photo.');
+    expect(screen.getByTestId('session-ai-counts')).toHaveTextContent('Drills you have: 2 · new for this practice session: 1 · 1 unclear parts were left out');
+    expect(screen.getByTestId('session-ai-note')).toHaveTextContent('maalivahtien osuus');
+    openSettings();
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-12-14');
+    fireEvent.click(screen.getByTestId('session-settings-done'));
+    expect(screen.getAllByTestId('session-block')).toHaveLength(3);
+    expect(screen.getByTestId('session-editor')).toHaveTextContent(starter.name);
+    expect(screen.getByTestId('session-editor')).toHaveTextContent('Pienpeli 4v4');
+    expect(mockSave).not.toHaveBeenCalled();
+
+    // Leaving asks first: the draft is unsaved work.
+    fireEvent.click(screen.getByTestId('session-cancel'));
+    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
+  });
+
+  it('a failure says why and keeps the photo for one retry; a crop too large is not sent', async () => {
+    connect();
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ choices: [{ message: { content: '{"title":"x","bl' }, finish_reason: 'length' }], usage: { prompt_tokens: 1, completion_tokens: 12000 } }),
+    });
+    await openSheet();
+    await pickPhoto();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('practice-photo-send'));
+    });
+    await waitFor(() => expect(screen.getByTestId('practice-photo-error')).toHaveAttribute('data-failure', 'cutOff'));
+    expect(screen.getByTestId('practice-photo-error')).toHaveTextContent('cut off before the practice session was complete');
+    expect(screen.getByTestId('practice-photo-picker-preview')).toBeInTheDocument();
+
+    const { PhotoError } = jest.requireActual('../photoImage');
+    mockExportCropped.mockImplementationOnce(() => {
+      throw new PhotoError('tooLarge');
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('practice-photo-retry'));
+    });
+    expect(screen.getByTestId('practice-photo-error')).toHaveAttribute('data-failure', 'photoTooLarge');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SessionEditor r5: the timeline editor', () => {
+  const row = (id: string, minutes: number, extra: Partial<TrainingSession['blocks'][number]> = {}) =>
+    ({ id, type: 'activity', phase: 'main', minutes, drillId: null, title: `Harjoite ${id}`, description: 'Ohje', ...extra }) as TrainingSession['blocks'][number];
+
+  /** @critical the summary card: the day and the clock range from the start and the length; the sticky bar's balance. */
+  it('summary: "Tue 15.12. · 17:30–19:00"; the bar says the total, the length and the free minutes', () => {
+    renderEditor(blank({ date: '2026-12-15', startTime: '17:30', durationMinutes: 90, blocks: [row('a', 40), row('b', 45)] }), false);
+    expect(screen.getByTestId('session-when').textContent).toMatch(/15.* · 17:30–19:00$/);
+    expect(screen.getByTestId('session-blocks-total')).toHaveTextContent('85 / 90 min');
+    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('85 / 90 min');
+    expect(screen.getByTestId('session-balance')).toHaveTextContent('5 min free');
+    expect(screen.getByTestId('session-save')).toHaveTextContent('Save');
+  });
+
+  it('each row shows its clock time; "Break" adds a 5-minute break (blue, no drill to open) at the end', async () => {
+    const { onSave } = renderEditor(blank({ startTime: '17:30', blocks: [row('a', 20)] }), false);
+    fireEvent.click(screen.getByTestId('add-break'));
+    const rows = screen.getAllByTestId('session-block');
+    expect(rows[1]).toHaveAttribute('data-phase', 'break');
+    expect(within(rows[1]).getByTestId('block-kind')).toHaveTextContent('17:50');
+    expect(within(rows[1]).getByTestId('block-name')).toHaveTextContent('Drinks break');
+    // A break is not a drill: no "Ei harjoitetta", no drill editor.
+    expect(rows[1]).not.toHaveAttribute('data-no-drill');
+    expect(within(rows[1]).queryByTestId('block-edit')).not.toBeInTheDocument();
+    expect(within(rows[1]).getByTestId('block-minutes')).toHaveDisplayValue('5');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    const saved = onSave.mock.calls[0][0] as TrainingSession;
+    expect(saved.blocks[1]).toMatchObject({ type: 'activity', phase: 'break', minutes: 5, drillId: null });
+    expect((saved.blocks[1] as { title?: string }).title).toBeUndefined();
+  });
+
+  it('a row with no drill is amber; "From the library" puts the drill in its place and keeps its minutes', async () => {
+    const { onSave } = renderEditor(blank({ startTime: '17:30', blocks: [row('a', 20), row('empty', 25, { title: undefined, description: undefined })] }), false);
+    const empty = screen.getAllByTestId('session-block')[1];
+    expect(empty).toHaveAttribute('data-no-drill');
+    expect(within(empty).getByTestId('block-kind')).toHaveTextContent('17:50 · 25 min to fill');
+    expect(within(empty).getByTestId('block-name')).toHaveTextContent('No drill');
+    // Without the AI only the library.
+    expect(within(empty).queryByTestId('row-funnel-generate')).not.toBeInTheDocument();
+    fireEvent.click(within(empty).getByTestId('block-pick-drill'));
+    fireEvent.click(within(screen.getByTestId('drill-picker')).getByTestId('drill-picker-shelf-all'));
+    fireEvent.click(within(screen.getByTestId('drill-picker')).getAllByTestId('drill-picker-item')[0]);
+    const filled = screen.getAllByTestId('session-block')[1];
+    expect(filled).not.toHaveAttribute('data-no-drill');
+    expect(within(filled).getByTestId('block-name')).toHaveTextContent('Passing square');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    const saved = onSave.mock.calls[0][0] as TrainingSession;
+    expect(saved.blocks).toHaveLength(2);
+    expect(saved.blocks[1]).toMatchObject({ id: 'empty', drillId: 'drill_2', minutes: 25 });
+  });
+
+  it('a tap on a harjoite row opens it in the drill editor', () => {
+    renderEditor(blank({ blocks: [row('a', 20)] }), false);
+    fireEvent.click(screen.getByTestId('block-edit'));
+    expect(screen.getByTestId('drill-editor')).toBeInTheDocument();
+  });
+
+  it('"Last time:" shows the note of the latest earlier practice, not a later one', () => {
+    mockSessions = [
+      session({ id: 'old', date: '2026-12-01', nextNote: 'Vanha muistiinpano' }),
+      session({ id: 'prev', date: '2026-12-08', nextNote: 'Haltuunotot heikommalla jalalla' }),
+      session({ id: 'later', date: '2026-12-20', nextNote: 'Myöhempi' }),
+    ];
+    renderEditor(blank({ id: 'this', date: '2026-12-15' }));
+    expect(screen.getByTestId('session-last-note')).toHaveTextContent('Last time: Haltuunotot heikommalla jalalla');
+  });
+
+  it('the share button shares the practice once it has harjoitteet', () => {
+    renderEditor(blank());
+    expect(screen.queryByTestId('session-share')).not.toBeInTheDocument();
+    cleanup();
+    renderEditor(blank({ blocks: [row('a', 20)] }), false);
+    expect(screen.getByTestId('session-share')).toBeInTheDocument();
+  });
+});
+
+/**
+ * Treenit back fix (owner 2026-12-11): every internal step is its own back
+ * layer - one back = one step, never an app exit, never a lost edit.
+ * (jsdom cannot reproduce an Android WebView dropping a history push; these
+ * check the routing of each back.)
+ */
+describe('Treenit: the device back, one step at a time', () => {
+  const t = mockT as unknown as TFunction;
+  const deviceBack = async () => {
+    await act(async () => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+  };
+  const drillBlock = { id: 'b1', type: 'activity' as const, phase: 'main' as const, minutes: 12, drillId: 'drill_1', title: 'Rondo 4v1' };
+
+  /** @critical back with unsaved changes asks; back on the question keeps editing. */
+  it('session editor: back with changes asks first; back on the question keeps editing; a clean editor closes', async () => {
+    const { onClose } = renderEditor(blank(), false);
+    fireEvent.click(screen.getByTestId('add-groups'));
+    await deviceBack();
+    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    await deviceBack();
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    await deviceBack();
+    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('session editor: a clean editor closes on back', async () => {
+    const { onClose } = renderEditor(blank({ blocks: [drillBlock] }), false);
+    await deviceBack();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('session editor: back closes the ⋯ menu, then leaves remove mode, before the editor', async () => {
+    const { onClose } = renderEditor(blank({ blocks: [drillBlock] }), false);
+    fireEvent.click(screen.getByTestId('session-menu'));
+    await deviceBack();
+    expect(screen.queryByTestId('session-menu-list')).not.toBeInTheDocument();
+    menuItem('session-remove-mode');
+    expect(screen.getByTestId('session-removing')).toBeInTheDocument();
+    await deviceBack();
+    expect(screen.queryByTestId('session-removing')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    await deviceBack();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('"where does the change go": back cancels it and the drill editor stays open', async () => {
+    renderEditor(blank({ blocks: [drillBlock] }));
+    fireEvent.click(screen.getByTestId('block-edit'));
+    fireEvent.change(screen.getByTestId('drill-name'), { target: { value: 'Rondo today' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    expect(screen.getByTestId('save-choice')).toBeInTheDocument();
+    await deviceBack();
+    expect(screen.queryByTestId('save-choice')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-editor')).toBeInTheDocument();
+    expect(mockSaveDrill).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId('drill-save')).toBeEnabled());
+  });
+
+  it('drill editor: back with changes asks; back on the question keeps editing', async () => {
+    renderEditor(blank({ blocks: [drillBlock] }));
+    fireEvent.click(screen.getByTestId('block-edit'));
+    fireEvent.change(screen.getByTestId('drill-name'), { target: { value: 'Rondo today' } });
+    await deviceBack();
+    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    await deviceBack();
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-editor')).toBeInTheDocument();
+  });
+
+  /**
+   * Owner 2026-12-11: a practice left running with back shows "Treeni käynnissä ·
+   * 14:32" on the Treenit tab and on Home (both layouts); a tap reopens the card
+   * in run mode.
+   * @critical
+   */
+  it.each([
+    ['the Treenit tab', 'treenit-running-practice', () => <TrainingHomePanel t={t} />],
+    ['Home', 'home-running-practice', () => <TrainingWeekStrip t={t} locale="en" nextGame={null} />],
+    ['the basic Home', 'home-running-practice', () => <NextTrainingCard t={t} locale="en" />],
+    ['Home during onboarding', 'home-running-practice', () => <HomeRunningPracticeChip t={t} />],
+  ])('a running practice shows its chip on %s; a tap opens the card in run mode', async (_where, testId, ui) => {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    mockSessions = [session({ id: 'ts_run', date: today, startTime: '23:59', theme: 'Syötöt' })];
+    const startedAt = Date.now() - 2 * 60_000 - 5_000; // the 10 min warm-up, 2:05 in
+    window.localStorage.setItem('matchops.training.timer.ts_run', JSON.stringify({ blockIndex: 0, startedAt, runStartedAt: startedAt, done: [] }));
+    try {
+      render(ui());
+      const chip = screen.getByTestId(testId);
+      expect(chip).toHaveAttribute('data-kind', 'running');
+      expect(chip.textContent).toMatch(/Practice running · 7:5\d/);
+      fireEvent.click(chip);
+      expect(await screen.findByTestId('practice-run')).toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem('matchops.training.timer.ts_run');
+    }
+  });
+
+  it('no run on this device: no chip', () => {
+    mockSessions = [session({ id: 'ts_run', theme: 'Syötöt' })];
+    render(<TrainingHomePanel t={t} />);
+    expect(screen.queryByTestId('treenit-running-practice')).not.toBeInTheDocument();
+  });
+
+  /** Owner 2026-12-11: "Pelaajamäärä" on its own line, the two steppers side by side at full width (no overflow at 412 px). */
+  it('drill editor: the player count label sits above two full-width steppers', () => {
+    renderEditor(blank({ blocks: [drillBlock] }));
+    fireEvent.click(screen.getByTestId('block-edit'));
+    const row = screen.getByTestId('drill-players-row');
+    expect(row).toHaveClass('flex-col');
+    const group = within(row).getByRole('group');
+    expect(group).toHaveClass('w-full');
+    const wells = [screen.getByTestId('drill-players-min'), screen.getByTestId('drill-players-max')].map((input) => input.parentElement!);
+    wells.forEach((well) => expect(well).toHaveClass('flex-1', 'min-w-0'));
+  });
+
+  /** @critical owner 2026-12-11: Treenien asetukset asks before dropping unsaved changes; clean just closes. */
+  it('training settings: unsaved slot changes ask on back and on X; clean closes', async () => {
+    render(<TrainingHomePanel t={t} />);
+    fireEvent.click(screen.getByTestId('training-settings-row'));
+    let sheet = await screen.findByTestId('training-settings');
+    fireEvent.click(within(sheet).getByTestId('settings-slot-add'));
+    // Opening the form alone is no change.
+    await deviceBack();
+    expect(screen.queryByTestId('training-settings')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('training-settings-row'));
+    sheet = await screen.findByTestId('training-settings');
+    fireEvent.click(within(sheet).getByTestId('settings-slot-add'));
+    fireEvent.change(within(sheet).getByTestId('slot-start'), { target: { value: '18:00' } });
+    await deviceBack();
+    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    await deviceBack(); // = Keep editing
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('training-settings')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByTestId('training-settings')).not.toBeInTheDocument());
+    expect(mockUpdateSettings).not.toHaveBeenCalled();
   });
 });

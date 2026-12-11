@@ -18,7 +18,9 @@ import {
   validateDrillForSave,
   validateTrainingSessionForSave,
   type GroupsBlock,
+  TRAINING_LIMITS,
 } from '../types';
+import { COLOR_HEX, colorHex } from '../diagramShapes';
 
 const { drill, session, legacySessionRaw } = TestFixtures.training;
 
@@ -237,19 +239,18 @@ describe('normalizeDrillDiagram', () => {
     });
 
     /** @edge-case */
-    it('caps the frames at four, drops unknown ids, malformed frames and a player\'s turn; clamps to the board', () => {
+    it('caps the frames at six (phase 1), drops unknown ids, malformed frames and a player\'s turn; clamps to the board', () => {
       const raw = {
         ...phased(),
         phases: [
           { at: { p1: { x: -5, y: 140, rot: 45 }, ghost: { x: 1, y: 1 }, o1: { x: 'a', y: 2 }, o2: { x: 1, y: 1, rot: 370 } }, arrows: [{ kind: 'shot', from: [0, 0], to: [1, 1] }] },
           'not a frame',
           { at: 'nope' },
-          { at: {}, arrows: [] },
-          { at: {}, arrows: [] },
+          ...Array.from({ length: 5 }, () => ({ at: {}, arrows: [] })),
         ],
       };
       const read = normalizeDrillDiagram(raw)!;
-      expect(read.phases).toHaveLength(3);
+      expect(read.phases).toHaveLength(TRAINING_LIMITS.DIAGRAM_FRAMES_MAX - 1);
       expect(read.phases![0]).toEqual({ at: { p1: { x: 0, y: 100 }, o2: { x: 1, y: 1, rot: 10 } }, arrows: [] });
       expect(read.phases![1]).toEqual({ at: {}, arrows: [] });
     });
@@ -264,6 +265,46 @@ describe('normalizeDrillDiagram', () => {
       expect(read.objects.map((o) => o.id)).toEqual([undefined, 'o1', undefined]);
       expect(read.phases![0].at).toEqual({ o1: { x: 5, y: 5 } });
     });
+  });
+});
+
+describe('normalizeDrillDiagram: ids and colours (T14, T15)', () => {
+  it('gives a repeated player id a free one; the first keeps its id', () => {
+    const d = normalizeDrillDiagram({
+      v: 2,
+      area: 'half',
+      players: [
+        { id: 'p1', x: 1, y: 1, side: 'A' },
+        { id: 'p1', x: 2, y: 2, side: 'B' },
+        { id: 'p1', x: 3, y: 3, side: 'N' },
+      ],
+      objects: [{ id: 'p1~2', type: 'cone', x: 4, y: 4 }],
+    });
+    expect(d?.players.map((p) => p.id)).toEqual(['p1', 'p1~2', 'p1~3']);
+    expect(d?.players.map((p) => p.side)).toEqual(['A', 'B', 'N']);
+    // An object's id is never a player's.
+    expect(d?.objects[0].id).toBeUndefined();
+  });
+
+  it("keeps a palette name or a version 1 hex colour on a thing; drops other text", () => {
+    const d = normalizeDrillDiagram({
+      v: 2,
+      area: 'half',
+      objects: [
+        { type: 'cone', x: 1, y: 1, color: 'red' },
+        { type: 'cone', x: 1, y: 1, color: '#FF8800' },
+        { type: 'cone', x: 1, y: 1, color: 'toString' },
+        { type: 'cone', x: 1, y: 1, color: 'url(#x)' },
+      ],
+    });
+    expect(d?.objects.map((o) => o.color)).toEqual(['red', '#FF8800', undefined, undefined]);
+  });
+
+  it('draws a palette name as its colour, never an inherited name as one', () => {
+    expect(colorHex('red', '#000')).toBe(COLOR_HEX.red);
+    expect(colorHex('#ff8800', '#000')).toBe('#ff8800');
+    expect(colorHex(undefined, '#000')).toBe('#000');
+    expect(typeof colorHex('toString', '#000')).toBe('string');
   });
 });
 
@@ -293,6 +334,10 @@ describe('normalizeTrainingSession', () => {
   it('refuses a session without a valid date; the team is optional (#2)', () => {
     expect(normalizeTrainingSession({ ...session(), date: '8.12.2026' })).toBeNull();
     expect(normalizeTrainingSession({ ...session(), date: '2026-13-45' })).toBeNull();
+    // T6: a day the month does not have (Date.parse rolls it over; Postgres refuses it).
+    expect(normalizeTrainingSession({ ...session(), date: '2026-02-30' })).toBeNull();
+    expect(normalizeTrainingSession({ ...session(), date: '2026-04-31' })).toBeNull();
+    expect(normalizeTrainingSession({ ...session(), date: '2028-02-29' })?.date).toBe('2028-02-29');
     const { teamId: _t, ...teamless } = session();
     expect(normalizeTrainingSession({ ...session(), teamId: '' })).toEqual(teamless);
     expect(normalizeTrainingSession(teamless)).toEqual(teamless);
@@ -470,6 +515,16 @@ describe('normalizeTrainingSettings', () => {
       levels: [{ id: 'k', name: 'Kilpa' }, { id: 'h', name: 'Harraste' }],
       playerLevels: { p1: 'k', p2: 'h' },
     });
+  });
+
+  /** Fix C: the starred starter drills - starter ids only, each once, capped. */
+  it('keeps the starred starter drills: starter ids only, each once, at most 200', () => {
+    expect(
+      normalizeTrainingSettings({ favoriteStarters: ['starter_rondo_4v1', 'starter_rondo_4v1', 'drill_own_1', 5, 'starter_gate_tag', 'starter_<script>'] }),
+    ).toEqual({ favoriteStarters: ['starter_rondo_4v1', 'starter_gate_tag'] });
+    const many = Array.from({ length: 250 }, (_, i) => `starter_x${i}`);
+    expect(normalizeTrainingSettings({ favoriteStarters: many })?.favoriteStarters).toHaveLength(200);
+    expect(normalizeTrainingSettings({ favoriteStarters: 'starter_rondo_4v1' })).toBeUndefined();
   });
 
   it('is undefined for nothing usable', () => {
