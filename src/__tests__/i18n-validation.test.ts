@@ -878,7 +878,9 @@ describe('Translation File Validation', () => {
       // r5 HUB (Tapahtumat hero, Tulossa, Näin aloitat steps): +19 (training.hub.* x12, intro eyebrow/step1-3/
       // step1Body-step3Body) -5 (intro body/ok/where, calendar list/modeLabel). 5010.
       // preview/treenit-all: the r5 HUB and the r5 session editor together. 5026.
-      expect(enKeys.length).toBe(5026);
+      // r5 library (Harjoitteet): +41 (detail.*, library.*, drills.pointsHeadingShort and the player stepper labels, library.searchShort). 5052.
+      // preview/treenit-all: HUB + session editor + library together. 5068.
+      expect(enKeys.length).toBe(5068);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1171,7 +1173,9 @@ describe('Translation File Validation', () => {
       // r5 HUB (Tapahtumat hero, Tulossa, Näin aloitat steps): +19 (training.hub.* x12, intro eyebrow/step1-3/
       // step1Body-step3Body) -5 (intro body/ok/where, calendar list/modeLabel). 5010.
       // preview/treenit-all: the r5 HUB and the r5 session editor together. 5026.
-      expect(fiKeys.length).toBe(5026);
+      // r5 library (Harjoitteet): +41 (detail.*, library.*, drills.pointsHeadingShort and the player stepper labels, library.searchShort). 5052.
+      // preview/treenit-all: HUB + session editor + library together. 5068.
+      expect(fiKeys.length).toBe(5068);
     });
   });
 });

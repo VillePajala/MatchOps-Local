@@ -18,6 +18,7 @@ import { HOME_CARD } from '@/components/HomeDashboard';
 import { lazyModal } from '@/components/lazyModal';
 import { useToast } from '@/contexts/ToastProvider';
 import {
+  activityFromDrill,
   blocksTotalMinutes,
   localDate,
   nextSessionDefaults,
@@ -286,7 +287,16 @@ export default function TrainingHomePanel({
           className="flex flex-col gap-3"
           data-testid="home-training-drills"
         >
-          <DrillLibrary section={drillSection} onSectionChange={setDrillSection} />
+          <DrillLibrary
+            section={drillSection}
+            onSectionChange={setDrillSection}
+            locale={locale}
+            // "Lisää harjoitustapahtumaan" > "+ Uusi harjoitustapahtuma": a new practice with the drill, in the editor (not saved yet).
+            onAddToNewSession={(drill) => {
+              const base = nextSessionDefaults(sessions, today, schedule);
+              setEditing({ session: { ...base, blocks: [activityFromDrill(drill)] }, isNew: true });
+            }}
+          />
         </section>
       ) : (
       <div id="training-panel-sessions" role="tabpanel" aria-labelledby="training-segment-sessions" className="flex flex-col gap-3.5">

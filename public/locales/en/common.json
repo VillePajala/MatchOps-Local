@@ -4640,7 +4640,12 @@
       "ageMaxLabel": "Oldest",
       "ageOpen": "–",
       "ageYears": "{{n}} yrs",
-      "focusShowAll": "Show all ({{count}})"
+      "focusShowAll": "Show all ({{count}})",
+      "pointsHeadingShort": "Heading:",
+      "playersMinLess": "Fewer players, fewest",
+      "playersMinMore": "More players, fewest",
+      "playersMaxLess": "Fewer players, most",
+      "playersMaxMore": "More players, most"
     },
     "diagram": {
       "area": "Area",
@@ -5440,6 +5445,51 @@
       "held": "Held",
       "drillsLabel": "Drills",
       "break": "Break"
+    },
+    "detail": {
+      "phaseOf": "Phase {{n}}/{{total}}",
+      "fullscreen": "Full screen",
+      "starter": "Starter drill",
+      "own": "Own drill",
+      "share": "Share",
+      "shareSaved": "Picture saved.",
+      "shareCopied": "Drill copied as text.",
+      "shareFailed": "Could not share the drill. Try again.",
+      "duplicate": "Duplicate",
+      "delete": "Delete drill",
+      "edit": "Edit",
+      "add": "Add to a practice session",
+      "added": "Added to {{when}}.",
+      "upcoming": "Upcoming practice sessions",
+      "alreadyIn": "Already in",
+      "noUpcoming": "No practice sessions planned yet.",
+      "practice": "Practice session",
+      "newSession": "New practice session",
+      "newSessionHint": "With this drill in it"
+    },
+    "library": {
+      "source": {
+        "all": "All",
+        "own": "Own",
+        "starter": "Starter drills",
+        "favorites": "Favourites"
+      },
+      "minutes": {
+        "short": "Up to 10 min",
+        "mid": "11–20 min",
+        "long": "Over 20 min"
+      },
+      "filter": "Filter",
+      "filterOn": "Filter ({{count}} on)",
+      "show": "Show",
+      "playersLess": "Fewer players",
+      "playersMore": "More players",
+      "playersAll": "Any",
+      "clear": "Clear",
+      "showN": "Show {{count}}",
+      "active": "Filters on",
+      "remove": "Remove filter: {{name}}",
+      "searchShort": "Search…"
     }
   },
   "clubAdmin": {
