@@ -5456,7 +5456,8 @@
       "clear": "Tyhjennä",
       "showN": "Näytä {{count}}",
       "active": "Päällä olevat suodattimet",
-      "remove": "Poista suodatin: {{name}}"
+      "remove": "Poista suodatin: {{name}}",
+      "searchShort": "Hae…"
     }
   },
   "clubAdmin": {

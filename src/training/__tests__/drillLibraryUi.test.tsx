@@ -1337,7 +1337,8 @@ describe('DrillLibrary: add a drill to a practice session', () => {
     render(<DrillLibrary onAddToNewSession={onAddToNewSession} locale="en" />);
     openOwn('Rondo 4v1');
     fireEvent.click(screen.getByTestId('drill-detail-add'));
-    const rows = screen.getAllByTestId('add-to-session-row');
+    // The sheet loads when tapped.
+    const rows = await screen.findAllByTestId('add-to-session-row');
     expect(rows).toHaveLength(2);
     // Soonest first; "b" already has the drill.
     expect(rows[0]).toHaveTextContent('Rondot');
@@ -1356,13 +1357,13 @@ describe('DrillLibrary: add a drill to a practice session', () => {
     expect(screen.getByTestId('drill-detail')).toBeInTheDocument();
   });
 
-  it('"New practice session" hands the drill to the caller and closes the read view', () => {
+  it('"New practice session" hands the drill to the caller and closes the read view', async () => {
     mockSessions = [];
     const onAddToNewSession = jest.fn();
     render(<DrillLibrary onAddToNewSession={onAddToNewSession} initialSection="starter" />);
     fireEvent.click(screen.getByRole('button', { name: 'Open: Rondo 4v1' }));
     fireEvent.click(screen.getByTestId('drill-detail-add'));
-    expect(screen.getByTestId('add-to-session-none')).toBeInTheDocument();
+    expect(await screen.findByTestId('add-to-session-none')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('add-to-session-new'));
     expect(onAddToNewSession).toHaveBeenCalledWith(expect.objectContaining({ id: 'starter_rondo_4v1' }));
     expect(screen.queryByTestId('drill-detail')).not.toBeInTheDocument();
@@ -1375,6 +1376,7 @@ describe('DrillLibrary: add a drill to a practice session', () => {
     render(<DrillLibrary />);
     openOwn('Rondo 4v1');
     fireEvent.click(screen.getByTestId('drill-detail-add'));
+    await screen.findByTestId('add-to-session-row');
     // Without a caller for new sessions there is no "new" row.
     expect(screen.queryByTestId('add-to-session-new')).not.toBeInTheDocument();
     await act(async () => {

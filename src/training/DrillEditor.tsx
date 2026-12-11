@@ -556,7 +556,7 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
             placeholder={t('training.drills.namePlaceholder', 'e.g. Rondo 4v1')}
             aria-invalid={nameError || undefined}
             aria-describedby={nameError ? 'drill-name-error' : undefined}
-            className={`${inputBaseStyle} font-display text-[22px]! font-extrabold ${nameError ? inputErrorStyle : ''}`}
+            className={`${inputBaseStyle} font-display! text-[22px]! font-extrabold! ${nameError ? inputErrorStyle : ''}`}
             data-testid="drill-name"
           />
           {nameError && (

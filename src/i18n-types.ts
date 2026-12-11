@@ -4561,6 +4561,7 @@ export type TranslationKey =
   | 'training.library.playersLess'
   | 'training.library.playersMore'
   | 'training.library.remove'
+  | 'training.library.searchShort'
   | 'training.library.show'
   | 'training.library.showN'
   | 'training.library.source.all'

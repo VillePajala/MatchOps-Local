@@ -16,6 +16,7 @@ import {
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { lazyModal } from '@/components/lazyModal';
 import {
   chipSelectedStyle,
   iconButtonCancelStyle,
@@ -24,7 +25,6 @@ import {
   secondaryButtonStyle,
   subtextStyle,
 } from '@/styles/modalStyles';
-import AddToSessionSheet from './AddToSessionSheet';
 import BodyLayer from './BodyLayer';
 import ChoiceSheet from './ChoiceSheet';
 import DrillDetailView from './DrillDetailView';
@@ -60,6 +60,9 @@ import type { Drill } from './types';
  * to the body: Home's tab content is its own stacking context (BodyLayer).
  */
 
+/** "Lisää harjoitustapahtumaan" reads the practice sessions: loaded only when a coach taps it. */
+const AddToSessionSheet = lazyModal(() => import('./AddToSessionSheet'), { warm: false });
+
 /** The caller's view request: 'starter' opens the library on the starter drills (Treenit's first-open card). */
 export type DrillSection = 'own' | 'starter';
 
@@ -88,7 +91,7 @@ function SearchField({ t, value, onChange, testId }: { t: ReturnType<typeof useT
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={t('training.drills.searchPlaceholder', 'Search drills…')}
+        placeholder={t('training.library.searchShort', 'Search…')}
         className={`${searchInputStyle} pr-12 [&::-webkit-search-cancel-button]:hidden`}
         data-testid={testId}
       />

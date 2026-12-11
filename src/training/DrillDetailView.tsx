@@ -31,7 +31,7 @@ import { TextParagraphs, categoryLabel, drillAgeLabel, focusTagLabel, pointsHead
 import { displayAspect, emptyDiagram } from './diagram';
 import { MagnetDisc, ObjectIcon } from './diagramShapes';
 import { playerRangeText } from './drillLibrary';
-import { equipmentText, resolveEquipment, syncEquipment, type EquipmentKind } from './equipment';
+import { equipmentText, kindOfNoun, resolveEquipment, syncEquipment, type EquipmentKind } from './equipment';
 import { canShareDrill, drillShareText, shareDrill } from './shareDrill';
 import { useTrainingSentryArea } from './TrainingModal';
 import type { Drill, DrillDiagram } from './types';
@@ -165,6 +165,9 @@ function EquipmentMagnet({ kind }: { kind: EquipmentKind | undefined }) {
   else inner = <ObjectIcon type={kind} id={id} px={26} />;
   return <MagnetDisc px={44}>{inner}</MagnetDisc>;
 }
+
+/** The picture for an own text row: its first noun when it names a fixed type ("kartiota / ruutu" is a cone). */
+const glyphKind = (text: string): EquipmentKind | undefined => kindOfNoun(text.split('/')[0]) ?? undefined;
 
 export interface DrillDetailViewProps {
   drill: Drill;
@@ -382,7 +385,7 @@ export default function DrillDetailView({
                 <ul className="flex flex-wrap gap-x-3 gap-y-3" data-testid="drill-detail-equipment">
                   {equipment.map((row, i) => (
                     <li key={`${row.kind ?? row.type}-${i}`} className="flex w-[72px] flex-col items-center gap-1.5 text-center">
-                      <EquipmentMagnet kind={row.kind} />
+                      <EquipmentMagnet kind={row.kind ?? glyphKind(row.type)} />
                       <span className="line-clamp-2 text-[12px] font-semibold leading-tight text-ink-2">{equipmentText(t, row)}</span>
                     </li>
                   ))}

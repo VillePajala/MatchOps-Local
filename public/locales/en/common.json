@@ -5456,7 +5456,8 @@
       "clear": "Clear",
       "showN": "Show {{count}}",
       "active": "Filters on",
-      "remove": "Remove filter: {{name}}"
+      "remove": "Remove filter: {{name}}",
+      "searchShort": "Search…"
     }
   },
   "clubAdmin": {

@@ -180,6 +180,9 @@ const drawStroke = () => {
   fireEvent.click(screen.getByTestId('sketch-fullscreen-done'));
 };
 
+/** Items on the open surfaces (the sketch, the editor): the library's starter-drill thumbnails behind them left out. */
+const onSurface = (testId: string) => screen.queryAllByTestId(testId).filter((el) => !el.closest('[data-testid="drill-library"]'));
+
 const openSketch = () => {
   render(<DrillLibrary />);
   fireEvent.click(screen.getByTestId('drill-new-first'));
@@ -266,12 +269,12 @@ describe('Luonnostele (AI): the sketch screen', () => {
     openSketch();
     expect(screen.getByTestId('drill-sketch-send')).toBeDisabled();
     drawStroke();
-    expect(screen.getAllByTestId('diagram-drawing')).toHaveLength(1);
+    expect(onSurface('diagram-drawing')).toHaveLength(1);
     expect(screen.getByTestId('drill-sketch-send')).toBeEnabled();
     expect(screen.getByTestId('sketch-model')).toHaveTextContent(`Model: ${DRILL_SKETCH_MODEL}`);
     expect(screen.getByTestId('sketch-model')).toHaveTextContent(/about \$0\.\d\d on your account/);
     fireEvent.click(screen.getByTestId('sketch-undo'));
-    expect(screen.queryByTestId('diagram-drawing')).not.toBeInTheDocument();
+    expect(onSurface('diagram-drawing')).toHaveLength(0);
     fireEvent.change(screen.getByTestId('sketch-idea'), { target: { value: '3v1 rondo' } });
     expect(screen.getByTestId('drill-sketch-send')).toBeEnabled();
   });
@@ -298,7 +301,7 @@ describe('Luonnostele (AI): the sketch screen', () => {
     penStroke(40);
     fireEvent.click(within(full).getByTestId('sketch-pen-color-yellow'));
     penStroke(150);
-    expect(screen.getAllByTestId('diagram-drawing').map((d) => d.getAttribute('data-color'))).toEqual(['red', 'yellow']);
+    expect(onSurface('diagram-drawing').map((d) => d.getAttribute('data-color'))).toEqual(['red', 'yellow']);
 
     // The eraser: a touch on the red stroke's start takes it away; the yellow one stays.
     fireEvent.click(within(full).getByTestId('sketch-eraser'));
@@ -306,14 +309,14 @@ describe('Luonnostele (AI): the sketch screen', () => {
     const el = sketchSurface();
     fireEvent.pointerDown(el, { clientX: 40, clientY: 40, pointerId: 1 });
     fireEvent.pointerUp(el, { clientX: 40, clientY: 40, pointerId: 1 });
-    expect(screen.getAllByTestId('diagram-drawing').map((d) => d.getAttribute('data-color'))).toEqual(['yellow']);
+    expect(onSurface('diagram-drawing').map((d) => d.getAttribute('data-color'))).toEqual(['yellow']);
     // A touch on the grass erases nothing.
     fireEvent.pointerDown(el, { clientX: 320, clientY: 10, pointerId: 1 });
     fireEvent.pointerUp(el, { clientX: 320, clientY: 10, pointerId: 1 });
-    expect(screen.getAllByTestId('diagram-drawing')).toHaveLength(1);
+    expect(onSurface('diagram-drawing')).toHaveLength(1);
     // Undo brings the erased stroke back; picking a colour puts the pen back on.
     fireEvent.click(within(full).getByTestId('sketch-undo'));
-    expect(screen.getAllByTestId('diagram-drawing')).toHaveLength(2);
+    expect(onSurface('diagram-drawing')).toHaveLength(2);
     fireEvent.click(within(full).getByTestId('sketch-pen-color-white'));
     expect(within(full).getByTestId('sketch-eraser')).toHaveAttribute('aria-pressed', 'false');
 
@@ -321,7 +324,7 @@ describe('Luonnostele (AI): the sketch screen', () => {
     fireEvent.click(within(full).getByTestId('sketch-fullscreen-done'));
     expect(screen.queryByTestId('sketch-fullscreen')).not.toBeInTheDocument();
     expect(screen.getByTestId('drill-sketch')).toBeInTheDocument();
-    expect(screen.getAllByTestId('diagram-drawing')).toHaveLength(2);
+    expect(onSurface('diagram-drawing')).toHaveLength(2);
     expect(screen.getByTestId('drill-sketch-send')).toBeEnabled();
   });
 
@@ -354,7 +357,7 @@ describe('Luonnostele (AI): the sketch screen', () => {
     expect(screen.getByText('AI draft – check it')).toBeInTheDocument();
     expect(screen.getByTestId('drill-name')).toHaveValue('Rondo 3v1');
     expect(screen.getByTestId('drill-ai-dropped')).toHaveTextContent('1 invalid items in the answer were left out.');
-    expect(screen.getAllByTestId('diagram-player')).toHaveLength(2);
+    expect(onSurface('diagram-player')).toHaveLength(2);
     expect(mockSave).not.toHaveBeenCalled();
     expect(getAiUsage().sketches).toBe(1);
 
