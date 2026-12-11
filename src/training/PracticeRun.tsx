@@ -139,7 +139,8 @@ export function RunHero({
   }, [count, reduced, playing, paused, big, toggle]);
   const fit = fitBoard({ w: Math.max(200, slot.w || 412), h: Math.max(230, slot.w ? slot.w * 0.62 : 260) }, diagram.area, 340);
   return (
-    <div ref={slotRef} className="relative flex w-full justify-center overflow-hidden bg-[#2f6b3d]" data-testid="run-hero">
+    // The backing round the picture: the training pitch's run-off (trainingPitch.ts TRAINING_GRASS.runoffSolid).
+    <div ref={slotRef} className="relative flex w-full justify-center overflow-hidden bg-[#3c6e41]" data-testid="run-hero">
       <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} gameType={gameType} still ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
       {count > 1 && (
         <button

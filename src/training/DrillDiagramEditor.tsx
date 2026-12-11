@@ -65,7 +65,11 @@ import {
   type FormationId,
   type HandleKind,
   type ZoneTool,
+  displayTurned,
 } from './diagram';
+import { getFieldConfig } from '@/config/fieldConfigs';
+import { GrassCanvas } from '@/playbook/PlaybookPitch';
+import { TRAINING_GRASS, TRAINING_LINE_MARGIN, hasPitchLines, paintTrainingPitch } from './trainingPitch';
 import { PITCH_LENGTH, PITCH_WIDTH } from '@/playbook/types';
 import { COLOR_HEX, GK_COLOR, MagnetDisc, ObjectIcon, PlayerShape, teamHex } from './diagramShapes';
 import {
@@ -159,8 +163,12 @@ import {
  *   places, a drag from the grass draws (pen, arrows, areas). The one
  *   exception: the second tap of a tapped arrow ends it, on a player too.
  *   The reach of a press is tighter while a tool is on (TOOL_HIT_MARGIN).
- * - The tip chip sits in the free grass under the pitch when there is room
- *   (it stays), otherwise above the sheet (it fades after TIP_MS or a touch).
+ * - Style A "Taktiikkataulu" (owner 2026-12-11): the grass runs from the
+ *   screen's top down to the sheet (the run-off round the lines a shade
+ *   darker), the controls float over it as round glass buttons, and the hint
+ *   is in the sheet's top edge beside the grip: the tool in use on the left,
+ *   a short "what now" on the right. The pitch is fitted above the OPEN sheet
+ *   and never moves when the sheet opens or closes (fitEditorPitch).
  * - Orientation: the app is portrait-only (owner round 2), and the board is
  *   shown the one way every surface shows it (displayTurned: the half pitch
  *   turned 90 degrees, goal on the right), in the form's preview and on the
@@ -171,9 +179,6 @@ import {
 
 /** The areas offered (quarter is kept for stored data but not offered). */
 const AREAS: DrillDiagramArea[] = ['half', 'full', 'grid'];
-
-/** How long a new tip stays on the pitch (#22) unless the board is touched first. */
-export const TIP_MS = 2000;
 
 /**
  * The finger's reach (screen pixels) with Valitse on: at least 44 px across, and never less
@@ -224,10 +229,58 @@ const SHEET_ROW_FALLBACK_PX = 396;
 const FIRST_MOVE_TOOL: DiagramTool = 'pass';
 /** The start card's ready-made layouts ("All" opens every one). */
 const START_TEMPLATES: readonly FormationId[] = ['rondo4v1', 'teams3', 'linesFacing', 'slalom'];
-/** The collapsed sheet (px): the pitch is fitted above it, so the closed sheet never covers it. */
+/** The collapsed sheet (px). */
 export const SHEET_COLLAPSED_PX = 66;
-/** The pitch hangs this far under the top bar (a full pitch's goals stand out of its lines). */
-const fieldGap = (area: DrillDiagramArea): number => (area === 'full' ? 14 : 6);
+/**
+ * Editor style A "Taktiikkataulu" (owner 2026-12-11): the grass runs from the screen's top to the
+ * sheet and the top controls float over it. The controls and the pitch's lines keep EDGE_PX from
+ * the screen's sides (one clean grid); the controls sit BAR_TOP_PX under the system bar.
+ */
+export const EDGE_PX = 16;
+export const BAR_TOP_PX = 14;
+/** The controls' row height (44 px targets). */
+const BAR_H_PX = 44;
+/** The pitch is fitted between the controls and the OPEN sheet (this tall on a phone), so it never moves. */
+export const SHEET_OPEN_FIT_PX = 228;
+/** Air between the controls and the pitch's lines, and between the lines and the open sheet. */
+const PITCH_TOP_GAP_PX = 14;
+const PITCH_BOTTOM_GAP_PX = 12;
+/** A full pitch keeps room for its goals' nets past the top and bottom lines. */
+const FULL_NET_ROOM_PX = 12;
+/** The run-off is painted this far below the room too: the pitch slides up for a selection. */
+const RUNOFF_LIFT_EXTRA_PX = 360;
+
+/**
+ * Where the pitch goes on the editor's full screen (style A): the largest board whose LINES fit
+ * EDGE_PX in from the sides, under the controls (`barBottom`, px from the room's top) and above the
+ * open sheet - centred in that room. Depends on the room and the area only, never on the sheet's
+ * state: opening or closing the sheet never moves the pitch (the free strip shows run-off grass).
+ * `left` / `top` are the board box's place in the room.
+ */
+export function fitEditorPitch(
+  room: { w: number; h: number },
+  area: DrillDiagramArea,
+  barBottom: number,
+  fallbackW: number,
+): { fit: BoardFit; left: number; top: number } {
+  if (!(room.w > 0 && room.h > 0)) return { fit: fitBoard(room, area, fallbackW), left: 0, top: 0 };
+  // The lines' inset from the board's own edges, then on the screen (turned: the goal line is on the right).
+  const m = hasPitchLines(area) ? TRAINING_LINE_MARGIN : 0;
+  const own = { t: m, l: m, r: m, b: area === 'half' ? 0 : m };
+  const ins = displayTurned(area) ? { l: own.b, r: own.t, t: own.l, b: own.r } : { l: own.l, r: own.r, t: own.t, b: own.b };
+  const top0 = barBottom + PITCH_TOP_GAP_PX;
+  const availW = Math.max(1, room.w - 2 * EDGE_PX);
+  const availH = Math.max(1, room.h - SHEET_OPEN_FIT_PX - PITCH_BOTTOM_GAP_PX - top0);
+  const nets = area === 'full' ? 2 * FULL_NET_ROOM_PX : 0;
+  const fit = fitBoard({ w: availW + ins.l + ins.r, h: Math.max(1, availH - nets) + ins.t + ins.b }, area, fallbackW);
+  const linesW = fit.boxW - ins.l - ins.r;
+  const linesH = fit.boxH - ins.t - ins.b;
+  return {
+    fit,
+    left: Math.round(EDGE_PX - ins.l + (availW - linesW) / 2),
+    top: Math.round(top0 - ins.t + Math.max(0, availH - linesH) / 2),
+  };
+}
 /** Two taps this close (px) and quick (DOUBLE_TAP_MS) on a zoomed board fit the picture back. */
 const DOUBLE_TAP_PX = 30;
 /** A finger that moves this far (px) on the sheet drags it; less is a tap. */
@@ -568,15 +621,20 @@ const sheetChipClass = (on: boolean) =>
       : 'bg-white/[0.03] text-ink-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.16)]'
   }`;
 
-/** The grass round the pitch on the full screen (a shade darker than the pitch, darkening down). */
-const ROOM_GRASS: React.CSSProperties = { background: 'linear-gradient(180deg, #3b6b40 0%, #31603a 55%, #274f2f 100%)' };
+/** The room's colour until its run-off canvas is painted (the run-off's own colour). */
+const ROOM_GRASS: React.CSSProperties = { background: TRAINING_GRASS.runoffSolid };
 
 /** The sheet's face (round 4, design A). */
 const SHEET_FACE: React.CSSProperties = {
   background: 'linear-gradient(180deg, #1c2740, #141d31)',
   boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.09), 0 -20px 40px -12px rgba(2,6,23,0.8)',
 };
-/** A frosted chip over the pitch (the tip, the zoom). */
+/** Style A: a round "glass" control floating over the grass (blur, a fine light border). */
+const GLASS_BTN =
+  'bg-[rgb(10_17_32/0.42)] backdrop-blur-[14px] backdrop-saturate-[1.4] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.16),inset_0_1px_0_rgb(255_255_255/0.12),0_8px_18px_-8px_rgb(0_0_0/0.55)]';
+/** The soft dark gradient behind the floating controls (legibility over the grass). */
+const TOP_SCRIM = 'linear-gradient(180deg, rgba(4,10,20,0.5) 0%, rgba(4,10,20,0.26) 45%, rgba(4,10,20,0) 100%)';
+/** A frosted chip over the pitch (the zoom). */
 const GLASS_CHIP =
   'bg-[rgb(12_19_36/0.72)] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12),0_12px_28px_-12px_rgb(0_0_0/0.6)] backdrop-blur-md';
 
@@ -805,11 +863,22 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   // turned 90 degrees where the pitch's long side then lies along the screen's (fitBoard). The
   // stored drawing never turns: the finger maps back (boxToBoard), and what is read stays upright
   // (turnDeg: objectDrawnRot / textDrawnRot).
-  // Round 4 (design A): the room is from the top bar down to the collapsed sheet, the pitch hung at its top
-  // (it never moves when the sheet opens or closes; the open sheet may cover its bottom edge for a moment).
-  const gap = fieldGap(diagram.area);
-  const fitRoom = slot.w > 0 && slot.h > 0 ? { w: slot.w, h: Math.max(1, slot.h - SHEET_COLLAPSED_PX - gap) } : slot;
-  const fit: BoardFit = fullscreen ? fitBoard(fitRoom, diagram.area, inlineFit.boxW) : inlineFit;
+  // Style A (owner 2026-12-11): the room is the whole screen; the pitch fits between the floating
+  // controls and the open sheet, centred, and never moves when the sheet opens or closes (fitEditorPitch).
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barBottom, setBarBottom] = useState(BAR_TOP_PX + BAR_H_PX);
+  useLayoutEffect(() => {
+    // The controls sit under the system bar (the safe area): read where they end in the room.
+    const bar = barRef.current;
+    const parent = bar?.offsetParent as HTMLElement | null | undefined;
+    if (!bar || !parent) return;
+    const b = Math.round(bar.getBoundingClientRect().bottom - parent.getBoundingClientRect().top);
+    const next = Math.max(BAR_TOP_PX + BAR_H_PX, b);
+    setBarBottom((prev) => (prev === next ? prev : next));
+  }, [fullscreen, slot.w, slot.h]);
+  const placed = fitEditorPitch(slot, diagram.area, barBottom, inlineFit.boxW);
+  const fit: BoardFit = fullscreen ? placed.fit : inlineFit;
+  const fieldTop = placed.top;
   const { width, height, turned } = fit;
   const turnDeg = turned ? 90 : 0;
   const disc = boardDiscRadius(width);
@@ -936,8 +1005,6 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       stopPreview();
       return;
     }
-    // The first touch puts the tip away (#22).
-    setTipGone(tipText);
     const { px, at, w, h } = local(e);
     let target: Target;
     const handle = hitHandle(handlesFor(diagram, only, w, h, boardDiscRadius(w), activeVia, turnDeg), px, HIT_RADIUS);
@@ -1172,9 +1239,6 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     hint = t('training.diagram.hintPlace', 'Tap the field to place: {{tool}}', { tool: toolLabel(t, tool) });
   }
 
-  // #22: the hint is a tip chip (round 4: in the free grass when there is room, else it fades after TIP_MS
-  // or at the first touch); screen readers hear every hint from the live region (it never fades).
-  const [tipGone, setTipGone] = useState<string | null>(null);
   // On the full screen Escape first lets go of the selection (its sheet), then closes.
   useEscapeToClose(fullscreen && selected.length > 0 && sheet === null && menu === null, () => dispatch({ type: 'deselect' }));
 
@@ -1210,7 +1274,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   }
   const zoomed = isZoomed(view);
 
-  // The sheet's height (whichever state it is in): the tip sits above it, a selected item is kept clear of it.
+  // The sheet's height (whichever state it is in): a selected item is kept clear of it.
   const [sheetRef, sheetSize] = useElementSize<HTMLDivElement>();
   const showSelection = selected.length > 0 && !dragging && !previewing;
   const measured = slot.w > 0 && slot.h > 0;
@@ -1221,7 +1285,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   useEffect(() => {
     if (openStill) noteOpenHeight(sheetSize.h);
   }, [openStill, sheetSize.h, noteOpenHeight]);
-  const fieldLeft = measured ? Math.max(0, Math.round((slot.w - fit.boxW) / 2)) : 0;
+  const fieldLeft = placed.left;
   // The selection sheet never covers what is selected: the pitch slides up just enough (kept still while dragging).
   let wantLift = 0;
   if (showSelection && measured && sheetSize.h > 0) {
@@ -1229,23 +1293,24 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       const [ux, uy] = itemAnchor(diagram, r);
       return boardToBox((ux / PITCH_WIDTH) * width, (uy / PITCH_LENGTH) * height, width, height, turned).y;
     });
-    const lowest = gap + view.y + view.s * Math.max(...ys) + disc * view.s + 14;
+    const lowest = fieldTop + view.y + view.s * Math.max(...ys) + disc * view.s + 14;
     wantLift = Math.max(0, Math.round(lowest - (sheetTop - 8)));
   }
   const [lift, setLift] = useState(0);
   if (!dragging && wantLift !== lift) setLift(wantLift);
 
-  const tipText = zoomed && selected.length === 0 ? t('training.diagram.hintZoom', 'Two fingers: zoom and move · double-tap fits') : hint;
-  useEffect(() => {
-    const id = window.setTimeout(() => setTipGone(tipText), TIP_MS);
-    return () => window.clearTimeout(id);
-  }, [tipText]);
-  // In the free grass between the pitch and the collapsed sheet the tip stays (it covers nothing); over the pitch it fades.
-  const fieldBottom = gap + fit.boxH - lift;
-  const tipInFree = measured && !sheetOpen && !showSelection && !startCard && sheetTop - fieldBottom >= 44;
-  const tipTop = tipInFree ? Math.round((fieldBottom + sheetTop) / 2 - 16) : Math.max(gap + 8, sheetTop - 44);
-  const tipVisible = !startCard && (tipInFree || tipGone !== tipText);
-  const tipGlyph = !full && selected.length === 0 && !zoomed && tool !== 'select' && !isArrowTool(tool) && tool !== 'pen' && !isZoneTool(tool) && tool !== 'text';
+  // Screen readers hear every hint from the live region; while zoomed (nothing selected) how to get back.
+  const liveHint = zoomed && selected.length === 0 ? t('training.diagram.hintZoom', 'Two fingers: zoom and move · double-tap fits') : hint;
+  // Style A: the tool in use and a short "what now" sit in the sheet's top edge, beside the grip (no pill over the pitch).
+  let edgeText: string;
+  if (full) edgeText = t('training.diagram.edge.full', 'the board is full');
+  else if (tool === 'select' && frame > 0 && !multi) edgeText = t('training.diagram.edge.frame', 'phase {{n}}: move', { n: frame + 1 });
+  else if (tool === 'select') edgeText = multi ? t('training.diagram.edge.multi', 'tap to add') : t('training.diagram.edge.select', 'tap, or drag over');
+  else if (isArrowTool(tool)) edgeText = arrowStart ? t('training.diagram.edge.arrowEnd', 'tap the end') : t('training.diagram.edge.arrowStart', 'drag start to end');
+  else if (tool === 'pen') edgeText = t('training.diagram.edge.pen', 'draw with a finger');
+  else if (isZoneTool(tool)) edgeText = t('training.diagram.edge.zone', 'tap or drag');
+  else edgeText = t('training.diagram.edge.place', 'tap the field');
+  const edgeGlyph = MAGNET_TOOLS.includes(tool);
 
   const areaName = (a: DrillDiagramArea) => t(`training.diagram.areaName.${a}`, AREA_FALLBACK[a]);
   const areaChoices = diagram.area === 'quarter' ? [...AREAS, 'quarter' as const] : AREAS;
@@ -1301,7 +1366,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         </div>
       </div>
       <p id="drill-diagram-hint" aria-live="polite" className="sr-only" data-testid="drill-diagram-hint">
-        {hint}
+        {liveHint}
       </p>
     </div>
   );
@@ -1606,17 +1671,22 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     );
   }
 
-  // ---- the full screen (round 4, design A): one slim top bar, the pitch under it, the magnet sheet ----
+  // ---- the full screen (style A "Taktiikkataulu"): the grass to the top, glass controls floating over it, the magnet sheet ----
   const roundBtn = `flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-ink disabled:opacity-35 ${BTN_FOCUS}`;
   const bar = (
-    <div className="relative z-[8] flex h-12 w-full flex-shrink-0 items-center gap-1.5 bg-carbon px-1.5 shadow-[inset_0_-1px_0_rgb(255_255_255/0.06)]" data-testid="diagram-bar">
+    <div
+      ref={barRef}
+      className="absolute z-[8] flex h-11 items-center gap-1.5"
+      style={{ top: `calc(env(safe-area-inset-top) + ${BAR_TOP_PX}px)`, left: EDGE_PX, right: EDGE_PX }}
+      data-testid="diagram-bar"
+    >
       <button
         type="button"
         onClick={() => dispatch({ type: 'undo' })}
         disabled={past.length === 0}
         aria-label={undoLabel}
         title={undoLabel}
-        className={`${roundBtn} s1-raised`}
+        className={`${roundBtn} ${GLASS_BTN}`}
         data-testid="diagram-undo"
       >
         <HiArrowUturnLeft className="h-5 w-5" aria-hidden="true" />
@@ -1647,7 +1717,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         aria-label={t('training.diagram.actions', 'More actions')}
         title={t('training.diagram.actions', 'More actions')}
         onClick={() => openMenu('actions', 'bar')}
-        className={`${roundBtn} s1-raised`}
+        className={`${roundBtn} ${GLASS_BTN}`}
         data-testid="diagram-actions-open"
       >
         <HiEllipsisHorizontal className="h-[22px] w-[22px]" aria-hidden="true" />
@@ -1655,7 +1725,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       <button
         type="button"
         onClick={closeFullscreen}
-        className={`s1-primary flex h-10 flex-shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full pl-2.5 pr-3.5 text-[15px] font-bold ${BTN_FOCUS}`}
+        className={`s1-primary flex h-11 flex-shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full pl-3 pr-4 text-[15px] font-bold ${BTN_FOCUS}`}
         data-testid="diagram-fullscreen-done"
       >
         <HiCheck className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -1680,6 +1750,20 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       >
         <span className={`mt-[22px] block rounded-full bg-white/30 ${sheetOpen ? 'h-[5px] w-10' : 'h-1 w-8'}`} aria-hidden="true" />
       </button>
+      {/* Style A: the hint in the sheet's edge - the tool in use left of the grip, what to do right of it. */}
+      <div
+        className={`pointer-events-none absolute top-[-3px] flex h-4 items-center justify-between gap-2 text-[11.5px] leading-none ${sheetOpen ? 'inset-x-0.5' : 'inset-x-[10px]'}`}
+        aria-hidden="true"
+        data-testid="diagram-edge-hint"
+      >
+        <span className="flex min-w-0 max-w-[calc(50%-36px)] items-center gap-1.5" data-testid="diagram-edge-tool">
+          {edgeGlyph && <ToolIcon tool={tool} diagram={diagram} px={11} />}
+          <span className="truncate font-semibold text-ink">{toolLabel(t, tool)}</span>
+        </span>
+        <span className={`min-w-0 max-w-[calc(50%-36px)] truncate text-right font-medium ${full ? 'text-loss' : 'text-ink-3'}`} data-testid="diagram-edge-text">
+          {edgeText}
+        </span>
+      </div>
     </div>
   );
   const selectLabel = toolLabel(t, 'select');
@@ -1810,34 +1894,17 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     </div>
   );
 
-  // The tip chip: in the free grass under the pitch, or just above the sheet; its glyph is the tool in use.
-  const tip = (
-    <div className="pointer-events-none absolute inset-x-0 z-[5] flex justify-center px-3" style={{ top: tipTop }} aria-hidden="true">
-      <span
-        className={`flex min-h-[32px] max-w-full items-center gap-2 rounded-full px-3 py-1 text-center text-[12.5px] font-semibold leading-snug transition-opacity duration-500 ${GLASS_CHIP} ${
-          full ? 'text-loss' : 'text-ink'
-        } ${tipVisible ? 'opacity-100' : 'opacity-0'}`}
-        data-testid="diagram-tip"
-        data-visible={tipVisible ? 'true' : 'false'}
-        data-place={tipInFree ? 'free' : 'over'}
-      >
-        {tipGlyph && <ToolIcon tool={tool} diagram={diagram} px={16} />}
-        {tipText}
-      </span>
-    </div>
-  );
-
   // While zoomed: the whole pitch small with the part in view, and "230 % · Sovita".
   let zoomBits: React.ReactNode = null;
   if (zoomed) {
     const mmW = 74;
     const mmH = Math.round((mmW * fit.boxH) / Math.max(1, fit.boxW));
-    const win = viewWindow(view, { w: fit.boxW, h: fit.boxH }, { x: -fieldLeft, y: lift - gap, w: measured ? slot.w : fit.boxW, h: measured ? sheetTop : fit.boxH });
+    const win = viewWindow(view, { w: fit.boxW, h: fit.boxH }, { x: -fieldLeft, y: lift - fieldTop, w: measured ? slot.w : fit.boxW, h: measured ? sheetTop : fit.boxH });
     zoomBits = (
       <>
         <div
-          className="pointer-events-none absolute left-2.5 top-2.5 z-[5] overflow-hidden rounded-[6px] shadow-[0_0_0_1px_rgb(255_255_255/0.35),0_6px_14px_-4px_rgb(0_0_0/0.7)]"
-          style={{ width: mmW, height: mmH }}
+          className="pointer-events-none absolute z-[5] overflow-hidden rounded-[6px] shadow-[0_0_0_1px_rgb(255_255_255/0.35),0_6px_14px_-4px_rgb(0_0_0/0.7)]"
+          style={{ width: mmW, height: mmH, left: EDGE_PX, top: barBottom + 10 }}
           aria-hidden="true"
           data-testid="diagram-minimap"
         >
@@ -1848,7 +1915,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             data-testid="diagram-minimap-window"
           />
         </div>
-        <div className={`absolute right-2.5 top-2.5 z-[5] flex h-11 items-center gap-2 rounded-full pl-3 pr-1 text-[12.5px] font-semibold text-ink ${GLASS_CHIP}`}>
+        <div className={`absolute z-[5] flex h-11 items-center gap-2 rounded-full pl-3 pr-1 text-[12.5px] font-semibold text-ink ${GLASS_CHIP}`} style={{ right: EDGE_PX, top: barBottom + 10 }}>
           <HiOutlineMagnifyingGlassPlus className="h-4 w-4" aria-hidden="true" />
           <span className="tabular-nums" data-testid="diagram-zoom-value">
             {t('training.diagram.itemSizeValue', '{{n}}%', { n: Math.round(view.s * 100) })}
@@ -1876,7 +1943,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       <section
         role="dialog"
         aria-labelledby="diagram-start-title"
-        className={`absolute inset-x-3.5 top-11 z-[7] max-h-[calc(100%-132px)] overflow-y-auto rounded-[26px] px-4 pb-4 pt-[18px] ${GLASS_CHIP}`}
+        className={`absolute inset-x-3.5 z-[7] overflow-y-auto rounded-[26px] px-4 pb-4 pt-[18px] ${GLASS_CHIP}`}
+        style={{ top: barBottom + 8, maxHeight: `calc(100% - ${barBottom + 8 + 76}px)` }}
         data-testid="diagram-start"
       >
         <h3 id="diagram-start-title" className="font-display text-[24px] font-bold leading-none text-ink">
@@ -1952,24 +2020,97 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         testId="diagram-fullscreen"
         bare
       >
-        {bar}
-        {/* The room is grass round the pitch (design A): the free strip under it reads as field, not chrome. */}
-        <div ref={slotRef} className="relative min-h-0 w-full flex-1 overflow-hidden" style={ROOM_GRASS} data-testid="diagram-fullscreen-slot">
+        {/* The room is grass from the screen's very top (under the system bar too) down to the sheet: the
+            run-off round the pitch, painted in the pitch's own plane so its bands and lines run on seamlessly. */}
+        <div
+          ref={slotRef}
+          className="relative min-h-0 w-full flex-1 overflow-hidden"
+          style={{ ...ROOM_GRASS, marginTop: 'calc(-1 * env(safe-area-inset-top))' }}
+          data-testid="diagram-fullscreen-slot"
+        >
           <div
             className="absolute transition-transform duration-200 ease-out"
-            style={{ left: fieldLeft, top: gap, transform: lift ? `translateY(${-lift}px)` : undefined }}
+            style={{ left: fieldLeft, top: fieldTop, transform: lift ? `translateY(${-lift}px)` : undefined }}
             data-testid="diagram-field"
             data-lift={lift || undefined}
           >
+            {measured && (
+              <RunoffCanvas
+                room={slot}
+                left={fieldLeft}
+                top={fieldTop}
+                boardW={width}
+                boardH={height}
+                turned={turned}
+                area={diagram.area}
+                gameType={gameType}
+                lines={!zoomed}
+              />
+            )}
             {pitch}
           </div>
-          {tip}
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-[7]" style={{ height: barBottom + 62, background: TOP_SCRIM }} aria-hidden="true" data-testid="diagram-top-scrim" />
+          {bar}
           {zoomBits}
           {startCardEl}
           {sheetEl}
         </div>
       </FullscreenShell>
       {sheets}
+    </div>
+  );
+}
+
+/**
+ * The editor's run-off (style A): the whole room painted in the board's own plane (turned like the
+ * board), so the mowing bands, the halfway line's outer half and the goal's net run on from the pitch
+ * with no seam. It sits in the field's layer (it slides up with the pitch for a selection) and reaches
+ * RUNOFF_LIFT_EXTRA_PX below the room. `lines` false leaves the lines out (while zoomed the zoomed board
+ * draws its own; the run-off's would not line up). Repainted only when the pitch's place or size changes.
+ */
+function RunoffCanvas({
+  room,
+  left,
+  top,
+  boardW,
+  boardH,
+  turned,
+  area,
+  gameType,
+  lines,
+}: {
+  room: { w: number; h: number };
+  left: number;
+  top: number;
+  boardW: number;
+  boardH: number;
+  turned: boolean;
+  area: DrillDiagramArea;
+  gameType: GameType;
+  lines: boolean;
+}) {
+  const h = room.h + RUNOFF_LIFT_EXTRA_PX;
+  const painter = useMemo(() => {
+    const config = getFieldConfig(gameType);
+    return (ctx: CanvasRenderingContext2D, cw: number, ch: number) => {
+      ctx.save();
+      let fill: { x: number; y: number; w: number; h: number };
+      if (turned) {
+        // Board (x, y) -> room (left + H - y, top + x): the board's clockwise turn.
+        ctx.translate(left + boardH, top);
+        ctx.rotate(Math.PI / 2);
+        fill = { x: -top, y: left + boardH - cw, w: ch, h: cw };
+      } else {
+        ctx.translate(left, top);
+        fill = { x: -left, y: -top, w: cw, h: ch };
+      }
+      paintTrainingPitch(ctx, { W: boardW, H: boardH, area, config, fill, lines });
+      ctx.restore();
+    };
+  }, [turned, left, top, boardW, boardH, area, gameType, lines]);
+  return (
+    <div className="pointer-events-none absolute" style={{ left: -left, top: -top, width: room.w, height: h }} aria-hidden="true" data-testid="diagram-runoff">
+      <GrassCanvas width={room.w} height={h} painter={painter} maxDpr={2} />
     </div>
   );
 }
@@ -2245,7 +2386,7 @@ function FrameStrip({
         role="group"
         aria-label={t('training.phases.label', 'Phases')}
         // U15: a drag on the board that slides over the strip never selects its text.
-        className="flex h-[38px] min-w-0 shrink select-none items-center gap-0.5 no-scrollbar overflow-x-auto rounded-full bg-[#0b1222] p-[3px] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]"
+        className={`flex h-10 min-w-0 shrink select-none items-center gap-0.5 no-scrollbar overflow-x-auto rounded-full p-1 ${GLASS_BTN}`}
         data-testid="diagram-frames"
       >
         {Array.from({ length: count }, (_, i) => (
@@ -2282,7 +2423,7 @@ function FrameStrip({
           aria-label={playLabel}
           aria-pressed={previewing}
           title={canPlay ? playLabel : t('training.phases.playNeedsTwo', 'Add a phase to play the movement')}
-          className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-action/[0.13] text-action shadow-[inset_0_0_0_1px_rgb(255_178_36/0.35)] disabled:opacity-40 ${BTN_FOCUS}`}
+          className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-action disabled:opacity-40 ${GLASS_BTN} ${BTN_FOCUS}`}
           data-testid="diagram-frame-play"
         >
           {previewing ? <HiPause className="h-5 w-5" aria-hidden="true" /> : <HiPlay className="h-5 w-5" aria-hidden="true" />}

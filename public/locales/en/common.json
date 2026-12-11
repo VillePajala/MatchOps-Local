@@ -4700,6 +4700,17 @@
       "hintArrowEnd": "Tap where the arrow ends.",
       "hintArrowStart": "Drag from start to end, or tap the start.",
       "hintPlace": "Tap the field to place: {{tool}}",
+      "edge": {
+        "full": "the board is full",
+        "select": "tap, or drag over",
+        "multi": "tap to add",
+        "arrowStart": "drag start to end",
+        "arrowEnd": "tap the end",
+        "pen": "draw with a finger",
+        "zone": "tap or drag",
+        "place": "tap the field",
+        "frame": "phase {{n}}: move"
+      },
       "formation": {
         "line3": "Line of 3",
         "line4": "Line of 4",
