@@ -85,6 +85,7 @@ export function GrassCanvas({
   config = SOCCER_FIELD_CONFIG,
   markings = true,
   fullHeight,
+  maxDpr = 3,
 }: {
   width: number;
   height: number;
@@ -92,13 +93,19 @@ export function GrassCanvas({
   markings?: boolean;
   /** Paint a pitch this tall and show its top `height` pixels. Default = height. */
   fullHeight?: number;
+  /**
+   * The highest device pixel ratio painted. Small still pictures (drill
+   * thumbnails, many on a screen) cap it lower: a canvas at dpr 3 holds nine
+   * times the pixels of its CSS size, and grass needs no such detail.
+   */
+  maxDpr?: number;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const paintH = fullHeight ?? height;
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas || width <= 0 || height <= 0) return;
-    const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 3) : 1;
+    const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, maxDpr) : 1;
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     const ctx = canvas.getContext('2d');
@@ -106,7 +113,7 @@ export function GrassCanvas({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawFieldBackground(ctx, width, paintH, config);
     if (markings) drawFieldMarkings(ctx, width, paintH, config);
-  }, [width, height, paintH, config, markings]);
+  }, [width, height, paintH, config, markings, maxDpr]);
   return (
     <canvas
       ref={ref}

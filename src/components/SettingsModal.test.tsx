@@ -166,6 +166,30 @@ describe('<SettingsModal />', () => {
   });
 
   /**
+   * The version row on a narrow phone: the label keeps its own width and the
+   * (long preview) value may wrap below it, so the two can never be drawn on
+   * top of each other (owner report 2026-12-10, 360px).
+   * @edge-case
+   */
+  test('lays the version row out so the label is never squeezed under the value', async () => {
+    render(
+      <TestWrapper>
+        <SettingsModal {...defaultProps} />
+      </TestWrapper>
+    );
+    await waitFor(() => expect(document.getElementById('team-name-input')).toBeInTheDocument());
+    navigateToTab('About');
+    const row = await screen.findByTestId('app-version-row');
+    expect(row).toHaveClass('flex-wrap');
+    const label = within(row).getByText('App Version');
+    expect(label).toHaveClass('shrink-0', 'whitespace-nowrap');
+    const value = screen.getByTestId('app-version');
+    expect(label.contains(value)).toBe(false);
+    const valueGroup = value.parentElement as HTMLElement;
+    expect(valueGroup).toHaveClass('ml-auto', 'min-w-0', 'flex-wrap', 'justify-end');
+  });
+
+  /**
    * @critical - the AI (Kirjuri) is experimental and hidden unless the device's
    * labs switch is on: seven taps on the version line turn it on and off.
    */
