@@ -53,7 +53,8 @@ export function TileThumb({
   width?: number;
 }) {
   return (
-    <span className={`relative flex flex-shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[#1f5c3a] ring-1 ring-inset ring-white/10 ${className}`}>
+    // The backing: the training run-off (trainingPitch.ts TRAINING_GRASS.runoffSolid).
+    <span className={`relative flex flex-shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[#3c6e41] ring-1 ring-inset ring-white/10 ${className}`}>
       {diagram && !isDiagramEmpty(diagram) ? (
         // The phase badge does not fit a tile this small: the picture says enough.
         <span className="block w-full [&_[data-testid=diagram-phases-badge]]:hidden">

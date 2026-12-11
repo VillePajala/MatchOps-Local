@@ -762,7 +762,7 @@ function Thumb({
       onClick={() => onOpen(title, item)}
       aria-label={t('training.card.openDrill', 'Open the drill: {{name}}', { name: title })}
       style={full ? undefined : { width: size }}
-      className={`relative block min-h-[44px] flex-shrink-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${full ? 'w-full rounded-[14px] bg-[#2f6b3d]' : 'rounded-[10px]'}`}
+      className={`relative block min-h-[44px] flex-shrink-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${full ? 'w-full rounded-[14px] bg-[#3c6e41]' : 'rounded-[10px]'}`}
       data-testid="card-drill-thumb"
     >
       {full ? (
