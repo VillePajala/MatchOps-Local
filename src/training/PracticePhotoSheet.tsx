@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { ModalStickyPrimary, Z_LAYER, cardStyle, labelStyle, secondaryButtonStyle, subtextStyle, textareaStyle } from '@/styles/modalStyles';
 import type { GameType } from '@/types/game';
 import { DraftingError, TIMEOUT_MESSAGE, modelPrice, useResolvedAiModel, type DraftingFailure } from '@/utils/aiDrafting';
@@ -66,16 +66,16 @@ export default function PracticePhotoSheet({ drills, starterDrills, gameType = '
     abortRef.current = null;
     setPhase({ kind: 'edit' });
   }, []);
+  /** X / Escape: a request in flight is cancelled first (the sheet stays). */
   const requestClose = useCallback(() => {
-    if (phase.kind === 'sending') {
-      cancel();
-      return true;
-    }
-    onClose();
-    return false;
+    if (phase.kind === 'sending') cancel();
+    else onClose();
   }, [phase.kind, cancel, onClose]);
-  useEscapeToClose(true, () => void requestClose());
-  useModalHardwareBack(true, requestClose);
+  useEscapeToClose(true, requestClose);
+  // Device back: the sheet's own entry closes it; while sending, a pre-pushed
+  // step cancels the request first (Treenit back fix: nothing re-pushed after a back).
+  useModalHardwareBack(true, onClose);
+  useHardwareBackSubLevel(phase.kind === 'sending', cancel);
 
   const resolved = useResolvedAiModel('sketch');
   const { model } = resolved;

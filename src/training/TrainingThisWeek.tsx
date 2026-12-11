@@ -21,7 +21,7 @@ import BodyLayer from './BodyLayer';
 import ChoiceSheet from './ChoiceSheet';
 import { useTrainingSessions } from './useTrainingSessions';
 import { heroItem, isPracticeToday } from './practiceHub';
-import PracticeHero from './PracticeHero';
+import PracticeHero, { RunningPracticeChip, useLiveRun } from './PracticeHero';
 import type { TrainingSchedule, TrainingSession } from './types';
 
 /**
@@ -63,6 +63,9 @@ function useNextTraining(t: TFunction, allowEdit: boolean) {
   const [editing, setEditing] = useState<{ session: TrainingSession; isNew: boolean } | null>(null);
   const next = useMemo(() => nextTrainingSession(sessions, new Date()), [sessions]);
   const cardSession = cardId ? sessions.find((s) => s.id === cardId) : undefined;
+  // A practice left running (or ended, not saved) on this device: "Treeni käynnissä" (owner 2026-12-11).
+  const live = useLiveRun(sessions);
+  const chip = cardSession ? null : <RunningPracticeChip t={t} live={live} onOpen={setCardId} testId="home-running-practice" />;
 
   const host = (
     <BodyLayer>
@@ -117,6 +120,7 @@ function useNextTraining(t: TFunction, allowEdit: boolean) {
     startNew,
     planSlot,
     host,
+    chip,
   };
 }
 
@@ -233,7 +237,7 @@ export function TrainingWeekStrip({
   /** The dashboard's next-match card shows the next game: no game row here. */
   gameOnCard?: boolean;
 }) {
-  const { sessions, schedule, open, edit, startNew, planSlot, host } = useNextTraining(t, true);
+  const { sessions, schedule, open, edit, startNew, planSlot, host, chip } = useNextTraining(t, true);
   const [choosing, setChoosing] = useState<SlotReminder | null>(null);
   const today = localDate();
   const state = useMemo(() => trainingRowState(sessions, schedule, new Date()), [sessions, schedule]);
@@ -261,13 +265,21 @@ export function TrainingWeekStrip({
   );
   // U5: no row for a coach who has neither a practice nor a slot. (The Practice
   // Card / editor host stays mounted: a session just deleted from it closes cleanly.)
-  if (!showsTrainingRow(sessions, schedule)) return host;
+  if (!showsTrainingRow(sessions, schedule)) {
+    return (
+      <>
+        {chip}
+        {host}
+      </>
+    );
+  }
 
   // A practice day (r5 design 4): the practice as a hero card, like the next-match card below it.
   const hero = heroItem(sessions, schedule, new Date());
   if (hero && isPracticeToday(hero)) {
     return (
       <>
+        {chip}
         <PracticeHero
           t={t}
           locale={locale}
@@ -304,37 +316,40 @@ export function TrainingWeekStrip({
   };
 
   return (
-    <section className={`${HOME_CARD} flex flex-col overflow-hidden`} data-testid="training-week-strip">
-      <button
-        type="button"
-        onClick={tap}
-        aria-label={state.kind === 'session' ? `${t('training.week.nextTraining', 'Next practice session')}: ${text}` : text}
-        className={`${SLIM_ROW} rounded-[22px]`}
-        data-testid="week-training-row"
-        data-state={state.kind === 'reminder' ? `reminder-${state.reminder.kind}` : state.kind}
-      >
-        {state.kind === 'reminder' ? (
-          // The calendar's "not planned" mark (a dashed ring): the row says it before its words do.
-          <span className="mx-px h-[18px] w-[18px] flex-shrink-0 rounded-full border-2 border-dashed border-ink-2" aria-hidden="true" data-testid="week-training-unplanned" />
-        ) : (
-          <HiOutlineClipboardDocumentList className={`h-5 w-5 flex-shrink-0 ${state.kind === 'session' ? 'text-ink-2' : 'text-ink-3'}`} aria-hidden="true" />
-        )}
-        <span className={`min-w-0 flex-1 truncate whitespace-nowrap text-[15px] font-semibold ${state.kind === 'none' ? 'text-ink-2' : 'text-ink'}`}>
-          {short ? (
-            <>
-              {short.when}
-              <span className="hidden min-[360px]:inline" data-testid="week-reminder-action">: {short.action}</span>
-            </>
+    <>
+      {chip}
+      <section className={`${HOME_CARD} flex flex-col overflow-hidden`} data-testid="training-week-strip">
+        <button
+          type="button"
+          onClick={tap}
+          aria-label={state.kind === 'session' ? `${t('training.week.nextTraining', 'Next practice session')}: ${text}` : text}
+          className={`${SLIM_ROW} rounded-[22px]`}
+          data-testid="week-training-row"
+          data-state={state.kind === 'reminder' ? `reminder-${state.reminder.kind}` : state.kind}
+        >
+          {state.kind === 'reminder' ? (
+            // The calendar's "not planned" mark (a dashed ring): the row says it before its words do.
+            <span className="mx-px h-[18px] w-[18px] flex-shrink-0 rounded-full border-2 border-dashed border-ink-2" aria-hidden="true" data-testid="week-training-unplanned" />
           ) : (
-            text
+            <HiOutlineClipboardDocumentList className={`h-5 w-5 flex-shrink-0 ${state.kind === 'session' ? 'text-ink-2' : 'text-ink-3'}`} aria-hidden="true" />
           )}
-        </span>
-        <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
-      </button>
-      {showGame && nextGame && <NextGameRow t={t} locale={locale} game={nextGame} today={today} onOpenGame={onOpenGame} divided />}
-      {choosingSheet}
-      {host}
-    </section>
+          <span className={`min-w-0 flex-1 truncate whitespace-nowrap text-[15px] font-semibold ${state.kind === 'none' ? 'text-ink-2' : 'text-ink'}`}>
+            {short ? (
+              <>
+                {short.when}
+                <span className="hidden min-[360px]:inline" data-testid="week-reminder-action">: {short.action}</span>
+              </>
+            ) : (
+              text
+            )}
+          </span>
+          <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
+        </button>
+        {showGame && nextGame && <NextGameRow t={t} locale={locale} game={nextGame} today={today} onOpenGame={onOpenGame} divided />}
+        {choosingSheet}
+        {host}
+      </section>
+    </>
   );
 }
 
@@ -450,13 +465,21 @@ export function PlanSlotSheet({
 
 /** Basic layout: the next training as one row; nothing when none is planned. */
 export function NextTrainingCard({ t, locale }: { t: TFunction; locale?: string }) {
-  const { next, open, host } = useNextTraining(t, false);
-  if (!next) return host;
+  const { next, open, host, chip } = useNextTraining(t, false);
+  if (!next) {
+    return (
+      <>
+        {chip}
+        {host}
+      </>
+    );
+  }
   const today = localDate();
   // A practice day (r5 design 4): the practice as a hero card, like the basic next-game card. No editing here.
   if (next.date === today) {
     return (
       <>
+        {chip}
         <PracticeHero t={t} locale={locale} item={{ kind: 'session', session: next }} testId="basic-practice-hero" onOpen={() => open(next.id)} />
         {host}
       </>
@@ -464,6 +487,7 @@ export function NextTrainingCard({ t, locale }: { t: TFunction; locale?: string 
   }
   return (
     <>
+      {chip}
       <div className={`${HOME_CARD} flex flex-col`}>
         <button
           type="button"

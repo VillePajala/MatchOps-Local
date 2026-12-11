@@ -1,13 +1,14 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { HiOutlineCalendarDays, HiOutlineChevronRight, HiOutlinePencil, HiOutlineUsers } from 'react-icons/hi2';
 import { HOME_FOCUS, formatDayMonth } from '@/components/HomeDashboard';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
 import { daysAway, heroMinutes, heroWhen, sessionTiles, type HeroItem, type SessionTile } from './practiceHub';
 import { localDate } from './sessionBuilder';
-import type { DrillDiagram } from './types';
+import { RUN_CHANGED_EVENT, findLiveRun, type LiveRun } from './practiceRun';
+import type { DrillDiagram, TrainingSession } from './types';
 
 /**
  * The practice hero card (r5 design 4, owner 2026-12-11): the Tapahtumat
@@ -55,6 +56,68 @@ export function TileThumb({ diagram, className = 'h-[54px] w-[72px]' }: { diagra
         <EmptyPitch />
       )}
     </span>
+  );
+}
+
+/**
+ * The practice running on this device (owner 2026-12-11), read from the stored
+ * run: re-read every second while one runs (the countdown), every 30 s
+ * otherwise, and at once when this tab or another one changes a run.
+ */
+export function useLiveRun(sessions: readonly TrainingSession[]): LiveRun | null {
+  const [live, setLive] = useState<LiveRun | null>(() => findLiveRun(sessions));
+  const running = live?.kind === 'running';
+  useEffect(() => {
+    const read = () => setLive(findLiveRun(sessions));
+    read();
+    const id = window.setInterval(read, running ? 1000 : 30_000);
+    window.addEventListener(RUN_CHANGED_EVENT, read);
+    window.addEventListener('storage', read);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener(RUN_CHANGED_EVENT, read);
+      window.removeEventListener('storage', read);
+    };
+  }, [sessions, running]);
+  return live;
+}
+
+const countdown = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+/**
+ * "Treeni käynnissä · 14:32" (owner 2026-12-11): a practice left running with
+ * back (the card closed, the clock did not) - the current drill's time left; a
+ * tap opens the card in run mode. A run that ended without Ohita / Tallenna
+ * shows "Treeni päättynyt · tallenna" until it is saved. On the Treenit tab and
+ * on Home in both layouts.
+ */
+export function RunningPracticeChip({ t, live, onOpen, testId = 'running-practice-chip' }: { t: TFunction; live: LiveRun | null; onOpen: (sessionId: string) => void; testId?: string }) {
+  if (!live) return null;
+  const running = live.kind === 'running';
+  const theme = live.session.theme?.trim();
+  const text = running
+    ? t('training.run.chipRunning', 'Practice running · {{time}}', { time: countdown(live.remainingSeconds) })
+    : t('training.run.chipFinished', 'Practice over · save it');
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(live.session.id)}
+      className={`flex min-h-12 w-full min-w-0 items-center gap-3 rounded-full px-4 py-2 text-left ring-1 ring-inset ${
+        running ? 'bg-action/15 ring-action/50' : 'bg-win/15 ring-win/50'
+      } ${HOME_FOCUS}`}
+      data-testid={testId}
+      data-kind={live.kind}
+    >
+      <span className="relative flex h-3 w-3 flex-shrink-0" aria-hidden="true">
+        {running && <span className="absolute inset-0 animate-ping rounded-full bg-action opacity-60 motion-reduce:animate-none" />}
+        <span className={`relative h-3 w-3 rounded-full ${running ? 'bg-action' : 'bg-win'}`} />
+      </span>
+      <span className="min-w-0 flex-1 truncate">
+        <span className="font-display text-[19px] font-bold tabular-nums text-ink">{text}</span>
+        {theme && <span className="ml-2 text-[14px] text-ink-2">{theme}</span>}
+      </span>
+      <HiOutlineChevronRight className="h-5 w-5 flex-shrink-0 text-ink-2" aria-hidden="true" />
+    </button>
   );
 }
 

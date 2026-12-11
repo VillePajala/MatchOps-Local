@@ -2021,12 +2021,12 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
         // Tap the selected item again to let go of it.
         return { ...state, selected: one && sameRef(one, hit) ? [] : [hit], arrowStart: null, full: false, mergeKey: null };
       }
-      // The pen draws with a moving finger only: a tap on the grass leaves no mark (and lets go of a selection).
-      if (tool === 'pen') return state.selected.length > 0 ? { ...state, selected: [], mergeKey: null } : state;
-      if (tool === 'select') {
-        if (state.selected.length > 0) return commit(state, moveItemsTo(state.diagram, state.selected, snapIf(state, action.at)));
-        return state;
-      }
+      // Owner 2026-12-11: with something selected, a tap on the empty field only lets go of the
+      // selection - nothing is placed and nothing moves. With nothing selected the tool works as
+      // before (the sticky tool places its item).
+      if (state.selected.length > 0) return { ...state, selected: [], full: false, mergeKey: null };
+      // The pen draws with a moving finger only: a tap on the grass leaves no mark.
+      if (tool === 'pen' || tool === 'select') return state;
       if (isArrowTool(tool)) {
         const end = clampPoint(snapIf(state, action.snap ?? action.at));
         if (!state.arrowStart) return { ...state, arrowStart: end, full: false, selected: [] };

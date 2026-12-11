@@ -4731,7 +4731,7 @@
         "teams": "Two teams"
       },
       "newText": "Text",
-      "hintGroup": "{{n}} selected: drag one to move them all, or tap a spot.",
+      "hintGroup": "{{n}} selected: drag one to move them all. Tap the empty field to let go.",
       "hintMulti": "Tap items to add them to the selection.",
       "hintZone": "Tap the field, or drag its size: {{tool}}",
       "grid": "Snap to grid",
@@ -5087,7 +5087,8 @@
       "saveFailed": "Could not save the settings. Try again.",
       "title": "Training settings",
       "attendanceHintPlain": "Mark who is here in the open practice session.",
-      "rowSubSlots": "Practice slots and attendance"
+      "rowSubSlots": "Practice slots and attendance",
+      "discardBody": "Your changes to the training settings are not saved."
     },
     "pointsHeading": {
       "goals": "Key points",
@@ -5537,7 +5538,9 @@
       "phase": "Phase {{n}}/{{total}}",
       "practiceEnds": "Practice ends {{time}}",
       "previous": "Previous drill",
-      "remainingLeft": "left"
+      "remainingLeft": "left",
+      "chipRunning": "Practice running · {{time}}",
+      "chipFinished": "Practice over · save it"
     },
     "summary": {
       "title": "Practice done",

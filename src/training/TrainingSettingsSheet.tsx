@@ -4,7 +4,8 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiOutlineTrash, HiPlus } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
 import { newTrainingId } from './drillLibrary';
 import {
@@ -55,11 +56,33 @@ export default function TrainingSettingsSheet({ onClose, initialSection }: { onC
   const [playerLevels, setPlayerLevels] = useState<Record<string, string>>(settings.playerLevels);
   const [newLevel, setNewLevel] = useState('');
   const [saving, setSaving] = useState(false);
-  useEscapeToClose(true, onClose);
+  const [slotsDirty, setSlotsDirty] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // Unsaved work (owner 2026-12-11): a changed slot form or a typed day off, and -
+  // while levels exist - unsaved level edits. The switch and the slots save at once.
+  const dirty =
+    slotsDirty ||
+    (TRAINING_GROUPS_ENABLED &&
+      (!!newLevel.trim() ||
+        JSON.stringify(levels) !== JSON.stringify(settings.levels) ||
+        JSON.stringify(playerLevels) !== JSON.stringify(settings.playerLevels)));
+  /** X / Escape: with unsaved work, "Hylätäänkö muutokset?" first; clean = just close. */
+  const requestClose = () => {
+    if (dirty) setConfirmDiscard(true);
+    else onClose();
+  };
+  useEscapeToClose(!confirmDiscard, requestClose);
+  // Device back: the sheet's own entry closes a clean sheet; with unsaved work a
+  // pre-pushed step asks first (nothing is re-pushed after a back). The return
+  // true is a safety net only, unreachable while that step holds its entry.
   useModalHardwareBack(true, () => {
+    if (dirty) {
+      setConfirmDiscard(true);
+      return true;
+    }
     onClose();
-    return false;
   });
+  useHardwareBackSubLevel(dirty && !confirmDiscard && !saving, () => setConfirmDiscard(true));
 
   const addLevel = () => {
     const name = newLevel.trim().slice(0, 40);
@@ -108,138 +131,154 @@ export default function TrainingSettingsSheet({ onClose, initialSection }: { onC
   };
 
   return (
-    <TrainingModal
-      title={t('training.settings.title', 'Training settings')}
-      onClose={onClose}
-      closeLabel={t('common.close', 'Close')}
-      zClass={Z_LAYER.modal}
-      testId="training-settings"
-      footer={
-        TRAINING_GROUPS_ENABLED ? (
-          <ModalStickyPrimary onClick={() => void save()} disabled={saving} dataTestId="settings-save">
-            {t('training.settings.save', 'Save')}
-          </ModalStickyPrimary>
-        ) : undefined
-      }
-    >
-      {/* Attendance: one switch, saved at once. */}
-      <div className={`${cardStyle} py-1!`}>
-        <ModalSwitch
-          checked={attendanceEnabled}
-          onToggle={() => void toggleAttendance()}
-          disabled={saving}
-          hint={
-            TRAINING_GROUPS_ENABLED
-              ? t('training.settings.attendanceHint', 'Mark who is here in the open practice session. Off: the groups are made from everyone.')
-              : t('training.settings.attendanceHintPlain', 'Mark who is here in the open practice session.')
-          }
-          dataTestId="settings-attendance"
-        >
-          {t('training.settings.attendance', 'Name-by-name attendance')}
-        </ModalSwitch>
-      </div>
+    <>
+      <TrainingModal
+        title={t('training.settings.title', 'Training settings')}
+        onClose={requestClose}
+        closeLabel={t('common.close', 'Close')}
+        zClass={Z_LAYER.modal}
+        testId="training-settings"
+        footer={
+          TRAINING_GROUPS_ENABLED ? (
+            <ModalStickyPrimary onClick={() => void save()} disabled={saving} dataTestId="settings-save">
+              {t('training.settings.save', 'Save')}
+            </ModalStickyPrimary>
+          ) : undefined
+        }
+      >
+        {/* Attendance: one switch, saved at once. */}
+        <div className={`${cardStyle} py-1!`}>
+          <ModalSwitch
+            checked={attendanceEnabled}
+            onToggle={() => void toggleAttendance()}
+            disabled={saving}
+            hint={
+              TRAINING_GROUPS_ENABLED
+                ? t('training.settings.attendanceHint', 'Mark who is here in the open practice session. Off: the groups are made from everyone.')
+                : t('training.settings.attendanceHintPlain', 'Mark who is here in the open practice session.')
+            }
+            dataTestId="settings-attendance"
+          >
+            {t('training.settings.attendance', 'Name-by-name attendance')}
+          </ModalSwitch>
+        </div>
 
-      {/* Practice slots (#26): saved at once, like the attendance switch. */}
-      <PracticeSlotsSection focus={initialSection === 'slots'} />
+        {/* Practice slots (#26): saved at once, like the attendance switch. */}
+        <PracticeSlotsSection focus={initialSection === 'slots'} onDirtyChange={setSlotsDirty} />
 
-      {/* Levels (only with Ryhmissä, #20) */}
-      {TRAINING_GROUPS_ENABLED && (
-        <section aria-labelledby="training-levels-title" className="flex flex-col gap-2">
-          <h3 id="training-levels-title" className={`${sectionLabelStyle} px-1`}>
-            {t('training.levels.title', 'Player levels')}
-          </h3>
-          <p className={`${subtextStyle} px-1`}>{t('training.levels.hint', 'Optional. Only you see them: they make level groups and level variants of a drill.')}</p>
-          <ul className="flex flex-col gap-2">
-            {levels.map((l, i) => (
-              <li key={l.id} className="flex items-center gap-2" data-testid="settings-level">
-                <input
-                  type="text"
-                  value={l.name}
-                  maxLength={40}
-                  onChange={(e) => setLevels(levels.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
-                  aria-label={t('training.levels.nameLabel', 'Level {{n}}', { n: i + 1 })}
-                  className={`${inlineFieldStyle} min-w-0 flex-1`}
-                />
-                <button
-                  type="button"
-                  onClick={() => removeLevel(l.id)}
-                  aria-label={t('training.levels.remove', 'Remove level {{name}}', { name: l.name })}
-                  className={iconButtonDangerStyle}
-                >
-                  <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-          {levels.length < TRAINING_LIMITS.LEVELS_MAX && (
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={newLevel}
-                maxLength={40}
-                onChange={(e) => setNewLevel(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addLevel();
-                  }
-                }}
-                placeholder={t('training.levels.placeholder', 'e.g. Kilpa')}
-                aria-label={t('training.levels.new', 'New level')}
-                className={`${inlineFieldStyle} min-w-0 flex-1`}
-                data-testid="settings-level-new"
-              />
-              <button
-                type="button"
-                onClick={addLevel}
-                disabled={!newLevel.trim()}
-                className={`${secondaryButtonStyle} min-h-11! flex-shrink-0 px-4! text-sm!`}
-                data-testid="settings-level-add"
-              >
-                <HiPlus className="h-4 w-4" aria-hidden="true" />
-                {t('training.levels.add', 'Add')}
-              </button>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Each player's level */}
-      {TRAINING_GROUPS_ENABLED && levels.length > 0 && (
-        <section aria-labelledby="training-player-levels-title" className="flex flex-col gap-2">
-          <h3 id="training-player-levels-title" className={`${sectionLabelStyle} px-1`}>
-            {t('training.levels.players', 'Players')}
-          </h3>
-          {roster.length === 0 ? (
-            <p className={subtextStyle}>{t('training.card.noRoster', 'No players yet.')}</p>
-          ) : (
-            <ul className={groupedListStyle}>
-              {roster.map((p) => (
-                <li key={p.id} className={`${listRowStyle} flex-wrap py-2`} data-testid="settings-player">
-                  <span className="min-w-[96px] flex-1 truncate text-[16px] font-semibold text-ink">{p.nickname || p.name}</span>
-                  <div role="group" aria-label={t('training.levels.playerLevel', 'Level of {{name}}', { name: p.nickname || p.name })} className="flex flex-wrap gap-1.5">
-                    {levels.map((l) => {
-                      const on = playerLevels[p.id] === l.id;
-                      return (
-                        <button
-                          key={l.id}
-                          type="button"
-                          aria-pressed={on}
-                          onClick={() => setPlayerLevel(p.id, on ? null : l.id)}
-                          className={`${on ? chipSelectedStyle : chipStyle} min-h-11!`}
-                          data-testid="settings-player-level"
-                        >
-                          {l.name || '?'}
-                        </button>
-                      );
-                    })}
-                  </div>
+        {/* Levels (only with Ryhmissä, #20) */}
+        {TRAINING_GROUPS_ENABLED && (
+          <section aria-labelledby="training-levels-title" className="flex flex-col gap-2">
+            <h3 id="training-levels-title" className={`${sectionLabelStyle} px-1`}>
+              {t('training.levels.title', 'Player levels')}
+            </h3>
+            <p className={`${subtextStyle} px-1`}>{t('training.levels.hint', 'Optional. Only you see them: they make level groups and level variants of a drill.')}</p>
+            <ul className="flex flex-col gap-2">
+              {levels.map((l, i) => (
+                <li key={l.id} className="flex items-center gap-2" data-testid="settings-level">
+                  <input
+                    type="text"
+                    value={l.name}
+                    maxLength={40}
+                    onChange={(e) => setLevels(levels.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+                    aria-label={t('training.levels.nameLabel', 'Level {{n}}', { n: i + 1 })}
+                    className={`${inlineFieldStyle} min-w-0 flex-1`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeLevel(l.id)}
+                    aria-label={t('training.levels.remove', 'Remove level {{name}}', { name: l.name })}
+                    className={iconButtonDangerStyle}
+                  >
+                    <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
+                  </button>
                 </li>
               ))}
             </ul>
-          )}
-        </section>
-      )}
-    </TrainingModal>
+            {levels.length < TRAINING_LIMITS.LEVELS_MAX && (
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newLevel}
+                  maxLength={40}
+                  onChange={(e) => setNewLevel(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addLevel();
+                    }
+                  }}
+                  placeholder={t('training.levels.placeholder', 'e.g. Kilpa')}
+                  aria-label={t('training.levels.new', 'New level')}
+                  className={`${inlineFieldStyle} min-w-0 flex-1`}
+                  data-testid="settings-level-new"
+                />
+                <button
+                  type="button"
+                  onClick={addLevel}
+                  disabled={!newLevel.trim()}
+                  className={`${secondaryButtonStyle} min-h-11! flex-shrink-0 px-4! text-sm!`}
+                  data-testid="settings-level-add"
+                >
+                  <HiPlus className="h-4 w-4" aria-hidden="true" />
+                  {t('training.levels.add', 'Add')}
+                </button>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Each player's level */}
+        {TRAINING_GROUPS_ENABLED && levels.length > 0 && (
+          <section aria-labelledby="training-player-levels-title" className="flex flex-col gap-2">
+            <h3 id="training-player-levels-title" className={`${sectionLabelStyle} px-1`}>
+              {t('training.levels.players', 'Players')}
+            </h3>
+            {roster.length === 0 ? (
+              <p className={subtextStyle}>{t('training.card.noRoster', 'No players yet.')}</p>
+            ) : (
+              <ul className={groupedListStyle}>
+                {roster.map((p) => (
+                  <li key={p.id} className={`${listRowStyle} flex-wrap py-2`} data-testid="settings-player">
+                    <span className="min-w-[96px] flex-1 truncate text-[16px] font-semibold text-ink">{p.nickname || p.name}</span>
+                    <div role="group" aria-label={t('training.levels.playerLevel', 'Level of {{name}}', { name: p.nickname || p.name })} className="flex flex-wrap gap-1.5">
+                      {levels.map((l) => {
+                        const on = playerLevels[p.id] === l.id;
+                        return (
+                          <button
+                            key={l.id}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => setPlayerLevel(p.id, on ? null : l.id)}
+                            className={`${on ? chipSelectedStyle : chipStyle} min-h-11!`}
+                            data-testid="settings-player-level"
+                          >
+                            {l.name || '?'}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+      </TrainingModal>
+      <ConfirmationModal
+        isOpen={confirmDiscard}
+        title={t('training.drills.discardTitle', 'Discard changes?')}
+        message={t('training.settings.discardBody', 'Your changes to the training settings are not saved.')}
+        confirmLabel={t('training.drills.discard', 'Discard')}
+        cancelLabel={t('training.drills.keepEditing', 'Keep editing')}
+        variant="danger"
+        onConfirm={() => {
+          setConfirmDiscard(false);
+          onClose();
+        }}
+        onCancel={() => setConfirmDiscard(false)}
+        hardwareBack
+      />
+    </>
   );
 }

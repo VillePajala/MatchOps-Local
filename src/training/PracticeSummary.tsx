@@ -20,7 +20,7 @@ import { TRAINING_LIMITS, TRAINING_RUN_RATINGS, type TrainingRunRating, type Tra
  * who was here); the drills with checks; "Mitä seuraavaksi?" (a note the
  * session editor shows when the next practice is planned; dictated when the
  * AI is on); "Miten treeni meni?" (optional). Ohita and Tallenna both mark
- * the practice held; closing (X / back) leaves it planned.
+ * the practice held; Escape and the device back are Ohita (owner 2026-12-11).
  */
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -141,14 +141,12 @@ export interface PracticeSummaryProps {
   here: { present: number; total: number } | null;
   /** Ohita / Tallenna: the practice is held. Resolves false when the save failed. */
   onSave: (result: { note?: string; rating?: TrainingRunRating }) => Promise<boolean>;
-  /** X / back: the practice stays planned (nothing saved). */
-  onClose: () => void;
   covered?: boolean;
 }
 
 const RATING_DOT: Record<TrainingRunRating, string> = { rough: 'bg-loss', ok: 'bg-action', good: 'bg-win' };
 
-export default function PracticeSummary({ session, run, gameType, here, onSave, onClose, covered }: PracticeSummaryProps) {
+export default function PracticeSummary({ session, run, gameType, here, onSave, covered }: PracticeSummaryProps) {
   const { t, i18n } = useTranslation();
   const ai = useAiProviderState();
   const [note, setNote] = useState('');
@@ -156,14 +154,18 @@ export default function PracticeSummary({ session, run, gameType, here, onSave, 
   const [busy, setBusy] = useState(false);
   const [dictating, setDictating] = useState(false);
   const [failed, setFailed] = useState(false);
-  useEscapeToClose(!covered, onClose);
 
   const finish = async (withInput: boolean) => {
+    if (busy) return;
     setBusy(true);
     const ok = await onSave(withInput ? { ...(note.trim() ? { note: note.trim() } : {}), ...(rating ? { rating } : {}) } : {});
     setBusy(false);
     setFailed(!ok);
   };
+
+  // Escape = Ohita (owner 2026-12-11), like the device back on the card: the
+  // practice is saved as held, without the note or the rating. Never dropped.
+  useEscapeToClose(!covered && !busy && !dictating, () => void finish(false));
 
   const line = [shortDay(session.date, i18n?.language), session.theme?.trim() || null, `${clockOf(run.startedAt)}–${clockOf(run.endedAt)}`]
     .filter(Boolean)
@@ -201,7 +203,9 @@ export default function PracticeSummary({ session, run, gameType, here, onSave, 
       <div className="relative flex flex-col gap-4 px-4 pt-4 pb-4">
         <button
           type="button"
-          onClick={onClose}
+          // X = Ohita (owner 2026-12-11): the practice is saved as held, never dropped.
+          onClick={() => void finish(false)}
+          disabled={busy || dictating}
           aria-label={t('common.close', 'Close')}
           className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-surface-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
           data-testid="summary-close"

@@ -20,7 +20,7 @@ import { lazyModal } from '@/components/lazyModal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import { useKnownVenues } from '@/hooks/useKnownVenues';
@@ -298,24 +298,32 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   const changePart = (blockId: string, change: (b: GroupsBlock) => GroupsBlock) =>
     setBlocks((bs) => bs.map((b) => (b.id === blockId && b.type === 'groups' ? change(b) : b)));
 
+  /** X / Escape: closes the menu or a question first, asks before dropping changes. */
   const requestClose = useCallback(() => {
-    if (menuOpen) {
-      setMenuOpen(false);
-      return true;
-    }
-    if (confirm) {
-      setConfirm(null);
-      return true;
-    }
+    if (menuOpen) setMenuOpen(false);
+    else if (confirm) setConfirm(null);
+    else if (dirty) setConfirm('discard');
+    else onClose();
+  }, [confirm, dirty, menuOpen, onClose]);
+  useEscapeToClose(!covered, requestClose);
+  // Device back (Treenit back fix): every internal step owns a history entry
+  // pushed when it opens, so a back never has to re-push one (some Android
+  // WebViews drop that, and the next back left the app). The editor's own entry
+  // only ever closes a clean editor; the safety net below is unreachable while
+  // the unsaved-changes step holds its entry.
+  useModalHardwareBack(true, () => {
     if (dirty) {
       setConfirm('discard');
       return true;
     }
     onClose();
-    return false;
-  }, [confirm, dirty, menuOpen, onClose]);
-  useEscapeToClose(!covered, () => void requestClose());
-  useModalHardwareBack(true, requestClose);
+  });
+  // Unsaved changes: back asks "Hylätäänkö muutokset?" first. Only while nothing
+  // is on top, so the question never jumps ahead of an open sheet or step.
+  useHardwareBackSubLevel(dirty && !covered && !menuOpen && !removing && !question, () => setConfirm('discard'));
+  // Remove mode (above the unsaved-changes step): back leaves the mode first.
+  useHardwareBackSubLevel(removing && !covered && !menuOpen, () => setRemoving(false));
+  useHardwareBackSubLevel(menuOpen, () => setMenuOpen(false));
 
   const total = blocksTotalMinutes(draft.blocks);
   const planned = draft.durationMinutes;
@@ -575,7 +583,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     <>
       <TrainingModal
         title={t('training.session.editorTitle', 'Practice session')}
-        onClose={() => void requestClose()}
+        onClose={requestClose}
         // Fix A (r5 mockup 3a): "<" before the title; it asks before leaving unsaved changes, like back.
         back
         closeLabel={t('common.back', 'Back')}
@@ -1048,6 +1056,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
 
       <ConfirmationModal
         isOpen={confirm === 'discard'}
+        hardwareBack
         title={t('training.drills.discardTitle', 'Discard changes?')}
         message={t('training.session.discardBody', 'Your changes to this practice session are not saved.')}
         confirmLabel={t('training.drills.discard', 'Discard')}
@@ -1061,6 +1070,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
       />
       <ConfirmationModal
         isOpen={confirm === 'delete'}
+        hardwareBack
         title={t('training.session.deleteTitle', 'Delete practice session?')}
         message={t('training.session.deleteBody', 'The practice session is removed. Your drills stay in the library.')}
         confirmLabel={t('training.drills.delete', 'Delete')}
@@ -1070,6 +1080,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
       />
       <ConfirmationModal
         isOpen={confirm === 'empty'}
+        hardwareBack
         title={t('training.session.emptyTitle', 'Save without drills?')}
         message={t('training.session.emptyBody', 'This practice session has no drills yet. You can add them later.')}
         confirmLabel={t('training.session.emptySave', 'Save anyway')}
@@ -1096,6 +1107,8 @@ function SaveChoiceDialog({
   onAnswer: (choice: PracticeSaveChoice | null) => void;
 }) {
   useEscapeToClose(true, () => onAnswer(null));
+  // Back = cancel (resolves the pending save as "not saved"; the drill editor stays open).
+  useHardwareBackSubLevel(true, () => onAnswer(null));
   const label: Record<PracticeSaveChoice, { title: string; body: string }> = {
     library: {
       title: t('training.saveChoice.library', 'Update the library'),

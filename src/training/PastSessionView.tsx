@@ -200,6 +200,7 @@ export default function PastSessionView({ session, run, gameType, here, onShare,
             void onReopen();
           }}
           onCancel={() => setReopenAsk(false)}
+          hardwareBack
         />
       )}
     </>

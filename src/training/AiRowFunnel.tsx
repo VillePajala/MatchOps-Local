@@ -345,6 +345,7 @@ export function useAiRowFunnel({
         void start(ids);
       }}
       onCancel={() => setAsking(null)}
+      hardwareBack
     />
   );
 

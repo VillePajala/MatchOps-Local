@@ -1043,7 +1043,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
 
   let hint: string;
   if (full) hint = t('training.diagram.hintFull', 'The board is full for this item.');
-  else if (selected.length > 1) hint = t('training.diagram.hintGroup', '{{n}} selected: drag one to move them all, or tap a spot.', { n: selected.length });
+  else if (selected.length > 1) hint = t('training.diagram.hintGroup', '{{n}} selected: drag one to move them all. Tap the empty field to let go.', { n: selected.length });
   else if (only?.list === 'arrows') hint = t('training.diagram.hintRoute', 'Drag the line to add a bend point. Double-tap a point to remove it.');
   else if (only) hint = t('training.diagram.hintSelected', '{{name}} · drag to move', { name: itemName(t, diagram, only) });
   else if (tool === 'select' && frame > 0 && !multi) {
