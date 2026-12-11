@@ -781,9 +781,11 @@ interface IdeaDictationProps {
   fallback: React.ReactNode;
   /** After a take is in: what to press next (default: Create with AI). */
   doneText?: string;
+  /** r5 end-of-practice note: the idle mic as one round orange button (its label says what it does). */
+  round?: { label: string; testId?: string };
 }
 
-export function IdeaDictation({ language, disabled, onText, onBusyChange, fallback, doneText }: IdeaDictationProps) {
+export function IdeaDictation({ language, disabled, onText, onBusyChange, fallback, doneText, round }: IdeaDictationProps) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<DictationStatus>({ kind: 'idle' });
   const abortRef = useRef<AbortController | null>(null);
@@ -936,6 +938,28 @@ export function IdeaDictation({ language, disabled, onText, onBusyChange, fallba
         <button type="button" onClick={cancelTranscription} className={`${secondaryButtonStyle} min-h-11! px-4! text-sm!`} data-testid="sketch-dictate-transcribe-cancel">
           {t('common.cancel', 'Cancel')}
         </button>
+      </div>
+    );
+  }
+
+  if (round) {
+    return (
+      <div className="flex flex-col items-end gap-1.5">
+        <button
+          type="button"
+          onClick={() => void startRecording()}
+          disabled={disabled || status.kind === 'starting'}
+          aria-label={round.label}
+          className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-action text-on-action shadow-[inset_0_-3px_0_rgba(0,0,0,0.25)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          data-testid={round.testId ?? 'sketch-dictate'}
+        >
+          <HiOutlineMicrophone className="h-6 w-6" aria-hidden="true" />
+        </button>
+        {status.kind === 'error' && (
+          <p className="text-sm leading-snug text-ink" role="alert" data-testid="sketch-dictate-error" data-failure={status.failure}>
+            {failureText(status.failure)}
+          </p>
+        )}
       </div>
     );
   }

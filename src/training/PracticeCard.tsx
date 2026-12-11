@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 import {
   HiArrowPath,
-  HiForward,
+  HiChevronDown,
   HiOutlineArrowsPointingOut,
   HiOutlineBellAlert,
   HiOutlineBellSlash,
@@ -13,8 +13,6 @@ import {
   HiOutlineShare,
   HiOutlineUserGroup,
   HiPlay,
-  HiStop,
-  HiXMark,
 } from 'react-icons/hi2';
 import {
   ModalStickyPrimary,
@@ -30,7 +28,6 @@ import {
   sectionLabelStyle,
   subtextStyle,
   useCollapsingHeader,
-  wizardCloseButtonStyle,
 } from '@/styles/modalStyles';
 import TrainingModal from './TrainingModal';
 import ConfirmationModal from '@/components/ConfirmationModal';
@@ -40,9 +37,14 @@ import { useWakeLock } from '@/hooks/useWakeLock';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import type { GameType } from '@/types/game';
-import { DisplayBoard, DrillDiagramThumb, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
-import { DiagramFullscreenViewer, fitBoard, useLandscape } from './DiagramFullscreen';
+import { DrillDiagramThumb } from './DrillDiagramBoard';
+import { useLandscape } from './DiagramFullscreen';
 import { DrillAdaptations, TextParagraphs, pointsHeadingLabel } from './DrillEditor';
+import { DrillView } from './CardDrillView';
+import PracticeRun, { BREAK_BLUE, BreakDropIcon, runBlockName } from './PracticeRun';
+import PracticeSummary from './PracticeSummary';
+import PastSessionView from './PastSessionView';
+import { addMinute, advanceTimer, backToPrevious, isBreakBlock, isHeldSession, skipToNext, stopRun, type AdvanceResult, type RunFinish } from './practiceRun';
 import { practiceAgeGroup, practiceGroupLabel, practiceTeamName } from './drillLibrary';
 import { blockName, groupLabel, modelName, partDrillName } from './SessionBlocks';
 import { effectiveGroups, groupPool, localDate, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
@@ -53,11 +55,9 @@ import {
   attendanceStatusOf,
   blockIndexByClock,
   cardAttendance,
-  formatSeconds,
   minutesToClock,
   clockToMinutes,
   coachPartView,
-  nextBlock,
   partCoachIds,
   partRoundAt,
   regroupFromPresent,
@@ -72,7 +72,7 @@ import {
   type TimerStatus,
   type TimelineEntry,
 } from './practiceCard';
-import type { DrillCopy, DrillDiagram, GroupsBlock, LevelVariant, PointsHeading, TrainingSession } from './types';
+import type { DrillCopy, GroupsBlock, LevelVariant, PointsHeading, TrainingRunRating, TrainingSession } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 
 /**
@@ -123,9 +123,14 @@ function usePracticeTimer(sessionId: string): [PracticeTimer | null, (timer: Pra
     try {
       const raw = typeof window !== 'undefined' ? window.sessionStorage.getItem(key) : null;
       const parsed = raw ? (JSON.parse(raw) as Partial<PracticeTimer>) : null;
-      return parsed && Number.isInteger(parsed.blockIndex) && typeof parsed.startedAt === 'number'
-        ? { blockIndex: parsed.blockIndex as number, startedAt: parsed.startedAt }
-        : null;
+      if (!parsed || !Number.isInteger(parsed.blockIndex) || typeof parsed.startedAt !== 'number') return null;
+      return {
+        blockIndex: parsed.blockIndex as number,
+        startedAt: parsed.startedAt,
+        ...(typeof parsed.runStartedAt === 'number' ? { runStartedAt: parsed.runStartedAt } : {}),
+        ...(typeof parsed.extraSeconds === 'number' && parsed.extraSeconds > 0 ? { extraSeconds: parsed.extraSeconds } : {}),
+        ...(Array.isArray(parsed.done) ? { done: parsed.done.filter((n): n is number => Number.isInteger(n)) } : {}),
+      };
     } catch {
       return null;
     }
@@ -143,6 +148,40 @@ function usePracticeTimer(sessionId: string): [PracticeTimer | null, (timer: Pra
     [key],
   );
   return [timer, setTimer];
+}
+
+const FINISHED_KEY = 'matchops.training.finished.';
+
+/**
+ * A run that is over but not yet saved (the summary is open), kept like the
+ * timer so a reload or a closed card brings the summary back. UI state only.
+ */
+function useFinishedRun(sessionId: string): [RunFinish | null, (run: RunFinish | null) => void] {
+  const key = FINISHED_KEY + sessionId;
+  const [run, setRunState] = useState<RunFinish | null>(() => {
+    try {
+      const raw = typeof window !== 'undefined' ? window.sessionStorage.getItem(key) : null;
+      const parsed = raw ? (JSON.parse(raw) as Partial<RunFinish>) : null;
+      return parsed && typeof parsed.startedAt === 'number' && typeof parsed.endedAt === 'number' && Array.isArray(parsed.done)
+        ? { startedAt: parsed.startedAt, endedAt: parsed.endedAt, done: parsed.done.filter((n): n is number => Number.isInteger(n)) }
+        : null;
+    } catch {
+      return null;
+    }
+  });
+  const setRun = useCallback(
+    (next: RunFinish | null) => {
+      setRunState(next);
+      try {
+        if (next) window.sessionStorage.setItem(key, JSON.stringify(next));
+        else window.sessionStorage.removeItem(key);
+      } catch {
+        // Private mode / storage full: the summary still shows for this view.
+      }
+    },
+    [key],
+  );
+  return [run, setRun];
 }
 
 /** The time now, ticking every second while the timer runs and every 30 s otherwise. */
@@ -261,8 +300,9 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   >(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [timer, setTimer] = usePracticeTimer(session.id);
-  // Stop asks first (release review U3): the stop square sits next to "Seuraava",
-  // and one mis-tap on the field must not end the running practice.
+  // r5: the run is over and the summary is open (not saved yet).
+  const [finished, setFinished] = useFinishedRun(session.id);
+  // Stop asks first (release review U3): one mis-tap on the field must not end the running practice.
   const [stopAsk, setStopAsk] = useState(false);
   const now = useNow(!!timer);
   const [vibrateOn, setVibrateOn] = useVibrationSetting();
@@ -271,7 +311,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const { data: teams = [] } = useTeamsQuery();
   // The whole age group (#2): the master roster.
   const roster = useTrainingRoster();
-  const { attendanceEnabled, levels } = useTrainingSettings();
+  const { attendanceEnabled, levels, runs, saveRun } = useTrainingSettings();
   const { data: personnel = [] } = usePersonnel();
   const [viewerId, setViewer] = useViewer();
   const gameType: GameType = teams.find((x) => x.id === session.teamId)?.gameType ?? 'soccer';
@@ -317,10 +357,11 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
     onClose();
     return false;
   }, [stopAsk, view, onClose]);
+  const summaryOpen = !!finished;
   // The share sheet answers Escape itself (it stays open while the files are made).
   // The picture on the full screen (#21) answers Escape and back itself.
-  // The stop question answers Escape itself (ConfirmationModal).
-  useEscapeToClose(active && !stopAsk && view?.kind !== 'share' && !(view?.kind === 'drill' && view.big), () => void requestClose());
+  // The stop question answers Escape itself (ConfirmationModal); the summary answers its own.
+  useEscapeToClose(active && !summaryOpen && !stopAsk && view?.kind !== 'share' && !(view?.kind === 'drill' && view.big), () => void requestClose());
   useModalHardwareBack(true, requestClose);
 
   // --- What is on now: the timer's block, else the clock's (the session is today).
@@ -335,19 +376,40 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const totalMinutes = timeline.length > 0 ? timeline[timeline.length - 1].endMinute : 0;
   const start = clockToMinutes(session.startTime);
 
-  // --- Buzz once at each station change and block end.
+  /** A timer move (auto, Next, Previous, stop): the run ends into the summary. */
+  const applyAdvance = useCallback(
+    (result: AdvanceResult) => {
+      if (result.finished) {
+        setFinished(result.finished);
+        setTimer(null);
+      } else if (result.timer) setTimer(result.timer);
+      else setTimer(null);
+    },
+    [setFinished, setTimer],
+  );
+
+  // --- Auto-advance (r5): a block whose time is up moves on by itself; buzz at each block end.
+  useEffect(() => {
+    if (!timer || !status || status.remainingSeconds > 0) return;
+    const result = advanceTimer(timer, session.blocks, now);
+    if (result.advanced === 0) return;
+    if (vibrateOn) vibrate(VIBRATION.blockEnd);
+    applyAdvance(result);
+  }, [timer, status, session.blocks, now, vibrateOn, applyAdvance]);
+
+  // --- Buzz once at each station change inside a groups part.
   const lastStatus = useRef<TimerStatus | null>(null);
   useEffect(() => {
     const signal = timerSignal(lastStatus.current, status);
     lastStatus.current = status;
-    if (signal && vibrateOn) vibrate(VIBRATION[signal]);
+    if (signal === 'rotation' && vibrateOn) vibrate(VIBRATION.rotation);
   }, [status, vibrateOn]);
 
-  // --- Bring the block on now into view when the card opens and when the timer moves on.
+  // --- Bring the block on now into view when the card opens.
   const scrolledTo = useRef<number | null>(null);
   useEffect(() => {
-    if (currentIndex === null || currentIndex === scrolledTo.current) return;
-    if (scrolledTo.current !== null && !timer) return; // a clock change mid-read never jumps the view
+    if (timer || currentIndex === null || currentIndex === scrolledTo.current) return;
+    if (scrolledTo.current !== null) return; // a clock change mid-read never jumps the view
     scrolledTo.current = currentIndex;
     const container = scrollRef.current;
     const el = container?.querySelectorAll<HTMLElement>('[data-testid="card-block"]')[currentIndex];
@@ -365,6 +427,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const save = async (next: TrainingSession) => {
     const ok = await onChange(next);
     setSaveFailed(!ok);
+    return ok;
   };
 
   const toggle = (playerId: string) =>
@@ -372,12 +435,18 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
       ...session,
       attendance: setAttendance(session.attendance, rosterIds, playerId, toggledAttendance(attendanceStatusOf(session.attendance, playerId))),
     });
+  /** "Kaikki paikalla": marks the whole roster present in one tap (r5: nothing is marked until the coach marks it). */
+  const markAllPresent = () =>
+    void save({ ...session, attendance: rosterIds.slice(0, 100).map((playerId) => ({ playerId, status: 'present' as const })) });
 
   const regroup = (block: GroupsBlock) =>
     void save({ ...session, blocks: session.blocks.map((b) => (b.id === block.id ? regroupFromPresent(block, here) : b)) });
 
   const counts = attendanceCounts(session.attendance, rosterIds);
+  // r5: never "14/14" by default - attendance counts only once the coach has marked it.
+  const attendanceMarked = session.attendance.length > 0;
   const hereCount = counts.present;
+  const hereSummary = attendanceEnabled && attendanceMarked && rosterIds.length > 0 ? { present: hereCount, total: rosterIds.length } : null;
 
   const dateText = new Intl.DateTimeFormat(i18n?.language || undefined, { weekday: 'long', day: 'numeric', month: 'numeric' }).format(
     new Date(`${session.date}T12:00:00`),
@@ -394,33 +463,21 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const landscape = useLandscape();
   const collapse = useCollapsingHeader();
 
-  const nextLabel = status && status.blockIndex + 1 < session.blocks.length ? t('training.card.nextShort', 'Next') : t('training.card.finish', 'Finish');
+  /** Ohita / Tallenna on the summary: the practice is held; the run kept in the training settings. */
+  const saveHeld = async (result: { note?: string; rating?: TrainingRunRating }): Promise<boolean> => {
+    if (!finished) return false;
+    const ok = await save({ ...session, status: 'done', ...(result.note ? { nextNote: result.note } : {}) });
+    if (!ok) return false;
+    // The run record is extra: a failure there never undoes the held practice.
+    await (saveRun?.(session.id, { ...finished, ...(result.rating ? { rating: result.rating } : {}) }) ?? Promise.resolve(true));
+    setFinished(null);
+    return true;
+  };
 
-  // Timer bar: what is on and its time on one line, the controls on their own line under it,
-  // so nothing is cut on a 320 px phone (C2). The house sticky bar (X9), pinned under the card.
+  // Plan view: Start (and the vibration switch) pinned under the card, the house sticky bar (X9).
   const timerBar =
     timeline.length > 0 ? (
       <div className={modalStickyBarStyle} aria-hidden={covered ? true : undefined} data-testid="card-timer">
-        {status && (
-          <div className="mb-2.5 flex items-end gap-3" aria-live="off">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[14px] font-semibold text-ink-2">
-                {status.blockIndex + 1}. {blockName(t, session.blocks[status.blockIndex])}
-              </p>
-              {status.secondsToRotation !== null && (
-                <p className="whitespace-nowrap text-[13px] font-semibold text-ink-2" data-testid="timer-rotation">
-                  {t('training.card.nextRotation', 'Next change {{time}}', { time: formatSeconds(status.secondsToRotation) })}
-                </p>
-              )}
-            </div>
-            <p
-              className={`flex-shrink-0 font-display text-[34px] font-extrabold leading-none tabular-nums ${status.remainingSeconds < 0 ? 'text-loss' : 'text-ink'}`}
-              data-testid="timer-remaining"
-            >
-              {formatSeconds(status.remainingSeconds)}
-            </p>
-          </div>
-        )}
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -432,36 +489,135 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           >
             {vibrateOn ? <HiOutlineBellAlert className="h-6 w-6" aria-hidden="true" /> : <HiOutlineBellSlash className="h-6 w-6" aria-hidden="true" />}
           </button>
-          {status ? (
-            <>
-              <button type="button" onClick={() => setStopAsk(true)} aria-label={t('training.card.stop', 'Stop the timer')} className={TIMER_ICON_BTN} data-testid="timer-stop">
-                <HiStop className="h-6 w-6" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setTimer(nextBlock(timer!, session.blocks.length, Date.now()))}
-                aria-label={status.blockIndex + 1 < session.blocks.length ? t('training.card.next', 'Next drill') : undefined}
-                className={`${primaryButtonStyle} min-h-12 min-w-0 flex-1 whitespace-nowrap text-base font-bold`}
-                data-testid="timer-next"
-              >
-                <HiForward className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
-                {nextLabel}
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setTimer(startTimer(Date.now()))}
-              className={`${primaryButtonStyle} min-h-12 min-w-0 flex-1 text-base font-bold`}
-              data-testid="timer-start"
-            >
-              <HiPlay className="h-6 w-6" aria-hidden="true" />
-              {t('training.card.start', 'Start')}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setTimer(startTimer(Date.now()))}
+            className={`${primaryButtonStyle} min-h-12 min-w-0 flex-1 text-base font-bold`}
+            data-testid="timer-start"
+          >
+            <HiPlay className="h-6 w-6" aria-hidden="true" />
+            {t('training.card.start', 'Start')}
+          </button>
         </div>
       </div>
     ) : undefined;
+
+  const overlays = (
+    <>
+      {view?.kind === 'drill' && (
+        <DrillView
+          t={t}
+          title={view.title}
+          item={view.item}
+          gameType={gameType}
+          big={!!view.big}
+          onBig={(big) => setView({ ...view, big })}
+          onClose={() => setView(null)}
+        />
+      )}
+      {view?.kind === 'share' && (
+        <PracticeShareSheet
+          session={session}
+          ageGroup={ageGroup}
+          teamName={teamName}
+          gameType={gameType}
+          playerName={playerName}
+          coachName={coachName}
+          poolIds={here}
+          onClose={() => setView(null)}
+        />
+      )}
+      {view?.kind === 'attendance' && (
+        <AttendanceSheet
+          t={t}
+          roster={roster.map((p) => ({ id: p.id, name: p.nickname || p.name, number: p.jerseyNumber }))}
+          statusOf={(id) => cardAttendance(attendanceStatusOf(session.attendance, id))}
+          marked={attendanceMarked}
+          hereCount={hereCount}
+          onToggle={toggle}
+          onAllPresent={markAllPresent}
+          onClose={() => setView(null)}
+        />
+      )}
+      <ConfirmationModal
+        isOpen={stopAsk}
+        title={t('training.card.stopTitle', 'Stop the practice session?')}
+        message={t('training.card.stopBody', 'The practice ends and you see the summary.')}
+        confirmLabel={t('training.card.stopConfirm', 'Stop')}
+        cancelLabel={t('training.card.stopCancel', 'Keep going')}
+        variant="danger"
+        onConfirm={() => {
+          setStopAsk(false);
+          if (timer) {
+            setFinished(stopRun(timer, Date.now()));
+            setTimer(null);
+          }
+        }}
+        onCancel={() => setStopAsk(false)}
+      />
+    </>
+  );
+
+  // --- r5: the end of the practice.
+  if (finished) {
+    return (
+      <>
+        <PracticeSummary
+          session={session}
+          run={finished}
+          gameType={gameType}
+          here={hereSummary}
+          onSave={saveHeld}
+          // Closed without Ohita / Tallenna: the practice stays planned, the run is dropped.
+          onClose={() => setFinished(null)}
+          covered={!active}
+        />
+        {overlays}
+      </>
+    );
+  }
+
+  // --- r5: run mode.
+  if (timer && status) {
+    return (
+      <>
+        <PracticeRun
+          session={session}
+          timer={timer}
+          status={status}
+          gameType={gameType}
+          covered={covered || stopAsk}
+          onNext={() => applyAdvance(skipToNext(timer, session.blocks, Date.now()))}
+          onPrevious={() => {
+            const back = backToPrevious(timer, Date.now());
+            if (back) setTimer(back);
+          }}
+          onAddMinute={() => setTimer(addMinute(timer))}
+          onStop={() => setStopAsk(true)}
+        />
+        {overlays}
+      </>
+    );
+  }
+
+  // --- r5: a held practice opens read-only.
+  if (isHeldSession(session)) {
+    return (
+      <>
+        <PastSessionView
+          session={session}
+          run={runs?.[session.id]}
+          gameType={gameType}
+          here={hereSummary}
+          onShare={() => setView({ kind: 'share' })}
+          onReopen={() => save({ ...session, status: 'planned' })}
+          onClose={() => void requestClose()}
+          covered={covered}
+        />
+        {overlays}
+      </>
+    );
+  }
 
   return (
     <>
@@ -530,7 +686,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           </div>
         )}
 
-        {/* Attendance (only when the coach uses name-by-name attendance, #3) */}
+        {/* Attendance (only when the coach uses name-by-name attendance, #3); "not marked" until marked (r5). */}
         {attendanceEnabled && (
           <button
             type="button"
@@ -540,9 +696,15 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           >
             <HiOutlineUserGroup className="h-6 w-6 flex-shrink-0 text-ink-2" aria-hidden="true" />
             <span className="min-w-0 flex-1 text-[16px] font-semibold text-ink">{t('training.card.attendance', 'Attendance')}</span>
-            <span className="font-display text-[22px] font-extrabold tabular-nums text-ink" data-testid="card-attendance-count">
-              {t('training.card.hereOfTotal', '{{here}}/{{total}}', { here: hereCount, total: rosterIds.length })}
-            </span>
+            {attendanceMarked ? (
+              <span className="font-display text-[22px] font-extrabold tabular-nums text-ink" data-testid="card-attendance-count">
+                {t('training.card.hereOfTotal', '{{here}}/{{total}}', { here: hereCount, total: rosterIds.length })}
+              </span>
+            ) : (
+              <span className="text-[15px] font-semibold text-ink-3" data-testid="card-attendance-count" data-marked="false">
+                {t('training.card.notMarked', 'not marked')}
+              </span>
+            )}
           </button>
         )}
         {saveFailed && (
@@ -566,7 +728,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
                 index={i}
                 current={i === currentIndex}
                 done={currentIndex !== null && i < currentIndex}
-                round={i === currentIndex ? (status?.round ?? clockRound(entry, start, nowDate)) : null}
+                round={i === currentIndex ? clockRound(entry, start, nowDate) : null}
                 gameType={gameType}
                 sessionStart={start}
                 groups={entry.block.type === 'groups' ? effectiveGroups(entry.block, here) : undefined}
@@ -583,53 +745,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           </ol>
         )}
       </TrainingModal>
-
-      {view?.kind === 'drill' && (
-        <DrillView
-          t={t}
-          title={view.title}
-          item={view.item}
-          gameType={gameType}
-          big={!!view.big}
-          onBig={(big) => setView({ ...view, big })}
-          onClose={() => setView(null)}
-        />
-      )}
-      {view?.kind === 'share' && (
-        <PracticeShareSheet
-          session={session}
-          ageGroup={ageGroup}
-          teamName={teamName}
-          gameType={gameType}
-          playerName={playerName}
-          coachName={coachName}
-          poolIds={here}
-          onClose={() => setView(null)}
-        />
-      )}
-      {view?.kind === 'attendance' && (
-        <AttendanceSheet
-          t={t}
-          roster={roster.map((p) => ({ id: p.id, name: p.nickname || p.name, number: p.jerseyNumber }))}
-          statusOf={(id) => cardAttendance(attendanceStatusOf(session.attendance, id))}
-          hereCount={hereCount}
-          onToggle={toggle}
-          onClose={() => setView(null)}
-        />
-      )}
-      <ConfirmationModal
-        isOpen={stopAsk}
-        title={t('training.card.stopTitle', 'Stop the practice session?')}
-        message={t('training.card.stopBody', 'The timer is reset.')}
-        confirmLabel={t('training.card.stopConfirm', 'Stop')}
-        cancelLabel={t('training.card.stopCancel', 'Keep going')}
-        variant="danger"
-        onConfirm={() => {
-          setStopAsk(false);
-          setTimer(null);
-        }}
-        onCancel={() => setStopAsk(false)}
-      />
+      {overlays}
     </>
   );
 }
@@ -641,8 +757,6 @@ function clockRound(entry: TimelineEntry, start: number | null, now: Date): numb
   return partRoundAt(entry.block, Math.max(0, minute) * 60);
 }
 
-/** The harjoite has something to open full size (its picture, instructions, points or Helpota / Vaikeuta). */
-const canOpen = (item: DrillCopy): boolean => !!(item.diagram || item.coachingPoints?.length || item.description || item.easier || item.harder);
 
 /** The drill's picture as a button that opens the drill full size. Only a real picture (C4). */
 function Thumb({
@@ -652,6 +766,7 @@ function Thumb({
   gameType,
   onOpen,
   size = 76,
+  full = false,
 }: {
   t: T;
   title: string;
@@ -661,6 +776,8 @@ function Thumb({
   onOpen: (title: string, item: DrillCopy) => void;
   /** Width in px. */
   size?: number;
+  /** r5: the plan's hero - the picture across the card. */
+  full?: boolean;
 }) {
   if (!item.diagram) return null;
   return (
@@ -668,11 +785,11 @@ function Thumb({
       type="button"
       onClick={() => onOpen(title, item)}
       aria-label={t('training.card.openDrill', 'Open the drill: {{name}}', { name: title })}
-      style={{ width: size }}
-      className="relative block min-h-[44px] flex-shrink-0 overflow-hidden rounded-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+      style={full ? undefined : { width: size }}
+      className={`relative block min-h-[44px] flex-shrink-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${full ? 'w-full rounded-[14px] bg-[#2f6b3d]' : 'rounded-[10px]'}`}
       data-testid="card-drill-thumb"
     >
-      <DrillDiagramThumb diagram={item.diagram} gameType={gameType} fallbackWidth={size} />
+      <DrillDiagramThumb diagram={item.diagram} gameType={gameType} fallbackWidth={full ? 340 : size} />
       {/* P: the picture opens big (⤢ in its corner). */}
       <span
         aria-hidden="true"
@@ -693,16 +810,16 @@ function Points({ t, points, heading }: { t: T; points?: string[]; heading?: Poi
       <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3" data-testid="card-points-heading">
         {pointsHeadingLabel(t, heading)}
       </span>
-      <ul className="flex flex-col gap-0.5">
+      <ol className="flex flex-col gap-1.5">
         {points.map((p, i) => (
-          <li key={i} className="flex gap-2 text-[15px] leading-snug text-ink">
-            <span aria-hidden="true" className="text-ink-3">
-              •
+          <li key={i} className="flex items-start gap-2.5 text-[15px] leading-snug text-ink">
+            <span aria-hidden="true" className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-action font-display text-[13px] font-extrabold text-on-action">
+              {i + 1}
             </span>
             <span>{p}</span>
           </li>
         ))}
-      </ul>
+      </ol>
     </div>
   );
 }
@@ -761,78 +878,112 @@ interface CardBlockProps {
 function CardBlock(props: CardBlockProps) {
   const { t, entry, index, current, done, gameType, levelName, onOpenDrill } = props;
   const { block } = entry;
-  const name = blockName(t, block);
+  const brk = isBreakBlock(block);
+  const name = brk ? runBlockName(t, block) : blockName(t, block);
   const minutes = entry.endMinute - entry.startMinute;
   const time = entry.startClock ? `${entry.startClock}–${entry.endClock}` : `${entry.startMinute}–${entry.endMinute}′`;
-  const openable = block.type === 'activity' && canOpen(block);
-  // C1: the time on its own line, the name whole under it (it wraps, never cut), and the
-  // whole head opens the drill - not only the small picture.
+  // r5: the instructions, Helpota / Vaikeuta and the level variants fold away (the plan was a wall
+  // of text); the picture and the points stay. A groups part is always open.
+  const hasDetails =
+    block.type === 'activity' && !!(block.description || block.easier || block.harder || (block.levelVariants ?? []).some((v) => levelName(v.levelId)) || block.focus);
+  const [open, setOpen] = useState(false);
+  const detailsId = `card-block-details-${block.id}`;
   const head = (
     <>
-      <span className="flex items-center gap-2">
-        <span className="font-display text-[16px] font-extrabold tabular-nums text-ink-2" data-testid="card-block-time">
-          {time}
+      <span
+        aria-hidden="true"
+        className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full font-display text-[16px] font-extrabold ${
+          brk ? 'bg-sky-400/15 text-sky-400' : current ? 'bg-action text-on-action' : 'border border-white/10 bg-surface-2 text-ink'
+        }`}
+      >
+        {brk ? <BreakDropIcon className="h-4 w-4" /> : index + 1}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex items-center gap-2">
+          <span className="font-display text-[15px] font-extrabold tabular-nums text-ink-2" data-testid="card-block-time">
+            {time}
+          </span>
+          {current && (
+            <span className="rounded-full bg-action px-2 py-0.5 text-[12px] font-bold uppercase tracking-wide text-on-action">{t('training.card.now', 'Now')}</span>
+          )}
+          <span className="ml-auto whitespace-nowrap text-[14px] font-semibold tabular-nums text-ink-2">
+            {keepTogether(t('training.drills.minutesShort', '{{n}} min', { n: minutes }))}
+          </span>
         </span>
-        {current && (
-          <span className="rounded-full bg-action px-2 py-0.5 text-[12px] font-bold uppercase tracking-wide text-on-action">{t('training.card.now', 'Now')}</span>
-        )}
-        <span className="ml-auto whitespace-nowrap text-[14px] font-semibold tabular-nums text-ink-2">
-          {keepTogether(t('training.drills.minutesShort', '{{n}} min', { n: minutes }))}
+        <span className="block break-words font-display text-[21px] font-extrabold leading-tight text-ink" data-testid="card-block-name">
+          <span className="sr-only">{index + 1}. </span>
+          {name}
         </span>
       </span>
-      <span className="block break-words text-[18px] font-bold leading-snug text-ink" data-testid="card-block-name">
-        <span className="sr-only">{index + 1}. </span>
-        {name}
-      </span>
+      {hasDetails && (
+        <HiChevronDown className={`h-5 w-5 flex-shrink-0 self-center text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      )}
     </>
   );
   return (
     <li
-      className={`flex flex-col gap-1.5 rounded-[18px] px-3.5 py-3 ${current ? 'bg-surface-2 ring-2 ring-action' : 's1-list'} ${done ? 'opacity-60' : ''}`}
+      className={`flex flex-col gap-2.5 rounded-[18px] px-3.5 py-3 ${
+        brk ? 'border-l-4 bg-sky-400/[0.08]' : current ? 'bg-surface-2 ring-2 ring-action' : 's1-list'
+      } ${done ? 'opacity-60' : ''}`}
+      style={brk ? { borderColor: BREAK_BLUE } : undefined}
       aria-current={current ? 'step' : undefined}
       data-testid="card-block"
       data-current={current ? 'true' : undefined}
+      data-break={brk ? 'true' : undefined}
     >
       <h3 className="m-0">
-        {openable ? (
+        {hasDetails ? (
           <button
             type="button"
-            onClick={() => onOpenDrill(name, block)}
-            className="flex w-full flex-col gap-0.5 rounded-[10px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-            data-testid="card-block-open"
+            onClick={() => setOpen(!open)}
+            aria-expanded={open}
+            aria-controls={detailsId}
+            className="flex w-full items-start gap-3 rounded-[10px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            data-testid="card-block-toggle"
           >
             {head}
           </button>
         ) : (
-          <span className="flex flex-col gap-0.5">{head}</span>
+          <span className="flex items-start gap-3">{head}</span>
         )}
       </h3>
-      {block.focus && <p className="text-[15px] font-semibold text-ink-2">{block.focus}</p>}
 
-      {block.type === 'activity' && (
+      {block.type === 'activity' && !brk && (
         <>
-          <div className="flex items-start gap-3 empty:hidden">
-            {props.tapHint && block.diagram ? (
-              <span className="flex w-[76px] flex-shrink-0 flex-col gap-1">
-                <Thumb t={t} title={name} item={block} gameType={gameType} onOpen={onOpenDrill} />
-                <span className="text-center text-[12px] font-semibold leading-tight text-action" data-testid="card-thumb-hint">
+          {block.diagram && (
+            <div className="flex flex-col gap-1">
+              <Thumb t={t} title={name} item={block} gameType={gameType} onOpen={onOpenDrill} full />
+              {props.tapHint && (
+                <span className="text-center text-[13px] font-semibold leading-tight text-action" data-testid="card-thumb-hint">
                   {t('training.card.tapToEnlarge', 'Tap to enlarge')}
                 </span>
-              </span>
-            ) : (
-              <Thumb t={t} title={name} item={block} gameType={gameType} onOpen={onOpenDrill} />
-            )}
-            <div className="min-w-0 flex-1 empty:hidden">
-              <Points t={t} points={block.coachingPoints} heading={block.pointsHeading} />
+              )}
             </div>
-          </div>
-          <Description text={block.description} />
-          <DrillAdaptations t={t} easier={block.easier} harder={block.harder} compact testId="card-adaptations" />
-          <Variants variants={block.levelVariants} levelName={levelName} />
+          )}
+          <Points t={t} points={block.coachingPoints} heading={block.pointsHeading} />
+          {open && (
+            <div id={detailsId} className="flex flex-col gap-1.5" data-testid="card-block-details">
+              {block.focus && <p className="text-[15px] font-semibold text-ink-2">{block.focus}</p>}
+              <Description text={block.description} />
+              <DrillAdaptations t={t} easier={block.easier} harder={block.harder} compact testId="card-adaptations" />
+              <Variants variants={block.levelVariants} levelName={levelName} />
+            </div>
+          )}
         </>
       )}
+      {brk && open && block.type === 'activity' && (
+        <div id={detailsId} className="flex flex-col gap-1.5" data-testid="card-block-details">
+          {block.focus && <p className="text-[15px] font-semibold text-ink-2">{block.focus}</p>}
+          <Description text={block.description} />
+        </div>
+      )}
 
-      {block.type === 'groups' && <GroupsPartCard {...props} block={block} blockStart={props.sessionStart === null ? null : props.sessionStart + entry.startMinute} />}
+      {block.type === 'groups' && (
+        <>
+          {block.focus && <p className="text-[15px] font-semibold text-ink-2">{block.focus}</p>}
+          <GroupsPartCard {...props} block={block} blockStart={props.sessionStart === null ? null : props.sessionStart + entry.startMinute} />
+        </>
+      )}
     </li>
   );
 }
@@ -1047,126 +1198,6 @@ function GroupsPartCard({
 }
 
 /**
- * The drill view's picture: a tap opens it on the full screen. A phased drill
- * (#33) plays here, its controls under the picture.
- */
-function DrillViewPicture({
-  t,
-  title,
-  diagram,
-  gameType,
-  width,
-  onBig,
-}: {
-  t: T;
-  title: string;
-  diagram: DrillDiagram;
-  gameType: GameType;
-  width: number;
-  onBig: () => void;
-}) {
-  const playback = usePhasePlayback(diagram);
-  // A turned half pitch is taller than wide: never taller than about 60 % of the screen.
-  const maxHeight = typeof window !== 'undefined' ? Math.max(240, window.innerHeight * 0.6) : 520;
-  return (
-    <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        onClick={onBig}
-        aria-label={t('training.card.openDiagram', 'Show the picture on the full screen: {{name}}', { name: title })}
-        className="relative block overflow-hidden rounded-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-        data-testid="card-drill-diagram"
-        data-frame={playback.count > 1 ? playback.frame + 1 : undefined}
-      >
-        <DisplayBoard
-          diagram={playback.diagram}
-          boxWidth={fitBoard({ w: Math.max(200, Math.floor(width)), h: maxHeight }, diagram.area, 340).boxW}
-          gameType={gameType}
-          still
-          ariaLabel={title}
-          arrowOpacity={playback.arrowOpacity}
-        />
-        {/* Owner round 2: the expand mark sits bottom right - top right is where the X is expected. */}
-        <span aria-hidden="true" className="absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white" data-testid="card-drill-diagram-expand">
-          <HiOutlineArrowsPointingOut className="h-5 w-5" />
-        </span>
-      </button>
-      <PhaseControls playback={playback} testId="card-phase-controls" />
-    </div>
-  );
-}
-
-/** A harjoite full size: the picture across the screen, the instructions and the goals list. */
-function DrillView({
-  t,
-  title,
-  item,
-  gameType,
-  big,
-  onBig,
-  onClose,
-}: {
-  t: T;
-  title: string;
-  item: DrillCopy;
-  gameType: GameType;
-  /** The picture on the full screen (#21: tap it; read-only, one orientation). */
-  big: boolean;
-  onBig: (big: boolean) => void;
-  onClose: () => void;
-}) {
-  const { diagram, coachingPoints: points, description, pointsHeading, easier, harder } = item;
-  const [width, setWidth] = useState(() => (typeof window !== 'undefined' ? Math.min(window.innerWidth - 24, 616) : 340));
-  useEffect(() => {
-    const measure = () => setWidth(Math.min(window.innerWidth - 24, 616));
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, []);
-  return (
-    <TrainingModal
-      title={title}
-      onClose={onClose}
-      closeLabel={t('common.close', 'Close')}
-      closeTestId="card-drill-close"
-      zClass={Z_LAYER.modalNested}
-      testId="card-drill-view"
-      // Owner round 2: a clear X top right (where it is looked for); back and a tap on the empty
-      // space close it too.
-      actions={
-        <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className={wizardCloseButtonStyle} data-testid="card-drill-x">
-          <HiXMark className="h-6 w-6" aria-hidden="true" />
-        </button>
-      }
-      onBackdropClick={onClose}
-      hideClose
-    >
-      {diagram && <DrillViewPicture t={t} title={title} diagram={diagram} gameType={gameType} width={width} onBig={() => onBig(true)} />}
-      {diagram && big && <DiagramFullscreenViewer diagram={diagram} gameType={gameType} title={title} onClose={() => onBig(false)} />}
-      {/* The points first, the instructions under them: the same order as on the card (C5). */}
-      {points && points.length > 0 && (
-        <section aria-labelledby="card-drill-points" className="flex flex-col gap-1.5">
-          <h3 id="card-drill-points" className={sectionLabelStyle}>
-            {pointsHeadingLabel(t, pointsHeading)}
-          </h3>
-          <ul className="flex flex-col gap-1.5">
-            {points.map((p, i) => (
-              <li key={i} className="flex gap-2 text-[18px] leading-snug text-ink">
-                <span aria-hidden="true" className="text-ink-3">
-                  •
-                </span>
-                <span>{p}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <TextParagraphs text={description} className="text-[17px] leading-relaxed text-ink" testId="card-drill-description" />
-      <DrillAdaptations t={t} easier={easier} harder={harder} testId="card-drill-adaptations" />
-    </TrainingModal>
-  );
-}
-
-/**
  * The roster sheet: one row per player, one tap toggles Paikalla / Poissa
  * (owner 2026-12-04). Status only: no reasons, no notes.
  */
@@ -1174,15 +1205,20 @@ function AttendanceSheet({
   t,
   roster,
   statusOf,
+  marked,
   hereCount,
   onToggle,
+  onAllPresent,
   onClose,
 }: {
   t: T;
   roster: { id: string; name: string; number?: string }[];
   statusOf: (id: string) => CardAttendance;
+  /** r5: nothing shows as present until the coach has marked anyone. */
+  marked: boolean;
   hereCount: number;
   onToggle: (id: string) => void;
+  onAllPresent: () => void;
   onClose: () => void;
 }) {
   return (
@@ -1201,9 +1237,21 @@ function AttendanceSheet({
     >
       <div className="text-center">
         <p className="font-display text-[22px] font-bold tabular-nums text-ink" aria-live="polite" data-testid="attendance-here">
-          {t('training.card.hereCount', '{{here}}/{{total}} here', { here: hereCount, total: roster.length })}
+          {marked
+            ? t('training.card.hereCount', '{{here}}/{{total}} here', { here: hereCount, total: roster.length })
+            : t('training.card.notMarkedTitle', 'Not marked yet')}
         </p>
-        <p className={subtextStyle}>{t('training.card.attendanceHint', 'Tap a player to switch between present and absent.')}</p>
+        <p className={subtextStyle}>
+          {marked
+            ? t('training.card.attendanceHint', 'Tap a player to switch between present and absent.')
+            : t('training.card.attendanceHintUnmarked', 'Tap the players who are away, or mark everyone here.')}
+        </p>
+        {!marked && roster.length > 0 && (
+          <button type="button" onClick={onAllPresent} className={`${secondaryButtonStyle} mt-3 w-full`} data-testid="attendance-all-present">
+            <HiOutlineCheck className="h-5 w-5" aria-hidden="true" />
+            {t('training.card.allPresent', 'Everyone here')}
+          </button>
+        )}
       </div>
       {roster.length === 0 ? (
         <p className={`${subtextStyle} py-5 text-center`}>{t('training.card.noRoster', 'No players yet.')}</p>
@@ -1214,23 +1262,24 @@ function AttendanceSheet({
             const status = statusOf(p.id);
             const label = attendanceLabel(t, status);
             const here = status === 'present';
+            const shownLabel = marked ? label : t('training.card.notMarkedShort', 'Not marked');
             return (
               <li key={p.id} className="relative before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden">
                 <button
                   type="button"
                   onClick={() => onToggle(p.id)}
-                  aria-label={t('training.card.playerStatus', '{{name}}: {{status}}. Tap to change.', { name: p.name, status: label })}
+                  aria-label={t('training.card.playerStatus', '{{name}}: {{status}}. Tap to change.', { name: p.name, status: shownLabel })}
                   className={`${listRowStyle} min-h-[56px] w-full text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action`}
                   data-testid="attendance-row"
-                  data-status={status}
+                  data-status={marked ? status : 'unmarked'}
                 >
                   {p.number && (
                     <span className={`w-8 flex-shrink-0 text-center text-[15px] font-bold tabular-nums ${here ? 'text-ink-2' : 'text-ink-3'}`}>{p.number}</span>
                   )}
                   <span className={`min-w-0 flex-1 truncate text-[18px] font-semibold ${here ? 'text-ink' : 'text-ink-3 line-through decoration-1'}`}>{p.name}</span>
-                  <span className={`flex flex-shrink-0 items-center gap-1 text-[15px] font-semibold ${here ? 'text-ink' : 'text-ink-3'}`} aria-hidden="true">
-                    {here && <HiOutlineCheck className="h-5 w-5" />}
-                    {label}
+                  <span className={`flex flex-shrink-0 items-center gap-1 text-[15px] font-semibold ${marked && here ? 'text-ink' : 'text-ink-3'}`} aria-hidden="true">
+                    {marked && here && <HiOutlineCheck className="h-5 w-5" />}
+                    {marked ? label : '–'}
                   </span>
                 </button>
               </li>

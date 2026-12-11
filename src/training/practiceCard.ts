@@ -93,9 +93,15 @@ export interface PracticeTimer {
   blockIndex: number;
   /** When it started (epoch ms). */
   startedAt: number;
+  /** When the whole run started (epoch ms; r5). Absent on a timer from an older version: `startedAt` then. */
+  runStartedAt?: number;
+  /** Seconds added to this block with "+1 min" (r5); reset on the next block. */
+  extraSeconds?: number;
+  /** Blocks finished so far (r5: the summary's "5/5 done" and its checks). */
+  done?: number[];
 }
 
-export const startTimer = (now: number): PracticeTimer => ({ blockIndex: 0, startedAt: now });
+export const startTimer = (now: number): PracticeTimer => ({ blockIndex: 0, startedAt: now, runStartedAt: now, done: [] });
 
 /** The next block, started now; null after the last block (the session is over). */
 export function nextBlock(timer: PracticeTimer, blockCount: number, now: number): PracticeTimer | null {
@@ -118,7 +124,7 @@ export function timerStatus(timer: PracticeTimer, blocks: readonly TrainingBlock
   const block = blocks[timer.blockIndex];
   if (!block) return null;
   const elapsedSeconds = Math.max(0, Math.floor((now - timer.startedAt) / 1000));
-  const remainingSeconds = blockMinutes(block) * 60 - elapsedSeconds;
+  const remainingSeconds = blockMinutes(block) * 60 + (timer.extraSeconds ?? 0) - elapsedSeconds;
   if (block.type !== 'groups' || block.drills.length === 0) {
     return { blockIndex: timer.blockIndex, elapsedSeconds, remainingSeconds, round: null, secondsToRotation: null };
   }

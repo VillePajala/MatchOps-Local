@@ -522,6 +522,27 @@ export interface TrainingSettings {
   slots?: TrainingSlot[];
   slotPeriod?: TrainingSlotPeriod;
   daysOff?: TrainingDayOff[];
+  /**
+   * How each held practice went (r5 run mode): sessionId -> the run's record.
+   * Additive key in the same JSONB record (no migration); capped at
+   * RUNS_MAX, the oldest dropped. Never holds anything about a child.
+   */
+  runs?: Record<string, TrainingRunRecord>;
+}
+
+/** "Miten treeni meni?" (optional): Takkusi / Ihan ok / Onnistui. */
+export const TRAINING_RUN_RATINGS = ['rough', 'ok', 'good'] as const;
+export type TrainingRunRating = (typeof TRAINING_RUN_RATINGS)[number];
+
+/** One held practice as run on the Practice Card: when it ran, which blocks were done, how it went. */
+export interface TrainingRunRecord {
+  /** Epoch ms: Start pressed. */
+  startedAt: number;
+  /** Epoch ms: the last block ended or the coach stopped. */
+  endedAt: number;
+  /** Indexes into the session's blocks that were run to the end (or skipped on with Next). */
+  done: number[];
+  rating?: TrainingRunRating;
 }
 
 /** The slots, their period and the days off: what the calendar and the reminder read. */
@@ -554,6 +575,8 @@ export const TRAINING_LIMITS = {
   /** Regular practice slots (#26) and days off. */
   SLOTS_MAX: 14,
   DAYS_OFF_MAX: 100,
+  /** Run records kept in the training settings (r5): the newest. */
+  RUNS_MAX: 100,
   EXPECTED_MAX: 200,
   ATTENDANCE_MAX: 100,
   DIAGRAM_ITEMS_MAX: 60,
@@ -1286,6 +1309,7 @@ export function normalizeTrainingSettings(raw: unknown): TrainingSettings | unde
   const slots = normalizeSlots(raw.slots);
   const slotPeriod = normalizeSlotPeriod(raw.slotPeriod);
   const daysOff = normalizeDaysOff(raw.daysOff);
+  const runs = normalizeRuns(raw.runs);
   const out: TrainingSettings = {
     ...(typeof raw.attendanceEnabled === 'boolean' ? { attendanceEnabled: raw.attendanceEnabled } : {}),
     ...(levels.length > 0 ? { levels } : {}),
@@ -1293,8 +1317,37 @@ export function normalizeTrainingSettings(raw: unknown): TrainingSettings | unde
     ...(slots.length > 0 ? { slots } : {}),
     ...(slotPeriod ? { slotPeriod } : {}),
     ...(daysOff.length > 0 ? { daysOff } : {}),
+    ...(runs ? { runs } : {}),
   };
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** A sane epoch ms (2020 .. 2100). */
+const epochMs = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 1_577_836_800_000 && value <= 4_102_444_800_000 ? Math.round(value) : undefined;
+
+/** The run records (r5): each checked; a malformed one is dropped; at most RUNS_MAX, the newest kept. */
+export function normalizeRuns(raw: unknown): Record<string, TrainingRunRecord> | undefined {
+  if (!isObject(raw)) return undefined;
+  const list: [string, TrainingRunRecord][] = [];
+  for (const [id, r] of Object.entries(raw).slice(0, TRAINING_LIMITS.RUNS_MAX * 2)) {
+    if (id.length < 1 || id.length > 200 || !isObject(r)) continue;
+    const startedAt = epochMs(r.startedAt);
+    const endedAt = epochMs(r.endedAt);
+    if (startedAt === undefined || endedAt === undefined || endedAt < startedAt) continue;
+    const done = [
+      ...new Set(
+        (Array.isArray(r.done) ? r.done : []).filter(
+          (n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < TRAINING_LIMITS.BLOCKS_MAX,
+        ),
+      ),
+    ].sort((a, b) => a - b);
+    const rating = oneOf(TRAINING_RUN_RATINGS, r.rating);
+    list.push([id, { startedAt, endedAt, done, ...(rating ? { rating } : {}) }]);
+  }
+  if (list.length === 0) return undefined;
+  list.sort((a, b) => b[1].endedAt - a[1].endedAt);
+  return Object.fromEntries(list.slice(0, TRAINING_LIMITS.RUNS_MAX));
 }
 
 /** HH:MM -> minutes from midnight (the format is checked by the caller). */
