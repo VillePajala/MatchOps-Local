@@ -347,9 +347,22 @@ def pass_cert_warning():
     time.sleep(3)
 
 
+def dismiss_safari_tip():
+    """iOS 26 Safari shows a one-time tip bubble over the toolbar on first launch."""
+    native()
+    for e in D.find_elements(AppiumBy.IOS_PREDICATE, "type == 'XCUIElementTypeButton' AND name == 'xmark.circle.fill'"):
+        try:
+            native_tap_el(e)
+            time.sleep(1)
+            log("closed a Safari tip bubble")
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def s_start():
     D.get(BASE + "/")
     time.sleep(3)
+    dismiss_safari_tip()
     pass_cert_warning()
     wait_for({"tid": "login-intro-signin"}, 120)
     time.sleep(1.5)
