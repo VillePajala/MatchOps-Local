@@ -16,6 +16,7 @@ import {
   PHASE_TWEEN_MS,
   diagramAspect,
   diagramAtFrame,
+  displayAspect,
   displayTurn,
   frameCount,
   gridStepY,
@@ -661,15 +662,31 @@ export const DisplayBoard = memo(function DisplayBoard({
   );
 });
 
-/** A still diagram that fills its container's width (library cards, the Practice Card). */
+/**
+ * The board's width on the screen that fits it whole into a square of `side`
+ * (polish #2): a wide picture spans the width, a tall one (the full pitch) the
+ * height, so rows of thumbnails share one shape whatever the area.
+ */
+export const squareFitWidth = (area: DrillDiagram['area'], side: number): number => {
+  const aspect = displayAspect(area);
+  return Math.max(1, Math.floor(aspect >= 1 ? side : side * aspect));
+};
+
+/**
+ * A still diagram that fills its container's width (library cards, the Practice Card).
+ * `square`: the picture sits whole and centred in a square box on a grass-dark
+ * backing, so a list's thumbnails all have the same shape (the picker, the editor rows).
+ */
 export const DrillDiagramThumb = memo(function DrillDiagramThumb({
   diagram,
   gameType,
   fallbackWidth = 120,
+  square = false,
 }: {
   diagram: DrillDiagram;
   gameType?: GameType;
   fallbackWidth?: number;
+  square?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
@@ -693,11 +710,18 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
     io.observe(el);
     return () => io.disconnect();
   }, []);
-  const width = Math.floor(w > 0 ? w : fallbackWidth);
+  const side = Math.floor(w > 0 ? w : fallbackWidth);
+  const width = square ? squareFitWidth(diagram.area, side) : side;
   const frames = frameCount(diagram);
   const first = useMemo(() => diagramAtFrame(diagram, 0), [diagram]);
   return (
-    <div ref={ref} className="relative w-full" aria-hidden="true" data-near={near ? 'true' : 'false'}>
+    <div
+      ref={ref}
+      className={`relative w-full ${square ? 'flex aspect-square items-center justify-center overflow-hidden bg-[#24502e]' : ''}`}
+      aria-hidden="true"
+      data-near={near ? 'true' : 'false'}
+      data-square={square ? 'true' : undefined}
+    >
       <DisplayBoard diagram={first} boxWidth={width} gameType={gameType} still grass={near} />
       {/* A phased drill (#33) says so on its small picture: a play mark and the number of frames. */}
       {frames > 1 && (

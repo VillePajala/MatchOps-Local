@@ -452,7 +452,14 @@ export default function DrillDetailView({
         </div>
       </div>
 
-      {full && drill.diagram && <DiagramFullscreenViewer diagram={drill.diagram} gameType={drill.gameType} title={drill.name} onClose={() => setFull(false)} />}
+      {full && drill.diagram && <DiagramFullscreenViewer
+          diagram={drill.diagram}
+          gameType={drill.gameType}
+          title={drill.name}
+          points={drill.coachingPoints}
+          pointsHeading={pointsHeading}
+          onClose={() => setFull(false)}
+        />}
     </div>
   );
 }

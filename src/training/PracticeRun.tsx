@@ -11,6 +11,7 @@ import { useTrainingSentryArea } from './TrainingModal';
 import { DisplayBoard, DrillDiagramThumb, usePhasePlayback } from './DrillDiagramBoard';
 import { DiagramFullscreenViewer, fitBoard, useElementSize } from './DiagramFullscreen';
 import { blockName, partDrillName } from './SessionBlocks';
+import { pointsHeadingLabel } from './DrillEditor';
 import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCard';
 import { blockEndsAt, clockOf, drillOrdinal, isBreakBlock, sessionEndsAt } from './practiceRun';
 import { blockMinutes, type DrillCopy, type DrillDiagram, type TrainingBlock, type TrainingSession } from './types';
@@ -109,7 +110,22 @@ export function runBlockName(t: T, block: TrainingBlock): string {
 }
 
 /** The drill picture edge to edge: a phased drill plays by itself on a loop, ⛶ opens it on the full screen. */
-export function RunHero({ t, title, diagram, gameType }: { t: T; title: string; diagram: DrillDiagram; gameType: GameType }) {
+export function RunHero({
+  t,
+  title,
+  diagram,
+  gameType,
+  points,
+  pointsHeading,
+}: {
+  t: T;
+  title: string;
+  diagram: DrillDiagram;
+  gameType: GameType;
+  /** Painopisteet shown under the enlarged picture (polish #4). */
+  points?: string[];
+  pointsHeading?: string;
+}) {
   const [slotRef, slot] = useElementSize<HTMLDivElement>();
   const playback = usePhasePlayback(diagram);
   const [paused, setPaused] = useState(false);
@@ -154,7 +170,16 @@ export function RunHero({ t, title, diagram, gameType }: { t: T; title: string; 
       >
         <HiOutlineArrowsPointingOut className="h-5 w-5" aria-hidden="true" />
       </button>
-      {big && <DiagramFullscreenViewer diagram={diagram} gameType={gameType} title={title} onClose={() => setBig(false)} />}
+      {big && (
+        <DiagramFullscreenViewer
+          diagram={diagram}
+          gameType={gameType}
+          title={title}
+          points={points}
+          pointsHeading={pointsHeading}
+          onClose={() => setBig(false)}
+        />
+      )}
     </div>
   );
 }
@@ -314,7 +339,17 @@ export default function PracticeRun({ session, timer, status, gameType, covered,
             {minutesChip(t, blockMinutes(block))}
           </div>
         ) : (
-          item?.diagram && <RunHero key={`${index}-${status.round ?? 0}`} t={t} title={name} diagram={item.diagram} gameType={gameType} />
+          item?.diagram && (
+            <RunHero
+              key={`${index}-${status.round ?? 0}`}
+              t={t}
+              title={name}
+              diagram={item.diagram}
+              gameType={gameType}
+              points={item.coachingPoints}
+              pointsHeading={pointsHeadingLabel(t, item.pointsHeading)}
+            />
+          )
         )}
 
         <div className="flex flex-col gap-3 px-4 pt-4">
@@ -373,7 +408,15 @@ export default function PracticeRun({ session, timer, status, gameType, covered,
           {/* A break shows what comes next: its picture and points, so the coach can set it up. */}
           {isBreak && nextRun?.item?.diagram && (
             <div className="-mx-4 flex flex-col gap-3" data-testid="run-break-next">
-              <RunHero key={`next-${nextIndex}`} t={t} title={nextRun.name} diagram={nextRun.item.diagram} gameType={gameType} />
+              <RunHero
+                key={`next-${nextIndex}`}
+                t={t}
+                title={nextRun.name}
+                diagram={nextRun.item.diagram}
+                gameType={gameType}
+                points={nextRun.item.coachingPoints}
+                pointsHeading={pointsHeadingLabel(t, nextRun.item.pointsHeading)}
+              />
               <div className="px-4">
                 <RunPoints points={nextRun.item.coachingPoints} />
               </div>

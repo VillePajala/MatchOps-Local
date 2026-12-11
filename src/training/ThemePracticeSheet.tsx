@@ -224,7 +224,7 @@ export default function ThemePracticeSheet({
           />
           {d.diagram && (
             <span className="w-14 flex-shrink-0 overflow-hidden rounded-[8px]" aria-hidden="true">
-              <DrillDiagramThumb diagram={d.diagram} gameType={gameType} fallbackWidth={56} />
+              <DrillDiagramThumb diagram={d.diagram} gameType={gameType} fallbackWidth={56} square />
             </span>
           )}
           <span className="min-w-0 flex-1">

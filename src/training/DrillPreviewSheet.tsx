@@ -11,7 +11,6 @@ import {
   Z_LAYER,
   dialogTitleStyle,
   primaryButtonStyle,
-  secondaryButtonStyle,
   sectionLabelStyle,
   wizardCloseButtonStyle,
 } from '@/styles/modalStyles';
@@ -78,8 +77,8 @@ export function useLongPress(onLongPress: (row: HTMLElement) => void) {
  * picker and "Valitse teemaan sopivat" (the ⓘ button or a long press on a row):
  * the picture big (playing its phases), the minutes, players and ages, the
  * instructions, Painopisteet and Helpota / Vaikeuta. "Lisää
- * harjoitustapahtumaan" does what the row's tap does; "Sulje" goes back to the
- * list. A sheet over the list: Escape and back close only it.
+ * harjoitustapahtumaan" does what the row's tap does; the X (or a tap beside
+ * the sheet) goes back to the list. A sheet over the list: Escape and back close only it.
  */
 export default function DrillPreviewSheet({
   drill,
@@ -162,18 +161,13 @@ export default function DrillPreviewSheet({
           <DrillAdaptations t={t} easier={drill.easier} harder={drill.harder} testId="drill-preview-adaptations" />
         </div>
 
-        <div
-          className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 border-t border-hairline px-4 pt-3"
-          style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
-        >
-          <button type="button" onClick={onClose} className={`${secondaryButtonStyle} min-h-12 px-5!`} data-testid="drill-preview-dismiss">
-            {t('common.close', 'Close')}
-          </button>
+        {/* Polish #3: one way out (the X at the top, the backdrop, back); the footer is the one action. */}
+        <div className="border-t border-hairline px-4 pt-3" style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
           <button
             type="button"
             onClick={onAdd}
             disabled={!!addDisabledText}
-            className={`${primaryButtonStyle} min-h-12`}
+            className={`${primaryButtonStyle} min-h-12 w-full`}
             data-testid="drill-preview-add"
           >
             {addDisabledText ?? t('training.suggest.apply', 'Add to the practice session')}

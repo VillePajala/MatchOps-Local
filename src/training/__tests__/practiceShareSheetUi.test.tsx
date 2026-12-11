@@ -1,5 +1,5 @@
 /**
- * "Jaa" on the Practice Card: make the files, then share or save them.
+ * "Jaa" on the Practice Card: one tap makes the files and saves them (polish #6); then share or save again.
  * The rendering itself (canvas, PDF) is mocked: this pins the sheet's flow.
  */
 import React from 'react';
@@ -59,22 +59,27 @@ beforeEach(() => {
 });
 
 describe('PracticeShareSheet', () => {
-  it('makes the images; Save downloads them; several images say the browser may ask (T17)', async () => {
+  /** @critical Polish #6: one tap on a format makes AND saves the files; "Save again" saves once more. */
+  it('one tap makes the images and saves them; Save again downloads again; several images say the browser may ask (T17)', async () => {
     const files = [file('practice-1.png'), file('practice-2.png')];
     mockMake.mockResolvedValue({ kind: 'images', files, bytes: 4096, pages: 2 });
     renderSheet();
+    expect(screen.getByTestId('share-hint')).toHaveTextContent('made and saved');
     await act(async () => {
       fireEvent.click(screen.getByTestId('share-make-images'));
     });
     expect(mockMake).toHaveBeenCalledWith(expect.anything(), 'images');
-    expect(screen.getByTestId('share-ready')).toHaveTextContent('Images ready: 2, 4 kB');
-    // No share sheet on this device: Save is the primary and the only way.
+    // Saved with no second tap.
+    expect(mockDownload).toHaveBeenCalledTimes(1);
+    expect(mockDownload).toHaveBeenCalledWith(files);
+    expect(screen.getByTestId('share-ready')).toHaveTextContent('Images saved on this device: 2, 4 kB');
+    // No share sheet on this device.
     expect(screen.queryByTestId('share-send')).not.toBeInTheDocument();
     expect(screen.getByTestId('share-save-several')).toHaveTextContent('The PDF is one file.');
     await act(async () => {
       fireEvent.click(screen.getByTestId('share-save'));
     });
-    expect(mockDownload).toHaveBeenCalledWith(files);
+    expect(mockDownload).toHaveBeenCalledTimes(2);
   });
 
   it("the kit list and each harjoite's equipment come from the library drill it was copied from", async () => {
@@ -95,7 +100,7 @@ describe('PracticeShareSheet', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('share-make-pdf'));
     });
-    expect(screen.getByTestId('share-ready')).toHaveTextContent('PDF ready: 3 pages, 2 kB');
+    expect(screen.getByTestId('share-ready')).toHaveTextContent('PDF saved on this device: 3 pages, 2 kB');
     expect(screen.queryByTestId('share-save-several')).not.toBeInTheDocument();
   });
 
@@ -112,11 +117,13 @@ describe('PracticeShareSheet', () => {
       fireEvent.click(screen.getByTestId('share-send'));
     });
     expect(mockShare).toHaveBeenCalledWith(files, 'Syötöt');
-    expect(mockDownload).not.toHaveBeenCalled();
+    // Only the save that came with the making.
+    expect(mockDownload).toHaveBeenCalledTimes(1);
     await act(async () => {
       fireEvent.click(screen.getByTestId('share-send'));
     });
-    expect(mockDownload).toHaveBeenCalledWith(files);
+    expect(mockDownload).toHaveBeenCalledTimes(2);
+    expect(mockDownload).toHaveBeenLastCalledWith(files);
   });
 
   it('a failure shows the translated message and the formats again', async () => {
@@ -126,6 +133,8 @@ describe('PracticeShareSheet', () => {
       fireEvent.click(screen.getByTestId('share-make-images'));
     });
     expect(screen.getByTestId('share-error')).toHaveTextContent('Could not make the files. Try again.');
+    // Nothing was saved.
+    expect(mockDownload).not.toHaveBeenCalled();
     expect(screen.getByTestId('share-make-pdf')).toBeEnabled();
   });
 });

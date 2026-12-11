@@ -386,12 +386,15 @@ describe('the drill preview sheet (P)', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('"Close" and Escape close only the sheet; the picker stays', () => {
+  it('the X and Escape close only the sheet; the picker stays (one close control, polish #3)', () => {
     const onPick = jest.fn();
     const onClose = jest.fn();
     render(<DrillPicker drills={[rich]} title="Add a drill" onPick={onPick} onClose={onClose} />);
     fireEvent.click(screen.getByTestId('drill-picker-info'));
-    fireEvent.click(screen.getByTestId('drill-preview-dismiss'));
+    // Polish #3: no second "Close" button in the footer.
+    expect(screen.queryByTestId('drill-preview-dismiss')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('drill-preview')).getAllByRole('button', { name: 'Close' })).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('drill-preview-close'));
     expect(screen.queryByTestId('drill-preview')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('drill-picker-info'));
     act(() => {
@@ -425,7 +428,7 @@ describe('the drill preview sheet (P)', () => {
       fireEvent.click(rowButton);
       expect(onPick).not.toHaveBeenCalled();
       // A plain tap afterwards picks as before.
-      fireEvent.click(screen.getByTestId('drill-preview-dismiss'));
+      fireEvent.click(screen.getByTestId('drill-preview-close'));
       fireEvent.click(rowButton);
       expect(onPick).toHaveBeenCalledWith(rich);
     } finally {

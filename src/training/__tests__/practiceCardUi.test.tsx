@@ -760,14 +760,15 @@ describe('PracticeCard: "Jaa" (#8)', () => {
     expect(model.title).toBe('Syötöt');
     expect(opts).toMatchObject({ date: '2026-12-08' });
     expect(JSON.stringify(model)).not.toMatch(/Kilpa|Harraste/);
-    expect(within(sheet).getByTestId('share-ready')).toHaveTextContent('PDF ready: 2 pages, 200 kB');
+    expect(within(sheet).getByTestId('share-ready')).toHaveTextContent('PDF saved on this device: 2 pages, 200 kB');
+    expect(mockDownloadFiles).toHaveBeenCalledWith([file]);
     await act(async () => {
       fireEvent.click(within(sheet).getByTestId('share-send'));
     });
     expect(mockShareFiles).toHaveBeenCalledWith([file], 'Syötöt');
   });
 
-  it('saves the images on the device where it cannot share files; a failure says so', async () => {
+  it('one tap makes and saves the images where the device cannot share files; a failure says so', async () => {
     mockMakeShareFiles.mockResolvedValueOnce({ kind: 'images', files: [file, file], bytes: 2 * file.size, pages: 2 });
     mockCanShare.mockReturnValue(false);
     renderCard(cardSession());
@@ -777,9 +778,7 @@ describe('PracticeCard: "Jaa" (#8)', () => {
       fireEvent.click(within(sheet).getByTestId('share-make-images'));
     });
     expect(within(sheet).queryByTestId('share-send')).not.toBeInTheDocument();
-    await act(async () => {
-      fireEvent.click(within(sheet).getByTestId('share-save'));
-    });
+    // Saved in the same tap (polish #6).
     expect(mockDownloadFiles).toHaveBeenCalledWith([file, file]);
 
     fireEvent.click(within(sheet).getByTestId('share-back'));

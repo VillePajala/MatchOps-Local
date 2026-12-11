@@ -279,29 +279,57 @@ export function FullscreenShell({ label, onClose, escape = true, testId, childre
   );
 }
 
+/** The room kept under the picture for the Painopisteet when the screen is taller than the picture needs. */
+export const VIEWER_POINTS_MIN_H = 120;
+/** Painopisteet shown under the enlarged picture at most (the run screen shows three too). */
+export const VIEWER_POINTS_MAX = 3;
+/** The phase controls' row under the picture. */
+const PHASE_CONTROLS_H = 60;
+
+/**
+ * The slot the picture may take: with Painopisteet to show, the picture keeps
+ * the full width and leaves at least VIEWER_POINTS_MIN_H under it, so a square
+ * or a turned half pitch on a tall phone no longer floats in empty space
+ * (polish #4). Without points: the whole slot.
+ */
+export function viewerPictureSlot(slot: { w: number; h: number }, withPoints: boolean): { w: number; h: number } {
+  if (!withPoints || slot.h <= 0) return slot;
+  return { w: slot.w, h: Math.max(slot.h * 0.55, slot.h - VIEWER_POINTS_MIN_H) };
+}
+
 /**
  * A drill picture large and read-only (the Practice Card: tap the picture).
  * The board takes the largest size the screen allows, shown as everywhere
  * else (fitBoard). The X is top right; Escape, back and a tap beside the
- * picture close it too.
+ * picture close it too. Given its Painopisteet, the picture sits at the top
+ * and they fill the room under it (polish #4: no ~40 % empty screen).
  */
 export function DiagramFullscreenViewer({
   diagram,
   gameType,
   title,
+  points,
+  pointsHeading,
   onClose,
 }: {
   diagram: DrillDiagram;
   gameType: GameType;
   title: string;
+  /** The drill's Painopisteet: shown numbered under the picture (the first VIEWER_POINTS_MAX). */
+  points?: string[];
+  /** Their heading ("Painopisteet", "Tekninen sisältö"...). */
+  pointsHeading?: string;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const [slotRef, slot] = useElementSize<HTMLDivElement>();
-  const fit = fitBoard(slot, diagram.area, 320);
-  // A phased drill (#33) plays here too: the controls under the picture.
+  const shownPoints = (points ?? []).map((p) => p.trim()).filter(Boolean).slice(0, VIEWER_POINTS_MAX);
+  const withPoints = shownPoints.length > 0;
+  // A phased drill (#33) plays here too: the controls under the picture (inside the measured slot).
   const playback = usePhasePlayback(diagram);
   const phased = playback.count > 1;
+  const pictureSlot = viewerPictureSlot({ w: slot.w, h: phased && slot.h > 0 ? Math.max(0, slot.h - PHASE_CONTROLS_H) : slot.h }, withPoints);
+  const fit = fitBoard(pictureSlot, diagram.area, 320);
   return (
     <FullscreenShell label={title} onClose={onClose} testId="diagram-fullscreen-view">
       <div className="flex flex-shrink-0 items-center gap-2 px-1 pb-1.5">
@@ -321,16 +349,22 @@ export function DiagramFullscreenViewer({
           <HiXMark className="h-6 w-6" aria-hidden="true" />
         </button>
       </div>
-      {/* A tap beside the picture closes it (the picture itself does nothing). */}
+      {/* A tap beside the picture closes it (the picture itself does nothing). The slot is measured
+          (flex-1); with points the picture sits at its top and the points fill the room under it. */}
       <div
         ref={slotRef}
-        className="flex min-h-0 min-w-0 flex-1 items-center justify-center"
+        className={`flex min-h-0 min-w-0 flex-1 flex-col items-center overflow-hidden ${withPoints ? 'justify-start' : 'justify-center'}`}
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
         data-testid="diagram-fullscreen-backdrop"
       >
-        <div className="relative overflow-hidden" style={{ width: fit.boxW, height: fit.boxH }} data-testid="diagram-fullscreen-box" data-turned={fit.turned ? 'true' : undefined}>
+        <div
+          className="relative flex-shrink-0 overflow-hidden"
+          style={{ width: fit.boxW, height: fit.boxH }}
+          data-testid="diagram-fullscreen-box"
+          data-turned={fit.turned ? 'true' : undefined}
+        >
           <div style={fit.turned ? turnedBoardStyle(fit.height) : undefined}>
             <DrillDiagramBoard
               diagram={playback.diagram}
@@ -343,14 +377,30 @@ export function DiagramFullscreenViewer({
             />
           </div>
         </div>
+        {phased && <PhaseControls playback={playback} className="w-full flex-shrink-0 pt-1.5" testId="fullscreen-phase-controls" />}
+        {withPoints && (
+          <section
+            aria-label={pointsHeading || t('training.pointsHeading.goals', 'Key points')}
+            className="w-full min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-2"
+            data-testid="diagram-fullscreen-points"
+          >
+            {pointsHeading && <p className="mb-2.5 text-[12px] font-bold uppercase tracking-[0.14em] text-ink-3">{pointsHeading}</p>}
+            <ol className="flex flex-col gap-3">
+              {shownPoints.map((point, i) => (
+                <li key={i} className="flex items-start gap-3 text-[18px] font-medium leading-snug text-ink">
+                  <span
+                    className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-action font-display text-[16px] font-bold text-carbon"
+                    aria-hidden="true"
+                  >
+                    {i + 1}
+                  </span>
+                  <span className="min-w-0 pt-0.5">{point}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
       </div>
-      {phased && (
-        <PhaseControls
-          playback={playback}
-          className="flex-shrink-0 pt-1.5"
-          testId="fullscreen-phase-controls"
-        />
-      )}
     </FullscreenShell>
   );
 }
