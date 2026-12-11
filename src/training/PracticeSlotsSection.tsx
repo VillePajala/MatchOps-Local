@@ -164,7 +164,7 @@ export default function PracticeSlotsSection({ focus = false }: { focus?: boolea
         {t('training.slots.title', 'Practice slots')}
       </h3>
       <p className={`${subtextStyle} px-1`}>
-        {t('training.slots.hint', 'Your weekly practice times. The calendar shows the slot days not planned yet, and Home reminds you the day before.')}
+        {t('training.slots.hint', 'Your weekly practice times. The calendar shows the slot days with no practice session planned yet, and Home reminds you the day before.')}
       </p>
 
       {slots.length > 0 && (
@@ -209,7 +209,8 @@ export default function PracticeSlotsSection({ focus = false }: { focus?: boolea
             <span id="slot-weekday-label" className={labelStyle}>
               {t('training.slots.weekday', 'Weekday')}
             </span>
-            <div role="group" aria-labelledby="slot-weekday-label" className="grid grid-cols-7 gap-1">
+            {/* U16: whole 44 px targets - two rows (Ma–To, Pe–Su) on a phone, one row where seven fit. */}
+            <div role="group" aria-labelledby="slot-weekday-label" className="grid grid-cols-4 gap-1.5 min-[400px]:grid-cols-7" data-testid="slot-weekdays">
               {weekdays.map((d) => {
                 const on = draft.weekday === d.weekday;
                 return (
@@ -218,7 +219,7 @@ export default function PracticeSlotsSection({ focus = false }: { focus?: boolea
                     type="button"
                     aria-pressed={on}
                     onClick={() => setDraft({ ...draft, weekday: d.weekday })}
-                    className={`${on ? chipSelectedStyle : chipStyle} min-h-10! justify-center px-0! capitalize`}
+                    className={`${on ? chipSelectedStyle : chipStyle} min-h-11! justify-center px-0! capitalize`}
                     data-testid="slot-weekday"
                   >
                     {d.name}

@@ -40,7 +40,8 @@ export const teamHex = (diagram: Pick<DrillDiagram, 'teams'>, side: 'A' | 'B' | 
 
 /** A palette name as its colour; a version 1 free colour as it was written. */
 export const colorHex = (color: string | undefined, fallback: string): string =>
-  !color ? fallback : color in COLOR_HEX ? COLOR_HEX[color as DiagramColor] : color;
+  // Own keys only: an inherited name ("toString") is not a colour (T15).
+  !color ? fallback : Object.prototype.hasOwnProperty.call(COLOR_HEX, color) ? COLOR_HEX[color as DiagramColor] : color;
 
 export const OBJECT_DEFAULT_COLOR: Record<DrillObjectType, string> = {
   cone: '#ff8f1a',
@@ -203,11 +204,26 @@ export function ObjectShape({ type, r, color, still = false, netId }: ShapeProps
 }
 
 /** A player disc as the board draws it (also the tool buttons' icon). */
-export function PlayerShape({ r, fill, gk, still = false }: { r: number; fill: string; gk?: boolean; still?: boolean }) {
-  return gk ? (
-    <circle r={r} fill={GK_COLOR} stroke={fill} strokeWidth={Math.max(still ? 1.2 : 2.5, r * 0.24)} />
-  ) : (
-    <circle r={r} fill={fill} stroke={NAVY} strokeOpacity={0.55} strokeWidth={still ? 0.8 : 1.5} />
+export function PlayerShape({
+  r,
+  fill,
+  gk,
+  neutral = false,
+  still = false,
+}: {
+  r: number;
+  fill: string;
+  gk?: boolean;
+  /** A neutral / joker: a ring inside the disc, so the white disc does not read as a ball (C6). */
+  neutral?: boolean;
+  still?: boolean;
+}) {
+  if (gk) return <circle r={r} fill={GK_COLOR} stroke={fill} strokeWidth={Math.max(still ? 1.2 : 2.5, r * 0.24)} />;
+  return (
+    <>
+      <circle r={r} fill={fill} stroke={NAVY} strokeOpacity={0.55} strokeWidth={still ? 0.8 : 1.5} />
+      {neutral && <circle r={r * 0.74} fill="none" stroke={NAVY} strokeOpacity={0.7} strokeWidth={Math.max(1, r * 0.16)} data-testid="player-neutral-ring" />}
+    </>
   );
 }
 
@@ -222,10 +238,10 @@ export function NetPattern({ id }: { id: string }) {
 }
 
 /** A small picture of a thing for a button (28 x 28). */
-export function ObjectIcon({ type, color, id }: { type: DrillObjectType; color?: string; id: string }) {
+export function ObjectIcon({ type, color, id, px = 28 }: { type: DrillObjectType; color?: string; id: string; /** The picture's size on the screen. */ px?: number }) {
   const r = type === 'goal' || type === 'ladder' ? 5.4 : type === 'goal_small' || type === 'hurdle' ? 9 : 12;
   return (
-    <svg width={28} height={28} viewBox="-14 -14 28 28" aria-hidden="true">
+    <svg width={px} height={px} viewBox="-14 -14 28 28" aria-hidden="true">
       <defs>
         <NetPattern id={id} />
       </defs>
@@ -233,5 +249,33 @@ export function ObjectIcon({ type, color, id }: { type: DrillObjectType; color?:
         <ObjectShape type={type} r={r} color={color} netId={id} />
       </g>
     </svg>
+  );
+}
+
+/**
+ * A round magnet (round 4, design A, owner 2026-12-11): the face the drawing
+ * editor's magnet sheet and the Välineet list share, so a tool on the sheet and
+ * a row of equipment look like the same piece. `on`: the amber ring of the tool
+ * in use.
+ */
+export const MAGNET_FACE: React.CSSProperties = {
+  background: 'radial-gradient(80% 80% at 35% 25%, #2e3b58, #18213a)',
+  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18), 0 6px 10px -4px rgba(0,0,0,0.7), 0 2px 0 #0b1222',
+};
+const MAGNET_ON: React.CSSProperties = {
+  ...MAGNET_FACE,
+  boxShadow: '0 0 0 3px #ffb224, 0 6px 14px -4px rgba(255,160,30,0.5)',
+};
+
+export function MagnetDisc({ px, on = false, children, testId = 'magnet-disc' }: { px: number | string; on?: boolean; children: React.ReactNode; testId?: string }) {
+  return (
+    <span
+      className="flex flex-none items-center justify-center rounded-full text-ink"
+      style={{ width: px, height: px, ...(on ? MAGNET_ON : MAGNET_FACE) }}
+      aria-hidden="true"
+      data-testid={testId}
+    >
+      {children}
+    </span>
   );
 }

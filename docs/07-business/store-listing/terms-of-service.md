@@ -1,6 +1,6 @@
 # Terms of Service for MatchOps
 
-**Last Updated**: November 2026
+**Last Updated**: 9 December 2026
 **Terms Version**: 2026-11
 
 > **Hosted URL**: https://match-ops.com/terms (use this URL for Play Store submission) - redirects to `https://www.match-ops.com/terms`, verified live 2026-11-20.
@@ -19,6 +19,7 @@ MatchOps is a soccer coaching application with cloud sync that helps coaches:
 - Manage player rosters
 - Record player statistics
 - Organize leagues and tournaments
+- Plan practices and keep a drill library
 
 Your data is stored in your private cloud account and cached on your device for offline use.
 
@@ -64,7 +65,7 @@ Your data is protected with server-side encryption, encryption at rest, and row-
 This section is the data processing agreement between you and us under GDPR Art. 28(3). It is based on the standard contractual clauses between controllers and processors adopted by the European Commission in Implementing Decision (EU) 2021/915, and it applies whenever you enter personal data about other people (players and staff).
 
 - Roles: you - or the club you act for - are the controller of that data. MatchOps (Ville Pajala) is your processor.
-- Subject, nature and duration: storing, syncing and showing the data you enter (such as names, shirt numbers, positions, match events, statistics, notes and staff contact details) about the players and staff of your teams, for as long as your account exists.
+- Subject, nature and duration: storing, syncing and showing the data you enter (such as names, shirt numbers, positions, match events, statistics, notes, practice attendance marks and staff contact details) about the players and staff of your teams, for as long as your account exists.
 - Instructions: we process the data only to provide the service, on your documented instructions - these Terms and the actions you take in the app - unless EU or Finnish law requires otherwise; in that case we tell you first, unless the law forbids it.
 - Confidentiality: everyone authorised to process the data on our behalf is bound by confidentiality. We do not look at your content except when you ask us to or the law requires it.
 - Security (Art. 32): the data is hosted in the EU (Stockholm, Sweden), encrypted in transit (HTTPS/TLS) and at rest, and separated per account by row-level security. If a personal data breach affects your data, we notify you without undue delay.
@@ -81,7 +82,7 @@ Do not enter health data or other special categories of personal data (GDPR Art.
 
 ## Intellectual Property
 
-MatchOps and all related trademarks, logos, and content are the property of the developer (Ville Pajala). You do not acquire any ownership rights by using the app.
+MatchOps and all related trademarks, logos, and content are the property of the developer (Ville Pajala). You do not acquire any ownership rights by using the app. You may use, adapt and share the MatchOps ready-made drills as part of your own coaching.
 
 ## Disclaimer of Warranties
 
@@ -126,14 +127,14 @@ The app may interact with third-party services:
 - **Vercel** - For PWA web hosting
 - **Resend** - For account emails (sign-up confirmation, password reset) and, if you opt in, marketing emails
 - **Photon (Komoot)** - For place search in the match venue and starting-point fields; it receives the text you type there
-- **OpenAI, or another AI provider you connect** - For voice-note transcription and match report drafts, only through your own account and API key, and only if you connect one
+- **OpenAI, or another AI provider you connect** - For voice-note transcription, match report drafts and drafting drills, only through your own account and API key, and only if you connect one
 - **palloliitto.fi** - The rulebook is fetched from the Football Association of Finland's own site when you open a law
 
 Your use of these services is governed by their respective terms and policies.
 
 ## Optional AI Services
 
-MatchOps lets you connect your own account with a third-party AI provider to transcribe voice notes and draft reports. Any such use is governed by your agreement with that provider. MatchOps is not a party to it, does not receive the data, and is not responsible for the provider's processing, availability, output or fees.
+MatchOps lets you connect your own account with a third-party AI provider to transcribe voice notes, draft reports and draft drills. Any such use is governed by your agreement with that provider. MatchOps is not a party to it, does not receive the data, and is not responsible for the provider's processing, availability, output or fees.
 
 You are responsible for the content you record or dictate and for having the right to process it. Do not record health information or other special categories of personal data (see Player Data: Your Responsibilities).
 

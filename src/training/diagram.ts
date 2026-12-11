@@ -30,6 +30,10 @@
 import { easeStandard } from '@/playbook/motion';
 import { PITCH_LENGTH, PITCH_WIDTH } from '@/playbook/types';
 import {
+  DIAGRAM_ITEM_SCALE_MAX,
+  DIAGRAM_ITEM_SCALE_MIN,
+  DIAGRAM_SIZE_MAX,
+  DIAGRAM_SIZE_MIN,
   DRILL_DIAGRAM_VERSION,
   DRILL_OBJECT_TYPES,
   TRAINING_LIMITS,
@@ -83,6 +87,27 @@ export const isObjectTool = (tool: DiagramTool): tool is DrillObjectType =>
 
 /** Things that point somewhere and can be turned (owner: goals, mannequins, ladders, hurdles). */
 export const ROTATABLE_OBJECTS: readonly DrillObjectType[] = ['goal', 'goal_small', 'mannequin', 'ladder', 'hurdle'];
+
+/**
+ * Orientation (Treenit phase 1, E; round 2). The stored drawing has ONE
+ * orientation. Every surface shows it turned by `displayTurn(area)` (degrees
+ * clockwise: the half pitch lies along the portrait phone, goal on the right),
+ * and what the coach reads stays upright on the screen:
+ * - a thing the coach cannot turn (the coach, cones, poles, balls...) is
+ *   drawn turned back by `turn`;
+ * - a text's own turn is measured from the screen's up, so a text is
+ *   upright on the screen at rot 0 in every view;
+ * - a thing the coach turns (goals, ladders, hurdles, mannequins) belongs to
+ *   the pitch's lines and turns with the pitch (a goal stays on its line).
+ */
+export const keepsUpright = (type: DrillObjectType): boolean => !ROTATABLE_OBJECTS.includes(type);
+
+/** The angle (degrees clockwise) a thing is drawn at on the board, the display turned `turn`. */
+export const objectDrawnRot = (o: { type: DrillObjectType; rot?: number }, turn = 0): number =>
+  keepsUpright(o.type) ? (o.rot ?? 0) - turn : (o.rot ?? 0);
+
+/** The angle a text is drawn at on the board, the display turned `turn` (rot 0 = upright on the screen). */
+export const textDrawnRot = (t: { rot?: number }, turn = 0): number => (t.rot ?? 0) - turn;
 /** Things whose colour the coach picks (a marker comes in many colours). */
 export const COLOURED_OBJECTS: readonly DrillObjectType[] = ['marker', 'cone', 'cone_tall', 'pin', 'pole', 'mannequin', 'ring', 'hurdle'];
 
@@ -97,15 +122,66 @@ export interface DiagramItemRef {
   index: number;
 }
 
-export const emptyDiagram = (area: DrillDiagramArea = 'half'): DrillDiagram => ({
-  v: DRILL_DIAGRAM_VERSION,
-  area,
-  players: [],
-  objects: [],
-  arrows: [],
-  zones: [],
-  texts: [],
-});
+// ---------------------------------------------------------------------------
+// Sizes ("Merkkien koko"): the drawing's own size for every mark, and a
+// player's or a thing's own size on top of it. Positions never change.
+// ---------------------------------------------------------------------------
+
+/** The drawing-wide sizes offered (`DrillDiagram.itemScale`): very small, small, normal, large. */
+export const DIAGRAM_SIZE_STEPS = [0.5, 0.75, 1, 1.25] as const;
+
+/** A player's or a thing's own sizes, stepped with - / + (DIAGRAM_ITEM_SCALE_MIN..MAX). */
+export const ITEM_SCALE_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5] as const;
+
+/**
+ * The size a NEW drawing on this area starts with: smaller marks on a full
+ * pitch (a cone drawn at the normal size covers metres of it). A saved
+ * drawing keeps its own size (absent = 1).
+ */
+export const defaultItemScale = (area: DrillDiagramArea): number => (area === 'full' ? 0.75 : 1);
+
+/** The drawing's size for every mark (absent = 1). */
+export const itemScaleOf = (d: Pick<DrillDiagram, 'itemScale'>): number => d.itemScale ?? 1;
+
+/** An item's own size (absent = 1). */
+export const ownScale = (item: { scale?: number }): number => item.scale ?? 1;
+
+/** The drawing's size set: clamped, the key left out at 1 (as a drawing saved before sizes has it). */
+export function withItemScale(d: DrillDiagram, value: number): DrillDiagram {
+  const k = Number.isFinite(value) ? Math.round(Math.min(DIAGRAM_SIZE_MAX, Math.max(DIAGRAM_SIZE_MIN, value)) * 100) / 100 : 1;
+  if (k === itemScaleOf(d)) return d;
+  if (k !== 1) return { ...d, itemScale: k };
+  const { itemScale: _k, ...rest } = d;
+  return rest;
+}
+
+/** An item with its own size set (clamped; the key left out at 1). */
+export function withOwnScale<I extends { scale?: number }>(item: I, value: number): I {
+  const k = Number.isFinite(value) ? Math.round(Math.min(DIAGRAM_ITEM_SCALE_MAX, Math.max(DIAGRAM_ITEM_SCALE_MIN, value)) * 100) / 100 : 1;
+  const { scale: _s, ...rest } = item;
+  return (k === 1 ? rest : { ...rest, scale: k }) as I;
+}
+
+/** The next own size up (+1) or down (-1) from `current`, or `current` at the end of the steps. */
+export function stepItemScale(current: number, dir: -1 | 1): number {
+  const steps = ITEM_SCALE_STEPS as readonly number[];
+  if (dir > 0) return steps.find((s) => s > current + 1e-6) ?? current;
+  return [...steps].reverse().find((s) => s < current - 1e-6) ?? current;
+}
+
+export const emptyDiagram = (area: DrillDiagramArea = 'half'): DrillDiagram => {
+  const k = defaultItemScale(area);
+  return {
+    v: DRILL_DIAGRAM_VERSION,
+    area,
+    players: [],
+    objects: [],
+    arrows: [],
+    zones: [],
+    texts: [],
+    ...(k !== 1 ? { itemScale: k } : {}),
+  };
+};
 
 export const isDiagramEmpty = (d: DrillDiagram | null | undefined): boolean =>
   !d ||
@@ -136,6 +212,25 @@ export function diagramAspect(area: DrillDiagramArea): number {
       return 1;
   }
 }
+
+/**
+ * The ONE display transform (owner round 2, 2026-12-10). The installed app is
+ * locked to portrait, so every surface shows a drawing the same way: a board
+ * wider than long (the half pitch) turned 90 degrees clockwise - its goal on
+ * the RIGHT - and every other board as stored. The form preview, the full
+ * screen, the cards, the picker's thumbnails, the share images and the PDF all
+ * ask this, so the field never changes direction between them. The stored
+ * drawing keeps its one canonical orientation; what is read stays upright
+ * (objectDrawnRot / textDrawnRot with this turn).
+ */
+export const displayTurned = (area: DrillDiagramArea): boolean => diagramAspect(area) > 1.05;
+
+/** The display's turn in degrees clockwise (0 or 90). */
+export const displayTurn = (area: DrillDiagramArea): 0 | 90 => (displayTurned(area) ? 90 : 0);
+
+/** The width : height of the picture as shown (the turned half pitch is taller than wide). */
+export const displayAspect = (area: DrillDiagramArea): number =>
+  displayTurned(area) ? 1 / diagramAspect(area) : diagramAspect(area);
 
 /** One y unit in x units on screen (full 1, half 0.5, grid 0.68): turns diagram units into even ones. */
 export const evenK = (area: DrillDiagramArea): number => PITCH_WIDTH / (diagramAspect(area) * PITCH_LENGTH);
@@ -984,7 +1079,7 @@ export const LONG_ALONG: readonly DrillObjectType[] = ['ladder'];
 
 /** A thing's long axis in pixels: its two ends. */
 function objectAxis(o: DrillDiagramObject, c: DiagramPoint, r: number): [DiagramPoint, DiagramPoint] {
-  const reach = Math.max(0, OBJECT_REACH[o.type] - 0.6) * r;
+  const reach = Math.max(0, OBJECT_REACH[o.type] - 0.6) * r * ownScale(o);
   const rad = ((o.rot ?? 0) * Math.PI) / 180;
   const [ux, uy] = LONG_ALONG.includes(o.type) ? [-Math.sin(rad), Math.cos(rad)] : [Math.cos(rad), Math.sin(rad)];
   return [
@@ -1030,7 +1125,10 @@ function distToZoneEdge(z: DrillDiagramZone, p: DiagramPoint, px: (p: DiagramPoi
  * strokes, strokes over zones (a zone is hit on its edge only, so a tap
  * inside it still reaches the grass); the last drawn (topmost) wins among
  * equals.
- * `discPx` is the drawn disc radius (long things reach further).
+ * `discPx` is the drawn disc radius at the normal size: the drawing's size
+ * (`itemScale`) and an item's own `scale` grow or shrink what it reaches,
+ * while `radiusPx` (the finger's reach) stays, so a small mark is still easy
+ * to tap (long things reach further).
  */
 export function hitTest(
   diagram: DrillDiagram,
@@ -1039,46 +1137,63 @@ export function hitTest(
   height: number,
   radiusPx: number,
   discPx = radiusPx * 0.6,
+  /** The display's turn (texts are measured from the screen's up, see textDrawnRot). */
+  turn = 0,
+  /**
+   * How far a line (an arrow, a pen stroke, a zone's edge) reaches. The editor keeps it
+   * tighter than `radiusPx` while a placing / drawing tool is on, so a new item or line can
+   * start close beside an existing line without grabbing it.
+   */
+  lineRadiusPx = radiusPx,
 ): DiagramItemRef | null {
   const sx = width / PITCH_WIDTH;
   const sy = height / PITCH_LENGTH;
   const px = (p: DiagramPoint): DiagramPoint => [p[0] * sx, p[1] * sy];
   const tap = px(at);
-  const closest = (refs: { ref: DiagramItemRef; d: number }[]): { ref: DiagramItemRef; d: number } | null => {
-    let found: { ref: DiagramItemRef; d: number } | undefined;
-    for (const c of refs) if (c.d <= radiusPx && (!found || c.d <= found.d)) found = c;
+  type Near = { ref: DiagramItemRef; d: number };
+  /** The nearest within `reach` (the last drawn wins a tie). */
+  const closest = (refs: Near[], reach = radiusPx): Near | null => {
+    let found: Near | undefined;
+    for (const c of refs) if (c.d <= reach && (!found || c.d <= found.d)) found = c;
     return found ?? null;
   };
-  const nearest = (refs: { ref: DiagramItemRef; d: number }[]): DiagramItemRef | null => closest(refs)?.ref ?? null;
-  const fontPx = textFontPx(width);
+  const nearestLine = (refs: Near[]): DiagramItemRef | null => closest(refs, lineRadiusPx)?.ref ?? null;
+  const k = itemScaleOf(diagram);
+  const fontPx = textFontPx(width) * k;
+  const disc = discPx * k;
   const discs = closest([
     ...diagram.objects.map((o, index) => {
-      const [a, b] = objectAxis(o, px([o.x, o.y]), discPx);
+      const [a, b] = objectAxis(o, px([o.x, o.y]), disc);
       return { ref: { list: 'objects', index } as DiagramItemRef, d: distToSegment(tap, a, b) };
     }),
     ...(diagram.texts ?? []).map((t, index) => {
       const c = px([t.x, t.y]);
-      const rad = ((t.rot ?? 0) * Math.PI) / 180;
+      const rad = (textDrawnRot(t, turn) * Math.PI) / 180;
       const reach = Math.max(0, textHalfWidth(t.text, fontPx) - radiusPx * 0.5);
       const a: DiagramPoint = [c[0] - Math.cos(rad) * reach, c[1] - Math.sin(rad) * reach];
       const b: DiagramPoint = [c[0] + Math.cos(rad) * reach, c[1] + Math.sin(rad) * reach];
       return { ref: { list: 'texts', index } as DiagramItemRef, d: distToSegment(tap, a, b) };
     }),
-    ...diagram.players.map((p, index) => ({ ref: { list: 'players', index } as DiagramItemRef, d: dist(px([p.x, p.y]), tap) })),
+    // A player bigger than the normal disc is hit on its whole disc.
+    ...diagram.players.map((p, index) => ({
+      ref: { list: 'players', index } as DiagramItemRef,
+      d: Math.max(0, dist(px([p.x, p.y]), tap) - Math.max(0, disc * ownScale(p) - discPx)),
+    })),
   ]);
   const arrow = closest(
     diagram.arrows.map((a, index) => ({ ref: { list: 'arrows', index } as DiagramItemRef, d: distToPolyline(tap, arrowPolyline(a, px)) })),
+    lineRadiusPx,
   );
-  if (discs && !(arrow && discs.d > discPx * 0.8 && arrow.d < discs.d)) return discs.ref;
+  if (discs && !(arrow && discs.d > disc * 0.8 && arrow.d < discs.d)) return discs.ref;
   if (arrow) return arrow.ref;
-  const stroke = nearest(
+  const stroke = nearestLine(
     (diagram.drawings ?? []).map((s, index) => ({
       ref: { list: 'drawings', index } as DiagramItemRef,
       d: distToPolyline(tap, smoothPolyline(s.points.map(px), 6)),
     })),
   );
   if (stroke) return stroke;
-  return nearest(diagram.zones.map((z, index) => ({ ref: { list: 'zones', index } as DiagramItemRef, d: distToZoneEdge(z, tap, px) })));
+  return nearestLine(diagram.zones.map((z, index) => ({ ref: { list: 'zones', index } as DiagramItemRef, d: distToZoneEdge(z, tap, px) })));
 }
 
 /** The position of a player near the tap (an arrow end snaps onto it), else the tap itself. */
@@ -1360,7 +1475,7 @@ export function addFormation(
 }
 
 // ---------------------------------------------------------------------------
-// Phases (plan section 13.12 #33): 2-4 frames of one drill. Frame 1 is the
+// Phases (plan section 13.12 #33): 2-6 frames of one drill (TRAINING_LIMITS.DIAGRAM_FRAMES_MAX). Frame 1 is the
 // diagram itself; a later frame stores where its players / things stand (by
 // id) and its own arrows. An item exists in every frame: the editor adds it
 // to, or deletes it from, all frames at once. See DrillDiagramFrame (types).
@@ -1693,7 +1808,7 @@ export type DiagramEditorAction =
    * waypoint (`via`); `insertAt` = the drag started on the route's line there:
    * a new waypoint goes in at that spot and follows the finger.
    */
-  | { type: 'dragHandle'; handle: HandleKind; at: DiagramPoint; index?: number; insertAt?: DiagramPoint }
+  | { type: 'dragHandle'; handle: HandleKind; at: DiagramPoint; index?: number; insertAt?: DiagramPoint; turn?: number }
   | { type: 'dragEnd' }
   | { type: 'dragCancel' }
   | { type: 'drawArrow'; kind: ArrowTool; from: DiagramPoint; to: DiagramPoint }
@@ -1715,6 +1830,13 @@ export type DiagramEditorAction =
   | { type: 'numberPlayers' }
   | { type: 'nudge'; dx: number; dy: number }
   | { type: 'setPlayer'; patch: PlayerPatch }
+  /** The selected players' and things' own size one step up / down, or back to normal (`reset`). */
+  | { type: 'scaleItems'; dir: -1 | 1 }
+  | { type: 'resetScale' }
+  /** The selected players' and things' own size set to `value` (the selection sheet's slider). */
+  | { type: 'setItemScale'; value: number }
+  /** The drawing's size for every mark ("Merkkien koko"). */
+  | { type: 'itemScale'; value: number }
   | { type: 'setObject'; patch: ObjectPatch }
   | { type: 'setArrow'; patch: ArrowPatch }
   | { type: 'setZone'; patch: ZonePatch }
@@ -1815,12 +1937,17 @@ function applyHandle(
   rawAt: DiagramPoint,
   index = -1,
   insertAt?: DiagramPoint,
+  turn = 0,
 ): DrillDiagram {
   const ref = single(state);
   if (!ref) return base;
   const area = base.area;
   const at = handle === 'rotate' || handle === 'bend' ? clampPoint(rawAt) : snapIf(state, clampPoint(rawAt));
-  if (handle === 'rotate') return setRotation(base, ref, angleTo(itemAnchor(base, ref), at, area));
+  if (handle === 'rotate') {
+    // A text's turn is counted from the screen's up (textDrawnRot): the board's angle plus the display's turn.
+    const angle = angleTo(itemAnchor(base, ref), at, area);
+    return setRotation(base, ref, ref.list === 'texts' ? angle + turn : angle);
+  }
   if (ref.list === 'arrows' && handle === 'via') {
     return {
       ...base,
@@ -1877,24 +2004,26 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       };
     case 'tap': {
       const { tool } = state;
-      // The pen draws with a moving finger only: a tap leaves no mark.
-      if (tool === 'pen') return state;
-      if (tool === 'select') {
-        if (action.hit) {
-          const hit = action.hit;
-          const one = single(state);
-          // A tap on the line of the selected arrow adds a waypoint there (then drag its handle).
-          if (!state.multi && hit.list === 'arrows' && one && sameRef(one, hit)) {
-            return diagramEditorReducer(state, { type: 'addVia', at: action.at });
-          }
-          if (state.multi) {
-            const next = hasRef(state.selected, hit) ? state.selected.filter((r) => !sameRef(r, hit)) : [...state.selected, hit];
-            return { ...state, selected: next, full: false, mergeKey: null };
-          }
-          // Tap the selected item again to let go of it.
-          const only = single(state);
-          return { ...state, selected: only && sameRef(only, hit) ? [] : [hit], full: false, mergeKey: null };
+      // Round 5 (owner 2026-12-11): a tap on an existing item selects it whatever tool is on (the
+      // tool stays). One exception: the second tap of a tapped arrow ends the arrow there (on a
+      // player it snaps onto them), so "tap the start, tap the end" still reaches a player.
+      if (action.hit && !(isArrowTool(tool) && state.arrowStart)) {
+        const hit = action.hit;
+        const one = single(state);
+        // A tap on the line of the selected arrow adds a waypoint there (then drag its handle).
+        if (!state.multi && hit.list === 'arrows' && one && sameRef(one, hit)) {
+          return diagramEditorReducer(state, { type: 'addVia', at: action.at });
         }
+        if (state.multi) {
+          const next = hasRef(state.selected, hit) ? state.selected.filter((r) => !sameRef(r, hit)) : [...state.selected, hit];
+          return { ...state, selected: next, full: false, mergeKey: null };
+        }
+        // Tap the selected item again to let go of it.
+        return { ...state, selected: one && sameRef(one, hit) ? [] : [hit], arrowStart: null, full: false, mergeKey: null };
+      }
+      // The pen draws with a moving finger only: a tap on the grass leaves no mark (and lets go of a selection).
+      if (tool === 'pen') return state.selected.length > 0 ? { ...state, selected: [], mergeKey: null } : state;
+      if (tool === 'select') {
         if (state.selected.length > 0) return commit(state, moveItemsTo(state.diagram, state.selected, snapIf(state, action.at)));
         return state;
       }
@@ -1933,7 +2062,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     }
     case 'dragHandle': {
       const base = state.dragBase ?? state.diagram;
-      return { ...state, dragBase: base, diagram: applyHandle(state, base, action.handle, action.at, action.index, action.insertAt) };
+      return { ...state, dragBase: base, diagram: applyHandle(state, base, action.handle, action.at, action.index, action.insertAt, action.turn) };
     }
     case 'dragEnd': {
       const base = state.dragBase;
@@ -2013,6 +2142,34 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       return commit(state, numberPlayers(state.diagram, state.selected));
     case 'nudge':
       return commit(state, translateItems(state.diagram, state.selected, action.dx, action.dy), { mergeKey: 'nudge' });
+    case 'scaleItems':
+    case 'resetScale':
+    case 'setItemScale': {
+      const players = indexesOf(state, 'players');
+      const objects = indexesOf(state, 'objects');
+      if (players.size === 0 && objects.size === 0) return state;
+      const size = <I extends { scale?: number }>(item: I): I =>
+        withOwnScale(
+          item,
+          action.type === 'resetScale' ? 1 : action.type === 'setItemScale' ? action.value : stepItemScale(ownScale(item), action.dir),
+        );
+      const next = {
+        ...state.diagram,
+        players: state.diagram.players.map((p, i) => (players.has(i) ? size(p) : p)),
+        objects: state.diagram.objects.map((o, i) => (objects.has(i) ? size(o) : o)),
+      };
+      const same =
+        next.players.every((p, i) => ownScale(p) === ownScale(state.diagram.players[i])) &&
+        next.objects.every((o, i) => ownScale(o) === ownScale(state.diagram.objects[i]));
+      if (same) return state;
+      // Repeated taps on - / + (or a slide) for the same selection are one undo step.
+      const key = `scale:${state.selected.map((r) => `${r.list}${r.index}`).join(',')}`;
+      return commit(state, next, action.type === 'resetScale' ? {} : { mergeKey: key });
+    }
+    case 'itemScale': {
+      const next = withItemScale(state.diagram, action.value);
+      return next === state.diagram ? state : commit(state, next);
+    }
     case 'setPlayer': {
       const idx = indexesOf(state, 'players');
       if (idx.size === 0) return state;
@@ -2132,7 +2289,8 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       // Clear empties the whole drill: every frame goes with the items.
       return isDiagramEmpty(state.diagram) && !hasPhases(state.doc)
         ? state
-        : commitFrames(state, { ...emptyDiagram(state.diagram.area), ...(state.diagram.teams ? { teams: state.diagram.teams } : {}) }, 0);
+        : // The drawing keeps its teams' colours and its size for the marks.
+          commitFrames(state, withItemScale({ ...emptyDiagram(state.diagram.area), ...(state.diagram.teams ? { teams: state.diagram.teams } : {}) }, itemScaleOf(state.diagram)), 0);
     case 'frame': {
       const index = Math.max(0, Math.min(frameCount(state.doc) - 1, action.index));
       if (index === state.frame) return state;
@@ -2150,8 +2308,14 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       const result = moveFrame(state.doc, state.frame, action.dir);
       return result.ok ? commitFrames(state, result.diagram, result.frame) : state;
     }
-    case 'area':
-      return action.area === state.diagram.area ? state : commit(state, { ...state.diagram, area: action.area });
+    case 'area': {
+      if (action.area === state.diagram.area) return state;
+      const next = { ...state.diagram, area: action.area };
+      // A new, still empty drawing takes the new area's size for the marks (unless the coach picked one);
+      // a drawing with content keeps its look.
+      const fresh = isDiagramEmpty(state.diagram) && !hasPhases(state.doc) && itemScaleOf(state.diagram) === defaultItemScale(state.diagram.area);
+      return commit(state, fresh ? withItemScale(next, defaultItemScale(action.area)) : next);
+    }
     case 'reset':
       return initialEditorState(action.diagram);
   }
@@ -2184,6 +2348,8 @@ export function handlesFor(
   discPx: number,
   /** The waypoint last touched: it gets an "x" to take it away. */
   activeVia: number | null = null,
+  /** The display's turn: a text's turn handle sits above it on the screen. */
+  turn = 0,
 ): DiagramHandle[] {
   if (!ref || validRefs(d, [ref]).length === 0) return [];
   const sx = width / PITCH_WIDTH;
@@ -2199,12 +2365,13 @@ export function handlesFor(
     case 'objects': {
       const o = d.objects[ref.index];
       if (!ROTATABLE_OBJECTS.includes(o.type)) return [];
-      const reach = LONG_ALONG.includes(o.type) ? OBJECT_REACH[o.type] * discPx : discPx * 0.9;
+      const size = discPx * itemScaleOf(d) * ownScale(o);
+      const reach = LONG_ALONG.includes(o.type) ? OBJECT_REACH[o.type] * size : Math.max(discPx, size) * 0.9;
       return [{ kind: 'rotate', at: up(px([o.x, o.y]), o.rot ?? 0, reach + HANDLE_GAP) }];
     }
     case 'texts': {
       const t = d.texts[ref.index];
-      return [{ kind: 'rotate', at: up(px([t.x, t.y]), t.rot ?? 0, textFontPx(width) * 0.7 + HANDLE_GAP) }];
+      return [{ kind: 'rotate', at: up(px([t.x, t.y]), textDrawnRot(t, turn), textFontPx(width) * itemScaleOf(d) * 0.7 + HANDLE_GAP) }];
     }
     case 'arrows': {
       const a = d.arrows[ref.index];
