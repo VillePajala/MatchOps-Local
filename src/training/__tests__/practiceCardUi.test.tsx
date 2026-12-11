@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import PracticeCard from '../PracticeCard';
 import type { DrillDiagram, GroupsBlock, TrainingSession } from '../types';
+import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 
 /** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
 const mockGroups = { on: true };
@@ -35,9 +36,11 @@ const mockSettings = {
   ],
   playerLevels: {},
 };
+const mockSaveRun = jest.fn().mockResolvedValue(true);
+const mockRuns: Record<string, unknown> = {};
 jest.mock('../useTrainingSettings', () => ({
   useTrainingRoster: () => mockRoster,
-  useTrainingSettings: () => ({ ...mockSettings, update: jest.fn() }),
+  useTrainingSettings: () => ({ ...mockSettings, runs: mockRuns, update: jest.fn(), saveRun: mockSaveRun }),
 }));
 jest.mock('@/hooks/usePersonnel', () => ({
   usePersonnel: () => ({
@@ -50,6 +53,8 @@ jest.mock('@/hooks/usePersonnel', () => ({
 const mockSyncWakeLock = jest.fn().mockResolvedValue(undefined);
 jest.mock('@/hooks/useWakeLock', () => ({ useWakeLock: () => ({ syncWakeLock: mockSyncWakeLock }) }));
 jest.mock('@/hooks/useModalHardwareBack', () => ({ useModalHardwareBack: jest.fn() }));
+/** The share sheet reads the drill library (a harjoite's equipment); none here. */
+jest.mock('../useDrills', () => ({ useDrills: () => ({ drills: [], isLoading: false, isError: false }) }));
 
 /** The fixture with a picture on the rondo block (17:30 start: 17:30 / 17:40 / 17:55-18:19). */
 const cardSession = (overrides: Partial<TrainingSession> = {}) => {
@@ -89,6 +94,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   window.sessionStorage.clear();
   window.localStorage.removeItem('matchops.training.cardViewer');
+  // The one-time "tap to enlarge" hint is seen: tests of it clear this themselves.
+  window.localStorage.setItem('matchops.training.thumbHintSeen', '1');
   mockSettings.attendanceEnabled = true;
 });
 afterEach(() => {
@@ -101,9 +108,12 @@ describe('PracticeCard: the session at a glance', () => {
     renderCard(cardSession({ expectedCount: 30 }));
     const card = screen.getByTestId('practice-card');
     expect(within(card).getByRole('heading', { name: 'Syötöt' })).toBeInTheDocument();
-    expect(card).toHaveTextContent('Whole age group');
+    // U11: the coach's only team names the practice, as on the PDF.
+    expect(card).toHaveTextContent('PEPO P10 · ');
+    expect(card).not.toHaveTextContent('Whole age group');
     expect(screen.getByTestId('card-meta')).toHaveTextContent('17:30–18:19 · 49 min · Kimpinen · ≈30 players · Ville');
-    // The warm-up converted from the old warm-up block: its text as the instructions.
+    // The warm-up converted from the old warm-up block: its text as the instructions (r5: under its head).
+    fireEvent.click(within(screen.getAllByTestId('card-block')[0]).getByTestId('card-block-toggle'));
     expect(screen.getAllByTestId('card-description')[0]).toHaveTextContent('Jog Two laps');
     expect(screen.getByTestId('card-model')).toHaveTextContent('B · Stations, groups rotate');
     // #10: the coach's name on their piste.
@@ -122,7 +132,8 @@ describe('PracticeCard: the session at a glance', () => {
       'Group 3 · 2: Cia, Fia',
     ]);
     expect(screen.getByTestId('card-points')).toHaveTextContent('Open body shape');
-    expect(screen.getByTestId('card-attendance-count')).toHaveTextContent('6/6');
+    // r5: never "6/6" by default - nothing is marked until the coach marks it.
+    expect(screen.getByTestId('card-attendance-count')).toHaveTextContent('not marked');
     // The screen stays awake while the card is open.
     expect(mockSyncWakeLock).toHaveBeenCalledWith(true);
   });
@@ -134,14 +145,15 @@ describe('PracticeCard: the session at a glance', () => {
    * from "min" (C3).
    * @edge-case
    */
-  it('a block head shows the whole name and opens the drill; Share and Edit are under the title', () => {
+  it('a block head shows the whole name; its picture across the card opens the drill; Share and Edit are under the title', () => {
     renderCard(cardSession());
     const block = screen.getAllByTestId('card-block')[1];
     const name = within(block).getByTestId('card-block-name');
     expect(name).toHaveTextContent('Rondo 4v1');
     expect(name.className).toContain('break-words');
     expect(name.className).not.toMatch(/truncate|line-clamp/);
-    fireEvent.click(within(block).getByTestId('card-block-open'));
+    expect(within(block).getByTestId('card-drill-thumb').className).toContain('w-full');
+    fireEvent.click(within(block).getByTestId('card-drill-thumb'));
     expect(screen.getByTestId('card-drill-view')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('card-drill-close'));
 
@@ -219,6 +231,12 @@ describe('PracticeCard: the session at a glance', () => {
         b.type === 'activity' && b.drillId === 'drill_1' ? { ...b, easier: 'Isompi ruutu', harder: 'Kaksi kosketusta' } : b,
       ),
     });
+    // r5: folded away until the head is opened (the plan was a wall of text).
+    expect(screen.queryByTestId('card-adaptations')).not.toBeInTheDocument();
+    const head = within(screen.getAllByTestId('card-block')[1]).getByTestId('card-block-toggle');
+    expect(head).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(head);
+    expect(head).toHaveAttribute('aria-expanded', 'true');
     const compact = screen.getAllByTestId('card-adaptations');
     expect(compact).toHaveLength(1);
     expect(compact[0].textContent).toBe('Easier:Isompi ruutuHarder:Kaksi kosketusta');
@@ -252,35 +270,101 @@ describe('PracticeCard: the session at a glance', () => {
   });
 });
 
-describe('PracticeCard: block timer', () => {
-  /** @critical start / next block / finish; the time left and the next station change. */
-  it('starts, counts down, moves block by block and finishes', () => {
+const runIndex = () => Number(screen.getByTestId('run-now').getAttribute('data-index'));
+
+describe('PracticeCard: run mode (r5)', () => {
+  /** @critical start / next block / finish into the summary; the time left and the next station change. */
+  it('starts, counts down, moves block by block and finishes into the summary', () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
     renderCard(cardSession());
     fireEvent.click(screen.getByTestId('timer-start'));
-    expect(currentBlocks()).toEqual([0]);
+    expect(screen.getByTestId('practice-run')).toBeInTheDocument();
+    expect(runIndex()).toBe(0);
+    expect(screen.getByTestId('run-ordinal')).toHaveTextContent('Drill 1 / 3');
+    // 10:00 start + 49 min of blocks.
+    expect(screen.getByTestId('run-ends')).toHaveTextContent('Practice ends 10:49');
     expect(screen.getByTestId('timer-remaining')).toHaveTextContent('10:00');
+    expect(screen.getByTestId('run-caption')).toHaveTextContent('left · drill ends 10:10');
+    expect(screen.getByTestId('run-next-text')).toHaveTextContent('Rondo 4v1 · 15 min');
+    expect(screen.getAllByTestId('run-segment').map((x) => x.getAttribute('data-state'))).toEqual(['on', 'todo', 'todo']);
     act(() => {
       jest.advanceTimersByTime(65_000);
     });
     expect(screen.getByTestId('timer-remaining')).toHaveTextContent('8:55');
 
     fireEvent.click(screen.getByTestId('timer-next'));
-    expect(currentBlocks()).toEqual([1]);
+    expect(runIndex()).toBe(1);
     expect(screen.getByTestId('timer-remaining')).toHaveTextContent('15:00');
+    expect(screen.getByTestId('run-name')).toHaveTextContent('Rondo 4v1');
+    expect(screen.getByTestId('run-points')).toHaveTextContent('Open body shape');
+    expect(screen.getByTestId('run-hero')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('timer-next'));
-    expect(currentBlocks()).toEqual([2]);
+    expect(runIndex()).toBe(2);
     expect(screen.getByTestId('timer-rotation')).toHaveTextContent('Next change 8:00');
-    act(() => {
-      jest.advanceTimersByTime(9 * 60_000);
-    });
-    expect(screen.getAllByTestId('card-rotation-row').map((r) => r.getAttribute('data-current'))).toEqual([null, 'true', null]);
     expect(screen.getByTestId('timer-next')).toHaveTextContent('Finish');
 
     fireEvent.click(screen.getByTestId('timer-next'));
-    expect(screen.getByTestId('timer-start')).toBeInTheDocument();
+    expect(screen.getByTestId('practice-summary')).toBeInTheDocument();
+    expect(screen.getByTestId('summary-drills')).toHaveTextContent('3/3');
     expect(window.sessionStorage.getItem('matchops.training.timer.ts_1')).toBeNull();
+  });
+
+  /** @critical owner r5: no pause - a block whose time is up moves on by itself; a sleeping phone catches up exactly. */
+  it('moves on by itself when a block ends, and catches up after a long sleep', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('timer-start'));
+    act(() => {
+      jest.advanceTimersByTime(10 * 60_000);
+    });
+    expect(runIndex()).toBe(1);
+    expect(screen.getByTestId('timer-remaining')).toHaveTextContent('15:00');
+    // The last 30 s turn the countdown amber.
+    act(() => {
+      jest.advanceTimersByTime(14 * 60_000 + 31_000);
+    });
+    expect(screen.getByTestId('timer-remaining')).toHaveAttribute('data-warning', 'true');
+    // Asleep past the end of everything: the summary, with the planned end as the end time.
+    act(() => {
+      jest.setSystemTime(new Date(2026, 11, 1, 12, 0));
+      jest.advanceTimersByTime(1000);
+    });
+    expect(screen.getByTestId('practice-summary')).toBeInTheDocument();
+    expect(screen.getByTestId('summary-line')).toHaveTextContent('10:00–10:49');
+    expect(screen.getByTestId('summary-minutes')).toHaveTextContent('49min');
+  });
+
+  it('+1 min lengthens the block on; previous goes back to the start of the one before', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('timer-start'));
+    expect(screen.getByTestId('timer-previous')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('timer-add-minute'));
+    expect(screen.getByTestId('timer-remaining')).toHaveTextContent('11:00');
+    expect(screen.getByTestId('run-ends')).toHaveTextContent('Practice ends 10:50');
+    fireEvent.click(screen.getByTestId('timer-next'));
+    expect(screen.getByTestId('timer-remaining')).toHaveTextContent('15:00');
+    fireEvent.click(screen.getByTestId('timer-previous'));
+    expect(runIndex()).toBe(0);
+    expect(screen.getByTestId('timer-remaining')).toHaveTextContent('10:00');
+  });
+
+  /** owner: blue = break; a break shows what comes next. */
+  it('a break is blue, is not counted as a drill and shows what comes next', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    const base = cardSession();
+    const drink = { id: 'b_break', type: 'activity' as const, phase: 'break' as const, minutes: 5, drillId: null };
+    renderCard({ ...base, blocks: [base.blocks[0], drink, base.blocks[1]] });
+    fireEvent.click(screen.getByTestId('timer-start'));
+    expect(screen.getByTestId('run-next-text')).toHaveTextContent('Break · 5 min');
+    expect(screen.getAllByTestId('run-segment')[1]).toHaveAttribute('data-break', 'true');
+    fireEvent.click(screen.getByTestId('timer-next'));
+    expect(screen.getByTestId('run-now')).toHaveAttribute('data-break', 'true');
+    expect(screen.getByTestId('run-ordinal')).toHaveTextContent('Break');
+    expect(screen.getByTestId('run-break-next')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('timer-next'));
+    expect(screen.getByTestId('run-ordinal')).toHaveTextContent('Drill 2 / 2');
   });
 
   /** @critical owner 2026-12-04: a short vibration at each station change and block end; can be turned off. */
@@ -289,9 +373,9 @@ describe('PracticeCard: block timer', () => {
     const vibrate = jest.fn().mockReturnValue(true);
     Object.defineProperty(window.navigator, 'vibrate', { value: vibrate, configurable: true, writable: true });
     try {
-      renderCard(cardSession());
-      fireEvent.click(screen.getByTestId('timer-start'));
+      const first = render(<PracticeCard session={cardSession()} onChange={jest.fn()} onClose={jest.fn()} />);
       expect(screen.getByTestId('timer-vibrate')).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(screen.getByTestId('timer-start'));
       act(() => {
         jest.advanceTimersByTime(10 * 60_000);
       });
@@ -299,18 +383,22 @@ describe('PracticeCard: block timer', () => {
       expect(vibrate).toHaveBeenLastCalledWith([250, 120, 250]);
 
       fireEvent.click(screen.getByTestId('timer-next'));
-      fireEvent.click(screen.getByTestId('timer-next'));
       act(() => {
         jest.advanceTimersByTime(8 * 60_000);
       });
       expect(vibrate).toHaveBeenCalledTimes(2);
       expect(vibrate).toHaveBeenLastCalledWith([200]);
+      first.unmount();
+      window.sessionStorage.clear();
 
+      // Off (set on the plan, before Start): nothing buzzes.
+      render(<PracticeCard session={cardSession()} onChange={jest.fn()} onClose={jest.fn()} />);
       fireEvent.click(screen.getByTestId('timer-vibrate'));
       expect(screen.getByTestId('timer-vibrate')).toHaveAttribute('aria-pressed', 'false');
       expect(window.localStorage.getItem('matchops.training.vibrate')).toBe('off');
+      fireEvent.click(screen.getByTestId('timer-start'));
       act(() => {
-        jest.advanceTimersByTime(8 * 60_000);
+        jest.advanceTimersByTime(10 * 60_000);
       });
       expect(vibrate).toHaveBeenCalledTimes(2);
     } finally {
@@ -343,9 +431,117 @@ describe('PracticeCard: block timer', () => {
     fireEvent.click(screen.getByTestId('timer-next'));
     first.unmount();
     renderCard(cardSession());
-    expect(currentBlocks()).toEqual([1]);
+    expect(runIndex()).toBe(1);
+  });
+
+  /**
+   * Release review U3: the stop square sits next to "Next" - one mis-tap on the
+   * field must not end the practice. Stop asks; "Keep going" keeps the timer;
+   * "Stop" ends the practice into the summary (the drill on is not counted done).
+   * @critical
+   */
+  it('stop asks first: "Keep going" keeps the running timer, "Stop" ends into the summary', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('timer-start'));
+    fireEvent.click(screen.getByTestId('timer-next'));
     fireEvent.click(screen.getByTestId('timer-stop'));
+    expect(screen.getByRole('heading', { name: 'Stop the practice session?' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep going' }));
+    expect(screen.queryByRole('heading', { name: 'Stop the practice session?' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('timer-next')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('timer-stop'));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(screen.getByTestId('practice-summary')).toBeInTheDocument();
+    expect(screen.getByTestId('summary-drills')).toHaveTextContent('1/3');
+  });
+});
+
+describe('PracticeCard: end of practice (r5)', () => {
+  const finishRun = () => {
+    fireEvent.click(screen.getByTestId('timer-start'));
+    fireEvent.click(screen.getByTestId('timer-next'));
+    fireEvent.click(screen.getByTestId('timer-next'));
+    fireEvent.click(screen.getByTestId('timer-next'));
+  };
+
+  /** @critical Tallenna: the practice is held, the note kept for the next plan, the run and its rating kept. */
+  it('Save marks the practice held with the note, and keeps the run with its rating', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 8, 17, 32) });
+    const { latest } = renderCard(cardSession());
+    finishRun();
+    expect(screen.getByTestId('summary-line')).toHaveTextContent('Syötöt · 17:32–17:32');
+    // Attendance not marked: no "here" tile.
+    expect(screen.queryByTestId('summary-here')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('summary-strip-item').map((x) => x.getAttribute('data-done'))).toEqual(['true', 'true', 'true']);
+    // AI off: no mic.
+    expect(screen.queryByTestId('summary-dictate')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('summary-note'), { target: { value: '  Haltuunotot heikommalla jalalla  ' } });
+    fireEvent.click(screen.getByTestId('summary-rating-good'));
+    expect(screen.getByTestId('summary-rating-good')).toHaveAttribute('aria-pressed', 'true');
+    await act(async () => fireEvent.click(screen.getByTestId('summary-save')));
+    expect(latest().status).toBe('done');
+    expect(latest().nextNote).toBe('Haltuunotot heikommalla jalalla');
+    expect(mockSaveRun).toHaveBeenCalledWith('ts_1', expect.objectContaining({ done: [0, 1, 2], rating: 'good' }));
+    expect(window.sessionStorage.getItem('matchops.training.finished.ts_1')).toBeNull();
+    // A held practice opens read-only.
+    expect(screen.getByTestId('past-session')).toBeInTheDocument();
+    expect(screen.getByTestId('past-held')).toHaveTextContent('Held');
+    expect(screen.queryByTestId('timer-start')).not.toBeInTheDocument();
+  });
+
+  it('Skip marks it held without a note; closing leaves it planned', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 8, 17, 32) });
+    const { latest, onChange } = renderCard(cardSession());
+    finishRun();
+    fireEvent.click(screen.getByTestId('summary-close'));
+    expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByTestId('timer-start')).toBeInTheDocument();
+    finishRun();
+    await act(async () => fireEvent.click(screen.getByTestId('summary-skip')));
+    expect(latest().status).toBe('done');
+    expect(latest().nextNote).toBeUndefined();
+    expect(mockSaveRun).toHaveBeenCalledWith('ts_1', expect.not.objectContaining({ rating: expect.anything() }));
+  });
+
+  it('shows who was here only when attendance was marked', () => {
+    renderCard(cardSession({ attendance: [{ playerId: 'p1', status: 'absent' }, ...['p2', 'p3', 'p4', 'p5', 'p6'].map((playerId) => ({ playerId, status: 'present' as const }))] }));
+    finishRun();
+    expect(screen.getByTestId('summary-here')).toHaveTextContent('5/6');
+  });
+
+  it('a failed save says so and keeps the summary open', async () => {
+    renderCard(cardSession(), false);
+    finishRun();
+    await act(async () => fireEvent.click(screen.getByTestId('summary-save')));
+    expect(screen.getByTestId('summary-save-failed')).toBeInTheDocument();
+    expect(screen.getByTestId('practice-summary')).toBeInTheDocument();
+    expect(mockSaveRun).not.toHaveBeenCalled();
+  });
+});
+
+describe('PracticeCard: a held practice (r5)', () => {
+  it('opens read-only with its run, note and rating; a drill opens; Back to planned asks first', async () => {
+    mockRuns.ts_1 = { startedAt: new Date(2026, 11, 8, 17, 32).getTime(), endedAt: new Date(2026, 11, 8, 19, 4).getTime(), done: [0, 1], rating: 'ok' };
+    try {
+      const { latest } = renderCard(cardSession({ status: 'done', nextNote: 'Heikompi jalka' }));
+      expect(screen.getByTestId('past-line')).toHaveTextContent('17:32–19:04');
+      expect(screen.getByTestId('summary-minutes')).toHaveTextContent('92min');
+      expect(screen.getByTestId('summary-drills')).toHaveTextContent('2/3');
+      expect(screen.getByTestId('past-note')).toHaveTextContent('Heikompi jalka');
+      expect(screen.getByTestId('past-rating')).toHaveTextContent('Okay');
+      expect(screen.queryByTestId('card-edit')).not.toBeInTheDocument();
+      fireEvent.click(screen.getAllByTestId('past-block-open')[1]);
+      expect(screen.getByTestId('card-drill-view')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('card-drill-close'));
+      fireEvent.click(screen.getByTestId('past-reopen'));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Back to planned' })));
+      expect(latest().status).toBe('planned');
+      expect(latest().nextNote).toBe('Heikompi jalka');
+    } finally {
+      delete mockRuns.ts_1;
+    }
   });
 });
 
@@ -356,10 +552,12 @@ describe('PracticeCard: attendance', () => {
     fireEvent.click(screen.getByTestId('card-attendance-open'));
     const sheet = screen.getByTestId('card-attendance');
     const bea = () => within(sheet).getByRole('button', { name: /^Bea:/ });
-    expect(bea()).toHaveAccessibleName('Bea: Present. Tap to change.');
+    // r5: nothing marked yet - never "everyone present" by default.
+    expect(screen.getByTestId('attendance-here')).toHaveTextContent('Not marked yet');
+    expect(bea()).toHaveAccessibleName('Bea: Not marked. Tap to change.');
     // The state is said once, in the name (A2): no aria-pressed on top of it.
     expect(bea()).not.toHaveAttribute('aria-pressed');
-    expect(bea()).toHaveAttribute('data-status', 'present');
+    expect(bea()).toHaveAttribute('data-status', 'unmarked');
 
     await act(async () => fireEvent.click(bea()));
     expect(bea()).toHaveAttribute('data-status', 'absent');
@@ -377,6 +575,16 @@ describe('PracticeCard: attendance', () => {
 
     fireEvent.click(screen.getByTestId('attendance-done'));
     expect(screen.queryByTestId('card-attendance')).not.toBeInTheDocument();
+  });
+
+  /** r5: "Everyone here" marks the whole roster in one tap. */
+  it('marks everyone here in one tap', async () => {
+    const { latest } = renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('card-attendance-open'));
+    await act(async () => fireEvent.click(screen.getByTestId('attendance-all-present')));
+    expect(latest().attendance).toEqual(mockRoster.map((p) => ({ playerId: p.id, status: 'present' })));
+    expect(screen.getByTestId('attendance-here')).toHaveTextContent('6/6 here');
+    expect(screen.queryByTestId('attendance-all-present')).not.toBeInTheDocument();
   });
 
   it('shows a stored late as present and excused as absent; a tap flips them to the other state', async () => {
@@ -665,24 +873,26 @@ describe('PracticeCard: the picture on the full screen', () => {
     delete (window as unknown as { matchMedia?: unknown }).matchMedia;
   });
 
-  it('opens from the drill view, follows the orientation and closes back to the drill view', () => {
+  it('opens from the drill view, keeps its one orientation and closes back to the drill view', () => {
     setOrientation(false);
     renderCard(cardSession());
     fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
     fireEvent.click(screen.getByTestId('card-drill-diagram'));
     const big = screen.getByTestId('diagram-fullscreen-view');
-    expect(big).toHaveAttribute('data-orientation', 'portrait');
+    expect(big).not.toHaveAttribute('data-orientation');
+    const turned = within(big).getByTestId('diagram-fullscreen-box').getAttribute('data-turned');
     expect(big.querySelector('svg')).not.toBeNull();
     // Read-only: no editing tools.
     expect(within(big).queryByTestId('drill-diagram-surface')).not.toBeInTheDocument();
     expect(within(big).getByTestId('diagram-fullscreen-title')).toHaveTextContent('Rondo 4v1');
 
-    // Turning the phone changes only the layout.
+    // Round 2: portrait only - turning the phone changes nothing.
     setOrientation(true);
     act(() => {
       window.dispatchEvent(new Event('resize'));
     });
-    expect(screen.getByTestId('diagram-fullscreen-view')).toHaveAttribute('data-orientation', 'landscape');
+    expect(screen.getByTestId('diagram-fullscreen-view')).not.toHaveAttribute('data-orientation');
+    expect(screen.getByTestId('diagram-fullscreen-box').getAttribute('data-turned')).toBe(turned);
 
     // Escape closes the full screen only; the drill view stays.
     act(() => {
@@ -694,6 +904,45 @@ describe('PracticeCard: the picture on the full screen', () => {
     fireEvent.click(screen.getByTestId('diagram-fullscreen-close'));
     expect(screen.queryByTestId('diagram-fullscreen-view')).not.toBeInTheDocument();
     expect(screen.getByTestId('card-drill-view')).toBeInTheDocument();
+  });
+
+  /**
+   * Owner round 2: the lightbox has a clear X top right, and back and a tap on the empty
+   * space close it too; the expand mark is bottom right, never where the X is looked for.
+   * @critical
+   */
+  it('the drill view closes by its X, the phone back and a tap on the empty space; ⤢ sits bottom right', async () => {
+    setOrientation(false);
+    renderCard(cardSession());
+    expect(screen.getAllByTestId('card-drill-thumb-expand')[0].className).toMatch(/\bbottom-1\b.*\bright-1\b/);
+    const open = () => fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
+    open();
+    const view = screen.getByTestId('card-drill-view');
+    expect(within(view).getByTestId('card-drill-x')).toHaveAccessibleName('Close');
+    // One X only: the header's own (left) one gives way.
+    expect(within(view).getByTestId('card-drill-close')).toHaveClass('hidden');
+    expect(within(view).getByTestId('card-drill-diagram-expand').className).toMatch(/\bbottom-2\b.*\bright-2\b/);
+    fireEvent.click(within(view).getByTestId('card-drill-x'));
+    expect(screen.queryByTestId('card-drill-view')).not.toBeInTheDocument();
+    expect(screen.getByTestId('practice-card')).toBeInTheDocument();
+
+    open();
+    fireEvent.click(screen.getByTestId('card-drill-view-backdrop'));
+    expect(screen.queryByTestId('card-drill-view')).not.toBeInTheDocument();
+    // A tap on the content does not close it.
+    open();
+    fireEvent.click(within(screen.getByTestId('card-drill-view')).getAllByRole('heading')[0]);
+    expect(screen.getByTestId('card-drill-view')).toBeInTheDocument();
+
+    // The phone's back (the card's handler, the newest registered): the drill view goes, the card stays.
+    const calls = (useModalHardwareBack as jest.Mock).mock.calls;
+    let kept = false;
+    await act(async () => {
+      kept = calls[calls.length - 1][1]();
+    });
+    expect(kept).toBe(true);
+    expect(screen.queryByTestId('card-drill-view')).not.toBeInTheDocument();
+    expect(screen.getByTestId('practice-card')).toBeInTheDocument();
   });
 
   /** The viewer never asks for the browser's full screen (Android shows a toast over it). */
@@ -864,5 +1113,31 @@ describe('PracticeCard: phases (#33)', () => {
     expect(screen.queryByTestId('diagram-phases-badge')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
     expect(screen.queryByTestId('card-phase-controls')).not.toBeInTheDocument();
+  });
+});
+
+/** Phase 1 P (owner 2026-12-10): the picture shows it opens big. */
+describe('PracticeCard: the picture says it opens big', () => {
+  it('⤢ in the corner of every picture; "Tap to enlarge" once, under the first picture only', () => {
+    window.localStorage.removeItem('matchops.training.thumbHintSeen');
+    const first = render(<PracticeCard session={cardSession()} onChange={jest.fn()} onEdit={jest.fn()} onClose={jest.fn()} />);
+    const thumbs = screen.getAllByTestId('card-drill-thumb');
+    expect(thumbs.length).toBeGreaterThan(1);
+    for (const th of thumbs) expect(within(th).getByTestId('card-drill-thumb-expand')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getAllByTestId('card-thumb-hint')).toHaveLength(1);
+    expect(screen.getByTestId('card-thumb-hint')).toHaveTextContent('Tap to enlarge');
+    expect(window.localStorage.getItem('matchops.training.thumbHintSeen')).toBe('1');
+    first.unmount();
+    // The next time: no hint, the icon stays.
+    render(<PracticeCard session={cardSession()} onChange={jest.fn()} onEdit={jest.fn()} onClose={jest.fn()} />);
+    expect(screen.queryByTestId('card-thumb-hint')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('card-drill-thumb-expand').length).toBeGreaterThan(1);
+  });
+
+  it('no picture: no hint, and it is not used up', () => {
+    window.localStorage.removeItem('matchops.training.thumbHintSeen');
+    render(<PracticeCard session={session({ attendance: [] })} onChange={jest.fn()} onEdit={jest.fn()} onClose={jest.fn()} />);
+    expect(screen.queryByTestId('card-thumb-hint')).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('matchops.training.thumbHintSeen')).toBeNull();
   });
 });

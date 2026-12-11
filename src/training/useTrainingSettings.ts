@@ -5,11 +5,20 @@ import { getAppSettings, updateAppSettings } from '@/utils/appSettings';
 import { getMasterRoster } from '@/utils/masterRosterManager';
 import { queryKeys } from '@/config/queryKeys';
 import type { Player } from '@/types';
-import { normalizeTrainingSettings, trainingSchedule, type TrainingLevel, type TrainingSchedule, type TrainingSettings } from './types';
+import {
+  normalizeTrainingSettings,
+  trainingSchedule,
+  type TrainingLevel,
+  type TrainingRunRecord,
+  type TrainingSchedule,
+  type TrainingSettings,
+} from './types';
+import { withRunRecord } from './practiceRun';
 
 const NO_LEVELS: TrainingLevel[] = [];
 const NO_PLAYER_LEVELS: Record<string, string> = {};
 const NO_PLAYERS: Player[] = [];
+const NO_RUNS: Record<string, TrainingRunRecord> = {};
 
 export interface TrainingSettingsState {
   /** Name-by-name attendance on the Practice Card (off by default, #3). */
@@ -18,8 +27,12 @@ export interface TrainingSettingsState {
   playerLevels: Record<string, string>;
   /** The regular practice slots, their period and the days off (#26). */
   schedule: TrainingSchedule;
+  /** How each held practice went (r5): sessionId -> run record. */
+  runs: Record<string, TrainingRunRecord>;
   /** Save a change (merged into the stored settings). Resolves false when it failed. */
   update: (patch: TrainingSettings) => Promise<boolean>;
+  /** Keep one practice's run record (merged into the stored runs, read fresh). Resolves false when it failed. */
+  saveRun: (sessionId: string, record: TrainingRunRecord) => Promise<boolean>;
 }
 
 /**
@@ -51,12 +64,26 @@ export function useTrainingSettings(): TrainingSettingsState {
     [userId, queryClient, key],
   );
 
+  const saveRun = useCallback(
+    async (sessionId: string, record: TrainingRunRecord): Promise<boolean> => {
+      try {
+        const current = normalizeTrainingSettings((await getAppSettings(userId)).training) ?? {};
+        return await update({ runs: withRunRecord(current.runs, sessionId, record) });
+      } catch {
+        return false;
+      }
+    },
+    [userId, update],
+  );
+
   return {
     attendanceEnabled: settings.attendanceEnabled === true,
     levels: settings.levels ?? NO_LEVELS,
     playerLevels: settings.playerLevels ?? NO_PLAYER_LEVELS,
     schedule,
+    runs: settings.runs ?? NO_RUNS,
     update,
+    saveRun,
   };
 }
 
