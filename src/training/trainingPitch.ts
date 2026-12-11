@@ -1,0 +1,207 @@
+/**
+ * The training pitch look, MATCH VIEW style (owner-approved r6c mockups,
+ * 2026-12-11): every drill picture in Treenit - the editor, the read view, the
+ * run mode, the library cards and thumbnails, the share picture / PDF - is
+ * painted with it.
+ *
+ * - The grass and the lines are the match view's own drawing
+ *   (src/utils/fieldDrawing.ts drawFieldBackground / drawFieldMarkings with the
+ *   app's field config), so a drill sits on the same pitch as a match. The
+ *   grass is painted with a FIXED SEED (seeded, cached noise tiles): the same
+ *   drill always looks identical and a long list of thumbnails generates no
+ *   noise per picture. The match view itself is unchanged (it passes no seed).
+ * - The grass is painted upright on the SCREEN (its gradient, light and
+ *   mowing stripes run as on the match view) even where the board is shown
+ *   turned (`turn`); the lines are drawn in the board's own plane.
+ * - No white goal bar: the goal is a thin NET in the line style behind the
+ *   goal line.
+ * - Small pictures keep their lines visible: a minimum line width and a
+ *   brighter line colour below ~240 px (the 76 px picker thumbnails).
+ * - A futsal court keeps its own floor (the futsal config's background).
+ *
+ * Coordinates are the board's own (DrillDiagramBoard): `W` x `H`, the lines
+ * LINE_MARGIN px inside the edges (as fieldDrawing draws them, so items keep
+ * their place against the lines), a half pitch showing the top half of a
+ * pitch twice as long. `fill` paints a wider part of the same plane (a
+ * picture's run-off frame).
+ */
+
+import type { FieldConfig } from '@/types/fieldConfig';
+import { drawFieldBackground, drawFieldMarkings } from '@/utils/fieldDrawing';
+import type { DrillDiagramArea } from './types';
+
+/** The fixed seed of every training picture's grass texture (deterministic, cached). */
+export const TRAINING_GRASS_SEED = 7;
+
+/** The navy round the grass where a picture does not fill its box (the match view's carbon). */
+export const TRAINING_FRAME_NAVY = '#0f172a';
+
+/** The lines' inset from the board's edges (px): the same as the match field's drawing. */
+export const TRAINING_LINE_MARGIN = 5;
+const PITCH_WIDTH_M = 68;
+const GOAL_WIDTH_M = 7.32;
+const NET_DEPTH_M = 2;
+/** Below this board width the lines get brighter and keep a minimum width (small thumbnails). */
+const SMALL_BOARD_PX = 240;
+/** The brightest the lines get on the smallest pictures. */
+const SMALL_LINE_ALPHA = 0.92;
+
+/**
+ * The lines' width for a board this wide: the match view's 2 px on the editor's
+ * board, finer on cards, never under 1 px (a 76 px thumbnail keeps its lines).
+ */
+export const trainingLineWidth = (W: number): number => Math.max(1, Math.min(2, W / 200));
+
+/**
+ * The lines' brightness (alpha of white) for a board this wide: the match
+ * view's own value on large boards, brighter on small ones so the thin lines
+ * still read at 76 px.
+ */
+export function trainingLineAlpha(W: number, config: FieldConfig): number {
+  const base = config.style.lineOpacity ?? 0.6;
+  if (W >= SMALL_BOARD_PX) return base;
+  const t = Math.min(1, (SMALL_BOARD_PX - Math.max(0, W)) / (SMALL_BOARD_PX - 60));
+  return Math.max(base, Math.min(SMALL_LINE_ALPHA, base + (SMALL_LINE_ALPHA - base) * t));
+}
+
+/** Whether the area has a pitch's lines (a full or a half pitch; the grid is free grass). */
+export const hasPitchLines = (area: DrillDiagramArea): boolean => area === 'full' || area === 'half';
+
+/**
+ * The lines' rectangle on a board (its own pixels). A half pitch ends at the
+ * halfway line on the board's bottom edge; the grid has no lines, so the whole
+ * board is the pitch.
+ */
+export function trainingPitchRect(area: DrillDiagramArea, W: number, H: number): { x0: number; y0: number; x1: number; y1: number } {
+  if (!hasPitchLines(area)) return { x0: 0, y0: 0, x1: W, y1: H };
+  const m = TRAINING_LINE_MARGIN;
+  return { x0: m, y0: m, x1: W - m, y1: area === 'half' ? H : H - m };
+}
+
+/** How far the goal's net reaches behind the goal line on a board this wide (px). */
+export const trainingNetDepth = (W: number): number => Math.max(3, (NET_DEPTH_M * (W - 2 * TRAINING_LINE_MARGIN)) / PITCH_WIDTH_M);
+
+/** The match view's line drawing with the training line width / brightness and no goal bar (the net is ours). */
+export function trainingLineConfig(config: FieldConfig, W: number): FieldConfig {
+  const alpha = trainingLineAlpha(W, config);
+  return {
+    ...config,
+    style: { ...config.style, lineColor: `rgba(255, 255, 255, ${alpha.toFixed(2)})`, lineOpacity: alpha, lineWidth: trainingLineWidth(W) },
+    goal: { ...config.goal, height: 0 },
+  };
+}
+
+/**
+ * The grass of a `w` x `h` box, upright on the screen: the match view's
+ * background with the training seed (deterministic). Futsal paints its floor.
+ */
+export function paintTrainingGrass(ctx: CanvasRenderingContext2D, w: number, h: number, config: FieldConfig): void {
+  if (!(w > 0 && h > 0)) return;
+  drawFieldBackground(ctx, w, h, config, { seed: TRAINING_GRASS_SEED });
+}
+
+/**
+ * A goal at `y` on the goal line, in the match line style: a fine soft mesh
+ * behind the line (`dir` -1 = up, 1 = down), its frame, and the posts' bar on
+ * the line in the lines' own white.
+ */
+function drawNet(ctx: CanvasRenderingContext2D, W: number, y: number, goalWidth: number, dir: -1 | 1) {
+  const sc = trainingLineWidth(W) / 2;
+  const depth = trainingNetDepth(W);
+  const x0 = W / 2 - goalWidth / 2;
+  const x1 = W / 2 + goalWidth / 2;
+  const back = y + dir * depth;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+  ctx.shadowBlur = 1.5 * sc;
+  ctx.shadowOffsetY = 0.5;
+  const step = Math.max(1.6, 2.6 * sc);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+  ctx.lineWidth = Math.max(0.5, 0.7 * sc);
+  ctx.beginPath();
+  for (let x = x0 + step; x < x1 - 0.5; x += step) {
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, back);
+  }
+  for (let d = step; d < depth - 0.3; d += step) {
+    ctx.moveTo(x0, y + dir * d);
+    ctx.lineTo(x1, y + dir * d);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+  ctx.lineWidth = Math.max(1, 1.6 * sc);
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x0, y);
+  ctx.lineTo(x0, back);
+  ctx.lineTo(x1, back);
+  ctx.lineTo(x1, y);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+  ctx.lineWidth = Math.max(1.4, 2.4 * sc);
+  ctx.beginPath();
+  ctx.moveTo(x0, y);
+  ctx.lineTo(x1, y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export interface TrainingPitchPaint {
+  /** The board's own size (px). */
+  W: number;
+  H: number;
+  area: DrillDiagramArea;
+  config: FieldConfig;
+  /** The part of the board's plane to paint (default the board). May reach beyond it (a run-off frame). */
+  fill?: { x: number; y: number; w: number; h: number };
+  /** Draw the lines and the goals (default: where the area has them). */
+  lines?: boolean;
+  /** Paint the grass (default true). False: the lines only, over grass painted by someone else. */
+  grass?: boolean;
+  /**
+   * The board is shown turned this much clockwise (a half pitch): the grass is painted upright on the
+   * screen all the same (its light and stripes as on the match view).
+   */
+  turn?: 0 | 90;
+}
+
+/**
+ * Paints the training grass over `fill` and (where the area has them) the
+ * lines and the goals' nets onto `ctx`, in the board's own coordinates (the
+ * caller sets any transform: the device pixel ratio, a picture's turn).
+ */
+export function paintTrainingPitch(ctx: CanvasRenderingContext2D, { W, H, area, config, fill, lines, grass = true, turn = 0 }: TrainingPitchPaint): void {
+  const f = fill ?? { x: 0, y: 0, w: W, h: H };
+  if (grass) {
+    ctx.save();
+    if (turn === 90) {
+      // Board (x, y) shows at screen (H - y, x): paint the screen's upright box back into the board's plane.
+      ctx.translate(f.x, f.y + f.h);
+      ctx.rotate(-Math.PI / 2);
+      paintTrainingGrass(ctx, f.h, f.w, config);
+    } else {
+      ctx.translate(f.x, f.y);
+      paintTrainingGrass(ctx, f.w, f.h, config);
+    }
+    ctx.restore();
+  }
+
+  if (!hasPitchLines(area) || lines === false) return;
+  const half = area === 'half';
+  const paintH = half ? H * 2 : H;
+  const lw = trainingLineWidth(W);
+  ctx.save();
+  if (half) {
+    // Only this half: the other half's lines would show past the halfway line.
+    ctx.beginPath();
+    ctx.rect(f.x, f.y, f.w, Math.max(0, H + lw - f.y));
+    ctx.clip();
+  }
+  drawFieldMarkings(ctx, W, paintH, trainingLineConfig(config, W));
+  ctx.restore();
+  const futsal = config.gameType === 'futsal';
+  const goalWidth = futsal ? W * config.goal.width : (GOAL_WIDTH_M * (W - 2 * TRAINING_LINE_MARGIN)) / PITCH_WIDTH_M;
+  const m = TRAINING_LINE_MARGIN;
+  drawNet(ctx, W, m, goalWidth, -1);
+  if (!half) drawNet(ctx, W, paintH - m, goalWidth, 1);
+}

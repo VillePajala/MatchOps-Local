@@ -18,6 +18,22 @@ jest.mock('react-i18next', () => ({
 const mockShowToast = jest.fn();
 jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
 
+// jsdom has no PointerEvent: without one fireEvent.pointer* drops clientX / clientY / pointerId / button.
+if (typeof window.PointerEvent === 'undefined') {
+  class TestPointerEvent extends MouseEvent {
+    pointerId: number;
+    pointerType: string;
+    isPrimary: boolean;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1;
+      this.pointerType = init.pointerType ?? 'touch';
+      this.isPrimary = init.isPrimary ?? true;
+    }
+  }
+  (window as unknown as { PointerEvent: typeof TestPointerEvent }).PointerEvent = TestPointerEvent;
+}
+
 const own: Drill[] = [
   drill({ id: 'pass', name: 'Passing square', category: 'technical', focusTags: ['passing'], playersMin: 4, playersMax: 12 }),
   drill({ id: 'shoot', name: 'Shooting lane', category: 'finishing', focusTags: ['shooting'], playersMin: 4, playersMax: 8 }),
@@ -46,6 +62,24 @@ const renderPicker = (theme?: string) => {
 };
 
 describe('DrillPicker (#14)', () => {
+  /** U18: a row's name is the drill's text, not the picture's labels or its phases badge. */
+  it("a row's accessible name leaves out the picture's text", () => {
+    const pictured = drill({
+      id: 'pic',
+      name: 'Pictured drill',
+      category: 'technical',
+      diagram: {
+        ...drill().diagram!,
+        texts: [{ x: 30, y: 30, text: '8–10 m' }],
+        phases: [{ at: {}, arrows: [] }],
+      },
+    });
+    render(<DrillPicker drills={[pictured]} starterDrills={[]} sessions={[]} title="Add a drill" onPick={jest.fn()} onClose={jest.fn()} />);
+    const row = screen.getByRole('button', { name: /^Pictured drill/ });
+    expect(row).toHaveTextContent('8–10 m');
+    expect(screen.queryByRole('button', { name: /8–10 m/ })).not.toBeInTheDocument();
+  });
+
   /** @critical The owner's order: theme matches, recently used, then by category. */
   it('lists theme matches first, then recently used, then the rest by category', () => {
     renderPicker('Passing');
@@ -115,7 +149,7 @@ describe('DrillPicker (#14)', () => {
     expect(shown()).toEqual(expect.arrayContaining(['kids', 'any', 'starter_warm', 'starter_pass']));
     expect(shown()).not.toContain('teens');
     // The row says the ages.
-    expect(screen.getByRole('button', { name: /Kids game/ }).textContent).toContain('6\u2060–\u20609\u00a0yrs');
+    expect(screen.getByRole('button', { name: /^Kids game/ }).textContent).toContain('6\u2060–\u20609\u00a0yrs');
     fireEvent.change(select, { target: { value: '13-15' } });
     expect(shown()).toContain('teens');
     expect(shown()).not.toContain('kids');
@@ -251,7 +285,7 @@ describe('ThemePracticeSheet: the theme tick list (#28 / #29)', () => {
     const inIt = rowOf('pass2');
     expect(inIt).toHaveAttribute('data-in-practice', 'true');
     expect(within(inIt).getByTestId('theme-practice-tick')).toBeDisabled();
-    expect(within(inIt).getByTestId('theme-practice-meta')).toHaveTextContent('12 min · already in the session');
+    expect(within(inIt).getByTestId('theme-practice-meta')).toHaveTextContent('12 min · already in the practice session');
     // 35 min left: two of 12 fit, the third would overshoot.
     expect(ticks()).toEqual([false, true, true, false]);
     expect(total()).toBe('2 drills · 64 / 75 min');
@@ -309,5 +343,126 @@ describe('ThemePracticeSheet: the theme tick list (#28 / #29)', () => {
     fireEvent.change(screen.getByTestId('theme-practice-age'), { target: { value: '10-12' } });
     expect(rows()).toHaveLength(2);
     expect(screen.getByTestId('theme-practice-age-note')).toBeInTheDocument();
+  });
+});
+
+/** Phase 1 P (owner 2026-12-10): a drill is looked at before it goes in - the ⓘ button or a long press. */
+describe('the drill preview sheet (P)', () => {
+  const rich = drill({
+    id: 'rich',
+    name: 'Rich drill',
+    category: 'rondo',
+    durationMinutes: 15,
+    playersMin: 5,
+    playersMax: 10,
+    ageMin: 9,
+    ageMax: 12,
+    description: 'Keep the ball.\n\nSwitch after a minute.',
+    coachingPoints: ['Open body', 'Pass to the far foot'],
+    pointsHeading: 'technical',
+    easier: 'A bigger square',
+    harder: 'Two touches',
+    diagram: { ...drill().diagram!, phases: [{ at: { a1: { x: 30, y: 30 } }, arrows: [] }] },
+  });
+
+  it('ⓘ opens the drill big: the picture (phases), minutes / players / ages, the text, the points, Helpota / Vaikeuta; "Add" picks it', () => {
+    const onPick = jest.fn();
+    const onClose = jest.fn();
+    render(<DrillPicker drills={[rich, ...own]} starterDrills={starters} title="Add a drill" onPick={onPick} onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the drill: Rich drill' }));
+    const sheet = screen.getByRole('dialog', { name: 'Rich drill' });
+    expect(within(sheet).getByTestId('drill-preview-meta')).toHaveTextContent('Rondo · 15 min · 5–10 pl. · 9');
+    expect(within(sheet).getByTestId('phased-diagram')).toBeInTheDocument();
+    expect(within(sheet).getByTestId('drill-preview-description').querySelectorAll('p')).toHaveLength(2);
+    expect(within(sheet).getByTestId('drill-preview-points')).toHaveTextContent('Technical content');
+    expect(within(sheet).getByTestId('drill-preview-points')).toHaveTextContent('Pass to the far foot');
+    expect(within(sheet).getByTestId('drill-preview-adaptations')).toHaveTextContent('A bigger square');
+    expect(within(sheet).getByTestId('drill-preview-adaptations')).toHaveTextContent('Two touches');
+    // Focus goes into the sheet.
+    expect(within(sheet).getByTestId('drill-preview-close')).toHaveFocus();
+    fireEvent.click(within(sheet).getByTestId('drill-preview-add'));
+    expect(onPick).toHaveBeenCalledWith(rich);
+    expect(screen.queryByTestId('drill-preview')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('the X and Escape close only the sheet; the picker stays (one close control, polish #3)', () => {
+    const onPick = jest.fn();
+    const onClose = jest.fn();
+    render(<DrillPicker drills={[rich]} title="Add a drill" onPick={onPick} onClose={onClose} />);
+    fireEvent.click(screen.getByTestId('drill-picker-info'));
+    // Polish #3: no second "Close" button in the footer.
+    expect(screen.queryByTestId('drill-preview-dismiss')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('drill-preview')).getAllByRole('button', { name: 'Close' })).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('drill-preview-close'));
+    expect(screen.queryByTestId('drill-preview')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('drill-picker-info'));
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(screen.queryByTestId('drill-preview')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-picker')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it('a long press on a row opens the sheet and does not pick; a moving finger (a scroll) does not open it', () => {
+    jest.useFakeTimers();
+    try {
+      const onPick = jest.fn();
+      render(<DrillPicker drills={[rich]} title="Add a drill" onPick={onPick} onClose={jest.fn()} />);
+      const rowButton = screen.getByRole('button', { name: /^Rich drill/ });
+      fireEvent.pointerDown(rowButton, { button: 0, clientX: 50, clientY: 50 });
+      fireEvent.pointerMove(rowButton, { clientX: 50, clientY: 90 });
+      act(() => {
+        jest.advanceTimersByTime(800);
+      });
+      expect(screen.queryByTestId('drill-preview')).not.toBeInTheDocument();
+
+      fireEvent.pointerDown(rowButton, { button: 0, clientX: 50, clientY: 50 });
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(screen.getByTestId('drill-preview')).toBeInTheDocument();
+      fireEvent.pointerUp(rowButton);
+      fireEvent.click(rowButton);
+      expect(onPick).not.toHaveBeenCalled();
+      // A plain tap afterwards picks as before.
+      fireEvent.click(screen.getByTestId('drill-preview-close'));
+      fireEvent.click(rowButton);
+      expect(onPick).toHaveBeenCalledWith(rich);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('in "Valitse teemaan sopivat": "Add" ticks the drill; one already in the practice cannot be added', () => {
+    const lib = [
+      drill({ id: 'pass', name: 'Passing square', focusTags: ['passing'], durationMinutes: 10 }),
+      drill({ id: 'pass2', name: 'Another pass', focusTags: ['passing'], durationMinutes: 10 }),
+    ];
+    render(
+      <ThemePracticeSheet
+        sessions={[]}
+        drills={lib}
+        starterDrills={[]}
+        initialTheme="Passing"
+        initialMinutes={10}
+        inPractice={new Set(['pass2'])}
+        usedMinutes={10}
+        onApply={jest.fn()}
+        onClose={jest.fn()}
+      />,
+    );
+    const rowOf = (id: string) => screen.getAllByTestId('theme-practice-item').find((r) => r.getAttribute('data-drill-id') === id)!;
+    const tick = (id: string) => within(rowOf(id)).getByTestId('theme-practice-tick') as HTMLInputElement;
+    expect(tick('pass').checked).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the drill: Passing square' }));
+    fireEvent.click(screen.getByTestId('drill-preview-add'));
+    expect(tick('pass').checked).toBe(true);
+    expect(screen.queryByTestId('drill-preview')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show the drill: Another pass' }));
+    expect(screen.getByTestId('drill-preview-add')).toBeDisabled();
+    expect(screen.getByTestId('drill-preview-add')).toHaveTextContent('Already in the practice session');
   });
 });

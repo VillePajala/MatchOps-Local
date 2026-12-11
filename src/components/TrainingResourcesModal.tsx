@@ -17,6 +17,7 @@ import {
 } from '@/styles/modalStyles';
 import { useTranslation } from 'react-i18next';
 import { useWarmupPlan } from '@/hooks/useWarmupPlan';
+import { parseWarmupContent, parseWarmupTitle, warmupTotalMinutes } from '@/utils/warmupPlan';
 import type { WarmupPlan, WarmupPlanSection } from '@/types/warmupPlan';
 import { FaPlus, FaPen, FaUndo } from 'react-icons/fa';
 import { HiOutlineChevronUp, HiOutlineChevronDown, HiOutlineTrash } from 'react-icons/hi2';
@@ -40,8 +41,89 @@ const AutoGrowTextarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElemen
   return <textarea ref={ref} value={value} {...rest} />;
 };
 
-/** "• item" / "- item" / "* item" lines as list items; everything else as paragraphs. */
-const BULLET_LINE = /^\s*[•\-*·]\s+(.*)$/;
+/** Bullets shown before "Show all" in a long list (polish #13). */
+const BULLETS_SHOWN = 4;
+
+/**
+ * One warm-up section read as structure (polish #13, "Lämmittely: wall of text
+ * -> structured"): an orange number disc, the name in Barlow and a minutes
+ * chip; the goal as its own highlighted line; sub-headings small and upper
+ * case; bullet lists with a hanging indent, a long one folded after
+ * BULLETS_SHOWN items. The stored text is not changed (parseWarmupContent).
+ */
+const WarmupSectionView: React.FC<{ title: string; content: string }> = ({ title, content }) => {
+  const { t } = useTranslation();
+  const head = parseWarmupTitle(title);
+  const blocks = parseWarmupContent(content);
+  const [open, setOpen] = useState<Record<number, boolean>>({});
+  return (
+    <div data-testid="warmup-section">
+      <div className="flex items-center gap-3">
+        {head.index !== undefined && (
+          <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-action font-display text-[18px] font-bold text-carbon" aria-hidden="true">
+            {head.index}
+          </span>
+        )}
+        <h3 className="min-w-0 flex-1 font-display text-[24px] font-bold leading-tight text-ink" data-testid="warmup-section-name">
+          {head.index !== undefined && <span className="sr-only">{`${head.index}. `}</span>}
+          {head.name}
+        </h3>
+        {head.minutes !== undefined && (
+          <span className="flex-shrink-0 rounded-full border border-white/15 px-3 py-1 text-[14px] font-semibold tabular-nums text-ink" data-testid="warmup-section-minutes">
+            {t('training.drills.minutesShort', '{{n}} min', { n: head.minutes })}
+          </span>
+        )}
+      </div>
+      <div className="mt-3 flex flex-col gap-2.5 text-[15px] leading-relaxed text-ink-2">
+        {blocks.map((block, i) => {
+          if (block.kind === 'goal') {
+            return (
+              <p key={i} className="rounded-[12px] bg-white/[0.05] px-3 py-2 text-ink" data-testid="warmup-section-goal">
+                <span className="mb-0.5 block text-[11px] font-bold uppercase tracking-[0.14em] text-action">{block.label}</span>
+                {block.text}
+              </p>
+            );
+          }
+          if (block.kind === 'heading') {
+            return (
+              <h4 key={i} className="pt-1 text-[12px] font-bold uppercase tracking-[0.12em] text-ink-3">
+                {block.text}
+              </h4>
+            );
+          }
+          if (block.kind === 'text') return <p key={i}>{block.text}</p>;
+          const long = block.items.length > BULLETS_SHOWN + 1;
+          const shown = long && !open[i] ? block.items.slice(0, BULLETS_SHOWN) : block.items;
+          return (
+            <div key={i}>
+              <ul className="flex flex-col gap-1.5" data-testid="warmup-section-bullets">
+                {shown.map((item, j) => (
+                  <li key={j} className="flex gap-2.5">
+                    <span className="mt-[9px] h-1.5 w-1.5 flex-shrink-0 rounded-full bg-action/80" aria-hidden="true" />
+                    <span className="min-w-0">{item}</span>
+                  </li>
+                ))}
+              </ul>
+              {long && (
+                <button
+                  type="button"
+                  onClick={() => setOpen((o) => ({ ...o, [i]: !o[i] }))}
+                  aria-expanded={!!open[i]}
+                  className="mt-1 inline-flex min-h-10 items-center text-[14px] font-semibold text-action hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action rounded"
+                  data-testid="warmup-section-more"
+                >
+                  {open[i]
+                    ? t('warmupPlanModal.showLess', 'Show less')
+                    : t('warmupPlanModal.showAll', 'Show all ({{count}})', { count: block.items.length })}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
 
 const TrainingResourcesModal: React.FC<TrainingResourcesModalProps> = ({ isOpen, onClose }) => {
   const { t } = useTranslation();
@@ -134,35 +216,6 @@ const TrainingResourcesModal: React.FC<TrainingResourcesModalProps> = ({ isOpen,
 
   const displayPlan = isEditMode ? editedPlan : plan;
 
-  // Render content as paragraphs and real lists: consecutive bullet lines
-  // become one list with a hanging indent, so a wrapped line lines up under
-  // its own text instead of under the bullet.
-  const renderContent = (content: string) => {
-    const blocks: React.ReactNode[] = [];
-    let bullets: string[] = [];
-    const flush = () => {
-      if (bullets.length === 0) return;
-      const items = bullets;
-      bullets = [];
-      blocks.push(
-        <ul key={`ul-${blocks.length}`} className="list-disc pl-5 space-y-1 marker:text-ink-3">
-          {items.map((item, i) => <li key={i}>{item}</li>)}
-        </ul>
-      );
-    };
-    content.split('\n').forEach((line) => {
-      const m = BULLET_LINE.exec(line);
-      if (m) {
-        bullets.push(m[1]);
-        return;
-      }
-      flush();
-      blocks.push(line.trim() === '' ? <div key={`sp-${blocks.length}`} className="h-2" aria-hidden="true" /> : <p key={`p-${blocks.length}`}>{line}</p>);
-    });
-    flush();
-    return blocks;
-  };
-
   // A section's move/delete control: a 44px raised round button.
   const sectionToolStyle =
     'inline-flex items-center justify-center w-11 h-11 shrink-0 rounded-full s1-raised text-ink-2 hover:text-ink transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-action';
@@ -222,12 +275,7 @@ const TrainingResourcesModal: React.FC<TrainingResourcesModalProps> = ({ isOpen,
           />
         </div>
       ) : (
-        <>
-          <h3 className="font-display text-2xl font-bold text-ink mb-2">{section.title}</h3>
-          <div className="text-ink-2 text-[15px] leading-relaxed space-y-1">
-            {renderContent(section.content)}
-          </div>
-        </>
+        <WarmupSectionView title={section.title} content={section.content} />
       )}
     </section>
   );
@@ -289,6 +337,11 @@ const TrainingResourcesModal: React.FC<TrainingResourcesModalProps> = ({ isOpen,
               </div>
             ) : displayPlan ? (
               <div>
+                {!isEditMode && warmupTotalMinutes(displayPlan.sections) > 0 && (
+                  <p className="mb-3 px-1 text-[14px] font-semibold text-ink-2" data-testid="warmup-total">
+                    {t('warmupPlanModal.total', '{{minutes}} min in all', { minutes: warmupTotalMinutes(displayPlan.sections) })}
+                  </p>
+                )}
                 <div className="space-y-4">
                   {displayPlan.sections.map((section, index) =>
                     renderSection(section, index, displayPlan.sections.length)
