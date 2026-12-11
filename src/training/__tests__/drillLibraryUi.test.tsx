@@ -2,7 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import DrillLibrary from '../DrillLibrary';
-import DrillDiagramEditor from '../DrillDiagramEditor';
+import DrillDiagramEditor, { peekItemWidth } from '../DrillDiagramEditor';
 import DrillDiagramBoard, { DisplayBoard, DrillDiagramThumb } from '../DrillDiagramBoard';
 import TrainingModal from '../TrainingModal';
 import { TRAINING_FOR_EVERYONE, isTrainingVisible } from '../feature';
@@ -149,20 +149,21 @@ const renderEditor = (ui: React.ReactElement) => {
 };
 const lastDiagram = (onChange: jest.Mock) => onChange.mock.calls[onChange.mock.calls.length - 1][0] as DrillDiagram;
 /**
- * Round 4: a tool as a coach picks it - on the magnet sheet (opened first if it is down to its row),
- * else under "Lisää…". A selection's editor is closed first (it stands where the tools are).
+ * Round 4: a tool as a coach picks it - on the magnet sheet (opened first if it is down to its row; owner r5:
+ * every tool is on the sheet, no "Lisää…"). A selection's editor is closed first (it stands where the tools are).
  */
 const pickTool = (tool: string) => {
   if (screen.queryByTestId('diagram-selection')) fireEvent.click(screen.getByTestId('diagram-done'));
   if (screen.queryByTestId('diagram-sheet-expand')) fireEvent.click(screen.getByTestId('diagram-sheet-expand'));
-  const onSheet = screen.queryByTestId(`diagram-tool-${tool}`);
-  if (onSheet) {
-    fireEvent.click(onSheet);
-    return;
-  }
-  fireEvent.click(screen.getByTestId('diagram-more-open'));
-  fireEvent.click(screen.getByTestId(`diagram-more-${tool}`));
+  fireEvent.click(screen.getByTestId(`diagram-tool-${tool}`));
 };
+/** Owner r5: the magnet row's order - the people, the ball and the markers, the equipment. */
+const MAGNET_ORDER = [
+  'playerA', 'playerB', 'playerN', 'gkA', 'gkB', 'coach',
+  'ball', 'marker', 'cone', 'cone_tall',
+  'goal_small', 'goal', 'pole', 'hurdle', 'ladder', 'ring', 'mannequin', 'pin', 'balls',
+];
+const TILE_ORDER = ['pass', 'drib', 'run', 'text', 'zone_rect', 'zone_circle', 'zone_line', 'pen'];
 /** The pitch bar's "..." menu, then one of its rows (#22). */
 const fromActions = (testId: string) => {
   fireEvent.click(screen.getByTestId('diagram-actions-open'));
@@ -275,14 +276,13 @@ describe('DrillDiagramEditor', () => {
     renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
     const sheet = () => screen.getByTestId('diagram-sheet');
     const ids = () => within(sheet()).getAllByRole('button').map((b) => b.getAttribute('data-testid'));
-    const magnets = ['playerA', 'playerB', 'coach', 'ball', 'marker', 'cone'].map((k) => `diagram-tool-${k}`);
+    const magnets = MAGNET_ORDER.map((k) => `diagram-tool-${k}`);
     expect(sheet()).toHaveAttribute('data-state', 'open');
     expect(ids()).toEqual([
       'diagram-sheet-grip',
       ...magnets,
-      ...['pass', 'drib', 'run', 'text', 'zone_rect', 'pen'].map((k) => `diagram-tool-${k}`),
+      ...TILE_ORDER.map((k) => `diagram-tool-${k}`),
       'diagram-tool-select',
-      'diagram-more-open',
       'diagram-size-open',
       'diagram-sheet-actions',
     ]);
@@ -296,7 +296,7 @@ describe('DrillDiagramEditor', () => {
     const cones = () => lastDiagram(onChange).objects.filter((o) => o.type === 'cone').length;
     const before = (drill().diagram?.objects ?? []).filter((o) => o.type === 'cone').length;
     expect(cones()).toBe(before + 1);
-    // The row: Valitse, the six magnets, the last movement tool (the pass until one is used), the arrow up.
+    // The row: Valitse, every magnet, the last movement tool (the pass until one is used), the arrow up.
     expect(ids()).toEqual(['diagram-sheet-grip', 'diagram-tool-select', ...magnets, 'diagram-tool-pass', 'diagram-sheet-expand']);
     expect(screen.getByTestId('diagram-tool-cone')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('diagram-tool-cone')).toHaveAccessibleName('Cone');
@@ -415,54 +415,136 @@ describe('DrillDiagramEditor', () => {
     }
   });
 
-  /** @critical round 4: "Lisää…" holds every other tool, grouped; a pick closes it and the tool stays on. */
-  it('"Lisää…": the other tools in groups; a pick closes it and the tool is on (sticky); select several', () => {
+  /** @critical owner r5: no "Lisää…" - every tool it held is on the sheet's rows, sticky like the rest. */
+  it('every tool is on the sheet: the magnet row in its order, the area shapes with the tiles, no "Lisää…"', () => {
     const onChange = jest.fn();
     renderEditor(<DrillDiagramEditor value={null} onChange={onChange} />);
     fireEvent.click(screen.getByTestId('diagram-start-blank'));
-    fireEvent.click(screen.getByTestId('diagram-more-open'));
-    const palette = screen.getByTestId('diagram-palette');
-    expect(within(palette).getByRole('heading', { name: 'All tools' })).toBeInTheDocument();
-    expect(within(palette).getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual(['Players', 'Equipment', 'Areas and drawing']);
-    expect(within(palette).getAllByRole('button').filter((b) => b.getAttribute('data-testid')?.startsWith('diagram-more-')).map((b) => b.getAttribute('data-testid'))).toEqual([
-      ...['playerN', 'gkA', 'gkB'],
-      ...['cone_tall', 'pole', 'hurdle', 'ladder', 'goal_small', 'goal', 'mannequin', 'pin', 'ring', 'balls'],
-      ...['zone_rect', 'zone_circle', 'zone_line'],
-      'size',
-      'multi',
-    ].map((k) => `diagram-more-${k}`));
-    expect(within(palette).getByTestId('diagram-more-zone_rect')).toHaveTextContent('Rectangle');
-    fireEvent.click(within(palette).getByTestId('diagram-more-goal'));
-    expect(screen.queryByTestId('diagram-palette')).not.toBeInTheDocument();
+    const row = screen.getByTestId('diagram-magnet-row');
+    const tiles = screen.getByTestId('diagram-tile-row');
+    const idsIn = (el: HTMLElement) => within(el).getAllByRole('button').map((b) => b.getAttribute('data-testid'));
+    expect(idsIn(row)).toEqual(MAGNET_ORDER.map((k) => `diagram-tool-${k}`));
+    expect(idsIn(tiles)).toEqual(TILE_ORDER.map((k) => `diagram-tool-${k}`));
+    // Every tool "Lisää…" held (players, equipment, the area shapes) is now on a row.
+    for (const k of ['playerN', 'gkA', 'gkB', 'cone_tall', 'pole', 'hurdle', 'ladder', 'goal_small', 'goal', 'mannequin', 'pin', 'ring', 'balls', 'zone_rect', 'zone_circle', 'zone_line']) {
+      expect(within(row.contains(screen.getByTestId(`diagram-tool-${k}`)) ? row : tiles).getByTestId(`diagram-tool-${k}`)).toBeInTheDocument();
+    }
+    expect(screen.queryByTestId('diagram-more-open')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /More…|Lisää…/ })).not.toBeInTheDocument();
+    // The full names under the magnets, never cut (no truncate class).
+    expect(screen.getByTestId('diagram-tool-coach')).toHaveTextContent('Coach');
+    expect(screen.getByTestId('diagram-tool-cone_tall')).toHaveTextContent('Tall cone');
+    for (const label of within(row).getAllByTestId('magnet-label')) expect(label.className).not.toMatch(/\btruncate\b/);
+    for (const label of within(tiles).getAllByTestId('tile-label')) expect(label.className).not.toMatch(/\btruncate\b/);
+    // Every tile has its picture (the circle and the dividing line too).
+    for (const b of within(tiles).getAllByRole('button')) expect(b.querySelector('svg')).not.toBeNull();
+    expect(screen.getByTestId('diagram-tool-zone_circle')).toHaveTextContent('Circle');
+    expect(screen.getByTestId('diagram-tool-zone_line')).toHaveTextContent('Line');
+
+    // A pick from the row is sticky: the goal, then two poles.
+    fireEvent.click(screen.getByTestId('diagram-tool-goal'));
     tapBoard(170, 20);
     expect(lastDiagram(onChange).objects).toEqual([{ type: 'goal', x: 34, y: 8 }]);
-    // On the row it is the last tool, lit; "Lisää…" is lit on the open sheet.
+    // Down to its row: the goal is there and lit.
+    expect(screen.getByTestId('diagram-sheet')).toHaveAttribute('data-state', 'collapsed');
     expect(screen.getByTestId('diagram-tool-goal')).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByTestId('diagram-sheet-expand'));
-    expect(screen.getByTestId('diagram-more-open').className).toContain('shadow-[inset_0_0_0_2px_var(--color-action)]');
-    // Sticky: another tap, another pole (a pick from the palette works like a magnet).
-    fireEvent.click(screen.getByTestId('diagram-more-open'));
-    fireEvent.click(screen.getByTestId('diagram-more-pole'));
+    pickTool('pole');
     tapBoard(100, 100);
     tapBoard(100, 150);
     expect(lastDiagram(onChange).objects.filter((o) => o.type === 'pole')).toHaveLength(2);
+    // An area shape from the tiles: a circle drawn by a drag; the row's last slot shows it.
+    pickTool('zone_circle');
+    dragBoard([60, 60], [90, 90], [120, 120]);
+    expect(lastDiagram(onChange).zones.at(-1)).toMatchObject({ kind: 'circle' });
+    if (screen.queryByTestId('diagram-selection')) fireEvent.click(screen.getByTestId('diagram-done'));
+    if (screen.getByTestId('diagram-sheet').getAttribute('data-state') === 'open') fireEvent.click(screen.getByTestId('diagram-sheet-grip'));
+    expect(within(screen.getByTestId('diagram-collapsed-row')).getByTestId('diagram-tool-zone_circle')).toHaveAttribute('aria-pressed', 'true');
 
-    // "Valitse useita" from the palette: closes it, the select tool on with taps adding.
-    fireEvent.click(screen.getByTestId('diagram-sheet-expand'));
-    fireEvent.click(screen.getByTestId('diagram-more-open'));
-    fireEvent.click(screen.getByTestId('diagram-more-multi'));
-    expect(screen.queryByTestId('diagram-palette')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('diagram-tool-select'));
+    // "Valitse useita" lives in the "..." menu.
+    fromActions('diagram-multi');
+    pickTool('select');
     expect(screen.getByTestId('drill-diagram-hint')).toHaveTextContent('Tap items to add them to the selection.');
-    fireEvent.click(screen.getByTestId('diagram-more-open'));
-    expect(screen.getByTestId('diagram-more-multi')).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByTestId('diagram-more-multi'));
+    fromActions('diagram-multi');
     // Select the goal: Turn 90 and the rotate handle are offered.
     tapBoard(170, 20);
     expect(screen.getByTestId('diagram-handle-rotate')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('diagram-rotate'));
     expect(lastDiagram(onChange).objects[0].rot).toBe(90);
     expect(screen.getAllByTestId('diagram-object')[0]).toHaveAttribute('data-rot', '90');
+  });
+
+  /** owner r5: the collapsed row keeps every magnet in the same order, in one scrolling row. */
+  it('the collapsed row: Valitse, the magnets in order, the last movement tool - one row that scrolls sideways', () => {
+    renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('diagram-sheet-grip'));
+    const row = screen.getByTestId('diagram-collapsed-row');
+    expect(within(row).getAllByRole('button').map((b) => b.getAttribute('data-testid'))).toEqual([
+      'diagram-tool-select',
+      ...MAGNET_ORDER.map((k) => `diagram-tool-${k}`),
+      'diagram-tool-pass',
+    ]);
+    expect(row.className).toMatch(/\boverflow-x-auto\b/);
+    expect(row.className).toMatch(/\bno-scrollbar\b/);
+    expect(row.style.touchAction).toBe('pan-x');
+    // The arrow up stays outside the scrolling part.
+    expect(row).not.toContainElement(screen.getByTestId('diagram-sheet-expand'));
+  });
+
+  /** owner r5: a sideways swipe in a row scrolls it (the browser's pan-x) and never drags the sheet. @edge-case */
+  it('a sideways swipe in the magnet row scrolls it and never drags the sheet; a vertical drag still does', async () => {
+    renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
+    const sheet = () => screen.getByTestId('diagram-sheet');
+    for (const id of ['diagram-magnet-row', 'diagram-tile-row']) {
+      const row = screen.getByTestId(id);
+      expect(row.className).toMatch(/\boverflow-x-auto\b/);
+      expect(row.className).toMatch(/\bno-scrollbar\b/);
+      // pan-x on the row itself: the row is a scroll container, so the sheet's own touch-action does not reach it.
+      expect(row.style.touchAction).toBe('pan-x');
+    }
+    // A swipe that goes sideways first (with some vertical wobble) is not a drag, and a tap after it still works.
+    const ball = screen.getByTestId('diagram-tool-ball');
+    fireEvent.pointerDown(ball, { clientX: 300, clientY: 700, pointerId: 5 });
+    fireEvent.pointerMove(ball, { clientX: 280, clientY: 703, pointerId: 5 });
+    fireEvent.pointerMove(ball, { clientX: 200, clientY: 730, pointerId: 5 });
+    fireEvent.pointerMove(ball, { clientX: 120, clientY: 760, pointerId: 5 });
+    expect(sheet()).not.toHaveAttribute('data-dragging');
+    fireEvent.pointerCancel(ball, { pointerId: 5 });
+    expect(sheet()).toHaveAttribute('data-state', 'open');
+    fireEvent.click(screen.getByTestId('diagram-tool-ball'));
+    expect(screen.getByTestId('diagram-tool-ball')).toHaveAttribute('aria-pressed', 'true');
+    // Scrolling the row: the left fade comes in, the right one goes at the end.
+    const row = screen.getByTestId('diagram-magnet-row');
+    Object.defineProperty(row, 'scrollWidth', { configurable: true, value: 1300 });
+    Object.defineProperty(row, 'clientWidth', { configurable: true, value: 396 });
+    row.scrollLeft = 0;
+    fireEvent.scroll(row);
+    expect(row).toHaveAttribute('data-scroll-start', 'true');
+    expect(row).toHaveAttribute('data-scroll-end', 'false');
+    row.scrollLeft = 904;
+    fireEvent.scroll(row);
+    expect(row).toHaveAttribute('data-scroll-start', 'false');
+    expect(row).toHaveAttribute('data-scroll-end', 'true');
+    // A vertical drag from the same row still moves the sheet.
+    fireEvent.pointerDown(ball, { clientX: 300, clientY: 600, pointerId: 6 });
+    fireEvent.pointerMove(ball, { clientX: 302, clientY: 640, pointerId: 6 });
+    expect(sheet()).toHaveAttribute('data-dragging', 'true');
+    fireEvent.pointerMove(sheet(), { clientX: 302, clientY: 790, pointerId: 6 });
+    fireEvent.pointerUp(sheet(), { clientX: 302, clientY: 790, pointerId: 6 });
+    await waitFor(() => expect(sheet()).toHaveAttribute('data-state', 'collapsed'));
+  });
+
+  /** owner r5: the item width - whole items at least minItem wide and a half one peeking; even when all fit. */
+  it('peekItemWidth: a half item peeks at the edge; a row that fits shares its width', () => {
+    // 412 px phone, the magnet row (396 px, 62 px least, 2 px gaps): 5 whole and a half.
+    const w412 = peekItemWidth(396, 19, 62, 2);
+    expect(w412).toBeGreaterThanOrEqual(62);
+    expect(5 * (w412 + 2) + w412 / 2).toBeCloseTo(396);
+    // 360 px phone (344 px): 4 whole and a half, each at least 62 px.
+    const w360 = peekItemWidth(344, 19, 62, 2);
+    expect(w360).toBeGreaterThanOrEqual(62);
+    expect(4 * (w360 + 2) + w360 / 2).toBeCloseTo(344);
+    // Three items that fit share the width.
+    expect(peekItemWidth(300, 3, 60, 6)).toBeCloseTo(96);
   });
 
   /** #11 / round 4: an empty board opens with a one-time card - the field type, four layouts, "Empty field". */
@@ -737,7 +819,7 @@ describe('DrillDiagramEditor', () => {
     // The magnets are 52 px discs, the tiles 54 px, the chips 44 px.
     expect(within(screen.getByTestId('diagram-tool-ball')).getByTestId('magnet-disc')).toHaveStyle({ width: '52px', height: '52px' });
     expect(screen.getByTestId('diagram-tool-pass').className).toMatch(/h-\[54px\]/);
-    ['diagram-tool-select', 'diagram-more-open', 'diagram-size-open', 'diagram-sheet-actions'].forEach((id) => expect(screen.getByTestId(id).className).toMatch(/\bh-11\b/));
+    ['diagram-tool-select', 'diagram-size-open', 'diagram-sheet-actions'].forEach((id) => expect(screen.getByTestId(id).className).toMatch(/\bh-11\b/));
   });
 });
 
@@ -1737,7 +1819,6 @@ describe('DrillDiagramEditor: full screen', () => {
       'diagram-tool-cone',
       'diagram-tool-pass',
       'diagram-tool-run',
-      'diagram-more-open',
       'diagram-size-open',
       'diagram-sheet-actions',
     ]) {
