@@ -679,13 +679,17 @@ def main():
     o = XCUITestOptions()
     o.udid = UDID
     o.set_capability("browserName", "Safari")
-    o.set_capability("appium:wdaLaunchTimeout", 600000)
+    o.set_capability("appium:wdaLaunchTimeout", 300000)
     o.set_capability("appium:wdaConnectionTimeout", 600000)
     o.set_capability("appium:newCommandTimeout", 900)
     o.set_capability("appium:safariInitialUrl", BASE + "/")
     o.set_capability("appium:safariIgnoreFraudWarning", True)
     o.set_capability("appium:webviewConnectTimeout", 30000)
     o.set_capability("appium:includeSafariInWebviews", True)
+    o.set_capability("appium:showXcodeLog", True)
+    if os.environ.get("WDA_DD"):
+        o.set_capability("appium:usePrebuiltWDA", True)
+        o.set_capability("appium:derivedDataPath", os.environ["WDA_DD"])
     o.set_capability("appium:additionalWebviewBundleIds", ["*"])
     t = time.time()
     D = webdriver.Remote("http://127.0.0.1:4723", options=o)

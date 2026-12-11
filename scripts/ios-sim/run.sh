@@ -66,6 +66,17 @@ PROXY_PID=$!
 sleep 1
 curl -sk -o /dev/null -w "proxy check: HTTP %{http_code}\n" "https://localhost:$HTTPS_PORT/"
 
+# --- WebDriverAgent (built here, with its log, instead of inside Appium) -----
+WDA_DIR=$(dirname "$(find "$HOME/.appium" -name WebDriverAgent.xcodeproj -maxdepth 6 | head -1)")
+WDA_DD=/tmp/ios-sim-wda
+if [ ! -d "$WDA_DD/Build/Products" ]; then
+  echo "Building WebDriverAgent ($WDA_DIR)"
+  ( cd "$WDA_DIR" && xcodebuild build-for-testing -project WebDriverAgent.xcodeproj -scheme WebDriverAgentRunner \
+      -destination "id=$UDID" -derivedDataPath "$WDA_DD" CODE_SIGNING_ALLOWED=NO ) > "$OUT/wda-build.log" 2>&1
+  echo "WDA build exit $? ($(tail -1 "$OUT/wda-build.log"))"
+fi
+export WDA_DD
+
 # --- Appium ------------------------------------------------------------------
 appium --port 4723 --log-level info --log-timestamp > "$OUT/appium.log" 2>&1 &
 APPIUM_PID=$!
