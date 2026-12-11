@@ -149,6 +149,45 @@ describe('the training look only on training renders', () => {
     expect(fieldDrawing.drawFieldBackground).not.toHaveBeenCalled();
   });
 
+  /**
+   * Owner 2026-12-11: a picture with rounded corners cut the goal's net and the keeper on the goal
+   * line. With `runoff` the board keeps a run-off frame inside the same width: the grass, the run-off
+   * and the net run on into it and the items may reach into it.
+   * @critical
+   */
+  it('DisplayBoard runoff: the same width, a run-off frame round the board, the net and edge items never cut', async () => {
+    const { DisplayBoard, displayBleed } = await import('../DrillDiagramBoard');
+    const diagram = {
+      version: 1,
+      area: 'half',
+      players: [{ id: 'gk', x: 34, y: 0, side: 'B', gk: true }],
+      arrows: [],
+      objects: [],
+      zones: [],
+    } as never;
+    for (const boxWidth of [380, 328, 180]) {
+      jest.clearAllMocks();
+      const { container, unmount } = render(<DisplayBoard diagram={diagram} boxWidth={boxWidth} still runoff />);
+      const outer = container.querySelector('[data-testid="display-board"]') as HTMLElement;
+      const board = container.querySelector('[data-testid="drill-diagram-thumb"]') as HTMLElement;
+      const b = Number(board.getAttribute('data-bleed'));
+      expect(b).toBe(displayBleed(diagram, boxWidth, true));
+      expect(b).toBeGreaterThan(0);
+      // The picture keeps its width (one rounding pixel); the board is drawn inside the frame.
+      expect(Math.abs(parseFloat(outer.style.width) - boxWidth)).toBeLessThanOrEqual(1);
+      const svg = board.querySelector('svg') as SVGElement;
+      expect(svg.style.left).toBe(`${b}px`);
+      expect(svg.style.overflow).toBe('visible');
+      // The frame holds the net behind the goal line and a disc on the line.
+      const W = parseFloat(svg.getAttribute('width')!);
+      expect(b).toBeGreaterThanOrEqual(Math.min(Math.round(boxWidth * 0.08), trainingNetDepth(W) - 5));
+      // The grass is painted over the whole frame, in the board's own plane.
+      const call = trainingPitch.paintTrainingPitch.mock.calls[0][1];
+      expect(call).toMatchObject({ W, area: 'half', fill: { x: -b, y: -b } });
+      unmount();
+    }
+  });
+
   it("Pelikirja's grass (GrassCanvas with no painter) is the match grass, unchanged", async () => {
     const { GrassCanvas } = await import('@/playbook/PlaybookPitch');
     render(<GrassCanvas width={200} height={300} />);
@@ -162,6 +201,31 @@ describe('the training look only on training renders', () => {
       const source = fs.readFileSync(path.join(process.cwd(), file), 'utf8');
       expect(source).not.toMatch(/from ['"][^'"]*trainingPitch['"]/);
       expect(source).not.toMatch(/paintTrainingPitch|painter=/);
+    }
+  });
+  /** The share picture keeps the same run-off frame: its net and the keeper on the goal line whole. @critical */
+  it('the share picture: a run-off frame round the board, the grass painted over it', async () => {
+    const { drawDiagram } = await import('../sharePractice');
+    const { displayBleed, boardHeight } = await import('../DrillDiagramBoard');
+    const ctx = new Proxy({ createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), getTransform: () => ({ a: 1 }) } as Record<string, unknown>, {
+      get: (target, key) => (key in target ? target[key as string] : typeof key === 'string' && /^[a-z]/.test(key) ? () => undefined : undefined),
+      set: (target, key, value) => {
+        target[key as string] = value;
+        return true;
+      },
+    });
+    const spy = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ctx as never);
+    try {
+      const diagram = { version: 1, area: 'half', players: [{ id: 'gk', x: 34, y: 0, side: 'B' }], arrows: [], objects: [], zones: [] } as never;
+      const H = boardHeight(diagram, 400);
+      const b = displayBleed(diagram, H, true);
+      expect(b).toBeGreaterThan(0);
+      const out = drawDiagram(diagram, 'soccer', 1000);
+      // Turned: the picture is the board's height across and its width down, plus the frame all round.
+      expect(out?.aspect).toBeCloseTo((H + 2 * b) / (400 + 2 * b), 5);
+      expect(trainingPitch.paintTrainingPitch.mock.calls.at(-1)[1]).toMatchObject({ W: 400, H, fill: { x: -b, y: -b, w: 400 + 2 * b, h: H + 2 * b } });
+    } finally {
+      spy.mockRestore();
     }
   });
 });

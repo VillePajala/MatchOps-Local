@@ -1009,6 +1009,23 @@ describe('PracticeCard: the picture on the full screen', () => {
     delete (window as unknown as { matchMedia?: unknown }).matchMedia;
   });
 
+  /**
+   * Owner 2026-12-11: the drill view's picture had round corners on the left, square ones on the right
+   * and the expand mark half outside it (a full-width button round a narrower picture).
+   */
+  it('the drill view picture: as wide as the picture and centred, all corners clipped round, the expand mark inside, a run-off frame', () => {
+    setOrientation(false);
+    renderCard(cardSession());
+    fireEvent.click(screen.getByRole('button', { name: 'Open the drill: Rondo 4v1' }));
+    const pic = screen.getByTestId('card-drill-diagram');
+    expect(pic.className).toMatch(/\bw-fit\b/);
+    expect(pic.className).toMatch(/\bmx-auto\b/);
+    expect(pic.className).toMatch(/\boverflow-hidden\b/);
+    expect(pic.className).toMatch(/\brounded-\[14px\]/);
+    expect(pic).toContainElement(screen.getByTestId('card-drill-diagram-expand'));
+    expect(Number(pic.querySelector('[data-bleed]')?.getAttribute('data-bleed'))).toBeGreaterThan(0);
+  });
+
   it('opens from the drill view, keeps its one orientation and closes back to the drill view', () => {
     setOrientation(false);
     renderCard(cardSession());

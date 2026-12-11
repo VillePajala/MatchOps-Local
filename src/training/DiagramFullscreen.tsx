@@ -7,7 +7,7 @@ import { HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import type { GameType } from '@/types/game';
-import DrillDiagramBoard, { PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
+import { DisplayBoard, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
 import { diagramAspect, displayTurned } from './diagram';
 import { turnedBoardStyle } from './DrillDiagramBoard';
 import type { DrillDiagramArea } from './types';
@@ -359,23 +359,9 @@ export function DiagramFullscreenViewer({
         }}
         data-testid="diagram-fullscreen-backdrop"
       >
-        <div
-          className="relative flex-shrink-0 overflow-hidden"
-          style={{ width: fit.boxW, height: fit.boxH }}
-          data-testid="diagram-fullscreen-box"
-          data-turned={fit.turned ? 'true' : undefined}
-        >
-          <div style={fit.turned ? turnedBoardStyle(fit.height) : undefined}>
-            <DrillDiagramBoard
-              diagram={playback.diagram}
-              width={fit.width}
-              gameType={gameType}
-              still
-              ariaLabel={title}
-              turn={fit.turned ? 90 : 0}
-              arrowOpacity={playback.arrowOpacity}
-            />
-          </div>
+        {/* A run-off frame round the board (DisplayBoard `runoff`): the net and the items on the lines stay whole. */}
+        <div className="relative flex-shrink-0 overflow-hidden rounded-[14px]" data-testid="diagram-fullscreen-box" data-turned={fit.turned ? 'true' : undefined}>
+          <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} gameType={gameType} still runoff ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
         </div>
         {phased && <PhaseControls playback={playback} className="w-full flex-shrink-0 pt-1.5" testId="fullscreen-phase-controls" />}
         {withPoints && (

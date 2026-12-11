@@ -109,7 +109,7 @@ function DrillHero({
   return (
     <div ref={ref} className="relative w-full bg-[#0b1222]" data-testid="drill-detail-hero">
       <div className="flex justify-center">
-        <DisplayBoard diagram={playback.diagram} boxWidth={boxW} gameType={drill.gameType} still arrowOpacity={playback.arrowOpacity} ariaLabel={drill.name} />
+        <DisplayBoard diagram={playback.diagram} boxWidth={boxW} gameType={drill.gameType} still runoff arrowOpacity={playback.arrowOpacity} ariaLabel={drill.name} />
       </div>
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 p-3 [&>*]:pointer-events-auto">{children}</div>
       {(count > 1 || onFullscreen) && (

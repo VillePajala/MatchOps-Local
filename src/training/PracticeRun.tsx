@@ -16,6 +16,7 @@ import { pointsHeadingLabel } from './DrillEditor';
 import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCard';
 import { blockEndsAt, clockOf, drillOrdinal, isBreakBlock, sessionEndsAt } from './practiceRun';
 import { blockMinutes, type DrillCopy, type DrillDiagram, type TrainingBlock, type TrainingSession } from './types';
+import { TRAINING_GRASS } from './trainingPitch';
 
 /**
  * Run mode of the Practice Card (r5, owner-approved design 2026-12-11): what
@@ -140,8 +141,8 @@ export function RunHero({
   const fit = fitBoard({ w: Math.max(200, slot.w || 412), h: Math.max(230, slot.w ? slot.w * 0.62 : 260) }, diagram.area, 340);
   return (
     // The backing round the picture: the training pitch's run-off (trainingPitch.ts TRAINING_GRASS.runoffSolid).
-    <div ref={slotRef} className="relative flex w-full justify-center overflow-hidden bg-[#3c6e41]" data-testid="run-hero">
-      <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} gameType={gameType} still ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
+    <div ref={slotRef} className="relative flex w-full justify-center overflow-hidden" style={{ background: TRAINING_GRASS.runoffSolid }} data-testid="run-hero">
+      <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} gameType={gameType} still runoff ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
       {count > 1 && (
         <button
           type="button"
