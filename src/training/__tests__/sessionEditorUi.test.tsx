@@ -140,8 +140,6 @@ beforeEach(() => {
   mockSettings.levels = [];
   mockSettings.playerLevels = {};
   mockSettings.schedule = { slots: [], daysOff: [] };
-  // These tests drive the session list; the calendar has its own (trainingCalendarUi.test.tsx).
-  window.localStorage.setItem('matchops.training.panelMode', 'list');
   // Treenit opens on Tapahtumat unless a test switches (the choice is kept on this device).
   window.localStorage.removeItem('matchops.training.segment');
 });
@@ -756,19 +754,32 @@ describe('TrainingHomePanel', () => {
       const card = screen.getByTestId('training-intro');
       expect(within(card).getByRole('heading', { name: 'Training: plan a practice session in a few minutes' })).toBeInTheDocument();
       // The real starter count, not a hard-coded number.
-      expect(card).toHaveTextContent(/drills from \d+ ready-made starter drills/);
-      fireEvent.click(within(card).getByTestId('training-intro-ok'));
+      expect(card).toHaveTextContent(/from \d+ ready-made starter drills/);
+      fireEvent.click(within(card).getByTestId('training-intro-close'));
       expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
       unmount();
       render(<TrainingHomePanel t={t} locale="fi" />);
       expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
     });
 
-    it('tells where things are: Sessions and Drills', () => {
+    /** r5: three steps as a picture and ONE primary button. */
+    it('shows three numbered steps and one primary button', () => {
       render(<TrainingHomePanel t={t} locale="fi" />);
-      expect(screen.getByTestId('training-intro-where')).toHaveTextContent(
-        'Sessions has your calendar and practice sessions; Drills has your own drills and the starter drills.',
-      );
+      const steps = within(screen.getByTestId('training-intro-steps')).getAllByRole('listitem');
+      expect(steps.map((li) => li.textContent)).toEqual([
+        expect.stringContaining('Pick a theme'),
+        expect.stringContaining('Get the drills'),
+        expect.stringContaining('Open it on the pitch'),
+      ]);
+      const card = screen.getByTestId('training-intro');
+      // The X, the step-2 link and the one primary.
+      expect(within(card).getAllByRole('button').map((b) => b.getAttribute('data-testid'))).toEqual([
+        'training-intro-close',
+        'training-intro-starters',
+        'training-intro-theme',
+      ]);
+      // The intro is the empty state: no second "nothing planned" card under it.
+      expect(screen.queryByTestId('sessions-empty')).not.toBeInTheDocument();
     });
 
     it('"Browse the starter drills" switches to Drills, on the starter drills', async () => {
@@ -784,7 +795,7 @@ describe('TrainingHomePanel', () => {
       expect(screen.getByTestId('training-intro')).toBeInTheDocument();
     });
 
-    it('the X hides it for good, like "Got it"', () => {
+    it('the X hides it for good', () => {
       const { unmount } = render(<TrainingHomePanel t={t} locale="fi" />);
       fireEvent.click(screen.getByTestId('training-intro-close'));
       expect(screen.queryByTestId('training-intro')).not.toBeInTheDocument();
@@ -872,12 +883,13 @@ describe('TrainingHomePanel', () => {
       setItem.mockRestore();
     });
 
-    it('the month calendar stays on Sessions, with Week and List', () => {
-      window.localStorage.setItem('matchops.training.panelMode', 'calendar');
+    it('the compact month calendar stays on Sessions, with a small Month / Week toggle (no List)', () => {
+      window.localStorage.removeItem('matchops.training.calendarView');
       render(<TrainingHomePanel t={t} locale="fi" />);
       expect(screen.getByTestId('sessions-mode-month')).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByTestId('sessions-mode-week')).toBeInTheDocument();
-      expect(screen.getByTestId('sessions-mode-list')).toBeInTheDocument();
+      expect(screen.queryByTestId('sessions-mode-list')).not.toBeInTheDocument();
+      expect(screen.getByTestId('calendar-month-grid')).toBeInTheDocument();
     });
   });
 
@@ -939,7 +951,7 @@ describe('TrainingHomePanel', () => {
     });
   });
 
-  it('lists upcoming and past sessions of every team; a row opens its Practice Card, Edit the editor', async () => {
+  it('the next practice is the hero; the rest of every team are in "Coming up", the past behind a toggle; a row opens its Practice Card, Edit the editor', async () => {
     const today = new Date();
     const iso = (days: number) => {
       const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
@@ -951,12 +963,13 @@ describe('TrainingHomePanel', () => {
       session({ id: 'old', date: iso(-7), theme: 'Laukaukset' }),
     ];
     render(<TrainingHomePanel t={t} locale="fi" />);
-    expect(screen.getAllByTestId('session-row').map((r) => r.textContent)).toEqual([expect.stringContaining('Syötöt'), expect.stringContaining('Other team')]);
-    expect(screen.getAllByTestId('session-row')[0]).toHaveTextContent('3 drills · 49 min');
+    expect(screen.getByTestId('practice-hero-theme')).toHaveTextContent('Syötöt');
+    expect(screen.getAllByTestId('session-row').map((r) => r.textContent)).toEqual([expect.stringContaining('Other team')]);
+    expect(screen.getByTestId('session-row-summary')).toHaveTextContent('3 drills · 49 min');
     fireEvent.click(screen.getByTestId('sessions-past'));
-    expect(screen.getByTestId('session-row')).toHaveTextContent('Laukaukset');
+    expect(screen.getAllByTestId('session-row')[1]).toHaveTextContent('Laukaukset');
 
-    fireEvent.click(screen.getByTestId('session-row'));
+    fireEvent.click(screen.getAllByTestId('session-row')[1]);
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('card-edit'));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
@@ -967,10 +980,15 @@ describe('TrainingHomePanel', () => {
 
   /** H2 @edge-case: a session without drills says so instead of "0 drills · 0 min". */
   it('a session row without drills says "No drills yet"', () => {
-    // Today, not the fixture's fixed date: the panel lists only sessions from today on.
-    const today = new Date();
-    const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    mockSessions = [session({ id: 'empty', date: iso, blocks: [], theme: 'Tyhjä' })];
+    // Tomorrow, after a practice today that is the hero card: the row is in "Coming up".
+    const day = (n: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + n);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const iso = day(1);
+    const heroSession = session({ id: 'hero', date: day(0), startTime: '', theme: 'Hero' });
+    mockSessions = [heroSession, session({ id: 'empty', date: iso, blocks: [], theme: 'Tyhjä' })];
     render(<TrainingHomePanel t={t} locale="fi" />);
     expect(screen.getByTestId('session-row-summary')).toHaveTextContent('No drills yet');
     expect(screen.getByTestId('session-row-summary')).not.toHaveTextContent(/0 min/);
@@ -978,9 +996,15 @@ describe('TrainingHomePanel', () => {
 
   /** Owner 2026-12-10 (W): no theme - a short muted "No theme", never the long word that breaks on a 320 px row. */
   it('a session row without a theme says "No theme"', () => {
-    const today = new Date();
-    const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    mockSessions = [session({ id: 'nt', date: iso, theme: '' })];
+    // Tomorrow, after a practice today that is the hero card: the row is in "Coming up".
+    const day = (n: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + n);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const iso = day(1);
+    const heroSession = session({ id: 'hero', date: day(0), startTime: '', theme: 'Hero' });
+    mockSessions = [heroSession, session({ id: 'nt', date: iso, theme: '' })];
     render(<TrainingHomePanel t={t} locale="fi" />);
     expect(screen.getByTestId('session-row-title')).toHaveTextContent(/^No theme$/);
     expect(screen.getByTestId('session-row-title')).toHaveClass('text-ink-3');
@@ -988,9 +1012,16 @@ describe('TrainingHomePanel', () => {
   });
 
   it('shows the attendance summary on a session row only with attendance on', () => {
-    const today = new Date();
-    const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    // Tomorrow, after a practice today that is the hero card: the row is in "Coming up".
+    const day = (n: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + n);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const iso = day(1);
+    const heroSession = session({ id: 'hero', date: day(0), startTime: '', theme: 'Hero' });
     mockSessions = [
+      heroSession,
       session({ id: 'taken', date: iso, theme: 'A', attendance: [
         { playerId: 'p1', status: 'present' },
         { playerId: 'p2', status: 'late' },
@@ -1011,6 +1042,7 @@ describe('TrainingHomePanel', () => {
   });
 
   it('empty: explains sessions; New session opens the editor, for the whole age group', async () => {
+    window.localStorage.setItem('matchops.training.introDismissed', '1');
     render(<TrainingHomePanel t={t} />);
     expect(screen.getByTestId('sessions-empty')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('training-new-session'));
@@ -1178,11 +1210,11 @@ describe('Training part 5 on Home', () => {
 
   /** A6, basic layout: the next training on Home opens its Practice Card - no editing (light version). @critical */
   it('basic Home: the next training opens its Practice Card without Edit', async () => {
-    mockSessions = [session({ id: 'next', date: iso(0), startTime: '', theme: 'Syötöt' })];
+    mockSessions = [session({ id: 'next', date: iso(1), startTime: '', theme: 'Syötöt' })];
     render(<NextTrainingCard t={t} locale="en" />);
     const row = screen.getByTestId('basic-next-training');
     expect(row).toHaveTextContent('Next practice session');
-    expect(row).toHaveTextContent('Today · Syötöt');
+    expect(row).toHaveTextContent('Tomorrow · Syötöt');
     fireEvent.click(row);
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     expect(screen.queryByTestId('card-edit')).not.toBeInTheDocument();
@@ -1190,9 +1222,25 @@ describe('Training part 5 on Home', () => {
     expect(screen.queryByTestId('card-attendance-open')).not.toBeInTheDocument();
   });
 
+  /** r5 design 4: on a practice day the basic Home shows the practice as a hero card (no pencil: no editing here). @critical */
+  it('basic Home on a practice day: the hero card opens the Practice Card; no edit', async () => {
+    mockSessions = [session({ id: 'next', date: iso(0), startTime: '', theme: 'Syötöt', expectedCount: 16 })];
+    render(<NextTrainingCard t={t} locale="en" />);
+    expect(screen.queryByTestId('basic-next-training')).not.toBeInTheDocument();
+    const hero = screen.getByTestId('basic-practice-hero');
+    expect(within(hero).getByTestId('practice-hero-badge')).toHaveTextContent('Today');
+    expect(within(hero).getByTestId('practice-hero-theme')).toHaveTextContent('Syötöt');
+    expect(within(hero).getByTestId('practice-hero-expected')).toHaveTextContent('16 players');
+    expect(within(hero).getAllByTestId('hero-tile-drill')).toHaveLength(3);
+    expect(within(hero).queryByTestId('practice-hero-edit')).not.toBeInTheDocument();
+    fireEvent.click(within(hero).getByTestId('practice-hero-primary'));
+    expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('card-edit')).not.toBeInTheDocument();
+  });
+
   it('basic Home with attendance on: the Practice Card has the attendance step', async () => {
     mockSettings.attendanceEnabled = true;
-    mockSessions = [session({ id: 'next', date: iso(0), startTime: '', theme: 'Syötöt' })];
+    mockSessions = [session({ id: 'next', date: iso(1), startTime: '', theme: 'Syötöt' })];
     render(<NextTrainingCard t={t} locale="en" />);
     fireEvent.click(screen.getByTestId('basic-next-training'));
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();

@@ -4,6 +4,12 @@
     {
       "date": "2026-12-11",
       "internal": true,
+      "en": ["Training planning, in testing only: Sessions starts with the next practice as a big card, a small calendar and what is coming; the same card on Home on the day."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: Tapahtumissa seuraava harjoitus isona korttina, pieni kalenteri ja tulevat; sama kortti Kotona treenipäivinä."]
+    },
+    {
+      "date": "2026-12-11",
+      "internal": true,
       "en": ["Training planning, in testing only: in the drawing editor a tap on an item selects it and a drag moves it, whatever tool is on."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: piirtotyökalussa napautus valitsee kohteen ja veto siirtää sen, oli työkaluna mikä tahansa."]
     },

@@ -958,9 +958,10 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
 
       fireEvent.click(screen.getByRole('tab', { name: 'Training' }));
       expect(screen.getByRole('tab', { name: 'Training' })).toHaveAttribute('aria-selected', 'true');
-      const panel = screen.getByTestId('home-training-panel');
-      expect(within(panel).getByRole('heading', { name: 'Practice sessions' })).toBeInTheDocument();
-      expect(within(panel).getByTestId('training-new-session')).toBeInTheDocument();
+      expect(screen.getByTestId('home-training-panel')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Practice sessions' })).toBeInTheDocument();
+      // r5: the round "+" beside the segment opens the new-session sheet.
+      expect(screen.getByTestId('training-new-session')).toBeInTheDocument();
       // Phase 1 S: Tapahtumat | Harjoitteet at the top of Treenit (the drill library is the second part, not a row).
       expect(screen.getByTestId('training-segment-sessions')).toHaveAttribute('aria-selected', 'true');
       expect(screen.getByTestId('training-segment-drills')).toBeInTheDocument();

@@ -199,9 +199,31 @@ describe('the calendar (#25)', () => {
   });
 });
 
+describe('held practices in the calendar (r5)', () => {
+  it('a held practice is a green dot, with "Held" in the legend; a planned one stays white', () => {
+    renderCalendar({
+      sessions: [
+        session({ id: 'held', date: '2026-12-02', status: 'done' }),
+        session({ id: 'planned', date: '2026-12-16' }),
+      ],
+    });
+    expect(screen.getByTestId('calendar-legend-done')).toHaveTextContent('Held');
+    const held = screen.getAllByTestId('calendar-day').find((d) => d.getAttribute('data-date') === '2026-12-02');
+    const planned = screen.getAllByTestId('calendar-day').find((d) => d.getAttribute('data-date') === '2026-12-16');
+    expect(held?.querySelector('[data-done="true"]')).toHaveClass('bg-win');
+    expect(planned?.querySelector('.bg-ink.rounded-full.h-2')).toBeTruthy();
+    expect(planned?.querySelector('[data-done="true"]')).toBeNull();
+  });
+
+  it('no legend entry without a held practice', () => {
+    renderCalendar();
+    expect(screen.queryByTestId('calendar-legend-done')).not.toBeInTheDocument();
+  });
+});
+
 describe('the Treenit panel with the calendar', () => {
   /** An unplanned slot today opens a new practice with the slot's date, time and place. @critical */
-  it('Calendar is the default; an unplanned mark opens a new practice prefilled from the slot', async () => {
+  it('the compact month is always there; an unplanned day asks first (r5), then opens a new practice prefilled from the slot', async () => {
     const today = localDate();
     mockSettings.schedule = { slots: [{ ...tue, weekday: isoWeekday(today) }], daysOff: [] };
     render(<TrainingHomePanel t={t} locale="en" />);
@@ -209,6 +231,11 @@ describe('the Treenit panel with the calendar', () => {
     // U20: one "Month · Week · List" control; the calendar has no second one of its own.
     expect(screen.queryByTestId('calendar-month')).not.toBeInTheDocument();
     fireEvent.click(day(today));
+    // A slot day never jumps straight into the editor: Use last time's (when any) · From a theme · Plan.
+    const sheet = screen.getByTestId('reminder-choice');
+    expect(within(sheet).queryByTestId('reminder-use-previous')).not.toBeInTheDocument();
+    expect(within(sheet).getByTestId('reminder-from-theme')).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByTestId('reminder-plan'));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
     expect(screen.getByTestId('session-date')).toHaveValue(today);
     expect(screen.getByTestId('session-time')).toHaveValue('17:00');
@@ -217,29 +244,77 @@ describe('the Treenit panel with the calendar', () => {
     expect(screen.getByTestId('session-repeat')).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('List keeps the upcoming / past list, and the choice is remembered', () => {
-    mockSessions = [session({ id: 'n', date: addDays(localDate(), 2), theme: 'Next one' })];
+  it('Month / Week is a small toggle, remembered; there is no List any more (the agenda is always under the calendar)', () => {
     render(<TrainingHomePanel t={t} locale="en" />);
-    fireEvent.click(screen.getByTestId('sessions-mode-list'));
-    expect(screen.getByTestId('session-row')).toHaveTextContent('Next one');
-    expect(screen.queryByTestId('training-calendar')).not.toBeInTheDocument();
-    expect(window.localStorage.getItem('matchops.training.panelMode')).toBe('list');
-  });
-
-  it('"Month · Week · List" is one control: Week shows the week, remembered with the panel mode (U20)', () => {
-    render(<TrainingHomePanel t={t} locale="en" />);
+    expect(screen.queryByTestId('sessions-mode-list')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('sessions-mode-week'));
     expect(screen.getByTestId('calendar-week-list')).toBeInTheDocument();
     expect(screen.getByTestId('sessions-mode-week')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('sessions-mode-month')).toHaveAttribute('aria-pressed', 'false');
     expect(window.localStorage.getItem('matchops.training.calendarView')).toBe('week');
-    fireEvent.click(screen.getByTestId('sessions-mode-list'));
-    expect(screen.queryByTestId('training-calendar')).not.toBeInTheDocument();
-    expect(screen.getByTestId('sessions-mode-week')).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(screen.getByTestId('sessions-mode-month'));
     expect(screen.getByTestId('calendar-title')).not.toHaveTextContent(/^Week/);
-    expect(window.localStorage.getItem('matchops.training.panelMode')).toBe('calendar');
     expect(window.localStorage.getItem('matchops.training.calendarView')).toBe('month');
+  });
+
+  /**
+   * r5 design 4 (owner 2026-12-11): the hero card ("Seuraava harjoitus"), the
+   * compact month under it, then "Tulossa": practices, games (a flag) and
+   * unplanned slots (a "Plan" chip that asks first). @critical
+   */
+  it('the hero is the next practice; Coming up lists a game and an unplanned slot; the slot asks before the editor', async () => {
+    const today = localDate();
+    mockSettings.schedule = { slots: [{ ...thu, weekday: isoWeekday(addDays(today, 3)), location: 'Halli' }], daysOff: [] };
+    mockGames = [{ id: 'g1', date: addDays(today, 2), time: '10:00', opponent: 'FC Vieras' }];
+    mockSessions = [
+      session({ id: 'h', date: addDays(today, 1), startTime: '17:30', theme: 'Syöttäminen', location: 'Kalevan kenttä', expectedCount: 16 }),
+      session({ id: 'old', date: addDays(today, -3), theme: 'Pidetty jo', status: 'done' }),
+    ];
+    render(<TrainingHomePanel t={t} locale="en" />);
+    const hero = screen.getByTestId('practice-hero');
+    expect(within(hero).getByTestId('practice-hero-badge')).toHaveTextContent('Tomorrow');
+    expect(hero).toHaveTextContent('17:30');
+    expect(within(hero).getByTestId('practice-hero-sub')).toHaveTextContent('Kalevan kenttä · 49 min');
+    // The expected count only: never sign-ups.
+    expect(within(hero).getByTestId('practice-hero-expected')).toHaveTextContent('16 players');
+    expect(hero).not.toHaveTextContent(/coming|away/i);
+    // The calendar sits between the hero and the agenda.
+    const order = [hero, screen.getByTestId('training-calendar'), screen.getByTestId('training-agenda')];
+    expect(order[0].compareDocumentPosition(order[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(order[1].compareDocumentPosition(order[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    expect(screen.getByTestId('agenda-game-row')).toHaveTextContent('vs FC Vieras');
+    const slotRow = screen.getAllByTestId('agenda-slot-row')[0];
+    expect(within(slotRow).getByTestId('agenda-plan-chip')).toHaveTextContent('Plan');
+    fireEvent.click(slotRow);
+    const sheet = screen.getByTestId('reminder-choice');
+    // The earlier practice has harjoitteet: "use last time's" is offered first.
+    expect(within(sheet).getAllByRole('button').slice(1).map((b) => b.getAttribute('data-testid'))).toEqual([
+      'reminder-use-previous',
+      'reminder-from-theme',
+      'reminder-plan',
+    ]);
+    fireEvent.click(within(sheet).getByTestId('reminder-plan'));
+    expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+    expect(screen.getByTestId('session-time')).toHaveValue('17:30');
+  });
+
+  it('the hero pencil opens the editor; the primary opens the Practice Card', async () => {
+    mockSessions = [session({ id: 'h', date: addDays(localDate(), 2), startTime: '17:30', theme: 'Syöttäminen' })];
+    render(<TrainingHomePanel t={t} locale="en" />);
+    fireEvent.click(screen.getByTestId('practice-hero-primary'));
+    expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('practice-hero-edit'));
+    expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+  });
+
+  it('past practices are behind "Past"; a held one says Held', () => {
+    mockSessions = [session({ id: 'old', date: addDays(localDate(), -3), theme: 'Pidetty jo', status: 'done' })];
+    render(<TrainingHomePanel t={t} locale="en" />);
+    expect(screen.queryByTestId('session-row')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('sessions-past'));
+    expect(screen.getByTestId('session-row')).toHaveAttribute('data-done', 'true');
+    expect(screen.getByTestId('session-held')).toHaveTextContent('Held');
   });
 
   /** T8: Home carries the panel for every user; the starter drills load only with the sheets that list them. */
@@ -393,14 +468,17 @@ describe('the Home reminder (#26)', () => {
     });
 
     /** @critical */
-    it('today with an earlier practice: a choice, and "use last time\'s" copies its harjoitteet into the slot', async () => {
+    it('today with an earlier practice: the practice-day card, "Plan" asks, and "use last time\'s" copies its harjoitteet into the slot', async () => {
       mockSettings.schedule = tueSchedule;
       mockSessions = [session({ id: 'e', date: '2026-12-03', startTime: '18:00', theme: 'Syötöt', blocks: [freeBlock('Rondo', 20)] })];
       render(<TrainingWeekStrip t={t} locale="en" nextGame={null} />);
-      const row = screen.getByTestId('week-training-row');
-      expect(row).toHaveAttribute('data-state', 'reminder-today');
-      expect(row.querySelector('.truncate')).toHaveClass('whitespace-nowrap');
-      fireEvent.click(row);
+      // A practice day (r5): the hero card instead of the slim row.
+      expect(screen.queryByTestId('week-training-row')).not.toBeInTheDocument();
+      const hero = screen.getByTestId('home-practice-hero');
+      expect(hero).toHaveAttribute('data-kind', 'slot');
+      expect(within(hero).getByTestId('practice-hero-badge')).toHaveTextContent('Today');
+      expect(within(hero).getByTestId('practice-hero-theme')).toHaveTextContent('Not planned yet');
+      fireEvent.click(within(hero).getByTestId('practice-hero-primary'));
       const sheet = screen.getByTestId('reminder-choice');
       expect(within(sheet).getByRole('heading')).toHaveTextContent(/^Today 17:00$/);
       fireEvent.click(within(sheet).getByTestId('reminder-use-previous'));
