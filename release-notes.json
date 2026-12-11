@@ -198,6 +198,11 @@
       ]
     },
     {
+      "date": "2026-12-11",
+      "en": ["Departure time: the drive estimate is now closer to the real one, and easier to correct."],
+      "fi": ["Lähtöaika: ajoaika-arvio osuu nyt lähemmäs todellista, ja sen korjaaminen on helpompaa."]
+    },
+    {
       "date": "2026-12-09",
       "internal": true,
       "en": ["Training planning, in testing only: dictate the drill idea with the microphone; your own AI writes it out for you to check."],
