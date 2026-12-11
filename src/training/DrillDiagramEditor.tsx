@@ -18,6 +18,7 @@ import {
   HiOutlineSwatch,
   HiOutlineTrash,
   HiCheck,
+  HiChevronDown,
   HiChevronUp,
   HiEllipsisHorizontal,
   HiMinus,
@@ -27,7 +28,7 @@ import {
   HiXMark,
 } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import type { GameType } from '@/types/game';
 import { chipSelectedStyle, chipStyle, inlineFieldStyle, matchCapsuleButtonStyle } from '@/styles/modalStyles';
 import DrillDiagramBoard, { DisplayBoard, boardDiscRadius, usePhasePlayback, usePrefersReducedMotion, type BoardPreview } from './DrillDiagramBoard';
@@ -66,6 +67,8 @@ import {
   type HandleKind,
   type ZoneTool,
   displayTurned,
+  transformSelection,
+  type SelectionTransform,
 } from './diagram';
 import { getFieldConfig } from '@/config/fieldConfigs';
 import { GrassCanvas } from '@/playbook/PlaybookPitch';
@@ -176,6 +179,21 @@ import {
  *   run-off round the lines is plain and darker (no bands), like a lit pitch.
  *   While the editor is open the phone's status bar takes the grass's colour
  *   (useThemeColor), restored on close.
+ * - Layout r6d (owner-approved 2026-12-12): no navy gaps. The pitch is
+ *   fitted to the width, its grass starting right under the top bar; the
+ *   COLLAPSED sheet takes the rest of the height in whole, fixed-height rows
+ *   (the magnets with Valitse first, the movement / drawing tiles, the
+ *   chips) - as many as fit, at least the magnets (planEditorLayout,
+ *   measured, never per device). Opened, every row slides OVER the pitch,
+ *   which never moves; with every row shown collapsed there is no open state.
+ *   The top bar's phase capsule is "play | phases | +", the "+" pinned at its
+ *   end; the phases turn into dots (the active one a numbered pill) when the
+ *   numbers do not fit, and Valmis into a round check last (useCapsuleMode).
+ * - Select several (r6d): a long press on Valitse, or on an item on the
+ *   pitch, turns it on (Valitse reads "Useita · N", filled orange); a tap
+ *   on Valitse, "Lopeta", Escape or the phone's back turns it off. With
+ *   something selected, "Käännä 90°" and "Peilaa" turn / mirror the
+ *   selection as one piece (transformSelection).
  * - Orientation: the app is portrait-only (owner round 2), and the board is
  *   shown the one way every surface shows it (displayTurned: the half pitch
  *   turned 90 degrees, goal on the right), in the form's preview and on the
@@ -226,23 +244,37 @@ const MAGNET_TOOLS: readonly DiagramTool[] = [
   'goal_small', 'goal', 'pole', 'hurdle', 'ladder', 'ring', 'mannequin', 'pin', 'balls',
 ];
 const TILE_TOOLS: readonly DiagramTool[] = ['pass', 'drib', 'run', 'text', 'zone_rect', 'zone_circle', 'zone_line', 'pen'];
-/** The sheet's rows (px): a magnet's and a tile's least width (the full name fits under it), a collapsed row's slot. */
+/** The sheet's rows: a magnet's and a tile's least width (px; the full name fits under it). */
 const MAGNET_MIN_PX = 62;
 const TILE_MIN_PX = 60;
-const COLLAPSED_SLOT_PX = 46;
 /** A sheet row's width before it has been measured (412 px wide phone). */
 const SHEET_ROW_FALLBACK_PX = 396;
-/** The collapsed row's last slot shows the last movement / drawing tool; the pass until one is used. */
-const FIRST_MOVE_TOOL: DiagramTool = 'pass';
 /** The start card's ready-made layouts ("All" opens every one). */
 const START_TEMPLATES: readonly FormationId[] = ['rondo4v1', 'teams3', 'linesFacing', 'slalom'];
-/** The collapsed sheet (px). */
-export const SHEET_COLLAPSED_PX = 66;
+/**
+ * The magnet sheet's rows (owner-approved r6d, 2026-12-12). Every row has a fixed height, so the
+ * sheet is always a whole number of rows: its edge (the grip and the hint) SHEET_HEAD_PX, then the
+ * labelled magnets (Valitse first), the movement / drawing tiles and the chips (the marks' size,
+ * the layouts, "..."), and SHEET_PAD_PX under the last row. 28 + 80 + 10 = 118 px for the magnets
+ * alone, 184 with the tiles, 240 with the chips.
+ */
+export const SHEET_HEAD_PX = 28;
+export const SHEET_ROWS = ['magnets', 'tiles', 'chips'] as const;
+export type SheetRow = (typeof SHEET_ROWS)[number];
+export const SHEET_ROW_PX: Record<SheetRow, number> = { magnets: 80, tiles: 66, chips: 56 };
+export const SHEET_PAD_PX = 10;
+/** The sheet's height with its first `rows` rows (at least the magnets). */
+export const sheetHeightFor = (rows: number): number =>
+  SHEET_HEAD_PX + SHEET_ROWS.slice(0, Math.max(1, Math.min(SHEET_ROWS.length, rows))).reduce((h, r) => h + SHEET_ROW_PX[r], 0) + SHEET_PAD_PX;
+/** The pitch may give up this share of its lines' height so one more whole row fits in the collapsed sheet. */
+export const PITCH_BORROW = 0.04;
+/** The grass runs this far under the sheet, so its round top corners show grass, never navy. */
+const GRASS_UNDER_SHEET_PX = 28;
 /**
  * Match view style (owner-approved r6c, 2026-12-11): a solid navy bar on top (the match header's
- * colour), the grass band under it with the match view's narrow side margin, navy above and below
- * the grass where the pitch leaves room, and the magnet sheet in the match capsule's colour.
- * EDGE_PX: the controls' and the overlays' (minimap, zoom chip) side margin.
+ * colour), the grass band under it with the match view's narrow side margin, and the magnet sheet
+ * in the match capsule's colour. EDGE_PX: the controls' and the overlays' (minimap, zoom chip) side
+ * margin.
  */
 export const EDGE_PX = 12;
 /** The top bar's height under the system bar (px). */
@@ -262,31 +294,33 @@ export interface EditorPitchPlace {
   /** The board box's place in the room. */
   left: number;
   top: number;
-  /** The grass band (full width): its top in the room and its height. */
-  grass: { top: number; h: number };
   /**
-   * How far the field slides up while the sheet is OPEN (px): a half pitch (any area but the full
-   * pitch) leaves room above it when the sheet is collapsed; opened, that navy band collapses and
-   * the field sits right under the top bar. 0 for the full pitch (it already fills the band).
+   * The grass (full width): from the top bar's bottom down to the sheet's top and on under its round
+   * corners - no navy anywhere between the bar and the sheet (owner r6d).
    */
-  openShift: number;
+  grass: { top: number; h: number };
+  /** The pitch's lines on the screen (px): their size and their top in the room. */
+  lines: { w: number; h: number; top: number };
 }
 
 /**
- * Where the pitch goes on the editor's full screen (match style): the largest board whose LINES
- * fit the match view's side margin (FIELD_SIDE_PX; a turned half pitch HALF_SIDE_LEFT / RIGHT) and,
- * with its grass run-off (FULL_RUN_PX / FIELD_RUN_PX), the band between the top bar (`barBottom`,
- * px from the room's top) and the COLLAPSED sheet - the grass centred in that band, navy above and
- * below. The size never depends on the sheet; only a half pitch moves up while the sheet is open
- * (`openShift`). `left` / `top` are the board box's place in the room.
+ * Where the pitch goes for a sheet `sheetPx` tall: the largest board whose LINES fit the match
+ * view's side margin (FIELD_SIDE_PX; a turned half pitch HALF_SIDE_LEFT / RIGHT) and, with its
+ * grass run-off (FULL_RUN_PX / FIELD_RUN_PX), the band between the top bar (`barBottom`, px from
+ * the room's top) and the sheet. The grass fills that whole band; the lines are centred in it.
+ * `left` / `top` are the board box's place in the room.
  */
 export function fitEditorPitch(
   room: { w: number; h: number },
   area: DrillDiagramArea,
   barBottom: number,
   fallbackW: number,
+  sheetPx: number,
 ): EditorPitchPlace {
-  if (!(room.w > 0 && room.h > 0)) return { fit: fitBoard(room, area, fallbackW), left: 0, top: 0, grass: { top: 0, h: 0 }, openShift: 0 };
+  if (!(room.w > 0 && room.h > 0)) {
+    const fit = fitBoard(room, area, fallbackW);
+    return { fit, left: 0, top: 0, grass: { top: 0, h: 0 }, lines: { w: fit.boxW, h: fit.boxH, top: 0 } };
+  }
   // The lines' inset from the board's own edges, then on the screen (turned: the goal line is on the right).
   const m = hasPitchLines(area) ? TRAINING_LINE_MARGIN : 0;
   const own = { t: m, l: m, r: m, b: area === 'half' ? 0 : m };
@@ -295,21 +329,60 @@ export function fitEditorPitch(
   const sides = turned && area === 'half' ? { l: HALF_SIDE_LEFT_PX, r: HALF_SIDE_RIGHT_PX } : { l: FIELD_SIDE_PX, r: FIELD_SIDE_PX };
   const run = area === 'full' ? FULL_RUN_PX : FIELD_RUN_PX;
   const bandTop = barBottom;
-  const bandBottom = room.h - SHEET_COLLAPSED_PX;
+  const bandBottom = room.h - sheetPx;
   const availW = Math.max(1, room.w - sides.l - sides.r);
   const availH = Math.max(1, bandBottom - bandTop - 2 * run);
   const fit = fitBoard({ w: availW + ins.l + ins.r, h: availH + ins.t + ins.b }, area, fallbackW);
   const linesW = fit.boxW - ins.l - ins.r;
   const linesH = fit.boxH - ins.t - ins.b;
-  const grassH = Math.round(linesH + 2 * run);
-  const grassTop = bandTop + Math.max(0, Math.round((bandBottom - bandTop - grassH) / 2));
+  const linesTop = bandTop + Math.max(run, Math.round((bandBottom - bandTop - linesH) / 2));
   return {
     fit,
     left: Math.round(sides.l - ins.l + (availW - linesW) / 2),
-    top: Math.round(grassTop + run - ins.t),
-    grass: { top: grassTop, h: grassH },
-    openShift: area === 'full' ? 0 : grassTop - bandTop,
+    top: Math.round(linesTop - ins.t),
+    grass: { top: bandTop, h: Math.max(0, bandBottom - bandTop + GRASS_UNDER_SHEET_PX) },
+    lines: { w: linesW, h: linesH, top: linesTop },
   };
+}
+
+/** The editor's layout for a room: the pitch's place and how many of the sheet's rows show collapsed. */
+export interface EditorLayout extends EditorPitchPlace {
+  /** The rows the COLLAPSED sheet shows (1..SHEET_ROWS.length; 1 = the magnets). */
+  rows: number;
+  /** The collapsed sheet's height (px). */
+  sheetH: number;
+  /** Px of the pitch's width-fitted height given up so the last row fits (the PITCH_BORROW rule; 0 = none). */
+  borrowed: number;
+}
+
+/**
+ * The editor's layout (owner-approved r6d, 2026-12-12), measured - never per device: the pitch is
+ * fitted to the WIDTH, its grass from the top bar down; the rest of the room is the COLLAPSED sheet,
+ * showing as many whole rows as fit (sheetHeightFor). At least the magnet row: if even that does
+ * not fit, the pitch shrinks. If the next row is short by at most PITCH_BORROW of the lines'
+ * height, the pitch gives those px up and the row shows. What is left over (less than a row) goes
+ * to the grass, the lines centred in it. Unmeasured (the first paint, jsdom): the magnet row.
+ */
+export function planEditorLayout(room: { w: number; h: number }, area: DrillDiagramArea, barBottom: number, fallbackW: number): EditorLayout {
+  if (!(room.w > 0 && room.h > 0)) {
+    return { ...fitEditorPitch(room, area, barBottom, fallbackW, sheetHeightFor(1)), rows: 1, sheetH: sheetHeightFor(1), borrowed: 0 };
+  }
+  const run = area === 'full' ? FULL_RUN_PX : FIELD_RUN_PX;
+  // The pitch fitted to the width alone (a room tall enough for anything).
+  const natural = fitEditorPitch({ w: room.w, h: 1e6 }, area, barBottom, fallbackW, 0);
+  const left = room.h - barBottom - (natural.lines.h + 2 * run);
+  let rows = 0;
+  for (let i = 1; i <= SHEET_ROWS.length; i++) if (sheetHeightFor(i) <= left) rows = i;
+  let borrowed = 0;
+  if (rows < SHEET_ROWS.length) {
+    const need = sheetHeightFor(rows + 1) - left;
+    if (rows === 0 || need <= PITCH_BORROW * natural.lines.h) {
+      rows += 1;
+      borrowed = Math.max(0, Math.round(need));
+    }
+  }
+  const sheetH = sheetHeightFor(rows);
+  return { ...fitEditorPitch(room, area, barBottom, fallbackW, sheetH), rows, sheetH, borrowed };
 }
 /** The status bar's colour while the editor is open: the top bar's (the match header's surface), with no seam. */
 export const EDITOR_THEME_COLOR = '#162036';
@@ -358,8 +431,6 @@ const DRAG_SLOP_PX = 8;
 const FLICK_PX_PER_MS = 0.35;
 /** A finger still this long (ms) before it lifts is not a flick. */
 const FLICK_REST_MS = 100;
-/** The open sheet's height before it has been measured (412 px wide phone). */
-const SHEET_OPEN_FALLBACK_PX = 228;
 /** The sheet's glide to open / its row after a drag. */
 const SHEET_SETTLE_MS = 180;
 
@@ -520,6 +591,78 @@ function ToolIcon({ tool, diagram, px = 28 }: { tool: DiagramTool; diagram: Pick
   }
 }
 
+/** A press held this long without moving is a long press (owner r6d: "select several"). */
+export const LONG_PRESS_MS = 450;
+
+export interface LongPressHandlers {
+  onPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
+  onPointerMove: (e: React.PointerEvent<HTMLElement>) => void;
+  onPointerUp: () => void;
+  onPointerCancel: () => void;
+  onClickCapture: (e: React.MouseEvent) => void;
+  onContextMenu: (e: React.MouseEvent) => void;
+}
+
+/** A short buzz where the phone can (a long press took effect). */
+function buzz(): void {
+  try {
+    navigator.vibrate?.(12);
+  } catch {
+    // Not every browser lets a page vibrate; the change on the screen is the feedback then.
+  }
+}
+
+/**
+ * A long press on a button (LONG_PRESS_MS, the finger still within DRAG_SLOP_PX): `onLong` runs and
+ * the click that ends the press is swallowed (it is not a tap). A press that moves - a scroll of the
+ * row, a drag of the sheet - is never a long press. The phone's own long-press menu is kept off.
+ */
+function useLongPress(onLong: () => void): LongPressHandlers {
+  const onLongRef = useRef(onLong);
+  useLayoutEffect(() => {
+    onLongRef.current = onLong;
+  });
+  const timer = useRef<number | null>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const fired = useRef(false);
+  const stop = useCallback(() => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+  }, []);
+  useEffect(() => stop, [stop]);
+  return useMemo(
+    () => ({
+      onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        fired.current = false;
+        start.current = { x: e.clientX, y: e.clientY };
+        stop();
+        timer.current = window.setTimeout(() => {
+          timer.current = null;
+          fired.current = true;
+          buzz();
+          onLongRef.current();
+        }, LONG_PRESS_MS);
+      },
+      onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+        const s = start.current;
+        if (!s || timer.current === null) return;
+        if (Math.hypot(e.clientX - s.x, e.clientY - s.y) >= DRAG_SLOP_PX) stop();
+      },
+      onPointerUp: stop,
+      onPointerCancel: stop,
+      onClickCapture: (e: React.MouseEvent) => {
+        if (!fired.current) return;
+        fired.current = false;
+        e.preventDefault();
+        e.stopPropagation();
+      },
+      onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    }),
+    [stop],
+  );
+}
+
 /**
  * A round magnet on the sheet (round 4, design A): the tool's own picture on
  * a raised navy disc, its name under it; the tool in use has the amber ring.
@@ -535,6 +678,9 @@ function MagnetButton({
   px = 48,
   glyphPx = 32,
   showLabel = true,
+  filled = false,
+  title,
+  pressProps,
   children,
 }: {
   tool?: DiagramTool;
@@ -546,22 +692,48 @@ function MagnetButton({
   px?: number | string;
   glyphPx?: number;
   showLabel?: boolean;
+  /**
+   * A mode that is ON (Valitse while "select several" is on, owner r6d): a filled orange disc and an
+   * orange name - unlike the outline ring of the tool in use. `aria-pressed` says it to a screen reader.
+   */
+  filled?: boolean;
+  /** A tip (a long press does more). */
+  title?: string;
+  /** A long press's handlers (useLongPress). */
+  pressProps?: LongPressHandlers;
   /** A picture of its own (Valitse) instead of the tool's. */
   children?: React.ReactNode;
 }) {
+  const glyph = children ?? (tool ? <ToolIcon tool={tool} diagram={diagram} px={glyphPx} /> : null);
   return (
     <button
       type="button"
-      aria-pressed={on}
+      aria-pressed={on || filled}
       aria-label={showLabel ? undefined : label}
-      title={showLabel ? undefined : label}
+      title={showLabel ? title : (title ?? label)}
       onClick={onClick}
-      className={`flex w-full min-w-0 flex-col items-center gap-[5px] rounded-[16px] text-[11.5px] font-semibold leading-[1.15] tracking-[-0.01em] ${on ? 'text-ink' : 'text-ink-2'} ${BTN_FOCUS}`}
+      {...pressProps}
+      className={`flex w-full min-w-0 flex-col items-center gap-[5px] rounded-[16px] text-[11.5px] font-semibold leading-[1.15] tracking-[-0.01em] [-webkit-touch-callout:none] ${
+        filled ? 'text-action' : on ? 'text-ink' : 'text-ink-2'
+      } ${BTN_FOCUS}`}
       data-testid={testId}
+      data-filled={filled ? 'true' : undefined}
     >
-      <MagnetDisc px={px} on={on} flat>
-        {children ?? (tool ? <ToolIcon tool={tool} diagram={diagram} px={glyphPx} /> : null)}
-      </MagnetDisc>
+      {filled ? (
+        <span
+          className="flex flex-none items-center justify-center rounded-full text-on-action"
+          style={{ width: px, height: px, background: 'linear-gradient(180deg,#ffc64f,#ff9a1f)', boxShadow: 'inset 0 1px 0 rgb(255 255 255 / 0.5), 0 6px 14px -6px rgb(255 140 20 / 0.7)' }}
+          aria-hidden="true"
+          data-testid="magnet-disc"
+          data-filled="true"
+        >
+          {glyph}
+        </span>
+      ) : (
+        <MagnetDisc px={px} on={on} flat>
+          {glyph}
+        </MagnetDisc>
+      )}
       {/* The full name (owner r5): never cut; a two-word name may take a second line. */}
       {showLabel && (
         <span className="max-w-full text-center [overflow-wrap:anywhere]" data-testid="magnet-label">
@@ -676,8 +848,8 @@ function PeekRow({
   );
 }
 
-/** A round chip of the sheet (Valitse, the marks' size, "..."): 44 px tall. */
-const SHEET_CHIP = `flex h-11 min-w-0 flex-shrink-0 items-center gap-2 rounded-full pl-3 pr-4 text-[14px] font-semibold ${BTN_FOCUS}`;
+/** A round chip of the sheet (the marks' size, the layouts, "..."): 44 px tall (in px: the chips row is a fixed 56 px). */
+const SHEET_CHIP = `flex h-[44px] min-w-0 flex-shrink-0 items-center gap-2 rounded-full pl-3 pr-4 text-[14px] font-semibold ${BTN_FOCUS}`;
 /** The sheet's pills (Valitse, the size, ...): flat on the capsule's navy, the chosen one with the action ring. */
 const sheetChipClass = (on: boolean) => `${SHEET_CHIP} text-ink ${on ? ACTION_RING : 'bg-white/[0.07]'}`;
 
@@ -833,6 +1005,8 @@ interface Gesture {
   startAt: DiagramPoint;
   target: Target;
   moved: boolean;
+  /** A long press on the item took effect ("select several" on): its lift is not a tap. */
+  held?: boolean;
 }
 
 export default function DrillDiagramEditor({ value, gameType = 'soccer', onChange, onFullscreenChange, overlay }: DrillDiagramEditorProps) {
@@ -939,7 +1113,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const next = Math.max(EDITOR_BAR_PX, b);
     setBarBottom((prev) => (prev === next ? prev : next));
   }, [fullscreen, slot.w, slot.h]);
-  const placed = fitEditorPitch(slot, diagram.area, barBottom, inlineFit.boxW);
+  const placed = planEditorLayout(slot, diagram.area, barBottom, inlineFit.boxW);
   const fit: BoardFit = fullscreen ? placed.fit : inlineFit;
   const fieldTop = placed.top;
   const { width, height, turned } = fit;
@@ -974,6 +1148,18 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   /** The last plain tap on a zoomed board (a second one soon after on the same spot fits it). */
   const lastTap = useRef<{ time: number; x: number; y: number } | null>(null);
   const gesture = useRef<Gesture | null>(null);
+  /** A press on an item waiting to become a long press (owner r6d: "select several" with that item). */
+  const holdTimer = useRef<number | null>(null);
+  const stopHold = () => {
+    if (holdTimer.current !== null) window.clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+  };
+  useEffect(
+    () => () => {
+      if (holdTimer.current !== null) window.clearTimeout(holdTimer.current);
+    },
+    [],
+  );
   /** The pen's path so far (diagram units) and the last kept point in pixels. */
   const stroke = useRef<{ points: DiagramPoint[]; lastPx: DiagramPoint } | null>(null);
   /** The last tap on a waypoint (a second one soon after takes it away). */
@@ -1044,6 +1230,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     if (fingers.current.size >= 2) {
       // A second finger: a pinch. What the first finger began (a drag, a line, a placing tap) is let go.
       if (!pinch.current && fingers.current.size === 2) {
+        stopHold();
         if (gesture.current) {
           gesture.current = null;
           stroke.current = null;
@@ -1085,7 +1272,22 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     } else if (isArrowTool(tool)) target = { kind: 'arrow', tool, from: snapAt(at, w, h) };
     else if (isZoneTool(tool)) target = { kind: 'zone', tool };
     else target = { kind: 'empty' };
-    gesture.current = { pointerId: e.pointerId, startPx: px, startAt: at, target, moved: false };
+    const g: Gesture = { pointerId: e.pointerId, startPx: px, startAt: at, target, moved: false };
+    gesture.current = g;
+    stopHold();
+    if (target.kind === 'item') {
+      // Held still on an item: "select several" with it (a press that moves first is a drag, as before;
+      // one that moves after the long press drags the whole selection).
+      const hit = target.hit;
+      holdTimer.current = window.setTimeout(() => {
+        holdTimer.current = null;
+        if (gesture.current !== g || g.moved) return;
+        g.held = true;
+        buzz();
+        dispatch({ type: 'multiAdd', hit });
+        setSheetOpen(false);
+      }, LONG_PRESS_MS);
+    }
     try {
       e.currentTarget.setPointerCapture?.(e.pointerId);
     } catch {
@@ -1108,6 +1310,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     if (!g.moved) {
       if (Math.hypot(px[0] - g.startPx[0], px[1] - g.startPx[1]) < DRAG_THRESHOLD) return;
       g.moved = true;
+      stopHold();
       if (g.target.kind === 'item') dispatch({ type: 'dragStart', hit: g.target.hit });
       else if (g.target.kind === 'handle' || g.target.kind === 'route') dispatch({ type: 'dragStart' });
     }
@@ -1159,10 +1362,13 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const g = gesture.current;
     if (!g || g.pointerId !== e.pointerId) return;
     gesture.current = null;
+    stopHold();
     const { at, w, h } = local(e);
     setPreview(null);
     const path = stroke.current;
     stroke.current = null;
+    // The long press did its job (the item is in the selection): lifting the finger is not a tap.
+    if (g.held && !g.moved) return;
     if (!g.moved) {
       const target = g.target;
       if (target.kind === 'handle') {
@@ -1231,6 +1437,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
 
   const onPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
     if (releaseFinger(e.pointerId)) return;
+    stopHold();
     if (!gesture.current) return;
     gesture.current = null;
     stroke.current = null;
@@ -1303,26 +1510,27 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   }
 
   // On the full screen Escape first lets go of the selection (its sheet), then closes.
-  useEscapeToClose(fullscreen && selected.length > 0 && sheet === null && menu === null, () => dispatch({ type: 'deselect' }));
+  useEscapeToClose(fullscreen && selected.length > 0 && !multi && sheet === null && menu === null, () => dispatch({ type: 'deselect' }));
 
   // ---- round 4 (design A): the magnet sheet, the start card, the zoom ----
   const empty = isDiagramEmpty(diagram);
-  /** The collapsed row's last slot: the movement / drawing tool used last (a tile, never a magnet). */
-  const [lastMove, setLastMove] = useState<DiagramTool>(FIRST_MOVE_TOOL);
-  if (tool !== 'select' && !MAGNET_TOOLS.includes(tool) && lastMove !== tool) setLastMove(tool);
   /**
-   * The magnet sheet: open (the whole sheet) or collapsed (one row). Drawing mode (owner 2026-12-11):
-   * it starts collapsed (the pitch is fitted above the row, so it is large); opened, it slides over
-   * the pitch's lower part. The first touch on the pitch, or picking a tool in it, collapses it.
+   * The magnet sheet (owner r6d): collapsed it shows the whole rows that fit under the pitch
+   * (planEditorLayout); open, every row (and the pen's colours) slides OVER the pitch - the pitch
+   * never moves. When every row fits collapsed there is no open state (and no grip), except for
+   * the pen, whose colours only the open sheet has. The first touch on the pitch, or picking a
+   * tool in the open sheet, collapses it.
    */
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetOpenWanted, setSheetOpen] = useState(false);
+  const canOpen = placed.rows < SHEET_ROWS.length || tool === 'pen';
+  const sheetOpen = sheetOpenWanted && canOpen;
   /** "Mihin harjoite piirretään?": once, when an empty board opens. */
   const [startCard, setStartCard] = useState(false);
   const closeStartCard = () => setStartCard(false);
   useEscapeToClose(fullscreen && startCard && sheet === null && menu === null, closeStartCard);
   // The sheet follows a finger dragged on it and snaps open / to its row (a tap on the grip toggles it).
   const reducedMotion = usePrefersReducedMotion();
-  const sheetDrag = useSheetDrag(sheetOpen, setSheetOpen, reducedMotion);
+  const sheetDrag = useSheetDrag(sheetOpen, setSheetOpen, reducedMotion, placed.sheetH);
   /** A tool picked in the open sheet whose button in the collapsed row takes the keyboard focus. */
   const refocusTool = useRef<DiagramTool | null>(null);
   const pickTool = (k: DiagramTool) => {
@@ -1331,12 +1539,38 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     // Drawing mode: a magnet or a tool picked in the open sheet puts it down to its row, back to the
     // large pitch. The pen stays open: its colours are in the open sheet (the first touch on the pitch
     // puts it down). The "..." / size chips and a sideways scroll in a row never collapse it.
-    if (sheetOpen && k !== 'pen') {
-      // A keyboard pick keeps the focus: the same tool's button in the row takes it (a finger's tap has no ring).
+    if (k === 'pen') {
+      // The pen's colours are in the open sheet: it opens to show them.
+      setSheetOpen(true);
+    } else if (sheetOpen) {
+      // A keyboard pick keeps the focus: the same tool's button in the collapsed sheet takes it (a finger's tap has no ring).
       if (keyboardFocusIn('diagram-sheet')) refocusTool.current = k;
       setSheetOpen(false);
     }
   };
+  /**
+   * "Select several" (owner r6d): a long press on Valitse turns it on or off (a long press on an item
+   * on the pitch turns it on with that item). While it is on, a tap on Valitse turns it off; otherwise
+   * a tap picks Valitse as before.
+   */
+  const toggleMulti = (on: boolean) => {
+    dispatch({ type: 'multi', on });
+    setStartCard(false);
+    if (on && sheetOpen) setSheetOpen(false);
+  };
+  const onSelectTile = () => {
+    if (multi) toggleMulti(false);
+    else pickTool('select');
+  };
+  const selectPress = useLongPress(() => toggleMulti(!multi));
+  // The phone's back and Escape end "select several" first (the selection stays), then let go of it.
+  useHardwareBackSubLevel(fullscreen && multi, () => dispatch({ type: 'multi', on: false }));
+  useEscapeToClose(fullscreen && multi && sheet === null && menu === null, () => dispatch({ type: 'multi', on: false }));
+  // The bar (owner r6d): the phase capsule shows its numbers while they fit, else dots; Valmis turns round last.
+  const capRoomRef = useRef<HTMLDivElement>(null);
+  const doneRef = useRef<HTMLButtonElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const barMode = useCapsuleMode(fullscreen, capRoomRef, doneRef, measureRef, `${frames}:${playback.reduced}`);
   useLayoutEffect(() => {
     const k = refocusTool.current;
     if (sheetOpen || k === null) return;
@@ -1359,21 +1593,13 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const showSelection = selected.length > 0 && !dragging && !previewing;
   const measured = slot.w > 0 && slot.h > 0;
   // While dragged, the part of the sheet that shows (the open sheet pushed down by the drag).
-  const sheetTop = measured ? slot.h - Math.max(SHEET_COLLAPSED_PX, (sheetSize.h || SHEET_COLLAPSED_PX) - (sheetDrag.offset ?? 0)) : 0;
+  const sheetTop = measured ? slot.h - Math.max(placed.sheetH, (sheetSize.h || placed.sheetH) - (sheetDrag.offset ?? 0)) : 0;
   const openStill = sheetOpen && !showSelection && sheetDrag.offset === null;
   const { noteOpenHeight } = sheetDrag;
   useEffect(() => {
     if (openStill) noteOpenHeight(sheetSize.h);
   }, [openStill, sheetSize.h, noteOpenHeight]);
   const fieldLeft = placed.left;
-  /**
-   * Owner r6c tweak: on a half pitch the navy band above the field collapses while the sheet is OPEN -
-   * the field slides up under the bar (same size, only its height on the screen changes) and back when
-   * the sheet goes down. A finger dragging the sheet carries the field along by how far the sheet shows.
-   */
-  const sheetRange = Math.max(1, (sheetSize.h || SHEET_OPEN_FALLBACK_PX) - SHEET_COLLAPSED_PX);
-  const openFraction = !sheetOpen || showSelection ? 0 : sheetDrag.offset === null ? 1 : Math.max(0, Math.min(1, 1 - sheetDrag.offset / sheetRange));
-  const slide = Math.round(placed.openShift * openFraction);
   // The selection sheet never covers what is selected: the pitch slides up just enough (kept still while dragging).
   let wantLift = 0;
   if (showSelection && measured && sheetSize.h > 0) {
@@ -1381,15 +1607,13 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       const [ux, uy] = itemAnchor(diagram, r);
       return boardToBox((ux / PITCH_WIDTH) * width, (uy / PITCH_LENGTH) * height, width, height, turned).y;
     });
-    const lowest = fieldTop - slide + view.y + view.s * Math.max(...ys) + disc * view.s + 14;
+    const lowest = fieldTop + view.y + view.s * Math.max(...ys) + disc * view.s + 14;
     wantLift = Math.max(0, Math.round(lowest - (sheetTop - 8)));
   }
   const [lift, setLift] = useState(0);
   if (!dragging && wantLift !== lift) setLift(wantLift);
-  /** How far the field is moved up in all (px). */
-  const shift = slide + lift;
-  /** The field glides to its place, except while a finger drags the sheet (it follows the finger then). */
-  const fieldGlides = !(sheetDrag.offset !== null && !sheetDrag.settling);
+  /** How far the field is moved up (px): only for a selection (owner r6d: the open sheet lies over it). */
+  const shift = lift;
 
   // Screen readers hear every hint from the live region; while zoomed (nothing selected) how to get back.
   const liveHint = zoomed && selected.length === 0 ? t('training.diagram.hintZoom', 'Two fingers: zoom and move · double-tap fits') : hint;
@@ -1397,7 +1621,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   let edgeText: string;
   if (full) edgeText = t('training.diagram.edge.full', 'the board is full');
   else if (tool === 'select' && frame > 0 && !multi) edgeText = t('training.diagram.edge.frame', 'phase {{n}}: move', { n: frame + 1 });
-  else if (tool === 'select') edgeText = multi ? t('training.diagram.edge.multi', 'tap to add') : t('training.diagram.edge.select', 'tap, or drag over');
+  else if (multi) edgeText = t('training.diagram.edge.multi', '{{n}} selected · tap to add', { n: selected.length });
+  else if (tool === 'select') edgeText = t('training.diagram.edge.select', 'tap, or drag over');
   else if (isArrowTool(tool)) edgeText = arrowStart ? t('training.diagram.edge.arrowEnd', 'tap the end') : t('training.diagram.edge.arrowStart', 'drag start to end');
   else if (tool === 'pen') edgeText = t('training.diagram.edge.pen', 'draw with a finger');
   else if (isZoneTool(tool)) edgeText = t('training.diagram.edge.zone', 'tap or drag');
@@ -1768,18 +1993,37 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
 
   // ---- the full screen (match view style, owner r6c): the solid navy bar, the grass band, the magnet sheet ----
   const roundBtn = `${matchCapsuleButtonStyle} ${FLAT_DISABLED}`;
+  const doneLabel = t('training.diagram.fullscreenDone', 'Done');
+  const capsuleProps = {
+    t,
+    count: frames,
+    frame: previewing ? playback.frame : frame,
+    previewing,
+    canPlay: frames > 1,
+    showPlay: !playback.reduced,
+    onFrame: (index: number) => {
+      stopPreview();
+      dispatch({ type: 'frame', index });
+    },
+    onAdd: () => {
+      stopPreview();
+      dispatch({ type: 'addFrame' });
+    },
+    onPlay: startPreview,
+  };
   const bar = (
     <div
       ref={barRef}
       // The match header's solid surface, under the system bar too (the safe area); the controls in one row.
-      className="absolute inset-x-0 top-0 z-[8] flex items-center gap-1.5 bg-surface shadow-[inset_0_-1px_0_rgb(255_255_255/0.07)]"
+      className="absolute inset-x-0 top-0 z-[8] flex items-center gap-1 bg-surface shadow-[inset_0_-1px_0_rgb(255_255_255/0.07)]"
       style={{
         height: `calc(env(safe-area-inset-top) + ${EDITOR_BAR_PX}px)`,
         paddingTop: 'env(safe-area-inset-top)',
-        paddingLeft: 10,
-        paddingRight: 10,
+        paddingLeft: 8,
+        paddingRight: 8,
       }}
       data-testid="diagram-bar"
+      data-capsule={barMode}
     >
       <button
         type="button"
@@ -1792,23 +2036,10 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       >
         <HiArrowUturnLeft className="h-5 w-5" aria-hidden="true" />
       </button>
-      <FrameStrip
-        t={t}
-        count={frames}
-        frame={previewing ? playback.frame : frame}
-        previewing={previewing}
-        canPlay={frames > 1}
-        showPlay={!playback.reduced}
-        onFrame={(index) => {
-          stopPreview();
-          dispatch({ type: 'frame', index });
-        }}
-        onAdd={() => {
-          stopPreview();
-          dispatch({ type: 'addFrame' });
-        }}
-        onPlay={startPreview}
-      />
+      {/* The capsule's room: everything between undo and "..." (measured: useCapsuleMode). */}
+      <div ref={capRoomRef} className="flex min-w-0 flex-1 items-center" data-testid="diagram-capsule-room">
+        <PhaseCapsule {...capsuleProps} compact={barMode !== 'numbers'} />
+      </div>
       <button
         type="button"
         ref={actionsTriggerRef}
@@ -1817,178 +2048,217 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         aria-label={t('training.diagram.actions', 'More actions')}
         title={t('training.diagram.actions', 'More actions')}
         onClick={() => openMenu('actions', 'bar')}
-        className={`${roundBtn} ml-auto`}
+        className={roundBtn}
         data-testid="diagram-actions-open"
       >
         <HiEllipsisHorizontal className="h-[22px] w-[22px]" aria-hidden="true" />
       </button>
       <button
         type="button"
+        ref={doneRef}
         onClick={closeFullscreen}
-        className={`s1-primary flex h-11 flex-shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full pl-3 pr-4 text-[15px] font-bold ${BTN_FOCUS}`}
+        aria-label={barMode === 'tight' ? doneLabel : undefined}
+        title={barMode === 'tight' ? doneLabel : undefined}
+        className={barMode === 'tight' ? `s1-primary flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full ${BTN_FOCUS}` : `${DONE_CLASS} ${BTN_FOCUS}`}
         data-testid="diagram-fullscreen-done"
       >
-        <HiCheck className="h-[18px] w-[18px]" aria-hidden="true" />
-        {t('training.diagram.fullscreenDone', 'Done')}
+        <HiCheck className={barMode === 'tight' ? 'h-5 w-5' : 'h-[18px] w-[18px]'} aria-hidden="true" />
+        {barMode !== 'tight' && doneLabel}
       </button>
       {menuFrom === 'bar' && menus}
-    </div>
-  );
-
-  // The grip: the bar is 12 px in the sheet's flow, its button a 44 px tall target over the sheet's top edge
-  // (a finger missed the old 12 px button on the phone). The tools below it stay on top where they overlap.
-  const grip = (
-    <div className="relative h-3" data-testid="diagram-sheet-grip-slot">
-      <button
-        type="button"
-        onClick={() => setSheetOpen(!sheetOpen)}
-        aria-expanded={sheetOpen}
-        aria-controls="diagram-sheet"
-        aria-label={sheetOpen ? t('training.diagram.sheetCollapse', 'Fewer tools') : t('training.diagram.sheetExpand', 'Show all tools')}
-        className={`absolute left-1/2 top-[-28px] flex h-11 w-28 -translate-x-1/2 items-center justify-center rounded-full ${BTN_FOCUS}`}
-        data-testid="diagram-sheet-grip"
-      >
-        <span className={`mt-[22px] block rounded-full bg-white/30 ${sheetOpen ? 'h-[5px] w-10' : 'h-1 w-8'}`} aria-hidden="true" />
-      </button>
-      {/* Style A: the hint in the sheet's edge - the tool in use left of the grip, what to do right of it. */}
-      <div
-        className={`pointer-events-none absolute top-[-3px] flex h-4 items-center justify-between gap-2 text-[11.5px] leading-none ${sheetOpen ? 'inset-x-0.5' : 'inset-x-[10px]'}`}
-        aria-hidden="true"
-        data-testid="diagram-edge-hint"
-      >
-        <span className="flex min-w-0 max-w-[calc(50%-36px)] items-center gap-1.5" data-testid="diagram-edge-tool">
-          {edgeGlyph && <ToolIcon tool={tool} diagram={diagram} px={11} />}
-          <span className="truncate font-semibold text-ink">{toolLabel(t, tool)}</span>
-        </span>
-        <span className={`min-w-0 max-w-[calc(50%-36px)] truncate text-right font-medium ${full ? 'text-loss' : 'text-ink-3'}`} data-testid="diagram-edge-text">
-          {edgeText}
+      {/* What the capsule and Valmis would take in each look: measured, never shown (useCapsuleMode). */}
+      <div ref={measureRef} inert className="pointer-events-none invisible absolute left-0 top-0 flex w-max flex-col items-start" aria-hidden="true" data-testid="diagram-capsule-measure">
+        <PhaseCapsule {...capsuleProps} compact={false} measure />
+        <PhaseCapsule {...capsuleProps} compact measure />
+        <span className={DONE_CLASS}>
+          <HiCheck className="h-[18px] w-[18px]" />
+          {doneLabel}
         </span>
       </div>
     </div>
   );
-  const selectLabel = toolLabel(t, 'select');
-  let sheetBody: React.ReactNode;
-  let sheetState: 'selection' | 'open' | 'collapsed';
-  if (showSelection) {
-    sheetState = 'selection';
-    sheetBody = <SelectionPanel t={t} state={state} dispatch={dispatch} />;
-  } else if (sheetOpen) {
-    sheetState = 'open';
-    sheetBody = (
-      <>
-        {grip}
-        {/* The rows run on to the sheet's right edge (-mr-4): the half item peeks there. */}
-        <PeekRow minItem={MAGNET_MIN_PX} gap={2} fallbackWidth={SHEET_ROW_FALLBACK_PX} className="relative z-[1] -mr-4 mt-0.5 py-1.5" testId="diagram-magnet-row">
+
+  // The sheet's edge (owner r6d, SHEET_HEAD_PX): the tool in use left, the grip in the middle, "what now" and
+  // the chevron right. Without an open state (every row fits) there is no grip and no chevron.
+  const sheetToggleLabel = sheetOpen ? t('training.diagram.sheetCollapse', 'Fewer tools') : t('training.diagram.sheetExpand', 'Show all tools');
+  const edgeHint = (
+    <span className={`min-w-0 truncate text-right text-[11.5px] font-medium leading-none ${full ? 'text-loss' : multi ? 'text-action' : 'text-ink-3'}`} data-testid="diagram-edge-text">
+      {edgeText}
+    </span>
+  );
+  const sheetHead = (
+    <div className="relative flex items-center gap-2 pl-4 pr-2" style={{ height: SHEET_HEAD_PX }} data-testid="diagram-sheet-head">
+      {canOpen && (
+        // The grip: a 44 px tall target over the sheet's top edge (its twin, the chevron, is the one in the tab order).
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          onClick={() => setSheetOpen(!sheetOpen)}
+          className="absolute left-1/2 top-[-18px] flex h-11 w-28 -translate-x-1/2 items-start justify-center rounded-full"
+          data-testid="diagram-sheet-grip"
+        >
+          <span className={`mt-[24px] block rounded-full bg-white/30 ${sheetOpen ? 'h-[5px] w-10' : 'h-1 w-9'}`} />
+        </button>
+      )}
+      <span className="pointer-events-none flex min-w-0 max-w-[calc(50%-40px)] items-center gap-1.5 text-[11.5px] leading-none" aria-hidden="true" data-testid="diagram-edge-hint">
+        <span className="flex min-w-0 items-center gap-1.5" data-testid="diagram-edge-tool">
+          {edgeGlyph && <ToolIcon tool={tool} diagram={diagram} px={12} />}
+          <span className="truncate font-semibold text-ink">{toolLabel(t, tool)}</span>
+        </span>
+      </span>
+      <span className="min-w-0 flex-1" />
+      {canOpen ? (
+        <button
+          type="button"
+          onClick={() => setSheetOpen(!sheetOpen)}
+          aria-expanded={sheetOpen}
+          aria-controls="diagram-sheet"
+          aria-label={sheetToggleLabel}
+          className={`-my-2 flex h-11 min-w-0 max-w-[calc(50%-40px)] items-center gap-1 rounded-full pl-2 pr-1.5 ${BTN_FOCUS}`}
+          data-testid={sheetOpen ? 'diagram-sheet-collapse' : 'diagram-sheet-expand'}
+        >
+          {edgeHint}
+          {sheetOpen ? <HiChevronDown className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" /> : <HiChevronUp className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />}
+        </button>
+      ) : (
+        <span className="flex min-w-0 max-w-[calc(50%-40px)] pr-2" aria-hidden="true">
+          {edgeHint}
+        </span>
+      )}
+    </div>
+  );
+  const selectTileLabel = multi ? t('training.diagram.multiTile', 'Several · {{n}}', { n: selected.length }) : toolLabel(t, 'select');
+  const sheetRows: Record<SheetRow, React.ReactNode> = {
+    magnets: (
+      <div key="magnets" className="flex items-center" style={{ height: SHEET_ROW_PX.magnets }} data-testid="diagram-sheet-row-magnets">
+        <PeekRow minItem={MAGNET_MIN_PX} gap={2} fallbackWidth={SHEET_ROW_FALLBACK_PX} className="relative z-[1] min-w-0 flex-1 py-1 pl-2.5" testId="diagram-magnet-row">
+          <MagnetButton
+            key="select"
+            label={selectTileLabel}
+            on={tool === 'select' && !multi}
+            filled={multi}
+            onClick={onSelectTile}
+            testId="diagram-tool-select"
+            diagram={diagram}
+            title={t('training.diagram.selectLongPress', 'Long press: select several')}
+            pressProps={selectPress}
+          >
+            <HiOutlineCursorArrowRays className="h-[22px] w-[22px]" aria-hidden="true" />
+          </MagnetButton>
           {MAGNET_TOOLS.map((k) => (
             <MagnetButton key={k} tool={k} label={toolLabel(t, k)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`} diagram={diagram} />
           ))}
         </PeekRow>
-        <PeekRow minItem={TILE_MIN_PX} gap={6} fallbackWidth={SHEET_ROW_FALLBACK_PX} className="-mr-4 py-1" testId="diagram-tile-row">
+      </div>
+    ),
+    tiles: (
+      <div key="tiles" className="flex items-center" style={{ height: SHEET_ROW_PX.tiles }} data-testid="diagram-sheet-row-tiles">
+        <PeekRow minItem={TILE_MIN_PX} gap={6} fallbackWidth={SHEET_ROW_FALLBACK_PX} className="min-w-0 flex-1 py-1 pl-2.5" testId="diagram-tile-row">
           {TILE_TOOLS.map((k) => (
             <TileButton key={k} label={toolLabel(t, k)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`}>
               <TileIcon tool={k} />
             </TileButton>
           ))}
         </PeekRow>
-        {tool === 'pen' && (
-          <div className="mt-1.5">
+      </div>
+    ),
+    chips: (
+      <div key="chips" className="relative flex items-center gap-2 pl-3 pr-3" style={{ height: SHEET_ROW_PX.chips }} data-testid="diagram-sheet-row-chips">
+        <button
+          type="button"
+          ref={sizeTriggerRef}
+          aria-haspopup="menu"
+          aria-expanded={menu === 'size' && menuFrom === 'size'}
+          aria-label={t('training.diagram.sizeChip', 'Size of marks: {{size}}', { size: sizeName(t, scale) })}
+          onClick={() => openMenu('size', 'size')}
+          className={`${sheetChipClass(false)} min-w-0 flex-shrink`}
+          data-testid="diagram-size-open"
+        >
+          {sizeDots}
+          <span className="truncate" data-testid="diagram-size-value">
+            {t('training.diagram.sizeChipShort', 'Size: {{size}}', { size: sizeName(t, scale) })}
+          </span>
+        </button>
+        <button type="button" aria-haspopup="dialog" onClick={openFormations} className={`${sheetChipClass(false)} min-w-0 flex-shrink`} data-testid="diagram-sheet-layouts">
+          <HiOutlineRectangleGroup className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
+          <span className="truncate">{t('training.diagram.layoutsShort', 'Layouts')}</span>
+        </button>
+        <button
+          type="button"
+          ref={sheetActionsRef}
+          aria-haspopup="menu"
+          aria-expanded={menu === 'actions' && menuFrom === 'sheet'}
+          aria-label={t('training.diagram.actions', 'More actions')}
+          onClick={() => openMenu('actions', 'sheet')}
+          className={`${sheetChipClass(false)} ml-auto w-[44px] justify-center px-0!`}
+          data-testid="diagram-sheet-actions"
+        >
+          <HiEllipsisHorizontal className="h-5 w-5" aria-hidden="true" />
+        </button>
+        {menuFrom !== 'bar' && menus}
+      </div>
+    ),
+  };
+  let sheetBody: React.ReactNode;
+  let sheetState: 'selection' | 'open' | 'collapsed';
+  const rowsShown = sheetOpen ? SHEET_ROWS.length : placed.rows;
+  // A menu dropped from the chips row closes with it (the row went down with the sheet, or a selection took its place).
+  if (menu !== null && menuFrom !== 'bar' && (showSelection || rowsShown < SHEET_ROWS.length)) setMenu(null);
+  if (showSelection) {
+    sheetState = 'selection';
+    sheetBody = (
+      <SelectionPanel
+        t={t}
+        state={state}
+        dispatch={dispatch}
+        turned={turned}
+        onExitMulti={() => dispatch({ type: 'multi', on: false })}
+      />
+    );
+  } else {
+    sheetState = sheetOpen ? 'open' : 'collapsed';
+    sheetBody = (
+      <>
+        {sheetHead}
+        {SHEET_ROWS.slice(0, rowsShown).map((r) => sheetRows[r])}
+        {sheetOpen && tool === 'pen' && (
+          <div className="px-3 pb-1 pt-1">
             <PenPanel t={t} value={state.pen} onPick={(patch) => dispatch({ type: 'penStyle', patch })} bare />
           </div>
         )}
-        <div className="relative mt-1.5 flex items-center gap-2">
-          <button type="button" aria-pressed={tool === 'select'} onClick={() => pickTool('select')} className={sheetChipClass(tool === 'select')} data-testid="diagram-tool-select">
-            <HiOutlineCursorArrowRays className="h-[18px] w-[18px]" aria-hidden="true" />
-            {selectLabel}
-          </button>
-          <button
-            type="button"
-            ref={sizeTriggerRef}
-            aria-haspopup="menu"
-            aria-expanded={menu === 'size' && menuFrom === 'size'}
-            aria-label={t('training.diagram.sizeChip', 'Size of marks: {{size}}', { size: sizeName(t, scale) })}
-            onClick={() => openMenu('size', 'size')}
-            className={`${sheetChipClass(false)} min-w-0 flex-shrink`}
-            data-testid="diagram-size-open"
-          >
-            {sizeDots}
-            <span className="truncate" data-testid="diagram-size-value">
-              {sizeName(t, scale)}
-            </span>
-          </button>
-          <button
-            type="button"
-            ref={sheetActionsRef}
-            aria-haspopup="menu"
-            aria-expanded={menu === 'actions' && menuFrom === 'sheet'}
-            aria-label={t('training.diagram.actions', 'More actions')}
-            onClick={() => openMenu('actions', 'sheet')}
-            className={`${sheetChipClass(false)} ml-auto w-11 justify-center px-0!`}
-            data-testid="diagram-sheet-actions"
-          >
-            <HiEllipsisHorizontal className="h-5 w-5" aria-hidden="true" />
-          </button>
-          {menuFrom !== 'bar' && menus}
-        </div>
-      </>
-    );
-  } else {
-    sheetState = 'collapsed';
-    const slotTool = (k: DiagramTool, testId: string) => (
-      <MagnetButton key={testId} tool={k} label={toolLabel(t, k)} on={tool === k} onClick={() => pickTool(k)} testId={testId} diagram={diagram} px="min(42px, 10.4vw)" glyphPx={28} showLabel={false} />
-    );
-    sheetBody = (
-      <>
-        {grip}
-        <div className="relative z-[1] mt-1 flex items-center">
-          {/* One row (owner r5): Valitse, every magnet, the last movement / drawing tool; it scrolls sideways. */}
-          <PeekRow minItem={COLLAPSED_SLOT_PX} gap={0} fallbackWidth={SHEET_ROW_FALLBACK_PX - 34} align="center" className="-my-1.5 min-w-0 flex-1 py-1.5" testId="diagram-collapsed-row">
-            <MagnetButton key="select" label={selectLabel} on={tool === 'select'} onClick={() => pickTool('select')} testId="diagram-tool-select" diagram={diagram} px="min(42px, 10.4vw)" showLabel={false}>
-              <HiOutlineCursorArrowRays className="h-5 w-5" aria-hidden="true" />
-            </MagnetButton>
-            {MAGNET_TOOLS.map((k) => slotTool(k, `diagram-tool-${k}`))}
-            {slotTool(lastMove, `diagram-tool-${lastMove}`)}
-          </PeekRow>
-          <button
-            type="button"
-            onClick={() => setSheetOpen(true)}
-            aria-expanded={false}
-            aria-controls="diagram-sheet"
-            aria-label={t('training.diagram.sheetExpand', 'Show all tools')}
-            className={`flex h-11 w-[34px] flex-shrink-0 items-center justify-center rounded-full text-ink-3 ${BTN_FOCUS}`}
-            data-testid="diagram-sheet-expand"
-          >
-            <HiChevronUp className="h-[18px] w-[18px]" aria-hidden="true" />
-          </button>
-        </div>
       </>
     );
   }
+  const dragOn = sheetState !== 'selection' && canOpen;
   const sheetEl = (
     <div
       ref={sheetRef}
       id="diagram-sheet"
       role="toolbar"
       aria-label={t('training.diagram.tools', 'Tools')}
-      className={`absolute inset-x-0 bottom-0 z-[6] select-none ${
-        sheetState === 'open' ? 'rounded-t-[24px] px-4 pb-3 pt-1.5' : sheetState === 'collapsed' ? 'rounded-t-[24px] px-1.5 pt-1.5' : 'rounded-t-[24px] px-2.5 pb-3 pt-3'
-      }`}
+      className={`absolute inset-x-0 bottom-0 z-[6] select-none rounded-t-[24px] ${sheetState === 'selection' ? 'px-2.5 pb-3 pt-3' : ''}`}
       style={{
         ...SHEET_FACE,
-        ...(sheetState === 'collapsed' ? { height: SHEET_COLLAPSED_PX } : { boxShadow: SHEET_OVER_SHADOW }),
+        // Collapsed: exactly its whole rows (planEditorLayout); open: every row, lying over the pitch.
+        ...(sheetState === 'collapsed' ? { height: placed.sheetH, paddingBottom: SHEET_PAD_PX } : { boxShadow: SHEET_OVER_SHADOW }),
+        ...(sheetState === 'open' ? { paddingBottom: SHEET_PAD_PX } : {}),
         // A vertical finger move on the sheet is ours (a drag), never a page pan that cancels the pointer.
         ...(sheetState === 'selection' ? {} : { touchAction: 'pan-x' }),
         ...(sheetDrag.offset !== null && sheetState === 'open'
           ? { transform: `translateY(${sheetDrag.offset}px)`, transition: sheetDrag.settling ? `transform ${SHEET_SETTLE_MS}ms ease-out` : 'none' }
           : {}),
       }}
-      onPointerDown={sheetState === 'selection' ? undefined : sheetDrag.onPointerDown}
-      onPointerMove={sheetState === 'selection' ? undefined : sheetDrag.onPointerMove}
-      onPointerUp={sheetState === 'selection' ? undefined : sheetDrag.onPointerUp}
-      onPointerCancel={sheetState === 'selection' ? undefined : sheetDrag.onPointerCancel}
-      onClickCapture={sheetState === 'selection' ? undefined : sheetDrag.onClickCapture}
+      onPointerDown={dragOn ? sheetDrag.onPointerDown : undefined}
+      onPointerMove={dragOn ? sheetDrag.onPointerMove : undefined}
+      onPointerUp={dragOn ? sheetDrag.onPointerUp : undefined}
+      onPointerCancel={dragOn ? sheetDrag.onPointerCancel : undefined}
+      onClickCapture={dragOn ? sheetDrag.onClickCapture : undefined}
       data-dragging={sheetDrag.offset !== null ? 'true' : undefined}
       data-testid="diagram-sheet"
       data-state={sheetState}
+      data-rows={sheetState === 'selection' ? undefined : rowsShown}
+      data-can-open={canOpen ? 'true' : 'false'}
     >
       {sheetBody}
     </div>
@@ -2116,7 +2386,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       <FullscreenShell
         label={t('training.diagram.fullscreenTitle', 'Drill picture, full screen')}
         onClose={closeFullscreen}
-        escape={sheet === null && menu === null && selected.length === 0 && !startCard}
+        escape={sheet === null && menu === null && selected.length === 0 && !multi && !startCard}
         testId="diagram-fullscreen"
         bare
       >
@@ -2127,16 +2397,16 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           className="relative min-h-0 w-full flex-1 overflow-hidden"
           style={{ ...ROOM_NAVY, marginTop: 'calc(-1 * env(safe-area-inset-top))' }}
           data-testid="diagram-fullscreen-slot"
+          data-rows={placed.rows}
+          data-borrowed={placed.borrowed || undefined}
         >
           <div
-            // The field slides as one (the grass, the lines and the board): up for a selection (lift) and,
-            // on a half pitch, up under the bar while the sheet is open (slide). A finger dragging the sheet
-            // moves it along; otherwise it glides (~200 ms, none under reduced motion).
-            className={`absolute ${fieldGlides ? 'transition-transform duration-200 ease-out motion-reduce:transition-none' : ''}`}
+            // The field moves as one (the grass, the lines and the board), only up for a selection (lift);
+            // it glides (~200 ms, none under reduced motion). The open sheet lies over it (owner r6d).
+            className="absolute transition-transform duration-200 ease-out motion-reduce:transition-none"
             style={{ left: fieldLeft, top: fieldTop, transform: shift ? `translateY(${-shift}px)` : undefined }}
             data-testid="diagram-field"
             data-lift={lift || undefined}
-            data-slide={slide || undefined}
           >
             {measured && (
               <FieldBand
@@ -2236,10 +2506,11 @@ function FieldBand({
  * The sheet is now `touch-action: pan-x`: a vertical move stays with us.
  *
  * `offset` is how far the OPEN sheet is pushed down (0 = open, `range` = only
- * its top row shows, where the collapsed row sits). A drag from the collapsed
- * row renders the open sheet at once, pushed down by `range`.
+ * the collapsed sheet's rows show, `collapsedH` tall - owner r6d: as many
+ * whole rows as fit under the pitch). A drag from the collapsed sheet renders
+ * the open sheet at once, pushed down by `range`.
  */
-function useSheetDrag(open: boolean, setOpen: (open: boolean) => void, reducedMotion: boolean) {
+function useSheetDrag(open: boolean, setOpen: (open: boolean) => void, reducedMotion: boolean, collapsedH: number) {
   const press = useRef<{
     id: number;
     x: number;
@@ -2250,7 +2521,12 @@ function useSheetDrag(open: boolean, setOpen: (open: boolean) => void, reducedMo
     prev: { y: number; t: number };
   } | null>(null);
   /** The open sheet's height when it was last seen (the first drag from the row has not measured it yet). */
-  const openHeight = useRef(SHEET_OPEN_FALLBACK_PX);
+  const openHeight = useRef(sheetHeightFor(SHEET_ROWS.length));
+  /** The collapsed sheet's height (the rows that fit under the pitch), read by the drag's handlers. */
+  const collapsed = useRef(collapsedH);
+  useEffect(() => {
+    collapsed.current = collapsedH;
+  }, [collapsedH]);
   /** A press that became a drag: its click (on a button under the finger) is not a tap. */
   const justDragged = useRef(false);
   const [offset, setOffset] = useState<number | null>(null);
@@ -2274,9 +2550,9 @@ function useSheetDrag(open: boolean, setOpen: (open: boolean) => void, reducedMo
 
   /** The open sheet's height (measured by the host while it is open and still). */
   const noteOpenHeight = useCallback((h: number) => {
-    if (h > SHEET_COLLAPSED_PX) openHeight.current = h;
+    if (h > collapsed.current) openHeight.current = h;
   }, []);
-  const range = () => Math.max(0, openHeight.current - SHEET_COLLAPSED_PX);
+  const range = () => Math.max(0, openHeight.current - collapsed.current);
   /** Ends a glide now; returns whether the sheet is open after it. */
   const endGlide = (): boolean => {
     const g = glide.current;
@@ -2455,15 +2731,78 @@ function TileIcon({ tool }: { tool: DiagramTool }) {
   }
 }
 
+/** Valmis in the bar: the orange pill with its word (DONE_CLASS); in the tightest bar a round ✓ instead. */
+const DONE_CLASS = 's1-primary flex h-11 flex-shrink-0 items-center justify-center gap-[5px] whitespace-nowrap rounded-full pl-[11px] pr-[14px] text-[15px] font-bold';
+
+/** How the bar fits (owner r6d): the phases as numbers, the inactive ones as dots, or dots and a round Valmis. */
+export type CapsuleMode = 'numbers' | 'dots' | 'tight';
+
 /**
- * The phases (#33) in the top bar (round 4): "1 2 3 +" in one well
- * and play beside it. A number shows that frame for editing; "+" adds a copy
- * of the frame shown after it (up to DIAGRAM_FRAMES_MAX, six); play previews
- * the movement on the board (it needs two phases; it is left out where the
- * phone asks for reduced motion). Moving and deleting a frame are in the "..."
- * menu. The well scrolls sideways when six phases do not fit beside Done.
+ * The bar's look for the room it has (px): `room` = the capsule's room with Valmis showing its word,
+ * `numbersW` / `dotsW` = what the capsule takes with numbers / with dots. Numbers while they fit, then
+ * dots, and only if even the dots do not fit (a large system font) Valmis turns into a round ✓.
+ * Unmeasured (0): numbers.
  */
-function FrameStrip({
+export function capsuleMode(room: number, numbersW: number, dotsW: number): CapsuleMode {
+  if (!(room > 0) || !(numbersW > 0)) return 'numbers';
+  if (numbersW <= room + 0.5) return 'numbers';
+  if (dotsW <= room + 0.5) return 'dots';
+  return 'tight';
+}
+
+const widthOf = (el: Element | null | undefined): number => (el ? el.getBoundingClientRect().width : 0);
+
+/**
+ * Measures the bar (ResizeObserver: the phone turned, the system font changed, a phase added) and says
+ * how it fits (capsuleMode). The measuring copies in `measureRef` hold the capsule with numbers, with
+ * dots, and the Valmis pill; `roomRef` is the capsule's room as it is now (a round Valmis gives it more,
+ * so that is taken back out: the choice never depends on itself and never flickers).
+ */
+function useCapsuleMode(
+  active: boolean,
+  roomRef: React.RefObject<HTMLDivElement | null>,
+  doneRef: React.RefObject<HTMLButtonElement | null>,
+  measureRef: React.RefObject<HTMLDivElement | null>,
+  key: string,
+): CapsuleMode {
+  const [mode, setMode] = useState<CapsuleMode>('numbers');
+  useLayoutEffect(() => {
+    if (!active) return;
+    const room = roomRef.current;
+    const measure = measureRef.current;
+    if (!room || !measure) return;
+    const read = () => {
+      const [numbers, dots, done] = Array.from(measure.children);
+      const doneNow = widthOf(doneRef.current);
+      const doneFull = widthOf(done);
+      // The room as if Valmis showed its word (a round one left more of it to the capsule).
+      const full = widthOf(room) - Math.max(0, doneFull - doneNow);
+      const next = capsuleMode(full, widthOf(numbers), widthOf(dots));
+      setMode((m) => (m === next ? m : next));
+    };
+    read();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(read) : null;
+    ro?.observe(room);
+    ro?.observe(measure);
+    window.addEventListener('resize', read);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', read);
+    };
+  }, [active, roomRef, doneRef, measureRef, key]);
+  return mode;
+}
+
+/**
+ * The phase capsule (#33; owner-approved r6d): play | the phases | "+" in one capsule. A number shows
+ * that phase for editing; "+" adds a copy of the phase shown after it and is pinned at the capsule's
+ * end - it never scrolls away (gone only at DIAGRAM_FRAMES_MAX phases); play previews the movement
+ * (it needs two phases; left out where the phone asks for reduced motion). `compact`: the inactive
+ * phases are dots and the active one a numbered amber pill (the bar measures which fits:
+ * useCapsuleMode); if even the dots do not fit, they scroll with the active one kept in view. Moving
+ * and deleting a phase are in the "..." menu. `measure`: an unseen copy for the measuring (no ids).
+ */
+function PhaseCapsule({
   t,
   count,
   frame,
@@ -2473,6 +2812,8 @@ function FrameStrip({
   onFrame,
   onAdd,
   onPlay,
+  compact,
+  measure = false,
 }: {
   t: T;
   count: number;
@@ -2483,64 +2824,88 @@ function FrameStrip({
   onFrame: (index: number) => void;
   onAdd: () => void;
   onPlay: () => void;
+  compact: boolean;
+  measure?: boolean;
 }) {
-  const cell = (on: boolean) =>
-    `flex h-8 min-w-8 flex-shrink-0 items-center justify-center rounded-full px-1 text-[15px] font-bold tabular-nums ${BTN_FOCUS} ${
-      on ? 'bg-[linear-gradient(180deg,#ffc64f,#ff9a1f)] text-on-action shadow-[inset_0_1px_0_rgb(255_255_255/0.5)]' : 'text-ink-3 hover:text-ink'
-    }`;
-  const addCell = `flex h-8 min-w-8 flex-shrink-0 items-center justify-center rounded-full px-1 text-ink-2 hover:text-ink ${BTN_FOCUS}`;
+  const cellsRef = useRef<HTMLDivElement>(null);
+  // The active phase scrolled into view (only where even the dots do not fit).
+  useLayoutEffect(() => {
+    const cells = cellsRef.current;
+    if (measure || !cells) return;
+    const on = cells.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!on) return;
+    const left = on.offsetLeft;
+    const right = left + on.offsetWidth;
+    if (left < cells.scrollLeft) cells.scrollLeft = Math.max(0, left - 4);
+    else if (right > cells.scrollLeft + cells.clientWidth) cells.scrollLeft = right - cells.clientWidth + 4;
+  }, [frame, count, compact, measure]);
+  const id = (testId: string) => (measure ? undefined : testId);
   const playLabel = previewing ? t('training.phases.pause', 'Pause') : t('training.phases.play', 'Play');
+  const addLabel = t('training.phases.add', 'Add a phase (a copy of phase {{n}})', { n: frame + 1 });
+  const amber = 'bg-[linear-gradient(180deg,#ffc64f,#ff9a1f)] text-on-action shadow-[inset_0_1px_0_rgb(255_255_255/0.5)]';
   return (
-    <>
-      <div
-        role="group"
-        aria-label={t('training.phases.label', 'Phases')}
-        // U15: a drag on the board that slides over the strip never selects its text.
-        className="flex h-11 min-w-0 shrink select-none items-center gap-0.5 no-scrollbar overflow-x-auto rounded-full bg-white/[0.07] p-1"
-        data-testid="diagram-frames"
-      >
-        {Array.from({ length: count }, (_, i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => onFrame(i)}
-            aria-pressed={i === frame}
-            aria-label={t('training.phases.frame', 'Phase {{n}}', { n: i + 1 })}
-            className={cell(i === frame)}
-            data-testid={`diagram-frame-${i + 1}`}
-          >
-            {i + 1}
-          </button>
-        ))}
-        {count < TRAINING_LIMITS.DIAGRAM_FRAMES_MAX && (
-          <button
-            type="button"
-            onClick={onAdd}
-            aria-label={t('training.phases.add', 'Add a phase (a copy of phase {{n}})', { n: frame + 1 })}
-            title={t('training.phases.add', 'Add a phase (a copy of phase {{n}})', { n: frame + 1 })}
-            className={addCell}
-            data-testid="diagram-frame-add"
-          >
-            <HiPlus className="h-[18px] w-[18px]" aria-hidden="true" />
-          </button>
-        )}
-      </div>
+    <div
+      role={measure ? undefined : 'group'}
+      aria-label={measure ? undefined : t('training.phases.label', 'Phases')}
+      // U15: a drag on the board that slides over the capsule never selects its text.
+      className="flex h-11 min-w-0 max-w-full flex-shrink select-none items-center rounded-full bg-white/[0.07] p-[3px]"
+      data-testid={id('diagram-frames')}
+      data-compact={compact ? 'true' : undefined}
+    >
       {showPlay && (
+        <>
+          <button
+            type="button"
+            tabIndex={measure ? -1 : undefined}
+            onClick={onPlay}
+            disabled={!canPlay && !previewing}
+            aria-label={playLabel}
+            aria-pressed={previewing}
+            title={canPlay ? playLabel : t('training.phases.playNeedsTwo', 'Add a phase to play the movement')}
+            className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-ink ${FLAT_DISABLED} ${BTN_FOCUS}`}
+            data-testid={id('diagram-frame-play')}
+          >
+            {previewing ? <HiPause className="h-[18px] w-[18px]" aria-hidden="true" /> : <HiPlay className="h-[18px] w-[18px]" aria-hidden="true" />}
+          </button>
+          <span className="mr-0.5 h-5 w-px flex-shrink-0 bg-white/15" aria-hidden="true" />
+        </>
+      )}
+      <div ref={cellsRef} className="no-scrollbar relative flex min-w-[32px] items-center overflow-x-auto" data-testid={id('diagram-frame-cells')}>
+        {Array.from({ length: count }, (_, i) => {
+          const on = i === frame;
+          const dot = compact && !on;
+          return (
+            <button
+              key={i}
+              type="button"
+              tabIndex={measure ? -1 : undefined}
+              onClick={() => onFrame(i)}
+              aria-pressed={on}
+              aria-label={t('training.phases.frame', 'Phase {{n}}', { n: i + 1 })}
+              className={`flex h-[34px] flex-shrink-0 items-center justify-center rounded-full text-[15px] font-bold tabular-nums ${BTN_FOCUS} ${
+                dot ? 'w-[11px]' : on ? `min-w-[30px] px-1 ${compact ? 'mx-px' : ''} ${amber}` : 'min-w-7 px-1 text-ink-3 hover:text-ink'
+              }`}
+              data-testid={id(`diagram-frame-${i + 1}`)}
+            >
+              {dot ? <span className="block h-1.5 w-1.5 rounded-full bg-ink-3" aria-hidden="true" /> : i + 1}
+            </button>
+          );
+        })}
+      </div>
+      {count < TRAINING_LIMITS.DIAGRAM_FRAMES_MAX && (
         <button
           type="button"
-          onClick={onPlay}
-          disabled={!canPlay && !previewing}
-          aria-label={playLabel}
-          aria-pressed={previewing}
-          title={canPlay ? playLabel : t('training.phases.playNeedsTwo', 'Add a phase to play the movement')}
-          // Match capsule button: white, a disabled one plain grey (orange is only for Valmis and the active phase).
-          className={`${matchCapsuleButtonStyle} ${FLAT_DISABLED}`}
-          data-testid="diagram-frame-play"
+          tabIndex={measure ? -1 : undefined}
+          onClick={onAdd}
+          aria-label={addLabel}
+          title={addLabel}
+          className={`ml-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/[0.09] text-ink-2 hover:text-ink ${BTN_FOCUS}`}
+          data-testid={id('diagram-frame-add')}
         >
-          {previewing ? <HiPause className="h-5 w-5" aria-hidden="true" /> : <HiPlay className="h-5 w-5" aria-hidden="true" />}
+          <HiPlus className="h-[18px] w-[18px]" aria-hidden="true" />
         </button>
       )}
-    </>
+    </div>
   );
 }
 
@@ -2751,6 +3116,20 @@ function itemName(t: T, diagram: DrillDiagram, ref: DiagramItemRef): string {
   }
 }
 
+/** How long a refused turn's note stays (ms). */
+const TRANSFORM_NOTICE_MS = 3500;
+
+/** "Peilaa": two halves facing across a dashed middle line. */
+function MirrorIcon() {
+  return (
+    <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0" aria-hidden="true">
+      <path d="M12 3v18" strokeDasharray="2 2.2" />
+      <path d="M9 6 3 18h6Z" />
+      <path d="M15 6l6 12h-6Z" />
+    </svg>
+  );
+}
+
 /** The selection editor's round buttons (44 px): − / +, copy, turn, delete, close. */
 const SEL_ROUND = `flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full disabled:opacity-35 ${BTN_FOCUS}`;
 /** A team swatch (44 px, the disc inside): the team in use has the amber ring. */
@@ -2771,12 +3150,39 @@ function SelectionPanel({
   t,
   state,
   dispatch,
+  turned,
+  onExitMulti,
 }: {
   t: T;
   state: ReturnType<typeof initialEditorState>;
   dispatch: React.Dispatch<Parameters<typeof diagramEditorReducer>[1]>;
+  /** The display is turned (a half pitch): the screen's left-right is the board's up-down. */
+  turned: boolean;
+  /** "Select several" off (the selection stays). */
+  onExitMulti: () => void;
 }) {
-  const { diagram, selected } = state;
+  const { diagram, selected, multi } = state;
+  /** A short note when a turn is refused (it would not fit on the pitch); it goes after a few seconds. */
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (notice === null) return;
+    const timer = window.setTimeout(() => setNotice(null), TRANSFORM_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  // Turn / mirror as one piece (owner r6d): offered for a group, an arrow, an area or a pen stroke - a
+  // single player or cone would not change (a single goal turns with its own "Turn" button).
+  const transformable = selected.length > 1 || selected.some((r) => r.list === 'arrows' || r.list === 'zones' || r.list === 'drawings');
+  const transform = (how: 'rotate' | 'mirror') => {
+    // "Mirror" flips the screen's left and right: on a turned display that is the board's up and down.
+    const boardHow: SelectionTransform = how === 'rotate' ? 'rotate' : turned ? 'mirrorY' : 'mirrorX';
+    const result = transformSelection(diagram, selected, boardHow);
+    if (result.ok) {
+      setNotice(null);
+      dispatch({ type: 'transform', how: boardHow });
+    } else if (result.reason === 'tooBig') {
+      setNotice(t('training.diagram.turnTooBig', 'Turned, it would not fit on the field.'));
+    }
+  };
   const only = selected.length === 1 ? selected[0] : null;
   const players = selected.filter((r) => r.list === 'players');
   const pointItems = selected.filter((r) => r.list === 'players' || r.list === 'objects' || r.list === 'texts');
@@ -2982,6 +3388,18 @@ function SelectionPanel({
       <span className="sr-only" data-testid="diagram-selection-count">
         {countText}
       </span>
+      {multi && (
+        // "Select several" is on (owner r6d): how many, what a tap does, and the way out.
+        <div className="flex items-center gap-2 pl-1" data-testid="diagram-multi-bar">
+          <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full bg-action" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-action" data-testid="diagram-multi-count">
+            {label('edge.multi', '{{n}} selected · tap to add', { n: selected.length })}
+          </span>
+          <button type="button" onClick={onExitMulti} className={`s1-primary flex h-11 flex-shrink-0 items-center rounded-full px-4 text-[14px] font-bold ${BTN_FOCUS}`} data-testid="diagram-multi-exit">
+            {label('multiExit', 'Stop')}
+          </button>
+        </div>
+      )}
       {/* Row 1: what it is, and close. */}
       <div className="flex items-center gap-1.5">
         {/* The chips wrap to a second line rather than run off the edge (owner r3: "Tasavälein" was cut at 360-412 px). */}
@@ -3058,6 +3476,24 @@ function SelectionPanel({
       )}
 
       {zone && <ColorSwatches t={t} value={zone.color} onPick={(color) => dispatch({ type: 'setZone', patch: { color } })} label={label('colour', 'Colour')} testId="diagram-zone-color" />}
+
+      {transformable && (
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label={label('transformGroup', 'Turn and mirror')} data-testid="diagram-transform">
+          <button type="button" onClick={() => transform('rotate')} className={`${chipClass(false)} gap-1.5`} data-testid="diagram-turn90">
+            <HiOutlineArrowPath className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
+            {label('turn90', 'Turn 90°')}
+          </button>
+          <button type="button" onClick={() => transform('mirror')} className={`${chipClass(false)} gap-1.5`} data-testid="diagram-mirror">
+            <MirrorIcon />
+            {label('mirror', 'Mirror')}
+          </button>
+          {notice && (
+            <span role="status" className="min-w-0 text-[12.5px] font-semibold leading-snug text-action" data-testid="diagram-transform-notice">
+              {notice}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Row 2: the own size, then copy / turn / delete. */}
       <div className="flex items-center gap-1.5">

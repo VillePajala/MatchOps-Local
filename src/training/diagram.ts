@@ -744,6 +744,127 @@ export function numberPlayers(diagram: DrillDiagram, refs: readonly DiagramItemR
   return { ...diagram, players: diagram.players.map((p, i) => (label.has(i) ? { ...p, label: label.get(i) } : p)) };
 }
 
+/**
+ * Turning and mirroring a selection as one piece (owner r6d 2026-12-12): `rotate` turns it 90
+ * degrees clockwise about the middle of its box, `mirrorX` flips it across the box's vertical
+ * middle line, `mirrorY` across its horizontal one - all in the board's own axes (the editor maps
+ * the screen's directions onto them for a turned display). The geometry is done in even units
+ * (evenK), so a quarter turn looks like one on the screen of every area.
+ */
+export type SelectionTransform = 'rotate' | 'mirrorX' | 'mirrorY';
+
+export type TransformResult = { ok: true; diagram: DrillDiagram } | { ok: false; reason: 'empty' | 'tooBig' };
+
+/**
+ * The selection turned or mirrored (see SelectionTransform). What moves: every position, an
+ * arrow's ends and waypoints (a mirrored arrow's bend changes side), a line's ends, a pen
+ * stroke's points. What stays upright: players, discs, cones and the like, numbers and texts.
+ * The equipment that has a facing (goals, mannequins, ladders, hurdles: `rot`) turns or mirrors
+ * with the group; a box area (rectangle, circle) swaps its width and height for a quarter turn,
+ * so an axis-aligned one stays axis-aligned.
+ *
+ * Kept on the board: the turned group is moved as a whole back inside the pitch (its shape is
+ * never squeezed). A group too long to fit across the pitch once turned is refused
+ * (`tooBig`) and nothing changes - the editor says so. A mirror stays inside its own box.
+ */
+export function transformSelection(diagram: DrillDiagram, refs: readonly DiagramItemRef[], how: SelectionTransform): TransformResult {
+  const valid = validRefs(diagram, refs);
+  if (valid.length === 0) return { ok: false, reason: 'empty' };
+  const k = evenK(diagram.area);
+  const b = bounds(diagram, valid);
+  // The box in even units and its middle.
+  const cx = (b.minX + b.maxX) / 2;
+  const cy = ((b.minY + b.maxY) / 2) * k;
+  const halfW = (b.maxX - b.minX) / 2;
+  const halfH = ((b.maxY - b.minY) * k) / 2;
+  const boardW = PITCH_WIDTH;
+  const boardH = PITCH_LENGTH * k;
+  // The box after the change (a quarter turn swaps its sides) and the shift that keeps it on the board.
+  const [nw, nh] = how === 'rotate' ? [halfH, halfW] : [halfW, halfH];
+  const EPS = 1e-6;
+  if (2 * nw > boardW + EPS || 2 * nh > boardH + EPS) return { ok: false, reason: 'tooBig' };
+  const sx = Math.min(boardW - (cx + nw), Math.max(-(cx - nw), 0));
+  const sy = Math.min(boardH - (cy + nh), Math.max(-(cy - nh), 0));
+  /** A point (diagram units) through the change and the shift, back in diagram units on the board. */
+  const map = ([x, y]: DiagramPoint): DiagramPoint => {
+    const ex = x - cx;
+    const ey = y * k - cy;
+    let nx: number;
+    let ny: number;
+    if (how === 'rotate') {
+      // Clockwise on the screen (y runs down): right -> down.
+      nx = cx - ey;
+      ny = cy + ex;
+    } else if (how === 'mirrorX') {
+      nx = cx - ex;
+      ny = cy + ey;
+    } else {
+      nx = cx + ex;
+      ny = cy - ey;
+    }
+    return clampPoint([nx + sx, (ny + sy) / k]);
+  };
+  /** A facing (degrees clockwise) through the change. */
+  const turnRot = (rot: number | undefined): number => {
+    const r = rot ?? 0;
+    if (how === 'rotate') return r + 90;
+    return how === 'mirrorX' ? -r : 180 - r;
+  };
+  const pick = (list: DiagramList) => new Set(valid.filter((r) => r.list === list).map((r) => r.index));
+  const P = pick('players');
+  const O = pick('objects');
+  const A = pick('arrows');
+  const Z = pick('zones');
+  const T = pick('texts');
+  const D = pick('drawings');
+  const at = <I extends { x: number; y: number }>(item: I): I => {
+    const [x, y] = map([item.x, item.y]);
+    return { ...item, x, y };
+  };
+  const mirror = how !== 'rotate';
+  const next: DrillDiagram = {
+    ...diagram,
+    players: P.size ? diagram.players.map((p, i) => (P.has(i) ? at(p) : p)) : diagram.players,
+    objects: O.size
+      ? diagram.objects.map((o, i) => {
+          if (!O.has(i)) return o;
+          const moved = at(o);
+          return ROTATABLE_OBJECTS.includes(o.type) ? withRot(moved, turnRot(o.rot)) : moved;
+        })
+      : diagram.objects,
+    // Texts stay upright (their own turn is kept).
+    texts: T.size ? diagram.texts.map((t, i) => (T.has(i) ? at(t) : t)) : diagram.texts,
+    arrows: A.size
+      ? diagram.arrows.map((a, i) => {
+          if (!A.has(i)) return a;
+          const out: DrillDiagramArrow = { ...a, from: map(a.from), to: map(a.to) };
+          if (a.via) out.via = a.via.map(map);
+          // A mirror turns the curve's side over (a turn keeps it: the bend is relative to the arrow).
+          if (mirror && a.bend !== undefined && a.bend !== 0) out.bend = -a.bend;
+          return out;
+        })
+      : diagram.arrows,
+    zones: Z.size
+      ? diagram.zones.map((z, i) => {
+          if (!Z.has(i)) return z;
+          if (z.kind === 'line') {
+            const [x, y] = map([z.x, z.y]);
+            const [x2, y2] = map([z.x2, z.y2]);
+            return { ...z, x, y, x2, y2 };
+          }
+          const [mx, my] = map(zoneCentre(z));
+          // A quarter turn swaps the sides (in even units); a mirror turns a tilted box the other way.
+          const w = how === 'rotate' ? round1(Math.min(PITCH_WIDTH, z.h * k)) : z.w;
+          const h = how === 'rotate' ? round1(Math.min(PITCH_LENGTH, z.w / k)) : z.h;
+          const box = { ...z, x: round1(Math.max(0, Math.min(PITCH_WIDTH - w, mx - w / 2))), y: round1(Math.max(0, Math.min(PITCH_LENGTH - h, my - h / 2))), w, h };
+          return mirror && z.rot ? withRot(box, -z.rot) : box;
+        })
+      : diagram.zones,
+  };
+  if (D.size) next.drawings = (diagram.drawings ?? []).map((s, i) => (D.has(i) ? { ...s, points: s.points.map(map) } : s));
+  return { ok: true, diagram: next };
+}
+
 // ---------------------------------------------------------------------------
 // Routes (an arrow through waypoints) and pen strokes: smooth curves through
 // points. Uniform Catmull-Rom turned into cubic Béziers: the curve passes
@@ -1845,6 +1966,10 @@ export type DiagramEditorAction =
   | { type: 'teamColor'; side: 'A' | 'B'; color: DiagramColor }
   | { type: 'formation'; id: FormationId }
   | { type: 'multi'; on: boolean }
+  /** A long press on an item: "select several" on, the item added to the selection. */
+  | { type: 'multiAdd'; hit: DiagramItemRef }
+  /** The selection turned 90 degrees clockwise or mirrored, as one piece (transformSelection). */
+  | { type: 'transform'; how: SelectionTransform }
   | { type: 'snap'; on: boolean }
   | { type: 'undo' }
   | { type: 'clear' }
@@ -2268,6 +2393,23 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     }
     case 'multi':
       return { ...state, multi: action.on, tool: action.on ? 'select' : state.tool, mergeKey: null };
+    case 'multiAdd':
+      // A long press on an item (owner r6d): "select several" goes on with the item in the selection
+      // (what was selected stays); the tool becomes Valitse so the next taps add or remove.
+      return {
+        ...state,
+        multi: true,
+        tool: 'select',
+        selected: hasRef(state.selected, action.hit) ? state.selected : [...state.selected, action.hit],
+        arrowStart: null,
+        full: false,
+        mergeKey: null,
+      };
+    case 'transform': {
+      // Turn / mirror the selection as one piece: one undo step; refused (nothing changes) if it would not fit.
+      const result = transformSelection(state.diagram, state.selected, action.how);
+      return result.ok ? commit(state, result.diagram) : state;
+    }
     case 'snap':
       return { ...state, snap: action.on };
     case 'undo': {

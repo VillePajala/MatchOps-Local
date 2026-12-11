@@ -1428,7 +1428,9 @@
     "setStartingPoint": "Set a starting point",
     "setStartingPointWhy": "to see when to leave",
     "arriveBefore": "At the ground before kick-off",
-    "actualDrive": "How long the drive really takes",
+    "actualDrive": "Drive time",
+    "departureSheetTitle": "Departure",
+    "driveEstimateHint": "An estimate. Check the route and correct it if needed.",
     "dashNoMatchesYet": "No matches yet.",
     "dashDeparture": "Departure",
     "dashPitch": "Pitch",
@@ -4703,7 +4705,7 @@
       "edge": {
         "full": "the board is full",
         "select": "tap, or drag over",
-        "multi": "tap to add",
+        "multi": "{{n}} selected · tap to add",
         "arrowStart": "drag start to end",
         "arrowEnd": "tap the end",
         "pen": "draw with a finger",
@@ -4816,7 +4818,16 @@
       "startTitle": "Where is the drill drawn?",
       "startHint": "Pick once – the card goes away. The field can be changed later in the ⋯ menu.",
       "startBlank": "Empty field – start drawing",
-      "team": "Team"
+      "team": "Team",
+      "sizeChipShort": "Size: {{size}}",
+      "layoutsShort": "Layouts",
+      "multiTile": "Several · {{n}}",
+      "multiExit": "Stop",
+      "selectLongPress": "Long press: select several",
+      "turn90": "Turn 90°",
+      "mirror": "Mirror",
+      "turnTooBig": "Turned, it would not fit on the field.",
+      "transformGroup": "Turn and mirror"
     },
     "focus": {
       "warmup": "Warm-up",

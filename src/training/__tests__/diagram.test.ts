@@ -63,6 +63,8 @@ import {
   keepsUpright,
   objectDrawnRot,
   textDrawnRot,
+  transformSelection,
+  type DiagramItemRef,
 } from '../diagram';
 import { TRAINING_LIMITS, normalizeDrillDiagram, type DrillDiagram, type DrillDiagramArrow } from '../types';
 
@@ -1828,5 +1830,170 @@ describe('sizes: the drawing\'s size for the marks and an item\'s own size', () 
     const small = handlesFor(goal, ref, w, h, disc)[0].at[1];
     const big = handlesFor({ ...goal, objects: [{ ...goal.objects[0], scale: 2.5 }] }, ref, w, h, disc)[0].at[1];
     expect(big).toBeLessThan(small);
+  });
+});
+
+describe('turn 90° and mirror a selection (r6d)', () => {
+  const both = [
+    { list: 'players' as const, index: 0 },
+    { list: 'players' as const, index: 1 },
+    { list: 'arrows' as const, index: 0 },
+  ];
+  const turn = (d: DrillDiagram, refs: readonly DiagramItemRef[] = both, how: 'rotate' | 'mirrorX' | 'mirrorY' = 'rotate') => {
+    const r = transformSelection(d, refs, how);
+    if (!r.ok) throw new Error(r.reason);
+    return r.diagram;
+  };
+
+  /** @critical a quarter turn clockwise around the box's middle: players and the arrow's ends move together. */
+  it('turns the selection 90° clockwise around the middle of its box', () => {
+    // A full pitch: one unit across = one unit along, so the turn reads plainly. Box 10..30 x 10..40, middle (20, 25).
+    const d = turn(sample());
+    expect(d.players.map((p) => [p.x, p.y])).toEqual([
+      [35, 15],
+      [5, 35],
+    ]);
+    expect(d.arrows[0]).toEqual({ kind: 'pass', from: [35, 15], to: [5, 35] });
+    // What was not selected stays.
+    expect(d.objects).toEqual(sample().objects);
+    // Four turns bring it back.
+    expect(turn(turn(turn(d)))).toEqual(sample());
+  });
+
+  it('mirrors across the box\'s middle line, either way; twice is the original', () => {
+    const h = turn(sample(), both, 'mirrorX');
+    expect(h.players.map((p) => [p.x, p.y])).toEqual([
+      [30, 10],
+      [10, 40],
+    ]);
+    expect(h.arrows[0]).toMatchObject({ from: [30, 10], to: [10, 40] });
+    const v = turn(sample(), both, 'mirrorY');
+    expect(v.players.map((p) => [p.x, p.y])).toEqual([
+      [10, 40],
+      [30, 10],
+    ]);
+    expect(turn(h, both, 'mirrorX')).toEqual(sample());
+  });
+
+  it('a mirror flips an arrow\'s curve and its waypoints; a turn keeps the curve', () => {
+    const d: DrillDiagram = {
+      ...sample(),
+      arrows: [
+        { kind: 'run', from: [10, 10], to: [30, 10], bend: 0.4 },
+        { kind: 'drib', from: [10, 20], to: [30, 20], via: [[20, 30]] },
+      ],
+    };
+    const refs = [
+      { list: 'arrows' as const, index: 0 },
+      { list: 'arrows' as const, index: 1 },
+    ];
+    const m = turn(d, refs, 'mirrorX');
+    expect(m.arrows[0]).toEqual({ kind: 'run', from: [30, 10], to: [10, 10], bend: -0.4 });
+    expect(m.arrows[1].via).toEqual([[20, 30]]);
+    const r = turn(d, refs);
+    expect(r.arrows[0].bend).toBe(0.4);
+    // Box 10..30 x 10..30, middle (20, 20): the waypoint (20, 30) turns to (10, 20).
+    expect(r.arrows[1].via).toEqual([[10, 20]]);
+  });
+
+  it('equipment with a facing turns with it, discs and texts stay upright, boxes swap their sides', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('full'),
+      objects: [
+        { type: 'goal', x: 20, y: 20 },
+        { type: 'cone', x: 40, y: 20 },
+        { type: 'mannequin', x: 30, y: 30, rot: 30 },
+      ],
+      texts: [{ x: 30, y: 40, text: '20 m' }],
+      zones: [{ kind: 'rect', x: 20, y: 20, w: 20, h: 10 }],
+    };
+    const refs = [
+      { list: 'objects' as const, index: 0 },
+      { list: 'objects' as const, index: 1 },
+      { list: 'objects' as const, index: 2 },
+      { list: 'texts' as const, index: 0 },
+      { list: 'zones' as const, index: 0 },
+    ];
+    const r = turn(d, refs);
+    expect(r.objects[0].rot).toBe(90);
+    expect(r.objects[1].rot).toBeUndefined();
+    expect(r.objects[2].rot).toBe(120);
+    expect(r.texts[0].rot).toBeUndefined();
+    // Box 20..40 x 20..40, middle (30, 30): the 20 x 10 box (middle (30, 25)) turns into a 10 x 20 box around (35, 30).
+    expect(r.zones[0]).toEqual({ kind: 'rect', x: 30, y: 20, w: 10, h: 20 });
+    const m = turn(d, refs, 'mirrorX');
+    expect(m.objects[0].rot ?? 0).toBe(0);
+    expect(m.objects[2].rot).toBe(330);
+    expect(m.zones[0]).toEqual({ kind: 'rect', x: 20, y: 20, w: 20, h: 10 });
+  });
+
+  it('a turn that would leave the board shifts the whole group back on, its shape kept', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('full'),
+      players: [
+        { id: 'a', x: 0, y: 0, side: 'A' },
+        { id: 'b', x: 0, y: 40, side: 'A' },
+      ],
+    };
+    const r = turn(d, [
+      { list: 'players', index: 0 },
+      { list: 'players', index: 1 },
+    ]);
+    // Turned about (0, 20) they would stand at x = 20 and x = -20: the group moves 20 right.
+    expect(r.players.map((p) => [p.x, p.y])).toEqual([
+      [40, 20],
+      [0, 20],
+    ]);
+    r.players.forEach((p) => {
+      expect(p.x).toBeGreaterThanOrEqual(0);
+      expect(p.x).toBeLessThanOrEqual(68);
+    });
+  });
+
+  /** @edge-case a group longer than the board is wide cannot turn: refused, nothing changes, no undo step. */
+  it('refuses a turn that cannot fit at all, and an empty selection', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('full'),
+      players: [
+        { id: 'a', x: 34, y: 0, side: 'A' },
+        { id: 'b', x: 34, y: 100, side: 'B' },
+      ],
+    };
+    const refs = [
+      { list: 'players' as const, index: 0 },
+      { list: 'players' as const, index: 1 },
+    ];
+    expect(transformSelection(d, refs, 'rotate')).toEqual({ ok: false, reason: 'tooBig' });
+    expect(transformSelection(d, [], 'rotate')).toEqual({ ok: false, reason: 'empty' });
+    // A mirror always fits.
+    expect(transformSelection(d, refs, 'mirrorY').ok).toBe(true);
+    let s = run(initialEditorState(d), { type: 'lasso', from: [0, 0], to: [68, 100] });
+    const before = s;
+    s = run(s, { type: 'transform', how: 'rotate' });
+    expect(s).toBe(before);
+  });
+
+  /** @critical one action = one undo step. */
+  it('the reducer: one undo step per turn or mirror', () => {
+    let s = run(initialEditorState(sample()), { type: 'lasso', from: [0, 0], to: [35, 45] });
+    s = run(s, { type: 'transform', how: 'rotate' }, { type: 'transform', how: 'mirrorX' });
+    expect(s.past).toHaveLength(2);
+    expect(s.selected).toHaveLength(3);
+    s = run(s, { type: 'undo' });
+    expect(s.diagram).toEqual(turn(sample()));
+    s = run(s, { type: 'undo' });
+    expect(s.diagram).toEqual(sample());
+  });
+
+  it('long press on an item: select several starts with that item, a second one adds nothing twice', () => {
+    let s = run(initialEditorState(sample()), { type: 'multiAdd', hit: { list: 'players', index: 1 } });
+    expect(s.multi).toBe(true);
+    expect(s.tool).toBe('select');
+    expect(s.selected).toEqual([{ list: 'players', index: 1 }]);
+    s = run(s, { type: 'multiAdd', hit: { list: 'players', index: 1 } }, { type: 'multiAdd', hit: { list: 'objects', index: 0 } });
+    expect(s.selected).toEqual([
+      { list: 'players', index: 1 },
+      { list: 'objects', index: 0 },
+    ]);
   });
 });

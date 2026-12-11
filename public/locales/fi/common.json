@@ -1281,7 +1281,9 @@
     "setStartingPoint": "Aseta lähtöpaikka",
     "setStartingPointWhy": "niin näet lähtöajan",
     "arriveBefore": "Paikalla ennen alkamisaikaa",
-    "actualDrive": "Paljonko ajomatka oikeasti kestää",
+    "actualDrive": "Ajomatka",
+    "departureSheetTitle": "Lähtöaika",
+    "driveEstimateHint": "Arvio. Tarkista reitiltä ja korjaa tarvittaessa.",
     "dashNoMatchesYet": "Ei vielä otteluita.",
     "dashDeparture": "Lähtö",
     "dashPitch": "Kenttä",
@@ -4703,7 +4705,7 @@
       "edge": {
         "full": "kuva on täynnä",
         "select": "napauta tai vedä yli",
-        "multi": "napauta lisää valintaan",
+        "multi": "{{n}} valittu · napauta lisää",
         "arrowStart": "vedä alusta loppuun",
         "arrowEnd": "napauta loppupää",
         "pen": "piirrä sormella",
@@ -4816,7 +4818,16 @@
       "startTitle": "Mihin harjoite piirretään?",
       "startHint": "Valitse kerran – kortti katoaa. Kentän voi vaihtaa myöhemmin ⋯-valikosta.",
       "startBlank": "Tyhjä kenttä – aloita piirtäminen",
-      "team": "Joukkue"
+      "team": "Joukkue",
+      "sizeChipShort": "Koko: {{size}}",
+      "layoutsShort": "Asettelut",
+      "multiTile": "Useita · {{n}}",
+      "multiExit": "Lopeta",
+      "selectLongPress": "Pitkä painallus: valitse useita",
+      "turn90": "Käännä 90°",
+      "mirror": "Peilaa",
+      "turnTooBig": "Käännettynä se ei mahdu kentälle.",
+      "transformGroup": "Käännä ja peilaa"
     },
     "focus": {
       "warmup": "Lämmittely",
