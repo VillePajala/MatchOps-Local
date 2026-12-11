@@ -4961,10 +4961,15 @@
       "editShort": "Muokkaa",
       "nextShort": "Seuraava",
       "stopTitle": "Lopetetaanko harjoitustapahtuma?",
-      "stopBody": "Ajastin nollautuu.",
+      "stopBody": "Harjoitus päättyy ja näet yhteenvedon.",
       "stopConfirm": "Lopeta",
       "stopCancel": "Jatka",
-      "tapToEnlarge": "Napauta suurentaaksesi"
+      "tapToEnlarge": "Napauta suurentaaksesi",
+      "allPresent": "Kaikki paikalla",
+      "attendanceHintUnmarked": "Napauta poissa olevat pelaajat tai merkitse kaikki paikalle.",
+      "notMarked": "ei merkitty",
+      "notMarkedShort": "Ei merkitty",
+      "notMarkedTitle": "Ei vielä merkitty"
     },
     "warmupRow": "Lämmittely",
     "warmupRowSub": "Ennen peliä ja harjoitteena harjoitustapahtumissa",
@@ -5408,6 +5413,50 @@
       "srcByHand": "Käsin (piirros {{drawn}})",
       "srcAdded": "Lisätty",
       "addShort": "Lisää…"
+    },
+    "lastNote": "Viimeksi:",
+    "past": {
+      "held": "Pidetty",
+      "here": "{{here}}/{{total}} paikalla",
+      "plan": "Suunnitelma",
+      "reopen": "Palauta suunnitelluksi",
+      "reopenTitle": "Merkitäänkö pitämättömäksi?",
+      "reopenBody": "Harjoitustapahtuma palaa suunnitelluksi. Muistiinpano säilyy.",
+      "reopenConfirm": "Palauta"
+    },
+    "run": {
+      "addMinuteLabel": "Minuutti lisää tähän harjoitteeseen",
+      "break": "Tauko",
+      "drillEnds": "harjoite päättyy",
+      "drillWord": "Harjoite",
+      "endsAt": "Treeni loppuu {{time}}",
+      "lastDrill": "Viimeinen harjoite",
+      "nextAt": "Seuraavaksi {{time}}",
+      "phase": "Vaihe {{n}}/{{total}}",
+      "practiceEnds": "Treeni loppuu {{time}}",
+      "previous": "Edellinen harjoite",
+      "remainingLeft": "jäljellä"
+    },
+    "summary": {
+      "title": "Harjoitustapahtuma valmis",
+      "minUnit": "min",
+      "planned": "suunniteltu {{n}}",
+      "drillsDone": "harjoitetta tehty",
+      "here": "paikalla",
+      "doneMark": "Tehty",
+      "nextTitle": "Mitä seuraavaksi?",
+      "nextHint": "Näkyy, kun suunnittelet seuraavan treenin.",
+      "nextPlaceholder": "Esim. haltuunotot heikommalla jalalla…",
+      "dictate": "Sanele muistiinpano",
+      "ratingTitle": "Miten treeni meni?",
+      "optional": "valinnainen",
+      "rating": {
+        "rough": "Takkusi",
+        "ok": "Ihan ok",
+        "good": "Onnistui"
+      },
+      "skip": "Ohita",
+      "save": "Tallenna"
     }
   },
   "clubAdmin": {
