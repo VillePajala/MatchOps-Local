@@ -215,7 +215,7 @@ export default function PracticeHero({
           <button
             type="button"
             onClick={onEdit}
-            aria-label={t('training.card.edit', 'Edit the practice session')}
+            aria-label={t('training.card.edit', 'Edit practice session')}
             className={`s1-ghost flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full text-ink-2 hover:text-ink ${HOME_FOCUS}`}
             data-testid="practice-hero-edit"
           >
