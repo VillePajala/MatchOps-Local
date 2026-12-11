@@ -6,13 +6,19 @@ import {
   backToPrevious,
   blockEndsAt,
   drillOrdinal,
+  findLiveRun,
   isHeldSession,
   lastNextNote,
   runSummary,
   sessionEndsAt,
   skipToNext,
   stopRun,
+  RUN_CHANGED_EVENT,
+  readRunFinish,
+  readRunTimer,
   withRunRecord,
+  writeRunFinish,
+  writeRunTimer,
 } from '../practiceRun';
 import { TRAINING_LIMITS, normalizeRuns, normalizeTrainingSettings, type TrainingBlock } from '../types';
 
@@ -125,5 +131,86 @@ describe('"Viimeksi: ..." (r5)', () => {
     expect(lastNextNote([held('x', '2026-12-01', '17:30', 'Own')], { id: 'x', date: '2026-12-08', startTime: '17:30' })).toBeNull();
     expect(isHeldSession({ status: 'done' })).toBe(true);
     expect(isHeldSession({ status: 'planned' })).toBe(false);
+  });
+});
+
+
+/**
+ * The test setup gives localStorage and sessionStorage ONE shared mock; the live
+ * run moves from one to the other, so these tests give sessionStorage its own.
+ */
+function separateSessionStorage(): () => void {
+  const original = window.sessionStorage;
+  const store = new Map<string, string>();
+  const own = {
+    getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+    setItem: (k: string, v: string) => void store.set(k, String(v)),
+    removeItem: (k: string) => void store.delete(k),
+    clear: () => store.clear(),
+    key: (i: number) => Array.from(store.keys())[i] ?? null,
+    get length() {
+      return store.size;
+    },
+  };
+  Object.defineProperty(window, 'sessionStorage', { value: own, configurable: true, writable: true });
+  return () => Object.defineProperty(window, 'sessionStorage', { value: original, configurable: true, writable: true });
+}
+
+describe('the live run on this device (Treenit back fix, owner 2026-12-11)', () => {
+  let restore: () => void = () => {};
+  beforeEach(() => {
+    restore = separateSessionStorage();
+    window.localStorage.clear();
+  });
+  afterEach(() => restore());
+
+  /** @critical a practice left running with back survives an app exit: it lives in localStorage. */
+  it('keeps the timer and the finished run in localStorage and tells the page', () => {
+    const heard = jest.fn();
+    window.addEventListener(RUN_CHANGED_EVENT, heard);
+    try {
+      writeRunTimer(s.id, startTimer(t0));
+      expect(JSON.parse(window.localStorage.getItem(`matchops.training.timer.${s.id}`)!)).toMatchObject({ blockIndex: 0, startedAt: t0 });
+      expect(readRunTimer(s.id, t0 + MIN)).toMatchObject({ blockIndex: 0 });
+      writeRunTimer(s.id, null);
+      expect(window.localStorage.getItem(`matchops.training.timer.${s.id}`)).toBeNull();
+      writeRunFinish(s.id, { startedAt: t0, endedAt: t0 + 40 * MIN, done: [0, 1] });
+      expect(readRunFinish(s.id, t0 + 41 * MIN)).toEqual({ startedAt: t0, endedAt: t0 + 40 * MIN, done: [0, 1] });
+      expect(heard).toHaveBeenCalledTimes(3);
+    } finally {
+      window.removeEventListener(RUN_CHANGED_EVENT, heard);
+    }
+  });
+
+  it('drops a stale run (over 12 h) on read', () => {
+    writeRunTimer(s.id, startTimer(t0));
+    expect(readRunTimer(s.id, t0 + 13 * 60 * MIN)).toBeNull();
+    expect(window.localStorage.getItem(`matchops.training.timer.${s.id}`)).toBeNull();
+    writeRunFinish(s.id, { startedAt: t0, endedAt: t0 + 40 * MIN, done: [] });
+    expect(readRunFinish(s.id, t0 + 40 * MIN + 13 * 60 * MIN)).toBeNull();
+  });
+
+  it('moves a run kept by the earlier version (sessionStorage) over once', () => {
+    window.sessionStorage.setItem(`matchops.training.timer.${s.id}`, JSON.stringify(startTimer(t0)));
+    expect(readRunTimer(s.id, t0)).toMatchObject({ blockIndex: 0 });
+    expect(window.sessionStorage.getItem(`matchops.training.timer.${s.id}`)).toBeNull();
+    expect(window.localStorage.getItem(`matchops.training.timer.${s.id}`)).not.toBeNull();
+  });
+
+  it('findLiveRun: the running drill with its time left (caught up), else a finished run not saved', () => {
+    expect(findLiveRun([s], t0)).toBeNull();
+    writeRunTimer(s.id, startTimer(t0));
+    expect(findLiveRun([s], t0 + 2 * MIN)).toEqual({ kind: 'running', session: s, remainingSeconds: 8 * 60 });
+    // The first block ended while the card was closed: the second one is on.
+    expect(findLiveRun([s], t0 + 12 * MIN)).toEqual({ kind: 'running', session: s, remainingSeconds: 13 * 60 });
+    // Past the last block: over, waiting to be saved.
+    expect(findLiveRun([s], t0 + 60 * MIN)).toEqual({ kind: 'finished', session: s });
+    writeRunTimer(s.id, null);
+    writeRunFinish(s.id, { startedAt: t0, endedAt: t0 + 30 * MIN, done: [0] });
+    expect(findLiveRun([s], t0 + 31 * MIN)).toEqual({ kind: 'finished', session: s });
+    // A held practice never shows.
+    expect(findLiveRun([{ ...s, status: 'done' }], t0 + 31 * MIN)).toBeNull();
+    // Another account's sessions: nothing.
+    expect(findLiveRun([], t0 + 31 * MIN)).toBeNull();
   });
 });

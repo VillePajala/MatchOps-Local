@@ -893,7 +893,8 @@ describe('Translation File Validation', () => {
       // session.menuSplitHint, menuRemoveHint, menuDeleteHint; warmupPlanModal.total, showAll, showLess)
       // -9 (share.readyPdf/readyImages _one/_other, share.save, ai.dictateCost, suggest.count, session.themesAll,
       // session.themesFewer). 5129.
-      expect(enKeys.length).toBe(5129);
+      // Treenit back fix: +3 (run.chipRunning, run.chipFinished, settings.discardBody). 5132.
+      expect(enKeys.length).toBe(5132);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1193,7 +1194,8 @@ describe('Translation File Validation', () => {
       // r5 library (Harjoitteet): +41 (detail.*, library.*, drills.pointsHeadingShort and the player stepper labels, library.searchShort). 5052.
       // preview/treenit-all: HUB + session editor + run mode + library together. 5109.
       // Treenit polish: +29 -9 (see EN above). 5129.
-      expect(fiKeys.length).toBe(5129);
+      // Treenit back fix: +3 (see EN above). 5132.
+      expect(fiKeys.length).toBe(5132);
     });
   });
 });

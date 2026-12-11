@@ -1937,3 +1937,154 @@ describe('SessionEditor r5: the timeline editor', () => {
     expect(screen.getByTestId('session-share')).toBeInTheDocument();
   });
 });
+
+/**
+ * Treenit back fix (owner 2026-12-11): every internal step is its own back
+ * layer - one back = one step, never an app exit, never a lost edit.
+ * (jsdom cannot reproduce an Android WebView dropping a history push; these
+ * check the routing of each back.)
+ */
+describe('Treenit: the device back, one step at a time', () => {
+  const t = mockT as unknown as TFunction;
+  const deviceBack = async () => {
+    await act(async () => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+  };
+  const drillBlock = { id: 'b1', type: 'activity' as const, phase: 'main' as const, minutes: 12, drillId: 'drill_1', title: 'Rondo 4v1' };
+
+  /** @critical back with unsaved changes asks; back on the question keeps editing. */
+  it('session editor: back with changes asks first; back on the question keeps editing; a clean editor closes', async () => {
+    const { onClose } = renderEditor(blank(), false);
+    fireEvent.click(screen.getByTestId('add-groups'));
+    await deviceBack();
+    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    await deviceBack();
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    await deviceBack();
+    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('session editor: a clean editor closes on back', async () => {
+    const { onClose } = renderEditor(blank({ blocks: [drillBlock] }), false);
+    await deviceBack();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('session editor: back closes the ⋯ menu, then leaves remove mode, before the editor', async () => {
+    const { onClose } = renderEditor(blank({ blocks: [drillBlock] }), false);
+    fireEvent.click(screen.getByTestId('session-menu'));
+    await deviceBack();
+    expect(screen.queryByTestId('session-menu-list')).not.toBeInTheDocument();
+    menuItem('session-remove-mode');
+    expect(screen.getByTestId('session-removing')).toBeInTheDocument();
+    await deviceBack();
+    expect(screen.queryByTestId('session-removing')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    await deviceBack();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('"where does the change go": back cancels it and the drill editor stays open', async () => {
+    renderEditor(blank({ blocks: [drillBlock] }));
+    fireEvent.click(screen.getByTestId('block-edit'));
+    fireEvent.change(screen.getByTestId('drill-name'), { target: { value: 'Rondo today' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    expect(screen.getByTestId('save-choice')).toBeInTheDocument();
+    await deviceBack();
+    expect(screen.queryByTestId('save-choice')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-editor')).toBeInTheDocument();
+    expect(mockSaveDrill).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId('drill-save')).toBeEnabled());
+  });
+
+  it('drill editor: back with changes asks; back on the question keeps editing', async () => {
+    renderEditor(blank({ blocks: [drillBlock] }));
+    fireEvent.click(screen.getByTestId('block-edit'));
+    fireEvent.change(screen.getByTestId('drill-name'), { target: { value: 'Rondo today' } });
+    await deviceBack();
+    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    await deviceBack();
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-editor')).toBeInTheDocument();
+  });
+
+  /**
+   * Owner 2026-12-11: a practice left running with back shows "Treeni käynnissä ·
+   * 14:32" on the Treenit tab and on Home (both layouts); a tap reopens the card
+   * in run mode.
+   * @critical
+   */
+  it.each([
+    ['the Treenit tab', 'treenit-running-practice', () => <TrainingHomePanel t={t} />],
+    ['Home', 'home-running-practice', () => <TrainingWeekStrip t={t} locale="en" nextGame={null} />],
+    ['the basic Home', 'home-running-practice', () => <NextTrainingCard t={t} locale="en" />],
+  ])('a running practice shows its chip on %s; a tap opens the card in run mode', async (_where, testId, ui) => {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    mockSessions = [session({ id: 'ts_run', date: today, startTime: '23:59', theme: 'Syötöt' })];
+    const startedAt = Date.now() - 2 * 60_000 - 5_000; // the 10 min warm-up, 2:05 in
+    window.localStorage.setItem('matchops.training.timer.ts_run', JSON.stringify({ blockIndex: 0, startedAt, runStartedAt: startedAt, done: [] }));
+    try {
+      render(ui());
+      const chip = screen.getByTestId(testId);
+      expect(chip).toHaveAttribute('data-kind', 'running');
+      expect(chip.textContent).toMatch(/Practice running · 7:5\d/);
+      fireEvent.click(chip);
+      expect(await screen.findByTestId('practice-run')).toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem('matchops.training.timer.ts_run');
+    }
+  });
+
+  it('no run on this device: no chip', () => {
+    mockSessions = [session({ id: 'ts_run', theme: 'Syötöt' })];
+    render(<TrainingHomePanel t={t} />);
+    expect(screen.queryByTestId('treenit-running-practice')).not.toBeInTheDocument();
+  });
+
+  /** Owner 2026-12-11: "Pelaajamäärä" on its own line, the two steppers side by side at full width (no overflow at 412 px). */
+  it('drill editor: the player count label sits above two full-width steppers', () => {
+    renderEditor(blank({ blocks: [drillBlock] }));
+    fireEvent.click(screen.getByTestId('block-edit'));
+    const row = screen.getByTestId('drill-players-row');
+    expect(row).toHaveClass('flex-col');
+    const group = within(row).getByRole('group');
+    expect(group).toHaveClass('w-full');
+    const wells = [screen.getByTestId('drill-players-min'), screen.getByTestId('drill-players-max')].map((input) => input.parentElement!);
+    wells.forEach((well) => expect(well).toHaveClass('flex-1', 'min-w-0'));
+  });
+
+  /** @critical owner 2026-12-11: Treenien asetukset asks before dropping unsaved changes; clean just closes. */
+  it('training settings: unsaved slot changes ask on back and on X; clean closes', async () => {
+    render(<TrainingHomePanel t={t} />);
+    fireEvent.click(screen.getByTestId('training-settings-row'));
+    let sheet = await screen.findByTestId('training-settings');
+    fireEvent.click(within(sheet).getByTestId('settings-slot-add'));
+    // Opening the form alone is no change.
+    await deviceBack();
+    expect(screen.queryByTestId('training-settings')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('training-settings-row'));
+    sheet = await screen.findByTestId('training-settings');
+    fireEvent.click(within(sheet).getByTestId('settings-slot-add'));
+    fireEvent.change(within(sheet).getByTestId('slot-start'), { target: { value: '18:00' } });
+    await deviceBack();
+    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    await deviceBack(); // = Keep editing
+    expect(screen.queryByRole('heading', { name: 'Discard changes?' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('training-settings')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('heading', { name: 'Discard changes?' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByTestId('training-settings')).not.toBeInTheDocument());
+    expect(mockUpdateSettings).not.toHaveBeenCalled();
+  });
+});

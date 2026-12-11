@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import PracticeCard from '../PracticeCard';
 import type { DrillDiagram, GroupsBlock, TrainingSession } from '../types';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
 
 /** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
 const mockGroups = { on: true };
@@ -52,7 +52,6 @@ jest.mock('@/hooks/usePersonnel', () => ({
 }));
 const mockSyncWakeLock = jest.fn().mockResolvedValue(undefined);
 jest.mock('@/hooks/useWakeLock', () => ({ useWakeLock: () => ({ syncWakeLock: mockSyncWakeLock }) }));
-jest.mock('@/hooks/useModalHardwareBack', () => ({ useModalHardwareBack: jest.fn() }));
 /** The share sheet reads the drill library (a harjoite's equipment); none here. */
 jest.mock('../useDrills', () => ({ useDrills: () => ({ drills: [], isLoading: false, isError: false }) }));
 
@@ -90,9 +89,62 @@ function renderCard(initial: TrainingSession, result = true) {
 const currentBlocks = () =>
   screen.getAllByTestId('card-block').flatMap((b, i) => (b.getAttribute('data-current') === 'true' ? [i] : []));
 
+
+/**
+ * The test setup gives localStorage and sessionStorage ONE shared mock; the live
+ * run moves from one to the other, so these tests give sessionStorage its own.
+ */
+function separateSessionStorage(): () => void {
+  const original = window.sessionStorage;
+  const store = new Map<string, string>();
+  const own = {
+    getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+    setItem: (k: string, v: string) => void store.set(k, String(v)),
+    removeItem: (k: string) => void store.delete(k),
+    clear: () => store.clear(),
+    key: (i: number) => Array.from(store.keys())[i] ?? null,
+    get length() {
+      return store.size;
+    },
+  };
+  Object.defineProperty(window, 'sessionStorage', { value: own, configurable: true, writable: true });
+  return () => Object.defineProperty(window, 'sessionStorage', { value: original, configurable: true, writable: true });
+}
+
+/** The live run is kept in localStorage (Treenit back fix): clear it between tests. */
+const clearRuns = () => {
+  const keys = Array.from({ length: window.localStorage.length }, (_, i) => window.localStorage.key(i) ?? '');
+  for (const key of keys) {
+    if (key.startsWith('matchops.training.timer.') || key.startsWith('matchops.training.finished.')) window.localStorage.removeItem(key);
+  }
+};
+
+/** The device back: one popstate through the real back stack (history itself is stubbed). */
+const deviceBack = () =>
+  act(() => {
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+
+let historySpies: jest.SpyInstance[] = [];
+let restoreSession: () => void = () => {};
+beforeEach(() => {
+  restoreSession = separateSessionStorage();
+  __resetModalHardwareBackForTests();
+  historySpies = [
+    jest.spyOn(window.history, 'pushState').mockImplementation(() => {}),
+    jest.spyOn(window.history, 'back').mockImplementation(() => {}),
+    jest.spyOn(window.history, 'go').mockImplementation(() => {}),
+  ];
+});
+afterEach(() => {
+  historySpies.forEach((s) => s.mockRestore());
+  restoreSession();
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
   window.sessionStorage.clear();
+  clearRuns();
   window.localStorage.removeItem('matchops.training.cardViewer');
   // The one-time "tap to enlarge" hint is seen: tests of it clear this themselves.
   window.localStorage.setItem('matchops.training.thumbHintSeen', '1');
@@ -307,7 +359,7 @@ describe('PracticeCard: run mode (r5)', () => {
     fireEvent.click(screen.getByTestId('timer-next'));
     expect(screen.getByTestId('practice-summary')).toBeInTheDocument();
     expect(screen.getByTestId('summary-drills')).toHaveTextContent('3/3');
-    expect(window.sessionStorage.getItem('matchops.training.timer.ts_1')).toBeNull();
+    expect(window.localStorage.getItem('matchops.training.timer.ts_1')).toBeNull();
   });
 
   /** @critical owner r5: no pause - a block whose time is up moves on by itself; a sleeping phone catches up exactly. */
@@ -389,7 +441,7 @@ describe('PracticeCard: run mode (r5)', () => {
       expect(vibrate).toHaveBeenCalledTimes(2);
       expect(vibrate).toHaveBeenLastCalledWith([200]);
       first.unmount();
-      window.sessionStorage.clear();
+      clearRuns();
 
       // Off (set on the plan, before Start): nothing buzzes.
       render(<PracticeCard session={cardSession()} onChange={jest.fn()} onClose={jest.fn()} />);
@@ -432,6 +484,55 @@ describe('PracticeCard: run mode (r5)', () => {
     first.unmount();
     renderCard(cardSession());
     expect(runIndex()).toBe(1);
+  });
+
+  /**
+   * Owner 2026-12-11: back in run mode closes the card but the practice keeps
+   * running - the timer stays in localStorage (an app exit does not lose it).
+   * @critical
+   */
+  it('back while running closes the card and keeps the practice running (stored in localStorage)', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    const { onClose } = renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('timer-start'));
+    fireEvent.click(screen.getByTestId('timer-next'));
+    deviceBack();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    const stored = JSON.parse(window.localStorage.getItem('matchops.training.timer.ts_1') ?? 'null');
+    expect(stored).toEqual(expect.objectContaining({ blockIndex: 1 }));
+    expect(window.sessionStorage.getItem('matchops.training.timer.ts_1')).toBeNull();
+  });
+
+  it('the stop question: back answers "Keep going" and the practice runs on', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
+    const { onClose } = renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('timer-start'));
+    fireEvent.click(screen.getByTestId('timer-stop'));
+    expect(screen.getByRole('heading', { name: 'Stop the practice session?' })).toBeInTheDocument();
+    deviceBack();
+    expect(screen.queryByRole('heading', { name: 'Stop the practice session?' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('practice-run')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('a run kept by the earlier version (sessionStorage) is picked up and moved to localStorage', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 5) });
+    const startedAt = new Date(2026, 11, 1, 10, 0).getTime();
+    window.sessionStorage.setItem('matchops.training.timer.ts_1', JSON.stringify({ blockIndex: 0, startedAt, runStartedAt: startedAt, done: [] }));
+    renderCard(cardSession());
+    expect(screen.getByTestId('practice-run')).toBeInTheDocument();
+    expect(window.sessionStorage.getItem('matchops.training.timer.ts_1')).toBeNull();
+    expect(window.localStorage.getItem('matchops.training.timer.ts_1')).not.toBeNull();
+  });
+
+  it('a stale run (started over 12 h ago) is dropped: the card opens on its plan', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 2, 10, 0) });
+    const startedAt = new Date(2026, 11, 1, 9, 0).getTime();
+    window.localStorage.setItem('matchops.training.timer.ts_1', JSON.stringify({ blockIndex: 0, startedAt, runStartedAt: startedAt, done: [] }));
+    renderCard(cardSession());
+    expect(screen.queryByTestId('practice-run')).not.toBeInTheDocument();
+    expect(screen.getByTestId('timer-start')).toBeInTheDocument();
+    expect(window.localStorage.getItem('matchops.training.timer.ts_1')).toBeNull();
   });
 
   /**
@@ -484,25 +585,61 @@ describe('PracticeCard: end of practice (r5)', () => {
     expect(latest().status).toBe('done');
     expect(latest().nextNote).toBe('Haltuunotot heikommalla jalalla');
     expect(mockSaveRun).toHaveBeenCalledWith('ts_1', expect.objectContaining({ done: [0, 1, 2], rating: 'good' }));
-    expect(window.sessionStorage.getItem('matchops.training.finished.ts_1')).toBeNull();
+    expect(window.localStorage.getItem('matchops.training.finished.ts_1')).toBeNull();
     // A held practice opens read-only.
     expect(screen.getByTestId('past-session')).toBeInTheDocument();
     expect(screen.getByTestId('past-held')).toHaveTextContent('Held');
     expect(screen.queryByTestId('timer-start')).not.toBeInTheDocument();
   });
 
-  it('Skip marks it held without a note; closing leaves it planned', async () => {
+  it('Skip marks it held without a note', async () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 8, 17, 32) });
-    const { latest, onChange } = renderCard(cardSession());
-    finishRun();
-    fireEvent.click(screen.getByTestId('summary-close'));
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId('timer-start')).toBeInTheDocument();
+    const { latest } = renderCard(cardSession());
     finishRun();
     await act(async () => fireEvent.click(screen.getByTestId('summary-skip')));
     expect(latest().status).toBe('done');
     expect(latest().nextNote).toBeUndefined();
     expect(mockSaveRun).toHaveBeenCalledWith('ts_1', expect.not.objectContaining({ rating: expect.anything() }));
+  });
+
+  /**
+   * Owner 2026-12-11 (data safety): the summary's X and Escape are Ohita - the
+   * practice is saved as held without the note or the rating; never dropped.
+   * @critical
+   */
+  it.each(['x', 'escape'] as const)('%s on the summary = Ohita: held, no note, no rating', async (how) => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 8, 17, 32) });
+    const { latest, onClose } = renderCard(cardSession());
+    finishRun();
+    fireEvent.change(screen.getByTestId('summary-note'), { target: { value: 'not kept' } });
+    fireEvent.click(screen.getByTestId('summary-rating-good'));
+    await act(async () => {
+      if (how === 'x') fireEvent.click(screen.getByTestId('summary-close'));
+      else fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(latest().status).toBe('done');
+    expect(latest().nextNote).toBeUndefined();
+    expect(mockSaveRun).toHaveBeenCalledWith('ts_1', expect.not.objectContaining({ rating: expect.anything() }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('past-session')).toBeInTheDocument();
+  });
+
+  /**
+   * Owner 2026-12-11: the device back on the summary = Ohita, then the card closes.
+   * @critical
+   */
+  it('back on the summary saves the practice as held and closes the card', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 8, 17, 32) });
+    const { latest, onClose } = renderCard(cardSession());
+    finishRun();
+    await act(async () => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(latest().status).toBe('done');
+    expect(latest().nextNote).toBeUndefined();
+    expect(mockSaveRun).toHaveBeenCalledWith('ts_1', expect.objectContaining({ done: [0, 1, 2] }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem('matchops.training.finished.ts_1')).toBeNull();
   });
 
   it('shows who was here only when attendance was marked', () => {
@@ -933,13 +1070,8 @@ describe('PracticeCard: the picture on the full screen', () => {
     fireEvent.click(within(screen.getByTestId('card-drill-view')).getAllByRole('heading')[0]);
     expect(screen.getByTestId('card-drill-view')).toBeInTheDocument();
 
-    // The phone's back (the card's handler, the newest registered): the drill view goes, the card stays.
-    const calls = (useModalHardwareBack as jest.Mock).mock.calls;
-    let kept = false;
-    await act(async () => {
-      kept = calls[calls.length - 1][1]();
-    });
-    expect(kept).toBe(true);
+    // The phone's back: the drill view is its own layer - it goes, the card stays.
+    deviceBack();
     expect(screen.queryByTestId('card-drill-view')).not.toBeInTheDocument();
     expect(screen.getByTestId('practice-card')).toBeInTheDocument();
   });

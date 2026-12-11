@@ -196,9 +196,23 @@ describe('diagramEditorReducer: a tap on an item selects it under any tool', () 
     },
   );
 
-  it('a tap on the grass places with the tool (and lets go of a selection)', () => {
+  /**
+   * Owner 2026-12-11: with something selected, a tap on the empty field only lets
+   * go of the selection - nothing placed, nothing moved. The next tap places with
+   * the sticky tool as before.
+   * @critical
+   */
+  it('a tap on the grass with a selection only lets go; with none it places with the tool', () => {
     let s = diagramEditorReducer(withItems(), { type: 'tool', tool: 'playerB' });
     s = diagramEditorReducer(s, { type: 'tap', at: [20, 40], hit: player });
+    expect(s.selected).toEqual([player]);
+    const before = s.diagram;
+    const pastBefore = s.past.length;
+    s = diagramEditorReducer(s, { type: 'tap', at: [30, 70], hit: null });
+    expect(s.selected).toEqual([]);
+    expect(s.diagram).toBe(before); // nothing placed, nothing moved
+    expect(s.past).toHaveLength(pastBefore); // no undo step
+    expect(s.tool).toBe('playerB'); // the tool stays
     s = diagramEditorReducer(s, { type: 'tap', at: [30, 70], hit: null });
     expect(s.diagram.players.map((p) => p.side)).toEqual(['A', 'B']);
     expect(s.selected).toEqual([]);
@@ -273,7 +287,7 @@ describe('diagramEditorReducer (select-and-place)', () => {
     expect(s.arrowStart).toEqual([20, 20]);
   });
 
-  it('select: tap an item, tap a spot to move it; tap it again to let go', () => {
+  it('select: tap an item, tap it again to let go; a tap on the grass only lets go (nothing moves)', () => {
     let s = initialEditorState(null);
     s = tap(s, 10, 10);
     s = diagramEditorReducer(s, { type: 'tool', tool: 'select' });
@@ -284,12 +298,11 @@ describe('diagramEditorReducer (select-and-place)', () => {
     s = tap(s, 11, 11);
     expect(s.selected).toEqual([]);
     s = tap(s, 10, 10);
-    s = tap(s, 40, 70);
-    expect(s.diagram.players[0]).toMatchObject({ x: 40, y: 70 });
-    // It stays selected, so it can be moved again or turned.
     expect(s.selected).toEqual([{ list: 'players', index: 0 }]);
-    s = diagramEditorReducer(s, { type: 'undo' });
+    s = tap(s, 40, 70);
     expect(s.diagram.players[0]).toMatchObject({ x: 10, y: 10 });
+    expect(s.selected).toEqual([]);
+    expect(s.past).toHaveLength(1);
   });
 
   it('delete removes the selected item; undo brings it back', () => {
@@ -1207,8 +1220,9 @@ describe('phases: frames of a drill (#33)', () => {
 
     it('a move in frame 2 changes only frame 2 and is one undo step', () => {
       let s = diagramEditorReducer(start(), { type: 'frame', index: 1 });
-      s = diagramEditorReducer(s, { type: 'select', refs: [{ list: 'players', index: 0 }] });
-      s = diagramEditorReducer(s, { type: 'tap', at: [60, 80], hit: null });
+      s = diagramEditorReducer(s, { type: 'dragStart', hit: { list: 'players', index: 0 } });
+      s = diagramEditorReducer(s, { type: 'dragMove', dx: 40, dy: 50 });
+      s = diagramEditorReducer(s, { type: 'dragEnd' });
       expect(s.diagram.players[0]).toMatchObject({ x: 60, y: 80 });
       expect(s.doc.players[0]).toMatchObject({ x: 10, y: 10 });
       expect(diagramAtFrame(s.doc, 1).players[0]).toMatchObject({ x: 60, y: 80 });

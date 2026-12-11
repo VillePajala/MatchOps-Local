@@ -329,17 +329,6 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   // The picture on the full screen (#21) answers Escape and back itself.
   // The stop question answers Escape itself (ConfirmationModal); the summary answers its own.
   useEscapeToClose(active && !summaryOpen && !stopAsk && view?.kind !== 'share' && !(view?.kind === 'drill' && view.big), requestClose);
-  // Device back (Treenit back fix): the card's own entry closes the card. The
-  // views over it (drill, attendance, share) and the stop question are layers
-  // with their own entries, so back closes them first. A running practice keeps
-  // running (owner 2026-12-11): the timer stays stored and Home / Treenit show
-  // "Treeni käynnissä". On the end summary, back = Ohita: the practice is saved
-  // as held (no note, no rating), then the card closes; a failed save keeps the
-  // run stored, so the summary comes back when the card opens again.
-  useModalHardwareBack(true, () => {
-    if (finished) void saveHeld({});
-    onClose();
-  });
   // --- What is on now: the timer's block, else the clock's (the session is today).
   const timeline = useMemo(() => sessionTimeline(session.blocks, session.startTime), [session.blocks, session.startTime]);
   // P: the one-time "Napauta suurentaaksesi" under the first single drill's picture.
@@ -449,6 +438,18 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
     setFinished(null);
     return true;
   };
+
+  // Device back (Treenit back fix): the card's own entry closes the card. The
+  // views over it (drill, attendance, share) and the stop question are layers
+  // with their own entries, so back closes them first. A running practice keeps
+  // running (owner 2026-12-11): the timer stays stored and Home / Treenit show
+  // "Treeni käynnissä". On the end summary, back = Ohita: the practice is saved
+  // as held (no note, no rating), then the card closes; a failed save keeps the
+  // run stored, so the summary comes back when the card opens again.
+  useModalHardwareBack(true, () => {
+    if (finished) void saveHeld({});
+    onClose();
+  });
 
   // Plan view: Start (and the vibration switch) pinned under the card, the house sticky bar (X9).
   const timerBar =
