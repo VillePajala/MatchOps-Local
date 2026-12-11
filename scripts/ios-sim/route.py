@@ -227,7 +227,8 @@ def tap(spec, timeout=20, settle=0.8):
 def type_text(text):
     """Type with the on-screen keyboard into the focused field."""
     time.sleep(0.6)
-    D.execute_script("mobile: keys", {"keys": [text]})
+    # mobile: keys takes one character per entry (a longer entry is rejected).
+    D.execute_script("mobile: keys", {"keys": list(text)})
     time.sleep(0.3)
 
 

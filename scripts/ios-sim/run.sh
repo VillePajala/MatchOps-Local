@@ -84,7 +84,7 @@ VIDEO_PID=$!
 
 # --- throwaway staging account ---------------------------------------------
 SLUG=$(echo "$DEVICE_NAME" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '-' | sed 's/-*$//; s/--*/-/g')
-EMAIL="ios-sim-${GITHUB_RUN_ID:-local}-${SLUG}-$(date +%s)@example.com"
+EMAIL="ios-sim-${GITHUB_RUN_ID:-local}-ios${IOS_MAJOR}-$(date +%s | tail -c 6)@example.com"
 PASSWORD="Sim-$(openssl rand -hex 8)-Aa1!"
 cleanup() {
   echo "Deleting the throwaway account"
