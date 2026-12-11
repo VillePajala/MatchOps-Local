@@ -299,8 +299,8 @@ export interface EditorPitchPlace {
    * corners - no navy anywhere between the bar and the sheet (owner r6d).
    */
   grass: { top: number; h: number };
-  /** The pitch's lines on the screen (px). */
-  lines: { w: number; h: number };
+  /** The pitch's lines on the screen (px): their size and their top in the room. */
+  lines: { w: number; h: number; top: number };
 }
 
 /**
@@ -319,7 +319,7 @@ export function fitEditorPitch(
 ): EditorPitchPlace {
   if (!(room.w > 0 && room.h > 0)) {
     const fit = fitBoard(room, area, fallbackW);
-    return { fit, left: 0, top: 0, grass: { top: 0, h: 0 }, lines: { w: fit.boxW, h: fit.boxH } };
+    return { fit, left: 0, top: 0, grass: { top: 0, h: 0 }, lines: { w: fit.boxW, h: fit.boxH, top: 0 } };
   }
   // The lines' inset from the board's own edges, then on the screen (turned: the goal line is on the right).
   const m = hasPitchLines(area) ? TRAINING_LINE_MARGIN : 0;
@@ -341,7 +341,7 @@ export function fitEditorPitch(
     left: Math.round(sides.l - ins.l + (availW - linesW) / 2),
     top: Math.round(linesTop - ins.t),
     grass: { top: bandTop, h: Math.max(0, bandBottom - bandTop + GRASS_UNDER_SHEET_PX) },
-    lines: { w: linesW, h: linesH },
+    lines: { w: linesW, h: linesH, top: linesTop },
   };
 }
 
@@ -848,8 +848,8 @@ function PeekRow({
   );
 }
 
-/** A round chip of the sheet (Valitse, the marks' size, "..."): 44 px tall. */
-const SHEET_CHIP = `flex h-11 min-w-0 flex-shrink-0 items-center gap-2 rounded-full pl-3 pr-4 text-[14px] font-semibold ${BTN_FOCUS}`;
+/** A round chip of the sheet (the marks' size, the layouts, "..."): 44 px tall (in px: the chips row is a fixed 56 px). */
+const SHEET_CHIP = `flex h-[44px] min-w-0 flex-shrink-0 items-center gap-2 rounded-full pl-3 pr-4 text-[14px] font-semibold ${BTN_FOCUS}`;
 /** The sheet's pills (Valitse, the size, ...): flat on the capsule's navy, the chosen one with the action ring. */
 const sheetChipClass = (on: boolean) => `${SHEET_CHIP} text-ink ${on ? ACTION_RING : 'bg-white/[0.07]'}`;
 
@@ -2015,12 +2015,12 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     <div
       ref={barRef}
       // The match header's solid surface, under the system bar too (the safe area); the controls in one row.
-      className="absolute inset-x-0 top-0 z-[8] flex items-center gap-1.5 bg-surface shadow-[inset_0_-1px_0_rgb(255_255_255/0.07)]"
+      className="absolute inset-x-0 top-0 z-[8] flex items-center gap-1 bg-surface shadow-[inset_0_-1px_0_rgb(255_255_255/0.07)]"
       style={{
         height: `calc(env(safe-area-inset-top) + ${EDITOR_BAR_PX}px)`,
         paddingTop: 'env(safe-area-inset-top)',
-        paddingLeft: 10,
-        paddingRight: 10,
+        paddingLeft: 8,
+        paddingRight: 8,
       }}
       data-testid="diagram-bar"
       data-capsule={barMode}
@@ -2067,7 +2067,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       </button>
       {menuFrom === 'bar' && menus}
       {/* What the capsule and Valmis would take in each look: measured, never shown (useCapsuleMode). */}
-      <div ref={measureRef} inert className="pointer-events-none invisible absolute left-0 top-0 flex w-max flex-col" aria-hidden="true" data-testid="diagram-capsule-measure">
+      <div ref={measureRef} inert className="pointer-events-none invisible absolute left-0 top-0 flex w-max flex-col items-start" aria-hidden="true" data-testid="diagram-capsule-measure">
         <PhaseCapsule {...capsuleProps} compact={false} measure />
         <PhaseCapsule {...capsuleProps} compact measure />
         <span className={DONE_CLASS}>
@@ -2191,7 +2191,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           aria-expanded={menu === 'actions' && menuFrom === 'sheet'}
           aria-label={t('training.diagram.actions', 'More actions')}
           onClick={() => openMenu('actions', 'sheet')}
-          className={`${sheetChipClass(false)} ml-auto w-11 justify-center px-0!`}
+          className={`${sheetChipClass(false)} ml-auto w-[44px] justify-center px-0!`}
           data-testid="diagram-sheet-actions"
         >
           <HiEllipsisHorizontal className="h-5 w-5" aria-hidden="true" />
@@ -2732,7 +2732,7 @@ function TileIcon({ tool }: { tool: DiagramTool }) {
 }
 
 /** Valmis in the bar: the orange pill with its word (DONE_CLASS); in the tightest bar a round ✓ instead. */
-const DONE_CLASS = 's1-primary flex h-11 flex-shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full pl-3 pr-4 text-[15px] font-bold';
+const DONE_CLASS = 's1-primary flex h-11 flex-shrink-0 items-center justify-center gap-[5px] whitespace-nowrap rounded-full pl-[11px] pr-[14px] text-[15px] font-bold';
 
 /** How the bar fits (owner r6d): the phases as numbers, the inactive ones as dots, or dots and a round Valmis. */
 export type CapsuleMode = 'numbers' | 'dots' | 'tight';
@@ -2870,7 +2870,7 @@ function PhaseCapsule({
           <span className="mr-0.5 h-5 w-px flex-shrink-0 bg-white/15" aria-hidden="true" />
         </>
       )}
-      <div ref={cellsRef} className="no-scrollbar relative flex min-w-0 items-center overflow-x-auto" data-testid={id('diagram-frame-cells')}>
+      <div ref={cellsRef} className="no-scrollbar relative flex min-w-[32px] items-center overflow-x-auto" data-testid={id('diagram-frame-cells')}>
         {Array.from({ length: count }, (_, i) => {
           const on = i === frame;
           const dot = compact && !on;
