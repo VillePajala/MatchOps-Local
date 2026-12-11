@@ -875,7 +875,11 @@ describe('Translation File Validation', () => {
       // more, moreTitle, moreAside, moreGroup.players/equipment/draw, sheetCollapse, sheetExpand, startTitle,
       // startHint, startBlank, team, zoneRectLong, zoomFit) -12 (diagram group.players/moves/equipment/draw,
       // areaChip, hintMove, layoutShort, trayHintArrow, trayHintPlace, trayMore, trayLess; equipment.ownShort). 4996.
-      expect(enKeys.length).toBe(4996);
+      // r5 session editor (timeline): +22 session.editorTitle, minutesFree, break, fromLibrary, noDrillMinutes,
+      // blockMinutesOf, saveShort, settingsTitle, settingsDone, settingsOpen, team, wholeAgeGroup, share, menu,
+      // removeMode, removeDone, removingHint, menuEmpty, lastNote, themeNew, addDrillShort, addBreak; -6 session.newTitle,
+      // editTitle, minutesLeft, save, drillsTotal, addDrill. 5012.
+      expect(enKeys.length).toBe(5012);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1165,7 +1169,8 @@ describe('Translation File Validation', () => {
       // more, moreTitle, moreAside, moreGroup.players/equipment/draw, sheetCollapse, sheetExpand, startTitle,
       // startHint, startBlank, team, zoneRectLong, zoomFit) -12 (diagram group.players/moves/equipment/draw,
       // areaChip, hintMove, layoutShort, trayHintArrow, trayHintPlace, trayMore, trayLess; equipment.ownShort). 4996.
-      expect(fiKeys.length).toBe(4996);
+      // r5 session editor: +22 -6 (see EN above). 5012.
+      expect(fiKeys.length).toBe(5012);
     });
   });
 });
