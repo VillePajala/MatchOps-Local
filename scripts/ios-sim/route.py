@@ -644,7 +644,11 @@ def h_add_to_home_screen():
         dump_sources("share-sheet")
         raise RuntimeError("no 'Add to Home Screen' action in the share sheet")
     log("add-to-home action:", el.get_attribute("label"))
-    native_tap_el(el)
+    # The sheet keeps settling after the drag: wait, look the row up again and click
+    # the element itself (a coordinate tap from a stale rect hit "Etsi sivulta").
+    time.sleep(1.5)
+    found = [e for e in D.find_elements(AppiumBy.IOS_PREDICATE, q) if e.is_displayed()]
+    (found[0] if found else el).click()
     time.sleep(2.5)
     shot("home-add-dialog")
     dump_sources("add-dialog")

@@ -13,14 +13,26 @@ import https from 'node:https';
 import net from 'node:net';
 
 const [cert, key, port, upstream] = process.argv.slice(2);
+// No keep-alive to the upstream: a reused socket that Next has just closed gives
+// ECONNRESET, and a 502 on a JS chunk breaks the page (ChunkLoadError).
+const agent = new http.Agent({ keepAlive: false });
 const server = https.createServer({ cert: fs.readFileSync(cert), key: fs.readFileSync(key) }, (req, res) => {
-  const up = http.request(
-    { host: '127.0.0.1', port: Number(upstream), path: req.url, method: req.method,
-      headers: { ...req.headers, 'x-forwarded-proto': 'https', 'x-forwarded-host': req.headers.host } },
-    (r) => { res.writeHead(r.statusCode ?? 502, r.headers); r.pipe(res); },
-  );
-  up.on('error', (e) => { res.writeHead(502); res.end(String(e)); });
-  req.pipe(up);
+  const idempotent = req.method === 'GET' || req.method === 'HEAD';
+  const send = (attempt) => {
+    const up = http.request(
+      { host: '127.0.0.1', port: Number(upstream), path: req.url, method: req.method, agent,
+        headers: { ...req.headers, 'x-forwarded-proto': 'https', 'x-forwarded-host': req.headers.host } },
+      (r) => { res.writeHead(r.statusCode ?? 502, r.headers); r.pipe(res); },
+    );
+    up.on('error', (e) => {
+      console.log(`upstream error (attempt ${attempt}) ${req.method} ${req.url}: ${e.code || e.message}`);
+      if (idempotent && attempt < 4 && !res.headersSent) { setTimeout(() => send(attempt + 1), 250 * attempt); return; }
+      if (!res.headersSent) res.writeHead(502);
+      res.end();
+    });
+    if (idempotent) up.end(); else req.pipe(up);
+  };
+  send(1);
 });
 // WebSocket / upgrade requests (dev-server HMR): pass the raw socket through.
 server.on('upgrade', (req, socket, head) => {
