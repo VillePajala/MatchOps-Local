@@ -232,13 +232,28 @@ def type_text(text):
     time.sleep(0.3)
 
 
+SET_VALUE_JS = r"""
+const el = document.activeElement, v = arguments[0];
+const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
+el.dispatchEvent(new Event('input', { bubbles: true }));
+return el.value;
+"""
+
+
 def fill(spec, text):
+    """Type into a field with the real keyboard; the simulator keyboard can drop a key
+    now and then, so check the value, retype once, then set it by script (logged)."""
     tap(spec)
-    type_text(text)
-    val = js("return document.activeElement && document.activeElement.value")
-    if val != text:
-        log(f"typed value mismatch ({len(val or '')} chars typed, {len(text)} expected)")
-    return val
+    for attempt in (1, 2):
+        type_text(text)
+        val = js("return document.activeElement && document.activeElement.value")
+        if val == text:
+            return val
+        log(f"typed value mismatch on attempt {attempt} ({len(val or '')} chars typed, {len(text)} expected)")
+        js(SET_VALUE_JS, "")
+    log("value set by script after two keyboard attempts")
+    return js(SET_VALUE_JS, text)
 
 
 def hide_keyboard():
@@ -392,6 +407,22 @@ def dismiss_safari_tip():
             pass
 
 
+def dismiss_save_password():
+    """iOS offers to save the password after a sign-in; that alert blocks the page and
+    the share sheet. Answer "Not now"."""
+    native()
+    for label in ("Ei nyt", "Not Now"):
+        for e in D.find_elements(AppiumBy.IOS_PREDICATE, f"type == 'XCUIElementTypeButton' AND label == '{label}'"):
+            try:
+                e.click()
+                time.sleep(1)
+                log("dismissed the save-password alert")
+                return True
+            except Exception:  # noqa: BLE001
+                pass
+    return False
+
+
 def s_start():
     D.get(BASE + "/")
     time.sleep(3)
@@ -417,6 +448,8 @@ def s_sign_in():
     hide_keyboard()
     shot("safari-sign-in-form")
     tap({"css": 'form button[type="submit"]'})
+    time.sleep(3)
+    dismiss_save_password()
     end = time.time() + 90
     while time.time() < end:
         if exists({"tid": "setup-wizard"}) or exists({"tid": "home-tab-content"}):
@@ -614,6 +647,7 @@ def h_add_to_home_screen():
     close_modals_with_back()
     D.get(BASE + "/")
     time.sleep(4)
+    dismiss_save_password()
     native()
     # iOS 26: the share sheet is behind the "..." (More) button; iOS 18: a Share button in the toolbar.
     try:
@@ -635,6 +669,8 @@ def h_add_to_home_screen():
             el = found[0]
             break
         # iOS 26: the action list is below the fold of the share sheet; iOS 18: a long list.
+        if dismiss_save_password():
+            raise RuntimeError("the save-password alert closed the share sheet")
         size = D.get_window_size()
         D.execute_script("mobile: dragFromToForDuration", {"duration": 0.2, "fromX": size["width"] / 2, "fromY": size["height"] * 0.85,
                                                           "toX": size["width"] / 2, "toY": size["height"] * 0.35})
@@ -702,13 +738,20 @@ def h_webapp_sign_in():
     secure = [e for e in D.find_elements(AppiumBy.CLASS_NAME, "XCUIElementTypeSecureTextField") if e.is_displayed()]
     if not fields or not secure:
         raise RuntimeError(f"sign-in fields not found (text {len(fields)}, secure {len(secure)})")
-    native_tap_el(fields[0]); type_text(EMAIL)
-    native_tap_el(secure[0]); type_text(PASSWORD)
+    # XCUIElement.typeText (send_keys) through the real keyboard; check the e-mail value.
+    for attempt in (1, 2):
+        native_tap_el(fields[0]); fields[0].clear(); fields[0].send_keys(EMAIL)
+        if (fields[0].get_attribute("value") or "") == EMAIL:
+            break
+        log(f"home-screen app: e-mail field mismatch on attempt {attempt}")
+    native_tap_el(secure[0]); secure[0].clear(); secure[0].send_keys(PASSWORD)
     hide_keyboard()
     shot("home-webapp-sign-in-form")
     buttons = [e for e in D.find_elements(AppiumBy.IOS_PREDICATE, "type == 'XCUIElementTypeButton' AND (label ==[c] 'Kirjaudu' OR label ==[c] 'Sign in')") if e.is_displayed()]
     native_tap_el(buttons[-1])
-    time.sleep(10)
+    time.sleep(4)
+    dismiss_save_password()
+    time.sleep(6)
     for labels in (["Ei nyt – siirry kotinäkymään"], ["Selvä"], ["Ei kiitos"]):
         try:
             wa_tap(labels, timeout=3)
