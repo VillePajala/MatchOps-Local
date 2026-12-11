@@ -225,7 +225,10 @@ const fieldGap = (area: DrillDiagramArea): number => (area === 'full' ? 14 : 6);
 const DOUBLE_TAP_PX = 30;
 /** A finger that moves this far (px) on the sheet drags it; less is a tap. */
 const DRAG_SLOP_PX = 8;
-/** A release this fast (px per ms) snaps the sheet the way the finger went, however far it got. */
+/**
+ * A release this fast (px per ms) snaps the sheet the way the finger went, however far it got
+ * (350 px/s: a deliberate flick; a slow drag is decided by how far it went).
+ */
 const FLICK_PX_PER_MS = 0.35;
 /** A finger still this long (ms) before it lifts is not a flick. */
 const FLICK_REST_MS = 100;
@@ -1094,7 +1097,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   };
   useEscapeToClose(fullscreen && startCard && sheet === null && menu === null, closeStartCard);
   // The sheet follows a finger dragged on it and snaps open / to its row (a tap on the grip toggles it).
-  const sheetDrag = useSheetDrag(sheetOpen, setSheetOpen, usePrefersReducedMotion());
+  const reducedMotion = usePrefersReducedMotion();
+  const sheetDrag = useSheetDrag(sheetOpen, setSheetOpen, reducedMotion);
   const pickTool = (k: DiagramTool) => {
     dispatch({ type: 'tool', tool: k });
     setStartCard(false);
@@ -1986,32 +1990,59 @@ function useSheetDrag(open: boolean, setOpen: (open: boolean) => void, reducedMo
   const [offset, setOffset] = useState<number | null>(null);
   const [settling, setSettling] = useState(false);
   const settleTimer = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
-  }, []);
+  const clickTimer = useRef<number | null>(null);
+  /** A glide after a release: where it ends, and the sheet's state when it began. */
+  const glide = useRef<{ toOpen: boolean; openAtStart: boolean } | null>(null);
+  /** The sheet's state as last rendered (read by the glide's timer). */
+  const openNow = useRef(open);
+  useEffect(() => {
+    openNow.current = open;
+  }, [open]);
+  useEffect(
+    () => () => {
+      if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
+      if (clickTimer.current !== null) window.clearTimeout(clickTimer.current);
+    },
+    [],
+  );
 
   /** The open sheet's height (measured by the host while it is open and still). */
   const noteOpenHeight = useCallback((h: number) => {
     if (h > SHEET_COLLAPSED_PX) openHeight.current = h;
   }, []);
   const range = () => Math.max(0, openHeight.current - SHEET_COLLAPSED_PX);
+  /** Ends a glide now; returns whether the sheet is open after it. */
+  const endGlide = (): boolean => {
+    const g = glide.current;
+    glide.current = null;
+    if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
+    settleTimer.current = null;
+    setSettling(false);
+    setOffset(null);
+    // Something else moved the sheet meanwhile (a tap on the pitch closes it): that wins.
+    if (!g || openNow.current !== g.openAtStart) return openNow.current;
+    setOpen(g.toOpen);
+    return g.toOpen;
+  };
   const finish = (toOpen: boolean) => {
     press.current = null;
+    // A click right after the release is the drag's own (on the button under the finger), not a tap.
+    if (clickTimer.current !== null) window.clearTimeout(clickTimer.current);
+    clickTimer.current = window.setTimeout(() => {
+      clickTimer.current = null;
+      justDragged.current = false;
+    }, 0);
     if (reducedMotion) {
       setOpen(toOpen);
       setOffset(null);
       return;
     }
     // Glide to the end position, then switch the state (the row replaces the pushed-down sheet).
+    glide.current = { toOpen, openAtStart: openNow.current };
     setSettling(true);
     setOffset(toOpen ? 0 : range());
     if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
-    settleTimer.current = window.setTimeout(() => {
-      settleTimer.current = null;
-      setSettling(false);
-      setOpen(toOpen);
-      setOffset(null);
-    }, SHEET_SETTLE_MS);
+    settleTimer.current = window.setTimeout(endGlide, SHEET_SETTLE_MS);
   };
 
   return {
@@ -2019,9 +2050,11 @@ function useSheetDrag(open: boolean, setOpen: (open: boolean) => void, reducedMo
     settling,
     noteOpenHeight,
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
-      if (settling || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      // A new press during the glide ends it at once (a quick second swipe is not dropped).
+      const startOpen = glide.current ? endGlide() : open;
       const now = { y: e.clientY, t: e.timeStamp };
-      press.current = { id: e.pointerId, y: e.clientY, fromOpen: open, dragging: false, last: now, prev: now };
+      press.current = { id: e.pointerId, y: e.clientY, fromOpen: startOpen, dragging: false, last: now, prev: now };
       justDragged.current = false;
     },
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
@@ -2055,9 +2088,6 @@ function useSheetDrag(open: boolean, setOpen: (open: boolean) => void, reducedMo
       const dt = p.last.t - p.prev.t;
       const speed = dt > 0 && e.timeStamp - p.last.t < FLICK_REST_MS ? (p.last.y - p.prev.y) / dt : 0;
       const toOpen = Math.abs(speed) >= FLICK_PX_PER_MS ? speed < 0 : at < r / 2;
-      window.setTimeout(() => {
-        justDragged.current = false;
-      }, 0);
       finish(toOpen);
     },
     onPointerCancel: (e: React.PointerEvent<HTMLElement>) => {
@@ -2067,9 +2097,6 @@ function useSheetDrag(open: boolean, setOpen: (open: boolean) => void, reducedMo
         press.current = null;
         return;
       }
-      window.setTimeout(() => {
-        justDragged.current = false;
-      }, 0);
       finish(p.fromOpen);
     },
     /** Swallows the click that ends a drag (it is not a tap on the button under the finger). */

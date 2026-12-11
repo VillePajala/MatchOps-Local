@@ -366,6 +366,55 @@ describe('DrillDiagramEditor', () => {
     expect(within(sheet()).getByTestId('diagram-pen')).toBeInTheDocument();
   });
 
+  /** owner r3: the sheet's glide after a release never overrides a tap on the pitch made meanwhile. @edge-case */
+  it('the magnet sheet: a tap on the pitch during the glide wins; a new press ends the glide at once', async () => {
+    renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
+    const sheet = () => screen.getByTestId('diagram-sheet');
+    // A flick up from the row would open it...
+    fireEvent.click(screen.getByTestId('diagram-sheet-grip'));
+    expect(sheet()).toHaveAttribute('data-state', 'collapsed');
+    fireEvent.pointerDown(sheet(), { clientY: 800, pointerId: 7 });
+    fireEvent.pointerMove(sheet(), { clientY: 600, pointerId: 7 });
+    fireEvent.pointerUp(sheet(), { clientY: 600, pointerId: 7 });
+    expect(sheet()).toHaveAttribute('data-dragging', 'true');
+    // ...but the pitch is touched before it lands: the sheet goes down and stays down.
+    tapBoard(170, 200);
+    await waitFor(() => expect(sheet()).not.toHaveAttribute('data-dragging'));
+    expect(sheet()).toHaveAttribute('data-state', 'collapsed');
+
+    // A press during a glide ends it at once and is a new press.
+    fireEvent.pointerDown(sheet(), { clientY: 800, pointerId: 7 });
+    fireEvent.pointerMove(sheet(), { clientY: 600, pointerId: 7 });
+    fireEvent.pointerUp(sheet(), { clientY: 600, pointerId: 7 });
+    expect(sheet()).toHaveAttribute('data-dragging', 'true');
+    fireEvent.pointerDown(sheet(), { clientY: 500, pointerId: 9 });
+    expect(sheet()).not.toHaveAttribute('data-dragging');
+    expect(sheet()).toHaveAttribute('data-state', 'open');
+    fireEvent.pointerUp(sheet(), { clientY: 500, pointerId: 9 });
+  });
+
+  /** Reduced motion: no glide - the sheet switches on release. */
+  it('the magnet sheet under reduced motion: no glide, the state switches on release', () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener: jest.fn(), removeEventListener: jest.fn() }),
+    });
+    try {
+      renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
+      const sheet = () => screen.getByTestId('diagram-sheet');
+      expect(sheet()).toHaveAttribute('data-state', 'open');
+      fireEvent.pointerDown(sheet(), { clientY: 600, pointerId: 7 });
+      fireEvent.pointerMove(sheet(), { clientY: 700, pointerId: 7 });
+      fireEvent.pointerMove(sheet(), { clientY: 800, pointerId: 7 });
+      fireEvent.pointerUp(sheet(), { clientY: 800, pointerId: 7 });
+      expect(sheet()).toHaveAttribute('data-state', 'collapsed');
+      expect(sheet()).not.toHaveAttribute('data-dragging');
+    } finally {
+      delete (window as unknown as { matchMedia?: unknown }).matchMedia;
+    }
+  });
+
   /** @critical round 4: "Lisää…" holds every other tool, grouped; a pick closes it and the tool stays on. */
   it('"Lisää…": the other tools in groups; a pick closes it and the tool is on (sticky); select several', () => {
     const onChange = jest.fn();

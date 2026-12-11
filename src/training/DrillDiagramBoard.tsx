@@ -678,8 +678,10 @@ export const squareFitWidth = (area: DrillDiagram['area'], side: number): number
 /** What a harjoite without a picture is: its drill type (the library) or its part of the practice (a session row). */
 export type ThumbKind = DrillCategory | TrainingBlockPhase;
 
-/** The piece of equipment a harjoite without a picture shows for its kind. */
-const KIND_GLYPH: Partial<Record<ThumbKind, DrillObjectType>> = {
+/** The piece of equipment a harjoite without a picture shows for its kind (every kind: a new one must pick its own). */
+const KIND_GLYPH: Record<ThumbKind, DrillObjectType> = {
+  other: 'cone',
+  break: 'cone',
   warmup: 'cone',
   cooldown: 'cone',
   technical: 'ball',
@@ -712,7 +714,7 @@ export function NoDiagramThumb({ label, kind, width }: { label?: string; kind?: 
       data-kind={kind}
     >
       <MagnetDisc px={disc} testId="drill-thumb-none-glyph">
-        <ObjectIcon type={(kind && KIND_GLYPH[kind]) || 'cone'} id={`none-${id}`} px={Math.round(disc * 0.62)} />
+        <ObjectIcon type={kind ? KIND_GLYPH[kind] : 'cone'} id={`none-${id}`} px={Math.round(disc * 0.62)} />
       </MagnetDisc>
       {showLabel && (
         <span

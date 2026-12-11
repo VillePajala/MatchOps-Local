@@ -726,14 +726,18 @@ body {
   display: none;
 }
 /* The strip's ends fade out (it runs on past the edge). Use on a row with ~16 px side padding. */
+:root {
+  /* The fade sits inside the row's side padding (left 14 px, right 22 px: the cut-off item reads as "more"). */
+  --scroll-fade-x: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+}
 .scroll-fade-x {
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
-  mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+  -webkit-mask-image: var(--scroll-fade-x);
+  mask-image: var(--scroll-fade-x);
 }
 /* The same fade on a phone only (a row that wraps on a wider screen). */
 @media (max-width: 639.98px) {
   .scroll-fade-x-phone {
-    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
-    mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+    -webkit-mask-image: var(--scroll-fade-x);
+    mask-image: var(--scroll-fade-x);
   }
 }
