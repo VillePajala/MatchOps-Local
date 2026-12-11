@@ -18,8 +18,8 @@
  * nobody's terms - and the time is derived from it.
  *
  * AND THE DERIVED TIME IS AN ESTIMATE, SAID PLAINLY. Straight-line distance
- * times a detour factor, over an assumed speed, is a guess about roads it has
- * never seen. It is useful and it must never be dressed as a promise; callers
+ * times a detour factor, over speeds assumed per stretch of the drive (see
+ * SPEED_TIERS), is a guess about roads it has never seen. It is useful and it must never be dressed as a promise; callers
  * carry `isEstimate` for exactly that reason. A time the coach has confirmed
  * from actually driving it replaces the guess and is not an estimate at all.
  *
@@ -37,10 +37,27 @@ const EARTH_RADIUS_KM = 6371;
 const DETOUR_FACTOR = 1.3;
 
 /**
- * Average door-to-door speed in km/h, not a speed limit. Mixed town and
- * highway driving with junctions and a car park at the end.
+ * Average speeds over successive stretches of the ROAD distance, in km/h - not
+ * speed limits. A drive is slow at the ends (streets, junctions, finding the
+ * car park) and fast in the middle (main roads), so one flat speed is wrong at
+ * both ends: the old flat 60 km/h made a 50 km drive 51 minutes when the map
+ * route said 36 (owner, real match, December 2026).
+ *
+ *   first 5 km    40 km/h  town streets, junctions, parking
+ *   5 - 20 km     70 km/h  regional roads, still some junctions
+ *   beyond 20 km  90 km/h  main roads (80-100 limits, the odd village)
+ *
+ * Calibration, straight-line distance -> estimate (previous flat model):
+ *   3 km -> 6 min (5) · 10 km -> 14 (13) · 39 km -> 41 (51; the owner's route,
+ *   Google 36) · 80 km -> 76 (104) · 120 km -> 111 (156).
+ * Deliberately a little slower than a route planner on the long end: a
+ * departure that is a few minutes early is fine, one that is late is not.
  */
-const ASSUMED_SPEED_KMH = 60;
+const SPEED_TIERS: ReadonlyArray<{ uptoRoadKm: number; kmh: number }> = [
+  { uptoRoadKm: 5, kmh: 40 },
+  { uptoRoadKm: 20, kmh: 70 },
+  { uptoRoadKm: Infinity, kmh: 90 },
+];
 
 /**
  * Minutes to be AT the ground before kick-off: warm-up, the lineup, changing.
@@ -72,10 +89,27 @@ export function distanceKm(from: Coordinates, to: Coordinates): number {
   return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
+/**
+ * Minutes of driving for a straight-line distance: the road distance (times
+ * DETOUR_FACTOR) driven through SPEED_TIERS. Never less than the walk.
+ * Separate from the coordinates so the calibration can be checked directly.
+ */
+export function estimateTravelMinutesForKm(straightLineKm: number): number {
+  const roadKm = Math.max(0, straightLineKm) * DETOUR_FACTOR;
+  let minutes = 0;
+  let covered = 0;
+  for (const { uptoRoadKm, kmh } of SPEED_TIERS) {
+    const stretch = Math.min(roadKm, uptoRoadKm) - covered;
+    if (stretch <= 0) break;
+    minutes += (stretch / kmh) * 60;
+    covered += stretch;
+  }
+  return Math.max(MINIMUM_TRAVEL_MINUTES, Math.round(minutes));
+}
+
 /** Minutes of driving, guessed from the distance. Never less than the walk. */
 export function estimateTravelMinutes(from: Coordinates, to: Coordinates): number {
-  const roadKm = distanceKm(from, to) * DETOUR_FACTOR;
-  return Math.max(MINIMUM_TRAVEL_MINUTES, Math.round((roadKm / ASSUMED_SPEED_KMH) * 60));
+  return estimateTravelMinutesForKm(distanceKm(from, to));
 }
 
 export interface TravelPlan {

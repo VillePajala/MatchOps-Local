@@ -3,7 +3,13 @@
  * warm-up; confidently wrong is worse than absent, which is why almost every
  * missing input returns null rather than a guess.
  */
-import { distanceKm, estimateTravelMinutes, planDeparture, formatDriveTime } from '../travelPlan';
+import {
+  distanceKm,
+  estimateTravelMinutes,
+  estimateTravelMinutesForKm,
+  planDeparture,
+  formatDriveTime,
+} from '../travelPlan';
 
 /** Real places, so the numbers can be checked against a map. */
 const SAVONLINNA = { latitude: 61.8699, longitude: 28.8783 };
@@ -30,9 +36,45 @@ describe('estimateTravelMinutes', () => {
   it('turns a real leg into a plausible drive', () => {
     const mins = estimateTravelMinutes(SAVONLINNA, MIKKELI);
 
-    // ~87km crow flies, x1.3 detour, at 60km/h -> a shade under two hours.
-    expect(mins).toBeGreaterThan(90);
-    expect(mins).toBeLessThan(130);
+    // ~87km crow flies, x1.3 detour, mostly main road -> about 1 h 20 min
+    // (a route planner says roughly 1 h 15 min).
+    expect(mins).toBeGreaterThan(70);
+    expect(mins).toBeLessThan(100);
+  });
+
+  /**
+   * The calibration points from the module comment. The owner's real case:
+   * ~39km as the crow flies, 36 min by the map route; the old flat 60km/h
+   * said 51 and sent the team off a quarter of an hour early.
+   */
+  it.each([
+    [3, 5, 8],
+    [10, 12, 16],
+    [39, 38, 42],
+    [80, 70, 85],
+    [120, 100, 115],
+  ])('estimates %s km straight-line as %s-%s min', (km, min, max) => {
+    const mins = estimateTravelMinutesForKm(km);
+    expect(mins).toBeGreaterThanOrEqual(min);
+    expect(mins).toBeLessThanOrEqual(max);
+  });
+
+  it('fixes the owner\'s case well under the old 51 minutes', () => {
+    expect(estimateTravelMinutesForKm(39)).toBe(41);
+  });
+
+  it('never goes down as the distance grows', () => {
+    let previous = 0;
+    for (let km = 0; km <= 300; km += 0.5) {
+      const mins = estimateTravelMinutesForKm(km);
+      expect(mins).toBeGreaterThanOrEqual(previous);
+      previous = mins;
+    }
+  });
+
+  it('keeps the minimum for no distance at all, or a nonsense one', () => {
+    expect(estimateTravelMinutesForKm(0)).toBe(5);
+    expect(estimateTravelMinutesForKm(-4)).toBe(5);
   });
 
   /** A pitch across town is parking and walking, not driving. */
@@ -65,11 +107,19 @@ describe('planDeparture', () => {
     expect(plan.isEstimate).toBe(false);
   });
 
+  /** A measured drive is never second-guessed by the estimate, short or long. */
+  it.each([3, 36, 240])('keeps a measured %s min exactly, whatever the distance', (measured) => {
+    const plan = planDeparture({ ...base, confirmedTravelMinutes: measured })!;
+
+    expect(plan.travelMinutes).toBe(measured);
+    expect(plan.isEstimate).toBe(false);
+  });
+
   it('falls back to an estimate, and says so', () => {
     const plan = planDeparture(base)!;
 
     expect(plan.isEstimate).toBe(true);
-    expect(plan.travelMinutes).toBeGreaterThan(90);
+    expect(plan.travelMinutes).toBe(estimateTravelMinutes(SAVONLINNA, MIKKELI));
   });
 
   it('reports the distance for anything that wants to show it', () => {
