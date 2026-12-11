@@ -301,9 +301,15 @@ def native_find(labels, types=("XCUIElementTypeButton", "XCUIElementTypeCell", "
     tq = " OR ".join([f"type == '{t}'" for t in types])
     q = f"({preds}) AND ({tq})"
     while True:
-        els = [e for e in D.find_elements(AppiumBy.IOS_PREDICATE, q) if e.is_displayed()]
+        found = D.find_elements(AppiumBy.IOS_PREDICATE, q)
+        els = [e for e in found if e.is_displayed()]
         if els:
             return els[0]
+        # Safari's toolbar buttons can report not-visible while on screen.
+        if found and time.time() > end - timeout / 2:
+            r = found[0].rect
+            if r["width"] > 0 and r["y"] >= 0:
+                return found[0]
         if time.time() > end:
             raise RuntimeError(f"native element not found: {labels}")
         time.sleep(0.7)
@@ -318,15 +324,40 @@ def native_tap_el(el):
 # Safari route
 # --------------------------------------------------------------------------
 
+CERT_NOTE = []
+
+
+def pass_cert_warning():
+    """Fallback if the test CA is not trusted: click through Safari's warning."""
+    try:
+        txt = js("return document.body ? document.body.innerText : ''") or ""
+    except Exception:  # noqa: BLE001
+        return
+    if "ei ole yksityinen" not in txt and "not private" not in txt.lower():
+        return
+    CERT_NOTE.append("Safari did not trust the test certificate; clicked through the warning")
+    shot("cert-warning")
+    tap({"text": "Näytä lisätiedot|Show Details"})
+    tap({"text": "vieraile|visit this website"})
+    native()
+    try:
+        native_tap_el(native_find(["Vieraile sivustolla", "Visit Website"], types=("XCUIElementTypeButton",), timeout=6))
+    except RuntimeError:
+        pass
+    time.sleep(3)
+
+
 def s_start():
     D.get(BASE + "/")
+    time.sleep(3)
+    pass_cert_warning()
     wait_for({"tid": "login-intro-signin"}, 120)
     time.sleep(1.5)
     st = page_state()
     with open(os.path.join(OUT, "page-state-safari.json"), "w") as f:
         json.dump(st, f, indent=1)
     shot("safari-start-signed-out")
-    return f"viewport {st['inner']} dpr {st['dpr']} lang {st['lang']}"
+    return f"viewport {st['inner']} dpr {st['dpr']} lang {st['lang']} {' '.join(CERT_NOTE)}"
 
 
 def s_sign_in():
@@ -538,7 +569,7 @@ def h_add_to_home_screen():
     try:
         el = native_find(["Share", "Jaa"], types=("XCUIElementTypeButton",), timeout=4)
     except RuntimeError:
-        native_tap_el(native_find(["More", "Lisää", "Muuta", "Page Menu", "Sivuvalikko", "Lisävalinnat"], types=("XCUIElementTypeButton",), timeout=6))
+        native_tap_el(native_find(["Enemmän", "More", "Sivuvalikko", "Page Menu"], types=("XCUIElementTypeButton",), timeout=6))
         time.sleep(1.5)
         shot("home-more-menu")
         el = native_find(["Share", "Jaa"], types=("XCUIElementTypeButton", "XCUIElementTypeCell", "XCUIElementTypeOther"), timeout=6)
@@ -576,7 +607,19 @@ def h_launch_from_springboard():
     time.sleep(2)
     shot("home-springboard")
     D.execute_script("mobile: activateApp", {"bundleId": "com.apple.springboard"})
-    icon = native_find(["MatchOps Local", "MatchOps", "MatchOps Preview", "MatchOps Dev"], types=("XCUIElementTypeIcon", "XCUIElementTypeButton", "XCUIElementTypeOther"), timeout=10)
+    icon = None
+    for attempt in range(4):
+        native()
+        els = [e for e in D.find_elements(AppiumBy.IOS_PREDICATE, "type == 'XCUIElementTypeIcon' AND (label CONTAINS[c] 'MatchOps' OR name CONTAINS[c] 'MatchOps')") if e.is_displayed()]
+        if els:
+            icon = els[0]
+            break
+        # A new icon goes to the first free spot, often the next page.
+        D.execute_script("mobile: swipe", {"direction": "left"})
+        time.sleep(1.5)
+    if icon is None:
+        raise RuntimeError("MatchOps icon not found on the home screen pages")
+    shot("home-springboard-icon")
     native_tap_el(icon)
     time.sleep(8)
     shot("home-app-launched")

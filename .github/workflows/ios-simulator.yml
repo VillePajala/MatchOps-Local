@@ -104,6 +104,7 @@ jobs:
       - name: Install Appium (XCUITest driver) and the Python client
         if: steps.gate.outputs.run == 'true'
         run: |
+          brew install mkcert > /dev/null
           npm i -g appium > /dev/null
           appium driver install xcuitest
           python3 -m venv /tmp/ios-sim-venv

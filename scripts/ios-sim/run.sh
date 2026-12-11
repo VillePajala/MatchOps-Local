@@ -53,14 +53,10 @@ xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --
 
 # --- HTTPS for localhost (see https-proxy.mjs) -----------------------------
 CERTS=$(mktemp -d)
-openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=ios-sim test CA" \
-  -keyout "$CERTS/ca.key" -out "$CERTS/ca.pem" \
-  -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" 2>/dev/null
-openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout "$CERTS/key.pem" -out "$CERTS/csr.pem" 2>/dev/null
-printf "subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n" > "$CERTS/ext.cnf"
-openssl x509 -req -in "$CERTS/csr.pem" -CA "$CERTS/ca.pem" -CAkey "$CERTS/ca.key" -CAcreateserial -days 2 \
-  -extfile "$CERTS/ext.cnf" -out "$CERTS/cert.pem" 2>/dev/null
-xcrun simctl keychain "$UDID" add-root-cert "$CERTS/ca.pem"
+# mkcert makes a CA + a localhost leaf that iOS accepts (SAN, EKU, validity).
+CAROOT="$CERTS" mkcert -cert-file "$CERTS/cert.pem" -key-file "$CERTS/key.pem" localhost 127.0.0.1 2>&1 | tail -2
+cp "$CERTS/rootCA.pem" "$CERTS/ca.pem"
+xcrun simctl keychain "$UDID" add-root-cert "$CERTS/ca.pem" && echo "CA added to the simulator keychain"
 node "$HERE/https-proxy.mjs" "$CERTS/cert.pem" "$CERTS/key.pem" "$HTTPS_PORT" "$UPSTREAM_PORT" > "$OUT/https-proxy.log" 2>&1 &
 PROXY_PID=$!
 sleep 1
