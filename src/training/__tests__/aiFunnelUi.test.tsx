@@ -174,7 +174,10 @@ describe('the rows with no drill', () => {
     }
     // Two rows: the band with the cost of both, before anything is sent.
     expect(screen.getByTestId('ai-funnel-band-text')).toHaveTextContent('2 rows without a drill');
-    expect(screen.getByTestId('ai-funnel-all')).toHaveTextContent(/^Create all \(AI\) · (under 1 cent|about \d+ cents?)$/);
+    expect(screen.getByTestId('ai-funnel-all')).toHaveTextContent(/^Create all \(AI\)$/);
+    // Polish #10: an enabled orange action; the price in words under the count.
+    expect(screen.getByTestId('ai-funnel-all')).toBeEnabled();
+    expect(screen.getByTestId('ai-funnel-band-cost')).toHaveTextContent(/^Estimated price: (under 1 cent|about \d+ cents?)$/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

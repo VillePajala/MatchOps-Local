@@ -928,15 +928,16 @@ describe('TrainingHomePanel', () => {
       resetAiProviderStateForTests();
     });
 
-    it('without the AI: Blank and From a theme; Blank opens the editor, From a theme the theme sheet', async () => {
+    /** Polish #11: the suggested way (From a theme) first, as on a slot day's sheet; Blank after it. */
+    it('without the AI: From a theme, then Blank; Blank opens the editor', async () => {
       render(<TrainingHomePanel t={t} locale="fi" />);
       fireEvent.click(screen.getByTestId('training-new-session'));
       const sheet = screen.getByTestId('training-new-sheet');
       expect(within(sheet).getByRole('dialog', { name: 'New practice session' })).toBeInTheDocument();
       expect(within(sheet).getAllByRole('button').map((b) => b.getAttribute('data-testid'))).toEqual([
         null, // the X
-        'training-new-blank',
         'training-new-from-theme',
+        'training-new-blank',
       ]);
       expect(within(sheet).getByTestId('training-new-blank')).toHaveTextContent('BlankYou pick the drills yourself');
       fireEvent.click(within(sheet).getByTestId('training-new-blank'));
@@ -959,7 +960,7 @@ describe('TrainingHomePanel', () => {
       render(<TrainingHomePanel t={t} locale="fi" />);
       fireEvent.click(screen.getByTestId('training-new-session'));
       const rows = within(screen.getByTestId('training-new-sheet')).getAllByRole('button').slice(1);
-      expect(rows.map((b) => b.getAttribute('data-testid'))).toEqual(['training-new-blank', 'training-new-from-theme', 'training-new-from-photo']);
+      expect(rows.map((b) => b.getAttribute('data-testid'))).toEqual(['training-new-from-theme', 'training-new-blank', 'training-new-from-photo']);
       expect(rows[2]).toHaveTextContent('From a photo (AI)');
     });
 
