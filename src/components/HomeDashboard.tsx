@@ -6,6 +6,7 @@ import type { HomeSummary, HomeResumeGame, HomeRecentGame, HomeUpcomingGame, Hom
 import { RESULT_CLASSES, type GameResult } from '@/utils/gameResult';
 import type { TeamRecord } from '@/utils/teamRecord';
 import { formatDriveTime } from '@/utils/travelPlan';
+import DepartureSheet from '@/components/DepartureSheet';
 
 /**
  * HOME SCREEN, S1 "SYKE REFINED" (owner-approved redesign, phase 1 of 3).
@@ -547,8 +548,8 @@ function NextMatchCard({
   const showDeparture = !!game.travel || !!game.mapsUrl;
 
   return (
-    // The wrapper positions; the card inside it clips (rounded corners need
-    // overflow-hidden, and the adjustment panel overflows by design).
+    // The wrapper keeps the card and its departure sheet together; the sheet
+    // itself is portalled, so the card never moves when it opens.
     <div className="relative">
       <div className="s1-hero p-5 text-ink">
         <HeroTop
@@ -576,8 +577,10 @@ function NextMatchCard({
                 {game.travel ? (
                   <button
                     type="button"
-                    onClick={() => setAdjusting((v) => !v)}
+                    onClick={() => setAdjusting(true)}
+                    aria-haspopup="dialog"
                     aria-expanded={adjusting}
+                    data-testid="next-match-departure"
                     className={`-mx-1 flex min-h-11 items-baseline gap-1.5 rounded-lg px-1 text-left ${HOME_FOCUS}`}
                   >
                     <b className={STAT_VALUE}>{game.travel.departure}</b>
@@ -646,62 +649,15 @@ function NextMatchCard({
         )}
       </div>
 
-      {/* OVER the content below, not shoved into it: expanding in the flow
-          moved every row under the coach's thumb. Absolute, so only this
-          panel moves. */}
+      {/* The two adjustments, in a bottom sheet: see DepartureSheet for why
+          not a panel under the card. */}
       {adjusting && game.travel && (
-        <div className="s1-sheet absolute left-0 right-0 top-full z-30 mt-2 space-y-3 rounded-[22px] px-4 pb-4 pt-3">
-          <div>
-            <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-ink-3">
-              {t('startScreen.arriveBefore', 'At the ground before kick-off')}
-            </div>
-            <div className="flex gap-2">
-              {[30, 45, 60].map((minutes) => (
-                <button
-                  key={minutes}
-                  type="button"
-                  onClick={() => onAdjustTravel?.(game.id, { arrivalBufferMinutes: minutes })}
-                  className={`min-h-11 rounded-full px-4 text-sm font-semibold transition-colors ${HOME_FOCUS} ${
-                    game.travel?.arrivalBufferMinutes === minutes
-                      ? 'bg-action text-on-action'
-                      : 'bg-surface-2 text-ink-2 hover:text-ink'
-                  }`}
-                >
-                  {minutes} min
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-ink-3">
-              {t('startScreen.actualDrive', 'How long the drive really takes')}
-            </div>
-            {/* A measured time replaces a straight-line guess, and - looked up
-                by venue - answers for every later match at the same place. */}
-            <input
-              type="number"
-              min={0}
-              max={600}
-              inputMode="numeric"
-              defaultValue={game.travel.travelMinutes}
-              onBlur={(e) => {
-                // An EMPTIED field is not a zero-minute drive: Number('') is 0,
-                // and a measured value overrides the estimate for every later
-                // match at this venue, so a blank must change nothing.
-                const raw = e.target.value.trim();
-                if (!raw) return;
-                const minutes = Number(raw);
-                if (Number.isFinite(minutes) && minutes > 0) {
-                  onAdjustTravel?.(game.id, { travelMinutes: Math.round(minutes) });
-                }
-              }}
-              aria-label={t('startScreen.actualDrive', 'How long the drive really takes')}
-              className="h-11 w-24 rounded-xl border border-hairline bg-carbon px-3 text-base text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
-            />
-            <span className="ml-2 text-sm text-ink-3">min</span>
-          </div>
-        </div>
+        <DepartureSheet
+          travel={game.travel}
+          onAdjust={(next) => onAdjustTravel?.(game.id, next)}
+          onClose={() => setAdjusting(false)}
+          t={t}
+        />
       )}
     </div>
   );

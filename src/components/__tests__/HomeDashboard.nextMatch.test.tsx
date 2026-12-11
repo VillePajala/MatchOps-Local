@@ -272,6 +272,24 @@ describe('adjusting the journey from the card', () => {
     render(<HomeDashboard summary={base({ upcoming: fixture({ travel: travel() }) })} t={t} />);
 
     expect(screen.queryByText(/At the ground before kick-off/)).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  /** Owner 2026-12-11: a bottom sheet, not a panel hung under the card. */
+  it('opens the departure sheet from the departure line', async () => {
+    await open();
+
+    expect(screen.getByRole('dialog', { name: 'Departure' })).toBeInTheDocument();
+    expect(screen.getByTestId('next-match-departure')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('closes the sheet with Done', async () => {
+    await open();
+
+    await userEvent.click(screen.getByTestId('departure-sheet-done'));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByTestId('next-match-departure')).toHaveAttribute('aria-expanded', 'false');
   });
 
   /**
@@ -296,7 +314,7 @@ describe('adjusting the journey from the card', () => {
   it('takes the drive time the coach actually measured', async () => {
     const { onAdjustTravel } = await open();
 
-    const field = screen.getByLabelText(/How long the drive really takes/);
+    const field = screen.getByLabelText(/Drive time/);
     await userEvent.clear(field);
     await userEvent.type(field, '90');
     await userEvent.tab();
@@ -307,7 +325,7 @@ describe('adjusting the journey from the card', () => {
   it('ignores a cleared drive time rather than saving a zero', async () => {
     const { onAdjustTravel } = await open();
 
-    const field = screen.getByLabelText(/How long the drive really takes/);
+    const field = screen.getByLabelText(/Drive time/);
     await userEvent.clear(field);
     await userEvent.tab();
 
