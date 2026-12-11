@@ -29,16 +29,13 @@ import { TestFixtures } from '../../../tests/fixtures';
 jest.mock('@/datastore/LocalDataStore');
 // Playbook game themes are pulled only for accounts flagged on this device.
 let mockPlaybookCached = false;
-// Training planner drills / sessions likewise (the training flag).
-let mockTrainingCached = false;
+// Training planner drills / sessions are NOT flag-gated (Treenit released to everyone,
+// release review T1): this mock never reports the training flag, so every training test
+// below runs as an account without it.
 jest.mock('@/hooks/useAccountFeatures', () => ({
   hasCachedAccountFeature: (_userId: string, feature: string) =>
-    (feature === jest.requireActual<typeof import('@/playbook/feature')>('@/playbook/feature').PLAYBOOK_FEATURE && mockPlaybookCached)
-    || (feature === jest.requireActual<typeof import('@/training/feature')>('@/training/feature').TRAINING_FEATURE && mockTrainingCached),
-  refreshAccountFeatures: (...args: unknown[]) => mockRefreshAccountFeatures(...args),
+    feature === jest.requireActual<typeof import('@/playbook/feature')>('@/playbook/feature').PLAYBOOK_FEATURE && mockPlaybookCached,
 }));
-// Default: the refresh learns nothing new. A test can make it reveal the training flag.
-const mockRefreshAccountFeatures = jest.fn((..._args: unknown[]) => Promise.resolve());
 jest.mock('@/datastore/SupabaseDataStore');
 
 // Mock the Supabase client for hasCloudData (uses direct client access)
@@ -299,7 +296,6 @@ describe('reverseMigrationService', () => {
   });
 
   afterEach(() => {
-    mockTrainingCached = false;
     // Restore console spies
     consoleErrorSpy.mockRestore();
     consoleWarnSpy.mockRestore();
@@ -556,12 +552,11 @@ describe('reverseMigrationService', () => {
      * along, and "delete cloud" never removes ones that did not arrive.
      * @critical
      */
-    describe('training planner (flagged account)', () => {
+    describe('training planner (any account - no training flag)', () => {
       const drill = TestFixtures.training.drill();
       const session = TestFixtures.training.session();
 
       beforeEach(() => {
-        mockTrainingCached = true;
         (mockSupabaseDataStore.getDrills as jest.Mock).mockResolvedValue([drill]);
         (mockSupabaseDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([session]);
         (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
@@ -604,30 +599,31 @@ describe('reverseMigrationService', () => {
       });
     });
 
-    it('re-reads the flags before deleting the cloud, so a flag this device had not seen yet still brings the sessions', async () => {
+    /**
+     * Release review T1: the training data paths never depend on the account flag, so
+     * a "delete cloud" can never clear practices this device did not download.
+     * @critical
+     */
+    it('an account without the training flag: cloud sessions are downloaded and checked before the cloud is deleted', async () => {
       const session = TestFixtures.training.session();
-      mockRefreshAccountFeatures.mockImplementationOnce(() => {
-        mockTrainingCached = true;
-        return Promise.resolve();
-      });
       (mockSupabaseDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([session]);
       (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockResolvedValue({
         drills: new Set(), trainingSessions: new Set([session.id]),
       });
       (mockLocalDataStore.getTrainingSessions as jest.Mock).mockResolvedValue([]);
       const result = await migrateCloudToLocal(mockOnProgress, 'delete-cloud', 'test-user-id');
-      expect(mockRefreshAccountFeatures).toHaveBeenCalledWith('test-user-id');
       expect(mockLocalDataStore.restoreTrainingSessions).toHaveBeenCalledWith([session]);
+      expect(mockSupabaseDataStore.getTrainingEntityIds).toHaveBeenCalled();
       // The session did not reach the device (mock): the cloud is kept.
       expect(result.cloudDeleted).toBe(false);
       expect(mockSupabaseDataStore.clearAllUserData).not.toHaveBeenCalled();
     });
 
-    it('makes no training request for an account without the training flag', async () => {
-      const result = await migrateCloudToLocal(mockOnProgress, 'delete-cloud', 'test-user-id');
+    it('reads the training tables for every account (keep-cloud too), with no training data at all', async () => {
+      const result = await migrateCloudToLocal(mockOnProgress, 'keep-cloud', 'test-user-id');
       expect(result.success).toBe(true);
-      expect(mockSupabaseDataStore.getDrills).not.toHaveBeenCalled();
-      expect(mockSupabaseDataStore.getTrainingEntityIds).not.toHaveBeenCalled();
+      expect(mockSupabaseDataStore.getDrills).toHaveBeenCalled();
+      expect(mockSupabaseDataStore.getTrainingSessions).toHaveBeenCalled();
     });
 
     /**
@@ -1149,8 +1145,7 @@ describe('reverseMigrationService', () => {
         });
       });
 
-      it('removes a drill and a session deleted on another device (flagged account)', async () => {
-        mockTrainingCached = true;
+      it('removes a drill and a session deleted on another device (no training flag needed)', async () => {
         const result = await hydrateLocalFromCloudWithRetry('test-user-id');
         expect(mockLocalDataStore.deleteDrill).toHaveBeenCalledWith('d2');
         expect(mockLocalDataStore.deleteTrainingSession).toHaveBeenCalledWith('ts_2');
@@ -1160,21 +1155,13 @@ describe('reverseMigrationService', () => {
       });
 
       it('keeps a session with a change still waiting to be sent', async () => {
-        mockTrainingCached = true;
         mockQueuedOps.push({ entityType: 'trainingSession', entityId: 'ts_2' });
         await hydrateLocalFromCloudWithRetry('test-user-id');
         expect(mockLocalDataStore.deleteTrainingSession).not.toHaveBeenCalled();
       });
 
-      it('an account without the flag: no listing, nothing removed, the record is kept', async () => {
-        await hydrateLocalFromCloudWithRetry('test-user-id');
-        expect(mockSupabaseDataStore.getTrainingEntityIds).not.toHaveBeenCalled();
-        expect(mockLocalDataStore.deleteTrainingSession).not.toHaveBeenCalled();
-        expect(JSON.parse(mockUserStore.matchops_cloud_ids_seen).trainingSessions).toEqual(['ts_1', 'ts_2']);
-      });
 
       it('a failed training listing skips only training; the other types still run', async () => {
-        mockTrainingCached = true;
         (mockSupabaseDataStore.getTrainingEntityIds as jest.Mock).mockRejectedValue(new Error('Failed to fetch'));
         await hydrateLocalFromCloudWithRetry('test-user-id');
         expect(mockLocalDataStore.deleteGame).toHaveBeenCalledWith('game-2');
@@ -1397,20 +1384,10 @@ describe('reverseMigrationService', () => {
 
     describe('Training planner drills and sessions', () => {
       afterEach(() => {
-        mockTrainingCached = false;
-        mockQueuedOps.length = 0;
+            mockQueuedOps.length = 0;
       });
 
-      it('are not requested for an account without the training flag', async () => {
-        const result = await hydrateLocalFromCloud('test-user-id');
-        expect(result.success).toBe(true);
-        expect(mockSupabaseDataStore.getDrills).not.toHaveBeenCalled();
-        expect(mockSupabaseDataStore.getTrainingSessions).not.toHaveBeenCalled();
-        expect(mockLocalDataStore.restoreTrainingSessions).not.toHaveBeenCalled();
-      });
-
-      it('are pulled for a flagged account; a session with a queued local change is left to the queue', async () => {
-        mockTrainingCached = true;
+      it('are pulled for every account (no training flag); a session with a queued local change is left to the queue', async () => {
         mockQueuedOps.push({ entityType: 'trainingSession', entityId: 'ts_queued' });
         const drills = [TestFixtures.training.drill()];
         const sessions = [TestFixtures.training.session(), TestFixtures.training.session({ id: 'ts_queued' })];
@@ -1429,7 +1406,6 @@ describe('reverseMigrationService', () => {
       });
 
       it('a failed training read does not fail the pull', async () => {
-        mockTrainingCached = true;
         (mockSupabaseDataStore.getTrainingSessions as jest.Mock).mockRejectedValue(new Error('no table'));
         const result = await hydrateLocalFromCloud('test-user-id');
         expect(result.success).toBe(true);

@@ -521,6 +521,11 @@ export class LocalDataStore implements DataStore {
       setJSON: async (key: string, value: unknown): Promise<void> => {
         await withIoRetry(() => this.storageSetItem(key, JSON.stringify(value)));
       },
+      // Raw string access (the training store's unchanged-collection snapshot, T4).
+      getRaw: (key: string): Promise<string | null> => withIoRetry(() => this.storageGetItem(key)),
+      setRaw: async (key: string, value: string): Promise<void> => {
+        await withIoRetry(() => this.storageSetItem(key, value));
+      },
     };
     this.planStore = createLocalPlanStore(jsonIO);
     // Playbook game themes: the same per-instance database and IO rules.

@@ -10,6 +10,8 @@ import {
   matchesDrillQuery,
   newDrill,
   parseCoachingPoints,
+  focusTagRanking,
+  FOCUS_TAGS_SHOWN,
   AGE_PRESETS,
   ageKey,
   ageRangeText,
@@ -19,6 +21,8 @@ import {
   fitsAge,
   parseAgeKey,
   practiceAgeGroup,
+  practiceGroupLabel,
+  practiceTeamName,
   practiceAgeOf,
   teamAgeRange,
 } from '../drillLibrary';
@@ -181,8 +185,30 @@ describe('ages (#31)', () => {
     expect(normalizeDrill({ ...drill(), easier: '   ', harder: 7 })).not.toHaveProperty('easier');
   });
 
+  /** P: the editor's Teemat chips - the selected ones and the most used, the rest behind "Näytä kaikki". */
+  it('focusTagRanking: every fixed theme and the own ones, the most used first; ties in the fixed order, own A-Z', () => {
+    const ranked = focusTagRanking([
+      drill({ focusTags: ['shooting', 'passing'] }),
+      drill({ focusTags: ['shooting', 'Pressing'] }),
+      drill({ focusTags: ['shooting', 'pressing', 'Pressing'] }),
+      drill({ focusTags: ['Aloitus'] }),
+      drill({}),
+    ]);
+    expect(ranked.slice(0, 3)).toEqual(['shooting', 'Pressing', 'passing']);
+    // Every fixed theme is offered even when no drill has it; own themes once (the first spelling).
+    expect(ranked).toEqual(expect.arrayContaining(['warmup', 'physical', 'Aloitus']));
+    expect(ranked.filter((x) => x.toLowerCase() === 'pressing')).toHaveLength(1);
+    expect(new Set(ranked).size).toBe(ranked.length);
+    // Ties: the fixed order (warmup before dribbling), the own theme after the fixed ones with the same count.
+    expect(ranked.indexOf('warmup')).toBeLessThan(ranked.indexOf('dribbling'));
+    expect(ranked.indexOf('Aloitus')).toBeGreaterThan(ranked.indexOf('passing'));
+    expect(focusTagRanking([])).toHaveLength(10);
+    expect(FOCUS_TAGS_SHOWN).toBe(6);
+  });
+
   it('age keys, labels text and the quick ranges', () => {
-    expect(AGE_PRESETS.map(ageKey)).toEqual(['6-9', '10-12', '13-15']);
+    // P (owner 2026-12-10): 16+ is open at the top.
+    expect(AGE_PRESETS.map(ageKey)).toEqual(['6-9', '10-12', '13-15', '16-']);
     expect(ageKey(null)).toBe('');
     expect(ageKey({ min: 13 })).toBe('13-');
     expect(parseAgeKey('6-9')).toEqual({ min: 6, max: 9 });
@@ -220,6 +246,30 @@ describe('ages (#31)', () => {
     expect(practiceAgeGroup([{ id: 'a', ageGroup: 'U9' }, { id: 'b', ageGroup: ' U9' }, { id: 'c' }], undefined)).toBe('U9');
     expect(practiceAgeOf(teams, 't1')).toEqual({ label: 'U10', range: { min: 9, max: 10 } });
     expect(practiceAgeOf([{ id: 'x', ageGroup: 'Edustus' }], 'x')).toBeNull();
+  });
+
+  it("the card header's group: the practice's team, else the only team, else the shared age group (U11)", () => {
+    const teams = [
+      { id: 't1', name: 'Testi P10', ageGroup: 'U10' },
+      { id: 't2', name: 'Testi P12', ageGroup: 'U12' },
+    ];
+    expect(practiceGroupLabel(teams, 't2')).toBe('Testi P12');
+    expect(practiceGroupLabel(teams, undefined)).toBeUndefined();
+    expect(practiceGroupLabel([teams[0]], undefined)).toBe('Testi P10');
+    expect(practiceGroupLabel([{ id: 'a', name: ' ', ageGroup: 'U9' }, { id: 'b', name: 'B', ageGroup: 'U9' }], undefined)).toBe('U9');
+    expect(practiceGroupLabel([], undefined)).toBeUndefined();
+  });
+
+  /** Bug report 2026-12-10: a whole-group practice (no team of its own) lost the team from the shared files' header. */
+  it("the shared files' team: the practice's team, else the coach's only team; none with several and none chosen", () => {
+    const teams = [
+      { id: 't1', name: 'FC Esimerkki P10' },
+      { id: 't2', name: 'Testi P12' },
+    ];
+    expect(practiceTeamName(teams, 't2')).toBe('Testi P12');
+    expect(practiceTeamName([teams[0]], undefined)).toBe('FC Esimerkki P10');
+    expect(practiceTeamName(teams, undefined)).toBeUndefined();
+    expect(practiceTeamName([{ id: 'a', name: ' ' }], undefined)).toBeUndefined();
   });
 
   it('fits an age when the ranges meet; open ends reach anything; no range never fits', () => {

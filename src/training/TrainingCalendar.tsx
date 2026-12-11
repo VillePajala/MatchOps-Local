@@ -41,7 +41,7 @@ import type { TrainingSchedule, TrainingSession, TrainingSlot } from './types';
  *
  * Tapping a day: its one practice opens; one unplanned slot plans it; an
  * empty day plans a practice on that date; anything else opens the day's list
- * (practices, games, unplanned slots and "Plan a training").
+ * (practices, games, unplanned slots and "Plan a practice session").
  */
 
 export type CalendarView = 'month' | 'week';
@@ -55,7 +55,7 @@ export function storedCalendarView(): CalendarView {
     return 'month';
   }
 }
-function storeCalendarView(view: CalendarView) {
+export function storeCalendarView(view: CalendarView) {
   try {
     window.localStorage.setItem(VIEW_KEY, view);
   } catch {
@@ -76,6 +76,11 @@ export interface TrainingCalendarProps {
   onOpenGame?: (id: string) => void;
   /** "Lisää harjoitusvuorot": opens the training settings at the slots. */
   onAddSlots: () => void;
+  /**
+   * Month or week, chosen outside (the Treenit tab's one "Month · Week · List"
+   * control, U20). Without it the calendar shows its own Month / Week control.
+   */
+  view?: CalendarView;
 }
 
 const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
@@ -100,10 +105,18 @@ export default function TrainingCalendar({
   onPlanSlot,
   onOpenGame,
   onAddSlots,
+  view: chosenView,
 }: TrainingCalendarProps) {
-  const [view, setView] = useState<CalendarView>(storedCalendarView);
+  const [ownView, setView] = useState<CalendarView>(storedCalendarView);
+  const view = chosenView ?? ownView;
   /** Any date inside the month / week on screen. */
   const [cursor, setCursor] = useState(today);
+  // On a new view (chosen here or outside), the week view opens on today's week when today is in the month on screen.
+  const [shownView, setShownView] = useState(view);
+  if (shownView !== view) {
+    setShownView(view);
+    if (view === 'week' && cursor.slice(0, 7) === today.slice(0, 7)) setCursor(today);
+  }
   const [dayList, setDayList] = useState<string | null>(null);
   const intlLocale = appLocale(locale);
 
@@ -142,15 +155,16 @@ export default function TrainingCalendar({
       setCursor(`${m.year}-${String(m.month + 1).padStart(2, '0')}-01`);
     }
   };
+  // The cursor follows in the render above (the week view opens on today's week).
   const chooseView = (next: CalendarView) => {
     setView(next);
     storeCalendarView(next);
-    // The week view opens on today's week when today is in the month on screen.
-    if (next === 'week' && cursor.slice(0, 7) === today.slice(0, 7)) setCursor(today);
   };
 
   const markText = (m: CalendarMark): string => {
-    if (m.kind === 'practice') return [m.time, m.session.theme || t('training.sessions.untitled', 'Training session')].filter(Boolean).join(' · ');
+    // A tight cell (owner 2026-12-10, W): the time and the theme only, never the word "harjoitustapahtuma"
+    // (the glyph, the day sheet's label and the accessible name say it). The word only when there is neither.
+    if (m.kind === 'practice') return [m.time, m.session.theme?.trim()].filter(Boolean).join(' · ') || t('training.sessions.untitled', 'Practice session');
     if (m.kind === 'game')
       return [m.time, m.game.opponent ? t('training.week.vs', 'vs {{opponent}}', { opponent: m.game.opponent }) : t('training.week.game', 'Game')]
         .filter(Boolean)
@@ -159,7 +173,7 @@ export default function TrainingCalendar({
   };
   const markLabel = (m: CalendarMark): string =>
     m.kind === 'practice'
-      ? `${t('training.week.training', 'Training')} ${markText(m)}`
+      ? `${t('training.week.training', 'Practice session')} ${markText(m)}`
       : m.kind === 'game'
         ? `${t('training.week.game', 'Game')} ${markText(m)}`
         : `${t('training.calendar.slot', 'Practice slot')} ${markText(m)}`;
@@ -189,6 +203,7 @@ export default function TrainingCalendar({
 
   return (
     <div className="flex flex-col gap-3" data-testid="training-calendar">
+      {!chosenView && (
       <div role="group" aria-label={t('training.calendar.viewLabel', 'Calendar view')} className={segmentTrackStyle}>
         <button type="button" className={view === 'month' ? segmentSelectedStyle : segmentStyle} aria-pressed={view === 'month'} onClick={() => chooseView('month')} data-testid="calendar-month">
           {t('training.calendar.month', 'Month')}
@@ -197,6 +212,7 @@ export default function TrainingCalendar({
           {t('training.calendar.week', 'Week')}
         </button>
       </div>
+      )}
 
       <div className="flex items-center gap-1">
         <button type="button" className={navButton} onClick={() => step(-1)} aria-label={view === 'month' ? t('training.calendar.prevMonth', 'Previous month') : t('training.calendar.prevWeek', 'Previous week')} data-testid="calendar-prev">
@@ -264,7 +280,7 @@ export default function TrainingCalendar({
           <ul className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12px] text-ink-3" aria-label={t('training.calendar.legend', 'Legend')} data-testid="calendar-legend">
             <li className="flex items-center gap-1.5">
               <MarkGlyph kind="practice" />
-              {t('training.week.training', 'Training')}
+              {t('training.week.training', 'Practice session')}
             </li>
             <li className="flex items-center gap-1.5">
               <MarkGlyph kind="game" />
@@ -329,7 +345,7 @@ export default function TrainingCalendar({
                   <button
                     type="button"
                     onClick={() => onPlanDate(date)}
-                    aria-label={t('training.calendar.planOn', 'Plan a training on {{date}}', { date: fmt.dayShort.format(noonOf(date)) })}
+                    aria-label={t('training.calendar.planOn', 'Plan a practice session on {{date}}', { date: fmt.dayShort.format(noonOf(date)) })}
                     className={`${navButton} self-center`}
                     data-testid="calendar-week-plan"
                   >
@@ -380,7 +396,7 @@ export default function TrainingCalendar({
   );
 }
 
-/** A day with several things on it (#25): its practices, games and unplanned slots, and "Plan a training". */
+/** A day with several things on it (#25): its practices, games and unplanned slots, and "Plan a practice session". */
 function DayListSheet({
   t,
   title,
@@ -434,7 +450,7 @@ function DayListSheet({
               const tappable = m.kind !== 'game' || canOpenGame;
               const label =
                 m.kind === 'practice'
-                  ? t('training.week.training', 'Training')
+                  ? t('training.week.training', 'Practice session')
                   : m.kind === 'game'
                     ? t('training.week.game', 'Game')
                     : t('training.calendar.slot', 'Practice slot');
@@ -473,7 +489,7 @@ function DayListSheet({
         )}
         <button type="button" onClick={onPlan} className={`${secondaryButtonStyle} min-h-12`} data-testid="day-list-plan">
           <HiPlus className="h-5 w-5" aria-hidden="true" />
-          {t('training.week.planTraining', 'Plan a training')}
+          {t('training.week.planTraining', 'Plan a practice session')}
         </button>
       </div>
     </div>

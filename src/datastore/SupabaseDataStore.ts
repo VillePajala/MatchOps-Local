@@ -5806,22 +5806,57 @@ export class SupabaseDataStore implements DataStore {
   // checked edit time (migration 059 rule, extended to these tables by 071).
   // ==========================================================================
 
+  /**
+   * Every row of a training read, page by page (T7). PostgREST returns at most
+   * max-rows (1000) rows a request, so one unpaged select would silently drop
+   * the rest. The first page asks for the exact count; a short read throws
+   * rather than return part of the list (launch hydration and backups must be
+   * complete). `fetchPage` must order on a unique key so pages do not overlap.
+   */
+  private async readAllRows<Row>(
+    operation: string,
+    failure: string,
+    fetchPage: (from: number, to: number, withCount: boolean) => PromiseLike<{
+      data: Row[] | null;
+      error: { message: string; code?: string; status?: number } | null;
+      count?: number | null;
+    }>,
+  ): Promise<Row[]> {
+    const PAGE = 1000;
+    const rows: Row[] = [];
+    let total: number | null = null;
+    for (let from = 0; ; from += PAGE) {
+      const result = await this.withRetry(async () => throwIfTransient(await fetchPage(from, from + PAGE - 1, from === 0)), operation);
+      if (result.error) this.classifyAndThrowError(result.error, failure);
+      if (total === null) {
+        if (typeof result.count !== 'number') throw new Error(`No row count for ${operation}`);
+        total = result.count;
+      }
+      const page = result.data ?? [];
+      rows.push(...page);
+      if (page.length === 0 || rows.length >= total) break;
+    }
+    if (rows.length < total) {
+      throw new Error(`Incomplete read for ${operation}: ${rows.length} of ${total}`);
+    }
+    return rows;
+  }
+
   async getDrills(): Promise<Drill[]> {
     this.ensureInitialized();
     checkOnline();
     const userId = await this.getUserId();
-    const { data, error } = await this.withRetry(async () => {
-      const result = await this.getClient()
+    const data = await this.readAllRows('getDrills', 'Failed to fetch drills', (from, to, withCount) =>
+      this.getClient()
         .from('drills')
-        .select('*')
+        .select('*', withCount ? { count: 'exact' } : undefined)
         .eq('user_id', userId)
-        .order('created_at', { ascending: false });
-      throwIfTransient(result);
-      return result;
-    }, 'getDrills');
-    if (error) this.classifyAndThrowError(error, 'Failed to fetch drills');
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to),
+    );
     const drills: Drill[] = [];
-    for (const row of data ?? []) {
+    for (const row of data) {
       const drill = drillFromDb(row);
       if (drill) drills.push(drill);
       else logger.warn('[SupabaseDataStore] Skipping an invalid drill row', { id: row.id });
@@ -5873,20 +5908,17 @@ export class SupabaseDataStore implements DataStore {
     this.ensureInitialized();
     checkOnline();
     const userId = await this.getUserId();
-    const { data, error } = await this.withRetry(async () => {
+    const data = await this.readAllRows('getTrainingSessions', 'Failed to fetch training sessions', (from, to, withCount) => {
       let query = this.getClient()
         .from('training_sessions')
-        .select('*')
+        .select('*', withCount ? { count: 'exact' } : undefined)
         .eq('user_id', userId);
       if (range?.from) query = query.gte('session_date', range.from);
       if (range?.to) query = query.lte('session_date', range.to);
-      const result = await query.order('session_date', { ascending: true });
-      throwIfTransient(result);
-      return result;
-    }, 'getTrainingSessions');
-    if (error) this.classifyAndThrowError(error, 'Failed to fetch training sessions');
+      return query.order('session_date', { ascending: true }).order('id', { ascending: true }).range(from, to);
+    });
     const sessions: TrainingSession[] = [];
-    for (const row of data ?? []) {
+    for (const row of data) {
       const session = trainingSessionFromDb(row);
       if (session && isInTrainingRange(session.date, range)) sessions.push(session);
       else if (!session) logger.warn('[SupabaseDataStore] Skipping an invalid training session row', { id: row.id });
