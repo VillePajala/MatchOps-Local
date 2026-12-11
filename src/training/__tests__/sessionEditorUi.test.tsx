@@ -1775,6 +1775,9 @@ describe('Harjoitus kuvasta (AI): a practice from a photo of a written plan', ()
     expect(screen.getByTestId('practice-photo-picker-privacy')).toHaveTextContent('Crop out names and faces');
     await pickPhoto();
     expect(screen.getByTestId('practice-photo-model')).toHaveTextContent(/about \$\d+\.\d\d on your account/);
+    // Polish #9: the model and the dollars sit behind "Details"; the face says the price in words.
+    expect(screen.getByTestId('practice-photo-cost-details')).toContainElement(screen.getByTestId('practice-photo-model'));
+    expect(screen.getByTestId('practice-photo-cost-cost')).toHaveTextContent(/^Estimated price: /);
     await act(async () => {
       fireEvent.click(screen.getByTestId('practice-photo-send'));
     });

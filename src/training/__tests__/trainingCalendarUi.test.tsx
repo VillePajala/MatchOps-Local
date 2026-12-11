@@ -176,6 +176,10 @@ describe('the calendar (#25)', () => {
     expect(within(days[5]).getByTestId('calendar-mark-game')).toHaveTextContent('11:00 · vs FC Kontu');
     fireEvent.click(within(days[3]).getByTestId('calendar-mark-practice'));
     expect(props.onOpenPractice).toHaveBeenCalledWith(practice);
+    // Polish #8: an empty day is one quiet tap target (no "+" icon per day); one hint under the week.
+    expect(within(days[4]).getByTestId('calendar-week-plan')).toBeEmptyDOMElement();
+    expect(within(days[4]).getByTestId('calendar-week-plan')).toHaveAccessibleName(/^Plan a practice session on /);
+    expect(screen.getByTestId('calendar-week-hint')).toBeInTheDocument();
     fireEvent.click(within(days[4]).getByTestId('calendar-week-plan'));
     expect(props.onPlanDate).toHaveBeenCalledWith('2026-12-11');
     fireEvent.click(screen.getByTestId('calendar-next'));

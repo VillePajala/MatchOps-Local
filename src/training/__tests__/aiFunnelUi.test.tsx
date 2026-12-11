@@ -174,7 +174,7 @@ describe('the rows with no drill', () => {
     }
     // Two rows: the band with the cost of both, before anything is sent.
     expect(screen.getByTestId('ai-funnel-band-text')).toHaveTextContent('2 rows without a drill');
-    expect(screen.getByTestId('ai-funnel-all')).toHaveTextContent(/Create all \(AI\) · about \$\d+\.\d\d/);
+    expect(screen.getByTestId('ai-funnel-all')).toHaveTextContent(/^Create all \(AI\) · (under 1 cent|about \d+ cents?)$/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -201,7 +201,10 @@ describe('Luo harjoite (AI): one row', () => {
     const { onSave } = renderEditor(practice());
     fireEvent.click(within(rowOf('Pelit')).getByTestId('row-funnel-generate'));
     expect(screen.getByText('Create the drill with AI?')).toBeInTheDocument();
-    expect(screen.getByTestId('ai-funnel-confirm-cost')).toHaveTextContent(/Model: .+ · about \$\d+\.\d\d/);
+    // Polish #9: the plain price; the model only behind "Details".
+    expect(screen.getByTestId('ai-funnel-confirm-cost-cost')).toHaveTextContent(/^Estimated price: (under 1 cent|about \d+ cents?)$/);
+    expect(screen.getByTestId('ai-funnel-confirm-cost-details')).toContainElement(screen.getByTestId('ai-funnel-confirm-model'));
+    expect(screen.getByTestId('ai-funnel-confirm-model')).toHaveTextContent(/Model: .+ · about \$\d+\.\d\d/);
     expect(fetchMock).not.toHaveBeenCalled();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Create' }));

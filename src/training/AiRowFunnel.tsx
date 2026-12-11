@@ -25,6 +25,7 @@ import {
 } from './aiFunnel';
 import { SKETCH_TIMEOUT_MS, type SketchInput, type SketchResult } from './aiSketch';
 import AiProgressOverlay from './AiProgressOverlay';
+import AiCostInfo, { AiModelLine, aiCostWords } from './AiCostInfo';
 import { applyPracticeSave } from './sessionBuilder';
 import type { ActivityBlock, Drill, TrainingBlock } from './types';
 
@@ -258,8 +259,8 @@ export function useAiRowFunnel({
       invalidResponse: t('training.aiFunnel.errorInvalid', 'The answer could not be read as a drill. Try again.'),
     })[failure];
 
-  const usdText = (usd: number) =>
-    modelPrice(model).known ? t('training.aiFunnel.about', 'about ${{usd}}', { usd: usd.toFixed(2) }) : `≈ $${usd.toFixed(2)}`;
+  // Polish #9: the cost in plain words ("alle 1 snt"); the model and the exact figure behind "Tiedot".
+  const usdText = (usd: number) => aiCostWords(t, usd, modelPrice(model).known);
 
   const band =
     !available ? null : run ? (
@@ -302,10 +303,14 @@ export function useAiRowFunnel({
           : t('training.aiFunnel.confirmOneTitle', 'Create the drill with AI?')
       }
       message={
-        <span className="flex flex-col gap-2" data-testid="ai-funnel-confirm-body">
-          <span data-testid="ai-funnel-confirm-cost">
-            {t('training.ai.model', 'Model: {{model}}', { model })} · {usdText(askingUsd)}
-          </span>
+        <div className="flex flex-col gap-2" data-testid="ai-funnel-confirm-body">
+          <AiCostInfo
+            t={t}
+            usd={askingUsd}
+            known={modelPrice(model).known}
+            testId="ai-funnel-confirm-cost"
+            details={<AiModelLine t={t} resolved={resolved} usd={askingUsd} testId="ai-funnel-confirm-model" />}
+          />
           <span>
             {photo?.held
               ? t(
@@ -318,7 +323,7 @@ export function useAiRowFunnel({
                 )}
           </span>
           <span>{t('training.aiFunnel.onlyHere', 'The drill is only for this practice session. "Save to the library" adds it to your drills.')}</span>
-        </span>
+        </div>
       }
       confirmLabel={t('training.aiFunnel.confirm', 'Create')}
       cancelLabel={t('common.cancel', 'Cancel')}

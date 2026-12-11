@@ -51,6 +51,7 @@ import { BlockCard, DropIcon, blockName, minutesText, type HarjoiteTarget } from
 import SessionSettingsSheet, { sameText } from './SessionSettingsSheet';
 import { clockToMinutes, minutesToClock, sessionTimeline } from './practiceCard';
 import TrainingModal from './TrainingModal';
+import { AiDetails } from './AiCostInfo';
 import { RowFunnelControls, useAiRowFunnel } from './AiRowFunnel';
 import type { PlanPhotoMemory } from './aiFunnel';
 import {
@@ -714,7 +715,10 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                 {t('training.ai.note', 'AI: {{note}}', { note: aiDraft.note })}
               </p>
             )}
-            <p className={subtextStyle}>{t('training.ai.model', 'Model: {{model}}', { model: aiDraft.model })}</p>
+            {/* Polish #9: the model id only behind "Tiedot". */}
+            <AiDetails t={t} testId="session-ai-details">
+              {t('training.ai.model', 'Model: {{model}}', { model: aiDraft.model })}
+            </AiDetails>
           </div>
         )}
 

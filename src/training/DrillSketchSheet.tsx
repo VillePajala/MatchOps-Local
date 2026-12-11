@@ -39,6 +39,7 @@ import {
 } from '@/utils/transcription';
 import DrillDiagramBoard, { DisplayBoard, type BoardPreview } from './DrillDiagramBoard';
 import AiProgressOverlay from './AiProgressOverlay';
+import AiCostInfo, { AiModelLine, aiCostWords } from './AiCostInfo';
 import { PenPanel } from './DrillDiagramEditor';
 import { FullscreenShell, boxToBoard, fitBoard, turnedBoardStyle, useElementSize } from './DiagramFullscreen';
 import TrainingModal from './TrainingModal';
@@ -314,7 +315,8 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
 
   return (
     <TrainingModal
-      title={t('training.ai.sketch', 'Sketch (AI)')}
+      // Polish #9: the photo mode is "Kuvasta (AI)" (the menu's word), not "Luonnostele".
+      title={mode === 'photo' ? t('training.newDrill.photo', 'From a photo (AI)') : t('training.ai.sketch', 'Sketch (AI)')}
       onClose={() => void requestClose()}
       closeLabel={t('common.cancel', 'Cancel')}
       closeTestId="drill-sketch-close"
@@ -501,19 +503,15 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
         </div>
       </div>
 
-      {/* What goes where, which model, roughly what it costs */}
+      {/* What goes where and roughly what it costs; the model and the exact figure behind "Tiedot" (polish #9). */}
       <div className="flex flex-col gap-1 px-1" data-testid="sketch-send-info">
-        <p className={subtextStyle} data-testid="sketch-model">
-          {resolved.reason === 'noVision'
-            ? t('training.ai.modelFallback', 'Model: {{model}} (your chosen model cannot read pictures)', { model })
-            : resolved.reason === 'retired'
-              ? t('training.ai.modelRetired', 'Model: {{model}} (your chosen {{chosen}} is no longer on your account)', { model, chosen: resolved.replaced })
-              : t('training.ai.model', 'Model: {{model}}', { model })}
-          {' · '}
-          {modelPrice(model).known
-            ? t('training.ai.cost', 'about ${{usd}} on your account', { usd: estimate.toFixed(2) })
-            : t('training.ai.costUnknown', '≈ ${{usd}} on your account (no list price for this model, so a high guess)', { usd: estimate.toFixed(2) })}
-        </p>
+        <AiCostInfo
+          t={t}
+          usd={estimate}
+          known={modelPrice(model).known}
+          testId="sketch-cost"
+          details={<AiModelLine t={t} resolved={resolved} usd={estimate} testId="sketch-model" />}
+        />
         <p className={subtextStyle} data-testid="sketch-privacy">
           {mode === 'photo'
             ? t(
@@ -978,11 +976,10 @@ export function IdeaDictation({ language, disabled, onText, onBusyChange, fallba
           <HiOutlineMicrophone className="h-5 w-5 text-action" aria-hidden="true" />
           <span>{t('training.ai.dictateShort', 'Dictate')}</span>
         </button>
-        <p className={`${subtextStyle} min-w-0 flex-1`} data-testid="sketch-dictate-cost">
-          {t('training.ai.dictateCost', 'Up to {{minutes}} min · about ${{usd}} · {{model}}', {
+        <p className={`${subtextStyle} min-w-0 flex-1`} data-testid="sketch-dictate-cost" title={OPENAI_TRANSCRIBE_MODEL}>
+          {t('training.ai.dictateCostShort', 'Up to {{minutes}} min · {{cost}}', {
             minutes: SKETCH_DICTATION_MAX_MS / 60_000,
-            usd: estimateTranscriptionUsd(SKETCH_DICTATION_MAX_MS).toFixed(2),
-            model: OPENAI_TRANSCRIBE_MODEL,
+            cost: aiCostWords(t, estimateTranscriptionUsd(SKETCH_DICTATION_MAX_MS), true),
           })}
         </p>
       </div>

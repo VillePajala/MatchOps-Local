@@ -264,6 +264,16 @@ describe('"+ New drill" sheet', () => {
 });
 
 describe('Luonnostele (AI): the sketch screen', () => {
+  /** Polish #9: the photo sheet was titled "Luonnostele"; it follows the mode now. */
+  it('is titled by its mode: "Sketch (AI)" when drawing, "From a photo (AI)" for a photo', () => {
+    connect();
+    openSketch();
+    const sheet = screen.getByTestId('drill-sketch');
+    expect(within(sheet).getByRole('heading', { level: 2 })).toHaveTextContent('Sketch (AI)');
+    fireEvent.click(screen.getByTestId('sketch-mode-photo'));
+    expect(within(sheet).getByRole('heading', { level: 2 })).toHaveTextContent('From a photo (AI)');
+  });
+
   it('draws with the pen, names the model and the cost; Create needs a stroke or text', () => {
     connect();
     openSketch();
@@ -271,8 +281,16 @@ describe('Luonnostele (AI): the sketch screen', () => {
     drawStroke();
     expect(onSurface('diagram-drawing')).toHaveLength(1);
     expect(screen.getByTestId('drill-sketch-send')).toBeEnabled();
+    // Polish #9: a plain price on the face; the model and the exact figure only behind "Details".
+    expect(screen.getByTestId('sketch-cost-cost')).toHaveTextContent(/^Estimated price: (under 1 cent|about \d+ cents?)$/);
+    expect(screen.getByTestId('sketch-cost-cost')).not.toHaveTextContent(DRILL_SKETCH_MODEL);
+    const details = screen.getByTestId('sketch-cost-details');
+    expect(details.tagName).toBe('DETAILS');
+    expect(details).not.toHaveAttribute('open');
+    expect(within(details).getByText('Details')).toBeInTheDocument();
     expect(screen.getByTestId('sketch-model')).toHaveTextContent(`Model: ${DRILL_SKETCH_MODEL}`);
     expect(screen.getByTestId('sketch-model')).toHaveTextContent(/about \$0\.\d\d on your account/);
+    expect(details).toContainElement(screen.getByTestId('sketch-model'));
     fireEvent.click(screen.getByTestId('sketch-undo'));
     expect(onSurface('diagram-drawing')).toHaveLength(0);
     fireEvent.change(screen.getByTestId('sketch-idea'), { target: { value: '3v1 rondo' } });
@@ -617,11 +635,12 @@ describe('Luonnostele (AI): dictating the idea', () => {
     });
   };
 
-  it('offers the mic with its cost and model instead of the keyboard hint', () => {
+  it('offers the mic with its cost (no model id on the face, polish #9) instead of the keyboard hint', () => {
     connect();
     openSketch();
     expect(screen.getByTestId('sketch-dictate')).toHaveAccessibleName('Dictate the idea');
-    expect(screen.getByTestId('sketch-dictate-cost')).toHaveTextContent('Up to 2 min · about $0.01 · gpt-4o-mini-transcribe');
+    expect(screen.getByTestId('sketch-dictate-cost')).toHaveTextContent(/^Up to 2 min · (under 1 cent|about 1 cents?)$/);
+    expect(screen.getByTestId('sketch-dictate-cost')).not.toHaveTextContent('gpt-4o-mini-transcribe');
     expect(screen.queryByText("You can dictate with your keyboard's microphone.")).not.toBeInTheDocument();
   });
 
