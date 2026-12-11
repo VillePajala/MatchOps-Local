@@ -39,6 +39,7 @@ import { DRILL_SHELVES, shelfOf } from './drillBrowse';
 import { NO_FILTERS, activeFilterCount, filterLibrary, type LibraryFilters } from './libraryActions';
 import { getStarterDrills } from './starterDrills';
 import { useDrills } from './useDrills';
+import { useTrainingSettings } from './useTrainingSettings';
 import type { Drill } from './types';
 
 /**
@@ -128,7 +129,7 @@ function DrillCard({ drill, starter, onOpen }: { drill: Drill; starter: boolean;
       >
         <span className="relative block w-full">
           <DrillDiagramThumb diagram={drill.diagram ?? EMPTY_PITCH} gameType={drill.gameType} fallbackWidth={180} />
-          {drill.isFavorite && !starter && (
+          {drill.isFavorite && (
             <span className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/60" data-testid="drill-card-star">
               <HiStar className="h-4 w-4 text-action" aria-hidden="true" />
             </span>
@@ -166,7 +167,13 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
   };
   const [query, setQuery] = useState('');
   const [filtering, setFiltering] = useState(false);
-  const starters = useMemo(() => getStarterDrills(i18n?.language), [i18n?.language]);
+  // Fix C: a starred starter drill reads as a favourite everywhere in the library (the star on its card,
+  // Suosikit); the stars are kept in the training settings, the starter drills themselves never change.
+  const { favoriteStarters, toggleFavoriteStarter } = useTrainingSettings();
+  const starters = useMemo(() => {
+    const starred = new Set(favoriteStarters);
+    return getStarterDrills(i18n?.language).map((d) => (starred.has(d.id) ? { ...d, isFavorite: true } : d));
+  }, [i18n?.language, favoriteStarters]);
   // The editor's most used themes (P) and the filter's choices: the coach's drills and the starter drills.
   const themeLibrary = useMemo(() => [...drills, ...starters], [drills, starters]);
   /** The drill being read: an own one by id (it follows saves), a starter one as it is. */
@@ -189,11 +196,11 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
   const shown = useMemo(() => filterLibrary(drills, starters, filters, query, tagLabel), [drills, starters, filters, query, tagLabel]);
   const shelves = useMemo(() => DRILL_SHELVES.filter((x) => themeLibrary.some((d) => shelfOf(d) === x)), [themeLibrary]);
   const tags = useMemo(() => tagsIn(themeLibrary), [themeLibrary]);
-  const anyFavorite = drills.some((d) => d.isFavorite);
+  const anyFavorite = drills.some((d) => d.isFavorite) || starters.some((d) => d.isFavorite);
   const filterCount = activeFilterCount(filters);
   const resultCount = shown.own.length + shown.starters.length;
   const showOwn = filters.source !== 'starter';
-  const showStarters = filters.source === 'all' || filters.source === 'starter';
+  const showStarters = filters.source === 'all' || filters.source === 'starter' || filters.source === 'favorites';
   const noOwnYet = !isLoading && !isError && drills.length === 0;
 
   // The phone's back answers an open delete question ("keep it"); the question has no back handling of its own.
@@ -212,6 +219,9 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
   };
 
   const toggleFavorite = (drill: Drill) => void saveDrill({ ...drill, isFavorite: !drill.isFavorite });
+  const toggleStarterFavorite = async (drill: Drill) => {
+    if (!(await toggleFavoriteStarter(drill.id))) showToast(t('training.drills.saveFailed', 'Could not save the drill. Try again.'), 'error');
+  };
 
   const duplicate = async (drill: Drill) => {
     const ok = await saveDrill(duplicateDrill(drill, t('training.drills.copySuffix', '(copy)')));
@@ -460,7 +470,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
             copying={copying}
             onCopy={open.starter ? () => void copyStarter(openDrill) : undefined}
             onEdit={open.starter ? undefined : () => setEditing({ drill: openDrill, isNew: false })}
-            onToggleFavorite={open.starter ? undefined : () => toggleFavorite(openDrill)}
+            onToggleFavorite={open.starter ? () => void toggleStarterFavorite(openDrill) : () => toggleFavorite(openDrill)}
             onDuplicate={open.starter ? undefined : () => void duplicate(openDrill)}
             onDelete={open.starter ? undefined : () => setDeleting(openDrill)}
           />

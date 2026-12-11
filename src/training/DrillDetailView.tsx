@@ -284,7 +284,8 @@ export default function DrillDetailView({
               <HiArrowLeft className="h-5 w-5" aria-hidden="true" />
             </button>
             <span className="flex-1" />
-            {!starter && onToggleFavorite && (
+            {/* Fix C: the star for a starter drill too (kept in the training settings). */}
+            {onToggleFavorite && (
               <button
                 type="button"
                 onClick={onToggleFavorite}
