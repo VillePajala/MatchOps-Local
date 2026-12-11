@@ -875,7 +875,9 @@ describe('Translation File Validation', () => {
       // more, moreTitle, moreAside, moreGroup.players/equipment/draw, sheetCollapse, sheetExpand, startTitle,
       // startHint, startBlank, team, zoneRectLong, zoomFit) -12 (diagram group.players/moves/equipment/draw,
       // areaChip, hintMove, layoutShort, trayHintArrow, trayHintPlace, trayMore, trayLess; equipment.ownShort). 4996.
-      expect(enKeys.length).toBe(4996);
+      // r5 HUB (Tapahtumat hero, Tulossa, Näin aloitat steps): +19 (training.hub.* x12, intro eyebrow/step1-3/
+      // step1Body-step3Body) -5 (intro body/ok/where, calendar list/modeLabel). 5010.
+      expect(enKeys.length).toBe(5010);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1165,7 +1167,9 @@ describe('Translation File Validation', () => {
       // more, moreTitle, moreAside, moreGroup.players/equipment/draw, sheetCollapse, sheetExpand, startTitle,
       // startHint, startBlank, team, zoneRectLong, zoomFit) -12 (diagram group.players/moves/equipment/draw,
       // areaChip, hintMove, layoutShort, trayHintArrow, trayHintPlace, trayMore, trayLess; equipment.ownShort). 4996.
-      expect(fiKeys.length).toBe(4996);
+      // r5 HUB (Tapahtumat hero, Tulossa, Näin aloitat steps): +19 (training.hub.* x12, intro eyebrow/step1-3/
+      // step1Body-step3Body) -5 (intro body/ok/where, calendar list/modeLabel). 5010.
+      expect(fiKeys.length).toBe(5010);
     });
   });
 });
