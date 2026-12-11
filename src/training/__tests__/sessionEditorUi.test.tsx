@@ -433,6 +433,23 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(onSave.mock.calls[0][0].blocks).toHaveLength(3);
   });
 
+  /** Fix A + E (r5 mockup 3a): a "<" back arrow before the title; the ⋯ entries say what they do, delete apart. */
+  it('has a back arrow before the title, and a ⋯ menu whose entries explain themselves', () => {
+    const blocks = [10, 15].map((m, i) => ({ id: `a${i}`, type: 'activity' as const, phase: 'main' as const, minutes: m, drillId: null, title: `Harjoite ${i + 1}` }));
+    const { onClose } = renderEditor(blank({ durationMinutes: 60, blocks }), false);
+    const back = screen.getByTestId('session-cancel');
+    expect(back).toHaveAccessibleName('Back');
+    expect(back).toBeVisible();
+    fireEvent.click(screen.getByTestId('session-menu'));
+    const list = screen.getByTestId('session-menu-list');
+    expect(within(list).getByTestId('session-split')).toHaveTextContent('The same minutes for every drill');
+    expect(within(list).getByTestId('session-remove-mode')).toHaveTextContent('A bin appears on each row');
+    expect(within(list).getByTestId('session-delete')).toHaveTextContent('Asks you first');
+    expect(within(list).getByRole('separator')).toBeInTheDocument();
+    // Nothing happens until an entry is chosen.
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('asks before throwing away changes; deletes an existing session after asking', async () => {
     const { onClose, onDelete } = renderEditor(blank(), false);
     fireEvent.click(screen.getByTestId('add-groups'));
@@ -1329,46 +1346,50 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
       session({ id: 'c', date: iso(-3), theme: 'Rohkeus' }),
     ];
     const { onSave } = renderEditor(blank());
+    // Fix B: the card shows the two most used; "+ theme" opens them all with the field.
+    expect(screen.getAllByTestId('session-theme-chip').map((c) => c.textContent)).toEqual(['Pienpelit', 'Rohkeus']);
+    fireEvent.click(screen.getByTestId('session-theme-new'));
     const chips = screen.getAllByTestId('session-theme-chip').map((c) => c.textContent);
     // The mocked t returns the focus tag id as its label.
     expect(chips.slice(0, 4)).toEqual(['Pienpelit', 'Rohkeus', 'warmup', 'passing']);
     fireEvent.click(screen.getAllByTestId('session-theme-chip')[1]);
     expect(screen.getAllByTestId('session-theme-chip')[1]).toHaveAttribute('aria-pressed', 'true');
-    // r5: "+ Theme" opens the field with the chosen theme in it.
-    fireEvent.click(screen.getByTestId('session-theme-new'));
+    // The field holds the chosen theme.
     expect(screen.getByTestId('session-theme')).toHaveValue('Rohkeus');
     typeTheme('Rohkeus ja 1v1');
     await saveEmpty();
     expect(onSave.mock.calls[0][0]).toMatchObject({ theme: 'Rohkeus ja 1v1' });
   });
 
-  /** Owner 2026-12-06: the 8 most used theme chips, "Show all" for the rest; a selected theme further down stays visible. */
-  it('theme chips: 8 shown, "Show all" expands and "Show fewer" collapses; a selected later theme stays visible', () => {
+  /** Fix B (r5 mockup 3a): compact in the card - the chosen theme first, wrapping, never a sideways-scrolling row. */
+  it('theme chips: the chosen theme first and the most used up to two; "+ theme" opens all and the field, "Done" closes', () => {
     mockSessions = [session({ id: 'a', date: iso(-7), theme: 'Rohkeus' })];
-    // 1 own theme + 10 focus tags = 11 options.
+    // 1 own theme + 10 focus tags = 11 options; the chosen one is the 11th.
     renderEditor(blank({ theme: 'physical' }));
     const shown = () => screen.getAllByTestId('session-theme-chip').map((c) => c.textContent);
-    // The first 8 + the selected 'physical' (11th).
-    expect(shown()).toEqual(['Rohkeus', 'warmup', 'passing', 'dribbling', 'shooting', 'defending', 'attacking', 'transitions', 'physical']);
+    expect(shown()).toEqual(['physical', 'Rohkeus']);
     expect(screen.getByRole('button', { name: 'physical', pressed: true })).toBeInTheDocument();
-    const more = screen.getByTestId('session-theme-more');
-    expect(more).toHaveTextContent('Show all');
+    expect(screen.getByTestId('session-theme-chips').className).toContain('flex-wrap');
+    expect(screen.getByTestId('session-theme-chips').className).not.toContain('overflow-x-auto');
+    const more = screen.getByTestId('session-theme-new');
     expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('session-theme')).not.toBeInTheDocument();
     fireEvent.click(more);
     expect(shown()).toHaveLength(11);
-    expect(more).toHaveTextContent('Show fewer');
+    expect(screen.getByTestId('session-theme')).toHaveValue('physical');
+    expect(more).toHaveTextContent('Done');
     fireEvent.click(more);
-    expect(shown()).toHaveLength(9);
-    // Clearing the selection drops it back behind "Show all".
+    expect(shown()).toHaveLength(2);
+    // Clearing the choice shows the two most used.
     fireEvent.click(screen.getByRole('button', { name: 'physical', pressed: true }));
-    expect(shown()).toHaveLength(8);
+    expect(shown()).toEqual(['Rohkeus', 'warmup']);
   });
 
-  it('a coach with no themes yet sees 8 of the 10 focus tags and "Show all"', () => {
+  it('a typed theme that is not a chip shows first, as the chosen chip', () => {
     mockSessions = [];
-    renderEditor(blank());
-    expect(screen.getAllByTestId('session-theme-chip')).toHaveLength(8);
-    expect(screen.getByTestId('session-theme-more')).toBeInTheDocument();
+    renderEditor(blank({ theme: 'Oma teema' }));
+    expect(screen.getAllByTestId('session-theme-chip')[0]).toHaveTextContent('Oma teema');
+    expect(screen.getAllByTestId('session-theme-chip')[0]).toHaveAttribute('aria-pressed', 'true');
   });
 
   /** #6: "New session" starts from the previous practice. @critical */
