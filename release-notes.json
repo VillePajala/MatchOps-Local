@@ -4,6 +4,12 @@
     {
       "date": "2026-12-11",
       "internal": true,
+      "en": ["Training planning, in testing only: in the drawing editor a tap on an item selects it and a drag moves it, whatever tool is on."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: piirtotyökalussa napautus valitsee kohteen ja veto siirtää sen, oli työkaluna mikä tahansa."]
+    },
+    {
+      "date": "2026-12-11",
+      "internal": true,
       "en": ["Training planning, in testing only: drawing with round magnets on a sheet that folds down to one row, a bigger field, a start card for an empty picture and two-finger zoom; the equipment list in the same style."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: piirtäminen pyöreillä magneeteilla yhdeksi riviksi taittuvalta paneelilta, isompi kenttä, aloituskortti tyhjälle kuvalle ja kahden sormen zoom; välinelista samassa tyylissä."]
     },
