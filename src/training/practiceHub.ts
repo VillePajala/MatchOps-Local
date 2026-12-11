@@ -15,7 +15,7 @@
 
 import { addDays, clockMinute, slotMinutes, unplannedOccurrences, type CalendarGame, type SlotOccurrence } from './calendar';
 import { blocksTotalMinutes, localDate, nextTrainingSession, sessionForSlot } from './sessionBuilder';
-import type { DrillDiagram, TrainingBlock, TrainingSchedule, TrainingSession } from './types';
+import type { DrillDiagram, TrainingBlock, TrainingBlockPhase, TrainingSchedule, TrainingSession } from './types';
 
 /** How far ahead the agenda shows the games and the unplanned slots (the practices: all). */
 export const AGENDA_HORIZON_DAYS = 28;
@@ -128,16 +128,16 @@ export function pastSessions(sessions: readonly TrainingSession[], now: Date = n
 
 /** One tile of a practice's drill strip: a drill (its first picture, if any) or a break (a blue drop). */
 export type SessionTile =
-  | { kind: 'drill'; id: string; minutes: number; title: string; diagram: DrillDiagram | null }
+  | { kind: 'drill'; id: string; minutes: number; title: string; diagram: DrillDiagram | null; phase: TrainingBlockPhase }
   | { kind: 'break'; id: string; minutes: number };
 
 /** The practice's harjoitteet as tiles, in order. A part in groups shows its first harjoite with a picture. */
 export function sessionTiles(blocks: readonly TrainingBlock[]): SessionTile[] {
   return blocks.map((b): SessionTile => {
     if (b.phase === 'break') return { kind: 'break', id: b.id, minutes: b.minutes };
-    if (b.type === 'activity') return { kind: 'drill', id: b.id, minutes: b.minutes, title: b.title ?? '', diagram: b.diagram ?? null };
+    if (b.type === 'activity') return { kind: 'drill', id: b.id, minutes: b.minutes, title: b.title ?? '', diagram: b.diagram ?? null, phase: b.phase };
     const pictured = b.drills.find((d) => d.diagram);
-    return { kind: 'drill', id: b.id, minutes: b.minutes, title: pictured?.title ?? b.drills[0]?.title ?? '', diagram: pictured?.diagram ?? null };
+    return { kind: 'drill', id: b.id, minutes: b.minutes, title: pictured?.title ?? b.drills[0]?.title ?? '', diagram: pictured?.diagram ?? null, phase: b.phase };
   });
 }
 

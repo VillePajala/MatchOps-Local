@@ -173,6 +173,14 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(screen.getAllByTestId('block-kind').map((k) => k.textContent)).toEqual(['17:30 · Warm-up', '17:40 · Rondo', '17:55 · 20 min to fill']);
   });
 
+  /** owner r3 2026-12-11: a row whose harjoite has no picture shows the no-picture tile (the name is beside it). */
+  it('a row with no picture: the no-picture tile with the part\'s glyph, no text on it', () => {
+    renderEditor(blank({ blocks: [{ id: 'r', type: 'activity', phase: 'warmup', minutes: 15, drillId: 'drill_1', title: 'Rondo 4v1' }] }));
+    const none = within(screen.getByTestId('session-block')).getByTestId('drill-thumb-none');
+    expect(none).toHaveAttribute('data-kind', 'warmup');
+    expect(within(none).queryByTestId('drill-thumb-none-label')).not.toBeInTheDocument();
+  });
+
   /** @critical A2 / #7: add a drill, a part in groups and the warm-up; reorder with buttons; total vs planned. */
   it('adds a drill, a part in groups and a warm-up harjoite; reorders; shows the total against the planned length', async () => {
     const { onSave } = renderEditor(blank());
@@ -914,6 +922,21 @@ describe('TrainingHomePanel', () => {
       expect(screen.getByTestId('home-training-panel')).toBeInTheDocument();
     });
 
+    /** owner r3 2026-12-11: the "+" is the same button in the same row on both tabs; on Drills it starts a new drill. */
+    it('the "+" sits beside the segment on both tabs; on Drills it starts a new drill', async () => {
+      render(<TrainingHomePanel t={t} locale="fi" />);
+      const row = screen.getByTestId('training-segments').parentElement as HTMLElement;
+      expect(within(row).getByTestId('training-new-session')).toHaveAccessibleName('New practice session');
+      fireEvent.click(screen.getByTestId('training-segment-drills'));
+      const library = await screen.findByTestId('drill-library', {}, { timeout: 5000 });
+      // The same place: the drill's "+" in the segment's row; the search row is search + filter only.
+      expect(within(row).getByTestId('drill-new')).toHaveAccessibleName('New drill');
+      expect(within(row).queryByTestId('training-new-session')).not.toBeInTheDocument();
+      expect(within(library).queryByTestId('drill-new')).not.toBeInTheDocument();
+      fireEvent.click(within(row).getByTestId('drill-new'));
+      expect(await screen.findByTestId('drill-editor', {}, { timeout: 5000 })).toBeInTheDocument();
+    });
+
     /** @edge-case an unknown stored value, or storage that refuses: Sessions. */
     it('an unknown stored value opens Sessions; refused storage still switches', () => {
       window.localStorage.setItem('matchops.training.segment', 'nonsense');
@@ -1282,6 +1305,25 @@ describe('Training part 5 on Home', () => {
     fireEvent.click(within(hero).getByTestId('practice-hero-primary'));
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     expect(screen.queryByTestId('card-edit')).not.toBeInTheDocument();
+  });
+
+  /** owner r3 2026-12-11: a harjoite with no picture is a navy tile with its name and glyph, never an empty field. */
+  it('the hero strip: a harjoite with no picture shows the no-picture tile with its name', () => {
+    mockSessions = [
+      session({
+        id: 'next',
+        date: iso(0),
+        startTime: '',
+        blocks: [{ id: 'a', type: 'activity', phase: 'main', minutes: 10, drillId: null, title: 'Kuljetus ja laukaus' }],
+      }),
+    ];
+    render(<NextTrainingCard t={t} locale="en" />);
+    const hero = screen.getByTestId('basic-practice-hero');
+    // The label stays one line beside the day badge (owner r3: it wrapped next to "Tomorrow").
+    expect(within(hero).getByTestId('practice-hero-label').parentElement).toHaveClass('whitespace-nowrap');
+    const tile = within(hero).getByTestId('hero-tile-drill');
+    expect(within(tile).getByTestId('drill-thumb-none')).toHaveAttribute('data-kind', 'main');
+    expect(within(tile).getByTestId('drill-thumb-none-label')).toHaveTextContent('Kuljetus ja laukaus');
   });
 
   it('basic Home with attendance on: the Practice Card has the attendance step', async () => {

@@ -23,7 +23,7 @@ import { TRAINING_LIMITS, type TrainingSession } from './types';
 
 /** The house choice chip; chips sit in ONE row that scrolls sideways (E1). */
 const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10 flex-shrink-0 whitespace-nowrap`;
-const CHIP_ROW = '-mx-4 flex gap-2 overflow-x-auto px-4 pb-1';
+const CHIP_ROW = 'no-scrollbar scroll-fade-x -mx-4 flex gap-2 overflow-x-auto px-4 pb-1';
 export const sameText = (a?: string, b?: string) => !!a && !!b && a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 
 export interface SessionSettingsSheetProps {

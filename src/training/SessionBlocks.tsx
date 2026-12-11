@@ -28,7 +28,7 @@ import {
   secondaryButtonStyle,
   textareaStyle,
 } from '@/styles/modalStyles';
-import { DrillDiagramThumb } from './DrillDiagramBoard';
+import { DrillDiagramThumb, type ThumbKind } from './DrillDiagramBoard';
 import {
   addPartDrill,
   groupSizeRange,
@@ -172,11 +172,11 @@ export function Stepper({
   );
 }
 
-function Thumb({ diagram, gameType, size = 'w-[84px]' }: { diagram: DrillDiagram; gameType: GameType; size?: string }) {
+function Thumb({ diagram, gameType, size = 'w-[84px]', kind }: { diagram: DrillDiagram | null | undefined; gameType: GameType; size?: string; kind?: ThumbKind }) {
   return (
     // A picture only: its text labels are not read out with the row (U18).
     <div className={`${size} flex-shrink-0 overflow-hidden rounded-[10px]`} aria-hidden="true">
-      <DrillDiagramThumb diagram={diagram} gameType={gameType} fallbackWidth={84} square />
+      <DrillDiagramThumb diagram={diagram} gameType={gameType} fallbackWidth={84} square kind={kind} />
     </div>
   );
 }
@@ -335,22 +335,6 @@ export function DropIcon({ className = 'h-6 w-6' }: { className?: string }) {
   );
 }
 
-/** An empty pitch in place of a picture: a row without a diagram never shows a grey box (r5). */
-function PitchTile() {
-  return (
-    <span
-      className="flex h-16 w-16 flex-shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[linear-gradient(180deg,#2f7d3f,#256a34)]"
-      aria-hidden="true"
-    >
-      <svg viewBox="0 0 52 52" className="h-full w-full" fill="none" stroke="rgb(255 255 255 / 0.35)" strokeWidth="1.2">
-        <rect x="5" y="5" width="42" height="42" rx="2" />
-        <line x1="5" y1="26" x2="47" y2="26" />
-        <circle cx="26" cy="26" r="6" />
-      </svg>
-    </span>
-  );
-}
-
 /**
  * One harjoite or break of the practice as a compact timeline row (r5, owner
  * 2026-12-11): the diagram thumbnail, "17:30 · Lämmittely", the name (two lines
@@ -382,10 +366,9 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
         <span className="flex h-12 w-16 flex-shrink-0 items-center justify-center text-sky-300" aria-hidden="true">
           <DropIcon />
         </span>
-      ) : noDrill ? null : block.diagram ? (
-        <Thumb diagram={block.diagram} gameType={gameType} size="w-16" />
-      ) : (
-        <PitchTile />
+      ) : noDrill ? null : (
+        // No picture: the navy no-picture tile with the part's glyph (the name is beside it).
+        <Thumb diagram={block.diagram} gameType={gameType} size="w-16" kind={block.phase} />
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         {caption && (
@@ -659,7 +642,7 @@ function GroupsBody({
                 <span className="flex h-9 min-w-9 flex-shrink-0 items-center justify-center rounded-full bg-white/[0.06] px-2 font-display text-[16px] font-extrabold text-ink-2" aria-hidden="true">
                   {isA ? `${starts[i]}′` : stationLabel(i)}
                 </span>
-                {item.diagram ? <Thumb diagram={item.diagram} gameType={gameType} size="w-[64px]" /> : null}
+                <Thumb diagram={item.diagram} gameType={gameType} size="w-[64px]" kind={block.phase} />
                 {item.drillId ? (
                   <span className="min-w-0 flex-1 truncate text-[16px] font-semibold text-ink" data-testid="station-drill">
                     {item.title}

@@ -8,7 +8,8 @@ import { MODAL_BACKDROP, modalContainerStyle, Z_LAYER } from '@/styles/modalStyl
 import { focusTrapManager } from '@/hooks/useFocusTrap';
 import type { GameType } from '@/types/game';
 import { useTrainingSentryArea } from './TrainingModal';
-import { DisplayBoard, DrillDiagramThumb, usePhasePlayback } from './DrillDiagramBoard';
+import { DisplayBoard, DrillDiagramThumb, NoDiagramThumb, usePhasePlayback } from './DrillDiagramBoard';
+import { isDiagramEmpty } from './diagram';
 import { DiagramFullscreenViewer, fitBoard, useElementSize } from './DiagramFullscreen';
 import { blockName, partDrillName } from './SessionBlocks';
 import { pointsHeadingLabel } from './DrillEditor';
@@ -387,12 +388,14 @@ export default function PracticeRun({ session, timer, status, gameType, covered,
 
           <div className="flex items-center gap-3.5 rounded-[18px] border border-white/10 bg-surface/80 p-3" data-testid="run-next">
             <span
-              className={`flex h-14 w-[72px] flex-shrink-0 items-center justify-center overflow-hidden rounded-[12px] ${nextBreak ? 'border border-sky-400/40 bg-sky-400/15 text-sky-400' : 'bg-white/[0.05] text-ink-3'}`}
+              className={`relative flex h-14 w-[72px] flex-shrink-0 items-center justify-center overflow-hidden rounded-[12px] ${nextBreak ? 'border border-sky-400/40 bg-sky-400/15 text-sky-400' : 'bg-white/[0.05] text-ink-3'}`}
             >
               {nextBreak ? (
                 <BreakDropIcon className="h-7 w-7" />
-              ) : nextRun?.item?.diagram ? (
-                <DrillDiagramThumb diagram={nextRun.item.diagram} gameType={gameType} fallbackWidth={72} />
+              ) : next && !isDiagramEmpty(nextRun?.item?.diagram) ? (
+                <DrillDiagramThumb diagram={nextRun?.item?.diagram} gameType={gameType} fallbackWidth={72} />
+              ) : next ? (
+                <NoDiagramThumb kind={next.phase} width={72} />
               ) : null}
             </span>
             <span className="min-w-0 flex-1">
