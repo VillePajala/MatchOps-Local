@@ -115,8 +115,12 @@ jobs:
         working-directory: /Volumes/appcs/app
         run: |
           grep -q '^NEXT_PUBLIC_SUPABASE_URL=https://uncyxrffqrloypgjalzz.supabase.co$' .env.development || { echo "not staging"; exit 1; }
-          # `next build` reads .env.production, not .env.development: pass the staging values explicitly.
-          set -a; . ./.env.development; set +a
+          # `next build` reads .env.production, not .env.development: pass ONLY the two staging
+          # values. .env.development also sets NEXT_PUBLIC_MOCK_BILLING=true, and a production
+          # build halts the app on that by design (it stays on "Ladataan...").
+          export NEXT_PUBLIC_SUPABASE_URL=$(grep '^NEXT_PUBLIC_SUPABASE_URL=' .env.development | cut -d= -f2-)
+          export NEXT_PUBLIC_SUPABASE_ANON_KEY=$(grep '^NEXT_PUBLIC_SUPABASE_ANON_KEY=' .env.development | cut -d= -f2-)
+          unset NEXT_PUBLIC_MOCK_BILLING
           export VERCEL_GIT_COMMIT_REF=master NEXT_TELEMETRY_DISABLED=1
           npm ci --no-audit --no-fund
           npm run build
@@ -125,7 +129,6 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         working-directory: /Volumes/appcs/app
         run: |
-          set -a; . ./.env.development; set +a
           nohup npx next start -p 3100 > "$GITHUB_WORKSPACE/next-start.log" 2>&1 &
           for i in $(seq 1 60); do curl -s -o /dev/null localhost:3100 && break; sleep 1; done
           curl -s -o /dev/null -w "next start: HTTP %{http_code}\n" localhost:3100
