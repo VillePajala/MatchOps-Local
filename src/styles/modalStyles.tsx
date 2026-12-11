@@ -617,8 +617,10 @@ export const CollapsibleModalHeader: React.FC<{
   titleId?: string;
   /** Optional stable test anchor for the close X. */
   closeTestId?: string;
-}> = ({ title, onClose, closeLabel = 'Close', closeDisabled, actions, children, collapse, titleId, closeTestId }) => {
-  const showClose = useModalCloseVisible();
+  /** The surface draws its own close button (in `actions`): no X on the left. */
+  hideClose?: boolean;
+}> = ({ title, onClose, closeLabel = 'Close', closeDisabled, actions, children, collapse, titleId, closeTestId, hideClose }) => {
+  const showClose = useModalCloseVisible() && !hideClose;
   // Balanced fixed-width side slots keep the title centered when the X shows or
   // a right-side action cluster is present. But on phones (X hidden) with no
   // actions, those 40px slots just steal width and wrap otherwise-one-line

@@ -14,6 +14,7 @@ import {
   HiOutlineUserGroup,
   HiPlay,
   HiStop,
+  HiXMark,
 } from 'react-icons/hi2';
 import {
   ModalStickyPrimary,
@@ -29,18 +30,20 @@ import {
   sectionLabelStyle,
   subtextStyle,
   useCollapsingHeader,
+  wizardCloseButtonStyle,
 } from '@/styles/modalStyles';
 import TrainingModal from './TrainingModal';
+import ConfirmationModal from '@/components/ConfirmationModal';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import type { GameType } from '@/types/game';
-import DrillDiagramBoard, { DrillDiagramThumb, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
-import { DiagramFullscreenViewer, useLandscape } from './DiagramFullscreen';
+import { DisplayBoard, DrillDiagramThumb, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
+import { DiagramFullscreenViewer, fitBoard, useLandscape } from './DiagramFullscreen';
 import { DrillAdaptations, TextParagraphs, pointsHeadingLabel } from './DrillEditor';
-import { practiceAgeGroup } from './drillLibrary';
+import { practiceAgeGroup, practiceGroupLabel, practiceTeamName } from './drillLibrary';
 import { blockName, groupLabel, modelName, partDrillName } from './SessionBlocks';
 import { effectiveGroups, groupPool, localDate, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
@@ -178,6 +181,33 @@ function useViewer(): [string | null, (id: string | null) => void] {
   return [viewer, setViewer];
 }
 
+const THUMB_HINT_KEY = 'matchops.training.thumbHintSeen';
+
+/**
+ * "Napauta suurentaaksesi" (phase 1 P): shown once on this device, under the
+ * first drill picture of the first Practice Card that has one; remembered as
+ * seen as soon as it shows. Storage unavailable: shown, never remembered.
+ */
+function useThumbHint(hasPicture: boolean): boolean {
+  const [show] = useState(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage.getItem(THUMB_HINT_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  });
+  const shown = show && hasPicture;
+  useEffect(() => {
+    if (!shown) return;
+    try {
+      window.localStorage.setItem(THUMB_HINT_KEY, '1');
+    } catch {
+      // Storage unavailable: the hint shows again next time.
+    }
+  }, [shown]);
+  return shown;
+}
+
 const VIBRATE_KEY = 'matchops.training.vibrate';
 
 /**
@@ -231,6 +261,9 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   >(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [timer, setTimer] = usePracticeTimer(session.id);
+  // Stop asks first (release review U3): the stop square sits next to "Seuraava",
+  // and one mis-tap on the field must not end the running practice.
+  const [stopAsk, setStopAsk] = useState(false);
   const now = useNow(!!timer);
   const [vibrateOn, setVibrateOn] = useVibrationSetting();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -244,6 +277,10 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const gameType: GameType = teams.find((x) => x.id === session.teamId)?.gameType ?? 'soccer';
   // The age group for the shared header: the session's team, else the one age group all teams share.
   const ageGroup = useMemo(() => practiceAgeGroup(teams, session.teamId), [teams, session.teamId]);
+  // The header names who the practice is for, as the PDF does (U11): "Whole age group" only when nothing tells.
+  const forWhom = useMemo(() => practiceGroupLabel(teams, session.teamId), [teams, session.teamId]);
+  // The shared files' header (#8): the practice's team, else the coach's only team.
+  const teamName = useMemo(() => practiceTeamName(teams, session.teamId), [teams, session.teamId]);
   const rosterIds = useMemo(() => roster.map((p) => p.id), [roster]);
   const names = useMemo(() => new Map(roster.map((p) => [p.id, p.nickname || p.name])), [roster]);
   const playerName = useCallback((id: string) => names.get(id) ?? '?', [names]);
@@ -269,20 +306,28 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   }, [syncWakeLock]);
 
   const requestClose = useCallback(() => {
+    if (stopAsk) {
+      setStopAsk(false);
+      return true;
+    }
     if (view) {
       setView(null);
       return true;
     }
     onClose();
     return false;
-  }, [view, onClose]);
+  }, [stopAsk, view, onClose]);
   // The share sheet answers Escape itself (it stays open while the files are made).
   // The picture on the full screen (#21) answers Escape and back itself.
-  useEscapeToClose(active && view?.kind !== 'share' && !(view?.kind === 'drill' && view.big), () => void requestClose());
+  // The stop question answers Escape itself (ConfirmationModal).
+  useEscapeToClose(active && !stopAsk && view?.kind !== 'share' && !(view?.kind === 'drill' && view.big), () => void requestClose());
   useModalHardwareBack(true, requestClose);
 
   // --- What is on now: the timer's block, else the clock's (the session is today).
   const timeline = useMemo(() => sessionTimeline(session.blocks, session.startTime), [session.blocks, session.startTime]);
+  // P: the one-time "Napauta suurentaaksesi" under the first single drill's picture.
+  const hintIndex = timeline.findIndex((e) => e.block.type === 'activity' && !!e.block.diagram);
+  const tapHint = useThumbHint(hintIndex >= 0);
   const status = timer ? timerStatus(timer, session.blocks, now) : null;
   const nowDate = new Date(now);
   const clockIndex = blockIndexByClock(timeline, session, localDate(nowDate), nowDate.getHours() * 60 + nowDate.getMinutes());
@@ -389,7 +434,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           </button>
           {status ? (
             <>
-              <button type="button" onClick={() => setTimer(null)} aria-label={t('training.card.stop', 'Stop the timer')} className={TIMER_ICON_BTN} data-testid="timer-stop">
+              <button type="button" onClick={() => setStopAsk(true)} aria-label={t('training.card.stop', 'Stop the timer')} className={TIMER_ICON_BTN} data-testid="timer-stop">
                 <HiStop className="h-6 w-6" aria-hidden="true" />
               </button>
               <button
@@ -411,7 +456,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
               data-testid="timer-start"
             >
               <HiPlay className="h-6 w-6" aria-hidden="true" />
-              {t('training.card.start', 'Start the session')}
+              {t('training.card.start', 'Start')}
             </button>
           )}
         </div>
@@ -421,7 +466,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   return (
     <>
       <TrainingModal
-        title={session.theme || t('training.sessions.untitled', 'Training session')}
+        title={session.theme || t('training.sessions.untitled', 'Practice session')}
         onClose={() => void requestClose()}
         closeLabel={t('common.close', 'Close')}
         closeTestId="card-close"
@@ -439,7 +484,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
               {t('training.share.open', 'Share')}
             </button>
             {onEdit && (
-              <button type="button" onClick={onEdit} aria-label={t('training.card.edit', 'Edit session')} className={`${secondaryButtonStyle} min-w-0 flex-1`} data-testid="card-edit">
+              <button type="button" onClick={onEdit} aria-label={t('training.card.edit', 'Edit practice session')} className={`${secondaryButtonStyle} min-w-0 flex-1`} data-testid="card-edit">
                 <HiOutlinePencilSquare className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
                 {t('training.card.editShort', 'Edit')}
               </button>
@@ -449,7 +494,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
         footer={timerBar}
       >
         <div className="flex flex-col items-center gap-0.5 text-center">
-          <p className="text-[14px] font-medium text-ink-2">{[t('training.card.wholeGroup', 'Whole age group'), dateText].join(' · ')}</p>
+          <p className="text-[14px] font-medium text-ink-2">{[forWhom ?? t('training.card.wholeGroup', 'Whole age group'), dateText].join(' · ')}</p>
           <p className="text-[15px] font-semibold text-ink" data-testid="card-meta">
             {[
               start !== null ? `${session.startTime}–${minutesToClock(start + totalMinutes)}` : null,
@@ -509,7 +554,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
         {/* Blocks */}
         {timeline.length === 0 ? (
           <p className={`${subtextStyle} py-5 text-center`} data-testid="card-no-blocks">
-            {t('training.card.noBlocks', 'This session has no drills yet. Add them with Edit.')}
+            {t('training.card.noBlocks', 'This practice session has no drills yet. Add them with Edit.')}
           </p>
         ) : (
           <ol className="flex flex-col gap-2.5" aria-label={t('training.session.blocks', 'Drills')}>
@@ -531,6 +576,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
                 levelName={levelName}
                 viewer={viewer}
                 onOpenDrill={(title, item) => setView({ kind: 'drill', title, item })}
+                tapHint={tapHint && i === hintIndex}
                 onRegroup={TRAINING_GROUPS_ENABLED && attendanceEnabled ? regroup : undefined}
               />
             ))}
@@ -553,6 +599,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
         <PracticeShareSheet
           session={session}
           ageGroup={ageGroup}
+          teamName={teamName}
           gameType={gameType}
           playerName={playerName}
           coachName={coachName}
@@ -570,6 +617,19 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           onClose={() => setView(null)}
         />
       )}
+      <ConfirmationModal
+        isOpen={stopAsk}
+        title={t('training.card.stopTitle', 'Stop the practice session?')}
+        message={t('training.card.stopBody', 'The timer is reset.')}
+        confirmLabel={t('training.card.stopConfirm', 'Stop')}
+        cancelLabel={t('training.card.stopCancel', 'Keep going')}
+        variant="danger"
+        onConfirm={() => {
+          setStopAsk(false);
+          setTimer(null);
+        }}
+        onCancel={() => setStopAsk(false)}
+      />
     </>
   );
 }
@@ -609,15 +669,23 @@ function Thumb({
       onClick={() => onOpen(title, item)}
       aria-label={t('training.card.openDrill', 'Open the drill: {{name}}', { name: title })}
       style={{ width: size }}
-      className="block min-h-[44px] flex-shrink-0 overflow-hidden rounded-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+      className="relative block min-h-[44px] flex-shrink-0 overflow-hidden rounded-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
       data-testid="card-drill-thumb"
     >
       <DrillDiagramThumb diagram={item.diagram} gameType={gameType} fallbackWidth={size} />
+      {/* P: the picture opens big (⤢ in its corner). */}
+      <span
+        aria-hidden="true"
+        className="absolute bottom-1 right-1 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-black/60 text-white"
+        data-testid="card-drill-thumb-expand"
+      >
+        <HiOutlineArrowsPointingOut className="h-3.5 w-3.5" />
+      </span>
     </button>
   );
 }
 
-/** The goals list under its heading (#9: Tavoitteet / Tekninen sisältö / Taktinen sisältö). */
+/** The goals list under its heading (#9: Painopisteet / Tekninen sisältö / Taktinen sisältö). */
 function Points({ t, points, heading }: { t: T; points?: string[]; heading?: PointsHeading }) {
   if (!points || points.length === 0) return null;
   return (
@@ -684,6 +752,8 @@ interface CardBlockProps {
   /** The coach whose own view is shown; null = everyone. */
   viewer: string | null;
   onOpenDrill: (title: string, item: DrillCopy) => void;
+  /** P: this block's picture carries the one-time "Napauta suurentaaksesi" hint. */
+  tapHint?: boolean;
   /** Only with name-by-name attendance on: without it the groups already hold everyone (#3). */
   onRegroup?: (block: GroupsBlock) => void;
 }
@@ -742,7 +812,16 @@ function CardBlock(props: CardBlockProps) {
       {block.type === 'activity' && (
         <>
           <div className="flex items-start gap-3 empty:hidden">
-            <Thumb t={t} title={name} item={block} gameType={gameType} onOpen={onOpenDrill} />
+            {props.tapHint && block.diagram ? (
+              <span className="flex w-[76px] flex-shrink-0 flex-col gap-1">
+                <Thumb t={t} title={name} item={block} gameType={gameType} onOpen={onOpenDrill} />
+                <span className="text-center text-[12px] font-semibold leading-tight text-action" data-testid="card-thumb-hint">
+                  {t('training.card.tapToEnlarge', 'Tap to enlarge')}
+                </span>
+              </span>
+            ) : (
+              <Thumb t={t} title={name} item={block} gameType={gameType} onOpen={onOpenDrill} />
+            )}
             <div className="min-w-0 flex-1 empty:hidden">
               <Points t={t} points={block.coachingPoints} heading={block.pointsHeading} />
             </div>
@@ -987,6 +1066,8 @@ function DrillViewPicture({
   onBig: () => void;
 }) {
   const playback = usePhasePlayback(diagram);
+  // A turned half pitch is taller than wide: never taller than about 60 % of the screen.
+  const maxHeight = typeof window !== 'undefined' ? Math.max(240, window.innerHeight * 0.6) : 520;
   return (
     <div className="flex flex-col gap-2">
       <button
@@ -997,15 +1078,16 @@ function DrillViewPicture({
         data-testid="card-drill-diagram"
         data-frame={playback.count > 1 ? playback.frame + 1 : undefined}
       >
-        <DrillDiagramBoard
+        <DisplayBoard
           diagram={playback.diagram}
-          width={Math.max(200, Math.floor(width))}
+          boxWidth={fitBoard({ w: Math.max(200, Math.floor(width)), h: maxHeight }, diagram.area, 340).boxW}
           gameType={gameType}
           still
           ariaLabel={title}
           arrowOpacity={playback.arrowOpacity}
         />
-        <span aria-hidden="true" className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white">
+        {/* Owner round 2: the expand mark sits bottom right - top right is where the X is expected. */}
+        <span aria-hidden="true" className="absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white" data-testid="card-drill-diagram-expand">
           <HiOutlineArrowsPointingOut className="h-5 w-5" />
         </span>
       </button>
@@ -1028,7 +1110,7 @@ function DrillView({
   title: string;
   item: DrillCopy;
   gameType: GameType;
-  /** The picture on the full screen (#21: tap it; read-only, follows the orientation). */
+  /** The picture on the full screen (#21: tap it; read-only, one orientation). */
   big: boolean;
   onBig: (big: boolean) => void;
   onClose: () => void;
@@ -1048,6 +1130,15 @@ function DrillView({
       closeTestId="card-drill-close"
       zClass={Z_LAYER.modalNested}
       testId="card-drill-view"
+      // Owner round 2: a clear X top right (where it is looked for); back and a tap on the empty
+      // space close it too.
+      actions={
+        <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className={wizardCloseButtonStyle} data-testid="card-drill-x">
+          <HiXMark className="h-6 w-6" aria-hidden="true" />
+        </button>
+      }
+      onBackdropClick={onClose}
+      hideClose
     >
       {diagram && <DrillViewPicture t={t} title={title} diagram={diagram} gameType={gameType} width={width} onBig={() => onBig(true)} />}
       {diagram && big && <DiagramFullscreenViewer diagram={diagram} gameType={gameType} title={title} onClose={() => onBig(false)} />}
