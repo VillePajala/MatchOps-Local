@@ -197,6 +197,22 @@ describe('the live run on this device (Treenit back fix, owner 2026-12-11)', () 
     expect(window.localStorage.getItem(`matchops.training.timer.${s.id}`)).not.toBeNull();
   });
 
+  /** @edge-case storage full: the earlier version's run is not lost while moving it over. */
+  it('keeps the sessionStorage run when localStorage cannot take it', () => {
+    const key = `matchops.training.timer.${s.id}`;
+    window.sessionStorage.setItem(key, JSON.stringify(startTimer(t0)));
+    // The setup's localStorage mock is shared; swap in a full one for this test only.
+    const original = window.localStorage;
+    const full = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); }, removeItem: () => {}, clear: () => {}, key: () => null, length: 0 };
+    Object.defineProperty(window, 'localStorage', { value: full, configurable: true, writable: true });
+    try {
+      expect(readRunTimer(s.id, t0)).toMatchObject({ blockIndex: 0 });
+      expect(window.sessionStorage.getItem(key)).not.toBeNull();
+    } finally {
+      Object.defineProperty(window, 'localStorage', { value: original, configurable: true, writable: true });
+    }
+  });
+
   it('findLiveRun: the running drill with its time left (caught up), else a finished run not saved', () => {
     expect(findLiveRun([s], t0)).toBeNull();
     writeRunTimer(s.id, startTimer(t0));

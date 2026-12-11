@@ -188,13 +188,20 @@ function readStored(key: string): unknown {
       // A run kept by the earlier version (sessionStorage): move it over once.
       raw = window.sessionStorage.getItem(key);
       if (raw !== null) {
-        window.sessionStorage.removeItem(key);
+        // Copy first, then drop the old copy: a failed write (storage full) keeps the run where it was.
         window.localStorage.setItem(key, raw);
+        window.sessionStorage.removeItem(key);
       }
     }
     return raw ? JSON.parse(raw) : null;
   } catch {
-    return null;
+    // localStorage unusable: an earlier version's run in sessionStorage still opens.
+    try {
+      const raw = window.sessionStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
   }
 }
 
