@@ -837,7 +837,65 @@ describe('Translation File Validation', () => {
       // penThick, hintPen, hintRoute). 4760.
       // Treenit #35 Luonnostele (AI): +27 training.ai.* (sketch screen, errors, the draft note,
       // dropped_one / _other, showSketch), +aiSettings.drillSketchNote / usageSketches. 4789.
-      expect(enKeys.length).toBe(4807);
+      // Treenit LATER polish: +training.drills.focusHint, +training.share.saveSeveral;
+      // -training.session.drillBlock (rows name the drill's type), -training.calendar.title
+      // (one "Month · Week · List" control). Net 0: 4807.
+      // Treenit release (feature switch, Basic row, first-open card, guide, legal): 4833.
+      // Treenit item size: +11 training.diagram.* (size, sizeHint, sizeName.xs / s / m / l, itemSize,
+      // itemSizeLess, itemSizeMore, itemSizeReset, itemSizeValue). 4844.
+      // Dictation echo guard: +training.ai.dictateTooShort / dictateSilent. 4846.
+      // Share per drill: +3 training.share.overview / phase / fromStartRange. 4849.
+      // Treenit #35 Luonnostele (AI) "Kuva": +20 training.ai.* (mode, modeDraw, modePhoto, photoIntro,
+      // privacyPhoto, draftNotePhoto, note, photo.* x13). 4829.
+      // Treenit #35 "Harjoitus kuvasta (AI)": +15 training.aiPlan.* (entry, title, intro, idea,
+      // ideaPlaceholder, dictateDone, privacy, create, sending, errorCutOff, errorInvalid, draftNote,
+      // counts, leftOut_one / _other). 4844.
+      // preview/treenit-all: both above together. 4884.
+      // Ottelulehti share style: +4 training.share.phases / kitTitle / kitBody / playersRange. 4888.
+      // Words (W, owner 2026-12-10): -1 training.share.filePrefix (a file name is the date, time and theme),
+      // +1 training.sessions.noTheme (a list row with no theme). 4888.
+      // preview/treenit-all: with the AI funnel (A). 4912.
+      // Treenit structure (S, owner 2026-12-10): +3 training.segment.*, +1 training.intro.where,
+      // +6 training.newSession.*, +6 training.newDrill.* (the two "+ Uusi" sheets); -1 training.aiPlan.entry,
+      // -1 training.drillsRowSub (the photo button and the Harjoitteet row are gone). 4902 on its own;
+      // preview/treenit-all with the AI funnel: 4926.
+      // + full-screen editor (E, +13 -4). 4935.
+      // Planning + sharing (P, owner 2026-12-10): +26 training.equipment.kind.* (13 fixed types, _one / _other),
+      // +13 training.equipment.* (unitPlayer, groups, groupsLess, groupsMore, groupsHint, own, unitLabel, unitCount,
+      // unitPerPlayer, fromDiagram, manual, reset, resetLabel), +5 drills.focusShowAll, picker.preview,
+      // card.tapToEnlarge, session.dragHandle, session.dragHint.
+      // preview/treenit-all with P: 4979.
+      // Round 2 (owner 2026-12-10): +7 ai.sendingTitle, ai.elapsed, aiPlan.sendingTitle, aiFunnel.progressTitle,
+      // equipment.less, equipment.more, session.dragHintOnce; -5 ai.sending, aiPlan.sending, equipment.manual,
+      // equipment.reset, diagram.sizeShort. 4981.
+      // Round 3 design (Välineet C, editor B + C's selection sheet): +25 (equipment summary/source
+      // lines, quick add; the dock groups, the tray, the templates strip, the selection sheet)
+      // -14 (the palette, the last-used tool, the old popover and strip words). 4992.
+      // Round 4 design A (magnet sheet, start card, zoom; Välineet magnets): +16 (diagram hintSelected, hintZoom,
+      // more, moreTitle, moreAside, moreGroup.players/equipment/draw, sheetCollapse, sheetExpand, startTitle,
+      // startHint, startBlank, team, zoneRectLong, zoomFit) -12 (diagram group.players/moves/equipment/draw,
+      // areaChip, hintMove, layoutShort, trayHintArrow, trayHintPlace, trayMore, trayLess; equipment.ownShort). 4996.
+      // r5 HUB (Tapahtumat hero, Tulossa, Näin aloitat steps): +19 (training.hub.* x12, intro eyebrow/step1-3/
+      // step1Body-step3Body) -5 (intro body/ok/where, calendar list/modeLabel). 5010.
+      // preview/treenit-all: the r5 HUB and the r5 session editor together. 5026.
+      // r5 RUN (run mode, end-of-practice summary, held practice): +41 (training.run.* x11, training.summary.* x17,
+      // training.past.* x7, card allPresent/attendanceHintUnmarked/notMarked/notMarkedShort/notMarkedTitle, lastNote). 5037.
+      // preview/treenit-all: the r5 HUB, the r5 session editor and the r5 run mode together. 5067.
+      // r5 session editor (timeline): +22 session.editorTitle, minutesFree, break, fromLibrary, noDrillMinutes,
+      // blockMinutesOf, saveShort, settingsTitle, settingsDone, settingsOpen, team, wholeAgeGroup, share, menu,
+      // removeMode, removeDone, removingHint, menuEmpty, lastNote, themeNew, addDrillShort, addBreak; -6 session.newTitle,
+      // editTitle, minutesLeft, save, drillsTotal, addDrill. 5012.
+      // r5 library (Harjoitteet): +41 (detail.*, library.*, drills.pointsHeadingShort and the player stepper labels, library.searchShort). 5052.
+      // preview/treenit-all: HUB + session editor + run mode + library together. 5109.
+      // Treenit polish: +29 (share.savedPdf/savedImages _one/_other, saveAgain, oneTap; calendar.weekTapHint;
+      // ai.costLine, costUnderCent, costCents/costCentsMax _one/_other, details, dictateCostShort; suggest.countQuestion,
+      // countHint; slots.periodAlways, periodFromOnly, periodToOnly, daysOffNone, daysOffCount _one/_other;
+      // session.menuSplitHint, menuRemoveHint, menuDeleteHint; warmupPlanModal.total, showAll, showLess)
+      // -9 (share.readyPdf/readyImages _one/_other, share.save, ai.dictateCost, suggest.count, session.themesAll,
+      // session.themesFewer). 5129.
+      // Treenit back fix: +3 (run.chipRunning, run.chipFinished, settings.discardBody). 5132.
+      // Magnet row (owner r5): -7 (diagram more, moreTitle, moreAside, moreGroup.players/equipment/draw, zoneRectLong). 5125.
+      expect(enKeys.length).toBe(5125);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1105,7 +1163,41 @@ describe('Translation File Validation', () => {
       // Treenit #33 phases (+13, see EN above). 4753.
       // Treenit route arrows + pen (+7, see EN above). 4760.
       // Treenit #35 Luonnostele (AI) (+29, see EN above). 4789.
-      expect(fiKeys.length).toBe(4807);
+      // Treenit release (see EN above). 4833. Treenit item size (+11, see EN above). 4844.
+      // Dictation echo guard (+2, see EN above). 4846.
+      // Share per drill: +3 training.share.overview / phase / fromStartRange. 4849.
+      // Treenit #35 "Kuva" (+20, see EN above). 4829.
+      // Treenit #35 "Harjoitus kuvasta" (+15, see EN above). 4844.
+      // preview/treenit-all: both above together. 4884.
+      // Ottelulehti share style (+4, see EN above). 4888.
+      // Words (-1 +1, see EN above). 4888.
+      // Treenit structure (+16 -2, see EN above). preview/treenit-all with the AI funnel: 4926.
+      // + full-screen editor (E, +13 -4). 4935.
+      // Planning + sharing (+44, see EN above).
+      // preview/treenit-all with P: 4979.
+      // Round 2 (owner 2026-12-10): +7 ai.sendingTitle, ai.elapsed, aiPlan.sendingTitle, aiFunnel.progressTitle,
+      // equipment.less, equipment.more, session.dragHintOnce; -5 ai.sending, aiPlan.sending, equipment.manual,
+      // equipment.reset, diagram.sizeShort. 4981.
+      // Round 3 design (Välineet C, editor B + C's selection sheet): +25 (equipment summary/source
+      // lines, quick add; the dock groups, the tray, the templates strip, the selection sheet)
+      // -14 (the palette, the last-used tool, the old popover and strip words). 4992.
+      // Round 4 design A (magnet sheet, start card, zoom; Välineet magnets): +16 (diagram hintSelected, hintZoom,
+      // more, moreTitle, moreAside, moreGroup.players/equipment/draw, sheetCollapse, sheetExpand, startTitle,
+      // startHint, startBlank, team, zoneRectLong, zoomFit) -12 (diagram group.players/moves/equipment/draw,
+      // areaChip, hintMove, layoutShort, trayHintArrow, trayHintPlace, trayMore, trayLess; equipment.ownShort). 4996.
+      // r5 HUB (Tapahtumat hero, Tulossa, Näin aloitat steps): +19 (training.hub.* x12, intro eyebrow/step1-3/
+      // step1Body-step3Body) -5 (intro body/ok/where, calendar list/modeLabel). 5010.
+      // preview/treenit-all: the r5 HUB and the r5 session editor together. 5026.
+      // r5 RUN (run mode, end-of-practice summary, held practice): +41 (training.run.* x11, training.summary.* x17,
+      // training.past.* x7, card allPresent/attendanceHintUnmarked/notMarked/notMarkedShort/notMarkedTitle, lastNote). 5037.
+      // preview/treenit-all: the r5 HUB, the r5 session editor and the r5 run mode together. 5067.
+      // r5 session editor: +22 -6 (see EN above). 5012.
+      // r5 library (Harjoitteet): +41 (detail.*, library.*, drills.pointsHeadingShort and the player stepper labels, library.searchShort). 5052.
+      // preview/treenit-all: HUB + session editor + run mode + library together. 5109.
+      // Treenit polish: +29 -9 (see EN above). 5129.
+      // Treenit back fix: +3 (see EN above). 5132.
+      // Magnet row (owner r5): -7 (diagram more, moreTitle, moreAside, moreGroup.players/equipment/draw, zoneRectLong). 5125.
+      expect(fiKeys.length).toBe(5125);
     });
   });
 });

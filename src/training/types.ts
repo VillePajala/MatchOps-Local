@@ -19,6 +19,7 @@
 
 import { ValidationError } from '@/interfaces/DataStoreErrors';
 import type { GameType } from '@/types/game';
+import { EQUIPMENT_GROUPS_MAX, isEquipmentKind, type EquipmentKind } from './equipment';
 
 // ---------------------------------------------------------------------------
 // Drills
@@ -41,11 +42,27 @@ export const DRILL_CATEGORIES = [
 ] as const;
 export type DrillCategory = (typeof DRILL_CATEGORIES)[number];
 
+/**
+ * One row of a drill's equipment (Välineet). The fields after `color` are the
+ * phase 1 model (equipment.ts): older versions read only `type` and `quantity`.
+ */
 export interface DrillEquipment {
-  /** Free text the coach types ("kartiot", "liivit"); never translated. */
+  /**
+   * An own thing's name as the coach typed it ("liivisarja"), never translated;
+   * for a fixed type (`kind`) its name when saved ("kartiota", "pallo / pelaaja").
+   */
   type: string;
+  /** How many (an auto row: the diagram's count x groups); per player: how many each player needs. */
   quantity: number;
   color?: string;
+  /** A fixed type (EQUIPMENT_KINDS); absent = own text ("Oma väline"). */
+  kind?: EquipmentKind;
+  /** The count is per player ("1 / pelaaja"). */
+  perPlayer?: true;
+  /** Filled from the diagram ("Piirroksesta"), recomputed with it; absent = the coach's own row, never overwritten. */
+  auto?: true;
+  /** The drill's "× ryhmää" multiplier (2-20), on every row; absent = 1. */
+  groups?: number;
 }
 
 /**
@@ -104,7 +121,19 @@ export interface DrillDiagramPlayer {
   label?: string;
   /** A goalkeeper: drawn in the goalkeeper colour with the team colour round it. */
   gk?: true;
+  /**
+   * This player's own size, a multiple of the normal size
+   * (DIAGRAM_ITEM_SCALE_MIN..MAX); absent = 1. The same in every frame.
+   */
+  scale?: number;
 }
+
+/** A player's or a thing's own size: the smallest and the largest multiple of the normal size. */
+export const DIAGRAM_ITEM_SCALE_MIN = 0.5;
+export const DIAGRAM_ITEM_SCALE_MAX = 2.5;
+/** The drill-wide size of the marks (`DrillDiagram.itemScale`): the smallest and the largest. */
+export const DIAGRAM_SIZE_MIN = 0.5;
+export const DIAGRAM_SIZE_MAX = 1.5;
 
 /**
  * The things on the field. Version 1 had cone, goal_small and ball; version 2
@@ -138,12 +167,14 @@ export interface DrillDiagramObject {
   type: DrillObjectType;
   x: number;
   y: number;
-  /** A palette colour (DIAGRAM_COLORS); version 1 allowed any short text, kept as is. */
+  /** A palette colour (DIAGRAM_COLORS); a version 1 hex colour is kept as is (other text is dropped on read). */
   color?: string;
   /** Degrees clockwise, 0..359 (goals, mannequins, ladders, hurdles). */
   rot?: number;
   /** The coach's name tag (coach only). */
   label?: string;
+  /** This thing's own size, as a player's `scale`; absent = 1. A goal grows in length and depth alike. */
+  scale?: number;
 }
 
 /** The MVP subset of the Pelikirja arrow kinds (pass / run / dribble). */
@@ -240,10 +271,18 @@ export interface DrillDiagram {
   phases?: DrillDiagramFrame[];
   /** Freehand pen strokes; absent = none. */
   drawings?: DrillDiagramDrawing[];
+  /**
+   * The size of every mark on the drawing ("Merkkien koko"): players, things,
+   * texts and the arrows' width and heads, a multiple of the normal size
+   * (DIAGRAM_SIZE_MIN..MAX). Positions do not change. Absent = 1, so a
+   * drawing saved before it draws exactly as before. A drill on a big area
+   * (a full pitch) wants smaller marks.
+   */
+  itemScale?: number;
 }
 
 /**
- * The heading of a harjoite's goals list (plan section 13 #9): "Tavoitteet"
+ * The heading of a harjoite's goals list (plan section 13 #9): "Painopisteet"
  * (the default), "Tekninen sisältö" or "Taktinen sisältö". The list itself is
  * `coachingPoints`.
  */
@@ -277,7 +316,7 @@ export interface Drill {
   playersMax?: number;
   /** Fixed focus tag ids (DRILL_FOCUS_TAGS) and own tags; absent when none. Migration 073. */
   focusTags?: string[];
-  /** The heading of `coachingPoints` (#9); absent = "goals" (Tavoitteet). Migration 080. */
+  /** The heading of `coachingPoints` (#9); absent = "goals" (Painopisteet). Migration 080. */
   pointsHeading?: PointsHeading;
   createdAt: string;
   updatedAt: string;
@@ -483,6 +522,34 @@ export interface TrainingSettings {
   slots?: TrainingSlot[];
   slotPeriod?: TrainingSlotPeriod;
   daysOff?: TrainingDayOff[];
+  /**
+   * How each held practice went (r5 run mode): sessionId -> the run's record.
+   * Additive key in the same JSONB record (no migration); capped at
+   * RUNS_MAX, the oldest dropped. Never holds anything about a child.
+   */
+  runs?: Record<string, TrainingRunRecord>;
+  /**
+   * The starter drills the coach has starred (fix C): their ids. The starter
+   * drills are the app's own, so the star is kept here, not on a drill row.
+   * Additive key in the same JSONB record (no migration); at most
+   * FAVORITE_STARTERS_MAX.
+   */
+  favoriteStarters?: string[];
+}
+
+/** "Miten treeni meni?" (optional): Takkusi / Ihan ok / Onnistui. */
+export const TRAINING_RUN_RATINGS = ['rough', 'ok', 'good'] as const;
+export type TrainingRunRating = (typeof TRAINING_RUN_RATINGS)[number];
+
+/** One held practice as run on the Practice Card: when it ran, which blocks were done, how it went. */
+export interface TrainingRunRecord {
+  /** Epoch ms: Start pressed. */
+  startedAt: number;
+  /** Epoch ms: the last block ended or the coach stopped. */
+  endedAt: number;
+  /** Indexes into the session's blocks that were run to the end (or skipped on with Next). */
+  done: number[];
+  rating?: TrainingRunRating;
 }
 
 /** The slots, their period and the days off: what the calendar and the reminder read. */
@@ -515,6 +582,10 @@ export const TRAINING_LIMITS = {
   /** Regular practice slots (#26) and days off. */
   SLOTS_MAX: 14,
   DAYS_OFF_MAX: 100,
+  /** Run records kept in the training settings (r5): the newest. */
+  RUNS_MAX: 100,
+  /** Starred starter drills kept at most (fix C). */
+  FAVORITE_STARTERS_MAX: 200,
   EXPECTED_MAX: 200,
   ATTENDANCE_MAX: 100,
   DIAGRAM_ITEMS_MAX: 60,
@@ -524,7 +595,7 @@ export const TRAINING_LIMITS = {
   DIAGRAM_TEXT_MAX: 40,
   DIAGRAM_ORDER_MAX: 20,
   /** Frames of a phased drill, the first (the diagram itself) included (#33). */
-  DIAGRAM_FRAMES_MAX: 4,
+  DIAGRAM_FRAMES_MAX: 6,
   /** Waypoints of one route arrow; pen strokes per drill and points per stroke. */
   DIAGRAM_VIA_MAX: 8,
   DIAGRAM_DRAWINGS_MAX: 30,
@@ -563,8 +634,16 @@ export function sessionDurationMinutes(session: Pick<TrainingSession, 'durationM
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export const isTrainingDate = (value: unknown): value is string =>
-  typeof value === 'string' && DATE_RE.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+/**
+ * A real calendar date "YYYY-MM-DD". The round trip rejects an impossible day
+ * ("2026-02-30"), which Date.parse rolls over but Postgres `date` refuses (T6):
+ * such a session could never sync.
+ */
+export const isTrainingDate = (value: unknown): value is string => {
+  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
+  const ms = Date.parse(`${value}T00:00:00Z`);
+  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === value;
+};
 
 // ---------------------------------------------------------------------------
 // Normalizers (storage / cloud -> app). Tolerant: drop what is malformed.
@@ -612,6 +691,13 @@ const point = (value: unknown): [number, number] | undefined => {
 const optional = <K extends string, V>(key: K, value: V | undefined): Partial<Record<K, V>> =>
   value === undefined ? {} : ({ [key]: value } as Record<K, V>);
 
+/** A size multiple clamped to min..max (two decimals), or undefined for none / 1 / not a number. */
+const sizeOf = (value: unknown, min: number, max: number): number | undefined => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+  const k = Math.round(Math.min(max, Math.max(min, value)) * 100) / 100;
+  return k === 1 ? undefined : k;
+};
+
 /** Degrees 0..359 (whole), or undefined for none / 0. */
 const rotation = (value: unknown): number | undefined => {
   if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
@@ -625,6 +711,20 @@ const rotation = (value: unknown): number | undefined => {
  * fields are optional (texts defaults to none), so a version 1 diagram draws
  * exactly as before. An unknown (newer) version is null.
  */
+/** A hex colour a version 1 picture may hold ("#f80", "#ff8800", with alpha too). */
+const HEX_COLOR_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+/**
+ * A thing's colour (T15): a palette name, or a hex colour kept from a version 1
+ * picture. Any other text ("toString", a CSS keyword) is dropped and the thing
+ * draws in its own colour.
+ */
+const objectColor = (value: unknown): string | undefined => {
+  const palette = oneOf(DIAGRAM_COLORS, value);
+  if (palette) return palette;
+  return typeof value === 'string' && HEX_COLOR_RE.test(value) ? value : undefined;
+};
+
 export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
   if (!isObject(raw) || (raw.v !== 1 && raw.v !== DRILL_DIAGRAM_VERSION)) return null;
   const cap = TRAINING_LIMITS.DIAGRAM_ITEMS_MAX;
@@ -632,13 +732,19 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
   const colorOf = (value: unknown) => oneOf(DIAGRAM_COLORS, value);
 
   const players: DrillDiagramPlayer[] = [];
+  const playerIds = new Set<string>();
   for (const p of list(raw.players)) {
     if (!isObject(p)) continue;
-    const id = str(p.id, 64);
+    const givenId = str(p.id, 64);
     const x = coord(p.x, 68);
     const y = coord(p.y, 100);
     const side = oneOf(['A', 'B', 'N'] as const, p.side);
-    if (!id || x === undefined || y === undefined || !side) continue;
+    if (!givenId || x === undefined || y === undefined || !side) continue;
+    // T14: a repeated id (malformed data, an AI draft) gets a free one, so every player stays drawn
+    // and keys / phase positions are never ambiguous. The first keeps the id its phases name.
+    let id = givenId;
+    for (let n = 2; playerIds.has(id); n++) id = `${givenId.slice(0, 58)}~${n}`;
+    playerIds.add(id);
     players.push({
       id,
       x,
@@ -646,6 +752,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
       side,
       ...optional('label', str(p.label, TRAINING_LIMITS.DIAGRAM_LABEL_MAX)),
       ...(p.gk === true ? { gk: true as const } : {}),
+      ...optional('scale', sizeOf(p.scale, DIAGRAM_ITEM_SCALE_MIN, DIAGRAM_ITEM_SCALE_MAX)),
     });
   }
   const ids = new Set(players.map((p) => p.id));
@@ -665,9 +772,10 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
       type,
       x,
       y,
-      ...optional('color', str(o.color, 32)),
+      ...optional('color', objectColor(o.color)),
       ...optional('rot', rotation(o.rot)),
       ...(type === 'coach' ? optional('label', str(o.label, TRAINING_LIMITS.DIAGRAM_TAG_MAX)) : {}),
+      ...optional('scale', sizeOf(o.scale, DIAGRAM_ITEM_SCALE_MIN, DIAGRAM_ITEM_SCALE_MAX)),
     });
   }
   const arrows = normalizeArrows(list(raw.arrows));
@@ -726,6 +834,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     ...(teamA || teamB ? { teams: { ...optional('A', teamA), ...optional('B', teamB) } } : {}),
     ...(phases.length > 0 ? { phases } : {}),
     ...(drawings.length > 0 ? { drawings } : {}),
+    ...optional('itemScale', sizeOf(raw.itemScale, DIAGRAM_SIZE_MIN, DIAGRAM_SIZE_MAX)),
   };
 }
 
@@ -778,7 +887,9 @@ function normalizeArrows(items: unknown[]): DrillDiagramArrow[] {
 }
 
 /**
- * Frames 2-4 (#33): at most DIAGRAM_FRAMES_MAX - 1 of them; a position kept
+ * Frames 2-6 (#33; up to 4 frames before phase 1 of the release): at most
+ * DIAGRAM_FRAMES_MAX - 1 of them, extra ones dropped from the end (older data
+ * has at most 3, so it reads as it was); a position kept
  * only for an id the diagram has (a player, or a thing with an id), on the
  * board; a turn only for a thing. Anything else is dropped.
  */
@@ -818,7 +929,23 @@ function normalizeEquipment(raw: unknown): DrillEquipment[] {
     const quantity = typeof item.quantity === 'number' && Number.isFinite(item.quantity)
       ? Math.min(999, Math.max(0, Math.round(item.quantity)))
       : 1;
-    out.push({ type, quantity, ...optional('color', str(item.color, 32)) });
+    // The phase 1 fields as stored (P: Välineet); an older free-text row stays as it is
+    // (the editor and the kit list read its fixed type from the text: equipment.ts resolveEquipment).
+    const kind = isEquipmentKind(item.kind) ? item.kind : undefined;
+    const perPlayer = kind !== undefined && item.perPlayer === true;
+    const groups =
+      typeof item.groups === 'number' && Number.isFinite(item.groups) && item.groups >= 2
+        ? Math.min(EQUIPMENT_GROUPS_MAX, Math.round(item.groups))
+        : undefined;
+    out.push({
+      type,
+      quantity,
+      ...optional('color', str(item.color, 32)),
+      ...optional('kind', kind),
+      ...(perPlayer ? { perPlayer: true as const } : {}),
+      ...(kind !== undefined && item.auto === true ? { auto: true as const } : {}),
+      ...optional('groups', groups),
+    });
   }
   return out;
 }
@@ -1191,6 +1318,8 @@ export function normalizeTrainingSettings(raw: unknown): TrainingSettings | unde
   const slots = normalizeSlots(raw.slots);
   const slotPeriod = normalizeSlotPeriod(raw.slotPeriod);
   const daysOff = normalizeDaysOff(raw.daysOff);
+  const runs = normalizeRuns(raw.runs);
+  const favoriteStarters = normalizeFavoriteStarters(raw.favoriteStarters);
   const out: TrainingSettings = {
     ...(typeof raw.attendanceEnabled === 'boolean' ? { attendanceEnabled: raw.attendanceEnabled } : {}),
     ...(levels.length > 0 ? { levels } : {}),
@@ -1198,8 +1327,45 @@ export function normalizeTrainingSettings(raw: unknown): TrainingSettings | unde
     ...(slots.length > 0 ? { slots } : {}),
     ...(slotPeriod ? { slotPeriod } : {}),
     ...(daysOff.length > 0 ? { daysOff } : {}),
+    ...(runs ? { runs } : {}),
+    ...(favoriteStarters.length > 0 ? { favoriteStarters } : {}),
   };
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** The starred starter drills (fix C): starter ids only, each once, at most FAVORITE_STARTERS_MAX. */
+export function normalizeFavoriteStarters(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const ids = raw.filter((id): id is string => typeof id === 'string' && /^starter_[a-z0-9_]{1,80}$/.test(id));
+  return [...new Set(ids)].slice(0, TRAINING_LIMITS.FAVORITE_STARTERS_MAX);
+}
+
+/** A sane epoch ms (2020 .. 2100). */
+const epochMs = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 1_577_836_800_000 && value <= 4_102_444_800_000 ? Math.round(value) : undefined;
+
+/** The run records (r5): each checked; a malformed one is dropped; at most RUNS_MAX, the newest kept. */
+export function normalizeRuns(raw: unknown): Record<string, TrainingRunRecord> | undefined {
+  if (!isObject(raw)) return undefined;
+  const list: [string, TrainingRunRecord][] = [];
+  for (const [id, r] of Object.entries(raw).slice(0, TRAINING_LIMITS.RUNS_MAX * 2)) {
+    if (id.length < 1 || id.length > 200 || !isObject(r)) continue;
+    const startedAt = epochMs(r.startedAt);
+    const endedAt = epochMs(r.endedAt);
+    if (startedAt === undefined || endedAt === undefined || endedAt < startedAt) continue;
+    const done = [
+      ...new Set(
+        (Array.isArray(r.done) ? r.done : []).filter(
+          (n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < TRAINING_LIMITS.BLOCKS_MAX,
+        ),
+      ),
+    ].sort((a, b) => a - b);
+    const rating = oneOf(TRAINING_RUN_RATINGS, r.rating);
+    list.push([id, { startedAt, endedAt, done, ...(rating ? { rating } : {}) }]);
+  }
+  if (list.length === 0) return undefined;
+  list.sort((a, b) => b[1].endedAt - a[1].endedAt);
+  return Object.fromEntries(list.slice(0, TRAINING_LIMITS.RUNS_MAX));
 }
 
 /** HH:MM -> minutes from midnight (the format is checked by the caller). */
