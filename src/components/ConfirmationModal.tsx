@@ -11,6 +11,7 @@ import {
   dialogBodyStyle,
 } from '@/styles/modalStyles';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { MODAL_BACKDROP_BLOCKING, Z_LAYER } from '@/styles/modalStyles';
 
 export interface ConfirmationModalProps {
@@ -25,6 +26,12 @@ export interface ConfirmationModalProps {
   isConfirming?: boolean;
   confirmDisabled?: boolean;
   variant?: 'danger' | 'primary';
+  /**
+   * Opt in: the device back button cancels the dialog (its own pre-pushed
+   * history entry). Off by default because many hosts already register their
+   * confirm themselves - two registrations would make one back press vanish.
+   */
+  hardwareBack?: boolean;
 }
 
 /**
@@ -53,6 +60,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   isConfirming = false,
   confirmDisabled = false,
   variant = 'primary',
+  hardwareBack = false,
 }) => {
   const { t } = useTranslation();
   const modalRef = useRef<HTMLDivElement>(null);
@@ -63,6 +71,8 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   // Ref to avoid effect churn when parent re-renders with new onCancel reference
   const onCancelRef = useRef(onCancel);
   useEffect(() => { onCancelRef.current = onCancel; }, [onCancel]);
+
+  useHardwareBackSubLevel(isOpen && hardwareBack, () => onCancelRef.current());
 
   // Focus trap: keeps Tab cycling within modal
   useFocusTrap(modalRef, isOpen);

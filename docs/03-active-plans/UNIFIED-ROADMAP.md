@@ -1,6 +1,6 @@
 # MatchOps-Local: Unified Project Roadmap
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-09
 **Status**: 🚀 **LIVE IN PRODUCTION** (Google Play, released 2026-06-09; current build 1.0.9, targetSdk 36) · **Free** (no billing)
 **Purpose**: Single, prioritized source of truth for remaining work. The open sections below list ONLY unfinished or not-started work; everything shipped, dropped or decided is one line in **✅ Completed (history)** at the bottom.
 
@@ -163,7 +163,10 @@ invisible.
 
 ### The big one: a second app is already fully specified - decided 2026-12-03
 
-- [ ] **Training planner (Harjoitukset) - built INSIDE MatchOps** *(owner decision 2026-12-03)*.
+- [x] **Training planner (Treenit) - built INSIDE MatchOps** *(owner decision 2026-12-03)* -
+  **released to everyone 2026-12-09** (PR `feat/treenit-release`, free, marked "Uusi"; cloud and
+  local mode; the one rollback switch is `TRAINING_FOR_EVERYONE` in `src/training/feature.ts`;
+  data paths never gated). Watch 1-2 months (sessions made, weekly return) before any pricing.
   `docs/11-blueprint/` is a 20-file build blueprint (Feb 2026) for a training-session planner:
   exercise library with a visual diagram editor, station rotations, and a "Practice Card" (the
   whole session as one glanceable grid for the field). It was written for a separate "MatchOps
@@ -554,6 +557,7 @@ The manual checklist `user-flow-testing-plan.md` (the root `TESTING-PLAN.md` mer
 
 | Date | Update |
 |------|--------|
+| 2026-12-09 | 🏃 **Treenit released to everyone** (PR `feat/treenit-release`): code switch `TRAINING_FOR_EVERYONE` (no SQL grant; cloud + local mode; the `training` account flag only matters if the switch is turned off), training data paths in the cloud->local migration and hydration ungated, basic-layout "Treenit" row, first-open card, "Uusi" tab badge, timer stop confirm, shorter Home reminder, Home row only for coaches with a practice or a slot, starter filter labels, local store / thumbnail / share memory fixes, privacy policy + terms + families' notice additions (owner approval pending in the PR), public release note. Plan: [`training-planner-plan.md`](./training-planner-plan.md). |
 | 2026-12-03 | 🏃 **Training planner decided: built INSIDE MatchOps** (owner). No separate "MatchOps Practice" app; one app for the coach's whole week. "The big one: a second app…" now records the decision; the owner's position reads "one app with modules on one data core"; the Ecosystem direction note updated; `business-strategy.md` product table updated; `docs/11-blueprint/README.md` marked as source material. **New:** [`training-planner-plan.md`](./training-planner-plan.md) - what to take / change / drop from the blueprint, a Harjoitukset Home tab + a this-week strip on Pelit, data model on the existing core (per-coach first, team-shared after the club layer), links to Pelikirja, warm-up plan, match reports, Taso and the club layer, MVP with acceptance criteria, phases with effort, open questions. |
 | 2026-12-03 | 🏟️ **Club layer plan drafted** ([`club-layer-plan.md`](./club-layer-plan.md)), encoding the owner's 2026-12-01…03 decisions (verified club user, coach-per-team access in RLS, one server sync per club with the allow-list, light fixture list, tournaments into the planner, club theming, legal gate). For owner review. |
 | 2026-12-02 | 🧹 **Taso docs swept to the read-only reality.** Every plan, target and claim that assumed writing to Taso, a PalloID sign-in for third parties or two-way sync is now marked superseded (dated, linked to [`taso-torneopal-api.md` §11](../10-analysis/taso-torneopal-api.md#11-palloliittos-answer-2026-12-02)) with the current position stated: write = not available, not expected; read = per club with the club's key and consent; other clubs' data = separate media-style, likely paid agreement (open whether a coaching app qualifies); route B closed, route A (club key, read-only) the realistic integration, route C the same limits; the manual Pöytäkirja → Taso copy stays and is worth optimising. Touched: this roadmap (item 3, 5, 6, owner's position, Business path C, the official companion memo, P4 Taso), `taso-torneopal-api.md` (current-position box, §4, §5, Decision, §8 Phase 2, §9.1, §9.6, §10 / §10.1 / §10.2, §11), `local-first-philosophy.md`, ADR-003, `future-vision.md`, `desktop-workspaces-plan.md`, `monetization-strategies.md`. **New:** [§12](../10-analysis/taso-torneopal-api.md#12-data-map-what-matchops-would-read-from-taso-2026-12-02) - the data map for a read trial (NEED / WANT / NEVER fields with purposes, plus handling rules: key only server-side in Supabase Vault, no raw responses stored, own-team only, daily + on demand, DPA with the club before real use). Site and README promised no integration; unchanged. |
