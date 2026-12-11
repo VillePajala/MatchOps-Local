@@ -3,6 +3,11 @@
   "releases": [
     {
       "date": "2026-12-11",
+      "en": ["Bug fix: the pitch no longer loses its grass and lines when you come back to the app from the background."],
+      "fi": ["Korjaus: kentän nurmi ja viivat eivät enää katoa, kun palaat sovellukseen taustalta."]
+    },
+    {
+      "date": "2026-12-11",
       "internal": true,
       "en": ["Back button: one press closes one step, never the app; a running practice keeps going with a chip on Home and Treenit."],
       "fi": ["Takaisin-painike: yksi painallus sulkee yhden vaiheen, ei sovellusta; käynnissä oleva treeni jatkuu ja näkyy Kotona ja Treeneissä."]
