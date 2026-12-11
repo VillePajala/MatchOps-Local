@@ -4,7 +4,7 @@
 
 import React from 'react';
 import { render, fireEvent } from '../../../tests/utils/test-utils';
-import SoccerField, { SoccerFieldHandle } from '../SoccerField';
+import SoccerField, { SoccerFieldHandle, createFieldBackgroundCached, invalidateFieldBackgroundCache } from '../SoccerField';
 import { Player, Opponent, Point } from '@/types';
 
 // The chain sheet's phone-back registration is covered in its own suites.
@@ -584,6 +584,70 @@ describe('SoccerField Component - Interaction Testing', () => {
       expect(rafCallback).toHaveBeenCalled();
 
       window.requestAnimationFrame = originalRAF;
+    });
+  });
+
+  /**
+   * Chrome on Android drops GPU-backed canvas pixels in the background and
+   * fires contextlost/contextrestored on the canvas - possibly after the
+   * resume repaints above already ran.
+   * @critical - the "pitch lines vanish after background" bug
+   */
+  describe('Canvas context loss recovery', () => {
+    it('schedules a redraw when the main canvas context is restored', () => {
+      const originalRAF = window.requestAnimationFrame;
+      const rafCallback = jest.fn();
+      window.requestAnimationFrame = jest.fn((cb) => {
+        rafCallback();
+        cb(0);
+        return 0;
+      });
+      try {
+        render(<SoccerField {...defaultProps} />);
+        rafCallback.mockClear();
+        const canvas = document.querySelector('canvas') as HTMLCanvasElement;
+        canvas.dispatchEvent(new Event('contextlost'));
+        expect(rafCallback).not.toHaveBeenCalled(); // loss alone: wait for restore
+        canvas.dispatchEvent(new Event('contextrestored'));
+        expect(rafCallback).toHaveBeenCalled();
+      } finally {
+        window.requestAnimationFrame = originalRAF;
+      }
+    });
+
+    it('removes the canvas context listeners on unmount', () => {
+      const { unmount } = render(<SoccerField {...defaultProps} />);
+      const canvas = document.querySelector('canvas') as HTMLCanvasElement;
+      const removeSpy = jest.spyOn(canvas, 'removeEventListener');
+      unmount();
+      const removed = removeSpy.mock.calls.map((c) => c[0]);
+      expect(removed).toEqual(expect.arrayContaining(['contextlost', 'contextrestored']));
+    });
+
+    it('rebuilds a cached background whose context was lost instead of blitting it', () => {
+      invalidateFieldBackgroundCache();
+      // jest-canvas-mock's context has no isContextLost - give it a switchable one.
+      let lost = false;
+      const ctxProto = CanvasRenderingContext2D.prototype as unknown as { isContextLost?: () => boolean };
+      const hadOwn = Object.prototype.hasOwnProperty.call(ctxProto, 'isContextLost');
+      const previous = ctxProto.isContextLost;
+      ctxProto.isContextLost = () => lost;
+      try {
+        const mainCtx = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
+        const first = createFieldBackgroundCached(mainCtx, 120, 80, false, 'soccer', 2);
+        // Healthy hit: the same bitmap is reused.
+        expect(createFieldBackgroundCached(mainCtx, 120, 80, false, 'soccer', 2)).toBe(first);
+
+        lost = true;
+        const rebuilt = createFieldBackgroundCached(mainCtx, 120, 80, false, 'soccer', 2);
+        expect(rebuilt).not.toBe(first);
+        lost = false;
+        expect(createFieldBackgroundCached(mainCtx, 120, 80, false, 'soccer', 2)).toBe(rebuilt);
+      } finally {
+        if (hadOwn) ctxProto.isContextLost = previous;
+        else delete ctxProto.isContextLost;
+        invalidateFieldBackgroundCache();
+      }
     });
   });
 

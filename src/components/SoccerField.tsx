@@ -1021,7 +1021,13 @@ export function isPositionOccupied(
  * Max size of 10 entries should cover typical use (normal + tactics for 5 resolutions).
  */
 const MAX_CACHE_SIZE = 10;
-const backgroundCache: Map<string, HTMLCanvasElement> = new Map();
+// Each entry keeps its context so a hit can check isContextLost(): Chrome can
+// drop a GPU-backed canvas's pixels (contextlost) while the page stays cached.
+interface CachedBackground {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+}
+const backgroundCache: Map<string, CachedBackground> = new Map();
 
 // Generation counter folded into every cache key. Android can silently discard
 // the backing store of an offscreen canvas while the page is hidden - the map
@@ -1040,19 +1046,26 @@ export const invalidateFieldBackgroundCache = (): void => {
  * Gets an item from the LRU cache, moving it to "most recently used" position.
  */
 const getFromCache = (key: string): HTMLCanvasElement | undefined => {
-  if (!backgroundCache.has(key)) return undefined;
+  const value = backgroundCache.get(key);
+  if (!value) return undefined;
+
+  // A lost context means a blank bitmap: drop it and re-render (cache miss)
+  // instead of blitting nothing. isContextLost is missing in older engines.
+  if (typeof value.ctx.isContextLost === 'function' && value.ctx.isContextLost()) {
+    backgroundCache.delete(key);
+    return undefined;
+  }
 
   // Move to end (most recently used) by deleting and re-adding
-  const value = backgroundCache.get(key)!;
   backgroundCache.delete(key);
   backgroundCache.set(key, value);
-  return value;
+  return value.canvas;
 };
 
 /**
  * Adds an item to the LRU cache, evicting oldest entry if at max size.
  */
-const addToCache = (key: string, value: HTMLCanvasElement): void => {
+const addToCache = (key: string, value: CachedBackground): void => {
   // If key exists, delete it first (will be re-added at end)
   if (backgroundCache.has(key)) {
     backgroundCache.delete(key);
@@ -1074,7 +1087,8 @@ const addToCache = (key: string, value: HTMLCanvasElement): void => {
 // Removed: formatTime helper - unused function (time display not implemented in SoccerField component)
 
 // Helper function to create and cache the field background
-const createFieldBackgroundCached = (
+// @exported for testing
+export const createFieldBackgroundCached = (
   context: CanvasRenderingContext2D,
   W: number,
   H: number,
@@ -1113,7 +1127,7 @@ const createFieldBackgroundCached = (
   drawFieldMarkings(offscreenCtx, W, H, fieldConfig);
 
   // Cache the result using LRU cache (prevents memory leak from unbounded growth)
-  addToCache(cacheKey, offscreenCanvas);
+  addToCache(cacheKey, { canvas: offscreenCanvas, ctx: offscreenCtx });
   return offscreenCanvas;
 };
 
@@ -2008,11 +2022,28 @@ const SoccerFieldInner = forwardRef<SoccerFieldHandle, SoccerFieldProps>(({
       scheduleResumeRedraw();
     };
 
+    // Chrome on Android can drop the GPU-backed canvas pixels without any
+    // visibility event (or after the resume passes above already ran). The
+    // browser restores the context by itself (contextlost is deliberately NOT
+    // preventDefault-ed); repaint everything once it does. On loss, retire the
+    // cached bitmaps so no draw in between blits a blank one.
+    const canvas = canvasRef.current;
+    const handleContextLost = () => {
+      invalidateFieldBackgroundCache();
+    };
+    const handleContextRestored = () => {
+      scheduleResumeRedraw();
+    };
+
+    canvas?.addEventListener('contextlost', handleContextLost);
+    canvas?.addEventListener('contextrestored', handleContextRestored);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('pageshow', handlePageShow);
     window.addEventListener('focus', handleFocus);
     window.addEventListener('app-resume', handleAppResume);
     return () => {
+      canvas?.removeEventListener('contextlost', handleContextLost);
+      canvas?.removeEventListener('contextrestored', handleContextRestored);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pageshow', handlePageShow);
       window.removeEventListener('focus', handleFocus);
