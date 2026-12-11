@@ -195,18 +195,21 @@ def native_tap(x, y):
 
 def tap_css(cx, cy):
     """A real touch at CSS point (cx, cy), calibrated against the page."""
-    js(CAL_INSTALL_JS)
-    if OFF[0] is None:
-        # First guess: web view below the status bar.
-        OFF[0] = [0, 0]
-    ex, ey = cx + OFF[0][0], cy + OFF[0][1]
-    native_tap(ex, ey)
-    time.sleep(0.4)
-    cal = js("return window.__iosCal")
-    if cal is None:
+    guesses = ([OFF[0]] if OFF[0] else []) + [[0, 0], [0, 60], [0, 100], [0, -40]]
+    cal = None
+    for g in guesses:
+        js(CAL_INSTALL_JS)
+        ex, ey = cx + g[0], cy + g[1]
+        native_tap(ex, ey)
+        time.sleep(0.4)
+        cal = js("return window.__iosCal")
+        if cal is not None:
+            OFF[0] = [ex - cal[0], ey - cal[1]]
+            break
         js("window.__iosArm = false")
-        raise RuntimeError(f"calibration tap at ({ex:.0f},{ey:.0f}) did not reach the page")
-    OFF[0] = [ex - cal[0], ey - cal[1]]
+        time.sleep(0.8)
+    if cal is None:
+        raise RuntimeError(f"calibration taps around css ({cx:.0f},{cy:.0f}) did not reach the page")
     time.sleep(0.6)  # let the swallow window pass (and avoid a double-tap)
     js("window.__iosBlockUntil = 0")
     native_tap(cx + OFF[0][0], cy + OFF[0][1])
