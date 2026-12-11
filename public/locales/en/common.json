@@ -4961,10 +4961,15 @@
       "editShort": "Edit",
       "nextShort": "Next",
       "stopTitle": "Stop the practice session?",
-      "stopBody": "The timer is reset.",
+      "stopBody": "The practice ends and you see the summary.",
       "stopConfirm": "Stop",
       "stopCancel": "Keep going",
-      "tapToEnlarge": "Tap to enlarge"
+      "tapToEnlarge": "Tap to enlarge",
+      "allPresent": "Everyone here",
+      "attendanceHintUnmarked": "Tap the players who are away, or mark everyone here.",
+      "notMarked": "not marked",
+      "notMarkedShort": "Not marked",
+      "notMarkedTitle": "Not marked yet"
     },
     "warmupRow": "Warm-up",
     "warmupRowSub": "Before games, and as a drill in your practice sessions",
@@ -5424,6 +5429,50 @@
       "held": "Held",
       "drillsLabel": "Drills",
       "break": "Break"
+    },
+    "lastNote": "Last time:",
+    "past": {
+      "held": "Held",
+      "here": "{{here}}/{{total}} here",
+      "plan": "The plan",
+      "reopen": "Back to planned",
+      "reopenTitle": "Mark as not held?",
+      "reopenBody": "The practice goes back to planned. Its note stays.",
+      "reopenConfirm": "Back to planned"
+    },
+    "run": {
+      "addMinuteLabel": "One more minute for this drill",
+      "break": "Break",
+      "drillEnds": "drill ends",
+      "drillWord": "Drill",
+      "endsAt": "Practice ends {{time}}",
+      "lastDrill": "Last drill",
+      "nextAt": "Next {{time}}",
+      "phase": "Phase {{n}}/{{total}}",
+      "practiceEnds": "Practice ends {{time}}",
+      "previous": "Previous drill",
+      "remainingLeft": "left"
+    },
+    "summary": {
+      "title": "Practice done",
+      "minUnit": "min",
+      "planned": "planned {{n}}",
+      "drillsDone": "drills done",
+      "here": "here",
+      "doneMark": "Done",
+      "nextTitle": "What next?",
+      "nextHint": "Shows when you plan the next practice.",
+      "nextPlaceholder": "e.g. first touch with the weaker foot…",
+      "dictate": "Dictate the note",
+      "ratingTitle": "How did it go?",
+      "optional": "optional",
+      "rating": {
+        "rough": "Rough",
+        "ok": "Okay",
+        "good": "Went well"
+      },
+      "skip": "Skip",
+      "save": "Save"
     }
   },
   "clubAdmin": {
