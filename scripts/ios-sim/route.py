@@ -272,6 +272,38 @@ def page_state():
     """)
 
 
+DIAG_JS = r"""
+const done = arguments[arguments.length - 1];
+const out = { url: location.href, ready: document.readyState, title: document.title,
+  text: (document.body && document.body.innerText || '').slice(0, 300),
+  sw: !!navigator.serviceWorker && !!navigator.serviceWorker.controller,
+  errors: window.__iosErrors || [],
+  resources: performance.getEntriesByType('resource').map(r => [r.name.replace(location.origin, ''), r.responseStatus || 0, Math.round(r.duration)]).slice(-60) };
+const t = setTimeout(() => { out.supabase = 'timeout'; done(out); }, 8000);
+try { out.ls = Object.keys(localStorage); } catch (e) { out.ls = 'error ' + e; }
+if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(rs => { out.swRegs = rs.map(r => [r.scope, !!r.active, !!r.waiting, !!r.installing]); });
+fetch(arguments[0] + '/auth/v1/health', { headers: { apikey: arguments[1] } })
+  .then(r => { out.supabase = r.status; }).catch(e => { out.supabase = 'error ' + e; })
+  .finally(() => { clearTimeout(t); done(out); });
+"""
+
+
+def diagnostics(name):
+    """Page state, failed loads, JS errors and whether Supabase is reachable from the page."""
+    try:
+        web()
+        d = D.execute_async_script(DIAG_JS, os.environ.get("SUPABASE_URL", ""), os.environ.get("SUPABASE_ANON_KEY", ""))
+    except Exception as e:  # noqa: BLE001
+        d = {"error": str(e)[:300]}
+    try:
+        d["console"] = [str(x)[:300] for x in (D.get_log("safariConsole") or [])][-80:]
+    except Exception as e:  # noqa: BLE001
+        d["console"] = f"unavailable: {str(e)[:120]}"
+    with open(os.path.join(OUT, f"diag-{name}.json"), "w") as f:
+        json.dump(d, f, indent=1, ensure_ascii=False, default=str)
+    return d
+
+
 def dump_sources(name):
     try:
         native()
@@ -364,7 +396,11 @@ def s_start():
     time.sleep(3)
     dismiss_safari_tip()
     pass_cert_warning()
-    wait_for({"tid": "login-intro-signin"}, 120)
+    try:
+        wait_for({"tid": "login-intro-signin"}, 120)
+    except RuntimeError:
+        d = diagnostics("start")
+        raise RuntimeError(f"start screen did not appear; page text {d.get('text','')[:80]!r}, supabase from page: {d.get('supabase')}")
     time.sleep(1.5)
     st = page_state()
     with open(os.path.join(OUT, "page-state-safari.json"), "w") as f:
@@ -589,23 +625,24 @@ def h_add_to_home_screen():
     native_tap_el(el)
     time.sleep(2)
     shot("home-share-sheet")
-    labels = ["Add to Home Screen", "Lisää Koti-valikkoon", "Lisää kotivalikkoon", "Lisää Koti-näyttöön"]
-    try:
-        el = native_find(labels, timeout=4)
-    except RuntimeError:
-        # Scroll the share sheet's action list.
+    q = ("(label CONTAINS[c] 'Koti-valikkoon' OR label CONTAINS[c] 'kotivalikkoon' OR label CONTAINS[c] 'Home Screen')"
+         " AND type IN {'XCUIElementTypeButton','XCUIElementTypeCell','XCUIElementTypeStaticText'}")
+    el = None
+    for i in range(4):
+        found = [e for e in D.find_elements(AppiumBy.IOS_PREDICATE, q) if e.is_displayed()]
+        if found:
+            el = found[0]
+            break
+        # iOS 26: the action list is below the fold of the share sheet; iOS 18: a long list.
         size = D.get_window_size()
-        for _ in range(3):
-            D.execute_script("mobile: swipe", {"direction": "up"})
-            time.sleep(1)
-            try:
-                el = native_find(labels, timeout=2)
-                break
-            except RuntimeError:
-                pass
-        else:
-            dump_sources("share-sheet")
-            raise
+        D.execute_script("mobile: dragFromToForDuration", {"duration": 0.2, "fromX": size["width"] / 2, "fromY": size["height"] * 0.85,
+                                                          "toX": size["width"] / 2, "toY": size["height"] * 0.35})
+        time.sleep(1.2)
+        shot(f"home-share-sheet-scrolled-{i + 1}")
+    if el is None:
+        dump_sources("share-sheet")
+        raise RuntimeError("no 'Add to Home Screen' action in the share sheet")
+    log("add-to-home action:", el.get_attribute("label"))
     native_tap_el(el)
     time.sleep(2.5)
     shot("home-add-dialog")
@@ -749,6 +786,7 @@ def main():
     # The simulator is already booted by run.sh; no Simulator.app window needed
     # (screenshots and video come from simctl), and boots get more time.
     o.set_capability("appium:isHeadless", True)
+    o.set_capability("appium:showSafariConsoleLog", True)
     o.set_capability("appium:simulatorStartupTimeout", 300000)
     if os.environ.get("WDA_DD"):
         o.set_capability("appium:usePrebuiltWDA", True)

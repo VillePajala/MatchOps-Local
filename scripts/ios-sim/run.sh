@@ -97,6 +97,8 @@ trap cleanup EXIT
 bash "$HERE/staging-account.sh" create "$EMAIL" "$PASSWORD" > "$OUT/account.txt" || { echo "account creation failed"; exit 1; }
 echo "Throwaway account: $EMAIL"
 
+SUPABASE_URL=$(grep '^NEXT_PUBLIC_SUPABASE_URL=' .env.development | cut -d= -f2-) \
+SUPABASE_ANON_KEY=$(grep '^NEXT_PUBLIC_SUPABASE_ANON_KEY=' .env.development | cut -d= -f2-) \
 UDID="$UDID" OUT="$OUT" BASE_URL="https://localhost:$HTTPS_PORT" EMAIL="$EMAIL" PASSWORD="$PASSWORD" \
   DEVICE_NAME="$DEVICE_NAME iOS $(xcrun simctl list devices -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(rt.split('iOS-')[1].replace('-','.') for rt,xs in d.items() for x in xs if x['udid']=='$UDID'))")" \
   "$VENV/bin/python" "$HERE/route.py" 2>&1 | tee "$OUT/route.log"
