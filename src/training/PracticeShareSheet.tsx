@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiArrowDownTray, HiOutlineDevicePhoneMobile, HiOutlineDocumentText, HiOutlineShare, HiXMark } from 'react-icons/hi2';
+import { HiArrowDownTray, HiCheckCircle, HiOutlineDevicePhoneMobile, HiOutlineDocumentText, HiOutlineShare, HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import logger from '@/utils/logger';
@@ -18,6 +18,8 @@ import {
   wizardCloseButtonStyle,
 } from '@/styles/modalStyles';
 import { buildShareModel } from './shareModel';
+import { getStarterDrills } from './starterDrills';
+import { useDrills } from './useDrills';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 import type { ShareFiles, ShareKind } from './sharePractice';
 import type { TrainingSession } from './types';
@@ -30,14 +32,17 @@ type State =
 
 /**
  * "Jaa" on the Practice Card (plan section 13 #8): the practice as a PDF
- * (A4 landscape, to print) or as phone-portrait images (to read on the field
- * without a PDF reader), made on the device. Once made, "Jaa" opens the
- * phone's share sheet (WhatsApp ...) where the device can share files, and
- * "Tallenna" saves them. Level tags never appear; there are no links.
+ * (portrait pages, read on a phone) or as phone-portrait images (to read on the field
+ * without a PDF reader), made on the device. One tap on a format makes the
+ * files AND saves them on the device (polish #6: no second "Tallenna" step);
+ * then "Jaa" opens the phone's share sheet (WhatsApp ...) where the device can
+ * share files, and "Tallenna uudelleen" saves again (a browser that blocked
+ * the download). Level tags never appear; there are no links.
  */
 export default function PracticeShareSheet({
   session,
   ageGroup,
+  teamName,
   gameType,
   playerName,
   coachName,
@@ -46,6 +51,7 @@ export default function PracticeShareSheet({
 }: {
   session: TrainingSession;
   ageGroup?: string;
+  teamName?: string;
   gameType: GameType;
   playerName: (id: string) => string;
   coachName: (id: string) => string | undefined;
@@ -53,6 +59,12 @@ export default function PracticeShareSheet({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  // The library drills (own and starter): a harjoite's type, player count and equipment come from there.
+  const { drills } = useDrills();
+  const drillInfo = useMemo(() => {
+    const byId = new Map([...getStarterDrills(i18n?.language), ...drills].map((d) => [d.id, d]));
+    return (id: string) => byId.get(id);
+  }, [drills, i18n?.language]);
   const [state, setState] = useState<State>({ step: 'choose' });
   const busy = state.step === 'making';
   useEscapeToClose(!busy, onClose);
@@ -67,13 +79,17 @@ export default function PracticeShareSheet({
     setState({ step: 'making', kind });
     try {
       const share = await import('./sharePractice');
-      const model = buildShareModel({ session, t, locale: i18n?.language, ageGroup, playerName, coachName, poolIds });
+      const model = buildShareModel({ session, t, locale: i18n?.language, ageGroup, teamName, playerName, coachName, poolIds, drillInfo });
       const result = await share.makeShareFiles(model, kind, {
         gameType,
         date: session.date,
-        filePrefix: t('training.share.filePrefix', 'practice'),
+        time: session.startTime,
+        theme: session.theme,
         pageLabel: (n, total) => t('training.share.page', 'Page {{n}} / {{total}}', { n, total }),
+        phasesLabel: (n) => t('training.share.phases', '{{n}} phases', { n }),
       });
+      // Saved straight away: a download needs no fresh tap, unlike the share sheet.
+      share.downloadFiles(result.files);
       setState({ step: 'ready', result, canShare: share.canShareFiles(result.files) });
     } catch (error) {
       logger.error('[PracticeShareSheet] Could not make the files', error);
@@ -84,7 +100,7 @@ export default function PracticeShareSheet({
   const shareNow = async (result: ShareFiles) => {
     const share = await import('./sharePractice');
     try {
-      await share.shareFiles(result.files, session.theme?.trim() || t('training.sessions.untitled', 'Training session'));
+      await share.shareFiles(result.files, session.theme?.trim() || t('training.sessions.untitled', 'Practice session'));
     } catch (error) {
       // The share sheet failed (not a cancel): save the files instead.
       logger.warn('[PracticeShareSheet] Share failed, downloading instead', error);
@@ -114,14 +130,14 @@ export default function PracticeShareSheet({
         <Icon className="h-7 w-7 flex-shrink-0 text-ink" aria-hidden="true" />
         <span className="min-w-0 flex-1">
           <span className="block text-[17px] font-bold text-ink">
-            {kind === 'pdf' ? t('training.share.pdf', 'PDF to print') : t('training.share.images', 'Images for phones')}
+            {kind === 'pdf' ? t('training.share.pdf', 'PDF file') : t('training.share.images', 'Images for phones')}
           </span>
           <span className="block text-[13px] leading-snug text-ink-3">
             {kind === 'images'
-              ? t('training.share.imagesBody', 'Portrait pictures to read on the field, no PDF reader needed.')
+              ? t('training.share.imagesBody', 'An overview, then one picture per drill: to read on the field, no PDF reader needed.')
               : TRAINING_GROUPS_ENABLED
-                ? t('training.share.pdfBody', 'A4 landscape: timeline, drills with pictures, who leads where, groups.')
-                : t('training.share.pdfBodyPlain', 'A4 landscape: the timeline and the drills with their pictures.')}
+                ? t('training.share.pdfBody', 'A4 pages: the whole practice session on page 1 (running order, every drill as a picture, equipment), then who leads where, the groups and each drill on its own page.')
+                : t('training.share.pdfBodyPlain', 'A4 pages: the whole practice session on page 1 (running order, every drill as a picture, equipment), then each drill on its own page.')}
           </span>
         </span>
         {state.step === 'making' && state.kind === kind && (
@@ -143,7 +159,7 @@ export default function PracticeShareSheet({
       >
         <div className="flex items-center gap-3">
           <h2 id="practice-share-title" className={`${dialogTitleStyle} min-w-0 flex-1`}>
-            {t('training.share.title', 'Share the practice')}
+            {t('training.share.title', 'Share the practice session')}
           </h2>
           <button
             type="button"
@@ -159,16 +175,19 @@ export default function PracticeShareSheet({
 
         {state.step === 'ready' ? (
           <>
-            <p className="text-[15px] text-ink-2" role="status" data-testid="share-ready">
-              {state.result.kind === 'pdf'
-                ? t('training.share.readyPdf', 'PDF ready: {{count}} pages, {{size}}', {
-                    count: state.result.pages,
-                    size: sizeText(state.result.bytes),
-                  })
-                : t('training.share.readyImages', 'Images ready: {{count}}, {{size}}', {
-                    count: state.result.pages,
-                    size: sizeText(state.result.bytes),
-                  })}
+            <p className="flex items-start gap-2 text-[15px] text-ink-2" role="status" data-testid="share-ready">
+              <HiCheckCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-win" aria-hidden="true" />
+              <span className="min-w-0">
+                {state.result.kind === 'pdf'
+                  ? t('training.share.savedPdf', 'PDF saved on this device: {{count}} pages, {{size}}', {
+                      count: state.result.pages,
+                      size: sizeText(state.result.bytes),
+                    })
+                  : t('training.share.savedImages', 'Images saved on this device: {{count}}, {{size}}', {
+                      count: state.result.pages,
+                      size: sizeText(state.result.bytes),
+                    })}
+              </span>
             </p>
             {state.canShare && (
               <button
@@ -184,12 +203,18 @@ export default function PracticeShareSheet({
             <button
               type="button"
               onClick={() => void save(state.result)}
-              className={`${state.canShare ? secondaryButtonStyle : primaryButtonStyle} min-h-12`}
+              className={`${secondaryButtonStyle} min-h-12`}
               data-testid="share-save"
             >
               <HiArrowDownTray className="h-5 w-5" aria-hidden="true" />
-              {t('training.share.save', 'Save on this device')}
+              {t('training.share.saveAgain', 'Save again')}
             </button>
+            {/* T17: several images download one by one, and the browser may stop at the first to ask. */}
+            {state.result.kind === 'images' && state.result.pages > 1 && (
+              <p className={`${subtextStyle} text-[13px]!`} data-testid="share-save-several">
+                {t('training.share.saveSeveral', 'Several images: the browser may ask you to allow saving them all. The PDF is one file.')}
+              </p>
+            )}
             <button
               type="button"
               onClick={() => setState({ step: 'choose' })}
@@ -201,6 +226,9 @@ export default function PracticeShareSheet({
           </>
         ) : (
           <>
+            <p className={`${subtextStyle} text-[14px]!`} data-testid="share-hint">
+              {t('training.share.oneTap', 'Tap a format: the files are made and saved on this device.')}
+            </p>
             {option('pdf')}
             {option('images')}
             {state.step === 'error' && (

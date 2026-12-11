@@ -2,10 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineDocumentDuplicate, HiOutlineFlag, HiPlus, HiXMark } from 'react-icons/hi2';
-import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import { MODAL_BACKDROP_BLOCKING, Z_LAYER, dialogTitleStyle, wizardCloseButtonStyle } from '@/styles/modalStyles';
+import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineDocumentDuplicate, HiOutlineFlag, HiOutlineLightBulb, HiPlus } from 'react-icons/hi2';
 import { HOME_CARD, HOME_FOCUS } from '@/components/HomeDashboard';
 import { lazyModal } from '@/components/lazyModal';
 import { useToast } from '@/contexts/ToastProvider';
@@ -21,7 +18,10 @@ import {
 import { reminderComesFirst, slotReminder, type SlotReminder } from './calendar';
 import { useTrainingSettings } from './useTrainingSettings';
 import BodyLayer from './BodyLayer';
+import ChoiceSheet from './ChoiceSheet';
 import { useTrainingSessions } from './useTrainingSessions';
+import { heroItem, isPracticeToday } from './practiceHub';
+import PracticeHero from './PracticeHero';
 import type { TrainingSchedule, TrainingSession } from './types';
 
 /**
@@ -29,7 +29,7 @@ import type { TrainingSchedule, TrainingSession } from './types';
  * A6), both behind the `training` flag (the caller decides):
  * - `TrainingWeekStrip` (the Pelit tab; owner 2026-12-06 #1 and 2026-12-07,
  *   plan section 13.10): ONE slim training row - a slot reminder, "ti 18:00 ·
- *   <theme>" (opens the Practice Card) or "Plan a training" (a new session with
+ *   <theme>" (opens the Practice Card) or "Plan a practice session" (a new one with
  *   the previous practice's defaults) - and a slim game row only for an
  *   upcoming game that the dashboard's next-match card does not show. The
  *   two-tile "Tällä viikolla" / "Seuraavaksi" strip is gone.
@@ -81,7 +81,7 @@ function useNextTraining(t: TFunction, allowEdit: boolean) {
           isNew={editing.isNew}
           onSave={async (s) => {
             const ok = !!(await save(s));
-            if (!ok) showToast(t('training.session.saveFailed', 'Could not save the session. Try again.'), 'error');
+            if (!ok) showToast(t('training.session.saveFailed', 'Could not save the practice session. Try again.'), 'error');
             return ok;
           }}
           onDelete={
@@ -90,6 +90,8 @@ function useNextTraining(t: TFunction, allowEdit: boolean) {
               : async (id) => {
                   const ok = await remove(id);
                   if (ok && id === cardId) setCardId(null);
+                  // Same feedback as the Treenit tab (release review T13).
+                  if (!ok) showToast(t('training.session.deleteFailed', 'Could not delete the practice session. Try again.'), 'error');
                   return ok;
                 }
           }
@@ -106,7 +108,16 @@ function useNextTraining(t: TFunction, allowEdit: boolean) {
     const session = (fromPrevious ? sessionFromPrevious(sessions, occurrence) : null) ?? sessionForSlot(sessions, occurrence);
     setEditing({ session, isNew: true });
   };
-  return { next, sessions, schedule, open: (id: string) => setCardId(id), startNew, planSlot, host };
+  return {
+    next,
+    sessions,
+    schedule,
+    open: (id: string) => setCardId(id),
+    edit: (session: TrainingSession) => setEditing({ session, isNew: false }),
+    startNew,
+    planSlot,
+    host,
+  };
 }
 
 const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
@@ -135,9 +146,10 @@ const SLIM_ROW = `flex min-h-[48px] w-full min-w-0 items-center gap-3 px-4 text-
 /**
  * The Home training row's text and what a tap does (plan section 13.10 #26):
  * an unplanned slot before the next planned practice reminds the day before
- * ("Huomenna ti 17:00 harjoitus – ei vielä suunniteltu · Suunnittele") and on
- * the day ("Tänään 17:00 – suunnittele tai käytä viime kerran pohjaa"); else
- * the next practice ("ti 18:00 · <teema>"); else "Suunnittele harjoitus".
+ * ("Huomenna ti 17:00 – harjoitustapahtumaa ei ole vielä suunniteltu ·
+ * Suunnittele") and on the day ("Tänään 17:00 – suunnittele tai käytä viime
+ * kerran pohjaa"); else the next practice ("ti 18:00 · <teema>", or only the
+ * time when it has no theme); else "Suunnittele harjoitustapahtuma".
  */
 export type TrainingRowState =
   | { kind: 'reminder'; reminder: SlotReminder; hasPrevious: boolean }
@@ -159,17 +171,45 @@ export function trainingRowState(
 
 export function trainingRowText(t: TFunction, state: TrainingRowState, today: string, locale?: string): string {
   if (state.kind === 'session') {
-    return [slimWhen(t, state.session, today, locale), state.session.theme || t('training.sessions.untitled', 'Training session')].join(' · ');
+    // The slim row (owner 2026-12-10, W): the time and the theme only, never the word "harjoitustapahtuma".
+    return [slimWhen(t, state.session, today, locale), state.session.theme?.trim()].filter(Boolean).join(' · ');
   }
-  if (state.kind === 'none') return t('training.week.planTraining', 'Plan a training');
+  if (state.kind === 'none') return t('training.week.planTraining', 'Plan a practice session');
   const { reminder, hasPrevious } = state;
   if (reminder.kind === 'tomorrow') {
     const day = new Intl.DateTimeFormat(locale || undefined, { weekday: 'short' }).format(new Date(`${reminder.date}T12:00:00`));
-    return t('training.reminder.tomorrow', 'Tomorrow {{day}} {{time}} training – not planned yet · Plan', { day, time: reminder.slot.start });
+    return t('training.reminder.tomorrow', 'Tomorrow {{day}} {{time}} – no practice session planned yet · Plan', { day, time: reminder.slot.start });
   }
   return hasPrevious
     ? t('training.reminder.todayOrPrevious', "Today {{time}} – plan it or use last time's as a base", { time: reminder.slot.start })
-    : t('training.reminder.today', 'Today {{time}} training – not planned yet · Plan', { time: reminder.slot.start });
+    : t('training.reminder.today', 'Today {{time}} – no practice session planned yet · Plan', { time: reminder.slot.start });
+}
+
+/**
+ * The reminder as SHOWN on the row (release review U4): the day and time, then
+ * the action ("Huomenna 17:30: suunnittele"). The action is shown from 360 px
+ * up; on a 320 px phone the row keeps the day and time whole and its dashed
+ * "not planned" ring says the rest. The full sentence (trainingRowText) stays
+ * the row's accessible name.
+ */
+export function reminderShortText(t: TFunction, state: Extract<TrainingRowState, { kind: 'reminder' }>): { when: string; action: string } {
+  const time = state.reminder.slot.start;
+  // Today with an earlier practice too: the sheet behind the row offers "use last time's".
+  const when = state.reminder.kind === 'tomorrow'
+    ? t('training.reminder.tomorrowShort', 'Tomorrow {{time}}', { time })
+    : t('training.reminder.todayShort', 'Today {{time}}', { time });
+  return { when, action: t('training.reminder.planShort', 'plan it') };
+}
+
+/**
+ * Whether the Pelit tab shows the training row at all (owner 2026-12-09,
+ * release review U5): only for a coach who uses Treenit - at least one
+ * practice or one practice slot. Everyone else finds Treenit on its tab, and a
+ * coach who never plans practices in the app gets no training row above the
+ * next match.
+ */
+export function showsTrainingRow(sessions: readonly TrainingSession[], schedule: TrainingSchedule): boolean {
+  return sessions.length > 0 || schedule.slots.length > 0;
 }
 
 /**
@@ -193,12 +233,68 @@ export function TrainingWeekStrip({
   /** The dashboard's next-match card shows the next game: no game row here. */
   gameOnCard?: boolean;
 }) {
-  const { sessions, schedule, open, startNew, planSlot, host } = useNextTraining(t, true);
+  const { sessions, schedule, open, edit, startNew, planSlot, host } = useNextTraining(t, true);
   const [choosing, setChoosing] = useState<SlotReminder | null>(null);
   const today = localDate();
   const state = useMemo(() => trainingRowState(sessions, schedule, new Date()), [sessions, schedule]);
   const text = trainingRowText(t, state, today, locale);
+  const short = state.kind === 'reminder' ? reminderShortText(t, state) : null;
   const showGame = !!nextGame && !gameOnCard;
+  const choosingSheet = choosing && (
+    <BodyLayer>
+      <PlanSlotSheet
+        t={t}
+        title={trainingRowText(t, { kind: 'reminder', reminder: choosing, hasPrevious: false }, today, locale).split(' – ')[0]}
+        previous={previousPracticeWithDrills(sessions, choosing.date)}
+        locale={locale}
+        onPlan={() => {
+          setChoosing(null);
+          planSlot(choosing, false);
+        }}
+        onUsePrevious={() => {
+          setChoosing(null);
+          planSlot(choosing, true);
+        }}
+        onClose={() => setChoosing(null)}
+      />
+    </BodyLayer>
+  );
+  // U5: no row for a coach who has neither a practice nor a slot. (The Practice
+  // Card / editor host stays mounted: a session just deleted from it closes cleanly.)
+  if (!showsTrainingRow(sessions, schedule)) return host;
+
+  // A practice day (r5 design 4): the practice as a hero card, like the next-match card below it.
+  const hero = heroItem(sessions, schedule, new Date());
+  if (hero && isPracticeToday(hero)) {
+    return (
+      <>
+        <PracticeHero
+          t={t}
+          locale={locale}
+          item={hero}
+          testId="home-practice-hero"
+          onOpen={() => hero.kind === 'session' && open(hero.session.id)}
+          onEdit={hero.kind === 'session' ? () => edit(hero.session) : undefined}
+          onPlan={
+            hero.kind === 'slot'
+              ? () => {
+                  const reminder: SlotReminder = { kind: 'today', date: hero.occurrence.date, slot: hero.occurrence.slot };
+                  if (previousPracticeWithDrills(sessions, reminder.date)) setChoosing(reminder);
+                  else planSlot(reminder, false);
+                }
+              : undefined
+          }
+        />
+        {showGame && nextGame && (
+          <section className={`${HOME_CARD} flex flex-col overflow-hidden`}>
+            <NextGameRow t={t} locale={locale} game={nextGame} today={today} onOpenGame={onOpenGame} />
+          </section>
+        )}
+        {choosingSheet}
+        {host}
+      </>
+    );
+  }
 
   const tap = () => {
     if (state.kind === 'session') open(state.session.id);
@@ -212,7 +308,7 @@ export function TrainingWeekStrip({
       <button
         type="button"
         onClick={tap}
-        aria-label={state.kind === 'session' ? `${t('training.week.nextTraining', 'Next training')}: ${text}` : text}
+        aria-label={state.kind === 'session' ? `${t('training.week.nextTraining', 'Next practice session')}: ${text}` : text}
         className={`${SLIM_ROW} rounded-[22px]`}
         data-testid="week-training-row"
         data-state={state.kind === 'reminder' ? `reminder-${state.reminder.kind}` : state.kind}
@@ -223,59 +319,74 @@ export function TrainingWeekStrip({
         ) : (
           <HiOutlineClipboardDocumentList className={`h-5 w-5 flex-shrink-0 ${state.kind === 'session' ? 'text-ink-2' : 'text-ink-3'}`} aria-hidden="true" />
         )}
-        <span className={`min-w-0 flex-1 truncate whitespace-nowrap text-[15px] font-semibold ${state.kind === 'none' ? 'text-ink-2' : 'text-ink'}`}>{text}</span>
+        <span className={`min-w-0 flex-1 truncate whitespace-nowrap text-[15px] font-semibold ${state.kind === 'none' ? 'text-ink-2' : 'text-ink'}`}>
+          {short ? (
+            <>
+              {short.when}
+              <span className="hidden min-[360px]:inline" data-testid="week-reminder-action">: {short.action}</span>
+            </>
+          ) : (
+            text
+          )}
+        </span>
         <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
       </button>
-      {showGame && nextGame && (
-        <button
-          type="button"
-          onClick={() => onOpenGame?.(nextGame.id)}
-          disabled={!onOpenGame}
-          className={`${SLIM_ROW} relative rounded-b-[22px] before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline`}
-          data-testid="week-next-game"
-        >
-          <HiOutlineFlag className="h-5 w-5 flex-shrink-0 text-ink-2" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate whitespace-nowrap text-[15px] font-semibold text-ink">
-            {[
-              capitalized([dayLabel(t, nextGame.date, today, locale), nextGame.time || null].filter(Boolean).join(' ')),
-              t('training.week.vs', 'vs {{opponent}}', { opponent: nextGame.opponent }),
-            ].join(' · ')}
-          </span>
-          <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
-        </button>
-      )}
-      {choosing && (
-        <BodyLayer>
-          <ReminderChoiceSheet
-            t={t}
-            title={trainingRowText(t, { kind: 'reminder', reminder: choosing, hasPrevious: false }, today, locale).split(' – ')[0]}
-            previous={previousPracticeWithDrills(sessions, choosing.date)}
-            locale={locale}
-            onPlan={() => {
-              setChoosing(null);
-              planSlot(choosing, false);
-            }}
-            onUsePrevious={() => {
-              setChoosing(null);
-              planSlot(choosing, true);
-            }}
-            onClose={() => setChoosing(null)}
-          />
-        </BodyLayer>
-      )}
+      {showGame && nextGame && <NextGameRow t={t} locale={locale} game={nextGame} today={today} onOpenGame={onOpenGame} divided />}
+      {choosingSheet}
       {host}
     </section>
   );
 }
 
-/** "Tänään 17:00": plan it from the slot, or start from the previous practice's harjoitteet (#26). */
-function ReminderChoiceSheet({
+/** The slim game row under the training row (a game the next-match card does not show). */
+function NextGameRow({
+  t,
+  locale,
+  game,
+  today,
+  onOpenGame,
+  divided = false,
+}: {
+  t: TFunction;
+  locale?: string;
+  game: HomeUpcomingGame;
+  today: string;
+  onOpenGame?: (id: string) => void;
+  divided?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onOpenGame?.(game.id)}
+      disabled={!onOpenGame}
+      className={`${SLIM_ROW} relative ${divided ? 'rounded-b-[22px] before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline' : 'rounded-[22px]'}`}
+      data-testid="week-next-game"
+    >
+      <HiOutlineFlag className="h-5 w-5 flex-shrink-0 text-ink-2" aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate whitespace-nowrap text-[15px] font-semibold text-ink">
+        {[
+          capitalized([dayLabel(t, game.date, today, locale), game.time || null].filter(Boolean).join(' ')),
+          t('training.week.vs', 'vs {{opponent}}', { opponent: game.opponent }),
+        ].join(' · ')}
+      </span>
+      <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
+    </button>
+  );
+}
+
+/**
+ * Planning a slot date (#26; r5: a slot day never jumps straight into the
+ * editor): start from the previous practice's harjoitteet (when there is one),
+ * from a theme (where the theme sheet is at hand), or from the slot alone.
+ */
+export function PlanSlotSheet({
   t,
   title,
   previous,
   locale,
   onPlan,
   onUsePrevious,
+  onFromTheme,
   onClose,
 }: {
   t: TFunction;
@@ -284,14 +395,9 @@ function ReminderChoiceSheet({
   locale?: string;
   onPlan: () => void;
   onUsePrevious: () => void;
+  onFromTheme?: () => void;
   onClose: () => void;
 }) {
-  useEscapeToClose(true, onClose);
-  useModalHardwareBack(true, () => {
-    onClose();
-    return false;
-  });
-  const option = 's1-raised flex min-h-[64px] w-full items-center gap-3 rounded-[16px] px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
   const previousText = previous
     ? [
         new Intl.DateTimeFormat(locale || undefined, { weekday: 'short', day: 'numeric', month: 'numeric' }).format(new Date(`${previous.date}T12:00:00`)),
@@ -302,44 +408,43 @@ function ReminderChoiceSheet({
         .join(' · ')
     : '';
   return (
-    <div
-      className={`${MODAL_BACKDROP_BLOCKING} ${Z_LAYER.modal} items-end! font-ui text-ink sm:items-center!`}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      data-testid="reminder-choice"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="reminder-choice-title"
-        className="s1-sheet flex w-full max-w-[480px] flex-col gap-3 rounded-t-[24px] p-4 sm:rounded-[24px]"
-        style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
-      >
-        <div className="flex items-center gap-3">
-          <h2 id="reminder-choice-title" className={`${dialogTitleStyle} min-w-0 flex-1`}>
-            {title}
-          </h2>
-          <button type="button" onClick={onClose} aria-label={t('common.close', 'Close')} className={wizardCloseButtonStyle}>
-            <HiXMark className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
-        <button type="button" onClick={onUsePrevious} className={option} data-testid="reminder-use-previous">
-          <HiOutlineDocumentDuplicate className="h-7 w-7 flex-shrink-0 text-ink" aria-hidden="true" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-[17px] font-bold text-ink">{t('training.reminder.usePrevious', "Use last time's as a base")}</span>
-            <span className="block truncate text-[13px] leading-snug text-ink-3">{previousText}</span>
-          </span>
-        </button>
-        <button type="button" onClick={onPlan} className={option} data-testid="reminder-plan">
-          <HiPlus className="h-7 w-7 flex-shrink-0 text-ink" aria-hidden="true" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-[17px] font-bold text-ink">{t('training.week.planTraining', 'Plan a training')}</span>
-            <span className="block text-[13px] leading-snug text-ink-3">{t('training.reminder.planHint', 'Time and place from the slot')}</span>
-          </span>
-        </button>
-      </div>
-    </div>
+    <ChoiceSheet
+      t={t}
+      title={title}
+      testId="reminder-choice"
+      onClose={onClose}
+      options={[
+        ...(previous
+          ? [
+              {
+                id: 'reminder-use-previous',
+                icon: HiOutlineDocumentDuplicate,
+                label: t('training.reminder.usePrevious', "Use last time's as a base"),
+                hint: previousText,
+                onSelect: onUsePrevious,
+              },
+            ]
+          : []),
+        ...(onFromTheme
+          ? [
+              {
+                id: 'reminder-from-theme',
+                icon: HiOutlineLightBulb,
+                label: t('training.newSession.theme', 'From a theme'),
+                hint: t('training.newSession.themeHint', 'We suggest drills that suit the theme'),
+                onSelect: onFromTheme,
+              },
+            ]
+          : []),
+        {
+          id: 'reminder-plan',
+          icon: HiPlus,
+          label: t('training.week.planTraining', 'Plan a practice session'),
+          hint: t('training.reminder.planHint', 'Time and place from the slot'),
+          onSelect: onPlan,
+        },
+      ]}
+    />
   );
 }
 
@@ -348,6 +453,15 @@ export function NextTrainingCard({ t, locale }: { t: TFunction; locale?: string 
   const { next, open, host } = useNextTraining(t, false);
   if (!next) return host;
   const today = localDate();
+  // A practice day (r5 design 4): the practice as a hero card, like the basic next-game card. No editing here.
+  if (next.date === today) {
+    return (
+      <>
+        <PracticeHero t={t} locale={locale} item={{ kind: 'session', session: next }} testId="basic-practice-hero" onOpen={() => open(next.id)} />
+        {host}
+      </>
+    );
+  }
   return (
     <>
       <div className={`${HOME_CARD} flex flex-col`}>
@@ -359,7 +473,7 @@ export function NextTrainingCard({ t, locale }: { t: TFunction; locale?: string 
         >
           <HiOutlineClipboardDocumentList className="h-[22px] w-[22px] flex-shrink-0 text-ink-2" aria-hidden="true" />
           <span className="min-w-0 flex-1 py-2.5">
-            <span className="block text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">{t('training.week.nextTraining', 'Next training')}</span>
+            <span className="block text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">{t('training.week.nextTraining', 'Next practice session')}</span>
             <span className="block truncate text-base font-semibold leading-snug text-ink">
               {[sessionWhen(t, next, today, locale), next.theme].filter(Boolean).join(' · ')}
             </span>

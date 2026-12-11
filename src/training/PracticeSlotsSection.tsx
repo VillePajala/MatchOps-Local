@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiOutlinePencil, HiOutlineTrash, HiPlus } from 'react-icons/hi2';
+import { HiChevronDown, HiOutlineTrash, HiPlus } from 'react-icons/hi2';
 import { useToast } from '@/contexts/ToastProvider';
 import { useKnownVenues } from '@/hooks/useKnownVenues';
 import { appLocale, formatAppDateRange } from '@/utils/localeFormat';
@@ -13,7 +13,6 @@ import {
   fieldErrorStyle,
   groupedListStyle,
   iconButtonDangerStyle,
-  iconButtonEditStyle,
   inputBaseStyle,
   labelStyle,
   listRowStyle,
@@ -76,6 +75,8 @@ export default function PracticeSlotsSection({ focus = false }: { focus?: boolea
   const [offFrom, setOffFrom] = useState('');
   const [offTo, setOffTo] = useState('');
   const [saving, setSaving] = useState(false);
+  /** Polish #12: which of the period / days-off rows is open (one at a time). */
+  const [openPart, setOpenPart] = useState<'period' | 'daysOff' | null>(null);
   const sectionRef = useRef<HTMLElement>(null);
 
   // Opened from the calendar's tip: straight to the slots.
@@ -157,6 +158,14 @@ export default function PracticeSlotsSection({ focus = false }: { focus?: boolea
   };
 
   const dateField = `${inputBaseStyle} [color-scheme:dark]`;
+  const periodText =
+    period.from && period.to
+      ? formatAppDateRange(period.from, period.to, language)
+      : period.from
+        ? t('training.slots.periodFromOnly', 'from {{date}}', { date: formatAppDateRange(period.from, undefined, language) })
+        : period.to
+          ? t('training.slots.periodToOnly', 'until {{date}}', { date: formatAppDateRange(undefined, period.to, language) })
+          : t('training.slots.periodAlways', 'For good');
 
   return (
     <section ref={sectionRef} aria-labelledby="training-slots-title" className="flex scroll-mt-4 flex-col gap-2" data-testid="settings-slots">
@@ -164,29 +173,23 @@ export default function PracticeSlotsSection({ focus = false }: { focus?: boolea
         {t('training.slots.title', 'Practice slots')}
       </h3>
       <p className={`${subtextStyle} px-1`}>
-        {t('training.slots.hint', 'Your weekly practice times. The calendar shows the slot days not planned yet, and Home reminds you the day before.')}
+        {t('training.slots.hint', 'Your weekly practice times. The calendar shows the slot days with no practice session planned yet, and Home reminds you the day before.')}
       </p>
 
       {slots.length > 0 && (
         <ul className={groupedListStyle} data-testid="settings-slot-list">
           {slots.map((slot) => (
             <li key={slot.id} className={`${listRowStyle} py-1.5`} data-testid="settings-slot">
-              <button
-                type="button"
-                onClick={() => setDraft({ id: slot.id, weekday: slot.weekday, start: slot.start, end: slot.end, location: slot.location ?? '' })}
-                className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-lg"
-              >
-                <span className="block text-[16px] font-semibold capitalize text-ink">{slotText(slot, language)}</span>
-                {slot.location && <span className="block truncate text-[13px] text-ink-3">{slot.location}</span>}
-              </button>
+              {/* Polish #12: the row itself edits the slot (no separate pencil). */}
               <button
                 type="button"
                 onClick={() => setDraft({ id: slot.id, weekday: slot.weekday, start: slot.start, end: slot.end, location: slot.location ?? '' })}
                 aria-label={t('training.slots.edit', 'Edit {{slot}}', { slot: slotText(slot, language) })}
-                className={iconButtonEditStyle}
+                className="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
                 data-testid="settings-slot-edit"
               >
-                <HiOutlinePencil className="h-5 w-5" aria-hidden="true" />
+                <span className="block text-[16px] font-semibold capitalize text-ink">{slotText(slot, language)}</span>
+                {slot.location && <span className="block truncate text-[13px] text-ink-3">{slot.location}</span>}
               </button>
               <button
                 type="button"
@@ -209,7 +212,8 @@ export default function PracticeSlotsSection({ focus = false }: { focus?: boolea
             <span id="slot-weekday-label" className={labelStyle}>
               {t('training.slots.weekday', 'Weekday')}
             </span>
-            <div role="group" aria-labelledby="slot-weekday-label" className="grid grid-cols-7 gap-1">
+            {/* U16: whole 44 px targets - two rows (Ma–To, Pe–Su) on a phone, one row where seven fit. */}
+            <div role="group" aria-labelledby="slot-weekday-label" className="grid grid-cols-4 gap-1.5 min-[400px]:grid-cols-7" data-testid="slot-weekdays">
               {weekdays.map((d) => {
                 const on = draft.weekday === d.weekday;
                 return (
@@ -218,7 +222,7 @@ export default function PracticeSlotsSection({ focus = false }: { focus?: boolea
                     type="button"
                     aria-pressed={on}
                     onClick={() => setDraft({ ...draft, weekday: d.weekday })}
-                    className={`${on ? chipSelectedStyle : chipStyle} min-h-10! justify-center px-0! capitalize`}
+                    className={`${on ? chipSelectedStyle : chipStyle} min-h-11! justify-center px-0! capitalize`}
                     data-testid="slot-weekday"
                   >
                     {d.name}
@@ -294,72 +298,107 @@ export default function PracticeSlotsSection({ focus = false }: { focus?: boolea
         )
       )}
 
+      {/* Polish #12: the period and the days off as two short rows that open in place,
+          instead of a long form that is always out (two slots read as a whole page). */}
       {slots.length > 0 && (
-        <>
-          <h4 className={`${sectionLabelStyle} mt-2 px-1`}>{t('training.slots.period', 'Period')}</h4>
-          <p className={`${subtextStyle} px-1`}>{t('training.slots.periodHint', 'Optional, e.g. the season. Leave empty to repeat for good.')}</p>
-          <div className={`${cardStyle} grid grid-cols-1 gap-3 min-[360px]:grid-cols-2`} data-testid="settings-slot-period">
-            <div className="flex min-w-0 flex-col">
-              <label htmlFor="slot-period-from" className={labelStyle}>
-                {t('training.slots.periodFrom', 'From')}
-              </label>
-              <input id="slot-period-from" type="date" value={period.from ?? ''} onChange={(e) => void changePeriod('from', e.target.value)} className={dateField} data-testid="slot-period-from" />
-            </div>
-            <div className="flex min-w-0 flex-col">
-              <label htmlFor="slot-period-to" className={labelStyle}>
-                {t('training.slots.periodTo', 'Until')}
-              </label>
-              <input id="slot-period-to" type="date" value={period.to ?? ''} onChange={(e) => void changePeriod('to', e.target.value)} className={dateField} data-testid="slot-period-to" />
-            </div>
-          </div>
-
-          <h4 className={`${sectionLabelStyle} mt-2 px-1`}>{t('training.slots.daysOff', 'Days off')}</h4>
-          <p className={`${subtextStyle} px-1`}>{t('training.slots.daysOffHint', 'Holidays and other breaks: no slot on these days.')}</p>
-          {daysOff.length > 0 && (
-            <ul className={groupedListStyle} data-testid="settings-days-off">
-              {daysOff.map((d, i) => {
-                const text = formatAppDateRange(d.from, d.to, language);
-                return (
-                  <li key={`${d.from}-${d.to ?? ''}`} className={listRowStyle} data-testid="settings-day-off">
-                    <span className="min-w-0 flex-1 text-[16px] font-semibold text-ink">{text}</span>
-                    <button
-                      type="button"
-                      onClick={() => void removeDayOff(i)}
-                      disabled={saving}
-                      aria-label={t('training.slots.removeDayOff', 'Remove day off {{date}}', { date: text })}
-                      className={iconButtonDangerStyle}
-                      data-testid="settings-day-off-remove"
-                    >
-                      <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {daysOff.length < TRAINING_LIMITS.DAYS_OFF_MAX && (
-            <div className={`${cardStyle} flex flex-col gap-3`}>
+        <div className={groupedListStyle} data-testid="settings-slot-extras">
+          <button
+            type="button"
+            onClick={() => setOpenPart((p) => (p === 'period' ? null : 'period'))}
+            aria-expanded={openPart === 'period'}
+            aria-controls="settings-slot-period"
+            className={`${listRowStyle} min-h-[52px] w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action`}
+            data-testid="settings-slot-period-toggle"
+          >
+            <span className="min-w-0 flex-1 text-[16px] font-semibold text-ink">{t('training.slots.period', 'Period')}</span>
+            <span className="truncate text-[15px] text-ink-2" data-testid="settings-slot-period-value">
+              {periodText}
+            </span>
+            <HiChevronDown className={`h-5 w-5 flex-shrink-0 text-ink-3 transition-transform ${openPart === 'period' ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
+          {openPart === 'period' && (
+            <div id="settings-slot-period" className="flex flex-col gap-2 px-4 pt-1 pb-3" data-testid="settings-slot-period">
+              <p className={subtextStyle}>{t('training.slots.periodHint', 'Optional, e.g. the season. Leave empty to repeat for good.')}</p>
               <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
                 <div className="flex min-w-0 flex-col">
-                  <label htmlFor="day-off-from" className={labelStyle}>
-                    {t('training.slots.dayOffFrom', 'Day off (first day)')}
+                  <label htmlFor="slot-period-from" className={labelStyle}>
+                    {t('training.slots.periodFrom', 'From')}
                   </label>
-                  <input id="day-off-from" type="date" value={offFrom} onChange={(e) => setOffFrom(e.target.value)} className={dateField} data-testid="day-off-from" />
+                  <input id="slot-period-from" type="date" value={period.from ?? ''} onChange={(e) => void changePeriod('from', e.target.value)} className={dateField} data-testid="slot-period-from" />
                 </div>
                 <div className="flex min-w-0 flex-col">
-                  <label htmlFor="day-off-to" className={labelStyle}>
-                    {t('training.slots.dayOffTo', 'Last day (optional)')}
+                  <label htmlFor="slot-period-to" className={labelStyle}>
+                    {t('training.slots.periodTo', 'Until')}
                   </label>
-                  <input id="day-off-to" type="date" value={offTo} min={offFrom || undefined} onChange={(e) => setOffTo(e.target.value)} className={dateField} data-testid="day-off-to" />
+                  <input id="slot-period-to" type="date" value={period.to ?? ''} onChange={(e) => void changePeriod('to', e.target.value)} className={dateField} data-testid="slot-period-to" />
                 </div>
               </div>
-              <button type="button" onClick={() => void addDayOff()} disabled={!offFrom || saving} className={`${secondaryButtonStyle} self-start`} data-testid="day-off-add">
-                <HiPlus className="h-5 w-5" aria-hidden="true" />
-                {t('training.slots.addDayOff', 'Add a day off')}
-              </button>
             </div>
           )}
-        </>
+          <button
+            type="button"
+            onClick={() => setOpenPart((p) => (p === 'daysOff' ? null : 'daysOff'))}
+            aria-expanded={openPart === 'daysOff'}
+            aria-controls="settings-days-off-part"
+            className={`${listRowStyle} relative min-h-[52px] w-full text-left before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action`}
+            data-testid="settings-days-off-toggle"
+          >
+            <span className="min-w-0 flex-1 text-[16px] font-semibold text-ink">{t('training.slots.daysOff', 'Days off')}</span>
+            <span className="truncate text-[15px] text-ink-2" data-testid="settings-days-off-value">
+              {daysOff.length === 0 ? t('training.slots.daysOffNone', 'None') : t('training.slots.daysOffCount', '{{count}} days off', { count: daysOff.length })}
+            </span>
+            <HiChevronDown className={`h-5 w-5 flex-shrink-0 text-ink-3 transition-transform ${openPart === 'daysOff' ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
+          {openPart === 'daysOff' && (
+            <div id="settings-days-off-part" className="flex flex-col gap-2 px-4 pt-1 pb-3">
+              <p className={subtextStyle}>{t('training.slots.daysOffHint', 'Holidays and other breaks: no slot on these days.')}</p>
+              {daysOff.length > 0 && (
+                <ul className="flex flex-col" data-testid="settings-days-off">
+                  {daysOff.map((d, i) => {
+                    const text = formatAppDateRange(d.from, d.to, language);
+                    return (
+                      <li key={`${d.from}-${d.to ?? ''}`} className="flex min-h-11 items-center gap-2" data-testid="settings-day-off">
+                        <span className="min-w-0 flex-1 text-[16px] font-semibold text-ink">{text}</span>
+                        <button
+                          type="button"
+                          onClick={() => void removeDayOff(i)}
+                          disabled={saving}
+                          aria-label={t('training.slots.removeDayOff', 'Remove day off {{date}}', { date: text })}
+                          className={iconButtonDangerStyle}
+                          data-testid="settings-day-off-remove"
+                        >
+                          <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {daysOff.length < TRAINING_LIMITS.DAYS_OFF_MAX && (
+                <>
+                  <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
+                    <div className="flex min-w-0 flex-col">
+                      <label htmlFor="day-off-from" className={labelStyle}>
+                        {t('training.slots.dayOffFrom', 'Day off (first day)')}
+                      </label>
+                      <input id="day-off-from" type="date" value={offFrom} onChange={(e) => setOffFrom(e.target.value)} className={dateField} data-testid="day-off-from" />
+                    </div>
+                    <div className="flex min-w-0 flex-col">
+                      <label htmlFor="day-off-to" className={labelStyle}>
+                        {t('training.slots.dayOffTo', 'Last day (optional)')}
+                      </label>
+                      <input id="day-off-to" type="date" value={offTo} min={offFrom || undefined} onChange={(e) => setOffTo(e.target.value)} className={dateField} data-testid="day-off-to" />
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => void addDayOff()} disabled={!offFrom || saving} className={`${secondaryButtonStyle} self-start`} data-testid="day-off-add">
+                    <HiPlus className="h-5 w-5" aria-hidden="true" />
+                    {t('training.slots.addDayOff', 'Add a day off')}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
       )}
     </section>
   );
