@@ -4799,22 +4799,13 @@
       "rotateShort": "Käännä",
       "hintSelected": "{{name}} · vedä siirtääksesi",
       "hintZoom": "Kaksi sormea: zoomaa ja siirrä · kaksoisnapautus sovittaa",
-      "moreTitle": "Kaikki työkalut",
-      "moreAside": "Valinta sulkee – jää aktiiviseksi",
-      "zoneRectLong": "Suorakulmio",
-      "more": "Lisää…",
       "sheetCollapse": "Pienennä työkalut",
       "sheetExpand": "Näytä kaikki työkalut",
       "zoomFit": "Sovita",
       "startTitle": "Mihin harjoite piirretään?",
       "startHint": "Valitse kerran – kortti katoaa. Kentän voi vaihtaa myöhemmin ⋯-valikosta.",
       "startBlank": "Tyhjä kenttä – aloita piirtäminen",
-      "team": "Joukkue",
-      "moreGroup": {
-        "players": "Pelaajat",
-        "equipment": "Välineet",
-        "draw": "Alue ja piirto"
-      }
+      "team": "Joukkue"
     },
     "focus": {
       "warmup": "Lämmittely",

@@ -15,7 +15,6 @@ import {
   HiOutlinePencil,
   HiOutlineRectangleGroup,
   HiOutlineSquares2X2,
-  HiOutlineSquaresPlus,
   HiOutlineSwatch,
   HiOutlineTrash,
   HiCheck,
@@ -138,15 +137,16 @@ import {
  * - The pitch hangs right under the bar, edge to edge, fitted above the
  *   collapsed sheet: it never moves when the sheet opens or closes (the open
  *   sheet may cover its bottom edge for a moment).
- * - The magnet sheet has two states. Open: six round magnets (Joukkue A / B,
- *   Valmentaja, Pallo, Tötsä, Kartio), six labelled tools (Syöttö, Kuljetus,
- *   Juoksu, Teksti, Alue, Kynä) and the chips Valitse / Lisää… / the marks'
- *   size / "...". Collapsed (the first touch on the pitch, or dragged down):
- *   one row - Valitse, the six magnets, the last movement / drawing tool -
- *   and the arrow (or dragging it up, or a tap on the grip) opens it again.
- *   The sheet follows the finger and snaps on release (useSheetDrag). The tool in
- *   use stays on through both. "Lisää…" opens every other tool, grouped; a
- *   pick closes it and the tool is on.
+ * - The magnet sheet has two states. Open: one sideways-scrolling row of
+ *   round magnets with every item (MAGNET_TOOLS: the people, the ball and the
+ *   markers, the equipment), a scrolling row of labelled tools (Syöttö,
+ *   Kuljetus, Juoksu, Teksti, the area shapes, Kynä) and the chips Valitse /
+ *   the marks' size / "...". Collapsed (the first touch on the pitch, or
+ *   dragged down): one scrolling row - Valitse, the magnets, the last movement
+ *   / drawing tool - and the arrow (or dragging it up, or a tap on the grip)
+ *   opens it again. The sheet follows the finger and snaps on release
+ *   (useSheetDrag); a sideways swipe in a row scrolls the row (PeekRow). The
+ *   tool in use stays on through both.
  * - An empty board opens with a one-time card: the field type, four layouts,
  *   "Tyhjä kenttä". A selection turns the sheet into the selection editor
  *   (see SelectionPanel); the pitch slides up if the item would be under it.
@@ -202,17 +202,24 @@ const DOUBLE_TAP_MS = 400;
 /** The pen keeps a point once the finger has moved this far (pixels). */
 const PEN_STEP_PX = 3;
 
-/** Round 4 (design A, owner 2026-12-11): the magnet sheet's six round magnets and six labelled tool tiles. */
-const MAGNET_TOOLS: readonly DiagramTool[] = ['playerA', 'playerB', 'coach', 'ball', 'marker', 'cone'];
-const TILE_TOOLS: readonly DiagramTool[] = ['pass', 'drib', 'run', 'text', 'zone_rect', 'pen'];
-/** "Lisää…": every other tool, grouped (the sheet's own tools are not repeated, the area shapes are). */
-type MoreGroup = 'players' | 'equipment' | 'draw';
-const MORE_GROUPS: { id: MoreGroup; tools: DiagramTool[] }[] = [
-  { id: 'players', tools: ['playerN', 'gkA', 'gkB'] },
-  { id: 'equipment', tools: ['cone_tall', 'pole', 'hurdle', 'ladder', 'goal_small', 'goal', 'mannequin', 'pin', 'ring', 'balls'] },
-  { id: 'draw', tools: ['zone_rect', 'zone_circle', 'zone_line'] },
+/**
+ * The magnet sheet (round 4, design A; owner r5 2026-12-11: one scrolling row, no "Lisää…"): every
+ * item that can be put on the pitch is a round magnet in one row, in this order - the people, the
+ * ball and the markers, then the equipment. The labelled tiles hold the movements, the text, every
+ * area shape and the pen.
+ */
+const MAGNET_TOOLS: readonly DiagramTool[] = [
+  'playerA', 'playerB', 'playerN', 'gkA', 'gkB', 'coach',
+  'ball', 'marker', 'cone', 'cone_tall',
+  'goal_small', 'goal', 'pole', 'hurdle', 'ladder', 'ring', 'mannequin', 'pin', 'balls',
 ];
-const MORE_GROUP_FALLBACK: Record<MoreGroup, string> = { players: 'Players', equipment: 'Equipment', draw: 'Areas and drawing' };
+const TILE_TOOLS: readonly DiagramTool[] = ['pass', 'drib', 'run', 'text', 'zone_rect', 'zone_circle', 'zone_line', 'pen'];
+/** The sheet's rows (px): a magnet's and a tile's least width (the full name fits under it), a collapsed row's slot. */
+const MAGNET_MIN_PX = 62;
+const TILE_MIN_PX = 60;
+const COLLAPSED_SLOT_PX = 46;
+/** A sheet row's width before it has been measured (412 px wide phone). */
+const SHEET_ROW_FALLBACK_PX = 396;
 /** The collapsed row's last slot shows the last movement / drawing tool; the pass until one is used. */
 const FIRST_MOVE_TOOL: DiagramTool = 'pass';
 /** The start card's ready-made layouts ("All" opens every one). */
@@ -420,7 +427,7 @@ function MagnetButton({
   px?: number | string;
   glyphPx?: number;
   showLabel?: boolean;
-  /** A picture of its own (Valitse, Lisää…) instead of the tool's. */
+  /** A picture of its own (Valitse) instead of the tool's. */
   children?: React.ReactNode;
 }) {
   return (
@@ -430,13 +437,18 @@ function MagnetButton({
       aria-label={showLabel ? undefined : label}
       title={showLabel ? undefined : label}
       onClick={onClick}
-      className={`flex min-w-0 flex-col items-center gap-[5px] rounded-[16px] text-[11px] font-semibold leading-tight tracking-[-0.01em] ${on ? 'text-ink' : 'text-ink-2'} ${BTN_FOCUS}`}
+      className={`flex w-full min-w-0 flex-col items-center gap-[5px] rounded-[16px] text-[10.5px] font-semibold leading-[1.15] tracking-[-0.01em] ${on ? 'text-ink' : 'text-ink-2'} ${BTN_FOCUS}`}
       data-testid={testId}
     >
       <MagnetDisc px={px} on={on}>
         {children ?? (tool ? <ToolIcon tool={tool} diagram={diagram} px={glyphPx} /> : null)}
       </MagnetDisc>
-      {showLabel && <span className="max-w-full truncate">{label}</span>}
+      {/* The full name (owner r5): never cut; a two-word name may take a second line. */}
+      {showLabel && (
+        <span className="max-w-full text-center [overflow-wrap:anywhere]" data-testid="magnet-label">
+          {label}
+        </span>
+      )}
     </button>
   );
 }
@@ -448,7 +460,7 @@ function TileButton({ label, on, onClick, testId, children }: { label: string; o
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={`flex h-[54px] min-w-0 flex-col items-center justify-center gap-[3px] rounded-[14px] px-0.5 text-[11px] font-semibold leading-tight ${BTN_FOCUS} ${
+      className={`flex h-[54px] w-full min-w-0 flex-col items-center justify-center gap-[3px] rounded-[14px] px-0.5 text-[11px] font-semibold leading-tight ${BTN_FOCUS} ${
         on
           ? 'bg-action/[0.13] text-ink shadow-[inset_0_0_0_2px_var(--color-action)]'
           : 'bg-black/20 text-ink-2 shadow-[inset_0_1px_2px_rgb(0_0_0/0.35),0_1px_0_rgb(255_255_255/0.05)]'
@@ -458,12 +470,96 @@ function TileButton({ label, on, onClick, testId, children }: { label: string; o
       <span className="flex h-6 items-center" aria-hidden="true">
         {children}
       </span>
-      <span className="max-w-full truncate">{label}</span>
+      <span className="max-w-full whitespace-nowrap" data-testid="tile-label">
+        {label}
+      </span>
     </button>
   );
 }
 
-/** A round chip of the sheet (Valitse, Lisää…, the marks' size, "..."): 44 px tall. */
+/**
+ * The item width of a row that scrolls sideways (owner r5 2026-12-11): as many whole items as fit at
+ * `minItem` or wider, and half of the next one peeking at the right edge (it reads as "more"). A row
+ * whose items all fit shares the width out evenly.
+ */
+export function peekItemWidth(rowWidth: number, count: number, minItem: number, gap: number): number {
+  if (count <= 0 || rowWidth <= 0) return minItem;
+  if (count * minItem + (count - 1) * gap <= rowWidth) return (rowWidth - (count - 1) * gap) / count;
+  const whole = Math.max(1, Math.floor((rowWidth - minItem / 2) / (minItem + gap)));
+  return (rowWidth - whole * gap) / (whole + 0.5);
+}
+
+/** The soft fade at a scrolling row's ends: only on a side where there is more to see. */
+const rowFade = (start: boolean, end: boolean): React.CSSProperties => {
+  if (start && end) return {};
+  const mask = `linear-gradient(to right, ${start ? '#000 0' : 'transparent 0, #000 18px'}, ${end ? '#000 100%' : '#000 calc(100% - 26px), transparent 100%'})`;
+  return { WebkitMaskImage: mask, maskImage: mask };
+};
+
+/**
+ * A row of the sheet that scrolls sideways (owner r5 2026-12-11): the magnets, the tool tiles, the
+ * collapsed row. The last visible item half-peeks at the right edge and the ends fade softly; there is
+ * no scrollbar. `touch-action: pan-x`: a sideways swipe scrolls the row (the browser's own pan), a
+ * vertical one stays with the sheet's drag (useSheetDrag drops a press that goes sideways first).
+ */
+function PeekRow({
+  children,
+  minItem,
+  gap,
+  fallbackWidth,
+  className = '',
+  align = 'start',
+  testId,
+}: {
+  children: React.ReactNode;
+  minItem: number;
+  gap: number;
+  /** The row's width before it has been measured (jsdom, the first paint). */
+  fallbackWidth: number;
+  className?: string;
+  align?: 'start' | 'center';
+  testId: string;
+}) {
+  const [sizeRef, size] = useElementSize<HTMLDivElement>();
+  const el = useRef<HTMLDivElement | null>(null);
+  const setRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      el.current = node;
+      sizeRef(node);
+    },
+    [sizeRef],
+  );
+  const items = React.Children.toArray(children);
+  const width = peekItemWidth(size.w || fallbackWidth, items.length, minItem, gap);
+  const [edges, setEdges] = useState({ start: true, end: true });
+  const readEdges = useCallback(() => {
+    const node = el.current;
+    if (!node) return;
+    const start = node.scrollLeft <= 1;
+    const end = node.scrollLeft + node.clientWidth >= node.scrollWidth - 1;
+    setEdges((e) => (e.start === start && e.end === end ? e : { start, end }));
+  }, []);
+  useEffect(readEdges, [readEdges, size.w, items.length]);
+  return (
+    <div
+      ref={setRef}
+      onScroll={readEdges}
+      className={`no-scrollbar flex overflow-x-auto overscroll-x-contain ${align === 'center' ? 'items-center' : 'items-start'} ${className}`}
+      style={{ gap, touchAction: 'pan-x', ...rowFade(edges.start, edges.end) }}
+      data-testid={testId}
+      data-scroll-start={edges.start ? 'true' : 'false'}
+      data-scroll-end={edges.end ? 'true' : 'false'}
+    >
+      {items.map((child, i) => (
+        <div key={React.isValidElement(child) && child.key != null ? child.key : i} className="flex flex-shrink-0 justify-center" style={{ width }}>
+          {child}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A round chip of the sheet (Valitse, the marks' size, "..."): 44 px tall. */
 const SHEET_CHIP = `flex h-11 min-w-0 flex-shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold ${BTN_FOCUS}`;
 const sheetChipClass = (on: boolean) =>
   `${SHEET_CHIP} ${
@@ -625,7 +721,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const [state, dispatch] = useReducer(diagramEditorReducer, value, initialEditorState);
   const { diagram, doc, frame, tool, selected, arrowStart, full, past, multi, snap } = state;
   const frames = frameCount(doc);
-  const [sheet, setSheet] = useState<'formations' | 'colors' | 'more' | null>(null);
+  const [sheet, setSheet] = useState<'formations' | 'colors' | null>(null);
   /** The open menu ("..." or the marks' size); `menuFrom`: the button it drops from, where focus goes back to. */
   const [menu, setMenu] = useState<'actions' | 'size' | null>(null);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
@@ -1084,7 +1180,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
 
   // ---- round 4 (design A): the magnet sheet, the start card, the zoom ----
   const empty = isDiagramEmpty(diagram);
-  /** The collapsed row's last slot: the movement / drawing tool (or a "Lisää…" tool) used last. */
+  /** The collapsed row's last slot: the movement / drawing tool used last (a tile, never a magnet). */
   const [lastMove, setLastMove] = useState<DiagramTool>(FIRST_MOVE_TOOL);
   if (tool !== 'select' && !MAGNET_TOOLS.includes(tool) && lastMove !== tool) setLastMove(tool);
   /** The magnet sheet: open (the whole sheet) or collapsed (one row). The first touch on the pitch collapses it. */
@@ -1393,74 +1489,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     </>
   );
 
-  const pickFromMore = (k: DiagramTool) => {
-    pickTool(k);
-    setSheet(null);
-  };
   const sheets = (
     <>
-      {sheet === 'more' && (
-        <Sheet
-          title={t('training.diagram.moreTitle', 'All tools')}
-          aside={t('training.diagram.moreAside', 'A pick closes this – the tool stays on')}
-          onClose={() => setSheet(null)}
-          testId="diagram-palette"
-        >
-          <div className="flex flex-col gap-1">
-            {MORE_GROUPS.map((g) => (
-              <section key={g.id} aria-labelledby={`diagram-more-${g.id}-title`} className="flex flex-col">
-                <h4 id={`diagram-more-${g.id}-title`} className="mx-0.5 mb-2 mt-1.5 text-[12.5px] font-semibold text-ink-3">
-                  {t(`training.diagram.moreGroup.${g.id}`, MORE_GROUP_FALLBACK[g.id])}
-                </h4>
-                {g.id === 'draw' ? (
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {g.tools.map((k) => (
-                      <TileButton key={k} label={k === 'zone_rect' ? t('training.diagram.zoneRectLong', 'Rectangle') : toolLabel(t, k)} on={tool === k} onClick={() => pickFromMore(k)} testId={`diagram-more-${k}`}>
-                        <ToolIcon tool={k} diagram={diagram} px={24} />
-                      </TileButton>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-5 gap-x-1 gap-y-2.5">
-                    {g.tools.map((k) => (
-                      <MagnetButton key={k} tool={k} label={toolLabel(t, k)} on={tool === k} onClick={() => pickFromMore(k)} testId={`diagram-more-${k}`} diagram={diagram} px={46} glyphPx={30} />
-                    ))}
-                  </div>
-                )}
-              </section>
-            ))}
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setSheet(null);
-                  openMenu('size', 'bar');
-                }}
-                className={sheetChipClass(false)}
-                data-testid="diagram-more-size"
-              >
-                {sizeDots}
-                {t('training.diagram.sizeChip', 'Size of marks: {{size}}', { size: sizeName(t, scale) })}
-              </button>
-              <button
-                type="button"
-                aria-pressed={multi}
-                onClick={() => {
-                  dispatch({ type: 'multi', on: !multi });
-                  setStartCard(false);
-                  setSheet(null);
-                }}
-                className={sheetChipClass(multi)}
-                data-testid="diagram-more-multi"
-              >
-                <HiOutlineCursorArrowRays className="h-[18px] w-[18px]" aria-hidden="true" />
-                {t('training.diagram.multi', 'Select several')}
-              </button>
-            </div>
-          </div>
-        </Sheet>
-      )}
-
       {sheet === 'colors' && (
         <Sheet title={t('training.diagram.teamColors', 'Team colours')} onClose={() => setSheet(null)} testId="diagram-team-colors">
           <div className="flex flex-col gap-3">
@@ -1663,42 +1693,28 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     sheetBody = (
       <>
         {grip}
-        <div className="relative z-[1] mt-2 flex justify-between gap-1">
+        {/* The rows run on to the sheet's right edge (-mr-4): the half item peeks there. */}
+        <PeekRow minItem={MAGNET_MIN_PX} gap={2} fallbackWidth={SHEET_ROW_FALLBACK_PX} className="relative z-[1] -mr-4 mt-0.5 py-1.5" testId="diagram-magnet-row">
           {MAGNET_TOOLS.map((k) => (
-            <div key={k} className="flex min-w-0 flex-1 justify-center">
-              <MagnetButton tool={k} label={toolLabel(t, k)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`} diagram={diagram} />
-            </div>
+            <MagnetButton key={k} tool={k} label={toolLabel(t, k)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`} diagram={diagram} />
           ))}
-        </div>
-        <div className="mt-2.5 grid grid-cols-6 gap-1.5">
+        </PeekRow>
+        <PeekRow minItem={TILE_MIN_PX} gap={6} fallbackWidth={SHEET_ROW_FALLBACK_PX} className="-mr-4 py-1" testId="diagram-tile-row">
           {TILE_TOOLS.map((k) => (
             <TileButton key={k} label={toolLabel(t, k)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`}>
               <TileIcon tool={k} />
             </TileButton>
           ))}
-        </div>
+        </PeekRow>
         {tool === 'pen' && (
-          <div className="mt-2.5">
+          <div className="mt-1.5">
             <PenPanel t={t} value={state.pen} onPick={(patch) => dispatch({ type: 'penStyle', patch })} bare />
           </div>
         )}
-        <div className="relative mt-2.5 flex items-center gap-2">
+        <div className="relative mt-1.5 flex items-center gap-2">
           <button type="button" aria-pressed={tool === 'select'} onClick={() => pickTool('select')} className={sheetChipClass(tool === 'select')} data-testid="diagram-tool-select">
             <HiOutlineCursorArrowRays className="h-[18px] w-[18px]" aria-hidden="true" />
             {selectLabel}
-          </button>
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            onClick={() => {
-              closeMenu();
-              setSheet('more');
-            }}
-            className={sheetChipClass(!!tool && tool !== 'select' && !MAGNET_TOOLS.includes(tool) && !TILE_TOOLS.includes(tool))}
-            data-testid="diagram-more-open"
-          >
-            <HiOutlineSquaresPlus className="h-[18px] w-[18px]" aria-hidden="true" />
-            {t('training.diagram.more', 'More…')}
           </button>
           <button
             type="button"
@@ -1734,21 +1750,20 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   } else {
     sheetState = 'collapsed';
     const slotTool = (k: DiagramTool, testId: string) => (
-      <div key={testId} className="flex min-w-0 flex-1 justify-center">
-        <MagnetButton tool={k} label={toolLabel(t, k)} on={tool === k} onClick={() => pickTool(k)} testId={testId} diagram={diagram} px="min(42px, 10.4vw)" glyphPx={28} showLabel={false} />
-      </div>
+      <MagnetButton key={testId} tool={k} label={toolLabel(t, k)} on={tool === k} onClick={() => pickTool(k)} testId={testId} diagram={diagram} px="min(42px, 10.4vw)" glyphPx={28} showLabel={false} />
     );
     sheetBody = (
       <>
         {grip}
         <div className="relative z-[1] mt-1 flex items-center">
-          <div className="flex min-w-0 flex-1 justify-center">
-            <MagnetButton label={selectLabel} on={tool === 'select'} onClick={() => pickTool('select')} testId="diagram-tool-select" diagram={diagram} px="min(42px, 10.4vw)" showLabel={false}>
+          {/* One row (owner r5): Valitse, every magnet, the last movement / drawing tool; it scrolls sideways. */}
+          <PeekRow minItem={COLLAPSED_SLOT_PX} gap={0} fallbackWidth={SHEET_ROW_FALLBACK_PX - 34} align="center" className="-my-1.5 min-w-0 flex-1 py-1.5" testId="diagram-collapsed-row">
+            <MagnetButton key="select" label={selectLabel} on={tool === 'select'} onClick={() => pickTool('select')} testId="diagram-tool-select" diagram={diagram} px="min(42px, 10.4vw)" showLabel={false}>
               <HiOutlineCursorArrowRays className="h-5 w-5" aria-hidden="true" />
             </MagnetButton>
-          </div>
-          {MAGNET_TOOLS.map((k) => slotTool(k, `diagram-tool-${k}`))}
-          {slotTool(lastMove, `diagram-tool-${lastMove}`)}
+            {MAGNET_TOOLS.map((k) => slotTool(k, `diagram-tool-${k}`))}
+            {slotTool(lastMove, `diagram-tool-${lastMove}`)}
+          </PeekRow>
           <button
             type="button"
             onClick={() => setSheetOpen(true)}
@@ -1977,6 +1992,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
 function useSheetDrag(open: boolean, setOpen: (open: boolean) => void, reducedMotion: boolean) {
   const press = useRef<{
     id: number;
+    x: number;
     y: number;
     fromOpen: boolean;
     dragging: boolean;
@@ -2054,7 +2070,7 @@ function useSheetDrag(open: boolean, setOpen: (open: boolean) => void, reducedMo
       // A new press during the glide ends it at once (a quick second swipe is not dropped).
       const startOpen = glide.current ? endGlide() : open;
       const now = { y: e.clientY, t: e.timeStamp };
-      press.current = { id: e.pointerId, y: e.clientY, fromOpen: startOpen, dragging: false, last: now, prev: now };
+      press.current = { id: e.pointerId, x: e.clientX, y: e.clientY, fromOpen: startOpen, dragging: false, last: now, prev: now };
       justDragged.current = false;
     },
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
@@ -2062,6 +2078,12 @@ function useSheetDrag(open: boolean, setOpen: (open: boolean) => void, reducedMo
       if (!p || p.id !== e.pointerId) return;
       const dy = e.clientY - p.y;
       if (!p.dragging) {
+        // A press that goes sideways first is a swipe in a row (PeekRow scrolls it), never a drag.
+        const dx = e.clientX - p.x;
+        if (Math.abs(dx) >= DRAG_SLOP_PX && Math.abs(dx) > Math.abs(dy)) {
+          press.current = null;
+          return;
+        }
         // Only a move towards the other state starts a drag (an open sheet goes down, the row goes up).
         if (Math.abs(dy) < DRAG_SLOP_PX || (p.fromOpen ? dy < 0 : dy > 0)) return;
         p.dragging = true;

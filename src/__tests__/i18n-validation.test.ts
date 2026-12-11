@@ -894,7 +894,8 @@ describe('Translation File Validation', () => {
       // -9 (share.readyPdf/readyImages _one/_other, share.save, ai.dictateCost, suggest.count, session.themesAll,
       // session.themesFewer). 5129.
       // Treenit back fix: +3 (run.chipRunning, run.chipFinished, settings.discardBody). 5132.
-      expect(enKeys.length).toBe(5132);
+      // Magnet row (owner r5): -7 (diagram more, moreTitle, moreAside, moreGroup.players/equipment/draw, zoneRectLong). 5125.
+      expect(enKeys.length).toBe(5125);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1195,7 +1196,8 @@ describe('Translation File Validation', () => {
       // preview/treenit-all: HUB + session editor + run mode + library together. 5109.
       // Treenit polish: +29 -9 (see EN above). 5129.
       // Treenit back fix: +3 (see EN above). 5132.
-      expect(fiKeys.length).toBe(5132);
+      // Magnet row (owner r5): -7 (diagram more, moreTitle, moreAside, moreGroup.players/equipment/draw, zoneRectLong). 5125.
+      expect(fiKeys.length).toBe(5125);
     });
   });
 });
