@@ -878,7 +878,10 @@ describe('Translation File Validation', () => {
       // r5 HUB (Tapahtumat hero, Tulossa, Näin aloitat steps): +19 (training.hub.* x12, intro eyebrow/step1-3/
       // step1Body-step3Body) -5 (intro body/ok/where, calendar list/modeLabel). 5010.
       // preview/treenit-all: the r5 HUB and the r5 session editor together. 5026.
-      expect(enKeys.length).toBe(5026);
+      // r5 RUN (run mode, end-of-practice summary, held practice): +41 (training.run.* x11, training.summary.* x17,
+      // training.past.* x7, card allPresent/attendanceHintUnmarked/notMarked/notMarkedShort/notMarkedTitle, lastNote). 5037.
+      // preview/treenit-all: the r5 HUB, the r5 session editor and the r5 run mode together. 5067.
+      expect(enKeys.length).toBe(5067);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1171,7 +1174,10 @@ describe('Translation File Validation', () => {
       // r5 HUB (Tapahtumat hero, Tulossa, Näin aloitat steps): +19 (training.hub.* x12, intro eyebrow/step1-3/
       // step1Body-step3Body) -5 (intro body/ok/where, calendar list/modeLabel). 5010.
       // preview/treenit-all: the r5 HUB and the r5 session editor together. 5026.
-      expect(fiKeys.length).toBe(5026);
+      // r5 RUN (run mode, end-of-practice summary, held practice): +41 (training.run.* x11, training.summary.* x17,
+      // training.past.* x7, card allPresent/attendanceHintUnmarked/notMarked/notMarkedShort/notMarkedTitle, lastNote). 5037.
+      // preview/treenit-all: the r5 HUB, the r5 session editor and the r5 run mode together. 5067.
+      expect(fiKeys.length).toBe(5067);
     });
   });
 });
