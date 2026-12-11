@@ -1026,6 +1026,8 @@ const MAX_CACHE_SIZE = 10;
 interface CachedBackground {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
+  /** Set by the offscreen canvas's own contextlost/contextrestored events. */
+  lost: boolean;
 }
 const backgroundCache: Map<string, CachedBackground> = new Map();
 
@@ -1050,8 +1052,10 @@ const getFromCache = (key: string): HTMLCanvasElement | undefined => {
   if (!value) return undefined;
 
   // A lost context means a blank bitmap: drop it and re-render (cache miss)
-  // instead of blitting nothing. isContextLost is missing in older engines.
-  if (typeof value.ctx.isContextLost === 'function' && value.ctx.isContextLost()) {
+  // instead of blitting nothing. `lost` also covers a loss that was already
+  // RESTORED (isContextLost() is false again, but the bitmap is reset).
+  // isContextLost is missing in older engines.
+  if (value.lost || (typeof value.ctx.isContextLost === 'function' && value.ctx.isContextLost())) {
     backgroundCache.delete(key);
     return undefined;
   }
@@ -1127,7 +1131,15 @@ export const createFieldBackgroundCached = (
   drawFieldMarkings(offscreenCtx, W, H, fieldConfig);
 
   // Cache the result using LRU cache (prevents memory leak from unbounded growth)
-  addToCache(cacheKey, { canvas: offscreenCanvas, ctx: offscreenCtx });
+  const entry: CachedBackground = { canvas: offscreenCanvas, ctx: offscreenCtx, lost: false };
+  // The offscreen canvas can lose (and get back) its context on its own while
+  // the visible canvas stays healthy - either way its pixels are gone.
+  const markLost = () => {
+    entry.lost = true;
+  };
+  offscreenCanvas.addEventListener('contextlost', markLost);
+  offscreenCanvas.addEventListener('contextrestored', markLost);
+  addToCache(cacheKey, entry);
   return offscreenCanvas;
 };
 
