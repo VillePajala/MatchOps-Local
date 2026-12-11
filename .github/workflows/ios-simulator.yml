@@ -1,21 +1,138 @@
 name: iOS Simulator check
 
+# Runs MatchOps in Apple's iPhone Simulator with REAL Mobile Safari and
+# takes screenshots (with the real status bar and home indicator) of a fixed
+# route, plus the home-screen ("Add to Home Screen") app. Manual only: it is
+# not a gate. Artifacts: screenshots, a video, logs, results.json.
+#
+# Data: STAGING only (.env.development). A throwaway account
+# ios-sim-*@example.com is created through the auth API and deleted at the
+# end (delete-account Edge Function), also when the route fails.
+# THIS REPO IS PUBLIC: anyone signed in to GitHub can download the artifact;
+# it holds only the throwaway account's fictional test data.
+#
+# workflow_dispatch works once this file is on the default branch; until then
+# a push to test/ios-simulator runs it.
+
 on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch, tag or SHA to test (e.g. master or preview/treenit-all)'
+        required: false
+        default: 'master'
+        type: string
+      device:
+        description: 'Which simulator(s)'
+        required: false
+        default: 'both'
+        type: choice
+        options: ['both', 'iPhone 16', 'iPhone SE (3rd generation)']
   push:
     branches: [test/ios-simulator]
-  workflow_dispatch:
+    paths:
+      - '.github/workflows/ios-simulator.yml'
+      - 'scripts/ios-sim/**'
 
 permissions:
   contents: read
 
+concurrency:
+  group: ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  probe:
+  simulator:
+    name: ${{ matrix.device }} (iOS ${{ matrix.ios }})
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: 'iPhone 16'
+            ios: '26'
+          - device: 'iPhone SE (3rd generation)'
+            ios: '18'
     steps:
-      - uses: actions/checkout@v4
-      - run: bash scripts/ios-sim/probe.sh
-        env: { OUT: ios-sim-out }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: probe, path: ios-sim-out }
+      - name: Skip devices not asked for
+        id: gate
+        run: |
+          want="${{ github.event.inputs.device || 'both' }}"
+          if [ "$want" = "both" ] || [ "$want" = "${{ matrix.device }}" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=false" >> "$GITHUB_OUTPUT"; fi
+
+      # The scripts always come from the workflow's own commit; the app from `ref`.
+      - name: Check out the scripts
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+        with:
+          path: harness
+
+      - name: Check out the app
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref || 'master' }}
+          path: app
+
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: app/package-lock.json
+
+      - name: Select the newest Xcode
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Install Appium (XCUITest driver) and the Python client
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          npm i -g appium > /dev/null
+          appium driver install xcuitest
+          python3 -m venv /tmp/ios-sim-venv
+          /tmp/ios-sim-venv/bin/pip install --quiet Appium-Python-Client
+
+      - name: Build the app against STAGING
+        if: steps.gate.outputs.run == 'true'
+        working-directory: app
+        run: |
+          grep -q '^NEXT_PUBLIC_SUPABASE_URL=https://uncyxrffqrloypgjalzz.supabase.co$' .env.development || { echo "not staging"; exit 1; }
+          # `next build` reads .env.production, not .env.development: pass the staging values explicitly.
+          set -a; . ./.env.development; set +a
+          export VERCEL_GIT_COMMIT_REF=master NEXT_TELEMETRY_DISABLED=1
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Start the app
+        if: steps.gate.outputs.run == 'true'
+        working-directory: app
+        run: |
+          set -a; . ./.env.development; set +a
+          nohup npx next start -p 3100 > ../next-start.log 2>&1 &
+          for i in $(seq 1 60); do curl -s -o /dev/null localhost:3100 && break; sleep 1; done
+          curl -s -o /dev/null -w "next start: HTTP %{http_code}\n" localhost:3100
+
+      - name: Run the route in the simulator
+        if: steps.gate.outputs.run == 'true'
+        working-directory: app
+        env:
+          DEVICE_NAME: ${{ matrix.device }}
+          IOS_MAJOR: ${{ matrix.ios }}
+          OUT: ${{ github.workspace }}/ios-sim-out
+        run: bash ../harness/scripts/ios-sim/run.sh
+
+      - name: Upload screenshots, video and logs
+        if: always() && steps.gate.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-sim-ios${{ matrix.ios }}-${{ strategy.job-index }}
+          path: |
+            ios-sim-out
+            next-start.log
+          retention-days: 14
