@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineDocumentDuplicate, HiOutlineFlag, HiPlus } from 'react-icons/hi2';
+import { HiOutlineChevronRight, HiOutlineClipboardDocumentList, HiOutlineDocumentDuplicate, HiOutlineFlag, HiOutlineLightBulb, HiPlus } from 'react-icons/hi2';
 import { HOME_CARD, HOME_FOCUS } from '@/components/HomeDashboard';
 import { lazyModal } from '@/components/lazyModal';
 import { useToast } from '@/contexts/ToastProvider';
@@ -288,7 +288,7 @@ export function TrainingWeekStrip({
       )}
       {choosing && (
         <BodyLayer>
-          <ReminderChoiceSheet
+          <PlanSlotSheet
             t={t}
             title={trainingRowText(t, { kind: 'reminder', reminder: choosing, hasPrevious: false }, today, locale).split(' – ')[0]}
             previous={previousPracticeWithDrills(sessions, choosing.date)}
@@ -310,14 +310,19 @@ export function TrainingWeekStrip({
   );
 }
 
-/** "Tänään 17:00": plan it from the slot, or start from the previous practice's harjoitteet (#26). */
-function ReminderChoiceSheet({
+/**
+ * Planning a slot date (#26; r5: a slot day never jumps straight into the
+ * editor): start from the previous practice's harjoitteet (when there is one),
+ * from a theme (where the theme sheet is at hand), or from the slot alone.
+ */
+export function PlanSlotSheet({
   t,
   title,
   previous,
   locale,
   onPlan,
   onUsePrevious,
+  onFromTheme,
   onClose,
 }: {
   t: TFunction;
@@ -326,6 +331,7 @@ function ReminderChoiceSheet({
   locale?: string;
   onPlan: () => void;
   onUsePrevious: () => void;
+  onFromTheme?: () => void;
   onClose: () => void;
 }) {
   const previousText = previous
@@ -344,13 +350,28 @@ function ReminderChoiceSheet({
       testId="reminder-choice"
       onClose={onClose}
       options={[
-        {
-          id: 'reminder-use-previous',
-          icon: HiOutlineDocumentDuplicate,
-          label: t('training.reminder.usePrevious', "Use last time's as a base"),
-          hint: previousText,
-          onSelect: onUsePrevious,
-        },
+        ...(previous
+          ? [
+              {
+                id: 'reminder-use-previous',
+                icon: HiOutlineDocumentDuplicate,
+                label: t('training.reminder.usePrevious', "Use last time's as a base"),
+                hint: previousText,
+                onSelect: onUsePrevious,
+              },
+            ]
+          : []),
+        ...(onFromTheme
+          ? [
+              {
+                id: 'reminder-from-theme',
+                icon: HiOutlineLightBulb,
+                label: t('training.newSession.theme', 'From a theme'),
+                hint: t('training.newSession.themeHint', 'We suggest drills that suit the theme'),
+                onSelect: onFromTheme,
+              },
+            ]
+          : []),
         {
           id: 'reminder-plan',
           icon: HiPlus,

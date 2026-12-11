@@ -81,17 +81,25 @@ export interface TrainingCalendarProps {
    * control, U20). Without it the calendar shows its own Month / Week control.
    */
   view?: CalendarView;
+  /**
+   * The Tapahtumat page's compact month (r5 design 4): shorter day cells and
+   * a one-line legend, so the hero card and the agenda stay on screen.
+   */
+  compact?: boolean;
 }
 
 const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
-/** The mark glyphs: a filled dot = practice, a flag = game, a dashed ring = not planned yet. */
-function MarkGlyph({ kind, className = '' }: { kind: CalendarMark['kind']; className?: string }) {
+/** The mark glyphs: a filled dot = practice (green once held), a flag = game, a dashed ring = not planned yet. */
+function MarkGlyph({ kind, done = false, className = '' }: { kind: CalendarMark['kind']; done?: boolean; className?: string }) {
   if (kind === 'game') return <HiFlag className={`h-[11px] w-[11px] flex-shrink-0 text-ink-2 ${className}`} aria-hidden="true" />;
   if (kind === 'unplanned')
     return <span className={`h-[10px] w-[10px] flex-shrink-0 rounded-full border-[1.5px] border-dashed border-ink-2 ${className}`} aria-hidden="true" />;
-  return <span className={`h-2 w-2 flex-shrink-0 rounded-full bg-ink ${className}`} aria-hidden="true" />;
+  return <span className={`h-2 w-2 flex-shrink-0 rounded-full ${done ? 'bg-win' : 'bg-ink'} ${className}`} aria-hidden="true" data-done={done ? 'true' : undefined} />;
 }
+
+/** A practice mark that was held (r5: done = a green dot). */
+const isDone = (m: CalendarMark) => m.kind === 'practice' && m.session.status === 'done';
 
 export default function TrainingCalendar({
   t,
@@ -106,6 +114,7 @@ export default function TrainingCalendar({
   onOpenGame,
   onAddSlots,
   view: chosenView,
+  compact = false,
 }: TrainingCalendarProps) {
   const [ownView, setView] = useState<CalendarView>(storedCalendarView);
   const view = chosenView ?? ownView;
@@ -126,6 +135,7 @@ export default function TrainingCalendar({
   const first = weeks[0][0];
   const last = weeks[weeks.length - 1][6];
   const marks = useMemo(() => calendarMarks(sessions, games, schedule, first, last, today), [sessions, games, schedule, first, last, today]);
+  const anyDone = useMemo(() => [...marks.values()].some((day) => day.some(isDone)), [marks]);
 
   const fmt = useMemo(
     () => ({
@@ -254,7 +264,7 @@ export default function TrainingCalendar({
                       onClick={() => tapDay(date)}
                       aria-label={dayLabelText(date)}
                       aria-current={isToday ? 'date' : undefined}
-                      className={`flex h-[54px] w-full min-w-0 flex-col items-center gap-1 rounded-xl pt-1.5 transition-colors hover:bg-white/[0.05] active:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action ${inMonth ? '' : 'opacity-40'}`}
+                      className={`flex ${compact ? 'h-[42px] gap-0.5 pt-1' : 'h-[54px] gap-1 pt-1.5'} w-full min-w-0 flex-col items-center rounded-xl transition-colors hover:bg-white/[0.05] active:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action ${inMonth ? '' : 'opacity-40'}`}
                       data-testid="calendar-day"
                       data-date={date}
                     >
@@ -267,7 +277,7 @@ export default function TrainingCalendar({
                       </span>
                       <span className="flex h-3 items-center justify-center gap-[3px]">
                         {shown.map((m, i) => (
-                          <MarkGlyph key={i} kind={m.kind} />
+                          <MarkGlyph key={i} kind={m.kind} done={isDone(m)} />
                         ))}
                         {dayMarks.length > shown.length && <span className="text-[10px] font-bold leading-none text-ink-3">+</span>}
                       </span>
@@ -282,6 +292,12 @@ export default function TrainingCalendar({
               <MarkGlyph kind="practice" />
               {t('training.week.training', 'Practice session')}
             </li>
+            {anyDone && (
+              <li className="flex items-center gap-1.5" data-testid="calendar-legend-done">
+                <MarkGlyph kind="practice" done />
+                {t('training.hub.held', 'Held')}
+              </li>
+            )}
             <li className="flex items-center gap-1.5">
               <MarkGlyph kind="game" />
               {t('training.week.game', 'Game')}
@@ -336,7 +352,7 @@ export default function TrainingCalendar({
                       }`}
                       data-testid={`calendar-mark-${m.kind}`}
                     >
-                      <MarkGlyph kind={m.kind} />
+                      <MarkGlyph kind={m.kind} done={isDone(m)} />
                       <span className="min-w-0 flex-1 truncate whitespace-nowrap">{markText(m)}</span>
                     </button>
                   ))}
@@ -456,7 +472,7 @@ function DayListSheet({
                     : t('training.calendar.slot', 'Practice slot');
               const body = (
                 <>
-                  <MarkGlyph kind={m.kind} />
+                  <MarkGlyph kind={m.kind} done={isDone(m)} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[13px] text-ink-3">{label}</span>
                     <span className="block truncate text-[16px] font-semibold text-ink">{markText(m)}</span>
