@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import {
   HiOutlineAdjustmentsHorizontal,
@@ -8,16 +8,28 @@ import {
   HiOutlineChevronRight,
   HiOutlineClipboardDocumentList,
   HiOutlineDocument,
+  HiOutlineFlag,
   HiOutlineFire,
   HiOutlineLightBulb,
-  HiOutlineSquares2X2,
   HiPlus,
   HiXMark,
 } from 'react-icons/hi2';
 import { HOME_CARD } from '@/components/HomeDashboard';
 import { lazyModal } from '@/components/lazyModal';
 import { useToast } from '@/contexts/ToastProvider';
-import { blocksTotalMinutes, localDate, nextSessionDefaults, sessionForDate, sessionForSlot, splitSessions } from './sessionBuilder';
+import {
+  blocksTotalMinutes,
+  localDate,
+  nextSessionDefaults,
+  previousPracticeWithDrills,
+  sessionForDate,
+  sessionForSlot,
+  sessionFromPrevious,
+} from './sessionBuilder';
+import type { SlotOccurrence } from './calendar';
+import { agendaItems, drillCount, heroItem, pastSessions, sessionTiles, type AgendaItem } from './practiceHub';
+import PracticeHero, { BreakDrop, TileThumb } from './PracticeHero';
+import { PlanSlotSheet } from './TrainingThisWeek';
 import TrainingCalendar, { storeCalendarView, storedCalendarView, type CalendarView } from './TrainingCalendar';
 import { useCalendarGames } from './useCalendarGames';
 import BodyLayer from './BodyLayer';
@@ -69,9 +81,6 @@ function storedSegment(): TrainingSegment {
   }
 }
 
-/** Kalenteri / Lista (#25): the last choice on this device; the calendar by default. */
-type PanelMode = 'calendar' | 'list';
-const MODE_KEY = 'matchops.training.panelMode';
 /** The first-open card (release review U2): set once the coach dismisses it, on this device. */
 const INTRO_KEY = 'matchops.training.introDismissed';
 function storedIntroDismissed(): boolean {
@@ -79,14 +88,6 @@ function storedIntroDismissed(): boolean {
     return typeof window !== 'undefined' && window.localStorage.getItem(INTRO_KEY) === '1';
   } catch {
     return false;
-  }
-}
-
-function storedMode(): PanelMode {
-  try {
-    return typeof window !== 'undefined' && window.localStorage.getItem(MODE_KEY) === 'list' ? 'list' : 'calendar';
-  } catch {
-    return 'calendar';
   }
 }
 
@@ -109,6 +110,8 @@ const PracticeCard = lazyModal(loadPracticeCard, { warm: false });
 
 /** Past sessions shown before "show all". */
 const PAST_SHOWN = 5;
+/** Agenda rows shown before "show all". */
+const AGENDA_SHOWN = 8;
 
 /**
  * The Treenit (Training) Home tab's panel (src/training/feature.ts decides who
@@ -145,7 +148,6 @@ export default function TrainingHomePanel({
   const [introDismissed, setIntroDismissed] = useState(storedIntroDismissed);
   /** The training settings sheet: open at the top, or at the practice slots (the calendar's tip, #26). */
   const [settingsOpen, setSettingsOpen] = useState<'top' | 'slots' | null>(null);
-  const [mode, setMode] = useState<PanelMode>(storedMode);
   const [calendarView, setCalendarView] = useState<CalendarView>(storedCalendarView);
   /** "Uusi harjoitustapahtuma teemasta" (#15): the new session's defaults, while the sheet is open. */
   const [fromTheme, setFromTheme] = useState<TrainingSession | null>(null);
@@ -166,8 +168,11 @@ export default function TrainingHomePanel({
   const ai = useAiProviderState();
   /** The session whose Practice Card is open (by id: the card shows the stored session as it changes). */
   const [cardId, setCardId] = useState<string | null>(null);
-  const [view, setView] = useState<'upcoming' | 'past'>('upcoming');
+  const [showPast, setShowPast] = useState(false);
   const [allPast, setAllPast] = useState(false);
+  const [allAgenda, setAllAgenda] = useState(false);
+  /** An unplanned slot date being planned: the choice sheet (r5: a slot day never jumps straight into the editor). */
+  const [planning, setPlanning] = useState<SlotOccurrence | null>(null);
   const { showToast } = useToast();
   const { sessions, isLoading, isError, save, remove, refetch } = useTrainingSessions();
   // Read here too, so the settings sheet opens with them loaded.
@@ -183,15 +188,12 @@ export default function TrainingHomePanel({
   }, []);
 
   const today = localDate();
-  const { upcoming, past } = useMemo(() => splitSessions(sessions, today), [sessions, today]);
+  // Recomputed on every render (a minute later a practice may be over); cheap for hundreds of records.
+  const now = new Date();
+  const hero = heroItem(sessions, schedule, now);
+  const agenda = agendaItems(sessions, games, schedule, hero, now);
+  const past = pastSessions(sessions, now);
   const cardSession = cardId ? sessions.find((s) => s.id === cardId) : undefined;
-  const list = view === 'upcoming' ? upcoming : allPast ? past : past.slice(0, PAST_SHOWN);
-
-  const dateFmt = useMemo(
-    () => new Intl.DateTimeFormat(locale || undefined, { weekday: 'short', day: 'numeric', month: 'numeric' }),
-    [locale],
-  );
-  const dateText = (date: string) => dateFmt.format(new Date(`${date}T12:00:00`));
 
   // "Näin aloitat" (U2): until the coach dismisses it, while there is no practice yet.
   const showIntro = !introDismissed && !isLoading && !isError && sessions.length === 0;
@@ -220,16 +222,7 @@ export default function TrainingHomePanel({
     setDrillSection('starter');
     chooseSegment('drills');
   };
-  const chooseMode = (next: PanelMode) => {
-    setMode(next);
-    try {
-      window.localStorage.setItem(MODE_KEY, next);
-    } catch {
-      // Storage refused: the choice lasts for this visit.
-    }
-  };
   const chooseCalendar = (next: CalendarView) => {
-    chooseMode('calendar');
     setCalendarView(next);
     storeCalendarView(next);
   };
@@ -251,22 +244,11 @@ export default function TrainingHomePanel({
   // A view switch, not an action: the house segmented control (X3).
   const tab = (on: boolean) => (on ? segmentSelectedStyle : segmentStyle);
 
-  /** "3 drills · 45 min", "1 drill · 10 min", "No drills yet" (H2). */
-  const summaryText = (s: TrainingSession): string =>
-    s.blocks.length === 0
-      ? t('training.sessions.noDrillsYet', 'No drills yet')
-      : // No-break spaces: "4 drills" and "57 min" each stay on one line.
-        [
-          t('training.sessions.drillCount', '{{count}} drills', { count: s.blocks.length }),
-          t('training.drills.minutesShort', '{{n}} min', { n: blocksTotalMinutes(s.blocks) }),
-        ]
-          .map((x) => x.replace(/ /g, '\u00a0'))
-          .join(' · ');
-
   return (
     <>
-      {/* Tapahtumat | Harjoitteet: a view switch, so tabs (the panels below are their tab panels). */}
-      <div role="tablist" aria-label={t('training.segment.label', 'Training')} className={segmentTrackStyle} data-testid="training-segments">
+      {/* Tapahtumat | Harjoitteet + the round "+" (r5 design 4): the segment is a view switch, so tabs. */}
+      <div className="flex items-center gap-2.5">
+      <div role="tablist" aria-label={t('training.segment.label', 'Training')} className={`${segmentTrackStyle} min-w-0 flex-1`} data-testid="training-segments">
         {(['sessions', 'drills'] as const).map((id) => (
           <button
             key={id}
@@ -283,6 +265,18 @@ export default function TrainingHomePanel({
           </button>
         ))}
       </div>
+        {segment === 'sessions' && (
+          <button
+            type="button"
+            onClick={() => setChoosingNew(true)}
+            aria-label={t('training.sessions.new', 'New practice session')}
+            className="s1-primary flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon"
+            data-testid="training-new-session"
+          >
+            <HiPlus className="h-6 w-6" strokeWidth={1.2} aria-hidden="true" />
+          </button>
+        )}
+      </div>
       {segment === 'drills' ? (
         <section
           id="training-panel-drills"
@@ -296,69 +290,66 @@ export default function TrainingHomePanel({
         </section>
       ) : (
       <div id="training-panel-sessions" role="tabpanel" aria-labelledby="training-segment-sessions" className="flex flex-col gap-3.5">
-      {showIntro && (
-        <section className={`${HOME_CARD} relative flex flex-col gap-3 p-4`} aria-labelledby="training-intro-title" data-testid="training-intro">
-          <button
-            type="button"
-            onClick={dismissIntro}
-            aria-label={t('training.intro.dismissLabel', 'Hide the introduction')}
-            className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-            data-testid="training-intro-close"
-          >
-            <HiXMark className="h-5 w-5" aria-hidden="true" />
-          </button>
-          <h2 id="training-intro-title" className="pr-10 font-display text-[20px] font-bold leading-tight text-ink">
-            {t('training.intro.title', 'Training: plan a practice session in a few minutes')}
-          </h2>
-          <p className="text-[15px] leading-relaxed text-ink-2">
-            {t(
-              'training.intro.body',
-              'Pick a theme and we suggest drills from {{count}} ready-made starter drills. On the pitch, open the practice session: you see a timer and the next drill.',
-              { count: STARTER_DRILL_COUNT },
-            )}
-          </p>
-          <p className="text-[15px] leading-relaxed text-ink-2" data-testid="training-intro-where">
-            {t('training.intro.where', 'Sessions has your calendar and practice sessions; Drills has your own drills and the starter drills.')}
-          </p>
-          <button type="button" onClick={startFromTheme} className={`${primaryButtonStyle} w-full`} data-testid="training-intro-theme">
-            <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
-            {t('training.suggest.title', 'New practice session from a theme')}
-          </button>
-          <button type="button" onClick={browseStarters} className={`${secondaryButtonStyle} w-full`} data-testid="training-intro-starters">
-            <HiOutlineSquares2X2 className="h-5 w-5" aria-hidden="true" />
-            {t('training.starter.browse', 'Browse the starter drills')}
-          </button>
-          <button type="button" onClick={dismissIntro} className={`${secondaryButtonStyle} w-full`} data-testid="training-intro-ok">
-            {t('training.intro.ok', 'Got it')}
+      {/* The tab already says "Treenit": the heading is for screen readers only (X8). */}
+      <h2 id="home-training-title" className="sr-only">
+        {t('training.sessions.title', 'Practice sessions')}
+      </h2>
+      {showIntro && <IntroSteps t={t} onTheme={startFromTheme} onStarters={browseStarters} onDismiss={dismissIntro} />}
+
+      {isError ? (
+        <section className={`${HOME_CARD} flex flex-col items-center gap-2 p-4 text-center`} role="alert" data-testid="sessions-load-error">
+          <p className="text-[14px] text-ink-2">{t('training.sessions.loadFailed', 'Could not load your practice sessions. Try again later.')}</p>
+          <button type="button" onClick={refetch} className={secondaryButtonStyle} data-testid="sessions-retry">
+            {t('training.sessions.retry', 'Try again')}
           </button>
         </section>
-      )}
-      <section className={`${HOME_CARD} flex flex-col gap-3 p-4`} data-testid="home-training-panel" aria-labelledby="home-training-title">
-        {/* The tab already says "Treenit": the heading is for screen readers only (X8). */}
-        <h2 id="home-training-title" className="sr-only">
-          {t('training.sessions.title', 'Practice sessions')}
-        </h2>
-        <button type="button" onClick={() => setChoosingNew(true)} className={`${primaryButtonStyle} w-full`} data-testid="training-new-session">
-          <HiPlus className="h-5 w-5" aria-hidden="true" />
-          {t('training.sessions.new', 'New practice session')}
-        </button>
-
-        {/* One control for how the practices show (U20): it used to be Calendar / List with Month / Week under it. */}
-        <div role="group" aria-label={t('training.calendar.modeLabel', 'Show as')} className={`${segmentTrackStyle} mt-1`}>
-          {(['month', 'week'] as const).map((v) => {
-            const on = mode === 'calendar' && calendarView === v;
-            return (
-              <button key={v} type="button" className={tab(on)} aria-pressed={on} onClick={() => chooseCalendar(v)} data-testid={`sessions-mode-${v}`}>
-                {v === 'month' ? t('training.calendar.month', 'Month') : t('training.calendar.week', 'Week')}
-              </button>
-            );
-          })}
-          <button type="button" className={tab(mode === 'list')} aria-pressed={mode === 'list'} onClick={() => chooseMode('list')} data-testid="sessions-mode-list">
-            {t('training.calendar.list', 'List')}
+      ) : hero ? (
+        <PracticeHero
+          t={t}
+          locale={locale}
+          item={hero}
+          onOpen={() => hero.kind === 'session' && setCardId(hero.session.id)}
+          onEdit={hero.kind === 'session' ? () => setEditing({ session: hero.session, isNew: false }) : undefined}
+          onPlan={hero.kind === 'slot' ? () => setPlanning(hero.occurrence) : undefined}
+        />
+      ) : !isLoading && !showIntro ? (
+        <section className={`${HOME_CARD} flex flex-col items-center gap-3 px-5 py-6 text-center`} data-testid="sessions-empty">
+          <HiOutlineClipboardDocumentList className="h-9 w-9 text-ink-2" aria-hidden="true" />
+          <p className="font-display text-[22px] font-bold leading-tight text-ink">{t('training.hub.emptyTitle', 'No practice sessions coming up')}</p>
+          <p className="max-w-[34ch] text-sm leading-relaxed text-ink-3">
+            {TRAINING_GROUPS_ENABLED
+              ? t('training.sessions.emptyBody', 'Plan a practice session: the drills in order, from your library or new ones, and parts in groups.')
+              : t('training.sessions.emptyBodyPlain', 'Plan a practice session: the drills in order, from your library or new ones.')}
+          </p>
+          <button type="button" onClick={() => setChoosingNew(true)} className={`${primaryButtonStyle} w-full`} data-testid="sessions-empty-plan">
+            <HiPlus className="h-5 w-5" aria-hidden="true" />
+            {t('training.week.planTraining', 'Plan a practice session')}
           </button>
-        </div>
+        </section>
+      ) : null}
 
-        {mode === 'calendar' && !isError && (
+      {!isError && (
+        <section className={`${HOME_CARD} flex flex-col gap-1 px-3 pb-3 pt-2`} data-testid="home-training-panel" aria-label={t('training.hub.calendar', 'Calendar')}>
+          {/* A small Kuukausi / Viikko toggle at most (r5): the month stays compact and visible. */}
+          <div className="flex items-center justify-between gap-2 pl-1">
+            <span className="text-xs font-bold uppercase tracking-[0.16em] text-ink-3">{t('training.hub.calendar', 'Calendar')}</span>
+            <div role="group" aria-label={t('training.calendar.viewLabel', 'Calendar view')} className="flex rounded-full bg-white/[0.06] p-0.5">
+              {(['month', 'week'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={calendarView === v}
+                  onClick={() => chooseCalendar(v)}
+                  className={`min-h-9 rounded-full px-3 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                    calendarView === v ? 'bg-white/[0.14] text-ink' : 'text-ink-3 hover:text-ink'
+                  }`}
+                  data-testid={`sessions-mode-${v}`}
+                >
+                  {v === 'month' ? t('training.calendar.month', 'Month') : t('training.calendar.week', 'Week')}
+                </button>
+              ))}
+            </div>
+          </div>
           <TrainingCalendar
             t={t}
             locale={locale}
@@ -368,88 +359,78 @@ export default function TrainingHomePanel({
             schedule={schedule}
             onOpenPractice={(s) => setCardId(s.id)}
             onPlanDate={(date) => setEditing({ session: sessionForDate(sessions, date), isNew: true })}
-            onPlanSlot={(date, slot) => setEditing({ session: sessionForSlot(sessions, { date, slot }), isNew: true })}
+            onPlanSlot={(date, slot) => setPlanning({ date, slot })}
             onOpenGame={onOpenGame}
             onAddSlots={() => setSettingsOpen('slots')}
             view={calendarView}
+            compact
           />
-        )}
+        </section>
+      )}
 
-        {mode === 'list' && sessions.length > 0 && (
-          <div role="group" aria-label={t('training.sessions.show', 'Show')} className={segmentTrackStyle}>
-            <button type="button" className={tab(view === 'upcoming')} aria-pressed={view === 'upcoming'} onClick={() => setView('upcoming')} data-testid="sessions-upcoming">
-              {t('training.sessions.upcoming', 'Upcoming')} ({upcoming.length})
-            </button>
-            <button type="button" className={tab(view === 'past')} aria-pressed={view === 'past'} onClick={() => setView('past')} data-testid="sessions-past">
-              {t('training.sessions.past', 'Past')} ({past.length})
-            </button>
-          </div>
-        )}
-
-        {isError ? (
-          <div role="alert" className="flex flex-col items-center gap-2 py-3 text-center" data-testid="sessions-load-error">
-            <p className="text-[14px] text-ink-2">{t('training.sessions.loadFailed', 'Could not load your practice sessions. Try again later.')}</p>
-            <button type="button" onClick={refetch} className={secondaryButtonStyle} data-testid="sessions-retry">
-              {t('training.sessions.retry', 'Try again')}
-            </button>
-          </div>
-        ) : mode === 'calendar' ? null : !isLoading && list.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 py-4 text-center" data-testid="sessions-empty">
-            <HiOutlineClipboardDocumentList className="h-9 w-9 text-ink-2" aria-hidden="true" />
-            <p className="max-w-[34ch] text-sm leading-relaxed text-ink-3">
-              {sessions.length === 0
-                ? TRAINING_GROUPS_ENABLED
-                  ? t('training.sessions.emptyBody', 'Plan a practice session: the drills in order, from your library or new ones, and parts in groups.')
-                  : t('training.sessions.emptyBodyPlain', 'Plan a practice session: the drills in order, from your library or new ones.')
-                : view === 'upcoming'
-                  ? t('training.sessions.noUpcoming', 'No upcoming practice sessions.')
-                  : t('training.sessions.noPast', 'No past practice sessions.')}
-            </p>
-          </div>
-        ) : (
-          // One grouped list with hairline rows, like the other Home lists (X4).
-          <ul
-            className={groupedListStyle}
-            aria-label={view === 'upcoming' ? t('training.sessions.upcoming', 'Upcoming') : t('training.sessions.past', 'Past')}
-          >
-            {list.map((s) => (
-              <li key={s.id} className="relative before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden">
-                <button
-                  type="button"
-                  onClick={() => setCardId(s.id)}
-                  className="flex min-h-[64px] w-full items-center gap-3 py-3 pl-4 pr-3 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
-                  data-testid="session-row"
-                >
-                  <span className="flex w-[68px] flex-shrink-0 flex-col items-start gap-1 self-start">
-                    <span className="text-[15px] font-bold capitalize leading-tight text-ink">{dateText(s.date)}</span>
-                    <span className="text-[13px] tabular-nums text-ink-3">{s.startTime || '–'}</span>
-                    {attendanceEnabled && <AttendanceChip t={t} session={s} />}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    {/* The theme may take two lines: it is what tells the sessions apart (H1). */}
-                    {/* No theme: a short muted "Ei teemaa" - the word "harjoitustapahtuma" does not fit a 320 px row (owner 2026-12-10, W). */}
-                    <span
-                      className={`line-clamp-2 break-words text-[16px] leading-snug ${s.theme?.trim() ? 'font-semibold text-ink' : 'font-medium text-ink-3'}`}
-                      data-testid="session-row-title"
-                    >
-                      {s.theme?.trim() || t('training.sessions.noTheme', 'No theme')}
-                    </span>
-                    <span className="mt-0.5 block text-[13px] leading-snug text-ink-3" data-testid="session-row-summary">
-                      {[s.location, summaryText(s)].filter(Boolean).join(' · ')}
-                    </span>
-                  </span>
-                  <HiOutlineChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />
+      {!isError && (agenda.length > 0 || past.length > 0) && (
+        <section className="flex flex-col gap-2" aria-labelledby="training-agenda-title" data-testid="training-agenda">
+          {agenda.length > 0 && (
+            <>
+              <h3 id="training-agenda-title" className="px-1 pt-1 text-xs font-bold uppercase tracking-[0.16em] text-ink-3">
+                {t('training.hub.upcoming', 'Coming up')}
+              </h3>
+              <ul className={groupedListStyle} aria-labelledby="training-agenda-title">
+                {(allAgenda ? agenda : agenda.slice(0, AGENDA_SHOWN)).map((item) => (
+                  <AgendaRow
+                    key={item.kind === 'session' ? item.session.id : item.kind === 'game' ? `g-${item.game.id}` : `s-${item.date}-${item.occurrence.slot.id}`}
+                    t={t}
+                    locale={locale}
+                    item={item}
+                    attendanceEnabled={attendanceEnabled}
+                    onOpenSession={(id) => setCardId(id)}
+                    onOpenGame={onOpenGame}
+                    onPlanSlot={(o) => setPlanning(o)}
+                  />
+                ))}
+              </ul>
+              {!allAgenda && agenda.length > AGENDA_SHOWN && (
+                <button type="button" onClick={() => setAllAgenda(true)} className={`${secondaryButtonStyle} self-center`} data-testid="agenda-show-all">
+                  {t('training.sessions.showAllPast', 'Show all ({{n}})', { n: agenda.length })}
                 </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {mode === 'list' && view === 'past' && !allPast && past.length > PAST_SHOWN && (
-          <button type="button" onClick={() => setAllPast(true)} className={`${secondaryButtonStyle} self-center`}>
-            {t('training.sessions.showAllPast', 'Show all ({{n}})', { n: past.length })}
-          </button>
-        )}
-      </section>
+              )}
+            </>
+          )}
+          {past.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowPast((v) => !v)}
+                aria-expanded={showPast}
+                className="flex min-h-11 items-center gap-2 self-start rounded-full px-2 text-[14px] font-semibold text-ink-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                data-testid="sessions-past"
+              >
+                {t('training.sessions.past', 'Past')} ({past.length})
+                <HiOutlineChevronRight className={`h-4 w-4 transition-transform ${showPast ? 'rotate-90' : ''}`} aria-hidden="true" />
+              </button>
+              {showPast && (
+                <ul className={groupedListStyle} aria-label={t('training.sessions.past', 'Past')}>
+                  {(allPast ? past : past.slice(0, PAST_SHOWN)).map((s) => (
+                    <AgendaRow
+                      key={s.id}
+                      t={t}
+                      locale={locale}
+                      item={{ kind: 'session', date: s.date, time: s.startTime, session: s }}
+                      attendanceEnabled={attendanceEnabled}
+                      onOpenSession={(id) => setCardId(id)}
+                    />
+                  ))}
+                </ul>
+              )}
+              {showPast && !allPast && past.length > PAST_SHOWN && (
+                <button type="button" onClick={() => setAllPast(true)} className={`${secondaryButtonStyle} self-center`}>
+                  {t('training.sessions.showAllPast', 'Show all ({{n}})', { n: past.length })}
+                </button>
+              )}
+            </>
+          )}
+        </section>
+      )}
 
       <div className={`${HOME_CARD} flex flex-col`}>
         <button
@@ -537,6 +518,28 @@ export default function TrainingHomePanel({
                   ]
                 : []),
             ]}
+          />
+        )}
+        {planning && (
+          <PlanSlotSheet
+            t={t}
+            locale={locale}
+            title={[capitalized(new Intl.DateTimeFormat(locale || undefined, { weekday: 'short', day: 'numeric', month: 'numeric' }).format(new Date(`${planning.date}T12:00:00`))), planning.slot.start].join(' ')}
+            previous={previousPracticeWithDrills(sessions, planning.date)}
+            onUsePrevious={() => {
+              const session = sessionFromPrevious(sessions, planning) ?? sessionForSlot(sessions, planning);
+              setPlanning(null);
+              setEditing({ session, isNew: true });
+            }}
+            onFromTheme={() => {
+              setFromTheme(sessionForSlot(sessions, planning));
+              setPlanning(null);
+            }}
+            onPlan={() => {
+              setEditing({ session: sessionForSlot(sessions, planning), isNew: true });
+              setPlanning(null);
+            }}
+            onClose={() => setPlanning(null)}
           />
         )}
         {settingsOpen && <TrainingSettingsSheet initialSection={settingsOpen === 'slots' ? 'slots' : undefined} onClose={() => setSettingsOpen(null)} />}
@@ -680,5 +683,195 @@ function AttendanceChip({ t, session }: { t: TFunction; session: TrainingSession
     >
       {t('training.card.hereOfTotal', '{{here}}/{{total}}', summary)}
     </span>
+  );
+}
+
+const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
+
+/**
+ * "Näin aloitat" (release review U2, redone in r5): three steps as a picture -
+ * pick a theme, get drills from the starter drills, open the practice card on
+ * the pitch - and ONE primary button. Shown until dismissed, while there is no
+ * practice yet.
+ */
+function IntroSteps({ t, onTheme, onStarters, onDismiss }: { t: TFunction; onTheme: () => void; onStarters: () => void; onDismiss: () => void }) {
+  const steps = [
+    { n: 1, title: t('training.intro.step1', 'Pick a theme'), body: t('training.intro.step1Body', 'Passing, finishing, 1v1 ...') },
+    {
+      n: 2,
+      title: t('training.intro.step2', 'Get the drills'),
+      body: t('training.intro.step2Body', 'Suggested from {{count}} ready-made starter drills', { count: STARTER_DRILL_COUNT }),
+    },
+    { n: 3, title: t('training.intro.step3', 'Open it on the pitch'), body: t('training.intro.step3Body', 'A timer and the next drill on the practice card') },
+  ];
+  return (
+    <section className={`${HOME_CARD} relative flex flex-col gap-4 p-5`} aria-labelledby="training-intro-title" data-testid="training-intro">
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label={t('training.intro.dismissLabel', 'Hide the introduction')}
+        className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        data-testid="training-intro-close"
+      >
+        <HiXMark className="h-5 w-5" aria-hidden="true" />
+      </button>
+      <div className="pr-10">
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-ink-3">{t('training.intro.eyebrow', 'How to start')}</p>
+        <h2 id="training-intro-title" className="mt-1 font-display text-[26px] font-bold leading-[1.1] text-ink">
+          {t('training.intro.title', 'Training: plan a practice session in a few minutes')}
+        </h2>
+      </div>
+      <ol className="relative flex flex-col gap-3.5" data-testid="training-intro-steps">
+        {/* The line that joins the three discs. */}
+        <span className="absolute bottom-4 left-[17px] top-4 w-px bg-white/15" aria-hidden="true" />
+        {steps.map((step) => (
+          <li key={step.n} className="relative flex items-start gap-3.5">
+            <span className="relative flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-action font-display text-[19px] font-bold text-on-action shadow-[0_0_0_4px_var(--color-surface)]">
+              {step.n}
+            </span>
+            <span className="min-w-0 pt-0.5">
+              <span className="block text-[16px] font-semibold leading-snug text-ink">{step.title}</span>
+              {step.n === 2 ? (
+                <button
+                  type="button"
+                  onClick={onStarters}
+                  className="block text-left text-[14px] leading-snug text-ink-2 underline decoration-ink-3 underline-offset-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                  data-testid="training-intro-starters"
+                >
+                  {step.body}
+                </button>
+              ) : (
+                <span className="block text-[14px] leading-snug text-ink-3">{step.body}</span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <button type="button" onClick={onTheme} className={`${primaryButtonStyle} w-full`} data-testid="training-intro-theme">
+        <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
+        {t('training.suggest.title', 'New practice session from a theme')}
+      </button>
+    </section>
+  );
+}
+
+/**
+ * One "Tulossa" row (r5 design 4): a date block, then the time and title with
+ * "4 harjoitetta · 90 min" and the first drill's picture; a game with a flag;
+ * an unplanned slot with a "Suunnittele" chip. A held practice is green ("Pidetty").
+ */
+function AgendaRow({
+  t,
+  locale,
+  item,
+  attendanceEnabled,
+  onOpenSession,
+  onOpenGame,
+  onPlanSlot,
+}: {
+  t: TFunction;
+  locale?: string;
+  item: AgendaItem;
+  attendanceEnabled: boolean;
+  onOpenSession: (id: string) => void;
+  onOpenGame?: (id: string) => void;
+  onPlanSlot?: (o: SlotOccurrence) => void;
+}) {
+  const day = new Date(`${item.date}T12:00:00`);
+  const weekday = new Intl.DateTimeFormat(locale || undefined, { weekday: 'short' }).format(day).replace(/\.$/, '');
+  const done = item.kind === 'session' && item.session.status === 'done';
+  const tap =
+    item.kind === 'session'
+      ? () => onOpenSession(item.session.id)
+      : item.kind === 'game'
+        ? onOpenGame && (() => onOpenGame(item.game.id))
+        : onPlanSlot && (() => onPlanSlot(item.occurrence));
+
+  let title: string;
+  let titleMuted = false;
+  let summary: string;
+  let thumb: React.ReactNode = null;
+  if (item.kind === 'session') {
+    const s = item.session;
+    title = s.theme?.trim() || t('training.sessions.noTheme', 'No theme');
+    titleMuted = !s.theme?.trim();
+    const count = drillCount(s.blocks);
+    // No-break spaces: "4 drills" and "57 min" each stay on one line.
+    summary =
+      count === 0
+        ? t('training.sessions.noDrillsYet', 'No drills yet')
+        : [
+            t('training.sessions.drillCount', '{{count}} drills', { count }),
+            t('training.drills.minutesShort', '{{n}} min', { n: s.durationMinutes ?? blocksTotalMinutes(s.blocks) }),
+          ]
+            .map((x) => x.replace(/ /g, '\u00a0'))
+            .join(' · ');
+    const first = sessionTiles(s.blocks).find((tile) => tile.kind === 'drill');
+    if (first && first.kind === 'drill') thumb = <TileThumb diagram={first.diagram} className="h-[44px] w-[58px]" />;
+    else if (s.blocks.length > 0) thumb = (
+      <span className="flex h-[44px] w-[58px] flex-shrink-0 items-center justify-center rounded-[10px] bg-sky-400/15 text-sky-300">
+        <BreakDrop />
+      </span>
+    );
+  } else if (item.kind === 'game') {
+    title = item.game.opponent ? t('training.week.vs', 'vs {{opponent}}', { opponent: item.game.opponent }) : t('training.week.game', 'Game');
+    summary = t('training.week.game', 'Game');
+  } else {
+    title = t('training.calendar.slot', 'Practice slot');
+    summary = [t('training.hub.notPlanned', 'Not planned yet'), item.occurrence.slot.location].filter(Boolean).join(' · ');
+  }
+
+  // The row's colour (r5): orange = a practice, blue = a game, green = held; a slot's bar is dashed.
+  const accent = done ? 'text-win' : item.kind === 'game' ? 'text-sky-300' : item.kind === 'slot' ? 'text-ink-2' : 'text-action';
+  const bar = done ? 'bg-win' : item.kind === 'game' ? 'bg-sky-400' : item.kind === 'slot' ? 'border-l-2 border-dashed border-white/30' : 'bg-action';
+  return (
+    <li className="relative before:absolute before:top-0 before:left-[72px] before:right-0 before:h-px before:bg-hairline first:before:hidden">
+      <button
+        type="button"
+        onClick={tap || undefined}
+        disabled={!tap}
+        className="flex min-h-[72px] w-full items-center gap-3 py-3 pl-3 pr-3 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
+        data-testid={item.kind === 'session' ? 'session-row' : item.kind === 'game' ? 'agenda-game-row' : 'agenda-slot-row'}
+        data-done={done ? 'true' : undefined}
+      >
+        <span className="flex w-[44px] flex-shrink-0 flex-col items-center" aria-hidden="true">
+          <span className="text-[12px] font-semibold uppercase leading-none tracking-[0.16em] text-ink-3">{weekday}</span>
+          <span className="mt-1 font-display text-[26px] font-bold leading-none tabular-nums text-ink">{day.getDate()}</span>
+        </span>
+        <span className={`w-[3px] flex-shrink-0 self-stretch rounded-full ${bar}`} aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-baseline gap-2">
+            {item.time && <span className={`flex-shrink-0 font-display text-[19px] font-bold leading-none tabular-nums ${accent}`}>{item.time}</span>}
+            <span
+              className={`min-w-0 truncate text-[16px] leading-snug ${titleMuted ? 'font-medium text-ink-3' : 'font-semibold text-ink'}`}
+              data-testid={item.kind === 'session' ? 'session-row-title' : undefined}
+            >
+              {title}
+            </span>
+          </span>
+          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[14px] leading-snug text-ink-3">
+            <span className="sr-only">{new Intl.DateTimeFormat(locale || undefined, { weekday: 'long', day: 'numeric', month: 'numeric' }).format(day)}</span>
+            {done && (
+              <span className="flex-shrink-0 rounded-full bg-win/15 px-1.5 py-px text-[11px] font-bold uppercase tracking-[0.06em] text-win" data-testid="session-held">
+                {t('training.hub.held', 'Held')}
+              </span>
+            )}
+            {item.kind === 'session' && attendanceEnabled && <AttendanceChip t={t} session={item.session} />}
+            <span className="min-w-0 truncate" data-testid={item.kind === 'session' ? 'session-row-summary' : undefined}>
+              {summary}
+            </span>
+          </span>
+        </span>
+        {item.kind === 'slot' ? (
+          <span className="flex-shrink-0 rounded-full bg-action/10 px-3 py-1 text-[13px] font-bold text-action ring-1 ring-inset ring-action/50" data-testid="agenda-plan-chip">
+            {t('training.hub.plan', 'Plan')}
+          </span>
+        ) : item.kind === 'game' ? (
+          <HiOutlineFlag className="h-6 w-6 flex-shrink-0 text-sky-300" aria-hidden="true" />
+        ) : (
+          thumb
+        )}
+      </button>
+    </li>
   );
 }

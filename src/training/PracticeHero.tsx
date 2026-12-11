@@ -20,7 +20,7 @@ import type { DrillDiagram } from './types';
  * slot) and an optional pencil.
  */
 
-const PRIMARY_BTN = `s1-primary flex h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-5 text-base font-bold transition-[filter] ${HOME_FOCUS}`;
+const PRIMARY_BTN = `s1-primary flex h-14 min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-5 font-display text-[21px] font-bold tracking-[0.02em] transition-[filter] ${HOME_FOCUS}`;
 
 /** A blue water drop: a break (juomatauko) wherever the practice's harjoitteet are listed. */
 export function BreakDrop({ className = 'h-5 w-5' }: { className?: string }) {
@@ -43,12 +43,13 @@ export function EmptyPitch() {
 }
 
 /** A drill's small picture in a fixed box (the strip and the agenda rows). */
-export function TileThumb({ diagram, className = 'h-[46px] w-[68px]' }: { diagram: DrillDiagram | null; className?: string }) {
+export function TileThumb({ diagram, className = 'h-[54px] w-[72px]' }: { diagram: DrillDiagram | null; className?: string }) {
   return (
     <span className={`flex flex-shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[#1f5c3a] ring-1 ring-inset ring-white/10 ${className}`}>
       {diagram ? (
-        <span className="block w-full">
-          <DrillDiagramThumb diagram={diagram} fallbackWidth={68} />
+        // The phase badge does not fit a tile this small: the picture says enough.
+        <span className="block w-full [&_[data-testid=diagram-phases-badge]]:hidden">
+          <DrillDiagramThumb diagram={diagram} fallbackWidth={72} />
         </span>
       ) : (
         <EmptyPitch />
@@ -69,7 +70,7 @@ export function TileStrip({ t, tiles }: { t: TFunction; tiles: SessionTile[] }) 
       {tiles.map((tile) => (
         <li key={tile.id} className="flex flex-shrink-0 flex-col items-center gap-1" data-testid={`hero-tile-${tile.kind}`}>
           {tile.kind === 'break' ? (
-            <span className="flex h-[46px] w-[46px] items-center justify-center rounded-[10px] bg-sky-400/15 text-sky-300 ring-1 ring-inset ring-sky-300/30">
+            <span className="flex h-[54px] w-[36px] items-center justify-center rounded-[10px] bg-sky-400/15 text-sky-300 ring-1 ring-inset ring-sky-300/30">
               <BreakDrop />
               <span className="sr-only">{t('training.hub.break', 'Break')}</span>
             </span>
@@ -79,8 +80,8 @@ export function TileStrip({ t, tiles }: { t: TFunction; tiles: SessionTile[] }) 
               {tile.title && <span className="sr-only">{tile.title}</span>}
             </>
           )}
-          <span className={`text-[12px] font-semibold tabular-nums ${tile.kind === 'break' ? 'text-sky-300' : 'text-ink-3'}`}>
-            {t('training.drills.minutesShort', '{{n}} min', { n: tile.minutes })}
+          <span className={`text-[13px] font-semibold tabular-nums ${tile.kind === 'break' ? 'text-sky-300' : 'text-ink-3'}`}>
+            {tile.kind === 'break' ? tile.minutes : t('training.drills.minutesShort', '{{n}} min', { n: tile.minutes })}
           </span>
         </li>
       ))}
@@ -136,11 +137,13 @@ export default function PracticeHero({
     <section className="s1-hero p-5 text-ink" data-testid={testId} data-kind={item.kind} aria-labelledby={`${testId}-title`}>
       <div className="flex min-h-7 items-center justify-between gap-3">
         <span className="inline-flex items-center gap-2.5 pl-[3px] text-xs font-bold uppercase tracking-[0.16em] text-ink-2">
-          <i className="s1-live-dot-quiet" aria-hidden="true" />
+          <i className="s1-live-dot" aria-hidden="true" />
           <span id={`${testId}-title`}>{t('training.hub.nextPractice', 'Next practice')}</span>
         </span>
         <span
-          className="inline-flex h-7 shrink-0 items-center rounded-full bg-slate-950/50 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-ink ring-1 ring-inset ring-white/10"
+          className={`inline-flex h-7 shrink-0 items-center rounded-full px-3 text-xs font-bold uppercase tracking-[0.12em] ${
+            daysAway(date, today) <= 0 ? 'bg-action text-on-action' : 'bg-slate-950/50 text-ink ring-1 ring-inset ring-white/10'
+          }`}
           data-testid="practice-hero-badge"
         >
           {heroBadge(t, date, today, locale)}
@@ -163,27 +166,34 @@ export default function PracticeHero({
             {time ? dayMonth : null}
           </span>
         </span>
-        <span
-          className={`mt-3 block break-words font-display text-[30px] font-bold leading-[1.1] tracking-[0.005em] ${theme ? 'text-ink' : 'text-ink-2'}`}
-          data-testid="practice-hero-theme"
-        >
-          {item.kind === 'slot'
-            ? t('training.hub.notPlanned', 'Not planned yet')
-            : theme || t('training.sessions.noTheme', 'No theme')}
-        </span>
-        {sub && (
-          <span className="mt-1 block text-[15px] font-medium text-ink-2" data-testid="practice-hero-sub">
-            {sub}
+        {/* The theme and "place · length" on one baseline; the place wraps under it when it does not fit. */}
+        <span className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <span
+            className={`min-w-0 break-words font-display text-[32px] font-bold leading-[1.1] tracking-[0.005em] ${theme ? 'text-ink' : 'text-ink-2'}`}
+            data-testid="practice-hero-theme"
+          >
+            {item.kind === 'slot'
+              ? t('training.hub.notPlanned', 'Not planned yet')
+              : theme || t('training.sessions.noTheme', 'No theme')}
           </span>
-        )}
+          {sub && (
+            <span className="text-[15px] font-medium text-ink-3" data-testid="practice-hero-sub">
+              {sub}
+            </span>
+          )}
+        </span>
       </button>
 
       <TileStrip t={t} tiles={tiles} />
 
+      {/* The expected count only - never sign-ups ("N tulossa · N poissa"): there are none before a practice. */}
       {typeof expected === 'number' && expected > 0 && (
-        <p className="mt-3 flex items-center gap-2 text-[14px] font-semibold text-ink-2" data-testid="practice-hero-expected">
-          <HiOutlineUsers className="h-[18px] w-[18px] text-ink-3" aria-hidden="true" />
-          {t('training.hub.players', '{{count}} players', { count: expected })}
+        <p className="mt-3 flex min-h-12 items-center gap-3 rounded-2xl bg-slate-950/40 px-4 text-[16px] text-ink-2" data-testid="practice-hero-expected">
+          <HiOutlineUsers className="h-5 w-5 text-win" aria-hidden="true" />
+          <span>
+            <b className="font-display text-[20px] font-bold text-ink">{expected}</b>{' '}
+            {t('training.hub.playersWord', 'players', { count: expected })}
+          </span>
         </p>
       )}
 

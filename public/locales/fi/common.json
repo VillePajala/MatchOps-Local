@@ -5146,8 +5146,6 @@
       "playersRange": "{{min}}–{{max}} pelaajaa"
     },
     "calendar": {
-      "list": "Lista",
-      "modeLabel": "Näytä",
       "viewLabel": "Kalenterinäkymä",
       "month": "Kuukausi",
       "week": "Viikko",
@@ -5290,10 +5288,14 @@
     },
     "intro": {
       "title": "Treenit: suunnittele harjoitustapahtuma muutamassa minuutissa",
-      "body": "Valitse teema, niin ehdotamme sopivat harjoitteet {{count}} valmiista perusharjoitteesta. Kentällä avaat harjoitustapahtuman: näet ajastimen ja seuraavan harjoitteen.",
-      "ok": "Selvä",
       "dismissLabel": "Piilota esittely",
-      "where": "Tapahtumat-kohdassa ovat kalenteri ja harjoitustapahtumasi, Harjoitteet-kohdassa omat harjoitteesi ja perusharjoitteet."
+      "eyebrow": "Näin aloitat",
+      "step1": "Valitse teema",
+      "step1Body": "Syöttäminen, maalinteko, 1v1 …",
+      "step2": "Saat harjoitteet",
+      "step2Body": "Ehdotukset {{count}} valmiista perusharjoitteesta",
+      "step3": "Avaa kentällä",
+      "step3Body": "Treenikortilla ajastin ja seuraava harjoite"
     },
     "aiPlan": {
       "title": "Harjoitustapahtuma kuvasta (AI)",
@@ -5408,6 +5410,20 @@
       "srcByHand": "Käsin (piirros {{drawn}})",
       "srcAdded": "Lisätty",
       "addShort": "Lisää…"
+    },
+    "hub": {
+      "nextPractice": "Seuraava harjoitus",
+      "notPlanned": "Ei vielä suunniteltu",
+      "playersWord_one": "pelaaja",
+      "playersWord_other": "pelaajaa",
+      "openCard": "Avaa treenikortti",
+      "plan": "Suunnittele",
+      "emptyTitle": "Ei tulevia harjoitustapahtumia",
+      "calendar": "Kalenteri",
+      "upcoming": "Tulossa",
+      "held": "Pidetty",
+      "drillsLabel": "Harjoitteet",
+      "break": "Tauko"
     }
   },
   "clubAdmin": {

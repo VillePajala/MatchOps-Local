@@ -318,7 +318,7 @@ export default function TrainingCalendar({
             return (
               <li
                 key={date}
-                className="relative flex min-h-[56px] items-stretch gap-2 py-1.5 pl-3 pr-1 before:absolute before:top-0 before:left-3 before:right-0 before:h-px before:bg-hairline first:before:hidden"
+                className={`relative flex ${compact ? 'min-h-[48px] py-1' : 'min-h-[56px] py-1.5'} items-stretch gap-2 pl-3 pr-1 before:absolute before:top-0 before:left-3 before:right-0 before:h-px before:bg-hairline first:before:hidden`}
                 data-testid="calendar-week-day"
                 data-date={date}
               >

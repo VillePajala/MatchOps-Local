@@ -5146,8 +5146,6 @@
       "playersRange": "{{min}}–{{max}} players"
     },
     "calendar": {
-      "list": "List",
-      "modeLabel": "Show as",
       "viewLabel": "Calendar view",
       "month": "Month",
       "week": "Week",
@@ -5290,10 +5288,14 @@
     },
     "intro": {
       "title": "Training: plan a practice session in a few minutes",
-      "body": "Pick a theme and we suggest drills from {{count}} ready-made starter drills. On the pitch, open the practice session: you see a timer and the next drill.",
-      "ok": "Got it",
       "dismissLabel": "Hide the introduction",
-      "where": "Sessions has your calendar and practice sessions; Drills has your own drills and the starter drills."
+      "eyebrow": "How to start",
+      "step1": "Pick a theme",
+      "step1Body": "Passing, finishing, 1v1 ...",
+      "step2": "Get the drills",
+      "step2Body": "Suggested from {{count}} ready-made starter drills",
+      "step3": "Open it on the pitch",
+      "step3Body": "A timer and the next drill on the practice card"
     },
     "aiPlan": {
       "title": "Practice session from a photo (AI)",
@@ -5408,6 +5410,20 @@
       "srcByHand": "By hand (drawing {{drawn}})",
       "srcAdded": "Added",
       "addShort": "More…"
+    },
+    "hub": {
+      "nextPractice": "Next practice",
+      "notPlanned": "Not planned yet",
+      "playersWord_one": "player",
+      "playersWord_other": "players",
+      "openCard": "Open the practice card",
+      "plan": "Plan",
+      "emptyTitle": "No practice sessions coming up",
+      "calendar": "Calendar",
+      "upcoming": "Coming up",
+      "held": "Held",
+      "drillsLabel": "Drills",
+      "break": "Break"
     }
   },
   "clubAdmin": {
