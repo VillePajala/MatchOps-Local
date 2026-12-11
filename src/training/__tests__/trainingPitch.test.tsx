@@ -79,20 +79,22 @@ describe('paintTrainingPitch', () => {
     const { ctx, fills, evenodd } = recordingContext();
     paintTrainingPitch(ctx, { W, H, area: 'half', config: SOCCER_FIELD_CONFIG });
     expect(fills[0]).toEqual({ style: TRAINING_GRASS.base, rect: [0, 0, W, H] });
-    // Bands: full width (parallel to the goal line at the top), counted from the goal line.
+    // Bands: across the pitch between the touchlines (parallel to the goal line at the top), counted
+    // from the goal line - never in the run-off.
     const bandH = (H - TRAINING_LINE_MARGIN) / BANDS_PER_HALF;
     const bands = fills.filter((f) => typeof f.style === 'string' && /rgba\((255|0), (255|0), (255|0), 0\.05/.test(f.style as string));
-    expect(bands.length).toBeGreaterThanOrEqual(BANDS_PER_HALF);
+    expect(bands).toHaveLength(BANDS_PER_HALF);
     for (const b of bands) {
-      expect(b.rect[0]).toBe(0);
-      expect(b.rect[2]).toBe(W);
+      expect(b.rect[0]).toBe(TRAINING_LINE_MARGIN);
+      expect(b.rect[2]).toBe(W - 2 * TRAINING_LINE_MARGIN);
       expect(b.rect[3]).toBeCloseTo(bandH, 5);
       expect((b.rect[1] - TRAINING_LINE_MARGIN) / bandH).toBeCloseTo(Math.round((b.rect[1] - TRAINING_LINE_MARGIN) / bandH), 5);
     }
     // Light and dark bands alternate.
     expect(new Set(bands.map((b) => b.style)).size).toBe(2);
-    // Outside the lines a shade darker.
+    // Outside the lines clearly darker (plain: no bands there).
     expect(evenodd).toEqual([TRAINING_GRASS.runoff]);
+    expect(Number(/,\s*([\d.]+)\)$/.exec(TRAINING_GRASS.runoff)?.[1])).toBeGreaterThanOrEqual(0.4);
     // The match field's line drawing with crisper, brighter lines and no goal bar (the net is drawn instead).
     expect(fieldDrawing.drawFieldMarkings).toHaveBeenCalledTimes(1);
     const cfg = fieldDrawing.drawFieldMarkings.mock.calls[0][3];
@@ -103,13 +105,20 @@ describe('paintTrainingPitch', () => {
     expect(fieldDrawing.drawFieldBackground).not.toHaveBeenCalled();
   });
 
-  it('paints a wider part of the same plane (the editor run-off) with the bands running on', () => {
-    const { ctx, fills } = recordingContext();
+  it('paints a wider part of the same plane (the editor run-off): plain, no mowing bands outside the lines', () => {
+    const { ctx, fills, evenodd } = recordingContext();
     paintTrainingPitch(ctx, { W: 340, H: 250, area: 'half', config: SOCCER_FIELD_CONFIG, fill: { x: -40, y: -100, w: 420, h: 500 }, lines: false });
     expect(fills[0].rect).toEqual([-40, -100, 420, 500]);
-    const bandTops = fills.slice(1).filter((f) => f.rect[2] === 420).map((f) => f.rect[1]);
-    expect(Math.min(...bandTops)).toBeLessThanOrEqual(-100);
-    expect(Math.max(...bandTops)).toBeGreaterThan(350);
+    const bands = fills.filter((f) => typeof f.style === 'string' && /rgba\((255|0), (255|0), (255|0), 0\.05/.test(f.style as string));
+    expect(bands.length).toBe(BANDS_PER_HALF);
+    // Every band stays inside the lines' rectangle (5..335 across, 5..250 down).
+    for (const b of bands) {
+      expect(b.rect[0]).toBeGreaterThanOrEqual(5);
+      expect(b.rect[0] + b.rect[2]).toBeLessThanOrEqual(335);
+      expect(b.rect[1]).toBeGreaterThanOrEqual(5);
+      expect(b.rect[1] + b.rect[3]).toBeLessThanOrEqual(250 + 1e-9);
+    }
+    expect(evenodd).toEqual([TRAINING_GRASS.runoff]);
     expect(fieldDrawing.drawFieldMarkings).not.toHaveBeenCalled();
   });
 
@@ -140,6 +149,45 @@ describe('the training look only on training renders', () => {
     expect(fieldDrawing.drawFieldBackground).not.toHaveBeenCalled();
   });
 
+  /**
+   * Owner 2026-12-11: a picture with rounded corners cut the goal's net and the keeper on the goal
+   * line. With `runoff` the board keeps a run-off frame inside the same width: the grass, the run-off
+   * and the net run on into it and the items may reach into it.
+   * @critical
+   */
+  it('DisplayBoard runoff: the same width, a run-off frame round the board, the net and edge items never cut', async () => {
+    const { DisplayBoard, displayBleed } = await import('../DrillDiagramBoard');
+    const diagram = {
+      version: 1,
+      area: 'half',
+      players: [{ id: 'gk', x: 34, y: 0, side: 'B', gk: true }],
+      arrows: [],
+      objects: [],
+      zones: [],
+    } as never;
+    for (const boxWidth of [380, 328, 180]) {
+      jest.clearAllMocks();
+      const { container, unmount } = render(<DisplayBoard diagram={diagram} boxWidth={boxWidth} still runoff />);
+      const outer = container.querySelector('[data-testid="display-board"]') as HTMLElement;
+      const board = container.querySelector('[data-testid="drill-diagram-thumb"]') as HTMLElement;
+      const b = Number(board.getAttribute('data-bleed'));
+      expect(b).toBe(displayBleed(diagram, boxWidth, true));
+      expect(b).toBeGreaterThan(0);
+      // The picture keeps its width (one rounding pixel); the board is drawn inside the frame.
+      expect(Math.abs(parseFloat(outer.style.width) - boxWidth)).toBeLessThanOrEqual(1);
+      const svg = board.querySelector('svg') as SVGElement;
+      expect(svg.style.left).toBe(`${b}px`);
+      expect(svg.style.overflow).toBe('visible');
+      // The frame holds the net behind the goal line and a disc on the line.
+      const W = parseFloat(svg.getAttribute('width')!);
+      expect(b).toBeGreaterThanOrEqual(Math.min(Math.round(boxWidth * 0.08), trainingNetDepth(W) - 5));
+      // The grass is painted over the whole frame, in the board's own plane.
+      const call = trainingPitch.paintTrainingPitch.mock.calls[0][1];
+      expect(call).toMatchObject({ W, area: 'half', fill: { x: -b, y: -b } });
+      unmount();
+    }
+  });
+
   it("Pelikirja's grass (GrassCanvas with no painter) is the match grass, unchanged", async () => {
     const { GrassCanvas } = await import('@/playbook/PlaybookPitch');
     render(<GrassCanvas width={200} height={300} />);
@@ -153,6 +201,31 @@ describe('the training look only on training renders', () => {
       const source = fs.readFileSync(path.join(process.cwd(), file), 'utf8');
       expect(source).not.toMatch(/from ['"][^'"]*trainingPitch['"]/);
       expect(source).not.toMatch(/paintTrainingPitch|painter=/);
+    }
+  });
+  /** The share picture keeps the same run-off frame: its net and the keeper on the goal line whole. @critical */
+  it('the share picture: a run-off frame round the board, the grass painted over it', async () => {
+    const { drawDiagram } = await import('../sharePractice');
+    const { displayBleed, boardHeight } = await import('../DrillDiagramBoard');
+    const ctx = new Proxy({ createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), getTransform: () => ({ a: 1 }) } as Record<string, unknown>, {
+      get: (target, key) => (key in target ? target[key as string] : typeof key === 'string' && /^[a-z]/.test(key) ? () => undefined : undefined),
+      set: (target, key, value) => {
+        target[key as string] = value;
+        return true;
+      },
+    });
+    const spy = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ctx as never);
+    try {
+      const diagram = { version: 1, area: 'half', players: [{ id: 'gk', x: 34, y: 0, side: 'B' }], arrows: [], objects: [], zones: [] } as never;
+      const H = boardHeight(diagram, 400);
+      const b = displayBleed(diagram, H, true);
+      expect(b).toBeGreaterThan(0);
+      const out = drawDiagram(diagram, 'soccer', 1000);
+      // Turned: the picture is the board's height across and its width down, plus the frame all round.
+      expect(out?.aspect).toBeCloseTo((H + 2 * b) / (400 + 2 * b), 5);
+      expect(trainingPitch.paintTrainingPitch.mock.calls.at(-1)[1]).toMatchObject({ W: 400, H, fill: { x: -b, y: -b, w: 400 + 2 * b, h: H + 2 * b } });
+    } finally {
+      spy.mockRestore();
     }
   });
 });

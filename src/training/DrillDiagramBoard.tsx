@@ -52,7 +52,7 @@ import {
   teamHex,
   withAlpha,
 } from './diagramShapes';
-import { TRAINING_GRASS, paintTrainingPitch } from './trainingPitch';
+import { TRAINING_GRASS, TRAINING_LINE_MARGIN, hasPitchLines, paintTrainingPitch, trainingNetDepth } from './trainingPitch';
 import type { DrillCategory, DrillDiagram, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, DrillObjectType, PenColor, PenWidth, TrainingBlockPhase } from './types';
 
 export { TEAM_A, TEAM_B } from './diagramShapes';
@@ -118,6 +118,13 @@ interface DrillDiagramBoardProps {
    * out (release review T11): the drawing stays, the canvas memory does not.
    */
   grass?: boolean;
+  /**
+   * Run-off round the board (px, default 0): the grass, the lines' outer run-off and the goal's net
+   * run on into it and the items may reach into it, so a goal's net and a player on the goal line are
+   * never cut at the picture's edge (owner 2026-12-11). The box is the board plus `bleed` all round;
+   * the board's own size and the items' places do not change.
+   */
+  bleed?: number;
 }
 
 /** Still pictures paint the grass at no more than this pixel ratio (T11). */
@@ -190,6 +197,7 @@ function DrillDiagramBoard({
   arrowOpacity = 1,
   overlay,
   grass = true,
+  bleed = 0,
 }: DrillDiagramBoardProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const netId = `dg-net-${uid}`;
@@ -207,9 +215,20 @@ function DrillDiagramBoard({
   const config = getFieldConfig(gameType);
   const area = diagram.area;
   // The training pitch (trainingPitch.ts): mowing bands, the run-off, crisp lines, the goal's net.
+  const b = Math.max(0, Math.round(bleed));
   const painter = useMemo(
-    () => (ctx: CanvasRenderingContext2D) => paintTrainingPitch(ctx, { W, H, area, config }),
-    [W, H, area, config],
+    () => (ctx: CanvasRenderingContext2D) => {
+      if (!b) {
+        paintTrainingPitch(ctx, { W, H, area, config });
+        return;
+      }
+      // The board's plane, moved in by the run-off: the grass, the run-off and the net run on into it.
+      ctx.save();
+      ctx.translate(b, b);
+      paintTrainingPitch(ctx, { W, H, area, config, fill: { x: -b, y: -b, w: W + 2 * b, h: H + 2 * b } });
+      ctx.restore();
+    },
+    [W, H, area, config, b],
   );
   const isSel = (ref: DiagramItemRef) => hasRef(selected, ref);
   // Numbers and name tags only where they can be read (not on small cards).
@@ -437,12 +456,13 @@ function DrillDiagramBoard({
     <div
       className="relative overflow-hidden"
       // The pitch has straight corners (owner 2026-12-10).
-      style={{ width: W, height: H }}
+      style={{ width: W + 2 * b, height: H + 2 * b }}
       data-testid={still ? 'drill-diagram-thumb' : 'drill-diagram-board'}
       data-area={diagram.area}
+      data-bleed={b || undefined}
     >
       {grass ? (
-        <GrassCanvas width={W} height={H} painter={painter} maxDpr={still ? STILL_MAX_DPR : undefined} />
+        <GrassCanvas width={W + 2 * b} height={H + 2 * b} painter={painter} maxDpr={still ? STILL_MAX_DPR : undefined} />
       ) : (
         <div className="absolute inset-0 bg-white/[0.04]" aria-hidden="true" data-testid="drill-diagram-grass-placeholder" />
       )}
@@ -450,7 +470,8 @@ function DrillDiagramBoard({
         width={W}
         height={H}
         viewBox={`0 0 ${W} ${H}`}
-        style={{ position: 'absolute', inset: 0, touchAction: still ? undefined : 'none' }}
+        // With a run-off the items may reach past the board into it (overflow), never cut at the board's edge.
+        style={{ position: 'absolute', left: b, top: b, overflow: b ? 'visible' : undefined, touchAction: still ? undefined : 'none' }}
         role={still ? undefined : 'img'}
         aria-label={still ? undefined : ariaLabel}
         aria-hidden={still ? true : undefined}
@@ -648,21 +669,43 @@ export const turnedBoardStyle = (boardH: number): React.CSSProperties => ({
  */
 export const DisplayBoard = memo(function DisplayBoard({
   boxWidth,
+  runoff = false,
   ...props
-}: Omit<DrillDiagramBoardProps, 'width' | 'turn'> & { boxWidth: number }) {
+}: Omit<DrillDiagramBoardProps, 'width' | 'turn' | 'bleed'> & {
+  boxWidth: number;
+  /**
+   * Keep the picture whole (owner 2026-12-11): a run-off frame (displayBleed) inside `boxWidth`, so the
+   * goal's net and the items on the edge lines are never cut. The board is drawn that much smaller.
+   */
+  runoff?: boolean;
+}) {
   const turn = displayTurn(props.diagram.area);
-  if (!turn) return <DrillDiagramBoard {...props} width={boxWidth} />;
+  const b = runoff ? displayBleed(props.diagram, boxWidth, !!props.still) : 0;
+  if (!turn) return <DrillDiagramBoard {...props} width={Math.max(1, boxWidth - 2 * b)} bleed={b} />;
   // Turned: the board's own width runs down the box, its height across it.
-  const W = Math.max(1, Math.round(boxWidth * diagramAspect(props.diagram.area)));
+  const W = Math.max(1, Math.round((boxWidth - 2 * b) * diagramAspect(props.diagram.area)));
   const H = boardHeight(props.diagram, W);
   return (
-    <div className="relative overflow-hidden" style={{ width: H, height: W }} data-testid="display-board" data-turned="true">
-      <div style={turnedBoardStyle(H)}>
-        <DrillDiagramBoard {...props} width={W} turn={turn} />
+    <div className="relative overflow-hidden" style={{ width: H + 2 * b, height: W + 2 * b }} data-testid="display-board" data-turned="true">
+      <div style={turnedBoardStyle(H + 2 * b)}>
+        <DrillDiagramBoard {...props} width={W} turn={turn} bleed={b} />
       </div>
     </div>
   );
 });
+
+/**
+ * The run-off frame (px) a picture `boxWidth` wide keeps round its board (DisplayBoard `runoff`): room
+ * for the goal's net behind the goal line and for a disc (at the drawing's size) on an edge line.
+ */
+export function displayBleed(diagram: DrillDiagram, boxWidth: number, still: boolean): number {
+  if (!(boxWidth > 0)) return 0;
+  // The board's own width (the 68 m side) for this box, near enough for the frame's size.
+  const W = displayTurn(diagram.area) ? boxWidth * diagramAspect(diagram.area) : boxWidth;
+  const net = hasPitchLines(diagram.area) ? trainingNetDepth(W) - TRAINING_LINE_MARGIN : 0;
+  const disc = boardDiscRadius(W, still) * itemScaleOf(diagram);
+  return Math.min(Math.round(boxWidth * 0.08), Math.ceil(Math.max(net, disc) + 2));
+}
 
 /**
  * The board's width on the screen that fits it whole into a square of `side`
@@ -741,6 +784,7 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
   square = false,
   label,
   kind,
+  runoff = true,
 }: {
   diagram: DrillDiagram | null | undefined;
   gameType?: GameType;
@@ -750,6 +794,11 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
   label?: string;
   /** No picture: the drill's type or the practice part, for the tile's glyph. */
   kind?: ThumbKind;
+  /**
+   * A run-off frame round the board (DisplayBoard `runoff`, default on): the goal's net and the items on
+   * the edge lines stay whole, never cut by the card's edge or its rounded corner (owner 2026-12-11).
+   */
+  runoff?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
@@ -799,7 +848,7 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
       data-near={near ? 'true' : 'false'}
       data-square={square ? 'true' : undefined}
     >
-      <DisplayBoard diagram={first} boxWidth={width} gameType={gameType} still grass={near} />
+      <DisplayBoard diagram={first} boxWidth={width} gameType={gameType} still grass={near} runoff={runoff} />
       {/* A phased drill (#33) says so on its small picture: a play mark and the number of frames. */}
       {frames > 1 && (
         <span

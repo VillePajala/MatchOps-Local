@@ -21,7 +21,7 @@ import { createRoot } from 'react-dom/client';
 import { getFieldConfig } from '@/config/fieldConfigs';
 import { downloadBlob } from '@/utils/downloadBlob';
 import type { GameType } from '@/types/game';
-import DrillDiagramBoard, { boardHeight } from './DrillDiagramBoard';
+import DrillDiagramBoard, { boardHeight, displayBleed } from './DrillDiagramBoard';
 import { A4_PORTRAIT, buildPdf, type PdfPage } from './sharePdf';
 import { loadShareFonts } from './shareFonts';
 import { phoneImageCanvases, sharePageCanvases, type DiagramImage, type RenderOptions } from './shareRender';
@@ -55,9 +55,12 @@ export function drawDiagram(diagram: DrillDiagram, gameType: GameType, pixelWidt
   const W = BOARD_CSS_WIDTH;
   const H = boardHeight(diagram, W);
   if (H <= 0) return null;
-  // The board's CSS box as shown: turned, its height runs across the picture.
-  const boxW = turn ? H : W;
-  const boxH = turn ? W : H;
+  // A run-off frame round the board, as on the screen (DisplayBoard `runoff`): the goal's net and the
+  // items on the edge lines stay whole in the picture (owner 2026-12-11).
+  const b = displayBleed(diagram, turn ? H : W, true);
+  // The board's CSS box as shown (turned, its height runs across the picture), with the frame.
+  const boxW = (turn ? H : W) + 2 * b;
+  const boxH = (turn ? W : H) + 2 * b;
   const scale = pixelWidth / boxW;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(boxW * scale);
@@ -65,19 +68,15 @@ export function drawDiagram(diagram: DrillDiagram, gameType: GameType, pixelWidt
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   ctx.scale(scale, scale);
+  ctx.translate(b, b);
   if (turn) {
     // Board (x, y) -> box (H - y, x): the same clockwise turn as the screen (turnedBoardStyle).
     ctx.translate(H, 0);
     ctx.rotate(Math.PI / 2);
   }
   const config = getFieldConfig(gameType);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, W, H);
-  ctx.clip();
-  // The training pitch, as on the screen (trainingPitch.ts).
-  paintTrainingPitch(ctx, { W, H, area: diagram.area, config });
-  ctx.restore();
+  // The training pitch, as on the screen (trainingPitch.ts), on over the frame.
+  paintTrainingPitch(ctx, { W, H, area: diagram.area, config, fill: { x: -b, y: -b, w: W + 2 * b, h: H + 2 * b } });
 
   // The board's own SVG, rendered off-screen and painted (never shown); the grass
   // is painted above, so the board makes no grass canvas of its own.

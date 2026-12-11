@@ -48,7 +48,9 @@ function DrillViewPicture({
         type="button"
         onClick={onBig}
         aria-label={t('training.card.openDiagram', 'Show the picture on the full screen: {{name}}', { name: title })}
-        className="relative block overflow-hidden rounded-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        // As wide as the picture and centred (owner 2026-12-11: a full-width button left the picture's right
+        // corners square and the expand mark beside the picture); the rounded corners clip the picture itself.
+        className="relative mx-auto block w-fit max-w-full overflow-hidden rounded-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
         data-testid="card-drill-diagram"
         data-frame={playback.count > 1 ? playback.frame + 1 : undefined}
       >
@@ -57,6 +59,7 @@ function DrillViewPicture({
           boxWidth={fitBoard({ w: Math.max(200, Math.floor(width)), h: maxHeight }, diagram.area, 340).boxW}
           gameType={gameType}
           still
+          runoff
           ariaLabel={title}
           arrowOpacity={playback.arrowOpacity}
         />
