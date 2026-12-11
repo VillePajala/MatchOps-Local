@@ -860,7 +860,10 @@
     "contentPlaceholder": "Enter content here... Use • for bullet points",
     "newSectionTitle": "New Section",
     "saveError": "Failed to save warmup plan",
-    "resetError": "Failed to reset warmup plan"
+    "resetError": "Failed to reset warmup plan",
+    "total": "{{minutes}} min in all",
+    "showAll": "Show all ({{count}})",
+    "showLess": "Show less"
   },
   "goalLogModal": {
     "title": "Log Goal Event",
@@ -4881,8 +4884,6 @@
       "placeNew": "+ New",
       "placeNewLabel": "New place",
       "themeChips": "Themes",
-      "themesAll": "Show all",
-      "themesFewer": "Show fewer",
       "addGroups": "In groups",
       "editDrill": "Edit",
       "expected": "Expected players",
@@ -4919,7 +4920,10 @@
       "lastNote": "Last time:",
       "themeNew": "+ theme",
       "addDrillShort": "Drill",
-      "addBreak": "Break"
+      "addBreak": "Break",
+      "menuSplitHint": "The same minutes for every drill",
+      "menuRemoveHint": "A bin appears on each row",
+      "menuDeleteHint": "Asks you first"
     },
     "sessions": {
       "emptyBody": "Plan a practice session: the drills in order, from your library or new ones, and parts in groups.",
@@ -5124,10 +5128,11 @@
       "noMatches": "None of your drills suits this theme yet.",
       "inPractice": "Already in the practice session",
       "others": "Other drills",
-      "count": "Drills",
       "tickedCount_one": "{{count}} drill",
       "tickedCount_other": "{{count}} drills",
-      "apply": "Add to the practice session"
+      "apply": "Add to the practice session",
+      "countQuestion": "How many drills?",
+      "countHint": "Ticks that many from the top of the list and splits the time evenly."
     },
     "share": {
       "open": "Share",
@@ -5136,12 +5141,7 @@
       "pdfBody": "A4 pages: the whole practice session on page 1 (running order, every drill as a picture, equipment), then who leads where, the groups and each drill on its own page.",
       "images": "Images for phones",
       "imagesBody": "An overview, then one picture per drill: to read on the field, no PDF reader needed.",
-      "readyPdf_one": "PDF ready: 1 page, {{size}}",
-      "readyPdf_other": "PDF ready: {{count}} pages, {{size}}",
-      "readyImages_one": "Image ready: 1, {{size}}",
-      "readyImages_other": "Images ready: {{count}}, {{size}}",
       "send": "Share",
-      "save": "Save on this device",
       "saveSeveral": "Several images: the browser may ask you to allow saving them all. The PDF is one file.",
       "other": "Make the other format",
       "failed": "Could not make the files. Try again.",
@@ -5169,7 +5169,13 @@
       "phases": "{{n}} phases",
       "kitTitle": "Take to the pitch",
       "kitBody": "The equipment of every drill together.",
-      "playersRange": "{{min}}–{{max}} players"
+      "playersRange": "{{min}}–{{max}} players",
+      "savedPdf_one": "PDF saved on this device: 1 page, {{size}}",
+      "savedPdf_other": "PDF saved on this device: {{count}} pages, {{size}}",
+      "savedImages_one": "Image saved on this device: 1, {{size}}",
+      "savedImages_other": "Images saved on this device: {{count}}, {{size}}",
+      "saveAgain": "Save again",
+      "oneTap": "Tap a format: the files are made and saved on this device."
     },
     "calendar": {
       "viewLabel": "Calendar view",
@@ -5185,7 +5191,8 @@
       "slot": "Practice slot",
       "legend": "Legend",
       "planOn": "Plan a practice session on {{date}}",
-      "slotsTip": "Add your practice slots to see the days not planned yet"
+      "slotsTip": "Add your practice slots to see the days not planned yet",
+      "weekTapHint": "Tap a free day to plan a practice session on it."
     },
     "slots": {
       "title": "Practice slots",
@@ -5212,7 +5219,13 @@
       "repeat": "Repeats every week",
       "repeatHint": "Saved as a practice slot: the calendar shows the slot days not planned yet.",
       "repeatNeedsTime": "Choose the time first.",
-      "repeatFailed": "The practice session was saved, but its weekly slot was not. Try again in the training settings."
+      "repeatFailed": "The practice session was saved, but its weekly slot was not. Try again in the training settings.",
+      "periodAlways": "For good",
+      "periodFromOnly": "from {{date}}",
+      "periodToOnly": "until {{date}}",
+      "daysOffNone": "None",
+      "daysOffCount_one": "{{count}} day off",
+      "daysOffCount_other": "{{count}} days off"
     },
     "reminder": {
       "tomorrow": "Tomorrow {{day}} {{time}} – no practice session planned yet · Plan",
@@ -5256,7 +5269,6 @@
       "costUnknown": "≈ ${{usd}} on your account (no list price for this model, so a high guess)",
       "dictate": "Dictate the idea",
       "dictateShort": "Dictate",
-      "dictateCost": "Up to {{minutes}} min · about ${{usd}} · {{model}}",
       "dictateRecording": "Recording {{seconds}} s / {{max}} s",
       "dictateStop": "Stop",
       "dictateTranscribing": "Transcribing…",
@@ -5310,7 +5322,15 @@
       "sketchFullscreen": "Sketch, full screen",
       "eraser": "Eraser",
       "sendingTitle": "AI is drawing the drill",
-      "elapsed": "{{seconds}} s (can take up to {{max}} s)"
+      "elapsed": "{{seconds}} s (can take up to {{max}} s)",
+      "costLine": "Estimated price: {{cost}}",
+      "costUnderCent": "under 1 cent",
+      "costCents_one": "about {{count}} cent",
+      "costCents_other": "about {{count}} cents",
+      "costCentsMax_one": "up to {{count}} cent",
+      "costCentsMax_other": "up to {{count}} cents",
+      "details": "Details",
+      "dictateCostShort": "Up to {{minutes}} min · {{cost}}"
     },
     "intro": {
       "title": "Training: plan a practice session in a few minutes",

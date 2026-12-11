@@ -887,7 +887,13 @@ describe('Translation File Validation', () => {
       // editTitle, minutesLeft, save, drillsTotal, addDrill. 5012.
       // r5 library (Harjoitteet): +41 (detail.*, library.*, drills.pointsHeadingShort and the player stepper labels, library.searchShort). 5052.
       // preview/treenit-all: HUB + session editor + run mode + library together. 5109.
-      expect(enKeys.length).toBe(5109);
+      // Treenit polish: +29 (share.savedPdf/savedImages _one/_other, saveAgain, oneTap; calendar.weekTapHint;
+      // ai.costLine, costUnderCent, costCents/costCentsMax _one/_other, details, dictateCostShort; suggest.countQuestion,
+      // countHint; slots.periodAlways, periodFromOnly, periodToOnly, daysOffNone, daysOffCount _one/_other;
+      // session.menuSplitHint, menuRemoveHint, menuDeleteHint; warmupPlanModal.total, showAll, showLess)
+      // -9 (share.readyPdf/readyImages _one/_other, share.save, ai.dictateCost, suggest.count, session.themesAll,
+      // session.themesFewer). 5129.
+      expect(enKeys.length).toBe(5129);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1186,7 +1192,8 @@ describe('Translation File Validation', () => {
       // r5 session editor: +22 -6 (see EN above). 5012.
       // r5 library (Harjoitteet): +41 (detail.*, library.*, drills.pointsHeadingShort and the player stepper labels, library.searchShort). 5052.
       // preview/treenit-all: HUB + session editor + run mode + library together. 5109.
-      expect(fiKeys.length).toBe(5109);
+      // Treenit polish: +29 -9 (see EN above). 5129.
+      expect(fiKeys.length).toBe(5129);
     });
   });
 });

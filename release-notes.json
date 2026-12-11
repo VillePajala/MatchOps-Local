@@ -4,6 +4,12 @@
     {
       "date": "2026-12-11",
       "internal": true,
+      "en": ["Training planning, in testing only: tidier screens, the price of AI in plain words, sharing saves in one tap, a star on starter drills."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: siistimmät näkymät, tekoälyn hinta selkokielellä, jako tallentuu yhdellä napautuksella, tähti perusharjoitteille."]
+    },
+    {
+      "date": "2026-12-11",
+      "internal": true,
       "en": ["Training planning, in testing only: a new Drills library with one filter sheet, a read-first drill view and adding a drill to a practice session."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: uusi Harjoitteet-kirjasto yhdellä suodattimella, harjoitteen lukunäkymä ja lisäys harjoitustapahtumaan."]
     },
