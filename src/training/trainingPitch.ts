@@ -10,8 +10,9 @@
  *   own coordinates the goal is at the top, so the bands run across; a half
  *   pitch shown turned has them upright on the screen), white / black at a
  *   few per cent, and a fine cached grain.
- * - Outside the touch- and goal lines the same grass a shade darker (the
- *   run-off), so the pitch reads as a pitch inside a wider field.
+ * - Outside the touch- and goal lines plain grass, clearly darker and with no
+ *   mowing bands (the run-off; owner 2026-12-11), so the pitch stands out like
+ *   a lit pitch inside a wider field.
  * - Crisp, slightly brighter white lines with a barely-there shadow, and the
  *   goal drawn as a frame with a net behind the goal line.
  *
@@ -36,10 +37,10 @@ export const TRAINING_GRASS = {
   /** White over the light bands, black over the dark ones. */
   bandLight: 0.055,
   bandDark: 0.05,
-  /** The run-off: this dark green at this alpha over the grass. */
-  runoff: 'rgba(6, 26, 10, 0.21)',
-  /** The run-off as one solid colour (a backing behind a picture that does not fill its box). */
-  runoffSolid: '#3c6e41',
+  /** The run-off: this dark green at this alpha over the plain grass (no bands). */
+  runoff: 'rgba(6, 26, 10, 0.42)',
+  /** The run-off as one solid colour (a backing behind a picture that does not fill its box): base + runoff. */
+  runoffSolid: '#2d5833',
 } as const;
 
 /** The lines' inset from the board's edges (px): the same as the match field's drawing. */
@@ -190,15 +191,23 @@ export function paintTrainingPitch(ctx: CanvasRenderingContext2D, { W, H, area, 
   ctx.fillStyle = futsal ? config.style.fieldColor : TRAINING_GRASS.base;
   ctx.fillRect(f.x, f.y, f.w, f.h);
   if (!futsal) {
-    // Bands parallel to the goal line, counted from the goal line, running on into the run-off.
+    // Bands parallel to the goal line, counted from the goal line, on the pitch only (the run-off is plain).
     const bandH = markings ? (paintH / 2 - m) / BANDS_PER_HALF : H / GRID_BANDS;
-    if (bandH > 0) {
-      const k0 = Math.floor((f.y - m) / bandH);
-      const k1 = Math.ceil((f.y + f.h - m) / bandH);
+    const pr = trainingPitchRect(area, W, H);
+    const bx0 = Math.max(f.x, pr.x0);
+    const bx1 = Math.min(f.x + f.w, pr.x1);
+    const by0 = Math.max(f.y, pr.y0);
+    const by1 = Math.min(f.y + f.h, pr.y1);
+    if (bandH > 0 && bx1 > bx0 && by1 > by0) {
+      const k0 = Math.floor((by0 - m) / bandH);
+      const k1 = Math.ceil((by1 - m) / bandH);
       for (let k = k0; k < k1; k++) {
         const light = ((k % 2) + 2) % 2 === 0;
+        const y0 = Math.max(by0, m + k * bandH);
+        const y1 = Math.min(by1, m + (k + 1) * bandH);
+        if (y1 <= y0) continue;
         ctx.fillStyle = light ? `rgba(255, 255, 255, ${TRAINING_GRASS.bandLight})` : `rgba(0, 0, 0, ${TRAINING_GRASS.bandDark})`;
-        ctx.fillRect(f.x, m + k * bandH, f.w, bandH);
+        ctx.fillRect(bx0, y0, bx1 - bx0, y1 - y0);
       }
     }
     const tile = grain();
@@ -209,7 +218,7 @@ export function paintTrainingPitch(ctx: CanvasRenderingContext2D, { W, H, area, 
     }
   }
 
-  // The run-off: everything outside the lines a shade darker.
+  // The run-off: everything outside the lines clearly darker.
   const r = trainingPitchRect(area, W, H);
   ctx.beginPath();
   ctx.rect(f.x, f.y, f.w, f.h);

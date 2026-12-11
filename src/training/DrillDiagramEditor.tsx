@@ -167,8 +167,15 @@ import {
  *   screen's top down to the sheet (the run-off round the lines a shade
  *   darker), the controls float over it as round glass buttons, and the hint
  *   is in the sheet's top edge beside the grip: the tool in use on the left,
- *   a short "what now" on the right. The pitch is fitted above the OPEN sheet
- *   and never moves when the sheet opens or closes (fitEditorPitch).
+ *   a short "what now" on the right.
+ * - Drawing mode (owner 2026-12-11, after style A): the sheet starts
+ *   collapsed and the pitch is fitted above the collapsed row (fitEditorPitch),
+ *   so it is large; opened, the sheet slides OVER the pitch's lower part (the
+ *   pitch never moves) and goes back to its row when a magnet or a tool is
+ *   picked (not for the pen's colours, "...", the size or a scroll). The
+ *   run-off round the lines is plain and darker (no bands), like a lit pitch.
+ *   While the editor is open the phone's status bar takes the grass's colour
+ *   (useThemeColor), restored on close.
  * - Orientation: the app is portrait-only (owner round 2), and the board is
  *   shown the one way every surface shows it (displayTurned: the half pitch
  *   turned 90 degrees, goal on the right), in the form's preview and on the
@@ -240,21 +247,30 @@ export const EDGE_PX = 16;
 export const BAR_TOP_PX = 14;
 /** The controls' row height (44 px targets). */
 const BAR_H_PX = 44;
-/** The pitch is fitted between the controls and the OPEN sheet (this tall on a phone), so it never moves. */
-export const SHEET_OPEN_FIT_PX = 228;
-/** Air between the controls and the pitch's lines, and between the lines and the open sheet. */
+/**
+ * Drawing mode (owner 2026-12-11, after #1211): the pitch is fitted between the controls and the
+ * COLLAPSED sheet, and never moves: the open sheet slides OVER the pitch's lower part.
+ */
+/** Air between the controls and the pitch's lines, and between the lines and the collapsed sheet. */
 const PITCH_TOP_GAP_PX = 14;
 const PITCH_BOTTOM_GAP_PX = 12;
+/**
+ * Where room is short, the pitch may rise this close to the controls' lower edge (px): the top line
+ * stays visible just under them; a full pitch's top net may then sit under the glass buttons.
+ */
+const PITCH_MIN_TOP_GAP_PX = 4;
 /** A full pitch keeps room for its goals' nets past the top and bottom lines. */
 const FULL_NET_ROOM_PX = 12;
 /** The run-off is painted this far below the room too: the pitch slides up for a selection. */
 const RUNOFF_LIFT_EXTRA_PX = 360;
 
 /**
- * Where the pitch goes on the editor's full screen (style A): the largest board whose LINES fit
- * EDGE_PX in from the sides, under the controls (`barBottom`, px from the room's top) and above the
- * open sheet - centred in that room. Depends on the room and the area only, never on the sheet's
- * state: opening or closing the sheet never moves the pitch (the free strip shows run-off grass).
+ * Where the pitch goes on the editor's full screen (style A, drawing mode): the largest board whose
+ * LINES fit EDGE_PX in from the sides, under the controls (`barBottom`, px from the room's top) and
+ * above the COLLAPSED sheet - centred in that room. Depends on the room and the area only, never on
+ * the sheet's state: opening the sheet slides it over the pitch's lower part, the pitch never moves.
+ * Where the room is short (the pitch's height decides its size), the pitch may rise up to
+ * PITCH_MIN_TOP_GAP_PX under the controls (a full pitch's top net then under the glass buttons).
  * `left` / `top` are the board box's place in the room.
  */
 export function fitEditorPitch(
@@ -268,18 +284,66 @@ export function fitEditorPitch(
   const m = hasPitchLines(area) ? TRAINING_LINE_MARGIN : 0;
   const own = { t: m, l: m, r: m, b: area === 'half' ? 0 : m };
   const ins = displayTurned(area) ? { l: own.b, r: own.t, t: own.l, b: own.r } : { l: own.l, r: own.r, t: own.t, b: own.b };
-  const top0 = barBottom + PITCH_TOP_GAP_PX;
+  const net = area === 'full' ? FULL_NET_ROOM_PX : 0;
+  // The lines' room: comfortable (the nets inside it), and the most it may reach up to.
+  const linesBottom = room.h - SHEET_COLLAPSED_PX - PITCH_BOTTOM_GAP_PX - net;
+  const comfyTop = barBottom + PITCH_TOP_GAP_PX + net;
+  const minTop = barBottom + PITCH_MIN_TOP_GAP_PX;
   const availW = Math.max(1, room.w - 2 * EDGE_PX);
-  const availH = Math.max(1, room.h - SHEET_OPEN_FIT_PX - PITCH_BOTTOM_GAP_PX - top0);
-  const nets = area === 'full' ? 2 * FULL_NET_ROOM_PX : 0;
-  const fit = fitBoard({ w: availW + ins.l + ins.r, h: Math.max(1, availH - nets) + ins.t + ins.b }, area, fallbackW);
-  const linesW = fit.boxW - ins.l - ins.r;
+  const fitIn = (h: number) => fitBoard({ w: availW + ins.l + ins.r, h: Math.max(1, h) + ins.t + ins.b }, area, fallbackW);
+  let fit = fitIn(linesBottom - comfyTop);
+  const linesWOf = (f: BoardFit) => f.boxW - ins.l - ins.r;
+  // The height decides (the lines are narrower than the room): let it rise under the controls.
+  if (linesWOf(fit) < availW - 1 && minTop < comfyTop) fit = fitIn(linesBottom - minTop);
+  const linesW = linesWOf(fit);
   const linesH = fit.boxH - ins.t - ins.b;
+  // Centred in the comfortable room; where it is taller than that, as low as fits (never above minTop).
+  const free = linesBottom - comfyTop - linesH;
+  const linesTop = free >= 0 ? comfyTop + free / 2 : Math.max(minTop, linesBottom - linesH);
   return {
     fit,
     left: Math.round(EDGE_PX - ins.l + (availW - linesW) / 2),
-    top: Math.round(top0 - ins.t + Math.max(0, availH - linesH) / 2),
+    top: Math.round(linesTop - ins.t),
   };
+}
+/**
+ * The status bar's colour while the editor is open: the room's top edge (the run-off under the top
+ * scrim, TOP_SCRIM's 50 % at the top), so the phone's bar and the grass meet with no seam.
+ */
+export const EDITOR_THEME_COLOR = '#193124';
+
+/**
+ * While `active`, every <meta name="theme-color"> says `color` (Chrome on Android, an installed app and
+ * the Play Store app colour their status bar from it, and follow a change at once); the earlier values
+ * come back when it ends. Nothing else of the page is touched.
+ */
+export function useThemeColor(color: string, active: boolean): void {
+  useEffect(() => {
+    if (!active || typeof document === 'undefined') return;
+    const metas = Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'));
+    const before = metas.map((m) => m.getAttribute('content'));
+    for (const m of metas) m.setAttribute('content', color);
+    return () => {
+      metas.forEach((m, i) => {
+        const prev = before[i];
+        if (prev === null) m.removeAttribute('content');
+        else m.setAttribute('content', prev);
+      });
+    };
+  }, [color, active]);
+}
+
+/** Whether the keyboard's focus (a visible ring) is inside the element with this id. */
+function keyboardFocusIn(id: string): boolean {
+  const el = document.activeElement;
+  const host = document.getElementById(id);
+  if (!el || !host || !host.contains(el)) return false;
+  try {
+    return el.matches(':focus-visible');
+  } catch {
+    // An engine without :focus-visible: no ring to keep.
+    return false;
+  }
 }
 /** Two taps this close (px) and quick (DOUBLE_TAP_MS) on a zoomed board fit the picture back. */
 const DOUBLE_TAP_PX = 30;
@@ -629,9 +693,16 @@ const SHEET_FACE: React.CSSProperties = {
   background: 'linear-gradient(180deg, #1c2740, #141d31)',
   boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.09), 0 -20px 40px -12px rgba(2,6,23,0.8)',
 };
+/** The open sheet lies OVER the pitch (drawing mode): a softer, wider shadow along its top edge shows the layer. */
+const SHEET_OVER_SHADOW = 'inset 0 1px 0 rgba(255,255,255,0.1), 0 -6px 14px -4px rgba(2,6,23,0.55), 0 -22px 44px -10px rgba(2,6,23,0.6)';
 /** Style A: a round "glass" control floating over the grass (blur, a fine light border). */
 const GLASS_BTN =
   'bg-[rgb(10_17_32/0.42)] backdrop-blur-[14px] backdrop-saturate-[1.4] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.16),inset_0_1px_0_rgb(255_255_255/0.12),0_8px_18px_-8px_rgb(0_0_0/0.55)]';
+/**
+ * A disabled glass control: neutral grey like the disabled undo, whatever its colour when on (an orange
+ * play at low opacity looked olive on the grass).
+ */
+const GLASS_DISABLED = 'disabled:text-ink disabled:opacity-35';
 /** The soft dark gradient behind the floating controls (legibility over the grass). */
 const TOP_SCRIM = 'linear-gradient(180deg, rgba(4,10,20,0.5) 0%, rgba(4,10,20,0.26) 45%, rgba(4,10,20,0) 100%)';
 /** A frosted chip over the pitch (the zoom). */
@@ -858,6 +929,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     onFullscreenRef.current?.(open);
   }, []);
   const closeFullscreen = useCallback(() => setFullscreen(false), [setFullscreen]);
+  // The phone's status bar takes the grass's colour while the editor is open (restored on close).
+  useThemeColor(EDITOR_THEME_COLOR, fullscreen);
   const [slotRef, slot] = useElementSize<HTMLDivElement>();
   // #23: the largest board in the room between the top bar and the collapsed sheet, its display
   // turned 90 degrees where the pitch's long side then lies along the screen's (fitBoard). The
@@ -1247,22 +1320,39 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   /** The collapsed row's last slot: the movement / drawing tool used last (a tile, never a magnet). */
   const [lastMove, setLastMove] = useState<DiagramTool>(FIRST_MOVE_TOOL);
   if (tool !== 'select' && !MAGNET_TOOLS.includes(tool) && lastMove !== tool) setLastMove(tool);
-  /** The magnet sheet: open (the whole sheet) or collapsed (one row). The first touch on the pitch collapses it. */
-  const [sheetOpen, setSheetOpen] = useState(true);
+  /**
+   * The magnet sheet: open (the whole sheet) or collapsed (one row). Drawing mode (owner 2026-12-11):
+   * it starts collapsed (the pitch is fitted above the row, so it is large); opened, it slides over
+   * the pitch's lower part. The first touch on the pitch, or picking a tool in it, collapses it.
+   */
+  const [sheetOpen, setSheetOpen] = useState(false);
   /** "Mihin harjoite piirretään?": once, when an empty board opens. */
   const [startCard, setStartCard] = useState(false);
-  const closeStartCard = () => {
-    setStartCard(false);
-    setSheetOpen(true);
-  };
+  const closeStartCard = () => setStartCard(false);
   useEscapeToClose(fullscreen && startCard && sheet === null && menu === null, closeStartCard);
   // The sheet follows a finger dragged on it and snaps open / to its row (a tap on the grip toggles it).
   const reducedMotion = usePrefersReducedMotion();
   const sheetDrag = useSheetDrag(sheetOpen, setSheetOpen, reducedMotion);
+  /** A tool picked in the open sheet whose button in the collapsed row takes the keyboard focus. */
+  const refocusTool = useRef<DiagramTool | null>(null);
   const pickTool = (k: DiagramTool) => {
     dispatch({ type: 'tool', tool: k });
     setStartCard(false);
+    // Drawing mode: a magnet or a tool picked in the open sheet puts it down to its row, back to the
+    // large pitch. The pen stays open: its colours are in the open sheet (the first touch on the pitch
+    // puts it down). The "..." / size chips and a sideways scroll in a row never collapse it.
+    if (sheetOpen && k !== 'pen') {
+      // A keyboard pick keeps the focus: the same tool's button in the row takes it (a finger's tap has no ring).
+      if (keyboardFocusIn('diagram-sheet')) refocusTool.current = k;
+      setSheetOpen(false);
+    }
   };
+  useLayoutEffect(() => {
+    const k = refocusTool.current;
+    if (sheetOpen || k === null) return;
+    refocusTool.current = null;
+    document.querySelector<HTMLElement>(`#diagram-sheet [data-testid="diagram-tool-${k}"]`)?.focus();
+  }, [sheetOpen]);
 
   // The zoom (two fingers): back to the whole picture whenever the area or the pitch's size changes.
   const [view, setView] = useState<ZoomView>(ZOOM_FIT);
@@ -1625,9 +1715,10 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           <button
             type="button"
             onClick={() => {
-              // An empty board opens with the start card (the field type and the layouts), the sheet closed behind it.
+              // Drawing mode: the sheet opens down to its row (the pitch is large); an empty board opens with
+              // the start card (the field type and the layouts) over it.
               setStartCard(empty);
-              setSheetOpen(!empty);
+              setSheetOpen(false);
               setView(ZOOM_FIT);
               setFullscreen(true);
             }}
@@ -1672,11 +1763,12 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   }
 
   // ---- the full screen (style A "Taktiikkataulu"): the grass to the top, glass controls floating over it, the magnet sheet ----
-  const roundBtn = `flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-ink disabled:opacity-35 ${BTN_FOCUS}`;
+  const roundBtn = `flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-ink ${GLASS_DISABLED} ${BTN_FOCUS}`;
   const bar = (
     <div
       ref={barRef}
-      className="absolute z-[8] flex h-11 items-center gap-1.5"
+      // The row itself lets a press through (the pitch may reach under it): only the controls take taps.
+      className="pointer-events-none absolute z-[8] flex h-11 items-center gap-1.5 [&>*]:pointer-events-auto"
       style={{ top: `calc(env(safe-area-inset-top) + ${BAR_TOP_PX}px)`, left: EDGE_PX, right: EDGE_PX }}
       data-testid="diagram-bar"
     >
@@ -1708,7 +1800,6 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         }}
         onPlay={startPreview}
       />
-      <span className="min-w-0 flex-1" />
       <button
         type="button"
         ref={actionsTriggerRef}
@@ -1717,7 +1808,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         aria-label={t('training.diagram.actions', 'More actions')}
         title={t('training.diagram.actions', 'More actions')}
         onClick={() => openMenu('actions', 'bar')}
-        className={`${roundBtn} ${GLASS_BTN}`}
+        className={`${roundBtn} ${GLASS_BTN} ml-auto`}
         data-testid="diagram-actions-open"
       >
         <HiEllipsisHorizontal className="h-[22px] w-[22px]" aria-hidden="true" />
@@ -1874,7 +1965,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       }`}
       style={{
         ...SHEET_FACE,
-        ...(sheetState === 'collapsed' ? { height: SHEET_COLLAPSED_PX } : {}),
+        ...(sheetState === 'collapsed' ? { height: SHEET_COLLAPSED_PX } : { boxShadow: SHEET_OVER_SHADOW }),
         // A vertical finger move on the sheet is ours (a drag), never a page pan that cancels the pointer.
         ...(sheetState === 'selection' ? {} : { touchAction: 'pan-x' }),
         ...(sheetDrag.offset !== null && sheetState === 'open'
@@ -2423,7 +2514,7 @@ function FrameStrip({
           aria-label={playLabel}
           aria-pressed={previewing}
           title={canPlay ? playLabel : t('training.phases.playNeedsTwo', 'Add a phase to play the movement')}
-          className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-action disabled:opacity-40 ${GLASS_BTN} ${BTN_FOCUS}`}
+          className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-action ${GLASS_DISABLED} ${GLASS_BTN} ${BTN_FOCUS}`}
           data-testid="diagram-frame-play"
         >
           {previewing ? <HiPause className="h-5 w-5" aria-hidden="true" /> : <HiPlay className="h-5 w-5" aria-hidden="true" />}

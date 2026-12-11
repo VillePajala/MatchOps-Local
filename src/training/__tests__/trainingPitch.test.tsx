@@ -79,20 +79,22 @@ describe('paintTrainingPitch', () => {
     const { ctx, fills, evenodd } = recordingContext();
     paintTrainingPitch(ctx, { W, H, area: 'half', config: SOCCER_FIELD_CONFIG });
     expect(fills[0]).toEqual({ style: TRAINING_GRASS.base, rect: [0, 0, W, H] });
-    // Bands: full width (parallel to the goal line at the top), counted from the goal line.
+    // Bands: across the pitch between the touchlines (parallel to the goal line at the top), counted
+    // from the goal line - never in the run-off.
     const bandH = (H - TRAINING_LINE_MARGIN) / BANDS_PER_HALF;
     const bands = fills.filter((f) => typeof f.style === 'string' && /rgba\((255|0), (255|0), (255|0), 0\.05/.test(f.style as string));
-    expect(bands.length).toBeGreaterThanOrEqual(BANDS_PER_HALF);
+    expect(bands).toHaveLength(BANDS_PER_HALF);
     for (const b of bands) {
-      expect(b.rect[0]).toBe(0);
-      expect(b.rect[2]).toBe(W);
+      expect(b.rect[0]).toBe(TRAINING_LINE_MARGIN);
+      expect(b.rect[2]).toBe(W - 2 * TRAINING_LINE_MARGIN);
       expect(b.rect[3]).toBeCloseTo(bandH, 5);
       expect((b.rect[1] - TRAINING_LINE_MARGIN) / bandH).toBeCloseTo(Math.round((b.rect[1] - TRAINING_LINE_MARGIN) / bandH), 5);
     }
     // Light and dark bands alternate.
     expect(new Set(bands.map((b) => b.style)).size).toBe(2);
-    // Outside the lines a shade darker.
+    // Outside the lines clearly darker (plain: no bands there).
     expect(evenodd).toEqual([TRAINING_GRASS.runoff]);
+    expect(Number(/,\s*([\d.]+)\)$/.exec(TRAINING_GRASS.runoff)?.[1])).toBeGreaterThanOrEqual(0.4);
     // The match field's line drawing with crisper, brighter lines and no goal bar (the net is drawn instead).
     expect(fieldDrawing.drawFieldMarkings).toHaveBeenCalledTimes(1);
     const cfg = fieldDrawing.drawFieldMarkings.mock.calls[0][3];
@@ -103,13 +105,20 @@ describe('paintTrainingPitch', () => {
     expect(fieldDrawing.drawFieldBackground).not.toHaveBeenCalled();
   });
 
-  it('paints a wider part of the same plane (the editor run-off) with the bands running on', () => {
-    const { ctx, fills } = recordingContext();
+  it('paints a wider part of the same plane (the editor run-off): plain, no mowing bands outside the lines', () => {
+    const { ctx, fills, evenodd } = recordingContext();
     paintTrainingPitch(ctx, { W: 340, H: 250, area: 'half', config: SOCCER_FIELD_CONFIG, fill: { x: -40, y: -100, w: 420, h: 500 }, lines: false });
     expect(fills[0].rect).toEqual([-40, -100, 420, 500]);
-    const bandTops = fills.slice(1).filter((f) => f.rect[2] === 420).map((f) => f.rect[1]);
-    expect(Math.min(...bandTops)).toBeLessThanOrEqual(-100);
-    expect(Math.max(...bandTops)).toBeGreaterThan(350);
+    const bands = fills.filter((f) => typeof f.style === 'string' && /rgba\((255|0), (255|0), (255|0), 0\.05/.test(f.style as string));
+    expect(bands.length).toBe(BANDS_PER_HALF);
+    // Every band stays inside the lines' rectangle (5..335 across, 5..250 down).
+    for (const b of bands) {
+      expect(b.rect[0]).toBeGreaterThanOrEqual(5);
+      expect(b.rect[0] + b.rect[2]).toBeLessThanOrEqual(335);
+      expect(b.rect[1]).toBeGreaterThanOrEqual(5);
+      expect(b.rect[1] + b.rect[3]).toBeLessThanOrEqual(250 + 1e-9);
+    }
+    expect(evenodd).toEqual([TRAINING_GRASS.runoff]);
     expect(fieldDrawing.drawFieldMarkings).not.toHaveBeenCalled();
   });
 
