@@ -2,6 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import DrillLibrary from '../DrillLibrary';
+import { matchCapsuleButtonStyle } from '@/styles/modalStyles';
 import DrillDiagramEditor, { EDITOR_THEME_COLOR, SHEET_COLLAPSED_PX, fitEditorPitch, peekItemWidth } from '../DrillDiagramEditor';
 import DrillDiagramBoard, { DisplayBoard, DrillDiagramThumb } from '../DrillDiagramBoard';
 import TrainingModal from '../TrainingModal';
@@ -403,24 +404,27 @@ describe('DrillDiagramEditor', () => {
   });
 
   /** owner 2026-12-11: a disabled glass button is neutral grey like the disabled undo (not a dim orange). */
-  it('the disabled play is grey like the disabled undo', () => {
+  it('the disabled play is grey like the disabled undo (the match view\'s control style)', () => {
     renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
     const play = screen.getByTestId('diagram-frame-play');
     const undo = screen.getByTestId('diagram-undo');
     expect(play).toBeDisabled();
     expect(undo).toBeDisabled();
     for (const b of [play, undo]) {
+      expect(b.className).toContain(matchCapsuleButtonStyle);
       expect(b.className).toMatch(/disabled:text-ink\b/);
-      expect(b.className).toMatch(/disabled:opacity-35\b/);
+      expect(b.className).toMatch(/disabled:opacity-40\b/);
+      // Grey, never orange: orange is only for actions.
+      expect(b.className).not.toMatch(/\bbg-action\b|\btext-action\b/);
     }
-    expect(play.className).not.toMatch(/disabled:opacity-40/);
-    // The controls' row lets a press through between its buttons (the pitch may reach under it).
-    expect(screen.getByTestId('diagram-bar').className).toMatch(/\bpointer-events-none\b/);
-    expect(screen.getByTestId('diagram-bar').className).toContain('[&>*]:pointer-events-auto');
+    // The bar is the match header's solid surface: one row, no glass.
+    const bar = screen.getByTestId('diagram-bar');
+    expect(bar.className).toMatch(/\bbg-surface\b/);
+    expect(bar.className).not.toMatch(/backdrop-blur/);
   });
 
   /** The status bar follows the editor (Chrome / the Play app read theme-color) and is restored on close. */
-  it('theme-color takes the grass colour while the editor is open and comes back on close', () => {
+  it('theme-color takes the bar\'s navy while the editor is open and comes back on close', () => {
     const meta = document.createElement('meta');
     meta.setAttribute('name', 'theme-color');
     meta.setAttribute('content', '#1e293b');
@@ -428,6 +432,7 @@ describe('DrillDiagramEditor', () => {
     try {
       renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
       expect(meta.getAttribute('content')).toBe(EDITOR_THEME_COLOR);
+      expect(EDITOR_THEME_COLOR).toBe('#162036');
       fireEvent.click(screen.getByTestId('diagram-fullscreen-done'));
       expect(meta.getAttribute('content')).toBe('#1e293b');
     } finally {
@@ -879,34 +884,45 @@ describe('DrillDiagramEditor', () => {
    * over it (glass, 16 px from the sides, under the system bar), over a soft scrim; the sheet at its bottom.
    * @critical
    */
-  it('the full screen: the grass room from the top, the glass controls floating over it, the magnet sheet at its bottom', () => {
+  it('the full screen (match style): the solid navy bar on top, the grass band, the magnet sheet at its bottom', () => {
     renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
     const full = screen.getByTestId('diagram-fullscreen');
     const bar = within(full).getByTestId('diagram-bar');
     const slot = within(full).getByTestId('diagram-fullscreen-slot');
     expect(full.firstElementChild).toBe(slot);
     expect(full.lastElementChild).toBe(slot);
-    // The room reaches up under the system bar; the grass run-off is painted in it.
+    // The room reaches up under the system bar; the bar's surface fills that too.
     expect(slot.style.marginTop).toBe('calc(-1 * env(safe-area-inset-top))');
-    // The controls float over the grass: in the room, absolutely placed, with breathing room.
     expect(slot).toContainElement(bar);
     expect(bar.className).toMatch(/\babsolute\b/);
-    expect(bar.style.left).toBe('16px');
-    expect(bar.style.right).toBe('16px');
-    expect(bar.style.top).toBe('calc(14px + env(safe-area-inset-top))');
-    expect(within(slot).getByTestId('diagram-top-scrim')).toHaveAttribute('aria-hidden', 'true');
-    for (const id of ['diagram-undo', 'diagram-actions-open']) expect(screen.getByTestId(id).className).toMatch(/backdrop-blur/);
-    expect(screen.getByTestId('diagram-frames').className).toMatch(/backdrop-blur/);
+    expect(bar.className).toMatch(/\binset-x-0\b/);
+    expect(bar.className).toMatch(/\btop-0\b/);
+    expect(bar.className).toMatch(/\bbg-surface\b/);
+    expect(bar.style.height).toBe('calc(60px + env(safe-area-inset-top))');
+    // No scrim and no glass: the bar is solid, its buttons the match view's flat capsules.
+    expect(within(slot).queryByTestId('diagram-top-scrim')).not.toBeInTheDocument();
+    for (const id of ['diagram-undo', 'diagram-actions-open']) {
+      expect(screen.getByTestId(id).className).toContain(matchCapsuleButtonStyle);
+      expect(screen.getByTestId(id).className).not.toMatch(/backdrop-blur/);
+    }
+    expect(screen.getByTestId('diagram-frames').className).not.toMatch(/backdrop-blur/);
     const sheet = screen.getByRole('toolbar', { name: 'Tools' });
     expect(sheet).toBe(screen.getByTestId('diagram-sheet'));
     expect(slot.lastElementChild).toBe(sheet);
     expect(within(slot).getByTestId('diagram-field')).toContainElement(screen.getByTestId('drill-diagram-box'));
     expect(sheet).not.toContainElement(screen.getByTestId('drill-diagram-box'));
-    // The magnets are 52 px discs, the tiles 54 px, the chips 44 px (on the open sheet).
+    // The magnets are 48 px flat discs, the tiles 56 px, the chips 44 px (on the open sheet).
     fireEvent.click(screen.getByTestId('diagram-sheet-expand'));
-    expect(within(screen.getByTestId('diagram-tool-ball')).getByTestId('magnet-disc')).toHaveStyle({ width: '52px', height: '52px' });
-    expect(screen.getByTestId('diagram-tool-pass').className).toMatch(/h-\[54px\]/);
+    const ballDisc = within(screen.getByTestId('diagram-tool-ball')).getByTestId('magnet-disc');
+    expect(ballDisc).toHaveStyle({ width: '48px', height: '48px' });
+    expect(ballDisc).toHaveAttribute('data-flat', 'true');
+    expect(screen.getByTestId('diagram-tool-pass').className).toMatch(/h-\[56px\]/);
     ['diagram-tool-select', 'diagram-size-open', 'diagram-sheet-actions'].forEach((id) => expect(screen.getByTestId(id).className).toMatch(/\bh-11\b/));
+    // The chosen tool wears the action ring; the others stay flat (orange only for actions).
+    fireEvent.click(screen.getByTestId('diagram-tool-pass'));
+    if (screen.getByTestId('diagram-sheet').getAttribute('data-state') !== 'open') fireEvent.click(screen.getByTestId('diagram-sheet-expand'));
+    expect(screen.getByTestId('diagram-tool-pass').className).toMatch(/shadow-\[0_0_0_2px_var\(--color-action\)\]/);
+    expect(screen.getByTestId('diagram-tool-run').className).not.toMatch(/--color-action/);
   });
 });
 
@@ -1999,13 +2015,13 @@ describe('DrillDiagramEditor: full screen', () => {
       'diagram-actions-open',
       'diagram-fullscreen-done',
     ]);
-    expect(bar.className).toMatch(/\bh-11\b/);
-    // The room: the field (run-off and pitch) first, the scrim and the floating controls over it, the sheet last.
+    for (const id of ['diagram-undo', 'diagram-actions-open']) expect(within(bar).getByTestId(id).className).toMatch(/\bh-11\b/);
+    // The room: the field (grass band and pitch) first, the bar over it, the sheet last.
     const slot = within(full).getByTestId('diagram-fullscreen-slot');
     expect(full.firstElementChild).toBe(slot);
     expect(slot.firstElementChild).toBe(within(full).getByTestId('diagram-field'));
     expect(within(full).getByTestId('diagram-field')).toContainElement(within(full).getByTestId('drill-diagram-box'));
-    expect(within(full).getByTestId('diagram-top-scrim').nextElementSibling).toBe(bar);
+    expect(within(full).queryByTestId('diagram-top-scrim')).not.toBeInTheDocument();
     expect(within(full).queryByTestId('diagram-tip')).not.toBeInTheDocument();
 
     fromActions('diagram-area-full');
@@ -2045,7 +2061,7 @@ describe('DrillDiagramEditor: full screen', () => {
    * the stored coordinates, which never change.
    */
   describe('turned display', () => {
-    // The screen (style A: the pitch's lines EDGE_PX in from the sides, between the controls and the open sheet).
+    // The screen (match style: the lines a narrow margin in from the sides, in the band between the bar and the collapsed sheet).
     const sizes = { w: 375, h: 780 };
     let widthSpy: jest.SpyInstance;
     let heightSpy: jest.SpyInstance;
@@ -2057,10 +2073,10 @@ describe('DrillDiagramEditor: full screen', () => {
       widthSpy.mockRestore();
       heightSpy.mockRestore();
     });
-    /** The board's screen box: turned, 348 wide and 473 tall (the board itself is 473 x 348). */
+    /** The board's screen box: turned, 353 wide and 480 tall (the board itself is 480 x 353). */
     const turnedBox = () => {
       const el = screen.getByTestId('drill-diagram-surface');
-      el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 348, height: 473, right: 348, bottom: 473, x: 0, y: 0, toJSON: () => ({}) });
+      el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 353, height: 480, right: 353, bottom: 480, x: 0, y: 0, toJSON: () => ({}) });
       return el;
     };
 
@@ -2071,16 +2087,16 @@ describe('DrillDiagramEditor: full screen', () => {
       fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
       const box = screen.getByTestId('drill-diagram-box');
       expect(box).toHaveAttribute('data-turned', 'true');
-      expect(box).toHaveStyle({ width: '348px', height: '473px' });
+      expect(box).toHaveStyle({ width: '353px', height: '480px' });
       const surfaceEl = turnedBox();
-      expect(surfaceEl.style.transform).toBe('translate(348px, 0) rotate(90deg)');
+      expect(surfaceEl.style.transform).toBe('translate(353px, 0) rotate(90deg)');
 
-      // Screen (100, 225): board x = 225 of 473, y = 348 - 100 = 248 of 348.
+      // Screen (100, 225): board x = 225 of 480, y = 353 - 100 = 253 of 353.
       fireEvent.pointerDown(surfaceEl, { clientX: 100, clientY: 225, pointerId: 1 });
       fireEvent.pointerUp(surfaceEl, { clientX: 100, clientY: 225, pointerId: 1 });
       const placed = lastDiagram(onChange).players[0];
-      expect(placed.x).toBeCloseTo((225 / 473) * 68, 1);
-      expect(placed.y).toBeCloseTo((248 / 348) * 100, 1);
+      expect(placed.x).toBeCloseTo((225 / 480) * 68, 1);
+      expect(placed.y).toBeCloseTo((253 / 353) * 100, 1);
 
       // A drag to the right on screen moves the player up the board (towards the goal).
       fireEvent.pointerDown(surfaceEl, { clientX: 100, clientY: 225, pointerId: 1 });
@@ -2089,7 +2105,7 @@ describe('DrillDiagramEditor: full screen', () => {
       fireEvent.pointerUp(surfaceEl, { clientX: 200, clientY: 225, pointerId: 1 });
       const moved = lastDiagram(onChange).players[0];
       expect(moved.x).toBeCloseTo(placed.x, 1);
-      expect(moved.y).toBeCloseTo(placed.y - (100 / 348) * 100, 0);
+      expect(moved.y).toBeCloseTo(placed.y - (100 / 353) * 100, 0);
 
       // The keyboard follows the screen too: Right = up the board, Down = right on the board.
       // (The dragged player is selected.)
@@ -2622,11 +2638,56 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
   });
 
   /**
-   * Drawing mode (owner 2026-12-11): the sheet starts collapsed and the pitch is fitted above its row;
-   * opened, the sheet slides over the pitch's lower part - the pitch never moves or resizes.
+   * Match style (owner r6c): the pitch is fitted in the grass band between the bar and the collapsed
+   * sheet and never resizes. A half pitch (navy above and below it) slides up under the bar while the
+   * sheet is open - gliding, ~200 ms, none under reduced motion - and back when it collapses.
    * @critical
    */
-  it('the pitch never jumps: the same box and place with the sheet collapsed, open, collapsed again', () => {
+  it('a half pitch slides up under the bar while the sheet is open and back on collapse; its size never changes', () => {
+    // A tall phone (360 x 780): the turned half pitch is as wide as the screen, with navy above and below.
+    heightSpy.mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('data-testid') === 'diagram-sheet' ? 300 : 780;
+    });
+    render(<DrillDiagramEditor value={{ ...drill().diagram!, area: 'half' }} onChange={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
+    const at = fitEditorPitch({ w: 360, h: 780 }, 'half', 60, 340);
+    expect(at.openShift).toBeGreaterThan(0);
+    expect(at.grass.top - at.openShift).toBe(60);
+    const field = () => screen.getByTestId('diagram-field');
+    const size = () => {
+      const b = screen.getByTestId('drill-diagram-box');
+      return [b.style.width, b.style.height].join(' ');
+    };
+    const box = `${at.fit.boxW}px ${at.fit.boxH}px`;
+    expect(field().style.left).toBe(`${at.left}px`);
+    expect(field().style.top).toBe(`${at.top}px`);
+    expect(field().className).toMatch(/\btransition-transform\b/);
+    expect(field().className).toMatch(/\bduration-200\b/);
+    expect(field().className).toMatch(/\bmotion-reduce:transition-none\b/);
+    // Collapsed: in the middle of the band, not moved.
+    expect(screen.getByTestId('diagram-sheet')).toHaveAttribute('data-state', 'collapsed');
+    expect(field()).not.toHaveAttribute('data-slide');
+    expect(field().style.transform).toBe('');
+    expect(size()).toBe(box);
+    // Open: up under the bar, the same size.
+    fireEvent.click(screen.getByTestId('diagram-sheet-expand'));
+    expect(screen.getByTestId('diagram-sheet')).toHaveAttribute('data-state', 'open');
+    expect(field()).toHaveAttribute('data-slide', String(at.openShift));
+    expect(field().style.transform).toBe(`translateY(${-at.openShift}px)`);
+    expect(size()).toBe(box);
+    // Collapsed again: back.
+    fireEvent.click(screen.getByTestId('diagram-sheet-grip'));
+    expect(screen.getByTestId('diagram-sheet')).toHaveAttribute('data-state', 'collapsed');
+    expect(field()).not.toHaveAttribute('data-slide');
+    expect(field().style.transform).toBe('');
+    expect(size()).toBe(box);
+    // The grass band (one canvas: match grass, lines and nets) slides with the field - it is in the field's layer.
+    expect(screen.getByTestId('diagram-grass-band').querySelector('canvas')).not.toBeNull();
+    expect(field()).toContainElement(screen.getByTestId('diagram-grass-band'));
+  });
+
+  /** @critical the full pitch behaves as before: it already fills the band, so opening the sheet moves nothing. */
+  it('the full pitch never moves or resizes with the sheet collapsed, open, collapsed again', () => {
     render(<DrillDiagramEditor value={{ ...drill().diagram!, area: 'full' }} onChange={jest.fn()} />);
     fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
     const place = () => {
@@ -2634,46 +2695,41 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
       const b = screen.getByTestId('drill-diagram-box');
       return [f.style.left, f.style.top, f.style.transform, b.style.width, b.style.height].join(' ');
     };
-    const at = fitEditorPitch({ w: 360, h: 592 }, 'full', 58, 340);
+    const at = fitEditorPitch({ w: 360, h: 592 }, 'full', 60, 340);
+    expect(at.openShift).toBe(0);
     const expected = `${at.left}px ${at.top}px  ${at.fit.boxW}px ${at.fit.boxH}px`;
-    expect(screen.getByTestId('diagram-sheet')).toHaveAttribute('data-state', 'collapsed');
     expect(place()).toBe(expected);
     fireEvent.click(screen.getByTestId('diagram-sheet-expand'));
     expect(screen.getByTestId('diagram-sheet')).toHaveAttribute('data-state', 'open');
     expect(place()).toBe(expected);
+    expect(screen.getByTestId('diagram-field')).not.toHaveAttribute('data-slide');
     fireEvent.click(screen.getByTestId('diagram-sheet-grip'));
-    expect(screen.getByTestId('diagram-sheet')).toHaveAttribute('data-state', 'collapsed');
     expect(place()).toBe(expected);
-    // The run-off grass is painted round the pitch, in the field's layer (it slides with the pitch).
-    expect(screen.getByTestId('diagram-field')).toContainElement(screen.getByTestId('diagram-runoff'));
-    expect(screen.getByTestId('diagram-runoff').style).toMatchObject({ left: `-${at.left}px`, top: `-${at.top}px`, width: '360px' });
-    // The pitch's bottom net stays above the collapsed sheet; its top line under the controls (58 px).
-    expect(at.top + at.fit.boxH - 5 + 12).toBeLessThanOrEqual(592 - SHEET_COLLAPSED_PX);
-    expect(at.top + 5).toBeGreaterThanOrEqual(58);
   });
 
-  /** @critical the owner's phone (2026-12-11): the full pitch was ~278 x 415 px and "hard to draw on". */
-  it('fitEditorPitch: the full pitch fills the width above the collapsed sheet (~1.4x the old size); the half pitch as wide as fits', () => {
-    const lines = (p: { fit: { boxW: number; boxH: number } }, turned = false) =>
-      turned ? { w: p.fit.boxW - 5, h: p.fit.boxH - 10 } : { w: p.fit.boxW - 10, h: p.fit.boxH - 10 };
-    // The owner's phone: a 412 x 750 room (the system bars outside it). Before: 268 px wide (fitted above the open sheet).
-    const phone = fitEditorPitch({ w: 412, h: 750 }, 'full', 58, 340);
-    expect(lines(phone).w).toBe(380);
-    expect(lines(phone).w / 268).toBeGreaterThan(1.4);
-    expect(phone.left + 5).toBe(16);
-    // 412 x 892 and 360 x 780: the width decides, 16 px from each side.
-    for (const room of [{ w: 412, h: 892 }, { w: 360, h: 780 }]) {
-      const p = fitEditorPitch(room, 'full', 58, 340);
-      expect(lines(p).w).toBe(room.w - 32);
-      expect(p.top + p.fit.boxH - 5 + 12).toBeLessThanOrEqual(room.h - SHEET_COLLAPSED_PX);
+  /** @critical the match view's narrow, even side margin (~12 px) round the lines; the grass band between bar and sheet. */
+  it('fitEditorPitch: lines 12 px from the sides, the grass between the bar and the collapsed sheet', () => {
+    const LM = 5; // the board's lines are 5 px in from its edges
+    for (const room of [{ w: 412, h: 798 }, { w: 360, h: 780 }, { w: 412, h: 750 }]) {
+      // The full pitch: the width decides on a tall phone - the lines 12 px from each side.
+      const p = fitEditorPitch(room, 'full', 60, 340);
+      expect(p.left + LM).toBeGreaterThanOrEqual(12);
+      expect(p.left + p.fit.boxW - LM).toBeLessThanOrEqual(room.w - 12);
+      expect(p.grass.top).toBeGreaterThanOrEqual(60);
+      expect(p.grass.top + p.grass.h).toBeLessThanOrEqual(room.h - SHEET_COLLAPSED_PX);
+      // 16 px of grass past each goal line.
+      expect(p.top + LM - p.grass.top).toBe(16);
+      expect(p.openShift).toBe(0);
+      // The half pitch (turned, goal on the right): 10 px on the left, 17 on the right (room for the net).
+      const h = fitEditorPitch(room, 'half', 60, 340);
+      expect(h.left).toBe(10);
+      expect(Math.abs(room.w - 17 - (h.left + h.fit.boxW - LM))).toBeLessThanOrEqual(1);
+      expect(h.grass.top + h.grass.h).toBeLessThanOrEqual(room.h - SHEET_COLLAPSED_PX);
+      expect(h.openShift).toBe(h.grass.top - 60);
     }
-    // The half pitch (turned, goal on the right): as wide as the screen allows.
-    const half = fitEditorPitch({ w: 412, h: 750 }, 'half', 58, 340);
-    expect(lines(half, true).w).toBe(380);
-    // A short room: the height decides, and the pitch may rise under the controls (the top line still below them).
-    const short = fitEditorPitch({ w: 412, h: 560 }, 'full', 58, 340);
-    expect(short.top + 5).toBe(58 + 4);
-    expect(short.top + short.fit.boxH - 5 + 12).toBeLessThanOrEqual(560 - SHEET_COLLAPSED_PX - 12);
+    const tall = fitEditorPitch({ w: 360, h: 780 }, 'full', 60, 340);
+    expect(tall.left + LM).toBe(12);
+    expect(tall.fit.boxW - 2 * LM).toBe(336);
   });
 
   it('a player low on the pitch: the pitch slides up while it is selected; one high up: nothing moves', () => {
@@ -2695,7 +2751,7 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
     const w = parseFloat(boxEl.style.width);
     const h = parseFloat(boxEl.style.height);
     const top = parseFloat(screen.getByTestId('diagram-field').style.top);
-    const at = fitEditorPitch({ w: 360, h: 592 }, 'half', 58, 340);
+    const at = fitEditorPitch({ w: 360, h: 592 }, 'half', 60, 340);
     expect([w, h, top]).toEqual([at.fit.boxW, at.fit.boxH, at.top]);
     const tapModel = (x: number, y: number) => {
       const el = screen.getByTestId('drill-diagram-surface');
@@ -2707,6 +2763,7 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
     };
     const field = () => screen.getByTestId('diagram-field');
     expect(field()).not.toHaveAttribute('data-lift');
+    expect(field()).not.toHaveAttribute('data-slide');
     tapModel(64, 50);
     expect(screen.getByTestId('diagram-sheet')).toHaveAttribute('data-state', 'selection');
     const lift = Number(field().getAttribute('data-lift'));

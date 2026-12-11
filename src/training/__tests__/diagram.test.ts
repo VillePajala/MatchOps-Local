@@ -1767,10 +1767,10 @@ describe('sizes: the drawing\'s size for the marks and an item\'s own size', () 
     expect(s.diagram.objects.map((o) => o.scale)).toEqual([2, 2]);
   });
 
-  it('an empty new drawing takes the new area\'s size; a drawing with content or a picked size keeps its own', () => {
+  it('an empty new drawing stays at normal size in every area (match style); a picked size is kept', () => {
     let s = initialEditorState(null);
     s = diagramEditorReducer(s, { type: 'area', area: 'full' });
-    expect(s.diagram.itemScale).toBe(0.75);
+    expect('itemScale' in s.diagram).toBe(false);
     s = diagramEditorReducer(s, { type: 'area', area: 'grid' });
     expect('itemScale' in s.diagram).toBe(false);
     // Picked by the coach: kept.

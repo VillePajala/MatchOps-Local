@@ -141,7 +141,7 @@ export function RunHero({
   return (
     // The grass runs on edge to edge behind the picture (match view style); the picture draws its lines on it.
     <div ref={slotRef} className="relative flex w-full justify-center overflow-hidden bg-carbon" data-testid="run-hero">
-      {slot.w > 0 && <TrainingGrassBacking width={slot.w} height={slot.h || fit.boxH} gameType={gameType} />}
+      {slot.w > 0 && <TrainingGrassBacking width={slot.w} height={(slot.h || fit.boxH) + 2} gameType={gameType} />}
       <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} gameType={gameType} still runoff grass={slot.w > 0 ? 'lines' : true} ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
       {count > 1 && (
         <button

@@ -22,7 +22,8 @@ import {
   stepsLayout,
   wrapText,
 } from '../shareRender';
-import DrillDiagramBoard from '../DrillDiagramBoard';
+import DrillDiagramBoard, { boardDiscRadius } from '../DrillDiagramBoard';
+import { ACTION, CONE_COLOR, GK_COLOR, NAVY, NEUTRAL, TEAM_A } from '../diagramShapes';
 
 /** Ryhmissä is hidden for now (#20); these tests cover the kept code with it on, and the hidden UI with it off. */
 const mockGroups = { on: true };
@@ -812,9 +813,12 @@ describe('the still board in the shared pictures', () => {
   });
 });
 
-/** C6: a neutral / joker is a white disc like the ball - it carries a ring so it reads as a player. */
+/**
+ * C6 (match style): a neutral / joker wears the yellow bib - a disc nothing else on the board is
+ * coloured like (the ball is white, cones orange-red), so it reads as a player without a ring.
+ */
 describe('the neutral player on the board (C6)', () => {
-  it('draws a ring inside a neutral player only, on the editor board and the still one', () => {
+  it('draws the neutral yellow, unlike either team, on the editor board and the still one', () => {
     const diagram: DrillDiagram = {
       ...drill().diagram!,
       players: [
@@ -823,10 +827,112 @@ describe('the neutral player on the board (C6)', () => {
       ],
     };
     for (const still of [false, true]) {
-      const { container, unmount } = render(React.createElement(DrillDiagramBoard, { diagram, width: 300, still }));
-      const players = [...container.querySelectorAll('[data-testid="diagram-player"]')];
-      expect(players.map((p) => !!p.querySelector('[data-testid="player-neutral-ring"]'))).toEqual([false, true]);
+      const { container, unmount } = render(React.createElement(DrillDiagramBoard, { diagram, width: 300, still, grass: false }));
+      const discs = [...container.querySelectorAll('[data-testid="diagram-player"] [data-testid="player-disc"]')];
+      expect(discs.map((d) => d.getAttribute('fill'))).toEqual(['#f4f6f9', '#facc15']);
       unmount();
     }
+  });
+});
+
+/**
+ * The match view style on every training picture (owner-approved r6c): the teams, the goalkeepers,
+ * the sizes, white arrows - and orange only for actions (the selection), never for an item.
+ * @critical
+ */
+describe('training pictures in the match view style (r6c)', () => {
+  const board = (): DrillDiagram => ({
+    ...drill().diagram!,
+    area: 'half',
+    players: [
+      { id: 'a', x: 10, y: 20, side: 'A', label: '6' },
+      { id: 'b', x: 30, y: 40, side: 'B', label: '4' },
+      { id: 'ka', x: 34, y: 90, side: 'A', gk: true, label: '1' },
+      { id: 'kb', x: 34, y: 4, side: 'B', gk: true, label: '1' },
+      { id: 'n', x: 50, y: 60, side: 'N' },
+    ],
+    objects: [
+      { id: 'c', type: 'cone', x: 20, y: 30 },
+      { id: 'ball', type: 'ball', x: 12, y: 24 },
+    ],
+    arrows: [
+      { kind: 'pass', from: [10, 20], to: [30, 40] },
+      { kind: 'run', from: [30, 40], to: [40, 60] },
+      { kind: 'drib', from: [50, 60], to: [60, 80] },
+    ],
+    zones: [],
+    texts: [],
+  });
+  const players = (c: HTMLElement) => [...c.querySelectorAll('[data-testid="diagram-player"]')] as SVGGElement[];
+  const disc = (p: Element) => p.querySelector('[data-testid="player-disc"]')!.getAttribute('fill');
+  const label = (p: Element) => p.querySelector('[data-testid="diagram-player-label"]')?.getAttribute('fill');
+
+  it('team A is a white disc with a navy number; team B a navy disc with a white ring and number; the neutral yellow', () => {
+    for (const still of [false, true]) {
+      const { container, unmount } = render(React.createElement(DrillDiagramBoard, { diagram: board(), width: 400, still, grass: false }));
+      const [a, b, , , n] = players(container);
+      expect(disc(a)).toBe(TEAM_A);
+      expect(label(a)).toBe(NAVY);
+      expect(a.querySelector('[data-testid="player-ring"]')).toBeNull();
+      expect(disc(b)).toBe(NAVY);
+      expect(b.querySelector('[data-testid="player-ring"]')).toHaveAttribute('stroke', '#fff');
+      expect(label(b)).toBe('#ffffff');
+      expect(disc(n)).toBe(NEUTRAL);
+      unmount();
+    }
+  });
+
+  it('a goalkeeper is a pink disc ringed in its own team\'s colour', () => {
+    const { container } = render(React.createElement(DrillDiagramBoard, { diagram: board(), width: 400, grass: false }));
+    const [, , ka, kb] = players(container);
+    for (const [gk, team] of [[ka, TEAM_A], [kb, NAVY]] as const) {
+      expect(gk).toHaveAttribute('data-gk', 'true');
+      expect(disc(gk)).toBe(GK_COLOR);
+      expect(gk.querySelector('[data-testid="player-gk-ring"]')).toHaveAttribute('stroke', team);
+    }
+  });
+
+  it('the normal disc: ~36 px on the editor\'s half pitch, ~32 px on its full pitch; still pictures a little bolder', () => {
+    // The editor's boards on a 412 px phone: a turned half pitch ~508 px long side, a full pitch ~398 px wide.
+    expect(boardDiscRadius(508, false, 'half') * 2).toBeCloseTo(36, 0);
+    expect(boardDiscRadius(398, false, 'full') * 2).toBeCloseTo(32, 0);
+    expect(boardDiscRadius(300, true, 'half')).toBeCloseTo(300 * 0.0354 * 1.15, 5);
+    // Never too small to hit on the editor; never too large on a big screen.
+    expect(boardDiscRadius(100, false, 'half')).toBe(12);
+    expect(boardDiscRadius(2000, false, 'full')).toBe(26);
+    const { container } = render(React.createElement(DrillDiagramBoard, { diagram: board(), width: 508, grass: false }));
+    expect(Number(players(container)[0].getAttribute('data-r'))).toBeCloseTo(boardDiscRadius(508, false, 'half'), 1);
+  });
+
+  it('the arrows are white with a soft shadow (the run dashed); the cones orange-red', () => {
+    const { container } = render(React.createElement(DrillDiagramBoard, { diagram: board(), width: 400, grass: false }));
+    const arrows = [...container.querySelectorAll('[data-testid="diagram-arrow"]')];
+    expect(arrows).toHaveLength(3);
+    for (const a of arrows) {
+      expect(a.querySelector('[data-testid="diagram-arrow-shadow"]')).not.toBeNull();
+      const stroked = [...a.querySelectorAll('path[stroke]')].filter((p) => !p.closest('[data-testid="diagram-arrow-shadow"]'));
+      expect(stroked.length).toBeGreaterThan(0);
+      stroked.forEach((p) => expect(p.getAttribute('stroke')).toBe('#ffffff'));
+    }
+    // The run is dashed, the pass solid.
+    const lineOf = (a: Element) => [...a.querySelectorAll('path[stroke]')].find((p) => !p.closest('[data-testid="diagram-arrow-shadow"]'))!;
+    expect(lineOf(arrows[0]).getAttribute('stroke-dasharray')).toBeNull();
+    expect(lineOf(arrows[1]).getAttribute('stroke-dasharray')).toBeTruthy();
+    const html = container.innerHTML;
+    expect(html).toContain(CONE_COLOR);
+  });
+
+  it('orange only for actions: no item is orange until something is selected', () => {
+    const colours = (c: HTMLElement) =>
+      [...c.querySelectorAll('[fill], [stroke]')].flatMap((el) => [el.getAttribute('fill'), el.getAttribute('stroke')]).map((v) => (v ?? '').toLowerCase());
+    for (const still of [false, true]) {
+      const { container, unmount } = render(React.createElement(DrillDiagramBoard, { diagram: board(), width: 400, still, grass: false }));
+      expect(colours(container)).not.toContain(ACTION);
+      unmount();
+    }
+    const { container } = render(
+      React.createElement(DrillDiagramBoard, { diagram: board(), width: 400, grass: false, selected: [{ list: 'players', index: 0 }] }),
+    );
+    expect(colours(container)).toContain(ACTION);
   });
 });

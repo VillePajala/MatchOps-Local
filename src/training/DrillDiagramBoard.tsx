@@ -238,7 +238,7 @@ function DrillDiagramBoard({
   );
   const isSel = (ref: DiagramItemRef) => hasRef(selected, ref);
   // Numbers and name tags only where they can be read (not on small cards).
-  const showLabels = !still || r >= 9;
+  const showLabels = !still || r >= 5.5;
   const fontPx = textFontPx(W) * k;
   const font = (size: number, weight = 700) => `${weight} ${size.toFixed(1)}px var(--font-barlow-condensed), 'Barlow Condensed', 'Arial Narrow', sans-serif`;
   const texts = diagram.texts ?? [];
@@ -307,13 +307,24 @@ function DrillDiagramBoard({
     );
   };
 
+  /**
+   * How far an arrow stops short of its end: clear of the disc when it ends on a player (snapped to
+   * its centre), so the head shows beside the disc as on the match-style mockup; a little otherwise.
+   */
+  const endGap = (to: DiagramPoint): number => {
+    const [tx, ty] = px(to);
+    for (const p of diagram.players) {
+      const [x, y] = px([p.x, p.y]);
+      if (Math.abs(x - tx) < 1.5 && Math.abs(y - ty) < 1.5) return rk * ownScale(p) + Math.max(2, 4 * k * (still ? 0.5 : 1));
+    }
+    return rk * 0.35;
+  };
   /** An arrow's drawn path (also where its order badge sits: the middle of the curve). */
   const arrowGeom = (a: DrillDiagramArrow) => {
-    if (hasVia(a)) return routeGeometry(routePoints(a).map(px), a.kind, a.kind === 'drib' ? arrowUnit * DRIB_WAVE_UNIT : arrowUnit, rk * 0.35);
+    const gap = endGap(a.to);
+    if (hasVia(a)) return routeGeometry(routePoints(a).map(px), a.kind, a.kind === 'drib' ? arrowUnit * DRIB_WAVE_UNIT : arrowUnit, gap);
     const bend = a.bend ?? 0;
-    return a.kind === 'drib'
-      ? wavyDribble(a, px, arrowUnit, rk * 0.35)
-      : arrowGeometry({ kind: a.kind, from: a.from, to: a.to, bend }, px, arrowUnit, rk * 0.35);
+    return a.kind === 'drib' ? wavyDribble(a, px, arrowUnit, gap) : arrowGeometry({ kind: a.kind, from: a.from, to: a.to, bend }, px, arrowUnit, gap);
   };
 
   const arrowShape = (a: DrillDiagramArrow, i: number) => {
@@ -790,7 +801,7 @@ export function TrainingGrassBacking({ width, height, gameType = 'soccer' }: { w
     return (ctx: CanvasRenderingContext2D, w: number, h: number) => paintTrainingGrass(ctx, w, h, config);
   }, [gameType]);
   return (
-    <div className="pointer-events-none absolute inset-0" aria-hidden="true" data-testid="training-grass-backing">
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true" data-testid="training-grass-backing">
       <GrassCanvas width={width} height={height} painter={painter} maxDpr={STILL_MAX_DPR} />
     </div>
   );

@@ -26,7 +26,7 @@ import { focusTrapManager } from '@/hooks/useFocusTrap';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { Z_LAYER, primaryButtonStyle, secondaryButtonStyle, sectionLabelStyle } from '@/styles/modalStyles';
 import { DiagramFullscreenViewer } from './DiagramFullscreen';
-import { DisplayBoard, usePhasePlayback } from './DrillDiagramBoard';
+import { DisplayBoard, TrainingGrassBacking, usePhasePlayback } from './DrillDiagramBoard';
 import { TextParagraphs, categoryLabel, drillAgeLabel, focusTagLabel, pointsHeadingLabel } from './DrillEditor';
 import { displayAspect, emptyDiagram } from './diagram';
 import { MagnetDisc, ObjectIcon } from './diagramShapes';
@@ -107,9 +107,20 @@ function DrillHero({
   const running = !reduced && (playing || auto);
 
   return (
-    <div ref={ref} className="relative w-full bg-[#0b1222]" data-testid="drill-detail-hero">
-      <div className="flex justify-center">
-        <DisplayBoard diagram={playback.diagram} boxWidth={boxW} gameType={drill.gameType} still runoff arrowOpacity={playback.arrowOpacity} ariaLabel={drill.name} />
+    <div ref={ref} className="relative w-full bg-carbon" data-testid="drill-detail-hero">
+      {/* Match style: the grass runs on edge to edge behind a picture narrower than the screen. */}
+      {room.w > 0 && boxW < room.w && <TrainingGrassBacking width={room.w} height={Math.ceil(boxW / aspect) + 2} gameType={drill.gameType} />}
+      <div className="relative flex justify-center">
+        <DisplayBoard
+          diagram={playback.diagram}
+          boxWidth={boxW}
+          gameType={drill.gameType}
+          still
+          runoff
+          grass={room.w > 0 && boxW < room.w ? 'lines' : true}
+          arrowOpacity={playback.arrowOpacity}
+          ariaLabel={drill.name}
+        />
       </div>
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 p-3 [&>*]:pointer-events-auto">{children}</div>
       {(count > 1 || onFullscreen) && (

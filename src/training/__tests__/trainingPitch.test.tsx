@@ -1,8 +1,8 @@
 /**
- * The training pitch look (editor style A "Taktiikkataulu", owner 2026-12-11):
- * mowing bands parallel to the goal line, the run-off a shade darker, crisp
- * lines and a goal with a net - only on Treenit's drill pictures. The match
- * field, the match planner and Pelikirja keep their own grass.
+ * The training pitch look, match view style (owner r6c 2026-12-11): the match
+ * view's own grass (seeded: deterministic) and lines, a goal net in the line
+ * style instead of the white bar, visible lines on small thumbnails. The match
+ * field, the match planner and Pelikirja are untouched.
  */
 import fs from 'fs';
 import path from 'path';
@@ -10,10 +10,11 @@ import React from 'react';
 import { render } from '@testing-library/react';
 import { SOCCER_FIELD_CONFIG, FUTSAL_FIELD_CONFIG } from '@/config/fieldConfigs';
 import {
-  BANDS_PER_HALF,
-  TRAINING_GRASS,
+  TRAINING_GRASS_SEED,
   TRAINING_LINE_MARGIN,
   paintTrainingPitch,
+  trainingLineAlpha,
+  trainingLineWidth,
   trainingNetDepth,
   trainingPitchRect,
 } from '../trainingPitch';
@@ -30,10 +31,13 @@ jest.mock('../trainingPitch', () => {
 const fieldDrawing = require('@/utils/fieldDrawing') as { drawFieldBackground: jest.Mock; drawFieldMarkings: jest.Mock };
 const trainingPitch = require('../trainingPitch') as { paintTrainingPitch: jest.Mock };
 
-/** A 2D context that records the rectangles filled and the fill colour each was filled with. */
+/** A 2D context that records the rectangles filled and the paths stroked (their points, untransformed). */
 function recordingContext() {
   const fills: { style: unknown; rect: number[] }[] = [];
   const evenodd: unknown[] = [];
+  const strokes: [number, number][][] = [];
+  let path: [number, number][] = [];
+  let pathParts: [number, number][][] = [];
   let fillStyle: unknown = '';
   const noop = () => undefined;
   const ctx = {
@@ -55,82 +59,181 @@ function recordingContext() {
       if (rule === 'evenodd') evenodd.push(fillStyle);
     },
     createPattern: () => null,
-    beginPath: noop,
+    createLinearGradient: () => ({ addColorStop: noop }),
+    createRadialGradient: () => ({ addColorStop: noop }),
+    beginPath: () => {
+      path = [];
+      pathParts = [];
+    },
     rect: noop,
     clip: noop,
     save: noop,
     restore: noop,
-    moveTo: noop,
-    lineTo: noop,
-    stroke: noop,
+    translate: noop,
+    rotate: noop,
+    moveTo: (x: number, y: number) => {
+      path = [[x, y]];
+      pathParts.push(path);
+    },
+    lineTo: (x: number, y: number) => path.push([x, y]),
+    stroke: () => strokes.push(...pathParts.map((p) => [...p])),
     strokeRect: noop,
     arc: noop,
     setLineDash: noop,
   };
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, fills, evenodd };
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, fills, evenodd, strokes };
 }
 
 describe('paintTrainingPitch', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('a half pitch: the grass, bands parallel to the goal line from the goal line, the run-off, the lines and the net', () => {
+  /** @critical the drill pictures sit on the match view's own grass and lines (owner r6c). */
+  it("a half pitch: the match view's grass (fixed seed), its lines with no goal bar, and a net in the line style", () => {
     const W = 340;
     const H = 250;
-    const { ctx, fills, evenodd } = recordingContext();
+    const { ctx, strokes } = recordingContext();
     paintTrainingPitch(ctx, { W, H, area: 'half', config: SOCCER_FIELD_CONFIG });
-    expect(fills[0]).toEqual({ style: TRAINING_GRASS.base, rect: [0, 0, W, H] });
-    // Bands: across the pitch between the touchlines (parallel to the goal line at the top), counted
-    // from the goal line - never in the run-off.
-    const bandH = (H - TRAINING_LINE_MARGIN) / BANDS_PER_HALF;
-    const bands = fills.filter((f) => typeof f.style === 'string' && /rgba\((255|0), (255|0), (255|0), 0\.05/.test(f.style as string));
-    expect(bands).toHaveLength(BANDS_PER_HALF);
-    for (const b of bands) {
-      expect(b.rect[0]).toBe(TRAINING_LINE_MARGIN);
-      expect(b.rect[2]).toBe(W - 2 * TRAINING_LINE_MARGIN);
-      expect(b.rect[3]).toBeCloseTo(bandH, 5);
-      expect((b.rect[1] - TRAINING_LINE_MARGIN) / bandH).toBeCloseTo(Math.round((b.rect[1] - TRAINING_LINE_MARGIN) / bandH), 5);
-    }
-    // Light and dark bands alternate.
-    expect(new Set(bands.map((b) => b.style)).size).toBe(2);
-    // Outside the lines clearly darker (plain: no bands there).
-    expect(evenodd).toEqual([TRAINING_GRASS.runoff]);
-    expect(Number(/,\s*([\d.]+)\)$/.exec(TRAINING_GRASS.runoff)?.[1])).toBeGreaterThanOrEqual(0.4);
-    // The match field's line drawing with crisper, brighter lines and no goal bar (the net is drawn instead).
+    // The grass: the match drawing over the whole board, seeded (deterministic).
+    expect(fieldDrawing.drawFieldBackground).toHaveBeenCalledTimes(1);
+    expect(fieldDrawing.drawFieldBackground).toHaveBeenCalledWith(ctx, W, H, SOCCER_FIELD_CONFIG, { seed: TRAINING_GRASS_SEED });
+    // The lines: the match field's drawing, a half of a pitch twice as long, no white goal bar.
     expect(fieldDrawing.drawFieldMarkings).toHaveBeenCalledTimes(1);
-    const cfg = fieldDrawing.drawFieldMarkings.mock.calls[0][3];
-    expect(cfg.style.lineColor).toBe('rgba(255, 255, 255, 0.94)');
-    expect(cfg.style.grass).toBe('clean');
+    const [, mw, mh, cfg] = fieldDrawing.drawFieldMarkings.mock.calls[0];
+    expect([mw, mh]).toEqual([W, 2 * H]);
     expect(cfg.goal.height).toBe(0);
-    // The match grass is never painted.
-    expect(fieldDrawing.drawFieldBackground).not.toHaveBeenCalled();
+    expect(cfg.style.grass).toBe(SOCCER_FIELD_CONFIG.style.grass);
+    expect(cfg.style.lineWidth).toBe(trainingLineWidth(W));
+    // The net: its bar along the goal line (y = the lines' margin), centred, 7.32 m of the 68 m wide.
+    const goalW = (7.32 * (W - 2 * TRAINING_LINE_MARGIN)) / 68;
+    const bar = strokes.find((s) => s.length === 2 && s[0][1] === TRAINING_LINE_MARGIN && s[1][1] === TRAINING_LINE_MARGIN);
+    expect(bar).toBeDefined();
+    expect(bar![0][0]).toBeCloseTo(W / 2 - goalW / 2, 5);
+    expect(bar![1][0]).toBeCloseTo(W / 2 + goalW / 2, 5);
+    // The net reaches behind the goal line (up, out of the pitch).
+    const behind = strokes.flat().filter(([, y]) => y < TRAINING_LINE_MARGIN);
+    expect(Math.min(...behind.map(([, y]) => y))).toBeCloseTo(TRAINING_LINE_MARGIN - trainingNetDepth(W), 5);
   });
 
-  it('paints a wider part of the same plane (the editor run-off): plain, no mowing bands outside the lines', () => {
-    const { ctx, fills, evenodd } = recordingContext();
-    paintTrainingPitch(ctx, { W: 340, H: 250, area: 'half', config: SOCCER_FIELD_CONFIG, fill: { x: -40, y: -100, w: 420, h: 500 }, lines: false });
-    expect(fills[0].rect).toEqual([-40, -100, 420, 500]);
-    const bands = fills.filter((f) => typeof f.style === 'string' && /rgba\((255|0), (255|0), (255|0), 0\.05/.test(f.style as string));
-    expect(bands.length).toBe(BANDS_PER_HALF);
-    // Every band stays inside the lines' rectangle (5..335 across, 5..250 down).
-    for (const b of bands) {
-      expect(b.rect[0]).toBeGreaterThanOrEqual(5);
-      expect(b.rect[0] + b.rect[2]).toBeLessThanOrEqual(335);
-      expect(b.rect[1]).toBeGreaterThanOrEqual(5);
-      expect(b.rect[1] + b.rect[3]).toBeLessThanOrEqual(250 + 1e-9);
-    }
-    expect(evenodd).toEqual([TRAINING_GRASS.runoff]);
+  it('a full pitch has a net at both goal lines; the grid has no lines; lines: false paints the grass only', () => {
+    const { ctx, strokes } = recordingContext();
+    paintTrainingPitch(ctx, { W: 340, H: 520, area: 'full', config: SOCCER_FIELD_CONFIG });
+    const bars = strokes.filter((s) => s.length === 2 && s[0][1] === s[1][1] && (s[0][1] === 5 || s[0][1] === 515));
+    expect(new Set(bars.map((s) => s[0][1]))).toEqual(new Set([5, 515]));
+    jest.clearAllMocks();
+    paintTrainingPitch(recordingContext().ctx, { W: 200, H: 200, area: 'grid', config: SOCCER_FIELD_CONFIG });
     expect(fieldDrawing.drawFieldMarkings).not.toHaveBeenCalled();
-  });
-
-  it('the grid has no lines (the whole board is the pitch); a futsal court keeps its floor, no bands', () => {
+    expect(fieldDrawing.drawFieldBackground).toHaveBeenCalledTimes(1);
+    jest.clearAllMocks();
+    paintTrainingPitch(recordingContext().ctx, { W: 340, H: 250, area: 'half', config: SOCCER_FIELD_CONFIG, lines: false });
+    expect(fieldDrawing.drawFieldMarkings).not.toHaveBeenCalled();
+    jest.clearAllMocks();
+    paintTrainingPitch(recordingContext().ctx, { W: 340, H: 250, area: 'half', config: SOCCER_FIELD_CONFIG, grass: false });
+    expect(fieldDrawing.drawFieldBackground).not.toHaveBeenCalled();
+    expect(fieldDrawing.drawFieldMarkings).toHaveBeenCalledTimes(1);
     expect(trainingPitchRect('grid', 200, 200)).toEqual({ x0: 0, y0: 0, x1: 200, y1: 200 });
     expect(trainingPitchRect('half', 340, 250)).toEqual({ x0: 5, y0: 5, x1: 335, y1: 250 });
     expect(trainingPitchRect('full', 340, 500)).toEqual({ x0: 5, y0: 5, x1: 335, y1: 495 });
-    const { ctx, fills } = recordingContext();
+  });
+
+  it('a turned picture paints its grass upright on the screen (the wider part across); a futsal court keeps its floor', () => {
+    const { ctx } = recordingContext();
+    paintTrainingPitch(ctx, { W: 340, H: 250, area: 'half', config: SOCCER_FIELD_CONFIG, turn: 90, fill: { x: -10, y: -10, w: 360, h: 270 } });
+    // Turned: the screen box is the board's height across and its width down.
+    expect(fieldDrawing.drawFieldBackground).toHaveBeenCalledWith(ctx, 270, 360, SOCCER_FIELD_CONFIG, { seed: TRAINING_GRASS_SEED });
+    jest.clearAllMocks();
     paintTrainingPitch(ctx, { W: 200, H: 400, area: 'full', config: FUTSAL_FIELD_CONFIG });
-    expect(fills[0].style).toBe(FUTSAL_FIELD_CONFIG.style.fieldColor);
-    expect(fills.filter((f) => typeof f.style === 'string' && (f.style as string).includes('0.05'))).toHaveLength(0);
-    expect(trainingNetDepth(680)).toBeCloseTo(19, 5);
+    expect(fieldDrawing.drawFieldBackground).toHaveBeenCalledWith(ctx, 200, 400, FUTSAL_FIELD_CONFIG, { seed: TRAINING_GRASS_SEED });
+    expect(fieldDrawing.drawFieldMarkings.mock.calls[0][3].gameType).toBe('futsal');
+  });
+
+  /** @critical a 76 px picker thumbnail keeps its lines: a minimum width, brighter white. */
+  it('small pictures keep visible lines: at least 1 px and brighter; large boards use the match view lines', () => {
+    const base = SOCCER_FIELD_CONFIG.style.lineOpacity ?? 0.6;
+    expect(trainingLineWidth(500)).toBe(2);
+    expect(trainingLineAlpha(500, SOCCER_FIELD_CONFIG)).toBe(base);
+    // The 76 px thumbnail: its board is ~80 px wide.
+    expect(trainingLineWidth(80)).toBeGreaterThanOrEqual(1);
+    expect(trainingLineAlpha(80, SOCCER_FIELD_CONFIG)).toBeGreaterThanOrEqual(0.85);
+    // Brighter the smaller, never dimmer than the match lines.
+    expect(trainingLineAlpha(160, SOCCER_FIELD_CONFIG)).toBeGreaterThan(base);
+    expect(trainingLineAlpha(160, SOCCER_FIELD_CONFIG)).toBeLessThan(trainingLineAlpha(80, SOCCER_FIELD_CONFIG));
+    const { ctx } = recordingContext();
+    paintTrainingPitch(ctx, { W: 80, H: 62, area: 'half', config: SOCCER_FIELD_CONFIG });
+    const cfg = fieldDrawing.drawFieldMarkings.mock.calls.at(-1)[3];
+    expect(cfg.style.lineWidth).toBeGreaterThanOrEqual(1);
+    expect(cfg.style.lineColor).toBe(`rgba(255, 255, 255, ${trainingLineAlpha(80, SOCCER_FIELD_CONFIG).toFixed(2)})`);
+    expect(trainingNetDepth(690)).toBeCloseTo(20, 5);
+  });
+});
+
+/**
+ * @critical deterministic grass: a seeded paint gives the same texture every time from cached tiles;
+ * the match view (no seed) keeps its random noise exactly as before.
+ */
+describe('the seeded grass (fieldDrawing drawFieldBackground options.seed)', () => {
+  function noiseContext() {
+    const images: Uint8ClampedArray[] = [];
+    const ctx = new Proxy(
+      {
+        createImageData: (w: number, h: number) => {
+          const data = new Uint8ClampedArray(w * h * 4);
+          images.push(data);
+          return { data };
+        },
+        putImageData: () => undefined,
+        createPattern: () => ({}),
+        createLinearGradient: () => ({ addColorStop: () => undefined }),
+        createRadialGradient: () => ({ addColorStop: () => undefined }),
+      } as Record<string, unknown>,
+      {
+        get: (target, key) => (key in target ? target[key as string] : typeof key === 'string' && /^[a-z]/.test(key) ? () => undefined : undefined),
+        set: (target, key, value) => {
+          target[key as string] = value;
+          return true;
+        },
+      },
+    );
+    return { ctx, images };
+  }
+
+  it('the same seed paints the same texture, its tiles made once; no seed stays random', () => {
+    const actual = jest.requireActual('@/utils/fieldDrawing') as typeof import('@/utils/fieldDrawing');
+    const { ctx, images } = noiseContext();
+    // Swapped by hand (jest-canvas-mock's getContext is itself a mock: a spy's restore would empty it).
+    const proto = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
+    const original = proto.getContext;
+    proto.getContext = () => ctx;
+    const random = jest.spyOn(Math, 'random');
+    try {
+      actual.drawFieldBackground(ctx as never, 300, 400, SOCCER_FIELD_CONFIG, { seed: 4242 });
+      const made = images.length;
+      expect(made).toBeGreaterThan(0);
+      expect(random).not.toHaveBeenCalled();
+      const first = images.map((d) => Array.from(d.slice(0, 64)));
+      // Painted again: the cached tiles, no new noise.
+      actual.drawFieldBackground(ctx as never, 300, 400, SOCCER_FIELD_CONFIG, { seed: 4242 });
+      expect(images.length).toBe(made);
+      expect(random).not.toHaveBeenCalled();
+      // Another seed: other tiles with other noise.
+      actual.drawFieldBackground(ctx as never, 300, 400, SOCCER_FIELD_CONFIG, { seed: 4243 });
+      expect(images.length).toBe(2 * made);
+      expect(images.slice(made).map((d) => Array.from(d.slice(0, 64)))).not.toEqual(first);
+      const seeded = images.length;
+      // The match view: no seed, random noise per paint (unchanged).
+      actual.drawFieldBackground(ctx as never, 300, 400, SOCCER_FIELD_CONFIG);
+      expect(random).toHaveBeenCalled();
+      expect(images.length).toBeGreaterThan(seeded);
+    } finally {
+      proto.getContext = original;
+      random.mockRestore();
+    }
+  });
+
+  it('the match field and the planner still call the grass with no seed (their look is unchanged)', () => {
+    for (const file of ['src/components/SoccerField.tsx', 'src/components/PlanFieldBackdrop.tsx']) {
+      const source = fs.readFileSync(path.join(process.cwd(), file), 'utf8');
+      expect(source).not.toMatch(/seed/);
+    }
   });
 });
 
@@ -146,7 +249,8 @@ describe('the training look only on training renders', () => {
     render(<DrillDiagramBoard diagram={{ version: 1, area: 'half', players: [], arrows: [], objects: [], zones: [] } as never} width={300} still />);
     expect(trainingPitch.paintTrainingPitch).toHaveBeenCalled();
     expect(trainingPitch.paintTrainingPitch.mock.calls[0][1]).toMatchObject({ W: 300, area: 'half' });
-    expect(fieldDrawing.drawFieldBackground).not.toHaveBeenCalled();
+    // The match view's grass, always with the training seed (deterministic pictures).
+    for (const call of fieldDrawing.drawFieldBackground.mock.calls) expect(call[4]).toEqual({ seed: TRAINING_GRASS_SEED });
   });
 
   /**
@@ -207,14 +311,18 @@ describe('the training look only on training renders', () => {
   it('the share picture: a run-off frame round the board, the grass painted over it', async () => {
     const { drawDiagram } = await import('../sharePractice');
     const { displayBleed, boardHeight } = await import('../DrillDiagramBoard');
-    const ctx = new Proxy({ createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), getTransform: () => ({ a: 1 }) } as Record<string, unknown>, {
+    const gradient = () => ({ addColorStop: () => undefined });
+    const ctx = new Proxy({ createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), getTransform: () => ({ a: 1 }), createLinearGradient: gradient, createRadialGradient: gradient } as Record<string, unknown>, {
       get: (target, key) => (key in target ? target[key as string] : typeof key === 'string' && /^[a-z]/.test(key) ? () => undefined : undefined),
       set: (target, key, value) => {
         target[key as string] = value;
         return true;
       },
     });
-    const spy = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ctx as never);
+    // Swapped by hand (jest-canvas-mock's getContext is itself a mock: a spy's restore would empty it).
+    const proto = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
+    const original = proto.getContext;
+    proto.getContext = () => ctx;
     try {
       const diagram = { version: 1, area: 'half', players: [{ id: 'gk', x: 34, y: 0, side: 'B' }], arrows: [], objects: [], zones: [] } as never;
       const H = boardHeight(diagram, 400);
@@ -223,9 +331,9 @@ describe('the training look only on training renders', () => {
       const out = drawDiagram(diagram, 'soccer', 1000);
       // Turned: the picture is the board's height across and its width down, plus the frame all round.
       expect(out?.aspect).toBeCloseTo((H + 2 * b) / (400 + 2 * b), 5);
-      expect(trainingPitch.paintTrainingPitch.mock.calls.at(-1)[1]).toMatchObject({ W: 400, H, fill: { x: -b, y: -b, w: 400 + 2 * b, h: H + 2 * b } });
+      expect(trainingPitch.paintTrainingPitch.mock.calls.at(-1)[1]).toMatchObject({ W: 400, H, turn: 90, fill: { x: -b, y: -b, w: 400 + 2 * b, h: H + 2 * b } });
     } finally {
-      spy.mockRestore();
+      proto.getContext = original;
     }
   });
 });

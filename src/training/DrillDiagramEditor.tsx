@@ -691,8 +691,7 @@ const SHEET_FACE: React.CSSProperties = {
 };
 /** The open sheet lies OVER the pitch: a softer, wider shadow along its top edge shows the layer. */
 const SHEET_OVER_SHADOW = 'inset 0 1px 0 rgba(255,255,255,0.08), inset 0 0 0 1px rgba(255,255,255,0.05), 0 -6px 14px -4px rgba(2,6,23,0.55), 0 -22px 44px -10px rgba(2,6,23,0.6)';
-/** A flat round control on the navy (the match capsule's buttons): a disabled one is plain grey. */
-const FLAT_BTN = 'bg-white/[0.07] hover:bg-white/[0.12]';
+/** A disabled control on the navy (the match capsule's buttons) is plain grey. */
 const FLAT_DISABLED = 'disabled:text-ink disabled:opacity-40';
 /** The chosen tool / chip: the action ring (orange only for actions). */
 const ACTION_RING = 'bg-action/[0.12] shadow-[0_0_0_2px_var(--color-action)]';
@@ -1736,7 +1735,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             style={{ width: inlineFit.boxW, height: inlineFit.boxH }}
             data-testid="diagram-fullscreen-open"
           >
-            <DisplayBoard diagram={firstFrame} boxWidth={inlineFit.boxW} gameType={gameType} still overlay={overlay} />
+            <DisplayBoard diagram={firstFrame} boxWidth={inlineFit.boxW} gameType={gameType} still runoff overlay={overlay} />
             {empty ? (
               <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/35 px-4 text-center" data-testid="diagram-preview-empty">
                 <span className="flex items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-[15px] font-bold text-white shadow-lg">
@@ -2834,7 +2833,7 @@ function SelectionPanel({
               data-testid={`diagram-player-side-${side}`}
             >
               <svg width={30} height={30} viewBox="-14 -14 28 28" aria-hidden="true">
-                <PlayerShape r={11} fill={teamHex(diagram, side)} neutral={side === 'N'} />
+                <PlayerShape r={11} fill={teamHex(diagram, side)} neutral={side === 'N'} shadow={false} />
               </svg>
             </button>
           ))}
@@ -2848,7 +2847,7 @@ function SelectionPanel({
             data-testid="diagram-player-gk"
           >
             <svg width={30} height={30} viewBox="-14 -14 28 28" aria-hidden="true">
-              <PlayerShape r={11} fill={teamHex(diagram, player.side === 'B' ? 'B' : 'A')} gk />
+              <PlayerShape r={11} fill={teamHex(diagram, player.side === 'B' ? 'B' : 'A')} gk shadow={false} />
             </svg>
           </button>
         </div>
