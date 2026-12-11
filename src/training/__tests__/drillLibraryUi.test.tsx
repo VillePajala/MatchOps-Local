@@ -436,6 +436,8 @@ describe('DrillDiagramEditor', () => {
     expect(screen.getByTestId('diagram-tool-cone_tall')).toHaveTextContent('Tall cone');
     for (const label of within(row).getAllByTestId('magnet-label')) expect(label.className).not.toMatch(/\btruncate\b/);
     for (const label of within(tiles).getAllByTestId('tile-label')) expect(label.className).not.toMatch(/\btruncate\b/);
+    // Every tile has its picture (the circle and the dividing line too).
+    for (const b of within(tiles).getAllByRole('button')) expect(b.querySelector('svg')).not.toBeNull();
     expect(screen.getByTestId('diagram-tool-zone_circle')).toHaveTextContent('Circle');
     expect(screen.getByTestId('diagram-tool-zone_line')).toHaveTextContent('Line');
 

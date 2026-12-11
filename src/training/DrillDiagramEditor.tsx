@@ -2182,6 +2182,18 @@ function TileIcon({ tool }: { tool: DiagramTool }) {
           <rect x={4} y={5} width={16} height={14} rx={2} />
         </svg>
       );
+    case 'zone_circle':
+      return (
+        <svg {...p} strokeDasharray="2.6 2.2">
+          <circle cx={12} cy={12} r={8} />
+        </svg>
+      );
+    case 'zone_line':
+      return (
+        <svg {...p} strokeDasharray="2.6 2.2">
+          <path d="M12 3 V21" />
+        </svg>
+      );
     case 'pen':
       return (
         <svg {...p}>
