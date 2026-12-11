@@ -463,6 +463,20 @@ export function PlanSlotSheet({
   );
 }
 
+/**
+ * Home while the onboarding steps fill it (no training row there): only the
+ * "Treeni käynnissä" chip, so a practice left running is never out of reach.
+ */
+export function HomeRunningPracticeChip({ t }: { t: TFunction }) {
+  const { chip, host } = useNextTraining(t, true);
+  return (
+    <>
+      {chip}
+      {host}
+    </>
+  );
+}
+
 /** Basic layout: the next training as one row; nothing when none is planned. */
 export function NextTrainingCard({ t, locale }: { t: TFunction; locale?: string }) {
   const { next, open, host, chip } = useNextTraining(t, false);

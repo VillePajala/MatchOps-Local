@@ -5,7 +5,7 @@ import SessionEditor from '../SessionEditor';
 import { dropIndex, shiftOf } from '../useDragReorder';
 import { getStarterDrills } from '../starterDrills';
 import TrainingHomePanel, { TrainingPanelModal } from '../TrainingHomePanel';
-import { NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
+import { HomeRunningPracticeChip, NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
 import type { TrainingSchedule, TrainingSession } from '../types';
 import type { TFunction } from 'i18next';
 import { acceptAiConsent, primeAccountModelIdsForTests, resetAiProviderStateForTests, setAiProviderKey } from '@/utils/aiProvider';
@@ -2026,6 +2026,7 @@ describe('Treenit: the device back, one step at a time', () => {
     ['the Treenit tab', 'treenit-running-practice', () => <TrainingHomePanel t={t} />],
     ['Home', 'home-running-practice', () => <TrainingWeekStrip t={t} locale="en" nextGame={null} />],
     ['the basic Home', 'home-running-practice', () => <NextTrainingCard t={t} locale="en" />],
+    ['Home during onboarding', 'home-running-practice', () => <HomeRunningPracticeChip t={t} />],
   ])('a running practice shows its chip on %s; a tap opens the card in run mode', async (_where, testId, ui) => {
     const now = new Date();
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
