@@ -52,6 +52,7 @@ import {
   teamHex,
   withAlpha,
 } from './diagramShapes';
+import { TRAINING_GRASS, paintTrainingPitch } from './trainingPitch';
 import type { DrillCategory, DrillDiagram, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, DrillObjectType, PenColor, PenWidth, TrainingBlockPhase } from './types';
 
 export { TEAM_A, TEAM_B } from './diagramShapes';
@@ -204,7 +205,12 @@ function DrillDiagramBoard({
   const px = (p: DiagramPoint): DiagramPoint => [(p[0] / PITCH_WIDTH) * W, (p[1] / PITCH_LENGTH) * H];
   const lineBase = still ? Math.max(1, W * 0.008) : Math.max(2, W * 0.0062);
   const config = getFieldConfig(gameType);
-  const markings = diagram.area === 'full' || diagram.area === 'half';
+  const area = diagram.area;
+  // The training pitch (trainingPitch.ts): mowing bands, the run-off, crisp lines, the goal's net.
+  const painter = useMemo(
+    () => (ctx: CanvasRenderingContext2D) => paintTrainingPitch(ctx, { W, H, area, config }),
+    [W, H, area, config],
+  );
   const isSel = (ref: DiagramItemRef) => hasRef(selected, ref);
   // Numbers and name tags only where they can be read (not on small cards).
   const showLabels = !still || r >= 9;
@@ -436,14 +442,7 @@ function DrillDiagramBoard({
       data-area={diagram.area}
     >
       {grass ? (
-        <GrassCanvas
-          width={W}
-          height={H}
-          config={config}
-          markings={markings}
-          fullHeight={diagram.area === 'half' ? H * 2 : undefined}
-          maxDpr={still ? STILL_MAX_DPR : undefined}
-        />
+        <GrassCanvas width={W} height={H} painter={painter} maxDpr={still ? STILL_MAX_DPR : undefined} />
       ) : (
         <div className="absolute inset-0 bg-white/[0.04]" aria-hidden="true" data-testid="drill-diagram-grass-placeholder" />
       )}
@@ -794,7 +793,8 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
   return (
     <div
       ref={ref}
-      className={`relative w-full ${square ? 'flex aspect-square items-center justify-center overflow-hidden bg-[#24502e]' : ''}`}
+      className={`relative w-full ${square ? 'flex aspect-square items-center justify-center overflow-hidden' : ''}`}
+      style={square ? { background: TRAINING_GRASS.runoffSolid } : undefined}
       aria-hidden="true"
       data-near={near ? 'true' : 'false'}
       data-square={square ? 'true' : undefined}

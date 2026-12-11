@@ -87,6 +87,7 @@ export function GrassCanvas({
   markings = true,
   fullHeight,
   maxDpr = 3,
+  painter,
 }: {
   width: number;
   height: number;
@@ -100,6 +101,13 @@ export function GrassCanvas({
    * times the pixels of its CSS size, and grass needs no such detail.
    */
   maxDpr?: number;
+  /**
+   * Paints the picture instead of the match grass and lines (opt-in: the
+   * training pitch, src/training/trainingPitch.ts). Called with the context
+   * already scaled to CSS pixels; `markings` / `fullHeight` / `config` are
+   * then the painter's business. Pass a stable function (memoised).
+   */
+  painter?: (ctx: CanvasRenderingContext2D, width: number, height: number) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const paintH = fullHeight ?? height;
@@ -115,9 +123,13 @@ export function GrassCanvas({
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (painter) {
+      painter(ctx, width, height);
+      return;
+    }
     drawFieldBackground(ctx, width, paintH, config);
     if (markings) drawFieldMarkings(ctx, width, paintH, config);
-  }, [width, height, paintH, config, markings, maxDpr]);
+  }, [width, height, paintH, config, markings, maxDpr, painter]);
   // Painted once per size/prop change; the hook repaints after the browser
   // drops the canvas pixels in the background (context loss, app resume).
   useCanvasRepaint(ref, paint);

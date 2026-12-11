@@ -4700,6 +4700,17 @@
       "hintArrowEnd": "Napauta, mihin nuoli päättyy.",
       "hintArrowStart": "Vedä alusta loppuun, tai napauta mistä nuoli alkaa.",
       "hintPlace": "Napauta kenttää: {{tool}}",
+      "edge": {
+        "full": "kuva on täynnä",
+        "select": "napauta tai vedä yli",
+        "multi": "napauta lisää valintaan",
+        "arrowStart": "vedä alusta loppuun",
+        "arrowEnd": "napauta loppupää",
+        "pen": "piirrä sormella",
+        "zone": "napauta tai vedä",
+        "place": "napauta kenttää",
+        "frame": "vaihe {{n}}: siirrä"
+      },
       "formation": {
         "line3": "Jono 3",
         "line4": "Jono 4",

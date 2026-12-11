@@ -20,12 +20,12 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { getFieldConfig } from '@/config/fieldConfigs';
 import { downloadBlob } from '@/utils/downloadBlob';
-import { drawFieldBackground, drawFieldMarkings } from '@/utils/fieldDrawing';
 import type { GameType } from '@/types/game';
 import DrillDiagramBoard, { boardHeight } from './DrillDiagramBoard';
 import { A4_PORTRAIT, buildPdf, type PdfPage } from './sharePdf';
 import { loadShareFonts } from './shareFonts';
 import { phoneImageCanvases, sharePageCanvases, type DiagramImage, type RenderOptions } from './shareRender';
+import { paintTrainingPitch } from './trainingPitch';
 import { paintSvg } from './shareSvgPaint';
 import { displayTurn } from './diagram';
 import type { ShareModel } from './shareModel';
@@ -71,14 +71,12 @@ export function drawDiagram(diagram: DrillDiagram, gameType: GameType, pixelWidt
     ctx.rotate(Math.PI / 2);
   }
   const config = getFieldConfig(gameType);
-  const markings = diagram.area === 'full' || diagram.area === 'half';
-  const paintH = diagram.area === 'half' ? H * 2 : H;
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, W, H);
   ctx.clip();
-  drawFieldBackground(ctx, W, paintH, config);
-  if (markings) drawFieldMarkings(ctx, W, paintH, config);
+  // The training pitch, as on the screen (trainingPitch.ts).
+  paintTrainingPitch(ctx, { W, H, area: diagram.area, config });
   ctx.restore();
 
   // The board's own SVG, rendered off-screen and painted (never shown); the grass
