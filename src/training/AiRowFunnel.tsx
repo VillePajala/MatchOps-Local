@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { HiOutlineSparkles } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
-import { cardStyle, secondaryButtonStyle } from '@/styles/modalStyles';
+import { cardStyle, primaryButtonStyle, secondaryButtonStyle } from '@/styles/modalStyles';
 import type { GameType } from '@/types/game';
 import { modelPrice, useResolvedAiModel } from '@/utils/aiDrafting';
 import { useAiProviderState } from '@/utils/aiProvider';
@@ -333,21 +333,39 @@ export function useAiRowFunnel({
     />
   );
 
-  return { band, confirm, rowProps, failureText, asking: !!asking, running: !!run, noDrillCount: noDrillIds.length };
+  const isNoDrill = (id: string) => noDrillIds.includes(id);
+
+  return {
+    band,
+    confirm,
+    rowProps,
+    failureText,
+    asking: !!asking,
+    running: !!run,
+    noDrillCount: noDrillIds.length,
+    isNoDrill,
+  };
 }
 
 /** The "Ei harjoitetta" mark, the row's AI button and its state (inside a BlockCard). */
-export function RowFunnelControls({ funnel, failureText }: { funnel: RowFunnelProps; failureText: (f: RowFailure) => string }) {
+export function RowFunnelControls({
+  funnel,
+  failureText,
+  extra,
+}: {
+  funnel: RowFunnelProps;
+  failureText: (f: RowFailure) => string;
+  /** More buttons in the same row, after the AI's ("Kirjastosta" on a row with no drill). */
+  extra?: React.ReactNode;
+}) {
   const { t } = useTranslation();
   const { state } = funnel;
   return (
     <div className="flex flex-col gap-2" data-testid="row-funnel">
       {funnel.noDrill && (
         <div className="flex flex-wrap items-center gap-2">
-          <span
-            className="inline-flex min-h-7 items-center rounded-full bg-action/15 px-2.5 text-[12px] font-semibold text-action"
-            data-testid="row-no-drill"
-          >
+          {/* r5: the row itself reads "Ei harjoitetta" (amber, dashed); the mark stays for screen readers. */}
+          <span className="sr-only" data-testid="row-no-drill">
             {t('training.aiFunnel.noDrill', 'No drill')}
           </span>
           {state.kind === 'working' && (
@@ -368,13 +386,14 @@ export function RowFunnelControls({ funnel, failureText }: { funnel: RowFunnelPr
           {failureText(state.failure)}
         </p>
       )}
-      {(funnel.onGenerate || funnel.onSaveToLibrary) && (
+      {(funnel.onGenerate || funnel.onSaveToLibrary || extra) && (
         <div className="flex flex-wrap gap-2">
           {funnel.onGenerate && (
             <button
               type="button"
               onClick={funnel.onGenerate}
-              className={`${secondaryButtonStyle} min-h-11! flex-shrink-0 px-4! text-sm!`}
+              // r5 (owner 2026-12-11): the row's own action is orange; "Kirjastosta" beside it is secondary.
+              className={`${primaryButtonStyle} min-h-11! flex-shrink-0 px-4! text-sm!`}
               data-testid="row-funnel-generate"
             >
               <HiOutlineSparkles className="h-4 w-4" aria-hidden="true" />
@@ -391,6 +410,7 @@ export function RowFunnelControls({ funnel, failureText }: { funnel: RowFunnelPr
               {t('training.aiFunnel.saveToLibrary', 'Save to the library')}
             </button>
           )}
+          {extra}
         </div>
       )}
     </div>
