@@ -82,6 +82,17 @@ jobs:
           cache: 'npm'
           cache-dependency-path: app/package-lock.json
 
+      # macOS volumes are case-insensitive: src/training has drillLibrary.ts next
+      # to DrillLibrary.tsx (and practiceCard.ts / PracticeCard.tsx), and
+      # `import('./DrillLibrary')` resolves to the .ts there, so `next build`
+      # fails type-checking. Build on a case-sensitive volume, as on Linux.
+      - name: Copy the app to a case-sensitive volume
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          hdiutil create -size 12g -type SPARSE -fs "Case-sensitive APFS" -volname appcs /tmp/appcs > /dev/null
+          hdiutil attach /tmp/appcs.sparseimage -mountpoint /Volumes/appcs > /dev/null
+          rsync -a app/ /Volumes/appcs/app/
+
       - name: Select the newest Xcode
         if: steps.gate.outputs.run == 'true'
         run: |
@@ -100,7 +111,7 @@ jobs:
 
       - name: Build the app against STAGING
         if: steps.gate.outputs.run == 'true'
-        working-directory: app
+        working-directory: /Volumes/appcs/app
         run: |
           grep -q '^NEXT_PUBLIC_SUPABASE_URL=https://uncyxrffqrloypgjalzz.supabase.co$' .env.development || { echo "not staging"; exit 1; }
           # `next build` reads .env.production, not .env.development: pass the staging values explicitly.
@@ -111,21 +122,21 @@ jobs:
 
       - name: Start the app
         if: steps.gate.outputs.run == 'true'
-        working-directory: app
+        working-directory: /Volumes/appcs/app
         run: |
           set -a; . ./.env.development; set +a
-          nohup npx next start -p 3100 > ../next-start.log 2>&1 &
+          nohup npx next start -p 3100 > "$GITHUB_WORKSPACE/next-start.log" 2>&1 &
           for i in $(seq 1 60); do curl -s -o /dev/null localhost:3100 && break; sleep 1; done
           curl -s -o /dev/null -w "next start: HTTP %{http_code}\n" localhost:3100
 
       - name: Run the route in the simulator
         if: steps.gate.outputs.run == 'true'
-        working-directory: app
+        working-directory: /Volumes/appcs/app
         env:
           DEVICE_NAME: ${{ matrix.device }}
           IOS_MAJOR: ${{ matrix.ios }}
           OUT: ${{ github.workspace }}/ios-sim-out
-        run: bash ../harness/scripts/ios-sim/run.sh
+        run: bash "$GITHUB_WORKSPACE/harness/scripts/ios-sim/run.sh"
 
       - name: Upload screenshots, video and logs
         if: always() && steps.gate.outputs.run == 'true'
