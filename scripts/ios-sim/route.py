@@ -746,6 +746,10 @@ def main():
     o.set_capability("appium:webviewConnectTimeout", 30000)
     o.set_capability("appium:includeSafariInWebviews", True)
     o.set_capability("appium:showXcodeLog", True)
+    # The simulator is already booted by run.sh; no Simulator.app window needed
+    # (screenshots and video come from simctl), and boots get more time.
+    o.set_capability("appium:isHeadless", True)
+    o.set_capability("appium:simulatorStartupTimeout", 300000)
     if os.environ.get("WDA_DD"):
         o.set_capability("appium:usePrebuiltWDA", True)
         o.set_capability("appium:derivedDataPath", os.environ["WDA_DD"])
