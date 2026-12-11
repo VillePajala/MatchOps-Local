@@ -29,11 +29,10 @@ import BodyLayer from './BodyLayer';
 import ChoiceSheet from './ChoiceSheet';
 import DrillDetailView from './DrillDetailView';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
-import DrillEditor, { ageLabel, drillAgeLabel, focusTagLabel, shelfLabel, type AiDrillDraftInfo } from './DrillEditor';
+import DrillEditor, { ageLabel, categoryLabel, drillAgeLabel, focusTagLabel, shelfLabel, type AiDrillDraftInfo } from './DrillEditor';
 import DrillSketchSheet, { EMPTY_SKETCH, type SketchState } from './DrillSketchSheet';
 import LibraryFilterSheet, { minutesLabel, sourceLabel } from './LibraryFilterSheet';
 import { useAiProviderState } from '@/utils/aiProvider';
-import { emptyDiagram } from './diagram';
 import { copyStarterDrill, duplicateDrill, newDrill, parseAgeKey, playerRangeText, tagsIn } from './drillLibrary';
 import { DRILL_SHELVES, shelfOf } from './drillBrowse';
 import { NO_FILTERS, activeFilterCount, filterLibrary, type LibraryFilters } from './libraryActions';
@@ -76,11 +75,15 @@ interface DrillLibraryProps {
   /** "+ Uusi harjoitustapahtuma" under "Lisää harjoitustapahtumaan": a new practice session with the drill (the caller's editor). */
   onAddToNewSession?: (drill: Drill) => void;
   locale?: string;
+  /**
+   * The host's "+" (Treenit's top row, owner r3 2026-12-11: the same place in
+   * both tabs): each new number starts a new drill as the library's own "+"
+   * would. With it the library's search row is search + filter only.
+   */
+  newRequest?: number;
 }
 
-const CHIP_ROW = '-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0';
-/** The picture a drill without one shows: an empty half pitch (never a grey box). */
-const EMPTY_PITCH = emptyDiagram('half');
+const CHIP_ROW = 'no-scrollbar scroll-fade-x-phone -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0';
 
 /** The house search field with its own clear button (no browser-blue ×, X7). */
 function SearchField({ t, value, onChange, testId }: { t: ReturnType<typeof useTranslation>['t']; value: string; onChange: (v: string) => void; testId: string }) {
@@ -128,7 +131,7 @@ function DrillCard({ drill, starter, onOpen }: { drill: Drill; starter: boolean;
         aria-label={t('training.starter.open', 'Open: {{name}}', { name: drill.name })}
       >
         <span className="relative block w-full">
-          <DrillDiagramThumb diagram={drill.diagram ?? EMPTY_PITCH} gameType={drill.gameType} fallbackWidth={180} />
+          <DrillDiagramThumb diagram={drill.diagram} gameType={drill.gameType} fallbackWidth={180} label={categoryLabel(t, drill.category)} kind={drill.category} />
           {drill.isFavorite && (
             <span className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/60" data-testid="drill-card-star">
               <HiStar className="h-4 w-4 text-action" aria-hidden="true" />
@@ -145,7 +148,7 @@ function DrillCard({ drill, starter, onOpen }: { drill: Drill; starter: boolean;
   );
 }
 
-export default function DrillLibrary({ section: sectionProp, onSectionChange, initialSection = 'own', onAddToNewSession, locale }: DrillLibraryProps) {
+export default function DrillLibrary({ section: sectionProp, onSectionChange, initialSection = 'own', onAddToNewSession, locale, newRequest }: DrillLibraryProps) {
   const { t, i18n } = useTranslation();
   const { showToast } = useToast();
   const { drills, isLoading, isError, save, remove } = useDrills();
@@ -243,6 +246,14 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
   const startManual = () => setEditing({ drill: newDrill(), isNew: true });
   /** "+ Uusi harjoite": the sheet while the AI is connected, else straight to the editor. */
   const startNew = () => (ai.connected ? setChoosingNew(true) : startManual());
+  // The host's "+" (adjusted while rendering, on a new number: no effect round). Counted from 0,
+  // so a tap made while this chunk was still loading is not lost.
+  const hostNew = newRequest !== undefined;
+  const [seenNewRequest, setSeenNewRequest] = useState(0);
+  if (hostNew && newRequest !== seenNewRequest) {
+    setSeenNewRequest(newRequest);
+    if (newRequest > seenNewRequest) startNew();
+  }
   /** Luonnoksesta (AI) opens the sketch on the pen, Kuvasta (AI) on the photo; the last sketch is kept. */
   const startSketch = (mode: 'draw' | 'photo') => {
     setLastSketch((s) => ({ ...s, mode }));
@@ -282,7 +293,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
   return (
     <>
       <div className="flex flex-col gap-3" data-testid="drill-library">
-        {/* Search, "Suodata" and "+" (a new drill) on one row */}
+        {/* Search, "Suodata" and (without the host's "+") "+" (a new drill) on one row */}
         <div className="flex items-center gap-2">
           <SearchField t={t} value={query} onChange={setQuery} testId="drill-search" />
           <button
@@ -300,6 +311,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
               </span>
             )}
           </button>
+          {!hostNew && (
           <button
             type="button"
             onClick={startNew}
@@ -310,6 +322,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
           >
             <HiPlus className="h-6 w-6" aria-hidden="true" />
           </button>
+          )}
         </div>
 
         {activeChips.length > 0 && (

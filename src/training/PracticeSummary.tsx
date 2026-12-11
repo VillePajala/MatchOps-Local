@@ -7,7 +7,8 @@ import { errorBoxStyle } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import type { GameType } from '@/types/game';
 import { useAiProviderState } from '@/utils/aiProvider';
-import { DrillDiagramThumb } from './DrillDiagramBoard';
+import { DrillDiagramThumb, NoDiagramThumb } from './DrillDiagramBoard';
+import { isDiagramEmpty } from './diagram';
 import { IdeaDictation } from './DrillSketchSheet';
 import { BREAK_BLUE, BreakDropIcon, RunShell, runItem } from './PracticeRun';
 import { clockOf, isBreakBlock, runSummary, type RunFinish } from './practiceRun';
@@ -98,7 +99,7 @@ export function RunTiles({
 export function RunStrip({ t, session, done, gameType }: { t: T; session: TrainingSession; done: readonly number[]; gameType: GameType }) {
   const doneSet = new Set(done);
   return (
-    <ol className="-mx-1 flex items-start justify-between gap-1 overflow-x-auto px-1 pb-1" aria-label={t('training.session.blocks', 'Drills')} data-testid="summary-strip">
+    <ol className="no-scrollbar -mx-1 flex items-start justify-between gap-1 overflow-x-auto px-1 pb-1" aria-label={t('training.session.blocks', 'Drills')} data-testid="summary-strip">
       {session.blocks.map((b, i) => {
         const { name, item } = runItem(t, b, 0);
         const isDone = doneSet.has(i);
@@ -110,12 +111,15 @@ export function RunStrip({ t, session, done, gameType }: { t: T; session: Traini
                 <span className="flex h-full w-full items-center justify-center rounded-[10px] border border-sky-400/30" style={{ color: BREAK_BLUE, background: 'rgb(56 189 248 / 0.12)' }}>
                   <BreakDropIcon className="h-5 w-5" />
                 </span>
-              ) : item?.diagram ? (
-                <span className="block h-full overflow-hidden rounded-[10px]">
-                  <DrillDiagramThumb diagram={item.diagram} gameType={gameType} fallbackWidth={72} />
-                </span>
               ) : (
-                <span className="flex h-full w-full items-center justify-center rounded-[10px] bg-white/[0.05] font-display text-[20px] font-extrabold text-ink-3">{i + 1}</span>
+                <span className="relative block h-full overflow-hidden rounded-[10px]">
+                  {!isDiagramEmpty(item?.diagram) ? (
+                    <DrillDiagramThumb diagram={item?.diagram} gameType={gameType} fallbackWidth={72} />
+                  ) : (
+                    // No picture: the no-picture tile with the name (the strip has no names beside it).
+                    <NoDiagramThumb label={name} kind={b.phase} width={64} />
+                  )}
+                </span>
               )}
               {isDone && !brk && (
                 <span className="absolute -right-2 -top-2 rounded-full ring-2 ring-carbon">

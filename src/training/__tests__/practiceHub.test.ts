@@ -90,9 +90,9 @@ describe('sessionTiles', () => {
       },
     ];
     expect(sessionTiles(blocks)).toEqual([
-      { kind: 'drill', id: 'a', minutes: 20, title: 'Rondo', diagram },
+      { kind: 'drill', id: 'a', minutes: 20, title: 'Rondo', diagram, phase: 'main' },
       { kind: 'break', id: 'b', minutes: 5 },
-      { kind: 'drill', id: 'c', minutes: 16, title: 'Pictured', diagram },
+      { kind: 'drill', id: 'c', minutes: 16, title: 'Pictured', diagram, phase: 'main' },
     ]);
     expect(drillCount(blocks)).toBe(2);
   });

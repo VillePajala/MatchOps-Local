@@ -9,6 +9,12 @@
     {
       "date": "2026-12-11",
       "internal": true,
+      "en": ["Training planning, in testing only: the drawing's tool sheet follows the finger, chips fit, the same + on both tabs, a tile for drills with no picture."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: työkalupaneeli seuraa sormea, painikkeet mahtuvat, sama + kummallakin välilehdellä, kuvaton harjoite saa ruudun."]
+    },
+    {
+      "date": "2026-12-11",
+      "internal": true,
       "en": ["Back button: one press closes one step, never the app; a running practice keeps going with a chip on Home and Treenit."],
       "fi": ["Takaisin-painike: yksi painallus sulkee yhden vaiheen, ei sovellusta; käynnissä oleva treeni jatkuu ja näkyy Kotona ja Treeneissä."]
     },

@@ -31,7 +31,7 @@ import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import type { GameType } from '@/types/game';
 import { chipSelectedStyle, chipStyle, inlineFieldStyle } from '@/styles/modalStyles';
-import DrillDiagramBoard, { DisplayBoard, boardDiscRadius, usePhasePlayback, type BoardPreview } from './DrillDiagramBoard';
+import DrillDiagramBoard, { DisplayBoard, boardDiscRadius, usePhasePlayback, usePrefersReducedMotion, type BoardPreview } from './DrillDiagramBoard';
 import {
   COLOURED_OBJECTS,
   DIAGRAM_SIZE_STEPS,
@@ -141,9 +141,10 @@ import {
  * - The magnet sheet has two states. Open: six round magnets (Joukkue A / B,
  *   Valmentaja, Pallo, Tötsä, Kartio), six labelled tools (Syöttö, Kuljetus,
  *   Juoksu, Teksti, Alue, Kynä) and the chips Valitse / Lisää… / the marks'
- *   size / "...". Collapsed (the first touch on the pitch, or a swipe down):
+ *   size / "...". Collapsed (the first touch on the pitch, or dragged down):
  *   one row - Valitse, the six magnets, the last movement / drawing tool -
- *   and the arrow (or a swipe up, or the grip) opens it again. The tool in
+ *   and the arrow (or dragging it up, or a tap on the grip) opens it again.
+ *   The sheet follows the finger and snaps on release (useSheetDrag). The tool in
  *   use stays on through both. "Lisää…" opens every other tool, grouped; a
  *   pick closes it and the tool is on.
  * - An empty board opens with a one-time card: the field type, four layouts,
@@ -222,8 +223,16 @@ export const SHEET_COLLAPSED_PX = 66;
 const fieldGap = (area: DrillDiagramArea): number => (area === 'full' ? 14 : 6);
 /** Two taps this close (px) and quick (DOUBLE_TAP_MS) on a zoomed board fit the picture back. */
 const DOUBLE_TAP_PX = 30;
-/** A swipe on the sheet this long (px) opens or closes it. */
-const SWIPE_PX = 24;
+/** A finger that moves this far (px) on the sheet drags it; less is a tap. */
+const DRAG_SLOP_PX = 8;
+/** A release this fast (px per ms) snaps the sheet the way the finger went, however far it got. */
+const FLICK_PX_PER_MS = 0.35;
+/** A finger still this long (ms) before it lifts is not a flick. */
+const FLICK_REST_MS = 100;
+/** The open sheet's height before it has been measured (412 px wide phone). */
+const SHEET_OPEN_FALLBACK_PX = 228;
+/** The sheet's glide to open / its row after a drag. */
+const SHEET_SETTLE_MS = 180;
 
 const FORMATION_SECTIONS: { id: string; ids: FormationId[] }[] = [
   { id: 'warmup', ids: ['linesFacing', 'freeDribble', 'line3', 'line4', 'line5'] },
@@ -1084,8 +1093,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     setSheetOpen(true);
   };
   useEscapeToClose(fullscreen && startCard && sheet === null && menu === null, closeStartCard);
-  // A swipe on the sheet: down closes it to the row, up opens it (a tap on the grip does both).
-  const sheetSwipe = useSheetSwipe(sheetOpen, setSheetOpen);
+  // The sheet follows a finger dragged on it and snaps open / to its row (a tap on the grip toggles it).
+  const sheetDrag = useSheetDrag(sheetOpen, setSheetOpen, usePrefersReducedMotion());
   const pickTool = (k: DiagramTool) => {
     dispatch({ type: 'tool', tool: k });
     setStartCard(false);
@@ -1105,7 +1114,13 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const [sheetRef, sheetSize] = useElementSize<HTMLDivElement>();
   const showSelection = selected.length > 0 && !dragging && !previewing;
   const measured = slot.w > 0 && slot.h > 0;
-  const sheetTop = measured ? slot.h - (sheetSize.h || SHEET_COLLAPSED_PX) : 0;
+  // While dragged, the part of the sheet that shows (the open sheet pushed down by the drag).
+  const sheetTop = measured ? slot.h - Math.max(SHEET_COLLAPSED_PX, (sheetSize.h || SHEET_COLLAPSED_PX) - (sheetDrag.offset ?? 0)) : 0;
+  const openStill = sheetOpen && !showSelection && sheetDrag.offset === null;
+  const { noteOpenHeight } = sheetDrag;
+  useEffect(() => {
+    if (openStill) noteOpenHeight(sheetSize.h);
+  }, [openStill, sheetSize.h, noteOpenHeight]);
   const fieldLeft = measured ? Math.max(0, Math.round((slot.w - fit.boxW) / 2)) : 0;
   // The selection sheet never covers what is selected: the pitch slides up just enough (kept still while dragging).
   let wantLift = 0;
@@ -1616,18 +1631,22 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     </div>
   );
 
+  // The grip: the bar is 12 px in the sheet's flow, its button a 44 px tall target over the sheet's top edge
+  // (a finger missed the old 12 px button on the phone). The tools below it stay on top where they overlap.
   const grip = (
-    <button
-      type="button"
-      onClick={() => setSheetOpen(!sheetOpen)}
-      aria-expanded={sheetOpen}
-      aria-controls="diagram-sheet"
-      aria-label={sheetOpen ? t('training.diagram.sheetCollapse', 'Fewer tools') : t('training.diagram.sheetExpand', 'Show all tools')}
-      className={`mx-auto flex h-3 w-16 items-center justify-center ${BTN_FOCUS}`}
-      data-testid="diagram-sheet-grip"
-    >
-      <span className={`block rounded-full bg-white/25 ${sheetOpen ? 'h-[5px] w-10' : 'h-1 w-8'}`} aria-hidden="true" />
-    </button>
+    <div className="relative h-3" data-testid="diagram-sheet-grip-slot">
+      <button
+        type="button"
+        onClick={() => setSheetOpen(!sheetOpen)}
+        aria-expanded={sheetOpen}
+        aria-controls="diagram-sheet"
+        aria-label={sheetOpen ? t('training.diagram.sheetCollapse', 'Fewer tools') : t('training.diagram.sheetExpand', 'Show all tools')}
+        className={`absolute left-1/2 top-[-28px] flex h-11 w-28 -translate-x-1/2 items-center justify-center rounded-full ${BTN_FOCUS}`}
+        data-testid="diagram-sheet-grip"
+      >
+        <span className={`mt-[22px] block rounded-full bg-white/30 ${sheetOpen ? 'h-[5px] w-10' : 'h-1 w-8'}`} aria-hidden="true" />
+      </button>
+    </div>
   );
   const selectLabel = toolLabel(t, 'select');
   let sheetBody: React.ReactNode;
@@ -1640,7 +1659,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     sheetBody = (
       <>
         {grip}
-        <div className="mt-2 flex justify-between gap-1">
+        <div className="relative z-[1] mt-2 flex justify-between gap-1">
           {MAGNET_TOOLS.map((k) => (
             <div key={k} className="flex min-w-0 flex-1 justify-center">
               <MagnetButton tool={k} label={toolLabel(t, k)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`} diagram={diagram} />
@@ -1718,7 +1737,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     sheetBody = (
       <>
         {grip}
-        <div className="mt-1 flex items-center">
+        <div className="relative z-[1] mt-1 flex items-center">
           <div className="flex min-w-0 flex-1 justify-center">
             <MagnetButton label={selectLabel} on={tool === 'select'} onClick={() => pickTool('select')} testId="diagram-tool-select" diagram={diagram} px="min(42px, 10.4vw)" showLabel={false}>
               <HiOutlineCursorArrowRays className="h-5 w-5" aria-hidden="true" />
@@ -1750,9 +1769,21 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       className={`absolute inset-x-0 bottom-0 z-[6] select-none ${
         sheetState === 'open' ? 'rounded-t-[28px] px-4 pb-3 pt-1.5' : sheetState === 'collapsed' ? 'rounded-t-[22px] px-1.5 pt-1.5' : 'rounded-t-[24px] px-2.5 pb-3 pt-3'
       }`}
-      style={{ ...SHEET_FACE, ...(sheetState === 'collapsed' ? { height: SHEET_COLLAPSED_PX } : {}) }}
-      onPointerDown={sheetState === 'selection' ? undefined : sheetSwipe.onPointerDown}
-      onPointerUp={sheetState === 'selection' ? undefined : sheetSwipe.onPointerUp}
+      style={{
+        ...SHEET_FACE,
+        ...(sheetState === 'collapsed' ? { height: SHEET_COLLAPSED_PX } : {}),
+        // A vertical finger move on the sheet is ours (a drag), never a page pan that cancels the pointer.
+        ...(sheetState === 'selection' ? {} : { touchAction: 'pan-x' }),
+        ...(sheetDrag.offset !== null && sheetState === 'open'
+          ? { transform: `translateY(${sheetDrag.offset}px)`, transition: sheetDrag.settling ? `transform ${SHEET_SETTLE_MS}ms ease-out` : 'none' }
+          : {}),
+      }}
+      onPointerDown={sheetState === 'selection' ? undefined : sheetDrag.onPointerDown}
+      onPointerMove={sheetState === 'selection' ? undefined : sheetDrag.onPointerMove}
+      onPointerUp={sheetState === 'selection' ? undefined : sheetDrag.onPointerUp}
+      onPointerCancel={sheetState === 'selection' ? undefined : sheetDrag.onPointerCancel}
+      onClickCapture={sheetState === 'selection' ? undefined : sheetDrag.onClickCapture}
+      data-dragging={sheetDrag.offset !== null ? 'true' : undefined}
       data-testid="diagram-sheet"
       data-state={sheetState}
     >
@@ -1925,23 +1956,128 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
 }
 
 /**
- * A swipe on the magnet sheet: a finger that goes down SWIPE_PX closes the
- * sheet to its row, one that goes up opens it. (A plain function, called on
- * every render - it holds no state of its own beyond the press.)
+ * Dragging the magnet sheet (owner r3 fix 2026-12-11): the sheet follows the
+ * finger and, on release, snaps open or to its row - by a flick (speed) or by
+ * how far it went (past half way). A press that does not move past
+ * DRAG_SLOP_PX stays a tap (the grip, the magnets, the arrow work as buttons).
+ *
+ * Why the old swipe did nothing on Android: the sheet had `touch-action: auto`,
+ * so Chrome took a vertical finger move as a page pan and sent `pointercancel`
+ * instead of `pointerup` - the swipe was never seen (jsdom has no such pan).
+ * The sheet is now `touch-action: pan-x`: a vertical move stays with us.
+ *
+ * `offset` is how far the OPEN sheet is pushed down (0 = open, `range` = only
+ * its top row shows, where the collapsed row sits). A drag from the collapsed
+ * row renders the open sheet at once, pushed down by `range`.
  */
-function useSheetSwipe(open: boolean, setOpen: (open: boolean) => void) {
-  const start = useRef<{ id: number; y: number } | null>(null);
+function useSheetDrag(open: boolean, setOpen: (open: boolean) => void, reducedMotion: boolean) {
+  const press = useRef<{
+    id: number;
+    y: number;
+    fromOpen: boolean;
+    dragging: boolean;
+    last: { y: number; t: number };
+    prev: { y: number; t: number };
+  } | null>(null);
+  /** The open sheet's height when it was last seen (the first drag from the row has not measured it yet). */
+  const openHeight = useRef(SHEET_OPEN_FALLBACK_PX);
+  /** A press that became a drag: its click (on a button under the finger) is not a tap. */
+  const justDragged = useRef(false);
+  const [offset, setOffset] = useState<number | null>(null);
+  const [settling, setSettling] = useState(false);
+  const settleTimer = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
+  }, []);
+
+  /** The open sheet's height (measured by the host while it is open and still). */
+  const noteOpenHeight = useCallback((h: number) => {
+    if (h > SHEET_COLLAPSED_PX) openHeight.current = h;
+  }, []);
+  const range = () => Math.max(0, openHeight.current - SHEET_COLLAPSED_PX);
+  const finish = (toOpen: boolean) => {
+    press.current = null;
+    if (reducedMotion) {
+      setOpen(toOpen);
+      setOffset(null);
+      return;
+    }
+    // Glide to the end position, then switch the state (the row replaces the pushed-down sheet).
+    setSettling(true);
+    setOffset(toOpen ? 0 : range());
+    if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
+    settleTimer.current = window.setTimeout(() => {
+      settleTimer.current = null;
+      setSettling(false);
+      setOpen(toOpen);
+      setOffset(null);
+    }, SHEET_SETTLE_MS);
+  };
+
   return {
-    onPointerDown: (e: React.PointerEvent) => {
-      start.current = { id: e.pointerId, y: e.clientY };
+    offset,
+    settling,
+    noteOpenHeight,
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      if (settling || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      const now = { y: e.clientY, t: e.timeStamp };
+      press.current = { id: e.pointerId, y: e.clientY, fromOpen: open, dragging: false, last: now, prev: now };
+      justDragged.current = false;
     },
-    onPointerUp: (e: React.PointerEvent) => {
-      const s = start.current;
-      start.current = null;
-      if (!s || s.id !== e.pointerId) return;
-      const dy = e.clientY - s.y;
-      if (open && dy >= SWIPE_PX) setOpen(false);
-      else if (!open && dy <= -SWIPE_PX) setOpen(true);
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      const p = press.current;
+      if (!p || p.id !== e.pointerId) return;
+      const dy = e.clientY - p.y;
+      if (!p.dragging) {
+        // Only a move towards the other state starts a drag (an open sheet goes down, the row goes up).
+        if (Math.abs(dy) < DRAG_SLOP_PX || (p.fromOpen ? dy < 0 : dy > 0)) return;
+        p.dragging = true;
+        justDragged.current = true;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        if (!p.fromOpen) setOpen(true);
+      }
+      p.prev = p.last;
+      p.last = { y: e.clientY, t: e.timeStamp };
+      const r = range();
+      setOffset(Math.min(r, Math.max(0, (p.fromOpen ? 0 : r) + dy)));
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
+      const p = press.current;
+      if (!p || p.id !== e.pointerId) return;
+      if (!p.dragging) {
+        press.current = null;
+        return;
+      }
+      const r = range();
+      const dy = e.clientY - p.y;
+      const at = Math.min(r, Math.max(0, (p.fromOpen ? 0 : r) + dy));
+      // The finger's speed over its last move (px per ms, + is down); a finger that rested before lifting has none.
+      const dt = p.last.t - p.prev.t;
+      const speed = dt > 0 && e.timeStamp - p.last.t < FLICK_REST_MS ? (p.last.y - p.prev.y) / dt : 0;
+      const toOpen = Math.abs(speed) >= FLICK_PX_PER_MS ? speed < 0 : at < r / 2;
+      window.setTimeout(() => {
+        justDragged.current = false;
+      }, 0);
+      finish(toOpen);
+    },
+    onPointerCancel: (e: React.PointerEvent<HTMLElement>) => {
+      const p = press.current;
+      if (!p || p.id !== e.pointerId) return;
+      if (!p.dragging) {
+        press.current = null;
+        return;
+      }
+      window.setTimeout(() => {
+        justDragged.current = false;
+      }, 0);
+      finish(p.fromOpen);
+    },
+    /** Swallows the click that ends a drag (it is not a tap on the button under the finger). */
+    onClickCapture: (e: React.MouseEvent) => {
+      if (!justDragged.current) return;
+      justDragged.current = false;
+      e.stopPropagation();
+      e.preventDefault();
     },
   };
 }
@@ -2048,7 +2184,7 @@ function FrameStrip({
         role="group"
         aria-label={t('training.phases.label', 'Phases')}
         // U15: a drag on the board that slides over the strip never selects its text.
-        className="flex h-[38px] min-w-0 shrink select-none items-center gap-0.5 overflow-x-auto rounded-full bg-[#0b1222] p-[3px] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)] [scrollbar-width:none]"
+        className="flex h-[38px] min-w-0 shrink select-none items-center gap-0.5 no-scrollbar overflow-x-auto rounded-full bg-[#0b1222] p-[3px] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]"
         data-testid="diagram-frames"
       >
         {Array.from({ length: count }, (_, i) => (
@@ -2434,7 +2570,7 @@ function SelectionPanel({
     );
   } else if (arrow) {
     primary = (
-      <div role="group" aria-label={label('arrowKind', 'Arrow')} className="flex items-center gap-1.5">
+      <div role="group" aria-label={label('arrowKind', 'Arrow')} className="flex min-w-0 flex-wrap items-center gap-1.5">
         {(['pass', 'run', 'drib'] as const).map((k) => (
           <button
             key={k}
@@ -2502,7 +2638,7 @@ function SelectionPanel({
           {selected.length}
         </span>
         {pointItems.length > 1 && (
-          <div role="group" aria-label={label('align', 'Line up')} className="flex gap-1.5">
+          <div role="group" aria-label={label('align', 'Line up')} className="flex min-w-0 flex-wrap gap-1.5" data-testid="diagram-align">
             <button type="button" onClick={() => dispatch({ type: 'align', how: 'row' })} className={chipClass(false)} data-testid="diagram-align-row">
               {label('alignRow', 'In a row')}
             </button>
@@ -2535,7 +2671,10 @@ function SelectionPanel({
       </span>
       {/* Row 1: what it is, and close. */}
       <div className="flex items-center gap-1.5">
-        <div className="-my-1 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1 [scrollbar-width:none]">{primary}</div>
+        {/* The chips wrap to a second line rather than run off the edge (owner r3: "Tasavälein" was cut at 360-412 px). */}
+        <div className="no-scrollbar -my-1 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1" data-testid="diagram-selection-primary">
+          {primary}
+        </div>
         <button
           type="button"
           onClick={() => dispatch({ type: 'deselect' })}
@@ -2594,7 +2733,7 @@ function SelectionPanel({
       )}
 
       {colouredObjects.length > 0 && (
-        <div className="overflow-x-auto [scrollbar-width:none]">
+        <div className="no-scrollbar overflow-x-auto">
           <ColorSwatches
             t={t}
             value={colouredObjects.length === 1 ? diagram.objects[colouredObjects[0].index].color : undefined}

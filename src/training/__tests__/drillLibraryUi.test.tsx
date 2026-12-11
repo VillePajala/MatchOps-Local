@@ -270,7 +270,7 @@ describe('DrillDiagramEditor', () => {
   });
 
   /** @critical round 4 (design A): the magnet sheet's two states; the tool in use stays on through both. */
-  it('the magnet sheet: open (magnets, tiles, chips), down to its row at the first tap on the pitch, up again; the tool stays on', () => {
+  it('the magnet sheet: open (magnets, tiles, chips), down to its row at the first tap on the pitch, up again; the tool stays on', async () => {
     const onChange = jest.fn();
     renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
     const sheet = () => screen.getByTestId('diagram-sheet');
@@ -304,17 +304,47 @@ describe('DrillDiagramEditor', () => {
     tapBoard(100, 200);
     expect(cones()).toBe(before + 2);
 
-    // A swipe up opens the sheet, a swipe down puts it back; the cone stays on.
+    // The sheet is ours to drag: a vertical finger move is never a page pan (Chrome would cancel the pointer).
+    expect(sheet().style.touchAction).toBe('pan-x');
+    // Dragged up from the row: the open sheet follows the finger, past half way it snaps open; the cone stays on.
+    const drag = (ys: number[], end: 'up' | 'cancel' = 'up') => {
+      fireEvent.pointerDown(sheet(), { clientY: ys[0], pointerId: 7 });
+      for (const y of ys.slice(1)) fireEvent.pointerMove(sheet(), { clientY: y, pointerId: 7 });
+      if (end === 'up') fireEvent.pointerUp(sheet(), { clientY: ys.at(-1), pointerId: 7 });
+      else fireEvent.pointerCancel(sheet(), { pointerId: 7 });
+    };
     fireEvent.pointerDown(sheet(), { clientY: 800, pointerId: 7 });
-    fireEvent.pointerUp(sheet(), { clientY: 760, pointerId: 7 });
+    fireEvent.pointerMove(sheet(), { clientY: 760, pointerId: 7 });
+    expect(sheet()).toHaveAttribute('data-state', 'open');
+    expect(sheet()).toHaveAttribute('data-dragging', 'true');
+    expect(sheet().style.transform).toMatch(/^translateY\(\d+(\.\d+)?px\)$/);
+    fireEvent.pointerMove(sheet(), { clientY: 640, pointerId: 7 });
+    fireEvent.pointerUp(sheet(), { clientY: 640, pointerId: 7 });
+    await waitFor(() => expect(sheet()).not.toHaveAttribute('data-dragging'));
     expect(sheet()).toHaveAttribute('data-state', 'open');
     expect(screen.getByTestId('diagram-tool-cone')).toHaveAttribute('aria-pressed', 'true');
-    // A short move is not a swipe.
-    fireEvent.pointerDown(sheet(), { clientY: 700, pointerId: 7 });
-    fireEvent.pointerUp(sheet(), { clientY: 710, pointerId: 7 });
+    // A short move is a tap, not a drag.
+    drag([700, 705]);
+    expect(sheet()).not.toHaveAttribute('data-dragging');
     expect(sheet()).toHaveAttribute('data-state', 'open');
-    fireEvent.pointerDown(sheet(), { clientY: 700, pointerId: 7 });
-    fireEvent.pointerUp(sheet(), { clientY: 760, pointerId: 7 });
+    // A drag that the browser cancels goes back where it started.
+    drag([700, 740, 820], 'cancel');
+    await waitFor(() => expect(sheet()).not.toHaveAttribute('data-dragging'));
+    expect(sheet()).toHaveAttribute('data-state', 'open');
+    // Dragged down past half way: to its row.
+    drag([600, 640, 700, 790]);
+    await waitFor(() => expect(sheet()).toHaveAttribute('data-state', 'collapsed'));
+    // A drag that ends on a button is not a tap on it.
+    const ball = screen.getByTestId('diagram-tool-ball');
+    fireEvent.pointerDown(ball, { clientY: 800, pointerId: 8 });
+    fireEvent.pointerMove(ball, { clientY: 790, pointerId: 8 });
+    // The drag captured the pointer to the sheet (jsdom has no capture: sent there by hand).
+    fireEvent.pointerUp(sheet(), { clientY: 790, pointerId: 8 });
+    fireEvent.click(screen.getByTestId('diagram-tool-ball'));
+    expect(screen.getByTestId('diagram-tool-cone')).toHaveAttribute('aria-pressed', 'true');
+    // (Where it snaps depends on the finger's speed - a quick flick up opens it.) Back to the row for what follows.
+    await waitFor(() => expect(sheet()).not.toHaveAttribute('data-dragging'));
+    if (sheet().getAttribute('data-state') === 'open') fireEvent.click(screen.getByTestId('diagram-sheet-grip'));
     expect(sheet()).toHaveAttribute('data-state', 'collapsed');
     // The arrow and the grip open it too.
     fireEvent.click(screen.getByTestId('diagram-sheet-expand'));
@@ -1135,6 +1165,17 @@ describe('DrillLibrary', () => {
     expect(saved.harder).toBe('Yksi kosketus');
   });
 
+  /** owner r3 2026-12-11: a drill with no picture is a navy tile with its type, never an empty field. */
+  it('a drill with no picture: the no-picture tile with its type on the card, a picture otherwise', () => {
+    mockInitial = [drill({ id: 'plain', name: 'Ilman kuvaa', category: 'rondo', diagram: null }), drill({ id: 'drawn', name: 'Kuvan kanssa' })];
+    render(<DrillLibrary />);
+    const card = (name: string) => screen.getByRole('button', { name: `Open: ${name}` });
+    const none = within(card('Ilman kuvaa')).getByTestId('drill-thumb-none');
+    expect(none).toHaveAttribute('data-kind', 'rondo');
+    expect(within(none).getByTestId('drill-thumb-none-glyph')).toBeInTheDocument();
+    expect(within(card('Kuvan kanssa')).queryByTestId('drill-thumb-none')).not.toBeInTheDocument();
+  });
+
   it('the age filter never empties the library: nothing for the age shows all with a note', () => {
     mockInitial = [drill({ id: 'big', name: 'Isot', ageMin: 13, ageMax: 15 })];
     render(<DrillLibrary />);
@@ -1462,7 +1503,8 @@ describe('Treenit release: the switch and the monitoring tag', () => {
  * no more than 1.5x and only while the thumb is on or near the screen.
  */
 describe('DrillDiagramThumb: thumbnail memory', () => {
-  const diagram = normalizeDrillDiagram({ v: 2, area: 'full', players: [], objects: [], arrows: [], zones: [] })!;
+  // One player: a diagram with nothing drawn shows the no-picture tile, not a board.
+  const diagram = normalizeDrillDiagram({ v: 2, area: 'full', players: [{ id: 'p1', x: 10, y: 10, side: 'A' }], objects: [], arrows: [], zones: [] })!;
   const realIO = (window as unknown as { IntersectionObserver?: unknown }).IntersectionObserver;
   const realDpr = window.devicePixelRatio;
   afterEach(() => {

@@ -4,7 +4,8 @@ import React, { useEffect, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { HiOutlineCalendarDays, HiOutlineChevronRight, HiOutlinePencil, HiOutlineUsers } from 'react-icons/hi2';
 import { HOME_FOCUS, formatDayMonth } from '@/components/HomeDashboard';
-import { DrillDiagramThumb } from './DrillDiagramBoard';
+import { DrillDiagramThumb, NoDiagramThumb, type ThumbKind } from './DrillDiagramBoard';
+import { isDiagramEmpty } from './diagram';
 import { daysAway, heroMinutes, heroWhen, sessionTiles, type HeroItem, type SessionTile } from './practiceHub';
 import { localDate } from './sessionBuilder';
 import { RUN_CHANGED_EVENT, findLiveRun, type LiveRun } from './practiceRun';
@@ -32,28 +33,34 @@ export function BreakDrop({ className = 'h-5 w-5' }: { className?: string }) {
   );
 }
 
-/** The empty pitch a harjoite without a picture shows: never a grey box. */
-export function EmptyPitch() {
+/**
+ * A drill's small picture in a fixed box (the strip and the agenda rows). No
+ * picture: the navy "no picture" tile (NoDiagramThumb) with `label` (the
+ * drill's name, where it is not written beside the tile) and the part's glyph.
+ */
+export function TileThumb({
+  diagram,
+  className = 'h-[54px] w-[72px]',
+  label,
+  kind,
+  width = 72,
+}: {
+  diagram: DrillDiagram | null;
+  className?: string;
+  label?: string;
+  kind?: ThumbKind;
+  /** The box's width in px (the no-picture tile sizes its glyph and text by it). */
+  width?: number;
+}) {
   return (
-    <span className="relative block h-full w-full bg-[#1f5c3a]" aria-hidden="true">
-      <span className="absolute inset-[3px] rounded-[3px] border border-white/35" />
-      <span className="absolute inset-y-[3px] left-1/2 w-px -translate-x-1/2 bg-white/35" />
-      <span className="absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/35" />
-    </span>
-  );
-}
-
-/** A drill's small picture in a fixed box (the strip and the agenda rows). */
-export function TileThumb({ diagram, className = 'h-[54px] w-[72px]' }: { diagram: DrillDiagram | null; className?: string }) {
-  return (
-    <span className={`flex flex-shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[#1f5c3a] ring-1 ring-inset ring-white/10 ${className}`}>
-      {diagram ? (
+    <span className={`relative flex flex-shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[#1f5c3a] ring-1 ring-inset ring-white/10 ${className}`}>
+      {diagram && !isDiagramEmpty(diagram) ? (
         // The phase badge does not fit a tile this small: the picture says enough.
         <span className="block w-full [&_[data-testid=diagram-phases-badge]]:hidden">
-          <DrillDiagramThumb diagram={diagram} fallbackWidth={72} />
+          <DrillDiagramThumb diagram={diagram} fallbackWidth={width} />
         </span>
       ) : (
-        <EmptyPitch />
+        <NoDiagramThumb label={label} kind={kind} width={width} />
       )}
     </span>
   );
@@ -137,7 +144,7 @@ export function TileStrip({ t, tiles }: { t: TFunction; tiles: SessionTile[] }) 
   if (tiles.length === 0) return null;
   return (
     <ul
-      className="-mx-5 mt-4 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]"
+      className="no-scrollbar scroll-fade-x -mx-5 mt-4 flex gap-2 overflow-x-auto px-5 pb-1"
       aria-label={t('training.hub.drillsLabel', 'Drills')}
       data-testid="hero-tiles"
     >
@@ -150,7 +157,7 @@ export function TileStrip({ t, tiles }: { t: TFunction; tiles: SessionTile[] }) 
             </span>
           ) : (
             <>
-              <TileThumb diagram={tile.diagram} />
+              <TileThumb diagram={tile.diagram} label={tile.title} kind={tile.phase} />
               {tile.title && <span className="sr-only">{tile.title}</span>}
             </>
           )}
@@ -209,13 +216,16 @@ export default function PracticeHero({
 
   return (
     <section className="s1-hero p-5 text-ink" data-testid={testId} data-kind={item.kind} aria-labelledby={`${testId}-title`}>
-      <div className="flex min-h-7 items-center justify-between gap-3">
-        <span className="inline-flex items-center gap-2.5 pl-[3px] text-xs font-bold uppercase tracking-[0.16em] text-ink-2">
-          <i className="s1-live-dot" aria-hidden="true" />
-          <span id={`${testId}-title`}>{t('training.hub.nextPractice', 'Next practice')}</span>
+      {/* One line beside the day badge, also at 360 px (owner r3: "SEURAAVA HARJOITUS" wrapped next to "HUOMENNA"). */}
+      <div className="flex min-h-7 items-center justify-between gap-2">
+        <span className="inline-flex min-w-0 items-center gap-2 whitespace-nowrap pl-[3px] text-[11px] font-bold uppercase tracking-[0.1em] text-ink-2 min-[400px]:text-xs min-[400px]:tracking-[0.16em]">
+          <i className="s1-live-dot flex-shrink-0" aria-hidden="true" />
+          <span id={`${testId}-title`} className="truncate" data-testid="practice-hero-label">
+            {t('training.hub.nextPractice', 'Next practice')}
+          </span>
         </span>
         <span
-          className={`inline-flex h-7 shrink-0 items-center rounded-full px-3 text-xs font-bold uppercase tracking-[0.12em] ${
+          className={`inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-[11px] font-bold uppercase tracking-[0.08em] min-[400px]:px-3 min-[400px]:text-xs min-[400px]:tracking-[0.12em] ${
             daysAway(date, today) <= 0 ? 'bg-action text-on-action' : 'bg-slate-950/50 text-ink ring-1 ring-inset ring-white/10'
           }`}
           data-testid="practice-hero-badge"

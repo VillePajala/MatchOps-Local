@@ -16,6 +16,7 @@ import {
   PHASE_TWEEN_MS,
   diagramAspect,
   diagramAtFrame,
+  isDiagramEmpty,
   displayAspect,
   displayTurn,
   frameCount,
@@ -40,8 +41,10 @@ import {
 } from './diagram';
 import {
   COLOR_HEX,
+  MagnetDisc,
   NAVY,
   NetPattern,
+  ObjectIcon,
   ObjectShape,
   PlayerShape,
   TEAM_A,
@@ -49,7 +52,7 @@ import {
   teamHex,
   withAlpha,
 } from './diagramShapes';
-import type { DrillDiagram, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, PenColor, PenWidth } from './types';
+import type { DrillCategory, DrillDiagram, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, DrillObjectType, PenColor, PenWidth, TrainingBlockPhase } from './types';
 
 export { TEAM_A, TEAM_B } from './diagramShapes';
 
@@ -672,21 +675,80 @@ export const squareFitWidth = (area: DrillDiagram['area'], side: number): number
   return Math.max(1, Math.floor(aspect >= 1 ? side : side * aspect));
 };
 
+/** What a harjoite without a picture is: its drill type (the library) or its part of the practice (a session row). */
+export type ThumbKind = DrillCategory | TrainingBlockPhase;
+
+/** The piece of equipment a harjoite without a picture shows for its kind. */
+const KIND_GLYPH: Partial<Record<ThumbKind, DrillObjectType>> = {
+  warmup: 'cone',
+  cooldown: 'cone',
+  technical: 'ball',
+  set_piece: 'ball',
+  main: 'ball',
+  tactical: 'marker',
+  physical: 'hurdle',
+  rondo: 'ring',
+  small_sided_game: 'goal_small',
+  game: 'goal_small',
+  finishing: 'goal',
+  goalkeeping: 'goal',
+};
+
+/**
+ * A harjoite with no picture (owner r3 2026-12-11: never an empty field that
+ * looks like a lost drawing): a navy tile with the editor's round magnet - the
+ * piece of equipment for its kind - and, where the tile has room and no name
+ * sits beside it, a short label (the drill's name or its type). The same
+ * everywhere a drill's small picture shows.
+ */
+export function NoDiagramThumb({ label, kind, width }: { label?: string; kind?: ThumbKind; width: number }) {
+  const id = useId();
+  const disc = Math.round(Math.min(44, Math.max(20, width * (label ? 0.3 : 0.42))));
+  const showLabel = !!label && width >= 64;
+  return (
+    <span
+      className="absolute inset-0 flex flex-col items-center justify-center gap-1 overflow-hidden bg-[linear-gradient(160deg,#1c2742,#111a2e)] px-1 text-center shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]"
+      data-testid="drill-thumb-none"
+      data-kind={kind}
+    >
+      <MagnetDisc px={disc} testId="drill-thumb-none-glyph">
+        <ObjectIcon type={(kind && KIND_GLYPH[kind]) || 'cone'} id={`none-${id}`} px={Math.round(disc * 0.62)} />
+      </MagnetDisc>
+      {showLabel && (
+        <span
+          className={`line-clamp-2 max-w-full break-words font-semibold leading-tight text-ink-2 ${width >= 120 ? 'text-[13px]' : 'text-[10.5px]'}`}
+          data-testid="drill-thumb-none-label"
+        >
+          {label}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /**
  * A still diagram that fills its container's width (library cards, the Practice Card).
  * `square`: the picture sits whole and centred in a square box on a grass-dark
  * backing, so a list's thumbnails all have the same shape (the picker, the editor rows).
+ * No picture (`diagram` null or nothing drawn): NoDiagramThumb in the same box
+ * (a half pitch's shape, or the square) with `label` and `kind`.
  */
 export const DrillDiagramThumb = memo(function DrillDiagramThumb({
   diagram,
   gameType,
   fallbackWidth = 120,
   square = false,
+  label,
+  kind,
 }: {
-  diagram: DrillDiagram;
+  diagram: DrillDiagram | null | undefined;
   gameType?: GameType;
   fallbackWidth?: number;
   square?: boolean;
+  /** No picture: the short text on the tile (leave out where the name is already beside it). */
+  label?: string;
+  /** No picture: the drill's type or the practice part, for the tile's glyph. */
+  kind?: ThumbKind;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
@@ -711,9 +773,22 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
     return () => io.disconnect();
   }, []);
   const side = Math.floor(w > 0 ? w : fallbackWidth);
+  const first = useMemo(() => (diagram && !isDiagramEmpty(diagram) ? diagramAtFrame(diagram, 0) : null), [diagram]);
+  if (!first || !diagram) {
+    return (
+      <div
+        ref={ref}
+        className={`relative w-full overflow-hidden ${square ? 'aspect-square' : ''}`}
+        style={square ? undefined : { aspectRatio: String(displayAspect('half')) }}
+        aria-hidden="true"
+        data-square={square ? 'true' : undefined}
+      >
+        <NoDiagramThumb label={label} kind={kind} width={side} />
+      </div>
+    );
+  }
   const width = square ? squareFitWidth(diagram.area, side) : side;
   const frames = frameCount(diagram);
-  const first = useMemo(() => diagramAtFrame(diagram, 0), [diagram]);
   return (
     <div
       ref={ref}

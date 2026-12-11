@@ -146,6 +146,8 @@ export default function TrainingHomePanel({
   const [drillSection, setDrillSection] = useState<DrillSection>('own');
   /** "+ Uusi harjoitustapahtuma": the ways to start. */
   const [choosingNew, setChoosingNew] = useState(false);
+  /** Harjoitteet's "+" in the top row: each tap a new number, the library starts a new drill (0 = none yet). */
+  const [newDrillRequest, setNewDrillRequest] = useState(0);
   const [introDismissed, setIntroDismissed] = useState(storedIntroDismissed);
   /** The training settings sheet: open at the top, or at the practice slots (the calendar's tip, #26). */
   const [settingsOpen, setSettingsOpen] = useState<'top' | 'slots' | null>(null);
@@ -214,6 +216,8 @@ export default function TrainingHomePanel({
   const startFromTheme = () => setFromTheme(nextSessionDefaults(sessions, today, schedule));
   const chooseSegment = (next: TrainingSegment) => {
     setSegment(next);
+    // The library mounts afresh on its tab: an old "+" tap must not start a new drill there.
+    setNewDrillRequest(0);
     try {
       window.localStorage.setItem(SEGMENT_KEY, next);
     } catch {
@@ -268,17 +272,17 @@ export default function TrainingHomePanel({
           </button>
         ))}
       </div>
-        {segment === 'sessions' && (
-          <button
-            type="button"
-            onClick={() => setChoosingNew(true)}
-            aria-label={t('training.sessions.new', 'New practice session')}
-            className="s1-primary flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon"
-            data-testid="training-new-session"
-          >
-            <HiPlus className="h-6 w-6" strokeWidth={1.2} aria-hidden="true" />
-          </button>
-        )}
+        {/* The same "+" in the same place on both tabs (owner r3 2026-12-11): a new practice session, or a new drill. */}
+        <button
+          type="button"
+          onClick={() => (segment === 'sessions' ? setChoosingNew(true) : setNewDrillRequest((n) => n + 1))}
+          aria-label={segment === 'sessions' ? t('training.sessions.new', 'New practice session') : t('training.drills.new', 'New drill')}
+          title={segment === 'sessions' ? undefined : t('training.drills.new', 'New drill')}
+          className="s1-primary flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon"
+          data-testid={segment === 'sessions' ? 'training-new-session' : 'drill-new'}
+        >
+          <HiPlus className="h-6 w-6" strokeWidth={1.2} aria-hidden="true" />
+        </button>
       </div>
       {segment === 'drills' ? (
         <section
@@ -290,6 +294,7 @@ export default function TrainingHomePanel({
           data-testid="home-training-drills"
         >
           <DrillLibrary
+            newRequest={newDrillRequest}
             section={drillSection}
             onSectionChange={setDrillSection}
             locale={locale}
@@ -821,7 +826,7 @@ function AgendaRow({
             .map((x) => x.replace(/ /g, '\u00a0'))
             .join(' · ');
     const first = sessionTiles(s.blocks).find((tile) => tile.kind === 'drill');
-    if (first && first.kind === 'drill') thumb = <TileThumb diagram={first.diagram} className="h-[44px] w-[58px]" />;
+    if (first && first.kind === 'drill') thumb = <TileThumb diagram={first.diagram} kind={first.phase} width={58} className="h-[44px] w-[58px]" />;
     else if (s.blocks.length > 0) thumb = (
       <span className="flex h-[44px] w-[58px] flex-shrink-0 items-center justify-center rounded-[10px] bg-sky-400/15 text-sky-300">
         <BreakDrop />

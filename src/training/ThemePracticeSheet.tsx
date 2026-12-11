@@ -222,11 +222,9 @@ export default function ThemePracticeSheet({
             onChange={() => toggle(d.id)}
             data-testid="theme-practice-tick"
           />
-          {d.diagram && (
-            <span className="w-14 flex-shrink-0 overflow-hidden rounded-[8px]" aria-hidden="true">
-              <DrillDiagramThumb diagram={d.diagram} gameType={gameType} fallbackWidth={56} square />
-            </span>
-          )}
+          <span className="w-14 flex-shrink-0 overflow-hidden rounded-[8px]" aria-hidden="true">
+            <DrillDiagramThumb diagram={d.diagram} gameType={gameType} fallbackWidth={56} square kind={d.category} />
+          </span>
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 break-words text-[16px] font-semibold leading-snug text-ink" data-testid="theme-practice-name">
               {d.name}
@@ -309,7 +307,7 @@ export default function ThemePracticeSheet({
         <div
           role="group"
           aria-label={t('training.session.themeChips', 'Themes')}
-          className="-mx-4 flex gap-2 overflow-x-auto px-4 pt-2 pb-1"
+          className="no-scrollbar scroll-fade-x -mx-4 flex gap-2 overflow-x-auto px-4 pt-2 pb-1"
           data-testid="theme-practice-chips"
         >
           {themeOptions.map((x) => {
