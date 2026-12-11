@@ -36,10 +36,10 @@ import type { ActivityBlock, Drill, TrainingBlock } from './types';
  * picture and no instructions of its own (a typed "Pelit"), or a plan row the
  * photo import could not fill (`unfilled`, it carries the text read from the
  * photo as its description). A warm-up plan copy (instructions, no drill) and
- * a break the photo import named (`breaks`) are not.
+ * a break (`phase: 'break'`, or one the photo import named in `breaks`) are not.
  */
 export function isNoDrillRow(block: TrainingBlock, unfilled: ReadonlySet<string>, breaks?: ReadonlySet<string>): block is ActivityBlock {
-  if (block.type !== 'activity' || block.drillId || block.diagram || breaks?.has(block.id)) return false;
+  if (block.type !== 'activity' || block.phase === 'break' || block.drillId || block.diagram || breaks?.has(block.id)) return false;
   return unfilled.has(block.id) || !block.description?.trim();
 }
 
