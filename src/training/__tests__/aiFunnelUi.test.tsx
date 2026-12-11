@@ -215,7 +215,9 @@ describe('Luo harjoite (AI): one row', () => {
     expect(body.messages[1].content.filter((p: { type: string }) => p.type === 'image_url')).toHaveLength(0);
 
     const filled = rowOf('Pienpeli 4v4');
-    expect(within(filled).getByTestId('block-description')).toHaveTextContent('Pienpeli 4v4: kuvaus');
+    // r5: the compact row shows the name; the instructions are in the drill (a tap opens it).
+    expect(within(filled).getByTestId('block-name')).toHaveTextContent('Pienpeli 4v4');
+    expect(within(filled).getByTestId('block-edit')).toHaveTextContent('Edit');
     expect(within(filled).queryByTestId('row-no-drill')).not.toBeInTheDocument();
     expect(mockSaveDrill).not.toHaveBeenCalled();
     // Now one row is left: no band.

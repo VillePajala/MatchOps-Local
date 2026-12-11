@@ -4,6 +4,16 @@
     {
       "date": "2026-12-11",
       "internal": true,
+      "en": [
+        "Training planning, in testing only: the practice editor as a timeline - clock times, breaks, empty slots to fill and a sticky total."
+      ],
+      "fi": [
+        "Harjoitusten suunnittelu, vain testikäytössä: harjoitustapahtuman muokkaus aikajanana - kellonajat, tauot, täytettävät kohdat ja kokonaisaika."
+      ]
+    },
+    {
+      "date": "2026-12-11",
+      "internal": true,
       "en": ["Training planning, in testing only: in the drawing editor a tap on an item selects it and a drag moves it, whatever tool is on."],
       "fi": ["Harjoitusten suunnittelu, vain testikäytössä: piirtotyökalussa napautus valitsee kohteen ja veto siirtää sen, oli työkaluna mikä tahansa."]
     },

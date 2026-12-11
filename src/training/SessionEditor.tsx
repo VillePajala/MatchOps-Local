@@ -602,7 +602,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
             <button
               type="button"
               onClick={() => setMenuOpen((v) => !v)}
-              aria-label={t('training.session.more', 'More')}
+              aria-label={t('training.session.menu', 'More')}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               className={iconButtonEditStyle}
@@ -793,7 +793,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
               }}
               data-testid="session-theme-new"
             >
-              {t('training.session.themeNew', '+ Theme')}
+              {t('training.session.themeNew', '+ theme')}
             </button>
           </div>
           {typingTheme && (
