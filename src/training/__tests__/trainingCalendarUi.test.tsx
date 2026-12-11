@@ -237,11 +237,12 @@ describe('the Treenit panel with the calendar', () => {
     expect(within(sheet).getByTestId('reminder-from-theme')).toBeInTheDocument();
     fireEvent.click(within(sheet).getByTestId('reminder-plan'));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('session-settings-open'));
     expect(screen.getByTestId('session-date')).toHaveValue(today);
     expect(screen.getByTestId('session-time')).toHaveValue('17:00');
     expect(screen.getByRole('button', { name: 'Kimpinen', pressed: true })).toBeInTheDocument();
-    // On the slot already: "Repeats every week" shows on.
-    expect(screen.getByTestId('session-repeat')).toHaveAttribute('aria-checked', 'true');
+    // r5: a new practice starts with "Repeats every week" off, also on a slot day (it was on: a bug).
+    expect(screen.getByTestId('session-repeat')).toHaveAttribute('aria-checked', 'false');
   });
 
   it('Month / Week is a small toggle, remembered; there is no List any more (the agenda is always under the calendar)', () => {
@@ -296,6 +297,7 @@ describe('the Treenit panel with the calendar', () => {
     ]);
     fireEvent.click(within(sheet).getByTestId('reminder-plan'));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('session-settings-open'));
     expect(screen.getByTestId('session-time')).toHaveValue('17:30');
   });
 
@@ -400,10 +402,18 @@ describe('"Harjoitusvuorot" in the training settings (#26)', () => {
 });
 
 describe('"Toistuu joka viikko" in the practice form (#26)', () => {
-  const renderEditor = (s: TrainingSession) => {
+  const renderEditor = (s: TrainingSession, isNew = true) => {
     const onSave = jest.fn().mockResolvedValue(true);
-    render(<SessionEditor session={s} isNew onSave={onSave} onClose={jest.fn()} />);
+    render(<SessionEditor session={s} isNew={isNew} onSave={onSave} onClose={jest.fn()} />);
+    // r5: the switch is in the time and place sheet (the summary card's pencil).
+    fireEvent.click(screen.getByTestId('session-settings-open'));
     return onSave;
+  };
+  const save = async () => {
+    fireEvent.click(screen.getByTestId('session-settings-done'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
   };
 
   it('turned on: saving the practice saves its weekday, time, length and place as a slot', async () => {
@@ -413,22 +423,45 @@ describe('"Toistuu joka viikko" in the practice form (#26)', () => {
     expect(repeat).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(repeat);
     expect(repeat).toHaveAttribute('aria-checked', 'true');
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('session-save'));
-    });
+    await save();
     expect(onSave).toHaveBeenCalled();
     expect(mockUpdate).toHaveBeenCalledWith({ slots: [expect.objectContaining({ weekday: 5, start: '18:00', end: '19:30', location: 'Halli' })] });
   });
 
-  it('on a slot it shows on; untouched, saving changes no slot; turned off, the slot goes', async () => {
+  /**
+   * r5 bug fix: a NEW practice on a slot day starts with the switch OFF; saving it untouched,
+   * or turned on and back off, leaves the slots alone.
+   * @critical
+   */
+  it('a new practice on a slot day: off by default; untouched or on-and-off, no slot changes', async () => {
     mockSettings.schedule = { slots: [tue, thu], daysOff: [] };
     renderEditor(session({ id: 'new', date: '2026-12-15', startTime: '17:00' }));
     const repeat = screen.getByTestId('session-repeat');
+    expect(repeat).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(repeat);
+    fireEvent.click(repeat);
+    expect(repeat).toHaveAttribute('aria-checked', 'false');
+    await save();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('a new practice on a slot day turned on: the slot is kept as one (updated, not doubled)', async () => {
+    mockSettings.schedule = { slots: [tue, thu], daysOff: [] };
+    renderEditor(session({ id: 'new', date: '2026-12-15', startTime: '17:00' }));
+    fireEvent.click(screen.getByTestId('session-repeat'));
+    await save();
+    const slots = mockUpdate.mock.calls[0][0].slots;
+    expect(slots).toHaveLength(2);
+    expect((slots ?? []).map((x: { id: string }) => x.id)).toEqual(expect.arrayContaining([tue.id, thu.id]));
+  });
+
+  it('an existing practice on a slot shows on; untouched, saving changes no slot; turned off, the slot goes', async () => {
+    mockSettings.schedule = { slots: [tue, thu], daysOff: [] };
+    renderEditor(session({ id: 'ts_1', date: '2026-12-15', startTime: '17:00' }), false);
+    const repeat = screen.getByTestId('session-repeat');
     expect(repeat).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(repeat);
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('session-save'));
-    });
+    await save();
     expect(mockUpdate).toHaveBeenCalledWith({ slots: [thu] });
   });
 
@@ -483,6 +516,7 @@ describe('the Home reminder (#26)', () => {
       expect(within(sheet).getByRole('heading')).toHaveTextContent(/^Today 17:00$/);
       fireEvent.click(within(sheet).getByTestId('reminder-use-previous'));
       expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('session-settings-open'));
       expect(screen.getByTestId('session-date')).toHaveValue('2026-12-08');
       expect(screen.getByTestId('session-time')).toHaveValue('17:00');
       expect(screen.getByTestId('session-editor')).toHaveTextContent('Rondo');
@@ -502,6 +536,7 @@ describe('the Home reminder (#26)', () => {
       expect(row).toHaveAccessibleName(/Tomorrow .*17:00 – no practice session planned yet · Plan/);
       fireEvent.click(row);
       expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('session-settings-open'));
       expect(screen.getByTestId('session-date')).toHaveValue('2026-12-08');
       expect(screen.getByTestId('session-time')).toHaveValue('17:00');
       expect(screen.queryByTestId('reminder-choice')).not.toBeInTheDocument();

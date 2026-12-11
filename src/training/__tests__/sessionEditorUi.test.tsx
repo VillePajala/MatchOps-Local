@@ -130,6 +130,19 @@ const saveEmpty = async () => {
   });
 };
 
+/** r5: date, time, length, place and "Toistuu joka viikko" are in the sheet behind the summary card's pencil. */
+const openSettings = () => fireEvent.click(screen.getByTestId('session-settings-open'));
+/** r5: the theme field opens from "+ Teema" in the summary card. */
+const typeTheme = (value: string) => {
+  if (!screen.queryByTestId('session-theme')) fireEvent.click(screen.getByTestId('session-theme-new'));
+  fireEvent.change(screen.getByTestId('session-theme'), { target: { value } });
+};
+/** r5: the ⋯ menu's entries (Jaa aika tasan, Poista harjoitteita, Poista harjoitustapahtuma). */
+const menuItem = (id: string) => {
+  fireEvent.click(screen.getByTestId('session-menu'));
+  fireEvent.click(screen.getByTestId(id));
+};
+
 const blockTypes = () => screen.queryAllByTestId('session-block').map((b) => b.getAttribute('data-block-type'));
 const blockNumbers = () => screen.queryAllByTestId('block-number').map((n) => n.textContent);
 
@@ -150,13 +163,14 @@ describe('SessionEditor: the harjoitteet', () => {
     renderEditor(
       blank({
         blocks: [
-          { id: 'w', type: 'activity', phase: 'warmup', minutes: 10, drillId: null, title: 'Lämppä' },
+          { id: 'w', type: 'activity', phase: 'warmup', minutes: 10, drillId: null, title: 'Lämppä', description: 'Kevyt hölkkä' },
           { id: 'r', type: 'activity', phase: 'main', minutes: 15, drillId: 'drill_1', title: 'Rondo 4v1' },
           { id: 'f', type: 'activity', phase: 'main', minutes: 20, drillId: null, title: 'Peli' },
         ],
       }),
     );
-    expect(screen.getAllByTestId('block-kind').map((k) => k.textContent)).toEqual(['Warm-up', 'Rondo', '']);
+    // r5: each row starts with its clock time; a harjoite with no drill reads "… min to fill".
+    expect(screen.getAllByTestId('block-kind').map((k) => k.textContent)).toEqual(['17:30 · Warm-up', '17:40 · Rondo', '17:55 · 20 min to fill']);
   });
 
   /** @critical A2 / #7: add a drill, a part in groups and the warm-up; reorder with buttons; total vs planned. */
@@ -183,11 +197,11 @@ describe('SessionEditor: the harjoitteet', () => {
     fireEvent.change(screen.getByTestId('drill-picker-search'), { target: { value: 'traffic' } });
     fireEvent.click(screen.getAllByTestId('drill-picker-starter')[0]);
     expect(blockTypes()).toEqual(['activity', 'groups', 'activity']);
-    expect(blockNumbers()).toEqual(['1', '2', '3']);
+    expect(blockNumbers()).toEqual(['2']);
 
     // 12 (drill) + 15 (A: one harjoite) + 8 (warm-up starter) = 35 of 60.
     expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('35 / 60 min');
-    expect(screen.getByTestId('session-balance')).toHaveTextContent('25 min unplanned');
+    expect(screen.getByTestId('session-balance')).toHaveTextContent('25 min free');
 
     // The warm-up longer: over the planned length.
     const warm = screen.getAllByTestId('session-block')[2];
@@ -198,9 +212,10 @@ describe('SessionEditor: the harjoitteet', () => {
     fireEvent.click(within(screen.getAllByTestId('session-block')[2]).getByTestId('block-up'));
     fireEvent.click(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-up'));
     expect(within(screen.getAllByTestId('session-block')[0]).getByTestId('block-up')).toBeDisabled();
-    expect(blockNumbers()).toEqual(['1', '2', '3']);
+    expect(blockNumbers()).toEqual(['3']);
 
-    // Remove the drill.
+    // Remove the drill ("Poista harjoitteita" in the ⋯ menu shows the bins).
+    menuItem('session-remove-mode');
     fireEvent.click(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-remove'));
     expect(blockTypes()).toEqual(['activity', 'groups']);
 
@@ -264,8 +279,8 @@ describe('SessionEditor: the harjoitteet', () => {
       renderEditor(three());
       expect(screen.getAllByTestId('block-drag-hint')).toHaveLength(1);
       expect(within(screen.getAllByTestId('session-block')[0]).getByTestId('block-drag-hint')).toHaveTextContent('Drag from here to reorder');
-      // The grip: a 48 px pad, not a faint 44 px icon.
-      expect(handle(0).className).toMatch(/\bh-12\b.*\bw-12\b/);
+      // The grip: 48 px tall (r5: a slim ⋮⋮ column beside the minutes).
+      expect(handle(0).className).toMatch(/\bh-12\b/);
       layRows();
       fireEvent.pointerDown(handle(1), { button: 0, pointerId: 9, clientY: 150 });
       fireEvent.pointerUp(handle(1), { pointerId: 9, clientY: 150 });
@@ -338,13 +353,16 @@ describe('SessionEditor: the harjoitteet', () => {
   it('place, theme, time and the expected count are saved; blank text is dropped; an old team is kept', async () => {
     const { onSave, onClose } = renderEditor(blank());
     // "+ New" opens the text field, which still completes from the venue book.
+    openSettings();
     expect(screen.queryByTestId('session-place')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('session-place-new'));
     expect(document.querySelector('#session-place-venues option[value="Kimpinen"]')).not.toBeNull();
     fireEvent.change(screen.getByTestId('session-place'), { target: { value: 'Kimpinen' } });
-    fireEvent.change(screen.getByTestId('session-theme'), { target: { value: '   ' } });
     fireEvent.change(screen.getByTestId('session-time'), { target: { value: '17:30' } });
     fireEvent.change(screen.getByTestId('session-expected-count'), { target: { value: '30' } });
+    fireEvent.click(screen.getByTestId('session-settings-done'));
+    expect(screen.queryByTestId('session-settings')).not.toBeInTheDocument();
+    typeTheme('   ');
     await saveEmpty();
     const saved: TrainingSession = onSave.mock.calls[0][0];
     expect(saved).toMatchObject({ location: 'Kimpinen', startTime: '17:30', expectedCount: 30, teamId: 'team_1' });
@@ -396,6 +414,10 @@ describe('SessionEditor: the harjoitteet', () => {
     const names = () => screen.getAllByTestId('block-name').map((n) => n.textContent);
     const before = names();
     expect(before).toHaveLength(3);
+    // r5: the bins show in "Poista harjoitteita" (the ⋯ menu), in place of the minutes.
+    expect(screen.queryByTestId('block-remove')).not.toBeInTheDocument();
+    menuItem('session-remove-mode');
+    expect(screen.queryAllByTestId('block-minutes')).toHaveLength(0);
     fireEvent.click(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-remove'));
     expect(names()).toEqual([before[0], before[2]]);
     expect(mockShowToast).toHaveBeenCalledWith(`Removed: ${before[1]}`, 'info', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }));
@@ -418,7 +440,7 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
 
-    fireEvent.click(screen.getByTestId('session-delete'));
+    menuItem('session-delete');
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     });
@@ -973,7 +995,7 @@ describe('TrainingHomePanel', () => {
     expect(await screen.findByTestId('practice-card')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('card-edit'));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Edit practice session' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Practice session' })).toBeInTheDocument();
     // The card stays underneath, hidden from assistive tech while the editor is on top.
     expect(screen.getByTestId('practice-card')).toHaveAttribute('aria-hidden', 'true');
   });
@@ -1187,7 +1209,8 @@ describe('Training part 5 on Home', () => {
     render(<TrainingWeekStrip t={t} locale="en" nextGame={null} />);
     fireEvent.click(screen.getByTestId('week-training-row'));
     fireEvent.click(await screen.findByTestId('card-edit'));
-    fireEvent.click(await screen.findByTestId('session-delete'));
+    fireEvent.click(await screen.findByTestId('session-menu'));
+    fireEvent.click(screen.getByTestId('session-delete'));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     });
@@ -1271,6 +1294,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
   it('place chips: earlier places first, then the venue book; a tap sets it, a second tap clears it', async () => {
     mockSessions = [session({ id: 'old', date: iso(-7), location: 'Halli' })];
     const { onSave } = renderEditor(blank({ location: undefined }));
+    openSettings();
     expect(placeChips()).toEqual(['Halli', 'Kimpinen']);
     const kimpinen = screen.getAllByTestId('session-place-chip')[1];
     fireEvent.click(kimpinen);
@@ -1285,6 +1309,7 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
   it('a stored place that is not a chip opens in the text field; the session itself is not a chip source', () => {
     mockSessions = [session({ id: 'ts_1', location: 'Koulun kenttä' })];
     renderEditor(blank({ location: 'Koulun kenttä' }), false);
+    openSettings();
     expect(placeChips()).toEqual(['Kimpinen']);
     expect(screen.getByTestId('session-place')).toHaveValue('Koulun kenttä');
     expect(screen.getByTestId('session-place-new')).toHaveAttribute('aria-pressed', 'true');
@@ -1302,8 +1327,11 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     // The mocked t returns the focus tag id as its label.
     expect(chips.slice(0, 4)).toEqual(['Pienpelit', 'Rohkeus', 'warmup', 'passing']);
     fireEvent.click(screen.getAllByTestId('session-theme-chip')[1]);
+    expect(screen.getAllByTestId('session-theme-chip')[1]).toHaveAttribute('aria-pressed', 'true');
+    // r5: "+ Theme" opens the field with the chosen theme in it.
+    fireEvent.click(screen.getByTestId('session-theme-new'));
     expect(screen.getByTestId('session-theme')).toHaveValue('Rohkeus');
-    fireEvent.change(screen.getByTestId('session-theme'), { target: { value: 'Rohkeus ja 1v1' } });
+    typeTheme('Rohkeus ja 1v1');
     await saveEmpty();
     expect(onSave.mock.calls[0][0]).toMatchObject({ theme: 'Rohkeus ja 1v1' });
   });
@@ -1344,12 +1372,14 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     fireEvent.click(screen.getByTestId('training-new-session'));
     fireEvent.click(screen.getByTestId('training-new-blank'));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('0 / 90 min');
+    expect(screen.queryByTestId('session-theme')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('session-theme-chip').filter((c) => c.getAttribute('aria-pressed') === 'true')).toHaveLength(0);
+    openSettings();
     expect(screen.getByTestId('session-time')).toHaveValue('18:00');
     // One practice a week ago on this weekday: the rhythm is this weekday, today is free.
     expect(screen.getByTestId('session-date')).toHaveValue(iso(0));
-    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('0 / 90 min');
     expect(screen.getByRole('button', { name: 'Halli', pressed: true })).toBeInTheDocument();
-    expect(screen.getByTestId('session-theme')).toHaveValue('');
   });
 
   /** #1: with the next game on the big card, the strip is one slim training row (no game tile). @critical */
@@ -1373,9 +1403,12 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     expect(row).toHaveTextContent('Plan a practice session');
     fireEvent.click(row);
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'New practice session' })).toBeInTheDocument();
-    expect(screen.getByTestId('session-time')).toHaveValue('17:30');
+    expect(screen.getByRole('heading', { name: 'Practice session' })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('session-menu'));
     expect(screen.queryByTestId('session-delete')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('session-menu'));
+    openSettings();
+    expect(screen.getByTestId('session-time')).toHaveValue('17:30');
   });
 
   it('slimWhen: today / tomorrow, the weekday within six days, else weekday and date', () => {
@@ -1405,24 +1438,23 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
   const heading = () => screen.getByTestId('session-blocks-total');
   const blocksTotal = () => Number(/^(\d+) \//.exec(heading().textContent ?? '')?.[1] ?? 0);
 
-  /** @critical #29c: "70 / 80 min" beside the heading, amber while it differs, neutral when equal. */
+  /** @critical #29c: "70 / 80 min" by the progress bar (r5); red only when over the length. */
   it('shows the total against the length beside the heading; split evenly; Undo puts the minutes back', async () => {
     const { onSave } = renderEditor(blank({ durationMinutes: 80, blocks: act3([10, 15, 45]) }), false);
     expect(heading()).toHaveTextContent('70 / 80 min');
     expect(heading()).toHaveAttribute('data-balanced', 'false');
-    expect(heading().className).toContain('text-action');
+    expect(heading().className).not.toContain('text-loss');
 
-    fireEvent.click(screen.getByTestId('session-split'));
+    menuItem('session-split');
     // 80 over 3 in fives: 25 each, the leftover 5 to the longest before the split.
     expect(heading()).toHaveTextContent('80 / 80 min');
     expect(heading()).toHaveAttribute('data-balanced', 'true');
-    expect(heading().className).toContain('text-ink-3');
     expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('80 / 80 min');
     expect(mockShowToast).toHaveBeenCalledWith('Time split evenly.', 'info', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }));
     const { action } = mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2];
     act(() => action.onClick());
     expect(heading()).toHaveTextContent('70 / 80 min');
-    fireEvent.click(screen.getByTestId('session-split'));
+    menuItem('session-split');
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('session-save'));
@@ -1435,11 +1467,13 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
 
   it('no split with fewer than two harjoitteet or without a length; no heading total for an empty practice', () => {
     renderEditor(blank({ durationMinutes: 80, blocks: act3([10]) }), false);
+    fireEvent.click(screen.getByTestId('session-menu'));
     expect(screen.queryByTestId('session-split')).not.toBeInTheDocument();
     expect(heading()).toHaveTextContent('10 / 80 min');
     cleanup();
     renderEditor(blank());
     expect(screen.queryByTestId('session-blocks-total')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('session-menu'));
     expect(screen.queryByTestId('session-split')).not.toBeInTheDocument();
   });
 
@@ -1519,26 +1553,26 @@ describe('SessionEditor: Ryhmissä hidden', () => {
   });
 
   /** @critical */
-  it('offers only "Pick drills for the theme" (first) and "Add a drill"; no groups, warm-up or expected count', () => {
+  it('offers "+ Drill", "Break" and "Pick drills for the theme"; no groups, warm-up or expected count', () => {
     renderEditor(blank());
     expect(screen.getByTestId('session-no-blocks')).toHaveTextContent('Start from the theme or add drills one at a time.');
     const suggest = screen.getByTestId('session-suggest');
     const add = screen.getByTestId('add-drill');
-    expect(add).toHaveTextContent('Add a drill');
-    // The theme suggestion comes first in the document.
-    expect(suggest.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Not amber (X3): the screen's one primary is Save; the suggestion is a secondary button.
-    expect(suggest.className).toContain('s1-ghost');
+    expect(add).toHaveTextContent('Drill');
+    expect(screen.getByTestId('add-break')).toHaveTextContent('Break');
+    // r5: the add buttons sit in the list; the theme list is a quiet link under it.
+    expect(add.compareDocumentPosition(suggest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Not amber (X3): the screen's one primary is Save.
     expect(suggest.className).not.toContain('s1-primary');
     expect(screen.getByTestId('session-save').className).toContain('s1-primary');
     expect(screen.queryByTestId('add-groups')).not.toBeInTheDocument();
     expect(screen.queryByTestId('add-warmup')).not.toBeInTheDocument();
     expect(screen.queryByTestId('session-expected')).not.toBeInTheDocument();
-    // With a harjoite in the practice the theme list stays, still first (owner 2026-12-07: it adds to the end).
+    // With a harjoite in the practice the theme list stays (owner 2026-12-07: it adds to the end).
     fireEvent.click(add);
     fireEvent.click(screen.getAllByTestId('drill-picker-starter')[0]);
     const after = screen.getByTestId('session-suggest');
-    expect(after.compareDocumentPosition(screen.getByTestId('add-drill')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(after).toBeEnabled();
     expect(screen.queryByTestId('session-no-blocks')).not.toBeInTheDocument();
   });
 
@@ -1753,7 +1787,9 @@ describe('Harjoitus kuvasta (AI): a practice from a photo of a written plan', ()
     expect(screen.getByTestId('session-ai-draft-note')).toHaveTextContent('Made by AI from your photo.');
     expect(screen.getByTestId('session-ai-counts')).toHaveTextContent('Drills you have: 2 · new for this practice session: 1 · 1 unclear parts were left out');
     expect(screen.getByTestId('session-ai-note')).toHaveTextContent('maalivahtien osuus');
+    openSettings();
     expect(screen.getByLabelText('Date')).toHaveValue('2026-12-14');
+    fireEvent.click(screen.getByTestId('session-settings-done'));
     expect(screen.getAllByTestId('session-block')).toHaveLength(3);
     expect(screen.getByTestId('session-editor')).toHaveTextContent(starter.name);
     expect(screen.getByTestId('session-editor')).toHaveTextContent('Pienpeli 4v4');
@@ -1789,5 +1825,85 @@ describe('Harjoitus kuvasta (AI): a practice from a photo of a written plan', ()
     });
     expect(screen.getByTestId('practice-photo-error')).toHaveAttribute('data-failure', 'photoTooLarge');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SessionEditor r5: the timeline editor', () => {
+  const row = (id: string, minutes: number, extra: Partial<TrainingSession['blocks'][number]> = {}) =>
+    ({ id, type: 'activity', phase: 'main', minutes, drillId: null, title: `Harjoite ${id}`, description: 'Ohje', ...extra }) as TrainingSession['blocks'][number];
+
+  /** @critical the summary card: the day and the clock range from the start and the length; the sticky bar's balance. */
+  it('summary: "Tue 15.12. · 17:30–19:00"; the bar says the total, the length and the free minutes', () => {
+    renderEditor(blank({ date: '2026-12-15', startTime: '17:30', durationMinutes: 90, blocks: [row('a', 40), row('b', 45)] }), false);
+    expect(screen.getByTestId('session-when').textContent).toMatch(/15.* · 17:30–19:00$/);
+    expect(screen.getByTestId('session-blocks-total')).toHaveTextContent('85 / 90 min');
+    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('85 / 90 min');
+    expect(screen.getByTestId('session-balance')).toHaveTextContent('5 min free');
+    expect(screen.getByTestId('session-save')).toHaveTextContent('Save');
+  });
+
+  it('each row shows its clock time; "Break" adds a 5-minute break (blue, no drill to open) at the end', async () => {
+    const { onSave } = renderEditor(blank({ startTime: '17:30', blocks: [row('a', 20)] }), false);
+    fireEvent.click(screen.getByTestId('add-break'));
+    const rows = screen.getAllByTestId('session-block');
+    expect(rows[1]).toHaveAttribute('data-phase', 'break');
+    expect(within(rows[1]).getByTestId('block-kind')).toHaveTextContent('17:50');
+    expect(within(rows[1]).getByTestId('block-name')).toHaveTextContent('Drinks break');
+    // A break is not a drill: no "Ei harjoitetta", no drill editor.
+    expect(rows[1]).not.toHaveAttribute('data-no-drill');
+    expect(within(rows[1]).queryByTestId('block-edit')).not.toBeInTheDocument();
+    expect(within(rows[1]).getByTestId('block-minutes')).toHaveDisplayValue('5');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    const saved = onSave.mock.calls[0][0] as TrainingSession;
+    expect(saved.blocks[1]).toMatchObject({ type: 'activity', phase: 'break', minutes: 5, drillId: null });
+    expect((saved.blocks[1] as { title?: string }).title).toBeUndefined();
+  });
+
+  it('a row with no drill is amber; "From the library" puts the drill in its place and keeps its minutes', async () => {
+    const { onSave } = renderEditor(blank({ startTime: '17:30', blocks: [row('a', 20), row('empty', 25, { title: undefined, description: undefined })] }), false);
+    const empty = screen.getAllByTestId('session-block')[1];
+    expect(empty).toHaveAttribute('data-no-drill');
+    expect(within(empty).getByTestId('block-kind')).toHaveTextContent('17:50 · 25 min to fill');
+    expect(within(empty).getByTestId('block-name')).toHaveTextContent('No drill');
+    // Without the AI only the library.
+    expect(within(empty).queryByTestId('row-funnel-generate')).not.toBeInTheDocument();
+    fireEvent.click(within(empty).getByTestId('block-pick-drill'));
+    fireEvent.click(within(screen.getByTestId('drill-picker')).getByTestId('drill-picker-shelf-all'));
+    fireEvent.click(within(screen.getByTestId('drill-picker')).getAllByTestId('drill-picker-item')[0]);
+    const filled = screen.getAllByTestId('session-block')[1];
+    expect(filled).not.toHaveAttribute('data-no-drill');
+    expect(within(filled).getByTestId('block-name')).toHaveTextContent('Passing square');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    const saved = onSave.mock.calls[0][0] as TrainingSession;
+    expect(saved.blocks).toHaveLength(2);
+    expect(saved.blocks[1]).toMatchObject({ id: 'empty', drillId: 'drill_2', minutes: 25 });
+  });
+
+  it('a tap on a harjoite row opens it in the drill editor', () => {
+    renderEditor(blank({ blocks: [row('a', 20)] }), false);
+    fireEvent.click(screen.getByTestId('block-edit'));
+    expect(screen.getByTestId('drill-editor')).toBeInTheDocument();
+  });
+
+  it('"Last time:" shows the note of the latest earlier practice, not a later one', () => {
+    mockSessions = [
+      session({ id: 'old', date: '2026-12-01', nextNote: 'Vanha muistiinpano' }),
+      session({ id: 'prev', date: '2026-12-08', nextNote: 'Haltuunotot heikommalla jalalla' }),
+      session({ id: 'later', date: '2026-12-20', nextNote: 'Myöhempi' }),
+    ];
+    renderEditor(blank({ id: 'this', date: '2026-12-15' }));
+    expect(screen.getByTestId('session-last-note')).toHaveTextContent('Last time: Haltuunotot heikommalla jalalla');
+  });
+
+  it('the share button shares the practice once it has harjoitteet', () => {
+    renderEditor(blank());
+    expect(screen.queryByTestId('session-share')).not.toBeInTheDocument();
+    cleanup();
+    renderEditor(blank({ blocks: [row('a', 20)] }), false);
+    expect(screen.getByTestId('session-share')).toBeInTheDocument();
   });
 });
