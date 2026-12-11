@@ -17,6 +17,17 @@
  * symptoms: back landing on the wrong surface, then the NEXT back closing
  * the whole app. With a single sentinel the count can never drift by more
  * than the one entry we own.
+ *
+ * Layered surfaces (Treenit back fix, 2026-12): the sentinel now belongs to the
+ * BOTTOM layer only. A surface that registers while another is already open
+ * gets its OWN entry, pushed PREEMPTIVELY when it opens (the sub-guard
+ * mechanism below), so a back that closes it consumes that entry and leaves
+ * everything beneath intact - nothing is re-pushed after a back. The re-push
+ * (re-arm) that some Android WebViews silently drop - after which the NEXT back
+ * exited the app from a nested sheet - now only runs for the legacy
+ * "close() returned true" step, and the app no longer relies on it in Treenit.
+ * Closing a layer from its own UI retires its entry with the same deferred,
+ * take-over-aware flush as the sub-guards (review 7.7).
  */
 import { useEffect, useRef } from 'react';
 
@@ -24,7 +35,11 @@ import { useEffect, useRef } from 'react';
 // stack" (e.g. a modal with sub-views: back steps a view instead of
 // closing). Any other return (void/false) closes normally. This lets ONE
 // entry own a multi-level back without a second, desync-prone entry.
-type StackEntry = { close: () => void | boolean };
+// `guard` is the layer's own preemptive history entry (every layer but the
+// bottom one, which owns the sentinel).
+type StackEntry = { close: () => void | boolean; guard: SubGuard | null };
+
+type SubGuard = { onPop: () => void; consumed: boolean };
 
 const modalStack: StackEntry[] = [];
 let suppressedPops = 0;
@@ -161,7 +176,6 @@ function scheduleSentinelRetire(): void {
 // where pushState is reliable), sitting ABOVE the sentinel. A back consumes
 // that guard, we step internally, and the sentinel is never touched - so
 // nothing has to be re-pushed after a back.
-type SubGuard = { onPop: () => void; consumed: boolean };
 const subGuards: SubGuard[] = [];
 
 function pushSubGuard(onPop: () => void): SubGuard {
@@ -183,6 +197,36 @@ function removeSubGuard(g: SubGuard): void {
   // same commit can take it over (review 7.7).
   pendingSubRetires += 1;
   scheduleHistoryFlush();
+}
+
+// Layers whose close() kept them open on a back (legacy "return true" step)
+// get their entry back in a fresh macrotask - see reArmSentinel for why not
+// sooner. Tracked so a later UI close can cancel it.
+const layerReGuardTimers = new Map<StackEntry, ReturnType<typeof setTimeout>>();
+
+/** Give a non-bottom layer its own preemptive history entry. */
+function guardLayer(entry: StackEntry): void {
+  entry.guard = pushSubGuard(() => popLayer(entry));
+}
+
+/** A hardware back consumed this layer's own entry: close only this layer. */
+function popLayer(entry: StackEntry): void {
+  entry.guard = null;
+  const keepOpen = entry.close() === true;
+  const index = modalStack.indexOf(entry);
+  if (keepOpen) {
+    if (index === -1) return;
+    const t = setTimeout(() => {
+      layerReGuardTimers.delete(entry);
+      if (modalStack.includes(entry) && entry.guard === null) guardLayer(entry);
+    }, 0);
+    layerReGuardTimers.set(entry, t);
+    return;
+  }
+  if (index !== -1) modalStack.splice(index, 1);
+  // The bottom layer left via its UI earlier and only this one was left: the
+  // sentinel beneath is now orphaned - retire it (deferred, cancellable).
+  if (modalStack.length === 0 && sentinelPushed) scheduleSentinelRetire();
 }
 
 function handleGlobalPop(): void {
@@ -228,8 +272,10 @@ function handleGlobalPop(): void {
   if (!keepOpen) {
     modalStack.pop();
   }
-  // Anything still open (this entry kept, or others beneath) - re-arm the
-  // guard on the next microtask (NOT synchronously here - see reArmSentinel).
+  // Anything still open (this entry kept by a legacy "return true" step) -
+  // re-arm the guard in a fresh macrotask (NOT synchronously - see
+  // reArmSentinel). Layers above the bottom never get here: they hold their own
+  // entries and are popped through the sub-guard branch above.
   if (modalStack.length > 0) {
     reArmSentinel();
   }
@@ -245,6 +291,8 @@ export function __resetModalHardwareBackForTests(): void {
   if (retireTimer !== null) { clearTimeout(retireTimer); retireTimer = null; }
   sentinelRetirePending = false;
   pendingSubRetires = 0;
+  layerReGuardTimers.forEach((t) => clearTimeout(t));
+  layerReGuardTimers.clear();
 }
 
 export function useModalHardwareBack(isOpen: boolean, onClose: () => void | boolean): void {
@@ -264,25 +312,41 @@ export function useModalHardwareBack(isOpen: boolean, onClose: () => void | bool
       listenerAttached = true;
     }
 
-    const entry: StackEntry = { close: () => onCloseRef.current() };
+    const entry: StackEntry = { close: () => onCloseRef.current(), guard: null };
     // Cancel a pending sentinel-retire: if a modal closed THIS commit (its
     // cleanup ran first) and set one, this registration reuses the still-live
     // sentinel rather than letting it retire (the Start->Match crossing). Sub-guard
     // retires stay scheduled.
     sentinelRetirePending = false;
+    const layered = modalStack.length > 0 && sentinelPushed;
     modalStack.push(entry);
-    if (!sentinelPushed) {
+    if (layered) {
+      // Opened ON TOP of another surface: its own preemptive entry above the
+      // sentinel, so its back never needs a re-push (Treenit back fix).
+      guardLayer(entry);
+    } else if (!sentinelPushed) {
       pushSentinel();
     }
 
     return () => {
+      const timer = layerReGuardTimers.get(entry);
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        layerReGuardTimers.delete(entry);
+      }
       const index = modalStack.indexOf(entry);
       if (index !== -1) {
         // Closed via the surface's own UI (or force-closed by state):
-        // remove the registration. Only when NOTHING is left open do we
-        // consume the sentinel - and never in the same tick as another
-        // surface opening, because that open re-uses the live sentinel.
+        // remove the registration and retire this layer's own entry (deferred,
+        // so a layer opened in the same commit takes it over - review 7.7).
+        // Only when NOTHING is left open do we consume the sentinel - and never
+        // in the same tick as another surface opening, because that open
+        // re-uses the live sentinel.
         modalStack.splice(index, 1);
+        if (entry.guard) {
+          removeSubGuard(entry.guard);
+          entry.guard = null;
+        }
         if (modalStack.length === 0 && sentinelPushed) {
           scheduleSentinelRetire();
         }

@@ -3,10 +3,12 @@
  * the coach taps "Jaa" (a dynamic import from the Practice Card), so none of
  * this is in the app's first download.
  *
- * - PDF: A4 landscape pages (shareRender 'print') as JPEG images in a small
- *   PDF (sharePdf) - for printing and for a PDF reader.
- * - Images: phone-portrait PNGs (shareRender 'phone'), one per screen-height
- *   chunk - glanceable on the field without a PDF reader.
+ * - PDF: A4 portrait pages (shareRender, the Ottelulehti mock-ups: page 1
+ *   the whole practice, then one harjoite a page) as JPEG images in a small
+ *   PDF (sharePdf).
+ * - Images: phone PNGs - an overview, then one image per harjoite
+ *   ("01-yleiskuva.png", "02-rondo-4v1.png" ...) - glanceable on the field
+ *   without a PDF reader.
  *
  * The diagrams are drawn by the app's own board (DrillDiagramBoard, the v2
  * renderer) and painted onto the pages (shareSvgPaint). Everything happens
@@ -21,9 +23,11 @@ import { downloadBlob } from '@/utils/downloadBlob';
 import { drawFieldBackground, drawFieldMarkings } from '@/utils/fieldDrawing';
 import type { GameType } from '@/types/game';
 import DrillDiagramBoard, { boardHeight } from './DrillDiagramBoard';
-import { buildPdf, type PdfPage } from './sharePdf';
-import { renderSharePages, SHARE_SPECS, type DiagramImage, type ShareFormat } from './shareRender';
+import { A4_PORTRAIT, buildPdf, type PdfPage } from './sharePdf';
+import { loadShareFonts } from './shareFonts';
+import { phoneImageCanvases, sharePageCanvases, type DiagramImage, type RenderOptions } from './shareRender';
 import { paintSvg } from './shareSvgPaint';
+import { displayTurn } from './diagram';
 import type { ShareModel } from './shareModel';
 import type { DrillDiagram } from './types';
 
@@ -40,26 +44,32 @@ export interface ShareFiles {
 /** The board is drawn at this CSS width (the Practice Card's full view) and scaled up, so it looks as in the app. */
 const BOARD_CSS_WIDTH = 400;
 
-const cssVar = (name: string): string => {
-  try {
-    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  } catch {
-    return '';
-  }
-};
-
-/** A diagram as a canvas at `pixelWidth`: the grass, then the board's SVG painted on top. */
-function drawDiagram(diagram: DrillDiagram, gameType: GameType, pixelWidth: number): DiagramImage | null {
+/**
+ * A diagram as a canvas `pixelWidth` wide on the page: the grass, then the
+ * board's SVG painted on top - shown the one way every surface shows it
+ * (displayTurn, owner round 2: a half pitch turned 90 degrees, goal on the
+ * right, what is read upright). The returned aspect is the picture's as shown.
+ */
+export function drawDiagram(diagram: DrillDiagram, gameType: GameType, pixelWidth: number): DiagramImage | null {
+  const turn = displayTurn(diagram.area);
   const W = BOARD_CSS_WIDTH;
   const H = boardHeight(diagram, W);
   if (H <= 0) return null;
-  const scale = pixelWidth / W;
+  // The board's CSS box as shown: turned, its height runs across the picture.
+  const boxW = turn ? H : W;
+  const boxH = turn ? W : H;
+  const scale = pixelWidth / boxW;
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(W * scale);
-  canvas.height = Math.round(H * scale);
+  canvas.width = Math.round(boxW * scale);
+  canvas.height = Math.round(boxH * scale);
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   ctx.scale(scale, scale);
+  if (turn) {
+    // Board (x, y) -> box (H - y, x): the same clockwise turn as the screen (turnedBoardStyle).
+    ctx.translate(H, 0);
+    ctx.rotate(Math.PI / 2);
+  }
   const config = getFieldConfig(gameType);
   const markings = diagram.area === 'full' || diagram.area === 'half';
   const paintH = diagram.area === 'half' ? H * 2 : H;
@@ -71,17 +81,18 @@ function drawDiagram(diagram: DrillDiagram, gameType: GameType, pixelWidth: numb
   if (markings) drawFieldMarkings(ctx, W, paintH, config);
   ctx.restore();
 
-  // The board's own SVG, rendered off-screen and painted (never shown).
+  // The board's own SVG, rendered off-screen and painted (never shown); the grass
+  // is painted above, so the board makes no grass canvas of its own.
   const host = document.createElement('div');
   const root = createRoot(host);
   try {
-    flushSync(() => root.render(React.createElement(DrillDiagramBoard, { diagram, width: W, gameType, still: true })));
+    flushSync(() => root.render(React.createElement(DrillDiagramBoard, { diagram, width: W, gameType, still: true, grass: false, turn })));
     const svg = host.querySelector('svg');
     if (svg) paintSvg(ctx, svg);
   } finally {
     root.unmount();
   }
-  return { image: canvas, aspect: W / H };
+  return { image: canvas, aspect: boxW / boxH };
 }
 
 const toBlob = (canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> =>
@@ -89,76 +100,111 @@ const toBlob = (canvas: HTMLCanvasElement, type: string, quality?: number): Prom
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not encode the page'))), type, quality),
   );
 
-/** A safe file name stem: "harjoitus-2026-12-08". */
-export function fileStem(prefix: string, date: string): string {
-  const clean = prefix
+/** Text as a safe file name part: "Rondo 4v1 – ääkköset" -> "rondo-4v1-aakkoset" (at most 40 characters). */
+export function slugify(text: string): string {
+  return text
     .toLocaleLowerCase('fi')
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return `${clean || 'practice'}-${date}`;
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '');
 }
 
-/** Wait for the app's web fonts, so the pages use them (offline they come from the cache). */
-async function fontsReady(families: string[]): Promise<void> {
-  try {
-    if (typeof document === 'undefined' || !document.fonts) return;
-    await Promise.all(families.filter(Boolean).map((f) => document.fonts.load(`700 32px ${f}`).catch(() => undefined)));
-    await document.fonts.ready;
-  } catch {
-    // The system font is used instead.
-  }
+/**
+ * A safe file name stem: the date, the start time and the theme
+ * ("2026-12-08-1730-syota-ja-liiku"). No word for the practice session (owner
+ * 2026-12-10, W): a file name is too tight for "harjoitustapahtuma".
+ */
+export function fileStem(date: string, time?: string, theme?: string): string {
+  return [date, (time ?? '').replace(/[^0-9]/g, ''), slugify(theme ?? '')].filter(Boolean).join('-');
 }
 
+/** A phone image's file name: its place in the order and what it shows ("02-rondo-4v1.png"). */
+export function imageFileName(index: number, label: string, fallback: string): string {
+  return `${String(index + 1).padStart(2, '0')}-${slugify(label) || slugify(fallback) || 'image'}.png`;
+}
+
+/**
+ * Wait for the app's web fonts (next/font, self-hosted: Inter and Barlow
+ * Condensed, both SIL OFL) in the weights the pages use, so the pages use them
+ * (offline they come from the cache; when one fails the system font is used).
+ */
 export async function makeShareFiles(
   model: ShareModel,
   kind: ShareKind,
   {
     gameType = 'soccer',
     date,
-    filePrefix,
+    time,
+    theme,
     pageLabel,
-  }: { gameType?: GameType; date: string; filePrefix: string; pageLabel: (n: number, total: number) => string },
+    phasesLabel,
+  }: {
+    gameType?: GameType;
+    date: string;
+    /** The start time (HH:MM) and the theme: with the date, the file names. */
+    time?: string;
+    theme?: string;
+    pageLabel: (n: number, total: number) => string;
+    phasesLabel: (total: number) => string;
+  },
 ): Promise<ShareFiles> {
-  const format: ShareFormat = kind === 'pdf' ? 'print' : 'phone';
-  const spec = SHARE_SPECS[format];
-  const body = cssVar('--font-inter');
-  const display = cssVar('--font-barlow-condensed');
-  await fontsReady([body, display]);
+  // The fonts first (shareFonts.ts): a canvas draws only with loaded fonts.
+  const fonts = await loadShareFonts();
 
-  const drawn = new Map<DrillDiagram, DiagramImage | null>();
-  const canvases = renderSharePages(model, format, {
-    fonts: { body: body ? `${body}, system-ui, sans-serif` : undefined, display: display ? `${display}, ${body || 'system-ui'}, sans-serif` : undefined },
+  const drawn: DiagramImage[] = [];
+  // Memory (release review T12): one page / image canvas at a time - drawn,
+  // encoded, released - and the diagram pictures (drawn once each by the
+  // renderer) released when the files are made (or the making fails).
+  const renderOpts: RenderOptions = {
+    fonts,
     pageLabel,
-    diagramImage: (diagram) => {
-      if (!drawn.has(diagram)) drawn.set(diagram, drawDiagram(diagram, gameType, spec.diagramMaxW));
-      return drawn.get(diagram) ?? null;
+    phasesLabel,
+    diagramImage: (diagram, pixelWidth) => {
+      const img = drawDiagram(diagram, gameType, pixelWidth);
+      if (img) drawn.push(img);
+      return img;
     },
-  });
+  };
+  const release = (canvas: HTMLCanvasElement) => {
+    canvas.width = 0;
+    canvas.height = 0;
+  };
 
-  const stem = fileStem(filePrefix, date);
-  if (kind === 'pdf') {
-    const pages: PdfPage[] = [];
-    for (const canvas of canvases) {
-      const blob = await toBlob(canvas, 'image/jpeg', 0.9);
-      pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), widthPx: canvas.width, heightPx: canvas.height });
-      // Free the page's pixels before the next one.
-      canvas.width = 0;
-      canvas.height = 0;
+  const stem = fileStem(date, time, theme);
+  try {
+    if (kind === 'pdf') {
+      const pages: PdfPage[] = [];
+      for (const canvas of sharePageCanvases(model, renderOpts)) {
+        try {
+          const blob = await toBlob(canvas, 'image/jpeg', 0.9);
+          pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), widthPx: canvas.width, heightPx: canvas.height });
+        } finally {
+          release(canvas);
+        }
+      }
+      const bytes = buildPdf(pages, { title: `${model.title} · ${model.subtitle}`, size: A4_PORTRAIT });
+      const file = new File([bytes], `${stem}.pdf`, { type: 'application/pdf' });
+      return { kind, files: [file], bytes: file.size, pages: pages.length };
     }
-    const bytes = buildPdf(pages, { title: `${model.title} · ${model.subtitle}` });
-    const file = new File([bytes], `${stem}.pdf`, { type: 'application/pdf' });
-    return { kind, files: [file], bytes: file.size, pages: pages.length };
+    const files: File[] = [];
+    for (const { canvas, label } of phoneImageCanvases(model, renderOpts)) {
+      try {
+        const blob = await toBlob(canvas, 'image/png');
+        files.push(new File([blob], imageFileName(files.length, label, stem), { type: 'image/png' }));
+      } finally {
+        release(canvas);
+      }
+    }
+    return { kind, files, bytes: files.reduce((s, f) => s + f.size, 0), pages: files.length };
+  } finally {
+    for (const img of drawn) {
+      if (typeof HTMLCanvasElement !== 'undefined' && img.image instanceof HTMLCanvasElement) release(img.image);
+    }
+    drawn.length = 0;
   }
-  const files: File[] = [];
-  for (let i = 0; i < canvases.length; i++) {
-    const blob = await toBlob(canvases[i], 'image/png');
-    files.push(new File([blob], canvases.length > 1 ? `${stem}-${i + 1}.png` : `${stem}.png`, { type: 'image/png' }));
-    canvases[i].width = 0;
-    canvases[i].height = 0;
-  }
-  return { kind, files, bytes: files.reduce((s, f) => s + f.size, 0), pages: files.length };
 }
 
 /** Whether this device can share these files with the share sheet (WhatsApp etc.). */

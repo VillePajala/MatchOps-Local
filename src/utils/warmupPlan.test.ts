@@ -15,6 +15,9 @@ import {
   saveWarmupPlan,
   deleteWarmupPlan,
   createDefaultWarmupPlan,
+  parseWarmupContent,
+  parseWarmupTitle,
+  warmupTotalMinutes,
 } from './warmupPlan';
 import { WARMUP_PLAN_SCHEMA_VERSION } from '@/types/warmupPlan';
 import type { WarmupPlan } from '@/types/warmupPlan';
@@ -223,5 +226,39 @@ describe('warmupPlan utilities', () => {
       expect(result.lastModified >= before).toBe(true);
       expect(result.lastModified <= after).toBe(true);
     });
+  });
+});
+
+describe('reading a section as structure (polish #13)', () => {
+  it('the title: number, minutes and name; anything else stays the name', () => {
+    expect(parseWarmupTitle('1. 30 min / Kokoontuminen')).toEqual({ index: 1, minutes: 30, name: 'Kokoontuminen' });
+    expect(parseWarmupTitle('4. 2 min / Bench Area')).toEqual({ index: 4, minutes: 2, name: 'Bench Area' });
+    expect(parseWarmupTitle('Pelin aikana:')).toEqual({ name: 'Pelin aikana' });
+    expect(parseWarmupTitle('My own section')).toEqual({ name: 'My own section' });
+  });
+
+  it('the content: the goal, sub-headings, bullet lists and paragraphs', () => {
+    const content = ['Tavoite: Aktivoi pallokosketus.', '', 'Pari + pallo:', '• Perussyöttely lähellä', '• Kauempaa', 'Lopuksi venyttely.'].join('\n');
+    expect(parseWarmupContent(content)).toEqual([
+      { kind: 'goal', label: 'Tavoite', text: 'Aktivoi pallokosketus.' },
+      { kind: 'heading', text: 'Pari + pallo' },
+      { kind: 'bullets', items: ['Perussyöttely lähellä', 'Kauempaa'] },
+      { kind: 'text', text: 'Lopuksi venyttely.' },
+    ]);
+  });
+
+  it('a "Label: text" line further down is a paragraph, not a second goal; a bullet ending in a colon stays a bullet', () => {
+    expect(parseWarmupContent('• Heittoja läheltä ja kauempaa:\nHuom: vain kevyesti.')).toEqual([
+      { kind: 'bullets', items: ['Heittoja läheltä ja kauempaa:'] },
+      { kind: 'text', text: 'Huom: vain kevyesti.' },
+    ]);
+  });
+
+  it('the default plan reads as numbered sections with a goal each, 62 minutes in all', () => {
+    const plan = createDefaultWarmupPlan(((key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : [])) as unknown as TFunction);
+    expect(warmupTotalMinutes(plan.sections)).toBe(62);
+    const first = plan.sections[0];
+    expect(parseWarmupTitle(first.title)).toMatchObject({ index: 1, minutes: 30 });
+    expect(parseWarmupContent(first.content)[0]).toMatchObject({ kind: 'goal', label: 'Goal' });
   });
 });
