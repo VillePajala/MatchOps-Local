@@ -4640,7 +4640,12 @@
       "ageMaxLabel": "Vanhin",
       "ageOpen": "–",
       "ageYears": "{{n}} v",
-      "focusShowAll": "Näytä kaikki ({{count}})"
+      "focusShowAll": "Näytä kaikki ({{count}})",
+      "pointsHeadingShort": "Otsikko:",
+      "playersMinLess": "Vähemmän pelaajia, vähintään",
+      "playersMinMore": "Enemmän pelaajia, vähintään",
+      "playersMaxLess": "Vähemmän pelaajia, enintään",
+      "playersMaxMore": "Enemmän pelaajia, enintään"
     },
     "diagram": {
       "area": "Alue",
@@ -5408,6 +5413,50 @@
       "srcByHand": "Käsin (piirros {{drawn}})",
       "srcAdded": "Lisätty",
       "addShort": "Lisää…"
+    },
+    "detail": {
+      "phaseOf": "Vaihe {{n}}/{{total}}",
+      "fullscreen": "Koko näyttö",
+      "starter": "Perusharjoite",
+      "own": "Oma harjoite",
+      "share": "Jaa",
+      "shareSaved": "Kuva tallennettu.",
+      "shareCopied": "Harjoite kopioitu tekstinä.",
+      "shareFailed": "Harjoitetta ei saatu jaettua. Yritä uudelleen.",
+      "duplicate": "Monista",
+      "delete": "Poista harjoite",
+      "edit": "Muokkaa",
+      "add": "Lisää harjoitustapahtumaan",
+      "added": "Lisätty: {{when}}.",
+      "upcoming": "Tulevat harjoitustapahtumat",
+      "alreadyIn": "Jo mukana",
+      "noUpcoming": "Ei vielä suunniteltuja harjoitustapahtumia.",
+      "practice": "Harjoitustapahtuma",
+      "newSession": "Uusi harjoitustapahtuma",
+      "newSessionHint": "Tämä harjoite mukana"
+    },
+    "library": {
+      "source": {
+        "all": "Kaikki",
+        "own": "Omat",
+        "starter": "Perusharjoitteet",
+        "favorites": "Suosikit"
+      },
+      "minutes": {
+        "short": "Enintään 10 min",
+        "mid": "11–20 min",
+        "long": "Yli 20 min"
+      },
+      "filter": "Suodata",
+      "filterOn": "Suodata ({{count}} päällä)",
+      "show": "Näytä",
+      "playersLess": "Vähemmän pelaajia",
+      "playersMore": "Enemmän pelaajia",
+      "playersAll": "Kaikki",
+      "clear": "Tyhjennä",
+      "showN": "Näytä {{count}}",
+      "active": "Päällä olevat suodattimet",
+      "remove": "Poista suodatin: {{name}}"
     }
   },
   "clubAdmin": {

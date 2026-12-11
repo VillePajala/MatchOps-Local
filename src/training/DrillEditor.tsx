@@ -16,17 +16,15 @@ import {
   fieldHintStyle,
   iconButtonEditStyle,
   inlineFieldStyle,
+  inlineSelectStyle,
   inputBaseStyle,
   inputErrorStyle,
   labelStyle,
   linkStyle,
   sectionLabelStyle,
   secondaryButtonStyle,
-  segmentSelectedStyle,
   subtextStyle,
   switchInputStyle,
-  segmentStyle,
-  segmentTrackStyle,
   selectStyle,
   textareaStyle,
 } from '@/styles/modalStyles';
@@ -96,7 +94,29 @@ const MINUTES_STEP = 5;
 const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-11!`;
 /** The minutes stepper's well: the house field's inset look (X1). */
 const STEPPER_WELL =
-  'flex h-[52px] items-center gap-0.5 rounded-[14px] bg-carbon px-0.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),inset_0_2px_4px_rgb(2_6_23/0.5)]';
+  'flex h-11 items-center gap-0.5 rounded-full bg-[#0b1222] px-0.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]';
+/** A stepper's − / + and its number (the Välineet stepper's look). */
+const STEP_BTN =
+  'flex h-10 w-10 flex-none items-center justify-center rounded-full text-ink-2 hover:text-ink disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
+const STEP_INPUT =
+  'h-10 w-11 bg-transparent text-center font-display text-[19px] font-extrabold tabular-nums text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none';
+/** One fact of the drill: the label left, its control right. */
+const META_ROW = 'flex min-h-[60px] items-center justify-between gap-3 py-2';
+const META_LABEL = 'text-[15px] font-medium text-ink-2';
+const META_DIVIDER = 'border-t border-hairline';
+/** A player count the stepper starts from (an open end). */
+const PLAYERS_START = 4;
+
+/**
+ * A player-count end one step on: an open end ('') starts at the other end's
+ * value or PLAYERS_START; below 1 it opens again; never above PLAYERS_MAX.
+ */
+export function stepCount(text: string, dir: -1 | 1, from = ''): string {
+  if (text === '') return dir > 0 ? String(Number(from) || PLAYERS_START) : '';
+  const next = Number(text) + dir;
+  if (next < 1) return '';
+  return String(Math.min(TRAINING_LIMITS.PLAYERS_MAX, next));
+}
 
 /** A textarea that grows with its text (D3): the page scrolls, never the field inside it. */
 function useAutoGrow(value: string) {
@@ -474,6 +494,30 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
           </ModalStickyPrimary>
         }
       >
+        {/* The picture first, the whole width: a tap opens the full-screen editor (r5 design 5) */}
+        <section aria-label={t('training.drills.diagram', 'Picture')} className="-mx-4 -mt-3 flex flex-col gap-2 sm:mx-0 sm:mt-0" data-testid="drill-editor-diagram">
+          <DrillDiagramEditor
+            value={draft.diagram}
+            gameType={drill.gameType}
+            onChange={(d) => set('diagram', d)}
+            onFullscreenChange={setDiagramFull}
+            overlay={overlayFits && overlayOn ? aiDraft?.overlay : undefined}
+          />
+          {overlayFits && (
+            <label className="flex min-h-11 items-center justify-between gap-3 px-5 sm:px-1">
+              <span className="text-[15px] text-ink-2">{t('training.ai.showSketch', 'Show my sketch')}</span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={overlayOn}
+                onChange={(e) => setOverlayOn(e.target.checked)}
+                className={switchInputStyle}
+                data-testid="drill-ai-overlay-toggle"
+              />
+            </label>
+          )}
+        </section>
+
         {aiDraft && (
           <div className={`${cardStyle} flex flex-col gap-2`} data-testid="drill-ai-draft-note">
             <p className="text-[15px] leading-snug text-ink">
@@ -495,134 +539,147 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
           </div>
         )}
 
-        {/* Name, type, minutes, players */}
-        <div className={`${cardStyle} flex flex-col gap-4`}>
-          <div className="flex flex-col">
-            <label htmlFor="drill-name" className={labelStyle}>
-              {t('training.drills.name', 'Name')}
-            </label>
-            <input
-              id="drill-name"
-              type="text"
-              value={draft.name}
-              maxLength={TRAINING_LIMITS.NAME_MAX}
-              onChange={(e) => {
-                set('name', e.target.value);
-                if (e.target.value.trim()) setNameError(false);
-              }}
-              placeholder={t('training.drills.namePlaceholder', 'e.g. Rondo 4v1')}
-              aria-invalid={nameError || undefined}
-              aria-describedby={nameError ? 'drill-name-error' : undefined}
-              className={`${inputBaseStyle} ${nameError ? inputErrorStyle : ''}`}
-              data-testid="drill-name"
-            />
-            {nameError && (
-              <p id="drill-name-error" role="alert" className={fieldErrorStyle}>
-                {t('training.drills.nameRequired', 'Give the drill a name.')}
-              </p>
-            )}
-          </div>
+        {/* The name, big */}
+        <div className="flex flex-col">
+          <label htmlFor="drill-name" className={labelStyle}>
+            {t('training.drills.name', 'Name')}
+          </label>
+          <input
+            id="drill-name"
+            type="text"
+            value={draft.name}
+            maxLength={TRAINING_LIMITS.NAME_MAX}
+            onChange={(e) => {
+              set('name', e.target.value);
+              if (e.target.value.trim()) setNameError(false);
+            }}
+            placeholder={t('training.drills.namePlaceholder', 'e.g. Rondo 4v1')}
+            aria-invalid={nameError || undefined}
+            aria-describedby={nameError ? 'drill-name-error' : undefined}
+            className={`${inputBaseStyle} font-display text-[22px]! font-extrabold ${nameError ? inputErrorStyle : ''}`}
+            data-testid="drill-name"
+          />
+          {nameError && (
+            <p id="drill-name-error" role="alert" className={fieldErrorStyle}>
+              {t('training.drills.nameRequired', 'Give the drill a name.')}
+            </p>
+          )}
+        </div>
 
-          {/* Below 360 px the type sits above the minutes, so its name is never cut ("Tek…", U13). */}
-          <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-[minmax(0,1fr)_auto]">
-            <div className="flex min-w-0 flex-col">
-              <label htmlFor="drill-category" className={labelStyle}>
-                {t('training.drills.category', 'Type')}
-              </label>
-              <select
-                id="drill-category"
-                value={draft.category}
-                onChange={(e) => set('category', e.target.value as DrillCategory)}
-                className={selectStyle}
-                data-testid="drill-category"
+        {/* The facts as compact rows: minutes, players, type, ages */}
+        <div className="s1-list flex flex-col px-4 py-1" data-testid="drill-meta">
+          <div className={META_ROW}>
+            <span id="drill-minutes-label" className={META_LABEL}>
+              {t('training.drills.minutes', 'Minutes')}
+            </span>
+            <div role="group" aria-labelledby="drill-minutes-label" className={STEPPER_WELL}>
+              <button
+                type="button"
+                onClick={() => set('durationMinutes', Math.max(0, draft.durationMinutes - MINUTES_STEP))}
+                aria-label={t('training.drills.minutesLess', 'Fewer minutes')}
+                className={STEP_BTN}
               >
-                {/* Grouped by the browse categories the picker shows (#14); "Other" last. */}
-                {DRILL_SHELVES.map((shelf) => (
-                  <optgroup key={shelf} label={shelfLabel(t, shelf)}>
-                    {categoriesOfShelf(shelf).map((c) => (
-                      <option key={c} value={c}>
-                        {categoryLabel(t, c)}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-                <option value="other">{categoryLabel(t, 'other')}</option>
-              </select>
-            </div>
-            <div className="flex flex-col">
-              <span id="drill-minutes-label" className={labelStyle}>
-                {t('training.drills.minutes', 'Minutes')}
-              </span>
-              <div role="group" aria-labelledby="drill-minutes-label" className={STEPPER_WELL}>
-                <button
-                  type="button"
-                  onClick={() => set('durationMinutes', Math.max(0, draft.durationMinutes - MINUTES_STEP))}
-                  aria-label={t('training.drills.minutesLess', 'Fewer minutes')}
-                  className={iconButtonEditStyle}
-                >
-                  <HiMinus className="h-5 w-5" aria-hidden="true" />
-                </button>
-                <NumericInput
-                  min={0}
-                  max={TRAINING_LIMITS.MINUTES_MAX}
-                  value={draft.durationMinutes}
-                  onValueChange={(minutes) => {
-                    if (minutes !== undefined) set('durationMinutes', minutes);
-                  }}
-                  aria-labelledby="drill-minutes-label"
-                  className="h-10 w-11 bg-transparent text-center text-[17px] font-semibold tabular-nums text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
-                  data-testid="drill-minutes"
-                />
-                <button
-                  type="button"
-                  onClick={() => set('durationMinutes', Math.min(TRAINING_LIMITS.MINUTES_MAX, draft.durationMinutes + MINUTES_STEP))}
-                  aria-label={t('training.drills.minutesMore', 'More minutes')}
-                  className={iconButtonEditStyle}
-                >
-                  <HiPlus className="h-5 w-5" aria-hidden="true" />
-                </button>
-              </div>
+                <HiMinus className="h-5 w-5" aria-hidden="true" />
+              </button>
+              <NumericInput
+                min={0}
+                max={TRAINING_LIMITS.MINUTES_MAX}
+                value={draft.durationMinutes}
+                onValueChange={(minutes) => {
+                  if (minutes !== undefined) set('durationMinutes', minutes);
+                }}
+                aria-labelledby="drill-minutes-label"
+                className={STEP_INPUT}
+                data-testid="drill-minutes"
+              />
+              <button
+                type="button"
+                onClick={() => set('durationMinutes', Math.min(TRAINING_LIMITS.MINUTES_MAX, draft.durationMinutes + MINUTES_STEP))}
+                aria-label={t('training.drills.minutesMore', 'More minutes')}
+                className={STEP_BTN}
+              >
+                <HiPlus className="h-5 w-5" aria-hidden="true" />
+              </button>
             </div>
           </div>
 
-          <div className="flex flex-col">
-            <span id="drill-players-label" className={labelStyle}>
+          <div className={`${META_ROW} ${META_DIVIDER}`}>
+            <span id="drill-players-label" className={META_LABEL}>
               {t('training.drills.players', 'Players')}
             </span>
-            <div role="group" aria-labelledby="drill-players-label" className="flex items-center gap-2">
-              <input
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                value={draft.playersMin}
-                // A text draft (empty = no limit), checked on save; digits only, no leading zeros.
-                onChange={(e) => set('playersMin', sanitizeNumericDraft(e.target.value))}
-                placeholder={t('training.drills.playersMin', 'min')}
-                aria-label={t('training.drills.playersMinLabel', 'Fewest players')}
-                className={`${inputBaseStyle} min-w-0 flex-1 text-center tabular-nums`}
-                data-testid="drill-players-min"
-              />
-              <span aria-hidden="true" className="text-ink-3">
-                –
-              </span>
-              <input
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                value={draft.playersMax}
-                // A text draft (empty = no limit), checked on save; digits only, no leading zeros.
-                onChange={(e) => set('playersMax', sanitizeNumericDraft(e.target.value))}
-                placeholder={t('training.drills.playersMax', 'max')}
-                aria-label={t('training.drills.playersMaxLabel', 'Most players')}
-                className={`${inputBaseStyle} min-w-0 flex-1 text-center tabular-nums`}
-                data-testid="drill-players-max"
-              />
+            <div role="group" aria-labelledby="drill-players-label" className="flex items-center gap-1.5">
+              {(['playersMin', 'playersMax'] as const).map((key, i) => (
+                <React.Fragment key={key}>
+                  {i === 1 && (
+                    <span aria-hidden="true" className="text-ink-3">
+                      –
+                    </span>
+                  )}
+                  <div className={`${STEPPER_WELL} gap-0!`}>
+                    <button
+                      type="button"
+                      onClick={() => set(key, stepCount(draft[key], -1))}
+                      disabled={draft[key] === ''}
+                      aria-label={key === 'playersMin' ? t('training.drills.playersMinLess', 'Fewer players, fewest') : t('training.drills.playersMaxLess', 'Fewer players, most')}
+                      className={`${STEP_BTN} w-8!`}
+                      data-testid={`${key === 'playersMin' ? 'drill-players-min' : 'drill-players-max'}-less`}
+                    >
+                      <HiMinus className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={draft[key]}
+                      // A text draft (empty = no limit), checked on save; digits only, no leading zeros.
+                      onChange={(e) => set(key, sanitizeNumericDraft(e.target.value))}
+                      placeholder={key === 'playersMin' ? t('training.drills.playersMin', 'min') : t('training.drills.playersMax', 'max')}
+                      aria-label={key === 'playersMin' ? t('training.drills.playersMinLabel', 'Fewest players') : t('training.drills.playersMaxLabel', 'Most players')}
+                      className={`${STEP_INPUT} w-9! placeholder:text-[14px] placeholder:font-normal placeholder:text-ink-3`}
+                      data-testid={key === 'playersMin' ? 'drill-players-min' : 'drill-players-max'}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => set(key, stepCount(draft[key], 1, key === 'playersMax' ? draft.playersMin : ''))}
+                      aria-label={key === 'playersMin' ? t('training.drills.playersMinMore', 'More players, fewest') : t('training.drills.playersMaxMore', 'More players, most')}
+                      className={`${STEP_BTN} w-8!`}
+                      data-testid={`${key === 'playersMin' ? 'drill-players-min' : 'drill-players-max'}-more`}
+                    >
+                      <HiPlus className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </React.Fragment>
+              ))}
             </div>
           </div>
 
-          {/* Ikätaso (#31): a quick range, or one of its own; a filter in the library and the pickers */}
-          <div className="flex flex-col">
-            <span id="drill-age-label" className={labelStyle}>
+          <div className={`${META_ROW} ${META_DIVIDER}`}>
+            <label htmlFor="drill-category" className={META_LABEL}>
+              {t('training.drills.category', 'Type')}
+            </label>
+            <select
+              id="drill-category"
+              value={draft.category}
+              onChange={(e) => set('category', e.target.value as DrillCategory)}
+              className={`${inlineSelectStyle} max-w-[60%] rounded-full! font-semibold`}
+              data-testid="drill-category"
+            >
+              {/* Grouped by the browse categories the picker shows (#14); "Other" last. */}
+              {DRILL_SHELVES.map((shelf) => (
+                <optgroup key={shelf} label={shelfLabel(t, shelf)}>
+                  {categoriesOfShelf(shelf).map((c) => (
+                    <option key={c} value={c}>
+                      {categoryLabel(t, c)}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+              <option value="other">{categoryLabel(t, 'other')}</option>
+            </select>
+          </div>
+
+          <div className={`flex flex-col py-3 ${META_DIVIDER}`}>
+                      <span id="drill-age-label" className={`${META_LABEL} mb-2`}>
               {t('training.drills.age', 'Ages')}
             </span>
             <div role="group" aria-labelledby="drill-age-label" className="flex flex-wrap gap-2" data-testid="drill-age">
@@ -685,6 +742,67 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
               </div>
             )}
           </div>
+        </div>
+
+        {/* Instructions: several paragraphs (#9); the field grows with the text (D3) */}
+        <div className={`${cardStyle} flex flex-col`}>
+          <label htmlFor="drill-description" className={labelStyle}>
+            {t('training.drills.description', 'How it works')}
+          </label>
+          <textarea
+            ref={descriptionRef}
+            id="drill-description"
+            rows={5}
+            value={draft.description}
+            maxLength={TRAINING_LIMITS.TEXT_MAX}
+            onChange={(e) => set('description', e.target.value)}
+            placeholder={t('training.drills.descriptionPlaceholder', 'Organisation, rules, how to score…')}
+            aria-describedby="drill-description-hint"
+            className={`${textareaStyle} min-h-[140px] overflow-hidden leading-relaxed`}
+            data-testid="drill-description"
+          />
+          <p id="drill-description-hint" className={fieldHintStyle}>
+            {t('training.drills.descriptionHint', 'Leave an empty line between paragraphs.')}
+          </p>
+        </div>
+
+        {/* The key points (Painopisteet); the heading they show under is a small choice beside the label (#9, D2) */}
+        <div className={`${cardStyle} flex flex-col`}>
+          <div className="mb-1.5 flex items-center justify-between gap-3">
+            <label htmlFor="drill-points" className={`${labelStyle} mb-0!`}>
+              {t('training.drills.coachingPoints', 'Key points')}
+            </label>
+            <label className="flex min-h-11 items-center gap-1 text-[13px] text-ink-3">
+              <span>{t('training.drills.pointsHeadingShort', 'Heading:')}</span>
+              <select
+                value={draft.pointsHeading}
+                onChange={(e) => set('pointsHeading', e.target.value as PointsHeading)}
+                aria-label={t('training.drills.pointsHeading', 'List heading')}
+                className="s1-select min-h-9 appearance-none rounded-full bg-transparent pr-7 pl-1 text-[13px] font-semibold text-ink [color-scheme:dark] focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                data-testid="drill-points-heading"
+              >
+                {POINTS_HEADINGS.map((heading) => (
+                  <option key={heading} value={heading}>
+                    {pointsHeadingLabel(t, heading)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <textarea
+            ref={pointsRef}
+            id="drill-points"
+            rows={4}
+            value={draft.coachingPointsText}
+            onChange={(e) => set('coachingPointsText', e.target.value)}
+            placeholder={t('training.drills.coachingPointsPlaceholder', 'One per line')}
+            aria-describedby="drill-points-hint"
+            className={`${textareaStyle} overflow-hidden leading-relaxed`}
+            data-testid="drill-points"
+          />
+          <p id="drill-points-hint" className={fieldHintStyle}>
+            {t('training.drills.coachingPointsHint', 'One point per line.')}
+          </p>
         </div>
 
         {/* Themes (Teemat, the focus tags): the fixed list + the coach's own */}
@@ -768,101 +886,6 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
               {t('training.drills.ownTagAdd', 'Add')}
             </button>
           </div>
-        </div>
-
-        {/* Diagram */}
-        <section aria-labelledby="drill-diagram-title" className="flex flex-col gap-2">
-          <h3 id="drill-diagram-title" className={`${sectionLabelStyle} px-1`}>
-            {t('training.drills.diagram', 'Picture')}
-          </h3>
-          <div className="s1-list flex flex-col gap-3 p-3 sm:p-4">
-            <DrillDiagramEditor
-              value={draft.diagram}
-              gameType={drill.gameType}
-              onChange={(d) => set('diagram', d)}
-              onFullscreenChange={setDiagramFull}
-              overlay={overlayFits && overlayOn ? aiDraft?.overlay : undefined}
-            />
-            {overlayFits && (
-              <label className="flex min-h-11 items-center justify-between gap-3 px-1">
-                <span className="text-[15px] text-ink-2">{t('training.ai.showSketch', 'Show my sketch')}</span>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={overlayOn}
-                  onChange={(e) => setOverlayOn(e.target.checked)}
-                  className={switchInputStyle}
-                  data-testid="drill-ai-overlay-toggle"
-                />
-              </label>
-            )}
-          </div>
-        </section>
-
-        {/* Instructions: several paragraphs (#9); the field grows with the text (D3) */}
-        <div className={`${cardStyle} flex flex-col`}>
-          <label htmlFor="drill-description" className={labelStyle}>
-            {t('training.drills.description', 'How it works')}
-          </label>
-          <textarea
-            ref={descriptionRef}
-            id="drill-description"
-            rows={5}
-            value={draft.description}
-            maxLength={TRAINING_LIMITS.TEXT_MAX}
-            onChange={(e) => set('description', e.target.value)}
-            placeholder={t('training.drills.descriptionPlaceholder', 'Organisation, rules, how to score…')}
-            aria-describedby="drill-description-hint"
-            className={`${textareaStyle} min-h-[140px] overflow-hidden leading-relaxed`}
-            data-testid="drill-description"
-          />
-          <p id="drill-description-hint" className={fieldHintStyle}>
-            {t('training.drills.descriptionHint', 'Leave an empty line between paragraphs.')}
-          </p>
-        </div>
-
-        {/* The key points (Painopisteet) and the heading they show under (#9, D2) */}
-        <div className={`${cardStyle} flex flex-col`}>
-          <label htmlFor="drill-points" className={labelStyle}>
-            {t('training.drills.coachingPoints', 'Key points')}
-          </label>
-          <div
-            role="radiogroup"
-            aria-label={t('training.drills.pointsHeading', 'List heading')}
-            className={`${segmentTrackStyle} mb-2`}
-            data-testid="drill-points-heading"
-          >
-            {POINTS_HEADINGS.map((heading) => {
-              const on = draft.pointsHeading === heading;
-              return (
-                <button
-                  key={heading}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => set('pointsHeading', heading)}
-                  className={`${on ? segmentSelectedStyle : segmentStyle} py-1 leading-tight`}
-                  data-testid={`drill-points-heading-${heading}`}
-                >
-                  {pointsHeadingLabel(t, heading)}
-                </button>
-              );
-            })}
-          </div>
-          <textarea
-            ref={pointsRef}
-            id="drill-points"
-            rows={4}
-            value={draft.coachingPointsText}
-            onChange={(e) => set('coachingPointsText', e.target.value)}
-            placeholder={t('training.drills.coachingPointsPlaceholder', 'One per line')}
-            aria-describedby="drill-points-hint"
-            className={`${textareaStyle} overflow-hidden leading-relaxed`}
-            data-testid="drill-points"
-          />
-          <p id="drill-points-hint" className={fieldHintStyle}>
-            {t('training.drills.coachingPointsHint', 'One point per line.')}
-          </p>
         </div>
 
         {/* Helpota / Vaikeuta (#31): a button each until used, so the form stays short */}

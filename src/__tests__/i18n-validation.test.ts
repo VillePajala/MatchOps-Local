@@ -875,7 +875,8 @@ describe('Translation File Validation', () => {
       // more, moreTitle, moreAside, moreGroup.players/equipment/draw, sheetCollapse, sheetExpand, startTitle,
       // startHint, startBlank, team, zoneRectLong, zoomFit) -12 (diagram group.players/moves/equipment/draw,
       // areaChip, hintMove, layoutShort, trayHintArrow, trayHintPlace, trayMore, trayLess; equipment.ownShort). 4996.
-      expect(enKeys.length).toBe(4996);
+      // r5 library (Harjoitteet): +41 (detail.*, library.*, drills.pointsHeadingShort and the player stepper labels). 5037.
+      expect(enKeys.length).toBe(5037);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1165,7 +1166,8 @@ describe('Translation File Validation', () => {
       // more, moreTitle, moreAside, moreGroup.players/equipment/draw, sheetCollapse, sheetExpand, startTitle,
       // startHint, startBlank, team, zoneRectLong, zoomFit) -12 (diagram group.players/moves/equipment/draw,
       // areaChip, hintMove, layoutShort, trayHintArrow, trayHintPlace, trayMore, trayLess; equipment.ownShort). 4996.
-      expect(fiKeys.length).toBe(4996);
+      // r5 library (Harjoitteet): +41 (detail.*, library.*, drills.pointsHeadingShort and the player stepper labels). 5037.
+      expect(fiKeys.length).toBe(5037);
     });
   });
 });
