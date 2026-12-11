@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiArrowDownTray, HiCheckCircle, HiOutlineDevicePhoneMobile, HiOutlineDocumentText, HiOutlineShare, HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import logger from '@/utils/logger';
 import type { GameType } from '@/types/game';
 import {
@@ -68,12 +68,10 @@ export default function PracticeShareSheet({
   const [state, setState] = useState<State>({ step: 'choose' });
   const busy = state.step === 'making';
   useEscapeToClose(!busy, onClose);
-  // Back while the files are being made keeps the sheet (and its entry) open.
-  useModalHardwareBack(true, () => {
-    if (busy) return true;
-    onClose();
-    return false;
-  });
+  // Device back: the sheet's own entry closes it. While the files are being made
+  // a pre-pushed step takes the first back and keeps the sheet open.
+  useModalHardwareBack(true, onClose);
+  useHardwareBackSubLevel(busy, () => {});
 
   const make = async (kind: ShareKind) => {
     setState({ step: 'making', kind });

@@ -44,7 +44,21 @@ import { DrillView } from './CardDrillView';
 import PracticeRun, { BREAK_BLUE, BreakDropIcon, runBlockName } from './PracticeRun';
 import PracticeSummary from './PracticeSummary';
 import PastSessionView from './PastSessionView';
-import { addMinute, advanceTimer, backToPrevious, isBreakBlock, isHeldSession, skipToNext, stopRun, type AdvanceResult, type RunFinish } from './practiceRun';
+import {
+  addMinute,
+  advanceTimer,
+  backToPrevious,
+  isBreakBlock,
+  isHeldSession,
+  readRunFinish,
+  readRunTimer,
+  skipToNext,
+  stopRun,
+  writeRunFinish,
+  writeRunTimer,
+  type AdvanceResult,
+  type RunFinish,
+} from './practiceRun';
 import { practiceAgeGroup, practiceGroupLabel, practiceTeamName } from './drillLibrary';
 import { blockName, groupLabel, modelName, partDrillName } from './SessionBlocks';
 import { effectiveGroups, groupPool, localDate, partDrillStarts, rotationSchedule, stationLabel } from './sessionBuilder';
@@ -107,79 +121,38 @@ export interface PracticeCardProps {
 
 type T = ReturnType<typeof useTranslation>['t'];
 
-const TIMER_KEY = 'matchops.training.timer.';
-
 /** "Jaa" (#8): loaded when the coach opens it; the file making is loaded only on a format tap. */
 const PracticeShareSheet = lazyModal(() => import('./PracticeShareSheet'), { warm: false });
 
 /**
- * The block timer of one session, kept in sessionStorage so it survives the
- * card being closed and reopened (or a reload) during the session. UI state
- * only; never synced.
+ * The block timer of one session, kept in localStorage (Treenit back fix: it
+ * survives the card closing with back, a reload and the app closing). UI state
+ * only; never synced. See readRunTimer for the stale-run rule.
  */
 function usePracticeTimer(sessionId: string): [PracticeTimer | null, (timer: PracticeTimer | null) => void] {
-  const key = TIMER_KEY + sessionId;
-  const [timer, setTimerState] = useState<PracticeTimer | null>(() => {
-    try {
-      const raw = typeof window !== 'undefined' ? window.sessionStorage.getItem(key) : null;
-      const parsed = raw ? (JSON.parse(raw) as Partial<PracticeTimer>) : null;
-      if (!parsed || !Number.isInteger(parsed.blockIndex) || typeof parsed.startedAt !== 'number') return null;
-      return {
-        blockIndex: parsed.blockIndex as number,
-        startedAt: parsed.startedAt,
-        ...(typeof parsed.runStartedAt === 'number' ? { runStartedAt: parsed.runStartedAt } : {}),
-        ...(typeof parsed.extraSeconds === 'number' && parsed.extraSeconds > 0 ? { extraSeconds: parsed.extraSeconds } : {}),
-        ...(Array.isArray(parsed.done) ? { done: parsed.done.filter((n): n is number => Number.isInteger(n)) } : {}),
-      };
-    } catch {
-      return null;
-    }
-  });
+  const [timer, setTimerState] = useState<PracticeTimer | null>(() => readRunTimer(sessionId));
   const setTimer = useCallback(
     (next: PracticeTimer | null) => {
       setTimerState(next);
-      try {
-        if (next) window.sessionStorage.setItem(key, JSON.stringify(next));
-        else window.sessionStorage.removeItem(key);
-      } catch {
-        // Private mode / storage full: the timer still runs for this view.
-      }
+      writeRunTimer(sessionId, next);
     },
-    [key],
+    [sessionId],
   );
   return [timer, setTimer];
 }
 
-const FINISHED_KEY = 'matchops.training.finished.';
-
 /**
  * A run that is over but not yet saved (the summary is open), kept like the
- * timer so a reload or a closed card brings the summary back. UI state only.
+ * timer so a reload, a closed card or a closed app brings the summary back.
  */
 function useFinishedRun(sessionId: string): [RunFinish | null, (run: RunFinish | null) => void] {
-  const key = FINISHED_KEY + sessionId;
-  const [run, setRunState] = useState<RunFinish | null>(() => {
-    try {
-      const raw = typeof window !== 'undefined' ? window.sessionStorage.getItem(key) : null;
-      const parsed = raw ? (JSON.parse(raw) as Partial<RunFinish>) : null;
-      return parsed && typeof parsed.startedAt === 'number' && typeof parsed.endedAt === 'number' && Array.isArray(parsed.done)
-        ? { startedAt: parsed.startedAt, endedAt: parsed.endedAt, done: parsed.done.filter((n): n is number => Number.isInteger(n)) }
-        : null;
-    } catch {
-      return null;
-    }
-  });
+  const [run, setRunState] = useState<RunFinish | null>(() => readRunFinish(sessionId));
   const setRun = useCallback(
     (next: RunFinish | null) => {
       setRunState(next);
-      try {
-        if (next) window.sessionStorage.setItem(key, JSON.stringify(next));
-        else window.sessionStorage.removeItem(key);
-      } catch {
-        // Private mode / storage full: the summary still shows for this view.
-      }
+      writeRunFinish(sessionId, next);
     },
-    [key],
+    [sessionId],
   );
   return [run, setRun];
 }
@@ -345,25 +318,17 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
     };
   }, [syncWakeLock]);
 
+  /** X / Escape: closes the stop question or an open view first. */
   const requestClose = useCallback(() => {
-    if (stopAsk) {
-      setStopAsk(false);
-      return true;
-    }
-    if (view) {
-      setView(null);
-      return true;
-    }
-    onClose();
-    return false;
+    if (stopAsk) setStopAsk(false);
+    else if (view) setView(null);
+    else onClose();
   }, [stopAsk, view, onClose]);
   const summaryOpen = !!finished;
   // The share sheet answers Escape itself (it stays open while the files are made).
   // The picture on the full screen (#21) answers Escape and back itself.
   // The stop question answers Escape itself (ConfirmationModal); the summary answers its own.
-  useEscapeToClose(active && !summaryOpen && !stopAsk && view?.kind !== 'share' && !(view?.kind === 'drill' && view.big), () => void requestClose());
-  useModalHardwareBack(true, requestClose);
-
+  useEscapeToClose(active && !summaryOpen && !stopAsk && view?.kind !== 'share' && !(view?.kind === 'drill' && view.big), requestClose);
   // --- What is on now: the timer's block, else the clock's (the session is today).
   const timeline = useMemo(() => sessionTimeline(session.blocks, session.startTime), [session.blocks, session.startTime]);
   // P: the one-time "Napauta suurentaaksesi" under the first single drill's picture.
@@ -474,6 +439,18 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
     return true;
   };
 
+  // Device back (Treenit back fix): the card's own entry closes the card. The
+  // views over it (drill, attendance, share) and the stop question are layers
+  // with their own entries, so back closes them first. A running practice keeps
+  // running (owner 2026-12-11): the timer stays stored and Home / Treenit show
+  // "Treeni käynnissä". On the end summary, back = Ohita: the practice is saved
+  // as held (no note, no rating), then the card closes; a failed save keeps the
+  // run stored, so the summary comes back when the card opens again.
+  useModalHardwareBack(true, () => {
+    if (finished) void saveHeld({});
+    onClose();
+  });
+
   // Plan view: Start (and the vibration switch) pinned under the card, the house sticky bar (X9).
   const timerBar =
     timeline.length > 0 ? (
@@ -554,6 +531,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           }
         }}
         onCancel={() => setStopAsk(false)}
+        hardwareBack
       />
     </>
   );
@@ -568,8 +546,6 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           gameType={gameType}
           here={hereSummary}
           onSave={saveHeld}
-          // Closed without Ohita / Tallenna: the practice stays planned, the run is dropped.
-          onClose={() => setFinished(null)}
           covered={!active}
         />
         {overlays}

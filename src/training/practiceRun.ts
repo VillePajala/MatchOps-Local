@@ -164,3 +164,130 @@ export function clockOf(ms: number): string {
   const d = new Date(ms);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
+
+// ---------------------------------------------------------------------------
+// The live run on this device (Treenit back fix, owner 2026-12-11). The running
+// timer and a finished-but-unsaved run live in localStorage, so leaving the card
+// with back - or the app closing - never loses a practice in progress; Home and
+// the Treenit tab show it as a chip. UI state only; never synced. A run older
+// than RUN_STALE_MS is dropped on read (a forgotten run must not come back
+// tomorrow as a "running" practice).
+// ---------------------------------------------------------------------------
+
+export const RUN_TIMER_KEY = 'matchops.training.timer.';
+export const RUN_FINISHED_KEY = 'matchops.training.finished.';
+export const RUN_STALE_MS = 12 * 60 * 60 * 1000;
+/** Fired on window when this tab writes a run (the storage event only reaches other tabs). */
+export const RUN_CHANGED_EVENT = 'matchops:training-run';
+
+function readStored(key: string): unknown {
+  if (typeof window === 'undefined') return null;
+  try {
+    let raw = window.localStorage.getItem(key);
+    if (raw === null) {
+      // A run kept by the earlier version (sessionStorage): move it over once.
+      raw = window.sessionStorage.getItem(key);
+      if (raw !== null) {
+        window.sessionStorage.removeItem(key);
+        window.localStorage.setItem(key, raw);
+      }
+    }
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStored(key: string, value: unknown, notify = true): void {
+  try {
+    if (value) window.localStorage.setItem(key, JSON.stringify(value));
+    else window.localStorage.removeItem(key);
+    window.sessionStorage.removeItem(key);
+  } catch {
+    // Private mode / storage full: the run still holds for this view.
+  }
+  if (!notify) return; // a read dropping a stale run (may run during a render)
+  try {
+    window.dispatchEvent(new Event(RUN_CHANGED_EVENT));
+  } catch {
+    // No window events (very old WebView): the chip catches up on its next tick.
+  }
+}
+
+function parseTimer(value: unknown): PracticeTimer | null {
+  const parsed = value as Partial<PracticeTimer> | null;
+  if (!parsed || !Number.isInteger(parsed.blockIndex) || typeof parsed.startedAt !== 'number') return null;
+  return {
+    blockIndex: parsed.blockIndex as number,
+    startedAt: parsed.startedAt,
+    ...(typeof parsed.runStartedAt === 'number' ? { runStartedAt: parsed.runStartedAt } : {}),
+    ...(typeof parsed.extraSeconds === 'number' && parsed.extraSeconds > 0 ? { extraSeconds: parsed.extraSeconds } : {}),
+    ...(Array.isArray(parsed.done) ? { done: parsed.done.filter((n): n is number => Number.isInteger(n)) } : {}),
+  };
+}
+
+function parseFinish(value: unknown): RunFinish | null {
+  const parsed = value as Partial<RunFinish> | null;
+  return parsed && typeof parsed.startedAt === 'number' && typeof parsed.endedAt === 'number' && Array.isArray(parsed.done)
+    ? { startedAt: parsed.startedAt, endedAt: parsed.endedAt, done: parsed.done.filter((n): n is number => Number.isInteger(n)) }
+    : null;
+}
+
+/** The stored timer of a session; a stale one (started over RUN_STALE_MS ago) is removed and null. */
+export function readRunTimer(sessionId: string, now: number = Date.now()): PracticeTimer | null {
+  const timer = parseTimer(readStored(RUN_TIMER_KEY + sessionId));
+  if (timer && now - runStart(timer) > RUN_STALE_MS) {
+    writeStored(RUN_TIMER_KEY + sessionId, null, false);
+    return null;
+  }
+  return timer;
+}
+
+export const writeRunTimer = (sessionId: string, timer: PracticeTimer | null): void => writeStored(RUN_TIMER_KEY + sessionId, timer);
+
+/** The stored finished-but-unsaved run; a stale one (ended over RUN_STALE_MS ago) is removed and null. */
+export function readRunFinish(sessionId: string, now: number = Date.now()): RunFinish | null {
+  const run = parseFinish(readStored(RUN_FINISHED_KEY + sessionId));
+  if (run && now - run.endedAt > RUN_STALE_MS) {
+    writeStored(RUN_FINISHED_KEY + sessionId, null, false);
+    return null;
+  }
+  return run;
+}
+
+export const writeRunFinish = (sessionId: string, run: RunFinish | null): void => writeStored(RUN_FINISHED_KEY + sessionId, run);
+
+/** What the "Treeni käynnissä" chip shows: a live run (with the current drill's time left) or one waiting to be saved. */
+export type LiveRun =
+  | { kind: 'running'; session: TrainingSession; remainingSeconds: number }
+  | { kind: 'finished'; session: TrainingSession };
+
+/**
+ * The practice running on this device, if any: the newest live timer among
+ * these sessions (caught up to now - a block that ended while the card was
+ * closed counts as done), else a finished run not yet saved. A held session
+ * never shows.
+ */
+export function findLiveRun(sessions: readonly TrainingSession[], now: number = Date.now()): LiveRun | null {
+  let running: { session: TrainingSession; remainingSeconds: number; since: number } | null = null;
+  let finished: { session: TrainingSession; at: number } | null = null;
+  for (const session of sessions) {
+    if (isHeldSession(session)) continue;
+    const timer = readRunTimer(session.id, now);
+    if (timer) {
+      const caught = advanceTimer(timer, session.blocks, now);
+      if (caught.timer) {
+        const block = session.blocks[caught.timer.blockIndex];
+        const remainingSeconds = Math.max(0, Math.ceil((blockEndsAt(caught.timer, session.blocks) - now) / 1000));
+        if (block && (!running || runStart(timer) > running.since)) running = { session, remainingSeconds, since: runStart(timer) };
+        continue;
+      }
+      if (caught.finished && (!finished || caught.finished.endedAt > finished.at)) finished = { session, at: caught.finished.endedAt };
+      continue;
+    }
+    const run = readRunFinish(session.id, now);
+    if (run && (!finished || run.endedAt > finished.at)) finished = { session, at: run.endedAt };
+  }
+  if (running) return { kind: 'running', session: running.session, remainingSeconds: running.remainingSeconds };
+  return finished ? { kind: 'finished', session: finished.session } : null;
+}

@@ -29,7 +29,7 @@ import {
 } from './sessionBuilder';
 import type { SlotOccurrence } from './calendar';
 import { agendaItems, drillCount, heroItem, pastSessions, sessionTiles, type AgendaItem } from './practiceHub';
-import PracticeHero, { BreakDrop, TileThumb } from './PracticeHero';
+import PracticeHero, { BreakDrop, RunningPracticeChip, TileThumb, useLiveRun } from './PracticeHero';
 import { PlanSlotSheet } from './TrainingThisWeek';
 import TrainingCalendar, { storeCalendarView, storedCalendarView, type CalendarView } from './TrainingCalendar';
 import { useCalendarGames } from './useCalendarGames';
@@ -176,6 +176,8 @@ export default function TrainingHomePanel({
   const [planning, setPlanning] = useState<SlotOccurrence | null>(null);
   const { showToast } = useToast();
   const { sessions, isLoading, isError, save, remove, refetch } = useTrainingSessions();
+  // A practice left running (or ended, not saved) on this device (owner 2026-12-11).
+  const live = useLiveRun(sessions);
   // Read here too, so the settings sheet opens with them loaded.
   const { attendanceEnabled, schedule } = useTrainingSettings();
   const games = useCalendarGames();
@@ -304,6 +306,7 @@ export default function TrainingHomePanel({
       <h2 id="home-training-title" className="sr-only">
         {t('training.sessions.title', 'Practice sessions')}
       </h2>
+      {!cardId && <RunningPracticeChip t={t} live={live} onOpen={setCardId} testId="treenit-running-practice" />}
       {showIntro && <IntroSteps t={t} onTheme={startFromTheme} onStarters={browseStarters} onDismiss={dismissIntro} />}
 
       {isError ? (

@@ -4731,7 +4731,7 @@
         "teams": "Kaksi joukkuetta"
       },
       "newText": "Teksti",
-      "hintGroup": "{{n}} valittu: vedä yhtä, niin kaikki liikkuvat, tai napauta paikkaa.",
+      "hintGroup": "{{n}} valittu: vedä yhtä, niin kaikki liikkuvat. Napauta tyhjää kenttää vapauttaaksesi.",
       "hintMulti": "Napauta kohteita lisätäksesi ne valintaan.",
       "hintZone": "Napauta kenttää tai vedä koko: {{tool}}",
       "grid": "Ruudukkoon kiinnitys",
@@ -5087,7 +5087,8 @@
       "saveFailed": "Asetuksia ei saatu tallennettua. Yritä uudelleen.",
       "title": "Treenien asetukset",
       "attendanceHintPlain": "Merkitse avatussa harjoitustapahtumassa, kuka on paikalla.",
-      "rowSubSlots": "Harjoitusvuorot ja läsnäolo"
+      "rowSubSlots": "Harjoitusvuorot ja läsnäolo",
+      "discardBody": "Muutoksiasi treenien asetuksiin ei ole tallennettu."
     },
     "pointsHeading": {
       "goals": "Painopisteet",
@@ -5537,7 +5538,9 @@
       "phase": "Vaihe {{n}}/{{total}}",
       "practiceEnds": "Treeni loppuu {{time}}",
       "previous": "Edellinen harjoite",
-      "remainingLeft": "jäljellä"
+      "remainingLeft": "jäljellä",
+      "chipRunning": "Treeni käynnissä · {{time}}",
+      "chipFinished": "Treeni päättynyt · tallenna"
     },
     "summary": {
       "title": "Harjoitustapahtuma valmis",

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { HiOutlineArrowsPointingOut, HiXMark } from 'react-icons/hi2';
 import { Z_LAYER, sectionLabelStyle, wizardCloseButtonStyle } from '@/styles/modalStyles';
 import type { GameType } from '@/types/game';
+import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import TrainingModal from './TrainingModal';
 import { DisplayBoard, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
 import { DiagramFullscreenViewer, fitBoard } from './DiagramFullscreen';
@@ -89,6 +90,8 @@ export function DrillView({
   onClose: () => void;
 }) {
   const { diagram, coachingPoints: points, description, pointsHeading, easier, harder } = item;
+  // Its own layer over the card (Treenit back fix): back closes only this view.
+  useModalHardwareBack(true, onClose);
   const [width, setWidth] = useState(() => (typeof window !== 'undefined' ? Math.min(window.innerWidth - 24, 616) : 340));
   useEffect(() => {
     const measure = () => setWidth(Math.min(window.innerWidth - 24, 616));

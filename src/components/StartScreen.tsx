@@ -59,7 +59,7 @@ import ClubFixturesCard from '@/club/ClubFixturesCard';
 import { useAdminClubs } from '@/club/useClubAccess';
 import TrainingHomePanel, { TrainingPanelModal } from '@/training/TrainingHomePanel';
 import BodyLayer from '@/training/BodyLayer';
-import { NextTrainingCard, TrainingWeekStrip } from '@/training/TrainingThisWeek';
+import { HomeRunningPracticeChip, NextTrainingCard, TrainingWeekStrip } from '@/training/TrainingThisWeek';
 import { lazyModal } from '@/components/lazyModal';
 
 /**
@@ -962,6 +962,8 @@ const StartScreen: React.FC<StartScreenProps> = ({
                   gameOnCard={dashboardOn && !!homeSummary?.upcoming}
                 />
               )}
+              {/* A practice left running stays reachable during onboarding too (owner 2026-12-11). */}
+              {trainingOn && composeOnboarding && <HomeRunningPracticeChip t={t} />}
               {/* Onboarding v2 composition: the amber hero = next missing step
                   (the game step reuses the New Game hero below); the remaining
                   steps render as ordered rows. */}

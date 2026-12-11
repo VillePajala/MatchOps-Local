@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { HiMinus, HiPlus, HiOutlineStar, HiStar, HiXMark } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import {
   ModalStickyPrimary,
   Z_LAYER,
@@ -343,23 +343,27 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
   // The strokes line up only on the area they were drawn on.
   const overlayFits = !!aiDraft && aiDraft.overlay.length > 0 && (draft.diagram?.area ?? 'half') === aiDraft.overlayArea;
 
+  /** X / Escape: answers the open question, asks before dropping changes. */
   const requestClose = useCallback(() => {
-    if (confirmDiscard) {
-      setConfirmDiscard(false);
-      return true;
-    }
+    if (confirmDiscard) setConfirmDiscard(false);
+    else if (dirty) setConfirmDiscard(true);
+    else onClose();
+  }, [dirty, confirmDiscard, onClose]);
+  // The picture's full screen (#21) owns Escape and back while it is open.
+  const [diagramFull, setDiagramFull] = useState(false);
+  useEscapeToClose(!confirmDiscard && !diagramFull, requestClose);
+  // Device back (Treenit back fix): the editor's own entry only closes a clean
+  // editor; with changes, a pre-pushed step asks first (the question then owns
+  // its own entry: back = keep editing). Nothing is re-pushed after a back.
+  // The safety net (return true) is unreachable while that step holds its entry.
+  useModalHardwareBack(true, () => {
     if (dirty) {
       setConfirmDiscard(true);
       return true;
     }
     onClose();
-    return false;
-  }, [dirty, confirmDiscard, onClose]);
-  // The picture's full screen (#21) owns Escape and back while it is open.
-  const [diagramFull, setDiagramFull] = useState(false);
-  useEscapeToClose(!confirmDiscard && !diagramFull, () => void requestClose());
-  // Back while the discard question is up answers "keep editing"; back with changes asks.
-  useModalHardwareBack(true, requestClose);
+  });
+  useHardwareBackSubLevel(dirty && !confirmDiscard && !diagramFull && !saving, () => setConfirmDiscard(true));
 
   const save = async () => {
     const name = draft.name.trim();
@@ -607,11 +611,13 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
             </div>
           </div>
 
-          <div className={`${META_ROW} ${META_DIVIDER}`}>
+          {/* The label on its own line, the two steppers side by side under it at full width:
+              in one row they ran past the card's edge on a 412 px phone (owner 2026-12-11). */}
+          <div className={`flex flex-col gap-2 py-3 ${META_DIVIDER}`} data-testid="drill-players-row">
             <span id="drill-players-label" className={META_LABEL}>
               {t('training.drills.players', 'Players')}
             </span>
-            <div role="group" aria-labelledby="drill-players-label" className="flex items-center gap-1.5">
+            <div role="group" aria-labelledby="drill-players-label" className="flex w-full min-w-0 items-center gap-2">
               {(['playersMin', 'playersMax'] as const).map((key, i) => (
                 <React.Fragment key={key}>
                   {i === 1 && (
@@ -619,13 +625,13 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
                       –
                     </span>
                   )}
-                  <div className={`${STEPPER_WELL} gap-0!`}>
+                  <div className={`${STEPPER_WELL} min-w-0 flex-1 justify-between`}>
                     <button
                       type="button"
                       onClick={() => set(key, stepCount(draft[key], -1))}
                       disabled={draft[key] === ''}
                       aria-label={key === 'playersMin' ? t('training.drills.playersMinLess', 'Fewer players, fewest') : t('training.drills.playersMaxLess', 'Fewer players, most')}
-                      className={`${STEP_BTN} w-8!`}
+                      className={STEP_BTN}
                       data-testid={`${key === 'playersMin' ? 'drill-players-min' : 'drill-players-max'}-less`}
                     >
                       <HiMinus className="h-4 w-4" aria-hidden="true" />
@@ -639,14 +645,14 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
                       onChange={(e) => set(key, sanitizeNumericDraft(e.target.value))}
                       placeholder={key === 'playersMin' ? t('training.drills.playersMin', 'min') : t('training.drills.playersMax', 'max')}
                       aria-label={key === 'playersMin' ? t('training.drills.playersMinLabel', 'Fewest players') : t('training.drills.playersMaxLabel', 'Most players')}
-                      className={`${STEP_INPUT} w-9! placeholder:text-[14px] placeholder:font-normal placeholder:text-ink-3`}
+                      className={`${STEP_INPUT} w-auto! min-w-0 flex-1 placeholder:text-[14px] placeholder:font-normal placeholder:text-ink-3`}
                       data-testid={key === 'playersMin' ? 'drill-players-min' : 'drill-players-max'}
                     />
                     <button
                       type="button"
                       onClick={() => set(key, stepCount(draft[key], 1, key === 'playersMax' ? draft.playersMin : ''))}
                       aria-label={key === 'playersMin' ? t('training.drills.playersMinMore', 'More players, fewest') : t('training.drills.playersMaxMore', 'More players, most')}
-                      className={`${STEP_BTN} w-8!`}
+                      className={STEP_BTN}
                       data-testid={`${key === 'playersMin' ? 'drill-players-min' : 'drill-players-max'}-more`}
                     >
                       <HiPlus className="h-4 w-4" aria-hidden="true" />
@@ -944,6 +950,7 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
 
       <ConfirmationModal
         isOpen={confirmDiscard}
+        hardwareBack
         title={t('training.drills.discardTitle', 'Discard changes?')}
         message={t('training.drills.discardBody', 'Your changes to this drill are not saved.')}
         confirmLabel={t('training.drills.discard', 'Discard')}

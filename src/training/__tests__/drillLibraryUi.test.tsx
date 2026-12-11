@@ -2239,16 +2239,25 @@ describe('DrillDiagramEditor: a tap on an item selects it under any tool', () =>
     },
   );
 
-  it('a tap on an arrow selects it with a drawing tool on; a tap on the grass places with the tool', () => {
+  /**
+   * Owner 2026-12-11: with something selected, a tap on the empty grass only lets
+   * go - nothing placed, nothing moved; the next tap places with the sticky tool.
+   * @critical
+   */
+  it('a tap on an arrow selects it with a drawing tool on; the grass first lets go, then places with the tool', () => {
     const onChange = jest.fn();
     renderEditor(<DrillDiagramEditor value={board()} onChange={onChange} />);
     pickTool('cone');
     tapBoard(170, 203);
     expect(screen.getByTestId('diagram-selection')).toBeInTheDocument();
-    // The grass: a cone goes there (the selection closes).
+    const calls = onChange.mock.calls.length;
+    // The grass with a selection: it only closes; no cone, nothing moved.
+    tapBoard(150, 150);
+    expect(screen.queryByTestId('diagram-selection')).not.toBeInTheDocument();
+    expect(onChange.mock.calls.length).toBe(calls);
+    // Nothing selected now: the cone goes there.
     tapBoard(150, 150);
     expect(lastDiagram(onChange).objects).toEqual([{ type: 'cone', x: 50, y: 40 }, { type: 'cone', x: 30, y: 60 }]);
-    expect(screen.queryByTestId('diagram-selection')).not.toBeInTheDocument();
     // Right beside the player (20 px from its middle, past the tool's 16 px): a new player goes there.
     pickTool('playerB');
     tapBoard(120, 100);

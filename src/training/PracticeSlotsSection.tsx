@@ -57,7 +57,14 @@ type Draft = { id: string | null; weekday: number; start: string; end: string; l
  * save fails. The calendar shows the slot days with nothing planned; the
  * Home row reminds of them the day before and on the day.
  */
-export default function PracticeSlotsSection({ focus = false }: { focus?: boolean }) {
+export default function PracticeSlotsSection({
+  focus = false,
+  onDirtyChange,
+}: {
+  focus?: boolean;
+  /** Unsaved input here (a slot form changed, a day off typed but not added): the sheet asks before closing. */
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
   const { t, i18n } = useTranslation();
   const language = i18n?.language;
   const { showToast } = useToast();
@@ -72,12 +79,27 @@ export default function PracticeSlotsSection({ focus = false }: { focus?: boolea
   const [draft, setDraft] = useState<Draft | null>(() =>
     focus && settings.schedule.slots.length === 0 ? { id: null, weekday: 2, start: '17:00', end: '18:15', location: '' } : null,
   );
+  // The slot form as it opened: only a change to it is unsaved work.
+  const [draftBase, setDraftBase] = useState<Draft | null>(draft);
+  const openDraft = (d: Draft) => {
+    setDraft(d);
+    setDraftBase(d);
+  };
   const [offFrom, setOffFrom] = useState('');
   const [offTo, setOffTo] = useState('');
   const [saving, setSaving] = useState(false);
   /** Polish #12: which of the period / days-off rows is open (one at a time). */
   const [openPart, setOpenPart] = useState<'period' | 'daysOff' | null>(null);
   const sectionRef = useRef<HTMLElement>(null);
+
+  const dirty = (!!draft && JSON.stringify(draft) !== JSON.stringify(draftBase)) || !!offFrom || !!offTo;
+  const onDirtyRef = useRef(onDirtyChange);
+  useEffect(() => {
+    onDirtyRef.current = onDirtyChange;
+  });
+  useEffect(() => {
+    onDirtyRef.current?.(dirty);
+  }, [dirty]);
 
   // Opened from the calendar's tip: straight to the slots.
   useEffect(() => {
@@ -183,7 +205,7 @@ export default function PracticeSlotsSection({ focus = false }: { focus?: boolea
               {/* Polish #12: the row itself edits the slot (no separate pencil). */}
               <button
                 type="button"
-                onClick={() => setDraft({ id: slot.id, weekday: slot.weekday, start: slot.start, end: slot.end, location: slot.location ?? '' })}
+                onClick={() => openDraft({ id: slot.id, weekday: slot.weekday, start: slot.start, end: slot.end, location: slot.location ?? '' })}
                 aria-label={t('training.slots.edit', 'Edit {{slot}}', { slot: slotText(slot, language) })}
                 className="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
                 data-testid="settings-slot-edit"
@@ -286,7 +308,7 @@ export default function PracticeSlotsSection({ focus = false }: { focus?: boolea
             type="button"
             onClick={() => {
               const last = slots[slots.length - 1];
-              setDraft({ id: null, // The next slot suggests two days after the last one (Tue -> Thu).
+              openDraft({ id: null, // The next slot suggests two days after the last one (Tue -> Thu).
               weekday: last ? ((last.weekday + 1) % 7) + 1 : 2, start: last?.start ?? '17:00', end: last?.end ?? '18:15', location: last?.location ?? '' });
             }}
             className={`${secondaryButtonStyle} self-start`}

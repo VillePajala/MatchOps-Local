@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { HiArrowUturnLeft, HiCheck, HiOutlineArrowsPointingOut, HiOutlineMicrophone, HiOutlinePencil, HiOutlineSparkles, HiOutlineStop, HiOutlineTrash } from 'react-icons/hi2';
 import NumericInput from '@/components/NumericInput';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { SILENT_PEAK_LEVEL, useInMemoryRecorder, type MemoryClip, type MicFailure } from '@/hooks/useDictationCapture';
 import {
   ModalStickyPrimary,
@@ -164,17 +164,17 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
     abortRef.current = null;
     setPhase({ kind: 'edit' });
   }, []);
+  /** X / Escape: a request in flight is cancelled first (the sheet stays). */
   const requestClose = useCallback(() => {
-    if (phase.kind === 'sending') {
-      cancel();
-      return true;
-    }
-    onClose();
-    return false;
+    if (phase.kind === 'sending') cancel();
+    else onClose();
   }, [phase.kind, cancel, onClose]);
   // The full-screen canvas owns Escape while it is open (it returns to this sheet).
-  useEscapeToClose(true, () => void requestClose(), !canvasOpen);
-  useModalHardwareBack(true, requestClose);
+  useEscapeToClose(true, requestClose, !canvasOpen);
+  // Device back: the sheet's own entry closes it; while sending, a pre-pushed
+  // step cancels the request first (Treenit back fix: nothing re-pushed after a back).
+  useModalHardwareBack(true, onClose);
+  useHardwareBackSubLevel(phase.kind === 'sending', cancel);
 
   // The model named on screen is the one sent (resolved from the account's list).
   const resolved = useResolvedAiModel('sketch');
