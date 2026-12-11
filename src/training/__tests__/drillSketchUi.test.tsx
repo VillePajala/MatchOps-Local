@@ -67,6 +67,10 @@ jest.mock('../photoImage', () => {
 const workingPhoto = () => ({ canvas: { marker: 'working' }, width: 1200, height: 900 });
 
 const mockSave = jest.fn();
+/** The starred starter drills (fix C): none here; the library reads them from the training settings. */
+jest.mock('../useTrainingSettings', () => ({
+  useTrainingSettings: () => ({ favoriteStarters: [], toggleFavoriteStarter: async () => true }),
+}));
 jest.mock('../useDrills', () => {
   const ReactActual = jest.requireActual<typeof import('react')>('react');
   return {
