@@ -643,6 +643,14 @@ describe('SoccerField Component - Interaction Testing', () => {
         expect(rebuilt).not.toBe(first);
         lost = false;
         expect(createFieldBackgroundCached(mainCtx, 120, 80, false, 'soccer', 2)).toBe(rebuilt);
+
+        // Lost AND restored between two draws (isContextLost() false again,
+        // bitmap reset): the offscreen canvas's own events still force a rebuild.
+        rebuilt.dispatchEvent(new Event('contextlost'));
+        rebuilt.dispatchEvent(new Event('contextrestored'));
+        const rebuiltAgain = createFieldBackgroundCached(mainCtx, 120, 80, false, 'soccer', 2);
+        expect(rebuiltAgain).not.toBe(rebuilt);
+        expect(createFieldBackgroundCached(mainCtx, 120, 80, false, 'soccer', 2)).toBe(rebuiltAgain);
       } finally {
         if (hadOwn) ctxProto.isContextLost = previous;
         else delete ctxProto.isContextLost;

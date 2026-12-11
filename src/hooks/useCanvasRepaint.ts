@@ -36,8 +36,9 @@ export const CANVAS_REPAINT_LATE_MS = 300;
 
 export interface CanvasRepaintOptions {
   /**
-   * Runs once per trigger, before the scheduled repaints (e.g. to clear a
-   * "same size as last paint" memo so the repaint is not skipped).
+   * Runs right before each resume repaint (e.g. to clear a "same size as last
+   * paint" memo so the repaint is not skipped). Not called for paints the
+   * component does itself.
    */
   onBeforeRepaint?: () => void;
 }
@@ -62,10 +63,13 @@ export function useCanvasRepaint(
     let rafId1: number | null = null;
     let rafId2: number | null = null;
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    // True between going hidden and the next resume trigger, so a plain
+    // focus (no background period) does not repaint.
     let wasHidden = false;
 
     const runPaint = () => {
       try {
+        beforeRef.current?.();
         paintRef.current();
       } catch (error) {
         logger.error('[useCanvasRepaint] Repaint failed:', error);
@@ -84,7 +88,6 @@ export function useCanvasRepaint(
       // A newer trigger supersedes a pending one: at most one double-rAF
       // repaint and one late repaint are ever queued.
       cancelPending();
-      beforeRef.current?.();
       rafId1 = requestAnimationFrame(() => {
         rafId1 = null;
         rafId2 = requestAnimationFrame(() => {
@@ -94,7 +97,6 @@ export function useCanvasRepaint(
       });
       timeoutId = setTimeout(() => {
         timeoutId = null;
-        beforeRef.current?.();
         runPaint();
       }, CANVAS_REPAINT_LATE_MS);
     };

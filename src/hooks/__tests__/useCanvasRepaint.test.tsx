@@ -161,8 +161,11 @@ describe('useCanvasRepaint', () => {
     flushLate();
     // One double-rAF repaint + one late repaint, not three of each.
     expect(paint).toHaveBeenCalledTimes(2);
-    // The memo reset runs before the repaint it is meant to un-skip.
+    // The memo reset runs right before each repaint it is meant to un-skip.
+    expect(before).toHaveBeenCalledTimes(2);
     expect(before.mock.invocationCallOrder[0]).toBeLessThan(paint.mock.invocationCallOrder[0]);
+    expect(before.mock.invocationCallOrder[1]).toBeLessThan(paint.mock.invocationCallOrder[1]);
+    expect(before.mock.invocationCallOrder[1]).toBeGreaterThan(paint.mock.invocationCallOrder[0]);
   });
 
   it('uses the latest paint callback', () => {
