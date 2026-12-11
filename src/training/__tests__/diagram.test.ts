@@ -169,6 +169,67 @@ describe('placing and editing items', () => {
   });
 });
 
+/** Round 5 (owner 2026-12-11): the tool stays on, a tap on an existing item selects it. */
+describe('diagramEditorReducer: a tap on an item selects it under any tool', () => {
+  const withItems = () => {
+    let s = initialEditorState(emptyDiagram('grid'));
+    s = tap(s, 20, 40); // a Team A player
+    s = diagramEditorReducer(s, { type: 'tool', tool: 'cone' });
+    s = tap(s, 50, 40);
+    return s;
+  };
+  const player = { list: 'players', index: 0 } as const;
+
+  it.each(['playerA', 'playerB', 'coach', 'cone', 'ball', 'goal', 'pass', 'drib', 'run', 'text', 'zone_rect', 'pen'] as const)(
+    'with %s on: the item is selected, nothing is placed, the tool stays',
+    (tool) => {
+      let s = diagramEditorReducer(withItems(), { type: 'tool', tool });
+      const before = s.diagram;
+      s = diagramEditorReducer(s, { type: 'tap', at: [20, 40], hit: player });
+      expect(s.selected).toEqual([player]);
+      expect(s.diagram).toBe(before);
+      expect(s.tool).toBe(tool);
+      expect(s.arrowStart).toBeNull();
+      // A second tap on it lets go of it.
+      s = diagramEditorReducer(s, { type: 'tap', at: [20, 40], hit: player });
+      expect(s.selected).toEqual([]);
+    },
+  );
+
+  it('a tap on the grass places with the tool (and lets go of a selection)', () => {
+    let s = diagramEditorReducer(withItems(), { type: 'tool', tool: 'playerB' });
+    s = diagramEditorReducer(s, { type: 'tap', at: [20, 40], hit: player });
+    s = diagramEditorReducer(s, { type: 'tap', at: [30, 70], hit: null });
+    expect(s.diagram.players.map((p) => p.side)).toEqual(['A', 'B']);
+    expect(s.selected).toEqual([]);
+    // The pen on the grass: no mark, the selection goes.
+    s = diagramEditorReducer(s, { type: 'tool', tool: 'pen' });
+    s = diagramEditorReducer(s, { type: 'tap', at: [20, 40], hit: player });
+    const drawn = s.diagram;
+    s = diagramEditorReducer(s, { type: 'tap', at: [60, 90], hit: null });
+    expect(s.selected).toEqual([]);
+    expect(s.diagram).toBe(drawn);
+  });
+
+  it("an arrow's second tap ends it, on a player too (snapped onto them)", () => {
+    let s = diagramEditorReducer(withItems(), { type: 'tool', tool: 'pass' });
+    s = diagramEditorReducer(s, { type: 'tap', at: [40, 80], hit: null });
+    expect(s.arrowStart).toEqual([40, 80]);
+    s = diagramEditorReducer(s, { type: 'tap', at: [21, 41], hit: player, snap: [20, 40] });
+    expect(s.diagram.arrows).toEqual([{ kind: 'pass', from: [40, 80], to: [20, 40] }]);
+    expect(s.selected).toEqual([]);
+  });
+
+  it('hit test: a line reaches only lineRadiusPx (a tool lets a new line start beside it)', () => {
+    let d = emptyDiagram();
+    const r = addArrow(d, 'run', [0, 50], [60, 50]);
+    if (r.ok) d = r.diagram;
+    expect(hitTest(d, [30, 54], W, H, 5)).toEqual({ list: 'arrows', index: 0 });
+    expect(hitTest(d, [30, 54], W, H, 5, 3, 0, 3)).toBeNull();
+    expect(hitTest(d, [30, 52], W, H, 5, 3, 0, 3)).toEqual({ list: 'arrows', index: 0 });
+  });
+});
+
 describe('diagramEditorReducer (select-and-place)', () => {
   /**
    * The A1 picture: 6 players, 4 cones and 2 arrows, one tap per item (two per arrow).

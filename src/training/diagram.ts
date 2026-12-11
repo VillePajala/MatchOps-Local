@@ -1139,17 +1139,25 @@ export function hitTest(
   discPx = radiusPx * 0.6,
   /** The display's turn (texts are measured from the screen's up, see textDrawnRot). */
   turn = 0,
+  /**
+   * How far a line (an arrow, a pen stroke, a zone's edge) reaches. The editor keeps it
+   * tighter than `radiusPx` while a placing / drawing tool is on, so a new item or line can
+   * start close beside an existing line without grabbing it.
+   */
+  lineRadiusPx = radiusPx,
 ): DiagramItemRef | null {
   const sx = width / PITCH_WIDTH;
   const sy = height / PITCH_LENGTH;
   const px = (p: DiagramPoint): DiagramPoint => [p[0] * sx, p[1] * sy];
   const tap = px(at);
-  const closest = (refs: { ref: DiagramItemRef; d: number }[]): { ref: DiagramItemRef; d: number } | null => {
-    let found: { ref: DiagramItemRef; d: number } | undefined;
-    for (const c of refs) if (c.d <= radiusPx && (!found || c.d <= found.d)) found = c;
+  type Near = { ref: DiagramItemRef; d: number };
+  /** The nearest within `reach` (the last drawn wins a tie). */
+  const closest = (refs: Near[], reach = radiusPx): Near | null => {
+    let found: Near | undefined;
+    for (const c of refs) if (c.d <= reach && (!found || c.d <= found.d)) found = c;
     return found ?? null;
   };
-  const nearest = (refs: { ref: DiagramItemRef; d: number }[]): DiagramItemRef | null => closest(refs)?.ref ?? null;
+  const nearestLine = (refs: Near[]): DiagramItemRef | null => closest(refs, lineRadiusPx)?.ref ?? null;
   const k = itemScaleOf(diagram);
   const fontPx = textFontPx(width) * k;
   const disc = discPx * k;
@@ -1174,17 +1182,18 @@ export function hitTest(
   ]);
   const arrow = closest(
     diagram.arrows.map((a, index) => ({ ref: { list: 'arrows', index } as DiagramItemRef, d: distToPolyline(tap, arrowPolyline(a, px)) })),
+    lineRadiusPx,
   );
   if (discs && !(arrow && discs.d > disc * 0.8 && arrow.d < discs.d)) return discs.ref;
   if (arrow) return arrow.ref;
-  const stroke = nearest(
+  const stroke = nearestLine(
     (diagram.drawings ?? []).map((s, index) => ({
       ref: { list: 'drawings', index } as DiagramItemRef,
       d: distToPolyline(tap, smoothPolyline(s.points.map(px), 6)),
     })),
   );
   if (stroke) return stroke;
-  return nearest(diagram.zones.map((z, index) => ({ ref: { list: 'zones', index } as DiagramItemRef, d: distToZoneEdge(z, tap, px) })));
+  return nearestLine(diagram.zones.map((z, index) => ({ ref: { list: 'zones', index } as DiagramItemRef, d: distToZoneEdge(z, tap, px) })));
 }
 
 /** The position of a player near the tap (an arrow end snaps onto it), else the tap itself. */
@@ -1995,24 +2004,26 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       };
     case 'tap': {
       const { tool } = state;
-      // The pen draws with a moving finger only: a tap leaves no mark.
-      if (tool === 'pen') return state;
-      if (tool === 'select') {
-        if (action.hit) {
-          const hit = action.hit;
-          const one = single(state);
-          // A tap on the line of the selected arrow adds a waypoint there (then drag its handle).
-          if (!state.multi && hit.list === 'arrows' && one && sameRef(one, hit)) {
-            return diagramEditorReducer(state, { type: 'addVia', at: action.at });
-          }
-          if (state.multi) {
-            const next = hasRef(state.selected, hit) ? state.selected.filter((r) => !sameRef(r, hit)) : [...state.selected, hit];
-            return { ...state, selected: next, full: false, mergeKey: null };
-          }
-          // Tap the selected item again to let go of it.
-          const only = single(state);
-          return { ...state, selected: only && sameRef(only, hit) ? [] : [hit], full: false, mergeKey: null };
+      // Round 5 (owner 2026-12-11): a tap on an existing item selects it whatever tool is on (the
+      // tool stays). One exception: the second tap of a tapped arrow ends the arrow there (on a
+      // player it snaps onto them), so "tap the start, tap the end" still reaches a player.
+      if (action.hit && !(isArrowTool(tool) && state.arrowStart)) {
+        const hit = action.hit;
+        const one = single(state);
+        // A tap on the line of the selected arrow adds a waypoint there (then drag its handle).
+        if (!state.multi && hit.list === 'arrows' && one && sameRef(one, hit)) {
+          return diagramEditorReducer(state, { type: 'addVia', at: action.at });
         }
+        if (state.multi) {
+          const next = hasRef(state.selected, hit) ? state.selected.filter((r) => !sameRef(r, hit)) : [...state.selected, hit];
+          return { ...state, selected: next, full: false, mergeKey: null };
+        }
+        // Tap the selected item again to let go of it.
+        return { ...state, selected: one && sameRef(one, hit) ? [] : [hit], arrowStart: null, full: false, mergeKey: null };
+      }
+      // The pen draws with a moving finger only: a tap on the grass leaves no mark (and lets go of a selection).
+      if (tool === 'pen') return state.selected.length > 0 ? { ...state, selected: [], mergeKey: null } : state;
+      if (tool === 'select') {
         if (state.selected.length > 0) return commit(state, moveItemsTo(state.diagram, state.selected, snapIf(state, action.at)));
         return state;
       }

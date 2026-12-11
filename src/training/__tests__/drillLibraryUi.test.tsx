@@ -161,15 +161,18 @@ describe('DrillDiagramEditor', () => {
 
     pickTool('pass');
     expect(screen.getByTestId('drill-diagram-hint')).toHaveTextContent('Drag from start to end, or tap the start.');
-    tapBoard(50, 200);
+    // Round 5: a tap on the player itself would select it; just beside it the start snaps onto it.
+    tapBoard(70, 200);
     expect(screen.getByTestId('diagram-arrow-start')).toBeInTheDocument();
     expect(screen.getByTestId('drill-diagram-hint')).toHaveTextContent('Tap where the arrow ends.');
+    // The arrow's second tap ends it, on a player too (it snaps onto them; nothing is selected).
     tapBoard(150, 50);
     expect(screen.getAllByTestId('diagram-arrow')).toHaveLength(1);
+    expect(screen.queryByTestId('diagram-selection')).not.toBeInTheDocument();
 
     const last = lastDiagram(onChange);
     expect(last.players).toHaveLength(3);
-    expect(last.arrows[0]).toMatchObject({ kind: 'pass', from: [10, 80] });
+    expect(last.arrows[0]).toMatchObject({ kind: 'pass', from: [10, 80], to: [last.players[2].x, last.players[2].y] });
 
     fireEvent.click(screen.getByTestId('diagram-undo'));
     expect(screen.queryAllByTestId('diagram-arrow')).toHaveLength(0);
@@ -201,7 +204,8 @@ describe('DrillDiagramEditor', () => {
     tapBoard(100, 50);
     // Round 2: the portrait row has no Dribble - it is in the palette.
     pickTool('drib');
-    dragBoard([50, 50], [120, 150], [200, 200]);
+    // Round 5: a drag from the player itself would move it; from just beside it the line snaps onto it.
+    dragBoard([70, 50], [120, 150], [200, 200]);
     expect(lastDiagram(onChange).arrows).toEqual([{ kind: 'drib', from: [10, 20], to: [40, 80] }]);
 
     fireEvent.click(screen.getByTestId('diagram-tool-select'));
@@ -1967,6 +1971,151 @@ describe('DrillDiagramEditor: zoom', () => {
     // The next one-finger line draws as before.
     dragBoard([50, 50], [120, 150], [200, 200]);
     expect(lastDiagram(onChange).arrows).toHaveLength(arrows + 1);
+  });
+});
+
+/**
+ * Round 5 (owner 2026-12-11): the tool stays on, but a press on an existing
+ * item is the item's - a tap selects it (the sheet turns into its editor), a
+ * drag moves it - whatever tool is on. Only a press on the grass uses the
+ * tool: a tap places, a drag from the grass draws. The board here is a grid
+ * of 340 x 250 px (68 x 100 units: x * 5, y * 2.5); the disc is 12 px, so a
+ * tool reaches 16 px from a player's middle and 10 px from a line.
+ */
+describe('DrillDiagramEditor: a tap on an item selects it under any tool', () => {
+  const board = (): DrillDiagram => ({
+    v: 2,
+    area: 'grid',
+    // The player at (100, 100) px, the cone at (250, 100) px, the arrow along y = 200 px.
+    players: [{ id: 'p1', x: 20, y: 40, side: 'A' }],
+    objects: [{ type: 'cone', x: 50, y: 40 }],
+    arrows: [{ kind: 'pass', from: [10, 80], to: [60, 80] }],
+    zones: [],
+    texts: [],
+  });
+  const count = (testId: string) => within(screen.getByTestId('drill-diagram-surface')).queryAllByTestId(testId).length;
+  const toolPressed = (tool: string) => {
+    if (screen.queryByTestId('diagram-selection')) fireEvent.click(screen.getByTestId('diagram-done'));
+    if (screen.queryByTestId('diagram-sheet-expand')) fireEvent.click(screen.getByTestId('diagram-sheet-expand'));
+    const onSheet = screen.queryByTestId(`diagram-tool-${tool}`);
+    return onSheet ? onSheet.getAttribute('aria-pressed') : 'more';
+  };
+
+  /** @critical a tap on an item never places a second one on top of it. */
+  it.each(['playerA', 'playerB', 'coach', 'ball', 'marker', 'cone', 'pass', 'drib', 'run', 'text', 'zone_rect', 'pen', 'goal', 'gkA'])(
+    'with %s on: a tap on a player or a cone selects it (its editor in the sheet), nothing is placed, the tool stays',
+    (tool) => {
+      const onChange = jest.fn();
+      renderEditor(<DrillDiagramEditor value={board()} onChange={onChange} />);
+      pickTool(tool);
+      tapBoard(102, 101);
+      expect(screen.getByTestId('diagram-selection')).toBeInTheDocument();
+      expect(screen.getByTestId('diagram-selected')).toBeInTheDocument();
+      expect(screen.queryByTestId('diagram-arrow-start')).not.toBeInTheDocument();
+      // The cone the same way (the selection moves to it).
+      tapBoard(250, 100);
+      expect(screen.getByTestId('diagram-selection')).toBeInTheDocument();
+      expect(count('diagram-player')).toBe(1);
+      expect(count('diagram-arrow')).toBe(1);
+      expect(onChange).not.toHaveBeenCalled();
+      // The tool is still on once the selection is closed.
+      const pressed = toolPressed(tool);
+      if (pressed !== 'more') expect(pressed).toBe('true');
+    },
+  );
+
+  it('a tap on an arrow selects it with a drawing tool on; a tap on the grass places with the tool', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={board()} onChange={onChange} />);
+    pickTool('cone');
+    tapBoard(170, 203);
+    expect(screen.getByTestId('diagram-selection')).toBeInTheDocument();
+    // The grass: a cone goes there (the selection closes).
+    tapBoard(150, 150);
+    expect(lastDiagram(onChange).objects).toEqual([{ type: 'cone', x: 50, y: 40 }, { type: 'cone', x: 30, y: 60 }]);
+    expect(screen.queryByTestId('diagram-selection')).not.toBeInTheDocument();
+    // Right beside the player (20 px from its middle, past the tool's 16 px): a new player goes there.
+    pickTool('playerB');
+    tapBoard(120, 100);
+    expect(lastDiagram(onChange).players).toHaveLength(2);
+    // With Valitse the same spot reaches the player (22 px): it is selected, nothing moves.
+    pickTool('select');
+    tapBoard(120, 100);
+    expect(screen.getByTestId('diagram-selection')).toBeInTheDocument();
+  });
+
+  /** @critical owner 2026-12-11: a drag that starts on an item moves it, whatever tool is on. */
+  it.each(['pen', 'pass', 'zone_rect', 'cone'])('with %s on: a drag from the player moves it (no line, no area)', (tool) => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={board()} onChange={onChange} />);
+    pickTool(tool);
+    dragBoard([100, 100], [120, 110], [150, 125]);
+    const d = lastDiagram(onChange);
+    expect(d.players[0]).toMatchObject({ x: 30, y: 50 });
+    expect(d.arrows).toHaveLength(1);
+    expect(d.zones).toHaveLength(0);
+    expect(d.drawings ?? []).toHaveLength(0);
+    expect(d.objects).toHaveLength(1);
+  });
+
+  it('a drag that starts on the grass draws: the pen, a pass (beside the arrow), an area', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={board()} onChange={onChange} />);
+    pickTool('pen');
+    dragBoard([150, 150], [170, 160], [190, 150], [210, 170]);
+    expect(lastDiagram(onChange).drawings).toHaveLength(1);
+    // 12 px from the arrow's line: past the tool's 10 px, so a new pass starts there.
+    pickTool('pass');
+    dragBoard([170, 212], [220, 230], [300, 240]);
+    expect(lastDiagram(onChange).arrows).toHaveLength(2);
+    expect(lastDiagram(onChange).arrows[0]).toEqual({ kind: 'pass', from: [10, 80], to: [60, 80] });
+    pickTool('zone_rect');
+    dragBoard([20, 20], [40, 40], [60, 60]);
+    expect(lastDiagram(onChange).zones).toHaveLength(1);
+    expect(lastDiagram(onChange).players[0]).toMatchObject({ x: 20, y: 40 });
+  });
+
+  /** @critical the same rules on a zoomed pitch: the finger maps through the zoom, the reach is a finger's width on the screen. */
+  it('zoomed: a tap on the player selects it, a drag moves it, a tap beside it places at the right spot', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={board()} onChange={onChange} />);
+    const el = surface();
+    // Two fingers on the grass spread 100 -> 200 px: 200 %.
+    fireEvent.pointerDown(el, { clientX: 20, clientY: 230, pointerId: 1 });
+    fireEvent.pointerDown(el, { clientX: 120, clientY: 230, pointerId: 2, isPrimary: false });
+    fireEvent.pointerMove(el, { clientX: 220, clientY: 230, pointerId: 2, isPrimary: false });
+    fireEvent.pointerUp(el, { clientX: 220, clientY: 230, pointerId: 2, isPrimary: false });
+    fireEvent.pointerUp(el, { clientX: 20, clientY: 230, pointerId: 1 });
+    expect(screen.getByTestId('diagram-zoom-layer')).toHaveAttribute('data-zoom', '2.00');
+    expect(onChange).not.toHaveBeenCalled();
+    pickTool('cone');
+    // The board drawn at 200 %, its corner 100 px up-left of the box: board px (x, y) is on the screen at (2x - 100, 2y - 100).
+    const zoomed = () => {
+      const s = screen.getByTestId('drill-diagram-surface');
+      s.getBoundingClientRect = () => ({ left: -100, top: -100, width: 680, height: 500, right: 580, bottom: 400, x: -100, y: -100, toJSON: () => ({}) });
+      return s;
+    };
+    const tapZoomed = (x: number, y: number) => {
+      fireEvent.pointerDown(zoomed(), { clientX: x, clientY: y, pointerId: 1 });
+      fireEvent.pointerUp(zoomed(), { clientX: x, clientY: y, pointerId: 1 });
+    };
+    // The player's middle is at (100, 100) on the screen, its disc drawn 24 px round: 34 px out is the
+    // grass - a cone at board (117, 100) px = (23.4, 40).
+    tapZoomed(134, 100);
+    expect(lastDiagram(onChange).objects.at(-1)).toEqual({ type: 'cone', x: 23.4, y: 40 });
+    // 26 px out still reaches the player (a quick second tap 30 px or nearer would fit the zoom instead).
+    const calls = onChange.mock.calls.length;
+    tapZoomed(100, 74);
+    expect(screen.getByTestId('diagram-selection')).toBeInTheDocument();
+    expect(onChange).toHaveBeenCalledTimes(calls);
+    fireEvent.click(screen.getByTestId('diagram-done'));
+    // A drag from the player moves it by the board's half of the finger's way: 100 px -> 50 px = 10 units.
+    fireEvent.pointerDown(zoomed(), { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(zoomed(), { clientX: 150, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(zoomed(), { clientX: 200, clientY: 100, pointerId: 1 });
+    fireEvent.pointerUp(zoomed(), { clientX: 200, clientY: 100, pointerId: 1 });
+    expect(lastDiagram(onChange).players[0]).toMatchObject({ x: 30, y: 40 });
+    expect(lastDiagram(onChange).objects).toHaveLength(2);
   });
 });
 

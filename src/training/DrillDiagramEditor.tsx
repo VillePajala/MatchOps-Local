@@ -152,6 +152,12 @@ import {
  * - Two fingers zoom (100-400 %) and move the picture; a mini-map and
  *   "230 % · Sovita" show while zoomed; two quick taps fit it back. One finger
  *   places, drags and draws as before (the finger maps through the zoom).
+ * - Round 5 (owner 2026-12-11): the tool stays on, but a tap on an existing
+ *   item selects it (the sheet turns into its editor) and a drag on it moves
+ *   it, whatever tool is on. Only a press on the grass uses the tool: a tap
+ *   places, a drag from the grass draws (pen, arrows, areas). The one
+ *   exception: the second tap of a tapped arrow ends it, on a player too.
+ *   The reach of a press is tighter while a tool is on (TOOL_HIT_MARGIN).
  * - The tip chip sits in the free grass under the pitch when there is room
  *   (it stays), otherwise above the sheet (it fades after TIP_MS or a touch).
  * - Orientation: the app is portrait-only (owner round 2), and the board is
@@ -168,8 +174,26 @@ const AREAS: DrillDiagramArea[] = ['half', 'full', 'grid'];
 /** How long a new tip stays on the pitch (#22) unless the board is touched first. */
 export const TIP_MS = 2000;
 
-/** Minimum tap target radius in pixels (44 px across). */
+/**
+ * The finger's reach (screen pixels) with Valitse on: at least 44 px across, and never less
+ * than the drawn disc and a margin (a zoomed disc is drawn bigger).
+ */
 const HIT_RADIUS = 22;
+/**
+ * Round 5 (owner 2026-12-11): with a placing or drawing tool on, a tap on an item selects it and
+ * a drag on it moves it - so the reach is tighter: the drawn disc and TOOL_HIT_MARGIN (at the
+ * normal size about 32 px across, 4 px round the disc), and lines (arrows, pen strokes, zone
+ * edges) only TOOL_LINE_HIT_PX from their middle. A new player can then go right beside another,
+ * a pass can start beside a line, and a press on the item itself still finds it. All in screen
+ * pixels, so a zoomed pitch (where everything is drawn bigger) reaches the same finger width.
+ */
+const TOOL_HIT_MARGIN = 4;
+const TOOL_LINE_HIT_PX = 10;
+/**
+ * An arrow's end snaps onto a player this far beyond the tool's reach: a pass drawn from just
+ * outside a player's disc starts on the player (a press on the disc itself moves the player).
+ */
+const ARROW_SNAP_EXTRA = 10;
 /** A finger that moves less than this is a tap, not a drag. */
 const DRAG_THRESHOLD = 6;
 /** Two taps on one waypoint within this time take it away. */
@@ -721,13 +745,44 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     return { px: [p.x, p.y], at: toDiagramPoint(p.x, p.y, p.w, p.h), w: p.w, h: p.h };
   };
 
-  const tapAt = useCallback(
+  /**
+   * The reach of a press on the board (its own pixels `w` x `h`, which grow with the zoom): the
+   * drawn disc, the reach of a press on an item and on a line, and of an arrow end onto a player.
+   */
+  const reachAt = useCallback(
+    (w: number) => {
+      // The disc is drawn at the unzoomed board's size, then scaled with the zoom layer.
+      const discPx = disc * (width > 0 ? w / width : 1);
+      if (tool === 'select') {
+        const r = Math.max(HIT_RADIUS, discPx + TOOL_HIT_MARGIN);
+        return { discPx, item: r, line: r, snap: r };
+      }
+      const item = discPx + TOOL_HIT_MARGIN;
+      return { discPx, item, line: TOOL_LINE_HIT_PX, snap: Math.max(HIT_RADIUS, item + ARROW_SNAP_EXTRA) };
+    },
+    [disc, width, tool],
+  );
+  /** The item under a press, whatever tool is on (round 5: an item is selected and moved with any tool). */
+  const hitAt = useCallback(
     (at: DiagramPoint, w: number, h: number) => {
-      const hit = tool === 'select' ? hitTest(diagram, at, w, h, HIT_RADIUS, boardDiscRadius(w), turnDeg) : null;
-      const snapPoint = isArrowTool(tool) ? snapToPlayer(diagram, at, w, h, HIT_RADIUS) : undefined;
+      const r = reachAt(w);
+      return hitTest(diagram, at, w, h, r.item, r.discPx, turnDeg, r.line);
+    },
+    [diagram, reachAt, turnDeg],
+  );
+  const snapAt = useCallback(
+    (at: DiagramPoint, w: number, h: number) => snapToPlayer(diagram, at, w, h, reachAt(w).snap),
+    [diagram, reachAt],
+  );
+
+  const tapAt = useCallback(
+    /** `pick`: an item under the tap is selected (the keyboard's Enter places with the tool, as before). */
+    (at: DiagramPoint, w: number, h: number, pick = true) => {
+      const hit = pick || tool === 'select' ? hitAt(at, w, h) : null;
+      const snapPoint = isArrowTool(tool) ? snapAt(at, w, h) : undefined;
       dispatch({ type: 'tap', at, hit, snap: snapPoint, text: newText });
     },
-    [diagram, tool, newText, turnDeg],
+    [hitAt, snapAt, tool, newText],
   );
 
   /** The two fingers' middle in the box's own pixels, and their distance. */
@@ -778,19 +833,20 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const { px, at, w, h } = local(e);
     let target: Target;
     const handle = hitHandle(handlesFor(diagram, only, w, h, boardDiscRadius(w), activeVia, turnDeg), px, HIT_RADIUS);
+    // Round 5: a press on an item is the item's whatever tool is on (a tap selects it, a drag moves
+    // it); only a press on the grass places or draws with the tool.
+    const hit = handle ? null : hitAt(at, w, h);
+    // On the line of the one selected arrow: shape its route (a new waypoint follows the finger).
+    const route = hit && only && !multi && hit.list === 'arrows' && sameRef(hit, only) ? insertVia(diagram.arrows[hit.index], at, diagram.area) : null;
     if (handle) target = { kind: 'handle', handle: handle.kind, index: handle.index };
+    else if (route) target = { kind: 'route', at, index: route.index };
+    else if (hit) target = { kind: 'item', hit };
     else if (tool === 'pen') {
       target = { kind: 'pen' };
       stroke.current = { points: [at], lastPx: px };
-    } else if (isArrowTool(tool)) target = { kind: 'arrow', tool, from: snapToPlayer(diagram, at, w, h, HIT_RADIUS) };
+    } else if (isArrowTool(tool)) target = { kind: 'arrow', tool, from: snapAt(at, w, h) };
     else if (isZoneTool(tool)) target = { kind: 'zone', tool };
-    else {
-      const hit = hitTest(diagram, at, w, h, HIT_RADIUS, boardDiscRadius(w), turnDeg);
-      // On the line of the one selected arrow: shape its route (a new waypoint follows the finger).
-      const route = hit && only && !multi && hit.list === 'arrows' && sameRef(hit, only) ? insertVia(diagram.arrows[hit.index], at, diagram.area) : null;
-      if (route) target = { kind: 'route', at, index: route.index };
-      else target = hit ? { kind: 'item', hit } : { kind: 'empty' };
-    }
+    else target = { kind: 'empty' };
     gesture.current = { pointerId: e.pointerId, startPx: px, startAt: at, target, moved: false };
     try {
       e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -838,7 +894,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         break;
       }
       case 'arrow':
-        setPreview({ kind: 'arrow', arrow: g.target.tool, from: g.target.from, to: snapToPlayer(diagram, at, w, h, HIT_RADIUS) });
+        setPreview({ kind: 'arrow', arrow: g.target.tool, from: g.target.from, to: snapAt(at, w, h) });
         break;
       case 'zone':
         setPreview({ kind: 'zone', tool: g.target.tool, from: g.startAt, to: at });
@@ -905,7 +961,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       }
       tapAt(g.startAt, w, h);
       // A tap on the selected arrow's line put a waypoint there: it is the one to drag or take away.
-      if (target.kind === 'route' && tool === 'select') setActiveVia(target.index);
+      if (target.kind === 'route') setActiveVia(target.index);
       return;
     }
     switch (g.target.kind) {
@@ -924,7 +980,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         if (path) dispatch({ type: 'drawStroke', points: [...path.points, at] });
         break;
       case 'arrow':
-        dispatch({ type: 'drawArrow', kind: g.target.tool, from: g.target.from, to: snapToPlayer(diagram, at, w, h, HIT_RADIUS) });
+        dispatch({ type: 'drawArrow', kind: g.target.tool, from: g.target.from, to: snapAt(at, w, h) });
         break;
       case 'zone':
         dispatch({ type: 'drawZone', tool: g.target.tool, from: g.startAt, to: at });
@@ -951,7 +1007,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       e.preventDefault();
       // A second Enter for an arrow ends it a little up the board.
       const y = isArrowTool(tool) && arrowStart ? height * 0.25 : height / 2;
-      tapAt(toDiagramPoint(width / 2, y, width, height), width, height);
+      tapAt(toDiagramPoint(width / 2, y, width, height), width, height, false);
       return;
     }
     if (selected.length === 0) return;
