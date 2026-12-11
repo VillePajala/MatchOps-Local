@@ -1,9 +1,12 @@
 import React from 'react';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { TFunction } from 'i18next';
 import { session } from '../../../tests/fixtures/training';
 import TrainingCalendar from '../TrainingCalendar';
-import TrainingHomePanel from '../TrainingHomePanel';
+import TrainingHomePanel, { STARTER_DRILL_COUNT } from '../TrainingHomePanel';
+import { STARTER_DRILL_DEFS } from '../starterDrills';
 import TrainingSettingsSheet from '../TrainingSettingsSheet';
 import SessionEditor from '../SessionEditor';
 import { TrainingWeekStrip, trainingRowState, trainingRowText } from '../TrainingThisWeek';
@@ -100,11 +103,20 @@ describe('the calendar (#25)', () => {
     expect(day(TODAY)).toHaveAttribute('aria-current', 'date');
     expect(screen.getAllByTestId('calendar-day')[0]).toHaveAttribute('data-date', '2026-11-30');
     // Thursday 10th: the practice and the game, its slot planned by the practice.
-    expect(day('2026-12-10')).toHaveAccessibleName(/Training 17:30 · Syötöt, Game 18:30 · vs FC Kontu$/);
+    expect(day('2026-12-10')).toHaveAccessibleName(/Practice session 17:30 · Syötöt, Game 18:30 · vs FC Kontu$/);
     // Tuesday 15th: the slot with nothing planned; Tuesday 8th is past - no mark.
     expect(day('2026-12-15')).toHaveAccessibleName(/Practice slot 17:00 Not planned/);
     expect(day('2026-12-08').getAttribute('aria-label')).not.toMatch(/Practice slot/);
     expect(screen.getByTestId('calendar-legend')).toHaveTextContent('Not planned');
+  });
+
+  /** Owner 2026-12-10 (W): a tight cell shows the time and the theme only, never the word for the session. */
+  it('a practice with no theme: the week row shows its time only; the accessible names still say what it is', () => {
+    window.localStorage.setItem('matchops.training.calendarView', 'week');
+    renderCalendar({ sessions: [session({ id: 'p', date: '2026-12-11', startTime: '18:00' })] });
+    const mark = screen.getByTestId('calendar-mark-practice');
+    expect(mark).toHaveTextContent(/^18:00$/);
+    expect(mark).toHaveAccessibleName('Practice session 18:00');
   });
 
   it('a tap: one practice opens; an unplanned slot plans it; an empty day plans that date; several open the list', () => {
@@ -193,14 +205,17 @@ describe('the Treenit panel with the calendar', () => {
     const today = localDate();
     mockSettings.schedule = { slots: [{ ...tue, weekday: isoWeekday(today) }], daysOff: [] };
     render(<TrainingHomePanel t={t} locale="en" />);
-    expect(screen.getByTestId('sessions-mode-calendar')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('sessions-mode-month')).toHaveAttribute('aria-pressed', 'true');
+    // U20: one "Month · Week · List" control; the calendar has no second one of its own.
+    expect(screen.queryByTestId('calendar-month')).not.toBeInTheDocument();
     fireEvent.click(day(today));
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('session-settings-open'));
     expect(screen.getByTestId('session-date')).toHaveValue(today);
     expect(screen.getByTestId('session-time')).toHaveValue('17:00');
     expect(screen.getByRole('button', { name: 'Kimpinen', pressed: true })).toBeInTheDocument();
-    // On the slot already: "Repeats every week" shows on.
-    expect(screen.getByTestId('session-repeat')).toHaveAttribute('aria-checked', 'true');
+    // r5: a new practice starts with "Repeats every week" off, also on a slot day (it was on: a bug).
+    expect(screen.getByTestId('session-repeat')).toHaveAttribute('aria-checked', 'false');
   });
 
   it('List keeps the upcoming / past list, and the choice is remembered', () => {
@@ -210,6 +225,36 @@ describe('the Treenit panel with the calendar', () => {
     expect(screen.getByTestId('session-row')).toHaveTextContent('Next one');
     expect(screen.queryByTestId('training-calendar')).not.toBeInTheDocument();
     expect(window.localStorage.getItem('matchops.training.panelMode')).toBe('list');
+  });
+
+  it('"Month · Week · List" is one control: Week shows the week, remembered with the panel mode (U20)', () => {
+    render(<TrainingHomePanel t={t} locale="en" />);
+    fireEvent.click(screen.getByTestId('sessions-mode-week'));
+    expect(screen.getByTestId('calendar-week-list')).toBeInTheDocument();
+    expect(screen.getByTestId('sessions-mode-week')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('sessions-mode-month')).toHaveAttribute('aria-pressed', 'false');
+    expect(window.localStorage.getItem('matchops.training.calendarView')).toBe('week');
+    fireEvent.click(screen.getByTestId('sessions-mode-list'));
+    expect(screen.queryByTestId('training-calendar')).not.toBeInTheDocument();
+    expect(screen.getByTestId('sessions-mode-week')).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByTestId('sessions-mode-month'));
+    expect(screen.getByTestId('calendar-title')).not.toHaveTextContent(/^Week/);
+    expect(window.localStorage.getItem('matchops.training.panelMode')).toBe('calendar');
+    expect(window.localStorage.getItem('matchops.training.calendarView')).toBe('month');
+  });
+
+  /** T8: Home carries the panel for every user; the starter drills load only with the sheets that list them. */
+  it('the panel does not import the starter drills statically', () => {
+    const source = readFileSync(join(__dirname, '../TrainingHomePanel.tsx'), 'utf8');
+    expect(source).not.toMatch(/^import [^;]*from '\.\/starterDrills';/m);
+    expect(source).not.toMatch(/^import [^;]*from '\.\/useDrills';/m);
+    // Harjoitteet is in place now (phase 1 S): the library still loads only when the coach opens it.
+    expect(source).not.toMatch(/^import (?!type )[^;]*from '\.\/DrillLibrary';/m);
+  });
+
+  /** The first-open card names the starter count without loading the drills: the constant must follow the list. */
+  it('STARTER_DRILL_COUNT matches the starter drill list', () => {
+    expect(STARTER_DRILL_COUNT).toBe(STARTER_DRILL_DEFS.length);
   });
 
   it('the empty-calendar tip opens the training settings at the slots', async () => {
@@ -281,10 +326,18 @@ describe('"Harjoitusvuorot" in the training settings (#26)', () => {
 });
 
 describe('"Toistuu joka viikko" in the practice form (#26)', () => {
-  const renderEditor = (s: TrainingSession) => {
+  const renderEditor = (s: TrainingSession, isNew = true) => {
     const onSave = jest.fn().mockResolvedValue(true);
-    render(<SessionEditor session={s} isNew onSave={onSave} onClose={jest.fn()} />);
+    render(<SessionEditor session={s} isNew={isNew} onSave={onSave} onClose={jest.fn()} />);
+    // r5: the switch is in the time and place sheet (the summary card's pencil).
+    fireEvent.click(screen.getByTestId('session-settings-open'));
     return onSave;
+  };
+  const save = async () => {
+    fireEvent.click(screen.getByTestId('session-settings-done'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
   };
 
   it('turned on: saving the practice saves its weekday, time, length and place as a slot', async () => {
@@ -294,22 +347,45 @@ describe('"Toistuu joka viikko" in the practice form (#26)', () => {
     expect(repeat).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(repeat);
     expect(repeat).toHaveAttribute('aria-checked', 'true');
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('session-save'));
-    });
+    await save();
     expect(onSave).toHaveBeenCalled();
     expect(mockUpdate).toHaveBeenCalledWith({ slots: [expect.objectContaining({ weekday: 5, start: '18:00', end: '19:30', location: 'Halli' })] });
   });
 
-  it('on a slot it shows on; untouched, saving changes no slot; turned off, the slot goes', async () => {
+  /**
+   * r5 bug fix: a NEW practice on a slot day starts with the switch OFF; saving it untouched,
+   * or turned on and back off, leaves the slots alone.
+   * @critical
+   */
+  it('a new practice on a slot day: off by default; untouched or on-and-off, no slot changes', async () => {
     mockSettings.schedule = { slots: [tue, thu], daysOff: [] };
     renderEditor(session({ id: 'new', date: '2026-12-15', startTime: '17:00' }));
     const repeat = screen.getByTestId('session-repeat');
+    expect(repeat).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(repeat);
+    fireEvent.click(repeat);
+    expect(repeat).toHaveAttribute('aria-checked', 'false');
+    await save();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('a new practice on a slot day turned on: the slot is kept as one (updated, not doubled)', async () => {
+    mockSettings.schedule = { slots: [tue, thu], daysOff: [] };
+    renderEditor(session({ id: 'new', date: '2026-12-15', startTime: '17:00' }));
+    fireEvent.click(screen.getByTestId('session-repeat'));
+    await save();
+    const slots = mockUpdate.mock.calls[0][0].slots;
+    expect(slots).toHaveLength(2);
+    expect((slots ?? []).map((x: { id: string }) => x.id)).toEqual(expect.arrayContaining([tue.id, thu.id]));
+  });
+
+  it('an existing practice on a slot shows on; untouched, saving changes no slot; turned off, the slot goes', async () => {
+    mockSettings.schedule = { slots: [tue, thu], daysOff: [] };
+    renderEditor(session({ id: 'ts_1', date: '2026-12-15', startTime: '17:00' }), false);
+    const repeat = screen.getByTestId('session-repeat');
     expect(repeat).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(repeat);
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('session-save'));
-    });
+    await save();
     expect(mockUpdate).toHaveBeenCalledWith({ slots: [thu] });
   });
 
@@ -327,15 +403,17 @@ describe('the Home reminder (#26)', () => {
   it('chooses the text: tomorrow / today / today with a base / planned / none', () => {
     const rowText = (sessions: TrainingSession[], now: Date, schedule = tueSchedule) =>
       trainingRowText(t, trainingRowState(sessions, schedule, now), localDate(now), 'fi');
-    expect(rowText([], monday)).toBe('Tomorrow ti 17:00 training – not planned yet · Plan');
-    expect(rowText([], tuesday)).toBe('Today 17:00 training – not planned yet · Plan');
+    expect(rowText([], monday)).toBe('Tomorrow ti 17:00 – no practice session planned yet · Plan');
+    expect(rowText([], tuesday)).toBe('Today 17:00 – no practice session planned yet · Plan');
     const earlier = session({ id: 'e', date: '2026-12-03', startTime: '17:00', blocks: [freeBlock('Rondo')] });
     expect(rowText([earlier], tuesday)).toBe("Today 17:00 – plan it or use last time's as a base");
     // Already planned: the practice itself.
     expect(rowText([session({ id: 'p', date: '2026-12-08', startTime: '17:00', theme: 'Syötöt' })], monday)).toBe('Tomorrow 17:00 · Syötöt');
     // A practice planned before the reminder's slot comes first.
     expect(rowText([session({ id: 'p', date: '2026-12-07', startTime: '18:00', theme: 'Tänään' })], monday)).toBe('Today 18:00 · Tänään');
-    expect(rowText([], monday, { slots: [], daysOff: [] })).toBe('Plan a training');
+    expect(rowText([], monday, { slots: [], daysOff: [] })).toBe('Plan a practice session');
+    // The slim row is tight (owner 2026-12-10, W): a practice with no theme shows its time only.
+    expect(rowText([session({ id: 'p', date: '2026-12-08', startTime: '17:00' })], monday)).toBe('Tomorrow 17:00');
   });
 
   describe('in the row', () => {
@@ -356,9 +434,10 @@ describe('the Home reminder (#26)', () => {
       expect(row.querySelector('.truncate')).toHaveClass('whitespace-nowrap');
       fireEvent.click(row);
       const sheet = screen.getByTestId('reminder-choice');
-      expect(within(sheet).getByRole('heading')).toHaveTextContent('Today 17:00 training');
+      expect(within(sheet).getByRole('heading')).toHaveTextContent(/^Today 17:00$/);
       fireEvent.click(within(sheet).getByTestId('reminder-use-previous'));
       expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('session-settings-open'));
       expect(screen.getByTestId('session-date')).toHaveValue('2026-12-08');
       expect(screen.getByTestId('session-time')).toHaveValue('17:00');
       expect(screen.getByTestId('session-editor')).toHaveTextContent('Rondo');
@@ -370,8 +449,15 @@ describe('the Home reminder (#26)', () => {
       render(<TrainingWeekStrip t={t} locale="en" nextGame={null} gameOnCard />);
       const row = screen.getByTestId('week-training-row');
       expect(row).toHaveAttribute('data-state', 'reminder-tomorrow');
+      // A slot alone (no practice yet) is enough for the row (U5). The row SHOWS the short
+      // text that fits a 320 px phone; the full sentence is its accessible name (U4).
+      expect(row).toHaveTextContent('Tomorrow 17:00: plan it');
+      // On a 320 px phone only the day and time (the action from 360 px up).
+      expect(screen.getByTestId('week-reminder-action')).toHaveClass('hidden', 'min-[360px]:inline');
+      expect(row).toHaveAccessibleName(/Tomorrow .*17:00 – no practice session planned yet · Plan/);
       fireEvent.click(row);
       expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('session-settings-open'));
       expect(screen.getByTestId('session-date')).toHaveValue('2026-12-08');
       expect(screen.getByTestId('session-time')).toHaveValue('17:00');
       expect(screen.queryByTestId('reminder-choice')).not.toBeInTheDocument();

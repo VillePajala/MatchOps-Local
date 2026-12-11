@@ -7,12 +7,14 @@ import {
   HiArrowUp,
   HiMinus,
   HiOutlineBookOpen,
+  HiOutlineMagnifyingGlass,
   HiOutlinePencilSquare,
   HiOutlineTrash,
   HiOutlineUserGroup,
   HiPlus,
   HiXMark,
 } from 'react-icons/hi2';
+import { MdDragIndicator } from 'react-icons/md';
 import type { Personnel } from '@/types/personnel';
 import type { GameType } from '@/types/game';
 import {
@@ -57,6 +59,7 @@ import {
   type TrainingLevel,
 } from './types';
 import { TRAINING_GROUPS_ENABLED } from './feature';
+import type { DragHandleProps } from './useDragReorder';
 import NumericInput from '@/components/NumericInput';
 
 /**
@@ -64,10 +67,11 @@ import NumericInput from '@/components/NumericInput';
  * harjoite (from the library, made for this practice, or the warm-up) and a
  * "Ryhmissä" part - consecutive harjoitteet done in groups with one of three
  * models (A same harjoitteet per group, B pistes with a coach each and the
- * groups rotating, C the coach moving with their group). Each unit moves with
- * up / down buttons (never drag). A harjoite opens in the drill editor
- * ("Muokkaa", #16); level variants (#13) are typed here. Pure presentation:
- * SessionEditor owns the session.
+ * groups rotating, C the coach moving with their group). r5 (owner
+ * 2026-12-11): a single harjoite or a break is one compact timeline row
+ * (clock time, name, minutes, the ⋮⋮ drag handle); a tap opens the harjoite
+ * in the drill editor (#16); level variants (#13) are typed here. Pure
+ * presentation: SessionEditor owns the session.
  */
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -78,6 +82,9 @@ const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-11!`;
 /** The stepper's well: the house text field's inset look, holding - value +. */
 const STEPPER_WELL =
   'inline-flex h-12 flex-shrink-0 items-center gap-0.5 rounded-[14px] bg-carbon px-0.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),inset_0_2px_4px_rgb(2_6_23/0.5)]';
+/** The compact well of the timeline rows (r5). */
+const STEPPER_WELL_COMPACT =
+  'inline-flex h-11 flex-shrink-0 items-center rounded-full bg-carbon shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),inset_0_2px_4px_rgb(2_6_23/0.5)]';
 /** A row of a grouped list that holds more than one line (hairline above, not above the first). */
 export const LIST_ITEM_ROW =
   'relative flex flex-col gap-2.5 py-3 pl-4 pr-2 font-ui before:absolute before:top-0 before:left-4 before:right-0 before:h-px before:bg-hairline first:before:hidden';
@@ -113,6 +120,7 @@ export function Stepper({
   min = 0,
   max = TRAINING_LIMITS.MINUTES_MAX,
   testId,
+  compact = false,
 }: {
   value: number;
   onChange: (n: number) => void;
@@ -121,17 +129,20 @@ export function Stepper({
   min?: number;
   max?: number;
   testId?: string;
+  /** r5 timeline rows: a narrower well (44 px tall targets, 34 px wide) so the name keeps its room. */
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)));
+  const button = compact ? `${iconButtonEditStyle} min-w-[34px]! w-[34px]` : iconButtonEditStyle;
   return (
-    <div role="group" aria-label={label} className={STEPPER_WELL}>
+    <div role="group" aria-label={label} className={compact ? STEPPER_WELL_COMPACT : STEPPER_WELL}>
       <button
         type="button"
         onClick={() => onChange(clamp(value - step))}
         disabled={value <= min}
         aria-label={t('training.session.less', 'Less: {{what}}', { what: label })}
-        className={iconButtonEditStyle}
+        className={button}
         data-testid={testId ? `${testId}-less` : undefined}
       >
         <HiMinus className="h-5 w-5" aria-hidden="true" />
@@ -144,7 +155,7 @@ export function Stepper({
           if (next !== undefined) onChange(clamp(next));
         }}
         aria-label={label}
-        className="h-10 w-11 bg-transparent text-center text-[17px] font-semibold tabular-nums text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+        className={`${compact ? 'h-9 w-8 font-display text-[18px] font-bold' : 'h-10 w-11 text-[17px] font-semibold'} bg-transparent text-center tabular-nums text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none`}
         data-testid={testId}
       />
       <button
@@ -152,7 +163,7 @@ export function Stepper({
         onClick={() => onChange(clamp(value + step))}
         disabled={value >= max}
         aria-label={t('training.session.more', 'More: {{what}}', { what: label })}
-        className={iconButtonEditStyle}
+        className={button}
         data-testid={testId ? `${testId}-more` : undefined}
       >
         <HiPlus className="h-5 w-5" aria-hidden="true" />
@@ -163,7 +174,8 @@ export function Stepper({
 
 function Thumb({ diagram, gameType, size = 'w-[84px]' }: { diagram: DrillDiagram; gameType: GameType; size?: string }) {
   return (
-    <div className={`${size} flex-shrink-0 overflow-hidden rounded-[10px]`}>
+    // A picture only: its text labels are not read out with the row (U18).
+    <div className={`${size} flex-shrink-0 overflow-hidden rounded-[10px]`} aria-hidden="true">
       <DrillDiagramThumb diagram={diagram} gameType={gameType} fallbackWidth={84} />
     </div>
   );
@@ -185,9 +197,15 @@ export interface BlockCardProps {
   groups?: string[][];
   /** How many players the groups are sized for (the expected count, else the roster). */
   sizingPlayers: number;
+  /** The library drill's own type ("Small-sided game"), shown as the row's kind (U12); none for a practice-only harjoite. */
+  kindLabel?: string;
   playerName: (id: string) => string;
   onChange: (block: TrainingBlock) => void;
   onMove: (direction: -1 | 1) => void;
+  /** The drag handle's handlers (P: reorder by ⋮⋮); without them no handle shows. */
+  dragHandle?: DragHandleProps;
+  /** The one-time "Raahaa tästä järjestystä" hint by this row's handle (owner round 2); a tap puts it away. */
+  dragHint?: () => void;
   onRemove: () => void;
   /** Pick a library drill for a harjoite of a part (an existing one, or a new one when itemId is null). */
   onPickPartDrill?: (blockId: string, itemId: string | null) => void;
@@ -197,12 +215,31 @@ export interface BlockCardProps {
   onEdit?: (target: HarjoiteTarget) => void;
   /** Open the groups editor (groups parts). */
   onEditGroups?: () => void;
+  /** The AI funnel (AiRowFunnel.tsx): the row has no drill - its edit button reads "Edit by hand". */
+  noDrill?: boolean;
+  /** The AI funnel's mark and buttons for this row, shown under the row's buttons. */
+  funnel?: React.ReactNode;
+  /** The row's start on the clock ("17:30"), when the practice has a start time. */
+  startClock?: string;
+  /** A tap on a harjoite row: open it in the drill editor (#16). Breaks have none. */
+  onOpen?: () => void;
+  /** "Kirjastosta" on a row with no drill: pick a library drill into this row. */
+  onPickDrill?: () => void;
+  /** "Poista harjoitteita" (r5): each row shows its remove button in place of the minutes. */
+  removing?: boolean;
 }
 
 /** The title a unit shows in headings and button labels. */
 export function blockName(t: T, block: TrainingBlock): string {
   if (block.type === 'groups') return t('training.groups.title', 'In groups');
-  return block.title?.trim() || (block.phase === 'warmup' ? t('training.session.warmup', 'Warm-up') : t('training.session.untitledBlock', 'Untitled drill'));
+  return (
+    block.title?.trim() ||
+    (block.phase === 'warmup'
+      ? t('training.session.warmup', 'Warm-up')
+      : block.phase === 'break'
+        ? t('training.session.break', 'Drinks break')
+        : t('training.session.untitledBlock', 'Untitled drill'))
+  );
 }
 
 /** The title a harjoite inside a part shows. */
@@ -216,14 +253,212 @@ export function partDrillName(t: T, item: PartDrill, index: number, model: Group
 }
 
 export function BlockCard(props: BlockCardProps) {
+  // r5 (owner 2026-12-11): a single harjoite or a break is one compact timeline row; a
+  // "Ryhmissä" part (hidden for now, #20) keeps its full card.
+  if (props.block.type === 'activity') return <ActivityRow {...props} block={props.block} />;
+  return <GroupsCard {...props} block={props.block} />;
+}
+
+/** The ⋮⋮ handle (P: reorder by dragging; the arrow keys on it move one place) and the screen reader moves. */
+function ReorderControls({ block, index, count, onMove, dragHandle, dragHint, size = 'h-12 w-12' }: BlockCardProps & { size?: string }) {
   const { t } = useTranslation();
-  const { block, index, count, onMove, onRemove } = props;
   const name = blockName(t, block);
-  // One row of the grouped list (X4): the kind and the order controls, the name on its own
-  // line (two lines when it needs them, never cut), then the body. The same layout for a
-  // library harjoite and one made only for this practice (E2); its name changes in Muokkaa.
   return (
-    <li className={LIST_ITEM_ROW} data-testid="session-block" data-block-type={block.type}>
+    <>
+      {dragHandle && (
+        <button
+          type="button"
+          {...dragHandle}
+          data-reorder-index={index}
+          aria-label={t('training.session.dragHandle', 'Reorder: {{name}}', { name })}
+          aria-describedby="session-drag-hint"
+          className={`flex ${size} flex-shrink-0 cursor-grab touch-none items-center justify-center rounded-[12px] text-ink-3 transition-colors hover:text-ink active:cursor-grabbing active:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+            dragHint ? 'text-action shadow-[inset_0_0_0_2px_var(--color-action)]' : ''
+          }`}
+          data-testid="block-drag"
+        >
+          <MdDragIndicator className="h-5 w-5" aria-hidden="true" />
+        </button>
+      )}
+      {/* "Siirrä ylös / alas" for screen readers (the handle's drag is not for them); out of the Tab order. */}
+      <button type="button" className="sr-only" tabIndex={-1} disabled={index === 0} onClick={() => onMove(-1)} data-testid="block-up">
+        {t('training.session.moveUp', 'Move up: {{name}}', { name })}
+      </button>
+      <button type="button" className="sr-only" tabIndex={-1} disabled={index === count - 1} onClick={() => onMove(1)} data-testid="block-down">
+        {t('training.session.moveDown', 'Move down: {{name}}', { name })}
+      </button>
+    </>
+  );
+}
+
+/** The one-time "Raahaa tästä järjestystä" hint under the first row's handle (owner round 2); a tap puts it away. */
+function DragHintBubble({ onDismiss }: { onDismiss: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="-mt-1 flex justify-end pr-1">
+      <button
+        type="button"
+        onClick={onDismiss}
+        className="relative rounded-[12px] bg-action px-3 py-2 text-[14px] font-semibold leading-snug text-on-action shadow-[0_6px_16px_-6px_rgb(2_6_23/0.8)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        data-testid="block-drag-hint"
+      >
+        {/* The pointer up to the handle. */}
+        <span aria-hidden="true" className="absolute -top-1.5 right-4 h-3 w-3 rotate-45 bg-action" />
+        <span className="relative">{t('training.session.dragHintOnce', 'Drag from here to reorder')}</span>
+      </button>
+    </div>
+  );
+}
+
+/** The remove button, shown in place of the minutes while the list is in "Poista harjoitteita" (r5). */
+function RemoveButton({ block, onRemove }: { block: TrainingBlock; onRemove: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      className={`${iconButtonDangerStyle} text-red-300!`}
+      onClick={onRemove}
+      aria-label={t('training.session.removeBlock', 'Remove: {{name}}', { name: blockName(t, block) })}
+      data-testid="block-remove"
+    >
+      <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
+    </button>
+  );
+}
+
+/** A drop: the mark of a break (r5: blue = break). */
+export function DropIcon({ className = 'h-6 w-6' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3.2c-2 2.6-6 7.6-6 11.1a6 6 0 0 0 12 0c0-3.5-4-8.5-6-11.1Z" />
+    </svg>
+  );
+}
+
+/** An empty pitch in place of a picture: a row without a diagram never shows a grey box (r5). */
+function PitchTile() {
+  return (
+    <span
+      className="flex h-16 w-16 flex-shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[linear-gradient(180deg,#2f7d3f,#256a34)]"
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 52 52" className="h-full w-full" fill="none" stroke="rgb(255 255 255 / 0.35)" strokeWidth="1.2">
+        <rect x="5" y="5" width="42" height="42" rx="2" />
+        <line x1="5" y1="26" x2="47" y2="26" />
+        <circle cx="26" cy="26" r="6" />
+      </svg>
+    </span>
+  );
+}
+
+/**
+ * One harjoite or break of the practice as a compact timeline row (r5, owner
+ * 2026-12-11): the diagram thumbnail, "17:30 · Lämmittely", the name (two lines
+ * at most), a - / 15 / + minutes stepper and the ⋮⋮ handle. A tap on the row
+ * opens the drill. A break is blue (a drop, a blue left accent). A row with no
+ * drill ("Ei harjoitetta") has a dashed amber border and offers "Luo harjoite
+ * (AI)" (with the AI) and "Kirjastosta".
+ */
+function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
+  const { t } = useTranslation();
+  const { block, gameType, levels, onChange, onOpen, onPickDrill, noDrill, funnel, removing, onRemove, startClock, dragHint } = props;
+  const name = blockName(t, block);
+  const isBreak = block.phase === 'break';
+  const kind = block.phase === 'warmup' ? t('training.session.warmup', 'Warm-up') : props.kindLabel;
+  // A row with no drill: "18:50 · 5 min jäljellä" over "Ei harjoitetta" (or the name read from a photo).
+  const caption = [startClock, noDrill ? t('training.session.noDrillMinutes', '{{n}} min to fill', { n: block.minutes }) : isBreak ? undefined : kind]
+    .filter(Boolean)
+    .join(' · ');
+  const shownName = noDrill && !block.title?.trim() ? t('training.aiFunnel.noDrill', 'No drill') : name;
+  const libraryButton = noDrill && onPickDrill && (
+    <button type="button" className={`${secondaryButtonStyle} min-h-11! flex-shrink-0 px-4! text-sm!`} onClick={onPickDrill} data-testid="block-pick-drill">
+      <HiOutlineMagnifyingGlass className="h-4 w-4" aria-hidden="true" />
+      {t('training.session.fromLibrary', 'From the library')}
+    </button>
+  );
+  const body = (
+    <>
+      {isBreak ? (
+        <span className="flex h-12 w-16 flex-shrink-0 items-center justify-center text-sky-300" aria-hidden="true">
+          <DropIcon />
+        </span>
+      ) : noDrill ? null : block.diagram ? (
+        <Thumb diagram={block.diagram} gameType={gameType} size="w-16" />
+      ) : (
+        <PitchTile />
+      )}
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        {caption && (
+          <span className={`truncate text-[13px] font-semibold tabular-nums ${isBreak ? 'text-sky-300' : 'text-ink-3'}`} data-testid="block-kind">
+            {caption}
+          </span>
+        )}
+        <span
+          className={`line-clamp-2 break-words text-[17px] font-semibold leading-[1.2] ${
+            isBreak ? 'text-sky-300' : noDrill ? 'text-action' : block.title?.trim() || block.drillId ? 'text-ink' : 'text-ink-3'
+          }`}
+          data-testid="block-name"
+        >
+          {shownName}
+        </span>
+      </span>
+    </>
+  );
+  return (
+    <li
+      className={`relative flex flex-col gap-2 font-ui ${
+        noDrill
+          ? 'mx-3 my-3 rounded-[16px] border border-dashed border-action/60 py-2.5 pl-3.5 pr-1.5'
+          : `py-2.5 pl-3 pr-1.5 before:absolute before:top-0 before:left-3 before:right-0 before:h-px before:bg-hairline first:before:hidden ${isBreak ? 'bg-sky-400/[0.07]' : ''}`
+      }`}
+      data-testid="session-block"
+      data-block-type={block.type}
+      data-phase={block.phase}
+      data-no-drill={noDrill ? '' : undefined}
+      data-reorder-item=""
+    >
+      {isBreak && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-sky-400" />}
+      <div className="flex items-center gap-2">
+        {onOpen ? (
+          <button
+            type="button"
+            onClick={onOpen}
+            className="-my-1 flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-[12px] py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            data-testid="block-edit"
+          >
+            {body}
+            <span className="sr-only">{noDrill ? t('training.aiFunnel.editByHand', 'Edit by hand') : t('training.session.editDrill', 'Edit')}</span>
+          </button>
+        ) : (
+          <div className="flex min-h-14 min-w-0 flex-1 items-center gap-3">{body}</div>
+        )}
+        {removing ? (
+          <RemoveButton block={block} onRemove={onRemove} />
+        ) : (
+          <Stepper
+            value={block.minutes}
+            onChange={(n) => onChange({ ...block, minutes: n })}
+            label={t('training.session.blockMinutesOf', 'Minutes: {{name}}', { name })}
+            testId="block-minutes"
+            compact
+          />
+        )}
+        <ReorderControls {...props} size="h-12 w-8" />
+      </div>
+      {dragHint && <DragHintBubble onDismiss={dragHint} />}
+      {noDrill && (funnel ?? <div className="flex flex-wrap gap-2">{libraryButton}</div>)}
+      {!noDrill && funnel}
+      <LevelVariantsEditor levels={levels} variants={block.levelVariants} name={name} onChange={(levelVariants) => onChange({ ...block, levelVariants })} />
+    </li>
+  );
+}
+
+/** A "Ryhmissä" part (hidden for now, #20): its own card in the list, as before r5. */
+function GroupsCard(props: BlockCardProps & { block: GroupsBlock }) {
+  const { t } = useTranslation();
+  const { block, index, onRemove, dragHint, startClock } = props;
+  return (
+    <li className={LIST_ITEM_ROW} data-testid="session-block" data-block-type={block.type} data-reorder-item="">
       <div className="flex items-center gap-2">
         <span
           className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[14px] font-bold tabular-nums text-ink-2"
@@ -232,44 +467,14 @@ export function BlockCard(props: BlockCardProps) {
         >
           {index + 1}
         </span>
-        <h4 className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-3">
-          {block.type === 'groups'
-            ? t('training.groups.titleMinutes', 'In groups · {{n}} min', { n: groupsBlockMinutes(block) })
-            : block.phase === 'warmup'
-              ? t('training.session.warmup', 'Warm-up')
-              : t('training.session.drillBlock', 'Drill')}
+        <h4 className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-3" data-testid="block-kind">
+          {[startClock, t('training.groups.titleMinutes', 'In groups · {{n}} min', { n: groupsBlockMinutes(block) })].filter(Boolean).join(' · ')}
         </h4>
-        <button
-          type="button"
-          className={iconButtonEditStyle}
-          disabled={index === 0}
-          onClick={() => onMove(-1)}
-          aria-label={t('training.session.moveUp', 'Move up: {{name}}', { name })}
-          data-testid="block-up"
-        >
-          <HiArrowUp className="h-5 w-5" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className={iconButtonEditStyle}
-          disabled={index === count - 1}
-          onClick={() => onMove(1)}
-          aria-label={t('training.session.moveDown', 'Move down: {{name}}', { name })}
-          data-testid="block-down"
-        >
-          <HiArrowDown className="h-5 w-5" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className={iconButtonDangerStyle}
-          onClick={onRemove}
-          aria-label={t('training.session.removeBlock', 'Remove: {{name}}', { name })}
-          data-testid="block-remove"
-        >
-          <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
-        </button>
+        <ReorderControls {...props} />
+        <RemoveButton block={block} onRemove={onRemove} />
       </div>
-      {block.type === 'groups' ? <GroupsBody {...props} block={block} /> : <ActivityBody {...props} block={block} />}
+      {dragHint && <DragHintBubble onDismiss={dragHint} />}
+      <GroupsBody {...props} block={block} />
     </li>
   );
 }
@@ -325,48 +530,6 @@ export function LevelVariantsEditor({
             />
           </label>
         ))}
-    </div>
-  );
-}
-
-function ActivityBody({ block, gameType, levels, onChange, onEdit }: BlockCardProps & { block: ActivityBlock }) {
-  const { t } = useTranslation();
-  const name = blockName(t, block);
-  // Only a real picture: an empty placeholder read as a broken image (C4).
-  const hasThumb = !!block.diagram;
-  return (
-    <div className="flex flex-col gap-2.5">
-      <p
-        className={`break-words font-display text-[19px] font-extrabold leading-[1.1] ${block.title?.trim() || block.drillId ? 'text-ink' : 'text-ink-3'}`}
-        data-testid="block-name"
-      >
-        {name}
-      </p>
-      {(hasThumb || block.description) && (
-        <div className="flex items-start gap-3">
-          {block.diagram && <Thumb diagram={block.diagram} gameType={gameType} />}
-          {block.description && (
-            <p className="line-clamp-3 min-w-0 flex-1 whitespace-pre-line text-[14px] leading-snug text-ink-3" data-testid="block-description">
-              {block.description}
-            </p>
-          )}
-        </div>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Stepper
-          value={block.minutes}
-          onChange={(n) => onChange({ ...block, minutes: n })}
-          label={t('training.session.blockMinutes', 'Minutes')}
-          testId="block-minutes"
-        />
-        {onEdit && (
-          <button type="button" className={SMALL_BTN} onClick={() => onEdit({ kind: 'block', blockId: block.id })} data-testid="block-edit">
-            <HiOutlinePencilSquare className="h-4 w-4" aria-hidden="true" />
-            {t('training.session.editDrill', 'Edit')}
-          </button>
-        )}
-      </div>
-      <LevelVariantsEditor levels={levels} variants={block.levelVariants} name={name} onChange={(levelVariants) => onChange({ ...block, levelVariants })} />
     </div>
   );
 }
