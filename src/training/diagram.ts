@@ -134,11 +134,12 @@ export const DIAGRAM_SIZE_STEPS = [0.5, 0.75, 1, 1.25] as const;
 export const ITEM_SCALE_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5] as const;
 
 /**
- * The size a NEW drawing on this area starts with: smaller marks on a full
- * pitch (a cone drawn at the normal size covers metres of it). A saved
- * drawing keeps its own size (absent = 1).
+ * The size a NEW drawing on this area starts with: the normal size everywhere
+ * (match style, owner-approved r6c: the disc's base size already depends on the
+ * area - boardDiscRadius - so a full pitch's Normaali is a 32 px disc on the
+ * phone, a half pitch's 36 px). A saved drawing keeps its own size (absent = 1).
  */
-export const defaultItemScale = (area: DrillDiagramArea): number => (area === 'full' ? 0.75 : 1);
+export const defaultItemScale = (_area: DrillDiagramArea): number => 1;
 
 /** The drawing's size for every mark (absent = 1). */
 export const itemScaleOf = (d: Pick<DrillDiagram, 'itemScale'>): number => d.itemScale ?? 1;

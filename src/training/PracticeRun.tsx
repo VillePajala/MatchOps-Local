@@ -8,7 +8,7 @@ import { MODAL_BACKDROP, modalContainerStyle, Z_LAYER } from '@/styles/modalStyl
 import { focusTrapManager } from '@/hooks/useFocusTrap';
 import type { GameType } from '@/types/game';
 import { useTrainingSentryArea } from './TrainingModal';
-import { DisplayBoard, DrillDiagramThumb, NoDiagramThumb, usePhasePlayback } from './DrillDiagramBoard';
+import { DisplayBoard, DrillDiagramThumb, NoDiagramThumb, TrainingGrassBacking, usePhasePlayback } from './DrillDiagramBoard';
 import { isDiagramEmpty } from './diagram';
 import { DiagramFullscreenViewer, fitBoard, useElementSize } from './DiagramFullscreen';
 import { blockName, partDrillName } from './SessionBlocks';
@@ -16,7 +16,6 @@ import { pointsHeadingLabel } from './DrillEditor';
 import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCard';
 import { blockEndsAt, clockOf, drillOrdinal, isBreakBlock, sessionEndsAt } from './practiceRun';
 import { blockMinutes, type DrillCopy, type DrillDiagram, type TrainingBlock, type TrainingSession } from './types';
-import { TRAINING_GRASS } from './trainingPitch';
 
 /**
  * Run mode of the Practice Card (r5, owner-approved design 2026-12-11): what
@@ -140,9 +139,10 @@ export function RunHero({
   }, [count, reduced, playing, paused, big, toggle]);
   const fit = fitBoard({ w: Math.max(200, slot.w || 412), h: Math.max(230, slot.w ? slot.w * 0.62 : 260) }, diagram.area, 340);
   return (
-    // The backing round the picture: the training pitch's run-off (trainingPitch.ts TRAINING_GRASS.runoffSolid).
-    <div ref={slotRef} className="relative flex w-full justify-center overflow-hidden" style={{ background: TRAINING_GRASS.runoffSolid }} data-testid="run-hero">
-      <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} gameType={gameType} still runoff ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
+    // The grass runs on edge to edge behind the picture (match view style); the picture draws its lines on it.
+    <div ref={slotRef} className="relative flex w-full justify-center overflow-hidden bg-carbon" data-testid="run-hero">
+      {slot.w > 0 && <TrainingGrassBacking width={slot.w} height={(slot.h || fit.boxH) + 2} gameType={gameType} />}
+      <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} gameType={gameType} still runoff grass={slot.w > 0 ? 'lines' : true} ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
       {count > 1 && (
         <button
           type="button"

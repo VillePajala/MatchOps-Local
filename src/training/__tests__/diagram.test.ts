@@ -1702,10 +1702,12 @@ describe('sizes: the drawing\'s size for the marks and an item\'s own size', () 
     expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(withSizes)))).toEqual(withSizes);
   });
 
-  it('a new drawing on a full pitch starts with smaller marks; other areas at the normal size', () => {
-    expect(defaultItemScale('full')).toBe(0.75);
-    expect(emptyDiagram('full').itemScale).toBe(0.75);
-    for (const area of ['half', 'quarter', 'grid'] as const) expect('itemScale' in emptyDiagram(area)).toBe(false);
+  /** Match style (r6c): the disc's base size depends on the area (boardDiscRadius), so every area starts at Normaali. */
+  it('a new drawing starts at the normal size on every area (the full pitch too)', () => {
+    for (const area of ['full', 'half', 'quarter', 'grid'] as const) {
+      expect(defaultItemScale(area)).toBe(1);
+      expect('itemScale' in emptyDiagram(area)).toBe(false);
+    }
   });
 
   it('withItemScale / withOwnScale clamp and leave the key out at 1; steps stop at the ends', () => {
@@ -1765,10 +1767,10 @@ describe('sizes: the drawing\'s size for the marks and an item\'s own size', () 
     expect(s.diagram.objects.map((o) => o.scale)).toEqual([2, 2]);
   });
 
-  it('an empty new drawing takes the new area\'s size; a drawing with content or a picked size keeps its own', () => {
+  it('an empty new drawing stays at normal size in every area (match style); a picked size is kept', () => {
     let s = initialEditorState(null);
     s = diagramEditorReducer(s, { type: 'area', area: 'full' });
-    expect(s.diagram.itemScale).toBe(0.75);
+    expect('itemScale' in s.diagram).toBe(false);
     s = diagramEditorReducer(s, { type: 'area', area: 'grid' });
     expect('itemScale' in s.diagram).toBe(false);
     // Picked by the coach: kept.

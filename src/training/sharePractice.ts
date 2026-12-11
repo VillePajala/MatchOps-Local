@@ -75,8 +75,8 @@ export function drawDiagram(diagram: DrillDiagram, gameType: GameType, pixelWidt
     ctx.rotate(Math.PI / 2);
   }
   const config = getFieldConfig(gameType);
-  // The training pitch, as on the screen (trainingPitch.ts), on over the frame.
-  paintTrainingPitch(ctx, { W, H, area: diagram.area, config, fill: { x: -b, y: -b, w: W + 2 * b, h: H + 2 * b } });
+  // The training pitch, as on the screen (trainingPitch.ts, match style): the grass upright on over the frame.
+  paintTrainingPitch(ctx, { W, H, area: diagram.area, config, turn, fill: { x: -b, y: -b, w: W + 2 * b, h: H + 2 * b } });
 
   // The board's own SVG, rendered off-screen and painted (never shown); the grass
   // is painted above, so the board makes no grass canvas of its own.
