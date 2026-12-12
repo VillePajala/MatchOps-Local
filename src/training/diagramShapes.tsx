@@ -10,12 +10,22 @@ import type { DiagramColor, DrillDiagram, DrillObjectType } from './types';
  * button looks like what it puts down.
  */
 
-export const TEAM_A = '#ffb224';
-export const TEAM_B = '#5aa9ff';
-export const NEUTRAL = '#ffffff';
+/**
+ * Match view style (owner-approved r6c, 2026-12-11): the teams are the match
+ * view's discs - Joukkue A a white disc with a navy number, Joukkue B a navy
+ * disc with a white ring and number, a neutral a yellow bib; the goalkeeper a
+ * pink disc ringed in its team's colour. Orange (ACTION) is only for actions:
+ * the selection ring, a chosen tool, Valmis, the active phase.
+ */
+export const ACTION = '#ffb224';
+export const TEAM_A = '#f4f6f9';
 export const NAVY = '#0f172a';
+export const TEAM_B = NAVY;
+export const NEUTRAL = '#facc15';
 /** The goalkeeper's own colour (with the team colour round it). */
 export const GK_COLOR = '#e879f9';
+/** The cones' orange-red (cones, tall cones, markers, hurdles, poles): not the action orange. */
+export const CONE_COLOR = '#f2561d';
 
 export const COLOR_HEX: Record<DiagramColor, string> = {
   yellow: TEAM_A,
@@ -29,7 +39,7 @@ export const COLOR_HEX: Record<DiagramColor, string> = {
 };
 
 /** Colours on which a label is written in white (the rest get navy). */
-const DARK_COLORS = new Set<string>([COLOR_HEX.black, COLOR_HEX.red, COLOR_HEX.purple]);
+const DARK_COLORS = new Set<string>([COLOR_HEX.black, COLOR_HEX.red, COLOR_HEX.purple, NAVY]);
 export const labelInk = (fill: string): string => (DARK_COLORS.has(fill) ? '#ffffff' : NAVY);
 
 export const teamHex = (diagram: Pick<DrillDiagram, 'teams'>, side: 'A' | 'B' | 'N'): string => {
@@ -40,21 +50,22 @@ export const teamHex = (diagram: Pick<DrillDiagram, 'teams'>, side: 'A' | 'B' | 
 
 /** A palette name as its colour; a version 1 free colour as it was written. */
 export const colorHex = (color: string | undefined, fallback: string): string =>
-  !color ? fallback : color in COLOR_HEX ? COLOR_HEX[color as DiagramColor] : color;
+  // Own keys only: an inherited name ("toString") is not a colour (T15).
+  !color ? fallback : Object.prototype.hasOwnProperty.call(COLOR_HEX, color) ? COLOR_HEX[color as DiagramColor] : color;
 
 export const OBJECT_DEFAULT_COLOR: Record<DrillObjectType, string> = {
-  cone: '#ff8f1a',
+  cone: CONE_COLOR,
   goal_small: '#ffffff',
   ball: '#ffffff',
   goal: '#ffffff',
-  marker: TEAM_A,
+  marker: CONE_COLOR,
   pin: '#f0506e',
-  cone_tall: '#ff8f1a',
+  cone_tall: CONE_COLOR,
   mannequin: '#facc15',
-  pole: TEAM_A,
-  ladder: TEAM_A,
-  hurdle: '#ff8f1a',
-  ring: TEAM_B,
+  pole: CONE_COLOR,
+  ladder: '#e2e8f0',
+  hurdle: CONE_COLOR,
+  ring: '#5aa9ff',
   balls: '#ffffff',
   coach: NAVY,
 };
@@ -82,8 +93,14 @@ export function ObjectShape({ type, r, color, still = false, netId }: ShapeProps
   const edge = still ? 0.8 : 1.5;
   switch (type) {
     case 'cone': {
-      const s = r * 0.62;
-      return <path d={`M0 ${-s} L${s * 0.9} ${s * 0.65} L${-s * 0.9} ${s * 0.65} Z`} fill={fill} stroke="#fff" strokeWidth={edge} strokeLinejoin="round" />;
+      // A small orange-red triangle with a white edge (the match-style mockup: 7 px on an 18 px disc).
+      const s = r * 0.4;
+      return (
+        <g>
+          <path d={`M0 ${-s + s * 0.16} L${s * 0.82} ${s * 0.78} L${-s * 0.82} ${s * 0.78} Z`} fill="rgba(0,0,0,0.3)" />
+          <path d={`M0 ${-s} L${s * 0.82} ${s * 0.62} L${-s * 0.82} ${s * 0.62} Z`} fill={fill} stroke="#fff" strokeWidth={Math.max(still ? 0.6 : 0.8, s / 6)} strokeLinejoin="round" />
+        </g>
+      );
     }
     case 'cone_tall': {
       const s = r * 0.78;
@@ -125,11 +142,19 @@ export function ObjectShape({ type, r, color, still = false, netId }: ShapeProps
       );
     }
     case 'ball': {
-      const br = still ? Math.max(2.2, r * 0.42) : Math.max(5.5, r * 0.4);
+      // White with a navy patch and a fine edge (the match-style mockup: 5.6 px on an 18 px disc).
+      const br = still ? Math.max(2, r * 0.32) : Math.max(5, r * 0.31);
+      const patch = [0, 1, 2, 3, 4]
+        .map((i) => {
+          const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+          return `${i ? 'L' : 'M'}${(Math.cos(a) * br * 0.42).toFixed(2)} ${(Math.sin(a) * br * 0.42).toFixed(2)}`;
+        })
+        .join(' ');
       return (
         <g>
-          <circle r={br} cy={1.5} fill="rgba(0,0,0,0.35)" />
-          <circle r={br} fill="#fff" stroke={NAVY} strokeWidth={Math.max(1.2, br * 0.28)} />
+          <circle r={br} cy={Math.max(0.6, br * 0.18)} fill="rgba(0,0,0,0.35)" />
+          <circle r={br} fill="#fff" stroke="rgba(15,23,42,0.5)" strokeWidth={Math.max(0.6, br / 7)} />
+          <path d={`${patch} Z`} fill={NAVY} />
         </g>
       );
     }
@@ -192,9 +217,11 @@ export function ObjectShape({ type, r, color, still = false, netId }: ShapeProps
     case 'ring':
       return <circle r={r * 0.72} fill="none" stroke={fill} strokeWidth={Math.max(2, r * 0.2)} />;
     case 'coach':
+      // A navy disc with a white ring like Joukkue B, the person in white (match-style).
       return (
         <g>
-          <circle r={r * 0.92} fill={NAVY} stroke="#fff" strokeWidth={still ? 1 : 2} />
+          <circle r={r * 0.92} cy={r * 0.12} fill="rgba(0,0,0,0.3)" />
+          <circle r={r * 0.92} fill={NAVY} stroke="#fff" strokeWidth={Math.max(still ? 0.8 : 1.6, r * 0.09)} />
           <circle cy={-r * 0.24} r={r * 0.24} fill="#fff" />
           <path d={`M${-r * 0.46} ${r * 0.5} Q0 ${-r * 0.12} ${r * 0.46} ${r * 0.5} Z`} fill="#fff" />
         </g>
@@ -202,12 +229,54 @@ export function ObjectShape({ type, r, color, still = false, netId }: ShapeProps
   }
 }
 
-/** A player disc as the board draws it (also the tool buttons' icon). */
-export function PlayerShape({ r, fill, gk, still = false }: { r: number; fill: string; gk?: boolean; still?: boolean }) {
-  return gk ? (
-    <circle r={r} fill={GK_COLOR} stroke={fill} strokeWidth={Math.max(still ? 1.2 : 2.5, r * 0.24)} />
-  ) : (
-    <circle r={r} fill={fill} stroke={NAVY} strokeOpacity={0.55} strokeWidth={still ? 0.8 : 1.5} />
+/**
+ * A player disc as the board draws it (also the tool buttons' icon), in the
+ * match view's style: a soft drop shadow, then the disc. Joukkue A white with a
+ * fine navy edge, Joukkue B navy with a white ring (`fill` NAVY), a neutral a
+ * yellow bib; a goalkeeper pink, ringed in its team's colour. A team colour the
+ * coach picked keeps a fine edge. `shadow` false: no shadow (the small icons).
+ */
+export function PlayerShape({
+  r,
+  fill,
+  gk,
+  neutral = false,
+  still = false,
+  shadow = true,
+}: {
+  r: number;
+  fill: string;
+  gk?: boolean;
+  /** A neutral / joker: the yellow bib (the default neutral colour). */
+  neutral?: boolean;
+  still?: boolean;
+  shadow?: boolean;
+}) {
+  const drop = shadow ? <circle r={r * 1.02} cy={r * 0.13} fill={`rgba(0,0,0,${still ? 0.32 : 0.38})`} data-testid="player-shadow" /> : null;
+  if (gk) {
+    // The keeper: pink, its team's colour as the ring (white for A, navy for B).
+    const ringW = Math.max(still ? 1 : 2.2, r * (fill === NAVY ? 0.155 : 0.14));
+    return (
+      <>
+        {drop}
+        <circle r={r} fill={GK_COLOR} data-testid="player-disc" />
+        <circle r={r - ringW / 2} fill="none" stroke={fill} strokeWidth={ringW} data-testid="player-gk-ring" />
+      </>
+    );
+  }
+  const navy = fill === NAVY;
+  const edge = Math.max(still ? 0.5 : 1, r * 0.055);
+  return (
+    <>
+      {drop}
+      <circle r={r} fill={fill} data-testid="player-disc" />
+      {navy ? (
+        // Joukkue B: the white ring of the match view's dark disc.
+        <circle r={r - Math.max(still ? 0.6 : 1, r * 0.055)} fill="none" stroke="#fff" strokeWidth={Math.max(still ? 1 : 2, r * 0.11)} data-testid="player-ring" />
+      ) : (
+        <circle r={r - edge / 2} fill="none" stroke="rgba(15,23,42,0.22)" strokeWidth={edge} data-neutral={neutral ? 'true' : undefined} />
+      )}
+    </>
   );
 }
 
@@ -222,10 +291,10 @@ export function NetPattern({ id }: { id: string }) {
 }
 
 /** A small picture of a thing for a button (28 x 28). */
-export function ObjectIcon({ type, color, id }: { type: DrillObjectType; color?: string; id: string }) {
+export function ObjectIcon({ type, color, id, px = 28 }: { type: DrillObjectType; color?: string; id: string; /** The picture's size on the screen. */ px?: number }) {
   const r = type === 'goal' || type === 'ladder' ? 5.4 : type === 'goal_small' || type === 'hurdle' ? 9 : 12;
   return (
-    <svg width={28} height={28} viewBox="-14 -14 28 28" aria-hidden="true">
+    <svg width={px} height={px} viewBox="-14 -14 28 28" aria-hidden="true">
       <defs>
         <NetPattern id={id} />
       </defs>
@@ -233,5 +302,56 @@ export function ObjectIcon({ type, color, id }: { type: DrillObjectType; color?:
         <ObjectShape type={type} r={r} color={color} netId={id} />
       </g>
     </svg>
+  );
+}
+
+/**
+ * A round magnet (round 4, design A, owner 2026-12-11): the face the drawing
+ * editor's magnet sheet and the Välineet list share, so a tool on the sheet and
+ * a row of equipment look like the same piece. `on`: the amber ring of the tool
+ * in use.
+ */
+export const MAGNET_FACE: React.CSSProperties = {
+  background: 'radial-gradient(80% 80% at 35% 25%, #2e3b58, #18213a)',
+  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18), 0 6px 10px -4px rgba(0,0,0,0.7), 0 2px 0 #0b1222',
+};
+const MAGNET_ON: React.CSSProperties = {
+  ...MAGNET_FACE,
+  boxShadow: '0 0 0 3px #ffb224, 0 6px 14px -4px rgba(255,160,30,0.5)',
+};
+
+/**
+ * The drawing editor's sheet in the match style (owner r6c 2026-12-11): a flat round button on the
+ * match capsule's navy, the tool in use with the action ring.
+ */
+const MAGNET_FLAT: React.CSSProperties = { background: 'rgba(255,255,255,0.07)' };
+const MAGNET_FLAT_ON: React.CSSProperties = { background: 'rgba(255,178,36,0.12)', boxShadow: '0 0 0 2px #ffb224' };
+
+export function MagnetDisc({
+  px,
+  on = false,
+  flat = false,
+  children,
+  testId = 'magnet-disc',
+}: {
+  px: number | string;
+  on?: boolean;
+  /** The match-style flat face (the drawing editor's sheet). */
+  flat?: boolean;
+  children: React.ReactNode;
+  testId?: string;
+}) {
+  const face = flat ? (on ? MAGNET_FLAT_ON : MAGNET_FLAT) : on ? MAGNET_ON : MAGNET_FACE;
+  return (
+    <span
+      className="flex flex-none items-center justify-center rounded-full text-ink"
+      style={{ width: px, height: px, ...face }}
+      data-flat={flat ? 'true' : undefined}
+      data-on={on ? 'true' : undefined}
+      aria-hidden="true"
+      data-testid={testId}
+    >
+      {children}
+    </span>
   );
 }

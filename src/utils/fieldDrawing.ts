@@ -47,14 +47,54 @@ const FIELD_CONSTANTS = {
  * Creates a noise pattern for grass texture effect.
  * @internal Used only by drawFieldBackground
  */
+/**
+ * Seeded noise tiles, made once per (size, opacity, seed) and reused: a
+ * caller that passes a seed gets the very same texture on every paint (the
+ * training pictures: the same drill always looks identical, and a long list of
+ * thumbnails does not generate noise per picture). Unseeded paints (the match
+ * view) keep drawing fresh Math.random noise exactly as before.
+ */
+const seededNoiseTiles = new Map<string, HTMLCanvasElement | null>();
+
+/** A small deterministic generator (LCG) for the seeded noise. */
+function seededRandom(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
 function createNoisePattern(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  opacity: number
+  opacity: number,
+  seed?: number
 ): CanvasPattern | null {
   if (typeof document === 'undefined') return null;
 
+  if (seed !== undefined) {
+    const key = `${width}x${height}@${opacity}#${seed}`;
+    let tile = seededNoiseTiles.get(key);
+    if (tile === undefined) {
+      tile = createNoiseCanvas(width, height, opacity, seededRandom(seed));
+      seededNoiseTiles.set(key, tile);
+    }
+    return tile ? ctx.createPattern(tile, 'repeat') : null;
+  }
+
+  const noiseCanvas = createNoiseCanvas(width, height, opacity, Math.random);
+  return noiseCanvas ? ctx.createPattern(noiseCanvas, 'repeat') : null;
+}
+
+/** One noise tile: black / white pixels at `opacity`, picked by `random`. */
+function createNoiseCanvas(
+  width: number,
+  height: number,
+  opacity: number,
+  random: () => number
+): HTMLCanvasElement | null {
   const noiseCanvas = document.createElement('canvas');
   noiseCanvas.width = width;
   noiseCanvas.height = height;
@@ -65,7 +105,7 @@ function createNoisePattern(
   const data = imageData.data;
   const alpha = opacity * 255;
   for (let i = 0; i < data.length; i += 4) {
-    const randomValue = Math.random() > 0.5 ? 255 : 0;
+    const randomValue = random() > 0.5 ? 255 : 0;
     data[i] = randomValue;
     data[i + 1] = randomValue;
     data[i + 2] = randomValue;
@@ -73,7 +113,7 @@ function createNoisePattern(
   }
   noiseCtx.putImageData(imageData, 0, 0);
 
-  return ctx.createPattern(noiseCanvas, 'repeat');
+  return noiseCanvas;
 }
 
 /**
@@ -159,14 +199,21 @@ export function getFieldEdgeColors(config: FieldConfig): { top: string; bottom: 
 
 /**
  * Draws the field background (base color and texture).
+ *
+ * `options.seed` makes the texture deterministic (seeded, cached noise tiles):
+ * the training drill pictures pass one so a drill always looks the same and
+ * lists stay fast. Without it (the match view) the noise is random per paint,
+ * as it always was.
  */
 export function drawFieldBackground(
   ctx: CanvasRenderingContext2D,
   W: number,
   H: number,
-  config: FieldConfig
+  config: FieldConfig,
+  options: { seed?: number } = {}
 ): void {
   const { style } = config;
+  const { seed } = options;
 
   if (style.grass === 'clean') {
     drawCleanGrass(ctx, W, H, style.fieldColor, style.centerColor ?? style.fieldColor, style.stripeCount);
@@ -180,14 +227,14 @@ export function drawFieldBackground(
   // 2. Add texture for grass fields
   if (style.showGrassTexture) {
     // Cloud-like pattern
-    const cloudPattern = createNoisePattern(ctx, 400, 400, 0.02);
+    const cloudPattern = createNoisePattern(ctx, 400, 400, 0.02, seed);
     if (cloudPattern) {
       ctx.fillStyle = cloudPattern;
       ctx.fillRect(0, 0, W, H);
     }
 
     // Fine grain pattern
-    const grainPattern = createNoisePattern(ctx, 100, 100, 0.03);
+    const grainPattern = createNoisePattern(ctx, 100, 100, 0.03, seed === undefined ? undefined : seed + 1);
     if (grainPattern) {
       ctx.fillStyle = grainPattern;
       ctx.fillRect(0, 0, W, H);
@@ -211,7 +258,7 @@ export function drawFieldBackground(
     // and a gentle diagonal sheen rather than a strong top-to-bottom dark gradient.
 
     // Subtle grain (kept very low to avoid visual noise)
-    const grainPattern = createNoisePattern(ctx, 140, 140, 0.015);
+    const grainPattern = createNoisePattern(ctx, 140, 140, 0.015, seed === undefined ? undefined : seed + 2);
     if (grainPattern) {
       ctx.globalCompositeOperation = 'overlay';
       ctx.fillStyle = grainPattern;

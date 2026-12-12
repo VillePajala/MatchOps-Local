@@ -1,12 +1,14 @@
 /**
  * The planner field's canvas backdrop: paints the LIVE field's exact pitch
  * (shared painters), repaints on resize coalesced through rAF, skips
- * identical sizes, and cleans up its observer on unmount.
+ * identical sizes (except after a context loss / resume), and cleans up its
+ * observer on unmount.
  */
 import React from 'react';
 import { render, screen, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import PlanFieldBackdrop from './PlanFieldBackdrop';
+import { CANVAS_REPAINT_LATE_MS } from '@/hooks/useCanvasRepaint';
 import { drawFieldBackground, drawFieldMarkings } from '@/utils/fieldDrawing';
 
 jest.mock('@/utils/fieldDrawing', () => ({
@@ -105,6 +107,38 @@ describe('PlanFieldBackdrop', () => {
     expect(mockedBackground).toHaveBeenCalledTimes(2);
     const [, w] = mockedBackground.mock.calls[1];
     expect(w).toBe(320);
+  });
+
+  /**
+   * Android drops the canvas pixels in the background with the size
+   * unchanged: the resume repaint must NOT be skipped by the same-size memo.
+   * @critical - the "pitch lines vanish after background" bug
+   */
+  it('repaints at the same size after the canvas context is restored', () => {
+    jest.useFakeTimers();
+    try {
+      renderBackdrop();
+      expect(mockedBackground).toHaveBeenCalledTimes(1);
+      expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledWith('2d', { willReadFrequently: true });
+
+      // (Fake timers now own requestAnimationFrame too.)
+      act(() => {
+        screen.getByTestId('plan-field-backdrop').dispatchEvent(new Event('contextrestored'));
+      });
+      act(() => {
+        jest.advanceTimersByTime(50); // two frames
+      });
+      expect(mockedBackground).toHaveBeenCalledTimes(2);
+
+      act(() => {
+        jest.advanceTimersByTime(CANVAS_REPAINT_LATE_MS);
+      });
+      expect(mockedBackground).toHaveBeenCalledTimes(3);
+      expect(mockedMarkings).toHaveBeenCalledTimes(3);
+    } finally {
+      jest.clearAllTimers();
+      jest.useRealTimers();
+    }
   });
 
   it('disconnects the observer on unmount', () => {

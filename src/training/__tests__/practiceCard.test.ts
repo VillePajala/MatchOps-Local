@@ -76,7 +76,7 @@ describe('block timer', () => {
   /** @critical start / next block / finish, timed from timestamps. */
   it('starts at the first block, moves on, and ends after the last', () => {
     const timer = startTimer(t0);
-    expect(timer).toEqual({ blockIndex: 0, startedAt: t0 });
+    expect(timer).toEqual({ blockIndex: 0, startedAt: t0, runStartedAt: t0, done: [] });
     expect(timerStatus(timer, s.blocks, t0 + 65_000)).toMatchObject({ blockIndex: 0, elapsedSeconds: 65, remainingSeconds: 600 - 65, round: null });
 
     const second = nextBlock(timer, s.blocks.length, t0 + 600_000)!;
