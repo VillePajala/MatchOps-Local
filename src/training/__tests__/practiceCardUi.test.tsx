@@ -714,6 +714,18 @@ describe('PracticeCard: attendance', () => {
     expect(screen.queryByTestId('card-attendance')).not.toBeInTheDocument();
   });
 
+  /** Back guard (2026-12): the attendance is a layer of its own - back closes it, the card stays. @critical */
+  it('the device back closes the attendance only, then the card', async () => {
+    const { onClose } = renderCard(cardSession());
+    fireEvent.click(screen.getByTestId('card-attendance-open'));
+    expect(screen.getByTestId('card-attendance')).toBeInTheDocument();
+    deviceBack();
+    expect(screen.queryByTestId('card-attendance')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    deviceBack();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   /** r5: "Everyone here" marks the whole roster in one tap. */
   it('marks everyone here in one tap', async () => {
     const { latest } = renderCard(cardSession());

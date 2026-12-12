@@ -2,8 +2,18 @@
  * Unit suite for the single-sentinel hardware-back stack (deep-review):
  * the invariants live here, independent of any host component.
  */
-import { renderHook, act } from '@testing-library/react';
-import { useModalHardwareBack, useHardwareBackSubLevel, __resetModalHardwareBackForTests, isHandlingHardwareBack } from './useModalHardwareBack';
+import React from 'react';
+import { renderHook, act, render as rtlRender, screen } from '@testing-library/react';
+import {
+  useModalHardwareBack,
+  useHardwareBackSubLevel,
+  useHardwareBackReserve,
+  __resetModalHardwareBackForTests,
+  __reserveForTests,
+  BACK_RESERVE_SIZE,
+  isHandlingHardwareBack,
+} from './useModalHardwareBack';
+import { AndroidBackHistory } from '../../tests/utils/androidBackHistory';
 
 describe('useModalHardwareBack (single sentinel)', () => {
   let pushSpy: jest.SpyInstance;
@@ -553,5 +563,135 @@ describe('useModalHardwareBack layered entries (history model)', () => {
     expect(exited).toBe(false);
     sub.unmount();
     view.unmount();
+  });
+});
+
+/**
+ * Treenit back guard (2026-12): the spare-entry reserve, on a history that
+ * drops pushes made while a back is handled and skips entries pushed with no
+ * tap since a back (tests/utils/androidBackHistory).
+ */
+describe('useModalHardwareBack spare reserve (Treenit)', () => {
+  let h: AndroidBackHistory;
+  let tapTarget: HTMLButtonElement;
+
+  beforeEach(() => {
+    __resetModalHardwareBackForTests();
+    h = new AndroidBackHistory().install();
+    tapTarget = document.createElement('button');
+    document.body.appendChild(tapTarget);
+  });
+  afterEach(() => {
+    tapTarget.remove();
+    h.uninstall();
+    __resetModalHardwareBackForTests();
+  });
+
+  /** A surface that opens a "Discard changes?" step when back is pressed while dirty (the drill editor's shape). */
+  function DirtySurface({ onClose }: { onClose: () => void }) {
+    useHardwareBackReserve();
+    const [asking, setAsking] = React.useState(false);
+    useModalHardwareBack(true, () => {
+      setAsking(true);
+      return true;
+    });
+    useHardwareBackSubLevel(!asking, () => setAsking(true));
+    useHardwareBackSubLevel(asking, () => setAsking(false));
+    return React.createElement('div', { 'data-testid': asking ? 'asking' : 'editing', onClick: onClose });
+  }
+
+  it('the match side (no reserve scope) pushes no spares on a tap', async () => {
+    const view = renderHook(() => useModalHardwareBack(true, jest.fn()));
+    await h.tap(tapTarget);
+    expect(__reserveForTests()).toBe(0);
+    expect(h.depth).toBe(1);
+    view.unmount();
+  });
+
+  it('a tap tops the spares up; closing the last surface retires them all', async () => {
+    const close = jest.fn();
+    const view = renderHook(({ open }) => {
+      useHardwareBackReserve();
+      useModalHardwareBack(open, close);
+    }, { initialProps: { open: true } });
+    await h.tap(tapTarget);
+    expect(__reserveForTests()).toBe(BACK_RESERVE_SIZE);
+    expect(h.depth).toBe(1 + BACK_RESERVE_SIZE);
+    view.rerender({ open: false });
+    await h.settle();
+    expect(h.depth).toBe(0);
+    view.unmount();
+  });
+
+  /** @critical the owner's bug: back asks, back keeps editing, back... the app closed. */
+  it('a step opened BY a back takes a spare instead of pushing (nothing dropped, never exits)', async () => {
+        rtlRender(React.createElement(DirtySurface, { onClose: jest.fn() }));
+    await h.tap(tapTarget);
+    for (let i = 0; i < BACK_RESERVE_SIZE; i += 1) {
+      await h.userBack();
+      expect(h.exited).toBe(false);
+      expect(screen.getByTestId(i % 2 === 0 ? 'asking' : 'editing')).toBeInTheDocument();
+    }
+    expect(h.dropped).toBe(0);
+    expect(h.entries.some((e) => e.skippable)).toBe(false);
+  });
+
+  it('spares used up: the step is owed and pushed at the next tap - no drift, no over-retire', async () => {
+        const view = rtlRender(React.createElement(DirtySurface, { onClose: jest.fn() }));
+    await h.tap(tapTarget);
+    for (let i = 0; i < BACK_RESERVE_SIZE + 1; i += 1) await h.userBack();
+    expect(h.exited).toBe(false);
+    expect(h.dropped).toBe(0);
+    expect(screen.getByTestId('asking')).toBeInTheDocument();
+    // The tap pays the owed entry and refills the spares.
+    await h.tap(tapTarget);
+    expect(__reserveForTests()).toBe(BACK_RESERVE_SIZE);
+    await h.userBack();
+    expect(screen.getByTestId('editing')).toBeInTheDocument();
+    view.unmount();
+    await h.settle();
+    expect(h.depth).toBe(0);
+  });
+
+  it('safety net: the bottom surface that keeps itself open on a back re-arms from a spare; the next back closes it, not the app', async () => {
+    let keep = true;
+    const close = jest.fn(() => keep);
+    const view = renderHook(() => {
+      useHardwareBackReserve();
+      useModalHardwareBack(true, close);
+    });
+    await h.tap(tapTarget);
+    // Back #1: the surface keeps itself open; its re-arm takes a spare.
+    await h.userBack();
+    expect(close).toHaveBeenCalledTimes(1);
+    keep = false;
+    await h.userBack();
+    expect(h.exited).toBe(false);
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(h.depth).toBe(0);
+    view.unmount();
+  });
+
+  it('a surface opened with no tap behind it (an AI draft arriving) takes a spare', async () => {
+    const ua = { isActive: true };
+    Object.defineProperty(navigator, 'userActivation', { configurable: true, value: ua });
+    try {
+      const bottom = renderHook(() => {
+        useHardwareBackReserve();
+        useModalHardwareBack(true, jest.fn());
+      });
+      await h.tap(tapTarget);
+      const before = h.depth;
+      ua.isActive = false; // the AI answered long after the tap
+      const draft = renderHook(() => useModalHardwareBack(true, jest.fn()));
+      expect(h.depth).toBe(before); // no push: a spare became its entry
+      expect(__reserveForTests()).toBe(BACK_RESERVE_SIZE - 1);
+      draft.unmount();
+      bottom.unmount();
+      await h.settle();
+      expect(h.depth).toBe(0);
+    } finally {
+      delete (navigator as unknown as { userActivation?: unknown }).userActivation;
+    }
   });
 });

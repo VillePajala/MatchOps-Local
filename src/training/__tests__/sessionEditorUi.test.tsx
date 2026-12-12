@@ -1988,11 +1988,20 @@ describe('SessionEditor r5: the timeline editor', () => {
  */
 describe('Treenit: the device back, one step at a time', () => {
   const t = mockT as unknown as TFunction;
-  const deviceBack = async () => {
-    await act(async () => {
-      window.dispatchEvent(new PopStateEvent('popstate'));
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  /** Lets the hook's deferred work and jsdom's two-task history traversal land. */
+  const settle = () =>
+    act(async () => {
+      for (let i = 0; i < 4; i += 1) await nextTask();
     });
+  // A real traversal of jsdom's history (not a bare popstate): the entries the
+  // back stack pushes, retires and keeps in reserve stay in step with it (back guard).
+  const deviceBack = async () => {
+    await settle();
+    await act(async () => {
+      window.history.back();
+    });
+    await settle();
   };
   const drillBlock = { id: 'b1', type: 'activity' as const, phase: 'main' as const, minutes: 12, drillId: 'drill_1', title: 'Rondo 4v1' };
 
