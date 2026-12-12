@@ -3,6 +3,11 @@
   "releases": [
     {
       "date": "2026-12-12",
+      "en": ["Bug fix: the pitch no longer loses its grass and lines when you come back to the app from the background."],
+      "fi": ["Korjaus: kentän nurmi ja viivat eivät enää katoa, kun palaat sovellukseen taustalta."]
+    },
+    {
+      "date": "2026-12-12",
       "en": ["Statistics: choose in Settings whether players appear by nickname or full name."],
       "fi": ["Tilastot: valitse asetuksista, näytetäänkö pelaajista lempinimi vai koko nimi."]
     },

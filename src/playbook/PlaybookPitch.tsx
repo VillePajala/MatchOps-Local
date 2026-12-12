@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { SOCCER_FIELD_CONFIG } from '@/config/fieldConfigs';
 import type { FieldConfig } from '@/types/fieldConfig';
 import { drawFieldBackground, drawFieldMarkings } from '@/utils/fieldDrawing';
+import { useCanvasRepaint } from '@/hooks/useCanvasRepaint';
 import { DISC_RADIUS_RATIO, OPP_DISC_SCALE, PITCH_LENGTH, PITCH_WIDTH, type ArrowKind, type ConceptPlayer, type Point } from './types';
 import type { ResolvedArrow, ResolvedStep, ResolvedZone } from './resolveStep';
 import { bendControl, easeStandard, quadPoint, type StepMotion } from './motion';
@@ -95,18 +96,27 @@ export function GrassCanvas({
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const paintH = fullHeight ?? height;
-  useEffect(() => {
+  const paint = useCallback(() => {
     const canvas = ref.current;
     if (!canvas || width <= 0 || height <= 0) return;
     const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 3) : 1;
+    // Re-assigning the size also re-creates a backing store the browser dropped.
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
-    const ctx = canvas.getContext('2d');
+    // Static scenery: willReadFrequently keeps it a CPU-backed canvas, which
+    // Android does not wipe in the background like a GPU one.
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawFieldBackground(ctx, width, paintH, config);
     if (markings) drawFieldMarkings(ctx, width, paintH, config);
   }, [width, height, paintH, config, markings]);
+  // Painted once per size/prop change; the hook repaints after the browser
+  // drops the canvas pixels in the background (context loss, app resume).
+  useCanvasRepaint(ref, paint);
+  useEffect(() => {
+    paint();
+  }, [paint]);
   return (
     <canvas
       ref={ref}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import {
   bendControl,
   easeStandard,
@@ -12,7 +12,8 @@ import {
   quadPoint,
 } from '../motion';
 import { resolveStep } from '../resolveStep';
-import PlaybookPitch, { discRadii } from '../PlaybookPitch';
+import PlaybookPitch, { discRadii, GrassCanvas } from '../PlaybookPitch';
+import { CANVAS_REPAINT_LATE_MS } from '@/hooks/useCanvasRepaint';
 import { LINT_DISC_RADIUS } from '../validateConcept';
 import { DISC_RADIUS_RATIO, OPP_DISC_SCALE, PITCH_LENGTH, PITCH_WIDTH, type Concept, type Point } from '../types';
 
@@ -285,5 +286,40 @@ describe('PlaybookPitch disc size', () => {
   it('lintConcept checks spacing with the same ratio, in concept units', () => {
     expect(LINT_DISC_RADIUS.us).toBeCloseTo(DISC_RADIUS_RATIO * PITCH_WIDTH, 10);
     expect(LINT_DISC_RADIUS.opp).toBeCloseTo(DISC_RADIUS_RATIO * OPP_DISC_SCALE * PITCH_WIDTH, 10);
+  });
+});
+
+/**
+ * GrassCanvas paints the pitch once; after Chrome drops the canvas pixels in
+ * the background (context loss) it must paint again, on a CPU-backed context.
+ * @critical - the "pitch lines vanish after background" bug
+ */
+describe('GrassCanvas repaint', () => {
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  });
+
+  it('paints on a willReadFrequently context and repaints after the context is restored', () => {
+    jest.useFakeTimers();
+    // jest-canvas-mock's getContext is a jest.fn: count the calls on THIS canvas
+    // (the painters also create pattern canvases of their own).
+    const getContext = HTMLCanvasElement.prototype.getContext as unknown as jest.Mock;
+    const { container } = render(<GrassCanvas width={200} height={300} />);
+    const canvas = container.querySelector('canvas') as HTMLCanvasElement;
+    const paintsOnCanvas = () =>
+      getContext.mock.contexts.filter((c, i) => c === canvas && getContext.mock.calls[i][0] === '2d');
+    expect(paintsOnCanvas()).toHaveLength(1);
+    const first = getContext.mock.contexts.indexOf(canvas);
+    expect(getContext.mock.calls[first]).toEqual(['2d', { willReadFrequently: true }]);
+
+    act(() => {
+      canvas.dispatchEvent(new Event('contextrestored'));
+    });
+    act(() => {
+      jest.advanceTimersByTime(CANVAS_REPAINT_LATE_MS + 50);
+    });
+    // Double-rAF repaint + the late repaint.
+    expect(paintsOnCanvas()).toHaveLength(3);
   });
 });
