@@ -31,3 +31,27 @@ describe('PlayerStatsTable empty state', () => {
     expect(screen.getByText('No Players Match Filter')).toBeInTheDocument();
   });
 });
+
+/**
+ * Settings -> Player names in statistics.
+ * @critical
+ */
+describe('PlayerStatsTable name style', () => {
+  const rows = [
+    { id: 'p1', name: 'Aino Virtanen', nickname: 'Ainu', goals: 1, assists: 0, totalScore: 1, gamesPlayed: 1, avgPoints: 1 },
+    { id: 'p2', name: 'Eero Mäki', nickname: '', goals: 0, assists: 1, totalScore: 1, gamesPlayed: 1, avgPoints: 1 },
+  ] as unknown as React.ComponentProps<typeof PlayerStatsTable>['playerStats'];
+
+  it('shows full names by default', () => {
+    render(<PlayerStatsTable {...props} playerStats={rows} />);
+    expect(screen.getByText('Aino Virtanen')).toBeInTheDocument();
+    expect(screen.queryByText('Ainu')).not.toBeInTheDocument();
+  });
+
+  it('shows nicknames, and the full name for a player without one', () => {
+    render(<PlayerStatsTable {...props} playerStats={rows} nameStyle="nickname" />);
+    expect(screen.getByText('Ainu')).toBeInTheDocument();
+    expect(screen.queryByText('Aino Virtanen')).not.toBeInTheDocument();
+    expect(screen.getByText('Eero Mäki')).toBeInTheDocument();
+  });
+});

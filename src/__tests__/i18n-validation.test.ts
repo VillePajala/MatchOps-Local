@@ -898,7 +898,8 @@ describe('Translation File Validation', () => {
       // Merged with master (#1213 departure drive time: +2). 5136.
       // Editor layout r6d: +9 (diagram sizeChipShort, layoutsShort, multiTile, multiExit, selectLongPress, turn90, mirror,
       // turnTooBig, transformGroup). 5145.
-      expect(enKeys.length).toBe(5145);
+      // Player names in statistics (master): +4 settingsModal.statsNameStyle*. 5149.
+      expect(enKeys.length).toBe(5149);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1202,7 +1203,8 @@ describe('Translation File Validation', () => {
       // Magnet row (owner r5): -7 (diagram more, moreTitle, moreAside, moreGroup.players/equipment/draw, zoneRectLong). 5125.
       // Merged with master (#1213 departure drive time: +2). 5136.
       // Editor layout r6d: +9 (see EN above). 5145.
-      expect(fiKeys.length).toBe(5145);
+      // Player names in statistics (master, +4, see EN above). 5149.
+      expect(fiKeys.length).toBe(5149);
     });
   });
 });

@@ -6,6 +6,8 @@ import { LINES, computePositionDiversity } from '@/utils/positionDiversity';
 import { positionIdsForGame, type PositionSourceGame } from '@/utils/playtimePlanner/dayReport';
 import { POSITION_IDS, type PositionCategory } from '@/config/positions';
 import { segmentTrackStyle, segmentStyle, segmentSelectedStyle } from '@/styles/modalStyles';
+import { statsPlayerName } from '@/utils/playerDisplayName';
+import type { StatsNameStyle } from '@/types/settings';
 
 interface PositionBalanceSectionProps {
   /**
@@ -16,6 +18,8 @@ interface PositionBalanceSectionProps {
   games: PositionSourceGame[];
   /** Roster for resolving player names. */
   players: Player[];
+  /** Settings -> Player names in statistics (default 'full'). */
+  nameStyle?: StatsNameStyle;
 }
 
 type Mode = 'lines' | 'positions';
@@ -33,7 +37,7 @@ const toggleBtn = (active: boolean) => (active ? segmentSelectedStyle : segmentS
  * caption reports in how many games positions were actually recorded, and the
  * table is greyed when that coverage is thin. Descriptive, compare-to-self.
  */
-export const PositionBalanceSection: React.FC<PositionBalanceSectionProps> = ({ games, players }) => {
+export const PositionBalanceSection: React.FC<PositionBalanceSectionProps> = ({ games, players, nameStyle = 'full' }) => {
   const { t } = useTranslation();
   const [mode, setMode] = useState<Mode>('lines');
 
@@ -44,7 +48,10 @@ export const PositionBalanceSection: React.FC<PositionBalanceSectionProps> = ({ 
     [games],
   );
 
-  const nameById = useMemo(() => new Map(players.map(p => [p.id, p.name])), [players]);
+  const nameById = useMemo(
+    () => new Map(players.map(p => [p.id, statsPlayerName(p, nameStyle)])),
+    [players, nameStyle],
+  );
   const nameOf = (id: string) => nameById.get(id) ?? id;
 
   // Narrow players first, then the most concentrated, then by name - so the

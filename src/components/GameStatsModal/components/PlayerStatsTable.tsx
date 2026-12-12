@@ -9,6 +9,8 @@ import { HiArrowUp, HiArrowDown } from 'react-icons/hi2';
 import { PlayerStatRow } from '@/types';
 import { SortableColumn, SortDirection } from '../types';
 import { formatAppDecimal } from '@/utils/localeFormat';
+import { statsPlayerName } from '@/utils/playerDisplayName';
+import type { StatsNameStyle } from '@/types/settings';
 
 interface PlayerStatsTableProps {
   playerStats: PlayerStatRow[];
@@ -24,6 +26,8 @@ interface PlayerStatsTableProps {
   onPlayerRowClick: (player: PlayerStatRow) => void;
   /** Whether a name filter is typed - decides the empty-table text (review 7.L4). */
   hasNameFilter?: boolean;
+  /** Settings -> Player names in statistics (default 'full'). */
+  nameStyle?: StatsNameStyle;
 }
 
 export function PlayerStatsTable({
@@ -34,6 +38,7 @@ export function PlayerStatsTable({
   onSort,
   onPlayerRowClick,
   hasNameFilter = false,
+  nameStyle = 'full',
 }: PlayerStatsTableProps) {
   const { t } = useTranslation();
 
@@ -110,7 +115,7 @@ export function PlayerStatsTable({
               className="h-12 border-t border-hairline cursor-pointer transition-colors hover:bg-white/[0.03]"
               onClick={() => onPlayerRowClick(player)}
             >
-              <td className="pl-4 pr-1 py-1 font-medium leading-tight text-ink break-words">{player.name}</td>
+              <td className="pl-4 pr-1 py-1 font-medium leading-tight text-ink break-words">{statsPlayerName(player, nameStyle)}</td>
               {valueCell('gamesPlayed', player.gamesPlayed)}
               {valueCell('goals', player.goals)}
               {valueCell('assists', player.assists)}

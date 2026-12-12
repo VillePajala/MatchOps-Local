@@ -3275,6 +3275,30 @@ describe('SupabaseDataStore', () => {
         expect(settings.assessmentTemplate).toBe('balanced');
       });
 
+      /** Migration 084: checked, not cast; NULL or unknown stays unset (= full name). @critical */
+      it.each([
+        ['nickname', 'nickname'],
+        ['full', 'full'],
+        [null, undefined],
+        ['initials', undefined],
+      ])('reads stats_name_style %p as %p', async (stored, expected) => {
+        mockQueryBuilder.single = jest.fn().mockResolvedValue({
+          data: {
+            id: 'settings_123', user_id: 'user_123', current_game_id: null,
+            last_home_team_name: '', language: 'fi', has_seen_app_guide: false,
+            use_demand_correction: false, has_configured_season_dates: false,
+            club_season_start_date: '2000-11-15', club_season_end_date: '2000-11-14',
+            is_drawing_mode_enabled: false, home_view: null,
+            stats_name_style: stored, updated_at: null,
+          },
+          error: null,
+        });
+
+        const settings = await dataStore.getSettings();
+
+        expect(settings.statsNameStyle).toBe(expected);
+      });
+
       it('should preserve isDrawingModeEnabled setting', async () => {
         const mockRow = {
           id: 'settings_123',
@@ -3417,6 +3441,42 @@ describe('SupabaseDataStore', () => {
         // Verify isDrawingModeEnabled is included in saved data
         expect(savedData).not.toBeNull();
         expect(savedData!.is_drawing_mode_enabled).toBe(true);
+      });
+
+      /**
+       * Player names in statistics (migration 084). Sent only once chosen, and
+       * only a known value: the column's CHECK would reject anything else and
+       * stop the whole settings row from syncing.
+       * @critical
+       */
+      describe('stats name style (migration 084)', () => {
+        const base: AppSettings = { currentGameId: null, language: 'fi' };
+        const captureUpsert = () => {
+          const calls: Array<Record<string, unknown>> = [];
+          mockQueryBuilder.upsert = jest.fn().mockImplementation((data) => {
+            calls.push(data);
+            return Promise.resolve({ error: null });
+          });
+          return calls;
+        };
+
+        it.each(['full', 'nickname'] as const)('writes %p', async (style) => {
+          const calls = captureUpsert();
+          await dataStore.saveSettings({ ...base, statsNameStyle: style });
+          expect(calls[0].stats_name_style).toBe(style);
+        });
+
+        it('leaves the column out while the coach has not chosen', async () => {
+          const calls = captureUpsert();
+          await dataStore.saveSettings(base);
+          expect(calls[0]).not.toHaveProperty('stats_name_style');
+        });
+
+        it('leaves the column out for a value it does not know', async () => {
+          const calls = captureUpsert();
+          await dataStore.saveSettings({ ...base, statsNameStyle: 'initials' as never });
+          expect(calls[0]).not.toHaveProperty('stats_name_style');
+        });
       });
     });
 

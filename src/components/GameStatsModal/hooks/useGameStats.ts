@@ -10,6 +10,7 @@ import { GameStatsParams, SavedGame } from '../types';
 import { filterGameIds } from '../utils/gameFilters';
 import { DEFAULT_CLUB_SEASON_START_DATE, DEFAULT_CLUB_SEASON_END_DATE } from '@/config/clubSeasonDefaults';
 import { adjustmentInScope } from '@/utils/adjustmentScope';
+import { statsPlayerName } from '@/utils/playerDisplayName';
 
 interface UseGameStatsResult {
   stats: PlayerStatRow[];
@@ -45,6 +46,7 @@ export function useGameStats(params: GameStatsParams): UseGameStatsResult {
     filterText,
     adjustments = [],
     playerPool = [],
+    nameStyle = 'full',
   } = params;
 
   // Calculate player stats
@@ -248,8 +250,9 @@ export function useGameStats(params: GameStatsParams): UseGameStatsResult {
 
         switch (sortColumn) {
           case 'name':
-            aValue = a.name.toLowerCase();
-            bValue = b.name.toLowerCase();
+            // By the name the table shows (Settings: full name or nickname).
+            aValue = statsPlayerName(a, nameStyle).toLowerCase();
+            bValue = statsPlayerName(b, nameStyle).toLowerCase();
             break;
           case 'goals':
             aValue = a.goals;
@@ -310,6 +313,7 @@ export function useGameStats(params: GameStatsParams): UseGameStatsResult {
     selectedPlayerIds,
     adjustments,
     playerPool,
+    nameStyle,
   ]);
 
   // Calculate totals

@@ -46,6 +46,7 @@ const PERSISTED: Array<[setting: string, column: string]> = [
   ['appLayout', 'app_layout'],
   ['onboardingMilestones', 'onboarding_milestones'],
   ['diagnosticsEnabled', 'diagnostics_enabled'],
+  ['statsNameStyle', 'stats_name_style'],
 ];
 
 describe('every setting survives the round trip to the cloud', () => {

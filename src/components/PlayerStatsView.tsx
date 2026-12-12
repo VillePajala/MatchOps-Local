@@ -2,6 +2,8 @@
 
 import { playersForRedaction } from '@/utils/gamePacket';
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
+import { statsPlayerName } from '@/utils/playerDisplayName';
+import type { StatsNameStyle } from '@/types/settings';
 import { useTranslation } from 'react-i18next';
 import { selectStyle, secondaryButtonStyle, neutralBadgeStyle } from '@/styles/modalStyles';
 import { useToast } from '@/contexts/ToastProvider';
@@ -95,9 +97,15 @@ interface PlayerStatsViewProps {
   teams?: Team[];
   /** Off hides the development report even where ratings exist (default true for callers that predate the setting). */
   assessmentsEnabled?: boolean;
+  /**
+   * Settings -> Player names in statistics (default 'full'). On screen only: the
+   * player summary and the development card are shared documents and keep the
+   * full name, like the Excel export.
+   */
+  nameStyle?: StatsNameStyle;
 }
 
-const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, onGameClick, seasons, tournaments, teamId, selectedClubSeason, clubSeasonStartDate, clubSeasonEndDate, selectedGameTypeFilter = 'all', selectedGenderFilter = 'all', includeFriendlies = false, masterRoster, teams = [] , assessmentsEnabled = true }) => {
+const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, onGameClick, seasons, tournaments, teamId, selectedClubSeason, clubSeasonStartDate, clubSeasonEndDate, selectedGameTypeFilter = 'all', selectedGenderFilter = 'all', includeFriendlies = false, masterRoster, teams = [] , assessmentsEnabled = true, nameStyle = 'full' }) => {
   const { t, i18n } = useTranslation();
   const { showToast } = useToast();
   const { userId } = useDataStore();
@@ -469,7 +477,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
         {/* The name heading is visually hidden: the player picker right above
             already shows the name (review round 2, 11b), but screen readers still
             get a heading that says whose statistics follow. */}
-        <h2 className="sr-only">{player.name}</h2>
+        <h2 className="sr-only">{statsPlayerName(player, nameStyle)}</h2>
 
         {/* Filter Status Indicator */}
         {selectedClubSeason !== 'all' && unfilteredPlayerStats && unfilteredPlayerStats.totalGames > playerStats.totalGames && (

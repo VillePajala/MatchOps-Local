@@ -42,6 +42,7 @@ import GameNoteComposer from './GameStatsModal/components/GameNoteComposer';
 import { buildTasoReport, hasTasoNumber } from '@/utils/tasoReport';
 import GameWrapUpCard from './GameWrapUpCard';
 import { buildGameRecap } from '@/utils/gameRecap';
+import { resolveStatsNameStyle, statsPlayerName } from '@/utils/playerDisplayName';
 import { extraTimeGoals } from '@/utils/matchStructure';
 import { competitionRowRelevant, computeGameCompleteness } from '@/utils/gameCompleteness';
 import { useAppLayout } from '@/hooks/useAppLayout';
@@ -410,6 +411,8 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
   const clubSeasonStartDate = settings?.clubSeasonStartDate ?? DEFAULT_CLUB_SEASON_START_DATE;
   const clubSeasonEndDate = settings?.clubSeasonEndDate ?? DEFAULT_CLUB_SEASON_END_DATE;
   const hasConfiguredSeasonDates = settings?.hasConfiguredSeasonDates ?? false;
+  // Settings -> Player names in statistics: full name (default) or nickname.
+  const nameStyle = resolveStatsNameStyle(settings);
   // Off by default (owner decision 2026-09-09), and removed for everyone for
   // now (2026-11, see useAssessmentsEnabled). One value feeds the spine step,
   // the checklist, the team card and the player view, so they cannot disagree.
@@ -558,6 +561,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
     // The name filter belongs to the table; the Player tab has no filter box and must
     // find the chosen player's row whatever was typed there (review 5.7).
     filterText: activeTab === 'player' ? '' : filterText,
+    nameStyle,
     adjustments: allAdjustments,
     playerPool,
   });
@@ -910,9 +914,8 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
    * from the saved record instead of arriving as a prop.
    */
   const captainId = currentGameId ? savedGames?.[currentGameId]?.captainId : undefined;
-  const captainName = captainId
-    ? availablePlayers.find(p => p.id === captainId)?.name
-    : undefined;
+  const captainPlayer = captainId ? availablePlayers.find(p => p.id === captainId) : undefined;
+  const captainName = captainPlayer ? statsPlayerName(captainPlayer, nameStyle) : undefined;
 
   // Taso needs a shirt number for every player on the sheet; the sheet shows
   // "–" for a missing one, and the finish screen says how many are missing.
@@ -1133,6 +1136,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
               onSort={handleSort}
               onPlayerRowClick={handlePlayerRowClick}
               hasNameFilter={filterText.trim() !== ''}
+              nameStyle={nameStyle}
             />
           </div>
         </>
@@ -1183,6 +1187,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
             onEditGoalTimeChange={goalEditorHook.setEditGoalTime}
             onEditGoalScorerChange={goalEditorHook.setEditGoalScorerId}
             onEditGoalAssisterChange={goalEditorHook.setEditGoalAssisterId}
+            nameStyle={nameStyle}
             onAddGoal={onAddGoal}
           />
         </>
@@ -1557,7 +1562,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
                     <Combobox.Input
                       className={selectStyle}
                       onChange={(e) => setPlayerQuery(e.target.value)}
-                      displayValue={(p: Player | null) => (p ? p.name : '')}
+                      displayValue={(p: Player | null) => (p ? statsPlayerName(p, nameStyle) : '')}
                       placeholder={t('playerStats.selectPlayerLabel', 'Select Player')}
                     />
                     <Combobox.Button
@@ -1604,6 +1609,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
                 includeFriendlies={includeFriendlies}
                 teams={teams}
                 assessmentsEnabled={assessmentsEnabled}
+                nameStyle={nameStyle}
               />
             </div>
           ) : (
@@ -1830,7 +1836,7 @@ const GameStatsModal: React.FC<GameStatsModalProps> = ({
               {/* Position balance - full-width, below the two-column stats grid */}
               {(activeTab === 'season' || activeTab === 'tournament' || activeTab === 'overall') && !scopeIsEmpty && (
                 <div className="mt-6">
-                  <PositionBalanceSection games={scopedGames} players={playerPool} />
+                  <PositionBalanceSection games={scopedGames} players={playerPool} nameStyle={nameStyle} />
                 </div>
               )}
               {/* Same scope as the tables above it, so the denominator matches

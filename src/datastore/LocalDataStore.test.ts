@@ -2434,6 +2434,22 @@ describe('LocalDataStore', () => {
         const settings = await dataStore.getSettings();
         expect(settings.lastHomeTeamName).toBe('Legacy Team Name');
       });
+
+      /**
+       * Player names in statistics: the whole settings object is kept locally,
+       * so the value round-trips; one the app does not know is dropped and
+       * reads as unset (= full name), the same as the cloud reader.
+       * @critical
+       */
+      it('keeps a known stats name style and drops an unknown one', async () => {
+        mockGetStorageItem.mockResolvedValue(JSON.stringify({ ...mockSettings, statsNameStyle: 'nickname' }));
+        expect((await dataStore.getSettings()).statsNameStyle).toBe('nickname');
+
+        mockGetStorageItem.mockResolvedValue(JSON.stringify({ ...mockSettings, statsNameStyle: 'initials' }));
+        const settings = await dataStore.getSettings();
+        expect(settings).not.toHaveProperty('statsNameStyle');
+        expect(settings.language).toBe('en');
+      });
     });
 
     describe('saveSettings', () => {
@@ -2464,6 +2480,16 @@ describe('LocalDataStore', () => {
         expect(updated.language).toBe('fi');
         expect(updated.currentGameId).toBe('game_1'); // Preserved from original
         expect(mockSetStorageItem).toHaveBeenCalled();
+      });
+
+      it('persists the stats name style', async () => {
+        mockGetStorageItem.mockResolvedValue(JSON.stringify(mockSettings));
+
+        const updated = await dataStore.updateSettings({ statsNameStyle: 'nickname' });
+
+        expect(updated.statsNameStyle).toBe('nickname');
+        const savedJson = mockSetStorageItem.mock.calls.find((call) => call[0] === 'soccerAppSettings')?.[1];
+        expect(JSON.parse(savedJson as string).statsNameStyle).toBe('nickname');
       });
 
       it('should migrate legacy month fields when called before getSettings', async () => {
