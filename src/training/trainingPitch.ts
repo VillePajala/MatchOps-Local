@@ -27,8 +27,8 @@
  */
 
 import type { FieldConfig } from '@/types/fieldConfig';
-import { drawFieldBackground, drawFieldMarkings } from '@/utils/fieldDrawing';
-import type { DrillDiagramArea } from './types';
+import { drawFieldBackground, drawFieldBounds, drawFieldMarkings } from '@/utils/fieldDrawing';
+import type { DrillDiagramArea, PitchLinesStyle } from './types';
 
 /** The fixed seed of every training picture's grass texture (deterministic, cached). */
 export const TRAINING_GRASS_SEED = 7;
@@ -47,6 +47,26 @@ const SMALL_BOARD_PX = 240;
 const SMALL_LINE_ALPHA = 0.92;
 
 /**
+ * "Himmeät" (owner-approved r10, 2026-12-13): every line at about 0.27 white, brightening on small
+ * pictures only up to 0.50 (its own ceiling); a lighter shadow; the nets faded; the quarter's cut
+ * edge 0.22 (0.40 on small pictures). The Ruutu square's edge never changes.
+ */
+const FAINT_LINE_ALPHA = 0.27;
+const FAINT_SMALL_LINE_ALPHA = 0.5;
+const FAINT_EDGE_ALPHA = 0.22;
+const FAINT_SMALL_EDGE_ALPHA = 0.4;
+const FAINT_LINE_SHADOW = { color: 'rgba(0, 0, 0, 0.12)', blur: 1, offsetY: 0.5 };
+
+/** The nets' look per style: the mesh, the frame, the bar on the line (alpha of white), the shadow's blur. */
+const NET_LOOK: Record<'normal' | 'faint', { mesh: number; frame: number; bar: number; blur: number }> = {
+  normal: { mesh: 0.32, frame: 0.75, bar: 0.95, blur: 1.5 },
+  faint: { mesh: 0.14, frame: 0.36, bar: 0.48, blur: 0.8 },
+};
+
+/** How far toward the small-picture brightness a board this wide is (0 on large boards, 1 at 60 px). */
+const smallT = (W: number): number => (W >= SMALL_BOARD_PX ? 0 : Math.min(1, (SMALL_BOARD_PX - Math.max(0, W)) / (SMALL_BOARD_PX - 60)));
+
+/**
  * The lines' width for a board this wide: the match view's 2 px on the editor's
  * board, finer on cards, never under 1 px (a 76 px thumbnail keeps its lines).
  */
@@ -57,7 +77,8 @@ export const trainingLineWidth = (W: number): number => Math.max(1, Math.min(2, 
  * view's own value on large boards, brighter on small ones so the thin lines
  * still read at 76 px.
  */
-export function trainingLineAlpha(W: number, config: FieldConfig): number {
+export function trainingLineAlpha(W: number, config: FieldConfig, style: PitchLinesStyle = 'all'): number {
+  if (style === 'faint') return FAINT_LINE_ALPHA + (FAINT_SMALL_LINE_ALPHA - FAINT_LINE_ALPHA) * smallT(W);
   const base = config.style.lineOpacity ?? 0.6;
   if (W >= SMALL_BOARD_PX) return base;
   const t = Math.min(1, (SMALL_BOARD_PX - Math.max(0, W)) / (SMALL_BOARD_PX - 60));
@@ -77,7 +98,9 @@ export const AREA_EDGE_ALPHA = 0.38;
 const SMALL_EDGE_ALPHA = 0.6;
 
 /** The soft edge's brightness for a board this wide: brighter on small pictures, like the lines. */
-export function trainingEdgeAlpha(W: number): number {
+export function trainingEdgeAlpha(W: number, style: PitchLinesStyle = 'all'): number {
+  // (Only the quarter's cut edge passes a style: the Ruutu square's edge is the same in every style.)
+  if (style === 'faint') return FAINT_EDGE_ALPHA + (FAINT_SMALL_EDGE_ALPHA - FAINT_EDGE_ALPHA) * smallT(W);
   if (W >= SMALL_BOARD_PX) return AREA_EDGE_ALPHA;
   const t = Math.min(1, (SMALL_BOARD_PX - Math.max(0, W)) / (SMALL_BOARD_PX - 60));
   return AREA_EDGE_ALPHA + (SMALL_EDGE_ALPHA - AREA_EDGE_ALPHA) * t;
@@ -134,11 +157,17 @@ const quarterPitchSize = (W: number, H: number): { w: number; h: number } => ({
 
 
 /** The match view's line drawing with the training line width / brightness and no goal bar (the net is ours). */
-export function trainingLineConfig(config: FieldConfig, W: number): FieldConfig {
-  const alpha = trainingLineAlpha(W, config);
+export function trainingLineConfig(config: FieldConfig, W: number, style: PitchLinesStyle = 'all'): FieldConfig {
+  const alpha = trainingLineAlpha(W, config, style);
   return {
     ...config,
-    style: { ...config.style, lineColor: `rgba(255, 255, 255, ${alpha.toFixed(2)})`, lineOpacity: alpha, lineWidth: trainingLineWidth(W) },
+    style: {
+      ...config.style,
+      lineColor: `rgba(255, 255, 255, ${alpha.toFixed(2)})`,
+      lineOpacity: alpha,
+      lineWidth: trainingLineWidth(W),
+      ...(style === 'faint' ? { lineShadow: FAINT_LINE_SHADOW } : {}),
+    },
     goal: { ...config.goal, height: 0 },
   };
 }
@@ -158,17 +187,27 @@ export function paintTrainingGrass(ctx: CanvasRenderingContext2D, w: number, h: 
  * the line in the lines' own white. Centred on `cx` (default the board's middle;
  * a quarter's goal sits on its cut edge), `depth` px deep.
  */
-function drawNet(ctx: CanvasRenderingContext2D, W: number, y: number, goalWidth: number, dir: -1 | 1, cx: number = W / 2, depth: number = trainingNetDepth(W)) {
+function drawNet(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  y: number,
+  goalWidth: number,
+  dir: -1 | 1,
+  cx: number = W / 2,
+  style: PitchLinesStyle = 'all',
+  depth: number = trainingNetDepth(W),
+) {
+  const look = NET_LOOK[style === 'faint' ? 'faint' : 'normal'];
   const sc = trainingLineWidth(W) / 2;
   const x0 = cx - goalWidth / 2;
   const x1 = cx + goalWidth / 2;
   const back = y + dir * depth;
   ctx.save();
   ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-  ctx.shadowBlur = 1.5 * sc;
+  ctx.shadowBlur = look.blur * sc;
   ctx.shadowOffsetY = 0.5;
   const step = Math.max(1.6, 2.6 * sc);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+  ctx.strokeStyle = `rgba(255, 255, 255, ${look.mesh})`;
   ctx.lineWidth = Math.max(0.5, 0.7 * sc);
   ctx.beginPath();
   for (let x = x0 + step; x < x1 - 0.5; x += step) {
@@ -180,7 +219,7 @@ function drawNet(ctx: CanvasRenderingContext2D, W: number, y: number, goalWidth:
     ctx.lineTo(x1, y + dir * d);
   }
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+  ctx.strokeStyle = `rgba(255, 255, 255, ${look.frame})`;
   ctx.lineWidth = Math.max(1, 1.6 * sc);
   ctx.lineJoin = 'round';
   ctx.beginPath();
@@ -189,7 +228,7 @@ function drawNet(ctx: CanvasRenderingContext2D, W: number, y: number, goalWidth:
   ctx.lineTo(x1, back);
   ctx.lineTo(x1, y);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+  ctx.strokeStyle = `rgba(255, 255, 255, ${look.bar})`;
   ctx.lineWidth = Math.max(1.4, 2.4 * sc);
   ctx.beginPath();
   ctx.moveTo(x0, y);
@@ -217,6 +256,8 @@ export interface QuarterPitchOptions {
    * mirrored quarter is the same 34 x 52.5 m rectangle). No stored field or UI exists for it yet.
    */
   mirror?: boolean;
+  /** The lines' style (the drill's "Kentän viivat"). */
+  style?: PitchLinesStyle;
 }
 
 /**
@@ -234,7 +275,7 @@ export function drawQuarterPitch(
   W: number,
   H: number,
   config: FieldConfig,
-  { fill, mirror = false }: QuarterPitchOptions = {},
+  { fill, mirror = false, style = 'all' }: QuarterPitchOptions = {},
 ): void {
   if (!(W > 0 && H > 0)) return;
   const m = TRAINING_LINE_MARGIN;
@@ -254,15 +295,17 @@ export function drawQuarterPitch(
   ctx.beginPath();
   ctx.rect(left, f.y, cut - left, Math.max(0, H - m + lw / 2 - f.y));
   ctx.clip();
-  drawFieldMarkings(ctx, whole.w, whole.h, trainingLineConfig(config, W));
+  // "Vain rajat": the whole pitch's boundary and halfway line, clipped to the quarter: its touchline,
+  // goal line and halfway line (the cut edge is drawn below in every style).
+  (style === 'bounds' ? drawFieldBounds : drawFieldMarkings)(ctx, whole.w, whole.h, trainingLineConfig(config, W, style));
   const futsal = config.gameType === 'futsal';
   const goalWidth = futsal ? whole.w * config.goal.width : (GOAL_WIDTH_M * (whole.w - 2 * m)) / PITCH_WIDTH_M;
   // The net as deep on the screen as on the other pitches of this board width (owner 2026-12-12: not
   // doubled by the 2x drawing), so its run-off matches theirs; the goal's width is to scale.
-  drawNet(ctx, W, m, goalWidth, -1, cut);
+  drawNet(ctx, W, m, goalWidth, -1, cut, style);
   ctx.restore();
   // The cut edge: the pitch's long centre line, just inside the board (the whole stroke shows).
-  ctx.strokeStyle = `rgba(255, 255, 255, ${trainingEdgeAlpha(W).toFixed(2)})`;
+  ctx.strokeStyle = `rgba(255, 255, 255, ${trainingEdgeAlpha(W, style).toFixed(2)})`;
   ctx.lineWidth = Math.max(1, lw * 0.9);
   ctx.setLineDash(quarterCutDash(W));
   ctx.beginPath();
@@ -290,6 +333,8 @@ export interface TrainingPitchPaint {
    * screen all the same (its light and stripes as on the match view).
    */
   turn?: 0 | 90;
+  /** The drill's lines style ("Kentän viivat"; default all). The Ruutu square ignores it. */
+  linesStyle?: PitchLinesStyle;
 }
 
 /**
@@ -297,7 +342,7 @@ export interface TrainingPitchPaint {
  * lines and the goals' nets onto `ctx`, in the board's own coordinates (the
  * caller sets any transform: the device pixel ratio, a picture's turn).
  */
-export function paintTrainingPitch(ctx: CanvasRenderingContext2D, { W, H, area, config, fill, lines, grass = true, turn = 0 }: TrainingPitchPaint): void {
+export function paintTrainingPitch(ctx: CanvasRenderingContext2D, { W, H, area, config, fill, lines, grass = true, turn = 0, linesStyle = 'all' }: TrainingPitchPaint): void {
   const f = fill ?? { x: 0, y: 0, w: W, h: H };
   if (grass) {
     ctx.save();
@@ -320,7 +365,7 @@ export function paintTrainingPitch(ctx: CanvasRenderingContext2D, { W, H, area, 
     return;
   }
   if (area === 'quarter') {
-    drawQuarterPitch(ctx, W, H, config, { fill: f });
+    drawQuarterPitch(ctx, W, H, config, { fill: f, style: linesStyle });
     return;
   }
   const half = area === 'half';
@@ -333,13 +378,13 @@ export function paintTrainingPitch(ctx: CanvasRenderingContext2D, { W, H, area, 
     ctx.rect(f.x, f.y, f.w, Math.max(0, H + lw - f.y));
     ctx.clip();
   }
-  drawFieldMarkings(ctx, W, paintH, trainingLineConfig(config, W));
+  (linesStyle === 'bounds' ? drawFieldBounds : drawFieldMarkings)(ctx, W, paintH, trainingLineConfig(config, W, linesStyle));
   ctx.restore();
   const futsal = config.gameType === 'futsal';
   const goalWidth = futsal ? W * config.goal.width : (GOAL_WIDTH_M * (W - 2 * TRAINING_LINE_MARGIN)) / PITCH_WIDTH_M;
   const m = TRAINING_LINE_MARGIN;
-  drawNet(ctx, W, m, goalWidth, -1);
-  if (!half) drawNet(ctx, W, paintH - m, goalWidth, 1);
+  drawNet(ctx, W, m, goalWidth, -1, W / 2, linesStyle);
+  if (!half) drawNet(ctx, W, paintH - m, goalWidth, 1, W / 2, linesStyle);
 }
 
 /**

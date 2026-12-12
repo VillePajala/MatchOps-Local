@@ -3988,6 +3988,8 @@
       "phases": "+ lisää vaiheen, jossa pelaajat ovat samoilla paikoilla. Siirrä heitä, niin ▶ näyttää liikkeen.",
       "phaseMenuLabel": "Vaiheen valikko:",
       "phaseMenu": "napauta oranssia numeroa, niin voit monistaa vaiheen nuolineen, siirtää tai poistaa sen.",
+      "lookLabel": "Koko ja viivat:",
+      "look": "alapaneelin napista voit pienentää tai suurentaa merkkejä ja näyttää kentästä vain rajat tai himmeät viivat.",
       "moreLabel": "Kenttä, kiinnitys ja värit",
       "more": "ovat ⋯-valikossa. ↶ kumoaa edellisen muutoksen."
     }
@@ -4784,10 +4786,18 @@
       "snapGuides": "Apuviivat",
       "snapGrid": "Ruudukko",
       "snapOff": "Pois",
+      "lookChip": "Koko ja viivat",
+      "linesLabel": "Kentän viivat",
+      "linesNote": "Koskee koko harjoitetta, myös jakokuvaa ja PDF:ää.",
+      "linesGridNote": "Ruudussa on vain reunaviiva, joten viivoja ei voi muuttaa. Valinta palaa käyttöön, kun vaihdat alueeksi kentän.",
+      "linesName": {
+        "all": "Kaikki",
+        "bounds": "Vain rajat",
+        "faint": "Himmeät"
+      },
       "teamColors": "Joukkueiden värit",
       "gkColorNote": "Maalivahdilla on oma värinsä ja joukkueen väri reunassa.",
       "size": "Merkkien koko",
-      "sizeHint": "Isolla alueella pienet merkit sopivat paremmin. Yksittäisen pelaajan tai välineen koko: valitse se.",
       "sizeName": {
         "xs": "Hyvin pieni",
         "s": "Pieni",
@@ -4834,7 +4844,6 @@
       "penThick": "Paksu",
       "hintPen": "Piirrä sormella. Valitse väri alta.",
       "hintRoute": "Vedä viivasta uusi taitepiste. Poista piste kaksoisnapautuksella.",
-      "sizeChip": "Merkkien koko: {{size}}",
       "previewDraw": "Piirrä harjoitteen kuva (avautuu koko näytölle)",
       "previewEdit": "Muokkaa kuvaa koko näytöllä: {{summary}}",
       "previewDrawShort": "Piirrä kuva",
@@ -4855,7 +4864,6 @@
       "startHint": "Valitse kerran – kortti katoaa. Kentän voi vaihtaa myöhemmin ⋯-valikosta.",
       "startBlank": "Tyhjä kenttä – aloita piirtäminen",
       "team": "Joukkue",
-      "sizeChipShort": "Koko: {{size}}",
       "layoutsShort": "Asettelut",
       "multiTile": "Useita · {{n}}",
       "multiExit": "Lopeta",

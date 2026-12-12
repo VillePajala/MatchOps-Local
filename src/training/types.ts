@@ -279,7 +279,21 @@ export interface DrillDiagram {
    * (a full pitch) wants smaller marks.
    */
   itemScale?: number;
+  /**
+   * How the pitch's lines are drawn ("Kentän viivat", owner-approved r10 2026-12-13): `all` (the
+   * default when absent: every marking), `bounds` (the area's outer lines and the halfway line only,
+   * the goals kept) or `faint` (every marking, dimmed). Drawn everywhere the drill is (editor, cards,
+   * share picture, PDF); the Ruutu square has no markings, so it draws the same in every style.
+   */
+  lines?: PitchLinesStyle;
 }
+
+export const PITCH_LINES_STYLES = ['all', 'bounds', 'faint'] as const;
+export type PitchLinesStyle = (typeof PITCH_LINES_STYLES)[number];
+
+/** The drill's lines style (absent or unknown = `all`). */
+export const linesOf = (d: Pick<DrillDiagram, 'lines'> | null | undefined): PitchLinesStyle =>
+  d?.lines && (PITCH_LINES_STYLES as readonly string[]).includes(d.lines) ? d.lines : 'all';
 
 /**
  * The heading of a harjoite's goals list (plan section 13 #9): "Painopisteet"
@@ -835,6 +849,8 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     ...(phases.length > 0 ? { phases } : {}),
     ...(drawings.length > 0 ? { drawings } : {}),
     ...optional('itemScale', sizeOf(raw.itemScale, DIAGRAM_SIZE_MIN, DIAGRAM_SIZE_MAX)),
+    // The lines style: kept only when not the default (an unknown value reads as `all`).
+    ...(raw.lines === 'bounds' || raw.lines === 'faint' ? { lines: raw.lines } : {}),
   };
 }
 

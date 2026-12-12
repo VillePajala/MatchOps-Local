@@ -997,6 +997,22 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   like the other training view choices); the old grid switch was never stored (it reset each time the
   editor opened), so there was nothing to migrate. The guide's "Piirrä harjoite" gained an Apuviivat
   line.
+- **Done 2026-12-13 (PR #1215, "Kentän viivat", owner-approved mockups `r10-viivat`):** a drill-wide
+  `DrillDiagram.lines?: 'all' | 'bounds' | 'faint'` (absent = all, `linesOf`; `withLines` drops the key
+  at all; an unknown value reads as all in `normalizeDrillDiagram`; no DB migration, the diagram is
+  JSONB). Reducer `{ type: 'lines', value }`, one undo step, the whole drill (every phase). Drawn by
+  the one painter (`paintTrainingPitch` `linesStyle`), so the editor, its grass band, the read view,
+  fullscreen, run hero, cards / thumbnails, the share picture and the PDF all follow it. Vain rajat =
+  only the boundary and the halfway line (`drawFieldBounds`; the quarter: touchline, goal line,
+  halfway line and its dashed cut edge), the goals and nets kept. Himmeät = every marking at 0.27
+  white (small pictures up to 0.50, its own ceiling), the light 0.12 / blur 1 shadow
+  (`FieldStyleConfig.lineShadow`), nets mesh 0.14 / frame 0.36 / bar 0.48, the quarter's cut edge
+  0.22 (0.40 small). The Ruutu square draws the same in every style (its 0.38 edge). UI: the sheet's
+  "Koko: Normaali" chip became ONE chip "Koko ja viivat" opening one popover: MERKKIEN KOKO (the four
+  sizes) and KENTÄN VIIVAT (three tiles with tiny previews drawn by the board) and the note; on Ruutu
+  the tiles are greyed with the reason (the drill keeps its choice). The popover stays open while
+  choosing; back, Escape and an outside tap close it. AI drafts and starter drills have no style
+  (all); copies, duplicates and session copies keep it.
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 

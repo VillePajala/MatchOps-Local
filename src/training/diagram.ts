@@ -52,6 +52,9 @@ import {
   type PenColor,
   type PenWidth,
   type ZoneShade,
+  PITCH_LINES_STYLES,
+  linesOf,
+  type PitchLinesStyle,
 } from './types';
 
 export type DiagramPoint = [number, number];
@@ -153,6 +156,15 @@ export function withItemScale(d: DrillDiagram, value: number): DrillDiagram {
   if (k === itemScaleOf(d)) return d;
   if (k !== 1) return { ...d, itemScale: k };
   const { itemScale: _k, ...rest } = d;
+  return rest;
+}
+
+/** The drill's lines style set: the key left out at `all` (as a drill saved before the style has it). */
+export function withLines(d: DrillDiagram, value: PitchLinesStyle): DrillDiagram {
+  const next = (PITCH_LINES_STYLES as readonly string[]).includes(value) ? value : 'all';
+  if (next === linesOf(d) && (next !== 'all' || d.lines === undefined)) return d;
+  if (next !== 'all') return { ...d, lines: next };
+  const { lines: _l, ...rest } = d;
   return rest;
 }
 
@@ -2306,6 +2318,8 @@ export type DiagramEditorAction =
   | { type: 'setItemScale'; value: number }
   /** The drawing's size for every mark ("Merkkien koko"). */
   | { type: 'itemScale'; value: number }
+  /** "Kentän viivat": the whole drill's lines style (every phase; one undo step). */
+  | { type: 'lines'; value: PitchLinesStyle }
   | { type: 'setObject'; patch: ObjectPatch }
   | { type: 'setArrow'; patch: ArrowPatch }
   | { type: 'setZone'; patch: ZonePatch }
@@ -2660,6 +2674,10 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     }
     case 'itemScale': {
       const next = withItemScale(state.diagram, action.value);
+      return next === state.diagram ? state : commit(state, next);
+    }
+    case 'lines': {
+      const next = withLines(state.diagram, action.value);
       return next === state.diagram ? state : commit(state, next);
     }
     case 'setPlayer': {

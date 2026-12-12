@@ -3988,6 +3988,8 @@
       "phases": "+ adds a phase with the players where they stand. Move them, and ▶ shows the movement.",
       "phaseMenuLabel": "Phase menu:",
       "phaseMenu": "tap the orange number to duplicate the phase with its arrows, move it or delete it.",
+      "lookLabel": "Size and lines:",
+      "look": "the button in the bottom panel makes the marks smaller or larger and can show only the pitch's bounds or faint lines.",
       "moreLabel": "Pitch, snap and colours",
       "more": "are in the ⋯ menu. ↶ undoes the last change."
     }
@@ -4784,10 +4786,18 @@
       "snapGuides": "Guides",
       "snapGrid": "Grid",
       "snapOff": "Off",
+      "lookChip": "Size and lines",
+      "linesLabel": "Pitch lines",
+      "linesNote": "Applies to the whole drill, the share picture and the PDF too.",
+      "linesGridNote": "The grid square only has an edge line, so its lines cannot be changed. The choice comes back when you switch the area to a pitch.",
+      "linesName": {
+        "all": "All",
+        "bounds": "Bounds only",
+        "faint": "Faint"
+      },
       "teamColors": "Team colours",
       "gkColorNote": "Goalkeepers have their own colour, ringed in the team colour.",
       "size": "Size of marks",
-      "sizeHint": "Smaller marks suit a drill on a big area. One player's or thing's own size: select it.",
       "sizeName": {
         "xs": "Very small",
         "s": "Small",
@@ -4834,7 +4844,6 @@
       "penThick": "Thick",
       "hintPen": "Draw with your finger. Pick the colour below.",
       "hintRoute": "Drag the line to add a bend point. Double-tap a point to remove it.",
-      "sizeChip": "Size of marks: {{size}}",
       "previewDraw": "Draw the drill picture (opens on the full screen)",
       "previewEdit": "Edit the picture on the full screen: {{summary}}",
       "previewDrawShort": "Draw the picture",
@@ -4855,7 +4864,6 @@
       "startHint": "Pick once – the card goes away. The field can be changed later in the ⋯ menu.",
       "startBlank": "Empty field – start drawing",
       "team": "Team",
-      "sizeChipShort": "Size: {{size}}",
       "layoutsShort": "Layouts",
       "multiTile": "Several · {{n}}",
       "multiExit": "Stop",

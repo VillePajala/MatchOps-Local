@@ -97,6 +97,7 @@ const DRAW_LINES: ReadonlyArray<readonly [string, string, string]> = [
   ['zoom', 'Zoom', 'with two fingers. A double tap shows the whole picture again.'],
   ['phases', 'Phases:', '+ adds a phase with the players where they stand. Move them, and ▶ shows the movement.'],
   ['phaseMenu', 'Phase menu:', 'tap the orange number to duplicate the phase with its arrows, move it or delete it.'],
+  ['look', 'Size and lines:', 'the button in the bottom panel makes the marks smaller or larger and can show only the pitch\'s bounds or faint lines.'],
   ['more', 'Pitch, snap and colours', 'are in the ⋯ menu. ↶ undoes the last change.'],
 ];
 

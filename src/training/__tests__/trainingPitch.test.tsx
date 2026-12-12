@@ -26,14 +26,19 @@ import {
 
 jest.mock('@/utils/fieldDrawing', () => {
   const actual = jest.requireActual('@/utils/fieldDrawing');
-  return { ...actual, drawFieldBackground: jest.fn(actual.drawFieldBackground), drawFieldMarkings: jest.fn(actual.drawFieldMarkings) };
+  return {
+    ...actual,
+    drawFieldBackground: jest.fn(actual.drawFieldBackground),
+    drawFieldMarkings: jest.fn(actual.drawFieldMarkings),
+    drawFieldBounds: jest.fn(actual.drawFieldBounds),
+  };
 });
 jest.mock('../trainingPitch', () => {
   const actual = jest.requireActual('../trainingPitch');
   return { ...actual, paintTrainingPitch: jest.fn(actual.paintTrainingPitch) };
 });
 
-const fieldDrawing = require('@/utils/fieldDrawing') as { drawFieldBackground: jest.Mock; drawFieldMarkings: jest.Mock };
+const fieldDrawing = require('@/utils/fieldDrawing') as { drawFieldBackground: jest.Mock; drawFieldMarkings: jest.Mock; drawFieldBounds: jest.Mock };
 const trainingPitch = require('../trainingPitch') as { paintTrainingPitch: jest.Mock };
 
 /** A 2D context that records the rectangles filled and the paths stroked (their points, untransformed). */
@@ -614,5 +619,102 @@ describe('the training look only on training renders', () => {
     } finally {
       proto.getContext = original;
     }
+  });
+});
+
+/**
+ * "Kentän viivat" (owner-approved r10, 2026-12-13): Kaikki / Vain rajat / Himmeät, drawn by the one
+ * pitch painter everywhere.
+ */
+describe('the pitch lines style', () => {
+  /** A real (mocked) 2D context that remembers every stroke colour set. */
+  const strokeLog = () => {
+    const ctx = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
+    const seen: string[] = [];
+    let current = '';
+    Object.defineProperty(ctx, 'strokeStyle', {
+      get: () => current,
+      set: (v: string) => {
+        current = v;
+        seen.push(String(v));
+      },
+      configurable: true,
+    });
+    return { ctx, seen };
+  };
+  const alphas = (seen: string[]) => seen.map((c) => /rgba\(255, ?255, ?255, ?([0-9.]+)\)/.exec(c)?.[1]).filter(Boolean).map(Number);
+  beforeEach(() => {
+    fieldDrawing.drawFieldMarkings.mockClear();
+    fieldDrawing.drawFieldBounds.mockClear();
+  });
+
+  it('Vain rajat draws only the boundary and the halfway line on every pitch; the nets stay; Kaikki and Himmeät every marking', () => {
+    for (const area of ['full', 'half', 'quarter'] as const) {
+      fieldDrawing.drawFieldMarkings.mockClear();
+      fieldDrawing.drawFieldBounds.mockClear();
+      const { ctx, seen } = strokeLog();
+      paintTrainingPitch(ctx, { W: 340, H: 400, area, config: SOCCER_FIELD_CONFIG, grass: false, linesStyle: 'bounds' });
+      expect([area, fieldDrawing.drawFieldBounds.mock.calls.length, fieldDrawing.drawFieldMarkings.mock.calls.length]).toEqual([area, 1, 0]);
+      // The net's frame and bar (0.75 / 0.95) are drawn as on Kaikki.
+      expect(alphas(seen)).toEqual(expect.arrayContaining([0.75, 0.95]));
+      for (const style of ['all', 'faint'] as const) {
+        fieldDrawing.drawFieldMarkings.mockClear();
+        fieldDrawing.drawFieldBounds.mockClear();
+        paintTrainingPitch(strokeLog().ctx, { W: 340, H: 400, area, config: SOCCER_FIELD_CONFIG, grass: false, linesStyle: style });
+        expect([area, style, fieldDrawing.drawFieldBounds.mock.calls.length, fieldDrawing.drawFieldMarkings.mock.calls.length]).toEqual([area, style, 0, 1]);
+      }
+    }
+    // The bounds themselves: the boundary rectangle and the halfway line, no circle, arcs or spots.
+    const ctx = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
+    const arc = jest.spyOn(ctx, 'arc');
+    const rect = jest.spyOn(ctx, 'strokeRect');
+    const line = jest.spyOn(ctx, 'lineTo');
+    jest.requireActual<typeof import('@/utils/fieldDrawing')>('@/utils/fieldDrawing').drawFieldBounds(ctx, 340, 520, SOCCER_FIELD_CONFIG);
+    expect(arc).not.toHaveBeenCalled();
+    expect(rect).toHaveBeenCalledWith(5, 5, 330, 510);
+    expect(line).toHaveBeenCalledWith(335, 260);
+  });
+
+  it('Himmeät: the lines at 0.27 (up to 0.50 on small pictures, never more), a light shadow, faded nets, a fainter cut edge', () => {
+    expect(trainingLineAlpha(340, SOCCER_FIELD_CONFIG, 'faint')).toBeCloseTo(0.27, 5);
+    expect(trainingLineAlpha(76, SOCCER_FIELD_CONFIG, 'faint')).toBeLessThanOrEqual(0.5);
+    expect(trainingLineAlpha(60, SOCCER_FIELD_CONFIG, 'faint')).toBeCloseTo(0.5, 5);
+    expect(trainingLineAlpha(150, SOCCER_FIELD_CONFIG, 'faint')).toBeGreaterThan(0.27);
+    // Kaikki keeps its own (brighter) small-picture rule.
+    expect(trainingLineAlpha(60, SOCCER_FIELD_CONFIG, 'all')).toBeCloseTo(0.92, 5);
+    expect(trainingEdgeAlpha(340, 'faint')).toBeCloseTo(0.22, 5);
+    expect(trainingEdgeAlpha(60, 'faint')).toBeCloseTo(0.4, 5);
+    const { ctx, seen } = strokeLog();
+    fieldDrawing.drawFieldMarkings.mockClear();
+    paintTrainingPitch(ctx, { W: 340, H: 400, area: 'quarter', config: SOCCER_FIELD_CONFIG, grass: false, linesStyle: 'faint' });
+    const cfg = fieldDrawing.drawFieldMarkings.mock.calls[0][3] as typeof SOCCER_FIELD_CONFIG;
+    expect(cfg.style.lineColor).toBe('rgba(255, 255, 255, 0.27)');
+    expect(cfg.style.lineShadow).toEqual({ color: 'rgba(0, 0, 0, 0.12)', blur: 1, offsetY: 0.5 });
+    const a = alphas(seen);
+    expect(a).toEqual(expect.arrayContaining([0.14, 0.36, 0.48, 0.22]));
+    expect(a).not.toContain(0.95);
+    expect(a).not.toContain(0.75);
+  });
+
+  it('the Ruutu square is the same in every style (its 0.38 edge)', () => {
+    const runs = (['all', 'bounds', 'faint'] as const).map((style) => {
+      const { ctx, seen } = strokeLog();
+      fieldDrawing.drawFieldMarkings.mockClear();
+      fieldDrawing.drawFieldBounds.mockClear();
+      paintTrainingPitch(ctx, { W: 340, H: 340, area: 'grid', config: SOCCER_FIELD_CONFIG, grass: false, linesStyle: style });
+      expect(fieldDrawing.drawFieldMarkings).not.toHaveBeenCalled();
+      expect(fieldDrawing.drawFieldBounds).not.toHaveBeenCalled();
+      return seen;
+    });
+    expect(runs[0]).toEqual([`rgba(255, 255, 255, ${AREA_EDGE_ALPHA.toFixed(2)})`]);
+    expect(runs[1]).toEqual(runs[0]);
+    expect(runs[2]).toEqual(runs[0]);
+  });
+
+  it('the board (every view: cards, read view, editor, share picture) draws with the drill\'s style', async () => {
+    trainingPitch.paintTrainingPitch.mockClear();
+    const { default: DrillDiagramBoard } = await import('../DrillDiagramBoard');
+    render(<DrillDiagramBoard diagram={{ v: 2, area: 'quarter', players: [], objects: [], arrows: [], zones: [], texts: [], lines: 'faint' }} width={200} still />);
+    expect(trainingPitch.paintTrainingPitch.mock.calls.at(-1)?.[1]).toMatchObject({ linesStyle: 'faint' });
   });
 });

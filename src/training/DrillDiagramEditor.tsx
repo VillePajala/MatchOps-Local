@@ -106,6 +106,9 @@ import {
   type DrillObjectType,
   type PenColor,
   type PenWidth,
+  PITCH_LINES_STYLES,
+  linesOf,
+  type PitchLinesStyle,
 } from './types';
 
 /**
@@ -1044,6 +1047,34 @@ const SIZE_KEYS: Record<number, { key: string; fallback: string }> = {
   1.25: { key: 'l', fallback: 'Large' },
 };
 /** The drawing's size for the marks by name; a stored size between the steps as a percentage. */
+/** "Koko ja viivat": as wide as the mockup (348 px, less on a narrow phone: BarMenu's max width). */
+const LOOK_POPOVER_W = 348;
+
+function linesName(t: T, k: PitchLinesStyle): string {
+  if (k === 'bounds') return t('training.diagram.linesName.bounds', 'Bounds only');
+  if (k === 'faint') return t('training.diagram.linesName.faint', 'Faint');
+  return t('training.diagram.linesName.all', 'All');
+}
+
+/** Two players on the area (board units), for the lines tiles' tiny pictures. */
+const LINES_PREVIEW_PLAYERS: DrillDiagram['players'] = [
+  { id: 'w', x: 18, y: 42, side: 'A' },
+  { id: 'n', x: 34, y: 36, side: 'B' },
+];
+
+/** A lines style's tiny picture (a quarter, or the grid square on Ruutu), drawn by the app's own board. */
+const LinesPreview = React.memo(function LinesPreview({ area, lines, gameType }: { area: DrillDiagramArea; lines: PitchLinesStyle; gameType: GameType }) {
+  const diagram = useMemo<DrillDiagram>(
+    () => ({ ...emptyDiagram(area), players: LINES_PREVIEW_PLAYERS, ...(lines === 'all' ? {} : { lines }) }),
+    [area, lines],
+  );
+  return (
+    <span className="block overflow-hidden rounded-[6px]" aria-hidden="true" data-testid={`diagram-lines-preview-${lines}`}>
+      <DisplayBoard diagram={diagram} boxWidth={78} gameType={gameType} still />
+    </span>
+  );
+});
+
 function sizeName(t: T, value: number): string {
   const named = SIZE_KEYS[value];
   return named
@@ -1820,40 +1851,80 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
 
   const undoLabel = t('training.diagram.undo', 'Undo');
   const scale = itemScaleOf(diagram);
-  const sizeDots = (
-    <svg width={20} height={10} viewBox="0 0 22 10" className="flex-shrink-0" aria-hidden="true">
-      <circle cx={3} cy={5} r={2} fill="#94a3b8" />
-      <circle cx={9} cy={5} r={2.6} fill="#94a3b8" />
-      <circle cx={17} cy={5} r={4} fill="#fff" />
-    </svg>
-  );
   const menuUp = menuFrom !== 'bar';
   const menus = (
     <>
       {menu === 'size' && (
-        <BarMenu label={t('training.diagram.size', 'Size of marks')} onClose={closeMenu} triggerRef={triggerOf[menuFrom]} align={menuFrom === 'size' ? 'start' : 'end'} up={menuUp} testId="diagram-size">
-          {DIAGRAM_SIZE_STEPS.map((value) => {
-            const on = scale === value;
-            return (
-              <button
-                key={value}
-                type="button"
-                role="menuitemradio"
-                aria-checked={on}
-                onClick={() => {
-                  dispatch({ type: 'itemScale', value });
-                  closeMenu();
-                }}
-                className={`${menuItem} ${on ? 'text-action' : ''}`}
-                data-testid={`diagram-size-${value}`}
-              >
-                <span className="flex-1">{sizeName(t, value)}</span>
-                {on && <HiCheck className="h-5 w-5 flex-shrink-0" aria-hidden="true" />}
-              </button>
-            );
-          })}
-          <p className="px-3 pb-1 pt-1.5 text-[13px] leading-snug text-ink-3">
-            {t('training.diagram.sizeHint', "Smaller marks suit a drill on a big area. One player's or thing's own size: select it.")}
+        // "Koko ja viivat" (owner-approved r10, 2026-12-13): the marks' size and the pitch's lines, one popover.
+        <BarMenu
+          label={t('training.diagram.lookChip', 'Size and lines')}
+          onClose={closeMenu}
+          triggerRef={triggerOf[menuFrom]}
+          align={menuFrom === 'size' ? 'start' : 'end'}
+          up={menuUp}
+          testId="diagram-size"
+          width={LOOK_POPOVER_W}
+        >
+          <p className="px-2.5 pb-1 pt-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3" id="diagram-size-label">
+            {t('training.diagram.size', 'Size of marks')}
+          </p>
+          <div role="group" aria-labelledby="diagram-size-label" className="flex gap-1 px-1 pb-1.5 pt-0.5">
+            {DIAGRAM_SIZE_STEPS.map((value, i) => {
+              const on = scale === value;
+              const dot = [1.6, 2.4, 3.3, 4.4][i] ?? 3.3;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={on}
+                  onClick={() => dispatch({ type: 'itemScale', value })}
+                  className={`flex h-[54px] min-w-0 flex-1 flex-col items-center justify-center gap-[5px] rounded-[12px] text-[11.5px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                    on ? 'bg-white/[0.08] text-action ring-2 ring-inset ring-action' : 'text-ink-2 hover:bg-white/[0.05]'
+                  }`}
+                  data-testid={`diagram-size-${value}`}
+                >
+                  <svg width={dot * 2 + 2} height={dot * 2 + 2} aria-hidden="true">
+                    <circle cx={dot + 1} cy={dot + 1} r={dot} fill={on ? 'currentColor' : '#e2e8f0'} />
+                  </svg>
+                  <span className="max-w-full truncate">{sizeName(t, value)}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="mx-2 my-1 h-px bg-white/10" role="separator" />
+          <p className="px-2.5 pb-1 pt-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3" id="diagram-lines-label">
+            {t('training.diagram.linesLabel', 'Pitch lines')}
+          </p>
+          <div role="group" aria-labelledby="diagram-lines-label" className="flex gap-1.5 px-1 pb-1 pt-0.5" data-testid="diagram-lines-choices">
+            {PITCH_LINES_STYLES.map((k) => {
+              const on = linesOf(diagram) === k;
+              const off = !hasPitchLines(diagram.area);
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={on}
+                  aria-disabled={off || undefined}
+                  onClick={() => {
+                    if (!off) dispatch({ type: 'lines', value: k });
+                  }}
+                  className={`flex min-w-0 flex-1 flex-col items-center gap-1.5 rounded-[12px] py-2 text-[12.5px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                    on ? 'bg-white/[0.08] text-action ring-2 ring-inset ring-action' : 'bg-white/[0.03] text-ink-2'
+                  } ${off ? 'opacity-40' : ''}`}
+                  data-testid={`diagram-lines-${k}`}
+                >
+                  <LinesPreview area={off ? 'grid' : 'quarter'} lines={k} gameType={gameType} />
+                  <span className="max-w-full truncate">{linesName(t, k)}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="px-2.5 pb-2 pt-1 text-[12.5px] leading-[1.35] text-ink-3" data-testid="diagram-lines-note">
+            {hasPitchLines(diagram.area)
+              ? t('training.diagram.linesNote', 'Applies to the whole drill, the share picture and the PDF too.')
+              : t('training.diagram.linesGridNote', 'The grid square only has an edge line, so its lines cannot be changed. The choice comes back when you switch the area to a pitch.')}
           </p>
         </BarMenu>
       )}
@@ -2325,15 +2396,17 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           ref={sizeTriggerRef}
           aria-haspopup="menu"
           aria-expanded={menu === 'size' && menuFrom === 'size'}
-          aria-label={t('training.diagram.sizeChip', 'Size of marks: {{size}}', { size: sizeName(t, scale) })}
           onClick={() => openMenu('size', 'size')}
-          className={`${sheetChipClass(false)} min-w-0 flex-shrink`}
+          className={`${sheetChipClass(menu === 'size' && menuFrom === 'size')} min-w-0 flex-shrink`}
           data-testid="diagram-size-open"
         >
-          {sizeDots}
-          <span className="truncate" data-testid="diagram-size-value">
-            {t('training.diagram.sizeChipShort', 'Size: {{size}}', { size: sizeName(t, scale) })}
-          </span>
+          {/* A small pitch: the marks' size and the pitch's lines (r10). */}
+          <svg width={20} height={20} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} className="flex-shrink-0" aria-hidden="true">
+            <rect x={2} y={3.5} width={16} height={13} rx={1.5} />
+            <path d="M10 3.5v13" />
+            <circle cx={10} cy={10} r={2.6} />
+          </svg>
+          <span className="truncate">{t('training.diagram.lookChip', 'Size and lines')}</span>
         </button>
         <button type="button" aria-haspopup="dialog" onClick={openFormations} className={`${sheetChipClass(false)} min-w-0 flex-shrink`} data-testid="diagram-sheet-layouts">
           <HiOutlineRectangleGroup className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
@@ -2575,6 +2648,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                 area={diagram.area}
                 gameType={gameType}
                 lines={!zoomed}
+                linesStyle={linesOf(diagram)}
               />
             )}
             {pitch}
@@ -2631,6 +2705,7 @@ function FieldBand({
   area,
   gameType,
   lines,
+  linesStyle,
 }: {
   room: { w: number; h: number };
   grass: { top: number; h: number };
@@ -2642,6 +2717,7 @@ function FieldBand({
   area: DrillDiagramArea;
   gameType: GameType;
   lines: boolean;
+  linesStyle: PitchLinesStyle;
 }) {
   const painter = useMemo(() => {
     const config = getFieldConfig(gameType);
@@ -2659,10 +2735,10 @@ function FieldBand({
         ctx.translate(left, oy);
       }
       const reach = Math.max(cw, ch) * 2;
-      paintTrainingPitch(ctx, { W: boardW, H: boardH, area, config, grass: false, fill: { x: -reach, y: -reach, w: boardW + 2 * reach, h: boardH + 2 * reach } });
+      paintTrainingPitch(ctx, { W: boardW, H: boardH, area, config, grass: false, linesStyle, fill: { x: -reach, y: -reach, w: boardW + 2 * reach, h: boardH + 2 * reach } });
       ctx.restore();
     };
-  }, [turned, left, top, grass.top, boardW, boardH, area, gameType, lines]);
+  }, [turned, left, top, grass.top, boardW, boardH, area, gameType, lines, linesStyle]);
   if (!(grass.h > 0)) return null;
   return (
     <div className="pointer-events-none absolute" style={{ left: -left, top: grass.top - top, width: room.w, height: grass.h }} aria-hidden="true" data-testid="diagram-grass-band">
@@ -3294,6 +3370,7 @@ function BarMenu({
   align,
   up = false,
   wide = false,
+  width,
   testId,
   children,
 }: {
@@ -3305,6 +3382,8 @@ function BarMenu({
   up?: boolean;
   /** The "..." menu (r9): 288 px for its row of four pitches. */
   wide?: boolean;
+  /** A fixed width (px; "Koko ja viivat"), at most the screen less 16 px. */
+  width?: number;
   testId: string;
   children: React.ReactNode;
 }) {
@@ -3349,6 +3428,8 @@ function BarMenu({
         className={`s1-canvas absolute z-[85] flex max-h-[min(72vh,600px)] ${wide ? 'w-[288px]' : 'w-[260px]'} max-w-[calc(100vw-16px)] flex-col gap-0.5 overflow-y-auto rounded-[16px] border border-white/10 p-1.5 shadow-2xl ${
           up ? 'bottom-full mb-1.5' : 'top-full mt-0.5'
         } ${align === 'end' ? 'right-0' : 'left-0'}`}
+        // A fixed width: 8 px in from the screen's edge on the start side (the chips row starts at it).
+        style={width ? { width, ...(align === 'start' ? { left: 8 } : {}) } : undefined}
         data-testid={testId}
       >
         {children}

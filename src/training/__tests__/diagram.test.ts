@@ -76,10 +76,14 @@ import {
   alignTargets,
   alignDrag,
   nearestWithin,
+  withLines,
 } from '../diagram';
 import { pitchLandmarks } from '../trainingPitch';
 import { getFieldConfig } from '@/config/fieldConfigs';
-import { TRAINING_LIMITS, normalizeDrillDiagram, type DrillDiagram, type DrillDiagramArrow } from '../types';
+import { TRAINING_LIMITS, linesOf, normalizeDrillDiagram, normalizeDrill, type DrillDiagram, type DrillDiagramArrow } from '../types';
+import { duplicateDrill } from '../drillLibrary';
+import { drillCopy } from '../sessionBuilder';
+import { TestFixtures } from '../../../tests/fixtures';
 
 /** A 68 x 100 px board: one pixel = one diagram unit, so distances read easily. */
 const W = 68;
@@ -2418,5 +2422,54 @@ describe('smart guides (owner 2026-12-13)', () => {
     expect(half.ys.every((y) => y > 5 && y < 257)).toBe(true);
     expect(pitchLandmarks('grid', 340, 340, soccer)).toEqual({ xs: [170], ys: [170] });
     expect(pitchLandmarks('quarter', 340, 525, getFieldConfig('futsal')).xs).toEqual([170]);
+  });
+});
+
+describe('"Kentän viivat" (owner-approved r10, 2026-12-13)', () => {
+  it('linesOf: absent or unknown = all; withLines drops the key at all', () => {
+    expect(linesOf(emptyDiagram('quarter'))).toBe('all');
+    expect(linesOf({ lines: 'sideways' } as unknown as DrillDiagram)).toBe('all');
+    expect(linesOf(null)).toBe('all');
+    const b = withLines(emptyDiagram('quarter'), 'bounds');
+    expect(b.lines).toBe('bounds');
+    const back = withLines(b, 'all');
+    expect('lines' in back).toBe(false);
+    const same = emptyDiagram('quarter');
+    expect(withLines(same, 'all')).toBe(same);
+  });
+
+  it('survives saving and loading (normalize), an unknown value reads as all, the default is not stored', () => {
+    const d = { ...emptyDiagram('quarter'), lines: 'faint' as const };
+    expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(d)))?.lines).toBe('faint');
+    expect(normalizeDrillDiagram({ ...d, lines: 'bounds' })?.lines).toBe('bounds');
+    expect('lines' in (normalizeDrillDiagram({ ...d, lines: 'all' }) ?? {})).toBe(false);
+    expect('lines' in (normalizeDrillDiagram({ ...d, lines: 'neon' }) ?? {})).toBe(false);
+  });
+
+  it('a copy keeps it: Kopioi / Monista a drill, a drill in a session, a phase duplicated', () => {
+    const drill = normalizeDrill(JSON.parse(JSON.stringify(TestFixtures.training.drill({ diagram: { ...emptyDiagram('quarter'), lines: 'bounds' } }))));
+    expect(drill?.diagram?.lines).toBe('bounds');
+    expect(duplicateDrill(drill!, '(kopio)').diagram?.lines).toBe('bounds');
+    expect(drillCopy(drill!).diagram?.lines).toBe('bounds');
+    const plain: DrillDiagram = { ...emptyDiagram('quarter'), lines: 'bounds', players: [{ id: 'a', x: 10, y: 10, side: 'A' }] };
+    let s = initialEditorState(plain);
+    s = run(s, { type: 'addFrame' }, { type: 'duplicateFrame' });
+    expect(s.doc.lines).toBe('bounds');
+    expect(diagramAtFrame(s.doc, 2).lines).toBe('bounds');
+  });
+
+  /** @critical */
+  it('the reducer sets it for the whole drill (every phase), one undo step; the same value changes nothing', () => {
+    const d: DrillDiagram = { ...emptyDiagram('half'), players: [{ id: 'a', x: 10, y: 10, side: 'A' }] };
+    let s = run(initialEditorState(d), { type: 'addFrame' });
+    const steps = s.past.length;
+    s = run(s, { type: 'lines', value: 'faint' });
+    expect(s.past.length).toBe(steps + 1);
+    expect(s.doc.lines).toBe('faint');
+    expect(diagramAtFrame(s.doc, 0).lines).toBe('faint');
+    expect(diagramAtFrame(s.doc, 1).lines).toBe('faint');
+    expect(run(s, { type: 'lines', value: 'faint' })).toBe(s);
+    s = run(s, { type: 'undo' });
+    expect('lines' in s.doc).toBe(false);
   });
 });
