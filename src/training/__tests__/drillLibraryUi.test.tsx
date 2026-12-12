@@ -664,8 +664,9 @@ describe('DrillDiagramEditor', () => {
     expect(screen.getByTestId('diagram-sheet')).toHaveAttribute('data-state', 'collapsed');
     expect(within(card).getByTestId('diagram-start-area-half')).toHaveAttribute('aria-pressed', 'true');
     expect(within(card).getAllByRole('button').map((b) => b.getAttribute('data-testid'))).toEqual([
-      'diagram-start-area-half',
       'diagram-start-area-full',
+      'diagram-start-area-half',
+      'diagram-start-area-quarter',
       'diagram-start-area-grid',
       'diagram-templates-all',
       'diagram-template-rondo4v1',
@@ -799,15 +800,16 @@ describe('DrillDiagramEditor', () => {
       expect(open).toHaveAttribute('aria-expanded', 'true');
       const group = within(screen.getByRole('menu', { name: 'More actions' })).getByRole('group', { name: 'Area' });
       const items = within(group).getAllByRole('menuitemradio');
-      expect(items.map((i) => i.getAttribute('data-testid'))).toEqual(['diagram-area-half', 'diagram-area-full', 'diagram-area-grid']);
+      // Owner 2026-12-12: Koko kenttä · Puolikas · Neljännes · Ruutu.
+      expect(items.map((i) => i.getAttribute('data-testid'))).toEqual(['diagram-area-full', 'diagram-area-half', 'diagram-area-quarter', 'diagram-area-grid']);
       items.forEach((i) => expect(i.querySelector('[data-pictogram]')).not.toBeNull());
       // The current area is checked and has the focus.
       expect(screen.getByTestId('diagram-area-half')).toHaveAttribute('aria-checked', 'true');
       expect(document.activeElement).toBe(screen.getByTestId('diagram-area-half'));
       fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
-      expect(document.activeElement).toBe(screen.getByTestId('diagram-area-full'));
+      expect(document.activeElement).toBe(screen.getByTestId('diagram-area-quarter'));
       fireEvent.keyDown(document.activeElement!, { key: 'Home' });
-      expect(document.activeElement).toBe(screen.getByTestId('diagram-area-half'));
+      expect(document.activeElement).toBe(screen.getByTestId('diagram-area-full'));
       // Escape closes only the menu (never reaches the drill editor's own Escape).
       fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
       expect(screen.queryByRole('menu')).not.toBeInTheDocument();
@@ -824,11 +826,24 @@ describe('DrillDiagramEditor', () => {
     }
   });
 
-  it('a stored quarter area shows as such and stays offered while it is the current one', () => {
-    renderEditor(<DrillDiagramEditor value={{ ...drill().diagram!, area: 'quarter' }} onChange={jest.fn()} />);
+  /** Owner 2026-12-12: the small-sided pitch is offered again; a drill stored on it opens as it was. */
+  it('a stored quarter area: the small-sided pitch, upright and taller than wide, its items where they were', () => {
+    const onChange = jest.fn();
+    const stored = { ...drill().diagram!, area: 'quarter' as const };
+    renderEditor(<DrillDiagramEditor value={stored} onChange={onChange} />);
+    expect(screen.getByTestId('drill-diagram-box')).not.toHaveAttribute('data-turned');
+    expect(screen.getAllByTestId('diagram-player')).toHaveLength(2);
     fireEvent.click(screen.getByTestId('diagram-actions-open'));
     expect(screen.getByTestId('diagram-area-quarter')).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByTestId('diagram-area-quarter')).toHaveAccessibleName('Quarter');
+    expect(screen.getByTestId('diagram-area-quarter')).toHaveAccessibleName('Quarter (small-sided)');
+    expect(screen.getByTestId('diagram-area-quarter').querySelector('[data-pictogram="quarter"]')).not.toBeNull();
+    // Opening it changes nothing stored.
+    expect(onChange).not.toHaveBeenCalled();
+    // Any drill can move to it from the menu.
+    fireEvent.click(screen.getByTestId('diagram-area-grid'));
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    fireEvent.click(screen.getByTestId('diagram-area-quarter'));
+    expect(lastDiagram(onChange).area).toBe('quarter');
   });
 
   /** @critical the "..." menu: snapping, select several, clear - and clear is undoable. */
@@ -2748,6 +2763,14 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
     expect([full412.rows, full412.sheetH]).toEqual([1, 118]);
     const half360 = planEditorLayout({ w: 360, h: 780 }, 'half', 60, 340);
     expect(half360.rows).toBe(3);
+    // The small-sided pitch (owner 2026-12-12): portrait like the full pitch, a little wider for its length.
+    const quarter412 = planEditorLayout({ w: 412, h: 798 }, 'quarter', 60, 340);
+    expect([quarter412.rows, quarter412.sheetH]).toEqual([1, 118]);
+    expect(quarter412.lines.w).toBe(382);
+    const quarter360 = planEditorLayout({ w: 360, h: 780 }, 'quarter', 60, 340);
+    expect([quarter360.rows, quarter360.sheetH]).toEqual([2, 184]);
+    expect(quarter360.borrowed).toBeLessThanOrEqual(PITCH_BORROW * fitEditorPitch({ w: 360, h: 1e6 }, 'quarter', 60, 340, 0).lines.h);
+    expect(quarter360.lines.h / quarter360.lines.w).toBeCloseTo(52.5 / 34, 1);
     const full360 = planEditorLayout({ w: 360, h: 780 }, 'full', 60, 340);
     // The magnets and the tiles (as the mockup), the pitch at most 4 % smaller for them.
     expect(full360.rows).toBe(2);
@@ -2781,7 +2804,7 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
     const rowPx = [SHEET_ROW_PX.magnets, SHEET_ROW_PX.tiles, SHEET_ROW_PX.chips];
     for (const w of [360, 390, 412]) {
       for (let h = 560; h <= 920; h += 9) {
-        for (const area of ['half', 'full', 'grid'] as const) {
+        for (const area of ['half', 'full', 'quarter', 'grid'] as const) {
           const p = planEditorLayout({ w, h }, area, 60, 340);
           const tag = `${w}x${h} ${area}`;
           expect([tag, p.grass.top]).toEqual([tag, 60]);

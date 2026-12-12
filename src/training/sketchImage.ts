@@ -35,6 +35,10 @@ export function sketchImageSize(area: DrillDiagramArea, maxPx: number = SKETCH_I
 
 /** The area's lines in diagram units: rectangles [x, y, w, h] and lines [x1, y1, x2, y2]. */
 function markings(area: DrillDiagramArea): { boxes: [number, number, number, number][]; lines: [number, number, number, number][] } {
+  if (area === 'quarter') {
+    // The small-sided pitch: its halfway line only (no goals: the coach adds them as magnets).
+    return { boxes: [], lines: [[0, 50, 68, 50]] };
+  }
   if (area !== 'half' && area !== 'full') return { boxes: [], lines: [] };
   // Metres across (68) are diagram x units; along, the area is 52.5 m (half) or 105 m (full).
   const along = area === 'half' ? 52.5 : 105;

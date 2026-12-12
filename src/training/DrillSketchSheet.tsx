@@ -117,7 +117,7 @@ interface DrillSketchSheetProps {
 
 /** The pen keeps a point once the finger has moved this far (pixels). */
 const PEN_STEP_PX = 3;
-const AREA_FALLBACK: Record<DrillDiagramArea, string> = { full: 'Full pitch', half: 'Half', quarter: 'Quarter', grid: 'Grid' };
+const AREA_FALLBACK: Record<DrillDiagramArea, string> = { full: 'Full pitch', half: 'Half', quarter: 'Quarter (small-sided)', grid: 'Grid' };
 
 /** The sketch's picture, or null when it cannot be drawn (the strokes still go as coordinates). */
 function renderSketchImageSafe(area: DrillDiagramArea, strokes: DrillDiagramDrawing[]): string | null {

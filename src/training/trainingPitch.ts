@@ -64,8 +64,75 @@ export function trainingLineAlpha(W: number, config: FieldConfig): number {
   return Math.max(base, Math.min(SMALL_LINE_ALPHA, base + (SMALL_LINE_ALPHA - base) * t));
 }
 
-/** Whether the area has a pitch's lines (a full or a half pitch; the grid is free grass). */
-export const hasPitchLines = (area: DrillDiagramArea): boolean => area === 'full' || area === 'half';
+/**
+ * Whether the area has a pitch's lines: a full or a half pitch, and the small-sided pitch ('quarter':
+ * its own lines, drawSmallSidedPitch). The grid is free grass with a soft edge (drawAreaEdge).
+ */
+export const hasPitchLines = (area: DrillDiagramArea): boolean => area !== 'grid';
+
+
+/** How bright the soft edge of an area without pitch lines is (alpha of white): fainter than the lines. */
+export const AREA_EDGE_ALPHA = 0.38;
+/** The brightest the soft edge gets on the smallest pictures. */
+const SMALL_EDGE_ALPHA = 0.6;
+
+/** The soft edge's brightness for a board this wide: brighter on small pictures, like the lines. */
+export function trainingEdgeAlpha(W: number): number {
+  if (W >= SMALL_BOARD_PX) return AREA_EDGE_ALPHA;
+  const t = Math.min(1, (SMALL_BOARD_PX - Math.max(0, W)) / (SMALL_BOARD_PX - 60));
+  return AREA_EDGE_ALPHA + (SMALL_EDGE_ALPHA - AREA_EDGE_ALPHA) * t;
+}
+
+/**
+ * The grid's square (an area without pitch lines): a thin soft white line just inside
+ * the board's edges (owner 2026-12-12: the free grass round it hid where items stop). The lines'
+ * width (2 px on the editor's board, never under 1 px), fainter than the pitch lines; no cones.
+ */
+export function drawAreaEdge(ctx: CanvasRenderingContext2D, W: number, H: number): void {
+  if (!(W > 0 && H > 0)) return;
+  const lw = trainingLineWidth(W);
+  const i = lw / 2;
+  ctx.save();
+  ctx.strokeStyle = `rgba(255, 255, 255, ${trainingEdgeAlpha(W).toFixed(2)})`;
+  ctx.lineWidth = lw;
+  ctx.lineJoin = 'miter';
+  ctx.beginPath();
+  ctx.moveTo(i, i);
+  ctx.lineTo(W - i, i);
+  ctx.lineTo(W - i, H - i);
+  ctx.lineTo(i, H - i);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * The small-sided pitch ('quarter', owner 2026-12-12) in the match line style: its boundary and the
+ * halfway line with a small centre spot. No goals and no goal / penalty areas: the coach adds goals
+ * with the goal magnets when the drill has them (small goals, cone goals, none for a rondo).
+ */
+function drawSmallSidedPitch(ctx: CanvasRenderingContext2D, W: number, H: number, config: FieldConfig): void {
+  const m = TRAINING_LINE_MARGIN;
+  const lw = trainingLineWidth(W);
+  ctx.save();
+  ctx.strokeStyle = `rgba(255, 255, 255, ${trainingLineAlpha(W, config).toFixed(2)})`;
+  ctx.fillStyle = ctx.strokeStyle;
+  ctx.lineWidth = lw;
+  ctx.lineJoin = 'miter';
+  ctx.beginPath();
+  ctx.moveTo(m, m);
+  ctx.lineTo(W - m, m);
+  ctx.lineTo(W - m, H - m);
+  ctx.lineTo(m, H - m);
+  ctx.closePath();
+  ctx.moveTo(m, H / 2);
+  ctx.lineTo(W - m, H / 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(W / 2, H / 2, Math.max(1, lw * 1.2), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
 
 /**
  * The lines' rectangle on a board (its own pixels). A half pitch ends at the
@@ -80,6 +147,9 @@ export function trainingPitchRect(area: DrillDiagramArea, W: number, H: number):
 
 /** How far the goal's net reaches behind the goal line on a board this wide (px). */
 export const trainingNetDepth = (W: number): number => Math.max(3, (NET_DEPTH_M * (W - 2 * TRAINING_LINE_MARGIN)) / PITCH_WIDTH_M);
+
+/** Whether the area's markings have goals (nets behind the goal lines): the full and the half pitch. */
+export const hasGoals = (area: DrillDiagramArea): boolean => area === 'full' || area === 'half';
 
 /** The match view's line drawing with the training line width / brightness and no goal bar (the net is ours). */
 export function trainingLineConfig(config: FieldConfig, W: number): FieldConfig {
@@ -186,7 +256,16 @@ export function paintTrainingPitch(ctx: CanvasRenderingContext2D, { W, H, area, 
     ctx.restore();
   }
 
-  if (!hasPitchLines(area) || lines === false) return;
+  if (lines === false) return;
+  // The grid square has no pitch lines: a soft edge shows where the area ends.
+  if (!hasPitchLines(area)) {
+    drawAreaEdge(ctx, W, H);
+    return;
+  }
+  if (area === 'quarter') {
+    drawSmallSidedPitch(ctx, W, H, config);
+    return;
+  }
   const half = area === 'half';
   const paintH = half ? H * 2 : H;
   const lw = trainingLineWidth(W);

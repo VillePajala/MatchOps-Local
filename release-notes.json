@@ -4,8 +4,8 @@
     {
       "date": "2026-12-12",
       "internal": true,
-      "en": ["Training planning, in testing only: the editor fills the screen, a long press selects several, and a selection turns 90° or mirrors."],
-      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: editori täyttää näytön, pitkä painallus valitsee useita, valinnan voi kääntää 90° tai peilata."]
+      "en": ["Training planning, in testing only: the editor fills the screen, a long press selects several, selections turn or mirror, a small-sided pitch."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: editori täyttää näytön, pitkä painallus valitsee useita, valinnan kääntö ja peilaus, pienpelikenttä."]
     },
     {
       "date": "2026-12-11",

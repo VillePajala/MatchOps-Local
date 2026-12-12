@@ -53,7 +53,7 @@ import {
   teamHex,
   withAlpha,
 } from './diagramShapes';
-import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasPitchLines, paintTrainingGrass, paintTrainingPitch, trainingNetDepth } from './trainingPitch';
+import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasGoals, paintTrainingGrass, paintTrainingPitch, trainingNetDepth } from './trainingPitch';
 import type { DrillCategory, DrillDiagram, DrillDiagramArea, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, DrillObjectType, PenColor, PenWidth, TrainingBlockPhase } from './types';
 
 export { TEAM_A, TEAM_B } from './diagramShapes';
@@ -732,7 +732,7 @@ export function displayBleed(diagram: DrillDiagram, boxWidth: number, still: boo
   if (!(boxWidth > 0)) return 0;
   // The board's own width (the 68 m side) for this box, near enough for the frame's size.
   const W = displayTurn(diagram.area) ? boxWidth * diagramAspect(diagram.area) : boxWidth;
-  const net = hasPitchLines(diagram.area) ? trainingNetDepth(W) - TRAINING_LINE_MARGIN : 0;
+  const net = hasGoals(diagram.area) ? trainingNetDepth(W) - TRAINING_LINE_MARGIN : 0;
   const disc = boardDiscRadius(W, still, diagram.area) * itemScaleOf(diagram);
   return Math.min(Math.round(boxWidth * 0.08), Math.ceil(Math.max(net, disc) + 2));
 }

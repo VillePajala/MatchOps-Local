@@ -8,11 +8,14 @@ import fs from 'fs';
 import path from 'path';
 import React from 'react';
 import { render } from '@testing-library/react';
+import { diagramAspect, displayTurned } from '../diagram';
 import { SOCCER_FIELD_CONFIG, FUTSAL_FIELD_CONFIG } from '@/config/fieldConfigs';
 import {
   TRAINING_GRASS_SEED,
   TRAINING_LINE_MARGIN,
+  AREA_EDGE_ALPHA,
   paintTrainingPitch,
+  trainingEdgeAlpha,
   trainingLineAlpha,
   trainingLineWidth,
   trainingNetDepth,
@@ -36,6 +39,7 @@ function recordingContext() {
   const fills: { style: unknown; rect: number[] }[] = [];
   const evenodd: unknown[] = [];
   const strokes: [number, number][][] = [];
+  const arcs: [number, number][] = [];
   let path: [number, number][] = [];
   let pathParts: [number, number][][] = [];
   let fillStyle: unknown = '';
@@ -76,12 +80,15 @@ function recordingContext() {
       pathParts.push(path);
     },
     lineTo: (x: number, y: number) => path.push([x, y]),
+    closePath: () => {
+      if (path.length) path.push(path[0]);
+    },
     stroke: () => strokes.push(...pathParts.map((p) => [...p])),
     strokeRect: noop,
-    arc: noop,
+    arc: (x: number, y: number) => arcs.push([x, y]),
     setLineDash: noop,
   };
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, fills, evenodd, strokes };
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, fills, evenodd, strokes, arcs };
 }
 
 describe('paintTrainingPitch', () => {
@@ -133,6 +140,73 @@ describe('paintTrainingPitch', () => {
     expect(trainingPitchRect('grid', 200, 200)).toEqual({ x0: 0, y0: 0, x1: 200, y1: 200 });
     expect(trainingPitchRect('half', 340, 250)).toEqual({ x0: 5, y0: 5, x1: 335, y1: 250 });
     expect(trainingPitchRect('full', 340, 500)).toEqual({ x0: 5, y0: 5, x1: 335, y1: 495 });
+  });
+
+  /** Owner 2026-12-12: the grid square's edge was invisible on free grass (items stop at it). */
+  it('the grid: a thin soft edge just inside the board, fainter than the lines, no cones', () => {
+    {
+      jest.clearAllMocks();
+      const { ctx, strokes } = recordingContext();
+      paintTrainingPitch(ctx, { W: 400, H: 400, area: 'grid', config: SOCCER_FIELD_CONFIG });
+      expect(fieldDrawing.drawFieldMarkings).not.toHaveBeenCalled();
+      // One closed outline, the line's width inside the edges (the whole stroke shows).
+      expect(strokes).toEqual([
+        [
+          [1, 1],
+          [399, 1],
+          [399, 399],
+          [1, 399],
+          [1, 1],
+        ],
+      ]);
+      expect(ctx.lineWidth).toBe(2);
+      expect(ctx.strokeStyle).toBe(`rgba(255, 255, 255, ${AREA_EDGE_ALPHA.toFixed(2)})`);
+    }
+    // Fainter than the match lines.
+    expect(AREA_EDGE_ALPHA).toBeLessThan(SOCCER_FIELD_CONFIG.style.lineOpacity ?? 0.6);
+    // A small picture: at least 1 px and a bit brighter.
+    const { ctx, strokes } = recordingContext();
+    paintTrainingPitch(ctx, { W: 76, H: 76, area: 'grid', config: SOCCER_FIELD_CONFIG });
+    expect(ctx.lineWidth).toBe(1);
+    expect(strokes[0][0]).toEqual([0.5, 0.5]);
+    expect(trainingEdgeAlpha(76)).toBeGreaterThan(AREA_EDGE_ALPHA);
+    expect(trainingEdgeAlpha(76)).toBeLessThanOrEqual(0.6);
+    // lines: false leaves it out; the pitches have no such edge (their own lines).
+    const off = recordingContext();
+    paintTrainingPitch(off.ctx, { W: 400, H: 400, area: 'grid', config: SOCCER_FIELD_CONFIG, lines: false });
+    expect(off.strokes).toEqual([]);
+  });
+
+  /** Owner 2026-12-12: the small-sided pitch - its boundary and halfway line with a centre spot, no goals. */
+  it('the small-sided pitch (quarter): boundary, halfway line and a centre spot in the line style; no goals or boxes', () => {
+    const W = 340;
+    const H = Math.round(W / diagramAspect('quarter'));
+    const { ctx, strokes, arcs } = recordingContext();
+    paintTrainingPitch(ctx, { W, H, area: 'quarter', config: SOCCER_FIELD_CONFIG });
+    // Not the big pitch's drawing (its boxes and circle would be a full pitch's).
+    expect(fieldDrawing.drawFieldMarkings).not.toHaveBeenCalled();
+    const m = TRAINING_LINE_MARGIN;
+    expect(strokes).toEqual([
+      [
+        [m, m],
+        [W - m, m],
+        [W - m, H - m],
+        [m, H - m],
+        [m, m],
+      ],
+      [
+        [m, H / 2],
+        [W - m, H / 2],
+      ],
+    ]);
+    // Only the centre spot (no centre circle, no nets behind the goal lines).
+    expect(arcs).toEqual([[W / 2, H / 2]]);
+    expect(strokes.flat().every(([, y]) => y >= m && y <= H - m)).toBe(true);
+    expect(ctx.lineWidth).toBe(trainingLineWidth(W));
+    // Inside the lines' margin like the pitches; portrait (not turned on the screen).
+    expect(trainingPitchRect('quarter', W, H)).toEqual({ x0: m, y0: m, x1: W - m, y1: H - m });
+    expect(diagramAspect('quarter')).toBeCloseTo(34 / 52.5);
+    expect(displayTurned('quarter')).toBe(false);
   });
 
   it('a turned picture paints its grass upright on the screen (the wider part across); a futsal court keeps its floor', () => {
