@@ -289,16 +289,10 @@ const HALF_SIDE_RIGHT_PX = 17;
 const FULL_RUN_PX = 16;
 const FIELD_RUN_PX = 12;
 /**
- * A quarter's goal end (option A, owner 2026-12-12): its board is 34 m across, so its net is twice as
- * deep on the screen as a full pitch's (~22 px at 412 px); the grass above its goal line keeps it whole.
+ * The grass past the pitch's lines on the editor's screen, the SAME at both ends (owner 2026-12-12):
+ * a full pitch and the quarter (option A) keep their nets inside FULL_RUN_PX; the others FIELD_RUN_PX.
  */
-const QUARTER_NET_RUN_PX = 28;
-
-/** The grass above and below the pitch's lines on the editor's screen (px). */
-const editorRun = (area: DrillDiagramArea): { top: number; bottom: number } => {
-  const run = area === 'full' ? FULL_RUN_PX : FIELD_RUN_PX;
-  return { top: area === 'quarter' ? QUARTER_NET_RUN_PX : run, bottom: run };
-};
+const editorRun = (area: DrillDiagramArea): number => (area === 'full' || area === 'quarter' ? FULL_RUN_PX : FIELD_RUN_PX);
 
 /** Where the pitch goes on the editor's full screen (EditorPitchPlace). */
 export interface EditorPitchPlace {
@@ -318,7 +312,7 @@ export interface EditorPitchPlace {
 /**
  * Where the pitch goes for a sheet `sheetPx` tall: the largest board whose LINES fit the match
  * view's side margin (FIELD_SIDE_PX; a turned half pitch HALF_SIDE_LEFT / RIGHT) and, with its
- * grass run-off (FULL_RUN_PX / FIELD_RUN_PX), the band between the top bar (`barBottom`, px from
+ * grass run-off (editorRun: FULL_RUN_PX / FIELD_RUN_PX), the band between the top bar (`barBottom`, px from
  * the room's top) and the sheet. The grass fills that whole band; the lines are centred in it.
  * `left` / `top` are the board box's place in the room.
  */
@@ -343,12 +337,11 @@ export function fitEditorPitch(
   const bandTop = barBottom;
   const bandBottom = room.h - sheetPx;
   const availW = Math.max(1, room.w - sides.l - sides.r);
-  const availH = Math.max(1, bandBottom - bandTop - run.top - run.bottom);
+  const availH = Math.max(1, bandBottom - bandTop - 2 * run);
   const fit = fitBoard({ w: availW + ins.l + ins.r, h: availH + ins.t + ins.b }, area, fallbackW);
   const linesW = fit.boxW - ins.l - ins.r;
   const linesH = fit.boxH - ins.t - ins.b;
-  // The lines with their run-off centred in the band (equal run-offs: the lines centred).
-  const linesTop = bandTop + Math.max(run.top, Math.round((bandBottom - bandTop - linesH + run.top - run.bottom) / 2));
+  const linesTop = bandTop + Math.max(run, Math.round((bandBottom - bandTop - linesH) / 2));
   return {
     fit,
     left: Math.round(sides.l - ins.l + (availW - linesW) / 2),
@@ -383,7 +376,7 @@ export function planEditorLayout(room: { w: number; h: number }, area: DrillDiag
   const run = editorRun(area);
   // The pitch fitted to the width alone (a room tall enough for anything).
   const natural = fitEditorPitch({ w: room.w, h: 1e6 }, area, barBottom, fallbackW, 0);
-  const left = room.h - barBottom - (natural.lines.h + run.top + run.bottom);
+  const left = room.h - barBottom - (natural.lines.h + 2 * run);
   let rows = 0;
   for (let i = 1; i <= SHEET_ROWS.length; i++) if (sheetHeightFor(i) <= left) rows = i;
   let borrowed = 0;

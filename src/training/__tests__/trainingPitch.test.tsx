@@ -14,7 +14,6 @@ import {
   TRAINING_GRASS_SEED,
   TRAINING_LINE_MARGIN,
   AREA_EDGE_ALPHA,
-  areaNetDepth,
   drawQuarterPitch,
   paintTrainingPitch,
   quarterCutDash,
@@ -279,10 +278,12 @@ describe('paintTrainingPitch', () => {
     expect(bar!.points[0][0]).toBeCloseTo(cut - goalW / 2, 6);
     expect(bar!.points[1][0]).toBeCloseTo(cut + goalW / 2, 6);
     const behind = rec.strokes.flatMap((s) => s.points).filter(([, y]) => y < m);
-    expect(Math.min(...behind.map(([, y]) => y))).toBeCloseTo(m - areaNetDepth('quarter', W), 6);
-    // A quarter's board is 34 m across: its net is twice as deep in px as on a 68 m board this wide.
-    expect(areaNetDepth('quarter', W)).toBeCloseTo((2 * (W - 2 * m)) / 34, 6);
-    expect(areaNetDepth('half', W)).toBe(trainingNetDepth(W));
+    // The net as deep on the screen as a full pitch's on a board this wide (owner 2026-12-12: not doubled).
+    expect(Math.min(...behind.map(([, y]) => y))).toBeCloseTo(m - trainingNetDepth(W), 6);
+    const full = quarterRecorder();
+    paintTrainingPitch(full.ctx, { W, H: 2 * H, area: 'full', config: SOCCER_FIELD_CONFIG, grass: false });
+    const fullBehind = full.strokes.flatMap((s) => s.points).filter(([, y]) => y < m);
+    expect(Math.min(...behind.map(([, y]) => y))).toBeCloseTo(Math.min(...fullBehind.map(([, y]) => y)), 6);
     // The cut edge: one faint dashed line just inside the right edge, top to bottom lines.
     const dashed = rec.strokes.filter((s) => s.dash.length > 0);
     expect(dashed.map((s) => s.points)).toEqual([
@@ -484,7 +485,7 @@ describe('the training look only on training renders', () => {
   });
 
   /** An old quarter diagram (stored before option A) opens as it was, on the new markings; nothing is rewritten. */
-  it('an old quarter diagram renders upright with the new quarter markings and room for its half goal', async () => {
+  it('an old quarter diagram renders upright with the new quarter markings and room for the net of its half goal', async () => {
     const { DisplayBoard, displayBleed } = await import('../DrillDiagramBoard');
     const diagram = {
       area: 'quarter',
@@ -509,8 +510,8 @@ describe('the training look only on training renders', () => {
     // The new markings: the whole pitch's drawing at twice the board (cut to its quarter).
     const [, mw] = fieldDrawing.drawFieldMarkings.mock.calls.at(-1);
     expect(mw).toBe(2 * call.W - 2 * TRAINING_LINE_MARGIN);
-    // The run-off frame keeps the half goal's net (a quarter's net is twice as deep in px).
-    expect(b).toBeGreaterThanOrEqual(Math.min(Math.round(300 * 0.08), Math.ceil(areaNetDepth('quarter', call.W) - TRAINING_LINE_MARGIN)));
+    // The run-off frame keeps the half goal's net (as deep as the other pitches' nets).
+    expect(b).toBeGreaterThanOrEqual(Math.min(Math.round(300 * 0.08), Math.ceil(trainingNetDepth(call.W) - TRAINING_LINE_MARGIN)));
     expect(JSON.stringify(diagram)).toBe(stored);
   });
 
