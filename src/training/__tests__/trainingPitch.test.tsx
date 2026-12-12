@@ -7,14 +7,17 @@
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { diagramAspect, displayTurned } from '../diagram';
 import { SOCCER_FIELD_CONFIG, FUTSAL_FIELD_CONFIG } from '@/config/fieldConfigs';
 import {
   TRAINING_GRASS_SEED,
   TRAINING_LINE_MARGIN,
   AREA_EDGE_ALPHA,
+  areaNetDepth,
+  drawQuarterPitch,
   paintTrainingPitch,
+  quarterCutDash,
   trainingEdgeAlpha,
   trainingLineAlpha,
   trainingLineWidth,
@@ -89,6 +92,59 @@ function recordingContext() {
     setLineDash: noop,
   };
   return { ctx: ctx as unknown as CanvasRenderingContext2D, fills, evenodd, strokes, arcs };
+}
+
+/** A 2D context recording the quarter's drawing: rectangles, arcs, clips, transforms and each stroke's dash. */
+function quarterRecorder() {
+  const rects: number[][] = [];
+  const arcs: { x: number; y: number; r: number; start: number; end: number }[] = [];
+  const clips: number[][] = [];
+  const transforms: [string, number, number][] = [];
+  const strokes: { points: [number, number][]; dash: number[]; style: string }[] = [];
+  let pending: number[][] = [];
+  let parts: [number, number][][] = [];
+  let path: [number, number][] = [];
+  let dash: number[] = [];
+  const noop = () => undefined;
+  const ctx = {
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    lineJoin: 'miter',
+    lineCap: 'butt',
+    shadowColor: '',
+    shadowBlur: 0,
+    shadowOffsetY: 0,
+    save: noop,
+    restore: noop,
+    fill: noop,
+    fillRect: noop,
+    beginPath: () => {
+      pending = [];
+      parts = [];
+    },
+    rect: (...r: number[]) => pending.push(r),
+    clip: () => clips.push(...pending),
+    strokeRect: (...r: number[]) => rects.push(r),
+    moveTo: (x: number, y: number) => {
+      path = [[x, y]];
+      parts.push(path);
+    },
+    lineTo: (x: number, y: number) => path.push([x, y]),
+    closePath: noop,
+    arc: (x: number, y: number, r: number, start: number, end: number) => arcs.push({ x, y, r, start, end }),
+    stroke() {
+      rects.push(...pending);
+      for (const p of parts) strokes.push({ points: [...p], dash: [...dash], style: String(this.strokeStyle) });
+    },
+    setLineDash: (d: number[]) => {
+      dash = d;
+    },
+    translate: (x: number, y: number) => transforms.push(['translate', x, y]),
+    scale: (x: number, y: number) => transforms.push(['scale', x, y]),
+    rotate: noop,
+  };
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, rects, arcs, clips, transforms, strokes };
 }
 
 describe('paintTrainingPitch', () => {
@@ -177,36 +233,97 @@ describe('paintTrainingPitch', () => {
     expect(off.strokes).toEqual([]);
   });
 
-  /** Owner 2026-12-12: the small-sided pitch - its boundary and halfway line with a centre spot, no goals. */
-  it('the small-sided pitch (quarter): boundary, halfway line and a centre spot in the line style; no goals or boxes', () => {
+  /**
+   * Owner 2026-12-12, option A "Oikea neljännes": a true quarter of a full pitch, its goal end at the
+   * top - the match view's own markings of the whole pitch, clipped to the top-left quarter, half a
+   * goal with its net on the cut edge, and a faint dashed line where the quarter was cut.
+   * @critical
+   */
+  it('the quarter: real markings of a full pitch cut to its top-left quarter, half the goal, a dashed cut edge', () => {
     const W = 340;
     const H = Math.round(W / diagramAspect('quarter'));
-    const { ctx, strokes, arcs } = recordingContext();
-    paintTrainingPitch(ctx, { W, H, area: 'quarter', config: SOCCER_FIELD_CONFIG });
-    // Not the big pitch's drawing (its boxes and circle would be a full pitch's).
-    expect(fieldDrawing.drawFieldMarkings).not.toHaveBeenCalled();
     const m = TRAINING_LINE_MARGIN;
-    expect(strokes).toEqual([
+    const lw = trainingLineWidth(W);
+    const cut = W - m;
+    const whole = { w: 2 * W - 2 * m, h: 2 * H - 2 * m };
+    const rec = quarterRecorder();
+    paintTrainingPitch(rec.ctx, { W, H, area: 'quarter', config: SOCCER_FIELD_CONFIG, grass: false });
+    // The whole pitch's markings (the match drawing, training line style, no goal bar): its long
+    // centre line on the right lines' edge, its halfway line on the bottom one.
+    expect(fieldDrawing.drawFieldMarkings).toHaveBeenCalledTimes(1);
+    const [, mw, mh, cfg] = fieldDrawing.drawFieldMarkings.mock.calls[0];
+    expect([mw, mh]).toEqual([whole.w, whole.h]);
+    expect(cfg.goal.height).toBe(0);
+    expect(cfg.style.lineWidth).toBe(lw);
+    expect(mw / 2).toBe(cut);
+    expect(mh / 2).toBe(H - m);
+    // ... cut to this quarter: nothing past the cut edge or below the halfway line's stroke.
+    expect(rec.clips).toEqual([[0, 0, cut, H - m + lw / 2]]);
+    const c = SOCCER_FIELD_CONFIG;
+    // Half the penalty area and half the goal area, at the top, ending on the cut edge.
+    const pen = rec.rects.find((r) => r[1] === m && Math.abs(r[3] - whole.h * c.penaltyArea.height) < 1e-6);
+    expect(pen).toBeDefined();
+    expect(pen![0]).toBeCloseTo(cut - (whole.w * c.penaltyArea.width) / 2, 6);
+    expect(pen![0] + pen![2]).toBeGreaterThan(cut);
+    const goalArea = rec.rects.find((r) => r[1] === m && Math.abs(r[3] - whole.h * c.goalArea.height) < 1e-6);
+    expect(goalArea![0]).toBeCloseTo(cut - (whole.w * c.goalArea.width) / 2, 6);
+    // The corner arc at the top-left corner; a quarter of the centre circle at the bottom-right inner corner.
+    expect(rec.arcs).toContainEqual(expect.objectContaining({ x: m, y: m, start: 0, end: Math.PI / 2 }));
+    expect(rec.arcs).toContainEqual(expect.objectContaining({ x: cut, y: H - m, r: Math.min(whole.w, whole.h) * c.centerCircle.radius }));
+    // The penalty spot on the cut edge, 11 m out; half the penalty arc centred on the cut edge.
+    expect(rec.arcs).toContainEqual(expect.objectContaining({ x: cut, y: m + whole.h * c.penaltySpotDistance }));
+    expect(rec.arcs).toContainEqual(expect.objectContaining({ x: cut, y: m + whole.h * c.penaltyArea.height, start: 0, end: Math.PI }));
+    // Half the goal: its bar on the goal line centred on the cut edge (7.32 m of the 68 m), the net behind it.
+    const goalW = (7.32 * (whole.w - 2 * m)) / 68;
+    const bar = rec.strokes.find((s) => s.points.length === 2 && s.points[0][1] === m && s.points[1][1] === m && s.points[0][0] < cut && s.points[1][0] > cut);
+    expect(bar!.points[0][0]).toBeCloseTo(cut - goalW / 2, 6);
+    expect(bar!.points[1][0]).toBeCloseTo(cut + goalW / 2, 6);
+    const behind = rec.strokes.flatMap((s) => s.points).filter(([, y]) => y < m);
+    expect(Math.min(...behind.map(([, y]) => y))).toBeCloseTo(m - areaNetDepth('quarter', W), 6);
+    // A quarter's board is 34 m across: its net is twice as deep in px as on a 68 m board this wide.
+    expect(areaNetDepth('quarter', W)).toBeCloseTo((2 * (W - 2 * m)) / 34, 6);
+    expect(areaNetDepth('half', W)).toBe(trainingNetDepth(W));
+    // The cut edge: one faint dashed line just inside the right edge, top to bottom lines.
+    const dashed = rec.strokes.filter((s) => s.dash.length > 0);
+    expect(dashed.map((s) => s.points)).toEqual([
       [
-        [m, m],
-        [W - m, m],
-        [W - m, H - m],
-        [m, H - m],
-        [m, m],
-      ],
-      [
-        [m, H / 2],
-        [W - m, H / 2],
+        [cut - lw / 2, m],
+        [cut - lw / 2, H - m],
       ],
     ]);
-    // Only the centre spot (no centre circle, no nets behind the goal lines).
-    expect(arcs).toEqual([[W / 2, H / 2]]);
-    expect(strokes.flat().every(([, y]) => y >= m && y <= H - m)).toBe(true);
-    expect(ctx.lineWidth).toBe(trainingLineWidth(W));
-    // Inside the lines' margin like the pitches; portrait (not turned on the screen).
+    expect(dashed[0].dash).toEqual(quarterCutDash(W));
+    expect(dashed[0].style).toBe(`rgba(255, 255, 255, ${trainingEdgeAlpha(W).toFixed(2)})`);
+    // The halfway line at the bottom is a real (solid) marking, not a cut.
+    expect(rec.strokes.some((s) => s.dash.length === 0 && s.points.some(([x, y]) => x === m && y === H - m))).toBe(true);
+    // Upright, never turned on the screen; the lines' rectangle (where items stop) is unchanged.
     expect(trainingPitchRect('quarter', W, H)).toEqual({ x0: m, y0: m, x1: W - m, y1: H - m });
     expect(diagramAspect('quarter')).toBeCloseTo(34 / 52.5);
     expect(displayTurned('quarter')).toBe(false);
+  });
+
+  /** Prepared for option C (a stored left / right quarter later): a mirror flag, off by default. */
+  it('the quarter drawing takes a mirror flag, false by default (the left-hand quarter)', () => {
+    const W = 200;
+    const H = Math.round(W / diagramAspect('quarter'));
+    const plain = quarterRecorder();
+    drawQuarterPitch(plain.ctx, W, H, SOCCER_FIELD_CONFIG);
+    expect(plain.transforms).toEqual([]);
+    const explicit = quarterRecorder();
+    drawQuarterPitch(explicit.ctx, W, H, SOCCER_FIELD_CONFIG, { mirror: false });
+    expect(explicit.strokes).toEqual(plain.strokes);
+    expect(explicit.arcs).toEqual(plain.arcs);
+    const mirrored = quarterRecorder();
+    drawQuarterPitch(mirrored.ctx, W, H, SOCCER_FIELD_CONFIG, { mirror: true });
+    // The same drawing in a plane flipped about the board's width (touchline right, goal half top-left).
+    expect(mirrored.transforms).toEqual([
+      ['translate', W, 0],
+      ['scale', -1, 1],
+    ]);
+    expect(mirrored.strokes).toEqual(plain.strokes);
+    // paintTrainingPitch draws the left-hand quarter (no stored side yet).
+    const painted = quarterRecorder();
+    paintTrainingPitch(painted.ctx, { W, H, area: 'quarter', config: SOCCER_FIELD_CONFIG, grass: false });
+    expect(painted.transforms.filter(([k]) => k === 'scale')).toEqual([]);
   });
 
   it('a turned picture paints its grass upright on the screen (the wider part across); a futsal court keeps its floor', () => {
@@ -364,6 +481,37 @@ describe('the training look only on training renders', () => {
       expect(call).toMatchObject({ W, area: 'half', fill: { x: -b, y: -b } });
       unmount();
     }
+  });
+
+  /** An old quarter diagram (stored before option A) opens as it was, on the new markings; nothing is rewritten. */
+  it('an old quarter diagram renders upright with the new quarter markings and room for its half goal', async () => {
+    const { DisplayBoard, displayBleed } = await import('../DrillDiagramBoard');
+    const diagram = {
+      area: 'quarter',
+      players: [
+        { id: 'p1', x: 20, y: 30, side: 'A' },
+        { id: 'p2', x: 50, y: 70, side: 'B' },
+      ],
+      arrows: [],
+      objects: [],
+      zones: [],
+    } as never;
+    const stored = JSON.stringify(diagram);
+    const { container } = render(<DisplayBoard diagram={diagram} boxWidth={300} still runoff />);
+    // Upright: drawn as stored, never in the turned wrapper.
+    expect(container.querySelector('[data-turned]')).toBeNull();
+    const board = container.querySelector('[data-testid="drill-diagram-thumb"]') as HTMLElement;
+    const b = Number(board.getAttribute('data-bleed'));
+    expect(b).toBe(displayBleed(diagram, 300, true));
+    expect(screen.getAllByTestId('diagram-player')).toHaveLength(2);
+    const call = trainingPitch.paintTrainingPitch.mock.calls[0][1];
+    expect(call).toMatchObject({ area: 'quarter' });
+    // The new markings: the whole pitch's drawing at twice the board (cut to its quarter).
+    const [, mw] = fieldDrawing.drawFieldMarkings.mock.calls.at(-1);
+    expect(mw).toBe(2 * call.W - 2 * TRAINING_LINE_MARGIN);
+    // The run-off frame keeps the half goal's net (a quarter's net is twice as deep in px).
+    expect(b).toBeGreaterThanOrEqual(Math.min(Math.round(300 * 0.08), Math.ceil(areaNetDepth('quarter', call.W) - TRAINING_LINE_MARGIN)));
+    expect(JSON.stringify(diagram)).toBe(stored);
   });
 
   it("Pelikirja's grass (GrassCanvas with no painter) is the match grass, unchanged", async () => {

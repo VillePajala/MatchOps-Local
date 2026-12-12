@@ -203,7 +203,7 @@ import {
  *   texts) stays upright on the screen (objectDrawnRot / textDrawnRot).
  */
 
-/** The areas offered, in the menu's order (owner 2026-12-12: the small-sided pitch is offered again). */
+/** The areas offered, in the menu's order (owner 2026-12-12: Koko kenttä · Puolikas · Neljännes · Ruutu). */
 const AREAS: DrillDiagramArea[] = ['full', 'half', 'quarter', 'grid'];
 
 /**
@@ -288,6 +288,17 @@ const HALF_SIDE_RIGHT_PX = 17;
 /** Grass past the goal lines of a full pitch (its nets inside it), and round the other areas. */
 const FULL_RUN_PX = 16;
 const FIELD_RUN_PX = 12;
+/**
+ * A quarter's goal end (option A, owner 2026-12-12): its board is 34 m across, so its net is twice as
+ * deep on the screen as a full pitch's (~22 px at 412 px); the grass above its goal line keeps it whole.
+ */
+const QUARTER_NET_RUN_PX = 28;
+
+/** The grass above and below the pitch's lines on the editor's screen (px). */
+const editorRun = (area: DrillDiagramArea): { top: number; bottom: number } => {
+  const run = area === 'full' ? FULL_RUN_PX : FIELD_RUN_PX;
+  return { top: area === 'quarter' ? QUARTER_NET_RUN_PX : run, bottom: run };
+};
 
 /** Where the pitch goes on the editor's full screen (EditorPitchPlace). */
 export interface EditorPitchPlace {
@@ -328,15 +339,16 @@ export function fitEditorPitch(
   const turned = displayTurned(area);
   const ins = turned ? { l: own.b, r: own.t, t: own.l, b: own.r } : { l: own.l, r: own.r, t: own.t, b: own.b };
   const sides = turned && area === 'half' ? { l: HALF_SIDE_LEFT_PX, r: HALF_SIDE_RIGHT_PX } : { l: FIELD_SIDE_PX, r: FIELD_SIDE_PX };
-  const run = area === 'full' ? FULL_RUN_PX : FIELD_RUN_PX;
+  const run = editorRun(area);
   const bandTop = barBottom;
   const bandBottom = room.h - sheetPx;
   const availW = Math.max(1, room.w - sides.l - sides.r);
-  const availH = Math.max(1, bandBottom - bandTop - 2 * run);
+  const availH = Math.max(1, bandBottom - bandTop - run.top - run.bottom);
   const fit = fitBoard({ w: availW + ins.l + ins.r, h: availH + ins.t + ins.b }, area, fallbackW);
   const linesW = fit.boxW - ins.l - ins.r;
   const linesH = fit.boxH - ins.t - ins.b;
-  const linesTop = bandTop + Math.max(run, Math.round((bandBottom - bandTop - linesH) / 2));
+  // The lines with their run-off centred in the band (equal run-offs: the lines centred).
+  const linesTop = bandTop + Math.max(run.top, Math.round((bandBottom - bandTop - linesH + run.top - run.bottom) / 2));
   return {
     fit,
     left: Math.round(sides.l - ins.l + (availW - linesW) / 2),
@@ -368,10 +380,10 @@ export function planEditorLayout(room: { w: number; h: number }, area: DrillDiag
   if (!(room.w > 0 && room.h > 0)) {
     return { ...fitEditorPitch(room, area, barBottom, fallbackW, sheetHeightFor(1)), rows: 1, sheetH: sheetHeightFor(1), borrowed: 0 };
   }
-  const run = area === 'full' ? FULL_RUN_PX : FIELD_RUN_PX;
+  const run = editorRun(area);
   // The pitch fitted to the width alone (a room tall enough for anything).
   const natural = fitEditorPitch({ w: room.w, h: 1e6 }, area, barBottom, fallbackW, 0);
-  const left = room.h - barBottom - (natural.lines.h + 2 * run);
+  const left = room.h - barBottom - (natural.lines.h + run.top + run.bottom);
   let rows = 0;
   for (let i = 1; i <= SHEET_ROWS.length; i++) if (sheetHeightFor(i) <= left) rows = i;
   let borrowed = 0;
@@ -477,7 +489,7 @@ export const TOOL_FALLBACK: Record<DiagramTool, string> = {
 const AREA_FALLBACK: Record<DrillDiagramArea, string> = {
   full: 'Full pitch',
   half: 'Half',
-  quarter: 'Quarter (small-sided)',
+  quarter: 'Quarter',
   grid: 'Grid',
 };
 
@@ -2958,9 +2970,13 @@ export function AreaPictogram({ area, className }: { area: DrillDiagramArea; cla
     case 'quarter':
       return (
         <svg viewBox="0 0 32 32" className={className} aria-hidden="true" data-pictogram="quarter">
-          <rect x={7.5} y={3} width={17} height={26} rx={1.5} fill={grass} {...edge} />
-          <path d="M7.5 16 H24.5" {...line} />
-          <circle cx={16} cy={16} r={1} fill="#fff" fillOpacity={0.9} />
+          {/* The whole pitch's outline (faint), its quarter filled: the goal end's left half (option A). */}
+          <rect x={9.2} y={2} width={13.6} height={28} rx={1.5} fill="none" {...edge} strokeOpacity={0.45} />
+          <path d="M9.2 16 H22.8" {...line} strokeOpacity={0.45} />
+          <path d="M16 16 V30" {...line} strokeOpacity={0.45} strokeDasharray="1.6 1.4" />
+          <path d="M10.7 2 H16 V16 H9.2 V3.5 A1.5 1.5 0 0 1 10.7 2 Z" fill="#4ea85a" {...edge} />
+          <path d="M12.5 2 V6 H16" {...line} />
+          <path d="M16 13.4 A2.6 2.6 0 0 0 13.4 16" {...line} />
         </svg>
       );
     case 'grid':

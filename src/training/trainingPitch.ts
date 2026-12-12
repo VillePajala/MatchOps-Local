@@ -65,8 +65,8 @@ export function trainingLineAlpha(W: number, config: FieldConfig): number {
 }
 
 /**
- * Whether the area has a pitch's lines: a full or a half pitch, and the small-sided pitch ('quarter':
- * its own lines, drawSmallSidedPitch). The grid is free grass with a soft edge (drawAreaEdge).
+ * Whether the area has a pitch's lines: a full or a half pitch, and the quarter (a true quarter of
+ * a full pitch, drawQuarterPitch). The grid is free grass with a soft edge (drawAreaEdge).
  */
 export const hasPitchLines = (area: DrillDiagramArea): boolean => area !== 'grid';
 
@@ -107,34 +107,6 @@ export function drawAreaEdge(ctx: CanvasRenderingContext2D, W: number, H: number
 }
 
 /**
- * The small-sided pitch ('quarter', owner 2026-12-12) in the match line style: its boundary and the
- * halfway line with a small centre spot. No goals and no goal / penalty areas: the coach adds goals
- * with the goal magnets when the drill has them (small goals, cone goals, none for a rondo).
- */
-function drawSmallSidedPitch(ctx: CanvasRenderingContext2D, W: number, H: number, config: FieldConfig): void {
-  const m = TRAINING_LINE_MARGIN;
-  const lw = trainingLineWidth(W);
-  ctx.save();
-  ctx.strokeStyle = `rgba(255, 255, 255, ${trainingLineAlpha(W, config).toFixed(2)})`;
-  ctx.fillStyle = ctx.strokeStyle;
-  ctx.lineWidth = lw;
-  ctx.lineJoin = 'miter';
-  ctx.beginPath();
-  ctx.moveTo(m, m);
-  ctx.lineTo(W - m, m);
-  ctx.lineTo(W - m, H - m);
-  ctx.lineTo(m, H - m);
-  ctx.closePath();
-  ctx.moveTo(m, H / 2);
-  ctx.lineTo(W - m, H / 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(W / 2, H / 2, Math.max(1, lw * 1.2), 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-/**
  * The lines' rectangle on a board (its own pixels). A half pitch ends at the
  * halfway line on the board's bottom edge; the grid has no lines, so the whole
  * board is the pitch.
@@ -148,8 +120,24 @@ export function trainingPitchRect(area: DrillDiagramArea, W: number, H: number):
 /** How far the goal's net reaches behind the goal line on a board this wide (px). */
 export const trainingNetDepth = (W: number): number => Math.max(3, (NET_DEPTH_M * (W - 2 * TRAINING_LINE_MARGIN)) / PITCH_WIDTH_M);
 
-/** Whether the area's markings have goals (nets behind the goal lines): the full and the half pitch. */
-export const hasGoals = (area: DrillDiagramArea): boolean => area === 'full' || area === 'half';
+/** Whether the area's markings have a goal (a net behind a goal line): the full and the half pitch, and the quarter (half a goal). */
+export const hasGoals = (area: DrillDiagramArea): boolean => area !== 'grid';
+
+/**
+ * The whole pitch a quarter board is cut from (px): its long centre line on the board's right
+ * lines' edge (x = W - margin), its halfway line on the bottom one (y = H - margin).
+ */
+const quarterPitchSize = (W: number, H: number): { w: number; h: number } => ({
+  w: 2 * W - 2 * TRAINING_LINE_MARGIN,
+  h: 2 * H - 2 * TRAINING_LINE_MARGIN,
+});
+
+/**
+ * How far the goal's net reaches behind the goal line on a board of this area this wide (px). A
+ * quarter's board is 34 m across (half the pitch's 68 m), so its net is twice as deep in px.
+ */
+export const areaNetDepth = (area: DrillDiagramArea, W: number): number =>
+  trainingNetDepth(area === 'quarter' ? 2 * W - 2 * TRAINING_LINE_MARGIN : W);
 
 /** The match view's line drawing with the training line width / brightness and no goal bar (the net is ours). */
 export function trainingLineConfig(config: FieldConfig, W: number): FieldConfig {
@@ -173,13 +161,13 @@ export function paintTrainingGrass(ctx: CanvasRenderingContext2D, w: number, h: 
 /**
  * A goal at `y` on the goal line, in the match line style: a fine soft mesh
  * behind the line (`dir` -1 = up, 1 = down), its frame, and the posts' bar on
- * the line in the lines' own white.
+ * the line in the lines' own white. Centred on `cx` (default the board's middle;
+ * a quarter's goal sits on its cut edge), `depth` px deep.
  */
-function drawNet(ctx: CanvasRenderingContext2D, W: number, y: number, goalWidth: number, dir: -1 | 1) {
+function drawNet(ctx: CanvasRenderingContext2D, W: number, y: number, goalWidth: number, dir: -1 | 1, cx: number = W / 2, depth: number = trainingNetDepth(W)) {
   const sc = trainingLineWidth(W) / 2;
-  const depth = trainingNetDepth(W);
-  const x0 = W / 2 - goalWidth / 2;
-  const x1 = W / 2 + goalWidth / 2;
+  const x0 = cx - goalWidth / 2;
+  const x1 = cx + goalWidth / 2;
   const back = y + dir * depth;
   ctx.save();
   ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
@@ -213,6 +201,79 @@ function drawNet(ctx: CanvasRenderingContext2D, W: number, y: number, goalWidth:
   ctx.moveTo(x0, y);
   ctx.lineTo(x1, y);
   ctx.stroke();
+  ctx.restore();
+}
+
+/** The faint dashed line where the quarter was cut from the pitch: its brightness is the grid's soft edge (trainingEdgeAlpha). */
+export const quarterCutDash = (W: number): [number, number] => {
+  const lw = trainingLineWidth(W);
+  return [3.5 * lw, 3 * lw];
+};
+
+export interface QuarterPitchOptions {
+  /** The part of the board's plane being painted (a run-off frame round the board); the net may show in it. */
+  fill?: { x: number; y: number; w: number; h: number };
+  /**
+   * Draw the quarter mirrored (the right-hand quarter: touchline on the right, the goal's half at
+   * the top-left). Default false: the left-hand quarter.
+   *
+   * Later (option C, owner 2026-12-12 "it's cool, do later"): a drill may say which quarter it is
+   * (a stored `quarterSide: 'left' | 'right'` plus a small location label). That value only needs
+   * to reach this flag through paintTrainingPitch; the board's coordinates do not change (a
+   * mirrored quarter is the same 34 x 52.5 m rectangle). No stored field or UI exists for it yet.
+   */
+  mirror?: boolean;
+}
+
+/**
+ * The quarter (owner-approved option A "Oikea neljännes", 2026-12-12): a TRUE quarter of a full
+ * pitch, its goal end at the top, always upright. The match view's own markings of the whole
+ * pitch (drawFieldMarkings at twice the board's lines size) clipped to the top-left quarter, so it
+ * reads exactly as that part of a full pitch: the touchline (left), half the goal line with the
+ * corner arc (top-left), half the goal and its net (top-right, the goal cut by the long centre
+ * line), half the penalty area, goal area and penalty arc, the penalty spot, the halfway line
+ * (bottom) and a quarter of the centre circle (bottom-right). The right edge, where the quarter was
+ * cut from the pitch, is a faint dashed line, not a marking. Same line style as the other pitches.
+ */
+export function drawQuarterPitch(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  config: FieldConfig,
+  { fill, mirror = false }: QuarterPitchOptions = {},
+): void {
+  if (!(W > 0 && H > 0)) return;
+  const m = TRAINING_LINE_MARGIN;
+  const lw = trainingLineWidth(W);
+  const whole = quarterPitchSize(W, H);
+  const cut = W - m;
+  const f = fill ?? { x: 0, y: 0, w: W, h: H };
+  // The painted part in the (possibly mirrored) drawing plane: reaching left as far as it does either way.
+  const left = Math.min(f.x, W - (f.x + f.w));
+  ctx.save();
+  if (mirror) {
+    ctx.translate(W, 0);
+    ctx.scale(-1, 1);
+  }
+  // The real markings: only this quarter (the run-off above keeps the net; nothing past the cut or the halfway line).
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, f.y, cut - left, Math.max(0, H - m + lw / 2 - f.y));
+  ctx.clip();
+  drawFieldMarkings(ctx, whole.w, whole.h, trainingLineConfig(config, W));
+  const futsal = config.gameType === 'futsal';
+  const goalWidth = futsal ? whole.w * config.goal.width : (GOAL_WIDTH_M * (whole.w - 2 * m)) / PITCH_WIDTH_M;
+  drawNet(ctx, W, m, goalWidth, -1, cut, areaNetDepth('quarter', W));
+  ctx.restore();
+  // The cut edge: the pitch's long centre line, just inside the board (the whole stroke shows).
+  ctx.strokeStyle = `rgba(255, 255, 255, ${trainingEdgeAlpha(W).toFixed(2)})`;
+  ctx.lineWidth = Math.max(1, lw * 0.9);
+  ctx.setLineDash(quarterCutDash(W));
+  ctx.beginPath();
+  ctx.moveTo(cut - lw / 2, m);
+  ctx.lineTo(cut - lw / 2, H - m);
+  ctx.stroke();
+  ctx.setLineDash([]);
   ctx.restore();
 }
 
@@ -263,7 +324,7 @@ export function paintTrainingPitch(ctx: CanvasRenderingContext2D, { W, H, area, 
     return;
   }
   if (area === 'quarter') {
-    drawSmallSidedPitch(ctx, W, H, config);
+    drawQuarterPitch(ctx, W, H, config, { fill: f });
     return;
   }
   const half = area === 'half';
