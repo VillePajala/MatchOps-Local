@@ -89,6 +89,7 @@ const DRAW_LINES: ReadonlyArray<readonly [string, string, string]> = [
   ['add', 'Add:', 'pick a mark in the bottom panel and tap the pitch. The mark stays picked, so six players take six taps.'],
   ['select', 'Select:', 'tap a mark on the pitch. In the bottom panel you can change its size, turn it, copy it or delete it.'],
   ['move', 'Move:', 'press a mark and drag. Tap the empty pitch to clear the selection.'],
+  ['guides', 'Guides:', 'drag a mark level with another mark or the middle of the pitch, and it clicks into line along a dashed guide. Change it under Snap in the ⋯ menu.'],
   ['goal', 'Goals:', 'add or drag a goal near a line and it sits on the line, the net facing out.'],
   ['several', 'Several at once:', 'long-press a mark, then tap the others. With the Select tool you can also drag over several marks.'],
   ['arrow', 'Arrow:', 'drag from start to end, or tap both ends. At a player the arrow sticks to the player.'],
@@ -96,7 +97,7 @@ const DRAW_LINES: ReadonlyArray<readonly [string, string, string]> = [
   ['zoom', 'Zoom', 'with two fingers. A double tap shows the whole picture again.'],
   ['phases', 'Phases:', '+ adds a phase with the players where they stand. Move them, and ▶ shows the movement.'],
   ['phaseMenu', 'Phase menu:', 'tap the orange number to duplicate the phase with its arrows, move it or delete it.'],
-  ['more', 'Pitch, grid and colours', 'are in the ⋯ menu. ↶ undoes the last change.'],
+  ['more', 'Pitch, snap and colours', 'are in the ⋯ menu. ↶ undoes the last change.'],
 ];
 
 const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, section, layerClass }) => {

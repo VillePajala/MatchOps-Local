@@ -981,6 +981,22 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   "?" that, like Näin piirrät, opens the guide ("Näin se toimii") at its new "Piirrä harjoite"
   section (badge "Uusi", 11 lines incl. goals on a line and the phase menu) over the editor; back
   returns to the editor.
+- **Done 2026-12-13 (PR #1215, smart guides, owner-approved):** "Ruudukkoon kiinnitys" in "..." is
+  now ONE row "Kiinnitys" with three choices: Apuviivat (default) · Ruudukko · Pois. Apuviivat: while
+  an item or a group (its box centre) is dragged, a thin dashed amber line shows when its centre is
+  level with another player's, thing's, text's or area's centre, or with a landmark of the area (its
+  own centre lines; on a pitch the long centre line, the penalty spots, the middles of the penalty and
+  goal areas, the halfway line on the full pitch; `pitchLandmarks`), and the item is pulled onto it
+  within 6 screen px (`GUIDE_SNAP_PX`, turned into board units for the board's size and zoom at each
+  drag, so it feels the same everywhere); moving on past it lets go (worked out from the finger's whole
+  move, nothing kept). Arrow ends are not candidates (they sit on players already; their many points
+  would make the guides jump). Candidates are sorted once at the drag's start (`alignTargets`), a move
+  is two binary searches. Ruudukko = the grid snap as before (no guides); Pois = neither. The goal
+  line snap applies in every mode. The guides live only in the editor's state (never in the drill, a
+  picture or the PDF). The choice is kept per device (`localStorage` `matchops.training.diagramSnap`,
+  like the other training view choices); the old grid switch was never stored (it reset each time the
+  editor opened), so there was nothing to migrate. The guide's "Piirrä harjoite" gained an Apuviivat
+  line.
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 

@@ -16,7 +16,6 @@ import {
   HiOutlineMagnifyingGlassPlus,
   HiOutlinePencil,
   HiOutlineRectangleGroup,
-  HiOutlineSquares2X2,
   HiOutlineSwatch,
   HiOutlineTrash,
   HiCheck,
@@ -73,10 +72,11 @@ import {
   selectionCompanions,
   transformSelection,
   type SelectionTransform,
+  SNAP_MODES,
 } from './diagram';
 import { getFieldConfig } from '@/config/fieldConfigs';
 import { GrassCanvas } from '@/playbook/PlaybookPitch';
-import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasPitchLines, paintTrainingGrass, paintTrainingPitch } from './trainingPitch';
+import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasPitchLines, paintTrainingGrass, paintTrainingPitch, pitchLandmarks } from './trainingPitch';
 import { PITCH_LENGTH, PITCH_WIDTH } from '@/playbook/types';
 import { COLOR_HEX, GK_COLOR, MagnetDisc, ObjectIcon, PlayerShape, teamHex } from './diagramShapes';
 import {
@@ -94,7 +94,7 @@ import {
   type BoardFit,
   type ZoomView,
 } from './DiagramFullscreen';
-import type { BoardRect } from './diagram';
+import type { AlignInput, BoardRect, SnapMode } from './diagram';
 import {
   DIAGRAM_COLORS,
   PEN_COLORS,
@@ -134,6 +134,9 @@ import {
  *   duplicates, turns, mirrors, deletes, aligns, numbers and colours it.
  * - A goal dropped or dragged near a line snaps onto it, its posts on the line
  *   and its net facing out (snapGoalToLine).
+ * - Kiinnitys (in "..."): Apuviivat (default) shows dashed guides and gently
+ *   pulls a dragged item onto other items' centres and the area's landmarks
+ *   (alignTargets / pitchLandmarks); Ruudukko snaps to the grid; Pois neither.
  * - Phases: "+" adds one with the items where they stand (no arrows); the
  *   active phase's number opens its menu (duplicate with the arrows, move,
  *   delete). The "?" on the sheet's edge and "Näin piirrät" in "..." open the
@@ -271,6 +274,34 @@ const START_TEMPLATES: readonly FormationId[] = ['rondo4v1', 'teams3', 'linesFac
  * alone, 184 with the tiles, 240 with the chips.
  */
 export const SHEET_HEAD_PX = 28;
+
+/**
+ * How near (screen px) a dragged item's centre has to come to a guide to be pulled onto it. Screen
+ * pixels, turned into board units for the board's current size and zoom at each drag: the pull
+ * feels the same on a small phone, a big one and zoomed in. 6 px is a gentle pull (a third of a
+ * player's disc) that a slow drag goes on past without effort.
+ */
+export const GUIDE_SNAP_PX = 6;
+
+/** Where "Kiinnitys" is kept (this device; the grid switch before it was not kept at all). */
+export const SNAP_MODE_KEY = 'matchops.training.diagramSnap';
+
+export function readSnapMode(): SnapMode {
+  try {
+    const v = typeof window !== 'undefined' ? window.localStorage.getItem(SNAP_MODE_KEY) : null;
+    return v && (SNAP_MODES as readonly string[]).includes(v) ? (v as SnapMode) : 'guides';
+  } catch {
+    return 'guides';
+  }
+}
+
+function writeSnapMode(mode: SnapMode): void {
+  try {
+    window.localStorage.setItem(SNAP_MODE_KEY, mode);
+  } catch {
+    // Storage unusable (private mode): the choice lasts while the editor is open.
+  }
+}
 export const SHEET_ROWS = ['magnets', 'tiles', 'chips'] as const;
 export type SheetRow = (typeof SHEET_ROWS)[number];
 export const SHEET_ROW_PX: Record<SheetRow, number> = { magnets: 80, tiles: 66, chips: 56 };
@@ -1052,8 +1083,13 @@ interface Gesture {
 
 export default function DrillDiagramEditor({ value, gameType = 'soccer', onChange, onFullscreenChange, overlay }: DrillDiagramEditorProps) {
   const { t } = useTranslation();
-  const [state, dispatch] = useReducer(diagramEditorReducer, value, initialEditorState);
-  const { diagram, doc, frame, tool, selected, arrowStart, full, past, multi, snap } = state;
+  const [state, dispatch] = useReducer(diagramEditorReducer, value, (v) => ({ ...initialEditorState(v), snapMode: readSnapMode() }));
+  const { diagram, doc, frame, tool, selected, arrowStart, full, past, multi, snapMode } = state;
+  // "Kiinnitys" is the coach's choice on this device (like the other training views' choices).
+  const setSnapMode = (mode: SnapMode) => {
+    dispatch({ type: 'snapMode', mode });
+    writeSnapMode(mode);
+  };
   /** What a turn / mirror would take along (the selected players' arrows, the ball at their feet): lightly marked. */
   const linked = useMemo(() => {
     if (selected.length === 0) return NO_REFS;
@@ -1213,6 +1249,18 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   /** The last tap on a waypoint (a second one soon after takes it away). */
   const lastViaTap = useRef<{ index: number; time: number } | null>(null);
   /** The finger in the board's own pixels (a turned display maps back, see boxToBoard). */
+  /**
+   * The guides' landmarks and snap distance for a drag on a board drawn `w` x `h` px (zoom included):
+   * GUIDE_SNAP_PX screen pixels whatever the size or zoom, so the pull feels the same everywhere.
+   */
+  const alignInput = (w: number, h: number): AlignInput => {
+    const marks = pitchLandmarks(diagram.area, w, h, getFieldConfig(gameType));
+    return {
+      landmarks: { xs: marks.xs.map((x) => (x / w) * PITCH_WIDTH), ys: marks.ys.map((y) => (y / h) * PITCH_LENGTH) },
+      tol: [(GUIDE_SNAP_PX / w) * PITCH_WIDTH, (GUIDE_SNAP_PX / h) * PITCH_LENGTH],
+    };
+  };
+
   const local = (e: React.PointerEvent): { px: DiagramPoint; at: DiagramPoint; w: number; h: number } => {
     const rect = boardRef.current?.getBoundingClientRect();
     const p = boxToBoard(e.clientX - (rect?.left ?? 0), e.clientY - (rect?.top ?? 0), rect?.width || fit.boxW, rect?.height || fit.boxH, turned);
@@ -1359,7 +1407,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       if (Math.hypot(px[0] - g.startPx[0], px[1] - g.startPx[1]) < DRAG_THRESHOLD) return;
       g.moved = true;
       stopHold();
-      if (g.target.kind === 'item') dispatch({ type: 'dragStart', hit: g.target.hit });
+      if (g.target.kind === 'item') dispatch({ type: 'dragStart', hit: g.target.hit, align: snapMode === 'guides' ? alignInput(w, h) : undefined });
       else if (g.target.kind === 'handle' || g.target.kind === 'route') dispatch({ type: 'dragStart' });
     }
     switch (g.target.kind) {
@@ -1751,7 +1799,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             arrowStart={previewing ? null : arrowStart}
             handles={previewing ? undefined : handles}
             preview={previewing ? null : preview}
-            grid={snap && !previewing}
+            grid={snapMode === 'grid' && !previewing}
+            guides={previewing ? null : state.guides}
             ariaLabel={summary}
             turn={turnDeg}
             arrowOpacity={previewing ? playback.arrowOpacity : 1}
@@ -1839,21 +1888,32 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
               );
             })}
           </div>
-          <button
-            type="button"
-            role="menuitemcheckbox"
-            aria-checked={snap}
-            onClick={() => {
-              dispatch({ type: 'snap', on: !snap });
-              closeMenu();
-            }}
-            className={menuItem}
-            data-testid="diagram-snap"
-          >
-            <HiOutlineSquares2X2 className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
-            <span className="flex-1">{t('training.diagram.grid', 'Snap to grid')}</span>
-            <MenuSwitch on={snap} />
-          </button>
+          {/* "Kiinnitys" (owner 2026-12-13): guides (default) · grid · off, one row. */}
+          <div className="flex min-h-[48px] items-center gap-1.5 pl-[10px] pr-1" data-testid="diagram-snap">
+            <span className="min-w-0 truncate text-[14px] font-semibold text-ink" id="diagram-snap-label">
+              {t('training.diagram.snapLabel', 'Snap')}
+            </span>
+            <div role="group" aria-labelledby="diagram-snap-label" className="ml-auto flex flex-shrink-0 rounded-full bg-white/[0.07] p-[3px]">
+              {SNAP_MODES.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={snapMode === m}
+                  onClick={() => {
+                    setSnapMode(m);
+                    closeMenu();
+                  }}
+                  className={`h-[32px] rounded-full px-[6px] text-[12px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                    snapMode === m ? 'bg-action text-[#1a1205]' : 'text-ink-2 hover:text-ink'
+                  }`}
+                  data-testid={`diagram-snap-${m}`}
+                >
+                  {m === 'guides' ? t('training.diagram.snapGuides', 'Guides') : m === 'grid' ? t('training.diagram.snapGrid', 'Grid') : t('training.diagram.snapOff', 'Off')}
+                </button>
+              ))}
+            </div>
+          </div>
           <button
             type="button"
             role="menuitem"

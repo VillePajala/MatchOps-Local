@@ -341,3 +341,41 @@ export function paintTrainingPitch(ctx: CanvasRenderingContext2D, { W, H, area, 
   drawNet(ctx, W, m, goalWidth, -1);
   if (!half) drawNet(ctx, W, paintH - m, goalWidth, 1);
 }
+
+/**
+ * The landmarks a dragged item lines up with (owner 2026-12-13, smart guides), in the board's own
+ * pixels (`W` x `H`, unturned): the area's own centre lines, and on a pitch the long centre line, the
+ * penalty spots, the middles of the penalty and goal areas (as painted by drawSoccerMarkings /
+ * drawFutsalMarkings) and the centre circle's middle where it is inside the area. Points on the
+ * area's edge are left out (the halfway line of a half, the quarter's cut edge).
+ */
+export function pitchLandmarks(area: DrillDiagramArea, W: number, H: number, config: FieldConfig): { xs: number[]; ys: number[] } {
+  const xs = [W / 2];
+  const ys = [H / 2];
+  if (!hasPitchLines(area) || !(W > 0 && H > 0)) return { xs, ys };
+  const m = TRAINING_LINE_MARGIN;
+  // The painted pitch: the whole of it for the full one, twice the board's height for a half, twice
+  // both for the quarter (its top-left part shows).
+  const PW = area === 'quarter' ? 2 * W - 2 * m : W;
+  const PH = area === 'full' ? H : area === 'half' ? 2 * H : 2 * H - 2 * m;
+  const box = config.penaltyArea.type === 'rectangle';
+  const fromTop: number[] = [];
+  if (config.gameType === 'futsal') {
+    const half = (PW * config.goal.width) / 2;
+    const arc = Math.min(PH * config.penaltyArea.height, Math.max(0, PW / 2 - half - m));
+    fromTop.push(Math.min(PH * config.penaltySpotDistance, arc));
+  } else {
+    fromTop.push(PH * config.penaltySpotDistance);
+    if (box) fromTop.push((PH * config.penaltyArea.height) / 2);
+    if (config.goalArea.enabled) fromTop.push((PH * config.goalArea.height) / 2);
+  }
+  const inside = (v: number, max: number) => v > m + 1 && v < max - m - 1;
+  for (const d of fromTop) {
+    const top = m + d;
+    if (inside(top, H)) ys.push(top);
+    if (area === 'full') ys.push(PH - m - d);
+  }
+  // The long centre line (the full pitch and the half: the area's own middle; the quarter: its cut edge).
+  if (area === 'full') ys.push(PH / 2);
+  return { xs: xs.filter((x) => inside(x, W)), ys: ys.filter((y) => inside(y, H)) };
+}

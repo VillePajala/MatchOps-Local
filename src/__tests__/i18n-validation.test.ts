@@ -902,8 +902,8 @@ describe('Translation File Validation', () => {
       // r9 editor menu + phase popover + guide (owner 2026-12-13): +training.diagram.areaField / multiSub / howToDraw /
       // areaShort.full / edge.goal, +8 training.phases.* (frameMenu, duplicate, duplicateSub, duplicateCap, oneNote,
       // earlier, later, removeShort), -training.phases.remove / moveEarlier / moveLater (the old "..." phase rows),
-      // +appGuide.drawTitle / newBadge, +22 appGuide.draw.* (11 lines, each a label and a text). 5183.
-      expect(enKeys.length).toBe(5183);
+      // +appGuide.drawTitle / newBadge, +24 appGuide.draw.* (12 lines, each a label and a text); Kiinnitys: +snapLabel/Guides/Grid/Off, -grid. 5188.
+      expect(enKeys.length).toBe(5188);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1208,8 +1208,8 @@ describe('Translation File Validation', () => {
       // Merged with master (#1213 departure drive time: +2). 5136.
       // Editor layout r6d: +9 (see EN above). 5145.
       // Player names in statistics (master, +4, see EN above). 5149.
-      // r9 editor menu + phase popover + guide (+34, see EN above). 5183.
-      expect(fiKeys.length).toBe(5183);
+      // r9 editor menu + phase popover + guide + Kiinnitys (see EN above). 5188.
+      expect(fiKeys.length).toBe(5188);
     });
   });
 });

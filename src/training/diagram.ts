@@ -2137,8 +2137,15 @@ export interface DiagramEditorState {
   full: boolean;
   /** "Select several": a tap adds or removes an item instead of replacing the selection. */
   multi: boolean;
-  /** Snap to the light grid. */
-  snap: boolean;
+  /**
+   * How a dragged item lines up (owner 2026-12-13, "Kiinnitys"): `guides` = smart guides and a gentle
+   * snap to other items' centres and the area's landmarks, `grid` = the light grid, `off` = free.
+   */
+  snapMode: SnapMode;
+  /** The drag's alignment candidates (set at dragStart in `guides` mode; never saved). */
+  align: AlignTargets | null;
+  /** The guide lines showing now (board units; cleared when the drag ends; never saved or drawn in pictures). */
+  guides: AlignGuides | null;
   /** The last tool picked from the palette (kept one tap away in the toolbar). */
   recent: DiagramTool;
   /** The last colour picked per kind of thing (the next one placed gets it). */
@@ -2149,6 +2156,105 @@ export interface DiagramEditorState {
   mergeKey: string | null;
   /** The pen's colour and width for the next stroke ("Kynä"). */
   pen: { color: PenColor; w: PenWidth };
+}
+
+export type SnapMode = 'guides' | 'grid' | 'off';
+export const SNAP_MODES: readonly SnapMode[] = ['guides', 'grid', 'off'];
+
+/** What the editor gives a drag in `guides` mode: the area's landmarks and the snap distance (board units). */
+export interface AlignInput {
+  landmarks: { xs: number[]; ys: number[] };
+  /** The snap distance per axis in board units (a fixed number of screen px at the current size and zoom). */
+  tol: [number, number];
+}
+
+/** The drag's candidates, worked out once at its start (a drag move only searches the lists). */
+export interface AlignTargets {
+  /** The moving thing's centre at the start (one item's point; a group's box centre). */
+  centre: DiagramPoint;
+  /** Sorted candidate x / y values (other items' centres and the landmarks). */
+  xs: number[];
+  ys: number[];
+  tol: [number, number];
+}
+
+/** A vertical guide at `x` and / or a horizontal one at `y` (board units). */
+export interface AlignGuides {
+  x: number | null;
+  y: number | null;
+}
+
+const sortedUnique = (v: number[]): number[] => {
+  const out: number[] = [];
+  for (const n of [...v].sort((a, b) => a - b)) if (out.length === 0 || Math.abs(n - out[out.length - 1]) > 1e-6) out.push(n);
+  return out;
+};
+
+/**
+ * The alignment candidates for dragging `selected` in `d`: the centres of every other player, thing,
+ * text and area (arrows are left out: their ends sit on players already, and their many points would
+ * make the guides jump about), and the area's landmarks. The moving centre is one item's point, or a
+ * group's box centre.
+ */
+export function alignTargets(d: DrillDiagram, selected: DiagramItemRef[], input: AlignInput): AlignTargets | null {
+  const refs = validRefs(d, selected);
+  if (refs.length === 0) return null;
+  const pts = refs.map((r) => itemAnchor(d, r));
+  const xs0 = pts.map((p) => p[0]);
+  const ys0 = pts.map((p) => p[1]);
+  const centre: DiagramPoint = [(Math.min(...xs0) + Math.max(...xs0)) / 2, (Math.min(...ys0) + Math.max(...ys0)) / 2];
+  const xs: number[] = [...input.landmarks.xs];
+  const ys: number[] = [...input.landmarks.ys];
+  const take = (list: DiagramItemRef['list'], n: number) => {
+    for (let index = 0; index < n; index++) {
+      const ref = { list, index } as DiagramItemRef;
+      if (hasRef(refs, ref)) continue;
+      const [x, y] = itemAnchor(d, ref);
+      xs.push(x);
+      ys.push(y);
+    }
+  };
+  take('players', d.players.length);
+  take('objects', d.objects.length);
+  take('texts', d.texts.length);
+  take('zones', d.zones.length);
+  return { centre, xs: sortedUnique(xs), ys: sortedUnique(ys), tol: input.tol };
+}
+
+/** The nearest value in a sorted list within `tol` of `v` (binary search), or null. */
+export function nearestWithin(sorted: number[], v: number, tol: number): number | null {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (sorted[mid] < v) lo = mid + 1;
+    else hi = mid;
+  }
+  let best: number | null = null;
+  for (const i of [lo - 1, lo]) {
+    if (i < 0 || i >= sorted.length) continue;
+    const dist = Math.abs(sorted[i] - v);
+    if (dist <= tol && (best === null || dist < Math.abs(best - v))) best = sorted[i];
+  }
+  return best;
+}
+
+/**
+ * A drag by (dx, dy) with the guides: each axis whose moved centre is within the snap distance of a
+ * candidate is pulled onto it and shows its guide. Worked out from the finger's whole move each time
+ * (nothing kept), so moving on past the distance lets go by itself.
+ */
+export function alignDrag(t: AlignTargets, dx: number, dy: number): { dx: number; dy: number; guides: AlignGuides | null } {
+  const cx = t.centre[0] + dx;
+  const cy = t.centre[1] + dy;
+  const gx = nearestWithin(t.xs, cx, t.tol[0]);
+  const gy = nearestWithin(t.ys, cy, t.tol[1]);
+  return {
+    // (From the start centre, so a single item lands exactly on the value.)
+    dx: gx === null ? dx : gx - t.centre[0],
+    dy: gy === null ? dy : gy - t.centre[1],
+    guides: gx === null && gy === null ? null : { x: gx, y: gy },
+  };
 }
 
 export type PlayerPatch = { label?: string; gk?: boolean; side?: 'A' | 'B' | 'N' };
@@ -2162,7 +2268,7 @@ export type DiagramEditorAction =
   /** A tap on the board. `hit` = the item under it (hitTest), `snap` = the arrow-end point (snapToPlayer). */
   | { type: 'tap'; at: DiagramPoint; hit: DiagramItemRef | null; snap?: DiagramPoint; text?: string }
   /** A drag starts (on an item: it joins or becomes the selection; on a handle: no hit). */
-  | { type: 'dragStart'; hit?: DiagramItemRef }
+  | { type: 'dragStart'; hit?: DiagramItemRef; align?: AlignInput }
   /** The finger moved by (dx, dy) diagram units since the drag started. */
   | { type: 'dragMove'; dx: number; dy: number }
   | { type: 'duplicateFrame' }
@@ -2212,6 +2318,8 @@ export type DiagramEditorAction =
   /** The selection turned 90 degrees clockwise or mirrored, as one piece (transformSelection). */
   | { type: 'transform'; how: SelectionTransform }
   | { type: 'snap'; on: boolean }
+  /** "Kiinnitys": guides (default), the grid, or off. */
+  | { type: 'snapMode'; mode: SnapMode }
   | { type: 'undo' }
   | { type: 'clear' }
   | { type: 'area'; area: DrillDiagramArea }
@@ -2236,7 +2344,9 @@ export const initialEditorState = (diagram: DrillDiagram | null | undefined): Di
     arrowStart: null,
     full: false,
     multi: false,
-    snap: false,
+    snapMode: 'guides',
+    align: null,
+    guides: null,
     recent: 'marker',
     colors: {},
     dragBase: null,
@@ -2290,7 +2400,7 @@ function commit(state: DiagramEditorState, diagram: DrillDiagram, opts: CommitOp
   };
 }
 
-const snapIf = (state: DiagramEditorState, p: DiagramPoint): DiagramPoint => (state.snap ? snapToGrid(p, state.diagram.area) : p);
+const snapIf = (state: DiagramEditorState, p: DiagramPoint): DiagramPoint => (state.snapMode === 'grid' ? snapToGrid(p, state.diagram.area) : p);
 
 /** The one selected item, if exactly one is selected. */
 const single = (state: DiagramEditorState): DiagramItemRef | null => (state.selected.length === 1 ? state.selected[0] : null);
@@ -2415,17 +2525,22 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     case 'dragStart': {
       let selected = state.selected;
       if (action.hit && !hasRef(selected, action.hit)) selected = state.multi ? [...selected, action.hit] : [action.hit];
-      return { ...state, selected, dragBase: state.diagram, arrowStart: null, full: false, mergeKey: null };
+      // The guides' candidates once, at the start (a move only searches them; ~40 items stay smooth).
+      const align = state.snapMode === 'guides' && action.align && action.hit ? alignTargets(state.diagram, selected, action.align) : null;
+      return { ...state, selected, dragBase: state.diagram, arrowStart: null, full: false, mergeKey: null, align, guides: null };
     }
     case 'dragMove': {
       const base = state.dragBase;
       if (!base || state.selected.length === 0) return state;
       let { dx, dy } = action;
-      if (state.snap) {
+      let guides: AlignGuides | null = null;
+      if (state.snapMode === 'grid') {
         const anchor = itemAnchor(base, state.selected[0]);
         const target = snapToGrid([anchor[0] + dx, anchor[1] + dy], base.area);
         dx = target[0] - anchor[0];
         dy = target[1] - anchor[1];
+      } else if (state.snapMode === 'guides' && state.align) {
+        ({ dx, dy, guides } = alignDrag(state.align, dx, dy));
       }
       const moved = translateItems(base, state.selected, dx, dy);
       // A goal on its own snaps onto a line it is brought near (its posts on it, the net out); in a
@@ -2434,7 +2549,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       const goals = state.selected
         .filter((r) => r.list === 'objects' && base.objects[r.index] && (state.selected.length === 1 || goalOnLine(base.objects[r.index], base.area)))
         .map((r) => r.index);
-      return { ...state, diagram: goals.reduce((d, i) => snapGoalAt(d, i), moved) };
+      return { ...state, diagram: goals.reduce((d, i) => snapGoalAt(d, i), moved), guides };
     }
     case 'dragHandle': {
       const base = state.dragBase ?? state.diagram;
@@ -2442,13 +2557,14 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     }
     case 'dragEnd': {
       const base = state.dragBase;
-      if (!base) return state;
+      if (!base) return state.guides || state.align ? { ...state, guides: null, align: null } : state;
+      state = { ...state, guides: null, align: null };
       if (base === state.diagram || JSON.stringify(base) === JSON.stringify(state.diagram)) return { ...state, diagram: base, dragBase: null };
       // The drill itself did not change during the drag (only the frame drawn): fold the drag in now.
       return { ...state, ...folded(state, state.diagram), past: [...state.past, snapshot(state)].slice(-DIAGRAM_UNDO_MAX), dragBase: null, mergeKey: null };
     }
     case 'dragCancel':
-      return state.dragBase ? { ...state, diagram: state.dragBase, dragBase: null } : state;
+      return state.dragBase ? { ...state, diagram: state.dragBase, dragBase: null, guides: null, align: null } : state;
     case 'drawArrow': {
       const from = clampPoint(snapIf(state, action.from));
       const to = clampPoint(snapIf(state, action.to));
@@ -2666,7 +2782,9 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       return commit(state, turned);
     }
     case 'snap':
-      return { ...state, snap: action.on };
+      return { ...state, snapMode: action.on ? 'grid' : 'guides' };
+    case 'snapMode':
+      return { ...state, snapMode: action.mode, guides: null, align: null };
     case 'undo': {
       if (state.past.length === 0) return { ...state, arrowStart: null };
       const previous = state.past[state.past.length - 1];

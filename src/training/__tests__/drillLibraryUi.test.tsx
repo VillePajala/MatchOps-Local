@@ -14,6 +14,8 @@ import DrillDiagramEditor, {
   planEditorLayout,
   sheetHeightFor,
   editorMargins,
+  SNAP_MODE_KEY,
+  readSnapMode,
 } from '../DrillDiagramEditor';
 import DrillDiagramBoard, { DisplayBoard, DrillDiagramThumb, boardDiscRadius } from '../DrillDiagramBoard';
 import TrainingModal from '../TrainingModal';
@@ -191,6 +193,7 @@ const fromPhaseMenu = (testId: string) => {
 };
 
 beforeEach(() => {
+  window.localStorage.removeItem(SNAP_MODE_KEY);
   mockInitial = [];
   mockSessions = [];
   mockSessionSave.mockReset().mockImplementation(async (s: TrainingSession) => s);
@@ -795,7 +798,7 @@ describe('DrillDiagramEditor', () => {
     expect(screen.getByRole('menuitemradio', { name: 'Full pitch' })).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByTestId('diagram-actions-menu-backdrop'));
     expect(screen.queryByTestId('diagram-grid')).not.toBeInTheDocument();
-    fromActions('diagram-snap');
+    fromActions('diagram-snap-grid');
     expect(screen.getByTestId('diagram-grid')).toBeInTheDocument();
   });
 
@@ -868,12 +871,13 @@ describe('DrillDiagramEditor', () => {
 
     fireEvent.click(screen.getByTestId('diagram-actions-open'));
     expect(screen.getByRole('menu', { name: 'More actions' })).toBeInTheDocument();
-    expect(screen.getByTestId('diagram-snap')).toHaveAttribute('aria-checked', 'false');
-    fireEvent.click(screen.getByTestId('diagram-snap'));
+    // "Kiinnitys": guides by default; the grid shows its lines.
+    expect(screen.getByTestId('diagram-snap-guides')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByTestId('diagram-snap-grid'));
     expect(screen.getByTestId('diagram-grid')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('diagram-actions-open'));
-    expect(screen.getByTestId('diagram-snap')).toHaveAttribute('aria-checked', 'true');
-    fireEvent.click(screen.getByTestId('diagram-snap'));
+    expect(screen.getByTestId('diagram-snap-grid')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByTestId('diagram-snap-guides'));
     expect(screen.queryByTestId('diagram-grid')).not.toBeInTheDocument();
 
     fromActions('diagram-multi');
@@ -1122,7 +1126,9 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
       'diagram-area-half',
       'diagram-area-quarter',
       'diagram-area-grid',
-      'diagram-snap',
+      'diagram-snap-guides',
+      'diagram-snap-grid',
+      'diagram-snap-off',
       'diagram-colors',
       'diagram-multi',
       'diagram-guide-open',
@@ -1230,7 +1236,7 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
     expect(section).toHaveAttribute('data-open', 'true');
     expect(section).toHaveTextContent('Draw a drill');
     expect(section).toHaveTextContent('New');
-    expect(within(section).getAllByRole('listitem')).toHaveLength(11);
+    expect(within(section).getAllByRole('listitem')).toHaveLength(12);
     expect(section).toHaveTextContent('it sits on the line, the net facing out');
     expect(screen.getByTestId('instructions-modal').className).toContain('z-[95]');
     // The phone's back closes the guide; the editor stays open underneath.
@@ -2243,7 +2249,7 @@ describe('DrillDiagramEditor: full screen', () => {
     // Escape in a menu closes the menu, not the full screen.
     fireEvent.click(within(bar).getByTestId('diagram-actions-open'));
     act(() => {
-      fireEvent.keyDown(screen.getByTestId('diagram-snap'), { key: 'Escape' });
+      fireEvent.keyDown(screen.getByTestId('diagram-snap-guides'), { key: 'Escape' });
     });
     expect(screen.queryByTestId('diagram-actions-menu')).not.toBeInTheDocument();
     expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
@@ -3701,5 +3707,98 @@ describe('DrillDiagramEditor: r6d capsule, select several, turn and mirror', () 
       jest.advanceTimersByTime(3500);
     });
     expect(screen.queryByTestId('diagram-transform-notice')).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * Smart guides (owner 2026-12-13): a dragged item lines up with the others and the area's middle,
+ * the "Kiinnitys" row chooses guides / grid / off, kept on this device.
+ */
+describe('DrillDiagramEditor: smart guides and "Kiinnitys"', () => {
+  const twoPlayers = (): DrillDiagram => ({
+    ...drill().diagram!,
+    area: 'grid',
+    players: [
+      { id: 'a', x: 20, y: 30, side: 'A' },
+      { id: 'b', x: 50, y: 70, side: 'B' },
+    ],
+    arrows: [],
+    objects: [],
+    zones: [],
+    texts: [],
+  });
+  const press = (from: [number, number], to: [number, number]) => {
+    const el = surface();
+    fireEvent.pointerDown(el, { ...onScreen(el, from[0], from[1]), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, (from[0] + to[0]) / 2, (from[1] + to[1]) / 2), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, to[0], to[1]), pointerId: 1 });
+    return () => fireEvent.pointerUp(el, { ...onScreen(el, to[0], to[1]), pointerId: 1 });
+  };
+  const lastPlayers = (onChange: jest.Mock) => (onChange.mock.calls[onChange.mock.calls.length - 1][0] as DrillDiagram).players;
+
+  /** @critical */
+  it('a player dragged near another one\'s centre line shows the guide, lines up on it, and the guide goes on release', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={twoPlayers()} onChange={onChange} />);
+    // Player a at 100, 75 px (20, 30); b's x (50) is 250 px. Dragged to 252 px: within 6 px.
+    const lift = press([100, 75], [252, 150]);
+    expect(screen.getByTestId('diagram-guide-x')).toBeInTheDocument();
+    expect(screen.queryByTestId('diagram-guide-y')).not.toBeInTheDocument();
+    lift();
+    expect(screen.queryByTestId('diagram-guides')).not.toBeInTheDocument();
+    expect(lastPlayers(onChange)[0].x).toBe(50);
+    // Nothing of the guides is stored.
+    expect(JSON.stringify(onChange.mock.calls[onChange.mock.calls.length - 1][0])).not.toMatch(/guide|align/);
+  });
+
+  it('further than the snap distance: no guide, the player stays where the finger is', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={twoPlayers()} onChange={onChange} />);
+    const lift = press([100, 75], [262, 150]);
+    expect(screen.queryByTestId('diagram-guides')).not.toBeInTheDocument();
+    lift();
+    expect(lastPlayers(onChange)[0].x).toBeCloseTo((262 / 340) * 68, 1);
+  });
+
+  it('the area\'s middle is a guide too (a landmark)', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={twoPlayers()} onChange={onChange} />);
+    // The grid square's middle across: 170 px (34).
+    const lift = press([100, 75], [172, 150]);
+    expect(screen.getByTestId('diagram-guide-x')).toBeInTheDocument();
+    lift();
+    expect(lastPlayers(onChange)[0].x).toBe(34);
+  });
+
+  /** @critical */
+  it('"Pois" turns the guides and the pull off, "Ruudukko" snaps to the grid without guides; the choice is kept on this device', () => {
+    const onChange = jest.fn();
+    const view = renderEditor(<DrillDiagramEditor value={twoPlayers()} onChange={onChange} />);
+    fromActions('diagram-snap-off');
+    expect(window.localStorage.getItem(SNAP_MODE_KEY)).toBe('off');
+    let lift = press([100, 75], [252, 150]);
+    expect(screen.queryByTestId('diagram-guides')).not.toBeInTheDocument();
+    lift();
+    expect(lastPlayers(onChange)[0].x).toBeCloseTo((252 / 340) * 68, 1);
+    view.unmount();
+
+    // A new editor opens with the kept choice.
+    renderEditor(<DrillDiagramEditor value={twoPlayers()} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    expect(screen.getByTestId('diagram-snap-off')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByTestId('diagram-snap-grid'));
+    expect(window.localStorage.getItem(SNAP_MODE_KEY)).toBe('grid');
+    lift = press([100, 75], [252, 150]);
+    expect(screen.queryByTestId('diagram-guides')).not.toBeInTheDocument();
+    expect(screen.getByTestId('diagram-grid')).toBeInTheDocument();
+    lift();
+  });
+
+  it('reading the kept choice: guides when nothing (or something unknown) is kept; the old grid switch was never kept', () => {
+    expect(readSnapMode()).toBe('guides');
+    window.localStorage.setItem(SNAP_MODE_KEY, 'grid');
+    expect(readSnapMode()).toBe('grid');
+    window.localStorage.setItem(SNAP_MODE_KEY, 'sideways');
+    expect(readSnapMode()).toBe('guides');
   });
 });

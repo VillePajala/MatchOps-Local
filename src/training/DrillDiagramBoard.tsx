@@ -44,6 +44,7 @@ import {
   type DiagramItemRef,
   type DiagramPoint,
   type ZoneTool,
+  type AlignGuides,
 } from './diagram';
 import {
   ACTION,
@@ -103,6 +104,8 @@ interface DrillDiagramBoardProps {
   preview?: BoardPreview | null;
   /** The light snap grid. */
   grid?: boolean;
+  /** The smart guides of a drag (editor only; never in a picture). */
+  guides?: AlignGuides | null;
   /** Accessible description of the board (the editor passes the item counts). */
   ariaLabel?: string;
   /**
@@ -210,6 +213,7 @@ function DrillDiagramBoard({
   handles,
   preview = null,
   grid = false,
+  guides = null,
   ariaLabel,
   turn = 0,
   arrowOpacity = 1,
@@ -675,6 +679,13 @@ function DrillDiagramBoard({
           <g transform={`translate(${px(arrowStart)[0].toFixed(1)} ${px(arrowStart)[1].toFixed(1)})`} data-testid="diagram-arrow-start">
             <circle r={Math.max(7, r * 0.5)} fill="rgba(255,255,255,0.25)" stroke="#fff" strokeWidth={2} strokeDasharray="3 3" />
             <circle r={3} fill="#fff" />
+          </g>
+        )}
+
+        {guides && (
+          <g stroke="#fbbf24" strokeWidth={1.25} strokeDasharray="5 4" opacity={0.95} pointerEvents="none" data-testid="diagram-guides">
+            {guides.x !== null && <path d={`M${px([guides.x, 0])[0].toFixed(1)} 0 V${H}`} data-testid="diagram-guide-x" />}
+            {guides.y !== null && <path d={`M0 ${px([0, guides.y])[1].toFixed(1)} H${W}`} data-testid="diagram-guide-y" />}
           </g>
         )}
 
