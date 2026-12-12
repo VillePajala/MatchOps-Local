@@ -4,8 +4,8 @@
     {
       "date": "2026-12-12",
       "internal": true,
-      "en": ["Training planning, in testing only: the editor fills the screen, a long press selects several, selections turn or mirror, a quarter of a real pitch."],
-      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: editori täyttää näytön, pitkä painallus valitsee useita, valinnan kääntö ja peilaus, oikean kentän neljännes."]
+      "en": ["Training planning, in testing only: a full-screen editor, long press selects several, turn or mirror, a quarter pitch, a phase menu, a drawing guide."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: koko näytön editori, pitkä painallus valitsee useita, kääntö ja peilaus, neljännes, vaiheen valikko, piirto-ohje."]
     },
     {
       "date": "2026-12-11",

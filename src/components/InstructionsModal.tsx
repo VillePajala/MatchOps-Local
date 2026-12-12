@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CollapsibleModalHeader, modalContainerStyle } from '@/styles/modalStyles';
 import { APP_VERSION } from '@/config/constants';
@@ -20,9 +20,16 @@ import {
   HiOutlineChevronDown,
 } from 'react-icons/hi2';
 
+/** A section the guide can be opened at (expanded and scrolled to the top). */
+export type GuideSectionId = 'drawDrill';
+
 interface InstructionsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Opened at this section (the drill editor's "?" and "Näin piirrät", owner 2026-12-13). */
+  section?: GuideSectionId;
+  /** The layer class (z-index): over the drill editor's full screen the guide sits higher than a modal. */
+  layerClass?: string;
 }
 
 /**
@@ -36,11 +43,22 @@ interface InstructionsModalProps {
  * One guide section: the title is a full-width row that expands the section's
  * content on tap, so the whole guide reads as a short list of titles first.
  */
-const GuideSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => {
-  const [open, setOpen] = useState(false);
+const GuideSection: React.FC<{ title: string; children: React.ReactNode; badge?: string; initiallyOpen?: boolean; testId?: string }> = ({
+  title,
+  children,
+  badge,
+  initiallyOpen = false,
+  testId,
+}) => {
+  const [open, setOpen] = useState(initiallyOpen);
   const panelId = useId();
+  const ref = useRef<HTMLElement>(null);
+  // Opened at this section: it is scrolled to the top of the guide.
+  useEffect(() => {
+    if (initiallyOpen) ref.current?.scrollIntoView?.({ block: 'start' });
+  }, [initiallyOpen]);
   return (
-    <section className="s1-list">
+    <section ref={ref} className="s1-list scroll-mt-2" data-testid={testId} data-open={open ? 'true' : undefined}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -48,7 +66,10 @@ const GuideSection: React.FC<{ title: string; children: React.ReactNode }> = ({ 
         aria-controls={panelId}
         className="w-full min-h-14 flex items-center justify-between gap-3 px-[18px] py-3 text-left font-ui text-base font-semibold text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-[22px]"
       >
-        <span className="min-w-0">{title}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0">{title}</span>
+          {badge && <span className="shrink-0 rounded-lg bg-action px-1.5 py-0.5 text-[11px] font-bold leading-none text-on-action">{badge}</span>}
+        </span>
         <HiOutlineChevronDown
           aria-hidden="true"
           className={`w-5 h-5 shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`}
@@ -63,7 +84,22 @@ const GuideSection: React.FC<{ title: string; children: React.ReactNode }> = ({ 
   );
 };
 
-const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose }) => {
+/** "Draw a drill": the key, the bold lead-in and the line (English fallbacks; the Finnish is in the locale). */
+const DRAW_LINES: ReadonlyArray<readonly [string, string, string]> = [
+  ['add', 'Add:', 'pick a mark in the bottom panel and tap the pitch. The mark stays picked, so six players take six taps.'],
+  ['select', 'Select:', 'tap a mark on the pitch. In the bottom panel you can change its size, turn it, copy it or delete it.'],
+  ['move', 'Move:', 'press a mark and drag. Tap the empty pitch to clear the selection.'],
+  ['goal', 'Goals:', 'add or drag a goal near a line and it sits on the line, the net facing out.'],
+  ['several', 'Several at once:', 'long-press a mark, then tap the others. With the Select tool you can also drag over several marks.'],
+  ['arrow', 'Arrow:', 'drag from start to end, or tap both ends. At a player the arrow sticks to the player.'],
+  ['bend', 'Bend:', 'select an arrow and drag its line. A double tap on the bend removes it.'],
+  ['zoom', 'Zoom', 'with two fingers. A double tap shows the whole picture again.'],
+  ['phases', 'Phases:', '+ adds a phase with the players where they stand. Move them, and ▶ shows the movement.'],
+  ['phaseMenu', 'Phase menu:', 'tap the orange number to duplicate the phase with its arrows, move it or delete it.'],
+  ['more', 'Pitch, grid and colours', 'are in the ⋯ menu. ↶ undoes the last change.'],
+];
+
+const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, section, layerClass }) => {
   const { t } = useTranslation();
   // Basic layout has no tabs: describe its short Home instead (R8). Unknown
   // (loading) is treated as full, matching the app's default.
@@ -86,7 +122,7 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose }
   const list = 'font-ui text-[15px] leading-6 text-ink-2 space-y-2 list-disc pl-5 marker:text-ink-3';
 
   return (
-    <div className={`${MODAL_BACKDROP} ${Z_LAYER.modal}`} role="dialog" aria-modal="true" aria-label={t('instructionsModal.title')}>
+    <div className={`${MODAL_BACKDROP} ${layerClass ?? Z_LAYER.modal}`} role="dialog" aria-modal="true" aria-label={t('instructionsModal.title')} data-testid="instructions-modal">
       <div className={`${modalContainerStyle} h-full w-full relative`}>
         <CollapsibleModalHeader
           title={t('instructionsModal.title')}
@@ -148,6 +184,17 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose }
                 <li>{t('appGuide.trainingShare', 'Share: a practice session as a PDF or phone images, made on your phone.')}</li>
               </ul>
             </div>
+          </GuideSection>
+
+          {/* === DRAW A DRILL (the drill editor; owner-approved r9 2026-12-13) === */}
+          <GuideSection title={t('appGuide.drawTitle', 'Draw a drill')} badge={t('appGuide.newBadge', 'New')} initiallyOpen={section === 'drawDrill'} testId="guide-draw-drill">
+            <ul className={list}>
+              {DRAW_LINES.map(([key, label, text]) => (
+                <li key={key}>
+                  <span className="font-semibold text-ink">{t(`appGuide.draw.${key}Label`, label)}</span> {t(`appGuide.draw.${key}`, text)}
+                </li>
+              ))}
+            </ul>
           </GuideSection>
 
           {/* === PLAN === */}

@@ -2224,3 +2224,88 @@ describe('goals on a line (owner 2026-12-12): posts on the line, the net facing 
     expect(goalEdgeReach({ ...emptyDiagram('quarter'), objects: [legacy] })).toEqual({ top: 1.5, bottom: 0, left: 0, right: 0 });
   });
 });
+
+describe('"Monista vaihe" (the phase menu, owner 2026-12-13): a copy WITH the arrows', () => {
+  const base = (): DrillDiagram => ({
+    ...emptyDiagram('half'),
+    players: [{ id: 'a1', x: 10, y: 10, side: 'A' }],
+    arrows: [{ kind: 'pass', from: [10, 10], to: [30, 10] }],
+  });
+
+  /** @critical */
+  it('inserts the copy right after the active phase, positions and arrows alike; one undo step', () => {
+    let s = initialEditorState(base());
+    s = run(s, { type: 'addFrame' }, { type: 'frame', index: 0 }, { type: 'duplicateFrame' });
+    expect(s.frame).toBe(1);
+    expect(frameCount(s.doc)).toBe(3);
+    // The copy (phase 2) has phase 1's arrows; the "+" phase (now 3) still has none.
+    expect(diagramAtFrame(s.doc, 1).arrows).toEqual(base().arrows);
+    expect(diagramAtFrame(s.doc, 2).arrows).toEqual([]);
+    expect(diagramAtFrame(s.doc, 1).players[0]).toMatchObject({ x: 10, y: 10 });
+    // A deep copy: the copy's arrow is its own.
+    expect(diagramAtFrame(s.doc, 1).arrows[0]).not.toBe(diagramAtFrame(s.doc, 0).arrows[0]);
+    s = run(s, { type: 'undo' });
+    expect(frameCount(s.doc)).toBe(2);
+  });
+
+  it('does nothing at the phase cap', () => {
+    let s = initialEditorState(base());
+    for (let i = 1; i < TRAINING_LIMITS.DIAGRAM_FRAMES_MAX; i++) s = run(s, { type: 'duplicateFrame' });
+    expect(frameCount(s.doc)).toBe(TRAINING_LIMITS.DIAGRAM_FRAMES_MAX);
+    const before = s;
+    expect(run(s, { type: 'duplicateFrame' })).toBe(before);
+  });
+});
+
+describe('a goal on a line: its turn handle where it can be reached (owner 2026-12-13)', () => {
+  const W = 340;
+  const goalOn = (area: DrillDiagram['area'], x: number, y: number) => {
+    const r = placeItem(emptyDiagram(area), 'goal', [x, y]);
+    if (!r.ok) throw new Error('not placed');
+    return r.diagram;
+  };
+  const inside = (p: DiagramPoint, v: { x0: number; y0: number; x1: number; y1: number }) =>
+    p[0] >= v.x0 + 12 && p[0] <= v.x1 - 12 && p[1] >= v.y0 + 12 && p[1] <= v.y1 - 12;
+
+  /** @critical @edge-case */
+  it('on each of the four lines the handle is inside the visible board (the field side), at both sizes and zoomed', () => {
+    for (const area of ['quarter', 'half', 'full'] as const) {
+      const H = W / diagramAspect(area);
+      const spots: [number, number][] = [[34, 0.5], [34, 99.5], [0.5, 30], [67.5, 30]];
+      for (const [x, y] of spots) {
+        const d = goalOn(area, x, y);
+        const o = d.objects[0];
+        expect([area, x, y, o.x === 0 || o.x === 68 || o.y === 0 || o.y === 100]).toEqual([area, x, y, true]);
+        for (const disc of [13, 18]) {
+          const whole = { x0: 0, y0: 0, x1: W, y1: H };
+          const [h] = handlesFor(d, { list: 'objects', index: 0 }, W, H, disc, null, 0, whole);
+          expect([area, x, y, disc, inside(h.at, whole)]).toEqual([area, x, y, disc, true]);
+          // Zoomed 2x round the goal: still inside what shows.
+          const [gx, gy] = [(o.x / 68) * W, (o.y / 100) * H];
+          const zoom = { x0: Math.max(0, gx - W / 4), y0: Math.max(0, gy - H / 4), x1: Math.min(W, gx + W / 4), y1: Math.min(H, gy + H / 4) };
+          const [hz] = handlesFor(d, { list: 'objects', index: 0 }, W, H, disc, null, 0, zoom);
+          expect([area, x, y, disc, 'zoom', inside(hz.at, zoom)]).toEqual([area, x, y, disc, 'zoom', true]);
+        }
+      }
+    }
+  });
+
+  it('a goal on the bottom line: the handle above it; dragging it turns the goal the same way round', () => {
+    const d = goalOn('quarter', 34, 99.5);
+    expect(d.objects[0].rot).toBe(180);
+    const H = W / diagramAspect('quarter');
+    const [h] = handlesFor(d, { list: 'objects', index: 0 }, W, H, 15, null, 0, { x0: 0, y0: 0, x1: W, y1: H });
+    expect(h.offset).toBe(180);
+    expect(h.at[1]).toBeLessThan(H);
+    // Dragged straight to where it is: the goal keeps facing down (no flip).
+    let s: DiagramEditorState = { ...initialEditorState(d), selected: [{ list: 'objects', index: 0 }] };
+    const at = toDiagramPoint(h.at[0], h.at[1], W, H);
+    s = diagramEditorReducer(s, { type: 'dragHandle', handle: 'rotate', at, offset: h.offset });
+    expect(Math.round(((s.diagram.objects[0].rot ?? 0) + 360) % 360)).toBe(180);
+    // A goal in the open keeps its handle in front of it (no offset).
+    const open = placeItem(emptyDiagram('quarter'), 'goal', [34, 50]);
+    if (!open.ok) throw new Error('not placed');
+    const [h2] = handlesFor(open.diagram, { list: 'objects', index: 0 }, W, H, 15, null, 0, { x0: 0, y0: 0, x1: W, y1: H });
+    expect(h2.offset).toBeUndefined();
+  });
+});

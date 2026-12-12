@@ -3962,7 +3962,33 @@
     "trainingDrills": "Drills: your own drills with a picture of the pitch, key points and themes, and the ready-made starter drills - \"Copy to my drills\" makes an editable copy. \"New drill\" adds your own.",
     "trainingCard": "On the pitch: open the practice session to see the schedule, the drill on now with its picture, and a timer. It works without a connection.",
     "trainingAttendance": "Attendance (optional, in Training settings): only present or absent is stored for a player.",
-    "trainingShare": "Share: a practice session as a PDF or phone images, made on your phone."
+    "trainingShare": "Share: a practice session as a PDF or phone images, made on your phone.",
+    "drawTitle": "Draw a drill",
+    "newBadge": "New",
+    "draw": {
+      "addLabel": "Add:",
+      "add": "pick a mark in the bottom panel and tap the pitch. The mark stays picked, so six players take six taps.",
+      "selectLabel": "Select:",
+      "select": "tap a mark on the pitch. In the bottom panel you can change its size, turn it, copy it or delete it.",
+      "moveLabel": "Move:",
+      "move": "press a mark and drag. Tap the empty pitch to clear the selection.",
+      "goalLabel": "Goals:",
+      "goal": "add or drag a goal near a line and it sits on the line, the net facing out.",
+      "severalLabel": "Several at once:",
+      "several": "long-press a mark, then tap the others. With the Select tool you can also drag over several marks.",
+      "arrowLabel": "Arrow:",
+      "arrow": "drag from start to end, or tap both ends. At a player the arrow sticks to the player.",
+      "bendLabel": "Bend:",
+      "bend": "select an arrow and drag its line. A double tap on the bend removes it.",
+      "zoomLabel": "Zoom",
+      "zoom": "with two fingers. A double tap shows the whole picture again.",
+      "phasesLabel": "Phases:",
+      "phases": "+ adds a phase with the players where they stand. Move them, and ▶ shows the movement.",
+      "phaseMenuLabel": "Phase menu:",
+      "phaseMenu": "tap the orange number to duplicate the phase with its arrows, move it or delete it.",
+      "moreLabel": "Pitch, grid and colours",
+      "more": "are in the ⋯ menu. ↶ undoes the last change."
+    }
   },
   "aiSettings": {
     "title": "Voice notes and AI",
@@ -4708,14 +4734,15 @@
       "hintPlace": "Tap the field to place: {{tool}}",
       "edge": {
         "full": "the board is full",
-        "select": "tap, or drag over",
+        "select": "tap a mark or drag over",
         "multi": "{{n}} selected · tap to add",
-        "arrowStart": "drag start to end",
+        "arrowStart": "drag start to end or tap the ends",
         "arrowEnd": "tap the end",
         "pen": "draw with a finger",
-        "zone": "tap or drag",
-        "place": "tap the field",
-        "frame": "phase {{n}}: move"
+        "zone": "tap or drag the area",
+        "place": "tap the pitch; the mark stays picked",
+        "frame": "phase {{n}}: move",
+        "goal": "tap the pitch or near a line"
       },
       "formation": {
         "line3": "Line of 3",
@@ -4831,7 +4858,13 @@
       "turn90": "Turn 90°",
       "mirror": "Mirror",
       "turnTooBig": "Turned, it would not fit on the field.",
-      "transformGroup": "Turn and mirror"
+      "transformGroup": "Turn and mirror",
+      "areaField": "Pitch",
+      "multiSub": "or long-press a mark",
+      "howToDraw": "How to draw",
+      "areaShort": {
+        "full": "Full"
+      }
     },
     "focus": {
       "warmup": "Warm-up",
@@ -5264,11 +5297,16 @@
       "frame": "Phase {{n}}",
       "frameOf": "Phase {{n}} / {{total}}",
       "add": "Add a phase (a copy of phase {{n}})",
-      "remove": "Delete phase {{n}}",
-      "moveEarlier": "Move phase {{n}} earlier",
-      "moveLater": "Move phase {{n}} later",
       "hintFrame": "Phase {{n}}: move the players and the ball to where they go.",
-      "playNeedsTwo": "Add a phase to play the movement"
+      "playNeedsTwo": "Add a phase to play the movement",
+      "frameMenu": "Phase {{n}}: phase menu",
+      "duplicate": "Duplicate phase",
+      "duplicateSub": "a copy with its arrows, after this one",
+      "duplicateCap": "At most {{max}} phases",
+      "oneNote": "With two phases, ▶ plays the movement. Then you can also move and delete phases.",
+      "earlier": "Earlier",
+      "later": "Later",
+      "removeShort": "Delete phase"
     },
     "ai": {
       "sketch": "Sketch (AI)",
