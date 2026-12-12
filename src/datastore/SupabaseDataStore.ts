@@ -16,7 +16,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { knownPositionIds } from '@/config/positions';
 import { asAdjustmentGameType, asAdjustmentGender, asAdjustmentAgeGroup } from '@/utils/adjustmentScope';
-import { ASSESSMENT_RATING_STYLES, ASSESSMENT_TEMPLATES } from '@/types/settings';
+import { ASSESSMENT_RATING_STYLES, ASSESSMENT_TEMPLATES, STATS_NAME_STYLES } from '@/types/settings';
 import type {
   Player,
   Team,
@@ -3231,6 +3231,11 @@ export class SupabaseDataStore implements DataStore {
       assessmentTemplate: ASSESSMENT_TEMPLATES.includes(row.assessment_template as never)
         ? (row.assessment_template as AppSettings['assessmentTemplate'])
         : DEFAULT_APP_SETTINGS.assessmentTemplate,
+      // Checked, not cast (migration 084). NULL or an unknown value stays unset,
+      // which reads as 'full' - the names every existing account has seen.
+      ...(STATS_NAME_STYLES.includes(row.stats_name_style as never)
+        ? { statsNameStyle: row.stats_name_style as AppSettings['statsNameStyle'] }
+        : {}),
       // Carry the row's updated_at through so settings conflict resolution has a
       // real timestamp to compare (without it, settings always resolved local-wins).
       updatedAt: row.updated_at ?? undefined,
@@ -3277,6 +3282,12 @@ export class SupabaseDataStore implements DataStore {
       // Same rule (migration 079): only once the coach has set a training setting.
       ...(settings.training !== undefined
         ? { training_settings: settings.training as unknown as Json }
+        : {}),
+      // Same rule (migration 084): only once the coach has picked a style. Only a
+      // known value is sent - the column's CHECK would reject anything else and
+      // the whole settings row would stop syncing.
+      ...(STATS_NAME_STYLES.includes(settings.statsNameStyle as never)
+        ? { stats_name_style: settings.statsNameStyle }
         : {}),
       updated_at: new Date().toISOString(),
     };

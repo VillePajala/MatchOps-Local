@@ -19,7 +19,7 @@ import { knownPositionIds } from '@/config/positions';
 import { asAdjustmentGameType, asAdjustmentGender, asAdjustmentAgeGroup } from '@/utils/adjustmentScope';
 import type { Personnel, PersonnelCollection } from '@/types/personnel';
 import type { WarmupPlan } from '@/types/warmupPlan';
-import { DEFAULT_APP_SETTINGS } from '@/types/settings';
+import { DEFAULT_APP_SETTINGS, STATS_NAME_STYLES } from '@/types/settings';
 import type { AppSettings } from '@/types/settings';
 import type { TimerState } from '@/utils/timerStateManager';
 import type { DataStore, EntityReferences } from '@/interfaces/DataStore';
@@ -148,6 +148,19 @@ const isValidAppSettings = (value: unknown): value is Partial<AppSettings> => {
   }
 
   return true;
+};
+
+/**
+ * Drop a stats name style that is not one of the known values (an older
+ * build's spelling, a hand-edited backup): unset reads as 'full', the same as
+ * the cloud reader does with an unknown column value. Checked, never trusted.
+ */
+const withCheckedStatsNameStyle = <T extends Partial<AppSettings>>(settings: T): T => {
+  if (settings.statsNameStyle === undefined || STATS_NAME_STYLES.includes(settings.statsNameStyle)) {
+    return settings;
+  }
+  const { statsNameStyle: _invalid, ...rest } = settings;
+  return rest as T;
 };
 
 /**
@@ -2207,7 +2220,7 @@ export class LocalDataStore implements DataStore {
         }
       }
 
-      return settings;
+      return withCheckedStatsNameStyle(settings);
     } catch (error) {
       logger.error('[LocalDataStore] Error reading app settings', error);
       return { ...DEFAULT_APP_SETTINGS };
@@ -2285,7 +2298,7 @@ export class LocalDataStore implements DataStore {
         this.invalidateSettingsCache();
       }
 
-      return updated;
+      return withCheckedStatsNameStyle(updated);
     });
   }
 

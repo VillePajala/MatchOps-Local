@@ -94,3 +94,44 @@ describe('useGameStats - current player names', () => {
     expect(row).toMatchObject({ name: 'Leevvi', jerseyNumber: '9' });
   });
 });
+
+/**
+ * Settings -> Player names in statistics: the name column sorts by the name the
+ * table shows, so a nickname table reads in nickname order.
+ * @critical
+ */
+describe('useGameStats - name sort follows the name style', () => {
+  const pool = [
+    { id: 'p1', name: 'Aino Virtanen', nickname: 'Zeta' },
+    { id: 'p2', name: 'Bertta Koski', nickname: 'Alfa' },
+    { id: 'p3', name: 'Cecilia Mäki' },
+  ] as Player[];
+  const order = (nameStyle?: 'full' | 'nickname') => renderHook(() => useGameStats({
+    activeTab: 'overall',
+    savedGames: { g1: game(false, { selectedPlayerIds: ['p1', 'p2', 'p3'], availablePlayers: pool }) } as unknown as SavedGamesCollection,
+    availablePlayers: pool,
+    selectedPlayerIds: [],
+    localGameEvents: [],
+    currentGameId: null,
+    selectedSeasonIdFilter: 'all',
+    selectedTournamentIdFilter: 'all',
+    selectedTeamIdFilter: 'all',
+    selectedSeriesIdFilter: 'all',
+    selectedGameTypeFilter: 'all',
+    selectedGenderFilter: 'all',
+    selectedClubSeason: 'all',
+    sortColumn: 'name',
+    sortDirection: 'asc',
+    filterText: '',
+    playerPool: pool,
+    nameStyle,
+  } as GameStatsParams)).result.current.stats.map((r) => r.id);
+
+  it('sorts by full name by default', () => {
+    expect(order()).toEqual(['p1', 'p2', 'p3']);
+  });
+
+  it('sorts by nickname (full name without one) for the nickname style', () => {
+    expect(order('nickname')).toEqual(['p2', 'p3', 'p1']);
+  });
+});

@@ -1877,25 +1877,33 @@ export default function Home() {
    * at it. The measured drive is then found by VENUE for every later fixture
    * there, so it is only ever entered once.
    */
-  const handleAdjustTravel = useCallback(async (
+  // One travel save at a time: the departure sheet can fire two back to back
+  // (leaving the drive-time field by tapping a buffer chip), and two parallel
+  // read-modify-writes of the same game would each drop the other's change.
+  const travelSaveChainRef = useRef<Promise<void>>(Promise.resolve());
+  const handleAdjustTravel = useCallback((
     id: string,
     next: { arrivalBufferMinutes?: number; travelMinutes?: number },
-  ) => {
-    try {
-      const games = await getSavedGames(userId);
-      const game = games?.[id];
-      if (!game) return;
-      const saved = await utilSaveGame(id, { ...game, ...next }, userId);
-      // The match's autosave carries travel from this cache (review 4.6): without the
-      // update, its next full save wrote the old values back over the coach's change.
-      queryClient.setQueryData<SavedGamesCollection>(
-        [...queryKeys.savedGames, userId],
-        (prev) => (prev ? { ...prev, [id]: saved ?? { ...game, ...next } } : prev),
-      );
-      await refreshSetupSignals();
-    } catch (err) {
-      logger.warn('Could not save the travel adjustment', { error: err });
-    }
+  ): Promise<void> => {
+    const run = travelSaveChainRef.current.then(async () => {
+      try {
+        const games = await getSavedGames(userId);
+        const game = games?.[id];
+        if (!game) return;
+        const saved = await utilSaveGame(id, { ...game, ...next }, userId);
+        // The match's autosave carries travel from this cache (review 4.6): without the
+        // update, its next full save wrote the old values back over the coach's change.
+        queryClient.setQueryData<SavedGamesCollection>(
+          [...queryKeys.savedGames, userId],
+          (prev) => (prev ? { ...prev, [id]: saved ?? { ...game, ...next } } : prev),
+        );
+        await refreshSetupSignals();
+      } catch (err) {
+        logger.warn('Could not save the travel adjustment', { error: err });
+      }
+    });
+    travelSaveChainRef.current = run;
+    return run;
   }, [userId, refreshSetupSignals, queryClient]);
 
   /**

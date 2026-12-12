@@ -38,6 +38,15 @@ export const APP_LAYOUTS = ['basic', 'full'] as const;
 export type AppLayout = (typeof APP_LAYOUTS)[number];
 
 /**
+ * How players are named in the statistics views: 'full' = the full name (the
+ * default), 'nickname' = the nickname, falling back to the full name for a
+ * player without one. The pitch discs are not affected - they always show the
+ * nickname. Read it through `statsPlayerName` / `resolveStatsNameStyle`.
+ */
+export const STATS_NAME_STYLES = ['full', 'nickname'] as const;
+export type StatsNameStyle = (typeof STATS_NAME_STYLES)[number];
+
+/**
  * First-time onboarding milestones (D17), stored as ISO timestamps in the
  * coach's own settings row. Measurement, plus one decision: `wizardDone` /
  * `wizardSkipped` mean the setup wizard has been seen on this ACCOUNT (R9).
@@ -107,6 +116,12 @@ export interface AppSettings {
   assessmentRatingStyle?: AssessmentRatingStyle;
   /** Which metric template the assessment card presents (default 'balanced'). */
   assessmentTemplate?: AssessmentTemplate;
+  /**
+   * How player names appear in the statistics (migration 084,
+   * user_settings.stats_name_style). UNSET MEANS 'full': every existing
+   * account keeps the full names it has always seen.
+   */
+  statsNameStyle?: StatsNameStyle;
   /** Club season start date (ISO format YYYY-MM-DD, default: "2000-11-15" = November 15th) */
   clubSeasonStartDate?: string;
   /** Club season end date (ISO format YYYY-MM-DD, default: "2000-10-20" = October 20th) */
@@ -190,4 +205,5 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   // homeView intentionally omitted from defaults: an unset value reads as
   // 'dashboard' everywhere (page.tsx and the cloud reader), so the default costs
   // nothing and adding it here would ripple through every exact-shape settings test.
+  // statsNameStyle is omitted for the same reason: unset reads as 'full'.
 };
