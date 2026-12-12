@@ -64,6 +64,7 @@ import {
   objectDrawnRot,
   textDrawnRot,
   transformSelection,
+  selectionCompanions,
   type DiagramItemRef,
 } from '../diagram';
 import { TRAINING_LIMITS, normalizeDrillDiagram, type DrillDiagram, type DrillDiagramArrow } from '../types';
@@ -1995,5 +1996,111 @@ describe('turn 90° and mirror a selection (r6d)', () => {
       { list: 'players', index: 1 },
       { list: 'objects', index: 0 },
     ]);
+  });
+});
+
+/**
+ * Owner r6d follow-up: a turn or a mirror takes the selected players' arrows and the ball at their
+ * feet along (they used to stay behind). Full pitch: one unit across = one along; a disc ~2.7 units.
+ */
+describe('turn / mirror: the selected players\' arrows and ball go along', () => {
+  const P = (index: number) => ({ list: 'players' as const, index });
+  const turnIt = (d: DrillDiagram, refs: readonly DiagramItemRef[], how: 'rotate' | 'mirrorX' | 'mirrorY' = 'rotate') => {
+    const r = transformSelection(d, refs, how);
+    if (!r.ok) throw new Error(r.reason);
+    return r.diagram;
+  };
+
+  /** @critical (a) + (c): an arrow from a selected player and the ball at its feet move with it, in the same box. */
+  it('an arrow starting on a selected player and the ball at its feet turn with it', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('full'),
+      players: [{ id: 'p', x: 20, y: 20, side: 'A' }],
+      objects: [
+        { type: 'ball', x: 22, y: 22 },
+        { type: 'ball', x: 50, y: 50 },
+      ],
+      arrows: [{ kind: 'drib', from: [20, 20], to: [40, 20] }],
+    };
+    expect(selectionCompanions(d, [P(0)])).toEqual({
+      whole: [
+        { list: 'objects', index: 0 },
+        { list: 'arrows', index: 0 },
+      ],
+      ends: [],
+    });
+    // The box now holds the player, the arrow and the ball: x 20..40, y 20..22, middle (30, 21).
+    const r = turnIt(d, [P(0)]);
+    expect([r.players[0].x, r.players[0].y]).toEqual([31, 11]);
+    expect(r.arrows[0]).toEqual({ kind: 'drib', from: [31, 11], to: [31, 31] });
+    expect(r.objects[0]).toMatchObject({ type: 'ball', x: 29, y: 13 });
+    // The arrow still starts on the player; a ball far away stays.
+    expect(r.arrows[0].from).toEqual([r.players[0].x, r.players[0].y]);
+    expect(r.objects[1]).toEqual(d.objects[1]);
+    // Mirrored, the same: everything flips across x = 30.
+    const m = turnIt(d, [P(0)], 'mirrorX');
+    expect(m.players[0]).toMatchObject({ x: 40, y: 20 });
+    expect(m.arrows[0]).toMatchObject({ from: [40, 20], to: [20, 20] });
+    expect(m.objects[0]).toMatchObject({ x: 38, y: 22 });
+  });
+
+  it('(b) an arrow from a selected thing to a selected player goes along whole', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('full'),
+      players: [{ id: 'p', x: 50, y: 30, side: 'A' }],
+      objects: [{ type: 'cone', x: 50, y: 10 }],
+      arrows: [{ kind: 'pass', from: [50, 10], to: [50, 30] }],
+    };
+    const refs = [P(0), { list: 'objects' as const, index: 0 }];
+    expect(selectionCompanions(d, refs).whole).toEqual([{ list: 'arrows', index: 0 }]);
+    // Box x 50, y 10..30, middle (50, 20): the cone goes to the right, the player to the left.
+    const r = turnIt(d, refs);
+    expect(r.objects[0]).toMatchObject({ x: 60, y: 20 });
+    expect(r.players[0]).toMatchObject({ x: 40, y: 20 });
+    expect(r.arrows[0]).toMatchObject({ from: [60, 20], to: [40, 20] });
+  });
+
+  it('an arrow from an unselected player to a selected one: only its end follows (it stays attached)', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('full'),
+      players: [
+        { id: 'p1', x: 10, y: 20, side: 'A' },
+        { id: 'p2', x: 30, y: 20, side: 'A' },
+        { id: 'u', x: 60, y: 80, side: 'B' },
+      ],
+      arrows: [{ kind: 'pass', from: [60, 80], to: [10, 20], bend: 0.3 }],
+    };
+    expect(selectionCompanions(d, [P(0), P(1)])).toEqual({ whole: [], ends: [0] });
+    const m = turnIt(d, [P(0), P(1)], 'mirrorX');
+    expect(m.players.map((p) => [p.x, p.y])).toEqual([
+      [30, 20],
+      [10, 20],
+      [60, 80],
+    ]);
+    // The start stays with the unselected player, the end is on p1 again, the curve is kept.
+    expect(m.arrows[0]).toEqual({ kind: 'pass', from: [60, 80], to: [30, 20], bend: 0.3 });
+  });
+
+  it('nothing is taken along without a selected player, or from too far away; one undo step for it all', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('full'),
+      players: [{ id: 'p', x: 20, y: 20, side: 'A' }],
+      objects: [
+        { type: 'ball', x: 27, y: 20 },
+        { type: 'cone', x: 21, y: 21 },
+      ],
+      arrows: [{ kind: 'run', from: [27, 20], to: [40, 40] }],
+    };
+    // 7 units off is past the disc and the ball beside it; a cone is no ball.
+    expect(selectionCompanions(d, [P(0)])).toEqual({ whole: [], ends: [] });
+    expect(selectionCompanions(d, [{ list: 'objects', index: 1 }])).toEqual({ whole: [], ends: [] });
+    const near: DrillDiagram = { ...d, objects: [{ type: 'ball', x: 22, y: 20 }], arrows: [{ kind: 'run', from: [20, 20], to: [40, 40] }] };
+    let s = run(initialEditorState(near), { type: 'tap', at: [20, 20], hit: P(0) });
+    expect(s.selected).toEqual([P(0)]);
+    s = run(s, { type: 'transform', how: 'rotate' });
+    expect(s.past).toHaveLength(1);
+    expect(s.diagram.arrows[0].from).toEqual([s.diagram.players[0].x, s.diagram.players[0].y]);
+    s = run(s, { type: 'undo' });
+    expect(s.diagram).toEqual(near);
   });
 });

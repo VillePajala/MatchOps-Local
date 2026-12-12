@@ -753,6 +753,64 @@ export function numberPlayers(diagram: DrillDiagram, refs: readonly DiagramItemR
  */
 export type SelectionTransform = 'rotate' | 'mirrorX' | 'mirrorY';
 
+/**
+ * The disc radius at the normal size, as a share of the board's width (the 68 m side), per area
+ * (owner-approved r6c match style). The board draws its discs from it; in diagram units it is
+ * PITCH_WIDTH times the share.
+ */
+export const DISC_SHARE: Record<DrillDiagramArea, number> = { half: 0.0354, full: 0.0402, grid: 0.0402, quarter: 0.0354 };
+
+/**
+ * How far from a player's middle a point still counts as "on" or "at the feet of" that player, in
+ * even units (evenK): the disc and the ball beside it (an arrow drawn from a player starts at its
+ * middle; a ball at the feet sits just outside the disc).
+ */
+export const ATTACH_REACH = 1.8;
+
+/**
+ * What a turn or a mirror takes along with the selected players (owner r6d follow-up 2026-12-12):
+ * - `whole`: items that move with the group as if selected - an arrow or a line that starts on a
+ *   selected player; an arrow that ends on one and starts on the group too (a selected item or
+ *   one of these); a ball at a selected player's feet.
+ * - `ends`: arrows that start elsewhere (an unselected item, open grass) and end on a selected
+ *   player - only their end follows the player, so the arrow stays attached and its start stays.
+ * Arrows store no source id (an arrow end snaps onto a player's middle), so "on a player" is a
+ * point within ATTACH_REACH discs of the player's middle.
+ */
+export function selectionCompanions(diagram: DrillDiagram, refs: readonly DiagramItemRef[]): { whole: DiagramItemRef[]; ends: number[] } {
+  const valid = validRefs(diagram, refs);
+  const whole: DiagramItemRef[] = [];
+  const ends: number[] = [];
+  const players = valid.filter((r) => r.list === 'players').map((r) => diagram.players[r.index]);
+  if (players.length === 0) return { whole, ends };
+  const k = evenK(diagram.area);
+  const disc = PITCH_WIDTH * (DISC_SHARE[diagram.area] ?? DISC_SHARE.half) * itemScaleOf(diagram);
+  const near = (pt: DiagramPoint, x: number, y: number, scale: number) => Math.hypot(pt[0] - x, (pt[1] - y) * k) <= disc * scale * ATTACH_REACH;
+  const onPlayer = (pt: DiagramPoint) => players.some((p) => near(pt, p.x, p.y, ownScale(p)));
+  // (c) a ball at a selected player's feet.
+  diagram.objects.forEach((o, index) => {
+    const ref: DiagramItemRef = { list: 'objects', index };
+    if (o.type === 'ball' && !hasRef(valid, ref) && onPlayer([o.x, o.y])) whole.push(ref);
+  });
+  /** A point on the group: a selected player, or a selected / carried thing (a ball passed on). */
+  const groupThings = [...valid, ...whole].filter((r) => r.list === 'objects').map((r) => diagram.objects[r.index]);
+  const onGroup = (pt: DiagramPoint) => onPlayer(pt) || groupThings.some((o) => near(pt, o.x, o.y, ownScale(o)));
+  diagram.arrows.forEach((a, index) => {
+    const ref: DiagramItemRef = { list: 'arrows', index };
+    if (hasRef(valid, ref)) return;
+    // (a) from a selected player; (b) ends on one and starts on the group.
+    if (onPlayer(a.from) || (onPlayer(a.to) && onGroup(a.from))) whole.push(ref);
+    // An arrow from elsewhere to a selected player: its end follows.
+    else if (onPlayer(a.to)) ends.push(index);
+  });
+  // A line drawn from a selected player goes along too.
+  diagram.zones.forEach((z, index) => {
+    const ref: DiagramItemRef = { list: 'zones', index };
+    if (z.kind === 'line' && !hasRef(valid, ref) && onPlayer([z.x, z.y])) whole.push(ref);
+  });
+  return { whole, ends };
+}
+
 export type TransformResult = { ok: true; diagram: DrillDiagram } | { ok: false; reason: 'empty' | 'tooBig' };
 
 /**
@@ -768,8 +826,12 @@ export type TransformResult = { ok: true; diagram: DrillDiagram } | { ok: false;
  * (`tooBig`) and nothing changes - the editor says so. A mirror stays inside its own box.
  */
 export function transformSelection(diagram: DrillDiagram, refs: readonly DiagramItemRef[], how: SelectionTransform): TransformResult {
-  const valid = validRefs(diagram, refs);
-  if (valid.length === 0) return { ok: false, reason: 'empty' };
+  const picked = validRefs(diagram, refs);
+  if (picked.length === 0) return { ok: false, reason: 'empty' };
+  // The selected players' arrows and ball go along (and count in the box, so the shape holds).
+  const companions = selectionCompanions(diagram, picked);
+  const valid = [...picked, ...companions.whole];
+  const endsOnly = new Set(companions.ends);
   const k = evenK(diagram.area);
   const b = bounds(diagram, valid);
   // The box in even units and its middle.
@@ -834,8 +896,10 @@ export function transformSelection(diagram: DrillDiagram, refs: readonly Diagram
       : diagram.objects,
     // Texts stay upright (their own turn is kept).
     texts: T.size ? diagram.texts.map((t, i) => (T.has(i) ? at(t) : t)) : diagram.texts,
-    arrows: A.size
+    arrows: A.size || endsOnly.size
       ? diagram.arrows.map((a, i) => {
+          // Only the end follows the player it points at.
+          if (endsOnly.has(i)) return { ...a, to: map(a.to) };
           if (!A.has(i)) return a;
           const out: DrillDiagramArrow = { ...a, from: map(a.from), to: map(a.to) };
           if (a.via) out.via = a.via.map(map);

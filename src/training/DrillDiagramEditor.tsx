@@ -67,6 +67,7 @@ import {
   type HandleKind,
   type ZoneTool,
   displayTurned,
+  selectionCompanions,
   transformSelection,
   type SelectionTransform,
 } from './diagram';
@@ -592,6 +593,9 @@ function ToolIcon({ tool, diagram, px = 28 }: { tool: DiagramTool; diagram: Pick
 }
 
 /** A press held this long without moving is a long press (owner r6d: "select several"). */
+/** An empty list of items (a steady reference for the board). */
+const NO_REFS: readonly DiagramItemRef[] = [];
+
 export const LONG_PRESS_MS = 450;
 
 export interface LongPressHandlers {
@@ -1013,6 +1017,12 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const { t } = useTranslation();
   const [state, dispatch] = useReducer(diagramEditorReducer, value, initialEditorState);
   const { diagram, doc, frame, tool, selected, arrowStart, full, past, multi, snap } = state;
+  /** What a turn / mirror would take along (the selected players' arrows, the ball at their feet): lightly marked. */
+  const linked = useMemo(() => {
+    if (selected.length === 0) return NO_REFS;
+    const { whole, ends } = selectionCompanions(diagram, selected);
+    return [...whole, ...ends.map((index): DiagramItemRef => ({ list: 'arrows', index }))];
+  }, [diagram, selected]);
   const frames = frameCount(doc);
   const [sheet, setSheet] = useState<'formations' | 'colors' | null>(null);
   /** The open menu ("..." or the marks' size); `menuFrom`: the button it drops from, where focus goes back to. */
@@ -1671,6 +1681,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             width={width}
             gameType={gameType}
             selected={previewing ? undefined : selected}
+            linked={previewing ? undefined : linked}
             arrowStart={previewing ? null : arrowStart}
             handles={previewing ? undefined : handles}
             preview={previewing ? null : preview}
@@ -3171,7 +3182,11 @@ function SelectionPanel({
   }, [notice]);
   // Turn / mirror as one piece (owner r6d): offered for a group, an arrow, an area or a pen stroke - a
   // single player or cone would not change (a single goal turns with its own "Turn" button).
-  const transformable = selected.length > 1 || selected.some((r) => r.list === 'arrows' || r.list === 'zones' || r.list === 'drawings');
+  // One player turns too when it takes its arrows / ball along (selectionCompanions).
+  const transformable =
+    selected.length > 1 ||
+    selected.some((r) => r.list === 'arrows' || r.list === 'zones' || r.list === 'drawings') ||
+    selectionCompanions(diagram, selected).whole.length > 0;
   const transform = (how: 'rotate' | 'mirror') => {
     // "Mirror" flips the screen's left and right: on a turned display that is the board's up and down.
     const boardHow: SelectionTransform = how === 'rotate' ? 'rotate' : turned ? 'mirrorY' : 'mirrorX';
