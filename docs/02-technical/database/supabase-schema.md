@@ -937,6 +937,8 @@ CREATE TABLE user_settings (
   diagnostics_enabled boolean,           -- 063: NULL = never chosen = on; false = off
   training_settings jsonb CHECK (training_settings IS NULL OR jsonb_typeof(training_settings) = 'object'),
                                          -- 079: {attendanceEnabled, levels: [{id, name}], playerLevels: {playerId: levelId}}
+  stats_name_style text CHECK (stats_name_style IS NULL OR stats_name_style IN ('full', 'nickname')),
+                                         -- 084: player names in statistics; NULL = never chosen = full name
 
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()

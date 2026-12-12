@@ -25,6 +25,7 @@ This directory contains SQL migration files for the MatchOps-Local cloud backend
 | `016_optimize_rls_policies_initplan.sql` | **PERFORMANCE**: Optimizes RLS policies to cache auth.uid() once per query |
 | `068_competition_report_text.sql` | Adds nullable `report_text` to `seasons` and `tournaments` (saved league / tournament report). Apply BEFORE releasing the client that writes it. |
 | `082_competition_venue.sql` | Adds nullable `location_address`, `location_lat`, `location_lng` (+ both-or-neither / range CHECK) to `seasons` and `tournaments`, so a competition's venue address and pin are picked once and copied to its games. Apply BEFORE releasing the client that writes it. |
+| `084_stats_name_style.sql` | Adds nullable `user_settings.stats_name_style` (CHECK `'full'` / `'nickname'`; NULL = full name): how player names appear in the statistics. Apply BEFORE releasing the client that writes it. |
 
 The table lists 000-016 and selected later files; every migration's own header
 explains what it does and what it depends on.
@@ -63,8 +64,10 @@ staging only until the PR that writes them merges). 082 is the competition venue
 a drill's ages and its Helpota / Vaikeuta notes (`083_drill_age_adaptations.sql`: `drills.easier`,
 `drills.harder` (each at most 1000 characters), `drills.age_min` / `drills.age_max` (3-25 years, min
 <= max, either end open); `age_groups` is no longer written; staging only until the PR that writes
-them merges, PROD before that merge).
-Next free number: 084.
+them merges, PROD before that merge). 084 is the stats name style
+(`084_stats_name_style.sql`: `user_settings.stats_name_style`, `'full'` / `'nickname'`, NULL = full
+name; applied to staging and PROD before the PR that writes it merges).
+Next free number: 085.
 
 ## Deployment Order
 

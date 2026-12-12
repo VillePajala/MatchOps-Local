@@ -1631,6 +1631,7 @@ export type Database = {
           app_layout: string | null
           onboarding_milestones: Json | null
           training_settings: Json | null
+          stats_name_style: string | null
           club_season_start_date: string | null
           created_at: string | null
           current_game_id: string | null
@@ -1659,6 +1660,7 @@ export type Database = {
           app_layout?: string | null
           onboarding_milestones?: Json | null
           training_settings?: Json | null
+          stats_name_style?: string | null
           club_season_start_date?: string | null
           created_at?: string | null
           current_game_id?: string | null
@@ -1687,6 +1689,7 @@ export type Database = {
           app_layout?: string | null
           onboarding_milestones?: Json | null
           training_settings?: Json | null
+          stats_name_style?: string | null
           club_season_start_date?: string | null
           created_at?: string | null
           current_game_id?: string | null

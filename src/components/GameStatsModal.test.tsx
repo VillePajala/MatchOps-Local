@@ -357,6 +357,41 @@ describe('GameStatsModal', () => {
     });
   });
 
+  /**
+   * Settings -> Player names in statistics, wired from the settings query into
+   * the player table and the goal log.
+   * @integration
+   */
+  test('shows nicknames in the table and the goal log when the setting says so', async () => {
+    mockGetAppSettings.mockResolvedValue({
+      currentGameId: null,
+      language: 'fi',
+      clubSeasonStartDate: '2000-10-01',
+      clubSeasonEndDate: '2000-05-01',
+      statsNameStyle: 'nickname',
+    });
+    const players: Player[] = [
+      { ...samplePlayers[0], name: 'Alice Anderson', nickname: 'Ali' },
+      { ...samplePlayers[1], name: 'Bob Brown' },
+      samplePlayers[2],
+    ];
+    await act(async () => {
+      renderComponent({ ...getDefaultProps(), availablePlayers: players });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('finish-player-stats-toggle'));
+    });
+    const playerStatsContainer = screen
+      .getByRole('heading', { name: i18n.t('gameStatsModal.playerStatsTitle') })
+      .closest('div') as HTMLElement;
+    await waitFor(() =>
+      expect(within(playerStatsContainer).getByRole('cell', { name: 'Ali' })).toBeInTheDocument(),
+    );
+    // No nickname: the full name.
+    expect(within(playerStatsContainer).getByRole('cell', { name: /Bob Brown/ })).toBeInTheDocument();
+    expect(screen.queryByText('Alice Anderson')).not.toBeInTheDocument();
+  });
+
   test('displays current game stats by default', async () => {
     await act(async () => {
       renderComponent(getDefaultProps());

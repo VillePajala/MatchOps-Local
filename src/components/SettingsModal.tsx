@@ -43,7 +43,8 @@ import { getAppSettings, updateAppSettings, DEFAULT_CLUB_SEASON_START_DATE } fro
 import { queryKeys } from '@/config/queryKeys';
 import { useDataStore } from '@/hooks/useDataStore';
 import { useAppLayout, useSetAppLayout } from '@/hooks/useAppLayout';
-import type { AppLayout } from '@/types/settings';
+import type { AppLayout, StatsNameStyle } from '@/types/settings';
+import { useStatsNameStyle, useSetStatsNameStyle } from '@/hooks/useStatsNameStyle';
 import AiSettingsCard from '@/components/AiSettingsCard';
 import { LABS_TAP_COUNT, isLabsEnabled, setLabsEnabled, useLabsEnabled } from '@/utils/labs';
 import PrivacySettingsSection from '@/components/PrivacySettingsSection';
@@ -156,6 +157,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleAppLayoutChange = async (layout: AppLayout) => {
     if (layout === appLayout) return;
     if (!(await setAppLayout(layout))) {
+      showToast(t('settingsModal.saveSettingError', 'Failed to save setting. Please try again.'), 'error');
+    }
+  };
+  // Pelaajien nimet tilastoissa: full name (default) or nickname.
+  const statsNameStyle = useStatsNameStyle();
+  const setStatsNameStyle = useSetStatsNameStyle();
+  const handleStatsNameStyleChange = async (style: StatsNameStyle) => {
+    if (style === statsNameStyle) return;
+    if (!(await setStatsNameStyle(style))) {
       showToast(t('settingsModal.saveSettingError', 'Failed to save setting. Please try again.'), 'error');
     }
   };
@@ -724,6 +734,33 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
                 <p className={subtextStyle}>
                   {t('settingsModal.layoutHint', 'The Full view shows every feature. Nothing is removed.')}
+                </p>
+              </div>
+              {/* Player names in statistics: full name (default) or nickname.
+                  Saved at once, like the layout. The pitch is not affected. */}
+              <div className={`${listRowStyle} py-3 pr-4 flex-col items-stretch gap-2`}>
+                <p className="font-ui text-base font-medium text-ink">
+                  {t('settingsModal.statsNameStyleLabel', 'Player names in statistics')}
+                </p>
+                <div className={segmentTrackStyle} role="group" aria-label={t('settingsModal.statsNameStyleLabel', 'Player names in statistics')}>
+                  {([
+                    ['full', t('settingsModal.statsNameStyleFull', 'Full name')],
+                    ['nickname', t('settingsModal.statsNameStyleNickname', 'Nickname')],
+                  ] as const).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      data-testid={`stats-name-style-${value}`}
+                      onClick={() => void handleStatsNameStyleChange(value)}
+                      aria-pressed={statsNameStyle === value}
+                      className={statsNameStyle === value ? segmentSelectedStyle : segmentStyle}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <p className={subtextStyle}>
+                  {t('settingsModal.statsNameStyleHint', 'A player without a nickname is shown with the full name. The pitch always shows nicknames.')}
                 </p>
               </div>
               {/* Player assessments were removed from Settings for now (owner
