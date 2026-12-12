@@ -826,8 +826,8 @@ describe('DrillDiagramEditor', () => {
     }
   });
 
-  /** Owner 2026-12-12: the small-sided pitch is offered again; a drill stored on it opens as it was. */
-  it('a stored quarter area: the small-sided pitch, upright and taller than wide, its items where they were', () => {
+  /** Owner 2026-12-12 (option A): the quarter is offered as "Neljännes"; a drill stored on it opens as it was. */
+  it('a stored quarter area: the quarter, upright and taller than wide, its items where they were', () => {
     const onChange = jest.fn();
     const stored = { ...drill().diagram!, area: 'quarter' as const };
     renderEditor(<DrillDiagramEditor value={stored} onChange={onChange} />);
@@ -835,7 +835,8 @@ describe('DrillDiagramEditor', () => {
     expect(screen.getAllByTestId('diagram-player')).toHaveLength(2);
     fireEvent.click(screen.getByTestId('diagram-actions-open'));
     expect(screen.getByTestId('diagram-area-quarter')).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByTestId('diagram-area-quarter')).toHaveAccessibleName('Quarter (small-sided)');
+    // Its name without "(small-sided)" / "(pienpeli)" (owner 2026-12-12).
+    expect(screen.getByTestId('diagram-area-quarter')).toHaveAccessibleName('Quarter');
     expect(screen.getByTestId('diagram-area-quarter').querySelector('[data-pictogram="quarter"]')).not.toBeNull();
     // Opening it changes nothing stored.
     expect(onChange).not.toHaveBeenCalled();
@@ -2763,12 +2764,16 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
     expect([full412.rows, full412.sheetH]).toEqual([1, 118]);
     const half360 = planEditorLayout({ w: 360, h: 780 }, 'half', 60, 340);
     expect(half360.rows).toBe(3);
-    // The small-sided pitch (owner 2026-12-12): portrait like the full pitch, a little wider for its length.
+    // The quarter (owner 2026-12-12, option A): portrait like the full pitch, a little wider for its length,
+    // more grass above its goal line for the half goal's net.
     const quarter412 = planEditorLayout({ w: 412, h: 798 }, 'quarter', 60, 340);
     expect([quarter412.rows, quarter412.sheetH]).toEqual([1, 118]);
-    expect(quarter412.lines.w).toBe(382);
+    // Height-limited by the grass above its goal line (the half goal's net): the mockup's ~370 px.
+    expect(quarter412.lines.w).toBe(372);
+    expect(quarter412.lines.top - 60).toBeGreaterThanOrEqual(28);
     const quarter360 = planEditorLayout({ w: 360, h: 780 }, 'quarter', 60, 340);
-    expect([quarter360.rows, quarter360.sheetH]).toEqual([2, 184]);
+    // The 16 px more grass for the net leaves room for the magnet row only (as the full pitch at 412).
+    expect([quarter360.rows, quarter360.sheetH]).toEqual([1, 118]);
     expect(quarter360.borrowed).toBeLessThanOrEqual(PITCH_BORROW * fitEditorPitch({ w: 360, h: 1e6 }, 'quarter', 60, 340, 0).lines.h);
     expect(quarter360.lines.h / quarter360.lines.w).toBeCloseTo(52.5 / 34, 1);
     const full360 = planEditorLayout({ w: 360, h: 780 }, 'full', 60, 340);
@@ -2816,12 +2821,14 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
           const band = h - p.sheetH - 60;
           expect([tag, p.lines.h <= band]).toEqual([tag, true]);
           // Whatever is left over is less than the next row (or every row shows).
+          // The grass above and below the lines: the quarter keeps more above for its half goal's net.
           const run = area === 'full' ? 16 : 12;
-          const leftover = band - (p.lines.h + 2 * run);
+          const runTop = area === 'quarter' ? 28 : run;
+          const leftover = band - (p.lines.h + runTop + run);
           if (p.rows < 3 && p.borrowed === 0) expect([tag, leftover < rowPx[p.rows]]).toEqual([tag, true]);
-          // The lines are centred in the band (to a pixel), at least the run-off below the bar.
-          expect([tag, p.lines.top - 60 >= run]).toEqual([tag, true]);
-          expect([tag, Math.abs(p.lines.top - 60 - (band - p.lines.h) / 2) <= 1]).toEqual([tag, true]);
+          // The lines with their run-offs are centred in the band (to a pixel), at least the run-off below the bar.
+          expect([tag, p.lines.top - 60 >= runTop]).toEqual([tag, true]);
+          expect([tag, Math.abs(p.lines.top - 60 - runTop - (band - p.lines.h - runTop - run) / 2) <= 1]).toEqual([tag, true]);
         }
       }
     }

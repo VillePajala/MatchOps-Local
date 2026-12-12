@@ -4,7 +4,7 @@
  *
  * Not the on-screen board: a PLAIN flat dark-green background with only the
  * area's lines (outline; on a half / full pitch the penalty and goal areas and
- * the halfway line) and the strokes in high-contrast colours. Flat colour
+ * the halfway line; on a quarter their halves at the top right) and the strokes in high-contrast colours. Flat colour
  * compresses to a few tens of KB where the textured grass took hundreds, and
  * the model reads the strokes better without the texture. The board on screen
  * is unchanged.
@@ -36,8 +36,17 @@ export function sketchImageSize(area: DrillDiagramArea, maxPx: number = SKETCH_I
 /** The area's lines in diagram units: rectangles [x, y, w, h] and lines [x1, y1, x2, y2]. */
 function markings(area: DrillDiagramArea): { boxes: [number, number, number, number][]; lines: [number, number, number, number][] } {
   if (area === 'quarter') {
-    // The small-sided pitch: its halfway line only (no goals: the coach adds them as magnets).
-    return { boxes: [], lines: [[0, 50, 68, 50]] };
+    // A true quarter (option A): the goal end's left half, 34 m across (x 2 units a metre) x 52.5 m
+    // along. The goal and its boxes are cut in half on the right edge (the pitch's long centre line);
+    // the halfway line is the bottom edge (the outline).
+    const y = (m: number) => (m / 52.5) * 100;
+    return {
+      boxes: [
+        [68 - 2 * 20.16, 0, 2 * 20.16, y(16.5)],
+        [68 - 2 * 9.16, 0, 2 * 9.16, y(5.5)],
+      ],
+      lines: [[68 - 2 * 3.66, 0, 68, 0]],
+    };
   }
   if (area !== 'half' && area !== 'full') return { boxes: [], lines: [] };
   // Metres across (68) are diagram x units; along, the area is 52.5 m (half) or 105 m (full).

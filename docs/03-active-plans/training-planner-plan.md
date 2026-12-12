@@ -930,6 +930,21 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   its area); T15's landscape height check follows the bar.
 - **Open:** "Neljännes" is not offered (it would need its own pitch markings); the owner's list
   named it - offer it only if wanted, with a quarter-pitch drawing.
+- **Done 2026-12-12 (PR #1215, owner-approved mockup option A "Oikea neljännes", `r8-quarter`):**
+  "Neljännes" / "Quarter" is offered (menu: Koko kenttä · Puolikas · Neljännes · Ruutu; pictogram =
+  the pitch outline with one quarter filled). It draws a TRUE quarter of a full pitch, goal end at
+  the top, never display-turned (`drawQuarterPitch` in `trainingPitch.ts`): the match drawing of the
+  whole pitch clipped to its top-left quarter - touchline left, half the goal line with the corner
+  arc, half the goal and its net on the top-right cut corner, half the penalty area / goal area /
+  penalty arc, the penalty spot, the halfway line at the bottom, a quarter of the centre circle. The
+  right edge (the pitch's long centre line, where the quarter was cut) is a faint dashed line. Old
+  stored quarter diagrams are not rewritten; they get the new markings.
+- **Later: C** (owner 2026-12-12: "it's cool", do later; mockups `r8-quarter/quarter-C-sijaintikartta`
+  and `quarter-C-picker`): the coach picks WHICH quarter (left / right side) and a small location
+  map shows it. Prepared: `drawQuarterPitch` takes `mirror` (default false = the left-hand quarter);
+  C adds a stored `quarterSide: 'left' | 'right'` on the diagram, passes it to that flag through
+  `paintTrainingPitch`, plus the location label / picker UI. The board's coordinates stay the same
+  (a mirrored quarter is the same 34 x 52.5 m rectangle). No stored field or UI exists yet.
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 

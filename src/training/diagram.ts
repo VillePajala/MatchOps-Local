@@ -201,7 +201,7 @@ export function withDrawings(d: DrillDiagram, drawings: DrillDiagramDrawing[]): 
   return rest;
 }
 
-/** The small-sided pitch ('quarter', owner 2026-12-12): half the width and half the length of a full pitch, in metres. */
+/** The quarter (owner 2026-12-12, option A): a true quarter of a full pitch - half its width, half its length - in metres. */
 export const QUARTER_WIDTH_M = 34;
 export const QUARTER_LENGTH_M = 52.5;
 
@@ -213,7 +213,7 @@ export function diagramAspect(area: DrillDiagramArea): number {
     case 'half':
       return PITCH_WIDTH / (PITCH_LENGTH / 2);
     case 'quarter':
-      // A small-sided pitch: a quarter of a full one, ~34 m across x 52.5 m along (portrait, goals top and bottom).
+      // A true quarter of a full pitch, 34 m across x 52.5 m along (portrait, its goal end at the top, never turned).
       return QUARTER_WIDTH_M / QUARTER_LENGTH_M;
     case 'grid':
       return 1;

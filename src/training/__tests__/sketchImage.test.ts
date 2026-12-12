@@ -75,6 +75,31 @@ describe('sketchImage', () => {
     expect(full.calls.filter(([n]) => n === 'strokeRect')).toHaveLength(5);
   });
 
+  /** The quarter (option A, owner 2026-12-12): its halves of the goal end, at the top right. */
+  it('a quarter has half the penalty and goal areas and half the goal at the top right, ending on its right edge', () => {
+    const { ctx, calls } = recorder();
+    const w = 340;
+    const h = 525;
+    paintSketch(ctx, 'quarter', [], w, h);
+    const rects = calls.filter(([n]) => n === 'strokeRect').map((c) => c.slice(1, 5) as number[]);
+    // Outline + half the penalty area + half the goal area.
+    expect(rects).toHaveLength(3);
+    const px = (x: number) => (x / 68) * w;
+    const py = (m: number) => (m / 52.5) * h;
+    const [, pen, goalArea] = rects;
+    expect(pen[0]).toBeCloseTo(px(68 - 2 * 20.16), 6);
+    expect(pen[0] + pen[2]).toBeCloseTo(w, 6);
+    expect(pen[3]).toBeCloseTo(py(16.5), 6);
+    expect(goalArea[0]).toBeCloseTo(px(68 - 2 * 9.16), 6);
+    expect(goalArea[3]).toBeCloseTo(py(5.5), 6);
+    // Half the goal on the goal line, from the post to the right edge.
+    const moves = calls.filter(([n]) => n === 'moveTo' || n === 'lineTo').map((c) => c.slice(0, 3));
+    expect(moves).toEqual([
+      ['moveTo', px(68 - 2 * 3.66), 0],
+      ['lineTo', w, 0],
+    ]);
+  });
+
   it('sends the shorter of PNG and JPEG; nothing without strokes or a canvas', () => {
     const { ctx } = recorder();
     const getContext = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);

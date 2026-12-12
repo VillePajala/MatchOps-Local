@@ -288,6 +288,11 @@ describe('the request', () => {
     expect(fi).toContain('in Finnish');
     expect(fi).toContain('Rondo 4v1');
     expect(buildSketchInstructions('en')).toContain('in English');
+    // The quarter (option A, owner 2026-12-12): a true quarter, its half goal and boxes at the top right.
+    expect(fi).toContain('"quarter" = a true quarter of a full pitch');
+    expect(fi).toContain('the goal cut in half at the top right');
+    expect(fi).toContain('half the penalty area');
+    expect(fi).not.toContain('small-sided pitch');
   });
 
   it('the schema is strict: every object closes its properties and requires them all', () => {
