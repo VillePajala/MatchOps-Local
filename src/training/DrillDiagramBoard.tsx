@@ -10,6 +10,8 @@ import { PITCH_LENGTH, PITCH_WIDTH } from '@/playbook/types';
 import type { GameType } from '@/types/game';
 import {
   DISC_SHARE,
+  GOAL_SELECTION_PAD_R,
+  GOAL_SHAPE_R,
   GRID_STEP_X,
   LONG_ALONG,
   OBJECT_REACH,
@@ -21,9 +23,12 @@ import {
   displayAspect,
   displayTurn,
   frameCount,
+  goalEdgeReach,
+  goalOnLine,
   gridStepY,
   hasRef,
   hasVia,
+  isGoalObject,
   itemScaleOf,
   objectDrawnRot,
   ownScale,
@@ -53,7 +58,7 @@ import {
   teamHex,
   withAlpha,
 } from './diagramShapes';
-import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasGoals, paintTrainingGrass, paintTrainingPitch, trainingNetDepth } from './trainingPitch';
+import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasGoals, paintTrainingGrass, paintTrainingPitch, trainingNetDepth, trainingPitchRect } from './trainingPitch';
 import type { DrillCategory, DrillDiagram, DrillDiagramArea, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, DrillObjectType, PenColor, PenWidth, TrainingBlockPhase } from './types';
 
 export { TEAM_A, TEAM_B } from './diagramShapes';
@@ -131,6 +136,11 @@ interface DrillDiagramBoardProps {
    * the board's own size and the items' places do not change.
    */
   bleed?: number;
+  /**
+   * Let the items reach past the board (the editor, owner 2026-12-12): a goal on a line has its net
+   * outside the pitch; the grass round the board is painted by the editor's band.
+   */
+  spill?: boolean;
 }
 
 /** Still pictures paint the grass at no more than this pixel ratio (T11). */
@@ -206,6 +216,7 @@ function DrillDiagramBoard({
   overlay,
   grass = true,
   bleed = 0,
+  spill = false,
 }: DrillDiagramBoardProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const netId = `dg-net-${uid}`;
@@ -419,6 +430,27 @@ function DrillDiagramBoard({
     );
   };
 
+  /** A goal on a line: a tight outline round it (the net reaches out of the pitch; a ring would reach far further). */
+  const goalSelection = (type: 'goal' | 'goal_small', ir: number) => {
+    const w = GOAL_SHAPE_R[type].width * ir;
+    const h = GOAL_SHAPE_R[type].depth * ir;
+    const pad = GOAL_SELECTION_PAD_R * ir;
+    return (
+      <rect
+        key="sel"
+        x={-w / 2 - pad}
+        y={-h / 2 - pad}
+        width={w + 2 * pad}
+        height={h + 2 * pad}
+        rx={pad}
+        fill="rgba(255,178,36,0.2)"
+        stroke={SEL}
+        strokeWidth={Math.max(2, ir * 0.12)}
+        data-testid="diagram-selected"
+      />
+    );
+  };
+
   const gridLines = () => {
     const sy = gridStepY(diagram.area);
     const lines: React.ReactNode[] = [];
@@ -482,7 +514,7 @@ function DrillDiagramBoard({
 
   return (
     <div
-      className="relative overflow-hidden"
+      className={spill ? 'relative' : 'relative overflow-hidden'}
       // The pitch has straight corners (owner 2026-12-10).
       style={{ width: W + 2 * b, height: H + 2 * b }}
       data-testid={still ? 'drill-diagram-thumb' : 'drill-diagram-board'}
@@ -499,7 +531,7 @@ function DrillDiagramBoard({
         height={H}
         viewBox={`0 0 ${W} ${H}`}
         // With a run-off the items may reach past the board into it (overflow), never cut at the board's edge.
-        style={{ position: 'absolute', left: b, top: b, overflow: b ? 'visible' : undefined, touchAction: still ? undefined : 'none' }}
+        style={{ position: 'absolute', left: b, top: b, overflow: b || spill ? 'visible' : undefined, touchAction: still ? undefined : 'none' }}
         role={still ? undefined : 'img'}
         aria-label={still ? undefined : ariaLabel}
         aria-hidden={still ? true : undefined}
@@ -515,21 +547,36 @@ function DrillDiagramBoard({
         </g>
 
         {diagram.objects.map((o, i) => {
-          const [x, y] = px([o.x, o.y]);
           const sel = isSel({ list: 'objects', index: i });
           const os = k * ownScale(o);
           const or = r * os;
           const drawn = objectDrawnRot(o, turn);
+          // A goal on a line (goalOnLine): its posts ON the drawn line, its net outside (owner 2026-12-12).
+          const onLine = isGoalObject(o.type) ? goalOnLine(o, area) : null;
+          let [x, y] = px([o.x, o.y]);
+          if (onLine) {
+            if (onLine.edge === 'mid') y = H / 2;
+            else {
+              const rect = trainingPitchRect(area, W, H);
+              if (onLine.edge === 'top') y = rect.y0;
+              else if (onLine.edge === 'bottom') y = rect.y1;
+              else if (onLine.edge === 'left') x = rect.x0;
+              else x = rect.x1;
+            }
+          }
+          const postsShift = onLine && isGoalObject(o.type) ? (GOAL_SHAPE_R[o.type].depth * or) / 2 : 0;
           return (
             <g
               key={`o${i}`}
-              transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})${drawn ? ` rotate(${drawn})` : ''}`}
+              // On a line: half its depth out (the net's way, up in its own turned frame), so the posts sit on the line.
+              transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})${drawn ? ` rotate(${drawn})` : ''}${postsShift ? ` translate(0 ${(-postsShift).toFixed(2)})` : ''}`}
+              data-goal-line={onLine ? onLine.edge : undefined}
               data-object={o.type}
               data-rot={o.rot}
               data-scale={o.scale}
               data-testid="diagram-object"
             >
-              {sel && objectSelection(o.type, or)}
+              {sel && (onLine && isGoalObject(o.type) ? goalSelection(o.type, or) : objectSelection(o.type, or))}
               {!sel && isLinked({ list: 'objects', index: i }) && (
                 <circle r={or * 1.35} fill="none" stroke={SEL} strokeOpacity={0.6} strokeWidth={Math.max(2, or * 0.14)} strokeDasharray={`${(or * 0.4).toFixed(1)} ${(or * 0.3).toFixed(1)}`} data-testid="diagram-linked" />
               )}
@@ -710,7 +757,8 @@ export const DisplayBoard = memo(function DisplayBoard({
   runoff?: boolean;
 }) {
   const turn = displayTurn(props.diagram.area);
-  const b = runoff ? displayBleed(props.diagram, boxWidth, !!props.still) : 0;
+  // Without a run-off frame a goal on a line still gets room for its net (never cut at the edge).
+  const b = runoff ? displayBleed(props.diagram, boxWidth, !!props.still) : goalLineBleed(props.diagram, boxWidth, !!props.still);
   if (!turn) return <DrillDiagramBoard {...props} width={Math.max(1, boxWidth - 2 * b)} bleed={b} />;
   // Turned: the board's own width runs down the box, its height across it.
   const W = Math.max(1, Math.round((boxWidth - 2 * b) * diagramAspect(props.diagram.area)));
@@ -734,7 +782,25 @@ export function displayBleed(diagram: DrillDiagram, boxWidth: number, still: boo
   const W = displayTurn(diagram.area) ? boxWidth * diagramAspect(diagram.area) : boxWidth;
   const net = hasGoals(diagram.area) ? trainingNetDepth(W) - TRAINING_LINE_MARGIN : 0;
   const disc = boardDiscRadius(W, still, diagram.area) * itemScaleOf(diagram);
-  return Math.min(Math.round(boxWidth * 0.08), Math.ceil(Math.max(net, disc) + 2));
+  return Math.max(goalLineBleed(diagram, boxWidth, still), Math.min(Math.round(boxWidth * 0.08), Math.ceil(Math.max(net, disc) + 2)));
+}
+
+/**
+ * The frame (px) a picture `boxWidth` wide needs so the goals on its lines (posts on the line, the net
+ * out of the pitch: goalOnLine) show whole: the deepest net past the board's edge, plus 2 px. 0
+ * without such a goal. At most 15 % of the picture's width (a goal drawn very large).
+ */
+export function goalLineBleed(diagram: DrillDiagram, boxWidth: number, still: boolean): number {
+  if (!(boxWidth > 0)) return 0;
+  const reach = goalEdgeReach(diagram);
+  // A still picture has no selection outline round the goal: only the net.
+  const pad = still ? GOAL_SELECTION_PAD_R * itemScaleOf(diagram) : 0;
+  const most = Math.max(reach.top, reach.bottom, reach.left, reach.right) - pad;
+  if (!(most > 0)) return 0;
+  const W = displayTurn(diagram.area) ? boxWidth * diagramAspect(diagram.area) : boxWidth;
+  const inset = hasGoals(diagram.area) ? TRAINING_LINE_MARGIN : 0;
+  const out = most * boardDiscRadius(W, still, diagram.area) - inset;
+  return out > 0 ? Math.min(Math.round(boxWidth * 0.15), Math.ceil(out + 2)) : 0;
 }
 
 /**

@@ -419,7 +419,9 @@ export function placeItem(
   }
   if (diagram.objects.length >= CAP) return { ok: false, reason: 'full' };
   const object: DrillDiagramObject = { type: tool, x, y, ...(opts.color && COLOURED_OBJECTS.includes(tool) ? { color: opts.color } : {}) };
-  return { ok: true, diagram: { ...diagram, objects: [...diagram.objects, object] }, ref: { list: 'objects', index: diagram.objects.length } };
+  // A goal put down near a line sits on it, its net facing out (snapGoalToLine).
+  const placed = snapGoalToLine(object, diagram.area, itemScaleOf(diagram));
+  return { ok: true, diagram: { ...diagram, objects: [...diagram.objects, placed] }, ref: { list: 'objects', index: diagram.objects.length } };
 }
 
 export function addArrow(diagram: DrillDiagram, kind: ArrowTool, from: DiagramPoint, to: DiagramPoint): PlaceResult {
@@ -765,6 +767,156 @@ export type SelectionTransform = 'rotate' | 'mirrorX' | 'mirrorY';
  * PITCH_WIDTH times the share.
  */
 export const DISC_SHARE: Record<DrillDiagramArea, number> = { half: 0.0354, full: 0.0402, grid: 0.0402, quarter: 0.0402 };
+
+// ---------------------------------------------------------------------------
+// Goals on a line (owner 2026-12-12): a goal or a small goal dropped near one of the area's lines
+// snaps so its posts sit ON the line with the net facing out of the playing area.
+// ---------------------------------------------------------------------------
+
+/** The things that snap onto a line. */
+export type GoalObjectType = 'goal' | 'goal_small';
+export const isGoalObject = (t: DrillObjectType): t is GoalObjectType => t === 'goal' || t === 'goal_small';
+
+/**
+ * A goal's depth (posts to the back of the net) and width in disc radii at its normal size: the
+ * shapes drawn in diagramShapes (ObjectShape) use these, so the snap, the drawing and the run-off
+ * agree.
+ */
+export const GOAL_SHAPE_R: Record<GoalObjectType, { depth: number; width: number }> = {
+  goal: { depth: 1.15, width: 4.6 },
+  goal_small: { depth: 0.9, width: 2.4 },
+};
+
+/**
+ * A line a goal can sit on, in diagram units: `axis` 'y' = a line across (y = at), 'x' = along
+ * (x = at). `rot` is the turn that faces the net OUT of the area (a goal at rot 0 has its net up,
+ * its posts down: diagramShapes). The full pitch's halfway line is inside the area: its goal faces
+ * the side it was put on (`rot` 'side').
+ */
+export interface GoalLine {
+  axis: 'x' | 'y';
+  at: number;
+  rot: number | 'side';
+  /** Which edge of the board (the run-off it needs); 'mid' = the full pitch's halfway line. */
+  edge: 'top' | 'bottom' | 'left' | 'right' | 'mid';
+}
+
+/**
+ * The lines of an area a goal snaps onto. Every area's four outer lines are its board's edges (in
+ * diagram units: the goal line / touchlines / halfway line of a half or a quarter, the quarter's
+ * cut edge, the grid square's edge); a full pitch also has its halfway line.
+ */
+export function goalLines(area: DrillDiagramArea): GoalLine[] {
+  const lines: GoalLine[] = [
+    { axis: 'y', at: 0, rot: 0, edge: 'top' },
+    { axis: 'y', at: PITCH_LENGTH, rot: 180, edge: 'bottom' },
+    { axis: 'x', at: 0, rot: 270, edge: 'left' },
+    { axis: 'x', at: PITCH_WIDTH, rot: 90, edge: 'right' },
+  ];
+  if (area === 'full') lines.push({ axis: 'y', at: PITCH_LENGTH / 2, rot: 'side', edge: 'mid' });
+  return lines;
+}
+
+/** A goal's depth on the board in even units (x units; a y distance times evenK) at its size. */
+export function goalDepthUnits(type: GoalObjectType, area: DrillDiagramArea, scale: number): number {
+  return DISC_SHARE[area] * PITCH_WIDTH * GOAL_SHAPE_R[type].depth * scale;
+}
+
+/**
+ * How near a line (from the goal's point, even units) a dropped goal snaps onto it: its depth and a
+ * quarter more (~4 px past the depth on the editor's board, where a goal is ~15-17 px deep at the
+ * normal size; it grows with the goal's size). A goal let go on the line, over it or touching it
+ * snaps; one with a clear gap of grass between it and the line stays where it is.
+ */
+export const GOAL_SNAP_DEPTHS = 1.25;
+
+const onLine = (o: { x: number; y: number }, l: GoalLine): boolean => Math.abs((l.axis === 'y' ? o.y : o.x) - l.at) < 0.05;
+
+/**
+ * The line a goal sits on with its posts (drawn so: the net outside the line), or null. A goal is on
+ * a line when its point lies on it and it faces the line's outward way (rot 0 / 180 either way on
+ * the full pitch's halfway line). Stored data needs nothing new: a goal at y 0 with rot 0 (the
+ * default) is on the top line.
+ */
+export function goalOnLine(o: Pick<DrillDiagramObject, 'type' | 'x' | 'y' | 'rot'>, area: DrillDiagramArea): (GoalLine & { rot: number }) | null {
+  if (!isGoalObject(o.type)) return null;
+  const rot = normDeg(o.rot ?? 0);
+  for (const l of goalLines(area)) {
+    if (!onLine(o, l)) continue;
+    if (l.rot === 'side' ? rot === 0 || rot === 180 : rot === l.rot) return { ...l, rot };
+  }
+  return null;
+}
+
+/**
+ * A goal near a line put onto it: its posts on the line (the point's coordinate across the line set
+ * to the line), the net facing out (rot set). The nearest line within GOAL_SNAP_DEPTHS of its depth;
+ * none near: the goal as it is. `scale` = the drawing's size times the goal's own.
+ */
+export function snapGoalToLine<O extends DrillDiagramObject>(o: O, area: DrillDiagramArea, scale: number): O {
+  if (!isGoalObject(o.type)) return o;
+  const k = evenK(area);
+  const reach = GOAL_SNAP_DEPTHS * goalDepthUnits(o.type, area, scale);
+  let best: { l: GoalLine; d: number } | null = null;
+  for (const l of goalLines(area)) {
+    const d = l.axis === 'y' ? Math.abs(o.y - l.at) * k : Math.abs(o.x - l.at);
+    if (d <= reach && (!best || d < best.d)) best = { l, d };
+  }
+  if (!best) return o;
+  const { l } = best;
+  // On the full pitch's halfway line the goal stays on the side it was put on (its net that way).
+  const rot = l.rot === 'side' ? (o.y < l.at ? 0 : o.y > l.at ? 180 : normDeg(o.rot ?? 0) === 180 ? 180 : 0) : l.rot;
+  // Along the line the whole goal stays on it (its posts not past a corner), when it fits.
+  const halfW = (DISC_SHARE[area] * PITCH_WIDTH * GOAL_SHAPE_R[o.type].width * scale) / 2;
+  const along = (v: number, len: number, half: number) => (2 * half < len ? Math.min(len - half, Math.max(half, v)) : v);
+  const [x, y] = clampPoint(l.axis === 'y' ? [along(o.x, PITCH_WIDTH, halfW), l.at] : [l.at, along(o.y, PITCH_LENGTH, halfW / k)]);
+  return withRot({ ...o, x, y }, rot);
+}
+
+/** The way a goal's net faces at this turn (unit vector on the board: rot 0 = up). */
+export const goalOutward = (rot: number): DiagramPoint => {
+  const rad = (rot * Math.PI) / 180;
+  return [Math.round(Math.sin(rad) * 1e6) / 1e6, Math.round(-Math.cos(rad) * 1e6) / 1e6];
+};
+
+/**
+ * Where a goal is drawn round (board px): a goal on a line has its POSTS at its point and its net
+ * outside, so its middle is half its depth out; any other thing: its point. `rPx` = its disc radius
+ * on this board at its size.
+ */
+export function goalDrawnCentre(o: Pick<DrillDiagramObject, 'type' | 'x' | 'y' | 'rot'>, area: DrillDiagramArea, at: DiagramPoint, rPx: number): DiagramPoint {
+  const l = goalOnLine(o, area);
+  if (!l || !isGoalObject(o.type)) return at;
+  const [ux, uy] = goalOutward(l.rot);
+  const half = (GOAL_SHAPE_R[o.type].depth * rPx) / 2;
+  return [at[0] + ux * half, at[1] + uy * half];
+}
+
+/** The object at `index` snapped onto a line (a goal near one), the rest as they are. */
+export function snapGoalAt(d: DrillDiagram, index: number): DrillDiagram {
+  const o = d.objects[index];
+  if (!o || !isGoalObject(o.type)) return d;
+  const next = snapGoalToLine(o, d.area, itemScaleOf(d) * ownScale(o));
+  return next === o ? d : { ...d, objects: d.objects.map((x, i) => (i === index ? next : x)) };
+}
+
+/**
+ * How far past the lines (in disc radii, at the drawing's sizes) the goals on each edge reach - the
+ * net and the selection outline round it (GOAL_SELECTION_PAD_R) - so the editor can keep that much
+ * grass there. 0 where no goal sits on that edge (the full pitch's halfway line needs none).
+ */
+export const GOAL_SELECTION_PAD_R = 0.35;
+export function goalEdgeReach(d: DrillDiagram): { top: number; bottom: number; left: number; right: number } {
+  const out = { top: 0, bottom: 0, left: 0, right: 0 };
+  const k = itemScaleOf(d);
+  for (const o of d.objects) {
+    const l = goalOnLine(o, d.area);
+    if (!l || l.edge === 'mid' || !isGoalObject(o.type)) continue;
+    const reach = (GOAL_SHAPE_R[o.type].depth + GOAL_SELECTION_PAD_R) * k * ownScale(o);
+    out[l.edge] = Math.max(out[l.edge], reach);
+  }
+  return out;
+}
 
 /**
  * How far from a player's middle a point still counts as "on" or "at the feet of" that player, in
@@ -1355,7 +1507,7 @@ export function hitTest(
   const disc = discPx * k;
   const discs = closest([
     ...diagram.objects.map((o, index) => {
-      const [a, b] = objectAxis(o, px([o.x, o.y]), disc);
+      const [a, b] = objectAxis(o, goalDrawnCentre(o, diagram.area, px([o.x, o.y]), width * DISC_SHARE[diagram.area] * k * ownScale(o)), disc);
       return { ref: { list: 'objects', index } as DiagramItemRef, d: distToSegment(tap, a, b) };
     }),
     ...(diagram.texts ?? []).map((t, index) => {
@@ -2254,7 +2406,14 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
         dx = target[0] - anchor[0];
         dy = target[1] - anchor[1];
       }
-      return { ...state, diagram: translateItems(base, state.selected, dx, dy) };
+      const moved = translateItems(base, state.selected, dx, dy);
+      // A goal on its own snaps onto a line it is brought near (its posts on it, the net out); in a
+      // group only a goal that already sat on a line does (it keeps to its line, moved along it).
+      // The whole drag stays one undo step (dragEnd).
+      const goals = state.selected
+        .filter((r) => r.list === 'objects' && base.objects[r.index] && (state.selected.length === 1 || goalOnLine(base.objects[r.index], base.area)))
+        .map((r) => r.index);
+      return { ...state, diagram: goals.reduce((d, i) => snapGoalAt(d, i), moved) };
     }
     case 'dragHandle': {
       const base = state.dragBase ?? state.diagram;
@@ -2478,7 +2637,12 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     case 'transform': {
       // Turn / mirror the selection as one piece: one undo step; refused (nothing changes) if it would not fit.
       const result = transformSelection(state.diagram, state.selected, action.how);
-      return result.ok ? commit(state, result.diagram) : state;
+      if (!result.ok) return state;
+      // A goal that sat on a line and is still near one after the turn / mirror faces out again.
+      const area = state.diagram.area;
+      const was = new Set(state.selected.filter((r) => r.list === 'objects' && state.diagram.objects[r.index] && goalOnLine(state.diagram.objects[r.index], area)).map((r) => r.index));
+      const turned = [...was].reduce((d, i) => snapGoalAt(d, i), result.diagram);
+      return commit(state, turned);
     }
     case 'snap':
       return { ...state, snap: action.on };

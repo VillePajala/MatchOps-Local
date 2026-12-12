@@ -38,6 +38,13 @@ import {
   foldFrame,
   frameCount,
   hasPhases,
+  GOAL_SNAP_DEPTHS,
+  goalDepthUnits,
+  goalDrawnCentre,
+  goalEdgeReach,
+  goalOnLine,
+  snapGoalToLine,
+  evenK,
   moveFrame,
   removeFrame,
   tweenFrames,
@@ -2102,5 +2109,118 @@ describe('turn / mirror: the selected players\' arrows and ball go along', () =>
     expect(s.diagram.arrows[0].from).toEqual([s.diagram.players[0].x, s.diagram.players[0].y]);
     s = run(s, { type: 'undo' });
     expect(s.diagram).toEqual(near);
+  });
+});
+
+describe('goals on a line (owner 2026-12-12): posts on the line, the net facing out', () => {
+  const goalAt = (area: DrillDiagram['area'], x: number, y: number, type: 'goal' | 'goal_small' = 'goal') =>
+    placeItem(emptyDiagram(area), type, [x, y]);
+  const placed = (area: DrillDiagram['area'], x: number, y: number, type: 'goal' | 'goal_small' = 'goal') => {
+    const r = goalAt(area, x, y, type);
+    if (!r.ok) throw new Error('not placed');
+    return r.diagram.objects[0];
+  };
+
+  /** @critical */
+  it('snaps onto every kind of line with the net out: end line, touchlines, halfway, the quarter cut, the square edge', () => {
+    // The quarter: its goal line on top (rot 0), the touchline left (270), the cut edge right (90), the halfway line below (180).
+    expect(placed('quarter', 40, 1.5)).toEqual({ type: 'goal', x: 40, y: 0 });
+    expect(placed('quarter', 1.5, 50)).toEqual({ type: 'goal', x: 0, y: 50, rot: 270 });
+    expect(placed('quarter', 66.5, 50)).toEqual({ type: 'goal', x: 68, y: 50, rot: 90 });
+    expect(placed('quarter', 30, 98.5)).toEqual({ type: 'goal', x: 30, y: 100, rot: 180 });
+    // The half: the goal line, a touchline, the halfway line.
+    expect(placed('half', 34, 2)).toEqual({ type: 'goal', x: 34, y: 0 });
+    expect(placed('half', 67, 40)).toEqual({ type: 'goal', x: 68, y: 40, rot: 90 });
+    expect(placed('half', 20, 99)).toEqual({ type: 'goal', x: 20, y: 100, rot: 180 });
+    // The Ruutu square: a small goal on each edge.
+    expect(placed('grid', 30, 1, 'goal_small')).toEqual({ type: 'goal_small', x: 30, y: 0 });
+    expect(placed('grid', 1, 30, 'goal_small')).toEqual({ type: 'goal_small', x: 0, y: 30, rot: 270 });
+    expect(placed('grid', 30, 99, 'goal_small')).toEqual({ type: 'goal_small', x: 30, y: 100, rot: 180 });
+    // The full pitch's halfway line: the net toward the side it was put on.
+    expect(placed('full', 34, 48.5)).toEqual({ type: 'goal', x: 34, y: 50 });
+    expect(placed('full', 34, 51.5)).toEqual({ type: 'goal', x: 34, y: 50, rot: 180 });
+    expect(goalOnLine(placed('full', 34, 51.5), 'full')).toMatchObject({ edge: 'mid', rot: 180 });
+  });
+
+  it('stays where it is in the field: away from the lines, and things other than goals never snap', () => {
+    expect(placed('quarter', 34, 50)).toEqual({ type: 'goal', x: 34, y: 50 });
+    expect(placed('half', 34, 8)).toEqual({ type: 'goal', x: 34, y: 8 });
+    expect(placed('grid', 10, 10, 'goal_small')).toEqual({ type: 'goal_small', x: 10, y: 10 });
+    // The full pitch has no line at a quarter of its length.
+    expect(placed('full', 34, 25)).toEqual({ type: 'goal', x: 34, y: 25 });
+    const cone = placeItem(emptyDiagram('quarter'), 'cone', [34, 0.5]);
+    expect(cone.ok && cone.diagram.objects[0]).toEqual({ type: 'cone', x: 34, y: 0.5 });
+  });
+
+  it('the snap distance is the goal depth and a quarter more, and grows with the goal size', () => {
+    const depth = goalDepthUnits('goal', 'quarter', 1);
+    const k = evenK('quarter');
+    const reach = (GOAL_SNAP_DEPTHS * depth) / k;
+    expect(placed('quarter', 30, reach - 0.1).y).toBe(0);
+    expect(placed('quarter', 30, reach + 0.2).y).toBeCloseTo(reach + 0.2, 1);
+    // Twice as big: twice as far.
+    const big = snapGoalToLine({ type: 'goal', x: 30, y: reach * 1.8, scale: 2 }, 'quarter', 2);
+    expect(big.y).toBe(0);
+  });
+
+  it('along the line the whole goal stays on it: posts never past a corner', () => {
+    const o = placed('quarter', 2, 0.5);
+    expect(o.y).toBe(0);
+    expect(o.x).toBeGreaterThan(0);
+    expect(o.x).toBeCloseTo(goalDepthUnits('goal', 'quarter', 1) * (4.6 / 1.15) / 2, 0);
+  });
+
+  /** @critical */
+  it('a drag onto a line snaps (rot outward) and is one undo step; a drag along the line keeps it facing out', () => {
+    let s = initialEditorState({ ...emptyDiagram('quarter'), objects: [{ type: 'goal', x: 34, y: 50 }] });
+    const ref = [{ list: 'objects' as const, index: 0 }];
+    s = run(s, { type: 'select', refs: ref }, { type: 'dragStart' }, { type: 'dragMove', dx: 31.5, dy: 0 }, { type: 'dragMove', dx: 33, dy: 1 }, { type: 'dragEnd' });
+    expect(s.diagram.objects[0]).toEqual({ type: 'goal', x: 68, y: 51, rot: 90 });
+    expect(s.past).toHaveLength(1);
+    // Turned by hand ("Käännä"), then moved along the same line: it faces out again.
+    s = run(s, { type: 'rotate', deg: 90 });
+    expect(s.diagram.objects[0].rot).toBe(180);
+    expect(goalOnLine(s.diagram.objects[0], 'quarter')).toBeNull();
+    s = run(s, { type: 'dragStart' }, { type: 'dragMove', dx: 0, dy: -20 }, { type: 'dragEnd' });
+    expect(s.diagram.objects[0]).toEqual({ type: 'goal', x: 68, y: 31, rot: 90 });
+    s = run(s, { type: 'undo' }, { type: 'undo' }, { type: 'undo' });
+    expect(s.diagram.objects[0]).toEqual({ type: 'goal', x: 34, y: 50 });
+  });
+
+  it('snap to the grid first, then onto a line near it', () => {
+    let s = initialEditorState({ ...emptyDiagram('half'), objects: [{ type: 'goal', x: 34, y: 50 }] });
+    s = run(s, { type: 'snap', on: true }, { type: 'select', refs: [{ list: 'objects', index: 0 }] }, { type: 'dragStart' }, { type: 'dragMove', dx: 0.4, dy: -48.7 }, { type: 'dragEnd' });
+    expect(s.diagram.objects[0].y).toBe(0);
+    expect(s.diagram.objects[0]).not.toHaveProperty('rot');
+  });
+
+  it('in a group, a goal that sat on its line keeps to it; turn and mirror leave it facing out', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('quarter'),
+      objects: [{ type: 'goal', x: 34, y: 0 }],
+      players: [{ id: 'p1', x: 34, y: 20, side: 'A' }],
+    };
+    const refs: DiagramItemRef[] = [
+      { list: 'objects', index: 0 },
+      { list: 'players', index: 0 },
+    ];
+    let s = run(initialEditorState(d), { type: 'select', refs }, { type: 'dragStart' }, { type: 'dragMove', dx: 10, dy: 0.6 }, { type: 'dragEnd' });
+    expect(s.diagram.objects[0]).toEqual({ type: 'goal', x: 44, y: 0 });
+    expect(s.diagram.players[0]).toMatchObject({ x: 44, y: 20.6 });
+    // Mirrored top to bottom alone: still on its line, the net still out.
+    s = run(initialEditorState(d), { type: 'select', refs: [refs[0]] }, { type: 'transform', how: 'mirrorY' });
+    expect(s.diagram.objects[0]).toEqual({ type: 'goal', x: 34, y: 0 });
+    expect(s.past).toHaveLength(1);
+  });
+
+  it('a goal on a line is drawn (and hit) half its depth out, so its posts are on the line; a stored legacy goal at the edge counts', () => {
+    const legacy = { type: 'goal' as const, x: 34, y: 0 };
+    expect(goalOnLine(legacy, 'quarter')).toMatchObject({ edge: 'top', rot: 0 });
+    const r = 10;
+    expect(goalDrawnCentre(legacy, 'quarter', [100, 0], r)).toEqual([100, -(1.15 * r) / 2]);
+    expect(goalDrawnCentre({ type: 'goal', x: 68, y: 50, rot: 90 }, 'quarter', [200, 50], r)).toEqual([200 + (1.15 * r) / 2, 50]);
+    // Facing in: not on the line (drawn round its point).
+    expect(goalOnLine({ type: 'goal', x: 34, y: 0, rot: 180 }, 'quarter')).toBeNull();
+    expect(goalEdgeReach({ ...emptyDiagram('quarter'), objects: [legacy] })).toEqual({ top: 1.5, bottom: 0, left: 0, right: 0 });
   });
 });

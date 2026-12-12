@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { GOAL_SHAPE_R } from './diagram';
 import type { DiagramColor, DrillDiagram, DrillObjectType } from './types';
 
 /**
@@ -127,13 +128,14 @@ export function ObjectShape({ type, r, color, still = false, netId }: ShapeProps
         </g>
       );
     case 'goal_small': {
-      const w = r * 2.4;
-      const h = r * 0.9;
+      const w = r * GOAL_SHAPE_R.goal_small.width;
+      const h = r * GOAL_SHAPE_R.goal_small.depth;
       return <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={2} fill={`url(#${netId})`} stroke="#fff" strokeWidth={still ? 1 : 2.5} />;
     }
     case 'goal': {
-      const w = r * 4.6;
-      const h = r * 1.15;
+      // Its posts along the bottom edge (y = h / 2), the net above them (rot 0 = the net up).
+      const w = r * GOAL_SHAPE_R.goal.width;
+      const h = r * GOAL_SHAPE_R.goal.depth;
       return (
         <g>
           <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={2} fill={`url(#${netId})`} stroke="#fff" strokeWidth={still ? 1.2 : 3} />
