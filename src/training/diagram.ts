@@ -201,6 +201,10 @@ export function withDrawings(d: DrillDiagram, drawings: DrillDiagramDrawing[]): 
   return rest;
 }
 
+/** The small-sided pitch ('quarter', owner 2026-12-12): half the width and half the length of a full pitch, in metres. */
+export const QUARTER_WIDTH_M = 34;
+export const QUARTER_LENGTH_M = 52.5;
+
 /** Width : height of the drawn area, so discs stay round and a half pitch is wider than long. */
 export function diagramAspect(area: DrillDiagramArea): number {
   switch (area) {
@@ -209,6 +213,8 @@ export function diagramAspect(area: DrillDiagramArea): number {
     case 'half':
       return PITCH_WIDTH / (PITCH_LENGTH / 2);
     case 'quarter':
+      // A small-sided pitch: a quarter of a full one, ~34 m across x 52.5 m along (portrait, goals top and bottom).
+      return QUARTER_WIDTH_M / QUARTER_LENGTH_M;
     case 'grid':
       return 1;
   }
@@ -233,7 +239,7 @@ export const displayTurn = (area: DrillDiagramArea): 0 | 90 => (displayTurned(ar
 export const displayAspect = (area: DrillDiagramArea): number =>
   displayTurned(area) ? 1 / diagramAspect(area) : diagramAspect(area);
 
-/** One y unit in x units on screen (full 1, half 0.5, grid 0.68): turns diagram units into even ones. */
+/** One y unit in x units on screen (full 1, half 0.5, grid 0.68, quarter 1.05): turns diagram units into even ones. */
 export const evenK = (area: DrillDiagramArea): number => PITCH_WIDTH / (diagramAspect(area) * PITCH_LENGTH);
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -758,7 +764,7 @@ export type SelectionTransform = 'rotate' | 'mirrorX' | 'mirrorY';
  * (owner-approved r6c match style). The board draws its discs from it; in diagram units it is
  * PITCH_WIDTH times the share.
  */
-export const DISC_SHARE: Record<DrillDiagramArea, number> = { half: 0.0354, full: 0.0402, grid: 0.0402, quarter: 0.0354 };
+export const DISC_SHARE: Record<DrillDiagramArea, number> = { half: 0.0354, full: 0.0402, grid: 0.0402, quarter: 0.0402 };
 
 /**
  * How far from a player's middle a point still counts as "on" or "at the feet of" that player, in

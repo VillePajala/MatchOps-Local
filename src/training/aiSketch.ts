@@ -131,8 +131,8 @@ export function appendDictatedIdea(idea: string, spoken: string): string {
   return (kept ? `${kept}\n${words}` : words).slice(0, SKETCH_IDEA_MAX);
 }
 
-/** The areas a sketch can be drawn on (quarter is kept for stored data only). */
-export const SKETCH_AREAS: DrillDiagramArea[] = ['half', 'full', 'grid'];
+/** The areas a sketch can be drawn on, in the editor's order (the small-sided pitch too, owner 2026-12-12). */
+export const SKETCH_AREAS: DrillDiagramArea[] = ['full', 'half', 'quarter', 'grid'];
 
 /**
  * The thinking budget to send, or undefined for a model that must not get the
@@ -464,7 +464,7 @@ export function buildSketchInstructions(language: string, source: SketchSource =
 /** The coordinate system and the diagram's rules: shared by a drill sketch and a practice from a photo (aiPlan.ts). */
 export function diagramRules(): string {
   return [
-    'COORDINATES: x 0..68 across the drawn area (left to right), y 0..100 along it (top to bottom), whatever the area. "half" = half a pitch, the goal at the top (y 0), the halfway line at the bottom (y 100). "full" = a whole pitch, goals at y 0 and y 100. "grid" = a square practice area without pitch markings. Keep the sketch\'s area and put things where the sketch has them. Every x, y must be inside these ranges.',
+    'COORDINATES: x 0..68 across the drawn area (left to right), y 0..100 along it (top to bottom), whatever the area. "half" = half a pitch, the goal at the top (y 0), the halfway line at the bottom (y 100). "full" = a whole pitch, goals at y 0 and y 100. "quarter" = a small-sided pitch (a quarter of a full pitch, about 34 x 52.5 m), the halfway line at y 50 and no goals unless the sketch has them (then add them as objects). "grid" = a square practice area without pitch markings. Keep the sketch\'s area and put things where the sketch has them. Every x, y must be inside these ranges.',
     '',
     'DIAGRAM:',
     '- players: side A / B are the two teams (A = attackers / the team with the ball, B = defenders), N = neutral (joker). gk true for a goalkeeper. label = a shirt number or letter (max 3 characters) or null. ids p1, p2, ... unique.',
@@ -483,7 +483,7 @@ const PHOTO_INPUT = [
   'The photo may be a whiteboard, a paper sketch, a printed page or book, or a screenshot. It may be tilted, blurry or partly cut off.',
   '- Read the handwritten or printed text (Finnish or English) and use it for the description, key points, easier / harder and equipment. Keep what it says; fix only obvious spelling.',
   '- Drawn symbols, common conventions (they vary between coaches and books, so prefer a legend or the text when the picture has one): circles, crosses (X) and triangles are players (two shapes or colours = two teams) or cones; small filled dots are cones or balls; a solid arrow = a pass, a dashed arrow = a run without the ball, a wavy / zigzag arrow = a dribble; rectangles are areas or small goals.',
-  '- Choose the area that fits: "half" when a goal and a penalty box are drawn, "full" for a whole pitch, otherwise "grid". Place things where the photo has them, mapped onto the coordinates below.',
+  '- Choose the area that fits: "half" when a goal and a penalty box are drawn, "full" for a whole pitch, "quarter" for a small-sided pitch (a halfway line, maybe small goals), otherwise "grid". Place things where the photo has them, mapped onto the coordinates below.',
   '- Ignore what is not about the drill (other notes, logos, page numbers, people, the room).',
   '- If the photo has SEVERAL drills, build only the most prominent / central one and name the others in note.',
   '- note: one or two short sentences for the coach in the output language - other drills in the photo, or text you could not read - else null. Never put names of people in it.',
@@ -496,7 +496,7 @@ const ROW_INPUT = [
   '- picture "by this row": the photo is the part of the plan next to this row; use its drawing (players, arrows, an area) for the diagram when it has one. picture "whole plan": the photo is the whole plan; use only the drawing that belongs to row n (the n-th part of the plan, or the one by the row\'s name).',
   '- No photo, or no drawing for this row: design a simple, typical diagram that fits the text.',
   '- Drawn symbols, common conventions (they vary): circles, crosses (X) and triangles are players or cones; a solid arrow = a pass, a dashed arrow = a run without the ball, a wavy / zigzag arrow = a dribble.',
-  '- Choose the area that fits: "half" when a goal and a penalty box are drawn, "full" for a whole pitch, otherwise "grid".',
+  '- Choose the area that fits: "half" when a goal and a penalty box are drawn, "full" for a whole pitch, "quarter" for a small-sided pitch (a halfway line, maybe small goals), otherwise "grid".',
   '- note: null, or one short sentence for the coach (the drawing could not be read). Never names of people.',
 ].join('\n');
 

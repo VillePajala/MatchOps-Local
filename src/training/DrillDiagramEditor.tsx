@@ -203,8 +203,8 @@ import {
  *   texts) stays upright on the screen (objectDrawnRot / textDrawnRot).
  */
 
-/** The areas offered (quarter is kept for stored data but not offered). */
-const AREAS: DrillDiagramArea[] = ['half', 'full', 'grid'];
+/** The areas offered, in the menu's order (owner 2026-12-12: the small-sided pitch is offered again). */
+const AREAS: DrillDiagramArea[] = ['full', 'half', 'quarter', 'grid'];
 
 /**
  * The finger's reach (screen pixels) with Valitse on: at least 44 px across, and never less
@@ -477,7 +477,7 @@ export const TOOL_FALLBACK: Record<DiagramTool, string> = {
 const AREA_FALLBACK: Record<DrillDiagramArea, string> = {
   full: 'Full pitch',
   half: 'Half',
-  quarter: 'Quarter',
+  quarter: 'Quarter (small-sided)',
   grid: 'Grid',
 };
 
@@ -1640,7 +1640,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const edgeGlyph = MAGNET_TOOLS.includes(tool);
 
   const areaName = (a: DrillDiagramArea) => t(`training.diagram.areaName.${a}`, AREA_FALLBACK[a]);
-  const areaChoices = diagram.area === 'quarter' ? [...AREAS, 'quarter' as const] : AREAS;
+  const areaChoices = AREAS;
   const menuItem = `flex min-h-[48px] w-full items-center gap-3 rounded-[12px] px-3 text-left text-[15px] font-semibold text-ink hover:bg-white/[0.06] focus:bg-white/[0.08] focus:outline-none disabled:opacity-35`;
   const closeMenu = () => setMenu(null);
   const openMenu = (which: 'actions' | 'size', from: 'bar' | 'sheet' | 'size') => {
@@ -2958,8 +2958,9 @@ export function AreaPictogram({ area, className }: { area: DrillDiagramArea; cla
     case 'quarter':
       return (
         <svg viewBox="0 0 32 32" className={className} aria-hidden="true" data-pictogram="quarter">
-          <rect x={4} y={4} width={24} height={24} rx={1.5} fill={grass} {...edge} />
-          <path d="M14 4 V12 H28" {...line} />
+          <rect x={7.5} y={3} width={17} height={26} rx={1.5} fill={grass} {...edge} />
+          <path d="M7.5 16 H24.5" {...line} />
+          <circle cx={16} cy={16} r={1} fill="#fff" fillOpacity={0.9} />
         </svg>
       );
     case 'grid':
