@@ -3962,7 +3962,33 @@
     "trainingDrills": "Harjoitteet: omat harjoitteesi kenttäkuvineen, painopisteineen ja teemoineen sekä valmiit perusharjoitteet - \"Kopioi omaksi\" tekee muokattavan kopion. \"Uusi harjoite\" lisää oman.",
     "trainingCard": "Harjoitustapahtuma kentällä: avaa harjoitustapahtuma, niin näet aikataulun, menossa olevan harjoitteen kuvineen ja ajastimen. Toimii myös ilman verkkoa.",
     "trainingAttendance": "Läsnäolo (valinnainen, Treenien asetuksissa): pelaajasta tallennetaan vain paikalla tai poissa.",
-    "trainingShare": "Jakaminen: harjoitustapahtuma PDF:nä tai puhelimen kuvina, tehdään puhelimessasi."
+    "trainingShare": "Jakaminen: harjoitustapahtuma PDF:nä tai puhelimen kuvina, tehdään puhelimessasi.",
+    "drawTitle": "Piirrä harjoite",
+    "newBadge": "Uusi",
+    "draw": {
+      "addLabel": "Lisää:",
+      "add": "valitse merkki alapaneelista ja napauta kenttää. Merkki pysyy valittuna, joten kuusi pelaajaa on kuusi napautusta.",
+      "selectLabel": "Valitse:",
+      "select": "napauta merkkiä kentällä. Alapaneelista voit muuttaa sen kokoa, kääntää, kopioida tai poistaa sen.",
+      "moveLabel": "Siirrä:",
+      "move": "paina merkkiä ja vedä. Napauta tyhjää kenttää, niin valinta poistuu.",
+      "goalLabel": "Maalit:",
+      "goal": "kun lisäät tai vedät maalin viivan lähelle, se asettuu viivalle verkko ulospäin.",
+      "severalLabel": "Useita kerralla:",
+      "several": "paina merkkiä pitkään ja napauta sitten muita. Valitse-työkalulla voit myös vetää usean merkin yli.",
+      "arrowLabel": "Nuoli:",
+      "arrow": "vedä alusta loppuun tai napauta molemmat päät. Pelaajan kohdalla nuoli kiinnittyy pelaajaan.",
+      "bendLabel": "Mutka:",
+      "bend": "valitse nuoli ja vedä sen viivasta. Kaksoisnapautus mutkan kohdalla poistaa sen.",
+      "zoomLabel": "Zoomaa",
+      "zoom": "kahdella sormella. Kaksoisnapautus palauttaa koko kuvan.",
+      "phasesLabel": "Vaiheet:",
+      "phases": "+ lisää vaiheen, jossa pelaajat ovat samoilla paikoilla. Siirrä heitä, niin ▶ näyttää liikkeen.",
+      "phaseMenuLabel": "Vaiheen valikko:",
+      "phaseMenu": "napauta oranssia numeroa, niin voit monistaa vaiheen nuolineen, siirtää tai poistaa sen.",
+      "moreLabel": "Kenttä, ruudukko ja värit",
+      "more": "ovat ⋯-valikossa. ↶ kumoaa edellisen muutoksen."
+    }
   },
   "aiSettings": {
     "title": "Äänimuistiinpanot ja tekoäly",
@@ -4708,14 +4734,15 @@
       "hintPlace": "Napauta kenttää: {{tool}}",
       "edge": {
         "full": "kuva on täynnä",
-        "select": "napauta tai vedä yli",
+        "select": "napauta merkkiä tai vedä yli",
         "multi": "{{n}} valittu · napauta lisää",
-        "arrowStart": "vedä alusta loppuun",
+        "arrowStart": "vedä alusta loppuun tai napauta päät",
         "arrowEnd": "napauta loppupää",
         "pen": "piirrä sormella",
-        "zone": "napauta tai vedä",
-        "place": "napauta kenttää",
-        "frame": "vaihe {{n}}: siirrä"
+        "zone": "napauta tai vedä alue",
+        "place": "napauta kenttää, merkki pysyy valittuna",
+        "frame": "vaihe {{n}}: siirrä",
+        "goal": "napauta kenttää tai viivan lähelle"
       },
       "formation": {
         "line3": "Jono 3",
@@ -4831,7 +4858,13 @@
       "turn90": "Käännä 90°",
       "mirror": "Peilaa",
       "turnTooBig": "Käännettynä se ei mahdu kentälle.",
-      "transformGroup": "Käännä ja peilaa"
+      "transformGroup": "Käännä ja peilaa",
+      "areaField": "Kenttä",
+      "multiSub": "tai paina merkkiä pitkään",
+      "howToDraw": "Näin piirrät",
+      "areaShort": {
+        "full": "Koko"
+      }
     },
     "focus": {
       "warmup": "Lämmittely",
@@ -5264,11 +5297,16 @@
       "frame": "Vaihe {{n}}",
       "frameOf": "Vaihe {{n}} / {{total}}",
       "add": "Lisää vaihe (kopio vaiheesta {{n}})",
-      "remove": "Poista vaihe {{n}}",
-      "moveEarlier": "Siirrä vaihe {{n}} aiemmaksi",
-      "moveLater": "Siirrä vaihe {{n}} myöhemmäksi",
       "hintFrame": "Vaihe {{n}}: siirrä pelaajat ja pallo sinne, minne ne liikkuvat.",
-      "playNeedsTwo": "Lisää vaihe, niin liikkeen voi toistaa"
+      "playNeedsTwo": "Lisää vaihe, niin liikkeen voi toistaa",
+      "frameMenu": "Vaihe {{n}}: vaiheen valikko",
+      "duplicate": "Monista vaihe",
+      "duplicateSub": "kopio nuolineen tämän jälkeen",
+      "duplicateCap": "Enintään {{max}} vaihetta",
+      "oneNote": "Kun vaiheita on kaksi, ▶ toistaa liikkeen. Silloin voit myös siirtää ja poistaa vaiheita.",
+      "earlier": "Aiemmaksi",
+      "later": "Myöhemmäksi",
+      "removeShort": "Poista vaihe"
     },
     "ai": {
       "sketch": "Luonnostele (AI)",

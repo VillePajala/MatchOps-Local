@@ -2011,6 +2011,24 @@ export function addFrame(doc: DrillDiagram, k: number): FrameResult {
   return { ok: true, diagram: fromSnapshots(d, frames), frame: frame + 1 };
 }
 
+/**
+ * "Monista vaihe" (the phase menu, owner 2026-12-13): a copy of frame `k` right after it - the players
+ * and things where they stand AND its arrows (unlike "+", which starts without arrows). The coach then
+ * changes what differs.
+ */
+export function duplicateFrame(doc: DrillDiagram, k: number): FrameResult {
+  if (frameCount(doc) >= TRAINING_LIMITS.DIAGRAM_FRAMES_MAX) return { ok: false };
+  const d = withObjectIds(doc);
+  const frame = clampFrame(d, k);
+  const frames = snapshots(d);
+  const copy: FrameSnapshot = { at: new Map(frames[frame].at), arrows: frames[frame].arrows.map((a) => structuredCloneArrow(a)) };
+  frames.splice(frame + 1, 0, copy);
+  return { ok: true, diagram: fromSnapshots(d, frames), frame: frame + 1 };
+}
+
+/** An arrow copied deep (its points and waypoints are arrays). */
+const structuredCloneArrow = (a: DrillDiagramArrow): DrillDiagramArrow => JSON.parse(JSON.stringify(a)) as DrillDiagramArrow;
+
 /** Deletes frame `k` (the last one left cannot go); returns the frame shown next. */
 export function removeFrame(doc: DrillDiagram, k: number): FrameResult {
   if (frameCount(doc) <= 1) return { ok: false };
@@ -2147,12 +2165,13 @@ export type DiagramEditorAction =
   | { type: 'dragStart'; hit?: DiagramItemRef }
   /** The finger moved by (dx, dy) diagram units since the drag started. */
   | { type: 'dragMove'; dx: number; dy: number }
+  | { type: 'duplicateFrame' }
   /**
    * A handle of the single selected item dragged to the point. `index` = which
    * waypoint (`via`); `insertAt` = the drag started on the route's line there:
    * a new waypoint goes in at that spot and follows the finger.
    */
-  | { type: 'dragHandle'; handle: HandleKind; at: DiagramPoint; index?: number; insertAt?: DiagramPoint; turn?: number }
+  | { type: 'dragHandle'; handle: HandleKind; at: DiagramPoint; index?: number; insertAt?: DiagramPoint; turn?: number; offset?: number }
   | { type: 'dragEnd' }
   | { type: 'dragCancel' }
   | { type: 'drawArrow'; kind: ArrowTool; from: DiagramPoint; to: DiagramPoint }
@@ -2286,6 +2305,8 @@ function applyHandle(
   index = -1,
   insertAt?: DiagramPoint,
   turn = 0,
+  /** A turn handle on the far side (DiagramHandle.offset): the item faces away from the finger. */
+  offset = 0,
 ): DrillDiagram {
   const ref = single(state);
   if (!ref) return base;
@@ -2293,7 +2314,7 @@ function applyHandle(
   const at = handle === 'rotate' || handle === 'bend' ? clampPoint(rawAt) : snapIf(state, clampPoint(rawAt));
   if (handle === 'rotate') {
     // A text's turn is counted from the screen's up (textDrawnRot): the board's angle plus the display's turn.
-    const angle = angleTo(itemAnchor(base, ref), at, area);
+    const angle = angleTo(itemAnchor(base, ref), at, area) + offset;
     return setRotation(base, ref, ref.list === 'texts' ? angle + turn : angle);
   }
   if (ref.list === 'arrows' && handle === 'via') {
@@ -2417,7 +2438,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     }
     case 'dragHandle': {
       const base = state.dragBase ?? state.diagram;
-      return { ...state, dragBase: base, diagram: applyHandle(state, base, action.handle, action.at, action.index, action.insertAt, action.turn) };
+      return { ...state, dragBase: base, diagram: applyHandle(state, base, action.handle, action.at, action.index, action.insertAt, action.turn, action.offset) };
     }
     case 'dragEnd': {
       const base = state.dragBase;
@@ -2677,6 +2698,10 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       const result = addFrame(state.doc, state.frame);
       return result.ok ? commitFrames(state, result.diagram, result.frame) : state;
     }
+    case 'duplicateFrame': {
+      const result = duplicateFrame(state.doc, state.frame);
+      return result.ok ? commitFrames(state, result.diagram, result.frame) : state;
+    }
     case 'removeFrame': {
       const result = removeFrame(state.doc, state.frame);
       return result.ok ? commitFrames(state, result.diagram, result.frame) : state;
@@ -2709,7 +2734,24 @@ export interface DiagramHandle {
   at: DiagramPoint;
   /** Which waypoint (`via`, `viaRemove`). */
   index?: number;
+  /**
+   * A turn handle on the item's far side (deg, 180): it sits opposite the way the item faces when that
+   * side has no room on the screen (a goal on a line: the field side, never under the sheet or the bar).
+   * Dragged, the item faces away from the finger by this much.
+   */
+  offset?: number;
 }
+
+/** A board-pixel rectangle (the part of the board on the screen). */
+export interface BoardRect {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** How far inside the visible board a turn handle's middle stays (its 12 px ring and a little air). */
+const HANDLE_INSET = 16;
 
 /** How far the waypoint's "x" sits from it (up and right), in pixels. */
 const VIA_REMOVE_GAP = 26;
@@ -2727,6 +2769,8 @@ export function handlesFor(
   activeVia: number | null = null,
   /** The display's turn: a text's turn handle sits above it on the screen. */
   turn = 0,
+  /** The part of the board in view (board px; default the whole board): a turn handle stays inside it. */
+  visible?: BoardRect,
 ): DiagramHandle[] {
   if (!ref || validRefs(d, [ref]).length === 0) return [];
   const sx = width / PITCH_WIDTH;
@@ -2744,7 +2788,17 @@ export function handlesFor(
       if (!ROTATABLE_OBJECTS.includes(o.type)) return [];
       const size = discPx * itemScaleOf(d) * ownScale(o);
       const reach = LONG_ALONG.includes(o.type) ? OBJECT_REACH[o.type] * size : Math.max(discPx, size) * 0.9;
-      return [{ kind: 'rotate', at: up(px([o.x, o.y]), o.rot ?? 0, reach + HANDLE_GAP) }];
+      // Round where it is drawn (a goal on a line: half its depth out of the pitch).
+      const centre = goalDrawnCentre(o, d.area, px([o.x, o.y]), size);
+      const rot = o.rot ?? 0;
+      const front = up(centre, rot, reach + HANDLE_GAP);
+      // Owner 2026-12-13: the handle where it can be reached - on the side with room (a goal on the bottom
+      // line faces down: its handle goes up, into the field, never under the sheet).
+      const v = visible ?? { x0: 0, y0: 0, x1: width, y1: height };
+      const room = (p: DiagramPoint) => Math.min(p[0] - v.x0, v.x1 - p[0], p[1] - v.y0, v.y1 - p[1]);
+      if (room(front) >= HANDLE_INSET) return [{ kind: 'rotate', at: front }];
+      const back = up(centre, rot + 180, reach + HANDLE_GAP);
+      return [room(back) >= room(front) ? { kind: 'rotate', at: back, offset: 180 } : { kind: 'rotate', at: front }];
     }
     case 'texts': {
       const t = d.texts[ref.index];

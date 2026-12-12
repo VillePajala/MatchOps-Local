@@ -105,4 +105,34 @@ describe('InstructionsModal ("How it works", two-level rebuild)', () => {
       resetLabsForTests();
     }
   });
+
+  /** The drill editor's section (owner-approved r9, 2026-12-13): after Treenit, with the "Uusi" badge, 11 lines. */
+  it('"Draw a drill" is in both languages after Training, with a New badge; opened at it, it starts open', async () => {
+    for (const lng of ['fi', 'en']) {
+      await i18n.changeLanguage(lng);
+      const { unmount } = render(
+        <I18nextProvider i18n={i18n}>
+          <InstructionsModal isOpen onClose={jest.fn()} section="drawDrill" />
+        </I18nextProvider>,
+      );
+      const section = screen.getByTestId('guide-draw-drill');
+      expect(section).toHaveAttribute('data-open', 'true');
+      expect(section).toHaveTextContent(lng === 'fi' ? 'Piirrä harjoite' : 'Draw a drill');
+      expect(section).toHaveTextContent(lng === 'fi' ? 'Uusi' : 'New');
+      expect(section.querySelectorAll('li')).toHaveLength(11);
+      expect(section).toHaveTextContent(lng === 'fi' ? 'se asettuu viivalle verkko ulospäin' : 'it sits on the line, the net facing out');
+      expect(section).toHaveTextContent(lng === 'fi' ? 'monistaa vaiheen nuolineen' : 'duplicate the phase with its arrows');
+      // Right after the Training section.
+      const titles = Array.from(document.querySelectorAll('section > button')).map((b) => b.textContent);
+      const training = titles.findIndex((x) => x === i18n.t('appGuide.trainingTitle'));
+      expect(titles[training + 1]).toContain(i18n.t('appGuide.drawTitle'));
+      unmount();
+    }
+    await i18n.changeLanguage('fi');
+  });
+
+  it('opened normally, "Draw a drill" starts closed like every section', () => {
+    renderModal();
+    expect(screen.getByTestId('guide-draw-drill')).not.toHaveAttribute('data-open');
+  });
 });

@@ -959,10 +959,28 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   arrow-key nudges never snap. "Käännä" turns it freely (it leaves the line's facing); moved along a
   line again it faces out again. In a moved / turned / mirrored group only a goal that already sat on
   a line is snapped (it keeps to its line). No clipping: the editor's board lets items reach into its
-  grass band, and the editor keeps grass past a line with a goal for the net and its selection
-  outline (a normal goal's net is ~17 px deep, more than the 16 px run; capped at `GOAL_RUN_MAX_PX`
-  48 px for very large goals); the read view, cards, fullscreen, run hero and the share picture / PDF
+  grass band, and (fixed 2026-12-13, owner bug report: the board jumped when a goal reached a
+  line) the editor's run-off at both ends is FIXED per area and screen, room for a goal's whole net
+  at 100 % (`editorMargins`: `GOAL_SHAPE_R` depth, 17-24 px; the pitch up to 4 % smaller for it, the
+  sheet rows of the mockups kept except the quarter at 360 x 780, which shows one row instead of
+  two); the sides keep their margins, so a net on a side line and a larger goal's net draw on over
+  the margin (hidden only under the bar, the sheet or past the screen's edge), and the pitch never
+  moves for a goal. A selected goal's turn handle sits on the side with room on the screen (a goal
+  on a line: the field side, `DiagramHandle.offset` 180), never under the sheet or the bar, zoomed
+  too; the read view, cards, fullscreen, run hero and the share picture / PDF
   get a run-off frame that holds the net (`goalLineBleed`, at most 15 % of the picture's width).
+- **Done 2026-12-13 (PR #1215, owner-approved mockups `r9-menu`):** the editor's "..." menu is KENTTÄ
+  (one row of four pictograms: Koko · Puolikas · Neljännes · Ruutu, the chosen one ringed amber),
+  Ruudukkoon kiinnitys, Joukkueiden värit, Valitse useita ("tai paina merkkiä pitkään"), Näin piirrät
+  and a separate red Tyhjennä; Merkkien koko and Valmiit asettelut are the sheet's chips only, the
+  phase rows moved to the phase menu. Tapping the ACTIVE phase number (a small chevron in its pill,
+  dots mode too) opens "VAIHE n / N": Monista vaihe (a copy WITH its arrows right after it -
+  `duplicateFrame`; "+" still adds one without arrows; off at the six-phase cap with the reason),
+  Aiemmaksi / Myöhemmäksi, Poista vaihe; with one phase only Monista and a note. Back, Escape and a tap
+  outside close it; each action is one undo step. The sheet's hint line is fuller per tool and has a
+  "?" that, like Näin piirrät, opens the guide ("Näin se toimii") at its new "Piirrä harjoite"
+  section (badge "Uusi", 11 lines incl. goals on a line and the phase menu) over the editor; back
+  returns to the editor.
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 
