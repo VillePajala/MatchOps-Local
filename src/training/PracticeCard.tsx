@@ -1206,6 +1206,12 @@ function AttendanceSheet({
   onAllPresent: () => void;
   onClose: () => void;
 }) {
+  // A layer over the card with its own entry (back guard): back closes only the
+  // attendance, never the card under it.
+  useModalHardwareBack(true, () => {
+    onClose();
+    return false;
+  });
   return (
     <TrainingModal
       title={t('training.card.attendance', 'Attendance')}
