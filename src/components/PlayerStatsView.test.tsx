@@ -1265,3 +1265,31 @@ describe('PlayerStatsView - external game positions and scope (053)', () => {
     expect(screen.getAllByTitle('Positions played')[0]).toHaveTextContent('GK');
   });
 });
+
+/**
+ * Settings -> Player names in statistics: the view's heading follows the style;
+ * the player summary is a shared document and keeps the full name.
+ * @critical
+ */
+describe('PlayerStatsView - name style', () => {
+  const nicknamed: Player = { ...player, nickname: 'Lexi' };
+  const games = { g1: createGame({ opponentName: 'Opp', gameDate: '2024-02-01' }) };
+
+  it('heads the view with the full name by default', async () => {
+    render(<PlayerStatsView {...baseProps} player={nicknamed} savedGames={games} />);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Alex Striker' })).toBeInTheDocument();
+  });
+
+  it('heads the view with the nickname, and keeps the full name in the player summary', async () => {
+    render(<PlayerStatsView {...baseProps} player={nicknamed} savedGames={games} nameStyle="nickname" />);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Lexi' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId('player-evidence'));
+    const box = await screen.findByRole('textbox', { name: 'Player summary' });
+    expect((box as HTMLTextAreaElement).value).toContain('Alex Striker - Player summary');
+  });
+
+  it('falls back to the full name for a player without a nickname', async () => {
+    render(<PlayerStatsView {...baseProps} savedGames={games} nameStyle="nickname" />);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Alex Striker' })).toBeInTheDocument();
+  });
+});

@@ -1954,6 +1954,10 @@
     "layoutBasic": "Basic view",
     "layoutFull": "Full view",
     "layoutHint": "The Full view shows every feature. Nothing is removed.",
+    "statsNameStyleLabel": "Player names in statistics",
+    "statsNameStyleFull": "Full name",
+    "statsNameStyleNickname": "Nickname",
+    "statsNameStyleHint": "A player without a nickname is shown with the full name. The pitch always shows nicknames.",
     "title": "Settings",
     "tabs": {
       "general": "General",

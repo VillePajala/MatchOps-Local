@@ -4,6 +4,8 @@
  */
 
 import { sortPlayersByLastName, playerListLabel } from '@/utils/gamePlayerList';
+import { statsPlayerName } from '@/utils/playerDisplayName';
+import type { StatsNameStyle } from '@/types/settings';
 import React, { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiOutlineEllipsisVertical, HiOutlinePencil, HiOutlineTrash } from 'react-icons/hi2';
@@ -40,6 +42,8 @@ interface GoalEventListProps {
   onEditGoalAssisterChange: (assisterId: string | undefined) => void;
   /** Adds a goal; rendered as the last row of the log card. Omit to hide the row. */
   onAddGoal?: () => void;
+  /** Settings -> Player names in statistics, for the scorer and assister (default 'full'). */
+  nameStyle?: StatsNameStyle;
 }
 
 const formatTime = (timeInSeconds: number): string => {
@@ -66,8 +70,13 @@ export function GoalEventList({
   onEditGoalScorerChange,
   onEditGoalAssisterChange,
   onAddGoal,
+  nameStyle = 'full',
 }: GoalEventListProps) {
   const { t } = useTranslation();
+  const nameOf = (id: string | undefined): string | undefined => {
+    const player = id ? availablePlayers.find((p) => p.id === id) : undefined;
+    return player ? statsPlayerName(player, nameStyle) : undefined;
+  };
   // The app's one player order and name format (review 7.L5/7.L8).
   const orderedPlayers = React.useMemo(() => sortPlayersByLastName(availablePlayers), [availablePlayers]);
 
@@ -191,13 +200,13 @@ export function GoalEventList({
                   <div className="flex flex-col">
                     <span className="font-semibold text-ink">
                       {goal.type === 'goal'
-                        ? availablePlayers.find((p) => p.id === goal.scorerId)?.name || t('recap.unknownPlayer', 'Unknown')
+                        ? nameOf(goal.scorerId) || t('recap.unknownPlayer', 'Unknown')
                         : opponentName}
                     </span>
                     {goal.type === 'goal' && goal.assisterId && (
                       <span className="text-sm text-ink-3">
                         {t('common.assist', 'Assist')}:{' '}
-                        {availablePlayers.find((p) => p.id === goal.assisterId)?.name || ''}
+                        {nameOf(goal.assisterId) || ''}
                       </span>
                     )}
                   </div>

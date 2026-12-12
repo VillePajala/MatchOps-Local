@@ -4,6 +4,7 @@
 
 import { Player, GameEvent, SavedGamesCollection, PlayerStatRow, PlayerStatAdjustment } from '@/types';
 import type { GameType, Gender } from '@/types/game';
+import type { StatsNameStyle } from '@/types/settings';
 
 // Define the type for sortable columns
 export type SortableColumn = 'name' | 'goals' | 'assists' | 'totalScore' | 'fpAwards' | 'gamesPlayed' | 'avgPoints';
@@ -82,6 +83,8 @@ export interface GameStatsParams {
   adjustments?: PlayerStatAdjustment[];
   // Full player roster for looking up players that only appear in adjustments
   playerPool?: Player[];
+  /** How names are shown (Settings); the name column sorts by the shown name. Default 'full'. */
+  nameStyle?: StatsNameStyle;
 }
 
 // Game stats calculation result

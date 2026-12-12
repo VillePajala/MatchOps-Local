@@ -72,4 +72,28 @@ describe('PositionBalanceSection', () => {
     expect(screen.getByText('CB')).toBeInTheDocument();
     expect(screen.queryByText('DEF')).not.toBeInTheDocument();
   });
+
+  /**
+   * Settings -> Player names in statistics; rows still sort by the shown name.
+   * @critical
+   */
+  it('shows nicknames (full name without one) and sorts by them', () => {
+    const named = [
+      { id: 'p1', name: 'Aino Virtanen', nickname: 'Zeta' },
+      { id: 'p2', name: 'Noah Laine', nickname: 'Bee' },
+      { id: 'p3', name: 'Aada Koski' },
+    ] as unknown as Player[];
+    const varied = [
+      g({ p1: ['st'], p2: ['st'], p3: ['st'] }),
+      g({ p1: ['cb'], p2: ['cb'], p3: ['cb'] }),
+    ];
+    render(<PositionBalanceSection games={varied} players={named} nameStyle="nickname" />);
+    expect(screen.queryByText('Aino Virtanen')).not.toBeInTheDocument();
+    const order = screen.getAllByRole('row').map(r => r.textContent ?? '');
+    const at = (label: string) => order.findIndex(text => text.includes(label));
+    expect(at('Aada Koski')).toBeGreaterThan(-1);
+    expect(at('Aada Koski')).toBeLessThan(at('Bee'));
+    expect(at('Bee')).toBeLessThan(at('Zeta'));
+  });
 });
+

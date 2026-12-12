@@ -837,7 +837,8 @@ describe('Translation File Validation', () => {
       // penThick, hintPen, hintRoute). 4760.
       // Treenit #35 Luonnostele (AI): +27 training.ai.* (sketch screen, errors, the draft note,
       // dropped_one / _other, showSketch), +aiSettings.drillSketchNote / usageSketches. 4789.
-      expect(enKeys.length).toBe(4809);
+      // Player names in statistics: +settingsModal.statsNameStyleLabel / Full / Nickname / Hint. 4813.
+      expect(enKeys.length).toBe(4813);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1105,7 +1106,8 @@ describe('Translation File Validation', () => {
       // Treenit #33 phases (+13, see EN above). 4753.
       // Treenit route arrows + pen (+7, see EN above). 4760.
       // Treenit #35 Luonnostele (AI) (+29, see EN above). 4789.
-      expect(fiKeys.length).toBe(4809);
+      // Player names in statistics (+4, see EN above). 4813.
+      expect(fiKeys.length).toBe(4813);
     });
   });
 });
