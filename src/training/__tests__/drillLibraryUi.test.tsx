@@ -13,12 +13,13 @@ import DrillDiagramEditor, {
   peekItemWidth,
   planEditorLayout,
   sheetHeightFor,
+  GOAL_RUN_MAX_PX,
 } from '../DrillDiagramEditor';
-import DrillDiagramBoard, { DisplayBoard, DrillDiagramThumb } from '../DrillDiagramBoard';
+import DrillDiagramBoard, { DisplayBoard, DrillDiagramThumb, boardDiscRadius } from '../DrillDiagramBoard';
 import TrainingModal from '../TrainingModal';
 import { TRAINING_FOR_EVERYONE, isTrainingVisible } from '../feature';
 import DrillEditor from '../DrillEditor';
-import { diagramAtFrame, diagramAspect, displayAspect, displayTurned } from '../diagram';
+import { diagramAtFrame, diagramAspect, displayAspect, displayTurned, emptyDiagram, goalEdgeReach } from '../diagram';
 import { ZOOM_FIT, boardToBox, boxToBoard, clampView, fitBoard, pinchView, viewWindow } from '../DiagramFullscreen';
 import { drawDiagram } from '../sharePractice';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
@@ -2780,6 +2781,19 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
     expect(top360).toBeGreaterThanOrEqual(16);
     expect(quarter360.borrowed).toBeLessThanOrEqual(PITCH_BORROW * fitEditorPitch({ w: 360, h: 1e6 }, 'quarter', 60, 340, 0).lines.h);
     expect(quarter360.lines.h / quarter360.lines.w).toBeCloseTo(52.5 / 34, 1);
+    // A goal on the quarter's goal line (owner 2026-12-12): the grass above grows to hold its net and its
+    // selection outline (the 16 px would cut a normal goal's ~17 px net), the same below; capped for a huge goal.
+    const r412 = boardDiscRadius(quarter412.fit.width, false, 'quarter');
+    const withGoal = planEditorLayout({ w: 412, h: 798 }, 'quarter', 60, 340, goalEdgeReach({ ...emptyDiagram('quarter'), objects: [{ type: 'goal', x: 34, y: 0 }] }));
+    const [goalTop, goalBottom] = gaps(withGoal, 798);
+    expect(goalTop).toBeGreaterThanOrEqual(Math.ceil(1.5 * r412));
+    expect(Math.abs(goalTop - goalBottom)).toBeLessThanOrEqual(1);
+    const huge = planEditorLayout({ w: 412, h: 798 }, 'quarter', 60, 340, { top: 10, bottom: 0, left: 0, right: 0 });
+    expect(gaps(huge, 798)[0]).toBeLessThanOrEqual(GOAL_RUN_MAX_PX + 1);
+    // A goal on the touchline: more room at the side, the ends as before.
+    const side = planEditorLayout({ w: 412, h: 798 }, 'quarter', 60, 340, { top: 0, bottom: 0, left: 1.5, right: 0 });
+    expect(side.left).toBeGreaterThan(quarter412.left);
+    expect(gaps(side, 798)[0]).toBeGreaterThanOrEqual(16);
     const full360 = planEditorLayout({ w: 360, h: 780 }, 'full', 60, 340);
     // The magnets and the tiles (as the mockup), the pitch at most 4 % smaller for them.
     expect(full360.rows).toBe(2);

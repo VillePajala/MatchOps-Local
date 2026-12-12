@@ -515,6 +515,62 @@ describe('the training look only on training renders', () => {
     expect(JSON.stringify(diagram)).toBe(stored);
   });
 
+  /**
+   * A goal on a line (owner 2026-12-12): its posts on the drawn line, its net out of the pitch, the
+   * net and the selection outline whole - never cut at the picture's edge, at the normal and larger sizes.
+   * @critical
+   */
+  it('a goal on a line: posts on the line, the net outside, drawn whole inside the outer frame (cards, share, editor)', async () => {
+    const { default: DrillDiagramBoard, DisplayBoard, boardDiscRadius } = await import('../DrillDiagramBoard');
+    const { GOAL_SHAPE_R, GOAL_SELECTION_PAD_R } = await import('../diagram');
+    const base = { version: 1, players: [], arrows: [], zones: [] };
+    const cases = [
+      { area: 'quarter', objects: [{ type: 'goal', x: 34, y: 0 }], edge: 'top' },
+      { area: 'quarter', objects: [{ type: 'goal', x: 68, y: 50, rot: 90, scale: 1.6 }], itemScale: 1.5, edge: 'right' },
+      { area: 'grid', objects: [{ type: 'goal_small', x: 0, y: 40, rot: 270 }], edge: 'left' },
+      { area: 'full', objects: [{ type: 'goal', x: 34, y: 100, rot: 180 }], edge: 'bottom' },
+    ];
+    for (const c of cases) {
+      const diagram = { ...base, ...c } as never as import('../types').DrillDiagram;
+      const o = diagram.objects[0] as { type: 'goal' | 'goal_small'; scale?: number };
+      const os = (diagram.itemScale ?? 1) * (o.scale ?? 1);
+      for (const boxWidth of [340, 180]) {
+        for (const runoff of [true, false]) {
+          const { container, unmount } = render(<DisplayBoard diagram={diagram} boxWidth={boxWidth} still runoff={runoff} />);
+          const board = container.querySelector('[data-testid="drill-diagram-thumb"]') as HTMLElement;
+          const b = Number(board.getAttribute('data-bleed') ?? 0);
+          const svg = board.querySelector('svg') as SVGElement;
+          const W = parseFloat(svg.getAttribute('width')!);
+          const H = parseFloat(svg.getAttribute('height')!);
+          const g = screen.getByTestId('diagram-object');
+          expect(g).toHaveAttribute('data-goal-line', c.edge);
+          // The posts on the drawn line (5 px in from the board's edge; the grid's square edge is the board's).
+          const m = c.area === 'grid' ? 0 : TRAINING_LINE_MARGIN;
+          const at = { top: [null, m], bottom: [null, H - m], left: [m, null], right: [W - m, null] }[c.edge]!;
+          const [tx, ty] = g.getAttribute('transform')!.match(/^translate\(([-\d.]+) ([-\d.]+)\)/)!.slice(1).map(Number);
+          if (at[0] !== null) expect(tx).toBeCloseTo(at[0], 0);
+          if (at[1] !== null) expect(ty).toBeCloseTo(at[1], 0);
+          // The net reaches its depth past the line; it stays inside the frame (the board plus b all round).
+          const depth = GOAL_SHAPE_R[o.type].depth * boardDiscRadius(W, true, c.area as never) * os;
+          const reach = depth - m;
+          expect(reach).toBeLessThanOrEqual(b + 0.5);
+          expect(b).toBeGreaterThan(0);
+          expect(svg.style.overflow).toBe('visible');
+          unmount();
+        }
+      }
+    }
+    // The editor's board lets the net (and the selection outline) reach into its grass band.
+    const diagram = { ...base, area: 'quarter', objects: [{ type: 'goal', x: 34, y: 0 }] } as never;
+    const { container } = render(<DrillDiagramBoard diagram={diagram} width={377} selected={[{ list: 'objects', index: 0 }]} spill />);
+    const svg = container.querySelector('svg') as SVGElement;
+    expect(svg.style.overflow).toBe('visible');
+    const sel = screen.getByTestId('diagram-selected');
+    // The tight outline round the goal (a ring would reach much further into the top bar).
+    const r = boardDiscRadius(377, false, 'quarter');
+    expect(Number(sel.getAttribute('height'))).toBeCloseTo((GOAL_SHAPE_R.goal.depth + 2 * GOAL_SELECTION_PAD_R) * r, 1);
+  });
+
   it("Pelikirja's grass (GrassCanvas with no painter) is the match grass, unchanged", async () => {
     const { GrassCanvas } = await import('@/playbook/PlaybookPitch');
     render(<GrassCanvas width={200} height={300} />);

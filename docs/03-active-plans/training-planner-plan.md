@@ -945,6 +945,24 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   C adds a stored `quarterSide: 'left' | 'right'` on the diagram, passes it to that flag through
   `paintTrainingPitch`, plus the location label / picker UI. The board's coordinates stay the same
   (a mirrored quarter is the same 34 x 52.5 m rectangle). No stored field or UI exists yet.
+- **Done 2026-12-12 (PR #1215, goals on a line; owner screenshot of an "Iso maali" cut off on the
+  quarter's top line):** a goal or small goal put down, dragged or added near one of the area's lines
+  snaps so its POSTS sit on the line and its net faces OUT (`snapGoalToLine` in `diagram.ts`). The
+  lines: the area's four edges (goal line, touchlines, a half's / quarter's halfway line, the
+  quarter's dashed cut edge, the Ruutu square's edges) and the full pitch's halfway line (the net
+  toward the side it was put on). Turn: 0 top, 180 bottom, 270 left, 90 right. Snap distance:
+  the goal's depth x 1.25 from its point (`GOAL_SNAP_DEPTHS`; ~4 px past the depth on the editor,
+  grows with the size); no snap further in. Stored as before: a goal ON a line is the edge coordinate
+  with the outward turn (`goalOnLine`), so stored points stay on the board and an old goal at y 0 /
+  rot 0 is drawn correctly too; the board draws it half its depth out (posts on the drawn line, 5 px
+  in from the board edge). Snap-to-grid runs first, the line snap after; a drag stays one undo step;
+  arrow-key nudges never snap. "Käännä" turns it freely (it leaves the line's facing); moved along a
+  line again it faces out again. In a moved / turned / mirrored group only a goal that already sat on
+  a line is snapped (it keeps to its line). No clipping: the editor's board lets items reach into its
+  grass band, and the editor keeps grass past a line with a goal for the net and its selection
+  outline (a normal goal's net is ~17 px deep, more than the 16 px run; capped at `GOAL_RUN_MAX_PX`
+  48 px for very large goals); the read view, cards, fullscreen, run hero and the share picture / PDF
+  get a run-off frame that holds the net (`goalLineBleed`, at most 15 % of the picture's width).
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 

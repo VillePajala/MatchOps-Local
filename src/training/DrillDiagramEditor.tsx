@@ -67,6 +67,7 @@ import {
   type HandleKind,
   type ZoneTool,
   displayTurned,
+  goalEdgeReach,
   selectionCompanions,
   transformSelection,
   type SelectionTransform,
@@ -294,6 +295,37 @@ const FIELD_RUN_PX = 12;
  */
 const editorRun = (area: DrillDiagramArea): number => (area === 'full' || area === 'quarter' ? FULL_RUN_PX : FIELD_RUN_PX);
 
+/** How far past its board edge's line each goal on a line reaches, in disc radii (goalEdgeReach). */
+export type GoalReach = { top: number; bottom: number; left: number; right: number };
+/**
+ * The most grass the editor keeps past a line for a goal on it (px). A goal on a line at the normal
+ * size needs ~25 px (its net and the selection outline); at up to about twice that size it still
+ * fits. A goal drawn larger still may reach under the top bar or the screen's edge there, rather
+ * than the pitch shrinking without end.
+ */
+export const GOAL_RUN_MAX_PX = 48;
+
+/**
+ * The grass round the lines on the editor's screen (px): `run` above and below (the same at both
+ * ends), `sides` left / right. More where a goal sits on a line (owner 2026-12-12: its net and its
+ * selection outline whole), never more than GOAL_RUN_MAX_PX; else the normal margins.
+ */
+function editorMargins(room: { w: number; h: number }, area: DrillDiagramArea, fallbackW: number, reach?: GoalReach): { run: number; sides: { l: number; r: number } } {
+  const turned = displayTurned(area);
+  const run0 = editorRun(area);
+  const sides0 = turned && area === 'half' ? { l: HALF_SIDE_LEFT_PX, r: HALF_SIDE_RIGHT_PX } : { l: FIELD_SIDE_PX, r: FIELD_SIDE_PX };
+  if (!reach || !(reach.top > 0 || reach.bottom > 0 || reach.left > 0 || reach.right > 0)) return { run: run0, sides: sides0 };
+  // The disc radius of a board fitted with the normal margins (near enough for the margin's size).
+  const rough = fitBoard({ w: Math.max(1, room.w - sides0.l - sides0.r), h: Math.max(1, room.h) }, area, fallbackW);
+  const r = boardDiscRadius(rough.width, false, area);
+  const px = (n: number) => (n > 0 ? Math.min(GOAL_RUN_MAX_PX, Math.ceil(n * r + 2)) : 0);
+  // On the screen (a turned half pitch: its goal line on the right, its halfway line on the left).
+  const scr = turned
+    ? { t: px(reach.left), b: px(reach.right), l: px(reach.bottom), r: px(reach.top) }
+    : { t: px(reach.top), b: px(reach.bottom), l: px(reach.left), r: px(reach.right) };
+  return { run: Math.max(run0, scr.t, scr.b), sides: { l: Math.max(sides0.l, scr.l), r: Math.max(sides0.r, scr.r) } };
+}
+
 /** Where the pitch goes on the editor's full screen (EditorPitchPlace). */
 export interface EditorPitchPlace {
   fit: BoardFit;
@@ -322,6 +354,7 @@ export function fitEditorPitch(
   barBottom: number,
   fallbackW: number,
   sheetPx: number,
+  reach?: GoalReach,
 ): EditorPitchPlace {
   if (!(room.w > 0 && room.h > 0)) {
     const fit = fitBoard(room, area, fallbackW);
@@ -332,8 +365,7 @@ export function fitEditorPitch(
   const own = { t: m, l: m, r: m, b: area === 'half' ? 0 : m };
   const turned = displayTurned(area);
   const ins = turned ? { l: own.b, r: own.t, t: own.l, b: own.r } : { l: own.l, r: own.r, t: own.t, b: own.b };
-  const sides = turned && area === 'half' ? { l: HALF_SIDE_LEFT_PX, r: HALF_SIDE_RIGHT_PX } : { l: FIELD_SIDE_PX, r: FIELD_SIDE_PX };
-  const run = editorRun(area);
+  const { run, sides } = editorMargins(room, area, fallbackW, reach);
   const bandTop = barBottom;
   const bandBottom = room.h - sheetPx;
   const availW = Math.max(1, room.w - sides.l - sides.r);
@@ -369,13 +401,13 @@ export interface EditorLayout extends EditorPitchPlace {
  * height, the pitch gives those px up and the row shows. What is left over (less than a row) goes
  * to the grass, the lines centred in it. Unmeasured (the first paint, jsdom): the magnet row.
  */
-export function planEditorLayout(room: { w: number; h: number }, area: DrillDiagramArea, barBottom: number, fallbackW: number): EditorLayout {
+export function planEditorLayout(room: { w: number; h: number }, area: DrillDiagramArea, barBottom: number, fallbackW: number, reach?: GoalReach): EditorLayout {
   if (!(room.w > 0 && room.h > 0)) {
-    return { ...fitEditorPitch(room, area, barBottom, fallbackW, sheetHeightFor(1)), rows: 1, sheetH: sheetHeightFor(1), borrowed: 0 };
+    return { ...fitEditorPitch(room, area, barBottom, fallbackW, sheetHeightFor(1), reach), rows: 1, sheetH: sheetHeightFor(1), borrowed: 0 };
   }
-  const run = editorRun(area);
+  const { run } = editorMargins(room, area, fallbackW, reach);
   // The pitch fitted to the width alone (a room tall enough for anything).
-  const natural = fitEditorPitch({ w: room.w, h: 1e6 }, area, barBottom, fallbackW, 0);
+  const natural = fitEditorPitch({ w: room.w, h: 1e6 }, area, barBottom, fallbackW, 0, reach);
   const left = room.h - barBottom - (natural.lines.h + 2 * run);
   let rows = 0;
   for (let i = 1; i <= SHEET_ROWS.length; i++) if (sheetHeightFor(i) <= left) rows = i;
@@ -388,7 +420,7 @@ export function planEditorLayout(room: { w: number; h: number }, area: DrillDiag
     }
   }
   const sheetH = sheetHeightFor(rows);
-  return { ...fitEditorPitch(room, area, barBottom, fallbackW, sheetH), rows, sheetH, borrowed };
+  return { ...fitEditorPitch(room, area, barBottom, fallbackW, sheetH, reach), rows, sheetH, borrowed };
 }
 /** The status bar's colour while the editor is open: the top bar's (the match header's surface), with no seam. */
 export const EDITOR_THEME_COLOR = '#162036';
@@ -1128,7 +1160,12 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const next = Math.max(EDITOR_BAR_PX, b);
     setBarBottom((prev) => (prev === next ? prev : next));
   }, [fullscreen, slot.w, slot.h]);
-  const placed = planEditorLayout(slot, diagram.area, barBottom, inlineFit.boxW);
+  // Goals on the lines need grass past them (their nets): measured on the drawing as it was before a
+  // drag, so the pitch never resizes under the finger; it settles once the goal is let go.
+  const layoutDiagram = state.dragBase ?? diagram;
+  const goalReachKey = JSON.stringify(goalEdgeReach(layoutDiagram));
+  const goalReach = useMemo(() => JSON.parse(goalReachKey) as GoalReach, [goalReachKey]);
+  const placed = planEditorLayout(slot, diagram.area, barBottom, inlineFit.boxW, goalReach);
   const fit: BoardFit = fullscreen ? placed.fit : inlineFit;
   const fieldTop = placed.top;
   const { width, height, turned } = fit;
@@ -1697,6 +1734,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             overlay={overlay}
             // The grass band under it paints the grass, lines and nets; zoomed, the board draws its own lines.
             grass={zoomed ? 'lines' : 'none'}
+            // A goal on a line reaches out of the pitch into the grass round it (never cut).
+            spill
           />
         </div>
       </div>
