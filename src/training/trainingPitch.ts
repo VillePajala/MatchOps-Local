@@ -117,7 +117,7 @@ export function trainingPitchRect(area: DrillDiagramArea, W: number, H: number):
   return { x0: m, y0: m, x1: W - m, y1: area === 'half' ? H : H - m };
 }
 
-/** How far the goal's net reaches behind the goal line on a board this wide (px). */
+/** How far the goal's net reaches behind the goal line on a board this wide (px): every area, the quarter too. */
 export const trainingNetDepth = (W: number): number => Math.max(3, (NET_DEPTH_M * (W - 2 * TRAINING_LINE_MARGIN)) / PITCH_WIDTH_M);
 
 /** Whether the area's markings have a goal (a net behind a goal line): the full and the half pitch, and the quarter (half a goal). */
@@ -132,12 +132,6 @@ const quarterPitchSize = (W: number, H: number): { w: number; h: number } => ({
   h: 2 * H - 2 * TRAINING_LINE_MARGIN,
 });
 
-/**
- * How far the goal's net reaches behind the goal line on a board of this area this wide (px). A
- * quarter's board is 34 m across (half the pitch's 68 m), so its net is twice as deep in px.
- */
-export const areaNetDepth = (area: DrillDiagramArea, W: number): number =>
-  trainingNetDepth(area === 'quarter' ? 2 * W - 2 * TRAINING_LINE_MARGIN : W);
 
 /** The match view's line drawing with the training line width / brightness and no goal bar (the net is ours). */
 export function trainingLineConfig(config: FieldConfig, W: number): FieldConfig {
@@ -263,7 +257,9 @@ export function drawQuarterPitch(
   drawFieldMarkings(ctx, whole.w, whole.h, trainingLineConfig(config, W));
   const futsal = config.gameType === 'futsal';
   const goalWidth = futsal ? whole.w * config.goal.width : (GOAL_WIDTH_M * (whole.w - 2 * m)) / PITCH_WIDTH_M;
-  drawNet(ctx, W, m, goalWidth, -1, cut, areaNetDepth('quarter', W));
+  // The net as deep on the screen as on the other pitches of this board width (owner 2026-12-12: not
+  // doubled by the 2x drawing), so its run-off matches theirs; the goal's width is to scale.
+  drawNet(ctx, W, m, goalWidth, -1, cut);
   ctx.restore();
   // The cut edge: the pitch's long centre line, just inside the board (the whole stroke shows).
   ctx.strokeStyle = `rgba(255, 255, 255, ${trainingEdgeAlpha(W).toFixed(2)})`;

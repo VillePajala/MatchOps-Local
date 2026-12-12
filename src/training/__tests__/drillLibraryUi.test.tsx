@@ -2765,15 +2765,19 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
     const half360 = planEditorLayout({ w: 360, h: 780 }, 'half', 60, 340);
     expect(half360.rows).toBe(3);
     // The quarter (owner 2026-12-12, option A): portrait like the full pitch, a little wider for its length,
-    // more grass above its goal line for the half goal's net.
+    // the same grass at both ends (top bar to goal line == halfway line to sheet; its net inside it).
+    const gaps = (p: ReturnType<typeof planEditorLayout>, h: number) => [p.lines.top - 60, h - p.sheetH - (p.lines.top + p.lines.h)];
     const quarter412 = planEditorLayout({ w: 412, h: 798 }, 'quarter', 60, 340);
     expect([quarter412.rows, quarter412.sheetH]).toEqual([1, 118]);
-    // Height-limited by the grass above its goal line (the half goal's net): the mockup's ~370 px.
-    expect(quarter412.lines.w).toBe(372);
-    expect(quarter412.lines.top - 60).toBeGreaterThanOrEqual(28);
+    const [top412, bottom412] = gaps(quarter412, 798);
+    expect(Math.abs(top412 - bottom412)).toBeLessThanOrEqual(1);
+    expect(top412).toBeGreaterThanOrEqual(16);
+    // As large as fits: the 16 px run-off at both ends, nothing more.
+    expect(top412).toBeLessThanOrEqual(17);
     const quarter360 = planEditorLayout({ w: 360, h: 780 }, 'quarter', 60, 340);
-    // The 16 px more grass for the net leaves room for the magnet row only (as the full pitch at 412).
-    expect([quarter360.rows, quarter360.sheetH]).toEqual([1, 118]);
+    const [top360, bottom360] = gaps(quarter360, 780);
+    expect(Math.abs(top360 - bottom360)).toBeLessThanOrEqual(1);
+    expect(top360).toBeGreaterThanOrEqual(16);
     expect(quarter360.borrowed).toBeLessThanOrEqual(PITCH_BORROW * fitEditorPitch({ w: 360, h: 1e6 }, 'quarter', 60, 340, 0).lines.h);
     expect(quarter360.lines.h / quarter360.lines.w).toBeCloseTo(52.5 / 34, 1);
     const full360 = planEditorLayout({ w: 360, h: 780 }, 'full', 60, 340);
@@ -2821,14 +2825,13 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
           const band = h - p.sheetH - 60;
           expect([tag, p.lines.h <= band]).toEqual([tag, true]);
           // Whatever is left over is less than the next row (or every row shows).
-          // The grass above and below the lines: the quarter keeps more above for its half goal's net.
-          const run = area === 'full' ? 16 : 12;
-          const runTop = area === 'quarter' ? 28 : run;
-          const leftover = band - (p.lines.h + runTop + run);
+          // The grass above and below the lines, the same at both ends (a full pitch and the quarter: their nets inside it).
+          const run = area === 'full' || area === 'quarter' ? 16 : 12;
+          const leftover = band - (p.lines.h + 2 * run);
           if (p.rows < 3 && p.borrowed === 0) expect([tag, leftover < rowPx[p.rows]]).toEqual([tag, true]);
-          // The lines with their run-offs are centred in the band (to a pixel), at least the run-off below the bar.
-          expect([tag, p.lines.top - 60 >= runTop]).toEqual([tag, true]);
-          expect([tag, Math.abs(p.lines.top - 60 - runTop - (band - p.lines.h - runTop - run) / 2) <= 1]).toEqual([tag, true]);
+          // The lines are centred in the band (to a pixel), at least the run-off below the bar.
+          expect([tag, p.lines.top - 60 >= run]).toEqual([tag, true]);
+          expect([tag, Math.abs(p.lines.top - 60 - (band - p.lines.h) / 2) <= 1]).toEqual([tag, true]);
         }
       }
     }
