@@ -9,6 +9,7 @@ import { bendControl, quadPoint } from '@/playbook/motion';
 import { PITCH_LENGTH, PITCH_WIDTH } from '@/playbook/types';
 import type { GameType } from '@/types/game';
 import {
+  DISC_SHARE,
   GRID_STEP_X,
   LONG_ALONG,
   OBJECT_REACH,
@@ -89,6 +90,8 @@ interface DrillDiagramBoardProps {
   gameType?: GameType;
   still?: boolean;
   selected?: readonly DiagramItemRef[];
+  /** Items a turn / mirror takes along with the selection (selectionCompanions): drawn lightly marked. */
+  linked?: readonly DiagramItemRef[];
   /** An arrow tool's first tap, drawn as a marker until the second. */
   arrowStart?: DiagramPoint | null;
   handles?: readonly DiagramHandle[];
@@ -137,12 +140,11 @@ const STILL_MAX_DPR = 1.5;
 export const boardHeight = (diagram: Pick<DrillDiagram, 'area'>, width: number): number =>
   Math.round(width / diagramAspect(diagram.area));
 
-/**
- * The disc radius at the normal size, as a share of the board's width (the 68 m side), per area
- * (owner-approved r6c match style): a 36 px disc on the editor's half pitch (a board ~508 px wide on a
- * 412 px phone), a 32 px one on its full pitch (~398 px). Pieni / Iso scale from these.
+/*
+ * The disc radius at the normal size: DISC_SHARE (diagram.ts) of the board's width - a 36 px disc on
+ * the editor's half pitch (a board ~508 px wide on a 412 px phone), a 32 px one on its full pitch
+ * (~398 px). Pieni / Iso scale from these.
  */
-const DISC_SHARE: Record<DrillDiagramArea, number> = { half: 0.0354, full: 0.0402, grid: 0.0402, quarter: 0.0354 };
 /** Still pictures draw their discs this much larger (a little bolder on cards and thumbnails). */
 const STILL_DISC_BOOST = 1.15;
 
@@ -193,6 +195,7 @@ function DrillDiagramBoard({
   gameType = 'soccer',
   still = false,
   selected = NO_SELECTION,
+  linked = NO_SELECTION,
   arrowStart = null,
   handles,
   preview = null,
@@ -237,6 +240,7 @@ function DrillDiagramBoard({
     [W, H, area, config, b, turn, grassToo],
   );
   const isSel = (ref: DiagramItemRef) => hasRef(selected, ref);
+  const isLinked = (ref: DiagramItemRef) => hasRef(linked, ref);
   // Numbers and name tags only where they can be read (not on small cards).
   const showLabels = !still || r >= 5.5;
   const fontPx = textFontPx(W) * k;
@@ -348,6 +352,9 @@ function DrillDiagramBoard({
           <path d={g.d} fill="none" stroke="#000" strokeWidth={sw + (still ? 1 : 1.6)} strokeDasharray={dash} strokeLinecap="round" strokeLinejoin="round" />
           <path d={headPath(g.end, g.dir, head)} fill="#000" />
         </g>
+        {!selectedArrow && isLinked({ list: 'arrows', index: i }) && (
+          <path d={g.d} fill="none" stroke={SEL} strokeOpacity={0.35} strokeWidth={sw + Math.max(6, unit * 1.5)} strokeLinecap="round" strokeLinejoin="round" data-testid="diagram-linked" />
+        )}
         <path d={g.d} fill="none" stroke={selectedArrow ? SEL : ARROW_WHITE} strokeWidth={sw} strokeDasharray={dash} strokeLinecap="round" strokeLinejoin="round" />
         <path d={headPath(g.end, g.dir, head)} fill={selectedArrow ? SEL : ARROW_WHITE} strokeLinejoin="round" />
       </g>
@@ -523,6 +530,9 @@ function DrillDiagramBoard({
               data-testid="diagram-object"
             >
               {sel && objectSelection(o.type, or)}
+              {!sel && isLinked({ list: 'objects', index: i }) && (
+                <circle r={or * 1.35} fill="none" stroke={SEL} strokeOpacity={0.6} strokeWidth={Math.max(2, or * 0.14)} strokeDasharray={`${(or * 0.4).toFixed(1)} ${(or * 0.3).toFixed(1)}`} data-testid="diagram-linked" />
+              )}
               {/* Drawn at the normal size and scaled as a whole, so every part (outlines, the ball's least size) follows. */}
               <g transform={os !== 1 ? `scale(${os})` : undefined}>
                 <ObjectShape type={o.type} r={r} color={o.color} still={still} netId={netId} />

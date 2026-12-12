@@ -3378,21 +3378,23 @@ describe('DrillDiagramEditor: r6d capsule, select several, turn and mirror', () 
     expect(group).toHaveAccessibleName('Turn and mirror');
     expect(within(group).getByTestId('diagram-turn90')).toHaveTextContent('Turn 90°');
     fireEvent.click(screen.getByTestId('diagram-mirror'));
-    // A grid shown as it is: Mirror flips left and right around x = 15.
+    // A grid shown as it is. a1's pass (10, 10) -> (30, 10) goes along, so the box is x 10..30:
+    // Mirror flips left and right around x = 20.
     expect(lastDiagram(onChange).players.map((p) => [p.x, p.y])).toEqual([
-      [20, 10],
-      [10, 20],
+      [30, 10],
+      [20, 20],
     ]);
+    expect(lastDiagram(onChange).arrows[0]).toMatchObject({ from: [30, 10], to: [10, 10] });
     fireEvent.click(screen.getByTestId('diagram-turn90'));
     const turned = lastDiagram(onChange).players.map((p) => [p.x, p.y]);
     expect(turned).not.toEqual([
-      [20, 10],
-      [10, 20],
+      [30, 10],
+      [20, 20],
     ]);
     fireEvent.click(screen.getByTestId('diagram-undo'));
     expect(lastDiagram(onChange).players.map((p) => [p.x, p.y])).toEqual([
-      [20, 10],
-      [10, 20],
+      [30, 10],
+      [20, 20],
     ]);
     fireEvent.click(screen.getByTestId('diagram-undo'));
     expect(lastDiagram(onChange).players.map((p) => [p.x, p.y])).toEqual([
@@ -3414,6 +3416,23 @@ describe('DrillDiagramEditor: r6d capsule, select several, turn and mirror', () 
       [10, 20],
       [20, 10],
     ]);
+  });
+
+  /** Owner r6d follow-up: the selected player's arrow is lightly marked and turns with it. */
+  it('a selected player\'s arrow is marked as going along, and turns with the player', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={onChange} />);
+    expect(screen.queryAllByTestId('diagram-linked')).toHaveLength(0);
+    // a1 at (10, 10) = (50, 25) px; its pass starts on it.
+    tapBoard(50, 25);
+    expect(screen.getByTestId('diagram-selection')).toBeInTheDocument();
+    expect(screen.getAllByTestId('diagram-linked')).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('diagram-turn90'));
+    const d = lastDiagram(onChange);
+    expect(d.arrows[0].from).toEqual([d.players[0].x, d.players[0].y]);
+    expect(d.arrows[0].to).not.toEqual([30, 10]);
+    fireEvent.click(screen.getByTestId('diagram-done'));
+    expect(screen.queryAllByTestId('diagram-linked')).toHaveLength(0);
   });
 
   /** @edge-case too long to turn on the pitch: refused with a short note, nothing changes. */
