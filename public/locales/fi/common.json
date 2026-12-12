@@ -1954,6 +1954,10 @@
     "layoutBasic": "Kevennetty näkymä",
     "layoutFull": "Koko näkymä",
     "layoutHint": "Koko näkymä näyttää kaikki toiminnot. Mitään ei poisteta.",
+    "statsNameStyleLabel": "Pelaajien nimet tilastoissa",
+    "statsNameStyleFull": "Koko nimi",
+    "statsNameStyleNickname": "Lempinimi",
+    "statsNameStyleHint": "Jos pelaajalla ei ole lempinimeä, näytetään koko nimi. Kentällä näkyvät aina lempinimet.",
     "title": "Asetukset",
     "tabs": {
       "general": "Yleiset",

@@ -10,12 +10,17 @@ import { AuthProvider } from '@/contexts/AuthProvider';
 import { allowConsoleMessagesInThisFile } from '../../tests/utils/allowConsole';
 import { APP_VERSION } from '@/config/constants';
 import { isLabsEnabled, resetLabsForTests, setLabsEnabled } from '@/utils/labs';
-import { updateAppSettings } from '@/utils/appSettings';
+import { getAppSettings, updateAppSettings } from '@/utils/appSettings';
+import { DEFAULT_APP_SETTINGS, type AppSettings } from '@/types/settings';
 
 // Real settings storage, with the writes observable (the arrival-buffer tests).
 jest.mock('@/utils/appSettings', () => {
   const actual = jest.requireActual('@/utils/appSettings');
-  return { ...actual, updateAppSettings: jest.fn(actual.updateAppSettings) };
+  return {
+    ...actual,
+    getAppSettings: jest.fn(actual.getAppSettings),
+    updateAppSettings: jest.fn(actual.updateAppSettings),
+  };
 });
 
 // This file drives these error paths on purpose (review 9.5: allowed here only).
@@ -250,6 +255,43 @@ describe('<SettingsModal />', () => {
         .filter((v) => v !== undefined);
       expect(savedBuffers).not.toContain(0);
     } finally {
+      saveSpy.mockImplementation(actualSave);
+    }
+  });
+
+  /**
+   * Settings -> Player names in statistics: full name by default, nickname on
+   * tap, saved at once and shown as chosen.
+   * @critical
+   */
+  test('the stats name style defaults to full name and saves nickname on tap', async () => {
+    const readSpy = getAppSettings as jest.Mock;
+    const saveSpy = updateAppSettings as jest.Mock;
+    const actualRead = readSpy.getMockImplementation();
+    const actualSave = saveSpy.getMockImplementation();
+    let stored: Partial<AppSettings> = {};
+    readSpy.mockImplementation(async () => ({ ...DEFAULT_APP_SETTINGS, ...stored }));
+    saveSpy.mockImplementation(async (update: Partial<AppSettings>) => {
+      stored = { ...stored, ...update };
+      return { ...DEFAULT_APP_SETTINGS, ...stored };
+    });
+    try {
+      render(<TestWrapper><SettingsModal {...defaultProps} /></TestWrapper>);
+      const full = await screen.findByTestId('stats-name-style-full');
+      const nickname = screen.getByTestId('stats-name-style-nickname');
+      expect(screen.getByText('Player names in statistics')).toBeInTheDocument();
+      await waitFor(() => expect(full).toHaveAttribute('aria-pressed', 'true'));
+      expect(nickname).toHaveAttribute('aria-pressed', 'false');
+
+      fireEvent.click(nickname);
+
+      await waitFor(() =>
+        expect(saveSpy).toHaveBeenCalledWith({ statsNameStyle: 'nickname' }, undefined),
+      );
+      await waitFor(() => expect(nickname).toHaveAttribute('aria-pressed', 'true'));
+      expect(full).toHaveAttribute('aria-pressed', 'false');
+    } finally {
+      readSpy.mockImplementation(actualRead);
       saveSpy.mockImplementation(actualSave);
     }
   });
