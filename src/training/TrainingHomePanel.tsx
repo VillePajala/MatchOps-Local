@@ -336,8 +336,8 @@ export default function TrainingHomePanel({
           <p className="font-display text-[22px] font-bold leading-tight text-ink">{t('training.hub.emptyTitle', 'No practice sessions coming up')}</p>
           <p className="max-w-[34ch] text-sm leading-relaxed text-ink-3">
             {TRAINING_GROUPS_ENABLED
-              ? t('training.sessions.emptyBody', 'Plan a practice session: the drills in order, from your library or new ones, and parts in groups.')
-              : t('training.sessions.emptyBodyPlain', 'Plan a practice session: the drills in order, from your library or new ones.')}
+              ? t('training.sessions.emptyBody', 'Build a practice session: pick drills from your library or make new ones.')
+              : t('training.sessions.emptyBodyPlain', 'Build a practice session: pick drills from your library or make new ones.')}
           </p>
           <button type="button" onClick={() => setChoosingNew(true)} className={`${primaryButtonStyle} w-full`} data-testid="sessions-empty-plan">
             <HiPlus className="h-5 w-5" aria-hidden="true" />

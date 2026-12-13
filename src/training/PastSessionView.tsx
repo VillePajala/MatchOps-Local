@@ -194,7 +194,7 @@ export default function PastSessionView({ session, run, gameType, here, onShare,
       {onReopen && (
         <ConfirmationModal
           isOpen={reopenAsk}
-          title={t('training.past.reopenTitle', 'Mark as not held?')}
+          title={t('training.past.reopenTitle', 'Move back to planned?')}
           message={t('training.past.reopenBody', 'The practice goes back to planned. Its note stays.')}
           confirmLabel={t('training.past.reopenConfirm', 'Back to planned')}
           cancelLabel={t('common.cancel', 'Cancel')}

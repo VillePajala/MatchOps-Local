@@ -519,7 +519,7 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
       <ConfirmationModal
         isOpen={stopAsk}
         title={t('training.card.stopTitle', 'Stop the practice session?')}
-        message={t('training.card.stopBody', 'The practice ends and you see the summary.')}
+        message={t('training.card.stopBody', 'After that you see the summary.')}
         confirmLabel={t('training.card.stopConfirm', 'Stop')}
         cancelLabel={t('training.card.stopCancel', 'Keep going')}
         variant="danger"

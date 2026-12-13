@@ -236,8 +236,8 @@ export default function PracticeShareSheet({
             )}
             <p className={`${subtextStyle} text-[13px]!`}>
               {TRAINING_GROUPS_ENABLED
-                ? t('training.share.privacy', 'Made on this phone. Player levels are never shown, and there is no link: you choose who gets the files.')
-                : t('training.share.privacyPlain', 'Made on this phone. There is no link: you choose who gets the files.')}
+                ? t('training.share.privacy', 'The files are saved to your device, where you can easily share them.')
+                : t('training.share.privacyPlain', 'The files are saved to your device, where you can easily share them.')}
             </p>
           </>
         )}

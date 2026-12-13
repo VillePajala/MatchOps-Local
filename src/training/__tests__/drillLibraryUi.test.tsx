@@ -1674,7 +1674,7 @@ describe('DrillLibrary', () => {
     expect(mockSave).not.toHaveBeenCalled();
   });
 
-  /** #14: the library browses by the same categories as "Lisää harjoite" (Pienpelit & rondot holds a rondo). */
+  /** #14: the library browses by the same categories as "Lisää harjoite" (Pienpelit ja rondot holds a rondo). */
   it('search and the type filter (own and starter drills alike); "Show all" clears them', () => {
     mockInitial = [drill({ id: 'a', name: 'Oma rondo', category: 'rondo' }), drill({ id: 'b', name: 'Pujottelu', category: 'technical', description: 'Kuljetus kartioiden läpi' })];
     render(<DrillLibrary />);

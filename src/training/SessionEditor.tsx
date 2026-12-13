@@ -528,7 +528,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
       slots = slots.filter((x) => x.id !== shown.id);
     }
     if (!(await updateTrainingSettings({ slots: slots.length > 0 ? slots : undefined }))) {
-      showToast(t('training.slots.repeatFailed', 'The practice session was saved, but its weekly slot was not. Try again in the training settings.'), 'error');
+      showToast(t('training.slots.repeatFailed', 'The practice session was saved, but its practice slot was not. Try again in the training settings.'), 'error');
     }
   };
 

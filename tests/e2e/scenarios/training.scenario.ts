@@ -639,7 +639,7 @@ test('T14 library + sharing at 360 px: the picker by category and theme, a pract
   await expect(themed.getByRole('heading')).toHaveText(/Teemaan sopivat: Syöttäminen/i);
   await expect(themed.getByTestId('drill-picker-item').first()).toContainText('Syöttöneliö');
   await expect(themed.getByTestId('drill-picker-note').first()).toHaveText('Viime kerralla tällä teemalla');
-  await expect(picker.getByTestId('drill-picker-shelf-warmup')).toHaveText('Lämmittely & pallorutiinit');
+  await expect(picker.getByTestId('drill-picker-shelf-warmup')).toHaveText('Lämmittely ja pallorutiinit');
   await shot4(page, 'picker');
   await picker.getByTestId('drill-picker-shelf-finishing').click();
   await expect(picker.getByTestId('drill-picker-item')).toHaveCount(1);
@@ -1306,7 +1306,7 @@ test('T19 ages + Helpota / Vaikeuta at 360 px: the editor, the database, the pic
   await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
   await openTraining(page);
 
-  // --- The editor: Ikätaso chips, then Helpota / Vaikeuta (buttons until used).
+  // --- The editor: Ikä chips, then Helpota / Vaikeuta (buttons until used).
   await page.getByTestId('training-segment-drills').click();
   await page.getByTestId('drill-new').click();
   const editor = page.getByTestId('drill-editor');
