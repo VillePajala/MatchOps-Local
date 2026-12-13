@@ -137,7 +137,7 @@ export const DIAGRAM_SIZE_MAX = 1.5;
 
 /**
  * The things on the field. Version 1 had cone, goal_small and ball; version 2
- * adds the rest: a full-size goal, a flat marker (tötsä), a pin (keila), a tall
+ * adds the rest: a full-size goal, a flat marker (lautaskartio), a pin (keila), a tall
  * cone, a mannequin, a pole, a ladder, a hurdle, a ring, a stack of balls and
  * the coach (with an optional name tag in `label`).
  */

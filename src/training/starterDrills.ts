@@ -259,8 +259,8 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     fi: {
       name: 'Liikennevalot',
       description:
-        'Kaikki kuljettavat omaa palloa alueella. Valmentaja huutaa värin: vihreä = kuljeta reippaasti, keltainen = hidasta ja kuljeta varovasti, punainen = pysäytä pallo jalkapohjalla ja seiso paikallasi. Lisää värejä kun homma sujuu, esim. sininen = vaihda suuntaa, violetti = kuljeta heikommalla jalalla.',
-      coachingPoints: ['Pallo pysähtyy jalkapohjalla, ei kädellä', 'Pienet kosketukset kun vauhti hidastuu', 'Kuuntele ja katso ylös, älä palloa'],
+        'Kaikki kuljettavat omaa palloaan alueella. Valmentaja huutaa värin: vihreä = kuljeta reippaasti, keltainen = hidasta ja kuljeta varovasti, punainen = pysäytä pallo jalkapohjalla ja seiso paikallasi. Lisää värejä, kun homma sujuu, esim. sininen = vaihda suuntaa, violetti = kuljeta heikommalla jalalla.',
+      coachingPoints: ['Pallo pysähtyy jalkapohjalla, ei kädellä', 'Pienet kosketukset, kun vauhti hidastuu', 'Kuuntele ja katso ylös, älä palloa'],
       easier: 'Vain kolme väriä ja isompi alue. Näytä väri myös kädellä.',
       harder: 'Lisää värejä ja vaihda nopeammin. Punaisella pysäytys heikommalla jalalla.',
     },
@@ -291,8 +291,8 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     fi: {
       name: 'Laatikon kuningas',
       description:
-        'Kaikki kuljettavat palloa pienessä laatikossa. Samalla suojataan omaa palloa ja yritetään potkaista muiden palloja ulos. Jos oma pallo menee ulos, haetaan se ja tehdään pieni tehtävä (esim. 5 pomputusta) ennen paluuta. Kierros kestää 60–90 sekuntia; kuka ei pudonnut kertaakaan?',
-      coachingPoints: ['Vartalo pallon ja vastustajan väliin', 'Pallo kauempana jalasta, joka on lähempänä vastustajaa', 'Pidä katse ylhäällä, etsi tilaa'],
+        'Kaikki kuljettavat palloa pienellä alueella. Samalla suojataan omaa palloa ja yritetään potkaista muiden palloja ulos. Jos oma pallo menee ulos, haetaan se ja tehdään pieni tehtävä (esim. 5 pomputusta) ennen paluuta. Kierros kestää 60–90 sekuntia; kenen pallo ei käynyt kertaakaan ulkona?',
+      coachingPoints: ['Vartalo pallon ja vastustajan väliin', 'Pallo vastustajasta kauempana olevalla jalalla', 'Pidä katse ylhäällä, etsi tilaa'],
       easier: 'Isompi laatikko. Ulos mennyt palaa heti ilman tehtävää.',
       harder: 'Pienempi laatikko ja pidempi kierros. Vain heikompi jalka.',
     },
@@ -367,16 +367,16 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       name: 'Kuljetus ja laukaus',
       description:
         'Kaksi jonoa maalin edessä. Vuorollaan pelaaja kuljettaa vauhdilla kartioiden ohi ja laukaisee maaliin ennen merkittyä rajaa. Hae pallo ja mene toisen jonon perään. Jonot vuorottelevat, jotta maalivahti ehtii valmiiksi.',
-      coachingPoints: ['Katse ylös ennen laukausta: missä maalivahti on', 'Tukijalka pallon viereen', 'Laukaisu jalan sisä- tai päälipuolella, ei varpailla'],
-      easier: 'Raja lähemmäs maalia, jolloin laukaisu tulee lähempää. Aluksi ilman maalivahtia.',
-      harder: 'Laukaisu heikommalla jalalla. Puolustaja lähtee perään viimeiseltä kartiolta.',
+      coachingPoints: ['Katse ylös ennen laukausta: missä maalivahti on', 'Tukijalka pallon viereen', 'Laukaus sisäsyrjällä tai jalkapöydällä, ei varpailla'],
+      easier: 'Raja lähemmäs maalia. Aluksi ilman maalivahtia.',
+      harder: 'Laukaus heikommalla jalalla. Puolustaja lähtee perään viimeiseltä kartiolta.',
     },
     en: {
       name: 'Dribble and shoot',
       description:
         'Two lines in front of the goal. In turn a player dribbles at speed past the cones and shoots before the marked line. Fetch your ball and join the other line. The lines take turns so the goalkeeper is ready.',
       coachingPoints: ['Look up before the shot: where is the goalkeeper', 'Standing foot next to the ball', 'Strike with the inside or the laces, not the toes'],
-      easier: 'Move the line closer to the goal for a closer shot. No goalkeeper at first.',
+      easier: 'Move the line closer to the goal. No goalkeeper at first.',
       harder: 'Shoot with the weaker foot. A defender chases from the last cone.',
     },
   },
@@ -404,7 +404,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       description:
         'Kaksi joukkuetta jonoissa kentän sivuilla, kumpikin puolustaa omaa pikkumaaliaan. Valmentaja syöttää pallon kentälle, ja kummastakin jonosta lähtee yksi pelaaja. Pallon saanut hyökkää, toinen puolustaa. Peli päättyy maaliin tai kun pallo menee ulos; seuraava pari lähtee heti.',
       coachingPoints: ['Ensimmäinen kosketus eteenpäin, kohti maalia', 'Hyökkääjä: hämää ja mene ohi vauhdilla', 'Puolustaja: mene nopeasti lähelle, sitten hidasta ja odota'],
-      easier: 'Pallo selvästi hyökkääjälle ennen puolustajaa. Isommat maalit.',
+      easier: 'Syötä pallo selvästi lähemmäs hyökkääjää. Isommat maalit.',
       harder: 'Pallo keskelle, jolloin siitä kamppaillaan. Aikaraja 6 sekuntia.',
     },
     en: {
@@ -473,7 +473,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     fi: {
       name: 'Pujottelu ja käännös',
       description:
-        'Kaksi tai useampi kartiorata. Pelaaja pujottelee kartioiden välistä, kääntyy viimeisen kartion jälkeen ja kuljettaa suoraan takaisin jonon perään. Vaihda välillä tapaa: vain oikea jalka, vain vasen, vain ulkosyrjä, jalkapohjavedot. Lopuksi rata kilpana jonojen kesken.',
+        'Vähintään kaksi kartiorataa. Pelaaja pujottelee kartioiden välistä, kääntyy viimeisen kartion jälkeen ja kuljettaa suoraan takaisin jonon perään. Vaihda välillä kuljetustapaa: vain oikea jalka, vain vasen, vain ulkosyrjä, jalkapohjavedot. Lopuksi rata kilpailuna jonojen kesken.',
       coachingPoints: ['Kosketus joka kartion välissä', 'Käytä jalan sisä- ja ulkosyrjää', 'Käännöksessä pallo mukaan yhdellä kosketuksella'],
       easier: 'Kartiot harvemmassa, ensin kävellen. Jalan saa valita itse.',
       harder: 'Kartiot tiheämmin ja aika otetaan. Sovittu käännös, esim. Cruyff.',
@@ -575,7 +575,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       name: 'Syöttökolmio',
       description:
         'Kolme kartiota kolmioksi noin 10 metrin välein, yhdellä kartiolla kaksi pelaajaa. Syötä seuraavalle kartiolle ja juokse syöttösi perään. Vaihda suuntaa parin minuutin välein.',
-      coachingPoints: ['Avaa vartalo ennen kuin pallo tulee', 'Ensimmäinen kosketus vie palloa kohti seuraavaa', 'Syötön jälkeen heti liikkeelle'],
+      coachingPoints: ['Avaa vartalo, ennen kuin pallo tulee', 'Ensimmäinen kosketus vie palloa kohti seuraavaa', 'Syötön jälkeen heti liikkeelle'],
       easier: 'Lyhyemmät välit ja vapaa kosketusmäärä.',
       harder: 'Kaksi kosketusta: vastaanotto kauemmalla jalalla suuntaan, sitten syöttö. Toinen pallo samaan kolmioon.',
     },
@@ -652,7 +652,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       name: '1v1 päätyrajan yli',
       description:
         'Puolustaja syöttää pallon hyökkääjälle ja lähtee heti vastaan. Hyökkääjä yrittää kuljettaa pallon hallitusti puolustajan päätyrajan yli. Puolustaja voittaa, jos saa pallon tai potkaisee sen ulos. Roolit vaihtuvat: hyökkääjästä tulee seuraava puolustaja. Painopiste on hyökkääjän ohituksessa (puolustajan työhön keskittyy Puolustaminen 1v1 kanavassa).',
-      coachingPoints: ['Hyökkääjä: vauhti kohti puolustajaa, ohitus kun hän pysähtyy', 'Hyökkääjä: ohituksen jälkeen kiihdytys, pallo mukana', 'Puolustaja: älä syöksy, taklaa vasta kun pallo karkaa hyökkääjän jalasta'],
+      coachingPoints: ['Hyökkääjä: kuljeta vauhdilla kohti puolustajaa ja ohita, kun hän pysähtyy', 'Hyökkääjä: ohituksen jälkeen kiihdytys, pallo mukana', 'Puolustaja: älä syöksy vaan taklaa vasta, kun pallo karkaa hyökkääjän jalasta'],
       easier: 'Leveämpi alue. Puolustaja lähtee vasta hyökkääjän kosketuksesta.',
       harder: 'Kapeampi alue ja aikaraja 5 sekuntia. Pallo pysäytetään päätyrajalle.',
     },
@@ -692,7 +692,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
         'Kaksi hyökkääjää ja yksi puolustaja, maalissa maalivahti. Hyökkääjät lähtevät keskiympyrän tasolta. Pallollinen kuljettaa kohti puolustajaa. Kun puolustaja lähtee pallolliseen, syöttö kaverille, joka laukoo. Jos puolustaja jää peittämään kaveria, pallollinen jatkaa itse ja laukoo.',
       coachingPoints: ['Kuljeta suoraan puolustajaa kohti, jotta hän joutuu valitsemaan', 'Kaveri leveänä, pallollisen tasalla tai vähän takana', 'Syötä oikealla hetkellä: kun puolustaja sitoutuu'],
       easier: 'Puolustaja lähtee myöhemmin tai on ensin passiivinen.',
-      harder: 'Toinen puolustaja tulee perään (2v1+1). Laukaisu 8 sekunnin sisällä.',
+      harder: 'Toinen puolustaja tulee perään (2v1+1). Laukaus 8 sekunnin sisällä.',
     },
     en: {
       name: '2v1 to goal',
@@ -730,8 +730,8 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       name: 'Seinäsyöttö ja laukaus',
       description:
         'Jono maalin edessä ja yksi seinäpelaaja sivussa. Pelaaja syöttää seinälle ja juoksee ohi. Seinä syöttää pallon juoksun eteen, ja pelaaja laukoo yhdellä tai kahdella kosketuksella. Seinäpelaaja vaihtuu muutaman vuoron jälkeen. Tee sama myös toiselta puolelta.',
-      coachingPoints: ['Syötä ja lähde heti', 'Seinä: palauta pallo juoksun eteen', 'Laukaisu kohti kulmaa, ei maalivahtia'],
-      easier: 'Seinä ottaa pallon ensin haltuun. Laukaisu vapailla kosketuksilla.',
+      coachingPoints: ['Syötä ja lähde heti', 'Seinä: palauta pallo juoksun eteen', 'Laukaus kulmaan, ei kohti maalivahtia'],
+      easier: 'Seinä ottaa pallon ensin haltuun. Laukaus vapailla kosketuksilla.',
       harder: 'Seinäsyöttö ja laukaus suoraan. Passiivinen puolustaja seinän selässä.',
     },
     en: {
@@ -763,7 +763,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       name: 'Vastaanotto ja käännös',
       description:
         'Syöttäjä, vastaanottaja ja hänen selkänsä takana puolustaja (aluksi passiivinen). Vastaanottaja katsoo olan yli, ottaa pallon vastaan ja kääntyy puolustajan ohi kuljettaen jommankumman portin läpi. Roolit kiertävät. Kun käännös sujuu, puolustaja saa yrittää oikeasti.',
-      coachingPoints: ['Katso olan yli ennen kuin pallo tulee', 'Vastaanotto kauemmalla jalalla, vartalo pallon ja puolustajan välissä', 'Käänny sille puolelle, jossa on tilaa'],
+      coachingPoints: ['Katso olan yli, ennen kuin vastaanotat syötön', 'Vastaanotto kauemmalla jalalla, vartalo pallon ja puolustajan välissä', 'Käänny sille puolelle, jossa on tilaa'],
       easier: 'Puolustaja pysyy passiivisena ja kauempana. Syöttö hitaammin.',
       harder: 'Puolustaja yrittää täysillä alusta asti. Käännös yhdellä kosketuksella.',
     },
@@ -797,7 +797,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       name: '4v4 + maalivahdit',
       description:
         'Pieni peli 4v4 maalivahdein. Pelit 4–5 minuuttia, tauon aikana yksi asia, johon keskitytään seuraavassa pelissä (esim. leveys tai vastapainostus heti menetyksen jälkeen). Varapallot maalien vierellä, jotta peli jatkuu nopeasti. Maalivahti aloittaa pelin heittämällä tai syöttämällä.',
-      coachingPoints: ['Leveys ja syvyys: yksi kummallakin laidalla, yksi edessä', 'Laukaise kun on paikka', 'Menetyksen jälkeen lähin painaa heti'],
+      coachingPoints: ['Leveys ja syvyys: yksi kummallakin laidalla, yksi edessä', 'Laukaise, kun on paikka', 'Menetyksen jälkeen lähin painaa heti'],
       easier: 'Isompi kenttä tai jokeri, joka pelaa aina pallollisen joukkueen kanssa (5v4).',
       harder: 'Pienempi kenttä tai korkeintaan kolme kosketusta.',
     },
@@ -966,7 +966,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       name: 'Päätyaluepeli',
       description:
         'Kaksi joukkuetta (4v4–7v7), kummassakin päässä päätyalue. Piste tulee, kun pelaaja ottaa syötön haltuun vastustajan päätyalueella. Päätyalueelle saa juosta vasta syötön lähtiessä, siellä ei saa odottaa. Ei maalivahteja. Pelit 4–5 minuuttia.',
-      coachingPoints: ['Ajoita juoksu: lähde kun syöttäjä nostaa katseen', 'Syötä juoksun eteen, ei jalkaan', 'Leveys venyttää puolustusta ja avaa välejä'],
+      coachingPoints: ['Ajoita juoksu: lähde, kun syöttäjä nostaa katseen', 'Syötä juoksun eteen, ei jalkaan', 'Leveys venyttää puolustusta ja avaa välejä'],
       easier: 'Isompi päätyalue ja jokeri, joka pelaa aina pallollisen joukkueen kanssa.',
       harder: 'Kapeampi päätyalue tai korkeintaan kolme kosketusta.',
     },
@@ -1056,7 +1056,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     players: [4, 20],
     ages: [9, 14],
     focus: ['warmup', 'physical'],
-    equipment: [[1, 'tikapuut', 'ladder'], [4, 'aitaa', 'hurdles'], [5, 'keilaa', 'pins'], [1, 'pallo / pelaaja', 'ball per player']],
+    equipment: [[1, 'tikkaat', 'ladder'], [4, 'aitaa', 'hurdles'], [5, 'keilaa', 'pins'], [1, 'pallo / pelaaja', 'ball per player']],
     diagram: diagram('grid', {
       // One straight course up the pitch: ladder, hurdles (crossed), slalom, pass to the coach;
       // the jog back runs along the side.
@@ -1072,9 +1072,9 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       pass: [[[32, 3], [52, 4], 0, 4]],
     }),
     fi: {
-      name: 'Ketteryysrata: tikapuut, aidat, pujottelu',
+      name: 'Ketteryysrata: tikkaat, aidat, pujottelu',
       description:
-        'Rata kolmessa osassa. Pelaajat lähtevät jonosta noin viiden sekunnin välein, ja paluu hölkäten radan sivua.\n\n1. Tikapuut: yksi askel jokaiseen ruutuun, sitten kaksi, sitten sivuttain.\n2. Aidat: tasajalkahypyt tai polvennostot aitojen yli.\n3. Pujottelu: kuljetus keilojen välistä ja syöttö valmentajalle.\n\nVaihda liikettä joka kierroksella. Lopuksi aika otetaan.',
+        'Rata kolmessa osassa. Pelaajat lähtevät jonosta noin viiden sekunnin välein, ja palaavat hölkäten radan sivua.\n\n1. Tikkaat: yksi askel jokaiseen ruutuun, sitten kaksi, sitten sivuttain.\n2. Aidat: tasajalkahypyt tai polvennostot aitojen yli.\n3. Pujottelu: kuljetus keilojen välistä ja syöttö valmentajalle.\n\nVaihda liikettä joka kierroksella. Lopuksi yksi kierros ajanotolla.',
       coachingPoints: ['Nopeat ja kevyet askeleet, päkiöillä', 'Kädet mukana, ryhti ylhäällä', 'Pujottelussa pallo lähellä, molemmat jalat käyttöön'],
       easier: 'Vähemmän aitoja ja keilat harvemmassa. Ensin ilman palloa.',
       harder: 'Aitojen yli yhdellä jalalla. Pujottelu vain heikommalla jalalla.',
@@ -1114,7 +1114,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       ],
     }),
     fi: {
-      name: 'Syötä ja seuraa: risti',
+      name: 'Syötä ja juokse perään: neljä jonoa',
       description:
         'Neljä jonoa ristin muotoon, kartiot noin 12–15 metrin päässä toisistaan. Jonon ensimmäinen syöttää viereiseen jonoon (aina samaan suuntaan) ja juoksee syöttönsä perässä sen jonon perään.\n\nAloita yhdellä pallolla, sitten kaksi palloa vastakkaisista jonoista. Vaihda kiertosuuntaa parin minuutin välein.',
       coachingPoints: ['Avaa vartalo sinne, minne syötät seuraavaksi', 'Maata pitkin, kaverin kauempaan jalkaan', 'Seuraa syöttöä heti, ei kävellen'],
@@ -1122,7 +1122,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       harder: 'Kaksi tai kolme palloa. Vastaanotto kauemmalla jalalla ja syöttö eteenpäin seuraavaan jonoon, tai syöttö suoraan.',
     },
     en: {
-      name: 'Pass and follow: cross',
+      name: 'Pass and follow: four lines',
       description:
         'Four lines in a cross, the cones about 12–15 metres apart. The first player passes to the next line (always the same way round) and follows the pass to the back of that line.\n\nStart with one ball, then two balls from opposite lines. Change the direction round every couple of minutes.',
       coachingPoints: ['Open your body to where the next pass goes', 'Along the ground, to your team-mate\'s far foot', 'Follow your pass at once, not walking'],
@@ -1192,7 +1192,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     fi: {
       name: 'Hännänryöstö pallon kanssa',
       description:
-        'Jokaisella on pallo ja liivi housujen vyötärönauhassa takana "häntänä". Kaikki kuljettavat alueella ja yrittävät napata muiden hännät ja yrittävät samalla pitää oman häntänsä.\n\nHännän menettänyt ei putoa pois: hän jatkaa kuljetusta ja yrittää saada hännän takaisin. Pallo ei saa jäädä: kuljeta koko ajan.\n\nKierros 60 sekuntia; laske, montako häntää kullakin on.',
+        'Jokaisella on pallo ja liivi housujen vyötärönauhassa takana "häntänä". Kaikki kuljettavat alueella ja yrittävät napata muiden hännät ja pitää samalla oman häntänsä.\n\nHännän menettänyt ei putoa pois: hän jatkaa kuljetusta ja yrittää saada hännän takaisin. Pallo ei saa pysähtyä: kuljeta koko ajan.\n\nKierros 60 sekuntia: laske, montako häntää kukin on kerännyt.',
       coachingPoints: ['Pallo lähellä, jotta käsi ja katse ovat vapaina', 'Suojaa häntää kääntämällä vartalo', 'Nopea suunnanmuutos, kun joku tulee lähelle'],
       easier: 'Isompi alue. Ensin ilman palloa, sitten pallon kanssa.',
       harder: 'Pienempi alue. Häntä napataan vain, jos oma pallo on hallussa.',
@@ -1265,7 +1265,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     fi: {
       name: 'Väriportit',
       description:
-        'Alueella on kartioportteja kolmessa värissä. Kaikki kuljettavat omaa palloa vapaasti.\n\nValmentaja huutaa värin, ja jokainen kuljettaa jonkin sen värisen portin läpi ja jatkaa vapaasti. Kuka ehtii ensimmäisenä?\n\nLisää tehtäviä kun sujuu: kaksi väriä peräkkäin, portin läpi jalkapohjalla vetäen, portin jälkeen pysäytys ja käännös.',
+        'Alueella on kartioportteja kolmessa värissä. Kaikki kuljettavat omaa palloa vapaasti.\n\nValmentaja huutaa värin, ja jokainen kuljettaa jonkin sen värisen portin läpi ja jatkaa vapaasti. Kuka ehtii ensimmäisenä?\n\nLisää tehtäviä, kun sujuu: kaksi väriä peräkkäin, portin läpi jalkapohjalla vetäen, portin jälkeen pysäytys ja käännös.',
       coachingPoints: ['Katse ylös, jotta näet portin värin', 'Pienet kosketukset, kun portti on lähellä', 'Vauhti ylös portin jälkeen'],
       easier: 'Kaksi väriä ja isommat portit. Valmentaja näyttää värin myös kädellä.',
       harder: 'Värit nopeasti peräkkäin. Portin läpi vain heikommalla jalalla.',
@@ -1508,7 +1508,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       run: [[[54, 62], [46, 28], 0.2], [[14, 62], [17, 44], 0, 2], [[28, 33], [32, 41]]],
     }),
     fi: {
-      name: '3v2 aallot',
+      name: '3v2-aallot',
       description:
         'Kolme hyökkääjää lähtee keskiviivalta pallon kanssa ja hyökkää kahta puolustajaa ja maalivahtia vastaan. Kun puolustajat tai maalivahti voittavat pallon, he lähtevät heti vastahyökkäykseen kahteen pikkumaaliin keskiviivalla; hyökkääjistä vain yksi saa palata puolustamaan (2v1).\n\nSeuraava kolmikko lähtee, kun edellinen hyökkäys on päättynyt. Puolustajat vaihtuvat muutaman aallon jälkeen.\n\nLaske maalit kummallekin.',
       coachingPoints: ['Ylivoimassa kuljeta ensin, jotta puolustaja sitoutuu', 'Leveys: laitapelaajat leveinä, keskellä kuljettaja', 'Puolustajat: hidasta, odota apua ja suojaa keskusta'],
@@ -1655,10 +1655,10 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
       run: [[[30, 42], [24, 36]]],
     }),
     fi: {
-      name: 'Pallonhallinta kohdepelaajiin 4v4+2',
+      name: 'Pallonhallinta 4v4 + kohdepelaajat',
       description:
         'Kaksi joukkuetta 4v4, ja alueen kummassakin päädyssä on kohdepelaaja, joka pelaa aina pallollisen joukkueen kanssa.\n\nPiste tulee, kun joukkue saa pallon kulkemaan päädyn kohdepelaajalta toiselle omien kauttaan. Sen jälkeen sama joukkue jatkaa toiseen suuntaan. Kohdepelaajilla kaksi kosketusta, eikä heitä saa taklata.\n\nPelit 3–4 minuuttia, kohdepelaajat vaihtuvat.',
-      coachingPoints: ['Leveys ja syvyys: joku on aina syöttölinjassa kohdepelaajalle', 'Katse ylös: näetkö kohdepelaajan ennen kuin saat pallon', 'Menetyksen jälkeen lähin painaa heti'],
+      coachingPoints: ['Leveys ja syvyys: joku on aina syöttölinjassa kohdepelaajalle', 'Katse ylös: näetkö kohdepelaajan, ennen kuin vastaanotat syötön?', 'Menetyksen jälkeen lähin painaa heti'],
       easier: 'Jokeri keskelle: pelaa aina pallollisen joukkueen kanssa (5v4).',
       harder: 'Korkeintaan kaksi kosketusta. Kohdepelaajalla yksi kosketus.',
     },
@@ -1735,7 +1735,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
     fi: {
       name: '4v4 + vastahyökkäysmaalit',
       description:
-        'Siniset hyökkäävät isoon maaliin, jossa on maalivahti. Punaiset puolustavat, ja kun he voittavat pallon, he hyökkäävät heti kahteen pikkumaaliin alueen toisessa päässä.\n\nPunaisten vastahyökkäysmaali kelpaa vain 8 sekunnin sisällä pallon voittamisesta. Kun siniset menettävät pallon, he yrittävät voittaa sen heti takaisin ennen kuin punaisille syntyy maali.\n\nRoolit vaihtuvat 4 minuutin välein.',
+        'Siniset hyökkäävät isoon maaliin, jossa on maalivahti. Punaiset puolustavat, ja kun he voittavat pallon, he hyökkäävät heti kahteen pikkumaaliin alueen toisessa päässä.\n\nPunaisten vastahyökkäysmaali kelpaa vain 8 sekunnin sisällä pallon voittamisesta. Kun siniset menettävät pallon, he yrittävät voittaa sen heti takaisin, ennen kuin punaisille syntyy maali.\n\nRoolit vaihtuvat 4 minuutin välein.',
       coachingPoints: ['Pallon voittaneet: ensimmäinen syöttö eteenpäin, jos mahdollista', 'Pallon menettäneet: lähin painaa, muut suojaavat maaleja', 'Hyökkäyksessä ajattele jo menetystä: joku turvaamaan'],
       easier: 'Vastahyökkäykseen 12 sekuntia. Punaisilla yksi pelaaja enemmän.',
       harder: 'Vastahyökkäykseen 6 sekuntia. Sinisten maali hyväksytään vasta kuuden syötön jälkeen.',

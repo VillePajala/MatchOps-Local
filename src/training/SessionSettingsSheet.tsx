@@ -250,7 +250,7 @@ export default function SessionSettingsSheet({
             disabled={!draft.startTime}
             hint={
               draft.startTime
-                ? t('training.slots.repeatHint', 'Saved as a practice slot: the calendar shows the slot days not planned yet.')
+                ? t('training.slots.repeatHint', 'The calendar shows upcoming practice days that have nothing planned yet.')
                 : t('training.slots.repeatNeedsTime', 'Choose the time first.')
             }
             dataTestId="session-repeat"

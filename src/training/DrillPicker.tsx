@@ -402,7 +402,7 @@ export default function DrillPicker({
     >
       {nothing ? (
         <p className={`${subtextStyle} px-1 py-6 text-center`} data-testid="drill-picker-empty">
-          {t('training.session.noDrills', 'Your drill library is empty. Design a new drill, or add drills under Training > Drills.')}
+          {t('training.session.noDrills', 'No drills in the library yet. Add them under Training > Drills.')}
         </p>
       ) : sections.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-8 text-center" data-testid="drill-picker-no-results">

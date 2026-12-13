@@ -881,7 +881,7 @@ export function IdeaDictation({ language, disabled, onText, onBusyChange, fallba
       }),
       rejected: t('training.ai.dictateRejected', 'Your AI provider could not transcribe that. Try again, or type the idea.'),
       empty: t('training.ai.dictateEmpty', 'The speech did not come through clearly. Try again closer to the phone.'),
-      tooShort: t('training.ai.dictateTooShort', 'The recording was under a second, so nothing was sent. Keep recording while you tell the idea.'),
+      tooShort: t('training.ai.dictateTooShort', 'The recording was under a second, so nothing was sent.'),
       silent: t('training.ai.dictateSilent', 'The microphone heard no speech, so nothing was sent. Try again closer to the phone.'),
     })[failure];
 

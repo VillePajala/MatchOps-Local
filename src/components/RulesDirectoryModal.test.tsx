@@ -225,7 +225,7 @@ describe('RulesDirectoryModal', () => {
   it('should call window.open with correct parameters for Futsal Rules', () => {
     render(<RulesDirectoryModal {...defaultProps} />);
 
-    const futsalRulesButton = screen.getByText('Futsalsäännöt 2025-26').closest('button');
+    const futsalRulesButton = screen.getByText('Futsalsäännöt 2025–26').closest('button');
     fireEvent.click(futsalRulesButton!);
 
     expect(mockWindowOpen).toHaveBeenCalledWith(
@@ -244,7 +244,7 @@ describe('RulesDirectoryModal', () => {
   it('should call window.open with correct parameters for the game formats', () => {
     render(<RulesDirectoryModal {...defaultProps} />);
 
-    const formatsButton = screen.getByText('Futsalin viralliset pelimuodot 2026-2027').closest('button');
+    const formatsButton = screen.getByText('Futsalin viralliset pelimuodot 2026–2027').closest('button');
     fireEvent.click(formatsButton!);
 
     expect(mockWindowOpen).toHaveBeenCalledWith(

@@ -84,7 +84,10 @@ const KIND_WORDS: Record<EquipmentKind, readonly string[]> = {
     'tötsä', 'tötsät', 'tötsää', 'tötsiä', 'lautaskartio', 'lautaskartiot', 'lautaskartiota', 'lautasmerkki', 'lautasmerkit', 'lautasmerkkiä',
     'marker', 'markers', 'flat marker', 'flat markers', 'disc', 'discs', 'disc cone', 'disc cones',
   ],
-  pole: ['tolppa', 'tolpat', 'tolppaa', 'tolppia', 'pole', 'poles'],
+  pole: [
+    'pujottelukeppi', 'pujottelukepit', 'pujottelukeppiä', 'pujottelukeppejä', 'keppi', 'kepit', 'keppiä', 'keppejä',
+    'tolppa', 'tolpat', 'tolppaa', 'tolppia', 'pole', 'poles',
+  ],
   hurdle: ['aita', 'aidat', 'aitaa', 'aitoja', 'hurdle', 'hurdles'],
   ring: ['rengas', 'renkaat', 'rengasta', 'renkaita', 'ring', 'rings', 'hoop', 'hoops'],
   pin: ['keila', 'keilat', 'keilaa', 'keiloja', 'pin', 'pins', 'skittle', 'skittles'],
