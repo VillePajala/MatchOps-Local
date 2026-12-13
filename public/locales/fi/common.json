@@ -3974,6 +3974,8 @@
       "move": "paina merkkiä ja vedä. Kun nuolityökalu on päällä, siirrä pelaajaa Valitse-työkalulla tai paina ensin pitkään. Napauta tyhjää kenttää, niin valinta poistuu.",
       "guidesLabel": "Apuviivat:",
       "guides": "kun vedät merkin toisen merkin tai kentän keskikohdan kohdalle, se asettuu linjaan ja katkoviiva näyttää sen. Kiinnityksen voi vaihtaa ⋯-valikosta.",
+      "areaLabel": "Alue:",
+      "area": "valitse alue ja vedä kulmasta tai reunasta, niin vastakkainen reuna pysyy paikallaan. Reuna asettuu toisen alueen reunaan tai kentän viivaan, ja koko näkyy metreinä.",
       "goalLabel": "Maalit:",
       "goal": "kun lisäät tai vedät maalin viivan lähelle, se asettuu viivalle verkko ulospäin.",
       "severalLabel": "Useita kerralla:",
@@ -4744,7 +4746,8 @@
         "arrowEnd": "napauta loppupää",
         "pen": "piirrä sormella",
         "zone": "napauta tai vedä alue",
-        "place": "napauta kenttää, merkki pysyy valittuna",
+        "zoneSelected": "vedä kulmasta tai reunasta",
+        "place": "napauta kenttää – merkki pysyy valittuna",
         "frame": "vaihe {{n}}: siirrä",
         "goal": "napauta kenttää tai viivan lähelle"
       },
@@ -4781,7 +4784,7 @@
       "newText": "Teksti",
       "hintGroup": "{{n}} valittu: vedä yhtä elementtiä, niin kaikki liikkuvat. Napauta tyhjään kenttään, ja valinta poistuu.",
       "hintMulti": "Lisää kohteita valintaan napauttamalla.",
-      "hintZone": "Napauta kenttää tai vedä koko: {{tool}}",
+      "hintZone": "Napauta kenttää tai vedä koko: {{tool}}. Valitse alue, niin voit muuttaa sen kokoa kulmista ja reunoista.",
       "snapLabel": "Kiinnitys",
       "snapGuides": "Apuviivat",
       "snapGrid": "Ruudukko",
@@ -4856,6 +4859,8 @@
       "itemSizeResetTo": "Koko {{n}}: takaisin 100 %:iin",
       "rotateShort": "Käännä",
       "hintSelected": "{{name}} · siirrä vetämällä",
+      "hintArea": "{{name}} · siirrä vetämällä, muuta kokoa kulmasta tai reunasta",
+      "areaSize": "{{w}} × {{h}} m",
       "hintZoom": "Kaksi sormea: zoomaa ja siirrä · kaksoisnapautus sovittaa",
       "sheetCollapse": "Pienennä työkalut",
       "sheetExpand": "Näytä kaikki työkalut",
@@ -5561,12 +5566,6 @@
       "newSessionHint": "Tämä harjoite mukana"
     },
     "library": {
-      "source": {
-        "all": "Kaikki",
-        "own": "Omat",
-        "starter": "Perusharjoitteet",
-        "favorites": "Suosikit"
-      },
       "minutes": {
         "short": "Enintään 10 min",
         "mid": "11–20 min",
@@ -5580,9 +5579,25 @@
       "playersAll": "Kaikki",
       "clear": "Tyhjennä",
       "showN": "Näytä {{count}}",
-      "active": "Päällä olevat suodattimet",
-      "remove": "Poista suodatin: {{name}}",
-      "searchShort": "Hae…"
+      "searchShort": "Hae…",
+      "view": {
+        "own": "Omat",
+        "favorites": "Suosikit",
+        "starter": "Valmiit"
+      },
+      "filterTitle": "Suodattimet",
+      "any": "Kaikki",
+      "ageUnit": "vuotta",
+      "minutesUnit": "min",
+      "minutesSegment": {
+        "short": "1–10",
+        "mid": "11–20",
+        "long": "Yli 20"
+      },
+      "playersFits": "sopii tälle määrälle",
+      "summary": "Suodattimet:",
+      "clearFilters": "Tyhjennä suodattimet",
+      "closeSearch": "Sulje haku"
     },
     "lastNote": "Viimeksi:",
     "past": {

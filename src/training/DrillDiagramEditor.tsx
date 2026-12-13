@@ -65,6 +65,7 @@ import {
   type DiagramPoint,
   type DiagramTool,
   type FormationId,
+  type DiagramHandle,
   type HandleKind,
   type ZoneTool,
   displayTurned,
@@ -76,7 +77,17 @@ import {
 } from './diagram';
 import { getFieldConfig } from '@/config/fieldConfigs';
 import { GrassCanvas } from '@/playbook/PlaybookPitch';
-import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasPitchLines, paintTrainingGrass, paintTrainingPitch, pitchLandmarks } from './trainingPitch';
+import {
+  TRAINING_FRAME_NAVY,
+  TRAINING_LINE_MARGIN,
+  hasPitchLines,
+  metresPerPx,
+  paintTrainingGrass,
+  paintTrainingPitch,
+  pitchEdgeLines,
+  pitchLandmarks,
+  roundMetres,
+} from './trainingPitch';
 import { PITCH_LENGTH, PITCH_WIDTH } from '@/playbook/types';
 import { COLOR_HEX, GK_COLOR, MagnetDisc, ObjectIcon, PlayerShape, teamHex } from './diagramShapes';
 import {
@@ -94,6 +105,7 @@ import {
   type BoardFit,
   type ZoomView,
 } from './DiagramFullscreen';
+import { LABEL_NO_BREAK, softHyphenate } from './softHyphen';
 import type { AlignInput, BoardRect, SnapMode } from './diagram';
 import {
   DIAGRAM_COLORS,
@@ -812,10 +824,11 @@ function MagnetButton({
           {glyph}
         </MagnetDisc>
       )}
-      {/* The full name (owner r5): never cut; a two-word name may take a second line. */}
+      {/* The full name (owner r5): never cut; a two-word name may take a second line, a long compound
+          breaks only at its seam (owner r13: never "Lautaskarti/o"). */}
       {showLabel && (
-        <span className="max-w-full text-center [overflow-wrap:anywhere]" data-testid="magnet-label">
-          {label}
+        <span className={`max-w-full text-center ${LABEL_NO_BREAK}`} data-testid="magnet-label">
+          {softHyphenate(label)}
         </span>
       )}
     </button>
@@ -837,8 +850,8 @@ function TileButton({ label, on, onClick, testId, children }: { label: string; o
       <span className="flex h-6 items-center" aria-hidden="true">
         {children}
       </span>
-      <span className="max-w-full whitespace-nowrap" data-testid="tile-label">
-        {label}
+      <span className={`max-w-full text-center leading-[1.1] ${LABEL_NO_BREAK}`} data-testid="tile-label">
+        {softHyphenate(label)}
       </span>
     </button>
   );
@@ -1120,7 +1133,7 @@ interface Gesture {
 }
 
 export default function DrillDiagramEditor({ value, gameType = 'soccer', onChange, onFullscreenChange, overlay }: DrillDiagramEditorProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [state, dispatch] = useReducer(diagramEditorReducer, value, (v) => ({ ...initialEditorState(v), snapMode: readSnapMode() }));
   const { diagram, doc, frame, tool, selected, arrowStart, full, past, multi, snapMode } = state;
   // "Kiinnitys" is the coach's choice on this device (like the other training views' choices).
@@ -1156,6 +1169,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   });
   const first = useRef(true);
   const dragging = state.dragBase !== null;
+  /** An area's resize handle is being dragged (owner r13): its handles and its size in metres show. */
+  const [resizing, setResizing] = useState(false);
   useEffect(() => {
     if (first.current) {
       first.current = false;
@@ -1255,6 +1270,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const setActiveVia = (index: number | null) => setTouchedVia(index === null ? null : { key: onlyKey, index });
   /** The part of the board on the screen (board px), between the top bar and the sheet (for the pointer handler; set after each render below). */
   const visibleRef = useRef<BoardRect | undefined>(undefined);
+  /** The handles drawn now (a box's side handles are hit-tested from them, owner r13). */
+  const drawnHandlesRef = useRef<readonly DiagramHandle[]>([]);
   const newText = t('training.diagram.newText', 'Text');
 
   // ---- pointer handling (tap, drag, handles, drawn arrows / zones, lasso) ----
@@ -1292,9 +1309,13 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
    * GUIDE_SNAP_PX screen pixels whatever the size or zoom, so the pull feels the same everywhere.
    */
   const alignInput = (w: number, h: number): AlignInput => {
-    const marks = pitchLandmarks(diagram.area, w, h, getFieldConfig(gameType));
+    const config = getFieldConfig(gameType);
+    const marks = pitchLandmarks(diagram.area, w, h, config);
+    // (Owner r13: an area's edges line up with the pitch's own lines too.)
+    const lines = pitchEdgeLines(diagram.area, w, h, config);
     return {
       landmarks: { xs: marks.xs.map((x) => (x / w) * PITCH_WIDTH), ys: marks.ys.map((y) => (y / h) * PITCH_LENGTH) },
+      edges: { xs: lines.xs.map((x) => (x / w) * PITCH_WIDTH), ys: lines.ys.map((y) => (y / h) * PITCH_LENGTH) },
       tol: [(GUIDE_SNAP_PX / w) * PITCH_WIDTH, (GUIDE_SNAP_PX / h) * PITCH_LENGTH],
     };
   };
@@ -1409,7 +1430,12 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     }
     const { px, at, w, h } = local(e);
     let target: Target;
-    const handle = hitHandle(handlesFor(diagram, only, w, h, boardDiscRadius(w, false, diagram.area), activeVia, turnDeg, visibleRef.current), px, HIT_RADIUS);
+    // A box's side handles (owner r13) are the ones drawn (which edge middles show depends on the
+    // box's size on the board, not on the zoom), brought to this press's scale.
+    const isSide = (x: DiagramHandle) => x.kind === 'resize' && x.index !== undefined;
+    const sides = width > 0 && height > 0 ? drawnHandlesRef.current.filter(isSide).map((x): DiagramHandle => ({ ...x, at: [(x.at[0] * w) / width, (x.at[1] * h) / height] })) : [];
+    const others = handlesFor(diagram, only, w, h, boardDiscRadius(w, false, diagram.area), activeVia, turnDeg, visibleRef.current).filter((x) => !isSide(x));
+    const handle = hitHandle([...others, ...sides], px, HIT_RADIUS);
     // Round 5: a press on an item is the item's whatever tool is on (a tap selects it, a drag moves
     // it); only a press on the grass places or draws with the tool.
     const hit = handle ? null : hitAt(at, w, h);
@@ -1466,7 +1492,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       // An arrow tool, a drag from a player or the ball: the arrow starts on it (held still first = move it).
       if (g.target.kind === 'item' && g.target.arrow && !g.held) g.target = { kind: 'arrow', ...g.target.arrow };
       if (g.target.kind === 'item') dispatch({ type: 'dragStart', hit: g.target.hit, align: snapMode === 'guides' ? alignInput(w, h) : undefined });
-      else if (g.target.kind === 'handle' || g.target.kind === 'route') dispatch({ type: 'dragStart' });
+      else if (g.target.kind === 'handle' && g.target.handle === 'resize') {
+        // An area's size (owner r13): its edges snap with the guides; the handles and the size in metres stay up.
+        dispatch({ type: 'dragStart', align: snapMode === 'guides' ? alignInput(w, h) : undefined });
+        setResizing(true);
+      } else if (g.target.kind === 'handle' || g.target.kind === 'route') dispatch({ type: 'dragStart' });
     }
     switch (g.target.kind) {
       case 'item':
@@ -1568,6 +1598,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         break;
       case 'handle':
         dispatch({ type: 'dragEnd' });
+        setResizing(false);
         if (g.target.handle === 'via' && g.target.index !== undefined) setActiveVia(g.target.index);
         break;
       case 'route':
@@ -1597,6 +1628,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     stroke.current = null;
     setPreview(null);
     dispatch({ type: 'dragCancel' });
+    setResizing(false);
   };
 
   const onBoardKey = (e: React.KeyboardEvent) => {
@@ -1644,6 +1676,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   if (full) hint = t('training.diagram.hintFull', 'The board is full for this item.');
   else if (selected.length > 1) hint = t('training.diagram.hintGroup', '{{n}} selected: drag one to move them all. Tap the empty field to let go.', { n: selected.length });
   else if (only?.list === 'arrows') hint = t('training.diagram.hintRoute', 'Drag the line to add a bend point. Double-tap a point to remove it.');
+  else if (only?.list === 'zones' && diagram.zones[only.index]?.kind === 'rect')
+    hint = t('training.diagram.hintArea', '{{name}} · drag to move, or a corner or an edge to resize', { name: itemName(t, diagram, only) });
   else if (only) hint = t('training.diagram.hintSelected', '{{name}} · drag to move', { name: itemName(t, diagram, only) });
   else if (tool === 'select' && frame > 0 && !multi) {
     hint = t('training.phases.hintFrame', 'Phase {{n}}: move the players and the ball to where they go.', { n: frame + 1 });
@@ -1658,7 +1692,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   } else if (tool === 'pen') {
     hint = t('training.diagram.hintPen', 'Draw with your finger. Pick the colour below.');
   } else if (isZoneTool(tool)) {
-    hint = t('training.diagram.hintZone', 'Tap the field, or drag its size: {{tool}}', { tool: toolLabel(t, tool) });
+    hint = t('training.diagram.hintZone', 'Tap the field, or drag its size: {{tool}}. Select an area to resize it from its corners and edges.', { tool: toolLabel(t, tool) });
   } else {
     hint = t('training.diagram.hintPlace', 'Tap the field to place: {{tool}}', { tool: toolLabel(t, tool) });
   }
@@ -1789,10 +1823,30 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   // Handles hide while something is dragged (the finger is on one).
   // (The visible part by its rounded key, so a sub-pixel change does not recompute.)
   const handles = useMemo(() => {
-    if (dragging) return [];
+    if (dragging && !resizing) return [];
     const [x0, y0, x1, y1] = visibleKey ? visibleKey.split(',').map(Number) : [];
     return handlesFor(diagram, only, width, height, disc, activeVia, turnDeg, visibleKey ? { x0, y0, x1, y1 } : undefined);
-  }, [diagram, only, width, height, disc, dragging, activeVia, turnDeg, visibleKey]);
+  }, [diagram, only, width, height, disc, dragging, resizing, activeVia, turnDeg, visibleKey]);
+  useLayoutEffect(() => {
+    drawnHandlesRef.current = handles;
+  });
+
+  // The area's size while it is resized (owner r13): from the real pitch's metres, gone on lift.
+  const sizedZone = resizing && dragging && only?.list === 'zones' ? diagram.zones[only.index] : undefined;
+  let zoneLabel: { index: number; text: string } | null = null;
+  if (sizedZone && sizedZone.kind !== 'line' && only && width > 0 && height > 0) {
+    const [mx, my] = metresPerPx(diagram.area, width, height);
+    const rad = ((sizedZone.rot ?? 0) * Math.PI) / 180;
+    const c = Math.cos(rad);
+    const sn = Math.sin(rad);
+    // Each side's length on the screen (px) through the metres across and along.
+    const lx = (sizedZone.w * width) / PITCH_WIDTH;
+    const ly = (sizedZone.h * height) / PITCH_LENGTH;
+    const wm = roundMetres(lx * Math.hypot(c * mx, sn * my));
+    const hm = roundMetres(ly * Math.hypot(sn * mx, c * my));
+    const fmt = (n: number) => n.toLocaleString(i18n?.language, { maximumFractionDigits: 1 });
+    zoneLabel = { index: only.index, text: t('training.diagram.areaSize', '{{w}} × {{h}} m', { w: fmt(wm), h: fmt(hm) }) };
+  }
 
   // Screen readers hear every hint from the live region; while zoomed (nothing selected) how to get back.
   const liveHint = zoomed && selected.length === 0 ? t('training.diagram.hintZoom', 'Two fingers: zoom and move · double-tap fits') : hint;
@@ -1801,12 +1855,13 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   if (full) edgeText = t('training.diagram.edge.full', 'the board is full');
   else if (tool === 'select' && frame > 0 && !multi) edgeText = t('training.diagram.edge.frame', 'phase {{n}}: move', { n: frame + 1 });
   else if (multi) edgeText = t('training.diagram.edge.multi', '{{n}} selected · tap to add', { n: selected.length });
+  else if (only?.list === 'zones' && diagram.zones[only.index]?.kind === 'rect') edgeText = t('training.diagram.edge.zoneSelected', 'drag a corner or an edge');
   else if (tool === 'select') edgeText = t('training.diagram.edge.select', 'tap a mark or drag over');
   else if (isArrowTool(tool)) edgeText = arrowStart ? t('training.diagram.edge.arrowEnd', 'tap the end') : t('training.diagram.edge.arrowStart', 'drag from a player or tap the ends');
   else if (tool === 'pen') edgeText = t('training.diagram.edge.pen', 'draw with a finger');
   else if (isZoneTool(tool)) edgeText = t('training.diagram.edge.zone', 'tap or drag the area');
   else if (tool === 'goal' || tool === 'goal_small') edgeText = t('training.diagram.edge.goal', 'tap the pitch or near a line');
-  else edgeText = t('training.diagram.edge.place', 'tap the pitch; the mark stays picked');
+  else edgeText = t('training.diagram.edge.place', 'tap the pitch – the mark stays picked');
   const edgeGlyph = MAGNET_TOOLS.includes(tool);
 
   const areaName = (a: DrillDiagramArea) => t(`training.diagram.areaName.${a}`, AREA_FALLBACK[a]);
@@ -1859,6 +1914,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             preview={previewing ? null : preview}
             grid={snapMode === 'grid' && !previewing}
             guides={previewing ? null : state.guides}
+            zoneLabel={previewing ? null : zoneLabel}
             ariaLabel={summary}
             turn={turnDeg}
             arrowOpacity={previewing ? playback.arrowOpacity : 1}
@@ -2312,8 +2368,14 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   // The sheet's edge (owner r6d, SHEET_HEAD_PX): the tool in use left, the grip in the middle, "what now" and
   // the chevron right. Without an open state (every row fits) there is no grip and no chevron.
   const sheetToggleLabel = sheetOpen ? t('training.diagram.sheetCollapse', 'Fewer tools') : t('training.diagram.sheetExpand', 'Show all tools');
+  // Owner r13: never cut with "…" - up to two lines at a slightly smaller size, balanced, kept clear
+  // of the grip (2 px down, so the first line's letters start under the grip's bar). Every tool's
+  // hint fits two lines on a 360 px phone.
   const edgeHint = (
-    <span className={`min-w-0 translate-y-[2px] truncate text-right text-[11.5px] font-medium leading-none ${full ? 'text-loss' : multi ? 'text-action' : 'text-ink-3'}`} data-testid="diagram-edge-text">
+    <span
+      className={`line-clamp-2 min-w-0 translate-y-[2px] text-right text-[10.5px] font-medium leading-[1.1] [text-wrap:balance] ${full ? 'text-loss' : multi ? 'text-action' : 'text-ink-3'}`}
+      data-testid="diagram-edge-text"
+    >
       {edgeText}
     </span>
   );

@@ -1,5 +1,5 @@
 import { drill, session } from '../../../tests/fixtures/training';
-import { NO_FILTERS, activeFilterCount, addTargets, filterLibrary, fitsMinutes, sessionHasDrill, withDrillAdded } from '../libraryActions';
+import { NO_FILTERS, activeFilterCount, addTargets, filterLibrary, fitsMinutes, normalizeLibraryFilters, sessionHasDrill, toggleView, withDrillAdded } from '../libraryActions';
 import { drillShareText } from '../shareDrill';
 import { stepCount } from '../DrillEditor';
 import type { TrainingSession } from '../types';
@@ -10,16 +10,44 @@ describe('libraryActions: the library filters (r5 design 5)', () => {
   const own = [drill({ id: 'o1', name: 'Oma', isFavorite: true, durationMinutes: 8 }), drill({ id: 'o2', name: 'Toinen', durationMinutes: 25 })];
   const starters = [drill({ id: 's1', name: 'Perus', source: 'starter', durationMinutes: 15 })];
 
-  it('all shows both lists; own / starter pick one; favourites holds the starred of both (fix C)', () => {
+  it('no view chip shows both lists; Omat / Valmiit pick one; Suosikit holds the starred of both (fix C)', () => {
     expect(filterLibrary(own, starters, NO_FILTERS, '', label)).toMatchObject({ own: own, starters: starters });
-    expect(filterLibrary(own, starters, { ...NO_FILTERS, source: 'own' }, '', label).starters).toEqual([]);
-    expect(filterLibrary(own, starters, { ...NO_FILTERS, source: 'starter' }, '', label).own).toEqual([]);
-    const fav = filterLibrary(own, starters, { ...NO_FILTERS, source: 'favorites' }, '', label);
+    expect(filterLibrary(own, starters, { ...NO_FILTERS, views: ['own'] }, '', label).starters).toEqual([]);
+    expect(filterLibrary(own, starters, { ...NO_FILTERS, views: ['starter'] }, '', label).own).toEqual([]);
+    const fav = filterLibrary(own, starters, { ...NO_FILTERS, views: ['favorites'] }, '', label);
     expect(fav.own.map((d) => d.id)).toEqual(['o1']);
     expect(fav.starters).toEqual([]);
     // A starred starter drill (isFavorite set by the library from the training settings) is a favourite too.
     const starred = [...starters, drill({ id: 's2', name: 'Tähti', source: 'starter', isFavorite: true })];
-    expect(filterLibrary(own, starred, { ...NO_FILTERS, source: 'favorites' }, '', label).starters.map((d) => d.id)).toEqual(['s2']);
+    expect(filterLibrary(own, starred, { ...NO_FILTERS, views: ['favorites'] }, '', label).starters.map((d) => d.id)).toEqual(['s2']);
+  });
+
+  it('view chips add up: Omat + Suosikit = every own drill and the starred starter drills; all three = everything', () => {
+    const starred = [...starters, drill({ id: 's2', name: 'Tähti', source: 'starter', isFavorite: true })];
+    const both = filterLibrary(own, starred, { ...NO_FILTERS, views: ['own', 'favorites'] }, '', label);
+    expect(both.own.map((d) => d.id)).toEqual(['o1', 'o2']);
+    expect(both.starters.map((d) => d.id)).toEqual(['s2']);
+    const all = filterLibrary(own, starred, { ...NO_FILTERS, views: ['own', 'favorites', 'starter'] }, '', label);
+    expect(all.own).toHaveLength(2);
+    expect(all.starters).toHaveLength(2);
+  });
+
+  it('toggles a view chip (a second tap lets go of it) and keeps the order Omat, Suosikit, Valmiit', () => {
+    expect(toggleView([], 'starter')).toEqual(['starter']);
+    expect(toggleView(['starter'], 'own')).toEqual(['own', 'starter']);
+    expect(toggleView(['own', 'starter'], 'own')).toEqual(['starter']);
+  });
+
+  /** The old "Näytä" section (one source) becomes the view chips: nothing is lost on the way. */
+  it('reads the old single "source" filter into the view chips', () => {
+    expect(normalizeLibraryFilters({ source: 'all' })).toEqual(NO_FILTERS);
+    expect(normalizeLibraryFilters({ source: 'own', age: '6-9' })).toEqual({ ...NO_FILTERS, views: ['own'], age: '6-9' });
+    expect(normalizeLibraryFilters({ source: 'starter' }).views).toEqual(['starter']);
+    expect(normalizeLibraryFilters({ source: 'favorites' }).views).toEqual(['favorites']);
+    // Junk and unknown values fall back to nothing chosen; known views are kept in order, once.
+    expect(normalizeLibraryFilters({ source: 'nope' } as never).views).toEqual([]);
+    expect(normalizeLibraryFilters({ views: ['starter', 'own', 'own', 'x'] } as never).views).toEqual(['own', 'starter']);
+    expect(normalizeLibraryFilters(null)).toEqual(NO_FILTERS);
   });
 
   it('the minutes buckets: up to 10, 11-20, over 20; a drill with no minutes fits none', () => {
@@ -35,7 +63,8 @@ describe('libraryActions: the library filters (r5 design 5)', () => {
 
   it('counts the filters that are on (the search is not one)', () => {
     expect(activeFilterCount(NO_FILTERS)).toBe(0);
-    expect(activeFilterCount({ ...NO_FILTERS, source: 'own', age: '6-9', players: 8, minutes: 'short', shelf: 'games', tag: 'passing' })).toBe(6);
+    // The view chips sit on the library's own row: they are not counted on the filter button.
+    expect(activeFilterCount({ ...NO_FILTERS, views: ['own'], age: '6-9', players: 8, minutes: 'short', shelf: 'games', tag: 'passing' })).toBe(5);
   });
 });
 

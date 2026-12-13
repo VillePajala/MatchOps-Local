@@ -3974,6 +3974,8 @@
       "move": "press a mark and drag. With an arrow tool on, move a player with Select, or hold it first. Tap the empty pitch to clear the selection.",
       "guidesLabel": "Guides:",
       "guides": "drag a mark level with another mark or the middle of the pitch, and it clicks into line along a dashed guide. Change it under Snap in the ⋯ menu.",
+      "areaLabel": "Area:",
+      "area": "select an area and drag a corner or an edge; the opposite side stays put. The edge clicks onto another area's edge or a pitch line, and the size shows in metres.",
       "goalLabel": "Goals:",
       "goal": "add or drag a goal near a line and it sits on the line, the net facing out.",
       "severalLabel": "Several at once:",
@@ -4744,7 +4746,8 @@
         "arrowEnd": "tap the end",
         "pen": "draw with a finger",
         "zone": "tap or drag the area",
-        "place": "tap the pitch; the mark stays picked",
+        "zoneSelected": "drag a corner or an edge",
+        "place": "tap the pitch – the mark stays picked",
         "frame": "phase {{n}}: move",
         "goal": "tap the pitch or near a line"
       },
@@ -4781,7 +4784,7 @@
       "newText": "Text",
       "hintGroup": "{{n}} selected: drag one to move them all. Tap the empty field to let go.",
       "hintMulti": "Tap items to add them to the selection.",
-      "hintZone": "Tap the field, or drag its size: {{tool}}",
+      "hintZone": "Tap the field, or drag its size: {{tool}}. Select an area to resize it from its corners and edges.",
       "snapLabel": "Snap",
       "snapGuides": "Guides",
       "snapGrid": "Grid",
@@ -4856,6 +4859,8 @@
       "itemSizeResetTo": "Size {{n}}: back to 100%",
       "rotateShort": "Turn",
       "hintSelected": "{{name}} · drag to move",
+      "hintArea": "{{name}} · drag to move, or a corner or an edge to resize",
+      "areaSize": "{{w}} × {{h}} m",
       "hintZoom": "Two fingers: zoom and move · double-tap fits",
       "sheetCollapse": "Fewer tools",
       "sheetExpand": "Show all tools",
@@ -5561,12 +5566,6 @@
       "newSessionHint": "With this drill in it"
     },
     "library": {
-      "source": {
-        "all": "All",
-        "own": "Own",
-        "starter": "Starter drills",
-        "favorites": "Favourites"
-      },
       "minutes": {
         "short": "Up to 10 min",
         "mid": "11–20 min",
@@ -5580,9 +5579,25 @@
       "playersAll": "Any",
       "clear": "Clear",
       "showN": "Show {{count}}",
-      "active": "Filters on",
-      "remove": "Remove filter: {{name}}",
-      "searchShort": "Search…"
+      "searchShort": "Search…",
+      "view": {
+        "own": "Own",
+        "favorites": "Favourites",
+        "starter": "Starter"
+      },
+      "filterTitle": "Filters",
+      "any": "All",
+      "ageUnit": "years",
+      "minutesUnit": "min",
+      "minutesSegment": {
+        "short": "1–10",
+        "mid": "11–20",
+        "long": "Over 20"
+      },
+      "playersFits": "suits this many",
+      "summary": "Filters:",
+      "clearFilters": "Clear the filters",
+      "closeSearch": "Close search"
     },
     "lastNote": "Last time:",
     "past": {

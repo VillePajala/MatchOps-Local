@@ -33,6 +33,10 @@ import {
   objectDrawnRot,
   ownScale,
   routeGeometry,
+  arrowShaft,
+  resizeSideOf,
+  zoneCentre,
+  dashEndOffset,
   routePoints,
   smoothPathD,
   textDrawnRot,
@@ -107,6 +111,8 @@ interface DrillDiagramBoardProps {
   grid?: boolean;
   /** The smart guides of a drag (editor only; never in a picture). */
   guides?: AlignGuides | null;
+  /** An area's size while it is resized ("20 × 15 m", owner r13): drawn on the area (editor only). */
+  zoneLabel?: { index: number; text: string } | null;
   /** Accessible description of the board (the editor passes the item counts). */
   ariaLabel?: string;
   /**
@@ -189,7 +195,7 @@ const SEL = ACTION;
 const NO_SELECTION: readonly DiagramItemRef[] = [];
 
 /** A dribble along its curve (straight or bent): the smooth wave of the routes (routeGeometry) along the drawn path. */
-function wavyDribble(a: DrillDiagramArrow, px: (p: DiagramPoint) => DiagramPoint, unit: number, shorten: number) {
+function wavyDribble(a: DrillDiagramArrow, px: (p: DiagramPoint) => DiagramPoint, unit: number, shorten: number, head = 0) {
   const p0 = px(a.from);
   const p1 = px(a.to);
   const bend = a.bend ?? 0;
@@ -200,7 +206,7 @@ function wavyDribble(a: DrillDiagramArrow, px: (p: DiagramPoint) => DiagramPoint
     const c = bendControl(p0, p1, bend);
     pts = Array.from({ length: 17 }, (_, i) => quadPoint(p0, c, p1, i / 16));
   }
-  return routeGeometry(pts, 'drib', unit * DRIB_WAVE_UNIT, shorten);
+  return routeGeometry(pts, 'drib', unit * DRIB_WAVE_UNIT, shorten, head);
 }
 
 function DrillDiagramBoard({
@@ -215,6 +221,7 @@ function DrillDiagramBoard({
   preview = null,
   grid = false,
   guides = null,
+  zoneLabel = null,
   ariaLabel,
   turn = 0,
   arrowOpacity = 1,
@@ -267,6 +274,41 @@ function DrillDiagramBoard({
   const activeVia = handles?.find((h) => h.kind === 'viaRemove')?.index;
   /** Turns a label back upright on a turned display. */
   const upright = turn ? `rotate(${-turn})` : undefined;
+
+  /** The selected box's turn (its side handles turn with it). */
+  const boxRot = (() => {
+    const sel = selected.length === 1 && selected[0].list === 'zones' ? diagram.zones[selected[0].index] : undefined;
+    return sel && sel.kind !== 'line' ? (sel.rot ?? 0) : 0;
+  })();
+  const boxHandle = (index: number) => {
+    const side = resizeSideOf(index);
+    const edge = side && (side[0] === 0 || side[1] === 0);
+    // An edge's middle: a bar along its edge (the left / right edges run down the box).
+    const along = side && side[0] !== 0 ? 90 : 0;
+    return edge ? (
+      <rect x={-7} y={-3.5} width={14} height={7} rx={3.5} fill="#fff" stroke={SEL} strokeWidth={2} transform={`rotate(${(boxRot + along).toFixed(1)})`} data-resize-side={index} />
+    ) : (
+      <rect x={-5.5} y={-5.5} width={11} height={11} rx={2} fill="#fff" stroke={SEL} strokeWidth={2} transform={boxRot ? `rotate(${boxRot.toFixed(1)})` : undefined} data-resize-side={index} />
+    );
+  };
+  /** The size label on the area being resized: a dark pill in its middle, upright on the screen. */
+  const sizeLabel = ({ index, text }: { index: number; text: string }) => {
+    const z = diagram.zones[index];
+    if (!z || z.kind === 'line') return null;
+    const [cx, cy] = px(zoneCentre(z));
+    const fs = 13;
+    const w = text.length * fs * 0.56 + 16;
+    return (
+      <g transform={`translate(${cx.toFixed(1)} ${cy.toFixed(1)})`} pointerEvents="none" data-testid="diagram-zone-size">
+        <g transform={upright}>
+          <rect x={-w / 2} y={-12} width={w} height={24} rx={12} fill="rgba(11, 18, 32, 0.86)" stroke="rgba(255,255,255,0.18)" strokeWidth={1} />
+          <text x={0} y={0} textAnchor="middle" dominantBaseline="central" fill="#fff" fontSize={fs} fontWeight={600} fontFamily="var(--font-inter), system-ui, sans-serif">
+            {text}
+          </text>
+        </g>
+      </g>
+    );
+  };
 
   const ring = (key: string, radius: number) => (
     <circle
@@ -341,12 +383,12 @@ function DrillDiagramBoard({
     }
     return rk * 0.35;
   };
-  /** An arrow's drawn path (also where its order badge sits: the middle of the curve). */
-  const arrowGeom = (a: DrillDiagramArrow) => {
+  /** An arrow's drawn path (also where its order badge sits: the middle of the curve). `head` = its head's length. */
+  const arrowGeom = (a: DrillDiagramArrow, head = 0) => {
     const gap = endGap(a.to);
-    if (hasVia(a)) return routeGeometry(routePoints(a).map(px), a.kind, a.kind === 'drib' ? arrowUnit * DRIB_WAVE_UNIT : arrowUnit, gap);
+    if (hasVia(a)) return routeGeometry(routePoints(a).map(px), a.kind, a.kind === 'drib' ? arrowUnit * DRIB_WAVE_UNIT : arrowUnit, gap, head);
     const bend = a.bend ?? 0;
-    return a.kind === 'drib' ? wavyDribble(a, px, arrowUnit, gap) : arrowGeometry({ kind: a.kind, from: a.from, to: a.to, bend }, px, arrowUnit, gap);
+    return a.kind === 'drib' ? wavyDribble(a, px, arrowUnit, gap, head) : arrowGeometry({ kind: a.kind, from: a.from, to: a.to, bend }, px, arrowUnit, gap);
   };
 
   const arrowShape = (a: DrillDiagramArrow, i: number) => {
@@ -354,9 +396,15 @@ function DrillDiagramBoard({
     const selectedArrow = isSel({ list: 'arrows', index: i });
     const sw = lineBase * k * style.width * (selectedArrow ? 1.6 : 1);
     const bend = a.bend ?? 0;
-    const g = arrowGeom(a);
     const head = still ? Math.max(3.5 * k, sw * 3.1) : Math.max(8 * k, sw * 3.1);
-    const dash = style.dash ? style.dash.split(' ').map((v) => Number(v) * sw).join(' ') : undefined;
+    const g = arrowGeom(a, head);
+    // Owner r13: the shaft stops at the head's base (its round cap inside the head, never past the
+    // tip); the head is one filled triangle, its tip exactly at the end. A dashed shaft ends on a dash.
+    const shaft = arrowShaft(g.d, g.end, g.dir, head);
+    const dashes = style.dash ? style.dash.split(' ').map((v) => Number(v) * sw) : null;
+    const dash = dashes ? dashes.join(' ') : undefined;
+    const dashOffset = dashes ? dashEndOffset(shaft.len, dashes) : undefined;
+    const shadowGrow = still ? 1 : 1.6;
     return (
       <g
         key={`a${i}`}
@@ -365,16 +413,31 @@ function DrillDiagramBoard({
         data-via={hasVia(a) ? a.via!.length : undefined}
         data-testid="diagram-arrow"
       >
-        {/* The soft shadow under the white line and its head. */}
-        <g transform={`translate(0 ${still ? 0.6 : 1})`} opacity={0.36} data-testid="diagram-arrow-shadow">
-          <path d={g.d} fill="none" stroke="#000" strokeWidth={sw + (still ? 1 : 1.6)} strokeDasharray={dash} strokeLinecap="round" strokeLinejoin="round" />
-          <path d={headPath(g.end, g.dir, head)} fill="#000" />
+        {/* One soft shadow under the shaft and its head: drawn as one group (one opacity, no darker joint),
+            the head's shadow grown as much as the shaft's so the two meet evenly. */}
+        <g transform={`translate(0 ${still ? 0.6 : 1})`} opacity={0.36} data-layer="1" data-testid="diagram-arrow-shadow">
+          {shaft.d && (
+            <path d={shaft.d} fill="none" stroke="#000" strokeWidth={sw + shadowGrow} strokeDasharray={dash} strokeDashoffset={dashOffset} strokeLinecap="round" strokeLinejoin="round" />
+          )}
+          <path d={headPath(g.end, g.dir, head)} fill="#000" stroke="#000" strokeWidth={shadowGrow} strokeLinejoin="round" />
         </g>
         {!selectedArrow && isLinked({ list: 'arrows', index: i }) && (
           <path d={g.d} fill="none" stroke={SEL} strokeOpacity={0.35} strokeWidth={sw + Math.max(6, unit * 1.5)} strokeLinecap="round" strokeLinejoin="round" data-testid="diagram-linked" />
         )}
-        <path d={g.d} fill="none" stroke={selectedArrow ? SEL : ARROW_WHITE} strokeWidth={sw} strokeDasharray={dash} strokeLinecap="round" strokeLinejoin="round" />
-        <path d={headPath(g.end, g.dir, head)} fill={selectedArrow ? SEL : ARROW_WHITE} strokeLinejoin="round" />
+        {shaft.d && (
+          <path
+            d={shaft.d}
+            fill="none"
+            stroke={selectedArrow ? SEL : ARROW_WHITE}
+            strokeWidth={sw}
+            strokeDasharray={dash}
+            strokeDashoffset={dashOffset}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            data-testid="diagram-arrow-shaft"
+          />
+        )}
+        <path d={headPath(g.end, g.dir, head)} fill={selectedArrow ? SEL : ARROW_WHITE} data-testid="diagram-arrow-head" />
       </g>
     );
   };
@@ -498,10 +561,12 @@ function DrillDiagramBoard({
     if (preview.kind === 'arrow') {
       const style = { ...arrowStyleOf(preview.arrow), color: ARROW_WHITE };
       const g = arrowGeometry({ kind: preview.arrow, from: preview.from, to: preview.to, bend: 0 }, px, arrowUnit, rk * 0.35);
+      const head = Math.max(8 * k, lineBase * k * 3.1);
+      const shaft = arrowShaft(g.d, g.end, g.dir, head);
       return (
         <g opacity={0.75} data-testid="diagram-preview">
-          <path d={g.d} fill="none" stroke={style.color} strokeWidth={lineBase * k * style.width} strokeDasharray="4 4" strokeLinecap="round" />
-          <path d={headPath(g.end, g.dir, Math.max(8 * k, lineBase * k * 3.1))} fill={style.color} />
+          {shaft.d && <path d={shaft.d} fill="none" stroke={style.color} strokeWidth={lineBase * k * style.width} strokeDasharray="4 4" strokeLinecap="round" />}
+          <path d={headPath(g.end, g.dir, head)} fill={style.color} />
         </g>
       );
     }
@@ -708,6 +773,10 @@ function DrillDiagramBoard({
               </>
             ) : h.kind === 'via' ? (
               <circle r={7.5} fill={activeVia === h.index ? SEL : '#fff'} stroke={activeVia === h.index ? '#fff' : SEL} strokeWidth={2.5} data-via-index={h.index} />
+            ) : h.kind === 'resize' && h.index !== undefined ? (
+              // A box's side handle (owner r13): drawn small (the finger's target is larger), a corner
+              // a square, an edge's middle a short bar along the edge, turned with the box.
+              boxHandle(h.index)
             ) : h.kind === 'resize' ? (
               <rect x={-8} y={-8} width={16} height={16} rx={3} fill="#fff" stroke={SEL} strokeWidth={2.5} />
             ) : (
@@ -715,6 +784,8 @@ function DrillDiagramBoard({
             )}
           </g>
         ))}
+
+        {zoneLabel && sizeLabel(zoneLabel)}
 
         {overlay && overlay.length > 0 && (
           <g opacity={0.45} pointerEvents="none" data-testid="diagram-sketch-overlay">
