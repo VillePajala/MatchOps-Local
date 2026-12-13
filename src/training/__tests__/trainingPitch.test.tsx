@@ -22,6 +22,9 @@ import {
   trainingLineWidth,
   trainingNetDepth,
   trainingPitchRect,
+  pitchEdgeLines,
+  metresPerPx,
+  roundMetres,
 } from '../trainingPitch';
 
 jest.mock('@/utils/fieldDrawing', () => {
@@ -737,5 +740,51 @@ describe('owner r11: drawn sizes and corners', () => {
     const normal = fontOf();
     rerender(<DrillDiagramBoard diagram={{ ...base, zones: [], texts: [{ x: 30, y: 30, text: 'A', scale: 1.5 }] }} width={300} />);
     expect(fontOf()).toBeCloseTo(normal * 1.5, 1);
+  });
+});
+
+/** Owner r13: an area's edge snaps to the pitch's lines; its size reads in metres while it is resized. */
+describe('area edges and metres (r13)', () => {
+  const m = TRAINING_LINE_MARGIN;
+  const soccer = SOCCER_FIELD_CONFIG;
+
+  it('pitchEdgeLines: the touchlines, goal lines, halfway line and the boxes\' lines, as painted', () => {
+    const W = 340;
+    const H = 500;
+    const full = pitchEdgeLines('full', W, H, soccer);
+    expect(full.xs).toEqual(expect.arrayContaining([m, W - m, (W - W * soccer.penaltyArea.width) / 2, W - (W - W * soccer.penaltyArea.width) / 2]));
+    expect(full.ys).toEqual(expect.arrayContaining([m, H - m, H / 2, m + H * soccer.penaltyArea.height, H - m - H * soccer.penaltyArea.height]));
+    // The half: the halfway line is the board's bottom edge; the box from the goal line at the top.
+    const half = pitchEdgeLines('half', W, 250, soccer);
+    expect(half.ys).toEqual(expect.arrayContaining([m, 250, m + 2 * 250 * soccer.penaltyArea.height]));
+    // The quarter: its touchline, the cut (the long centre line) and the halfway line.
+    const q = pitchEdgeLines('quarter', 300, 470, soccer);
+    expect(q.xs).toEqual(expect.arrayContaining([m, 300 - m]));
+    expect(q.ys).toEqual(expect.arrayContaining([m, 470 - m]));
+    // Ruutu: its border.
+    expect(pitchEdgeLines('grid', 300, 300, soccer)).toEqual({ xs: [0, 300], ys: [0, 300] });
+    // Every line on the board, sorted.
+    for (const l of [full, half, q]) {
+      expect([...l.xs].sort((a, b) => a - b)).toEqual(l.xs);
+      expect(l.xs.every((x) => x >= 0 && x <= W)).toBe(true);
+    }
+    // Futsal has no box lines (its penalty area is an arc).
+    expect(pitchEdgeLines('full', W, H, FUTSAL_FIELD_CONFIG).xs).toEqual([m, W - m]);
+  });
+
+  it('metresPerPx: the real pitch between its painted lines (full 68 x 105, half, quarter 34 x 52.5; Ruutu 20 x 20)', () => {
+    expect(metresPerPx('full', 340, 500)).toEqual([68 / (340 - 2 * m), 105 / (500 - 2 * m)]);
+    expect(metresPerPx('half', 340, 250)).toEqual([68 / (340 - 2 * m), 52.5 / (250 - m)]);
+    expect(metresPerPx('quarter', 300, 470)).toEqual([34 / (300 - 2 * m), 52.5 / (470 - 2 * m)]);
+    expect(metresPerPx('grid', 300, 300)).toEqual([20 / 300, 20 / 300]);
+  });
+
+  it('roundMetres: whole metres, halves below 10 m', () => {
+    expect(roundMetres(20.4)).toBe(20);
+    expect(roundMetres(14.6)).toBe(15);
+    expect(roundMetres(7.3)).toBe(7.5);
+    expect(roundMetres(7.2)).toBe(7);
+    expect(roundMetres(9.8)).toBe(10);
+    expect(roundMetres(0.1)).toBe(0.5);
   });
 });

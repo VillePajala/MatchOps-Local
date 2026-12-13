@@ -834,8 +834,8 @@ describe('TrainingHomePanel', () => {
       fireEvent.click(screen.getByTestId('training-intro-starters'));
       expect(await screen.findByTestId('drill-library')).toBeInTheDocument();
       expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
-      // r5: one library; the starter drills are shown by its source filter (a removable chip).
-      expect(screen.getByTestId('drill-active-source')).toHaveTextContent('Starter drills');
+      // r13: one library; the starter drills are shown by its Valmiit view chip (on; a tap lets go).
+      expect(screen.getByTestId('drill-view-starter')).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByTestId('starter-drills')).toBeInTheDocument();
       expect(screen.queryByTestId('drill-empty')).not.toBeInTheDocument();
       // The card belongs to Tapahtumat; it is still there (not dismissed) when the coach comes back.
@@ -906,8 +906,9 @@ describe('TrainingHomePanel', () => {
       const panel = screen.getByRole('tabpanel', { name: 'Drills' });
       // The library loads lazily (its first import takes a moment in jsdom).
       expect(await within(panel).findByTestId('drill-library', {}, { timeout: 5000 })).toBeInTheDocument();
-      // r5: no filter on - the own drills and the starter drills in one library.
-      expect(within(panel).queryByTestId('drill-active-filters')).not.toBeInTheDocument();
+      // r5 / r13: no view chip and no filter on - the own drills and the starter drills in one library.
+      within(panel).queryAllByRole('button', { pressed: true }).forEach((b) => expect(b.getAttribute('data-testid') ?? '').not.toMatch(/^drill-view-/));
+      expect(within(panel).queryByTestId('drill-filter-summary')).not.toBeInTheDocument();
       expect(within(panel).getByTestId('starter-drills')).toBeInTheDocument();
       expect(screen.queryByTestId('home-training-panel')).not.toBeInTheDocument();
       expect(screen.queryByTestId('training-settings-row')).not.toBeInTheDocument();

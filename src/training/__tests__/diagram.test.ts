@@ -54,6 +54,8 @@ import {
   moveVia,
   removeVia,
   routeGeometry,
+  arrowShaft,
+  dashEndOffset,
   routePoints,
   simplifyLine,
   smoothBeziers,
@@ -75,6 +77,11 @@ import {
   type DiagramItemRef,
   alignTargets,
   alignDrag,
+  resizeZoneSide,
+  resizeSideIndex,
+  resizeSideOf,
+  RESIZE_SIDES,
+  ZONE_MIN_SIZE,
   nearestWithin,
   withLines,
 } from '../diagram';
@@ -593,6 +600,94 @@ describe('zones: resize, shade and colour', () => {
     expect(s.diagram.zones[0]).not.toHaveProperty('shade');
   });
 
+  /** @critical Owner r13: a box's corner or edge pulls that side only; the opposite side stays put. */
+  it('resizeZoneSide: the dragged side moves, the opposite one stays; corners move two; a minimum size; turned too', () => {
+    const z = { kind: 'rect' as const, x: 20, y: 40, w: 20, h: 20 };
+    // The right edge to x 50: the left edge stays at 20.
+    expect(resizeZoneSide(z, [1, 0], [50, 47], 'full').zone).toEqual({ kind: 'rect', x: 20, y: 40, w: 30, h: 20 });
+    // The top edge up to 30: the bottom stays at 60.
+    expect(resizeZoneSide(z, [0, -1], [33, 30], 'full').zone).toEqual({ kind: 'rect', x: 20, y: 30, w: 20, h: 30 });
+    // The top-left corner: both.
+    expect(resizeZoneSide(z, [-1, -1], [10, 35], 'full').zone).toEqual({ kind: 'rect', x: 10, y: 35, w: 30, h: 25 });
+    // Past the opposite side: the minimum size, never flipped.
+    expect(resizeZoneSide(z, [1, 0], [5, 50], 'full').zone).toMatchObject({ x: 20, w: ZONE_MIN_SIZE });
+    // Turned a quarter: the box's own right edge is its bottom on the screen; its top (own left) stays.
+    const turned = { ...z, rot: 90 };
+    const r = resizeZoneSide(turned, [1, 0], [30, 70], 'full').zone;
+    expect(r.kind === 'rect' && [r.y + r.h / 2 - r.w / 2, r.w]).toEqual([40, 30]);
+    // A handle index names its side; the middle (4) is none.
+    expect(RESIZE_SIDES.map(([sx, sy]) => resizeSideIndex(sx, sy))).toEqual([0, 1, 2, 3, 5, 6, 7, 8]);
+    expect(resizeSideOf(4)).toBeNull();
+    expect(resizeSideOf(8)).toEqual([1, 1]);
+  });
+
+  it('resizeZoneSide snaps the dragged edge onto a line within the distance (axis-aligned boxes only)', () => {
+    const z = { kind: 'rect' as const, x: 20, y: 40, w: 20, h: 20 };
+    const snap = { xs: [45, 60], ys: [70], tol: [1, 1] as [number, number] };
+    const r = resizeZoneSide(z, [1, 1], [44.4, 69.3], 'full', snap);
+    expect(r.zone).toEqual({ kind: 'rect', x: 20, y: 40, w: 25, h: 30 });
+    expect(r.guides).toEqual({ x: 45, y: 70 });
+    // Out of reach: free, no guide.
+    expect(resizeZoneSide(z, [1, 0], [52, 50], 'full', snap)).toEqual({ zone: { kind: 'rect', x: 20, y: 40, w: 32, h: 20 }, guides: null });
+    // A box at an angle: no snapping.
+    expect(resizeZoneSide({ ...z, rot: 30 }, [1, 0], [44.6, 50], 'full', snap).guides).toBeNull();
+  });
+
+  /** @critical */
+  it('in the reducer: a side resize snaps to another area\'s edge with the guides on, not with Kiinnitys off; one undo step', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('full'),
+      zones: [
+        { kind: 'rect', x: 10, y: 10, w: 20, h: 20 },
+        { kind: 'rect', x: 40, y: 50, w: 20, h: 20 },
+      ],
+    };
+    const align = { landmarks: { xs: [], ys: [] }, edges: { xs: [5], ys: [] }, tol: [1, 1] as [number, number] };
+    const resize = (mode: 'guides' | 'off') => {
+      let s = run(initialEditorState(d), { type: 'snapMode', mode }, { type: 'select', refs: [{ list: 'zones', index: 0 }] });
+      s = run(s, { type: 'dragStart', align }, { type: 'dragHandle', handle: 'resize', index: resizeSideIndex(1, 0), at: [39.4, 20] });
+      return s;
+    };
+    let s = resize('guides');
+    // The right edge to 40: flush with the other area's left edge.
+    expect(s.diagram.zones[0]).toEqual({ kind: 'rect', x: 10, y: 10, w: 30, h: 20 });
+    expect(s.guides).toEqual({ x: 40, y: null });
+    s = run(s, { type: 'dragHandle', handle: 'resize', index: resizeSideIndex(1, 0), at: [36, 20] });
+    expect(s.guides).toBeNull();
+    s = run(s, { type: 'dragHandle', handle: 'resize', index: resizeSideIndex(1, 0), at: [39.6, 20] }, { type: 'dragEnd' });
+    expect(s.guides).toBeNull();
+    expect(s.diagram.zones[0]).toMatchObject({ w: 30 });
+    expect(s.past).toHaveLength(1);
+    expect(run(s, { type: 'undo' }).diagram.zones[0]).toEqual(d.zones[0]);
+    // The left edge onto a pitch line (x 5).
+    s = run(initialEditorState(d), { type: 'select', refs: [{ list: 'zones', index: 0 }] }, { type: 'dragStart', align });
+    s = run(s, { type: 'dragHandle', handle: 'resize', index: resizeSideIndex(-1, 0), at: [5.8, 20] });
+    expect(s.diagram.zones[0]).toEqual({ kind: 'rect', x: 5, y: 10, w: 25, h: 20 });
+    // Kiinnitys off: where the finger is.
+    expect(resize('off').diagram.zones[0]).toEqual({ kind: 'rect', x: 10, y: 10, w: 29.4, h: 20 });
+    expect(resize('off').guides).toBeNull();
+  });
+
+  it('in the reducer: the resize works on a phase frame too (one undo step)', () => {
+    const d: DrillDiagram = { ...emptyDiagram('full'), zones: [{ kind: 'rect', x: 10, y: 10, w: 20, h: 20 }] };
+    let s = run(initialEditorState(d), { type: 'addFrame' });
+    const frame = s.frame;
+    const before = s.past.length;
+    s = run(s, { type: 'select', refs: [{ list: 'zones', index: 0 }] }, { type: 'dragStart' });
+    s = run(s, { type: 'dragHandle', handle: 'resize', index: resizeSideIndex(0, 1), at: [20, 45] }, { type: 'dragEnd' });
+    expect(s.frame).toBe(frame);
+    expect(s.diagram.zones[0]).toEqual({ kind: 'rect', x: 10, y: 10, w: 20, h: 35 });
+    expect(s.past).toHaveLength(before + 1);
+  });
+
+  it('a circle keeps its one corner handle, resized about its centre', () => {
+    const d: DrillDiagram = { ...emptyDiagram('full'), zones: [{ kind: 'circle', x: 20, y: 40, w: 20, h: 20 }] };
+    expect(handlesFor(d, { list: 'zones', index: 0 }, 340, 500, 10).map((h) => [h.kind, h.index])).toEqual([
+      ['resize', undefined],
+      ['rotate', undefined],
+    ]);
+  });
+
   it('handles: a box zone has resize + rotate, a line its two ends, an arrow its ends and bend', () => {
     const d: DrillDiagram = {
       ...emptyDiagram('full'),
@@ -603,14 +698,17 @@ describe('zones: resize, shade and colour', () => {
       arrows: [{ kind: 'pass', from: [10, 10], to: [30, 10] }],
       players: [{ id: 'p', x: 1, y: 1, side: 'A' }],
     };
-    expect(handlesFor(d, { list: 'zones', index: 0 }, 68, 100, 10).map((h) => h.kind)).toEqual(['resize', 'rotate']);
+    // Owner r13: a box has eight resize handles (corners and edge middles; on a board this small the
+    // edge middles are left out: no room) and its turn handle.
+    expect(handlesFor(d, { list: 'zones', index: 0 }, 68, 100, 10).map((h) => h.kind)).toEqual(['resize', 'resize', 'resize', 'resize', 'rotate']);
+    expect(handlesFor(d, { list: 'zones', index: 0 }, 340, 500, 10).map((h) => h.kind)).toEqual([...Array(8).fill('resize'), 'rotate']);
     expect(handlesFor(d, { list: 'zones', index: 1 }, 68, 100, 10).map((h) => h.kind)).toEqual(['from', 'to']);
     const arrow = handlesFor(d, { list: 'arrows', index: 0 }, 68, 100, 10);
     expect(arrow.map((h) => h.kind)).toEqual(['from', 'to', 'bend']);
     expect(hitHandle(arrow, [20, 10], 5)?.kind).toBe('bend');
     expect(handlesFor(d, { list: 'players', index: 0 }, 68, 100, 10)).toEqual([]);
     // The rotate handle sits above the box (y down on screen).
-    const rotate = handlesFor(d, { list: 'zones', index: 0 }, 68, 100, 10)[1];
+    const rotate = handlesFor(d, { list: 'zones', index: 0 }, 68, 100, 10).find((h) => h.kind === 'rotate')!;
     expect(rotate.at[0]).toBeCloseTo(30);
     expect(rotate.at[1]).toBeLessThan(40);
   });
@@ -1409,6 +1507,58 @@ describe('route curves', () => {
     }
     // A dribble waves along it: many more pieces than a pass.
     expect(routeGeometry(px, 'drib', 3, 12).d.length).toBeGreaterThan(routeGeometry(px, 'pass', 3, 12).d.length);
+  });
+
+  /** Owner r13: the shaft stops at the head's base (its round cap never pokes past the tip). */
+  it('arrowShaft: the shaft ends at the base of the head, on the head\'s axis, for every kind and path', () => {
+    const px = pts.map(([x, y]): DiagramPoint => [x * 4, y * 4]);
+    const head = 14;
+    const pathEnd = (d: string): DiagramPoint => {
+      const n = d.match(/-?\d+(\.\d+)?/g)!.map(Number);
+      return [n[n.length - 2], n[n.length - 1]];
+    };
+    const check = (g: { d: string; end: DiagramPoint; dir: DiagramPoint }) => {
+      const sh = arrowShaft(g.d, g.end, g.dir, head);
+      const base: DiagramPoint = [g.end[0] - g.dir[0] * head, g.end[1] - g.dir[1] * head];
+      const last = pathEnd(sh.d);
+      expect(Math.hypot(last[0] - base[0], last[1] - base[1])).toBeLessThan(0.15);
+      // Nothing of the shaft lies past the base towards the tip.
+      const n = sh.d.match(/-?\d+(\.\d+)?/g)!.map(Number);
+      for (let i = 0; i + 1 < n.length; i += 2) {
+        const along = (n[i] - base[0]) * g.dir[0] + (n[i + 1] - base[1]) * g.dir[1];
+        expect(along).toBeLessThan(0.15);
+      }
+      expect(sh.len).toBeGreaterThan(0);
+      return sh;
+    };
+    for (const kind of ['pass', 'run', 'drib'] as const) check(routeGeometry(px, kind, 3, 12, head));
+    // A straight arrow and a bent one (Pelikirja's quadratic): the same.
+    const straight = check({ d: 'M10.0 10.0 L110.0 10.0', end: [110, 10], dir: [1, 0] });
+    expect(straight.d).toBe('M10.0 10.0 L96.0 10.0');
+    expect(straight.len).toBeCloseTo(86, 0);
+    check({ d: 'M10.0 10.0 Q60.0 60.0 110.0 10.0', end: [110, 10], dir: [Math.SQRT1_2, -Math.SQRT1_2] });
+    // Too short for a shaft: none (the head alone).
+    expect(arrowShaft('M10.0 10.0 L18.0 10.0', [18, 10], [1, 0], head).d).toBe('');
+  });
+
+  it('a dribble keeps a straight lead-in at least as long as the head (the wave never runs into it)', () => {
+    const px = pts.map(([x, y]): DiagramPoint => [x * 4, y * 4]);
+    const head = 20;
+    const g = routeGeometry(px, 'drib', 3, 12, head);
+    const sh = arrowShaft(g.d, g.end, g.dir, head);
+    // The shaft's last piece points along the head.
+    const n = sh.d.match(/-?\d+(\.\d+)?/g)!.map(Number);
+    const a: DiagramPoint = [n[n.length - 4], n[n.length - 3]];
+    const b: DiagramPoint = [n[n.length - 2], n[n.length - 1]];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    expect(((b[0] - a[0]) * g.dir[0] + (b[1] - a[1]) * g.dir[1]) / l).toBeGreaterThan(0.99);
+  });
+
+  it('dashEndOffset: a dashed shaft ends on a whole dash at the head', () => {
+    // dash 4, gap 3 (period 7): a 30 px shaft ends 2 into a period -> offset 2 puts the end at a dash's end.
+    expect(dashEndOffset(30, [4, 3])).toBeCloseTo(2);
+    expect((30 + dashEndOffset(30, [4, 3])) % 7).toBeCloseTo(4);
+    expect(dashEndOffset(30, [])).toBe(0);
   });
 
   it('pointAlong / polylineLength', () => {
@@ -2458,6 +2608,38 @@ describe('smart guides (owner 2026-12-13)', () => {
     // The old grid switch maps onto the modes.
     expect(run(initialEditorState(base()), { type: 'snap', on: true }).snapMode).toBe('grid');
     expect(initialEditorState(base()).snapMode).toBe('guides');
+  });
+
+  /** Owner r13: a side strip laid flush against a main area, or lined up with its edge. */
+  it('moving an area: its edges snap flush or aligned to other areas\' edges and the pitch lines', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('full'),
+      zones: [
+        { kind: 'rect', x: 10, y: 20, w: 30, h: 40 },
+        { kind: 'rect', x: 50, y: 70, w: 8, h: 10 },
+        { kind: 'circle', x: 0, y: 0, w: 4, h: 4 },
+      ],
+    };
+    const align = { landmarks: { xs: [], ys: [] }, edges: { xs: [3], ys: [95] }, tol: [1, 1] as [number, number] };
+    const t = alignTargets(d, [{ list: 'zones', index: 1 }], align)!;
+    // Other areas' edges (the circle's box too) and the pitch lines.
+    expect(t.edges?.xs).toEqual([0, 3, 4, 10, 40]);
+    expect(t.edges?.ys).toEqual([0, 4, 20, 60, 95]);
+    expect(t.edges?.offX).toEqual([-4, 4]);
+    // Its left edge (50) moved by -9.4 is at 40.6: flush against the main area's right edge (40);
+    // its top (70) moved by -49.6 is at 20.4: in line with the main area's top (20).
+    const flush = alignDrag(t, -9.4, -49.6);
+    expect(flush.guides).toEqual({ x: 40, y: 20 });
+    expect([flush.dx, flush.dy]).toEqual([expect.closeTo(-10, 9), expect.closeTo(-50, 9)]);
+    // Its bottom (80) to the pitch line at 95.
+    expect(alignDrag(t, 3, 14.6)).toMatchObject({ dy: expect.closeTo(15, 9), guides: { x: null, y: 95 } });
+    // In the reducer.
+    let s = run(initialEditorState(d), { type: 'dragStart', hit: { list: 'zones', index: 1 }, align });
+    s = dragged(s, -9.4, -49.6);
+    expect(s.diagram.zones[1].x).toBeCloseTo(40, 9);
+    expect(s.diagram.zones[1].y).toBeCloseTo(20, 9);
+    // A thing that is not an area lines up by its centre only.
+    expect(alignTargets(base(), [{ list: 'players', index: 0 }], align)?.edges?.offX).toEqual([]);
   });
 
   it('a goal still snaps onto a line with the guides on', () => {

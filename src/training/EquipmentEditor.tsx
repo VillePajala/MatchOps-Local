@@ -19,6 +19,7 @@ import {
   type DiagramEquipment,
   type EquipmentKind,
 } from './equipment';
+import { LABEL_NO_BREAK, softHyphenate } from './softHyphen';
 import { TRAINING_LIMITS, type DrillDiagram, type DrillEquipment } from './types';
 
 const OWN = 'own';
@@ -97,7 +98,7 @@ function AddMagnet({ label, onClick, testId, children, ariaLabel }: { label: str
       data-testid={testId}
     >
       {children}
-      <span className="max-w-full text-center [overflow-wrap:anywhere]">{label}</span>
+      <span className={`max-w-full text-center ${LABEL_NO_BREAK}`}>{softHyphenate(label)}</span>
     </button>
   );
 }
@@ -341,15 +342,19 @@ export default function EquipmentEditor({
                 <EquipmentGlyph kind={r.kind} px={42} glyph={27} testId="drill-equipment-icon" />
                 <div className="ml-1 mr-0.5 flex min-w-0 flex-1 flex-col gap-0.5">
                   {r.auto ? (
-                    <span className="break-words text-[15px] font-semibold leading-tight text-ink [overflow-wrap:anywhere]" data-testid="drill-equipment-name">
-                      {name}
+                    <span
+                      // A fixed type's name breaks only at its seam; an own item's free text may break anywhere (never off the row).
+                      className={`text-[15px] font-semibold leading-tight text-ink ${r.kind ? LABEL_NO_BREAK : 'break-words [overflow-wrap:anywhere]'}`}
+                      data-testid="drill-equipment-name"
+                    >
+                      {softHyphenate(name)}
                     </span>
                   ) : r.kind ? (
                     // A fixed type the coach added: the name is the type, changeable in place (or to an own item).
                     // The name shows as wrapping text (never cut); the select lies invisibly over it.
                     <span className="relative flex min-h-7 min-w-0 items-center rounded-md focus-within:ring-2 focus-within:ring-action">
-                      <span aria-hidden="true" className="break-words text-[15px] font-semibold leading-tight text-ink [overflow-wrap:anywhere]">
-                        {kindLabel(r.kind)}
+                      <span aria-hidden="true" className={`text-[15px] font-semibold leading-tight text-ink ${LABEL_NO_BREAK}`}>
+                        {softHyphenate(kindLabel(r.kind))}
                       </span>
                       <select
                         value={r.kind}

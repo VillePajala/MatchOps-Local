@@ -650,6 +650,120 @@ export function zoneCorner(z: DrillDiagramZone, area: DrillDiagramArea): Diagram
   return [cx + ex, cy + ey / k];
 }
 
+/** The smallest a box gets when one of its sides is dragged (diagram units, each way). */
+export const ZONE_MIN_SIZE = 2;
+
+/**
+ * A box's eight resize handles (owner r13), as its own (sx, sy): -1 the left / top side, 1 the right /
+ * bottom, 0 the middle - the four corners and the four edge middles. A handle's `index` is
+ * resizeSideIndex(sx, sy) (0..8 without the middle, 4).
+ */
+export const RESIZE_SIDES: readonly (readonly [number, number])[] = [
+  [-1, -1],
+  [-1, 0],
+  [-1, 1],
+  [0, -1],
+  [0, 1],
+  [1, -1],
+  [1, 0],
+  [1, 1],
+];
+export const resizeSideIndex = (sx: number, sy: number): number => (sx + 1) * 3 + (sy + 1);
+export function resizeSideOf(index: number | undefined): [number, number] | null {
+  if (index === undefined || !Number.isInteger(index) || index < 0 || index > 8 || index === 4) return null;
+  return [Math.floor(index / 3) - 1, (index % 3) - 1];
+}
+
+/** A box's or a circle's box on the screen's axes (diagram units), when it is turned a whole quarter; else null. */
+export function zoneBounds(z: DrillDiagramZone, area: DrillDiagramArea): { x0: number; y0: number; x1: number; y1: number } | null {
+  if (z.kind === 'line') return null;
+  const rot = normDeg(z.rot ?? 0);
+  if (rot % 90 !== 0) return null;
+  const k = evenK(area);
+  const [cx, cy] = zoneCentre(z);
+  const across = rot % 180 === 0;
+  // Turned a quarter, the box's own width runs down the screen (in y units: w / k) and its height across (h * k).
+  const hx = across ? z.w / 2 : (z.h * k) / 2;
+  const hy = across ? z.h / 2 : z.w / 2 / k;
+  return { x0: cx - hx, y0: cy - hy, x1: cx + hx, y1: cy + hy };
+}
+
+/** Where the dragged edges may snap (diagram units): sorted lines on each axis and the distance. */
+export interface EdgeSnap {
+  xs: readonly number[];
+  ys: readonly number[];
+  tol: [number, number];
+}
+
+/**
+ * A box's side or corner handle dragged to `at` (owner r13): that side follows the finger and the
+ * opposite side stays where it is (a corner: both of its sides), never smaller than ZONE_MIN_SIZE and
+ * never turned inside out. Works in the box's own (turned) frame. With `snap`, a box square to the
+ * screen (turned a whole quarter or not at all) has its dragged edge pulled onto a line within the
+ * distance - another area's edge or a pitch line - and the guides say which.
+ */
+export function resizeZoneSide(
+  z: DrillDiagramZone,
+  side: readonly [number, number],
+  at: DiagramPoint,
+  area: DrillDiagramArea,
+  snap: EdgeSnap | null = null,
+): { zone: DrillDiagramZone; guides: AlignGuides | null } {
+  if (z.kind === 'line') return { zone: z, guides: null };
+  const [sx, sy] = side;
+  const k = evenK(area);
+  const [cx, cy] = zoneCentre(z);
+  const rad = ((z.rot ?? 0) * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  // The finger in the box's own frame (even units: y scaled as on the screen).
+  const ex = at[0] - cx;
+  const ey = (at[1] - cy) * k;
+  const lx = ex * cos + ey * sin;
+  const ly = -ex * sin + ey * cos;
+  const hw = z.w / 2;
+  const hh = (z.h * k) / 2;
+  const span = (s: number, l: number, half: number, min: number, max: number): [number, number] => {
+    if (s === 0) return [0, half * 2];
+    // The fixed side at -s * half; the moving one where the finger is (at least `min` from it).
+    const size = Math.min(max, Math.max(min, s * l + half));
+    return [s * (size / 2 - half), size];
+  };
+  const [ox, w] = span(sx, lx, hw, ZONE_MIN_SIZE, PITCH_WIDTH);
+  const [oy, hEven] = span(sy, ly, hh, ZONE_MIN_SIZE * k, PITCH_LENGTH * k);
+  // The new centre: moved in the box's own frame, back onto the screen's axes.
+  const ncx = cx + ox * cos - oy * sin;
+  const ncy = cy + (ox * sin + oy * cos) / k;
+  const h = hEven / k;
+  let zone: DrillDiagramZone = { ...z, x: ncx - w / 2, y: ncy - h / 2, w, h };
+  let guides: AlignGuides | null = null;
+  const b = snap ? zoneBounds(zone, area) : null;
+  if (snap && b) {
+    // Which screen edges the handle moves: its own side turned with the box.
+    const wx = Math.round(sx * cos - sy * sin);
+    const wy = Math.round(sx * sin + sy * cos);
+    const fit = (s: number, lo: number, hi: number, lines: readonly number[], tol: number, min: number): { lo: number; hi: number; g: number | null } => {
+      if (s === 0) return { lo, hi, g: null };
+      const edge = s > 0 ? hi : lo;
+      const g = nearestWithin(lines as number[], edge, tol);
+      if (g === null || (s > 0 ? g - lo : hi - g) < min - 1e-9) return { lo, hi, g: null };
+      return s > 0 ? { lo, hi: g, g } : { lo: g, hi, g };
+    };
+    const across = normDeg(z.rot ?? 0) % 180 === 0;
+    const fx = fit(wx, b.x0, b.x1, snap.xs, snap.tol[0], across ? ZONE_MIN_SIZE : ZONE_MIN_SIZE * k);
+    const fy = fit(wy, b.y0, b.y1, snap.ys, snap.tol[1], across ? ZONE_MIN_SIZE : ZONE_MIN_SIZE / k);
+    if (fx.g !== null || fy.g !== null) {
+      guides = { x: fx.g, y: fy.g };
+      const bw = fx.hi - fx.lo;
+      const bh = fy.hi - fy.lo;
+      const nw = across ? bw : bh * k;
+      const nh = across ? bh : bw / k;
+      zone = { ...zone, x: (fx.lo + fx.hi) / 2 - nw / 2, y: (fy.lo + fy.hi) / 2 - nh / 2, w: nw, h: nh };
+    }
+  }
+  return { zone: { ...zone, x: round1(zone.x), y: round1(zone.y), w: round1(zone.w), h: round1(zone.h) }, guides };
+}
+
 /** Copies of the items a little down and right; returns the copies' refs (the new selection). */
 export function duplicateItems(
   diagram: DrillDiagram,
@@ -1258,6 +1372,8 @@ export function routeGeometry(
   kind: ArrowTool,
   unit: number,
   shorten: number,
+  /** The head's length (px): a dribble's straight lead-in is kept at least this long (arrowShaft). */
+  head = 0,
 ): { d: string; end: DiagramPoint; dir: DiagramPoint; mid: DiagramPoint } {
   const poly = smoothPolyline(pts, 3);
   const total = polylineLength(poly);
@@ -1271,7 +1387,9 @@ export function routeGeometry(
   if (kind === 'drib') {
     // A wave along the curve (whole half-waves of the straight dribble's size), then a
     // straight lead-in for the head. Sampled finely so it stays even round tight turns.
-    const lead = Math.min(reach * 0.25, unit * 3.2);
+    // (Owner r13: at least the head's length plus a little, so the shaft that stops at the head's
+    // base ends straight along it - the wave never runs into the head.)
+    const lead = Math.max(Math.min(reach * 0.25, unit * 3.2), Math.min(head * 1.25, reach * 0.5));
     const zig = reach - lead;
     const amp = unit * 0.9;
     const halves = Math.max(2, Math.round(zig / (unit * 2.4)));
@@ -1287,6 +1405,57 @@ export function routeGeometry(
   }
   d += ` L${f1(end[0])} ${f1(end[1])}`;
   return { d, end, dir, mid };
+}
+
+/** The numbers of a path made by arrowGeometry / routeGeometry ("M x y L x y ...", "M x y Q cx cy x y"). */
+const pathNumbers = (d: string): number[] => (d.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g) ?? []).map(Number);
+
+/**
+ * An arrow's shaft for a head `head` px long (owner r13: at a high zoom the shaft's round cap poked
+ * past the head's tip and its line ran through the head). The path `d` (an arrow's, from
+ * arrowGeometry or routeGeometry, its end at the head's tip `end`, arriving along `dir`) is stopped
+ * where the head begins: it follows its own curve to `head` px short of the tip, then runs onto the
+ * middle of the head's base. The round cap there lies inside the head. Returns '' when the arrow is
+ * too short for a shaft (the head alone), and the shaft's length (a dashed shaft ends on a dash).
+ */
+export function arrowShaft(d: string, end: DiagramPoint, dir: DiagramPoint, head: number): { d: string; len: number } {
+  const n = pathNumbers(d);
+  if (n.length < 4) return { d: '', len: 0 };
+  const start: DiagramPoint = [n[0], n[1]];
+  let poly: DiagramPoint[];
+  if (/Q/.test(d) && n.length >= 6) {
+    // The quadratic sampled finely (its own curve, as drawn).
+    const c: DiagramPoint = [n[2], n[3]];
+    const e: DiagramPoint = [n[4], n[5]];
+    poly = Array.from({ length: 33 }, (_, i) => {
+      const t = i / 32;
+      const u = 1 - t;
+      return [u * u * start[0] + 2 * u * t * c[0] + t * t * e[0], u * u * start[1] + 2 * u * t * c[1] + t * t * e[1]] as DiagramPoint;
+    });
+  } else {
+    poly = [];
+    for (let i = 0; i + 1 < n.length; i += 2) poly.push([n[i], n[i + 1]]);
+  }
+  const total = polylineLength(poly);
+  const base: DiagramPoint = [end[0] - dir[0] * head, end[1] - dir[1] * head];
+  if (total <= head + 0.5) return { d: '', len: 0 };
+  // Along the path to `head` short of its end, then onto the base (nothing past the base).
+  const ahead = (p: DiagramPoint) => (p[0] - base[0]) * dir[0] + (p[1] - base[1]) * dir[1];
+  const body = polylineTo(poly, total - head).filter((p, i) => i === 0 || ahead(p) < 0);
+  const last = body[body.length - 1];
+  const pts = Math.hypot(last[0] - base[0], last[1] - base[1]) < 0.05 ? [...body.slice(0, -1), base] : [...body, base];
+  let out = `M${f1(pts[0][0])} ${f1(pts[0][1])}`;
+  for (let i = 1; i < pts.length; i++) out += ` L${f1(pts[i][0])} ${f1(pts[i][1])}`;
+  return { d: out, len: polylineLength(pts) };
+}
+
+/** The dash offset that makes a dashed line `len` long end at the end of a whole dash (at the head). */
+export function dashEndOffset(len: number, dash: readonly number[]): number {
+  if (dash.length < 2) return 0;
+  const period = dash.reduce((a, b) => a + b, 0);
+  if (!(period > 0)) return 0;
+  const into = ((len % period) + period) % period;
+  return (((dash[0] - into) % period) + period) % period;
 }
 
 /** Diagram units -> even units (y scaled as on screen) and back. */
@@ -2218,6 +2387,11 @@ export const SNAP_MODES: readonly SnapMode[] = ['guides', 'grid', 'off'];
 /** What the editor gives a drag in `guides` mode: the area's landmarks and the snap distance (board units). */
 export interface AlignInput {
   landmarks: { xs: number[]; ys: number[] };
+  /**
+   * The pitch's lines an area's edge lines up with (owner r13: touchlines, goal lines, the halfway
+   * line, the boxes' lines; Ruutu: its border), in board units. Optional.
+   */
+  edges?: { xs: number[]; ys: number[] };
   /** The snap distance per axis in board units (a fixed number of screen px at the current size and zoom). */
   tol: [number, number];
 }
@@ -2230,6 +2404,12 @@ export interface AlignTargets {
   xs: number[];
   ys: number[];
   tol: [number, number];
+  /**
+   * Edges (owner r13): sorted lines an area's edge snaps to (other areas' edges and the pitch's
+   * lines), and the moving area's own edges as offsets from `centre` (empty when what moves is not
+   * one area square to the screen).
+   */
+  edges?: { xs: number[]; ys: number[]; offX: number[]; offY: number[] };
 }
 
 /** A vertical guide at `x` and / or a horizontal one at `y` (board units). */
@@ -2272,7 +2452,24 @@ export function alignTargets(d: DrillDiagram, selected: DiagramItemRef[], input:
   take('objects', d.objects.length);
   take('texts', d.texts.length);
   take('zones', d.zones.length);
-  return { centre, xs: sortedUnique(xs), ys: sortedUnique(ys), tol: input.tol };
+  // Edges: the other areas' edges and the pitch's lines; the moving area's own edges.
+  const ex: number[] = [...(input.edges?.xs ?? [])];
+  const ey: number[] = [...(input.edges?.ys ?? [])];
+  d.zones.forEach((z, index) => {
+    if (hasRef(refs, { list: 'zones', index })) return;
+    const b = zoneBounds(z, d.area);
+    if (!b) return;
+    ex.push(b.x0, b.x1);
+    ey.push(b.y0, b.y1);
+  });
+  const own = refs.length === 1 && refs[0].list === 'zones' ? zoneBounds(d.zones[refs[0].index], d.area) : null;
+  const edges = {
+    xs: sortedUnique(ex),
+    ys: sortedUnique(ey),
+    offX: own ? [own.x0 - centre[0], own.x1 - centre[0]] : [],
+    offY: own ? [own.y0 - centre[1], own.y1 - centre[1]] : [],
+  };
+  return { centre, xs: sortedUnique(xs), ys: sortedUnique(ys), tol: input.tol, edges };
 }
 
 /** The nearest value in a sorted list within `tol` of `v` (binary search), or null. */
@@ -2299,16 +2496,23 @@ export function nearestWithin(sorted: number[], v: number, tol: number): number 
  * (nothing kept), so moving on past the distance lets go by itself.
  */
 export function alignDrag(t: AlignTargets, dx: number, dy: number): { dx: number; dy: number; guides: AlignGuides | null } {
-  const cx = t.centre[0] + dx;
-  const cy = t.centre[1] + dy;
-  const gx = nearestWithin(t.xs, cx, t.tol[0]);
-  const gy = nearestWithin(t.ys, cy, t.tol[1]);
-  return {
+  // Per axis the nearest pull: the centre onto a candidate, or (an area) one of its edges onto an edge line.
+  const axis = (c0: number, d: number, centres: number[], lines: number[], offs: number[], tol: number): { d: number; g: number | null } => {
+    let best: { d: number; g: number; dist: number } | null = null;
+    const g = nearestWithin(centres, c0 + d, tol);
     // (From the start centre, so a single item lands exactly on the value.)
-    dx: gx === null ? dx : gx - t.centre[0],
-    dy: gy === null ? dy : gy - t.centre[1],
-    guides: gx === null && gy === null ? null : { x: gx, y: gy },
+    if (g !== null) best = { d: g - c0, g, dist: Math.abs(g - (c0 + d)) };
+    for (const off of offs) {
+      const e = nearestWithin(lines, c0 + off + d, tol);
+      if (e === null) continue;
+      const dist = Math.abs(e - (c0 + off + d));
+      if (!best || dist < best.dist) best = { d: e - off - c0, g: e, dist };
+    }
+    return best ? { d: best.d, g: best.g } : { d, g: null };
   };
+  const x = axis(t.centre[0], dx, t.xs, t.edges?.xs ?? [], t.edges?.offX ?? [], t.tol[0]);
+  const y = axis(t.centre[1], dy, t.ys, t.edges?.ys ?? [], t.edges?.offY ?? [], t.tol[1]);
+  return { dx: x.d, dy: y.d, guides: x.g === null && y.g === null ? null : { x: x.g, y: y.g } };
 }
 
 export type PlayerPatch = { label?: string; gk?: boolean; side?: 'A' | 'B' | 'N' };
@@ -2582,7 +2786,11 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       let selected = state.selected;
       if (action.hit && !hasRef(selected, action.hit)) selected = state.multi ? [...selected, action.hit] : [action.hit];
       // The guides' candidates once, at the start (a move only searches them; ~40 items stay smooth).
-      const align = state.snapMode === 'guides' && action.align && action.hit ? alignTargets(state.diagram, selected, action.align) : null;
+      // A box's side handle (no hit, the one selected area): its edges' candidates (owner r13).
+      const one = single(state);
+      const boxHandle = !action.hit && one?.list === 'zones' && state.diagram.zones[one.index]?.kind === 'rect';
+      const align =
+        state.snapMode === 'guides' && action.align && (action.hit || boxHandle) ? alignTargets(state.diagram, selected, action.align) : null;
       return { ...state, selected, dragBase: state.diagram, arrowStart: null, full: false, mergeKey: null, align, guides: null };
     }
     case 'dragMove': {
@@ -2609,6 +2817,16 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     }
     case 'dragHandle': {
       const base = state.dragBase ?? state.diagram;
+      const one = single(state);
+      const side = action.handle === 'resize' ? resizeSideOf(action.index) : null;
+      const box = one?.list === 'zones' ? base.zones[one.index] : undefined;
+      if (side && one && box?.kind === 'rect') {
+        // A box's side or corner (owner r13): that side follows the finger, snapping to edges with the guides.
+        const e = state.snapMode === 'guides' ? state.align?.edges : undefined;
+        const snap = e ? { xs: e.xs, ys: e.ys, tol: state.align!.tol } : null;
+        const r = resizeZoneSide(box, side, snapIf(state, clampPoint(action.at)), base.area, snap);
+        return { ...state, dragBase: base, diagram: { ...base, zones: patchAt(base.zones, one.index, () => r.zone) }, guides: r.guides };
+      }
       return { ...state, dragBase: base, diagram: applyHandle(state, base, action.handle, action.at, action.index, action.insertAt, action.turn, action.offset) };
     }
     case 'dragEnd': {
@@ -2940,6 +3158,12 @@ const VIA_REMOVE_GAP = 26;
 /** How far a rotate handle sits beyond the item's edge, in pixels. */
 const HANDLE_GAP = 22;
 
+/** A box's turn handle sits this much further out (clear of its top edge's resize handle). */
+const BOX_TURN_EXTRA = 14;
+
+/** A box's side shorter than this on the screen (px) has no middle handle (its corners are enough). */
+const EDGE_HANDLE_MIN_PX = 56;
+
 export function handlesFor(
   d: DrillDiagram,
   ref: DiagramItemRef | null,
@@ -3019,10 +3243,27 @@ export function handlesFor(
         ];
       }
       const halfH = (z.h * sy) / 2;
-      return [
-        { kind: 'resize', at: px(zoneCorner(z, d.area)) },
-        { kind: 'rotate', at: up(px(zoneCentre(z)), z.rot ?? 0, halfH + HANDLE_GAP) },
-      ];
+      if (z.kind === 'circle') {
+        return [
+          { kind: 'resize', at: px(zoneCorner(z, d.area)) },
+          { kind: 'rotate', at: up(px(zoneCentre(z)), z.rot ?? 0, halfH + HANDLE_GAP) },
+        ];
+      }
+      // A box (owner r13): eight handles, corners and edge middles; an edge's middle only when that
+      // side is long enough on the screen for it to sit clear of the corners. The turn handle a little
+      // further out, clear of the top edge's handle.
+      const c = px(zoneCentre(z));
+      const rad = ((z.rot ?? 0) * Math.PI) / 180;
+      const halfW = (z.w * sx) / 2;
+      const out: DiagramHandle[] = [];
+      RESIZE_SIDES.forEach(([hx, hy]) => {
+        if ((hx === 0 && halfW * 2 < EDGE_HANDLE_MIN_PX) || (hy === 0 && halfH * 2 < EDGE_HANDLE_MIN_PX)) return;
+        const lx = hx * halfW;
+        const ly = hy * halfH;
+        out.push({ kind: 'resize', at: [c[0] + lx * Math.cos(rad) - ly * Math.sin(rad), c[1] + lx * Math.sin(rad) + ly * Math.cos(rad)], index: resizeSideIndex(hx, hy) });
+      });
+      out.push({ kind: 'rotate', at: up(c, z.rot ?? 0, halfH + HANDLE_GAP + BOX_TURN_EXTRA) });
+      return out;
     }
   }
 }

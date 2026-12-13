@@ -39,6 +39,7 @@ export const TRAINING_FRAME_NAVY = '#0f172a';
 /** The lines' inset from the board's edges (px): the same as the match field's drawing. */
 export const TRAINING_LINE_MARGIN = 5;
 const PITCH_WIDTH_M = 68;
+const PITCH_LENGTH_M = 105;
 const GOAL_WIDTH_M = 7.32;
 const NET_DEPTH_M = 2;
 /** Below this board width the lines get brighter and keep a minimum width (small thumbnails). */
@@ -423,4 +424,62 @@ export function pitchLandmarks(area: DrillDiagramArea, W: number, H: number, con
   // The long centre line (the full pitch and the half: the area's own middle; the quarter: its cut edge).
   if (area === 'full') ys.push(PH / 2);
   return { xs: xs.filter((x) => inside(x, W)), ys: ys.filter((y) => inside(y, H)) };
+}
+
+/**
+ * The pitch's lines an area's edge lines up with (owner r13), in the board's own pixels (`W` x `H`,
+ * unturned), sorted: the touchlines and goal lines, the halfway line, and on a soccer pitch the
+ * penalty and goal areas' lines (as drawSoccerMarkings paints them). The quarter: its touchline, its
+ * cut edge (the long centre line) and the halfway line. Ruutu: its border.
+ */
+export function pitchEdgeLines(area: DrillDiagramArea, W: number, H: number, config: FieldConfig): { xs: number[]; ys: number[] } {
+  if (!(W > 0 && H > 0)) return { xs: [], ys: [] };
+  if (!hasPitchLines(area)) return { xs: [0, W], ys: [0, H] };
+  const m = TRAINING_LINE_MARGIN;
+  const PW = area === 'quarter' ? 2 * W - 2 * m : W;
+  const PH = area === 'full' ? H : area === 'half' ? 2 * H : 2 * H - 2 * m;
+  const xs = [m, PW - m];
+  const ys = [m, PH - m, PH / 2];
+  // The quarter's cut edge is the long centre line, drawn (dashed) at its right.
+  if (area === 'quarter') xs.push(PW / 2);
+  const boxes: { w: number; h: number }[] = [];
+  if (config.gameType !== 'futsal') {
+    if (config.penaltyArea.type === 'rectangle') boxes.push({ w: config.penaltyArea.width, h: config.penaltyArea.height });
+    if (config.goalArea.enabled) boxes.push({ w: config.goalArea.width, h: config.goalArea.height });
+  }
+  for (const b of boxes) {
+    const left = (PW - PW * b.w) / 2;
+    xs.push(left, PW - left);
+    ys.push(m + PH * b.h, PH - m - PH * b.h);
+  }
+  const keep = (v: number[], max: number) => [...new Set(v.filter((n) => n >= 0 && n <= max + 1e-6))].sort((a, b) => a - b);
+  return { xs: keep(xs, W), ys: keep(ys, H) };
+}
+
+/** Ruutu's assumed size (metres each way): the square has no lines to measure by. */
+export const GRID_AREA_M = 20;
+
+/**
+ * Metres per board pixel across and along (owner r13: an area's size while it is resized), from the
+ * real pitch between its painted lines: the full pitch 68 x 105 m, the half 68 x 52.5, the quarter
+ * 34 x 52.5 (touchline to its cut, goal line to the halfway line); Ruutu GRID_AREA_M each way.
+ */
+export function metresPerPx(area: DrillDiagramArea, W: number, H: number): [number, number] {
+  const m = TRAINING_LINE_MARGIN;
+  switch (area) {
+    case 'full':
+      return [PITCH_WIDTH_M / (W - 2 * m), PITCH_LENGTH_M / (H - 2 * m)];
+    case 'half':
+      return [PITCH_WIDTH_M / (W - 2 * m), PITCH_LENGTH_M / 2 / (H - m)];
+    case 'quarter':
+      return [PITCH_WIDTH_M / 2 / (W - 2 * m), PITCH_LENGTH_M / 2 / (H - 2 * m)];
+    case 'grid':
+      return [GRID_AREA_M / W, GRID_AREA_M / H];
+  }
+}
+
+/** A size in metres as shown: whole metres, halves below 10 m (never 0). */
+export function roundMetres(v: number): number {
+  const r = v < 10 ? Math.round(v * 2) / 2 : Math.round(v);
+  return Math.max(0.5, r);
 }

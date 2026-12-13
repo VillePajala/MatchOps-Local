@@ -1034,6 +1034,18 @@ The owner used the Iteration 2 build and gave two observations about the diagram
     ball draws the arrow from its centre; a tap still selects; such an item moves with Valitse, or
     held still first (the long press adds it to "select several", then the drag moves the
     selection). Not while "select several" is on. Other equipment still moves under any tool.
+- **Done 2026-12-13 (PR #1215, owner-approved batch r13):** library row A2 (a magnifier that opens
+  the search over the row, toggle chips Omat · Suosikit · Valmiit - none = all, Suosikit only once
+  there is a favourite, a star alone under 380 px - and the filter button ringed with a count; a
+  "Suodattimet: ..." line with x; the old "Näytä" section left the sheet and an old `source` reads
+  as the matching chip); the filter sheet in the BarMenu style (grouped cards, age and minutes as
+  segments, a centred player stepper, type as a text grid, sticky Tyhjennä / Näytä N); labels never
+  break mid-word (soft hyphens added at render time by `softHyphenate`, CSS `hyphens: manual`); the
+  editor's hint line wraps to two lines; arrow shafts stop at the head's base (`arrowShaft`, one
+  shadow layer, also in the shared PNG / PDF); "Alue" boxes resize from 8 handles with the
+  opposite side fixed, the dragged edge snapping to other areas' edges and the pitch's lines
+  (`pitchEdgeLines`; Kiinnitys respected), a moved area's edges snapping flush or in line, and the
+  size in metres while resizing (`metresPerPx`; Ruutu assumed 20 x 20 m).
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 

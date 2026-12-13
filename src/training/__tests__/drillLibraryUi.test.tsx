@@ -930,7 +930,10 @@ describe('DrillDiagramEditor', () => {
     expect(screen.getByTestId('diagram-sheet-head')).toContainElement(screen.getByTestId('diagram-sheet-grip'));
     expect(screen.getByTestId('drill-diagram-box')).not.toContainElement(edge);
     expect(screen.getByTestId('diagram-edge-tool')).toHaveTextContent('Team A');
-    expect(screen.getByTestId('diagram-edge-text')).toHaveTextContent('tap the pitch; the mark stays picked');
+    expect(screen.getByTestId('diagram-edge-text')).toHaveTextContent('tap the pitch – the mark stays picked');
+    // Owner r13: never cut with "…" - up to two lines.
+    expect(screen.getByTestId('diagram-edge-text').className).toContain('line-clamp-2');
+    expect(screen.getByTestId('diagram-edge-text').className).not.toContain('truncate');
     const live = screen.getByTestId('drill-diagram-hint');
     expect(live).toHaveAttribute('aria-live', 'polite');
     expect(live).toHaveTextContent('Tap the field to place: Team A');
@@ -1247,8 +1250,9 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
     expect(section).toHaveAttribute('data-open', 'true');
     expect(section).toHaveTextContent('Draw a drill');
     expect(section).toHaveTextContent('New');
-    expect(within(section).getAllByRole('listitem')).toHaveLength(13);
+    expect(within(section).getAllByRole('listitem')).toHaveLength(14);
     expect(section).toHaveTextContent('it sits on the line, the net facing out');
+    expect(section).toHaveTextContent("the opposite side stays put");
     expect(screen.getByTestId('instructions-modal').className).toContain('z-[95]');
     // The phone's back closes the guide; the editor stays open underneath.
     await act(async () => {
@@ -1387,6 +1391,9 @@ const editOwn = (name: string) => {
   fireEvent.click(screen.getByTestId('drill-detail-edit'));
 };
 const openFilters = () => fireEvent.click(screen.getByTestId('drill-filter-open'));
+/** The magnifier opens the search across the row (r13). */
+const openSearch = () => fireEvent.click(screen.getByTestId('drill-search-open'));
+const summary = () => screen.getByTestId('drill-filter-summary');
 const closeFilters = () => fireEvent.click(screen.getByTestId('filter-done'));
 
 describe('DrillLibrary', () => {
@@ -1518,9 +1525,12 @@ describe('DrillLibrary', () => {
     expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
     expect(screen.queryByTestId('starter-drills')).not.toBeInTheDocument();
     expect(screen.getByTestId('drill-filter-count')).toHaveTextContent('1');
-    // The chip takes it away.
-    fireEvent.click(screen.getByTestId('drill-active-tag'));
-    expect(screen.queryByTestId('drill-active-filters')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-filter-open')).toHaveAttribute('data-on', 'true');
+    // The summary line names it; its x takes it away.
+    expect(summary()).toHaveTextContent('Filters: Kolmio');
+    fireEvent.click(screen.getByTestId('drill-filter-summary-clear'));
+    expect(screen.queryByTestId('drill-filter-summary')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('drill-filter-count')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('drill-card')).toHaveLength(2);
 
     // Players: the stepper starts at 10, goes down to 2.
@@ -1532,7 +1542,7 @@ describe('DrillLibrary', () => {
     closeFilters();
     expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
     expect(within(ownSection()).getByText('Pujottelu')).toBeInTheDocument();
-    expect(screen.getByTestId('drill-active-players')).toHaveTextContent('2 players');
+    expect(summary()).toHaveTextContent('Filters: 2 players');
   });
 
   it('the player steppers: an open end starts at 4 (the max at the min); below 1 it opens again', () => {
@@ -1639,8 +1649,8 @@ describe('DrillLibrary', () => {
   it('the age filter never empties the library: nothing for the age shows all with a note', () => {
     mockInitial = [drill({ id: 'big', name: 'Isot', ageMin: 13, ageMax: 15 })];
     render(<DrillLibrary />);
+    fireEvent.click(screen.getByTestId('drill-view-own'));
     openFilters();
-    fireEvent.click(screen.getByTestId('filter-source-own'));
     fireEvent.click(screen.getByTestId('filter-age-6-9'));
     closeFilters();
     expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
@@ -1679,6 +1689,7 @@ describe('DrillLibrary', () => {
     mockInitial = [drill({ id: 'a', name: 'Oma rondo', category: 'rondo' }), drill({ id: 'b', name: 'Pujottelu', category: 'technical', description: 'Kuljetus kartioiden läpi' })];
     render(<DrillLibrary />);
     expect(screen.getAllByTestId('drill-card')).toHaveLength(2);
+    openSearch();
     fireEvent.change(screen.getByTestId('drill-search'), { target: { value: 'kartioiden' } });
     expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
     fireEvent.change(screen.getByTestId('drill-search'), { target: { value: 'zzz' } });
@@ -1692,7 +1703,7 @@ describe('DrillLibrary', () => {
     // The starter drills follow the same filter: only small games and rondos.
     expect(within(screen.getByTestId('starter-drills')).getByText('Rondo 4v1')).toBeInTheDocument();
     expect(within(screen.getByTestId('starter-drills')).queryByText('Gate tag')).not.toBeInTheDocument();
-    expect(screen.getByTestId('drill-active-shelf')).toHaveTextContent('Small-sided games & rondos');
+    expect(summary()).toHaveTextContent('Filters: small-sided games & rondos');
   });
 
   it('the minutes filter: up to 10, 11-20, over 20', () => {
@@ -1703,7 +1714,7 @@ describe('DrillLibrary', () => {
     closeFilters();
     expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
     expect(within(ownSection()).getByText('Pitkä')).toBeInTheDocument();
-    expect(screen.getByTestId('drill-active-minutes')).toHaveTextContent('Over 20 min');
+    expect(summary()).toHaveTextContent('Filters: over 20 min');
   });
 
   /** r5: no actions on the cards; the read view has the star, Duplicate and Delete (asks first). */
@@ -1753,11 +1764,10 @@ describe('DrillLibrary', () => {
 });
 
 describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
-  it('the source filter shows only the starter drills; the age and the search narrow them', () => {
+  it('the Valmiit chip shows only the starter drills; the age and the search narrow them', () => {
     render(<DrillLibrary />);
-    openFilters();
-    fireEvent.click(screen.getByTestId('filter-source-starter'));
-    closeFilters();
+    fireEvent.click(screen.getByTestId('drill-view-starter'));
+    expect(screen.getByTestId('drill-view-starter')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByTestId('drill-empty')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /MatchOps starter drills/ })).toBeInTheDocument();
     const all = screen.getAllByTestId('starter-card').length;
@@ -1775,6 +1785,7 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     expect(screen.queryByText('Rondo 5v2')).not.toBeInTheDocument();
     expect(screen.getByText('Gate tag')).toBeInTheDocument();
 
+    openSearch();
     fireEvent.change(screen.getByTestId('drill-search'), { target: { value: 'afraid' } });
     expect(screen.getAllByTestId('starter-card')).toHaveLength(1);
     fireEvent.change(screen.getByTestId('drill-search'), { target: { value: 'zzz' } });
@@ -1786,6 +1797,7 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     const onSectionChange = jest.fn();
     render(<DrillLibrary section="starter" onSectionChange={onSectionChange} />);
     expect(screen.queryByTestId('drill-own-section')).not.toBeInTheDocument();
+    openSearch();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'rondo' } });
     fireEvent.click(screen.getByTestId('drill-new'));
     fireEvent.change(screen.getByTestId('drill-name'), { target: { value: 'Pujottelu' } });
@@ -1793,23 +1805,23 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
       fireEvent.click(screen.getByTestId('drill-save'));
     });
     expect(within(screen.getByTestId('drill-own-section')).getByRole('button', { name: 'Open: Pujottelu' })).toBeInTheDocument();
-    expect(screen.getByRole('searchbox')).toHaveValue('');
+    // Everything that hid it is let go: the search (closed, the chips back), the Valmiit chip.
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-view-starter')).toHaveAttribute('aria-pressed', 'false');
     expect(onSectionChange).toHaveBeenCalledWith('own');
   });
 
   it('a star tapped on an own drill under Suosikit leaves the view as it is', async () => {
     mockInitial = [drill({ isFavorite: true })];
     render(<DrillLibrary />);
-    openFilters();
-    fireEvent.click(screen.getByTestId('filter-source-favorites'));
-    closeFilters();
-    const chips = screen.getAllByTestId(/^drill-active-/).map((c) => c.getAttribute('data-testid'));
+    fireEvent.click(screen.getByTestId('drill-view-favorites'));
     fireEvent.click(screen.getByRole('button', { name: `Open: ${drill().name}` }));
     await act(async () => {
       fireEvent.click(within(screen.getByTestId('drill-detail')).getByTestId('drill-detail-favorite'));
     });
     expect(mockSave).toHaveBeenCalledWith(expect.objectContaining({ isFavorite: false }));
-    expect(screen.getAllByTestId(/^drill-active-/).map((c) => c.getAttribute('data-testid'))).toEqual(chips);
+    // Suosikit stays on (and stays on the row while it is on, though nothing is starred now).
+    expect(screen.getByTestId('drill-view-favorites')).toHaveAttribute('aria-pressed', 'true');
   });
 
   /** Fix C (mockup 5c): the star on a starter drill; it shows on the card and under Suosikit; a failed save says so. */
@@ -1887,14 +1899,110 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     expect(screen.queryByTestId('drill-editor')).not.toBeInTheDocument();
   });
 
-  it('the first-open card asks for the starter drills: the source filter follows, and is reported back when let go', () => {
+  it('the first-open card asks for the starter drills: the Valmiit chip follows, and is reported back when let go', () => {
     const onSectionChange = jest.fn();
     const { rerender } = render(<DrillLibrary section="own" onSectionChange={onSectionChange} />);
-    expect(screen.queryByTestId('drill-active-filters')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-view-starter')).toHaveAttribute('aria-pressed', 'false');
     rerender(<DrillLibrary section="starter" onSectionChange={onSectionChange} />);
-    expect(screen.getByTestId('drill-active-source')).toHaveTextContent('Starter drills');
-    fireEvent.click(screen.getByTestId('drill-active-source'));
+    expect(screen.getByTestId('drill-view-starter')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('drill-view-starter'));
     expect(onSectionChange).toHaveBeenCalledWith('own');
+  });
+});
+
+/** Owner r13: library option A2 (the row) and filter sheet option B. */
+describe('DrillLibrary: the row (A2) and "Suodattimet" (B)', () => {
+  it('one row: the magnifier, Omat · Valmiit as toggles (Suosikit only with a favourite) and Suodata', () => {
+    render(<DrillLibrary />);
+    const row = screen.getByTestId('drill-library-row');
+    expect(within(row).getByTestId('drill-search-open')).toHaveAccessibleName('Search drills');
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    // A new coach has no favourites: no Suosikit chip.
+    const chips = within(screen.getByRole('group', { name: 'Show' })).getAllByRole('button');
+    expect(chips.map((c) => c.textContent)).toEqual(['Own', 'Starter']);
+    chips.forEach((c) => expect(c).toHaveAttribute('aria-pressed', 'false'));
+    expect(within(row).getByTestId('drill-filter-open')).toHaveAccessibleName('Filter');
+    // Nothing on = everything; a second tap lets go.
+    fireEvent.click(screen.getByTestId('drill-view-starter'));
+    expect(screen.queryByTestId('drill-empty')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('drill-view-starter'));
+    expect(screen.getByTestId('drill-empty')).toBeInTheDocument();
+    expect(screen.getByTestId('starter-drills')).toBeInTheDocument();
+  });
+
+  it('Suosikit shows once there is a favourite; its name stays its accessible name (a star alone on 360 px)', () => {
+    mockInitial = [drill({ isFavorite: true }), drill({ id: 'b', name: 'Toinen' })];
+    render(<DrillLibrary />);
+    const fav = screen.getByTestId('drill-view-favorites');
+    expect(fav).toHaveAccessibleName('Favourites');
+    expect(fav.className).toContain('max-[379px]:w-10');
+    fireEvent.click(fav);
+    expect(screen.getAllByTestId('drill-card')).toHaveLength(1);
+    // Omat + Suosikit add up: every own drill.
+    fireEvent.click(screen.getByTestId('drill-view-own'));
+    expect(screen.getAllByTestId('drill-card')).toHaveLength(2);
+    expect(screen.getByTestId('drill-own-section')).toHaveTextContent('Your drills');
+  });
+
+  it('the magnifier opens the search across the row (focus in it); its x clears and closes it, focus back', () => {
+    render(<DrillLibrary />);
+    openSearch();
+    const box = screen.getByRole('searchbox');
+    expect(box).toHaveFocus();
+    expect(screen.queryByTestId('drill-views')).not.toBeInTheDocument();
+    fireEvent.change(box, { target: { value: 'zzz' } });
+    expect(screen.getByTestId('drill-no-results')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('drill-search-close'));
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-views')).toBeInTheDocument();
+    expect(screen.getByTestId('drill-search-open')).toHaveFocus();
+    expect(screen.queryByTestId('drill-no-results')).not.toBeInTheDocument();
+    // Escape closes it too.
+    openSearch();
+    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' });
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+  });
+
+  it('the summary line: "Filters: 10–12 yrs, up to 10 min"; its x clears the filters, the chips stay', () => {
+    render(<DrillLibrary />);
+    fireEvent.click(screen.getByTestId('drill-view-starter'));
+    openFilters();
+    fireEvent.click(screen.getByTestId('filter-age-10-12'));
+    fireEvent.click(screen.getByTestId('filter-minutes-short'));
+    closeFilters();
+    expect(summary().textContent?.replace(/[\u2060\u00a0]/g, (c) => (c === '\u00a0' ? ' ' : ''))).toBe('Filters: 10–12 yrs, up to 10 min');
+    expect(screen.getByTestId('drill-filter-count')).toHaveTextContent('2');
+    expect(screen.getByTestId('drill-filter-open')).toHaveAccessibleName('Filter (2 on)');
+    fireEvent.click(within(summary()).getByRole('button', { name: 'Clear the filters' }));
+    expect(screen.queryByTestId('drill-filter-summary')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-view-starter')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('"Filters": grouped cards, no "Show" section; Age and Minutes as segments; Type names only', () => {
+    render(<DrillLibrary />);
+    openFilters();
+    const sheet = screen.getByRole('dialog', { name: 'Filters' });
+    expect(within(sheet).queryByText('Show')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('filter-age')).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', '6–9', '10–12', '13–15', '16+']);
+    expect(within(screen.getByTestId('filter-minutes')).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', '1–10', '11–20', 'Over 20']);
+    expect(within(sheet).getByText('years')).toBeInTheDocument();
+    // "All" is on by default; a segment toggles, "All" lets go.
+    expect(screen.getByTestId('filter-age-all')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('filter-age-13-15'));
+    expect(screen.getByTestId('filter-age-all')).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByTestId('filter-age-all'));
+    expect(screen.getByTestId('filter-age-13-15')).toHaveAttribute('aria-pressed', 'false');
+    // Type: a two-column grid of names, no pictures.
+    const tiles = within(screen.getByTestId('filter-shelf')).getAllByRole('button');
+    expect(screen.getByTestId('filter-shelf').className).toContain('grid-cols-2');
+    tiles.forEach((b) => expect(b.querySelector('svg')).toBeNull());
+    // The players: "Any" until stepped; the reset shows then.
+    expect(screen.getByTestId('filter-players-value')).toHaveTextContent('Any');
+    expect(screen.queryByTestId('filter-players-any')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('filter-players-more'));
+    expect(screen.getByTestId('filter-players-value')).toHaveTextContent('10 players');
+    fireEvent.click(screen.getByTestId('filter-players-any'));
+    expect(screen.getByTestId('filter-players-value')).toHaveTextContent('Any');
   });
 });
 
@@ -3840,6 +3948,37 @@ describe('DrillDiagramEditor: smart guides and "Kiinnitys"', () => {
     expect(screen.queryByTestId('diagram-guides')).not.toBeInTheDocument();
     expect(screen.getByTestId('diagram-grid')).toBeInTheDocument();
     lift();
+  });
+
+  /** @critical Owner r13: an area's side handle - the edge snaps to another area's edge; its size shows in metres. */
+  it('an area resized by its edge: eight small handles, the edge snaps flush to the next area, the size in metres while dragging', () => {
+    const onChange = jest.fn();
+    const areas: DrillDiagram = {
+      ...twoPlayers(),
+      players: [],
+      zones: [
+        { kind: 'rect', x: 10, y: 10, w: 20, h: 20 },
+        { kind: 'rect', x: 40, y: 50, w: 20, h: 20 },
+      ],
+    };
+    renderEditor(<DrillDiagramEditor value={areas} onChange={onChange} />);
+    const el = surface();
+    // Select the first area by its edge (px 50..150 across, 25..75 down on the 340 x 250 px test board).
+    fireEvent.pointerDown(el, { ...onScreen(el, 100, 75), pointerId: 1 });
+    fireEvent.pointerUp(el, { ...onScreen(el, 100, 75), pointerId: 1 });
+    expect(screen.getAllByTestId('diagram-handle-resize')).toHaveLength(8);
+    // Its right edge's middle (150, 50) to 197: within 6 px of the other area's left edge (200).
+    const lift = press([150, 50], [197, 50]);
+    expect(screen.getByTestId('diagram-guide-x')).toBeInTheDocument();
+    expect(screen.getAllByTestId('diagram-handle-resize')).toHaveLength(8);
+    // Ruutu is 20 x 20 m: 30 x 20 units = 8.8 x 4 m, shown as 9 x 4 m.
+    expect(screen.getByTestId('diagram-zone-size')).toHaveTextContent('9 × 4 m');
+    lift();
+    expect(screen.queryByTestId('diagram-zone-size')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('diagram-guides')).not.toBeInTheDocument();
+    const zones = (onChange.mock.calls[onChange.mock.calls.length - 1][0] as DrillDiagram).zones;
+    // The left edge stayed at 10; the right one is flush at 40.
+    expect(zones[0]).toEqual({ kind: 'rect', x: 10, y: 10, w: 30, h: 20 });
   });
 
   it('reading the kept choice: guides when nothing (or something unknown) is kept; the old grid switch was never kept', () => {
