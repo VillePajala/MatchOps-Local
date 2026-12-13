@@ -73,8 +73,17 @@ import {
   transformSelection,
   selectionCompanions,
   type DiagramItemRef,
+  alignTargets,
+  alignDrag,
+  nearestWithin,
+  withLines,
 } from '../diagram';
-import { TRAINING_LIMITS, normalizeDrillDiagram, type DrillDiagram, type DrillDiagramArrow } from '../types';
+import { pitchLandmarks } from '../trainingPitch';
+import { getFieldConfig } from '@/config/fieldConfigs';
+import { TRAINING_LIMITS, linesOf, normalizeDrillDiagram, normalizeDrill, type DrillDiagram, type DrillDiagramArrow } from '../types';
+import { duplicateDrill } from '../drillLibrary';
+import { drillCopy } from '../sessionBuilder';
+import { TestFixtures } from '../../../tests/fixtures';
 
 /** A 68 x 100 px board: one pixel = one diagram unit, so distances read easily. */
 const W = 68;
@@ -2307,5 +2316,160 @@ describe('a goal on a line: its turn handle where it can be reached (owner 2026-
     if (!open.ok) throw new Error('not placed');
     const [h2] = handlesFor(open.diagram, { list: 'objects', index: 0 }, W, H, 15, null, 0, { x0: 0, y0: 0, x1: W, y1: H });
     expect(h2.offset).toBeUndefined();
+  });
+});
+
+describe('smart guides (owner 2026-12-13)', () => {
+  const base = (): DrillDiagram => ({
+    ...emptyDiagram('grid'),
+    players: [
+      { id: 'a', x: 20, y: 30, side: 'A' },
+      { id: 'b', x: 26, y: 34, side: 'A' },
+      { id: 'c', x: 50, y: 70, side: 'B' },
+    ],
+    texts: [{ x: 10, y: 90, text: 'T' }],
+  });
+  const input = { landmarks: { xs: [34], ys: [50] }, tol: [1, 1] as [number, number] };
+  const dragged = (s: DiagramEditorState, dx: number, dy: number) => run(s, { type: 'dragMove', dx, dy });
+
+  it('the nearest candidate within the distance (binary search), or none', () => {
+    const xs = [1, 5, 9, 20];
+    expect(nearestWithin(xs, 8.4, 1)).toBe(9);
+    expect(nearestWithin(xs, 5.6, 1)).toBe(5);
+    expect(nearestWithin(xs, 14, 1)).toBeNull();
+    expect(nearestWithin(xs, 0.2, 1)).toBe(1);
+    expect(nearestWithin(xs, 20.9, 1)).toBe(20);
+    expect(nearestWithin([], 3, 1)).toBeNull();
+  });
+
+  it('candidates: the other items\' centres and the landmarks, not the moving items', () => {
+    const t = alignTargets(base(), [{ list: 'players', index: 0 }], input)!;
+    expect(t.centre).toEqual([20, 30]);
+    expect(t.xs).toEqual([10, 26, 34, 50]);
+    expect(t.ys).toEqual([34, 50, 70, 90]);
+  });
+
+  /** @critical */
+  it('pulls onto an item\'s line and a landmark within the distance; lets go past it (nothing kept)', () => {
+    const t = alignTargets(base(), [{ list: 'players', index: 0 }], input)!;
+    const near = alignDrag(t, 29.4, 10);
+    expect(near.guides).toEqual({ x: 50, y: null });
+    expect([near.dx, near.dy]).toEqual([expect.closeTo(30, 9), 10]);
+    const both = alignDrag(t, 13.5, 19.6);
+    expect(both.guides).toEqual({ x: 34, y: 50 });
+    expect([both.dx, both.dy]).toEqual([expect.closeTo(14, 9), expect.closeTo(20, 9)]);
+    expect(alignDrag(t, 31.5, 10)).toEqual({ dx: 31.5, dy: 10, guides: null });
+  });
+
+  it('in the reducer: guides while dragging, gone on release, never in the drill; one undo step', () => {
+    let s = run(initialEditorState(base()), { type: 'dragStart', hit: { list: 'players', index: 0 }, align: input });
+    s = dragged(s, 29.6, 10);
+    expect(s.guides).toEqual({ x: 50, y: null });
+    expect(s.diagram.players[0].x).toBeCloseTo(50, 9);
+    expect(s.diagram.players[0].y).toBe(40);
+    s = dragged(s, 33, 10);
+    expect(s.guides).toBeNull();
+    s = dragged(s, 30.3, 10);
+    s = run(s, { type: 'dragEnd' });
+    expect(s.guides).toBeNull();
+    expect(s.align).toBeNull();
+    expect(s.doc.players[0].x).toBeCloseTo(50, 9);
+    expect(JSON.stringify(s.doc)).not.toMatch(/guide|align/);
+    expect(s.past).toHaveLength(1);
+  });
+
+  it('a group lines up by its box centre', () => {
+    let s = run(initialEditorState(base()), { type: 'select', refs: [{ list: 'players', index: 0 }, { list: 'players', index: 1 }] });
+    s = run(s, { type: 'dragStart', hit: { list: 'players', index: 0 }, align: input });
+    // Centre (23, 32): moved by 10.6 it is at 33.6, pulled to the middle (34).
+    s = dragged(s, 10.6, 10);
+    expect(s.guides).toEqual({ x: 34, y: null });
+    expect(s.diagram.players[0].x).toBeCloseTo(31, 6);
+    expect(s.diagram.players[1].x).toBeCloseTo(37, 6);
+  });
+
+  it('the grid wins (no guides), and "off" has neither', () => {
+    let s = run(initialEditorState(base()), { type: 'snapMode', mode: 'grid' }, { type: 'dragStart', hit: { list: 'players', index: 0 }, align: input });
+    expect(s.align).toBeNull();
+    s = dragged(s, 29.6, 5);
+    expect(s.guides).toBeNull();
+    s = run(initialEditorState(base()), { type: 'snapMode', mode: 'off' }, { type: 'dragStart', hit: { list: 'players', index: 0 }, align: input });
+    s = dragged(s, 29.6, 5);
+    expect(s.guides).toBeNull();
+    expect(s.diagram.players[0].x).toBeCloseTo(49.6, 6);
+    // The old grid switch maps onto the modes.
+    expect(run(initialEditorState(base()), { type: 'snap', on: true }).snapMode).toBe('grid');
+    expect(initialEditorState(base()).snapMode).toBe('guides');
+  });
+
+  it('a goal still snaps onto a line with the guides on', () => {
+    const d: DrillDiagram = { ...emptyDiagram('quarter'), objects: [{ type: 'goal', x: 34, y: 50 }] };
+    let s = run(initialEditorState(d), { type: 'dragStart', hit: { list: 'objects', index: 0 }, align: input });
+    s = dragged(s, 0, 49);
+    expect(s.diagram.objects[0]).toMatchObject({ y: 100, rot: 180 });
+  });
+
+  it('the pitch landmarks: the long centre line, the spots, the boxes\' middles, the halfway line (full); the middle only on Ruutu', () => {
+    const soccer = getFieldConfig('soccer');
+    const full = pitchLandmarks('full', 340, 525, soccer);
+    expect(full.xs).toEqual([170]);
+    expect(full.ys).toContain(525 / 2);
+    expect(full.ys).toContain(5 + 525 * soccer.penaltySpotDistance);
+    expect(full.ys).toContain(525 - 5 - 525 * soccer.penaltySpotDistance);
+    expect(full.ys).toContain(5 + (525 * soccer.penaltyArea.height) / 2);
+    const half = pitchLandmarks('half', 340, 262, soccer);
+    expect(half.ys).toContain(5 + 2 * 262 * soccer.penaltySpotDistance);
+    expect(half.ys.every((y) => y > 5 && y < 257)).toBe(true);
+    expect(pitchLandmarks('grid', 340, 340, soccer)).toEqual({ xs: [170], ys: [170] });
+    expect(pitchLandmarks('quarter', 340, 525, getFieldConfig('futsal')).xs).toEqual([170]);
+  });
+});
+
+describe('"Kentän viivat" (owner-approved r10, 2026-12-13)', () => {
+  it('linesOf: absent or unknown = all; withLines drops the key at all', () => {
+    expect(linesOf(emptyDiagram('quarter'))).toBe('all');
+    expect(linesOf({ lines: 'sideways' } as unknown as DrillDiagram)).toBe('all');
+    expect(linesOf(null)).toBe('all');
+    const b = withLines(emptyDiagram('quarter'), 'bounds');
+    expect(b.lines).toBe('bounds');
+    const back = withLines(b, 'all');
+    expect('lines' in back).toBe(false);
+    const same = emptyDiagram('quarter');
+    expect(withLines(same, 'all')).toBe(same);
+  });
+
+  it('survives saving and loading (normalize), an unknown value reads as all, the default is not stored', () => {
+    const d = { ...emptyDiagram('quarter'), lines: 'faint' as const };
+    expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(d)))?.lines).toBe('faint');
+    expect(normalizeDrillDiagram({ ...d, lines: 'bounds' })?.lines).toBe('bounds');
+    expect('lines' in (normalizeDrillDiagram({ ...d, lines: 'all' }) ?? {})).toBe(false);
+    expect('lines' in (normalizeDrillDiagram({ ...d, lines: 'neon' }) ?? {})).toBe(false);
+  });
+
+  it('a copy keeps it: Kopioi / Monista a drill, a drill in a session, a phase duplicated', () => {
+    const drill = normalizeDrill(JSON.parse(JSON.stringify(TestFixtures.training.drill({ diagram: { ...emptyDiagram('quarter'), lines: 'bounds' } }))));
+    expect(drill?.diagram?.lines).toBe('bounds');
+    expect(duplicateDrill(drill!, '(kopio)').diagram?.lines).toBe('bounds');
+    expect(drillCopy(drill!).diagram?.lines).toBe('bounds');
+    const plain: DrillDiagram = { ...emptyDiagram('quarter'), lines: 'bounds', players: [{ id: 'a', x: 10, y: 10, side: 'A' }] };
+    let s = initialEditorState(plain);
+    s = run(s, { type: 'addFrame' }, { type: 'duplicateFrame' });
+    expect(s.doc.lines).toBe('bounds');
+    expect(diagramAtFrame(s.doc, 2).lines).toBe('bounds');
+  });
+
+  /** @critical */
+  it('the reducer sets it for the whole drill (every phase), one undo step; the same value changes nothing', () => {
+    const d: DrillDiagram = { ...emptyDiagram('half'), players: [{ id: 'a', x: 10, y: 10, side: 'A' }] };
+    let s = run(initialEditorState(d), { type: 'addFrame' });
+    const steps = s.past.length;
+    s = run(s, { type: 'lines', value: 'faint' });
+    expect(s.past.length).toBe(steps + 1);
+    expect(s.doc.lines).toBe('faint');
+    expect(diagramAtFrame(s.doc, 0).lines).toBe('faint');
+    expect(diagramAtFrame(s.doc, 1).lines).toBe('faint');
+    expect(run(s, { type: 'lines', value: 'faint' })).toBe(s);
+    s = run(s, { type: 'undo' });
+    expect('lines' in s.doc).toBe(false);
   });
 });

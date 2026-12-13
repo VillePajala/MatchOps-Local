@@ -331,11 +331,11 @@ function setupLineStyle(
   ctx.lineWidth = config.style.lineWidth * scale;
   // Futsal courts read better with crisper markings (less shadow), especially at small sizes.
   // Classic soccer grass keeps its original, softer shadow.
-  const shadow = config.gameType === 'futsal'
+  const shadow = config.style.lineShadow ?? (config.gameType === 'futsal'
     ? FIELD_CONSTANTS.FUTSAL_SHADOW
     : config.style.grass === 'clean'
       ? FIELD_CONSTANTS.SOCCER_SHADOW
-      : FIELD_CONSTANTS.CLASSIC_SOCCER_SHADOW;
+      : FIELD_CONSTANTS.CLASSIC_SOCCER_SHADOW);
   ctx.shadowColor = shadow.color;
   ctx.shadowBlur = shadow.blur * scale;
   ctx.shadowOffsetY = shadow.offsetY * scale;
@@ -374,6 +374,18 @@ function drawBoundaryAndHalfway(
   ctx.moveTo(lineMargin, H / 2);
   ctx.lineTo(W - lineMargin, H / 2);
   ctx.stroke();
+}
+
+/**
+ * Only the outer boundary and the halfway line, in the field's line style (the training pictures'
+ * "Vain rajat" lines): no circle, areas, arcs, spots or corners.
+ */
+export function drawFieldBounds(ctx: CanvasRenderingContext2D, W: number, H: number, config: FieldConfig, scale: number = 1): void {
+  ctx.save();
+  setupLineStyle(ctx, config, scale);
+  drawBoundaryAndHalfway(ctx, W, H, FIELD_CONSTANTS.LINE_MARGIN * scale);
+  resetShadow(ctx);
+  ctx.restore();
 }
 
 /**

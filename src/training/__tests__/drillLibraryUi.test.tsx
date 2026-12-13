@@ -14,6 +14,8 @@ import DrillDiagramEditor, {
   planEditorLayout,
   sheetHeightFor,
   editorMargins,
+  SNAP_MODE_KEY,
+  readSnapMode,
 } from '../DrillDiagramEditor';
 import DrillDiagramBoard, { DisplayBoard, DrillDiagramThumb, boardDiscRadius } from '../DrillDiagramBoard';
 import TrainingModal from '../TrainingModal';
@@ -191,6 +193,7 @@ const fromPhaseMenu = (testId: string) => {
 };
 
 beforeEach(() => {
+  window.localStorage.removeItem(SNAP_MODE_KEY);
   mockInitial = [];
   mockSessions = [];
   mockSessionSave.mockReset().mockImplementation(async (s: TrainingSession) => s);
@@ -415,7 +418,7 @@ describe('DrillDiagramEditor', () => {
     // The size chip and "..." open their menus over the open sheet.
     open();
     fireEvent.click(screen.getByTestId('diagram-size-open'));
-    expect(screen.getByRole('menu', { name: 'Size of marks' })).toBeInTheDocument();
+    expect(screen.getByRole('menu', { name: 'Size and lines' })).toBeInTheDocument();
     expect(sheet()).toHaveAttribute('data-state', 'open');
     fireEvent.click(screen.getByTestId('diagram-size-open'));
     fireEvent.click(screen.getByTestId('diagram-sheet-actions'));
@@ -795,7 +798,7 @@ describe('DrillDiagramEditor', () => {
     expect(screen.getByRole('menuitemradio', { name: 'Full pitch' })).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByTestId('diagram-actions-menu-backdrop'));
     expect(screen.queryByTestId('diagram-grid')).not.toBeInTheDocument();
-    fromActions('diagram-snap');
+    fromActions('diagram-snap-grid');
     expect(screen.getByTestId('diagram-grid')).toBeInTheDocument();
   });
 
@@ -868,12 +871,13 @@ describe('DrillDiagramEditor', () => {
 
     fireEvent.click(screen.getByTestId('diagram-actions-open'));
     expect(screen.getByRole('menu', { name: 'More actions' })).toBeInTheDocument();
-    expect(screen.getByTestId('diagram-snap')).toHaveAttribute('aria-checked', 'false');
-    fireEvent.click(screen.getByTestId('diagram-snap'));
+    // "Kiinnitys": guides by default; the grid shows its lines.
+    expect(screen.getByTestId('diagram-snap-guides')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByTestId('diagram-snap-grid'));
     expect(screen.getByTestId('diagram-grid')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('diagram-actions-open'));
-    expect(screen.getByTestId('diagram-snap')).toHaveAttribute('aria-checked', 'true');
-    fireEvent.click(screen.getByTestId('diagram-snap'));
+    expect(screen.getByTestId('diagram-snap-grid')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByTestId('diagram-snap-guides'));
     expect(screen.queryByTestId('diagram-grid')).not.toBeInTheDocument();
 
     fromActions('diagram-multi');
@@ -1122,7 +1126,9 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
       'diagram-area-half',
       'diagram-area-quarter',
       'diagram-area-grid',
-      'diagram-snap',
+      'diagram-snap-guides',
+      'diagram-snap-grid',
+      'diagram-snap-off',
       'diagram-colors',
       'diagram-multi',
       'diagram-guide-open',
@@ -1230,7 +1236,7 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
     expect(section).toHaveAttribute('data-open', 'true');
     expect(section).toHaveTextContent('Draw a drill');
     expect(section).toHaveTextContent('New');
-    expect(within(section).getAllByRole('listitem')).toHaveLength(11);
+    expect(within(section).getAllByRole('listitem')).toHaveLength(13);
     expect(section).toHaveTextContent('it sits on the line, the net facing out');
     expect(screen.getByTestId('instructions-modal').className).toContain('z-[95]');
     // The phone's back closes the guide; the editor stays open underneath.
@@ -2243,7 +2249,7 @@ describe('DrillDiagramEditor: full screen', () => {
     // Escape in a menu closes the menu, not the full screen.
     fireEvent.click(within(bar).getByTestId('diagram-actions-open'));
     act(() => {
-      fireEvent.keyDown(screen.getByTestId('diagram-snap'), { key: 'Escape' });
+      fireEvent.keyDown(screen.getByTestId('diagram-snap-guides'), { key: 'Escape' });
     });
     expect(screen.queryByTestId('diagram-actions-menu')).not.toBeInTheDocument();
     expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
@@ -3116,15 +3122,17 @@ describe('sizes ("Merkkien koko" and an item\'s own size)', () => {
     // Round 4: a chip on the open sheet ("Normaali"), and a row of "...".
     fireEvent.click(screen.getByTestId('diagram-sheet-expand'));
     const chip = within(screen.getByTestId('diagram-sheet')).getByTestId('diagram-size-open');
-    expect(chip).toHaveTextContent('Normal');
-    expect(chip).toHaveAccessibleName('Size of marks: Normal');
+    // r10: one chip "Koko ja viivat" for the marks' size and the pitch's lines.
+    expect(chip).toHaveTextContent('Size and lines');
     fireEvent.click(chip);
-    const menu = screen.getByRole('menu', { name: 'Size of marks' });
-    expect(within(menu).getAllByRole('menuitemradio').map((i) => i.textContent)).toEqual(['Very small', 'Small', 'Normal', 'Large']);
+    const menu = screen.getByRole('menu', { name: 'Size and lines' });
+    expect(within(within(menu).getByRole('group', { name: 'Size of marks' })).getAllByRole('menuitemradio').map((i) => i.textContent)).toEqual(['Very small', 'Small', 'Normal', 'Large']);
     expect(within(menu).getByTestId('diagram-size-1')).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(within(menu).getByTestId('diagram-size-0.5'));
+    // The popover stays open (both settings in one place); the choice shows at once.
+    expect(within(screen.getByTestId('diagram-size')).getByTestId('diagram-size-0.5')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByTestId('diagram-size-backdrop'));
     expect(screen.queryByTestId('diagram-size')).not.toBeInTheDocument();
-    expect(screen.getByTestId('diagram-size-value')).toHaveTextContent('Very small');
     const d = lastDiagram(onChange);
     expect(d.itemScale).toBe(0.5);
     expect(d.players[0]).toMatchObject({ x: 10, y: 10 });
@@ -3132,13 +3140,14 @@ describe('sizes ("Merkkien koko" and an item\'s own size)', () => {
     fireEvent.click(chip);
     fireEvent.click(screen.getByTestId('diagram-size-1'));
     expect('itemScale' in lastDiagram(onChange)).toBe(false);
+    fireEvent.click(screen.getByTestId('diagram-size-backdrop'));
     // r9: "..." no longer has it - the sheet's chip is the one place; it works for an empty board as well.
     fireEvent.click(screen.getByTestId('diagram-actions-open'));
     expect(within(screen.getByTestId('diagram-actions-menu')).queryByTestId('diagram-actions-size')).toBeNull();
     fireEvent.click(within(screen.getByTestId('diagram-actions-menu')).getByTestId('diagram-clear'));
     if (screen.queryByTestId('diagram-sheet-expand')) fireEvent.click(screen.getByTestId('diagram-sheet-expand'));
     fireEvent.click(screen.getByTestId('diagram-size-open'));
-    fireEvent.click(within(screen.getByRole('menu', { name: 'Size of marks' })).getByTestId('diagram-size-1.25'));
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Size and lines' })).getByTestId('diagram-size-1.25'));
     expect(lastDiagram(onChange)).toBeNull();
     pickTool('playerA');
     tapBoard(50, 50);
@@ -3701,5 +3710,178 @@ describe('DrillDiagramEditor: r6d capsule, select several, turn and mirror', () 
       jest.advanceTimersByTime(3500);
     });
     expect(screen.queryByTestId('diagram-transform-notice')).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * Smart guides (owner 2026-12-13): a dragged item lines up with the others and the area's middle,
+ * the "Kiinnitys" row chooses guides / grid / off, kept on this device.
+ */
+describe('DrillDiagramEditor: smart guides and "Kiinnitys"', () => {
+  const twoPlayers = (): DrillDiagram => ({
+    ...drill().diagram!,
+    area: 'grid',
+    players: [
+      { id: 'a', x: 20, y: 30, side: 'A' },
+      { id: 'b', x: 50, y: 70, side: 'B' },
+    ],
+    arrows: [],
+    objects: [],
+    zones: [],
+    texts: [],
+  });
+  const press = (from: [number, number], to: [number, number]) => {
+    const el = surface();
+    fireEvent.pointerDown(el, { ...onScreen(el, from[0], from[1]), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, (from[0] + to[0]) / 2, (from[1] + to[1]) / 2), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, to[0], to[1]), pointerId: 1 });
+    return () => fireEvent.pointerUp(el, { ...onScreen(el, to[0], to[1]), pointerId: 1 });
+  };
+  const lastPlayers = (onChange: jest.Mock) => (onChange.mock.calls[onChange.mock.calls.length - 1][0] as DrillDiagram).players;
+
+  /** @critical */
+  it('a player dragged near another one\'s centre line shows the guide, lines up on it, and the guide goes on release', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={twoPlayers()} onChange={onChange} />);
+    // Player a at 100, 75 px (20, 30); b's x (50) is 250 px. Dragged to 252 px: within 6 px.
+    const lift = press([100, 75], [252, 150]);
+    expect(screen.getByTestId('diagram-guide-x')).toBeInTheDocument();
+    expect(screen.queryByTestId('diagram-guide-y')).not.toBeInTheDocument();
+    lift();
+    expect(screen.queryByTestId('diagram-guides')).not.toBeInTheDocument();
+    expect(lastPlayers(onChange)[0].x).toBe(50);
+    // Nothing of the guides is stored.
+    expect(JSON.stringify(onChange.mock.calls[onChange.mock.calls.length - 1][0])).not.toMatch(/guide|align/);
+  });
+
+  it('further than the snap distance: no guide, the player stays where the finger is', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={twoPlayers()} onChange={onChange} />);
+    const lift = press([100, 75], [262, 150]);
+    expect(screen.queryByTestId('diagram-guides')).not.toBeInTheDocument();
+    lift();
+    expect(lastPlayers(onChange)[0].x).toBeCloseTo((262 / 340) * 68, 1);
+  });
+
+  it('the area\'s middle is a guide too (a landmark)', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={twoPlayers()} onChange={onChange} />);
+    // The grid square's middle across: 170 px (34).
+    const lift = press([100, 75], [172, 150]);
+    expect(screen.getByTestId('diagram-guide-x')).toBeInTheDocument();
+    lift();
+    expect(lastPlayers(onChange)[0].x).toBe(34);
+  });
+
+  /** @critical */
+  it('"Pois" turns the guides and the pull off, "Ruudukko" snaps to the grid without guides; the choice is kept on this device', () => {
+    const onChange = jest.fn();
+    const view = renderEditor(<DrillDiagramEditor value={twoPlayers()} onChange={onChange} />);
+    fromActions('diagram-snap-off');
+    expect(window.localStorage.getItem(SNAP_MODE_KEY)).toBe('off');
+    let lift = press([100, 75], [252, 150]);
+    expect(screen.queryByTestId('diagram-guides')).not.toBeInTheDocument();
+    lift();
+    expect(lastPlayers(onChange)[0].x).toBeCloseTo((252 / 340) * 68, 1);
+    view.unmount();
+
+    // A new editor opens with the kept choice.
+    renderEditor(<DrillDiagramEditor value={twoPlayers()} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    expect(screen.getByTestId('diagram-snap-off')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByTestId('diagram-snap-grid'));
+    expect(window.localStorage.getItem(SNAP_MODE_KEY)).toBe('grid');
+    lift = press([100, 75], [252, 150]);
+    expect(screen.queryByTestId('diagram-guides')).not.toBeInTheDocument();
+    expect(screen.getByTestId('diagram-grid')).toBeInTheDocument();
+    lift();
+  });
+
+  it('reading the kept choice: guides when nothing (or something unknown) is kept; the old grid switch was never kept', () => {
+    expect(readSnapMode()).toBe('guides');
+    window.localStorage.setItem(SNAP_MODE_KEY, 'grid');
+    expect(readSnapMode()).toBe('grid');
+    window.localStorage.setItem(SNAP_MODE_KEY, 'sideways');
+    expect(readSnapMode()).toBe('guides');
+  });
+});
+
+/** "Koko ja viivat" (owner-approved r10, 2026-12-13): one chip, one popover for the marks' size and the pitch's lines. */
+describe('DrillDiagramEditor: "Koko ja viivat"', () => {
+  const openLook = () => {
+    if (screen.queryByTestId('diagram-sheet-expand')) fireEvent.click(screen.getByTestId('diagram-sheet-expand'));
+    fireEvent.click(screen.getByTestId('diagram-size-open'));
+    return screen.getByRole('menu', { name: 'Size and lines' });
+  };
+
+  /** @critical */
+  it('the lines tiles set the whole drill\'s style (one undo step), with the note; back, Escape and an outside tap close it', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={{ ...drill().diagram!, area: 'quarter' }} onChange={onChange} />);
+    let menu = openLook();
+    expect(within(menu).getByRole('group', { name: 'Pitch lines' })).toBeInTheDocument();
+    expect(within(menu).getAllByRole('menuitemradio').map((b) => b.getAttribute('data-testid'))).toEqual([
+      'diagram-size-0.5',
+      'diagram-size-0.75',
+      'diagram-size-1',
+      'diagram-size-1.25',
+      'diagram-lines-all',
+      'diagram-lines-bounds',
+      'diagram-lines-faint',
+    ]);
+    expect(screen.getByTestId('diagram-lines-all')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('diagram-lines-note')).toHaveTextContent('Applies to the whole drill, the share picture and the PDF too.');
+    // Each tile has its tiny picture in its own style.
+    expect(within(screen.getByTestId('diagram-lines-preview-bounds')).getByTestId('drill-diagram-thumb')).toHaveAttribute('data-area', 'quarter');
+    fireEvent.click(screen.getByTestId('diagram-lines-bounds'));
+    expect(lastDiagram(onChange)?.lines).toBe('bounds');
+    expect(screen.getByTestId('diagram-lines-bounds')).toHaveAttribute('aria-checked', 'true');
+    // Escape closes it.
+    act(() => {
+      fireEvent.keyDown(screen.getByTestId('diagram-lines-bounds'), { key: 'Escape' });
+    });
+    expect(screen.queryByTestId('diagram-size')).not.toBeInTheDocument();
+    expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
+    // Undo puts the lines back (one step).
+    fireEvent.click(screen.getByTestId('diagram-undo'));
+    expect(lastDiagram(onChange) === null || !('lines' in (lastDiagram(onChange) ?? {}))).toBe(true);
+    // An outside tap closes it.
+    menu = openLook();
+    fireEvent.click(screen.getByTestId('diagram-size-backdrop'));
+    expect(screen.queryByTestId('diagram-size')).not.toBeInTheDocument();
+    // The phone's back closes it, the editor stays.
+    openLook();
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(screen.queryByTestId('diagram-size')).not.toBeInTheDocument();
+    expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
+  });
+
+  it('on Ruutu the tiles are greyed with the reason; the drill keeps its choice for when it is a pitch again', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={{ ...drill().diagram!, area: 'grid', lines: 'faint' }} onChange={onChange} />);
+    openLook();
+    for (const k of ['all', 'bounds', 'faint']) expect(screen.getByTestId(`diagram-lines-${k}`)).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByTestId('diagram-lines-faint')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('diagram-lines-note')).toHaveTextContent('The grid square only has an edge line');
+    const calls = onChange.mock.calls.length;
+    fireEvent.click(screen.getByTestId('diagram-lines-bounds'));
+    expect(onChange.mock.calls.length).toBe(calls);
+    fireEvent.click(screen.getByTestId('diagram-size-backdrop'));
+    fromActions('diagram-area-quarter');
+    expect(lastDiagram(onChange)?.lines).toBe('faint');
+  });
+
+  it('the chip is one: "Size and lines" (no size value), next to the layouts and "..."', () => {
+    renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
+    if (screen.queryByTestId('diagram-sheet-expand')) fireEvent.click(screen.getByTestId('diagram-sheet-expand'));
+    const row = screen.getByTestId('diagram-sheet-row-chips');
+    expect(Array.from(row.querySelectorAll(':scope > button')).map((b) => b.getAttribute('data-testid'))).toEqual([
+      'diagram-size-open',
+      'diagram-sheet-layouts',
+      'diagram-sheet-actions',
+    ]);
+    expect(screen.getByTestId('diagram-size-open')).toHaveTextContent(/^Size and lines$/);
   });
 });

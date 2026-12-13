@@ -16,7 +16,6 @@ import {
   HiOutlineMagnifyingGlassPlus,
   HiOutlinePencil,
   HiOutlineRectangleGroup,
-  HiOutlineSquares2X2,
   HiOutlineSwatch,
   HiOutlineTrash,
   HiCheck,
@@ -73,10 +72,11 @@ import {
   selectionCompanions,
   transformSelection,
   type SelectionTransform,
+  SNAP_MODES,
 } from './diagram';
 import { getFieldConfig } from '@/config/fieldConfigs';
 import { GrassCanvas } from '@/playbook/PlaybookPitch';
-import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasPitchLines, paintTrainingGrass, paintTrainingPitch } from './trainingPitch';
+import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasPitchLines, paintTrainingGrass, paintTrainingPitch, pitchLandmarks } from './trainingPitch';
 import { PITCH_LENGTH, PITCH_WIDTH } from '@/playbook/types';
 import { COLOR_HEX, GK_COLOR, MagnetDisc, ObjectIcon, PlayerShape, teamHex } from './diagramShapes';
 import {
@@ -94,7 +94,7 @@ import {
   type BoardFit,
   type ZoomView,
 } from './DiagramFullscreen';
-import type { BoardRect } from './diagram';
+import type { AlignInput, BoardRect, SnapMode } from './diagram';
 import {
   DIAGRAM_COLORS,
   PEN_COLORS,
@@ -106,6 +106,9 @@ import {
   type DrillObjectType,
   type PenColor,
   type PenWidth,
+  PITCH_LINES_STYLES,
+  linesOf,
+  type PitchLinesStyle,
 } from './types';
 
 /**
@@ -134,6 +137,9 @@ import {
  *   duplicates, turns, mirrors, deletes, aligns, numbers and colours it.
  * - A goal dropped or dragged near a line snaps onto it, its posts on the line
  *   and its net facing out (snapGoalToLine).
+ * - Kiinnitys (in "..."): Apuviivat (default) shows dashed guides and gently
+ *   pulls a dragged item onto other items' centres and the area's landmarks
+ *   (alignTargets / pitchLandmarks); Ruudukko snaps to the grid; Pois neither.
  * - Phases: "+" adds one with the items where they stand (no arrows); the
  *   active phase's number opens its menu (duplicate with the arrows, move,
  *   delete). The "?" on the sheet's edge and "Näin piirrät" in "..." open the
@@ -271,6 +277,34 @@ const START_TEMPLATES: readonly FormationId[] = ['rondo4v1', 'teams3', 'linesFac
  * alone, 184 with the tiles, 240 with the chips.
  */
 export const SHEET_HEAD_PX = 28;
+
+/**
+ * How near (screen px) a dragged item's centre has to come to a guide to be pulled onto it. Screen
+ * pixels, turned into board units for the board's current size and zoom at each drag: the pull
+ * feels the same on a small phone, a big one and zoomed in. 6 px is a gentle pull (a third of a
+ * player's disc) that a slow drag goes on past without effort.
+ */
+export const GUIDE_SNAP_PX = 6;
+
+/** Where "Kiinnitys" is kept (this device; the grid switch before it was not kept at all). */
+export const SNAP_MODE_KEY = 'matchops.training.diagramSnap';
+
+export function readSnapMode(): SnapMode {
+  try {
+    const v = typeof window !== 'undefined' ? window.localStorage.getItem(SNAP_MODE_KEY) : null;
+    return v && (SNAP_MODES as readonly string[]).includes(v) ? (v as SnapMode) : 'guides';
+  } catch {
+    return 'guides';
+  }
+}
+
+function writeSnapMode(mode: SnapMode): void {
+  try {
+    window.localStorage.setItem(SNAP_MODE_KEY, mode);
+  } catch {
+    // Storage unusable (private mode): the choice lasts while the editor is open.
+  }
+}
 export const SHEET_ROWS = ['magnets', 'tiles', 'chips'] as const;
 export type SheetRow = (typeof SHEET_ROWS)[number];
 export const SHEET_ROW_PX: Record<SheetRow, number> = { magnets: 80, tiles: 66, chips: 56 };
@@ -1013,6 +1047,34 @@ const SIZE_KEYS: Record<number, { key: string; fallback: string }> = {
   1.25: { key: 'l', fallback: 'Large' },
 };
 /** The drawing's size for the marks by name; a stored size between the steps as a percentage. */
+/** "Koko ja viivat": as wide as the mockup (348 px, less on a narrow phone: BarMenu's max width). */
+const LOOK_POPOVER_W = 348;
+
+function linesName(t: T, k: PitchLinesStyle): string {
+  if (k === 'bounds') return t('training.diagram.linesName.bounds', 'Bounds only');
+  if (k === 'faint') return t('training.diagram.linesName.faint', 'Faint');
+  return t('training.diagram.linesName.all', 'All');
+}
+
+/** Two players on the area (board units), for the lines tiles' tiny pictures. */
+const LINES_PREVIEW_PLAYERS: DrillDiagram['players'] = [
+  { id: 'w', x: 18, y: 42, side: 'A' },
+  { id: 'n', x: 34, y: 36, side: 'B' },
+];
+
+/** A lines style's tiny picture (a quarter, or the grid square on Ruutu), drawn by the app's own board. */
+const LinesPreview = React.memo(function LinesPreview({ area, lines, gameType }: { area: DrillDiagramArea; lines: PitchLinesStyle; gameType: GameType }) {
+  const diagram = useMemo<DrillDiagram>(
+    () => ({ ...emptyDiagram(area), players: LINES_PREVIEW_PLAYERS, ...(lines === 'all' ? {} : { lines }) }),
+    [area, lines],
+  );
+  return (
+    <span className="block overflow-hidden rounded-[6px]" aria-hidden="true" data-testid={`diagram-lines-preview-${lines}`}>
+      <DisplayBoard diagram={diagram} boxWidth={78} gameType={gameType} still />
+    </span>
+  );
+});
+
 function sizeName(t: T, value: number): string {
   const named = SIZE_KEYS[value];
   return named
@@ -1052,8 +1114,13 @@ interface Gesture {
 
 export default function DrillDiagramEditor({ value, gameType = 'soccer', onChange, onFullscreenChange, overlay }: DrillDiagramEditorProps) {
   const { t } = useTranslation();
-  const [state, dispatch] = useReducer(diagramEditorReducer, value, initialEditorState);
-  const { diagram, doc, frame, tool, selected, arrowStart, full, past, multi, snap } = state;
+  const [state, dispatch] = useReducer(diagramEditorReducer, value, (v) => ({ ...initialEditorState(v), snapMode: readSnapMode() }));
+  const { diagram, doc, frame, tool, selected, arrowStart, full, past, multi, snapMode } = state;
+  // "Kiinnitys" is the coach's choice on this device (like the other training views' choices).
+  const setSnapMode = (mode: SnapMode) => {
+    dispatch({ type: 'snapMode', mode });
+    writeSnapMode(mode);
+  };
   /** What a turn / mirror would take along (the selected players' arrows, the ball at their feet): lightly marked. */
   const linked = useMemo(() => {
     if (selected.length === 0) return NO_REFS;
@@ -1213,6 +1280,18 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   /** The last tap on a waypoint (a second one soon after takes it away). */
   const lastViaTap = useRef<{ index: number; time: number } | null>(null);
   /** The finger in the board's own pixels (a turned display maps back, see boxToBoard). */
+  /**
+   * The guides' landmarks and snap distance for a drag on a board drawn `w` x `h` px (zoom included):
+   * GUIDE_SNAP_PX screen pixels whatever the size or zoom, so the pull feels the same everywhere.
+   */
+  const alignInput = (w: number, h: number): AlignInput => {
+    const marks = pitchLandmarks(diagram.area, w, h, getFieldConfig(gameType));
+    return {
+      landmarks: { xs: marks.xs.map((x) => (x / w) * PITCH_WIDTH), ys: marks.ys.map((y) => (y / h) * PITCH_LENGTH) },
+      tol: [(GUIDE_SNAP_PX / w) * PITCH_WIDTH, (GUIDE_SNAP_PX / h) * PITCH_LENGTH],
+    };
+  };
+
   const local = (e: React.PointerEvent): { px: DiagramPoint; at: DiagramPoint; w: number; h: number } => {
     const rect = boardRef.current?.getBoundingClientRect();
     const p = boxToBoard(e.clientX - (rect?.left ?? 0), e.clientY - (rect?.top ?? 0), rect?.width || fit.boxW, rect?.height || fit.boxH, turned);
@@ -1359,7 +1438,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       if (Math.hypot(px[0] - g.startPx[0], px[1] - g.startPx[1]) < DRAG_THRESHOLD) return;
       g.moved = true;
       stopHold();
-      if (g.target.kind === 'item') dispatch({ type: 'dragStart', hit: g.target.hit });
+      if (g.target.kind === 'item') dispatch({ type: 'dragStart', hit: g.target.hit, align: snapMode === 'guides' ? alignInput(w, h) : undefined });
       else if (g.target.kind === 'handle' || g.target.kind === 'route') dispatch({ type: 'dragStart' });
     }
     switch (g.target.kind) {
@@ -1751,7 +1830,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             arrowStart={previewing ? null : arrowStart}
             handles={previewing ? undefined : handles}
             preview={previewing ? null : preview}
-            grid={snap && !previewing}
+            grid={snapMode === 'grid' && !previewing}
+            guides={previewing ? null : state.guides}
             ariaLabel={summary}
             turn={turnDeg}
             arrowOpacity={previewing ? playback.arrowOpacity : 1}
@@ -1771,40 +1851,80 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
 
   const undoLabel = t('training.diagram.undo', 'Undo');
   const scale = itemScaleOf(diagram);
-  const sizeDots = (
-    <svg width={20} height={10} viewBox="0 0 22 10" className="flex-shrink-0" aria-hidden="true">
-      <circle cx={3} cy={5} r={2} fill="#94a3b8" />
-      <circle cx={9} cy={5} r={2.6} fill="#94a3b8" />
-      <circle cx={17} cy={5} r={4} fill="#fff" />
-    </svg>
-  );
   const menuUp = menuFrom !== 'bar';
   const menus = (
     <>
       {menu === 'size' && (
-        <BarMenu label={t('training.diagram.size', 'Size of marks')} onClose={closeMenu} triggerRef={triggerOf[menuFrom]} align={menuFrom === 'size' ? 'start' : 'end'} up={menuUp} testId="diagram-size">
-          {DIAGRAM_SIZE_STEPS.map((value) => {
-            const on = scale === value;
-            return (
-              <button
-                key={value}
-                type="button"
-                role="menuitemradio"
-                aria-checked={on}
-                onClick={() => {
-                  dispatch({ type: 'itemScale', value });
-                  closeMenu();
-                }}
-                className={`${menuItem} ${on ? 'text-action' : ''}`}
-                data-testid={`diagram-size-${value}`}
-              >
-                <span className="flex-1">{sizeName(t, value)}</span>
-                {on && <HiCheck className="h-5 w-5 flex-shrink-0" aria-hidden="true" />}
-              </button>
-            );
-          })}
-          <p className="px-3 pb-1 pt-1.5 text-[13px] leading-snug text-ink-3">
-            {t('training.diagram.sizeHint', "Smaller marks suit a drill on a big area. One player's or thing's own size: select it.")}
+        // "Koko ja viivat" (owner-approved r10, 2026-12-13): the marks' size and the pitch's lines, one popover.
+        <BarMenu
+          label={t('training.diagram.lookChip', 'Size and lines')}
+          onClose={closeMenu}
+          triggerRef={triggerOf[menuFrom]}
+          align={menuFrom === 'size' ? 'start' : 'end'}
+          up={menuUp}
+          testId="diagram-size"
+          width={LOOK_POPOVER_W}
+        >
+          <p className="px-2.5 pb-1 pt-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3" id="diagram-size-label">
+            {t('training.diagram.size', 'Size of marks')}
+          </p>
+          <div role="group" aria-labelledby="diagram-size-label" className="flex gap-1 px-1 pb-1.5 pt-0.5">
+            {DIAGRAM_SIZE_STEPS.map((value, i) => {
+              const on = scale === value;
+              const dot = [1.6, 2.4, 3.3, 4.4][i] ?? 3.3;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={on}
+                  onClick={() => dispatch({ type: 'itemScale', value })}
+                  className={`flex h-[54px] min-w-0 flex-1 flex-col items-center justify-center gap-[5px] rounded-[12px] text-[11.5px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                    on ? 'bg-white/[0.08] text-action ring-2 ring-inset ring-action' : 'text-ink-2 hover:bg-white/[0.05]'
+                  }`}
+                  data-testid={`diagram-size-${value}`}
+                >
+                  <svg width={dot * 2 + 2} height={dot * 2 + 2} aria-hidden="true">
+                    <circle cx={dot + 1} cy={dot + 1} r={dot} fill={on ? 'currentColor' : '#e2e8f0'} />
+                  </svg>
+                  <span className="max-w-full truncate">{sizeName(t, value)}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="mx-2 my-1 h-px bg-white/10" role="separator" />
+          <p className="px-2.5 pb-1 pt-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3" id="diagram-lines-label">
+            {t('training.diagram.linesLabel', 'Pitch lines')}
+          </p>
+          <div role="group" aria-labelledby="diagram-lines-label" className="flex gap-1.5 px-1 pb-1 pt-0.5" data-testid="diagram-lines-choices">
+            {PITCH_LINES_STYLES.map((k) => {
+              const on = linesOf(diagram) === k;
+              const off = !hasPitchLines(diagram.area);
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={on}
+                  aria-disabled={off || undefined}
+                  onClick={() => {
+                    if (!off) dispatch({ type: 'lines', value: k });
+                  }}
+                  className={`flex min-w-0 flex-1 flex-col items-center gap-1.5 rounded-[12px] py-2 text-[12.5px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                    on ? 'bg-white/[0.08] text-action ring-2 ring-inset ring-action' : 'bg-white/[0.03] text-ink-2'
+                  } ${off ? 'opacity-40' : ''}`}
+                  data-testid={`diagram-lines-${k}`}
+                >
+                  <LinesPreview area={off ? 'grid' : 'quarter'} lines={k} gameType={gameType} />
+                  <span className="max-w-full truncate">{linesName(t, k)}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="px-2.5 pb-2 pt-1 text-[12.5px] leading-[1.35] text-ink-3" data-testid="diagram-lines-note">
+            {hasPitchLines(diagram.area)
+              ? t('training.diagram.linesNote', 'Applies to the whole drill, the share picture and the PDF too.')
+              : t('training.diagram.linesGridNote', 'The grid square only has an edge line, so its lines cannot be changed. The choice comes back when you switch the area to a pitch.')}
           </p>
         </BarMenu>
       )}
@@ -1839,21 +1959,32 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
               );
             })}
           </div>
-          <button
-            type="button"
-            role="menuitemcheckbox"
-            aria-checked={snap}
-            onClick={() => {
-              dispatch({ type: 'snap', on: !snap });
-              closeMenu();
-            }}
-            className={menuItem}
-            data-testid="diagram-snap"
-          >
-            <HiOutlineSquares2X2 className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
-            <span className="flex-1">{t('training.diagram.grid', 'Snap to grid')}</span>
-            <MenuSwitch on={snap} />
-          </button>
+          {/* "Kiinnitys" (owner 2026-12-13): guides (default) · grid · off, one row. */}
+          <div className="flex min-h-[48px] items-center gap-1.5 pl-[10px] pr-1" data-testid="diagram-snap">
+            <span className="min-w-0 truncate text-[14px] font-semibold text-ink" id="diagram-snap-label">
+              {t('training.diagram.snapLabel', 'Snap')}
+            </span>
+            <div role="group" aria-labelledby="diagram-snap-label" className="ml-auto flex flex-shrink-0 rounded-full bg-white/[0.07] p-[3px]">
+              {SNAP_MODES.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={snapMode === m}
+                  onClick={() => {
+                    setSnapMode(m);
+                    closeMenu();
+                  }}
+                  className={`h-[32px] rounded-full px-[6px] text-[12px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                    snapMode === m ? 'bg-action text-[#1a1205]' : 'text-ink-2 hover:text-ink'
+                  }`}
+                  data-testid={`diagram-snap-${m}`}
+                >
+                  {m === 'guides' ? t('training.diagram.snapGuides', 'Guides') : m === 'grid' ? t('training.diagram.snapGrid', 'Grid') : t('training.diagram.snapOff', 'Off')}
+                </button>
+              ))}
+            </div>
+          </div>
           <button
             type="button"
             role="menuitem"
@@ -2265,15 +2396,17 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           ref={sizeTriggerRef}
           aria-haspopup="menu"
           aria-expanded={menu === 'size' && menuFrom === 'size'}
-          aria-label={t('training.diagram.sizeChip', 'Size of marks: {{size}}', { size: sizeName(t, scale) })}
           onClick={() => openMenu('size', 'size')}
-          className={`${sheetChipClass(false)} min-w-0 flex-shrink`}
+          className={`${sheetChipClass(menu === 'size' && menuFrom === 'size')} min-w-0 flex-shrink`}
           data-testid="diagram-size-open"
         >
-          {sizeDots}
-          <span className="truncate" data-testid="diagram-size-value">
-            {t('training.diagram.sizeChipShort', 'Size: {{size}}', { size: sizeName(t, scale) })}
-          </span>
+          {/* A small pitch: the marks' size and the pitch's lines (r10). */}
+          <svg width={20} height={20} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} className="flex-shrink-0" aria-hidden="true">
+            <rect x={2} y={3.5} width={16} height={13} rx={1.5} />
+            <path d="M10 3.5v13" />
+            <circle cx={10} cy={10} r={2.6} />
+          </svg>
+          <span className="truncate">{t('training.diagram.lookChip', 'Size and lines')}</span>
         </button>
         <button type="button" aria-haspopup="dialog" onClick={openFormations} className={`${sheetChipClass(false)} min-w-0 flex-shrink`} data-testid="diagram-sheet-layouts">
           <HiOutlineRectangleGroup className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
@@ -2515,6 +2648,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                 area={diagram.area}
                 gameType={gameType}
                 lines={!zoomed}
+                linesStyle={linesOf(diagram)}
               />
             )}
             {pitch}
@@ -2571,6 +2705,7 @@ function FieldBand({
   area,
   gameType,
   lines,
+  linesStyle,
 }: {
   room: { w: number; h: number };
   grass: { top: number; h: number };
@@ -2582,6 +2717,7 @@ function FieldBand({
   area: DrillDiagramArea;
   gameType: GameType;
   lines: boolean;
+  linesStyle: PitchLinesStyle;
 }) {
   const painter = useMemo(() => {
     const config = getFieldConfig(gameType);
@@ -2599,10 +2735,10 @@ function FieldBand({
         ctx.translate(left, oy);
       }
       const reach = Math.max(cw, ch) * 2;
-      paintTrainingPitch(ctx, { W: boardW, H: boardH, area, config, grass: false, fill: { x: -reach, y: -reach, w: boardW + 2 * reach, h: boardH + 2 * reach } });
+      paintTrainingPitch(ctx, { W: boardW, H: boardH, area, config, grass: false, linesStyle, fill: { x: -reach, y: -reach, w: boardW + 2 * reach, h: boardH + 2 * reach } });
       ctx.restore();
     };
-  }, [turned, left, top, grass.top, boardW, boardH, area, gameType, lines]);
+  }, [turned, left, top, grass.top, boardW, boardH, area, gameType, lines, linesStyle]);
   if (!(grass.h > 0)) return null;
   return (
     <div className="pointer-events-none absolute" style={{ left: -left, top: grass.top - top, width: room.w, height: grass.h }} aria-hidden="true" data-testid="diagram-grass-band">
@@ -3234,6 +3370,7 @@ function BarMenu({
   align,
   up = false,
   wide = false,
+  width,
   testId,
   children,
 }: {
@@ -3245,6 +3382,8 @@ function BarMenu({
   up?: boolean;
   /** The "..." menu (r9): 288 px for its row of four pitches. */
   wide?: boolean;
+  /** A fixed width (px; "Koko ja viivat"), at most the screen less 16 px. */
+  width?: number;
   testId: string;
   children: React.ReactNode;
 }) {
@@ -3289,6 +3428,8 @@ function BarMenu({
         className={`s1-canvas absolute z-[85] flex max-h-[min(72vh,600px)] ${wide ? 'w-[288px]' : 'w-[260px]'} max-w-[calc(100vw-16px)] flex-col gap-0.5 overflow-y-auto rounded-[16px] border border-white/10 p-1.5 shadow-2xl ${
           up ? 'bottom-full mb-1.5' : 'top-full mt-0.5'
         } ${align === 'end' ? 'right-0' : 'left-0'}`}
+        // A fixed width: 8 px in from the screen's edge on the start side (the chips row starts at it).
+        style={width ? { width, ...(align === 'start' ? { left: 8 } : {}) } : undefined}
         data-testid={testId}
       >
         {children}

@@ -106,7 +106,7 @@ describe('InstructionsModal ("How it works", two-level rebuild)', () => {
     }
   });
 
-  /** The drill editor's section (owner-approved r9, 2026-12-13): after Treenit, with the "Uusi" badge, 11 lines. */
+  /** The drill editor's section (owner-approved r9, 2026-12-13): after Treenit, with the "Uusi" badge, 13 lines. */
   it('"Draw a drill" is in both languages after Training, with a New badge; opened at it, it starts open', async () => {
     for (const lng of ['fi', 'en']) {
       await i18n.changeLanguage(lng);
@@ -119,7 +119,7 @@ describe('InstructionsModal ("How it works", two-level rebuild)', () => {
       expect(section).toHaveAttribute('data-open', 'true');
       expect(section).toHaveTextContent(lng === 'fi' ? 'Piirrä harjoite' : 'Draw a drill');
       expect(section).toHaveTextContent(lng === 'fi' ? 'Uusi' : 'New');
-      expect(section.querySelectorAll('li')).toHaveLength(11);
+      expect(section.querySelectorAll('li')).toHaveLength(13);
       expect(section).toHaveTextContent(lng === 'fi' ? 'se asettuu viivalle verkko ulospäin' : 'it sits on the line, the net facing out');
       expect(section).toHaveTextContent(lng === 'fi' ? 'monistaa vaiheen nuolineen' : 'duplicate the phase with its arrows');
       // Right after the Training section.
