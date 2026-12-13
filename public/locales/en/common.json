@@ -2576,7 +2576,7 @@
         "gameRecords": "Game records and statistics",
         "settings": "Settings and preferences",
         "seasonData": "League and tournament data",
-        "personnelInfo": "Staff details",
+        "personnelInfo": "Personnel information (names, roles, contact details if you choose to enter them)",
         "training": "Practices and drills (schedule, pictures, key points) and, if you turn it on, practice attendance (present / absent)"
       },
       "localDataNote": "This on-device copy is protected by your device and is not directly accessible to us. The synced copy is stored in your private cloud account (see Cloud Sync below).",
@@ -3962,7 +3962,7 @@
     "trainingDrills": "Drills: your own drills with a picture of the pitch, key points and themes, and the ready-made starter drills - \"Copy to my drills\" makes an editable copy. \"New drill\" adds your own.",
     "trainingCard": "On the pitch: open the practice session to see the schedule, the drill on now with its picture, and a timer. It works without a connection.",
     "trainingAttendance": "Attendance (optional, in Training settings): only present or absent is stored for a player.",
-    "trainingShare": "Share: share a practice session as a PDF or images. The files are made on the phone.",
+    "trainingShare": "Share: share a practice session as a PDF or images.",
     "drawTitle": "Draw a drill",
     "newBadge": "New",
     "draw": {

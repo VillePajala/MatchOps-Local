@@ -2576,7 +2576,7 @@
         "gameRecords": "Pelitallenteet ja tilastot",
         "settings": "Asetukset ja mieltymykset",
         "seasonData": "Sarja- ja turnaustiedot",
-        "personnelInfo": "Taustahenkilöiden tiedot",
+        "personnelInfo": "Henkilöstötiedot (nimet, roolit, yhteystiedot jos valitset syöttää ne)",
         "training": "Harjoitustapahtumat ja harjoitteet (aikataulu, kuvat, painopisteet) sekä, jos otat sen käyttöön, harjoitustapahtumien läsnäolo (paikalla / poissa)"
       },
       "localDataNote": "Tämä laitteella oleva kopio on laitteesi suojaama, eikä se ole suoraan meidän käytettävissämme. Synkronoitu kopio tallennetaan yksityiselle pilvitilillesi (katso Pilvisynkronointi alla).",
@@ -3962,7 +3962,7 @@
     "trainingDrills": "Harjoitteet: omat harjoitteesi kenttäkuvineen, painopisteineen ja teemoineen sekä valmiit perusharjoitteet – \"Kopioi omaksi\" tekee muokattavan kopion. \"Uusi harjoite\" lisää oman.",
     "trainingCard": "Harjoitustapahtuma kentällä: avaa harjoitustapahtuma, niin näet aikataulun, menossa olevan harjoitteen kuvineen ja ajastimen. Toimii myös ilman verkkoa.",
     "trainingAttendance": "Läsnäolo (valinnainen, Treenien asetuksissa): pelaajasta tallennetaan vain paikalla tai poissa.",
-    "trainingShare": "Jakaminen: jaa harjoitustapahtuma PDF:nä tai kuvina. Tiedostot luodaan puhelimessa.",
+    "trainingShare": "Jakaminen: jaa harjoitustapahtuma PDF:nä tai kuvina.",
     "drawTitle": "Piirrä harjoite",
     "newBadge": "Uusi",
     "draw": {

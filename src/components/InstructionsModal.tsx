@@ -183,7 +183,7 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, 
                 <li>{t('appGuide.trainingDrills', 'Drills: your own drills with a picture of the pitch, key points and themes, and the ready-made starter drills - "Copy to my drills" makes an editable copy. "New drill" adds your own.')}</li>
                 <li>{t('appGuide.trainingCard', 'On the pitch: open the practice session to see the schedule, the drill on now with its picture, and a timer. It works without a connection.')}</li>
                 <li>{t('appGuide.trainingAttendance', 'Attendance (optional, in Training settings): only present or absent is stored for a player.')}</li>
-                <li>{t('appGuide.trainingShare', 'Share: share a practice session as a PDF or images. The files are made on the phone.')}</li>
+                <li>{t('appGuide.trainingShare', 'Share: share a practice session as a PDF or images.')}</li>
               </ul>
             </div>
           </GuideSection>
