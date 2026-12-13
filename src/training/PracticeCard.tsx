@@ -767,7 +767,7 @@ function Thumb({
     >
       {full ? (
         // r5: the plan's hero never taller than about 220 px (a square or turned picture would fill the screen).
-        <span className="mx-auto block" style={{ width: `min(100%, ${fitBoard({ w: 2000, h: 220 }, item.diagram.area, 340).boxW}px)` }}>
+        <span className="mx-auto block" style={{ width: `min(100%, ${fitBoard({ w: 2000, h: 220 }, item.diagram, 340).boxW}px)` }}>
           <DrillDiagramThumb diagram={item.diagram} gameType={gameType} fallbackWidth={340} />
         </span>
       ) : (

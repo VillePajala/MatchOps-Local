@@ -10,7 +10,7 @@ import type { GameType } from '@/types/game';
 import { DisplayBoard, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
 import { diagramAspect, displayTurned } from './diagram';
 import { turnedBoardStyle } from './DrillDiagramBoard';
-import type { DrillDiagramArea } from './types';
+import type { AreaSpec } from './types';
 import type { DrillDiagram } from './types';
 
 /**
@@ -116,7 +116,7 @@ export interface BoardFit {
  * surface shows it (displayTurned). Without a measured slot the screen box is
  * `fallbackW` wide.
  */
-export function fitBoard(slot: { w: number; h: number }, area: DrillDiagramArea, fallbackW: number): BoardFit {
+export function fitBoard(slot: { w: number; h: number }, area: AreaSpec, fallbackW: number): BoardFit {
   const aspect = diagramAspect(area);
   const turned = displayTurned(area);
   const measured = slot.w > 0 && slot.h > 0;
@@ -329,7 +329,7 @@ export function DiagramFullscreenViewer({
   const playback = usePhasePlayback(diagram);
   const phased = playback.count > 1;
   const pictureSlot = viewerPictureSlot({ w: slot.w, h: phased && slot.h > 0 ? Math.max(0, slot.h - PHASE_CONTROLS_H) : slot.h }, withPoints);
-  const fit = fitBoard(pictureSlot, diagram.area, 320);
+  const fit = fitBoard(pictureSlot, diagram, 320);
   return (
     <FullscreenShell label={title} onClose={onClose} testId="diagram-fullscreen-view">
       <div className="flex flex-shrink-0 items-center gap-2 px-1 pb-1.5">

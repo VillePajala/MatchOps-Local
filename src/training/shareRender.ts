@@ -498,7 +498,7 @@ function createPainter(opts: RenderOptions) {
     // The key picture, then the phase steps.
     if (item.diagram) {
       const diagram = item.diagram;
-      const aspect = displayAspect(diagram.area);
+      const aspect = displayAspect(diagram);
       const p = fit(aspect, W, o.heroMaxH);
       heroH = p.h;
       parts.push(space(34 * k), {
@@ -944,7 +944,7 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
         roundRect(ctx, x, y, cellW, picH, u(4));
         ctx.fill();
         if (item.diagram) {
-          const p = fit(displayAspect(item.diagram.area), cellW, picH);
+          const p = fit(displayAspect(item.diagram), cellW, picH);
           picture(ctx, imageOf(item.diagram, keyFrameIndex(item.diagram), SMALL_PX), x + (cellW - p.w) / 2, y + (picH - p.h) / 2, p.w, p.h, u(3));
           const n = frameCount(item.diagram);
           if (n > 1) phasesBadge(ctx, opts.phasesLabel(n), x + cellW - u(8), y + u(8), u(12));
@@ -1125,7 +1125,7 @@ function createPdfPainter(P: ReturnType<typeof createPainter>, model: ShareModel
     let heroH = 0;
     if (item.diagram) {
       const diagram = item.diagram;
-      const aspect = displayAspect(diagram.area);
+      const aspect = displayAspect(diagram);
       // The mock-up: the picture 60 % and the steps 80 % of the page's width.
       const p = fit(aspect, PW * 0.6, heroMaxH);
       heroH = p.h;

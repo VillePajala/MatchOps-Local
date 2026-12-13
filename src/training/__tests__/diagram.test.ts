@@ -93,6 +93,8 @@ import {
   arrowPolyline,
   gateHalfPx,
   GATE_DEFAULT_R,
+  withGridSize,
+  displayTurned,
 } from '../diagram';
 import { metresPerPx, pitchLandmarks } from '../trainingPitch';
 import { getFieldConfig } from '@/config/fieldConfigs';
@@ -3025,5 +3027,66 @@ describe('the new equipment (owner r14)', () => {
     const d: DrillDiagram = { ...emptyDiagram('half'), objects: [{ type: 'gate', x: 34, y: 50, w: 20 }] };
     expect(hitTest(d, [43, 50], W, H, 2, 2)).toEqual({ list: 'objects', index: 0 });
     expect(hitTest({ ...d, objects: [{ type: 'gate', x: 34, y: 50 }] }, [43, 50], W, H, 2, 2)).toBeNull();
+  });
+});
+
+describe('Ruutu\'s size (owner r14 item 6)', () => {
+  const grid = (gridSize?: { w: number; h: number }): DrillDiagram => ({
+    ...emptyDiagram('grid'),
+    players: [{ id: 'a', x: 34, y: 50, side: 'A' }],
+    ...(gridSize ? { gridSize } : {}),
+  });
+
+  it('absent = 20 x 20 m: a drill saved before draws exactly as before', () => {
+    expect(diagramAspect(grid())).toBe(1);
+    expect(diagramAspect('grid')).toBe(1);
+    expect(evenK(grid())).toBeCloseTo(0.68, 9);
+    expect(metresPerPx(grid(), 400, 400)).toEqual([0.05, 0.05]);
+    expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(grid())))).toEqual(grid());
+  });
+
+  /** @critical */
+  it('the board takes the size\'s shape; metres follow it; a wide one is shown turned like the half pitch', () => {
+    const wide = grid({ w: 30, h: 20 });
+    expect(diagramAspect(wide)).toBeCloseTo(1.5, 9);
+    expect(evenK(wide)).toBeCloseTo(68 / 150, 9);
+    expect(displayTurned(wide)).toBe(true);
+    // A 600 x 400 px board of 30 x 20 m: 0.05 m a pixel each way.
+    const [mx, my] = metresPerPx(wide, 600, 400);
+    expect(mx).toBeCloseTo(0.05, 9);
+    expect(my).toBeCloseTo(0.05, 9);
+    const tall = grid({ w: 10, h: 40 });
+    expect(diagramAspect(tall)).toBeCloseTo(0.25, 9);
+    expect(displayTurned(tall)).toBe(false);
+    // Only Ruutu reads it.
+    expect(diagramAspect({ ...wide, area: 'half' })).toBe(diagramAspect('half'));
+  });
+
+  it('stored as whole metres within 5..60, the default left out; the normalizer keeps valid sizes only', () => {
+    expect(withGridSize(grid(), { w: 30, h: 20 }).gridSize).toEqual({ w: 30, h: 20 });
+    expect(withGridSize(grid(), { w: 2, h: 99.6 }).gridSize).toEqual({ w: 5, h: 60 });
+    expect(withGridSize(grid(), { w: 12.4, h: 12.6 }).gridSize).toEqual({ w: 12, h: 13 });
+    expect('gridSize' in withGridSize(grid({ w: 30, h: 20 }), { w: 20, h: 20 })).toBe(false);
+    expect(withGridSize(grid(), { w: 20, h: 20 })).toEqual(grid());
+    expect(withGridSize(grid(), { w: Number.NaN, h: 10 })).toEqual(grid());
+    const read = (gridSize: unknown) => normalizeDrillDiagram({ ...grid(), gridSize });
+    expect(read({ w: 30, h: 20 })?.gridSize).toEqual({ w: 30, h: 20 });
+    expect(read({ w: 100, h: 1 })?.gridSize).toEqual({ w: 60, h: 5 });
+    expect(read({ w: 20, h: 20 })).not.toHaveProperty('gridSize');
+    expect(read({ w: 'x', h: 20 })).not.toHaveProperty('gridSize');
+    expect(read('30x20')).not.toHaveProperty('gridSize');
+  });
+
+  it('in the reducer: one undo step for the whole drill (every phase); the items keep their places', () => {
+    let s = run(initialEditorState(grid()), { type: 'addFrame' });
+    const steps = s.past.length;
+    s = run(s, { type: 'gridSize', size: { w: 30, h: 20 } });
+    expect(s.past.length).toBe(steps + 1);
+    expect(diagramAtFrame(s.doc, 0).gridSize).toEqual({ w: 30, h: 20 });
+    expect(diagramAtFrame(s.doc, 1).gridSize).toEqual({ w: 30, h: 20 });
+    expect(s.diagram.players[0]).toMatchObject({ x: 34, y: 50 });
+    expect(run(s, { type: 'gridSize', size: { w: 30, h: 20 } })).toBe(s);
+    s = run(s, { type: 'undo' });
+    expect('gridSize' in s.doc).toBe(false);
   });
 });

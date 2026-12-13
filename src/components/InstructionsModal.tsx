@@ -91,6 +91,7 @@ const DRAW_LINES: ReadonlyArray<readonly [string, string, string]> = [
   ['move', 'Move:', 'press a mark and drag. With an arrow tool on, move a player with Select, or hold it first. Tap the empty pitch to clear the selection.'],
   ['guides', 'Guides:', 'drag a mark level with another mark or the middle of the pitch, and it clicks into line along a dashed guide. It also clicks into even gaps with the marks in its row, and orange bars show the equal gaps. Change it under Snap in the ⋯ menu.'],
   ['area', 'Area:', 'select an area and drag a corner or an edge; the opposite side stays put. The edge clicks onto another area\'s edge or a pitch line, and the size shows in metres.'],
+  ['gridSize', 'Grid size:', 'with the Grid area, pick a ready size or your own in metres from the ⋯ menu. The grid changes shape and the marks keep their places. The metres shown come from this size.'],
   ['goal', 'Goals:', 'add or drag a goal near a line and it sits on the line, the net facing out.'],
   ['gate', 'Gate:', 'two cones as one mark. Select the gate and drag its cone to change the width, shown in metres. In the equipment list a gate counts as two cones.'],
   ['several', 'Several at once:', 'long-press a mark, then tap the others. With the Select tool you can also drag over several marks.'],

@@ -56,7 +56,7 @@ function DrillViewPicture({
       >
         <DisplayBoard
           diagram={playback.diagram}
-          boxWidth={fitBoard({ w: Math.max(200, Math.floor(width)), h: maxHeight }, diagram.area, 340).boxW}
+          boxWidth={fitBoard({ w: Math.max(200, Math.floor(width)), h: maxHeight }, diagram, 340).boxW}
           gameType={gameType}
           still
           runoff

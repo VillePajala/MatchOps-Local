@@ -309,7 +309,54 @@ export interface DrillDiagram {
    * share picture, PDF); the Ruutu square has no markings, so it draws the same in every style.
    */
   lines?: PitchLinesStyle;
+  /**
+   * Ruutu's size in metres (owner-approved r14): `w` across the drawing's x axis, `h` along its y
+   * axis, each GRID_SIZE_MIN..GRID_SIZE_MAX. Absent = 20 x 20 m (the size before it could be set),
+   * so a drill saved before it draws exactly as before. Read only while the area is Ruutu; the
+   * board's shape follows it, the items keep their positions on the board.
+   */
+  gridSize?: GridSize;
 }
+
+/** Ruutu's size in metres, across (`w`) and along (`h`). */
+export interface GridSize {
+  w: number;
+  h: number;
+}
+export const GRID_SIZE_MIN = 5;
+export const GRID_SIZE_MAX = 60;
+/** The size of a Ruutu saved before the size could be set. */
+export const GRID_SIZE_DEFAULT: GridSize = { w: 20, h: 20 };
+/** The size menu's ready choices ("Oma koko" sets any other). */
+export const GRID_SIZE_PRESETS: readonly GridSize[] = [
+  { w: 10, h: 10 },
+  { w: 15, h: 15 },
+  { w: 20, h: 20 },
+  { w: 30, h: 20 },
+];
+
+/** One side of Ruutu in whole metres within the bounds, or null when not a number. */
+export const gridSide = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(GRID_SIZE_MAX, Math.max(GRID_SIZE_MIN, v))) : null;
+
+/** Ruutu's size (absent or invalid = 20 x 20 m). */
+export const gridSizeOf = (d: Pick<DrillDiagram, 'gridSize'> | null | undefined): GridSize => {
+  const w = gridSide(d?.gridSize?.w);
+  const h = gridSide(d?.gridSize?.h);
+  return w !== null && h !== null ? { w, h } : GRID_SIZE_DEFAULT;
+};
+
+/**
+ * What decides a board's shape: its area and, for Ruutu, its size. A diagram is one; an area alone
+ * reads Ruutu at its default size (20 x 20 m) - pass the diagram wherever it is at hand.
+ */
+export type AreaSpec = DrillDiagramArea | Pick<DrillDiagram, 'area' | 'gridSize'>;
+
+/** The area of an AreaSpec. */
+export const areaOf = (spec: AreaSpec): DrillDiagramArea => (typeof spec === 'string' ? spec : spec.area);
+
+/** Ruutu's size of an AreaSpec (an area alone: the default). */
+export const gridSizeOfSpec = (spec: AreaSpec): GridSize => (typeof spec === 'string' ? GRID_SIZE_DEFAULT : gridSizeOf(spec));
 
 export const PITCH_LINES_STYLES = ['all', 'bounds', 'faint'] as const;
 export type PitchLinesStyle = (typeof PITCH_LINES_STYLES)[number];
@@ -893,7 +940,15 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     ...optional('itemScale', sizeOf(raw.itemScale, DIAGRAM_SIZE_MIN, DIAGRAM_SIZE_MAX)),
     // The lines style: kept only when not the default (an unknown value reads as `all`).
     ...(raw.lines === 'bounds' || raw.lines === 'faint' ? { lines: raw.lines } : {}),
+    // Ruutu's size: kept only when valid and not the default 20 x 20 m.
+    ...normalGridSize(raw.gridSize),
   };
+}
+
+function normalGridSize(value: unknown): { gridSize?: GridSize } {
+  if (!value || typeof value !== 'object') return {};
+  const g = gridSizeOf({ gridSize: value as GridSize });
+  return g === GRID_SIZE_DEFAULT || (g.w === GRID_SIZE_DEFAULT.w && g.h === GRID_SIZE_DEFAULT.h) ? {} : { gridSize: g };
 }
 
 /** Points on the board, capped; anything not a point is dropped. */

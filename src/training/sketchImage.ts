@@ -29,7 +29,7 @@ export const SKETCH_INK: Record<PenColor, string> = { white: '#ffffff', yellow: 
 
 /** The picture's size in pixels for an area (the longer side SKETCH_IMAGE_MAX_PX). */
 export function sketchImageSize(area: DrillDiagramArea, maxPx: number = SKETCH_IMAGE_MAX_PX): { w: number; h: number } {
-  const aspect = diagramAspect(area);
+  const aspect = diagramAspect({ area });
   return aspect >= 1 ? { w: maxPx, h: Math.round(maxPx / aspect) } : { w: Math.round(maxPx * aspect), h: maxPx };
 }
 

@@ -56,6 +56,13 @@ import {
   PITCH_LINES_STYLES,
   linesOf,
   type PitchLinesStyle,
+  type AreaSpec,
+  type GridSize,
+  GRID_SIZE_DEFAULT,
+  gridSide,
+  gridSizeOf,
+  gridSizeOfSpec,
+  areaOf,
 } from './types';
 
 export type DiagramPoint = [number, number];
@@ -170,6 +177,19 @@ export function withItemScale(d: DrillDiagram, value: number): DrillDiagram {
   return rest;
 }
 
+/** Ruutu's size set (whole metres within the bounds; the key left out at 20 x 20 m, as a drill saved before it). */
+export function withGridSize(d: DrillDiagram, size: GridSize): DrillDiagram {
+  const w = gridSide(size.w);
+  const h = gridSide(size.h);
+  if (w === null || h === null) return d;
+  const now = gridSizeOf(d);
+  const isDefault = w === GRID_SIZE_DEFAULT.w && h === GRID_SIZE_DEFAULT.h;
+  if (w === now.w && h === now.h && (!isDefault || d.gridSize === undefined)) return d;
+  if (!isDefault) return { ...d, gridSize: { w, h } };
+  const { gridSize: _g, ...rest } = d;
+  return rest;
+}
+
 /** The drill's lines style set: the key left out at `all` (as a drill saved before the style has it). */
 export function withLines(d: DrillDiagram, value: PitchLinesStyle): DrillDiagram {
   const next = (PITCH_LINES_STYLES as readonly string[]).includes(value) ? value : 'all';
@@ -228,9 +248,9 @@ export function withDrawings(d: DrillDiagram, drawings: DrillDiagramDrawing[]): 
 export const QUARTER_WIDTH_M = 34;
 export const QUARTER_LENGTH_M = 52.5;
 
-/** Width : height of the drawn area, so discs stay round and a half pitch is wider than long. */
-export function diagramAspect(area: DrillDiagramArea): number {
-  switch (area) {
+/** Width : height of the drawn area, so discs stay round and a half pitch is wider than long; Ruutu by its size. */
+export function diagramAspect(spec: AreaSpec): number {
+  switch (areaOf(spec)) {
     case 'full':
       return PITCH_WIDTH / PITCH_LENGTH;
     case 'half':
@@ -238,8 +258,10 @@ export function diagramAspect(area: DrillDiagramArea): number {
     case 'quarter':
       // A true quarter of a full pitch, 34 m across x 52.5 m along (portrait, its goal end at the top, never turned).
       return QUARTER_WIDTH_M / QUARTER_LENGTH_M;
-    case 'grid':
-      return 1;
+    case 'grid': {
+      const g = gridSizeOfSpec(spec);
+      return g.w / g.h;
+    }
   }
 }
 
@@ -253,17 +275,17 @@ export function diagramAspect(area: DrillDiagramArea): number {
  * drawing keeps its one canonical orientation; what is read stays upright
  * (objectDrawnRot / textDrawnRot with this turn).
  */
-export const displayTurned = (area: DrillDiagramArea): boolean => diagramAspect(area) > 1.05;
+export const displayTurned = (spec: AreaSpec): boolean => diagramAspect(spec) > 1.05;
 
 /** The display's turn in degrees clockwise (0 or 90). */
-export const displayTurn = (area: DrillDiagramArea): 0 | 90 => (displayTurned(area) ? 90 : 0);
+export const displayTurn = (spec: AreaSpec): 0 | 90 => (displayTurned(spec) ? 90 : 0);
 
 /** The width : height of the picture as shown (the turned half pitch is taller than wide). */
-export const displayAspect = (area: DrillDiagramArea): number =>
-  displayTurned(area) ? 1 / diagramAspect(area) : diagramAspect(area);
+export const displayAspect = (spec: AreaSpec): number =>
+  displayTurned(spec) ? 1 / diagramAspect(spec) : diagramAspect(spec);
 
 /** One y unit in x units on screen (full 1, half 0.5, grid 0.68, quarter 1.05): turns diagram units into even ones. */
-export const evenK = (area: DrillDiagramArea): number => PITCH_WIDTH / (diagramAspect(area) * PITCH_LENGTH);
+export const evenK = (spec: AreaSpec): number => PITCH_WIDTH / (diagramAspect(spec) * PITCH_LENGTH);
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -280,11 +302,11 @@ export function toDiagramPoint(px: number, py: number, width: number, height: nu
 
 /** The light grid's step: 4 units across, the same distance on screen along. */
 export const GRID_STEP_X = 4;
-export const gridStepY = (area: DrillDiagramArea): number => GRID_STEP_X / evenK(area);
+export const gridStepY = (spec: AreaSpec): number => GRID_STEP_X / evenK(spec);
 
 /** A point on the nearest grid crossing. */
-export function snapToGrid([x, y]: DiagramPoint, area: DrillDiagramArea): DiagramPoint {
-  const sy = gridStepY(area);
+export function snapToGrid([x, y]: DiagramPoint, spec: AreaSpec): DiagramPoint {
+  const sy = gridStepY(spec);
   return clampPoint([Math.round(x / GRID_STEP_X) * GRID_STEP_X, Math.round(y / sy) * sy]);
 }
 
@@ -475,7 +497,7 @@ export type PlaceResult =
 const CAP = TRAINING_LIMITS.DIAGRAM_ITEMS_MAX;
 
 /** The zone a zone tool puts down with one tap: a box about a third of the board wide, or a line. */
-function defaultZone(tool: ZoneTool, [x, y]: DiagramPoint, area: DrillDiagramArea): DrillDiagramZone {
+function defaultZone(tool: ZoneTool, [x, y]: DiagramPoint, area: AreaSpec): DrillDiagramZone {
   const w = 20;
   const h = round1(20 / evenK(area));
   if (tool === 'zone_line') {
@@ -517,13 +539,13 @@ export function placeItem(
   }
   if (isZoneTool(tool)) {
     if (diagram.zones.length >= CAP) return { ok: false, reason: 'full' };
-    const zone = defaultZone(tool, [x, y], diagram.area);
+    const zone = defaultZone(tool, [x, y], diagram);
     return { ok: true, diagram: { ...diagram, zones: [...diagram.zones, zone] }, ref: { list: 'zones', index: diagram.zones.length } };
   }
   if (diagram.objects.length >= CAP) return { ok: false, reason: 'full' };
   const object: DrillDiagramObject = { type: tool, x, y, ...(opts.color && COLOURED_OBJECTS.includes(tool) ? { color: opts.color } : {}) };
   // A goal put down near a line sits on it, its net facing out (snapGoalToLine).
-  const placed = snapGoalToLine(object, diagram.area, itemScaleOf(diagram));
+  const placed = snapGoalToLine(object, diagram, itemScaleOf(diagram));
   return { ok: true, diagram: { ...diagram, objects: [...diagram.objects, placed] }, ref: { list: 'objects', index: diagram.objects.length } };
 }
 
@@ -677,7 +699,7 @@ export function rotateItems(diagram: DrillDiagram, refs: readonly DiagramItemRef
 }
 
 /** The angle (degrees clockwise from "up") from the centre to the point, on screen; to `stepDeg`. */
-export function angleTo(centre: DiagramPoint, at: DiagramPoint, area: DrillDiagramArea, stepDeg = 15): number {
+export function angleTo(centre: DiagramPoint, at: DiagramPoint, area: AreaSpec, stepDeg = 15): number {
   const k = evenK(area);
   const dx = at[0] - centre[0];
   const dy = (at[1] - centre[1]) * k;
@@ -687,7 +709,7 @@ export function angleTo(centre: DiagramPoint, at: DiagramPoint, area: DrillDiagr
 }
 
 /** The bend that puts the middle of the arrow's curve at the point (0 near the straight line). */
-export function bendFor(arrow: Pick<DrillDiagramArrow, 'from' | 'to'>, at: DiagramPoint, area: DrillDiagramArea): number {
+export function bendFor(arrow: Pick<DrillDiagramArrow, 'from' | 'to'>, at: DiagramPoint, area: AreaSpec): number {
   const k = evenK(area);
   const dx = arrow.to[0] - arrow.from[0];
   const dy = (arrow.to[1] - arrow.from[1]) * k;
@@ -702,7 +724,7 @@ export function bendFor(arrow: Pick<DrillDiagramArrow, 'from' | 'to'>, at: Diagr
 }
 
 /** Where the middle of the arrow's curve is (its bend handle). */
-export function arrowMiddle(a: DrillDiagramArrow, area: DrillDiagramArea): DiagramPoint {
+export function arrowMiddle(a: DrillDiagramArrow, area: AreaSpec): DiagramPoint {
   const k = evenK(area);
   const bend = a.bend ?? 0;
   const dx = a.to[0] - a.from[0];
@@ -713,7 +735,7 @@ export function arrowMiddle(a: DrillDiagramArrow, area: DrillDiagramArea): Diagr
 }
 
 /** A box zone's corner handle dragged to the point: the box resized about its centre (rotation kept). */
-export function resizeZoneTo(z: DrillDiagramZone, at: DiagramPoint, area: DrillDiagramArea): DrillDiagramZone {
+export function resizeZoneTo(z: DrillDiagramZone, at: DiagramPoint, area: AreaSpec): DrillDiagramZone {
   if (z.kind === 'line') return z;
   const k = evenK(area);
   const [cx, cy] = zoneCentre(z);
@@ -729,7 +751,7 @@ export function resizeZoneTo(z: DrillDiagramZone, at: DiagramPoint, area: DrillD
 }
 
 /** A box zone's lower-right corner (its resize handle), turned with the box. */
-export function zoneCorner(z: DrillDiagramZone, area: DrillDiagramArea): DiagramPoint {
+export function zoneCorner(z: DrillDiagramZone, area: AreaSpec): DiagramPoint {
   if (z.kind === 'line') return [z.x2, z.y2];
   const k = evenK(area);
   const [cx, cy] = zoneCentre(z);
@@ -766,7 +788,7 @@ export function resizeSideOf(index: number | undefined): [number, number] | null
 }
 
 /** A box's or a circle's box on the screen's axes (diagram units), when it is turned a whole quarter; else null. */
-export function zoneBounds(z: DrillDiagramZone, area: DrillDiagramArea): { x0: number; y0: number; x1: number; y1: number } | null {
+export function zoneBounds(z: DrillDiagramZone, area: AreaSpec): { x0: number; y0: number; x1: number; y1: number } | null {
   if (z.kind === 'line') return null;
   const rot = normDeg(z.rot ?? 0);
   if (rot % 90 !== 0) return null;
@@ -797,7 +819,7 @@ export function resizeZoneSide(
   z: DrillDiagramZone,
   side: readonly [number, number],
   at: DiagramPoint,
-  area: DrillDiagramArea,
+  area: AreaSpec,
   snap: EdgeSnap | null = null,
 ): { zone: DrillDiagramZone; guides: AlignGuides | null } {
   if (z.kind === 'line') return { zone: z, guides: null };
@@ -908,7 +930,7 @@ export function duplicateItems(
   // A copy starts free (owner r14: the copy of a locked item is the one the coach moves next).
   d = setLocked(d, added, false);
   const step = 4;
-  return { ok: true, diagram: translateItems(d, added, step, step / evenK(diagram.area)), refs: added };
+  return { ok: true, diagram: translateItems(d, added, step, step / evenK(diagram)), refs: added };
 }
 
 /** Points the align actions work on: players, things and texts. */
@@ -953,7 +975,7 @@ export function alignItems(diagram: DrillDiagram, refs: readonly DiagramItemRef[
   const at = pts.map((r, order) => ({ r, order, p: itemAnchor(diagram, r) }));
   const next = new Map<string, DiagramPoint>();
   const key = (r: DiagramItemRef) => `${r.list}:${r.index}`;
-  const k = evenK(diagram.area);
+  const k = evenK(diagram);
   const radius = PITCH_WIDTH * DISC_SHARE[diagram.area] * (diagram.itemScale ?? 1);
   // The least gap along the line, in x units; on the y axis the same length on the screen.
   const minX = radius * 3;
@@ -1114,12 +1136,12 @@ export function goalOnLine(o: Pick<DrillDiagramObject, 'type' | 'x' | 'y' | 'rot
  * to the line), the net facing out (rot set). The nearest line within GOAL_SNAP_DEPTHS of its depth;
  * none near: the goal as it is. `scale` = the drawing's size times the goal's own.
  */
-export function snapGoalToLine<O extends DrillDiagramObject>(o: O, area: DrillDiagramArea, scale: number): O {
+export function snapGoalToLine<O extends DrillDiagramObject>(o: O, area: AreaSpec, scale: number): O {
   if (!isGoalObject(o.type)) return o;
   const k = evenK(area);
-  const reach = GOAL_SNAP_DEPTHS * goalDepthUnits(o.type, area, scale);
+  const reach = GOAL_SNAP_DEPTHS * goalDepthUnits(o.type, areaOf(area), scale);
   let best: { l: GoalLine; d: number } | null = null;
-  for (const l of goalLines(area)) {
+  for (const l of goalLines(areaOf(area))) {
     const d = l.axis === 'y' ? Math.abs(o.y - l.at) * k : Math.abs(o.x - l.at);
     if (d <= reach && (!best || d < best.d)) best = { l, d };
   }
@@ -1128,7 +1150,7 @@ export function snapGoalToLine<O extends DrillDiagramObject>(o: O, area: DrillDi
   // On the full pitch's halfway line the goal stays on the side it was put on (its net that way).
   const rot = l.rot === 'side' ? (o.y < l.at ? 0 : o.y > l.at ? 180 : normDeg(o.rot ?? 0) === 180 ? 180 : 0) : l.rot;
   // Along the line the whole goal stays on it (its posts not past a corner), when it fits.
-  const halfW = (DISC_SHARE[area] * PITCH_WIDTH * GOAL_SHAPE_R[o.type].width * scale) / 2;
+  const halfW = (DISC_SHARE[areaOf(area)] * PITCH_WIDTH * GOAL_SHAPE_R[o.type].width * scale) / 2;
   const along = (v: number, len: number, half: number) => (2 * half < len ? Math.min(len - half, Math.max(half, v)) : v);
   const [x, y] = clampPoint(l.axis === 'y' ? [along(o.x, PITCH_WIDTH, halfW), l.at] : [l.at, along(o.y, PITCH_LENGTH, halfW / k)]);
   return withRot({ ...o, x, y }, rot);
@@ -1157,7 +1179,7 @@ export function goalDrawnCentre(o: Pick<DrillDiagramObject, 'type' | 'x' | 'y' |
 export function snapGoalAt(d: DrillDiagram, index: number): DrillDiagram {
   const o = d.objects[index];
   if (!o || !isGoalObject(o.type)) return d;
-  const next = snapGoalToLine(o, d.area, itemScaleOf(d) * ownScale(o));
+  const next = snapGoalToLine(o, d, itemScaleOf(d) * ownScale(o));
   return next === o ? d : { ...d, objects: d.objects.map((x, i) => (i === index ? next : x)) };
 }
 
@@ -1202,7 +1224,7 @@ export function selectionCompanions(diagram: DrillDiagram, refs: readonly Diagra
   const ends: number[] = [];
   const players = valid.filter((r) => r.list === 'players').map((r) => diagram.players[r.index]);
   if (players.length === 0) return { whole, ends };
-  const k = evenK(diagram.area);
+  const k = evenK(diagram);
   const disc = PITCH_WIDTH * (DISC_SHARE[diagram.area] ?? DISC_SHARE.half) * itemScaleOf(diagram);
   const near = (pt: DiagramPoint, x: number, y: number, scale: number) => Math.hypot(pt[0] - x, (pt[1] - y) * k) <= disc * scale * ATTACH_REACH;
   const onPlayer = (pt: DiagramPoint) => players.some((p) => near(pt, p.x, p.y, ownScale(p)));
@@ -1251,7 +1273,7 @@ export function transformSelection(diagram: DrillDiagram, refs: readonly Diagram
   const companions = selectionCompanions(diagram, picked);
   const valid = [...picked, ...companions.whole];
   const endsOnly = new Set(companions.ends);
-  const k = evenK(diagram.area);
+  const k = evenK(diagram);
   const b = bounds(diagram, valid);
   // The box in even units and its middle.
   const cx = (b.minX + b.maxX) / 2;
@@ -1566,7 +1588,7 @@ export function dashEndOffset(len: number, dash: readonly number[]): number {
 const toEven = (p: DiagramPoint, k: number): DiagramPoint => [p[0], p[1] * k];
 
 /** An old single bend as one waypoint on the middle of its curve (the arrow keeps its look closely). */
-export function bendToVia(a: DrillDiagramArrow, area: DrillDiagramArea): DrillDiagramArrow {
+export function bendToVia(a: DrillDiagramArrow, area: AreaSpec): DrillDiagramArrow {
   if (a.bend === undefined) return a;
   const { bend: _b, ...rest } = a;
   if (hasVia(a) || a.bend === 0) return rest;
@@ -1578,7 +1600,7 @@ export function bendToVia(a: DrillDiagramArrow, area: DrillDiagramArea): DrillDi
  * nearest to it. Returns the arrow with the waypoint (an old bend becomes a
  * waypoint first) and the new waypoint's index; null when the route is full.
  */
-export function insertVia(a: DrillDiagramArrow, at: DiagramPoint, area: DrillDiagramArea): { arrow: DrillDiagramArrow; index: number } | null {
+export function insertVia(a: DrillDiagramArrow, at: DiagramPoint, area: AreaSpec): { arrow: DrillDiagramArrow; index: number } | null {
   const base = bendToVia(a, area);
   const via = base.via ?? [];
   if (via.length >= TRAINING_LIMITS.DIAGRAM_VIA_MAX) return null;
@@ -1654,7 +1676,7 @@ const STROKE_MIN = 1.5;
  * count), clamped onto the board and rounded. Never more than
  * DIAGRAM_STROKE_POINTS_MAX points; null for a tap.
  */
-export function strokeFromPath(raw: readonly DiagramPoint[], area: DrillDiagramArea): DiagramPoint[] | null {
+export function strokeFromPath(raw: readonly DiagramPoint[], area: AreaSpec): DiagramPoint[] | null {
   const k = evenK(area);
   const pts = raw.map((p) => toEven(clampPoint(p), k));
   if (pts.length < 2 || polylineLength(pts) < STROKE_MIN) return null;
@@ -2101,7 +2123,7 @@ export function addFormation(
   id: FormationId,
   centre: DiagramPoint = [PITCH_WIDTH / 2, PITCH_LENGTH / 2],
 ): { ok: true; diagram: DrillDiagram; refs: DiagramItemRef[] } | { ok: false } {
-  const k = evenK(diagram.area);
+  const k = evenK(diagram);
   const { players = [], objects = [], arrows = [], zones = [] } = formationPieces(id);
   if (
     diagram.players.length + players.length > CAP ||
@@ -2595,12 +2617,12 @@ export function alignTargets(d: DrillDiagram, selected: DiagramItemRef[], input:
   const ey: number[] = [...(input.edges?.ys ?? [])];
   d.zones.forEach((z, index) => {
     if (hasRef(refs, { list: 'zones', index })) return;
-    const b = zoneBounds(z, d.area);
+    const b = zoneBounds(z, d);
     if (!b) return;
     ex.push(b.x0, b.x1);
     ey.push(b.y0, b.y1);
   });
-  const own = refs.length === 1 && refs[0].list === 'zones' ? zoneBounds(d.zones[refs[0].index], d.area) : null;
+  const own = refs.length === 1 && refs[0].list === 'zones' ? zoneBounds(d.zones[refs[0].index], d) : null;
   // Equal spacing (owner r14): one point item dragged among the other point items.
   let points: DiagramPoint[] | undefined;
   if (refs.length === 1 && POINT_LISTS.includes(refs[0].list)) {
@@ -2809,6 +2831,8 @@ export type DiagramEditorAction =
   | { type: 'itemScale'; value: number }
   /** "Kentän viivat": the whole drill's lines style (every phase; one undo step). */
   | { type: 'lines'; value: PitchLinesStyle }
+  /** Ruutu's size in metres (owner-approved r14), for the whole drill. */
+  | { type: 'gridSize'; size: GridSize }
   | { type: 'setObject'; patch: ObjectPatch }
   | { type: 'setArrow'; patch: ArrowPatch }
   | { type: 'setZone'; patch: ZonePatch }
@@ -2907,7 +2931,7 @@ function commit(state: DiagramEditorState, diagram: DrillDiagram, opts: CommitOp
   };
 }
 
-const snapIf = (state: DiagramEditorState, p: DiagramPoint): DiagramPoint => (state.snapMode === 'grid' ? snapToGrid(p, state.diagram.area) : p);
+const snapIf = (state: DiagramEditorState, p: DiagramPoint): DiagramPoint => (state.snapMode === 'grid' ? snapToGrid(p, state.diagram) : p);
 
 /** The one selected item, if exactly one is selected. */
 const single = (state: DiagramEditorState): DiagramItemRef | null => (state.selected.length === 1 ? state.selected[0] : null);
@@ -2928,7 +2952,7 @@ function applyHandle(
   const ref = single(state);
   // A locked item keeps its shape (owner r14; it shows no handles either).
   if (!ref || isLocked(base, ref)) return base;
-  const area = base.area;
+  const area: AreaSpec = base;
   const at = handle === 'rotate' || handle === 'bend' || handle === 'stretch' ? clampPoint(rawAt) : snapIf(state, clampPoint(rawAt));
   if (handle === 'stretch' && ref.list === 'objects') {
     // A gate's width (owner r14): twice the finger's distance from its middle along its line, the middle kept.
@@ -3062,7 +3086,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       let guides: AlignGuides | null = null;
       if (state.snapMode === 'grid') {
         const anchor = itemAnchor(base, moving[0]);
-        const target = snapToGrid([anchor[0] + dx, anchor[1] + dy], base.area);
+        const target = snapToGrid([anchor[0] + dx, anchor[1] + dy], base);
         dx = target[0] - anchor[0];
         dy = target[1] - anchor[1];
       } else if (state.snapMode === 'guides' && state.align) {
@@ -3087,7 +3111,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
         // A box's side or corner (owner r13): that side follows the finger, snapping to edges with the guides.
         const e = state.snapMode === 'guides' ? state.align?.edges : undefined;
         const snap = e ? { xs: e.xs, ys: e.ys, tol: state.align!.tol } : null;
-        const r = resizeZoneSide(box, side, snapIf(state, clampPoint(action.at)), base.area, snap);
+        const r = resizeZoneSide(box, side, snapIf(state, clampPoint(action.at)), base, snap);
         return { ...state, dragBase: base, diagram: { ...base, zones: patchAt(base.zones, one.index, () => r.zone) }, guides: r.guides };
       }
       return { ...state, dragBase: base, diagram: applyHandle(state, base, action.handle, action.at, action.index, action.insertAt, action.turn, action.offset) };
@@ -3114,7 +3138,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       return result.ok ? commit(state, result.diagram, { selected: [result.ref] }) : { ...state, full: true };
     }
     case 'drawStroke': {
-      const points = strokeFromPath(action.points, state.diagram.area);
+      const points = strokeFromPath(action.points, state.diagram);
       if (!points) return state;
       const result = addDrawing(state.diagram, points, state.pen.color, state.pen.w);
       return result.ok ? commit(state, result.diagram, { selected: [] }) : { ...state, full: true };
@@ -3127,7 +3151,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       let next: DrillDiagramArrow;
       if (action.type === 'removeVia') next = removeVia(arrow, action.index);
       else {
-        const added = insertVia(arrow, snapIf(state, action.at), state.diagram.area);
+        const added = insertVia(arrow, snapIf(state, action.at), state.diagram);
         if (!added) return { ...state, full: true };
         next = added.arrow;
       }
@@ -3212,6 +3236,10 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     }
     case 'lines': {
       const next = withLines(state.diagram, action.value);
+      return next === state.diagram ? state : commit(state, next);
+    }
+    case 'gridSize': {
+      const next = withGridSize(state.diagram, action.size);
       return next === state.diagram ? state : commit(state, next);
     }
     case 'setPlayer': {
@@ -3504,7 +3532,7 @@ export function handlesFor(
       return [
         { kind: 'from', at: px(a.from) },
         { kind: 'to', at: px(a.to) },
-        { kind: 'bend', at: px(arrowMiddle(a, d.area)) },
+        { kind: 'bend', at: px(arrowMiddle(a, d)) },
       ];
     }
     case 'drawings':
@@ -3520,7 +3548,7 @@ export function handlesFor(
       const halfH = (z.h * sy) / 2;
       if (z.kind === 'circle') {
         return [
-          { kind: 'resize', at: px(zoneCorner(z, d.area)) },
+          { kind: 'resize', at: px(zoneCorner(z, d)) },
           { kind: 'rotate', at: up(px(zoneCentre(z)), z.rot ?? 0, halfH + HANDLE_GAP) },
         ];
       }

@@ -87,7 +87,7 @@ function DrillHero({
     return () => window.clearTimeout(id);
   }, [auto, reduced, count, playing, toggle]);
 
-  const aspect = displayAspect(diagram.area);
+  const aspect = displayAspect(diagram);
   const width = room.w > 0 ? room.w : 360;
   const boxW = Math.floor(room.h > 0 ? Math.min(width, room.h * HERO_MAX_VH * aspect) : width);
   const onPill = () => {

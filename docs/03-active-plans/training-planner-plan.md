@@ -1064,7 +1064,14 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   stretch handle on its cone sets `w` - the width in even units - shown in metres while dragged;
   Välineet counts it as 2 kartiota, since the kit list says what to carry), Palautusseinä
   (rebounder, turns; "Palautus-seinä" breaks with a soft hyphen) and Kulmalippu (corner flag,
-  upright); new equipment kinds `rebounder` and `corner_flag`.
+  upright); new equipment kinds `rebounder` and `corner_flag`. Ruutu's size (item 6): in the "..."
+  menu while the area is Ruutu, ready sizes 10 x 10, 15 x 15, 20 x 20, 30 x 20 m and "Oma koko"
+  (whole metres, 5..60, set on Enter or leaving the field); stored as optional `gridSize: {w, h}`
+  (w across the drawing's x axis, absent = 20 x 20, the default never stored), for the whole
+  drill; the board's aspect is w : h (`diagramAspect` / `evenK` / `metresPerPx` take an
+  `AreaSpec` - the diagram - so every surface, the share picture and the PDF follow), a wide size is
+  shown turned like the half pitch, items keep their positions, and the area and arrow metres use
+  it. The size shows in the menu only, never in pictures.
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 

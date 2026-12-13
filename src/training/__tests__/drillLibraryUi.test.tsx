@@ -1250,7 +1250,7 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
     expect(section).toHaveAttribute('data-open', 'true');
     expect(section).toHaveTextContent('Draw a drill');
     expect(section).toHaveTextContent('New');
-    expect(within(section).getAllByRole('listitem')).toHaveLength(17);
+    expect(within(section).getAllByRole('listitem')).toHaveLength(18);
     expect(section).toHaveTextContent('it sits on the line, the net facing out');
     expect(section).toHaveTextContent("the opposite side stays put");
     expect(screen.getByTestId('instructions-modal').className).toContain('z-[95]');
@@ -4307,5 +4307,62 @@ describe('DrillDiagramEditor: r14 - Lukitse, draw order, metres, new equipment',
     // From the middle (170 px) to 220 px is 10 units: 20 units wide.
     expect(lastDiagram(onChange).objects[0].w).toBeCloseTo(20, 0);
     expect(screen.queryByTestId('diagram-measure')).not.toBeInTheDocument();
+  });
+});
+
+describe('DrillDiagramEditor: Ruutu\'s size (owner r14 item 6)', () => {
+  const grid = (): DrillDiagram => ({ ...drill().diagram!, area: 'grid', players: [{ id: 'a', x: 34, y: 50, side: 'A' }], arrows: [], objects: [], zones: [], texts: [] });
+
+  /** @critical */
+  it('in the "..." menu only for Ruutu: a ready size reshapes the board, saved; "Oma koko" sets any size within bounds', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={grid()} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    const menu = screen.getByTestId('diagram-actions-menu');
+    expect(within(menu).getByTestId('diagram-grid-size-value')).toHaveTextContent('20 × 20 m');
+    expect(within(menu).getByTestId('diagram-grid-size-20x20')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('drill-diagram-box')).not.toHaveAttribute('data-turned', 'true');
+    fireEvent.click(within(menu).getByTestId('diagram-grid-size-30x20'));
+    expect(lastDiagram(onChange).gridSize).toEqual({ w: 30, h: 20 });
+    expect(lastDiagram(onChange).players[0]).toMatchObject({ x: 34, y: 50 });
+    // 30 x 20 is wider than long: shown turned, as the half pitch.
+    expect(screen.getByTestId('drill-diagram-box')).toHaveAttribute('data-turned', 'true');
+    expect(within(screen.getByTestId('diagram-actions-menu')).getByTestId('diagram-grid-size-value')).toHaveTextContent('30 × 20 m');
+    // Oma koko: typed sides, clamped to 5..60, set on Enter / leaving the field.
+    fireEvent.click(within(screen.getByTestId('diagram-actions-menu')).getByTestId('diagram-grid-size-custom'));
+    const w = screen.getByTestId('diagram-grid-size-w');
+    const h = screen.getByTestId('diagram-grid-size-h');
+    fireEvent.change(w, { target: { value: '12' } });
+    fireEvent.keyDown(w, { key: 'Enter' });
+    expect(lastDiagram(onChange).gridSize).toEqual({ w: 12, h: 20 });
+    fireEvent.change(h, { target: { value: '400' } });
+    fireEvent.blur(h);
+    expect(lastDiagram(onChange).gridSize).toEqual({ w: 12, h: 60 });
+    expect(h).toHaveValue(60);
+    // Empty: nothing changes, the field shows the size again.
+    fireEvent.change(w, { target: { value: '' } });
+    fireEvent.blur(w);
+    expect(w).toHaveValue(12);
+    // Back to 20 x 20: the key is gone (as a drill saved before).
+    fireEvent.click(within(screen.getByTestId('diagram-actions-menu')).getByTestId('diagram-grid-size-20x20'));
+    expect('gridSize' in lastDiagram(onChange)).toBe(false);
+  });
+
+  it('not shown for a pitch; the area label in metres uses the size', () => {
+    const onChange = jest.fn();
+    const areas: DrillDiagram = { ...grid(), players: [], gridSize: { w: 40, h: 40 }, zones: [{ kind: 'rect', x: 10, y: 10, w: 20, h: 20 }] };
+    renderEditor(<DrillDiagramEditor value={areas} onChange={onChange} />);
+    tapBoard(100, 75);
+    const el = surface();
+    fireEvent.pointerDown(el, { ...onScreen(el, 150, 50), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, 160, 50), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, 170, 50), pointerId: 1 });
+    // 24 x 20 units of a 40 x 40 m square: 14 x 8 m.
+    expect(screen.getByTestId('diagram-zone-size')).toHaveTextContent('14 × 8 m');
+    fireEvent.pointerUp(el, { ...onScreen(el, 170, 50), pointerId: 1 });
+    cleanup();
+    renderEditor(<DrillDiagramEditor value={{ ...grid(), area: 'half' }} onChange={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    expect(screen.queryByTestId('diagram-grid-size')).not.toBeInTheDocument();
   });
 });

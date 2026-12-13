@@ -125,6 +125,7 @@ import {
   TRAINING_LIMITS,
   type DiagramColor,
   type DrillDiagram,
+  type AreaSpec,
   type DrillDiagramArea,
   type DrillDiagramDrawing,
   type DrillObjectType,
@@ -133,6 +134,13 @@ import {
   PITCH_LINES_STYLES,
   linesOf,
   type PitchLinesStyle,
+  areaOf,
+  type GridSize,
+  GRID_SIZE_MAX,
+  GRID_SIZE_MIN,
+  GRID_SIZE_PRESETS,
+  gridSide,
+  gridSizeOf,
 } from './types';
 
 /**
@@ -380,13 +388,13 @@ const editorRun = (area: DrillDiagramArea): number => (area === 'full' || area =
  * edge (a few px of it hidden there). A larger goal's net draws on over the margin (under the top
  * bar or the sheet that part is hidden); the pitch is never moved or resized for it.
  */
-export function editorMargins(room: { w: number; h: number }, area: DrillDiagramArea, fallbackW: number): { run: number; sides: { l: number; r: number } } {
+export function editorMargins(room: { w: number; h: number }, area: AreaSpec, fallbackW: number): { run: number; sides: { l: number; r: number } } {
   const turned = displayTurned(area);
-  const run0 = editorRun(area);
-  const sides0 = turned && area === 'half' ? { l: HALF_SIDE_LEFT_PX, r: HALF_SIDE_RIGHT_PX } : { l: FIELD_SIDE_PX, r: FIELD_SIDE_PX };
+  const run0 = editorRun(areaOf(area));
+  const sides0 = turned && areaOf(area) === 'half' ? { l: HALF_SIDE_LEFT_PX, r: HALF_SIDE_RIGHT_PX } : { l: FIELD_SIDE_PX, r: FIELD_SIDE_PX };
   // The disc radius of a board fitted with the normal margins (near enough for the margin's size).
   const rough = fitBoard({ w: Math.max(1, room.w - sides0.l - sides0.r), h: Math.max(1, room.h) }, area, fallbackW);
-  const r = boardDiscRadius(rough.width, false, area);
+  const r = boardDiscRadius(rough.width, false, areaOf(area));
   const ends = Math.ceil(GOAL_SHAPE_R.goal.depth * r + 2);
   return { run: Math.max(run0, ends), sides: sides0 };
 }
@@ -415,7 +423,7 @@ export interface EditorPitchPlace {
  */
 export function fitEditorPitch(
   room: { w: number; h: number },
-  area: DrillDiagramArea,
+  area: AreaSpec,
   barBottom: number,
   fallbackW: number,
   sheetPx: number,
@@ -425,8 +433,8 @@ export function fitEditorPitch(
     return { fit, left: 0, top: 0, grass: { top: 0, h: 0 }, lines: { w: fit.boxW, h: fit.boxH, top: 0 } };
   }
   // The lines' inset from the board's own edges, then on the screen (turned: the goal line is on the right).
-  const m = hasPitchLines(area) ? TRAINING_LINE_MARGIN : 0;
-  const own = { t: m, l: m, r: m, b: area === 'half' ? 0 : m };
+  const m = hasPitchLines(areaOf(area)) ? TRAINING_LINE_MARGIN : 0;
+  const own = { t: m, l: m, r: m, b: areaOf(area) === 'half' ? 0 : m };
   const turned = displayTurned(area);
   const ins = turned ? { l: own.b, r: own.t, t: own.l, b: own.r } : { l: own.l, r: own.r, t: own.t, b: own.b };
   const { run, sides } = editorMargins(room, area, fallbackW);
@@ -465,7 +473,7 @@ export interface EditorLayout extends EditorPitchPlace {
  * height, the pitch gives those px up and the row shows. What is left over (less than a row) goes
  * to the grass, the lines centred in it. Unmeasured (the first paint, jsdom): the magnet row.
  */
-export function planEditorLayout(room: { w: number; h: number }, area: DrillDiagramArea, barBottom: number, fallbackW: number): EditorLayout {
+export function planEditorLayout(room: { w: number; h: number }, area: AreaSpec, barBottom: number, fallbackW: number): EditorLayout {
   if (!(room.w > 0 && room.h > 0)) {
     return { ...fitEditorPitch(room, area, barBottom, fallbackW, sheetHeightFor(1)), rows: 1, sheetH: sheetHeightFor(1), borrowed: 0 };
   }
@@ -1150,6 +1158,99 @@ interface Gesture {
   held?: boolean;
 }
 
+/**
+ * Ruutu's size (owner-approved r14), in the "..." menu while the area is Ruutu: the ready sizes and
+ * "Oma koko" (width and length in whole metres, GRID_SIZE_MIN..MAX, set when the field is left or
+ * Enter is pressed). The board takes the size's shape; the marks keep their places on it.
+ */
+function GridSizeControl({ size, onSize }: { size: GridSize; onSize: (size: GridSize) => void }) {
+  const { t } = useTranslation();
+  const preset = GRID_SIZE_PRESETS.some((p) => p.w === size.w && p.h === size.h);
+  const [custom, setCustom] = useState(!preset);
+  const [draft, setDraft] = useState({ w: String(size.w), h: String(size.h) });
+  // The fields follow a size set elsewhere (a ready size, undo): adjusted while rendering, no effect.
+  const [shown, setShown] = useState(size);
+  if (shown.w !== size.w || shown.h !== size.h) {
+    setShown(size);
+    setDraft({ w: String(size.w), h: String(size.h) });
+  }
+  const apply = () => {
+    const w = gridSide(Number(draft.w));
+    const h = gridSide(Number(draft.h));
+    if (w === null || h === null || draft.w.trim() === '' || draft.h.trim() === '') {
+      setDraft({ w: String(size.w), h: String(size.h) });
+      return;
+    }
+    setDraft({ w: String(w), h: String(h) });
+    if (w !== size.w || h !== size.h) onSize({ w, h });
+  };
+  const chip = (on: boolean) =>
+    `flex h-11 min-w-0 flex-1 items-center justify-center rounded-[12px] px-1 text-[12.5px] font-semibold tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+      on ? 'bg-white/[0.08] text-action ring-2 ring-inset ring-action' : 'bg-white/[0.03] text-ink-2 hover:bg-white/[0.06]'
+    }`;
+  const field = (key: 'w' | 'h', label: string) => (
+    <label className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[12px] bg-white/[0.04] px-2.5">
+      <span className="text-[12.5px] text-ink-3">{label}</span>
+      <input
+        type="number"
+        inputMode="numeric"
+        min={GRID_SIZE_MIN}
+        max={GRID_SIZE_MAX}
+        step={1}
+        value={draft[key]}
+        onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
+        onBlur={apply}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') apply();
+        }}
+        className="h-11 w-full min-w-0 bg-transparent text-right text-[15px] font-semibold tabular-nums text-ink focus:outline-none"
+        data-testid={`diagram-grid-size-${key}`}
+      />
+      <span className="text-[12.5px] text-ink-3">m</span>
+    </label>
+  );
+  return (
+    <div className="px-1 pb-1.5" data-testid="diagram-grid-size">
+      <p className="flex items-baseline gap-2 px-2 pb-1 pt-0.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3" id="diagram-grid-size-label">
+        {t('training.diagram.gridSizeLabel', 'Grid size')}
+        <span className="normal-case tracking-normal tabular-nums text-ink-2" data-testid="diagram-grid-size-value">
+          {t('training.diagram.gridSizeValue', '{{w}} × {{h}} m', { w: size.w, h: size.h })}
+        </span>
+      </p>
+      <div role="group" aria-labelledby="diagram-grid-size-label" className="flex gap-1">
+        {GRID_SIZE_PRESETS.map((p) => {
+          const on = !custom && p.w === size.w && p.h === size.h;
+          return (
+            <button
+              key={`${p.w}x${p.h}`}
+              type="button"
+              role="menuitemradio"
+              aria-checked={on}
+              onClick={() => {
+                setCustom(false);
+                onSize(p);
+              }}
+              className={chip(on)}
+              data-testid={`diagram-grid-size-${p.w}x${p.h}`}
+            >
+              {`${p.w} × ${p.h}`}
+            </button>
+          );
+        })}
+        <button type="button" role="menuitemradio" aria-checked={custom} onClick={() => setCustom(true)} className={chip(custom)} data-testid="diagram-grid-size-custom">
+          {t('training.diagram.gridSizeCustom', 'Custom')}
+        </button>
+      </div>
+      {custom && (
+        <div className="flex gap-1.5 pt-1.5" data-testid="diagram-grid-size-fields">
+          {field('w', t('training.diagram.gridSizeW', 'Width'))}
+          {field('h', t('training.diagram.gridSizeH', 'Length'))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function DrillDiagramEditor({ value, gameType = 'soccer', onChange, onFullscreenChange, overlay }: DrillDiagramEditorProps) {
   const { t, i18n } = useTranslation();
   const [state, dispatch] = useReducer(diagramEditorReducer, value, (v) => ({ ...initialEditorState(v), snapMode: readSnapMode() }));
@@ -1240,7 +1341,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   }, []);
   // The form's preview: the container's width, never taller than about half the screen - shown
   // the one way every surface shows it (fitBoard: a half pitch turned, goal on the right).
-  const inlineFit = fitBoard({ w: containerW > 0 ? containerW : 340, h: Math.max(200, viewportH * 0.45) }, diagram.area, 340);
+  const inlineFit = fitBoard({ w: containerW > 0 ? containerW : 340, h: Math.max(200, viewportH * 0.45) }, diagram, 340);
   /** The form's preview shows frame 1 (a phased drill says so with a badge). */
   const firstFrame = useMemo(() => diagramAtFrame(doc, 0), [doc]);
 
@@ -1276,7 +1377,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const next = Math.max(EDITOR_BAR_PX, b);
     setBarBottom((prev) => (prev === next ? prev : next));
   }, [fullscreen, slot.w, slot.h]);
-  const placed = planEditorLayout(slot, diagram.area, barBottom, inlineFit.boxW);
+  const placed = planEditorLayout(slot, diagram, barBottom, inlineFit.boxW);
   const fit: BoardFit = fullscreen ? placed.fit : inlineFit;
   const fieldTop = placed.top;
   const { width, height, turned } = fit;
@@ -1474,7 +1575,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const lockedHit = anyHit && isLocked(diagram, anyHit) ? anyHit : null;
     const hit = lockedHit ? hitAt(at, w, h, true) : anyHit;
     // On the line of the one selected arrow: shape its route (a new waypoint follows the finger).
-    const route = hit && only && !multi && hit.list === 'arrows' && sameRef(hit, only) ? insertVia(diagram.arrows[hit.index], at, diagram.area) : null;
+    const route = hit && only && !multi && hit.list === 'arrows' && sameRef(hit, only) ? insertVia(diagram.arrows[hit.index], at, diagram) : null;
     if (handle) target = { kind: 'handle', handle: handle.kind, index: handle.index, offset: handle.offset };
     else if (route) target = { kind: 'route', at, index: route.index };
     else if (hit) target = { kind: 'item', hit, arrow: arrowFromItem(hit) };
@@ -1683,7 +1784,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     }
     if (selected.length === 0) return;
     const step = e.shiftKey ? 5 : 1;
-    const k = evenK(diagram.area);
+    const k = evenK(diagram);
     // Screen directions in even units; a turned display maps them onto the board.
     const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     if (moves[e.key]) {
@@ -1877,7 +1978,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const sizedZone = resizing && dragging && only?.list === 'zones' ? diagram.zones[only.index] : undefined;
   let zoneLabel: { index: number; text: string } | null = null;
   if (sizedZone && sizedZone.kind !== 'line' && only && width > 0 && height > 0) {
-    const [mx, my] = metresPerPx(diagram.area, width, height);
+    const [mx, my] = metresPerPx(diagram, width, height);
     const rad = ((sizedZone.rot ?? 0) * Math.PI) / 180;
     const c = Math.cos(rad);
     const sn = Math.sin(rad);
@@ -1917,7 +2018,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     }
     if (poly && finger && poly.length >= 2) {
       const total = polylineLength(poly);
-      const metres = pathMetres(poly, metresPerPx(diagram.area, width, height));
+      const metres = pathMetres(poly, metresPerPx(diagram, width, height));
       if (total > 4 && metres > 0) {
         const { p: mid, dir } = pointAlong(poly, total / 2);
         const fingerGap = MEASURE_FINGER_GAP_PX / Math.max(1, view.s);
@@ -2137,6 +2238,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
               );
             })}
           </div>
+          {diagram.area === 'grid' && <GridSizeControl size={gridSizeOf(diagram)} onSize={(size) => dispatch({ type: 'gridSize', size })} />}
           {/* "Kiinnitys" (owner 2026-12-13): guides (default) · grid · off, one row. */}
           <div className="flex min-h-[48px] items-center gap-1.5 pl-[10px] pr-1" data-testid="diagram-snap">
             <span className="min-w-0 truncate text-[14px] font-semibold text-ink" id="diagram-snap-label">

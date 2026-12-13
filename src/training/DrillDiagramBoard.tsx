@@ -66,7 +66,7 @@ import {
 } from './diagramShapes';
 import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasGoals, paintTrainingGrass, paintTrainingPitch, trainingNetDepth, trainingPitchRect } from './trainingPitch';
 import { linesOf } from './types';
-import type { DrillCategory, DrillDiagram, DrillDiagramArea, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, DrillObjectType, PenColor, PenWidth, TrainingBlockPhase } from './types';
+import type { AreaSpec, DrillCategory, DrillDiagram, DrillDiagramArea, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, DrillObjectType, PenColor, PenWidth, TrainingBlockPhase } from './types';
 
 export { TEAM_A, TEAM_B } from './diagramShapes';
 
@@ -165,8 +165,7 @@ interface DrillDiagramBoardProps {
 const STILL_MAX_DPR = 1.5;
 
 /** The board's height for a width: the area's aspect (a half pitch is wider than long). */
-export const boardHeight = (diagram: Pick<DrillDiagram, 'area'>, width: number): number =>
-  Math.round(width / diagramAspect(diagram.area));
+export const boardHeight = (diagram: AreaSpec, width: number): number => Math.round(width / diagramAspect(diagram));
 
 /*
  * The disc radius at the normal size: DISC_SHARE (diagram.ts) of the board's width - a 36 px disc on
@@ -612,7 +611,7 @@ function DrillDiagramBoard({
   };
 
   const gridLines = () => {
-    const sy = gridStepY(diagram.area);
+    const sy = gridStepY(diagram);
     const lines: React.ReactNode[] = [];
     for (let x = GRID_STEP_X; x < PITCH_WIDTH; x += GRID_STEP_X) {
       const X = px([x, 0])[0];
@@ -961,12 +960,12 @@ export const DisplayBoard = memo(function DisplayBoard({
    */
   runoff?: boolean;
 }) {
-  const turn = displayTurn(props.diagram.area);
+  const turn = displayTurn(props.diagram);
   // Without a run-off frame a goal on a line still gets room for its net (never cut at the edge).
   const b = runoff ? displayBleed(props.diagram, boxWidth, !!props.still) : goalLineBleed(props.diagram, boxWidth, !!props.still);
   if (!turn) return <DrillDiagramBoard {...props} width={Math.max(1, boxWidth - 2 * b)} bleed={b} />;
   // Turned: the board's own width runs down the box, its height across it.
-  const W = Math.max(1, Math.round((boxWidth - 2 * b) * diagramAspect(props.diagram.area)));
+  const W = Math.max(1, Math.round((boxWidth - 2 * b) * diagramAspect(props.diagram)));
   const H = boardHeight(props.diagram, W);
   return (
     <div className="relative overflow-hidden" style={{ width: H + 2 * b, height: W + 2 * b }} data-testid="display-board" data-turned="true">
@@ -984,7 +983,7 @@ export const DisplayBoard = memo(function DisplayBoard({
 export function displayBleed(diagram: DrillDiagram, boxWidth: number, still: boolean): number {
   if (!(boxWidth > 0)) return 0;
   // The board's own width (the 68 m side) for this box, near enough for the frame's size.
-  const W = displayTurn(diagram.area) ? boxWidth * diagramAspect(diagram.area) : boxWidth;
+  const W = displayTurn(diagram) ? boxWidth * diagramAspect(diagram) : boxWidth;
   const net = hasGoals(diagram.area) ? trainingNetDepth(W) - TRAINING_LINE_MARGIN : 0;
   const disc = boardDiscRadius(W, still, diagram.area) * itemScaleOf(diagram);
   return Math.max(goalLineBleed(diagram, boxWidth, still), Math.min(Math.round(boxWidth * 0.08), Math.ceil(Math.max(net, disc) + 2)));
@@ -1002,7 +1001,7 @@ export function goalLineBleed(diagram: DrillDiagram, boxWidth: number, still: bo
   const pad = still ? GOAL_SELECTION_PAD_R * itemScaleOf(diagram) : 0;
   const most = Math.max(reach.top, reach.bottom, reach.left, reach.right) - pad;
   if (!(most > 0)) return 0;
-  const W = displayTurn(diagram.area) ? boxWidth * diagramAspect(diagram.area) : boxWidth;
+  const W = displayTurn(diagram) ? boxWidth * diagramAspect(diagram) : boxWidth;
   const inset = hasGoals(diagram.area) ? TRAINING_LINE_MARGIN : 0;
   const out = most * boardDiscRadius(W, still, diagram.area) - inset;
   return out > 0 ? Math.min(Math.round(boxWidth * 0.15), Math.ceil(out + 2)) : 0;
@@ -1013,7 +1012,7 @@ export function goalLineBleed(diagram: DrillDiagram, boxWidth: number, still: bo
  * (polish #2): a wide picture spans the width, a tall one (the full pitch) the
  * height, so rows of thumbnails share one shape whatever the area.
  */
-export const squareFitWidth = (area: DrillDiagram['area'], side: number): number => {
+export const squareFitWidth = (area: AreaSpec, side: number): number => {
   const aspect = displayAspect(area);
   return Math.max(1, Math.floor(aspect >= 1 ? side : side * aspect));
 };
@@ -1147,7 +1146,7 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
       <div
         ref={ref}
         className={`relative w-full overflow-hidden ${square ? 'aspect-square' : ''}`}
-        style={square ? undefined : { aspectRatio: String(displayAspect('half')) }}
+        style={square ? undefined : { aspectRatio: String(displayAspect({ area: 'half' })) }}
         aria-hidden="true"
         data-square={square ? 'true' : undefined}
       >
@@ -1155,7 +1154,7 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
       </div>
     );
   }
-  const width = square ? squareFitWidth(diagram.area, side) : side;
+  const width = square ? squareFitWidth(diagram, side) : side;
   const frames = frameCount(diagram);
   return (
     <div
