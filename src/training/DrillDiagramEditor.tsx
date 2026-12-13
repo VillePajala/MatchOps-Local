@@ -1976,7 +1976,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
 
   // The area's size while it is resized (owner r13): from the real pitch's metres, gone on lift.
   const sizedZone = resizing && dragging && only?.list === 'zones' ? diagram.zones[only.index] : undefined;
-  let zoneLabel: { index: number; text: string } | null = null;
+  let zoneLabel: { index?: number; at?: DiagramPoint; text: string } | null = null;
   if (sizedZone && sizedZone.kind !== 'line' && only && width > 0 && height > 0) {
     const [mx, my] = metresPerPx(diagram, width, height);
     const rad = ((sizedZone.rot ?? 0) * Math.PI) / 180;
@@ -1990,6 +1990,17 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const fmt = (n: number) => n.toLocaleString(i18n?.language, { maximumFractionDigits: 1 });
     zoneLabel = { index: only.index, text: t('training.diagram.areaSize', '{{w}} × {{h}} m', { w: fmt(wm), h: fmt(hm) }) };
   }
+  // A new area drawn by dragging (owner r14): its box's size in the same metres, at its middle.
+  if (!previewing && preview?.kind === 'zone' && preview.tool !== 'zone_line' && width > 0 && height > 0) {
+    const [mx, my] = metresPerPx(diagram, width, height);
+    const [x1, y1] = [(preview.from[0] / PITCH_WIDTH) * width, (preview.from[1] / PITCH_LENGTH) * height];
+    const [x2, y2] = [(preview.to[0] / PITCH_WIDTH) * width, (preview.to[1] / PITCH_LENGTH) * height];
+    if (Math.abs(x2 - x1) > 4 && Math.abs(y2 - y1) > 4) {
+      const fmt = (n: number) => n.toLocaleString(i18n?.language, { maximumFractionDigits: 1 });
+      const text = t('training.diagram.areaSize', '{{w}} × {{h}} m', { w: fmt(roundMetres(Math.abs(x2 - x1) * mx)), h: fmt(roundMetres(Math.abs(y2 - y1) * my)) });
+      zoneLabel = { at: [(x1 + x2) / 2, (y1 + y2) / 2], text };
+    }
+  }
 
   // A length in metres while the finger is down (owner r14): an arrow drawn or shaped (along its
   // curve or route), a gate stretched - the area labels' metres (metresPerPx). Beside the middle of
@@ -2001,6 +2012,10 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     let finger: DiagramPoint | null = null;
     if (preview?.kind === 'arrow') {
       poly = arrowPolyline({ kind: preview.arrow, from: preview.from, to: preview.to }, bpx);
+      finger = bpx(preview.to);
+    } else if (preview?.kind === 'zone' && preview.tool === 'zone_line') {
+      // A new line drawn by dragging (owner r14): its length.
+      poly = [bpx(preview.from), bpx(preview.to)];
       finger = bpx(preview.to);
     } else if (shaping && dragging && only?.list === 'arrows' && diagram.arrows[only.index]) {
       poly = arrowPolyline(diagram.arrows[only.index], bpx);

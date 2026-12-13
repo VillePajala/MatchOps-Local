@@ -1072,6 +1072,8 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   `AreaSpec` - the diagram - so every surface, the share picture and the PDF follow), a wide size is
   shown turned like the half pitch, items keep their positions, and the area and arrow metres use
   it. The size shows in the menu only, never in pictures.
+  Metres while drawing too: a new area dragged out with Alue shows its "w × h m" at its middle, a
+  new line its length, and an arrow's end or bend dragged its length (all gone on lift).
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 

@@ -4286,6 +4286,47 @@ describe('DrillDiagramEditor: r14 - Lukitse, draw order, metres, new equipment',
     expect(lastDiagram(onChange).arrows).toHaveLength(1);
   });
 
+  /** @critical Owner r14: metres while a new area or line is drawn and while an arrow's end or bend is dragged. */
+  it('a new area drawn by dragging shows its size, a new line its length; an arrow\'s end or bend dragged shows its length', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={{ ...base(), zones: [], players: [] }} onChange={onChange} />);
+    pickTool('zone_rect');
+    const el = surface();
+    // Ruutu 20 x 20 m on a 340 x 250 px test board: 102 x 50 px = 6 x 4 m.
+    fireEvent.pointerDown(el, { ...onScreen(el, 50, 50), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, 100, 75), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, 152, 100), pointerId: 1 });
+    expect(screen.getByTestId('diagram-zone-size')).toHaveTextContent('6 × 4 m');
+    fireEvent.pointerUp(el, { ...onScreen(el, 152, 100), pointerId: 1 });
+    expect(screen.queryByTestId('diagram-zone-size')).not.toBeInTheDocument();
+    expect(lastDiagram(onChange).zones).toHaveLength(1);
+    pickTool('zone_line');
+    fireEvent.pointerDown(el, { ...onScreen(el, 50, 200), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, 150, 200), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, 220, 200), pointerId: 1 });
+    // 170 px of 340: 10 m.
+    expect(screen.getByTestId('diagram-measure')).toHaveTextContent('10 m');
+    fireEvent.pointerUp(el, { ...onScreen(el, 220, 200), pointerId: 1 });
+    expect(screen.queryByTestId('diagram-measure')).not.toBeInTheDocument();
+    cleanup();
+
+    const onArrow = jest.fn();
+    renderEditor(<DrillDiagramEditor value={{ ...base(), zones: [], players: [], arrows: [{ kind: 'run', from: [10, 50], to: [40, 50] }] }} onChange={onArrow} />);
+    pickTool('select');
+    tapBoard(125, 125);
+    const box = surface();
+    for (const kind of ['to', 'bend']) {
+      const [hx, by] = (screen.getByTestId(`diagram-handle-${kind}`).getAttribute('transform') ?? '').match(/-?[\d.]+/g)!.map(Number);
+      const hy = (by / 340) * 250;
+      fireEvent.pointerDown(box, { ...onScreen(box, hx, hy), pointerId: 1 });
+      fireEvent.pointerMove(box, { ...onScreen(box, hx + 10, hy + 10), pointerId: 1 });
+      fireEvent.pointerMove(box, { ...onScreen(box, hx + 20, hy + 20), pointerId: 1 });
+      expect(screen.getByTestId('diagram-measure')).toHaveTextContent(/^\d+(,\d)? m$/);
+      fireEvent.pointerUp(box, { ...onScreen(box, hx + 20, hy + 20), pointerId: 1 });
+      expect(screen.queryByTestId('diagram-measure')).not.toBeInTheDocument();
+    }
+  });
+
   it('the new equipment on the sheet and the pitch: a gate stretched by its cone shows its width in metres', () => {
     const onChange = jest.fn();
     renderEditor(<DrillDiagramEditor value={{ ...base(), zones: [], players: [] }} onChange={onChange} />);

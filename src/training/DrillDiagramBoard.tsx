@@ -112,8 +112,11 @@ interface DrillDiagramBoardProps {
   grid?: boolean;
   /** The smart guides of a drag (editor only; never in a picture). */
   guides?: AlignGuides | null;
-  /** An area's size while it is resized ("20 × 15 m", owner r13): drawn on the area (editor only). */
-  zoneLabel?: { index: number; text: string } | null;
+  /**
+   * An area's size while it is resized ("20 × 15 m", owner r13) - drawn on the area `index` - or while
+   * a new one is drawn (owner r14) - at `at` (board px), the drawn box's middle (editor only).
+   */
+  zoneLabel?: { index?: number; at?: DiagramPoint; text: string } | null;
   /**
    * A length while the finger is down ("18 m", owner r14: an arrow drawn or shaped, a gate
    * stretched): a pill at `at` (board px), upright on the screen (editor only).
@@ -303,10 +306,10 @@ function DrillDiagramBoard({
     );
   };
   /** The size label on the area being resized: a dark pill in its middle, upright on the screen. */
-  const sizeLabel = ({ index, text }: { index: number; text: string }) => {
-    const z = diagram.zones[index];
-    if (!z || z.kind === 'line') return null;
-    const [cx, cy] = px(zoneCentre(z));
+  const sizeLabel = ({ index, at, text }: { index?: number; at?: DiagramPoint; text: string }) => {
+    const z = index === undefined ? undefined : diagram.zones[index];
+    if (!at && (!z || z.kind === 'line')) return null;
+    const [cx, cy] = at ?? px(zoneCentre(z as Exclude<DrillDiagramZone, { kind: 'line' }>));
     const fs = 13;
     const w = text.length * fs * 0.56 + 16;
     return (
