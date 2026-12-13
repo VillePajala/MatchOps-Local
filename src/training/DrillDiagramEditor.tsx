@@ -1185,7 +1185,7 @@ function GridSizeControl({ size, onSize }: { size: GridSize; onSize: (size: Grid
     if (w !== size.w || h !== size.h) onSize({ w, h });
   };
   const chip = (on: boolean) =>
-    `flex h-11 min-w-0 flex-1 items-center justify-center rounded-[12px] px-1 text-[12.5px] font-semibold tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+    `flex h-11 min-w-0 items-center justify-center whitespace-nowrap rounded-[12px] px-1 text-[12.5px] font-semibold tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
       on ? 'bg-white/[0.08] text-action ring-2 ring-inset ring-action' : 'bg-white/[0.03] text-ink-2 hover:bg-white/[0.06]'
     }`;
   const field = (key: 'w' | 'h', label: string) => (
@@ -1217,7 +1217,7 @@ function GridSizeControl({ size, onSize }: { size: GridSize; onSize: (size: Grid
           {t('training.diagram.gridSizeValue', '{{w}} × {{h}} m', { w: size.w, h: size.h })}
         </span>
       </p>
-      <div role="group" aria-labelledby="diagram-grid-size-label" className="flex gap-1">
+      <div role="group" aria-labelledby="diagram-grid-size-label" className="grid grid-cols-4 gap-1">
         {GRID_SIZE_PRESETS.map((p) => {
           const on = !custom && p.w === size.w && p.h === size.h;
           return (
@@ -1233,16 +1233,16 @@ function GridSizeControl({ size, onSize }: { size: GridSize; onSize: (size: Grid
               className={chip(on)}
               data-testid={`diagram-grid-size-${p.w}x${p.h}`}
             >
-              {`${p.w} × ${p.h}`}
+              {`${p.w}\u202F×\u202F${p.h}`}
             </button>
           );
         })}
-        <button type="button" role="menuitemradio" aria-checked={custom} onClick={() => setCustom(true)} className={chip(custom)} data-testid="diagram-grid-size-custom">
+        <button type="button" role="menuitemradio" aria-checked={custom} onClick={() => setCustom(true)} className={`${chip(custom)} col-span-4`} data-testid="diagram-grid-size-custom">
           {t('training.diagram.gridSizeCustom', 'Custom')}
         </button>
       </div>
       {custom && (
-        <div className="flex gap-1.5 pt-1.5" data-testid="diagram-grid-size-fields">
+        <div className="flex flex-col gap-1.5 pt-1.5" data-testid="diagram-grid-size-fields">
           {field('w', t('training.diagram.gridSizeW', 'Width'))}
           {field('h', t('training.diagram.gridSizeH', 'Length'))}
         </div>
