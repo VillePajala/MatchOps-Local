@@ -84,8 +84,17 @@ import {
   ZONE_MIN_SIZE,
   nearestWithin,
   withLines,
+  spacingSnap,
+  setLocked,
+  isLocked,
+  reorderItems,
+  canReorder,
+  pathMetres,
+  arrowPolyline,
+  gateHalfPx,
+  GATE_DEFAULT_R,
 } from '../diagram';
-import { pitchLandmarks } from '../trainingPitch';
+import { metresPerPx, pitchLandmarks } from '../trainingPitch';
 import { getFieldConfig } from '@/config/fieldConfigs';
 import { TRAINING_LIMITS, linesOf, normalizeDrillDiagram, normalizeDrill, type DrillDiagram, type DrillDiagramArrow } from '../types';
 import { duplicateDrill } from '../drillLibrary';
@@ -2727,5 +2736,294 @@ describe('a text\'s own size (owner r11)', () => {
     expect('scale' in s.diagram.texts[0]).toBe(false);
     s = run(s, { type: 'undo' }, { type: 'undo' });
     expect(s.diagram.texts[0]).toEqual({ x: 30, y: 30, text: 'Maali' });
+  });
+});
+
+describe('equal spacing (owner r14)', () => {
+  /** Three cones in a row 10 apart at y 50, and one cone far off the row. */
+  const row: DiagramPoint[] = [
+    [10, 50],
+    [20, 50.4],
+    [30, 49.8],
+    [40, 80],
+  ];
+
+  it('beside the row: the gap already in it, from the item at the end (either side)', () => {
+    const right = spacingSnap(row, [39.3, 51], 0, 2, 1)!;
+    expect(right.v).toBeCloseTo(40, 9);
+    // Every gap of that size shows a marker: the new one and the two it matches.
+    expect(right.marks.map((m) => [m.a, m.b])).toEqual([
+      [10, 20],
+      [20, 30],
+      [30, 40],
+    ]);
+    expect(right.marks.every((m) => m.axis === 'x')).toBe(true);
+    expect(spacingSnap(row, [0.6, 50], 0, 2, 1)?.v).toBeCloseTo(0, 9);
+  });
+
+  it('halfway between two neighbours: two equal gaps', () => {
+    const pts: DiagramPoint[] = [
+      [10, 20],
+      [30, 20],
+    ];
+    const mid = spacingSnap(pts, [20.7, 20], 0, 2, 1)!;
+    expect(mid.v).toBe(20);
+    expect(mid.marks).toEqual([
+      { axis: 'x', a: 10, b: 20, at: 20 },
+      { axis: 'x', a: 20, b: 30, at: 20 },
+    ]);
+  });
+
+  it('nothing when too far from an equal gap, off the row, or with fewer than two items in it', () => {
+    expect(spacingSnap(row, [43, 50], 0, 2, 1)).toBeNull();
+    // Off the row (more than the band from the cones' centres): no row.
+    expect(spacingSnap(row, [40, 56], 0, 2, 1)).toBeNull();
+    expect(spacingSnap([[10, 50]], [20, 50], 0, 2, 1)).toBeNull();
+    // Items on top of each other are not a gap.
+    expect(
+      spacingSnap(
+        [
+          [10, 50],
+          [10.2, 50],
+        ],
+        [10.4, 50],
+        0,
+        2,
+        1,
+      ),
+    ).toBeNull();
+  });
+
+  it('never past the next item: a gap does not reach over a neighbour', () => {
+    // Cones at 0, 10 and 14 (gaps 10 and 4): beside the last one, both gaps are offered (24 for the 10 gap).
+    const pts: DiagramPoint[] = [
+      [0, 0],
+      [10, 0],
+      [14, 0],
+    ];
+    expect(spacingSnap(pts, [24.5, 0], 0, 1, 1)?.v).toBe(24);
+    // 10 + 10 = 20 lies past 14: not offered as a place beside 10.
+    const s = spacingSnap(pts, [19.6, 0], 0, 1, 1);
+    expect(s?.v).not.toBe(20);
+  });
+
+  it('down the board too (a column)', () => {
+    const col: DiagramPoint[] = [
+      [30, 10],
+      [30.5, 25],
+    ];
+    const s = spacingSnap(col, [29.8, 39], 1, 2, 1.2)!;
+    expect(s.v).toBe(40);
+    expect(s.marks.map((m) => m.axis)).toEqual(['y', 'y']);
+  });
+
+  const diagramRow = (): DrillDiagram => ({
+    ...emptyDiagram('grid'),
+    objects: [
+      { type: 'cone', x: 10, y: 50 },
+      { type: 'cone', x: 20, y: 50 },
+      { type: 'cone', x: 50, y: 20 },
+    ],
+  });
+  const input = { landmarks: { xs: [], ys: [] }, tol: [1, 1] as [number, number], band: [2, 2] as [number, number] };
+
+  /** @critical */
+  it('in the reducer: a dragged item snaps to the row\'s gap with markers, one undo step, nothing saved of it', () => {
+    let s = run(initialEditorState(diagramRow()), { type: 'dragStart', hit: { list: 'objects', index: 2 }, align: input });
+    // Dragged from (50, 20) to about (29.4, 50.6): the gap 10 beside the cone at 20 puts it at 30.
+    s = run(s, { type: 'dragMove', dx: -20.6, dy: 30.6 });
+    expect(s.diagram.objects[2].x).toBeCloseTo(30, 6);
+    expect(s.guides?.spacing?.length).toBe(2);
+    s = run(s, { type: 'dragEnd' });
+    expect(s.guides).toBeNull();
+    expect(s.past).toHaveLength(1);
+    expect(JSON.stringify(s.doc)).not.toMatch(/spacing|guide/);
+  });
+
+  it('Kiinnitys: only with Apuviivat (the grid and off have none); a group has none', () => {
+    for (const mode of ['grid', 'off'] as const) {
+      let s = run(initialEditorState(diagramRow()), { type: 'snapMode', mode }, { type: 'dragStart', hit: { list: 'objects', index: 2 }, align: input });
+      s = run(s, { type: 'dragMove', dx: -20.6, dy: 30.6 });
+      expect(s.guides?.spacing).toBeUndefined();
+    }
+    const t = alignTargets(diagramRow(), [{ list: 'objects', index: 1 }, { list: 'objects', index: 2 }], input)!;
+    expect(t.points).toBeUndefined();
+  });
+
+  it('a centre line nearer than the gap wins (the item lines up instead)', () => {
+    const t = alignTargets(diagramRow(), [{ list: 'objects', index: 2 }], { ...input, landmarks: { xs: [29.5], ys: [] } })!;
+    const r = alignDrag(t, -20.4, 30);
+    // At 29.6: the landmark 29.5 is 0.1 away, the gap's 30 is 0.4 away.
+    expect(r.dx).toBeCloseTo(-20.5, 9);
+    expect(r.guides?.x).toBe(29.5);
+    expect(r.guides?.spacing).toBeUndefined();
+  });
+});
+
+describe('Lukitse (owner r14)', () => {
+  const d = (): DrillDiagram => ({
+    ...emptyDiagram('half'),
+    players: [{ id: 'a', x: 20, y: 20, side: 'A' }],
+    objects: [{ type: 'goal', x: 34, y: 0 }],
+    zones: [{ kind: 'rect', x: 10, y: 40, w: 30, h: 30 }],
+    texts: [{ x: 50, y: 50, text: 'T' }],
+  });
+  const z0 = { list: 'zones', index: 0 } as const;
+
+  it('stored as an optional `locked: true`; anything else, and older data, reads as free', () => {
+    const locked = setLocked(d(), [z0, { list: 'texts', index: 0 }, { list: 'players', index: 0 }], true);
+    const back = normalizeDrillDiagram(JSON.parse(JSON.stringify(locked)))!;
+    expect(back.zones[0].locked).toBe(true);
+    expect(back.texts[0].locked).toBe(true);
+    expect(back.players[0].locked).toBe(true);
+    expect('locked' in back.objects[0]).toBe(false);
+    const odd = normalizeDrillDiagram({ ...d(), players: [{ id: 'a', x: 1, y: 1, side: 'A', locked: 'yes' }] })!;
+    expect('locked' in odd.players[0]).toBe(false);
+    expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(d())))).toEqual(d());
+    // Free again: the key is gone (as data saved before the lock).
+    expect(setLocked(locked, [z0], false).zones[0]).toEqual(d().zones[0]);
+    expect(setLocked(d(), [z0], false)).toEqual(d());
+  });
+
+  /** @critical */
+  it('a locked item is not dragged, resized, turned or nudged; its handles are gone; one undo step to lock', () => {
+    let s = run(initialEditorState(d()), { type: 'select', refs: [z0] }, { type: 'lock', on: true });
+    expect(s.past).toHaveLength(1);
+    expect(isLocked(s.diagram, z0)).toBe(true);
+    expect(handlesFor(s.diagram, z0, 68, 100, 3)).toEqual([]);
+    const before = s.diagram.zones[0];
+    s = run(s, { type: 'dragStart', hit: z0 }, { type: 'dragMove', dx: 5, dy: 5 }, { type: 'dragEnd' });
+    s = run(s, { type: 'dragStart' }, { type: 'dragHandle', handle: 'resize', at: [60, 90], index: 8 }, { type: 'dragEnd' });
+    s = run(s, { type: 'rotate', deg: 90 }, { type: 'nudge', dx: 1, dy: 0 }, { type: 'transform', how: 'rotate' });
+    expect(s.diagram.zones[0]).toEqual(before);
+    expect(s.past).toHaveLength(1);
+  });
+
+  it('in a selection with free items, only the free ones move; the toggle locks or frees all of them', () => {
+    let s = run(initialEditorState(setLocked(d(), [z0], true)), { type: 'select', refs: [z0, { list: 'players', index: 0 }] });
+    s = run(s, { type: 'dragStart', hit: { list: 'players', index: 0 } }, { type: 'dragMove', dx: 4, dy: 0 }, { type: 'dragEnd' });
+    expect(s.diagram.players[0].x).toBe(24);
+    expect(s.diagram.zones[0].x).toBe(10);
+    s = run(s, { type: 'lock', on: true });
+    expect(isLocked(s.diagram, { list: 'players', index: 0 })).toBe(true);
+    s = run(s, { type: 'lock', on: false });
+    expect(isLocked(s.diagram, z0)).toBe(false);
+    expect(isLocked(s.diagram, { list: 'players', index: 0 })).toBe(false);
+  });
+
+  it('a press finds what is under a locked item (skipLocked), a copy starts free', () => {
+    const locked: DrillDiagram = setLocked({ ...d(), players: [], objects: [], texts: [] }, [z0], true);
+    // On the area's edge: found, unless locked items are skipped.
+    expect(hitTest(locked, [10, 55], W, H, 4)).toEqual(z0);
+    expect(hitTest(locked, [10, 55], W, H, 4, undefined, 0, 4, true)).toBeNull();
+    const copy = duplicateItems(locked, [z0]);
+    expect(copy.ok && copy.diagram.zones[1].locked).toBeUndefined();
+  });
+});
+
+describe('Tuo eteen / Vie taakse (owner r14)', () => {
+  const d = (): DrillDiagram => ({
+    ...emptyDiagram('half'),
+    players: [
+      { id: 'a', x: 20, y: 20, side: 'A' },
+      { id: 'b', x: 21, y: 20, side: 'B' },
+      { id: 'c', x: 22, y: 20, side: 'A' },
+    ],
+    zones: [
+      { kind: 'rect', x: 10, y: 10, w: 20, h: 20 },
+      { kind: 'circle', x: 12, y: 12, w: 20, h: 20 },
+    ],
+  });
+
+  it('moves the item to the top / bottom of its own layer (the selection follows), others keep their order', () => {
+    const front = reorderItems(d(), [{ list: 'players', index: 0 }], 'front');
+    expect(front.diagram.players.map((p) => p.id)).toEqual(['b', 'c', 'a']);
+    expect(front.refs).toEqual([{ list: 'players', index: 2 }]);
+    const back = reorderItems(d(), [{ list: 'players', index: 2 }, { list: 'zones', index: 1 }], 'back');
+    expect(back.diagram.players.map((p) => p.id)).toEqual(['c', 'a', 'b']);
+    expect(back.diagram.zones[0].kind).toBe('circle');
+    expect(back.refs).toEqual([
+      { list: 'players', index: 0 },
+      { list: 'zones', index: 0 },
+    ]);
+    // Already on top: nothing changes.
+    expect(canReorder(d(), [{ list: 'players', index: 2 }], 'front')).toBe(false);
+    expect(canReorder(d(), [{ list: 'players', index: 2 }], 'back')).toBe(true);
+  });
+
+  /** @critical */
+  it('one undo step, kept in the saved drill; the top one wins a tap on overlapping items', () => {
+    const stacked: DrillDiagram = { ...d(), players: d().players.map((p) => ({ ...p, x: 20 })) };
+    let s = run(initialEditorState(stacked), { type: 'select', refs: [{ list: 'players', index: 0 }] });
+    expect(hitTest(s.diagram, [20, 20], W, H, 4)).toEqual({ list: 'players', index: 2 });
+    s = run(s, { type: 'order', how: 'front' });
+    // "a" is on top now: a tap on the pile picks it.
+    expect(s.diagram.players[hitTest(s.diagram, [20, 20], W, H, 4)!.index].id).toBe('a');
+    expect(s.past).toHaveLength(1);
+    expect(s.selected).toEqual([{ list: 'players', index: 2 }]);
+    expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(s.doc)))!.players.map((p) => p.id)).toEqual(['b', 'c', 'a']);
+    expect(run(s, { type: 'order', how: 'front' })).toBe(s);
+    s = run(s, { type: 'undo' });
+    expect(s.diagram.players.map((p) => p.id)).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('an arrow\'s length in metres (owner r14)', () => {
+  it('a straight arrow across a half pitch: the touchlines\' 68 m between the painted lines', () => {
+    const [w, h] = [400, 300];
+    const m = metresPerPx('half', w, h);
+    const px = (p: DiagramPoint): DiagramPoint => [(p[0] / 68) * w, (p[1] / 100) * h];
+    const straight = arrowPolyline({ kind: 'pass', from: [0, 50], to: [68, 50] }, px);
+    const across = pathMetres(straight, m);
+    // From board edge to board edge: a little over the 68 m between the lines (the run-off).
+    expect(across).toBeGreaterThan(68);
+    expect(across).toBeLessThan(76);
+    // A bent arrow is longer than its chord; a route counts along its curve.
+    const bent = pathMetres(arrowPolyline({ kind: 'pass', from: [0, 50], to: [68, 50], bend: 0.4 }, px), m);
+    expect(bent).toBeGreaterThan(across);
+    const route = pathMetres(arrowPolyline({ kind: 'run', from: [10, 50], to: [50, 50], via: [[30, 20]] }, px), m);
+    expect(route).toBeGreaterThan(pathMetres(arrowPolyline({ kind: 'run', from: [10, 50], to: [50, 50] }, px), m));
+  });
+});
+
+describe('the new equipment (owner r14)', () => {
+  it('portti, palautusseinä and kulmalippu are things; a gate and a rebounder turn, the flag stays upright', () => {
+    for (const type of ['gate', 'rebounder', 'corner_flag'] as const) {
+      const placed = placeItem(emptyDiagram('half'), type, [30, 30]);
+      expect(placed.ok && placed.diagram.objects[0].type).toBe(type);
+    }
+    expect(keepsUpright('gate')).toBe(false);
+    expect(keepsUpright('rebounder')).toBe(false);
+    expect(keepsUpright('corner_flag')).toBe(true);
+    expect(countDiagram({ ...emptyDiagram('half'), objects: [{ type: 'gate', x: 1, y: 1 }] }).cones).toBe(2);
+  });
+
+  /** @critical */
+  it('a gate\'s width: its handle on the cone, stretched about its middle (one undo step), stored and read back', () => {
+    const d: DrillDiagram = { ...emptyDiagram('grid'), objects: [{ type: 'gate', x: 34, y: 50, rot: 90 }] };
+    const ref = { list: 'objects', index: 0 } as const;
+    const hs = handlesFor(d, ref, W, H, 3);
+    const stretch = hs.find((h) => h.kind === 'stretch')!;
+    // Turned 90: the gate runs down the board; the handle on its lower cone, the default width apart.
+    expect(stretch.at[0]).toBeCloseTo(34, 6);
+    expect(stretch.at[1]).toBeCloseTo(50 + (GATE_DEFAULT_R * 3) / 2, 6);
+    let s = run(initialEditorState(d), { type: 'select', refs: [ref] }, { type: 'dragStart' });
+    // 8 units down on a grid board (evenK 0.68): 8 * 0.68 = 5.44 even units, twice that wide.
+    s = run(s, { type: 'dragHandle', handle: 'stretch', at: [34, 58] }, { type: 'dragEnd' });
+    expect(s.diagram.objects[0].w).toBeCloseTo(10.9, 6);
+    expect(s.diagram.objects[0].x).toBe(34);
+    expect(s.past).toHaveLength(1);
+    const back = normalizeDrillDiagram(JSON.parse(JSON.stringify(s.doc)))!;
+    expect(back.objects[0].w).toBeCloseTo(10.9, 6);
+    expect(gateHalfPx(back.objects[0], 3, 1)).toBeCloseTo(5.45, 6);
+    // Not a gate: no width is kept; a gate never narrower than its least.
+    expect('w' in normalizeDrillDiagram({ ...d, objects: [{ type: 'cone', x: 1, y: 1, w: 9 }] })!.objects[0]).toBe(false);
+    expect(normalizeDrillDiagram({ ...d, objects: [{ type: 'gate', x: 1, y: 1, w: 0.2 }] })!.objects[0].w).toBe(1.5);
+  });
+
+  it('a gate is hit along its whole width, not only at its middle', () => {
+    const d: DrillDiagram = { ...emptyDiagram('half'), objects: [{ type: 'gate', x: 34, y: 50, w: 20 }] };
+    expect(hitTest(d, [43, 50], W, H, 2, 2)).toEqual({ list: 'objects', index: 0 });
+    expect(hitTest({ ...d, objects: [{ type: 'gate', x: 34, y: 50 }] }, [43, 50], W, H, 2, 2)).toBeNull();
   });
 });

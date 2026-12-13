@@ -49,6 +49,7 @@ import {
   type DrillDiagramZone,
   type DrillFramePosition,
   type DrillObjectType,
+  GATE_W_MIN,
   type PenColor,
   type PenWidth,
   type ZoneShade,
@@ -88,8 +89,8 @@ export const isPlayerTool = (tool: DiagramTool): tool is PlayerTool => (PLAYER_T
 export const isObjectTool = (tool: DiagramTool): tool is DrillObjectType =>
   (DRILL_OBJECT_TYPES as readonly string[]).includes(tool);
 
-/** Things that point somewhere and can be turned (owner: goals, mannequins, ladders, hurdles). */
-export const ROTATABLE_OBJECTS: readonly DrillObjectType[] = ['goal', 'goal_small', 'mannequin', 'ladder', 'hurdle'];
+/** Things that point somewhere and can be turned (owner: goals, mannequins, ladders, hurdles; r14: a gate, a rebounder). */
+export const ROTATABLE_OBJECTS: readonly DrillObjectType[] = ['goal', 'goal_small', 'mannequin', 'ladder', 'hurdle', 'gate', 'rebounder'];
 
 /**
  * Orientation (Treenit phase 1, E; round 2). The stored drawing has ONE
@@ -112,7 +113,17 @@ export const objectDrawnRot = (o: { type: DrillObjectType; rot?: number }, turn 
 /** The angle a text is drawn at on the board, the display turned `turn` (rot 0 = upright on the screen). */
 export const textDrawnRot = (t: { rot?: number }, turn = 0): number => (t.rot ?? 0) - turn;
 /** Things whose colour the coach picks (a marker comes in many colours). */
-export const COLOURED_OBJECTS: readonly DrillObjectType[] = ['marker', 'cone', 'cone_tall', 'pin', 'pole', 'mannequin', 'ring', 'hurdle'];
+export const COLOURED_OBJECTS: readonly DrillObjectType[] = ['marker', 'cone', 'cone_tall', 'pin', 'pole', 'mannequin', 'ring', 'hurdle', 'gate', 'corner_flag'];
+
+/**
+ * A gate's width at its default (portti, owner r14): from one cone's middle to the other's, in disc
+ * radii at its size. A gate stretched with its handle stores its own width (`w`, even units).
+ */
+export const GATE_DEFAULT_R = 3.2;
+
+/** Half a gate's width on a board, in px: `sizePx` = its disc radius drawn at its size, `sx` = px per x unit. */
+export const gateHalfPx = (o: Pick<DrillDiagramObject, 'w'>, sizePx: number, sx: number): number =>
+  o.w !== undefined ? (o.w * sx) / 2 : (GATE_DEFAULT_R * sizePx) / 2;
 
 // ---------------------------------------------------------------------------
 // Items and geometry
@@ -358,6 +369,86 @@ export function validRefs(d: DrillDiagram, refs: readonly DiagramItemRef[]): Dia
 export const sameRef = (a: DiagramItemRef | null | undefined, b: DiagramItemRef | null | undefined): boolean =>
   !!a && !!b && a.list === b.list && a.index === b.index;
 export const hasRef = (refs: readonly DiagramItemRef[], ref: DiagramItemRef): boolean => refs.some((r) => sameRef(r, ref));
+
+/** The item a ref points at (undefined when it is gone). */
+const itemAt = (d: DrillDiagram, ref: DiagramItemRef): { locked?: true } | undefined => (d[ref.list] ?? [])[ref.index];
+
+/** Lukitse (owner r14): the item is locked (it is not dragged, resized or turned). */
+export const isLocked = (d: DrillDiagram, ref: DiagramItemRef): boolean => itemAt(d, ref)?.locked === true;
+
+/** The refs whose items are not locked (what a drag, a nudge, a turn or a size step may change). */
+export const unlockedRefs = (d: DrillDiagram, refs: readonly DiagramItemRef[]): DiagramItemRef[] => refs.filter((r) => !isLocked(d, r));
+
+/** Every item of the refs locked (`on`) or let free; the same diagram when nothing changes. */
+export function setLocked(d: DrillDiagram, refs: readonly DiagramItemRef[], on: boolean): DrillDiagram {
+  const valid = validRefs(d, refs).filter((r) => isLocked(d, r) !== on);
+  if (valid.length === 0) return d;
+  const pick = (list: DiagramList) => new Set(valid.filter((r) => r.list === list).map((r) => r.index));
+  const lock = <I extends { locked?: true }>(item: I): I => {
+    const { locked: _l, ...rest } = item;
+    return (on ? { ...rest, locked: true } : rest) as I;
+  };
+  const each = <I extends { locked?: true }>(items: I[], list: DiagramList): I[] => {
+    const set = pick(list);
+    return set.size ? items.map((item, i) => (set.has(i) ? lock(item) : item)) : items;
+  };
+  return withDrawings(
+    {
+      ...d,
+      players: each(d.players, 'players'),
+      objects: each(d.objects, 'objects'),
+      arrows: each(d.arrows, 'arrows'),
+      zones: each(d.zones, 'zones'),
+      texts: each(d.texts, 'texts'),
+    },
+    each(d.drawings ?? [], 'drawings'),
+  );
+}
+
+/**
+ * Draw order (owner r14, "Tuo eteen" / "Vie taakse"). The layers are fixed and drawn bottom to top:
+ * areas (zones), pen strokes, arrows, things, players, texts - an area never covers a player. Within
+ * a layer the list's order is the draw order (the last on top; a tap on two overlapping items picks
+ * the top one). `front` moves the selected items of each layer to its top, keeping their own order;
+ * `back` to its bottom. Returns the diagram and the selection's new refs; the same diagram (and the
+ * refs as they were) when nothing moves.
+ */
+export type OrderHow = 'front' | 'back';
+export function reorderItems(d: DrillDiagram, refs: readonly DiagramItemRef[], how: OrderHow): { diagram: DrillDiagram; refs: DiagramItemRef[] } {
+  const valid = validRefs(d, refs);
+  const moved = new Map<string, number>();
+  let changed = false;
+  const order = <I>(items: I[], list: DiagramList): I[] => {
+    const set = new Set(valid.filter((r) => r.list === list).map((r) => r.index));
+    if (set.size === 0) return items;
+    const idx = items.map((_, i) => i);
+    const picked = idx.filter((i) => set.has(i));
+    const rest = idx.filter((i) => !set.has(i));
+    const next = how === 'front' ? [...rest, ...picked] : [...picked, ...rest];
+    if (next.some((old, i) => old !== i)) changed = true;
+    next.forEach((old, i) => {
+      if (set.has(old)) moved.set(`${list}:${old}`, i);
+    });
+    return next.map((old) => items[old]);
+  };
+  const diagram = withDrawings(
+    {
+      ...d,
+      players: order(d.players, 'players'),
+      objects: order(d.objects, 'objects'),
+      arrows: order(d.arrows, 'arrows'),
+      zones: order(d.zones, 'zones'),
+      texts: order(d.texts, 'texts'),
+    },
+    order(d.drawings ?? [], 'drawings'),
+  );
+  if (!changed) return { diagram: d, refs: [...refs] };
+  return { diagram, refs: valid.map((r) => ({ list: r.list, index: moved.get(`${r.list}:${r.index}`) ?? r.index })) };
+}
+
+/** "Tuo eteen" / "Vie taakse" would change something for these items. */
+export const canReorder = (d: DrillDiagram, refs: readonly DiagramItemRef[], how: OrderHow): boolean =>
+  reorderItems(d, refs, how).diagram !== d;
 
 export const isRotatable = (d: DrillDiagram, ref: DiagramItemRef): boolean => {
   if (ref.list === 'texts') return true;
@@ -814,6 +905,8 @@ export function duplicateItems(
       }
     }
   }
+  // A copy starts free (owner r14: the copy of a locked item is the one the coach moves next).
+  d = setLocked(d, added, false);
   const step = 4;
   return { ok: true, diagram: translateItems(d, added, step, step / evenK(diagram.area)), refs: added };
 }
@@ -1328,6 +1421,17 @@ export function polylineLength(poly: readonly DiagramPoint[]): number {
   return total;
 }
 
+/**
+ * A path's length in metres (owner r14: an arrow's length while it is drawn or shaped): the path in
+ * board px, `metres` = metres per px across and along (trainingPitch metresPerPx, the area labels'
+ * model). A curve or a route counts along its curve.
+ */
+export function pathMetres(poly: readonly DiagramPoint[], [mx, my]: readonly [number, number]): number {
+  let total = 0;
+  for (let i = 1; i < poly.length; i++) total += Math.hypot((poly[i][0] - poly[i - 1][0]) * mx, (poly[i][1] - poly[i - 1][1]) * my);
+  return total;
+}
+
 /** The point `s` along the polyline and the unit direction there (clamped to its ends). */
 export function pointAlong(poly: readonly DiagramPoint[], s: number): { p: DiagramPoint; dir: DiagramPoint } {
   let left = Math.max(0, s);
@@ -1600,7 +1704,7 @@ function distToSegment(p: DiagramPoint, a: DiagramPoint, b: DiagramPoint): numbe
 const dist = (a: DiagramPoint, b: DiagramPoint): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** An arrow as short straight pieces (its curve when bent or routed), in board pixels. */
-function arrowPolyline(a: DrillDiagramArrow, px: (p: DiagramPoint) => DiagramPoint): DiagramPoint[] {
+export function arrowPolyline(a: DrillDiagramArrow, px: (p: DiagramPoint) => DiagramPoint): DiagramPoint[] {
   if (hasVia(a)) return smoothPolyline(routePoints(a).map(px), 6);
   const p0 = px(a.from);
   const p1 = px(a.to);
@@ -1640,13 +1744,18 @@ export const OBJECT_REACH: Record<DrillObjectType, number> = {
   ring: 0.8,
   balls: 0.9,
   coach: 0.95,
+  // A gate at its default width (a stretched one: gateHalfPx); a rebounder lies across like a goal.
+  gate: GATE_DEFAULT_R / 2 + 0.5,
+  rebounder: 1.5,
+  corner_flag: 0.6,
 };
 /** Long things lie across (goals, hurdles, mannequins) before they are turned; a ladder lies along. */
 export const LONG_ALONG: readonly DrillObjectType[] = ['ladder'];
 
-/** A thing's long axis in pixels: its two ends. */
-function objectAxis(o: DrillDiagramObject, c: DiagramPoint, r: number): [DiagramPoint, DiagramPoint] {
-  const reach = Math.max(0, OBJECT_REACH[o.type] - 0.6) * r * ownScale(o);
+/** A thing's long axis in pixels: its two ends. `sx` = px per x unit (a stretched gate's width). */
+function objectAxis(o: DrillDiagramObject, c: DiagramPoint, r: number, sx: number): [DiagramPoint, DiagramPoint] {
+  // A gate: from one cone's middle to the other's.
+  const reach = o.type === 'gate' ? gateHalfPx(o, r * ownScale(o), sx) : Math.max(0, OBJECT_REACH[o.type] - 0.6) * r * ownScale(o);
   const rad = ((o.rot ?? 0) * Math.PI) / 180;
   const [ux, uy] = LONG_ALONG.includes(o.type) ? [-Math.sin(rad), Math.cos(rad)] : [Math.cos(rad), Math.sin(rad)];
   return [
@@ -1712,6 +1821,8 @@ export function hitTest(
    * start close beside an existing line without grabbing it.
    */
   lineRadiusPx = radiusPx,
+  /** Leave locked items out (owner r14: a drag on one, or a placing tap, goes to what is under it). */
+  skipLocked = false,
 ): DiagramItemRef | null {
   const sx = width / PITCH_WIDTH;
   const sy = height / PITCH_LENGTH;
@@ -1721,7 +1832,7 @@ export function hitTest(
   /** The nearest within `reach` (the last drawn wins a tie). */
   const closest = (refs: Near[], reach = radiusPx): Near | null => {
     let found: Near | undefined;
-    for (const c of refs) if (c.d <= reach && (!found || c.d <= found.d)) found = c;
+    for (const c of refs) if (c.d <= reach && (!found || c.d <= found.d) && !(skipLocked && isLocked(diagram, c.ref))) found = c;
     return found ?? null;
   };
   const nearestLine = (refs: Near[]): DiagramItemRef | null => closest(refs, lineRadiusPx)?.ref ?? null;
@@ -1730,7 +1841,7 @@ export function hitTest(
   const disc = discPx * k;
   const discs = closest([
     ...diagram.objects.map((o, index) => {
-      const [a, b] = objectAxis(o, goalDrawnCentre(o, diagram.area, px([o.x, o.y]), width * DISC_SHARE[diagram.area] * k * ownScale(o)), disc);
+      const [a, b] = objectAxis(o, goalDrawnCentre(o, diagram.area, px([o.x, o.y]), width * DISC_SHARE[diagram.area] * k * ownScale(o)), disc, sx);
       return { ref: { list: 'objects', index } as DiagramItemRef, d: distToSegment(tap, a, b) };
     }),
     ...(diagram.texts ?? []).map((t, index) => {
@@ -1817,6 +1928,8 @@ export function countDiagram(d: DrillDiagram | null | undefined): DiagramCounts 
   for (const o of d.objects) {
     if (o.type === 'goal_small' || o.type === 'goal') counts.goals += 1;
     else if (o.type === 'ball' || o.type === 'balls') counts.balls += 1;
+    // A gate is two cones.
+    else if (o.type === 'gate') counts.cones += 2;
     else if (o.type !== 'coach') counts.cones += 1;
   }
   counts.arrows = d.arrows.length;
@@ -2336,7 +2449,7 @@ export const DIAGRAM_UNDO_MAX = 50;
 export const TOOLBAR_TOOLS: readonly DiagramTool[] = ['select', 'playerA', 'playerB', 'pass', 'run', 'drib'];
 
 /** `via`: a route's waypoint (its `index`); `viaRemove`: the small "x" by the waypoint last touched. */
-export type HandleKind = 'rotate' | 'from' | 'to' | 'bend' | 'resize' | 'via' | 'viaRemove';
+export type HandleKind = 'rotate' | 'from' | 'to' | 'bend' | 'resize' | 'via' | 'viaRemove' | 'stretch';
 
 /** An undo step: the whole drill (every frame) and the frame that was shown. */
 export interface EditorSnapshot {
@@ -2394,6 +2507,12 @@ export interface AlignInput {
   edges?: { xs: number[]; ys: number[] };
   /** The snap distance per axis in board units (a fixed number of screen px at the current size and zoom). */
   tol: [number, number];
+  /**
+   * How far off a row (or a column) another item's centre may be and still count as in line for
+   * the equal-spacing guides (owner r14), per axis in board units: about a disc's radius. Optional
+   * (default: three snap distances).
+   */
+  band?: [number, number];
 }
 
 /** The drag's candidates, worked out once at its start (a drag move only searches the lists). */
@@ -2410,12 +2529,31 @@ export interface AlignTargets {
    * one area square to the screen).
    */
   edges?: { xs: number[]; ys: number[]; offX: number[]; offY: number[] };
+  /**
+   * Equal spacing (owner r14): the other players', things' and texts' centres, and the row band;
+   * only when one player, thing or text is dragged (a group or an area has none).
+   */
+  points?: DiagramPoint[];
+  band?: [number, number];
 }
 
-/** A vertical guide at `x` and / or a horizontal one at `y` (board units). */
+/**
+ * An equal-spacing marker (owner r14): a gap from `a` to `b` along the `axis` ('x': across, 'y':
+ * along), drawn at `at` on the other axis (board units). Every gap of the snapped size in the row
+ * shows one - the new gap and the ones it matches.
+ */
+export interface SpacingMark {
+  axis: 'x' | 'y';
+  a: number;
+  b: number;
+  at: number;
+}
+
+/** A vertical guide at `x` and / or a horizontal one at `y` (board units); the equal gaps' markers. */
 export interface AlignGuides {
   x: number | null;
   y: number | null;
+  spacing?: SpacingMark[];
 }
 
 const sortedUnique = (v: number[]): number[] => {
@@ -2463,13 +2601,93 @@ export function alignTargets(d: DrillDiagram, selected: DiagramItemRef[], input:
     ey.push(b.y0, b.y1);
   });
   const own = refs.length === 1 && refs[0].list === 'zones' ? zoneBounds(d.zones[refs[0].index], d.area) : null;
+  // Equal spacing (owner r14): one point item dragged among the other point items.
+  let points: DiagramPoint[] | undefined;
+  if (refs.length === 1 && POINT_LISTS.includes(refs[0].list)) {
+    points = [];
+    for (const list of POINT_LISTS) {
+      const n = (d[list] ?? []).length;
+      for (let index = 0; index < n; index++) if (!hasRef(refs, { list, index })) points.push(itemAnchor(d, { list, index }));
+    }
+  }
   const edges = {
     xs: sortedUnique(ex),
     ys: sortedUnique(ey),
     offX: own ? [own.x0 - centre[0], own.x1 - centre[0]] : [],
     offY: own ? [own.y0 - centre[1], own.y1 - centre[1]] : [],
   };
-  return { centre, xs: sortedUnique(xs), ys: sortedUnique(ys), tol: input.tol, edges };
+  return {
+    centre,
+    xs: sortedUnique(xs),
+    ys: sortedUnique(ys),
+    tol: input.tol,
+    edges,
+    ...(points ? { points, band: input.band ?? [input.tol[0] * 3, input.tol[1] * 3] } : {}),
+  };
+}
+
+/** Gaps shorter than this (board units) are not spacing (items on top of each other). */
+const SPACING_MIN_GAP = 0.5;
+/** Two gaps this close (board units) are equal (the stored points are rounded to 0.1). */
+const SPACING_EPS = 0.11;
+
+/**
+ * Equal spacing on one axis (owner r14, as Figma's and Photoshop's): `p` (the dragged item's
+ * centre) among `others` (the other items' centres). The items in line with it - centres within
+ * `band` on the other axis - are its row. Where `p` could sit:
+ * - beside a row item at the distance of a gap already in the row (the gap on its other side, if
+ *   any, left alone - never past the next item);
+ * - halfway between two neighbours (two equal gaps).
+ * The nearest such place within `tol` of `p` wins; null when none is near. `marks` are every gap
+ * of the snapped size in the row with the item put there (at least the new one and the one it
+ * matches).
+ */
+export function spacingSnap(
+  others: readonly DiagramPoint[],
+  p: DiagramPoint,
+  axis: 0 | 1,
+  band: number,
+  tol: number,
+): { v: number; marks: SpacingMark[] } | null {
+  const cross = axis === 0 ? 1 : 0;
+  const row = others.filter((q) => Math.abs(q[cross] - p[cross]) <= band).sort((a, b) => a[axis] - b[axis]);
+  if (row.length < 2) return null;
+  const vs = row.map((q) => q[axis]);
+  const gaps: number[] = [];
+  for (let i = 1; i < vs.length; i++) if (vs[i] - vs[i - 1] >= SPACING_MIN_GAP) gaps.push(vs[i] - vs[i - 1]);
+  const here = p[axis];
+  let best: { v: number; d: number } | null = null;
+  const consider = (v: number) => {
+    const d = Math.abs(v - here);
+    if (d <= tol && (!best || d < best.d - 1e-9)) best = { v, d };
+  };
+  for (let i = 0; i < vs.length; i++) {
+    for (const g of gaps) {
+      // Beside row item i, on either side, never reaching its neighbour on that side.
+      const right = vs[i] + g;
+      if (i === vs.length - 1 || right <= vs[i + 1] - SPACING_MIN_GAP) consider(right);
+      const left = vs[i] - g;
+      if (i === 0 || left >= vs[i - 1] + SPACING_MIN_GAP) consider(left);
+    }
+    if (i > 0 && vs[i] - vs[i - 1] >= 2 * SPACING_MIN_GAP) consider((vs[i - 1] + vs[i]) / 2);
+  }
+  if (!best) return null;
+  const v = (best as { v: number }).v;
+  // The row with the item put there: every gap the size of the item's own gap(s) gets a marker.
+  const placed: DiagramPoint = axis === 0 ? [v, p[1]] : [p[0], v];
+  const all = [...row, placed].sort((a, b) => a[axis] - b[axis]);
+  const at = all.findIndex((q) => q === placed);
+  const own = [at > 0 ? v - all[at - 1][axis] : null, at < all.length - 1 ? all[at + 1][axis] - v : null].filter(
+    (g): g is number => g !== null && g >= SPACING_MIN_GAP,
+  );
+  const marks: SpacingMark[] = [];
+  for (let i = 1; i < all.length; i++) {
+    const g = all[i][axis] - all[i - 1][axis];
+    if (!own.some((o) => Math.abs(o - g) <= SPACING_EPS)) continue;
+    marks.push({ axis: axis === 0 ? 'x' : 'y', a: all[i - 1][axis], b: all[i][axis], at: (all[i - 1][cross] + all[i][cross]) / 2 });
+  }
+  // A lone gap matching nothing is not spacing (the midpoint between two items always matches itself).
+  return marks.length >= 2 ? { v, marks } : null;
 }
 
 /** The nearest value in a sorted list within `tol` of `v` (binary search), or null. */
@@ -2497,7 +2715,7 @@ export function nearestWithin(sorted: number[], v: number, tol: number): number 
  */
 export function alignDrag(t: AlignTargets, dx: number, dy: number): { dx: number; dy: number; guides: AlignGuides | null } {
   // Per axis the nearest pull: the centre onto a candidate, or (an area) one of its edges onto an edge line.
-  const axis = (c0: number, d: number, centres: number[], lines: number[], offs: number[], tol: number): { d: number; g: number | null } => {
+  const axis = (c0: number, d: number, centres: number[], lines: number[], offs: number[], tol: number): { d: number; g: number | null; dist: number } => {
     let best: { d: number; g: number; dist: number } | null = null;
     const g = nearestWithin(centres, c0 + d, tol);
     // (From the start centre, so a single item lands exactly on the value.)
@@ -2508,11 +2726,36 @@ export function alignDrag(t: AlignTargets, dx: number, dy: number): { dx: number
       const dist = Math.abs(e - (c0 + off + d));
       if (!best || dist < best.dist) best = { d: e - off - c0, g: e, dist };
     }
-    return best ? { d: best.d, g: best.g } : { d, g: null };
+    return best ? { d: best.d, g: best.g, dist: best.dist } : { d, g: null, dist: Infinity };
   };
   const x = axis(t.centre[0], dx, t.xs, t.edges?.xs ?? [], t.edges?.offX ?? [], t.tol[0]);
   const y = axis(t.centre[1], dy, t.ys, t.edges?.ys ?? [], t.edges?.offY ?? [], t.tol[1]);
-  return { dx: x.d, dy: y.d, guides: x.g === null && y.g === null ? null : { x: x.g, y: y.g } };
+  // Equal spacing (owner r14): per axis, when nearer than the line-up (a line-up wins a tie). The row
+  // is found from the other axis as it lands, so an item lined up on a row also spaces along it.
+  const spacing: SpacingMark[] = [];
+  if (t.points && t.band) {
+    const fx = (ax: 0 | 1, cur: { d: number; g: number | null; dist: number }, cross: number) => {
+      const c0 = t.centre[ax];
+      const p: DiagramPoint = ax === 0 ? [c0 + cur.d, cross] : [cross, c0 + cur.d];
+      // From the finger (not the lined-up spot), so a pull to a centre line and a pull to a gap compare fairly.
+      const raw = ax === 0 ? dx : dy;
+      p[ax] = c0 + raw;
+      const s = spacingSnap(t.points!, p, ax, t.band![ax === 0 ? 1 : 0], t.tol[ax]);
+      if (!s) return cur;
+      const dist = Math.abs(s.v - (c0 + raw));
+      if (dist >= cur.dist) return cur;
+      spacing.push(...s.marks);
+      return { d: s.v - c0, g: null, dist };
+    };
+    const nx = fx(0, x, t.centre[1] + y.d);
+    const ny = fx(1, y, t.centre[0] + nx.d);
+    x.d = nx.d;
+    x.g = nx.g;
+    y.d = ny.d;
+    y.g = ny.g;
+  }
+  if (x.g === null && y.g === null && spacing.length === 0) return { dx: x.d, dy: y.d, guides: null };
+  return { dx: x.d, dy: y.d, guides: { x: x.g, y: y.g, ...(spacing.length ? { spacing } : {}) } };
 }
 
 export type PlayerPatch = { label?: string; gk?: boolean; side?: 'A' | 'B' | 'N' };
@@ -2577,6 +2820,10 @@ export type DiagramEditorAction =
   | { type: 'multiAdd'; hit: DiagramItemRef }
   /** The selection turned 90 degrees clockwise or mirrored, as one piece (transformSelection). */
   | { type: 'transform'; how: SelectionTransform }
+  /** Lukitse (owner r14): every selected item locked or let free (one undo step). */
+  | { type: 'lock'; on: boolean }
+  /** "Tuo eteen" / "Vie taakse" (owner r14): the selection to the top / bottom of its layer. */
+  | { type: 'order'; how: OrderHow }
   | { type: 'snap'; on: boolean }
   /** "Kiinnitys": guides (default), the grid, or off. */
   | { type: 'snapMode'; mode: SnapMode }
@@ -2679,9 +2926,20 @@ function applyHandle(
   offset = 0,
 ): DrillDiagram {
   const ref = single(state);
-  if (!ref) return base;
+  // A locked item keeps its shape (owner r14; it shows no handles either).
+  if (!ref || isLocked(base, ref)) return base;
   const area = base.area;
-  const at = handle === 'rotate' || handle === 'bend' ? clampPoint(rawAt) : snapIf(state, clampPoint(rawAt));
+  const at = handle === 'rotate' || handle === 'bend' || handle === 'stretch' ? clampPoint(rawAt) : snapIf(state, clampPoint(rawAt));
+  if (handle === 'stretch' && ref.list === 'objects') {
+    // A gate's width (owner r14): twice the finger's distance from its middle along its line, the middle kept.
+    const o = base.objects[ref.index];
+    if (o?.type !== 'gate') return base;
+    const k = evenK(area);
+    const rad = ((o.rot ?? 0) * Math.PI) / 180;
+    const along = Math.abs((at[0] - o.x) * Math.cos(rad) + (at[1] - o.y) * k * Math.sin(rad));
+    const w = round1(Math.min(PITCH_WIDTH, Math.max(GATE_W_MIN, 2 * along)));
+    return { ...base, objects: patchAt(base.objects, ref.index, (g) => ({ ...g, w })) };
+  }
   if (handle === 'rotate') {
     // A text's turn is counted from the screen's up (textDrawnRot): the board's angle plus the display's turn.
     const angle = angleTo(itemAnchor(base, ref), at, area) + offset;
@@ -2789,29 +3047,33 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       // A box's side handle (no hit, the one selected area): its edges' candidates (owner r13).
       const one = single(state);
       const boxHandle = !action.hit && one?.list === 'zones' && state.diagram.zones[one.index]?.kind === 'rect';
+      // What moves (owner r14): the selected items that are not locked.
+      const moving = unlockedRefs(state.diagram, selected);
       const align =
-        state.snapMode === 'guides' && action.align && (action.hit || boxHandle) ? alignTargets(state.diagram, selected, action.align) : null;
+        state.snapMode === 'guides' && action.align && (action.hit || boxHandle) && moving.length > 0 ? alignTargets(state.diagram, moving, action.align) : null;
       return { ...state, selected, dragBase: state.diagram, arrowStart: null, full: false, mergeKey: null, align, guides: null };
     }
     case 'dragMove': {
       const base = state.dragBase;
-      if (!base || state.selected.length === 0) return state;
+      // Locked items stay where they are (owner r14); the rest of the selection moves.
+      const moving = base ? unlockedRefs(base, state.selected) : [];
+      if (!base || moving.length === 0) return state;
       let { dx, dy } = action;
       let guides: AlignGuides | null = null;
       if (state.snapMode === 'grid') {
-        const anchor = itemAnchor(base, state.selected[0]);
+        const anchor = itemAnchor(base, moving[0]);
         const target = snapToGrid([anchor[0] + dx, anchor[1] + dy], base.area);
         dx = target[0] - anchor[0];
         dy = target[1] - anchor[1];
       } else if (state.snapMode === 'guides' && state.align) {
         ({ dx, dy, guides } = alignDrag(state.align, dx, dy));
       }
-      const moved = translateItems(base, state.selected, dx, dy);
+      const moved = translateItems(base, moving, dx, dy);
       // A goal on its own snaps onto a line it is brought near (its posts on it, the net out); in a
       // group only a goal that already sat on a line does (it keeps to its line, moved along it).
       // The whole drag stays one undo step (dragEnd).
-      const goals = state.selected
-        .filter((r) => r.list === 'objects' && base.objects[r.index] && (state.selected.length === 1 || goalOnLine(base.objects[r.index], base.area)))
+      const goals = moving
+        .filter((r) => r.list === 'objects' && base.objects[r.index] && (moving.length === 1 || goalOnLine(base.objects[r.index], base.area)))
         .map((r) => r.index);
       return { ...state, diagram: goals.reduce((d, i) => snapGoalAt(d, i), moved), guides };
     }
@@ -2820,6 +3082,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       const one = single(state);
       const side = action.handle === 'resize' ? resizeSideOf(action.index) : null;
       const box = one?.list === 'zones' ? base.zones[one.index] : undefined;
+      if (one && isLocked(base, one)) return state;
       if (side && one && box?.kind === 'rect') {
         // A box's side or corner (owner r13): that side follows the finger, snapping to edges with the guides.
         const e = state.snapMode === 'guides' ? state.align?.edges : undefined;
@@ -2901,19 +3164,27 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       return result.ok ? commit(state, result.diagram, { selected: result.refs }) : { ...state, full: state.selected.length > 0 };
     }
     case 'rotate':
-      return commit(state, rotateItems(state.diagram, state.selected, action.deg));
+      return commit(state, rotateItems(state.diagram, unlockedRefs(state.diagram, state.selected), action.deg));
     case 'align':
-      return commit(state, alignItems(state.diagram, state.selected, action.how));
+      return commit(state, alignItems(state.diagram, unlockedRefs(state.diagram, state.selected), action.how));
     case 'numberPlayers':
       return commit(state, numberPlayers(state.diagram, state.selected));
     case 'nudge':
-      return commit(state, translateItems(state.diagram, state.selected, action.dx, action.dy), { mergeKey: 'nudge' });
+      return commit(state, translateItems(state.diagram, unlockedRefs(state.diagram, state.selected), action.dx, action.dy), { mergeKey: 'nudge' });
+    case 'lock':
+      return commit(state, setLocked(state.diagram, state.selected, action.on));
+    case 'order': {
+      const result = reorderItems(state.diagram, state.selected, action.how);
+      return result.diagram === state.diagram ? state : commit(state, result.diagram, { selected: result.refs });
+    }
     case 'scaleItems':
     case 'resetScale':
     case 'setItemScale': {
-      const players = indexesOf(state, 'players');
-      const objects = indexesOf(state, 'objects');
-      const texts = indexesOf(state, 'texts');
+      // A locked item keeps its size (owner r14).
+      const free = { ...state, selected: unlockedRefs(state.diagram, state.selected) };
+      const players = indexesOf(free, 'players');
+      const objects = indexesOf(free, 'objects');
+      const texts = indexesOf(free, 'texts');
       if (players.size === 0 && objects.size === 0 && texts.size === 0) return state;
       const size = <I extends { scale?: number }>(item: I): I =>
         withOwnScale(
@@ -3054,7 +3325,8 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       };
     case 'transform': {
       // Turn / mirror the selection as one piece: one undo step; refused (nothing changes) if it would not fit.
-      const result = transformSelection(state.diagram, state.selected, action.how);
+      // A locked item stays as it is (owner r14).
+      const result = transformSelection(state.diagram, unlockedRefs(state.diagram, state.selected), action.how);
       if (!result.ok) return state;
       // A goal that sat on a line and is still near one after the turn / mirror faces out again.
       const area = state.diagram.area;
@@ -3177,7 +3449,8 @@ export function handlesFor(
   /** The part of the board in view (board px; default the whole board): a turn handle stays inside it. */
   visible?: BoardRect,
 ): DiagramHandle[] {
-  if (!ref || validRefs(d, [ref]).length === 0) return [];
+  // A locked item shows no handles (owner r14): it is not resized, turned or reshaped.
+  if (!ref || validRefs(d, [ref]).length === 0 || isLocked(d, ref)) return [];
   const sx = width / PITCH_WIDTH;
   const sy = height / PITCH_LENGTH;
   const px = (p: DiagramPoint): DiagramPoint => [p[0] * sx, p[1] * sy];
@@ -3197,13 +3470,15 @@ export function handlesFor(
       const centre = goalDrawnCentre(o, d.area, px([o.x, o.y]), size);
       const rot = o.rot ?? 0;
       const front = up(centre, rot, reach + HANDLE_GAP);
+      // A gate (owner r14): its width from a handle on its right-hand cone (the middle stays).
+      const stretch: DiagramHandle[] = o.type === 'gate' ? [{ kind: 'stretch', at: up(centre, rot + 90, gateHalfPx(o, size, sx)) }] : [];
       // Owner 2026-12-13: the handle where it can be reached - on the side with room (a goal on the bottom
       // line faces down: its handle goes up, into the field, never under the sheet).
       const v = visible ?? { x0: 0, y0: 0, x1: width, y1: height };
       const room = (p: DiagramPoint) => Math.min(p[0] - v.x0, v.x1 - p[0], p[1] - v.y0, v.y1 - p[1]);
-      if (room(front) >= HANDLE_INSET) return [{ kind: 'rotate', at: front }];
+      if (room(front) >= HANDLE_INSET) return [{ kind: 'rotate', at: front }, ...stretch];
       const back = up(centre, rot + 180, reach + HANDLE_GAP);
-      return [room(back) >= room(front) ? { kind: 'rotate', at: back, offset: 180 } : { kind: 'rotate', at: front }];
+      return [room(back) >= room(front) ? { kind: 'rotate', at: back, offset: 180 } : { kind: 'rotate', at: front }, ...stretch];
     }
     case 'texts': {
       const t = d.texts[ref.index];

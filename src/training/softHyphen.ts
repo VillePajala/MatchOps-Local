@@ -23,6 +23,8 @@ const SEAMS: readonly string[] = [
   'neut|raali',
   'maali|vahti',
   'lämmit|tely',
+  'palautus|seinä',
+  'kulma|lippu',
 ];
 
 const RULES = SEAMS.map((seam) => {

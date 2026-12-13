@@ -1046,6 +1046,25 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   opposite side fixed, the dragged edge snapping to other areas' edges and the pitch's lines
   (`pitchEdgeLines`; Kiinnitys respected), a moved area's edges snapping flush or in line, and the
   size in metres while resizing (`metresPerPx`; Ruutu assumed 20 x 20 m).
+- **Done 2026-12-14 (PR #1215, owner-approved batch r14):** equal spacing while dragging one
+  player, thing or text (`spacingSnap`: the row is the items within a disc of the dragged one's
+  centre; it clicks beside the row at a gap already in it, or halfway between two neighbours;
+  orange bars on every equal gap; only with Apuviivat; a centre line nearer than the gap wins; one
+  undo step). Lukitse in the selection's lock / order row: `locked?: true` on any item (players,
+  things, arrows, areas, texts, pen lines); a locked item is never moved, resized, turned, mirrored,
+  aligned or nudged, shows no handles and a navy padlock badge in the editor only (never in
+  pictures); with Valitse a tap selects it, under any other tool it is background (taps place or
+  draw on it, drags reach the tool), a long press selects it under any tool; delete still works; a
+  copy starts free; with several selected the chip locks or frees them all. An arrow's length in
+  metres beside its middle, away from the finger, while it is drawn or shaped (`pathMetres` along
+  the drawn path, curves and waypoints included; the area's metre model). Tuo eteen / Vie taakse
+  (`reorderItems`): the layers stay fixed (areas, pen, arrows, things, players, texts - bottom to
+  top) and the chips move the selection to the top or bottom of its own layer; the array order is
+  the draw order and is saved; one undo step. New things: Portti (two cones as one, turns, a
+  stretch handle on its cone sets `w` - the width in even units - shown in metres while dragged;
+  Välineet counts it as 2 kartiota, since the kit list says what to carry), Palautusseinä
+  (rebounder, turns; "Palautus-seinä" breaks with a soft hyphen) and Kulmalippu (corner flag,
+  upright); new equipment kinds `rebounder` and `corner_flag`.
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 

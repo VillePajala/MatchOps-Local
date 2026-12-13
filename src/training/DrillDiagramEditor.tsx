@@ -9,7 +9,11 @@ import {
   HiOutlineArrowPath,
   HiOutlineArrowLeft,
   HiOutlineArrowRight,
+  HiOutlineBarsArrowDown,
+  HiOutlineBarsArrowUp,
   HiOutlineCursorArrowRays,
+  HiOutlineLockClosed,
+  HiOutlineLockOpen,
   HiOutlineDocumentDuplicate,
   HiOutlineQuestionMarkCircle,
   HiOutlineSquare2Stack,
@@ -74,6 +78,14 @@ import {
   transformSelection,
   type SelectionTransform,
   SNAP_MODES,
+  arrowPolyline,
+  canReorder,
+  gateHalfPx,
+  isLocked,
+  pathMetres,
+  pointAlong,
+  polylineLength,
+  unlockedRefs,
 } from './diagram';
 import { getFieldConfig } from '@/config/fieldConfigs';
 import { GrassCanvas } from '@/playbook/PlaybookPitch';
@@ -258,6 +270,9 @@ const TOOL_LINE_HIT_PX = 10;
  * outside a player's disc starts on the player (a press on the disc itself moves the player).
  */
 const ARROW_SNAP_EXTRA = 10;
+/** The length label (owner r14) sits this far (screen px) beside the path, and at least this far from the finger. */
+const MEASURE_OFFSET_PX = 30;
+const MEASURE_FINGER_GAP_PX = 56;
 /** A finger that moves less than this is a tap, not a drag. */
 const DRAG_THRESHOLD = 6;
 /** Two taps on one waypoint within this time take it away. */
@@ -273,8 +288,8 @@ const PEN_STEP_PX = 3;
  */
 const MAGNET_TOOLS: readonly DiagramTool[] = [
   'playerA', 'playerB', 'playerN', 'gkA', 'gkB', 'coach',
-  'ball', 'marker', 'cone', 'cone_tall',
-  'goal_small', 'goal', 'pole', 'hurdle', 'ladder', 'ring', 'mannequin', 'pin', 'balls',
+  'ball', 'marker', 'cone', 'gate', 'cone_tall',
+  'goal_small', 'goal', 'rebounder', 'pole', 'corner_flag', 'hurdle', 'ladder', 'ring', 'mannequin', 'pin', 'balls',
 ];
 const TILE_TOOLS: readonly DiagramTool[] = ['pass', 'drib', 'run', 'text', 'zone_rect', 'zone_circle', 'zone_line', 'pen'];
 /** The sheet's rows: a magnet's and a tile's least width (px; the full name fits under it). */
@@ -550,6 +565,9 @@ export const TOOL_FALLBACK: Record<DiagramTool, string> = {
   goal_small: 'Small goal',
   ball: 'Ball',
   balls: 'Balls',
+  gate: 'Gate',
+  rebounder: 'Rebounder',
+  corner_flag: 'Corner flag',
   pass: 'Pass',
   run: 'Run',
   drib: 'Dribble',
@@ -1171,6 +1189,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const dragging = state.dragBase !== null;
   /** An area's resize handle is being dragged (owner r13): its handles and its size in metres show. */
   const [resizing, setResizing] = useState(false);
+  /**
+   * The finger while an arrow's end, bend or route or a gate's width is dragged (owner r14: the
+   * length in metres shows beside it, never under it); null when no such drag is on.
+   */
+  const [shaping, setShaping] = useState<DiagramPoint | null>(null);
   useEffect(() => {
     if (first.current) {
       first.current = false;
@@ -1317,6 +1340,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       landmarks: { xs: marks.xs.map((x) => (x / w) * PITCH_WIDTH), ys: marks.ys.map((y) => (y / h) * PITCH_LENGTH) },
       edges: { xs: lines.xs.map((x) => (x / w) * PITCH_WIDTH), ys: lines.ys.map((y) => (y / h) * PITCH_LENGTH) },
       tol: [(GUIDE_SNAP_PX / w) * PITCH_WIDTH, (GUIDE_SNAP_PX / h) * PITCH_LENGTH],
+      // Equal spacing (owner r14): another item is in the row when its centre is within a disc's radius.
+      band: (() => {
+        const discPx = disc * itemScaleOf(diagram) * (width > 0 ? w / width : 1);
+        return [(discPx / w) * PITCH_WIDTH, (discPx / h) * PITCH_LENGTH] as [number, number];
+      })(),
     };
   };
 
@@ -1345,9 +1373,10 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   );
   /** The item under a press, whatever tool is on (round 5: an item is selected and moved with any tool). */
   const hitAt = useCallback(
-    (at: DiagramPoint, w: number, h: number) => {
+    /** `skipLocked`: a locked item is not there (owner r14: a drag on it, or another tool's tap, goes through it). */
+    (at: DiagramPoint, w: number, h: number, skipLocked = false) => {
       const r = reachAt(w);
-      return hitTest(diagram, at, w, h, r.item, r.discPx, turnDeg, r.line);
+      return hitTest(diagram, at, w, h, r.item, r.discPx, turnDeg, r.line, skipLocked);
     },
     [diagram, reachAt, turnDeg],
   );
@@ -1377,7 +1406,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const tapAt = useCallback(
     /** `pick`: an item under the tap is selected (the keyboard's Enter places with the tool, as before). */
     (at: DiagramPoint, w: number, h: number, pick = true) => {
-      const hit = pick || tool === 'select' ? hitAt(at, w, h) : null;
+      // Lukitse (owner r14): Valitse selects a locked item with a tap; any other tool reaches what is under it.
+      const hit = pick || tool === 'select' ? hitAt(at, w, h, tool !== 'select') : null;
       const snapPoint = isArrowTool(tool) ? snapAt(at, w, h) : undefined;
       dispatch({ type: 'tap', at, hit, snap: snapPoint, text: newText });
     },
@@ -1438,7 +1468,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const handle = hitHandle([...others, ...sides], px, HIT_RADIUS);
     // Round 5: a press on an item is the item's whatever tool is on (a tap selects it, a drag moves
     // it); only a press on the grass places or draws with the tool.
-    const hit = handle ? null : hitAt(at, w, h);
+    // Lukitse (owner r14): a locked item is never grabbed - the press goes to what is under it (another
+    // item, or the tool on the grass); a tap with Valitse or a long press still selects it.
+    const anyHit = handle ? null : hitAt(at, w, h);
+    const lockedHit = anyHit && isLocked(diagram, anyHit) ? anyHit : null;
+    const hit = lockedHit ? hitAt(at, w, h, true) : anyHit;
     // On the line of the one selected arrow: shape its route (a new waypoint follows the finger).
     const route = hit && only && !multi && hit.list === 'arrows' && sameRef(hit, only) ? insertVia(diagram.arrows[hit.index], at, diagram.area) : null;
     if (handle) target = { kind: 'handle', handle: handle.kind, index: handle.index, offset: handle.offset };
@@ -1453,10 +1487,12 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const g: Gesture = { pointerId: e.pointerId, startPx: px, startAt: at, target, moved: false };
     gesture.current = g;
     stopHold();
-    if (target.kind === 'item') {
+    // A locked item under the press (owner r14): held still, it joins "select several" too.
+    const holdOn = target.kind === 'item' ? target.hit : lockedHit;
+    if (holdOn) {
       // Held still on an item: "select several" with it (a press that moves first is a drag, as before;
       // one that moves after the long press drags the whole selection).
-      const hit = target.hit;
+      const hit = holdOn;
       holdTimer.current = window.setTimeout(() => {
         holdTimer.current = null;
         if (gesture.current !== g || g.moved) return;
@@ -1505,9 +1541,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       case 'handle':
         // The "x" is not dragged.
         if (g.target.handle !== 'viaRemove') dispatch({ type: 'dragHandle', handle: g.target.handle, at, index: g.target.index, turn: turnDeg, offset: g.target.offset });
+        if (g.target.handle !== 'rotate' && g.target.handle !== 'resize' && g.target.handle !== 'viaRemove') setShaping(at);
         break;
       case 'route':
         dispatch({ type: 'dragHandle', handle: 'via', at, insertAt: g.target.at });
+        setShaping(at);
         break;
       case 'pen': {
         const s = stroke.current;
@@ -1549,6 +1587,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     stopHold();
     const { at, w, h } = local(e);
     setPreview(null);
+    setShaping(null);
     const path = stroke.current;
     stroke.current = null;
     // The long press did its job (the item is in the selection): lifting the finger is not a tap.
@@ -1627,6 +1666,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     gesture.current = null;
     stroke.current = null;
     setPreview(null);
+    setShaping(null);
     dispatch({ type: 'dragCancel' });
     setResizing(false);
   };
@@ -1675,6 +1715,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   let hint: string;
   if (full) hint = t('training.diagram.hintFull', 'The board is full for this item.');
   else if (selected.length > 1) hint = t('training.diagram.hintGroup', '{{n}} selected: drag one to move them all. Tap the empty field to let go.', { n: selected.length });
+  else if (only && isLocked(diagram, only))
+    hint = t('training.diagram.hintLocked', '{{name}} is locked. To move it, tap Lock in the bottom panel.', { name: itemName(t, diagram, only) });
   else if (only?.list === 'arrows') hint = t('training.diagram.hintRoute', 'Drag the line to add a bend point. Double-tap a point to remove it.');
   else if (only?.list === 'zones' && diagram.zones[only.index]?.kind === 'rect')
     hint = t('training.diagram.hintArea', '{{name}} · drag to move, or a corner or an edge to resize', { name: itemName(t, diagram, only) });
@@ -1848,6 +1890,56 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     zoneLabel = { index: only.index, text: t('training.diagram.areaSize', '{{w}} × {{h}} m', { w: fmt(wm), h: fmt(hm) }) };
   }
 
+  // A length in metres while the finger is down (owner r14): an arrow drawn or shaped (along its
+  // curve or route), a gate stretched - the area labels' metres (metresPerPx). Beside the middle of
+  // the path, on the side away from the finger, upright; gone when the finger lifts.
+  let measure: { at: DiagramPoint; text: string } | null = null;
+  if (!previewing && width > 0 && height > 0) {
+    const bpx = (p: DiagramPoint): DiagramPoint => [(p[0] / PITCH_WIDTH) * width, (p[1] / PITCH_LENGTH) * height];
+    let poly: DiagramPoint[] | null = null;
+    let finger: DiagramPoint | null = null;
+    if (preview?.kind === 'arrow') {
+      poly = arrowPolyline({ kind: preview.arrow, from: preview.from, to: preview.to }, bpx);
+      finger = bpx(preview.to);
+    } else if (shaping && dragging && only?.list === 'arrows' && diagram.arrows[only.index]) {
+      poly = arrowPolyline(diagram.arrows[only.index], bpx);
+      finger = bpx(shaping);
+    } else if (shaping && dragging && only?.list === 'objects' && diagram.objects[only.index]?.type === 'gate') {
+      const o = diagram.objects[only.index];
+      const half = gateHalfPx(o, disc * itemScaleOf(diagram) * ownScale(o), width / PITCH_WIDTH);
+      const rad = ((o.rot ?? 0) * Math.PI) / 180;
+      const c = bpx([o.x, o.y]);
+      poly = [
+        [c[0] - Math.cos(rad) * half, c[1] - Math.sin(rad) * half],
+        [c[0] + Math.cos(rad) * half, c[1] + Math.sin(rad) * half],
+      ];
+      finger = bpx(shaping);
+    }
+    if (poly && finger && poly.length >= 2) {
+      const total = polylineLength(poly);
+      const metres = pathMetres(poly, metresPerPx(diagram.area, width, height));
+      if (total > 4 && metres > 0) {
+        const { p: mid, dir } = pointAlong(poly, total / 2);
+        const fingerGap = MEASURE_FINGER_GAP_PX / Math.max(1, view.s);
+        const off = MEASURE_OFFSET_PX / Math.max(1, view.s);
+        const sides: DiagramPoint[] = [
+          [mid[0] - dir[1] * off, mid[1] + dir[0] * off],
+          [mid[0] + dir[1] * off, mid[1] - dir[0] * off],
+        ];
+        const away = (p: DiagramPoint) => Math.hypot(p[0] - finger![0], p[1] - finger![1]);
+        let at = away(sides[0]) >= away(sides[1]) ? sides[0] : sides[1];
+        // The finger on the middle (a bend dragged): further along the path, away from it.
+        if (away(at) < fingerGap) {
+          const s = (at[0] - finger[0]) * dir[0] + (at[1] - finger[1]) * dir[1] >= 0 ? 1 : -1;
+          at = [at[0] + dir[0] * s * fingerGap, at[1] + dir[1] * s * fingerGap];
+        }
+        at = [Math.min(width - 24, Math.max(24, at[0])), Math.min(height - 14, Math.max(14, at[1]))];
+        const fmt = (n: number) => n.toLocaleString(i18n?.language, { maximumFractionDigits: 1 });
+        measure = { at, text: t('training.diagram.lengthM', '{{n}} m', { n: fmt(roundMetres(metres)) }) };
+      }
+    }
+  }
+
   // Screen readers hear every hint from the live region; while zoomed (nothing selected) how to get back.
   const liveHint = zoomed && selected.length === 0 ? t('training.diagram.hintZoom', 'Two fingers: zoom and move · double-tap fits') : hint;
   // Style A: the tool in use and a short "what now" sit in the sheet's top edge, beside the grip (no pill over the pitch).
@@ -1855,6 +1947,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   if (full) edgeText = t('training.diagram.edge.full', 'the board is full');
   else if (tool === 'select' && frame > 0 && !multi) edgeText = t('training.diagram.edge.frame', 'phase {{n}}: move', { n: frame + 1 });
   else if (multi) edgeText = t('training.diagram.edge.multi', '{{n}} selected · tap to add', { n: selected.length });
+  else if (only && isLocked(diagram, only)) edgeText = t('training.diagram.edge.locked', 'locked – it stays put');
   else if (only?.list === 'zones' && diagram.zones[only.index]?.kind === 'rect') edgeText = t('training.diagram.edge.zoneSelected', 'drag a corner or an edge');
   else if (tool === 'select') edgeText = t('training.diagram.edge.select', 'tap a mark or drag over');
   else if (isArrowTool(tool)) edgeText = arrowStart ? t('training.diagram.edge.arrowEnd', 'tap the end') : t('training.diagram.edge.arrowStart', 'drag from a player or tap the ends');
@@ -1915,6 +2008,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             grid={snapMode === 'grid' && !previewing}
             guides={previewing ? null : state.guides}
             zoneLabel={previewing ? null : zoneLabel}
+            measure={measure}
+            lockBadges={!previewing}
             ariaLabel={summary}
             turn={turnDeg}
             arrowOpacity={previewing ? playback.arrowOpacity : 1}
@@ -3664,9 +3759,10 @@ function SelectionPanel({
   // single player or cone would not change (a single goal turns with its own "Turn" button).
   // One player turns too when it takes its arrows / ball along (selectionCompanions).
   const transformable =
-    selected.length > 1 ||
-    selected.some((r) => r.list === 'arrows' || r.list === 'zones' || r.list === 'drawings') ||
-    selectionCompanions(diagram, selected).whole.length > 0;
+    unlockedRefs(diagram, selected).length > 0 &&
+    (selected.length > 1 ||
+      selected.some((r) => r.list === 'arrows' || r.list === 'zones' || r.list === 'drawings') ||
+      selectionCompanions(diagram, selected).whole.length > 0);
   // Riviin / Jonoon as the screen shows them (owner r11): on a turned display the board's rows run
   // down the screen, so "in a row" (side by side on the screen) is the board's column, and back.
   const align = (how: 'row' | 'column') =>
@@ -3685,7 +3781,12 @@ function SelectionPanel({
   const only = selected.length === 1 ? selected[0] : null;
   const players = selected.filter((r) => r.list === 'players');
   const pointItems = selected.filter((r) => r.list === 'players' || r.list === 'objects' || r.list === 'texts');
-  const rotatable = selected.some((r) => isRotatable(diagram, r));
+  // Lukitse (owner r14): what is locked is not turned or resized; the toggle locks or frees them all.
+  const free = unlockedRefs(diagram, selected);
+  const allLocked = selected.length > 0 && free.length === 0;
+  const rotatable = free.some((r) => isRotatable(diagram, r));
+  const canFront = canReorder(diagram, selected, 'front');
+  const canBack = canReorder(diagram, selected, 'back');
   const player = only?.list === 'players' ? diagram.players[only.index] : null;
   const object = only?.list === 'objects' ? diagram.objects[only.index] : null;
   const arrow = only?.list === 'arrows' ? diagram.arrows[only.index] : null;
@@ -3695,7 +3796,7 @@ function SelectionPanel({
   const colouredObjects = selected.filter((r) => r.list === 'objects' && COLOURED_OBJECTS.includes(diagram.objects[r.index].type as DrillObjectType));
   // Players and things have their own size (the first one's is shown; - / + step each from its own).
   // Players, things and (owner r11) texts have their own size.
-  const sizable = selected.filter((r) => r.list === 'players' || r.list === 'objects' || r.list === 'texts');
+  const sizable = free.filter((r) => r.list === 'players' || r.list === 'objects' || r.list === 'texts');
   const sizes = sizable.map((r) =>
     ownScale(r.list === 'players' ? diagram.players[r.index] : r.list === 'objects' ? diagram.objects[r.index] : diagram.texts[r.index]),
   );
@@ -3996,6 +4097,32 @@ function SelectionPanel({
           )}
         </div>
       )}
+
+      {/* Owner r14: Lukitse (all of the selection), and the draw order within each item's layer. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="diagram-lock-order">
+        <button
+          type="button"
+          aria-pressed={allLocked}
+          onClick={() => dispatch({ type: 'lock', on: !allLocked })}
+          className={`${chipClass(allLocked)} h-11 gap-1.5`}
+          data-testid="diagram-lock"
+        >
+          {allLocked ? <HiOutlineLockClosed className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" /> : <HiOutlineLockOpen className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />}
+          {label('lock', 'Lock')}
+        </button>
+        {(canFront || canBack) && (
+          <div role="group" aria-label={label('orderGroup', 'Draw order')} className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <button type="button" onClick={() => dispatch({ type: 'order', how: 'front' })} disabled={!canFront} className={`${chipClass(false)} h-11 gap-1.5 disabled:opacity-40`} data-testid="diagram-order-front">
+              <HiOutlineBarsArrowUp className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
+              {label('orderFront', 'Bring to front')}
+            </button>
+            <button type="button" onClick={() => dispatch({ type: 'order', how: 'back' })} disabled={!canBack} className={`${chipClass(false)} h-11 gap-1.5 disabled:opacity-40`} data-testid="diagram-order-back">
+              <HiOutlineBarsArrowDown className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
+              {label('orderBack', 'Send to back')}
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* Row 2: the own size, then copy / turn / delete. */}
       <div className="flex items-center gap-1.5">

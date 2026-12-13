@@ -40,6 +40,8 @@ export const EQUIPMENT_KINDS = [
   'cone_tall',
   'ladder',
   'mannequin',
+  'rebounder',
+  'corner_flag',
 ] as const;
 export type EquipmentKind = (typeof EQUIPMENT_KINDS)[number];
 
@@ -65,6 +67,8 @@ export const EQUIPMENT_KIND_FALLBACK: Record<EquipmentKind, [string, string]> = 
   cone_tall: ['tall cone', 'tall cones'],
   ladder: ['agility ladder', 'agility ladders'],
   mannequin: ['mannequin', 'mannequins'],
+  rebounder: ['rebounder', 'rebounders'],
+  corner_flag: ['corner flag', 'corner flags'],
 };
 
 /**
@@ -94,6 +98,8 @@ const KIND_WORDS: Record<EquipmentKind, readonly string[]> = {
   cone_tall: ['korkea kartio', 'korkeat kartiot', 'korkeaa kartiota', 'tall cone', 'tall cones'],
   ladder: ['tikkaat', 'tikapuut', 'koordinaatiotikkaat', 'ladder', 'ladders', 'agility ladder', 'agility ladders'],
   mannequin: ['nukke', 'nuket', 'nukkea', 'harjoitusnukke', 'harjoitusnuket', 'harjoitusnukkea', 'mannequin', 'mannequins', 'dummy', 'dummies'],
+  rebounder: ['palautusseinä', 'palautusseinät', 'palautusseinää', 'palautusseiniä', 'rebounder', 'rebounders'],
+  corner_flag: ['kulmalippu', 'kulmaliput', 'kulmalippua', 'kulmalippuja', 'corner flag', 'corner flags'],
 };
 
 const WORD_TO_KIND: ReadonlyMap<string, EquipmentKind> = new Map(
@@ -149,7 +155,14 @@ const OBJECT_KIND: Partial<Record<DrillObjectType, EquipmentKind>> = {
   hurdle: 'hurdle',
   ring: 'ring',
   balls: 'ball',
+  // A gate is two cones (owner r14): the kit list says what to carry, and a gate is set up from cones.
+  gate: 'cone',
+  rebounder: 'rebounder',
+  corner_flag: 'corner_flag',
 };
+
+/** How many of its kind one thing on the diagram is (a gate: two cones). */
+const OBJECT_COUNT: Partial<Record<DrillObjectType, number>> = { gate: 2 };
 
 /** One type the diagram shows: how many (one group), or one per player (a ball stack). */
 export interface DiagramEquipment {
@@ -161,7 +174,8 @@ export interface DiagramEquipment {
 /**
  * The equipment the diagram shows, in EQUIPMENT_KINDS order. Things exist in
  * every phase, so the diagram's own list counts. A stack of balls means a ball
- * for every player ("1 / pelaaja"), whatever single balls there are.
+ * for every player ("1 / pelaaja"), whatever single balls there are. A gate
+ * (portti) counts as two cones.
  */
 export function diagramEquipment(diagram: DrillDiagram | null | undefined): DiagramEquipment[] {
   if (!diagram) return [];
@@ -171,7 +185,7 @@ export function diagramEquipment(diagram: DrillDiagram | null | undefined): Diag
     const kind = OBJECT_KIND[o.type];
     if (!kind) continue;
     if (o.type === 'balls') ballStack = true;
-    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    counts.set(kind, (counts.get(kind) ?? 0) + (OBJECT_COUNT[o.type] ?? 1));
   }
   return EQUIPMENT_KINDS.filter((k) => counts.has(k)).map((kind) =>
     kind === 'ball' && ballStack ? { kind, count: 1, perPlayer: true } : { kind, count: counts.get(kind) ?? 0, perPlayer: false },
