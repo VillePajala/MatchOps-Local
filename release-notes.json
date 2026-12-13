@@ -4,8 +4,8 @@
     {
       "date": "2026-12-12",
       "internal": true,
-      "en": ["Training planning, in testing only: a full-screen editor, a quarter pitch, alignment guides, pitch lines, resizable areas, a simpler drill filter."],
-      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: koko näytön editori, neljännes, apuviivat, kentän viivat, alueen koon muutos, selkeämpi suodatus."]
+      "en": ["Training planning, in testing only: a full-screen editor, guides and even gaps, area and grid sizes, locking, arrow lengths, new equipment."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: koko näytön editori, apuviivat ja tasavälit, alueen ja ruudun koko, lukitus, nuolen pituus, uudet välineet."]
     },
     {
       "date": "2026-12-11",

@@ -51,7 +51,7 @@ const BOARD_CSS_WIDTH = 400;
  * right, what is read upright). The returned aspect is the picture's as shown.
  */
 export function drawDiagram(diagram: DrillDiagram, gameType: GameType, pixelWidth: number): DiagramImage | null {
-  const turn = displayTurn(diagram.area);
+  const turn = displayTurn(diagram);
   const W = BOARD_CSS_WIDTH;
   const H = boardHeight(diagram, W);
   if (H <= 0) return null;

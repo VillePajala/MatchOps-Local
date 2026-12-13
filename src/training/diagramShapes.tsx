@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { GOAL_SHAPE_R } from './diagram';
+import { GATE_DEFAULT_R, GOAL_SHAPE_R } from './diagram';
 import type { DiagramColor, DrillDiagram, DrillObjectType } from './types';
 
 /**
@@ -69,6 +69,9 @@ export const OBJECT_DEFAULT_COLOR: Record<DrillObjectType, string> = {
   ring: '#5aa9ff',
   balls: '#ffffff',
   coach: NAVY,
+  gate: CONE_COLOR,
+  rebounder: '#e2e8f0',
+  corner_flag: '#facc15',
 };
 
 /** `#rrggbb` with an alpha (zones are see-through). */
@@ -86,20 +89,77 @@ interface ShapeProps {
   still?: boolean;
   /** The id of the goal net pattern (one per board). */
   netId: string;
+  /** A gate's width (owner r14), px at this `r`: from one cone's middle to the other's. Default GATE_DEFAULT_R * r. */
+  span?: number;
+  /** Degrees that turn a gate's cones back upright on the screen (the gate itself is turned). */
+  upright?: number;
+}
+
+/** The cone's picture (a small triangle with a white edge), centred on (0, 0): the cone and a gate's two cones. */
+function ConeGlyph({ r, fill, still }: { r: number; fill: string; still: boolean }) {
+  // The match-style mockup: 7 px on an 18 px disc.
+  const s = r * 0.4;
+  return (
+    <g>
+      <path d={`M0 ${-s + s * 0.16} L${s * 0.82} ${s * 0.78} L${-s * 0.82} ${s * 0.78} Z`} fill="rgba(0,0,0,0.3)" />
+      <path d={`M0 ${-s} L${s * 0.82} ${s * 0.62} L${-s * 0.82} ${s * 0.62} Z`} fill={fill} stroke="#fff" strokeWidth={Math.max(still ? 0.6 : 0.8, s / 6)} strokeLinejoin="round" />
+    </g>
+  );
 }
 
 /** One thing on the field, unturned, centred on (0, 0). */
-export function ObjectShape({ type, r, color, still = false, netId }: ShapeProps) {
+export function ObjectShape({ type, r, color, still = false, netId, span, upright = 0 }: ShapeProps) {
   const fill = colorHex(color, OBJECT_DEFAULT_COLOR[type]);
   const edge = still ? 0.8 : 1.5;
   switch (type) {
-    case 'cone': {
-      // A small orange-red triangle with a white edge (the match-style mockup: 7 px on an 18 px disc).
-      const s = r * 0.4;
+    case 'cone':
+      return <ConeGlyph r={r} fill={fill} still={still} />;
+    case 'gate': {
+      // Portti (owner r14): two cones as one item and the gap between them faintly dashed; the gate
+      // turns, its cones stay upright on the screen.
+      const half = (span ?? GATE_DEFAULT_R * r) / 2;
+      const turn = upright ? `rotate(${upright.toFixed(1)})` : undefined;
+      return (
+        <g data-gate-span={(half * 2).toFixed(1)}>
+          <path
+            d={`M${(-half).toFixed(1)} 0 L${half.toFixed(1)} 0`}
+            stroke="#fff"
+            strokeOpacity={0.7}
+            strokeWidth={still ? 0.8 : 1.4}
+            strokeDasharray={`${(r * 0.32).toFixed(1)} ${(r * 0.26).toFixed(1)}`}
+            strokeLinecap="round"
+          />
+          {[-half, half].map((x) => (
+            <g key={x} transform={`translate(${x.toFixed(1)} 0)${turn ? ` ${turn}` : ''}`}>
+              <ConeGlyph r={r} fill={fill} still={still} />
+            </g>
+          ))}
+        </g>
+      );
+    }
+    case 'rebounder': {
+      // Palautusseinä (owner r14): a frame with a net across, its face (rot 0: up) a thicker bar and
+      // two short legs behind it.
+      const w = r * 2.6;
+      const h = r * 0.62;
+      const leg = r * 0.42;
       return (
         <g>
-          <path d={`M0 ${-s + s * 0.16} L${s * 0.82} ${s * 0.78} L${-s * 0.82} ${s * 0.78} Z`} fill="rgba(0,0,0,0.3)" />
-          <path d={`M0 ${-s} L${s * 0.82} ${s * 0.62} L${-s * 0.82} ${s * 0.62} Z`} fill={fill} stroke="#fff" strokeWidth={Math.max(still ? 0.6 : 0.8, s / 6)} strokeLinejoin="round" />
+          <path d={`M${-w * 0.36} ${h / 2} l${-leg * 0.35} ${leg} M${w * 0.36} ${h / 2} l${leg * 0.35} ${leg}`} stroke={fill} strokeWidth={still ? 0.9 : 1.8} strokeLinecap="round" />
+          <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={1.5} fill={`url(#${netId})`} stroke={fill} strokeWidth={still ? 1 : 2.2} />
+          <path d={`M${-w / 2} ${-h / 2} L${w / 2} ${-h / 2}`} stroke={fill} strokeWidth={still ? 1.8 : 3.6} strokeLinecap="round" />
+        </g>
+      );
+    }
+    case 'corner_flag': {
+      // Kulmalippu (owner r14): a pole on its foot with a small flag, from the side like the cones.
+      const top = -r * 0.85;
+      const foot = r * 0.42;
+      return (
+        <g>
+          <ellipse cy={foot} rx={r * 0.24} ry={r * 0.09} fill="rgba(0,0,0,0.35)" />
+          <path d={`M0 ${foot} L0 ${top}`} stroke="#fff" strokeWidth={Math.max(still ? 0.8 : 1.4, r * 0.09)} strokeLinecap="round" />
+          <path d={`M0 ${top} L${r * 0.62} ${top + r * 0.2} L0 ${top + r * 0.42} Z`} fill={fill} stroke="rgba(15,23,42,0.45)" strokeWidth={still ? 0.5 : 0.9} strokeLinejoin="round" />
         </g>
       );
     }
@@ -294,14 +354,14 @@ export function NetPattern({ id }: { id: string }) {
 
 /** A small picture of a thing for a button (28 x 28). */
 export function ObjectIcon({ type, color, id, px = 28 }: { type: DrillObjectType; color?: string; id: string; /** The picture's size on the screen. */ px?: number }) {
-  const r = type === 'goal' || type === 'ladder' ? 5.4 : type === 'goal_small' || type === 'hurdle' ? 9 : 12;
+  const r = type === 'goal' || type === 'ladder' ? 5.4 : type === 'goal_small' || type === 'hurdle' ? 9 : type === 'rebounder' ? 8.6 : type === 'gate' ? 13 : 12;
   return (
     <svg width={px} height={px} viewBox="-14 -14 28 28" aria-hidden="true">
       <defs>
         <NetPattern id={id} />
       </defs>
       <g transform={type === 'ladder' ? 'rotate(90)' : undefined}>
-        <ObjectShape type={type} r={r} color={color} netId={id} />
+        <ObjectShape type={type} r={r} color={color} netId={id} span={type === 'gate' ? 17 : undefined} />
       </g>
     </svg>
   );

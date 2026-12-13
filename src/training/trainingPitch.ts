@@ -28,7 +28,7 @@
 
 import type { FieldConfig } from '@/types/fieldConfig';
 import { drawFieldBackground, drawFieldBounds, drawFieldMarkings } from '@/utils/fieldDrawing';
-import type { DrillDiagramArea, PitchLinesStyle } from './types';
+import { areaOf, gridSizeOfSpec, type AreaSpec, type DrillDiagramArea, type PitchLinesStyle } from './types';
 
 /** The fixed seed of every training picture's grass texture (deterministic, cached). */
 export const TRAINING_GRASS_SEED = 7;
@@ -456,25 +456,25 @@ export function pitchEdgeLines(area: DrillDiagramArea, W: number, H: number, con
   return { xs: keep(xs, W), ys: keep(ys, H) };
 }
 
-/** Ruutu's assumed size (metres each way): the square has no lines to measure by. */
-export const GRID_AREA_M = 20;
-
 /**
  * Metres per board pixel across and along (owner r13: an area's size while it is resized), from the
  * real pitch between its painted lines: the full pitch 68 x 105 m, the half 68 x 52.5, the quarter
- * 34 x 52.5 (touchline to its cut, goal line to the halfway line); Ruutu GRID_AREA_M each way.
+ * 34 x 52.5 (touchline to its cut, goal line to the halfway line); Ruutu its own size (gridSizeOf,
+ * 20 x 20 m unless the coach set it - the square has no lines to measure by).
  */
-export function metresPerPx(area: DrillDiagramArea, W: number, H: number): [number, number] {
+export function metresPerPx(spec: AreaSpec, W: number, H: number): [number, number] {
   const m = TRAINING_LINE_MARGIN;
-  switch (area) {
+  switch (areaOf(spec)) {
     case 'full':
       return [PITCH_WIDTH_M / (W - 2 * m), PITCH_LENGTH_M / (H - 2 * m)];
     case 'half':
       return [PITCH_WIDTH_M / (W - 2 * m), PITCH_LENGTH_M / 2 / (H - m)];
     case 'quarter':
       return [PITCH_WIDTH_M / 2 / (W - 2 * m), PITCH_LENGTH_M / 2 / (H - 2 * m)];
-    case 'grid':
-      return [GRID_AREA_M / W, GRID_AREA_M / H];
+    case 'grid': {
+      const g = gridSizeOfSpec(spec);
+      return [g.w / W, g.h / H];
+    }
   }
 }
 

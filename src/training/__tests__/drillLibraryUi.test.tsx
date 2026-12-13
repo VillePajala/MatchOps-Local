@@ -177,8 +177,8 @@ const pickTool = (tool: string) => {
 /** Owner r5: the magnet row's order - the people, the ball and the markers, the equipment. */
 const MAGNET_ORDER = [
   'playerA', 'playerB', 'playerN', 'gkA', 'gkB', 'coach',
-  'ball', 'marker', 'cone', 'cone_tall',
-  'goal_small', 'goal', 'pole', 'hurdle', 'ladder', 'ring', 'mannequin', 'pin', 'balls',
+  'ball', 'marker', 'cone', 'gate', 'cone_tall',
+  'goal_small', 'goal', 'rebounder', 'pole', 'corner_flag', 'hurdle', 'ladder', 'ring', 'mannequin', 'pin', 'balls',
 ];
 const TILE_ORDER = ['pass', 'drib', 'run', 'text', 'zone_rect', 'zone_circle', 'zone_line', 'pen'];
 /** The pitch bar's "..." menu, then one of its rows (#22). */
@@ -1250,7 +1250,7 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
     expect(section).toHaveAttribute('data-open', 'true');
     expect(section).toHaveTextContent('Draw a drill');
     expect(section).toHaveTextContent('New');
-    expect(within(section).getAllByRole('listitem')).toHaveLength(14);
+    expect(within(section).getAllByRole('listitem')).toHaveLength(18);
     expect(section).toHaveTextContent('it sits on the line, the net facing out');
     expect(section).toHaveTextContent("the opposite side stays put");
     expect(screen.getByTestId('instructions-modal').className).toContain('z-[95]');
@@ -3981,6 +3981,26 @@ describe('DrillDiagramEditor: smart guides and "Kiinnitys"', () => {
     expect(zones[0]).toEqual({ kind: 'rect', x: 10, y: 10, w: 30, h: 20 });
   });
 
+  /** @critical Owner r14: equal spacing - the gap to a neighbour matches the row's gap, both gaps marked. */
+  it('equal spacing: a dragged item snaps to the row\'s gap with orange markers on both gaps, gone on release', () => {
+    const onChange = jest.fn();
+    const row: DrillDiagram = {
+      ...twoPlayers(),
+      players: [{ id: 'a', x: 50, y: 20, side: 'A' }],
+      objects: [
+        { type: 'cone', x: 10, y: 50 },
+        { type: 'cone', x: 20, y: 50 },
+      ],
+    };
+    renderEditor(<DrillDiagramEditor value={row} onChange={onChange} />);
+    // The player at (250, 50) px dragged to 153 px across (30.6), 126 px down (50.4): the 10 gap puts it at 30.
+    const lift = press([250, 50], [153, 126]);
+    expect(screen.getAllByTestId('diagram-spacing')).toHaveLength(2);
+    lift();
+    expect(screen.queryByTestId('diagram-spacing')).not.toBeInTheDocument();
+    expect(lastPlayers(onChange)[0].x).toBe(30);
+  });
+
   it('reading the kept choice: guides when nothing (or something unknown) is kept; the old grid switch was never kept', () => {
     expect(readSnapMode()).toBe('guides');
     window.localStorage.setItem(SNAP_MODE_KEY, 'grid');
@@ -4184,5 +4204,206 @@ describe('EquipmentEditor: long names wrap', () => {
       expect(within(r).getByTestId('drill-equipment-quantity').closest('[role="group"]')?.className).toContain('flex-none');
       expect(within(r).getByTestId('drill-equipment-unit').className).toContain('flex-none');
     }
+  });
+});
+
+describe('DrillDiagramEditor: r14 - Lukitse, draw order, metres, new equipment', () => {
+  const base = (): DrillDiagram => ({
+    ...drill().diagram!,
+    area: 'grid',
+    players: [{ id: 'a', x: 50, y: 80, side: 'A' }],
+    arrows: [],
+    objects: [],
+    zones: [{ kind: 'rect', x: 10, y: 10, w: 20, h: 20 }],
+    texts: [],
+  });
+
+  /** @critical */
+  it('a locked area: the badge shows in the editor only; a player is placed on it and a drag on it never grabs it', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={base()} onChange={onChange} />);
+    // Select the area by its edge (x 10..30 = 50..150 px, y 10..30 = 25..75 px).
+    tapBoard(100, 75);
+    expect(screen.getByTestId('diagram-lock')).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByTestId('diagram-lock'));
+    expect(screen.getByTestId('diagram-lock')).toHaveAttribute('aria-pressed', 'true');
+    expect(lastDiagram(onChange).zones[0].locked).toBe(true);
+    expect(screen.queryAllByTestId('diagram-handle-resize')).toHaveLength(0);
+    expect(screen.getByTestId('diagram-lock-badge')).toBeInTheDocument();
+    // A drag on its edge with Valitse: the area stays (the drag is a lasso on the grass).
+    pickTool('select');
+    dragBoard([100, 75], [130, 100], [160, 120]);
+    expect(lastDiagram(onChange).zones[0]).toMatchObject({ x: 10, y: 10 });
+    // A player put on its edge is placed, the area is not selected.
+    pickTool('playerB');
+    tapBoard(100, 75);
+    expect(lastDiagram(onChange).players).toHaveLength(2);
+    expect(lastDiagram(onChange).zones[0]).toMatchObject({ x: 10, y: 10, locked: true });
+    // Never in a picture: a still board draws no badge.
+    cleanup();
+    render(<DrillDiagramBoard diagram={lastDiagram(onChange)} width={340} gameType="soccer" still />);
+    expect(screen.queryByTestId('diagram-lock-badge')).not.toBeInTheDocument();
+  });
+
+  it('Tuo eteen / Vie taakse: the selected item to the top or bottom of its layer, one undo step', () => {
+    const onChange = jest.fn();
+    const two: DrillDiagram = {
+      ...base(),
+      zones: [],
+      players: [
+        { id: 'a', x: 20, y: 40, side: 'A' },
+        { id: 'b', x: 22, y: 40, side: 'B' },
+      ],
+    };
+    renderEditor(<DrillDiagramEditor value={two} onChange={onChange} />);
+    pickTool('select');
+    // b is on top: a tap on the pair picks it; send it back.
+    tapBoard(110, 100);
+    expect(screen.getByTestId('diagram-order-front')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('diagram-order-back'));
+    expect(lastDiagram(onChange).players.map((p) => p.id)).toEqual(['b', 'a']);
+    expect(screen.getByTestId('diagram-order-back')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('diagram-undo'));
+    expect(lastDiagram(onChange).players.map((p) => p.id)).toEqual(['a', 'b']);
+  });
+
+  /** @critical */
+  it('an arrow\'s length in metres while it is drawn, beside it and away from the finger; gone on lift', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={{ ...base(), zones: [], players: [] }} onChange={onChange} />);
+    pickTool('pass');
+    const el = surface();
+    // 40 units across Ruutu (20 m for 68 units): 11.8 m, shown as 12 m.
+    fireEvent.pointerDown(el, { ...onScreen(el, 50, 125), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, 150, 125), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, 250, 125), pointerId: 1 });
+    const label = screen.getByTestId('diagram-measure');
+    expect(label).toHaveTextContent('12 m');
+    const [lx, ly] = (label.getAttribute('transform') ?? '').match(/-?[\d.]+/g)!.map(Number);
+    expect(Math.hypot(lx - 250, ly - 125)).toBeGreaterThan(40);
+    fireEvent.pointerUp(el, { ...onScreen(el, 250, 125), pointerId: 1 });
+    expect(screen.queryByTestId('diagram-measure')).not.toBeInTheDocument();
+    expect(lastDiagram(onChange).arrows).toHaveLength(1);
+  });
+
+  /** @critical Owner r14: metres while a new area or line is drawn and while an arrow's end or bend is dragged. */
+  it('a new area drawn by dragging shows its size, a new line its length; an arrow\'s end or bend dragged shows its length', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={{ ...base(), zones: [], players: [] }} onChange={onChange} />);
+    pickTool('zone_rect');
+    const el = surface();
+    // Ruutu 20 x 20 m on a 340 x 250 px test board: 102 x 50 px = 6 x 4 m.
+    fireEvent.pointerDown(el, { ...onScreen(el, 50, 50), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, 100, 75), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, 152, 100), pointerId: 1 });
+    expect(screen.getByTestId('diagram-zone-size')).toHaveTextContent('6 × 4 m');
+    fireEvent.pointerUp(el, { ...onScreen(el, 152, 100), pointerId: 1 });
+    expect(screen.queryByTestId('diagram-zone-size')).not.toBeInTheDocument();
+    expect(lastDiagram(onChange).zones).toHaveLength(1);
+    pickTool('zone_line');
+    fireEvent.pointerDown(el, { ...onScreen(el, 50, 200), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, 150, 200), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, 220, 200), pointerId: 1 });
+    // 170 px of 340: 10 m.
+    expect(screen.getByTestId('diagram-measure')).toHaveTextContent('10 m');
+    fireEvent.pointerUp(el, { ...onScreen(el, 220, 200), pointerId: 1 });
+    expect(screen.queryByTestId('diagram-measure')).not.toBeInTheDocument();
+    cleanup();
+
+    const onArrow = jest.fn();
+    renderEditor(<DrillDiagramEditor value={{ ...base(), zones: [], players: [], arrows: [{ kind: 'run', from: [10, 50], to: [40, 50] }] }} onChange={onArrow} />);
+    pickTool('select');
+    tapBoard(125, 125);
+    const box = surface();
+    for (const kind of ['to', 'bend']) {
+      const [hx, by] = (screen.getByTestId(`diagram-handle-${kind}`).getAttribute('transform') ?? '').match(/-?[\d.]+/g)!.map(Number);
+      const hy = (by / 340) * 250;
+      fireEvent.pointerDown(box, { ...onScreen(box, hx, hy), pointerId: 1 });
+      fireEvent.pointerMove(box, { ...onScreen(box, hx + 10, hy + 10), pointerId: 1 });
+      fireEvent.pointerMove(box, { ...onScreen(box, hx + 20, hy + 20), pointerId: 1 });
+      expect(screen.getByTestId('diagram-measure')).toHaveTextContent(/^\d+(,\d)? m$/);
+      fireEvent.pointerUp(box, { ...onScreen(box, hx + 20, hy + 20), pointerId: 1 });
+      expect(screen.queryByTestId('diagram-measure')).not.toBeInTheDocument();
+    }
+  });
+
+  it('the new equipment on the sheet and the pitch: a gate stretched by its cone shows its width in metres', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={{ ...base(), zones: [], players: [] }} onChange={onChange} />);
+    for (const k of ['gate', 'rebounder', 'corner_flag']) expect(screen.getByTestId(`diagram-tool-${k}`)).toBeInTheDocument();
+    pickTool('gate');
+    tapBoard(170, 125);
+    expect(lastDiagram(onChange).objects).toEqual([{ type: 'gate', x: 34, y: 50 }]);
+    tapBoard(170, 125);
+    const handle = screen.getByTestId('diagram-handle-stretch');
+    // The board draws Ruutu 340 px square; the test's finger maps through a 340 x 250 box.
+    const [hx, by] = (handle.getAttribute('transform') ?? '').match(/-?[\d.]+/g)!.map(Number);
+    const hy = (by / 340) * 250;
+    const el = surface();
+    fireEvent.pointerDown(el, { ...onScreen(el, hx, hy), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, hx + 20, hy), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, 220, hy), pointerId: 1 });
+    expect(screen.getByTestId('diagram-measure')).toHaveTextContent(/m$/);
+    fireEvent.pointerUp(el, { ...onScreen(el, 220, hy), pointerId: 1 });
+    // From the middle (170 px) to 220 px is 10 units: 20 units wide.
+    expect(lastDiagram(onChange).objects[0].w).toBeCloseTo(20, 0);
+    expect(screen.queryByTestId('diagram-measure')).not.toBeInTheDocument();
+  });
+});
+
+describe('DrillDiagramEditor: Ruutu\'s size (owner r14 item 6)', () => {
+  const grid = (): DrillDiagram => ({ ...drill().diagram!, area: 'grid', players: [{ id: 'a', x: 34, y: 50, side: 'A' }], arrows: [], objects: [], zones: [], texts: [] });
+
+  /** @critical */
+  it('in the "..." menu only for Ruutu: a ready size reshapes the board, saved; "Oma koko" sets any size within bounds', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={grid()} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    const menu = screen.getByTestId('diagram-actions-menu');
+    expect(within(menu).getByTestId('diagram-grid-size-value')).toHaveTextContent('20 × 20 m');
+    expect(within(menu).getByTestId('diagram-grid-size-20x20')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('drill-diagram-box')).not.toHaveAttribute('data-turned', 'true');
+    fireEvent.click(within(menu).getByTestId('diagram-grid-size-30x20'));
+    expect(lastDiagram(onChange).gridSize).toEqual({ w: 30, h: 20 });
+    expect(lastDiagram(onChange).players[0]).toMatchObject({ x: 34, y: 50 });
+    // 30 x 20 is wider than long: shown turned, as the half pitch.
+    expect(screen.getByTestId('drill-diagram-box')).toHaveAttribute('data-turned', 'true');
+    expect(within(screen.getByTestId('diagram-actions-menu')).getByTestId('diagram-grid-size-value')).toHaveTextContent('30 × 20 m');
+    // Oma koko: typed sides, clamped to 5..60, set on Enter / leaving the field.
+    fireEvent.click(within(screen.getByTestId('diagram-actions-menu')).getByTestId('diagram-grid-size-custom'));
+    const w = screen.getByTestId('diagram-grid-size-w');
+    const h = screen.getByTestId('diagram-grid-size-h');
+    fireEvent.change(w, { target: { value: '12' } });
+    fireEvent.keyDown(w, { key: 'Enter' });
+    expect(lastDiagram(onChange).gridSize).toEqual({ w: 12, h: 20 });
+    fireEvent.change(h, { target: { value: '400' } });
+    fireEvent.blur(h);
+    expect(lastDiagram(onChange).gridSize).toEqual({ w: 12, h: 60 });
+    expect(h).toHaveValue(60);
+    // Empty: nothing changes, the field shows the size again.
+    fireEvent.change(w, { target: { value: '' } });
+    fireEvent.blur(w);
+    expect(w).toHaveValue(12);
+    // Back to 20 x 20: the key is gone (as a drill saved before).
+    fireEvent.click(within(screen.getByTestId('diagram-actions-menu')).getByTestId('diagram-grid-size-20x20'));
+    expect('gridSize' in lastDiagram(onChange)).toBe(false);
+  });
+
+  it('not shown for a pitch; the area label in metres uses the size', () => {
+    const onChange = jest.fn();
+    const areas: DrillDiagram = { ...grid(), players: [], gridSize: { w: 40, h: 40 }, zones: [{ kind: 'rect', x: 10, y: 10, w: 20, h: 20 }] };
+    renderEditor(<DrillDiagramEditor value={areas} onChange={onChange} />);
+    tapBoard(100, 75);
+    const el = surface();
+    fireEvent.pointerDown(el, { ...onScreen(el, 150, 50), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, 160, 50), pointerId: 1 });
+    fireEvent.pointerMove(el, { ...onScreen(el, 170, 50), pointerId: 1 });
+    // 24 x 20 units of a 40 x 40 m square: 14 x 8 m.
+    expect(screen.getByTestId('diagram-zone-size')).toHaveTextContent('14 × 8 m');
+    fireEvent.pointerUp(el, { ...onScreen(el, 170, 50), pointerId: 1 });
+    cleanup();
+    renderEditor(<DrillDiagramEditor value={{ ...grid(), area: 'half' }} onChange={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    expect(screen.queryByTestId('diagram-grid-size')).not.toBeInTheDocument();
   });
 });

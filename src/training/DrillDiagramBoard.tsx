@@ -34,6 +34,7 @@ import {
   ownScale,
   routeGeometry,
   arrowShaft,
+  gateHalfPx,
   resizeSideOf,
   zoneCentre,
   dashEndOffset,
@@ -65,7 +66,7 @@ import {
 } from './diagramShapes';
 import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasGoals, paintTrainingGrass, paintTrainingPitch, trainingNetDepth, trainingPitchRect } from './trainingPitch';
 import { linesOf } from './types';
-import type { DrillCategory, DrillDiagram, DrillDiagramArea, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, DrillObjectType, PenColor, PenWidth, TrainingBlockPhase } from './types';
+import type { AreaSpec, DrillCategory, DrillDiagram, DrillDiagramArea, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, DrillObjectType, PenColor, PenWidth, TrainingBlockPhase } from './types';
 
 export { TEAM_A, TEAM_B } from './diagramShapes';
 
@@ -111,8 +112,18 @@ interface DrillDiagramBoardProps {
   grid?: boolean;
   /** The smart guides of a drag (editor only; never in a picture). */
   guides?: AlignGuides | null;
-  /** An area's size while it is resized ("20 × 15 m", owner r13): drawn on the area (editor only). */
-  zoneLabel?: { index: number; text: string } | null;
+  /**
+   * An area's size while it is resized ("20 × 15 m", owner r13) - drawn on the area `index` - or while
+   * a new one is drawn (owner r14) - at `at` (board px), the drawn box's middle (editor only).
+   */
+  zoneLabel?: { index?: number; at?: DiagramPoint; text: string } | null;
+  /**
+   * A length while the finger is down ("18 m", owner r14: an arrow drawn or shaped, a gate
+   * stretched): a pill at `at` (board px), upright on the screen (editor only).
+   */
+  measure?: { at: DiagramPoint; text: string } | null;
+  /** A small lock on every locked item (owner r14): the editor only, never in a picture. */
+  lockBadges?: boolean;
   /** Accessible description of the board (the editor passes the item counts). */
   ariaLabel?: string;
   /**
@@ -157,8 +168,7 @@ interface DrillDiagramBoardProps {
 const STILL_MAX_DPR = 1.5;
 
 /** The board's height for a width: the area's aspect (a half pitch is wider than long). */
-export const boardHeight = (diagram: Pick<DrillDiagram, 'area'>, width: number): number =>
-  Math.round(width / diagramAspect(diagram.area));
+export const boardHeight = (diagram: AreaSpec, width: number): number => Math.round(width / diagramAspect(diagram));
 
 /*
  * The disc radius at the normal size: DISC_SHARE (diagram.ts) of the board's width - a 36 px disc on
@@ -222,6 +232,8 @@ function DrillDiagramBoard({
   grid = false,
   guides = null,
   zoneLabel = null,
+  measure = null,
+  lockBadges = false,
   ariaLabel,
   turn = 0,
   arrowOpacity = 1,
@@ -275,6 +287,8 @@ function DrillDiagramBoard({
   /** Turns a label back upright on a turned display. */
   const upright = turn ? `rotate(${-turn})` : undefined;
 
+  /** The one selected thing's turn (a gate's width handle points along it). */
+  const selectedRot = selected.length === 1 && selected[0].list === 'objects' ? (diagram.objects[selected[0].index]?.rot ?? 0) : 0;
   /** The selected box's turn (its side handles turn with it). */
   const boxRot = (() => {
     const sel = selected.length === 1 && selected[0].list === 'zones' ? diagram.zones[selected[0].index] : undefined;
@@ -292,10 +306,10 @@ function DrillDiagramBoard({
     );
   };
   /** The size label on the area being resized: a dark pill in its middle, upright on the screen. */
-  const sizeLabel = ({ index, text }: { index: number; text: string }) => {
-    const z = diagram.zones[index];
-    if (!z || z.kind === 'line') return null;
-    const [cx, cy] = px(zoneCentre(z));
+  const sizeLabel = ({ index, at, text }: { index?: number; at?: DiagramPoint; text: string }) => {
+    const z = index === undefined ? undefined : diagram.zones[index];
+    if (!at && (!z || z.kind === 'line')) return null;
+    const [cx, cy] = at ?? px(zoneCentre(z as Exclude<DrillDiagramZone, { kind: 'line' }>));
     const fs = 13;
     const w = text.length * fs * 0.56 + 16;
     return (
@@ -308,6 +322,82 @@ function DrillDiagramBoard({
         </g>
       </g>
     );
+  };
+
+  /** A length while the finger is down (owner r14): the same pill as the area's size, at `at`. */
+  const measurePill = ({ at, text }: { at: DiagramPoint; text: string }) => {
+    const fs = 13;
+    const w = text.length * fs * 0.56 + 16;
+    return (
+      <g transform={`translate(${at[0].toFixed(1)} ${at[1].toFixed(1)})`} pointerEvents="none" data-testid="diagram-measure">
+        <g transform={upright}>
+          <rect x={-w / 2} y={-12} width={w} height={24} rx={12} fill="rgba(11, 18, 32, 0.86)" stroke="rgba(255,255,255,0.18)" strokeWidth={1} />
+          <text x={0} y={0} textAnchor="middle" dominantBaseline="central" fill="#fff" fontSize={fs} fontWeight={600} fontFamily="var(--font-inter), system-ui, sans-serif">
+            {text}
+          </text>
+        </g>
+      </g>
+    );
+  };
+
+  /**
+   * Lukitse (owner r14): a small navy disc with a white padlock at the item's top right, upright on
+   * the screen; the editor only (`lockBadges`), never on a card, in a share picture or the run view.
+   */
+  const lockBadge = (key: string, at: DiagramPoint) => (
+    <g key={key} transform={`translate(${at[0].toFixed(1)} ${at[1].toFixed(1)})`} pointerEvents="none" data-testid="diagram-lock-badge">
+      <g transform={upright}>
+        <circle r={8} fill={NAVY} stroke="#fff" strokeWidth={1.2} />
+        <path d="M-2.6 -1 V-2.8 A2.6 2.6 0 0 1 2.6 -2.8 V-1" fill="none" stroke="#fff" strokeWidth={1.3} strokeLinecap="round" />
+        <rect x={-3.6} y={-1.2} width={7.2} height={5.2} rx={1.1} fill="#fff" />
+      </g>
+    </g>
+  );
+  /** Where each locked item's badge goes (board px): up and right of its body, as the screen shows it. */
+  const lockBadgeList = (): React.ReactNode[] => {
+    if (!lockBadges) return [];
+    // "Up and right" on the screen, in the board's own frame (a turned board shows its x along the screen's y).
+    const rad = (turn * Math.PI) / 180;
+    const screen = (dx: number, dy: number): DiagramPoint => [dx * Math.cos(rad) + dy * Math.sin(rad), -dx * Math.sin(rad) + dy * Math.cos(rad)];
+    const off = (c: DiagramPoint, rr: number): DiagramPoint => {
+      const [ox, oy] = screen(rr * 0.75, -rr * 0.75);
+      return [c[0] + ox, c[1] + oy];
+    };
+    const out: React.ReactNode[] = [];
+    diagram.players.forEach((p, i) => p.locked && out.push(lockBadge(`lp${i}`, off(px([p.x, p.y]), Math.max(10, rk * ownScale(p))))));
+    diagram.objects.forEach((o, i) => o.locked && out.push(lockBadge(`lo${i}`, off(px([o.x, o.y]), Math.max(10, rk * ownScale(o))))));
+    texts.forEach((t, i) => t.locked && out.push(lockBadge(`lt${i}`, off(px([t.x, t.y]), Math.max(12, textHalfWidth(t.text, fontPx * ownScale(t)))))));
+    diagram.zones.forEach((z, i) => {
+      if (!z.locked) return;
+      if (z.kind === 'line') {
+        out.push(lockBadge(`lz${i}`, px([(z.x + z.x2) / 2, (z.y + z.y2) / 2])));
+        return;
+      }
+      // The box's top right corner as the screen shows it (turned with the box), a little inside.
+      const c = px(zoneCentre(z));
+      const hw = (z.w / PITCH_WIDTH) * W * 0.5;
+      const hh = (z.h / PITCH_LENGTH) * H * 0.5;
+      const zr = ((z.rot ?? 0) * Math.PI) / 180;
+      const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([lx, ly]): DiagramPoint => [c[0] + lx * Math.cos(zr) - ly * Math.sin(zr), c[1] + lx * Math.sin(zr) + ly * Math.cos(zr)]);
+      // The corner furthest up and right on the screen (a board vector shows turned by `turn`), a little inside.
+      const score = (p: DiagramPoint) => {
+        const dx = p[0] - c[0];
+        const dy = p[1] - c[1];
+        return dx * Math.cos(rad) - dy * Math.sin(rad) - (dx * Math.sin(rad) + dy * Math.cos(rad));
+      };
+      const top = corners.reduce((a, b2) => (score(b2) > score(a) ? b2 : a));
+      const span = Math.max(1, Math.hypot(c[0] - top[0], c[1] - top[1]));
+      const inward = Math.min(0.5, 12 / span);
+      out.push(lockBadge(`lz${i}`, [top[0] + (c[0] - top[0]) * inward, top[1] + (c[1] - top[1]) * inward]));
+    });
+    diagram.arrows.forEach((a, i) => {
+      if (!a.locked) return;
+      const pts = routePoints(a);
+      const m: DiagramPoint = pts.length > 2 ? pts[Math.floor(pts.length / 2)] : [(a.from[0] + a.to[0]) / 2, (a.from[1] + a.to[1]) / 2];
+      out.push(lockBadge(`la${i}`, px(m)));
+    });
+    (diagram.drawings ?? []).forEach((d, i) => d.locked && out.push(lockBadge(`ld${i}`, px(d.points[0]))));
+    return out;
   };
 
   const ring = (key: string, radius: number) => (
@@ -477,8 +567,10 @@ function DrillDiagramBoard({
   };
 
   /** `ir` = the thing's disc radius at its size. */
-  const objectSelection = (type: DrillDiagram['objects'][number]['type'], ir: number) => {
-    const reach = OBJECT_REACH[type];
+  const objectSelection = (o: DrillDiagram['objects'][number], ir: number) => {
+    const type = o.type;
+    // A gate: round both cones, however wide it is stretched (owner r14).
+    const reach = type === 'gate' ? gateHalfPx(o, ir, W / PITCH_WIDTH) / ir + 0.6 : OBJECT_REACH[type];
     if (reach <= 1.25) return ring('sel', ir * Math.max(0.7, reach));
     // A long thing: an outline along it.
     const long = (reach * 2 + 0.6) * ir;
@@ -522,7 +614,7 @@ function DrillDiagramBoard({
   };
 
   const gridLines = () => {
-    const sy = gridStepY(diagram.area);
+    const sy = gridStepY(diagram);
     const lines: React.ReactNode[] = [];
     for (let x = GRID_STEP_X; x < PITCH_WIDTH; x += GRID_STEP_X) {
       const X = px([x, 0])[0];
@@ -648,13 +740,22 @@ function DrillDiagramBoard({
               data-scale={o.scale}
               data-testid="diagram-object"
             >
-              {sel && (onLine && isGoalObject(o.type) ? goalSelection(o.type, or) : objectSelection(o.type, or))}
+              {sel && (onLine && isGoalObject(o.type) ? goalSelection(o.type, or) : objectSelection(o, or))}
               {!sel && isLinked({ list: 'objects', index: i }) && (
                 <circle r={or * 1.35} fill="none" stroke={SEL} strokeOpacity={0.6} strokeWidth={Math.max(2, or * 0.14)} strokeDasharray={`${(or * 0.4).toFixed(1)} ${(or * 0.3).toFixed(1)}`} data-testid="diagram-linked" />
               )}
               {/* Drawn at the normal size and scaled as a whole, so every part (outlines, the ball's least size) follows. */}
               <g transform={os !== 1 ? `scale(${os})` : undefined}>
-                <ObjectShape type={o.type} r={r} color={o.color} still={still} netId={netId} />
+                <ObjectShape
+                  type={o.type}
+                  r={r}
+                  color={o.color}
+                  still={still}
+                  netId={netId}
+                  // A gate's width (owner r14) in the shape's own scale; its cones stay upright on the screen.
+                  span={o.type === 'gate' ? (2 * gateHalfPx(o, or, W / PITCH_WIDTH)) / os : undefined}
+                  upright={o.type === 'gate' ? -(drawn + turn) : undefined}
+                />
               </g>
               {o.type === 'coach' && o.label && showLabels && (
                 <g transform={drawn + turn ? `rotate(${-drawn - turn})` : undefined}>
@@ -742,6 +843,8 @@ function DrillDiagramBoard({
           {diagram.arrows.map(arrowBadge)}
         </g>
 
+        {lockBadgeList()}
+
         {previewShape()}
 
         {arrowStart && (
@@ -755,12 +858,29 @@ function DrillDiagramBoard({
           <g stroke="#fbbf24" strokeWidth={1.25} strokeDasharray="5 4" opacity={0.95} pointerEvents="none" data-testid="diagram-guides">
             {guides.x !== null && <path d={`M${px([guides.x, 0])[0].toFixed(1)} 0 V${H}`} data-testid="diagram-guide-x" />}
             {guides.y !== null && <path d={`M0 ${px([0, guides.y])[1].toFixed(1)} H${W}`} data-testid="diagram-guide-y" />}
+            {/* Equal spacing (owner r14): each equal gap a solid orange span with end ticks, as Figma's. */}
+            {(guides.spacing ?? []).map((m, i) => {
+              const across = m.axis === 'x';
+              const a = across ? px([m.a, m.at]) : px([m.at, m.a]);
+              const z = across ? px([m.b, m.at]) : px([m.at, m.b]);
+              const tick = 5;
+              const d = across
+                ? `M${a[0].toFixed(1)} ${a[1].toFixed(1)} H${z[0].toFixed(1)} M${a[0].toFixed(1)} ${(a[1] - tick).toFixed(1)} V${(a[1] + tick).toFixed(1)} M${z[0].toFixed(1)} ${(z[1] - tick).toFixed(1)} V${(z[1] + tick).toFixed(1)}`
+                : `M${a[0].toFixed(1)} ${a[1].toFixed(1)} V${z[1].toFixed(1)} M${(a[0] - tick).toFixed(1)} ${a[1].toFixed(1)} H${(a[0] + tick).toFixed(1)} M${(z[0] - tick).toFixed(1)} ${z[1].toFixed(1)} H${(z[0] + tick).toFixed(1)}`;
+              return <path key={`sp${i}`} d={d} strokeDasharray="none" strokeWidth={2} strokeLinecap="round" data-testid="diagram-spacing" data-axis={m.axis} />;
+            })}
           </g>
         )}
 
         {(handles ?? []).map((h, i) => (
           <g key={`h${i}`} transform={`translate(${h.at[0].toFixed(1)} ${h.at[1].toFixed(1)})`} data-testid={`diagram-handle-${h.kind}`} pointerEvents="none">
-            {h.kind === 'rotate' ? (
+            {h.kind === 'stretch' ? (
+              // A gate's width (owner r14): a ring round its cone with arrows both ways along the gate.
+              <g transform={`rotate(${(selectedRot + 0).toFixed(1)})`}>
+                <circle r={11} fill="rgba(255,178,36,0.16)" stroke={SEL} strokeWidth={2.5} />
+                <path d="M-17 0 L-13 -3.5 L-13 3.5 Z M17 0 L13 -3.5 L13 3.5 Z" fill={SEL} />
+              </g>
+            ) : h.kind === 'rotate' ? (
               <>
                 <circle r={11} fill="#fff" stroke={NAVY} strokeWidth={1.5} />
                 <path d="M-5 1 A5 5 0 1 0 -1.5 -4.8" fill="none" stroke={NAVY} strokeWidth={1.8} strokeLinecap="round" />
@@ -786,6 +906,7 @@ function DrillDiagramBoard({
         ))}
 
         {zoneLabel && sizeLabel(zoneLabel)}
+        {measure && measurePill(measure)}
 
         {overlay && overlay.length > 0 && (
           <g opacity={0.45} pointerEvents="none" data-testid="diagram-sketch-overlay">
@@ -842,12 +963,12 @@ export const DisplayBoard = memo(function DisplayBoard({
    */
   runoff?: boolean;
 }) {
-  const turn = displayTurn(props.diagram.area);
+  const turn = displayTurn(props.diagram);
   // Without a run-off frame a goal on a line still gets room for its net (never cut at the edge).
   const b = runoff ? displayBleed(props.diagram, boxWidth, !!props.still) : goalLineBleed(props.diagram, boxWidth, !!props.still);
   if (!turn) return <DrillDiagramBoard {...props} width={Math.max(1, boxWidth - 2 * b)} bleed={b} />;
   // Turned: the board's own width runs down the box, its height across it.
-  const W = Math.max(1, Math.round((boxWidth - 2 * b) * diagramAspect(props.diagram.area)));
+  const W = Math.max(1, Math.round((boxWidth - 2 * b) * diagramAspect(props.diagram)));
   const H = boardHeight(props.diagram, W);
   return (
     <div className="relative overflow-hidden" style={{ width: H + 2 * b, height: W + 2 * b }} data-testid="display-board" data-turned="true">
@@ -865,7 +986,7 @@ export const DisplayBoard = memo(function DisplayBoard({
 export function displayBleed(diagram: DrillDiagram, boxWidth: number, still: boolean): number {
   if (!(boxWidth > 0)) return 0;
   // The board's own width (the 68 m side) for this box, near enough for the frame's size.
-  const W = displayTurn(diagram.area) ? boxWidth * diagramAspect(diagram.area) : boxWidth;
+  const W = displayTurn(diagram) ? boxWidth * diagramAspect(diagram) : boxWidth;
   const net = hasGoals(diagram.area) ? trainingNetDepth(W) - TRAINING_LINE_MARGIN : 0;
   const disc = boardDiscRadius(W, still, diagram.area) * itemScaleOf(diagram);
   return Math.max(goalLineBleed(diagram, boxWidth, still), Math.min(Math.round(boxWidth * 0.08), Math.ceil(Math.max(net, disc) + 2)));
@@ -883,7 +1004,7 @@ export function goalLineBleed(diagram: DrillDiagram, boxWidth: number, still: bo
   const pad = still ? GOAL_SELECTION_PAD_R * itemScaleOf(diagram) : 0;
   const most = Math.max(reach.top, reach.bottom, reach.left, reach.right) - pad;
   if (!(most > 0)) return 0;
-  const W = displayTurn(diagram.area) ? boxWidth * diagramAspect(diagram.area) : boxWidth;
+  const W = displayTurn(diagram) ? boxWidth * diagramAspect(diagram) : boxWidth;
   const inset = hasGoals(diagram.area) ? TRAINING_LINE_MARGIN : 0;
   const out = most * boardDiscRadius(W, still, diagram.area) - inset;
   return out > 0 ? Math.min(Math.round(boxWidth * 0.15), Math.ceil(out + 2)) : 0;
@@ -894,7 +1015,7 @@ export function goalLineBleed(diagram: DrillDiagram, boxWidth: number, still: bo
  * (polish #2): a wide picture spans the width, a tall one (the full pitch) the
  * height, so rows of thumbnails share one shape whatever the area.
  */
-export const squareFitWidth = (area: DrillDiagram['area'], side: number): number => {
+export const squareFitWidth = (area: AreaSpec, side: number): number => {
   const aspect = displayAspect(area);
   return Math.max(1, Math.floor(aspect >= 1 ? side : side * aspect));
 };
@@ -1028,7 +1149,7 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
       <div
         ref={ref}
         className={`relative w-full overflow-hidden ${square ? 'aspect-square' : ''}`}
-        style={square ? undefined : { aspectRatio: String(displayAspect('half')) }}
+        style={square ? undefined : { aspectRatio: String(displayAspect({ area: 'half' })) }}
         aria-hidden="true"
         data-square={square ? 'true' : undefined}
       >
@@ -1036,7 +1157,7 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
       </div>
     );
   }
-  const width = square ? squareFitWidth(diagram.area, side) : side;
+  const width = square ? squareFitWidth(diagram, side) : side;
   const frames = frameCount(diagram);
   return (
     <div

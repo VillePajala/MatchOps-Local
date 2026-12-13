@@ -98,6 +98,24 @@ describe('diagramEquipment: what the drawing shows', () => {
     expect(diagramHasKind(d, 'ball')).toBe(false);
   });
 
+  /** Owner r14: a gate is two cones; a rebounder and a corner flag are their own types. */
+  it('a gate (portti) counts as two cones; a rebounder and a corner flag have their own rows', () => {
+    const d = diagram([obj('gate'), obj('cone'), obj('rebounder'), obj('corner_flag'), obj('corner_flag'), obj('gate')]);
+    expect(diagramEquipment(d)).toEqual([
+      { kind: 'cone', count: 5, perPlayer: false },
+      { kind: 'rebounder', count: 1, perPlayer: false },
+      { kind: 'corner_flag', count: 2, perPlayer: false },
+    ]);
+    // Välineet auto-fill: the rows and their text, with the groups multiplier.
+    const rows = syncEquipment([], d, 2);
+    expect(rows.map((r) => equipmentText(t, r))).toEqual(['10 cones', '2 rebounders', '4 corner flags']);
+    expect(rows.every((r) => r.auto)).toBe(true);
+    // An older free-text row with the new names reads as the fixed type.
+    expect(kindOfText('Palautusseinä')).toEqual({ kind: 'rebounder', perPlayer: false });
+    expect(kindOfText('4 kulmalippua'.slice(2))).toEqual({ kind: 'corner_flag', perPlayer: false });
+    expect(kindOfNoun('corner flags')).toBe('corner_flag');
+  });
+
   it('a stack of balls means a ball for every player', () => {
     expect(diagramEquipment(diagram([obj('ball'), obj('balls'), obj('ball')]))).toEqual([{ kind: 'ball', count: 1, perPlayer: true }]);
     expect(diagramEquipment(diagram([obj('ball'), obj('ball')]))).toEqual([{ kind: 'ball', count: 2, perPlayer: false }]);

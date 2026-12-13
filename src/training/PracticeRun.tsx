@@ -137,7 +137,7 @@ export function RunHero({
     const id = window.setTimeout(toggle, 1400);
     return () => window.clearTimeout(id);
   }, [count, reduced, playing, paused, big, toggle]);
-  const fit = fitBoard({ w: Math.max(200, slot.w || 412), h: Math.max(230, slot.w ? slot.w * 0.62 : 260) }, diagram.area, 340);
+  const fit = fitBoard({ w: Math.max(200, slot.w || 412), h: Math.max(230, slot.w ? slot.w * 0.62 : 260) }, diagram, 340);
   return (
     // The grass runs on edge to edge behind the picture (match view style); the picture draws its lines on it.
     <div ref={slotRef} className="relative flex w-full justify-center overflow-hidden bg-carbon" data-testid="run-hero">

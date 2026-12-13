@@ -260,7 +260,7 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
     return () => window.removeEventListener('resize', measure);
   }, []);
   // The preview is shown the one way every surface shows it (a half pitch turned, goal on the right).
-  const previewFit = fitBoard({ w: wrap.w > 0 ? wrap.w : 340, h: Math.max(200, viewportH * 0.4) }, sketch.area, 340);
+  const previewFit = fitBoard({ w: wrap.w > 0 ? wrap.w : 340, h: Math.max(200, viewportH * 0.4) }, { area: sketch.area }, 340);
   const sending = phase.kind === 'sending';
   /** Earlier stroke lists: undo steps back through strokes drawn, erased and cleared. */
   const [past, setPast] = useState<DrillDiagramDrawing[][]>([]);
@@ -591,7 +591,7 @@ function SketchCanvas({
 }) {
   const { t } = useTranslation();
   const [slotRef, slot] = useElementSize<HTMLDivElement>();
-  const fit = fitBoard(slot, area, 320);
+  const fit = fitBoard(slot, { area }, 320);
   const [erasing, setErasing] = useState(false);
   const [preview, setPreview] = useState<BoardPreview | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -657,7 +657,7 @@ function SketchCanvas({
     stroke.current = null;
     setPreview(null);
     s.points.push(local(e).at);
-    const points = strokeFromPath(s.points, area);
+    const points = strokeFromPath(s.points, { area });
     if (!points || strokes.length >= TRAINING_LIMITS.DIAGRAM_DRAWINGS_MAX) return;
     onStrokes([...strokes, { points, color: pen.color, ...(pen.w === 2 ? { w: 2 as const } : {}) }]);
   };

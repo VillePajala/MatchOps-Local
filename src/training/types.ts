@@ -126,6 +126,8 @@ export interface DrillDiagramPlayer {
    * (DIAGRAM_ITEM_SCALE_MIN..MAX); absent = 1. The same in every frame.
    */
   scale?: number;
+  /** Lukitse (owner r14): it cannot be dragged, resized or turned; absent = free. */
+  locked?: true;
 }
 
 /** A player's or a thing's own size: the smallest and the largest multiple of the normal size. */
@@ -139,7 +141,9 @@ export const DIAGRAM_SIZE_MAX = 1.5;
  * The things on the field. Version 1 had cone, goal_small and ball; version 2
  * adds the rest: a full-size goal, a flat marker (lautaskartio), a pin (keila), a tall
  * cone, a mannequin, a pole, a ladder, a hurdle, a ring, a stack of balls and
- * the coach (with an optional name tag in `label`).
+ * the coach (with an optional name tag in `label`). Owner r14 adds a gate
+ * (portti: two cones as one item, its width in `w`), a rebounder
+ * (palautusseinä) and a corner flag (kulmalippu).
  */
 export const DRILL_OBJECT_TYPES = [
   'cone',
@@ -156,6 +160,9 @@ export const DRILL_OBJECT_TYPES = [
   'ring',
   'balls',
   'coach',
+  'gate',
+  'rebounder',
+  'corner_flag',
 ] as const;
 export type DrillObjectType = (typeof DRILL_OBJECT_TYPES)[number];
 export interface DrillDiagramObject {
@@ -175,6 +182,14 @@ export interface DrillDiagramObject {
   label?: string;
   /** This thing's own size, as a player's `scale`; absent = 1. A goal grows in length and depth alike. */
   scale?: number;
+  /**
+   * A gate's width (portti, owner r14): from one cone to the other, in even units (x units; a y
+   * distance times evenK), so it reads the same turned any way and on every area. Absent = the
+   * default width (GATE_DEFAULT_R disc radii). Gates only.
+   */
+  w?: number;
+  /** Lukitse (owner r14): it cannot be dragged, resized or turned; absent = free. */
+  locked?: true;
 }
 
 /** The MVP subset of the Pelikirja arrow kinds (pass / run / dribble). */
@@ -193,6 +208,8 @@ export interface DrillDiagramArrow {
   via?: [number, number][];
   /** The order number shown on the arrow (1, 2, 3 ...). */
   n?: number;
+  /** Lukitse (owner r14): its ends, bend and route cannot be dragged; absent = free. */
+  locked?: true;
 }
 
 /** The pen's colours and widths (a small palette: white, yellow, red; thin or thick). */
@@ -211,6 +228,8 @@ export interface DrillDiagramDrawing {
   color: PenColor;
   /** 1 = thin (default), 2 = thick. */
   w?: PenWidth;
+  /** Lukitse (owner r14). */
+  locked?: true;
 }
 
 export const ZONE_SHADES = ['light', 'dark'] as const;
@@ -222,8 +241,8 @@ export type ZoneShade = (typeof ZONE_SHADES)[number];
  * is a dividing line from (x, y) to (x2, y2).
  */
 export type DrillDiagramZone =
-  | { kind: 'rect' | 'circle'; x: number; y: number; w: number; h: number; rot?: number; shade?: ZoneShade; color?: DiagramColor }
-  | { kind: 'line'; x: number; y: number; x2: number; y2: number; color?: DiagramColor };
+  | { kind: 'rect' | 'circle'; x: number; y: number; w: number; h: number; rot?: number; shade?: ZoneShade; color?: DiagramColor; locked?: true }
+  | { kind: 'line'; x: number; y: number; x2: number; y2: number; color?: DiagramColor; locked?: true };
 
 /** A short text on the field ("20 m", "Aloitus"). */
 export interface DrillDiagramText {
@@ -233,6 +252,8 @@ export interface DrillDiagramText {
   rot?: number;
   /** The text's own size, as a player's `scale` (owner r11: - / + for a text too); absent = 1. */
   scale?: number;
+  /** Lukitse (owner r14). */
+  locked?: true;
 }
 
 /** Where a player or a thing stands in a later frame (a thing may also be turned). */
@@ -288,7 +309,54 @@ export interface DrillDiagram {
    * share picture, PDF); the Ruutu square has no markings, so it draws the same in every style.
    */
   lines?: PitchLinesStyle;
+  /**
+   * Ruutu's size in metres (owner-approved r14): `w` across the drawing's x axis, `h` along its y
+   * axis, each GRID_SIZE_MIN..GRID_SIZE_MAX. Absent = 20 x 20 m (the size before it could be set),
+   * so a drill saved before it draws exactly as before. Read only while the area is Ruutu; the
+   * board's shape follows it, the items keep their positions on the board.
+   */
+  gridSize?: GridSize;
 }
+
+/** Ruutu's size in metres, across (`w`) and along (`h`). */
+export interface GridSize {
+  w: number;
+  h: number;
+}
+export const GRID_SIZE_MIN = 5;
+export const GRID_SIZE_MAX = 60;
+/** The size of a Ruutu saved before the size could be set. */
+export const GRID_SIZE_DEFAULT: GridSize = { w: 20, h: 20 };
+/** The size menu's ready choices ("Oma koko" sets any other). */
+export const GRID_SIZE_PRESETS: readonly GridSize[] = [
+  { w: 10, h: 10 },
+  { w: 15, h: 15 },
+  { w: 20, h: 20 },
+  { w: 30, h: 20 },
+];
+
+/** One side of Ruutu in whole metres within the bounds, or null when not a number. */
+export const gridSide = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(GRID_SIZE_MAX, Math.max(GRID_SIZE_MIN, v))) : null;
+
+/** Ruutu's size (absent or invalid = 20 x 20 m). */
+export const gridSizeOf = (d: Pick<DrillDiagram, 'gridSize'> | null | undefined): GridSize => {
+  const w = gridSide(d?.gridSize?.w);
+  const h = gridSide(d?.gridSize?.h);
+  return w !== null && h !== null ? { w, h } : GRID_SIZE_DEFAULT;
+};
+
+/**
+ * What decides a board's shape: its area and, for Ruutu, its size. A diagram is one; an area alone
+ * reads Ruutu at its default size (20 x 20 m) - pass the diagram wherever it is at hand.
+ */
+export type AreaSpec = DrillDiagramArea | Pick<DrillDiagram, 'area' | 'gridSize'>;
+
+/** The area of an AreaSpec. */
+export const areaOf = (spec: AreaSpec): DrillDiagramArea => (typeof spec === 'string' ? spec : spec.area);
+
+/** Ruutu's size of an AreaSpec (an area alone: the default). */
+export const gridSizeOfSpec = (spec: AreaSpec): GridSize => (typeof spec === 'string' ? GRID_SIZE_DEFAULT : gridSizeOf(spec));
 
 export const PITCH_LINES_STYLES = ['all', 'bounds', 'faint'] as const;
 export type PitchLinesStyle = (typeof PITCH_LINES_STYLES)[number];
@@ -714,6 +782,14 @@ const sizeOf = (value: unknown, min: number, max: number): number | undefined =>
   return k === 1 ? undefined : k;
 };
 
+/** Lukitse (owner r14): kept only as `true` (anything else reads as free, as data saved before it). */
+const lockedOf = (item: Record<string, unknown>): { locked?: true } => (item.locked === true ? { locked: true } : {});
+
+/** A gate's width (even units, see DrillDiagramObject.w): GATE_W_MIN..PITCH width, one decimal; else none. */
+export const GATE_W_MIN = 1.5;
+const gateWidth = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(Math.min(68, Math.max(GATE_W_MIN, value)) * 10) / 10 : undefined;
+
 /** Degrees 0..359 (whole), or undefined for none / 0. */
 const rotation = (value: unknown): number | undefined => {
   if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
@@ -769,6 +845,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
       ...optional('label', str(p.label, TRAINING_LIMITS.DIAGRAM_LABEL_MAX)),
       ...(p.gk === true ? { gk: true as const } : {}),
       ...optional('scale', sizeOf(p.scale, DIAGRAM_ITEM_SCALE_MIN, DIAGRAM_ITEM_SCALE_MAX)),
+      ...lockedOf(p),
     });
   }
   const ids = new Set(players.map((p) => p.id));
@@ -792,6 +869,8 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
       ...optional('rot', rotation(o.rot)),
       ...(type === 'coach' ? optional('label', str(o.label, TRAINING_LIMITS.DIAGRAM_TAG_MAX)) : {}),
       ...optional('scale', sizeOf(o.scale, DIAGRAM_ITEM_SCALE_MIN, DIAGRAM_ITEM_SCALE_MAX)),
+      ...(type === 'gate' ? optional('w', gateWidth(o.w)) : {}),
+      ...lockedOf(o),
     });
   }
   const arrows = normalizeArrows(list(raw.arrows));
@@ -805,7 +884,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
       const x2 = coord(z.x2, 68);
       const y2 = coord(z.y2, 100);
       if (x === undefined || y === undefined || x2 === undefined || y2 === undefined || (x === x2 && y === y2)) continue;
-      zones.push({ kind: 'line', x, y, x2, y2, ...optional('color', color) });
+      zones.push({ kind: 'line', x, y, x2, y2, ...optional('color', color), ...lockedOf(z) });
       continue;
     }
     if (z.kind !== 'rect' && z.kind !== 'circle') continue;
@@ -823,6 +902,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
       ...optional('rot', rotation(z.rot)),
       ...optional('shade', oneOf(ZONE_SHADES, z.shade)),
       ...optional('color', color),
+      ...lockedOf(z),
     });
   }
   const texts: DrillDiagramText[] = [];
@@ -832,7 +912,14 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     const y = coord(t.y, 100);
     const text = str(t.text, TRAINING_LIMITS.DIAGRAM_TEXT_MAX);
     if (x === undefined || y === undefined || !text) continue;
-    texts.push({ x, y, text, ...optional('rot', rotation(t.rot)), ...optional('scale', sizeOf(t.scale, DIAGRAM_ITEM_SCALE_MIN, DIAGRAM_ITEM_SCALE_MAX)) });
+    texts.push({
+      x,
+      y,
+      text,
+      ...optional('rot', rotation(t.rot)),
+      ...optional('scale', sizeOf(t.scale, DIAGRAM_ITEM_SCALE_MIN, DIAGRAM_ITEM_SCALE_MAX)),
+      ...lockedOf(t),
+    });
   }
   const rawTeams = isObject(raw.teams) ? raw.teams : {};
   const teamA = colorOf(rawTeams.A);
@@ -853,7 +940,15 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     ...optional('itemScale', sizeOf(raw.itemScale, DIAGRAM_SIZE_MIN, DIAGRAM_SIZE_MAX)),
     // The lines style: kept only when not the default (an unknown value reads as `all`).
     ...(raw.lines === 'bounds' || raw.lines === 'faint' ? { lines: raw.lines } : {}),
+    // Ruutu's size: kept only when valid and not the default 20 x 20 m.
+    ...normalGridSize(raw.gridSize),
   };
+}
+
+function normalGridSize(value: unknown): { gridSize?: GridSize } {
+  if (!value || typeof value !== 'object') return {};
+  const g = gridSizeOf({ gridSize: value as GridSize });
+  return g === GRID_SIZE_DEFAULT || (g.w === GRID_SIZE_DEFAULT.w && g.h === GRID_SIZE_DEFAULT.h) ? {} : { gridSize: g };
 }
 
 /** Points on the board, capped; anything not a point is dropped. */
@@ -876,7 +971,7 @@ function normalizeDrawings(raw: unknown): DrillDiagramDrawing[] {
     const points = pointList(d.points, TRAINING_LIMITS.DIAGRAM_STROKE_POINTS_MAX);
     if (points.length < 2) continue;
     const color = oneOf(PEN_COLORS, d.color) ?? 'white';
-    out.push({ points, color, ...(d.w === 2 ? { w: 2 as const } : {}) });
+    out.push({ points, color, ...(d.w === 2 ? { w: 2 as const } : {}), ...lockedOf(d) });
   }
   return out;
 }
@@ -899,7 +994,7 @@ function normalizeArrows(items: unknown[]): DrillDiagramArrow[] {
       typeof a.n === 'number' && Number.isFinite(a.n) && a.n >= 1
         ? Math.min(TRAINING_LIMITS.DIAGRAM_ORDER_MAX, Math.round(a.n))
         : undefined;
-    arrows.push({ kind, from, to, ...(bend !== 0 ? { bend } : {}), ...(via.length > 0 ? { via } : {}), ...optional('n', n) });
+    arrows.push({ kind, from, to, ...(bend !== 0 ? { bend } : {}), ...(via.length > 0 ? { via } : {}), ...optional('n', n), ...lockedOf(a) });
   }
   return arrows;
 }
