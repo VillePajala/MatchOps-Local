@@ -257,7 +257,7 @@ describe('nextPracticeDate / defaults with slots (#26)', () => {
   });
 });
 
-describe('"Toistuu joka viikko" (#26)', () => {
+describe('"Treeniaika toistuu viikoittain" (#26)', () => {
   it('a practice on a slot day and time matches it', () => {
     expect(matchingSlot([tue, thu], { date: '2026-12-15', startTime: '17:00' })?.id).toBe('slot_tue');
     expect(matchingSlot([tue, thu], { date: '2026-12-15', startTime: '17:30' })).toBeUndefined();

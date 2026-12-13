@@ -709,34 +709,71 @@ const POINT_LISTS: readonly DiagramList[] = ['players', 'objects', 'texts'];
 
 export type AlignHow = 'row' | 'column' | 'spread';
 
+/** Slack for the 0.1 rounding of stored points, so a press on an already lined-up set is a no-op. */
+const ALIGN_EPS = 0.15;
+
 /**
- * Lines the selected players / things / texts up: `row` = the same height,
- * `column` = the same line across, `spread` = even gaps along the longer side.
+ * Places sorted values along one axis with at least `min` between neighbours (owner r11 bug:
+ * toggling Riviin / Jonoon stacked everything on one point, because a row followed by a column
+ * set both coordinates to the mean). Values already far enough apart are kept; otherwise they
+ * are spread evenly over max(span, min gaps) around their middle, shifted to stay inside
+ * [lo, hi] (and squeezed if even that does not fit).
+ */
+function spaceOut(sorted: readonly number[], min: number, lo: number, hi: number, even: boolean): number[] {
+  const n = sorted.length;
+  const first = sorted[0];
+  const last = sorted[n - 1];
+  const span = last - first;
+  const need = min * (n - 1);
+  const apartEnough = sorted.every((v, i) => i === 0 || v - sorted[i - 1] >= min - ALIGN_EPS);
+  if (!even && apartEnough) return [...sorted];
+  if (span >= need - ALIGN_EPS) return sorted.map((_, i) => first + (span * i) / (n - 1));
+  const length = Math.min(need, hi - lo);
+  let start = (first + last) / 2 - length / 2;
+  start = Math.min(Math.max(start, lo), hi - length);
+  return sorted.map((_, i) => start + (length * i) / (n - 1));
+}
+
+/**
+ * Lines the selected players / things / texts up: `row` = the same height, `column` = the same
+ * line across, `spread` = even gaps along the longer side. Every press is deterministic and
+ * idempotent (the same press again changes nothing, no undo step) and never puts two items on
+ * one point: along the line they keep at least ~1.5 disc widths apart.
  */
 export function alignItems(diagram: DrillDiagram, refs: readonly DiagramItemRef[], how: AlignHow): DrillDiagram {
   const pts = validRefs(diagram, refs).filter((r) => POINT_LISTS.includes(r.list));
   if (pts.length < 2) return diagram;
-  const at = pts.map((r) => ({ r, p: itemAnchor(diagram, r) }));
+  const at = pts.map((r, order) => ({ r, order, p: itemAnchor(diagram, r) }));
   const next = new Map<string, DiagramPoint>();
   const key = (r: DiagramItemRef) => `${r.list}:${r.index}`;
-  if (how === 'row' || how === 'column') {
-    const axis = how === 'row' ? 1 : 0;
-    const mean = at.reduce((s, x) => s + x.p[axis], 0) / at.length;
-    for (const x of at) next.set(key(x.r), how === 'row' ? [x.p[0], mean] : [mean, x.p[1]]);
-  } else {
-    const k = evenK(diagram.area);
-    const xs = at.map((x) => x.p[0]);
-    const ys = at.map((x) => x.p[1]);
-    const alongX = Math.max(...xs) - Math.min(...xs) >= (Math.max(...ys) - Math.min(...ys)) * k;
-    const axis = alongX ? 0 : 1;
-    const sorted = [...at].sort((a, b) => a.p[axis] - b.p[axis]);
-    const lo = sorted[0].p[axis];
-    const hi = sorted[sorted.length - 1].p[axis];
-    sorted.forEach((x, i) => {
-      const v = lo + ((hi - lo) * i) / (sorted.length - 1);
-      next.set(key(x.r), alongX ? [v, x.p[1]] : [x.p[0], v]);
-    });
-  }
+  const k = evenK(diagram.area);
+  const radius = PITCH_WIDTH * DISC_SHARE[diagram.area] * (diagram.itemScale ?? 1);
+  // The least gap along the line, in x units; on the y axis the same length on the screen.
+  const minX = radius * 3;
+  const minY = minX / k;
+  const xs = at.map((x) => x.p[0]);
+  const ys = at.map((x) => x.p[1]);
+  const spanX = Math.max(...xs) - Math.min(...xs);
+  const spanY = Math.max(...ys) - Math.min(...ys);
+  // Which axis the items run along: a row runs across (x), a column down (y), spread the longer side.
+  const axis: 0 | 1 = how === 'row' ? 0 : how === 'column' ? 1 : spanX >= spanY * k ? 0 : 1;
+  const cross = axis === 0 ? 1 : 0;
+  const sorted = [...at].sort((a, b) => a.p[axis] - b.p[axis] || a.p[cross] - b.p[cross] || a.order - b.order);
+  const min = axis === 0 ? minX : minY;
+  const extent = axis === 0 ? PITCH_WIDTH : PITCH_LENGTH;
+  const margin = axis === 0 ? radius : radius / k;
+  const along = spaceOut(
+    sorted.map((x) => x.p[axis]),
+    min,
+    margin,
+    extent - margin,
+    how === 'spread',
+  );
+  const mean = how === 'spread' ? null : at.reduce((s, x) => s + x.p[cross], 0) / at.length;
+  sorted.forEach((x, i) => {
+    const c = mean ?? x.p[cross];
+    next.set(key(x.r), axis === 0 ? [along[i], c] : [c, along[i]]);
+  });
   const put =
     <I extends { x: number; y: number }>(list: DiagramList) =>
     (item: I, index: number): I => {
@@ -745,6 +782,11 @@ export function alignItems(diagram: DrillDiagram, refs: readonly DiagramItemRef[
       const [x, y] = clampPoint(p);
       return { ...item, x, y };
     };
+  const moved = at.some(({ r, p }) => {
+    const q = clampPoint(next.get(key(r))!);
+    return q[0] !== p[0] || q[1] !== p[1];
+  });
+  if (!moved) return diagram;
   return {
     ...diagram,
     players: diagram.players.map(put('players')),
@@ -1525,7 +1567,7 @@ export function hitTest(
     ...(diagram.texts ?? []).map((t, index) => {
       const c = px([t.x, t.y]);
       const rad = (textDrawnRot(t, turn) * Math.PI) / 180;
-      const reach = Math.max(0, textHalfWidth(t.text, fontPx) - radiusPx * 0.5);
+      const reach = Math.max(0, textHalfWidth(t.text, fontPx * ownScale(t)) - radiusPx * 0.5);
       const a: DiagramPoint = [c[0] - Math.cos(rad) * reach, c[1] - Math.sin(rad) * reach];
       const b: DiagramPoint = [c[0] + Math.cos(rad) * reach, c[1] + Math.sin(rad) * reach];
       return { ref: { list: 'texts', index } as DiagramItemRef, d: distToSegment(tap, a, b) };
@@ -2653,7 +2695,8 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     case 'setItemScale': {
       const players = indexesOf(state, 'players');
       const objects = indexesOf(state, 'objects');
-      if (players.size === 0 && objects.size === 0) return state;
+      const texts = indexesOf(state, 'texts');
+      if (players.size === 0 && objects.size === 0 && texts.size === 0) return state;
       const size = <I extends { scale?: number }>(item: I): I =>
         withOwnScale(
           item,
@@ -2663,10 +2706,12 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
         ...state.diagram,
         players: state.diagram.players.map((p, i) => (players.has(i) ? size(p) : p)),
         objects: state.diagram.objects.map((o, i) => (objects.has(i) ? size(o) : o)),
+        texts: state.diagram.texts.map((x, i) => (texts.has(i) ? size(x) : x)),
       };
       const same =
         next.players.every((p, i) => ownScale(p) === ownScale(state.diagram.players[i])) &&
-        next.objects.every((o, i) => ownScale(o) === ownScale(state.diagram.objects[i]));
+        next.objects.every((o, i) => ownScale(o) === ownScale(state.diagram.objects[i])) &&
+        next.texts.every((x, i) => ownScale(x) === ownScale(state.diagram.texts[i]));
       if (same) return state;
       // Repeated taps on - / + (or a slide) for the same selection are one undo step.
       const key = `scale:${state.selected.map((r) => `${r.list}${r.index}`).join(',')}`;
@@ -2938,7 +2983,7 @@ export function handlesFor(
     }
     case 'texts': {
       const t = d.texts[ref.index];
-      return [{ kind: 'rotate', at: up(px([t.x, t.y]), textDrawnRot(t, turn), textFontPx(width) * itemScaleOf(d) * 0.7 + HANDLE_GAP) }];
+      return [{ kind: 'rotate', at: up(px([t.x, t.y]), textDrawnRot(t, turn), textFontPx(width) * itemScaleOf(d) * ownScale(t) * 0.7 + HANDLE_GAP) }];
     }
     case 'arrows': {
       const a = d.arrows[ref.index];

@@ -8,7 +8,7 @@
  * - which slot dates have no practice planned yet ("Suunnittelematta");
  * - the marks of a day (practices, games, unplanned slots), in time order;
  * - the Home reminder (tomorrow / today) for an unplanned slot;
- * - "Toistuu joka viikko": a practice's weekday, time, length and place as a slot.
+ * - "Treeniaika toistuu viikoittain": a practice's weekday, time, length and place as a slot.
  *
  * Nothing here reads storage: the callers pass the sessions, the saved games
  * and the schedule (from the training settings).
@@ -283,7 +283,7 @@ export function reminderComesFirst(reminder: SlotReminder, next: Pick<TrainingSe
 }
 
 // ---------------------------------------------------------------------------
-// "Toistuu joka viikko": a practice as a slot
+// "Treeniaika toistuu viikoittain": a practice as a slot
 // ---------------------------------------------------------------------------
 
 /** The slot this practice is on: the same weekday and start time. */

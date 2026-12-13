@@ -130,7 +130,7 @@ const saveEmpty = async () => {
   });
 };
 
-/** r5: date, time, length, place and "Toistuu joka viikko" are in the sheet behind the summary card's pencil. */
+/** r5: date, time, length, place and "Treeniaika toistuu viikoittain" are in the sheet behind the summary card's pencil. */
 const openSettings = () => fireEvent.click(screen.getByTestId('session-settings-open'));
 /** r5: the theme field opens from "+ Teema" in the summary card. */
 const typeTheme = (value: string) => {

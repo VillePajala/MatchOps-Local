@@ -718,3 +718,24 @@ describe('the pitch lines style', () => {
     expect(trainingPitch.paintTrainingPitch.mock.calls.at(-1)?.[1]).toMatchObject({ linesStyle: 'faint' });
   });
 });
+
+describe('owner r11: drawn sizes and corners', () => {
+  it('a text draws at its own size; an "Alue" rectangle has sharp corners (the circle is unchanged)', async () => {
+    const { default: DrillDiagramBoard } = await import('../DrillDiagramBoard');
+    const base = { v: 2 as const, area: 'half' as const, players: [], objects: [], arrows: [] };
+    const { container, rerender } = render(
+      <DrillDiagramBoard
+        diagram={{ ...base, zones: [{ kind: 'rect', x: 10, y: 10, w: 20, h: 20 }, { kind: 'circle', x: 40, y: 40, w: 10, h: 10 }], texts: [{ x: 30, y: 30, text: 'A' }] }}
+        width={300}
+      />,
+    );
+    const rect = container.querySelector('[data-zone-kind="rect"] rect');
+    expect(rect).not.toBeNull();
+    expect(rect).not.toHaveAttribute('rx');
+    expect(container.querySelector('[data-zone-kind="circle"] ellipse')).not.toBeNull();
+    const fontOf = () => parseFloat(/([0-9.]+)px/.exec((container.querySelector('[data-testid="diagram-text"] text') as SVGTextElement).style.font)![1]);
+    const normal = fontOf();
+    rerender(<DrillDiagramBoard diagram={{ ...base, zones: [], texts: [{ x: 30, y: 30, text: 'A', scale: 1.5 }] }} width={300} />);
+    expect(fontOf()).toBeCloseTo(normal * 1.5, 1);
+  });
+});
