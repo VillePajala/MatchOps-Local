@@ -47,7 +47,7 @@ export interface SessionSettingsSheetProps {
 /**
  * The practice's when / where (r5, owner 2026-12-11): opened by the pencil of
  * the session editor's summary card. Date, time, length, team, place and
- * "Toistuu joka viikko" (OFF by default for a new practice). Every change goes
+ * "Treeniaika toistuu viikoittain" (OFF by default for a new practice). Every change goes
  * straight into the editor's draft; "Valmis", Escape, the phone's back and a
  * tap outside close the sheet. Saving stays with the editor.
  */
@@ -242,7 +242,7 @@ export default function SessionSettingsSheet({
           )}
         </div>
 
-        {/* "Toistuu joka viikko" (#26): this practice's weekday, time, length and place as a slot. */}
+        {/* "Treeniaika toistuu viikoittain" (#26): this practice's weekday, time, length and place as a slot. */}
         <div className="-my-2">
           <ModalSwitch
             checked={repeat}
@@ -255,7 +255,7 @@ export default function SessionSettingsSheet({
             }
             dataTestId="session-repeat"
           >
-            {t('training.slots.repeat', 'Repeats every week')}
+            {t('training.slots.repeat', 'Practice time repeats weekly')}
           </ModalSwitch>
         </div>
 

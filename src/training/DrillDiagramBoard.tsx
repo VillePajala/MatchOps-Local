@@ -321,7 +321,8 @@ function DrillDiagramBoard({
         {z.kind === 'circle' ? (
           <ellipse cx={cx} cy={cy} rx={(x2 - x) / 2} ry={(y2 - y) / 2} {...common} />
         ) : (
-          <rect x={x} y={y} width={x2 - x} height={y2 - y} rx={unit * 1.5} {...common} />
+          // Sharp corners (owner r11): an "Alue" is a marked-out area, square like the lines.
+          <rect x={x} y={y} width={x2 - x} height={y2 - y} {...common} />
         )}
         {selectedZone && <g data-testid="diagram-selected" />}
       </g>
@@ -514,7 +515,7 @@ function DrillDiagramBoard({
     return preview.tool === 'zone_circle' ? (
       <ellipse cx={box.x + box.width / 2} cy={box.y + box.height / 2} rx={box.width / 2} ry={box.height / 2} fill="rgba(255,178,36,0.14)" stroke={SEL} strokeDasharray="5 4" strokeWidth={1.5} data-testid="diagram-preview" />
     ) : (
-      <rect {...box} rx={unit * 1.5} fill="rgba(255,178,36,0.14)" stroke={SEL} strokeDasharray="5 4" strokeWidth={1.5} data-testid="diagram-preview" />
+      <rect {...box} fill="rgba(255,178,36,0.14)" stroke={SEL} strokeDasharray="5 4" strokeWidth={1.5} data-testid="diagram-preview" />
     );
   };
 
@@ -648,12 +649,13 @@ function DrillDiagramBoard({
         {texts.map((t, i) => {
           const [x, y] = px([t.x, t.y]);
           const sel = isSel({ list: 'texts', index: i });
-          const hw = textHalfWidth(t.text, fontPx);
+          const tPx = fontPx * ownScale(t);
+          const hw = textHalfWidth(t.text, tPx);
           const drawn = textDrawnRot(t, turn);
           return (
             <g key={`t${i}`} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})${drawn ? ` rotate(${drawn})` : ''}`} data-testid="diagram-text" data-rot={t.rot}>
               {sel && (
-                <rect x={-hw - 6} y={-fontPx * 0.85} width={hw * 2 + 12} height={fontPx * 1.7} rx={6} fill="rgba(255,178,36,0.2)" stroke={SEL} strokeWidth={2} data-testid="diagram-selected" />
+                <rect x={-hw - 6} y={-tPx * 0.85} width={hw * 2 + 12} height={tPx * 1.7} rx={6} fill="rgba(255,178,36,0.2)" stroke={SEL} strokeWidth={2} data-testid="diagram-selected" />
               )}
               <text
                 textAnchor="middle"
@@ -662,7 +664,7 @@ function DrillDiagramBoard({
                 stroke="rgba(15,23,42,0.85)"
                 strokeWidth={still ? 2 : 3.5}
                 paintOrder="stroke"
-                style={{ font: font(still ? Math.max(6 * k, fontPx * 0.9) : fontPx) }}
+                style={{ font: font(still ? Math.max(6 * k, tPx * 0.9) : tPx) }}
               >
                 {t.text}
               </text>

@@ -88,11 +88,11 @@ const GuideSection: React.FC<{ title: string; children: React.ReactNode; badge?:
 const DRAW_LINES: ReadonlyArray<readonly [string, string, string]> = [
   ['add', 'Add:', 'pick a mark in the bottom panel and tap the pitch. The mark stays picked, so six players take six taps.'],
   ['select', 'Select:', 'tap a mark on the pitch. In the bottom panel you can change its size, turn it, copy it or delete it.'],
-  ['move', 'Move:', 'press a mark and drag. Tap the empty pitch to clear the selection.'],
+  ['move', 'Move:', 'press a mark and drag. With an arrow tool on, move a player with Select, or hold it first. Tap the empty pitch to clear the selection.'],
   ['guides', 'Guides:', 'drag a mark level with another mark or the middle of the pitch, and it clicks into line along a dashed guide. Change it under Snap in the ⋯ menu.'],
   ['goal', 'Goals:', 'add or drag a goal near a line and it sits on the line, the net facing out.'],
   ['several', 'Several at once:', 'long-press a mark, then tap the others. With the Select tool you can also drag over several marks.'],
-  ['arrow', 'Arrow:', 'drag from start to end, or tap both ends. At a player the arrow sticks to the player.'],
+  ['arrow', 'Arrow:', 'drag from a player or the ball and the arrow starts there. You can also tap both ends. At a player the arrow sticks to the player.'],
   ['bend', 'Bend:', 'select an arrow and drag its line. A double tap on the bend removes it.'],
   ['zoom', 'Zoom', 'with two fingers. A double tap shows the whole picture again.'],
   ['phases', 'Phases:', '+ adds a phase with the players where they stand. Move them, and ▶ shows the movement.'],
@@ -179,7 +179,7 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, 
           <GuideSection title={t('appGuide.trainingTitle', 'Training')}>
             <div>
               <ul className={list}>
-                <li>{t('appGuide.trainingNew', 'Sessions: "New practice session" starts blank or from a theme - from a theme, we suggest drills that suit it. Date, time and place; "Repeats every week" saves a practice slot.')}</li>
+                <li>{t('appGuide.trainingNew', 'Sessions: "New practice session" starts blank or from a theme - from a theme, we suggest drills that suit it. Date, time and place; "Practice time repeats weekly" saves a practice slot.')}</li>
                 <li>{t('appGuide.trainingDrills', 'Drills: your own drills with a picture of the pitch, key points and themes, and the ready-made starter drills - "Copy to my drills" makes an editable copy. "New drill" adds your own.')}</li>
                 <li>{t('appGuide.trainingCard', 'On the pitch: open the practice session to see the schedule, the drill on now with its picture, and a timer. It works without a connection.')}</li>
                 <li>{t('appGuide.trainingAttendance', 'Attendance (optional, in Training settings): only present or absent is stored for a player.')}</li>

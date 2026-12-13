@@ -1013,6 +1013,27 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   the tiles are greyed with the reason (the drill keeps its choice). The popover stays open while
   choosing; back, Escape and an outside tap close it. AI drafts and starter drills have no style
   (all); copies, duplicates and session copies keep it.
+- **Done 2026-12-13 (PR #1215, owner round-3 test, r11):**
+  - Riviin / Jonoon / Tasavälein no longer stack the items: a row followed by a column used to set
+    both coordinates to the mean, so everything landed on one point. Now a row / column keeps the
+    items at least ~1.5 disc widths apart along the line (kept as they are when already apart,
+    else fanned out evenly round their middle, inside the board); every press is idempotent (the
+    same press again changes nothing and adds no undo step). Riviin / Jonoon now follow the
+    screen: on a turned display (the half pitch) Riviin used to line the items up down the screen.
+  - A saved drill shows in Harjoitteet at once: `useDrills` cancels a read in flight before its
+    optimistic write (a refetch that began before the save used to land after it and put the list
+    back without the drill), and the library lets go of the search / filters that would hide a
+    new, edited, copied or AI-drafted drill (a star tap leaves the view as it is).
+  - Välineet: long names wrap (own items in a growing one-row text area, fixed types as text under
+    an invisible select); the steppers stay in their column.
+  - A text has its own size (- / + as for players and things; `DrillDiagramText.scale`).
+  - "Alue" rectangles have sharp corners (board, pictures, tool icons); the circle is unchanged.
+  - "Toistuu joka viikko" -> "Treeniaika toistuu viikoittain"; the start card's hint is gone and
+    its blank start reads "Aloita tyhjällä kentällä".
+  - Nuoli pelaajasta: with Syöttö / Kuljetus / Juoksu on, a drag that starts on a player or the
+    ball draws the arrow from its centre; a tap still selects; such an item moves with Valitse, or
+    held still first (the long press adds it to "select several", then the drag moves the
+    selection). Not while "select several" is on. Other equipment still moves under any tool.
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 

@@ -63,6 +63,8 @@ import type { Drill } from './types';
 /** "Lisää harjoitustapahtumaan" reads the practice sessions: loaded only when a coach taps it. */
 const AddToSessionSheet = lazyModal(() => import('./AddToSessionSheet'), { warm: false });
 
+const NONE_STARTERS: Drill[] = [];
+
 /** The caller's view request: 'starter' opens the library on the starter drills (Treenit's first-open card). */
 export type DrillSection = 'own' | 'starter';
 
@@ -212,16 +214,26 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
     return false;
   });
 
-  const saveDrill = async (drill: Drill): Promise<boolean> => {
+  /**
+   * Saves an own drill. A new, edited, copied (Monista / Kopioi omaksi) or AI-drafted drill is
+   * then shown (owner r11 bug: it stayed hidden until the filters were touched, e.g. when the
+   * library was on the starter drills): when the search or the filters would hide it, they are
+   * let go. A star tapped on a card (`reveal` false) leaves the view as it is.
+   */
+  const saveDrill = async (drill: Drill, reveal = true): Promise<boolean> => {
     const saved = await save(drill);
     if (!saved) {
       showToast(t('training.drills.saveFailed', 'Could not save the drill. Try again.'), 'error');
       return false;
     }
+    if (reveal && filterLibrary([saved], NONE_STARTERS, filters, query, tagLabel).own.length === 0) {
+      setQuery('');
+      changeFilters({ ...NO_FILTERS, source: 'all' });
+    }
     return true;
   };
 
-  const toggleFavorite = (drill: Drill) => void saveDrill({ ...drill, isFavorite: !drill.isFavorite });
+  const toggleFavorite = (drill: Drill) => void saveDrill({ ...drill, isFavorite: !drill.isFavorite }, false);
   const toggleStarterFavorite = async (drill: Drill) => {
     if (!(await toggleFavoriteStarter(drill.id))) showToast(t('training.drills.saveFailed', 'Could not save the drill. Try again.'), 'error');
   };
@@ -532,7 +544,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
             isNew={editing.isNew}
             aiDraft={editing.ai}
             library={themeLibrary}
-            onSave={saveDrill}
+            onSave={(d) => saveDrill(d)}
             onClose={() => setEditing(null)}
           />
         )}

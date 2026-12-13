@@ -99,7 +99,7 @@ import {
  * 2026-12-11): a summary card on top ("Ti 15.12. · 17:30-18:55", the theme as
  * chips with "+ teema", the drills' minutes against the length as a bar; the
  * pencil opens SessionSettingsSheet for date, time, length, team, place and
- * "Toistuu joka viikko"), then the harjoitteet as a timeline: one compact row
+ * "Treeniaika toistuu viikoittain"), then the harjoitteet as a timeline: one compact row
  * each with its clock time and a minutes stepper, reordered by the ⋮⋮ handle;
  * a break is blue; a row with no drill is amber with "Luo harjoite (AI)" (AI
  * connected only) and "Kirjastosta". "+ Harjoite", "Tauko" and the theme list
@@ -244,7 +244,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   const playerName = useCallback((id: string) => names.get(id) ?? '?', [names]);
 
   /**
-   * "Toistuu joka viikko" (#26): on when the practice is on a slot (same
+   * "Treeniaika toistuu viikoittain" (#26): on when the practice is on a slot (same
    * weekday and start). Turned on by the coach, saving the practice also saves
    * its weekday, time, length and place as a slot (or updates the slot it is
    * on); turned off, the slot it was on goes. Untouched, no slot changes.
@@ -511,7 +511,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     if (ok) onClose();
   };
 
-  /** The slot change the "Toistuu joka viikko" switch asked for, after the practice saved. */
+  /** The slot change the "Treeniaika toistuu viikoittain" switch asked for, after the practice saved. */
   const saveRepeat = async (saved: TrainingSession) => {
     let slots = schedule.slots;
     if (repeatChoice) {

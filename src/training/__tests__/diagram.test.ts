@@ -766,6 +766,62 @@ describe('multi-select, duplicate, align', () => {
     expect(s.diagram).toEqual(d);
   });
 
+  /** @critical owner r11 bug: toggling Riviin / Jonoon / Tasavälein ended with every item stacked on one point. */
+  it('align: toggled over and over never stacks items; the same press again changes nothing', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('full'),
+      players: [
+        { id: 'a', x: 10, y: 10, side: 'A' },
+        { id: 'b', x: 20, y: 30, side: 'A' },
+        { id: 'c', x: 60, y: 20, side: 'A' },
+        { id: 'd', x: 40, y: 70, side: 'B' },
+      ],
+      objects: [{ id: 'o', type: 'cone', x: 30, y: 50 }],
+    };
+    const refs = [0, 1, 2, 3].map((index) => ({ list: 'players' as const, index })).concat([{ list: 'objects' as const, index: 0 }] as never);
+    const k = evenK('full');
+    const minGap = (dd: DrillDiagram) => {
+      const pts = [...dd.players, ...dd.objects].map((p) => [p.x, p.y * k]);
+      let m = Infinity;
+      for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) m = Math.min(m, Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]));
+      return m;
+    };
+    let s = run(initialEditorState(d), { type: 'select', refs });
+    const seq = ['row', 'column', 'row', 'spread', 'column', 'spread', 'row', 'row', 'column', 'column', 'spread', 'spread'] as const;
+    for (const how of seq) {
+      const before = s;
+      s = run(s, { type: 'align', how });
+      // Never two items on (nearly) one point: at least ~1.5 disc widths apart.
+      expect(minGap(s.diagram)).toBeGreaterThan(5);
+      // The same press again: no change and no extra undo step.
+      const again = run(s, { type: 'align', how });
+      expect(again.diagram).toBe(s.diagram);
+      expect(again.past.length).toBe(s.past.length);
+      expect(before.selected).toEqual(s.selected);
+    }
+    // A row is one height, a column one line across.
+    s = run(s, { type: 'align', how: 'row' });
+    expect(new Set([...s.diagram.players, ...s.diagram.objects].map((p) => p.y)).size).toBe(1);
+    s = run(s, { type: 'align', how: 'column' });
+    expect(new Set([...s.diagram.players, ...s.diagram.objects].map((p) => p.x)).size).toBe(1);
+    expect(minGap(s.diagram)).toBeGreaterThan(5);
+  });
+
+  it('align: items already on one point are fanned out around it, inside the board', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('full'),
+      players: [0, 1, 2].map((i) => ({ id: `p${i}`, x: 66, y: 50, side: 'A' as const })),
+    };
+    const refs = [0, 1, 2].map((index) => ({ list: 'players' as const, index }));
+    for (const how of ['row', 'spread'] as const) {
+      const xs = alignItems(d, refs, how).players.map((p) => p.x);
+      expect(new Set(xs).size).toBe(3);
+      expect(Math.max(...xs)).toBeLessThanOrEqual(68);
+    }
+    const ys = alignItems(d, refs, 'column').players.map((p) => p.y);
+    expect(new Set(ys).size).toBe(3);
+  });
+
   it('delete of a group, keyboard nudge (one step for a run of presses)', () => {
     let s = run(initialEditorState(sample()), { type: 'lasso', from: [0, 0], to: [35, 45] }, { type: 'deleteSelected' });
     expect(s.diagram.players).toHaveLength(0);
@@ -1757,12 +1813,13 @@ describe('sizes: the drawing\'s size for the marks and an item\'s own size', () 
     expect('itemScale' in s.diagram).toBe(false);
   });
 
-  it('- / + size the selected players and things only; repeated taps are one undo step; reset', () => {
+  it('- / + size the selected players, things and (owner r11) texts; repeated taps are one undo step; reset', () => {
     let s = initialEditorState(sized());
     s = diagramEditorReducer(s, { type: 'select', refs: [{ list: 'players', index: 0 }, { list: 'objects', index: 1 }, { list: 'texts', index: 0 }] });
     s = run(s, { type: 'scaleItems', dir: 1 }, { type: 'scaleItems', dir: 1 });
     expect(s.diagram.players[0].scale).toBe(1.5);
     expect(s.diagram.objects[1].scale).toBe(1.5);
+    expect(s.diagram.texts[0].scale).toBe(1.5);
     expect(s.diagram.objects[0].scale).toBeUndefined();
     expect(s.diagram.players[0]).toMatchObject({ x: 20, y: 50 });
     expect(s.past).toHaveLength(1);
@@ -1770,8 +1827,9 @@ describe('sizes: the drawing\'s size for the marks and an item\'s own size', () 
     expect('scale' in s.diagram.players[0]).toBe(false);
     expect('scale' in s.diagram.objects[1]).toBe(false);
     expect(s.past).toHaveLength(2);
-    // Nothing to size (only a text selected): no change.
-    const t = diagramEditorReducer(s, { type: 'select', refs: [{ list: 'texts', index: 0 }] });
+    expect('scale' in s.diagram.texts[0]).toBe(false);
+    // Nothing to size (only an arrow selected): no change.
+    const t = diagramEditorReducer(s, { type: 'select', refs: [{ list: 'arrows', index: 0 }] });
     expect(diagramEditorReducer(t, { type: 'scaleItems', dir: 1 })).toBe(t);
     // At the smallest step "-" changes nothing.
     let u = diagramEditorReducer(s, { type: 'select', refs: [{ list: 'objects', index: 0 }] });
@@ -2471,5 +2529,21 @@ describe('"Kentän viivat" (owner-approved r10, 2026-12-13)', () => {
     expect(run(s, { type: 'lines', value: 'faint' })).toBe(s);
     s = run(s, { type: 'undo' });
     expect('lines' in s.doc).toBe(false);
+  });
+});
+
+describe('a text\'s own size (owner r11)', () => {
+  it('- / + on a selected text: its scale (one undo step for a run of taps), saved, reset to 100%', () => {
+    const d: DrillDiagram = { ...emptyDiagram('half'), texts: [{ x: 30, y: 30, text: 'Maali' }] };
+    let s = run(initialEditorState(d), { type: 'select', refs: [{ list: 'texts', index: 0 }] });
+    const steps = s.past.length;
+    s = run(s, { type: 'scaleItems', dir: 1 }, { type: 'scaleItems', dir: 1 });
+    expect(s.diagram.texts[0].scale).toBeGreaterThan(1);
+    expect(s.past.length).toBe(steps + 1);
+    expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(s.doc)))?.texts[0].scale).toBe(s.diagram.texts[0].scale);
+    s = run(s, { type: 'resetScale' });
+    expect('scale' in s.diagram.texts[0]).toBe(false);
+    s = run(s, { type: 'undo' }, { type: 'undo' });
+    expect(s.diagram.texts[0]).toEqual({ x: 30, y: 30, text: 'Maali' });
   });
 });

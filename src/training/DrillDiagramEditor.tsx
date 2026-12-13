@@ -119,7 +119,10 @@ import {
  *   taps. Arrows: drag from start to end, or tap the start and the end (an end
  *   on a player snaps to it). Zones: tap for a default box or drag its size.
  * - Press an item and move the finger: it moves (with the rest of the
- *   selection). A selected item shows handles: turn, bend an arrow, move an
+ *   selection). Owner r11: with an arrow tool on, a drag from a player or the
+ *   ball draws the arrow from it instead; such an item moves with Valitse, or
+ *   held still first (the long press adds it to "select several", then the
+ *   drag moves the selection). A tap still selects it under any tool. A selected item shows handles: turn, bend an arrow, move an
  *   arrow's ends, resize a zone.
  * - A selected arrow is a route: a tap or a drag on its line adds a waypoint
  *   there (an old single bend becomes the first one), the round handles move
@@ -628,7 +631,7 @@ function ToolIcon({ tool, diagram, px = 28 }: { tool: DiagramTool; diagram: Pick
     case 'zone_rect':
       return (
         <svg {...common}>
-          <rect x={3} y={6} width={20} height={14} rx={2} fill="rgba(255,255,255,0.12)" stroke="#fff" strokeWidth={1.6} strokeDasharray="3 2" />
+          <rect x={3} y={6} width={20} height={14} fill="rgba(255,255,255,0.12)" stroke="#fff" strokeWidth={1.6} strokeDasharray="3 2" />
         </svg>
       );
     case 'zone_circle':
@@ -1094,7 +1097,11 @@ interface DrillDiagramEditorProps {
 
 type Target =
   | { kind: 'handle'; handle: HandleKind; index?: number; offset?: number }
-  | { kind: 'item'; hit: DiagramItemRef }
+  /**
+   * An item. `arrow` (owner r11, an arrow tool on): a player or the ball, where a drag draws an
+   * arrow from it rather than moving it (a tap still selects; held first, then moved = moves it).
+   */
+  | { kind: 'item'; hit: DiagramItemRef; arrow?: { tool: ArrowTool; from: DiagramPoint } }
   /** The line of the selected arrow: a drag puts a new waypoint in at `at` (its index will be `index`). */
   | { kind: 'route'; at: DiagramPoint; index: number }
   | { kind: 'pen' }
@@ -1328,6 +1335,24 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     [diagram, reachAt],
   );
 
+  /**
+   * Owner r11 "nuoli pelaajasta": with Syöttö / Kuljetus / Juoksu on, a drag that starts on a
+   * player or the ball draws the arrow from it, its start on the item's centre (as an end tapped on
+   * a player). Not while "select several" is on (a drag there moves the selection).
+   */
+  const arrowFromItem = (hit: DiagramItemRef): { tool: ArrowTool; from: DiagramPoint } | undefined => {
+    if (!isArrowTool(tool) || multi) return undefined;
+    if (hit.list === 'players') {
+      const p = diagram.players[hit.index];
+      return p ? { tool, from: [p.x, p.y] } : undefined;
+    }
+    if (hit.list === 'objects') {
+      const o = diagram.objects[hit.index];
+      return o?.type === 'ball' ? { tool, from: [o.x, o.y] } : undefined;
+    }
+    return undefined;
+  };
+
   const tapAt = useCallback(
     /** `pick`: an item under the tap is selected (the keyboard's Enter places with the tool, as before). */
     (at: DiagramPoint, w: number, h: number, pick = true) => {
@@ -1392,7 +1417,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const route = hit && only && !multi && hit.list === 'arrows' && sameRef(hit, only) ? insertVia(diagram.arrows[hit.index], at, diagram.area) : null;
     if (handle) target = { kind: 'handle', handle: handle.kind, index: handle.index, offset: handle.offset };
     else if (route) target = { kind: 'route', at, index: route.index };
-    else if (hit) target = { kind: 'item', hit };
+    else if (hit) target = { kind: 'item', hit, arrow: arrowFromItem(hit) };
     else if (tool === 'pen') {
       target = { kind: 'pen' };
       stroke.current = { points: [at], lastPx: px };
@@ -1438,6 +1463,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       if (Math.hypot(px[0] - g.startPx[0], px[1] - g.startPx[1]) < DRAG_THRESHOLD) return;
       g.moved = true;
       stopHold();
+      // An arrow tool, a drag from a player or the ball: the arrow starts on it (held still first = move it).
+      if (g.target.kind === 'item' && g.target.arrow && !g.held) g.target = { kind: 'arrow', ...g.target.arrow };
       if (g.target.kind === 'item') dispatch({ type: 'dragStart', hit: g.target.hit, align: snapMode === 'guides' ? alignInput(w, h) : undefined });
       else if (g.target.kind === 'handle' || g.target.kind === 'route') dispatch({ type: 'dragStart' });
     }
@@ -1627,7 +1654,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   } else if (isArrowTool(tool)) {
     hint = arrowStart
       ? t('training.diagram.hintArrowEnd', 'Tap where the arrow ends.')
-      : t('training.diagram.hintArrowStart', 'Drag from start to end, or tap the start.');
+      : t('training.diagram.hintArrowStart', 'Drag from a player or the ball, or tap where the arrow starts.');
   } else if (tool === 'pen') {
     hint = t('training.diagram.hintPen', 'Draw with your finger. Pick the colour below.');
   } else if (isZoneTool(tool)) {
@@ -1775,7 +1802,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   else if (tool === 'select' && frame > 0 && !multi) edgeText = t('training.diagram.edge.frame', 'phase {{n}}: move', { n: frame + 1 });
   else if (multi) edgeText = t('training.diagram.edge.multi', '{{n}} selected · tap to add', { n: selected.length });
   else if (tool === 'select') edgeText = t('training.diagram.edge.select', 'tap a mark or drag over');
-  else if (isArrowTool(tool)) edgeText = arrowStart ? t('training.diagram.edge.arrowEnd', 'tap the end') : t('training.diagram.edge.arrowStart', 'drag start to end or tap the ends');
+  else if (isArrowTool(tool)) edgeText = arrowStart ? t('training.diagram.edge.arrowEnd', 'tap the end') : t('training.diagram.edge.arrowStart', 'drag from a player or tap the ends');
   else if (tool === 'pen') edgeText = t('training.diagram.edge.pen', 'draw with a finger');
   else if (isZoneTool(tool)) edgeText = t('training.diagram.edge.zone', 'tap or drag the area');
   else if (tool === 'goal' || tool === 'goal_small') edgeText = t('training.diagram.edge.goal', 'tap the pitch or near a line');
@@ -2548,8 +2575,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         <h3 id="diagram-start-title" className="font-display text-[24px] font-bold leading-none text-ink">
           {t('training.diagram.startTitle', 'Where is the drill drawn?')}
         </h3>
-        <p className="mb-3 mt-1 text-[12.5px] leading-snug text-ink-2">{t('training.diagram.startHint', 'Pick once – the card goes away. The field can be changed later in the ⋯ menu.')}</p>
-        <div className="mb-3.5 flex gap-1.5" role="group" aria-label={t('training.diagram.area', 'Area')}>
+        <div className="mb-3.5 mt-3 flex gap-1.5" role="group" aria-label={t('training.diagram.area', 'Area')}>
           {areaChoices.map((a) => (
             <button
               key={a}
@@ -2600,7 +2626,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           className={`mt-3.5 flex h-11 w-full items-center justify-center rounded-full bg-white/[0.03] text-[14px] font-bold text-ink shadow-[inset_0_0_0_1px_rgb(255_255_255/0.16)] ${BTN_FOCUS}`}
           data-testid="diagram-start-blank"
         >
-          {t('training.diagram.startBlank', 'Empty field – start drawing')}
+          {t('training.diagram.startBlank', 'Start with an empty pitch')}
         </button>
       </section>
     </>
@@ -2958,7 +2984,7 @@ function TileIcon({ tool }: { tool: DiagramTool }) {
     case 'zone_rect':
       return (
         <svg {...p} strokeDasharray="2.6 2.2">
-          <rect x={4} y={5} width={16} height={14} rx={2} />
+          <rect x={4} y={5} width={16} height={14} />
         </svg>
       );
     case 'zone_circle':
@@ -3579,6 +3605,10 @@ function SelectionPanel({
     selected.length > 1 ||
     selected.some((r) => r.list === 'arrows' || r.list === 'zones' || r.list === 'drawings') ||
     selectionCompanions(diagram, selected).whole.length > 0;
+  // Riviin / Jonoon as the screen shows them (owner r11): on a turned display the board's rows run
+  // down the screen, so "in a row" (side by side on the screen) is the board's column, and back.
+  const align = (how: 'row' | 'column') =>
+    dispatch({ type: 'align', how: turned ? (how === 'row' ? 'column' : 'row') : how });
   const transform = (how: 'rotate' | 'mirror') => {
     // "Mirror" flips the screen's left and right: on a turned display that is the board's up and down.
     const boardHow: SelectionTransform = how === 'rotate' ? 'rotate' : turned ? 'mirrorY' : 'mirrorX';
@@ -3602,8 +3632,11 @@ function SelectionPanel({
   const drawing = only?.list === 'drawings' ? (diagram.drawings ?? [])[only.index] : null;
   const colouredObjects = selected.filter((r) => r.list === 'objects' && COLOURED_OBJECTS.includes(diagram.objects[r.index].type as DrillObjectType));
   // Players and things have their own size (the first one's is shown; - / + step each from its own).
-  const sizable = selected.filter((r) => r.list === 'players' || r.list === 'objects');
-  const sizes = sizable.map((r) => ownScale(r.list === 'players' ? diagram.players[r.index] : diagram.objects[r.index]));
+  // Players, things and (owner r11) texts have their own size.
+  const sizable = selected.filter((r) => r.list === 'players' || r.list === 'objects' || r.list === 'texts');
+  const sizes = sizable.map((r) =>
+    ownScale(r.list === 'players' ? diagram.players[r.index] : r.list === 'objects' ? diagram.objects[r.index] : diagram.texts[r.index]),
+  );
   const shownSize = sizes[0] ?? 1;
   const steps = ITEM_SCALE_STEPS as readonly number[];
   const sizeMin = steps[0];
@@ -3765,10 +3798,10 @@ function SelectionPanel({
         </span>
         {pointItems.length > 1 && (
           <div role="group" aria-label={label('align', 'Line up')} className="flex min-w-0 flex-wrap gap-1.5" data-testid="diagram-align">
-            <button type="button" onClick={() => dispatch({ type: 'align', how: 'row' })} className={chipClass(false)} data-testid="diagram-align-row">
+            <button type="button" onClick={() => align('row')} className={chipClass(false)} data-testid="diagram-align-row">
               {label('alignRow', 'In a row')}
             </button>
-            <button type="button" onClick={() => dispatch({ type: 'align', how: 'column' })} className={chipClass(false)} data-testid="diagram-align-column">
+            <button type="button" onClick={() => align('column')} className={chipClass(false)} data-testid="diagram-align-column">
               {label('alignColumn', 'In a column')}
             </button>
             <button type="button" onClick={() => dispatch({ type: 'align', how: 'spread' })} className={chipClass(false)} data-testid="diagram-align-spread">

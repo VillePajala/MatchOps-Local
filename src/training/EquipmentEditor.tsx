@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useId, useState } from 'react';
+import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiArrowPath, HiMinus, HiOutlinePencil, HiOutlineSquaresPlus, HiOutlineTag, HiPlus, HiXMark } from 'react-icons/hi2';
 import NumericInput from '@/components/NumericInput';
@@ -27,6 +27,37 @@ const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:rin
 const WELL = 'bg-[#0b1222] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]';
 /** A stepper's − / + (the app's 44 px target; a little narrow so the name keeps its room on a phone). */
 const ROW_STEP = `flex h-11 w-[38px] flex-none items-center justify-center rounded-full text-ink-2 hover:text-ink disabled:opacity-35 ${FOCUS}`;
+
+/**
+ * An own item's name: a one-row text area that grows to fit, so a long name wraps onto the next
+ * line instead of being cut (owner r11: "tekstit leikkaantuvat" with a lot of equipment). Enter
+ * does not start a new line (a name is one line of text).
+ */
+function WrapNameInput(props: Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange' | 'value'> & {
+  value: string;
+  onValue: (v: string) => void;
+}) {
+  const { value, onValue, ...rest } = props;
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      onChange={(e) => onValue(e.target.value.replace(/[\r\n]+/g, ' '))}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.preventDefault();
+      }}
+      {...rest}
+    />
+  );
+}
 const HEAD_STEP = `flex h-11 w-11 flex-none items-center justify-center rounded-full text-ink-2 hover:text-ink disabled:opacity-35 ${FOCUS}`;
 /** The fixed types the quick-add magnets offer first (the rest are under "Lisää…"). */
 const QUICK_KINDS: readonly EquipmentKind[] = ['bib', 'marker', 'hurdle', 'pole', 'cone', 'ball', 'goal_small', 'ladder'];
@@ -66,7 +97,7 @@ function AddMagnet({ label, onClick, testId, children, ariaLabel }: { label: str
       data-testid={testId}
     >
       {children}
-      <span className="max-w-full truncate">{label}</span>
+      <span className="max-w-full text-center [overflow-wrap:anywhere]">{label}</span>
     </button>
   );
 }
@@ -274,7 +305,7 @@ export default function EquipmentEditor({
               source = (
                 <span className="flex min-w-0 items-center gap-1 text-ink-3" data-testid="drill-equipment-from-diagram">
                   <HiOutlinePencil className="h-3 w-3 flex-none" aria-hidden="true" />
-                  <span className="truncate">{drawnText(d)}</span>
+                  <span className="break-words [overflow-wrap:anywhere]">{drawnText(d)}</span>
                 </span>
               );
             } else if (changed && d) {
@@ -290,34 +321,43 @@ export default function EquipmentEditor({
               );
             } else {
               source = (
-                <span className="truncate text-ink-3" data-testid="drill-equipment-source">
+                <span className="text-ink-3" data-testid="drill-equipment-source">
                   {r.kind ? t('training.equipment.srcAdded', 'Added') : t('training.equipment.own', 'Own item')}
                 </span>
               );
             }
             return (
+              // Owner r11 ("tekstit leikkaantuvat"): the name keeps room for two lines (>= 15rem with the
+              // icon); where the counts do not fit beside it (a phone) they go under it, right-aligned,
+              // so the steppers stand in one column on every row.
               <li
                 key={i}
-                className="flex min-h-16 items-center gap-1.5 py-1.5 pl-3 pr-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]"
+                className="flex min-h-16 flex-wrap items-center gap-x-1.5 gap-y-1 py-1.5 pl-3 pr-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]"
                 data-testid="drill-equipment-row"
                 data-kind={r.kind ?? OWN}
                 data-auto={r.auto ? 'true' : undefined}
               >
+                <div className="flex min-w-[15rem] flex-1 items-center gap-1.5" data-testid="drill-equipment-what">
                 <EquipmentGlyph kind={r.kind} px={42} glyph={27} testId="drill-equipment-icon" />
                 <div className="ml-1 mr-0.5 flex min-w-0 flex-1 flex-col gap-0.5">
                   {r.auto ? (
-                    <span className="truncate text-[15px] font-semibold leading-tight text-ink" data-testid="drill-equipment-name">
+                    <span className="break-words text-[15px] font-semibold leading-tight text-ink [overflow-wrap:anywhere]" data-testid="drill-equipment-name">
                       {name}
                     </span>
                   ) : r.kind ? (
                     // A fixed type the coach added: the name is the type, changeable in place (or to an own item).
-                    <select
+                    // The name shows as wrapping text (never cut); the select lies invisibly over it.
+                    <span className="relative flex min-h-7 min-w-0 items-center rounded-md focus-within:ring-2 focus-within:ring-action">
+                      <span aria-hidden="true" className="break-words text-[15px] font-semibold leading-tight text-ink [overflow-wrap:anywhere]">
+                        {kindLabel(r.kind)}
+                      </span>
+                      <select
                         value={r.kind}
                         onChange={(e) =>
                           update(i, e.target.value === OWN ? { kind: undefined, perPlayer: undefined, type: kindName(t, r.kind as EquipmentKind, 1) } : { kind: e.target.value as EquipmentKind })
                         }
                         aria-label={t('training.drills.equipmentTypeLabel', 'Equipment {{n}}', { n: i + 1 })}
-                        className={`min-h-7 w-full min-w-0 cursor-pointer appearance-none truncate rounded-md bg-transparent text-[15px] font-semibold leading-tight text-ink [color-scheme:dark] ${FOCUS}`}
+                        className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0 focus:outline-none"
                         data-testid="drill-equipment-kind"
                       >
                         {EQUIPMENT_KINDS.map((k) => (
@@ -327,21 +367,23 @@ export default function EquipmentEditor({
                         ))}
                         <option value={OWN}>{t('training.equipment.own', 'Own item')}</option>
                       </select>
+                    </span>
                   ) : (
-                    <input
+                    <WrapNameInput
                       id={`drill-equipment-own-${i}`}
-                      type="text"
                       value={r.type}
-                      onChange={(e) => update(i, { type: e.target.value })}
+                      onValue={(type) => update(i, { type })}
                       placeholder={t('training.drills.equipmentType', 'e.g. a set of bibs')}
                       aria-label={t('training.drills.equipmentTypeLabel', 'Equipment {{n}}', { n: i + 1 })}
                       maxLength={TRAINING_LIMITS.SHORT_TEXT_MAX}
-                      className={`min-h-7 w-full min-w-0 rounded-none bg-transparent text-[15px] font-semibold leading-tight text-ink shadow-[inset_0_-1px_0_rgb(255_255_255/0.18)] placeholder:font-normal placeholder:text-ink-3 ${FOCUS}`}
+                      className={`block min-h-7 w-full min-w-0 resize-none overflow-hidden rounded-none bg-transparent py-[4px] text-[15px] font-semibold leading-tight text-ink shadow-[inset_0_-1px_0_rgb(255_255_255/0.18)] placeholder:font-normal placeholder:text-ink-3 ${FOCUS}`}
                       data-testid="drill-equipment-name"
                     />
                   )}
                   <span className="flex min-w-0 text-[11.5px] font-medium leading-tight">{source}</span>
                 </div>
+                </div>
+                <div className="ml-auto flex flex-none items-center gap-1.5" data-testid="drill-equipment-counts">
                 <div role="group" aria-label={t('training.drills.equipmentQuantity', 'Quantity {{n}}', { n: i + 1 }) + `: ${name}`} className={`flex h-11 flex-none items-center rounded-full ${WELL}`}>
                   <button
                     type="button"
@@ -381,7 +423,7 @@ export default function EquipmentEditor({
                   onClick={() => update(i, { perPlayer: r.perPlayer ? undefined : true })}
                   aria-label={`${t('training.equipment.unitLabel', 'Unit: {{name}}', { name })}, ${unitText}`}
                   aria-pressed={!!r.perPlayer}
-                  className={`flex h-11 min-w-[46px] flex-none items-center justify-center whitespace-nowrap rounded-full px-2.5 text-[13px] font-semibold ${FOCUS} ${
+                  className={`flex h-11 min-w-[80px] flex-none items-center justify-center whitespace-nowrap rounded-full px-2.5 text-[13px] font-semibold ${FOCUS} ${
                     r.perPlayer
                       ? 'bg-action/[0.13] text-ink shadow-[inset_0_0_0_1.5px_rgb(255_178_36/0.6)]'
                       : 'bg-white/[0.05] text-ink-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.09)]'
@@ -417,6 +459,7 @@ export default function EquipmentEditor({
                   // The drawing's own row goes with the drawing (a removed one would only come back).
                   <span className="w-[34px] flex-none" aria-hidden="true" />
                 )}
+                </div>
               </li>
             );
           })}

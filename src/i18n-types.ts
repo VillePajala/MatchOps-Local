@@ -4389,7 +4389,6 @@ export type TranslationKey =
   | 'training.diagram.snapLabel'
   | 'training.diagram.snapOff'
   | 'training.diagram.startBlank'
-  | 'training.diagram.startHint'
   | 'training.diagram.startTitle'
   | 'training.diagram.straighten'
   | 'training.diagram.summary'

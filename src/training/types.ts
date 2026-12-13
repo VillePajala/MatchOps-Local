@@ -231,6 +231,8 @@ export interface DrillDiagramText {
   y: number;
   text: string;
   rot?: number;
+  /** The text's own size, as a player's `scale` (owner r11: - / + for a text too); absent = 1. */
+  scale?: number;
 }
 
 /** Where a player or a thing stands in a later frame (a thing may also be turned). */
@@ -830,7 +832,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     const y = coord(t.y, 100);
     const text = str(t.text, TRAINING_LIMITS.DIAGRAM_TEXT_MAX);
     if (x === undefined || y === undefined || !text) continue;
-    texts.push({ x, y, text, ...optional('rot', rotation(t.rot)) });
+    texts.push({ x, y, text, ...optional('rot', rotation(t.rot)), ...optional('scale', sizeOf(t.scale, DIAGRAM_ITEM_SCALE_MIN, DIAGRAM_ITEM_SCALE_MAX)) });
   }
   const rawTeams = isObject(raw.teams) ? raw.teams : {};
   const teamA = colorOf(rawTeams.A);
