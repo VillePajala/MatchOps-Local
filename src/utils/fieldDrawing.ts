@@ -658,18 +658,8 @@ export function drawFutsalMarkings(
     ctx.moveTo(lineMargin, H / 2 + zonePosition);
     ctx.lineTo(lineMargin, H / 2 + zonePosition + zoneLength);
     ctx.stroke();
-
-    // Right side - top zone
-    ctx.beginPath();
-    ctx.moveTo(W - lineMargin, H / 2 - zonePosition);
-    ctx.lineTo(W - lineMargin, H / 2 - zonePosition - zoneLength);
-    ctx.stroke();
-
-    // Right side - bottom zone
-    ctx.beginPath();
-    ctx.moveTo(W - lineMargin, H / 2 + zonePosition);
-    ctx.lineTo(W - lineMargin, H / 2 + zonePosition + zoneLength);
-    ctx.stroke();
+    // One touchline only (owner r18, futsal Laws of the Game): the zones are on the benches' side,
+    // one in front of each team's bench, so the far touchline has none.
 
     // Reset to solid line
     ctx.setLineDash([]);

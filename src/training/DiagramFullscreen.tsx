@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import { HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import type { GameType } from '@/types/game';
 import { DisplayBoard, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
 import { diagramAspect, displayTurned } from './diagram';
 import { turnedBoardStyle } from './DrillDiagramBoard';
@@ -306,14 +305,12 @@ export function viewerPictureSlot(slot: { w: number; h: number }, withPoints: bo
  */
 export function DiagramFullscreenViewer({
   diagram,
-  gameType,
   title,
   points,
   pointsHeading,
   onClose,
 }: {
   diagram: DrillDiagram;
-  gameType: GameType;
   title: string;
   /** The drill's Painopisteet: shown numbered under the picture (the first VIEWER_POINTS_MAX). */
   points?: string[];
@@ -361,7 +358,7 @@ export function DiagramFullscreenViewer({
       >
         {/* A run-off frame round the board (DisplayBoard `runoff`): the net and the items on the lines stay whole. */}
         <div className="relative flex-shrink-0 overflow-hidden rounded-[14px]" data-testid="diagram-fullscreen-box" data-turned={fit.turned ? 'true' : undefined}>
-          <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} gameType={gameType} still runoff ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
+          <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} still runoff ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
         </div>
         {phased && <PhaseControls playback={playback} className="w-full flex-shrink-0 pt-1.5" testId="fullscreen-phase-controls" />}
         {withPoints && (

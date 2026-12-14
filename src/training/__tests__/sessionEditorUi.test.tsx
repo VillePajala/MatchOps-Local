@@ -40,7 +40,10 @@ jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: moc
 const mockDrills = [drill(), drill({ id: 'drill_2', name: 'Passing square', durationMinutes: 10, isFavorite: true })];
 /** The drill library save: resolves the saved drill (the real hook is tested on its own). */
 const mockSaveDrill = jest.fn(async (d: unknown) => d);
+/** The coach's sports (owner r18): a test turns futsal on to see the Laji choices. */
+let mockSports: { futsal: boolean; main: 'soccer' | 'futsal' } = { futsal: false, main: 'soccer' };
 jest.mock('../useDrills', () => ({
+  useCoachSports: () => mockSports,
   useDrills: () => ({ drills: mockDrills, isLoading: false, isError: false, save: mockSaveDrill, remove: jest.fn() }),
 }));
 const mockRoster = ['Aino', 'Bea', 'Cia', 'Dani', 'Eli', 'Fia'].map((name, i) => ({ id: `p${i + 1}`, name }));
@@ -147,6 +150,7 @@ const blockTypes = () => screen.queryAllByTestId('session-block').map((b) => b.g
 const blockNumbers = () => screen.queryAllByTestId('block-number').map((n) => n.textContent);
 
 beforeEach(() => {
+  mockSports = { futsal: false, main: 'soccer' };
   jest.clearAllMocks();
   mockSessions = [];
   mockSettings.attendanceEnabled = false;
@@ -546,6 +550,46 @@ describe('SessionEditor: designing and editing harjoitteet in the practice', () 
       fireEvent.click(screen.getByTestId('session-save'));
     });
     expect(onSave.mock.calls[0][0].blocks[0]).toMatchObject({ type: 'activity', drillId: libraryDrill.id, title: 'Maalipeli 4v4' });
+  });
+
+  /** Owner r18: a coach with no futsal team sees no "Laji" on the practice. */
+  it('a football-only coach: no sport row on the practice, no sport chips in the picker', () => {
+    renderEditor(blank());
+    openSettings();
+    expect(screen.queryByTestId('session-sport-row')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('session-settings-done'));
+    fireEvent.click(screen.getByTestId('add-drill'));
+    expect(screen.queryByTestId('drill-picker-sport')).not.toBeInTheDocument();
+  });
+
+  /**
+   * Owner r18: a coach whose teams are futsal gets futsal practices - "Laji" starts on futsal, the
+   * picker starts on futsal (indoor starters), and a new drill made there is a futsal drill.
+   * @critical
+   */
+  it('a futsal coach: the practice starts on futsal; the picker and a new drill follow; "Laji" changes it', async () => {
+    mockSports = { futsal: true, main: 'futsal' };
+    // The whole age group (no team): the coach's main sport.
+    renderEditor(blank({ teamId: undefined }));
+    openSettings();
+    expect(screen.getByTestId('session-sport-futsal')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('session-settings-done'));
+    fireEvent.click(screen.getByTestId('add-drill'));
+    expect(screen.getByTestId('drill-picker-sport-futsal')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('drill-picker-new'));
+    fireEvent.change(screen.getByTestId('drill-name'), { target: { value: 'Salipeli' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    expect((mockSaveDrill.mock.calls[0][0] as { gameType: string }).gameType).toBe('futsal');
+
+    // "Laji" to football: the picker follows.
+    openSettings();
+    fireEvent.click(screen.getByTestId('session-sport-soccer'));
+    expect(screen.getByTestId('session-sport-soccer')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('session-settings-done'));
+    fireEvent.click(screen.getByTestId('add-drill'));
+    expect(screen.getByTestId('drill-picker-sport-soccer')).toHaveAttribute('aria-pressed', 'true');
   });
 
   const editTo = async (name: string) => {

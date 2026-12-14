@@ -34,11 +34,11 @@ import DrillEditor, { ageLabel, categoryLabel, drillAgeLabel, focusTagLabel, she
 import DrillSketchSheet, { EMPTY_SKETCH, type SketchState } from './DrillSketchSheet';
 import LibraryFilterSheet, { minutesLabel, viewLabel } from './LibraryFilterSheet';
 import { useAiProviderState } from '@/utils/aiProvider';
-import { copyStarterDrill, duplicateDrill, newDrill, parseAgeKey, playerRangeText, tagsIn } from './drillLibrary';
+import { copyStarterDrill, duplicateDrill, newDrill, parseAgeKey, playerRangeText, starterDrillsFor, tagsIn } from './drillLibrary';
 import { DRILL_SHELVES, shelfOf } from './drillBrowse';
 import { LIBRARY_VIEWS, NO_FILTERS, activeFilterCount, filterLibrary, libraryViewOf, normalizeLibraryFilters, toggleView, type LibraryFilters } from './libraryActions';
-import { getStarterDrills } from './starterDrills';
-import { useDrills } from './useDrills';
+import { useCoachSports, useDrills } from './useDrills';
+import type { GameType } from '@/types/game';
 import { useTrainingSettings } from './useTrainingSettings';
 import { DRILL_FOCUS_TAGS, type Drill } from './types';
 
@@ -155,7 +155,7 @@ function DrillCard({ drill, starter, onOpen }: { drill: Drill; starter: boolean;
         aria-label={t('training.starter.open', 'Open: {{name}}', { name: drill.name })}
       >
         <span className="relative block w-full">
-          <DrillDiagramThumb diagram={drill.diagram} gameType={drill.gameType} fallbackWidth={180} label={categoryLabel(t, drill.category)} kind={drill.category} />
+          <DrillDiagramThumb diagram={drill.diagram} fallbackWidth={180} label={categoryLabel(t, drill.category)} kind={drill.category} />
           {drill.isFavorite && (
             <span className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/60" data-testid="drill-card-star">
               <HiStar className="h-4 w-4 text-action" aria-hidden="true" />
@@ -218,10 +218,14 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
   // Fix C: a starred starter drill reads as a favourite everywhere in the library (the star on its card,
   // Suosikit); the stars are kept in the training settings, the starter drills themselves never change.
   const { favoriteStarters, toggleFavoriteStarter } = useTrainingSettings();
+  // The coach's sports (owner r18): the "Laji" filter shows for a coach with a futsal team; the starter
+  // drills are the filter's sport's (futsal: the indoor ones on the futsal floor), else the main sport's.
+  const sports = useCoachSports();
+  const sport: GameType = filters.sport === 'all' ? sports.main : filters.sport;
   const starters = useMemo(() => {
     const starred = new Set(favoriteStarters);
-    return getStarterDrills(i18n?.language).map((d) => (starred.has(d.id) ? { ...d, isFavorite: true } : d));
-  }, [i18n?.language, favoriteStarters]);
+    return starterDrillsFor(i18n?.language, sport).map((d) => (starred.has(d.id) ? { ...d, isFavorite: true } : d));
+  }, [i18n?.language, favoriteStarters, sport]);
   // The editor's most used themes (P) and the filter's choices: the coach's drills and the starter drills.
   const themeLibrary = useMemo(() => [...drills, ...starters], [drills, starters]);
   /** The drill being read: an own one by id (it follows saves), a starter one as it is. */
@@ -304,7 +308,8 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
     setOpen((o) => (o && !o.starter && o.id === target.id ? null : o));
   };
 
-  const startManual = () => setEditing({ drill: newDrill(), isNew: true });
+  // A new drill is of the filter's sport, else the coach's main sport (owner r18).
+  const startManual = () => setEditing({ drill: newDrill(sport), isNew: true });
   /** "+ Uusi harjoite": the sheet while the AI is connected, else straight to the editor. */
   const startNew = () => (ai.connected ? setChoosingNew(true) : startManual());
   // The host's "+" (adjusted while rendering, on a new number: no effect round). Counted from 0,
@@ -534,6 +539,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
             shelves={shelves}
             tags={tags}
             resultCount={resultCount}
+            showSport={sports.futsal}
             onClose={() => setFiltering(false)}
           />
         )}
@@ -615,6 +621,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
 
         {sketching && (
           <DrillSketchSheet
+            gameType={sport}
             initial={lastSketch}
             onChange={setLastSketch}
             onResult={(result, sketch) => {

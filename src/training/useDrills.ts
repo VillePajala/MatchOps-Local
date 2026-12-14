@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDataStore } from '@/hooks/useDataStore';
 import { queryKeys } from '@/config/queryKeys';
 import logger from '@/utils/logger';
+import { useTeamsQuery } from '@/hooks/useTeamQueries';
+import { coachSports } from './drillLibrary';
 import type { Drill } from './types';
 
 const NONE: Drill[] = [];
@@ -95,4 +97,14 @@ export function useDrills(): DrillsState {
   );
 
   return { drills: query.data ?? NONE, isLoading: query.isLoading, isError: query.isError, save, remove };
+}
+
+/**
+ * The coach's sports (owner r18; coachSports): whether Treenit shows the sport choice and filter
+ * (`futsal`), and the sport most teams play (`main`). From the teams and the own drills.
+ */
+export function useCoachSports(): ReturnType<typeof coachSports> {
+  const { data: teams } = useTeamsQuery();
+  const { drills } = useDrills();
+  return useMemo(() => coachSports(teams ?? [], drills), [teams, drills]);
 }

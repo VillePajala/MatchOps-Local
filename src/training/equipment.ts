@@ -23,9 +23,15 @@
  */
 
 import type { TFunction } from 'i18next';
+import type { GameType } from '@/types/game';
+// Types only: types.ts imports this module, so a value from it here would be a cycle.
 import type { DrillDiagram, DrillEquipment, DrillObjectType } from './types';
 
-/** The fixed types, in the order "+ Lisää väline" offers them. Ids match the diagram's objects where one exists. */
+/**
+ * The fixed types, in the order "+ Lisää väline" offers them. Ids match the diagram's objects where one
+ * exists. Owner r18: a bench (penkki) and, on a futsal drill, the futsal ball (futsalpallo) instead of
+ * the ball (kindsFor).
+ */
 export const EQUIPMENT_KINDS = [
   'cone',
   'ball',
@@ -44,8 +50,14 @@ export const EQUIPMENT_KINDS = [
   'mannequin',
   'rebounder',
   'corner_flag',
+  'bench',
+  'futsal_ball',
 ] as const;
 export type EquipmentKind = (typeof EQUIPMENT_KINDS)[number];
+
+/** The types "+ Lisää väline" offers for a drill of this sport: futsal has the futsal ball, no ball or corner flag. */
+export const kindsFor = (court: GameType): readonly EquipmentKind[] =>
+  EQUIPMENT_KINDS.filter((k) => (court === 'futsal' ? k !== 'ball' && k !== 'corner_flag' : k !== 'futsal_ball'));
 
 export const isEquipmentKind = (value: unknown): value is EquipmentKind =>
   typeof value === 'string' && (EQUIPMENT_KINDS as readonly string[]).includes(value);
@@ -73,6 +85,8 @@ export const EQUIPMENT_KIND_FALLBACK: Record<EquipmentKind, [string, string]> = 
   mannequin: ['mannequin', 'mannequins'],
   rebounder: ['rebounder', 'rebounders'],
   corner_flag: ['corner flag', 'corner flags'],
+  bench: ['bench', 'benches'],
+  futsal_ball: ['futsal ball', 'futsal balls'],
 };
 
 /**
@@ -106,6 +120,8 @@ const KIND_WORDS: Record<EquipmentKind, readonly string[]> = {
   mannequin: ['nukke', 'nuket', 'nukkea', 'harjoitusnukke', 'harjoitusnuket', 'harjoitusnukkea', 'mannequin', 'mannequins', 'dummy', 'dummies'],
   rebounder: ['palautusseinä', 'palautusseinät', 'palautusseinää', 'palautusseiniä', 'rebounder', 'rebounders'],
   corner_flag: ['kulmalippu', 'kulmaliput', 'kulmalippua', 'kulmalippuja', 'corner flag', 'corner flags'],
+  bench: ['penkki', 'penkit', 'penkkiä', 'penkkejä', 'voimistelupenkki', 'voimistelupenkit', 'voimistelupenkkiä', 'bench', 'benches', 'gym bench', 'gym benches'],
+  futsal_ball: ['futsalpallo', 'futsalpallot', 'futsalpalloa', 'futsalpalloja', 'futsal ball', 'futsal balls'],
 };
 
 const WORD_TO_KIND: ReadonlyMap<string, EquipmentKind> = new Map(
@@ -165,6 +181,7 @@ const OBJECT_KIND: Partial<Record<DrillObjectType, EquipmentKind>> = {
   gate: 'cone',
   rebounder: 'rebounder',
   corner_flag: 'corner_flag',
+  bench: 'bench',
 };
 
 /** A goal's kind by its size (owner r17): the 8v8 goal, the small 3 x 2 m one, else a goal (full-size, or saved before sizes). */
@@ -173,7 +190,7 @@ const goalKind = (o: DrillDiagram['objects'][number]): EquipmentKind =>
 
 /** The diagram thing a kind's picture shows (the sized goals draw as a goal). */
 export const kindIconType = (kind: Exclude<EquipmentKind, 'bib'>): DrillObjectType =>
-  kind === 'goal_3x2' || kind === 'goal_8v8' ? 'goal' : kind;
+  kind === 'goal_3x2' || kind === 'goal_8v8' ? 'goal' : kind === 'futsal_ball' ? 'ball' : kind;
 
 /** How many of its kind one thing on the diagram is (a gate: two cones). */
 const OBJECT_COUNT: Partial<Record<DrillObjectType, number>> = { gate: 2 };
@@ -195,14 +212,17 @@ export function diagramEquipment(diagram: DrillDiagram | null | undefined): Diag
   if (!diagram) return [];
   const counts = new Map<EquipmentKind, number>();
   let ballStack = false;
+  // On a futsal drawing (owner r18) the ball is the futsal ball (the same picture, its own name).
+  const futsal = diagram.court === 'futsal';
   for (const o of diagram.objects) {
-    const kind = o.type === 'goal' ? goalKind(o) : OBJECT_KIND[o.type];
+    const plain = o.type === 'goal' ? goalKind(o) : OBJECT_KIND[o.type];
+    const kind = futsal && plain === 'ball' ? 'futsal_ball' : plain;
     if (!kind) continue;
     if (o.type === 'balls') ballStack = true;
     counts.set(kind, (counts.get(kind) ?? 0) + (OBJECT_COUNT[o.type] ?? 1));
   }
   return EQUIPMENT_KINDS.filter((k) => counts.has(k)).map((kind) =>
-    kind === 'ball' && ballStack ? { kind, count: 1, perPlayer: true } : { kind, count: counts.get(kind) ?? 0, perPlayer: false },
+    (kind === 'ball' || kind === 'futsal_ball') && ballStack ? { kind, count: 1, perPlayer: true } : { kind, count: counts.get(kind) ?? 0, perPlayer: false },
   );
 }
 

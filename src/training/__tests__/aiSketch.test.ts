@@ -564,3 +564,29 @@ describe('dictating the idea (helpers)', () => {
     expect(sketchDictationPrompt('fi')).not.toContain('Pelaajat');
   });
 });
+
+describe('futsal and the goal size (owner r18)', () => {
+  const goalAnswer = () => answer({}, { objects: [{ id: 'o1', type: 'goal', x: 34, y: 0, color: null, rot: null, label: null }], phases: [] });
+
+  /** r17 leftover: a goal the model draws is the 8v8 goal, not a full-size one on a small area. */
+  it('an AI goal is the 8v8 goal on football and the 3 x 2 m goal on futsal', () => {
+    const soccer = mapSketchAnswer(goalAnswer(), opts)!;
+    expect(soccer.drill.diagram!.objects[0]).toMatchObject({ type: 'goal', goalSize: '8v8' });
+    const futsal = mapSketchAnswer(goalAnswer(), { ...opts, gameType: 'futsal' })!;
+    expect(futsal.drill.gameType).toBe('futsal');
+    expect(futsal.drill.diagram!.court).toBe('futsal');
+    expect(futsal.drill.diagram!.objects[0]).toMatchObject({ type: 'goal', goalSize: 'small' });
+  });
+
+  it('a futsal sketch tells the model it is futsal; a football one sends what it did before', () => {
+    const text = (i: SketchInput) => JSON.parse((buildSketchUserContent(i, null)[0] as { text: string }).text);
+    expect(text(input({ gameType: 'futsal' })).sport).toBe('futsal');
+    expect(text(input())).not.toHaveProperty('sport');
+    expect(buildSketchInstructions('fi')).toContain('FUTSAL: when the JSON has sport "futsal"');
+  });
+
+  it('an area futsal does not have (quarter, eighth) lands on the half court', () => {
+    const futsal = mapSketchAnswer(answer({}, { area: 'quarter' }), { ...opts, gameType: 'futsal' })!;
+    expect(futsal.drill.diagram!.area).toBe('half');
+  });
+});

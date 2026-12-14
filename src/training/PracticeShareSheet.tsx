@@ -6,7 +6,6 @@ import { HiArrowDownTray, HiCheckCircle, HiOutlineDevicePhoneMobile, HiOutlineDo
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import logger from '@/utils/logger';
-import type { GameType } from '@/types/game';
 import {
   MODAL_BACKDROP_BLOCKING,
   Z_LAYER,
@@ -43,7 +42,6 @@ export default function PracticeShareSheet({
   session,
   ageGroup,
   teamName,
-  gameType,
   playerName,
   coachName,
   poolIds,
@@ -52,7 +50,6 @@ export default function PracticeShareSheet({
   session: TrainingSession;
   ageGroup?: string;
   teamName?: string;
-  gameType: GameType;
   playerName: (id: string) => string;
   coachName: (id: string) => string | undefined;
   poolIds: readonly string[];
@@ -79,7 +76,6 @@ export default function PracticeShareSheet({
       const share = await import('./sharePractice');
       const model = buildShareModel({ session, t, locale: i18n?.language, ageGroup, teamName, playerName, coachName, poolIds, drillInfo });
       const result = await share.makeShareFiles(model, kind, {
-        gameType,
         date: session.date,
         time: session.startTime,
         theme: session.theme,

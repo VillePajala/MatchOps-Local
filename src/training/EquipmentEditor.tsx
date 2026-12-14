@@ -9,19 +9,20 @@ import { MagnetDisc, ObjectIcon } from './diagramShapes';
 import {
   EQUIPMENT_GROUPS_MAX,
   EQUIPMENT_GROUPS_MIN,
-  EQUIPMENT_KINDS,
   diagramEquipment,
   diagramHasKind,
   equipmentGroups,
   equipmentText,
   kindIconType,
   kindName,
+  kindsFor,
   syncEquipment,
   type DiagramEquipment,
   type EquipmentKind,
 } from './equipment';
 import { LABEL_NO_BREAK, softHyphenate } from './softHyphen';
-import { TRAINING_LIMITS, type DrillDiagram, type DrillEquipment } from './types';
+import type { GameType } from '@/types/game';
+import { TRAINING_LIMITS, courtOf, type DrillDiagram, type DrillEquipment } from './types';
 
 const OWN = 'own';
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action';
@@ -137,12 +138,16 @@ interface SummaryChip {
 export default function EquipmentEditor({
   rows,
   diagram,
+  court,
   onChange,
 }: {
   rows: DrillEquipment[];
   diagram: DrillDiagram | null;
+  /** The drill's sport (owner r18; default: its drawing's): a futsal drill offers the futsal ball. */
+  court?: GameType;
   onChange: (rows: DrillEquipment[]) => void;
 }) {
+  const sport = court ?? courtOf(diagram);
   const { t } = useTranslation();
   const [adding, setAdding] = useState(false);
   const groups = equipmentGroups(rows);
@@ -193,8 +198,10 @@ export default function EquipmentEditor({
     if (kind === OWN) requestAnimationFrame(() => document.getElementById(`drill-equipment-own-${rows.length}`)?.focus());
   };
   const used = new Set(rows.map((r) => r.kind).filter(Boolean));
-  const free = EQUIPMENT_KINDS.filter((k) => !used.has(k));
-  const quick = QUICK_KINDS.filter((k) => !used.has(k)).slice(0, QUICK_MAX);
+  // The drill's sport (owner r18): a futsal drill offers the futsal ball, no ball or corner flag.
+  const offered = kindsFor(sport);
+  const free = offered.filter((k) => !used.has(k));
+  const quick = QUICK_KINDS.map((k) => (k === 'ball' && sport === 'futsal' ? 'futsal_ball' : k)).filter((k) => !used.has(k)).slice(0, QUICK_MAX);
   const setGroups = (n: number) =>
     onChange(syncEquipment(rows, diagram, Math.min(EQUIPMENT_GROUPS_MAX, Math.max(EQUIPMENT_GROUPS_MIN, Math.round(n)))));
 
@@ -366,7 +373,8 @@ export default function EquipmentEditor({
                         className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0 focus:outline-none"
                         data-testid="drill-equipment-kind"
                       >
-                        {EQUIPMENT_KINDS.map((k) => (
+                        {/* A row of a kind the sport does not offer (made before the sport changed) keeps it as a choice. */}
+                        {(r.kind && !offered.includes(r.kind) ? [...offered, r.kind] : offered).map((k) => (
                           <option key={k} value={k}>
                             {kindLabel(k)}
                           </option>

@@ -164,6 +164,35 @@ describe('fieldDrawing', () => {
       expect(ctx.setLineDash).toHaveBeenCalledWith([]);
     });
 
+    /**
+     * Futsal Laws: the substitution zones are on the benches' touchline only (owner r18).
+     * @edge-case
+     */
+    it('draws the substitution zones on one touchline only', () => {
+      const { ctx, moveToCalls } = createMockContext();
+      const W = 200;
+      const H = 400;
+      drawFutsalMarkings(ctx, W, H, FUTSAL_FIELD_CONFIG, 1);
+      const zoneOffset = H * FUTSAL_FIELD_CONFIG.substitutionZone!.position;
+      const atZone = (y: number) => Math.abs(y - (H / 2 - zoneOffset)) < 0.01 || Math.abs(y - (H / 2 + zoneOffset)) < 0.01;
+      const zoneStarts = moveToCalls.filter((c) => atZone(c.y));
+      expect(zoneStarts).toHaveLength(2);
+      expect(zoneStarts.every((c) => c.x < W / 2)).toBe(true);
+    });
+
+    /**
+     * The futsal centre circle is 3 m on the 20 m court (r18 fix: it was drawn 1.5 m).
+     * @edge-case
+     */
+    it('draws the futsal centre circle with a 3 m radius', () => {
+      const { ctx, arcCalls } = createMockContext();
+      const W = 200;
+      const H = 400;
+      drawFutsalMarkings(ctx, W, H, FUTSAL_FIELD_CONFIG, 1);
+      // 3 m of the 20 m width.
+      expect(arcCalls.some((c) => c.x === W / 2 && c.y === H / 2 && Math.abs(c.radius - W * (3 / 20)) < 0.01)).toBe(true);
+    });
+
     it('draws second penalty spots when enabled', () => {
       const { ctx, arcCalls } = createMockContext();
 

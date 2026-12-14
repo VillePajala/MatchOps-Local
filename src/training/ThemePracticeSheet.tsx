@@ -6,7 +6,6 @@ import { HiOutlineInformationCircle, HiOutlineScale } from 'react-icons/hi2';
 import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import type { GameType } from '@/types/game';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
 import {
   ModalStickyPrimary,
@@ -86,7 +85,6 @@ export default function ThemePracticeSheet({
   inPractice,
   usedMinutes = 0,
   sessionId,
-  gameType = 'soccer',
   title,
   practiceAge = null,
   onApply,
@@ -106,7 +104,6 @@ export default function ThemePracticeSheet({
   usedMinutes?: number;
   /** The practice being planned (left out of what the library learned). */
   sessionId?: string;
-  gameType?: GameType;
   /** The sheet's title (default "Uusi harjoitustapahtuma teemasta"). */
   title?: string;
   /** The practice's age group (#31): the list starts filtered to it. */
@@ -223,7 +220,7 @@ export default function ThemePracticeSheet({
             data-testid="theme-practice-tick"
           />
           <span className="w-14 flex-shrink-0 overflow-hidden rounded-[8px]" aria-hidden="true">
-            <DrillDiagramThumb diagram={d.diagram} gameType={gameType} fallbackWidth={56} square kind={d.category} />
+            <DrillDiagramThumb diagram={d.diagram} fallbackWidth={56} square kind={d.category} />
           </span>
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 break-words text-[16px] font-semibold leading-snug text-ink" data-testid="theme-practice-name">
@@ -406,7 +403,6 @@ export default function ThemePracticeSheet({
       {preview && (
         <DrillPreviewSheet
           drill={preview}
-          gameType={gameType}
           addDisabledText={already.has(preview.id) ? t('training.suggest.inPractice', 'Already in the practice session') : undefined}
           onAdd={() => {
             // Adding = ticking it here (the sheet's own button adds the ticked ones).

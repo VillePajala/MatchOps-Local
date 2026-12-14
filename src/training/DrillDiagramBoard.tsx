@@ -36,8 +36,8 @@ import {
   routeGeometry,
   arrowShaft,
   drawFactor,
-  gateDefaultR,
-  gateHalfPx,
+  isStretchObject,
+  stretchHalfPx,
   resizeSideOf,
   zoneCentre,
   dashEndOffset,
@@ -68,7 +68,7 @@ import {
   withAlpha,
 } from './diagramShapes';
 import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasGoals, hasPitchLines, paintTrainingGrass, paintTrainingPitch, trainingNetDepth, trainingPitchRect } from './trainingPitch';
-import { linesOf } from './types';
+import { areaOf, courtOf, linesOf } from './types';
 import type { AreaSpec, DrillCategory, DrillDiagram, DrillDiagramArea, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, DrillObjectType, GoalSize, PenColor, PenWidth, TrainingBlockPhase } from './types';
 
 export { TEAM_A, TEAM_B } from './diagramShapes';
@@ -100,9 +100,9 @@ export type BoardPreview =
   | { kind: 'stroke'; points: DiagramPoint[]; color: PenColor; w: PenWidth };
 
 interface DrillDiagramBoardProps {
+  /** The drawing; its own court (`court`, owner r18) says whether it is drawn on grass or the futsal court. */
   diagram: DrillDiagram;
   width: number;
-  gameType?: GameType;
   still?: boolean;
   selected?: readonly DiagramItemRef[];
   /** Items a turn / mirror takes along with the selection (selectionCompanions): drawn lightly marked. */
@@ -225,7 +225,6 @@ function wavyDribble(a: DrillDiagramArrow, px: (p: DiagramPoint) => DiagramPoint
 function DrillDiagramBoard({
   diagram,
   width: W,
-  gameType = 'soccer',
   still = false,
   selected = NO_SELECTION,
   linked = NO_SELECTION,
@@ -260,8 +259,9 @@ function DrillDiagramBoard({
   const arrowUnit = unit * k;
   const px = (p: DiagramPoint): DiagramPoint => [(p[0] / PITCH_WIDTH) * W, (p[1] / PITCH_LENGTH) * H];
   const lineBase = still ? Math.max(1, W * 0.008) : Math.max(2.2, W * 0.0062);
-  const config = getFieldConfig(gameType);
-  const area = diagram.area;
+  // The drawing's own sport (owner r18): a picture never takes it from who shows it.
+  const config = getFieldConfig(courtOf(diagram));
+  const area = areaOf(diagram);
   const linesStyle = linesOf(diagram);
   // The training pitch (trainingPitch.ts): mowing bands, the run-off, crisp lines, the goal's net.
   const b = Math.max(0, Math.round(bleed));
@@ -577,7 +577,7 @@ function DrillDiagramBoard({
   const objectSelection = (o: DrillDiagram['objects'][number], ir: number) => {
     const type = o.type;
     // A gate: round both cones, however wide it is stretched (owner r14).
-    const reach = type === 'gate' ? gateHalfPx(o, ir, W / PITCH_WIDTH, gateDefaultR(diagram)) / ir + 0.6 : objectReach(o);
+    const reach = isStretchObject(type) ? stretchHalfPx(o, ir, W / PITCH_WIDTH, diagram) / ir + 0.6 : objectReach(o, diagram);
     if (reach <= 1.25) return ring('sel', ir * Math.max(0.7, reach));
     // A long thing: an outline along it.
     const long = (reach * 2 + 0.6) * ir;
@@ -601,7 +601,7 @@ function DrillDiagramBoard({
 
   /** A goal on a line: a tight outline round it (the net reaches out of the pitch; a ring would reach far further). */
   const goalSelection = (o: { type: 'goal' | 'goal_small'; goalSize?: GoalSize }, ir: number) => {
-    const shape = goalShapeOf(o);
+    const shape = goalShapeOf(o, diagram);
     const w = shape.width * ir;
     const h = shape.depth * ir;
     const pad = GOAL_SELECTION_PAD_R * ir;
@@ -759,12 +759,13 @@ function DrillDiagramBoard({
                 <ObjectShape
                   type={o.type}
                   goalSize={o.goalSize}
+                  goalWidthR={o.type === 'goal' && courtOf(diagram) === 'futsal' ? goalShapeOf({ type: 'goal', goalSize: o.goalSize }, diagram).width : undefined}
                   r={r}
                   color={o.color}
                   still={still}
                   netId={netId}
-                  // A gate's width (owner r14) in the shape's own scale; its cones stay upright on the screen.
-                  span={o.type === 'gate' ? (2 * gateHalfPx(o, or, W / PITCH_WIDTH, gateDefaultR(diagram))) / os : undefined}
+                  // A gate's width (owner r14) / a bench's length (r18) in the shape's own scale; a gate's cones stay upright on the screen.
+                  span={isStretchObject(o.type) ? (2 * stretchHalfPx(o, or, W / PITCH_WIDTH, diagram)) / os : undefined}
                   upright={o.type === 'gate' ? -(drawn + turn) : undefined}
                 />
               </g>
@@ -998,7 +999,7 @@ export function displayBleed(diagram: DrillDiagram, boxWidth: number, still: boo
   if (!(boxWidth > 0)) return 0;
   // The board's own width (the 68 m side) for this box, near enough for the frame's size.
   const W = displayTurn(diagram) ? boxWidth * diagramAspect(diagram) : boxWidth;
-  const net = hasGoals(diagram.area) ? trainingNetDepth(W) - TRAINING_LINE_MARGIN : 0;
+  const net = hasGoals(areaOf(diagram)) ? trainingNetDepth(W, courtOf(diagram) === 'futsal') - TRAINING_LINE_MARGIN : 0;
   const disc = boardDiscRadius(W, still, diagram.area) * itemScaleOf(diagram);
   return Math.max(goalLineBleed(diagram, boxWidth, still), Math.min(Math.round(boxWidth * 0.08), Math.ceil(Math.max(net, disc) + 2)));
 }
@@ -1090,11 +1091,11 @@ export function NoDiagramThumb({ label, kind, width }: { label?: string; kind?: 
  * once over the whole box, upright, with the training seed - the board on it draws its lines only
  * (`grass="lines"`), so the grass runs on edge to edge like the match view's pitch.
  */
-export function TrainingGrassBacking({ width, height, gameType = 'soccer' }: { width: number; height: number; gameType?: GameType }) {
+export function TrainingGrassBacking({ width, height, court = 'soccer' }: { width: number; height: number; /** The picture's sport (courtOf its drawing): grass or the futsal floor. */ court?: GameType }) {
   const painter = useMemo(() => {
-    const config = getFieldConfig(gameType);
+    const config = getFieldConfig(court);
     return (ctx: CanvasRenderingContext2D, w: number, h: number) => paintTrainingGrass(ctx, w, h, config);
-  }, [gameType]);
+  }, [court]);
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true" data-testid="training-grass-backing">
       <GrassCanvas width={width} height={height} painter={painter} maxDpr={STILL_MAX_DPR} />
@@ -1111,7 +1112,6 @@ export function TrainingGrassBacking({ width, height, gameType = 'soccer' }: { w
  */
 export const DrillDiagramThumb = memo(function DrillDiagramThumb({
   diagram,
-  gameType,
   fallbackWidth = 120,
   square = false,
   label,
@@ -1119,7 +1119,6 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
   runoff = true,
 }: {
   diagram: DrillDiagram | null | undefined;
-  gameType?: GameType;
   fallbackWidth?: number;
   square?: boolean;
   /** No picture: the short text on the tile (leave out where the name is already beside it). */
@@ -1181,8 +1180,8 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
       data-square={square ? 'true' : undefined}
     >
       {/* A square: the grass fills the whole square (as the match view's pitch), the board's lines on it. */}
-      {square && near && <TrainingGrassBacking width={side} height={side} gameType={gameType} />}
-      <DisplayBoard diagram={first} boxWidth={width} gameType={gameType} still grass={near ? (square ? 'lines' : true) : false} runoff={runoff} />
+      {square && near && <TrainingGrassBacking width={side} height={side} court={courtOf(diagram)} />}
+      <DisplayBoard diagram={first} boxWidth={width} still grass={near ? (square ? 'lines' : true) : false} runoff={runoff} />
       {/* A phased drill (#33) says so on its small picture: a play mark and the number of frames. */}
       {frames > 1 && (
         <span
@@ -1454,12 +1453,10 @@ export function PhaseControls({
  */
 export const PhasedDiagram = memo(function PhasedDiagram({
   diagram,
-  gameType,
   fallbackWidth = 320,
   ariaLabel,
 }: {
   diagram: DrillDiagram;
-  gameType?: GameType;
   fallbackWidth?: number;
   ariaLabel?: string;
 }) {
@@ -1480,7 +1477,7 @@ export const PhasedDiagram = memo(function PhasedDiagram({
   return (
     <div className="flex flex-col gap-2" data-testid="phased-diagram" data-frame={playback.frame + 1}>
       <div ref={ref} className="w-full overflow-hidden" aria-hidden={ariaLabel ? undefined : true}>
-        <DisplayBoard diagram={playback.diagram} boxWidth={width} gameType={gameType} still arrowOpacity={playback.arrowOpacity} ariaLabel={ariaLabel} />
+        <DisplayBoard diagram={playback.diagram} boxWidth={width} still arrowOpacity={playback.arrowOpacity} ariaLabel={ariaLabel} />
       </div>
       <PhaseControls playback={playback} />
     </div>

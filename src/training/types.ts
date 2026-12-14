@@ -152,7 +152,8 @@ export const DIAGRAM_SIZE_MAX = 1.5;
  * cone, a mannequin, a pole, a ladder, a hurdle, a ring, a stack of balls and
  * the coach (with an optional name tag in `label`). Owner r14 adds a gate
  * (portti: two cones as one item, its width in `w`), a rebounder
- * (palautusseinä) and a corner flag (kulmalippu).
+ * (palautusseinä) and a corner flag (kulmalippu). Owner r18 adds a gym bench (penkki): turned
+ * and stretched like the gate (its length in `w`).
  */
 export const DRILL_OBJECT_TYPES = [
   'cone',
@@ -172,6 +173,7 @@ export const DRILL_OBJECT_TYPES = [
   'gate',
   'rebounder',
   'corner_flag',
+  'bench',
 ] as const;
 export type DrillObjectType = (typeof DRILL_OBJECT_TYPES)[number];
 export interface DrillDiagramObject {
@@ -194,7 +196,8 @@ export interface DrillDiagramObject {
   /**
    * A gate's width (portti, owner r14): from one cone to the other, in even units (x units; a y
    * distance times evenK), so it reads the same turned any way and on every area. Absent = the
-   * default width (GATE_DEFAULT_R disc radii). Gates only.
+   * default width (GATE_DEFAULT_R disc radii). A bench's length the same way (penkki, owner r18;
+   * set when it is put down, absent = BENCH_DEFAULT_R disc radii). Gates and benches only.
    */
   w?: number;
   /**
@@ -348,6 +351,15 @@ export interface DrillDiagram {
    * it did (a coach may have sized a goal or a ladder to fit a lane).
    */
   sizes?: typeof DIAGRAM_SIZES_CURRENT;
+  /**
+   * The sport the drawing is on (owner r18, 2026-12-14): `futsal` = the futsal court (20 x 40 m, its
+   * half 20 x 20 m, the blue floor, the 3 x 2 m goal); absent = soccer, so every drawing saved
+   * before it draws as before. It travels with the drawing (a practice's copy, a share, the PDF), so
+   * a picture always shows the drill's own sport, whoever shows it. A drill's `gameType` and its
+   * drawing's court are kept the same (normalizeDrill). Futsal has no quarter or eighth: a futsal
+   * drawing on one is read as the half court (normalizeDrillDiagram).
+   */
+  court?: 'futsal';
 }
 
 /** The current default-size scale a new drawing stores in `sizes` (owner r16). */
@@ -369,6 +381,15 @@ export const GRID_SIZE_PRESETS: readonly GridSize[] = [
   { w: 20, h: 20 },
   { w: 30, h: 20 },
 ];
+/** The ready choices on futsal (owner r18): indoor sizes, none bigger than the futsal half court. */
+export const FUTSAL_GRID_SIZE_PRESETS: readonly GridSize[] = [
+  { w: 10, h: 10 },
+  { w: 15, h: 15 },
+  { w: 20, h: 20 },
+  { w: 10, h: 20 },
+];
+/** Ruutu's ready sizes for a sport. */
+export const gridSizePresets = (court: GameType): readonly GridSize[] => (court === 'futsal' ? FUTSAL_GRID_SIZE_PRESETS : GRID_SIZE_PRESETS);
 
 /** One side of Ruutu in whole metres within the bounds, or null when not a number. */
 export const gridSide = (v: unknown): number | null =>
@@ -385,10 +406,24 @@ export const gridSizeOf = (d: Pick<DrillDiagram, 'gridSize'> | null | undefined)
  * What decides a board's shape: its area and, for Ruutu, its size. A diagram is one; an area alone
  * reads Ruutu at its default size (20 x 20 m) - pass the diagram wherever it is at hand.
  */
-export type AreaSpec = DrillDiagramArea | Pick<DrillDiagram, 'area' | 'gridSize'>;
+export type AreaSpec = DrillDiagramArea | Pick<DrillDiagram, 'area' | 'gridSize' | 'court'>;
 
-/** The area of an AreaSpec. */
-export const areaOf = (spec: AreaSpec): DrillDiagramArea => (typeof spec === 'string' ? spec : spec.area);
+/** The sport of a drawing (absent court = soccer). */
+export const courtOf = (d: Pick<DrillDiagram, 'court'> | null | undefined): GameType => (d?.court === 'futsal' ? 'futsal' : 'soccer');
+
+/** The sport of an AreaSpec (an area alone: soccer). */
+export const courtOfSpec = (spec: AreaSpec): GameType => (typeof spec === 'string' ? 'soccer' : courtOf(spec));
+
+/** The areas a sport offers (owner r18): futsal has no quarter or eighth (its half court is already the small pitch). */
+export const FUTSAL_AREAS: readonly DrillDiagramArea[] = ['full', 'half', 'grid'];
+export const areasFor = (court: GameType): readonly DrillDiagramArea[] => (court === 'futsal' ? FUTSAL_AREAS : DRILL_DIAGRAM_AREAS);
+
+/** An area as the sport has it: on futsal a quarter or an eighth (never offered there) is the half court. */
+export const areaOnCourt = (area: DrillDiagramArea, court: GameType): DrillDiagramArea =>
+  court === 'futsal' && !FUTSAL_AREAS.includes(area) ? 'half' : area;
+
+/** The area of an AreaSpec (a futsal drawing's quarter or eighth reads as its half court). */
+export const areaOf = (spec: AreaSpec): DrillDiagramArea => (typeof spec === 'string' ? spec : areaOnCourt(spec.area, courtOf(spec)));
 
 /** Ruutu's size of an AreaSpec (an area alone: the default). */
 export const gridSizeOfSpec = (spec: AreaSpec): GridSize => (typeof spec === 'string' ? GRID_SIZE_DEFAULT : gridSizeOf(spec));
@@ -904,7 +939,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
       ...optional('rot', rotation(o.rot)),
       ...(type === 'coach' ? optional('label', str(o.label, TRAINING_LIMITS.DIAGRAM_TAG_MAX)) : {}),
       ...optional('scale', sizeOf(o.scale, DIAGRAM_ITEM_SCALE_MIN, DIAGRAM_ITEM_SCALE_MAX)),
-      ...(type === 'gate' ? optional('w', gateWidth(o.w)) : {}),
+      ...(type === 'gate' || type === 'bench' ? optional('w', gateWidth(o.w)) : {}),
       ...(type === 'goal' ? optional('goalSize', oneOf(GOAL_SIZES, o.goalSize)) : {}),
       ...lockedOf(o),
     });
@@ -962,9 +997,11 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
   const teamB = colorOf(rawTeams.B);
   const phases = normalizePhases(raw.phases, players, objects);
   const drawings = normalizeDrawings(raw.drawings);
+  const court: GameType = raw.court === 'futsal' ? 'futsal' : 'soccer';
   return {
     v: DRILL_DIAGRAM_VERSION,
-    area: oneOf(DRILL_DIAGRAM_AREAS, raw.area) ?? 'full',
+    // A futsal drawing on a quarter or an eighth (never offered there): its half court.
+    area: areaOnCourt(oneOf(DRILL_DIAGRAM_AREAS, raw.area) ?? 'full', court),
     players,
     objects,
     arrows,
@@ -980,6 +1017,25 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     ...normalGridSize(raw.gridSize),
     // The r16 default sizes (absent = the sizes before r16).
     ...(raw.sizes === DIAGRAM_SIZES_CURRENT ? { sizes: DIAGRAM_SIZES_CURRENT } : {}),
+    // The sport (owner r18): kept only for futsal (absent = soccer).
+    ...(court === 'futsal' ? { court: 'futsal' as const } : {}),
+  };
+}
+
+/**
+ * The drawing on this sport's court (owner r18): the court set (or left out for soccer). Futsal has
+ * no quarter or eighth, so one moves to the half court; its full-size and 8v8 goals become the
+ * 3 x 2 m futsal goal. Going back to soccer keeps the area and the goals as they are.
+ */
+export function withCourt(d: DrillDiagram, court: GameType): DrillDiagram {
+  if (courtOf(d) === court) return d;
+  const { court: _c, ...rest } = d;
+  if (court !== 'futsal') return rest;
+  return {
+    ...rest,
+    area: areaOnCourt(d.area, 'futsal'),
+    objects: d.objects.map((o) => (o.type === 'goal' && o.goalSize !== 'small' ? { ...o, goalSize: 'small' as const } : o)),
+    court: 'futsal',
   };
 }
 
@@ -1185,6 +1241,9 @@ const pointsHeadingOf = (value: unknown): PointsHeading | undefined => {
 };
 
 /** A stored drill, or null when it has no id or name. */
+/** A drill's drawing on its sport's court (null stays null). */
+const drillDiagramOn = (d: DrillDiagram | null, court: GameType): DrillDiagram | null => (d ? withCourt(d, court) : null);
+
 export function normalizeDrill(raw: unknown): Drill | null {
   if (!isObject(raw)) return null;
   const id = str(raw.id, 200);
@@ -1202,7 +1261,9 @@ export function normalizeDrill(raw: unknown): Drill | null {
     description: str(raw.description, TRAINING_LIMITS.TEXT_MAX) ?? '',
     coachingPoints: stringList(raw.coachingPoints),
     equipment: normalizeEquipment(raw.equipment),
-    diagram: normalizeDrillDiagram(raw.diagram),
+    // The drawing is on the drill's own sport (owner r18): a futsal drill saved before the court
+    // existed reads on the futsal court.
+    diagram: drillDiagramOn(normalizeDrillDiagram(raw.diagram), raw.gameType === 'futsal' ? 'futsal' : 'soccer'),
     gameType: raw.gameType === 'futsal' ? 'futsal' : 'soccer',
     isFavorite: raw.isFavorite === true,
     source: normalizeSource(raw.source),

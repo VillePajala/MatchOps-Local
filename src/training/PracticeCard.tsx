@@ -36,7 +36,6 @@ import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
-import type { GameType } from '@/types/game';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
 import { fitBoard, useLandscape } from './DiagramFullscreen';
 import { DrillAdaptations, TextParagraphs, pointsHeadingLabel } from './DrillEditor';
@@ -287,7 +286,6 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
   const { attendanceEnabled, levels, runs, saveRun } = useTrainingSettings();
   const { data: personnel = [] } = usePersonnel();
   const [viewerId, setViewer] = useViewer();
-  const gameType: GameType = teams.find((x) => x.id === session.teamId)?.gameType ?? 'soccer';
   // The age group for the shared header: the session's team, else the one age group all teams share.
   const ageGroup = useMemo(() => practiceAgeGroup(teams, session.teamId), [teams, session.teamId]);
   // The header names who the practice is for, as the PDF does (U11): "Whole age group" only when nothing tells.
@@ -486,7 +484,6 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           t={t}
           title={view.title}
           item={view.item}
-          gameType={gameType}
           big={!!view.big}
           onBig={(big) => setView({ ...view, big })}
           onClose={() => setView(null)}
@@ -497,7 +494,6 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           session={session}
           ageGroup={ageGroup}
           teamName={teamName}
-          gameType={gameType}
           playerName={playerName}
           coachName={coachName}
           poolIds={here}
@@ -543,7 +539,6 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
         <PracticeSummary
           session={session}
           run={finished}
-          gameType={gameType}
           here={hereSummary}
           onSave={saveHeld}
           covered={!active}
@@ -561,7 +556,6 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
           session={session}
           timer={timer}
           status={status}
-          gameType={gameType}
           covered={covered || stopAsk}
           onNext={() => applyAdvance(skipToNext(timer, session.blocks, Date.now()))}
           onPrevious={() => {
@@ -583,7 +577,6 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
         <PastSessionView
           session={session}
           run={runs?.[session.id]}
-          gameType={gameType}
           here={hereSummary}
           onShare={() => setView({ kind: 'share' })}
           onReopen={() => save({ ...session, status: 'planned' })}
@@ -705,7 +698,6 @@ export default function PracticeCard({ session, onChange, onEdit, onClose, activ
                 current={i === currentIndex}
                 done={currentIndex !== null && i < currentIndex}
                 round={i === currentIndex ? clockRound(entry, start, nowDate) : null}
-                gameType={gameType}
                 sessionStart={start}
                 groups={entry.block.type === 'groups' ? effectiveGroups(entry.block, here) : undefined}
                 hasRoster={rosterIds.length > 0}
@@ -739,7 +731,6 @@ function Thumb({
   t,
   title,
   item,
-  gameType,
   onOpen,
   size = 76,
   full = false,
@@ -748,7 +739,6 @@ function Thumb({
   title: string;
   /** The harjoite's copy: its picture, instructions and points open full size. */
   item: DrillCopy;
-  gameType: GameType;
   onOpen: (title: string, item: DrillCopy) => void;
   /** Width in px. */
   size?: number;
@@ -768,10 +758,10 @@ function Thumb({
       {full ? (
         // r5: the plan's hero never taller than about 220 px (a square or turned picture would fill the screen).
         <span className="mx-auto block" style={{ width: `min(100%, ${fitBoard({ w: 2000, h: 220 }, item.diagram, 340).boxW}px)` }}>
-          <DrillDiagramThumb diagram={item.diagram} gameType={gameType} fallbackWidth={340} />
+          <DrillDiagramThumb diagram={item.diagram} fallbackWidth={340} />
         </span>
       ) : (
-        <DrillDiagramThumb diagram={item.diagram} gameType={gameType} fallbackWidth={size} />
+        <DrillDiagramThumb diagram={item.diagram} fallbackWidth={size} />
       )}
       {/* P: the picture opens big (⤢ in its corner). */}
       <span
@@ -842,7 +832,6 @@ interface CardBlockProps {
   current: boolean;
   done: boolean;
   round: number | null;
-  gameType: GameType;
   sessionStart: number | null;
   groups?: string[][];
   hasRoster: boolean;
@@ -859,7 +848,7 @@ interface CardBlockProps {
 }
 
 function CardBlock(props: CardBlockProps) {
-  const { t, entry, index, current, done, gameType, levelName, onOpenDrill } = props;
+  const { t, entry, index, current, done, levelName, onOpenDrill } = props;
   const { block } = entry;
   const brk = isBreakBlock(block);
   const name = brk ? runBlockName(t, block) : blockName(t, block);
@@ -935,7 +924,7 @@ function CardBlock(props: CardBlockProps) {
         <>
           {block.diagram && (
             <div className="flex flex-col gap-1">
-              <Thumb t={t} title={name} item={block} gameType={gameType} onOpen={onOpenDrill} full />
+              <Thumb t={t} title={name} item={block} onOpen={onOpenDrill} full />
               {props.tapHint && (
                 <span className="text-center text-[13px] font-semibold leading-tight text-action" data-testid="card-thumb-hint">
                   {t('training.card.tapToEnlarge', 'Tap to enlarge')}
@@ -982,7 +971,6 @@ function GroupsPartCard({
   block,
   blockStart,
   round,
-  gameType,
   groups = [],
   hasRoster,
   playerName,
@@ -1079,7 +1067,7 @@ function GroupsPartCard({
                 </span>
               </div>
               <div className="flex gap-3 empty:hidden">
-                <Thumb t={t} title={dName(i)} item={d} gameType={gameType} onOpen={onOpenDrill} size={64} />
+                <Thumb t={t} title={dName(i)} item={d} onOpen={onOpenDrill} size={64} />
                 <div className="min-w-0 flex-1 empty:hidden">
                   <Points t={t} points={d.coachingPoints} heading={d.pointsHeading} />
                 </div>
@@ -1106,7 +1094,7 @@ function GroupsPartCard({
                   <th key={s.id} scope="col" className="align-top font-normal" data-testid="card-station">
                     <span className="flex flex-col items-center gap-1">
                       <span className="font-display text-[20px] font-extrabold leading-none text-ink">{stationLabel(i)}</span>
-                      <Thumb t={t} title={title} item={s} gameType={gameType} onOpen={onOpenDrill} size={block.drills.length > 3 ? 56 : 72} />
+                      <Thumb t={t} title={title} item={s} onOpen={onOpenDrill} size={block.drills.length > 3 ? 56 : 72} />
                       {s.title && <span className="line-clamp-2 text-[13px] font-bold leading-tight text-white">{s.title}</span>}
                       {coaches && (
                         <span className="line-clamp-1 text-[12px] font-semibold text-ink-2" data-testid="card-station-coach">

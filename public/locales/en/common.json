@@ -3977,11 +3977,11 @@
       "areaLabel": "Area:",
       "area": "tap the pitch or drag to draw an area. Select an area and drag a corner or an edge; the opposite side stays put. The edge clicks onto another area's edge or a pitch line, and the size shows in metres.",
       "gridSizeLabel": "Grid size:",
-      "gridSize": "with the Grid area, pick a ready size or your own in metres from the ⋯ menu. The grid changes shape and the marks keep their places. The metres shown come from this size.",
+      "gridSize": "with the Grid area, pick a ready size or your own in metres from the ⋯ menu. The grid changes shape and the marks keep their places. The metres shown come from this size. On futsal the ready sizes are 10 × 10, 15 × 15, 20 × 20 and 10 × 20 m.",
       "goalLabel": "Goals:",
-      "goal": "add or drag a goal near a line and it sits on the line, the net facing out. Pick its size in the panel: 8v8, small or full-size.",
+      "goal": "add or drag a goal near a line and it sits on the line, the net facing out. Pick its size in the panel: 8v8, small or full-size. In a futsal drill a goal is always the 3 × 2 m futsal goal.",
       "gateLabel": "Gate:",
-      "gate": "two cones as one mark. Select the gate and drag its cone to change the width, shown in metres. In the equipment list a gate counts as two cones.",
+      "gate": "two cones as one mark. Select the gate and drag its cone to change the width, shown in metres. In the equipment list a gate counts as two cones. A bench gets longer or shorter the same way.",
       "severalLabel": "Several at once:",
       "several": "long-press a mark, then tap the others. × ends it and clears the selection. With the Select tool you can also drag over several marks.",
       "lockLabel": "Lock:",
@@ -3992,8 +3992,8 @@
       "arrow": "drag from a player or the ball and the arrow starts there. You can also tap both ends. At a player the arrow sticks to the player. The length shows in metres while you draw or shape the arrow.",
       "bendLabel": "Bend:",
       "bend": "select an arrow and drag its line. A double tap on the bend removes it.",
-        "penLabel": "Pen:",
-        "pen": "draw with a finger. Pick the colour and the line width in the bottom panel.",
+      "penLabel": "Pen:",
+      "pen": "draw with a finger. Pick the colour and the line width in the bottom panel.",
       "zoomLabel": "Zoom",
       "zoom": "with two fingers. A double tap shows the whole picture again.",
       "phasesLabel": "Phases:",
@@ -4740,7 +4740,8 @@
         "zone_circle": "Circle",
         "zone_line": "Line",
         "text": "Text",
-        "pen": "Pen"
+        "pen": "Pen",
+        "bench": "Bench"
       },
       "undo": "Undo",
       "clear": "Clear",
@@ -5541,7 +5542,11 @@
         "rebounder_one": "rebounder",
         "rebounder_other": "rebounders",
         "corner_flag_one": "corner flag",
-        "corner_flag_other": "corner flags"
+        "corner_flag_other": "corner flags",
+        "bench_one": "bench",
+        "bench_other": "benches",
+        "futsal_ball_one": "futsal ball",
+        "futsal_ball_other": "futsal balls"
       },
       "unitPlayer": "player",
       "groups": "× groups",
@@ -5678,6 +5683,11 @@
       },
       "skip": "Skip",
       "save": "Save"
+    },
+    "sport": {
+      "label": "Sport",
+      "soccer": "Football",
+      "futsal": "Futsal"
     }
   },
   "clubAdmin": {

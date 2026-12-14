@@ -67,6 +67,7 @@ import {
   moveBlockTo,
   newGroupsBlock,
   saveChoicesFor,
+  sessionDrawings,
   sessionPlaceOptions,
   sessionThemeOptions,
   setPartDrillCopy,
@@ -77,8 +78,9 @@ import {
 } from './sessionBuilder';
 import { getStarterDrills } from './starterDrills';
 import { sessionDrillIds } from './drillBrowse';
-import { newDrill, practiceAgeGroup, practiceAgeOf, practiceTeamName } from './drillLibrary';
-import { useDrills } from './useDrills';
+import { newDrill, practiceAgeGroup, practiceAgeOf, practiceSport, practiceTeamName, starterDrillsFor } from './drillLibrary';
+import { useCoachSports, useDrills } from './useDrills';
+import type { GameType } from '@/types/game';
 import { useDragReorder } from './useDragReorder';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
 import { useTrainingSessions } from './useTrainingSessions';
@@ -235,8 +237,15 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   // "+ New" place: the text field. Open from the start when the stored place is not a chip.
   const [newPlace, setNewPlace] = useState(() => !!session.location?.trim() && !placeOptions.some((p) => sameText(p, session.location)));
 
-  // The session's team is no longer chosen (#2); an older session's team still sets the pitch drawing.
-  const gameType = teams.find((x) => x.id === draft.teamId)?.gameType ?? 'soccer';
+  // The practice's sport (owner r18): the coach's "Laji" pick while the practice is open, else its team's,
+  // else the sport most of its drawings are on, else the coach's main sport (a coach whose only team is
+  // a futsal team gets futsal practices). Not stored (training_sessions has no column for it): the
+  // drills carry their own sport, and this is only the default for new drills, the picker and the AI.
+  const sports = useCoachSports();
+  const [sportPick, setSportPick] = useState<GameType | null>(null);
+  const gameType: GameType = sportPick ?? practiceSport(teams, draft.teamId, sessionDrawings(draft.blocks), sports.main);
+  // The theme list offers the practice's sport's starter drills (futsal: the indoor ones on the futsal floor).
+  const sportStarters = useMemo(() => starterDrillsFor(i18n?.language, gameType), [i18n?.language, gameType]);
   const rosterIds = useMemo(() => roster.map((p) => p.id), [roster]);
   const pool = useMemo(() => groupPool(rosterIds, draft.attendance, attendanceEnabled), [rosterIds, draft.attendance, attendanceEnabled]);
   const sizingPlayers = draft.expectedCount ?? pool.length;
@@ -878,7 +887,6 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                     block={b}
                     index={i}
                     count={draft.blocks.length}
-                    gameType={gameType}
                     personnel={personnel}
                     levels={TRAINING_GROUPS_ENABLED ? levels : []}
                     groups={b.type === 'groups' ? effectiveGroups(b, pool) : undefined}
@@ -963,6 +971,8 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           }
           length={planned ?? total}
           teams={teams}
+          sport={sports.futsal ? gameType : undefined}
+          onSport={setSportPick}
           placeOptions={placeOptions}
           venues={venues}
           newPlace={newPlace}
@@ -978,7 +988,6 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           session={draft}
           ageGroup={practiceAgeGroup(teams, draft.teamId)}
           teamName={teamName}
-          gameType={gameType}
           playerName={playerName}
           coachName={coachName}
           poolIds={pool}
@@ -997,6 +1006,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           // #18: the warm-up is an ordinary harjoite - an empty practice starts on its shelf.
           initialShelf={picking.kind === 'block' && draft.blocks.length === 0 ? 'warmup' : undefined}
           practiceAge={practiceAge}
+          sport={sports.futsal ? gameType : undefined}
           onPick={pick}
           onNew={() => startNewDrill(picking)}
           onClose={() => setPicking(null)}
@@ -1007,13 +1017,12 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
         <ThemePracticeSheet
           sessions={sessions}
           drills={drills}
-          starterDrills={starterDrills}
+          starterDrills={sportStarters}
           initialTheme={draft.theme}
           initialMinutes={planned ?? 75}
           inPractice={inPracticeIds}
           usedMinutes={total}
           sessionId={draft.id}
-          gameType={gameType}
           title={t('training.suggest.fromTheme', 'Pick drills for the theme')}
           practiceAge={practiceAge}
           onApply={({ theme, minutes, blocks }) => {

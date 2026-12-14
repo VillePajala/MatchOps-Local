@@ -48,7 +48,7 @@ export interface GoalAreaConfig {
  * Center circle configuration.
  */
 export interface CenterCircleConfig {
-  /** Radius as percentage of field height (0-1) */
+  /** Radius as a share (0-1) of the field's shorter side (min of width and height: its width) */
   radius: number;
 }
 

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { GATE_DEFAULT_R, GOAL_SHAPE_R, goalShapeOf } from './diagram';
+import { BENCH_DEFAULT_R, GATE_DEFAULT_R, GOAL_SHAPE_R, goalShapeOf } from './diagram';
 import type { DiagramColor, DrillDiagram, DrillObjectType, GoalSize } from './types';
 
 /**
@@ -69,6 +69,11 @@ export const colorHex = (color: string | undefined, fallback: string): string =>
   // Own keys only: an inherited name ("toString") is not a colour (T15).
   !color ? fallback : Object.prototype.hasOwnProperty.call(COLOR_HEX, color) ? COLOR_HEX[color as DiagramColor] : color;
 
+/** The gym bench's light wood seat, its darker edge and its feet (owner r18). */
+const BENCH_WOOD = '#d9b47c';
+const BENCH_EDGE = '#7a5530';
+const BENCH_FOOT = '#4b5563';
+
 export const OBJECT_DEFAULT_COLOR: Record<DrillObjectType, string> = {
   cone: CONE_COLOR,
   goal_small: '#ffffff',
@@ -87,6 +92,7 @@ export const OBJECT_DEFAULT_COLOR: Record<DrillObjectType, string> = {
   gate: CONE_COLOR,
   rebounder: '#e2e8f0',
   corner_flag: '#facc15',
+  bench: BENCH_WOOD,
 };
 
 /** `#rrggbb` with an alpha (zones are see-through). */
@@ -101,12 +107,17 @@ interface ShapeProps {
   type: DrillObjectType;
   /** A goal's size (owner r17); absent = the full-size width, as drawn before r17. */
   goalSize?: GoalSize;
+  /** A goal's width in disc radii when the drawing sets it (the futsal goal to scale, owner r18: goalShapeOf). */
+  goalWidthR?: number;
   r: number;
   color?: string;
   still?: boolean;
   /** The id of the goal net pattern (one per board). */
   netId: string;
-  /** A gate's width (owner r14), px at this `r`: from one cone's middle to the other's. Default GATE_DEFAULT_R * r. */
+  /**
+   * A gate's width (owner r14), px at this `r`: from one cone's middle to the other's. Default
+   * GATE_DEFAULT_R * r. A bench's length end to end (owner r18), default BENCH_DEFAULT_R * r.
+   */
   span?: number;
   /** Degrees that turn a gate's cones back upright on the screen (the gate itself is turned). */
   upright?: number;
@@ -125,7 +136,7 @@ function ConeGlyph({ r, fill, still }: { r: number; fill: string; still: boolean
 }
 
 /** One thing on the field, unturned, centred on (0, 0). */
-export function ObjectShape({ type, goalSize, r, color, still = false, netId, span, upright = 0 }: ShapeProps) {
+export function ObjectShape({ type, goalSize, goalWidthR, r, color, still = false, netId, span, upright = 0 }: ShapeProps) {
   const fill = colorHex(color, OBJECT_DEFAULT_COLOR[type]);
   const edge = still ? 0.8 : 1.5;
   switch (type) {
@@ -165,6 +176,25 @@ export function ObjectShape({ type, goalSize, r, color, still = false, netId, sp
           <path d={`M${-w * 0.36} ${h / 2} l${-leg * 0.35} ${leg} M${w * 0.36} ${h / 2} l${leg * 0.35} ${leg}`} stroke={fill} strokeWidth={still ? 0.9 : 1.8} strokeLinecap="round" />
           <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={1.5} fill={`url(#${netId})`} stroke={fill} strokeWidth={still ? 1 : 2.2} />
           <path d={`M${-w / 2} ${-h / 2} L${w / 2} ${-h / 2}`} stroke={fill} strokeWidth={still ? 1.8 : 3.6} strokeLinecap="round" />
+        </g>
+      );
+    }
+    case 'bench': {
+      // Penkki (owner r18): a gym bench from above - the long wooden seat with a darker edge and a
+      // centre seam, its two feet wider than the seat a little in from each end. It turns with the
+      // pitch; its length is stretched like a gate's width.
+      const len = Math.max(r * 1.6, span ?? BENCH_DEFAULT_R * r);
+      const seat = r * 0.52;
+      const foot = { w: r * 0.26, h: r * 0.95 };
+      const inset = Math.min(len * 0.14, r * 0.9);
+      const sw = still ? 0.7 : 1.2;
+      return (
+        <g data-bench-length={len.toFixed(1)}>
+          {[-len / 2 + inset, len / 2 - inset].map((x) => (
+            <rect key={x} x={x - foot.w / 2} y={-foot.h / 2} width={foot.w} height={foot.h} rx={foot.w * 0.35} fill={BENCH_FOOT} stroke="rgba(15,23,42,0.6)" strokeWidth={sw * 0.7} />
+          ))}
+          <rect x={-len / 2} y={-seat / 2} width={len} height={seat} rx={seat * 0.22} fill={fill} stroke={BENCH_EDGE} strokeWidth={sw} />
+          <path d={`M${(-len / 2 + seat * 0.35).toFixed(1)} 0 L${(len / 2 - seat * 0.35).toFixed(1)} 0`} stroke={BENCH_EDGE} strokeOpacity={0.45} strokeWidth={sw * 0.8} />
         </g>
       );
     }
@@ -212,7 +242,7 @@ export function ObjectShape({ type, goalSize, r, color, still = false, netId, sp
     case 'goal': {
       // Its posts along the bottom edge (y = h / 2), the net above them (rot 0 = the net up).
       const shape = goalShapeOf({ type: 'goal', goalSize });
-      const w = r * shape.width;
+      const w = r * (goalWidthR ?? shape.width);
       const h = r * shape.depth;
       return (
         <g>
@@ -376,14 +406,14 @@ export function NetPattern({ id }: { id: string }) {
 
 /** A small picture of a thing for a button (28 x 28). */
 export function ObjectIcon({ type, color, id, px = 28 }: { type: DrillObjectType; color?: string; id: string; /** The picture's size on the screen. */ px?: number }) {
-  const r = type === 'goal' || type === 'ladder' ? 5.4 : type === 'goal_small' || type === 'hurdle' ? 9 : type === 'rebounder' ? 8.6 : type === 'gate' ? 13 : 12;
+  const r = type === 'goal' || type === 'ladder' ? 5.4 : type === 'goal_small' || type === 'hurdle' ? 9 : type === 'rebounder' ? 8.6 : type === 'gate' ? 13 : type === 'bench' ? 9 : 12;
   return (
     <svg width={px} height={px} viewBox="-14 -14 28 28" aria-hidden="true">
       <defs>
         <NetPattern id={id} />
       </defs>
       <g transform={type === 'ladder' ? 'rotate(90)' : undefined}>
-        <ObjectShape type={type} r={r} color={color} netId={id} span={type === 'gate' ? 17 : undefined} />
+        <ObjectShape type={type} r={r} color={color} netId={id} span={type === 'gate' ? 17 : type === 'bench' ? 25 : undefined} />
       </g>
     </svg>
   );

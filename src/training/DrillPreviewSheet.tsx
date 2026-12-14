@@ -14,7 +14,6 @@ import {
   sectionLabelStyle,
   wizardCloseButtonStyle,
 } from '@/styles/modalStyles';
-import type { GameType } from '@/types/game';
 import { PhasedDiagram } from './DrillDiagramBoard';
 import { DrillAdaptations, TextParagraphs, categoryLabel, drillAgeLabel, pointsHeadingLabel } from './DrillEditor';
 import { playerRangeText } from './drillLibrary';
@@ -82,13 +81,11 @@ export function useLongPress(onLongPress: (row: HTMLElement) => void) {
  */
 export default function DrillPreviewSheet({
   drill,
-  gameType,
   onAdd,
   addDisabledText,
   onClose,
 }: {
   drill: Drill;
-  gameType?: GameType;
   onAdd: () => void;
   /** Set when the drill cannot be added (already in the practice session): shown on the disabled button. */
   addDisabledText?: string;
@@ -141,7 +138,7 @@ export default function DrillPreviewSheet({
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4" data-testid="drill-preview-body">
-          {drill.diagram && <PhasedDiagram diagram={drill.diagram} gameType={gameType ?? drill.gameType} fallbackWidth={320} ariaLabel={drill.name} />}
+          {drill.diagram && <PhasedDiagram diagram={drill.diagram} fallbackWidth={320} ariaLabel={drill.name} />}
           <TextParagraphs text={drill.description} className="text-[16px] leading-relaxed text-ink" testId="drill-preview-description" />
           {drill.coachingPoints.length > 0 && (
             <section aria-labelledby="drill-preview-points" className="flex flex-col gap-2" data-testid="drill-preview-points">

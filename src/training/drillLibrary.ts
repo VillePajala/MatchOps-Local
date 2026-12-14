@@ -4,8 +4,9 @@
  * the list is shown in. Used by DrillLibrary and useDrills.
  */
 
-import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, isFixedFocusTag, normalizeAgeRange, type Drill, type DrillCategory } from './types';
+import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, isFixedFocusTag, normalizeAgeRange, withCourt, type Drill, type DrillCategory, type DrillDiagram, type GridSize } from './types';
 import type { GameType } from '@/types/game';
+import { INDOOR_STARTER_IDS, getStarterDrills } from './starterDrills';
 
 /** A random id with a readable prefix (crypto when there is one). */
 export function newTrainingId(prefix: string): string {
@@ -354,4 +355,94 @@ export function parseCoachingPoints(text: string): string[] {
     .filter(Boolean)
     .map((line) => line.slice(0, TRAINING_LIMITS.SHORT_TEXT_MAX))
     .slice(0, TRAINING_LIMITS.LIST_MAX);
+}
+
+/**
+ * The coach's sports (owner r18, futsal in Treenit), from their teams' sport (Team.gameType; none =
+ * soccer) and their own drills: `futsal` when any team or own drill is futsal - only then does
+ * Treenit show a sport choice ("Laji") and the sport filter, so a soccer-only coach sees nothing new.
+ * `main` = the sport most of the teams play (a tie or no teams: soccer), the default for a new
+ * practice without a team and the library's first filter. Derived only: nothing is stored.
+ */
+export function coachSports(
+  teams: readonly { gameType?: GameType }[],
+  ownDrills: readonly Pick<Drill, 'gameType' | 'source'>[] = [],
+): { futsal: boolean; main: GameType } {
+  const futsalTeams = teams.filter((x) => x.gameType === 'futsal').length;
+  const futsal = futsalTeams > 0 || ownDrills.some((d) => d.source !== 'starter' && d.gameType === 'futsal');
+  return { futsal, main: futsalTeams > teams.length - futsalTeams ? 'futsal' : 'soccer' };
+}
+
+/**
+ * A practice's sport (owner r18): its team's, else the sport most of its drawings are on (a practice
+ * built of futsal drills is a futsal practice), else the coach's main sport. Derived, not stored (a
+ * stored sport would need a column: training_sessions has none).
+ */
+export function practiceSport(
+  teams: readonly { id: string; gameType?: GameType }[],
+  teamId: string | undefined,
+  drawings: readonly ({ court?: 'futsal' } | null | undefined)[],
+  main: GameType,
+): GameType {
+  const team = teamId ? teams.find((x) => x.id === teamId) : undefined;
+  if (team) return team.gameType === 'futsal' ? 'futsal' : 'soccer';
+  const drawn = drawings.filter((d): d is { court?: 'futsal' } => !!d);
+  if (drawn.length > 0) {
+    const futsal = drawn.filter((d) => d.court === 'futsal').length;
+    if (futsal !== drawn.length - futsal) return futsal > drawn.length - futsal ? 'futsal' : 'soccer';
+  }
+  return main;
+}
+
+/** The library's sport filter (owner r18): every sport, or one. */
+export type SportFilter = 'all' | GameType;
+
+/**
+ * The Ruutu a starter drawing becomes on the futsal floor (owner r18): a piece of the pitch as a
+ * Ruutu of about the same shape, no wider than the futsal court (the eighth 26.25 x 34 m as
+ * 20 x 26, the quarter 34 x 52.5 as 20 x 31); a Ruutu keeps its size.
+ */
+const FUTSAL_STARTER_GRID: Partial<Record<DrillDiagram['area'], GridSize>> = {
+  eighth: { w: 20, h: 26 },
+  quarter: { w: 20, h: 31 },
+  half: { w: 20, h: 15 },
+  full: { w: 20, h: 31 },
+};
+
+/** A starter drawing on the futsal floor: on Ruutu (nothing of a grass pitch shows), the futsal court's floor and goal. */
+function futsalStarterDiagram(d: DrillDiagram): DrillDiagram {
+  const { gridSize: _g, lines: _l, ...rest } = d;
+  const grid = d.area === 'grid' ? d.gridSize : FUTSAL_STARTER_GRID[d.area];
+  return withCourt({ ...rest, area: 'grid', ...(grid ? { gridSize: grid } : {}) }, 'futsal');
+}
+
+/** A starter's kit line on futsal: the ball is the futsal ball ("palloa / ryhmä" -> "futsalpalloa / ryhmä"). */
+const futsalKit = (text: string): string => text.replace(/^pallo/, 'futsalpallo').replace(/^(balls?)\b/, 'futsal $1');
+
+/** A starter drill as a futsal coach is offered it (owner r18): futsal, on Ruutu, the futsal ball in its kit. */
+export function futsalStarter(drill: Drill): Drill {
+  return {
+    ...drill,
+    gameType: 'futsal',
+    diagram: drill.diagram ? futsalStarterDiagram(drill.diagram) : null,
+    equipment: drill.equipment.map((e) => ({ ...e, type: futsalKit(e.type) })),
+  };
+}
+
+const futsalCache = new Map<string, Drill[]>();
+
+/**
+ * The starter drills for a sport (owner r18): every one for soccer; for futsal only the indoor ones
+ * (StarterDrillDef.indoor), drawn on Ruutu on the futsal floor. A starter keeps its id either way, so
+ * a practice's harjoite still finds it.
+ */
+export function starterDrillsFor(language: string | undefined, sport: GameType): Drill[] {
+  const all = getStarterDrills(language);
+  if (sport !== 'futsal') return all;
+  const key = language?.toLowerCase().startsWith('fi') ? 'fi' : 'en';
+  const hit = futsalCache.get(key);
+  if (hit) return hit;
+  const list = all.filter((d) => INDOOR_STARTER_IDS.has(d.id)).map(futsalStarter);
+  futsalCache.set(key, list);
+  return list;
 }

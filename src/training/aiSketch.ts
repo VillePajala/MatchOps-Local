@@ -192,12 +192,16 @@ const isFinnish = (language: string | undefined): boolean => !!language && langu
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
+/** A futsal drill tells the model so (owner r18); a football one sends nothing new (the payload as before). */
+const sportField = (gameType: GameType | undefined): { sport?: 'futsal' } => (gameType === 'futsal' ? { sport: 'futsal' } : {});
+
 /** What the model reads as data: the idea, the hints and the strokes in pitch coordinates. */
 export function sketchPayload(input: SketchInput): Record<string, unknown> {
   if (input.source === 'row') {
     const row = input.row;
     return {
       source: 'row',
+      ...sportField(input.gameType),
       row: {
         n: row?.n ?? 1,
         name: (row?.name ?? '').trim().slice(0, TRAINING_LIMITS.NAME_MAX),
@@ -212,12 +216,14 @@ export function sketchPayload(input: SketchInput): Record<string, unknown> {
     // A photo has no strokes and no drawn area: the model picks the area.
     return {
       source: 'photo',
+      ...sportField(input.gameType),
       idea: input.idea.trim().slice(0, SKETCH_IDEA_MAX),
       hints: { players: input.players ?? null, minutes: input.minutes ?? null, age: input.age ?? null },
     };
   }
   return {
     area: input.area,
+    ...sportField(input.gameType),
     idea: input.idea.trim().slice(0, SKETCH_IDEA_MAX),
     hints: {
       players: input.players ?? null,
@@ -509,6 +515,10 @@ const ROW_INPUT = [
   '- note: null, or one short sentence for the coach (the drawing could not be read). Never names of people.',
 ].join('\n');
 
+/** When the JSON has sport "futsal" (owner r18): the futsal court, its areas and its kit. */
+const FUTSAL_RULES =
+  'FUTSAL: when the JSON has sport "futsal", the drill is for futsal (indoors, a 20 x 40 m court, 3 x 2 m goals, a futsal ball, kick-ins instead of throw-ins). Use only area "full" (the whole court: x 0..68 is 20 m across, y 0..100 is 40 m along, goals at y 0 and y 100, the halfway line at y 50, a 6 m penalty area round each goal), "half" (half the court, 20 x 20 m, the goal at the top, the halfway line at the bottom) or "grid". No corner flags. Equipment says futsal balls.';
+
 function composeInstructions(language: string, source: SketchSource): string {
   const outLanguage = isFinnish(language) ? 'Finnish' : 'English';
   const example = exampleAnswer(language);
@@ -532,6 +542,8 @@ function composeInstructions(language: string, source: SketchSource): string {
     input,
     '',
     diagramRules(),
+    '',
+    FUTSAL_RULES,
     '',
     `DRILL: category one of ${DRILL_CATEGORIES.join(', ')}. durationMinutes a whole number (use the hint when given). pointsHeading goals / technical / tactical. coachingPoints = 2-4 key points (what the coach watches for). easier / harder one short line each. equipment with quantities. playersMin / playersMax and ageMin / ageMax (years) from the hints and the idea, else null.`,
     'Do not invent player names. Never include real people.',
@@ -659,7 +671,10 @@ export function mapSketchAnswer(
       }
       const id = typeof o.id === 'string' && o.id.trim() && !ids.has(o.id.trim()) ? o.id.trim() : undefined;
       if (id) ids.add(id);
-      objects.push({ id, type: o.type, x: at[0], y: at[1], color: orUndefined(o.color), rot: orUndefined(o.rot), label: orUndefined(o.label) });
+      // A goal the model draws is a youth-pitch goal (r17 leftover, owner r18: a full-size goal on a small
+      // area read too big): the 8v8 goal, on futsal the 3 x 2 m one. The coach changes it in the editor.
+      const goalSize = o.type === 'goal' ? (options.gameType === 'futsal' ? 'small' : '8v8') : undefined;
+      objects.push({ id, type: o.type, x: at[0], y: at[1], color: orUndefined(o.color), rot: orUndefined(o.rot), label: orUndefined(o.label), goalSize });
     }
     const arrows = list(d.arrows).map((a) => arrowIn(a, count));
     dropped += arrows.filter((a) => a === null).length;

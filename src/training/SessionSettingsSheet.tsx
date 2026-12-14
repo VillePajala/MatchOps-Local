@@ -17,7 +17,9 @@ import {
   primaryButtonStyle,
   wizardCloseButtonStyle,
 } from '@/styles/modalStyles';
+import type { GameType } from '@/types/game';
 import { Stepper } from './SessionBlocks';
+import SportChoice from './SportChoice';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 import { TRAINING_LIMITS, type TrainingSession } from './types';
 
@@ -34,6 +36,12 @@ export interface SessionSettingsSheetProps {
   /** The length the summary shows: the stored length, else the drills' total. */
   length: number;
   teams: readonly { id: string; name?: string }[];
+  /**
+   * The practice's sport ("Laji", owner r18), shown only for a coach with a futsal team (undefined:
+   * no row). The default for its new drills, the picker's filter and the AI; never its pictures.
+   */
+  sport?: GameType;
+  onSport?: (sport: GameType) => void;
   placeOptions: readonly string[];
   venues: readonly { name: string }[];
   /** "+ Uusi" place: the text field is open. */
@@ -57,6 +65,8 @@ export default function SessionSettingsSheet({
   setExpected,
   length,
   teams,
+  sport,
+  onSport,
   placeOptions,
   venues,
   newPlace,
@@ -175,6 +185,16 @@ export default function SessionSettingsSheet({
                 </button>
               ))}
             </div>
+          </div>
+        )}
+
+        {/* "Laji" (owner r18): a coach with a futsal team picks the practice's sport, even with one team. */}
+        {sport && onSport && (
+          <div className="flex flex-col" data-testid="session-sport-row">
+            <span id="session-sport-label" className={labelStyle}>
+              {t('training.sport.label', 'Sport')}
+            </span>
+            <SportChoice t={t} value={sport} onPick={onSport} labelledBy="session-sport-label" testId="session-sport" />
           </div>
         )}
 

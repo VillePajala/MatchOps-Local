@@ -74,6 +74,7 @@ jest.mock('../useTrainingSettings', () => ({
 jest.mock('../useDrills', () => {
   const ReactActual = jest.requireActual<typeof import('react')>('react');
   return {
+    useCoachSports: () => ({ futsal: false, main: 'soccer' }),
     useDrills: () => {
       const [drills, setDrills] = ReactActual.useState<Drill[]>([]);
       return {

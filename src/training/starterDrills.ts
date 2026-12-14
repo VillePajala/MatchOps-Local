@@ -54,6 +54,12 @@ export interface StarterDrillDef {
   focus: DrillFocusTag[];
   /** quantity, Finnish name, English name */
   equipment: [number, string, string][];
+  /**
+   * Works indoors on a futsal floor as it is (owner r18): a futsal coach is offered only these, drawn
+   * on Ruutu (drillLibrary starterDrillsFor). Left out: the throw-in drills (futsal restarts with a
+   * kick-in) and the drills built round a big goal and a penalty area.
+   */
+  indoor?: true;
   diagram: DrillDiagram;
   fi: StarterText;
   en: StarterText;
@@ -231,6 +237,7 @@ function diagram(area: DrillDiagramArea, parts: Parts): DrillDiagram {
 export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   {
     id: 'starter_gate_tag',
+    indoor: true,
     category: 'warmup',
     minutes: 10,
     players: [6, 16],
@@ -267,6 +274,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_traffic_lights',
+    indoor: true,
     category: 'warmup',
     minutes: 10,
     players: [4, 20],
@@ -302,6 +310,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_king_of_the_box',
+    indoor: true,
     category: 'technical',
     minutes: 10,
     players: [6, 16],
@@ -336,6 +345,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_sharks_and_fish',
+    indoor: true,
     category: 'technical',
     minutes: 10,
     players: [6, 16],
@@ -416,6 +426,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_1v1_small_goals',
+    indoor: true,
     category: 'small_sided_game',
     minutes: 10,
     players: [4, 12],
@@ -455,6 +466,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_3v3_four_goals',
+    indoor: true,
     category: 'small_sided_game',
     minutes: 15,
     players: [6, 12],
@@ -491,6 +503,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_dribble_slalom',
+    indoor: true,
     category: 'technical',
     minutes: 10,
     players: [4, 16],
@@ -558,6 +571,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_passing_gates',
+    indoor: true,
     category: 'technical',
     minutes: 10,
     players: [4, 20],
@@ -592,6 +606,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_passing_triangle',
+    indoor: true,
     category: 'technical',
     minutes: 10,
     players: [4, 12],
@@ -629,6 +644,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_rondo_4v1',
+    indoor: true,
     category: 'rondo',
     minutes: 10,
     players: [5, 15],
@@ -670,6 +686,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_1v1_end_line',
+    indoor: true,
     category: 'technical',
     minutes: 10,
     players: [4, 12],
@@ -798,6 +815,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_receive_and_turn',
+    indoor: true,
     category: 'technical',
     minutes: 10,
     players: [3, 12],
@@ -834,6 +852,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_4v4_with_keepers',
+    indoor: true,
     category: 'game',
     minutes: 20,
     players: [8, 12],
@@ -872,6 +891,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_three_team_transition',
+    indoor: true,
     category: 'game',
     minutes: 15,
     players: [9, 12],
@@ -910,6 +930,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_rondo_5v2',
+    indoor: true,
     category: 'rondo',
     minutes: 10,
     players: [7, 14],
@@ -947,6 +968,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_1v1_defending_channel',
+    indoor: true,
     category: 'tactical',
     minutes: 10,
     players: [4, 12],
@@ -985,6 +1007,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_dynamic_warmup_lanes',
+    indoor: true,
     category: 'warmup',
     minutes: 10,
     players: [4, 24],
@@ -1018,6 +1041,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_end_zone_game',
+    indoor: true,
     category: 'game',
     minutes: 15,
     players: [8, 14],
@@ -1055,6 +1079,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_ball_routines_pairs',
+    indoor: true,
     category: 'warmup',
     minutes: 15,
     players: [4, 30],
@@ -1091,6 +1116,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_dribbling_routines_area',
+    indoor: true,
     category: 'warmup',
     minutes: 10,
     players: [6, 30],
@@ -1126,6 +1152,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_agility_course',
+    indoor: true,
     category: 'warmup',
     minutes: 10,
     players: [4, 20],
@@ -1168,6 +1195,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   // -------------------------------------------------------------------------
   {
     id: 'starter_pass_follow_cross',
+    indoor: true,
     category: 'warmup',
     minutes: 10,
     players: [8, 16],
@@ -1207,6 +1235,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_ball_thieves',
+    indoor: true,
     category: 'warmup',
     minutes: 10,
     players: [6, 20],
@@ -1245,6 +1274,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_tail_tag',
+    indoor: true,
     category: 'warmup',
     minutes: 10,
     players: [6, 20],
@@ -1315,6 +1345,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_colour_gates',
+    indoor: true,
     category: 'warmup',
     minutes: 10,
     players: [4, 20],
@@ -1349,6 +1380,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_numbers_passing',
+    indoor: true,
     category: 'warmup',
     minutes: 10,
     players: [5, 18],
@@ -1384,6 +1416,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_ball_tag',
+    indoor: true,
     category: 'warmup',
     minutes: 10,
     players: [6, 20],
@@ -1421,6 +1454,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_shadow_dribbling',
+    indoor: true,
     category: 'warmup',
     minutes: 10,
     players: [2, 24],
@@ -1456,6 +1490,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_1v1_four_gates',
+    indoor: true,
     category: 'small_sided_game',
     minutes: 10,
     players: [2, 20],
@@ -1492,6 +1527,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_2v1_counter_gates',
+    indoor: true,
     category: 'small_sided_game',
     minutes: 10,
     players: [6, 15],
@@ -1531,6 +1567,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_2v2_side_players',
+    indoor: true,
     category: 'small_sided_game',
     minutes: 10,
     players: [8, 12],
@@ -1607,6 +1644,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_4v4_wingers',
+    indoor: true,
     category: 'small_sided_game',
     minutes: 20,
     players: [10, 12],
@@ -1648,6 +1686,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_rondo_3v1_triangle',
+    indoor: true,
     category: 'rondo',
     minutes: 10,
     players: [4, 12],
@@ -1689,6 +1728,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_rondo_4v2_two_boxes',
+    indoor: true,
     category: 'rondo',
     minutes: 10,
     players: [10, 12],
@@ -1727,6 +1767,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_possession_targets',
+    indoor: true,
     category: 'small_sided_game',
     minutes: 15,
     players: [10, 12],
@@ -1763,6 +1804,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_three_team_possession',
+    indoor: true,
     category: 'rondo',
     minutes: 15,
     players: [12, 15],
@@ -1842,6 +1884,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_3v3_joker',
+    indoor: true,
     category: 'small_sided_game',
     minutes: 15,
     players: [7, 9],
@@ -1879,6 +1922,7 @@ export const STARTER_DRILL_DEFS: StarterDrillDef[] = [
   },
   {
     id: 'starter_numbers_game',
+    indoor: true,
     category: 'small_sided_game',
     minutes: 10,
     players: [8, 16],
@@ -1959,3 +2003,6 @@ export function getStarterDrills(language: string | undefined): Drill[] {
 }
 
 export const isStarterDrill = (drill: Pick<Drill, 'source'>): boolean => drill.source === 'starter';
+
+/** The starter drills that work indoors on a futsal floor (owner r18: StarterDrillDef.indoor). */
+export const INDOOR_STARTER_IDS: ReadonlySet<string> = new Set(STARTER_DRILL_DEFS.filter((d) => d.indoor).map((d) => d.id));
