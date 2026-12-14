@@ -3405,6 +3405,8 @@ describe('the futsal court size (owner r20)', () => {
       expect(normalizeDrillDiagram({ ...court(), courtSize: bad as unknown as GridSize })).not.toHaveProperty('courtSize');
     }
     expect(normalizeDrillDiagram(court({ courtSize: { w: 15, h: 33 } }))).toMatchObject({ courtSize: { w: 15, h: 33 } });
+    // A stored width clamps to the stored floor, 15 m (the small hall: FUTSAL_COURT_STORED_W_MIN), not
+    // to the 16 m minimum of a coach's own size (withCourtSize): a saved small hall must read back.
     expect(normalizeDrillDiagram(court({ courtSize: { w: 9, h: 50 } }))).toMatchObject({ courtSize: { w: 15, h: 42 } });
   });
 
