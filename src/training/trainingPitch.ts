@@ -154,9 +154,10 @@ export const trainingNetDepth = (W: number, futsal = false): number =>
 /**
  * Whether the area's markings have a goal (a net behind a goal line): the full and the half pitch,
  * the quarter (half a goal) and an eighth at the goal end (owner r19: the quarter's half goal). Not
- * an eighth at the halfway line nor Ruutu. `part` = the piece (areaPartOf; absent = the default).
+ * an eighth at the halfway line nor Ruutu. `part` = the piece (areaPartOf; null = the default). It is
+ * required on purpose: an eighth at the goal end has a goal, so a caller that forgot it would be wrong.
  */
-export const hasGoals = (area: DrillDiagramArea, part: number | null = null): boolean =>
+export const hasGoals = (area: DrillDiagramArea, part: number | null): boolean =>
   area === 'eighth' ? areaPartView(area, part).goalEnd : area !== 'grid';
 
 /**

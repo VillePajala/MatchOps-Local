@@ -350,7 +350,7 @@ describe('paintTrainingPitch', () => {
       [W - m - lw / 2, QH - m],
     ]);
     // No goal: no net, no goal run-off.
-    expect(hasGoals('eighth')).toBe(false);
+    expect(hasGoals('eighth', null)).toBe(false);
     expect(hasGoals('eighth', 2)).toBe(false);
     expect(hasPitchLines('eighth')).toBe(true);
     expect(trainingPitchRect('eighth', W, H)).toEqual({ x0: m, y0: m, x1: W - m, y1: H - m });

@@ -1146,7 +1146,7 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   Ruutu bounds in futsal metres. Goals on futsal are the 3 x 2 m goal drawn to scale (the size row is
   hidden), the corner flag is not offered, the ball keeps its icon and the kit list says
   "futsalpallo". "Laji: Jalkapallo | Futsal" on the drill (editor) and on the practice (Aika ja paikka
-  sheet) showed only to a coach with a futsal team (or an own futsal drill; r19: every coach); the practice's sport is
+  sheet) shows only to a coach with a futsal team (or an own futsal drill); the practice's sport is
   not stored (`training_sessions` has no column): its team's, else most of its drawings', else the
   coach's main sport (most teams), so a coach with one futsal team gets futsal practices; the
   editing-time pick sets new drills, the picker's filter and the AI. A "Laji" filter in the library's
@@ -1202,7 +1202,12 @@ The owner used the Iteration 2 build and gave two observations about the diagram
     the eighth): an older build ignores `areaPart`. It shows a quarter's items in place on the default
     quarter's markings; it shows an r19 eighth's items on its upright board (misplaced) and, if it
     re-saves that drill, the piece is dropped, so r19 then reads the drawing as an old upright eighth and
-    turns it a second time. Accepted: those preview builds update themselves on the next start.
+    turns it a second time (positions near the edge are clamped, so this is not undone by turning
+    back). This also holds across devices on one cloud account. No marker can prevent it: an older build
+    rebuilds the drawing from the fields it knows and drops any new one (a version stamp too), so an
+    r19 eighth and an r17 / r18 eighth look the same after such a save. Accepted (reviewed 2026-12-14):
+    only r17 / r18 preview builds know the eighth (production reads it as the full pitch), those builds
+    update themselves on the next start, and drills on staging are test data.
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 

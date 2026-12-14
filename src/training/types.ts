@@ -1101,7 +1101,10 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
   return area === 'eighth' && (raw.areaPart === undefined || raw.areaPart === null) ? eighthFromUpright(diagram) : diagram;
 }
 
-/** Things that point somewhere and can be turned (owner: goals, mannequins, ladders, hurdles; r14: a gate, a rebounder; r18: a bench). */
+/**
+ * Things that point somewhere and can be turned (owner: goals, mannequins, ladders, hurdles; r14: a gate, a rebounder; r18: a bench).
+ * Also an input of eighthFromUpright (r19): a new rotatable thing is turned with an old upright eighth too.
+ */
 export const ROTATABLE_OBJECTS: readonly DrillObjectType[] = ['goal', 'goal_small', 'mannequin', 'ladder', 'hurdle', 'gate', 'rebounder', 'bench'];
 
 /**

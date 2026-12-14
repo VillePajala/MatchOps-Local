@@ -778,7 +778,9 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                                 type="button"
                                 onClick={() => setGameType(value)}
                                 aria-pressed={gameType === value}
-                                className={gameType === value ? segmentSelectedStyle : segmentStyle}
+                                // Sized to the label, never wrapped: "Mikä tahansa" is the longest and
+                                // broke onto two lines at 360 px when the three were equal width.
+                                className={`${(gameType === value ? segmentSelectedStyle : segmentStyle).replace('flex-1', 'flex-auto')} whitespace-nowrap`}
                                 data-testid={`team-game-type-${value || 'any'}`}
                               >
                                 {label}
