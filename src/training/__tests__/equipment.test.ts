@@ -15,6 +15,7 @@ import {
   equipmentText,
   kindOfNoun,
   kindOfText,
+  kindsFor,
   resolveEquipment,
   syncEquipment,
 } from '../equipment';
@@ -96,6 +97,46 @@ describe('diagramEquipment: what the drawing shows', () => {
     expect(diagramEquipment(null)).toEqual([]);
     expect(diagramHasKind(d, 'cone')).toBe(true);
     expect(diagramHasKind(d, 'ball')).toBe(false);
+  });
+
+  /** Owner r14: a gate is two cones; a rebounder and a corner flag are their own types. */
+  it('a gate (portti) counts as two cones; a rebounder and a corner flag have their own rows', () => {
+    const d = diagram([obj('gate'), obj('cone'), obj('rebounder'), obj('corner_flag'), obj('corner_flag'), obj('gate')]);
+    expect(diagramEquipment(d)).toEqual([
+      { kind: 'cone', count: 5, perPlayer: false },
+      { kind: 'rebounder', count: 1, perPlayer: false },
+      { kind: 'corner_flag', count: 2, perPlayer: false },
+    ]);
+    // Välineet auto-fill: the rows and their text, with the groups multiplier.
+    const rows = syncEquipment([], d, 2);
+    expect(rows.map((r) => equipmentText(t, r))).toEqual(['10 cones', '2 rebounders', '4 corner flags']);
+    expect(rows.every((r) => r.auto)).toBe(true);
+    // An older free-text row with the new names reads as the fixed type.
+    expect(kindOfText('Palautusseinä')).toEqual({ kind: 'rebounder', perPlayer: false });
+    expect(kindOfText('4 kulmalippua'.slice(2))).toEqual({ kind: 'corner_flag', perPlayer: false });
+    expect(kindOfNoun('corner flags')).toBe('corner_flag');
+  });
+
+  /** Owner r17: a goal is counted by its size - the 8v8 goal, the small 3 x 2 m goal, a full-size one. */
+  it('goals are named by their size; an old goal (no size) is a plain goal', () => {
+    const goal = (goalSize?: DrillDiagramObject['goalSize']): DrillDiagramObject => ({ type: 'goal', x: 34, y: 0, ...(goalSize ? { goalSize } : {}) });
+    const d = diagram([goal('8v8'), goal('small'), goal('small'), goal('full'), goal(), obj('goal_small')]);
+    // Smallest first, as the kit list orders them.
+    expect(diagramEquipment(d)).toEqual([
+      { kind: 'goal_small', count: 1, perPlayer: false },
+      { kind: 'goal_3x2', count: 2, perPlayer: false },
+      { kind: 'goal_8v8', count: 1, perPlayer: false },
+      { kind: 'goal', count: 2, perPlayer: false },
+    ]);
+    expect(syncEquipment([], d, 1).map((r) => equipmentText(t, r))).toEqual(['1 mini goal', '2 small goals 3 × 2 m', '1 8v8 goal', '2 goals']);
+    // The starter drills' rows read back as the sized kinds.
+    expect(kindOfText('8v8-maali')).toEqual({ kind: 'goal_8v8', perPlayer: false });
+    expect(kindOfText('pientä maalia 3 × 2 m')).toEqual({ kind: 'goal_3x2', perPlayer: false });
+    expect(kindOfText('small goals 3 × 2 m')).toEqual({ kind: 'goal_3x2', perPlayer: false });
+    expect(kindOfText('8v8 goal')).toEqual({ kind: 'goal_8v8', perPlayer: false });
+    // The mini goal stays its own kind.
+    expect(kindOfText('pikkumaalia')).toEqual({ kind: 'goal_small', perPlayer: false });
+    expect(EQUIPMENT_KINDS.indexOf('goal_3x2')).toBe(EQUIPMENT_KINDS.indexOf('goal_small') + 1);
   });
 
   it('a stack of balls means a ball for every player', () => {
@@ -246,5 +287,40 @@ describe('the AI drill (Luonnostele / kuvasta): its equipment text reads as fixe
       { type: 'kartiota', quantity: 6, kind: 'cone' },
       { type: 'palloa / kolmio', quantity: 2 },
     ]);
+  });
+});
+
+describe('futsal and the bench (owner r18)', () => {
+  const diagramWith = (objects: DrillDiagramObject[], court?: 'futsal'): DrillDiagram => ({
+    v: 2,
+    area: 'grid',
+    players: [],
+    objects,
+    arrows: [],
+    zones: [],
+    texts: [],
+    ...(court ? { court } : {}),
+  });
+
+  it('a ball on a futsal drawing is a futsal ball; on football it stays a ball', () => {
+    const ball: DrillDiagramObject = { type: 'ball', x: 10, y: 10 };
+    expect(diagramEquipment(diagramWith([ball], 'futsal'))).toEqual([{ kind: 'futsal_ball', count: 1, perPlayer: false }]);
+    expect(diagramEquipment(diagramWith([ball]))).toEqual([{ kind: 'ball', count: 1, perPlayer: false }]);
+  });
+
+  it('a bench is its own kind ("penkki")', () => {
+    expect(diagramEquipment(diagramWith([{ type: 'bench', x: 34, y: 50 }]))).toEqual([{ kind: 'bench', count: 1, perPlayer: false }]);
+    expect(kindOfText('penkki')?.kind).toBe('bench');
+    expect(kindOfText('futsalpalloa')?.kind).toBe('futsal_ball');
+  });
+
+  it('futsal offers the futsal ball and no corner flag; football the other way round', () => {
+    expect(kindsFor('futsal')).toContain('futsal_ball');
+    expect(kindsFor('futsal')).not.toContain('corner_flag');
+    expect(kindsFor('futsal')).not.toContain('ball');
+    expect(kindsFor('soccer')).toContain('ball');
+    expect(kindsFor('soccer')).not.toContain('futsal_ball');
+    expect(kindsFor('soccer')).toContain('bench');
+    expect(kindsFor('futsal')).toContain('bench');
   });
 });

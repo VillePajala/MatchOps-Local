@@ -16,7 +16,6 @@ import {
 } from 'react-icons/hi2';
 import { MdDragIndicator } from 'react-icons/md';
 import type { Personnel } from '@/types/personnel';
-import type { GameType } from '@/types/game';
 import {
   chipSelectedStyle,
   chipStyle,
@@ -172,11 +171,11 @@ export function Stepper({
   );
 }
 
-function Thumb({ diagram, gameType, size = 'w-[84px]', kind }: { diagram: DrillDiagram | null | undefined; gameType: GameType; size?: string; kind?: ThumbKind }) {
+function Thumb({ diagram, size = 'w-[84px]', kind }: { diagram: DrillDiagram | null | undefined; size?: string; kind?: ThumbKind }) {
   return (
     // A picture only: its text labels are not read out with the row (U18).
     <div className={`${size} flex-shrink-0 overflow-hidden rounded-[10px]`} aria-hidden="true">
-      <DrillDiagramThumb diagram={diagram} gameType={gameType} fallbackWidth={84} square kind={kind} />
+      <DrillDiagramThumb diagram={diagram} fallbackWidth={84} square kind={kind} />
     </div>
   );
 }
@@ -190,7 +189,6 @@ export interface BlockCardProps {
   block: TrainingBlock;
   index: number;
   count: number;
-  gameType: GameType;
   personnel: Personnel[];
   levels: TrainingLevel[];
   /** Groups parts: the groups as shown (stored groups, following attendance). */
@@ -345,7 +343,7 @@ export function DropIcon({ className = 'h-6 w-6' }: { className?: string }) {
  */
 function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
   const { t } = useTranslation();
-  const { block, gameType, levels, onChange, onOpen, onPickDrill, noDrill, funnel, removing, onRemove, startClock, dragHint } = props;
+  const { block, levels, onChange, onOpen, onPickDrill, noDrill, funnel, removing, onRemove, startClock, dragHint } = props;
   const name = blockName(t, block);
   const isBreak = block.phase === 'break';
   const kind = block.phase === 'warmup' ? t('training.session.warmup', 'Warm-up') : props.kindLabel;
@@ -368,7 +366,7 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
         </span>
       ) : noDrill ? null : (
         // No picture: the navy no-picture tile with the part's glyph (the name is beside it).
-        <Thumb diagram={block.diagram} gameType={gameType} size="w-16" kind={block.phase} />
+        <Thumb diagram={block.diagram} size="w-16" kind={block.phase} />
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         {caption && (
@@ -519,7 +517,6 @@ export function LevelVariantsEditor({
 
 function GroupsBody({
   block,
-  gameType,
   personnel,
   levels,
   groups,
@@ -642,7 +639,7 @@ function GroupsBody({
                 <span className="flex h-9 min-w-9 flex-shrink-0 items-center justify-center rounded-full bg-white/[0.06] px-2 font-display text-[16px] font-extrabold text-ink-2" aria-hidden="true">
                   {isA ? `${starts[i]}′` : stationLabel(i)}
                 </span>
-                <Thumb diagram={item.diagram} gameType={gameType} size="w-[64px]" kind={block.phase} />
+                <Thumb diagram={item.diagram} size="w-[64px]" kind={block.phase} />
                 {item.drillId ? (
                   <span className="min-w-0 flex-1 truncate text-[16px] font-semibold text-ink" data-testid="station-drill">
                     {item.title}

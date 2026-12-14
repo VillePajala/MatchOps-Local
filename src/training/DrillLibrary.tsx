@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   HiMagnifyingGlass,
@@ -19,6 +19,7 @@ import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { lazyModal } from '@/components/lazyModal';
 import {
   chipSelectedStyle,
+  chipStyle,
   iconButtonCancelStyle,
   primaryButtonStyle,
   searchInputStyle,
@@ -31,22 +32,27 @@ import DrillDetailView from './DrillDetailView';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
 import DrillEditor, { ageLabel, categoryLabel, drillAgeLabel, focusTagLabel, shelfLabel, type AiDrillDraftInfo } from './DrillEditor';
 import DrillSketchSheet, { EMPTY_SKETCH, type SketchState } from './DrillSketchSheet';
-import LibraryFilterSheet, { minutesLabel, sourceLabel } from './LibraryFilterSheet';
+import LibraryFilterSheet, { minutesLabel, viewLabel } from './LibraryFilterSheet';
 import { useAiProviderState } from '@/utils/aiProvider';
-import { copyStarterDrill, duplicateDrill, newDrill, parseAgeKey, playerRangeText, tagsIn } from './drillLibrary';
+import { copyStarterDrill, duplicateDrill, newDrill, parseAgeKey, playerRangeText, starterDrillsFor, tagsIn, type SportFilter } from './drillLibrary';
+import SportChoice from './SportChoice';
 import { DRILL_SHELVES, shelfOf } from './drillBrowse';
-import { NO_FILTERS, activeFilterCount, filterLibrary, type LibraryFilters } from './libraryActions';
-import { getStarterDrills } from './starterDrills';
-import { useDrills } from './useDrills';
+import { LIBRARY_VIEWS, NO_FILTERS, activeFilterCount, clearedFilters, filterLibrary, libraryViewOf, normalizeLibraryFilters, toggleView, type LibraryFilters } from './libraryActions';
+import { useCoachSports, useDrills } from './useDrills';
+import type { GameType } from '@/types/game';
 import { useTrainingSettings } from './useTrainingSettings';
-import type { Drill } from './types';
+import { DRILL_FOCUS_TAGS, type Drill } from './types';
 
 /**
- * Harjoitteet (r5 design 5): the coach's own drills and the MatchOps starter
- * drills in one library, shown in place as Treenit's "Harjoitteet" segment.
- * A search field and ONE "Suodata" (a sheet: which drills, age, players,
- * minutes, type, Teemat - the same filters for own and starter drills), the
- * filters that are on as removable chips, and cards with big pictures. A card
+ * Harjoitteet (r5 design 5; r13 option A2): the coach's own drills and the
+ * MatchOps starter drills in one library, shown in place as Treenit's
+ * "Harjoitteet" segment. One row: the search as a magnifier (a tap opens it
+ * across the row, its x closes and clears it), the view chips Omat · Suosikit
+ * · Valmiit (toggles; none on = everything; Suosikit only once there are
+ * favourites, a star alone under 380 px) and ONE "Suodata" (a sheet: age,
+ * players, minutes, type, Teemat - the same filters for own and starter
+ * drills; ringed with a count while on). The filters that are on read as one
+ * summary line under the row with an x that clears them. A card
  * opens the drill read first (DrillDetailView): "+ Lisää
  * harjoitustapahtumaan", "Kopioi omaksi" (starter) or "Muokkaa" (own); an
  * own drill's favourite, duplicate and delete live there (none on the cards).
@@ -62,6 +68,8 @@ import type { Drill } from './types';
 
 /** "Lisää harjoitustapahtumaan" reads the practice sessions: loaded only when a coach taps it. */
 const AddToSessionSheet = lazyModal(() => import('./AddToSessionSheet'), { warm: false });
+
+const NONE_STARTERS: Drill[] = [];
 
 /** The caller's view request: 'starter' opens the library on the starter drills (Treenit's first-open card). */
 export type DrillSection = 'own' | 'starter';
@@ -83,35 +91,52 @@ interface DrillLibraryProps {
   newRequest?: number;
 }
 
-const CHIP_ROW = 'no-scrollbar scroll-fade-x-phone -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0';
 
-/** The house search field with its own clear button (no browser-blue ×, X7). */
-function SearchField({ t, value, onChange, testId }: { t: ReturnType<typeof useTranslation>['t']; value: string; onChange: (v: string) => void; testId: string }) {
+/** The open search across the library's row: its x clears it and closes it (the chips come back). */
+const SearchField = React.forwardRef<
+  HTMLInputElement,
+  { t: ReturnType<typeof useTranslation>['t']; value: string; onChange: (v: string) => void; onClose: () => void; testId: string }
+>(function SearchField({ t, value, onChange, onClose, testId }, ref) {
   return (
     <label className="relative block min-w-0 flex-1">
       <span className="sr-only">{t('training.drills.searchLabel', 'Search drills')}</span>
       <HiMagnifyingGlass className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-3" aria-hidden="true" />
       <input
+        ref={ref}
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            // Closes the search only (not a sheet or the app behind it).
+            e.stopPropagation();
+            onClose();
+          }
+        }}
         placeholder={t('training.library.searchShort', 'Search…')}
         className={`${searchInputStyle} pr-12 [&::-webkit-search-cancel-button]:hidden`}
         data-testid={testId}
       />
-      {value && (
-        <button
-          type="button"
-          onClick={() => onChange('')}
-          aria-label={t('training.drills.clearSearch', 'Clear search')}
-          className={`${iconButtonCancelStyle} absolute right-1 top-1/2 -translate-y-1/2`}
-        >
-          <HiXMark className="h-5 w-5" aria-hidden="true" />
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={t('training.library.closeSearch', 'Close search')}
+        className={`${iconButtonCancelStyle} absolute right-1 top-1/2 -translate-y-1/2`}
+        data-testid="drill-search-close"
+      >
+        <HiXMark className="h-5 w-5" aria-hidden="true" />
+      </button>
     </label>
   );
-}
+});
+
+/** The row's round icon buttons (the magnifier, Suodata): 52 px, the raised navy face. */
+const ROW_ICON_BUTTON =
+  'relative flex h-[52px] w-[52px] flex-shrink-0 items-center justify-center rounded-full text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-carbon';
+
+/** A summary item in lower case after the first letter where it is one of the app's own words ("enintään 10 min"). */
+const lowerFirst = (text: string) => (text ? text.charAt(0).toLocaleLowerCase() + text.slice(1) : text);
+const FIXED_TAGS = new Set<string>(DRILL_FOCUS_TAGS);
 
 /** One drill as a card: the picture big, the name, the minutes / players and the ages. A tap opens it. */
 function DrillCard({ drill, starter, onOpen }: { drill: Drill; starter: boolean; onOpen: () => void }) {
@@ -131,7 +156,7 @@ function DrillCard({ drill, starter, onOpen }: { drill: Drill; starter: boolean;
         aria-label={t('training.starter.open', 'Open: {{name}}', { name: drill.name })}
       >
         <span className="relative block w-full">
-          <DrillDiagramThumb diagram={drill.diagram} gameType={drill.gameType} fallbackWidth={180} label={categoryLabel(t, drill.category)} kind={drill.category} />
+          <DrillDiagramThumb diagram={drill.diagram} fallbackWidth={180} label={categoryLabel(t, drill.category)} kind={drill.category} />
           {drill.isFavorite && (
             <span className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/60" data-testid="drill-card-star">
               <HiStar className="h-4 w-4 text-action" aria-hidden="true" />
@@ -152,31 +177,56 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
   const { t, i18n } = useTranslation();
   const { showToast } = useToast();
   const { drills, isLoading, isError, save, remove } = useDrills();
-  const [filters, setFilters] = useState<LibraryFilters>(() => ({
-    ...NO_FILTERS,
-    source: (sectionProp ?? initialSection) === 'starter' ? 'starter' : 'all',
-  }));
-  // The caller asks for the starter drills (the first-open card): the source filter follows.
+  // The caller's section (the first-open card asks for the starter drills) is read like an old
+  // "Näytä" choice: 'starter' = the Valmiit chip on.
+  const [filters, setFilters] = useState<LibraryFilters>(() => normalizeLibraryFilters({ source: (sectionProp ?? initialSection) === 'starter' ? 'starter' : 'all' }));
+  // The caller asks for the starter drills (the first-open card): the Valmiit chip follows.
   // (Adjusted while rendering, on a change of the prop: no effect round.)
   const [seenSection, setSeenSection] = useState(sectionProp);
   if (sectionProp !== seenSection) {
     setSeenSection(sectionProp);
-    if (sectionProp === 'starter' && filters.source !== 'starter') setFilters({ ...filters, source: 'starter' });
+    if (sectionProp === 'starter' && !(filters.views.length === 1 && filters.views[0] === 'starter')) setFilters({ ...filters, views: ['starter'] });
   }
   const changeFilters = (next: LibraryFilters) => {
     setFilters(next);
-    const asked: DrillSection = next.source === 'starter' ? 'starter' : 'own';
+    const asked: DrillSection = next.views.length === 1 && next.views[0] === 'starter' ? 'starter' : 'own';
     if (onSectionChange && asked !== (sectionProp ?? 'own')) onSectionChange(asked);
   };
   const [query, setQuery] = useState('');
+  /** The search is open across the row (a magnifier while closed); a search typed keeps it open. */
+  const [searchWanted, setSearchOpen] = useState(false);
+  const searchOpen = searchWanted || query.trim() !== '';
+  const searchRef = useRef<HTMLInputElement>(null);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
+  /** Where the focus goes after the search opened or closed (only after the coach's own tap). */
+  const focusAfter = useRef<'search' | 'button' | null>(null);
+  useEffect(() => {
+    const target = focusAfter.current;
+    focusAfter.current = null;
+    if (target === 'search') searchRef.current?.focus();
+    else if (target === 'button') searchButtonRef.current?.focus();
+  }, [searchOpen]);
+  const openSearch = () => {
+    focusAfter.current = 'search';
+    setSearchOpen(true);
+  };
+  const closeSearch = () => {
+    focusAfter.current = 'button';
+    setQuery('');
+    setSearchOpen(false);
+  };
   const [filtering, setFiltering] = useState(false);
   // Fix C: a starred starter drill reads as a favourite everywhere in the library (the star on its card,
   // Suosikit); the stars are kept in the training settings, the starter drills themselves never change.
   const { favoriteStarters, toggleFavoriteStarter } = useTrainingSettings();
+  // The coach's sports (owner r18): the starter drills are the "Laji" filter's sport's (futsal: the
+  // indoor ones on the futsal floor), else (Kaikki) the coach's main sport's.
+  const sports = useCoachSports();
+  const sport: GameType = filters.sport === 'all' ? sports.main : filters.sport;
   const starters = useMemo(() => {
     const starred = new Set(favoriteStarters);
-    return getStarterDrills(i18n?.language).map((d) => (starred.has(d.id) ? { ...d, isFavorite: true } : d));
-  }, [i18n?.language, favoriteStarters]);
+    return starterDrillsFor(i18n?.language, sport).map((d) => (starred.has(d.id) ? { ...d, isFavorite: true } : d));
+  }, [i18n?.language, favoriteStarters, sport]);
   // The editor's most used themes (P) and the filter's choices: the coach's drills and the starter drills.
   const themeLibrary = useMemo(() => [...drills, ...starters], [drills, starters]);
   /** The drill being read: an own one by id (it follows saves), a starter one as it is. */
@@ -202,9 +252,13 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
   const anyFavorite = drills.some((d) => d.isFavorite) || starters.some((d) => d.isFavorite);
   const filterCount = activeFilterCount(filters);
   const resultCount = shown.own.length + shown.starters.length;
-  const showOwn = filters.source !== 'starter';
-  const showStarters = filters.source === 'all' || filters.source === 'starter' || filters.source === 'favorites';
+  const view = libraryViewOf(filters.views);
+  const showOwn = view.showOwn;
+  const showStarters = view.showStarters;
+  const onlyOwn = filters.views.length === 1 && filters.views[0] === 'own';
   const noOwnYet = !isLoading && !isError && drills.length === 0;
+  // Suosikit only once there is a favourite (or while it is on: it can always be let go).
+  const viewChips = LIBRARY_VIEWS.filter((v) => v !== 'favorites' || anyFavorite || filters.views.includes('favorites'));
 
   // The phone's back answers an open delete question ("keep it"); the question has no back handling of its own.
   useModalHardwareBack(!!deleting, () => {
@@ -212,16 +266,28 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
     return false;
   });
 
-  const saveDrill = async (drill: Drill): Promise<boolean> => {
+  /**
+   * Saves an own drill. A new, edited, copied (Monista / Kopioi omaksi) or AI-drafted drill is
+   * then shown (owner r11 bug: it stayed hidden until the filters were touched, e.g. when the
+   * library was on the starter drills): when the search, the view chips or the filters would hide
+   * it, they are all let go (the search closes). A star tapped on a card (`reveal` false) leaves
+   * the view as it is.
+   */
+  const saveDrill = async (drill: Drill, reveal = true): Promise<boolean> => {
     const saved = await save(drill);
     if (!saved) {
       showToast(t('training.drills.saveFailed', 'Could not save the drill. Try again.'), 'error');
       return false;
     }
+    if (reveal && filterLibrary([saved], NONE_STARTERS, filters, query, tagLabel).own.length === 0) {
+      setQuery('');
+      setSearchOpen(false);
+      changeFilters(NO_FILTERS);
+    }
     return true;
   };
 
-  const toggleFavorite = (drill: Drill) => void saveDrill({ ...drill, isFavorite: !drill.isFavorite });
+  const toggleFavorite = (drill: Drill) => void saveDrill({ ...drill, isFavorite: !drill.isFavorite }, false);
   const toggleStarterFavorite = async (drill: Drill) => {
     if (!(await toggleFavoriteStarter(drill.id))) showToast(t('training.drills.saveFailed', 'Could not save the drill. Try again.'), 'error');
   };
@@ -243,7 +309,8 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
     setOpen((o) => (o && !o.starter && o.id === target.id ? null : o));
   };
 
-  const startManual = () => setEditing({ drill: newDrill(), isNew: true });
+  // A new drill is of the filter's sport, else the coach's main sport (owner r18).
+  const startManual = () => setEditing({ drill: newDrill(sport), isNew: true });
   /** "+ Uusi harjoite": the sheet while the AI is connected, else straight to the editor. */
   const startNew = () => (ai.connected ? setChoosingNew(true) : startManual());
   // The host's "+" (adjusted while rendering, on a new number: no effect round). Counted from 0,
@@ -273,15 +340,15 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
     setEditing({ drill: copy, isNew: false });
   };
 
-  /** The filters that are on, each a chip that takes it away. */
-  const activeChips = [
-    filters.source !== 'all' && { key: 'source', label: sourceLabel(t, filters.source), next: { ...filters, source: 'all' as const } },
-    !!filters.age && { key: 'age', label: ageLabel(t, parseAgeKey(filters.age)), next: { ...filters, age: '' } },
-    !!filters.players && { key: 'players', label: t('training.drills.playersN', '{{n}} players', { n: filters.players }), next: { ...filters, players: null } },
-    !!filters.minutes && { key: 'minutes', label: minutesLabel(t, filters.minutes), next: { ...filters, minutes: null } },
-    !!filters.shelf && { key: 'shelf', label: shelfLabel(t, filters.shelf), next: { ...filters, shelf: null } },
-    !!filters.tag && { key: 'tag', label: focusTagLabel(t, filters.tag), next: { ...filters, tag: null } },
-  ].filter((x): x is { key: string; label: string; next: LibraryFilters } => !!x);
+  /** The filters that are on, as one summary line ("Suodattimet: 10–12 v, enintään 10 min"). */
+  const summaryParts = [
+    filters.age ? ageLabel(t, parseAgeKey(filters.age)) : null,
+    filters.players ? t('training.drills.playersN', '{{n}} players', { n: filters.players }) : null,
+    filters.minutes ? lowerFirst(minutesLabel(t, filters.minutes)) : null,
+    filters.shelf ? lowerFirst(shelfLabel(t, filters.shelf)) : null,
+    filters.tag ? (FIXED_TAGS.has(filters.tag) ? lowerFirst(focusTagLabel(t, filters.tag)) : filters.tag) : null,
+  ].filter((x): x is string => !!x);
+  const clearFilters = () => changeFilters(clearedFilters(filters));
 
   const sectionTitle = (text: string, count: number) => (
     <h3 className="flex items-baseline gap-2 px-1 font-display text-[20px] font-extrabold leading-tight text-ink">
@@ -293,20 +360,64 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
   return (
     <>
       <div className="flex flex-col gap-3" data-testid="drill-library">
-        {/* Search, "Suodata" and (without the host's "+") "+" (a new drill) on one row */}
-        <div className="flex items-center gap-2">
-          <SearchField t={t} value={query} onChange={setQuery} testId="drill-search" />
+        {/*
+          One row (r13 option A2): the magnifier, the view chips, "Suodata" and (without the host's
+          "+") "+" (a new drill). The open search takes the row; its x brings the chips back.
+        */}
+        <div className="flex items-center gap-1.5" data-testid="drill-library-row">
+          {searchOpen ? (
+            <SearchField ref={searchRef} t={t} value={query} onChange={setQuery} onClose={closeSearch} testId="drill-search" />
+          ) : (
+            <>
+              <button
+                ref={searchButtonRef}
+                type="button"
+                onClick={openSearch}
+                aria-label={t('training.drills.searchLabel', 'Search drills')}
+                className={`s1-raised ${ROW_ICON_BUTTON}`}
+                data-testid="drill-search-open"
+              >
+                <HiMagnifyingGlass className="h-[22px] w-[22px]" aria-hidden="true" />
+              </button>
+              <div role="group" aria-label={t('training.library.show', 'Show')} className="flex min-w-0 flex-1 items-center gap-1.5" data-testid="drill-views">
+                {viewChips.map((v) => {
+                  const on = filters.views.includes(v);
+                  const label = viewLabel(t, v);
+                  return (
+                    <button
+                      key={v}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => changeFilters({ ...filters, views: toggleView(filters.views, v) })}
+                      // Suosikit is a star alone under 380 px: the name stays its accessible name.
+                      aria-label={v === 'favorites' ? label : undefined}
+                      className={`${on ? chipSelectedStyle : chipStyle} min-h-10! flex-shrink-0 whitespace-nowrap px-3! ${v === 'favorites' ? 'max-[379px]:w-10 max-[379px]:justify-center max-[379px]:px-0!' : ''}`}
+                      data-testid={`drill-view-${v}`}
+                    >
+                      {v === 'favorites' && <HiStar className="h-[18px] w-[18px] min-[380px]:hidden" aria-hidden="true" />}
+                      <span className={v === 'favorites' ? 'max-[379px]:hidden' : undefined}>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setFiltering(true)}
             aria-label={filterCount > 0 ? t('training.library.filterOn', 'Filter ({{count}} on)', { count: filterCount }) : t('training.library.filter', 'Filter')}
-            className={`${filterCount > 0 ? chipSelectedStyle : secondaryButtonStyle} min-h-[52px]! flex-shrink-0 px-3.5!`}
+            title={t('training.library.filter', 'Filter')}
+            className={`s1-raised ${ROW_ICON_BUTTON} ${filterCount > 0 ? 'text-action! shadow-[inset_0_0_0_1.5px_var(--color-action)]' : ''}`}
             data-testid="drill-filter-open"
+            data-on={filterCount > 0 ? 'true' : undefined}
           >
-            <HiOutlineAdjustmentsHorizontal className="h-5 w-5" aria-hidden="true" />
-            <span className="hidden min-[380px]:inline">{t('training.library.filter', 'Filter')}</span>
+            <HiOutlineAdjustmentsHorizontal className="h-6 w-6" aria-hidden="true" />
             {filterCount > 0 && (
-              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-on-action px-1 text-[12px] font-bold text-action" data-testid="drill-filter-count">
+              <span
+                className="absolute -right-[3px] -top-[3px] flex h-5 min-w-5 items-center justify-center rounded-full bg-action px-[5px] text-[12px] font-extrabold text-on-action shadow-[0_0_0_2px_var(--color-carbon)]"
+                aria-hidden="true"
+                data-testid="drill-filter-count"
+              >
                 {filterCount}
               </span>
             )}
@@ -325,21 +436,32 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
           )}
         </div>
 
-        {activeChips.length > 0 && (
-          <div role="group" aria-label={t('training.library.active', 'Filters on')} className={CHIP_ROW} data-testid="drill-active-filters">
-            {activeChips.map((c) => (
-              <button
-                key={c.key}
-                type="button"
-                onClick={() => changeFilters(c.next)}
-                aria-label={t('training.library.remove', 'Remove filter: {{name}}', { name: c.label })}
-                className={`${chipSelectedStyle} min-h-11! flex-shrink-0 whitespace-nowrap pr-3!`}
-                data-testid={`drill-active-${c.key}`}
-              >
-                {c.label}
-                <HiXMark className="h-4 w-4" aria-hidden="true" />
-              </button>
-            ))}
+        {/* "Laji" (owner r19): every coach, in view under the row - the starter drills follow it (futsal: the indoor ones). */}
+        <SportChoice<SportFilter>
+          t={t}
+          value={filters.sport}
+          onPick={(sport) => changeFilters({ ...filters, sport })}
+          label={t('training.sport.label', 'Sport')}
+          all={t('training.library.any', 'All')}
+          testId="drill-library-sport"
+        />
+
+        {summaryParts.length > 0 && (
+          <div className="-mt-1 flex min-h-8 items-center gap-1.5 pl-1" data-testid="drill-filter-summary">
+            <p className="min-w-0 flex-1 truncate text-[13px] text-ink-3">
+              {t('training.library.summary', 'Filters:')} <span className="font-semibold text-ink-2">{summaryParts.join(', ')}</span>
+            </p>
+            <button
+              type="button"
+              onClick={clearFilters}
+              aria-label={t('training.library.clearFilters', 'Clear the filters')}
+              className="-my-1.5 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+              data-testid="drill-filter-summary-clear"
+            >
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-ink-2" aria-hidden="true">
+                <HiXMark className="h-4 w-4" />
+              </span>
+            </button>
           </div>
         )}
 
@@ -356,7 +478,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
         )}
 
         {/* Own drills: none yet = what a drill is and the way to make one */}
-        {showOwn && noOwnYet && filters.source !== 'favorites' && (
+        {showOwn && noOwnYet && !view.ownFavoritesOnly && (
           <div className="s1-list flex flex-col items-center gap-2 px-5 py-6 text-center" data-testid="drill-empty">
             <HiOutlineClipboardDocumentList className="h-9 w-9 text-ink-2" aria-hidden="true" />
             <h3 className="text-[17px] font-semibold leading-snug text-ink">{t('training.drills.emptyTitle', 'No drills yet')}</h3>
@@ -370,8 +492,8 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
               <HiPlus className="h-5 w-5" aria-hidden="true" />
               {t('training.drills.createFirst', 'Create your first drill')}
             </button>
-            {filters.source === 'own' && (
-              <button type="button" onClick={() => changeFilters({ ...filters, source: 'starter' })} className={`${secondaryButtonStyle} min-h-12`} data-testid="drill-browse-starters">
+            {onlyOwn && (
+              <button type="button" onClick={() => changeFilters({ ...filters, views: ['starter'] })} className={`${secondaryButtonStyle} min-h-12`} data-testid="drill-browse-starters">
                 {t('training.starter.browse', 'Browse the starter drills')}
               </button>
             )}
@@ -379,7 +501,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
         )}
         {showOwn && shown.own.length > 0 && (
           <section className="flex flex-col gap-2" data-testid="drill-own-section">
-            {filters.source === 'all' && sectionTitle(t('training.drills.ownTitle', 'Your drills'), shown.own.length)}
+            {sectionTitle(t('training.drills.ownTitle', 'Your drills'), shown.own.length)}
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-label={t('training.drills.ownTitle', 'Your drills')}>
               {shown.own.map((d) => (
                 <DrillCard key={d.id} drill={d} starter={false} onOpen={() => setOpen({ id: d.id, starter: false })} />
@@ -400,15 +522,16 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
           </section>
         )}
 
-        {resultCount === 0 && !isLoading && !(noOwnYet && filters.source === 'own') && (
+        {resultCount === 0 && !isLoading && !(noOwnYet && onlyOwn) && (
           <div className="flex flex-col items-center gap-4 py-10 text-center" data-testid="drill-no-results">
             <p className="text-[16px] text-ink-2">{t('training.drills.noResults', 'No drills match.')}</p>
-            {(filterCount > 0 || !!query.trim()) && (
+            {(filterCount > 0 || filters.views.length > 0 || !!query.trim()) && (
               <button
                 type="button"
                 className={secondaryButtonStyle}
                 onClick={() => {
                   setQuery('');
+                  setSearchOpen(false);
                   changeFilters(NO_FILTERS);
                 }}
               >
@@ -426,7 +549,6 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
             onChange={changeFilters}
             shelves={shelves}
             tags={tags}
-            anyFavorite={anyFavorite}
             resultCount={resultCount}
             onClose={() => setFiltering(false)}
           />
@@ -509,6 +631,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
 
         {sketching && (
           <DrillSketchSheet
+            gameType={sport}
             initial={lastSketch}
             onChange={setLastSketch}
             onResult={(result, sketch) => {
@@ -532,7 +655,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
             isNew={editing.isNew}
             aiDraft={editing.ai}
             library={themeLibrary}
-            onSave={saveDrill}
+            onSave={(d) => saveDrill(d)}
             onClose={() => setEditing(null)}
           />
         )}

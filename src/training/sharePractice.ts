@@ -18,18 +18,16 @@
 import React from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { getFieldConfig } from '@/config/fieldConfigs';
 import { downloadBlob } from '@/utils/downloadBlob';
-import type { GameType } from '@/types/game';
 import DrillDiagramBoard, { boardHeight, displayBleed } from './DrillDiagramBoard';
 import { A4_PORTRAIT, buildPdf, type PdfPage } from './sharePdf';
 import { loadShareFonts } from './shareFonts';
 import { phoneImageCanvases, sharePageCanvases, type DiagramImage, type RenderOptions } from './shareRender';
-import { paintTrainingPitch } from './trainingPitch';
+import { paintTrainingPitch, trainingFieldConfig } from './trainingPitch';
 import { paintSvg } from './shareSvgPaint';
 import { displayTurn } from './diagram';
 import type { ShareModel } from './shareModel';
-import type { DrillDiagram } from './types';
+import { areaOf, areaPartOf, linesOf, type DrillDiagram } from './types';
 
 export type ShareKind = 'pdf' | 'images';
 
@@ -50,8 +48,8 @@ const BOARD_CSS_WIDTH = 400;
  * (displayTurn, owner round 2: a half pitch turned 90 degrees, goal on the
  * right, what is read upright). The returned aspect is the picture's as shown.
  */
-export function drawDiagram(diagram: DrillDiagram, gameType: GameType, pixelWidth: number): DiagramImage | null {
-  const turn = displayTurn(diagram.area);
+export function drawDiagram(diagram: DrillDiagram, pixelWidth: number): DiagramImage | null {
+  const turn = displayTurn(diagram);
   const W = BOARD_CSS_WIDTH;
   const H = boardHeight(diagram, W);
   if (H <= 0) return null;
@@ -74,16 +72,17 @@ export function drawDiagram(diagram: DrillDiagram, gameType: GameType, pixelWidt
     ctx.translate(H, 0);
     ctx.rotate(Math.PI / 2);
   }
-  const config = getFieldConfig(gameType);
+  // The drawing's own sport (owner r18), never the practice's.
+  const config = trainingFieldConfig(diagram);
   // The training pitch, as on the screen (trainingPitch.ts, match style): the grass upright on over the frame.
-  paintTrainingPitch(ctx, { W, H, area: diagram.area, config, turn, fill: { x: -b, y: -b, w: W + 2 * b, h: H + 2 * b } });
+  paintTrainingPitch(ctx, { W, H, area: areaOf(diagram), part: areaPartOf(diagram), config, turn, linesStyle: linesOf(diagram), fill: { x: -b, y: -b, w: W + 2 * b, h: H + 2 * b } });
 
   // The board's own SVG, rendered off-screen and painted (never shown); the grass
   // is painted above, so the board makes no grass canvas of its own.
   const host = document.createElement('div');
   const root = createRoot(host);
   try {
-    flushSync(() => root.render(React.createElement(DrillDiagramBoard, { diagram, width: W, gameType, still: true, grass: false, turn })));
+    flushSync(() => root.render(React.createElement(DrillDiagramBoard, { diagram, width: W, still: true, grass: false, turn })));
     const svg = host.querySelector('svg');
     if (svg) paintSvg(ctx, svg);
   } finally {
@@ -132,14 +131,12 @@ export async function makeShareFiles(
   model: ShareModel,
   kind: ShareKind,
   {
-    gameType = 'soccer',
     date,
     time,
     theme,
     pageLabel,
     phasesLabel,
   }: {
-    gameType?: GameType;
     date: string;
     /** The start time (HH:MM) and the theme: with the date, the file names. */
     time?: string;
@@ -160,7 +157,7 @@ export async function makeShareFiles(
     pageLabel,
     phasesLabel,
     diagramImage: (diagram, pixelWidth) => {
-      const img = drawDiagram(diagram, gameType, pixelWidth);
+      const img = drawDiagram(diagram, pixelWidth);
       if (img) drawn.push(img);
       return img;
     },

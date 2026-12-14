@@ -3,18 +3,24 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import {
   HiArrowUturnLeft,
   HiOutlineArrowsPointingOut,
   HiOutlineArrowPath,
   HiOutlineArrowLeft,
   HiOutlineArrowRight,
+  HiOutlineBarsArrowDown,
+  HiOutlineBarsArrowUp,
   HiOutlineCursorArrowRays,
+  HiOutlineLockClosed,
+  HiOutlineLockOpen,
   HiOutlineDocumentDuplicate,
+  HiOutlineQuestionMarkCircle,
+  HiOutlineSquare2Stack,
   HiOutlineMagnifyingGlassPlus,
   HiOutlinePencil,
   HiOutlineRectangleGroup,
-  HiOutlineSquares2X2,
   HiOutlineSwatch,
   HiOutlineTrash,
   HiCheck,
@@ -48,7 +54,6 @@ import {
   hitTest,
   initialEditorState,
   insertVia,
-  itemAnchor,
   isArrowTool,
   isDiagramEmpty,
   isObjectTool,
@@ -64,18 +69,43 @@ import {
   type DiagramPoint,
   type DiagramTool,
   type FormationId,
+  type DiagramHandle,
   type HandleKind,
   type ZoneTool,
   displayTurned,
-  goalEdgeReach,
+  GOAL_SHAPE_R,
   selectionCompanions,
   transformSelection,
   type SelectionTransform,
+  SNAP_MODES,
+  arrowPolyline,
+  canReorder,
+  isStretchObject,
+  stretchHalfPx,
+  isLocked,
+  pathMetres,
+  pointAlong,
+  polylineLength,
+  unlockedRefs,
+  isGoalObject,
+  routePoints,
+  zoneBounds,
 } from './diagram';
-import { getFieldConfig } from '@/config/fieldConfigs';
 import { GrassCanvas } from '@/playbook/PlaybookPitch';
-import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasPitchLines, paintTrainingGrass, paintTrainingPitch } from './trainingPitch';
+import {
+  TRAINING_FRAME_NAVY,
+  TRAINING_LINE_MARGIN,
+  hasPitchLines,
+  metresPerPx,
+  paintTrainingGrass,
+  paintTrainingPitch,
+  pitchEdgeLines,
+  pitchLandmarks,
+  roundMetres,
+  trainingFieldConfig,
+} from './trainingPitch';
 import { PITCH_LENGTH, PITCH_WIDTH } from '@/playbook/types';
+import type { FieldConfig } from '@/types/fieldConfig';
 import { COLOR_HEX, GK_COLOR, MagnetDisc, ObjectIcon, PlayerShape, teamHex } from './diagramShapes';
 import {
   FullscreenShell,
@@ -92,17 +122,44 @@ import {
   type BoardFit,
   type ZoomView,
 } from './DiagramFullscreen';
+import { LABEL_NO_BREAK, softHyphenate } from './softHyphen';
+import type { AlignInput, BoardRect, SnapMode } from './diagram';
 import {
-  DIAGRAM_COLORS,
-  PEN_COLORS,
+  PEN_PICKER_COLORS,
   TRAINING_LIMITS,
   type DiagramColor,
   type DrillDiagram,
+  type AreaSpec,
   type DrillDiagramArea,
   type DrillDiagramDrawing,
   type DrillObjectType,
+  GOAL_SIZES,
+  type GoalSize,
   type PenColor,
   type PenWidth,
+  PITCH_LINES_STYLES,
+  linesOf,
+  type PitchLinesStyle,
+  areaOf,
+  type GridSize,
+  GRID_SIZE_MAX,
+  GRID_SIZE_MIN,
+  gridSizePresets,
+  areasFor,
+  courtOf,
+  gridSide,
+  gridSizeOf,
+  areaPartCount,
+  areaPartOf,
+  courtSizeOf,
+  FUTSAL_COURT_L_MAX,
+  FUTSAL_COURT_L_MIN,
+  FUTSAL_COURT_PRESETS,
+  FUTSAL_COURT_SMALL_HALL,
+  FUTSAL_COURT_W_MAX,
+  FUTSAL_COURT_W_MIN,
+  futsalCourtLength,
+  futsalCourtWidth,
 } from './types';
 
 /**
@@ -113,7 +170,10 @@ import {
  *   taps. Arrows: drag from start to end, or tap the start and the end (an end
  *   on a player snaps to it). Zones: tap for a default box or drag its size.
  * - Press an item and move the finger: it moves (with the rest of the
- *   selection). A selected item shows handles: turn, bend an arrow, move an
+ *   selection). Owner r11: with an arrow tool on, a drag from a player or the
+ *   ball draws the arrow from it instead; such an item moves with Valitse, or
+ *   held still first (the long press adds it to "select several", then the
+ *   drag moves the selection). A tap still selects it under any tool. A selected item shows handles: turn, bend an arrow, move an
  *   arrow's ends, resize a zone.
  * - A selected arrow is a route: a tap or a drag on its line adds a waypoint
  *   there (an old single bend becomes the first one), the round handles move
@@ -124,10 +184,20 @@ import {
  *   when it lifts; its colour (white / yellow / red) and width are picked on
  *   the open sheet. A stroke is selected, moved, recoloured and deleted like
  *   any item.
- * - Select: tap an item, then tap where it goes, or drag over several items to
- *   select them all; "Select several" adds with taps. The selection editor
- *   (the sheet, never over the selected item) sizes, duplicates, turns,
- *   deletes, aligns, numbers and colours it.
+ * - Select: tap an item to select it (a tap on the empty board clears the
+ *   selection); drag over several items to select them all; a long press on
+ *   an item, or "Valitse useita" in "...", adds the next ones with taps. The
+ *   selection editor (the sheet, never over the selected item) sizes,
+ *   duplicates, turns, mirrors, deletes, aligns, numbers and colours it.
+ * - A goal dropped or dragged near a line snaps onto it, its posts on the line
+ *   and its net facing out (snapGoalToLine).
+ * - Kiinnitys (in "..."): Apuviivat (default) shows dashed guides and gently
+ *   pulls a dragged item onto other items' centres and the area's landmarks
+ *   (alignTargets / pitchLandmarks); Ruudukko snaps to the grid; Pois neither.
+ * - Phases: "+" adds one with the items where they stand (no arrows); the
+ *   active phase's number opens its menu (duplicate with the arrows, move,
+ *   delete). The "?" on the sheet's edge and "Näin piirrät" in "..." open the
+ *   guide at "Piirrä harjoite" over the editor.
  * The board does not scroll the page while a finger is on it (touch-action:
  * none). Every change is one undo step; Clear empties the board (undoable).
  *
@@ -204,8 +274,10 @@ import {
  *   texts) stays upright on the screen (objectDrawnRot / textDrawnRot).
  */
 
-/** The areas offered, in the menu's order (owner 2026-12-12: Koko kenttä · Puolikas · Neljännes · Ruutu). */
-const AREAS: DrillDiagramArea[] = ['full', 'half', 'quarter', 'grid'];
+/*
+ * The areas offered, biggest first (owner r17: Koko kenttä · Puolikas · Neljännes · Kahdeksannes ·
+ * Ruutu; owner r18: futsal has Koko kenttä · Puolikas · Ruutu): areasFor(court).
+ */
 
 /**
  * The finger's reach (screen pixels) with Valitse on: at least 44 px across, and never less
@@ -227,6 +299,9 @@ const TOOL_LINE_HIT_PX = 10;
  * outside a player's disc starts on the player (a press on the disc itself moves the player).
  */
 const ARROW_SNAP_EXTRA = 10;
+/** The length label (owner r14) sits this far (screen px) beside the path, and at least this far from the finger. */
+const MEASURE_OFFSET_PX = 30;
+const MEASURE_FINGER_GAP_PX = 56;
 /** A finger that moves less than this is a tap, not a drag. */
 const DRAG_THRESHOLD = 6;
 /** Two taps on one waypoint within this time take it away. */
@@ -242,9 +317,11 @@ const PEN_STEP_PX = 3;
  */
 const MAGNET_TOOLS: readonly DiagramTool[] = [
   'playerA', 'playerB', 'playerN', 'gkA', 'gkB', 'coach',
-  'ball', 'marker', 'cone', 'cone_tall',
-  'goal_small', 'goal', 'pole', 'hurdle', 'ladder', 'ring', 'mannequin', 'pin', 'balls',
+  'ball', 'marker', 'cone', 'gate', 'cone_tall',
+  'goal_small', 'goal', 'rebounder', 'bench', 'pole', 'corner_flag', 'hurdle', 'ladder', 'ring', 'mannequin', 'pin', 'balls',
 ];
+/** The magnets a sport offers (owner r18): no corner flag indoors on futsal (one already drawn stays). */
+const magnetToolsFor = (court: GameType): readonly DiagramTool[] => (court === 'futsal' ? MAGNET_TOOLS.filter((x) => x !== 'corner_flag') : MAGNET_TOOLS);
 const TILE_TOOLS: readonly DiagramTool[] = ['pass', 'drib', 'run', 'text', 'zone_rect', 'zone_circle', 'zone_line', 'pen'];
 /** The sheet's rows: a magnet's and a tile's least width (px; the full name fits under it). */
 const MAGNET_MIN_PX = 62;
@@ -254,20 +331,65 @@ const SHEET_ROW_FALLBACK_PX = 396;
 /** The start card's ready-made layouts ("All" opens every one). */
 const START_TEMPLATES: readonly FormationId[] = ['rondo4v1', 'teams3', 'linesFacing', 'slalom'];
 /**
- * The magnet sheet's rows (owner-approved r6d, 2026-12-12). Every row has a fixed height, so the
- * sheet is always a whole number of rows: its edge (the grip and the hint) SHEET_HEAD_PX, then the
- * labelled magnets (Valitse first), the movement / drawing tiles and the chips (the marks' size,
- * the layouts, "..."), and SHEET_PAD_PX under the last row. 28 + 80 + 10 = 118 px for the magnets
- * alone, 184 with the tiles, 240 with the chips.
+ * The bottom panel (owner-approved r15, 2026-12-14: one panel model for the tools and the selection;
+ * r16: no hint line). Its top: a SHEET_GRIP_PX zone for the grip alone, then the title row
+ * (SHEET_TITLE_PX, 32 px: the tool's or the item's name, "?" / the lock and the chevron / x on the
+ * right as 44 px targets), then SHEET_TITLE_GAP_PX before the first row. Every row has a fixed height,
+ * so the collapsed sheet is always a whole number of rows, and SHEET_PAD_PX under the last one:
+ * 48 + 80 + 12 = 140 px for the magnets alone, 206 with the tiles, 262 with the chips.
  */
-export const SHEET_HEAD_PX = 28;
+export const SHEET_GRIP_PX = 12;
+export const SHEET_TITLE_PX = 32;
+const SHEET_TITLE_GAP_PX = 4;
+export const SHEET_HEAD_PX = SHEET_GRIP_PX + SHEET_TITLE_PX + SHEET_TITLE_GAP_PX;
+/** The panels' side margin (px): the title, every row and a sideways row's first item start here. */
+const PANEL_SIDE_PX = 16;
+/** The gap (px) a selection and its handles keep from the panel's top and from the top bar (r15). */
+export const LIFT_GAP_PX = 12;
+/** The board's glide when it moves clear of the selection panel (ms; none under reduced motion). */
+const LIFT_GLIDE_MS = 180;
+
+/**
+ * How near (screen px) a dragged item's centre has to come to a guide to be pulled onto it. Screen
+ * pixels, turned into board units for the board's current size and zoom at each drag: the pull
+ * feels the same on a small phone, a big one and zoomed in. 6 px is a gentle pull (a third of a
+ * player's disc) that a slow drag goes on past without effort.
+ */
+export const GUIDE_SNAP_PX = 6;
+
+/** Where "Kiinnitys" is kept (this device; the grid switch before it was not kept at all). */
+export const SNAP_MODE_KEY = 'matchops.training.diagramSnap';
+
+export function readSnapMode(): SnapMode {
+  try {
+    const v = typeof window !== 'undefined' ? window.localStorage.getItem(SNAP_MODE_KEY) : null;
+    return v && (SNAP_MODES as readonly string[]).includes(v) ? (v as SnapMode) : 'guides';
+  } catch {
+    return 'guides';
+  }
+}
+
+function writeSnapMode(mode: SnapMode): void {
+  try {
+    window.localStorage.setItem(SNAP_MODE_KEY, mode);
+  } catch {
+    // Storage unusable (private mode): the choice lasts while the editor is open.
+  }
+}
 export const SHEET_ROWS = ['magnets', 'tiles', 'chips'] as const;
 export type SheetRow = (typeof SHEET_ROWS)[number];
 export const SHEET_ROW_PX: Record<SheetRow, number> = { magnets: 80, tiles: 66, chips: 56 };
-export const SHEET_PAD_PX = 10;
+export const SHEET_PAD_PX = 12;
 /** The sheet's height with its first `rows` rows (at least the magnets). */
 export const sheetHeightFor = (rows: number): number =>
   SHEET_HEAD_PX + SHEET_ROWS.slice(0, Math.max(1, Math.min(SHEET_ROWS.length, rows))).reduce((h, r) => h + SHEET_ROW_PX[r], 0) + SHEET_PAD_PX;
+/**
+ * The sheet's top and bottom (px) the collapsed rows are chosen with: r6d's 28 px edge and 10 px pad.
+ * Owner r15 made the title 34 px taller and approved the PITCH giving that up (about 6-7 % smaller)
+ * rather than the collapsed sheet losing a row: the rows are still chosen with this budget, and the
+ * pitch is then fitted above the real, taller sheet (planEditorLayout).
+ */
+export const SHEET_EDGE_BUDGET_PX = 38;
 /** The pitch may give up this share of its lines' height so one more whole row fits in the collapsed sheet. */
 export const PITCH_BORROW = 0.04;
 /** The grass runs this far under the sheet, so its round top corners show grass, never navy. */
@@ -295,35 +417,26 @@ const FIELD_RUN_PX = 12;
  */
 const editorRun = (area: DrillDiagramArea): number => (area === 'full' || area === 'quarter' ? FULL_RUN_PX : FIELD_RUN_PX);
 
-/** How far past its board edge's line each goal on a line reaches, in disc radii (goalEdgeReach). */
-export type GoalReach = { top: number; bottom: number; left: number; right: number };
-/**
- * The most grass the editor keeps past a line for a goal on it (px). A goal on a line at the normal
- * size needs ~25 px (its net and the selection outline); at up to about twice that size it still
- * fits. A goal drawn larger still may reach under the top bar or the screen's edge there, rather
- * than the pitch shrinking without end.
- */
-export const GOAL_RUN_MAX_PX = 48;
-
 /**
  * The grass round the lines on the editor's screen (px): `run` above and below (the same at both
- * ends), `sides` left / right. More where a goal sits on a line (owner 2026-12-12: its net and its
- * selection outline whole), never more than GOAL_RUN_MAX_PX; else the normal margins.
+ * ends), `sides` left / right. FIXED for the area and the screen (owner 2026-12-13: the pitch never
+ * moves when a goal snaps onto a line): at both ends room for a goal's whole net at 100 %
+ * (GOAL_SHAPE_R depth, 17-24 px; its selection outline, 5-7 px more, may run under the bar or the
+ * sheet: reserving that too would cost the half pitch a row of the sheet). The sides keep the match
+ * view's margins (FIELD_SIDE_PX; the turned half HALF_SIDE_*): reserving a net there would cost the
+ * pitch 7-12 % of its width on every drill, so a goal's net on a side line draws on to the screen's
+ * edge (a few px of it hidden there). A larger goal's net draws on over the margin (under the top
+ * bar or the sheet that part is hidden); the pitch is never moved or resized for it.
  */
-function editorMargins(room: { w: number; h: number }, area: DrillDiagramArea, fallbackW: number, reach?: GoalReach): { run: number; sides: { l: number; r: number } } {
+export function editorMargins(room: { w: number; h: number }, area: AreaSpec, fallbackW: number): { run: number; sides: { l: number; r: number } } {
   const turned = displayTurned(area);
-  const run0 = editorRun(area);
-  const sides0 = turned && area === 'half' ? { l: HALF_SIDE_LEFT_PX, r: HALF_SIDE_RIGHT_PX } : { l: FIELD_SIDE_PX, r: FIELD_SIDE_PX };
-  if (!reach || !(reach.top > 0 || reach.bottom > 0 || reach.left > 0 || reach.right > 0)) return { run: run0, sides: sides0 };
+  const run0 = editorRun(areaOf(area));
+  const sides0 = turned && areaOf(area) === 'half' ? { l: HALF_SIDE_LEFT_PX, r: HALF_SIDE_RIGHT_PX } : { l: FIELD_SIDE_PX, r: FIELD_SIDE_PX };
   // The disc radius of a board fitted with the normal margins (near enough for the margin's size).
   const rough = fitBoard({ w: Math.max(1, room.w - sides0.l - sides0.r), h: Math.max(1, room.h) }, area, fallbackW);
-  const r = boardDiscRadius(rough.width, false, area);
-  const px = (n: number) => (n > 0 ? Math.min(GOAL_RUN_MAX_PX, Math.ceil(n * r + 2)) : 0);
-  // On the screen (a turned half pitch: its goal line on the right, its halfway line on the left).
-  const scr = turned
-    ? { t: px(reach.left), b: px(reach.right), l: px(reach.bottom), r: px(reach.top) }
-    : { t: px(reach.top), b: px(reach.bottom), l: px(reach.left), r: px(reach.right) };
-  return { run: Math.max(run0, scr.t, scr.b), sides: { l: Math.max(sides0.l, scr.l), r: Math.max(sides0.r, scr.r) } };
+  const r = boardDiscRadius(rough.width, false, areaOf(area));
+  const ends = Math.ceil(GOAL_SHAPE_R.goal.depth * r + 2);
+  return { run: Math.max(run0, ends), sides: sides0 };
 }
 
 /** Where the pitch goes on the editor's full screen (EditorPitchPlace). */
@@ -350,22 +463,21 @@ export interface EditorPitchPlace {
  */
 export function fitEditorPitch(
   room: { w: number; h: number },
-  area: DrillDiagramArea,
+  area: AreaSpec,
   barBottom: number,
   fallbackW: number,
   sheetPx: number,
-  reach?: GoalReach,
 ): EditorPitchPlace {
   if (!(room.w > 0 && room.h > 0)) {
     const fit = fitBoard(room, area, fallbackW);
     return { fit, left: 0, top: 0, grass: { top: 0, h: 0 }, lines: { w: fit.boxW, h: fit.boxH, top: 0 } };
   }
   // The lines' inset from the board's own edges, then on the screen (turned: the goal line is on the right).
-  const m = hasPitchLines(area) ? TRAINING_LINE_MARGIN : 0;
-  const own = { t: m, l: m, r: m, b: area === 'half' ? 0 : m };
+  const m = hasPitchLines(areaOf(area)) ? TRAINING_LINE_MARGIN : 0;
+  const own = { t: m, l: m, r: m, b: areaOf(area) === 'half' ? 0 : m };
   const turned = displayTurned(area);
   const ins = turned ? { l: own.b, r: own.t, t: own.l, b: own.r } : { l: own.l, r: own.r, t: own.t, b: own.b };
-  const { run, sides } = editorMargins(room, area, fallbackW, reach);
+  const { run, sides } = editorMargins(room, area, fallbackW);
   const bandTop = barBottom;
   const bandBottom = room.h - sheetPx;
   const availW = Math.max(1, room.w - sides.l - sides.r);
@@ -398,30 +510,65 @@ export interface EditorLayout extends EditorPitchPlace {
  * fitted to the WIDTH, its grass from the top bar down; the rest of the room is the COLLAPSED sheet,
  * showing as many whole rows as fit (sheetHeightFor). At least the magnet row: if even that does
  * not fit, the pitch shrinks. If the next row is short by at most PITCH_BORROW of the lines'
- * height, the pitch gives those px up and the row shows. What is left over (less than a row) goes
+ * height, the pitch gives those px up and the row shows (rows chosen on SHEET_EDGE_BUDGET_PX, r15). What is left over (less than a row) goes
  * to the grass, the lines centred in it. Unmeasured (the first paint, jsdom): the magnet row.
  */
-export function planEditorLayout(room: { w: number; h: number }, area: DrillDiagramArea, barBottom: number, fallbackW: number, reach?: GoalReach): EditorLayout {
+export function planEditorLayout(room: { w: number; h: number }, area: AreaSpec, barBottom: number, fallbackW: number): EditorLayout {
+  const heightFor = (rows: number) => sheetHeightFor(rows);
+  // The rows are chosen on the r6d budget (SHEET_EDGE_BUDGET_PX); the title's extra height comes off the pitch.
+  const plannedFor = (rows: number) => sheetHeightFor(rows) - (SHEET_HEAD_PX + SHEET_PAD_PX - SHEET_EDGE_BUDGET_PX);
   if (!(room.w > 0 && room.h > 0)) {
-    return { ...fitEditorPitch(room, area, barBottom, fallbackW, sheetHeightFor(1), reach), rows: 1, sheetH: sheetHeightFor(1), borrowed: 0 };
+    return { ...fitEditorPitch(room, area, barBottom, fallbackW, heightFor(1)), rows: 1, sheetH: heightFor(1), borrowed: 0 };
   }
-  const { run } = editorMargins(room, area, fallbackW, reach);
+  const { run } = editorMargins(room, area, fallbackW);
   // The pitch fitted to the width alone (a room tall enough for anything).
-  const natural = fitEditorPitch({ w: room.w, h: 1e6 }, area, barBottom, fallbackW, 0, reach);
+  const natural = fitEditorPitch({ w: room.w, h: 1e6 }, area, barBottom, fallbackW, 0);
   const left = room.h - barBottom - (natural.lines.h + 2 * run);
   let rows = 0;
-  for (let i = 1; i <= SHEET_ROWS.length; i++) if (sheetHeightFor(i) <= left) rows = i;
+  for (let i = 1; i <= SHEET_ROWS.length; i++) if (plannedFor(i) <= left) rows = i;
   let borrowed = 0;
   if (rows < SHEET_ROWS.length) {
-    const need = sheetHeightFor(rows + 1) - left;
+    const need = plannedFor(rows + 1) - left;
     if (rows === 0 || need <= PITCH_BORROW * natural.lines.h) {
       rows += 1;
       borrowed = Math.max(0, Math.round(need));
     }
   }
-  const sheetH = sheetHeightFor(rows);
-  return { ...fitEditorPitch(room, area, barBottom, fallbackW, sheetH, reach), rows, sheetH, borrowed };
+  const sheetH = heightFor(rows);
+  return { ...fitEditorPitch(room, area, barBottom, fallbackW, sheetH), rows, sheetH, borrowed };
 }
+/**
+ * How far the board slides up (px, >= 0) so a selection never lies under the selection panel (owner
+ * r15): its lowest point (the item or one of its handles, `bottom`, px from the room's top) keeps
+ * LIFT_GAP_PX above the panel's top - but never so far that its top (`top`) goes under the top bar
+ * (`barBottom`, again LIFT_GAP_PX clear). A selection taller than the room between them has its top
+ * just under the bar. Rounded to whole px.
+ */
+export function selectionLift(sel: { top: number; bottom: number }, barBottom: number, panelTop: number, gap = LIFT_GAP_PX): number {
+  const need = sel.bottom + gap - panelTop;
+  if (!(need > 0)) return 0;
+  const room = sel.top - (barBottom + gap);
+  return Math.max(0, Math.round(Math.min(need, room)));
+}
+
+
+/**
+ * The small things draw at their true size beside the others (a cone is 7 px on an 18 px disc), which
+ * reads as a speck in a panel's title (r15 mockup: a cone about as tall as the name). Their title
+ * glyph is drawn larger; the 28 px glyph column is unchanged (the extra is transparent margin).
+ */
+const HEAD_GLYPH_ZOOM: Partial<Record<DrillObjectType, number>> = { cone: 2, gate: 1.3, ball: 1.5, marker: 1.5, pin: 1.5, pole: 1.3 };
+function HeadObjectGlyph({ type, color, id }: { type: DrillObjectType; color?: string; id: string }) {
+  const zoom = HEAD_GLYPH_ZOOM[type] ?? 1;
+  const px = Math.round(26 * zoom);
+  const pull = (26 - px) / 2;
+  return (
+    <span className="flex items-center justify-center" style={{ margin: pull }}>
+      <ObjectIcon type={type} color={color} id={id} px={px} />
+    </span>
+  );
+}
+
 /** The status bar's colour while the editor is open: the top bar's (the match header's surface), with no seam. */
 export const EDITOR_THEME_COLOR = '#162036';
 
@@ -501,6 +648,10 @@ export const TOOL_FALLBACK: Record<DiagramTool, string> = {
   goal_small: 'Small goal',
   ball: 'Ball',
   balls: 'Balls',
+  gate: 'Gate',
+  rebounder: 'Rebounder',
+  corner_flag: 'Corner flag',
+  bench: 'Bench',
   pass: 'Pass',
   run: 'Run',
   drib: 'Dribble',
@@ -511,10 +662,18 @@ export const TOOL_FALLBACK: Record<DiagramTool, string> = {
   pen: 'Pen',
 };
 
+/** English fallbacks of a goal's sizes (owner r17): the name and the measures. */
+const GOAL_SIZE_FALLBACK: Record<GoalSize, [string, string]> = {
+  '8v8': ['8v8 goal', '5 × 2 m'],
+  small: ['Small goal', '3 × 2 m'],
+  full: ['Full-size', '7.32 × 2.44 m'],
+};
+
 const AREA_FALLBACK: Record<DrillDiagramArea, string> = {
   full: 'Full pitch',
   half: 'Half',
   quarter: 'Quarter',
+  eighth: 'Eighth',
   grid: 'Grid',
 };
 
@@ -535,14 +694,17 @@ export const FORMATION_FALLBACK: Record<FormationId, string> = {
 };
 
 const COLOR_FALLBACK: Record<DiagramColor, string> = {
-  yellow: 'Yellow',
-  blue: 'Blue',
+  // `yellow` draws Joukkue A's white and `blue` the navy (owner r16: named as they look).
+  yellow: 'White',
+  blue: 'Navy',
   red: 'Red',
   green: 'Green',
   orange: 'Orange',
   white: 'White',
   black: 'Black',
   purple: 'Purple',
+  gold: 'Yellow',
+  sky: 'Blue',
 };
 
 const SECTION_FALLBACK: Record<string, string> = {
@@ -564,7 +726,7 @@ function ToolIcon({ tool, diagram, px = 28 }: { tool: DiagramTool; diagram: Pick
     const side = tool === 'playerA' || tool === 'gkA' ? 'A' : tool === 'playerB' || tool === 'gkB' ? 'B' : 'N';
     return (
       <svg width={px} height={px} viewBox="-14 -14 28 28" aria-hidden="true">
-        <PlayerShape r={10.5} fill={teamHex(diagram, side)} gk={tool.startsWith('gk')} neutral={side === 'N'} shadow={false} />
+        <PlayerShape r={10.5} fill={teamHex(diagram, side)} gk={tool.startsWith('gk')} neutral={side === 'N'} />
       </svg>
     );
   }
@@ -594,7 +756,7 @@ function ToolIcon({ tool, diagram, px = 28 }: { tool: DiagramTool; diagram: Pick
     case 'zone_rect':
       return (
         <svg {...common}>
-          <rect x={3} y={6} width={20} height={14} rx={2} fill="rgba(255,255,255,0.12)" stroke="#fff" strokeWidth={1.6} strokeDasharray="3 2" />
+          <rect x={3} y={6} width={20} height={14} fill="rgba(255,255,255,0.12)" stroke="#fff" strokeWidth={1.6} strokeDasharray="3 2" />
         </svg>
       );
     case 'zone_circle':
@@ -775,10 +937,11 @@ function MagnetButton({
           {glyph}
         </MagnetDisc>
       )}
-      {/* The full name (owner r5): never cut; a two-word name may take a second line. */}
+      {/* The full name (owner r5): never cut; a two-word name may take a second line, a long compound
+          breaks only at its seam (owner r13: never "Lautaskarti/o"). */}
       {showLabel && (
-        <span className="max-w-full text-center [overflow-wrap:anywhere]" data-testid="magnet-label">
-          {label}
+        <span className={`max-w-full text-center ${LABEL_NO_BREAK}`} data-testid="magnet-label">
+          {softHyphenate(label)}
         </span>
       )}
     </button>
@@ -800,8 +963,8 @@ function TileButton({ label, on, onClick, testId, children }: { label: string; o
       <span className="flex h-6 items-center" aria-hidden="true">
         {children}
       </span>
-      <span className="max-w-full whitespace-nowrap" data-testid="tile-label">
-        {label}
+      <span className={`max-w-full text-center leading-[1.1] ${LABEL_NO_BREAK}`} data-testid="tile-label">
+        {softHyphenate(label)}
       </span>
     </button>
   );
@@ -967,6 +1130,23 @@ const FormationPreview = React.memo(function FormationPreview({ id, width }: { i
   return <DrillDiagramBoard diagram={diagram} width={width} still />;
 });
 
+/**
+ * The colours offered (owner r16, 2026-12-14: eight in one row, in this order): white, a real yellow
+ * (`gold`), a real blue (`sky`), the navy (`blue`), red, green, orange, purple. `yellow` (drawn as
+ * Joukkue A's white) and `black` (the panel's own navy) are not offered - a drawing that has them
+ * keeps them and draws as before (COLOR_HEX is untouched).
+ */
+export const PICKER_COLORS: readonly DiagramColor[] = ['white', 'gold', 'sky', 'blue', 'red', 'green', 'orange', 'purple'];
+/** The offered colour a stored one shows as chosen: the two not offered look like white and the navy. */
+export const pickerColorOf = (c: string | undefined): DiagramColor | undefined =>
+  c === 'yellow' ? 'white' : c === 'black' ? 'blue' : (PICKER_COLORS as readonly string[]).includes(c ?? '') ? (c as DiagramColor) : undefined;
+
+/**
+ * The colours in one row (owner r16): eight equal cells across the panel. Eight 44 px buttons need
+ * 352 px; a 360 px phone has 328 px inside the 16 px margins, so a cell may be 41 px wide - the
+ * button stays 44 x 44 and overlaps its neighbour's cell by 1.5 px (no colour hidden behind a
+ * scroll), the visible disc is 32 px. The chosen one is ringed white.
+ */
 function ColorSwatches({
   t,
   value,
@@ -980,10 +1160,11 @@ function ColorSwatches({
   label: string;
   testId: string;
 }) {
+  const shown = pickerColorOf(value);
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5" data-testid={testId}>
-      {DIAGRAM_COLORS.map((c) => {
-        const on = value === c;
+    <div role="group" aria-label={label} className="grid min-w-0 flex-1 grid-cols-8 items-center justify-items-center" data-testid={testId}>
+      {PICKER_COLORS.map((c) => {
+        const on = shown === c;
         return (
           <button
             key={c}
@@ -991,11 +1172,17 @@ function ColorSwatches({
             aria-pressed={on}
             aria-label={colorLabel(t, c)}
             onClick={() => onPick(c)}
-            className={`flex h-10 w-10 items-center justify-center rounded-full border-2 ${on ? 'border-white' : 'border-white/15'} ${BTN_FOCUS}`}
-            style={{ background: COLOR_HEX[c] }}
+            className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full ${BTN_FOCUS}`}
             data-testid={`${testId}-${c}`}
           >
-            {on && <HiCheck className="h-5 w-5" style={{ color: c === 'white' || c === 'yellow' ? '#0f172a' : '#fff' }} aria-hidden="true" />}
+            <span
+              className="block h-8 w-8 rounded-full"
+              style={{
+                background: COLOR_HEX[c],
+                boxShadow: on ? '0 0 0 2px #1e293b, 0 0 0 4px #fff' : 'inset 0 0 0 2px rgb(255 255 255 / 0.22)',
+              }}
+              aria-hidden="true"
+            />
           </button>
         );
       })}
@@ -1003,8 +1190,8 @@ function ColorSwatches({
   );
 }
 
-/** The house chips (X9), a little lower to fit the selection panel. */
-const chipClass = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10! py-1.5!`;
+/** The house chips (X9) in the panels: 44 px tall (owner r15: every control at least 44 x 44). */
+const chipClass = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-11! h-11 px-[15px]!`;
 
 const SIZE_KEYS: Record<number, { key: string; fallback: string }> = {
   0.5: { key: 'xs', fallback: 'Very small' },
@@ -1013,6 +1200,38 @@ const SIZE_KEYS: Record<number, { key: string; fallback: string }> = {
   1.25: { key: 'l', fallback: 'Large' },
 };
 /** The drawing's size for the marks by name; a stored size between the steps as a percentage. */
+/** "Koko ja viivat": as wide as the mockup (348 px, less on a narrow phone: menuPlace). */
+const LOOK_POPOVER_W = 348;
+/** The "..." menu (owner r15 mockup): 340 px, less on a narrow phone. */
+const ACTIONS_MENU_W = 340;
+/** The selection's "…" menu. */
+const ITEM_MENU_W = 260;
+
+function linesName(t: T, k: PitchLinesStyle): string {
+  if (k === 'bounds') return t('training.diagram.linesName.bounds', 'Bounds only');
+  if (k === 'faint') return t('training.diagram.linesName.faint', 'Faint');
+  return t('training.diagram.linesName.all', 'All');
+}
+
+/** Two players on the area (board units), for the lines tiles' tiny pictures. */
+const LINES_PREVIEW_PLAYERS: DrillDiagram['players'] = [
+  { id: 'w', x: 18, y: 42, side: 'A' },
+  { id: 'n', x: 34, y: 36, side: 'B' },
+];
+
+/** A lines style's tiny picture (a quarter, or the grid square on Ruutu), drawn by the app's own board. */
+const LinesPreview = React.memo(function LinesPreview({ area, lines, court }: { area: DrillDiagramArea; lines: PitchLinesStyle; court: GameType }) {
+  const diagram = useMemo<DrillDiagram>(
+    () => ({ ...emptyDiagram(area, court), players: LINES_PREVIEW_PLAYERS, ...(lines === 'all' ? {} : { lines }) }),
+    [area, lines, court],
+  );
+  return (
+    <span className="block overflow-hidden rounded-[6px]" aria-hidden="true" data-testid={`diagram-lines-preview-${lines}`}>
+      <DisplayBoard diagram={diagram} boxWidth={78} still />
+    </span>
+  );
+});
+
 function sizeName(t: T, value: number): string {
   const named = SIZE_KEYS[value];
   return named
@@ -1022,6 +1241,10 @@ function sizeName(t: T, value: number): string {
 
 interface DrillDiagramEditorProps {
   value: DrillDiagram | null;
+  /**
+   * The drill's sport (owner r18): a new drawing starts on its court, and when it changes (the drill's
+   * "Laji") the drawing moves to the new court (the reducer's `court`). The drawing then carries it.
+   */
   gameType?: GameType;
   onChange: (diagram: DrillDiagram | null) => void;
   /** Told when the full screen opens / closes (the drill editor stands its Escape down meanwhile). */
@@ -1031,8 +1254,12 @@ interface DrillDiagramEditorProps {
 }
 
 type Target =
-  | { kind: 'handle'; handle: HandleKind; index?: number }
-  | { kind: 'item'; hit: DiagramItemRef }
+  | { kind: 'handle'; handle: HandleKind; index?: number; offset?: number }
+  /**
+   * An item. `arrow` (owner r11, an arrow tool on): a player or the ball, where a drag draws an
+   * arrow from it rather than moving it (a tap still selects; held first, then moved = moves it).
+   */
+  | { kind: 'item'; hit: DiagramItemRef; arrow?: { tool: ArrowTool; from: DiagramPoint } }
   /** The line of the selected arrow: a drag puts a new waypoint in at `at` (its index will be `index`). */
   | { kind: 'route'; at: DiagramPoint; index: number }
   | { kind: 'pen' }
@@ -1050,10 +1277,300 @@ interface Gesture {
   held?: boolean;
 }
 
-export default function DrillDiagramEditor({ value, gameType = 'soccer', onChange, onFullscreenChange, overlay }: DrillDiagramEditorProps) {
+/** The mini pitch of the piece picker (owner r19): 68 x 105 m at this many px a metre, upright, a goal at the top. */
+const PIECE_PX_M = 1.8;
+const PIECE_W = 68 * PIECE_PX_M;
+const PIECE_H = 105 * PIECE_PX_M;
+
+/** A piece's name for the screen reader and the caption: its end of the pitch and its side (owner r19). */
+export function areaPartName(t: TFunction, area: DrillDiagramArea, part: number): string {
+  const row = Math.floor(part / 2);
+  const side = part % 2 === 0 ? t('training.diagram.pieceSide.left', 'left touchline') : t('training.diagram.pieceSide.right', 'right touchline');
+  const rowName =
+    area === 'quarter'
+      ? row === 0
+        ? t('training.diagram.pieceRow.quarterTop', 'Top end')
+        : t('training.diagram.pieceRow.quarterBottom', 'Bottom end')
+      : [
+          t('training.diagram.pieceRow.eighthTopGoal', 'Top end, goal side'),
+          t('training.diagram.pieceRow.eighthTopHalfway', 'Top end, halfway side'),
+          t('training.diagram.pieceRow.eighthBottomHalfway', 'Bottom end, halfway side'),
+          t('training.diagram.pieceRow.eighthBottomGoal', 'Bottom end, goal side'),
+        ][row];
+  return t('training.diagram.pieceName', '{{row}}, {{side}}', { row: rowName, side });
+}
+
+/**
+ * Which piece of the pitch (owner r19): a small full pitch, a goal at the top, split into the area's 4
+ * quarters or 8 eighths; the coach taps the piece the drill is on (the chosen one amber). In the "..."
+ * menu (`menu`: menu items, the menu's arrow keys) and on the start card (toggle buttons).
+ */
+export function AreaPartPicker({
+  area,
+  part,
+  onPick,
+  menu = false,
+  testId = 'diagram-piece',
+}: {
+  area: DrillDiagramArea;
+  part: number;
+  onPick: (part: number) => void;
+  menu?: boolean;
+  testId?: string;
+}) {
   const { t } = useTranslation();
-  const [state, dispatch] = useReducer(diagramEditorReducer, value, initialEditorState);
-  const { diagram, doc, frame, tool, selected, arrowStart, full, past, multi, snap } = state;
+  const count = areaPartCount(area);
+  if (count === 0) return null;
+  const rows = count / 2;
+  const m = 3;
+  const w = PIECE_W - 2 * m;
+  const h = PIECE_H - 2 * m;
+  const k = PIECE_PX_M;
+  const line = { fill: 'none', stroke: '#fff', strokeOpacity: 0.75, strokeWidth: 1.1 } as const;
+  const cut = { stroke: '#fff', strokeOpacity: 0.55, strokeWidth: 1, strokeDasharray: '3 3' } as const;
+  const box = (bw: number, bh: number, top: boolean) => (
+    <rect x={m + (w - bw * k) / 2} y={top ? m : m + h - bh * k} width={bw * k} height={bh * k} {...line} />
+  );
+  const titleId = `${testId}-title`;
+  return (
+    <div className="flex items-center gap-3 px-2 pb-2 pt-1" data-testid={testId}>
+      <div className="relative flex-shrink-0" style={{ width: PIECE_W, height: PIECE_H }}>
+        <svg viewBox={`0 0 ${PIECE_W} ${PIECE_H}`} width={PIECE_W} height={PIECE_H} aria-hidden="true" className="absolute inset-0">
+          <rect x={m} y={m} width={w} height={h} rx={2} {...line} fill="#2f7d3b" />
+          <path d={`M${m} ${m + h / 2} H${m + w}`} {...line} />
+          <circle cx={m + w / 2} cy={m + h / 2} r={9.15 * k} {...line} />
+          {box(40.3, 16.5, true)}
+          {box(18.3, 5.5, true)}
+          {box(40.3, 16.5, false)}
+          {box(18.3, 5.5, false)}
+          {/* Where the pieces are cut: the long centre line, and across each half for the eighths. */}
+          <path d={`M${m + w / 2} ${m} V${m + h}`} {...cut} />
+          {count === 8 && <path d={`M${m} ${m + h / 4} H${m + w} M${m} ${m + (3 * h) / 4} H${m + w}`} {...cut} />}
+        </svg>
+        <div
+          role="group"
+          aria-labelledby={titleId}
+          className="absolute grid"
+          style={{ left: m, top: m, width: w, height: h, gridTemplateColumns: 'repeat(2, 1fr)', gridTemplateRows: `repeat(${rows}, 1fr)` }}
+        >
+          {Array.from({ length: count }, (_, i) => {
+            const on = i === part;
+            return (
+              <button
+                key={i}
+                type="button"
+                {...(menu ? { role: 'menuitemradio', 'aria-checked': on } : { 'aria-pressed': on })}
+                aria-label={areaPartName(t, area, i)}
+                onClick={() => onPick(i)}
+                className={`min-h-11 rounded-[3px] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white ${
+                  on ? 'bg-action/45 shadow-[inset_0_0_0_2px_var(--color-action)]' : 'hover:bg-white/[0.12]'
+                }`}
+                data-testid={`${testId}-${i}`}
+              />
+            );
+          })}
+        </div>
+      </div>
+      <div className="flex min-w-0 flex-col gap-1">
+        <span id={titleId} className="text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3">
+          {t('training.diagram.pieceTitle', 'Where on the pitch')}
+        </span>
+        <span className="text-[15px] font-semibold leading-[1.25] text-ink" data-testid={`${testId}-name`}>
+          {areaPartName(t, area, part)}
+        </span>
+        <span className="text-[12.5px] leading-[1.35] text-ink-3">{t('training.diagram.pieceHint', 'Tap the part of the pitch the drill is on. The drawing stays as it is.')}</span>
+      </div>
+    </div>
+  );
+}
+
+interface SizeSide {
+  key: 'w' | 'h';
+  label: string;
+  min: number;
+  max: number;
+  /** The typed value as a side (whole metres within min..max), or null when not a number. */
+  clamp: (v: unknown) => number | null;
+}
+
+/**
+ * A size in metres in the "..." menu (Ruutu owner-approved r14; the futsal court owner r20): the
+ * ready sizes and "Oma koko" (each side in whole metres within its bounds, set when the field is left
+ * or Enter is pressed). The board takes the size's shape; the marks keep their places on it.
+ * `sides` are the custom fields in their order; `order` is the size's two numbers as shown.
+ */
+function SizeControl({
+  size,
+  presets,
+  sides,
+  title,
+  order,
+  note,
+  testId,
+  onSize,
+}: {
+  size: GridSize;
+  presets: readonly GridSize[];
+  sides: readonly [SizeSide, SizeSide];
+  title: string;
+  order: (size: GridSize) => [number, number];
+  /** A ready size's name under its numbers (the court's small hall), if it has one. */
+  note?: (size: GridSize) => string | undefined;
+  testId: string;
+  onSize: (size: GridSize) => void;
+}) {
+  const { t } = useTranslation();
+  const preset = presets.some((p) => p.w === size.w && p.h === size.h);
+  const [custom, setCustom] = useState(!preset);
+  const [draft, setDraft] = useState({ w: String(size.w), h: String(size.h) });
+  // The fields follow a size set elsewhere (a ready size, undo): adjusted while rendering, no effect.
+  const [shown, setShown] = useState(size);
+  if (shown.w !== size.w || shown.h !== size.h) {
+    setShown(size);
+    setDraft({ w: String(size.w), h: String(size.h) });
+  }
+  const sideOf = (key: 'w' | 'h') => (sides[0].key === key ? sides[0] : sides[1]);
+  const apply = () => {
+    const w = sideOf('w').clamp(Number(draft.w));
+    const h = sideOf('h').clamp(Number(draft.h));
+    if (w === null || h === null || draft.w.trim() === '' || draft.h.trim() === '') {
+      setDraft({ w: String(size.w), h: String(size.h) });
+      return;
+    }
+    setDraft({ w: String(w), h: String(h) });
+    if (w !== size.w || h !== size.h) onSize({ w, h });
+  };
+  const chip = (on: boolean) =>
+    `flex h-11 min-w-0 items-center justify-center whitespace-nowrap rounded-[12px] px-1 text-[12.5px] font-semibold tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+      on ? 'bg-white/[0.08] text-action ring-2 ring-inset ring-action' : 'bg-white/[0.03] text-ink-2 hover:bg-white/[0.06]'
+    }`;
+  const field = ({ key, label, min, max }: SizeSide) => (
+    <label key={key} className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[12px] bg-white/[0.04] px-2.5">
+      <span className="text-[12.5px] text-ink-3">{label}</span>
+      <input
+        type="number"
+        inputMode="numeric"
+        min={min}
+        max={max}
+        step={1}
+        value={draft[key]}
+        onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
+        onBlur={apply}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') apply();
+        }}
+        className="h-11 w-full min-w-0 bg-transparent text-right text-[15px] font-semibold tabular-nums text-ink focus:outline-none"
+        data-testid={`${testId}-${key}`}
+      />
+      <span className="text-[12.5px] text-ink-3">m</span>
+    </label>
+  );
+  return (
+    <div className="px-1 pb-1.5" data-testid={testId}>
+      <p className="flex items-baseline gap-2 px-2 pb-1 pt-0.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3" id={`${testId}-label`}>
+        {title}
+        <span className="normal-case tracking-normal tabular-nums text-ink-2" data-testid={`${testId}-value`}>
+          {t('training.diagram.gridSizeValue', '{{w}} × {{h}} m', { w: order(size)[0], h: order(size)[1] })}
+        </span>
+      </p>
+      <div role="group" aria-labelledby={`${testId}-label`} className="grid grid-cols-4 gap-1">
+        {presets.map((p) => {
+          const on = !custom && p.w === size.w && p.h === size.h;
+          return (
+            <button
+              key={`${p.w}x${p.h}`}
+              type="button"
+              role="menuitemradio"
+              aria-checked={on}
+              onClick={() => {
+                setCustom(false);
+                onSize(p);
+              }}
+              className={chip(on)}
+              data-testid={`${testId}-${p.w}x${p.h}`}
+            >
+              {note?.(p) ? (
+                <span className="flex flex-col items-center leading-[1.15]">
+                  <span>{order(p).join('\u202F×\u202F')}</span>
+                  <span className="text-[10.5px] font-medium text-ink-3">{note(p)}</span>
+                </span>
+              ) : (
+                order(p).join('\u202F×\u202F')
+              )}
+            </button>
+          );
+        })}
+        <button type="button" role="menuitemradio" aria-checked={custom} onClick={() => setCustom(true)} className={`${chip(custom)} col-span-4`} data-testid={`${testId}-custom`}>
+          {t('training.diagram.gridSizeCustom', 'Custom')}
+        </button>
+      </div>
+      {custom && (
+        <div className="flex flex-col gap-1.5 pt-1.5" data-testid={`${testId}-fields`}>
+          {sides.map(field)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Ruutu's size (owner-approved r14), in the "..." menu while the area is Ruutu: width x length as stored. */
+function GridSizeControl({ size, court, onSize }: { size: GridSize; /** The drawing's sport: its ready sizes (owner r18: indoor ones on futsal). */ court: GameType; onSize: (size: GridSize) => void }) {
+  const { t } = useTranslation();
+  const side = (key: 'w' | 'h', label: string): SizeSide => ({ key, label, min: GRID_SIZE_MIN, max: GRID_SIZE_MAX, clamp: gridSide });
+  return (
+    <SizeControl
+      size={size}
+      presets={gridSizePresets(court)}
+      sides={[side('w', t('training.diagram.gridSizeW', 'Width')), side('h', t('training.diagram.gridSizeH', 'Length'))]}
+      title={t('training.diagram.gridSizeLabel', 'Grid size')}
+      order={(g) => [g.w, g.h]}
+      testId="diagram-grid-size"
+      onSize={onSize}
+    />
+  );
+}
+
+/**
+ * The futsal court's size (owner r20, 2026-12-14), in the "..." menu on a futsal drawing's full or
+ * half court: 38 x 25 (the default), 40 x 20, 40 x 25, 30 x 15 ("small hall") and "Oma koko" within
+ * the rules' limits (length 25..42 m, width 16..25 m). Shown length x width, as a court's size is said.
+ */
+function CourtSizeControl({ size, onSize }: { size: GridSize; onSize: (size: GridSize) => void }) {
+  const { t } = useTranslation();
+  return (
+    <SizeControl
+      size={size}
+      presets={FUTSAL_COURT_PRESETS}
+      sides={[
+        { key: 'h', label: t('training.diagram.gridSizeH', 'Length'), min: FUTSAL_COURT_L_MIN, max: FUTSAL_COURT_L_MAX, clamp: futsalCourtLength },
+        { key: 'w', label: t('training.diagram.gridSizeW', 'Width'), min: FUTSAL_COURT_W_MIN, max: FUTSAL_COURT_W_MAX, clamp: futsalCourtWidth },
+      ]}
+      title={t('training.diagram.courtSizeLabel', 'Court size')}
+      order={(g) => [g.h, g.w]}
+      note={(g) => (g.w === FUTSAL_COURT_SMALL_HALL.w && g.h === FUTSAL_COURT_SMALL_HALL.h ? t('training.diagram.courtSizeSmallHall', 'small hall') : undefined)}
+      testId="diagram-court-size"
+      onSize={onSize}
+    />
+  );
+}
+
+export default function DrillDiagramEditor({ value, gameType = 'soccer', onChange, onFullscreenChange, overlay }: DrillDiagramEditorProps) {
+  const { t, i18n } = useTranslation();
+  const [state, dispatch] = useReducer(diagramEditorReducer, value, (v) => ({ ...initialEditorState(v, gameType), snapMode: readSnapMode() }));
+  const { diagram, doc, frame, tool, selected, arrowStart, full, past, multi, snapMode } = state;
+  // The drawing's own sport (owner r18): its court, its areas, its Ruutu sizes and its magnets.
+  const court = courtOf(doc);
+  // The drill's "Laji" changed: the drawing moves to that court (one step, its undo history let go).
+  useEffect(() => {
+    if (courtOf(state.doc) !== gameType) dispatch({ type: 'court', court: gameType });
+    // Only a change of the drill's sport moves the drawing, never an edit of the drawing itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameType]);
+  // "Kiinnitys" is the coach's choice on this device (like the other training views' choices).
+  const setSnapMode = (mode: SnapMode) => {
+    dispatch({ type: 'snapMode', mode });
+    writeSnapMode(mode);
+  };
   /** What a turn / mirror would take along (the selected players' arrows, the ball at their feet): lightly marked. */
   const linked = useMemo(() => {
     if (selected.length === 0) return NO_REFS;
@@ -1062,13 +1579,21 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   }, [diagram, selected]);
   const frames = frameCount(doc);
   const [sheet, setSheet] = useState<'formations' | 'colors' | null>(null);
-  /** The open menu ("..." or the marks' size); `menuFrom`: the button it drops from, where focus goes back to. */
-  const [menu, setMenu] = useState<'actions' | 'size' | null>(null);
+  /**
+   * The open menu ("...", the marks' size, the selection's "…"); `menuFrom`: the button it opens from,
+   * where focus goes back to.
+   */
+  const [menu, setMenu] = useState<'actions' | 'size' | 'item' | null>(null);
+  /** The active phase's menu (r9 phase popover), under the bar. */
+  const [phaseMenu, setPhaseMenu] = useState(false);
+  /** The guide ("Näin piirrät", the "?" on the sheet's edge), opened at its "Draw a drill" section over the editor. */
+  const [guideOpen, setGuideOpen] = useState(false);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
   const sheetActionsRef = useRef<HTMLButtonElement>(null);
   const sizeTriggerRef = useRef<HTMLButtonElement>(null);
-  const [menuFrom, setMenuFrom] = useState<'bar' | 'sheet' | 'size'>('bar');
-  const triggerOf = { bar: actionsTriggerRef, sheet: sheetActionsRef, size: sizeTriggerRef };
+  const itemMoreRef = useRef<HTMLButtonElement>(null);
+  const [menuFrom, setMenuFrom] = useState<'bar' | 'sheet' | 'size' | 'item'>('bar');
+  const triggerOf = { bar: actionsTriggerRef, sheet: sheetActionsRef, size: sizeTriggerRef, item: itemMoreRef };
   const [preview, setPreview] = useState<BoardPreview | null>(null);
 
   // Report every change up (an empty board is stored as "no diagram"); not mid-drag.
@@ -1078,6 +1603,13 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   });
   const first = useRef(true);
   const dragging = state.dragBase !== null;
+  /** An area's resize handle is being dragged (owner r13): its handles and its size in metres show. */
+  const [resizing, setResizing] = useState(false);
+  /**
+   * The finger while an arrow's end, bend or route or a gate's width is dragged (owner r14: the
+   * length in metres shows beside it, never under it); null when no such drag is on.
+   */
+  const [shaping, setShaping] = useState<DiagramPoint | null>(null);
   useEffect(() => {
     if (first.current) {
       first.current = false;
@@ -1124,7 +1656,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   }, []);
   // The form's preview: the container's width, never taller than about half the screen - shown
   // the one way every surface shows it (fitBoard: a half pitch turned, goal on the right).
-  const inlineFit = fitBoard({ w: containerW > 0 ? containerW : 340, h: Math.max(200, viewportH * 0.45) }, diagram.area, 340);
+  const inlineFit = fitBoard({ w: containerW > 0 ? containerW : 340, h: Math.max(200, viewportH * 0.45) }, diagram, 340);
   /** The form's preview shows frame 1 (a phased drill says so with a badge). */
   const firstFrame = useMemo(() => diagramAtFrame(doc, 0), [doc]);
 
@@ -1160,12 +1692,14 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const next = Math.max(EDITOR_BAR_PX, b);
     setBarBottom((prev) => (prev === next ? prev : next));
   }, [fullscreen, slot.w, slot.h]);
-  // Goals on the lines need grass past them (their nets): measured on the drawing as it was before a
-  // drag, so the pitch never resizes under the finger; it settles once the goal is let go.
-  const layoutDiagram = state.dragBase ?? diagram;
-  const goalReachKey = JSON.stringify(goalEdgeReach(layoutDiagram));
-  const goalReach = useMemo(() => JSON.parse(goalReachKey) as GoalReach, [goalReachKey]);
-  const placed = planEditorLayout(slot, diagram.area, barBottom, inlineFit.boxW, goalReach);
+  const placed = planEditorLayout(slot, diagram, barBottom, inlineFit.boxW);
+  /** A passing note (owner r16: the panels have no hint line): a refused turn; it goes after a few seconds. */
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (notice === null) return;
+    const timer = window.setTimeout(() => setNotice(null), TRANSFORM_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const fit: BoardFit = fullscreen ? placed.fit : inlineFit;
   const fieldTop = placed.top;
   const { width, height, turned } = fit;
@@ -1180,11 +1714,10 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   if (touchedVia && touchedVia.key !== onlyKey) setTouchedVia(null);
   const activeVia = touchedVia && touchedVia.key === onlyKey ? touchedVia.index : null;
   const setActiveVia = (index: number | null) => setTouchedVia(index === null ? null : { key: onlyKey, index });
-  // Handles hide while something is dragged (the finger is on one).
-  const handles = useMemo(
-    () => (dragging ? [] : handlesFor(diagram, only, width, height, disc, activeVia, turnDeg)),
-    [diagram, only, width, height, disc, dragging, activeVia, turnDeg],
-  );
+  /** The part of the board on the screen (board px), between the top bar and the sheet (for the pointer handler; set after each render below). */
+  const visibleRef = useRef<BoardRect | undefined>(undefined);
+  /** The handles drawn now (a box's side handles are hit-tested from them, owner r13). */
+  const drawnHandlesRef = useRef<readonly DiagramHandle[]>([]);
   const newText = t('training.diagram.newText', 'Text');
 
   // ---- pointer handling (tap, drag, handles, drawn arrows / zones, lasso) ----
@@ -1217,6 +1750,27 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   /** The last tap on a waypoint (a second one soon after takes it away). */
   const lastViaTap = useRef<{ index: number; time: number } | null>(null);
   /** The finger in the board's own pixels (a turned display maps back, see boxToBoard). */
+  /**
+   * The guides' landmarks and snap distance for a drag on a board drawn `w` x `h` px (zoom included):
+   * GUIDE_SNAP_PX screen pixels whatever the size or zoom, so the pull feels the same everywhere.
+   */
+  const alignInput = (w: number, h: number): AlignInput => {
+    const config = trainingFieldConfig(diagram);
+    const marks = pitchLandmarks(diagram.area, w, h, config, areaPartOf(diagram));
+    // (Owner r13: an area's edges line up with the pitch's own lines too.)
+    const lines = pitchEdgeLines(diagram.area, w, h, config, areaPartOf(diagram));
+    return {
+      landmarks: { xs: marks.xs.map((x) => (x / w) * PITCH_WIDTH), ys: marks.ys.map((y) => (y / h) * PITCH_LENGTH) },
+      edges: { xs: lines.xs.map((x) => (x / w) * PITCH_WIDTH), ys: lines.ys.map((y) => (y / h) * PITCH_LENGTH) },
+      tol: [(GUIDE_SNAP_PX / w) * PITCH_WIDTH, (GUIDE_SNAP_PX / h) * PITCH_LENGTH],
+      // Equal spacing (owner r14): another item is in the row when its centre is within a disc's radius.
+      band: (() => {
+        const discPx = disc * itemScaleOf(diagram) * (width > 0 ? w / width : 1);
+        return [(discPx / w) * PITCH_WIDTH, (discPx / h) * PITCH_LENGTH] as [number, number];
+      })(),
+    };
+  };
+
   const local = (e: React.PointerEvent): { px: DiagramPoint; at: DiagramPoint; w: number; h: number } => {
     const rect = boardRef.current?.getBoundingClientRect();
     const p = boxToBoard(e.clientX - (rect?.left ?? 0), e.clientY - (rect?.top ?? 0), rect?.width || fit.boxW, rect?.height || fit.boxH, turned);
@@ -1242,9 +1796,10 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   );
   /** The item under a press, whatever tool is on (round 5: an item is selected and moved with any tool). */
   const hitAt = useCallback(
-    (at: DiagramPoint, w: number, h: number) => {
+    /** `skipLocked`: a locked item is not there (owner r14: a drag on it, or another tool's tap, goes through it). */
+    (at: DiagramPoint, w: number, h: number, skipLocked = false) => {
       const r = reachAt(w);
-      return hitTest(diagram, at, w, h, r.item, r.discPx, turnDeg, r.line);
+      return hitTest(diagram, at, w, h, r.item, r.discPx, turnDeg, r.line, skipLocked);
     },
     [diagram, reachAt, turnDeg],
   );
@@ -1253,10 +1808,29 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     [diagram, reachAt],
   );
 
+  /**
+   * Owner r11 "nuoli pelaajasta": with Syöttö / Kuljetus / Juoksu on, a drag that starts on a
+   * player or the ball draws the arrow from it, its start on the item's centre (as an end tapped on
+   * a player). Not while "select several" is on (a drag there moves the selection).
+   */
+  const arrowFromItem = (hit: DiagramItemRef): { tool: ArrowTool; from: DiagramPoint } | undefined => {
+    if (!isArrowTool(tool) || multi) return undefined;
+    if (hit.list === 'players') {
+      const p = diagram.players[hit.index];
+      return p ? { tool, from: [p.x, p.y] } : undefined;
+    }
+    if (hit.list === 'objects') {
+      const o = diagram.objects[hit.index];
+      return o?.type === 'ball' ? { tool, from: [o.x, o.y] } : undefined;
+    }
+    return undefined;
+  };
+
   const tapAt = useCallback(
     /** `pick`: an item under the tap is selected (the keyboard's Enter places with the tool, as before). */
     (at: DiagramPoint, w: number, h: number, pick = true) => {
-      const hit = pick || tool === 'select' ? hitAt(at, w, h) : null;
+      // Lukitse (owner r14): Valitse selects a locked item with a tap; any other tool reaches what is under it.
+      const hit = pick || tool === 'select' ? hitAt(at, w, h, tool !== 'select') : null;
       const snapPoint = isArrowTool(tool) ? snapAt(at, w, h) : undefined;
       dispatch({ type: 'tap', at, hit, snap: snapPoint, text: newText });
     },
@@ -1309,15 +1883,24 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     }
     const { px, at, w, h } = local(e);
     let target: Target;
-    const handle = hitHandle(handlesFor(diagram, only, w, h, boardDiscRadius(w, false, diagram.area), activeVia, turnDeg), px, HIT_RADIUS);
+    // A box's side handles (owner r13) are the ones drawn (which edge middles show depends on the
+    // box's size on the board, not on the zoom), brought to this press's scale.
+    const isSide = (x: DiagramHandle) => x.kind === 'resize' && x.index !== undefined;
+    const sides = width > 0 && height > 0 ? drawnHandlesRef.current.filter(isSide).map((x): DiagramHandle => ({ ...x, at: [(x.at[0] * w) / width, (x.at[1] * h) / height] })) : [];
+    const others = handlesFor(diagram, only, w, h, boardDiscRadius(w, false, diagram.area), activeVia, turnDeg, visibleRef.current).filter((x) => !isSide(x));
+    const handle = hitHandle([...others, ...sides], px, HIT_RADIUS);
     // Round 5: a press on an item is the item's whatever tool is on (a tap selects it, a drag moves
     // it); only a press on the grass places or draws with the tool.
-    const hit = handle ? null : hitAt(at, w, h);
+    // Lukitse (owner r14): a locked item is never grabbed - the press goes to what is under it (another
+    // item, or the tool on the grass); a tap with Valitse or a long press still selects it.
+    const anyHit = handle ? null : hitAt(at, w, h);
+    const lockedHit = anyHit && isLocked(diagram, anyHit) ? anyHit : null;
+    const hit = lockedHit ? hitAt(at, w, h, true) : anyHit;
     // On the line of the one selected arrow: shape its route (a new waypoint follows the finger).
-    const route = hit && only && !multi && hit.list === 'arrows' && sameRef(hit, only) ? insertVia(diagram.arrows[hit.index], at, diagram.area) : null;
-    if (handle) target = { kind: 'handle', handle: handle.kind, index: handle.index };
+    const route = hit && only && !multi && hit.list === 'arrows' && sameRef(hit, only) ? insertVia(diagram.arrows[hit.index], at, diagram) : null;
+    if (handle) target = { kind: 'handle', handle: handle.kind, index: handle.index, offset: handle.offset };
     else if (route) target = { kind: 'route', at, index: route.index };
-    else if (hit) target = { kind: 'item', hit };
+    else if (hit) target = { kind: 'item', hit, arrow: arrowFromItem(hit) };
     else if (tool === 'pen') {
       target = { kind: 'pen' };
       stroke.current = { points: [at], lastPx: px };
@@ -1327,10 +1910,12 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const g: Gesture = { pointerId: e.pointerId, startPx: px, startAt: at, target, moved: false };
     gesture.current = g;
     stopHold();
-    if (target.kind === 'item') {
+    // A locked item under the press (owner r14): held still, it joins "select several" too.
+    const holdOn = target.kind === 'item' ? target.hit : lockedHit;
+    if (holdOn) {
       // Held still on an item: "select several" with it (a press that moves first is a drag, as before;
       // one that moves after the long press drags the whole selection).
-      const hit = target.hit;
+      const hit = holdOn;
       holdTimer.current = window.setTimeout(() => {
         holdTimer.current = null;
         if (gesture.current !== g || g.moved) return;
@@ -1363,8 +1948,14 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       if (Math.hypot(px[0] - g.startPx[0], px[1] - g.startPx[1]) < DRAG_THRESHOLD) return;
       g.moved = true;
       stopHold();
-      if (g.target.kind === 'item') dispatch({ type: 'dragStart', hit: g.target.hit });
-      else if (g.target.kind === 'handle' || g.target.kind === 'route') dispatch({ type: 'dragStart' });
+      // An arrow tool, a drag from a player or the ball: the arrow starts on it (held still first = move it).
+      if (g.target.kind === 'item' && g.target.arrow && !g.held) g.target = { kind: 'arrow', ...g.target.arrow };
+      if (g.target.kind === 'item') dispatch({ type: 'dragStart', hit: g.target.hit, align: snapMode === 'guides' ? alignInput(w, h) : undefined });
+      else if (g.target.kind === 'handle' && g.target.handle === 'resize') {
+        // An area's size (owner r13): its edges snap with the guides; the handles and the size in metres stay up.
+        dispatch({ type: 'dragStart', align: snapMode === 'guides' ? alignInput(w, h) : undefined });
+        setResizing(true);
+      } else if (g.target.kind === 'handle' || g.target.kind === 'route') dispatch({ type: 'dragStart' });
     }
     switch (g.target.kind) {
       case 'item':
@@ -1372,10 +1963,12 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         break;
       case 'handle':
         // The "x" is not dragged.
-        if (g.target.handle !== 'viaRemove') dispatch({ type: 'dragHandle', handle: g.target.handle, at, index: g.target.index, turn: turnDeg });
+        if (g.target.handle !== 'viaRemove') dispatch({ type: 'dragHandle', handle: g.target.handle, at, index: g.target.index, turn: turnDeg, offset: g.target.offset });
+        if (g.target.handle !== 'rotate' && g.target.handle !== 'resize' && g.target.handle !== 'viaRemove') setShaping(at);
         break;
       case 'route':
         dispatch({ type: 'dragHandle', handle: 'via', at, insertAt: g.target.at });
+        setShaping(at);
         break;
       case 'pen': {
         const s = stroke.current;
@@ -1417,6 +2010,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     stopHold();
     const { at, w, h } = local(e);
     setPreview(null);
+    setShaping(null);
     const path = stroke.current;
     stroke.current = null;
     // The long press did its job (the item is in the selection): lifting the finger is not a tap.
@@ -1466,6 +2060,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         break;
       case 'handle':
         dispatch({ type: 'dragEnd' });
+        setResizing(false);
         if (g.target.handle === 'via' && g.target.index !== undefined) setActiveVia(g.target.index);
         break;
       case 'route':
@@ -1494,7 +2089,9 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     gesture.current = null;
     stroke.current = null;
     setPreview(null);
+    setShaping(null);
     dispatch({ type: 'dragCancel' });
+    setResizing(false);
   };
 
   const onBoardKey = (e: React.KeyboardEvent) => {
@@ -1509,7 +2106,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     }
     if (selected.length === 0) return;
     const step = e.shiftKey ? 5 : 1;
-    const k = evenK(diagram.area);
+    const k = evenK(diagram);
     // Screen directions in even units; a turned display maps them onto the board.
     const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     if (moves[e.key]) {
@@ -1541,7 +2138,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   let hint: string;
   if (full) hint = t('training.diagram.hintFull', 'The board is full for this item.');
   else if (selected.length > 1) hint = t('training.diagram.hintGroup', '{{n}} selected: drag one to move them all. Tap the empty field to let go.', { n: selected.length });
+  else if (only && isLocked(diagram, only))
+    hint = t('training.diagram.hintLocked', '{{name}} is locked. To move it, tap the lock in the bottom panel.', { name: itemName(t, diagram, only) });
   else if (only?.list === 'arrows') hint = t('training.diagram.hintRoute', 'Drag the line to add a bend point. Double-tap a point to remove it.');
+  else if (only?.list === 'zones' && diagram.zones[only.index]?.kind === 'rect')
+    hint = t('training.diagram.hintArea', '{{name}} · drag to move, or a corner or an edge to resize', { name: itemName(t, diagram, only) });
   else if (only) hint = t('training.diagram.hintSelected', '{{name}} · drag to move', { name: itemName(t, diagram, only) });
   else if (tool === 'select' && frame > 0 && !multi) {
     hint = t('training.phases.hintFrame', 'Phase {{n}}: move the players and the ball to where they go.', { n: frame + 1 });
@@ -1552,11 +2153,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   } else if (isArrowTool(tool)) {
     hint = arrowStart
       ? t('training.diagram.hintArrowEnd', 'Tap where the arrow ends.')
-      : t('training.diagram.hintArrowStart', 'Drag from start to end, or tap the start.');
+      : t('training.diagram.hintArrowStart', 'Drag from a player or the ball, or tap where the arrow starts.');
   } else if (tool === 'pen') {
     hint = t('training.diagram.hintPen', 'Draw with your finger. Pick the colour below.');
   } else if (isZoneTool(tool)) {
-    hint = t('training.diagram.hintZone', 'Tap the field, or drag its size: {{tool}}', { tool: toolLabel(t, tool) });
+    hint = t('training.diagram.hintZone', 'Tap the field, or drag its size: {{tool}}. Select an area to resize it from its corners and edges.', { tool: toolLabel(t, tool) });
   } else {
     hint = t('training.diagram.hintPlace', 'Tap the field to place: {{tool}}', { tool: toolLabel(t, tool) });
   }
@@ -1652,40 +2253,192 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     if (openStill) noteOpenHeight(sheetSize.h);
   }, [openStill, sheetSize.h, noteOpenHeight]);
   const fieldLeft = placed.left;
-  // The selection sheet never covers what is selected: the pitch slides up just enough (kept still while dragging).
-  let wantLift = 0;
-  if (showSelection && measured && sheetSize.h > 0) {
-    const ys = selected.map((r) => {
-      const [ux, uy] = itemAnchor(diagram, r);
-      return boardToBox((ux / PITCH_WIDTH) * width, (uy / PITCH_LENGTH) * height, width, height, turned).y;
-    });
-    const lowest = fieldTop + view.y + view.s * Math.max(...ys) + disc * view.s + 14;
-    wantLift = Math.max(0, Math.round(lowest - (sheetTop - 8)));
+  // The selection and its handles keep LIFT_GAP_PX clear of the selection panel (owner r15): where
+  // they reach on the screen (px from the room's top) with the board where it is now (not slid up).
+  const liftHandles = useMemo(
+    () => (showSelection ? handlesFor(diagram, only, width, height, disc, activeVia, turnDeg).filter((h) => h.kind !== 'rotate') : []),
+    [showSelection, diagram, only, width, height, disc, activeVia, turnDeg],
+  );
+  let selReach: { top: number; bottom: number } | null = null;
+  if (showSelection && measured && width > 0 && height > 0) {
+    const ys: number[] = [];
+    const reach = (bx: number, by: number, pad: number) => {
+      const y = fieldTop + view.y + view.s * boardToBox(bx, by, width, height, turned).y;
+      ys.push(y - pad * view.s, y + pad * view.s);
+    };
+    const px = ([x, y]: DiagramPoint): [number, number] => [(x / PITCH_WIDTH) * width, (y / PITCH_LENGTH) * height];
+    const markPad = (scale: number) => disc * itemScaleOf(diagram) * scale + 8;
+    for (const r of selected) {
+      if (r.list === 'players' || r.list === 'objects' || r.list === 'texts') {
+        const item = r.list === 'players' ? diagram.players[r.index] : r.list === 'objects' ? diagram.objects[r.index] : diagram.texts[r.index];
+        if (!item) continue;
+        // A goal's net reaches out further than a disc.
+        const goal = r.list === 'objects' && isGoalObject(diagram.objects[r.index].type);
+        reach(...px([item.x, item.y]), markPad(ownScale(item)) * (goal ? 1.6 : 1));
+      } else if (r.list === 'zones') {
+        const z = diagram.zones[r.index];
+        const b = z ? zoneBounds(z, diagram) : null;
+        if (b) for (const p of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]] as DiagramPoint[]) reach(...px(p), 6);
+        else if (z && z.kind === 'line') for (const p of [[z.x, z.y], [z.x2, z.y2]] as DiagramPoint[]) reach(...px(p), 8);
+      } else if (r.list === 'arrows') {
+        const a = diagram.arrows[r.index];
+        if (a) for (const p of routePoints(a)) reach(...px(p), 8);
+      } else {
+        const d = (diagram.drawings ?? [])[r.index];
+        if (d) for (const p of d.points) reach(...px(p), 6);
+      }
+    }
+    // The handles (a box's corners and sides, an arrow's ends and bends): their discs too. Not the turn
+    // handle: handlesFor already keeps it on the part of the board in view.
+    for (const h of liftHandles) reach(h.at[0], h.at[1], 14);
+    if (ys.length) selReach = { top: Math.min(...ys), bottom: Math.max(...ys) };
   }
-  const [lift, setLift] = useState(0);
-  if (!dragging && wantLift !== lift) setLift(wantLift);
+  const wantLift = selReach && sheetSize.h > 0 ? selectionLift(selReach, barBottom, sheetTop) : 0;
+  /**
+   * The board's slide (owner r15). Worked out again whenever the selection, its handles or the panel
+   * change; kept still while something is dragged. Once the coach pinches or pans with the board slid
+   * up, it is theirs: it stays where it is (held) for this selection, and after the selection closes
+   * while they are still zoomed in (so what they zoomed to never jumps); back to fit, or with nothing
+   * held, it glides back down.
+   */
+  const selKey = showSelection ? selected.map((r) => `${r.list}:${r.index}`).join(',') : '';
+  const [slide, setSlide] = useState<{ lift: number; held: boolean; key: string; view: ZoomView }>({ lift: 0, held: false, key: '', view: ZOOM_FIT });
+  let nextSlide = slide;
+  if (!dragging) {
+    if (showSelection) {
+      if (nextSlide.key !== selKey) nextSlide = { lift: wantLift, held: false, key: selKey, view };
+      else if (nextSlide.view !== view) nextSlide = { ...nextSlide, view, held: nextSlide.held || nextSlide.lift > 0 };
+      if (!nextSlide.held && nextSlide.lift !== wantLift) nextSlide = { ...nextSlide, lift: wantLift };
+    } else if (!(nextSlide.held && zoomed) && (nextSlide.lift !== 0 || nextSlide.key !== '' || nextSlide.held)) {
+      nextSlide = { lift: 0, held: false, key: '', view };
+    }
+  }
+  if (nextSlide !== slide) setSlide(nextSlide);
+  const lift = nextSlide.lift;
   /** How far the field is moved up (px): only for a selection (owner r6d: the open sheet lies over it). */
   const shift = lift;
+  // The part of the board on the screen (board px): below the top bar, above the sheet, through the zoom.
+  // A turn handle is kept inside it (owner 2026-12-13: never under the sheet or the bar).
+  let visible: BoardRect | undefined;
+  if (fullscreen && measured) {
+    const boxTop = fieldTop - shift;
+    const toBoard = (X: number, Y: number) => {
+      const bx = (X - fieldLeft - view.x) / view.s;
+      const by = (Y - boxTop - view.y) / view.s;
+      return boxToBoard(bx, by, fit.boxW, fit.boxH, turned);
+    };
+    const a = toBoard(0, barBottom);
+    const b = toBoard(slot.w, sheetTop);
+    visible = { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) };
+  }
+  useLayoutEffect(() => {
+    visibleRef.current = visible;
+  });
+  const visibleKey = visible ? `${Math.round(visible.x0)},${Math.round(visible.y0)},${Math.round(visible.x1)},${Math.round(visible.y1)}` : '';
+  // Handles hide while something is dragged (the finger is on one).
+  // (The visible part by its rounded key, so a sub-pixel change does not recompute.)
+  const handles = useMemo(() => {
+    if (dragging && !resizing) return [];
+    const [x0, y0, x1, y1] = visibleKey ? visibleKey.split(',').map(Number) : [];
+    return handlesFor(diagram, only, width, height, disc, activeVia, turnDeg, visibleKey ? { x0, y0, x1, y1 } : undefined);
+  }, [diagram, only, width, height, disc, dragging, resizing, activeVia, turnDeg, visibleKey]);
+  useLayoutEffect(() => {
+    drawnHandlesRef.current = handles;
+  });
+
+  // The area's size while it is resized (owner r13): from the real pitch's metres, gone on lift.
+  const sizedZone = resizing && dragging && only?.list === 'zones' ? diagram.zones[only.index] : undefined;
+  let zoneLabel: { index?: number; at?: DiagramPoint; text: string } | null = null;
+  if (sizedZone && sizedZone.kind !== 'line' && only && width > 0 && height > 0) {
+    const [mx, my] = metresPerPx(diagram, width, height);
+    const rad = ((sizedZone.rot ?? 0) * Math.PI) / 180;
+    const c = Math.cos(rad);
+    const sn = Math.sin(rad);
+    // Each side's length on the screen (px) through the metres across and along.
+    const lx = (sizedZone.w * width) / PITCH_WIDTH;
+    const ly = (sizedZone.h * height) / PITCH_LENGTH;
+    const wm = roundMetres(lx * Math.hypot(c * mx, sn * my));
+    const hm = roundMetres(ly * Math.hypot(sn * mx, c * my));
+    const fmt = (n: number) => n.toLocaleString(i18n?.language, { maximumFractionDigits: 1 });
+    zoneLabel = { index: only.index, text: t('training.diagram.areaSize', '{{w}} × {{h}} m', { w: fmt(wm), h: fmt(hm) }) };
+  }
+  // A new area drawn by dragging (owner r14): its box's size in the same metres, at its middle.
+  if (!previewing && preview?.kind === 'zone' && preview.tool !== 'zone_line' && width > 0 && height > 0) {
+    const [mx, my] = metresPerPx(diagram, width, height);
+    const [x1, y1] = [(preview.from[0] / PITCH_WIDTH) * width, (preview.from[1] / PITCH_LENGTH) * height];
+    const [x2, y2] = [(preview.to[0] / PITCH_WIDTH) * width, (preview.to[1] / PITCH_LENGTH) * height];
+    if (Math.abs(x2 - x1) > 4 && Math.abs(y2 - y1) > 4) {
+      const fmt = (n: number) => n.toLocaleString(i18n?.language, { maximumFractionDigits: 1 });
+      const text = t('training.diagram.areaSize', '{{w}} × {{h}} m', { w: fmt(roundMetres(Math.abs(x2 - x1) * mx)), h: fmt(roundMetres(Math.abs(y2 - y1) * my)) });
+      zoneLabel = { at: [(x1 + x2) / 2, (y1 + y2) / 2], text };
+    }
+  }
+
+  // A length in metres while the finger is down (owner r14): an arrow drawn or shaped (along its
+  // curve or route), a gate stretched - the area labels' metres (metresPerPx). Beside the middle of
+  // the path, on the side away from the finger, upright; gone when the finger lifts.
+  let measure: { at: DiagramPoint; text: string } | null = null;
+  if (!previewing && width > 0 && height > 0) {
+    const bpx = (p: DiagramPoint): DiagramPoint => [(p[0] / PITCH_WIDTH) * width, (p[1] / PITCH_LENGTH) * height];
+    let poly: DiagramPoint[] | null = null;
+    let finger: DiagramPoint | null = null;
+    if (preview?.kind === 'arrow') {
+      poly = arrowPolyline({ kind: preview.arrow, from: preview.from, to: preview.to }, bpx);
+      finger = bpx(preview.to);
+    } else if (preview?.kind === 'zone' && preview.tool === 'zone_line') {
+      // A new line drawn by dragging (owner r14): its length.
+      poly = [bpx(preview.from), bpx(preview.to)];
+      finger = bpx(preview.to);
+    } else if (shaping && dragging && only?.list === 'arrows' && diagram.arrows[only.index]) {
+      poly = arrowPolyline(diagram.arrows[only.index], bpx);
+      finger = bpx(shaping);
+    } else if (shaping && dragging && only?.list === 'objects' && !!diagram.objects[only.index] && isStretchObject(diagram.objects[only.index].type)) {
+      // A gate's width or a bench's length (owner r18) while it is stretched.
+      const o = diagram.objects[only.index];
+      const half = stretchHalfPx(o, disc * itemScaleOf(diagram) * ownScale(o), width / PITCH_WIDTH, diagram);
+      const rad = ((o.rot ?? 0) * Math.PI) / 180;
+      const c = bpx([o.x, o.y]);
+      poly = [
+        [c[0] - Math.cos(rad) * half, c[1] - Math.sin(rad) * half],
+        [c[0] + Math.cos(rad) * half, c[1] + Math.sin(rad) * half],
+      ];
+      finger = bpx(shaping);
+    }
+    if (poly && finger && poly.length >= 2) {
+      const total = polylineLength(poly);
+      const metres = pathMetres(poly, metresPerPx(diagram, width, height));
+      if (total > 4 && metres > 0) {
+        const { p: mid, dir } = pointAlong(poly, total / 2);
+        const fingerGap = MEASURE_FINGER_GAP_PX / Math.max(1, view.s);
+        const off = MEASURE_OFFSET_PX / Math.max(1, view.s);
+        const sides: DiagramPoint[] = [
+          [mid[0] - dir[1] * off, mid[1] + dir[0] * off],
+          [mid[0] + dir[1] * off, mid[1] - dir[0] * off],
+        ];
+        const away = (p: DiagramPoint) => Math.hypot(p[0] - finger![0], p[1] - finger![1]);
+        let at = away(sides[0]) >= away(sides[1]) ? sides[0] : sides[1];
+        // The finger on the middle (a bend dragged): further along the path, away from it.
+        if (away(at) < fingerGap) {
+          const s = (at[0] - finger[0]) * dir[0] + (at[1] - finger[1]) * dir[1] >= 0 ? 1 : -1;
+          at = [at[0] + dir[0] * s * fingerGap, at[1] + dir[1] * s * fingerGap];
+        }
+        at = [Math.min(width - 24, Math.max(24, at[0])), Math.min(height - 14, Math.max(14, at[1]))];
+        const fmt = (n: number) => n.toLocaleString(i18n?.language, { maximumFractionDigits: 1 });
+        measure = { at, text: t('training.diagram.lengthM', '{{n}} m', { n: fmt(roundMetres(metres)) }) };
+      }
+    }
+  }
 
   // Screen readers hear every hint from the live region; while zoomed (nothing selected) how to get back.
   const liveHint = zoomed && selected.length === 0 ? t('training.diagram.hintZoom', 'Two fingers: zoom and move · double-tap fits') : hint;
-  // Style A: the tool in use and a short "what now" sit in the sheet's top edge, beside the grip (no pill over the pitch).
-  let edgeText: string;
-  if (full) edgeText = t('training.diagram.edge.full', 'the board is full');
-  else if (tool === 'select' && frame > 0 && !multi) edgeText = t('training.diagram.edge.frame', 'phase {{n}}: move', { n: frame + 1 });
-  else if (multi) edgeText = t('training.diagram.edge.multi', '{{n}} selected · tap to add', { n: selected.length });
-  else if (tool === 'select') edgeText = t('training.diagram.edge.select', 'tap, or drag over');
-  else if (isArrowTool(tool)) edgeText = arrowStart ? t('training.diagram.edge.arrowEnd', 'tap the end') : t('training.diagram.edge.arrowStart', 'drag start to end');
-  else if (tool === 'pen') edgeText = t('training.diagram.edge.pen', 'draw with a finger');
-  else if (isZoneTool(tool)) edgeText = t('training.diagram.edge.zone', 'tap or drag');
-  else edgeText = t('training.diagram.edge.place', 'tap the field');
-  const edgeGlyph = MAGNET_TOOLS.includes(tool);
 
   const areaName = (a: DrillDiagramArea) => t(`training.diagram.areaName.${a}`, AREA_FALLBACK[a]);
-  const areaChoices = AREAS;
-  const menuItem = `flex min-h-[48px] w-full items-center gap-3 rounded-[12px] px-3 text-left text-[15px] font-semibold text-ink hover:bg-white/[0.06] focus:bg-white/[0.08] focus:outline-none disabled:opacity-35`;
+  /** The short name under an area's pictogram in the "..." menu (Koko, not Koko kenttä). */
+  const areaShort = (a: DrillDiagramArea) => (a === 'full' ? t('training.diagram.areaShort.full', 'Full') : areaName(a));
+  const areaChoices = areasFor(court);
+  const menuItem = MENU_ROW;
   const closeMenu = () => setMenu(null);
-  const openMenu = (which: 'actions' | 'size', from: 'bar' | 'sheet' | 'size') => {
+  const openMenu = (which: 'actions' | 'size' | 'item', from: 'bar' | 'sheet' | 'size' | 'item') => {
     const same = menu === which && menuFrom === from;
     setMenuFrom(from);
     setMenu(same ? null : which);
@@ -1721,13 +2474,17 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           <DrillDiagramBoard
             diagram={previewing ? playback.diagram : diagram}
             width={width}
-            gameType={gameType}
+           
             selected={previewing ? undefined : selected}
             linked={previewing ? undefined : linked}
             arrowStart={previewing ? null : arrowStart}
             handles={previewing ? undefined : handles}
             preview={previewing ? null : preview}
-            grid={snap && !previewing}
+            grid={snapMode === 'grid' && !previewing}
+            guides={previewing ? null : state.guides}
+            zoneLabel={previewing ? null : zoneLabel}
+            measure={measure}
+            lockBadges={!previewing}
             ariaLabel={summary}
             turn={turnDeg}
             arrowOpacity={previewing ? playback.arrowOpacity : 1}
@@ -1747,93 +2504,175 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
 
   const undoLabel = t('training.diagram.undo', 'Undo');
   const scale = itemScaleOf(diagram);
-  const sizeDots = (
-    <svg width={20} height={10} viewBox="0 0 22 10" className="flex-shrink-0" aria-hidden="true">
-      <circle cx={3} cy={5} r={2} fill="#94a3b8" />
-      <circle cx={9} cy={5} r={2.6} fill="#94a3b8" />
-      <circle cx={17} cy={5} r={4} fill="#fff" />
-    </svg>
-  );
   const menuUp = menuFrom !== 'bar';
+  // The selection's "…" (owner r15): Tuo eteen / Vie taakse, which are seldom needed.
+  const canFront = canReorder(diagram, selected, 'front');
+  const canBack = canReorder(diagram, selected, 'back');
   const menus = (
     <>
       {menu === 'size' && (
-        <BarMenu label={t('training.diagram.size', 'Size of marks')} onClose={closeMenu} triggerRef={triggerOf[menuFrom]} align={menuFrom === 'size' ? 'start' : 'end'} up={menuUp} testId="diagram-size">
-          {DIAGRAM_SIZE_STEPS.map((value) => {
-            const on = scale === value;
-            return (
-              <button
-                key={value}
-                type="button"
-                role="menuitemradio"
-                aria-checked={on}
-                onClick={() => {
-                  dispatch({ type: 'itemScale', value });
-                  closeMenu();
-                }}
-                className={`${menuItem} ${on ? 'text-action' : ''}`}
-                data-testid={`diagram-size-${value}`}
-              >
-                <span className="flex-1">{sizeName(t, value)}</span>
-                {on && <HiCheck className="h-5 w-5 flex-shrink-0" aria-hidden="true" />}
-              </button>
-            );
-          })}
-          <p className="px-3 pb-1 pt-1.5 text-[13px] leading-snug text-ink-3">
-            {t('training.diagram.sizeHint', "Smaller marks suit a drill on a big area. One player's or thing's own size: select it.")}
+        // "Koko ja viivat" (owner-approved r10, 2026-12-13): the marks' size and the pitch's lines, one popover.
+        <BarMenu
+          label={t('training.diagram.lookChip', 'Size and lines')}
+          onClose={closeMenu}
+          triggerRef={triggerOf[menuFrom]}
+          align={menuFrom === 'size' ? 'start' : 'end'}
+          up={menuUp}
+          testId="diagram-size"
+          width={LOOK_POPOVER_W}
+        >
+          <p className={MENU_TITLE} id="diagram-size-label">
+            {t('training.diagram.size', 'Size of marks')}
+          </p>
+          <div role="group" aria-labelledby="diagram-size-label" className="flex gap-1 pb-1.5 pt-0.5">
+            {DIAGRAM_SIZE_STEPS.map((value, i) => {
+              const on = scale === value;
+              const dot = [1.6, 2.4, 3.3, 4.4][i] ?? 3.3;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={on}
+                  onClick={() => dispatch({ type: 'itemScale', value })}
+                  className={`flex h-[54px] min-w-0 flex-1 flex-col items-center justify-center gap-[5px] rounded-[12px] text-[11.5px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                    on ? 'bg-white/[0.08] text-action ring-2 ring-inset ring-action' : 'text-ink-2 hover:bg-white/[0.05]'
+                  }`}
+                  data-testid={`diagram-size-${value}`}
+                >
+                  <svg width={dot * 2 + 2} height={dot * 2 + 2} aria-hidden="true">
+                    <circle cx={dot + 1} cy={dot + 1} r={dot} fill={on ? 'currentColor' : '#e2e8f0'} />
+                  </svg>
+                  <span className="max-w-full truncate">{sizeName(t, value)}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="mx-2 my-1 h-px bg-white/10" role="separator" />
+          <p className={MENU_TITLE} id="diagram-lines-label">
+            {t('training.diagram.linesLabel', 'Pitch lines')}
+          </p>
+          <div role="group" aria-labelledby="diagram-lines-label" className="flex gap-1.5 pb-1 pt-0.5" data-testid="diagram-lines-choices">
+            {PITCH_LINES_STYLES.map((k) => {
+              const on = linesOf(diagram) === k;
+              const off = !hasPitchLines(diagram.area);
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={on}
+                  aria-disabled={off || undefined}
+                  onClick={() => {
+                    if (!off) dispatch({ type: 'lines', value: k });
+                  }}
+                  className={`flex min-w-0 flex-1 flex-col items-center gap-1.5 rounded-[12px] py-2 text-[12.5px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                    on ? 'bg-white/[0.08] text-action ring-2 ring-inset ring-action' : 'bg-white/[0.03] text-ink-2'
+                  } ${off ? 'opacity-40' : ''}`}
+                  data-testid={`diagram-lines-${k}`}
+                >
+                  <LinesPreview area={off ? 'grid' : court === 'futsal' ? 'half' : 'quarter'} lines={k} court={court} />
+                  <span className="max-w-full truncate">{linesName(t, k)}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="px-2 pb-2 pt-1 text-[12.5px] leading-[1.35] text-ink-3" data-testid="diagram-lines-note">
+            {hasPitchLines(diagram.area)
+              ? t('training.diagram.linesNote', 'Applies to the whole drill, the share picture and the PDF too.')
+              : t('training.diagram.linesGridNote', 'The grid square only has an edge line, so its lines cannot be changed. The choice comes back when you switch the area to a pitch.')}
           </p>
         </BarMenu>
       )}
       {menu === 'actions' && (
-        <BarMenu label={t('training.diagram.actions', 'More actions')} onClose={closeMenu} triggerRef={triggerOf[menuFrom]} align="end" up={menuUp} testId="diagram-actions-menu">
-          {/* The field type (round 4: in "..." - the start card offers it first). */}
-          <p className="px-3 pb-0.5 pt-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3" id="diagram-area-label">
-            {t('training.diagram.area', 'Area')}
+        <BarMenu label={t('training.diagram.actions', 'More actions')} onClose={closeMenu} triggerRef={triggerOf[menuFrom]} align="end" up={menuUp} testId="diagram-actions-menu" width={ACTIONS_MENU_W}>
+          {/* The field (owner-approved r9 menu, 2026-12-13): one row of four pictograms, the chosen one ringed amber. */}
+          <p className={MENU_TITLE} id="diagram-area-label">
+            {t('training.diagram.areaField', 'Pitch')}
           </p>
-          <div role="group" aria-labelledby="diagram-area-label" className="flex flex-col gap-0.5" data-testid="diagram-area-choices">
-            {areaChoices.map((a) => (
-              <button
-                key={a}
-                type="button"
-                role="menuitemradio"
-                aria-checked={diagram.area === a}
-                onClick={() => {
-                  dispatch({ type: 'area', area: a });
-                  closeMenu();
-                }}
-                className={`${menuItem} ${diagram.area === a ? 'text-action' : ''}`}
-                data-testid={`diagram-area-${a}`}
-              >
-                <AreaPictogram area={a} className="h-8 w-8 flex-shrink-0" />
-                <span className="flex-1">{areaName(a)}</span>
-                {diagram.area === a && <HiCheck className="h-5 w-5 flex-shrink-0" aria-hidden="true" />}
-              </button>
-            ))}
+          <div role="group" aria-labelledby="diagram-area-label" className="flex gap-1 pb-1.5 pt-1" data-testid="diagram-area-choices">
+            {areaChoices.map((a) => {
+              const on = diagram.area === a;
+              return (
+                <button
+                  key={a}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={on}
+                  aria-label={areaName(a)}
+                  onClick={() => {
+                    dispatch({ type: 'area', area: a });
+                    closeMenu();
+                  }}
+                  className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-[12px] pb-[7px] pt-2 text-[11px] font-semibold tracking-[-0.01em] focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                    on ? 'bg-white/[0.08] text-action ring-2 ring-inset ring-action' : 'text-ink-2 hover:bg-white/[0.06]'
+                  }`}
+                  data-testid={`diagram-area-${a}`}
+                >
+                  <AreaPictogram area={a} className="h-10 w-10 flex-shrink-0" />
+                  <AreaLabel text={areaShort(a)} />
+                </button>
+              );
+            })}
           </div>
-          <span className="mx-2 my-1 h-px bg-white/10" aria-hidden="true" />
-          <button type="button" role="menuitem" aria-haspopup="menu" onClick={() => openMenu('size', menuFrom)} className={menuItem} data-testid="diagram-actions-size">
-            <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center">{sizeDots}</span>
-            <span className="flex-1">{t('training.diagram.sizeChip', 'Size of marks: {{size}}', { size: sizeName(t, scale) })}</span>
-          </button>
-          <button type="button" role="menuitem" onClick={openFormations} className={menuItem} data-testid="diagram-formations-open">
-            <HiOutlineRectangleGroup className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
-            <span className="flex-1">{t('training.diagram.formationsTitle', 'Ready-made layouts')}</span>
-          </button>
+          {diagram.area === 'grid' && <GridSizeControl size={gridSizeOf(diagram)} court={court} onSize={(size) => dispatch({ type: 'gridSize', size })} />}
+          {court === 'futsal' && diagram.area !== 'grid' && (
+            <CourtSizeControl size={courtSizeOf(diagram)} onSize={(size) => dispatch({ type: 'courtSize', size })} />
+          )}
+          {areaPartCount(diagram.area) > 0 && (
+            <AreaPartPicker
+              area={diagram.area}
+              part={areaPartOf(diagram) ?? 0}
+              menu
+              onPick={(part) => {
+                dispatch({ type: 'areaPart', part });
+                closeMenu();
+              }}
+            />
+          )}
+          {/* "Kiinnitys" (owner 2026-12-13): guides (default) · grid · off, one row. The label is never cut
+              (r18: "Kiinn…" at 360 px): it keeps its whole word and the choice wraps under it when both do not fit. */}
+          <div className="flex min-h-12 flex-wrap items-center gap-x-2 gap-y-1 px-2 py-0.5" data-testid="diagram-snap">
+            <span className="flex-1 whitespace-nowrap text-[15px] font-semibold text-ink" id="diagram-snap-label">
+              {t('training.diagram.snapLabel', 'Snap')}
+            </span>
+            <div role="group" aria-labelledby="diagram-snap-label" className="ml-auto flex h-11 flex-shrink-0 rounded-full bg-black/30">
+              {SNAP_MODES.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={snapMode === m}
+                  onClick={() => {
+                    setSnapMode(m);
+                    closeMenu();
+                  }}
+                  className={`h-11 rounded-full border-[3px] border-transparent bg-clip-padding px-[9px] text-[13.5px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+                    snapMode === m ? 'bg-action text-on-action' : 'text-ink-3 hover:text-ink'
+                  }`}
+                  data-testid={`diagram-snap-${m}`}
+                >
+                  {m === 'guides' ? t('training.diagram.snapGuides', 'Guides') : m === 'grid' ? t('training.diagram.snapGrid', 'Grid') : t('training.diagram.snapOff', 'Off')}
+                </button>
+              ))}
+            </div>
+          </div>
           <button
             type="button"
-            role="menuitemcheckbox"
-            aria-checked={snap}
+            role="menuitem"
             onClick={() => {
-              dispatch({ type: 'snap', on: !snap });
               closeMenu();
+              setSheet('colors');
             }}
             className={menuItem}
-            data-testid="diagram-snap"
+            data-testid="diagram-colors"
           >
-            <HiOutlineSquares2X2 className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
-            <span className="flex-1">{t('training.diagram.grid', 'Snap to grid')}</span>
-            <MenuSwitch on={snap} />
+            <span className={MENU_ICON} aria-hidden="true">
+              <HiOutlineSwatch className="h-[22px] w-[22px]" />
+            </span>
+            <span className="flex-1">{t('training.diagram.teamColors', 'Team colours')}</span>
           </button>
+          <span className="mx-2 my-1.5 h-px bg-white/[0.07]" aria-hidden="true" />
           <button
             type="button"
             role="menuitemcheckbox"
@@ -1845,8 +2684,13 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             className={menuItem}
             data-testid="diagram-multi"
           >
-            <HiOutlineCursorArrowRays className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
-            <span className="flex-1">{t('training.diagram.multi', 'Select several')}</span>
+            <span className={MENU_ICON} aria-hidden="true">
+              <HiOutlineCursorArrowRays className="h-[22px] w-[22px]" />
+            </span>
+            <span className="flex flex-1 flex-col">
+              <span>{t('training.diagram.multi', 'Select several')}</span>
+              <span className="text-[12.5px] font-medium leading-snug text-ink-3">{t('training.diagram.multiSub', 'or long-press a mark')}</span>
+            </span>
             <MenuSwitch on={multi} />
           </button>
           <button
@@ -1854,60 +2698,17 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             role="menuitem"
             onClick={() => {
               closeMenu();
-              setSheet('colors');
+              setGuideOpen(true);
             }}
             className={menuItem}
-            data-testid="diagram-colors"
+            data-testid="diagram-guide-open"
           >
-            <HiOutlineSwatch className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
-            <span className="flex-1">{t('training.diagram.teamColors', 'Team colours')}</span>
+            <span className={MENU_ICON} aria-hidden="true">
+              <HiOutlineQuestionMarkCircle className="h-[22px] w-[22px]" />
+            </span>
+            <span className="flex-1">{t('training.diagram.howToDraw', 'How to draw')}</span>
           </button>
-          {frames > 1 && (
-            <>
-              <button
-                type="button"
-                role="menuitem"
-                disabled={frame === 0}
-                onClick={() => {
-                  dispatch({ type: 'moveFrame', dir: -1 });
-                  closeMenu();
-                }}
-                className={menuItem}
-                data-testid="diagram-frame-earlier"
-              >
-                <HiOutlineArrowLeft className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
-                <span className="flex-1">{t('training.phases.moveEarlier', 'Move phase {{n}} earlier', { n: frame + 1 })}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                disabled={frame >= frames - 1}
-                onClick={() => {
-                  dispatch({ type: 'moveFrame', dir: 1 });
-                  closeMenu();
-                }}
-                className={menuItem}
-                data-testid="diagram-frame-later"
-              >
-                <HiOutlineArrowRight className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
-                <span className="flex-1">{t('training.phases.moveLater', 'Move phase {{n}} later', { n: frame + 1 })}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  // Undoable, like every change.
-                  dispatch({ type: 'removeFrame' });
-                  closeMenu();
-                }}
-                className={`${menuItem} text-loss`}
-                data-testid="diagram-frame-delete"
-              >
-                <HiOutlineTrash className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
-                <span className="flex-1">{t('training.phases.remove', 'Delete phase {{n}}', { n: frame + 1 })}</span>
-              </button>
-            </>
-          )}
+          <span className="mx-2 my-1.5 h-px bg-white/[0.07]" aria-hidden="true" />
           <button
             type="button"
             role="menuitem"
@@ -1920,9 +2721,56 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             className={`${menuItem} text-loss`}
             data-testid="diagram-clear"
           >
-            <HiOutlineTrash className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
+            <span className={`${MENU_ICON} text-loss!`} aria-hidden="true">
+              <HiOutlineTrash className="h-[22px] w-[22px]" />
+            </span>
             <span className="flex-1">{t('training.diagram.clear', 'Clear')}</span>
           </button>
+        </BarMenu>
+      )}
+      {menu === 'item' && showSelection && (
+        // The selection's "…" (owner r15): the draw order, seldom needed, out of the panel's rows.
+        <BarMenu label={t('training.diagram.itemMore', 'More for the selection')} onClose={closeMenu} triggerRef={itemMoreRef} align="end" up testId="diagram-item-menu" width={ITEM_MENU_W}>
+          <p className={MENU_TITLE} id="diagram-order-label">
+            {t('training.diagram.orderGroup', 'Draw order')}
+          </p>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!canFront}
+            onClick={() => {
+              dispatch({ type: 'order', how: 'front' });
+              closeMenu();
+            }}
+            className={menuItem}
+            data-testid="diagram-order-front"
+          >
+            <span className={MENU_ICON} aria-hidden="true">
+              <HiOutlineBarsArrowUp className="h-[22px] w-[22px]" />
+            </span>
+            <span className="flex-1">{t('training.diagram.orderFront', 'Bring to front')}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!canBack}
+            onClick={() => {
+              dispatch({ type: 'order', how: 'back' });
+              closeMenu();
+            }}
+            className={menuItem}
+            data-testid="diagram-order-back"
+          >
+            <span className={MENU_ICON} aria-hidden="true">
+              <HiOutlineBarsArrowDown className="h-[22px] w-[22px]" />
+            </span>
+            <span className="flex-1">{t('training.diagram.orderBack', 'Send to back')}</span>
+          </button>
+          {!canFront && !canBack && (
+            <p className="px-2 pb-2 pt-1 text-[13px] leading-[1.4] text-ink-3" data-testid="diagram-order-none">
+              {t('training.diagram.orderNone', 'No other marks on the same layer.')}
+            </p>
+          )}
         </BarMenu>
       )}
     </>
@@ -1938,7 +2786,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                 <span className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">{toolLabel(t, side === 'A' ? 'playerA' : 'playerB')}</span>
                 <ColorSwatches
                   t={t}
-                  value={diagram.teams?.[side] ?? (side === 'A' ? 'yellow' : 'blue')}
+                  value={diagram.teams?.[side] ?? (side === 'A' ? 'white' : 'blue')}
                   onPick={(color) => dispatch({ type: 'teamColor', side, color })}
                   label={toolLabel(t, side === 'A' ? 'playerA' : 'playerB')}
                   testId={`diagram-team-${side}`}
@@ -2015,7 +2863,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             style={{ width: inlineFit.boxW, height: inlineFit.boxH }}
             data-testid="diagram-fullscreen-open"
           >
-            <DisplayBoard diagram={firstFrame} boxWidth={inlineFit.boxW} gameType={gameType} still runoff overlay={overlay} />
+            <DisplayBoard diagram={firstFrame} boxWidth={inlineFit.boxW} still runoff overlay={overlay} />
             {empty ? (
               <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/35 px-4 text-center" data-testid="diagram-preview-empty">
                 <span className="flex items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-[15px] font-bold text-white shadow-lg">
@@ -2058,8 +2906,15 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     showPlay: !playback.reduced,
     onFrame: (index: number) => {
       stopPreview();
+      // The active phase's number opens its menu (r9: duplicate, move, delete); another number shows that phase.
+      if (index === frame && !previewing) {
+        setMenu(null);
+        setPhaseMenu((v) => !v);
+        return;
+      }
       dispatch({ type: 'frame', index });
     },
+    phaseMenuOpen: phaseMenu,
     onAdd: () => {
       stopPreview();
       dispatch({ type: 'addFrame' });
@@ -2120,7 +2975,24 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         <HiCheck className={barMode === 'tight' ? 'h-5 w-5' : 'h-[18px] w-[18px]'} aria-hidden="true" />
         {barMode !== 'tight' && doneLabel}
       </button>
-      {menuFrom === 'bar' && menus}
+      {phaseMenu && !previewing && (
+        <PhasePopover
+          t={t}
+          frame={frame}
+          count={frames}
+          onClose={() => setPhaseMenu(false)}
+          onDuplicate={() => {
+            dispatch({ type: 'duplicateFrame' });
+            setPhaseMenu(false);
+          }}
+          onMove={(dir) => dispatch({ type: 'moveFrame', dir })}
+          onDelete={() => {
+            // Undoable, like every change.
+            dispatch({ type: 'removeFrame' });
+            setPhaseMenu(false);
+          }}
+        />
+      )}
       {/* What the capsule and Valmis would take in each look: measured, never shown (useCapsuleMode). */}
       <div ref={measureRef} inert className="pointer-events-none invisible absolute left-0 top-0 flex w-max flex-col items-start" aria-hidden="true" data-testid="diagram-capsule-measure">
         <PhaseCapsule {...capsuleProps} compact={false} measure />
@@ -2133,61 +3005,71 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     </div>
   );
 
-  // The sheet's edge (owner r6d, SHEET_HEAD_PX): the tool in use left, the grip in the middle, "what now" and
-  // the chevron right. Without an open state (every row fits) there is no grip and no chevron.
+  // The sheet's top (owner r15): the grip zone, then the title row - the tool in use and its hint on the
+  // left, "?" (the guide) and the chevron on the right. Without an open state (every row fits) there is
+  // no grip bar and no chevron; the grip zone stays.
   const sheetToggleLabel = sheetOpen ? t('training.diagram.sheetCollapse', 'Fewer tools') : t('training.diagram.sheetExpand', 'Show all tools');
-  const edgeHint = (
-    <span className={`min-w-0 truncate text-right text-[11.5px] font-medium leading-none ${full ? 'text-loss' : multi ? 'text-action' : 'text-ink-3'}`} data-testid="diagram-edge-text">
-      {edgeText}
-    </span>
-  );
   const sheetHead = (
-    <div className="relative flex items-center gap-2 pl-4 pr-2" style={{ height: SHEET_HEAD_PX }} data-testid="diagram-sheet-head">
+    <div className="relative" style={{ paddingTop: SHEET_GRIP_PX, paddingBottom: SHEET_TITLE_GAP_PX }} data-testid="diagram-sheet-head">
       {canOpen && (
-        // The grip: a 44 px tall target over the sheet's top edge (its twin, the chevron, is the one in the tab order).
+        // The grip: its bar 4-8 px from the top, its 112 x 44 target reaching over the sheet's edge (its
+        // twin, the chevron, is the one in the tab order).
         <button
           type="button"
           tabIndex={-1}
           aria-hidden="true"
           onClick={() => setSheetOpen(!sheetOpen)}
-          className="absolute left-1/2 top-[-18px] flex h-11 w-28 -translate-x-1/2 items-start justify-center rounded-full"
+          className="absolute left-1/2 top-[-16px] z-[1] flex h-11 w-28 -translate-x-1/2 items-start justify-center rounded-full"
           data-testid="diagram-sheet-grip"
         >
-          <span className={`mt-[24px] block rounded-full bg-white/30 ${sheetOpen ? 'h-[5px] w-10' : 'h-1 w-9'}`} />
+          <span className={`mt-[20px] block rounded-full bg-white/30 ${sheetOpen ? 'h-[5px] w-10' : 'h-1 w-9'}`} />
         </button>
       )}
-      <span className="pointer-events-none flex min-w-0 max-w-[calc(50%-40px)] items-center gap-1.5 text-[11.5px] leading-none" aria-hidden="true" data-testid="diagram-edge-hint">
-        <span className="flex min-w-0 items-center gap-1.5" data-testid="diagram-edge-tool">
-          {edgeGlyph && <ToolIcon tool={tool} diagram={diagram} px={12} />}
-          <span className="truncate font-semibold text-ink">{toolLabel(t, tool)}</span>
-        </span>
-      </span>
-      <span className="min-w-0 flex-1" />
-      {canOpen ? (
-        <button
-          type="button"
-          onClick={() => setSheetOpen(!sheetOpen)}
-          aria-expanded={sheetOpen}
-          aria-controls="diagram-sheet"
-          aria-label={sheetToggleLabel}
-          className={`-my-2 flex h-11 min-w-0 max-w-[calc(50%-40px)] items-center gap-1 rounded-full pl-2 pr-1.5 ${BTN_FOCUS}`}
-          data-testid={sheetOpen ? 'diagram-sheet-collapse' : 'diagram-sheet-expand'}
-        >
-          {edgeHint}
-          {sheetOpen ? <HiChevronDown className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" /> : <HiChevronUp className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden="true" />}
-        </button>
-      ) : (
-        <span className="flex min-w-0 max-w-[calc(50%-40px)] pr-2" aria-hidden="true">
-          {edgeHint}
-        </span>
-      )}
+      <PanelHeader
+        glyph={
+          TILE_TOOLS.includes(tool) ? <TileIcon tool={tool} /> : isObjectTool(tool) ? <HeadObjectGlyph type={tool} id="diagram-edge-glyph" /> : <ToolIcon tool={tool} diagram={diagram} px={24} />
+        }
+        name={toolLabel(t, tool)}
+        testId="diagram-edge-hint"
+        nameTestId="diagram-edge-tool"
+        textHidden
+        right={
+          <>
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              aria-label={t('training.diagram.howToDraw', 'How to draw')}
+              title={t('training.diagram.howToDraw', 'How to draw')}
+              className={`${SEL_ROUND}`}
+              data-testid="diagram-help"
+            >
+              <span className="flex h-6 w-6 items-center justify-center rounded-full border-[1.5px] border-ink-3 text-[13px] font-bold leading-none text-ink-2" aria-hidden="true">
+                ?
+              </span>
+            </button>
+            {canOpen && (
+              <button
+                type="button"
+                onClick={() => setSheetOpen(!sheetOpen)}
+                aria-expanded={sheetOpen}
+                aria-controls="diagram-sheet"
+                aria-label={sheetToggleLabel}
+                className={`${SEL_ROUND} text-ink-3`}
+                data-testid={sheetOpen ? 'diagram-sheet-collapse' : 'diagram-sheet-expand'}
+              >
+                {sheetOpen ? <HiChevronDown className="h-5 w-5" aria-hidden="true" /> : <HiChevronUp className="h-5 w-5" aria-hidden="true" />}
+              </button>
+            )}
+          </>
+        }
+      />
     </div>
   );
   const selectTileLabel = multi ? t('training.diagram.multiTile', 'Several · {{n}}', { n: selected.length }) : toolLabel(t, 'select');
   const sheetRows: Record<SheetRow, React.ReactNode> = {
     magnets: (
       <div key="magnets" className="flex items-center" style={{ height: SHEET_ROW_PX.magnets }} data-testid="diagram-sheet-row-magnets">
-        <PeekRow minItem={MAGNET_MIN_PX} gap={2} fallbackWidth={SHEET_ROW_FALLBACK_PX} className="relative z-[1] min-w-0 flex-1 py-1 pl-2.5" testId="diagram-magnet-row">
+        <PeekRow minItem={MAGNET_MIN_PX} gap={2} fallbackWidth={SHEET_ROW_FALLBACK_PX} className="relative z-[1] min-w-0 flex-1 py-1 pl-4" testId="diagram-magnet-row">
           <MagnetButton
             key="select"
             label={selectTileLabel}
@@ -2201,7 +3083,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           >
             <HiOutlineCursorArrowRays className="h-[22px] w-[22px]" aria-hidden="true" />
           </MagnetButton>
-          {MAGNET_TOOLS.map((k) => (
+          {magnetToolsFor(court).map((k) => (
             <MagnetButton key={k} tool={k} label={toolLabel(t, k)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`} diagram={diagram} />
           ))}
         </PeekRow>
@@ -2209,7 +3091,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     ),
     tiles: (
       <div key="tiles" className="flex items-center" style={{ height: SHEET_ROW_PX.tiles }} data-testid="diagram-sheet-row-tiles">
-        <PeekRow minItem={TILE_MIN_PX} gap={6} fallbackWidth={SHEET_ROW_FALLBACK_PX} className="min-w-0 flex-1 py-1 pl-2.5" testId="diagram-tile-row">
+        <PeekRow minItem={TILE_MIN_PX} gap={6} fallbackWidth={SHEET_ROW_FALLBACK_PX} className="min-w-0 flex-1 py-1 pl-4" testId="diagram-tile-row">
           {TILE_TOOLS.map((k) => (
             <TileButton key={k} label={toolLabel(t, k)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`}>
               <TileIcon tool={k} />
@@ -2219,21 +3101,23 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       </div>
     ),
     chips: (
-      <div key="chips" className="relative flex items-center gap-2 pl-3 pr-3" style={{ height: SHEET_ROW_PX.chips }} data-testid="diagram-sheet-row-chips">
+      <div key="chips" className="relative flex items-center gap-2 px-4" style={{ height: SHEET_ROW_PX.chips }} data-testid="diagram-sheet-row-chips">
         <button
           type="button"
           ref={sizeTriggerRef}
           aria-haspopup="menu"
           aria-expanded={menu === 'size' && menuFrom === 'size'}
-          aria-label={t('training.diagram.sizeChip', 'Size of marks: {{size}}', { size: sizeName(t, scale) })}
           onClick={() => openMenu('size', 'size')}
-          className={`${sheetChipClass(false)} min-w-0 flex-shrink`}
+          className={`${sheetChipClass(menu === 'size' && menuFrom === 'size')} min-w-0 flex-shrink`}
           data-testid="diagram-size-open"
         >
-          {sizeDots}
-          <span className="truncate" data-testid="diagram-size-value">
-            {t('training.diagram.sizeChipShort', 'Size: {{size}}', { size: sizeName(t, scale) })}
-          </span>
+          {/* A small pitch: the marks' size and the pitch's lines (r10). */}
+          <svg width={20} height={20} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} className="flex-shrink-0" aria-hidden="true">
+            <rect x={2} y={3.5} width={16} height={13} rx={1.5} />
+            <path d="M10 3.5v13" />
+            <circle cx={10} cy={10} r={2.6} />
+          </svg>
+          <span className="truncate">{t('training.diagram.lookChip', 'Size and lines')}</span>
         </button>
         <button type="button" aria-haspopup="dialog" onClick={openFormations} className={`${sheetChipClass(false)} min-w-0 flex-shrink`} data-testid="diagram-sheet-layouts">
           <HiOutlineRectangleGroup className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
@@ -2246,12 +3130,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           aria-expanded={menu === 'actions' && menuFrom === 'sheet'}
           aria-label={t('training.diagram.actions', 'More actions')}
           onClick={() => openMenu('actions', 'sheet')}
-          className={`${sheetChipClass(false)} ml-auto w-[44px] justify-center px-0!`}
+          className={`${sheetChipClass(menu === 'actions' && menuFrom === 'sheet')} ml-auto w-[44px] justify-center px-0!`}
           data-testid="diagram-sheet-actions"
         >
           <HiEllipsisHorizontal className="h-5 w-5" aria-hidden="true" />
         </button>
-        {menuFrom !== 'bar' && menus}
       </div>
     ),
   };
@@ -2259,7 +3142,9 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   let sheetState: 'selection' | 'open' | 'collapsed';
   const rowsShown = sheetOpen ? SHEET_ROWS.length : placed.rows;
   // A menu dropped from the chips row closes with it (the row went down with the sheet, or a selection took its place).
-  if (menu !== null && menuFrom !== 'bar' && (showSelection || rowsShown < SHEET_ROWS.length)) setMenu(null);
+  if (menu !== null && menuFrom !== 'bar' && menuFrom !== 'item' && (showSelection || rowsShown < SHEET_ROWS.length)) setMenu(null);
+  // The selection's "…" closes with the selection.
+  if (menu === 'item' && !showSelection) setMenu(null);
   if (showSelection) {
     sheetState = 'selection';
     sheetBody = (
@@ -2268,7 +3153,16 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         state={state}
         dispatch={dispatch}
         turned={turned}
-        onExitMulti={() => dispatch({ type: 'multi', on: false })}
+        onNotice={setNotice}
+        onClose={() => {
+          // × is the selection's one way out (owner r15): it ends "select several" too.
+          if (multi) dispatch({ type: 'multi', on: false });
+          dispatch({ type: 'deselect' });
+          closeMenu();
+        }}
+        onMore={() => openMenu('item', 'item')}
+        moreOpen={menu === 'item'}
+        moreRef={itemMoreRef}
       />
     );
   } else {
@@ -2276,12 +3170,19 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     sheetBody = (
       <>
         {sheetHead}
-        {SHEET_ROWS.slice(0, rowsShown).map((r) => sheetRows[r])}
-        {sheetOpen && tool === 'pen' && (
-          <div className="px-3 pb-1 pt-1">
-            <PenPanel t={t} value={state.pen} onPick={(patch) => dispatch({ type: 'penStyle', patch })} bare />
-          </div>
-        )}
+        {/* Open, at most 60 % of the screen in all (owner r15): the rows scroll under the title beyond that. */}
+        <div
+          className={sheetOpen ? 'no-scrollbar overflow-y-auto overscroll-contain' : undefined}
+          style={sheetOpen ? { maxHeight: `calc(60vh - ${SHEET_HEAD_PX + SHEET_PAD_PX}px)` } : undefined}
+          data-testid="diagram-sheet-rows"
+        >
+          {SHEET_ROWS.slice(0, rowsShown).map((r) => sheetRows[r])}
+          {sheetOpen && tool === 'pen' && (
+            <div className="px-4 pb-1 pt-1">
+              <PenPanel t={t} value={state.pen} onPick={(patch) => dispatch({ type: 'penStyle', patch })} bare />
+            </div>
+          )}
+        </div>
       </>
     );
   }
@@ -2292,12 +3193,16 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       id="diagram-sheet"
       role="toolbar"
       aria-label={t('training.diagram.tools', 'Tools')}
-      className={`absolute inset-x-0 bottom-0 z-[6] select-none rounded-t-[24px] ${sheetState === 'selection' ? 'px-2.5 pb-3 pt-3' : ''}`}
+      className={`absolute inset-x-0 bottom-0 z-[6] select-none rounded-t-[24px] ${sheetState === 'selection' ? 'overflow-y-auto overscroll-contain' : ''}`}
       style={{
         ...SHEET_FACE,
-        // Collapsed: exactly its whole rows (planEditorLayout); open: every row, lying over the pitch.
+        // Collapsed: exactly its whole rows (planEditorLayout); open: every row, lying over the pitch, at
+        // most 60 % of the screen; the selection at most 50 % (owner r15). Beyond that they scroll inside.
         ...(sheetState === 'collapsed' ? { height: placed.sheetH, paddingBottom: SHEET_PAD_PX } : { boxShadow: SHEET_OVER_SHADOW }),
-        ...(sheetState === 'open' ? { paddingBottom: SHEET_PAD_PX } : {}),
+        ...(sheetState === 'open' ? { paddingBottom: `calc(${SHEET_PAD_PX}px + env(safe-area-inset-bottom))` } : {}),
+        ...(sheetState === 'selection'
+          ? { paddingTop: SHEET_GRIP_PX, paddingBottom: `calc(${SHEET_PAD_PX}px + env(safe-area-inset-bottom))`, maxHeight: '50vh' }
+          : {}),
         // A vertical finger move on the sheet is ours (a drag), never a page pan that cancels the pointer.
         ...(sheetState === 'selection' ? {} : { touchAction: 'pan-x' }),
         ...(sheetDrag.offset !== null && sheetState === 'open'
@@ -2333,7 +3238,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           aria-hidden="true"
           data-testid="diagram-minimap"
         >
-          <DisplayBoard diagram={diagram} boxWidth={mmW} gameType={gameType} still />
+          <DisplayBoard diagram={diagram} boxWidth={mmW} still />
           <span
             className="absolute rounded-[2px] shadow-[0_0_0_2px_#fff,0_0_0_400px_rgb(8_12_24/0.45)]"
             style={{ left: win.u0 * mmW, top: win.v0 * mmH, width: (win.u1 - win.u0) * mmW, height: (win.v1 - win.v0) * mmH }}
@@ -2375,8 +3280,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         <h3 id="diagram-start-title" className="font-display text-[24px] font-bold leading-none text-ink">
           {t('training.diagram.startTitle', 'Where is the drill drawn?')}
         </h3>
-        <p className="mb-3 mt-1 text-[12.5px] leading-snug text-ink-2">{t('training.diagram.startHint', 'Pick once – the card goes away. The field can be changed later in the ⋯ menu.')}</p>
-        <div className="mb-3.5 flex gap-1.5" role="group" aria-label={t('training.diagram.area', 'Area')}>
+        {/* Five areas (owner r17): a hair more room each on a 360 px phone, so "Neljännes" stays whole. */}
+        <div className="-mx-1 mb-3.5 mt-3 flex gap-1" role="group" aria-label={t('training.diagram.area', 'Area')}>
           {areaChoices.map((a) => (
             <button
               key={a}
@@ -2384,9 +3289,10 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
               aria-pressed={diagram.area === a}
               onClick={() => {
                 dispatch({ type: 'area', area: a });
-                closeStartCard();
+                // A quarter or an eighth asks which piece of the pitch next (owner r19), on this card.
+                if (areaPartCount(a) === 0) closeStartCard();
               }}
-              className={`flex h-[72px] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-[14px] text-[11.5px] font-semibold ${BTN_FOCUS} ${
+              className={`flex h-[72px] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-[14px] text-[11px] font-semibold ${BTN_FOCUS} ${
                 diagram.area === a
                   ? 'bg-action/[0.13] text-ink shadow-[inset_0_0_0_2px_var(--color-action)]'
                   : 'bg-black/20 text-ink-2 shadow-[inset_0_1px_2px_rgb(0_0_0/0.35),0_1px_0_rgb(255_255_255/0.05)]'
@@ -2394,10 +3300,23 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
               data-testid={`diagram-start-area-${a}`}
             >
               <AreaPictogram area={a} className="h-[30px] w-[30px] flex-shrink-0" />
-              <span className="max-w-full truncate px-1">{areaName(a)}</span>
+              <AreaLabel text={areaName(a)} className="tracking-[-0.02em]" />
             </button>
           ))}
         </div>
+        {areaPartCount(diagram.area) > 0 && (
+          <div className="-mx-2 mb-2.5">
+            <AreaPartPicker
+              area={diagram.area}
+              part={areaPartOf(diagram) ?? 0}
+              testId="diagram-start-piece"
+              onPick={(part) => {
+                dispatch({ type: 'areaPart', part });
+                closeStartCard();
+              }}
+            />
+          </div>
+        )}
         <div className="mb-2 flex items-center justify-between px-0.5">
           <h4 className="text-[12.5px] font-semibold text-ink-3">{t('training.diagram.templatesTitle', 'Or start from a ready-made layout')}</h4>
           <button type="button" onClick={openFormations} aria-haspopup="dialog" className={`flex min-h-11 items-center px-2 text-[13px] font-semibold text-ink-2 ${BTN_FOCUS}`} data-testid="diagram-templates-all">
@@ -2427,7 +3346,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           className={`mt-3.5 flex h-11 w-full items-center justify-center rounded-full bg-white/[0.03] text-[14px] font-bold text-ink shadow-[inset_0_0_0_1px_rgb(255_255_255/0.16)] ${BTN_FOCUS}`}
           data-testid="diagram-start-blank"
         >
-          {t('training.diagram.startBlank', 'Empty field – start drawing')}
+          {t('training.diagram.startBlank', 'Start with an empty pitch')}
         </button>
       </section>
     </>
@@ -2441,7 +3360,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       <FullscreenShell
         label={t('training.diagram.fullscreenTitle', 'Drill picture, full screen')}
         onClose={closeFullscreen}
-        escape={sheet === null && menu === null && selected.length === 0 && !multi && !startCard}
+        escape={sheet === null && menu === null && !phaseMenu && !guideOpen && selected.length === 0 && !multi && !startCard}
         testId="diagram-fullscreen"
         bare
       >
@@ -2457,11 +3376,13 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         >
           <div
             // The field moves as one (the grass, the lines and the board), only up for a selection (lift);
-            // it glides (~200 ms, none under reduced motion). The open sheet lies over it (owner r6d).
-            className="absolute transition-transform duration-200 ease-out motion-reduce:transition-none"
-            style={{ left: fieldLeft, top: fieldTop, transform: shift ? `translateY(${-shift}px)` : undefined }}
+            // it glides (LIFT_GLIDE_MS) only when the phone allows motion - otherwise it is there at once.
+            // The open sheet lies over it (owner r6d).
+            className="absolute motion-safe:transition-transform motion-safe:ease-out"
+            style={{ left: fieldLeft, top: fieldTop, transform: shift ? `translateY(${-shift}px)` : undefined, transitionDuration: `${LIFT_GLIDE_MS}ms` }}
             data-testid="diagram-field"
             data-lift={lift || undefined}
+            data-lift-held={nextSlide.held ? 'true' : undefined}
           >
             {measured && (
               <FieldBand
@@ -2473,8 +3394,10 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                 boardH={height}
                 turned={turned}
                 area={diagram.area}
-                gameType={gameType}
+                part={areaPartOf(diagram)}
+                config={trainingFieldConfig(diagram)}
                 lines={!zoomed}
+                linesStyle={linesOf(diagram)}
               />
             )}
             {pitch}
@@ -2483,10 +3406,41 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           {zoomBits}
           {startCardEl}
           {sheetEl}
+          {/* The passing note, or "the board is full" while a placing tool cannot add (owner r16). */}
+          {(notice || full) && (
+            <EditorToast
+              text={notice ?? t('training.diagram.hintFull', 'The board is full for this item.')}
+              tone={notice ? 'action' : 'loss'}
+              bottom={(measured ? slot.h - sheetTop : placed.sheetH) + 10}
+            />
+          )}
         </div>
       </FullscreenShell>
+      {menus}
       {sheets}
+      {/* On the body, over the full screen's own layer (the editor may sit in a modal's stacking context). */}
+      {guideOpen && typeof document !== 'undefined' && createPortal(<EditorGuide onClose={() => setGuideOpen(false)} />, document.body)}
     </div>
+  );
+}
+
+/** The app's guide, loaded when first opened from the editor. */
+const InstructionsModal = React.lazy(() => import('@/components/InstructionsModal'));
+
+/**
+ * The guide ("Näin se toimii") opened from the editor (the "?" and "Näin piirrät"), at its "Piirrä
+ * harjoite" section, over the editor's full screen. Back, Escape and its X close only the guide: the
+ * editor stays open underneath.
+ */
+function EditorGuide({ onClose }: { onClose: () => void }) {
+  useModalHardwareBack(true, () => {
+    onClose();
+    return false;
+  });
+  return (
+    <React.Suspense fallback={null}>
+      <InstructionsModal isOpen onClose={onClose} section="drawDrill" layerClass="z-[95]" />
+    </React.Suspense>
   );
 }
 
@@ -2507,8 +3461,10 @@ function FieldBand({
   boardH,
   turned,
   area,
-  gameType,
+  part,
+  config,
   lines,
+  linesStyle,
 }: {
   room: { w: number; h: number };
   grass: { top: number; h: number };
@@ -2518,11 +3474,14 @@ function FieldBand({
   boardH: number;
   turned: boolean;
   area: DrillDiagramArea;
-  gameType: GameType;
+  /** Which piece of the pitch a quarter or an eighth is (owner r19). */
+  part: number | null;
+  /** The drawing's court: its floor and lines (trainingFieldConfig: the sport, the futsal court's size). */
+  config: FieldConfig;
   lines: boolean;
+  linesStyle: PitchLinesStyle;
 }) {
   const painter = useMemo(() => {
-    const config = getFieldConfig(gameType);
     return (ctx: CanvasRenderingContext2D, cw: number, ch: number) => {
       paintTrainingGrass(ctx, cw, ch, config);
       if (!lines) return;
@@ -2537,10 +3496,10 @@ function FieldBand({
         ctx.translate(left, oy);
       }
       const reach = Math.max(cw, ch) * 2;
-      paintTrainingPitch(ctx, { W: boardW, H: boardH, area, config, grass: false, fill: { x: -reach, y: -reach, w: boardW + 2 * reach, h: boardH + 2 * reach } });
+      paintTrainingPitch(ctx, { W: boardW, H: boardH, area, part, config, grass: false, linesStyle, fill: { x: -reach, y: -reach, w: boardW + 2 * reach, h: boardH + 2 * reach } });
       ctx.restore();
     };
-  }, [turned, left, top, grass.top, boardW, boardH, area, gameType, lines]);
+  }, [turned, left, top, grass.top, boardW, boardH, area, part, config, lines, linesStyle]);
   if (!(grass.h > 0)) return null;
   return (
     <div className="pointer-events-none absolute" style={{ left: -left, top: grass.top - top, width: room.w, height: grass.h }} aria-hidden="true" data-testid="diagram-grass-band">
@@ -2760,7 +3719,7 @@ function TileIcon({ tool }: { tool: DiagramTool }) {
     case 'zone_rect':
       return (
         <svg {...p} strokeDasharray="2.6 2.2">
-          <rect x={4} y={5} width={16} height={14} rx={2} />
+          <rect x={4} y={5} width={16} height={14} />
         </svg>
       );
     case 'zone_circle':
@@ -2868,6 +3827,7 @@ function PhaseCapsule({
   onAdd,
   onPlay,
   compact,
+  phaseMenuOpen = false,
   measure = false,
 }: {
   t: T;
@@ -2880,6 +3840,8 @@ function PhaseCapsule({
   onAdd: () => void;
   onPlay: () => void;
   compact: boolean;
+  /** The active phase's menu is open (its number ringed). */
+  phaseMenuOpen?: boolean;
   measure?: boolean;
 }) {
   const cellsRef = useRef<HTMLDivElement>(null);
@@ -2936,13 +3898,32 @@ function PhaseCapsule({
               tabIndex={measure ? -1 : undefined}
               onClick={() => onFrame(i)}
               aria-pressed={on}
-              aria-label={t('training.phases.frame', 'Phase {{n}}', { n: i + 1 })}
+              aria-haspopup={on ? 'menu' : undefined}
+              aria-expanded={on ? phaseMenuOpen : undefined}
+              aria-label={on ? t('training.phases.frameMenu', 'Phase {{n}}: phase menu', { n: i + 1 }) : t('training.phases.frame', 'Phase {{n}}', { n: i + 1 })}
               className={`flex h-[34px] flex-shrink-0 items-center justify-center rounded-full text-[15px] font-bold tabular-nums ${BTN_FOCUS} ${
-                dot ? 'w-[11px]' : on ? `min-w-[30px] px-1 ${compact ? 'mx-px' : ''} ${amber}` : 'min-w-7 px-1 text-ink-3 hover:text-ink'
+                dot
+                  ? 'w-[11px]'
+                  : on
+                    ? `min-w-[30px] flex-col px-1 pt-[3px] leading-none ${compact ? 'mx-px' : ''} ${amber} ${phaseMenuOpen ? 'shadow-[inset_0_1px_0_rgb(255_255_255/0.5),0_0_0_2px_#0f172a,0_0_0_4px_rgb(255_178_36/0.55)]' : ''}`
+                    : 'min-w-7 px-1 text-ink-3 hover:text-ink'
               }`}
               data-testid={id(`diagram-frame-${i + 1}`)}
+              data-active={on ? 'true' : undefined}
             >
-              {dot ? <span className="block h-1.5 w-1.5 rounded-full bg-ink-3" aria-hidden="true" /> : i + 1}
+              {dot ? (
+                <span className="block h-1.5 w-1.5 rounded-full bg-ink-3" aria-hidden="true" />
+              ) : on ? (
+                <>
+                  {i + 1}
+                  {/* The cue that the active number opens its menu: a small chevron inside the pill (no extra width). */}
+                  <svg width={11} height={8} viewBox="0 1.5 10 6" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" className="-mt-px" aria-hidden="true">
+                    <path d="m2 3.5 3 3 3-3" />
+                  </svg>
+                </>
+              ) : (
+                i + 1
+              )}
             </button>
           );
         })}
@@ -2964,11 +3945,130 @@ function PhaseCapsule({
   );
 }
 
+/** The phase popover's width (px; owner-approved r15 mockup: 300, less on a narrow phone). */
+const PHASE_POPOVER_W = 300;
+
+/**
+ * The active phase's menu (owner-approved r9, 2026-12-13; r15 frame): under the bar, 16 px from the left, "VAIHE n / N".
+ * Monista vaihe (a copy WITH its arrows right after it; "+" keeps making one without arrows), Aiemmaksi /
+ * Myöhemmäksi in one row, and the red Poista vaihe. With one phase: only Monista and a line on what two
+ * phases give. The back button, Escape and a tap outside close it.
+ */
+function PhasePopover({
+  t,
+  frame,
+  count,
+  onClose,
+  onDuplicate,
+  onMove,
+  onDelete,
+}: {
+  t: T;
+  frame: number;
+  count: number;
+  onClose: () => void;
+  onDuplicate: () => void;
+  onMove: (dir: -1 | 1) => void;
+  onDelete: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useModalHardwareBack(true, () => {
+    onClose();
+    return false;
+  });
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus();
+  }, []);
+  const atCap = count >= TRAINING_LIMITS.DIAGRAM_FRAMES_MAX;
+  const one = count <= 1;
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.nativeEvent.stopImmediatePropagation?.();
+    onClose();
+  };
+  const row = MENU_ROW;
+  const half = 'flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-white/[0.08] px-2 text-[14px] font-semibold text-ink hover:bg-white/[0.12] focus:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-35';
+  return (
+    <>
+      <button type="button" aria-label={t('common.close', 'Close')} tabIndex={-1} className="fixed inset-0 z-[84] cursor-default bg-[rgb(2_6_23/0.25)]" onClick={onClose} data-testid="diagram-phase-menu-backdrop" />
+      <div
+        ref={ref}
+        role="menu"
+        aria-label={t('training.phases.frameOf', 'Phase {{n}} / {{total}}', { n: frame + 1, total: count })}
+        onKeyDown={onKeyDown}
+        // The editor's menu frame (owner r15): MENU_EDGE_PX from the screen's left, MENU_GAP_PX under the bar.
+        className={`absolute top-full z-[85] ${MENU_FRAME}`}
+        style={{ left: MENU_EDGE_PX, marginTop: MENU_GAP_PX, width: `min(${PHASE_POPOVER_W}px, calc(100% - ${2 * MENU_EDGE_PX}px))` }}
+        data-testid="diagram-phase-menu"
+      >
+        <p className={MENU_TITLE} data-testid="diagram-phase-menu-title">
+          {t('training.phases.frameOf', 'Phase {{n}} / {{total}}', { n: frame + 1, total: count })}
+        </p>
+        <button type="button" role="menuitem" disabled={atCap} onClick={onDuplicate} className={row} data-testid="diagram-frame-duplicate">
+          <span className={MENU_ICON} aria-hidden="true">
+            <HiOutlineSquare2Stack className="h-[22px] w-[22px]" />
+          </span>
+          <span className="flex flex-1 flex-col">
+            <span>{t('training.phases.duplicate', 'Duplicate phase')}</span>
+            <span className="text-[12.5px] font-medium leading-snug text-ink-3">
+              {atCap
+                ? t('training.phases.duplicateCap', 'At most {{max}} phases', { max: TRAINING_LIMITS.DIAGRAM_FRAMES_MAX })
+                : t('training.phases.duplicateSub', 'a copy with its arrows, after this one')}
+            </span>
+          </span>
+        </button>
+        {one ? (
+          <p className="px-2 pb-2 pt-1 text-[13px] leading-[1.4] text-ink-3" data-testid="diagram-phase-menu-one">
+            {t('training.phases.oneNote', 'With two phases, ▶ plays the movement. Then you can also move and delete phases.')}
+          </p>
+        ) : (
+          <>
+            <div className="flex gap-1.5 px-0 pb-1 pt-1">
+              <button type="button" role="menuitem" disabled={frame === 0} onClick={() => onMove(-1)} className={half} data-testid="diagram-frame-earlier">
+                <HiOutlineArrowLeft className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
+                {t('training.phases.earlier', 'Earlier')}
+              </button>
+              <button type="button" role="menuitem" disabled={frame >= count - 1} onClick={() => onMove(1)} className={half} data-testid="diagram-frame-later">
+                {t('training.phases.later', 'Later')}
+                <HiOutlineArrowRight className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
+              </button>
+            </div>
+            <span className="mx-2 my-1 block h-px bg-white/10" aria-hidden="true" />
+            <button type="button" role="menuitem" onClick={onDelete} className={`${row} text-loss`} data-testid="diagram-frame-delete">
+              <span className={`${MENU_ICON} text-loss!`} aria-hidden="true">
+                <HiOutlineTrash className="h-[22px] w-[22px]" />
+              </span>
+              <span className="flex-1">{t('training.phases.removeShort', 'Delete phase')}</span>
+            </button>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
 /** A small on / off pill inside a menu row (the row itself is the checkbox). */
 function MenuSwitch({ on }: { on: boolean }) {
   return (
     <span className={`relative h-6 w-10 flex-shrink-0 rounded-full transition-colors ${on ? 'bg-action' : 'bg-white/15'}`} aria-hidden="true">
       <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${on ? 'left-[18px]' : 'left-0.5'}`} />
+    </span>
+  );
+}
+
+/**
+ * An area's name under its pictogram (owner r17: five buttons in a row). A name of more than one
+ * word, or a long compound with a seam (softHyphenate: "Kahdek-/sannes"), breaks there onto two
+ * short lines when it must, never inside a word; a single short word is cut with an ellipsis.
+ */
+function AreaLabel({ text, className = '' }: { text: string; className?: string }) {
+  const shown = softHyphenate(text);
+  const wraps = shown !== text || /\s/.test(text.trim());
+  return (
+    <span className={`max-w-full ${wraps ? `text-center leading-[1.1] ${LABEL_NO_BREAK}` : 'truncate'} ${className}`} data-testid="diagram-area-label">
+      {shown}
     </span>
   );
 }
@@ -3011,6 +4111,17 @@ export function AreaPictogram({ area, className }: { area: DrillDiagramArea; cla
           <path d="M16 13.4 A2.6 2.6 0 0 0 13.4 16" {...line} />
         </svg>
       );
+    case 'eighth':
+      return (
+        <svg viewBox="0 0 32 32" className={className} aria-hidden="true" data-pictogram="eighth">
+          {/* The whole pitch's outline (faint), the eighth filled: the quarter's half next to the halfway line (owner r17). */}
+          <rect x={9.2} y={2} width={13.6} height={28} rx={1.5} fill="none" {...edge} strokeOpacity={0.45} />
+          <path d="M9.2 16 H22.8" {...line} strokeOpacity={0.45} />
+          <path d="M16 2 V30" {...line} strokeOpacity={0.45} strokeDasharray="1.6 1.4" />
+          <path d="M9.2 9 H16 V16 H9.2 Z" fill="#4ea85a" {...edge} />
+          <path d="M16 13.4 A2.6 2.6 0 0 0 13.4 16" {...line} />
+        </svg>
+      );
     case 'grid':
       return (
         <svg viewBox="0 0 32 32" className={className} aria-hidden="true" data-pictogram="grid">
@@ -3021,12 +4132,45 @@ export function AreaPictogram({ area, className }: { area: DrillDiagramArea; cla
   }
 }
 
+/** The menus' frame (owner r15): one look for every menu of the editor. */
+const MENU_FRAME =
+  'flex flex-col overflow-y-auto rounded-[18px] bg-[#111a2e] p-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_rgb(255_255_255/0.06),0_18px_40px_-12px_rgb(2_6_23/0.85)]';
+/** A menu's caps title (12 px, ink-3), its text 16 px from the menu's edge. */
+const MENU_TITLE = 'px-2 pb-1 pt-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3';
+/** A menu row: at least 44 px, its icon in a 28 px column, the text 16 px from the menu's edge. */
+const MENU_ROW =
+  'flex min-h-11 w-full items-center gap-3 rounded-[12px] px-2 py-1.5 text-left text-[15px] font-semibold text-ink hover:bg-white/[0.06] focus:bg-white/[0.08] focus:outline-none disabled:opacity-35';
+/** A menu row's icon column. */
+const MENU_ICON = 'flex w-7 flex-shrink-0 justify-center text-ink-2';
+/** Menus keep this far from the screen's sides and from the button they open from (owner r15, px). */
+const MENU_EDGE_PX = 16;
+const MENU_GAP_PX = 8;
+
 /**
- * A menu dropping from the pitch bar (#22): the area choices, the "..."
- * actions. Touch-friendly rows (48 px); the keyboard moves with the arrow
- * keys, Home / End; Escape closes it and puts focus back on its button
- * (without reaching the drill editor or the full screen underneath); Tab or a
- * tap outside closes it; the phone's back closes only it.
+ * Where a menu goes (owner r15): MENU_EDGE_PX from the screen's side it is aligned to, as wide as
+ * asked but never closer than MENU_EDGE_PX to either side, and MENU_GAP_PX above (up) or below its
+ * button - never over it. Its height is what is left to the screen's edge (it scrolls beyond that).
+ */
+export function menuPlace(
+  trigger: { top: number; bottom: number },
+  screen: { w: number; h: number },
+  opts: { align: 'start' | 'end'; up: boolean; width: number },
+): React.CSSProperties {
+  const width = Math.max(0, Math.min(opts.width, screen.w - 2 * MENU_EDGE_PX));
+  const side = opts.align === 'end' ? { right: MENU_EDGE_PX } : { left: MENU_EDGE_PX };
+  const room = opts.up ? trigger.top - MENU_GAP_PX - MENU_EDGE_PX : screen.h - trigger.bottom - MENU_GAP_PX - MENU_EDGE_PX;
+  const maxHeight = Math.max(120, Math.min(room, 640));
+  return opts.up
+    ? { ...side, width, bottom: Math.round(screen.h - trigger.top + MENU_GAP_PX), maxHeight }
+    : { ...side, width, top: Math.round(trigger.bottom + MENU_GAP_PX), maxHeight };
+}
+
+/**
+ * A menu of the editor (#22; frame r15): the area choices and the "..." actions, "Koko ja viivat",
+ * the selection's "…". On the body (over the full screen's layer, never cut by a scrolling panel),
+ * placed by menuPlace. Touch-friendly rows (44 px); the keyboard moves with the arrow keys, Home /
+ * End; Escape closes it and puts focus back on its button (without reaching the drill editor or the
+ * full screen underneath); Tab or a tap outside closes it; the phone's back closes only it.
  */
 function BarMenu({
   label,
@@ -3034,6 +4178,7 @@ function BarMenu({
   triggerRef,
   align,
   up = false,
+  width = 300,
   testId,
   children,
 }: {
@@ -3041,8 +4186,10 @@ function BarMenu({
   onClose: () => void;
   triggerRef: React.RefObject<HTMLButtonElement | null>;
   align: 'start' | 'end';
-  /** Opens upwards (from the sheet at the bottom). */
+  /** Opens upwards (from a panel at the bottom). */
   up?: boolean;
+  /** The width asked for (px); at most the screen less MENU_EDGE_PX on each side. */
+  width?: number;
   testId: string;
   children: React.ReactNode;
 }) {
@@ -3052,6 +4199,18 @@ function BarMenu({
     onClose();
     return false;
   });
+  // Placed from its button before it is painted (the button is in the DOM, the menu on the body).
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const r = triggerRef.current?.getBoundingClientRect();
+    const place = menuPlace(r ?? { top: 0, bottom: 0 }, { w: window.innerWidth, h: window.innerHeight }, { align, up, width });
+    for (const k of ['left', 'right', 'top', 'bottom', 'width', 'maxHeight'] as const) {
+      const v = place[k];
+      el.style[k] = typeof v === 'number' ? `${v}px` : '';
+    }
+    el.style.visibility = '';
+  }, [triggerRef, align, up, width]);
   const items = () => Array.from(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])') ?? []);
   useEffect(() => {
     const list = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])') ?? []);
@@ -3076,29 +4235,30 @@ function BarMenu({
       triggerRef.current?.focus();
     } else if (e.key === 'Tab') onClose();
   };
-  return (
-    <>
+  if (typeof document === 'undefined') return null;
+  return createPortal(
+    <div className="font-ui text-ink antialiased">
       <button type="button" aria-label={t('common.close', 'Close')} tabIndex={-1} className="fixed inset-0 z-[84] cursor-default" onClick={onClose} data-testid={`${testId}-backdrop`} />
       <div
         ref={ref}
         role="menu"
         aria-label={label}
         onKeyDown={onKeyDown}
-        className={`s1-canvas absolute z-[85] flex max-h-[min(72vh,600px)] w-[260px] max-w-[calc(100vw-16px)] flex-col gap-0.5 overflow-y-auto rounded-[16px] border border-white/10 p-1.5 shadow-2xl ${
-          up ? 'bottom-full mb-1.5' : 'top-full mt-0.5'
-        } ${align === 'end' ? 'right-0' : 'left-0'}`}
+        className={`fixed z-[85] gap-0.5 ${MENU_FRAME}`}
+        style={{ visibility: 'hidden' }}
         data-testid={testId}
       >
         {children}
       </div>
-    </>
+    </div>,
+    document.body,
   );
 }
 
 /**
- * The pen's colour (white / yellow / red) and width (thin / thick): under the
- * board while the pen is on, and for a selected stroke. One row: three 40 px
- * swatches and two chips fit a 320 px phone.
+ * The pen's colour (white / yellow / red) and width (thin / thick): in the open
+ * sheet while the pen is on, and for a selected stroke. One row: three 44 px
+ * swatches and two chips fit a 360 px phone.
  */
 export function PenPanel({
   t,
@@ -3121,8 +4281,8 @@ export function PenPanel({
       data-testid={testId}
     >
       <div role="group" aria-label={label('colour', 'Colour')} className="flex gap-1.5">
-        {PEN_COLORS.map((c) => {
-          const on = value.color === c;
+        {PEN_PICKER_COLORS.map((c) => {
+          const on = (value.color === 'yellow' ? 'white' : value.color) === c;
           return (
             <button
               key={c}
@@ -3130,7 +4290,7 @@ export function PenPanel({
               aria-pressed={on}
               aria-label={colorLabel(t, c)}
               onClick={() => onPick({ color: c })}
-              className={`flex h-10 w-10 items-center justify-center rounded-full border-2 ${on ? 'border-white' : 'border-white/15'} ${BTN_FOCUS}`}
+              className={`flex h-11 w-11 items-center justify-center rounded-full border-2 ${on ? 'border-white' : 'border-white/15'} ${BTN_FOCUS}`}
               style={{ background: COLOR_HEX[c] }}
               data-testid={`${testId}-color-${c}`}
             >
@@ -3190,67 +4350,196 @@ function MirrorIcon() {
   );
 }
 
-/** The selection editor's round buttons (44 px): − / +, copy, turn, delete, close. */
+/** The panels' round buttons (44 px): − / +, copy, "…", delete, the lock, close. */
 const SEL_ROUND = `flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full disabled:opacity-35 ${BTN_FOCUS}`;
 /** A team swatch (44 px, the disc inside): the team in use has the amber ring. */
 const swatchClass = (on: boolean) =>
   `flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full ${BTN_FOCUS} ${on ? 'bg-action/[0.14] shadow-[0_0_0_2px_var(--color-action)]' : ''}`;
+/** A selection panel row (r15): 44 px controls, 16 px from the screen's sides. */
+const SEL_ROW = 'flex min-h-11 min-w-0 items-center gap-2 px-4';
+/** "90°" / "Peilaa" on the action row: an icon and a short word. */
+const TRANSFORM_CHIP = `${chipStyle} min-h-11! h-11 flex-shrink-0 gap-1.5! pl-3! pr-3.5! font-semibold! text-ink!`;
 
 /**
- * The selection editor (round 4, design A): the sheet becomes a two-row
- * editor while something is selected. Row 1 is what the item is - a player's
- * team swatches (A, B, Neutraali, Maalivahti) and its number; a thing's
- * picture and colours; an arrow's kind; a zone's shading; a text; a pen
- * stroke's colour - and close (×). Row 2: the own size − / % / + (a tap on the
- * percentage puts it back to 100 %), then copy, turn and delete. An arrow's
- * order, a zone's or a thing's colours and the line-up of several items add a
- * row between. The pitch slides up if the item would be under the sheet.
+ * A segmented choice across the whole row (r15): the zone's Vaalea | Tumma, the arrow's kind. The
+ * chosen part is raised; every part is a 44 px target.
+ */
+function Segmented<K extends string>({
+  label,
+  options,
+  value,
+  onPick,
+  testId,
+}: {
+  label: string;
+  options: readonly { key: K; label: string; testId: string }[];
+  value: K;
+  onPick: (key: K) => void;
+  testId?: string;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex h-11 min-w-0 flex-1 rounded-full bg-black/30 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]" data-testid={testId}>
+      {options.map((o) => {
+        const on = o.key === value;
+        return (
+          <button
+            key={o.key}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onPick(o.key)}
+            className={`h-11 min-w-0 flex-1 truncate rounded-full border-[3px] border-transparent bg-clip-padding px-2 text-[14px] font-semibold ${BTN_FOCUS} ${
+              on ? 'bg-[linear-gradient(180deg,#2a3854,#1e293b)] text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_2px_6px_-2px_rgb(2_6_23/0.75)]' : 'text-ink-3'
+            }`}
+            data-testid={o.testId}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * The one title row of every bottom panel (owner r16, 2026-12-14; r15's model without the hint line):
+ * the picture and the name on the left - or, for several, the amber "{n} valittu" chip - and two
+ * controls on the right (tools: "?" and the chevron; a selection: the lock and ×). The row is
+ * SHEET_TITLE_PX (32 px) tall; the controls keep their 44 x 44 px targets, reaching 6 px above and
+ * below it. How-to help lives behind "?" (the guide); passing notes show as the editor's toast.
+ */
+function PanelHeader({
+  glyph,
+  name,
+  count,
+  right,
+  testId,
+  nameTestId,
+  countTestId,
+  textHidden = false,
+}: {
+  glyph?: React.ReactNode;
+  name?: string;
+  count?: string;
+  right: React.ReactNode;
+  testId?: string;
+  nameTestId?: string;
+  countTestId?: string;
+  /** The name is said elsewhere (the tools: the board's live hint). */
+  textHidden?: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-2 pr-1" style={{ height: SHEET_TITLE_PX, paddingLeft: PANEL_SIDE_PX }} data-testid={testId}>
+      {glyph && (
+        <span className="-ml-0.5 flex h-8 w-7 flex-shrink-0 items-center justify-center" aria-hidden="true">
+          {glyph}
+        </span>
+      )}
+      <div className="flex min-w-0 flex-1 items-center gap-2" aria-hidden={textHidden || undefined} data-testid={nameTestId}>
+        {count && (
+          <span
+            className="flex h-[26px] flex-shrink-0 items-center rounded-full bg-action px-[11px] text-[14px] font-bold tabular-nums text-on-action shadow-[0_2px_6px_-2px_rgb(2_6_23/0.75)]"
+            data-testid={countTestId}
+          >
+            {count}
+          </span>
+        )}
+        {name && <span className="truncate text-[16px] font-bold leading-5 tracking-[-0.005em] text-ink">{name}</span>}
+      </div>
+      {/* 44 px targets on a 32 px row: they reach 6 px over its top and bottom. */}
+      <div className="-my-1.5 flex h-11 flex-shrink-0 items-center">{right}</div>
+    </div>
+  );
+}
+
+/**
+ * A passing note over the board, just above the bottom panel (owner r16: the panels have no hint line):
+ * a refused turn, "the board is full". Read out when it appears.
+ */
+function EditorToast({ text, tone, bottom }: { text: string; tone: 'loss' | 'action'; bottom: number }) {
+  return (
+    <div
+      role="status"
+      className={`pointer-events-none absolute left-1/2 z-[7] max-w-[calc(100%-32px)] -translate-x-1/2 rounded-full px-4 py-2 text-center text-[14px] font-semibold leading-5 shadow-[0_6px_18px_-6px_rgb(2_6_23/0.9)] ${
+        tone === 'loss' ? 'text-loss' : 'text-action'
+      }`}
+      style={{ bottom, background: 'rgba(11,18,34,0.94)', border: '1px solid rgba(255,255,255,0.12)' }}
+      data-testid="diagram-toast"
+    >
+      {text}
+    </div>
+  );
+}
+
+/**
+ * The selection panel (owner-approved r15, 2026-12-14). The title row as every panel's (PanelHeader):
+ * the item's picture and name - "{n} valittu" for several - with the lock (Lukitse) and × on the
+ * right; × is the only way to close, and it also ends "select several". Then the item's own rows
+ * (its team and number, its kind, its shading, its text, its colours, Riviin / Jonoon / Tasavälein),
+ * and last, always one action row: the turns (90°, Peilaa) on the left - or, when nothing can be
+ * turned, the size − / % / + (a tap on the percentage puts it back to 100 %) - and Kopioi, "…" (Tuo
+ * eteen, Vie taakse) and Poista on the right. With a turn AND a size, the size is a row of its own.
+ * A locked selection has only the title and Kopioi / … / Poista. The board slides up so the
+ * selection is never under the panel (selectionLift).
  */
 function SelectionPanel({
   t,
   state,
   dispatch,
   turned,
-  onExitMulti,
+  onClose,
+  onMore,
+  moreOpen,
+  moreRef,
+  onNotice,
 }: {
   t: T;
   state: ReturnType<typeof initialEditorState>;
   dispatch: React.Dispatch<Parameters<typeof diagramEditorReducer>[1]>;
   /** The display is turned (a half pitch): the screen's left-right is the board's up-down. */
   turned: boolean;
-  /** "Select several" off (the selection stays). */
-  onExitMulti: () => void;
+  /** × : the selection closes (and "select several" ends). */
+  onClose: () => void;
+  /** "…" on the action row: Tuo eteen / Vie taakse. */
+  onMore: () => void;
+  moreOpen: boolean;
+  moreRef: React.RefObject<HTMLButtonElement | null>;
+  /** A passing note (a refused turn) for the editor's toast; null clears it. */
+  onNotice: (text: string | null) => void;
 }) {
   const { diagram, selected, multi } = state;
-  /** A short note when a turn is refused (it would not fit on the pitch); it goes after a few seconds. */
-  const [notice, setNotice] = useState<string | null>(null);
-  useEffect(() => {
-    if (notice === null) return;
-    const timer = window.setTimeout(() => setNotice(null), TRANSFORM_NOTICE_MS);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
   // Turn / mirror as one piece (owner r6d): offered for a group, an arrow, an area or a pen stroke - a
-  // single player or cone would not change (a single goal turns with its own "Turn" button).
-  // One player turns too when it takes its arrows / ball along (selectionCompanions).
+  // single player or cone would not change. One player turns too when it takes its arrows / ball
+  // along (selectionCompanions).
   const transformable =
-    selected.length > 1 ||
-    selected.some((r) => r.list === 'arrows' || r.list === 'zones' || r.list === 'drawings') ||
-    selectionCompanions(diagram, selected).whole.length > 0;
+    unlockedRefs(diagram, selected).length > 0 &&
+    (selected.length > 1 ||
+      selected.some((r) => r.list === 'arrows' || r.list === 'zones' || r.list === 'drawings') ||
+      selectionCompanions(diagram, selected).whole.length > 0);
+  // Riviin / Jonoon as the screen shows them (owner r11): on a turned display the board's rows run
+  // down the screen, so "in a row" (side by side on the screen) is the board's column, and back.
+  const align = (how: 'row' | 'column') =>
+    dispatch({ type: 'align', how: turned ? (how === 'row' ? 'column' : 'row') : how });
   const transform = (how: 'rotate' | 'mirror') => {
     // "Mirror" flips the screen's left and right: on a turned display that is the board's up and down.
     const boardHow: SelectionTransform = how === 'rotate' ? 'rotate' : turned ? 'mirrorY' : 'mirrorX';
     const result = transformSelection(diagram, selected, boardHow);
     if (result.ok) {
-      setNotice(null);
+      onNotice(null);
       dispatch({ type: 'transform', how: boardHow });
     } else if (result.reason === 'tooBig') {
-      setNotice(t('training.diagram.turnTooBig', 'Turned, it would not fit on the field.'));
+      // A short note when a turn is refused (it would not fit on the pitch): the editor's toast.
+      onNotice(t('training.diagram.turnTooBig', 'Turned, it would not fit on the field.'));
     }
   };
   const only = selected.length === 1 ? selected[0] : null;
   const players = selected.filter((r) => r.list === 'players');
   const pointItems = selected.filter((r) => r.list === 'players' || r.list === 'objects' || r.list === 'texts');
-  const rotatable = selected.some((r) => isRotatable(diagram, r));
+  // Lukitse (owner r14): what is locked is not turned or resized; the toggle locks or frees them all.
+  const free = unlockedRefs(diagram, selected);
+  const allLocked = selected.length > 0 && free.length === 0;
+  // A single goal, a text (owner r15: the same "90°" chip; the separate turn icon is gone).
+  const rotatable = free.some((r) => isRotatable(diagram, r));
+  const canTurn = transformable || rotatable;
   const player = only?.list === 'players' ? diagram.players[only.index] : null;
   const object = only?.list === 'objects' ? diagram.objects[only.index] : null;
   const arrow = only?.list === 'arrows' ? diagram.arrows[only.index] : null;
@@ -3258,233 +4547,186 @@ function SelectionPanel({
   const text = only?.list === 'texts' ? diagram.texts[only.index] : null;
   const drawing = only?.list === 'drawings' ? (diagram.drawings ?? [])[only.index] : null;
   const colouredObjects = selected.filter((r) => r.list === 'objects' && COLOURED_OBJECTS.includes(diagram.objects[r.index].type as DrillObjectType));
-  // Players and things have their own size (the first one's is shown; - / + step each from its own).
-  const sizable = selected.filter((r) => r.list === 'players' || r.list === 'objects');
-  const sizes = sizable.map((r) => ownScale(r.list === 'players' ? diagram.players[r.index] : diagram.objects[r.index]));
+  // Players, things and (owner r11) texts have their own size (the first one's is shown; − / + step each from its own).
+  const sizable = free.filter((r) => r.list === 'players' || r.list === 'objects' || r.list === 'texts');
+  const sizes = sizable.map((r) =>
+    ownScale(r.list === 'players' ? diagram.players[r.index] : r.list === 'objects' ? diagram.objects[r.index] : diagram.texts[r.index]),
+  );
   const shownSize = sizes[0] ?? 1;
   const steps = ITEM_SCALE_STEPS as readonly number[];
   const sizeMin = steps[0];
   const sizeMax = steps[steps.length - 1];
   const nextNumber = Math.min(TRAINING_LIMITS.DIAGRAM_ORDER_MAX, Math.max(0, ...diagram.arrows.map((a) => a.n ?? 0)) + 1);
   const label = (key: string, fallback: string, opts?: Record<string, unknown>) => t(`training.diagram.${key}`, fallback, opts);
-  const FIELD = `${inlineFieldStyle} min-w-0`;
+  const FIELD = `${inlineFieldStyle} min-h-11! min-w-0`;
   const countText = label('selectedCount', '{{n}} selected', { n: selected.length });
   const percent = label('itemSizeValue', '{{n}}%', { n: Math.round(shownSize * 100) });
   const title = only ? itemName(t, diagram, only) : countText;
 
-  // The item's own picture (beside its name when row 1 has room for it).
+  // ---- the title row ----
   let glyph: React.ReactNode = null;
-  if (object) glyph = <ObjectIcon type={object.type} id="diagram-selection-glyph" px={30} />;
-  else if (arrow) glyph = <ToolIcon tool={arrow.kind} diagram={diagram} />;
-  else if (zone) glyph = <ToolIcon tool={zone.kind === 'line' ? 'zone_line' : zone.kind === 'circle' ? 'zone_circle' : 'zone_rect'} diagram={diagram} />;
-  else if (drawing) glyph = <ToolIcon tool="pen" diagram={diagram} />;
-  const named = (
-    <span className="flex min-w-0 items-center gap-2 pl-1" aria-hidden="true">
-      {glyph && <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center">{glyph}</span>}
-      <span className="truncate text-[15px] font-bold text-ink">{title}</span>
-    </span>
+  if (player) {
+    glyph = (
+      <svg width={24} height={24} viewBox="-14 -14 28 28" aria-hidden="true">
+        <PlayerShape r={11} fill={teamHex(diagram, player.side)} gk={!!player.gk} neutral={player.side === 'N'} />
+      </svg>
+    );
+  } else if (object) glyph = <HeadObjectGlyph type={object.type} color={object.color} id="diagram-selection-glyph" />;
+  else if (arrow) glyph = <TileIcon tool={arrow.kind} />;
+  else if (zone) glyph = <TileIcon tool={zone.kind === 'line' ? 'zone_line' : zone.kind === 'circle' ? 'zone_circle' : 'zone_rect'} />;
+  else if (text) glyph = <TileIcon tool="text" />;
+  else if (drawing) glyph = <TileIcon tool="pen" />;
+  const lockLabel = label('lock', 'Lock');
+  const header = (
+    <PanelHeader
+      glyph={glyph}
+      // "Select several" keeps its "{n} valittu" chip, one item too (owner r16).
+      name={only && !multi ? title : undefined}
+      count={only && !multi ? undefined : countText}
+      testId="diagram-selection-head"
+      nameTestId="diagram-selection-name"
+      countTestId="diagram-multi-count"
+      textHidden
+      right={
+        <>
+          <button
+            type="button"
+            aria-pressed={allLocked}
+            aria-label={lockLabel}
+            title={lockLabel}
+            onClick={() => dispatch({ type: 'lock', on: !allLocked })}
+            className={`${SEL_ROUND} ${allLocked ? 'bg-action text-on-action' : 'text-ink-3 hover:text-ink'}`}
+            data-testid="diagram-lock"
+          >
+            {allLocked ? <HiOutlineLockClosed className="h-5 w-5" aria-hidden="true" /> : <HiOutlineLockOpen className="h-5 w-5" aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={label('deselect', 'Close the selection')}
+            title={label('deselect', 'Close the selection')}
+            className={`${SEL_ROUND} text-ink-3 hover:text-ink`}
+            data-testid="diagram-done"
+          >
+            <HiXMark className="h-[22px] w-[22px]" aria-hidden="true" />
+          </button>
+        </>
+      }
+    />
   );
 
-  let primary: React.ReactNode;
-  if (player) {
-    const teamOf = (side: 'A' | 'B' | 'N'): DiagramTool => (side === 'A' ? 'playerA' : side === 'B' ? 'playerB' : 'playerN');
-    primary = (
-      <>
-        <div role="group" aria-label={label('team', 'Team')} className="flex items-center gap-1" data-testid="diagram-player-team">
-          {(['A', 'B', 'N'] as const).map((side) => (
+  // ---- the item's own rows ----
+  const rows: React.ReactNode[] = [];
+  if (!allLocked) {
+    if (player) {
+      const teamOf = (side: 'A' | 'B' | 'N'): DiagramTool => (side === 'A' ? 'playerA' : side === 'B' ? 'playerB' : 'playerN');
+      rows.push(
+        <div key="player" className={SEL_ROW}>
+          <div role="group" aria-label={label('team', 'Team')} className="flex items-center gap-1" data-testid="diagram-player-team">
+            {(['A', 'B', 'N'] as const).map((side) => (
+              <button
+                key={side}
+                type="button"
+                aria-pressed={player.side === side}
+                aria-label={toolLabel(t, teamOf(side))}
+                title={toolLabel(t, teamOf(side))}
+                onClick={() => dispatch({ type: 'setPlayer', patch: { side } })}
+                className={swatchClass(player.side === side)}
+                data-testid={`diagram-player-side-${side}`}
+              >
+                <svg width={30} height={30} viewBox="-14 -14 28 28" aria-hidden="true">
+                  <PlayerShape r={11} fill={teamHex(diagram, side)} neutral={side === 'N'} />
+                </svg>
+              </button>
+            ))}
             <button
-              key={side}
               type="button"
-              aria-pressed={player.side === side}
-              aria-label={toolLabel(t, teamOf(side))}
-              title={toolLabel(t, teamOf(side))}
-              onClick={() => dispatch({ type: 'setPlayer', patch: { side } })}
-              className={swatchClass(player.side === side)}
-              data-testid={`diagram-player-side-${side}`}
+              aria-pressed={!!player.gk}
+              aria-label={label('goalkeeper', 'Goalkeeper')}
+              title={label('goalkeeper', 'Goalkeeper')}
+              onClick={() => dispatch({ type: 'setPlayer', patch: { gk: !player.gk } })}
+              className={swatchClass(!!player.gk)}
+              data-testid="diagram-player-gk"
             >
               <svg width={30} height={30} viewBox="-14 -14 28 28" aria-hidden="true">
-                <PlayerShape r={11} fill={teamHex(diagram, side)} neutral={side === 'N'} shadow={false} />
+                <PlayerShape r={11} fill={teamHex(diagram, player.side === 'B' ? 'B' : 'A')} gk />
               </svg>
             </button>
-          ))}
-          <button
-            type="button"
-            aria-pressed={!!player.gk}
-            aria-label={label('goalkeeper', 'Goalkeeper')}
-            title={label('goalkeeper', 'Goalkeeper')}
-            onClick={() => dispatch({ type: 'setPlayer', patch: { gk: !player.gk } })}
-            className={swatchClass(!!player.gk)}
-            data-testid="diagram-player-gk"
-          >
-            <svg width={30} height={30} viewBox="-14 -14 28 28" aria-hidden="true">
-              <PlayerShape r={11} fill={teamHex(diagram, player.side === 'B' ? 'B' : 'A')} gk shadow={false} />
-            </svg>
-          </button>
-        </div>
-        <label className="ml-1 flex h-11 w-[66px] flex-shrink-0 items-center gap-1.5 rounded-[12px] bg-black/30 px-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)] focus-within:ring-2 focus-within:ring-action">
-          <span className="text-[10.5px] font-semibold text-ink-3">{label('playerLabelPlaceholder', 'No.')}</span>
+          </div>
+          <label className="ml-auto flex h-11 w-[72px] flex-shrink-0 items-center gap-1.5 rounded-[12px] bg-black/30 px-2.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)] focus-within:ring-2 focus-within:ring-action">
+            <span className="text-[11px] font-semibold text-ink-3">{label('playerLabelPlaceholder', 'No.')}</span>
+            <input
+              type="text"
+              value={player.label ?? ''}
+              maxLength={TRAINING_LIMITS.DIAGRAM_LABEL_MAX}
+              onChange={(e) => dispatch({ type: 'setPlayer', patch: { label: e.target.value } })}
+              aria-label={label('playerLabel', 'Number or letter')}
+              className="h-10 w-full min-w-0 bg-transparent text-[17px] font-bold tabular-nums text-ink focus:outline-none"
+              data-testid="diagram-player-label-input"
+            />
+          </label>
+        </div>,
+      );
+    } else if (object?.type === 'coach') {
+      rows.push(
+        <div key="coach" className={SEL_ROW}>
           <input
             type="text"
-            value={player.label ?? ''}
-            maxLength={TRAINING_LIMITS.DIAGRAM_LABEL_MAX}
-            onChange={(e) => dispatch({ type: 'setPlayer', patch: { label: e.target.value } })}
-            aria-label={label('playerLabel', 'Number or letter')}
-            className="h-9 w-full min-w-0 bg-transparent text-[17px] font-bold tabular-nums text-ink focus:outline-none"
-            data-testid="diagram-player-label-input"
+            value={object.label ?? ''}
+            maxLength={TRAINING_LIMITS.DIAGRAM_TAG_MAX}
+            onChange={(e) => dispatch({ type: 'setObject', patch: { label: e.target.value } })}
+            placeholder={label('coachTagPlaceholder', 'Coach name')}
+            aria-label={label('coachTag', 'Name tag')}
+            className={`${FIELD} flex-1`}
+            data-testid="diagram-coach-tag-input"
           />
-        </label>
-      </>
-    );
-  } else if (object?.type === 'coach') {
-    primary = (
-      <>
-        {named}
-        <input
-          type="text"
-          value={object.label ?? ''}
-          maxLength={TRAINING_LIMITS.DIAGRAM_TAG_MAX}
-          onChange={(e) => dispatch({ type: 'setObject', patch: { label: e.target.value } })}
-          placeholder={label('coachTagPlaceholder', 'Coach name')}
-          aria-label={label('coachTag', 'Name tag')}
-          className={`${FIELD} flex-1`}
-          data-testid="diagram-coach-tag-input"
-        />
-      </>
-    );
-  } else if (arrow) {
-    primary = (
-      <div role="group" aria-label={label('arrowKind', 'Arrow')} className="flex min-w-0 flex-wrap items-center gap-1.5">
-        {(['pass', 'run', 'drib'] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            aria-pressed={arrow.kind === k}
-            onClick={() => dispatch({ type: 'setArrow', patch: { kind: k } })}
-            className={chipClass(arrow.kind === k)}
-            data-testid={`diagram-arrow-kind-${k}`}
-          >
-            {toolLabel(t, k)}
-          </button>
-        ))}
-        {(arrow.bend !== undefined || (arrow.via?.length ?? 0) > 0) && (
-          <button type="button" onClick={() => dispatch({ type: 'setArrow', patch: { bend: 0 } })} className={chipClass(false)} data-testid="diagram-arrow-straighten">
-            {label('straighten', 'Straighten')}
-          </button>
-        )}
-      </div>
-    );
-  } else if (zone) {
-    primary = (
-      <>
-        {named}
-        {zone.kind !== 'line' && (
-          <div role="group" aria-label={label('shade', 'Shading')} className="flex gap-1.5">
-            {(['light', 'dark'] as const).map((shade) => {
-              const on = (zone.shade ?? 'light') === shade;
-              return (
-                <button
-                  key={shade}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => dispatch({ type: 'setZone', patch: { shade: shade === 'light' ? null : 'dark' } })}
-                  className={chipClass(on)}
-                  data-testid={`diagram-zone-shade-${shade}`}
-                >
-                  {shade === 'light' ? label('shadeLight', 'Light') : label('shadeDark', 'Dark')}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </>
-    );
-  } else if (text) {
-    primary = (
-      <input
-        type="text"
-        defaultValue={text.text}
-        key={`text-${only?.index}`}
-        maxLength={TRAINING_LIMITS.DIAGRAM_TEXT_MAX}
-        onChange={(e) => dispatch({ type: 'setText', text: e.target.value })}
-        aria-label={label('textLabel', 'Text on the field')}
-        className={`${FIELD} flex-1`}
-        data-testid="diagram-text-input"
-        autoFocus
-      />
-    );
-  } else if (drawing) {
-    primary = <PenPanel t={t} value={drawing} onPick={(patch) => dispatch({ type: 'setDrawing', patch })} testId="diagram-drawing-style" bare />;
-  } else if (selected.length > 1) {
-    primary = (
-      <>
-        <span className="flex h-9 min-w-9 flex-shrink-0 items-center justify-center rounded-full bg-surface-2 px-2 text-[14px] font-bold tabular-nums text-ink" aria-hidden="true">
-          {selected.length}
-        </span>
-        {pointItems.length > 1 && (
-          <div role="group" aria-label={label('align', 'Line up')} className="flex min-w-0 flex-wrap gap-1.5" data-testid="diagram-align">
-            <button type="button" onClick={() => dispatch({ type: 'align', how: 'row' })} className={chipClass(false)} data-testid="diagram-align-row">
-              {label('alignRow', 'In a row')}
-            </button>
-            <button type="button" onClick={() => dispatch({ type: 'align', how: 'column' })} className={chipClass(false)} data-testid="diagram-align-column">
-              {label('alignColumn', 'In a column')}
-            </button>
-            <button type="button" onClick={() => dispatch({ type: 'align', how: 'spread' })} className={chipClass(false)} data-testid="diagram-align-spread">
-              {label('alignSpread', 'Even gaps')}
-            </button>
-            {players.length > 1 && (
-              <button type="button" onClick={() => dispatch({ type: 'numberPlayers' })} className={chipClass(false)} data-testid="diagram-number-players">
-                {label('numberPlayers', 'Number 1, 2, 3')}
+        </div>,
+      );
+    } else if (object?.type === 'goal' && courtOf(diagram) !== 'futsal') {
+      // The goal's size (owner r17): juniors play with portable goals. A goal saved before r17 has no
+      // size and draws full-size, so "Täysikokoinen" shows chosen for it. Futsal has one goal, the
+      // 3 x 2 m futsal goal (owner r18): no choice there.
+      const current = object.goalSize ?? 'full';
+      rows.push(
+        <div key="goal-size" role="group" aria-label={label('goalSize', 'Goal size')} className="flex gap-1.5 px-4" data-testid="diagram-goal-size">
+          {GOAL_SIZES.map((size) => {
+            const on = current === size;
+            const name = label(`goalSizeName.${size}`, GOAL_SIZE_FALLBACK[size][0]);
+            const dims = label(`goalSizeDims.${size}`, GOAL_SIZE_FALLBACK[size][1]);
+            return (
+              <button
+                key={size}
+                type="button"
+                aria-pressed={on}
+                aria-label={`${name} ${dims}`}
+                onClick={() => dispatch({ type: 'setObject', patch: { goalSize: size } })}
+                className={`flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[12px] px-1 ${BTN_FOCUS} ${
+                  on ? 'bg-white/[0.08] text-action ring-2 ring-inset ring-action' : 'bg-black/30 text-ink-2'
+                }`}
+                data-testid={`diagram-goal-size-${size}`}
+              >
+                <span className={`max-w-full text-center text-[13.5px] font-semibold leading-tight ${LABEL_NO_BREAK}`}>{softHyphenate(name)}</span>
+                <span className={`max-w-full truncate text-[11.5px] font-medium tabular-nums leading-tight ${on ? 'text-action/80' : 'text-ink-3'}`}>{dims}</span>
               </button>
-            )}
-          </div>
-        )}
-      </>
-    );
-  } else {
-    primary = named;
-  }
-
-  return (
-    <div role="group" aria-labelledby="diagram-selection-title" className="flex flex-col gap-2" data-testid="diagram-selection">
-      <h3 id="diagram-selection-title" className="sr-only" data-testid="diagram-selection-title">
-        {title}
-      </h3>
-      <span className="sr-only" data-testid="diagram-selection-count">
-        {countText}
-      </span>
-      {multi && (
-        // "Select several" is on (owner r6d): how many, what a tap does, and the way out.
-        <div className="flex items-center gap-2 pl-1" data-testid="diagram-multi-bar">
-          <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full bg-action" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-action" data-testid="diagram-multi-count">
-            {label('edge.multi', '{{n}} selected · tap to add', { n: selected.length })}
-          </span>
-          <button type="button" onClick={onExitMulti} className={`s1-primary flex h-11 flex-shrink-0 items-center rounded-full px-4 text-[14px] font-bold ${BTN_FOCUS}`} data-testid="diagram-multi-exit">
-            {label('multiExit', 'Stop')}
-          </button>
-        </div>
-      )}
-      {/* Row 1: what it is, and close. */}
-      <div className="flex items-center gap-1.5">
-        {/* The chips wrap to a second line rather than run off the edge (owner r3: "Tasavälein" was cut at 360-412 px). */}
-        <div className="no-scrollbar -my-1 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1" data-testid="diagram-selection-primary">
-          {primary}
-        </div>
-        <button
-          type="button"
-          onClick={() => dispatch({ type: 'deselect' })}
-          aria-label={label('deselect', 'Close the selection')}
-          title={label('deselect', 'Close the selection')}
-          className={`${SEL_ROUND} text-ink-3 hover:text-ink`}
-          data-testid="diagram-done"
-        >
-          <HiXMark className="h-5 w-5" aria-hidden="true" />
-        </button>
-      </div>
-
-      {arrow && (
-        <div className="flex items-center gap-2">
-          <span id="diagram-arrow-order" className="pl-1 text-[13.5px] font-semibold text-ink-2">
+            );
+          })}
+        </div>,
+      );
+    } else if (arrow) {
+      rows.push(
+        <div key="kind" className={SEL_ROW}>
+          <Segmented
+            label={label('arrowKind', 'Arrow')}
+            value={arrow.kind}
+            onPick={(k) => dispatch({ type: 'setArrow', patch: { kind: k } })}
+            options={(['pass', 'run', 'drib'] as const).map((k) => ({ key: k, label: toolLabel(t, k), testId: `diagram-arrow-kind-${k}` }))}
+          />
+        </div>,
+      );
+      const bent = arrow.bend !== undefined || (arrow.via?.length ?? 0) > 0;
+      rows.push(
+        <div key="order" className={SEL_ROW}>
+          <span id="diagram-arrow-order" className="flex-shrink-0 text-[14px] font-semibold text-ink-2">
             {label('order', 'Order')}
           </span>
           {arrow.n === undefined ? (
@@ -3524,11 +4766,80 @@ function SelectionPanel({
               </button>
             </div>
           )}
-        </div>
-      )}
-
-      {colouredObjects.length > 0 && (
-        <div className="no-scrollbar overflow-x-auto">
+          {bent && (
+            <button type="button" onClick={() => dispatch({ type: 'setArrow', patch: { bend: 0 } })} className={`${chipClass(false)} ml-auto`} data-testid="diagram-arrow-straighten">
+              {label('straighten', 'Straighten')}
+            </button>
+          )}
+        </div>,
+      );
+    } else if (zone) {
+      if (zone.kind !== 'line') {
+        rows.push(
+          <div key="shade" className={SEL_ROW}>
+            <Segmented
+              label={label('shade', 'Shading')}
+              value={zone.shade === 'dark' ? 'dark' : 'light'}
+              onPick={(shade) => dispatch({ type: 'setZone', patch: { shade: shade === 'light' ? null : 'dark' } })}
+              options={[
+                { key: 'light' as const, label: label('shadeLight', 'Light'), testId: 'diagram-zone-shade-light' },
+                { key: 'dark' as const, label: label('shadeDark', 'Dark'), testId: 'diagram-zone-shade-dark' },
+              ]}
+            />
+          </div>,
+        );
+      }
+      rows.push(
+        <div key="zone-color" className={SEL_ROW}>
+          <ColorSwatches t={t} value={zone.color} onPick={(color) => dispatch({ type: 'setZone', patch: { color } })} label={label('colour', 'Colour')} testId="diagram-zone-color" />
+        </div>,
+      );
+    } else if (text) {
+      rows.push(
+        <div key="text" className={SEL_ROW}>
+          <input
+            type="text"
+            defaultValue={text.text}
+            key={`text-${only?.index}`}
+            maxLength={TRAINING_LIMITS.DIAGRAM_TEXT_MAX}
+            onChange={(e) => dispatch({ type: 'setText', text: e.target.value })}
+            aria-label={label('textLabel', 'Text on the field')}
+            className={`${FIELD} flex-1`}
+            data-testid="diagram-text-input"
+            autoFocus
+          />
+        </div>,
+      );
+    } else if (drawing) {
+      rows.push(
+        <div key="pen" className="px-4">
+          <PenPanel t={t} value={drawing} onPick={(patch) => dispatch({ type: 'setDrawing', patch })} testId="diagram-drawing-style" bare />
+        </div>,
+      );
+    } else if (selected.length > 1 && pointItems.length > 1) {
+      rows.push(
+        // One sideways row (it scrolls on a narrow phone), its first chip 16 px from the edge.
+        <div key="align" role="group" aria-label={label('align', 'Line up')} className="no-scrollbar flex min-h-11 items-center gap-2 overflow-x-auto px-4" data-testid="diagram-align">
+          <button type="button" onClick={() => align('row')} className={`${chipClass(false)} flex-shrink-0`} data-testid="diagram-align-row">
+            {label('alignRow', 'In a row')}
+          </button>
+          <button type="button" onClick={() => align('column')} className={`${chipClass(false)} flex-shrink-0`} data-testid="diagram-align-column">
+            {label('alignColumn', 'In a column')}
+          </button>
+          <button type="button" onClick={() => dispatch({ type: 'align', how: 'spread' })} className={`${chipClass(false)} flex-shrink-0`} data-testid="diagram-align-spread">
+            {label('alignSpread', 'Even gaps')}
+          </button>
+          {players.length > 1 && (
+            <button type="button" onClick={() => dispatch({ type: 'numberPlayers' })} className={`${chipClass(false)} flex-shrink-0`} data-testid="diagram-number-players">
+              {label('numberPlayers', 'Number 1, 2, 3')}
+            </button>
+          )}
+        </div>,
+      );
+    }
+    if (colouredObjects.length > 0) {
+      rows.push(
+        <div key="object-color" className={SEL_ROW}>
           <ColorSwatches
             t={t}
             value={colouredObjects.length === 1 ? diagram.objects[colouredObjects[0].index].color : undefined}
@@ -3536,72 +4847,87 @@ function SelectionPanel({
             label={label('colour', 'Colour')}
             testId="diagram-object-color"
           />
-        </div>
-      )}
+        </div>,
+      );
+    }
+  }
 
-      {zone && <ColorSwatches t={t} value={zone.color} onPick={(color) => dispatch({ type: 'setZone', patch: { color } })} label={label('colour', 'Colour')} testId="diagram-zone-color" />}
-
+  const sizeStepper = sizable.length > 0 && (
+    <div role="group" aria-labelledby="diagram-item-size-label" className="flex flex-shrink-0 items-center gap-1" data-testid="diagram-item-size">
+      <span id="diagram-item-size-label" className="sr-only">
+        {label('itemSize', 'Size')}
+      </span>
+      <button
+        type="button"
+        onClick={() => dispatch({ type: 'scaleItems', dir: -1 })}
+        disabled={sizes.every((v) => v <= sizeMin)}
+        aria-label={label('itemSizeLess', 'Smaller')}
+        className={`${SEL_ROUND} bg-white/[0.08] text-ink`}
+        data-testid="diagram-item-size-less"
+      >
+        <HiMinus className="h-5 w-5" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        onClick={() => dispatch({ type: 'resetScale' })}
+        disabled={sizes.every((v) => v === 1)}
+        aria-label={label('itemSizeResetTo', 'Size {{n}}: back to 100%', { n: percent })}
+        title={label('itemSizeReset', 'Reset')}
+        className={`flex h-11 min-w-[56px] flex-shrink-0 items-center justify-center rounded-[10px] px-0.5 text-[14px] font-bold tabular-nums text-ink disabled:opacity-100 ${BTN_FOCUS}`}
+        data-testid="diagram-item-size-reset"
+      >
+        <span aria-live="polite" data-testid="diagram-item-size-value">
+          {percent}
+        </span>
+      </button>
+      <button
+        type="button"
+        onClick={() => dispatch({ type: 'scaleItems', dir: 1 })}
+        disabled={sizes.every((v) => v >= sizeMax)}
+        aria-label={label('itemSizeMore', 'Bigger')}
+        className={`${SEL_ROUND} bg-white/[0.08] text-ink`}
+        data-testid="diagram-item-size-more"
+      >
+        <HiPlus className="h-5 w-5" aria-hidden="true" />
+      </button>
+    </div>
+  );
+  // With a turn AND a size the size is a row of its own (owner r15); otherwise it is the action row's left.
+  if (sizeStepper && canTurn && !allLocked) {
+    rows.push(
+      <div key="size" className={SEL_ROW}>
+        {sizeStepper}
+      </div>,
+    );
+  }
+  const turn90 = label('turn90', 'Turn 90°');
+  const turns = canTurn && !allLocked && (
+    <div className="flex min-w-0 items-center gap-2" role="group" aria-label={label('transformGroup', 'Turn and mirror')} data-testid="diagram-transform">
+      <button
+        type="button"
+        // A group, an arrow, an area, a stroke turn as one piece; a single goal or text on its own spot.
+        onClick={() => (transformable ? transform('rotate') : dispatch({ type: 'rotate', deg: 90 }))}
+        aria-label={turn90}
+        title={turn90}
+        className={TRANSFORM_CHIP}
+        data-testid="diagram-turn90"
+      >
+        <HiOutlineArrowPath className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
+        <span aria-hidden="true">{label('turn90Short', '90°')}</span>
+      </button>
       {transformable && (
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label={label('transformGroup', 'Turn and mirror')} data-testid="diagram-transform">
-          <button type="button" onClick={() => transform('rotate')} className={`${chipClass(false)} gap-1.5`} data-testid="diagram-turn90">
-            <HiOutlineArrowPath className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
-            {label('turn90', 'Turn 90°')}
-          </button>
-          <button type="button" onClick={() => transform('mirror')} className={`${chipClass(false)} gap-1.5`} data-testid="diagram-mirror">
-            <MirrorIcon />
-            {label('mirror', 'Mirror')}
-          </button>
-          {notice && (
-            <span role="status" className="min-w-0 text-[12.5px] font-semibold leading-snug text-action" data-testid="diagram-transform-notice">
-              {notice}
-            </span>
-          )}
-        </div>
+        <button type="button" onClick={() => transform('mirror')} className={TRANSFORM_CHIP} data-testid="diagram-mirror">
+          <MirrorIcon />
+          {label('mirror', 'Mirror')}
+        </button>
       )}
-
-      {/* Row 2: the own size, then copy / turn / delete. */}
-      <div className="flex items-center gap-1.5">
-        {sizable.length > 0 && (
-          <div role="group" aria-labelledby="diagram-item-size-label" className="flex items-center gap-1" data-testid="diagram-item-size">
-            <span id="diagram-item-size-label" className="sr-only">
-              {label('itemSize', 'Size')}
-            </span>
-            <button
-              type="button"
-              onClick={() => dispatch({ type: 'scaleItems', dir: -1 })}
-              disabled={sizes.every((v) => v <= sizeMin)}
-              aria-label={label('itemSizeLess', 'Smaller')}
-              className={`${SEL_ROUND} bg-white/[0.08] text-ink`}
-              data-testid="diagram-item-size-less"
-            >
-              <HiMinus className="h-5 w-5" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => dispatch({ type: 'resetScale' })}
-              disabled={sizes.every((v) => v === 1)}
-              aria-label={label('itemSizeResetTo', 'Size {{n}}: back to 100%', { n: percent })}
-              title={label('itemSizeReset', 'Reset')}
-              className={`flex h-11 min-w-[52px] flex-shrink-0 items-center justify-center rounded-[10px] px-0.5 text-[13.5px] font-bold tabular-nums text-ink disabled:opacity-100 ${BTN_FOCUS}`}
-              data-testid="diagram-item-size-reset"
-            >
-              <span aria-live="polite" data-testid="diagram-item-size-value">
-                {percent}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => dispatch({ type: 'scaleItems', dir: 1 })}
-              disabled={sizes.every((v) => v >= sizeMax)}
-              aria-label={label('itemSizeMore', 'Bigger')}
-              className={`${SEL_ROUND} bg-white/[0.08] text-ink`}
-              data-testid="diagram-item-size-more"
-            >
-              <HiPlus className="h-5 w-5" aria-hidden="true" />
-            </button>
-          </div>
-        )}
-        <span className="min-w-0 flex-1" />
+    </div>
+  );
+  const moreLabel = label('itemMore', 'More for the selection');
+  const actionRow = (
+    <div key="actions" className={`${SEL_ROW} justify-between`} data-testid="diagram-selection-actions">
+      <div className="flex min-w-0 items-center gap-2">{turns || (!allLocked && sizeStepper)}</div>
+      <div className="flex flex-shrink-0 items-center gap-1.5">
         <button
           type="button"
           onClick={() => dispatch({ type: 'duplicate' })}
@@ -3614,14 +4940,16 @@ function SelectionPanel({
         </button>
         <button
           type="button"
-          onClick={() => dispatch({ type: 'rotate', deg: 90 })}
-          disabled={!rotatable}
-          aria-label={label('rotateShort', 'Turn')}
-          title={label('rotateShort', 'Turn')}
-          className={`${SEL_ROUND} bg-white/[0.08] text-ink`}
-          data-testid="diagram-rotate"
+          ref={moreRef}
+          aria-haspopup="menu"
+          aria-expanded={moreOpen}
+          aria-label={moreLabel}
+          title={moreLabel}
+          onClick={onMore}
+          className={`${SEL_ROUND} text-ink ${moreOpen ? ACTION_RING : 'bg-white/[0.08]'}`}
+          data-testid="diagram-item-more"
         >
-          <HiOutlineArrowPath className="h-5 w-5" aria-hidden="true" />
+          <HiEllipsisHorizontal className="h-[22px] w-[22px]" aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -3633,6 +4961,22 @@ function SelectionPanel({
         >
           <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
         </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div role="group" aria-labelledby="diagram-selection-title" className="flex flex-col" data-testid="diagram-selection">
+      <h3 id="diagram-selection-title" className="sr-only" data-testid="diagram-selection-title">
+        {title}
+      </h3>
+      <span className="sr-only" data-testid="diagram-selection-count">
+        {countText}
+      </span>
+      {header}
+      <div className="mt-1 flex flex-col gap-2">
+        {rows}
+        {actionRow}
       </div>
     </div>
   );

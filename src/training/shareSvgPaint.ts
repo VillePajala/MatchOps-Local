@@ -252,16 +252,64 @@ function walk(ctx: CanvasRenderingContext2D, el: Element, parent: Paint, pattern
   ctx.save();
   applyTransform(ctx, el.getAttribute('transform'));
   const opacity = prop(el, 'opacity');
-  if (opacity !== null) ctx.globalAlpha *= num(opacity, 1);
-  if (tag === 'g' || tag === 'svg') {
-    for (const child of Array.from(el.children)) walk(ctx, child, p, patterns, resolveFont);
-  } else if (tag === 'text') {
-    paintText(ctx, el, p, patterns);
-  } else {
-    const path = shapePath(el);
-    if (path) fillAndStroke(ctx, p, patterns, (mode) => (mode === 'fill' ? ctx.fill(path) : ctx.stroke(path)));
+  const alpha = opacity !== null ? Math.max(0, Math.min(1, num(opacity, 1))) : 1;
+  const group = tag === 'g' || tag === 'svg';
+  // A group marked as one layer (an arrow's shadow) with an opacity of its own: see paintGroupLayer.
+  const layered = group && alpha < 1 && el.hasAttribute('data-layer') && el.children.length > 1 && paintGroupLayer(ctx, el, p, patterns, resolveFont, alpha);
+  if (!layered) {
+    ctx.globalAlpha *= alpha;
+    if (group) {
+      for (const child of Array.from(el.children)) walk(ctx, child, p, patterns, resolveFont);
+    } else if (tag === 'text') {
+      paintText(ctx, el, p, patterns);
+    } else {
+      const path = shapePath(el);
+      if (path) fillAndStroke(ctx, p, patterns, (mode) => (mode === 'fill' ? ctx.fill(path) : ctx.stroke(path)));
+    }
   }
   ctx.restore();
+}
+
+const LAYERS = new WeakMap<object, HTMLCanvasElement>();
+
+/**
+ * A group with an opacity of its own painted as SVG does (owner r13: an arrow's shadow is its shaft
+ * and its head in one group): its children at full strength on a layer, then the layer at the
+ * group's opacity - so where the children overlap (the shaft's end under the head) it is not
+ * darker. Returns false where no layer can be made (the caller paints the children one by one).
+ */
+function paintGroupLayer(
+  ctx: CanvasRenderingContext2D,
+  el: Element,
+  p: Paint,
+  patterns: Patterns,
+  resolveFont: (f: string) => string,
+  alpha: number,
+): boolean {
+  if (typeof document === 'undefined' || !ctx.canvas || typeof ctx.getTransform !== 'function') return false;
+  // One scratch layer per target canvas, cleared for each group (a picture has a few arrows).
+  let layer = LAYERS.get(ctx.canvas);
+  if (!layer) {
+    layer = document.createElement('canvas');
+    LAYERS.set(ctx.canvas, layer);
+  }
+  if (layer.width !== ctx.canvas.width || layer.height !== ctx.canvas.height) {
+    layer.width = ctx.canvas.width;
+    layer.height = ctx.canvas.height;
+  }
+  const lctx = layer.getContext('2d');
+  if (!lctx) return false;
+  lctx.setTransform(1, 0, 0, 1, 0, 0);
+  lctx.clearRect(0, 0, layer.width, layer.height);
+  lctx.globalAlpha = 1;
+  lctx.setTransform(ctx.getTransform());
+  for (const child of Array.from(el.children)) walk(lctx, child, p, patterns, resolveFont);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha *= alpha;
+  ctx.drawImage(layer, 0, 0);
+  ctx.restore();
+  return true;
 }
 
 /** The fill patterns the SVG defines (userSpaceOnUse tiles, e.g. the goal net), painted once each. */

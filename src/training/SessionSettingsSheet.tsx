@@ -17,7 +17,9 @@ import {
   primaryButtonStyle,
   wizardCloseButtonStyle,
 } from '@/styles/modalStyles';
+import type { GameType } from '@/types/game';
 import { Stepper } from './SessionBlocks';
+import SportChoice from './SportChoice';
 import { TRAINING_GROUPS_ENABLED } from './feature';
 import { TRAINING_LIMITS, type TrainingSession } from './types';
 
@@ -34,6 +36,12 @@ export interface SessionSettingsSheetProps {
   /** The length the summary shows: the stored length, else the drills' total. */
   length: number;
   teams: readonly { id: string; name?: string }[];
+  /**
+   * The practice's sport ("Laji", owner r18; r19: shown to every coach). The default for its new
+   * drills, the picker's filter and the AI; never its pictures.
+   */
+  sport: GameType;
+  onSport: (sport: GameType) => void;
   placeOptions: readonly string[];
   venues: readonly { name: string }[];
   /** "+ Uusi" place: the text field is open. */
@@ -47,7 +55,7 @@ export interface SessionSettingsSheetProps {
 /**
  * The practice's when / where (r5, owner 2026-12-11): opened by the pencil of
  * the session editor's summary card. Date, time, length, team, place and
- * "Toistuu joka viikko" (OFF by default for a new practice). Every change goes
+ * "Treeniaika toistuu viikoittain" (OFF by default for a new practice). Every change goes
  * straight into the editor's draft; "Valmis", Escape, the phone's back and a
  * tap outside close the sheet. Saving stays with the editor.
  */
@@ -57,6 +65,8 @@ export default function SessionSettingsSheet({
   setExpected,
   length,
   teams,
+  sport,
+  onSport,
   placeOptions,
   venues,
   newPlace,
@@ -178,6 +188,14 @@ export default function SessionSettingsSheet({
           </div>
         )}
 
+        {/* "Laji" (owner r18; r19: every coach): the practice's sport, even with one team. */}
+        <div className="flex flex-col" data-testid="session-sport-row">
+          <span id="session-sport-label" className={labelStyle}>
+            {t('training.sport.label', 'Sport')}
+          </span>
+          <SportChoice t={t} value={sport} onPick={onSport} labelledBy="session-sport-label" testId="session-sport" />
+        </div>
+
         {/* Place: chips (earlier sessions + the venue book) and "+ New" */}
         <div className="flex flex-col">
           <span id="session-place-label" className={labelStyle}>
@@ -242,7 +260,7 @@ export default function SessionSettingsSheet({
           )}
         </div>
 
-        {/* "Toistuu joka viikko" (#26): this practice's weekday, time, length and place as a slot. */}
+        {/* "Treeniaika toistuu viikoittain" (#26): this practice's weekday, time, length and place as a slot. */}
         <div className="-my-2">
           <ModalSwitch
             checked={repeat}
@@ -250,12 +268,12 @@ export default function SessionSettingsSheet({
             disabled={!draft.startTime}
             hint={
               draft.startTime
-                ? t('training.slots.repeatHint', 'Saved as a practice slot: the calendar shows the slot days not planned yet.')
+                ? t('training.slots.repeatHint', 'The calendar shows upcoming practice days that have nothing planned yet.')
                 : t('training.slots.repeatNeedsTime', 'Choose the time first.')
             }
             dataTestId="session-repeat"
           >
-            {t('training.slots.repeat', 'Repeats every week')}
+            {t('training.slots.repeat', 'Practice time repeats weekly')}
           </ModalSwitch>
         </div>
 

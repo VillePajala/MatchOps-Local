@@ -6,11 +6,10 @@ import { useTranslation } from 'react-i18next';
 import { HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
-import type { GameType } from '@/types/game';
 import { DisplayBoard, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
 import { diagramAspect, displayTurned } from './diagram';
 import { turnedBoardStyle } from './DrillDiagramBoard';
-import type { DrillDiagramArea } from './types';
+import type { AreaSpec } from './types';
 import type { DrillDiagram } from './types';
 
 /**
@@ -116,7 +115,7 @@ export interface BoardFit {
  * surface shows it (displayTurned). Without a measured slot the screen box is
  * `fallbackW` wide.
  */
-export function fitBoard(slot: { w: number; h: number }, area: DrillDiagramArea, fallbackW: number): BoardFit {
+export function fitBoard(slot: { w: number; h: number }, area: AreaSpec, fallbackW: number): BoardFit {
   const aspect = diagramAspect(area);
   const turned = displayTurned(area);
   const measured = slot.w > 0 && slot.h > 0;
@@ -306,14 +305,12 @@ export function viewerPictureSlot(slot: { w: number; h: number }, withPoints: bo
  */
 export function DiagramFullscreenViewer({
   diagram,
-  gameType,
   title,
   points,
   pointsHeading,
   onClose,
 }: {
   diagram: DrillDiagram;
-  gameType: GameType;
   title: string;
   /** The drill's Painopisteet: shown numbered under the picture (the first VIEWER_POINTS_MAX). */
   points?: string[];
@@ -329,7 +326,7 @@ export function DiagramFullscreenViewer({
   const playback = usePhasePlayback(diagram);
   const phased = playback.count > 1;
   const pictureSlot = viewerPictureSlot({ w: slot.w, h: phased && slot.h > 0 ? Math.max(0, slot.h - PHASE_CONTROLS_H) : slot.h }, withPoints);
-  const fit = fitBoard(pictureSlot, diagram.area, 320);
+  const fit = fitBoard(pictureSlot, diagram, 320);
   return (
     <FullscreenShell label={title} onClose={onClose} testId="diagram-fullscreen-view">
       <div className="flex flex-shrink-0 items-center gap-2 px-1 pb-1.5">
@@ -361,7 +358,7 @@ export function DiagramFullscreenViewer({
       >
         {/* A run-off frame round the board (DisplayBoard `runoff`): the net and the items on the lines stay whole. */}
         <div className="relative flex-shrink-0 overflow-hidden rounded-[14px]" data-testid="diagram-fullscreen-box" data-turned={fit.turned ? 'true' : undefined}>
-          <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} gameType={gameType} still runoff ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
+          <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} still runoff ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
         </div>
         {phased && <PhaseControls playback={playback} className="w-full flex-shrink-0 pt-1.5" testId="fullscreen-phase-controls" />}
         {withPoints && (

@@ -16,7 +16,7 @@ import type { TrainingSchedule, TrainingSession, TrainingSettings, TrainingSlot 
 
 /**
  * Treenit iteration 4 (owner 2026-12-07, plan section 13.10): the calendar
- * (#25), the practice slots in the training settings, "Toistuu joka viikko"
+ * (#25), the practice slots in the training settings, "Treeniaika toistuu viikoittain"
  * and the Home reminder (#26).
  */
 
@@ -50,7 +50,7 @@ const mockSave = jest.fn();
 jest.mock('../useTrainingSessions', () => ({
   useTrainingSessions: () => ({ sessions: mockSessions, isLoading: false, isError: false, save: mockSave, remove: jest.fn() }),
 }));
-jest.mock('../useDrills', () => ({ useDrills: () => ({ drills: [], isLoading: false, isError: false, save: jest.fn(), remove: jest.fn() }) }));
+jest.mock('../useDrills', () => ({ useCoachSports: () => ({ main: 'soccer' }), useDrills: () => ({ drills: [], isLoading: false, isError: false, save: jest.fn(), remove: jest.fn() }) }));
 jest.mock('@/hooks/useTeamQueries', () => ({ useTeamsQuery: () => ({ data: [] }) }));
 jest.mock('@/hooks/usePersonnel', () => ({ usePersonnel: () => ({ data: [] }) }));
 jest.mock('@/hooks/useWakeLock', () => ({ useWakeLock: () => ({ syncWakeLock: jest.fn().mockResolvedValue(undefined) }) }));
@@ -245,7 +245,7 @@ describe('the Treenit panel with the calendar', () => {
     expect(screen.getByTestId('session-date')).toHaveValue(today);
     expect(screen.getByTestId('session-time')).toHaveValue('17:00');
     expect(screen.getByRole('button', { name: 'Kimpinen', pressed: true })).toBeInTheDocument();
-    // r5: a new practice starts with "Repeats every week" off, also on a slot day (it was on: a bug).
+    // r5: a new practice starts with "Practice time repeats weekly" off, also on a slot day (it was on: a bug).
     expect(screen.getByTestId('session-repeat')).toHaveAttribute('aria-checked', 'false');
   });
 
@@ -417,7 +417,7 @@ describe('"Harjoitusvuorot" in the training settings (#26)', () => {
   });
 });
 
-describe('"Toistuu joka viikko" in the practice form (#26)', () => {
+describe('"Treeniaika toistuu viikoittain" in the practice form (#26)', () => {
   const renderEditor = (s: TrainingSession, isNew = true) => {
     const onSave = jest.fn().mockResolvedValue(true);
     render(<SessionEditor session={s} isNew={isNew} onSave={onSave} onClose={jest.fn()} />);

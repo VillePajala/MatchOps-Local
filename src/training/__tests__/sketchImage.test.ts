@@ -100,6 +100,21 @@ describe('sketchImage', () => {
     ]);
   });
 
+  /** Owner r17: the eighth - its outline and a quarter of the centre circle round the bottom-left corner. */
+  it('an eighth (r19, the default piece) has its outline and the centre circle\'s quarter at the bottom right, no boxes or goal', () => {
+    const { ctx, calls } = recorder();
+    const w = 340;
+    const h = Math.round(w / (34 / 26.25));
+    paintSketch(ctx, 'eighth', [], w, h);
+    expect(calls.filter(([n]) => n === 'strokeRect')).toHaveLength(1);
+    const pts = calls.filter(([n]) => n === 'moveTo' || n === 'lineTo').map((c) => [c[1], c[2]] as [number, number]);
+    // From the halfway line 9.15 m left of the centre spot round to the long centre line 9.15 m up.
+    expect(pts[0][0]).toBeCloseTo(w - (9.15 / 34) * w, 6);
+    expect(pts[0][1]).toBeCloseTo(h, 6);
+    expect(pts[pts.length - 1][0]).toBeCloseTo(w, 6);
+    expect(pts[pts.length - 1][1]).toBeCloseTo(h - (9.15 / 26.25) * h, 6);
+  });
+
   it('sends the shorter of PNG and JPEG; nothing without strokes or a canvas', () => {
     const { ctx } = recorder();
     const getContext = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);

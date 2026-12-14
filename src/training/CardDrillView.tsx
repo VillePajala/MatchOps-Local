@@ -4,7 +4,6 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiOutlineArrowsPointingOut, HiXMark } from 'react-icons/hi2';
 import { Z_LAYER, sectionLabelStyle, wizardCloseButtonStyle } from '@/styles/modalStyles';
-import type { GameType } from '@/types/game';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import TrainingModal from './TrainingModal';
 import { DisplayBoard, PhaseControls, usePhasePlayback } from './DrillDiagramBoard';
@@ -28,14 +27,12 @@ function DrillViewPicture({
   t,
   title,
   diagram,
-  gameType,
   width,
   onBig,
 }: {
   t: T;
   title: string;
   diagram: DrillDiagram;
-  gameType: GameType;
   width: number;
   onBig: () => void;
 }) {
@@ -56,8 +53,8 @@ function DrillViewPicture({
       >
         <DisplayBoard
           diagram={playback.diagram}
-          boxWidth={fitBoard({ w: Math.max(200, Math.floor(width)), h: maxHeight }, diagram.area, 340).boxW}
-          gameType={gameType}
+          boxWidth={fitBoard({ w: Math.max(200, Math.floor(width)), h: maxHeight }, diagram, 340).boxW}
+         
           still
           runoff
           ariaLabel={title}
@@ -78,7 +75,6 @@ export function DrillView({
   t,
   title,
   item,
-  gameType,
   big,
   onBig,
   onClose,
@@ -86,7 +82,6 @@ export function DrillView({
   t: T;
   title: string;
   item: DrillCopy;
-  gameType: GameType;
   /** The picture on the full screen (#21: tap it; read-only, one orientation). */
   big: boolean;
   onBig: (big: boolean) => void;
@@ -119,11 +114,10 @@ export function DrillView({
       onBackdropClick={onClose}
       hideClose
     >
-      {diagram && <DrillViewPicture t={t} title={title} diagram={diagram} gameType={gameType} width={width} onBig={() => onBig(true)} />}
+      {diagram && <DrillViewPicture t={t} title={title} diagram={diagram} width={width} onBig={() => onBig(true)} />}
       {diagram && big && (
         <DiagramFullscreenViewer
           diagram={diagram}
-          gameType={gameType}
           title={title}
           points={points}
           pointsHeading={pointsHeadingLabel(t, pointsHeading)}

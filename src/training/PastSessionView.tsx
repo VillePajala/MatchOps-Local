@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiArrowUturnLeft, HiOutlineShare } from 'react-icons/hi2';
 import { Z_LAYER, chipSelectedStyle, modalStickyBarStyle, secondaryButtonStyle, sectionLabelStyle } from '@/styles/modalStyles';
-import type { GameType } from '@/types/game';
 import TrainingModal from './TrainingModal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { DrillDiagramThumb, NoDiagramThumb } from './DrillDiagramBoard';
@@ -29,7 +28,6 @@ export interface PastSessionViewProps {
   session: TrainingSession;
   /** The run's record, when the practice was run on the card. */
   run?: TrainingRunRecord;
-  gameType: GameType;
   /** Only when attendance was marked. */
   here: { present: number; total: number } | null;
   onShare: () => void;
@@ -39,7 +37,7 @@ export interface PastSessionViewProps {
   covered?: boolean;
 }
 
-export default function PastSessionView({ session, run, gameType, here, onShare, onReopen, onClose, covered }: PastSessionViewProps) {
+export default function PastSessionView({ session, run, here, onShare, onReopen, onClose, covered }: PastSessionViewProps) {
   const { t, i18n } = useTranslation();
   const [drill, setDrill] = useState<{ title: string; item: DrillCopy; big?: boolean } | null>(null);
   const [reopenAsk, setReopenAsk] = useState(false);
@@ -96,7 +94,7 @@ export default function PastSessionView({ session, run, gameType, here, onShare,
         {run && (
           <>
             <RunTiles t={t} session={session} run={run} here={here} />
-            <RunStrip t={t} session={session} done={run.done} gameType={gameType} />
+            <RunStrip t={t} session={session} done={run.done} />
           </>
         )}
         {!run && here && (
@@ -141,7 +139,7 @@ export default function PastSessionView({ session, run, gameType, here, onShare,
                         <BreakDropIcon />
                       </span>
                     ) : !isDiagramEmpty(item?.diagram) ? (
-                      <DrillDiagramThumb diagram={item?.diagram} gameType={gameType} fallbackWidth={64} />
+                      <DrillDiagramThumb diagram={item?.diagram} fallbackWidth={64} />
                     ) : (
                       <NoDiagramThumb kind={entry.block.phase} width={64} />
                     )}
@@ -185,7 +183,6 @@ export default function PastSessionView({ session, run, gameType, here, onShare,
           t={t}
           title={drill.title}
           item={drill.item}
-          gameType={gameType}
           big={!!drill.big}
           onBig={(big) => setDrill({ ...drill, big })}
           onClose={() => setDrill(null)}
@@ -194,7 +191,7 @@ export default function PastSessionView({ session, run, gameType, here, onShare,
       {onReopen && (
         <ConfirmationModal
           isOpen={reopenAsk}
-          title={t('training.past.reopenTitle', 'Mark as not held?')}
+          title={t('training.past.reopenTitle', 'Move back to planned?')}
           message={t('training.past.reopenBody', 'The practice goes back to planned. Its note stays.')}
           confirmLabel={t('training.past.reopenConfirm', 'Back to planned')}
           cancelLabel={t('common.cancel', 'Cancel')}

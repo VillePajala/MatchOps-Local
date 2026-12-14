@@ -29,6 +29,8 @@ import {
   textareaStyle,
 } from '@/styles/modalStyles';
 import DrillDiagramEditor from './DrillDiagramEditor';
+import SportChoice from './SportChoice';
+import type { GameType } from '@/types/game';
 import EquipmentEditor from './EquipmentEditor';
 import { equipmentForSave, resolveEquipment, syncEquipment } from './equipment';
 import TrainingModal from './TrainingModal';
@@ -49,6 +51,7 @@ import {
   type DrillDiagramDrawing,
   type DrillEquipment,
   type PointsHeading,
+  withCourt,
 } from './types';
 import NumericInput from '@/components/NumericInput';
 import { sanitizeNumericDraft } from '@/hooks/useNumericDraft';
@@ -277,6 +280,8 @@ interface Draft {
   equipment: DrillEquipment[];
   isFavorite: boolean;
   diagram: Drill['diagram'];
+  /** The drill's sport ("Laji", owner r18); its drawing is on that court. */
+  gameType: GameType;
   /** The number inputs' text ('' = open end). */
   playersMin: string;
   playersMax: string;
@@ -299,6 +304,7 @@ const toDraft = (d: Drill): Draft => ({
   equipment: syncEquipment(d.equipment.map(resolveEquipment), d.diagram),
   isFavorite: d.isFavorite,
   diagram: d.diagram,
+  gameType: d.gameType,
   playersMin: d.playersMin === undefined ? '' : String(d.playersMin),
   playersMax: d.playersMax === undefined ? '' : String(d.playersMax),
   focusTags: d.focusTags ?? [],
@@ -405,7 +411,9 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
       coachingPoints: parseCoachingPoints(draft.coachingPointsText),
       equipment: equipmentForSave(t, equipment, TRAINING_LIMITS.LIST_MAX),
       isFavorite: draft.isFavorite,
-      diagram: draft.diagram,
+      // The drawing on the drill's sport's court (the editor has moved it there already; this keeps the two the same).
+      diagram: draft.diagram ? withCourt(draft.diagram, draft.gameType) : null,
+      gameType: draft.gameType,
       source: 'own',
     });
     setSaving(false);
@@ -503,7 +511,7 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
         <section aria-label={t('training.drills.diagram', 'Picture')} className="-mx-4 -mt-3 flex flex-col gap-2 sm:mx-0 sm:mt-0" data-testid="drill-editor-diagram">
           <DrillDiagramEditor
             value={draft.diagram}
-            gameType={drill.gameType}
+            gameType={draft.gameType}
             onChange={(d) => set('diagram', d)}
             onFullscreenChange={setDiagramFull}
             overlay={overlayFits && overlayOn ? aiDraft?.overlay : undefined}
@@ -576,7 +584,21 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
 
         {/* The facts as compact rows: minutes, players, type, ages */}
         <div className="s1-list flex flex-col px-4 py-1" data-testid="drill-meta">
-          <div className={META_ROW}>
+          {/* "Laji" (owner r18; r19: every coach sees it, in view on the form) - the drawing's court follows it. */}
+          <div className={`${META_ROW} ${META_DIVIDER} first:border-t-0`} data-testid="drill-sport-row">
+            <span id="drill-sport-label" className={META_LABEL}>
+              {t('training.sport.label', 'Sport')}
+            </span>
+            <SportChoice
+              t={t}
+              value={draft.gameType}
+              onPick={(v) => set('gameType', v)}
+              labelledBy="drill-sport-label"
+              testId="drill-sport"
+              className="w-[218px] flex-shrink-0"
+            />
+          </div>
+          <div className={`${META_ROW} ${META_DIVIDER}`}>
             <span id="drill-minutes-label" className={META_LABEL}>
               {t('training.drills.minutes', 'Minutes')}
             </span>
@@ -945,7 +967,7 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
         </div>
 
         {/* Välineet (P): fixed types, the drawing's things, "× ryhmää" and own rows */}
-        <EquipmentEditor rows={equipment} diagram={draft.diagram} onChange={(rows) => set('equipment', rows)} />
+        <EquipmentEditor rows={equipment} diagram={draft.diagram} court={draft.gameType} onChange={(rows) => set('equipment', rows)} />
       </TrainingModal>
 
       <ConfirmationModal

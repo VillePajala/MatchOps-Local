@@ -18,10 +18,12 @@ import {
   blockMinutes,
   groupsBlockMinutes,
   warmupSectionsText,
+  courtOf,
   type ActivityBlock,
   type AttendanceEntry,
   type Drill,
   type DrillCopy,
+  type DrillDiagram,
   type GroupModel,
   type GroupsBlock,
   type PartDrill,
@@ -176,6 +178,8 @@ export function drillForEditing(item: PracticeItem, library: readonly Drill[], g
     description: item.description ?? base.description,
     coachingPoints: item.coachingPoints ? [...item.coachingPoints] : base.coachingPoints,
     diagram: item.diagram !== undefined ? item.diagram : base.diagram,
+    // The sport of the drawing it opens with (owner r18: a drawing carries its own court).
+    gameType: item.diagram ? courtOf(item.diagram) : base.gameType,
   };
 }
 
@@ -809,3 +813,7 @@ export function sessionThemeOptions(sessions: readonly TrainingSession[], starte
   for (const theme of starterThemes) addUnique(out, theme);
   return out;
 }
+
+/** Every drawing in the practice (its harjoitteet and the groups parts' ones), for its sport (practiceSport). */
+export const sessionDrawings = (blocks: readonly TrainingBlock[]): (DrillDiagram | null | undefined)[] =>
+  blocks.flatMap((b) => (b.type === 'activity' ? [b.diagram] : b.drills.map((d) => d.diagram)));

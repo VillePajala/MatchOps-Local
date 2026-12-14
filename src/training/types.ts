@@ -104,11 +104,20 @@ export type DrillSource = 'own' | 'starter' | `club:${string}`;
  * its first frame instead of "no picture". Real metres come later.
  */
 export const DRILL_DIAGRAM_VERSION = 2;
-export const DRILL_DIAGRAM_AREAS = ['full', 'half', 'quarter', 'grid'] as const;
+/**
+ * The areas a drawing can be on. `eighth` (owner r17, 2026-12-14): a quarter cut across, 34 x 26.25 m,
+ * next to the halfway line. An older app reads an area it does not know as `full` (normalizeDrillDiagram).
+ */
+export const DRILL_DIAGRAM_AREAS = ['full', 'half', 'quarter', 'eighth', 'grid'] as const;
 export type DrillDiagramArea = (typeof DRILL_DIAGRAM_AREAS)[number];
 
-/** The colours a coach can pick (team shirts, markers, zones); drawn from a fixed palette. */
-export const DIAGRAM_COLORS = ['yellow', 'blue', 'red', 'green', 'orange', 'white', 'black', 'purple'] as const;
+/**
+ * The colours a drawing can store (team shirts, markers, zones); drawn from a fixed palette
+ * (diagramShapes COLOR_HEX). Owner r16 (2026-12-14) added `gold` (a real yellow) and `sky` (a real
+ * blue): the old `yellow` draws Joukkue A's white and `blue` the match view's navy, so both keep
+ * their look for stored drawings. The editor offers a subset (PICKER_COLORS).
+ */
+export const DIAGRAM_COLORS = ['yellow', 'blue', 'red', 'green', 'orange', 'white', 'black', 'purple', 'gold', 'sky'] as const;
 export type DiagramColor = (typeof DIAGRAM_COLORS)[number];
 
 export interface DrillDiagramPlayer {
@@ -126,6 +135,8 @@ export interface DrillDiagramPlayer {
    * (DIAGRAM_ITEM_SCALE_MIN..MAX); absent = 1. The same in every frame.
    */
   scale?: number;
+  /** Lukitse (owner r14): it cannot be dragged, resized or turned; absent = free. */
+  locked?: true;
 }
 
 /** A player's or a thing's own size: the smallest and the largest multiple of the normal size. */
@@ -137,9 +148,12 @@ export const DIAGRAM_SIZE_MAX = 1.5;
 
 /**
  * The things on the field. Version 1 had cone, goal_small and ball; version 2
- * adds the rest: a full-size goal, a flat marker (tötsä), a pin (keila), a tall
+ * adds the rest: a full-size goal, a flat marker (lautaskartio), a pin (keila), a tall
  * cone, a mannequin, a pole, a ladder, a hurdle, a ring, a stack of balls and
- * the coach (with an optional name tag in `label`).
+ * the coach (with an optional name tag in `label`). Owner r14 adds a gate
+ * (portti: two cones as one item, its width in `w`), a rebounder
+ * (palautusseinä) and a corner flag (kulmalippu). Owner r18 adds a gym bench (penkki): turned
+ * and stretched like the gate (its length in `w`).
  */
 export const DRILL_OBJECT_TYPES = [
   'cone',
@@ -156,6 +170,10 @@ export const DRILL_OBJECT_TYPES = [
   'ring',
   'balls',
   'coach',
+  'gate',
+  'rebounder',
+  'corner_flag',
+  'bench',
 ] as const;
 export type DrillObjectType = (typeof DRILL_OBJECT_TYPES)[number];
 export interface DrillDiagramObject {
@@ -175,7 +193,26 @@ export interface DrillDiagramObject {
   label?: string;
   /** This thing's own size, as a player's `scale`; absent = 1. A goal grows in length and depth alike. */
   scale?: number;
+  /**
+   * A gate's width (portti, owner r14): from one cone to the other, in even units (x units; a y
+   * distance times evenK), so it reads the same turned any way and on every area. Absent = the
+   * default width (GATE_DEFAULT_R disc radii). A bench's length the same way (penkki, owner r18;
+   * set when it is put down, absent = BENCH_DEFAULT_R disc radii). Gates and benches only.
+   */
+  w?: number;
+  /**
+   * A goal's size (owner r17, 2026-12-14: juniors play with portable goals): `8v8` = the 5 x 2 m
+   * goal, `small` = 3 x 2 m (handball / futsal), `full` = 7.32 x 2.44 m. Goals only; absent = the
+   * goal as drawn before r17 (the full-size width). A mini goal is its own type (`goal_small`).
+   */
+  goalSize?: GoalSize;
+  /** Lukitse (owner r14): it cannot be dragged, resized or turned; absent = free. */
+  locked?: true;
 }
+
+/** The sizes a goal can be (DrillDiagramObject.goalSize), in the editor's order. */
+export const GOAL_SIZES = ['8v8', 'small', 'full'] as const;
+export type GoalSize = (typeof GOAL_SIZES)[number];
 
 /** The MVP subset of the Pelikirja arrow kinds (pass / run / dribble). */
 export const DRILL_ARROW_KINDS = ['pass', 'run', 'drib'] as const;
@@ -193,11 +230,19 @@ export interface DrillDiagramArrow {
   via?: [number, number][];
   /** The order number shown on the arrow (1, 2, 3 ...). */
   n?: number;
+  /** Lukitse (owner r14): its ends, bend and route cannot be dragged; absent = free. */
+  locked?: true;
 }
 
-/** The pen's colours and widths (a small palette: white, yellow, red; thin or thick). */
-export const PEN_COLORS = ['white', 'yellow', 'red'] as const;
+/**
+ * The pen's colours a stroke can store and its widths (thin or thick). The pen offers white, gold
+ * (a real yellow) and red (PEN_PICKER_COLORS, owner r16); `yellow` is kept for strokes saved before
+ * it, which draw as before (Joukkue A's white).
+ */
+export const PEN_COLORS = ['white', 'yellow', 'red', 'gold'] as const;
 export type PenColor = (typeof PEN_COLORS)[number];
+/** The pen colours offered (owner r16): white, a real yellow, red. */
+export const PEN_PICKER_COLORS: readonly PenColor[] = ['white', 'gold', 'red'];
 export const PEN_WIDTHS = [1, 2] as const;
 export type PenWidth = (typeof PEN_WIDTHS)[number];
 
@@ -211,6 +256,8 @@ export interface DrillDiagramDrawing {
   color: PenColor;
   /** 1 = thin (default), 2 = thick. */
   w?: PenWidth;
+  /** Lukitse (owner r14). */
+  locked?: true;
 }
 
 export const ZONE_SHADES = ['light', 'dark'] as const;
@@ -222,8 +269,8 @@ export type ZoneShade = (typeof ZONE_SHADES)[number];
  * is a dividing line from (x, y) to (x2, y2).
  */
 export type DrillDiagramZone =
-  | { kind: 'rect' | 'circle'; x: number; y: number; w: number; h: number; rot?: number; shade?: ZoneShade; color?: DiagramColor }
-  | { kind: 'line'; x: number; y: number; x2: number; y2: number; color?: DiagramColor };
+  | { kind: 'rect' | 'circle'; x: number; y: number; w: number; h: number; rot?: number; shade?: ZoneShade; color?: DiagramColor; locked?: true }
+  | { kind: 'line'; x: number; y: number; x2: number; y2: number; color?: DiagramColor; locked?: true };
 
 /** A short text on the field ("20 m", "Aloitus"). */
 export interface DrillDiagramText {
@@ -231,6 +278,10 @@ export interface DrillDiagramText {
   y: number;
   text: string;
   rot?: number;
+  /** The text's own size, as a player's `scale` (owner r11: - / + for a text too); absent = 1. */
+  scale?: number;
+  /** Lukitse (owner r14). */
+  locked?: true;
 }
 
 /** Where a player or a thing stands in a later frame (a thing may also be turned). */
@@ -265,7 +316,7 @@ export interface DrillDiagram {
   arrows: DrillDiagramArrow[];
   zones: DrillDiagramZone[];
   texts: DrillDiagramText[];
-  /** The two teams' colours for this drill; absent = A yellow, B blue. */
+  /** The two teams' colours for this drill; absent = A white (Joukkue A's disc), B navy (`blue`). */
   teams?: { A?: DiagramColor; B?: DiagramColor };
   /** Frames 2-4 of a phased drill (#33); absent = one frame, drawn exactly as before. */
   phases?: DrillDiagramFrame[];
@@ -279,7 +330,233 @@ export interface DrillDiagram {
    * (a full pitch) wants smaller marks.
    */
   itemScale?: number;
+  /**
+   * How the pitch's lines are drawn ("Kentän viivat", owner-approved r10 2026-12-13): `all` (the
+   * default when absent: every marking), `bounds` (the area's outer lines and the halfway line only,
+   * the goals kept) or `faint` (every marking, dimmed). Drawn everywhere the drill is (editor, cards,
+   * share picture, PDF); the Ruutu square has no markings, so it draws the same in every style.
+   */
+  lines?: PitchLinesStyle;
+  /**
+   * Ruutu's size in metres (owner-approved r14): `w` across the drawing's x axis, `h` along its y
+   * axis, each GRID_SIZE_MIN..GRID_SIZE_MAX. Absent = 20 x 20 m (the size before it could be set),
+   * so a drill saved before it draws exactly as before. Read only while the area is Ruutu; the
+   * board's shape follows it, the items keep their positions on the board.
+   */
+  gridSize?: GridSize;
+  /**
+   * Which default sizes the marks draw at (owner r16, 2026-12-14): `2` = the r16 scale (smaller
+   * players, small goals, ladders ... - DRAW_FACTOR in diagram.ts), set on every NEW drawing and on
+   * the starter drills. Absent = the sizes before r16, so a drawing saved before it draws exactly as
+   * it did (a coach may have sized a goal or a ladder to fit a lane).
+   */
+  sizes?: typeof DIAGRAM_SIZES_CURRENT;
+  /**
+   * The sport the drawing is on (owner r18, 2026-12-14): `futsal` = the futsal court (its size
+   * `courtSize`, the blue floor, the 3 x 2 m goal); absent = soccer, so every drawing saved
+   * before it draws as before. It travels with the drawing (a practice's copy, a share, the PDF), so
+   * a picture always shows the drill's own sport, whoever shows it. A drill's `gameType` and its
+   * drawing's court are kept the same (normalizeDrill). Futsal has no quarter or eighth: a futsal
+   * drawing on one is read as the half court (normalizeDrillDiagram).
+   */
+  court?: 'futsal';
+  /**
+   * Which piece of the pitch a quarter or an eighth is (owner r19, 2026-12-14), numbered row by row
+   * on a full pitch with one goal at the top: the quarters 0 top-left, 1 top-right, 2 bottom-left,
+   * 3 bottom-right; the eighths in rows of two from the top goal line - 0-1 the top goal end, 2-3
+   * next to the halfway line in the top half, 4-5 next to it in the bottom half, 6-7 the bottom goal
+   * end. Every piece is drawn with its goal end up (a piece of the far half turned round), so the
+   * pieces differ only by a left-right mirror and, for an eighth, by which end it is (areaPartView);
+   * the board keeps its shape and the items their places when the piece changes.
+   * Absent on a quarter = 0 (the only quarter before r19). An eighth always stores it: one without it
+   * was drawn before r19, when the eighth stood upright (26.25 m across x 34 m along), and reads as
+   * piece 2 (that same piece) with its items turned onto the r19 board (eighthFromUpright). Kept
+   * only on a quarter or an eighth (areaPartField).
+   */
+  areaPart?: number;
+  /**
+   * The futsal court's size in metres (owner r20, 2026-12-14): `w` across the drawing's x axis (the
+   * court's width), `h` along its y axis (its length). Absent = FUTSAL_COURT_DEFAULT, 25 x 38 m (r18
+   * drew 20 x 40 m; a futsal drawing saved then reads on the new default, its items keep their places
+   * on the board). Read only on a futsal drawing's full or half court; kept only on a futsal drawing
+   * and when not the default (normalizeDrillDiagram). The line markings keep their real sizes; the
+   * court round them changes.
+   */
+  courtSize?: GridSize;
 }
+
+/** The current default-size scale a new drawing stores in `sizes` (owner r16). */
+export const DIAGRAM_SIZES_CURRENT = 2;
+
+/** Ruutu's size in metres, across (`w`) and along (`h`). */
+export interface GridSize {
+  w: number;
+  h: number;
+}
+export const GRID_SIZE_MIN = 5;
+export const GRID_SIZE_MAX = 60;
+/** The size of a Ruutu saved before the size could be set. */
+export const GRID_SIZE_DEFAULT: GridSize = { w: 20, h: 20 };
+/** The size menu's ready choices ("Oma koko" sets any other). */
+export const GRID_SIZE_PRESETS: readonly GridSize[] = [
+  { w: 10, h: 10 },
+  { w: 15, h: 15 },
+  { w: 20, h: 20 },
+  { w: 30, h: 20 },
+];
+/** The ready choices on futsal (owner r18): indoor sizes, none bigger than the r18 half court (20 x 20 m). */
+export const FUTSAL_GRID_SIZE_PRESETS: readonly GridSize[] = [
+  { w: 10, h: 10 },
+  { w: 15, h: 15 },
+  { w: 20, h: 20 },
+  { w: 10, h: 20 },
+];
+/**
+ * The futsal court's size (owner r20, 2026-12-14). The default 25 m wide x 38 m long (the widest the
+ * international rules allow: owner, the long 2:1 court "looks odd"). A coach's own size is within the
+ * rules' limits, 16..25 m wide and 25..42 m long, in whole metres; the ready "small hall" 15 x 30 m is
+ * the one size under them, so a stored width may be 15 (FUTSAL_COURT_STORED_W_MIN).
+ */
+export const FUTSAL_COURT_DEFAULT: GridSize = { w: 25, h: 38 };
+export const FUTSAL_COURT_W_MIN = 16;
+export const FUTSAL_COURT_W_MAX = 25;
+export const FUTSAL_COURT_L_MIN = 25;
+export const FUTSAL_COURT_L_MAX = 42;
+/** The ready "small hall" (pieni sali), 15 m wide x 30 m long: the one size under the rules' width. */
+export const FUTSAL_COURT_SMALL_HALL: GridSize = { w: 15, h: 30 };
+/** The narrowest stored width: the small hall's. */
+export const FUTSAL_COURT_STORED_W_MIN = FUTSAL_COURT_SMALL_HALL.w;
+/** The court's ready sizes in the "..." menu (shown length x width: 38 x 25, 40 x 20, 40 x 25, 30 x 15). */
+export const FUTSAL_COURT_PRESETS: readonly GridSize[] = [
+  FUTSAL_COURT_DEFAULT,
+  { w: 20, h: 40 },
+  { w: 25, h: 40 },
+  FUTSAL_COURT_SMALL_HALL,
+];
+
+const wholeIn = (v: unknown, min: number, max: number): number | null =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(max, Math.max(min, v))) : null;
+
+/** A coach's own court width / length in whole metres within the rules' limits, or null when not a number. */
+export const futsalCourtWidth = (v: unknown): number | null => wholeIn(v, FUTSAL_COURT_W_MIN, FUTSAL_COURT_W_MAX);
+export const futsalCourtLength = (v: unknown): number | null => wholeIn(v, FUTSAL_COURT_L_MIN, FUTSAL_COURT_L_MAX);
+
+/** The futsal court's size of a drawing (absent or invalid = the default 25 x 38 m). */
+export const courtSizeOf = (d: Pick<DrillDiagram, 'courtSize'> | null | undefined): GridSize => {
+  const w = wholeIn(d?.courtSize?.w, FUTSAL_COURT_STORED_W_MIN, FUTSAL_COURT_W_MAX);
+  const h = futsalCourtLength(d?.courtSize?.h);
+  return w !== null && h !== null ? { w, h } : FUTSAL_COURT_DEFAULT;
+};
+
+/** Ruutu's ready sizes for a sport. */
+export const gridSizePresets = (court: GameType): readonly GridSize[] => (court === 'futsal' ? FUTSAL_GRID_SIZE_PRESETS : GRID_SIZE_PRESETS);
+
+/** One side of Ruutu in whole metres within the bounds, or null when not a number. */
+export const gridSide = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(GRID_SIZE_MAX, Math.max(GRID_SIZE_MIN, v))) : null;
+
+/** Ruutu's size (absent or invalid = 20 x 20 m). */
+export const gridSizeOf = (d: Pick<DrillDiagram, 'gridSize'> | null | undefined): GridSize => {
+  const w = gridSide(d?.gridSize?.w);
+  const h = gridSide(d?.gridSize?.h);
+  return w !== null && h !== null ? { w, h } : GRID_SIZE_DEFAULT;
+};
+
+/**
+ * What decides a board's shape: its area and, for Ruutu, its size. A diagram is one; an area alone
+ * reads Ruutu at its default size (20 x 20 m) - pass the diagram wherever it is at hand.
+ */
+export type AreaSpec = DrillDiagramArea | Pick<DrillDiagram, 'area' | 'gridSize' | 'court' | 'areaPart' | 'courtSize'>;
+
+/** The sport of a drawing (absent court = soccer). */
+export const courtOf = (d: Pick<DrillDiagram, 'court'> | null | undefined): GameType => (d?.court === 'futsal' ? 'futsal' : 'soccer');
+
+/** The sport of an AreaSpec (an area alone: soccer). */
+export const courtOfSpec = (spec: AreaSpec): GameType => (typeof spec === 'string' ? 'soccer' : courtOf(spec));
+
+/** The areas a sport offers (owner r18): futsal has no quarter or eighth (its half court is already the small pitch). */
+export const FUTSAL_AREAS: readonly DrillDiagramArea[] = ['full', 'half', 'grid'];
+export const areasFor = (court: GameType): readonly DrillDiagramArea[] => (court === 'futsal' ? FUTSAL_AREAS : DRILL_DIAGRAM_AREAS);
+
+/** An area as the sport has it: on futsal a quarter or an eighth (never offered there) is the half court. */
+export const areaOnCourt = (area: DrillDiagramArea, court: GameType): DrillDiagramArea =>
+  court === 'futsal' && !FUTSAL_AREAS.includes(area) ? 'half' : area;
+
+/** The area of an AreaSpec (a futsal drawing's quarter or eighth reads as its half court). */
+export const areaOf = (spec: AreaSpec): DrillDiagramArea => (typeof spec === 'string' ? spec : areaOnCourt(spec.area, courtOf(spec)));
+
+/** How many pieces of the pitch an area can be (owner r19): the quarter 4, the eighth 8, any other none. */
+export const areaPartCount = (area: DrillDiagramArea): number => (area === 'quarter' ? 4 : area === 'eighth' ? 8 : 0);
+
+/**
+ * The piece an area is when none is stored (owner r19): the quarter and the eighth there were before
+ * r19 - the top-left quarter, and the eighth next to the halfway line under it.
+ */
+export const defaultAreaPart = (area: DrillDiagramArea): number => (area === 'eighth' ? 2 : 0);
+
+/** A stored piece when it is one of the area's (a whole number in range), else undefined. */
+export const validAreaPart = (area: DrillDiagramArea, value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < areaPartCount(area) ? value : undefined;
+
+/**
+ * The stored `areaPart` for an area and a piece (owner r19): an eighth always stores its piece (its
+ * absence marks an eighth from before r19, see DrillDiagram.areaPart), a quarter only one other than
+ * 0, any other area none. An invalid or missing piece is the area's default.
+ */
+export const areaPartField = (area: DrillDiagramArea, part?: number): { areaPart?: number } => {
+  if (areaPartCount(area) === 0) return {};
+  const p = validAreaPart(area, part) ?? defaultAreaPart(area);
+  return area === 'eighth' || p !== 0 ? { areaPart: p } : {};
+};
+
+/** The piece of an AreaSpec (owner r19): its stored one or the area's default; null on an area with no pieces. */
+export const areaPartOf = (spec: AreaSpec): number | null => {
+  const area = areaOf(spec);
+  if (areaPartCount(area) === 0) return null;
+  return (typeof spec === 'string' ? undefined : validAreaPart(area, spec.areaPart)) ?? defaultAreaPart(area);
+};
+
+/**
+ * How a piece is drawn (owner r19), always with its goal end up: `mirror` = its touchline on the
+ * right (the top-right piece, or a piece of the far half that was turned round from the left), and
+ * for an eighth `goalEnd` = the half of its quarter at the goal line (else the half at the halfway
+ * line). The quarter's default piece and the eighth's are unmirrored.
+ */
+export function areaPartView(area: DrillDiagramArea, part: number | null): { mirror: boolean; goalEnd: boolean } {
+  if (part === null || areaPartCount(area) === 0) return { mirror: false, goalEnd: false };
+  const col = part % 2;
+  const row = Math.floor(part / 2);
+  // The far half (quarter row 1; eighth rows 2-3) is turned round: its left piece shows mirrored.
+  const far = area === 'quarter' ? row === 1 : row >= 2;
+  return { mirror: far ? col === 0 : col === 1, goalEnd: area === 'eighth' && (row === 0 || row === 3) };
+}
+
+/**
+ * The piece of `to` that matches piece `part` of `from` when the coach switches between the quarter
+ * and the eighth (owner r19): the quarter's eighth at the halfway line, the eighth's own quarter - the
+ * same corner of the pitch. Any other switch: undefined (the new area's default).
+ */
+export function areaPartAcross(from: DrillDiagramArea, part: number | null, to: DrillDiagramArea): number | undefined {
+  if (part === null) return undefined;
+  const col = part % 2;
+  const row = Math.floor(part / 2);
+  if (from === 'quarter' && to === 'eighth') return (row === 0 ? 1 : 2) * 2 + col;
+  if (from === 'eighth' && to === 'quarter') return (row < 2 ? 0 : 1) * 2 + col;
+  return undefined;
+}
+
+/** The futsal court's size of an AreaSpec (an area alone: the default; read only on futsal). */
+export const courtSizeOfSpec = (spec: AreaSpec): GridSize => (typeof spec === 'string' ? FUTSAL_COURT_DEFAULT : courtSizeOf(spec));
+
+/** Ruutu's size of an AreaSpec (an area alone: the default). */
+export const gridSizeOfSpec = (spec: AreaSpec): GridSize => (typeof spec === 'string' ? GRID_SIZE_DEFAULT : gridSizeOf(spec));
+
+export const PITCH_LINES_STYLES = ['all', 'bounds', 'faint'] as const;
+export type PitchLinesStyle = (typeof PITCH_LINES_STYLES)[number];
+
+/** The drill's lines style (absent or unknown = `all`). */
+export const linesOf = (d: Pick<DrillDiagram, 'lines'> | null | undefined): PitchLinesStyle =>
+  d?.lines && (PITCH_LINES_STYLES as readonly string[]).includes(d.lines) ? d.lines : 'all';
 
 /**
  * The heading of a harjoite's goals list (plan section 13 #9): "Painopisteet"
@@ -698,6 +975,14 @@ const sizeOf = (value: unknown, min: number, max: number): number | undefined =>
   return k === 1 ? undefined : k;
 };
 
+/** Lukitse (owner r14): kept only as `true` (anything else reads as free, as data saved before it). */
+const lockedOf = (item: Record<string, unknown>): { locked?: true } => (item.locked === true ? { locked: true } : {});
+
+/** A gate's width (even units, see DrillDiagramObject.w): GATE_W_MIN..PITCH width, one decimal; else none. */
+export const GATE_W_MIN = 1.5;
+const gateWidth = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(Math.min(68, Math.max(GATE_W_MIN, value)) * 10) / 10 : undefined;
+
 /** Degrees 0..359 (whole), or undefined for none / 0. */
 const rotation = (value: unknown): number | undefined => {
   if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
@@ -753,6 +1038,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
       ...optional('label', str(p.label, TRAINING_LIMITS.DIAGRAM_LABEL_MAX)),
       ...(p.gk === true ? { gk: true as const } : {}),
       ...optional('scale', sizeOf(p.scale, DIAGRAM_ITEM_SCALE_MIN, DIAGRAM_ITEM_SCALE_MAX)),
+      ...lockedOf(p),
     });
   }
   const ids = new Set(players.map((p) => p.id));
@@ -776,6 +1062,9 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
       ...optional('rot', rotation(o.rot)),
       ...(type === 'coach' ? optional('label', str(o.label, TRAINING_LIMITS.DIAGRAM_TAG_MAX)) : {}),
       ...optional('scale', sizeOf(o.scale, DIAGRAM_ITEM_SCALE_MIN, DIAGRAM_ITEM_SCALE_MAX)),
+      ...(type === 'gate' || type === 'bench' ? optional('w', gateWidth(o.w)) : {}),
+      ...(type === 'goal' ? optional('goalSize', oneOf(GOAL_SIZES, o.goalSize)) : {}),
+      ...lockedOf(o),
     });
   }
   const arrows = normalizeArrows(list(raw.arrows));
@@ -789,7 +1078,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
       const x2 = coord(z.x2, 68);
       const y2 = coord(z.y2, 100);
       if (x === undefined || y === undefined || x2 === undefined || y2 === undefined || (x === x2 && y === y2)) continue;
-      zones.push({ kind: 'line', x, y, x2, y2, ...optional('color', color) });
+      zones.push({ kind: 'line', x, y, x2, y2, ...optional('color', color), ...lockedOf(z) });
       continue;
     }
     if (z.kind !== 'rect' && z.kind !== 'circle') continue;
@@ -807,6 +1096,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
       ...optional('rot', rotation(z.rot)),
       ...optional('shade', oneOf(ZONE_SHADES, z.shade)),
       ...optional('color', color),
+      ...lockedOf(z),
     });
   }
   const texts: DrillDiagramText[] = [];
@@ -816,16 +1106,26 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     const y = coord(t.y, 100);
     const text = str(t.text, TRAINING_LIMITS.DIAGRAM_TEXT_MAX);
     if (x === undefined || y === undefined || !text) continue;
-    texts.push({ x, y, text, ...optional('rot', rotation(t.rot)) });
+    texts.push({
+      x,
+      y,
+      text,
+      ...optional('rot', rotation(t.rot)),
+      ...optional('scale', sizeOf(t.scale, DIAGRAM_ITEM_SCALE_MIN, DIAGRAM_ITEM_SCALE_MAX)),
+      ...lockedOf(t),
+    });
   }
   const rawTeams = isObject(raw.teams) ? raw.teams : {};
   const teamA = colorOf(rawTeams.A);
   const teamB = colorOf(rawTeams.B);
   const phases = normalizePhases(raw.phases, players, objects);
   const drawings = normalizeDrawings(raw.drawings);
-  return {
+  const court: GameType = raw.court === 'futsal' ? 'futsal' : 'soccer';
+  // A futsal drawing on a quarter or an eighth (never offered there): its half court.
+  const area = areaOnCourt(oneOf(DRILL_DIAGRAM_AREAS, raw.area) ?? 'full', court);
+  const diagram: DrillDiagram = {
     v: DRILL_DIAGRAM_VERSION,
-    area: oneOf(DRILL_DIAGRAM_AREAS, raw.area) ?? 'full',
+    area,
     players,
     objects,
     arrows,
@@ -835,7 +1135,136 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     ...(phases.length > 0 ? { phases } : {}),
     ...(drawings.length > 0 ? { drawings } : {}),
     ...optional('itemScale', sizeOf(raw.itemScale, DIAGRAM_SIZE_MIN, DIAGRAM_SIZE_MAX)),
+    // The lines style: kept only when not the default (an unknown value reads as `all`).
+    ...(raw.lines === 'bounds' || raw.lines === 'faint' ? { lines: raw.lines } : {}),
+    // Ruutu's size: kept only when valid and not the default 20 x 20 m.
+    ...normalGridSize(raw.gridSize),
+    // The r16 default sizes (absent = the sizes before r16).
+    ...(raw.sizes === DIAGRAM_SIZES_CURRENT ? { sizes: DIAGRAM_SIZES_CURRENT } : {}),
+    // The sport (owner r18): kept only for futsal (absent = soccer).
+    ...(court === 'futsal' ? { court: 'futsal' as const } : {}),
+    // The futsal court's size (owner r20): kept only on futsal, when valid and not the default 25 x 38 m.
+    ...(court === 'futsal' ? normalCourtSize(raw.courtSize) : {}),
+    // The piece of the pitch (owner r19): kept only on a quarter or an eighth.
+    ...areaPartField(area, validAreaPart(area, raw.areaPart)),
   };
+  // An eighth from before r19 (no piece stored) stood upright: its items turned onto today's board.
+  // Accepted risk (reviewed 2026-12-14, training-planner-plan.md 13.8, the r19 bullet): an r17 / r18 preview build re-saving an r19
+  // eighth drops the piece (it rebuilds from the fields it knows; no marker can survive), so it is
+  // turned again here. Only those preview builds know the eighth; production reads it as full.
+  return area === 'eighth' && (raw.areaPart === undefined || raw.areaPart === null) ? eighthFromUpright(diagram) : diagram;
+}
+
+/**
+ * Things that point somewhere and can be turned (owner: goals, mannequins, ladders, hurdles; r14: a gate, a rebounder; r18: a bench).
+ * Also an input of eighthFromUpright (r19): a new rotatable thing is turned with an old upright eighth too.
+ */
+export const ROTATABLE_OBJECTS: readonly DrillObjectType[] = ['goal', 'goal_small', 'mannequin', 'ladder', 'hurdle', 'gate', 'rebounder', 'bench'];
+
+/**
+ * An eighth drawn before r19 on today's eighth board (owner r19, 2026-12-14). It stood UPRIGHT then:
+ * 26.25 m across (x 0 = the halfway line, x 68 = the cut across the quarter) x 34 m along (y 0 = the
+ * touchline, y 100 = the long centre line). Today it is drawn as the lower half of the quarter's
+ * picture: 34 m across (x 0 = the touchline) x 26.25 m along (y 100 = the halfway line) - the same
+ * piece (2), so everything keeps its spot on the pitch: the drawing turns a quarter counter-clockwise.
+ * Positions, arrows (their bends keep their side), lines, zones (a box swaps its sides and keeps its
+ * tilt angle; a tilted box is a little skewed, the two scales differ), pen strokes and every frame's positions move; a thing with a facing turns with it (90
+ * degrees less); texts stay upright; a gate's or a bench's length keeps its metres.
+ */
+export function eighthFromUpright(d: DrillDiagram): DrillDiagram {
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  // Old units: x 68 = 26.25 m, y 100 = 34 m. New units: x 68 = 34 m, y 100 = 26.25 m.
+  const ACROSS = 68 / 100; // an old y unit in new x units
+  const ALONG = 100 / 68; // an old x unit in new y units
+  const pt = (x: number, y: number): [number, number] => [r1(Math.min(68, Math.max(0, y * ACROSS))), r1(Math.min(100, Math.max(0, (68 - x) * ALONG)))];
+  const at = <I extends { x: number; y: number }>(item: I): I => {
+    const [x, y] = pt(item.x, item.y);
+    return { ...item, x, y };
+  };
+  const turned = (rot: number | undefined): number | undefined => rotation((rot ?? 0) - 90);
+  const facing = <I extends { rot?: number }>(item: I, turns: boolean): I => {
+    if (!turns) return item;
+    const { rot: _r, ...rest } = item;
+    const rot = turned(item.rot);
+    return (rot === undefined ? rest : { ...rest, rot }) as I;
+  };
+  // A frame's position of a thing without a turn draws it at 0 (diagramAtFrame): it turns too.
+  const turnsById = new Set(d.objects.filter((o) => o.id && ROTATABLE_OBJECTS.includes(o.type)).map((o) => o.id));
+  const arrow = (a: DrillDiagramArrow): DrillDiagramArrow => ({
+    ...a,
+    from: pt(...a.from),
+    to: pt(...a.to),
+    ...(a.via ? { via: a.via.map(([x, y]) => pt(x, y)) } : {}),
+  });
+  const objects = d.objects.map((o) => {
+    const moved = facing(at(o), ROTATABLE_OBJECTS.includes(o.type));
+    // A gate's or a bench's length is in x units: the same metres on the wider units.
+    return o.w !== undefined ? { ...moved, w: r1((o.w * 26.25) / 34) } : moved;
+  });
+  const zones = d.zones.map((z): DrillDiagramZone => {
+    if (z.kind === 'line') {
+      const [x, y] = pt(z.x, z.y);
+      const [x2, y2] = pt(z.x2, z.y2);
+      return { ...z, x, y, x2, y2 };
+    }
+    const [cx, cy] = pt(z.x + z.w / 2, z.y + z.h / 2);
+    const w = r1(Math.min(68, z.h * ACROSS));
+    const h = r1(Math.min(100, z.w * ALONG));
+    return { ...z, x: r1(Math.min(68 - w, Math.max(0, cx - w / 2))), y: r1(Math.min(100 - h, Math.max(0, cy - h / 2))), w, h };
+  });
+  const out: DrillDiagram = {
+    ...d,
+    players: d.players.map(at),
+    objects,
+    arrows: d.arrows.map(arrow),
+    zones,
+    texts: d.texts.map(at),
+    areaPart: defaultAreaPart('eighth'),
+  };
+  if (d.drawings) out.drawings = d.drawings.map((s) => ({ ...s, points: s.points.map(([x, y]) => pt(x, y)) }));
+  if (d.phases) {
+    out.phases = d.phases.map((f) => ({
+      at: Object.fromEntries(Object.entries(f.at).map(([id, pos]) => [id, facing(at(pos), turnsById.has(id))])),
+      arrows: f.arrows.map(arrow),
+    }));
+  }
+  return out;
+}
+
+/**
+ * The drawing on this sport's court (owner r18): the court set (or left out for soccer). Futsal has
+ * no quarter or eighth, so one moves to the half court; its full-size and 8v8 goals become the
+ * 3 x 2 m futsal goal (on futsal every goal is also drawn at that width, goalShapeOf; the stored size
+ * says so too, so the drawing reads right anywhere). Going back to soccer keeps the area and the goals
+ * as they are; the editor gives back the drawing from before a flip that nothing was drawn after
+ * (diagramEditorReducer 'court').
+ */
+export function withCourt(d: DrillDiagram, court: GameType): DrillDiagram {
+  if (courtOf(d) === court) return d;
+  // The court's size is futsal's only: back on soccer it goes (the editor's flip-back gives it back).
+  const { court: _c, courtSize: _s, ...rest } = d;
+  if (court !== 'futsal') return rest;
+  const area = areaOnCourt(d.area, 'futsal');
+  const { areaPart: _p, ...unpieced } = rest;
+  return {
+    // The half court has no pieces (owner r19): a quarter's or an eighth's piece goes with it.
+    ...(area === d.area ? rest : unpieced),
+    area,
+    objects: d.objects.map((o) => (o.type === 'goal' && o.goalSize !== 'small' ? { ...o, goalSize: 'small' as const } : o)),
+    court: 'futsal',
+  };
+}
+
+function normalCourtSize(value: unknown): { courtSize?: GridSize } {
+  if (!value || typeof value !== 'object') return {};
+  const g = courtSizeOf({ courtSize: value as GridSize });
+  return g.w === FUTSAL_COURT_DEFAULT.w && g.h === FUTSAL_COURT_DEFAULT.h ? {} : { courtSize: g };
+}
+
+function normalGridSize(value: unknown): { gridSize?: GridSize } {
+  if (!value || typeof value !== 'object') return {};
+  const g = gridSizeOf({ gridSize: value as GridSize });
+  return g === GRID_SIZE_DEFAULT || (g.w === GRID_SIZE_DEFAULT.w && g.h === GRID_SIZE_DEFAULT.h) ? {} : { gridSize: g };
 }
 
 /** Points on the board, capped; anything not a point is dropped. */
@@ -858,7 +1287,7 @@ function normalizeDrawings(raw: unknown): DrillDiagramDrawing[] {
     const points = pointList(d.points, TRAINING_LIMITS.DIAGRAM_STROKE_POINTS_MAX);
     if (points.length < 2) continue;
     const color = oneOf(PEN_COLORS, d.color) ?? 'white';
-    out.push({ points, color, ...(d.w === 2 ? { w: 2 as const } : {}) });
+    out.push({ points, color, ...(d.w === 2 ? { w: 2 as const } : {}), ...lockedOf(d) });
   }
   return out;
 }
@@ -881,7 +1310,7 @@ function normalizeArrows(items: unknown[]): DrillDiagramArrow[] {
       typeof a.n === 'number' && Number.isFinite(a.n) && a.n >= 1
         ? Math.min(TRAINING_LIMITS.DIAGRAM_ORDER_MAX, Math.round(a.n))
         : undefined;
-    arrows.push({ kind, from, to, ...(bend !== 0 ? { bend } : {}), ...(via.length > 0 ? { via } : {}), ...optional('n', n) });
+    arrows.push({ kind, from, to, ...(bend !== 0 ? { bend } : {}), ...(via.length > 0 ? { via } : {}), ...optional('n', n), ...lockedOf(a) });
   }
   return arrows;
 }
@@ -1033,6 +1462,9 @@ const pointsHeadingOf = (value: unknown): PointsHeading | undefined => {
   return heading === 'goals' ? undefined : heading;
 };
 
+/** A drill's drawing on its sport's court (null stays null). */
+const drillDiagramOn = (d: DrillDiagram | null, court: GameType): DrillDiagram | null => (d ? withCourt(d, court) : null);
+
 /** A stored drill, or null when it has no id or name. */
 export function normalizeDrill(raw: unknown): Drill | null {
   if (!isObject(raw)) return null;
@@ -1051,7 +1483,9 @@ export function normalizeDrill(raw: unknown): Drill | null {
     description: str(raw.description, TRAINING_LIMITS.TEXT_MAX) ?? '',
     coachingPoints: stringList(raw.coachingPoints),
     equipment: normalizeEquipment(raw.equipment),
-    diagram: normalizeDrillDiagram(raw.diagram),
+    // The drawing is on the drill's own sport (owner r18): a futsal drill saved before the court
+    // existed reads on the futsal court.
+    diagram: drillDiagramOn(normalizeDrillDiagram(raw.diagram), raw.gameType === 'futsal' ? 'futsal' : 'soccer'),
     gameType: raw.gameType === 'futsal' ? 'futsal' : 'soccer',
     isFavorite: raw.isFavorite === true,
     source: normalizeSource(raw.source),

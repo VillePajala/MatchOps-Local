@@ -33,7 +33,9 @@ import {
   type DrillShelf,
   type PickerSection,
 } from './drillBrowse';
-import { AGE_PRESETS, ageKey, parseAgeKey, playerRangeText, tagsIn, type AgeRange } from './drillLibrary';
+import { AGE_PRESETS, ageKey, parseAgeKey, playerRangeText, starterDrillsFor, tagsIn, type AgeRange, type SportFilter } from './drillLibrary';
+import SportChoice from './SportChoice';
+import type { GameType } from '@/types/game';
 import { TRAINING_LIMITS, type Drill, type TrainingSession } from './types';
 
 /** The player-count filter's choices. */
@@ -129,6 +131,7 @@ export default function DrillPicker({
   onClose,
   initialShelf,
   practiceAge = null,
+  sport,
 }: {
   drills: Drill[];
   /** The read-only MatchOps starter drills. */
@@ -148,8 +151,20 @@ export default function DrillPicker({
   initialShelf?: DrillShelf;
   /** The practice's age group (#31): the age filter starts on it. */
   practiceAge?: PracticeAge | null;
+  /**
+   * The practice's sport (owner r18; the session editor always gives it, r19): the "Laji" filter shows
+   * in view and starts on it, and the starter drills are that sport's (futsal: the indoor ones on the
+   * futsal floor). Left out, the given `starterDrills` show as they are, with no sport filter.
+   */
+  sport?: GameType;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [sportFilter, setSportFilter] = useState<SportFilter>(sport ?? 'all');
+  const starterSport: GameType = sportFilter === 'all' ? (sport ?? 'soccer') : sportFilter;
+  const starters = useMemo(
+    () => (sport ? starterDrillsFor(i18n?.language, starterSport) : starterDrills),
+    [sport, starterDrills, i18n?.language, starterSport],
+  );
   const collapse = useCollapsingHeader();
   const [query, setQuery] = useState('');
   const [shelf, setShelf] = useState<DrillShelf | 'own' | null>(initialShelf ?? null);
@@ -162,7 +177,10 @@ export default function DrillPicker({
   useEscapeToClose(true, onClose, !preview);
   useModalHardwareBack(true, onClose);
 
-  const all = useMemo(() => [...drills, ...starterDrills], [drills, starterDrills]);
+  const all = useMemo(
+    () => [...drills, ...starters].filter((d) => !sport || sportFilter === 'all' || d.gameType === sportFilter),
+    [drills, starters, sport, sportFilter],
+  );
   const longPress = useLongPress((row) => {
     const d = all.find((x) => x.id === row.dataset.drillId);
     if (d) setPreview(d);
@@ -232,7 +250,7 @@ export default function DrillPicker({
         >
           {/* Polish #2: one square shape for every row; a drill without a drawing shows the no-picture tile. */}
           <div className="w-[76px] flex-shrink-0 overflow-hidden rounded-[10px]" data-testid="drill-picker-thumb">
-            <DrillDiagramThumb diagram={d.diagram} gameType={d.gameType} fallbackWidth={76} square kind={d.category} />
+            <DrillDiagramThumb diagram={d.diagram} fallbackWidth={76} square kind={d.category} />
           </div>
           <span className="min-w-0 flex-1">
             <span className="flex items-start gap-1.5">
@@ -324,6 +342,18 @@ export default function DrillPicker({
                 )}
               </label>
 
+              {/* "Laji" (owner r18; r19: every coach, in view): starts on the practice's sport. */}
+              {sport && (
+                <SportChoice<SportFilter>
+                  t={t}
+                  value={sportFilter}
+                  onPick={setSportFilter}
+                  label={t('training.sport.label', 'Sport')}
+                  all={t('training.drills.all', 'All')}
+                  testId="drill-picker-sport"
+                />
+              )}
+
               {/* Categories (#14): all, the browse categories present, the coach's own */}
               <div
                 role="group"
@@ -402,7 +432,7 @@ export default function DrillPicker({
     >
       {nothing ? (
         <p className={`${subtextStyle} px-1 py-6 text-center`} data-testid="drill-picker-empty">
-          {t('training.session.noDrills', 'Your drill library is empty. Design a new drill, or add drills under Training > Drills.')}
+          {t('training.session.noDrills', 'No drills in the library yet. Add them under Training > Drills.')}
         </p>
       ) : sections.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-8 text-center" data-testid="drill-picker-no-results">

@@ -19,6 +19,13 @@ import {
   validateTrainingSessionForSave,
   type GroupsBlock,
   TRAINING_LIMITS,
+  areaPartAcross,
+  areaPartField,
+  areaPartOf,
+  areaPartView,
+  eighthFromUpright,
+  withCourt,
+  type DrillDiagram,
 } from '../types';
 import { COLOR_HEX, colorHex } from '../diagramShapes';
 
@@ -265,6 +272,177 @@ describe('normalizeDrillDiagram', () => {
       expect(read.objects.map((o) => o.id)).toEqual([undefined, 'o1', undefined]);
       expect(read.phases![0].at).toEqual({ o1: { x: 5, y: 5 } });
     });
+  });
+});
+
+/**
+ * Owner r17 (2026-12-14): the eighth area and the goal's size. Both are optional reads: an old
+ * diagram (no size) comes back unchanged, and an unknown size is dropped (the full-size drawing).
+ * @critical
+ */
+describe('normalizeDrillDiagram: the eighth and the goal size (r17)', () => {
+  const base = { v: 2, players: [], arrows: [], zones: [], texts: [] };
+  it('keeps the eighth area and a goal\'s size; only a goal carries one', () => {
+    const d = normalizeDrillDiagram({
+      ...base,
+      area: 'eighth',
+      areaPart: 2,
+      objects: [
+        { type: 'goal', x: 34, y: 0, goalSize: '8v8' },
+        { type: 'goal', x: 34, y: 100, rot: 180, goalSize: 'small' },
+        { type: 'goal', x: 0, y: 50, rot: 270, goalSize: 'full' },
+        { type: 'goal_small', x: 10, y: 10, goalSize: 'small' },
+      ],
+    });
+    expect(d!.area).toBe('eighth');
+    expect(d!.objects).toEqual([
+      { type: 'goal', x: 34, y: 0, goalSize: '8v8' },
+      { type: 'goal', x: 34, y: 100, rot: 180, goalSize: 'small' },
+      { type: 'goal', x: 0, y: 50, rot: 270, goalSize: 'full' },
+      { type: 'goal_small', x: 10, y: 10 },
+    ]);
+  });
+
+  it('an old goal (no size) reads back as it was; an unknown size is dropped', () => {
+    const d = normalizeDrillDiagram({ ...base, area: 'half', objects: [{ type: 'goal', x: 34, y: 0 }, { type: 'goal', x: 20, y: 0, goalSize: 'huge' }] });
+    expect(d!.objects).toEqual([{ type: 'goal', x: 34, y: 0 }, { type: 'goal', x: 20, y: 0 }]);
+  });
+});
+
+/**
+ * Owner r19 (2026-12-14): any of the 4 quarters or 8 eighths. `areaPart` numbers them row by row on a
+ * full pitch with a goal at the top; absent = the piece before r19; an eighth stored without it is an
+ * r17 / r18 upright eighth, turned onto the r19 landscape board with everything on the same spot.
+ */
+describe('the piece of the pitch (areaPart, r19)', () => {
+  const base = { v: 2, players: [], objects: [], arrows: [], zones: [], texts: [] };
+
+  it('reads a valid piece; drops it off a quarter or an eighth, or out of range; a quarter keeps 0 implicit', () => {
+    expect(normalizeDrillDiagram({ ...base, area: 'quarter', areaPart: 3 })!.areaPart).toBe(3);
+    expect(normalizeDrillDiagram({ ...base, area: 'quarter', areaPart: 0 })).not.toHaveProperty('areaPart');
+    expect(normalizeDrillDiagram({ ...base, area: 'quarter' })).not.toHaveProperty('areaPart');
+    expect(normalizeDrillDiagram({ ...base, area: 'quarter', areaPart: 4 })).not.toHaveProperty('areaPart');
+    expect(normalizeDrillDiagram({ ...base, area: 'quarter', areaPart: 1.5 })).not.toHaveProperty('areaPart');
+    expect(normalizeDrillDiagram({ ...base, area: 'half', areaPart: 2 })).not.toHaveProperty('areaPart');
+    expect(normalizeDrillDiagram({ ...base, area: 'eighth', areaPart: 7 })!.areaPart).toBe(7);
+    // An eighth always says its piece: a broken one is the default (not an old upright eighth).
+    expect(normalizeDrillDiagram({ ...base, area: 'eighth', areaPart: 'x', players: [{ id: 'p1', x: 10, y: 20, side: 'A' }] })).toMatchObject({
+      areaPart: 2,
+      players: [{ id: 'p1', x: 10, y: 20 }],
+    });
+    // The futsal court has no pieces.
+    expect(normalizeDrillDiagram({ ...base, area: 'eighth', areaPart: 5, court: 'futsal' })).not.toHaveProperty('areaPart');
+    expect(areaPartField('eighth')).toEqual({ areaPart: 2 });
+    expect(areaPartField('quarter', 0)).toEqual({});
+    expect(areaPartField('grid', 1)).toEqual({});
+    expect(areaPartOf('quarter')).toBe(0);
+    expect(areaPartOf('eighth')).toBe(2);
+    expect(areaPartOf({ area: 'eighth', areaPart: 6 })).toBe(6);
+    expect(areaPartOf({ area: 'eighth', areaPart: 6, court: 'futsal' })).toBeNull();
+    expect(areaPartOf('full')).toBeNull();
+  });
+
+  /**
+   * The accepted risk, written down (reviewed 2026-12-14): the only marker is the piece itself, so an
+   * r19 eighth that an r17 / r18 preview build re-saved (dropping areaPart) reads as an old upright one
+   * and is turned once more. Only those preview builds know the eighth; the plan records why.
+   * @edge-case
+   */
+  it('an r19 eighth stripped of its piece by an older build reads as upright (accepted, documented)', () => {
+    const r19 = normalizeDrillDiagram({ ...base, area: 'eighth', areaPart: 2, players: [{ id: 'p1', x: 10, y: 20, side: 'A' }] })!;
+    const { areaPart: _dropped, ...oldSave } = r19;
+    const reread = normalizeDrillDiagram(oldSave)!;
+    expect(reread.areaPart).toBe(2);
+    // Not a wanted behaviour: turned a second time (10, 20 -> 13.6, 85.3), as an old upright eighth would be.
+    expect(reread.players[0]).toMatchObject({ x: 13.6, y: 85.3 });
+  });
+
+  it('a stored piece round-trips unchanged (a saved r19 eighth is never turned again)', () => {
+    const d = normalizeDrillDiagram({ ...base, area: 'eighth', areaPart: 2, players: [{ id: 'p1', x: 10, y: 20, side: 'A' }] })!;
+    expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(d)))).toEqual(d);
+  });
+
+  it('how each piece is drawn: mirrored past the long centre line, turned round in the far half; the eighth\'s end', () => {
+    expect([0, 1, 2, 3].map((p) => areaPartView('quarter', p))).toEqual([
+      { mirror: false, goalEnd: false },
+      { mirror: true, goalEnd: false },
+      { mirror: true, goalEnd: false },
+      { mirror: false, goalEnd: false },
+    ]);
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((p) => areaPartView('eighth', p))).toEqual([
+      { mirror: false, goalEnd: true },
+      { mirror: true, goalEnd: true },
+      { mirror: false, goalEnd: false },
+      { mirror: true, goalEnd: false },
+      { mirror: true, goalEnd: false },
+      { mirror: false, goalEnd: false },
+      { mirror: true, goalEnd: true },
+      { mirror: false, goalEnd: true },
+    ]);
+  });
+
+  it('between the quarter and the eighth the piece stays in the same corner of the pitch', () => {
+    expect([0, 1, 2, 3].map((q) => areaPartAcross('quarter', q, 'eighth'))).toEqual([2, 3, 4, 5]);
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((e) => areaPartAcross('eighth', e, 'quarter'))).toEqual([0, 1, 0, 1, 2, 3, 2, 3]);
+    expect(areaPartAcross('quarter', 1, 'grid')).toBeUndefined();
+  });
+
+  /** @critical an eighth saved before r19 keeps every item on the same spot of the pitch */
+  it('an eighth without a piece (r17 / r18, upright) turns onto the landscape board: the same spots, facings turned', () => {
+    const old = {
+      ...base,
+      area: 'eighth',
+      // The r17 eighth: x 0 = the halfway line (26.25 m across), y 0 = the touchline (34 m along).
+      players: [{ id: 'p1', x: 0, y: 0, side: 'A' }, { id: 'p2', x: 68, y: 100, side: 'B' }],
+      objects: [
+        { id: 'o1', type: 'goal_small', x: 34, y: 50 },
+        { id: 'o2', type: 'gate', x: 20, y: 30, rot: 90, w: 10 },
+        { id: 'o3', type: 'ball', x: 34, y: 50 },
+      ],
+      arrows: [
+        { kind: 'pass', from: [0, 50], to: [68, 50], bend: 0.4 },
+        { kind: 'drib', from: [0, 50], to: [68, 50], via: [[34, 25]] },
+      ],
+      zones: [
+        { kind: 'rect', x: 0, y: 0, w: 34, h: 50, rot: 15 },
+        { kind: 'line', x: 0, y: 0, x2: 68, y2: 0 },
+      ],
+      texts: [{ x: 68, y: 0, text: 'A', rot: 30 }],
+      drawings: [{ points: [[0, 100], [68, 0]], color: 'white' }],
+      phases: [{ at: { p1: { x: 34, y: 50 }, o1: { x: 0, y: 0, rot: 180 }, o2: { x: 0, y: 0 } }, arrows: [{ kind: 'run', from: [0, 0], to: [68, 100] }] }],
+    };
+    const d = normalizeDrillDiagram(old)!;
+    expect(d.areaPart).toBe(2);
+    // The halfway line + touchline corner is now bottom-left; the far corner (the cut and the long centre line) top-right.
+    expect(d.players.map((p) => [p.x, p.y])).toEqual([[0, 100], [68, 0]]);
+    expect(d.objects[0]).toMatchObject({ x: 34, y: 50, rot: 270 });
+    // A gate's facing turns, its length keeps its metres (x units are wider now).
+    expect(d.objects[1]).not.toHaveProperty('rot');
+    expect(d.objects[1].w).toBeCloseTo((10 * 26.25) / 34, 1);
+    expect(d.objects[2]).not.toHaveProperty('rot');
+    // A bend keeps its side (a turn keeps the curve's side relative to the arrow); a route's waypoints move.
+    expect(d.arrows[0]).toMatchObject({ from: [34, 100], to: [34, 0], bend: 0.4 });
+    expect(d.arrows[1]).toMatchObject({ from: [34, 100], to: [34, 0], via: [[17, 50]] });
+    // A box swaps its sides about the same centre and keeps its tilt.
+    expect(d.zones[0]).toMatchObject({ kind: 'rect', x: 0, y: 50, w: 34, h: 50, rot: 15 });
+    expect(d.zones[1]).toMatchObject({ kind: 'line', x: 0, y: 100, x2: 0, y2: 0 });
+    expect(d.texts[0]).toMatchObject({ x: 0, y: 0, rot: 30 });
+    expect(d.drawings![0].points).toEqual([[68, 100], [0, 0]]);
+    expect(d.phases![0].at).toEqual({ p1: { x: 34, y: 50 }, o1: { x: 0, y: 100, rot: 90 }, o2: { x: 0, y: 100, rot: 270 } });
+    expect(d.phases![0].arrows[0]).toMatchObject({ from: [0, 100], to: [68, 0] });
+    // Read again (saved with its piece), it is not turned a second time.
+    expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(d)))).toEqual(d);
+  });
+
+  it('eighthFromUpright keeps a drawing\'s other fields', () => {
+    const d: DrillDiagram = { v: 2, area: 'eighth', players: [], objects: [], arrows: [], zones: [], texts: [], lines: 'faint', sizes: 2, itemScale: 0.8 };
+    expect(eighthFromUpright(d)).toEqual({ ...d, areaPart: 2 });
+  });
+
+  it('a quarter or an eighth moved onto the futsal court loses its piece', () => {
+    const d: DrillDiagram = { v: 2, area: 'eighth', areaPart: 6, players: [], objects: [], arrows: [], zones: [], texts: [] };
+    expect(withCourt(d, 'futsal')).not.toHaveProperty('areaPart');
+    expect(withCourt(d, 'futsal').area).toBe('half');
   });
 });
 

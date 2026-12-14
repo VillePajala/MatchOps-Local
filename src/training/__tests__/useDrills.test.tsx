@@ -12,6 +12,8 @@ const mockStore = {
 };
 const mockGetStore = async () => mockStore;
 jest.mock('@/hooks/useDataStore', () => ({ useDataStore: () => ({ userId: 'u1', getStore: mockGetStore }) }));
+// useCoachSports reads the teams (owner r18); the teams query is not what these tests are about.
+jest.mock('@/hooks/useTeamQueries', () => ({ useTeamsQuery: () => ({ data: [] }) }));
 jest.mock('@/utils/logger', () => ({
   __esModule: true,
   default: { log: jest.fn(), debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },
@@ -88,6 +90,27 @@ describe('useDrills', () => {
       await first;
     });
     await waitFor(() => expect(result.current.drills.map((d) => `${d.id}:${d.name}`)).toEqual(['c:C', 'b:B', 'a:A']));
+  });
+
+  /** @edge-case owner r11: a read in flight when a drill is saved must not put the list back without it. */
+  it('a read still in flight when a drill is saved does not wipe the new drill', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useDrills(), { wrapper });
+    await waitFor(() => expect(result.current.drills).toHaveLength(1));
+    // A refetch starts (it read the list before the save) and is slow.
+    let finishRead: (list: Drill[]) => void = () => undefined;
+    mockStore.getDrills.mockImplementationOnce(() => new Promise((resolve) => { finishRead = resolve; }));
+    await act(async () => {
+      void client.refetchQueries();
+    });
+    await act(async () => {
+      await result.current.save(drill({ id: 'drill_new', name: 'Uusi' }));
+    });
+    await act(async () => {
+      finishRead([drill()]);
+    });
+    await waitFor(() => expect(result.current.drills.map((d) => d.id)).toEqual(['drill_new', 'drill_1']));
   });
 
   it('remove takes the drill out; a failure puts it back', async () => {

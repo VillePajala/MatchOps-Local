@@ -9,7 +9,7 @@ import path from 'path';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { diagramAspect, displayTurned } from '../diagram';
-import { SOCCER_FIELD_CONFIG, FUTSAL_FIELD_CONFIG } from '@/config/fieldConfigs';
+import { SOCCER_FIELD_CONFIG, FUTSAL_FIELD_CONFIG, futsalCourtConfig } from '@/config/fieldConfigs';
 import {
   TRAINING_GRASS_SEED,
   TRAINING_LINE_MARGIN,
@@ -22,18 +22,29 @@ import {
   trainingLineWidth,
   trainingNetDepth,
   trainingPitchRect,
+  hasGoals,
+  hasPitchLines,
+  pitchEdgeLines,
+  metresPerPx,
+  roundMetres,
+  trainingFieldConfig,
 } from '../trainingPitch';
 
 jest.mock('@/utils/fieldDrawing', () => {
   const actual = jest.requireActual('@/utils/fieldDrawing');
-  return { ...actual, drawFieldBackground: jest.fn(actual.drawFieldBackground), drawFieldMarkings: jest.fn(actual.drawFieldMarkings) };
+  return {
+    ...actual,
+    drawFieldBackground: jest.fn(actual.drawFieldBackground),
+    drawFieldMarkings: jest.fn(actual.drawFieldMarkings),
+    drawFieldBounds: jest.fn(actual.drawFieldBounds),
+  };
 });
 jest.mock('../trainingPitch', () => {
   const actual = jest.requireActual('../trainingPitch');
   return { ...actual, paintTrainingPitch: jest.fn(actual.paintTrainingPitch) };
 });
 
-const fieldDrawing = require('@/utils/fieldDrawing') as { drawFieldBackground: jest.Mock; drawFieldMarkings: jest.Mock };
+const fieldDrawing = require('@/utils/fieldDrawing') as { drawFieldBackground: jest.Mock; drawFieldMarkings: jest.Mock; drawFieldBounds: jest.Mock };
 const trainingPitch = require('../trainingPitch') as { paintTrainingPitch: jest.Mock };
 
 /** A 2D context that records the rectangles filled and the paths stroked (their points, untransformed). */
@@ -99,6 +110,7 @@ function quarterRecorder() {
   const arcs: { x: number; y: number; r: number; start: number; end: number }[] = [];
   const clips: number[][] = [];
   const transforms: [string, number, number][] = [];
+  const matrices: number[][] = [];
   const strokes: { points: [number, number][]; dash: number[]; style: string }[] = [];
   let pending: number[][] = [];
   let parts: [number, number][][] = [];
@@ -142,8 +154,9 @@ function quarterRecorder() {
     translate: (x: number, y: number) => transforms.push(['translate', x, y]),
     scale: (x: number, y: number) => transforms.push(['scale', x, y]),
     rotate: noop,
+    transform: (...t: number[]) => matrices.push(t),
   };
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, rects, arcs, clips, transforms, strokes };
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, rects, arcs, clips, transforms, strokes, matrices };
 }
 
 describe('paintTrainingPitch', () => {
@@ -302,7 +315,107 @@ describe('paintTrainingPitch', () => {
     expect(displayTurned('quarter')).toBe(false);
   });
 
-  /** Prepared for option C (a stored left / right quarter later): a mirror flag, off by default. */
+  /**
+   * Owner r19 (2026-12-14): the eighth is drawn as HALF OF THE QUARTER'S OWN PICTURE, in the quarter's
+   * orientation - landscape, 34 m across x 26.25 m along: the halfway-line eighth (the default piece)
+   * is the quarter's lower half (touchline left, halfway line at the bottom, the centre circle's quarter
+   * bottom-right), the goal-end eighth its upper half (goal line at the top, half the goal and its net).
+   */
+  it('the halfway-line eighth (default piece): the quarter picture moved up by its own length and clipped below the cut across', () => {
+    const W = 340;
+    const H = Math.round(W / diagramAspect('eighth'));
+    const m = TRAINING_LINE_MARGIN;
+    const lw = trainingLineWidth(W);
+    const QH = 2 * H - 2 * m;
+    const rec = quarterRecorder();
+    paintTrainingPitch(rec.ctx, { W, H, area: 'eighth', config: SOCCER_FIELD_CONFIG, grass: false });
+    // The whole pitch's markings at the quarter's scale for a quarter twice this eighth's length.
+    expect(fieldDrawing.drawFieldMarkings).toHaveBeenCalledTimes(1);
+    const [, mw, mh, cfg] = fieldDrawing.drawFieldMarkings.mock.calls[0];
+    expect(mw).toBeCloseTo(2 * W - 2 * m, 6);
+    expect(mh).toBeCloseTo(2 * QH - 2 * m, 6);
+    expect(cfg.goal.height).toBe(0);
+    // Moved up by the eighth's length (H - 2m): the quarter's halfway line (QH - m) lands on H - m.
+    expect(rec.transforms).toEqual([['translate', 0, -(H - 2 * m)]]);
+    expect(QH - m - (H - 2 * m)).toBeCloseTo(H - m, 6);
+    // Nothing above the cut across the quarter (its top), then the quarter's own clip.
+    expect(rec.clips[0]).toEqual([0, m + lw / 2, W, H - m - lw / 2]);
+    // The cuts, dashed: the long centre line down the right (the quarter's) and across the top.
+    const dashed = rec.strokes.filter((st) => st.dash.length > 0).map((st) => st.points);
+    expect(dashed).toContainEqual([
+      [m, m + lw / 2],
+      [W - m, m + lw / 2],
+    ]);
+    expect(dashed).toContainEqual([
+      [W - m - lw / 2, m],
+      [W - m - lw / 2, QH - m],
+    ]);
+    // No goal: no net, no goal run-off.
+    expect(hasGoals('eighth', null)).toBe(false);
+    expect(hasGoals('eighth', 2)).toBe(false);
+    expect(hasPitchLines('eighth')).toBe(true);
+    expect(trainingPitchRect('eighth', W, H)).toEqual({ x0: m, y0: m, x1: W - m, y1: H - m });
+    expect(diagramAspect('eighth')).toBeCloseTo(34 / 26.25);
+    // Landscape but never turned (turned, the halfway line would run down the left: the view the owner did not recognise).
+    expect(displayTurned('eighth')).toBe(false);
+    expect(displayTurned({ area: 'eighth', areaPart: 5 })).toBe(false);
+  });
+
+  it('the goal-end eighth: the quarter picture\'s upper half, its half goal and net at the cut; the cut across at the bottom', () => {
+    const W = 340;
+    const H = Math.round(W / diagramAspect('eighth'));
+    const m = TRAINING_LINE_MARGIN;
+    const lw = trainingLineWidth(W);
+    const rec = quarterRecorder();
+    paintTrainingPitch(rec.ctx, { W, H, area: 'eighth', part: 0, config: SOCCER_FIELD_CONFIG, grass: false, fill: { x: -10, y: -10, w: W + 20, h: H + 20 } });
+    expect(rec.transforms).toEqual([['translate', 0, 0]]);
+    // The run-off above the goal line shows (its net); nothing below the cut across.
+    expect(rec.clips[0]).toEqual([-10, -10, W + 20, H - m - lw / 2 + 10]);
+    // Half the goal on the long centre line, its bar on the goal line.
+    const whole = 2 * W - 2 * m;
+    const gw = (7.32 * (whole - 2 * m)) / 68;
+    expect(rec.strokes.map((st) => st.points)).toContainEqual([
+      [W - m - gw / 2, m],
+      [W - m + gw / 2, m],
+    ]);
+    expect(rec.strokes.filter((st) => st.dash.length > 0).map((st) => st.points)).toContainEqual([
+      [m, H - m - lw / 2],
+      [W - m, H - m - lw / 2],
+    ]);
+    expect(hasGoals('eighth', 0)).toBe(true);
+    expect(hasGoals('eighth', 7)).toBe(true);
+  });
+
+  it('every piece: the quarters and the eighths mirror on the far side of the long centre line, turned round in the far half', () => {
+    const mirrored = (area: 'quarter' | 'eighth', part: number) => {
+      const W = 200;
+      const H = Math.round(W / diagramAspect(area));
+      const rec = quarterRecorder();
+      paintTrainingPitch(rec.ctx, { W, H, area, part, config: SOCCER_FIELD_CONFIG, grass: false });
+      return rec.transforms.some(([k, x]) => k === 'scale' && x === -1);
+    };
+    // Quarters: top-left, top-right, bottom-left (turned round: touchline right), bottom-right.
+    expect([0, 1, 2, 3].map((p) => mirrored('quarter', p))).toEqual([false, true, true, false]);
+    // Eighths: rows of two from the top goal line; the bottom half turned round.
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((p) => mirrored('eighth', p))).toEqual([false, true, false, true, true, false, true, false]);
+  });
+
+  it('the eighth takes every lines style: Vain rajat draws the touchline and the halfway line; the cut edges stay', () => {
+    const W = 300;
+    const H = Math.round(W / diagramAspect('eighth'));
+    const rec = quarterRecorder();
+    paintTrainingPitch(rec.ctx, { W, H, area: 'eighth', config: SOCCER_FIELD_CONFIG, grass: false, linesStyle: 'bounds' });
+    expect(fieldDrawing.drawFieldBounds).toHaveBeenCalledTimes(1);
+    expect(fieldDrawing.drawFieldMarkings).not.toHaveBeenCalled();
+    // The quarter's cut down the side and the cut across.
+    expect(rec.strokes.filter((st) => st.dash.length > 0)).toHaveLength(2);
+    const faint = quarterRecorder();
+    paintTrainingPitch(faint.ctx, { W, H, area: 'eighth', config: SOCCER_FIELD_CONFIG, grass: false, linesStyle: 'faint' });
+    expect(fieldDrawing.drawFieldMarkings.mock.calls[0][3].style.lineOpacity).toBeCloseTo(trainingLineAlpha(W, SOCCER_FIELD_CONFIG, 'faint'), 6);
+    expect(faint.strokes.filter((st) => st.dash.length > 0).every((st) => st.style === `rgba(255, 255, 255, ${trainingEdgeAlpha(W, 'faint').toFixed(2)})`)).toBe(true);
+  });
+
+  /** The quarter's mirror (owner r19: the drawing's piece, areaPart), off by default. */
   it('the quarter drawing takes a mirror flag, false by default (the left-hand quarter)', () => {
     const W = 200;
     const H = Math.round(W / diagramAspect('quarter'));
@@ -321,7 +434,7 @@ describe('paintTrainingPitch', () => {
       ['scale', -1, 1],
     ]);
     expect(mirrored.strokes).toEqual(plain.strokes);
-    // paintTrainingPitch draws the left-hand quarter (no stored side yet).
+    // paintTrainingPitch draws the default piece (the left-hand quarter) without a stored one.
     const painted = quarterRecorder();
     paintTrainingPitch(painted.ctx, { W, H, area: 'quarter', config: SOCCER_FIELD_CONFIG, grass: false });
     expect(painted.transforms.filter(([k]) => k === 'scale')).toEqual([]);
@@ -607,12 +720,226 @@ describe('the training look only on training renders', () => {
       const H = boardHeight(diagram, 400);
       const b = displayBleed(diagram, H, true);
       expect(b).toBeGreaterThan(0);
-      const out = drawDiagram(diagram, 'soccer', 1000);
+      const out = drawDiagram(diagram, 1000);
       // Turned: the picture is the board's height across and its width down, plus the frame all round.
       expect(out?.aspect).toBeCloseTo((H + 2 * b) / (400 + 2 * b), 5);
       expect(trainingPitch.paintTrainingPitch.mock.calls.at(-1)[1]).toMatchObject({ W: 400, H, turn: 90, fill: { x: -b, y: -b, w: 400 + 2 * b, h: H + 2 * b } });
     } finally {
       proto.getContext = original;
     }
+  });
+});
+
+/**
+ * "Kentän viivat" (owner-approved r10, 2026-12-13): Kaikki / Vain rajat / Himmeät, drawn by the one
+ * pitch painter everywhere.
+ */
+describe('the pitch lines style', () => {
+  /** A real (mocked) 2D context that remembers every stroke colour set. */
+  const strokeLog = () => {
+    const ctx = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
+    const seen: string[] = [];
+    let current = '';
+    Object.defineProperty(ctx, 'strokeStyle', {
+      get: () => current,
+      set: (v: string) => {
+        current = v;
+        seen.push(String(v));
+      },
+      configurable: true,
+    });
+    return { ctx, seen };
+  };
+  const alphas = (seen: string[]) => seen.map((c) => /rgba\(255, ?255, ?255, ?([0-9.]+)\)/.exec(c)?.[1]).filter(Boolean).map(Number);
+  beforeEach(() => {
+    fieldDrawing.drawFieldMarkings.mockClear();
+    fieldDrawing.drawFieldBounds.mockClear();
+  });
+
+  it('Vain rajat draws only the boundary and the halfway line on every pitch; the nets stay; Kaikki and Himmeät every marking', () => {
+    for (const area of ['full', 'half', 'quarter'] as const) {
+      fieldDrawing.drawFieldMarkings.mockClear();
+      fieldDrawing.drawFieldBounds.mockClear();
+      const { ctx, seen } = strokeLog();
+      paintTrainingPitch(ctx, { W: 340, H: 400, area, config: SOCCER_FIELD_CONFIG, grass: false, linesStyle: 'bounds' });
+      expect([area, fieldDrawing.drawFieldBounds.mock.calls.length, fieldDrawing.drawFieldMarkings.mock.calls.length]).toEqual([area, 1, 0]);
+      // The net's frame and bar (0.75 / 0.95) are drawn as on Kaikki.
+      expect(alphas(seen)).toEqual(expect.arrayContaining([0.75, 0.95]));
+      for (const style of ['all', 'faint'] as const) {
+        fieldDrawing.drawFieldMarkings.mockClear();
+        fieldDrawing.drawFieldBounds.mockClear();
+        paintTrainingPitch(strokeLog().ctx, { W: 340, H: 400, area, config: SOCCER_FIELD_CONFIG, grass: false, linesStyle: style });
+        expect([area, style, fieldDrawing.drawFieldBounds.mock.calls.length, fieldDrawing.drawFieldMarkings.mock.calls.length]).toEqual([area, style, 0, 1]);
+      }
+    }
+    // The bounds themselves: the boundary rectangle and the halfway line, no circle, arcs or spots.
+    const ctx = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
+    const arc = jest.spyOn(ctx, 'arc');
+    const rect = jest.spyOn(ctx, 'strokeRect');
+    const line = jest.spyOn(ctx, 'lineTo');
+    jest.requireActual<typeof import('@/utils/fieldDrawing')>('@/utils/fieldDrawing').drawFieldBounds(ctx, 340, 520, SOCCER_FIELD_CONFIG);
+    expect(arc).not.toHaveBeenCalled();
+    expect(rect).toHaveBeenCalledWith(5, 5, 330, 510);
+    expect(line).toHaveBeenCalledWith(335, 260);
+  });
+
+  it('Himmeät: the lines at 0.27 (up to 0.50 on small pictures, never more), a light shadow, faded nets, a fainter cut edge', () => {
+    expect(trainingLineAlpha(340, SOCCER_FIELD_CONFIG, 'faint')).toBeCloseTo(0.27, 5);
+    expect(trainingLineAlpha(76, SOCCER_FIELD_CONFIG, 'faint')).toBeLessThanOrEqual(0.5);
+    expect(trainingLineAlpha(60, SOCCER_FIELD_CONFIG, 'faint')).toBeCloseTo(0.5, 5);
+    expect(trainingLineAlpha(150, SOCCER_FIELD_CONFIG, 'faint')).toBeGreaterThan(0.27);
+    // Kaikki keeps its own (brighter) small-picture rule.
+    expect(trainingLineAlpha(60, SOCCER_FIELD_CONFIG, 'all')).toBeCloseTo(0.92, 5);
+    expect(trainingEdgeAlpha(340, 'faint')).toBeCloseTo(0.22, 5);
+    expect(trainingEdgeAlpha(60, 'faint')).toBeCloseTo(0.4, 5);
+    const { ctx, seen } = strokeLog();
+    fieldDrawing.drawFieldMarkings.mockClear();
+    paintTrainingPitch(ctx, { W: 340, H: 400, area: 'quarter', config: SOCCER_FIELD_CONFIG, grass: false, linesStyle: 'faint' });
+    const cfg = fieldDrawing.drawFieldMarkings.mock.calls[0][3] as typeof SOCCER_FIELD_CONFIG;
+    expect(cfg.style.lineColor).toBe('rgba(255, 255, 255, 0.27)');
+    expect(cfg.style.lineShadow).toEqual({ color: 'rgba(0, 0, 0, 0.12)', blur: 1, offsetY: 0.5 });
+    const a = alphas(seen);
+    expect(a).toEqual(expect.arrayContaining([0.14, 0.36, 0.48, 0.22]));
+    expect(a).not.toContain(0.95);
+    expect(a).not.toContain(0.75);
+  });
+
+  it('the Ruutu square is the same in every style (its 0.38 edge)', () => {
+    const runs = (['all', 'bounds', 'faint'] as const).map((style) => {
+      const { ctx, seen } = strokeLog();
+      fieldDrawing.drawFieldMarkings.mockClear();
+      fieldDrawing.drawFieldBounds.mockClear();
+      paintTrainingPitch(ctx, { W: 340, H: 340, area: 'grid', config: SOCCER_FIELD_CONFIG, grass: false, linesStyle: style });
+      expect(fieldDrawing.drawFieldMarkings).not.toHaveBeenCalled();
+      expect(fieldDrawing.drawFieldBounds).not.toHaveBeenCalled();
+      return seen;
+    });
+    expect(runs[0]).toEqual([`rgba(255, 255, 255, ${AREA_EDGE_ALPHA.toFixed(2)})`]);
+    expect(runs[1]).toEqual(runs[0]);
+    expect(runs[2]).toEqual(runs[0]);
+  });
+
+  it('the board (every view: cards, read view, editor, share picture) draws with the drill\'s style', async () => {
+    trainingPitch.paintTrainingPitch.mockClear();
+    const { default: DrillDiagramBoard } = await import('../DrillDiagramBoard');
+    render(<DrillDiagramBoard diagram={{ v: 2, area: 'quarter', players: [], objects: [], arrows: [], zones: [], texts: [], lines: 'faint' }} width={200} still />);
+    expect(trainingPitch.paintTrainingPitch.mock.calls.at(-1)?.[1]).toMatchObject({ linesStyle: 'faint' });
+  });
+});
+
+describe('owner r11: drawn sizes and corners', () => {
+  it('a text draws at its own size; an "Alue" rectangle has sharp corners (the circle is unchanged)', async () => {
+    const { default: DrillDiagramBoard } = await import('../DrillDiagramBoard');
+    const base = { v: 2 as const, area: 'half' as const, players: [], objects: [], arrows: [] };
+    const { container, rerender } = render(
+      <DrillDiagramBoard
+        diagram={{ ...base, zones: [{ kind: 'rect', x: 10, y: 10, w: 20, h: 20 }, { kind: 'circle', x: 40, y: 40, w: 10, h: 10 }], texts: [{ x: 30, y: 30, text: 'A' }] }}
+        width={300}
+      />,
+    );
+    const rect = container.querySelector('[data-zone-kind="rect"] rect');
+    expect(rect).not.toBeNull();
+    expect(rect).not.toHaveAttribute('rx');
+    expect(container.querySelector('[data-zone-kind="circle"] ellipse')).not.toBeNull();
+    const fontOf = () => parseFloat(/([0-9.]+)px/.exec((container.querySelector('[data-testid="diagram-text"] text') as SVGTextElement).style.font)![1]);
+    const normal = fontOf();
+    rerender(<DrillDiagramBoard diagram={{ ...base, zones: [], texts: [{ x: 30, y: 30, text: 'A', scale: 1.5 }] }} width={300} />);
+    expect(fontOf()).toBeCloseTo(normal * 1.5, 1);
+  });
+});
+
+/** Owner r13: an area's edge snaps to the pitch's lines; its size reads in metres while it is resized. */
+describe('area edges and metres (r13)', () => {
+  const m = TRAINING_LINE_MARGIN;
+  const soccer = SOCCER_FIELD_CONFIG;
+
+  it('pitchEdgeLines: the touchlines, goal lines, halfway line and the boxes\' lines, as painted', () => {
+    const W = 340;
+    const H = 500;
+    const full = pitchEdgeLines('full', W, H, soccer);
+    expect(full.xs).toEqual(expect.arrayContaining([m, W - m, (W - W * soccer.penaltyArea.width) / 2, W - (W - W * soccer.penaltyArea.width) / 2]));
+    expect(full.ys).toEqual(expect.arrayContaining([m, H - m, H / 2, m + H * soccer.penaltyArea.height, H - m - H * soccer.penaltyArea.height]));
+    // The half: the halfway line is the board's bottom edge; the box from the goal line at the top.
+    const half = pitchEdgeLines('half', W, 250, soccer);
+    expect(half.ys).toEqual(expect.arrayContaining([m, 250, m + 2 * 250 * soccer.penaltyArea.height]));
+    // The quarter: its touchline, the cut (the long centre line) and the halfway line.
+    const q = pitchEdgeLines('quarter', 300, 470, soccer);
+    expect(q.xs).toEqual(expect.arrayContaining([m, 300 - m]));
+    expect(q.ys).toEqual(expect.arrayContaining([m, 470 - m]));
+    // Ruutu: its border.
+    expect(pitchEdgeLines('grid', 300, 300, soccer)).toEqual({ xs: [0, 300], ys: [0, 300] });
+    // The eighth at the halfway line (the default piece): its touchline, halfway line and two cut edges; no boxes inside it.
+    expect(pitchEdgeLines('eighth', 300, 232, soccer)).toEqual({ xs: [m, 300 - m], ys: [m, 232 - m] });
+    // At the goal end (owner r19): the goal line, the boxes' lines (the quarter's) and the cut across at the bottom.
+    const ge = pitchEdgeLines('eighth', 300, 232, soccer, 0);
+    const qh = 2 * 232 - 2 * m;
+    const pw = 2 * 300 - 2 * m;
+    const ph = 2 * qh - 2 * m;
+    const boxLeft = (pw - pw * soccer.penaltyArea.width) / 2;
+    expect(ge.xs).toEqual(expect.arrayContaining([m, 300 - m, boxLeft]));
+    expect(ge.ys).toEqual(expect.arrayContaining([m, m + ph * soccer.penaltyArea.height, 232 - m]));
+    // A mirrored piece: every line across mirrors (the box's edge measured from the right).
+    const mirrored = pitchEdgeLines('eighth', 300, 232, soccer, 1);
+    expect(mirrored.xs).toEqual(expect.arrayContaining([m, 300 - m, 300 - boxLeft]));
+    expect(mirrored.xs).not.toContain(boxLeft);
+    expect(pitchEdgeLines('quarter', 300, 470, soccer, 1).xs).toEqual(q.xs.map((x) => 300 - x).sort((a, b) => a - b));
+    // Every line on the board, sorted.
+    for (const l of [full, half, q]) {
+      expect([...l.xs].sort((a, b) => a - b)).toEqual(l.xs);
+      expect(l.xs.every((x) => x >= 0 && x <= W)).toBe(true);
+    }
+    // Futsal has no box lines (its penalty area is an arc).
+    expect(pitchEdgeLines('full', W, H, FUTSAL_FIELD_CONFIG).xs).toEqual([m, W - m]);
+  });
+
+  it('metresPerPx: the real pitch between its painted lines (full 68 x 105, half, quarter 34 x 52.5, eighth 34 x 26.25; Ruutu 20 x 20)', () => {
+    expect(metresPerPx('full', 340, 500)).toEqual([68 / (340 - 2 * m), 105 / (500 - 2 * m)]);
+    expect(metresPerPx('half', 340, 250)).toEqual([68 / (340 - 2 * m), 52.5 / (250 - m)]);
+    expect(metresPerPx('quarter', 300, 470)).toEqual([34 / (300 - 2 * m), 52.5 / (470 - 2 * m)]);
+    // Owner r19: the eighth, 34 m across (touchline to the long centre line) x 26.25 m along (goal or halfway line to the cut).
+    expect(metresPerPx('eighth', 300, 232)).toEqual([34 / (300 - 2 * m), 26.25 / (232 - 2 * m)]);
+    expect(metresPerPx('grid', 300, 300)).toEqual([20 / 300, 20 / 300]);
+  });
+
+  it('roundMetres: whole metres, halves below 10 m', () => {
+    expect(roundMetres(20.4)).toBe(20);
+    expect(roundMetres(14.6)).toBe(15);
+    expect(roundMetres(7.3)).toBe(7.5);
+    expect(roundMetres(7.2)).toBe(7);
+    expect(roundMetres(9.8)).toBe(10);
+    expect(roundMetres(0.1)).toBe(0.5);
+  });
+});
+
+describe('the futsal court size (owner r20): the markings keep their real sizes', () => {
+  it('20 x 40 m gives the match view\'s futsal markings exactly (the match view keeps its own config)', () => {
+    const c = futsalCourtConfig(20, 40);
+    for (const k of ['penaltyArea', 'centerCircle', 'cornerArc', 'penaltySpotDistance', 'substitutionZone', 'secondPenaltySpot'] as const) {
+      expect(c[k]).toEqual(FUTSAL_FIELD_CONFIG[k]);
+    }
+    expect(c.goal).toEqual(FUTSAL_FIELD_CONFIG.goal);
+  });
+
+  it('on 25 x 38 m the 6 m arc, the spots, the 3 m circle and the 3 m goal are the same metres', () => {
+    const c = futsalCourtConfig(25, 38);
+    expect(c.goal.width * 25).toBeCloseTo(3, 6);
+    expect(c.centerCircle.radius * 25).toBeCloseTo(3, 6);
+    expect(c.penaltyArea.height * 38).toBeCloseTo(6, 6);
+    expect(c.penaltySpotDistance * 38).toBeCloseTo(6, 6);
+    expect(c.secondPenaltySpot!.distance * 38).toBeCloseTo(10, 6);
+    expect(c.substitutionZone!.length * 38).toBeCloseTo(5, 6);
+  });
+
+  it('trainingFieldConfig: soccer as before; futsal by the drawing\'s size, one object per size', () => {
+    expect(trainingFieldConfig({ area: 'full' })).toBe(SOCCER_FIELD_CONFIG);
+    const a = trainingFieldConfig({ area: 'full', court: 'futsal' });
+    expect(a).toBe(trainingFieldConfig({ area: 'half', court: 'futsal' }));
+    expect(a.goal.width).toBeCloseTo(3 / 25, 6);
+    expect(trainingFieldConfig({ area: 'full', court: 'futsal', courtSize: { w: 20, h: 40 } }).goal.width).toBeCloseTo(0.15, 6);
+  });
+
+  it('the net is about 1 m of the court\'s own width', () => {
+    expect(trainingNetDepth(260, 25)).toBeCloseTo((1 * 250) / 25, 6);
+    expect(trainingNetDepth(210, 20)).toBeCloseTo((1 * 200) / 20, 6);
   });
 });

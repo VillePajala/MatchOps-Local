@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDataStore } from '@/hooks/useDataStore';
 import { queryKeys } from '@/config/queryKeys';
 import logger from '@/utils/logger';
+import { useTeamsQuery } from '@/hooks/useTeamQueries';
+import { coachSports } from './drillLibrary';
 import type { Drill } from './types';
 
 const NONE: Drill[] = [];
@@ -55,11 +57,18 @@ export function useDrills(): DrillsState {
 
   const save = useCallback(
     async (drill: Drill): Promise<Drill | null> => {
+      // A read still in flight (the first load, a refetch on mount or focus) began before this write:
+      // landing after it, it would put the list back without the drill (owner r11: a new drill showed
+      // only after the filters were touched). Cancel it; the write below is the newest list.
+      await queryClient.cancelQueries({ queryKey: key });
+      const loaded = queryClient.getQueryData<Drill[]>(key) !== undefined;
       const before = findDrill(queryClient.getQueryData<Drill[]>(key), drill.id);
       queryClient.setQueryData<Drill[]>(key, (list) => upsert(list, drill));
       try {
         const saved = await (await getStore()).saveDrill(drill);
         queryClient.setQueryData<Drill[]>(key, (list) => upsert(list, saved));
+        // The first load was cancelled above: read the whole list again (it holds this drill now).
+        if (!loaded) void queryClient.invalidateQueries({ queryKey: key });
         return saved;
       } catch (error) {
         logger.warn('[Training] Could not save the drill', error);
@@ -72,6 +81,7 @@ export function useDrills(): DrillsState {
 
   const remove = useCallback(
     async (id: string): Promise<boolean> => {
+      await queryClient.cancelQueries({ queryKey: key });
       const before = findDrill(queryClient.getQueryData<Drill[]>(key), id);
       queryClient.setQueryData<Drill[]>(key, (list) => (list ?? NONE).filter((d) => d.id !== id));
       try {
@@ -87,4 +97,10 @@ export function useDrills(): DrillsState {
   );
 
   return { drills: query.data ?? NONE, isLoading: query.isLoading, isError: query.isError, save, remove };
+}
+
+/** The coach's main sport (owner r18; coachSports): the sport most of their teams play. */
+export function useCoachSports(): ReturnType<typeof coachSports> {
+  const { data: teams } = useTeamsQuery();
+  return useMemo(() => coachSports(teams ?? []), [teams]);
 }

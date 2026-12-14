@@ -32,7 +32,7 @@ async function drillPicture(drill: Drill): Promise<File | null> {
   try {
     const [{ drawDiagram, slugify }, { loadShareFonts }] = await Promise.all([import('./sharePractice'), import('./shareFonts')]);
     await loadShareFonts();
-    const img = drawDiagram(drill.diagram, drill.gameType, 1080);
+    const img = drawDiagram(drill.diagram, 1080);
     if (!img || typeof HTMLCanvasElement === 'undefined' || !(img.image instanceof HTMLCanvasElement)) return null;
     const canvas = img.image;
     try {

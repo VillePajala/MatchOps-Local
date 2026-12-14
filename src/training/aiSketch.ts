@@ -54,11 +54,13 @@ import {
   DIAGRAM_COLORS,
   DRILL_ARROW_KINDS,
   DRILL_CATEGORIES,
+  DIAGRAM_SIZES_CURRENT,
   DRILL_DIAGRAM_VERSION,
   DRILL_OBJECT_TYPES,
   POINTS_HEADINGS,
   TRAINING_LIMITS,
   ZONE_SHADES,
+  areaPartField,
   normalizeDrill,
   type Drill,
   type DrillDiagram,
@@ -131,8 +133,8 @@ export function appendDictatedIdea(idea: string, spoken: string): string {
   return (kept ? `${kept}\n${words}` : words).slice(0, SKETCH_IDEA_MAX);
 }
 
-/** The areas a sketch can be drawn on, in the editor's order (the quarter too, owner 2026-12-12). */
-export const SKETCH_AREAS: DrillDiagramArea[] = ['full', 'half', 'quarter', 'grid'];
+/** The areas a sketch can be drawn on, in the editor's order (the quarter too, owner 2026-12-12; the eighth, r17). */
+export const SKETCH_AREAS: DrillDiagramArea[] = ['full', 'half', 'quarter', 'eighth', 'grid'];
 
 /**
  * The thinking budget to send, or undefined for a model that must not get the
@@ -191,12 +193,16 @@ const isFinnish = (language: string | undefined): boolean => !!language && langu
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
+/** A futsal drill tells the model so (owner r18); a football one sends nothing new (the payload as before). */
+const sportField = (gameType: GameType | undefined): { sport?: 'futsal' } => (gameType === 'futsal' ? { sport: 'futsal' } : {});
+
 /** What the model reads as data: the idea, the hints and the strokes in pitch coordinates. */
 export function sketchPayload(input: SketchInput): Record<string, unknown> {
   if (input.source === 'row') {
     const row = input.row;
     return {
       source: 'row',
+      ...sportField(input.gameType),
       row: {
         n: row?.n ?? 1,
         name: (row?.name ?? '').trim().slice(0, TRAINING_LIMITS.NAME_MAX),
@@ -211,12 +217,14 @@ export function sketchPayload(input: SketchInput): Record<string, unknown> {
     // A photo has no strokes and no drawn area: the model picks the area.
     return {
       source: 'photo',
+      ...sportField(input.gameType),
       idea: input.idea.trim().slice(0, SKETCH_IDEA_MAX),
       hints: { players: input.players ?? null, minutes: input.minutes ?? null, age: input.age ?? null },
     };
   }
   return {
     area: input.area,
+    ...sportField(input.gameType),
     idea: input.idea.trim().slice(0, SKETCH_IDEA_MAX),
     hints: {
       players: input.players ?? null,
@@ -291,9 +299,16 @@ export function sketchResponseSchema(): Record<string, unknown> {
       diagram: {
         type: 'object',
         additionalProperties: false,
-        required: ['area', 'teams', 'players', 'objects', 'arrows', 'zones', 'texts', 'phases'],
+        required: ['area', 'gridSize', 'teams', 'players', 'objects', 'arrows', 'zones', 'texts', 'phases'],
         properties: {
           area: { type: 'string', enum: [...SKETCH_AREAS] },
+          // Ruutu's size in metres (owner r16: the starter example is a 12 x 12 m Ruutu); null = 20 x 20 m.
+          gridSize: nullable({
+            type: 'object',
+            additionalProperties: false,
+            required: ['w', 'h'],
+            properties: { w: { type: 'integer' }, h: { type: 'integer' } },
+          }),
           teams: {
             type: 'object',
             additionalProperties: false,
@@ -423,6 +438,7 @@ export function drillToSketchAnswer(drill: Drill): Record<string, unknown> {
     diagram: d
       ? {
           area: d.area,
+          gridSize: d.area === 'grid' && d.gridSize ? { w: d.gridSize.w, h: d.gridSize.h } : null,
           teams: { A: d.teams?.A ?? null, B: d.teams?.B ?? null },
           players: d.players.map((p) => ({ id: p.id, x: p.x, y: p.y, side: p.side, label: p.label ?? null, gk: p.gk === true })),
           objects: d.objects.map((o, i) => ({ id: o.id ?? `o${i + 1}`, type: o.type, x: o.x, y: o.y, color: o.color ?? null, rot: o.rot ?? null, label: o.label ?? null })),
@@ -464,11 +480,11 @@ export function buildSketchInstructions(language: string, source: SketchSource =
 /** The coordinate system and the diagram's rules: shared by a drill sketch and a practice from a photo (aiPlan.ts). */
 export function diagramRules(): string {
   return [
-    'COORDINATES: x 0..68 across the drawn area (left to right), y 0..100 along it (top to bottom), whatever the area. "half" = half a pitch, the goal at the top (y 0), the halfway line at the bottom (y 100). "full" = a whole pitch, goals at y 0 and y 100. "quarter" = a true quarter of a full pitch (34 m across x 52.5 m along; x 2 units a metre): the touchline on the left (x 0), the goal line at the top (y 0) with the corner at the top left, the goal cut in half at the top right (x 61..68, y 0) with half the penalty area (x 28..68, y 0..31) and half the goal area (x 50..68, y 0..10), the penalty spot at x 68, y 21, the halfway line at the bottom (y 100) with a quarter of the centre circle at the bottom right; the right edge (x 68) is the long centre line of the pitch. "grid" = a square practice area without pitch markings. Keep the sketch\'s area and put things where the sketch has them. Every x, y must be inside these ranges.',
+    'COORDINATES: x 0..68 across the drawn area (left to right), y 0..100 along it (top to bottom), whatever the area. "half" = half a pitch, the goal at the top (y 0), the halfway line at the bottom (y 100). "full" = a whole pitch, goals at y 0 and y 100. "quarter" = a true quarter of a full pitch (34 m across x 52.5 m along; x 2 units a metre): the touchline on the left (x 0), the goal line at the top (y 0) with the corner at the top left, the goal cut in half at the top right (x 61..68, y 0) with half the penalty area (x 28..68, y 0..31) and half the goal area (x 50..68, y 0..10), the penalty spot at x 68, y 21, the halfway line at the bottom (y 100) with a quarter of the centre circle at the bottom right; the right edge (x 68) is the long centre line of the pitch. "eighth" = the lower half of that quarter, the half next to the halfway line (34 m across x 26.25 m along; x 2 units a metre, y 3.8 units a metre): the touchline on the left (x 0), the halfway line at the bottom (y 100) with a quarter of the centre circle at the bottom right; no goal and no penalty area; the right edge (x 68, the pitch\'s long centre line) and the top edge (y 0) are where it was cut from the pitch. "grid" = a practice area without pitch markings, gridSize w (across) x h (along) metres (null = 20 x 20 m; a 30 x 20 grid is wider than long), the coordinates still 0..68 x 0..100. Keep the sketch\'s area and put things where the sketch has them. Every x, y must be inside these ranges.',
     '',
     'DIAGRAM:',
     '- players: side A / B are the two teams (A = attackers / the team with the ball, B = defenders), N = neutral (joker). gk true for a goalkeeper. label = a shirt number or letter (max 3 characters) or null. ids p1, p2, ... unique.',
-    `- objects: ${DRILL_OBJECT_TYPES.join(', ')}. A ball is an object of type "ball". Goals stand on the goal line, rot in degrees (0 = facing the top). ids o1, o2, ... unique and different from player ids. color only for cones / markers / poles (${DIAGRAM_COLORS.join(', ')}) or null.`,
+    `- objects: ${DRILL_OBJECT_TYPES.join(', ')}. A ball is an object of type "ball". Goals stand on the goal line, rot in degrees (0 = facing the top). coach = where the coach stands (outside the playing area, seeing everyone); balls = a pile of balls where balls are served or restarted. ids o1, o2, ... unique and different from player ids. color only for cones / markers / poles (${DIAGRAM_COLORS.join(', ')}) or null.`,
     `- arrows: pass = the ball travels, run = a player runs without the ball, drib = a player dribbles. from / to as points; via = waypoints of a curved route (a slalom, at most ${TRAINING_LIMITS.DIAGRAM_VIA_MAX}), otherwise empty; bend = a sideways curve -1..1 (fraction of the length) or null for straight, never together with via; n = the order number (1, 2, 3 ...) when the order matters, else null.`,
     '- zones: rect / circle with x, y = the top-left corner and w, h the size; line with x, y, x2, y2. shade light / dark or null.',
     '- texts: short labels on the field ("10 m", "Start"), max 40 characters.',
@@ -483,7 +499,7 @@ const PHOTO_INPUT = [
   'The photo may be a whiteboard, a paper sketch, a printed page or book, or a screenshot. It may be tilted, blurry or partly cut off.',
   '- Read the handwritten or printed text (Finnish or English) and use it for the description, key points, easier / harder and equipment. Keep what it says; fix only obvious spelling.',
   '- Drawn symbols, common conventions (they vary between coaches and books, so prefer a legend or the text when the picture has one): circles, crosses (X) and triangles are players (two shapes or colours = two teams) or cones; small filled dots are cones or balls; a solid arrow = a pass, a dashed arrow = a run without the ball, a wavy / zigzag arrow = a dribble; rectangles are areas or small goals.',
-  '- Choose the area that fits: "half" when a goal and a penalty box are drawn, "full" for a whole pitch, "quarter" for one corner-to-centre quarter of a pitch (one half of a goal end: a touchline, half a penalty box), otherwise "grid". Place things where the photo has them, mapped onto the coordinates below.',
+  '- Choose the area that fits: "half" when a goal and a penalty box are drawn, "full" for a whole pitch, "quarter" for one corner-to-centre quarter of a pitch (one half of a goal end: a touchline, half a penalty box), "eighth" for half of such a quarter at the halfway line (a touchline, the halfway line and a quarter of the centre circle, about 34 x 26 m), otherwise "grid". Place things where the photo has them, mapped onto the coordinates below.',
   '- Ignore what is not about the drill (other notes, logos, page numbers, people, the room).',
   '- If the photo has SEVERAL drills, build only the most prominent / central one and name the others in note.',
   '- note: one or two short sentences for the coach in the output language - other drills in the photo, or text you could not read - else null. Never put names of people in it.',
@@ -496,9 +512,13 @@ const ROW_INPUT = [
   '- picture "by this row": the photo is the part of the plan next to this row; use its drawing (players, arrows, an area) for the diagram when it has one. picture "whole plan": the photo is the whole plan; use only the drawing that belongs to row n (the n-th part of the plan, or the one by the row\'s name).',
   '- No photo, or no drawing for this row: design a simple, typical diagram that fits the text.',
   '- Drawn symbols, common conventions (they vary): circles, crosses (X) and triangles are players or cones; a solid arrow = a pass, a dashed arrow = a run without the ball, a wavy / zigzag arrow = a dribble.',
-  '- Choose the area that fits: "half" when a goal and a penalty box are drawn, "full" for a whole pitch, "quarter" for one corner-to-centre quarter of a pitch (one half of a goal end: a touchline, half a penalty box), otherwise "grid".',
+  '- Choose the area that fits: "half" when a goal and a penalty box are drawn, "full" for a whole pitch, "quarter" for one corner-to-centre quarter of a pitch (one half of a goal end: a touchline, half a penalty box), "eighth" for half of such a quarter at the halfway line (a touchline, the halfway line and a quarter of the centre circle, about 34 x 26 m), otherwise "grid".',
   '- note: null, or one short sentence for the coach (the drawing could not be read). Never names of people.',
 ].join('\n');
+
+/** When the JSON has sport "futsal" (owner r18): the futsal court, its areas and its kit. */
+const FUTSAL_RULES =
+  'FUTSAL: when the JSON has sport "futsal", the drill is for futsal (indoors, a 25 x 38 m court, 3 x 2 m goals, a futsal ball, kick-ins instead of throw-ins). Use only area "full" (the whole court: x 0..68 is 25 m across, y 0..100 is 38 m along, goals at y 0 and y 100, the halfway line at y 50, a 6 m penalty area round each goal), "half" (half the court, 25 m across x 19 m along, the goal at the top, the halfway line at the bottom) or "grid". No corner flags. Equipment says futsal balls.';
 
 function composeInstructions(language: string, source: SketchSource): string {
   const outLanguage = isFinnish(language) ? 'Finnish' : 'English';
@@ -523,6 +543,8 @@ function composeInstructions(language: string, source: SketchSource): string {
     input,
     '',
     diagramRules(),
+    '',
+    FUTSAL_RULES,
     '',
     `DRILL: category one of ${DRILL_CATEGORIES.join(', ')}. durationMinutes a whole number (use the hint when given). pointsHeading goals / technical / tactical. coachingPoints = 2-4 key points (what the coach watches for). easier / harder one short line each. equipment with quantities. playersMin / playersMax and ageMin / ageMax (years) from the hints and the idea, else null.`,
     'Do not invent player names. Never include real people.',
@@ -650,7 +672,10 @@ export function mapSketchAnswer(
       }
       const id = typeof o.id === 'string' && o.id.trim() && !ids.has(o.id.trim()) ? o.id.trim() : undefined;
       if (id) ids.add(id);
-      objects.push({ id, type: o.type, x: at[0], y: at[1], color: orUndefined(o.color), rot: orUndefined(o.rot), label: orUndefined(o.label) });
+      // A goal the model draws is a youth-pitch goal (r17 leftover, owner r18: a full-size goal on a small
+      // area read too big): the 8v8 goal, on futsal the 3 x 2 m one. The coach changes it in the editor.
+      const goalSize = o.type === 'goal' ? (options.gameType === 'futsal' ? 'small' : '8v8') : undefined;
+      objects.push({ id, type: o.type, x: at[0], y: at[1], color: orUndefined(o.color), rot: orUndefined(o.rot), label: orUndefined(o.label), goalSize });
     }
     const arrows = list(d.arrows).map((a) => arrowIn(a, count));
     dropped += arrows.filter((a) => a === null).length;
@@ -706,10 +731,17 @@ export function mapSketchAnswer(
       phases.push({ at, arrows: frameArrows.filter(nonNull) });
     }
     const teams = isObject(d.teams) ? { A: orUndefined(d.teams.A), B: orUndefined(d.teams.B) } : undefined;
+    const area: DrillDiagramArea = (SKETCH_AREAS as unknown[]).includes(d.area) ? (d.area as DrillDiagramArea) : options.area;
+    const gridSize = area === 'grid' && isObject(d.gridSize) ? { w: d.gridSize.w, h: d.gridSize.h } : undefined;
     diagram = {
       v: DRILL_DIAGRAM_VERSION,
       // The sketch's area: the coordinates were drawn on it (and the overlay lines up).
-      area: (SKETCH_AREAS as unknown[]).includes(d.area) ? d.area : options.area,
+      area,
+      // On its default piece (owner r19: the AI is told only that one; the coach picks another in the editor).
+      ...areaPartField(area),
+      // Ruutu's size (the normalizer keeps it only when valid); a new drawing uses the r16 default sizes.
+      ...(gridSize ? { gridSize } : {}),
+      sizes: DIAGRAM_SIZES_CURRENT,
       players,
       objects,
       arrows: arrows.filter(nonNull),

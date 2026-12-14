@@ -50,6 +50,7 @@ const mockDrills = [drill(), drill({ id: 'drill_2', name: 'Passing square', dura
 /** The drill library save: resolves the saved drill (the real hook is tested on its own). */
 const mockSaveDrill = jest.fn(async (d: unknown) => d);
 jest.mock('../useDrills', () => ({
+  useCoachSports: () => ({ main: 'soccer' }),
   useDrills: () => ({ drills: mockDrills, isLoading: false, isError: false, save: mockSaveDrill, remove: jest.fn() }),
 }));
 const mockRoster = ['Aino', 'Bea', 'Cia', 'Dani', 'Eli', 'Fia'].map((name, i) => ({ id: `p${i + 1}`, name }));

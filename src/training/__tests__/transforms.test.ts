@@ -63,8 +63,41 @@ const asSessionRow = (insert: ReturnType<typeof trainingSessionToDb>): TrainingS
 
 describe('drill transforms', () => {
   it('round-trips a drill without loss', () => {
-    const original = drill({ ageMin: 9, ageMax: 12, easier: 'Isompi alue', harder: 'Kaksi kosketusta', isFavorite: true, gameType: 'futsal' });
+    const base = drill({ ageMin: 9, ageMax: 12, easier: 'Isompi alue', harder: 'Kaksi kosketusta', isFavorite: true, gameType: 'futsal' });
+    // A futsal drill's drawing is on the futsal court (owner r18): the drawing carries it.
+    const original = { ...base, diagram: base.diagram ? { ...base.diagram, court: 'futsal' as const } : null };
     expect(drillFromDb(asDrillRow(drillToDb(original, USER)))).toEqual(original);
+  });
+
+  /**
+   * The sport travels without a migration (owner r18): drills.game_type is the drill's sport and the
+   * drawing's court (JSONB) follows it on read, so an older futsal row draws on the futsal court and
+   * a football drill's drawing never says futsal.
+   * @critical
+   */
+  it('the drawing follows the drill\'s sport on read (no column, no migration)', () => {
+    const base = drill({ gameType: 'futsal' });
+    expect(base.diagram).toBeTruthy();
+    const futsalRow = asDrillRow(drillToDb(base, USER));
+    expect(drillFromDb(futsalRow)?.diagram?.court).toBe('futsal');
+    const soccerRow = asDrillRow(drillToDb({ ...base, gameType: 'soccer', diagram: base.diagram ? { ...base.diagram, court: 'futsal' } : null }, USER));
+    expect(drillFromDb(soccerRow)?.diagram?.court).toBeUndefined();
+  });
+
+  /**
+   * Owner r19: the piece of the pitch travels in drills.diagram (JSONB), and a stored r17 / r18 eighth
+   * (upright, no piece) comes back from the row already turned onto today's eighth.
+   * @critical
+   */
+  it('the piece round-trips; a stored pre-r19 eighth is turned on read, an r19 one never', () => {
+    const base = drill({ gameType: 'soccer' });
+    const r19 = { ...base, diagram: { v: 2 as const, area: 'eighth' as const, areaPart: 5, players: [{ id: 'p1', x: 10, y: 20, side: 'A' as const }], objects: [], arrows: [], zones: [], texts: [] } };
+    expect(drillFromDb(asDrillRow(drillToDb(r19, USER)))?.diagram).toEqual(r19.diagram);
+    const oldRow = asDrillRow(drillToDb(r19, USER));
+    oldRow.diagram = { v: 2, area: 'eighth', players: [{ id: 'p1', x: 10, y: 20, side: 'A' }], objects: [], arrows: [], zones: [], texts: [] } as DrillRow['diagram'];
+    const read = drillFromDb(oldRow)?.diagram;
+    expect(read?.areaPart).toBe(2);
+    expect(read?.players[0]).toMatchObject({ x: 13.6, y: 85.3 });
   });
 
   /** #33: phases live inside drills.diagram (JSONB object): no column, no migration. */

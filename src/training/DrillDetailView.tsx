@@ -31,10 +31,10 @@ import { TextParagraphs, categoryLabel, drillAgeLabel, focusTagLabel, pointsHead
 import { displayAspect, emptyDiagram } from './diagram';
 import { MagnetDisc, ObjectIcon } from './diagramShapes';
 import { playerRangeText } from './drillLibrary';
-import { equipmentText, kindOfNoun, resolveEquipment, syncEquipment, type EquipmentKind } from './equipment';
+import { equipmentText, kindIconType, kindOfNoun, resolveEquipment, syncEquipment, type EquipmentKind } from './equipment';
 import { canShareDrill, drillShareText, shareDrill } from './shareDrill';
 import { useTrainingSentryArea } from './TrainingModal';
-import type { Drill, DrillDiagram } from './types';
+import { courtOf, type Drill, type DrillDiagram } from './types';
 
 /** The pause between two rounds of the picture's phases (it plays on a loop while the view is open). */
 const PHASE_LOOP_PAUSE_MS = 1200;
@@ -87,7 +87,7 @@ function DrillHero({
     return () => window.clearTimeout(id);
   }, [auto, reduced, count, playing, toggle]);
 
-  const aspect = displayAspect(diagram.area);
+  const aspect = displayAspect(diagram);
   const width = room.w > 0 ? room.w : 360;
   const boxW = Math.floor(room.h > 0 ? Math.min(width, room.h * HERO_MAX_VH * aspect) : width);
   const onPill = () => {
@@ -109,12 +109,11 @@ function DrillHero({
   return (
     <div ref={ref} className="relative w-full bg-carbon" data-testid="drill-detail-hero">
       {/* Match style: the grass runs on edge to edge behind a picture narrower than the screen. */}
-      {room.w > 0 && boxW < room.w && <TrainingGrassBacking width={room.w} height={Math.ceil(boxW / aspect) + 2} gameType={drill.gameType} />}
+      {room.w > 0 && boxW < room.w && <TrainingGrassBacking width={room.w} height={Math.ceil(boxW / aspect) + 2} court={courtOf(playback.diagram)} />}
       <div className="relative flex justify-center">
         <DisplayBoard
           diagram={playback.diagram}
           boxWidth={boxW}
-          gameType={drill.gameType}
           still
           runoff
           grass={room.w > 0 && boxW < room.w ? 'lines' : true}
@@ -173,7 +172,7 @@ function EquipmentMagnet({ kind }: { kind: EquipmentKind | undefined }) {
         <path d="M8 3h3.2a1.8 1.8 0 0 0 3.6 0H18l4 4-3 3-1-1v14H8V9l-1 1-3-3z" fill="#ff7a1a" stroke="#0b1324" strokeWidth={1.2} strokeLinejoin="round" />
       </svg>
     );
-  else inner = <ObjectIcon type={kind} id={id} px={26} />;
+  else inner = <ObjectIcon type={kindIconType(kind)} id={id} px={26} />;
   return <MagnetDisc px={44}>{inner}</MagnetDisc>;
 }
 
@@ -466,7 +465,6 @@ export default function DrillDetailView({
 
       {full && drill.diagram && <DiagramFullscreenViewer
           diagram={drill.diagram}
-          gameType={drill.gameType}
           title={drill.name}
           points={drill.coachingPoints}
           pointsHeading={pointsHeading}

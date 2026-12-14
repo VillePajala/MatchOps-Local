@@ -23,13 +23,21 @@
  */
 
 import type { TFunction } from 'i18next';
+import type { GameType } from '@/types/game';
+// Types only: types.ts imports this module, so a value from it here would be a cycle.
 import type { DrillDiagram, DrillEquipment, DrillObjectType } from './types';
 
-/** The fixed types, in the order "+ Lisää väline" offers them. Ids match the diagram's objects where one exists. */
+/**
+ * The fixed types, in the order "+ Lisää väline" offers them. Ids match the diagram's objects where one
+ * exists. Owner r18: a bench (penkki) and, on a futsal drill, the futsal ball (futsalpallo) instead of
+ * the ball (kindsFor).
+ */
 export const EQUIPMENT_KINDS = [
   'cone',
   'ball',
   'goal_small',
+  'goal_3x2',
+  'goal_8v8',
   'goal',
   'bib',
   'marker',
@@ -40,8 +48,16 @@ export const EQUIPMENT_KINDS = [
   'cone_tall',
   'ladder',
   'mannequin',
+  'rebounder',
+  'corner_flag',
+  'bench',
+  'futsal_ball',
 ] as const;
 export type EquipmentKind = (typeof EQUIPMENT_KINDS)[number];
+
+/** The types "+ Lisää väline" offers for a drill of this sport: futsal has the futsal ball, no ball or corner flag. */
+export const kindsFor = (court: GameType): readonly EquipmentKind[] =>
+  EQUIPMENT_KINDS.filter((k) => (court === 'futsal' ? k !== 'ball' && k !== 'corner_flag' : k !== 'futsal_ball'));
 
 export const isEquipmentKind = (value: unknown): value is EquipmentKind =>
   typeof value === 'string' && (EQUIPMENT_KINDS as readonly string[]).includes(value);
@@ -55,6 +71,8 @@ export const EQUIPMENT_KIND_FALLBACK: Record<EquipmentKind, [string, string]> = 
   cone: ['cone', 'cones'],
   ball: ['ball', 'balls'],
   goal_small: ['mini goal', 'mini goals'],
+  goal_3x2: ['small goal 3 × 2 m', 'small goals 3 × 2 m'],
+  goal_8v8: ['8v8 goal', '8v8 goals'],
   goal: ['goal', 'goals'],
   bib: ['bib', 'bibs'],
   marker: ['flat marker', 'flat markers'],
@@ -65,6 +83,10 @@ export const EQUIPMENT_KIND_FALLBACK: Record<EquipmentKind, [string, string]> = 
   cone_tall: ['tall cone', 'tall cones'],
   ladder: ['agility ladder', 'agility ladders'],
   mannequin: ['mannequin', 'mannequins'],
+  rebounder: ['rebounder', 'rebounders'],
+  corner_flag: ['corner flag', 'corner flags'],
+  bench: ['bench', 'benches'],
+  futsal_ball: ['futsal ball', 'futsal balls'],
 };
 
 /**
@@ -78,19 +100,28 @@ const KIND_WORDS: Record<EquipmentKind, readonly string[]> = {
     'pikkumaali', 'pikkumaalit', 'pikkumaalia', 'pikkumaaleja', 'pienmaali', 'pienmaalit', 'pienmaalia', 'pieni maali', 'pienet maalit', 'pientä maalia',
     'small goal', 'small goals', 'mini goal', 'mini goals',
   ],
+  goal_3x2: ['pieni maali 3 × 2 m', 'pientä maalia 3 × 2 m', 'käsipallomaali', 'käsipallomaalit', 'käsipallomaalia', 'futsalmaali', 'futsalmaalit', 'futsalmaalia', 'small goal 3 × 2 m', 'small goals 3 × 2 m', 'handball goal', 'handball goals', 'futsal goal', 'futsal goals'],
+  goal_8v8: ['8v8-maali', '8v8-maalit', '8v8-maalia', '8v8-maaleja', '8v8 goal', '8v8 goals'],
   goal: ['maali', 'maalit', 'maalia', 'maaleja', 'iso maali', 'isot maalit', 'isoa maalia', 'goal', 'goals', 'full-size goal', 'full-size goals'],
   bib: ['liivi', 'liivit', 'liiviä', 'liivejä', 'bib', 'bibs'],
   marker: [
     'tötsä', 'tötsät', 'tötsää', 'tötsiä', 'lautaskartio', 'lautaskartiot', 'lautaskartiota', 'lautasmerkki', 'lautasmerkit', 'lautasmerkkiä',
     'marker', 'markers', 'flat marker', 'flat markers', 'disc', 'discs', 'disc cone', 'disc cones',
   ],
-  pole: ['tolppa', 'tolpat', 'tolppaa', 'tolppia', 'pole', 'poles'],
+  pole: [
+    'pujottelukeppi', 'pujottelukepit', 'pujottelukeppiä', 'pujottelukeppejä', 'keppi', 'kepit', 'keppiä', 'keppejä',
+    'tolppa', 'tolpat', 'tolppaa', 'tolppia', 'pole', 'poles',
+  ],
   hurdle: ['aita', 'aidat', 'aitaa', 'aitoja', 'hurdle', 'hurdles'],
   ring: ['rengas', 'renkaat', 'rengasta', 'renkaita', 'ring', 'rings', 'hoop', 'hoops'],
   pin: ['keila', 'keilat', 'keilaa', 'keiloja', 'pin', 'pins', 'skittle', 'skittles'],
   cone_tall: ['korkea kartio', 'korkeat kartiot', 'korkeaa kartiota', 'tall cone', 'tall cones'],
   ladder: ['tikkaat', 'tikapuut', 'koordinaatiotikkaat', 'ladder', 'ladders', 'agility ladder', 'agility ladders'],
   mannequin: ['nukke', 'nuket', 'nukkea', 'harjoitusnukke', 'harjoitusnuket', 'harjoitusnukkea', 'mannequin', 'mannequins', 'dummy', 'dummies'],
+  rebounder: ['palautusseinä', 'palautusseinät', 'palautusseinää', 'palautusseiniä', 'rebounder', 'rebounders'],
+  corner_flag: ['kulmalippu', 'kulmaliput', 'kulmalippua', 'kulmalippuja', 'corner flag', 'corner flags'],
+  bench: ['penkki', 'penkit', 'penkkiä', 'penkkejä', 'voimistelupenkki', 'voimistelupenkit', 'voimistelupenkkiä', 'bench', 'benches', 'gym bench', 'gym benches'],
+  futsal_ball: ['futsalpallo', 'futsalpallot', 'futsalpalloa', 'futsalpalloja', 'futsal ball', 'futsal balls'],
 };
 
 const WORD_TO_KIND: ReadonlyMap<string, EquipmentKind> = new Map(
@@ -146,7 +177,23 @@ const OBJECT_KIND: Partial<Record<DrillObjectType, EquipmentKind>> = {
   hurdle: 'hurdle',
   ring: 'ring',
   balls: 'ball',
+  // A gate is two cones (owner r14): the kit list says what to carry, and a gate is set up from cones.
+  gate: 'cone',
+  rebounder: 'rebounder',
+  corner_flag: 'corner_flag',
+  bench: 'bench',
 };
+
+/** A goal's kind by its size (owner r17): the 8v8 goal, the small 3 x 2 m one, else a goal (full-size, or saved before sizes). */
+const goalKind = (o: DrillDiagram['objects'][number]): EquipmentKind =>
+  o.goalSize === '8v8' ? 'goal_8v8' : o.goalSize === 'small' ? 'goal_3x2' : 'goal';
+
+/** The diagram thing a kind's picture shows (the sized goals draw as a goal). */
+export const kindIconType = (kind: Exclude<EquipmentKind, 'bib'>): DrillObjectType =>
+  kind === 'goal_3x2' || kind === 'goal_8v8' ? 'goal' : kind === 'futsal_ball' ? 'ball' : kind;
+
+/** How many of its kind one thing on the diagram is (a gate: two cones). */
+const OBJECT_COUNT: Partial<Record<DrillObjectType, number>> = { gate: 2 };
 
 /** One type the diagram shows: how many (one group), or one per player (a ball stack). */
 export interface DiagramEquipment {
@@ -158,20 +205,24 @@ export interface DiagramEquipment {
 /**
  * The equipment the diagram shows, in EQUIPMENT_KINDS order. Things exist in
  * every phase, so the diagram's own list counts. A stack of balls means a ball
- * for every player ("1 / pelaaja"), whatever single balls there are.
+ * for every player ("1 / pelaaja"), whatever single balls there are. A gate
+ * (portti) counts as two cones.
  */
 export function diagramEquipment(diagram: DrillDiagram | null | undefined): DiagramEquipment[] {
   if (!diagram) return [];
   const counts = new Map<EquipmentKind, number>();
   let ballStack = false;
+  // On a futsal drawing (owner r18) the ball is the futsal ball (the same picture, its own name).
+  const futsal = diagram.court === 'futsal';
   for (const o of diagram.objects) {
-    const kind = OBJECT_KIND[o.type];
+    const plain = o.type === 'goal' ? goalKind(o) : OBJECT_KIND[o.type];
+    const kind = futsal && plain === 'ball' ? 'futsal_ball' : plain;
     if (!kind) continue;
     if (o.type === 'balls') ballStack = true;
-    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    counts.set(kind, (counts.get(kind) ?? 0) + (OBJECT_COUNT[o.type] ?? 1));
   }
   return EQUIPMENT_KINDS.filter((k) => counts.has(k)).map((kind) =>
-    kind === 'ball' && ballStack ? { kind, count: 1, perPlayer: true } : { kind, count: counts.get(kind) ?? 0, perPlayer: false },
+    (kind === 'ball' || kind === 'futsal_ball') && ballStack ? { kind, count: 1, perPlayer: true } : { kind, count: counts.get(kind) ?? 0, perPlayer: false },
   );
 }
 

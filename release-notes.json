@@ -4,8 +4,8 @@
     {
       "date": "2026-12-12",
       "internal": true,
-      "en": ["Training planning, in testing only: the editor fills the screen, a long press selects several, selections turn or mirror, a quarter of a real pitch."],
-      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: editori täyttää näytön, pitkä painallus valitsee useita, valinnan kääntö ja peilaus, oikean kentän neljännes."]
+      "en": ["Training planning, in testing only: a full-screen editor with clearer panels, guides and even gaps, area sizes, locking, arrow lengths, new equipment, new colours, any quarter or eighth of the pitch, goal sizes, futsal drills and courts in your hall's size for every coach, a bench, redrawn starter drills."],
+      "fi": ["Harjoitusten suunnittelu, vain testikäytössä: koko näytön editori, selkeät paneelit, apuviivat, tasavälit, alueen koko, lukitus, nuolen pituus, uudet välineet ja värit, mikä tahansa neljännes tai kahdeksannes kentästä, maalien koot, futsalharjoitteet ja -kentät kaikille, futsalkentän koko oman salin mukaan, penkki, uudistetut valmisharjoitteet."]
     },
     {
       "date": "2026-12-11",
@@ -195,7 +195,7 @@
         "Treenit: suunnittele harjoitustapahtumat samassa sovelluksessa kuin ottelut - omalla välilehdellään tai Kevennetyn etusivun Treenit-riviltä.",
         "Harjoitteet kuvineen: piirrä oma harjoite tai kopioi valmis perusharjoite omaksesi ja muokkaa sitä.",
         "Kentällä: harjoitustapahtuman aikataulu, kuvat ja ajastin puhelimessa, myös ilman verkkoyhteyttä.",
-        "Kalenteri ja jakaminen: harjoitustapahtumat ja pelit samassa kalenterissa; jaa harjoitustapahtuma PDF:nä tai kuvina."
+        "Kalenteri ja jakaminen: harjoitustapahtumat ja ottelut samassa kalenterissa; jaa harjoitustapahtuma PDF:nä tai kuvina."
       ]
     },
     {

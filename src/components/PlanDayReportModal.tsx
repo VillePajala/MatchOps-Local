@@ -270,7 +270,7 @@ const PlanDayReportModal: React.FC<PlanDayReportModalProps> = ({
           network: t('reportDraft.errorNetwork', 'Could not reach your AI provider.'),
           rejected: t('reportDraft.errorRejected', 'Your AI provider refused this request.'),
           tooLarge: t('planDayReport.aiTooLarge', 'These games have more text than one request can carry.'),
-          noOutput: t('reportDraft.errorNoOutput', 'Your AI provider answered but wrote nothing. It may have spent its budget thinking. Try again, or tell me which model your account offers.'),
+          noOutput: t('reportDraft.errorNoOutput', 'The AI model wrote no answer. Try again or change the AI model in settings.'),
           invalidResponse: t('reportDraft.errorInvalid', 'The draft came back unreadable. Try again.'),
         }[kind],
         'error',

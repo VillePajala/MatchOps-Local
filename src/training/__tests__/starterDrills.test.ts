@@ -1,7 +1,7 @@
 import { copyStarterDrill, filterDrills } from '../drillLibrary';
 import { AGE_PRESETS, filterByAge } from '../drillLibrary';
 import { STARTER_DRILL_DEFS, getStarterDrills, isStarterDrill } from '../starterDrills';
-import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, normalizeDrill, validateDrillForSave } from '../types';
+import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, normalizeDrill, normalizeDrillDiagram, validateDrillForSave } from '../types';
 import { diagramAtFrame, frameCount } from '../diagram';
 import { ValidationError } from '@/interfaces/DataStoreErrors';
 
@@ -298,6 +298,47 @@ describe('starter drills', () => {
  * Owner 2026-12-08: routes that bend several times (a slalom between cones)
  * are drawn as route arrows (`via`) so the line actually weaves between them.
  */
+/**
+ * Owner r17 (2026-12-14): no starter drill on the half; juniors' portable goals only (every goal has
+ * an 8v8 or small size, never the full-size one); a separate Alue on the eighth is centred across.
+ */
+describe('starter drills: r17 area and goal rules', () => {
+  const defs = getStarterDrills('fi');
+  it('no starter drill is drawn on the half', () => {
+    expect(defs.filter((d) => d.diagram?.area === 'half').map((d) => d.id)).toEqual([]);
+  });
+
+  it('every goal is a portable goal: an 8v8 or a small one (mini goals are their own item)', () => {
+    for (const d of defs) {
+      for (const o of (d.diagram?.objects ?? []).filter((x) => x.type === 'goal')) {
+        expect([d.id, o.goalSize]).toEqual([d.id, expect.stringMatching(/^(8v8|small)$/)]);
+      }
+    }
+  });
+
+  it('the playing Alue on the eighth (a drill\'s one rectangle) is centred across the board', () => {
+    for (const d of defs.filter((x) => x.diagram?.area === 'eighth')) {
+      const rects = d.diagram!.zones.flatMap((x) => (x.kind === 'rect' ? [x] : []));
+      // Several rectangles are not one playing area (ball thieves' home squares round the pitch).
+      if (rects.length !== 1) continue;
+      const z = rects[0];
+      expect([d.id, Math.abs(z.x + z.w / 2 - 34) <= 0.5]).toEqual([d.id, true]);
+    }
+  });
+
+  /** @critical owner r19: an eighth starter is on the landscape eighth and says its piece, so it is never read as an old upright one */
+  it('every eighth starter stores its piece (the halfway-line eighth) and reads back unchanged', () => {
+    const eighths = STARTER_DRILL_DEFS.filter((x) => x.diagram.area === 'eighth');
+    expect(eighths.length).toBeGreaterThanOrEqual(20);
+    for (const d of eighths) {
+      expect([d.id, d.diagram.areaPart]).toEqual([d.id, 2]);
+      expect([d.id, normalizeDrillDiagram(JSON.parse(JSON.stringify(d.diagram)))]).toEqual([d.id, d.diagram]);
+    }
+    // No other starter carries a piece it does not need (a quarter's default is implicit).
+    for (const d of STARTER_DRILL_DEFS.filter((x) => x.diagram.area !== 'eighth')) expect([d.id, d.diagram.areaPart]).toEqual([d.id, undefined]);
+  });
+});
+
 describe('starter drills: redrawn slalom routes', () => {
   const byId = (id: string) => STARTER_DRILL_DEFS.find((d) => d.id === id)!;
   const ROUTED = ['starter_dribble_slalom', 'starter_agility_course'];
@@ -323,19 +364,21 @@ describe('starter drills: redrawn slalom routes', () => {
 
   it('the slalom weaves: its waypoints pass the cones on alternate sides', () => {
     const d = byId('starter_dribble_slalom').diagram;
-    const lane = d.objects.filter((o) => o.type === 'cone' && o.x === 22).sort((a, b) => b.y - a.y);
     const route = d.arrows[0];
+    // The lane runs across the eighth (r19: landscape) from the route's start.
+    const lane = d.objects.filter((o) => o.type === 'cone' && o.y === route.from[1]).sort((a, b) => b.x - a.x);
+    expect(lane).toHaveLength(5);
     const sides = lane.map((cone) => {
-      const beside = route.via!.find(([, y]) => y === cone.y)!;
-      return Math.sign(beside[0] - cone.x);
+      const beside = route.via!.find(([x]) => x === cone.x)!;
+      return Math.sign(beside[1] - cone.y);
     });
-    expect(sides).toEqual([1, -1, 1, -1, 1]);
+    expect(sides).toEqual([-1, 1, -1, 1, -1]);
   });
 
-  /** Owner review 1 (2026-12-09): "Kuljetus ja laukaus" is not a slalom - the text says "kartioiden ohi". */
+  /** Owner review 1 (2026-12-09): "Kuljetus ja laukaus" is not a slalom - the text (r16) says "kartioiden sisäpuolelta". */
   it('dribble and shoot: every frame dribbles straight past the cones, never through them', () => {
     const d = byId('starter_dribble_and_shoot');
-    expect(d.fi.description).toContain('kartioiden ohi');
+    expect(d.fi.description).toContain('kartioiden sisäpuolelta');
     const cones = d.diagram.objects.filter((o) => o.type === 'cone');
     const dribbles = [d.diagram.arrows, ...(d.diagram.phases ?? []).map((f) => f.arrows)].flat().filter((a) => a.kind === 'drib');
     expect(dribbles.length).toBeGreaterThanOrEqual(2);

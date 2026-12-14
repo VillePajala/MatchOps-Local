@@ -21,6 +21,7 @@ jest.mock('react-i18next', () => ({
 }));
 /** The coach's own library: the practice's "Rondo 4v1" was copied from it. */
 jest.mock('../useDrills', () => ({
+  useCoachSports: () => ({ main: 'soccer' }),
   useDrills: () => ({ drills: [drill({ equipment: [{ type: 'cones', quantity: 6 }, { type: 'bibs', quantity: 4 }] })], isLoading: false, isError: false }),
 }));
 jest.mock('@/hooks/useModalHardwareBack', () => ({ useModalHardwareBack: jest.fn(), useHardwareBackSubLevel: jest.fn(), useHardwareBackReserve: jest.fn() }));
@@ -45,7 +46,6 @@ const renderSheet = () =>
   render(
     <PracticeShareSheet
       session={session({ theme: 'Syötöt' })}
-      gameType="soccer"
       playerName={() => '?'}
       coachName={() => undefined}
       poolIds={[]}

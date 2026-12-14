@@ -40,7 +40,10 @@ jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: moc
 const mockDrills = [drill(), drill({ id: 'drill_2', name: 'Passing square', durationMinutes: 10, isFavorite: true })];
 /** The drill library save: resolves the saved drill (the real hook is tested on its own). */
 const mockSaveDrill = jest.fn(async (d: unknown) => d);
+/** The coach's sports (owner r18): a test turns futsal on to see the Laji choices. */
+let mockSports: { main: 'soccer' | 'futsal' } = { main: 'soccer' };
 jest.mock('../useDrills', () => ({
+  useCoachSports: () => mockSports,
   useDrills: () => ({ drills: mockDrills, isLoading: false, isError: false, save: mockSaveDrill, remove: jest.fn() }),
 }));
 const mockRoster = ['Aino', 'Bea', 'Cia', 'Dani', 'Eli', 'Fia'].map((name, i) => ({ id: `p${i + 1}`, name }));
@@ -130,7 +133,7 @@ const saveEmpty = async () => {
   });
 };
 
-/** r5: date, time, length, place and "Toistuu joka viikko" are in the sheet behind the summary card's pencil. */
+/** r5: date, time, length, place and "Treeniaika toistuu viikoittain" are in the sheet behind the summary card's pencil. */
 const openSettings = () => fireEvent.click(screen.getByTestId('session-settings-open'));
 /** r5: the theme field opens from "+ Teema" in the summary card. */
 const typeTheme = (value: string) => {
@@ -147,6 +150,7 @@ const blockTypes = () => screen.queryAllByTestId('session-block').map((b) => b.g
 const blockNumbers = () => screen.queryAllByTestId('block-number').map((n) => n.textContent);
 
 beforeEach(() => {
+  mockSports = { main: 'soccer' };
   jest.clearAllMocks();
   mockSessions = [];
   mockSettings.attendanceEnabled = false;
@@ -207,9 +211,9 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(blockTypes()).toEqual(['activity', 'groups', 'activity']);
     expect(blockNumbers()).toEqual(['2']);
 
-    // 12 (drill) + 15 (A: one harjoite) + 8 (warm-up starter) = 35 of 60.
-    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('35 / 60 min');
-    expect(screen.getByTestId('session-balance')).toHaveTextContent('25 min free');
+    // 12 (drill) + 15 (A: one harjoite) + 10 (warm-up starter, owner r16) = 37 of 60.
+    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('37 / 60 min');
+    expect(screen.getByTestId('session-balance')).toHaveTextContent('23 min free');
 
     // The warm-up longer: over the planned length.
     const warm = screen.getAllByTestId('session-block')[2];
@@ -519,7 +523,7 @@ describe('SessionEditor: the warm-up and starter drills', () => {
       fireEvent.click(screen.getByTestId('session-save'));
     });
     const saved = onSave.mock.calls[0][0] as TrainingSession;
-    expect(saved.blocks[0]).toMatchObject({ type: 'activity', phase: 'warmup', drillId: 'starter_traffic_lights', title: 'Traffic lights', minutes: 8 });
+    expect(saved.blocks[0]).toMatchObject({ type: 'activity', phase: 'warmup', drillId: 'starter_traffic_lights', title: 'Traffic lights', minutes: 10 });
     expect(saved.blocks[0].type === 'activity' && saved.blocks[0].diagram?.players.length).toBeGreaterThan(0);
   });
 });
@@ -546,6 +550,51 @@ describe('SessionEditor: designing and editing harjoitteet in the practice', () 
       fireEvent.click(screen.getByTestId('session-save'));
     });
     expect(onSave.mock.calls[0][0].blocks[0]).toMatchObject({ type: 'activity', drillId: libraryDrill.id, title: 'Maalipeli 4v4' });
+  });
+
+  /** Owner r19: every coach sees "Laji" on the practice and in the picker (in view); a football coach starts on football. */
+  it('a football-only coach: the sport row on the practice and the sport filter in the picker, both on football', () => {
+    renderEditor(blank());
+    openSettings();
+    expect(screen.getByTestId('session-sport-row')).toBeInTheDocument();
+    expect(screen.getByTestId('session-sport-soccer')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('session-settings-done'));
+    fireEvent.click(screen.getByTestId('add-drill'));
+    expect(screen.getByTestId('drill-picker-sport')).toHaveAttribute('role', 'group');
+    expect(screen.getByTestId('drill-picker-sport-soccer')).toHaveAttribute('aria-pressed', 'true');
+    // Futsal shows the futsal starters (the indoor ones).
+    fireEvent.click(screen.getByTestId('drill-picker-sport-futsal'));
+    expect(screen.getByTestId('drill-picker-sport-futsal')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  /**
+   * Owner r18: a coach whose teams are futsal gets futsal practices - "Laji" starts on futsal, the
+   * picker starts on futsal (indoor starters), and a new drill made there is a futsal drill.
+   * @critical
+   */
+  it('a futsal coach: the practice starts on futsal; the picker and a new drill follow; "Laji" changes it', async () => {
+    mockSports = { main: 'futsal' };
+    // The whole age group (no team): the coach's main sport.
+    renderEditor(blank({ teamId: undefined }));
+    openSettings();
+    expect(screen.getByTestId('session-sport-futsal')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('session-settings-done'));
+    fireEvent.click(screen.getByTestId('add-drill'));
+    expect(screen.getByTestId('drill-picker-sport-futsal')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('drill-picker-new'));
+    fireEvent.change(screen.getByTestId('drill-name'), { target: { value: 'Salipeli' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    expect((mockSaveDrill.mock.calls[0][0] as { gameType: string }).gameType).toBe('futsal');
+
+    // "Laji" to football: the picker follows.
+    openSettings();
+    fireEvent.click(screen.getByTestId('session-sport-soccer'));
+    expect(screen.getByTestId('session-sport-soccer')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('session-settings-done'));
+    fireEvent.click(screen.getByTestId('add-drill'));
+    expect(screen.getByTestId('drill-picker-sport-soccer')).toHaveAttribute('aria-pressed', 'true');
   });
 
   const editTo = async (name: string) => {
@@ -834,8 +883,8 @@ describe('TrainingHomePanel', () => {
       fireEvent.click(screen.getByTestId('training-intro-starters'));
       expect(await screen.findByTestId('drill-library')).toBeInTheDocument();
       expect(screen.getByTestId('training-segment-drills')).toHaveAttribute('aria-selected', 'true');
-      // r5: one library; the starter drills are shown by its source filter (a removable chip).
-      expect(screen.getByTestId('drill-active-source')).toHaveTextContent('Starter drills');
+      // r13: one library; the starter drills are shown by its Valmiit view chip (on; a tap lets go).
+      expect(screen.getByTestId('drill-view-starter')).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByTestId('starter-drills')).toBeInTheDocument();
       expect(screen.queryByTestId('drill-empty')).not.toBeInTheDocument();
       // The card belongs to Tapahtumat; it is still there (not dismissed) when the coach comes back.
@@ -906,8 +955,9 @@ describe('TrainingHomePanel', () => {
       const panel = screen.getByRole('tabpanel', { name: 'Drills' });
       // The library loads lazily (its first import takes a moment in jsdom).
       expect(await within(panel).findByTestId('drill-library', {}, { timeout: 5000 })).toBeInTheDocument();
-      // r5: no filter on - the own drills and the starter drills in one library.
-      expect(within(panel).queryByTestId('drill-active-filters')).not.toBeInTheDocument();
+      // r5 / r13: no view chip and no filter on - the own drills and the starter drills in one library.
+      within(panel).queryAllByRole('button', { pressed: true }).forEach((b) => expect(b.getAttribute('data-testid') ?? '').not.toMatch(/^drill-view-/));
+      expect(within(panel).queryByTestId('drill-filter-summary')).not.toBeInTheDocument();
       expect(within(panel).getByTestId('starter-drills')).toBeInTheDocument();
       expect(screen.queryByTestId('home-training-panel')).not.toBeInTheDocument();
       expect(screen.queryByTestId('training-settings-row')).not.toBeInTheDocument();

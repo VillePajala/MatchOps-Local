@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CollapsibleModalHeader, modalContainerStyle } from '@/styles/modalStyles';
 import { APP_VERSION } from '@/config/constants';
@@ -20,9 +20,16 @@ import {
   HiOutlineChevronDown,
 } from 'react-icons/hi2';
 
+/** A section the guide can be opened at (expanded and scrolled to the top). */
+export type GuideSectionId = 'drawDrill';
+
 interface InstructionsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Opened at this section (the drill editor's "?" and "Näin piirrät", owner 2026-12-13). */
+  section?: GuideSectionId;
+  /** The layer class (z-index): over the drill editor's full screen the guide sits higher than a modal. */
+  layerClass?: string;
 }
 
 /**
@@ -36,11 +43,22 @@ interface InstructionsModalProps {
  * One guide section: the title is a full-width row that expands the section's
  * content on tap, so the whole guide reads as a short list of titles first.
  */
-const GuideSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => {
-  const [open, setOpen] = useState(false);
+const GuideSection: React.FC<{ title: string; children: React.ReactNode; badge?: string; initiallyOpen?: boolean; testId?: string }> = ({
+  title,
+  children,
+  badge,
+  initiallyOpen = false,
+  testId,
+}) => {
+  const [open, setOpen] = useState(initiallyOpen);
   const panelId = useId();
+  const ref = useRef<HTMLElement>(null);
+  // Opened at this section: it is scrolled to the top of the guide.
+  useEffect(() => {
+    if (initiallyOpen) ref.current?.scrollIntoView?.({ block: 'start' });
+  }, [initiallyOpen]);
   return (
-    <section className="s1-list">
+    <section ref={ref} className="s1-list scroll-mt-2" data-testid={testId} data-open={open ? 'true' : undefined}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -48,7 +66,10 @@ const GuideSection: React.FC<{ title: string; children: React.ReactNode }> = ({ 
         aria-controls={panelId}
         className="w-full min-h-14 flex items-center justify-between gap-3 px-[18px] py-3 text-left font-ui text-base font-semibold text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-[22px]"
       >
-        <span className="min-w-0">{title}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0">{title}</span>
+          {badge && <span className="shrink-0 rounded-lg bg-action px-1.5 py-0.5 text-[11px] font-bold leading-none text-on-action">{badge}</span>}
+        </span>
         <HiOutlineChevronDown
           aria-hidden="true"
           className={`w-5 h-5 shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`}
@@ -63,7 +84,32 @@ const GuideSection: React.FC<{ title: string; children: React.ReactNode }> = ({ 
   );
 };
 
-const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose }) => {
+/** "Draw a drill": the key, the bold lead-in and the line (English fallbacks; the Finnish is in the locale). */
+const DRAW_LINES: ReadonlyArray<readonly [string, string, string]> = [
+  ['add', 'Add:', 'pick a mark in the bottom panel and tap the pitch. The mark stays picked, so six players take six taps.'],
+  ['select', 'Select:', 'tap a mark on the pitch. In the bottom panel you can change its size, turn it, copy it or delete it.'],
+  ['move', 'Move:', 'press a mark and drag. With an arrow tool on, move a player with Select, or hold it first. Tap the empty pitch to clear the selection.'],
+  ['guides', 'Guides:', 'drag a mark level with another mark or the middle of the pitch, and it clicks into line along a dashed guide. It also clicks into even gaps with the marks in its row, and orange bars show the equal gaps. Change it under Snap in the ⋯ menu.'],
+  ['area', 'Area:', 'tap the pitch or drag to draw an area. Select an area and drag a corner or an edge; the opposite side stays put. The edge clicks onto another area\'s edge or a pitch line, and the size shows in metres.'],
+  ['gridSize', 'Grid size:', 'with the Grid area, pick a ready size or your own in metres from the ⋯ menu. The grid changes shape and the marks keep their places. The metres shown come from this size.'],
+  ['courtSize', 'Futsal court size:', 'on the futsal court or half court, pick the court\'s size in the ⋯ menu: 38 × 25 m, 40 × 20 m, 40 × 25 m, a small hall 30 × 15 m or your own. Your own size stays within the rules: length 25–42 m, width 16–25 m. The lines keep their real sizes and the court round them changes.'],
+  ['piece', 'Part of the pitch:', 'with a Quarter or an Eighth, tap on the small pitch in the ⋯ menu where on the pitch the drill is. The picture always has the goal end at the top, and the marks keep their places.'],
+  ['goal', 'Goals:', 'add or drag a goal near a line and it sits on the line, the net facing out. Pick its size in the panel: 8v8, small or full-size.'],
+  ['gate', 'Gate:', 'two cones as one mark. Select the gate and drag its cone to change the width, shown in metres. In the equipment list a gate counts as two cones.'],
+  ['several', 'Several at once:', 'long-press a mark, then tap the others. With the Select tool you can also drag over several marks.'],
+  ['lock', 'Lock:', 'select a mark or an area and tap Lock. A locked mark stays put, and you can add and draw on top of it. To unlock it, select it with the Select tool and tap Lock again.'],
+  ['order', 'Front and back:', 'when marks overlap, select one and bring it to the front or send it to the back. Areas always stay under the players and equipment.'],
+  ['arrow', 'Arrow:', 'drag from a player or the ball and the arrow starts there. You can also tap both ends. At a player the arrow sticks to the player. The length shows in metres while you draw or shape the arrow.'],
+  ['bend', 'Bend:', 'select an arrow and drag its line. A double tap on the bend removes it.'],
+  ['pen', 'Pen:', 'draw with a finger. Pick the colour and the line width in the bottom panel.'],
+  ['zoom', 'Zoom', 'with two fingers. A double tap shows the whole picture again.'],
+  ['phases', 'Phases:', '+ adds a phase with the players where they stand. Move them, and ▶ shows the movement.'],
+  ['phaseMenu', 'Phase menu:', 'tap the orange number to duplicate the phase with its arrows, move it or delete it.'],
+  ['look', 'Size and lines:', 'the button in the bottom panel makes the marks smaller or larger and can show only the pitch\'s bounds or faint lines.'],
+  ['more', 'Pitch, snap and colours', 'are in the ⋯ menu. ↶ undoes the last change.'],
+];
+
+const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, section, layerClass }) => {
   const { t } = useTranslation();
   // Basic layout has no tabs: describe its short Home instead (R8). Unknown
   // (loading) is treated as full, matching the app's default.
@@ -86,7 +132,7 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose }
   const list = 'font-ui text-[15px] leading-6 text-ink-2 space-y-2 list-disc pl-5 marker:text-ink-3';
 
   return (
-    <div className={`${MODAL_BACKDROP} ${Z_LAYER.modal}`} role="dialog" aria-modal="true" aria-label={t('instructionsModal.title')}>
+    <div className={`${MODAL_BACKDROP} ${layerClass ?? Z_LAYER.modal}`} role="dialog" aria-modal="true" aria-label={t('instructionsModal.title')} data-testid="instructions-modal">
       <div className={`${modalContainerStyle} h-full w-full relative`}>
         <CollapsibleModalHeader
           title={t('instructionsModal.title')}
@@ -141,13 +187,25 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose }
           <GuideSection title={t('appGuide.trainingTitle', 'Training')}>
             <div>
               <ul className={list}>
-                <li>{t('appGuide.trainingNew', 'Sessions: "New practice session" starts blank or from a theme - from a theme, we suggest drills that suit it. Date, time and place; "Repeats every week" saves a practice slot.')}</li>
+                <li>{t('appGuide.trainingNew', 'Sessions: "New practice session" starts blank or from a theme - from a theme, we suggest drills that suit it. Date, time and place; "Practice time repeats weekly" saves a practice slot.')}</li>
                 <li>{t('appGuide.trainingDrills', 'Drills: your own drills with a picture of the pitch, key points and themes, and the ready-made starter drills - "Copy to my drills" makes an editable copy. "New drill" adds your own.')}</li>
+                <li>{t('appGuide.trainingSport', 'Sport: pick football or futsal for a drill or a practice. In Drills and when you add a drill to a practice, the Sport buttons show the drills of one sport.')}</li>
                 <li>{t('appGuide.trainingCard', 'On the pitch: open the practice session to see the schedule, the drill on now with its picture, and a timer. It works without a connection.')}</li>
                 <li>{t('appGuide.trainingAttendance', 'Attendance (optional, in Training settings): only present or absent is stored for a player.')}</li>
-                <li>{t('appGuide.trainingShare', 'Share: a practice session as a PDF or phone images, made on your phone.')}</li>
+                <li>{t('appGuide.trainingShare', 'Share: share a practice session as a PDF or images.')}</li>
               </ul>
             </div>
+          </GuideSection>
+
+          {/* === DRAW A DRILL (the drill editor; owner-approved r9 2026-12-13) === */}
+          <GuideSection title={t('appGuide.drawTitle', 'Draw a drill')} badge={t('appGuide.newBadge', 'New')} initiallyOpen={section === 'drawDrill'} testId="guide-draw-drill">
+            <ul className={list}>
+              {DRAW_LINES.map(([key, label, text]) => (
+                <li key={key}>
+                  <span className="font-semibold text-ink">{t(`appGuide.draw.${key}Label`, label)}</span> {t(`appGuide.draw.${key}`, text)}
+                </li>
+              ))}
+            </ul>
           </GuideSection>
 
           {/* === PLAN === */}

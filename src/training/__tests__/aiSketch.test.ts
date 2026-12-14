@@ -164,6 +164,17 @@ describe('mapSketchAnswer: answer -> Drill', () => {
     expect(drill.diagram!.players).toEqual(starter.diagram!.players);
     expect(drill.diagram!.arrows).toEqual(starter.diagram!.arrows);
     expect(drill.diagram!.phases).toHaveLength(starter.diagram!.phases!.length);
+    // Owner r16: the few-shot carries its Ruutu size, the coach and the ball pile; the answer is on the r16 scale.
+    expect(drill.diagram!.area).toBe(starter.diagram!.area);
+    expect(drill.diagram!.gridSize).toEqual(starter.diagram!.gridSize);
+    expect(drill.diagram!.objects.map((o) => o.type)).toEqual(starter.diagram!.objects.map((o) => o.type));
+    expect(drill.diagram!.sizes).toBe(2);
+  });
+
+  /** Owner r17: the model may answer on the eighth; an area it does not know falls back to the sheet's. */
+  it('an answer on the eighth keeps it; an unknown area falls back to the sheet\'s', () => {
+    expect(mapSketchAnswer(answer({}, { area: 'eighth' }), opts)!.drill.diagram!.area).toBe('eighth');
+    expect(mapSketchAnswer(answer({}, { area: 'sixteenth' }), opts)!.drill.diagram!.area).toBe('grid');
   });
 
   /** @critical a partly bad answer opens what is valid and counts what was left out. */
@@ -551,5 +562,46 @@ describe('dictating the idea (helpers)', () => {
     expect(sketchDictationPrompt('fi')).not.toContain(':');
     for (const lang of ['fi', 'en']) expect(sketchDictationPrompt(lang).length).toBeLessThan(300);
     expect(sketchDictationPrompt('fi')).not.toContain('Pelaajat');
+  });
+});
+
+describe('futsal and the goal size (owner r18)', () => {
+  const goalAnswer = () => answer({}, { objects: [{ id: 'o1', type: 'goal', x: 34, y: 0, color: null, rot: null, label: null }], phases: [] });
+
+  /** r17 leftover: a goal the model draws is the 8v8 goal, not a full-size one on a small area. */
+  it('an AI goal is the 8v8 goal on football and the 3 x 2 m goal on futsal', () => {
+    const soccer = mapSketchAnswer(goalAnswer(), opts)!;
+    expect(soccer.drill.diagram!.objects[0]).toMatchObject({ type: 'goal', goalSize: '8v8' });
+    const futsal = mapSketchAnswer(goalAnswer(), { ...opts, gameType: 'futsal' })!;
+    expect(futsal.drill.gameType).toBe('futsal');
+    expect(futsal.drill.diagram!.court).toBe('futsal');
+    expect(futsal.drill.diagram!.objects[0]).toMatchObject({ type: 'goal', goalSize: 'small' });
+  });
+
+  it('a futsal sketch tells the model it is futsal; a football one sends what it did before', () => {
+    const text = (i: SketchInput) => JSON.parse((buildSketchUserContent(i, null)[0] as { text: string }).text);
+    expect(text(input({ gameType: 'futsal' })).sport).toBe('futsal');
+    expect(text(input())).not.toHaveProperty('sport');
+    expect(buildSketchInstructions('fi')).toContain('FUTSAL: when the JSON has sport "futsal"');
+  });
+
+  it('the schema offers the bench; an AI bench gets the default length (the schema has no length field)', () => {
+    const schema = JSON.stringify(sketchResponseSchema());
+    expect(schema).toContain('"bench"');
+    const objects = [
+      { id: 'o1', type: 'bench', x: 34, y: 50, color: null, rot: 90, label: null },
+      { id: 'o2', type: 'bench', x: 10, y: 50, color: null, rot: null, label: null, w: 14 },
+    ];
+    const result = mapSketchAnswer(answer({}, { objects, phases: [] }), opts)!;
+    const benches = result.drill.diagram!.objects.filter((o) => o.type === 'bench');
+    expect(benches).toHaveLength(2);
+    expect(benches[0]).toMatchObject({ type: 'bench', rot: 90 });
+    // The schema is strict and has no length: a stray w from the model is not taken.
+    expect(benches.every((o) => o.w === undefined)).toBe(true);
+  });
+
+  it('an area futsal does not have (quarter, eighth) lands on the half court', () => {
+    const futsal = mapSketchAnswer(answer({}, { area: 'quarter' }), { ...opts, gameType: 'futsal' })!;
+    expect(futsal.drill.diagram!.area).toBe('half');
   });
 });
