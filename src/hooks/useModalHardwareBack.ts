@@ -110,7 +110,14 @@ export function liftedSurfaceCount(): number {
   return modalStack.length;
 }
 
-/** No user tap backs a pushState now (see the reserve above). */
+/**
+ * No user tap backs a pushState now (see the reserve above). Without
+ * navigator.userActivation (older WebViews, Firefox, Safari before 16.4) only
+ * the time after a back counts as "no tap": a push before the first back is a
+ * real pushState there. Intentional: the reported drops and skips are Chrome /
+ * TWA behaviour, where userActivation exists, and treating every push as
+ * untapped would hold back entries those browsers keep reliably.
+ */
 function withoutActivation(): boolean {
   if (afterBack) return true;
   const ua = typeof navigator !== 'undefined' ? (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation : undefined;
@@ -192,6 +199,9 @@ export function useHardwareBackReserve(): void {
     reserveScopes += 1;
     return () => {
       reserveScopes = Math.max(0, reserveScopes - 1);
+      // The last scope gone with nothing open: its spares lie above the page, retire them now
+      // (with a surface still open they go with the last one, see BACK_RESERVE_SIZE).
+      if (reserveScopes === 0 && reserve > 0 && modalStack.length === 0 && subGuards.length === 0) scheduleSentinelRetire();
     };
   }, []);
 }
@@ -275,7 +285,12 @@ function flushHistoryRetires(): void {
       reserve = 0;
     }
   }
-  // Entries owed were never pushed: nothing to traverse for them.
+  // Entries owed were never pushed: nothing to traverse for them. The entries
+  // retiring now and the owed ones need not be the same layers (a pushed entry
+  // may retire while another layer's entry is still owed), but entries are
+  // anonymous: history holds `owed` fewer entries than the layers count, so
+  // taking the owed ones off the traversal first is what keeps it from going
+  // past the page (tested: "a mixed retire").
   const unpushed = Math.min(owed, steps);
   owed -= unpushed;
   steps -= unpushed;

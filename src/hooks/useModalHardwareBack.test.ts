@@ -677,6 +677,38 @@ describe('useModalHardwareBack spare reserve (Treenit)', () => {
     expect(h.depth).toBe(0);
   });
 
+  /** @edge-case a mixed retire: a pushed entry and owed (never pushed) ones go in one flush. */
+  it('a mixed retire: closing with a real entry and owed ones traverses only what was pushed', async () => {
+    const view = rtlRender(React.createElement(DirtySurface, { onClose: jest.fn() }));
+    await h.tap(tapTarget);
+    // Spares used up: one real entry left, the asking step's entry owed.
+    for (let i = 0; i < BACK_RESERVE_SIZE + 1; i += 1) await h.userBack();
+    expect(__reserveForTests()).toBe(0);
+    expect(h.depth).toBe(1);
+    view.unmount();
+    await h.settle();
+    expect(h.exited).toBe(false);
+    expect(h.depth).toBe(0);
+  });
+
+  /** @edge-case the surface and the last reserve scope go together: no spare is left (the unmount retire is a defensive backstop). */
+  it('the surface and the last reserve scope going together leave no spare behind', async () => {
+    const close = jest.fn();
+    const view = renderHook(({ open }) => {
+      useHardwareBackReserve();
+      useModalHardwareBack(open, close);
+    }, { initialProps: { open: true } });
+    await h.tap(tapTarget);
+    expect(__reserveForTests()).toBe(BACK_RESERVE_SIZE);
+    // The surface's registration goes first in its own commit (its retire is pending), then the scope.
+    view.rerender({ open: false });
+    view.unmount();
+    await h.settle();
+    expect(__reserveForTests()).toBe(0);
+    expect(h.depth).toBe(0);
+    expect(h.exited).toBe(false);
+  });
+
   /** @edge-case the last Treenit scope goes while a match-side surface stays open. */
   it('spares left under a match surface: each back still closes the topmost surface, and they go with the last one', async () => {
     const matchClose = jest.fn();
