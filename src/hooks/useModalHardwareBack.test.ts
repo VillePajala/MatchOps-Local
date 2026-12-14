@@ -653,6 +653,55 @@ describe('useModalHardwareBack spare reserve (Treenit)', () => {
     expect(h.depth).toBe(0);
   });
 
+  /**
+   * @edge-case the reserve's limit: with no tap at all, the sentinel, the step's own entry and the
+   * spares carry 2 + BACK_RESERVE_SIZE backs (spares used up, entries owed); the next back has no
+   * entry left. Any tap before it pays what is owed and refills the spares.
+   */
+  it('spares used up and entries owed: 2 + BACK_RESERVE_SIZE backs with no tap stay inside; a tap refills', async () => {
+    const view = rtlRender(React.createElement(DirtySurface, { onClose: jest.fn() }));
+    await h.tap(tapTarget);
+    for (let i = 0; i < BACK_RESERVE_SIZE + 2; i += 1) {
+      await h.userBack();
+      expect(h.exited).toBe(false);
+    }
+    expect(__reserveForTests()).toBe(0);
+    expect(h.depth).toBe(0);
+    expect(h.dropped).toBe(0);
+    await h.tap(tapTarget);
+    expect(__reserveForTests()).toBe(BACK_RESERVE_SIZE);
+    await h.userBack();
+    expect(h.exited).toBe(false);
+    view.unmount();
+    await h.settle();
+    expect(h.depth).toBe(0);
+  });
+
+  /** @edge-case the last Treenit scope goes while a match-side surface stays open. */
+  it('spares left under a match surface: each back still closes the topmost surface, and they go with the last one', async () => {
+    const matchClose = jest.fn();
+    let matchOpen = true;
+    const match = renderHook(() => useModalHardwareBack(matchOpen, matchClose));
+    const treenit = renderHook(() => {
+      useHardwareBackReserve();
+      useModalHardwareBack(true, jest.fn());
+    });
+    await h.tap(tapTarget);
+    expect(__reserveForTests()).toBe(BACK_RESERVE_SIZE);
+    treenit.unmount();
+    await h.settle();
+    // The back closes the match surface (not swallowed by a spare).
+    await h.userBack();
+    expect(matchClose).toHaveBeenCalledTimes(1);
+    matchOpen = false;
+    match.rerender();
+    await h.settle();
+    expect(h.exited).toBe(false);
+    expect(h.depth).toBe(0);
+    expect(__reserveForTests()).toBe(0);
+    match.unmount();
+  });
+
   it('safety net: the bottom surface that keeps itself open on a back re-arms from a spare; the next back closes it, not the app', async () => {
     let keep = true;
     const close = jest.fn(() => keep);

@@ -60,6 +60,18 @@ let suppressedPops = 0;
 // spare too and closes the topmost surface instead of leaving the app.
 // Entries are anonymous - each back closes the topmost registration whatever
 // entry it consumed - so spares need no position of their own.
+// Four spares: with the surface's own entries they carry six backs in a row with
+// no tap between them (the drill editor: back asks "Discard changes?", back keeps
+// editing, and so on - each step re-armed from a spare). Past them a step's entry
+// is owed (pushed at the next tap), and a seventh back with no tap at all finds
+// no entry and leaves the app: no entry can be pushed safely before a tap. Any
+// tap pays what is owed and refills the spares.
+// Spares left when the last Treenit scope unmounts under another open surface
+// (the match screen's own registration) are not retired then - they may lie
+// under that surface's entries, and a traversal cannot take entries out of the
+// middle. They are harmless: entries are anonymous, so each back still closes
+// the topmost registration, and the spares go with the last one (popLayer /
+// the cleanup retire them once modalStack is empty).
 export const BACK_RESERVE_SIZE = 4;
 let reserve = 0;
 let reserveScopes = 0;
@@ -162,7 +174,8 @@ function attachActivationListeners(): void {
   activationListenersAttached = true;
   // Capture: a handler that stops propagation must not hide the tap. pointerup
   // (touch) and keydown are activation-triggering; click covers synthetic and
-  // keyboard clicks.
+  // keyboard clicks. Attached once for the app's life, never removed: each is a
+  // flag reset, and it schedules a timer only while a reserve scope is mounted.
   window.addEventListener('pointerup', onUserActivation, true);
   window.addEventListener('keydown', onUserActivation, true);
   window.addEventListener('click', onUserActivation, true);
