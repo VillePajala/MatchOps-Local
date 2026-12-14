@@ -14,7 +14,7 @@
  * y 0..100 along it (the goal at the top of a half pitch).
  */
 
-import { diagramAspect, smoothBeziers, type DiagramPoint } from './diagram';
+import { EIGHTH_LENGTH_M, EIGHTH_WIDTH_M, diagramAspect, smoothBeziers, type DiagramPoint } from './diagram';
 import type { DrillDiagramArea, DrillDiagramDrawing, PenColor } from './types';
 
 /** The longer side, in pixels. */
@@ -34,6 +34,9 @@ export function sketchImageSize(area: DrillDiagramArea, maxPx: number = SKETCH_I
 }
 
 /** The area's lines in diagram units: rectangles [x, y, w, h] and lines [x1, y1, x2, y2]. */
+/** The centre circle's radius (Laws of the Game). */
+const CENTRE_CIRCLE_R_M = 9.15;
+
 function markings(area: DrillDiagramArea): {
   boxes: [number, number, number, number][];
   lines: [number, number, number, number][];
@@ -43,8 +46,8 @@ function markings(area: DrillDiagramArea): {
   if (area === 'eighth') {
     // The eighth (r17): upright, 26.25 m across x 34 m along; the touchline at the top, the halfway
     // line on the left, a quarter of the centre circle (9.15 m) round the bottom-left corner.
-    const rx = (9.15 / 26.25) * 68;
-    const ry = (9.15 / 34) * 100;
+    const rx = (CENTRE_CIRCLE_R_M / EIGHTH_WIDTH_M) * 68;
+    const ry = (CENTRE_CIRCLE_R_M / EIGHTH_LENGTH_M) * 100;
     const arc: [number, number][] = Array.from({ length: 13 }, (_, i) => {
       const a = (i / 12) * (Math.PI / 2);
       return [Math.sin(a) * rx, 100 - Math.cos(a) * ry];

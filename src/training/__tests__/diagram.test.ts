@@ -1715,6 +1715,16 @@ describe('route arrows: waypoints', () => {
     expect(copy.ok && copy.diagram.arrows[1].via).not.toBe(d.arrows[0].via);
   });
 
+  /** Owner r17 (review): a goal on a line made bigger near a corner moves in, its posts still on the line. */
+  it('a goal on the line grown from small to full-size near a corner stays whole on the line', () => {
+    let s = initialEditorState({ ...emptyDiagram('quarter'), objects: [{ type: 'goal', x: 4, y: 0, goalSize: 'small' }] });
+    s = run(s, { type: 'select', refs: [{ list: 'objects', index: 0 }] }, { type: 'setObject', patch: { goalSize: 'full' } });
+    const o = s.diagram.objects[0];
+    expect(o).toMatchObject({ type: 'goal', goalSize: 'full', y: 0 });
+    // Its half width (4.6 disc radii) inside the corner: the post never past the touchline.
+    expect(o.x).toBeCloseTo(goalDepthUnits('goal', 'quarter', 1) * (4.6 / 1.15) / 2, 0);
+  });
+
   /** Owner r17 (review): a copied goal keeps its own size; only a newly placed goal is the 8v8 goal. */
   it('duplicating a goal keeps its size (and a goal without one stays without one)', () => {
     const d: DrillDiagram = {
