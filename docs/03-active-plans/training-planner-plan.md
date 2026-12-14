@@ -1074,6 +1074,29 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   it. The size shows in the menu only, never in pictures.
   Metres while drawing too: a new area dragged out with Alue shows its "w × h m" at its middle, a
   new line its length, and an arrow's end or bend dragged its length (all gone on lift).
+- **Done 2026-12-14 (PR #1215, owner-approved layout pass r15, spec `matchops-design/r15-panels/spec.md`):**
+  one model for every bottom panel. A 12 px grip zone, then a 44 px title row (glyph, name, and
+  the hint on its own line under the name, at most 2 lines - the row grows, never overlaps), the
+  rows, 12 px under them; 16 px side margins and 44 x 44 targets everywhere; the tool panel at most
+  60 % of the screen and the selection panel 50 %, scrolling inside beyond that. The ⌃ / ⌄ chevron
+  stays beside "?" as the grip's accessible twin. The selection: Lukitse in the title row beside
+  ×; Tuo eteen / Vie taakse in the selection's "…" menu (disabled when there is nothing to pass,
+  closed after a choice); the duplicate turn icon gone ("90°" is the one turn chip; text can turn,
+  so it gets the chip too); the size stepper on the action row's left when the item cannot turn,
+  else a row of its own. Select several: the "{n} valittu" chip in the same title row and the
+  amber "napauta lisää" under it (one item reads as its name plus "1 valittu · napauta lisää");
+  × is the only close and also ends select several (Lopeta and the second bar are gone; Escape /
+  back still end select several first, keeping the selection). Colours: 6 swatches in one evenly
+  spaced row (`PICKER_COLORS`: valkoinen, sininen, punainen, vihreä, oranssi, violetti; the team
+  colours too); `yellow` and `black` are only dropped from the picker - stored values and
+  `COLOR_HEX` are unchanged, an old yellow shows as valkoinen chosen and black as sininen. The
+  board slides up (`selectionLift`) so the selection and its handles keep 12 px from the panel's
+  top, never its top under the bar; 180 ms only under `prefers-reduced-motion: no-preference`.
+  Once the coach pinches or pans while it is slid up, the slide is theirs (held, no glide under
+  the fingers); on × it glides back, or stays while still zoomed and comes back with "Sovita".
+  Menus open from the body (never clipped by a scrolling panel), 16 px from the screen's sides
+  and 8 px from their button (`menuPlace`), the opening button ringed. The collapsed rows are
+  still chosen on the r6d edge (`SHEET_EDGE_BUDGET_PX`); the taller title comes off the pitch.
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 

@@ -476,7 +476,7 @@ test('T13 diagram editor v2 at 360 px: layouts, palette, turn, curved numbered a
   await page.mouse.click(...(await at(6, 50)));
   await page.getByTestId('diagram-tool-select').click();
   await page.mouse.click(...(await at(6, 50)));
-  await page.getByTestId('diagram-rotate').click();
+  await page.getByTestId('diagram-turn90').click();
   await expect(page.locator('[data-testid="diagram-object"][data-object="goal"]')).toHaveAttribute('data-rot', '90');
   await page.getByTestId('diagram-done').click();
 

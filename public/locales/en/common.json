@@ -3983,11 +3983,11 @@
       "gateLabel": "Gate:",
       "gate": "two cones as one mark. Select the gate and drag its cone to change the width, shown in metres. In the equipment list a gate counts as two cones.",
       "severalLabel": "Several at once:",
-      "several": "long-press a mark, then tap the others. With the Select tool you can also drag over several marks.",
+      "several": "long-press a mark, then tap the others. × ends it and clears the selection. With the Select tool you can also drag over several marks.",
       "lockLabel": "Lock:",
-      "lock": "select a mark or an area and tap Lock. A locked mark stays put, and you can add and draw on top of it. To unlock it, select it with the Select tool and tap Lock again.",
+      "lock": "select a mark or an area and tap the lock at the top of the bottom panel, next to ×. A locked mark stays put, and you can add and draw on top of it. To unlock it, select it with the Select tool and tap the lock again.",
       "orderLabel": "Front and back:",
-      "order": "when marks overlap, select one and bring it to the front or send it to the back. Areas always stay under the players and equipment.",
+      "order": "when marks overlap, select one, tap ⋯ in the bottom panel and pick Bring to front or Send to back. Areas always stay under the players and equipment.",
       "arrowLabel": "Arrow:",
       "arrow": "drag from a player or the ball and the arrow starts there. You can also tap both ends. At a player the arrow sticks to the player. The length shows in metres while you draw or shape the arrow.",
       "bendLabel": "Bend:",
@@ -4761,7 +4761,8 @@
         "locked": "locked – it stays put",
         "place": "tap the pitch – the mark stays picked",
         "frame": "phase {{n}}: move",
-        "goal": "tap the pitch or near a line"
+        "goal": "tap the pitch or near a line",
+        "multiMore": "tap to add"
       },
       "formation": {
         "line3": "Line of 3",
@@ -4874,10 +4875,9 @@
       "selPlayer": "Player {{n}}",
       "deselect": "Close the selection",
       "itemSizeResetTo": "Size {{n}}: back to 100%",
-      "rotateShort": "Turn",
       "hintSelected": "{{name}} · drag to move",
       "hintArea": "{{name}} · drag to move, or a corner or an edge to resize",
-      "hintLocked": "{{name}} is locked. To move it, tap Lock in the bottom panel.",
+      "hintLocked": "{{name}} is locked. To move it, tap the lock in the bottom panel.",
       "lengthM": "{{n}} m",
       "lock": "Lock",
       "orderGroup": "Draw order",
@@ -4893,7 +4893,6 @@
       "team": "Team",
       "layoutsShort": "Layouts",
       "multiTile": "Several · {{n}}",
-      "multiExit": "Stop",
       "selectLongPress": "Long press: select several",
       "turn90": "Turn 90°",
       "mirror": "Mirror",
@@ -4904,7 +4903,10 @@
       "howToDraw": "How to draw",
       "areaShort": {
         "full": "Full"
-      }
+      },
+      "turn90Short": "90°",
+      "itemMore": "More for the selection",
+      "orderNone": "No other marks on the same layer."
     },
     "focus": {
       "warmup": "Warm-up",
