@@ -351,8 +351,9 @@ export const EIGHTH_LENGTH_M = QUARTER_LENGTH_M / 2;
  * (25 x 19 m, wider than long, so shown turned like the half pitch; a square half is not turned).
  * trainingPitch.ts (metresPerPx, the net, trainingFieldConfig: the lines) reads the same size.
  *
- * The size set (owner r20): whole metres within the rules' limits (a ready size as it
- * is: the small hall's 15 m width is under them); the key left out at the default 25 x 38 m.
+ * The size set (owner r20). A coach's own size is clamped to the rules' limits in whole metres. A
+ * ready size is kept as it is, because the small hall's 15 m width is under those limits. The key is
+ * left out at the default 25 x 38 m.
  */
 export function withCourtSize(d: DrillDiagram, size: GridSize): DrillDiagram {
   const ready = FUTSAL_COURT_PRESETS.some((p) => p.w === size.w && p.h === size.h);
