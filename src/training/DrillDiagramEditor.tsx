@@ -95,6 +95,7 @@ import { GrassCanvas } from '@/playbook/PlaybookPitch';
 import {
   TRAINING_FRAME_NAVY,
   TRAINING_LINE_MARGIN,
+  hasGoals,
   hasPitchLines,
   metresPerPx,
   paintTrainingGrass,
@@ -405,7 +406,10 @@ export const EDGE_PX = 12;
 export const EDITOR_BAR_PX = 60;
 /** The pitch's lines from the screen's sides (px): the match view's narrow, even margin. */
 const FIELD_SIDE_PX = 12;
-/** A turned half pitch: the halfway line on the left, the goal (and its net) on the right. */
+/**
+ * A turned half pitch: the halfway line on the left, the goal (and its net) on the right. A turned
+ * goal-end eighth (owner r21) keeps the right one for its half goal's net (its left is a cut edge).
+ */
 const HALF_SIDE_LEFT_PX = 10;
 const HALF_SIDE_RIGHT_PX = 17;
 /** Grass past the goal lines of a full pitch (its nets inside it), and round the other areas. */
@@ -430,8 +434,14 @@ const editorRun = (area: DrillDiagramArea): number => (area === 'full' || area =
  */
 export function editorMargins(room: { w: number; h: number }, area: AreaSpec, fallbackW: number): { run: number; sides: { l: number; r: number } } {
   const turned = displayTurned(area);
-  const run0 = editorRun(areaOf(area));
-  const sides0 = turned && areaOf(area) === 'half' ? { l: HALF_SIDE_LEFT_PX, r: HALF_SIDE_RIGHT_PX } : { l: FIELD_SIDE_PX, r: FIELD_SIDE_PX };
+  const on = areaOf(area);
+  const run0 = editorRun(on);
+  const sides0 =
+    turned && on === 'half'
+      ? { l: HALF_SIDE_LEFT_PX, r: HALF_SIDE_RIGHT_PX }
+      : turned && on === 'eighth' && hasGoals(on, areaPartOf(area))
+        ? { l: FIELD_SIDE_PX, r: HALF_SIDE_RIGHT_PX }
+        : { l: FIELD_SIDE_PX, r: FIELD_SIDE_PX };
   // The disc radius of a board fitted with the normal margins (near enough for the margin's size).
   const rough = fitBoard({ w: Math.max(1, room.w - sides0.l - sides0.r), h: Math.max(1, room.h) }, area, fallbackW);
   const r = boardDiscRadius(rough.width, false, areaOf(area));

@@ -356,9 +356,9 @@ describe('paintTrainingPitch', () => {
     expect(hasPitchLines('eighth')).toBe(true);
     expect(trainingPitchRect('eighth', W, H)).toEqual({ x0: m, y0: m, x1: W - m, y1: H - m });
     expect(diagramAspect('eighth')).toBeCloseTo(34 / 26.25);
-    // Landscape but never turned (turned, the halfway line would run down the left: the view the owner did not recognise).
-    expect(displayTurned('eighth')).toBe(false);
-    expect(displayTurned({ area: 'eighth', areaPart: 5 })).toBe(false);
+    // Stored landscape, shown turned like the half pitch (owner r21): every piece, its goal end on the right.
+    expect(displayTurned('eighth')).toBe(true);
+    for (let part = 0; part < 8; part++) expect(displayTurned({ area: 'eighth', areaPart: part })).toBe(true);
   });
 
   it('the goal-end eighth: the quarter picture\'s upper half, its half goal and net at the cut; the cut across at the bottom', () => {
