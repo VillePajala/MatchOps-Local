@@ -352,8 +352,8 @@ export interface DrillDiagram {
    */
   sizes?: typeof DIAGRAM_SIZES_CURRENT;
   /**
-   * The sport the drawing is on (owner r18, 2026-12-14): `futsal` = the futsal court (20 x 40 m, its
-   * half 20 x 20 m, the blue floor, the 3 x 2 m goal); absent = soccer, so every drawing saved
+   * The sport the drawing is on (owner r18, 2026-12-14): `futsal` = the futsal court (its size
+   * `courtSize`, the blue floor, the 3 x 2 m goal); absent = soccer, so every drawing saved
    * before it draws as before. It travels with the drawing (a practice's copy, a share, the PDF), so
    * a picture always shows the drill's own sport, whoever shows it. A drill's `gameType` and its
    * drawing's court are kept the same (normalizeDrill). Futsal has no quarter or eighth: a futsal
@@ -374,6 +374,15 @@ export interface DrillDiagram {
    * only on a quarter or an eighth (areaPartField).
    */
   areaPart?: number;
+  /**
+   * The futsal court's size in metres (owner r20, 2026-12-14): `w` across the drawing's x axis (the
+   * court's width), `h` along its y axis (its length). Absent = FUTSAL_COURT_DEFAULT, 25 x 38 m (r18
+   * drew 20 x 40 m; a futsal drawing saved then reads on the new default, its items keep their places
+   * on the board). Read only on a futsal drawing's full or half court; kept only on a futsal drawing
+   * and when not the default (normalizeDrillDiagram). The line markings keep their real sizes; the
+   * court round them changes.
+   */
+  courtSize?: GridSize;
 }
 
 /** The current default-size scale a new drawing stores in `sizes` (owner r16). */
@@ -395,13 +404,50 @@ export const GRID_SIZE_PRESETS: readonly GridSize[] = [
   { w: 20, h: 20 },
   { w: 30, h: 20 },
 ];
-/** The ready choices on futsal (owner r18): indoor sizes, none bigger than the futsal half court. */
+/** The ready choices on futsal (owner r18): indoor sizes, none bigger than the r18 half court (20 x 20 m). */
 export const FUTSAL_GRID_SIZE_PRESETS: readonly GridSize[] = [
   { w: 10, h: 10 },
   { w: 15, h: 15 },
   { w: 20, h: 20 },
   { w: 10, h: 20 },
 ];
+/**
+ * The futsal court's size (owner r20, 2026-12-14). The default 25 m wide x 38 m long (the widest the
+ * international rules allow: owner, the long 2:1 court "looks odd"). A coach's own size is within the
+ * rules' limits, 16..25 m wide and 25..42 m long, in whole metres; the ready "small hall" 15 x 30 m is
+ * the one size under them, so a stored width may be 15 (FUTSAL_COURT_STORED_W_MIN).
+ */
+export const FUTSAL_COURT_DEFAULT: GridSize = { w: 25, h: 38 };
+export const FUTSAL_COURT_W_MIN = 16;
+export const FUTSAL_COURT_W_MAX = 25;
+export const FUTSAL_COURT_L_MIN = 25;
+export const FUTSAL_COURT_L_MAX = 42;
+/** The ready "small hall" (pieni sali), 15 m wide x 30 m long: the one size under the rules' width. */
+export const FUTSAL_COURT_SMALL_HALL: GridSize = { w: 15, h: 30 };
+/** The narrowest stored width: the small hall's. */
+export const FUTSAL_COURT_STORED_W_MIN = FUTSAL_COURT_SMALL_HALL.w;
+/** The court's ready sizes in the "..." menu (shown length x width: 38 x 25, 40 x 20, 40 x 25, 30 x 15). */
+export const FUTSAL_COURT_PRESETS: readonly GridSize[] = [
+  FUTSAL_COURT_DEFAULT,
+  { w: 20, h: 40 },
+  { w: 25, h: 40 },
+  FUTSAL_COURT_SMALL_HALL,
+];
+
+const wholeIn = (v: unknown, min: number, max: number): number | null =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(max, Math.max(min, v))) : null;
+
+/** A coach's own court width / length in whole metres within the rules' limits, or null when not a number. */
+export const futsalCourtWidth = (v: unknown): number | null => wholeIn(v, FUTSAL_COURT_W_MIN, FUTSAL_COURT_W_MAX);
+export const futsalCourtLength = (v: unknown): number | null => wholeIn(v, FUTSAL_COURT_L_MIN, FUTSAL_COURT_L_MAX);
+
+/** The futsal court's size of a drawing (absent or invalid = the default 25 x 38 m). */
+export const courtSizeOf = (d: Pick<DrillDiagram, 'courtSize'> | null | undefined): GridSize => {
+  const w = wholeIn(d?.courtSize?.w, FUTSAL_COURT_STORED_W_MIN, FUTSAL_COURT_W_MAX);
+  const h = futsalCourtLength(d?.courtSize?.h);
+  return w !== null && h !== null ? { w, h } : FUTSAL_COURT_DEFAULT;
+};
+
 /** Ruutu's ready sizes for a sport. */
 export const gridSizePresets = (court: GameType): readonly GridSize[] => (court === 'futsal' ? FUTSAL_GRID_SIZE_PRESETS : GRID_SIZE_PRESETS);
 
@@ -420,7 +466,7 @@ export const gridSizeOf = (d: Pick<DrillDiagram, 'gridSize'> | null | undefined)
  * What decides a board's shape: its area and, for Ruutu, its size. A diagram is one; an area alone
  * reads Ruutu at its default size (20 x 20 m) - pass the diagram wherever it is at hand.
  */
-export type AreaSpec = DrillDiagramArea | Pick<DrillDiagram, 'area' | 'gridSize' | 'court' | 'areaPart'>;
+export type AreaSpec = DrillDiagramArea | Pick<DrillDiagram, 'area' | 'gridSize' | 'court' | 'areaPart' | 'courtSize'>;
 
 /** The sport of a drawing (absent court = soccer). */
 export const courtOf = (d: Pick<DrillDiagram, 'court'> | null | undefined): GameType => (d?.court === 'futsal' ? 'futsal' : 'soccer');
@@ -498,6 +544,9 @@ export function areaPartAcross(from: DrillDiagramArea, part: number | null, to: 
   if (from === 'eighth' && to === 'quarter') return (row < 2 ? 0 : 1) * 2 + col;
   return undefined;
 }
+
+/** The futsal court's size of an AreaSpec (an area alone: the default; read only on futsal). */
+export const courtSizeOfSpec = (spec: AreaSpec): GridSize => (typeof spec === 'string' ? FUTSAL_COURT_DEFAULT : courtSizeOf(spec));
 
 /** Ruutu's size of an AreaSpec (an area alone: the default). */
 export const gridSizeOfSpec = (spec: AreaSpec): GridSize => (typeof spec === 'string' ? GRID_SIZE_DEFAULT : gridSizeOf(spec));
@@ -1094,6 +1143,8 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     ...(raw.sizes === DIAGRAM_SIZES_CURRENT ? { sizes: DIAGRAM_SIZES_CURRENT } : {}),
     // The sport (owner r18): kept only for futsal (absent = soccer).
     ...(court === 'futsal' ? { court: 'futsal' as const } : {}),
+    // The futsal court's size (owner r20): kept only on futsal, when valid and not the default 25 x 38 m.
+    ...(court === 'futsal' ? normalCourtSize(raw.courtSize) : {}),
     // The piece of the pitch (owner r19): kept only on a quarter or an eighth.
     ...areaPartField(area, validAreaPart(area, raw.areaPart)),
   };
@@ -1190,7 +1241,8 @@ export function eighthFromUpright(d: DrillDiagram): DrillDiagram {
  */
 export function withCourt(d: DrillDiagram, court: GameType): DrillDiagram {
   if (courtOf(d) === court) return d;
-  const { court: _c, ...rest } = d;
+  // The court's size is futsal's only: back on soccer it goes (the editor's flip-back gives it back).
+  const { court: _c, courtSize: _s, ...rest } = d;
   if (court !== 'futsal') return rest;
   const area = areaOnCourt(d.area, 'futsal');
   const { areaPart: _p, ...unpieced } = rest;
@@ -1201,6 +1253,12 @@ export function withCourt(d: DrillDiagram, court: GameType): DrillDiagram {
     objects: d.objects.map((o) => (o.type === 'goal' && o.goalSize !== 'small' ? { ...o, goalSize: 'small' as const } : o)),
     court: 'futsal',
   };
+}
+
+function normalCourtSize(value: unknown): { courtSize?: GridSize } {
+  if (!value || typeof value !== 'object') return {};
+  const g = courtSizeOf({ courtSize: value as GridSize });
+  return g.w === FUTSAL_COURT_DEFAULT.w && g.h === FUTSAL_COURT_DEFAULT.h ? {} : { courtSize: g };
 }
 
 function normalGridSize(value: unknown): { gridSize?: GridSize } {

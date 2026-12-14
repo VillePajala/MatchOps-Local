@@ -104,11 +104,12 @@ import {
   DRAW_FACTOR,
   withGridSize,
   displayTurned,
+  withCourtSize,
 } from '../diagram';
 import { TRAINING_LINE_MARGIN, metresPerPx, pitchLandmarks } from '../trainingPitch';
 import { getFieldConfig } from '@/config/fieldConfigs';
 import { teamHex, contrastEdge, NEUTRAL, COLOR_HEX } from '../diagramShapes';
-import { TRAINING_LIMITS, DIAGRAM_SIZES_CURRENT, areaOf, linesOf, normalizeDrillDiagram, normalizeDrill, withCourt, type DrillDiagram, type DrillDiagramArrow } from '../types';
+import { TRAINING_LIMITS, DIAGRAM_SIZES_CURRENT, FUTSAL_COURT_DEFAULT, FUTSAL_COURT_PRESETS, areaOf, courtSizeOf, linesOf, normalizeDrillDiagram, normalizeDrill, withCourt, type DrillDiagram, type DrillDiagramArrow, type GridSize } from '../types';
 import { duplicateDrill } from '../drillLibrary';
 import { drillCopy } from '../sessionBuilder';
 import { TestFixtures } from '../../../tests/fixtures';
@@ -3246,20 +3247,24 @@ describe('r16: sizes, colours and route shafts', () => {
 describe('futsal surfaces and the bench (owner r18)', () => {
   const futsal = (area: DrillDiagram['area'], extra: Partial<DrillDiagram> = {}): DrillDiagram => ({ ...emptyDiagram(area, 'futsal'), ...extra });
 
-  it('the futsal court has its true proportions: full 20 x 40 m, the half court a square (never turned)', () => {
-    expect(diagramAspect({ area: 'full', court: 'futsal' })).toBeCloseTo(0.5, 5);
-    expect(diagramAspect({ area: 'half', court: 'futsal' })).toBeCloseTo(1, 5);
+  it('the futsal court has its true proportions: by default 25 x 38 m, the half court 25 x 19 m (turned like the half pitch)', () => {
+    expect(diagramAspect({ area: 'full', court: 'futsal' })).toBeCloseTo(25 / 38, 5);
+    expect(diagramAspect({ area: 'half', court: 'futsal' })).toBeCloseTo(25 / 19, 5);
+    expect(displayTurned({ area: 'half', court: 'futsal' })).toBe(true);
+    expect(displayTurned({ area: 'full', court: 'futsal' })).toBe(false);
+    // A 40 x 20 m court's half is a square: not turned.
+    expect(displayTurned({ area: 'half', court: 'futsal', courtSize: { w: 20, h: 40 } })).toBe(false);
     expect(diagramAspect('half')).toBeGreaterThan(1.05);
   });
 
-  it('metres on futsal: 20 m across the court, Ruutu by its own size', () => {
-    expect(areaWidthMetres({ area: 'full', court: 'futsal' })).toBe(20);
-    expect(areaWidthMetres({ area: 'half', court: 'futsal' })).toBe(20);
+  it('metres on futsal: 25 m across the default court, Ruutu by its own size', () => {
+    expect(areaWidthMetres({ area: 'full', court: 'futsal' })).toBe(25);
+    expect(areaWidthMetres({ area: 'half', court: 'futsal' })).toBe(25);
     expect(areaWidthMetres({ area: 'grid', gridSize: { w: 15, h: 15 }, court: 'futsal' })).toBe(15);
     const [mx, my] = metresPerPx({ area: 'full', court: 'futsal' }, 200, 400);
-    // 20 m across and 40 m along the drawn lines (inside the line margin).
-    expect(mx).toBeCloseTo(20 / (200 - 2 * TRAINING_LINE_MARGIN), 5);
-    expect(my).toBeCloseTo(40 / (400 - 2 * TRAINING_LINE_MARGIN), 5);
+    // 25 m across and 38 m along the drawn lines (inside the line margin).
+    expect(mx).toBeCloseTo(25 / (200 - 2 * TRAINING_LINE_MARGIN), 5);
+    expect(my).toBeCloseTo(38 / (400 - 2 * TRAINING_LINE_MARGIN), 5);
   });
 
   /** @edge-case a futsal drawing stored with a quarter or an eighth (futsal never offers them) reads as its half court. */
@@ -3299,8 +3304,8 @@ describe('futsal surfaces and the bench (owner r18)', () => {
     if (!r.ok) return;
     const bench = r.diagram.objects[0];
     expect(bench.type).toBe('bench');
-    // 3 m of the 20 m court = 10.2 units.
-    expect(bench.w).toBeCloseTo(10.2, 1);
+    // 3 m of the 25 m (default) court = 8.16 units.
+    expect(bench.w).toBeCloseTo(8.2, 1);
     expect(isStretchObject('bench')).toBe(true);
     expect(isStretchObject('gate')).toBe(true);
     expect(isStretchObject('cone')).toBe(false);
@@ -3308,7 +3313,7 @@ describe('futsal surfaces and the bench (owner r18)', () => {
     const onPitch = placeItem(emptyDiagram('half'), 'bench', [34, 50]);
     expect(onPitch.ok && onPitch.diagram.objects[0].w).toBeCloseTo(3, 1);
     // The length survives a save.
-    expect(normalizeDrillDiagram(r.diagram)!.objects[0].w).toBeCloseTo(10.2, 1);
+    expect(normalizeDrillDiagram(r.diagram)!.objects[0].w).toBeCloseTo(8.2, 1);
   });
 
   it('the editor\'s sport change moves the whole drawing to the court and lets go of its undo steps', () => {
@@ -3346,5 +3351,64 @@ describe('futsal surfaces and the bench (owner r18)', () => {
     expect(t.doc).not.toBe(soccer);
     expect(t.doc).not.toHaveProperty('court');
     expect(t.doc.area).toBe('half');
+  });
+});
+
+describe('the futsal court size (owner r20)', () => {
+  const court = (extra: Partial<DrillDiagram> = {}): DrillDiagram => ({ ...emptyDiagram('full', 'futsal'), ...extra });
+
+  it('absent is the default 25 x 38 m; a stored size is read whole, a bad one is the default', () => {
+    expect(courtSizeOf(court())).toEqual(FUTSAL_COURT_DEFAULT);
+    expect(courtSizeOf(court({ courtSize: { w: 20, h: 40 } }))).toEqual({ w: 20, h: 40 });
+    // The small hall is the one width under the rules' 16 m.
+    expect(courtSizeOf(court({ courtSize: { w: 15, h: 30 } }))).toEqual({ w: 15, h: 30 });
+    expect(courtSizeOf(court({ courtSize: { w: 'x', h: 30 } as unknown as GridSize }))).toEqual(FUTSAL_COURT_DEFAULT);
+    // Out of bounds clamps.
+    expect(courtSizeOf(court({ courtSize: { w: 99, h: 10 } }))).toEqual({ w: 25, h: 25 });
+  });
+
+  it('withCourtSize: a ready size as it is, the coach\'s own within the rules, the key left out at the default', () => {
+    const small = withCourtSize(court(), { w: 15, h: 30 });
+    expect(small.courtSize).toEqual({ w: 15, h: 30 });
+    // An own size under the rules' width clamps to 16 m; over the length to 42 m; whole metres.
+    expect(withCourtSize(court(), { w: 15, h: 30.4 }).courtSize).toEqual({ w: 16, h: 30 });
+    expect(withCourtSize(court(), { w: 22, h: 50 }).courtSize).toEqual({ w: 22, h: 42 });
+    expect(withCourtSize(small, FUTSAL_COURT_DEFAULT)).not.toHaveProperty('courtSize');
+    const d = court();
+    expect(withCourtSize(d, FUTSAL_COURT_DEFAULT)).toBe(d);
+    expect(withCourtSize(d, { w: Number.NaN, h: 30 })).toBe(d);
+    for (const p of FUTSAL_COURT_PRESETS) expect(courtSizeOf(withCourtSize(d, p))).toEqual(p);
+  });
+
+  it('the board, the metres and the half court follow the size', () => {
+    const spec = { area: 'full' as const, court: 'futsal' as const, courtSize: { w: 20, h: 40 } };
+    expect(diagramAspect(spec)).toBeCloseTo(0.5, 5);
+    expect(areaWidthMetres(spec)).toBe(20);
+    expect(diagramAspect({ ...spec, area: 'half' })).toBeCloseTo(1, 5);
+    const [mx, my] = metresPerPx(spec, 200, 400);
+    expect(mx).toBeCloseTo(20 / (200 - 2 * TRAINING_LINE_MARGIN), 5);
+    expect(my).toBeCloseTo(40 / (400 - 2 * TRAINING_LINE_MARGIN), 5);
+    // A soccer drawing ignores a stray size.
+    expect(diagramAspect({ area: 'full', courtSize: { w: 20, h: 40 } })).toBe(diagramAspect('full'));
+  });
+
+  it('normalize keeps a size only on futsal and not at the default; back on football it goes', () => {
+    expect(normalizeDrillDiagram(court({ courtSize: { w: 20, h: 40 } }))).toMatchObject({ courtSize: { w: 20, h: 40 } });
+    expect(normalizeDrillDiagram(court({ courtSize: { w: 25, h: 38 } }))).not.toHaveProperty('courtSize');
+    expect(normalizeDrillDiagram({ ...emptyDiagram('full'), courtSize: { w: 20, h: 40 } })).not.toHaveProperty('courtSize');
+    expect(withCourt(court({ courtSize: { w: 20, h: 40 } }), 'soccer')).not.toHaveProperty('courtSize');
+  });
+
+  it('the editor sets it in one undo step; clearing the drawing keeps the hall\'s size', () => {
+    const start = initialEditorState(court({ players: [{ id: 'p1', x: 10, y: 10, side: 'A' }] }), 'futsal');
+    const sized = diagramEditorReducer(start, { type: 'courtSize', size: { w: 20, h: 40 } });
+    expect(sized.diagram.courtSize).toEqual({ w: 20, h: 40 });
+    expect(sized.diagram.players[0]).toMatchObject({ x: 10, y: 10 });
+    expect(sized.past).toHaveLength(start.past.length + 1);
+    expect(diagramEditorReducer(sized, { type: 'courtSize', size: { w: 20, h: 40 } })).toBe(sized);
+    const cleared = diagramEditorReducer(sized, { type: 'clear' });
+    expect(cleared.diagram.players).toHaveLength(0);
+    expect(cleared.diagram.courtSize).toEqual({ w: 20, h: 40 });
+    expect(diagramEditorReducer(sized, { type: 'undo' }).diagram).not.toHaveProperty('courtSize');
   });
 });

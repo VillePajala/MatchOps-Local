@@ -18,17 +18,16 @@
 import React from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { getFieldConfig } from '@/config/fieldConfigs';
 import { downloadBlob } from '@/utils/downloadBlob';
 import DrillDiagramBoard, { boardHeight, displayBleed } from './DrillDiagramBoard';
 import { A4_PORTRAIT, buildPdf, type PdfPage } from './sharePdf';
 import { loadShareFonts } from './shareFonts';
 import { phoneImageCanvases, sharePageCanvases, type DiagramImage, type RenderOptions } from './shareRender';
-import { paintTrainingPitch } from './trainingPitch';
+import { paintTrainingPitch, trainingFieldConfig } from './trainingPitch';
 import { paintSvg } from './shareSvgPaint';
 import { displayTurn } from './diagram';
 import type { ShareModel } from './shareModel';
-import { areaOf, areaPartOf, courtOf, linesOf, type DrillDiagram } from './types';
+import { areaOf, areaPartOf, linesOf, type DrillDiagram } from './types';
 
 export type ShareKind = 'pdf' | 'images';
 
@@ -74,7 +73,7 @@ export function drawDiagram(diagram: DrillDiagram, pixelWidth: number): DiagramI
     ctx.rotate(Math.PI / 2);
   }
   // The drawing's own sport (owner r18), never the practice's.
-  const config = getFieldConfig(courtOf(diagram));
+  const config = trainingFieldConfig(diagram);
   // The training pitch, as on the screen (trainingPitch.ts, match style): the grass upright on over the frame.
   paintTrainingPitch(ctx, { W, H, area: areaOf(diagram), part: areaPartOf(diagram), config, turn, linesStyle: linesOf(diagram), fill: { x: -b, y: -b, w: W + 2 * b, h: H + 2 * b } });
 

@@ -1140,7 +1140,7 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   `gameType` (existing `drills.game_type`) is the authority and `normalizeDrill` puts the drawing on
   its court on every read, so sync and both transforms need nothing new. Every picture (card, read
   view, run mode, history, share picture, PDF, library, picker) follows the drawing's own court, not a
-  team. Futsal surfaces: the court 20 x 40 m, the half court 20 x 20 m (a square, goal at the top,
+  team. Futsal surfaces: the court 20 x 40 m (r20: settable, default 25 x 38 m), the half court 20 x 20 m (a square, goal at the top,
   never turned) and Ruutu with indoor sizes 10 x 10, 15 x 15, 20 x 20, 10 x 20 m; no quarter or
   eighth on futsal (a stored one reads as the half court); metres, arrow lengths, edge snapping and
   Ruutu bounds in futsal metres. Goals on futsal are the 3 x 2 m goal drawn to scale (the size row is
@@ -1208,6 +1208,25 @@ The owner used the Iteration 2 build and gave two observations about the diagram
     r19 eighth and an r17 / r18 eighth look the same after such a save. Accepted (reviewed 2026-12-14):
     only r17 / r18 preview builds know the eighth (production reads it as the full pitch), those builds
     update themselves on the next start, and drills on staging are test data.
+- **Done 2026-12-14 (PR #1215, owner-approved batch r20, input `matchops-design/r16-batch/havainnot.md`
+  "r20"):** a settable futsal court size, no migration. A futsal drawing stores its court as an optional
+  `courtSize {w, h}` in `drills.diagram` (JSONB; `w` across, `h` along, metres); absent = the NEW
+  default 25 x 38 m (owner: the long 2:1 court "looks odd"; 38 x 25 is the widest the international
+  rules allow). The "..." Kenttä section shows "Kentän koko" on a futsal drawing's full or half court:
+  38 x 25 (default), 40 x 20, 40 x 25, 30 x 15 ("pieni sali") and "Oma koko" within the rules' limits
+  (length 25-42 m, width 16-25 m, whole metres, set on Enter or leaving the field; the small hall is the
+  one stored width under 16 m). One undo step; the items keep their places on the board; "Tyhjennä"
+  keeps the size (the hall). The line markings keep their real sizes (6 m arcs from the posts, spots at
+  6 m and 10 m, the 3 m centre circle, the 3 x 2 m goal, the substitution zones; `futsalCourtConfig`),
+  only the court round them changes. The half court follows (25 x 19 m by default: wider than long, so
+  it is now shown turned like the half pitch; a square half, e.g. of 40 x 20, is not). Metres, arrow
+  lengths, edge snapping, landmarks, the net, share picture, PDF and library cards read the size. The
+  futsal starters stay on their 20 m wide Ruutu; the AI is told the default 25 x 38 m and its sketch
+  picture draws it (no schema change). A futsal drawing saved before r20 (20 x 40 m) now reads on the
+  default court, its items in the same places on the board. Older builds ignore `courtSize` and a
+  re-save there drops it (the drawing reads on the default again); accepted, nothing else moves. The
+  match view's futsal court is a separate drawing (`SoccerField`, `FUTSAL_FIELD_CONFIG`) and stays as
+  it is: its canvas takes the screen's shape, so a size would change nothing there.
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 

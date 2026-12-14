@@ -91,7 +91,6 @@ import {
   routePoints,
   zoneBounds,
 } from './diagram';
-import { getFieldConfig } from '@/config/fieldConfigs';
 import { GrassCanvas } from '@/playbook/PlaybookPitch';
 import {
   TRAINING_FRAME_NAVY,
@@ -103,8 +102,10 @@ import {
   pitchEdgeLines,
   pitchLandmarks,
   roundMetres,
+  trainingFieldConfig,
 } from './trainingPitch';
 import { PITCH_LENGTH, PITCH_WIDTH } from '@/playbook/types';
+import type { FieldConfig } from '@/types/fieldConfig';
 import { COLOR_HEX, GK_COLOR, MagnetDisc, ObjectIcon, PlayerShape, teamHex } from './diagramShapes';
 import {
   FullscreenShell,
@@ -150,6 +151,15 @@ import {
   gridSizeOf,
   areaPartCount,
   areaPartOf,
+  courtSizeOf,
+  FUTSAL_COURT_L_MAX,
+  FUTSAL_COURT_L_MIN,
+  FUTSAL_COURT_PRESETS,
+  FUTSAL_COURT_SMALL_HALL,
+  FUTSAL_COURT_W_MAX,
+  FUTSAL_COURT_W_MIN,
+  futsalCourtLength,
+  futsalCourtWidth,
 } from './types';
 
 /**
@@ -1374,14 +1384,42 @@ export function AreaPartPicker({
   );
 }
 
+interface SizeSide {
+  key: 'w' | 'h';
+  label: string;
+  min: number;
+  max: number;
+  /** The typed value as a side (whole metres within min..max), or null when not a number. */
+  clamp: (v: unknown) => number | null;
+}
+
 /**
- * Ruutu's size (owner-approved r14), in the "..." menu while the area is Ruutu: the ready sizes and
- * "Oma koko" (width and length in whole metres, GRID_SIZE_MIN..MAX, set when the field is left or
- * Enter is pressed). The board takes the size's shape; the marks keep their places on it.
+ * A size in metres in the "..." menu (Ruutu owner-approved r14; the futsal court owner r20): the
+ * ready sizes and "Oma koko" (each side in whole metres within its bounds, set when the field is left
+ * or Enter is pressed). The board takes the size's shape; the marks keep their places on it.
+ * `sides` are the custom fields in their order; `order` is the size's two numbers as shown.
  */
-function GridSizeControl({ size, court, onSize }: { size: GridSize; /** The drawing's sport: its ready sizes (owner r18: indoor ones on futsal). */ court: GameType; onSize: (size: GridSize) => void }) {
+function SizeControl({
+  size,
+  presets,
+  sides,
+  title,
+  order,
+  note,
+  testId,
+  onSize,
+}: {
+  size: GridSize;
+  presets: readonly GridSize[];
+  sides: readonly [SizeSide, SizeSide];
+  title: string;
+  order: (size: GridSize) => [number, number];
+  /** A ready size's name under its numbers (the court's small hall), if it has one. */
+  note?: (size: GridSize) => string | undefined;
+  testId: string;
+  onSize: (size: GridSize) => void;
+}) {
   const { t } = useTranslation();
-  const presets = gridSizePresets(court);
   const preset = presets.some((p) => p.w === size.w && p.h === size.h);
   const [custom, setCustom] = useState(!preset);
   const [draft, setDraft] = useState({ w: String(size.w), h: String(size.h) });
@@ -1391,9 +1429,10 @@ function GridSizeControl({ size, court, onSize }: { size: GridSize; /** The draw
     setShown(size);
     setDraft({ w: String(size.w), h: String(size.h) });
   }
+  const sideOf = (key: 'w' | 'h') => (sides[0].key === key ? sides[0] : sides[1]);
   const apply = () => {
-    const w = gridSide(Number(draft.w));
-    const h = gridSide(Number(draft.h));
+    const w = sideOf('w').clamp(Number(draft.w));
+    const h = sideOf('h').clamp(Number(draft.h));
     if (w === null || h === null || draft.w.trim() === '' || draft.h.trim() === '') {
       setDraft({ w: String(size.w), h: String(size.h) });
       return;
@@ -1405,14 +1444,14 @@ function GridSizeControl({ size, court, onSize }: { size: GridSize; /** The draw
     `flex h-11 min-w-0 items-center justify-center whitespace-nowrap rounded-[12px] px-1 text-[12.5px] font-semibold tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-action ${
       on ? 'bg-white/[0.08] text-action ring-2 ring-inset ring-action' : 'bg-white/[0.03] text-ink-2 hover:bg-white/[0.06]'
     }`;
-  const field = (key: 'w' | 'h', label: string) => (
-    <label className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[12px] bg-white/[0.04] px-2.5">
+  const field = ({ key, label, min, max }: SizeSide) => (
+    <label key={key} className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[12px] bg-white/[0.04] px-2.5">
       <span className="text-[12.5px] text-ink-3">{label}</span>
       <input
         type="number"
         inputMode="numeric"
-        min={GRID_SIZE_MIN}
-        max={GRID_SIZE_MAX}
+        min={min}
+        max={max}
         step={1}
         value={draft[key]}
         onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
@@ -1421,20 +1460,20 @@ function GridSizeControl({ size, court, onSize }: { size: GridSize; /** The draw
           if (e.key === 'Enter') apply();
         }}
         className="h-11 w-full min-w-0 bg-transparent text-right text-[15px] font-semibold tabular-nums text-ink focus:outline-none"
-        data-testid={`diagram-grid-size-${key}`}
+        data-testid={`${testId}-${key}`}
       />
       <span className="text-[12.5px] text-ink-3">m</span>
     </label>
   );
   return (
-    <div className="px-1 pb-1.5" data-testid="diagram-grid-size">
-      <p className="flex items-baseline gap-2 px-2 pb-1 pt-0.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3" id="diagram-grid-size-label">
-        {t('training.diagram.gridSizeLabel', 'Grid size')}
-        <span className="normal-case tracking-normal tabular-nums text-ink-2" data-testid="diagram-grid-size-value">
-          {t('training.diagram.gridSizeValue', '{{w}} × {{h}} m', { w: size.w, h: size.h })}
+    <div className="px-1 pb-1.5" data-testid={testId}>
+      <p className="flex items-baseline gap-2 px-2 pb-1 pt-0.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3" id={`${testId}-label`}>
+        {title}
+        <span className="normal-case tracking-normal tabular-nums text-ink-2" data-testid={`${testId}-value`}>
+          {t('training.diagram.gridSizeValue', '{{w}} × {{h}} m', { w: order(size)[0], h: order(size)[1] })}
         </span>
       </p>
-      <div role="group" aria-labelledby="diagram-grid-size-label" className="grid grid-cols-4 gap-1">
+      <div role="group" aria-labelledby={`${testId}-label`} className="grid grid-cols-4 gap-1">
         {presets.map((p) => {
           const on = !custom && p.w === size.w && p.h === size.h;
           return (
@@ -1448,23 +1487,70 @@ function GridSizeControl({ size, court, onSize }: { size: GridSize; /** The draw
                 onSize(p);
               }}
               className={chip(on)}
-              data-testid={`diagram-grid-size-${p.w}x${p.h}`}
+              data-testid={`${testId}-${p.w}x${p.h}`}
             >
-              {`${p.w}\u202F×\u202F${p.h}`}
+              {note?.(p) ? (
+                <span className="flex flex-col items-center leading-[1.15]">
+                  <span>{order(p).join('\u202F×\u202F')}</span>
+                  <span className="text-[10.5px] font-medium text-ink-3">{note(p)}</span>
+                </span>
+              ) : (
+                order(p).join('\u202F×\u202F')
+              )}
             </button>
           );
         })}
-        <button type="button" role="menuitemradio" aria-checked={custom} onClick={() => setCustom(true)} className={`${chip(custom)} col-span-4`} data-testid="diagram-grid-size-custom">
+        <button type="button" role="menuitemradio" aria-checked={custom} onClick={() => setCustom(true)} className={`${chip(custom)} col-span-4`} data-testid={`${testId}-custom`}>
           {t('training.diagram.gridSizeCustom', 'Custom')}
         </button>
       </div>
       {custom && (
-        <div className="flex flex-col gap-1.5 pt-1.5" data-testid="diagram-grid-size-fields">
-          {field('w', t('training.diagram.gridSizeW', 'Width'))}
-          {field('h', t('training.diagram.gridSizeH', 'Length'))}
+        <div className="flex flex-col gap-1.5 pt-1.5" data-testid={`${testId}-fields`}>
+          {sides.map(field)}
         </div>
       )}
     </div>
+  );
+}
+
+/** Ruutu's size (owner-approved r14), in the "..." menu while the area is Ruutu: width x length as stored. */
+function GridSizeControl({ size, court, onSize }: { size: GridSize; /** The drawing's sport: its ready sizes (owner r18: indoor ones on futsal). */ court: GameType; onSize: (size: GridSize) => void }) {
+  const { t } = useTranslation();
+  const side = (key: 'w' | 'h', label: string): SizeSide => ({ key, label, min: GRID_SIZE_MIN, max: GRID_SIZE_MAX, clamp: gridSide });
+  return (
+    <SizeControl
+      size={size}
+      presets={gridSizePresets(court)}
+      sides={[side('w', t('training.diagram.gridSizeW', 'Width')), side('h', t('training.diagram.gridSizeH', 'Length'))]}
+      title={t('training.diagram.gridSizeLabel', 'Grid size')}
+      order={(g) => [g.w, g.h]}
+      testId="diagram-grid-size"
+      onSize={onSize}
+    />
+  );
+}
+
+/**
+ * The futsal court's size (owner r20, 2026-12-14), in the "..." menu on a futsal drawing's full or
+ * half court: 38 x 25 (the default), 40 x 20, 40 x 25, 30 x 15 ("small hall") and "Oma koko" within
+ * the rules' limits (length 25..42 m, width 16..25 m). Shown length x width, as a court's size is said.
+ */
+function CourtSizeControl({ size, onSize }: { size: GridSize; onSize: (size: GridSize) => void }) {
+  const { t } = useTranslation();
+  return (
+    <SizeControl
+      size={size}
+      presets={FUTSAL_COURT_PRESETS}
+      sides={[
+        { key: 'h', label: t('training.diagram.gridSizeH', 'Length'), min: FUTSAL_COURT_L_MIN, max: FUTSAL_COURT_L_MAX, clamp: futsalCourtLength },
+        { key: 'w', label: t('training.diagram.gridSizeW', 'Width'), min: FUTSAL_COURT_W_MIN, max: FUTSAL_COURT_W_MAX, clamp: futsalCourtWidth },
+      ]}
+      title={t('training.diagram.courtSizeLabel', 'Court size')}
+      order={(g) => [g.h, g.w]}
+      note={(g) => (g.w === FUTSAL_COURT_SMALL_HALL.w && g.h === FUTSAL_COURT_SMALL_HALL.h ? t('training.diagram.courtSizeSmallHall', 'small hall') : undefined)}
+      testId="diagram-court-size"
+      onSize={onSize}
+    />
   );
 }
 
@@ -1669,7 +1755,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
    * GUIDE_SNAP_PX screen pixels whatever the size or zoom, so the pull feels the same everywhere.
    */
   const alignInput = (w: number, h: number): AlignInput => {
-    const config = getFieldConfig(court);
+    const config = trainingFieldConfig(diagram);
     const marks = pitchLandmarks(diagram.area, w, h, config, areaPartOf(diagram));
     // (Owner r13: an area's edges line up with the pitch's own lines too.)
     const lines = pitchEdgeLines(diagram.area, w, h, config, areaPartOf(diagram));
@@ -2530,6 +2616,9 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             })}
           </div>
           {diagram.area === 'grid' && <GridSizeControl size={gridSizeOf(diagram)} court={court} onSize={(size) => dispatch({ type: 'gridSize', size })} />}
+          {court === 'futsal' && diagram.area !== 'grid' && (
+            <CourtSizeControl size={courtSizeOf(diagram)} onSize={(size) => dispatch({ type: 'courtSize', size })} />
+          )}
           {areaPartCount(diagram.area) > 0 && (
             <AreaPartPicker
               area={diagram.area}
@@ -3306,7 +3395,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                 turned={turned}
                 area={diagram.area}
                 part={areaPartOf(diagram)}
-                court={court}
+                config={trainingFieldConfig(diagram)}
                 lines={!zoomed}
                 linesStyle={linesOf(diagram)}
               />
@@ -3373,7 +3462,7 @@ function FieldBand({
   turned,
   area,
   part,
-  court,
+  config,
   lines,
   linesStyle,
 }: {
@@ -3387,13 +3476,12 @@ function FieldBand({
   area: DrillDiagramArea;
   /** Which piece of the pitch a quarter or an eighth is (owner r19). */
   part: number | null;
-  /** The drawing's sport (its court's floor and lines). */
-  court: GameType;
+  /** The drawing's court: its floor and lines (trainingFieldConfig: the sport, the futsal court's size). */
+  config: FieldConfig;
   lines: boolean;
   linesStyle: PitchLinesStyle;
 }) {
   const painter = useMemo(() => {
-    const config = getFieldConfig(court);
     return (ctx: CanvasRenderingContext2D, cw: number, ch: number) => {
       paintTrainingGrass(ctx, cw, ch, config);
       if (!lines) return;
@@ -3411,7 +3499,7 @@ function FieldBand({
       paintTrainingPitch(ctx, { W: boardW, H: boardH, area, part, config, grass: false, linesStyle, fill: { x: -reach, y: -reach, w: boardW + 2 * reach, h: boardH + 2 * reach } });
       ctx.restore();
     };
-  }, [turned, left, top, grass.top, boardW, boardH, area, part, court, lines, linesStyle]);
+  }, [turned, left, top, grass.top, boardW, boardH, area, part, config, lines, linesStyle]);
   if (!(grass.h > 0)) return null;
   return (
     <div className="pointer-events-none absolute" style={{ left: -left, top: grass.top - top, width: room.w, height: grass.h }} aria-hidden="true" data-testid="diagram-grass-band">

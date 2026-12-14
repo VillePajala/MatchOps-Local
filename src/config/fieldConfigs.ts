@@ -215,6 +215,30 @@ export const FUTSAL_FIELD_CONFIG: FieldConfig = {
 };
 
 /**
+ * A futsal court of another size (Treenit r20, 2026-12-14): `widthM` across, `lengthM` along. The
+ * markings keep their real sizes (the 6 m penalty area from the posts, the spots at 6 m and 10 m, the
+ * 3 m centre circle, the 3 m goal, the 5 m substitution zones 5 m from the halfway line, the 25 cm
+ * corner arcs); only the court round them changes. 20 x 40 m gives FUTSAL_FIELD_CONFIG's markings.
+ * The match view keeps FUTSAL_FIELD_CONFIG (its canvas has its own shape).
+ */
+export function futsalCourtConfig(widthM: number, lengthM: number): FieldConfig {
+  const across = (m: number) => m / widthM;
+  const along = (m: number) => m / lengthM;
+  return {
+    ...FUTSAL_FIELD_CONFIG,
+    aspectRatio: lengthM / widthM,
+    penaltyArea: { type: 'arc', width: across(6), height: along(6) },
+    // drawCenterCircle and drawCornerArcs measure from the shorter side: the width.
+    centerCircle: { radius: across(3) },
+    cornerArc: { radius: across(0.25) },
+    penaltySpotDistance: along(6),
+    goal: { ...FUTSAL_FIELD_CONFIG.goal, width: across(3) },
+    substitutionZone: { enabled: true, length: along(5), position: along(5) },
+    secondPenaltySpot: { enabled: true, distance: along(10) },
+  };
+}
+
+/**
  * Map of game types to their field configurations.
  */
 export const FIELD_CONFIGS: Record<GameType, FieldConfig> = {
