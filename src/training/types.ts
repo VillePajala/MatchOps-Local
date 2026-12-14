@@ -1025,7 +1025,10 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
 /**
  * The drawing on this sport's court (owner r18): the court set (or left out for soccer). Futsal has
  * no quarter or eighth, so one moves to the half court; its full-size and 8v8 goals become the
- * 3 x 2 m futsal goal. Going back to soccer keeps the area and the goals as they are.
+ * 3 x 2 m futsal goal (on futsal every goal is also drawn at that width, goalShapeOf; the stored size
+ * says so too, so the drawing reads right anywhere). Going back to soccer keeps the area and the goals
+ * as they are; the editor gives back the drawing from before a flip that nothing was drawn after
+ * (diagramEditorReducer 'court').
  */
 export function withCourt(d: DrillDiagram, court: GameType): DrillDiagram {
   if (courtOf(d) === court) return d;
@@ -1240,10 +1243,10 @@ const pointsHeadingOf = (value: unknown): PointsHeading | undefined => {
   return heading === 'goals' ? undefined : heading;
 };
 
-/** A stored drill, or null when it has no id or name. */
 /** A drill's drawing on its sport's court (null stays null). */
 const drillDiagramOn = (d: DrillDiagram | null, court: GameType): DrillDiagram | null => (d ? withCourt(d, court) : null);
 
+/** A stored drill, or null when it has no id or name. */
 export function normalizeDrill(raw: unknown): Drill | null {
   if (!isObject(raw)) return null;
   const id = str(raw.id, 200);

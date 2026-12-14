@@ -585,6 +585,21 @@ describe('futsal and the goal size (owner r18)', () => {
     expect(buildSketchInstructions('fi')).toContain('FUTSAL: when the JSON has sport "futsal"');
   });
 
+  it('the schema offers the bench; an AI bench gets the default length (the schema has no length field)', () => {
+    const schema = JSON.stringify(sketchResponseSchema());
+    expect(schema).toContain('"bench"');
+    const objects = [
+      { id: 'o1', type: 'bench', x: 34, y: 50, color: null, rot: 90, label: null },
+      { id: 'o2', type: 'bench', x: 10, y: 50, color: null, rot: null, label: null, w: 14 },
+    ];
+    const result = mapSketchAnswer(answer({}, { objects, phases: [] }), opts)!;
+    const benches = result.drill.diagram!.objects.filter((o) => o.type === 'bench');
+    expect(benches).toHaveLength(2);
+    expect(benches[0]).toMatchObject({ type: 'bench', rot: 90 });
+    // The schema is strict and has no length: a stray w from the model is not taken.
+    expect(benches.every((o) => o.w === undefined)).toBe(true);
+  });
+
   it('an area futsal does not have (quarter, eighth) lands on the half court', () => {
     const futsal = mapSketchAnswer(answer({}, { area: 'quarter' }), { ...opts, gameType: 'futsal' })!;
     expect(futsal.drill.diagram!.area).toBe('half');

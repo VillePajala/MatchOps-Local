@@ -2656,6 +2656,12 @@ export interface DiagramEditorState {
   /** The frame shown and edited (0 = frame 1). */
   frame: number;
   past: EditorSnapshot[];
+  /**
+   * The drawing from before the last sport change ("Laji", owner r18) and what that change made of it.
+   * Changing the sport back while the drawing is still exactly that gives the earlier drawing back
+   * whole (its quarter or eighth, its goal sizes), so a flip by mistake loses nothing.
+   */
+  courtFlip?: { before: DrillDiagram; after: DrillDiagram };
   tool: DiagramTool;
   selected: DiagramItemRef[];
   /** An arrow tool's first tap, waiting for the second. */
@@ -3600,10 +3606,22 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       return initialEditorState(action.diagram);
     case 'court': {
       if (courtOf(state.doc) === action.court) return state;
-      // The whole drill (every frame) on the new court. Its undo steps were on the old court: let go,
-      // so an undo never takes the drawing back to a sport the drill no longer has.
-      const doc = withCourt(state.doc, action.court);
-      return { ...state, doc, diagram: diagramAtFrame(doc, state.frame), past: [], selected: [], arrowStart: null, mergeKey: null };
+      // Back to the sport of the last change with nothing drawn since: the drawing from before it, whole.
+      const flip = state.courtFlip;
+      const back = flip && flip.after === state.doc && courtOf(flip.before) === action.court;
+      // Else the whole drill (every frame) on the new court. Its undo steps were on the old court: let
+      // go, so an undo never takes the drawing back to a sport the drill no longer has.
+      const doc = back ? flip.before : withCourt(state.doc, action.court);
+      return {
+        ...state,
+        doc,
+        diagram: diagramAtFrame(doc, state.frame),
+        past: [],
+        courtFlip: back ? undefined : { before: state.doc, after: doc },
+        selected: [],
+        arrowStart: null,
+        mergeKey: null,
+      };
     }
   }
 }

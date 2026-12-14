@@ -401,7 +401,11 @@ export function practiceSport(
 /** The library's sport filter (owner r18): every sport, or one. */
 export type SportFilter = 'all' | GameType;
 
-/** A piece of a pitch (metres across x along) as a Ruutu as wide as the futsal court, the same shape. */
+/**
+ * A piece of a pitch (metres across x along) as a Ruutu as wide as the futsal court, the same shape:
+ * eighth 26.25 x 34 -> 20 x 26, quarter 34 x 52.5 -> 20 x 31, half 68 x 52.5 -> 20 x 15, full
+ * 68 x 105 -> 20 x 31 (no starter is on the half or the whole pitch today).
+ */
 const futsalGridOf = (acrossM: number, alongM: number): GridSize => ({
   w: FUTSAL_WIDTH_M,
   h: Math.round((FUTSAL_WIDTH_M * alongM) / acrossM),
@@ -426,8 +430,15 @@ function futsalStarterDiagram(d: DrillDiagram): DrillDiagram {
   return withCourt({ ...rest, area: 'grid', ...(grid ? { gridSize: grid } : {}) }, 'futsal');
 }
 
-/** A starter's kit line on futsal: the ball is the futsal ball ("palloa / ryhmä" -> "futsalpalloa / ryhmä"). */
-const futsalKit = (text: string): string => text.replace(/^pallo/, 'futsalpallo').replace(/^(balls?)\b/, 'futsal $1');
+/**
+ * A kit line on futsal: every ball word is the futsal ball, wherever it is in the line and whatever its
+ * case ("palloa / ryhmä" -> "futsalpalloa / ryhmä", "6 Balls" -> "6 futsal Balls"). A word already
+ * saying futsal is left as it is.
+ */
+export const futsalKit = (text: string): string =>
+  text
+    .replace(/(^|[\s(/])(pallo)/gi, (_m, pre: string, word: string) => `${pre}${word[0] === 'P' ? 'Futsalpallo' : 'futsalpallo'}${word.slice(5)}`)
+    .replace(/(?<!futsal\s)\b(balls?)\b/gi, 'futsal $1');
 
 /** A starter drill as a futsal coach is offered it (owner r18): futsal, on Ruutu, the futsal ball in its kit. */
 export function futsalStarter(drill: Drill): Drill {
@@ -450,9 +461,11 @@ export function starterDrillsFor(language: string | undefined, sport: GameType):
   const all = getStarterDrills(language);
   if (sport !== 'futsal') return all;
   const key = language?.toLowerCase().startsWith('fi') ? 'fi' : 'en';
+  // Made once per language; every caller gets its own array, so sorting or filtering one never touches
+  // the next caller's (the drills themselves are read-only, as getStarterDrills' are).
   const hit = futsalCache.get(key);
-  if (hit) return hit;
+  if (hit) return [...hit];
   const list = all.filter((d) => INDOOR_STARTER_IDS.has(d.id)).map(futsalStarter);
   futsalCache.set(key, list);
-  return list;
+  return [...list];
 }

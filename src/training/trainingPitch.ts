@@ -29,6 +29,7 @@
 import type { FieldConfig } from '@/types/fieldConfig';
 import { drawFieldBackground, drawFieldBounds, drawFieldMarkings } from '@/utils/fieldDrawing';
 import { areaOf, courtOfSpec, gridSizeOfSpec, type AreaSpec, type DrillDiagramArea, type PitchLinesStyle } from './types';
+import { FUTSAL_LENGTH_M, FUTSAL_WIDTH_M } from './diagram';
 
 /** The fixed seed of every training picture's grass texture (deterministic, cached). */
 export const TRAINING_GRASS_SEED = 7;
@@ -42,9 +43,7 @@ const PITCH_WIDTH_M = 68;
 const PITCH_LENGTH_M = 105;
 const GOAL_WIDTH_M = 7.32;
 const NET_DEPTH_M = 2;
-/** The futsal court (owner r18; diagram.ts FUTSAL_WIDTH_M / FUTSAL_LENGTH_M) and its goal's net, about 1 m deep. */
-const FUTSAL_WIDTH_M = 20;
-const FUTSAL_LENGTH_M = 40;
+/** The futsal goal's net, about 1 m deep (the court's size: diagram.ts FUTSAL_WIDTH_M / FUTSAL_LENGTH_M). */
 const FUTSAL_NET_DEPTH_M = 1;
 /** Below this board width the lines get brighter and keep a minimum width (small thumbnails). */
 const SMALL_BOARD_PX = 240;

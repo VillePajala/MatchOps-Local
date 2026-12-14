@@ -1163,6 +1163,9 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   versions (accepted degrade, as with r17's `eighth` / `goalSize`; Treenit is behind the `training`
   flag): a re-save from an older app drops the drawing's `court` and any bench, but the drill keeps its
   `game_type`, so the next read puts the drawing back on the futsal court; only the benches are lost.
+  Futsal is switched on by a futsal team (Joukkueet, game type Futsal): there is no separate setting.
+  A "Laji" flip by mistake in the editor loses nothing - flipping straight back gives the drawing back
+  whole (its quarter or eighth and goal sizes); after drawing on the new court it stays as it is.
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 

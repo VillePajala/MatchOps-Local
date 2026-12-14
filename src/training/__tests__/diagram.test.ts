@@ -3261,4 +3261,22 @@ describe('futsal surfaces and the bench (owner r18)', () => {
     // Clearing keeps the court.
     expect(diagramEditorReducer(s, { type: 'clear' }).doc.court).toBe('futsal');
   });
+
+  /** @edge-case a "Laji" flip by mistake loses nothing: back again with nothing drawn, the drawing is as it was. */
+  it('flipping the sport and straight back gives the drawing back whole (area, goal sizes)', () => {
+    const soccer: DrillDiagram = { ...emptyDiagram('eighth'), objects: [{ type: 'goal', x: 34, y: 0, goalSize: 'full' }] };
+    let s = initialEditorState(soccer);
+    s = diagramEditorReducer(s, { type: 'court', court: 'futsal' });
+    expect(s.doc).toMatchObject({ area: 'half', court: 'futsal' });
+    expect(s.doc.objects[0].goalSize).toBe('small');
+    s = diagramEditorReducer(s, { type: 'court', court: 'soccer' });
+    expect(s.doc).toBe(soccer);
+    // Something drawn on futsal first: back to football keeps what is there (no older drawing comes back).
+    let t = diagramEditorReducer(initialEditorState(soccer), { type: 'court', court: 'futsal' });
+    t = diagramEditorReducer({ ...t, tool: 'cone' }, { type: 'tap', at: [20, 20], hit: null } as never);
+    t = diagramEditorReducer(t, { type: 'court', court: 'soccer' });
+    expect(t.doc).not.toBe(soccer);
+    expect(t.doc).not.toHaveProperty('court');
+    expect(t.doc.area).toBe('half');
+  });
 });

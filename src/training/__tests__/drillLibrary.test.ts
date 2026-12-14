@@ -28,6 +28,7 @@ import {
   coachSports,
   practiceSport,
   starterDrillsFor,
+  futsalKit,
 } from '../drillLibrary';
 import { STARTER_DRILL_DEFS } from '../starterDrills';
 import { kindOfText } from '../equipment';
@@ -380,6 +381,23 @@ describe('starter drills on the futsal floor (owner r18)', () => {
       // No plain ball word left anywhere in a line ("futsal ball(s)" and "futsalpallo(a)" are fine).
       for (const e of lines) expect(e.type.replace(/futsal balls?/gi, '')).not.toMatch(/(^|\s)(pallo|palloa|ball|balls)(\s|$|\/)/i);
     }
+  });
+
+  it('futsalKit: every ball word, anywhere in the line and in any case, is the futsal ball', () => {
+    expect(futsalKit('palloa / ryhmä')).toBe('futsalpalloa / ryhmä');
+    expect(futsalKit('Pallo')).toBe('Futsalpallo');
+    expect(futsalKit('6 palloa')).toBe('6 futsalpalloa');
+    expect(futsalKit('balls per player')).toBe('futsal balls per player');
+    expect(futsalKit('6 Balls')).toBe('6 futsal Balls');
+    expect(futsalKit('futsal balls')).toBe('futsal balls');
+    expect(futsalKit('futsalpalloa')).toBe('futsalpalloa');
+    expect(futsalKit('kartiota')).toBe('kartiota');
+  });
+
+  it('each call gets its own array: changing one never changes the next', () => {
+    const a = starterDrillsFor('fi', 'futsal');
+    a.reverse();
+    expect(starterDrillsFor('fi', 'futsal')[0].id).not.toBe(a[0].id);
   });
 
   it('an eighth becomes a 20 x 26 m Ruutu (about the same shape)', () => {
