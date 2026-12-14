@@ -33,10 +33,10 @@ export function sketchImageSize(area: DrillDiagramArea, maxPx: number = SKETCH_I
   return aspect >= 1 ? { w: maxPx, h: Math.round(maxPx / aspect) } : { w: Math.round(maxPx * aspect), h: maxPx };
 }
 
-/** The area's lines in diagram units: rectangles [x, y, w, h] and lines [x1, y1, x2, y2]. */
 /** The centre circle's radius (Laws of the Game). */
 const CENTRE_CIRCLE_R_M = 9.15;
 
+/** The area's lines in diagram units: rectangles [x, y, w, h] and lines [x1, y1, x2, y2]. */
 function markings(area: DrillDiagramArea): {
   boxes: [number, number, number, number][];
   lines: [number, number, number, number][];

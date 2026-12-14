@@ -1721,8 +1721,11 @@ describe('route arrows: waypoints', () => {
     s = run(s, { type: 'select', refs: [{ list: 'objects', index: 0 }] }, { type: 'setObject', patch: { goalSize: 'full' } });
     const o = s.diagram.objects[0];
     expect(o).toMatchObject({ type: 'goal', goalSize: 'full', y: 0 });
-    // Its half width (4.6 disc radii) inside the corner: the post never past the touchline.
-    expect(o.x).toBeCloseTo(goalDepthUnits('goal', 'quarter', 1) * (4.6 / 1.15) / 2, 0);
+    // Its half width (4.6 disc radii, 4 goal depths) inside the corner: the post just on the touchline.
+    const halfW = (goalDepthUnits('goal', 'quarter', 1) * (4.6 / 1.15)) / 2;
+    expect(o.x - halfW).toBeGreaterThanOrEqual(-0.05);
+    expect(o.x - halfW).toBeLessThanOrEqual(0.5);
+    expect(o.x).toBeGreaterThan(4);
   });
 
   /** Owner r17 (review): a copied goal keeps its own size; only a newly placed goal is the 8v8 goal. */
