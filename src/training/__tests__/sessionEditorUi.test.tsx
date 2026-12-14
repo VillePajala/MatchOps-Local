@@ -2039,7 +2039,12 @@ describe('SessionEditor r5: the timeline editor', () => {
 describe('Treenit: the device back, one step at a time', () => {
   const t = mockT as unknown as TFunction;
   const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-  /** Lets the hook's deferred work and jsdom's two-task history traversal land. */
+  /**
+   * Lets the hook's deferred work and jsdom's two-task history traversal land. Task turns, not a
+   * delay (setTimeout 0): the hook defers by macrotasks (re-arm, retire, top-up) and jsdom fires
+   * popstate a task after back(), so there is no DOM change for waitFor to wait on. Four turns cover
+   * the longest chain (a flush, its traversal, the popstate, the re-arm).
+   */
   const settle = () =>
     act(async () => {
       for (let i = 0; i < 4; i += 1) await nextTask();
