@@ -1,11 +1,18 @@
 /**
  * Cuts every recording into captioned clips and joins them into the hero.
- * Usage: node render/encode.mjs [--style phone|plain] [--out out/hero] [--assets out] [--music track.mp3] [--music-lufs -18] [--wide] [--lang fi|en] [--name hero]
+ * Usage: node render/encode.mjs [--style phone|plain|wide] [--intro-name intro] [--no-clips] [--out out/hero] [--assets out] [--music track.mp3] [--music-lufs -18] [--wide] [--lang fi|en] [--name hero]
  *  --out is one video's folder (its rec-*.json, captions and clips); --assets holds the shared intro/end/phone frames.
  *  - marks are wall-clock; the screencast file runs slightly slow, so each recording's marks are
  *    scaled by (file length / measured length) before cutting;
  *  - a clip id with a caption gets the caption overlay, one without becomes a plain transition;
  *  - 'phone' composites the recording into the phone frame (out/phone-under|over.png) first;
+ *  - 'wide' is a 16:9 (1920x1080) render: the framed phone on the left, the caption large on the right
+ *    (captions.py --style wide), the intro and end cards centred on the navy;
+ *  - --intro-name picks the intro card (intro.png, or a video's own such as intro-treenit.png); --no-clips skips
+ *    the per-caption clips and writes only the joined video;
+ *  - --edit edit.json trims the joined video per caption id: { "5.4": { "speed": 1.5, "in": 0.5, "out": 9 }, "2.5": { "drop": true } }
+ *    ("in"/"out" are seconds into that caption's own window before the speed-up; dropped ids and their
+ *    captions leave the joined video; the per-caption clips stay untouched);
  *  - the joined video is encoded at crf 21 (slow, tune film) so the grass keeps its texture; a
  *    music phone video stays well under 25 MB.
  */
@@ -17,7 +24,9 @@ const style = arg('--style', 'phone'); const music = arg('--music', null); const
 const run = (args) => execFileSync(ffmpeg, ['-y', '-hide_banner', '-loglevel', 'error', ...args]);
 const durationOf = (p) => { try { execFileSync(ffmpeg, ['-hide_banner', '-i', p], { stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(String(e.stderr)); if (m) return (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]); } return null; };
 const enc = ['-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-r', '30', '-pix_fmt', 'yuv420p', '-movflags', '+faststart'];
-const G = style === 'phone' ? JSON.parse(fs.readFileSync(path.join(ASSETS, 'phone-geom.json'), 'utf8')) : null;
+const EDIT = arg('--edit', null) ? JSON.parse(fs.readFileSync(path.resolve(ROOT, arg('--edit')), 'utf8')) : {};
+const PHONE = style === 'phone' || style === 'wide'; const INTRO = arg('--intro-name', 'intro'); const WIDE_X = 180;
+const G = PHONE ? JSON.parse(fs.readFileSync(path.join(ASSETS, 'phone-geom.json'), 'utf8')) : null;
 const segs = [];
 for (const f of fs.readdirSync(OUT).filter(f => f.startsWith('rec-') && f.endsWith('.json'))) {
   const r = JSON.parse(fs.readFileSync(path.join(OUT, f), 'utf8')); const D = durationOf(r.path); const wall = r.segs[r.segs.length - 1].end; const k = D && wall ? D / wall : 1;
@@ -27,19 +36,20 @@ for (const f of fs.readdirSync(OUT).filter(f => f.startsWith('rec-') && f.endsWi
 segs.sort((a, b) => a.id - b.id);
 fs.mkdirSync(CLIPS, { recursive: true });
 const fileId = (id) => { const s = String(id); return s.includes('.') ? s.split('.')[0].padStart(2, '0') + '_' + s.split('.')[1] : s.padStart(2, '0'); };
-run(['-loop', '1', '-i', path.join(ASSETS, `intro${SFX}.png`), '-t', '3.2', '-vf', 'fade=t=in:st=0:d=0.5:color=0x0b1220,fade=t=out:st=2.5:d=0.7:color=0x0b1220,format=yuv420p', ...enc, path.join(CLIPS, 'scene00.mp4')]);
+const card = style === 'wide' ? 'scale=-2:1080,pad=1920:1080:(ow-iw)/2:0:color=0x0b1220,' : '';
+run(['-loop', '1', '-i', path.join(ASSETS, `${INTRO}${SFX}.png`), '-t', '3.2', '-vf', `${card}fade=t=in:st=0:d=0.5:color=0x0b1220,fade=t=out:st=2.5:d=0.7:color=0x0b1220,format=yuv420p`, ...enc, path.join(CLIPS, 'scene00.mp4')]);
 const list = ['scene00.mp4'];
-for (const s of segs) {
+for (const s of process.argv.includes('--no-clips') ? [] : segs) {
   const out = `scene${fileId(s.id)}.mp4`; const cap = path.join(OUT, `cap_${style}_${String(s.id).replace('.', '_')}.png`); const fade = s.id === 1 ? ',fade=t=in:st=0:d=0.7' : '';
   const inputs = ['-ss', s.start.toFixed(2), '-to', s.end.toFixed(2), '-i', s.path]; let chain;
-  if (style === 'phone') { inputs.push('-loop', '1', '-i', path.join(ASSETS, 'phone-under.png'), '-i', path.join(ASSETS, 'phone-over.png')); chain = `[0:v]scale=${G.SW}:${G.SH}[ph];[1:v][ph]overlay=${G.SX}:${G.SY}:shortest=1[v1];[v1][2:v]overlay=0:0[v2]`; }
+  if (PHONE) { inputs.push('-loop', '1', '-i', path.join(ASSETS, 'phone-under.png'), '-i', path.join(ASSETS, 'phone-over.png')); chain = `[0:v]scale=${G.SW}:${G.SH}[ph];[1:v][ph]overlay=${G.SX}:${G.SY}:shortest=1[v1];[v1][2:v]overlay=0:0${style === 'wide' ? `,scale=-2:1080,pad=1920:1080:${WIDE_X}:0:color=0x0b1220` : ''}[v2]`; }
   else chain = `[0:v]scale=-2:1920,pad=1080:1920:(ow-iw)/2:0:color=0x0b1220[v2]`;
   const capIdx = inputs.filter(a => a === '-i').length;
   if (fs.existsSync(cap)) { inputs.push('-i', cap); chain += `;[v2][${capIdx}:v]overlay=0:0[v3]`; } else chain += `;[v2]null[v3]`;
   chain += `;[v3]null${fade},format=yuv420p[out]`;
   run([...inputs, '-filter_complex', chain, '-map', '[out]', ...enc, path.join(CLIPS, out)]); list.push(out);
 }
-run(['-loop', '1', '-i', path.join(ASSETS, `end${SFX}.png`), '-t', '3', '-vf', 'fade=t=in:st=0:d=0.5:color=0x0b1220,format=yuv420p', ...enc, path.join(CLIPS, 'scene99.mp4')]); list.push('scene99.mp4');
+run(['-loop', '1', '-i', path.join(ASSETS, `end${SFX}.png`), '-t', '3', '-vf', `${card}fade=t=in:st=0:d=0.5:color=0x0b1220,format=yuv420p`, ...enc, path.join(CLIPS, 'scene99.mp4')]); list.push('scene99.mp4');
 fs.writeFileSync(path.join(CLIPS, 'clips.txt'), list.map(p => `file '${p}'`).join('\n'));
 
 /**
@@ -52,16 +62,23 @@ const recs = []; for (const s of segs) { let r = recs.find(x => x.path === s.pat
 recs.sort((a, b) => a.segs[0].id - b.segs[0].id);
 const parts = ['scene00.mp4'];
 recs.forEach((r, ri) => {
-  const t0 = r.segs[0].start, t1 = r.segs[r.segs.length - 1].end, D = t1 - t0; const f2 = (x) => x.toFixed(2);
+  const f2 = (x) => x.toFixed(2);
+  // --edit: keep each caption's window (trimmed, sped up) and lay them end to end; t0/t1 bound the source read.
+  const kept = r.segs.filter(sg => !EDIT[String(sg.id)]?.drop); if (!kept.length) return;
+  const t0 = kept[0].start, t1 = kept[kept.length - 1].end; let pos = 0; const pieces = [];
+  for (const sg of kept) { const e = EDIT[String(sg.id)] || {}; const sp = e.speed || 1; const a = sg.start + (e.in || 0), b = Math.min(sg.end, e.out != null ? sg.start + e.out : sg.end);
+    pieces.push({ sg, a: a - t0, b: b - t0, sp, at: pos }); sg.wStart = pos; pos += (b - a) / sp; sg.wEnd = pos; }
+  const D = pos;
   const inputs = ['-ss', f2(t0), '-to', f2(t1), '-i', r.path]; let chain, n = 1;
-  if (style === 'phone') { inputs.push('-loop', '1', '-t', f2(D), '-i', path.join(ASSETS, 'phone-under.png'), '-i', path.join(ASSETS, 'phone-over.png')); chain = `[0:v]scale=${G.SW}:${G.SH}[ph];[1:v][ph]overlay=${G.SX}:${G.SY}:shortest=1[v1];[v1][2:v]overlay=0:0[v]`; n = 3; }
-  else chain = `[0:v]scale=-2:1920,pad=1080:1920:(ow-iw)/2:0:color=0x0b1220[v]`;
+  const src = pieces.map((p, i) => `[0:v]trim=start=${f2(p.a)}:end=${f2(p.b)},setpts=(PTS-STARTPTS)/${p.sp}[p${i}]`).join(';') + ';' + pieces.map((_, i) => `[p${i}]`).join('') + `concat=n=${pieces.length}:v=1:a=0,fps=30[src]`;
+  if (PHONE) { inputs.push('-loop', '1', '-t', f2(D), '-i', path.join(ASSETS, 'phone-under.png'), '-i', path.join(ASSETS, 'phone-over.png')); chain = `${src};[src]scale=${G.SW}:${G.SH}[ph];[1:v][ph]overlay=${G.SX}:${G.SY}:shortest=1[v1];[v1][2:v]overlay=0:0${style === 'wide' ? `,scale=-2:1080,pad=1920:1080:${WIDE_X}:0:color=0x0b1220` : ''}[v]`; n = 3; }
+  else chain = `${src};[src]scale=-2:1920,pad=1080:1920:(ow-iw)/2:0:color=0x0b1220[v]`;
   let cur = '[v]', k = 0;
-  for (const s of r.segs) {
+  for (const s of kept) {
     const cap = path.join(OUT, `cap_${style}_${String(s.id).replace('.', '_')}.png`); if (!fs.existsSync(cap)) continue;
     // Each band is generated only for its own window and shifted into place: looping every band over the
     // whole recording ran ffmpeg out of memory once a recording carried ten or more captions.
-    const a = s.start - t0, b = s.end - t0; const idx = n++; inputs.push('-loop', '1', '-framerate', '30', '-t', f2(b - a), '-i', cap);
+    const a = s.wStart, b = s.wEnd; const idx = n++; inputs.push('-loop', '1', '-framerate', '30', '-t', f2(b - a), '-i', cap);
     chain += `;[${idx}:v]format=rgba,fade=t=in:st=0:d=0.25:alpha=1,fade=t=out:st=${f2(b - a - 0.25)}:d=0.25:alpha=1,setpts=PTS+${f2(a)}/TB[c${k}];${cur}[c${k}]overlay=0:0:eof_action=pass[o${k}]`; cur = `[o${k}]`; k++;
   }
   const fin = ri === 0 ? 0.7 : 0.3, fout = ri === recs.length - 1 ? 0.3 : 0.3;

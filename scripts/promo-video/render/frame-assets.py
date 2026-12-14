@@ -1,9 +1,11 @@
 """Static frames: intro card, end card with the Google Play badge, and the phone frame layers.
-Usage: python3 render/frame-assets.py [--tagline "..."] [--lang fi|en]"""
+Usage: python3 render/frame-assets.py [--tagline "..."] [--subline "..."] [--intro-name intro] [--lang fi|en]
+--subline adds a smaller second line under the tagline (Treenit: "Nyt myös treenit"); --intro-name writes the intro as
+<name>.png / <name>-en.png, so a video with its own intro line leaves the shared intro.png alone."""
 import argparse, json, os
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = os.path.join(ROOT, 'out'); A = os.path.join(ROOT, 'assets')
-ap = argparse.ArgumentParser(); ap.add_argument('--tagline', default='Suunnittele, peluuta, kirjaa.'); ap.add_argument('--lang', default='fi'); ap.add_argument('--icon', default=os.path.join(ROOT, '..', '..', 'public', 'icons', 'icon-512x512.png'))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = os.path.join(os.environ.get('PROMO_OUT') or ROOT, 'out'); A = os.path.join(ROOT, 'assets')  # PROMO_OUT: render outside the repo (see README)
+ap = argparse.ArgumentParser(); ap.add_argument('--tagline', default='Suunnittele, peluuta, kirjaa.'); ap.add_argument('--lang', default='fi'); ap.add_argument('--subline', default=''); ap.add_argument('--intro-name', default='intro'); ap.add_argument('--icon', default=os.path.join(ROOT, '..', '..', 'public', 'icons', 'icon-512x512.png'))
 args = ap.parse_args(); os.makedirs(OUT, exist_ok=True)
 SFX = '' if args.lang == 'fi' else '-' + args.lang  # intro/end cards per language: intro.png (fi), intro-en.png ...
 W, H = 1080, 1920; NAVY = (11, 18, 32); AMBER = (251, 191, 36); INK2 = (199, 210, 254)
@@ -13,7 +15,8 @@ img = Image.new('RGB', (W, H), NAVY); d = ImageDraw.Draw(img)
 logo = Image.open(args.icon).convert('RGBA').resize((300, 300)); img.paste(logo, ((W - 300) // 2, H // 2 - 420), logo)
 w = d.textlength('MatchOps', font=F(150)); d.text(((W - w) / 2, H // 2 - 80), 'MatchOps', font=F(150), fill=AMBER)
 w = d.textlength(args.tagline, font=F(60)); d.text(((W - w) / 2, H // 2 + 110), args.tagline, font=F(60), fill=INK2)
-img.save(os.path.join(OUT, f'intro{SFX}.png'))
+if args.subline: w = d.textlength(args.subline, font=F(72)); d.text(((W - w) / 2, H // 2 + 210), args.subline, font=F(72), fill=AMBER)
+img.save(os.path.join(OUT, f'{args.intro_name}{SFX}.png'))
 # end card: wordmark + official badge
 img = Image.new('RGB', (W, H), NAVY); d = ImageDraw.Draw(img)
 w = d.textlength('MatchOps', font=F(150)); d.text(((W - w) / 2, H / 2 - 190), 'MatchOps', font=F(150), fill=AMBER)

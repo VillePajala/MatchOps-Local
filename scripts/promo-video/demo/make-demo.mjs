@@ -93,9 +93,39 @@ const planGame = (id, label) => ({ id, label, formationId: '8v8-2-1-2-1-1', numb
   subs: Object.entries(STINTS[id]).flatMap(([slotId, st]) => st.slice(1).map(([min, n]) => ({ id: `${id}_${slotId}_${min}`, slotId, timeSeconds: min * 60, inPlayerId: pid(n) }))) });
 const plan = { id: 'plan_demo_syksy', name: `Turnaus ${fixtureLabel}`, version: 1, createdAt: now, updatedAt: now, teamId, players: planPlayers,
   games: [planGame('pg1', 'Rantakylän FC'), planGame('pg2', 'Kuusiston Kiri'), planGame('pg3', 'Joen Pallo')] };
+// Treenit (the Treenit videos): two weekly practice slots round the fixture (Wednesday and Friday
+// after it when the anchor is a Monday), 17:30-18:15 at the home ground, and three held practices
+// in the last two weeks on slot days. The next slot has nothing planned, so Home's Treenit hero
+// offers "Suunnittele". Attendance stays off: no player name appears anywhere in the Treenit films.
+// Stored free texts (theme, note, block titles) are Finnish here; lib/seeds.mjs localises them.
+const isoWeekday = (d) => { const w = new Date(d + 'T12:00:00Z').getUTCDay(); return w === 0 ? 7 : w; };
+const SLOT_A = isoWeekday(iso(2)), SLOT_B = isoWeekday(iso(4));
+const pastSlotDays = []; for (let k = -1; k >= -14; k--) if ([SLOT_A, SLOT_B].includes(isoWeekday(iso(k)))) pastSlotDays.push(iso(k));
+const block = (id, drillId, title, minutes, phase = 'main') => ({ id, type: 'activity', drillId, title, minutes, phase });
+const held = [
+  { date: pastSlotDays[2], theme: 'Kuljettaminen', blocks: [block('b1', 'starter_dribbling_routines_area', 'Kuljetusrutiinit alueella', 10, 'warmup'), block('b2', 'starter_1v1_four_gates', '1v1 neljään porttiin', 10), block('b3', 'starter_4v4_with_keepers', '4v4 + maalivahdit', 20)] },
+  { date: pastSlotDays[1], theme: 'Puolustaminen', blocks: [block('b1', 'starter_dynamic_warmup_lanes', 'Lämmittelyliikkeet radoilla', 10, 'warmup'), block('b2', 'starter_1v1_defending_channel', 'Puolustaminen 1v1 kaistalla', 10), block('b3', 'starter_4v4_with_keepers', '4v4 + maalivahdit', 20)] },
+  { date: pastSlotDays[0], theme: 'Syöttäminen', nextNote: 'Syötöt heikommalla jalalla', blocks: [block('b1', 'starter_ball_routines_pairs', 'Pallorutiinit pareittain', 15, 'warmup'), block('b2', 'starter_passing_triangle', 'Syöttökolmio', 10), block('b3', 'starter_4v4_with_keepers', '4v4 + maalivahdit', 20)] },
+];
+const trainingSessions = {}; const runs = {};
+held.forEach((h, i) => {
+  const id = `session_demo_h${i + 1}`;
+  trainingSessions[id] = { id, date: h.date, startTime: '17:30', durationMinutes: 45, location: 'Metsäkylän kenttä', theme: h.theme, coachIds: [], status: 'done', attendance: [],
+    blocks: h.blocks.map((b) => ({ ...b, id: `${id}_${b.id}` })), ...(h.nextNote ? { nextNote: h.nextNote } : {}), createdAt: now, updatedAt: now };
+  const start = new Date(`${h.date}T17:30:00+02:00`).getTime();
+  runs[id] = { startedAt: start, endedAt: start + 45 * 60000, done: h.blocks.map((_, k) => k), rating: 'good' };
+});
+settings.training = {
+  slots: [
+    { id: 'slot_demo_a', weekday: SLOT_A, start: '17:30', end: '18:15', location: 'Metsäkylän kenttä' },
+    { id: 'slot_demo_b', weekday: SLOT_B, start: '17:30', end: '18:15', location: 'Metsäkylän kenttä' },
+  ],
+  slotPeriod: { from: iso(-120), to: iso(30) }, daysOff: [], runs,
+};
 const backup = { meta: { schema: 1, exportedAt: now }, localStorage: {
   savedSoccerGames: games, soccerAppSettings: settings, soccerSeasons: [season], soccerTournaments: [], soccerMasterRoster: players,
   soccerTeamsIndex: { [teamId]: team }, soccerTeamRosters: { [teamId]: teamRoster }, soccerPlaytimePlans: { [plan.id]: plan }, soccerPlaytimeGameSubs: {}, soccerPlaytimePlanLinks: {},
+  trainingSessions, trainingDrills: {},
 } };
 const outDir = process.argv[2] || new URL('../out/', import.meta.url).pathname; fs.mkdirSync(outDir, { recursive: true }); fs.writeFileSync(outDir + '/demo-backup.json', JSON.stringify(backup, null, 2));
 console.log('demo backup:', outDir + '/demo-backup.json', '-', players.length, 'players,', Object.keys(games).length, 'games');

@@ -56,13 +56,27 @@ export async function openRecorder({ outDir, baseUrl = process.env.BASE_URL || '
 
   /** `cloud: true` records the real first run against the dev server's staging backend: nothing is seeded and
    *  the app boots to its sign-up form. Use a synthetic address; delete the accounts afterwards. */
-  async function scene(name, data, { inMatch = false, startCur = [195, 700], only = null, cloud = false } = {}, run) {
+  /** Treenit additions: `local` (localStorage keys set before boot), `now` (the page's clock starts at this
+   *  instant, ISO or epoch ms; Date only, timers run in real time, and `fastForward(ms)` jumps it), `toasts`
+   *  (leave the app's toasts visible), `fast` (a quicker cursor: glide 0.45 s, rest 0.3 s). */
+  async function scene(name, data, { inMatch = false, startCur = [195, 700], only = null, cloud = false, local = {}, now: clockAt = null, toasts = false, fast = false } = {}, run) {
     if (only && !only.includes(name)) return null;
     const ctx = await browser.newContext({ viewport, locale: LANG === 'en' ? 'en-GB' : 'fi-FI', timezoneId: 'Europe/Helsinki',
       recordVideo: { dir: path.join(outDir, 'raw'), size: { width: viewport.width * scale, height: viewport.height * scale } } });
     const t0 = Date.now(); const now = () => (Date.now() - t0) / 1000; const marks = [];
-    await ctx.addInitScript(({ inMatch, cloud, lang, scale }) => {
+    await ctx.addInitScript(({ inMatch, cloud, lang, scale, local, clockAt }) => {
       try { Object.defineProperty(window, 'devicePixelRatio', { get: () => scale, configurable: true }); } catch {}
+      // A pinned clock: Date (and only Date) is shifted, so "today" stays the film's day whenever it is recorded;
+      // window.__ff(ms) jumps it forward (the run screen's timer catches up on its next tick).
+      if (clockAt != null) { const R = Date; let off = clockAt - R.now(); window.__ff = (ms) => { off += ms; };
+        const D = function (...a) { if (!new.target) return new R(R.now() + off).toString(); return a.length ? new R(...a) : new R(R.now() + off); };
+        D.prototype = R.prototype; D.now = () => R.now() + off; D.parse = R.parse; D.UTC = R.UTC; window.Date = D; }
+      // The phone's share sheet cannot be filmed headless: canShare says yes and share() keeps the files, which
+      // h.showShared() then puts on screen (the app's real output).
+      try { navigator.canShare = () => true; navigator.share = async (d) => { window.__shared = d; }; } catch {}
+      // The local-mode "Siirrä tiedot pilveen" invitation would cover the lower half: snoozed as if just dismissed.
+      try { if (!cloud) localStorage.setItem('matchops_cloud_invite_snoozed_at', String(Date.now())); } catch {}
+      try { for (const [k, v] of Object.entries(local || {})) { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } } catch {}
       try {
         localStorage.setItem('matchops_language', lang);
         if (!cloud) { localStorage.setItem('matchops_backend_mode', 'local'); localStorage.setItem('matchops_welcome_seen', 'true'); }
@@ -70,7 +84,7 @@ export async function openRecorder({ outDir, baseUrl = process.env.BASE_URL || '
       } catch {}
       // Dev-mode StrictMode double-mount makes the single-tab lock look taken; grant it.
       try { Object.defineProperty(navigator, 'locks', { value: { request: (_n, _o, cb) => Promise.resolve(typeof _o === 'function' ? _o({ name: _n }) : cb({ name: _n })) } }); } catch {}
-    }, { inMatch, cloud, lang: LANG, scale });
+    }, { inMatch, cloud, lang: LANG, scale, local, clockAt: clockAt == null ? null : new Date(clockAt).getTime() });
     const page = await ctx.newPage();
     await page.goto(baseUrl + '/manifest.json');
     if (!cloud) for (const dbName of ['MatchOpsLocal', 'matchops_user_local']) await page.evaluate(async ([d, dbName]) => { await new Promise((res, rej) => { const req = indexedDB.open(dbName, 1);
@@ -80,21 +94,53 @@ export async function openRecorder({ outDir, baseUrl = process.env.BASE_URL || '
 
     let curPos = startCur;
     const setCur = async (x, y, dur) => { curPos = [x, y]; await page.evaluate(([x, y, dur, from]) => { let c = document.getElementById('cur'); if (!c) { c = document.createElement('div'); c.id = 'cur'; c.style.transition = 'none'; c.style.transform = `translate(${from[0]}px,${from[1]}px)`; document.body.appendChild(c); void c.offsetWidth; c.style.transition = ''; } if (dur) c.style.transitionDuration = dur + 'ms'; c.style.transform = `translate(${x}px,${y}px)`; }, [x, y, dur, curPos]); };
-    const arm = async () => { await page.addStyleTag({ content: STYLE }); await page.evaluate((pos) => {
+    const arm = async () => { await page.addStyleTag({ content: toasts ? STYLE.replace('div.fixed[role=log][aria-live=polite]{display:none!important}', '') : STYLE }); await page.evaluate((pos) => {
       for (const b of document.querySelectorAll('button')) if (/Tervetuloa|Welcome/.test(b.textContent || '')) b.style.display = 'none';
       if (!document.getElementById('cur')) { const c = document.createElement('div'); c.id = 'cur'; c.style.transition = 'none'; c.style.transform = `translate(${pos[0]}px,${pos[1]}px)`; document.body.appendChild(c); void c.offsetWidth; c.style.transition = ''; }
       if (!window.__tap) { window.__tap = 1; document.addEventListener('pointerdown', (e) => { const d = document.createElement('div'); d.className = 'tap'; d.style.left = e.clientX + 'px'; d.style.top = e.clientY + 'px'; document.body.appendChild(d); setTimeout(() => d.remove(), 550); }, true); } }, curPos); };
     const hold = (ms) => page.waitForTimeout(ms);
     const ripple = (x, y) => page.evaluate(([x, y]) => { const d = document.createElement('div'); d.className = 'tap'; d.style.left = x + 'px'; d.style.top = y + 'px'; document.body.appendChild(d); setTimeout(() => d.remove(), 550); }, [x, y]);
-    const glide = async (loc, rest = 850, dur = 650) => { await loc.scrollIntoViewIfNeeded().catch(() => {}); const b = await loc.boundingBox(); if (!b) throw new Error('glide: target has no box'); const x = b.x + b.width / 2, y = b.y + b.height / 2; await setCur(x, y, dur); await hold(dur + 50 + rest); return [x, y]; };
+    const GD = fast ? 450 : 650, GR = fast ? 300 : 850;
+    const glide = async (loc, rest = GR, dur = GD) => { await loc.scrollIntoViewIfNeeded().catch(() => {}); const b = await loc.boundingBox(); if (!b) throw new Error('glide: target has no box'); const x = b.x + b.width / 2, y = b.y + b.height / 2; await setCur(x, y, dur); await hold(dur + 50 + rest); return [x, y]; };
     /** Cursor to a screen point (for canvas targets such as a pitch position). */
-    const glideTo = async (x, y, rest = 850, dur = 650) => { await setCur(x, y, dur); await hold(dur + 50 + rest); return [x, y]; };
+    const glideTo = async (x, y, rest = GR, dur = GD) => { await setCur(x, y, dur); await hold(dur + 50 + rest); return [x, y]; };
     const tapAt = async (x, y, rest) => { await glideTo(x, y, rest); await page.mouse.click(x, y); };
     /** Press on a point, move to another with the cursor riding along, release (pitch disc drags). */
-    const drag = async (x1, y1, x2, y2, { dur = 900, rest = 900 } = {}) => {
-      await glideTo(x1, y1, 350); await page.mouse.move(x1, y1); await page.mouse.down(); await hold(250);
-      await setCur(x2, y2, dur); const steps = 24; for (let i = 1; i <= steps; i++) { await page.mouse.move(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps); await hold(dur / steps); }
-      await hold(150); await page.mouse.up(); await hold(rest); };
+    const drag = async (x1, y1, x2, y2, { dur = 900, rest = 900, holdEnd = 150, path: via = [], lead = 350, press = 250 } = {}) => {
+      await glideTo(x1, y1, lead); await page.mouse.move(x1, y1); await page.mouse.down(); await hold(press);
+      // `path`: points the drag passes through on its way (a route past cones, a handle's arc), each leg
+      // timed by its length; the cursor ring follows every small step.
+      const pts = [[x1, y1], ...via, [x2, y2]]; let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      for (let i = 1; i < pts.length; i++) { const [ax, ay] = pts[i - 1], [bx, by] = pts[i]; const legT = len ? dur * Math.hypot(bx - ax, by - ay) / len : dur; const steps = Math.max(6, Math.round(24 * legT / dur));
+        for (let j = 1; j <= steps; j++) { const x = ax + (bx - ax) * j / steps, y = ay + (by - ay) * j / steps; await setCur(x, y, Math.max(16, legT / steps)); await page.mouse.move(x, y); await hold(legT / steps); } }
+      await hold(holdEnd); await page.mouse.up(); await hold(rest); };
+    /** A long press: down, perfectly still for `ms` (more than the app's 450 ms), up. */
+    const press = async (x, y, ms = 700, rest = 600) => { await glideTo(x, y, 500); await page.mouse.move(x, y); await page.mouse.down();
+      await page.evaluate(([x, y, ms]) => { const d = document.createElement('div'); d.className = 'tap'; d.style.cssText = `left:${x}px;top:${y}px;animation:tap ${ms}ms ease-out forwards`; document.body.appendChild(d); setTimeout(() => d.remove(), ms + 50); }, [x, y, ms]);
+      await hold(ms); await page.mouse.up(); await hold(rest); };
+    /** Drill diagram units (x 0..68 across, y 0..100 along) to screen px, from the editor's drawing surface. */
+    // The editor reads a press against its board box (drill-diagram-box, = the pitch's lines); a turned board
+    // (the half and the eighth since r21 lie on their side, goal end right) swaps the axes: box x = W(1 - y/100), y = H x/68.
+    const boardPoint = async (x, y, sel = '[data-testid="drill-diagram-box"]') => { const el = page.locator(sel).first(); const b = await el.boundingBox(); if (!b) throw new Error('boardPoint: no board');
+      const turned = (await el.getAttribute('data-turned')) === 'true';
+      return turned ? [b.x + b.width * (1 - y / 100), b.y + b.height * x / 68] : [b.x + b.width * x / 68, b.y + b.height * y / 100]; };
+    /** Smoothly scroll a horizontal row (the magnet row, picker shelves) to `left` px, or to show `child`. */
+    const scrollRow = async (sel, left, ms = 1400) => { await page.evaluate(([sel, left]) => { const el = document.querySelector(sel); let s = el; while (s && s.scrollWidth <= s.clientWidth + 2) s = s.parentElement; if (s) s.scrollTo({ left: left === 'end' ? s.scrollWidth : left, behavior: 'smooth' }); }, [sel, left]); await hold(ms); };
+    /** The first image the stubbed share received, full screen over the app for `ms`, then gone. */
+    const showShared = async (ms = 2500, index = 0) => { await page.waitForFunction((i) => window.__shared?.files?.[i], index, { timeout: 30000 }).catch(() => {}); const ok = await page.evaluate(async (index) => { const d = window.__shared; const f = d && d.files && d.files[index]; if (!f) return false;
+      // Drawn on a canvas: the app's CSP (img-src 'self') refuses blob: and data: images.
+      const bmp = /pdf/.test(f.type) ? null : await createImageBitmap(f);
+      const w = document.createElement('div'); w.id = 'shared'; w.style.cssText = 'position:fixed;inset:0;z-index:2147483640;background:#0b1220;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .3s';
+      if (/pdf/.test(f.type)) { w.textContent = f.name; w.style.color = '#fff'; } else { const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0); c.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain'; w.appendChild(c); }
+      const cur = document.getElementById('cur'); if (cur) cur.style.visibility = 'hidden';
+      document.body.appendChild(w); void w.offsetWidth; w.style.opacity = '1'; return true; }, index); if (!ok) throw new Error('showShared: nothing shared');
+      await hold(ms); await page.evaluate(() => { const w = document.getElementById('shared'); if (w) { w.style.opacity = '0'; setTimeout(() => w.remove(), 350); } const cur = document.getElementById('cur'); if (cur) cur.style.visibility = ''; }); await hold(400); };
+    /** Move the pinned clock forward under a short navy dip, so the counter never visibly leaps. */
+    const fastForward = async (ms, { dip = true } = {}) => { if (dip) await veil(true); await page.evaluate((ms) => window.__ff && window.__ff(ms), ms); await hold(dip ? 700 : 100); if (dip) await veil(false); };
+    const veil = async (on) => { if (on) { await page.evaluate(() => { const v = document.createElement('div'); v.id = 'veil'; v.style.cssText = 'position:fixed;inset:0;background:#0b1220;z-index:2147483646;opacity:0;transition:opacity .15s;pointer-events:none'; document.body.appendChild(v); void v.offsetWidth; v.style.opacity = '1'; }); await hold(200); }
+      else { await page.evaluate(() => { for (const v of document.querySelectorAll('#veil')) { v.style.transition = 'opacity .3s'; v.style.opacity = '0'; setTimeout(() => v.remove(), 350); } }); await hold(350); } };
+    /** Run `fn` (navigation, setup) under the navy veil; the film continues on what it leaves on screen. */
+    const veiled = async (fn) => { await veil(true); await fn(); await hold(1500); await arm(); await veil(false); };
     /** A finger tap at a point: synthetic touchstart/touchend on the element there. Some gestures
      *  exist only for touch (tap one pitch disc, tap another: they swap); the mouse path drags instead. */
     const touchTap = async (x, y, rest = 850) => { await glideTo(x, y, rest); await ripple(x, y); await page.evaluate(([x, y]) => {
@@ -136,9 +182,9 @@ export async function openRecorder({ outDir, baseUrl = process.env.BASE_URL || '
     /** Write the app's whole IndexedDB payload to `file`, so the next recording can start from exactly
      *  what this one left (the lineup the plan produced, the goal just logged). The app saves on a
      *  short debounce: hold a moment after the last change before calling it. */
-    const dump = async (file) => { const d = await page.evaluate(() => new Promise((res, rej) => { const req = indexedDB.open('matchops_user_local');
+    const dump = async (file, db = 'matchops_user_local') => { const d = await page.evaluate((db) => new Promise((res, rej) => { const req = indexedDB.open(db);
       req.onsuccess = () => { const db = req.result; const all = db.transaction('keyValueStore').objectStore('keyValueStore').getAll(); all.onsuccess = () => { const o = {}; for (const r of all.result) { try { o[r.key] = JSON.parse(r.value); } catch { o[r.key] = r.value; } } db.close(); res(o); }; all.onerror = () => rej(all.error); };
-      req.onerror = () => rej(req.error); })); fs.writeFileSync(file, JSON.stringify(d)); return d; };
+      req.onerror = () => rej(req.error); }), db); fs.writeFileSync(file, JSON.stringify(d)); return d; };
     /** A still for checking a scene by eye while writing it (out/<video>/shot-<name>.png); not part of the video. */
     const shot = (n) => page.screenshot({ path: path.join(outDir, `shot-${n}.png`) });
     const text = async () => (await page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ');
@@ -147,12 +193,12 @@ export async function openRecorder({ outDir, baseUrl = process.env.BASE_URL || '
     // The dev server occasionally answers one navigation with its 404 page while it recompiles: reload once.
     const booted = async () => {
         if (cloud) await page.getByTestId('login-intro-create').waitFor({ timeout: 90000 });
-        else if (inMatch) await page.getByRole('button', { name: ui.openTimer }).waitFor({ timeout: 90000 }); else await page.getByText(/Seuraava ottelu|Viimeksi avattu|Uusi ottelu|Jatka|Next match|Last opened|New game|Continue/i).first().waitFor({ timeout: 90000 });
+        else if (inMatch) await page.getByRole('button', { name: ui.openTimer }).waitFor({ timeout: 90000 }); else await page.getByText(/Seuraava ottelu|Viimeksi avattu|Uusi ottelu|Jatka|Next match|Last opened|New game|Continue/i).first().or(page.getByTestId('home-tab-training')).first().waitFor({ timeout: 90000 });
     };
     try { await booted(); } catch { await page.reload({ waitUntil: 'networkidle' }); try { await booted(); } catch (e) { await page.screenshot({ path: path.join(outDir, `fail-${name}-boot.png`) }).catch(() => {}); throw e; } }
     await page.evaluate(() => { for (let i = 0; i < 4; i++) history.pushState({}, '', '/'); });
     await arm(); await hold(300);
-    try { await run({ page, arm, glide, glideTo, tap, tapAt, touchTap, drag, type, hold, mark, orbit, ripple, pickFromSelect, scrollToHeading, scrollToId, scrollToSelector, scrollPanelTop, text, shot, dump, tapThroughLoad }); }
+    try { await run({ page, arm, glide, glideTo, tap, tapAt, touchTap, drag, press, type, hold, mark, orbit, ripple, pickFromSelect, scrollToHeading, scrollToId, scrollToSelector, scrollPanelTop, text, shot, dump, tapThroughLoad, boardPoint, scrollRow, showShared, fastForward, veil, veiled, setCur }); }
     catch (e) { await page.screenshot({ path: path.join(outDir, `fail-${name}.png`) }).catch(() => {}); console.error('FAIL', name, page.url(), (await text().catch(() => '')).slice(0, 300)); throw e; }
     const endT = now(); const v = page.video(); await ctx.close(); const p = await v.path();
     const segs = marks.map((m, i) => ({ id: m.id, start: m.t, end: i + 1 < marks.length ? marks[i + 1].t : endT }));

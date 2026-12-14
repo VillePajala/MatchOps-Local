@@ -88,3 +88,41 @@ export function fromDump(dumpPath) {
     }),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Treenit videos (scenes/treenit.mjs, scenes/piirra.mjs)
+// ---------------------------------------------------------------------------
+
+/** Stored free text is the coach's own and never translated by the app: the English films get English. */
+const TREENIT_EN = {
+  Kuljettaminen: 'Dribbling', Puolustaminen: 'Defending', 'Syöttäminen': 'Passing', 'Syötöt heikommalla jalalla': 'Passing with the weaker foot',
+  'Kuljetusrutiinit alueella': 'Dribbling routines in an area', '1v1 neljään porttiin': '1v1 to four gates', '4v4 + maalivahdit': '4v4 with goalkeepers',
+  'Lämmittelyliikkeet radoilla': 'Warm-up movements in lanes', 'Puolustaminen 1v1 kaistalla': '1v1 defending in a lane', 'Pallorutiinit pareittain': 'Ball routines in pairs', 'Syöttökolmio': 'Passing triangle',
+};
+const en = (s) => (LANG === 'en' && s && TREENIT_EN[s]) || s;
+/** The UI state every Treenit recording starts from: no intro card, no hints, the month calendar. */
+export const TREENIT_LOCAL = {
+  'matchops.training.tabSeen': '1', 'matchops.training.introDismissed': '1', 'matchops.training.segment': 'sessions', 'matchops.training.calendarView': 'month',
+  'matchops.training.thumbHintSeen': '1', 'matchops.training.dragHintSeen': '1', 'matchops.training.diagramSnap': 'guides',
+};
+/** The demo club with its practice slots and three held practices (demo/make-demo.mjs), localised. */
+export function treenitBase(backupPath) {
+  const d = localise(clone(JSON.parse(fs.readFileSync(backupPath, 'utf8')).localStorage));
+  for (const s of Object.values(d.trainingSessions || {})) { s.theme = en(s.theme); if (s.nextNote) s.nextNote = en(s.nextNote); for (const b of s.blocks) b.title = en(b.title); }
+  return d;
+}
+/** The next slot's practice already saved with its theme and no drills yet (video 1 scene 3 on). */
+export const NEXT_SESSION = 'session_demo_next';
+export function treenitPlanned(backupPath, date) {
+  const d = treenitBase(backupPath); const now = new Date().toISOString();
+  d.trainingSessions[NEXT_SESSION] = { id: NEXT_SESSION, date, startTime: '17:30', durationMinutes: 45, location: 'Metsäkylän kenttä', theme: en('Syöttäminen'), coachIds: [], status: 'planned', attendance: [], blocks: [], createdAt: now, updatedAt: now };
+  return d;
+}
+/** A state a previous recording left (`dump`), as the next one's seed. */
+export const fromTreenitDump = (dumpPath) => JSON.parse(fs.readFileSync(dumpPath, 'utf8'));
+/** Base plus own drills (video 2's chapters), each `{ id, name, diagram, ... }` made a full own Drill. */
+export function withDrills(d, drills) {
+  const now = new Date().toISOString();
+  for (const x of drills) d.trainingDrills[x.id] = { category: 'small_sided_game', durationMinutes: 10, description: '', coachingPoints: [], equipment: [], gameType: 'soccer', isFavorite: false, source: 'own', createdAt: now, updatedAt: now, ...x };
+  return d;
+}
