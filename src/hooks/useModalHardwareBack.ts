@@ -154,7 +154,9 @@ function topUpReserve(): void {
   topUpTimer = null;
   if (reserveScopes === 0 || modalStack.length === 0) return;
   // Never while one of our traversals is in flight: pushState and back() in
-  // the same window race (review 7.7).
+  // the same window race (review 7.7). Not rescheduled: what is owed waits for
+  // the next tap, and until then the backs left are those the entries carry -
+  // the limit documented at BACK_RESERVE_SIZE.
   if (retireTimer !== null || suppressedPops > 0 || sentinelRetirePending) return;
   if (withoutActivation()) return;
   while (owed > 0) {
