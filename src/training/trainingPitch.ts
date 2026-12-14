@@ -153,6 +153,7 @@ export function trainingPitchRect(area: DrillDiagramArea, W: number, H: number):
 export const trainingNetDepth = (W: number, futsalWidthM?: number): number =>
   Math.max(3, ((futsalWidthM ? FUTSAL_NET_DEPTH_M : NET_DEPTH_M) * (W - 2 * TRAINING_LINE_MARGIN)) / (futsalWidthM || PITCH_WIDTH_M));
 
+/** One line config per futsal court size. Small and bounded: whole metres, 15..25 wide x 25..42 long. */
 const futsalConfigs = new Map<string, FieldConfig>();
 
 /**
@@ -172,8 +173,12 @@ export function trainingFieldConfig(spec: AreaSpec): FieldConfig {
   return config;
 }
 
-/** The futsal court's width (m) of a line config (its 3 m goal's share of the width, futsalCourtConfig), for the net's depth; undefined on soccer. */
-const futsalWidthOf = (config: FieldConfig): number | undefined => (config.gameType === 'futsal' ? FUTSAL_GOAL_WIDTH_M / config.goal.width : undefined);
+/**
+ * The futsal court's width (m) of a line config, for the net's depth; undefined on soccer. Read back
+ * from its 3 m goal's share of the width (futsalCourtConfig) and rounded: every court width is whole metres.
+ */
+const futsalWidthOf = (config: FieldConfig): number | undefined =>
+  config.gameType === 'futsal' ? Math.round(FUTSAL_GOAL_WIDTH_M / config.goal.width) : undefined;
 
 /**
  * Whether the area's markings have a goal (a net behind a goal line): the full and the half pitch,

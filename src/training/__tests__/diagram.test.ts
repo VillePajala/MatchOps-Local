@@ -3399,6 +3399,15 @@ describe('the futsal court size (owner r20)', () => {
     expect(withCourt(court({ courtSize: { w: 20, h: 40 } }), 'soccer')).not.toHaveProperty('courtSize');
   });
 
+  /** @edge-case malformed sizes read as the default; a stored small-hall width (15) is kept, under it clamps. */
+  it('normalize: a malformed size is dropped, 15 m wide is kept, out of range clamps', () => {
+    for (const bad of [{ w: '20', h: 40 }, { w: Number.NaN, h: 40 }, { w: 20 }, 'big', null]) {
+      expect(normalizeDrillDiagram({ ...court(), courtSize: bad as unknown as GridSize })).not.toHaveProperty('courtSize');
+    }
+    expect(normalizeDrillDiagram(court({ courtSize: { w: 15, h: 33 } }))).toMatchObject({ courtSize: { w: 15, h: 33 } });
+    expect(normalizeDrillDiagram(court({ courtSize: { w: 9, h: 50 } }))).toMatchObject({ courtSize: { w: 15, h: 42 } });
+  });
+
   it('the editor sets it in one undo step; clearing the drawing keeps the hall\'s size', () => {
     const start = initialEditorState(court({ players: [{ id: 'p1', x: 10, y: 10, side: 'A' }] }), 'futsal');
     const sized = diagramEditorReducer(start, { type: 'courtSize', size: { w: 20, h: 40 } });
