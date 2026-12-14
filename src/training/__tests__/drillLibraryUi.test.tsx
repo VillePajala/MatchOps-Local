@@ -3338,7 +3338,7 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
     const rowPx = [SHEET_ROW_PX.magnets, SHEET_ROW_PX.tiles, SHEET_ROW_PX.chips];
     for (const w of [360, 390, 412]) {
       for (let h = 560; h <= 920; h += 9) {
-        for (const area of ['half', 'full', 'quarter', 'grid'] as const) {
+        for (const area of ['half', 'full', 'quarter', 'eighth', 'grid'] as const) {
           const p = planEditorLayout({ w, h }, area, 60, 340);
           const tag = `${w}x${h} ${area}`;
           expect([tag, p.grass.top]).toEqual([tag, 60]);
@@ -3377,6 +3377,13 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
       expect(h.left).toBe(10);
       expect(Math.abs(room.w - 17 - (h.left + h.fit.boxW - LM))).toBeLessThanOrEqual(1);
     }
+    // The eighth, turned (owner r21): the goal-end one keeps 17 px on the right for its half goal's net, a halfway one 12.
+    expect(editorMargins({ w: 412, h: 900 }, { area: 'eighth', areaPart: 0 }, 340).sides).toEqual({ l: 12, r: 17 });
+    expect(editorMargins({ w: 412, h: 900 }, { area: 'eighth', areaPart: 2 }, 340).sides).toEqual({ l: 12, r: 12 });
+    const e = fitEditorPitch({ w: 412, h: 1e6 }, { area: 'eighth', areaPart: 2 }, 60, 340, sheetHeightFor(2));
+    expect(e.fit.turned).toBe(true);
+    expect(e.left + LM).toBeGreaterThanOrEqual(12);
+    expect(Math.abs(412 - 12 - (e.left + e.fit.boxW - LM))).toBeLessThanOrEqual(1);
     const tall = fitEditorPitch({ w: 360, h: 1e6 }, 'full', 60, 340, 0);
     expect(tall.left + LM).toBe(12);
     expect(tall.fit.boxW - 2 * LM).toBe(336);

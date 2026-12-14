@@ -21,6 +21,7 @@ import {
   clampPoint,
   countDiagram,
   diagramAspect,
+  displayAspect,
   displayTurn,
   diagramEditorReducer,
   emptyDiagram,
@@ -109,7 +110,7 @@ import {
 import { TRAINING_LINE_MARGIN, metresPerPx, pitchLandmarks } from '../trainingPitch';
 import { getFieldConfig } from '@/config/fieldConfigs';
 import { teamHex, contrastEdge, NEUTRAL, COLOR_HEX } from '../diagramShapes';
-import { TRAINING_LIMITS, DIAGRAM_SIZES_CURRENT, FUTSAL_COURT_DEFAULT, FUTSAL_COURT_PRESETS, areaOf, courtSizeOf, linesOf, normalizeDrillDiagram, normalizeDrill, withCourt, type DrillDiagram, type DrillDiagramArrow, type GridSize } from '../types';
+import { TRAINING_LIMITS, DIAGRAM_SIZES_CURRENT, FUTSAL_COURT_DEFAULT, FUTSAL_COURT_PRESETS, areaOf, courtSizeOf, linesOf, normalizeDrillDiagram, normalizeDrill, withCourt, type AreaSpec, type DrillDiagram, type DrillDiagramArrow, type GridSize } from '../types';
 import { duplicateDrill } from '../drillLibrary';
 import { drillCopy } from '../sessionBuilder';
 import { TestFixtures } from '../../../tests/fixtures';
@@ -2764,10 +2765,93 @@ describe('the piece of the pitch in the editor (r19)', () => {
     expect(cleared.diagram.areaPart).toBe(7);
   });
 
-  it('the eighth is landscape (34 x 26.25 m) and never shown turned; metres across are the quarter\'s', () => {
+  it('the eighth is stored landscape (34 x 26.25 m) and shown turned, portrait (owner r21); metres across are the quarter\'s', () => {
     expect(diagramAspect('eighth')).toBeCloseTo(34 / 26.25, 6);
-    expect(displayTurn('eighth')).toBe(0);
+    expect(displayTurn('eighth')).toBe(90);
+    expect(displayAspect('eighth')).toBeCloseTo(26.25 / 34, 6);
     expect(metresPerPx('eighth', 340, 262)[0]).toBeCloseTo(metresPerPx('quarter', 340, 525)[0], 6);
+  });
+});
+
+/**
+ * Owner r21 (2026-12-14): the eighth is SHOWN portrait, 26.25 m across x 34 m tall, turned like the half
+ * pitch (its goal end on the right). Only the display turns; what is stored stays the r19 landscape
+ * form. Every earlier form, written down:
+ * - r17 / r18 upright (no areaPart; stored x 0 = the halfway line, y 0 = the touchline): normalize turns
+ *   it once onto the r19 form (eighthFromUpright, piece 2); the display's turn then shows it EXACTLY as
+ *   r17 / r18 did (that view was already portrait, the halfway line on the left).
+ * - r19 / r20 landscape (areaPart, the same form as r21): read as stored, no conversion; shown turned.
+ * - r21: the r19 form, so reading it again never turns anything (no marker needed).
+ */
+describe('the eighth shown portrait (owner r21)', () => {
+  const W = 340;
+  const H = W / diagramAspect('eighth');
+  /** Where a stored point shows on the screen box, as fractions of its width and height. */
+  const onScreen = (d: AreaSpec, x: number, y: number): [number, number] => {
+    const b = boardToBox((x / 68) * W, (y / 100) * H, W, H, displayTurned(d));
+    return [Math.round((b.x / b.w) * 1000) / 1000, Math.round((b.y / b.h) * 1000) / 1000];
+  };
+  const base = { v: 2, players: [], objects: [], arrows: [], zones: [], texts: [] };
+
+  it('every piece is turned, portrait (26.25 wide x 34 tall), with its goal end on the right', () => {
+    for (let part = 0; part < 8; part++) {
+      const d = { area: 'eighth' as const, areaPart: part };
+      expect(displayTurn(d)).toBe(90);
+      expect(displayAspect(d)).toBeCloseTo(26.25 / 34, 6);
+      // The stored top edge (a goal-end piece's goal line) shows on the right; the bottom (a halfway piece's halfway line) on the left.
+      expect(onScreen(d, 34, 0)[0]).toBe(1);
+      expect(onScreen(d, 34, 100)[0]).toBe(0);
+      // The stored left edge (the touchline of an unmirrored piece) shows at the top, the right edge at the bottom.
+      expect(onScreen(d, 0, 50)[1]).toBe(0);
+      expect(onScreen(d, 68, 50)[1]).toBe(1);
+    }
+  });
+
+  /** @critical an r17 / r18 eighth shows exactly where it showed then: one turn on read, the display's turn back */
+  it('r17 / r18 upright (no piece): every item shows on the same screen spot as then, facing the same way', () => {
+    const old = {
+      ...base,
+      area: 'eighth',
+      players: [{ id: 'p1', x: 10, y: 20, side: 'A' }, { id: 'p2', x: 60, y: 90, side: 'B' }],
+      objects: [{ id: 'o1', type: 'goal_small', x: 34, y: 50, rot: 30 }],
+      arrows: [{ kind: 'pass', from: [5, 5], to: [40, 70] }],
+    };
+    const d = normalizeDrillDiagram(old)!;
+    expect(d.areaPart).toBe(2);
+    // r17 drew it unturned on an upright board: a point showed at (x / 68, y / 100).
+    for (const [i, [x, y]] of ([[10, 20], [60, 90]] as const).entries()) {
+      const p = d.players[i];
+      expect(onScreen(d, p.x, p.y)[0]).toBeCloseTo(x / 68, 2);
+      expect(onScreen(d, p.x, p.y)[1]).toBeCloseTo(y / 100, 2);
+    }
+    expect(onScreen(d, ...d.arrows[0].to)[0]).toBeCloseTo(40 / 68, 2);
+    expect(onScreen(d, ...d.arrows[0].to)[1]).toBeCloseTo(70 / 100, 2);
+    // Turned 90 degrees less on read, 90 more by the display: as drawn then.
+    // (A goal turns with the board: its angle on the screen = its angle on the board + the display's turn.)
+    expect((objectDrawnRot(d.objects[0], displayTurn(d)) + displayTurn(d)) % 360).toBe(30);
+  });
+
+  it('r19 / r20 landscape (with a piece): read as stored, no conversion; the display turns it once', () => {
+    const r19 = { ...base, area: 'eighth', areaPart: 6, players: [{ id: 'p1', x: 10, y: 20, side: 'A' }], arrows: [{ kind: 'run', from: [0, 0], to: [68, 100] }] };
+    const d = normalizeDrillDiagram(r19)!;
+    expect(d.areaPart).toBe(6);
+    expect(d.players[0]).toMatchObject({ x: 10, y: 20 });
+    expect(d.arrows[0]).toMatchObject({ from: [0, 0], to: [68, 100] });
+    // Board (x, y) shows at screen (1 - y / 100, x / 68).
+    expect(onScreen(d, 10, 20)).toEqual([0.8, 0.147]);
+  });
+
+  it('r21 is the r19 form: saved and read again it is never turned a second time', () => {
+    const r21 = normalizeDrillDiagram({ ...base, area: 'eighth', areaPart: 3, players: [{ id: 'p1', x: 10, y: 20, side: 'A' }] })!;
+    expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(r21)))).toEqual(r21);
+    expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(normalizeDrillDiagram(r21))))).toEqual(r21);
+  });
+
+  it('fills the tall board: a phone-wide box is width-bound, its picture 34 / 26.25 times as tall', () => {
+    const fit = fitBoard({ w: 388, h: 900 }, { area: 'eighth', areaPart: 2 }, 340);
+    expect(fit.turned).toBe(true);
+    expect(fit.boxW).toBe(388);
+    expect(fit.boxH / fit.boxW).toBeCloseTo(34 / 26.25, 1);
   });
 });
 

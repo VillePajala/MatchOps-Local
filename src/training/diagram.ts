@@ -335,10 +335,15 @@ export function withDrawings(d: DrillDiagram, drawings: DrillDiagramDrawing[]): 
 export const QUARTER_WIDTH_M = 34;
 export const QUARTER_LENGTH_M = 52.5;
 /**
- * The eighth (owner r17; turned r19, 2026-12-14): a quarter cut across - 34 m across x 26.25 m along,
- * LANDSCAPE, drawn as the upper or lower half of the quarter's own picture (the touchline at the side,
- * the goal line at the top or the halfway line at the bottom: areaPartView) and never turned on the
- * screen (displayTurned). The same geometry is written out in trainingPitch.ts (drawEighthPitch,
+ * The eighth (owner r17; r19, r21 2026-12-14): a quarter cut across - 34 m across x 26.25 m along.
+ * STORED landscape (r19, unchanged since): the upper or lower half of the quarter's own picture (the
+ * touchline at the side, the goal line at the top or the halfway line at the bottom: areaPartView).
+ * SHOWN portrait (owner r21): turned like the half pitch (displayTurned), 26.25 m across x 34 m tall,
+ * its goal end on the RIGHT - the halfway line on the left of a halfway eighth, the goal line on the
+ * right of a goal-end one, the touchline at the top (a mirrored piece: at the bottom). The turn is the
+ * display's only, so the stored drawing, its metres, snapping and guides are the r19 ones and nothing
+ * stored is converted (the r17 upright eighth: types.ts eighthFromUpright, which with this turn shows
+ * it exactly as r17 / r18 did). The same geometry is written out in trainingPitch.ts (drawEighthPitch,
  * metresPerPx), sketchImage.ts (the AI sketch's lines), the AI prompt text in aiSketch.ts (units per
  * metre) and types.ts eighthFromUpright (the r17 upright eighth): change them together.
  */
@@ -400,7 +405,7 @@ export function diagramAspect(spec: AreaSpec): number {
       // A true quarter of a full pitch, 34 m across x 52.5 m along (portrait, its goal end at the top, never turned).
       return QUARTER_WIDTH_M / QUARTER_LENGTH_M;
     case 'eighth':
-      // 34 m across x 26.25 m along (landscape, never turned: displayTurned).
+      // 34 m across x 26.25 m along (stored landscape; shown turned, portrait: displayTurned).
       return EIGHTH_WIDTH_M / EIGHTH_LENGTH_M;
     case 'grid': {
       const g = gridSizeOfSpec(spec);
@@ -418,11 +423,10 @@ export function diagramAspect(spec: AreaSpec): number {
  * ask this, so the field never changes direction between them. The stored
  * drawing keeps its one canonical orientation; what is read stays upright
  * (objectDrawnRot / textDrawnRot with this turn).
- * The eighth (owner r19) is never turned though it is wider than long: turned it would stand with the
- * halfway line down its left side, the view the owner did not recognise. It shows as the quarter's
- * half, fitted to the width.
+ * The eighth is turned too (owner r21, 2026-12-14; r19 showed it unturned, landscape): portrait, it
+ * fits the phone better, and it turns the same way as the half pitch - its goal end on the right.
  */
-export const displayTurned = (spec: AreaSpec): boolean => areaOf(spec) !== 'eighth' && diagramAspect(spec) > 1.05;
+export const displayTurned = (spec: AreaSpec): boolean => diagramAspect(spec) > 1.05;
 
 /** The display's turn in degrees clockwise (0 or 90). */
 export const displayTurn = (spec: AreaSpec): 0 | 90 => (displayTurned(spec) ? 90 : 0);
