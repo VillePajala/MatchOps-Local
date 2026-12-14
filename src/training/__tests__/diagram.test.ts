@@ -3271,6 +3271,13 @@ describe('futsal surfaces and the bench (owner r18)', () => {
     expect(s.doc.objects[0].goalSize).toBe('small');
     s = diagramEditorReducer(s, { type: 'court', court: 'soccer' });
     expect(s.doc).toBe(soccer);
+    expect(s.courtFlip).toBeUndefined();
+    // And again: a fresh flip, remembered anew.
+    s = diagramEditorReducer(s, { type: 'court', court: 'futsal' });
+    expect(s.courtFlip?.before).toBe(soccer);
+    expect(diagramEditorReducer(s, { type: 'court', court: 'soccer' }).doc).toBe(soccer);
+    // Loading another drawing forgets the flip.
+    expect(diagramEditorReducer(s, { type: 'reset', diagram: emptyDiagram('half') }).courtFlip).toBeUndefined();
     // Something drawn on futsal first: back to football keeps what is there (no older drawing comes back).
     let t = diagramEditorReducer(initialEditorState(soccer), { type: 'court', court: 'futsal' });
     t = diagramEditorReducer({ ...t, tool: 'cone' }, { type: 'tap', at: [20, 20], hit: null } as never);

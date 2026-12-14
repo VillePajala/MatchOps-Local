@@ -438,7 +438,8 @@ function futsalStarterDiagram(d: DrillDiagram): DrillDiagram {
 export const futsalKit = (text: string): string =>
   text
     .replace(/(^|[\s(/])(pallo)/gi, (_m, pre: string, word: string) => `${pre}${word[0] === 'P' ? 'Futsalpallo' : 'futsalpallo'}${word.slice(5)}`)
-    .replace(/(?<!futsal\s)\b(balls?)\b/gi, 'futsal $1');
+    // No lookbehind (older iOS Safari cannot parse one): the word before is checked in the callback.
+    .replace(/\b(balls?)\b/gi, (word: string, _w: string, at: number, all: string) => (/futsal\s$/i.test(all.slice(0, at)) ? word : `futsal ${word}`));
 
 /** A starter drill as a futsal coach is offered it (owner r18): futsal, on Ruutu, the futsal ball in its kit. */
 export function futsalStarter(drill: Drill): Drill {

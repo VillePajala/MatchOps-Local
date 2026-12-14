@@ -392,6 +392,9 @@ describe('starter drills on the futsal floor (owner r18)', () => {
     expect(futsalKit('futsal balls')).toBe('futsal balls');
     expect(futsalKit('futsalpalloa')).toBe('futsalpalloa');
     expect(futsalKit('kartiota')).toBe('kartiota');
+    // A word that only ends in -pallo is not a ball line.
+    expect(futsalKit('jalkapallomaali')).toBe('jalkapallomaali');
+    expect(futsalKit('2 futsal balls, 4 balls')).toBe('2 futsal balls, 4 futsal balls');
   });
 
   it('each call gets its own array: changing one never changes the next', () => {
