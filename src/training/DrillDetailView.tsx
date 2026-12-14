@@ -49,8 +49,8 @@ const OVER_PILL =
 /**
  * The drill picture as the view's hero (r5 design 5): the whole width, its
  * phases playing on a loop (none under prefers-reduced-motion: the pill steps
- * instead), "▶ Vaihe 2/3" to pause / play and "Koko näyttö" for the large
- * read-only view. A drill without a picture shows an empty pitch.
+ * instead), "▶ Vaihe 2/3" to pause / play and a round ⤢ button ("Koko näyttö") for
+ * the large read-only view. A drill without a picture shows an empty pitch.
  */
 function DrillHero({
   diagram,
@@ -123,7 +123,7 @@ function DrillHero({
       </div>
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 p-3 [&>*]:pointer-events-auto">{children}</div>
       {(count > 1 || onFullscreen) && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 p-3 [&>*]:pointer-events-auto">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-2 p-3 [&>*]:pointer-events-auto">
           {count > 1 && (
             <button
               type="button"
@@ -150,9 +150,16 @@ function DrillHero({
           )}
           <span className="flex-1" />
           {onFullscreen && (
-            <button type="button" onClick={onFullscreen} className={OVER_PILL} data-testid="drill-detail-fullscreen">
-              <HiOutlineArrowsPointingOut className="h-4 w-4" aria-hidden="true" />
-              {t('training.detail.fullscreen', 'Full screen')}
+            // r22: icon only, round like back / star / share, so it covers less of the picture's bottom edge.
+            <button
+              type="button"
+              onClick={onFullscreen}
+              aria-label={t('training.detail.fullscreen', 'Full screen')}
+              title={t('training.detail.fullscreen', 'Full screen')}
+              className={OVER_BTN}
+              data-testid="drill-detail-fullscreen"
+            >
+              <HiOutlineArrowsPointingOut className="h-5 w-5" aria-hidden="true" />
             </button>
           )}
         </div>

@@ -2019,7 +2019,11 @@ describe('DrillLibrary: MatchOps starter drills (part 5, A6c)', () => {
     expect(within(view).getByTestId('drill-detail-phase')).toHaveTextContent('Phase 1/3');
     // Fix C: a starter drill has the star too (kept in the training settings); "Full screen" opens the large view.
     expect(within(view).getByTestId('drill-detail-favorite')).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(within(view).getByTestId('drill-detail-fullscreen'));
+    // r22: the button is icon only; its accessible name (and tooltip) still says "Full screen".
+    const fullBtn = within(view).getByRole('button', { name: 'Full screen' });
+    expect(fullBtn).toHaveAttribute('title', 'Full screen');
+    expect(fullBtn).not.toHaveTextContent('Full screen');
+    fireEvent.click(fullBtn);
     expect(screen.getByTestId('diagram-fullscreen-view')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('diagram-fullscreen-close'));
 
