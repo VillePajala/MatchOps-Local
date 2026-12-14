@@ -367,7 +367,8 @@ export function drawQuarterPitch(
  * halfway line at the bottom (a quarter of the centre circle at the bottom corner). `mirror` puts the
  * touchline on the right (areaPartView). The two edges where it was cut (the pitch's long centre line
  * at the side; across the quarter, at the bottom or the top) are faint dashed lines in every lines
- * style, as the quarter's cut edge.
+ * style, as the quarter's cut edge. This is the board's own (stored) orientation; since r21 every
+ * surface shows it turned, portrait, its goal end on the right (displayTurned).
  */
 export function drawEighthPitch(
   ctx: CanvasRenderingContext2D,

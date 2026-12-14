@@ -365,7 +365,8 @@ export interface DrillDiagram {
    * on a full pitch with one goal at the top: the quarters 0 top-left, 1 top-right, 2 bottom-left,
    * 3 bottom-right; the eighths in rows of two from the top goal line - 0-1 the top goal end, 2-3
    * next to the halfway line in the top half, 4-5 next to it in the bottom half, 6-7 the bottom goal
-   * end. Every piece is drawn with its goal end up (a piece of the far half turned round), so the
+   * end. Every piece is stored with its goal end up (a piece of the far half turned round; an eighth is
+   * shown turned since r21, its goal end on the right: displayTurned), so the
    * pieces differ only by a left-right mirror and, for an eighth, by which end it is (areaPartView);
    * the board keeps its shape and the items their places when the piece changes.
    * Absent on a quarter = 0 (the only quarter before r19). An eighth always stores it: one without it
@@ -517,7 +518,8 @@ export const areaPartOf = (spec: AreaSpec): number | null => {
 };
 
 /**
- * How a piece is drawn (owner r19), always with its goal end up: `mirror` = its touchline on the
+ * How a piece is drawn on its board (owner r19), always with its goal end up (an eighth is shown turned
+ * since r21, its goal end on the right, its touchline at the top: displayTurned): `mirror` = its touchline on the
  * right (the top-right piece, or a piece of the far half that was turned round from the left), and
  * for an eighth `goalEnd` = the half of its quarter at the goal line (else the half at the halfway
  * line). The quarter's default piece and the eighth's are unmirrored.

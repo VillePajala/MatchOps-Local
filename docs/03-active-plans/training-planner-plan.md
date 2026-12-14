@@ -1182,8 +1182,8 @@ The owner used the Iteration 2 build and gave two observations about the diagram
     only the default piece (an AI eighth is stored on it); the coach moves it in the editor.
   - **The eighth's orientation:** the owner did not recognise r17's upright eighth (the halfway line
     down the left). It is now drawn as the upper or lower half of the quarter's picture: LANDSCAPE,
-    34 m across x 26.25 m along, the touchline at the side. It is never turned on the screen (turned, it
-    would show exactly the rejected view): it is fitted to the width, like an un-turned wide Ruutu. An
+    34 m across x 26.25 m along, the touchline at the side. (r19 showed it unturned, fitted to the width;
+    since r21 it is shown turned, portrait - see the r21 bullet below; the stored form is unchanged.) An
     eighth always stores its piece; one without it was drawn by r17 / r18 (upright) and is read as
     piece 2 (the same piece) with everything turned a quarter counter-clockwise onto the new board, so
     nothing moves on the pitch (`eighthFromUpright`; facings turn, texts stay upright, a gate's or a
@@ -1227,6 +1227,26 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   re-save there drops it (the drawing reads on the default again); accepted, nothing else moves. The
   match view's futsal court is a separate drawing (`SoccerField`, `FUTSAL_FIELD_CONFIG`) and stays as
   it is: its canvas takes the screen's shape, so a size would change nothing there.
+
+- **Done 2026-12-14 (PR #1215, owner-approved batch r21, input `matchops-design/r16-batch/havainnot.md`
+  "r21"):** the eighth is SHOWN in portrait, 26.25 m across x 34 m tall, to fit the phone better. It
+  turns the same way as the half pitch (`displayTurned`, the one display transform): its goal end on
+  the RIGHT - a halfway-line eighth has the halfway line and the centre circle's quarter on the left, a
+  goal-end eighth the goal line, half goal, corner arc and penalty-area edge on the right; the
+  touchline is at the top (a mirrored piece: at the bottom). The mini-pitch piece picker still shows
+  the whole pitch goal-up. Only the display turns: the STORED form is the r19 landscape one (34 x
+  26.25, goal end up), so no drawing is converted, no marker is needed and none can be turned twice.
+  The forms, each tested (diagram.test.ts "the eighth shown portrait"): r17 / r18 upright (no
+  `areaPart`) is turned once on read (`eighthFromUpright`, as since r19) and the display's turn then
+  shows it exactly as r17 / r18 did (every item on the same screen spot, facing the same way); r19 /
+  r20 (with `areaPart`) and r21 are the same stored form, read as stored and shown turned. The 24
+  eighth starters needed no change in the source: they keep their spot on the pitch and are shown
+  turned with it (they look as in r18 again). Metres, edge snapping, guides, landmarks, the share
+  picture, PDF, library cards, the full screen and the AI sketch pad follow the display transform; the
+  AI is still told and sent the stored orientation (as for the half pitch). The editor keeps 17 px on
+  the right of a goal-end eighth for its net (as the turned half pitch). Older builds: r19 / r20 read
+  an r21 eighth exactly as their own (the same data) and show it landscape; r17 / r18 behave as
+  recorded under r19 (the same accepted risk); production reads it as the full pitch.
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 
