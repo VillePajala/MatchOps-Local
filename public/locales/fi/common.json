@@ -3979,7 +3979,7 @@
       "gridSizeLabel": "Ruudun koko:",
       "gridSize": "kun alue on Ruutu, valitse ⋯-valikosta valmis koko tai oma koko metreinä. Ruutu muuttaa muotoaan, ja merkit pysyvät samoilla kohdilla. Metrit lasketaan tästä koosta.",
       "goalLabel": "Maalit:",
-      "goal": "kun lisäät tai vedät maalin viivan lähelle, se asettuu viivalle verkko ulospäin.",
+      "goal": "kun lisäät tai vedät maalin viivan lähelle, se asettuu viivalle verkko ulospäin. Maalin koon valitset paneelista: 8v8-maali, pieni tai täysikokoinen.",
       "gateLabel": "Portti:",
       "gate": "kaksi kartiota yhtenä merkkinä. Valitse portti ja vedä sen kartiosta, niin leveys muuttuu ja näkyy metreinä. Välinelistaan portti tulee kahtena kartiona.",
       "severalLabel": "Useita kerralla:",
@@ -4705,6 +4705,7 @@
         "full": "Koko kenttä",
         "half": "Puolikas",
         "quarter": "Neljännes",
+        "eighth": "Kahdeksannes",
         "grid": "Ruutu"
       },
       "tools": "Työkalut",
@@ -4730,7 +4731,7 @@
         "ladder": "Tikkaat",
         "hurdle": "Aita",
         "ring": "Rengas",
-        "goal": "Iso maali",
+        "goal": "Maali",
         "balls": "Pallokasa",
         "gate": "Portti",
         "rebounder": "Palautusseinä",
@@ -4895,7 +4896,18 @@
       },
       "turn90Short": "90°",
       "itemMore": "Valinnan muut toiminnot",
-      "orderNone": "Samalla tasolla ei ole muita merkkejä."
+      "orderNone": "Samalla tasolla ei ole muita merkkejä.",
+      "goalSize": "Maalin koko",
+      "goalSizeName": {
+        "8v8": "8v8-maali",
+        "small": "Pieni maali",
+        "full": "Täysikokoinen"
+      },
+      "goalSizeDims": {
+        "8v8": "5 × 2 m",
+        "small": "3 × 2 m",
+        "full": "7,32 × 2,44 m"
+      }
     },
     "focus": {
       "warmup": "Lämmittely",
@@ -5502,6 +5514,10 @@
         "ball_other": "palloa",
         "goal_small_one": "pikkumaali",
         "goal_small_other": "pikkumaalia",
+        "goal_3x2_one": "pieni maali 3 × 2 m",
+        "goal_3x2_other": "pientä maalia 3 × 2 m",
+        "goal_8v8_one": "8v8-maali",
+        "goal_8v8_other": "8v8-maalia",
         "goal_one": "maali",
         "goal_other": "maalia",
         "bib_one": "liivi",

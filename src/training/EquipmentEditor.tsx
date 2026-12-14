@@ -14,6 +14,7 @@ import {
   diagramHasKind,
   equipmentGroups,
   equipmentText,
+  kindIconType,
   kindName,
   syncEquipment,
   type DiagramEquipment,
@@ -79,7 +80,7 @@ function EquipmentGlyph({ kind, px, glyph, testId }: { kind: EquipmentKind | und
         <path d="M8 3h3.2a1.8 1.8 0 0 0 3.6 0H18l4 4-3 3-1-1v14H8V9l-1 1-3-3z" fill="#ff7a1a" stroke="#0b1324" strokeWidth={1.2} strokeLinejoin="round" />
       </svg>
     );
-  else inner = <ObjectIcon type={kind} id={id} px={glyph} />;
+  else inner = <ObjectIcon type={kindIconType(kind)} id={id} px={glyph} />;
   return (
     <MagnetDisc px={px} testId={testId}>
       {inner}

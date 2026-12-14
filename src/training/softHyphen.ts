@@ -25,6 +25,10 @@ const SEAMS: readonly string[] = [
   'lämmit|tely',
   'palautus|seinä',
   'kulma|lippu',
+  // Owner r17: the fifth area's name under its pictogram ("Kahdek-/sannes" in a 61 px button).
+  'kahdek|sannes',
+  // ... and the goal size "Täysi-/kokoinen" in a 104 px button.
+  'täysi|kokoinen',
 ];
 
 const RULES = SEAMS.map((seam) => {

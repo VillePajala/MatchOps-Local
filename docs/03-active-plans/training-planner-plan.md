@@ -1115,6 +1115,25 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   last to phased drills), `gridSize` and `pitchLines`. The AI sketch answer carries `gridSize`.
   An arrow's shaft no longer cuts a U-turn route short (a slalom dribble drew straight through
   its cones). The style guide keeps "lautaskartio" (owner 13.12.2026).
+- **Done 2026-12-14 (PR #1215, owner-approved batch r17, inputs `matchops-design/r17-batch/`):**
+  a fifth area, Kahdeksannes / Eighth (`eighth`): the halfway-line eighth of the pitch, 26.25 x 34 m,
+  upright - the touchline on top, the halfway line on the left, a quarter of the centre circle, the
+  two cut edges faint and dashed (`drawEighthPitch`: the whole pitch turned a quarter, metres each
+  way between the lines). No goal and no penalty area; every lines style; metres, edge snapping,
+  cards, read view, share picture, PDF and the AI sketch (area enum, its sketch picture) know it.
+  Order in the start card and the "..." menu: Koko kenttä, Puolikas, Neljännes, Kahdeksannes, Ruutu
+  ("Kahdek-/sannes" breaks at its soft hyphen). An older app reads `eighth` as `full`, and a re-save
+  from it stores `full` and drops `goalSize` (the coordinates stay). The goal (`goal`) has an
+  optional `goalSize`: `8v8` (5 x 2 m, drawn 3.5 r wide), `small` (3 x 2 m, 2.7 r) and `full`
+  (7.32 x 2.44 m, 4.6 r, also what a goal without a size draws, so old drawings are unchanged); the
+  depth is the same for each. A new goal is the 8v8 goal; the selection panel shows the three sizes
+  (the FI tool name is now "Maali"); the kit list counts `goal_8v8` / `goal_3x2` apart (the mini
+  goal `goal_small` stays, EN "Mini goal"). Starter drills: no drill on the half any more - the four
+  half drills on a quarter with an 8v8 goal and keeper on its end line, games of 5v5 and up on a
+  whole quarter (4v4 with keepers and with wingers: 3 x 2 m goals, wingers played across),
+  smaller games and the tag / dribbling drills on an eighth (an Alue only when it is clearly
+  smaller, always centred), juniors' portable goals only, faint lines; three Ruutu sizes trimmed
+  (16 x 16, 15 x 15, 15 x 20 m); "alue" -> "kenttä" in four drills' texts.
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 

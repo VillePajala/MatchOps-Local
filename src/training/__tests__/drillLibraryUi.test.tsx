@@ -565,7 +565,8 @@ describe('DrillDiagramEditor', () => {
     // A pick from the row is sticky: the goal, then two poles.
     fireEvent.click(screen.getByTestId('diagram-tool-goal'));
     tapBoard(170, 20);
-    expect(lastDiagram(onChange).objects).toEqual([{ type: 'goal', x: 34, y: 8 }]);
+    // A new goal is the portable 8v8 goal (owner r17).
+    expect(lastDiagram(onChange).objects).toEqual([{ type: 'goal', goalSize: '8v8', x: 34, y: 8 }]);
     // Down to its row: the goal is there and lit.
     expect(screen.getByTestId('diagram-sheet')).toHaveAttribute('data-state', 'collapsed');
     expect(screen.getByTestId('diagram-tool-goal')).toHaveAttribute('aria-pressed', 'true');
@@ -697,6 +698,7 @@ describe('DrillDiagramEditor', () => {
       'diagram-start-area-full',
       'diagram-start-area-half',
       'diagram-start-area-quarter',
+      'diagram-start-area-eighth',
       'diagram-start-area-grid',
       'diagram-templates-all',
       'diagram-template-rondo4v1',
@@ -836,8 +838,8 @@ describe('DrillDiagramEditor', () => {
       expect(open).toHaveAttribute('aria-expanded', 'true');
       const group = within(screen.getByRole('menu', { name: 'More actions' })).getByRole('group', { name: 'Pitch' });
       const items = within(group).getAllByRole('menuitemradio');
-      // Owner 2026-12-12: Koko kenttä · Puolikas · Neljännes · Ruutu.
-      expect(items.map((i) => i.getAttribute('data-testid'))).toEqual(['diagram-area-full', 'diagram-area-half', 'diagram-area-quarter', 'diagram-area-grid']);
+      // Owner r17: Koko kenttä · Puolikas · Neljännes · Kahdeksannes · Ruutu.
+      expect(items.map((i) => i.getAttribute('data-testid'))).toEqual(['diagram-area-full', 'diagram-area-half', 'diagram-area-quarter', 'diagram-area-eighth', 'diagram-area-grid']);
       items.forEach((i) => expect(i.querySelector('[data-pictogram]')).not.toBeNull());
       // The current area is checked and has the focus.
       expect(screen.getByTestId('diagram-area-half')).toHaveAttribute('aria-checked', 'true');
@@ -1138,7 +1140,7 @@ describe('DrillDiagramEditor: phases (#33)', () => {
  */
 describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (owner 2026-12-13)', () => {
   /** @critical the approved menu: the field row, two switches, the colours, the guide and Clear - nothing else. */
-  it('"...": KENTTÄ as four pictograms, snap, colours, select several (with its subline), how to draw, a separate red Clear', () => {
+  it('"...": KENTTÄ as five pictograms, snap, colours, select several (with its subline), how to draw, a separate red Clear', () => {
     renderEditor(<DrillDiagramEditor value={{ ...drill().diagram!, area: 'quarter' }} onChange={jest.fn()} />);
     fireEvent.click(screen.getByTestId('diagram-actions-open'));
     const menu = screen.getByTestId('diagram-actions-menu');
@@ -1147,6 +1149,7 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
       'diagram-area-full',
       'diagram-area-half',
       'diagram-area-quarter',
+      'diagram-area-eighth',
       'diagram-area-grid',
       'diagram-snap-guides',
       'diagram-snap-grid',

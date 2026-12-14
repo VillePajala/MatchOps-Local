@@ -31,7 +31,7 @@ import { TextParagraphs, categoryLabel, drillAgeLabel, focusTagLabel, pointsHead
 import { displayAspect, emptyDiagram } from './diagram';
 import { MagnetDisc, ObjectIcon } from './diagramShapes';
 import { playerRangeText } from './drillLibrary';
-import { equipmentText, kindOfNoun, resolveEquipment, syncEquipment, type EquipmentKind } from './equipment';
+import { equipmentText, kindIconType, kindOfNoun, resolveEquipment, syncEquipment, type EquipmentKind } from './equipment';
 import { canShareDrill, drillShareText, shareDrill } from './shareDrill';
 import { useTrainingSentryArea } from './TrainingModal';
 import type { Drill, DrillDiagram } from './types';
@@ -173,7 +173,7 @@ function EquipmentMagnet({ kind }: { kind: EquipmentKind | undefined }) {
         <path d="M8 3h3.2a1.8 1.8 0 0 0 3.6 0H18l4 4-3 3-1-1v14H8V9l-1 1-3-3z" fill="#ff7a1a" stroke="#0b1324" strokeWidth={1.2} strokeLinejoin="round" />
       </svg>
     );
-  else inner = <ObjectIcon type={kind} id={id} px={26} />;
+  else inner = <ObjectIcon type={kindIconType(kind)} id={id} px={26} />;
   return <MagnetDisc px={44}>{inner}</MagnetDisc>;
 }
 
