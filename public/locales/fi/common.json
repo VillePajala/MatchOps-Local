@@ -4003,8 +4003,11 @@
       "lookLabel": "Koko ja viivat:",
       "look": "alapaneelin napista voit pienentää tai suurentaa merkkejä ja näyttää kentästä vain rajat tai himmeät viivat.",
       "moreLabel": "Kenttä, kiinnitys ja värit",
-      "more": "ovat ⋯-valikossa. ↶ kumoaa edellisen muutoksen."
-    }
+      "more": "ovat ⋯-valikossa. ↶ kumoaa edellisen muutoksen.",
+      "pieceLabel": "Kentän kohta:",
+      "piece": "kun alue on Neljännes tai Kahdeksannes, napauta ⋯-valikon pikkukentästä kohtaa, jossa harjoite tehdään. Kuvassa maalipää on aina ylhäällä, ja merkit pysyvät paikoillaan."
+    },
+    "trainingSport": "Laji: valitse harjoitteelle tai treeneille jalkapallo tai futsal. Harjoitteissa ja harjoitetta lisätessä Laji-napeilla näet yhden lajin harjoitteet."
   },
   "aiSettings": {
     "title": "Äänimuistiinpanot ja tekoäly",
@@ -4908,6 +4911,21 @@
         "8v8": "5 × 2 m",
         "small": "3 × 2 m",
         "full": "7,32 × 2,44 m"
+      },
+      "pieceTitle": "Kohta kentällä",
+      "pieceHint": "Napauta kohtaa, jossa harjoite tehdään. Piirros pysyy ennallaan.",
+      "pieceName": "{{row}}, {{side}}",
+      "pieceSide": {
+        "left": "vasen laita",
+        "right": "oikea laita"
+      },
+      "pieceRow": {
+        "quarterTop": "Yläpää",
+        "quarterBottom": "Alapää",
+        "eighthTopGoal": "Yläpään maalin puoli",
+        "eighthTopHalfway": "Yläpään keskiviivan puoli",
+        "eighthBottomHalfway": "Alapään keskiviivan puoli",
+        "eighthBottomGoal": "Alapään maalin puoli"
       }
     },
     "focus": {

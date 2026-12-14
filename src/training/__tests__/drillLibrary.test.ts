@@ -312,13 +312,12 @@ describe('ages (#31)', () => {
 });
 
 describe('the coach\'s sports and the practice\'s sport (owner r18)', () => {
-  it('a coach with a futsal team is a futsal coach; the main sport is what most teams play', () => {
-    expect(coachSports([{ gameType: 'soccer' }])).toEqual({ futsal: false, main: 'soccer' });
-    expect(coachSports([{ gameType: 'futsal' }])).toEqual({ futsal: true, main: 'futsal' });
-    expect(coachSports([{ gameType: 'soccer' }, { gameType: 'futsal' }])).toEqual({ futsal: true, main: 'soccer' });
-    // An own futsal drill also counts (a starter never does).
-    expect(coachSports([], [{ gameType: 'futsal', source: 'own' }])).toEqual({ futsal: true, main: 'soccer' });
-    expect(coachSports([], [{ gameType: 'futsal', source: 'starter' }]).futsal).toBe(false);
+  it('the main sport is what most teams play (a tie or no teams: soccer; owner r19: nothing else is gated on it)', () => {
+    expect(coachSports([{ gameType: 'soccer' }])).toEqual({ main: 'soccer' });
+    expect(coachSports([{ gameType: 'futsal' }])).toEqual({ main: 'futsal' });
+    expect(coachSports([{ gameType: 'soccer' }, { gameType: 'futsal' }])).toEqual({ main: 'soccer' });
+    expect(coachSports([{ gameType: 'futsal' }, { gameType: 'futsal' }, {}])).toEqual({ main: 'futsal' });
+    expect(coachSports([])).toEqual({ main: 'soccer' });
   });
 
   /** @critical a coach whose only team is a futsal team gets futsal practices. */
@@ -403,9 +402,11 @@ describe('starter drills on the futsal floor (owner r18)', () => {
     expect(starterDrillsFor('fi', 'futsal')[0].id).not.toBe(a[0].id);
   });
 
-  it('an eighth becomes a 20 x 26 m Ruutu (about the same shape)', () => {
+  it('an eighth becomes a 20 x 15 m Ruutu (about the same landscape shape, r19); its piece goes', () => {
     const eighth = STARTER_DRILL_DEFS.find((d) => d.indoor && d.id === 'starter_1v1_end_line');
     expect(eighth).toBeTruthy();
-    expect(futsal.find((d) => d.id === 'starter_1v1_end_line')?.diagram?.gridSize).toEqual({ w: 20, h: 26 });
+    const onFutsal = futsal.find((d) => d.id === 'starter_1v1_end_line')?.diagram;
+    expect(onFutsal?.gridSize).toEqual({ w: 20, h: 15 });
+    expect(onFutsal).not.toHaveProperty('areaPart');
   });
 });

@@ -21,6 +21,7 @@ import {
   clampPoint,
   countDiagram,
   diagramAspect,
+  displayTurn,
   diagramEditorReducer,
   emptyDiagram,
   hitTest,
@@ -2706,6 +2707,66 @@ describe('smart guides (owner 2026-12-13)', () => {
     expect(half.ys.every((y) => y > 5 && y < 257)).toBe(true);
     expect(pitchLandmarks('grid', 340, 340, soccer)).toEqual({ xs: [170], ys: [170] });
     expect(pitchLandmarks('quarter', 340, 525, getFieldConfig('futsal')).xs).toEqual([170]);
+    // Owner r19: an eighth at the goal end has the quarter's penalty spot (its upper half); at the halfway line, its middles only.
+    const goalEnd = pitchLandmarks('eighth', 340, 262, soccer, 0);
+    const pitchH = 2 * (2 * 262 - 10) - 10;
+    expect(goalEnd.ys).toContain(5 + pitchH * soccer.penaltySpotDistance);
+    expect(pitchLandmarks('eighth', 340, 262, soccer, 2)).toEqual({ xs: [170], ys: [131] });
+  });
+});
+
+/** Owner r19 (2026-12-14): any of the 4 quarters or 8 eighths; the board and the items stay. */
+describe('the piece of the pitch in the editor (r19)', () => {
+  const withItems = (d: DrillDiagram): DrillDiagram => ({ ...d, players: [{ id: 'p1', x: 10, y: 20, side: 'A' }], objects: [{ type: 'cone', x: 30, y: 40 }] });
+
+  it('a new eighth says its default piece; a new quarter keeps it implicit', () => {
+    expect(emptyDiagram('eighth').areaPart).toBe(2);
+    expect(emptyDiagram('eighth', 'soccer', 6).areaPart).toBe(6);
+    expect(emptyDiagram('quarter')).not.toHaveProperty('areaPart');
+    expect(emptyDiagram('quarter', 'soccer', 3).areaPart).toBe(3);
+    expect(emptyDiagram('eighth', 'futsal')).not.toHaveProperty('areaPart');
+  });
+
+  /** @critical a piece change only changes the markings: one undo step, every item where it was */
+  it('areaPart: the items keep their places, one undo step; an out-of-range or the same piece changes nothing', () => {
+    const d = withItems(emptyDiagram('eighth'));
+    const s0 = initialEditorState(d);
+    const s1 = diagramEditorReducer(s0, { type: 'areaPart', part: 5 });
+    expect(s1.diagram.areaPart).toBe(5);
+    expect(s1.diagram.players).toEqual(d.players);
+    expect(s1.diagram.objects).toEqual(d.objects);
+    expect(s1.past).toHaveLength(1);
+    expect(diagramEditorReducer(s1, { type: 'undo' }).diagram.areaPart).toBe(2);
+    expect(diagramEditorReducer(s1, { type: 'areaPart', part: 5 })).toBe(s1);
+    expect(diagramEditorReducer(s1, { type: 'areaPart', part: 8 })).toBe(s1);
+    // A quarter's piece 0 is not stored (absent = 0).
+    const q = diagramEditorReducer(diagramEditorReducer(initialEditorState(emptyDiagram('quarter')), { type: 'areaPart', part: 2 }), { type: 'areaPart', part: 0 });
+    expect(q.diagram).not.toHaveProperty('areaPart');
+    // No pieces on the half.
+    const half = initialEditorState(emptyDiagram('half'));
+    expect(diagramEditorReducer(half, { type: 'areaPart', part: 1 })).toBe(half);
+  });
+
+  it('the area: quarter <-> eighth keeps the corner; any other area drops the piece; clearing keeps it', () => {
+    let s = initialEditorState(emptyDiagram('quarter', 'soccer', 3));
+    s = diagramEditorReducer(s, { type: 'area', area: 'eighth' });
+    expect(s.diagram.areaPart).toBe(5);
+    s = diagramEditorReducer(s, { type: 'area', area: 'quarter' });
+    expect(s.diagram.areaPart).toBe(3);
+    s = diagramEditorReducer(s, { type: 'area', area: 'full' });
+    expect(s.diagram).not.toHaveProperty('areaPart');
+    s = diagramEditorReducer(s, { type: 'area', area: 'eighth' });
+    expect(s.diagram.areaPart).toBe(2);
+    s = diagramEditorReducer(diagramEditorReducer(initialEditorState(withItems(emptyDiagram('eighth', 'soccer', 7))), { type: 'clear' }), { type: 'undo' });
+    expect(s.diagram.areaPart).toBe(7);
+    const cleared = diagramEditorReducer(initialEditorState(withItems(emptyDiagram('eighth', 'soccer', 7))), { type: 'clear' });
+    expect(cleared.diagram.areaPart).toBe(7);
+  });
+
+  it('the eighth is landscape (34 x 26.25 m) and never shown turned; metres across are the quarter\'s', () => {
+    expect(diagramAspect('eighth')).toBeCloseTo(34 / 26.25, 6);
+    expect(displayTurn('eighth')).toBe(0);
+    expect(metresPerPx('eighth', 340, 262)[0]).toBeCloseTo(metresPerPx('quarter', 340, 525)[0], 6);
   });
 });
 

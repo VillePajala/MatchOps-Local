@@ -1,7 +1,7 @@
 import { copyStarterDrill, filterDrills } from '../drillLibrary';
 import { AGE_PRESETS, filterByAge } from '../drillLibrary';
 import { STARTER_DRILL_DEFS, getStarterDrills, isStarterDrill } from '../starterDrills';
-import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, normalizeDrill, validateDrillForSave } from '../types';
+import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, normalizeDrill, normalizeDrillDiagram, validateDrillForSave } from '../types';
 import { diagramAtFrame, frameCount } from '../diagram';
 import { ValidationError } from '@/interfaces/DataStoreErrors';
 
@@ -325,6 +325,18 @@ describe('starter drills: r17 area and goal rules', () => {
       expect([d.id, Math.abs(z.x + z.w / 2 - 34) <= 0.5]).toEqual([d.id, true]);
     }
   });
+
+  /** @critical owner r19: an eighth starter is on the landscape eighth and says its piece, so it is never read as an old upright one */
+  it('every eighth starter stores its piece (the halfway-line eighth) and reads back unchanged', () => {
+    const eighths = STARTER_DRILL_DEFS.filter((x) => x.diagram.area === 'eighth');
+    expect(eighths.length).toBeGreaterThanOrEqual(20);
+    for (const d of eighths) {
+      expect([d.id, d.diagram.areaPart]).toEqual([d.id, 2]);
+      expect([d.id, normalizeDrillDiagram(JSON.parse(JSON.stringify(d.diagram)))]).toEqual([d.id, d.diagram]);
+    }
+    // No other starter carries a piece it does not need (a quarter's default is implicit).
+    for (const d of STARTER_DRILL_DEFS.filter((x) => x.diagram.area !== 'eighth')) expect([d.id, d.diagram.areaPart]).toEqual([d.id, undefined]);
+  });
 });
 
 describe('starter drills: redrawn slalom routes', () => {
@@ -353,13 +365,14 @@ describe('starter drills: redrawn slalom routes', () => {
   it('the slalom weaves: its waypoints pass the cones on alternate sides', () => {
     const d = byId('starter_dribble_slalom').diagram;
     const route = d.arrows[0];
-    const lane = d.objects.filter((o) => o.type === 'cone' && o.x === route.from[0]).sort((a, b) => b.y - a.y);
+    // The lane runs across the eighth (r19: landscape) from the route's start.
+    const lane = d.objects.filter((o) => o.type === 'cone' && o.y === route.from[1]).sort((a, b) => b.x - a.x);
     expect(lane).toHaveLength(5);
     const sides = lane.map((cone) => {
-      const beside = route.via!.find(([, y]) => y === cone.y)!;
-      return Math.sign(beside[0] - cone.x);
+      const beside = route.via!.find(([x]) => x === cone.x)!;
+      return Math.sign(beside[1] - cone.y);
     });
-    expect(sides).toEqual([1, -1, 1, -1, 1]);
+    expect(sides).toEqual([-1, 1, -1, 1, -1]);
   });
 
   /** Owner review 1 (2026-12-09): "Kuljetus ja laukaus" is not a slalom - the text (r16) says "kartioiden sisäpuolelta". */

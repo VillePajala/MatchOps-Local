@@ -70,6 +70,11 @@ import {
   courtOf,
   courtOfSpec,
   withCourt,
+  ROTATABLE_OBJECTS,
+  areaPartAcross,
+  areaPartField,
+  areaPartOf,
+  validAreaPart,
 } from './types';
 
 export type DiagramPoint = [number, number];
@@ -103,8 +108,8 @@ export const isPlayerTool = (tool: DiagramTool): tool is PlayerTool => (PLAYER_T
 export const isObjectTool = (tool: DiagramTool): tool is DrillObjectType =>
   (DRILL_OBJECT_TYPES as readonly string[]).includes(tool);
 
-/** Things that point somewhere and can be turned (owner: goals, mannequins, ladders, hurdles; r14: a gate, a rebounder; r18: a bench). */
-export const ROTATABLE_OBJECTS: readonly DrillObjectType[] = ['goal', 'goal_small', 'mannequin', 'ladder', 'hurdle', 'gate', 'rebounder', 'bench'];
+/** Things that point somewhere and can be turned (defined in types.ts: the old eighth's turn needs them too). */
+export { ROTATABLE_OBJECTS };
 
 /**
  * Orientation (Treenit phase 1, E; round 2). The stored drawing has ONE
@@ -283,11 +288,14 @@ export function stepItemScale(current: number, dir: -1 | 1): number {
   return [...steps].reverse().find((s) => s < current - 1e-6) ?? current;
 }
 
-export const emptyDiagram = (area: DrillDiagramArea = 'half', court: GameType = 'soccer'): DrillDiagram => {
+export const emptyDiagram = (area: DrillDiagramArea = 'half', court: GameType = 'soccer', part?: number): DrillDiagram => {
   const k = defaultItemScale(area);
+  const on = areaOnCourt(area, court);
   return {
     v: DRILL_DIAGRAM_VERSION,
-    area: areaOnCourt(area, court),
+    area: on,
+    // The piece of the pitch (owner r19): an eighth always says which.
+    ...areaPartField(on, part),
     players: [],
     objects: [],
     arrows: [],
@@ -321,14 +329,15 @@ export function withDrawings(d: DrillDiagram, drawings: DrillDiagramDrawing[]): 
 export const QUARTER_WIDTH_M = 34;
 export const QUARTER_LENGTH_M = 52.5;
 /**
- * The eighth (owner r17, 2026-12-14): a quarter cut across, the half next to the halfway line - 34 m
- * along the halfway line x 26.25 m. Stored and shown UPRIGHT: 26.25 m across (x) x 34 m along (y),
- * the touchline at the top, the halfway line on the left, the centre circle's quarter bottom-left.
- * The same geometry is written out in trainingPitch.ts (drawEighthPitch, metresPerPx), sketchImage.ts
- * (the AI sketch's arc) and the AI prompt text in aiSketch.ts (units per metre): change them together.
+ * The eighth (owner r17; turned r19, 2026-12-14): a quarter cut across - 34 m across x 26.25 m along,
+ * LANDSCAPE, drawn as the upper or lower half of the quarter's own picture (the touchline at the side,
+ * the goal line at the top or the halfway line at the bottom: areaPartView) and never turned on the
+ * screen (displayTurned). The same geometry is written out in trainingPitch.ts (drawEighthPitch,
+ * metresPerPx), sketchImage.ts (the AI sketch's lines), the AI prompt text in aiSketch.ts (units per
+ * metre) and types.ts eighthFromUpright (the r17 upright eighth): change them together.
  */
-export const EIGHTH_WIDTH_M = QUARTER_LENGTH_M / 2;
-export const EIGHTH_LENGTH_M = QUARTER_WIDTH_M;
+export const EIGHTH_WIDTH_M = QUARTER_WIDTH_M;
+export const EIGHTH_LENGTH_M = QUARTER_LENGTH_M / 2;
 
 /**
  * The futsal court (owner r18, 2026-12-14): 20 m across x 40 m along; its half 20 x 20 m (a square,
@@ -369,7 +378,7 @@ export function diagramAspect(spec: AreaSpec): number {
       // A true quarter of a full pitch, 34 m across x 52.5 m along (portrait, its goal end at the top, never turned).
       return QUARTER_WIDTH_M / QUARTER_LENGTH_M;
     case 'eighth':
-      // 26.25 m across x 34 m along (upright, never turned).
+      // 34 m across x 26.25 m along (landscape, never turned: displayTurned).
       return EIGHTH_WIDTH_M / EIGHTH_LENGTH_M;
     case 'grid': {
       const g = gridSizeOfSpec(spec);
@@ -387,8 +396,11 @@ export function diagramAspect(spec: AreaSpec): number {
  * ask this, so the field never changes direction between them. The stored
  * drawing keeps its one canonical orientation; what is read stays upright
  * (objectDrawnRot / textDrawnRot with this turn).
+ * The eighth (owner r19) is never turned though it is wider than long: turned it would stand with the
+ * halfway line down its left side, the view the owner did not recognise. It shows as the quarter's
+ * half, fitted to the width.
  */
-export const displayTurned = (spec: AreaSpec): boolean => diagramAspect(spec) > 1.05;
+export const displayTurned = (spec: AreaSpec): boolean => areaOf(spec) !== 'eighth' && diagramAspect(spec) > 1.05;
 
 /** The display's turn in degrees clockwise (0 or 90). */
 export const displayTurn = (spec: AreaSpec): 0 | 90 => (displayTurned(spec) ? 90 : 0);
@@ -3029,6 +3041,8 @@ export type DiagramEditorAction =
   | { type: 'undo' }
   | { type: 'clear' }
   | { type: 'area'; area: DrillDiagramArea }
+  /** Which piece of the pitch the quarter or the eighth is (owner r19): the items keep their places. */
+  | { type: 'areaPart'; part: number }
   /** Phases (#33): show frame `index`; "+" duplicates the frame shown; delete / move the frame shown. */
   | { type: 'frame'; index: number }
   | { type: 'addFrame' }
@@ -3570,7 +3584,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       return isDiagramEmpty(state.diagram) && !hasPhases(state.doc)
         ? state
         : // The drawing keeps its teams' colours and its size for the marks.
-          commitFrames(state, withItemScale({ ...emptyDiagram(state.diagram.area, courtOf(state.diagram)), ...(state.diagram.teams ? { teams: state.diagram.teams } : {}) }, itemScaleOf(state.diagram)), 0);
+          commitFrames(state, withItemScale({ ...emptyDiagram(state.diagram.area, courtOf(state.diagram), areaPartOf(state.diagram) ?? undefined), ...(state.diagram.teams ? { teams: state.diagram.teams } : {}) }, itemScaleOf(state.diagram)), 0);
     case 'frame': {
       const index = Math.max(0, Math.min(frameCount(state.doc) - 1, action.index));
       if (index === state.frame) return state;
@@ -3596,11 +3610,20 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       // A futsal drawing has no quarter or eighth (owner r18).
       const area = areaOnCourt(action.area, courtOf(state.diagram));
       if (area === state.diagram.area) return state;
-      const next = { ...state.diagram, area };
+      // The piece goes along between the quarter and the eighth (the same corner of the pitch), else the new area's default.
+      const { areaPart: _p, ...rest } = state.diagram;
+      const next = { ...rest, area, ...areaPartField(area, areaPartAcross(state.diagram.area, areaPartOf(state.diagram), area)) };
       // A new, still empty drawing takes the new area's size for the marks (unless the coach picked one);
       // a drawing with content keeps its look.
       const fresh = isDiagramEmpty(state.diagram) && !hasPhases(state.doc) && itemScaleOf(state.diagram) === defaultItemScale(state.diagram.area);
       return commit(state, fresh ? withItemScale(next, defaultItemScale(area)) : next);
+    }
+    case 'areaPart': {
+      // Only the pitch's markings change: the board keeps its shape and every item its place (one undo step).
+      const part = validAreaPart(state.diagram.area, action.part);
+      if (part === undefined || part === areaPartOf(state.diagram)) return state;
+      const { areaPart: _p, ...rest } = state.diagram;
+      return commit(state, { ...rest, ...areaPartField(state.diagram.area, part) });
     }
     case 'reset':
       return initialEditorState(action.diagram);

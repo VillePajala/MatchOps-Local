@@ -30,7 +30,6 @@ import {
 } from '@/styles/modalStyles';
 import DrillDiagramEditor from './DrillDiagramEditor';
 import SportChoice from './SportChoice';
-import { useCoachSports } from './useDrills';
 import type { GameType } from '@/types/game';
 import EquipmentEditor from './EquipmentEditor';
 import { equipmentForSave, resolveEquipment, syncEquipment } from './equipment';
@@ -342,9 +341,6 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
   const [adaptOpen, setAdaptOpen] = useState({ easier: !!initial.easier, harder: !!initial.harder });
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
-  // "Laji" shows only to a coach with a futsal team, or on a drill that is already futsal (owner r18).
-  const sports = useCoachSports();
-  const showSport = sports.futsal || drill.gameType === 'futsal';
   // The equipment follows the drawing (P): its things as rows, the coach's own rows untouched.
   const equipment = useMemo(() => syncEquipment(draft.equipment, draft.diagram), [draft.equipment, draft.diagram]);
   // An AI draft is unsaved work from the start: leaving it asks first.
@@ -588,16 +584,21 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
 
         {/* The facts as compact rows: minutes, players, type, ages */}
         <div className="s1-list flex flex-col px-4 py-1" data-testid="drill-meta">
-          {/* "Laji" (owner r18): only for a coach with a futsal team (or a drill that is already futsal). */}
-          {showSport && (
-            <div className={`${META_ROW} ${META_DIVIDER} first:border-t-0`} data-testid="drill-sport-row">
-              <span id="drill-sport-label" className={META_LABEL}>
-                {t('training.sport.label', 'Sport')}
-              </span>
-              <SportChoice t={t} value={draft.gameType} onPick={(v) => set('gameType', v)} labelledBy="drill-sport-label" testId="drill-sport" />
-            </div>
-          )}
-          <div className={`${META_ROW} ${showSport ? META_DIVIDER : ''}`}>
+          {/* "Laji" (owner r18; r19: every coach sees it, in view on the form) - the drawing's court follows it. */}
+          <div className={`${META_ROW} ${META_DIVIDER} first:border-t-0`} data-testid="drill-sport-row">
+            <span id="drill-sport-label" className={META_LABEL}>
+              {t('training.sport.label', 'Sport')}
+            </span>
+            <SportChoice
+              t={t}
+              value={draft.gameType}
+              onPick={(v) => set('gameType', v)}
+              labelledBy="drill-sport-label"
+              testId="drill-sport"
+              className="w-[218px] flex-shrink-0"
+            />
+          </div>
+          <div className={`${META_ROW} ${META_DIVIDER}`}>
             <span id="drill-minutes-label" className={META_LABEL}>
               {t('training.drills.minutes', 'Minutes')}
             </span>

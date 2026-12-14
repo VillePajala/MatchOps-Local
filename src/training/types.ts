@@ -360,6 +360,20 @@ export interface DrillDiagram {
    * drawing on one is read as the half court (normalizeDrillDiagram).
    */
   court?: 'futsal';
+  /**
+   * Which piece of the pitch a quarter or an eighth is (owner r19, 2026-12-14), numbered row by row
+   * on a full pitch with one goal at the top: the quarters 0 top-left, 1 top-right, 2 bottom-left,
+   * 3 bottom-right; the eighths in rows of two from the top goal line - 0-1 the top goal end, 2-3
+   * next to the halfway line in the top half, 4-5 next to it in the bottom half, 6-7 the bottom goal
+   * end. Every piece is drawn with its goal end up (a piece of the far half turned round), so the
+   * pieces differ only by a left-right mirror and, for an eighth, by which end it is (areaPartView);
+   * the board keeps its shape and the items their places when the piece changes.
+   * Absent on a quarter = 0 (the only quarter before r19). An eighth always stores it: one without it
+   * was drawn before r19, when the eighth stood upright (26.25 m across x 34 m along), and reads as
+   * piece 2 (that same piece) with its items turned onto the r19 board (eighthFromUpright). Kept
+   * only on a quarter or an eighth (areaPartField).
+   */
+  areaPart?: number;
 }
 
 /** The current default-size scale a new drawing stores in `sizes` (owner r16). */
@@ -406,7 +420,7 @@ export const gridSizeOf = (d: Pick<DrillDiagram, 'gridSize'> | null | undefined)
  * What decides a board's shape: its area and, for Ruutu, its size. A diagram is one; an area alone
  * reads Ruutu at its default size (20 x 20 m) - pass the diagram wherever it is at hand.
  */
-export type AreaSpec = DrillDiagramArea | Pick<DrillDiagram, 'area' | 'gridSize' | 'court'>;
+export type AreaSpec = DrillDiagramArea | Pick<DrillDiagram, 'area' | 'gridSize' | 'court' | 'areaPart'>;
 
 /** The sport of a drawing (absent court = soccer). */
 export const courtOf = (d: Pick<DrillDiagram, 'court'> | null | undefined): GameType => (d?.court === 'futsal' ? 'futsal' : 'soccer');
@@ -424,6 +438,66 @@ export const areaOnCourt = (area: DrillDiagramArea, court: GameType): DrillDiagr
 
 /** The area of an AreaSpec (a futsal drawing's quarter or eighth reads as its half court). */
 export const areaOf = (spec: AreaSpec): DrillDiagramArea => (typeof spec === 'string' ? spec : areaOnCourt(spec.area, courtOf(spec)));
+
+/** How many pieces of the pitch an area can be (owner r19): the quarter 4, the eighth 8, any other none. */
+export const areaPartCount = (area: DrillDiagramArea): number => (area === 'quarter' ? 4 : area === 'eighth' ? 8 : 0);
+
+/**
+ * The piece an area is when none is stored (owner r19): the quarter and the eighth there were before
+ * r19 - the top-left quarter, and the eighth next to the halfway line under it.
+ */
+export const defaultAreaPart = (area: DrillDiagramArea): number => (area === 'eighth' ? 2 : 0);
+
+/** A stored piece when it is one of the area's (a whole number in range), else undefined. */
+export const validAreaPart = (area: DrillDiagramArea, value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < areaPartCount(area) ? value : undefined;
+
+/**
+ * The stored `areaPart` for an area and a piece (owner r19): an eighth always stores its piece (its
+ * absence marks an eighth from before r19, see DrillDiagram.areaPart), a quarter only one other than
+ * 0, any other area none. An invalid or missing piece is the area's default.
+ */
+export const areaPartField = (area: DrillDiagramArea, part?: number): { areaPart?: number } => {
+  if (areaPartCount(area) === 0) return {};
+  const p = validAreaPart(area, part) ?? defaultAreaPart(area);
+  return area === 'eighth' || p !== 0 ? { areaPart: p } : {};
+};
+
+/** The piece of an AreaSpec (owner r19): its stored one or the area's default; null on an area with no pieces. */
+export const areaPartOf = (spec: AreaSpec): number | null => {
+  const area = areaOf(spec);
+  if (areaPartCount(area) === 0) return null;
+  return (typeof spec === 'string' ? undefined : validAreaPart(area, spec.areaPart)) ?? defaultAreaPart(area);
+};
+
+/**
+ * How a piece is drawn (owner r19), always with its goal end up: `mirror` = its touchline on the
+ * right (the top-right piece, or a piece of the far half that was turned round from the left), and
+ * for an eighth `goalEnd` = the half of its quarter at the goal line (else the half at the halfway
+ * line). The quarter's default piece and the eighth's are unmirrored.
+ */
+export function areaPartView(area: DrillDiagramArea, part: number | null): { mirror: boolean; goalEnd: boolean } {
+  if (part === null || areaPartCount(area) === 0) return { mirror: false, goalEnd: false };
+  const col = part % 2;
+  const row = Math.floor(part / 2);
+  // The far half (quarter row 1; eighth rows 2-3) is turned round: its left piece shows mirrored.
+  const far = area === 'quarter' ? row === 1 : row >= 2;
+  return { mirror: far ? col === 0 : col === 1, goalEnd: area === 'eighth' && (row === 0 || row === 3) };
+}
+
+/**
+ * The piece of `to` that matches piece `part` of `from` when the coach switches between the quarter
+ * and the eighth (owner r19): the quarter's eighth at the halfway line, the eighth's own quarter - the
+ * same corner of the pitch. Any other switch: undefined (the new area's default).
+ */
+export function areaPartAcross(from: DrillDiagramArea, part: number | null, to: DrillDiagramArea): number | undefined {
+  if (part === null) return undefined;
+  const col = part % 2;
+  const row = Math.floor(part / 2);
+  if (from === 'quarter' && to === 'eighth') return (row === 0 ? 1 : 2) * 2 + col;
+  if (from === 'eighth' && to === 'quarter') return (row < 2 ? 0 : 1) * 2 + col;
+  return undefined;
+}
 
 /** Ruutu's size of an AreaSpec (an area alone: the default). */
 export const gridSizeOfSpec = (spec: AreaSpec): GridSize => (typeof spec === 'string' ? GRID_SIZE_DEFAULT : gridSizeOf(spec));
@@ -998,10 +1072,11 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
   const phases = normalizePhases(raw.phases, players, objects);
   const drawings = normalizeDrawings(raw.drawings);
   const court: GameType = raw.court === 'futsal' ? 'futsal' : 'soccer';
-  return {
+  // A futsal drawing on a quarter or an eighth (never offered there): its half court.
+  const area = areaOnCourt(oneOf(DRILL_DIAGRAM_AREAS, raw.area) ?? 'full', court);
+  const diagram: DrillDiagram = {
     v: DRILL_DIAGRAM_VERSION,
-    // A futsal drawing on a quarter or an eighth (never offered there): its half court.
-    area: areaOnCourt(oneOf(DRILL_DIAGRAM_AREAS, raw.area) ?? 'full', court),
+    area,
     players,
     objects,
     arrows,
@@ -1019,7 +1094,84 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     ...(raw.sizes === DIAGRAM_SIZES_CURRENT ? { sizes: DIAGRAM_SIZES_CURRENT } : {}),
     // The sport (owner r18): kept only for futsal (absent = soccer).
     ...(court === 'futsal' ? { court: 'futsal' as const } : {}),
+    // The piece of the pitch (owner r19): kept only on a quarter or an eighth.
+    ...areaPartField(area, validAreaPart(area, raw.areaPart)),
   };
+  // An eighth from before r19 (no piece stored) stood upright: its items turned onto today's board.
+  return area === 'eighth' && (raw.areaPart === undefined || raw.areaPart === null) ? eighthFromUpright(diagram) : diagram;
+}
+
+/** Things that point somewhere and can be turned (owner: goals, mannequins, ladders, hurdles; r14: a gate, a rebounder; r18: a bench). */
+export const ROTATABLE_OBJECTS: readonly DrillObjectType[] = ['goal', 'goal_small', 'mannequin', 'ladder', 'hurdle', 'gate', 'rebounder', 'bench'];
+
+/**
+ * An eighth drawn before r19 on today's eighth board (owner r19, 2026-12-14). It stood UPRIGHT then:
+ * 26.25 m across (x 0 = the halfway line, x 68 = the cut across the quarter) x 34 m along (y 0 = the
+ * touchline, y 100 = the long centre line). Today it is drawn as the lower half of the quarter's
+ * picture: 34 m across (x 0 = the touchline) x 26.25 m along (y 100 = the halfway line) - the same
+ * piece (2), so everything keeps its spot on the pitch: the drawing turns a quarter counter-clockwise.
+ * Positions, arrows (their bends keep their side), lines, zones (a box swaps its sides and keeps its
+ * tilt), pen strokes and every frame's positions move; a thing with a facing turns with it (90
+ * degrees less); texts stay upright; a gate's or a bench's length keeps its metres.
+ */
+export function eighthFromUpright(d: DrillDiagram): DrillDiagram {
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  // Old units: x 68 = 26.25 m, y 100 = 34 m. New units: x 68 = 34 m, y 100 = 26.25 m.
+  const ACROSS = 68 / 100; // an old y unit in new x units
+  const ALONG = 100 / 68; // an old x unit in new y units
+  const pt = (x: number, y: number): [number, number] => [r1(Math.min(68, Math.max(0, y * ACROSS))), r1(Math.min(100, Math.max(0, (68 - x) * ALONG)))];
+  const at = <I extends { x: number; y: number }>(item: I): I => {
+    const [x, y] = pt(item.x, item.y);
+    return { ...item, x, y };
+  };
+  const turned = (rot: number | undefined): number | undefined => rotation((rot ?? 0) - 90);
+  const facing = <I extends { rot?: number }>(item: I, turns: boolean): I => {
+    if (!turns) return item;
+    const { rot: _r, ...rest } = item;
+    const rot = turned(item.rot);
+    return (rot === undefined ? rest : { ...rest, rot }) as I;
+  };
+  // A frame's position of a thing without a turn draws it at 0 (diagramAtFrame): it turns too.
+  const turnsById = new Set(d.objects.filter((o) => o.id && ROTATABLE_OBJECTS.includes(o.type)).map((o) => o.id));
+  const arrow = (a: DrillDiagramArrow): DrillDiagramArrow => ({
+    ...a,
+    from: pt(...a.from),
+    to: pt(...a.to),
+    ...(a.via ? { via: a.via.map(([x, y]) => pt(x, y)) } : {}),
+  });
+  const objects = d.objects.map((o) => {
+    const moved = facing(at(o), ROTATABLE_OBJECTS.includes(o.type));
+    // A gate's or a bench's length is in x units: the same metres on the wider units.
+    return o.w !== undefined ? { ...moved, w: r1((o.w * 26.25) / 34) } : moved;
+  });
+  const zones = d.zones.map((z): DrillDiagramZone => {
+    if (z.kind === 'line') {
+      const [x, y] = pt(z.x, z.y);
+      const [x2, y2] = pt(z.x2, z.y2);
+      return { ...z, x, y, x2, y2 };
+    }
+    const [cx, cy] = pt(z.x + z.w / 2, z.y + z.h / 2);
+    const w = r1(Math.min(68, z.h * ACROSS));
+    const h = r1(Math.min(100, z.w * ALONG));
+    return { ...z, x: r1(Math.min(68 - w, Math.max(0, cx - w / 2))), y: r1(Math.min(100 - h, Math.max(0, cy - h / 2))), w, h };
+  });
+  const out: DrillDiagram = {
+    ...d,
+    players: d.players.map(at),
+    objects,
+    arrows: d.arrows.map(arrow),
+    zones,
+    texts: d.texts.map(at),
+    areaPart: defaultAreaPart('eighth'),
+  };
+  if (d.drawings) out.drawings = d.drawings.map((s) => ({ ...s, points: s.points.map(([x, y]) => pt(x, y)) }));
+  if (d.phases) {
+    out.phases = d.phases.map((f) => ({
+      at: Object.fromEntries(Object.entries(f.at).map(([id, pos]) => [id, facing(at(pos), turnsById.has(id))])),
+      arrows: f.arrows.map(arrow),
+    }));
+  }
+  return out;
 }
 
 /**
@@ -1034,9 +1186,12 @@ export function withCourt(d: DrillDiagram, court: GameType): DrillDiagram {
   if (courtOf(d) === court) return d;
   const { court: _c, ...rest } = d;
   if (court !== 'futsal') return rest;
+  const area = areaOnCourt(d.area, 'futsal');
+  const { areaPart: _p, ...unpieced } = rest;
   return {
-    ...rest,
-    area: areaOnCourt(d.area, 'futsal'),
+    // The half court has no pieces (owner r19): a quarter's or an eighth's piece goes with it.
+    ...(area === d.area ? rest : unpieced),
+    area,
     objects: d.objects.map((o) => (o.type === 'goal' && o.goalSize !== 'small' ? { ...o, goalSize: 'small' as const } : o)),
     court: 'futsal',
   };

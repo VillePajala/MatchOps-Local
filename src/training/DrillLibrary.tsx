@@ -34,9 +34,10 @@ import DrillEditor, { ageLabel, categoryLabel, drillAgeLabel, focusTagLabel, she
 import DrillSketchSheet, { EMPTY_SKETCH, type SketchState } from './DrillSketchSheet';
 import LibraryFilterSheet, { minutesLabel, viewLabel } from './LibraryFilterSheet';
 import { useAiProviderState } from '@/utils/aiProvider';
-import { copyStarterDrill, duplicateDrill, newDrill, parseAgeKey, playerRangeText, starterDrillsFor, tagsIn } from './drillLibrary';
+import { copyStarterDrill, duplicateDrill, newDrill, parseAgeKey, playerRangeText, starterDrillsFor, tagsIn, type SportFilter } from './drillLibrary';
+import SportChoice from './SportChoice';
 import { DRILL_SHELVES, shelfOf } from './drillBrowse';
-import { LIBRARY_VIEWS, NO_FILTERS, activeFilterCount, filterLibrary, libraryViewOf, normalizeLibraryFilters, toggleView, type LibraryFilters } from './libraryActions';
+import { LIBRARY_VIEWS, NO_FILTERS, activeFilterCount, clearedFilters, filterLibrary, libraryViewOf, normalizeLibraryFilters, toggleView, type LibraryFilters } from './libraryActions';
 import { useCoachSports, useDrills } from './useDrills';
 import type { GameType } from '@/types/game';
 import { useTrainingSettings } from './useTrainingSettings';
@@ -218,8 +219,8 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
   // Fix C: a starred starter drill reads as a favourite everywhere in the library (the star on its card,
   // Suosikit); the stars are kept in the training settings, the starter drills themselves never change.
   const { favoriteStarters, toggleFavoriteStarter } = useTrainingSettings();
-  // The coach's sports (owner r18): the "Laji" filter shows for a coach with a futsal team; the starter
-  // drills are the filter's sport's (futsal: the indoor ones on the futsal floor), else the main sport's.
+  // The coach's sports (owner r18): the starter drills are the "Laji" filter's sport's (futsal: the
+  // indoor ones on the futsal floor), else (Kaikki) the coach's main sport's.
   const sports = useCoachSports();
   const sport: GameType = filters.sport === 'all' ? sports.main : filters.sport;
   const starters = useMemo(() => {
@@ -347,7 +348,7 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
     filters.shelf ? lowerFirst(shelfLabel(t, filters.shelf)) : null,
     filters.tag ? (FIXED_TAGS.has(filters.tag) ? lowerFirst(focusTagLabel(t, filters.tag)) : filters.tag) : null,
   ].filter((x): x is string => !!x);
-  const clearFilters = () => changeFilters({ ...NO_FILTERS, views: filters.views });
+  const clearFilters = () => changeFilters(clearedFilters(filters));
 
   const sectionTitle = (text: string, count: number) => (
     <h3 className="flex items-baseline gap-2 px-1 font-display text-[20px] font-extrabold leading-tight text-ink">
@@ -434,6 +435,16 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
           </button>
           )}
         </div>
+
+        {/* "Laji" (owner r19): every coach, in view under the row - the starter drills follow it (futsal: the indoor ones). */}
+        <SportChoice<SportFilter>
+          t={t}
+          value={filters.sport}
+          onPick={(sport) => changeFilters({ ...filters, sport })}
+          label={t('training.sport.label', 'Sport')}
+          all={t('training.library.any', 'All')}
+          testId="drill-library-sport"
+        />
 
         {summaryParts.length > 0 && (
           <div className="-mt-1 flex min-h-8 items-center gap-1.5 pl-1" data-testid="drill-filter-summary">
@@ -539,7 +550,6 @@ export default function DrillLibrary({ section: sectionProp, onSectionChange, in
             shelves={shelves}
             tags={tags}
             resultCount={resultCount}
-            showSport={sports.futsal}
             onClose={() => setFiltering(false)}
           />
         )}

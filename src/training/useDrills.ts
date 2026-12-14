@@ -99,12 +99,8 @@ export function useDrills(): DrillsState {
   return { drills: query.data ?? NONE, isLoading: query.isLoading, isError: query.isError, save, remove };
 }
 
-/**
- * The coach's sports (owner r18; coachSports): whether Treenit shows the sport choice and filter
- * (`futsal`), and the sport most teams play (`main`). From the teams and the own drills.
- */
+/** The coach's main sport (owner r18; coachSports): the sport most of their teams play. */
 export function useCoachSports(): ReturnType<typeof coachSports> {
   const { data: teams } = useTeamsQuery();
-  const { drills } = useDrills();
-  return useMemo(() => coachSports(teams ?? [], drills), [teams, drills]);
+  return useMemo(() => coachSports(teams ?? []), [teams]);
 }

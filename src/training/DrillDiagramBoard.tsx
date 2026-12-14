@@ -68,7 +68,7 @@ import {
   withAlpha,
 } from './diagramShapes';
 import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasGoals, hasPitchLines, paintTrainingGrass, paintTrainingPitch, trainingNetDepth, trainingPitchRect } from './trainingPitch';
-import { areaOf, courtOf, linesOf } from './types';
+import { areaOf, areaPartOf, courtOf, linesOf } from './types';
 import type { AreaSpec, DrillCategory, DrillDiagram, DrillDiagramArea, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, DrillObjectType, GoalSize, PenColor, PenWidth, TrainingBlockPhase } from './types';
 
 export { TEAM_A, TEAM_B } from './diagramShapes';
@@ -263,22 +263,24 @@ function DrillDiagramBoard({
   const config = getFieldConfig(courtOf(diagram));
   const area = areaOf(diagram);
   const linesStyle = linesOf(diagram);
+  // Which piece of the pitch a quarter or an eighth is (owner r19).
+  const part = areaPartOf(diagram);
   // The training pitch (trainingPitch.ts): mowing bands, the run-off, crisp lines, the goal's net.
   const b = Math.max(0, Math.round(bleed));
   const grassToo = grass !== 'lines';
   const painter = useMemo(
     () => (ctx: CanvasRenderingContext2D) => {
       if (!b) {
-        paintTrainingPitch(ctx, { W, H, area, config, turn, grass: grassToo, linesStyle });
+        paintTrainingPitch(ctx, { W, H, area, config, turn, grass: grassToo, linesStyle, part });
         return;
       }
       // The board's plane, moved in by the run-off: the grass and the net run on into it.
       ctx.save();
       ctx.translate(b, b);
-      paintTrainingPitch(ctx, { W, H, area, config, turn, grass: grassToo, linesStyle, fill: { x: -b, y: -b, w: W + 2 * b, h: H + 2 * b } });
+      paintTrainingPitch(ctx, { W, H, area, config, turn, grass: grassToo, linesStyle, part, fill: { x: -b, y: -b, w: W + 2 * b, h: H + 2 * b } });
       ctx.restore();
     },
-    [W, H, area, config, b, turn, grassToo, linesStyle],
+    [W, H, area, config, b, turn, grassToo, linesStyle, part],
   );
   const isSel = (ref: DiagramItemRef) => hasRef(selected, ref);
   const isLinked = (ref: DiagramItemRef) => hasRef(linked, ref);
@@ -999,7 +1001,7 @@ export function displayBleed(diagram: DrillDiagram, boxWidth: number, still: boo
   if (!(boxWidth > 0)) return 0;
   // The board's own width (the 68 m side) for this box, near enough for the frame's size.
   const W = displayTurn(diagram) ? boxWidth * diagramAspect(diagram) : boxWidth;
-  const net = hasGoals(areaOf(diagram)) ? trainingNetDepth(W, courtOf(diagram) === 'futsal') - TRAINING_LINE_MARGIN : 0;
+  const net = hasGoals(areaOf(diagram), areaPartOf(diagram)) ? trainingNetDepth(W, courtOf(diagram) === 'futsal') - TRAINING_LINE_MARGIN : 0;
   const disc = boardDiscRadius(W, still, diagram.area) * itemScaleOf(diagram);
   return Math.max(goalLineBleed(diagram, boxWidth, still), Math.min(Math.round(boxWidth * 0.08), Math.ceil(Math.max(net, disc) + 2)));
 }

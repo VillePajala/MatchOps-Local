@@ -28,7 +28,7 @@
 
 import type { FieldConfig } from '@/types/fieldConfig';
 import { drawFieldBackground, drawFieldBounds, drawFieldMarkings } from '@/utils/fieldDrawing';
-import { areaOf, courtOfSpec, gridSizeOfSpec, type AreaSpec, type DrillDiagramArea, type PitchLinesStyle } from './types';
+import { areaOf, areaPartView, courtOfSpec, gridSizeOfSpec, type AreaSpec, type DrillDiagramArea, type PitchLinesStyle } from './types';
 import { FUTSAL_LENGTH_M, FUTSAL_WIDTH_M } from './diagram';
 
 /** The fixed seed of every training picture's grass texture (deterministic, cached). */
@@ -153,9 +153,11 @@ export const trainingNetDepth = (W: number, futsal = false): number =>
 
 /**
  * Whether the area's markings have a goal (a net behind a goal line): the full and the half pitch,
- * and the quarter (half a goal). Not the eighth (no goal line) nor Ruutu.
+ * the quarter (half a goal) and an eighth at the goal end (owner r19: the quarter's half goal). Not
+ * an eighth at the halfway line nor Ruutu. `part` = the piece (areaPartOf; absent = the default).
  */
-export const hasGoals = (area: DrillDiagramArea): boolean => area !== 'grid' && area !== 'eighth';
+export const hasGoals = (area: DrillDiagramArea, part: number | null = null): boolean =>
+  area === 'eighth' ? areaPartView(area, part).goalEnd : area !== 'grid';
 
 /**
  * The whole pitch a quarter board is cut from (px): its long centre line on the board's right
@@ -258,18 +260,17 @@ export interface QuarterPitchOptions {
   /** The part of the board's plane being painted (a run-off frame round the board); the net may show in it. */
   fill?: { x: number; y: number; w: number; h: number };
   /**
-   * Draw the quarter mirrored (the right-hand quarter: touchline on the right, the goal's half at
-   * the top-left). Default false: the left-hand quarter.
-   *
-   * Later (option C, owner 2026-12-12 "it's cool, do later"): a drill may say which quarter it is
-   * (a stored `quarterSide: 'left' | 'right'` plus a small location label). That value only needs
-   * to reach this flag through paintTrainingPitch; the board's coordinates do not change (a
-   * mirrored quarter is the same 34 x 52.5 m rectangle). No stored field or UI exists for it yet.
+   * Draw the quarter mirrored (touchline on the right, the goal's half at the top-left): the pieces
+   * whose areaPartView says so (owner r19, the drawing's `areaPart`). Default false: the left-hand
+   * quarter. The board's coordinates do not change (the same 34 x 52.5 m rectangle).
    */
   mirror?: boolean;
   /** The lines' style (the drill's "Kentän viivat"). */
   style?: PitchLinesStyle;
 }
+
+/** The quarter's board height (px) that has an eighth's board of this height inside it at the same scale (owner r19). */
+const quarterOfEighthH = (H: number): number => 2 * H - 2 * TRAINING_LINE_MARGIN;
 
 /**
  * The quarter (owner-approved option A "Oikea neljännes", 2026-12-12): a TRUE quarter of a full
@@ -328,49 +329,49 @@ export function drawQuarterPitch(
 }
 
 /**
- * The eighth (owner r17, 2026-12-14; r17-ehdotus.md): a quarter cut across, the half next to the
- * halfway line, 26.25 m across x 34 m along, always UPRIGHT. The match view's own markings of the
- * whole pitch turned a quarter clockwise and clipped to this piece, so it reads as that part of a
- * real pitch: the touchline at the top, the halfway line on the left, a quarter of the centre circle
- * and the centre spot in the bottom-left corner. No goal and no penalty area. The two edges where it
- * was cut (right: across the quarter; bottom: the pitch's long centre line) are faint dashed lines,
- * as the quarter's cut edge, in every lines style ("Vain rajat": the touchline and the halfway line).
+ * The eighth (owner r17; redrawn r19, 2026-12-14): a quarter cut across, 34 m across x 26.25 m along,
+ * drawn as one HALF OF THE QUARTER'S OWN PICTURE (drawQuarterPitch, at twice the board's height less
+ * a margin, so the scale is the same), so it reads in the quarter's orientation: the touchline at the
+ * side, and either the goal line at the top (`goalEnd`: the corner arc, the goal area, the edge of the
+ * penalty area and its arc, the penalty spot and half the goal with its net, as on the quarter) or the
+ * halfway line at the bottom (a quarter of the centre circle at the bottom corner). `mirror` puts the
+ * touchline on the right (areaPartView). The two edges where it was cut (the pitch's long centre line
+ * at the side; across the quarter, at the bottom or the top) are faint dashed lines in every lines
+ * style, as the quarter's cut edge.
  */
 export function drawEighthPitch(
   ctx: CanvasRenderingContext2D,
   W: number,
   H: number,
   config: FieldConfig,
-  { style = 'all' }: { style?: PitchLinesStyle } = {},
+  { fill, mirror = false, goalEnd = false, style = 'all' }: QuarterPitchOptions & { goalEnd?: boolean } = {},
 ): void {
   if (!(W > 0 && H > 0)) return;
   const m = TRAINING_LINE_MARGIN;
   const lw = trainingLineWidth(W);
-  // Pixels per metre each way, between the board's lines (26.25 m across, 34 m along) - as the
-  // quarter does: the margins make the two a hair apart, and the cut edges then fall on the lines.
-  const sx = (W - 2 * m) / (PITCH_LENGTH_M / 4);
-  const sy = (H - 2 * m) / (PITCH_WIDTH_M / 2);
-  // The whole pitch, before its turn: its width runs down the board (sy), its length across (sx).
-  const whole = { w: PITCH_WIDTH_M * sy + 2 * m, h: PITCH_LENGTH_M * sx + 2 * m };
+  const f = fill ?? { x: 0, y: 0, w: W, h: H };
+  // The quarter's picture this eighth is half of, and how far up it is drawn (the halfway half: by the eighth's own length).
+  const QH = quarterOfEighthH(H);
+  const shift = goalEnd ? 0 : -(H - 2 * m);
+  // The cut across the quarter: at the bottom of a goal-end eighth, at the top of a halfway one.
+  const cutY = goalEnd ? H - m - lw / 2 : m + lw / 2;
   ctx.save();
-  // Only this eighth: the halfway line's and the touchline's strokes whole, nothing past the cuts.
+  // Only this eighth: nothing past the cut across (the goal end keeps its net's run-off above).
   ctx.beginPath();
-  ctx.rect(m - lw / 2, m - lw / 2, W - 2 * m + lw / 2, H - 2 * m + lw / 2);
+  if (goalEnd) ctx.rect(f.x, f.y, f.w, Math.max(0, cutY - f.y));
+  else ctx.rect(f.x, cutY, f.w, Math.max(0, f.y + f.h - cutY));
   ctx.clip();
-  // The whole pitch's point (cx, cy) shows at (K - cy, cx): turned a quarter clockwise, its halfway
-  // line (cy = m + 52.5 m) on the board's left lines edge, its touchline (cx = m) on the top one.
-  ctx.transform(0, 1, -1, 0, (PITCH_LENGTH_M / 2) * sx + 2 * m, 0);
-  (style === 'bounds' ? drawFieldBounds : drawFieldMarkings)(ctx, whole.w, whole.h, trainingLineConfig(config, W, style));
+  ctx.translate(0, shift);
+  drawQuarterPitch(ctx, W, QH, config, { fill: { ...f, y: f.y - shift }, mirror, style });
   ctx.restore();
-  // The cut edges: across the quarter (right) and the pitch's long centre line (bottom).
+  // The cut across the quarter (the quarter drew the side one, the long centre line).
   ctx.save();
   ctx.strokeStyle = `rgba(255, 255, 255, ${trainingEdgeAlpha(W, style).toFixed(2)})`;
   ctx.lineWidth = Math.max(1, lw * 0.9);
   ctx.setLineDash(quarterCutDash(W));
   ctx.beginPath();
-  ctx.moveTo(W - m - lw / 2, m);
-  ctx.lineTo(W - m - lw / 2, H - m - lw / 2);
-  ctx.lineTo(m, H - m - lw / 2);
+  ctx.moveTo(m, cutY);
+  ctx.lineTo(W - m, cutY);
   ctx.stroke();
   ctx.restore();
 }
@@ -394,6 +395,8 @@ export interface TrainingPitchPaint {
   turn?: 0 | 90;
   /** The drill's lines style ("Kentän viivat"; default all). The Ruutu square ignores it. */
   linesStyle?: PitchLinesStyle;
+  /** Which piece of the pitch a quarter or an eighth is (owner r19: areaPartOf; null / absent = the default piece). */
+  part?: number | null;
 }
 
 /**
@@ -401,7 +404,7 @@ export interface TrainingPitchPaint {
  * lines and the goals' nets onto `ctx`, in the board's own coordinates (the
  * caller sets any transform: the device pixel ratio, a picture's turn).
  */
-export function paintTrainingPitch(ctx: CanvasRenderingContext2D, { W, H, area, config, fill, lines, grass = true, turn = 0, linesStyle = 'all' }: TrainingPitchPaint): void {
+export function paintTrainingPitch(ctx: CanvasRenderingContext2D, { W, H, area, config, fill, lines, grass = true, turn = 0, linesStyle = 'all', part = null }: TrainingPitchPaint): void {
   const f = fill ?? { x: 0, y: 0, w: W, h: H };
   if (grass) {
     ctx.save();
@@ -424,11 +427,11 @@ export function paintTrainingPitch(ctx: CanvasRenderingContext2D, { W, H, area, 
     return;
   }
   if (area === 'quarter') {
-    drawQuarterPitch(ctx, W, H, config, { fill: f, style: linesStyle });
+    drawQuarterPitch(ctx, W, H, config, { fill: f, style: linesStyle, mirror: areaPartView(area, part).mirror });
     return;
   }
   if (area === 'eighth') {
-    drawEighthPitch(ctx, W, H, config, { style: linesStyle });
+    drawEighthPitch(ctx, W, H, config, { fill: f, style: linesStyle, ...areaPartView(area, part) });
     return;
   }
   const half = area === 'half';
@@ -452,23 +455,34 @@ export function paintTrainingPitch(ctx: CanvasRenderingContext2D, { W, H, area, 
 }
 
 /**
+ * The whole pitch (px) a board's lines are drawn from: the full one itself, twice the board's height
+ * for a half, twice both for the quarter (its top-left part shows), and for a goal-end eighth twice
+ * the quarter of it (owner r19: the quarter's upper half).
+ */
+function paintedPitch(area: DrillDiagramArea, W: number, H: number): { PW: number; PH: number } {
+  const m = TRAINING_LINE_MARGIN;
+  const QH = area === 'eighth' ? quarterOfEighthH(H) : H;
+  return {
+    PW: area === 'quarter' || area === 'eighth' ? 2 * W - 2 * m : W,
+    PH: area === 'full' ? H : area === 'half' ? 2 * H : 2 * QH - 2 * m,
+  };
+}
+
+/**
  * The landmarks a dragged item lines up with (owner 2026-12-13, smart guides), in the board's own
  * pixels (`W` x `H`, unturned): the area's own centre lines, and on a pitch the long centre line, the
  * penalty spots, the middles of the penalty and goal areas (as painted by drawSoccerMarkings /
  * drawFutsalMarkings) and the centre circle's middle where it is inside the area. Points on the
  * area's edge are left out (the halfway line of a half, the quarter's cut edge).
  */
-export function pitchLandmarks(area: DrillDiagramArea, W: number, H: number, config: FieldConfig): { xs: number[]; ys: number[] } {
+export function pitchLandmarks(area: DrillDiagramArea, W: number, H: number, config: FieldConfig, part: number | null = null): { xs: number[]; ys: number[] } {
   const xs = [W / 2];
   const ys = [H / 2];
   if (!hasPitchLines(area) || !(W > 0 && H > 0)) return { xs, ys };
-  // The eighth has no spots or boxes inside it (the centre spot is on its corner): its own middles.
-  if (area === 'eighth') return { xs, ys };
+  // An eighth at the halfway line has no spots or boxes inside it (the centre spot is on its corner): its own middles.
+  if (area === 'eighth' && !areaPartView(area, part).goalEnd) return { xs, ys };
   const m = TRAINING_LINE_MARGIN;
-  // The painted pitch: the whole of it for the full one, twice the board's height for a half, twice
-  // both for the quarter (its top-left part shows).
-  const PW = area === 'quarter' ? 2 * W - 2 * m : W;
-  const PH = area === 'full' ? H : area === 'half' ? 2 * H : 2 * H - 2 * m;
+  const { PW, PH } = paintedPitch(area, W, H);
   const box = config.penaltyArea.type === 'rectangle';
   const fromTop: number[] = [];
   if (config.gameType === 'futsal') {
@@ -497,18 +511,20 @@ export function pitchLandmarks(area: DrillDiagramArea, W: number, H: number, con
  * penalty and goal areas' lines (as drawSoccerMarkings paints them). The quarter: its touchline, its
  * cut edge (the long centre line) and the halfway line. Ruutu: its border.
  */
-export function pitchEdgeLines(area: DrillDiagramArea, W: number, H: number, config: FieldConfig): { xs: number[]; ys: number[] } {
+export function pitchEdgeLines(area: DrillDiagramArea, W: number, H: number, config: FieldConfig, part: number | null = null): { xs: number[]; ys: number[] } {
   if (!(W > 0 && H > 0)) return { xs: [], ys: [] };
   if (!hasPitchLines(area)) return { xs: [0, W], ys: [0, H] };
   const m = TRAINING_LINE_MARGIN;
-  // The eighth: its touchline and halfway line, and its two cut edges.
-  if (area === 'eighth') return { xs: [m, W - m], ys: [m, H - m] };
-  const PW = area === 'quarter' ? 2 * W - 2 * m : W;
-  const PH = area === 'full' ? H : area === 'half' ? 2 * H : 2 * H - 2 * m;
+  const view = areaPartView(area, part);
+  // An eighth at the halfway line: its touchline and halfway line, and its two cut edges (no box reaches it).
+  if (area === 'eighth' && !view.goalEnd) return { xs: [m, W - m], ys: [m, H - m] };
+  const { PW, PH } = paintedPitch(area, W, H);
   const xs = [m, PW - m];
   const ys = [m, PH - m, PH / 2];
-  // The quarter's cut edge is the long centre line, drawn (dashed) at its right.
-  if (area === 'quarter') xs.push(PW / 2);
+  // The quarter's (and the eighth's) cut edge is the long centre line, drawn (dashed) at its right;
+  // the goal-end eighth's other cut is across, at its bottom.
+  if (area === 'quarter' || area === 'eighth') xs.push(PW / 2);
+  if (area === 'eighth') ys.push(H - m);
   const boxes: { w: number; h: number }[] = [];
   if (config.gameType !== 'futsal') {
     if (config.penaltyArea.type === 'rectangle') boxes.push({ w: config.penaltyArea.width, h: config.penaltyArea.height });
@@ -520,14 +536,15 @@ export function pitchEdgeLines(area: DrillDiagramArea, W: number, H: number, con
     ys.push(m + PH * b.h, PH - m - PH * b.h);
   }
   const keep = (v: number[], max: number) => [...new Set(v.filter((n) => n >= 0 && n <= max + 1e-6))].sort((a, b) => a - b);
-  return { xs: keep(xs, W), ys: keep(ys, H) };
+  // A mirrored piece (owner r19) has its touchline on the right: every line across mirrors with it.
+  return { xs: keep(view.mirror ? xs.map((x) => W - x) : xs, W), ys: keep(ys, H) };
 }
 
 /**
  * Metres per board pixel across and along (owner r13: an area's size while it is resized), from the
  * real pitch between its painted lines: the full pitch 68 x 105 m, the half 68 x 52.5, the quarter
- * 34 x 52.5 (touchline to its cut, goal line to the halfway line), the eighth 26.25 x 34 (halfway
- * line to its cut, touchline to the long centre line); the futsal court 20 x 40 m and its half
+ * 34 x 52.5 (touchline to its cut, goal line to the halfway line), the eighth 34 x 26.25 (touchline
+ * to the long centre line, its goal line or halfway line to the cut across); the futsal court 20 x 40 m and its half
  * 20 x 20 m (owner r18); Ruutu its own size (gridSizeOf, 20 x 20 m unless the coach set it - the
  * square has no lines to measure by).
  */
@@ -544,7 +561,7 @@ export function metresPerPx(spec: AreaSpec, W: number, H: number): [number, numb
     case 'quarter':
       return [PITCH_WIDTH_M / 2 / (W - 2 * m), PITCH_LENGTH_M / 2 / (H - 2 * m)];
     case 'eighth':
-      return [PITCH_LENGTH_M / 4 / (W - 2 * m), PITCH_WIDTH_M / 2 / (H - 2 * m)];
+      return [PITCH_WIDTH_M / 2 / (W - 2 * m), PITCH_LENGTH_M / 4 / (H - 2 * m)];
     case 'grid': {
       const g = gridSizeOfSpec(spec);
       return [g.w / W, g.h / H];

@@ -1146,7 +1146,7 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   Ruutu bounds in futsal metres. Goals on futsal are the 3 x 2 m goal drawn to scale (the size row is
   hidden), the corner flag is not offered, the ball keeps its icon and the kit list says
   "futsalpallo". "Laji: Jalkapallo | Futsal" on the drill (editor) and on the practice (Aika ja paikka
-  sheet) shows only to a coach with a futsal team (or an own futsal drill); the practice's sport is
+  sheet) showed only to a coach with a futsal team (or an own futsal drill; r19: every coach); the practice's sport is
   not stored (`training_sessions` has no column): its team's, else most of its drawings', else the
   coach's main sport (most teams), so a coach with one futsal team gets futsal practices; the
   editing-time pick sets new drills, the picker's filter and the AI. A "Laji" filter in the library's
@@ -1166,6 +1166,43 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   Futsal is switched on by a futsal team (Joukkueet, game type Futsal): there is no separate setting.
   A "Laji" flip by mistake in the editor loses nothing - flipping straight back gives the drawing back
   whole (its quarter or eighth and goal sizes); after drawing on the new court it stays as it is.
+- **Done 2026-12-14 (PR #1215, owner-approved batch r19, inputs `matchops-design/r16-batch/havainnot.md`
+  "r19" items 1-4):** any piece of the pitch, futsal for everyone, no migration.
+  - **Pieces:** a drawing on the quarter or the eighth stores which piece it is as an optional
+    `areaPart` in `drills.diagram` (JSONB), numbered row by row on a full pitch with a goal at the top
+    (quarters 0-3; eighths 0-7 in rows of two from the top goal line). Every piece is drawn GOAL END UP
+    (a far-half piece turned round), so the quarters differ only by a left-right mirror and the eighths
+    are two kinds (the goal end: goal line, corner arc, the edge of the penalty area, the spot and half
+    the goal with its net, as on the quarter; the halfway-line end: a quarter of the centre circle),
+    each in two mirrors (`areaPartView`). The board keeps its shape and every item its place when the
+    piece changes (one undo step); switching between the quarter and the eighth keeps the same corner
+    of the pitch. The editor's "..." Kenttä section and the start card (after Neljännes or
+    Kahdeksannes) show a small full pitch split into 4 or 8 to tap. Edge snapping, guides and the run-off
+    for the net follow the piece; metres, share picture, PDF and library follow it too. The AI is told
+    only the default piece (an AI eighth is stored on it); the coach moves it in the editor.
+  - **The eighth's orientation:** the owner did not recognise r17's upright eighth (the halfway line
+    down the left). It is now drawn as the upper or lower half of the quarter's picture: LANDSCAPE,
+    34 m across x 26.25 m along, the touchline at the side. It is never turned on the screen (turned, it
+    would show exactly the rejected view): it is fitted to the width, like an un-turned wide Ruutu. An
+    eighth always stores its piece; one without it was drawn by r17 / r18 (upright) and is read as
+    piece 2 (the same piece) with everything turned a quarter counter-clockwise onto the new board, so
+    nothing moves on the pitch (`eighthFromUpright`; facings turn, texts stay upright, a gate's or a
+    bench's length keeps its metres). The 24 eighth starter drills were turned the same way in the
+    source (each drill's idea and spot on the pitch kept; they store piece 2); on futsal an eighth
+    starter is a 20 x 15 m Ruutu (was 20 x 26).
+  - **Futsal for everyone (owner 2026-12-14, "unnecessary limitation"):** "Laji: Jalkapallo | Futsal"
+    on the drill form and the practice settings, and the sport filter, show for every coach, as the
+    app's segmented control (the new game's sport toggle). The filter is in view on the library (Kaikki
+    | Jalkapallo | Futsal under the row; also in the filter sheet, not on the Suodata count, and kept by
+    "Tyhjennä") and in the picker. The default sport is still the team's (or the drawings', else
+    football); the futsal starters show when the filter or the drill is futsal. `coachSports` now gives
+    only the main sport. The team form's sport is the same segmented control ("Mikä tahansa" first,
+    empty = any) instead of a dropdown.
+  - **Older app versions** (Treenit is behind the `training` flag; only r17 / r18 preview builds know
+    the eighth): an older build ignores `areaPart`. It shows a quarter's items in place on the default
+    quarter's markings; it shows an r19 eighth's items on its upright board (misplaced) and, if it
+    re-saves that drill, the piece is dropped, so r19 then reads the drawing as an old upright eighth and
+    turns it a second time. Accepted: those preview builds update themselves on the next start.
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 

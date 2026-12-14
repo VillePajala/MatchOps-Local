@@ -1,5 +1,5 @@
 import { drill, session } from '../../../tests/fixtures/training';
-import { NO_FILTERS, activeFilterCount, addTargets, filterLibrary, fitsMinutes, normalizeLibraryFilters, sessionHasDrill, toggleView, withDrillAdded } from '../libraryActions';
+import { NO_FILTERS, activeFilterCount, addTargets, clearedFilters, filterLibrary, fitsMinutes, normalizeLibraryFilters, sessionHasDrill, toggleView, withDrillAdded } from '../libraryActions';
 import { drillShareText } from '../shareDrill';
 import { stepCount } from '../DrillEditor';
 import type { TrainingSession } from '../types';
@@ -122,13 +122,19 @@ describe('libraryActions: the sport filter (owner r18)', () => {
   const soccer = drill({ id: 's1', name: 'Rondo', gameType: 'soccer' });
   const futsal = drill({ id: 'f1', name: 'Futsal rondo', gameType: 'futsal' });
 
-  it('"Kaikki" shows both; a sport shows only its drills and counts as a filter', () => {
+  it('"Kaikki" shows both; a sport shows only its drills, in view so not in the Suodata count (r19)', () => {
     const all = filterLibrary([soccer, futsal], [], NO_FILTERS, '', (x) => x);
     expect(all.own.map((d) => d.id)).toEqual(expect.arrayContaining(['s1', 'f1']));
     const onlyFutsal = { ...NO_FILTERS, sport: 'futsal' as const };
     expect(filterLibrary([soccer, futsal], [], onlyFutsal, '', (x) => x).own.map((d) => d.id)).toEqual(['f1']);
-    expect(activeFilterCount(onlyFutsal)).toBe(1);
+    expect(activeFilterCount(onlyFutsal)).toBe(0);
+    expect(activeFilterCount({ ...onlyFutsal, age: '7-9' })).toBe(1);
     expect(activeFilterCount(NO_FILTERS)).toBe(0);
+  });
+
+  it('clearing the filters keeps what is in view on the library: the view chips and the sport (r19)', () => {
+    const on = { ...NO_FILTERS, views: ['own' as const], sport: 'futsal' as const, age: '7-9', players: 8 };
+    expect(clearedFilters(on)).toEqual({ ...NO_FILTERS, views: ['own'], sport: 'futsal' });
   });
 
   it('an older or broken stored filter reads as every sport', () => {

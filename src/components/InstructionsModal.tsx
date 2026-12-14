@@ -92,6 +92,7 @@ const DRAW_LINES: ReadonlyArray<readonly [string, string, string]> = [
   ['guides', 'Guides:', 'drag a mark level with another mark or the middle of the pitch, and it clicks into line along a dashed guide. It also clicks into even gaps with the marks in its row, and orange bars show the equal gaps. Change it under Snap in the ⋯ menu.'],
   ['area', 'Area:', 'tap the pitch or drag to draw an area. Select an area and drag a corner or an edge; the opposite side stays put. The edge clicks onto another area\'s edge or a pitch line, and the size shows in metres.'],
   ['gridSize', 'Grid size:', 'with the Grid area, pick a ready size or your own in metres from the ⋯ menu. The grid changes shape and the marks keep their places. The metres shown come from this size.'],
+  ['piece', 'Part of the pitch:', 'with a Quarter or an Eighth, tap on the small pitch in the ⋯ menu where on the pitch the drill is. The picture always has the goal end at the top, and the marks keep their places.'],
   ['goal', 'Goals:', 'add or drag a goal near a line and it sits on the line, the net facing out. Pick its size in the panel: 8v8, small or full-size.'],
   ['gate', 'Gate:', 'two cones as one mark. Select the gate and drag its cone to change the width, shown in metres. In the equipment list a gate counts as two cones.'],
   ['several', 'Several at once:', 'long-press a mark, then tap the others. With the Select tool you can also drag over several marks.'],
@@ -187,6 +188,7 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, 
               <ul className={list}>
                 <li>{t('appGuide.trainingNew', 'Sessions: "New practice session" starts blank or from a theme - from a theme, we suggest drills that suit it. Date, time and place; "Practice time repeats weekly" saves a practice slot.')}</li>
                 <li>{t('appGuide.trainingDrills', 'Drills: your own drills with a picture of the pitch, key points and themes, and the ready-made starter drills - "Copy to my drills" makes an editable copy. "New drill" adds your own.')}</li>
+                <li>{t('appGuide.trainingSport', 'Sport: pick football or futsal for a drill or a practice. In Drills and when you add a drill to a practice, the Sport buttons show the drills of one sport.')}</li>
                 <li>{t('appGuide.trainingCard', 'On the pitch: open the practice session to see the schedule, the drill on now with its picture, and a timer. It works without a connection.')}</li>
                 <li>{t('appGuide.trainingAttendance', 'Attendance (optional, in Training settings): only present or absent is stored for a player.')}</li>
                 <li>{t('appGuide.trainingShare', 'Share: share a practice session as a PDF or images.')}</li>

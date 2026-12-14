@@ -28,7 +28,7 @@ import { paintTrainingPitch } from './trainingPitch';
 import { paintSvg } from './shareSvgPaint';
 import { displayTurn } from './diagram';
 import type { ShareModel } from './shareModel';
-import { areaOf, courtOf, linesOf, type DrillDiagram } from './types';
+import { areaOf, areaPartOf, courtOf, linesOf, type DrillDiagram } from './types';
 
 export type ShareKind = 'pdf' | 'images';
 
@@ -76,7 +76,7 @@ export function drawDiagram(diagram: DrillDiagram, pixelWidth: number): DiagramI
   // The drawing's own sport (owner r18), never the practice's.
   const config = getFieldConfig(courtOf(diagram));
   // The training pitch, as on the screen (trainingPitch.ts, match style): the grass upright on over the frame.
-  paintTrainingPitch(ctx, { W, H, area: areaOf(diagram), config, turn, linesStyle: linesOf(diagram), fill: { x: -b, y: -b, w: W + 2 * b, h: H + 2 * b } });
+  paintTrainingPitch(ctx, { W, H, area: areaOf(diagram), part: areaPartOf(diagram), config, turn, linesStyle: linesOf(diagram), fill: { x: -b, y: -b, w: W + 2 * b, h: H + 2 * b } });
 
   // The board's own SVG, rendered off-screen and painted (never shown); the grass
   // is painted above, so the board makes no grass canvas of its own.

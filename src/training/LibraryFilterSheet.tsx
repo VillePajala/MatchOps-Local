@@ -18,7 +18,7 @@ import {
 import { focusTagLabel, shelfLabel } from './DrillEditor';
 import { AGE_PRESETS, ageKey } from './drillLibrary';
 import type { DrillShelf } from './drillBrowse';
-import { MINUTE_BUCKETS, NO_FILTERS, activeFilterCount, type LibraryFilters, type LibraryView, type MinuteBucket } from './libraryActions';
+import { MINUTE_BUCKETS, activeFilterCount, clearedFilters, type LibraryFilters, type LibraryView, type MinuteBucket } from './libraryActions';
 import { SPORTS, sportName } from './SportChoice';
 import { TRAINING_LIMITS } from './types';
 
@@ -97,7 +97,7 @@ function Segment({ on, onClick, testId, children }: { on: boolean; onClick: () =
  * stepper, Tyyppi as a two-column grid of names, Teemat as chips - the same filters for the own
  * and the starter drills. Which drills show (Omat · Suosikit · Valmiit) is on the library's own
  * row, not here. Filters apply as they are tapped (the list behind follows); "Näytä N" closes,
- * "Tyhjennä" clears them all (the view chips stay).
+ * "Tyhjennä" clears them all (the view chips and the sport, both in view on the library, stay).
  */
 export default function LibraryFilterSheet({
   filters,
@@ -105,12 +105,9 @@ export default function LibraryFilterSheet({
   shelves,
   tags,
   resultCount,
-  showSport = false,
   onClose,
 }: {
   filters: LibraryFilters;
-  /** "Laji" (owner r18): only for a coach with a futsal team. */
-  showSport?: boolean;
   onChange: (next: LibraryFilters) => void;
   shelves: readonly DrillShelf[];
   tags: readonly string[];
@@ -158,21 +155,20 @@ export default function LibraryFilterSheet({
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-0.5 pb-3.5" data-testid="filter-body">
-          {showSport && (
-            <section className="s1-canvas rounded-[16px] border border-white/10 p-1.5 shadow-[0_10px_24px_-14px_rgb(0_0_0/0.6)]" data-testid="filter-card-sport">
-              <GroupHeading id={sportId} title={t('training.sport.label', 'Sport')} />
-              <Segments labelledBy={sportId} testId="filter-sport">
-                <Segment on={filters.sport === 'all'} onClick={() => set('sport', 'all')} testId="filter-sport-all">
-                  {t('training.library.any', 'All')}
+          {/* "Laji" (owner r19): also in view on the library; here with the other filters. */}
+          <section className="s1-canvas rounded-[16px] border border-white/10 p-1.5 shadow-[0_10px_24px_-14px_rgb(0_0_0/0.6)]" data-testid="filter-card-sport">
+            <GroupHeading id={sportId} title={t('training.sport.label', 'Sport')} />
+            <Segments labelledBy={sportId} testId="filter-sport">
+              <Segment on={filters.sport === 'all'} onClick={() => set('sport', 'all')} testId="filter-sport-all">
+                {t('training.library.any', 'All')}
+              </Segment>
+              {SPORTS.map((sport) => (
+                <Segment key={sport} on={filters.sport === sport} onClick={() => toggle('sport', sport, 'all')} testId={`filter-sport-${sport}`}>
+                  {sportName(t, sport)}
                 </Segment>
-                {SPORTS.map((sport) => (
-                  <Segment key={sport} on={filters.sport === sport} onClick={() => toggle('sport', sport, 'all')} testId={`filter-sport-${sport}`}>
-                    {sportName(t, sport)}
-                  </Segment>
-                ))}
-              </Segments>
-            </section>
-          )}
+              ))}
+            </Segments>
+          </section>
           {/* Ikä and Minuutit in one card, a rule between them. */}
           <section className="s1-canvas rounded-[16px] border border-white/10 p-1.5 shadow-[0_10px_24px_-14px_rgb(0_0_0/0.6)]" data-testid="filter-card-age-minutes">
             <GroupHeading id={ageId} title={t('training.drills.age', 'Ages')} aside={t('training.library.ageUnit', 'years')} />
@@ -296,7 +292,7 @@ export default function LibraryFilterSheet({
         <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 border-t border-hairline px-4 pt-3" style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
           <button
             type="button"
-            onClick={() => onChange({ ...NO_FILTERS, views: filters.views })}
+            onClick={() => onChange(clearedFilters(filters))}
             disabled={activeFilterCount(filters) === 0}
             className={`${secondaryButtonStyle} min-h-12 px-5!`}
             data-testid="filter-clear"
