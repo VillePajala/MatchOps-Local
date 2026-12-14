@@ -37,16 +37,31 @@ export const COLOR_HEX: Record<DiagramColor, string> = {
   white: '#f8fafc',
   black: '#1e293b',
   purple: '#a78bfa',
+  // Owner r16: a real yellow and a real blue (`yellow` draws Joukkue A's white, `blue` the navy).
+  gold: '#facc15',
+  sky: '#3b82f6',
 };
 
 /** Colours on which a label is written in white (the rest get navy). */
-const DARK_COLORS = new Set<string>([COLOR_HEX.black, COLOR_HEX.red, COLOR_HEX.purple, NAVY]);
+const DARK_COLORS = new Set<string>([COLOR_HEX.black, COLOR_HEX.red, COLOR_HEX.purple, COLOR_HEX.sky, NAVY]);
 export const labelInk = (fill: string): string => (DARK_COLORS.has(fill) ? '#ffffff' : NAVY);
 
-export const teamHex = (diagram: Pick<DrillDiagram, 'teams'>, side: 'A' | 'B' | 'N'): string => {
-  if (side === 'N') return NEUTRAL;
+/** A team's disc colour: the picked palette colour, else Joukkue A's white / Joukkue B's navy. */
+const sideHex = (diagram: Pick<DrillDiagram, 'teams'>, side: 'A' | 'B'): string => {
   const picked = diagram.teams?.[side];
   return picked ? COLOR_HEX[picked] : side === 'A' ? TEAM_A : TEAM_B;
+};
+
+/**
+ * The neutral's colours in order of preference (owner r16): the yellow bib, then the first that no
+ * team wears - so a neutral never looks like a team when a team is yellow (or orange ...).
+ */
+export const NEUTRAL_ORDER: readonly string[] = [NEUTRAL, COLOR_HEX.orange, COLOR_HEX.green, COLOR_HEX.purple];
+
+export const teamHex = (diagram: Pick<DrillDiagram, 'teams'>, side: 'A' | 'B' | 'N'): string => {
+  if (side !== 'N') return sideHex(diagram, side);
+  const taken = [sideHex(diagram, 'A'), sideHex(diagram, 'B')];
+  return NEUTRAL_ORDER.find((c) => !taken.includes(c)) ?? NEUTRAL;
 };
 
 /** A palette name as its colour; a version 1 free colour as it was written. */
@@ -291,12 +306,25 @@ export function ObjectShape({ type, r, color, still = false, netId, span, uprigh
   }
 }
 
+/** A colour's relative lightness (0 dark .. 1 light) for `#rrggbb`; anything else reads as light. */
+function lightness(hex: string): number {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return 1;
+  const n = parseInt(m[1], 16);
+  return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+}
+
+/** The contrast edge round a disc of this colour (owner r16): navy round a light disc, white round a dark one. */
+export const contrastEdge = (fill: string): string => (lightness(fill) > 0.55 ? NAVY : '#ffffff');
+
+/** The contrast edge's width as a share of the disc radius (owner r16: 1.5x the r15 edge, 0.165 r). */
+export const PLAYER_EDGE_R = 0.165;
+
 /**
- * A player disc as the board draws it (also the tool buttons' icon), in the
- * match view's style: a soft drop shadow, then the disc. Joukkue A white with a
- * fine navy edge, Joukkue B navy with a white ring (`fill` NAVY), a neutral a
- * yellow bib; a goalkeeper pink, ringed in its team's colour. A team colour the
- * coach picked keeps a fine edge. `shadow` false: no shadow (the small icons).
+ * A player disc as the board draws it (also the tool buttons' icon), in the match view's style, with
+ * no drop shadow and a clear contrast edge (owner r16, 2026-12-14): a light disc (Joukkue A's white, a
+ * neutral's yellow bib) gets a navy edge, a dark disc (Joukkue B's navy) a white one, PLAYER_EDGE_R
+ * wide. A goalkeeper is pink with its team's colour as a ring inside the contrast edge of that colour.
  */
 export function PlayerShape({
   r,
@@ -304,40 +332,31 @@ export function PlayerShape({
   gk,
   neutral = false,
   still = false,
-  shadow = true,
 }: {
   r: number;
   fill: string;
   gk?: boolean;
-  /** A neutral / joker: the yellow bib (the default neutral colour). */
+  /** A neutral / joker (the yellow bib by default). */
   neutral?: boolean;
   still?: boolean;
-  shadow?: boolean;
 }) {
-  const drop = shadow ? <circle r={r * 1.02} cy={r * 0.13} fill={`rgba(0,0,0,${still ? 0.32 : 0.38})`} data-testid="player-shadow" /> : null;
+  const edgeW = Math.max(still ? 0.8 : 1.5, r * PLAYER_EDGE_R);
+  const edge = contrastEdge(fill);
   if (gk) {
-    // The keeper: pink, its team's colour as the ring (white for A, navy for B).
-    const ringW = Math.max(still ? 1 : 2.2, r * (fill === NAVY ? 0.155 : 0.14));
+    // The keeper: pink, the contrast edge of its team's colour outside and the team colour as a ring inside it.
+    const ringW = Math.max(still ? 0.8 : 1.6, r * 0.14);
     return (
       <>
-        {drop}
         <circle r={r} fill={GK_COLOR} data-testid="player-disc" />
-        <circle r={r - ringW / 2} fill="none" stroke={fill} strokeWidth={ringW} data-testid="player-gk-ring" />
+        <circle r={r - edgeW - ringW / 2} fill="none" stroke={fill} strokeWidth={ringW} data-testid="player-gk-ring" />
+        <circle r={r - edgeW / 2} fill="none" stroke={edge} strokeWidth={edgeW} data-testid="player-edge" />
       </>
     );
   }
-  const navy = fill === NAVY;
-  const edge = Math.max(still ? 0.5 : 1, r * 0.055);
   return (
     <>
-      {drop}
       <circle r={r} fill={fill} data-testid="player-disc" />
-      {navy ? (
-        // Joukkue B: the white ring of the match view's dark disc.
-        <circle r={r - Math.max(still ? 0.6 : 1, r * 0.055)} fill="none" stroke="#fff" strokeWidth={Math.max(still ? 1 : 2, r * 0.11)} data-testid="player-ring" />
-      ) : (
-        <circle r={r - edge / 2} fill="none" stroke="rgba(15,23,42,0.22)" strokeWidth={edge} data-neutral={neutral ? 'true' : undefined} />
-      )}
+      <circle r={r - edgeW / 2} fill="none" stroke={edge} strokeWidth={edgeW} data-neutral={neutral ? 'true' : undefined} data-testid="player-edge" />
     </>
   );
 }

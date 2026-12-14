@@ -25,7 +25,7 @@ export const SKETCH_IMAGE_TARGET_CHARS = 160_000;
 export const SKETCH_BACKGROUND = '#1b4d2e';
 const LINE = 'rgba(255,255,255,0.55)';
 /** Stronger than the board's palette: the model only has these pixels. */
-export const SKETCH_INK: Record<PenColor, string> = { white: '#ffffff', yellow: '#ffd400', red: '#ff2d55' };
+export const SKETCH_INK: Record<PenColor, string> = { white: '#ffffff', yellow: '#ffd400', gold: '#ffd400', red: '#ff2d55' };
 
 /** The picture's size in pixels for an area (the longer side SKETCH_IMAGE_MAX_PX). */
 export function sketchImageSize(area: DrillDiagramArea, maxPx: number = SKETCH_IMAGE_MAX_PX): { w: number; h: number } {

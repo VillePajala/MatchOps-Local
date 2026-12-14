@@ -54,6 +54,7 @@ import {
   DIAGRAM_COLORS,
   DRILL_ARROW_KINDS,
   DRILL_CATEGORIES,
+  DIAGRAM_SIZES_CURRENT,
   DRILL_DIAGRAM_VERSION,
   DRILL_OBJECT_TYPES,
   POINTS_HEADINGS,
@@ -291,9 +292,16 @@ export function sketchResponseSchema(): Record<string, unknown> {
       diagram: {
         type: 'object',
         additionalProperties: false,
-        required: ['area', 'teams', 'players', 'objects', 'arrows', 'zones', 'texts', 'phases'],
+        required: ['area', 'gridSize', 'teams', 'players', 'objects', 'arrows', 'zones', 'texts', 'phases'],
         properties: {
           area: { type: 'string', enum: [...SKETCH_AREAS] },
+          // Ruutu's size in metres (owner r16: the starter example is a 12 x 12 m Ruutu); null = 20 x 20 m.
+          gridSize: nullable({
+            type: 'object',
+            additionalProperties: false,
+            required: ['w', 'h'],
+            properties: { w: { type: 'integer' }, h: { type: 'integer' } },
+          }),
           teams: {
             type: 'object',
             additionalProperties: false,
@@ -423,6 +431,7 @@ export function drillToSketchAnswer(drill: Drill): Record<string, unknown> {
     diagram: d
       ? {
           area: d.area,
+          gridSize: d.area === 'grid' && d.gridSize ? { w: d.gridSize.w, h: d.gridSize.h } : null,
           teams: { A: d.teams?.A ?? null, B: d.teams?.B ?? null },
           players: d.players.map((p) => ({ id: p.id, x: p.x, y: p.y, side: p.side, label: p.label ?? null, gk: p.gk === true })),
           objects: d.objects.map((o, i) => ({ id: o.id ?? `o${i + 1}`, type: o.type, x: o.x, y: o.y, color: o.color ?? null, rot: o.rot ?? null, label: o.label ?? null })),
@@ -464,11 +473,11 @@ export function buildSketchInstructions(language: string, source: SketchSource =
 /** The coordinate system and the diagram's rules: shared by a drill sketch and a practice from a photo (aiPlan.ts). */
 export function diagramRules(): string {
   return [
-    'COORDINATES: x 0..68 across the drawn area (left to right), y 0..100 along it (top to bottom), whatever the area. "half" = half a pitch, the goal at the top (y 0), the halfway line at the bottom (y 100). "full" = a whole pitch, goals at y 0 and y 100. "quarter" = a true quarter of a full pitch (34 m across x 52.5 m along; x 2 units a metre): the touchline on the left (x 0), the goal line at the top (y 0) with the corner at the top left, the goal cut in half at the top right (x 61..68, y 0) with half the penalty area (x 28..68, y 0..31) and half the goal area (x 50..68, y 0..10), the penalty spot at x 68, y 21, the halfway line at the bottom (y 100) with a quarter of the centre circle at the bottom right; the right edge (x 68) is the long centre line of the pitch. "grid" = a square practice area without pitch markings. Keep the sketch\'s area and put things where the sketch has them. Every x, y must be inside these ranges.',
+    'COORDINATES: x 0..68 across the drawn area (left to right), y 0..100 along it (top to bottom), whatever the area. "half" = half a pitch, the goal at the top (y 0), the halfway line at the bottom (y 100). "full" = a whole pitch, goals at y 0 and y 100. "quarter" = a true quarter of a full pitch (34 m across x 52.5 m along; x 2 units a metre): the touchline on the left (x 0), the goal line at the top (y 0) with the corner at the top left, the goal cut in half at the top right (x 61..68, y 0) with half the penalty area (x 28..68, y 0..31) and half the goal area (x 50..68, y 0..10), the penalty spot at x 68, y 21, the halfway line at the bottom (y 100) with a quarter of the centre circle at the bottom right; the right edge (x 68) is the long centre line of the pitch. "grid" = a practice area without pitch markings, gridSize w (across) x h (along) metres (null = 20 x 20 m; a 30 x 20 grid is wider than long), the coordinates still 0..68 x 0..100. Keep the sketch\'s area and put things where the sketch has them. Every x, y must be inside these ranges.',
     '',
     'DIAGRAM:',
     '- players: side A / B are the two teams (A = attackers / the team with the ball, B = defenders), N = neutral (joker). gk true for a goalkeeper. label = a shirt number or letter (max 3 characters) or null. ids p1, p2, ... unique.',
-    `- objects: ${DRILL_OBJECT_TYPES.join(', ')}. A ball is an object of type "ball". Goals stand on the goal line, rot in degrees (0 = facing the top). ids o1, o2, ... unique and different from player ids. color only for cones / markers / poles (${DIAGRAM_COLORS.join(', ')}) or null.`,
+    `- objects: ${DRILL_OBJECT_TYPES.join(', ')}. A ball is an object of type "ball". Goals stand on the goal line, rot in degrees (0 = facing the top). coach = where the coach stands (outside the playing area, seeing everyone); balls = a pile of balls where balls are served or restarted. ids o1, o2, ... unique and different from player ids. color only for cones / markers / poles (${DIAGRAM_COLORS.join(', ')}) or null.`,
     `- arrows: pass = the ball travels, run = a player runs without the ball, drib = a player dribbles. from / to as points; via = waypoints of a curved route (a slalom, at most ${TRAINING_LIMITS.DIAGRAM_VIA_MAX}), otherwise empty; bend = a sideways curve -1..1 (fraction of the length) or null for straight, never together with via; n = the order number (1, 2, 3 ...) when the order matters, else null.`,
     '- zones: rect / circle with x, y = the top-left corner and w, h the size; line with x, y, x2, y2. shade light / dark or null.',
     '- texts: short labels on the field ("10 m", "Start"), max 40 characters.',
@@ -706,10 +715,15 @@ export function mapSketchAnswer(
       phases.push({ at, arrows: frameArrows.filter(nonNull) });
     }
     const teams = isObject(d.teams) ? { A: orUndefined(d.teams.A), B: orUndefined(d.teams.B) } : undefined;
+    const area = (SKETCH_AREAS as unknown[]).includes(d.area) ? d.area : options.area;
+    const gridSize = area === 'grid' && isObject(d.gridSize) ? { w: d.gridSize.w, h: d.gridSize.h } : undefined;
     diagram = {
       v: DRILL_DIAGRAM_VERSION,
       // The sketch's area: the coordinates were drawn on it (and the overlay lines up).
-      area: (SKETCH_AREAS as unknown[]).includes(d.area) ? d.area : options.area,
+      area,
+      // Ruutu's size (the normalizer keeps it only when valid); a new drawing uses the r16 default sizes.
+      ...(gridSize ? { gridSize } : {}),
+      sizes: DIAGRAM_SIZES_CURRENT,
       players,
       objects,
       arrows: arrows.filter(nonNull),

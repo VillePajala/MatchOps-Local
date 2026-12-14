@@ -107,8 +107,13 @@ export const DRILL_DIAGRAM_VERSION = 2;
 export const DRILL_DIAGRAM_AREAS = ['full', 'half', 'quarter', 'grid'] as const;
 export type DrillDiagramArea = (typeof DRILL_DIAGRAM_AREAS)[number];
 
-/** The colours a coach can pick (team shirts, markers, zones); drawn from a fixed palette. */
-export const DIAGRAM_COLORS = ['yellow', 'blue', 'red', 'green', 'orange', 'white', 'black', 'purple'] as const;
+/**
+ * The colours a drawing can store (team shirts, markers, zones); drawn from a fixed palette
+ * (diagramShapes COLOR_HEX). Owner r16 (2026-12-14) added `gold` (a real yellow) and `sky` (a real
+ * blue): the old `yellow` draws Joukkue A's white and `blue` the match view's navy, so both keep
+ * their look for stored drawings. The editor offers a subset (PICKER_COLORS).
+ */
+export const DIAGRAM_COLORS = ['yellow', 'blue', 'red', 'green', 'orange', 'white', 'black', 'purple', 'gold', 'sky'] as const;
 export type DiagramColor = (typeof DIAGRAM_COLORS)[number];
 
 export interface DrillDiagramPlayer {
@@ -212,9 +217,15 @@ export interface DrillDiagramArrow {
   locked?: true;
 }
 
-/** The pen's colours and widths (a small palette: white, yellow, red; thin or thick). */
-export const PEN_COLORS = ['white', 'yellow', 'red'] as const;
+/**
+ * The pen's colours a stroke can store and its widths (thin or thick). The pen offers white, gold
+ * (a real yellow) and red (PEN_PICKER_COLORS, owner r16); `yellow` is kept for strokes saved before
+ * it, which draw as before (Joukkue A's white).
+ */
+export const PEN_COLORS = ['white', 'yellow', 'red', 'gold'] as const;
 export type PenColor = (typeof PEN_COLORS)[number];
+/** The pen colours offered (owner r16): white, a real yellow, red. */
+export const PEN_PICKER_COLORS: readonly PenColor[] = ['white', 'gold', 'red'];
 export const PEN_WIDTHS = [1, 2] as const;
 export type PenWidth = (typeof PEN_WIDTHS)[number];
 
@@ -288,7 +299,7 @@ export interface DrillDiagram {
   arrows: DrillDiagramArrow[];
   zones: DrillDiagramZone[];
   texts: DrillDiagramText[];
-  /** The two teams' colours for this drill; absent = A yellow, B blue. */
+  /** The two teams' colours for this drill; absent = A white (Joukkue A's disc), B navy (`blue`). */
   teams?: { A?: DiagramColor; B?: DiagramColor };
   /** Frames 2-4 of a phased drill (#33); absent = one frame, drawn exactly as before. */
   phases?: DrillDiagramFrame[];
@@ -316,7 +327,17 @@ export interface DrillDiagram {
    * board's shape follows it, the items keep their positions on the board.
    */
   gridSize?: GridSize;
+  /**
+   * Which default sizes the marks draw at (owner r16, 2026-12-14): `2` = the r16 scale (smaller
+   * players, small goals, ladders ... - DRAW_FACTOR in diagram.ts), set on every NEW drawing and on
+   * the starter drills. Absent = the sizes before r16, so a drawing saved before it draws exactly as
+   * it did (a coach may have sized a goal or a ladder to fit a lane).
+   */
+  sizes?: typeof DIAGRAM_SIZES_CURRENT;
 }
+
+/** The current default-size scale a new drawing stores in `sizes` (owner r16). */
+export const DIAGRAM_SIZES_CURRENT = 2;
 
 /** Ruutu's size in metres, across (`w`) and along (`h`). */
 export interface GridSize {
@@ -942,6 +963,8 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     ...(raw.lines === 'bounds' || raw.lines === 'faint' ? { lines: raw.lines } : {}),
     // Ruutu's size: kept only when valid and not the default 20 x 20 m.
     ...normalGridSize(raw.gridSize),
+    // The r16 default sizes (absent = the sizes before r16).
+    ...(raw.sizes === DIAGRAM_SIZES_CURRENT ? { sizes: DIAGRAM_SIZES_CURRENT } : {}),
   };
 }
 

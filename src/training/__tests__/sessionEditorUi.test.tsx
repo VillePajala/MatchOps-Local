@@ -207,9 +207,9 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(blockTypes()).toEqual(['activity', 'groups', 'activity']);
     expect(blockNumbers()).toEqual(['2']);
 
-    // 12 (drill) + 15 (A: one harjoite) + 8 (warm-up starter) = 35 of 60.
-    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('35 / 60 min');
-    expect(screen.getByTestId('session-balance')).toHaveTextContent('25 min free');
+    // 12 (drill) + 15 (A: one harjoite) + 10 (warm-up starter, owner r16) = 37 of 60.
+    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('37 / 60 min');
+    expect(screen.getByTestId('session-balance')).toHaveTextContent('23 min free');
 
     // The warm-up longer: over the planned length.
     const warm = screen.getAllByTestId('session-block')[2];
@@ -519,7 +519,7 @@ describe('SessionEditor: the warm-up and starter drills', () => {
       fireEvent.click(screen.getByTestId('session-save'));
     });
     const saved = onSave.mock.calls[0][0] as TrainingSession;
-    expect(saved.blocks[0]).toMatchObject({ type: 'activity', phase: 'warmup', drillId: 'starter_traffic_lights', title: 'Traffic lights', minutes: 8 });
+    expect(saved.blocks[0]).toMatchObject({ type: 'activity', phase: 'warmup', drillId: 'starter_traffic_lights', title: 'Traffic lights', minutes: 10 });
     expect(saved.blocks[0].type === 'activity' && saved.blocks[0].diagram?.players.length).toBeGreaterThan(0);
   });
 });

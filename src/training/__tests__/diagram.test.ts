@@ -93,12 +93,17 @@ import {
   arrowPolyline,
   gateHalfPx,
   GATE_DEFAULT_R,
+  GATE_DEFAULT_R_R16,
+  gateDefaultR,
+  drawFactor,
+  DRAW_FACTOR,
   withGridSize,
   displayTurned,
 } from '../diagram';
 import { metresPerPx, pitchLandmarks } from '../trainingPitch';
 import { getFieldConfig } from '@/config/fieldConfigs';
-import { TRAINING_LIMITS, linesOf, normalizeDrillDiagram, normalizeDrill, type DrillDiagram, type DrillDiagramArrow } from '../types';
+import { teamHex, contrastEdge, NEUTRAL, COLOR_HEX } from '../diagramShapes';
+import { TRAINING_LIMITS, DIAGRAM_SIZES_CURRENT, linesOf, normalizeDrillDiagram, normalizeDrill, type DrillDiagram, type DrillDiagramArrow } from '../types';
 import { duplicateDrill } from '../drillLibrary';
 import { drillCopy } from '../sessionBuilder';
 import { TestFixtures } from '../../../tests/fixtures';
@@ -3008,7 +3013,9 @@ describe('the new equipment (owner r14)', () => {
     const stretch = hs.find((h) => h.kind === 'stretch')!;
     // Turned 90: the gate runs down the board; the handle on its lower cone, the default width apart.
     expect(stretch.at[0]).toBeCloseTo(34, 6);
-    expect(stretch.at[1]).toBeCloseTo(50 + (GATE_DEFAULT_R * 3) / 2, 6);
+    // A new drawing is on the r16 scale (sizes: 2): the narrower default gap.
+    expect(gateDefaultR(d)).toBe(GATE_DEFAULT_R_R16);
+    expect(stretch.at[1]).toBeCloseTo(50 + (GATE_DEFAULT_R_R16 * 3) / 2, 6);
     let s = run(initialEditorState(d), { type: 'select', refs: [ref] }, { type: 'dragStart' });
     // 8 units down on a grid board (evenK 0.68): 8 * 0.68 = 5.44 even units, twice that wide.
     s = run(s, { type: 'dragHandle', handle: 'stretch', at: [34, 58] }, { type: 'dragEnd' });
@@ -3088,5 +3095,61 @@ describe('Ruutu\'s size (owner r14 item 6)', () => {
     expect(run(s, { type: 'gridSize', size: { w: 30, h: 20 } })).toBe(s);
     s = run(s, { type: 'undo' });
     expect('gridSize' in s.doc).toBe(false);
+  });
+});
+
+/** Owner r16 (2026-12-14): the smaller default sizes, the colours and the arrow shaft on a U-turn. */
+describe('r16: sizes, colours and route shafts', () => {
+  /** @critical a drawing saved before r16 draws exactly as before; a new one is on the r16 scale. */
+  it('sizes: 2 marks the r16 scale; without it every factor is 1 and the gate is as wide as before', () => {
+    const fresh = emptyDiagram('half');
+    expect(fresh.sizes).toBe(DIAGRAM_SIZES_CURRENT);
+    const legacy: DrillDiagram = { ...fresh, sizes: undefined };
+    for (const kind of Object.keys(DRAW_FACTOR) as (keyof typeof DRAW_FACTOR)[]) {
+      expect(drawFactor(legacy, kind)).toBe(1);
+      expect(drawFactor(fresh, kind)).toBe(DRAW_FACTOR[kind]);
+    }
+    expect(drawFactor(fresh, 'player')).toBe(0.8);
+    expect(drawFactor(fresh, 'goal')).toBe(1);
+    expect(gateDefaultR(legacy)).toBe(GATE_DEFAULT_R);
+    expect(gateHalfPx({}, 10, 1, gateDefaultR(fresh))).toBe((GATE_DEFAULT_R_R16 * 10) / 2);
+    // Stored and read back; an unknown marker is dropped (draws as before).
+    const back = normalizeDrillDiagram(JSON.parse(JSON.stringify(fresh)))!;
+    expect(back.sizes).toBe(2);
+    expect('sizes' in normalizeDrillDiagram({ ...fresh, sizes: 7 as unknown as 2 })!).toBe(false);
+    expect('sizes' in normalizeDrillDiagram({ ...fresh, sizes: undefined })!).toBe(false);
+  });
+
+  it('a hit still reaches an item at its base radius (taps do not shrink with the drawing)', () => {
+    const d: DrillDiagram = { ...emptyDiagram('half'), players: [{ id: 'a', x: 34, y: 50, side: 'A' }] };
+    const legacy: DrillDiagram = { ...d, sizes: undefined };
+    for (const at of [[35.5, 50], [34, 52]] as [number, number][]) {
+      expect(hitTest(d, at, W, H, 2, 2)).toEqual(hitTest(legacy, at, W, H, 2, 2));
+    }
+  });
+
+  it('the neutral never wears a team colour: yellow, then orange, green, purple', () => {
+    expect(teamHex({}, 'N')).toBe(NEUTRAL);
+    expect(NEUTRAL).toBe(COLOR_HEX.gold);
+    expect(teamHex({ teams: { A: 'gold' } }, 'N')).toBe(COLOR_HEX.orange);
+    expect(teamHex({ teams: { A: 'gold', B: 'orange' } }, 'N')).toBe(COLOR_HEX.green);
+    expect(teamHex({ teams: { A: 'green', B: 'orange' } }, 'N')).toBe(NEUTRAL);
+  });
+
+  it('the contrast edge: navy on a light disc, white on a dark one', () => {
+    expect(contrastEdge('#f4f6f9')).not.toBe('#ffffff');
+    expect(contrastEdge(COLOR_HEX.gold)).not.toBe('#ffffff');
+    expect(contrastEdge(COLOR_HEX.blue)).toBe('#ffffff');
+    expect(contrastEdge(COLOR_HEX.sky)).toBe('#ffffff');
+  });
+
+  /** @critical owner r16 "bug?": a slalom route that turns back drew its shaft straight through the cones. */
+  it('an arrow shaft keeps every bend of a route that turns back before its head', () => {
+    // Right, down, back left, down, right again: the head points right at (10, 20).
+    const route = 'M0 0 L10 0 L10 10 L0 10 L0 20 L10 20';
+    const { d, len } = arrowShaft(route, [10, 20], [1, 0], 3);
+    expect(d).toMatch(/10(\.0+)? 10(\.0+)?/);
+    expect(d).toMatch(/0(\.0+)? 20(\.0+)?/);
+    expect(len).toBeGreaterThan(45);
   });
 });

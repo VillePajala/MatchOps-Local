@@ -316,22 +316,22 @@ describe('Luonnostele (AI): the sketch screen', () => {
     expect(within(full).getByTestId('sketch-surface')).toBeInTheDocument();
     // The sheet gives the picture way while the canvas is open: one board only.
     expect(screen.getAllByTestId('drill-diagram-board')).toHaveLength(1);
-    for (const id of ['sketch-undo', 'sketch-clear', 'sketch-eraser', 'sketch-pen-color-white', 'sketch-pen-color-yellow', 'sketch-pen-color-red', 'sketch-fullscreen-done']) {
+    for (const id of ['sketch-undo', 'sketch-clear', 'sketch-eraser', 'sketch-pen-color-white', 'sketch-pen-color-gold', 'sketch-pen-color-red', 'sketch-fullscreen-done']) {
       expect(within(full).getByTestId(id)).toBeInTheDocument();
     }
     fireEvent.click(within(full).getByTestId('sketch-pen-color-red'));
     penStroke(40);
-    fireEvent.click(within(full).getByTestId('sketch-pen-color-yellow'));
+    fireEvent.click(within(full).getByTestId('sketch-pen-color-gold'));
     penStroke(150);
-    expect(onSurface('diagram-drawing').map((d) => d.getAttribute('data-color'))).toEqual(['red', 'yellow']);
+    expect(onSurface('diagram-drawing').map((d) => d.getAttribute('data-color'))).toEqual(['red', 'gold']);
 
-    // The eraser: a touch on the red stroke's start takes it away; the yellow one stays.
+    // The eraser: a touch on the red stroke's start takes it away; the gold one stays.
     fireEvent.click(within(full).getByTestId('sketch-eraser'));
     expect(within(full).getByTestId('sketch-eraser')).toHaveAttribute('aria-pressed', 'true');
     const el = sketchSurface();
     fireEvent.pointerDown(el, { clientX: 40, clientY: 40, pointerId: 1 });
     fireEvent.pointerUp(el, { clientX: 40, clientY: 40, pointerId: 1 });
-    expect(onSurface('diagram-drawing').map((d) => d.getAttribute('data-color'))).toEqual(['yellow']);
+    expect(onSurface('diagram-drawing').map((d) => d.getAttribute('data-color'))).toEqual(['gold']);
     // A touch on the grass erases nothing.
     fireEvent.pointerDown(el, { clientX: 320, clientY: 10, pointerId: 1 });
     fireEvent.pointerUp(el, { clientX: 320, clientY: 10, pointerId: 1 });

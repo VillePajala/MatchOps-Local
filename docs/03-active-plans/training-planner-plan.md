@@ -1097,6 +1097,24 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   Menus open from the body (never clipped by a scrolling panel), 16 px from the screen's sides
   and 8 px from their button (`menuPlace`), the opening button ringed. The collapsed rows are
   still chosen on the r6d edge (`SHEET_EDGE_BUDGET_PX`); the taller title comes off the pitch.
+- **Done 2026-12-14 (PR #1215, owner-approved batch r16, inputs `matchops-design/r16-batch/`):**
+  player discs without a shadow: a contrast edge of 0.165 r (navy on a light disc, white on a dark
+  one), the keeper's team ring inside it, the number 1.0 r (0.82 r with 3 characters). Smaller
+  default sizes (`DRAW_FACTOR` per kind in `diagram.ts`, e.g. players 0.8, cones 1, gate span 2.4)
+  for drawings that carry `sizes: 2` (every new drawing, the AI's and the 45 starter drills);
+  without the marker a drawing draws as before. Hit reach is unchanged (Valitse still at least
+  44 px). The panels lose the hint line: a 32 px title row with 44 px targets; a refused turn and
+  "the board is full" are a short toast above the panel; "?" keeps the hints. Colours: `gold`
+  (Keltainen, #facc15) and `sky` (Sininen, #3b82f6) added, the navy `blue` is Tummansininen, a
+  stored `yellow` draws white (Valkoinen); team A defaults to white; the picker is one row of 8
+  equal cells (white, gold, sky, navy, red, green, orange, purple - at 360 px each cell is about
+  41 px and the 44 px targets overlap by 1-2 px rather than scroll); the neutral side takes the
+  first of gold, orange, green, purple that neither team wears; the pen offers white, gold, red.
+  The 45 starter drills are redrawn from `drill-plan.json` (texts, minutes, areas, Ruutu sizes,
+  coach, ball piles, team colours; ids kept); the shorthand gains `pile`, `extra` (players added
+  last to phased drills), `gridSize` and `pitchLines`. The AI sketch answer carries `gridSize`.
+  An arrow's shaft no longer cuts a U-turn route short (a slalom dribble drew straight through
+  its cones). The style guide keeps "lautaskartio" (owner 13.12.2026).
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 

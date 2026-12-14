@@ -903,7 +903,7 @@ describe('Translation File Validation', () => {
       // areaShort.full / edge.goal, +8 training.phases.* (frameMenu, duplicate, duplicateSub, duplicateCap, oneNote,
       // earlier, later, removeShort), -training.phases.remove / moveEarlier / moveLater (the old "..." phase rows),
       // +appGuide.drawTitle / newBadge, +24 appGuide.draw.* (12 lines, each a label and a text); Kiinnitys: +snapLabel/Guides/Grid/Off, -grid; r10 Koko ja viivat: +lookChip, linesLabel, linesNote, linesGridNote, linesName.*, appGuide.draw.look(Label), -sizeHint, sizeChip, sizeChipShort. 5194. r11: -training.diagram.startHint (the start card's hint). 5193. r13: library row A2 + sheet B (-source.* 4, -active, -remove; +view.* 3, filterTitle, any, ageUnit, minutesUnit, minutesSegment.* 3, playersFits, summary, clearFilters, closeSearch), area resize (+edge.zoneSelected, hintArea, areaSize, appGuide.draw.area(Label)). 5206. r14: +tool.gate / rebounder / corner_flag, hintLocked, edge.locked, lengthM, lock, orderGroup / Front / Back, equipment.kind rebounder / corner_flag (one, other), appGuide.draw lock / order / gate (+Label); r14 item 6: diagram.gridSizeLabel / Value / Custom / W / H, appGuide.draw.gridSize (+Label). 5233. r15 panels: +diagram.turn90Short / itemMore / orderNone / edge.multiMore, -multiExit / rotateShort. 5235.
-      expect(enKeys.length).toBe(5235);
+      expect(enKeys.length).toBe(5226);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1209,7 +1209,7 @@ describe('Translation File Validation', () => {
       // Editor layout r6d: +9 (see EN above). 5145.
       // Player names in statistics (master, +4, see EN above). 5149.
       // r9 editor menu + phase popover + guide + Kiinnitys (see EN above). 5194; r11 -startHint: 5193; r13 (see EN above): 5206; r14 (see EN above): 5233; r15 (see EN above): 5235.
-      expect(fiKeys.length).toBe(5235);
+      expect(fiKeys.length).toBe(5226);
     });
   });
 });
