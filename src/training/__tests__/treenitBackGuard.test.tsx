@@ -32,6 +32,8 @@ let mockInitial: Drill[] = [];
 jest.mock('../useDrills', () => {
   const ReactActual = jest.requireActual<typeof import('react')>('react');
   return {
+    // The coach's main sport (r18: the library and the drill form read it); the test coach plays football.
+    useCoachSports: () => ({ main: 'soccer' }),
     useDrills: () => {
       const [drills, setDrills] = ReactActual.useState<Drill[]>(mockInitial);
       return {

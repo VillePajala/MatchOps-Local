@@ -60,6 +60,18 @@ let suppressedPops = 0;
 // spare too and closes the topmost surface instead of leaving the app.
 // Entries are anonymous - each back closes the topmost registration whatever
 // entry it consumed - so spares need no position of their own.
+// Four spares: with the surface's own entries they carry six backs in a row with
+// no tap between them (the drill editor: back asks "Discard changes?", back keeps
+// editing, and so on - each step re-armed from a spare). Past them a step's entry
+// is owed (pushed at the next tap), and a seventh back with no tap at all finds
+// no entry and leaves the app: no entry can be pushed safely before a tap. Any
+// tap pays what is owed and refills the spares.
+// Spares left when the last Treenit scope unmounts under another open surface
+// (the match screen's own registration) are not retired then - they may lie
+// under that surface's entries, and a traversal cannot take entries out of the
+// middle. They are harmless: entries are anonymous, so each back still closes
+// the topmost registration, and the spares go with the last one (popLayer /
+// the cleanup retire them once modalStack is empty).
 export const BACK_RESERVE_SIZE = 4;
 let reserve = 0;
 let reserveScopes = 0;
@@ -98,7 +110,14 @@ export function liftedSurfaceCount(): number {
   return modalStack.length;
 }
 
-/** No user tap backs a pushState now (see the reserve above). */
+/**
+ * No user tap backs a pushState now (see the reserve above). Without
+ * navigator.userActivation (older WebViews, Firefox, Safari before 16.4) only
+ * the time after a back counts as "no tap": a push before the first back is a
+ * real pushState there. Intentional: the reported drops and skips are Chrome /
+ * TWA behaviour, where userActivation exists, and treating every push as
+ * untapped would hold back entries those browsers keep reliably.
+ */
 function withoutActivation(): boolean {
   if (afterBack) return true;
   const ua = typeof navigator !== 'undefined' ? (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation : undefined;
@@ -162,7 +181,8 @@ function attachActivationListeners(): void {
   activationListenersAttached = true;
   // Capture: a handler that stops propagation must not hide the tap. pointerup
   // (touch) and keydown are activation-triggering; click covers synthetic and
-  // keyboard clicks.
+  // keyboard clicks. Attached once for the app's life, never removed: each is a
+  // flag reset, and it schedules a timer only while a reserve scope is mounted.
   window.addEventListener('pointerup', onUserActivation, true);
   window.addEventListener('keydown', onUserActivation, true);
   window.addEventListener('click', onUserActivation, true);
@@ -179,6 +199,9 @@ export function useHardwareBackReserve(): void {
     reserveScopes += 1;
     return () => {
       reserveScopes = Math.max(0, reserveScopes - 1);
+      // The last scope gone with nothing open: its spares lie above the page, retire them now
+      // (with a surface still open they go with the last one, see BACK_RESERVE_SIZE).
+      if (reserveScopes === 0 && reserve > 0 && modalStack.length === 0 && subGuards.length === 0) scheduleSentinelRetire();
     };
   }, []);
 }
@@ -262,7 +285,12 @@ function flushHistoryRetires(): void {
       reserve = 0;
     }
   }
-  // Entries owed were never pushed: nothing to traverse for them.
+  // Entries owed were never pushed: nothing to traverse for them. The entries
+  // retiring now and the owed ones need not be the same layers (a pushed entry
+  // may retire while another layer's entry is still owed), but entries are
+  // anonymous: history holds `owed` fewer entries than the layers count, so
+  // taking the owed ones off the traversal first is what keeps it from going
+  // past the page (tested: "a mixed retire").
   const unpushed = Math.min(owed, steps);
   owed -= unpushed;
   steps -= unpushed;

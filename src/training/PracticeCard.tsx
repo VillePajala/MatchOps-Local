@@ -1198,6 +1198,7 @@ function AttendanceSheet({
   // attendance, never the card under it.
   useModalHardwareBack(true, () => {
     onClose();
+    // Not `true` ("handled, keep me on the stack"): the sheet closes, so its layer goes.
     return false;
   });
   return (
