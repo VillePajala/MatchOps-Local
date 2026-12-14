@@ -30,6 +30,8 @@ export const EQUIPMENT_KINDS = [
   'cone',
   'ball',
   'goal_small',
+  'goal_3x2',
+  'goal_8v8',
   'goal',
   'bib',
   'marker',
@@ -57,6 +59,8 @@ export const EQUIPMENT_KIND_FALLBACK: Record<EquipmentKind, [string, string]> = 
   cone: ['cone', 'cones'],
   ball: ['ball', 'balls'],
   goal_small: ['mini goal', 'mini goals'],
+  goal_3x2: ['small goal 3 × 2 m', 'small goals 3 × 2 m'],
+  goal_8v8: ['8v8 goal', '8v8 goals'],
   goal: ['goal', 'goals'],
   bib: ['bib', 'bibs'],
   marker: ['flat marker', 'flat markers'],
@@ -82,6 +86,8 @@ const KIND_WORDS: Record<EquipmentKind, readonly string[]> = {
     'pikkumaali', 'pikkumaalit', 'pikkumaalia', 'pikkumaaleja', 'pienmaali', 'pienmaalit', 'pienmaalia', 'pieni maali', 'pienet maalit', 'pientä maalia',
     'small goal', 'small goals', 'mini goal', 'mini goals',
   ],
+  goal_3x2: ['pieni maali 3 × 2 m', 'pientä maalia 3 × 2 m', 'käsipallomaali', 'käsipallomaalit', 'käsipallomaalia', 'futsalmaali', 'futsalmaalit', 'futsalmaalia', 'small goal 3 × 2 m', 'small goals 3 × 2 m', 'handball goal', 'handball goals', 'futsal goal', 'futsal goals'],
+  goal_8v8: ['8v8-maali', '8v8-maalit', '8v8-maalia', '8v8-maaleja', '8v8 goal', '8v8 goals'],
   goal: ['maali', 'maalit', 'maalia', 'maaleja', 'iso maali', 'isot maalit', 'isoa maalia', 'goal', 'goals', 'full-size goal', 'full-size goals'],
   bib: ['liivi', 'liivit', 'liiviä', 'liivejä', 'bib', 'bibs'],
   marker: [
@@ -161,6 +167,14 @@ const OBJECT_KIND: Partial<Record<DrillObjectType, EquipmentKind>> = {
   corner_flag: 'corner_flag',
 };
 
+/** A goal's kind by its size (owner r17): the 8v8 goal, the small 3 x 2 m one, else a goal (full-size, or saved before sizes). */
+const goalKind = (o: DrillDiagram['objects'][number]): EquipmentKind =>
+  o.goalSize === '8v8' ? 'goal_8v8' : o.goalSize === 'small' ? 'goal_3x2' : 'goal';
+
+/** The diagram thing a kind's picture shows (the sized goals draw as a goal). */
+export const kindIconType = (kind: Exclude<EquipmentKind, 'bib'>): DrillObjectType =>
+  kind === 'goal_3x2' || kind === 'goal_8v8' ? 'goal' : kind;
+
 /** How many of its kind one thing on the diagram is (a gate: two cones). */
 const OBJECT_COUNT: Partial<Record<DrillObjectType, number>> = { gate: 2 };
 
@@ -182,7 +196,7 @@ export function diagramEquipment(diagram: DrillDiagram | null | undefined): Diag
   const counts = new Map<EquipmentKind, number>();
   let ballStack = false;
   for (const o of diagram.objects) {
-    const kind = OBJECT_KIND[o.type];
+    const kind = o.type === 'goal' ? goalKind(o) : OBJECT_KIND[o.type];
     if (!kind) continue;
     if (o.type === 'balls') ballStack = true;
     counts.set(kind, (counts.get(kind) ?? 0) + (OBJECT_COUNT[o.type] ?? 1));

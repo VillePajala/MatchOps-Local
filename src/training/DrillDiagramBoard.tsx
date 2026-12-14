@@ -12,9 +12,10 @@ import {
   DISC_SHARE,
   GOAL_SELECTION_PAD_R,
   GOAL_SHAPE_R,
+  goalShapeOf,
   GRID_STEP_X,
   LONG_ALONG,
-  OBJECT_REACH,
+  objectReach,
   PHASE_HOLD_MS,
   PHASE_TWEEN_MS,
   diagramAspect,
@@ -66,9 +67,9 @@ import {
   teamHex,
   withAlpha,
 } from './diagramShapes';
-import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasGoals, paintTrainingGrass, paintTrainingPitch, trainingNetDepth, trainingPitchRect } from './trainingPitch';
+import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasGoals, hasPitchLines, paintTrainingGrass, paintTrainingPitch, trainingNetDepth, trainingPitchRect } from './trainingPitch';
 import { linesOf } from './types';
-import type { AreaSpec, DrillCategory, DrillDiagram, DrillDiagramArea, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, DrillObjectType, PenColor, PenWidth, TrainingBlockPhase } from './types';
+import type { AreaSpec, DrillCategory, DrillDiagram, DrillDiagramArea, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, DrillObjectType, GoalSize, PenColor, PenWidth, TrainingBlockPhase } from './types';
 
 export { TEAM_A, TEAM_B } from './diagramShapes';
 
@@ -576,7 +577,7 @@ function DrillDiagramBoard({
   const objectSelection = (o: DrillDiagram['objects'][number], ir: number) => {
     const type = o.type;
     // A gate: round both cones, however wide it is stretched (owner r14).
-    const reach = type === 'gate' ? gateHalfPx(o, ir, W / PITCH_WIDTH, gateDefaultR(diagram)) / ir + 0.6 : OBJECT_REACH[type];
+    const reach = type === 'gate' ? gateHalfPx(o, ir, W / PITCH_WIDTH, gateDefaultR(diagram)) / ir + 0.6 : objectReach(o);
     if (reach <= 1.25) return ring('sel', ir * Math.max(0.7, reach));
     // A long thing: an outline along it.
     const long = (reach * 2 + 0.6) * ir;
@@ -599,9 +600,10 @@ function DrillDiagramBoard({
   };
 
   /** A goal on a line: a tight outline round it (the net reaches out of the pitch; a ring would reach far further). */
-  const goalSelection = (type: 'goal' | 'goal_small', ir: number) => {
-    const w = GOAL_SHAPE_R[type].width * ir;
-    const h = GOAL_SHAPE_R[type].depth * ir;
+  const goalSelection = (o: { type: 'goal' | 'goal_small'; goalSize?: GoalSize }, ir: number) => {
+    const shape = goalShapeOf(o);
+    const w = shape.width * ir;
+    const h = shape.depth * ir;
     const pad = GOAL_SELECTION_PAD_R * ir;
     return (
       <rect
@@ -745,9 +747,10 @@ function DrillDiagramBoard({
               data-object={o.type}
               data-rot={o.rot}
               data-scale={o.scale}
+              data-goal-size={o.goalSize}
               data-testid="diagram-object"
             >
-              {sel && (onLine && isGoalObject(o.type) ? goalSelection(o.type, or) : objectSelection(o, or))}
+              {sel && (onLine && isGoalObject(o.type) ? goalSelection({ type: o.type, goalSize: o.goalSize }, or) : objectSelection(o, or))}
               {!sel && isLinked({ list: 'objects', index: i }) && (
                 <circle r={or * 1.35} fill="none" stroke={SEL} strokeOpacity={0.6} strokeWidth={Math.max(2, or * 0.14)} strokeDasharray={`${(or * 0.4).toFixed(1)} ${(or * 0.3).toFixed(1)}`} data-testid="diagram-linked" />
               )}
@@ -755,6 +758,7 @@ function DrillDiagramBoard({
               <g transform={os !== 1 ? `scale(${os})` : undefined}>
                 <ObjectShape
                   type={o.type}
+                  goalSize={o.goalSize}
                   r={r}
                   color={o.color}
                   still={still}
@@ -1012,7 +1016,8 @@ export function goalLineBleed(diagram: DrillDiagram, boxWidth: number, still: bo
   const most = Math.max(reach.top, reach.bottom, reach.left, reach.right) - pad;
   if (!(most > 0)) return 0;
   const W = displayTurn(diagram) ? boxWidth * diagramAspect(diagram) : boxWidth;
-  const inset = hasGoals(diagram.area) ? TRAINING_LINE_MARGIN : 0;
+  // The lines' inset (every area with pitch lines; Ruutu's edge is the board's).
+  const inset = hasPitchLines(diagram.area) ? TRAINING_LINE_MARGIN : 0;
   const out = most * boardDiscRadius(W, still, diagram.area) - inset;
   return out > 0 ? Math.min(Math.round(boxWidth * 0.15), Math.ceil(out + 2)) : 0;
 }

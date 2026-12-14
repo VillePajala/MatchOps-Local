@@ -323,8 +323,9 @@ describe('starter drills: redrawn slalom routes', () => {
 
   it('the slalom weaves: its waypoints pass the cones on alternate sides', () => {
     const d = byId('starter_dribble_slalom').diagram;
-    const lane = d.objects.filter((o) => o.type === 'cone' && o.x === 22).sort((a, b) => b.y - a.y);
     const route = d.arrows[0];
+    const lane = d.objects.filter((o) => o.type === 'cone' && o.x === route.from[0]).sort((a, b) => b.y - a.y);
+    expect(lane).toHaveLength(5);
     const sides = lane.map((cone) => {
       const beside = route.via!.find(([, y]) => y === cone.y)!;
       return Math.sign(beside[0] - cone.x);

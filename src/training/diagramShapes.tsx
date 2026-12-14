@@ -1,8 +1,8 @@
 'use client';
 
 import React from 'react';
-import { GATE_DEFAULT_R, GOAL_SHAPE_R } from './diagram';
-import type { DiagramColor, DrillDiagram, DrillObjectType } from './types';
+import { GATE_DEFAULT_R, GOAL_SHAPE_R, goalShapeOf } from './diagram';
+import type { DiagramColor, DrillDiagram, DrillObjectType, GoalSize } from './types';
 
 /**
  * How the drill diagram's pieces look: colours and the shapes of the things
@@ -99,6 +99,8 @@ export function withAlpha(hex: string, alpha: number): string {
 
 interface ShapeProps {
   type: DrillObjectType;
+  /** A goal's size (owner r17); absent = the full-size width, as drawn before r17. */
+  goalSize?: GoalSize;
   r: number;
   color?: string;
   still?: boolean;
@@ -123,7 +125,7 @@ function ConeGlyph({ r, fill, still }: { r: number; fill: string; still: boolean
 }
 
 /** One thing on the field, unturned, centred on (0, 0). */
-export function ObjectShape({ type, r, color, still = false, netId, span, upright = 0 }: ShapeProps) {
+export function ObjectShape({ type, goalSize, r, color, still = false, netId, span, upright = 0 }: ShapeProps) {
   const fill = colorHex(color, OBJECT_DEFAULT_COLOR[type]);
   const edge = still ? 0.8 : 1.5;
   switch (type) {
@@ -209,8 +211,9 @@ export function ObjectShape({ type, r, color, still = false, netId, span, uprigh
     }
     case 'goal': {
       // Its posts along the bottom edge (y = h / 2), the net above them (rot 0 = the net up).
-      const w = r * GOAL_SHAPE_R.goal.width;
-      const h = r * GOAL_SHAPE_R.goal.depth;
+      const shape = goalShapeOf({ type: 'goal', goalSize });
+      const w = r * shape.width;
+      const h = r * shape.depth;
       return (
         <g>
           <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={2} fill={`url(#${netId})`} stroke="#fff" strokeWidth={still ? 1.2 : 3} />

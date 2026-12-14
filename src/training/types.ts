@@ -104,7 +104,11 @@ export type DrillSource = 'own' | 'starter' | `club:${string}`;
  * its first frame instead of "no picture". Real metres come later.
  */
 export const DRILL_DIAGRAM_VERSION = 2;
-export const DRILL_DIAGRAM_AREAS = ['full', 'half', 'quarter', 'grid'] as const;
+/**
+ * The areas a drawing can be on. `eighth` (owner r17, 2026-12-14): a quarter cut across, 34 x 26.25 m,
+ * next to the halfway line. An older app reads an area it does not know as `full` (normalizeDrillDiagram).
+ */
+export const DRILL_DIAGRAM_AREAS = ['full', 'half', 'quarter', 'eighth', 'grid'] as const;
 export type DrillDiagramArea = (typeof DRILL_DIAGRAM_AREAS)[number];
 
 /**
@@ -193,9 +197,19 @@ export interface DrillDiagramObject {
    * default width (GATE_DEFAULT_R disc radii). Gates only.
    */
   w?: number;
+  /**
+   * A goal's size (owner r17, 2026-12-14: juniors play with portable goals): `8v8` = the 5 x 2 m
+   * goal, `small` = 3 x 2 m (handball / futsal), `full` = 7.32 x 2.44 m. Goals only; absent = the
+   * goal as drawn before r17 (the full-size width). A mini goal is its own type (`goal_small`).
+   */
+  goalSize?: GoalSize;
   /** Lukitse (owner r14): it cannot be dragged, resized or turned; absent = free. */
   locked?: true;
 }
+
+/** The sizes a goal can be (DrillDiagramObject.goalSize), in the editor's order. */
+export const GOAL_SIZES = ['8v8', 'small', 'full'] as const;
+export type GoalSize = (typeof GOAL_SIZES)[number];
 
 /** The MVP subset of the Pelikirja arrow kinds (pass / run / dribble). */
 export const DRILL_ARROW_KINDS = ['pass', 'run', 'drib'] as const;
@@ -891,6 +905,7 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
       ...(type === 'coach' ? optional('label', str(o.label, TRAINING_LIMITS.DIAGRAM_TAG_MAX)) : {}),
       ...optional('scale', sizeOf(o.scale, DIAGRAM_ITEM_SCALE_MIN, DIAGRAM_ITEM_SCALE_MAX)),
       ...(type === 'gate' ? optional('w', gateWidth(o.w)) : {}),
+      ...(type === 'goal' ? optional('goalSize', oneOf(GOAL_SIZES, o.goalSize)) : {}),
       ...lockedOf(o),
     });
   }

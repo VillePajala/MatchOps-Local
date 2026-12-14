@@ -131,6 +131,8 @@ import {
   type DrillDiagramArea,
   type DrillDiagramDrawing,
   type DrillObjectType,
+  GOAL_SIZES,
+  type GoalSize,
   type PenColor,
   type PenWidth,
   PITCH_LINES_STYLES,
@@ -257,8 +259,8 @@ import {
  *   texts) stays upright on the screen (objectDrawnRot / textDrawnRot).
  */
 
-/** The areas offered, in the menu's order (owner 2026-12-12: Koko kenttä · Puolikas · Neljännes · Ruutu). */
-const AREAS: DrillDiagramArea[] = ['full', 'half', 'quarter', 'grid'];
+/** The areas offered, biggest first (owner r17: Koko kenttä · Puolikas · Neljännes · Kahdeksannes · Ruutu). */
+const AREAS: DrillDiagramArea[] = ['full', 'half', 'quarter', 'eighth', 'grid'];
 
 /**
  * The finger's reach (screen pixels) with Valitse on: at least 44 px across, and never less
@@ -640,10 +642,18 @@ export const TOOL_FALLBACK: Record<DiagramTool, string> = {
   pen: 'Pen',
 };
 
+/** English fallbacks of a goal's sizes (owner r17): the name and the measures. */
+const GOAL_SIZE_FALLBACK: Record<GoalSize, [string, string]> = {
+  '8v8': ['8v8 goal', '5 × 2 m'],
+  small: ['Small goal', '3 × 2 m'],
+  full: ['Full-size', '7.32 × 2.44 m'],
+};
+
 const AREA_FALLBACK: Record<DrillDiagramArea, string> = {
   full: 'Full pitch',
   half: 'Half',
   quarter: 'Quarter',
+  eighth: 'Eighth',
   grid: 'Grid',
 };
 
@@ -2383,7 +2393,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                   data-testid={`diagram-area-${a}`}
                 >
                   <AreaPictogram area={a} className="h-10 w-10 flex-shrink-0" />
-                  <span className="max-w-full truncate">{areaShort(a)}</span>
+                  <AreaLabel text={areaShort(a)} />
                 </button>
               );
             })}
@@ -3038,7 +3048,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         <h3 id="diagram-start-title" className="font-display text-[24px] font-bold leading-none text-ink">
           {t('training.diagram.startTitle', 'Where is the drill drawn?')}
         </h3>
-        <div className="mb-3.5 mt-3 flex gap-1.5" role="group" aria-label={t('training.diagram.area', 'Area')}>
+        {/* Five areas (owner r17): a hair more room each on a 360 px phone, so "Neljännes" stays whole. */}
+        <div className="-mx-1 mb-3.5 mt-3 flex gap-1" role="group" aria-label={t('training.diagram.area', 'Area')}>
           {areaChoices.map((a) => (
             <button
               key={a}
@@ -3048,7 +3059,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                 dispatch({ type: 'area', area: a });
                 closeStartCard();
               }}
-              className={`flex h-[72px] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-[14px] text-[11.5px] font-semibold ${BTN_FOCUS} ${
+              className={`flex h-[72px] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-[14px] text-[11px] font-semibold ${BTN_FOCUS} ${
                 diagram.area === a
                   ? 'bg-action/[0.13] text-ink shadow-[inset_0_0_0_2px_var(--color-action)]'
                   : 'bg-black/20 text-ink-2 shadow-[inset_0_1px_2px_rgb(0_0_0/0.35),0_1px_0_rgb(255_255_255/0.05)]'
@@ -3056,7 +3067,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
               data-testid={`diagram-start-area-${a}`}
             >
               <AreaPictogram area={a} className="h-[30px] w-[30px] flex-shrink-0" />
-              <span className="max-w-full truncate px-1">{areaName(a)}</span>
+              <AreaLabel text={areaName(a)} className="tracking-[-0.02em]" />
             </button>
           ))}
         </div>
@@ -3798,6 +3809,21 @@ function MenuSwitch({ on }: { on: boolean }) {
 }
 
 /**
+ * An area's name under its pictogram (owner r17: five buttons in a row). A name of more than one
+ * word, or a long compound with a seam (softHyphenate: "Kahdek-/sannes"), breaks there onto two
+ * short lines when it must, never inside a word; a single short word is cut with an ellipsis.
+ */
+function AreaLabel({ text, className = '' }: { text: string; className?: string }) {
+  const shown = softHyphenate(text);
+  const wraps = shown !== text || /\s/.test(text.trim());
+  return (
+    <span className={`max-w-full ${wraps ? `text-center leading-[1.1] ${LABEL_NO_BREAK}` : 'truncate'} ${className}`} data-testid="diagram-area-label">
+      {shown}
+    </span>
+  );
+}
+
+/**
  * A small picture of an area for the area chip and its menu (the pitch's
  * lines in miniature, in the board's proportions).
  */
@@ -3832,6 +3858,17 @@ export function AreaPictogram({ area, className }: { area: DrillDiagramArea; cla
           <path d="M16 16 V30" {...line} strokeOpacity={0.45} strokeDasharray="1.6 1.4" />
           <path d="M10.7 2 H16 V16 H9.2 V3.5 A1.5 1.5 0 0 1 10.7 2 Z" fill="#4ea85a" {...edge} />
           <path d="M12.5 2 V6 H16" {...line} />
+          <path d="M16 13.4 A2.6 2.6 0 0 0 13.4 16" {...line} />
+        </svg>
+      );
+    case 'eighth':
+      return (
+        <svg viewBox="0 0 32 32" className={className} aria-hidden="true" data-pictogram="eighth">
+          {/* The whole pitch's outline (faint), the eighth filled: the quarter's half next to the halfway line (owner r17). */}
+          <rect x={9.2} y={2} width={13.6} height={28} rx={1.5} fill="none" {...edge} strokeOpacity={0.45} />
+          <path d="M9.2 16 H22.8" {...line} strokeOpacity={0.45} />
+          <path d="M16 2 V30" {...line} strokeOpacity={0.45} strokeDasharray="1.6 1.4" />
+          <path d="M9.2 9 H16 V16 H9.2 Z" fill="#4ea85a" {...edge} />
           <path d="M16 13.4 A2.6 2.6 0 0 0 13.4 16" {...line} />
         </svg>
       );
@@ -4393,6 +4430,35 @@ function SelectionPanel({
             className={`${FIELD} flex-1`}
             data-testid="diagram-coach-tag-input"
           />
+        </div>,
+      );
+    } else if (object?.type === 'goal') {
+      // The goal's size (owner r17): juniors play with portable goals. A goal saved before r17 has no
+      // size and draws full-size, so "Täysikokoinen" shows chosen for it.
+      const current = object.goalSize ?? 'full';
+      rows.push(
+        <div key="goal-size" role="group" aria-label={label('goalSize', 'Goal size')} className="flex gap-1.5 px-4" data-testid="diagram-goal-size">
+          {GOAL_SIZES.map((size) => {
+            const on = current === size;
+            const name = label(`goalSizeName.${size}`, GOAL_SIZE_FALLBACK[size][0]);
+            const dims = label(`goalSizeDims.${size}`, GOAL_SIZE_FALLBACK[size][1]);
+            return (
+              <button
+                key={size}
+                type="button"
+                aria-pressed={on}
+                aria-label={`${name} ${dims}`}
+                onClick={() => dispatch({ type: 'setObject', patch: { goalSize: size } })}
+                className={`flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[12px] px-1 ${BTN_FOCUS} ${
+                  on ? 'bg-white/[0.08] text-action ring-2 ring-inset ring-action' : 'bg-black/30 text-ink-2'
+                }`}
+                data-testid={`diagram-goal-size-${size}`}
+              >
+                <span className={`max-w-full text-center text-[13.5px] font-semibold leading-tight ${LABEL_NO_BREAK}`}>{softHyphenate(name)}</span>
+                <span className={`max-w-full truncate text-[11.5px] font-medium tabular-nums leading-tight ${on ? 'text-action/80' : 'text-ink-3'}`}>{dims}</span>
+              </button>
+            );
+          })}
         </div>,
       );
     } else if (arrow) {

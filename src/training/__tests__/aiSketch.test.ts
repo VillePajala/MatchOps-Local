@@ -171,6 +171,12 @@ describe('mapSketchAnswer: answer -> Drill', () => {
     expect(drill.diagram!.sizes).toBe(2);
   });
 
+  /** Owner r17: the model may answer on the eighth; an area it does not know falls back to the sheet's. */
+  it('an answer on the eighth keeps it; an unknown area falls back to the sheet\'s', () => {
+    expect(mapSketchAnswer(answer({}, { area: 'eighth' }), opts)!.drill.diagram!.area).toBe('eighth');
+    expect(mapSketchAnswer(answer({}, { area: 'sixteenth' }), opts)!.drill.diagram!.area).toBe('grid');
+  });
+
   /** @critical a partly bad answer opens what is valid and counts what was left out. */
   it('drops invalid items, keeps the rest and counts them', () => {
     const raw = answer(

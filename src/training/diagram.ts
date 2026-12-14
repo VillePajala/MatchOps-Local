@@ -50,6 +50,7 @@ import {
   type DrillDiagramZone,
   type DrillFramePosition,
   type DrillObjectType,
+  type GoalSize,
   GATE_W_MIN,
   type PenColor,
   type PenWidth,
@@ -297,6 +298,13 @@ export function withDrawings(d: DrillDiagram, drawings: DrillDiagramDrawing[]): 
 /** The quarter (owner 2026-12-12, option A): a true quarter of a full pitch - half its width, half its length - in metres. */
 export const QUARTER_WIDTH_M = 34;
 export const QUARTER_LENGTH_M = 52.5;
+/**
+ * The eighth (owner r17, 2026-12-14): a quarter cut across, the half next to the halfway line - 34 m
+ * along the halfway line x 26.25 m. Stored and shown UPRIGHT: 26.25 m across (x) x 34 m along (y),
+ * the touchline at the top, the halfway line on the left, the centre circle's quarter bottom-left.
+ */
+export const EIGHTH_WIDTH_M = QUARTER_LENGTH_M / 2;
+export const EIGHTH_LENGTH_M = QUARTER_WIDTH_M;
 
 /** Width : height of the drawn area, so discs stay round and a half pitch is wider than long; Ruutu by its size. */
 export function diagramAspect(spec: AreaSpec): number {
@@ -308,6 +316,9 @@ export function diagramAspect(spec: AreaSpec): number {
     case 'quarter':
       // A true quarter of a full pitch, 34 m across x 52.5 m along (portrait, its goal end at the top, never turned).
       return QUARTER_WIDTH_M / QUARTER_LENGTH_M;
+    case 'eighth':
+      // 26.25 m across x 34 m along (upright, never turned).
+      return EIGHTH_WIDTH_M / EIGHTH_LENGTH_M;
     case 'grid': {
       const g = gridSizeOfSpec(spec);
       return g.w / g.h;
@@ -593,7 +604,14 @@ export function placeItem(
     return { ok: true, diagram: { ...diagram, zones: [...diagram.zones, zone] }, ref: { list: 'zones', index: diagram.zones.length } };
   }
   if (diagram.objects.length >= CAP) return { ok: false, reason: 'full' };
-  const object: DrillDiagramObject = { type: tool, x, y, ...(opts.color && COLOURED_OBJECTS.includes(tool) ? { color: opts.color } : {}) };
+  const object: DrillDiagramObject = {
+    type: tool,
+    x,
+    y,
+    ...(opts.color && COLOURED_OBJECTS.includes(tool) ? { color: opts.color } : {}),
+    // A goal put down now is the portable 8v8 goal (owner r17); the coach picks another size in its panel.
+    ...(tool === 'goal' ? { goalSize: NEW_GOAL_SIZE } : {}),
+  };
   // A goal put down near a line sits on it, its net facing out (snapGoalToLine).
   const placed = snapGoalToLine(object, diagram, itemScaleOf(diagram));
   return { ok: true, diagram: { ...diagram, objects: [...diagram.objects, placed] }, ref: { list: 'objects', index: diagram.objects.length } };
@@ -1099,7 +1117,7 @@ export type SelectionTransform = 'rotate' | 'mirrorX' | 'mirrorY';
  * (owner-approved r6c match style). The board draws its discs from it; in diagram units it is
  * PITCH_WIDTH times the share.
  */
-export const DISC_SHARE: Record<DrillDiagramArea, number> = { half: 0.0354, full: 0.0402, grid: 0.0402, quarter: 0.0402 };
+export const DISC_SHARE: Record<DrillDiagramArea, number> = { half: 0.0354, full: 0.0402, grid: 0.0402, quarter: 0.0402, eighth: 0.0402 };
 
 // ---------------------------------------------------------------------------
 // Goals on a line (owner 2026-12-12): a goal or a small goal dropped near one of the area's lines
@@ -1119,6 +1137,24 @@ export const GOAL_SHAPE_R: Record<GoalObjectType, { depth: number; width: number
   goal: { depth: 1.15, width: 4.6 },
   goal_small: { depth: 0.9, width: 2.4 },
 };
+
+/**
+ * A goal's width in disc radii by its size (owner r17): the full-size goal (and a goal without a
+ * size, as drawn before r17) GOAL_SHAPE_R.goal's 4.6; the 8v8 goal (5 x 2 m) and the small one
+ * (3 x 2 m) narrower, in about the real goals' order (the marks are not to scale; a mini goal,
+ * `goal_small`, stays the smallest). The depth is the same for every size, so a goal on a line
+ * reaches the same run-off whatever its size.
+ */
+export const GOAL_SIZE_WIDTH_R: Record<GoalSize, number> = { full: 4.6, '8v8': 3.5, small: 2.7 };
+
+/** A goal's (or mini goal's) drawn depth and width in disc radii, by its type and size. */
+export function goalShapeOf(o: { type: GoalObjectType; goalSize?: GoalSize }): { depth: number; width: number } {
+  const base = GOAL_SHAPE_R[o.type];
+  return o.type === 'goal' && o.goalSize ? { depth: base.depth, width: GOAL_SIZE_WIDTH_R[o.goalSize] } : base;
+}
+
+/** The size a goal put down now gets (owner r17: juniors use portable goals; the 8v8 goal is the "big" one). */
+export const NEW_GOAL_SIZE: GoalSize = '8v8';
 
 /**
  * A line a goal can sit on, in diagram units: `axis` 'y' = a line across (y = at), 'x' = along
@@ -1200,7 +1236,7 @@ export function snapGoalToLine<O extends DrillDiagramObject>(o: O, area: AreaSpe
   // On the full pitch's halfway line the goal stays on the side it was put on (its net that way).
   const rot = l.rot === 'side' ? (o.y < l.at ? 0 : o.y > l.at ? 180 : normDeg(o.rot ?? 0) === 180 ? 180 : 0) : l.rot;
   // Along the line the whole goal stays on it (its posts not past a corner), when it fits.
-  const halfW = (DISC_SHARE[areaOf(area)] * PITCH_WIDTH * GOAL_SHAPE_R[o.type].width * scale) / 2;
+  const halfW = (DISC_SHARE[areaOf(area)] * PITCH_WIDTH * goalShapeOf({ type: o.type, goalSize: o.goalSize }).width * scale) / 2;
   const along = (v: number, len: number, half: number) => (2 * half < len ? Math.min(len - half, Math.max(half, v)) : v);
   const [x, y] = clampPoint(l.axis === 'y' ? [along(o.x, PITCH_WIDTH, halfW), l.at] : [l.at, along(o.y, PITCH_LENGTH, halfW / k)]);
   return withRot({ ...o, x, y }, rot);
@@ -1825,13 +1861,17 @@ export const OBJECT_REACH: Record<DrillObjectType, number> = {
   rebounder: 1.5,
   corner_flag: 0.6,
 };
+/** OBJECT_REACH for this thing: a goal by its size (half its width). */
+export const objectReach = (o: Pick<DrillDiagramObject, 'type' | 'goalSize'>): number =>
+  o.type === 'goal' && o.goalSize ? goalShapeOf({ type: 'goal', goalSize: o.goalSize }).width / 2 : OBJECT_REACH[o.type];
+
 /** Long things lie across (goals, hurdles, mannequins) before they are turned; a ladder lies along. */
 export const LONG_ALONG: readonly DrillObjectType[] = ['ladder'];
 
 /** A thing's long axis in pixels: its two ends. `sx` = px per x unit (a stretched gate's width). */
 function objectAxis(o: DrillDiagramObject, c: DiagramPoint, r: number, sx: number): [DiagramPoint, DiagramPoint] {
   // A gate: from one cone's middle to the other's.
-  const reach = o.type === 'gate' ? gateHalfPx(o, r * ownScale(o), sx) : Math.max(0, OBJECT_REACH[o.type] - 0.6) * r * ownScale(o);
+  const reach = o.type === 'gate' ? gateHalfPx(o, r * ownScale(o), sx) : Math.max(0, objectReach(o) - 0.6) * r * ownScale(o);
   const rad = ((o.rot ?? 0) * Math.PI) / 180;
   const [ux, uy] = LONG_ALONG.includes(o.type) ? [-Math.sin(rad), Math.cos(rad)] : [Math.cos(rad), Math.sin(rad)];
   return [
@@ -2198,7 +2238,7 @@ export function addFormation(
   for (const o of objects) {
     const [x, y] = to([o.x, o.y]);
     refs.push({ list: 'objects', index: d.objects.length });
-    d = { ...d, objects: [...d.objects, { type: o.type, x, y, ...(o.rot ? { rot: o.rot } : {}) }] };
+    d = { ...d, objects: [...d.objects, { type: o.type, x, y, ...(o.rot ? { rot: o.rot } : {}), ...(o.type === 'goal' ? { goalSize: NEW_GOAL_SIZE } : {}) }] };
   }
   for (const a of arrows) {
     refs.push({ list: 'arrows', index: d.arrows.length });
@@ -2835,7 +2875,7 @@ export function alignDrag(t: AlignTargets, dx: number, dy: number): { dx: number
 }
 
 export type PlayerPatch = { label?: string; gk?: boolean; side?: 'A' | 'B' | 'N' };
-export type ObjectPatch = { color?: DiagramColor; label?: string };
+export type ObjectPatch = { color?: DiagramColor; label?: string; goalSize?: GoalSize };
 export type ArrowPatch = { n?: number | null; bend?: number; kind?: ArrowTool };
 export type ZonePatch = { shade?: ZoneShade | null; color?: DiagramColor | null };
 export type DrawingPatch = { color?: PenColor; w?: PenWidth };
@@ -3319,10 +3359,15 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
     case 'setObject': {
       const idx = indexesOf(state, 'objects');
       if (idx.size === 0) return state;
-      const { color, label } = action.patch;
+      const { color, label, goalSize } = action.patch;
       const objects = state.diagram.objects.map((o, i) => {
         if (!idx.has(i)) return o;
         let next: DrillDiagramObject = color && COLOURED_OBJECTS.includes(o.type) ? { ...o, color } : { ...o };
+        // A goal's size (owner r17); a goal on a line stays on it, kept whole along it (snapGoalToLine).
+        if (goalSize && o.type === 'goal') {
+          next = { ...next, goalSize };
+          if (goalOnLine(next, state.diagram.area)) next = snapGoalToLine(next, state.diagram, itemScaleOf(state.diagram) * ownScale(next));
+        }
         if (label !== undefined && o.type === 'coach') {
           const { label: _l, ...rest } = next;
           const text = label.trim().slice(0, TRAINING_LIMITS.DIAGRAM_TAG_MAX);

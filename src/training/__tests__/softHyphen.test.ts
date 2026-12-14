@@ -10,6 +10,9 @@ describe('softHyphenate (owner r13: labels never break mid-word)', () => {
     // Owner r14: the new equipment ("Palautus-seinä" on the magnet).
     expect(softHyphenate('Palautusseinä')).toBe(`Palautus${SOFT_HYPHEN}seinä`);
     expect(softHyphenate('Kulmalippu')).toBe(`Kulma${SOFT_HYPHEN}lippu`);
+    // Owner r17: the fifth area under its pictogram and the full-size goal in the size row.
+    expect(softHyphenate('Kahdeksannes')).toBe(`Kahdek${SOFT_HYPHEN}sannes`);
+    expect(softHyphenate('Täysikokoinen')).toBe(`Täysi${SOFT_HYPHEN}kokoinen`);
     // Inflected forms follow; a phrase keeps its other words.
     expect(softHyphenate('4 lautaskartiota')).toBe(`4 lautas${SOFT_HYPHEN}kartiota`);
   });

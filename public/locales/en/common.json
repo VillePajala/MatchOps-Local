@@ -3979,7 +3979,7 @@
       "gridSizeLabel": "Grid size:",
       "gridSize": "with the Grid area, pick a ready size or your own in metres from the ⋯ menu. The grid changes shape and the marks keep their places. The metres shown come from this size.",
       "goalLabel": "Goals:",
-      "goal": "add or drag a goal near a line and it sits on the line, the net facing out.",
+      "goal": "add or drag a goal near a line and it sits on the line, the net facing out. Pick its size in the panel: 8v8, small or full-size.",
       "gateLabel": "Gate:",
       "gate": "two cones as one mark. Select the gate and drag its cone to change the width, shown in metres. In the equipment list a gate counts as two cones.",
       "severalLabel": "Several at once:",
@@ -4705,6 +4705,7 @@
         "full": "Full pitch",
         "half": "Half",
         "quarter": "Quarter",
+        "eighth": "Eighth",
         "grid": "Grid"
       },
       "tools": "Tools",
@@ -4713,7 +4714,7 @@
         "playerA": "Team A",
         "playerB": "Team B",
         "cone": "Cone",
-        "goal_small": "Small goal",
+        "goal_small": "Mini goal",
         "ball": "Ball",
         "pass": "Pass",
         "run": "Run",
@@ -4895,7 +4896,18 @@
       },
       "turn90Short": "90°",
       "itemMore": "More for the selection",
-      "orderNone": "No other marks on the same layer."
+      "orderNone": "No other marks on the same layer.",
+      "goalSize": "Goal size",
+      "goalSizeName": {
+        "8v8": "8v8 goal",
+        "small": "Small goal",
+        "full": "Full-size"
+      },
+      "goalSizeDims": {
+        "8v8": "5 × 2 m",
+        "small": "3 × 2 m",
+        "full": "7.32 × 2.44 m"
+      }
     },
     "focus": {
       "warmup": "Warm-up",
@@ -5502,6 +5514,10 @@
         "ball_other": "balls",
         "goal_small_one": "mini goal",
         "goal_small_other": "mini goals",
+        "goal_3x2_one": "small goal 3 × 2 m",
+        "goal_3x2_other": "small goals 3 × 2 m",
+        "goal_8v8_one": "8v8 goal",
+        "goal_8v8_other": "8v8 goals",
         "goal_one": "goal",
         "goal_other": "goals",
         "bib_one": "bib",

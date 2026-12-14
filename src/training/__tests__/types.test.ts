@@ -268,6 +268,39 @@ describe('normalizeDrillDiagram', () => {
   });
 });
 
+/**
+ * Owner r17 (2026-12-14): the eighth area and the goal's size. Both are optional reads: an old
+ * diagram (no size) comes back unchanged, and an unknown size is dropped (the full-size drawing).
+ * @critical
+ */
+describe('normalizeDrillDiagram: the eighth and the goal size (r17)', () => {
+  const base = { v: 2, players: [], arrows: [], zones: [], texts: [] };
+  it('keeps the eighth area and a goal\'s size; only a goal carries one', () => {
+    const d = normalizeDrillDiagram({
+      ...base,
+      area: 'eighth',
+      objects: [
+        { type: 'goal', x: 34, y: 0, goalSize: '8v8' },
+        { type: 'goal', x: 34, y: 100, rot: 180, goalSize: 'small' },
+        { type: 'goal', x: 0, y: 50, rot: 270, goalSize: 'full' },
+        { type: 'goal_small', x: 10, y: 10, goalSize: 'small' },
+      ],
+    });
+    expect(d!.area).toBe('eighth');
+    expect(d!.objects).toEqual([
+      { type: 'goal', x: 34, y: 0, goalSize: '8v8' },
+      { type: 'goal', x: 34, y: 100, rot: 180, goalSize: 'small' },
+      { type: 'goal', x: 0, y: 50, rot: 270, goalSize: 'full' },
+      { type: 'goal_small', x: 10, y: 10 },
+    ]);
+  });
+
+  it('an old goal (no size) reads back as it was; an unknown size is dropped', () => {
+    const d = normalizeDrillDiagram({ ...base, area: 'half', objects: [{ type: 'goal', x: 34, y: 0 }, { type: 'goal', x: 20, y: 0, goalSize: 'huge' }] });
+    expect(d!.objects).toEqual([{ type: 'goal', x: 34, y: 0 }, { type: 'goal', x: 20, y: 0 }]);
+  });
+});
+
 describe('normalizeDrillDiagram: ids and colours (T14, T15)', () => {
   it('gives a repeated player id a free one; the first keeps its id', () => {
     const d = normalizeDrillDiagram({

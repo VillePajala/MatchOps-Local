@@ -92,7 +92,7 @@ const DRAW_LINES: ReadonlyArray<readonly [string, string, string]> = [
   ['guides', 'Guides:', 'drag a mark level with another mark or the middle of the pitch, and it clicks into line along a dashed guide. It also clicks into even gaps with the marks in its row, and orange bars show the equal gaps. Change it under Snap in the ⋯ menu.'],
   ['area', 'Area:', 'tap the pitch or drag to draw an area. Select an area and drag a corner or an edge; the opposite side stays put. The edge clicks onto another area\'s edge or a pitch line, and the size shows in metres.'],
   ['gridSize', 'Grid size:', 'with the Grid area, pick a ready size or your own in metres from the ⋯ menu. The grid changes shape and the marks keep their places. The metres shown come from this size.'],
-  ['goal', 'Goals:', 'add or drag a goal near a line and it sits on the line, the net facing out.'],
+  ['goal', 'Goals:', 'add or drag a goal near a line and it sits on the line, the net facing out. Pick its size in the panel: 8v8, small or full-size.'],
   ['gate', 'Gate:', 'two cones as one mark. Select the gate and drag its cone to change the width, shown in metres. In the equipment list a gate counts as two cones.'],
   ['several', 'Several at once:', 'long-press a mark, then tap the others. With the Select tool you can also drag over several marks.'],
   ['lock', 'Lock:', 'select a mark or an area and tap Lock. A locked mark stays put, and you can add and draw on top of it. To unlock it, select it with the Select tool and tap Lock again.'],

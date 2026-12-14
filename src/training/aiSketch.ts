@@ -132,8 +132,8 @@ export function appendDictatedIdea(idea: string, spoken: string): string {
   return (kept ? `${kept}\n${words}` : words).slice(0, SKETCH_IDEA_MAX);
 }
 
-/** The areas a sketch can be drawn on, in the editor's order (the quarter too, owner 2026-12-12). */
-export const SKETCH_AREAS: DrillDiagramArea[] = ['full', 'half', 'quarter', 'grid'];
+/** The areas a sketch can be drawn on, in the editor's order (the quarter too, owner 2026-12-12; the eighth, r17). */
+export const SKETCH_AREAS: DrillDiagramArea[] = ['full', 'half', 'quarter', 'eighth', 'grid'];
 
 /**
  * The thinking budget to send, or undefined for a model that must not get the
@@ -473,7 +473,7 @@ export function buildSketchInstructions(language: string, source: SketchSource =
 /** The coordinate system and the diagram's rules: shared by a drill sketch and a practice from a photo (aiPlan.ts). */
 export function diagramRules(): string {
   return [
-    'COORDINATES: x 0..68 across the drawn area (left to right), y 0..100 along it (top to bottom), whatever the area. "half" = half a pitch, the goal at the top (y 0), the halfway line at the bottom (y 100). "full" = a whole pitch, goals at y 0 and y 100. "quarter" = a true quarter of a full pitch (34 m across x 52.5 m along; x 2 units a metre): the touchline on the left (x 0), the goal line at the top (y 0) with the corner at the top left, the goal cut in half at the top right (x 61..68, y 0) with half the penalty area (x 28..68, y 0..31) and half the goal area (x 50..68, y 0..10), the penalty spot at x 68, y 21, the halfway line at the bottom (y 100) with a quarter of the centre circle at the bottom right; the right edge (x 68) is the long centre line of the pitch. "grid" = a practice area without pitch markings, gridSize w (across) x h (along) metres (null = 20 x 20 m; a 30 x 20 grid is wider than long), the coordinates still 0..68 x 0..100. Keep the sketch\'s area and put things where the sketch has them. Every x, y must be inside these ranges.',
+    'COORDINATES: x 0..68 across the drawn area (left to right), y 0..100 along it (top to bottom), whatever the area. "half" = half a pitch, the goal at the top (y 0), the halfway line at the bottom (y 100). "full" = a whole pitch, goals at y 0 and y 100. "quarter" = a true quarter of a full pitch (34 m across x 52.5 m along; x 2 units a metre): the touchline on the left (x 0), the goal line at the top (y 0) with the corner at the top left, the goal cut in half at the top right (x 61..68, y 0) with half the penalty area (x 28..68, y 0..31) and half the goal area (x 50..68, y 0..10), the penalty spot at x 68, y 21, the halfway line at the bottom (y 100) with a quarter of the centre circle at the bottom right; the right edge (x 68) is the long centre line of the pitch. "eighth" = half of such a quarter, the half next to the halfway line, shown upright (26.25 m across x 34 m along; x 2.6 units a metre, y 2.9 units a metre): the touchline at the top (y 0), the halfway line on the left (x 0) with a quarter of the centre circle at the bottom left; no goal and no penalty area; the right edge (x 68) and the bottom edge (y 100) are where it was cut from the pitch. "grid" = a practice area without pitch markings, gridSize w (across) x h (along) metres (null = 20 x 20 m; a 30 x 20 grid is wider than long), the coordinates still 0..68 x 0..100. Keep the sketch\'s area and put things where the sketch has them. Every x, y must be inside these ranges.',
     '',
     'DIAGRAM:',
     '- players: side A / B are the two teams (A = attackers / the team with the ball, B = defenders), N = neutral (joker). gk true for a goalkeeper. label = a shirt number or letter (max 3 characters) or null. ids p1, p2, ... unique.',
@@ -492,7 +492,7 @@ const PHOTO_INPUT = [
   'The photo may be a whiteboard, a paper sketch, a printed page or book, or a screenshot. It may be tilted, blurry or partly cut off.',
   '- Read the handwritten or printed text (Finnish or English) and use it for the description, key points, easier / harder and equipment. Keep what it says; fix only obvious spelling.',
   '- Drawn symbols, common conventions (they vary between coaches and books, so prefer a legend or the text when the picture has one): circles, crosses (X) and triangles are players (two shapes or colours = two teams) or cones; small filled dots are cones or balls; a solid arrow = a pass, a dashed arrow = a run without the ball, a wavy / zigzag arrow = a dribble; rectangles are areas or small goals.',
-  '- Choose the area that fits: "half" when a goal and a penalty box are drawn, "full" for a whole pitch, "quarter" for one corner-to-centre quarter of a pitch (one half of a goal end: a touchline, half a penalty box), otherwise "grid". Place things where the photo has them, mapped onto the coordinates below.',
+  '- Choose the area that fits: "half" when a goal and a penalty box are drawn, "full" for a whole pitch, "quarter" for one corner-to-centre quarter of a pitch (one half of a goal end: a touchline, half a penalty box), "eighth" for half of such a quarter at the halfway line (a touchline, the halfway line and a quarter of the centre circle, about 26 x 34 m), otherwise "grid". Place things where the photo has them, mapped onto the coordinates below.',
   '- Ignore what is not about the drill (other notes, logos, page numbers, people, the room).',
   '- If the photo has SEVERAL drills, build only the most prominent / central one and name the others in note.',
   '- note: one or two short sentences for the coach in the output language - other drills in the photo, or text you could not read - else null. Never put names of people in it.',
@@ -505,7 +505,7 @@ const ROW_INPUT = [
   '- picture "by this row": the photo is the part of the plan next to this row; use its drawing (players, arrows, an area) for the diagram when it has one. picture "whole plan": the photo is the whole plan; use only the drawing that belongs to row n (the n-th part of the plan, or the one by the row\'s name).',
   '- No photo, or no drawing for this row: design a simple, typical diagram that fits the text.',
   '- Drawn symbols, common conventions (they vary): circles, crosses (X) and triangles are players or cones; a solid arrow = a pass, a dashed arrow = a run without the ball, a wavy / zigzag arrow = a dribble.',
-  '- Choose the area that fits: "half" when a goal and a penalty box are drawn, "full" for a whole pitch, "quarter" for one corner-to-centre quarter of a pitch (one half of a goal end: a touchline, half a penalty box), otherwise "grid".',
+  '- Choose the area that fits: "half" when a goal and a penalty box are drawn, "full" for a whole pitch, "quarter" for one corner-to-centre quarter of a pitch (one half of a goal end: a touchline, half a penalty box), "eighth" for half of such a quarter at the halfway line (a touchline, the halfway line and a quarter of the centre circle, about 26 x 34 m), otherwise "grid".',
   '- note: null, or one short sentence for the coach (the drawing could not be read). Never names of people.',
 ].join('\n');
 

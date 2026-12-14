@@ -2357,30 +2357,30 @@ describe('goals on a line (owner 2026-12-12): posts on the line, the net facing 
   /** @critical */
   it('snaps onto every kind of line with the net out: end line, touchlines, halfway, the quarter cut, the square edge', () => {
     // The quarter: its goal line on top (rot 0), the touchline left (270), the cut edge right (90), the halfway line below (180).
-    expect(placed('quarter', 40, 1.5)).toEqual({ type: 'goal', x: 40, y: 0 });
-    expect(placed('quarter', 1.5, 50)).toEqual({ type: 'goal', x: 0, y: 50, rot: 270 });
-    expect(placed('quarter', 66.5, 50)).toEqual({ type: 'goal', x: 68, y: 50, rot: 90 });
-    expect(placed('quarter', 30, 98.5)).toEqual({ type: 'goal', x: 30, y: 100, rot: 180 });
+    expect(placed('quarter', 40, 1.5)).toEqual({ type: 'goal', goalSize: '8v8', x: 40, y: 0 });
+    expect(placed('quarter', 1.5, 50)).toEqual({ type: 'goal', goalSize: '8v8', x: 0, y: 50, rot: 270 });
+    expect(placed('quarter', 66.5, 50)).toEqual({ type: 'goal', goalSize: '8v8', x: 68, y: 50, rot: 90 });
+    expect(placed('quarter', 30, 98.5)).toEqual({ type: 'goal', goalSize: '8v8', x: 30, y: 100, rot: 180 });
     // The half: the goal line, a touchline, the halfway line.
-    expect(placed('half', 34, 2)).toEqual({ type: 'goal', x: 34, y: 0 });
-    expect(placed('half', 67, 40)).toEqual({ type: 'goal', x: 68, y: 40, rot: 90 });
-    expect(placed('half', 20, 99)).toEqual({ type: 'goal', x: 20, y: 100, rot: 180 });
+    expect(placed('half', 34, 2)).toEqual({ type: 'goal', goalSize: '8v8', x: 34, y: 0 });
+    expect(placed('half', 67, 40)).toEqual({ type: 'goal', goalSize: '8v8', x: 68, y: 40, rot: 90 });
+    expect(placed('half', 20, 99)).toEqual({ type: 'goal', goalSize: '8v8', x: 20, y: 100, rot: 180 });
     // The Ruutu square: a small goal on each edge.
     expect(placed('grid', 30, 1, 'goal_small')).toEqual({ type: 'goal_small', x: 30, y: 0 });
     expect(placed('grid', 1, 30, 'goal_small')).toEqual({ type: 'goal_small', x: 0, y: 30, rot: 270 });
     expect(placed('grid', 30, 99, 'goal_small')).toEqual({ type: 'goal_small', x: 30, y: 100, rot: 180 });
     // The full pitch's halfway line: the net toward the side it was put on.
-    expect(placed('full', 34, 48.5)).toEqual({ type: 'goal', x: 34, y: 50 });
-    expect(placed('full', 34, 51.5)).toEqual({ type: 'goal', x: 34, y: 50, rot: 180 });
+    expect(placed('full', 34, 48.5)).toEqual({ type: 'goal', goalSize: '8v8', x: 34, y: 50 });
+    expect(placed('full', 34, 51.5)).toEqual({ type: 'goal', goalSize: '8v8', x: 34, y: 50, rot: 180 });
     expect(goalOnLine(placed('full', 34, 51.5), 'full')).toMatchObject({ edge: 'mid', rot: 180 });
   });
 
   it('stays where it is in the field: away from the lines, and things other than goals never snap', () => {
-    expect(placed('quarter', 34, 50)).toEqual({ type: 'goal', x: 34, y: 50 });
-    expect(placed('half', 34, 8)).toEqual({ type: 'goal', x: 34, y: 8 });
+    expect(placed('quarter', 34, 50)).toEqual({ type: 'goal', goalSize: '8v8', x: 34, y: 50 });
+    expect(placed('half', 34, 8)).toEqual({ type: 'goal', goalSize: '8v8', x: 34, y: 8 });
     expect(placed('grid', 10, 10, 'goal_small')).toEqual({ type: 'goal_small', x: 10, y: 10 });
     // The full pitch has no line at a quarter of its length.
-    expect(placed('full', 34, 25)).toEqual({ type: 'goal', x: 34, y: 25 });
+    expect(placed('full', 34, 25)).toEqual({ type: 'goal', goalSize: '8v8', x: 34, y: 25 });
     const cone = placeItem(emptyDiagram('quarter'), 'cone', [34, 0.5]);
     expect(cone.ok && cone.diagram.objects[0]).toEqual({ type: 'cone', x: 34, y: 0.5 });
   });
@@ -2400,7 +2400,8 @@ describe('goals on a line (owner 2026-12-12): posts on the line, the net facing 
     const o = placed('quarter', 2, 0.5);
     expect(o.y).toBe(0);
     expect(o.x).toBeGreaterThan(0);
-    expect(o.x).toBeCloseTo(goalDepthUnits('goal', 'quarter', 1) * (4.6 / 1.15) / 2, 0);
+    // A goal put down now is the 8v8 goal (owner r17): its own width, 3.5 disc radii.
+    expect(o.x).toBeCloseTo(goalDepthUnits('goal', 'quarter', 1) * (3.5 / 1.15) / 2, 0);
   });
 
   /** @critical */
