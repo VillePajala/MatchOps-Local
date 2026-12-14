@@ -65,6 +65,12 @@ import {
   gridSide,
   gridSizeOf,
   gridSizeOfSpec,
+  courtSizeOfSpec,
+  courtSizeOf,
+  futsalCourtLength,
+  futsalCourtWidth,
+  FUTSAL_COURT_DEFAULT,
+  FUTSAL_COURT_PRESETS,
   areaOf,
   areaOnCourt,
   courtOf,
@@ -340,11 +346,27 @@ export const EIGHTH_WIDTH_M = QUARTER_WIDTH_M;
 export const EIGHTH_LENGTH_M = QUARTER_LENGTH_M / 2;
 
 /**
- * The futsal court (owner r18, 2026-12-14): 20 m across x 40 m along; its half 20 x 20 m (a square,
- * so never turned: the goal stays at the top). The same numbers are in trainingPitch.ts (metresPerPx).
+ * The futsal court (owner r18; its size settable r20, 2026-12-14): the drawing's courtSize, by default
+ * 25 m across x 38 m along (FUTSAL_COURT_DEFAULT); its half court the same width and half the length
+ * (25 x 19 m, wider than long, so shown turned like the half pitch; a square half is not turned).
+ * trainingPitch.ts (metresPerPx, the net, trainingFieldConfig: the lines) reads the same size.
+ *
+ * The size set (owner r20). A coach's own size is clamped to the rules' limits in whole metres. A
+ * ready size is kept as it is, because the small hall's 15 m width is under those limits. The key is
+ * left out at the default 25 x 38 m.
  */
-export const FUTSAL_WIDTH_M = 20;
-export const FUTSAL_LENGTH_M = 40;
+export function withCourtSize(d: DrillDiagram, size: GridSize): DrillDiagram {
+  const ready = FUTSAL_COURT_PRESETS.some((p) => p.w === size.w && p.h === size.h);
+  const w = ready ? size.w : futsalCourtWidth(size.w);
+  const h = ready ? size.h : futsalCourtLength(size.h);
+  if (w === null || h === null) return d;
+  const now = courtSizeOf(d);
+  const isDefault = w === FUTSAL_COURT_DEFAULT.w && h === FUTSAL_COURT_DEFAULT.h;
+  if (w === now.w && h === now.h && (!isDefault || d.courtSize === undefined)) return d;
+  if (!isDefault) return { ...d, courtSize: { w, h } };
+  const { courtSize: _s, ...rest } = d;
+  return rest;
+}
 
 /** How wide the drawn area is in metres (x 0..68 across it): the real pitch or court, Ruutu its size. */
 export function areaWidthMetres(spec: AreaSpec): number {
@@ -352,7 +374,7 @@ export function areaWidthMetres(spec: AreaSpec): number {
   switch (areaOf(spec)) {
     case 'full':
     case 'half':
-      return futsal ? FUTSAL_WIDTH_M : 68;
+      return futsal ? courtSizeOfSpec(spec).w : 68;
     case 'quarter':
       return QUARTER_WIDTH_M;
     case 'eighth':
@@ -370,10 +392,10 @@ export function diagramAspect(spec: AreaSpec): number {
   const futsal = courtOfSpec(spec) === 'futsal';
   switch (areaOf(spec)) {
     case 'full':
-      return futsal ? FUTSAL_WIDTH_M / FUTSAL_LENGTH_M : PITCH_WIDTH / PITCH_LENGTH;
+      return futsal ? courtSizeOfSpec(spec).w / courtSizeOfSpec(spec).h : PITCH_WIDTH / PITCH_LENGTH;
     case 'half':
-      // The futsal half is a square (20 x 20 m): never turned.
-      return futsal ? FUTSAL_WIDTH_M / (FUTSAL_LENGTH_M / 2) : PITCH_WIDTH / (PITCH_LENGTH / 2);
+      // The futsal half court (owner r20): the court's width x half its length (25 x 19 m by default).
+      return futsal ? courtSizeOfSpec(spec).w / (courtSizeOfSpec(spec).h / 2) : PITCH_WIDTH / (PITCH_LENGTH / 2);
     case 'quarter':
       // A true quarter of a full pitch, 34 m across x 52.5 m along (portrait, its goal end at the top, never turned).
       return QUARTER_WIDTH_M / QUARTER_LENGTH_M;
@@ -3020,6 +3042,8 @@ export type DiagramEditorAction =
   | { type: 'lines'; value: PitchLinesStyle }
   /** Ruutu's size in metres (owner-approved r14), for the whole drill. */
   | { type: 'gridSize'; size: GridSize }
+  /** The futsal court's size in metres (owner r20), for the whole drill. */
+  | { type: 'courtSize'; size: GridSize }
   | { type: 'setObject'; patch: ObjectPatch }
   | { type: 'setArrow'; patch: ArrowPatch }
   | { type: 'setZone'; patch: ZonePatch }
@@ -3434,6 +3458,10 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       const next = withGridSize(state.diagram, action.size);
       return next === state.diagram ? state : commit(state, next);
     }
+    case 'courtSize': {
+      const next = withCourtSize(state.diagram, action.size);
+      return next === state.diagram ? state : commit(state, next);
+    }
     case 'setPlayer': {
       const idx = indexesOf(state, 'players');
       if (idx.size === 0) return state;
@@ -3583,8 +3611,19 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       // Clear empties the whole drill: every frame goes with the items.
       return isDiagramEmpty(state.diagram) && !hasPhases(state.doc)
         ? state
-        : // The drawing keeps its teams' colours and its size for the marks.
-          commitFrames(state, withItemScale({ ...emptyDiagram(state.diagram.area, courtOf(state.diagram), areaPartOf(state.diagram) ?? undefined), ...(state.diagram.teams ? { teams: state.diagram.teams } : {}) }, itemScaleOf(state.diagram)), 0);
+        : // The drawing keeps its teams' colours, its size for the marks and its futsal court's size (the hall, owner r20).
+          commitFrames(
+            state,
+            withItemScale(
+              {
+                ...emptyDiagram(state.diagram.area, courtOf(state.diagram), areaPartOf(state.diagram) ?? undefined),
+                ...(state.diagram.teams ? { teams: state.diagram.teams } : {}),
+                ...(state.diagram.courtSize ? { courtSize: state.diagram.courtSize } : {}),
+              },
+              itemScaleOf(state.diagram),
+            ),
+            0,
+          );
     case 'frame': {
       const index = Math.max(0, Math.min(frameCount(state.doc) - 1, action.index));
       if (index === state.frame) return state;

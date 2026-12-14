@@ -9,7 +9,7 @@ import path from 'path';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { diagramAspect, displayTurned } from '../diagram';
-import { SOCCER_FIELD_CONFIG, FUTSAL_FIELD_CONFIG } from '@/config/fieldConfigs';
+import { SOCCER_FIELD_CONFIG, FUTSAL_FIELD_CONFIG, futsalCourtConfig } from '@/config/fieldConfigs';
 import {
   TRAINING_GRASS_SEED,
   TRAINING_LINE_MARGIN,
@@ -27,6 +27,7 @@ import {
   pitchEdgeLines,
   metresPerPx,
   roundMetres,
+  trainingFieldConfig,
 } from '../trainingPitch';
 
 jest.mock('@/utils/fieldDrawing', () => {
@@ -907,5 +908,38 @@ describe('area edges and metres (r13)', () => {
     expect(roundMetres(7.2)).toBe(7);
     expect(roundMetres(9.8)).toBe(10);
     expect(roundMetres(0.1)).toBe(0.5);
+  });
+});
+
+describe('the futsal court size (owner r20): the markings keep their real sizes', () => {
+  it('20 x 40 m gives the match view\'s futsal markings exactly (the match view keeps its own config)', () => {
+    const c = futsalCourtConfig(20, 40);
+    for (const k of ['penaltyArea', 'centerCircle', 'cornerArc', 'penaltySpotDistance', 'substitutionZone', 'secondPenaltySpot'] as const) {
+      expect(c[k]).toEqual(FUTSAL_FIELD_CONFIG[k]);
+    }
+    expect(c.goal).toEqual(FUTSAL_FIELD_CONFIG.goal);
+  });
+
+  it('on 25 x 38 m the 6 m arc, the spots, the 3 m circle and the 3 m goal are the same metres', () => {
+    const c = futsalCourtConfig(25, 38);
+    expect(c.goal.width * 25).toBeCloseTo(3, 6);
+    expect(c.centerCircle.radius * 25).toBeCloseTo(3, 6);
+    expect(c.penaltyArea.height * 38).toBeCloseTo(6, 6);
+    expect(c.penaltySpotDistance * 38).toBeCloseTo(6, 6);
+    expect(c.secondPenaltySpot!.distance * 38).toBeCloseTo(10, 6);
+    expect(c.substitutionZone!.length * 38).toBeCloseTo(5, 6);
+  });
+
+  it('trainingFieldConfig: soccer as before; futsal by the drawing\'s size, one object per size', () => {
+    expect(trainingFieldConfig({ area: 'full' })).toBe(SOCCER_FIELD_CONFIG);
+    const a = trainingFieldConfig({ area: 'full', court: 'futsal' });
+    expect(a).toBe(trainingFieldConfig({ area: 'half', court: 'futsal' }));
+    expect(a.goal.width).toBeCloseTo(3 / 25, 6);
+    expect(trainingFieldConfig({ area: 'full', court: 'futsal', courtSize: { w: 20, h: 40 } }).goal.width).toBeCloseTo(0.15, 6);
+  });
+
+  it('the net is about 1 m of the court\'s own width', () => {
+    expect(trainingNetDepth(260, 25)).toBeCloseTo((1 * 250) / 25, 6);
+    expect(trainingNetDepth(210, 20)).toBeCloseTo((1 * 200) / 20, 6);
   });
 });

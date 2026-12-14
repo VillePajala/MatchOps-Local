@@ -67,8 +67,8 @@ import {
   teamHex,
   withAlpha,
 } from './diagramShapes';
-import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasGoals, hasPitchLines, paintTrainingGrass, paintTrainingPitch, trainingNetDepth, trainingPitchRect } from './trainingPitch';
-import { areaOf, areaPartOf, courtOf, linesOf } from './types';
+import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasGoals, hasPitchLines, paintTrainingGrass, paintTrainingPitch, trainingFieldConfig, trainingNetDepth, trainingPitchRect } from './trainingPitch';
+import { areaOf, areaPartOf, courtOf, courtSizeOf, linesOf } from './types';
 import type { AreaSpec, DrillCategory, DrillDiagram, DrillDiagramArea, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, DrillObjectType, GoalSize, PenColor, PenWidth, TrainingBlockPhase } from './types';
 
 export { TEAM_A, TEAM_B } from './diagramShapes';
@@ -260,7 +260,7 @@ function DrillDiagramBoard({
   const px = (p: DiagramPoint): DiagramPoint => [(p[0] / PITCH_WIDTH) * W, (p[1] / PITCH_LENGTH) * H];
   const lineBase = still ? Math.max(1, W * 0.008) : Math.max(2.2, W * 0.0062);
   // The drawing's own sport (owner r18): a picture never takes it from who shows it.
-  const config = getFieldConfig(courtOf(diagram));
+  const config = trainingFieldConfig(diagram);
   const area = areaOf(diagram);
   const linesStyle = linesOf(diagram);
   // Which piece of the pitch a quarter or an eighth is (owner r19).
@@ -1001,7 +1001,7 @@ export function displayBleed(diagram: DrillDiagram, boxWidth: number, still: boo
   if (!(boxWidth > 0)) return 0;
   // The board's own width (the 68 m side) for this box, near enough for the frame's size.
   const W = displayTurn(diagram) ? boxWidth * diagramAspect(diagram) : boxWidth;
-  const net = hasGoals(areaOf(diagram), areaPartOf(diagram)) ? trainingNetDepth(W, courtOf(diagram) === 'futsal') - TRAINING_LINE_MARGIN : 0;
+  const net = hasGoals(areaOf(diagram), areaPartOf(diagram)) ? trainingNetDepth(W, courtOf(diagram) === 'futsal' ? courtSizeOf(diagram).w : undefined) - TRAINING_LINE_MARGIN : 0;
   const disc = boardDiscRadius(W, still, diagram.area) * itemScaleOf(diagram);
   return Math.max(goalLineBleed(diagram, boxWidth, still), Math.min(Math.round(boxWidth * 0.08), Math.ceil(Math.max(net, disc) + 2)));
 }

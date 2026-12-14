@@ -3978,6 +3978,8 @@
       "area": "napauta kenttää tai vedä, niin alue tulee kenttään. Valitse alue ja vedä kulmasta tai reunasta, niin vastakkainen reuna pysyy paikallaan. Reuna asettuu toisen alueen reunaan tai kentän viivaan, ja koko näkyy metreinä.",
       "gridSizeLabel": "Ruudun koko:",
       "gridSize": "kun alue on Ruutu, valitse ⋯-valikosta valmis koko tai oma koko metreinä. Ruutu muuttaa muotoaan, ja merkit pysyvät samoilla kohdilla. Metrit lasketaan tästä koosta. Futsalissa valmiit koot ovat 10 × 10, 15 × 15, 20 × 20 ja 10 × 20 m.",
+      "courtSizeLabel": "Futsalkentän koko:",
+      "courtSize": "kun harjoite on futsalkentällä tai puolikkaalla kentällä, valitse ⋯-valikosta kentän koko: 38 × 25 m, 40 × 20 m, 40 × 25 m, pieni sali 30 × 15 m tai oma koko. Oma koko on sääntöjen rajoissa: pituus 25–42 m ja leveys 16–25 m. Viivat pysyvät oikean kokoisina, ja kenttä niiden ympärillä muuttuu.",
       "goalLabel": "Maalit:",
       "goal": "kun lisäät tai vedät maalin viivan lähelle, se asettuu viivalle verkko ulospäin. Maalin koon valitset paneelista: 8v8-maali, pieni tai täysikokoinen. Futsalharjoitteessa maali on aina futsalmaali, 3 × 2 m.",
       "gateLabel": "Portti:",
@@ -4805,6 +4807,8 @@
       "gridSizeCustom": "Oma koko",
       "gridSizeW": "Leveys",
       "gridSizeH": "Pituus",
+      "courtSizeLabel": "Kentän koko",
+      "courtSizeSmallHall": "pieni sali",
       "linesName": {
         "all": "Kaikki",
         "bounds": "Vain rajat",

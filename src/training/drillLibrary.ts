@@ -7,7 +7,7 @@
 import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, isFixedFocusTag, normalizeAgeRange, withCourt, type Drill, type DrillCategory, type DrillDiagram, type GridSize } from './types';
 import type { GameType } from '@/types/game';
 import { INDOOR_STARTER_IDS, getStarterDrills } from './starterDrills';
-import { EIGHTH_LENGTH_M, EIGHTH_WIDTH_M, FUTSAL_WIDTH_M, QUARTER_LENGTH_M, QUARTER_WIDTH_M } from './diagram';
+import { EIGHTH_LENGTH_M, EIGHTH_WIDTH_M, QUARTER_LENGTH_M, QUARTER_WIDTH_M } from './diagram';
 
 const PITCH_WIDTH_M = 68;
 const PITCH_LENGTH_M = 105;
@@ -397,18 +397,24 @@ export function practiceSport(
 export type SportFilter = 'all' | GameType;
 
 /**
- * A piece of a pitch (metres across x along) as a Ruutu as wide as the futsal court, the same shape:
+ * How wide a futsal starter's Ruutu is (owner r18: the 20 m width of the r18 futsal court). Kept at
+ * 20 m when the court's size became settable (owner r20): the starters stay as they were.
+ */
+const FUTSAL_STARTER_GRID_W_M = 20;
+
+/**
+ * A piece of a pitch (metres across x along) as a 20 m wide Ruutu (FUTSAL_STARTER_GRID_W_M), the same shape:
  * eighth 34 x 26.25 -> 20 x 15 (r19: landscape), quarter 34 x 52.5 -> 20 x 31, half 68 x 52.5 ->
  * 20 x 15, full 68 x 105 -> 20 x 31 (no starter is on the half or the whole pitch today).
  */
 const futsalGridOf = (acrossM: number, alongM: number): GridSize => ({
-  w: FUTSAL_WIDTH_M,
-  h: Math.round((FUTSAL_WIDTH_M * alongM) / acrossM),
+  w: FUTSAL_STARTER_GRID_W_M,
+  h: Math.round((FUTSAL_STARTER_GRID_W_M * alongM) / acrossM),
 });
 
 /**
  * The Ruutu a starter drawing becomes on the futsal floor (owner r18): a piece of the pitch as a
- * Ruutu of the same shape, as wide as the futsal court (the eighth as 20 x 15 m, the quarter as
+ * Ruutu of the same shape, 20 m wide (the eighth as 20 x 15 m, the quarter as
  * 20 x 31 m); a Ruutu keeps its size. A piece of the pitch (areaPart) means nothing on Ruutu.
  */
 const FUTSAL_STARTER_GRID: Partial<Record<DrillDiagram['area'], GridSize>> = {

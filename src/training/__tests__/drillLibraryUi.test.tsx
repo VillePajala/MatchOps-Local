@@ -1322,8 +1322,8 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
     expect(section).toHaveAttribute('data-open', 'true');
     expect(section).toHaveTextContent('Draw a drill');
     expect(section).toHaveTextContent('New');
-    // Owner r16: the pen got its own line (the panels no longer carry the hints); r19: the part of the pitch.
-    expect(within(section).getAllByRole('listitem')).toHaveLength(20);
+    // Owner r16: the pen got its own line (the panels no longer carry the hints); r19: the part of the pitch; r20: the futsal court's size.
+    expect(within(section).getAllByRole('listitem')).toHaveLength(21);
     expect(section).toHaveTextContent('Pick the colour and the line width in the bottom panel.');
     expect(section).toHaveTextContent('it sits on the line, the net facing out');
     expect(section).toHaveTextContent("the opposite side stays put");
@@ -4645,6 +4645,55 @@ describe('DrillDiagramEditor: Ruutu\'s size (owner r14 item 6)', () => {
     renderEditor(<DrillDiagramEditor value={{ ...grid(), area: 'half' }} onChange={jest.fn()} />);
     fireEvent.click(screen.getByTestId('diagram-actions-open'));
     expect(screen.queryByTestId('diagram-grid-size')).not.toBeInTheDocument();
+  });
+});
+
+describe('DrillDiagramEditor: the futsal court size (owner r20)', () => {
+  const futsal = (area: DrillDiagram['area']): DrillDiagram => ({ ...drill().diagram!, area, court: 'futsal', players: [{ id: 'a', x: 34, y: 50, side: 'A' }], arrows: [], objects: [], zones: [], texts: [] });
+
+  /** @critical */
+  it('in the "..." menu on the futsal court: the ready sizes length x width, the small hall named, "Oma koko" within the rules', () => {
+    const onChange = jest.fn();
+    renderEditor(<DrillDiagramEditor value={futsal('full')} gameType="futsal" onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    const menu = () => screen.getByTestId('diagram-actions-menu');
+    expect(within(menu()).getByTestId('diagram-court-size-value')).toHaveTextContent('38 × 25 m');
+    expect(within(menu()).getByTestId('diagram-court-size-25x38')).toHaveAttribute('aria-checked', 'true');
+    expect(within(menu()).getByTestId('diagram-court-size-20x40')).toHaveTextContent('40 × 20');
+    expect(within(menu()).getByTestId('diagram-court-size-15x30')).toHaveTextContent('small hall');
+    fireEvent.click(within(menu()).getByTestId('diagram-court-size-20x40'));
+    expect(lastDiagram(onChange).courtSize).toEqual({ w: 20, h: 40 });
+    expect(lastDiagram(onChange).players[0]).toMatchObject({ x: 34, y: 50 });
+    // Oma koko: length 25..42 m, width 16..25 m.
+    fireEvent.click(within(menu()).getByTestId('diagram-court-size-custom'));
+    const w = screen.getByTestId('diagram-court-size-w');
+    const h = screen.getByTestId('diagram-court-size-h');
+    fireEvent.change(w, { target: { value: '10' } });
+    fireEvent.keyDown(w, { key: 'Enter' });
+    expect(lastDiagram(onChange).courtSize).toEqual({ w: 16, h: 40 });
+    fireEvent.change(h, { target: { value: '33' } });
+    fireEvent.blur(h);
+    expect(lastDiagram(onChange).courtSize).toEqual({ w: 16, h: 33 });
+    // Back to the default: the key is gone.
+    fireEvent.click(within(menu()).getByTestId('diagram-court-size-25x38'));
+    expect('courtSize' in lastDiagram(onChange)).toBe(false);
+    // No Ruutu size here.
+    expect(within(menu()).queryByTestId('diagram-grid-size')).not.toBeInTheDocument();
+  });
+
+  it('on the half court too; not on futsal Ruutu nor on a football pitch', () => {
+    renderEditor(<DrillDiagramEditor value={futsal('half')} gameType="futsal" onChange={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    expect(screen.getByTestId('diagram-court-size')).toBeInTheDocument();
+    cleanup();
+    renderEditor(<DrillDiagramEditor value={futsal('grid')} gameType="futsal" onChange={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    expect(screen.queryByTestId('diagram-court-size')).not.toBeInTheDocument();
+    expect(screen.getByTestId('diagram-grid-size')).toBeInTheDocument();
+    cleanup();
+    renderEditor(<DrillDiagramEditor value={{ ...futsal('full'), court: undefined }} onChange={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    expect(screen.queryByTestId('diagram-court-size')).not.toBeInTheDocument();
   });
 });
 

@@ -119,9 +119,10 @@ describe('InstructionsModal ("How it works", two-level rebuild)', () => {
       expect(section).toHaveAttribute('data-open', 'true');
       expect(section).toHaveTextContent(lng === 'fi' ? 'Piirrä harjoite' : 'Draw a drill');
       expect(section).toHaveTextContent(lng === 'fi' ? 'Uusi' : 'New');
-      expect(section.querySelectorAll('li')).toHaveLength(20);
+      expect(section.querySelectorAll('li')).toHaveLength(21);
       expect(section).toHaveTextContent(lng === 'fi' ? 'se asettuu viivalle verkko ulospäin' : 'it sits on the line, the net facing out');
       expect(section).toHaveTextContent(lng === 'fi' ? 'Kuvassa maalipää on aina ylhäällä' : 'The picture always has the goal end at the top');
+      expect(section).toHaveTextContent(lng === 'fi' ? 'pieni sali 30 × 15 m' : 'a small hall 30 × 15 m');
       expect(section).toHaveTextContent(lng === 'fi' ? 'monistaa vaiheen nuolineen' : 'duplicate the phase with its arrows');
       // Right after the Training section.
       const titles = Array.from(document.querySelectorAll('section > button')).map((b) => b.textContent);

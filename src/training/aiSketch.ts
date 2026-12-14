@@ -518,7 +518,7 @@ const ROW_INPUT = [
 
 /** When the JSON has sport "futsal" (owner r18): the futsal court, its areas and its kit. */
 const FUTSAL_RULES =
-  'FUTSAL: when the JSON has sport "futsal", the drill is for futsal (indoors, a 20 x 40 m court, 3 x 2 m goals, a futsal ball, kick-ins instead of throw-ins). Use only area "full" (the whole court: x 0..68 is 20 m across, y 0..100 is 40 m along, goals at y 0 and y 100, the halfway line at y 50, a 6 m penalty area round each goal), "half" (half the court, 20 x 20 m, the goal at the top, the halfway line at the bottom) or "grid". No corner flags. Equipment says futsal balls.';
+  'FUTSAL: when the JSON has sport "futsal", the drill is for futsal (indoors, a 25 x 38 m court, 3 x 2 m goals, a futsal ball, kick-ins instead of throw-ins). Use only area "full" (the whole court: x 0..68 is 25 m across, y 0..100 is 38 m along, goals at y 0 and y 100, the halfway line at y 50, a 6 m penalty area round each goal), "half" (half the court, 25 m across x 19 m along, the goal at the top, the halfway line at the bottom) or "grid". No corner flags. Equipment says futsal balls.';
 
 function composeInstructions(language: string, source: SketchSource): string {
   const outLanguage = isFinnish(language) ? 'Finnish' : 'English';

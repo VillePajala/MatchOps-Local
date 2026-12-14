@@ -26,10 +26,11 @@
  * picture's run-off frame).
  */
 
+import { futsalCourtConfig, getFieldConfig } from '@/config/fieldConfigs';
 import type { FieldConfig } from '@/types/fieldConfig';
 import { drawFieldBackground, drawFieldBounds, drawFieldMarkings } from '@/utils/fieldDrawing';
-import { areaOf, areaPartView, courtOfSpec, gridSizeOfSpec, type AreaSpec, type DrillDiagramArea, type PitchLinesStyle } from './types';
-import { FUTSAL_LENGTH_M, FUTSAL_WIDTH_M } from './diagram';
+import { areaOf, areaPartView, courtOfSpec, courtSizeOfSpec, gridSizeOfSpec, type AreaSpec, type DrillDiagramArea, type PitchLinesStyle } from './types';
+import { FUTSAL_GOAL_WIDTH_M } from './diagram';
 
 /** The fixed seed of every training picture's grass texture (deterministic, cached). */
 export const TRAINING_GRASS_SEED = 7;
@@ -43,7 +44,7 @@ const PITCH_WIDTH_M = 68;
 const PITCH_LENGTH_M = 105;
 const GOAL_WIDTH_M = 7.32;
 const NET_DEPTH_M = 2;
-/** The futsal goal's net, about 1 m deep (the court's size: diagram.ts FUTSAL_WIDTH_M / FUTSAL_LENGTH_M). */
+/** The futsal goal's net, about 1 m deep (the court's width: the drawing's courtSize, courtSizeOf). */
 const FUTSAL_NET_DEPTH_M = 1;
 /** Below this board width the lines get brighter and keep a minimum width (small thumbnails). */
 const SMALL_BOARD_PX = 240;
@@ -146,10 +147,38 @@ export function trainingPitchRect(area: DrillDiagramArea, W: number, H: number):
 
 /**
  * How far the goal's net reaches behind the goal line on a board this wide (px): every area, the
- * quarter too. On the futsal court (owner r18) about 1 m of its 20 m width.
+ * quarter too. On the futsal court (owner r18) about 1 m of its width (`futsalWidthM`, the drawing's
+ * courtSize; absent = a soccer pitch).
  */
-export const trainingNetDepth = (W: number, futsal = false): number =>
-  Math.max(3, ((futsal ? FUTSAL_NET_DEPTH_M : NET_DEPTH_M) * (W - 2 * TRAINING_LINE_MARGIN)) / (futsal ? FUTSAL_WIDTH_M : PITCH_WIDTH_M));
+export const trainingNetDepth = (W: number, futsalWidthM?: number): number =>
+  Math.max(3, ((futsalWidthM ? FUTSAL_NET_DEPTH_M : NET_DEPTH_M) * (W - 2 * TRAINING_LINE_MARGIN)) / (futsalWidthM || PITCH_WIDTH_M));
+
+/** One line config per futsal court size. Small and bounded: whole metres, 15..25 wide x 25..42 long. */
+const futsalConfigs = new Map<string, FieldConfig>();
+
+/**
+ * The line config of a drawing's court: the soccer pitch, or the futsal court at the drawing's own
+ * size (owner r20: courtSize, the markings at their real sizes; futsalCourtConfig). One object per
+ * size, so a memo keyed on it holds.
+ */
+export function trainingFieldConfig(spec: AreaSpec): FieldConfig {
+  if (courtOfSpec(spec) !== 'futsal') return getFieldConfig('soccer');
+  const { w, h } = courtSizeOfSpec(spec);
+  const key = `${w}x${h}`;
+  let config = futsalConfigs.get(key);
+  if (!config) {
+    config = futsalCourtConfig(w, h);
+    futsalConfigs.set(key, config);
+  }
+  return config;
+}
+
+/**
+ * The futsal court's width (m) of a line config, for the net's depth; undefined on soccer. Read back
+ * from its 3 m goal's share of the width (futsalCourtConfig) and rounded: every court width is whole metres.
+ */
+const futsalWidthOf = (config: FieldConfig): number | undefined =>
+  config.gameType === 'futsal' ? Math.round(FUTSAL_GOAL_WIDTH_M / config.goal.width) : undefined;
 
 /**
  * Whether the area's markings have a goal (a net behind a goal line): the full and the half pitch,
@@ -450,7 +479,7 @@ export function paintTrainingPitch(ctx: CanvasRenderingContext2D, { W, H, area, 
   const futsal = config.gameType === 'futsal';
   const goalWidth = futsal ? W * config.goal.width : (GOAL_WIDTH_M * (W - 2 * TRAINING_LINE_MARGIN)) / PITCH_WIDTH_M;
   const m = TRAINING_LINE_MARGIN;
-  const depth = trainingNetDepth(W, futsal);
+  const depth = trainingNetDepth(W, futsalWidthOf(config));
   drawNet(ctx, W, m, goalWidth, -1, W / 2, linesStyle, depth);
   if (!half) drawNet(ctx, W, paintH - m, goalWidth, 1, W / 2, linesStyle, depth);
 }
@@ -545,15 +574,16 @@ export function pitchEdgeLines(area: DrillDiagramArea, W: number, H: number, con
  * Metres per board pixel across and along (owner r13: an area's size while it is resized), from the
  * real pitch between its painted lines: the full pitch 68 x 105 m, the half 68 x 52.5, the quarter
  * 34 x 52.5 (touchline to its cut, goal line to the halfway line), the eighth 34 x 26.25 (touchline
- * to the long centre line, its goal line or halfway line to the cut across); the futsal court 20 x 40 m and its half
- * 20 x 20 m (owner r18); Ruutu its own size (gridSizeOf, 20 x 20 m unless the coach set it - the
+ * to the long centre line, its goal line or halfway line to the cut across); the futsal court at its own
+ * size (owner r20: courtSize, 25 x 38 m by default) and its half court; Ruutu its own size (gridSizeOf, 20 x 20 m unless the coach set it - the
  * square has no lines to measure by).
  */
 export function metresPerPx(spec: AreaSpec, W: number, H: number): [number, number] {
   const m = TRAINING_LINE_MARGIN;
   const futsal = courtOfSpec(spec) === 'futsal';
-  const across = futsal ? FUTSAL_WIDTH_M : PITCH_WIDTH_M;
-  const along = futsal ? FUTSAL_LENGTH_M : PITCH_LENGTH_M;
+  const court = courtSizeOfSpec(spec);
+  const across = futsal ? court.w : PITCH_WIDTH_M;
+  const along = futsal ? court.h : PITCH_LENGTH_M;
   switch (areaOf(spec)) {
     case 'full':
       return [across / (W - 2 * m), along / (H - 2 * m)];

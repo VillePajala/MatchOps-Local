@@ -15,7 +15,7 @@
  */
 
 import { EIGHTH_LENGTH_M, EIGHTH_WIDTH_M, diagramAspect, smoothBeziers, type DiagramPoint } from './diagram';
-import type { DrillDiagramArea, DrillDiagramDrawing, PenColor } from './types';
+import { FUTSAL_COURT_DEFAULT, type DrillDiagramArea, type DrillDiagramDrawing, type PenColor } from './types';
 import type { GameType } from '@/types/game';
 
 /** The longer side, in pixels. */
@@ -37,11 +37,14 @@ export function sketchImageSize(area: DrillDiagramArea, maxPx: number = SKETCH_I
 /** The centre circle's radius (Laws of the Game). */
 const CENTRE_CIRCLE_R_M = 9.15;
 
-/** The futsal court's lines (owner r18): 20 x 40 m (full) or 20 x 20 m (half), 3 m goals, a 6 m penalty area. */
+/**
+ * The futsal court's lines (owner r18): the default court (owner r20: 25 x 38 m, its half 25 x 19 m;
+ * the AI always sketches on the default size), 3 m goals, a 6 m penalty area.
+ */
 function futsalMarkings(area: DrillDiagramArea): ReturnType<typeof markings> {
   if (area !== 'half' && area !== 'full') return { boxes: [], lines: [] };
-  const along = area === 'half' ? 20 : 40;
-  const ux = 68 / 20;
+  const along = area === 'half' ? FUTSAL_COURT_DEFAULT.h / 2 : FUTSAL_COURT_DEFAULT.h;
+  const ux = 68 / FUTSAL_COURT_DEFAULT.w;
   const uy = 100 / along;
   const goal = 1.5 * ux;
   // The 6 m penalty area as one arc round the goal (the model only needs where it is).

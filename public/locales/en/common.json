@@ -3978,6 +3978,8 @@
       "area": "tap the pitch or drag to draw an area. Select an area and drag a corner or an edge; the opposite side stays put. The edge clicks onto another area's edge or a pitch line, and the size shows in metres.",
       "gridSizeLabel": "Grid size:",
       "gridSize": "with the Grid area, pick a ready size or your own in metres from the ⋯ menu. The grid changes shape and the marks keep their places. The metres shown come from this size. On futsal the ready sizes are 10 × 10, 15 × 15, 20 × 20 and 10 × 20 m.",
+      "courtSizeLabel": "Futsal court size:",
+      "courtSize": "on the futsal court or half court, pick the court's size in the ⋯ menu: 38 × 25 m, 40 × 20 m, 40 × 25 m, a small hall 30 × 15 m or your own. Your own size stays within the rules: length 25–42 m, width 16–25 m. The lines keep their real sizes and the court round them changes.",
       "goalLabel": "Goals:",
       "goal": "add or drag a goal near a line and it sits on the line, the net facing out. Pick its size in the panel: 8v8, small or full-size. In a futsal drill a goal is always the 3 × 2 m futsal goal.",
       "gateLabel": "Gate:",
@@ -4805,6 +4807,8 @@
       "gridSizeCustom": "Custom",
       "gridSizeW": "Width",
       "gridSizeH": "Length",
+      "courtSizeLabel": "Court size",
+      "courtSizeSmallHall": "small hall",
       "linesName": {
         "all": "All",
         "bounds": "Bounds only",
