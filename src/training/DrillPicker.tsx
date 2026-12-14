@@ -33,7 +33,9 @@ import {
   type DrillShelf,
   type PickerSection,
 } from './drillBrowse';
-import { AGE_PRESETS, ageKey, parseAgeKey, playerRangeText, tagsIn, type AgeRange } from './drillLibrary';
+import { AGE_PRESETS, ageKey, parseAgeKey, playerRangeText, starterDrillsFor, tagsIn, type AgeRange, type SportFilter } from './drillLibrary';
+import { SPORTS, sportName } from './SportChoice';
+import type { GameType } from '@/types/game';
 import { TRAINING_LIMITS, type Drill, type TrainingSession } from './types';
 
 /** The player-count filter's choices. */
@@ -129,6 +131,7 @@ export default function DrillPicker({
   onClose,
   initialShelf,
   practiceAge = null,
+  sport,
 }: {
   drills: Drill[];
   /** The read-only MatchOps starter drills. */
@@ -148,8 +151,19 @@ export default function DrillPicker({
   initialShelf?: DrillShelf;
   /** The practice's age group (#31): the age filter starts on it. */
   practiceAge?: PracticeAge | null;
+  /**
+   * The practice's sport (owner r18), given only for a coach with a futsal team: the "Laji" chips show
+   * and start on it, and the starter drills are that sport's (futsal: the indoor ones on the futsal floor).
+   */
+  sport?: GameType;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [sportFilter, setSportFilter] = useState<SportFilter>(sport ?? 'all');
+  const starterSport: GameType = sportFilter === 'all' ? (sport ?? 'soccer') : sportFilter;
+  const starters = useMemo(
+    () => (sport ? starterDrillsFor(i18n?.language, starterSport) : starterDrills),
+    [sport, starterDrills, i18n?.language, starterSport],
+  );
   const collapse = useCollapsingHeader();
   const [query, setQuery] = useState('');
   const [shelf, setShelf] = useState<DrillShelf | 'own' | null>(initialShelf ?? null);
@@ -162,7 +176,10 @@ export default function DrillPicker({
   useEscapeToClose(true, onClose, !preview);
   useModalHardwareBack(true, onClose);
 
-  const all = useMemo(() => [...drills, ...starterDrills], [drills, starterDrills]);
+  const all = useMemo(
+    () => [...drills, ...starters].filter((d) => !sport || sportFilter === 'all' || d.gameType === sportFilter),
+    [drills, starters, sport, sportFilter],
+  );
   const longPress = useLongPress((row) => {
     const d = all.find((x) => x.id === row.dataset.drillId);
     if (d) setPreview(d);
@@ -232,7 +249,7 @@ export default function DrillPicker({
         >
           {/* Polish #2: one square shape for every row; a drill without a drawing shows the no-picture tile. */}
           <div className="w-[76px] flex-shrink-0 overflow-hidden rounded-[10px]" data-testid="drill-picker-thumb">
-            <DrillDiagramThumb diagram={d.diagram} gameType={d.gameType} fallbackWidth={76} square kind={d.category} />
+            <DrillDiagramThumb diagram={d.diagram} fallbackWidth={76} square kind={d.category} />
           </div>
           <span className="min-w-0 flex-1">
             <span className="flex items-start gap-1.5">
@@ -323,6 +340,32 @@ export default function DrillPicker({
                   </button>
                 )}
               </label>
+
+              {/* "Laji" (owner r18): only for a coach with a futsal team; starts on the practice's sport. */}
+              {sport && (
+                <div
+                  role="group"
+                  aria-label={t('training.sport.label', 'Sport')}
+                  className="no-scrollbar scroll-fade-x -mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
+                  data-testid="drill-picker-sport"
+                >
+                  <button type="button" className={chip(sportFilter === 'all')} aria-pressed={sportFilter === 'all'} onClick={() => setSportFilter('all')} data-testid="drill-picker-sport-all">
+                    {t('training.drills.all', 'All')}
+                  </button>
+                  {SPORTS.map((x) => (
+                    <button
+                      key={x}
+                      type="button"
+                      className={chip(sportFilter === x)}
+                      aria-pressed={sportFilter === x}
+                      onClick={() => setSportFilter(sportFilter === x ? 'all' : x)}
+                      data-testid={`drill-picker-sport-${x}`}
+                    >
+                      {sportName(t, x)}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* Categories (#14): all, the browse categories present, the coach's own */}
               <div

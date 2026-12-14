@@ -34,7 +34,7 @@ import { playerRangeText } from './drillLibrary';
 import { equipmentText, kindIconType, kindOfNoun, resolveEquipment, syncEquipment, type EquipmentKind } from './equipment';
 import { canShareDrill, drillShareText, shareDrill } from './shareDrill';
 import { useTrainingSentryArea } from './TrainingModal';
-import type { Drill, DrillDiagram } from './types';
+import { courtOf, type Drill, type DrillDiagram } from './types';
 
 /** The pause between two rounds of the picture's phases (it plays on a loop while the view is open). */
 const PHASE_LOOP_PAUSE_MS = 1200;
@@ -109,12 +109,11 @@ function DrillHero({
   return (
     <div ref={ref} className="relative w-full bg-carbon" data-testid="drill-detail-hero">
       {/* Match style: the grass runs on edge to edge behind a picture narrower than the screen. */}
-      {room.w > 0 && boxW < room.w && <TrainingGrassBacking width={room.w} height={Math.ceil(boxW / aspect) + 2} gameType={drill.gameType} />}
+      {room.w > 0 && boxW < room.w && <TrainingGrassBacking width={room.w} height={Math.ceil(boxW / aspect) + 2} court={courtOf(playback.diagram)} />}
       <div className="relative flex justify-center">
         <DisplayBoard
           diagram={playback.diagram}
           boxWidth={boxW}
-          gameType={drill.gameType}
           still
           runoff
           grass={room.w > 0 && boxW < room.w ? 'lines' : true}
@@ -466,7 +465,6 @@ export default function DrillDetailView({
 
       {full && drill.diagram && <DiagramFullscreenViewer
           diagram={drill.diagram}
-          gameType={drill.gameType}
           title={drill.name}
           points={drill.coachingPoints}
           pointsHeading={pointsHeading}

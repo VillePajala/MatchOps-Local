@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { HiCheck, HiXMark } from 'react-icons/hi2';
 import { errorBoxStyle } from '@/styles/modalStyles';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import type { GameType } from '@/types/game';
 import { useAiProviderState } from '@/utils/aiProvider';
 import { DrillDiagramThumb, NoDiagramThumb } from './DrillDiagramBoard';
 import { isDiagramEmpty } from './diagram';
@@ -96,7 +95,7 @@ export function RunTiles({
 }
 
 /** The drills in a row, a green check on each one done; a break is a blue drop. */
-export function RunStrip({ t, session, done, gameType }: { t: T; session: TrainingSession; done: readonly number[]; gameType: GameType }) {
+export function RunStrip({ t, session, done }: { t: T; session: TrainingSession; done: readonly number[] }) {
   const doneSet = new Set(done);
   return (
     <ol className="no-scrollbar -mx-1 flex items-start justify-between gap-1 overflow-x-auto px-1 pb-1" aria-label={t('training.session.blocks', 'Drills')} data-testid="summary-strip">
@@ -114,7 +113,7 @@ export function RunStrip({ t, session, done, gameType }: { t: T; session: Traini
               ) : (
                 <span className="relative block h-full overflow-hidden rounded-[10px]">
                   {!isDiagramEmpty(item?.diagram) ? (
-                    <DrillDiagramThumb diagram={item?.diagram} gameType={gameType} fallbackWidth={72} />
+                    <DrillDiagramThumb diagram={item?.diagram} fallbackWidth={72} />
                   ) : (
                     // No picture: the no-picture tile with the name (the strip has no names beside it).
                     <NoDiagramThumb label={name} kind={b.phase} width={64} />
@@ -141,7 +140,6 @@ export function RunStrip({ t, session, done, gameType }: { t: T; session: Traini
 export interface PracticeSummaryProps {
   session: TrainingSession;
   run: RunFinish;
-  gameType: GameType;
   here: { present: number; total: number } | null;
   /** Ohita / Tallenna: the practice is held. Resolves false when the save failed. */
   onSave: (result: { note?: string; rating?: TrainingRunRating }) => Promise<boolean>;
@@ -150,7 +148,7 @@ export interface PracticeSummaryProps {
 
 const RATING_DOT: Record<TrainingRunRating, string> = { rough: 'bg-loss', ok: 'bg-action', good: 'bg-win' };
 
-export default function PracticeSummary({ session, run, gameType, here, onSave, covered }: PracticeSummaryProps) {
+export default function PracticeSummary({ session, run, here, onSave, covered }: PracticeSummaryProps) {
   const { t, i18n } = useTranslation();
   const ai = useAiProviderState();
   const [note, setNote] = useState('');
@@ -225,7 +223,7 @@ export default function PracticeSummary({ session, run, gameType, here, onSave, 
         </div>
 
         <RunTiles t={t} session={session} run={run} here={here} />
-        <RunStrip t={t} session={session} done={run.done} gameType={gameType} />
+        <RunStrip t={t} session={session} done={run.done} />
 
         <section className="flex flex-col gap-1 rounded-[22px] border border-white/10 bg-surface/80 p-4" aria-labelledby="summary-next-title" data-testid="summary-next">
           <h3 id="summary-next-title" className="font-display text-[22px] font-extrabold leading-tight text-ink">

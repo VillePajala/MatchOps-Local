@@ -685,7 +685,7 @@ describe('the training look only on training renders', () => {
       const H = boardHeight(diagram, 400);
       const b = displayBleed(diagram, H, true);
       expect(b).toBeGreaterThan(0);
-      const out = drawDiagram(diagram, 'soccer', 1000);
+      const out = drawDiagram(diagram, 1000);
       // Turned: the picture is the board's height across and its width down, plus the frame all round.
       expect(out?.aspect).toBeCloseTo((H + 2 * b) / (400 + 2 * b), 5);
       expect(trainingPitch.paintTrainingPitch.mock.calls.at(-1)[1]).toMatchObject({ W: 400, H, turn: 90, fill: { x: -b, y: -b, w: 400 + 2 * b, h: H + 2 * b } });

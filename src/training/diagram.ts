@@ -29,6 +29,7 @@
 
 import { easeStandard } from '@/playbook/motion';
 import { PITCH_LENGTH, PITCH_WIDTH } from '@/playbook/types';
+import type { GameType } from '@/types/game';
 import {
   DIAGRAM_ITEM_SCALE_MAX,
   DIAGRAM_ITEM_SCALE_MIN,
@@ -65,6 +66,10 @@ import {
   gridSizeOf,
   gridSizeOfSpec,
   areaOf,
+  areaOnCourt,
+  courtOf,
+  courtOfSpec,
+  withCourt,
 } from './types';
 
 export type DiagramPoint = [number, number];
@@ -98,8 +103,8 @@ export const isPlayerTool = (tool: DiagramTool): tool is PlayerTool => (PLAYER_T
 export const isObjectTool = (tool: DiagramTool): tool is DrillObjectType =>
   (DRILL_OBJECT_TYPES as readonly string[]).includes(tool);
 
-/** Things that point somewhere and can be turned (owner: goals, mannequins, ladders, hurdles; r14: a gate, a rebounder). */
-export const ROTATABLE_OBJECTS: readonly DrillObjectType[] = ['goal', 'goal_small', 'mannequin', 'ladder', 'hurdle', 'gate', 'rebounder'];
+/** Things that point somewhere and can be turned (owner: goals, mannequins, ladders, hurdles; r14: a gate, a rebounder; r18: a bench). */
+export const ROTATABLE_OBJECTS: readonly DrillObjectType[] = ['goal', 'goal_small', 'mannequin', 'ladder', 'hurdle', 'gate', 'rebounder', 'bench'];
 
 /**
  * Orientation (Treenit phase 1, E; round 2). The stored drawing has ONE
@@ -138,6 +143,21 @@ export const gateDefaultR = (d: Pick<DrillDiagram, 'sizes'> | null | undefined):
   d?.sizes === DIAGRAM_SIZES_CURRENT ? GATE_DEFAULT_R_R16 : GATE_DEFAULT_R;
 
 /**
+ * The bench (penkki, owner r18): a gym bench, put down about BENCH_NEW_M long (its `w` set in this
+ * area's metres, placeItem); one without a stored length (an AI draft) BENCH_DEFAULT_R disc radii.
+ */
+export const BENCH_NEW_M = 3;
+export const BENCH_DEFAULT_R = 4;
+
+/** The things stretched by a handle (owner r14 gate, r18 bench): their width / length is `w`. */
+export const STRETCH_OBJECTS: readonly DrillObjectType[] = ['gate', 'bench'];
+export const isStretchObject = (type: DrillObjectType): boolean => STRETCH_OBJECTS.includes(type);
+
+/** Half a gate's width or a bench's length on a board (px), with the drawing's default for one without `w`. */
+export const stretchHalfPx = (o: Pick<DrillDiagramObject, 'type' | 'w'>, sizePx: number, sx: number, d: Pick<DrillDiagram, 'sizes'> | null | undefined): number =>
+  gateHalfPx(o, sizePx, sx, o.type === 'bench' ? BENCH_DEFAULT_R : gateDefaultR(d));
+
+/**
  * Half a gate's width on a board, in px: `sizePx` = its disc radius drawn at its size, `sx` = px per
  * x unit, `defaultR` = the drawing's default width in disc radii (gateDefaultR).
  */
@@ -163,6 +183,7 @@ export const DRAW_FACTOR: Record<DrawKind, number> = {
   goal_small: 0.8,
   rebounder: 0.7,
   gate: 1,
+  bench: 1,
   ladder: 0.7,
   hurdle: 0.65,
   ring: 0.65,
@@ -262,11 +283,11 @@ export function stepItemScale(current: number, dir: -1 | 1): number {
   return [...steps].reverse().find((s) => s < current - 1e-6) ?? current;
 }
 
-export const emptyDiagram = (area: DrillDiagramArea = 'half'): DrillDiagram => {
+export const emptyDiagram = (area: DrillDiagramArea = 'half', court: GameType = 'soccer'): DrillDiagram => {
   const k = defaultItemScale(area);
   return {
     v: DRILL_DIAGRAM_VERSION,
-    area,
+    area: areaOnCourt(area, court),
     players: [],
     objects: [],
     arrows: [],
@@ -275,6 +296,7 @@ export const emptyDiagram = (area: DrillDiagramArea = 'half'): DrillDiagram => {
     ...(k !== 1 ? { itemScale: k } : {}),
     // A new drawing uses the r16 default sizes (owner r16).
     sizes: DIAGRAM_SIZES_CURRENT,
+    ...(court === 'futsal' ? { court: 'futsal' as const } : {}),
   };
 };
 
@@ -308,13 +330,41 @@ export const QUARTER_LENGTH_M = 52.5;
 export const EIGHTH_WIDTH_M = QUARTER_LENGTH_M / 2;
 export const EIGHTH_LENGTH_M = QUARTER_WIDTH_M;
 
-/** Width : height of the drawn area, so discs stay round and a half pitch is wider than long; Ruutu by its size. */
-export function diagramAspect(spec: AreaSpec): number {
+/**
+ * The futsal court (owner r18, 2026-12-14): 20 m across x 40 m along; its half 20 x 20 m (a square,
+ * so never turned: the goal stays at the top). The same numbers are in trainingPitch.ts (metresPerPx).
+ */
+export const FUTSAL_WIDTH_M = 20;
+export const FUTSAL_LENGTH_M = 40;
+
+/** How wide the drawn area is in metres (x 0..68 across it): the real pitch or court, Ruutu its size. */
+export function areaWidthMetres(spec: AreaSpec): number {
+  const futsal = courtOfSpec(spec) === 'futsal';
   switch (areaOf(spec)) {
     case 'full':
-      return PITCH_WIDTH / PITCH_LENGTH;
     case 'half':
-      return PITCH_WIDTH / (PITCH_LENGTH / 2);
+      return futsal ? FUTSAL_WIDTH_M : 68;
+    case 'quarter':
+      return QUARTER_WIDTH_M;
+    case 'eighth':
+      return EIGHTH_WIDTH_M;
+    case 'grid':
+      return gridSizeOfSpec(spec).w;
+  }
+}
+
+/** A length in metres as even units (x units) on this area. */
+export const metresToUnits = (metres: number, spec: AreaSpec): number => (metres * PITCH_WIDTH) / areaWidthMetres(spec);
+
+/** Width : height of the drawn area, so discs stay round and a half pitch is wider than long; Ruutu by its size. */
+export function diagramAspect(spec: AreaSpec): number {
+  const futsal = courtOfSpec(spec) === 'futsal';
+  switch (areaOf(spec)) {
+    case 'full':
+      return futsal ? FUTSAL_WIDTH_M / FUTSAL_LENGTH_M : PITCH_WIDTH / PITCH_LENGTH;
+    case 'half':
+      // The futsal half is a square (20 x 20 m): never turned.
+      return futsal ? FUTSAL_WIDTH_M / (FUTSAL_LENGTH_M / 2) : PITCH_WIDTH / (PITCH_LENGTH / 2);
     case 'quarter':
       // A true quarter of a full pitch, 34 m across x 52.5 m along (portrait, its goal end at the top, never turned).
       return QUARTER_WIDTH_M / QUARTER_LENGTH_M;
@@ -611,8 +661,10 @@ export function placeItem(
     x,
     y,
     ...(opts.color && COLOURED_OBJECTS.includes(tool) ? { color: opts.color } : {}),
-    // A goal put down now is the portable 8v8 goal (owner r17); the coach picks another size in its panel.
-    ...(tool === 'goal' ? { goalSize: NEW_GOAL_SIZE } : {}),
+    // A goal put down now is the portable 8v8 goal (owner r17; on futsal the 3 x 2 m goal); the coach picks another size in its panel.
+    ...(tool === 'goal' ? { goalSize: newGoalSize(courtOf(diagram)) } : {}),
+    // A bench is put down about 3 m long in this area's metres (owner r18).
+    ...(tool === 'bench' ? { w: benchNewWidth(diagram) } : {}),
   };
   // A goal put down near a line sits on it, its net facing out (snapGoalToLine).
   const placed = snapGoalToLine(object, diagram, itemScaleOf(diagram));
@@ -1149,14 +1201,30 @@ export const GOAL_SHAPE_R: Record<GoalObjectType, { depth: number; width: number
  */
 export const GOAL_SIZE_WIDTH_R: Record<GoalSize, number> = { full: 4.6, '8v8': 3.5, small: 2.7 };
 
-/** A goal's (or mini goal's) drawn depth and width in disc radii, by its type and size. */
-export function goalShapeOf(o: { type: GoalObjectType; goalSize?: GoalSize }): { depth: number; width: number } {
+/**
+ * A goal's (or mini goal's) drawn depth and width in disc radii, by its type and size. On a futsal
+ * drawing (`spec`, owner r18) a goal is the 3 x 2 m futsal goal to scale: as wide as the court's own
+ * painted goal at the normal size, whatever its stored size.
+ */
+export function goalShapeOf(o: { type: GoalObjectType; goalSize?: GoalSize }, spec?: AreaSpec): { depth: number; width: number } {
   const base = GOAL_SHAPE_R[o.type];
+  if (o.type === 'goal' && spec !== undefined && courtOfSpec(spec) === 'futsal') {
+    return { depth: base.depth, width: metresToUnits(FUTSAL_GOAL_WIDTH_M, spec) / (DISC_SHARE[areaOf(spec)] * PITCH_WIDTH) };
+  }
   return o.type === 'goal' && o.goalSize ? { depth: base.depth, width: GOAL_SIZE_WIDTH_R[o.goalSize] } : base;
 }
 
 /** The size a goal put down now gets (owner r17: juniors use portable goals; the 8v8 goal is the "big" one). */
 export const NEW_GOAL_SIZE: GoalSize = '8v8';
+
+/** The size a new goal gets on a sport's court (owner r18: on futsal the 3 x 2 m futsal goal). */
+export const newGoalSize = (court: GameType): GoalSize => (court === 'futsal' ? 'small' : NEW_GOAL_SIZE);
+
+/** The futsal goal's width (owner r18): every goal on a futsal drawing is the 3 x 2 m goal, drawn to scale. */
+export const FUTSAL_GOAL_WIDTH_M = 3;
+
+/** A new bench's length in even units on this area (BENCH_NEW_M metres, within a gate's bounds). */
+export const benchNewWidth = (spec: AreaSpec): number => round1(Math.min(PITCH_WIDTH, Math.max(GATE_W_MIN, metresToUnits(BENCH_NEW_M, spec))));
 
 /**
  * A line a goal can sit on, in diagram units: `axis` 'y' = a line across (y = at), 'x' = along
@@ -1238,7 +1306,7 @@ export function snapGoalToLine<O extends DrillDiagramObject>(o: O, area: AreaSpe
   // On the full pitch's halfway line the goal stays on the side it was put on (its net that way).
   const rot = l.rot === 'side' ? (o.y < l.at ? 0 : o.y > l.at ? 180 : normDeg(o.rot ?? 0) === 180 ? 180 : 0) : l.rot;
   // Along the line the whole goal stays on it (its posts not past a corner), when it fits.
-  const halfW = (DISC_SHARE[areaOf(area)] * PITCH_WIDTH * goalShapeOf({ type: o.type, goalSize: o.goalSize }).width * scale) / 2;
+  const halfW = (DISC_SHARE[areaOf(area)] * PITCH_WIDTH * goalShapeOf({ type: o.type, goalSize: o.goalSize }, area).width * scale) / 2;
   const along = (v: number, len: number, half: number) => (2 * half < len ? Math.min(len - half, Math.max(half, v)) : v);
   const [x, y] = clampPoint(l.axis === 'y' ? [along(o.x, PITCH_WIDTH, halfW), l.at] : [l.at, along(o.y, PITCH_LENGTH, halfW / k)]);
   return withRot({ ...o, x, y }, rot);
@@ -1858,22 +1926,27 @@ export const OBJECT_REACH: Record<DrillObjectType, number> = {
   ring: 0.8,
   balls: 0.9,
   coach: 0.95,
-  // A gate at its default width (a stretched one: gateHalfPx); a rebounder lies across like a goal.
+  // A gate / a bench at its default width (a stretched one: stretchHalfPx); a rebounder lies across like a goal.
   gate: GATE_DEFAULT_R / 2 + 0.5,
   rebounder: 1.5,
   corner_flag: 0.6,
+  bench: BENCH_DEFAULT_R / 2 + 0.3,
 };
-/** OBJECT_REACH for this thing: a goal by its size (half its width). */
-export const objectReach = (o: Pick<DrillDiagramObject, 'type' | 'goalSize'>): number =>
-  o.type === 'goal' && o.goalSize ? goalShapeOf({ type: 'goal', goalSize: o.goalSize }).width / 2 : OBJECT_REACH[o.type];
+/** OBJECT_REACH for this thing: a goal by its size (half its width; on futsal the futsal goal's, `spec`). */
+export const objectReach = (o: Pick<DrillDiagramObject, 'type' | 'goalSize'>, spec?: AreaSpec): number =>
+  o.type === 'goal' && (o.goalSize || (spec !== undefined && courtOfSpec(spec) === 'futsal'))
+    ? goalShapeOf({ type: 'goal', goalSize: o.goalSize }, spec).width / 2
+    : OBJECT_REACH[o.type];
 
 /** Long things lie across (goals, hurdles, mannequins) before they are turned; a ladder lies along. */
 export const LONG_ALONG: readonly DrillObjectType[] = ['ladder'];
 
 /** A thing's long axis in pixels: its two ends. `sx` = px per x unit (a stretched gate's width). */
 function objectAxis(o: DrillDiagramObject, c: DiagramPoint, r: number, sx: number): [DiagramPoint, DiagramPoint] {
-  // A gate: from one cone's middle to the other's.
-  const reach = o.type === 'gate' ? gateHalfPx(o, r * ownScale(o), sx) : Math.max(0, objectReach(o) - 0.6) * r * ownScale(o);
+  // A gate: from one cone's middle to the other's; a bench: end to end.
+  const reach = isStretchObject(o.type)
+    ? gateHalfPx(o, r * ownScale(o), sx, o.type === 'bench' ? BENCH_DEFAULT_R : GATE_DEFAULT_R)
+    : Math.max(0, objectReach(o) - 0.6) * r * ownScale(o);
   const rad = ((o.rot ?? 0) * Math.PI) / 180;
   const [ux, uy] = LONG_ALONG.includes(o.type) ? [-Math.sin(rad), Math.cos(rad)] : [Math.cos(rad), Math.sin(rad)];
   return [
@@ -2240,7 +2313,7 @@ export function addFormation(
   for (const o of objects) {
     const [x, y] = to([o.x, o.y]);
     refs.push({ list: 'objects', index: d.objects.length });
-    d = { ...d, objects: [...d.objects, { type: o.type, x, y, ...(o.rot ? { rot: o.rot } : {}), ...(o.type === 'goal' ? { goalSize: NEW_GOAL_SIZE } : {}) }] };
+    d = { ...d, objects: [...d.objects, { type: o.type, x, y, ...(o.rot ? { rot: o.rot } : {}), ...(o.type === 'goal' ? { goalSize: newGoalSize(courtOf(d)) } : {}) }] };
   }
   for (const a of arrows) {
     refs.push({ list: 'arrows', index: d.arrows.length });
@@ -2583,6 +2656,12 @@ export interface DiagramEditorState {
   /** The frame shown and edited (0 = frame 1). */
   frame: number;
   past: EditorSnapshot[];
+  /**
+   * The drawing from before the last sport change ("Laji", owner r18) and what that change made of it.
+   * Changing the sport back while the drawing is still exactly that gives the earlier drawing back
+   * whole (its quarter or eighth, its goal sizes), so a flip by mistake loses nothing.
+   */
+  courtFlip?: { before: DrillDiagram; after: DrillDiagram };
   tool: DiagramTool;
   selected: DiagramItemRef[];
   /** An arrow tool's first tap, waiting for the second. */
@@ -2955,10 +3034,13 @@ export type DiagramEditorAction =
   | { type: 'addFrame' }
   | { type: 'removeFrame' }
   | { type: 'moveFrame'; dir: -1 | 1 }
-  | { type: 'reset'; diagram: DrillDiagram };
+  | { type: 'reset'; diagram: DrillDiagram }
+  /** The drill's sport changed (owner r18): the drawing moves to that court; the undo steps are let go. */
+  | { type: 'court'; court: GameType };
 
-export const initialEditorState = (diagram: DrillDiagram | null | undefined): DiagramEditorState => {
-  const doc = diagram ? (hasPhases(diagram) ? withObjectIds(diagram) : diagram) : emptyDiagram();
+/** The editor's start; `court` = the sport of a new, empty drawing (owner r18). */
+export const initialEditorState = (diagram: DrillDiagram | null | undefined, court: GameType = 'soccer'): DiagramEditorState => {
+  const doc = diagram ? (hasPhases(diagram) ? withObjectIds(diagram) : diagram) : emptyDiagram('half', court);
   return {
     diagram: diagramAtFrame(doc, 0),
     doc,
@@ -3051,9 +3133,9 @@ function applyHandle(
   const area: AreaSpec = base;
   const at = handle === 'rotate' || handle === 'bend' || handle === 'stretch' ? clampPoint(rawAt) : snapIf(state, clampPoint(rawAt));
   if (handle === 'stretch' && ref.list === 'objects') {
-    // A gate's width (owner r14): twice the finger's distance from its middle along its line, the middle kept.
+    // A gate's width (owner r14) or a bench's length (r18): twice the finger's distance from its middle along its line, the middle kept.
     const o = base.objects[ref.index];
-    if (o?.type !== 'gate') return base;
+    if (!o || !isStretchObject(o.type)) return base;
     const k = evenK(area);
     const rad = ((o.rot ?? 0) * Math.PI) / 180;
     const along = Math.abs((at[0] - o.x) * Math.cos(rad) + (at[1] - o.y) * k * Math.sin(rad));
@@ -3488,7 +3570,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       return isDiagramEmpty(state.diagram) && !hasPhases(state.doc)
         ? state
         : // The drawing keeps its teams' colours and its size for the marks.
-          commitFrames(state, withItemScale({ ...emptyDiagram(state.diagram.area), ...(state.diagram.teams ? { teams: state.diagram.teams } : {}) }, itemScaleOf(state.diagram)), 0);
+          commitFrames(state, withItemScale({ ...emptyDiagram(state.diagram.area, courtOf(state.diagram)), ...(state.diagram.teams ? { teams: state.diagram.teams } : {}) }, itemScaleOf(state.diagram)), 0);
     case 'frame': {
       const index = Math.max(0, Math.min(frameCount(state.doc) - 1, action.index));
       if (index === state.frame) return state;
@@ -3511,15 +3593,36 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       return result.ok ? commitFrames(state, result.diagram, result.frame) : state;
     }
     case 'area': {
-      if (action.area === state.diagram.area) return state;
-      const next = { ...state.diagram, area: action.area };
+      // A futsal drawing has no quarter or eighth (owner r18).
+      const area = areaOnCourt(action.area, courtOf(state.diagram));
+      if (area === state.diagram.area) return state;
+      const next = { ...state.diagram, area };
       // A new, still empty drawing takes the new area's size for the marks (unless the coach picked one);
       // a drawing with content keeps its look.
       const fresh = isDiagramEmpty(state.diagram) && !hasPhases(state.doc) && itemScaleOf(state.diagram) === defaultItemScale(state.diagram.area);
-      return commit(state, fresh ? withItemScale(next, defaultItemScale(action.area)) : next);
+      return commit(state, fresh ? withItemScale(next, defaultItemScale(area)) : next);
     }
     case 'reset':
       return initialEditorState(action.diagram);
+    case 'court': {
+      if (courtOf(state.doc) === action.court) return state;
+      // Back to the sport of the last change with nothing drawn since: the drawing from before it, whole.
+      const flip = state.courtFlip;
+      const back = flip && flip.after === state.doc && courtOf(flip.before) === action.court;
+      // Else the whole drill (every frame) on the new court. Its undo steps were on the old court: let
+      // go, so an undo never takes the drawing back to a sport the drill no longer has.
+      const doc = back ? flip.before : withCourt(state.doc, action.court);
+      return {
+        ...state,
+        doc,
+        diagram: diagramAtFrame(doc, state.frame),
+        past: [],
+        courtFlip: back ? undefined : { before: state.doc, after: doc },
+        selected: [],
+        arrowStart: null,
+        mergeKey: null,
+      };
+    }
   }
 }
 
@@ -3601,7 +3704,7 @@ export function handlesFor(
       const rot = o.rot ?? 0;
       const front = up(centre, rot, reach + HANDLE_GAP);
       // A gate (owner r14): its width from a handle on its right-hand cone (the middle stays).
-      const stretch: DiagramHandle[] = o.type === 'gate' ? [{ kind: 'stretch', at: up(centre, rot + 90, gateHalfPx(o, size, sx, gateDefaultR(d))) }] : [];
+      const stretch: DiagramHandle[] = isStretchObject(o.type) ? [{ kind: 'stretch', at: up(centre, rot + 90, stretchHalfPx(o, size, sx, d)) }] : [];
       // Owner 2026-12-13: the handle where it can be reached - on the side with room (a goal on the bottom
       // line faces down: its handle goes up, into the field, never under the sheet).
       const v = visible ?? { x0: 0, y0: 0, x1: width, y1: height };

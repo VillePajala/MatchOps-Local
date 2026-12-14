@@ -12,6 +12,8 @@ const mockStore = {
 };
 const mockGetStore = async () => mockStore;
 jest.mock('@/hooks/useDataStore', () => ({ useDataStore: () => ({ userId: 'u1', getStore: mockGetStore }) }));
+// useCoachSports reads the teams (owner r18); the teams query is not what these tests are about.
+jest.mock('@/hooks/useTeamQueries', () => ({ useTeamsQuery: () => ({ data: [] }) }));
 jest.mock('@/utils/logger', () => ({
   __esModule: true,
   default: { log: jest.fn(), debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },

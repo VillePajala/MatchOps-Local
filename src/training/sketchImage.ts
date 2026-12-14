@@ -16,6 +16,7 @@
 
 import { EIGHTH_LENGTH_M, EIGHTH_WIDTH_M, diagramAspect, smoothBeziers, type DiagramPoint } from './diagram';
 import type { DrillDiagramArea, DrillDiagramDrawing, PenColor } from './types';
+import type { GameType } from '@/types/game';
 
 /** The longer side, in pixels. */
 export const SKETCH_IMAGE_MAX_PX = 768;
@@ -28,13 +29,36 @@ const LINE = 'rgba(255,255,255,0.55)';
 export const SKETCH_INK: Record<PenColor, string> = { white: '#ffffff', yellow: '#ffd400', gold: '#ffd400', red: '#ff2d55' };
 
 /** The picture's size in pixels for an area (the longer side SKETCH_IMAGE_MAX_PX). */
-export function sketchImageSize(area: DrillDiagramArea, maxPx: number = SKETCH_IMAGE_MAX_PX): { w: number; h: number } {
-  const aspect = diagramAspect({ area });
+export function sketchImageSize(area: DrillDiagramArea, maxPx: number = SKETCH_IMAGE_MAX_PX, court: GameType = 'soccer'): { w: number; h: number } {
+  const aspect = diagramAspect({ area, ...(court === 'futsal' ? { court } : {}) });
   return aspect >= 1 ? { w: maxPx, h: Math.round(maxPx / aspect) } : { w: Math.round(maxPx * aspect), h: maxPx };
 }
 
 /** The centre circle's radius (Laws of the Game). */
 const CENTRE_CIRCLE_R_M = 9.15;
+
+/** The futsal court's lines (owner r18): 20 x 40 m (full) or 20 x 20 m (half), 3 m goals, a 6 m penalty area. */
+function futsalMarkings(area: DrillDiagramArea): ReturnType<typeof markings> {
+  if (area !== 'half' && area !== 'full') return { boxes: [], lines: [] };
+  const along = area === 'half' ? 20 : 40;
+  const ux = 68 / 20;
+  const uy = 100 / along;
+  const goal = 1.5 * ux;
+  // The 6 m penalty area as one arc round the goal (the model only needs where it is).
+  const arc = (top: boolean): [number, number][] =>
+    Array.from({ length: 17 }, (_, i) => {
+      const a = Math.PI - (i / 16) * Math.PI;
+      const y = Math.sin(a) * 6 * uy;
+      return [34 + Math.cos(a) * (6 * ux + goal), top ? y : 100 - y];
+    });
+  const lines: [number, number, number, number][] = [[34 - goal, 0, 34 + goal, 0]];
+  const curves = [arc(true)];
+  if (area === 'full') {
+    lines.push([0, 50, 68, 50], [34 - goal, 100, 34 + goal, 100]);
+    curves.push(arc(false));
+  }
+  return { boxes: [], lines, curves };
+}
 
 /** The area's lines in diagram units: rectangles [x, y, w, h] and lines [x1, y1, x2, y2]. */
 function markings(area: DrillDiagramArea): {
@@ -83,7 +107,14 @@ function markings(area: DrillDiagramArea): {
 }
 
 /** Paints the sketch onto a context of `w` x `h` pixels. */
-export function paintSketch(ctx: CanvasRenderingContext2D, area: DrillDiagramArea, strokes: readonly DrillDiagramDrawing[], w: number, h: number): void {
+export function paintSketch(
+  ctx: CanvasRenderingContext2D,
+  area: DrillDiagramArea,
+  strokes: readonly DrillDiagramDrawing[],
+  w: number,
+  h: number,
+  court: GameType = 'soccer',
+): void {
   const px = ([x, y]: DiagramPoint): DiagramPoint => [(x / 68) * w, (y / 100) * h];
   ctx.fillStyle = SKETCH_BACKGROUND;
   ctx.fillRect(0, 0, w, h);
@@ -92,7 +123,7 @@ export function paintSketch(ctx: CanvasRenderingContext2D, area: DrillDiagramAre
   ctx.strokeStyle = LINE;
   ctx.lineWidth = Math.max(1.5, unit * 0.5);
   ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, w - ctx.lineWidth, h - ctx.lineWidth);
-  const { boxes, lines, curves = [] } = markings(area);
+  const { boxes, lines, curves = [] } = court === 'futsal' ? futsalMarkings(area) : markings(area);
   for (const c of curves) {
     ctx.beginPath();
     c.map(px).forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
@@ -132,16 +163,16 @@ export function paintSketch(ctx: CanvasRenderingContext2D, area: DrillDiagramAre
  * strokes or without a canvas. Shrinks once when the first try is over the
  * target.
  */
-export function renderSketchImage(area: DrillDiagramArea, strokes: readonly DrillDiagramDrawing[]): string | null {
+export function renderSketchImage(area: DrillDiagramArea, strokes: readonly DrillDiagramDrawing[], court: GameType = 'soccer'): string | null {
   if (strokes.length === 0 || typeof document === 'undefined') return null;
   for (const maxPx of [SKETCH_IMAGE_MAX_PX, Math.round(SKETCH_IMAGE_MAX_PX * 0.67)]) {
-    const { w, h } = sketchImageSize(area, maxPx);
+    const { w, h } = sketchImageSize(area, maxPx, court);
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
-    paintSketch(ctx, area, strokes, w, h);
+    paintSketch(ctx, area, strokes, w, h, court);
     const candidates = [canvas.toDataURL('image/png'), canvas.toDataURL('image/jpeg', 0.82)].filter((u) =>
       /^data:image\/(png|jpeg);base64,/.test(u),
     );

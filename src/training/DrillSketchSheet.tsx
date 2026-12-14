@@ -61,7 +61,7 @@ import {
   type SketchResult,
 } from './aiSketch';
 import { emptyDiagram, hitTest, strokeFromPath, toDiagramPoint, type DiagramPoint } from './diagram';
-import { TRAINING_LIMITS, type DrillDiagram, type DrillDiagramArea, type DrillDiagramDrawing, type PenColor, type PenWidth } from './types';
+import { TRAINING_LIMITS, areaOnCourt, areasFor, type DrillDiagram, type DrillDiagramArea, type DrillDiagramDrawing, type PenColor, type PenWidth } from './types';
 
 /**
  * "Luonnostele (AI)" (Treenit #35): draw the idea with the pen, say it in
@@ -120,9 +120,9 @@ const PEN_STEP_PX = 3;
 const AREA_FALLBACK: Record<DrillDiagramArea, string> = { full: 'Full pitch', half: 'Half', quarter: 'Quarter', eighth: 'Eighth', grid: 'Grid' };
 
 /** The sketch's picture, or null when it cannot be drawn (the strokes still go as coordinates). */
-function renderSketchImageSafe(area: DrillDiagramArea, strokes: DrillDiagramDrawing[]): string | null {
+function renderSketchImageSafe(area: DrillDiagramArea, strokes: DrillDiagramDrawing[], court: GameType): string | null {
   try {
-    return renderSketchImage(area, strokes);
+    return renderSketchImage(area, strokes, court);
   } catch {
     return null;
   }
@@ -135,7 +135,9 @@ type Phase = { kind: 'edit' } | { kind: 'sending'; started: number } | { kind: '
 export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_SKETCH, onChange, onResult, onClose }: DrillSketchSheetProps) {
   const { t, i18n } = useTranslation();
   const ai = useAiProviderState();
-  const [sketch, setSketch] = useState<SketchState>(initial);
+  // On a futsal court the sketch is on its areas (owner r18): a kept quarter / eighth reads as the half court.
+  const [sketch, setSketch] = useState<SketchState>(() => ({ ...initial, area: areaOnCourt(initial.area, gameType) }));
+  const courtSpec = (area: DrillDiagramArea) => (gameType === 'futsal' ? { area, court: 'futsal' as const } : { area });
   const [pen, setPen] = useState<{ color: PenColor; w: PenWidth }>({ color: 'white', w: 2 });
   const [phase, setPhase] = useState<Phase>({ kind: 'edit' });
   /** The pen's full-screen canvas is open. */
@@ -224,7 +226,7 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
           return;
         }
       } else {
-        imageDataUrl = renderSketchImageSafe(sketch.area, sketch.strokes);
+        imageDataUrl = renderSketchImageSafe(sketch.area, sketch.strokes, gameType);
       }
       if (controller.signal.aborted) return;
       const result = await draftDrillFromSketch({ input, imageDataUrl, model, signal: controller.signal });
@@ -249,7 +251,7 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
     }
-  }, [canSend, phase.kind, sketch, input, model, onResult, mode, photo]);
+  }, [canSend, phase.kind, sketch, input, model, onResult, mode, photo, gameType]);
 
   // ---- the pen: a preview here, the drawing on the full screen ----
   const [wrapRef, wrap] = useElementSize<HTMLDivElement>();
@@ -260,7 +262,7 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
     return () => window.removeEventListener('resize', measure);
   }, []);
   // The preview is shown the one way every surface shows it (a half pitch turned, goal on the right).
-  const previewFit = fitBoard({ w: wrap.w > 0 ? wrap.w : 340, h: Math.max(200, viewportH * 0.4) }, { area: sketch.area }, 340);
+  const previewFit = fitBoard({ w: wrap.w > 0 ? wrap.w : 340, h: Math.max(200, viewportH * 0.4) }, courtSpec(sketch.area), 340);
   const sending = phase.kind === 'sending';
   /** Earlier stroke lists: undo steps back through strokes drawn, erased and cleared. */
   const [past, setPast] = useState<DrillDiagramDrawing[][]>([]);
@@ -286,7 +288,7 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
     update({ strokes: past[past.length - 1] });
     setPast((p) => p.slice(0, -1));
   };
-  const board = useMemo<DrillDiagram>(() => ({ ...emptyDiagram(sketch.area), drawings: sketch.strokes }), [sketch.area, sketch.strokes]);
+  const board = useMemo<DrillDiagram>(() => ({ ...emptyDiagram(sketch.area, gameType), drawings: sketch.strokes }), [sketch.area, sketch.strokes, gameType]);
 
   const failureText = (failure: SketchFailure): string =>
     ({
@@ -375,7 +377,7 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
       {mode === 'draw' && (
         <section className="s1-list flex flex-col gap-3 p-3 sm:p-4" aria-label={t('training.ai.sketchBoard', 'Sketch')}>
           <div role="group" aria-label={t('training.diagram.area', 'Area')} className="flex flex-wrap gap-1.5">
-            {SKETCH_AREAS.map((a) => (
+            {SKETCH_AREAS.filter((a) => areasFor(gameType).includes(a)).map((a) => (
               <button key={a} type="button" aria-pressed={sketch.area === a} onClick={() => update({ area: a })} className={chip(sketch.area === a)} data-testid={`sketch-area-${a}`}>
                 {areaName(a)}
               </button>
@@ -394,7 +396,7 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
                 style={{ width: previewFit.boxW, height: previewFit.boxH }}
                 data-testid="sketch-open"
               >
-                <DisplayBoard diagram={board} boxWidth={previewFit.boxW} gameType={gameType} still />
+                <DisplayBoard diagram={board} boxWidth={previewFit.boxW} still />
                 {sketch.strokes.length === 0 ? (
                   <span className="absolute inset-0 flex items-center justify-center bg-black/35 px-4">
                     <span className="flex items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-[15px] font-bold text-white shadow-lg">
@@ -591,7 +593,8 @@ function SketchCanvas({
 }) {
   const { t } = useTranslation();
   const [slotRef, slot] = useElementSize<HTMLDivElement>();
-  const fit = fitBoard(slot, { area }, 320);
+  const spec = gameType === 'futsal' ? { area, court: 'futsal' as const } : { area };
+  const fit = fitBoard(slot, spec, 320);
   const [erasing, setErasing] = useState(false);
   const [preview, setPreview] = useState<BoardPreview | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -602,7 +605,7 @@ function SketchCanvas({
   useLayoutEffect(() => {
     strokesRef.current = strokes;
   });
-  const board = useMemo<DrillDiagram>(() => ({ ...emptyDiagram(area), drawings: strokes }), [area, strokes]);
+  const board = useMemo<DrillDiagram>(() => ({ ...emptyDiagram(area, gameType), drawings: strokes }), [area, strokes, gameType]);
 
   /** The finger in the board's own pixels (a turned display maps back). */
   const local = (e: React.PointerEvent): { px: DiagramPoint; at: DiagramPoint; w: number; h: number } => {
@@ -613,7 +616,7 @@ function SketchCanvas({
   const eraseAt = (e: React.PointerEvent) => {
     const { at, w, h } = local(e);
     const current = strokesRef.current;
-    const hit = hitTest({ ...emptyDiagram(area), drawings: current }, at, w, h, ERASER_REACH_PX);
+    const hit = hitTest({ ...emptyDiagram(area, gameType), drawings: current }, at, w, h, ERASER_REACH_PX);
     if (hit?.list !== 'drawings') return;
     const next = current.filter((_, i) => i !== hit.index);
     strokesRef.current = next;
@@ -657,7 +660,7 @@ function SketchCanvas({
     stroke.current = null;
     setPreview(null);
     s.points.push(local(e).at);
-    const points = strokeFromPath(s.points, { area });
+    const points = strokeFromPath(s.points, spec);
     if (!points || strokes.length >= TRAINING_LIMITS.DIAGRAM_DRAWINGS_MAX) return;
     onStrokes([...strokes, { points, color: pen.color, ...(pen.w === 2 ? { w: 2 as const } : {}) }]);
   };
@@ -712,7 +715,7 @@ function SketchCanvas({
             data-testid="sketch-surface"
             data-erasing={erasing ? 'true' : undefined}
           >
-            <DrillDiagramBoard diagram={board} width={fit.width} gameType={gameType} preview={preview} ariaLabel={sketchLabel} turn={fit.turned ? 90 : 0} />
+            <DrillDiagramBoard diagram={board} width={fit.width} preview={preview} ariaLabel={sketchLabel} turn={fit.turned ? 90 : 0} />
           </div>
         </div>
       </div>

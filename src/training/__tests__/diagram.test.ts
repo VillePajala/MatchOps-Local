@@ -46,6 +46,10 @@ import {
   snapGoalToLine,
   evenK,
   moveFrame,
+  areaWidthMetres,
+  goalShapeOf,
+  isStretchObject,
+  newGoalSize,
   removeFrame,
   tweenFrames,
   withObjectIds,
@@ -100,10 +104,10 @@ import {
   withGridSize,
   displayTurned,
 } from '../diagram';
-import { metresPerPx, pitchLandmarks } from '../trainingPitch';
+import { TRAINING_LINE_MARGIN, metresPerPx, pitchLandmarks } from '../trainingPitch';
 import { getFieldConfig } from '@/config/fieldConfigs';
 import { teamHex, contrastEdge, NEUTRAL, COLOR_HEX } from '../diagramShapes';
-import { TRAINING_LIMITS, DIAGRAM_SIZES_CURRENT, linesOf, normalizeDrillDiagram, normalizeDrill, type DrillDiagram, type DrillDiagramArrow } from '../types';
+import { TRAINING_LIMITS, DIAGRAM_SIZES_CURRENT, areaOf, linesOf, normalizeDrillDiagram, normalizeDrill, withCourt, type DrillDiagram, type DrillDiagramArrow } from '../types';
 import { duplicateDrill } from '../drillLibrary';
 import { drillCopy } from '../sessionBuilder';
 import { TestFixtures } from '../../../tests/fixtures';
@@ -3175,5 +3179,111 @@ describe('r16: sizes, colours and route shafts', () => {
     expect(d).toMatch(/10(\.0+)? 10(\.0+)?/);
     expect(d).toMatch(/0(\.0+)? 20(\.0+)?/);
     expect(len).toBeGreaterThan(45);
+  });
+});
+
+describe('futsal surfaces and the bench (owner r18)', () => {
+  const futsal = (area: DrillDiagram['area'], extra: Partial<DrillDiagram> = {}): DrillDiagram => ({ ...emptyDiagram(area, 'futsal'), ...extra });
+
+  it('the futsal court has its true proportions: full 20 x 40 m, the half court a square (never turned)', () => {
+    expect(diagramAspect({ area: 'full', court: 'futsal' })).toBeCloseTo(0.5, 5);
+    expect(diagramAspect({ area: 'half', court: 'futsal' })).toBeCloseTo(1, 5);
+    expect(diagramAspect('half')).toBeGreaterThan(1.05);
+  });
+
+  it('metres on futsal: 20 m across the court, Ruutu by its own size', () => {
+    expect(areaWidthMetres({ area: 'full', court: 'futsal' })).toBe(20);
+    expect(areaWidthMetres({ area: 'half', court: 'futsal' })).toBe(20);
+    expect(areaWidthMetres({ area: 'grid', gridSize: { w: 15, h: 15 }, court: 'futsal' })).toBe(15);
+    const [mx, my] = metresPerPx({ area: 'full', court: 'futsal' }, 200, 400);
+    // 20 m across and 40 m along the drawn lines (inside the line margin).
+    expect(mx).toBeCloseTo(20 / (200 - 2 * TRAINING_LINE_MARGIN), 5);
+    expect(my).toBeCloseTo(40 / (400 - 2 * TRAINING_LINE_MARGIN), 5);
+  });
+
+  /** @edge-case a futsal drawing stored with a quarter or an eighth (futsal never offers them) reads as its half court. */
+  it('a futsal quarter or eighth is shown as the half court; normalize keeps the court', () => {
+    expect(areaOf({ area: 'quarter', court: 'futsal' })).toBe('half');
+    expect(areaOf({ area: 'eighth', court: 'futsal' })).toBe('half');
+    expect(areaOf({ area: 'quarter' })).toBe('quarter');
+    const d = normalizeDrillDiagram({ ...emptyDiagram('eighth'), court: 'futsal' })!;
+    expect(d).toMatchObject({ area: 'half', court: 'futsal' });
+    expect(normalizeDrillDiagram({ ...emptyDiagram('half'), court: 'hockey' })).not.toHaveProperty('court');
+  });
+
+  it('withCourt: onto futsal the area maps and goals become 3 x 2 m; back to football the court goes', () => {
+    const soccer: DrillDiagram = { ...emptyDiagram('quarter'), objects: [{ type: 'goal', x: 34, y: 0, goalSize: 'full' }] };
+    const onFutsal = withCourt(soccer, 'futsal');
+    expect(onFutsal).toMatchObject({ area: 'half', court: 'futsal' });
+    expect(onFutsal.objects[0].goalSize).toBe('small');
+    const back = withCourt(onFutsal, 'soccer');
+    expect(back).not.toHaveProperty('court');
+    expect(withCourt(soccer, 'soccer')).toBe(soccer);
+  });
+
+  it('a goal on futsal is drawn 3 m wide to scale; a new goal there is the small one', () => {
+    const spec = { area: 'full' as const, court: 'futsal' as const };
+    const full = goalShapeOf({ type: 'goal', goalSize: 'full' }, spec);
+    const small = goalShapeOf({ type: 'goal', goalSize: 'small' }, spec);
+    expect(full.width).toBeCloseTo(small.width, 5);
+    expect(newGoalSize('futsal')).toBe('small');
+    expect(newGoalSize('soccer')).toBe('8v8');
+    const r = placeItem(futsal('half'), 'goal', [34, 0]);
+    expect(r.ok && r.diagram.objects[0].goalSize).toBe('small');
+  });
+
+  it('a new bench is about 3 m long, rotatable and stretchable like the gate', () => {
+    const r = placeItem(futsal('half'), 'bench', [34, 50]);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const bench = r.diagram.objects[0];
+    expect(bench.type).toBe('bench');
+    // 3 m of the 20 m court = 10.2 units.
+    expect(bench.w).toBeCloseTo(10.2, 1);
+    expect(isStretchObject('bench')).toBe(true);
+    expect(isStretchObject('gate')).toBe(true);
+    expect(isStretchObject('cone')).toBe(false);
+    // On a football half (68 m across) 3 m is 3 units.
+    const onPitch = placeItem(emptyDiagram('half'), 'bench', [34, 50]);
+    expect(onPitch.ok && onPitch.diagram.objects[0].w).toBeCloseTo(3, 1);
+    // The length survives a save.
+    expect(normalizeDrillDiagram(r.diagram)!.objects[0].w).toBeCloseTo(10.2, 1);
+  });
+
+  it('the editor\'s sport change moves the whole drawing to the court and lets go of its undo steps', () => {
+    let s = initialEditorState(emptyDiagram('eighth'));
+    s = diagramEditorReducer(s, { type: 'area', area: 'quarter' });
+    expect(s.past.length).toBeGreaterThan(0);
+    s = diagramEditorReducer(s, { type: 'court', court: 'futsal' });
+    expect(s.doc).toMatchObject({ area: 'half', court: 'futsal' });
+    expect(s.past).toEqual([]);
+    expect(diagramEditorReducer(s, { type: 'area', area: 'quarter' }).doc.area).not.toBe('quarter');
+    // Clearing keeps the court.
+    expect(diagramEditorReducer(s, { type: 'clear' }).doc.court).toBe('futsal');
+  });
+
+  /** @edge-case a "Laji" flip by mistake loses nothing: back again with nothing drawn, the drawing is as it was. */
+  it('flipping the sport and straight back gives the drawing back whole (area, goal sizes)', () => {
+    const soccer: DrillDiagram = { ...emptyDiagram('eighth'), objects: [{ type: 'goal', x: 34, y: 0, goalSize: 'full' }] };
+    let s = initialEditorState(soccer);
+    s = diagramEditorReducer(s, { type: 'court', court: 'futsal' });
+    expect(s.doc).toMatchObject({ area: 'half', court: 'futsal' });
+    expect(s.doc.objects[0].goalSize).toBe('small');
+    s = diagramEditorReducer(s, { type: 'court', court: 'soccer' });
+    expect(s.doc).toBe(soccer);
+    expect(s.courtFlip).toBeUndefined();
+    // And again: a fresh flip, remembered anew.
+    s = diagramEditorReducer(s, { type: 'court', court: 'futsal' });
+    expect(s.courtFlip?.before).toBe(soccer);
+    expect(diagramEditorReducer(s, { type: 'court', court: 'soccer' }).doc).toBe(soccer);
+    // Loading another drawing forgets the flip.
+    expect(diagramEditorReducer(s, { type: 'reset', diagram: emptyDiagram('half') }).courtFlip).toBeUndefined();
+    // Something drawn on futsal first: back to football keeps what is there (no older drawing comes back).
+    let t = diagramEditorReducer(initialEditorState(soccer), { type: 'court', court: 'futsal' });
+    t = diagramEditorReducer({ ...t, tool: 'cone' }, { type: 'tap', at: [20, 20], hit: null } as never);
+    t = diagramEditorReducer(t, { type: 'court', court: 'soccer' });
+    expect(t.doc).not.toBe(soccer);
+    expect(t.doc).not.toHaveProperty('court');
+    expect(t.doc.area).toBe('half');
   });
 });

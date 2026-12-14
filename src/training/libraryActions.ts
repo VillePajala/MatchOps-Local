@@ -7,7 +7,7 @@
  */
 
 import { activityFromDrill, splitSessions } from './sessionBuilder';
-import { filterByAge, filterDrills, fitsPlayers, hasTag, parseAgeKey } from './drillLibrary';
+import { filterByAge, filterDrills, fitsPlayers, hasTag, parseAgeKey, type SportFilter } from './drillLibrary';
 import { DRILL_SHELVES, matchesPickerQuery, shelfOf, type DrillShelf } from './drillBrowse';
 import type { Drill, TrainingSession } from './types';
 
@@ -49,9 +49,11 @@ export interface LibraryFilters {
   shelf: DrillShelf | null;
   /** A focus tag (Teemat): a fixed id or an own tag. */
   tag: string | null;
+  /** "Laji" (owner r18): every sport, or one (shown only for a coach with a futsal team). */
+  sport: SportFilter;
 }
 
-export const NO_FILTERS: LibraryFilters = { views: [], age: '', players: null, minutes: null, shelf: null, tag: null };
+export const NO_FILTERS: LibraryFilters = { views: [], age: '', players: null, minutes: null, shelf: null, tag: null, sport: 'all' };
 
 /**
  * Filters from anything that held them before (r13): the old single `source` ("Näytä": all / own /
@@ -72,12 +74,13 @@ export function normalizeLibraryFilters(input: (Partial<LibraryFilters> & { sour
     minutes: rest.minutes && (MINUTE_BUCKETS as readonly string[]).includes(rest.minutes) ? rest.minutes : null,
     shelf: rest.shelf && (DRILL_SHELVES as readonly string[]).includes(rest.shelf) ? rest.shelf : null,
     tag: typeof rest.tag === 'string' && rest.tag ? rest.tag : null,
+    sport: rest.sport === 'soccer' || rest.sport === 'futsal' ? rest.sport : 'all',
   };
 }
 
 /** How many filters are on (the "Suodata" button's count; the search and the view chips are not). */
 export const activeFilterCount = (f: LibraryFilters): number =>
-  (f.age ? 1 : 0) + (f.players ? 1 : 0) + (f.minutes ? 1 : 0) + (f.shelf ? 1 : 0) + (f.tag ? 1 : 0);
+  (f.age ? 1 : 0) + (f.players ? 1 : 0) + (f.minutes ? 1 : 0) + (f.shelf ? 1 : 0) + (f.tag ? 1 : 0) + (f.sport !== 'all' ? 1 : 0);
 
 /** What the view chips show: which lists, and whether a list holds only its starred drills. */
 export function libraryViewOf(views: readonly LibraryView[]): {
@@ -120,6 +123,7 @@ export function filterLibrary(
 ): FilteredLibrary {
   const age = parseAgeKey(filters.age);
   const keep = (d: Drill) =>
+    (filters.sport === 'all' || d.gameType === filters.sport) &&
     (!filters.tag || hasTag(d, filters.tag)) &&
     (!filters.players || fitsPlayers(d, filters.players)) &&
     (!filters.shelf || shelfOf(d) === filters.shelf) &&

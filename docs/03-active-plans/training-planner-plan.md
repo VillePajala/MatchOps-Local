@@ -1134,6 +1134,38 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   smaller games and the tag / dribbling drills on an eighth (an Alue only when it is clearly
   smaller, always centred), juniors' portable goals only, faint lines; three Ruutu sizes trimmed
   (16 x 16, 15 x 15, 15 x 20 m); "alue" -> "kenttä" in four drills' texts.
+- **Done 2026-12-14 (PR #1215, owner-approved batch r18, inputs `matchops-design/r16-batch/havainnot.md`
+  "r18 FUTSAL" and `matchops-design/r17-batch/futsal-ehdotus.md`):** futsal in Treenit, no migration.
+  A drawing carries its sport as an optional `court: 'futsal'` in `drills.diagram` (JSONB); the drill's
+  `gameType` (existing `drills.game_type`) is the authority and `normalizeDrill` puts the drawing on
+  its court on every read, so sync and both transforms need nothing new. Every picture (card, read
+  view, run mode, history, share picture, PDF, library, picker) follows the drawing's own court, not a
+  team. Futsal surfaces: the court 20 x 40 m, the half court 20 x 20 m (a square, goal at the top,
+  never turned) and Ruutu with indoor sizes 10 x 10, 15 x 15, 20 x 20, 10 x 20 m; no quarter or
+  eighth on futsal (a stored one reads as the half court); metres, arrow lengths, edge snapping and
+  Ruutu bounds in futsal metres. Goals on futsal are the 3 x 2 m goal drawn to scale (the size row is
+  hidden), the corner flag is not offered, the ball keeps its icon and the kit list says
+  "futsalpallo". "Laji: Jalkapallo | Futsal" on the drill (editor) and on the practice (Aika ja paikka
+  sheet) shows only to a coach with a futsal team (or an own futsal drill); the practice's sport is
+  not stored (`training_sessions` has no column): its team's, else most of its drawings', else the
+  coach's main sport (most teams), so a coach with one futsal team gets futsal practices; the
+  editing-time pick sets new drills, the picker's filter and the AI. A "Laji" filter in the library's
+  filter sheet and as chips in the picker (starting on the practice's sport). Futsal starter drills:
+  the 38 indoor ones (`StarterDrillDef.indoor`), drawn on Ruutu on the futsal floor (an eighth as
+  20 x 26 m, a quarter as 20 x 31 m), 3 x 2 m goals, "futsalpallo" in the kit; left out: the two
+  throw-in drills (Heitä ja ota haltuun, Heitot ja haltuunotot liikkeessä) and the five built round a big goal (Kuljetus ja
+  laukaus, 2v1 maalille, Seinäsyöttö ja laukaus, 3v2-aallot, 4v4 + vastahyökkäysmaalit). New item
+  Penkki / Bench: rotatable, stretched by its end like the gate (metres while dragging, a new one
+  about 3 m), on every surface, in the kit list and the AI schema. The shared match-field drawing:
+  the futsal centre circle 3 m (was drawn 1.5 m) and the substitution zones on one touchline only.
+  r17 leftovers: the "Kiinnitys" label is never cut at 360 px (the choice wraps under it); an AI goal
+  is the 8v8 goal (futsal: 3 x 2 m), and a futsal sketch tells the model the court. Older app
+  versions (accepted degrade, as with r17's `eighth` / `goalSize`; Treenit is behind the `training`
+  flag): a re-save from an older app drops the drawing's `court` and any bench, but the drill keeps its
+  `game_type`, so the next read puts the drawing back on the futsal court; only the benches are lost.
+  Futsal is switched on by a futsal team (Joukkueet, game type Futsal): there is no separate setting.
+  A "Laji" flip by mistake in the editor loses nothing - flipping straight back gives the drawing back
+  whole (its quarter or eighth and goal sizes); after drawing on the new court it stays as it is.
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 

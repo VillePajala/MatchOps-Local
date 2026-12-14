@@ -137,7 +137,7 @@ export const SOCCER_FIELD_CONFIG: FieldConfig = {
  * - Corner arc: 25cm radius
  * - First penalty spot: 6m from goal line
  * - Second penalty spot: 10m from goal line
- * - Substitution zones: 5m each, 5m from halfway line
+ * - Substitution zones: 5m each, 5m from halfway line, on one touchline (the benches' side)
  */
 export const FUTSAL_FIELD_CONFIG: FieldConfig = {
   gameType: 'futsal',
@@ -162,7 +162,9 @@ export const FUTSAL_FIELD_CONFIG: FieldConfig = {
   },
 
   centerCircle: {
-    radius: 0.075,   // 3m on 40m court
+    // 3 m on the 20 m wide court: drawCenterCircle measures from the field's SHORTER side (its
+    // width), so 0.15 x 20 m (0.075 read the 40 m length and drew 1.5 m; fixed r18, 2026-12-14).
+    radius: 0.15,
   },
 
   cornerArc: {

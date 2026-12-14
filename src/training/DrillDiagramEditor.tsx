@@ -79,8 +79,8 @@ import {
   SNAP_MODES,
   arrowPolyline,
   canReorder,
-  gateDefaultR,
-  gateHalfPx,
+  isStretchObject,
+  stretchHalfPx,
   isLocked,
   pathMetres,
   pointAlong,
@@ -142,7 +142,9 @@ import {
   type GridSize,
   GRID_SIZE_MAX,
   GRID_SIZE_MIN,
-  GRID_SIZE_PRESETS,
+  gridSizePresets,
+  areasFor,
+  courtOf,
   gridSide,
   gridSizeOf,
 } from './types';
@@ -259,8 +261,10 @@ import {
  *   texts) stays upright on the screen (objectDrawnRot / textDrawnRot).
  */
 
-/** The areas offered, biggest first (owner r17: Koko kenttä · Puolikas · Neljännes · Kahdeksannes · Ruutu). */
-const AREAS: DrillDiagramArea[] = ['full', 'half', 'quarter', 'eighth', 'grid'];
+/*
+ * The areas offered, biggest first (owner r17: Koko kenttä · Puolikas · Neljännes · Kahdeksannes ·
+ * Ruutu; owner r18: futsal has Koko kenttä · Puolikas · Ruutu): areasFor(court).
+ */
 
 /**
  * The finger's reach (screen pixels) with Valitse on: at least 44 px across, and never less
@@ -301,8 +305,10 @@ const PEN_STEP_PX = 3;
 const MAGNET_TOOLS: readonly DiagramTool[] = [
   'playerA', 'playerB', 'playerN', 'gkA', 'gkB', 'coach',
   'ball', 'marker', 'cone', 'gate', 'cone_tall',
-  'goal_small', 'goal', 'rebounder', 'pole', 'corner_flag', 'hurdle', 'ladder', 'ring', 'mannequin', 'pin', 'balls',
+  'goal_small', 'goal', 'rebounder', 'bench', 'pole', 'corner_flag', 'hurdle', 'ladder', 'ring', 'mannequin', 'pin', 'balls',
 ];
+/** The magnets a sport offers (owner r18): no corner flag indoors on futsal (one already drawn stays). */
+const magnetToolsFor = (court: GameType): readonly DiagramTool[] => (court === 'futsal' ? MAGNET_TOOLS.filter((x) => x !== 'corner_flag') : MAGNET_TOOLS);
 const TILE_TOOLS: readonly DiagramTool[] = ['pass', 'drib', 'run', 'text', 'zone_rect', 'zone_circle', 'zone_line', 'pen'];
 /** The sheet's rows: a magnet's and a tile's least width (px; the full name fits under it). */
 const MAGNET_MIN_PX = 62;
@@ -632,6 +638,7 @@ export const TOOL_FALLBACK: Record<DiagramTool, string> = {
   gate: 'Gate',
   rebounder: 'Rebounder',
   corner_flag: 'Corner flag',
+  bench: 'Bench',
   pass: 'Pass',
   run: 'Run',
   drib: 'Dribble',
@@ -1200,14 +1207,14 @@ const LINES_PREVIEW_PLAYERS: DrillDiagram['players'] = [
 ];
 
 /** A lines style's tiny picture (a quarter, or the grid square on Ruutu), drawn by the app's own board. */
-const LinesPreview = React.memo(function LinesPreview({ area, lines, gameType }: { area: DrillDiagramArea; lines: PitchLinesStyle; gameType: GameType }) {
+const LinesPreview = React.memo(function LinesPreview({ area, lines, court }: { area: DrillDiagramArea; lines: PitchLinesStyle; court: GameType }) {
   const diagram = useMemo<DrillDiagram>(
-    () => ({ ...emptyDiagram(area), players: LINES_PREVIEW_PLAYERS, ...(lines === 'all' ? {} : { lines }) }),
-    [area, lines],
+    () => ({ ...emptyDiagram(area, court), players: LINES_PREVIEW_PLAYERS, ...(lines === 'all' ? {} : { lines }) }),
+    [area, lines, court],
   );
   return (
     <span className="block overflow-hidden rounded-[6px]" aria-hidden="true" data-testid={`diagram-lines-preview-${lines}`}>
-      <DisplayBoard diagram={diagram} boxWidth={78} gameType={gameType} still />
+      <DisplayBoard diagram={diagram} boxWidth={78} still />
     </span>
   );
 });
@@ -1221,6 +1228,10 @@ function sizeName(t: T, value: number): string {
 
 interface DrillDiagramEditorProps {
   value: DrillDiagram | null;
+  /**
+   * The drill's sport (owner r18): a new drawing starts on its court, and when it changes (the drill's
+   * "Laji") the drawing moves to the new court (the reducer's `court`). The drawing then carries it.
+   */
   gameType?: GameType;
   onChange: (diagram: DrillDiagram | null) => void;
   /** Told when the full screen opens / closes (the drill editor stands its Escape down meanwhile). */
@@ -1258,9 +1269,10 @@ interface Gesture {
  * "Oma koko" (width and length in whole metres, GRID_SIZE_MIN..MAX, set when the field is left or
  * Enter is pressed). The board takes the size's shape; the marks keep their places on it.
  */
-function GridSizeControl({ size, onSize }: { size: GridSize; onSize: (size: GridSize) => void }) {
+function GridSizeControl({ size, court, onSize }: { size: GridSize; /** The drawing's sport: its ready sizes (owner r18: indoor ones on futsal). */ court: GameType; onSize: (size: GridSize) => void }) {
   const { t } = useTranslation();
-  const preset = GRID_SIZE_PRESETS.some((p) => p.w === size.w && p.h === size.h);
+  const presets = gridSizePresets(court);
+  const preset = presets.some((p) => p.w === size.w && p.h === size.h);
   const [custom, setCustom] = useState(!preset);
   const [draft, setDraft] = useState({ w: String(size.w), h: String(size.h) });
   // The fields follow a size set elsewhere (a ready size, undo): adjusted while rendering, no effect.
@@ -1313,7 +1325,7 @@ function GridSizeControl({ size, onSize }: { size: GridSize; onSize: (size: Grid
         </span>
       </p>
       <div role="group" aria-labelledby="diagram-grid-size-label" className="grid grid-cols-4 gap-1">
-        {GRID_SIZE_PRESETS.map((p) => {
+        {presets.map((p) => {
           const on = !custom && p.w === size.w && p.h === size.h;
           return (
             <button
@@ -1348,8 +1360,16 @@ function GridSizeControl({ size, onSize }: { size: GridSize; onSize: (size: Grid
 
 export default function DrillDiagramEditor({ value, gameType = 'soccer', onChange, onFullscreenChange, overlay }: DrillDiagramEditorProps) {
   const { t, i18n } = useTranslation();
-  const [state, dispatch] = useReducer(diagramEditorReducer, value, (v) => ({ ...initialEditorState(v), snapMode: readSnapMode() }));
+  const [state, dispatch] = useReducer(diagramEditorReducer, value, (v) => ({ ...initialEditorState(v, gameType), snapMode: readSnapMode() }));
   const { diagram, doc, frame, tool, selected, arrowStart, full, past, multi, snapMode } = state;
+  // The drawing's own sport (owner r18): its court, its areas, its Ruutu sizes and its magnets.
+  const court = courtOf(doc);
+  // The drill's "Laji" changed: the drawing moves to that court (one step, its undo history let go).
+  useEffect(() => {
+    if (courtOf(state.doc) !== gameType) dispatch({ type: 'court', court: gameType });
+    // Only a change of the drill's sport moves the drawing, never an edit of the drawing itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameType]);
   // "Kiinnitys" is the coach's choice on this device (like the other training views' choices).
   const setSnapMode = (mode: SnapMode) => {
     dispatch({ type: 'snapMode', mode });
@@ -1539,7 +1559,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
    * GUIDE_SNAP_PX screen pixels whatever the size or zoom, so the pull feels the same everywhere.
    */
   const alignInput = (w: number, h: number): AlignInput => {
-    const config = getFieldConfig(gameType);
+    const config = getFieldConfig(court);
     const marks = pitchLandmarks(diagram.area, w, h, config);
     // (Owner r13: an area's edges line up with the pitch's own lines too.)
     const lines = pitchEdgeLines(diagram.area, w, h, config);
@@ -2176,9 +2196,10 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     } else if (shaping && dragging && only?.list === 'arrows' && diagram.arrows[only.index]) {
       poly = arrowPolyline(diagram.arrows[only.index], bpx);
       finger = bpx(shaping);
-    } else if (shaping && dragging && only?.list === 'objects' && diagram.objects[only.index]?.type === 'gate') {
+    } else if (shaping && dragging && only?.list === 'objects' && !!diagram.objects[only.index] && isStretchObject(diagram.objects[only.index].type)) {
+      // A gate's width or a bench's length (owner r18) while it is stretched.
       const o = diagram.objects[only.index];
-      const half = gateHalfPx(o, disc * itemScaleOf(diagram) * ownScale(o), width / PITCH_WIDTH, gateDefaultR(diagram));
+      const half = stretchHalfPx(o, disc * itemScaleOf(diagram) * ownScale(o), width / PITCH_WIDTH, diagram);
       const rad = ((o.rot ?? 0) * Math.PI) / 180;
       const c = bpx([o.x, o.y]);
       poly = [
@@ -2218,7 +2239,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const areaName = (a: DrillDiagramArea) => t(`training.diagram.areaName.${a}`, AREA_FALLBACK[a]);
   /** The short name under an area's pictogram in the "..." menu (Koko, not Koko kenttä). */
   const areaShort = (a: DrillDiagramArea) => (a === 'full' ? t('training.diagram.areaShort.full', 'Full') : areaName(a));
-  const areaChoices = AREAS;
+  const areaChoices = areasFor(court);
   const menuItem = MENU_ROW;
   const closeMenu = () => setMenu(null);
   const openMenu = (which: 'actions' | 'size' | 'item', from: 'bar' | 'sheet' | 'size' | 'item') => {
@@ -2257,7 +2278,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           <DrillDiagramBoard
             diagram={previewing ? playback.diagram : diagram}
             width={width}
-            gameType={gameType}
+           
             selected={previewing ? undefined : selected}
             linked={previewing ? undefined : linked}
             arrowStart={previewing ? null : arrowStart}
@@ -2354,7 +2375,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                   } ${off ? 'opacity-40' : ''}`}
                   data-testid={`diagram-lines-${k}`}
                 >
-                  <LinesPreview area={off ? 'grid' : 'quarter'} lines={k} gameType={gameType} />
+                  <LinesPreview area={off ? 'grid' : court === 'futsal' ? 'half' : 'quarter'} lines={k} court={court} />
                   <span className="max-w-full truncate">{linesName(t, k)}</span>
                 </button>
               );
@@ -2398,13 +2419,14 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
               );
             })}
           </div>
-          {diagram.area === 'grid' && <GridSizeControl size={gridSizeOf(diagram)} onSize={(size) => dispatch({ type: 'gridSize', size })} />}
-          {/* "Kiinnitys" (owner 2026-12-13): guides (default) · grid · off, one row. */}
-          <div className="flex min-h-12 items-center gap-2 px-2" data-testid="diagram-snap">
-            <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink" id="diagram-snap-label">
+          {diagram.area === 'grid' && <GridSizeControl size={gridSizeOf(diagram)} court={court} onSize={(size) => dispatch({ type: 'gridSize', size })} />}
+          {/* "Kiinnitys" (owner 2026-12-13): guides (default) · grid · off, one row. The label is never cut
+              (r18: "Kiinn…" at 360 px): it keeps its whole word and the choice wraps under it when both do not fit. */}
+          <div className="flex min-h-12 flex-wrap items-center gap-x-2 gap-y-1 px-2 py-0.5" data-testid="diagram-snap">
+            <span className="flex-1 whitespace-nowrap text-[15px] font-semibold text-ink" id="diagram-snap-label">
               {t('training.diagram.snapLabel', 'Snap')}
             </span>
-            <div role="group" aria-labelledby="diagram-snap-label" className="flex h-11 flex-shrink-0 rounded-full bg-black/30">
+            <div role="group" aria-labelledby="diagram-snap-label" className="ml-auto flex h-11 flex-shrink-0 rounded-full bg-black/30">
               {SNAP_MODES.map((m) => (
                 <button
                   key={m}
@@ -2631,7 +2653,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             style={{ width: inlineFit.boxW, height: inlineFit.boxH }}
             data-testid="diagram-fullscreen-open"
           >
-            <DisplayBoard diagram={firstFrame} boxWidth={inlineFit.boxW} gameType={gameType} still runoff overlay={overlay} />
+            <DisplayBoard diagram={firstFrame} boxWidth={inlineFit.boxW} still runoff overlay={overlay} />
             {empty ? (
               <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/35 px-4 text-center" data-testid="diagram-preview-empty">
                 <span className="flex items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-[15px] font-bold text-white shadow-lg">
@@ -2851,7 +2873,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           >
             <HiOutlineCursorArrowRays className="h-[22px] w-[22px]" aria-hidden="true" />
           </MagnetButton>
-          {MAGNET_TOOLS.map((k) => (
+          {magnetToolsFor(court).map((k) => (
             <MagnetButton key={k} tool={k} label={toolLabel(t, k)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`} diagram={diagram} />
           ))}
         </PeekRow>
@@ -3006,7 +3028,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           aria-hidden="true"
           data-testid="diagram-minimap"
         >
-          <DisplayBoard diagram={diagram} boxWidth={mmW} gameType={gameType} still />
+          <DisplayBoard diagram={diagram} boxWidth={mmW} still />
           <span
             className="absolute rounded-[2px] shadow-[0_0_0_2px_#fff,0_0_0_400px_rgb(8_12_24/0.45)]"
             style={{ left: win.u0 * mmW, top: win.v0 * mmH, width: (win.u1 - win.u0) * mmW, height: (win.v1 - win.v0) * mmH }}
@@ -3148,7 +3170,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                 boardH={height}
                 turned={turned}
                 area={diagram.area}
-                gameType={gameType}
+                court={court}
                 lines={!zoomed}
                 linesStyle={linesOf(diagram)}
               />
@@ -3214,7 +3236,7 @@ function FieldBand({
   boardH,
   turned,
   area,
-  gameType,
+  court,
   lines,
   linesStyle,
 }: {
@@ -3226,12 +3248,13 @@ function FieldBand({
   boardH: number;
   turned: boolean;
   area: DrillDiagramArea;
-  gameType: GameType;
+  /** The drawing's sport (its court's floor and lines). */
+  court: GameType;
   lines: boolean;
   linesStyle: PitchLinesStyle;
 }) {
   const painter = useMemo(() => {
-    const config = getFieldConfig(gameType);
+    const config = getFieldConfig(court);
     return (ctx: CanvasRenderingContext2D, cw: number, ch: number) => {
       paintTrainingGrass(ctx, cw, ch, config);
       if (!lines) return;
@@ -3249,7 +3272,7 @@ function FieldBand({
       paintTrainingPitch(ctx, { W: boardW, H: boardH, area, config, grass: false, linesStyle, fill: { x: -reach, y: -reach, w: boardW + 2 * reach, h: boardH + 2 * reach } });
       ctx.restore();
     };
-  }, [turned, left, top, grass.top, boardW, boardH, area, gameType, lines, linesStyle]);
+  }, [turned, left, top, grass.top, boardW, boardH, area, court, lines, linesStyle]);
   if (!(grass.h > 0)) return null;
   return (
     <div className="pointer-events-none absolute" style={{ left: -left, top: grass.top - top, width: room.w, height: grass.h }} aria-hidden="true" data-testid="diagram-grass-band">
@@ -4432,9 +4455,10 @@ function SelectionPanel({
           />
         </div>,
       );
-    } else if (object?.type === 'goal') {
+    } else if (object?.type === 'goal' && courtOf(diagram) !== 'futsal') {
       // The goal's size (owner r17): juniors play with portable goals. A goal saved before r17 has no
-      // size and draws full-size, so "Täysikokoinen" shows chosen for it.
+      // size and draws full-size, so "Täysikokoinen" shows chosen for it. Futsal has one goal, the
+      // 3 x 2 m futsal goal (owner r18): no choice there.
       const current = object.goalSize ?? 'full';
       rows.push(
         <div key="goal-size" role="group" aria-label={label('goalSize', 'Goal size')} className="flex gap-1.5 px-4" data-testid="diagram-goal-size">

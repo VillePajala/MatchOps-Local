@@ -59,9 +59,12 @@ jest.mock('@/contexts/ToastProvider', () => ({ useToast: () => ({ showToast: moc
 let mockInitial: Drill[] = [];
 const mockSave = jest.fn();
 const mockRemove = jest.fn();
+/** The coach's sports (owner r18): a test turns futsal on to see the Laji choices. */
+let mockSports: { futsal: boolean; main: 'soccer' | 'futsal' } = { futsal: false, main: 'soccer' };
 jest.mock('../useDrills', () => {
   const ReactActual = jest.requireActual<typeof import('react')>('react');
   return {
+    useCoachSports: () => mockSports,
     useDrills: () => {
       const [drills, setDrills] = ReactActual.useState<Drill[]>(mockInitial);
       return {
@@ -185,7 +188,7 @@ const pickTool = (tool: string) => {
 const MAGNET_ORDER = [
   'playerA', 'playerB', 'playerN', 'gkA', 'gkB', 'coach',
   'ball', 'marker', 'cone', 'gate', 'cone_tall',
-  'goal_small', 'goal', 'rebounder', 'pole', 'corner_flag', 'hurdle', 'ladder', 'ring', 'mannequin', 'pin', 'balls',
+  'goal_small', 'goal', 'rebounder', 'bench', 'pole', 'corner_flag', 'hurdle', 'ladder', 'ring', 'mannequin', 'pin', 'balls',
 ];
 const TILE_ORDER = ['pass', 'drib', 'run', 'text', 'zone_rect', 'zone_circle', 'zone_line', 'pen'];
 /** The pitch bar's "..." menu, then one of its rows (#22). */
@@ -209,6 +212,7 @@ beforeEach(() => {
   mockShowToast.mockReset();
   mockFavoriteStarters = [];
   mockToggleFavoriteStarter.mockReset().mockReturnValue(true);
+  mockSports = { futsal: false, main: 'soccer' };
 });
 
 describe('DrillDiagramEditor', () => {
@@ -1431,6 +1435,61 @@ describe('DrillLibrary', () => {
   });
 
   /** @critical create a drill with a picture and see it in the library */
+  /** Owner r18: "Laji" only for a coach with a futsal team; a football-only coach sees nothing new. */
+  it('a football-only coach sees no sport choice in the editor or the filters', () => {
+    render(<DrillLibrary />);
+    openFilters();
+    expect(screen.queryByTestId('filter-card-sport')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('library-filter-sheet').querySelector('button[aria-label="Close"]')!);
+    fireEvent.click(screen.getByTestId('drill-new'));
+    expect(screen.queryByTestId('drill-sport-row')).not.toBeInTheDocument();
+  });
+
+  /**
+   * Owner r18: a futsal coach picks the sport on the drill; the drill and its drawing are saved on it,
+   * and the library filters by it. A coach whose teams are all futsal starts new drills on futsal.
+   * @critical
+   */
+  it('a futsal coach: "Laji" on the drill (saved with the drawing on the court) and in the filters', async () => {
+    mockSports = { futsal: true, main: 'futsal' };
+    mockInitial = [drill({ id: 'own_soccer', name: 'Pitch rondo', gameType: 'soccer' })];
+    render(<DrillLibrary />);
+    openFilters();
+    expect(screen.getByTestId('filter-card-sport')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('filter-sport-futsal'));
+    expect(screen.getByTestId('filter-sport-futsal')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('library-filter-sheet').querySelector('button[aria-label="Close"]')!);
+    expect(screen.queryByText('Pitch rondo')).not.toBeInTheDocument();
+    // The futsal starter drills: only the indoor ones (no throw-ins).
+    expect(screen.queryByText('Throw and control')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('drill-new'));
+    expect(screen.getByTestId('drill-sport-futsal')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(screen.getByTestId('drill-name'), { target: { value: 'Sali' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    expect(mockSave).toHaveBeenCalledTimes(1);
+    expect((mockSave.mock.calls[0][0] as Drill).gameType).toBe('futsal');
+  });
+
+  it('a futsal drill switched to football is saved as football, its drawing off the futsal court', async () => {
+    mockSports = { futsal: true, main: 'soccer' };
+    const d = drill({ id: 'own_f', name: 'Sali', gameType: 'futsal' });
+    mockInitial = [{ ...d, diagram: d.diagram ? { ...d.diagram, court: 'futsal' } : null }];
+    render(<DrillLibrary />);
+    fireEvent.click(screen.getByText('Sali'));
+    fireEvent.click(screen.getByTestId('drill-detail-edit'));
+    expect(screen.getByTestId('drill-sport-futsal')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('drill-sport-soccer'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('drill-save'));
+    });
+    const saved = mockSave.mock.calls[0][0] as Drill;
+    expect(saved.gameType).toBe('soccer');
+    expect(saved.diagram).not.toHaveProperty('court');
+  });
+
   it('creates a drill with details and a diagram', async () => {
     render(<DrillLibrary />);
     fireEvent.click(screen.getByTestId('drill-new'));
@@ -2181,7 +2240,7 @@ describe('DrillDiagramBoard: every kind draws', () => {
       texts: [{ x: 34, y: 95, text: '20 m' }],
       teams: { A: 'red' },
     };
-    render(<DrillDiagramBoard diagram={v2} width={340} gameType="soccer" />);
+    render(<DrillDiagramBoard diagram={v2} width={340} />);
     expect(screen.getAllByTestId('diagram-object').map((o) => o.getAttribute('data-object'))).toEqual([...DRILL_OBJECT_TYPES]);
     expect(screen.getAllByTestId('diagram-object')[DRILL_OBJECT_TYPES.indexOf('goal')]).toHaveAttribute('data-rot', '90');
     expect(screen.getByTestId('diagram-coach-tag')).toHaveTextContent('Anna');
@@ -2212,7 +2271,7 @@ describe('DrillDiagramBoard: every kind draws', () => {
       zones: [],
       texts: [{ x: 34, y: 50, text: '15 m' }],
     };
-    render(<DrillDiagramBoard diagram={d} width={340} gameType="soccer" />);
+    render(<DrillDiagramBoard diagram={d} width={340} />);
     const badge = screen.getByTestId('diagram-arrow-number');
     expect(badge).toHaveTextContent('2');
     // Later in the SVG = painted on top.
@@ -2232,8 +2291,8 @@ describe('DrillDiagramBoard: every kind draws', () => {
       zones: [{ kind: 'rect', x: 0, y: 0, w: 40, h: 40 }],
     };
     const converted = normalizeDrillDiagram(v1)!;
-    const { container: a } = render(<DrillDiagramBoard diagram={{ ...(v1 as unknown as DrillDiagram), texts: [] }} width={340} gameType="soccer" still />);
-    const { container: b } = render(<DrillDiagramBoard diagram={converted} width={340} gameType="soccer" still />);
+    const { container: a } = render(<DrillDiagramBoard diagram={{ ...(v1 as unknown as DrillDiagram), texts: [] }} width={340} still />);
+    const { container: b } = render(<DrillDiagramBoard diagram={converted} width={340} still />);
     const svg = (c: HTMLElement) => c.querySelector('svg')!.innerHTML.replace(/dg-net-[^"')]+/g, 'net');
     expect(svg(b)).toBe(svg(a));
   });
@@ -3661,7 +3720,7 @@ describe('one display transform on every surface', () => {
     // The share images and the PDF (drawDiagram): the same shape as on the screen.
     let image: ReturnType<typeof drawDiagram> = null;
     act(() => {
-      image = drawDiagram(of(area), 'soccer', 600);
+      image = drawDiagram(of(area), 600);
     });
     expect(image).not.toBeNull();
     expect(image!.aspect).toBeCloseTo(displayAspect(area), 1);
@@ -4336,7 +4395,7 @@ describe('DrillDiagramEditor: r14 - Lukitse, draw order, metres, new equipment',
     expect(lastDiagram(onChange).zones[0]).toMatchObject({ x: 10, y: 10, locked: true });
     // Never in a picture: a still board draws no badge.
     cleanup();
-    render(<DrillDiagramBoard diagram={lastDiagram(onChange)} width={340} gameType="soccer" still />);
+    render(<DrillDiagramBoard diagram={lastDiagram(onChange)} width={340} still />);
     expect(screen.queryByTestId('diagram-lock-badge')).not.toBeInTheDocument();
   });
 
@@ -4564,7 +4623,7 @@ describe('DrillDiagramEditor: r15 panels', () => {
     expect(COLOR_HEX.yellow).toBe('#f4f6f9');
     expect(COLOR_HEX.black).toBe('#1e293b');
     const old: DrillDiagram = { ...base(), zones: [{ kind: 'rect', x: 40, y: 40, w: 20, h: 20, color: 'black' }] };
-    const { container, unmount } = render(<DrillDiagramBoard diagram={old} width={340} gameType="soccer" />);
+    const { container, unmount } = render(<DrillDiagramBoard diagram={old} width={340} />);
     expect(container.innerHTML).toContain(COLOR_HEX.yellow);
     // The black area: its fill and edge in #1e293b's rgb.
     expect(container.innerHTML).toContain('rgba(30,41,59,');

@@ -19,6 +19,7 @@ import { focusTagLabel, shelfLabel } from './DrillEditor';
 import { AGE_PRESETS, ageKey } from './drillLibrary';
 import type { DrillShelf } from './drillBrowse';
 import { MINUTE_BUCKETS, NO_FILTERS, activeFilterCount, type LibraryFilters, type LibraryView, type MinuteBucket } from './libraryActions';
+import { SPORTS, sportName } from './SportChoice';
 import { TRAINING_LIMITS } from './types';
 
 type TFn = ReturnType<typeof useTranslation>['t'];
@@ -104,9 +105,12 @@ export default function LibraryFilterSheet({
   shelves,
   tags,
   resultCount,
+  showSport = false,
   onClose,
 }: {
   filters: LibraryFilters;
+  /** "Laji" (owner r18): only for a coach with a futsal team. */
+  showSport?: boolean;
   onChange: (next: LibraryFilters) => void;
   shelves: readonly DrillShelf[];
   tags: readonly string[];
@@ -118,6 +122,7 @@ export default function LibraryFilterSheet({
   const ageId = useId();
   const minutesId = useId();
   const playersId = useId();
+  const sportId = useId();
   useEscapeToClose(true, onClose);
   useModalHardwareBack(true, () => {
     onClose();
@@ -153,6 +158,21 @@ export default function LibraryFilterSheet({
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-0.5 pb-3.5" data-testid="filter-body">
+          {showSport && (
+            <section className="s1-canvas rounded-[16px] border border-white/10 p-1.5 shadow-[0_10px_24px_-14px_rgb(0_0_0/0.6)]" data-testid="filter-card-sport">
+              <GroupHeading id={sportId} title={t('training.sport.label', 'Sport')} />
+              <Segments labelledBy={sportId} testId="filter-sport">
+                <Segment on={filters.sport === 'all'} onClick={() => set('sport', 'all')} testId="filter-sport-all">
+                  {t('training.library.any', 'All')}
+                </Segment>
+                {SPORTS.map((sport) => (
+                  <Segment key={sport} on={filters.sport === sport} onClick={() => toggle('sport', sport, 'all')} testId={`filter-sport-${sport}`}>
+                    {sportName(t, sport)}
+                  </Segment>
+                ))}
+              </Segments>
+            </section>
+          )}
           {/* Ikä and Minuutit in one card, a rule between them. */}
           <section className="s1-canvas rounded-[16px] border border-white/10 p-1.5 shadow-[0_10px_24px_-14px_rgb(0_0_0/0.6)]" data-testid="filter-card-age-minutes">
             <GroupHeading id={ageId} title={t('training.drills.age', 'Ages')} aside={t('training.library.ageUnit', 'years')} />

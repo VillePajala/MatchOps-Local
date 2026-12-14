@@ -3977,11 +3977,11 @@
       "areaLabel": "Alue:",
       "area": "napauta kenttää tai vedä, niin alue tulee kenttään. Valitse alue ja vedä kulmasta tai reunasta, niin vastakkainen reuna pysyy paikallaan. Reuna asettuu toisen alueen reunaan tai kentän viivaan, ja koko näkyy metreinä.",
       "gridSizeLabel": "Ruudun koko:",
-      "gridSize": "kun alue on Ruutu, valitse ⋯-valikosta valmis koko tai oma koko metreinä. Ruutu muuttaa muotoaan, ja merkit pysyvät samoilla kohdilla. Metrit lasketaan tästä koosta.",
+      "gridSize": "kun alue on Ruutu, valitse ⋯-valikosta valmis koko tai oma koko metreinä. Ruutu muuttaa muotoaan, ja merkit pysyvät samoilla kohdilla. Metrit lasketaan tästä koosta. Futsalissa valmiit koot ovat 10 × 10, 15 × 15, 20 × 20 ja 10 × 20 m.",
       "goalLabel": "Maalit:",
-      "goal": "kun lisäät tai vedät maalin viivan lähelle, se asettuu viivalle verkko ulospäin. Maalin koon valitset paneelista: 8v8-maali, pieni tai täysikokoinen.",
+      "goal": "kun lisäät tai vedät maalin viivan lähelle, se asettuu viivalle verkko ulospäin. Maalin koon valitset paneelista: 8v8-maali, pieni tai täysikokoinen. Futsalharjoitteessa maali on aina futsalmaali, 3 × 2 m.",
       "gateLabel": "Portti:",
-      "gate": "kaksi kartiota yhtenä merkkinä. Valitse portti ja vedä sen kartiosta, niin leveys muuttuu ja näkyy metreinä. Välinelistaan portti tulee kahtena kartiona.",
+      "gate": "kaksi kartiota yhtenä merkkinä. Valitse portti ja vedä sen kartiosta, niin leveys muuttuu ja näkyy metreinä. Välinelistaan portti tulee kahtena kartiona. Penkin pituutta muutat samalla tavalla.",
       "severalLabel": "Useita kerralla:",
       "several": "paina merkkiä pitkään ja napauta sitten muita. × lopettaa ja poistaa valinnan. Valitse-työkalulla voit myös vetää usean merkin yli.",
       "lockLabel": "Lukitse:",
@@ -3992,8 +3992,8 @@
       "arrow": "vedä pelaajasta tai pallosta, niin nuoli alkaa siitä. Voit myös napauttaa molemmat päät. Pelaajan kohdalla nuoli kiinnittyy pelaajaan. Pituus näkyy metreinä, kun piirrät tai muotoilet nuolta.",
       "bendLabel": "Mutka:",
       "bend": "valitse nuoli ja vedä sen viivasta. Kaksoisnapautus mutkan kohdalla poistaa sen.",
-        "penLabel": "Kynä:",
-        "pen": "piirrä sormella. Valitse väri ja viivan paksuus alapaneelista.",
+      "penLabel": "Kynä:",
+      "pen": "piirrä sormella. Valitse väri ja viivan paksuus alapaneelista.",
       "zoomLabel": "Zoomaa",
       "zoom": "kahdella sormella. Kaksoisnapautus palauttaa koko kuvan.",
       "phasesLabel": "Vaiheet:",
@@ -4740,7 +4740,8 @@
         "zone_circle": "Ympyrä",
         "zone_line": "Jakoviiva",
         "text": "Teksti",
-        "pen": "Kynä"
+        "pen": "Kynä",
+        "bench": "Penkki"
       },
       "undo": "Kumoa",
       "clear": "Tyhjennä",
@@ -5541,7 +5542,11 @@
         "rebounder_one": "palautusseinä",
         "rebounder_other": "palautusseinää",
         "corner_flag_one": "kulmalippu",
-        "corner_flag_other": "kulmalippua"
+        "corner_flag_other": "kulmalippua",
+        "bench_one": "penkki",
+        "bench_other": "penkkiä",
+        "futsal_ball_one": "futsalpallo",
+        "futsal_ball_other": "futsalpalloa"
       },
       "unitPlayer": "pelaaja",
       "groups": "× ryhmää",
@@ -5678,6 +5683,11 @@
       },
       "skip": "Ohita",
       "save": "Tallenna"
+    },
+    "sport": {
+      "label": "Laji",
+      "soccer": "Jalkapallo",
+      "futsal": "Futsal"
     }
   },
   "clubAdmin": {

@@ -117,3 +117,23 @@ describe('the drill share text and the player stepper', () => {
     expect(stepCount('99', 1)).toBe('99');
   });
 });
+
+describe('libraryActions: the sport filter (owner r18)', () => {
+  const soccer = drill({ id: 's1', name: 'Rondo', gameType: 'soccer' });
+  const futsal = drill({ id: 'f1', name: 'Futsal rondo', gameType: 'futsal' });
+
+  it('"Kaikki" shows both; a sport shows only its drills and counts as a filter', () => {
+    const all = filterLibrary([soccer, futsal], [], NO_FILTERS, '', (x) => x);
+    expect(all.own.map((d) => d.id)).toEqual(expect.arrayContaining(['s1', 'f1']));
+    const onlyFutsal = { ...NO_FILTERS, sport: 'futsal' as const };
+    expect(filterLibrary([soccer, futsal], [], onlyFutsal, '', (x) => x).own.map((d) => d.id)).toEqual(['f1']);
+    expect(activeFilterCount(onlyFutsal)).toBe(1);
+    expect(activeFilterCount(NO_FILTERS)).toBe(0);
+  });
+
+  it('an older or broken stored filter reads as every sport', () => {
+    expect(normalizeLibraryFilters({}).sport).toBe('all');
+    expect(normalizeLibraryFilters({ sport: 'hockey' as never }).sport).toBe('all');
+    expect(normalizeLibraryFilters({ sport: 'futsal' }).sport).toBe('futsal');
+  });
+});

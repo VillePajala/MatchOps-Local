@@ -15,6 +15,7 @@ import {
   equipmentText,
   kindOfNoun,
   kindOfText,
+  kindsFor,
   resolveEquipment,
   syncEquipment,
 } from '../equipment';
@@ -286,5 +287,40 @@ describe('the AI drill (Luonnostele / kuvasta): its equipment text reads as fixe
       { type: 'kartiota', quantity: 6, kind: 'cone' },
       { type: 'palloa / kolmio', quantity: 2 },
     ]);
+  });
+});
+
+describe('futsal and the bench (owner r18)', () => {
+  const diagramWith = (objects: DrillDiagramObject[], court?: 'futsal'): DrillDiagram => ({
+    v: 2,
+    area: 'grid',
+    players: [],
+    objects,
+    arrows: [],
+    zones: [],
+    texts: [],
+    ...(court ? { court } : {}),
+  });
+
+  it('a ball on a futsal drawing is a futsal ball; on football it stays a ball', () => {
+    const ball: DrillDiagramObject = { type: 'ball', x: 10, y: 10 };
+    expect(diagramEquipment(diagramWith([ball], 'futsal'))).toEqual([{ kind: 'futsal_ball', count: 1, perPlayer: false }]);
+    expect(diagramEquipment(diagramWith([ball]))).toEqual([{ kind: 'ball', count: 1, perPlayer: false }]);
+  });
+
+  it('a bench is its own kind ("penkki")', () => {
+    expect(diagramEquipment(diagramWith([{ type: 'bench', x: 34, y: 50 }]))).toEqual([{ kind: 'bench', count: 1, perPlayer: false }]);
+    expect(kindOfText('penkki')?.kind).toBe('bench');
+    expect(kindOfText('futsalpalloa')?.kind).toBe('futsal_ball');
+  });
+
+  it('futsal offers the futsal ball and no corner flag; football the other way round', () => {
+    expect(kindsFor('futsal')).toContain('futsal_ball');
+    expect(kindsFor('futsal')).not.toContain('corner_flag');
+    expect(kindsFor('futsal')).not.toContain('ball');
+    expect(kindsFor('soccer')).toContain('ball');
+    expect(kindsFor('soccer')).not.toContain('futsal_ball');
+    expect(kindsFor('soccer')).toContain('bench');
+    expect(kindsFor('futsal')).toContain('bench');
   });
 });

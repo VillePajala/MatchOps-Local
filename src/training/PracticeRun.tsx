@@ -6,7 +6,6 @@ import { HiOutlineArrowsPointingOut, HiPause, HiPlay } from 'react-icons/hi2';
 import { MdSkipNext, MdSkipPrevious } from 'react-icons/md';
 import { MODAL_BACKDROP, modalContainerStyle, Z_LAYER } from '@/styles/modalStyles';
 import { focusTrapManager } from '@/hooks/useFocusTrap';
-import type { GameType } from '@/types/game';
 import { useTrainingSentryArea } from './TrainingModal';
 import { DisplayBoard, DrillDiagramThumb, NoDiagramThumb, TrainingGrassBacking, usePhasePlayback } from './DrillDiagramBoard';
 import { isDiagramEmpty } from './diagram';
@@ -15,7 +14,7 @@ import { blockName, partDrillName } from './SessionBlocks';
 import { pointsHeadingLabel } from './DrillEditor';
 import { formatSeconds, type PracticeTimer, type TimerStatus } from './practiceCard';
 import { blockEndsAt, clockOf, drillOrdinal, isBreakBlock, sessionEndsAt } from './practiceRun';
-import { blockMinutes, type DrillCopy, type DrillDiagram, type TrainingBlock, type TrainingSession } from './types';
+import { blockMinutes, courtOf, type DrillCopy, type DrillDiagram, type TrainingBlock, type TrainingSession } from './types';
 
 /**
  * Run mode of the Practice Card (r5, owner-approved design 2026-12-11): what
@@ -115,14 +114,12 @@ export function RunHero({
   t,
   title,
   diagram,
-  gameType,
   points,
   pointsHeading,
 }: {
   t: T;
   title: string;
   diagram: DrillDiagram;
-  gameType: GameType;
   /** Painopisteet shown under the enlarged picture (polish #4). */
   points?: string[];
   pointsHeading?: string;
@@ -141,8 +138,8 @@ export function RunHero({
   return (
     // The grass runs on edge to edge behind the picture (match view style); the picture draws its lines on it.
     <div ref={slotRef} className="relative flex w-full justify-center overflow-hidden bg-carbon" data-testid="run-hero">
-      {slot.w > 0 && <TrainingGrassBacking width={slot.w} height={(slot.h || fit.boxH) + 2} gameType={gameType} />}
-      <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} gameType={gameType} still runoff grass={slot.w > 0 ? 'lines' : true} ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
+      {slot.w > 0 && <TrainingGrassBacking width={slot.w} height={(slot.h || fit.boxH) + 2} court={courtOf(diagram)} />}
+      <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} still runoff grass={slot.w > 0 ? 'lines' : true} ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
       {count > 1 && (
         <button
           type="button"
@@ -176,7 +173,6 @@ export function RunHero({
       {big && (
         <DiagramFullscreenViewer
           diagram={diagram}
-          gameType={gameType}
           title={title}
           points={points}
           pointsHeading={pointsHeading}
@@ -221,7 +217,6 @@ export interface PracticeRunProps {
   session: TrainingSession;
   timer: PracticeTimer;
   status: TimerStatus;
-  gameType: GameType;
   /** Another surface (the stop question, the editor) is on top. */
   covered: boolean;
   onNext: () => void;
@@ -230,7 +225,7 @@ export interface PracticeRunProps {
   onStop: () => void;
 }
 
-export default function PracticeRun({ session, timer, status, gameType, covered, onNext, onPrevious, onAddMinute, onStop }: PracticeRunProps) {
+export default function PracticeRun({ session, timer, status, covered, onNext, onPrevious, onAddMinute, onStop }: PracticeRunProps) {
   const { t } = useTranslation();
   const { blocks } = session;
   const index = status.blockIndex;
@@ -348,7 +343,6 @@ export default function PracticeRun({ session, timer, status, gameType, covered,
               t={t}
               title={name}
               diagram={item.diagram}
-              gameType={gameType}
               points={item.coachingPoints}
               pointsHeading={pointsHeadingLabel(t, item.pointsHeading)}
             />
@@ -395,7 +389,7 @@ export default function PracticeRun({ session, timer, status, gameType, covered,
               {nextBreak ? (
                 <BreakDropIcon className="h-7 w-7" />
               ) : next && !isDiagramEmpty(nextRun?.item?.diagram) ? (
-                <DrillDiagramThumb diagram={nextRun?.item?.diagram} gameType={gameType} fallbackWidth={72} />
+                <DrillDiagramThumb diagram={nextRun?.item?.diagram} fallbackWidth={72} />
               ) : next ? (
                 <NoDiagramThumb kind={next.phase} width={72} />
               ) : null}
@@ -418,7 +412,6 @@ export default function PracticeRun({ session, timer, status, gameType, covered,
                 t={t}
                 title={nextRun.name}
                 diagram={nextRun.item.diagram}
-                gameType={gameType}
                 points={nextRun.item.coachingPoints}
                 pointsHeading={pointsHeadingLabel(t, nextRun.item.pointsHeading)}
               />
