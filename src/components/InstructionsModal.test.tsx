@@ -121,7 +121,12 @@ describe('InstructionsModal ("How it works", two-level rebuild)', () => {
       expect(section).toHaveTextContent(lng === 'fi' ? 'Uusi' : 'New');
       expect(section.querySelectorAll('li')).toHaveLength(21);
       expect(section).toHaveTextContent(lng === 'fi' ? 'se asettuu viivalle verkko ulospäin' : 'it sits on the line, the net facing out');
-      expect(section).toHaveTextContent(lng === 'fi' ? 'Kuvassa maalipää on aina ylhäällä' : 'The picture always has the goal end at the top');
+      // Owner r21: the eighth is shown in portrait, its goal end on the right.
+      expect(section).toHaveTextContent(
+        lng === 'fi'
+          ? 'Neljänneksen kuvassa maalipää on aina ylhäällä ja kahdeksanneksen kuvassa oikealla'
+          : "A quarter's picture always has the goal end at the top and an eighth's on the right",
+      );
       expect(section).toHaveTextContent(lng === 'fi' ? 'pieni sali 30 × 15 m' : 'a small hall 30 × 15 m');
       expect(section).toHaveTextContent(lng === 'fi' ? 'monistaa vaiheen nuolineen' : 'duplicate the phase with its arrows');
       // Right after the Training section.

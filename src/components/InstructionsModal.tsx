@@ -93,7 +93,7 @@ const DRAW_LINES: ReadonlyArray<readonly [string, string, string]> = [
   ['area', 'Area:', 'tap the pitch or drag to draw an area. Select an area and drag a corner or an edge; the opposite side stays put. The edge clicks onto another area\'s edge or a pitch line, and the size shows in metres.'],
   ['gridSize', 'Grid size:', 'with the Grid area, pick a ready size or your own in metres from the ⋯ menu. The grid changes shape and the marks keep their places. The metres shown come from this size.'],
   ['courtSize', 'Futsal court size:', 'on the futsal court or half court, pick the court\'s size in the ⋯ menu: 38 × 25 m, 40 × 20 m, 40 × 25 m, a small hall 30 × 15 m or your own. Your own size stays within the rules: length 25–42 m, width 16–25 m. The lines keep their real sizes and the court round them changes.'],
-  ['piece', 'Part of the pitch:', 'with a Quarter or an Eighth, tap on the small pitch in the ⋯ menu where on the pitch the drill is. The picture always has the goal end at the top, and the marks keep their places.'],
+  ['piece', 'Part of the pitch:', 'with a Quarter or an Eighth, tap on the small pitch in the ⋯ menu where on the pitch the drill is. A quarter\'s picture always has the goal end at the top and an eighth\'s on the right. The marks keep their places.'],
   ['goal', 'Goals:', 'add or drag a goal near a line and it sits on the line, the net facing out. Pick its size in the panel: 8v8, small or full-size.'],
   ['gate', 'Gate:', 'two cones as one mark. Select the gate and drag its cone to change the width, shown in metres. In the equipment list a gate counts as two cones.'],
   ['several', 'Several at once:', 'long-press a mark, then tap the others. With the Select tool you can also drag over several marks.'],
