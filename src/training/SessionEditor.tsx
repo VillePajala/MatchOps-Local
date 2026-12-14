@@ -971,7 +971,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           }
           length={planned ?? total}
           teams={teams}
-          sport={sports.futsal ? gameType : undefined}
+          sport={gameType}
           onSport={setSportPick}
           placeOptions={placeOptions}
           venues={venues}
@@ -1006,7 +1006,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           // #18: the warm-up is an ordinary harjoite - an empty practice starts on its shelf.
           initialShelf={picking.kind === 'block' && draft.blocks.length === 0 ? 'warmup' : undefined}
           practiceAge={practiceAge}
-          sport={sports.futsal ? gameType : undefined}
+          sport={gameType}
           onPick={pick}
           onNew={() => startNewDrill(picking)}
           onClose={() => setPicking(null)}

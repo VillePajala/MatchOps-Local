@@ -4,7 +4,7 @@
  *
  * Not the on-screen board: a PLAIN flat dark-green background with only the
  * area's lines (outline; on a half / full pitch the penalty and goal areas and
- * the halfway line; on a quarter their halves at the top right; on an eighth the centre circle's quarter) and the strokes in high-contrast colours. Flat colour
+ * the halfway line; on a quarter their halves at the top right; on an eighth the centre circle's quarter at the bottom right) and the strokes in high-contrast colours. Flat colour
  * compresses to a few tens of KB where the textured grass took hundreds, and
  * the model reads the strokes better without the texture. The board on screen
  * is unchanged.
@@ -68,13 +68,14 @@ function markings(area: DrillDiagramArea): {
   curves?: [number, number][][];
 } {
   if (area === 'eighth') {
-    // The eighth (r17): upright, 26.25 m across x 34 m along; the touchline at the top, the halfway
-    // line on the left, a quarter of the centre circle (9.15 m) round the bottom-left corner.
+    // The eighth (r19; the sketch is always on its default piece): the lower half of the quarter's
+    // picture, 34 m across x 26.25 m along; the touchline on the left, the halfway line at the bottom,
+    // a quarter of the centre circle (9.15 m) round the bottom-right corner (the centre spot).
     const rx = (CENTRE_CIRCLE_R_M / EIGHTH_WIDTH_M) * 68;
     const ry = (CENTRE_CIRCLE_R_M / EIGHTH_LENGTH_M) * 100;
     const arc: [number, number][] = Array.from({ length: 13 }, (_, i) => {
       const a = (i / 12) * (Math.PI / 2);
-      return [Math.sin(a) * rx, 100 - Math.cos(a) * ry];
+      return [68 - Math.cos(a) * rx, 100 - Math.sin(a) * ry];
     });
     return { boxes: [], lines: [], curves: [arc] };
   }

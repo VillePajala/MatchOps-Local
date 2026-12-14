@@ -60,7 +60,7 @@ let mockInitial: Drill[] = [];
 const mockSave = jest.fn();
 const mockRemove = jest.fn();
 /** The coach's sports (owner r18): a test turns futsal on to see the Laji choices. */
-let mockSports: { futsal: boolean; main: 'soccer' | 'futsal' } = { futsal: false, main: 'soccer' };
+let mockSports: { main: 'soccer' | 'futsal' } = { main: 'soccer' };
 jest.mock('../useDrills', () => {
   const ReactActual = jest.requireActual<typeof import('react')>('react');
   return {
@@ -212,7 +212,7 @@ beforeEach(() => {
   mockShowToast.mockReset();
   mockFavoriteStarters = [];
   mockToggleFavoriteStarter.mockReset().mockReturnValue(true);
-  mockSports = { futsal: false, main: 'soccer' };
+  mockSports = { main: 'soccer' };
 });
 
 describe('DrillDiagramEditor', () => {
@@ -720,6 +720,19 @@ describe('DrillDiagramEditor', () => {
     expect(screen.queryByTestId('diagram-start')).not.toBeInTheDocument();
     expect(screen.getByTestId('diagram-sheet')).toHaveAttribute('data-state', 'collapsed');
 
+    // Owner r19: the quarter or the eighth asks which piece on the card; the tapped piece closes it.
+    cleanup();
+    renderEditor(<DrillDiagramEditor value={null} onChange={onChange} />);
+    fireEvent.click(within(screen.getByTestId('diagram-start')).getByTestId('diagram-start-area-eighth'));
+    card = screen.getByTestId('diagram-start');
+    expect(within(card).getAllByRole('button', { pressed: true }).map((b) => b.getAttribute('data-testid'))).toEqual(['diagram-start-area-eighth', 'diagram-start-piece-2']);
+    fireEvent.click(within(card).getByTestId('diagram-start-piece-0'));
+    expect(screen.queryByTestId('diagram-start')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-diagram-board')).toHaveAttribute('data-area', 'eighth');
+    // (An empty drawing is not saved yet: the piece shows in "...".)
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    expect(screen.getByTestId('diagram-piece-0')).toHaveAttribute('aria-checked', 'true');
+
     // A layout: down in the middle, selected (the sheet is the selection editor); undo does not bring the card back.
     cleanup();
     renderEditor(<DrillDiagramEditor value={null} onChange={onChange} />);
@@ -1155,6 +1168,11 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
       'diagram-area-quarter',
       'diagram-area-eighth',
       'diagram-area-grid',
+      // Owner r19: on a quarter, which of the 4 quarters (a mini pitch).
+      'diagram-piece-0',
+      'diagram-piece-1',
+      'diagram-piece-2',
+      'diagram-piece-3',
       'diagram-snap-guides',
       'diagram-snap-grid',
       'diagram-snap-off',
@@ -1176,8 +1194,9 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
     expect(screen.getByTestId('diagram-area-full')).toHaveAccessibleName('Full pitch');
     expect(screen.getByTestId('diagram-multi')).toHaveTextContent('Select severalor long-press a mark');
     expect(screen.getByTestId('diagram-clear').className).toContain('text-loss');
-    // Fits a 360 x 780 phone without scrolling: the rows' heights (the label, the pictogram row, five 48 px rows,
-    // the 56 px two-line row, two separators, the padding) under the menu's cap (72 % of the height).
+    // Without a piece picker (every area but the quarter and the eighth) it fits a 360 x 780 phone without
+    // scrolling: the rows' heights (the label, the pictogram row, five 48 px rows, the 56 px two-line row,
+    // two separators, the padding) under the menu's cap (72 % of the height). With one it scrolls.
     const heights = 26 + 82 + 48 * 4 + 56 + 2 * 9 + 12;
     expect(heights).toBeLessThanOrEqual(0.72 * 780);
     expect(heights).toBeLessThanOrEqual(780 - 118 - 60);
@@ -1185,6 +1204,44 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
     fireEvent.click(screen.getByTestId('diagram-area-grid'));
     expect(screen.queryByTestId('diagram-actions-menu')).not.toBeInTheDocument();
     expect(screen.getByTestId('drill-diagram-board')).toHaveAttribute('data-area', 'grid');
+  });
+
+  /**
+   * Owner r19: any of the 4 quarters or 8 eighths, tapped on a small full pitch in "..." (and on the start
+   * card after the area); the board keeps its shape and every item its place; one undo step.
+   * @critical
+   */
+  it('the piece of the pitch: a quarter\'s 4 and an eighth\'s 8 on a mini pitch; the items stay; undo', () => {
+    const onChange = jest.fn();
+    const value = { ...drill().diagram!, area: 'eighth' as const, areaPart: 2 };
+    renderEditor(<DrillDiagramEditor value={value} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    const picker = screen.getByTestId('diagram-piece');
+    expect(within(picker).getAllByRole('menuitemradio')).toHaveLength(8);
+    expect(screen.getByTestId('diagram-piece-2')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('diagram-piece-2')).toHaveAccessibleName('Top end, halfway side, left touchline');
+    expect(screen.getByTestId('diagram-piece-name')).toHaveTextContent('Top end, halfway side, left touchline');
+    fireEvent.click(screen.getByTestId('diagram-piece-7'));
+    expect(screen.queryByTestId('diagram-actions-menu')).not.toBeInTheDocument();
+    const saved = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+    expect(saved.areaPart).toBe(7);
+    expect(saved.area).toBe('eighth');
+    expect(saved.players).toEqual(value.players);
+    expect(saved.objects).toEqual(value.objects);
+    // One undo step back to the piece before.
+    fireEvent.click(screen.getByTestId('diagram-undo'));
+    expect(onChange.mock.calls[onChange.mock.calls.length - 1][0].areaPart).toBe(2);
+    // The quarter: 4 pieces; switching from the eighth keeps the same corner (eighth 2 -> quarter 0).
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    fireEvent.click(screen.getByTestId('diagram-area-quarter'));
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    expect(within(screen.getByTestId('diagram-piece')).getAllByRole('menuitemradio')).toHaveLength(4);
+    expect(screen.getByTestId('diagram-piece-0')).toHaveAttribute('aria-checked', 'true');
+    expect(onChange.mock.calls[onChange.mock.calls.length - 1][0]).not.toHaveProperty('areaPart');
+    // No pieces on the other areas.
+    fireEvent.click(screen.getByTestId('diagram-area-full'));
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    expect(screen.queryByTestId('diagram-piece')).not.toBeInTheDocument();
   });
 
   /** @critical the phase menu under the active number: duplicate (with arrows), move, delete; one undo step each. */
@@ -1265,8 +1322,8 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
     expect(section).toHaveAttribute('data-open', 'true');
     expect(section).toHaveTextContent('Draw a drill');
     expect(section).toHaveTextContent('New');
-    // Owner r16: the pen got its own line (the panels no longer carry the hints).
-    expect(within(section).getAllByRole('listitem')).toHaveLength(19);
+    // Owner r16: the pen got its own line (the panels no longer carry the hints); r19: the part of the pitch.
+    expect(within(section).getAllByRole('listitem')).toHaveLength(20);
     expect(section).toHaveTextContent('Pick the colour and the line width in the bottom panel.');
     expect(section).toHaveTextContent('it sits on the line, the net facing out');
     expect(section).toHaveTextContent("the opposite side stays put");
@@ -1435,14 +1492,31 @@ describe('DrillLibrary', () => {
   });
 
   /** @critical create a drill with a picture and see it in the library */
-  /** Owner r18: "Laji" only for a coach with a futsal team; a football-only coach sees nothing new. */
-  it('a football-only coach sees no sport choice in the editor or the filters', () => {
+  /**
+   * Owner r19: "Laji" for EVERY coach - a football-only coach too: in view on the library (Kaikki |
+   * Jalkapallo | Futsal, the app's segments), in the filter sheet and on the drill form. Picking futsal
+   * shows the futsal starter drills (the indoor ones); the new drill still starts on football.
+   * @critical
+   */
+  it('a football-only coach sees the sport choice in view: the library, the filters and the drill form', () => {
     render(<DrillLibrary />);
+    const sport = screen.getByTestId('drill-library-sport');
+    expect(sport).toHaveAttribute('role', 'group');
+    expect(screen.getByTestId('drill-library-sport-all')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Throw and control')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('drill-library-sport-futsal'));
+    expect(screen.getByTestId('drill-library-sport-futsal')).toHaveAttribute('aria-pressed', 'true');
+    // The futsal starter drills: only the indoor ones (no throw-ins); the sport is in view, so not on the Suodata count.
+    expect(screen.queryByText('Throw and control')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('drill-filter-count')).not.toBeInTheDocument();
     openFilters();
-    expect(screen.queryByTestId('filter-card-sport')).not.toBeInTheDocument();
+    expect(screen.getByTestId('filter-card-sport')).toBeInTheDocument();
+    expect(screen.getByTestId('filter-sport-futsal')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByTestId('library-filter-sheet').querySelector('button[aria-label="Close"]')!);
+    fireEvent.click(screen.getByTestId('drill-library-sport-all'));
     fireEvent.click(screen.getByTestId('drill-new'));
-    expect(screen.queryByTestId('drill-sport-row')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-sport-row')).toBeInTheDocument();
+    expect(screen.getByTestId('drill-sport-soccer')).toHaveAttribute('aria-pressed', 'true');
   });
 
   /**
@@ -1451,7 +1525,7 @@ describe('DrillLibrary', () => {
    * @critical
    */
   it('a futsal coach: "Laji" on the drill (saved with the drawing on the court) and in the filters', async () => {
-    mockSports = { futsal: true, main: 'futsal' };
+    mockSports = { main: 'futsal' };
     mockInitial = [drill({ id: 'own_soccer', name: 'Pitch rondo', gameType: 'soccer' })];
     render(<DrillLibrary />);
     openFilters();
@@ -1474,7 +1548,7 @@ describe('DrillLibrary', () => {
   });
 
   it('a futsal drill switched to football is saved as football, its drawing off the futsal court', async () => {
-    mockSports = { futsal: true, main: 'soccer' };
+    mockSports = { main: 'soccer' };
     const d = drill({ id: 'own_f', name: 'Sali', gameType: 'futsal' });
     mockInitial = [{ ...d, diagram: d.diagram ? { ...d.diagram, court: 'futsal' } : null }];
     render(<DrillLibrary />);

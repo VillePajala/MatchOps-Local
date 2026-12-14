@@ -34,7 +34,7 @@ import {
   type PickerSection,
 } from './drillBrowse';
 import { AGE_PRESETS, ageKey, parseAgeKey, playerRangeText, starterDrillsFor, tagsIn, type AgeRange, type SportFilter } from './drillLibrary';
-import { SPORTS, sportName } from './SportChoice';
+import SportChoice from './SportChoice';
 import type { GameType } from '@/types/game';
 import { TRAINING_LIMITS, type Drill, type TrainingSession } from './types';
 
@@ -152,8 +152,9 @@ export default function DrillPicker({
   /** The practice's age group (#31): the age filter starts on it. */
   practiceAge?: PracticeAge | null;
   /**
-   * The practice's sport (owner r18), given only for a coach with a futsal team: the "Laji" chips show
-   * and start on it, and the starter drills are that sport's (futsal: the indoor ones on the futsal floor).
+   * The practice's sport (owner r18; the session editor always gives it, r19): the "Laji" filter shows
+   * in view and starts on it, and the starter drills are that sport's (futsal: the indoor ones on the
+   * futsal floor). Left out, the given `starterDrills` show as they are, with no sport filter.
    */
   sport?: GameType;
 }) {
@@ -341,30 +342,16 @@ export default function DrillPicker({
                 )}
               </label>
 
-              {/* "Laji" (owner r18): only for a coach with a futsal team; starts on the practice's sport. */}
+              {/* "Laji" (owner r18; r19: every coach, in view): starts on the practice's sport. */}
               {sport && (
-                <div
-                  role="group"
-                  aria-label={t('training.sport.label', 'Sport')}
-                  className="no-scrollbar scroll-fade-x -mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
-                  data-testid="drill-picker-sport"
-                >
-                  <button type="button" className={chip(sportFilter === 'all')} aria-pressed={sportFilter === 'all'} onClick={() => setSportFilter('all')} data-testid="drill-picker-sport-all">
-                    {t('training.drills.all', 'All')}
-                  </button>
-                  {SPORTS.map((x) => (
-                    <button
-                      key={x}
-                      type="button"
-                      className={chip(sportFilter === x)}
-                      aria-pressed={sportFilter === x}
-                      onClick={() => setSportFilter(sportFilter === x ? 'all' : x)}
-                      data-testid={`drill-picker-sport-${x}`}
-                    >
-                      {sportName(t, x)}
-                    </button>
-                  ))}
-                </div>
+                <SportChoice<SportFilter>
+                  t={t}
+                  value={sportFilter}
+                  onPick={setSportFilter}
+                  label={t('training.sport.label', 'Sport')}
+                  all={t('training.drills.all', 'All')}
+                  testId="drill-picker-sport"
+                />
               )}
 
               {/* Categories (#14): all, the browse categories present, the coach's own */}

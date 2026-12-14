@@ -249,6 +249,17 @@ export const segmentStyle =
 export const segmentSelectedStyle =
   `flex-1 min-w-0 min-h-11 px-2 rounded-full font-ui text-sm font-semibold text-ink s1-seg-on disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
 
+/**
+ * A segment sized to its label and never wrapped, for a short choice with one long label (the team
+ * form's "Mikä tahansa | Jalkapallo | Futsal"); otherwise segmentStyle / segmentSelectedStyle.
+ */
+export const segmentFitStyle =
+  `flex-auto min-w-0 min-h-11 px-2 whitespace-nowrap rounded-full font-ui text-sm font-semibold text-ink-3 transition-colors hover:text-ink-2 disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+
+/** The chosen segmentFitStyle. */
+export const segmentFitSelectedStyle =
+  `flex-auto min-w-0 min-h-11 px-2 whitespace-nowrap rounded-full font-ui text-sm font-semibold text-ink s1-seg-on disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+
 /** The native checkbox drawn as the house 24px amber check (`.s1-check`). */
 export const checkboxStyle =
   "s1-check";

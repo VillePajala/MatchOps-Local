@@ -49,7 +49,7 @@ export interface LibraryFilters {
   shelf: DrillShelf | null;
   /** A focus tag (Teemat): a fixed id or an own tag. */
   tag: string | null;
-  /** "Laji" (owner r18): every sport, or one (shown only for a coach with a futsal team). */
+  /** "Laji" (owner r18): every sport, or one (r19: shown to every coach, in view on the library's main view). */
   sport: SportFilter;
 }
 
@@ -78,9 +78,15 @@ export function normalizeLibraryFilters(input: (Partial<LibraryFilters> & { sour
   };
 }
 
-/** How many filters are on (the "Suodata" button's count; the search and the view chips are not). */
+/**
+ * How many filters are on (the "Suodata" button's count). Not the search, the view chips nor the sport
+ * (owner r19): those are in view on the library itself, so the count is what the sheet hides.
+ */
 export const activeFilterCount = (f: LibraryFilters): number =>
-  (f.age ? 1 : 0) + (f.players ? 1 : 0) + (f.minutes ? 1 : 0) + (f.shelf ? 1 : 0) + (f.tag ? 1 : 0) + (f.sport !== 'all' ? 1 : 0);
+  (f.age ? 1 : 0) + (f.players ? 1 : 0) + (f.minutes ? 1 : 0) + (f.shelf ? 1 : 0) + (f.tag ? 1 : 0);
+
+/** The filters cleared ("Tyhjennä", the summary's x): what is in view on the library (the view chips, the sport) stays. */
+export const clearedFilters = (f: LibraryFilters): LibraryFilters => ({ ...NO_FILTERS, views: f.views, sport: f.sport });
 
 /** What the view chips show: which lists, and whether a list holds only its starred drills. */
 export function libraryViewOf(views: readonly LibraryView[]): {

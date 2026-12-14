@@ -84,6 +84,22 @@ describe('drill transforms', () => {
     expect(drillFromDb(soccerRow)?.diagram?.court).toBeUndefined();
   });
 
+  /**
+   * Owner r19: the piece of the pitch travels in drills.diagram (JSONB), and a stored r17 / r18 eighth
+   * (upright, no piece) comes back from the row already turned onto today's eighth.
+   * @critical
+   */
+  it('the piece round-trips; a stored pre-r19 eighth is turned on read, an r19 one never', () => {
+    const base = drill({ gameType: 'soccer' });
+    const r19 = { ...base, diagram: { v: 2 as const, area: 'eighth' as const, areaPart: 5, players: [{ id: 'p1', x: 10, y: 20, side: 'A' as const }], objects: [], arrows: [], zones: [], texts: [] } };
+    expect(drillFromDb(asDrillRow(drillToDb(r19, USER)))?.diagram).toEqual(r19.diagram);
+    const oldRow = asDrillRow(drillToDb(r19, USER));
+    oldRow.diagram = { v: 2, area: 'eighth', players: [{ id: 'p1', x: 10, y: 20, side: 'A' }], objects: [], arrows: [], zones: [], texts: [] } as DrillRow['diagram'];
+    const read = drillFromDb(oldRow)?.diagram;
+    expect(read?.areaPart).toBe(2);
+    expect(read?.players[0]).toMatchObject({ x: 13.6, y: 85.3 });
+  });
+
   /** #33: phases live inside drills.diagram (JSONB object): no column, no migration. */
   it('round-trips a phased diagram through the row', () => {
     const base = drill();

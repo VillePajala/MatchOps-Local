@@ -362,19 +362,14 @@ export function parseCoachingPoints(text: string): string[] {
 }
 
 /**
- * The coach's sports (owner r18, futsal in Treenit), from their teams' sport (Team.gameType; none =
- * soccer) and their own drills: `futsal` when any team or own drill is futsal - only then does
- * Treenit show a sport choice ("Laji") and the sport filter, so a soccer-only coach sees nothing new.
- * `main` = the sport most of the teams play (a tie or no teams: soccer), the default for a new
- * practice without a team and the library's first filter. Derived only: nothing is stored.
+ * The coach's main sport (owner r18, futsal in Treenit), from their teams' sport (Team.gameType;
+ * none = soccer): the sport most of the teams play (a tie or no teams: soccer) - the default for a
+ * new practice without a team and the starter drills under the library's "Kaikki". Every coach sees
+ * the sport choice and filter (owner r19), whatever their teams play. Derived only: nothing is stored.
  */
-export function coachSports(
-  teams: readonly { gameType?: GameType }[],
-  ownDrills: readonly Pick<Drill, 'gameType' | 'source'>[] = [],
-): { futsal: boolean; main: GameType } {
+export function coachSports(teams: readonly { gameType?: GameType }[]): { main: GameType } {
   const futsalTeams = teams.filter((x) => x.gameType === 'futsal').length;
-  const futsal = futsalTeams > 0 || ownDrills.some((d) => d.source !== 'starter' && d.gameType === 'futsal');
-  return { futsal, main: futsalTeams > teams.length - futsalTeams ? 'futsal' : 'soccer' };
+  return { main: futsalTeams > teams.length - futsalTeams ? 'futsal' : 'soccer' };
 }
 
 /**
@@ -403,8 +398,8 @@ export type SportFilter = 'all' | GameType;
 
 /**
  * A piece of a pitch (metres across x along) as a Ruutu as wide as the futsal court, the same shape:
- * eighth 26.25 x 34 -> 20 x 26, quarter 34 x 52.5 -> 20 x 31, half 68 x 52.5 -> 20 x 15, full
- * 68 x 105 -> 20 x 31 (no starter is on the half or the whole pitch today).
+ * eighth 34 x 26.25 -> 20 x 15 (r19: landscape), quarter 34 x 52.5 -> 20 x 31, half 68 x 52.5 ->
+ * 20 x 15, full 68 x 105 -> 20 x 31 (no starter is on the half or the whole pitch today).
  */
 const futsalGridOf = (acrossM: number, alongM: number): GridSize => ({
   w: FUTSAL_WIDTH_M,
@@ -413,8 +408,8 @@ const futsalGridOf = (acrossM: number, alongM: number): GridSize => ({
 
 /**
  * The Ruutu a starter drawing becomes on the futsal floor (owner r18): a piece of the pitch as a
- * Ruutu of the same shape, as wide as the futsal court (the eighth as 20 x 26 m, the quarter as
- * 20 x 31 m); a Ruutu keeps its size.
+ * Ruutu of the same shape, as wide as the futsal court (the eighth as 20 x 15 m, the quarter as
+ * 20 x 31 m); a Ruutu keeps its size. A piece of the pitch (areaPart) means nothing on Ruutu.
  */
 const FUTSAL_STARTER_GRID: Partial<Record<DrillDiagram['area'], GridSize>> = {
   eighth: futsalGridOf(EIGHTH_WIDTH_M, EIGHTH_LENGTH_M),
@@ -425,7 +420,7 @@ const FUTSAL_STARTER_GRID: Partial<Record<DrillDiagram['area'], GridSize>> = {
 
 /** A starter drawing on the futsal floor: on Ruutu (nothing of a grass pitch shows), the futsal court's floor and goal. */
 function futsalStarterDiagram(d: DrillDiagram): DrillDiagram {
-  const { gridSize: _g, lines: _l, ...rest } = d;
+  const { gridSize: _g, lines: _l, areaPart: _p, ...rest } = d;
   const grid = d.area === 'grid' ? d.gridSize : FUTSAL_STARTER_GRID[d.area];
   return withCourt({ ...rest, area: 'grid', ...(grid ? { gridSize: grid } : {}) }, 'futsal');
 }

@@ -4003,8 +4003,11 @@
       "lookLabel": "Size and lines:",
       "look": "the button in the bottom panel makes the marks smaller or larger and can show only the pitch's bounds or faint lines.",
       "moreLabel": "Pitch, snap and colours",
-      "more": "are in the ⋯ menu. ↶ undoes the last change."
-    }
+      "more": "are in the ⋯ menu. ↶ undoes the last change.",
+      "pieceLabel": "Part of the pitch:",
+      "piece": "with a Quarter or an Eighth, tap on the small pitch in the ⋯ menu where on the pitch the drill is. The picture always has the goal end at the top, and the marks keep their places."
+    },
+    "trainingSport": "Sport: pick football or futsal for a drill or a practice. In Drills and when you add a drill to a practice, the Sport buttons show the drills of one sport."
   },
   "aiSettings": {
     "title": "Voice notes and AI",
@@ -4908,6 +4911,21 @@
         "8v8": "5 × 2 m",
         "small": "3 × 2 m",
         "full": "7.32 × 2.44 m"
+      },
+      "pieceTitle": "Where on the pitch",
+      "pieceHint": "Tap the part of the pitch the drill is on. The drawing stays as it is.",
+      "pieceName": "{{row}}, {{side}}",
+      "pieceSide": {
+        "left": "left touchline",
+        "right": "right touchline"
+      },
+      "pieceRow": {
+        "quarterTop": "Top end",
+        "quarterBottom": "Bottom end",
+        "eighthTopGoal": "Top end, goal side",
+        "eighthTopHalfway": "Top end, halfway side",
+        "eighthBottomHalfway": "Bottom end, halfway side",
+        "eighthBottomGoal": "Bottom end, goal side"
       }
     },
     "focus": {

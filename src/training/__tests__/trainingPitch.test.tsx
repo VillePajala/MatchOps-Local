@@ -315,55 +315,88 @@ describe('paintTrainingPitch', () => {
   });
 
   /**
-   * Owner r17 (2026-12-14, r17-ehdotus.md): the eighth - a quarter cut across, the half next to the
-   * halfway line, 26.25 x 34 m, upright: the touchline at the top, the halfway line on the left, a
-   * quarter of the centre circle bottom-left, the two cut edges dashed; no goal, no penalty area.
+   * Owner r19 (2026-12-14): the eighth is drawn as HALF OF THE QUARTER'S OWN PICTURE, in the quarter's
+   * orientation - landscape, 34 m across x 26.25 m along: the halfway-line eighth (the default piece)
+   * is the quarter's lower half (touchline left, halfway line at the bottom, the centre circle's quarter
+   * bottom-right), the goal-end eighth its upper half (goal line at the top, half the goal and its net).
    */
-  it('the eighth: the whole pitch turned a quarter and cut to its halfway-line eighth, two dashed cut edges, no goal', () => {
+  it('the halfway-line eighth (default piece): the quarter picture moved up by its own length and clipped below the cut across', () => {
     const W = 340;
     const H = Math.round(W / diagramAspect('eighth'));
     const m = TRAINING_LINE_MARGIN;
     const lw = trainingLineWidth(W);
-    const sx = (W - 2 * m) / 26.25;
-    const sy = (H - 2 * m) / 34;
+    const QH = 2 * H - 2 * m;
     const rec = quarterRecorder();
     paintTrainingPitch(rec.ctx, { W, H, area: 'eighth', config: SOCCER_FIELD_CONFIG, grass: false });
-    // The whole pitch's markings at this pitch scale (metres between the lines, each way)...
+    // The whole pitch's markings at the quarter's scale for a quarter twice this eighth's length.
     expect(fieldDrawing.drawFieldMarkings).toHaveBeenCalledTimes(1);
     const [, mw, mh, cfg] = fieldDrawing.drawFieldMarkings.mock.calls[0];
-    expect(mw).toBeCloseTo(68 * sy + 2 * m, 6);
-    expect(mh).toBeCloseTo(105 * sx + 2 * m, 6);
+    expect(mw).toBeCloseTo(2 * W - 2 * m, 6);
+    expect(mh).toBeCloseTo(2 * QH - 2 * m, 6);
     expect(cfg.goal.height).toBe(0);
-    // ... turned a quarter clockwise: its point (cx, cy) shows at (K - cy, cx).
-    expect(rec.matrices).toHaveLength(1);
-    const [a, b, c, d, e, f] = rec.matrices[0];
-    const at = (x: number, y: number) => [a * x + c * y + e, b * x + d * y + f];
-    // The halfway line (52.5 m down the pitch) is the board's left lines edge; the touchline its top one.
-    expect(at(0, m + 52.5 * sx)[0]).toBeCloseTo(m, 6);
-    expect(at(m, 0)[1]).toBeCloseTo(m, 6);
-    // The centre spot (the pitch's middle) is the bottom-left lines corner, its circle's quarter round it.
-    const centre = at(mw / 2, mh / 2);
-    expect(centre[0]).toBeCloseTo(m, 6);
-    expect(centre[1]).toBeCloseTo(H - m, 6);
-    expect(rec.arcs).toContainEqual(expect.objectContaining({ x: mw / 2, y: mh / 2, r: Math.min(mw, mh) * SOCCER_FIELD_CONFIG.centerCircle.radius }));
-    // Clipped to the eighth: the halfway line's and the touchline's strokes whole, nothing past the cuts.
-    expect(rec.clips).toEqual([[m - lw / 2, m - lw / 2, W - 2 * m + lw / 2, H - 2 * m + lw / 2]]);
-    // The cut edges: one faint dashed line down the right and along the bottom.
-    const dashed = rec.strokes.filter((st) => st.dash.length > 0);
-    expect(dashed.map((st) => st.points)).toEqual([
-      [
-        [W - m - lw / 2, m],
-        [W - m - lw / 2, H - m - lw / 2],
-        [m, H - m - lw / 2],
-      ],
+    // Moved up by the eighth's length (H - 2m): the quarter's halfway line (QH - m) lands on H - m.
+    expect(rec.transforms).toEqual([['translate', 0, -(H - 2 * m)]]);
+    expect(QH - m - (H - 2 * m)).toBeCloseTo(H - m, 6);
+    // Nothing above the cut across the quarter (its top), then the quarter's own clip.
+    expect(rec.clips[0]).toEqual([0, m + lw / 2, W, H - m - lw / 2]);
+    // The cuts, dashed: the long centre line down the right (the quarter's) and across the top.
+    const dashed = rec.strokes.filter((st) => st.dash.length > 0).map((st) => st.points);
+    expect(dashed).toContainEqual([
+      [m, m + lw / 2],
+      [W - m, m + lw / 2],
     ]);
-    expect(dashed[0].dash).toEqual(quarterCutDash(W));
-    // No goal: no net, no goal run-off; its lines' rectangle is the quarter's (lines on all four sides).
-    expect(hasGoals('eighth')).toBe(false);
+    expect(dashed).toContainEqual([
+      [W - m - lw / 2, m],
+      [W - m - lw / 2, QH - m],
+    ]);
+    // No goal: no net, no goal run-off.
+    expect(hasGoals('eighth', null)).toBe(false);
+    expect(hasGoals('eighth', 2)).toBe(false);
     expect(hasPitchLines('eighth')).toBe(true);
     expect(trainingPitchRect('eighth', W, H)).toEqual({ x0: m, y0: m, x1: W - m, y1: H - m });
-    expect(diagramAspect('eighth')).toBeCloseTo(26.25 / 34);
+    expect(diagramAspect('eighth')).toBeCloseTo(34 / 26.25);
+    // Landscape but never turned (turned, the halfway line would run down the left: the view the owner did not recognise).
     expect(displayTurned('eighth')).toBe(false);
+    expect(displayTurned({ area: 'eighth', areaPart: 5 })).toBe(false);
+  });
+
+  it('the goal-end eighth: the quarter picture\'s upper half, its half goal and net at the cut; the cut across at the bottom', () => {
+    const W = 340;
+    const H = Math.round(W / diagramAspect('eighth'));
+    const m = TRAINING_LINE_MARGIN;
+    const lw = trainingLineWidth(W);
+    const rec = quarterRecorder();
+    paintTrainingPitch(rec.ctx, { W, H, area: 'eighth', part: 0, config: SOCCER_FIELD_CONFIG, grass: false, fill: { x: -10, y: -10, w: W + 20, h: H + 20 } });
+    expect(rec.transforms).toEqual([['translate', 0, 0]]);
+    // The run-off above the goal line shows (its net); nothing below the cut across.
+    expect(rec.clips[0]).toEqual([-10, -10, W + 20, H - m - lw / 2 + 10]);
+    // Half the goal on the long centre line, its bar on the goal line.
+    const whole = 2 * W - 2 * m;
+    const gw = (7.32 * (whole - 2 * m)) / 68;
+    expect(rec.strokes.map((st) => st.points)).toContainEqual([
+      [W - m - gw / 2, m],
+      [W - m + gw / 2, m],
+    ]);
+    expect(rec.strokes.filter((st) => st.dash.length > 0).map((st) => st.points)).toContainEqual([
+      [m, H - m - lw / 2],
+      [W - m, H - m - lw / 2],
+    ]);
+    expect(hasGoals('eighth', 0)).toBe(true);
+    expect(hasGoals('eighth', 7)).toBe(true);
+  });
+
+  it('every piece: the quarters and the eighths mirror on the far side of the long centre line, turned round in the far half', () => {
+    const mirrored = (area: 'quarter' | 'eighth', part: number) => {
+      const W = 200;
+      const H = Math.round(W / diagramAspect(area));
+      const rec = quarterRecorder();
+      paintTrainingPitch(rec.ctx, { W, H, area, part, config: SOCCER_FIELD_CONFIG, grass: false });
+      return rec.transforms.some(([k, x]) => k === 'scale' && x === -1);
+    };
+    // Quarters: top-left, top-right, bottom-left (turned round: touchline right), bottom-right.
+    expect([0, 1, 2, 3].map((p) => mirrored('quarter', p))).toEqual([false, true, true, false]);
+    // Eighths: rows of two from the top goal line; the bottom half turned round.
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((p) => mirrored('eighth', p))).toEqual([false, true, false, true, true, false, true, false]);
   });
 
   it('the eighth takes every lines style: Vain rajat draws the touchline and the halfway line; the cut edges stay', () => {
@@ -373,14 +406,15 @@ describe('paintTrainingPitch', () => {
     paintTrainingPitch(rec.ctx, { W, H, area: 'eighth', config: SOCCER_FIELD_CONFIG, grass: false, linesStyle: 'bounds' });
     expect(fieldDrawing.drawFieldBounds).toHaveBeenCalledTimes(1);
     expect(fieldDrawing.drawFieldMarkings).not.toHaveBeenCalled();
-    expect(rec.strokes.filter((st) => st.dash.length > 0)).toHaveLength(1);
+    // The quarter's cut down the side and the cut across.
+    expect(rec.strokes.filter((st) => st.dash.length > 0)).toHaveLength(2);
     const faint = quarterRecorder();
     paintTrainingPitch(faint.ctx, { W, H, area: 'eighth', config: SOCCER_FIELD_CONFIG, grass: false, linesStyle: 'faint' });
     expect(fieldDrawing.drawFieldMarkings.mock.calls[0][3].style.lineOpacity).toBeCloseTo(trainingLineAlpha(W, SOCCER_FIELD_CONFIG, 'faint'), 6);
-    expect(faint.strokes.find((st) => st.dash.length > 0)!.style).toBe(`rgba(255, 255, 255, ${trainingEdgeAlpha(W, 'faint').toFixed(2)})`);
+    expect(faint.strokes.filter((st) => st.dash.length > 0).every((st) => st.style === `rgba(255, 255, 255, ${trainingEdgeAlpha(W, 'faint').toFixed(2)})`)).toBe(true);
   });
 
-  /** Prepared for option C (a stored left / right quarter later): a mirror flag, off by default. */
+  /** The quarter's mirror (owner r19: the drawing's piece, areaPart), off by default. */
   it('the quarter drawing takes a mirror flag, false by default (the left-hand quarter)', () => {
     const W = 200;
     const H = Math.round(W / diagramAspect('quarter'));
@@ -399,7 +433,7 @@ describe('paintTrainingPitch', () => {
       ['scale', -1, 1],
     ]);
     expect(mirrored.strokes).toEqual(plain.strokes);
-    // paintTrainingPitch draws the left-hand quarter (no stored side yet).
+    // paintTrainingPitch draws the default piece (the left-hand quarter) without a stored one.
     const painted = quarterRecorder();
     paintTrainingPitch(painted.ctx, { W, H, area: 'quarter', config: SOCCER_FIELD_CONFIG, grass: false });
     expect(painted.transforms.filter(([k]) => k === 'scale')).toEqual([]);
@@ -833,8 +867,21 @@ describe('area edges and metres (r13)', () => {
     expect(q.ys).toEqual(expect.arrayContaining([m, 470 - m]));
     // Ruutu: its border.
     expect(pitchEdgeLines('grid', 300, 300, soccer)).toEqual({ xs: [0, 300], ys: [0, 300] });
-    // The eighth (r17): its touchline, halfway line and two cut edges; no boxes inside it.
-    expect(pitchEdgeLines('eighth', 300, 387, soccer)).toEqual({ xs: [m, 300 - m], ys: [m, 387 - m] });
+    // The eighth at the halfway line (the default piece): its touchline, halfway line and two cut edges; no boxes inside it.
+    expect(pitchEdgeLines('eighth', 300, 232, soccer)).toEqual({ xs: [m, 300 - m], ys: [m, 232 - m] });
+    // At the goal end (owner r19): the goal line, the boxes' lines (the quarter's) and the cut across at the bottom.
+    const ge = pitchEdgeLines('eighth', 300, 232, soccer, 0);
+    const qh = 2 * 232 - 2 * m;
+    const pw = 2 * 300 - 2 * m;
+    const ph = 2 * qh - 2 * m;
+    const boxLeft = (pw - pw * soccer.penaltyArea.width) / 2;
+    expect(ge.xs).toEqual(expect.arrayContaining([m, 300 - m, boxLeft]));
+    expect(ge.ys).toEqual(expect.arrayContaining([m, m + ph * soccer.penaltyArea.height, 232 - m]));
+    // A mirrored piece: every line across mirrors (the box's edge measured from the right).
+    const mirrored = pitchEdgeLines('eighth', 300, 232, soccer, 1);
+    expect(mirrored.xs).toEqual(expect.arrayContaining([m, 300 - m, 300 - boxLeft]));
+    expect(mirrored.xs).not.toContain(boxLeft);
+    expect(pitchEdgeLines('quarter', 300, 470, soccer, 1).xs).toEqual(q.xs.map((x) => 300 - x).sort((a, b) => a - b));
     // Every line on the board, sorted.
     for (const l of [full, half, q]) {
       expect([...l.xs].sort((a, b) => a - b)).toEqual(l.xs);
@@ -844,12 +891,12 @@ describe('area edges and metres (r13)', () => {
     expect(pitchEdgeLines('full', W, H, FUTSAL_FIELD_CONFIG).xs).toEqual([m, W - m]);
   });
 
-  it('metresPerPx: the real pitch between its painted lines (full 68 x 105, half, quarter 34 x 52.5; Ruutu 20 x 20)', () => {
+  it('metresPerPx: the real pitch between its painted lines (full 68 x 105, half, quarter 34 x 52.5, eighth 34 x 26.25; Ruutu 20 x 20)', () => {
     expect(metresPerPx('full', 340, 500)).toEqual([68 / (340 - 2 * m), 105 / (500 - 2 * m)]);
     expect(metresPerPx('half', 340, 250)).toEqual([68 / (340 - 2 * m), 52.5 / (250 - m)]);
     expect(metresPerPx('quarter', 300, 470)).toEqual([34 / (300 - 2 * m), 52.5 / (470 - 2 * m)]);
-    // Owner r17: the eighth, 26.25 m across (halfway line to its cut) x 34 m along (touchline to the long centre line).
-    expect(metresPerPx('eighth', 300, 387)).toEqual([26.25 / (300 - 2 * m), 34 / (387 - 2 * m)]);
+    // Owner r19: the eighth, 34 m across (touchline to the long centre line) x 26.25 m along (goal or halfway line to the cut).
+    expect(metresPerPx('eighth', 300, 232)).toEqual([34 / (300 - 2 * m), 26.25 / (232 - 2 * m)]);
     expect(metresPerPx('grid', 300, 300)).toEqual([20 / 300, 20 / 300]);
   });
 

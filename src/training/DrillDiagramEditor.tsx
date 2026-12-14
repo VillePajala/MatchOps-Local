@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import {
   HiArrowUturnLeft,
   HiOutlineArrowsPointingOut,
@@ -147,6 +148,8 @@ import {
   courtOf,
   gridSide,
   gridSizeOf,
+  areaPartCount,
+  areaPartOf,
 } from './types';
 
 /**
@@ -1264,6 +1267,113 @@ interface Gesture {
   held?: boolean;
 }
 
+/** The mini pitch of the piece picker (owner r19): 68 x 105 m at this many px a metre, upright, a goal at the top. */
+const PIECE_PX_M = 1.8;
+const PIECE_W = 68 * PIECE_PX_M;
+const PIECE_H = 105 * PIECE_PX_M;
+
+/** A piece's name for the screen reader and the caption: its end of the pitch and its side (owner r19). */
+export function areaPartName(t: TFunction, area: DrillDiagramArea, part: number): string {
+  const row = Math.floor(part / 2);
+  const side = part % 2 === 0 ? t('training.diagram.pieceSide.left', 'left touchline') : t('training.diagram.pieceSide.right', 'right touchline');
+  const rowName =
+    area === 'quarter'
+      ? row === 0
+        ? t('training.diagram.pieceRow.quarterTop', 'Top end')
+        : t('training.diagram.pieceRow.quarterBottom', 'Bottom end')
+      : [
+          t('training.diagram.pieceRow.eighthTopGoal', 'Top end, goal side'),
+          t('training.diagram.pieceRow.eighthTopHalfway', 'Top end, halfway side'),
+          t('training.diagram.pieceRow.eighthBottomHalfway', 'Bottom end, halfway side'),
+          t('training.diagram.pieceRow.eighthBottomGoal', 'Bottom end, goal side'),
+        ][row];
+  return t('training.diagram.pieceName', '{{row}}, {{side}}', { row: rowName, side });
+}
+
+/**
+ * Which piece of the pitch (owner r19): a small full pitch, a goal at the top, split into the area's 4
+ * quarters or 8 eighths; the coach taps the piece the drill is on (the chosen one amber). In the "..."
+ * menu (`menu`: menu items, the menu's arrow keys) and on the start card (toggle buttons).
+ */
+export function AreaPartPicker({
+  area,
+  part,
+  onPick,
+  menu = false,
+  testId = 'diagram-piece',
+}: {
+  area: DrillDiagramArea;
+  part: number;
+  onPick: (part: number) => void;
+  menu?: boolean;
+  testId?: string;
+}) {
+  const { t } = useTranslation();
+  const count = areaPartCount(area);
+  if (count === 0) return null;
+  const rows = count / 2;
+  const m = 3;
+  const w = PIECE_W - 2 * m;
+  const h = PIECE_H - 2 * m;
+  const k = PIECE_PX_M;
+  const line = { fill: 'none', stroke: '#fff', strokeOpacity: 0.75, strokeWidth: 1.1 } as const;
+  const cut = { stroke: '#fff', strokeOpacity: 0.55, strokeWidth: 1, strokeDasharray: '3 3' } as const;
+  const box = (bw: number, bh: number, top: boolean) => (
+    <rect x={m + (w - bw * k) / 2} y={top ? m : m + h - bh * k} width={bw * k} height={bh * k} {...line} />
+  );
+  const titleId = `${testId}-title`;
+  return (
+    <div className="flex items-center gap-3 px-2 pb-2 pt-1" data-testid={testId}>
+      <div className="relative flex-shrink-0" style={{ width: PIECE_W, height: PIECE_H }}>
+        <svg viewBox={`0 0 ${PIECE_W} ${PIECE_H}`} width={PIECE_W} height={PIECE_H} aria-hidden="true" className="absolute inset-0">
+          <rect x={m} y={m} width={w} height={h} rx={2} {...line} fill="#2f7d3b" />
+          <path d={`M${m} ${m + h / 2} H${m + w}`} {...line} />
+          <circle cx={m + w / 2} cy={m + h / 2} r={9.15 * k} {...line} />
+          {box(40.3, 16.5, true)}
+          {box(18.3, 5.5, true)}
+          {box(40.3, 16.5, false)}
+          {box(18.3, 5.5, false)}
+          {/* Where the pieces are cut: the long centre line, and across each half for the eighths. */}
+          <path d={`M${m + w / 2} ${m} V${m + h}`} {...cut} />
+          {count === 8 && <path d={`M${m} ${m + h / 4} H${m + w} M${m} ${m + (3 * h) / 4} H${m + w}`} {...cut} />}
+        </svg>
+        <div
+          role="group"
+          aria-labelledby={titleId}
+          className="absolute grid"
+          style={{ left: m, top: m, width: w, height: h, gridTemplateColumns: 'repeat(2, 1fr)', gridTemplateRows: `repeat(${rows}, 1fr)` }}
+        >
+          {Array.from({ length: count }, (_, i) => {
+            const on = i === part;
+            return (
+              <button
+                key={i}
+                type="button"
+                {...(menu ? { role: 'menuitemradio', 'aria-checked': on } : { 'aria-pressed': on })}
+                aria-label={areaPartName(t, area, i)}
+                onClick={() => onPick(i)}
+                className={`min-h-11 rounded-[3px] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white ${
+                  on ? 'bg-action/45 shadow-[inset_0_0_0_2px_var(--color-action)]' : 'hover:bg-white/[0.12]'
+                }`}
+                data-testid={`${testId}-${i}`}
+              />
+            );
+          })}
+        </div>
+      </div>
+      <div className="flex min-w-0 flex-col gap-1">
+        <span id={titleId} className="text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-3">
+          {t('training.diagram.pieceTitle', 'Where on the pitch')}
+        </span>
+        <span className="text-[15px] font-semibold leading-[1.25] text-ink" data-testid={`${testId}-name`}>
+          {areaPartName(t, area, part)}
+        </span>
+        <span className="text-[12.5px] leading-[1.35] text-ink-3">{t('training.diagram.pieceHint', 'Tap the part of the pitch the drill is on. The drawing stays as it is.')}</span>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Ruutu's size (owner-approved r14), in the "..." menu while the area is Ruutu: the ready sizes and
  * "Oma koko" (width and length in whole metres, GRID_SIZE_MIN..MAX, set when the field is left or
@@ -1560,9 +1670,9 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
    */
   const alignInput = (w: number, h: number): AlignInput => {
     const config = getFieldConfig(court);
-    const marks = pitchLandmarks(diagram.area, w, h, config);
+    const marks = pitchLandmarks(diagram.area, w, h, config, areaPartOf(diagram));
     // (Owner r13: an area's edges line up with the pitch's own lines too.)
-    const lines = pitchEdgeLines(diagram.area, w, h, config);
+    const lines = pitchEdgeLines(diagram.area, w, h, config, areaPartOf(diagram));
     return {
       landmarks: { xs: marks.xs.map((x) => (x / w) * PITCH_WIDTH), ys: marks.ys.map((y) => (y / h) * PITCH_LENGTH) },
       edges: { xs: lines.xs.map((x) => (x / w) * PITCH_WIDTH), ys: lines.ys.map((y) => (y / h) * PITCH_LENGTH) },
@@ -2420,6 +2530,17 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             })}
           </div>
           {diagram.area === 'grid' && <GridSizeControl size={gridSizeOf(diagram)} court={court} onSize={(size) => dispatch({ type: 'gridSize', size })} />}
+          {areaPartCount(diagram.area) > 0 && (
+            <AreaPartPicker
+              area={diagram.area}
+              part={areaPartOf(diagram) ?? 0}
+              menu
+              onPick={(part) => {
+                dispatch({ type: 'areaPart', part });
+                closeMenu();
+              }}
+            />
+          )}
           {/* "Kiinnitys" (owner 2026-12-13): guides (default) · grid · off, one row. The label is never cut
               (r18: "Kiinn…" at 360 px): it keeps its whole word and the choice wraps under it when both do not fit. */}
           <div className="flex min-h-12 flex-wrap items-center gap-x-2 gap-y-1 px-2 py-0.5" data-testid="diagram-snap">
@@ -3079,7 +3200,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
               aria-pressed={diagram.area === a}
               onClick={() => {
                 dispatch({ type: 'area', area: a });
-                closeStartCard();
+                // A quarter or an eighth asks which piece of the pitch next (owner r19), on this card.
+                if (areaPartCount(a) === 0) closeStartCard();
               }}
               className={`flex h-[72px] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-[14px] text-[11px] font-semibold ${BTN_FOCUS} ${
                 diagram.area === a
@@ -3093,6 +3215,19 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             </button>
           ))}
         </div>
+        {areaPartCount(diagram.area) > 0 && (
+          <div className="-mx-2 mb-2.5">
+            <AreaPartPicker
+              area={diagram.area}
+              part={areaPartOf(diagram) ?? 0}
+              testId="diagram-start-piece"
+              onPick={(part) => {
+                dispatch({ type: 'areaPart', part });
+                closeStartCard();
+              }}
+            />
+          </div>
+        )}
         <div className="mb-2 flex items-center justify-between px-0.5">
           <h4 className="text-[12.5px] font-semibold text-ink-3">{t('training.diagram.templatesTitle', 'Or start from a ready-made layout')}</h4>
           <button type="button" onClick={openFormations} aria-haspopup="dialog" className={`flex min-h-11 items-center px-2 text-[13px] font-semibold text-ink-2 ${BTN_FOCUS}`} data-testid="diagram-templates-all">
@@ -3170,6 +3305,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                 boardH={height}
                 turned={turned}
                 area={diagram.area}
+                part={areaPartOf(diagram)}
                 court={court}
                 lines={!zoomed}
                 linesStyle={linesOf(diagram)}
@@ -3236,6 +3372,7 @@ function FieldBand({
   boardH,
   turned,
   area,
+  part,
   court,
   lines,
   linesStyle,
@@ -3248,6 +3385,8 @@ function FieldBand({
   boardH: number;
   turned: boolean;
   area: DrillDiagramArea;
+  /** Which piece of the pitch a quarter or an eighth is (owner r19). */
+  part: number | null;
   /** The drawing's sport (its court's floor and lines). */
   court: GameType;
   lines: boolean;
@@ -3269,10 +3408,10 @@ function FieldBand({
         ctx.translate(left, oy);
       }
       const reach = Math.max(cw, ch) * 2;
-      paintTrainingPitch(ctx, { W: boardW, H: boardH, area, config, grass: false, linesStyle, fill: { x: -reach, y: -reach, w: boardW + 2 * reach, h: boardH + 2 * reach } });
+      paintTrainingPitch(ctx, { W: boardW, H: boardH, area, part, config, grass: false, linesStyle, fill: { x: -reach, y: -reach, w: boardW + 2 * reach, h: boardH + 2 * reach } });
       ctx.restore();
     };
-  }, [turned, left, top, grass.top, boardW, boardH, area, court, lines, linesStyle]);
+  }, [turned, left, top, grass.top, boardW, boardH, area, part, court, lines, linesStyle]);
   if (!(grass.h > 0)) return null;
   return (
     <div className="pointer-events-none absolute" style={{ left: -left, top: grass.top - top, width: room.w, height: grass.h }} aria-hidden="true" data-testid="diagram-grass-band">

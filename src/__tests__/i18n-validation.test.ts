@@ -907,7 +907,9 @@ describe('Translation File Validation', () => {
       // equipment.kind goal_3x2 / goal_8v8 (one, other). 5238.
       // r18 futsal + Penkki: +training.sport.label / soccer / futsal, diagram.tool.bench, equipment.kind
       // bench / futsal_ball (one, other). 5246.
-      expect(enKeys.length).toBe(5246);
+      // r19 pieces of the pitch + Laji for everyone: +training.diagram.pieceTitle / pieceHint / pieceName,
+      // pieceSide.left / right, pieceRow.* 6, appGuide.draw.piece(Label), appGuide.trainingSport. 5260.
+      expect(enKeys.length).toBe(5260);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1212,8 +1214,8 @@ describe('Translation File Validation', () => {
       // Merged with master (#1213 departure drive time: +2). 5136.
       // Editor layout r6d: +9 (see EN above). 5145.
       // Player names in statistics (master, +4, see EN above). 5149.
-      // r9 editor menu + phase popover + guide + Kiinnitys (see EN above). 5194; r11 -startHint: 5193; r13 (see EN above): 5206; r14 (see EN above): 5233; r15 (see EN above): 5235; r17 (see EN above): 5238; r18 (see EN above): 5246.
-      expect(fiKeys.length).toBe(5246);
+      // r9 editor menu + phase popover + guide + Kiinnitys (see EN above). 5194; r11 -startHint: 5193; r13 (see EN above): 5206; r14 (see EN above): 5233; r15 (see EN above): 5235; r17 (see EN above): 5238; r18 (see EN above): 5246; r19 (see EN above): 5260.
+      expect(fiKeys.length).toBe(5260);
     });
   });
 });

@@ -37,11 +37,11 @@ export interface SessionSettingsSheetProps {
   length: number;
   teams: readonly { id: string; name?: string }[];
   /**
-   * The practice's sport ("Laji", owner r18), shown only for a coach with a futsal team (undefined:
-   * no row). The default for its new drills, the picker's filter and the AI; never its pictures.
+   * The practice's sport ("Laji", owner r18; r19: shown to every coach). The default for its new
+   * drills, the picker's filter and the AI; never its pictures.
    */
-  sport?: GameType;
-  onSport?: (sport: GameType) => void;
+  sport: GameType;
+  onSport: (sport: GameType) => void;
   placeOptions: readonly string[];
   venues: readonly { name: string }[];
   /** "+ Uusi" place: the text field is open. */
@@ -188,15 +188,13 @@ export default function SessionSettingsSheet({
           </div>
         )}
 
-        {/* "Laji" (owner r18): a coach with a futsal team picks the practice's sport, even with one team. */}
-        {sport && onSport && (
-          <div className="flex flex-col" data-testid="session-sport-row">
-            <span id="session-sport-label" className={labelStyle}>
-              {t('training.sport.label', 'Sport')}
-            </span>
-            <SportChoice t={t} value={sport} onPick={onSport} labelledBy="session-sport-label" testId="session-sport" />
-          </div>
-        )}
+        {/* "Laji" (owner r18; r19: every coach): the practice's sport, even with one team. */}
+        <div className="flex flex-col" data-testid="session-sport-row">
+          <span id="session-sport-label" className={labelStyle}>
+            {t('training.sport.label', 'Sport')}
+          </span>
+          <SportChoice t={t} value={sport} onPick={onSport} labelledBy="session-sport-label" testId="session-sport" />
+        </div>
 
         {/* Place: chips (earlier sessions + the venue book) and "+ New" */}
         <div className="flex flex-col">

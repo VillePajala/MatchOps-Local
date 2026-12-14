@@ -41,7 +41,7 @@ const mockDrills = [drill(), drill({ id: 'drill_2', name: 'Passing square', dura
 /** The drill library save: resolves the saved drill (the real hook is tested on its own). */
 const mockSaveDrill = jest.fn(async (d: unknown) => d);
 /** The coach's sports (owner r18): a test turns futsal on to see the Laji choices. */
-let mockSports: { futsal: boolean; main: 'soccer' | 'futsal' } = { futsal: false, main: 'soccer' };
+let mockSports: { main: 'soccer' | 'futsal' } = { main: 'soccer' };
 jest.mock('../useDrills', () => ({
   useCoachSports: () => mockSports,
   useDrills: () => ({ drills: mockDrills, isLoading: false, isError: false, save: mockSaveDrill, remove: jest.fn() }),
@@ -150,7 +150,7 @@ const blockTypes = () => screen.queryAllByTestId('session-block').map((b) => b.g
 const blockNumbers = () => screen.queryAllByTestId('block-number').map((n) => n.textContent);
 
 beforeEach(() => {
-  mockSports = { futsal: false, main: 'soccer' };
+  mockSports = { main: 'soccer' };
   jest.clearAllMocks();
   mockSessions = [];
   mockSettings.attendanceEnabled = false;
@@ -552,14 +552,19 @@ describe('SessionEditor: designing and editing harjoitteet in the practice', () 
     expect(onSave.mock.calls[0][0].blocks[0]).toMatchObject({ type: 'activity', drillId: libraryDrill.id, title: 'Maalipeli 4v4' });
   });
 
-  /** Owner r18: a coach with no futsal team sees no "Laji" on the practice. */
-  it('a football-only coach: no sport row on the practice, no sport chips in the picker', () => {
+  /** Owner r19: every coach sees "Laji" on the practice and in the picker (in view); a football coach starts on football. */
+  it('a football-only coach: the sport row on the practice and the sport filter in the picker, both on football', () => {
     renderEditor(blank());
     openSettings();
-    expect(screen.queryByTestId('session-sport-row')).not.toBeInTheDocument();
+    expect(screen.getByTestId('session-sport-row')).toBeInTheDocument();
+    expect(screen.getByTestId('session-sport-soccer')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByTestId('session-settings-done'));
     fireEvent.click(screen.getByTestId('add-drill'));
-    expect(screen.queryByTestId('drill-picker-sport')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-picker-sport')).toHaveAttribute('role', 'group');
+    expect(screen.getByTestId('drill-picker-sport-soccer')).toHaveAttribute('aria-pressed', 'true');
+    // Futsal shows the futsal starters (the indoor ones).
+    fireEvent.click(screen.getByTestId('drill-picker-sport-futsal'));
+    expect(screen.getByTestId('drill-picker-sport-futsal')).toHaveAttribute('aria-pressed', 'true');
   });
 
   /**
@@ -568,7 +573,7 @@ describe('SessionEditor: designing and editing harjoitteet in the practice', () 
    * @critical
    */
   it('a futsal coach: the practice starts on futsal; the picker and a new drill follow; "Laji" changes it', async () => {
-    mockSports = { futsal: true, main: 'futsal' };
+    mockSports = { main: 'futsal' };
     // The whole age group (no team): the coach's main sport.
     renderEditor(blank({ teamId: undefined }));
     openSettings();
