@@ -69,6 +69,19 @@ describe('createLocalTrainingStore', () => {
       expect((await store.getDrills()).map((d) => d.id)).toEqual(['new']);
     });
 
+    /** Owner r19: a stored r17 / r18 eighth (upright, no piece) reads turned onto today's eighth. @critical */
+    it('reads a stored pre-r19 eighth turned onto today\'s board (piece 2)', async () => {
+      const io = memoryIO();
+      const store = createLocalTrainingStore(io);
+      await store.saveDrill(drill({ id: 'e8', gameType: 'soccer' }));
+      const stored = io.data.get(TRAINING_DRILLS_KEY) as Record<string, { diagram: unknown }>;
+      const key = Object.keys(stored).find((k) => k === 'e8') ?? Object.keys(stored)[0];
+      stored[key].diagram = { v: 2, area: 'eighth', players: [{ id: 'p1', x: 10, y: 20, side: 'A' }], objects: [], arrows: [], zones: [], texts: [] };
+      const [read] = await store.getDrills();
+      expect(read.diagram?.areaPart).toBe(2);
+      expect(read.diagram?.players[0]).toMatchObject({ x: 13.6, y: 85.3 });
+    });
+
     it('stamps updatedAt on save and keeps the first createdAt', async () => {
       const store = createLocalTrainingStore(memoryIO());
       const first = await store.saveDrill(drill({ createdAt: '2026-01-01T00:00:00.000Z' }));

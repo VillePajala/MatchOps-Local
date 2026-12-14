@@ -342,6 +342,20 @@ describe('the piece of the pitch (areaPart, r19)', () => {
     expect(areaPartOf('full')).toBeNull();
   });
 
+  /**
+   * The accepted risk, written down (reviewed 2026-12-14): the only marker is the piece itself, so an
+   * r19 eighth that an r17 / r18 preview build re-saved (dropping areaPart) reads as an old upright one
+   * and is turned once more. Only those preview builds know the eighth; the plan records why.
+   * @edge-case
+   */
+  it('an r19 eighth stripped of its piece by an older build reads as upright (accepted, documented)', () => {
+    const r19 = normalizeDrillDiagram({ ...base, area: 'eighth', areaPart: 2, players: [{ id: 'p1', x: 10, y: 20, side: 'A' }] })!;
+    const { areaPart: _dropped, ...oldSave } = r19;
+    const reread = normalizeDrillDiagram(oldSave)!;
+    expect(reread.areaPart).toBe(2);
+    expect(reread.players[0]).not.toMatchObject({ x: 10, y: 20 });
+  });
+
   it('a stored piece round-trips unchanged (a saved r19 eighth is never turned again)', () => {
     const d = normalizeDrillDiagram({ ...base, area: 'eighth', areaPart: 2, players: [{ id: 'p1', x: 10, y: 20, side: 'A' }] })!;
     expect(normalizeDrillDiagram(JSON.parse(JSON.stringify(d)))).toEqual(d);

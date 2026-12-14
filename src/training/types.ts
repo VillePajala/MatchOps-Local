@@ -1098,6 +1098,9 @@ export function normalizeDrillDiagram(raw: unknown): DrillDiagram | null {
     ...areaPartField(area, validAreaPart(area, raw.areaPart)),
   };
   // An eighth from before r19 (no piece stored) stood upright: its items turned onto today's board.
+  // Accepted risk (reviewed 2026-12-14, training-planner-plan.md 13.8, the r19 bullet): an r17 / r18 preview build re-saving an r19
+  // eighth drops the piece (it rebuilds from the fields it knows; no marker can survive), so it is
+  // turned again here. Only those preview builds know the eighth; production reads it as full.
   return area === 'eighth' && (raw.areaPart === undefined || raw.areaPart === null) ? eighthFromUpright(diagram) : diagram;
 }
 
@@ -1114,7 +1117,7 @@ export const ROTATABLE_OBJECTS: readonly DrillObjectType[] = ['goal', 'goal_smal
  * picture: 34 m across (x 0 = the touchline) x 26.25 m along (y 100 = the halfway line) - the same
  * piece (2), so everything keeps its spot on the pitch: the drawing turns a quarter counter-clockwise.
  * Positions, arrows (their bends keep their side), lines, zones (a box swaps its sides and keeps its
- * tilt), pen strokes and every frame's positions move; a thing with a facing turns with it (90
+ * tilt angle; a tilted box is a little skewed, the two scales differ), pen strokes and every frame's positions move; a thing with a facing turns with it (90
  * degrees less); texts stay upright; a gate's or a bench's length keeps its metres.
  */
 export function eighthFromUpright(d: DrillDiagram): DrillDiagram {
