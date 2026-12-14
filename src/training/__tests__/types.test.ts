@@ -353,7 +353,8 @@ describe('the piece of the pitch (areaPart, r19)', () => {
     const { areaPart: _dropped, ...oldSave } = r19;
     const reread = normalizeDrillDiagram(oldSave)!;
     expect(reread.areaPart).toBe(2);
-    expect(reread.players[0]).not.toMatchObject({ x: 10, y: 20 });
+    // Not a wanted behaviour: turned a second time (10, 20 -> 13.6, 85.3), as an old upright eighth would be.
+    expect(reread.players[0]).toMatchObject({ x: 13.6, y: 85.3 });
   });
 
   it('a stored piece round-trips unchanged (a saved r19 eighth is never turned again)', () => {

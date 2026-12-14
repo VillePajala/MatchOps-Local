@@ -75,8 +75,9 @@ describe('createLocalTrainingStore', () => {
       const store = createLocalTrainingStore(io);
       await store.saveDrill(drill({ id: 'e8', gameType: 'soccer' }));
       const stored = io.data.get(TRAINING_DRILLS_KEY) as Record<string, { diagram: unknown }>;
-      const key = Object.keys(stored).find((k) => k === 'e8') ?? Object.keys(stored)[0];
-      stored[key].diagram = { v: 2, area: 'eighth', players: [{ id: 'p1', x: 10, y: 20, side: 'A' }], objects: [], arrows: [], zones: [], texts: [] };
+      // The drills are a collection keyed by id: write the legacy drawing straight into the saved one.
+      expect(stored.e8).toBeDefined();
+      stored.e8.diagram = { v: 2, area: 'eighth', players: [{ id: 'p1', x: 10, y: 20, side: 'A' }], objects: [], arrows: [], zones: [], texts: [] };
       const [read] = await store.getDrills();
       expect(read.diagram?.areaPart).toBe(2);
       expect(read.diagram?.players[0]).toMatchObject({ x: 13.6, y: 85.3 });
