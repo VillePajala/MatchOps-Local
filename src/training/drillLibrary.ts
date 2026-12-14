@@ -7,6 +7,10 @@
 import { DRILL_FOCUS_TAGS, TRAINING_LIMITS, isFixedFocusTag, normalizeAgeRange, withCourt, type Drill, type DrillCategory, type DrillDiagram, type GridSize } from './types';
 import type { GameType } from '@/types/game';
 import { INDOOR_STARTER_IDS, getStarterDrills } from './starterDrills';
+import { EIGHTH_LENGTH_M, EIGHTH_WIDTH_M, FUTSAL_WIDTH_M, QUARTER_LENGTH_M, QUARTER_WIDTH_M } from './diagram';
+
+const PITCH_WIDTH_M = 68;
+const PITCH_LENGTH_M = 105;
 
 /** A random id with a readable prefix (crypto when there is one). */
 export function newTrainingId(prefix: string): string {
@@ -397,16 +401,22 @@ export function practiceSport(
 /** The library's sport filter (owner r18): every sport, or one. */
 export type SportFilter = 'all' | GameType;
 
+/** A piece of a pitch (metres across x along) as a Ruutu as wide as the futsal court, the same shape. */
+const futsalGridOf = (acrossM: number, alongM: number): GridSize => ({
+  w: FUTSAL_WIDTH_M,
+  h: Math.round((FUTSAL_WIDTH_M * alongM) / acrossM),
+});
+
 /**
  * The Ruutu a starter drawing becomes on the futsal floor (owner r18): a piece of the pitch as a
- * Ruutu of about the same shape, no wider than the futsal court (the eighth 26.25 x 34 m as
- * 20 x 26, the quarter 34 x 52.5 as 20 x 31); a Ruutu keeps its size.
+ * Ruutu of the same shape, as wide as the futsal court (the eighth as 20 x 26 m, the quarter as
+ * 20 x 31 m); a Ruutu keeps its size.
  */
 const FUTSAL_STARTER_GRID: Partial<Record<DrillDiagram['area'], GridSize>> = {
-  eighth: { w: 20, h: 26 },
-  quarter: { w: 20, h: 31 },
-  half: { w: 20, h: 15 },
-  full: { w: 20, h: 31 },
+  eighth: futsalGridOf(EIGHTH_WIDTH_M, EIGHTH_LENGTH_M),
+  quarter: futsalGridOf(QUARTER_WIDTH_M, QUARTER_LENGTH_M),
+  half: futsalGridOf(PITCH_WIDTH_M, PITCH_LENGTH_M / 2),
+  full: futsalGridOf(PITCH_WIDTH_M, PITCH_LENGTH_M),
 };
 
 /** A starter drawing on the futsal floor: on Ruutu (nothing of a grass pitch shows), the futsal court's floor and goal. */

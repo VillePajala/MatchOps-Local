@@ -30,6 +30,7 @@ import {
   starterDrillsFor,
 } from '../drillLibrary';
 import { STARTER_DRILL_DEFS } from '../starterDrills';
+import { kindOfText } from '../equipment';
 import {
   DRILL_CATEGORIES,
   TRAINING_LIMITS,
@@ -329,6 +330,15 @@ describe('the coach\'s sports and the practice\'s sport (owner r18)', () => {
     expect(practiceSport(teams, undefined, [null, undefined], 'futsal')).toBe('futsal');
     expect(practiceSport([], undefined, [], 'soccer')).toBe('soccer');
   });
+
+  /** @edge-case a tie between the drawings' sports is the coach's main sport, either way. */
+  it('a tie between the drawings falls back to the main sport (adding one drill decides it)', () => {
+    const tie = [{ court: 'futsal' as const }, {}];
+    expect(practiceSport([], undefined, tie, 'soccer')).toBe('soccer');
+    expect(practiceSport([], undefined, tie, 'futsal')).toBe('futsal');
+    expect(practiceSport([], undefined, [...tie, { court: 'futsal' as const }], 'soccer')).toBe('futsal');
+    expect(practiceSport([], undefined, [...tie, {}], 'futsal')).toBe('soccer');
+  });
 });
 
 describe('starter drills on the futsal floor (owner r18)', () => {
@@ -359,6 +369,17 @@ describe('starter drills on the futsal floor (owner r18)', () => {
     }
     expect(futsal.some((d) => d.equipment.some((e) => e.type.startsWith('futsalpallo')))).toBe(true);
     expect(starterDrillsFor('en', 'futsal').some((d) => d.equipment.some((e) => /^futsal balls?\b/.test(e.type)))).toBe(true);
+  });
+
+  /** Every ball in a futsal starter's kit is the futsal ball, in both languages (no line left as a plain ball). */
+  it('every ball line in the futsal starters\' kit reads as the futsal ball', () => {
+    for (const lang of ['fi', 'en']) {
+      const lines = starterDrillsFor(lang, 'futsal').flatMap((d) => d.equipment);
+      expect(lines.some((e) => kindOfText(e.type)?.kind === 'futsal_ball')).toBe(true);
+      for (const e of lines) expect(kindOfText(e.type)?.kind).not.toBe('ball');
+      // No plain ball word left anywhere in a line ("futsal ball(s)" and "futsalpallo(a)" are fine).
+      for (const e of lines) expect(e.type.replace(/futsal balls?/gi, '')).not.toMatch(/(^|\s)(pallo|palloa|ball|balls)(\s|$|\/)/i);
+    }
   });
 
   it('an eighth becomes a 20 x 26 m Ruutu (about the same shape)', () => {

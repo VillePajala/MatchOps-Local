@@ -1159,7 +1159,10 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   about 3 m), on every surface, in the kit list and the AI schema. The shared match-field drawing:
   the futsal centre circle 3 m (was drawn 1.5 m) and the substitution zones on one touchline only.
   r17 leftovers: the "Kiinnitys" label is never cut at 360 px (the choice wraps under it); an AI goal
-  is the 8v8 goal (futsal: 3 x 2 m), and a futsal sketch tells the model the court.
+  is the 8v8 goal (futsal: 3 x 2 m), and a futsal sketch tells the model the court. Older app
+  versions (accepted degrade, as with r17's `eighth` / `goalSize`; Treenit is behind the `training`
+  flag): a re-save from an older app drops the drawing's `court` and any bench, but the drill keeps its
+  `game_type`, so the next read puts the drawing back on the futsal court; only the benches are lost.
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 
