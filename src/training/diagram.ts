@@ -302,6 +302,8 @@ export const QUARTER_LENGTH_M = 52.5;
  * The eighth (owner r17, 2026-12-14): a quarter cut across, the half next to the halfway line - 34 m
  * along the halfway line x 26.25 m. Stored and shown UPRIGHT: 26.25 m across (x) x 34 m along (y),
  * the touchline at the top, the halfway line on the left, the centre circle's quarter bottom-left.
+ * The same geometry is written out in trainingPitch.ts (drawEighthPitch, metresPerPx), sketchImage.ts
+ * (the AI sketch's arc) and the AI prompt text in aiSketch.ts (units per metre): change them together.
  */
 export const EIGHTH_WIDTH_M = QUARTER_LENGTH_M / 2;
 export const EIGHTH_LENGTH_M = QUARTER_WIDTH_M;

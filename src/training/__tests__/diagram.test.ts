@@ -1715,6 +1715,16 @@ describe('route arrows: waypoints', () => {
     expect(copy.ok && copy.diagram.arrows[1].via).not.toBe(d.arrows[0].via);
   });
 
+  /** Owner r17 (review): a copied goal keeps its own size; only a newly placed goal is the 8v8 goal. */
+  it('duplicating a goal keeps its size (and a goal without one stays without one)', () => {
+    const d: DrillDiagram = {
+      ...emptyDiagram('quarter'),
+      objects: [{ type: 'goal', x: 34, y: 40, goalSize: 'full' }, { type: 'goal', x: 20, y: 60, goalSize: 'small' }, { type: 'goal', x: 50, y: 60 }],
+    };
+    const r = duplicateItems(d, [0, 1, 2].map((index) => ({ list: 'objects' as const, index })));
+    expect(r.ok && r.diagram.objects.slice(3).map((o) => o.goalSize)).toEqual(['full', 'small', undefined]);
+  });
+
   it('the slalom layout weaves between its pins', () => {
     const r = addFormation(emptyDiagram('grid'), 'slalom');
     expect(r.ok).toBe(true);
