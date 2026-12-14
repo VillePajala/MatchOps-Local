@@ -332,10 +332,10 @@ describe('starter drills: redrawn slalom routes', () => {
     expect(sides).toEqual([1, -1, 1, -1, 1]);
   });
 
-  /** Owner review 1 (2026-12-09): "Kuljetus ja laukaus" is not a slalom - the text says "kartioiden ohi". */
+  /** Owner review 1 (2026-12-09): "Kuljetus ja laukaus" is not a slalom - the text (r16) says "kartioiden sisäpuolelta". */
   it('dribble and shoot: every frame dribbles straight past the cones, never through them', () => {
     const d = byId('starter_dribble_and_shoot');
-    expect(d.fi.description).toContain('kartioiden ohi');
+    expect(d.fi.description).toContain('kartioiden sisäpuolelta');
     const cones = d.diagram.objects.filter((o) => o.type === 'cone');
     const dribbles = [d.diagram.arrows, ...(d.diagram.phases ?? []).map((f) => f.arrows)].flat().filter((a) => a.kind === 'drib');
     expect(dribbles.length).toBeGreaterThanOrEqual(2);

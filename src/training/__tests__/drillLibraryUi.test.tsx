@@ -923,44 +923,39 @@ describe('DrillDiagramEditor', () => {
   });
 
   /**
-   * Style A (owner 2026-12-11): no floating hint pill over the pitch - the hint sits in the sheet's top
-   * edge beside the grip (the tool on the left, what to do on the right); screen readers still hear
-   * every full hint from the live region.
+   * Owner r16: no hint line in the panels and no pill over the pitch - the tool panel's title row says the
+   * tool; the full hint is read out from the live region (and "?" opens the guide).
    * @critical
    */
-  it('the hint is in the sheet edge beside the grip, never a pill over the pitch; the live region keeps the words', () => {
+  it('the tool panel names the tool in its title row, no hint line, never a pill over the pitch; the live region keeps the words', () => {
     renderEditor(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
     fireEvent.click(screen.getByTestId('diagram-start-blank'));
     expect(screen.queryByTestId('diagram-tip')).not.toBeInTheDocument();
     const sheet = screen.getByTestId('diagram-sheet');
-    const edge = screen.getByTestId('diagram-edge-hint');
-    expect(sheet).toContainElement(edge);
-    // The name and the hint are not read twice (the live region says it); "?" and the chevron are buttons.
-    expect(screen.getByTestId('diagram-edge-text').closest('[aria-hidden="true"]')).not.toBeNull();
+    const head = screen.getByTestId('diagram-edge-hint');
+    expect(sheet).toContainElement(head);
+    expect(screen.queryByTestId('diagram-edge-text')).not.toBeInTheDocument();
+    // The name is not read twice (the live region says it); "?" and the chevron are buttons.
     expect(screen.getByTestId('diagram-edge-tool').closest('[aria-hidden="true"]')).not.toBeNull();
-    // Beside the grip, in the sheet's edge row.
-    expect(screen.getByTestId('diagram-sheet-head')).toContainElement(edge);
+    // A 32 px title row in the sheet's head, beside the grip; not over the pitch.
+    expect(head).toHaveStyle({ height: '32px' });
+    expect(screen.getByTestId('diagram-sheet-head')).toContainElement(head);
     expect(screen.getByTestId('diagram-sheet-head')).toContainElement(screen.getByTestId('diagram-sheet-grip'));
-    expect(screen.getByTestId('drill-diagram-box')).not.toContainElement(edge);
+    expect(screen.getByTestId('drill-diagram-box')).not.toContainElement(head);
     expect(screen.getByTestId('diagram-edge-tool')).toHaveTextContent('Team A');
-    expect(screen.getByTestId('diagram-edge-text')).toHaveTextContent('tap the pitch – the mark stays picked');
-    // Owner r13: never cut with "…" - up to two lines.
-    expect(screen.getByTestId('diagram-edge-text').className).toContain('line-clamp-2');
-    expect(screen.getByTestId('diagram-edge-text').className).not.toContain('truncate');
+    expect(head).not.toHaveTextContent('tap the pitch');
     const live = screen.getByTestId('drill-diagram-hint');
     expect(live).toHaveAttribute('aria-live', 'polite');
     expect(live).toHaveTextContent('Tap the field to place: Team A');
 
-    // An arrow: how to draw it, then (after its first tap) where it ends.
+    // An arrow: the title says the tool; the live region where it ends after its first tap.
     pickTool('pass');
     expect(screen.getByTestId('diagram-edge-tool')).toHaveTextContent('Pass');
-    expect(screen.getByTestId('diagram-edge-text')).toHaveTextContent('drag from a player');
     fireEvent.pointerDown(surface(), { ...onScreen(surface(), 50, 200), pointerId: 1 });
     fireEvent.pointerUp(surface(), { ...onScreen(surface(), 50, 200), pointerId: 1 });
-    expect(screen.getByTestId('diagram-edge-text')).toHaveTextContent('tap the end');
     expect(live).toHaveTextContent('Tap where the arrow ends.');
 
-    // The touch on the pitch put the sheet down to its row: the hint is still beside the grip.
+    // The touch on the pitch put the sheet down to its row: the title row is still beside the grip.
     expect(screen.getByTestId('diagram-sheet')).toHaveAttribute('data-state', 'collapsed');
     expect(screen.getByTestId('diagram-sheet')).toContainElement(screen.getByTestId('diagram-edge-hint'));
     expect(screen.queryByTestId('diagram-tip')).not.toBeInTheDocument();
@@ -1255,15 +1250,17 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
   });
 
   /** @critical the "?" opens the guide at "Draw a drill" over the editor; back returns to the editor, not out of it. */
-  it('the hint line has a "?" that opens the guide at its section; back and its close return to the editor', async () => {
+  it('the panel title row has a "?" that opens the guide at its section; back and its close return to the editor', async () => {
     renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
-    expect(screen.getByTestId('diagram-edge-text')).toHaveTextContent('tap a mark or drag over');
+    expect(screen.getByTestId('drill-diagram-hint')).toHaveTextContent('Tap an item to select it, or drag over several.');
     fireEvent.click(screen.getByTestId('diagram-help'));
     const section = await screen.findByTestId('guide-draw-drill');
     expect(section).toHaveAttribute('data-open', 'true');
     expect(section).toHaveTextContent('Draw a drill');
     expect(section).toHaveTextContent('New');
-    expect(within(section).getAllByRole('listitem')).toHaveLength(18);
+    // Owner r16: the pen got its own line (the panels no longer carry the hints).
+    expect(within(section).getAllByRole('listitem')).toHaveLength(19);
+    expect(section).toHaveTextContent('Pick the colour and the line width in the bottom panel.');
     expect(section).toHaveTextContent('it sits on the line, the net facing out');
     expect(section).toHaveTextContent("the opposite side stays put");
     expect(screen.getByTestId('instructions-modal').className).toContain('z-[95]');
@@ -1281,12 +1278,14 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
     expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
   });
 
-  it('richer hints per tool: an arrow says it can be tapped end to end; a goal says it goes onto a line', () => {
+  // Owner r16: the panels have no hint line; the tool's words are read out, and the guide ("?") has the details.
+  it('hints per tool are read out: an arrow from a player or the ball; a goal placed by a tap', () => {
     renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
     pickTool('pass');
-    expect(screen.getByTestId('diagram-edge-text')).toHaveTextContent('drag from a player or tap the ends');
+    expect(screen.getByTestId('drill-diagram-hint')).toHaveTextContent('Drag from a player or the ball, or tap where the arrow starts.');
+    expect(screen.queryByTestId('diagram-edge-text')).not.toBeInTheDocument();
     pickTool('goal');
-    expect(screen.getByTestId('diagram-edge-text')).toHaveTextContent('tap the pitch or near a line');
+    expect(screen.getByTestId('drill-diagram-hint')).toHaveTextContent('Tap the field to place: Goal');
   });
 });
 
@@ -1380,8 +1379,10 @@ describe('DrillDiagramEditor: route arrows and the pen', () => {
     const [px0, py0] = d.drawings![0].points[0];
     tapBoard(px0 * 5, py0 * 2.5);
     expect(screen.getByTestId('diagram-drawing-style')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('diagram-drawing-style-color-yellow'));
-    expect(lastDiagram(onChange).drawings![0].color).toBe('yellow');
+    // Owner r16: the pen's colours are white, yellow (gold) and red; the old yellow-white is offered as white.
+    expect(screen.queryByTestId('diagram-drawing-style-color-yellow')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('diagram-drawing-style-color-gold'));
+    expect(lastDiagram(onChange).drawings![0].color).toBe('gold');
     fireEvent.click(screen.getByTestId('diagram-delete'));
     expect(screen.queryByTestId('diagram-drawing')).not.toBeInTheDocument();
     expect(lastDiagram(onChange).drawings).toBeUndefined();
@@ -3118,8 +3119,8 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
     expect(sheet()).toHaveAttribute('data-can-open', 'false');
     expect(screen.queryByTestId('diagram-sheet-grip')).not.toBeInTheDocument();
     expect(screen.queryByTestId('diagram-sheet-expand')).not.toBeInTheDocument();
-    // The hint still sits in the sheet's edge.
-    expect(screen.getByTestId('diagram-edge-text')).toBeInTheDocument();
+    // The title row still sits in the sheet's edge.
+    expect(screen.getByTestId('diagram-edge-hint')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('diagram-tool-pen'));
     expect(sheet()).toHaveAttribute('data-state', 'open');
     expect(screen.getByTestId('diagram-pen')).toBeInTheDocument();
@@ -3131,32 +3132,26 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
 
   /** @critical the rows per available height (owner r6d): whole rows, at least the magnets, the 4 % rule. */
   it('planEditorLayout: whole rows by the height; at least the magnets (the pitch shrinks); one more row within 4 %', () => {
-    // r15: the grip zone + the 44 px title + 4, the rows, 12 px under them.
-    expect([sheetHeightFor(1), sheetHeightFor(2), sheetHeightFor(3)]).toEqual([152, 218, 274]);
-    // A hint on two lines makes the title 16 px taller.
-    expect(sheetHeightFor(2, 16)).toBe(234);
+    // r16: the grip zone + the 32 px title row (no hint line) + 4, the rows, 12 px under them.
+    expect([sheetHeightFor(1), sheetHeightFor(2), sheetHeightFor(3)]).toEqual([140, 206, 262]);
     // The approved mockups (412 x 798 and 360 x 780).
     const half412 = planEditorLayout({ w: 412, h: 798 }, 'half', 60, 340);
     // The rows of the approved mockups; the pitch at most 4 % smaller for the goal's run-off (owner 2026-12-13).
-    expect([half412.rows, half412.sheetH]).toEqual([2, 218]);
+    expect([half412.rows, half412.sheetH]).toEqual([2, 206]);
     expect(half412.borrowed).toBeLessThanOrEqual(PITCH_BORROW * fitEditorPitch({ w: 412, h: 1e6 }, 'half', 60, 340, 0).lines.h);
     // Owner r15: the taller title keeps the rows; the pitch gives it up (about 6-7 % smaller, as the mockup).
     const natural412 = fitEditorPitch({ w: 412, h: 1e6 }, 'half', 60, 340, 0).lines.h;
     expect(half412.lines.h / natural412).toBeGreaterThan(0.9);
     expect(half412.lines.h / natural412).toBeLessThan(0.96);
-    // A wrapped hint (16 px more title) keeps the rows too; the pitch fits above the taller sheet.
-    const wrapped412 = planEditorLayout({ w: 412, h: 798 }, 'half', 60, 340, 16);
-    expect([wrapped412.rows, wrapped412.sheetH]).toEqual([2, 234]);
-    expect(wrapped412.lines.top + wrapped412.lines.h).toBeLessThanOrEqual(798 - 234);
     const full412 = planEditorLayout({ w: 412, h: 798 }, 'full', 60, 340);
-    expect([full412.rows, full412.sheetH]).toEqual([1, 152]);
+    expect([full412.rows, full412.sheetH]).toEqual([1, 140]);
     const half360 = planEditorLayout({ w: 360, h: 780 }, 'half', 60, 340);
     expect(half360.rows).toBe(3);
     // The quarter (owner 2026-12-12, option A): portrait like the full pitch, a little wider for its length,
     // the same grass at both ends (top bar to goal line == halfway line to sheet; its net inside it).
     const gaps = (p: ReturnType<typeof planEditorLayout>, h: number) => [p.lines.top - 60, h - p.sheetH - (p.lines.top + p.lines.h)];
     const quarter412 = planEditorLayout({ w: 412, h: 798 }, 'quarter', 60, 340);
-    expect([quarter412.rows, quarter412.sheetH]).toEqual([1, 152]);
+    expect([quarter412.rows, quarter412.sheetH]).toEqual([1, 140]);
     const [top412, bottom412] = gaps(quarter412, 798);
     expect(Math.abs(top412 - bottom412)).toBeLessThanOrEqual(1);
     // Owner 2026-12-13: a FIXED run-off at both ends that holds a goal's whole net at 100 %
@@ -3164,7 +3159,8 @@ describe('DrillDiagramEditor: the selection keeps clear of the item', () => {
     const r412 = boardDiscRadius(quarter412.fit.width, false, 'quarter');
     const goalEnds = (r: number) => Math.ceil(1.15 * r + 2);
     expect(top412).toBeGreaterThanOrEqual(goalEnds(r412) - 1);
-    expect(top412).toBeLessThanOrEqual(goalEnds(r412) + 1);
+    // r16: the 32 px title row leaves the quarter (width-bound at 412) a pixel more at each end.
+    expect(top412).toBeLessThanOrEqual(goalEnds(r412) + 2);
     const quarter360 = planEditorLayout({ w: 360, h: 780 }, 'quarter', 60, 340);
     const [top360, bottom360] = gaps(quarter360, 780);
     expect(Math.abs(top360 - bottom360)).toBeLessThanOrEqual(1);
@@ -3783,15 +3779,14 @@ describe('DrillDiagramEditor: r6d capsule, select several, turn and mirror', () 
     expect(tile()).toHaveTextContent('Several · 0');
     expect(tile()).toHaveAttribute('data-filled', 'true');
     expect(tile()).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('diagram-edge-text')).toHaveTextContent('0 selected · tap to add');
+    expect(screen.getByTestId('drill-diagram-hint')).toHaveTextContent('Tap items to add them to the selection.');
     // Taps add items; the count follows.
     tapBoard(50, 25);
     tapBoard(100, 50);
-    // Owner r15: the count is a chip in the one title row, "tap to add" in amber under it.
+    // Owner r16: the count is a chip in the one title row; no hint line under it.
     const head = () => screen.getByTestId('diagram-selection-head');
     expect(within(head()).getByTestId('diagram-multi-count')).toHaveTextContent('2 selected');
-    expect(within(head()).getByTestId('diagram-selection-hint')).toHaveTextContent('tap to add');
-    expect(within(head()).getByTestId('diagram-selection-hint').className).toContain('text-action');
+    expect(screen.queryByTestId('diagram-selection-hint')).not.toBeInTheDocument();
     // One way out: no "Stop", no second bar; × ends select several and clears the selection.
     expect(screen.queryByTestId('diagram-multi-exit')).not.toBeInTheDocument();
     expect(screen.queryByTestId('diagram-multi-bar')).not.toBeInTheDocument();
@@ -3821,20 +3816,17 @@ describe('DrillDiagramEditor: r6d capsule, select several, turn and mirror', () 
       jest.advanceTimersByTime(LONG_PRESS_MS);
     });
     fireEvent.pointerUp(el, { ...onScreen(el, 50, 25), pointerId: 1 });
-    // Owner r15: one selected looks like a plain selection (its name); only the amber hint tells select several is on.
-    expect(screen.queryByTestId('diagram-multi-count')).not.toBeInTheDocument();
-    expect(screen.getByTestId('diagram-selection-name')).not.toBeEmptyDOMElement();
-    expect(screen.getByTestId('diagram-selection-hint')).toHaveTextContent('1 selected · tap to add');
+    // Owner r16: select several keeps its "N selected" chip from the first item (no hint line).
+    expect(screen.getByTestId('diagram-multi-count')).toHaveTextContent('1 selected');
     // b1 at (20, 20) = (100, 50) px: a tap adds it; a1 is not moved by the press.
     tapBoard(100, 50);
     expect(screen.getByTestId('diagram-multi-count')).toHaveTextContent('2 selected');
-    expect(screen.getByTestId('diagram-selection-hint')).toHaveTextContent('tap to add');
     expect(onChange).not.toHaveBeenCalled();
     // Escape leaves select several first (the selection stays); the full screen stays.
     act(() => {
       fireEvent.keyDown(document, { key: 'Escape' });
     });
-    expect(screen.queryByTestId('diagram-selection-hint')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drill-diagram-hint')).not.toHaveTextContent('Tap items to add them');
     expect(screen.getByTestId('diagram-multi-count')).toHaveTextContent('2 selected');
     expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('diagram-done'));
@@ -3954,12 +3946,15 @@ describe('DrillDiagramEditor: r6d capsule, select several, turn and mirror', () 
     tapBoard(170, 250);
     expect(screen.getByTestId('diagram-multi-count')).toHaveTextContent('2 selected');
     fireEvent.click(screen.getByTestId('diagram-turn90'));
-    expect(screen.getByTestId('diagram-transform-notice')).toHaveTextContent('Turned, it would not fit on the field.');
+    // Owner r16: a short toast over the board, read out (role status), not a line in the panel.
+    expect(screen.getByTestId('diagram-toast')).toHaveTextContent('Turned, it would not fit on the field.');
+    expect(screen.getByTestId('diagram-toast')).toHaveAttribute('role', 'status');
+    expect(screen.getByTestId('diagram-selection')).not.toContainElement(screen.getByTestId('diagram-toast'));
     expect(onChange).not.toHaveBeenCalled();
     act(() => {
       jest.advanceTimersByTime(3500);
     });
-    expect(screen.queryByTestId('diagram-transform-notice')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('diagram-toast')).not.toBeInTheDocument();
   });
 });
 
@@ -4208,7 +4203,7 @@ describe('DrillDiagramEditor: an arrow from a player', () => {
     const onChange = jest.fn();
     renderEditor(<DrillDiagramEditor value={pitch()} onChange={onChange} />);
     pickTool(tool);
-    expect(screen.getByTestId('diagram-edge-text')).toHaveTextContent('drag from a player or tap the ends');
+    expect(screen.getByTestId('drill-diagram-hint')).toHaveTextContent('Drag from a player or the ball');
     dragBoard([170, 100], [200, 130], [260, 180]);
     const d = lastDiagram(onChange);
     expect(d.arrows).toHaveLength(1);
@@ -4555,8 +4550,9 @@ describe('DrillDiagramEditor: r15 panels', () => {
   });
 
   /** @critical decision 4: six colours offered; old drawings keep yellow / black and draw as before. */
-  it('six colours in one row; yellow and black are not offered but an old drawing with them draws the same', () => {
-    expect(PICKER_COLORS).toEqual(['white', 'blue', 'red', 'green', 'orange', 'purple']);
+  /** Owner r16: eight colours in one row - a real yellow (gold) and blue (sky) added, the navy blue renamed. */
+  it('eight colours in one row; the old yellow-white and black are not offered but an old drawing with them draws the same', () => {
+    expect(PICKER_COLORS).toEqual(['white', 'gold', 'sky', 'blue', 'red', 'green', 'orange', 'purple']);
     expect(pickerColorOf('yellow')).toBe('white');
     expect(pickerColorOf('black')).toBe('blue');
     expect(pickerColorOf('red')).toBe('red');
@@ -4575,8 +4571,9 @@ describe('DrillDiagramEditor: r15 panels', () => {
     renderEditor(<DrillDiagramEditor value={base()} onChange={onChange} />);
     tapBoard(100, 50);
     const row = screen.getByTestId('diagram-object-color');
-    expect(within(row).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['White', 'Blue', 'Red', 'Green', 'Orange', 'Purple']);
-    expect(row.className).toContain('justify-between');
+    expect(within(row).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['White', 'Yellow', 'Blue', 'Navy', 'Red', 'Green', 'Orange', 'Purple']);
+    // Eight equal cells (360 px: about 41 px each; the 44 px targets overlap a little rather than scroll).
+    expect(row.className).toContain('grid-cols-8');
     within(row)
       .getAllByRole('button')
       .forEach((b) => expect(b.className).toMatch(/\bh-11\b.*\bw-11\b/));
@@ -4585,10 +4582,10 @@ describe('DrillDiagramEditor: r15 panels', () => {
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.click(within(row).getByTestId('diagram-object-color-red'));
     expect(lastDiagram(onChange).objects[0].color).toBe('red');
-    // The team colours offer the same six.
+    // The team colours offer the same eight.
     fireEvent.click(screen.getByTestId('diagram-done'));
     fromActions('diagram-colors');
-    expect(within(screen.getByTestId('diagram-team-A')).getAllByRole('button')).toHaveLength(6);
+    expect(within(screen.getByTestId('diagram-team-A')).getAllByRole('button')).toHaveLength(8);
     expect(screen.queryByTestId('diagram-team-A-yellow')).not.toBeInTheDocument();
     // Team A's default (stored as yellow, drawn white) shows as white.
     expect(screen.getByTestId('diagram-team-A-white')).toHaveAttribute('aria-pressed', 'true');
@@ -4611,7 +4608,7 @@ describe('DrillDiagramEditor: r15 panels', () => {
     expect(lastDiagram(onChange).objects[0].locked).toBe(true);
     expect(screen.getByTestId('diagram-lock')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('diagram-lock').className).toContain('bg-action');
-    expect(screen.getByTestId('diagram-selection-hint')).toHaveTextContent('locked – it stays put');
+    expect(screen.getByTestId('drill-diagram-hint')).toHaveTextContent('is locked. To move it, tap the lock');
     expect(screen.queryByTestId('diagram-object-color')).not.toBeInTheDocument();
     expect(screen.queryByTestId('diagram-item-size')).not.toBeInTheDocument();
     const actions = screen.getByTestId('diagram-selection-actions');

@@ -3975,7 +3975,7 @@
       "guidesLabel": "Guides:",
       "guides": "drag a mark level with another mark or the middle of the pitch, and it clicks into line along a dashed guide. It also clicks into even gaps with the marks in its row, and orange bars show the equal gaps. Change it under Snap in the ⋯ menu.",
       "areaLabel": "Area:",
-      "area": "select an area and drag a corner or an edge; the opposite side stays put. The edge clicks onto another area's edge or a pitch line, and the size shows in metres.",
+      "area": "tap the pitch or drag to draw an area. Select an area and drag a corner or an edge; the opposite side stays put. The edge clicks onto another area's edge or a pitch line, and the size shows in metres.",
       "gridSizeLabel": "Grid size:",
       "gridSize": "with the Grid area, pick a ready size or your own in metres from the ⋯ menu. The grid changes shape and the marks keep their places. The metres shown come from this size.",
       "goalLabel": "Goals:",
@@ -3992,6 +3992,8 @@
       "arrow": "drag from a player or the ball and the arrow starts there. You can also tap both ends. At a player the arrow sticks to the player. The length shows in metres while you draw or shape the arrow.",
       "bendLabel": "Bend:",
       "bend": "select an arrow and drag its line. A double tap on the bend removes it.",
+        "penLabel": "Pen:",
+        "pen": "draw with a finger. Pick the colour and the line width in the bottom panel.",
       "zoomLabel": "Zoom",
       "zoom": "with two fingers. A double tap shows the whole picture again.",
       "phasesLabel": "Phases:",
@@ -4749,21 +4751,6 @@
       "hintArrowEnd": "Tap where the arrow ends.",
       "hintArrowStart": "Drag from a player or the ball, or tap where the arrow starts.",
       "hintPlace": "Tap the field to place: {{tool}}",
-      "edge": {
-        "full": "the board is full",
-        "select": "tap a mark or drag over",
-        "multi": "{{n}} selected · tap to add",
-        "arrowStart": "drag from a player or tap the ends",
-        "arrowEnd": "tap the end",
-        "pen": "draw with a finger",
-        "zone": "tap or drag the area",
-        "zoneSelected": "drag a corner or an edge",
-        "locked": "locked – it stays put",
-        "place": "tap the pitch – the mark stays picked",
-        "frame": "phase {{n}}: move",
-        "goal": "tap the pitch or near a line",
-        "multiMore": "tap to add"
-      },
       "formation": {
         "line3": "Line of 3",
         "line4": "Line of 4",
@@ -4780,14 +4767,16 @@
         "freeDribble": "Area + free dribbling"
       },
       "color": {
-        "yellow": "Yellow",
-        "blue": "Blue",
+        "yellow": "White",
+        "blue": "Navy",
         "red": "Red",
         "green": "Green",
         "orange": "Orange",
         "white": "White",
         "black": "Black",
-        "purple": "Purple"
+        "purple": "Purple",
+        "gold": "Yellow",
+        "sky": "Blue"
       },
       "section": {
         "warmup": "Warm-up",

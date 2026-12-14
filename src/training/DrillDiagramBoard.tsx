@@ -34,6 +34,8 @@ import {
   ownScale,
   routeGeometry,
   arrowShaft,
+  drawFactor,
+  gateDefaultR,
   gateHalfPx,
   resizeSideOf,
   zoneCentre,
@@ -251,6 +253,8 @@ function DrillDiagramBoard({
   /** The disc radius at the normal size (labels show by it); `rk` = at the drawing's size. */
   const r = boardDiscRadius(W, still, diagram.area);
   const rk = r * k;
+  /** A player's drawn radius at its own size (the r16 default sizes draw players smaller: drawFactor). */
+  const playerPx = (p: { scale?: number }) => rk * ownScale(p) * drawFactor(diagram, 'player');
   /** The dribble's zigzag follows the marks' size. */
   const arrowUnit = unit * k;
   const px = (p: DiagramPoint): DiagramPoint => [(p[0] / PITCH_WIDTH) * W, (p[1] / PITCH_LENGTH) * H];
@@ -280,6 +284,8 @@ function DrillDiagramBoard({
   // Numbers and name tags only where they can be read (not on small cards).
   const showLabels = !still || r >= 5.5;
   const fontPx = textFontPx(W) * k;
+  /** A text's font size at its own size (the r16 default sizes: a little smaller). */
+  const textPx = (t: { scale?: number }) => fontPx * ownScale(t) * drawFactor(diagram, 'text');
   const font = (size: number, weight = 700) => `${weight} ${size.toFixed(1)}px var(--font-barlow-condensed), 'Barlow Condensed', 'Arial Narrow', sans-serif`;
   const texts = diagram.texts ?? [];
   /** The waypoint last touched (it has the "x" handle): drawn filled. */
@@ -364,9 +370,9 @@ function DrillDiagramBoard({
       return [c[0] + ox, c[1] + oy];
     };
     const out: React.ReactNode[] = [];
-    diagram.players.forEach((p, i) => p.locked && out.push(lockBadge(`lp${i}`, off(px([p.x, p.y]), Math.max(10, rk * ownScale(p))))));
-    diagram.objects.forEach((o, i) => o.locked && out.push(lockBadge(`lo${i}`, off(px([o.x, o.y]), Math.max(10, rk * ownScale(o))))));
-    texts.forEach((t, i) => t.locked && out.push(lockBadge(`lt${i}`, off(px([t.x, t.y]), Math.max(12, textHalfWidth(t.text, fontPx * ownScale(t)))))));
+    diagram.players.forEach((p, i) => p.locked && out.push(lockBadge(`lp${i}`, off(px([p.x, p.y]), Math.max(10, playerPx(p))))));
+    diagram.objects.forEach((o, i) => o.locked && out.push(lockBadge(`lo${i}`, off(px([o.x, o.y]), Math.max(10, rk * ownScale(o) * drawFactor(diagram, o.type))))));
+    texts.forEach((t, i) => t.locked && out.push(lockBadge(`lt${i}`, off(px([t.x, t.y]), Math.max(12, textHalfWidth(t.text, textPx(t)))))));
     diagram.zones.forEach((z, i) => {
       if (!z.locked) return;
       if (z.kind === 'line') {
@@ -469,7 +475,7 @@ function DrillDiagramBoard({
     const [tx, ty] = px(to);
     for (const p of diagram.players) {
       const [x, y] = px([p.x, p.y]);
-      if (Math.abs(x - tx) < 1.5 && Math.abs(y - ty) < 1.5) return rk * ownScale(p) + Math.max(2, 4 * k * (still ? 0.5 : 1));
+      if (Math.abs(x - tx) < 1.5 && Math.abs(y - ty) < 1.5) return playerPx(p) + Math.max(2, 4 * k * (still ? 0.5 : 1));
     }
     return rk * 0.35;
   };
@@ -570,7 +576,7 @@ function DrillDiagramBoard({
   const objectSelection = (o: DrillDiagram['objects'][number], ir: number) => {
     const type = o.type;
     // A gate: round both cones, however wide it is stretched (owner r14).
-    const reach = type === 'gate' ? gateHalfPx(o, ir, W / PITCH_WIDTH) / ir + 0.6 : OBJECT_REACH[type];
+    const reach = type === 'gate' ? gateHalfPx(o, ir, W / PITCH_WIDTH, gateDefaultR(diagram)) / ir + 0.6 : OBJECT_REACH[type];
     if (reach <= 1.25) return ring('sel', ir * Math.max(0.7, reach));
     // A long thing: an outline along it.
     const long = (reach * 2 + 0.6) * ir;
@@ -712,7 +718,8 @@ function DrillDiagramBoard({
 
         {diagram.objects.map((o, i) => {
           const sel = isSel({ list: 'objects', index: i });
-          const os = k * ownScale(o);
+          // The drawing's size, its own size and (the r16 default sizes) its kind's factor.
+          const os = k * ownScale(o) * drawFactor(diagram, o.type);
           const or = r * os;
           const drawn = objectDrawnRot(o, turn);
           // A goal on a line (goalOnLine): its posts ON the drawn line, its net outside (owner 2026-12-12).
@@ -753,7 +760,7 @@ function DrillDiagramBoard({
                   still={still}
                   netId={netId}
                   // A gate's width (owner r14) in the shape's own scale; its cones stay upright on the screen.
-                  span={o.type === 'gate' ? (2 * gateHalfPx(o, or, W / PITCH_WIDTH)) / os : undefined}
+                  span={o.type === 'gate' ? (2 * gateHalfPx(o, or, W / PITCH_WIDTH, gateDefaultR(diagram))) / os : undefined}
                   upright={o.type === 'gate' ? -(drawn + turn) : undefined}
                 />
               </g>
@@ -780,7 +787,7 @@ function DrillDiagramBoard({
         {diagram.players.map((p, i) => {
           const [x, y] = px([p.x, p.y]);
           const fill = teamHex(diagram, p.side);
-          const ps = k * ownScale(p);
+          const ps = k * ownScale(p) * drawFactor(diagram, 'player');
           const pr = r * ps;
           return (
             <g
@@ -801,7 +808,7 @@ function DrillDiagramBoard({
                   y={0.5}
                   transform={upright}
                   fill={p.gk ? NAVY : labelInk(fill)}
-                  style={{ font: font(r * (p.label.length > 2 ? 0.75 : 0.9)) }}
+                  style={{ font: font(r * (p.label.length > 2 ? 0.82 : 1)) }}
                   data-testid="diagram-player-label"
                 >
                   {p.label}
@@ -815,7 +822,7 @@ function DrillDiagramBoard({
         {texts.map((t, i) => {
           const [x, y] = px([t.x, t.y]);
           const sel = isSel({ list: 'texts', index: i });
-          const tPx = fontPx * ownScale(t);
+          const tPx = textPx(t);
           const hw = textHalfWidth(t.text, tPx);
           const drawn = textDrawnRot(t, turn);
           return (

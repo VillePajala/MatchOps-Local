@@ -164,6 +164,11 @@ describe('mapSketchAnswer: answer -> Drill', () => {
     expect(drill.diagram!.players).toEqual(starter.diagram!.players);
     expect(drill.diagram!.arrows).toEqual(starter.diagram!.arrows);
     expect(drill.diagram!.phases).toHaveLength(starter.diagram!.phases!.length);
+    // Owner r16: the few-shot carries its Ruutu size, the coach and the ball pile; the answer is on the r16 scale.
+    expect(drill.diagram!.area).toBe(starter.diagram!.area);
+    expect(drill.diagram!.gridSize).toEqual(starter.diagram!.gridSize);
+    expect(drill.diagram!.objects.map((o) => o.type)).toEqual(starter.diagram!.objects.map((o) => o.type));
+    expect(drill.diagram!.sizes).toBe(2);
   });
 
   /** @critical a partly bad answer opens what is valid and counts what was left out. */

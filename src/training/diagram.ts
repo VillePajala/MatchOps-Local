@@ -34,6 +34,7 @@ import {
   DIAGRAM_ITEM_SCALE_MIN,
   DIAGRAM_SIZE_MAX,
   DIAGRAM_SIZE_MIN,
+  DIAGRAM_SIZES_CURRENT,
   DRILL_DIAGRAM_VERSION,
   DRILL_OBJECT_TYPES,
   TRAINING_LIMITS,
@@ -128,9 +129,56 @@ export const COLOURED_OBJECTS: readonly DrillObjectType[] = ['marker', 'cone', '
  */
 export const GATE_DEFAULT_R = 3.2;
 
-/** Half a gate's width on a board, in px: `sizePx` = its disc radius drawn at its size, `sx` = px per x unit. */
-export const gateHalfPx = (o: Pick<DrillDiagramObject, 'w'>, sizePx: number, sx: number): number =>
-  o.w !== undefined ? (o.w * sx) / 2 : (GATE_DEFAULT_R * sizePx) / 2;
+/** The r16 default gate width (owner r16, 2026-12-14): the cones stay cone-sized, the gap narrows. */
+export const GATE_DEFAULT_R_R16 = 2.4;
+
+/** A drawing's default gate width in disc radii: the r16 scale (`sizes: 2`) or the one before it. */
+export const gateDefaultR = (d: Pick<DrillDiagram, 'sizes'> | null | undefined): number =>
+  d?.sizes === DIAGRAM_SIZES_CURRENT ? GATE_DEFAULT_R_R16 : GATE_DEFAULT_R;
+
+/**
+ * Half a gate's width on a board, in px: `sizePx` = its disc radius drawn at its size, `sx` = px per
+ * x unit, `defaultR` = the drawing's default width in disc radii (gateDefaultR).
+ */
+export const gateHalfPx = (o: Pick<DrillDiagramObject, 'w'>, sizePx: number, sx: number, defaultR = GATE_DEFAULT_R): number =>
+  o.w !== undefined ? (o.w * sx) / 2 : (defaultR * sizePx) / 2;
+
+/** What a draw factor is for: a thing by its type, a player disc or a text. */
+export type DrawKind = DrillObjectType | 'player' | 'text';
+
+/**
+ * The r16 default sizes (owner-approved 2026-12-14, r16-batch/sizes.md): each mark's drawn size as a
+ * multiple of the size before r16. Only a drawing with `sizes: 2` draws at these; one without draws
+ * as before (factor 1). Players, the coach and the mannequin 0.8-0.85 (the owner's main point); the
+ * big goal stays (it lines up with the painted goal); small kit below the players and above a cone;
+ * the cone stays the smallest thing that is still seen. A gate's cones keep their size, its default
+ * gap narrows instead (gateDefaultR). Tap targets do not follow: hit tests keep the base radius.
+ */
+export const DRAW_FACTOR: Record<DrawKind, number> = {
+  player: 0.8,
+  coach: 0.8,
+  mannequin: 0.85,
+  goal: 1,
+  goal_small: 0.8,
+  rebounder: 0.7,
+  gate: 1,
+  ladder: 0.7,
+  hurdle: 0.65,
+  ring: 0.65,
+  balls: 0.8,
+  cone_tall: 0.7,
+  corner_flag: 0.75,
+  pin: 0.8,
+  marker: 0.6,
+  cone: 1,
+  pole: 0.85,
+  ball: 0.8,
+  text: 0.9,
+};
+
+/** How much smaller (or not) this drawing draws a kind of mark by default: DRAW_FACTOR on the r16 scale, else 1. */
+export const drawFactor = (d: Pick<DrillDiagram, 'sizes'> | null | undefined, kind: DrawKind): number =>
+  d?.sizes === DIAGRAM_SIZES_CURRENT ? DRAW_FACTOR[kind] : 1;
 
 // ---------------------------------------------------------------------------
 // Items and geometry
@@ -224,6 +272,8 @@ export const emptyDiagram = (area: DrillDiagramArea = 'half'): DrillDiagram => {
     zones: [],
     texts: [],
     ...(k !== 1 ? { itemScale: k } : {}),
+    // A new drawing uses the r16 default sizes (owner r16).
+    sizes: DIAGRAM_SIZES_CURRENT,
   };
 };
 
@@ -1565,9 +1615,13 @@ export function arrowShaft(d: string, end: DiagramPoint, dir: DiagramPoint, head
   const total = polylineLength(poly);
   const base: DiagramPoint = [end[0] - dir[0] * head, end[1] - dir[1] * head];
   if (total <= head + 0.5) return { d: '', len: 0 };
-  // Along the path to `head` short of its end, then onto the base (nothing past the base).
+  // Along the path to `head` short of its end, then onto the base (nothing past the base). Only the
+  // path's last stretch is trimmed: a route that turns back (a slalom ending in a U-turn) has earlier
+  // points "past" the base along the head's direction, and dropping those drew a straight line through
+  // the cones (owner r16, dribble_slalom).
   const ahead = (p: DiagramPoint) => (p[0] - base[0]) * dir[0] + (p[1] - base[1]) * dir[1];
-  const body = polylineTo(poly, total - head).filter((p, i) => i === 0 || ahead(p) < 0);
+  const body = polylineTo(poly, total - head);
+  while (body.length > 1 && ahead(body[body.length - 1]) >= 0) body.pop();
   const last = body[body.length - 1];
   const pts = Math.hypot(last[0] - base[0], last[1] - base[1]) < 0.05 ? [...body.slice(0, -1), base] : [...body, base];
   let out = `M${f1(pts[0][0])} ${f1(pts[0][1])}`;
@@ -1863,7 +1917,7 @@ export function hitTest(
   const disc = discPx * k;
   const discs = closest([
     ...diagram.objects.map((o, index) => {
-      const [a, b] = objectAxis(o, goalDrawnCentre(o, diagram.area, px([o.x, o.y]), width * DISC_SHARE[diagram.area] * k * ownScale(o)), disc, sx);
+      const [a, b] = objectAxis(o, goalDrawnCentre(o, diagram.area, px([o.x, o.y]), width * DISC_SHARE[diagram.area] * k * ownScale(o) * drawFactor(diagram, o.type)), disc, sx);
       return { ref: { list: 'objects', index } as DiagramItemRef, d: distToSegment(tap, a, b) };
     }),
     ...(diagram.texts ?? []).map((t, index) => {
@@ -3492,14 +3546,15 @@ export function handlesFor(
     case 'objects': {
       const o = d.objects[ref.index];
       if (!ROTATABLE_OBJECTS.includes(o.type)) return [];
-      const size = discPx * itemScaleOf(d) * ownScale(o);
+      // Its drawn size (the r16 default sizes draw some things smaller: drawFactor).
+      const size = discPx * itemScaleOf(d) * ownScale(o) * drawFactor(d, o.type);
       const reach = LONG_ALONG.includes(o.type) ? OBJECT_REACH[o.type] * size : Math.max(discPx, size) * 0.9;
       // Round where it is drawn (a goal on a line: half its depth out of the pitch).
       const centre = goalDrawnCentre(o, d.area, px([o.x, o.y]), size);
       const rot = o.rot ?? 0;
       const front = up(centre, rot, reach + HANDLE_GAP);
       // A gate (owner r14): its width from a handle on its right-hand cone (the middle stays).
-      const stretch: DiagramHandle[] = o.type === 'gate' ? [{ kind: 'stretch', at: up(centre, rot + 90, gateHalfPx(o, size, sx)) }] : [];
+      const stretch: DiagramHandle[] = o.type === 'gate' ? [{ kind: 'stretch', at: up(centre, rot + 90, gateHalfPx(o, size, sx, gateDefaultR(d))) }] : [];
       // Owner 2026-12-13: the handle where it can be reached - on the side with room (a goal on the bottom
       // line faces down: its handle goes up, into the field, never under the sheet).
       const v = visible ?? { x0: 0, y0: 0, x1: width, y1: height };

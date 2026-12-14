@@ -867,17 +867,22 @@ describe('training pictures in the match view style (r6c)', () => {
   const disc = (p: Element) => p.querySelector('[data-testid="player-disc"]')!.getAttribute('fill');
   const label = (p: Element) => p.querySelector('[data-testid="diagram-player-label"]')?.getAttribute('fill');
 
-  it('team A is a white disc with a navy number; team B a navy disc with a white ring and number; the neutral yellow', () => {
+  /** Owner r16: no shadow; every disc has a contrast edge (navy on a light disc, white on a dark one). */
+  it('team A is a white disc with a navy number and edge; team B a navy disc with a white edge and number; the neutral yellow', () => {
     for (const still of [false, true]) {
       const { container, unmount } = render(React.createElement(DrillDiagramBoard, { diagram: board(), width: 400, still, grass: false }));
       const [a, b, , , n] = players(container);
+      const edge = (p: Element) => p.querySelector('[data-testid="player-edge"]');
       expect(disc(a)).toBe(TEAM_A);
       expect(label(a)).toBe(NAVY);
-      expect(a.querySelector('[data-testid="player-ring"]')).toBeNull();
+      expect(edge(a)).toHaveAttribute('stroke', NAVY);
       expect(disc(b)).toBe(NAVY);
-      expect(b.querySelector('[data-testid="player-ring"]')).toHaveAttribute('stroke', '#fff');
+      expect(edge(b)).toHaveAttribute('stroke', '#ffffff');
       expect(label(b)).toBe('#ffffff');
       expect(disc(n)).toBe(NEUTRAL);
+      expect(edge(n)).toHaveAttribute('stroke', NAVY);
+      // No shadow under a disc: the disc and its edge only (plus the number).
+      expect([...a.querySelectorAll('circle')].map((c) => c.getAttribute('data-testid'))).toEqual(['player-disc', 'player-edge']);
       unmount();
     }
   });

@@ -79,6 +79,7 @@ import {
   SNAP_MODES,
   arrowPolyline,
   canReorder,
+  gateDefaultR,
   gateHalfPx,
   isLocked,
   pathMetres,
@@ -122,7 +123,7 @@ import {
 import { LABEL_NO_BREAK, softHyphenate } from './softHyphen';
 import type { AlignInput, BoardRect, SnapMode } from './diagram';
 import {
-  PEN_COLORS,
+  PEN_PICKER_COLORS,
   TRAINING_LIMITS,
   type DiagramColor,
   type DrillDiagram,
@@ -309,19 +310,16 @@ const SHEET_ROW_FALLBACK_PX = 396;
 /** The start card's ready-made layouts ("All" opens every one). */
 const START_TEMPLATES: readonly FormationId[] = ['rondo4v1', 'teams3', 'linesFacing', 'slalom'];
 /**
- * The bottom panel (owner-approved r15, 2026-12-14: one panel model for the tools and the selection).
- * Its top: a SHEET_GRIP_PX zone for the grip alone, then the title row (SHEET_TITLE_PX: the tool's or
- * the item's name, its hint on its own line under it, "?" / the lock and the chevron / x on the right),
- * then SHEET_TITLE_GAP_PX before the first row. A hint that wraps to a second line makes the title
- * SHEET_HINT_LINE_PX taller (measured: the collapsed sheet and the pitch above it follow). Every row has
- * a fixed height, so the collapsed sheet is always a whole number of rows, and SHEET_PAD_PX under the
- * last one: 60 + 80 + 12 = 152 px for the magnets alone, 218 with the tiles, 274 with the chips.
+ * The bottom panel (owner-approved r15, 2026-12-14: one panel model for the tools and the selection;
+ * r16: no hint line). Its top: a SHEET_GRIP_PX zone for the grip alone, then the title row
+ * (SHEET_TITLE_PX, 32 px: the tool's or the item's name, "?" / the lock and the chevron / x on the
+ * right as 44 px targets), then SHEET_TITLE_GAP_PX before the first row. Every row has a fixed height,
+ * so the collapsed sheet is always a whole number of rows, and SHEET_PAD_PX under the last one:
+ * 48 + 80 + 12 = 140 px for the magnets alone, 206 with the tiles, 262 with the chips.
  */
 export const SHEET_GRIP_PX = 12;
-export const SHEET_TITLE_PX = 44;
+export const SHEET_TITLE_PX = 32;
 const SHEET_TITLE_GAP_PX = 4;
-/** A hint's second line (13 / 16 px): the title row grows by this much. */
-export const SHEET_HINT_LINE_PX = 16;
 export const SHEET_HEAD_PX = SHEET_GRIP_PX + SHEET_TITLE_PX + SHEET_TITLE_GAP_PX;
 /** The panels' side margin (px): the title, every row and a sideways row's first item start here. */
 const PANEL_SIDE_PX = 16;
@@ -361,9 +359,9 @@ export const SHEET_ROWS = ['magnets', 'tiles', 'chips'] as const;
 export type SheetRow = (typeof SHEET_ROWS)[number];
 export const SHEET_ROW_PX: Record<SheetRow, number> = { magnets: 80, tiles: 66, chips: 56 };
 export const SHEET_PAD_PX = 12;
-/** The sheet's height with its first `rows` rows (at least the magnets); `titleExtra`: px a wrapped hint adds to the title. */
-export const sheetHeightFor = (rows: number, titleExtra = 0): number =>
-  SHEET_HEAD_PX + Math.max(0, titleExtra) + SHEET_ROWS.slice(0, Math.max(1, Math.min(SHEET_ROWS.length, rows))).reduce((h, r) => h + SHEET_ROW_PX[r], 0) + SHEET_PAD_PX;
+/** The sheet's height with its first `rows` rows (at least the magnets). */
+export const sheetHeightFor = (rows: number): number =>
+  SHEET_HEAD_PX + SHEET_ROWS.slice(0, Math.max(1, Math.min(SHEET_ROWS.length, rows))).reduce((h, r) => h + SHEET_ROW_PX[r], 0) + SHEET_PAD_PX;
 /**
  * The sheet's top and bottom (px) the collapsed rows are chosen with: r6d's 28 px edge and 10 px pad.
  * Owner r15 made the title 34 px taller and approved the PITCH giving that up (about 6-7 % smaller)
@@ -493,10 +491,9 @@ export interface EditorLayout extends EditorPitchPlace {
  * not fit, the pitch shrinks. If the next row is short by at most PITCH_BORROW of the lines'
  * height, the pitch gives those px up and the row shows (rows chosen on SHEET_EDGE_BUDGET_PX, r15). What is left over (less than a row) goes
  * to the grass, the lines centred in it. Unmeasured (the first paint, jsdom): the magnet row.
- * `titleExtra` (r15): px the title has grown by because its hint wrapped to a second line.
  */
-export function planEditorLayout(room: { w: number; h: number }, area: AreaSpec, barBottom: number, fallbackW: number, titleExtra = 0): EditorLayout {
-  const heightFor = (rows: number) => sheetHeightFor(rows, titleExtra);
+export function planEditorLayout(room: { w: number; h: number }, area: AreaSpec, barBottom: number, fallbackW: number): EditorLayout {
+  const heightFor = (rows: number) => sheetHeightFor(rows);
   // The rows are chosen on the r6d budget (SHEET_EDGE_BUDGET_PX); the title's extra height comes off the pitch.
   const plannedFor = (rows: number) => sheetHeightFor(rows) - (SHEET_HEAD_PX + SHEET_PAD_PX - SHEET_EDGE_BUDGET_PX);
   if (!(room.w > 0 && room.h > 0)) {
@@ -533,32 +530,6 @@ export function selectionLift(sel: { top: number; bottom: number }, barBottom: n
   return Math.max(0, Math.round(Math.min(need, room)));
 }
 
-/**
- * How much taller than SHEET_TITLE_PX the tools' title row is (0, or SHEET_HINT_LINE_PX when its hint
- * wraps to a second line), measured on the screen. While the title is not shown (a selection) the last
- * value is kept, so the pitch above the collapsed sheet does not move.
- */
-function useTitleExtra(): [(el: HTMLDivElement | null) => void, number] {
-  const [node, setNode] = useState<HTMLDivElement | null>(null);
-  const [extra, setExtra] = useState(0);
-  useLayoutEffect(() => {
-    if (!node) return;
-    const measure = () => {
-      const h = node.getBoundingClientRect().height;
-      const next = h > SHEET_TITLE_PX + SHEET_HINT_LINE_PX / 2 ? SHEET_HINT_LINE_PX : 0;
-      setExtra((e) => (e === next ? e : next));
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    ro?.observe(node);
-    return () => {
-      window.removeEventListener('resize', measure);
-      ro?.disconnect();
-    };
-  }, [node]);
-  return [setNode, extra];
-}
 
 /**
  * The small things draw at their true size beside the others (a cone is 7 px on an 18 px disc), which
@@ -693,14 +664,17 @@ export const FORMATION_FALLBACK: Record<FormationId, string> = {
 };
 
 const COLOR_FALLBACK: Record<DiagramColor, string> = {
-  yellow: 'Yellow',
-  blue: 'Blue',
+  // `yellow` draws Joukkue A's white and `blue` the navy (owner r16: named as they look).
+  yellow: 'White',
+  blue: 'Navy',
   red: 'Red',
   green: 'Green',
   orange: 'Orange',
   white: 'White',
   black: 'Black',
   purple: 'Purple',
+  gold: 'Yellow',
+  sky: 'Blue',
 };
 
 const SECTION_FALLBACK: Record<string, string> = {
@@ -722,7 +696,7 @@ function ToolIcon({ tool, diagram, px = 28 }: { tool: DiagramTool; diagram: Pick
     const side = tool === 'playerA' || tool === 'gkA' ? 'A' : tool === 'playerB' || tool === 'gkB' ? 'B' : 'N';
     return (
       <svg width={px} height={px} viewBox="-14 -14 28 28" aria-hidden="true">
-        <PlayerShape r={10.5} fill={teamHex(diagram, side)} gk={tool.startsWith('gk')} neutral={side === 'N'} shadow={false} />
+        <PlayerShape r={10.5} fill={teamHex(diagram, side)} gk={tool.startsWith('gk')} neutral={side === 'N'} />
       </svg>
     );
   }
@@ -1127,16 +1101,22 @@ const FormationPreview = React.memo(function FormationPreview({ id, width }: { i
 });
 
 /**
- * The colours offered (owner r15: six, in this order). `yellow` (drawn as Joukkue A's white, so nearly
- * the same as Valkoinen) and `black` (the panel's own navy: an empty ring) are no longer offered - a
- * drawing that has them keeps them and draws as before (COLOR_HEX is untouched).
+ * The colours offered (owner r16, 2026-12-14: eight in one row, in this order): white, a real yellow
+ * (`gold`), a real blue (`sky`), the navy (`blue`), red, green, orange, purple. `yellow` (drawn as
+ * Joukkue A's white) and `black` (the panel's own navy) are not offered - a drawing that has them
+ * keeps them and draws as before (COLOR_HEX is untouched).
  */
-export const PICKER_COLORS: readonly DiagramColor[] = ['white', 'blue', 'red', 'green', 'orange', 'purple'];
-/** The offered colour a stored one shows as chosen: the dropped two look like white and blue. */
+export const PICKER_COLORS: readonly DiagramColor[] = ['white', 'gold', 'sky', 'blue', 'red', 'green', 'orange', 'purple'];
+/** The offered colour a stored one shows as chosen: the two not offered look like white and the navy. */
 export const pickerColorOf = (c: string | undefined): DiagramColor | undefined =>
   c === 'yellow' ? 'white' : c === 'black' ? 'blue' : (PICKER_COLORS as readonly string[]).includes(c ?? '') ? (c as DiagramColor) : undefined;
 
-/** The colours in one evenly spaced row (owner r15): 44 px targets, a 34 px disc, the chosen one ringed white. */
+/**
+ * The colours in one row (owner r16): eight equal cells across the panel. Eight 44 px buttons need
+ * 352 px; a 360 px phone has 328 px inside the 16 px margins, so a cell may be 41 px wide - the
+ * button stays 44 x 44 and overlaps its neighbour's cell by 1.5 px (no colour hidden behind a
+ * scroll), the visible disc is 32 px. The chosen one is ringed white.
+ */
 function ColorSwatches({
   t,
   value,
@@ -1152,7 +1132,7 @@ function ColorSwatches({
 }) {
   const shown = pickerColorOf(value);
   return (
-    <div role="group" aria-label={label} className="flex min-w-0 flex-1 items-center justify-between" data-testid={testId}>
+    <div role="group" aria-label={label} className="grid min-w-0 flex-1 grid-cols-8 items-center justify-items-center" data-testid={testId}>
       {PICKER_COLORS.map((c) => {
         const on = shown === c;
         return (
@@ -1166,7 +1146,7 @@ function ColorSwatches({
             data-testid={`${testId}-${c}`}
           >
             <span
-              className="block h-[34px] w-[34px] rounded-full"
+              className="block h-8 w-8 rounded-full"
               style={{
                 background: COLOR_HEX[c],
                 boxShadow: on ? '0 0 0 2px #1e293b, 0 0 0 4px #fff' : 'inset 0 0 0 2px rgb(255 255 255 / 0.22)',
@@ -1486,12 +1466,14 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const next = Math.max(EDITOR_BAR_PX, b);
     setBarBottom((prev) => (prev === next ? prev : next));
   }, [fullscreen, slot.w, slot.h]);
-  /**
-   * Px the tools' title has grown by because its hint wrapped to a second line (r15; measured, kept
-   * while a selection replaces the title so the pitch does not move under it).
-   */
-  const [titleRef, titleExtra] = useTitleExtra();
-  const placed = planEditorLayout(slot, diagram, barBottom, inlineFit.boxW, titleExtra);
+  const placed = planEditorLayout(slot, diagram, barBottom, inlineFit.boxW);
+  /** A passing note (owner r16: the panels have no hint line): a refused turn; it goes after a few seconds. */
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (notice === null) return;
+    const timer = window.setTimeout(() => setNotice(null), TRANSFORM_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const fit: BoardFit = fullscreen ? placed.fit : inlineFit;
   const fieldTop = placed.top;
   const { width, height, turned } = fit;
@@ -2186,7 +2168,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       finger = bpx(shaping);
     } else if (shaping && dragging && only?.list === 'objects' && diagram.objects[only.index]?.type === 'gate') {
       const o = diagram.objects[only.index];
-      const half = gateHalfPx(o, disc * itemScaleOf(diagram) * ownScale(o), width / PITCH_WIDTH);
+      const half = gateHalfPx(o, disc * itemScaleOf(diagram) * ownScale(o), width / PITCH_WIDTH, gateDefaultR(diagram));
       const rad = ((o.rot ?? 0) * Math.PI) / 180;
       const c = bpx([o.x, o.y]);
       poly = [
@@ -2222,19 +2204,6 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
 
   // Screen readers hear every hint from the live region; while zoomed (nothing selected) how to get back.
   const liveHint = zoomed && selected.length === 0 ? t('training.diagram.hintZoom', 'Two fingers: zoom and move · double-tap fits') : hint;
-  // Style A: the tool in use and a short "what now" sit in the sheet's top edge, beside the grip (no pill over the pitch).
-  let edgeText: string;
-  if (full) edgeText = t('training.diagram.edge.full', 'the board is full');
-  else if (tool === 'select' && frame > 0 && !multi) edgeText = t('training.diagram.edge.frame', 'phase {{n}}: move', { n: frame + 1 });
-  else if (multi) edgeText = t('training.diagram.edge.multi', '{{n}} selected · tap to add', { n: selected.length });
-  else if (only && isLocked(diagram, only)) edgeText = t('training.diagram.edge.locked', 'locked – it stays put');
-  else if (only?.list === 'zones' && diagram.zones[only.index]?.kind === 'rect') edgeText = t('training.diagram.edge.zoneSelected', 'drag a corner or an edge');
-  else if (tool === 'select') edgeText = t('training.diagram.edge.select', 'tap a mark or drag over');
-  else if (isArrowTool(tool)) edgeText = arrowStart ? t('training.diagram.edge.arrowEnd', 'tap the end') : t('training.diagram.edge.arrowStart', 'drag from a player or tap the ends');
-  else if (tool === 'pen') edgeText = t('training.diagram.edge.pen', 'draw with a finger');
-  else if (isZoneTool(tool)) edgeText = t('training.diagram.edge.zone', 'tap or drag the area');
-  else if (tool === 'goal' || tool === 'goal_small') edgeText = t('training.diagram.edge.goal', 'tap the pitch or near a line');
-  else edgeText = t('training.diagram.edge.place', 'tap the pitch – the mark stays picked');
 
   const areaName = (a: DrillDiagramArea) => t(`training.diagram.areaName.${a}`, AREA_FALLBACK[a]);
   /** The short name under an area's pictogram in the "..." menu (Koko, not Koko kenttä). */
@@ -2575,7 +2544,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                 <span className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">{toolLabel(t, side === 'A' ? 'playerA' : 'playerB')}</span>
                 <ColorSwatches
                   t={t}
-                  value={diagram.teams?.[side] ?? (side === 'A' ? 'yellow' : 'blue')}
+                  value={diagram.teams?.[side] ?? (side === 'A' ? 'white' : 'blue')}
                   onPick={(color) => dispatch({ type: 'teamColor', side, color })}
                   label={toolLabel(t, side === 'A' ? 'playerA' : 'playerB')}
                   testId={`diagram-team-${side}`}
@@ -2815,16 +2784,12 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         </button>
       )}
       <PanelHeader
-        titleRef={titleRef}
         glyph={
           TILE_TOOLS.includes(tool) ? <TileIcon tool={tool} /> : isObjectTool(tool) ? <HeadObjectGlyph type={tool} id="diagram-edge-glyph" /> : <ToolIcon tool={tool} diagram={diagram} px={24} />
         }
         name={toolLabel(t, tool)}
-        hint={edgeText}
-        hintTone={full ? 'loss' : multi ? 'action' : undefined}
         testId="diagram-edge-hint"
         nameTestId="diagram-edge-tool"
-        hintTestId="diagram-edge-text"
         textHidden
         right={
           <>
@@ -2946,6 +2911,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         state={state}
         dispatch={dispatch}
         turned={turned}
+        onNotice={setNotice}
         onClose={() => {
           // × is the selection's one way out (owner r15): it ends "select several" too.
           if (multi) dispatch({ type: 'multi', on: false });
@@ -2965,7 +2931,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         {/* Open, at most 60 % of the screen in all (owner r15): the rows scroll under the title beyond that. */}
         <div
           className={sheetOpen ? 'no-scrollbar overflow-y-auto overscroll-contain' : undefined}
-          style={sheetOpen ? { maxHeight: `calc(60vh - ${SHEET_HEAD_PX + titleExtra + SHEET_PAD_PX}px)` } : undefined}
+          style={sheetOpen ? { maxHeight: `calc(60vh - ${SHEET_HEAD_PX + SHEET_PAD_PX}px)` } : undefined}
           data-testid="diagram-sheet-rows"
         >
           {SHEET_ROWS.slice(0, rowsShown).map((r) => sheetRows[r])}
@@ -3182,6 +3148,14 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
           {zoomBits}
           {startCardEl}
           {sheetEl}
+          {/* The passing note, or "the board is full" while a placing tool cannot add (owner r16). */}
+          {(notice || full) && (
+            <EditorToast
+              text={notice ?? t('training.diagram.hintFull', 'The board is full for this item.')}
+              tone={notice ? 'action' : 'loss'}
+              bottom={(measured ? slot.h - sheetTop : placed.sheetH) + 10}
+            />
+          )}
         </div>
       </FullscreenShell>
       {menus}
@@ -4020,8 +3994,8 @@ export function PenPanel({
       data-testid={testId}
     >
       <div role="group" aria-label={label('colour', 'Colour')} className="flex gap-1.5">
-        {PEN_COLORS.map((c) => {
-          const on = value.color === c;
+        {PEN_PICKER_COLORS.map((c) => {
+          const on = (value.color === 'yellow' ? 'white' : value.color) === c;
           return (
             <button
               key={c}
@@ -4140,71 +4114,71 @@ function Segmented<K extends string>({
 }
 
 /**
- * The one title row of every bottom panel (owner-approved r15, 2026-12-14): the picture and the name on
- * the left - or, for several, the amber "{n} valittu" chip - and the hint on its own line under the
- * name, left-aligned, at most two lines (never cut with "…"). Two 44 px controls on the right (tools:
- * "?" and the chevron; a selection: the lock and ×). Name and hint are one block centred on the 44 px
- * row; a second hint line makes the row taller, never overlapping what is under it.
+ * The one title row of every bottom panel (owner r16, 2026-12-14; r15's model without the hint line):
+ * the picture and the name on the left - or, for several, the amber "{n} valittu" chip - and two
+ * controls on the right (tools: "?" and the chevron; a selection: the lock and ×). The row is
+ * SHEET_TITLE_PX (32 px) tall; the controls keep their 44 x 44 px targets, reaching 6 px above and
+ * below it. How-to help lives behind "?" (the guide); passing notes show as the editor's toast.
  */
 function PanelHeader({
   glyph,
   name,
   count,
-  hint,
-  hintTone,
-  hintRole,
   right,
   testId,
   nameTestId,
-  hintTestId,
   countTestId,
   textHidden = false,
-  titleRef,
 }: {
   glyph?: React.ReactNode;
   name?: string;
   count?: string;
-  hint?: string | null;
-  hintTone?: 'loss' | 'action';
-  /** The hint is a passing note (a refused turn): read out when it appears. */
-  hintRole?: 'status';
   right: React.ReactNode;
   testId?: string;
   nameTestId?: string;
-  hintTestId?: string;
   countTestId?: string;
-  /** The name and hint are said elsewhere (the tools: the board's live hint). */
+  /** The name is said elsewhere (the tools: the board's live hint). */
   textHidden?: boolean;
-  titleRef?: (el: HTMLDivElement | null) => void;
 }) {
-  const two = !!hint;
-  const tone = hintTone === 'loss' ? 'text-loss' : hintTone === 'action' ? 'text-action' : 'text-ink-3';
   return (
-    <div ref={titleRef} className="flex min-h-11 items-start gap-2 pr-1" style={{ paddingLeft: PANEL_SIDE_PX }} data-testid={testId}>
+    <div className="flex items-center gap-2 pr-1" style={{ height: SHEET_TITLE_PX, paddingLeft: PANEL_SIDE_PX }} data-testid={testId}>
       {glyph && (
-        <span className={`-ml-0.5 flex w-7 flex-shrink-0 items-center justify-center ${two ? 'h-7' : 'h-11'}`} aria-hidden="true">
+        <span className="-ml-0.5 flex h-8 w-7 flex-shrink-0 items-center justify-center" aria-hidden="true">
           {glyph}
         </span>
       )}
-      <div className={`min-w-0 flex-1 ${two ? 'py-1' : 'py-[11px]'}`} aria-hidden={textHidden || undefined}>
-        <div className={`flex min-w-0 items-center gap-2 ${two ? 'h-5' : 'h-[22px]'}`} data-testid={nameTestId}>
-          {count && (
-            <span
-              className="flex h-[26px] flex-shrink-0 items-center rounded-full bg-action px-[11px] text-[14px] font-bold tabular-nums text-on-action shadow-[0_2px_6px_-2px_rgb(2_6_23/0.75)]"
-              data-testid={countTestId}
-            >
-              {count}
-            </span>
-          )}
-          {name && <span className="truncate text-[16px] font-bold leading-5 tracking-[-0.005em] text-ink">{name}</span>}
-        </div>
-        {hint && (
-          <p role={hintRole} className={`line-clamp-2 text-[13px] font-medium leading-4 [text-wrap:pretty] ${tone}`} data-testid={hintTestId}>
-            {hint}
-          </p>
+      <div className="flex min-w-0 flex-1 items-center gap-2" aria-hidden={textHidden || undefined} data-testid={nameTestId}>
+        {count && (
+          <span
+            className="flex h-[26px] flex-shrink-0 items-center rounded-full bg-action px-[11px] text-[14px] font-bold tabular-nums text-on-action shadow-[0_2px_6px_-2px_rgb(2_6_23/0.75)]"
+            data-testid={countTestId}
+          >
+            {count}
+          </span>
         )}
+        {name && <span className="truncate text-[16px] font-bold leading-5 tracking-[-0.005em] text-ink">{name}</span>}
       </div>
-      <div className="flex h-11 flex-shrink-0 items-center">{right}</div>
+      {/* 44 px targets on a 32 px row: they reach 6 px over its top and bottom. */}
+      <div className="-my-1.5 flex h-11 flex-shrink-0 items-center">{right}</div>
+    </div>
+  );
+}
+
+/**
+ * A passing note over the board, just above the bottom panel (owner r16: the panels have no hint line):
+ * a refused turn, "the board is full". Read out when it appears.
+ */
+function EditorToast({ text, tone, bottom }: { text: string; tone: 'loss' | 'action'; bottom: number }) {
+  return (
+    <div
+      role="status"
+      className={`pointer-events-none absolute left-1/2 z-[7] max-w-[calc(100%-32px)] -translate-x-1/2 rounded-full px-4 py-2 text-center text-[14px] font-semibold leading-5 shadow-[0_6px_18px_-6px_rgb(2_6_23/0.9)] ${
+        tone === 'loss' ? 'text-loss' : 'text-action'
+      }`}
+      style={{ bottom, background: 'rgba(11,18,34,0.94)', border: '1px solid rgba(255,255,255,0.12)' }}
+      data-testid="diagram-toast"
+    >
+      {text}
     </div>
   );
 }
@@ -4229,6 +4203,7 @@ function SelectionPanel({
   onMore,
   moreOpen,
   moreRef,
+  onNotice,
 }: {
   t: T;
   state: ReturnType<typeof initialEditorState>;
@@ -4241,15 +4216,10 @@ function SelectionPanel({
   onMore: () => void;
   moreOpen: boolean;
   moreRef: React.RefObject<HTMLButtonElement | null>;
+  /** A passing note (a refused turn) for the editor's toast; null clears it. */
+  onNotice: (text: string | null) => void;
 }) {
   const { diagram, selected, multi } = state;
-  /** A short note when a turn is refused (it would not fit on the pitch); it goes after a few seconds. */
-  const [notice, setNotice] = useState<string | null>(null);
-  useEffect(() => {
-    if (notice === null) return;
-    const timer = window.setTimeout(() => setNotice(null), TRANSFORM_NOTICE_MS);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
   // Turn / mirror as one piece (owner r6d): offered for a group, an arrow, an area or a pen stroke - a
   // single player or cone would not change. One player turns too when it takes its arrows / ball
   // along (selectionCompanions).
@@ -4267,10 +4237,11 @@ function SelectionPanel({
     const boardHow: SelectionTransform = how === 'rotate' ? 'rotate' : turned ? 'mirrorY' : 'mirrorX';
     const result = transformSelection(diagram, selected, boardHow);
     if (result.ok) {
-      setNotice(null);
+      onNotice(null);
       dispatch({ type: 'transform', how: boardHow });
     } else if (result.reason === 'tooBig') {
-      setNotice(t('training.diagram.turnTooBig', 'Turned, it would not fit on the field.'));
+      // A short note when a turn is refused (it would not fit on the pitch): the editor's toast.
+      onNotice(t('training.diagram.turnTooBig', 'Turned, it would not fit on the field.'));
     }
   };
   const only = selected.length === 1 ? selected[0] : null;
@@ -4310,7 +4281,7 @@ function SelectionPanel({
   if (player) {
     glyph = (
       <svg width={24} height={24} viewBox="-14 -14 28 28" aria-hidden="true">
-        <PlayerShape r={11} fill={teamHex(diagram, player.side)} gk={!!player.gk} neutral={player.side === 'N'} shadow={false} />
+        <PlayerShape r={11} fill={teamHex(diagram, player.side)} gk={!!player.gk} neutral={player.side === 'N'} />
       </svg>
     );
   } else if (object) glyph = <HeadObjectGlyph type={object.type} color={object.color} id="diagram-selection-glyph" />;
@@ -4318,28 +4289,15 @@ function SelectionPanel({
   else if (zone) glyph = <TileIcon tool={zone.kind === 'line' ? 'zone_line' : zone.kind === 'circle' ? 'zone_circle' : 'zone_rect'} />;
   else if (text) glyph = <TileIcon tool="text" />;
   else if (drawing) glyph = <TileIcon tool="pen" />;
-  // The hint (owner r15): a refused turn's note first; "select several" in amber; a locked item.
-  let hint: string | null = null;
-  let hintTone: 'action' | undefined;
-  if (notice) {
-    hint = notice;
-    hintTone = 'action';
-  } else if (multi) {
-    hint = only ? label('edge.multi', '{{n}} selected · tap to add', { n: 1 }) : label('edge.multiMore', 'tap to add');
-    hintTone = 'action';
-  } else if (allLocked) hint = label('edge.locked', 'locked – it stays put');
   const lockLabel = label('lock', 'Lock');
   const header = (
     <PanelHeader
       glyph={glyph}
-      name={only ? title : undefined}
-      count={only ? undefined : countText}
-      hint={hint}
-      hintTone={hintTone}
-      hintRole={notice ? 'status' : undefined}
+      // "Select several" keeps its "{n} valittu" chip, one item too (owner r16).
+      name={only && !multi ? title : undefined}
+      count={only && !multi ? undefined : countText}
       testId="diagram-selection-head"
       nameTestId="diagram-selection-name"
-      hintTestId={notice ? 'diagram-transform-notice' : 'diagram-selection-hint'}
       countTestId="diagram-multi-count"
       textHidden
       right={
@@ -4390,7 +4348,7 @@ function SelectionPanel({
                 data-testid={`diagram-player-side-${side}`}
               >
                 <svg width={30} height={30} viewBox="-14 -14 28 28" aria-hidden="true">
-                  <PlayerShape r={11} fill={teamHex(diagram, side)} neutral={side === 'N'} shadow={false} />
+                  <PlayerShape r={11} fill={teamHex(diagram, side)} neutral={side === 'N'} />
                 </svg>
               </button>
             ))}
@@ -4404,7 +4362,7 @@ function SelectionPanel({
               data-testid="diagram-player-gk"
             >
               <svg width={30} height={30} viewBox="-14 -14 28 28" aria-hidden="true">
-                <PlayerShape r={11} fill={teamHex(diagram, player.side === 'B' ? 'B' : 'A')} gk shadow={false} />
+                <PlayerShape r={11} fill={teamHex(diagram, player.side === 'B' ? 'B' : 'A')} gk />
               </svg>
             </button>
           </div>
