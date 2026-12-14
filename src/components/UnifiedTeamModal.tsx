@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useId } from 'react';
-import { CollapsibleModalHeader, ModalStickyPrimary, ModalSwitch, secondaryButtonStyle, linkStyle, modalContainerStyle, cardStyle, sectionLabelStyle, labelStyle, inputBaseStyle, selectStyle, textareaStyle, inputErrorStyle, fieldErrorStyle, subtextStyle, segmentTrackStyle, segmentStyle, segmentSelectedStyle, badgeArchivedStyle } from '@/styles/modalStyles';
+import { CollapsibleModalHeader, ModalStickyPrimary, ModalSwitch, secondaryButtonStyle, linkStyle, modalContainerStyle, cardStyle, sectionLabelStyle, labelStyle, inputBaseStyle, selectStyle, textareaStyle, inputErrorStyle, fieldErrorStyle, subtextStyle, segmentTrackStyle, segmentStyle, segmentSelectedStyle, segmentFitStyle, segmentFitSelectedStyle, badgeArchivedStyle } from '@/styles/modalStyles';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { useTranslation } from 'react-i18next';
 import TeamKitColorPicker from '@/components/TeamKitColorPicker';
@@ -780,7 +780,7 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                                 aria-pressed={gameType === value}
                                 // Sized to the label, never wrapped: "Mikä tahansa" is the longest and
                                 // broke onto two lines at 360 px when the three were equal width.
-                                className={`${(gameType === value ? segmentSelectedStyle : segmentStyle).replace('flex-1', 'flex-auto')} whitespace-nowrap`}
+                                className={gameType === value ? segmentFitSelectedStyle : segmentFitStyle}
                                 data-testid={`team-game-type-${value || 'any'}`}
                               >
                                 {label}
