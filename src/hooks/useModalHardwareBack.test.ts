@@ -677,6 +677,28 @@ describe('useModalHardwareBack spare reserve (Treenit)', () => {
     expect(h.depth).toBe(0);
   });
 
+  /** @edge-case no navigator.userActivation (Firefox, older Safari): only the time after a back counts as "no tap". */
+  it('without userActivation a push before any back is real; after a back it takes a spare', async () => {
+    expect((navigator as unknown as { userActivation?: unknown }).userActivation).toBeUndefined();
+    const bottom = renderHook(() => {
+      useHardwareBackReserve();
+      useModalHardwareBack(true, jest.fn());
+    });
+    await h.tap(tapTarget);
+    const depth = h.depth;
+    const first = renderHook(() => useModalHardwareBack(true, jest.fn()));
+    expect(h.depth).toBe(depth + 1); // a real pushState
+    expect(__reserveForTests()).toBe(BACK_RESERVE_SIZE);
+    await h.userBack(); // closes `first`; no tap since
+    const second = renderHook(() => useModalHardwareBack(true, jest.fn()));
+    expect(__reserveForTests()).toBe(BACK_RESERVE_SIZE - 1); // a spare, no push
+    second.unmount();
+    first.unmount();
+    bottom.unmount();
+    await h.settle();
+    expect(h.exited).toBe(false);
+  });
+
   /** @edge-case a mixed retire: a pushed entry and owed (never pushed) ones go in one flush. */
   it('a mixed retire: closing with a real entry and owed ones traverses only what was pushed', async () => {
     const view = rtlRender(React.createElement(DirtySurface, { onClose: jest.fn() }));
