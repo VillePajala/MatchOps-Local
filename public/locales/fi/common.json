@@ -3983,11 +3983,11 @@
       "gateLabel": "Portti:",
       "gate": "kaksi kartiota yhtenä merkkinä. Valitse portti ja vedä sen kartiosta, niin leveys muuttuu ja näkyy metreinä. Välinelistaan portti tulee kahtena kartiona.",
       "severalLabel": "Useita kerralla:",
-      "several": "paina merkkiä pitkään ja napauta sitten muita. Valitse-työkalulla voit myös vetää usean merkin yli.",
+      "several": "paina merkkiä pitkään ja napauta sitten muita. × lopettaa ja poistaa valinnan. Valitse-työkalulla voit myös vetää usean merkin yli.",
       "lockLabel": "Lukitse:",
-      "lock": "valitse merkki tai alue ja napauta Lukitse. Lukittu merkki pysyy paikallaan, ja sen päälle voi lisätä ja piirtää. Avaa lukko valitsemalla merkki Valitse-työkalulla ja napauttamalla Lukitse uudelleen.",
+      "lock": "valitse merkki tai alue ja napauta lukkoa alapaneelin yläreunassa, ×:n vieressä. Lukittu merkki pysyy paikallaan, ja sen päälle voi lisätä ja piirtää. Avaa lukko valitsemalla merkki Valitse-työkalulla ja napauttamalla lukkoa uudelleen.",
       "orderLabel": "Tuo eteen, vie taakse:",
-      "order": "kun merkit ovat päällekkäin, valitse merkki ja tuo se eteen tai vie taakse. Alueet ovat aina pelaajien ja välineiden alla.",
+      "order": "kun merkit ovat päällekkäin, valitse merkki, napauta alapaneelin ⋯ ja valitse Tuo eteen tai Vie taakse. Alueet ovat aina pelaajien ja välineiden alla.",
       "arrowLabel": "Nuoli:",
       "arrow": "vedä pelaajasta tai pallosta, niin nuoli alkaa siitä. Voit myös napauttaa molemmat päät. Pelaajan kohdalla nuoli kiinnittyy pelaajaan. Pituus näkyy metreinä, kun piirrät tai muotoilet nuolta.",
       "bendLabel": "Mutka:",
@@ -4761,7 +4761,8 @@
         "locked": "lukittu – pysyy paikallaan",
         "place": "napauta kenttää – merkki pysyy valittuna",
         "frame": "vaihe {{n}}: siirrä",
-        "goal": "napauta kenttää tai viivan lähelle"
+        "goal": "napauta kenttää tai viivan lähelle",
+        "multiMore": "napauta lisää"
       },
       "formation": {
         "line3": "Jono 3",
@@ -4874,10 +4875,9 @@
       "selPlayer": "Pelaaja {{n}}",
       "deselect": "Sulje valinta",
       "itemSizeResetTo": "Koko {{n}}: takaisin 100 %:iin",
-      "rotateShort": "Käännä",
       "hintSelected": "{{name}} · siirrä vetämällä",
       "hintArea": "{{name}} · siirrä vetämällä, muuta kokoa kulmasta tai reunasta",
-      "hintLocked": "{{name}} on lukittu. Avaa lukitus alapaneelin Lukitse-painikkeella.",
+      "hintLocked": "{{name}} on lukittu. Avaa lukitus alapaneelin lukkopainikkeella.",
       "lengthM": "{{n}} m",
       "lock": "Lukitse",
       "orderGroup": "Piirtojärjestys",
@@ -4893,7 +4893,6 @@
       "team": "Joukkue",
       "layoutsShort": "Asettelut",
       "multiTile": "Useita · {{n}}",
-      "multiExit": "Lopeta",
       "selectLongPress": "Pitkä painallus: valitse useita",
       "turn90": "Käännä 90°",
       "mirror": "Peilaa",
@@ -4904,7 +4903,10 @@
       "howToDraw": "Näin piirrät",
       "areaShort": {
         "full": "Koko"
-      }
+      },
+      "turn90Short": "90°",
+      "itemMore": "Valinnan muut toiminnot",
+      "orderNone": "Samalla tasolla ei ole muita merkkejä."
     },
     "focus": {
       "warmup": "Lämmittely",
