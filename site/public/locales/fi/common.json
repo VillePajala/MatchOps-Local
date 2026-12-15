@@ -906,7 +906,8 @@
         "noAds": "Ei mainoksia",
         "eu": "Tiedot tallennetaan EU:ssa",
         "taso": "Valmis pöytäkirja"
-      }
+      },
+      "videoTitle": "Treenit MatchOpsilla"
     },
     "alt": {
       "timer": "Ottelukello 17:48, tulos 0–1, Maali meille- ja Vastustaja +1 -painikkeet sekä seuraava vaihto",
@@ -961,7 +962,8 @@
         "draw": {
           "eyebrow": "Omat harjoitteesi",
           "title": "Piirrä ja suunnittele harjoite",
-          "desc": "Valitse alueeksi koko kenttä, puolikas, neljännes, kahdeksasosa tai oman kokoinen ruutu. Futsalille on oma kenttäpohja. Lisää pelaajat, kartiot, maalit, portit ja penkit sormella sekä piirrä syötöt ja juoksut. Pituudet näkyvät metreinä piirtäessä. Kuvaa harjoite vaiheina ja näytä se pelaajille animoituna."
+          "desc": "Valitse alueeksi koko kenttä, puolikas, neljännes, kahdeksasosa tai oman kokoinen ruutu. Futsalille on oma kenttäpohja. Lisää pelaajat, kartiot, maalit, portit ja penkit sormella sekä piirrä syötöt ja juoksut. Pituudet näkyvät metreinä piirtäessä. Kuvaa harjoite vaiheina ja näytä se pelaajille animoituna.",
+          "video": "Katso video: Piirrä harjoite"
         },
         "run": {
           "eyebrow": "Kentällä",

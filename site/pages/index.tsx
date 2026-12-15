@@ -16,6 +16,7 @@ import {
   playBadge,
   playStoreUrl,
   youtubeId,
+  type YouTubeVideo,
 } from '@/lib/site';
 
 // Language-aware screenshot paths (matches marketing-assets.tsx).
@@ -168,10 +169,12 @@ export default function HomePage() {
     key: string;
     screenshot?: string;
     alt?: string;
+    /** A YouTube video about this spotlight, linked under its text. */
+    video?: YouTubeVideo;
   }> = [
     { key: 'library', screenshot: s.trainingLibrary, alt: 'trainingLibrary' },
     { key: 'build', screenshot: s.trainingSession, alt: 'trainingSession' },
-    { key: 'draw', screenshot: s.trainingDraw, alt: 'trainingDraw' },
+    { key: 'draw', screenshot: s.trainingDraw, alt: 'trainingDraw', video: 'drawing' },
     { key: 'run', screenshot: s.trainingRun, alt: 'trainingRun' },
   ];
 
@@ -201,6 +204,17 @@ export default function HomePage() {
     },
   ];
 
+  const trustList = (
+    <ul className="flex flex-wrap justify-center xl:justify-start gap-x-4 gap-y-2 text-sm text-slate-200">
+      {trust.map((key) => (
+        <li key={key} className="flex items-center gap-1.5">
+          <FaCheck className="h-3 w-3 text-primary" aria-hidden="true" />
+          {t(`home.hero.trust.${key}`)}
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
     <Layout title={t('seo.home.title')} description={t('seo.home.description')} jsonLd={jsonLd}>
       {/* ===== HERO ===== */}
@@ -210,15 +224,15 @@ export default function HomePage() {
           <GlowBg color="amber" position="bottom-left" size="sm" blur={130} />
         </div>
         <div className="container-custom relative z-10">
-          <div className="grid items-center gap-10 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] xl:gap-20 max-w-7xl mx-auto">
+          <div className="grid items-center gap-6 md:gap-10 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] xl:gap-20 max-w-7xl mx-auto">
             <div className="text-center xl:text-left max-w-2xl mx-auto xl:max-w-none">
               <p className="text-xs md:text-sm font-semibold text-primary uppercase tracking-wider mb-3">
                 {t('home.hero.eyebrow')}
               </p>
-              <h1 className="text-4xl md:text-5xl 2xl:text-6xl font-bold text-white leading-[1.05] mb-4 text-balance">
+              <h1 className="text-[clamp(1.75rem,8.4vw,2.25rem)] md:text-5xl 2xl:text-6xl font-bold text-white leading-[1.05] mb-4 text-balance">
                 {t('home.hero.title')}
               </h1>
-              <p className="text-lg md:text-xl text-slate-300 mb-6 max-w-xl mx-auto xl:mx-0 text-pretty">
+              <p className="text-base sm:text-lg md:text-xl text-slate-300 mb-6 max-w-xl mx-auto xl:mx-0 text-pretty">
                 {t('home.hero.subtitle')}
               </p>
               <div className="flex flex-col items-center xl:items-start gap-2 mb-6">
@@ -231,21 +245,22 @@ export default function HomePage() {
                 />
                 <p className="text-sm text-slate-400">{t('home.hero.platform')}</p>
               </div>
-              <ul className="flex flex-wrap justify-center xl:justify-start gap-x-4 gap-y-2 text-sm text-slate-200">
-                {trust.map((key) => (
-                  <li key={key} className="flex items-center gap-1.5">
-                    <FaCheck className="h-3 w-3 text-primary" aria-hidden="true" />
-                    {t(`home.hero.trust.${key}`)}
-                  </li>
-                ))}
-              </ul>
+              {/* Large screens: the trust points under the badge. On phones they come after the
+                  video, so the video's top shows on the first screen. */}
+              <div className="hidden lg:block">{trustList}</div>
             </div>
 
-            {/* Phones: the field on small screens; on large ones a fan of three with the
-                field in front - the clock and the planner tilted behind it. */}
-            <div className="relative flex justify-center">
-              <div className="lg:hidden w-[240px] max-w-[70vw]">
-                <PhoneMockup screenshot={s.matchview} alt={t('home.alt.matchview')} size="2xl" priority />
+            {/* The Treenit video: on small screens alone under the text; on large ones in front of the
+                clock and the planner tilted behind it. Click-to-load: nothing comes from YouTube
+                until play is pressed. */}
+            <div className="relative flex flex-col items-center">
+              <div className="lg:hidden w-[250px] max-w-[72vw]">
+                <VideoFacade
+                  videoId={youtubeId('training', locale)}
+                  title={t('home.hero.videoTitle')}
+                  poster={s.trainingLibrary}
+                  playLabel={t('home.video.play')}
+                />
               </div>
               <div className="hidden lg:block relative h-[600px] w-full max-w-[620px]">
                 <PhoneMockup
@@ -262,15 +277,17 @@ export default function HomePage() {
                   style={{ position: 'absolute', right: '0%', top: '50%', transform: 'translateY(-50%) rotate(7deg)' }}
                   zIndex={1}
                 />
-                <PhoneMockup
-                  screenshot={s.matchview}
-                  alt={t('home.alt.matchview')}
-                  size="2xl"
-                  style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}
-                  zIndex={10}
-                  priority
-                />
+                <div className="absolute left-1/2 top-1/2 z-10 w-[280px] -translate-x-1/2 -translate-y-1/2">
+                  <VideoFacade
+                    videoId={youtubeId('training', locale)}
+                    title={t('home.hero.videoTitle')}
+                    poster={s.trainingLibrary}
+                    playLabel={t('home.video.play')}
+                  />
+                </div>
               </div>
+              <p className="mt-3 max-w-[300px] text-center text-xs text-slate-500">{t('home.video.privacy')}</p>
+              <div className="lg:hidden mt-6">{trustList}</div>
             </div>
           </div>
         </div>
@@ -308,6 +325,17 @@ export default function HomePage() {
                   <p className="text-slate-300 text-base md:text-lg leading-relaxed text-pretty">
                     {t(`home.training.spotlights.${spot.key}.desc`)}
                   </p>
+                  {spot.video && (
+                    <a
+                      href={`https://www.youtube.com/shorts/${youtubeId(spot.video, locale)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-4 inline-flex items-center gap-2 text-primary hover:text-primary-light underline underline-offset-4"
+                    >
+                      <FaYoutube className="h-5 w-5 text-red-500" aria-hidden="true" />
+                      {t(`home.training.spotlights.${spot.key}.video`)}
+                    </a>
+                  )}
                 </div>
                 {spot.screenshot && (
                   <div className="md:w-1/2 flex justify-center max-w-[230px] md:max-w-none">

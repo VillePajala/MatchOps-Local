@@ -38,8 +38,11 @@ export default function PhoneMockup({
   };
 
   const { width, height } = sizes[size];
-  const borderRadius = size === 'xs' ? '1rem' : size === 'sm' ? '1.25rem' : '1.5rem';
-  const innerRadius = size === 'xs' ? '0.75rem' : size === 'sm' ? '1rem' : '1.25rem';
+  // Corners in proportion to the frame as it is drawn (a percentage of its own width and
+  // height), like a real phone's: a frame shrunk into a small card keeps the same shape
+  // instead of turning into a pill. Horizontal % of the width / vertical % of the height.
+  const borderRadius = '13% / 6%';
+  const innerRadius = '11.5% / 5.3%';
 
   // Calculate aspect ratio for proportional scaling
   const aspectRatio = (width + 8) / (height + 8);

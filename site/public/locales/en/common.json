@@ -906,7 +906,8 @@
         "noAds": "No ads",
         "eu": "Data stored in the EU",
         "taso": "Match sheet ready"
-      }
+      },
+      "videoTitle": "Practice planning in MatchOps"
     },
     "alt": {
       "timer": "Match clock at 17:48 with the score, the Goal for us and Opponent +1 buttons and the next substitution",
@@ -961,7 +962,8 @@
         "draw": {
           "eyebrow": "Your own drills",
           "title": "Draw and design a drill",
-          "desc": "Use the full pitch, a half, a quarter, an eighth or an area of your own size. Futsal has its own court. Add players, cones, goals, gates and benches with your finger, and draw passes and runs. Lengths show in metres as you draw. Build the drill in phases and show it to the players as an animation."
+          "desc": "Use the full pitch, a half, a quarter, an eighth or an area of your own size. Futsal has its own court. Add players, cones, goals, gates and benches with your finger, and draw passes and runs. Lengths show in metres as you draw. Build the drill in phases and show it to the players as an animation.",
+          "video": "Watch: Draw a drill"
         },
         "run": {
           "eyebrow": "On the pitch",
