@@ -1,13 +1,14 @@
 /**
  * Cuts every recording into captioned clips and joins them into the hero.
- * Usage: node render/encode.mjs [--style phone|plain|wide] [--intro-name intro] [--no-clips] [--out out/hero] [--assets out] [--music track.mp3] [--music-lufs -18] [--wide] [--lang fi|en] [--name hero]
+ * Usage: node render/encode.mjs [--style phone|plain|wide] [--intro-name intro] [--no-clips] [--out out/hero] [--assets out] [--music track.mp3] [--music-lufs -18] [--wide] [--wide-name 16x9] [--lang fi|en] [--name hero]
  *  --out is one video's folder (its rec-*.json, captions and clips); --assets holds the shared intro/end/phone frames.
  *  - marks are wall-clock; the screencast file runs slightly slow, so each recording's marks are
  *    scaled by (file length / measured length) before cutting;
  *  - a clip id with a caption gets the caption overlay, one without becomes a plain transition;
  *  - 'phone' composites the recording into the phone frame (out/phone-under|over.png) first;
  *  - 'wide' is a 16:9 (1920x1080) render: the framed phone on the left, the caption large on the right
- *    (captions.py --style wide), the intro and end cards centred on the navy;
+ *    (captions.py --style wide), the intro and end cards centred on the navy. Superseded for the training videos:
+ *    their 16:9 files are the phone render centred on navy (--style phone --wide --wide-name wide);
  *  - --intro-name picks the intro card (intro.png, or a video's own such as intro-treenit.png); --no-clips skips
  *    the per-caption clips and writes only the joined video;
  *  - --edit edit.json trims the joined video per caption id: { "5.4": { "speed": 1.5, "in": 0.5, "out": 9 }, "2.5": { "drop": true } }
@@ -118,10 +119,12 @@ if (music) {
 /**
  * --wide: a 16:9 copy (1920x1080) of the finished video for YouTube and slides - the phone canvas
  * scaled to full height on the navy ground. Made from the music version when there is one.
+ * --wide-name sets the file name's middle part (default 16x9: matchops-<video>-16x9[-en][-music].mp4;
+ * the training videos use 'wide': matchops-treenit-wide.mp4).
  */
 if (process.argv.includes('--wide')) {
   const src = music ? hero.replace(/\.mp4$/, '-music.mp4') : hero;
-  const out = path.join(OUT, `matchops-${NAME}-16x9${SFX}${music ? '-music' : ''}.mp4`);
+  const out = path.join(OUT, `matchops-${NAME}-${arg('--wide-name', '16x9')}${SFX}${music ? '-music' : ''}.mp4`);
   run(['-i', src, '-vf', 'scale=-2:1080,pad=1920:1080:(ow-iw)/2:0:color=0x0b1220,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', '24', '-r', '30', '-c:a', 'copy', '-movflags', '+faststart', out]);
   console.log('wide ->', out, (fs.statSync(out).size / 1e6).toFixed(1) + ' MB');
 }
