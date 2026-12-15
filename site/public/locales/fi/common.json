@@ -5,7 +5,9 @@
     "backToTop": "Takaisin ylös",
     "backToHome": "Takaisin etusivulle",
     "faq": "UKK",
-    "menu": "Valikko"
+    "menu": "Valikko",
+    "closeMenu": "Sulje valikko",
+    "language": "Kieli"
   },
   "features": {
     "gameDay": {

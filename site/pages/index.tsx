@@ -303,7 +303,7 @@ export default function HomePage() {
             </h2>
             <ol className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
               {(['practices', 'matchDay', 'after'] as const).map((key, i) => (
-                <li key={key} className="flex md:flex-col items-start gap-4 md:gap-3">
+                <li key={key} className="flex flex-col items-center gap-3 text-center">
                   <span
                     className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-primary/15 border border-primary/40 font-bold text-primary text-lg"
                     aria-hidden="true"
@@ -382,12 +382,12 @@ export default function HomePage() {
             {trainingCards.map((c) => (
               <div
                 key={c.key}
-                className={`w-full md:w-[calc(33.333%-1rem)] bg-gradient-to-br from-slate-800/80 to-slate-900 rounded-lg p-4 md:p-5 border border-slate-700/40 flex flex-row lg:flex-col items-center gap-4 ${
-                  c.screenshot ? 'text-left lg:text-center' : 'text-center'
+                className={`w-full md:w-[calc(33.333%-1rem)] bg-gradient-to-br from-slate-800/80 to-slate-900 rounded-lg p-4 md:p-5 border border-slate-700/40 flex flex-col sm:flex-row lg:flex-col items-center gap-4 ${
+                  c.screenshot ? 'text-center sm:text-left lg:text-center' : 'text-center'
                 }`}
               >
                 {c.screenshot && (
-                  <div className="flex-shrink-0 w-[96px] lg:w-[160px]">
+                  <div className="flex-shrink-0 w-[120px] sm:w-[96px] lg:w-[160px]">
                     <PhoneMockup screenshot={c.screenshot} alt={t(`home.alt.${c.alt ?? c.key}`)} size="lg" />
                   </div>
                 )}
@@ -512,9 +512,9 @@ export default function HomePage() {
               {features.map((f) => (
                 <div
                   key={f.key}
-                  className="w-full sm:w-[calc(50%-0.5rem)] md:w-[calc(50%-0.75rem)] lg:w-[calc(25%-1.125rem)] bg-gradient-to-br from-slate-800/80 to-slate-900 rounded-lg p-4 md:p-5 border border-slate-700/40 flex flex-row lg:flex-col items-center lg:justify-start gap-4 text-left lg:text-center"
+                  className="w-full sm:w-[calc(50%-0.5rem)] md:w-[calc(50%-0.75rem)] lg:w-[calc(25%-1.125rem)] bg-gradient-to-br from-slate-800/80 to-slate-900 rounded-lg p-4 md:p-5 border border-slate-700/40 flex flex-col sm:flex-row lg:flex-col items-center lg:justify-start gap-4 text-center sm:text-left lg:text-center"
                 >
-                  <div className="flex-shrink-0 w-[96px] lg:w-[160px]">
+                  <div className="flex-shrink-0 w-[120px] sm:w-[96px] lg:w-[160px]">
                     <PhoneMockup
                       screenshot={f.screenshot}
                       alt={t(`home.alt.${f.alt ?? f.key}`)}
@@ -546,9 +546,9 @@ export default function HomePage() {
                         {g.items.map((item) => (
                           <div
                             key={item}
-                            className="w-full sm:w-[calc(50%-0.5rem)] md:w-[calc(50%-0.75rem)] lg:w-[calc(25%-1.125rem)] bg-gradient-to-br from-slate-800/80 to-slate-900 rounded-lg p-4 md:p-5 border border-slate-700/40 flex flex-row lg:flex-col items-center lg:justify-start gap-4 text-left lg:text-center"
+                            className="w-full sm:w-[calc(50%-0.5rem)] md:w-[calc(50%-0.75rem)] lg:w-[calc(25%-1.125rem)] bg-gradient-to-br from-slate-800/80 to-slate-900 rounded-lg p-4 md:p-5 border border-slate-700/40 flex flex-col sm:flex-row lg:flex-col items-center lg:justify-start gap-4 text-center sm:text-left lg:text-center"
                           >
-                            <div className="flex-shrink-0 w-[96px] lg:w-[160px]">
+                            <div className="flex-shrink-0 w-[120px] sm:w-[96px] lg:w-[160px]">
                               <PhoneMockup
                                 screenshot={allFeatureShot(locale, item)}
                                 alt={t(`home.allFeatures.items.${item}.title`)}

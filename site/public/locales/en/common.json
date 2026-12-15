@@ -5,7 +5,9 @@
     "backToTop": "Back to top",
     "backToHome": "Back to Home",
     "faq": "FAQ",
-    "menu": "Menu"
+    "menu": "Menu",
+    "closeMenu": "Close menu",
+    "language": "Language"
   },
   "features": {
     "gameDay": {

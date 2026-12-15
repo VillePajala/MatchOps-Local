@@ -41,31 +41,53 @@ export default function Layout({ children, title, description, jsonLd }: LayoutP
     router.push(router.pathname, router.asPath, { locale });
   };
 
-  // Phone menu (below md): Esc, a tap outside, a link and a route change close it.
+  // Phone menu (below md): a full-screen panel. Esc, the close button, a link and a
+  // route change close it; focus stays inside while it is open and returns to the
+  // menu button afterwards; the page behind does not scroll.
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const closeMenu = () => setMenuOpen(false);
+  const closeMenuAndFocusButton = () => {
+    setMenuOpen(false);
+    menuButtonRef.current?.focus();
+  };
 
   useEffect(() => {
     if (!menuOpen) return;
-    menuRef.current?.querySelector<HTMLElement>('a, button')?.focus();
+    const panel = menuRef.current;
+    // Focus the panel itself (screen readers announce the menu; no ring on the first link).
+    const raf = requestAnimationFrame(() => panel?.focus());
+    const { overflow } = document.body.style;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setMenuOpen(false);
         menuButtonRef.current?.focus();
+        return;
+      }
+      if (e.key !== 'Tab' || !panel) return;
+      const items = [...panel.querySelectorAll<HTMLElement>('a[href], button')];
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
       }
     };
-    const onPointer = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (menuRef.current?.contains(target) || menuButtonRef.current?.contains(target)) return;
-      setMenuOpen(false);
-    };
+    // The panel is for phones only; close it if the window grows past md.
+    const wide = window.matchMedia('(min-width: 768px)');
+    const onWide = () => wide.matches && setMenuOpen(false);
     document.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onPointer);
+    wide.addEventListener('change', onWide);
     return () => {
+      cancelAnimationFrame(raf);
+      document.body.style.overflow = overflow;
       document.removeEventListener('keydown', onKey);
-      document.removeEventListener('pointerdown', onPointer);
+      wide.removeEventListener('change', onWide);
     };
   }, [menuOpen]);
 
@@ -74,6 +96,13 @@ export default function Layout({ children, title, description, jsonLd }: LayoutP
     router.events.on('routeChangeStart', close);
     return () => router.events.off('routeChangeStart', close);
   }, [router.events]);
+
+  const logo = (
+    <Link href="/" className="flex items-center space-x-3 hover:opacity-80 transition-opacity">
+      <Image src="/logos/matchops-badge.svg" alt="MatchOps Logo" width={40} height={40} priority unoptimized />
+      <span className="text-xl font-bold text-white drop-shadow-lg">MatchOps</span>
+    </Link>
+  );
 
   return (
     <div className="relative min-h-screen flex flex-col bg-slate-800 bg-noise-texture text-slate-100 overflow-hidden">
@@ -119,19 +148,7 @@ export default function Layout({ children, title, description, jsonLd }: LayoutP
         <div className="container-custom">
           <div className="flex items-center justify-between h-16">
             {/* Logo */}
-            <Link href="/" className="flex items-center space-x-3 hover:opacity-80 transition-opacity">
-              <Image
-                src="/logos/matchops-badge.svg"
-                alt="MatchOps Logo"
-                width={40}
-                height={40}
-                priority
-                unoptimized
-              />
-              <span className="text-xl font-bold text-white drop-shadow-lg">
-                MatchOps
-              </span>
-            </Link>
+            {logo}
 
             {/* Navigation Links (desktop) */}
             <div className="hidden md:flex items-center space-x-8">
@@ -191,65 +208,104 @@ export default function Layout({ children, title, description, jsonLd }: LayoutP
               aria-label={t('nav.menu')}
               className="md:hidden -mr-2 flex h-11 w-11 items-center justify-center rounded-lg text-slate-200 hover:text-white hover:bg-slate-700/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
             >
-              {menuOpen ? <FaTimes className="h-5 w-5" aria-hidden="true" /> : <FaBars className="h-5 w-5" aria-hidden="true" />}
+              <FaBars className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
         </div>
 
-        {menuOpen && (
-          <div
-            id="mobile-menu"
-            ref={menuRef}
-            className="md:hidden absolute inset-x-0 top-full border-b border-slate-700/40 bg-slate-900 shadow-lg"
-          >
-            <ul className="container-custom flex flex-col py-2">
-              <li>
+      </nav>
+
+      {/* Phone menu panel: covers the screen, with its own top bar so it works
+          wherever the page is scrolled. Always rendered so it can fade/slide. */}
+      <div
+        id="mobile-menu"
+        ref={menuRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('nav.menu')}
+        aria-hidden={!menuOpen}
+        tabIndex={-1}
+        className={`md:hidden fixed inset-0 z-[60] flex flex-col bg-slate-900 outline-none duration-200 ease-out motion-reduce:transition-none ${
+          // Visible at once on open (so focus can move in), hidden only after the fade-out.
+          menuOpen
+            ? 'visible opacity-100 translate-y-0 transition-[opacity,transform]'
+            : 'invisible opacity-0 -translate-y-2 transition-[opacity,transform,visibility]'
+        }`}
+      >
+        <div className="border-b border-slate-700/40 bg-slate-800/60">
+          <div className="container-custom flex h-16 items-center justify-between">
+            {logo}
+            <button
+              type="button"
+              onClick={closeMenuAndFocusButton}
+              aria-label={t('nav.closeMenu')}
+              className="-mr-2 flex h-11 w-11 items-center justify-center rounded-lg text-slate-200 hover:text-white hover:bg-slate-700/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+            >
+              <FaTimes className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <div className="container-custom w-full flex flex-1 flex-col overflow-y-auto pt-4 pb-8">
+          <ul className="divide-y divide-slate-700/60 border-b border-slate-700/60">
+            {[
+              { href: '/guide', label: t('nav.guide'), current: router.pathname.startsWith('/guide') },
+              { href: '/#faq', label: t('nav.faq'), current: false },
+            ].map((item) => (
+              <li key={item.href}>
                 <Link
-                  href="/guide"
-                  onClick={() => closeMenu()}
-                  aria-current={router.pathname.startsWith('/guide') ? 'page' : undefined}
-                  className={`flex min-h-11 items-center py-2 text-base ${
-                    router.pathname.startsWith('/guide') ? 'text-primary font-semibold' : 'text-slate-200 hover:text-primary'
+                  href={item.href}
+                  onClick={closeMenu}
+                  aria-current={item.current ? 'page' : undefined}
+                  className={`flex min-h-16 w-full items-center justify-center py-4 text-2xl font-semibold transition-colors ${
+                    item.current ? 'text-primary' : 'text-white hover:text-primary'
                   }`}
                 >
-                  {t('nav.guide')}
+                  {item.label}
                 </Link>
               </li>
-              <li>
-                <Link
-                  href="/#faq"
-                  onClick={() => closeMenu()}
-                  className="flex min-h-11 items-center py-2 text-base text-slate-200 hover:text-primary"
+            ))}
+          </ul>
+
+          <div className="mt-8 flex justify-center">
+            <div
+              className="inline-flex rounded-full border border-slate-700 bg-slate-800/80 p-1"
+              role="group"
+              aria-label={t('nav.language')}
+            >
+              {(['fi', 'en'] as const).map((lng) => (
+                <button
+                  key={lng}
+                  type="button"
+                  onClick={() => {
+                    closeMenu();
+                    changeLanguage(lng);
+                  }}
+                  aria-pressed={router.locale === lng}
+                  aria-label={lng === 'en' ? 'Switch language to English' : 'Vaihda kieleen suomi'}
+                  className={`h-11 min-w-16 rounded-full px-4 text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${
+                    router.locale === lng ? 'bg-slate-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                  }`}
                 >
-                  {t('nav.faq')}
-                </Link>
-              </li>
-              <li className="mt-1 border-t border-slate-700/50 pt-2">
-                <div className="flex items-center gap-2 text-slate-300" role="group" aria-label="Language selector">
-                  <FaGlobe className="h-4 w-4" aria-hidden="true" />
-                  {(['fi', 'en'] as const).map((lng) => (
-                    <button
-                      key={lng}
-                      type="button"
-                      onClick={() => {
-                        closeMenu();
-                        changeLanguage(lng);
-                      }}
-                      aria-pressed={router.locale === lng}
-                      aria-label={lng === 'en' ? 'Switch language to English' : 'Vaihda kieleen suomi'}
-                      className={`flex h-11 min-w-11 items-center justify-center rounded px-3 ${
-                        router.locale === lng ? 'text-primary font-semibold' : 'hover:text-primary'
-                      }`}
-                    >
-                      {lng.toUpperCase()}
-                    </button>
-                  ))}
-                </div>
-              </li>
-            </ul>
+                  {lng.toUpperCase()}
+                </button>
+              ))}
+            </div>
           </div>
-        )}
-      </nav>
+
+          <div className="mt-auto pt-10 flex justify-center">
+            <a href={playStoreUrl('menu', locale)} target="_blank" rel="noopener noreferrer" onClick={closeMenu}>
+              <Image
+                src={playBadge(locale)}
+                alt={t('info.cta.googlePlayAlt')}
+                width={646}
+                height={250}
+                className="w-52 h-auto"
+              />
+            </a>
+          </div>
+        </div>
+      </div>
 
       {/* Main Content */}
       <main className="flex-grow">
