@@ -4,7 +4,8 @@
     "guide": "Opas",
     "backToTop": "Takaisin ylös",
     "backToHome": "Takaisin etusivulle",
-    "faq": "UKK"
+    "faq": "UKK",
+    "menu": "Valikko"
   },
   "features": {
     "gameDay": {
@@ -898,8 +899,8 @@
   "home": {
     "hero": {
       "eyebrow": "Jalkapallon ja futsalin juniorivalmentajille",
-      "title": "Suunnittele treenit ja ottelut yhdessä sovelluksessa",
-      "subtitle": "Kokoa treenit valmiista tai itse suunnittelemistasi harjoitteista. Luo kokoonpanot ja ottelusuunnitelmat peleihin. Pelien aikana kirjaat maalit muutamalla painalluksella ja loppuvihellyksen jälkeen sinulla on tilastointi ja pöytäkirja automaattisesti valmiina.",
+      "title": "Treenit ja ottelut yhdessä sovelluksessa",
+      "subtitle": "Suunnittele treenit valmiista tai itse suunnittelemistasi harjoitteista ja vie ottelut läpi kokoonpanosta pöytäkirjaan.",
       "platform": "Android-puhelimille Google Playsta",
       "trust": {
         "free": "Ilmainen",
@@ -908,6 +909,21 @@
         "taso": "Valmis pöytäkirja"
       },
       "videoTitle": "Treenit MatchOpsilla"
+    },
+    "howItWorks": {
+      "title": "Näin se toimii",
+      "practices": {
+        "title": "Treenit",
+        "desc": "Kokoa treenit valmiista tai itse suunnittelemistasi harjoitteista."
+      },
+      "matchDay": {
+        "title": "Ottelupäivä",
+        "desc": "Luo kokoonpanot ja ottelusuunnitelmat peleihin. Pelien aikana kirjaat maalit muutamalla painalluksella."
+      },
+      "after": {
+        "title": "Loppuvihellyksen jälkeen",
+        "desc": "Loppuvihellyksen jälkeen sinulla on tilastointi ja pöytäkirja automaattisesti valmiina."
+      }
     },
     "alt": {
       "timer": "Ottelukello 17:48, tulos 0–1, Maali meille- ja Vastustaja +1 -painikkeet sekä seuraava vaihto",

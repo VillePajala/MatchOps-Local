@@ -1,9 +1,9 @@
-import { ReactNode } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Head from 'next/head';
 import Image from 'next/image';
 import { useRouter } from 'next/router';
-import { FaGlobe } from 'react-icons/fa';
+import { FaBars, FaGlobe, FaTimes } from 'react-icons/fa';
 import { useTranslation } from 'next-i18next';
 import {
   CONTACT_EMAIL,
@@ -40,6 +40,40 @@ export default function Layout({ children, title, description, jsonLd }: LayoutP
   const changeLanguage = (locale: string) => {
     router.push(router.pathname, router.asPath, { locale });
   };
+
+  // Phone menu (below md): Esc, a tap outside, a link and a route change close it.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const closeMenu = () => setMenuOpen(false);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    menuRef.current?.querySelector<HTMLElement>('a, button')?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    const onPointer = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (menuRef.current?.contains(target) || menuButtonRef.current?.contains(target)) return;
+      setMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointer);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointer);
+    };
+  }, [menuOpen]);
+
+  useEffect(() => {
+    const close = () => setMenuOpen(false);
+    router.events.on('routeChangeStart', close);
+    return () => router.events.off('routeChangeStart', close);
+  }, [router.events]);
 
   return (
     <div className="relative min-h-screen flex flex-col bg-slate-800 bg-noise-texture text-slate-100 overflow-hidden">
@@ -81,7 +115,7 @@ export default function Layout({ children, title, description, jsonLd }: LayoutP
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
       </Head>
       {/* Navigation */}
-      <nav className="backdrop-blur-sm bg-slate-900/40 border-b border-slate-700/20 relative z-10">
+      <nav className="backdrop-blur-sm bg-slate-900/40 border-b border-slate-700/20 relative z-30">
         <div className="container-custom">
           <div className="flex items-center justify-between h-16">
             {/* Logo */}
@@ -147,33 +181,74 @@ export default function Layout({ children, title, description, jsonLd }: LayoutP
               </div>
             </div>
 
-            {/* Mobile: Guide link + language toggle */}
-            <div className="md:hidden flex items-center gap-3">
-              <Link
-                href="/guide"
-                aria-current={router.pathname.startsWith('/guide') ? 'page' : undefined}
-                className={`text-sm nav-link transition-colors ${
-                  router.pathname.startsWith('/guide')
-                    ? 'text-primary font-semibold nav-link--active'
-                    : 'text-slate-300 hover:text-primary'
-                }`}
-              >
-                {t('nav.guide')}
-              </Link>
-              <Link href="/#faq" className="text-sm nav-link transition-colors text-slate-300 hover:text-primary">
-                {t('nav.faq')}
-              </Link>
-              <button
-                onClick={() => changeLanguage(router.locale === 'fi' ? 'en' : 'fi')}
-                aria-label={router.locale === 'fi' ? 'Switch language to English' : 'Vaihda kieleen suomi'}
-                className="px-2 py-1 text-xs rounded border border-slate-600 text-slate-200 hover:text-white hover:border-slate-500 focus:outline-none focus:ring-2 focus:ring-primary/50"
-              >
-                {router.locale === 'fi' ? 'EN' : 'FI'}
-              </button>
-            </div>
+            {/* Mobile: menu button; Opas, UKK and the language switch sit in the menu */}
+            <button
+              ref={menuButtonRef}
+              type="button"
+              onClick={() => setMenuOpen((open) => !open)}
+              aria-expanded={menuOpen}
+              aria-controls="mobile-menu"
+              aria-label={t('nav.menu')}
+              className="md:hidden -mr-2 flex h-11 w-11 items-center justify-center rounded-lg text-slate-200 hover:text-white hover:bg-slate-700/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+            >
+              {menuOpen ? <FaTimes className="h-5 w-5" aria-hidden="true" /> : <FaBars className="h-5 w-5" aria-hidden="true" />}
+            </button>
           </div>
-
         </div>
+
+        {menuOpen && (
+          <div
+            id="mobile-menu"
+            ref={menuRef}
+            className="md:hidden absolute inset-x-0 top-full border-b border-slate-700/40 bg-slate-900 shadow-lg"
+          >
+            <ul className="container-custom flex flex-col py-2">
+              <li>
+                <Link
+                  href="/guide"
+                  onClick={() => closeMenu()}
+                  aria-current={router.pathname.startsWith('/guide') ? 'page' : undefined}
+                  className={`flex min-h-11 items-center py-2 text-base ${
+                    router.pathname.startsWith('/guide') ? 'text-primary font-semibold' : 'text-slate-200 hover:text-primary'
+                  }`}
+                >
+                  {t('nav.guide')}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/#faq"
+                  onClick={() => closeMenu()}
+                  className="flex min-h-11 items-center py-2 text-base text-slate-200 hover:text-primary"
+                >
+                  {t('nav.faq')}
+                </Link>
+              </li>
+              <li className="mt-1 border-t border-slate-700/50 pt-2">
+                <div className="flex items-center gap-2 text-slate-300" role="group" aria-label="Language selector">
+                  <FaGlobe className="h-4 w-4" aria-hidden="true" />
+                  {(['fi', 'en'] as const).map((lng) => (
+                    <button
+                      key={lng}
+                      type="button"
+                      onClick={() => {
+                        closeMenu();
+                        changeLanguage(lng);
+                      }}
+                      aria-pressed={router.locale === lng}
+                      aria-label={lng === 'en' ? 'Switch language to English' : 'Vaihda kieleen suomi'}
+                      className={`flex h-11 min-w-11 items-center justify-center rounded px-3 ${
+                        router.locale === lng ? 'text-primary font-semibold' : 'hover:text-primary'
+                      }`}
+                    >
+                      {lng.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              </li>
+            </ul>
+          </div>
+        )}
       </nav>
 
       {/* Main Content */}

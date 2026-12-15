@@ -235,7 +235,7 @@ export default function HomePage() {
               <p className="text-base sm:text-lg md:text-xl text-slate-300 mb-6 max-w-xl mx-auto xl:mx-0 text-pretty">
                 {t('home.hero.subtitle')}
               </p>
-              <div className="flex flex-col items-center xl:items-start gap-2 mb-6">
+              <div className="flex flex-col items-center xl:items-start gap-2 lg:mb-6">
                 <PlayBadge
                   placement="hero"
                   locale={locale}
@@ -243,7 +243,8 @@ export default function HomePage() {
                   className="w-48 md:w-56 h-auto"
                   priority
                 />
-                <p className="text-sm text-slate-400">{t('home.hero.platform')}</p>
+                {/* Phones: the badge says it already. */}
+                <p className="hidden lg:block text-sm text-slate-400">{t('home.hero.platform')}</p>
               </div>
               {/* Large screens: the trust points under the badge. On phones they come after the
                   video, so the video's top shows on the first screen. */}
@@ -289,6 +290,33 @@ export default function HomePage() {
               <p className="mt-3 max-w-[300px] text-center text-xs text-slate-500">{t('home.video.privacy')}</p>
               <div className="lg:hidden mt-6">{trustList}</div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ===== HOW IT WORKS: practices, match day, after the final whistle ===== */}
+      <section className="py-12 md:py-16 section-divider bg-slate-800/50" aria-labelledby="how-it-works">
+        <div className="container-custom">
+          <div className="max-w-5xl mx-auto">
+            <h2 id="how-it-works" className="text-2xl md:text-3xl font-bold text-white mb-8 text-center">
+              {t('home.howItWorks.title')}
+            </h2>
+            <ol className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
+              {(['practices', 'matchDay', 'after'] as const).map((key, i) => (
+                <li key={key} className="flex md:flex-col items-start gap-4 md:gap-3">
+                  <span
+                    className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-primary/15 border border-primary/40 font-bold text-primary text-lg"
+                    aria-hidden="true"
+                  >
+                    {i + 1}
+                  </span>
+                  <div>
+                    <h3 className="text-xl font-bold text-white mb-1">{t(`home.howItWorks.${key}.title`)}</h3>
+                    <p className="text-slate-300 text-base leading-relaxed">{t(`home.howItWorks.${key}.desc`)}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
           </div>
         </div>
       </section>

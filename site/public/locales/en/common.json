@@ -4,7 +4,8 @@
     "guide": "Guide",
     "backToTop": "Back to top",
     "backToHome": "Back to Home",
-    "faq": "FAQ"
+    "faq": "FAQ",
+    "menu": "Menu"
   },
   "features": {
     "gameDay": {
@@ -898,8 +899,8 @@
   "home": {
     "hero": {
       "eyebrow": "For youth football and futsal coaches",
-      "title": "Plan practices and matches in one app",
-      "subtitle": "Build practices from ready-made drills or drills you design yourself. Create line-ups and match plans for your games. During games you log goals in a few taps, and after the final whistle your stats and match sheet are ready automatically.",
+      "title": "Practices and matches in one app",
+      "subtitle": "Plan practices from ready-made drills or drills you design yourself, and run your matches from line-up to match sheet.",
       "platform": "For Android phones, on Google Play",
       "trust": {
         "free": "Free",
@@ -908,6 +909,21 @@
         "taso": "Match sheet ready"
       },
       "videoTitle": "Practice planning in MatchOps"
+    },
+    "howItWorks": {
+      "title": "How it works",
+      "practices": {
+        "title": "Practices",
+        "desc": "Build practices from ready-made drills or drills you design yourself."
+      },
+      "matchDay": {
+        "title": "Match day",
+        "desc": "Create line-ups and match plans for your games. During games you log goals in a few taps."
+      },
+      "after": {
+        "title": "After the final whistle",
+        "desc": "After the final whistle your stats and match sheet are ready automatically."
+      }
     },
     "alt": {
       "timer": "Match clock at 17:48 with the score, the Goal for us and Opponent +1 buttons and the next substitution",
