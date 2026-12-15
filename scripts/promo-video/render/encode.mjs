@@ -13,6 +13,9 @@
  *  - --edit edit.json trims the joined video per caption id: { "5.4": { "speed": 1.5, "in": 0.5, "out": 9 }, "2.5": { "drop": true } }
  *    ("in"/"out" are seconds into that caption's own window before the speed-up; dropped ids and their
  *    captions leave the joined video; the per-caption clips stay untouched);
+ *  - --caption-hold 3: each caption fades in where its id starts, stays 3 s at full strength and fades out
+ *    (0.25 s fades), instead of running to the end of its id's window; the rest of the window plays clean
+ *    (feature captions: one caption per group of ids, the group's later ids have none);
  *  - the joined video is encoded at crf 21 (slow, tune film) so the grass keeps its texture; a
  *    music phone video stays well under 25 MB.
  */
@@ -25,6 +28,7 @@ const run = (args) => execFileSync(ffmpeg, ['-y', '-hide_banner', '-loglevel', '
 const durationOf = (p) => { try { execFileSync(ffmpeg, ['-hide_banner', '-i', p], { stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(String(e.stderr)); if (m) return (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]); } return null; };
 const enc = ['-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-r', '30', '-pix_fmt', 'yuv420p', '-movflags', '+faststart'];
 const EDIT = arg('--edit', null) ? JSON.parse(fs.readFileSync(path.resolve(ROOT, arg('--edit')), 'utf8')) : {};
+const HOLD = arg('--caption-hold', null) != null ? Number(arg('--caption-hold')) : null;
 const PHONE = style === 'phone' || style === 'wide'; const INTRO = arg('--intro-name', 'intro'); const WIDE_X = 180;
 const G = PHONE ? JSON.parse(fs.readFileSync(path.join(ASSETS, 'phone-geom.json'), 'utf8')) : null;
 const segs = [];
@@ -73,15 +77,15 @@ recs.forEach((r, ri) => {
   const src = pieces.map((p, i) => `[0:v]trim=start=${f2(p.a)}:end=${f2(p.b)},setpts=(PTS-STARTPTS)/${p.sp}[p${i}]`).join(';') + ';' + pieces.map((_, i) => `[p${i}]`).join('') + `concat=n=${pieces.length}:v=1:a=0,fps=30[src]`;
   if (PHONE) { inputs.push('-loop', '1', '-t', f2(D), '-i', path.join(ASSETS, 'phone-under.png'), '-i', path.join(ASSETS, 'phone-over.png')); chain = `${src};[src]scale=${G.SW}:${G.SH}[ph];[1:v][ph]overlay=${G.SX}:${G.SY}:shortest=1[v1];[v1][2:v]overlay=0:0${style === 'wide' ? `,scale=-2:1080,pad=1920:1080:${WIDE_X}:0:color=0x0b1220` : ''}[v]`; n = 3; }
   else chain = `${src};[src]scale=-2:1920,pad=1080:1920:(ow-iw)/2:0:color=0x0b1220[v]`;
+  const fin = ri === 0 ? 0.7 : 0.3, fout = 0.3;
   let cur = '[v]', k = 0;
   for (const s of kept) {
     const cap = path.join(OUT, `cap_${style}_${String(s.id).replace('.', '_')}.png`); if (!fs.existsSync(cap)) continue;
     // Each band is generated only for its own window and shifted into place: looping every band over the
     // whole recording ran ffmpeg out of memory once a recording carried ten or more captions.
-    const a = s.wStart, b = s.wEnd; const idx = n++; inputs.push('-loop', '1', '-framerate', '30', '-t', f2(b - a), '-i', cap);
+    const a = s.wStart, b = HOLD != null ? Math.min(s.wStart + HOLD + 0.5, D - fout) : s.wEnd; const idx = n++; inputs.push('-loop', '1', '-framerate', '30', '-t', f2(b - a), '-i', cap);
     chain += `;[${idx}:v]format=rgba,fade=t=in:st=0:d=0.25:alpha=1,fade=t=out:st=${f2(b - a - 0.25)}:d=0.25:alpha=1,setpts=PTS+${f2(a)}/TB[c${k}];${cur}[c${k}]overlay=0:0:eof_action=pass[o${k}]`; cur = `[o${k}]`; k++;
   }
-  const fin = ri === 0 ? 0.7 : 0.3, fout = ri === recs.length - 1 ? 0.3 : 0.3;
   chain += `;${cur}fade=t=in:st=0:d=${fin}:color=0x0b1220,fade=t=out:st=${f2(D - fout)}:d=${fout}:color=0x0b1220,format=yuv420p[out]`;
   run([...inputs, '-filter_complex', chain, '-map', '[out]', '-t', f2(D), ...enc, path.join(CLIPS, `part${ri}.mp4`)]); parts.push(`part${ri}.mp4`);
   console.log('part', ri, path.basename(r.path), f2(D) + ' s', k + ' captions');

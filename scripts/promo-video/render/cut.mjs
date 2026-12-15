@@ -5,13 +5,16 @@
  *  picks.json: [{ "key": "a", "id": 3, "in": 0, "out": 2.5 }, ...] - `id` is a caption mark of the source video,
  *  `in` / `out` seconds from that mark's start (out may run past the mark's end, into the next one), optional `speed`
  *  (1.5 = played 1.5x faster); --assets holds the phone frame and the end card (default out/);
- *  the captions are `captions.json` in --out keyed by `key` (render/captions.py --style phone --out <out>).
+ *  the captions are `captions.json` in --out keyed by `key` (render/captions.py --style phone --out <out>); a pick
+ *  without a caption plays clean. --caption-hold 3: a caption stays 3 s at full strength after its 0.25 s fade-in,
+ *  then fades out (or at the pick's end, if that comes first).
  */
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
 const ffmpeg = (await import('ffmpeg-static')).default;
 const ROOT = new URL('..', import.meta.url).pathname;
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > -1 ? process.argv[i + 1] : d; };
 const SRC = path.resolve(ROOT, arg('--src', 'out/treenit')); const OUT = path.resolve(ROOT, arg('--out', 'out/treenit-short')); const ASSETS = path.resolve(ROOT, arg('--assets', 'out'));
+const HOLD = arg('--caption-hold', null) != null ? Number(arg('--caption-hold')) : null;
 const LANG = arg('--lang', 'fi'); const SFX = LANG === 'fi' ? '' : `-${LANG}`; const NAME = arg('--name', path.basename(OUT));
 const picks = JSON.parse(fs.readFileSync(path.resolve(ROOT, arg('--picks', 'picks.json')), 'utf8'));
 const run = (args) => execFileSync(ffmpeg, ['-y', '-hide_banner', '-loglevel', 'error', ...args]);
@@ -30,7 +33,7 @@ picks.forEach((p, i) => {
   const inputs = ['-ss', f2(t0), '-t', f2(S), '-i', s.path, '-loop', '1', '-t', f2(D), '-i', path.join(ASSETS, 'phone-under.png'), '-i', path.join(ASSETS, 'phone-over.png')];
   let chain = `[0:v]setpts=(PTS-STARTPTS)/${sp},fps=30,scale=${G.SW}:${G.SH}[ph];[1:v][ph]overlay=${G.SX}:${G.SY}:shortest=1[v1];[v1][2:v]overlay=0:0[v]`;
   const cap = path.join(OUT, `cap_phone_${p.key}.png`); let cur = '[v]';
-  if (fs.existsSync(cap)) { inputs.push('-loop', '1', '-framerate', '30', '-t', f2(D), '-i', cap); chain += `;[3:v]format=rgba,fade=t=in:st=0.15:d=0.25:alpha=1,fade=t=out:st=${f2(D - 0.4)}:d=0.25:alpha=1[c];[v][c]overlay=0:0[o]`; cur = '[o]'; }
+  if (fs.existsSync(cap)) { inputs.push('-loop', '1', '-framerate', '30', '-t', f2(D), '-i', cap); chain += `;[3:v]format=rgba,fade=t=in:st=0.15:d=0.25:alpha=1,fade=t=out:st=${f2(HOLD != null ? Math.min(0.4 + HOLD, D - 0.4) : D - 0.4)}:d=0.25:alpha=1[c];[v][c]overlay=0:0[o]`; cur = '[o]'; }
   chain += `;${cur}fade=t=in:st=0:d=${i === 0 ? 0.15 : 0.3}:color=0x0b1220,fade=t=out:st=${f2(D - 0.3)}:d=0.3:color=0x0b1220,format=yuv420p[out]`;
   const out = path.join(DIR, `pick${i}.mp4`); run([...inputs, '-filter_complex', chain, '-map', '[out]', '-t', f2(D), ...enc, out]); parts.push(out);
   console.log('pick', p.key, p.id, f2(D) + ' s');
