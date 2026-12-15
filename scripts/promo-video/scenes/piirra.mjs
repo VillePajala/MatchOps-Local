@@ -1,5 +1,5 @@
 /**
- * Video 2 "Piirrä harjoite" (about 2 min, silent, 16:9 side-caption layout): a calm walkthrough of the drill
+ * Video 2 "Piirrä harjoite" (about 2 min, silent; vertical phone render, and a 16:9 copy of it from encode --wide): a calm walkthrough of the drill
  * diagram editor, one chapter per recording, each on its own seeded own drill so the chapters never depend
  * on each other: the pitch (area, eighth piece, grid size), players, equipment, areas, arrows, precision
  * (guides, even gaps, lock), phases, and text, undo and sharing. The editor's drawing is the one place in
@@ -22,27 +22,28 @@ const EN = LANG === 'en';
 
 const CAPTIONS_FI = {
   // Feature captions (owner-approved, captions-feature.json): one per feature group, at the group's first id;
-  // rendered with --caption-hold 3, so the rest of the group plays without a caption.
-  '1': 'Valitse kenttä',
-  '2': 'Pelaajat',
-  '3': 'Välineet',
-  '4': 'Alueen mitat',
-  '5': 'Syötöt, kuljetukset ja juoksut',
-  '6': 'Tarkka asettelu',
-  '7': 'Vaiheet ja animaatio',
-  '8': 'Teksti, tallennus ja jakaminen',
+  // rendered with --caption-hold 3, so the rest of the group plays without a caption. All 'upper' (just under the
+  // editor's top bar): a bottom band would cover the editor's tool row in the phone render, as in video 1's draw scenes.
+  '1': { text: 'Valitse kenttä', pos: 'upper' },
+  '2': { text: 'Pelaajat', pos: 'upper' },
+  '3': { text: 'Välineet', pos: 'upper' },
+  '4': { text: 'Alueen mitat', pos: 'upper' },
+  '5': { text: 'Syötöt, kuljetukset ja juoksut', pos: 'upper' },
+  '6': { text: 'Tarkka asettelu', pos: 'upper' },
+  '7': { text: 'Vaiheet ja animaatio', pos: 'upper' },
+  '8': { text: 'Teksti, tallennus ja jakaminen', pos: 'upper' },
 };
 const CAPTIONS_EN = {
   // Feature captions (owner-approved, captions-feature.json): one per feature group, at the group's first id;
   // rendered with --caption-hold 3, so the rest of the group plays without a caption.
-  '1': 'Pick the pitch',
-  '2': 'Players',
-  '3': 'Equipment',
-  '4': 'The area\'s measurements',
-  '5': 'Passes, dribbles and runs',
-  '6': 'Precise placement',
-  '7': 'Phases and animation',
-  '8': 'Text, saving and sharing',
+  '1': { text: 'Pick the pitch', pos: 'upper' },
+  '2': { text: 'Players', pos: 'upper' },
+  '3': { text: 'Equipment', pos: 'upper' },
+  '4': { text: 'The area\'s measurements', pos: 'upper' },
+  '5': { text: 'Passes, dribbles and runs', pos: 'upper' },
+  '6': { text: 'Precise placement', pos: 'upper' },
+  '7': { text: 'Phases and animation', pos: 'upper' },
+  '8': { text: 'Text, saving and sharing', pos: 'upper' },
 };
 export const CAPTIONS = EN ? CAPTIONS_EN : CAPTIONS_FI;
 fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, 'captions.json'), JSON.stringify(CAPTIONS, null, 1));
