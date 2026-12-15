@@ -31,14 +31,23 @@ const getScreenshots = (locale: string | undefined) => {
     matchview: shot('matchview'), // match view with players in position
     quickgoal: shot('quickgoal'), // Kuka teki? sheet after Maali meille, Seuraavaksi: kuka syötti?
     finish: shot('finish'), // Viimeistele ottelu
-    attendance: shot('attendance'), // Ketkä ovat paikalla?
-    nextMatch: shot('nextmatch'),
+    attendance: `/screenshots/MatchOps_v3b_attendance_${lang}.jpg`, // Ketkä ovat paikalla?
+    // Reshot 2026-12 on the Treenit beta (five Home tabs), new names so the old files stay.
+    nextMatch: `/screenshots/MatchOps_v3b_nextmatch_${lang}.jpg`,
     tacticalBoard: shot('tacticalboard'),
     matchReport: shot('matchreport'),
     positionBalance: shot('positionbalance'),
     officialRules: shot('rules'),
     futsal: shot('futsal'),
     playerStats: shot('playerstats'),
+    // Treenit (2026-12, the Treenit beta, demo club)
+    trainingLibrary: shot('trainingLibrary'), // Harjoitteet > Valmiit
+    trainingSession: shot('trainingSession'), // the practice's timeline, 45 / 45 min
+    trainingDraw: shot('trainingDraw'), // drawing a drill on a quarter, a pass in metres
+    trainingRun: shot('trainingRun'), // the practice running: drill 1/3, time left, next
+    trainingShare: shot('trainingShare'), // Jaa harjoitustapahtuma: PDF / images
+    trainingCalendar: shot('trainingCalendar'), // the month calendar with slots and the match
+    trainingAttendance: shot('trainingAttendance'), // Läsnäolo
   };
 };
 
@@ -153,6 +162,26 @@ export default function HomePage() {
     { key: 'attendance', screenshot: s.attendance, alt: 'attendance' },
   ] as const;
 
+  // Training-tab spotlights under the Treenit section. A spotlight without a
+  // screenshot renders as a centred text block.
+  const trainingSpotlights: ReadonlyArray<{
+    key: string;
+    screenshot?: string;
+    alt?: string;
+  }> = [
+    { key: 'library', screenshot: s.trainingLibrary, alt: 'trainingLibrary' },
+    { key: 'build', screenshot: s.trainingSession, alt: 'trainingSession' },
+    { key: 'draw', screenshot: s.trainingDraw, alt: 'trainingDraw' },
+    { key: 'run', screenshot: s.trainingRun, alt: 'trainingRun' },
+  ];
+
+  // The small cards under the training spotlights (text only when a card has no screenshot).
+  const trainingCards: ReadonlyArray<{ key: string; screenshot?: string; alt?: string }> = [
+    { key: 'share', screenshot: s.trainingShare, alt: 'trainingShare' },
+    { key: 'calendar', screenshot: s.trainingCalendar, alt: 'trainingCalendar' },
+    { key: 'attendance', screenshot: s.trainingAttendance, alt: 'trainingAttendance' },
+  ];
+
   const features = [
     { key: 'tacticalBoard', screenshot: s.tacticalBoard },
     { key: 'matchReport', screenshot: s.matchReport },
@@ -186,10 +215,10 @@ export default function HomePage() {
               <p className="text-xs md:text-sm font-semibold text-primary uppercase tracking-wider mb-3">
                 {t('home.hero.eyebrow')}
               </p>
-              <h1 className="text-4xl md:text-5xl 2xl:text-6xl font-bold text-white leading-[1.05] mb-4">
+              <h1 className="text-4xl md:text-5xl 2xl:text-6xl font-bold text-white leading-[1.05] mb-4 text-balance">
                 {t('home.hero.title')}
               </h1>
-              <p className="text-lg md:text-xl text-slate-300 mb-6 max-w-xl mx-auto xl:mx-0">
+              <p className="text-lg md:text-xl text-slate-300 mb-6 max-w-xl mx-auto xl:mx-0 text-pretty">
                 {t('home.hero.subtitle')}
               </p>
               <div className="flex flex-col items-center xl:items-start gap-2 mb-6">
@@ -243,6 +272,75 @@ export default function HomePage() {
                 />
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ===== TRAINING ===== */}
+      <section className="section section-divider bg-slate-900">
+        <div className="container-custom">
+          <div className="max-w-3xl mx-auto text-center">
+            <div className="text-primary text-sm font-semibold uppercase tracking-wider mb-2">
+              {t('home.training.eyebrow')}
+            </div>
+            <h2 className="text-3xl md:text-4xl font-bold text-white mb-4 text-balance">{t('home.training.title')}</h2>
+            <p className="text-slate-300 text-lg text-pretty">{t('home.training.intro')}</p>
+          </div>
+          <div className="max-w-6xl mx-auto mt-16 md:mt-24 space-y-16 md:space-y-24">
+            {trainingSpotlights.map((spot, i) => (
+              <div
+                key={spot.key}
+                className={`flex flex-col items-center gap-8 md:gap-16 ${
+                  i % 2 === 1 ? 'md:flex-row-reverse' : 'md:flex-row'
+                }`}
+              >
+                <div
+                  className={
+                    spot.screenshot ? 'md:w-1/2 text-center md:text-left' : 'max-w-2xl mx-auto text-center'
+                  }
+                >
+                  <div className="text-primary text-sm font-semibold uppercase tracking-wider mb-2">
+                    {t(`home.training.spotlights.${spot.key}.eyebrow`)}
+                  </div>
+                  <h3 className="text-2xl md:text-3xl font-bold text-white mb-4 text-balance">
+                    {t(`home.training.spotlights.${spot.key}.title`)}
+                  </h3>
+                  <p className="text-slate-300 text-base md:text-lg leading-relaxed text-pretty">
+                    {t(`home.training.spotlights.${spot.key}.desc`)}
+                  </p>
+                </div>
+                {spot.screenshot && (
+                  <div className="md:w-1/2 flex justify-center max-w-[230px] md:max-w-none">
+                    <PhoneMockup
+                      screenshot={spot.screenshot}
+                      alt={t(`home.alt.${spot.alt}`)}
+                      size="3xl"
+                      zIndex={10}
+                    />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="max-w-6xl mx-auto mt-16 md:mt-24 flex flex-wrap justify-center gap-4 md:gap-6">
+            {trainingCards.map((c) => (
+              <div
+                key={c.key}
+                className={`w-full md:w-[calc(33.333%-1rem)] bg-gradient-to-br from-slate-800/80 to-slate-900 rounded-lg p-4 md:p-5 border border-slate-700/40 flex flex-row lg:flex-col items-center gap-4 ${
+                  c.screenshot ? 'text-left lg:text-center' : 'text-center'
+                }`}
+              >
+                {c.screenshot && (
+                  <div className="flex-shrink-0 w-[96px] lg:w-[160px]">
+                    <PhoneMockup screenshot={c.screenshot} alt={t(`home.alt.${c.alt ?? c.key}`)} size="lg" />
+                  </div>
+                )}
+                <div className={c.screenshot ? undefined : 'w-full'}>
+                  <h3 className="text-white text-lg font-bold mb-1 text-balance">{t(`home.training.cards.${c.key}.title`)}</h3>
+                  <p className="text-slate-400 text-sm text-pretty">{t(`home.training.cards.${c.key}.desc`)}</p>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </section>

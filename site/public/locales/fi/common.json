@@ -68,8 +68,8 @@
   },
   "seo": {
     "home": {
-      "title": "MatchOps – peluutus, vaihdot ja pöytäkirja",
-      "description": "Ilmainen sovellus jalkapallon ja futsalin juniorivalmentajille. Suunnittele kokoonpanot ja vaihdot valmiiksi vaikka koko turnauspäivälle, käytä sovellusta pelikellona ja kirjaa ottelutapahtumat. Pöytäkirja on valmiina heti loppuvihellyksen jälkeen. Ei mainoksia, tiedot säilytetään EU:ssa."
+      "title": "MatchOps – Suunnittele ja hallinnoi sekä treenit että ottelut",
+      "description": "Ilmainen sovellus jalkapallon ja futsalin valmentajille. Kokoa treeni valmiista harjoitteista tai suunnittele omasi. Luo kokoonpanot ja ottelusuunnitelma etukäteen."
     },
     "technical": {
       "title": "Tekniset tiedot - MatchOps",
@@ -898,8 +898,8 @@
   "home": {
     "hero": {
       "eyebrow": "Jalkapallon ja futsalin juniorivalmentajille",
-      "title": "Koko ottelupäivä yhdessä sovelluksessa",
-      "subtitle": "Suunnittele kokoonpanot ja vaihdot etukäteen. Pelin aikana sovellus toimii pelikellona ja kirjaat ottelutapahtumat muutamalla painalluksella. Pöytäkirja on valmiina heti loppuvihellyksen jälkeen.",
+      "title": "Suunnittele treenit ja ottelut yhdessä sovelluksessa",
+      "subtitle": "Kokoa treenit valmiista tai itse suunnittelemistasi harjoitteista. Luo kokoonpanot ja ottelusuunnitelmat peleihin. Pelien aikana kirjaat maalit muutamalla painalluksella ja loppuvihellyksen jälkeen sinulla on tilastointi ja pöytäkirja automaattisesti valmiina.",
       "platform": "Android-puhelimille Google Playsta",
       "trust": {
         "free": "Ilmainen",
@@ -924,7 +924,14 @@
       "officialRules": "Säännöt: haku sanalla paitsio ja sääntö 11 sivulla 61",
       "futsal": "Futsalkenttä ottelunäkymässä",
       "playerStats": "Pelaajatilastot: ottelut, maalit, syötöt ja pelipaikat",
-      "videoPoster": "Kuva sovelluksesta"
+      "videoPoster": "Kuva sovelluksesta",
+      "trainingLibrary": "Valmiit harjoitteet: harjoitteiden kuvat, kestot ja pelaajamäärät",
+      "trainingSession": "Treenin aikajana: lämmittely, rondo, juomatauko ja pienpeli, yhteensä 45 minuuttia",
+      "trainingDraw": "Harjoitteen piirto neljänneskentälle: pelaajat, kartiot, pieni maali ja syöttö, jonka pituus näkyy metreinä",
+      "trainingRun": "Treeni käynnissä: harjoite 1/3, jäljellä oleva aika ja seuraava harjoite",
+      "trainingShare": "Jaa harjoitustapahtuma: PDF-tiedosto tai kuvat puhelimeen",
+      "trainingCalendar": "Kalenteri: treenivuorot, ottelu ja pidetyt treenit samassa kuukausinäkymässä",
+      "trainingAttendance": "Läsnäolo: 12/14 paikalla, poissaolijat merkitty"
     },
     "video": {
       "eyebrow": "Katso video",
@@ -935,6 +942,47 @@
       "matchDay": "Katso myös: Ottelupäivä MatchOpsilla",
       "channel": "Kaikki videot YouTubessa",
       "privacy": "Video ladataan YouTubesta vasta, kun painat toistoa."
+    },
+    "training": {
+      "eyebrow": "Nyt myös treenisuunnittelu",
+      "title": "Mitä huomenna treenataan?",
+      "intro": "Treenit-välilehdellä kokoat treenin valmiista tai itse suunnittelemistasi harjoitteista. Kentällä voit kätevästi seurata harjoitussuunnitelmaa.",
+      "spotlights": {
+        "library": {
+          "eyebrow": "Harjoitteet",
+          "title": "45 valmista harjoitetta",
+          "desc": "Lämmittelyt, tekniikka, pienpelit ja rondot sekä maalinteko. Jokaisessa harjoitteessa on kuva, kesto, pelaajamäärä ja painopisteet. Suodata esimerkiksi pelaajamäärän, keston tai ikäryhmän mukaan ja merkitse suosikit talteen. Valmiita harjoitteita voi käyttää pohjana ja muokata haluamaansa muotoon."
+        },
+        "build": {
+          "eyebrow": "Ennen treenejä",
+          "title": "Kasaa treenitapahtuma nopeasti",
+          "desc": "Valitse treenille teema ja saat ehdotukset sopivista harjoitteista. Järjestä harjoitteet aikajanalle ja muokkaa kokonaisuutta. Sovellus seuraa treenikelloa ja näyttää, milloin harjoite vaihtuu seuraavaan."
+        },
+        "draw": {
+          "eyebrow": "Omat harjoitteesi",
+          "title": "Piirrä ja suunnittele harjoite",
+          "desc": "Valitse alueeksi koko kenttä, puolikas, neljännes, kahdeksasosa tai oman kokoinen ruutu. Futsalille on oma kenttäpohja. Lisää pelaajat, kartiot, maalit, portit ja penkit sormella sekä piirrä syötöt ja juoksut. Pituudet näkyvät metreinä piirtäessä. Kuvaa harjoite vaiheina ja näytä se pelaajille animoituna."
+        },
+        "run": {
+          "eyebrow": "Kentällä",
+          "title": "Treeni mukaan kentälle",
+          "desc": "Treenin aikana puhelin näyttää harjoitteen kerrallaan ja paljonko aikaa on jäljellä. Kun aika loppuu, seuraava harjoite tulee esiin automaattisesti. Sovellus toimii myös ilman verkkoa, joten paperilaput voi jättää kotiin."
+        }
+      },
+      "cards": {
+        "share": {
+          "title": "Jaa treeni muille valmentajille",
+          "desc": "Lähetä treeni kuvina tai PDF:nä WhatsAppiin tai sähköpostiin. Kaikki valmentajat tietävät etukäteen, mitä tehdään."
+        },
+        "calendar": {
+          "title": "Treenivuorot ja pelit samassa kalenterissa",
+          "desc": "Lisää viikon treenivuorot kerran ja ne näkyvät kalenterissa pelien rinnalla."
+        },
+        "attendance": {
+          "title": "Halutessasi voit pitää kirjaa läsnäoloista",
+          "desc": "Ota läsnäolo käyttöön Treenien asetuksista ja voit merkitä paikan päällä, ketkä ovat paikalla."
+        }
+      }
     },
     "steps": {
       "title": "Ottelupäivä kolmessa vaiheessa",
