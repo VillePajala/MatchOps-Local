@@ -41,6 +41,12 @@ describe('GlobalError', () => {
     expect(screen.getByText('Go home')).toBeInTheDocument();
   });
 
+  it('declares the dark colour scheme on <html> (browser auto-dark leaves it alone)', () => {
+    const { container } = render(<GlobalError error={mockError} reset={mockReset} />);
+
+    expect(container.querySelector('html')).toHaveStyle({ colorScheme: 'dark' });
+  });
+
   it('should capture exception to Sentry on mount', () => {
     render(<GlobalError error={mockError} reset={mockReset} />);
 
