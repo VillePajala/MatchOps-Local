@@ -797,7 +797,7 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
               themesOpen
                 ? 'flex flex-wrap items-center gap-2'
                 : // One row that scrolls sideways to the card's edges; the far edge fades so a cut chip reads as "more".
-                  '-mx-4 flex items-center gap-2 overflow-x-auto px-4 pr-10 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)] [&::-webkit-scrollbar]:hidden'
+                  '-mx-4 flex items-center gap-2 overflow-x-auto px-4 pr-10 no-scrollbar [mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]'
             }
             data-testid="session-theme-chips"
             data-scrolls={themesOpen ? undefined : 'true'}

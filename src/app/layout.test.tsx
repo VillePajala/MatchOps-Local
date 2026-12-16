@@ -19,17 +19,25 @@ jest.mock('@/components/ServiceWorkerRegistration', () => ({ __esModule: true, d
 jest.mock('@/components/InstallPrompt', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/I18nInitializer', () => ({ __esModule: true, default: () => null }));
 
-import { viewport } from './layout';
+import { renderToStaticMarkup } from 'react-dom/server';
+import RootLayout, { viewport } from './layout';
 
 describe('root layout colour scheme', () => {
   /** @critical */
-  it('declares the dark colour scheme in the viewport export (renders <meta name="color-scheme" content="dark">)', () => {
-    expect(viewport.colorScheme).toBe('dark');
+  it('renders exactly one <meta name="color-scheme" content="only dark"> in <head>', () => {
+    const html = renderToStaticMarkup(<RootLayout>{null}</RootLayout>);
+    const metas = html.match(/<meta name="color-scheme"[^>]*>/g) ?? [];
+    expect(metas).toEqual(['<meta name="color-scheme" content="only dark"/>']);
   });
 
   /** @critical */
-  it('sets color-scheme: dark on :root in globals.css', () => {
+  it('leaves colorScheme out of the viewport export, so Next does not render a second color-scheme meta', () => {
+    expect(viewport.colorScheme).toBeUndefined();
+  });
+
+  /** @critical */
+  it('sets color-scheme: only dark on :root in globals.css', () => {
     const css = fs.readFileSync(path.join(__dirname, 'globals.css'), 'utf8');
-    expect(css).toMatch(/:root\s*\{[^}]*color-scheme:\s*dark;/);
+    expect(css).toMatch(/:root\s*\{[^}]*color-scheme:\s*only dark;/);
   });
 });
