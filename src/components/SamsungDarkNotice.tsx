@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { primaryButtonStyle, secondaryButtonStyle } from "@/styles/modalStyles";
 import {
@@ -23,21 +23,36 @@ import {
  * if Chrome is missing, the intent falls back to this same page and the coach
  * still needs the settings path.
  */
+const subscribeNever = () => () => {};
+const readHidden = () => false;
+const readNoUrl = (): string | null => null;
+const readShouldShow = () => {
+  const env = readSamsungDarkNoticeEnv();
+  return !!env && shouldShowSamsungDarkNotice(env);
+};
+// Cached: useSyncExternalStore needs a stable snapshot, and the location does
+// not change under this card in a way that matters (the intent opens the app).
+let cachedChromeUrl: string | null | undefined;
+const readChromeUrl = (): string | null => {
+  if (cachedChromeUrl === undefined) cachedChromeUrl = buildOpenInChromeUrl(window.location);
+  return cachedChromeUrl;
+};
+
 const SamsungDarkNotice: React.FC = () => {
   const { t } = useTranslation();
-  // Read once on mount, like CloudInvitationBanner: Home renders only on the
-  // client, and the dismissal changes only through this card.
-  const [visible, setVisible] = useState(() => {
-    const env = readSamsungDarkNoticeEnv();
-    return !!env && shouldShowSamsungDarkNotice(env);
-  });
-  const [chromeUrl] = useState<string | null>(() =>
-    typeof window === "undefined" ? null : buildOpenInChromeUrl(window.location)
-  );
+  // Browser-only facts (UA, matchMedia, localStorage, location) read through
+  // useSyncExternalStore: the server snapshot is "hidden", so a prerendered
+  // Home and the first client render agree, and the card appears right after
+  // hydration on Samsung only. The facts do not change while the page is open,
+  // so there is nothing to subscribe to.
+  const shouldShow = useSyncExternalStore(subscribeNever, readShouldShow, readHidden);
+  const chromeUrl = useSyncExternalStore(subscribeNever, readChromeUrl, readNoUrl);
+  const [closed, setClosed] = useState(false);
+  const visible = shouldShow && !closed;
 
   const handleClose = useCallback(() => {
     dismissSamsungDarkNotice();
-    setVisible(false);
+    setClosed(true);
   }, []);
 
   const handleOpenInChrome = useCallback(() => {

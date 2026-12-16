@@ -83,12 +83,17 @@ export function readSamsungDarkNoticeEnv(): SamsungDarkNoticeEnv | null {
  * caller then hides the button).
  */
 export function buildOpenInChromeUrl(
-  loc: Pick<Location, 'host' | 'pathname' | 'search' | 'href'>,
+  loc: Pick<Location, 'protocol' | 'host' | 'pathname' | 'search' | 'href'>,
 ): string | null {
   try {
     if (!loc.host || !loc.href) return null;
+    // The page's own scheme (https in production; http on a LAN dev server).
+    const scheme = loc.protocol === 'https:' ? 'https' : loc.protocol === 'http:' ? 'http' : null;
+    if (!scheme) return null;
     const fallback = encodeURIComponent(loc.href);
-    return `intent://${loc.host}${loc.pathname}${loc.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${fallback};end`;
+    // The hash is left out: '#' starts the intent's parameters. The app uses no
+    // hash routes, so Chrome opening the plain page is the same page.
+    return `intent://${loc.host}${loc.pathname}${loc.search}#Intent;scheme=${scheme};package=com.android.chrome;S.browser_fallback_url=${fallback};end`;
   } catch {
     return null;
   }

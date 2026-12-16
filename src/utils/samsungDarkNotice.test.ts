@@ -9,6 +9,12 @@ import {
   isSamsungDarkNoticeDismissed,
   shouldShowSamsungDarkNotice,
 } from './samsungDarkNotice';
+import logger from '@/utils/logger';
+
+jest.mock('@/utils/logger', () => ({
+  __esModule: true,
+  default: { warn: jest.fn(), debug: jest.fn(), error: jest.fn(), log: jest.fn(), info: jest.fn() },
+}));
 
 const SAMSUNG_UA =
   'Mozilla/5.0 (Linux; Android 14; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36';
@@ -41,6 +47,19 @@ describe('shouldShowSamsungDarkNotice', () => {
 describe('dismissal flag', () => {
   beforeEach(() => localStorage.clear());
 
+  /** @edge-case blocked storage must not crash Home */
+  it('treats unreadable storage as not dismissed and survives a failed write', () => {
+    jest.spyOn(window.localStorage, 'getItem').mockImplementationOnce(() => {
+      throw new Error('SecurityError');
+    });
+    jest.spyOn(window.localStorage, 'setItem').mockImplementationOnce(() => {
+      throw new Error('QuotaExceededError');
+    });
+    expect(isSamsungDarkNoticeDismissed()).toBe(false);
+    expect(() => dismissSamsungDarkNotice()).not.toThrow();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+
   it('is not dismissed by default and is remembered after dismissing', () => {
     expect(isSamsungDarkNoticeDismissed()).toBe(false);
     dismissSamsungDarkNotice();
@@ -52,6 +71,7 @@ describe('dismissal flag', () => {
 describe('buildOpenInChromeUrl', () => {
   it('builds a Chrome intent with the current page and a fallback back to it', () => {
     const url = buildOpenInChromeUrl({
+      protocol: 'https:',
       host: 'app.match-ops.com',
       pathname: '/',
       search: '?a=1&b=2',
@@ -63,7 +83,24 @@ describe('buildOpenInChromeUrl', () => {
     );
   });
 
+  it('keeps the page scheme on an http origin (LAN dev server)', () => {
+    const url = buildOpenInChromeUrl({
+      protocol: 'http:',
+      host: '192.168.1.5:3000',
+      pathname: '/',
+      search: '',
+      href: 'http://192.168.1.5:3000/',
+    });
+    expect(url).toContain('intent://192.168.1.5:3000/#Intent;scheme=http;');
+  });
+
   it('returns null when there is no host', () => {
-    expect(buildOpenInChromeUrl({ host: '', pathname: '/', search: '', href: '' })).toBeNull();
+    expect(buildOpenInChromeUrl({ protocol: 'https:', host: '', pathname: '/', search: '', href: '' })).toBeNull();
+  });
+
+  it('returns null for a non-web scheme', () => {
+    expect(
+      buildOpenInChromeUrl({ protocol: 'file:', host: 'x', pathname: '/', search: '', href: 'file://x/' }),
+    ).toBeNull();
   });
 });

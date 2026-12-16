@@ -838,7 +838,8 @@ describe('Translation File Validation', () => {
       // Treenit #35 Luonnostele (AI): +27 training.ai.* (sketch screen, errors, the draft note,
       // dropped_one / _other, showSketch), +aiSettings.drillSketchNote / usageSketches. 4789.
       // Player names in statistics: +settingsModal.statsNameStyleLabel / Full / Nickname / Hint. 4813.
-      expect(enKeys.length).toBe(4813);
+      // Samsung Internet force-dark notice: +samsungDarkNotice.title / body / openInChrome / close. 4817.
+      expect(enKeys.length).toBe(4817);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1107,7 +1108,8 @@ describe('Translation File Validation', () => {
       // Treenit route arrows + pen (+7, see EN above). 4760.
       // Treenit #35 Luonnostele (AI) (+29, see EN above). 4789.
       // Player names in statistics (+4, see EN above). 4813.
-      expect(fiKeys.length).toBe(4813);
+      // Samsung Internet force-dark notice (+4, see EN above). 4817.
+      expect(fiKeys.length).toBe(4817);
     });
   });
 });

@@ -2340,8 +2340,10 @@ export default function Home() {
               <CloudInvitationBanner onMoveToCloud={handleEnableCloudSync} />
             )}
             {/* Samsung Internet only: its force dark repaints our colours and
-                no page-side switch stops it. Home only, like the card above. */}
-            <SamsungDarkNotice />
+                no page-side switch stops it. Home only, like the card above.
+                Waits while the cloud-data status card holds the same top spot,
+                so it never covers that card's retry button. */}
+            {cloudCheckPending === null && <SamsungDarkNotice />}
             {signOutWarning}
           </ErrorBoundary>
         ) : (
