@@ -954,7 +954,8 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
       render(<StartScreen {...shellProps()} />);
       // Order decided 2026-12-04 (plan Q1): Pelit · Treenit · Seura · Kilpailut · Tilastot.
       expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Games', 'Training', 'Club', 'Competitions', 'Stats']);
-      expect(screen.getByRole('tablist')).toHaveClass('grid-cols-5');
+      // r23: equal columns that never cut a label ("Competitions" was "Comp..." at 360px).
+      expect(screen.getByRole('tablist')).toHaveClass('grid-cols-[repeat(5,minmax(min-content,1fr))]');
 
       fireEvent.click(screen.getByRole('tab', { name: 'Training' }));
       expect(screen.getByRole('tab', { name: 'Training' })).toHaveAttribute('aria-selected', 'true');

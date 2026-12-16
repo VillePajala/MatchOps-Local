@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { HyphenatedText } from '@/components/HyphenatedText';
 import {
   HiArrowDown,
   HiArrowUp,
@@ -374,13 +375,16 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
             {caption}
           </span>
         )}
+        {/* A long word breaks with a hyphen at a syllable (HyphenatedText for Finnish,
+            `hyphens-auto` + <html lang> for English, r23); `break-words` only as the
+            last resort. */}
         <span
-          className={`line-clamp-2 break-words text-[17px] font-semibold leading-[1.2] ${
+          className={`line-clamp-2 hyphens-auto break-words text-[17px] font-semibold leading-[1.2] ${
             isBreak ? 'text-sky-300' : noDrill ? 'text-action' : block.title?.trim() || block.drillId ? 'text-ink' : 'text-ink-3'
           }`}
           data-testid="block-name"
         >
-          {shownName}
+          <HyphenatedText text={shownName} />
         </span>
       </span>
     </>

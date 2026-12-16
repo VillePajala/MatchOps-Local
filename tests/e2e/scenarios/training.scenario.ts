@@ -1234,7 +1234,11 @@ test('T18 iteration 5 at 360 / 320 px: the theme tick list, count chips, the hea
   const names = await tickedNames();
   await sheet.getByTestId('theme-practice-apply').click();
   await expect(sheet).toBeHidden();
-  await expect(page.getByTestId('block-name')).toHaveText(names);
+  // The plain name (r23: a long Finnish name shows soft hyphens to the eye, with a
+  // screen-reader-only plain copy - HyphenatedText).
+  const blockNames = () =>
+    page.getByTestId('block-name').evaluateAll((els) => els.map((e) => (e.querySelector('.sr-only') ?? e).textContent));
+  await expect.poll(blockNames).toEqual(names);
 
   // The summary card: 65 / 80 by the progress bar.
   const heading = page.getByTestId('session-blocks-total');

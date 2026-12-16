@@ -16,6 +16,7 @@
 
 import React, { useCallback, useRef, useSyncExternalStore } from 'react';
 import { HiChevronLeft, HiOutlineXMark } from 'react-icons/hi2';
+import { HyphenatedText } from '@/components/HyphenatedText';
 
 /**
  * The house focus ring: amber, only for keyboard focus (`focus-visible`), so a
@@ -80,14 +81,24 @@ const titleLongSize = "text-[clamp(1.375rem,6.4vw,1.625rem)]";
 const LONG_TITLE_CHARS = 16;
 
 /**
+ * One more step down for a title with a single word this long: a Finnish
+ * compound such as "Harjoitustapahtuma" (18) is ~200px at the long size, wider
+ * than the room beside a back arrow and two actions on a 360px phone (~180px), and
+ * a word cannot wrap at a space. At 5.6vw it fits there whole (r23).
+ */
+const LONG_WORD_CHARS = 18;
+const titleLongWordSize = "text-[clamp(1.25rem,5.6vw,1.625rem)]";
+
+/**
  * The title classes for a given title text: `titleStyle`, or one size step
- * down for a long title so it fits one line instead of wrapping. Use it for a
- * header that renders its own title (e.g. an editable name field).
+ * down for a long title so it fits one line instead of wrapping (two steps for
+ * a very long single word). Use it for a header that renders its own title
+ * (e.g. an editable name field).
  */
 export function titleStyleFor(title: React.ReactNode): string {
-  return typeof title === 'string' && title.length > LONG_TITLE_CHARS
-    ? `${titleBase} ${titleLongSize}`
-    : titleStyle;
+  if (typeof title !== 'string') return titleStyle;
+  if (title.split(/[\s-]+/).some((word) => word.length >= LONG_WORD_CHARS)) return `${titleBase} ${titleLongWordSize}`;
+  return title.length > LONG_TITLE_CHARS ? `${titleBase} ${titleLongSize}` : titleStyle;
 }
 
 /** A field's label (13px Inter, secondary ink). */
@@ -668,9 +679,12 @@ export const CollapsibleModalHeader: React.FC<{
       </div>
       {/* No truncation: the full title must always show (owner feedback
           2026-07-17). Centered (left beside a back arrow); a long title takes one
-          size step down rather than wrapping. `break-words` so even a single long
-          word (e.g. a Finnish compound) wraps instead of overflowing/clipping. */}
-      <h2 id={titleId} className={`${titleStyleFor(title)} flex-1 ${back ? 'text-left' : 'text-center'} text-balance break-words leading-tight min-w-0`}>{title}</h2>
+          size step down rather than wrapping. A single word that still cannot fit
+          breaks with a hyphen at a syllable (HyphenatedText + `hyphens-auto`, r23);
+          `break-words` only as the very last resort, never overflow/clipping. */}
+      <h2 id={titleId} className={`${titleStyleFor(title)} flex-1 ${back ? 'text-left' : 'text-center'} text-balance hyphens-auto break-words leading-tight min-w-0`}>
+        {typeof title === 'string' ? <HyphenatedText text={title} /> : title}
+      </h2>
       <div className={`flex items-center justify-end gap-1.5 ${sideSlot} shrink-0`}>{actions}</div>
     </div>
     {children && (
