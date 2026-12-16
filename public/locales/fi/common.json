@@ -5497,5 +5497,11 @@
     "copyBusy": "Tallennetaan…",
     "copyDone": "Kopio tallennettu.",
     "copyFailed": "Kopiota ei voitu tallentaa. Voit silti jatkaa."
+  },
+  "samsungDarkNotice": {
+    "title": "Näyttävätkö värit väärältä?",
+    "body": "Samsung Internetin tumma tila muuttaa sovelluksen värejä. Avaa sovellus Chromessa tai ota asetus pois: Asetukset → Verkkosivun näkymä → Tumma tila.",
+    "openInChrome": "Avaa Chromessa",
+    "close": "Sulje"
   }
 }

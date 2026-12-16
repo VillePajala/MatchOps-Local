@@ -95,6 +95,7 @@ cd ~/projects/Archive/matchops-twa
 # 1. Set the new appVersionName / appVersionCode in twa-manifest.json yourself
 # 2. Regenerate the Android project WITHOUT Bubblewrap's own version bump
 bubblewrap update --skipVersionUpgrade
+# 2b. Re-apply the Chrome-first launcher (see "Open in Chrome" below) - `update` overwrites it
 # 3. Build and sign - run in a real terminal (it prompts for the keystore and key passwords)
 bubblewrap build
 # 4. Check versionCode/versionName in app/build.gradle and twa-manifest.json match what you intended
@@ -110,6 +111,43 @@ bubblewrap build
 - **`minSdkVersion 24` is required** by `androidbrowserhelper` 2.7.4 (pulled in by Bubblewrap 1.27); set it in `twa-manifest.json`.
 - **Version codes drift.** `bubblewrap update` bumps `appVersionCode` unless you pass `--skipVersionUpgrade`, and `bubblewrap build` may bump it again. Always check the final versionCode before uploading - Play rejects a versionCode it has already received.
 - **Use a real terminal for `bubblewrap build`.** It prompts for the keystore and key passwords, which needs an interactive terminal (not an agent's tool runner).
+- **`bubblewrap update` changes `appVersionName` only via `appVersion`.** Set both `appVersion` and `appVersionName` in `twa-manifest.json`, or the old versionName stays in `app/build.gradle`.
+
+### Open in Chrome (since 1.0.10, 2026-12-16)
+
+A TWA opens in the phone's **default browser**. On Samsung phones that is often Samsung Internet, whose dark mode recolours the app (orange buttons → maroon, navy → black) and ignores `color-scheme: dark` and `only dark` (tested on a Galaxy). So the launcher prefers Chrome whenever it is installed and enabled, and falls back to the default browser otherwise. `bubblewrap update` regenerates both files, so re-apply this after every update:
+
+- `app/src/main/AndroidManifest.xml`: a package query before `<application`, so Android 11+ lets the app see Chrome:
+  ```xml
+  <queries>
+      <package android:name="com.android.chrome" />
+  </queries>
+  ```
+- `app/src/main/java/com/matchops/local/LauncherActivity.java`: override `createTwaLauncher()` (androidbrowserhelper 2.7.1+):
+  ```java
+  private static final String CHROME_PACKAGE = "com.android.chrome";
+
+  @Override
+  protected TwaLauncher createTwaLauncher() {
+      if (isChromeUsable()) {
+          return new TwaLauncher(this, CHROME_PACKAGE,
+                  SessionStore.makeSessionId(getTaskId()),
+                  new SharedPreferencesTokenStore(this));
+      }
+      return super.createTwaLauncher();
+  }
+
+  private boolean isChromeUsable() {
+      try {
+          ApplicationInfo info = getPackageManager().getApplicationInfo(CHROME_PACKAGE, 0);
+          return info.enabled;
+      } catch (PackageManager.NameNotFoundException e) {
+          return false;
+      }
+  }
+  ```
+  Imports: `android.content.pm.ApplicationInfo`, `android.content.pm.PackageManager`, and `SessionStore`, `SharedPreferencesTokenStore`, `TwaLauncher` from `com.google.androidbrowserhelper.trusted`.
+- Check it compiles before the signed build: `./gradlew compileReleaseJavaWithJavac` (with `JAVA_HOME` and `ANDROID_HOME` from `~/.bubblewrap/config.json`).
 
 ## Alternative: PWABuilder (web UI)
 

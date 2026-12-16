@@ -5497,5 +5497,11 @@
     "copyBusy": "Saving…",
     "copyDone": "Copy saved.",
     "copyFailed": "The copy could not be saved. You can still continue."
+  },
+  "samsungDarkNotice": {
+    "title": "Colours look wrong?",
+    "body": "Samsung Internet's dark mode changes the app's colours. Open the app in Chrome, or turn the setting off: Settings → Webpage view → Dark mode.",
+    "openInChrome": "Open in Chrome",
+    "close": "Close"
   }
 }
