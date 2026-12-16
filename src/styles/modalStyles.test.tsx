@@ -70,6 +70,10 @@ describe('modal title size steps (r23)', () => {
     expect(titleStyleFor('Uusi harjoitustapahtuma')).toContain('text-[clamp(1.25rem,5.6vw,1.625rem)]');
   });
 
+  it('a hyphenated compound can wrap at its hyphen, so it is not one long word', () => {
+    expect(titleStyleFor('Harjoitus-tapahtuma')).toContain('text-[clamp(1.375rem,6.4vw,1.625rem)]');
+  });
+
   it('a non-string title keeps the default size', () => {
     expect(titleStyleFor(<span>x</span>)).toBe(titleStyle);
   });

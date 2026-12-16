@@ -10,8 +10,10 @@
  *
  * The Finnish syllable rule used: a syllable boundary comes before a consonant
  * that is followed by a vowel ("Läm-mit-te-ly-liik-keet", "Har-joi-tus-ta-pah-tu-ma").
- * The boundary between two vowels (ra-di-o) is left out - fewer break points,
- * never a wrong one. Short words are left alone.
+ * The boundary between two vowels (ra-di-o) is left out (fewer break points).
+ * Loanwords and names follow the same rule, which can differ from their own
+ * hyphenation ("ekst-ra"); a break only shows when the word does not fit.
+ * Short words are left alone.
  */
 
 const SOFT_HYPHEN = '\u00AD';

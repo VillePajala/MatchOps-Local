@@ -97,7 +97,7 @@ const titleLongWordSize = "text-[clamp(1.25rem,5.6vw,1.625rem)]";
  */
 export function titleStyleFor(title: React.ReactNode): string {
   if (typeof title !== 'string') return titleStyle;
-  if (title.split(/\s+/).some((word) => word.length >= LONG_WORD_CHARS)) return `${titleBase} ${titleLongWordSize}`;
+  if (title.split(/[\s-]+/).some((word) => word.length >= LONG_WORD_CHARS)) return `${titleBase} ${titleLongWordSize}`;
   return title.length > LONG_TITLE_CHARS ? `${titleBase} ${titleLongSize}` : titleStyle;
 }
 
