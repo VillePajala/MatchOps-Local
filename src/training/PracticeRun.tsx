@@ -109,6 +109,9 @@ export function runBlockName(t: T, block: TrainingBlock): string {
   return blockName(t, block);
 }
 
+/** The width (px) the phase chip needs beside the picture before it sits over the grass there. */
+const RUN_PHASE_CHIP_ROOM = 104;
+
 /** The drill picture edge to edge: a phased drill plays by itself on a loop, ⛶ opens it on the full screen. */
 export function RunHero({
   t,
@@ -135,12 +138,16 @@ export function RunHero({
     return () => window.clearTimeout(id);
   }, [count, reduced, playing, paused, big, toggle]);
   const fit = fitBoard({ w: Math.max(200, slot.w || 412), h: Math.max(230, slot.w ? slot.w * 0.62 : 260) }, diagram, 340);
+  /** No room beside the picture for the phase chip (about 100 px): it goes under the picture instead. */
+  const chipBelow = count > 1 && (Math.max(200, slot.w || 412) - fit.boxW) / 2 < RUN_PHASE_CHIP_ROOM;
   return (
     // The grass runs on edge to edge behind the picture (match view style); the picture draws its lines on it.
-    <div ref={slotRef} className="relative flex w-full justify-center overflow-hidden bg-carbon" data-testid="run-hero">
+    <div ref={slotRef} className={`relative flex w-full justify-center overflow-hidden bg-carbon ${chipBelow ? 'pb-10' : ''}`} data-testid="run-hero">
       {slot.w > 0 && <TrainingGrassBacking width={slot.w} height={(slot.h || fit.boxH) + 2} court={courtOf(diagram)} />}
       <DisplayBoard diagram={playback.diagram} boxWidth={fit.boxW} still runoff grass={slot.w > 0 ? 'lines' : true} ariaLabel={title} arrowOpacity={playback.arrowOpacity} />
       {count > 1 && (
+        // Owner r24: a small chip in the bottom-left corner (it was a big pill over the moving items).
+        // Where the picture leaves no room beside it, the hero grows a strip under it for the chip.
         <button
           type="button"
           onClick={() => {
@@ -148,16 +155,14 @@ export function RunHero({
             toggle();
           }}
           aria-label={playing ? t('training.phases.pause', 'Pause') : t('training.phases.play', 'Play')}
-          className="absolute left-3 top-3 flex min-h-11 items-center gap-2.5 rounded-full border border-white/10 bg-carbon/85 px-3.5 text-[15px] font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          className="absolute bottom-1 left-2 flex min-h-11 items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-full"
           data-testid="run-phase-pill"
           data-frame={frame + 1}
+          data-below={chipBelow ? 'true' : undefined}
         >
-          {playing ? <HiPause className="h-4 w-4 text-action" aria-hidden="true" /> : <HiPlay className="h-4 w-4 text-action" aria-hidden="true" />}
-          <span>{t('training.run.phase', 'Phase {{n}}/{{total}}', { n: frame + 1, total: count })}</span>
-          <span className="flex items-center gap-1" aria-hidden="true">
-            {Array.from({ length: count }, (_, i) => (
-              <span key={i} className={`h-1.5 w-4 rounded-full ${i <= frame ? 'bg-action' : 'bg-white/25'}`} />
-            ))}
+          <span className="flex items-center gap-1.5 rounded-full border border-white/10 bg-carbon/80 px-2.5 py-1 text-[12px] font-bold leading-none text-white">
+            {playing ? <HiPause className="h-3 w-3 text-action" aria-hidden="true" /> : <HiPlay className="h-3 w-3 text-action" aria-hidden="true" />}
+            <span>{t('training.run.phase', 'Phase {{n}}/{{total}}', { n: frame + 1, total: count })}</span>
           </span>
         </button>
       )}
@@ -244,38 +249,50 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
   const minutes =
     block.type === 'groups' && block.model === 'same' ? (block.drills[status.round ?? 0]?.minutes ?? blockMinutes(block)) : blockMinutes(block);
 
+  // Owner r24: two rows - stop, previous and "+1 min" over a full-width "Seuraava" - so the next
+  // button's text never runs out of room (it overflowed next to "+1 min" at 320-360 px and with a
+  // large font).
   const controls = (
-    <div className="flex items-center gap-2.5" aria-hidden={covered ? true : undefined} data-testid="card-timer">
-      <button
-        type="button"
-        onClick={onStop}
-        aria-label={t('training.card.stop', 'Stop the timer')}
-        className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full border-2 border-loss/70 bg-loss/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-        data-testid="timer-stop"
-      >
-        <span className="block h-4 w-4 rounded-[3px] bg-loss" aria-hidden="true" />
-      </button>
-      <button type="button" onClick={onPrevious} disabled={index === 0} aria-label={t('training.run.previous', 'Previous drill')} className={ROUND_BTN} data-testid="timer-previous">
-        <MdSkipPrevious className="h-7 w-7" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        onClick={onAddMinute}
-        aria-label={t('training.run.addMinuteLabel', 'One more minute for this drill')}
-        className="flex h-14 flex-shrink-0 items-center justify-center gap-1 rounded-full border border-white/10 bg-surface-2 px-4 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-        data-testid="timer-add-minute"
-      >
-        <span className="font-display text-[22px] font-extrabold">+1</span>
-        <span className="text-[15px] font-semibold text-ink-2">min</span>
-      </button>
+    <div className="flex flex-col gap-2" aria-hidden={covered ? true : undefined} data-testid="card-timer">
+      <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={onStop}
+          aria-label={t('training.card.stop', 'Stop the timer')}
+          className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border-2 border-loss/70 bg-loss/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          data-testid="timer-stop"
+        >
+          <span className="block h-3.5 w-3.5 rounded-[3px] bg-loss" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={onPrevious}
+          disabled={index === 0}
+          aria-label={t('training.run.previous', 'Previous drill')}
+          className={`${ROUND_BTN} h-12! w-12!`}
+          data-testid="timer-previous"
+        >
+          <MdSkipPrevious className="h-7 w-7" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={onAddMinute}
+          aria-label={t('training.run.addMinuteLabel', 'One more minute for this drill')}
+          className="ml-auto flex h-12 min-w-0 flex-shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-white/10 bg-surface-2 px-4 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          data-testid="timer-add-minute"
+        >
+          <span className="font-display text-[20px] font-extrabold">+1</span>
+          <span className="text-[15px] font-semibold text-ink-2">min</span>
+        </button>
+      </div>
       <button
         type="button"
         onClick={onNext}
         aria-label={last ? undefined : t('training.card.next', 'Next drill')}
-        className="s1-primary flex h-14 min-w-0 flex-1 items-center justify-center gap-2.5 whitespace-nowrap rounded-full px-4 font-display text-[22px] font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        className="s1-primary flex min-h-14 w-full items-center justify-center gap-2.5 rounded-full px-5 py-2 font-display text-[22px] font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         data-testid="timer-next"
       >
-        {last ? t('training.card.finish', 'Finish') : t('training.card.nextShort', 'Next')}
+        <span className="min-w-0 text-center">{last ? t('training.card.finish', 'Finish') : t('training.card.nextShort', 'Next')}</span>
         <MdSkipNext className="h-7 w-7 flex-shrink-0" aria-hidden="true" />
       </button>
     </div>

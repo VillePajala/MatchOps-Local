@@ -189,6 +189,28 @@ describe('paintTrainingPitch', () => {
     expect(Math.min(...behind.map(([, y]) => y))).toBeCloseTo(TRAINING_LINE_MARGIN - trainingNetDepth(W), 5);
   });
 
+  /**
+   * Owner r24 (futsal): a dotted piece on one touchline (the match view's substitution zones) and the
+   * touchlines of a half running past the halfway line. Drill pictures draw no substitution zones,
+   * and a half's lines are clipped at the halfway line's outer edge.
+   */
+  it('futsal: no substitution zones on a drill picture; a half stops its lines at the halfway line', () => {
+    const W = 340;
+    const H = 250;
+    const { ctx } = recordingContext();
+    const rects: number[][] = [];
+    (ctx as unknown as { rect: (...r: number[]) => void }).rect = (...r: number[]) => rects.push(r);
+    paintTrainingPitch(ctx, { W, H, area: 'half', config: FUTSAL_FIELD_CONFIG });
+    expect(FUTSAL_FIELD_CONFIG.substitutionZone?.enabled).toBe(true);
+    const [, , , cfg] = fieldDrawing.drawFieldMarkings.mock.calls[0];
+    expect(cfg.substitutionZone).toBeUndefined();
+    const clip = rects[0];
+    expect(clip[1] + clip[3]).toBeCloseTo(H + trainingLineWidth(W) / 2, 5);
+    jest.clearAllMocks();
+    paintTrainingPitch(recordingContext().ctx, { W, H: 2 * H, area: 'full', config: FUTSAL_FIELD_CONFIG });
+    expect(fieldDrawing.drawFieldMarkings.mock.calls[0][3].substitutionZone).toBeUndefined();
+  });
+
   it('a full pitch has a net at both goal lines; the grid has no lines; lines: false paints the grass only', () => {
     const { ctx, strokes } = recordingContext();
     paintTrainingPitch(ctx, { W: 340, H: 520, area: 'full', config: SOCCER_FIELD_CONFIG });

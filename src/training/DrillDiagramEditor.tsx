@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import {
   HiArrowUturnLeft,
-  HiOutlineArrowsPointingOut,
   HiOutlineArrowPath,
   HiOutlineArrowLeft,
   HiOutlineArrowRight,
@@ -723,7 +722,12 @@ const SECTION_FALLBACK: Record<string, string> = {
   teams: 'Two teams',
 };
 
-const toolLabel = (t: T, k: DiagramTool) => t(`training.diagram.tool.${k}`, TOOL_FALLBACK[k]);
+/**
+ * A tool's (and a thing's) name. On a futsal drawing the goal is "Futsalmaali" (owner r24): every goal
+ * there is the 3 x 2 m futsal goal (goalShapeOf), so the one goal magnet is named for it.
+ */
+const toolLabel = (t: T, k: DiagramTool, court?: GameType) =>
+  k === 'goal' && court === 'futsal' ? t('training.diagram.tool.futsalGoal', 'Futsal goal') : t(`training.diagram.tool.${k}`, TOOL_FALLBACK[k]);
 const formationLabel = (t: T, id: FormationId) => t(`training.diagram.formation.${id}`, FORMATION_FALLBACK[id]);
 const colorLabel = (t: T, c: DiagramColor) => t(`training.diagram.color.${c}`, COLOR_FALLBACK[c]);
 
@@ -2169,7 +2173,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   } else if (isZoneTool(tool)) {
     hint = t('training.diagram.hintZone', 'Tap the field, or drag its size: {{tool}}. Select an area to resize it from its corners and edges.', { tool: toolLabel(t, tool) });
   } else {
-    hint = t('training.diagram.hintPlace', 'Tap the field to place: {{tool}}', { tool: toolLabel(t, tool) });
+    hint = t('training.diagram.hintPlace', 'Tap the field to place: {{tool}}', { tool: toolLabel(t, tool, court) });
   }
 
   // On the full screen Escape first lets go of the selection (its sheet), then closes.
@@ -2883,9 +2887,14 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                 <span className="text-[13px] font-semibold text-white/85">{t('training.diagram.previewHint', 'Opens on the full screen')}</span>
               </span>
             ) : (
-              <span className="absolute right-2 top-2 flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[13px] font-semibold text-white shadow-lg" aria-hidden="true">
-                <HiOutlineArrowsPointingOut className="h-4 w-4" />
-                {t('training.diagram.previewEditShort', 'Edit')}
+              // Owner r24: one small pencil (was "⤢ Muokkaa"); the whole picture is the button, its label says what it does.
+              <span
+                className="absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full bg-black/70 text-white shadow-lg"
+                aria-hidden="true"
+                title={t('training.diagram.previewEditShort', 'Edit')}
+                data-testid="diagram-preview-edit"
+              >
+                <HiOutlinePencil className="h-[18px] w-[18px]" />
               </span>
             )}
             {phased && (
@@ -3039,7 +3048,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
         glyph={
           TILE_TOOLS.includes(tool) ? <TileIcon tool={tool} /> : isObjectTool(tool) ? <HeadObjectGlyph type={tool} id="diagram-edge-glyph" /> : <ToolIcon tool={tool} diagram={diagram} px={24} />
         }
-        name={toolLabel(t, tool)}
+        name={toolLabel(t, tool, court)}
         testId="diagram-edge-hint"
         nameTestId="diagram-edge-tool"
         textHidden
@@ -3094,7 +3103,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             <HiOutlineCursorArrowRays className="h-[22px] w-[22px]" aria-hidden="true" />
           </MagnetButton>
           {magnetToolsFor(court).map((k) => (
-            <MagnetButton key={k} tool={k} label={toolLabel(t, k)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`} diagram={diagram} />
+            <MagnetButton key={k} tool={k} label={toolLabel(t, k, court)} on={tool === k} onClick={() => pickTool(k)} testId={`diagram-tool-${k}`} diagram={diagram} />
           ))}
         </PeekRow>
       </div>
@@ -4332,7 +4341,7 @@ function itemName(t: T, diagram: DrillDiagram, ref: DiagramItemRef): string {
       return p.label ? t('training.diagram.selPlayer', 'Player {{n}}', { n: p.label }) : toolLabel(t, p.gk ? (p.side === 'B' ? 'gkB' : 'gkA') : teamTool);
     }
     case 'objects':
-      return toolLabel(t, diagram.objects[ref.index].type);
+      return toolLabel(t, diagram.objects[ref.index].type, courtOf(diagram));
     case 'arrows':
       return toolLabel(t, diagram.arrows[ref.index].kind);
     case 'zones': {

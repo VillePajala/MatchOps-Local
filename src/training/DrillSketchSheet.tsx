@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiArrowUturnLeft, HiCheck, HiOutlineArrowsPointingOut, HiOutlineMicrophone, HiOutlinePencil, HiOutlineSparkles, HiOutlineStop, HiOutlineTrash } from 'react-icons/hi2';
+import { HiArrowUturnLeft, HiCheck, HiOutlineMicrophone, HiOutlinePencil, HiOutlineSparkles, HiOutlineStop, HiOutlineTrash } from 'react-icons/hi2';
 import NumericInput from '@/components/NumericInput';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
@@ -405,9 +405,14 @@ export default function DrillSketchSheet({ gameType = 'soccer', initial = EMPTY_
                     </span>
                   </span>
                 ) : (
-                  <span className="absolute right-2 top-2 flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[13px] font-semibold text-white shadow-lg" aria-hidden="true">
-                    <HiOutlineArrowsPointingOut className="h-4 w-4" />
-                    {t('training.diagram.previewEditShort', 'Edit')}
+                  // Owner r24: one small pencil (was "⤢ Muokkaa"); the whole picture is the button, its label says what it does.
+                  <span
+                    className="absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full bg-black/70 text-white shadow-lg"
+                    aria-hidden="true"
+                    title={t('training.diagram.previewEditShort', 'Edit')}
+                    data-testid="diagram-preview-edit"
+                  >
+                    <HiOutlinePencil className="h-[18px] w-[18px]" />
                   </span>
                 )}
               </button>

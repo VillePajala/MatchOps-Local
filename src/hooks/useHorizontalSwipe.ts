@@ -8,8 +8,12 @@ import { useCallback, useMemo, useRef, type TouchEvent } from 'react';
  * something else is worse than no swipe at all:
  * - gestures starting within `edgeGuard` px of either screen edge (Android's
  *   back gesture lives there);
- * - gestures starting inside inputs, dialogs / sheets, tab lists, sliders,
+ * - gestures starting inside inputs, dialogs / sheets, menus, tab lists, sliders,
  *   anything marked `data-swipe-ignore`, or an element that scrolls sideways;
+ * - gestures starting OUTSIDE the area's own DOM: React bubbles a portal's
+ *   touch events through its React parents, so without this a swipe on a layer
+ *   portalled to <body> (a menu's backdrop over the drill editor, r24) switched
+ *   Home's tab and unmounted the open editor with its unsaved drill;
  * - a gesture that locks VERTICAL first (the coach is scrolling), or during
  *   which the area scrolled at all;
  * - anything short or diagonal: it needs |dx| > `minDistance` AND
@@ -43,6 +47,7 @@ export const SWIPE_IGNORE_SELECTOR = [
   '[contenteditable="true"]',
   '[role="dialog"]',
   '[role="alertdialog"]',
+  '[role="menu"]',
   '[role="tablist"]',
   '[role="slider"]',
   '[data-swipe-ignore]',
@@ -110,6 +115,8 @@ export function useHorizontalSwipe({
     const touch = e.touches[0];
     const width = window.innerWidth;
     if (touch.clientX < edgeGuard || touch.clientX > width - edgeGuard) return;
+    // A portal's event (its DOM is elsewhere, e.g. in <body>) is never the area's swipe.
+    if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
     if (isSwipeIgnoredTarget(e.target, e.currentTarget)) return;
     gesture.current = { x: touch.clientX, y: touch.clientY, axis: null, scrolled: false };
   }, [enabled, edgeGuard]);

@@ -6,9 +6,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 /**
  * Reorder a list by a drag handle (⋮⋮, phase 1 P: the session editor's rows),
  * on native pointer events - touch, pen and mouse alike, no library:
- * - the handle (touch-action: none) is pressed and the row follows the finger;
- *   the rows it passes slide out of the way; letting go drops it there
- *   (`onMove(from, to)`), a pointercancel / lost capture / Escape puts it back;
+ * - a finger (touch, pen) has to press and HOLD the handle for HOLD_MS first
+ *   (owner r24: scrolling the list over the handles grabbed a row and reordered
+ *   by accident). The handle is `touch-action: pan-y`, so a finger that moves
+ *   before the hold scrolls the list (the press is let go); once the hold has
+ *   lifted the row, a non-passive touchmove keeps the page from scrolling. A
+ *   mouse drags at once;
+ * - the lifted row follows the finger; the rows it passes slide out of the way;
+ *   letting go drops it there (`onMove(from, to)`), a pointercancel / lost
+ *   capture / Escape puts it back;
  * - near the scrolling area's top or bottom edge the area scrolls along;
  * - the keyboard: ArrowUp / ArrowDown on the handle move the row one place
  *   (focus stays on its handle). Screen readers also get "Siirrä ylös / alas"
@@ -46,6 +52,11 @@ export function shiftOf(index: number, from: number, to: number, size: number): 
   return 0;
 }
 
+/** How long a finger holds the handle before the row lifts (ms; owner r24 ~200-250). */
+export const HOLD_MS = 220;
+/** A finger that moves this far (px) before the hold is scrolling, not reordering. */
+export const HOLD_SLOP_PX = 8;
+
 const EDGE_PX = 56;
 const EDGE_SPEED = 14;
 
@@ -81,12 +92,24 @@ const LIFTED: Partial<CSSStyleDeclaration> = {
   transition: 'none',
 };
 
+/** A finger's press on a handle that has not lifted its row yet (HOLD_MS). */
+interface Pending {
+  pointerId: number;
+  el: HTMLElement;
+  index: number;
+  x: number;
+  y: number;
+  lastY: number;
+  timer: number;
+}
+
 /** What the handle element gets (spread it on a button). */
 export type DragHandleProps = ReturnType<typeof useDragReorder>['handle'];
 
 export function useDragReorder<L extends HTMLElement>({ count, onMove }: { count: number; onMove: (from: number, to: number) => void }) {
   const listRef = useRef<L | null>(null);
   const drag = useRef<Drag | null>(null);
+  const pending = useRef<Pending | null>(null);
   const [dragging, setDragging] = useState<number | null>(null);
   const onMoveRef = useRef(onMove);
   const countRef = useRef(count);
@@ -110,7 +133,15 @@ export function useDragReorder<L extends HTMLElement>({ count, onMove }: { count
     });
   }, []);
 
+  const dropPending = useCallback(() => {
+    const p = pending.current;
+    if (!p) return;
+    pending.current = null;
+    window.clearTimeout(p.timer);
+  }, []);
+
   const finish = useCallback((commit: boolean) => {
+    dropPending();
     const d = drag.current;
     if (!d) return;
     drag.current = null;
@@ -125,7 +156,7 @@ export function useDragReorder<L extends HTMLElement>({ count, onMove }: { count
     });
     setDragging(null);
     if (commit && d.to !== d.from) onMoveRef.current(d.from, d.to);
-  }, []);
+  }, [dropPending]);
 
   // Escape mid-drag puts the row back; an unmount mid-drag leaves no styles behind.
   useEffect(() => {
@@ -141,6 +172,16 @@ export function useDragReorder<L extends HTMLElement>({ count, onMove }: { count
     return () => window.removeEventListener('keydown', onKey, true);
   }, [dragging, finish]);
   useEffect(() => () => finish(false), [finish]);
+  // While a row is lifted the finger must not scroll the page (the handle allows pan-y so a scroll
+  // that starts on it still works): a non-passive touchmove cancels the pan for that drag only.
+  useEffect(() => {
+    if (dragging === null) return;
+    const stopPan = (e: TouchEvent) => {
+      if (drag.current && e.cancelable) e.preventDefault();
+    };
+    window.addEventListener('touchmove', stopPan, { passive: false });
+    return () => window.removeEventListener('touchmove', stopPan);
+  }, [dragging]);
 
   /** Scroll along while the finger is near the area's edge (one frame loop per drag). */
   const startAutoScroll = useCallback(
@@ -161,6 +202,49 @@ export function useDragReorder<L extends HTMLElement>({ count, onMove }: { count
     [layout],
   );
 
+  /** Lifts row `index` under the handle `el`: the drag starts at `clientY`. False when the list has no such row. */
+  const lift = useCallback(
+    (el: HTMLElement, pointerId: number, index: number, clientY: number): boolean => {
+      if (drag.current || !listRef.current) return false;
+      const items = Array.from(listRef.current.children).filter(
+        (child): child is HTMLElement => child instanceof HTMLElement && child.hasAttribute('data-reorder-item'),
+      );
+      if (!items[index]) return false;
+      try {
+        el.setPointerCapture?.(pointerId);
+      } catch {
+        // The pointer already ended (a hold that outlived its finger): nothing to capture, no drag.
+        return false;
+      }
+      const rects = items.map((item) => {
+        const r = item.getBoundingClientRect();
+        return { top: r.top, height: r.height };
+      });
+      const next = index + 1 < rects.length ? rects[index + 1].top - (rects[index].top + rects[index].height) : 0;
+      const scroller = scrollerOf(listRef.current);
+      drag.current = {
+        pointerId,
+        from: index,
+        to: index,
+        startY: clientY,
+        lastY: clientY,
+        items,
+        rects,
+        size: rects[index].height + Math.max(0, next),
+        scroller,
+        startScroll: scroller ? scroller.scrollTop : window.scrollY,
+        raf: null,
+      };
+      items.forEach((item, i) => {
+        if (i === index) Object.assign(item.style, LIFTED);
+        else item.style.transition = 'transform 150ms ease';
+      });
+      setDragging(index);
+      return true;
+    },
+    [],
+  );
+
   /** The row a handle belongs to: its `data-reorder-index`. */
   const indexOf = (el: HTMLElement): number => Number(el.dataset.reorderIndex ?? -1);
 
@@ -172,39 +256,37 @@ export function useDragReorder<L extends HTMLElement>({ count, onMove }: { count
     () => ({
       onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
         const index = indexOf(e.currentTarget);
-        if (e.button > 0 || drag.current || !listRef.current || index < 0) return;
-        const items = Array.from(listRef.current.children).filter(
-          (el): el is HTMLElement => el instanceof HTMLElement && el.hasAttribute('data-reorder-item'),
-        );
-        if (!items[index]) return;
+        if (e.button > 0 || drag.current || pending.current || !listRef.current || index < 0) return;
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+          // A finger: the row lifts only after a hold; a move before it is a scroll (r24).
+          const el = e.currentTarget;
+          const pointerId = e.pointerId;
+          pending.current = {
+            pointerId,
+            el,
+            index,
+            x: e.clientX,
+            y: e.clientY,
+            lastY: e.clientY,
+            timer: window.setTimeout(() => {
+              const p = pending.current;
+              if (!p || p.pointerId !== pointerId) return;
+              pending.current = null;
+              if (lift(p.el, p.pointerId, p.index, p.lastY)) navigator.vibrate?.(10);
+            }, HOLD_MS),
+          };
+          return;
+        }
         e.preventDefault();
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-        const rects = items.map((el) => {
-          const r = el.getBoundingClientRect();
-          return { top: r.top, height: r.height };
-        });
-        const next = index + 1 < rects.length ? rects[index + 1].top - (rects[index].top + rects[index].height) : 0;
-        const scroller = scrollerOf(listRef.current);
-        drag.current = {
-          pointerId: e.pointerId,
-          from: index,
-          to: index,
-          startY: e.clientY,
-          lastY: e.clientY,
-          items,
-          rects,
-          size: rects[index].height + Math.max(0, next),
-          scroller,
-          startScroll: scroller ? scroller.scrollTop : window.scrollY,
-          raf: null,
-        };
-        items.forEach((el, i) => {
-          if (i === index) Object.assign(el.style, LIFTED);
-          else el.style.transition = 'transform 150ms ease';
-        });
-        setDragging(index);
+        lift(e.currentTarget, e.pointerId, index, e.clientY);
       },
       onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+        const p = pending.current;
+        if (p && e.pointerId === p.pointerId) {
+          p.lastY = e.clientY;
+          if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > HOLD_SLOP_PX) dropPending();
+          return;
+        }
         const d = drag.current;
         if (!d || e.pointerId !== d.pointerId) return;
         d.lastY = e.clientY;
@@ -212,9 +294,13 @@ export function useDragReorder<L extends HTMLElement>({ count, onMove }: { count
         startAutoScroll(d);
       },
       onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
+        if (pending.current && e.pointerId === pending.current.pointerId) dropPending();
         if (drag.current && e.pointerId === drag.current.pointerId) finish(true);
       },
+      // A pointercancel before the hold is the browser taking the scroll: the press is let go.
       onPointerCancel: () => finish(false),
+      // The long press is ours: no context menu or text selection on the handle.
+      onContextMenu: (e: React.MouseEvent<HTMLElement>) => e.preventDefault(),
       // Capture taken away without a pointerup (a system gesture, the handle leaving the page):
       // the row goes back - a drop is only ever the coach letting go.
       onLostPointerCapture: (e: React.PointerEvent<HTMLElement>) => {
@@ -233,9 +319,9 @@ export function useDragReorder<L extends HTMLElement>({ count, onMove }: { count
         requestAnimationFrame(() => list?.querySelector<HTMLElement>(`[data-reorder-handle][data-reorder-index="${to}"]`)?.focus());
       },
       'data-reorder-handle': '',
-      style: { touchAction: 'none' } as React.CSSProperties,
+      style: { touchAction: 'pan-y', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } as React.CSSProperties,
     }),
-    [finish, layout, startAutoScroll],
+    [finish, layout, startAutoScroll, dropPending, lift],
   );
 
   return { listRef, handle, dragging };

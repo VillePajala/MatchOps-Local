@@ -212,6 +212,9 @@ export function trainingLineConfig(config: FieldConfig, W: number, style: PitchL
       ...(style === 'faint' ? { lineShadow: FAINT_LINE_SHADOW } : {}),
     },
     goal: { ...config.goal, height: 0 },
+    // Owner r24: the futsal substitution zones (dashes on a touchline) read as a broken line on a drill
+    // picture; the match view keeps them.
+    substitutionZone: undefined,
   };
 }
 
@@ -470,9 +473,11 @@ export function paintTrainingPitch(ctx: CanvasRenderingContext2D, { W, H, area, 
   const lw = trainingLineWidth(W);
   ctx.save();
   if (half) {
-    // Only this half: the other half's lines would show past the halfway line.
+    // Only this half: the other half's lines would show past the halfway line. The clip ends at the
+    // halfway line's outer edge (H + lw / 2), so the touchlines stop exactly at it (owner r24: they ran
+    // half a line width past it).
     ctx.beginPath();
-    ctx.rect(f.x, f.y, f.w, Math.max(0, H + lw - f.y));
+    ctx.rect(f.x, f.y, f.w, Math.max(0, H + lw / 2 - f.y));
     ctx.clip();
   }
   (linesStyle === 'bounds' ? drawFieldBounds : drawFieldMarkings)(ctx, W, paintH, trainingLineConfig(config, W, linesStyle));
