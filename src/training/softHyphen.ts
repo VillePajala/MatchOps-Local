@@ -9,7 +9,7 @@
  * equipment matcher, where an invisible character would only get in the way.
  */
 
-export const SOFT_HYPHEN = '­';
+export const SOFT_HYPHEN = '\u00AD';
 
 /** The compounds' seams (lower case, the seam marked with "|"); inflected forms follow (lautaskartiota). */
 const SEAMS: readonly string[] = [

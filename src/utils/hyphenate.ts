@@ -14,6 +14,12 @@
  * Loanwords and names follow the same rule, which can differ from their own
  * hyphenation ("ekst-ra"); a break only shows when the word does not fit.
  * Short words are left alone.
+ *
+ * Display only: used where the text is SHOWN (modal titles, session block names via
+ * HyphenatedText), never on a value that is stored, searched, shared or compared.
+ * The drill editor's short labels (magnets, equipment tiles) use the hand-kept
+ * compound seams of src/training/softHyphen.ts instead: they never break inside a
+ * word at all, only at a known seam ("Lautas-/kartio").
  */
 
 const SOFT_HYPHEN = '\u00AD';
