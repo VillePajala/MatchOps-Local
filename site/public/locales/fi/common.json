@@ -920,7 +920,7 @@
       },
       "matchDay": {
         "title": "Ottelupäivä",
-        "desc": "Luo kokoonpanot ja ottelusuunnitelmat peleihin. Pelien aikana kirjaat maalit muutamalla painalluksella."
+        "desc": "Luo kokoonpanot ja ottelusuunnitelmat peleihin. Pelien aikana kirjaat maalit ja syötöt muutamalla painalluksella."
       },
       "after": {
         "title": "Loppuvihellyksen jälkeen",
