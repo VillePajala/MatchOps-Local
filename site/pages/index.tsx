@@ -204,6 +204,25 @@ export default function HomePage() {
     },
   ];
 
+  // Hero: the Treenit video (poster: a drill on a pitch), used alone on phones and as the centre
+  // of the desktop fan. Fan phones: position of the centre (cx) and width as % of the fan box,
+  // tilt in degrees, drop (dy) as % of the phone's own height, stacking order.
+  const heroVideo = (
+    <VideoFacade
+      videoId={youtubeId('training', locale)}
+      title={t('home.hero.videoTitle')}
+      poster={s.trainingDraw}
+      playLabel={t('home.video.play')}
+      brightPoster
+    />
+  );
+  const heroFan = [
+    { screenshot: s.planner, alt: 'planner', cx: 13, width: 18, deg: -13, dy: 13, z: 1 },
+    { screenshot: s.matchview, alt: 'matchview', cx: 30, width: 24, deg: -6, dy: 3, z: 2 },
+    { screenshot: s.trainingCalendar, alt: 'trainingCalendar', cx: 70, width: 24, deg: 6, dy: 3, z: 2 },
+    { screenshot: s.timer, alt: 'timer', cx: 87, width: 18, deg: 13, dy: 13, z: 1 },
+  ];
+
   const trustList = (
     <ul className="flex flex-wrap justify-center xl:justify-start gap-x-4 gap-y-2 text-sm text-slate-200">
       {trust.map((key) => (
@@ -224,7 +243,7 @@ export default function HomePage() {
           <GlowBg color="amber" position="bottom-left" size="sm" blur={130} />
         </div>
         <div className="container-custom relative z-10">
-          <div className="grid items-center gap-6 md:gap-10 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] xl:gap-20 max-w-7xl mx-auto">
+          <div className="grid items-center gap-6 md:gap-10 xl:grid-cols-[minmax(0,4.5fr)_minmax(0,6.5fr)] xl:gap-12 max-w-7xl mx-auto">
             <div className="text-center xl:text-left max-w-2xl mx-auto xl:max-w-none">
               <p className="text-xs md:text-sm font-semibold text-primary uppercase tracking-wider mb-3">
                 {t('home.hero.eyebrow')}
@@ -251,41 +270,30 @@ export default function HomePage() {
               <div className="hidden lg:block">{trustList}</div>
             </div>
 
-            {/* The Treenit video: on small screens alone under the text; on large ones in front of the
-                clock and the planner tilted behind it. Click-to-load: nothing comes from YouTube
-                until play is pressed. */}
+            {/* The Treenit video: on small screens alone under the text; on large ones in the
+                middle of a five-phone fan. Click-to-load: nothing comes from YouTube until play
+                is pressed. */}
             <div className="relative flex flex-col items-center">
-              <div className="lg:hidden w-[250px] max-w-[72vw]">
-                <VideoFacade
-                  videoId={youtubeId('training', locale)}
-                  title={t('home.hero.videoTitle')}
-                  poster={s.trainingLibrary}
-                  playLabel={t('home.video.play')}
-                />
-              </div>
-              <div className="hidden lg:block relative h-[600px] w-full max-w-[620px]">
-                <PhoneMockup
-                  screenshot={s.timer}
-                  alt={t('home.alt.timer')}
-                  size="xl"
-                  style={{ position: 'absolute', left: '0%', top: '50%', transform: 'translateY(-50%) rotate(-7deg)' }}
-                  zIndex={1}
-                />
-                <PhoneMockup
-                  screenshot={s.planner}
-                  alt={t('home.alt.planner')}
-                  size="xl"
-                  style={{ position: 'absolute', right: '0%', top: '50%', transform: 'translateY(-50%) rotate(7deg)' }}
-                  zIndex={1}
-                />
-                <div className="absolute left-1/2 top-1/2 z-10 w-[280px] -translate-x-1/2 -translate-y-1/2">
-                  <VideoFacade
-                    videoId={youtubeId('training', locale)}
-                    title={t('home.hero.videoTitle')}
-                    poster={s.trainingLibrary}
-                    playLabel={t('home.video.play')}
-                  />
-                </div>
+              <div className="lg:hidden w-[250px] max-w-[72vw]">{heroVideo}</div>
+              <div className="hidden lg:block relative w-full max-w-[800px] aspect-[800/620]">
+                {heroFan.map((p) => (
+                  <div
+                    key={p.alt}
+                    className="absolute top-1/2"
+                    style={{
+                      left: `${p.cx - p.width / 2}%`,
+                      width: `${p.width}%`,
+                      zIndex: p.z,
+                      transform: `translateY(calc(-50% + ${p.dy}%)) rotate(${p.deg}deg)`,
+                    }}
+                  >
+                    <PhoneMockup screenshot={p.screenshot} alt={t(`home.alt.${p.alt}`)} size="3xl" className="!w-full" />
+                  </div>
+                ))}
+                {/* Centre: the video. For a plain screenshot instead, replace {heroVideo} with
+                    <PhoneMockup screenshot={s.trainingDraw} alt={t('home.alt.trainingDraw')} size="3xl" className="!w-full" />
+                    and drop the privacy note below. */}
+                <div className="absolute left-1/2 top-1/2 z-10 w-[31%] -translate-x-1/2 -translate-y-1/2">{heroVideo}</div>
               </div>
               <p className="mt-3 max-w-[300px] text-center text-xs text-slate-500">{t('home.video.privacy')}</p>
               <div className="lg:hidden mt-6">{trustList}</div>

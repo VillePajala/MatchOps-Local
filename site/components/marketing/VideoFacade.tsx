@@ -10,6 +10,8 @@ interface VideoFacadeProps {
   poster: string;
   /** Short label under the play button, e.g. "Katso video". */
   playLabel: string;
+  /** A brighter poster (85 % instead of 70 %), for posters that should read clearly. */
+  brightPoster?: boolean;
   className?: string;
 }
 
@@ -19,7 +21,7 @@ interface VideoFacadeProps {
  * or set by Google on page view. On click the privacy-enhanced
  * youtube-nocookie.com player replaces the poster and starts playing.
  */
-export default function VideoFacade({ videoId, title, poster, playLabel, className = '' }: VideoFacadeProps) {
+export default function VideoFacade({ videoId, title, poster, playLabel, brightPoster = false, className = '' }: VideoFacadeProps) {
   const [playing, setPlaying] = useState(false);
 
   return (
@@ -47,7 +49,9 @@ export default function VideoFacade({ videoId, title, poster, playLabel, classNa
             alt=""
             fill
             sizes="300px"
-            className="object-cover object-top opacity-70 transition-opacity group-hover:opacity-80"
+            className={`object-cover object-top transition-opacity ${
+              brightPoster ? 'opacity-85 group-hover:opacity-95' : 'opacity-70 group-hover:opacity-80'
+            }`}
           />
           <span className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-slate-950/10" />
           <span className="absolute inset-0 flex flex-col items-center justify-center gap-3">
