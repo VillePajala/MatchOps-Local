@@ -3,6 +3,12 @@
   "releases": [
     {
       "date": "2026-12-16",
+      "internal": true,
+      "en": ["Internal fix."],
+      "fi": ["Sisäinen korjaus."]
+    },
+    {
+      "date": "2026-12-16",
       "en": ["Small fixes and improvements."],
       "fi": ["Pieniä korjauksia ja parannuksia."]
     },
