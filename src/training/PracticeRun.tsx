@@ -252,8 +252,31 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
   // Owner r24: two rows - stop, previous and "+1 min" over a full-width "Seuraava" - so the next
   // button's text never runs out of room (it overflowed next to "+1 min" at 320-360 px and with a
   // large font).
+  //
+  // r25: the clock sits in the fixed footer, over the controls, so it is always on screen
+  // (it scrolled out under the two-row controls on a short phone, 320-360 px). Its size
+  // follows the screen's width AND height: large, but never more than ~14 % of the height.
   const controls = (
     <div className="flex flex-col gap-2" aria-hidden={covered ? true : undefined} data-testid="card-timer">
+      <div className="flex flex-col items-center" aria-live="off" data-testid="run-clock">
+        <p
+          className={`font-display font-extrabold leading-[0.95] tabular-nums tracking-tight transition-colors ${warning ? 'text-action' : 'text-ink'}`}
+          style={{ fontSize: 'min(120px, 30vw, 14dvh)' }}
+          data-testid="timer-remaining"
+          data-warning={warning ? 'true' : undefined}
+        >
+          {formatSeconds(remaining)}
+        </p>
+        <p className="text-[16px] font-medium text-ink-3" data-testid="run-caption">
+          {t('training.run.remainingLeft', 'left')} · {t('training.run.drillEnds', 'drill ends')}{' '}
+          <span className="font-display text-[18px] font-extrabold text-ink">{blockEnd}</span>
+        </p>
+        {status.secondsToRotation !== null && (
+          <p className="mt-1 whitespace-nowrap text-[15px] font-bold text-action" data-testid="timer-rotation">
+            {t('training.card.nextRotation', 'Next change {{time}}', { time: formatSeconds(status.secondsToRotation) })}
+          </p>
+        )}
+      </div>
       <div className="flex items-center gap-2.5">
         <button
           type="button"
@@ -378,26 +401,6 @@ export default function PracticeRun({ session, timer, status, covered, onNext, o
               <RunPoints points={item?.coachingPoints} />
             </>
           )}
-
-          <div className="flex flex-col items-center" aria-live="off">
-            <p
-              className={`font-display font-extrabold leading-[0.95] tabular-nums tracking-tight transition-colors ${warning ? 'text-action' : 'text-ink'}`}
-              style={{ fontSize: 'min(150px, 37vw)' }}
-              data-testid="timer-remaining"
-              data-warning={warning ? 'true' : undefined}
-            >
-              {formatSeconds(remaining)}
-            </p>
-            <p className="text-[16px] font-medium text-ink-3" data-testid="run-caption">
-              {t('training.run.remainingLeft', 'left')} · {t('training.run.drillEnds', 'drill ends')}{' '}
-              <span className="font-display text-[18px] font-extrabold text-ink">{blockEnd}</span>
-            </p>
-            {status.secondsToRotation !== null && (
-              <p className="mt-1 whitespace-nowrap text-[15px] font-bold text-action" data-testid="timer-rotation">
-                {t('training.card.nextRotation', 'Next change {{time}}', { time: formatSeconds(status.secondsToRotation) })}
-              </p>
-            )}
-          </div>
 
           <div className="flex items-center gap-3.5 rounded-[18px] border border-white/10 bg-surface/80 p-3" data-testid="run-next">
             <span

@@ -4701,7 +4701,8 @@
       "playersMinLess": "Vähemmän pelaajia, vähintään",
       "playersMinMore": "Enemmän pelaajia, vähintään",
       "playersMaxLess": "Vähemmän pelaajia, enintään",
-      "playersMaxMore": "Enemmän pelaajia, enintään"
+      "playersMaxMore": "Enemmän pelaajia, enintään",
+      "removeFromPractice": "Poista treenistä"
     },
     "diagram": {
       "area": "Alue",
@@ -5009,7 +5010,6 @@
       "emptyBody": "Harjoitustapahtumassa ei ole vielä harjoitteita. Voit lisätä ne myöhemmin.",
       "emptySave": "Tallenna silti",
       "emptyTitle": "Tallennetaanko ilman harjoitteita?",
-      "removed": "Poistettu: {{name}}",
       "undoRemove": "Kumoa",
       "splitEven": "Jaa aika tasan",
       "splitDone": "Aika jaettu tasan.",
@@ -5030,17 +5030,14 @@
       "wholeAgeGroup": "Koko ikäluokka",
       "share": "Jaa",
       "menu": "Lisää toimintoja",
-      "removeMode": "Poista harjoitteita",
-      "removeDone": "Lopeta poistaminen",
-      "removingHint": "Poista harjoite roskakorin napista.",
-      "menuEmpty": "Ei vielä toimintoja.",
       "lastNote": "Viimeksi:",
       "themeMore": "Lisää teemoja…",
       "addDrillShort": "Harjoite",
       "addBreak": "Tauko",
-      "menuSplitHint": "Sama minuuttimäärä jokaiselle harjoitteelle",
-      "menuRemoveHint": "Jokaiselle riville tulee roskakori",
-      "menuDeleteHint": "Kysyy ensin varmistuksen"
+      "menuDeleteHint": "Kysyy ensin varmistuksen",
+      "removedDrill": "Harjoite poistettu",
+      "removedBreak": "Tauko poistettu",
+      "sameTime": "Samaan aikaan on jo treeni"
     },
     "sessions": {
       "emptyBody": "Kokoa harjoitustapahtuma: valitse harjoitteet kirjastosta tai tee uusia.",
@@ -5666,10 +5663,10 @@
       "held": "Pidetty",
       "here": "{{here}}/{{total}} paikalla",
       "plan": "Suunnitelma",
-      "reopen": "Palauta suunnitelluksi",
-      "reopenTitle": "Palautetaanko suunnitelluksi?",
-      "reopenBody": "Harjoitustapahtuma palaa suunnitelluksi. Muistiinpano säilyy.",
-      "reopenConfirm": "Palauta"
+      "reopen": "Merkitse pitämättömäksi",
+      "reopenTitle": "Merkitäänkö treeni pitämättömäksi?",
+      "reopenBody": "Treeni näkyy taas suunniteltuna. Muistiinpano säilyy.",
+      "reopenConfirm": "Merkitse pitämättömäksi"
     },
     "run": {
       "addMinuteLabel": "Minuutti lisää tähän harjoitteeseen",
@@ -6011,5 +6008,19 @@
     "body": "Samsung Internetin tumma tila muuttaa sovelluksen värejä. Avaa sovellus Chromessa, tai paina selaimen ⋮-valikkoa ja poista Tummat sivustot käytöstä.",
     "openInChrome": "Avaa Chromessa",
     "close": "Sulje"
+  },
+  "treenitIntro": {
+    "eyebrow": "Uutta",
+    "title": "Treenit",
+    "subline": "Treenit ja pelit samassa sovelluksessa.",
+    "point1Title": "Valmiit harjoitteet",
+    "point1Body": "Valitse 45 harjoitteesta, kopioi ja muokkaa.",
+    "point2Title": "Omat harjoitteet",
+    "point2Body": "Piirrä pelaajat, välineet ja syötöt vaiheittain.",
+    "point3Title": "Treeni kentällä",
+    "point3Body": "Vedä treeni harjoite kerrallaan kellon kanssa.",
+    "open": "Avaa Treenit",
+    "later": "Myöhemmin",
+    "video": "Katso video ({{length}})"
   }
 }
