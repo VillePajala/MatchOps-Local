@@ -16,6 +16,7 @@ import {
   kindOfNoun,
   kindOfText,
   kindsFor,
+  kindIconType,
   resolveEquipment,
   syncEquipment,
 } from '../equipment';
@@ -312,6 +313,22 @@ describe('futsal and the bench (owner r18)', () => {
     expect(diagramEquipment(diagramWith([{ type: 'bench', x: 34, y: 50 }]))).toEqual([{ kind: 'bench', count: 1, perPlayer: false }]);
     expect(kindOfText('penkki')?.kind).toBe('bench');
     expect(kindOfText('futsalpalloa')?.kind).toBe('futsal_ball');
+  });
+
+  /** Owner r24: the futsal goal is its own item, "Futsalmaali" - every goal on a futsal drawing is the 3 x 2 m one. */
+  it('a goal on a futsal drawing is a futsal goal, whatever its stored size; "futsalmaali" reads back as one', () => {
+    const goals: DrillDiagramObject[] = [{ type: 'goal', x: 34, y: 0, goalSize: 'small' }, { type: 'goal', x: 34, y: 100, goalSize: '8v8' }];
+    expect(diagramEquipment(diagramWith(goals, 'futsal'))).toEqual([{ kind: 'futsal_goal', count: 2, perPlayer: false }]);
+    expect(diagramEquipment(diagramWith(goals))).toEqual([
+      { kind: 'goal_3x2', count: 1, perPlayer: false },
+      { kind: 'goal_8v8', count: 1, perPlayer: false },
+    ]);
+    expect(kindOfText('futsalmaalit')?.kind).toBe('futsal_goal');
+    expect(kindOfText('futsal goal')?.kind).toBe('futsal_goal');
+    expect(kindIconType('futsal_goal')).toBe('goal');
+    expect(kindsFor('futsal')).toContain('futsal_goal');
+    expect(kindsFor('futsal')).not.toContain('goal_3x2');
+    expect(kindsFor('soccer')).not.toContain('futsal_goal');
   });
 
   it('futsal offers the futsal ball and no corner flag; football the other way round', () => {

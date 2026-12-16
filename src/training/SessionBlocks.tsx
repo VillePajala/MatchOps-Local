@@ -271,7 +271,7 @@ function ReorderControls({ block, index, count, onMove, dragHandle, dragHint, si
           data-reorder-index={index}
           aria-label={t('training.session.dragHandle', 'Reorder: {{name}}', { name })}
           aria-describedby="session-drag-hint"
-          className={`flex ${size} flex-shrink-0 cursor-grab touch-none items-center justify-center rounded-[12px] text-ink-3 transition-colors hover:text-ink active:cursor-grabbing active:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+          className={`flex ${size} flex-shrink-0 cursor-grab select-none items-center justify-center rounded-[12px] text-ink-3 transition-colors hover:text-ink active:cursor-grabbing active:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
             dragHint ? 'text-action shadow-[inset_0_0_0_2px_var(--color-action)]' : ''
           }`}
           data-testid="block-drag"

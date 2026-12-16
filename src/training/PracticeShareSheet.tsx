@@ -130,8 +130,8 @@ export default function PracticeShareSheet({
             {kind === 'images'
               ? t('training.share.imagesBody', 'An overview, then one picture per drill: to read on the field, no PDF reader needed.')
               : TRAINING_GROUPS_ENABLED
-                ? t('training.share.pdfBody', 'A4 pages: the whole practice session on page 1 (running order, every drill as a picture, equipment), then who leads where, the groups and each drill on its own page.')
-                : t('training.share.pdfBodyPlain', 'A4 pages: the whole practice session on page 1 (running order, every drill as a picture, equipment), then each drill on its own page.')}
+                ? t('training.share.pdfBody', 'Page 1 has the whole practice session (running order, every drill as a picture, equipment), then who leads where, the groups and each drill on its own page.')
+                : t('training.share.pdfBodyPlain', 'Page 1 has the whole practice session (running order, every drill as a picture, equipment), then each drill on its own page.')}
           </span>
         </span>
         {state.step === 'making' && state.kind === kind && (
@@ -215,13 +215,13 @@ export default function PracticeShareSheet({
               className={`${secondaryButtonStyle} border-0 shadow-none! text-ink-2`}
               data-testid="share-back"
             >
-              {t('training.share.other', 'Make the other format')}
+              {t('training.share.back', 'Back')}
             </button>
           </>
         ) : (
           <>
             <p className={`${subtextStyle} text-[14px]!`} data-testid="share-hint">
-              {t('training.share.oneTap', 'Tap a format: the files are made and saved on this device.')}
+              {t('training.share.oneTap', 'Choose a format. The files are made and saved on your device.')}
             </p>
             {option('pdf')}
             {option('images')}
@@ -230,11 +230,6 @@ export default function PracticeShareSheet({
                 {t('training.share.failed', 'Could not make the files. Try again.')}
               </p>
             )}
-            <p className={`${subtextStyle} text-[13px]!`}>
-              {TRAINING_GROUPS_ENABLED
-                ? t('training.share.privacy', 'The files are saved to your device, where you can easily share them.')
-                : t('training.share.privacyPlain', 'The files are saved to your device, where you can easily share them.')}
-            </p>
           </>
         )}
       </div>

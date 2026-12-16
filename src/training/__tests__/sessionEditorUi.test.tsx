@@ -2,7 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import SessionEditor from '../SessionEditor';
-import { dropIndex, shiftOf } from '../useDragReorder';
+import { HOLD_MS, HOLD_SLOP_PX, dropIndex, shiftOf } from '../useDragReorder';
 import { getStarterDrills } from '../starterDrills';
 import TrainingHomePanel, { TrainingPanelModal } from '../TrainingHomePanel';
 import { HomeRunningPracticeChip, NextTrainingCard, TrainingWeekStrip, slimWhen } from '../TrainingThisWeek';
@@ -264,9 +264,10 @@ describe('SessionEditor: the harjoitteet', () => {
       expect(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-up')).toHaveClass('sr-only');
       expect(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-up')).toHaveAttribute('tabindex', '-1');
       expect(handle(0)).toHaveAccessibleName('Reorder: Alpha');
-      expect(handle(0).style.touchAction).toBe('none');
+      // r24: a finger may scroll the list over the handles (the row lifts only after a hold).
+      expect(handle(0).style.touchAction).toBe('pan-y');
       layRows();
-      fireEvent.pointerDown(handle(0), { button: 0, pointerId: 7, clientY: 50 });
+      fireEvent.pointerDown(handle(0), { button: 0, pointerType: 'mouse', pointerId: 7, clientY: 50 });
       fireEvent.pointerMove(handle(0), { pointerId: 7, clientY: 210 });
       const rows = screen.getAllByTestId('session-block');
       // Past Bravo's middle, not Charlie's: Alpha follows the finger, Bravo slides up.
@@ -294,7 +295,7 @@ describe('SessionEditor: the harjoitteet', () => {
       // The grip: 48 px tall (r5: a slim ⋮⋮ column beside the minutes).
       expect(handle(0).className).toMatch(/\bh-12\b/);
       layRows();
-      fireEvent.pointerDown(handle(1), { button: 0, pointerId: 9, clientY: 150 });
+      fireEvent.pointerDown(handle(1), { button: 0, pointerType: 'mouse', pointerId: 9, clientY: 150 });
       fireEvent.pointerUp(handle(1), { pointerId: 9, clientY: 150 });
       expect(screen.queryByTestId('block-drag-hint')).not.toBeInTheDocument();
       expect(window.localStorage.getItem('matchops.training.dragHintSeen')).toBe('1');
@@ -314,11 +315,11 @@ describe('SessionEditor: the harjoitteet', () => {
     it('a cancelled drag, a lost capture or Escape puts the row back (the editor stays open)', () => {
       const { onClose } = renderEditor(three());
       layRows();
-      fireEvent.pointerDown(handle(2), { button: 0, pointerId: 3, clientY: 250 });
+      fireEvent.pointerDown(handle(2), { button: 0, pointerType: 'mouse', pointerId: 3, clientY: 250 });
       fireEvent.pointerMove(handle(2), { pointerId: 3, clientY: 20 });
       fireEvent.pointerCancel(handle(2), { pointerId: 3 });
       expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']);
-      fireEvent.pointerDown(handle(2), { button: 0, pointerId: 4, clientY: 250 });
+      fireEvent.pointerDown(handle(2), { button: 0, pointerType: 'mouse', pointerId: 4, clientY: 250 });
       fireEvent.pointerMove(handle(2), { pointerId: 4, clientY: 20 });
       act(() => {
         fireEvent.keyDown(window, { key: 'Escape' });
@@ -326,13 +327,88 @@ describe('SessionEditor: the harjoitteet', () => {
       fireEvent.pointerUp(handle(2), { pointerId: 4, clientY: 20 });
       expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']);
       // Capture lost without a pointerup (a system gesture): back too.
-      fireEvent.pointerDown(handle(2), { button: 0, pointerId: 5, clientY: 250 });
+      fireEvent.pointerDown(handle(2), { button: 0, pointerType: 'mouse', pointerId: 5, clientY: 250 });
       fireEvent.pointerMove(handle(2), { pointerId: 5, clientY: 20 });
       fireEvent(handle(2), new window.PointerEvent('lostpointercapture', { bubbles: true, pointerId: 5 }));
       expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']);
       expect(screen.getAllByTestId('session-block').every((li) => li.style.transform === '')).toBe(true);
       expect(onClose).not.toHaveBeenCalled();
       expect(screen.getByTestId('session-editor')).toBeInTheDocument();
+    });
+
+    /**
+     * r24 (owner): scrolling the list grabbed a handle and reordered by accident. A finger lifts the
+     * row only after a HOLD_MS press without moving; a finger that moves first is a scroll.
+     * @critical
+     */
+    describe('a finger: press and hold (r24)', () => {
+      beforeEach(() => jest.useFakeTimers());
+      afterEach(() => jest.useRealTimers());
+
+      it('a finger that moves at once scrolls: no row lifts, nothing reorders', () => {
+        renderEditor(three());
+        layRows();
+        fireEvent.pointerDown(handle(0), { button: 0, pointerType: 'touch', pointerId: 11, clientX: 10, clientY: 50 });
+        fireEvent.pointerMove(handle(0), { pointerType: 'touch', pointerId: 11, clientX: 10, clientY: 50 + HOLD_SLOP_PX + 2 });
+        act(() => {
+          jest.advanceTimersByTime(HOLD_MS + 50);
+        });
+        fireEvent.pointerMove(handle(0), { pointerType: 'touch', pointerId: 11, clientX: 10, clientY: 260 });
+        fireEvent.pointerUp(handle(0), { pointerType: 'touch', pointerId: 11, clientX: 10, clientY: 260 });
+        expect(screen.getAllByTestId('session-block').every((li) => li.style.transform === '')).toBe(true);
+        expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']);
+      });
+
+      it('a quick tap or a press let go before the hold lifts nothing', () => {
+        renderEditor(three());
+        layRows();
+        fireEvent.pointerDown(handle(1), { button: 0, pointerType: 'touch', pointerId: 12, clientX: 10, clientY: 150 });
+        act(() => {
+          jest.advanceTimersByTime(HOLD_MS - 20);
+        });
+        fireEvent.pointerUp(handle(1), { pointerType: 'touch', pointerId: 12, clientX: 10, clientY: 150 });
+        act(() => {
+          jest.advanceTimersByTime(500);
+        });
+        expect(screen.getAllByTestId('session-block').every((li) => li.style.position === '')).toBe(true);
+        expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']);
+      });
+
+      it('a hold lifts the row; it then follows the finger and drops; the page does not scroll meanwhile', () => {
+        renderEditor(three());
+        layRows();
+        fireEvent.pointerDown(handle(0), { button: 0, pointerType: 'touch', pointerId: 13, clientX: 10, clientY: 50 });
+        // A tremble inside the slop does not cancel the hold.
+        fireEvent.pointerMove(handle(0), { pointerType: 'touch', pointerId: 13, clientX: 12, clientY: 53 });
+        act(() => {
+          jest.advanceTimersByTime(HOLD_MS);
+        });
+        const rows = screen.getAllByTestId('session-block');
+        expect(rows[0].style.position).toBe('relative');
+        // The lifted row keeps the page still: a touchmove is cancelled.
+        const move = new Event('touchmove', { bubbles: true, cancelable: true });
+        window.dispatchEvent(move);
+        expect(move.defaultPrevented).toBe(true);
+        fireEvent.pointerMove(handle(0), { pointerType: 'touch', pointerId: 13, clientX: 12, clientY: 213 });
+        expect(rows[0].style.transform).toBe('translateY(160px)');
+        fireEvent.pointerUp(handle(0), { pointerType: 'touch', pointerId: 13, clientX: 12, clientY: 213 });
+        expect(titles()).toEqual(['Bravo', 'Alpha', 'Charlie']);
+        // After the drop the page scrolls again.
+        const after = new Event('touchmove', { bubbles: true, cancelable: true });
+        window.dispatchEvent(after);
+        expect(after.defaultPrevented).toBe(false);
+      });
+
+      it('the browser taking the scroll (pointercancel) before the hold lets the press go', () => {
+        renderEditor(three());
+        layRows();
+        fireEvent.pointerDown(handle(2), { button: 0, pointerType: 'touch', pointerId: 14, clientX: 10, clientY: 250 });
+        fireEvent.pointerCancel(handle(2), { pointerType: 'touch', pointerId: 14 });
+        act(() => {
+          jest.advanceTimersByTime(HOLD_MS + 50);
+        });
+        expect(screen.getAllByTestId('session-block').every((li) => li.style.position === '')).toBe(true);
+      });
     });
 
     it('the arrow keys on a handle move the row one place; the screen reader buttons still work', () => {
@@ -1438,8 +1514,8 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
       session({ id: 'c', date: iso(-3), theme: 'Rohkeus' }),
     ];
     const { onSave } = renderEditor(blank());
-    // Fix B: the card shows the two most used; "+ theme" opens them all with the field.
-    expect(screen.getAllByTestId('session-theme-chip').map((c) => c.textContent)).toEqual(['Pienpelit', 'Rohkeus']);
+    // r24: the card's scrolling row shows the most used first; "More themes…" opens them all with the field.
+    expect(screen.getAllByTestId('session-theme-chip').map((c) => c.textContent).slice(0, 3)).toEqual(['Pienpelit', 'Rohkeus', 'warmup']);
     fireEvent.click(screen.getByTestId('session-theme-new'));
     const chips = screen.getAllByTestId('session-theme-chip').map((c) => c.textContent);
     // The mocked t returns the focus tag id as its label.
@@ -1453,28 +1529,35 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     expect(onSave.mock.calls[0][0]).toMatchObject({ theme: 'Rohkeus ja 1v1' });
   });
 
-  /** Fix B (r5 mockup 3a): compact in the card - the chosen theme first, wrapping, never a sideways-scrolling row. */
-  it('theme chips: the chosen theme first and the most used up to two; "+ theme" opens all and the field, "Done" closes', () => {
+  /**
+   * r24 (owner): the r5 two chips read as if only two themes existed. The card shows up to eight in one
+   * row that scrolls sideways (the chosen one first), and "More themes…" opens all of them, wrapped, with the field.
+   */
+  it('theme chips: the chosen theme first, up to eight in a scrolling row; "More themes…" opens all and the field, "Done" closes', () => {
     mockSessions = [session({ id: 'a', date: iso(-7), theme: 'Rohkeus' })];
     // 1 own theme + 10 focus tags = 11 options; the chosen one is the 11th.
     renderEditor(blank({ theme: 'physical' }));
     const shown = () => screen.getAllByTestId('session-theme-chip').map((c) => c.textContent);
-    expect(shown()).toEqual(['physical', 'Rohkeus']);
+    expect(shown()).toHaveLength(8);
+    expect(shown().slice(0, 3)).toEqual(['physical', 'Rohkeus', 'warmup']);
     expect(screen.getByRole('button', { name: 'physical', pressed: true })).toBeInTheDocument();
-    expect(screen.getByTestId('session-theme-chips').className).toContain('flex-wrap');
-    expect(screen.getByTestId('session-theme-chips').className).not.toContain('overflow-x-auto');
+    const row = screen.getByTestId('session-theme-chips');
+    expect(row.className).toContain('overflow-x-auto');
+    expect(row.className).not.toContain('flex-wrap');
     const more = screen.getByTestId('session-theme-new');
+    expect(more).toHaveTextContent('More themes…');
     expect(more).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByTestId('session-theme')).not.toBeInTheDocument();
     fireEvent.click(more);
     expect(shown()).toHaveLength(11);
+    expect(screen.getByTestId('session-theme-chips').className).toContain('flex-wrap');
     expect(screen.getByTestId('session-theme')).toHaveValue('physical');
     expect(more).toHaveTextContent('Done');
     fireEvent.click(more);
-    expect(shown()).toHaveLength(2);
-    // Clearing the choice shows the two most used.
+    expect(shown()).toHaveLength(8);
+    // Clearing the choice shows the most used first.
     fireEvent.click(screen.getByRole('button', { name: 'physical', pressed: true }));
-    expect(shown()).toEqual(['Rohkeus', 'warmup']);
+    expect(shown().slice(0, 2)).toEqual(['Rohkeus', 'warmup']);
   });
 
   it('a typed theme that is not a chip shows first, as the chosen chip', () => {

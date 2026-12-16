@@ -910,7 +910,9 @@ describe('Translation File Validation', () => {
       // r19 pieces of the pitch + Laji for everyone: +training.diagram.pieceTitle / pieceHint / pieceName,
       // pieceSide.left / right, pieceRow.* 6, appGuide.draw.piece(Label), appGuide.trainingSport. 5260.
       // r20 futsal court size: +training.diagram.courtSizeLabel / courtSizeSmallHall, appGuide.draw.courtSize(Label). 5264.
-      expect(enKeys.length).toBe(5264);
+      // r24: -share.privacy / privacyPlain, +equipment.kind.futsal_goal_one / _other, +diagram.tool.futsalGoal
+      // (themeNew -> themeMore and share.other -> back are renames). 5265.
+      expect(enKeys.length).toBe(5265);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1215,8 +1217,8 @@ describe('Translation File Validation', () => {
       // Merged with master (#1213 departure drive time: +2). 5136.
       // Editor layout r6d: +9 (see EN above). 5145.
       // Player names in statistics (master, +4, see EN above). 5149.
-      // r9 editor menu + phase popover + guide + Kiinnitys (see EN above). 5194; r11 -startHint: 5193; r13 (see EN above): 5206; r14 (see EN above): 5233; r15 (see EN above): 5235; r17 (see EN above): 5238; r18 (see EN above): 5246; r19 (see EN above): 5260; r20 (see EN above): 5264.
-      expect(fiKeys.length).toBe(5264);
+      // r9 editor menu + phase popover + guide + Kiinnitys (see EN above). 5194; r11 -startHint: 5193; r13 (see EN above): 5206; r14 (see EN above): 5233; r15 (see EN above): 5235; r17 (see EN above): 5238; r18 (see EN above): 5246; r19 (see EN above): 5260; r20 (see EN above): 5264; r24 (see EN above): 5265.
+      expect(fiKeys.length).toBe(5265);
     });
   });
 });

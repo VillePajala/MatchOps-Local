@@ -216,14 +216,19 @@ describe('PracticeCard: the session at a glance', () => {
   });
 
   /** C2: the timer's main button has a short label (its full name for assistive tech) and takes the rest of its own row. */
-  it('the running timer keeps its controls on their own row with a short Next label', () => {
+  /** Owner r24: "Seuraava" overflowed beside "+1 min"; it now has a full-width row of its own under the other controls. */
+  it('the running timer keeps its controls on their own row; Next has a full-width row of its own', () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0) });
     renderCard(cardSession());
     fireEvent.click(screen.getByTestId('timer-start'));
     const next = screen.getByTestId('timer-next');
     expect(next).toHaveTextContent(/^Next$/);
     expect(next).toHaveAccessibleName('Next drill');
-    expect(next.className.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'min-w-0', 'whitespace-nowrap']));
+    expect(next.className.split(' ')).toEqual(expect.arrayContaining(['w-full', 'min-h-14']));
+    // Stop, previous and "+1 min" share the row above it; Next is not in that row.
+    const add = screen.getByTestId('timer-add-minute');
+    expect(add.parentElement?.contains(screen.getByTestId('timer-stop'))).toBe(true);
+    expect(add.parentElement?.contains(next)).toBe(false);
     // The time and the controls are not on one line: the remaining time is in a row above the buttons.
     const remaining = screen.getByTestId('timer-remaining');
     expect(remaining.parentElement?.contains(next)).toBe(false);

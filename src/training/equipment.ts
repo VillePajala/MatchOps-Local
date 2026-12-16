@@ -37,6 +37,7 @@ export const EQUIPMENT_KINDS = [
   'ball',
   'goal_small',
   'goal_3x2',
+  'futsal_goal',
   'goal_8v8',
   'goal',
   'bib',
@@ -55,9 +56,14 @@ export const EQUIPMENT_KINDS = [
 ] as const;
 export type EquipmentKind = (typeof EQUIPMENT_KINDS)[number];
 
-/** The types "+ Lisää väline" offers for a drill of this sport: futsal has the futsal ball, no ball or corner flag. */
+/**
+ * The types "+ Lisää väline" offers for a drill of this sport: futsal has the futsal ball and the futsal
+ * goal (owner r24: "Futsalmaali", the 3 x 2 m goal), no ball, small 3 x 2 m goal or corner flag.
+ */
+const FUTSAL_ONLY: readonly EquipmentKind[] = ['futsal_ball', 'futsal_goal'];
+const NOT_ON_FUTSAL: readonly EquipmentKind[] = ['ball', 'goal_3x2', 'corner_flag'];
 export const kindsFor = (court: GameType): readonly EquipmentKind[] =>
-  EQUIPMENT_KINDS.filter((k) => (court === 'futsal' ? k !== 'ball' && k !== 'corner_flag' : k !== 'futsal_ball'));
+  EQUIPMENT_KINDS.filter((k) => (court === 'futsal' ? !NOT_ON_FUTSAL.includes(k) : !FUTSAL_ONLY.includes(k)));
 
 export const isEquipmentKind = (value: unknown): value is EquipmentKind =>
   typeof value === 'string' && (EQUIPMENT_KINDS as readonly string[]).includes(value);
@@ -72,6 +78,7 @@ export const EQUIPMENT_KIND_FALLBACK: Record<EquipmentKind, [string, string]> = 
   ball: ['ball', 'balls'],
   goal_small: ['mini goal', 'mini goals'],
   goal_3x2: ['small goal 3 × 2 m', 'small goals 3 × 2 m'],
+  futsal_goal: ['futsal goal', 'futsal goals'],
   goal_8v8: ['8v8 goal', '8v8 goals'],
   goal: ['goal', 'goals'],
   bib: ['bib', 'bibs'],
@@ -100,7 +107,8 @@ const KIND_WORDS: Record<EquipmentKind, readonly string[]> = {
     'pikkumaali', 'pikkumaalit', 'pikkumaalia', 'pikkumaaleja', 'pienmaali', 'pienmaalit', 'pienmaalia', 'pieni maali', 'pienet maalit', 'pientä maalia',
     'small goal', 'small goals', 'mini goal', 'mini goals',
   ],
-  goal_3x2: ['pieni maali 3 × 2 m', 'pientä maalia 3 × 2 m', 'käsipallomaali', 'käsipallomaalit', 'käsipallomaalia', 'futsalmaali', 'futsalmaalit', 'futsalmaalia', 'small goal 3 × 2 m', 'small goals 3 × 2 m', 'handball goal', 'handball goals', 'futsal goal', 'futsal goals'],
+  goal_3x2: ['pieni maali 3 × 2 m', 'pientä maalia 3 × 2 m', 'käsipallomaali', 'käsipallomaalit', 'käsipallomaalia', 'small goal 3 × 2 m', 'small goals 3 × 2 m', 'handball goal', 'handball goals'],
+  futsal_goal: ['futsalmaali', 'futsalmaalit', 'futsalmaalia', 'futsalmaaleja', 'futsal goal', 'futsal goals'],
   goal_8v8: ['8v8-maali', '8v8-maalit', '8v8-maalia', '8v8-maaleja', '8v8 goal', '8v8 goals'],
   goal: ['maali', 'maalit', 'maalia', 'maaleja', 'iso maali', 'isot maalit', 'isoa maalia', 'goal', 'goals', 'full-size goal', 'full-size goals'],
   bib: ['liivi', 'liivit', 'liiviä', 'liivejä', 'bib', 'bibs'],
@@ -190,7 +198,7 @@ const goalKind = (o: DrillDiagram['objects'][number]): EquipmentKind =>
 
 /** The diagram thing a kind's picture shows (the sized goals draw as a goal). */
 export const kindIconType = (kind: Exclude<EquipmentKind, 'bib'>): DrillObjectType =>
-  kind === 'goal_3x2' || kind === 'goal_8v8' ? 'goal' : kind === 'futsal_ball' ? 'ball' : kind;
+  kind === 'goal_3x2' || kind === 'goal_8v8' || kind === 'futsal_goal' ? 'goal' : kind === 'futsal_ball' ? 'ball' : kind;
 
 /** How many of its kind one thing on the diagram is (a gate: two cones). */
 const OBJECT_COUNT: Partial<Record<DrillObjectType, number>> = { gate: 2 };
@@ -212,10 +220,11 @@ export function diagramEquipment(diagram: DrillDiagram | null | undefined): Diag
   if (!diagram) return [];
   const counts = new Map<EquipmentKind, number>();
   let ballStack = false;
-  // On a futsal drawing (owner r18) the ball is the futsal ball (the same picture, its own name).
+  // On a futsal drawing (owner r18) the ball is the futsal ball (the same picture, its own name), and
+  // a goal is the futsal goal (owner r24: every goal there is drawn as the 3 x 2 m futsal goal).
   const futsal = diagram.court === 'futsal';
   for (const o of diagram.objects) {
-    const plain = o.type === 'goal' ? goalKind(o) : OBJECT_KIND[o.type];
+    const plain = o.type === 'goal' ? (futsal ? 'futsal_goal' : goalKind(o)) : OBJECT_KIND[o.type];
     const kind = futsal && plain === 'ball' ? 'futsal_ball' : plain;
     if (!kind) continue;
     if (o.type === 'balls') ballStack = true;
