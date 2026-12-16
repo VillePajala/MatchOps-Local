@@ -3,8 +3,8 @@
   "releases": [
     {
       "date": "2026-12-16",
-      "en": ["Bug fix: on phones with automatic dark mode, the app's colours no longer turn dark or murky."],
-      "fi": ["Korjaus: sovelluksen värit eivät enää tummu tai sotkeudu puhelimissa, joissa on automaattinen tumma tila."]
+      "en": ["Small fixes and improvements."],
+      "fi": ["Pieniä korjauksia ja parannuksia."]
     },
     {
       "date": "2026-12-12",
