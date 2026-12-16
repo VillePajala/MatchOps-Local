@@ -286,8 +286,9 @@
 :root {
   /* The app is dark-only: say so, so the browser draws form controls, scrollbars and
      date / select pickers dark and its automatic dark mode leaves our colours alone
-     (with the color-scheme meta from layout.tsx's viewport export). */
-  color-scheme: dark;
+     (with the color-scheme meta in layout.tsx's <head>). `only` opts out of every
+     forced-dark path (plain `dark` did not stop Samsung Internet's). */
+  color-scheme: only dark;
   /* slate-900 — the app is always dark-themed (StartScreen, login, modals all
      use slate-900). Matching the body background to the app means that if the
      dynamic viewport height (100dvh) briefly resolves shorter than the visible
