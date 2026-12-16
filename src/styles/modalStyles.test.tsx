@@ -7,7 +7,8 @@
  * @critical
  */
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import i18n from '@/i18n';
 import '@testing-library/jest-dom';
 import {
   modalContainerStyle,
@@ -15,6 +16,9 @@ import {
   ModalContainer,
   DialogBackdrop,
   WizardBackdrop,
+  titleStyleFor,
+  titleStyle,
+  CollapsibleModalHeader,
 } from './modalStyles';
 
 describe('modal safe-area padding', () => {
@@ -48,5 +52,55 @@ describe('modal safe-area padding', () => {
     expect(inner.className).toContain('pt-[max(1rem,env(safe-area-inset-top))]');
     expect(inner.className).toContain('pb-[max(1rem,env(safe-area-inset-bottom))]');
     expect(inner.className).toContain('px-4');
+  });
+});
+
+describe('modal title size steps (r23)', () => {
+  it('a short title keeps the default size', () => {
+    expect(titleStyleFor('Practice session')).toBe(titleStyle);
+  });
+
+  it('a long title of short words takes one step down', () => {
+    expect(titleStyleFor('Pelaajien arviointi ottelussa')).toContain('text-[clamp(1.375rem,6.4vw,1.625rem)]');
+  });
+
+  /** @edge-case "Harjoitustapahtuma" broke "Harjoitustapahtum / a" at 360 px. */
+  it('a title with an 18+ letter word takes two steps down', () => {
+    expect(titleStyleFor('Harjoitustapahtuma')).toContain('text-[clamp(1.25rem,5.6vw,1.625rem)]');
+    expect(titleStyleFor('Uusi harjoitustapahtuma')).toContain('text-[clamp(1.25rem,5.6vw,1.625rem)]');
+  });
+
+  it('a hyphenated compound can wrap at its hyphen, so it is not one long word', () => {
+    expect(titleStyleFor('Harjoitus-tapahtuma')).toContain('text-[clamp(1.375rem,6.4vw,1.625rem)]');
+  });
+
+  it('a non-string title keeps the default size', () => {
+    expect(titleStyleFor(<span>x</span>)).toBe(titleStyle);
+  });
+});
+
+describe('modal title hyphenation (r23)', () => {
+  afterEach(async () => {
+    await act(async () => {
+      await i18n.changeLanguage('en');
+    });
+  });
+
+  /** @edge-case Soft hyphens are for the eye only; the heading's name stays plain. */
+  it('in Finnish, shows syllable break points but keeps the accessible name plain', async () => {
+    await act(async () => {
+      await i18n.changeLanguage('fi');
+    });
+    render(<CollapsibleModalHeader title="Harjoitustapahtuma" onClose={() => {}} back />);
+    const heading = screen.getByRole('heading', { name: 'Harjoitustapahtuma' });
+    expect(heading).toHaveClass('hyphens-auto');
+    expect(heading.querySelector('[aria-hidden="true"]')?.textContent).toBe('Har\u00ADjoi\u00ADtus\u00ADta\u00ADpah\u00ADtu\u00ADma');
+  });
+
+  it('in English, renders the title as it is', () => {
+    render(<CollapsibleModalHeader title="Practice session" onClose={() => {}} back />);
+    const heading = screen.getByRole('heading', { name: 'Practice session' });
+    expect(heading.textContent).toBe('Practice session');
+    expect(heading.querySelector('[aria-hidden="true"]')).toBeNull();
   });
 });
