@@ -58,6 +58,12 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: config.themeColor,
+  // The app is dark-only. Declaring it (<meta name="color-scheme" content="dark">,
+  // plus `color-scheme: dark` on :root in globals.css) stops a browser's automatic
+  // dark mode from recolouring the page. Without it, Chrome's auto-dark (which also
+  // renders the Play app, a TWA) darkened the already-dark page: orange buttons,
+  // navy and white scores came out maroon, near-black and dark green on some phones.
+  colorScheme: 'dark',
   width: 'device-width',
   initialScale: 1.0,
   maximumScale: 5.0,

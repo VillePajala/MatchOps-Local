@@ -33,7 +33,9 @@ export default function GlobalError({
   }, [error]);
 
   return (
-    <html lang="fi">
+    // Dark-only, like the app (layout.tsx viewport / globals.css): keeps a browser's
+    // automatic dark mode from recolouring this page too.
+    <html lang="fi" style={{ colorScheme: 'dark' }}>
       <body>
         <div className={styles.errorContainer}>
           <div className={styles.errorCard}>
