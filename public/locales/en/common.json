@@ -4701,7 +4701,8 @@
       "playersMinLess": "Fewer players, fewest",
       "playersMinMore": "More players, fewest",
       "playersMaxLess": "Fewer players, most",
-      "playersMaxMore": "More players, most"
+      "playersMaxMore": "More players, most",
+      "removeFromPractice": "Remove from the practice"
     },
     "diagram": {
       "area": "Area",
@@ -5009,7 +5010,6 @@
       "emptyBody": "This practice session has no drills yet. You can add them later.",
       "emptySave": "Save anyway",
       "emptyTitle": "Save without drills?",
-      "removed": "Removed: {{name}}",
       "undoRemove": "Undo",
       "splitEven": "Split the time evenly",
       "splitDone": "Time split evenly.",
@@ -5030,17 +5030,14 @@
       "wholeAgeGroup": "Whole age group",
       "share": "Share",
       "menu": "More",
-      "removeMode": "Remove drills",
-      "removeDone": "Stop removing",
-      "removingHint": "Tap the bin to remove a drill.",
-      "menuEmpty": "Nothing here yet.",
       "lastNote": "Last time:",
       "themeMore": "More themes…",
       "addDrillShort": "Drill",
       "addBreak": "Break",
-      "menuSplitHint": "The same minutes for every drill",
-      "menuRemoveHint": "A bin appears on each row",
-      "menuDeleteHint": "Asks you first"
+      "menuDeleteHint": "Asks you first",
+      "removedDrill": "Drill removed",
+      "removedBreak": "Break removed",
+      "sameTime": "Another practice at the same time"
     },
     "sessions": {
       "emptyBody": "Build a practice session: pick drills from your library or make new ones.",
@@ -5666,10 +5663,10 @@
       "held": "Held",
       "here": "{{here}}/{{total}} here",
       "plan": "The plan",
-      "reopen": "Back to planned",
-      "reopenTitle": "Move back to planned?",
-      "reopenBody": "The practice goes back to planned. Its note stays.",
-      "reopenConfirm": "Back to planned"
+      "reopen": "Mark as not held",
+      "reopenTitle": "Mark the practice as not held?",
+      "reopenBody": "It shows as planned again. Its note stays.",
+      "reopenConfirm": "Mark as not held"
     },
     "run": {
       "addMinuteLabel": "One more minute for this drill",
@@ -6011,5 +6008,19 @@
     "body": "Samsung Internet's dark mode changes the app's colours. Open the app in Chrome, or tap the browser's ⋮ menu and turn off dark mode for sites.",
     "openInChrome": "Open in Chrome",
     "close": "Close"
+  },
+  "treenitIntro": {
+    "eyebrow": "New",
+    "title": "Training",
+    "subline": "Practices and games in the same app.",
+    "point1Title": "Ready-made drills",
+    "point1Body": "Pick from 45 drills, copy and edit.",
+    "point2Title": "Your own drills",
+    "point2Body": "Draw players, equipment and passes step by step.",
+    "point3Title": "Practice on the pitch",
+    "point3Body": "Run the practice one drill at a time with the clock.",
+    "open": "Open Training",
+    "later": "Later",
+    "video": "Watch the video ({{length}})"
   }
 }

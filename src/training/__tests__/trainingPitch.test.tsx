@@ -701,9 +701,14 @@ describe('the training look only on training renders', () => {
     const svg = container.querySelector('svg') as SVGElement;
     expect(svg.style.overflow).toBe('visible');
     const sel = screen.getByTestId('diagram-selected');
-    // The tight outline round the goal (a ring would reach much further into the top bar).
+    // The tight outline round the goal (a ring would reach much further into the top bar). r25: no pad
+    // past the net's back (local -y), so its top is never cut off under the editor's top bar; the
+    // posts' side keeps its pad.
     const r = boardDiscRadius(377, false, 'quarter');
-    expect(Number(sel.getAttribute('height'))).toBeCloseTo((GOAL_SHAPE_R.goal.depth + 2 * GOAL_SELECTION_PAD_R) * r, 1);
+    const sw = Math.max(2, r * 0.12);
+    const depth = GOAL_SHAPE_R.goal.depth * r;
+    expect(Number(sel.getAttribute('y'))).toBeCloseTo(-depth / 2 + sw / 2, 1);
+    expect(Number(sel.getAttribute('y')) + Number(sel.getAttribute('height'))).toBeCloseTo(depth / 2 + GOAL_SELECTION_PAD_R * r, 1);
   });
 
   it("Pelikirja's grass (GrassCanvas with no painter) is the match grass, unchanged", async () => {

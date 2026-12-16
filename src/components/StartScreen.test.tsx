@@ -3,6 +3,8 @@ import { TRAINING_FEATURE } from '@/training/feature';
 import { CLUB_LAYER_FEATURE } from '@/club/feature';
 import React from 'react';
 import { render, screen, fireEvent, within, cleanup, waitFor, act } from '@testing-library/react';
+import { TREENIT_INTRO_KEY, resetTreenitIntroForTests } from '@/training/treenitIntro';
+import { TREENIT_INTRO_CHECK_MS } from '@/training/TreenitIntroSheet';
 import '@testing-library/jest-dom';
 
 jest.mock('@/i18n', () => ({
@@ -42,6 +44,9 @@ jest.mock('@/training/feature', () => ({
   ...jest.requireActual<typeof import('@/training/feature')>('@/training/feature'),
   isTrainingVisible: (hasTrainingFlag: boolean) => mockTrainingForEveryone || hasTrainingFlag,
 }));
+// "Uutta: Treenit" (r25): the calm-moment check is ServiceWorkerRegistration's own (tested there).
+const mockCalm = jest.fn(() => true);
+jest.mock('@/components/ServiceWorkerRegistration', () => ({ isSafeToApplyUpdate: () => mockCalm() }));
 jest.mock('@/hooks/useAccountFeatures', () => ({
   useAccountFeatures: () => ({ hasFeature: mockHasFeature }),
 }));
@@ -900,6 +905,61 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     unmount();
     render(<StartScreen {...shellProps()} />);
     expect(screen.queryByTestId('home-tab-training-badge')).not.toBeInTheDocument();
+  });
+
+  /** r25: only the label fades on an inactive tab; the "New" badge stays at full colour. */
+  it('the "New" badge is not faded with the inactive Treenit tab', () => {
+    localStorage.removeItem('matchops.training.tabSeen');
+    render(<StartScreen {...shellProps()} />);
+    const tab = screen.getByTestId('home-tab-training');
+    expect(tab).toHaveAttribute('aria-selected', 'false');
+    expect(tab.className).not.toMatch(/\bopacity-/);
+    let el: HTMLElement | null = screen.getByTestId('home-tab-training-badge');
+    for (; el && el !== tab; el = el.parentElement) expect(el.className).not.toMatch(/(^|\s)opacity-/);
+  });
+
+  describe('"Uutta: Treenit" on Home (r25)', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      mockCalm.mockReturnValue(true);
+      resetTreenitIntroForTests();
+      localStorage.setItem(TREENIT_INTRO_KEY, 'due');
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+      localStorage.removeItem(TREENIT_INTRO_KEY);
+    });
+    const tick = () => act(() => jest.advanceTimersByTime(TREENIT_INTRO_CHECK_MS));
+
+    /** @critical */
+    it('"Open Training" goes to the Treenit tab and the intro never comes back', () => {
+      const { unmount } = render(<StartScreen {...shellProps()} />);
+      tick();
+      fireEvent.click(screen.getByTestId('treenit-intro-open'));
+      expect(screen.queryByTestId('treenit-intro')).not.toBeInTheDocument();
+      expect(screen.getByTestId('home-tab-training')).toHaveAttribute('aria-selected', 'true');
+      unmount();
+      render(<StartScreen {...shellProps()} />);
+      tick();
+      expect(screen.queryByTestId('treenit-intro')).not.toBeInTheDocument();
+    });
+
+    it('the basic layout: "Open Training" opens its Treenit panel', () => {
+      render(<StartScreen {...shellProps()} appLayout="basic" />);
+      tick();
+      fireEvent.click(screen.getByTestId('treenit-intro-open'));
+      expect(screen.getByTestId('training-panel-modal')).toBeInTheDocument();
+    });
+
+    it('waits while another dialog, a match or typing is going on', () => {
+      mockCalm.mockReturnValue(false);
+      render(<StartScreen {...shellProps()} />);
+      tick();
+      expect(screen.queryByTestId('treenit-intro')).not.toBeInTheDocument();
+      mockCalm.mockReturnValue(true);
+      tick();
+      expect(screen.getByTestId('treenit-intro')).toBeInTheDocument();
+    });
   });
 
   /** Phase 1 S: a swipe to Treenit counts as opening it (it used to leave "New" on). */

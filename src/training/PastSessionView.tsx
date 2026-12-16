@@ -19,7 +19,7 @@ import type { DrillCopy, TrainingRunRecord, TrainingSession } from './types';
  * A held practice, read-only (r5): green "Pidetty", the day and the real
  * times, the run's figures and drills (when it was run on the card), the
  * "Mitä seuraavaksi?" note and how it went, then the plan as it was. A drill
- * opens full size. Share stays; "Palauta suunnitelluksi" (asks first) undoes
+ * opens full size. Share stays; "Merkitse pitämättömäksi" (asks first, r25 wording) undoes
  * a practice marked held by mistake. Kept separate from the Tapahtumat page:
  * opened by the Practice Card for a session with status 'done'.
  */
@@ -31,7 +31,7 @@ export interface PastSessionViewProps {
   /** Only when attendance was marked. */
   here: { present: number; total: number } | null;
   onShare: () => void;
-  /** Back to planned. Resolves false when the save failed. */
+  /** Mark as not held (back to planned). Resolves false when the save failed. */
   onReopen?: () => Promise<boolean>;
   onClose: () => void;
   covered?: boolean;
@@ -75,7 +75,7 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
             <div className={modalStickyBarStyle}>
               <button type="button" onClick={() => setReopenAsk(true)} className={`${secondaryButtonStyle} min-h-12 w-full`} data-testid="past-reopen">
                 <HiArrowUturnLeft className="h-5 w-5" aria-hidden="true" />
-                {t('training.past.reopen', 'Back to planned')}
+                {t('training.past.reopen', 'Mark as not held')}
               </button>
             </div>
           ) : undefined
@@ -191,9 +191,9 @@ export default function PastSessionView({ session, run, here, onShare, onReopen,
       {onReopen && (
         <ConfirmationModal
           isOpen={reopenAsk}
-          title={t('training.past.reopenTitle', 'Move back to planned?')}
-          message={t('training.past.reopenBody', 'The practice goes back to planned. Its note stays.')}
-          confirmLabel={t('training.past.reopenConfirm', 'Back to planned')}
+          title={t('training.past.reopenTitle', 'Mark the practice as not held?')}
+          message={t('training.past.reopenBody', 'It shows as planned again. Its note stays.')}
+          confirmLabel={t('training.past.reopenConfirm', 'Mark as not held')}
           cancelLabel={t('common.cancel', 'Cancel')}
           onConfirm={() => {
             setReopenAsk(false);

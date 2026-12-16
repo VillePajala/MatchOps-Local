@@ -224,7 +224,10 @@ export interface BlockCardProps {
   onOpen?: () => void;
   /** "Kirjastosta" on a row with no drill: pick a library drill into this row. */
   onPickDrill?: () => void;
-  /** "Poista harjoitteita" (r5): each row shows its remove button in place of the minutes. */
+  /**
+   * The row's own bin, beside its minutes (r25: a break - it has no editor to remove it from; a
+   * harjoite is removed from its editor's "Poista treenistä"). Undo is in the practice's toast.
+   */
   removing?: boolean;
 }
 
@@ -259,7 +262,16 @@ export function BlockCard(props: BlockCardProps) {
 }
 
 /** The ⋮⋮ handle (P: reorder by dragging; the arrow keys on it move one place) and the screen reader moves. */
-function ReorderControls({ block, index, count, onMove, dragHandle, dragHint, size = 'h-12 w-12' }: BlockCardProps & { size?: string }) {
+function ReorderControls({
+  block,
+  index,
+  count,
+  onMove,
+  dragHandle,
+  dragHint,
+  size = 'h-12 w-12',
+  hitArea = false,
+}: BlockCardProps & { size?: string; hitArea?: boolean }) {
   const { t } = useTranslation();
   const name = blockName(t, block);
   return (
@@ -271,7 +283,7 @@ function ReorderControls({ block, index, count, onMove, dragHandle, dragHint, si
           data-reorder-index={index}
           aria-label={t('training.session.dragHandle', 'Reorder: {{name}}', { name })}
           aria-describedby="session-drag-hint"
-          className={`flex ${size} flex-shrink-0 cursor-grab select-none items-center justify-center rounded-[12px] text-ink-3 transition-colors hover:text-ink active:cursor-grabbing active:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
+          className={`${hitArea ? "relative before:absolute before:-inset-y-3 before:-left-2.5 before:-right-1.5 before:content-['']" : ''} flex ${size} flex-shrink-0 cursor-grab select-none items-center justify-center rounded-[12px] text-ink-3 transition-colors hover:text-ink active:cursor-grabbing active:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${
             dragHint ? 'text-action shadow-[inset_0_0_0_2px_var(--color-action)]' : ''
           }`}
           data-testid="block-drag"
@@ -417,18 +429,17 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
         ) : (
           <div className="flex min-h-14 min-w-0 flex-1 items-center gap-3">{body}</div>
         )}
-        {removing ? (
-          <RemoveButton block={block} onRemove={onRemove} />
-        ) : (
-          <Stepper
-            value={block.minutes}
-            onChange={(n) => onChange({ ...block, minutes: n })}
-            label={t('training.session.blockMinutesOf', 'Minutes: {{name}}', { name })}
-            testId="block-minutes"
-            compact
-          />
-        )}
-        <ReorderControls {...props} size="h-12 w-8" />
+        {removing && <RemoveButton block={block} onRemove={onRemove} />}
+        <Stepper
+          value={block.minutes}
+          onChange={(n) => onChange({ ...block, minutes: n })}
+          label={t('training.session.blockMinutesOf', 'Minutes: {{name}}', { name })}
+          testId="block-minutes"
+          compact
+        />
+        {/* r25: the handle is 32 px wide in the layout but takes presses on a 48 px wide strip, the row's
+            full height (the gap before it and the row's edge), so it is easy to hit. */}
+        <ReorderControls {...props} size="h-12 w-8" hitArea />
       </div>
       {dragHint && <DragHintBubble onDismiss={dragHint} />}
       {noDrill && (funnel ?? <div className="flex flex-wrap gap-2">{libraryButton}</div>)}

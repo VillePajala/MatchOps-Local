@@ -59,6 +59,7 @@ import ClubFixturesCard from '@/club/ClubFixturesCard';
 import { useAdminClubs } from '@/club/useClubAccess';
 import TrainingHomePanel, { TrainingPanelModal } from '@/training/TrainingHomePanel';
 import BodyLayer from '@/training/BodyLayer';
+import TreenitIntroSheet, { useTreenitIntro } from '@/training/TreenitIntroSheet';
 import { HomeRunningPracticeChip, NextTrainingCard, TrainingWeekStrip } from '@/training/TrainingThisWeek';
 import { lazyModal } from '@/components/lazyModal';
 
@@ -377,6 +378,8 @@ const StartScreen: React.FC<StartScreenProps> = ({
   // "Uusi" on the Treenit tab until the coach first opens Treenit (this device).
   // The server render counts as seen, so it never shows a badge the client drops.
   const trainingSeen = useSyncExternalStore(subscribeTrainingSeen, readTrainingSeen, () => true);
+  // "Uutta: Treenit" (r25): once per device for an existing coach, on Home at a calm moment.
+  const treenitIntro = useTreenitIntro(trainingOn);
   // Club layer (club_layer flag): "Seuran hallinta" on the Seura tab for club users.
   const clubLayerOn = hasFeature(CLUB_LAYER_FEATURE);
   // Is the account a club user of any club? (Empty without the flag: no fetch.)
@@ -1234,7 +1237,7 @@ const StartScreen: React.FC<StartScreenProps> = ({
                 className={`relative flex min-h-[46px] items-center justify-center rounded-xl font-semibold transition-colors ${
                   fiveTabs ? 'px-0 text-[11.5px] min-[360px]:px-1 min-[360px]:text-[13px] min-[360px]:tracking-[0.01em]' : 'px-1 text-[13px] tracking-[0.01em]'
                 } focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action ${
-                  on ? 'text-action' : 'text-ink-2 opacity-60 hover:opacity-100'
+                  on ? 'text-action' : 'group text-ink-2'
                 }`}
               >
                 {/* The selected tab's indicator: the FULL width of its block,
@@ -1248,7 +1251,8 @@ const StartScreen: React.FC<StartScreenProps> = ({
                     className="pointer-events-none absolute inset-x-0 -top-0.5 h-[3px] rounded-b-[3px] bg-action"
                   />
                 )}
-                <span className={`max-w-full truncate ${fiveTabs ? 'min-[360px]:px-0.5' : 'px-0.5'}`}>{label}</span>
+                {/* Only the label fades on an inactive tab (r25): the "Uusi" badge stays at full colour. */}
+                <span className={`max-w-full truncate ${fiveTabs ? 'min-[360px]:px-0.5' : 'px-0.5'} ${on ? '' : 'opacity-60 group-hover:opacity-100'}`}>{label}</span>
                 {/* "Uusi" (Treenit until first opened): a small pill over the label's
                     top edge, so the label keeps its whole width on a 320 px phone. */}
                 {badge && (
@@ -1265,6 +1269,23 @@ const StartScreen: React.FC<StartScreenProps> = ({
           })}
         </div>
       </div>
+      )}
+
+      {treenitIntro.open && (
+        <TreenitIntroSheet
+          onLater={treenitIntro.answer}
+          onOpen={() => {
+            treenitIntro.answer();
+            // "Näin aloitat" waits on the Treenit tab (the basic layout: its full-screen panel).
+            if (isBasic) {
+              setBasicTrainingOpen(true);
+              markTrainingSeen();
+            } else {
+              setSlideDir(null);
+              setActiveTab('training');
+            }
+          }}
+        />
       )}
 
       {/* Treenit in the basic layout (release review U1): the panel, full screen. */}

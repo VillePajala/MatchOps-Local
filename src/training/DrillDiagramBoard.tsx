@@ -601,23 +601,30 @@ function DrillDiagramBoard({
     );
   };
 
-  /** A goal on a line: a tight outline round it (the net reaches out of the pitch; a ring would reach far further). */
+  /**
+   * A goal on a line: a tight outline round it (the net reaches out of the pitch; a ring would reach far further).
+   * r25 (owner): the net's back (local -y: a goal at rot 0 has its net up) gets no pad - the outline's
+   * stroke lies on the net's back edge - so the outline never reaches past the net into the editor's
+   * top bar or under the sheet, where its top was cut off. The posts' side keeps its pad.
+   */
   const goalSelection = (o: { type: 'goal' | 'goal_small'; goalSize?: GoalSize }, ir: number) => {
     const shape = goalShapeOf(o, diagram);
     const w = shape.width * ir;
     const h = shape.depth * ir;
     const pad = GOAL_SELECTION_PAD_R * ir;
+    const sw = Math.max(2, ir * 0.12);
+    const top = -h / 2 + sw / 2;
     return (
       <rect
         key="sel"
         x={-w / 2 - pad}
-        y={-h / 2 - pad}
+        y={top}
         width={w + 2 * pad}
-        height={h + 2 * pad}
+        height={h / 2 + pad - top}
         rx={pad}
         fill="rgba(255,178,36,0.2)"
         stroke={SEL}
-        strokeWidth={Math.max(2, ir * 0.12)}
+        strokeWidth={sw}
         data-testid="diagram-selected"
       />
     );

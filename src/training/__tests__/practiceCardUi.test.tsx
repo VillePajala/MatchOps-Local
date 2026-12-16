@@ -664,7 +664,7 @@ describe('PracticeCard: end of practice (r5)', () => {
 });
 
 describe('PracticeCard: a held practice (r5)', () => {
-  it('opens read-only with its run, note and rating; a drill opens; Back to planned asks first', async () => {
+  it('opens read-only with its run, note and rating; a drill opens; Mark as not held asks first', async () => {
     mockRuns.ts_1 = { startedAt: new Date(2026, 11, 8, 17, 32).getTime(), endedAt: new Date(2026, 11, 8, 19, 4).getTime(), done: [0, 1], rating: 'ok' };
     try {
       const { latest } = renderCard(cardSession({ status: 'done', nextNote: 'Heikompi jalka' }));
@@ -678,7 +678,7 @@ describe('PracticeCard: a held practice (r5)', () => {
       expect(screen.getByTestId('card-drill-view')).toBeInTheDocument();
       fireEvent.click(screen.getByTestId('card-drill-close'));
       fireEvent.click(screen.getByTestId('past-reopen'));
-      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Back to planned' })));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Mark as not held' })));
       expect(latest().status).toBe('planned');
       expect(latest().nextNote).toBe('Heikompi jalka');
     } finally {
