@@ -287,7 +287,14 @@ export default function HomePage() {
                       transform: `translateY(calc(-50% + ${p.dy}%)) rotate(${p.deg}deg)`,
                     }}
                   >
-                    <PhoneMockup screenshot={p.screenshot} alt={t(`home.alt.${p.alt}`)} size="3xl" className="!w-full" />
+                    <PhoneMockup
+                      screenshot={p.screenshot}
+                      alt={t(`home.alt.${p.alt}`)}
+                      size="3xl"
+                      className="!w-full"
+                      // The fan box is at most 800 px wide; the phone is p.width % of it.
+                      sizes={`${Math.round(p.width * 8)}px`}
+                    />
                   </div>
                 ))}
                 {/* Centre: the video. For a plain screenshot instead, replace {heroVideo} with

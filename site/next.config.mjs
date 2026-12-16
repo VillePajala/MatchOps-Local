@@ -23,6 +23,11 @@ const __dirname = path.dirname(__filename);
 const nextConfig = {
   pageExtensions: ['ts', 'tsx', 'md', 'mdx'],
   reactStrictMode: true,
+  images: {
+    // Small widths for the phone mockups (about 100-300 CSS px): the browser can pick an image
+    // close to the displayed size instead of shrinking a 640 px one several times (jaggy).
+    imageSizes: [32, 48, 64, 96, 128, 160, 192, 256, 320, 384, 480],
+  },
   output: 'standalone',
   i18n,
   // Silence workspace root warning by pointing tracing to repo root

@@ -10,6 +10,13 @@ interface PhoneMockupProps {
   zIndex?: number;
   imageFilter?: string;
   priority?: boolean;
+  /**
+   * The image's rendered CSS width for the browser's srcset choice. Defaults to the frame's own
+   * width; pass it when the frame is sized by its container (e.g. `className="!w-full"`).
+   * Too large a value makes the browser shrink a big image several times over, which looks
+   * jaggy, especially in a rotated frame.
+   */
+  sizes?: string;
   /** Show a "screenshot coming soon" placeholder instead of the image. */
   comingSoon?: boolean;
   comingSoonLabel?: string;
@@ -24,6 +31,7 @@ export default function PhoneMockup({
   zIndex = 0,
   imageFilter = 'contrast(1.075) saturate(1.025)',
   priority = false,
+  sizes: imageSizes,
   comingSoon = false,
   comingSoonLabel = 'Screenshot coming soon',
 }: PhoneMockupProps) {
@@ -94,7 +102,7 @@ export default function PhoneMockup({
             <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400 leading-tight">{comingSoonLabel}</span>
           </div>
         ) : (
-          <Image src={screenshot} alt={alt} fill sizes="(max-width: 768px) 100vw, 640px" quality={90} className="object-cover" priority={priority} />
+          <Image src={screenshot} alt={alt} fill sizes={imageSizes ?? `${width}px`} quality={90} className="object-cover" priority={priority} />
         )}
       </div>
     </div>
