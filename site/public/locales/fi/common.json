@@ -903,7 +903,6 @@
       "eyebrow": "Jalkapallon ja futsalin juniorivalmentajille",
       "title": "Treenit ja ottelut yhdessä sovelluksessa",
       "subtitle": "Suunnittele treenit valmiista tai itse suunnittelemistasi harjoitteista ja vie ottelut läpi kokoonpanosta pöytäkirjaan.",
-      "platform": "Android-puhelimille Google Playsta",
       "trust": {
         "free": "Ilmainen",
         "noAds": "Ei mainoksia",
@@ -1180,6 +1179,15 @@
     "cta": {
       "title": "Valmiina seuraavaan ottelupäivään?",
       "subtitle": "Lataa MatchOps ilmaiseksi Google Playsta."
+    },
+    "player": {
+      "play": "Toista",
+      "pause": "Tauko",
+      "seek": "Videon kohta",
+      "mute": "Mykistä musiikki",
+      "unmute": "Musiikki päälle",
+      "music": "Musiikki",
+      "youtube": "Katso YouTubessa"
     }
   }
 }

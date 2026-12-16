@@ -1,5 +1,5 @@
 import Layout from '@/components/Layout';
-import { PhoneMockup, GlowBg, VideoFacade } from '@/components/marketing';
+import { PhoneMockup, GlowBg, MusicVideo } from '@/components/marketing';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -245,11 +245,11 @@ export default function HomePage() {
         </div>
         <div className="container-custom relative z-10">
           <div className="grid items-center gap-6 md:gap-10 xl:grid-cols-[minmax(0,4.5fr)_minmax(0,6.5fr)] xl:gap-12 max-w-7xl mx-auto">
-            <div className="text-center xl:text-left max-w-2xl mx-auto xl:max-w-none">
+            <div className="relative z-20 min-w-0 text-center xl:text-left max-w-2xl mx-auto xl:max-w-none">
               <p className="text-xs md:text-sm font-semibold text-primary uppercase tracking-wider mb-3">
                 {t('home.hero.eyebrow')}
               </p>
-              <h1 className="text-[clamp(1.75rem,8.4vw,2.25rem)] md:text-5xl 2xl:text-6xl font-bold text-white leading-[1.05] mb-4 text-balance">
+              <h1 className="text-[clamp(1.75rem,8.4vw,2.25rem)] md:text-5xl xl:text-[2.75rem] font-bold text-white leading-[1.05] mb-4 text-balance">
                 {t('home.hero.title')}
               </h1>
               <p className="text-base sm:text-lg md:text-xl text-slate-300 mb-6 max-w-xl mx-auto xl:mx-0 text-pretty">
@@ -263,8 +263,6 @@ export default function HomePage() {
                   className="w-48 md:w-56 h-auto"
                   priority
                 />
-                {/* Phones: the badge says it already. */}
-                <p className="hidden lg:block text-sm text-slate-400">{t('home.hero.platform')}</p>
               </div>
               {/* Large screens: the trust points under the badge. On phones they come after the
                   video, so the video's top shows on the first screen. */}
@@ -343,14 +341,14 @@ export default function HomePage() {
             <h2 className="text-3xl md:text-4xl font-bold text-white mb-4 text-balance">{t('home.training.title')}</h2>
             <p className="text-slate-300 text-lg text-pretty">{t('home.training.intro')}</p>
           </div>
-          {/* The Treenit video. Click-to-load: nothing comes from YouTube until play is pressed. */}
-          <div className="mx-auto mt-10 md:mt-12 w-[250px] max-w-[72vw] md:w-[280px]">
-            <VideoFacade
-              videoId={youtubeId('training', locale)}
-              title={t('home.hero.videoTitle')}
+          {/* The Treenit video, self-hosted, with its music as a separate track. */}
+          <div className="mx-auto mt-10 md:mt-12 flex w-[260px] max-w-[76vw] justify-center md:w-[290px]">
+            <MusicVideo
+              src={`/videos/treenit-${locale}.mp4`}
+              music={`/videos/treenit-${locale}-music.mp3`}
               poster={s.trainingDraw}
-              playLabel={t('home.video.play')}
-              brightPoster
+              title={t('home.hero.videoTitle')}
+              youtubeUrl={`https://www.youtube.com/shorts/${youtubeId('training', locale)}`}
             />
           </div>
           <div className="max-w-6xl mx-auto mt-16 md:mt-24 space-y-16 md:space-y-24">
@@ -481,11 +479,12 @@ export default function HomePage() {
               </ul>
             </div>
             <div className="md:w-1/2 flex justify-center w-full">
-              <VideoFacade
-                videoId={youtubeId('hero', locale)}
-                title={t('home.video.heroTitle')}
+              <MusicVideo
+                src={`/videos/match-${locale}.mp4`}
+                music={`/videos/match-${locale}-music.mp3`}
                 poster={s.nextMatch}
-                playLabel={t('home.video.play')}
+                title={t('home.video.heroTitle')}
+                youtubeUrl={`https://www.youtube.com/shorts/${youtubeId('hero', locale)}`}
               />
             </div>
           </div>

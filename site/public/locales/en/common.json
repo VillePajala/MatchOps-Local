@@ -903,7 +903,6 @@
       "eyebrow": "For youth football and futsal coaches",
       "title": "Practices and matches in one app",
       "subtitle": "Plan practices from ready-made drills or drills you design yourself, and run your matches from line-up to match sheet.",
-      "platform": "For Android phones, on Google Play",
       "trust": {
         "free": "Free",
         "noAds": "No ads",
@@ -1180,6 +1179,15 @@
     "cta": {
       "title": "Ready for your next match day?",
       "subtitle": "Get MatchOps free on Google Play."
+    },
+    "player": {
+      "play": "Play",
+      "pause": "Pause",
+      "seek": "Video position",
+      "mute": "Mute music",
+      "unmute": "Unmute music",
+      "music": "Music",
+      "youtube": "Watch on YouTube"
     }
   }
 }
