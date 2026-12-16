@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import {
   HiCheck,
   HiEllipsisHorizontal,
+  HiOutlineCalendarDays,
   HiOutlineMagnifyingGlass,
   HiOutlineChatBubbleBottomCenterText,
   HiOutlineLightBulb,
@@ -148,8 +149,12 @@ export interface SessionEditorProps {
 
 /** Chips shown at most (the rest are reached by typing). */
 const PLACE_CHIPS_MAX = 8;
-/** Theme chips on the summary card before "+ teema" opens them all (r5 mockup 3a; was 8 in one scrolling row). */
-const THEME_CHIPS_COMPACT = 2;
+/**
+ * Theme chips in the summary card's scrolling row before "Lisää teemoja…" opens them all (owner r24:
+ * the r5 two chips read as if only two themes existed; the row scrolls sideways, a cut chip at the
+ * edge shows there are more).
+ */
+const THEME_CHIPS_COMPACT = 8;
 
 /** The house choice chip (X1). */
 const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10 flex-shrink-0 whitespace-nowrap`;
@@ -226,9 +231,9 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
     () => sessionThemeOptions(others, DRILL_FOCUS_TAGS.map((tag) => t(`training.focus.${tag}`, tag))),
     [others, t],
   );
-  // Fix B (r5 mockup 3a): the summary card shows the themes compactly - the chosen theme first,
-  // then the most used up to THEME_CHIPS_COMPACT, wrapping inside the card - and "+ teema" opens
-  // every theme chip with the field to type a new one.
+  // The summary card's themes (owner r24): the chosen theme first, then the most used up to
+  // THEME_CHIPS_COMPACT in one row that scrolls sideways; "Lisää teemoja…" opens every theme chip,
+  // wrapped, with the field to type a new one.
   const [themesOpen, setThemesOpen] = useState(false);
   const chosenTheme = draft.theme?.trim() ?? '';
   const shownThemes = themesOpen
@@ -766,31 +771,44 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
               </span>
             </p>
           )}
-          <div className="flex items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <p className="font-display text-[22px] font-bold leading-tight tabular-nums text-ink" data-testid="session-when">
-                {whenText}
-              </p>
-            </div>
+          {/* The date and time (owner r24): one row, the calendar icon, the text and the pencil on one centre line. */}
+          <div className="flex min-h-12 items-center gap-3" data-testid="session-when-row">
+            <span className="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full bg-action/[0.12] text-action" aria-hidden="true">
+              <HiOutlineCalendarDays className="h-5 w-5" />
+            </span>
+            <p className="min-w-0 flex-1 font-display text-[22px] font-bold leading-tight tabular-nums text-ink" data-testid="session-when">
+              {whenText}
+            </p>
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
               aria-label={t('training.session.settingsOpen', 'Change the time and place')}
-              className={`${iconButtonEditStyle} s1-raised -mr-1 h-12 w-12 text-action!`}
+              className={`${iconButtonEditStyle} s1-raised h-12 w-12 flex-shrink-0 text-action!`}
               data-testid="session-settings-open"
             >
               <HiOutlinePencil className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
 
-          <div role="group" aria-label={t('training.session.themeChips', 'Themes')} className="flex flex-wrap items-center gap-2" data-testid="session-theme-chips">
+          <div
+            role="group"
+            aria-label={t('training.session.themeChips', 'Themes')}
+            className={
+              themesOpen
+                ? 'flex flex-wrap items-center gap-2'
+                : // One row that scrolls sideways to the card's edges; the far edge fades so a cut chip reads as "more".
+                  '-mx-4 flex items-center gap-2 overflow-x-auto px-4 pr-10 no-scrollbar [mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]'
+            }
+            data-testid="session-theme-chips"
+            data-scrolls={themesOpen ? undefined : 'true'}
+          >
             {shownThemes.map((theme) => {
               const on = sameText(theme, draft.theme);
               return (
                 <button
                   key={theme}
                   type="button"
-                  className={`${chip(on)} max-w-full truncate`}
+                  className={`${chip(on)} ${themesOpen ? 'max-w-full truncate' : ''}`}
                   aria-pressed={on}
                   onClick={() => set('theme', on ? '' : theme)}
                   data-testid="session-theme-chip"
@@ -799,19 +817,19 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                 </button>
               );
             })}
-            <button
-              type="button"
-              className={`inline-flex min-h-10 flex-shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-[15px] font-medium ${themesOpen ? 'text-action' : 'text-ink-2 hover:text-ink'}`}
-              aria-expanded={themesOpen}
-              onClick={() => {
-                if (!themesOpen) requestAnimationFrame(() => document.getElementById('session-theme')?.focus());
-                setThemesOpen((v) => !v);
-              }}
-              data-testid="session-theme-new"
-            >
-              {themesOpen ? t('training.session.settingsDone', 'Done') : t('training.session.themeNew', '+ theme')}
-            </button>
           </div>
+          <button
+            type="button"
+            className={`-my-1 inline-flex min-h-11 items-center self-start whitespace-nowrap rounded-full px-1 text-[15px] font-semibold ${themesOpen ? 'text-action' : 'text-ink-2 hover:text-ink'}`}
+            aria-expanded={themesOpen}
+            onClick={() => {
+              if (!themesOpen) requestAnimationFrame(() => document.getElementById('session-theme')?.focus());
+              setThemesOpen((v) => !v);
+            }}
+            data-testid="session-theme-new"
+          >
+            {themesOpen ? t('training.session.settingsDone', 'Done') : t('training.session.themeMore', 'More themes…')}
+          </button>
           {themesOpen && (
             <input
               id="session-theme"

@@ -32,6 +32,7 @@ import { ZOOM_FIT, boardToBox, boxToBoard, clampView, fitBoard, pinchView, viewW
 import { drawDiagram } from '../sharePractice';
 import { COLOR_HEX } from '../diagramShapes';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
+import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe';
 import { DRILL_OBJECT_TYPES, normalizeDrillDiagram, type Drill, type DrillDiagram, type TrainingSession } from '../types';
 
 jest.mock('react-i18next', () => ({
@@ -2418,6 +2419,41 @@ describe('DrillDiagramEditor: full screen', () => {
     goSpy.mockRestore();
     delete (window as unknown as { matchMedia?: unknown }).matchMedia;
     __resetModalHardwareBackForTests();
+  });
+
+  /**
+   * r24 data loss (owner: "an accidental swipe made the new drill vanish"): the editor's menus are
+   * portalled to <body> with a full-screen backdrop and no dialog around them, and React bubbled a
+   * swipe there through Home's tab content - the tab switched and the editor, with the unsaved
+   * drawing, was unmounted without a question. A swipe over the menu now changes nothing.
+   * @critical
+   */
+  it('a sideways swipe over the open "..." menu never reaches Home\'s tab swipe (the drill is not lost)', () => {
+    const onSwipe = jest.fn();
+    const onClose = jest.fn();
+    function HomeTabContent() {
+      const swipe = useHorizontalSwipe({ onSwipeLeft: onSwipe, onSwipeRight: onSwipe });
+      return (
+        <main data-testid="home-tab-content" {...swipe}>
+          <DrillEditor drill={drill({ diagram: null })} isNew onSave={jest.fn()} onClose={onClose} />
+        </main>
+      );
+    }
+    render(<HomeTabContent />);
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-open'));
+    if (screen.queryByTestId('diagram-start-blank')) fireEvent.click(screen.getByTestId('diagram-start-blank'));
+    tapBoard(120, 120);
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    const backdrop = screen.getByTestId('diagram-actions-menu-backdrop');
+    for (const [x0, x1] of [[300, 100], [100, 300]]) {
+      fireEvent.touchStart(backdrop, { touches: [{ clientX: x0, clientY: 300 }] });
+      fireEvent.touchMove(backdrop, { touches: [{ clientX: (x0 + x1) / 2, clientY: 302 }] });
+      fireEvent.touchEnd(backdrop, { changedTouches: [{ clientX: x1, clientY: 304 }] });
+    }
+    expect(onSwipe).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('diagram-fullscreen')).toBeInTheDocument();
+    expect(screen.getByTestId('drill-editor')).toBeInTheDocument();
   });
 
   /** @critical open, draw, rotate, back: the drawing is kept and the drill editor stays open. */

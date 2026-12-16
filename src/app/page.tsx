@@ -13,6 +13,7 @@ import ErrorBoundary from '@/components/ErrorBoundary';
 import OfflineGraceBanner from '@/components/OfflineGraceBanner';
 import BackupReminderBanner from '@/components/BackupReminderBanner';
 import CloudInvitationBanner from '@/components/CloudInvitationBanner';
+import SamsungDarkNotice from '@/components/SamsungDarkNotice';
 import ClubModalsHost from '@/components/ClubModalsHost';
 import { MigrationStatus } from '@/components/MigrationStatus';
 import UpgradePromptModal from '@/components/UpgradePromptModal';
@@ -2338,6 +2339,11 @@ export default function Home() {
             {shouldInviteToCloud(mode) && (
               <CloudInvitationBanner onMoveToCloud={handleEnableCloudSync} />
             )}
+            {/* Samsung Internet only: its force dark repaints our colours and
+                no page-side switch stops it. Home only, like the card above.
+                Waits while the cloud-data status card holds the same top spot,
+                so it never covers that card's retry button. */}
+            {cloudCheckPending === null && <SamsungDarkNotice />}
             {signOutWarning}
           </ErrorBoundary>
         ) : (

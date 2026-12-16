@@ -4737,6 +4737,7 @@
         "hurdle": "Hurdle",
         "ring": "Ring",
         "goal": "Goal",
+        "futsalGoal": "Futsal goal",
         "balls": "Balls",
         "gate": "Gate",
         "rebounder": "Rebounder",
@@ -5034,7 +5035,7 @@
       "removingHint": "Tap the bin to remove a drill.",
       "menuEmpty": "Nothing here yet.",
       "lastNote": "Last time:",
-      "themeNew": "+ theme",
+      "themeMore": "More themes…",
       "addDrillShort": "Drill",
       "addBreak": "Break",
       "menuSplitHint": "The same minutes for every drill",
@@ -5255,14 +5256,13 @@
       "open": "Share",
       "title": "Share the practice session",
       "pdf": "PDF file",
-      "pdfBody": "A4 pages: the whole practice session on page 1 (running order, every drill as a picture, equipment), then who leads where, the groups and each drill on its own page.",
+      "pdfBody": "Page 1 has the whole practice session (running order, every drill as a picture, equipment), then who leads where, the groups and each drill on its own page.",
       "images": "Images for phones",
       "imagesBody": "An overview, then one picture per drill: to read on the field, no PDF reader needed.",
       "send": "Share",
       "saveSeveral": "Several images: the browser may ask you to allow saving them all. The PDF is one file.",
-      "other": "Make the other format",
+      "back": "Back",
       "failed": "Could not make the files. Try again.",
-      "privacy": "The files are saved to your device, where you can easily share them.",
       "page": "Page {{n}} / {{total}}",
       "fromStart": "+{{n}} min",
       "coaches": "Coaches: {{names}}",
@@ -5278,8 +5278,7 @@
       "timeline": "Timeline",
       "groups": "Groups",
       "footer": "Made with MatchOps",
-      "pdfBodyPlain": "A4 pages: the whole practice session on page 1 (running order, every drill as a picture, equipment), then each drill on its own page.",
-      "privacyPlain": "The files are saved to your device, where you can easily share them.",
+      "pdfBodyPlain": "Page 1 has the whole practice session (running order, every drill as a picture, equipment), then each drill on its own page.",
       "overview": "Overview",
       "phase": "phase",
       "fromStartRange": "+{{from}}–{{to}} min",
@@ -5292,7 +5291,7 @@
       "savedImages_one": "Image saved on this device: 1, {{size}}",
       "savedImages_other": "Images saved on this device: {{count}}, {{size}}",
       "saveAgain": "Save again",
-      "oneTap": "Tap a format: the files are made and saved on this device."
+      "oneTap": "Choose a format. The files are made and saved on your device."
     },
     "calendar": {
       "viewLabel": "Calendar view",
@@ -5539,6 +5538,8 @@
         "goal_small_other": "mini goals",
         "goal_3x2_one": "small goal 3 × 2 m",
         "goal_3x2_other": "small goals 3 × 2 m",
+        "futsal_goal_one": "futsal goal",
+        "futsal_goal_other": "futsal goals",
         "goal_8v8_one": "8v8 goal",
         "goal_8v8_other": "8v8 goals",
         "goal_one": "goal",
@@ -6004,5 +6005,11 @@
     "copyBusy": "Saving…",
     "copyDone": "Copy saved.",
     "copyFailed": "The copy could not be saved. You can still continue."
+  },
+  "samsungDarkNotice": {
+    "title": "Colours look wrong?",
+    "body": "Samsung Internet's dark mode changes the app's colours. Open the app in Chrome, or tap the browser's ⋮ menu and turn off dark mode for sites.",
+    "openInChrome": "Open in Chrome",
+    "close": "Close"
   }
 }

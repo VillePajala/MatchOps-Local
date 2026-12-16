@@ -58,12 +58,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: config.themeColor,
-  // The app is dark-only. Declaring it (<meta name="color-scheme" content="dark">,
-  // plus `color-scheme: dark` on :root in globals.css) stops a browser's automatic
-  // dark mode from recolouring the page. Without it, Chrome's auto-dark (which also
-  // renders the Play app, a TWA) darkened the already-dark page: orange buttons,
-  // navy and white scores came out maroon, near-black and dark green on some phones.
-  colorScheme: 'dark',
+  // colorScheme is deliberately NOT set here: Next's ColorSchemeEnum has no
+  // 'only dark', so the color-scheme meta is rendered in RootLayout's <head> below.
   width: 'device-width',
   initialScale: 1.0,
   maximumScale: 5.0,
@@ -79,6 +75,13 @@ export default function RootLayout({
   return (
     <html lang="fi">
       <head>
+        {/* The app is dark-only. Declaring it "only dark" (plus `color-scheme: only dark`
+            on :root in globals.css) stops a browser's automatic dark mode from recolouring
+            the page. Without it, Chrome's auto-dark (which also renders the Play app, a TWA)
+            darkened the already-dark page: orange buttons, navy and white scores came out
+            maroon, near-black and dark green on some phones. `only` is Chromium's opt-out
+            from every forced-dark path; plain `dark` did not stop Samsung Internet's. */}
+        <meta name="color-scheme" content="only dark" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
