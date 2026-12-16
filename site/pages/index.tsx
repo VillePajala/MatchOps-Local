@@ -204,16 +204,17 @@ export default function HomePage() {
     },
   ];
 
-  // Hero: the Treenit video (poster: a drill on a pitch), used alone on phones and as the centre
-  // of the desktop fan. Fan phones: position of the centre (cx) and width as % of the fan box,
-  // tilt in degrees, drop (dy) as % of the phone's own height, stacking order.
-  const heroVideo = (
-    <VideoFacade
-      videoId={youtubeId('training', locale)}
-      title={t('home.hero.videoTitle')}
-      poster={s.trainingDraw}
-      playLabel={t('home.video.play')}
-      brightPoster
+  // Hero: a drill on a pitch (trainingDraw) in a phone frame, alone on phones and as the centre of
+  // the desktop fan. Fan phones: position of the centre (cx) and width as % of the fan box, tilt
+  // in degrees, drop (dy) as % of the phone's own height, stacking order.
+  const heroCentre = (sizes: string) => (
+    <PhoneMockup
+      screenshot={s.trainingDraw}
+      alt={t('home.alt.trainingDraw')}
+      size="3xl"
+      className="!w-full"
+      sizes={sizes}
+      priority
     />
   );
   const heroFan = [
@@ -270,11 +271,9 @@ export default function HomePage() {
               <div className="hidden lg:block">{trustList}</div>
             </div>
 
-            {/* The Treenit video: on small screens alone under the text; on large ones in the
-                middle of a five-phone fan. Click-to-load: nothing comes from YouTube until play
-                is pressed. */}
+            {/* The app: on small screens one phone under the text; on large ones a five-phone fan. */}
             <div className="relative flex flex-col items-center">
-              <div className="lg:hidden w-[250px] max-w-[72vw]">{heroVideo}</div>
+              <div className="lg:hidden w-[230px] max-w-[66vw]">{heroCentre('230px')}</div>
               <div className="hidden lg:block relative w-full max-w-[800px] aspect-[800/620]">
                 {heroFan.map((p) => (
                   <div
@@ -297,12 +296,10 @@ export default function HomePage() {
                     />
                   </div>
                 ))}
-                {/* Centre: the video. For a plain screenshot instead, replace {heroVideo} with
-                    <PhoneMockup screenshot={s.trainingDraw} alt={t('home.alt.trainingDraw')} size="3xl" className="!w-full" />
-                    and drop the privacy note below. */}
-                <div className="absolute left-1/2 top-1/2 z-10 w-[31%] -translate-x-1/2 -translate-y-1/2">{heroVideo}</div>
+                <div className="absolute left-1/2 top-1/2 z-10 w-[31%] -translate-x-1/2 -translate-y-1/2">
+                  {heroCentre('248px')}
+                </div>
               </div>
-              <p className="mt-3 max-w-[300px] text-center text-xs text-slate-500">{t('home.video.privacy')}</p>
               <div className="lg:hidden mt-6">{trustList}</div>
             </div>
           </div>
@@ -345,6 +342,16 @@ export default function HomePage() {
             </div>
             <h2 className="text-3xl md:text-4xl font-bold text-white mb-4 text-balance">{t('home.training.title')}</h2>
             <p className="text-slate-300 text-lg text-pretty">{t('home.training.intro')}</p>
+          </div>
+          {/* The Treenit video. Click-to-load: nothing comes from YouTube until play is pressed. */}
+          <div className="mx-auto mt-10 md:mt-12 w-[250px] max-w-[72vw] md:w-[280px]">
+            <VideoFacade
+              videoId={youtubeId('training', locale)}
+              title={t('home.hero.videoTitle')}
+              poster={s.trainingDraw}
+              playLabel={t('home.video.play')}
+              brightPoster
+            />
           </div>
           <div className="max-w-6xl mx-auto mt-16 md:mt-24 space-y-16 md:space-y-24">
             {trainingSpotlights.map((spot, i) => (
@@ -402,7 +409,7 @@ export default function HomePage() {
                 }`}
               >
                 {c.screenshot && (
-                  <div className="flex-shrink-0 w-[120px] sm:w-[96px] lg:w-[160px]">
+                  <div className="flex-shrink-0 w-[70px] sm:w-[96px] lg:w-[160px]">
                     <PhoneMockup screenshot={c.screenshot} alt={t(`home.alt.${c.alt ?? c.key}`)} size="lg" />
                   </div>
                 )}
@@ -472,7 +479,6 @@ export default function HomePage() {
                   </a>
                 </li>
               </ul>
-              <p className="text-xs text-slate-500 mt-6">{t('home.video.privacy')}</p>
             </div>
             <div className="md:w-1/2 flex justify-center w-full">
               <VideoFacade
@@ -529,7 +535,7 @@ export default function HomePage() {
                   key={f.key}
                   className="w-full sm:w-[calc(50%-0.5rem)] md:w-[calc(50%-0.75rem)] lg:w-[calc(25%-1.125rem)] bg-gradient-to-br from-slate-800/80 to-slate-900 rounded-lg p-4 md:p-5 border border-slate-700/40 flex flex-col sm:flex-row lg:flex-col items-center lg:justify-start gap-4 text-center sm:text-left lg:text-center"
                 >
-                  <div className="flex-shrink-0 w-[120px] sm:w-[96px] lg:w-[160px]">
+                  <div className="flex-shrink-0 w-[70px] sm:w-[96px] lg:w-[160px]">
                     <PhoneMockup
                       screenshot={f.screenshot}
                       alt={t(`home.alt.${f.alt ?? f.key}`)}
@@ -563,7 +569,7 @@ export default function HomePage() {
                             key={item}
                             className="w-full sm:w-[calc(50%-0.5rem)] md:w-[calc(50%-0.75rem)] lg:w-[calc(25%-1.125rem)] bg-gradient-to-br from-slate-800/80 to-slate-900 rounded-lg p-4 md:p-5 border border-slate-700/40 flex flex-col sm:flex-row lg:flex-col items-center lg:justify-start gap-4 text-center sm:text-left lg:text-center"
                           >
-                            <div className="flex-shrink-0 w-[120px] sm:w-[96px] lg:w-[160px]">
+                            <div className="flex-shrink-0 w-[70px] sm:w-[96px] lg:w-[160px]">
                               <PhoneMockup
                                 screenshot={allFeatureShot(locale, item)}
                                 alt={t(`home.allFeatures.items.${item}.title`)}
