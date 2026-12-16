@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { hyphenateFor } from '@/utils/hyphenate';
+import { HyphenatedText } from '@/components/HyphenatedText';
 import {
   HiArrowDown,
   HiArrowUp,
@@ -343,7 +343,7 @@ export function DropIcon({ className = 'h-6 w-6' }: { className?: string }) {
  * (AI)" (with the AI) and "Kirjastosta".
  */
 function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { block, levels, onChange, onOpen, onPickDrill, noDrill, funnel, removing, onRemove, startClock, dragHint } = props;
   const name = blockName(t, block);
   const isBreak = block.phase === 'break';
@@ -375,7 +375,7 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
             {caption}
           </span>
         )}
-        {/* A long word breaks with a hyphen at a syllable (hyphenateFor for Finnish,
+        {/* A long word breaks with a hyphen at a syllable (HyphenatedText for Finnish,
             `hyphens-auto` + <html lang> for English, r23); `break-words` only as the
             last resort. */}
         <span
@@ -384,7 +384,7 @@ function ActivityRow(props: BlockCardProps & { block: ActivityBlock }) {
           }`}
           data-testid="block-name"
         >
-          {hyphenateFor(shownName, i18n?.language)}
+          <HyphenatedText text={shownName} />
         </span>
       </span>
     </>

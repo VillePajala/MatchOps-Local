@@ -16,8 +16,7 @@
 
 import React, { useCallback, useRef, useSyncExternalStore } from 'react';
 import { HiChevronLeft, HiOutlineXMark } from 'react-icons/hi2';
-import { useTranslation } from 'react-i18next';
-import { hyphenateFor } from '@/utils/hyphenate';
+import { HyphenatedText } from '@/components/HyphenatedText';
 
 /**
  * The house focus ring: amber, only for keyboard focus (`focus-visible`), so a
@@ -650,7 +649,6 @@ export const CollapsibleModalHeader: React.FC<{
   back?: boolean;
 }> = ({ title, onClose, closeLabel = 'Close', closeDisabled, actions, children, collapse, titleId, closeTestId, hideClose, back = false }) => {
   const closeVisible = useModalCloseVisible();
-  const { i18n } = useTranslation();
   const showClose = (closeVisible || back) && !hideClose;
   // Balanced fixed-width side slots keep the title centered when the X shows or
   // a right-side action cluster is present. But on phones (X hidden) with no
@@ -682,10 +680,10 @@ export const CollapsibleModalHeader: React.FC<{
       {/* No truncation: the full title must always show (owner feedback
           2026-07-17). Centered (left beside a back arrow); a long title takes one
           size step down rather than wrapping. A single word that still cannot fit
-          breaks with a hyphen at a syllable (hyphenateFor + `hyphens-auto`, r23);
+          breaks with a hyphen at a syllable (HyphenatedText + `hyphens-auto`, r23);
           `break-words` only as the very last resort, never overflow/clipping. */}
       <h2 id={titleId} className={`${titleStyleFor(title)} flex-1 ${back ? 'text-left' : 'text-center'} text-balance hyphens-auto break-words leading-tight min-w-0`}>
-        {typeof title === 'string' ? hyphenateFor(title, i18n?.language) : title}
+        {typeof title === 'string' ? <HyphenatedText text={title} /> : title}
       </h2>
       <div className={`flex items-center justify-end gap-1.5 ${sideSlot} shrink-0`}>{actions}</div>
     </div>

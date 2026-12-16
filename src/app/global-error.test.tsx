@@ -42,9 +42,10 @@ describe('GlobalError', () => {
   });
 
   it('declares the dark colour scheme on <html> (browser auto-dark leaves it alone)', () => {
-    const { container } = render(<GlobalError error={mockError} reset={mockReset} />);
+    render(<GlobalError error={mockError} reset={mockReset} />);
 
-    expect(container.querySelector('html')).toHaveStyle({ colorScheme: 'dark' });
+    // React 19 renders <html> as the document's singleton, not inside the test container.
+    expect(document.documentElement.style.colorScheme).toBe('dark');
   });
 
   it('should capture exception to Sentry on mount', () => {
