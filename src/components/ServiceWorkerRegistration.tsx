@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import UpdateBanner from './UpdateBanner';
+import { noteLaunchForTreenitIntro } from '@/training/treenitIntro';
 import logger from '@/utils/logger';
 import i18n from '@/i18n';
 import { runBeforeReload } from '@/utils/beforeReload';
@@ -249,6 +250,13 @@ export default function ServiceWorkerRegistration() {
     const current = currentReleaseSeq();
     if (!current) return;
     const seen = readSeenRelease();
+    // r25 "Uutta: Treenit": an existing coach's first launch of this release gets the
+    // intro on Home INSTEAD of the "Päivitetty" note (they never stack). Decided here,
+    // before the release marker below is written.
+    if (noteLaunchForTreenitIntro(seen)) {
+      writeSeenRelease(current);
+      return;
+    }
     if (seen === null) {
       // Fresh install, or the first launch of a version that tracks this: start
       // counting from here (the previous version already showed its own notes).

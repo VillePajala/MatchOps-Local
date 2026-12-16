@@ -140,10 +140,16 @@ const typeTheme = (value: string) => {
   if (!screen.queryByTestId('session-theme')) fireEvent.click(screen.getByTestId('session-theme-new'));
   fireEvent.change(screen.getByTestId('session-theme'), { target: { value } });
 };
-/** r5: the ⋯ menu's entries (Jaa aika tasan, Poista harjoitteita, Poista harjoitustapahtuma). */
+/** The ⋯ menu's entries (r25: only "Poista harjoitustapahtuma"). */
 const menuItem = (id: string) => {
   fireEvent.click(screen.getByTestId('session-menu'));
   fireEvent.click(screen.getByTestId(id));
+};
+
+/** r25: a harjoite is removed from its own edit sheet ("Poista treenistä"). */
+const removeFromPractice = async (row: HTMLElement) => {
+  fireEvent.click(within(row).getByTestId('block-edit'));
+  fireEvent.click(await screen.findByTestId('drill-remove-from-practice'));
 };
 
 const blockTypes = () => screen.queryAllByTestId('session-block').map((b) => b.getAttribute('data-block-type'));
@@ -226,9 +232,9 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(within(screen.getAllByTestId('session-block')[0]).getByTestId('block-up')).toBeDisabled();
     expect(blockNumbers()).toEqual(['3']);
 
-    // Remove the drill ("Poista harjoitteita" in the ⋯ menu shows the bins).
-    menuItem('session-remove-mode');
-    fireEvent.click(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-remove'));
+    // Remove the drill (r25: "Poista treenistä" in its own edit sheet).
+    await removeFromPractice(screen.getAllByTestId('session-block')[1]);
+    expect(screen.queryByTestId('drill-editor')).not.toBeInTheDocument();
     expect(blockTypes()).toEqual(['activity', 'groups']);
 
     await act(async () => {
@@ -502,13 +508,11 @@ describe('SessionEditor: the harjoitteet', () => {
     const names = () => screen.getAllByTestId('block-name').map((n) => n.textContent);
     const before = names();
     expect(before).toHaveLength(3);
-    // r5: the bins show in "Poista harjoitteita" (the ⋯ menu), in place of the minutes.
+    // r25: no bins on drill rows (the remove-mode is gone); "Poista treenistä" in the row's edit sheet.
     expect(screen.queryByTestId('block-remove')).not.toBeInTheDocument();
-    menuItem('session-remove-mode');
-    expect(screen.queryAllByTestId('block-minutes')).toHaveLength(0);
-    fireEvent.click(within(screen.getAllByTestId('session-block')[1]).getByTestId('block-remove'));
+    await removeFromPractice(screen.getAllByTestId('session-block')[1]);
     expect(names()).toEqual([before[0], before[2]]);
-    expect(mockShowToast).toHaveBeenCalledWith(`Removed: ${before[1]}`, 'info', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }));
+    expect(mockShowToast).toHaveBeenCalledWith('Drill removed', 'info', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }));
     const { action } = mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2];
     act(() => action.onClick());
     expect(names()).toEqual(before);
@@ -521,8 +525,22 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(onSave.mock.calls[0][0].blocks).toHaveLength(3);
   });
 
-  /** Fix A + E (r5 mockup 3a): a "<" back arrow before the title; the ⋯ entries say what they do, delete apart. */
-  it('has a back arrow before the title, and a ⋯ menu whose entries explain themselves', () => {
+  /** r25: a break has no edit sheet, so its row carries its own bin; drill rows have none. */
+  it('a break is removed from its own row, with "Break removed" and Undo', () => {
+    const blocks = [
+      { id: 'd', type: 'activity' as const, phase: 'main' as const, minutes: 20, drillId: null, title: 'Harjoite' },
+      { id: 'b', type: 'activity' as const, phase: 'break' as const, minutes: 5, drillId: null, title: 'Tauko' },
+    ];
+    renderEditor(blank({ blocks }), false);
+    const rows = screen.getAllByTestId('session-block');
+    expect(within(rows[0]).queryByTestId('block-remove')).not.toBeInTheDocument();
+    fireEvent.click(within(rows[1]).getByTestId('block-remove'));
+    expect(screen.getAllByTestId('session-block')).toHaveLength(1);
+    expect(mockShowToast).toHaveBeenCalledWith('Break removed', 'info', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }));
+  });
+
+  /** Fix A + E (r5 mockup 3a): a "<" back arrow before the title. r25: the ⋯ menu keeps only the rare "delete". */
+  it('has a back arrow before the title, and a ⋯ menu with only the delete, which explains itself', () => {
     const blocks = [10, 15].map((m, i) => ({ id: `a${i}`, type: 'activity' as const, phase: 'main' as const, minutes: m, drillId: null, title: `Harjoite ${i + 1}` }));
     const { onClose } = renderEditor(blank({ durationMinutes: 60, blocks }), false);
     const back = screen.getByTestId('session-cancel');
@@ -530,10 +548,8 @@ describe('SessionEditor: the harjoitteet', () => {
     expect(back).toBeVisible();
     fireEvent.click(screen.getByTestId('session-menu'));
     const list = screen.getByTestId('session-menu-list');
-    expect(within(list).getByTestId('session-split')).toHaveTextContent('The same minutes for every drill');
-    expect(within(list).getByTestId('session-remove-mode')).toHaveTextContent('A bin appears on each row');
+    expect(within(list).getAllByRole('menuitem').map((m) => m.getAttribute('data-testid'))).toEqual(['session-delete']);
     expect(within(list).getByTestId('session-delete')).toHaveTextContent('Asks you first');
-    expect(within(list).getByRole('separator')).toBeInTheDocument();
     // Nothing happens until an entry is chosen.
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -1606,9 +1622,8 @@ describe('Iteration 1: chips, defaults and the slim Home row', () => {
     fireEvent.click(row);
     expect(await screen.findByTestId('session-editor')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Practice session' })).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('session-menu'));
-    expect(screen.queryByTestId('session-delete')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('session-menu'));
+    // A new practice has nothing to delete: no ⋯ menu at all (r25).
+    expect(screen.queryByTestId('session-menu')).not.toBeInTheDocument();
     openSettings();
     expect(screen.getByTestId('session-time')).toHaveValue('17:30');
   });
@@ -1647,7 +1662,7 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     expect(heading()).toHaveAttribute('data-balanced', 'false');
     expect(heading().className).not.toContain('text-loss');
 
-    menuItem('session-split');
+    fireEvent.click(screen.getByTestId('session-split'));
     // 80 over 3 in fives: 25 each, the leftover 5 to the longest before the split.
     expect(heading()).toHaveTextContent('80 / 80 min');
     expect(heading()).toHaveAttribute('data-balanced', 'true');
@@ -1656,7 +1671,7 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
     const { action } = mockShowToast.mock.calls[mockShowToast.mock.calls.length - 1][2];
     act(() => action.onClick());
     expect(heading()).toHaveTextContent('70 / 80 min');
-    menuItem('session-split');
+    fireEvent.click(screen.getByTestId('session-split'));
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('session-save'));
@@ -1669,14 +1684,44 @@ describe('SessionEditor: the theme list, the heading total and the even split', 
 
   it('no split with fewer than two harjoitteet or without a length; no heading total for an empty practice', () => {
     renderEditor(blank({ durationMinutes: 80, blocks: act3([10]) }), false);
-    fireEvent.click(screen.getByTestId('session-menu'));
     expect(screen.queryByTestId('session-split')).not.toBeInTheDocument();
     expect(heading()).toHaveTextContent('10 / 80 min');
     cleanup();
     renderEditor(blank());
     expect(screen.queryByTestId('session-blocks-total')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('session-menu'));
     expect(screen.queryByTestId('session-split')).not.toBeInTheDocument();
+  });
+
+  /** r25: "Jaa aika tasan" sits by the total, and only while the total differs from the length. */
+  it('the even split shows by the total only when the total differs from the length', () => {
+    renderEditor(blank({ durationMinutes: 80, blocks: act3([10, 15, 45]) }), false);
+    const split = screen.getByTestId('session-split');
+    expect(split).toHaveTextContent('Split the time evenly');
+    fireEvent.click(split);
+    expect(screen.getByTestId('session-total-minutes')).toHaveTextContent('80 / 80 min');
+    expect(screen.queryByTestId('session-split')).not.toBeInTheDocument();
+  });
+
+  /** r25: two practices at the same date and time are allowed; the date row says so, quietly, and saving works. */
+  it('another practice at the same date and time: a quiet note in the date row, and it still saves', async () => {
+    mockSessions = [
+      session({ id: 'twin', date: '2026-12-20', startTime: '17:30' }),
+      session({ id: 'gone', date: '2026-12-21', startTime: '17:30', status: 'cancelled' }),
+    ];
+    const blocks = act3([30, 30]);
+    const { onSave } = renderEditor(blank({ id: 'mine', date: '2026-12-20', startTime: '17:30', blocks }), false);
+    expect(screen.getByTestId('session-same-time')).toHaveTextContent('Another practice at the same time');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-save'));
+    });
+    expect(onSave).toHaveBeenCalledTimes(1);
+    cleanup();
+    // A cancelled one, another time or no time: no note.
+    for (const [date, startTime] of [['2026-12-21', '17:30'], ['2026-12-20', '18:00'], ['2026-12-20', '']]) {
+      renderEditor(blank({ id: 'mine', date, startTime, blocks }), false);
+      expect(screen.queryByTestId('session-same-time')).not.toBeInTheDocument();
+      cleanup();
+    }
   });
 
   /** @critical #28: the ticked drills are added in the list's order (a warm-up first, U12); no roles reach the practice. */
@@ -2151,15 +2196,11 @@ describe('Treenit: the device back, one step at a time', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('session editor: back closes the ⋯ menu, then leaves remove mode, before the editor', async () => {
+  it('session editor: back closes the ⋯ menu before the editor', async () => {
     const { onClose } = renderEditor(blank({ blocks: [drillBlock] }), false);
     fireEvent.click(screen.getByTestId('session-menu'));
     await deviceBack();
     expect(screen.queryByTestId('session-menu-list')).not.toBeInTheDocument();
-    menuItem('session-remove-mode');
-    expect(screen.getByTestId('session-removing')).toBeInTheDocument();
-    await deviceBack();
-    expect(screen.queryByTestId('session-removing')).not.toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     await deviceBack();
     expect(onClose).toHaveBeenCalledTimes(1);

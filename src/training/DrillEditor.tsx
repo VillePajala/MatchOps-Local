@@ -2,7 +2,7 @@
 
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiMinus, HiPlus, HiOutlineStar, HiStar, HiXMark } from 'react-icons/hi2';
+import { HiMinus, HiPlus, HiOutlineStar, HiOutlineTrash, HiStar, HiXMark } from 'react-icons/hi2';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
@@ -92,6 +92,12 @@ interface DrillEditorProps {
   onClose: () => void;
   /** The coach's drills (and the starter drills): the most used themes show first (P). */
   library?: readonly Pick<Drill, 'focusTags'>[];
+  /**
+   * Opened from a practice's row (r25): "Poista treenistä" at the end of the form takes the
+   * harjoite out of the practice (the editor closes without saving; the practice's toast offers
+   * Undo). The drill itself stays in the library.
+   */
+  onRemoveFromPractice?: () => void;
 }
 
 const MINUTES_STEP = 5;
@@ -327,7 +333,7 @@ const countOrUndefined = (text: string): number | undefined => {
   return text.trim() === '' || !Number.isFinite(n) || n < 1 ? undefined : n;
 };
 
-export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, library }: DrillEditorProps) {
+export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, library, onRemoveFromPractice }: DrillEditorProps) {
   const { t } = useTranslation();
   const initial = useMemo(() => toDraft(drill), [drill]);
   const [draft, setDraft] = useState<Draft>(initial);
@@ -968,6 +974,18 @@ export default function DrillEditor({ drill, isNew, aiDraft, onSave, onClose, li
 
         {/* Välineet (P): fixed types, the drawing's things, "× ryhmää" and own rows */}
         <EquipmentEditor rows={equipment} diagram={draft.diagram} court={draft.gameType} onChange={(rows) => set('equipment', rows)} />
+
+        {onRemoveFromPractice && (
+          <button
+            type="button"
+            onClick={onRemoveFromPractice}
+            className="mx-auto mt-2 inline-flex min-h-12 items-center gap-2 rounded-full px-4 text-[16px] font-semibold text-red-300 hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            data-testid="drill-remove-from-practice"
+          >
+            <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
+            {t('training.drills.removeFromPractice', 'Remove from the practice')}
+          </button>
+        )}
       </TrainingModal>
 
       <ConfirmationModal

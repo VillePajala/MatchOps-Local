@@ -9,7 +9,6 @@ import {
   HiOutlineMagnifyingGlass,
   HiOutlineChatBubbleBottomCenterText,
   HiOutlineLightBulb,
-  HiOutlineMinusCircle,
   HiOutlinePencil,
   HiOutlineScale,
   HiOutlineArrowUpOnSquare,
@@ -48,7 +47,7 @@ import {
   primaryButtonStyle,
   secondaryButtonStyle,
 } from '@/styles/modalStyles';
-import { BlockCard, DropIcon, blockName, minutesText, type HarjoiteTarget } from './SessionBlocks';
+import { BlockCard, DropIcon, minutesText, type HarjoiteTarget } from './SessionBlocks';
 import SessionSettingsSheet, { sameText } from './SessionSettingsSheet';
 import { clockToMinutes, minutesToClock, sessionTimeline } from './practiceCard';
 import TrainingModal from './TrainingModal';
@@ -193,10 +192,9 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   const [question, setQuestion] = useState<SaveQuestion | null>(null);
   const [groupsOf, setGroupsOf] = useState<string | null>(null);
   const [suggesting, setSuggesting] = useState(false);
-  // r5: the time and place sheet, the ⋯ menu, "Poista harjoitteita", the share sheet.
+  // r5: the time and place sheet, the ⋯ menu (r25: only "Poista harjoitustapahtuma"), the share sheet.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [removing, setRemoving] = useState(false);
   const [sharing, setSharing] = useState(false);
 
   const { drills, save: saveDrill } = useDrills();
@@ -334,9 +332,8 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   });
   // Unsaved changes: back asks "Hylätäänkö muutokset?" first. Only while nothing
   // is on top, so the question never jumps ahead of an open sheet or step.
-  useHardwareBackSubLevel(dirty && !covered && !menuOpen && !removing && !question, () => setConfirm('discard'));
+  useHardwareBackSubLevel(dirty && !covered && !menuOpen && !question, () => setConfirm('discard'));
   // Remove mode (above the unsaved-changes step): back leaves the mode first.
-  useHardwareBackSubLevel(removing && !covered && !menuOpen, () => setRemoving(false));
   useHardwareBackSubLevel(menuOpen, () => setMenuOpen(false));
 
   const total = blocksTotalMinutes(draft.blocks);
@@ -460,13 +457,18 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   /**
    * A drill removed by mistake comes back with Undo (E3): the toast puts it back
    * at its place. Saving is still the coach's, so nothing is lost before Save.
+   * r25: removed from the harjoite's own editor ("Poista treenistä") or a break's bin.
    */
   const removeBlock = (id: string) => {
     const index = draft.blocks.findIndex((b) => b.id === id);
     const removed = draft.blocks[index];
     if (!removed) return;
     setBlocks((bs) => bs.filter((b) => b.id !== id));
-    showToast(t('training.session.removed', 'Removed: {{name}}', { name: blockName(t, removed) }), 'info', {
+    const text =
+      removed.type === 'activity' && removed.phase === 'break'
+        ? t('training.session.removedBreak', 'Break removed')
+        : t('training.session.removedDrill', 'Drill removed');
+    showToast(text, 'info', {
       action: {
         label: t('training.session.undoRemove', 'Undo'),
         onClick: () => setBlocks((bs) => (bs.some((b) => b.id === removed.id) ? bs : [...bs.slice(0, index), removed, ...bs.slice(index)])),
@@ -483,6 +485,13 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
   const inPracticeIds = useMemo(() => new Set(sessionDrillIds(draft.blocks)), [draft.blocks]);
 
   const canSplit = (planned ?? 0) > 0 && draft.blocks.filter((b) => b.type === 'activity').length >= 2;
+  /** r25: "Jaa aika tasan" shows by the total (not in ⋯) when the harjoitteet do not fill the length exactly. */
+  const offerSplit = canSplit && total !== planned;
+  /** r25: another practice (not cancelled) on the same day at the same start time - allowed, with a quiet note. */
+  const sameTime = useMemo(
+    () => !!draft.startTime && others.some((x) => x.date === draft.date && x.startTime === draft.startTime && x.status !== 'cancelled'),
+    [others, draft.date, draft.startTime],
+  );
   const splitTime = () => {
     const before = new Map(draft.blocks.map((b) => [b.id, b]));
     setBlocks((bs) => splitBlocksEvenly(bs, planned ?? 0));
@@ -618,66 +627,26 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                 <HiOutlineArrowUpOnSquare className="h-5 w-5" aria-hidden="true" />
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setMenuOpen((v) => !v)}
-              aria-label={t('training.session.menu', 'More')}
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              className={`${iconButtonEditStyle} s1-raised h-11 w-11 text-ink!`}
-              data-testid="session-menu"
-            >
-              <HiEllipsisHorizontal className="h-6 w-6" aria-hidden="true" />
-            </button>
-            {menuOpen && (
+            {/* r25: "Jaa aika tasan" sits by the total and a harjoite is removed from its own editor
+                (a break by its bin), so ⋯ holds only the rare "Poista harjoitustapahtuma"; a new
+                practice has nothing to delete, so no ⋯. */}
+            {!isNew && onDelete && (
               <>
-                <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setMenuOpen(false)} />
-                {/* Fix E: each entry says what it does under its name; the delete sits apart, under a rule.
-                    The behaviour is unchanged. */}
-                <div role="menu" className={`${popoverMenuStyle} top-12 w-[min(300px,calc(100vw-32px))]`} data-testid="session-menu-list">
-                  {canSplit && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={`${popoverItemStyle} min-h-14! py-2`}
-                      onClick={() => {
-                        setMenuOpen(false);
-                        splitTime();
-                      }}
-                      data-testid="session-split"
-                    >
-                      <HiOutlineScale className="h-5 w-5 flex-shrink-0 text-ink" aria-hidden="true" />
-                      <span className="min-w-0">
-                        <span className="block text-ink">{t('training.session.splitEven', 'Split the time evenly')}</span>
-                        <span className="block text-[13px] font-normal leading-snug text-ink-3">{t('training.session.menuSplitHint', 'The same minutes for every drill')}</span>
-                      </span>
-                    </button>
-                  )}
-                  {draft.blocks.length > 0 && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={`${popoverItemStyle} min-h-14! py-2`}
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setRemoving((v) => !v);
-                      }}
-                      data-testid="session-remove-mode"
-                    >
-                      <HiOutlineMinusCircle className="h-5 w-5 flex-shrink-0 text-ink" aria-hidden="true" />
-                      <span className="min-w-0">
-                        <span className="block text-ink">
-                          {removing ? t('training.session.removeDone', 'Stop removing') : t('training.session.removeMode', 'Remove drills')}
-                        </span>
-                        {!removing && (
-                          <span className="block text-[13px] font-normal leading-snug text-ink-3">{t('training.session.menuRemoveHint', 'A bin appears on each row')}</span>
-                        )}
-                      </span>
-                    </button>
-                  )}
-                  {!isNew && onDelete && (
-                    <>
-                      {(canSplit || draft.blocks.length > 0) && <div className="my-1 h-px bg-hairline" role="separator" />}
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen((v) => !v)}
+                  aria-label={t('training.session.menu', 'More')}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  className={`${iconButtonEditStyle} s1-raised h-11 w-11 text-ink!`}
+                  data-testid="session-menu"
+                >
+                  <HiEllipsisHorizontal className="h-6 w-6" aria-hidden="true" />
+                </button>
+                {menuOpen && (
+                  <>
+                    <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setMenuOpen(false)} />
+                    <div role="menu" className={`${popoverMenuStyle} top-12 w-[min(300px,calc(100vw-32px))]`} data-testid="session-menu-list">
                       <button
                         type="button"
                         role="menuitem"
@@ -694,12 +663,9 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                           <span className="block text-[13px] font-normal leading-snug text-ink-3">{t('training.session.menuDeleteHint', 'Asks you first')}</span>
                         </span>
                       </button>
-                    </>
-                  )}
-                  {!canSplit && draft.blocks.length === 0 && (isNew || !onDelete) && (
-                    <p className="px-4 py-2.5 text-[14px] text-ink-3">{t('training.session.menuEmpty', 'Nothing here yet.')}</p>
-                  )}
-                </div>
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>
@@ -776,9 +742,17 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
             <span className="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full bg-action/[0.12] text-action" aria-hidden="true">
               <HiOutlineCalendarDays className="h-5 w-5" />
             </span>
-            <p className="min-w-0 flex-1 font-display text-[22px] font-bold leading-tight tabular-nums text-ink" data-testid="session-when">
-              {whenText}
-            </p>
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-[22px] font-bold leading-tight tabular-nums text-ink" data-testid="session-when">
+                {whenText}
+              </p>
+              {/* r25: two practices at the same time are allowed; the date row says so, quietly. */}
+              {sameTime && (
+                <p className="mt-0.5 text-[14px] font-medium leading-snug text-ink-3" data-testid="session-same-time">
+                  {t('training.session.sameTime', 'Another practice at the same time')}
+                </p>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
@@ -864,6 +838,18 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
             </span>
             )}
           </div>
+          {/* r25 (owner): "Jaa aika tasan" in sight by the total when the harjoitteet do not fill the length (it hid in ⋯). */}
+          {offerSplit && (
+            <button
+              type="button"
+              onClick={splitTime}
+              className="-my-1 inline-flex min-h-11 items-center gap-1.5 self-end whitespace-nowrap rounded-full px-1 text-[15px] font-semibold text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+              data-testid="session-split"
+            >
+              <HiOutlineScale className="h-5 w-5" aria-hidden="true" />
+              {t('training.session.splitEven', 'Split the time evenly')}
+            </button>
+          )}
         </div>
 
         {/* Harjoitteet (#7) as a timeline (r5): one compact row each, breaks blue, empty rows amber. */}
@@ -878,14 +864,6 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
             </p>
           )}
           {funnel.band}
-          {removing && (
-            <div className="flex items-center gap-2 px-1" data-testid="session-removing">
-              <p className="min-w-0 flex-1 text-[14px] text-ink-2">{t('training.session.removingHint', 'Tap the bin to remove a drill.')}</p>
-              <button type="button" onClick={() => setRemoving(false)} className={`${secondaryButtonStyle} min-h-10! px-4! text-sm!`} data-testid="session-removing-done">
-                {t('training.session.settingsDone', 'Done')}
-              </button>
-            </div>
-          )}
           <div className={groupedListStyle} data-testid="session-list">
           {draft.blocks.length > 0 && (
             <ol ref={reorderListRef} aria-describedby="session-drag-hint">
@@ -912,13 +890,13 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
                     kindLabel={kindLabelOf(b)}
                     playerName={playerName}
                     startClock={timeline[i]?.startClock}
-                    removing={removing}
                     onChange={replaceBlock}
                     onMove={(dir) => setBlocks((bs) => moveBlock(bs, i, dir))}
                     dragHandle={draft.blocks.length > 1 ? dragHandle : undefined}
                     dragHint={dragHintOpen && i === 0 && draft.blocks.length > 1 ? dismissDragHint : undefined}
                     onRemove={() => removeBlock(b.id)}
                     onOpen={b.type === 'activity' && b.phase !== 'break' ? () => startEdit({ kind: 'block', blockId: b.id }) : undefined}
+                    removing={b.type === 'activity' && b.phase === 'break'}
                     onPickDrill={noDrill ? pickHere : undefined}
                     onPickPartDrill={(blockId, itemId) => setPicking({ kind: 'part', blockId, itemId })}
                     onNewPartDrill={(blockId) => startNewDrill({ kind: 'part', blockId, itemId: null })}
@@ -1059,6 +1037,14 @@ export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSa
           library={library}
           onSave={saveFromDrillEditor}
           onClose={() => setDrillEdit(null)}
+          onRemoveFromPractice={(() => {
+            if (drillEdit.mode !== 'edit' || drillEdit.target.kind !== 'block') return undefined;
+            const blockId = drillEdit.target.blockId;
+            return () => {
+              setDrillEdit(null);
+              removeBlock(blockId);
+            };
+          })()}
         />
       )}
 

@@ -15,6 +15,7 @@ import { setMatchLive } from '@/utils/matchTimerSignal';
 import { setRecordingSessionActive } from '@/utils/recordingSessionSignal';
 import logger from '@/utils/logger';
 import { navigateToAppRoot } from '@/utils/reloadApp';
+import { TREENIT_INTRO_KEY, resetTreenitIntroForTests } from '@/training/treenitIntro';
 
 jest.mock('@/utils/reloadApp', () => ({
   ...jest.requireActual('@/utils/reloadApp'),
@@ -580,6 +581,11 @@ describe('ServiceWorkerRegistration', () => {
     const changelog = (releases: unknown[]) => {
       (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ releases }) });
     };
+    // The "Uutta: Treenit" intro has been answered on this device: the banner works as before.
+    beforeEach(() => {
+      resetTreenitIntroForTests();
+      localStorage.setItem(TREENIT_INTRO_KEY, 'seen');
+    });
 
     it('fresh install: no banner, starts counting from this release', async () => {
       setHomeShowing(true);
@@ -658,6 +664,47 @@ describe('ServiceWorkerRegistration', () => {
       await flush();
       expect(global.fetch).not.toHaveBeenCalled();
       expect(screen.queryByTestId('update-banner')).not.toBeInTheDocument();
+    });
+  });
+  describe('"Uutta: Treenit" replaces the "Updated" note (r25)', () => {
+    beforeEach(() => {
+      resetTreenitIntroForTests();
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ releases: [{ seq: 10, notes: { fi: ['Uusi.'], en: ['New.'] } }] }) });
+    });
+
+    /** @critical an existing coach's update: the intro is due and the note does not show (they never stack) */
+    it('an existing device updating: the intro becomes due and no banner shows', async () => {
+      localStorage.setItem(SEEN_RELEASE_KEY, '9');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await flush();
+      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('due');
+      expect(screen.queryByTestId('update-banner')).not.toBeInTheDocument();
+      expect(localStorage.getItem(SEEN_RELEASE_KEY)).toBe('10');
+    });
+
+    /** @critical new sign-ups never see it */
+    it('a fresh install: never due, not even after a later update', async () => {
+      setHomeShowing(true);
+      const { unmount } = render(<ServiceWorkerRegistration />);
+      await flush();
+      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('seen');
+      unmount();
+      localStorage.setItem(SEEN_RELEASE_KEY, '9');
+      render(<ServiceWorkerRegistration />);
+      await flush();
+      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('seen');
+      expect(screen.getByTestId('update-banner')).toHaveTextContent('Uusi.');
+    });
+
+    it('while the intro is still due, a further update shows no note either', async () => {
+      localStorage.setItem(SEEN_RELEASE_KEY, '9');
+      localStorage.setItem(TREENIT_INTRO_KEY, 'due');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await flush();
+      expect(screen.queryByTestId('update-banner')).not.toBeInTheDocument();
+      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('due');
     });
   });
 });
