@@ -5500,7 +5500,7 @@
   },
   "samsungDarkNotice": {
     "title": "Colours look wrong?",
-    "body": "Samsung Internet's dark mode changes the app's colours. Open the app in Chrome, or turn the setting off: Settings → Webpage view → Dark mode.",
+    "body": "Samsung Internet's dark mode changes the app's colours. Open the app in Chrome, or tap the browser's ⋮ menu and turn off dark mode for sites.",
     "openInChrome": "Open in Chrome",
     "close": "Close"
   }

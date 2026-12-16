@@ -5500,7 +5500,7 @@
   },
   "samsungDarkNotice": {
     "title": "Näyttävätkö värit väärältä?",
-    "body": "Samsung Internetin tumma tila muuttaa sovelluksen värejä. Avaa sovellus Chromessa tai ota asetus pois: Asetukset → Verkkosivun näkymä → Tumma tila.",
+    "body": "Samsung Internetin tumma tila muuttaa sovelluksen värejä. Avaa sovellus Chromessa, tai paina selaimen ⋮-valikkoa ja poista Tummat sivustot käytöstä.",
     "openInChrome": "Avaa Chromessa",
     "close": "Sulje"
   }

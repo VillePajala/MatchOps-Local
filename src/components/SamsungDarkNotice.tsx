@@ -76,7 +76,7 @@ const SamsungDarkNotice: React.FC = () => {
         <span className="text-sm leading-snug text-ink-2">
           {t(
             "samsungDarkNotice.body",
-            "Samsung Internet's dark mode changes the app's colours. Open the app in Chrome, or turn the setting off: Settings → Webpage view → Dark mode."
+            "Samsung Internet's dark mode changes the app's colours. Open the app in Chrome, or tap the browser's ⋮ menu and turn off dark mode for sites."
           )}
         </span>
         <div className="mt-1 flex items-center justify-end gap-2">
