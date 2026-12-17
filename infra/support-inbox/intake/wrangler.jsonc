@@ -1,0 +1,22 @@
+// Cloudflare Email Worker: MatchOps support mail intake.
+// Deploy, secrets, test route and the Phase 2 switch: ../README.md
+{
+  "$schema": "../../../node_modules/wrangler/config-schema.json",
+  "name": "matchops-mail-intake",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2025-12-01",
+  // Email-only Worker: no public HTTP endpoint.
+  "workers_dev": false,
+  "preview_urls": false,
+  "r2_buckets": [
+    {
+      "binding": "MAIL",
+      "bucket_name": "matchops-mail",
+      // The bucket lives in the EU jurisdiction; the binding must say so.
+      "jurisdiction": "eu"
+    }
+  ],
+  // Secret, not a var: `npx wrangler secret put FORWARD_TO`
+  // (the verified destination of the existing hello@/support@ rules).
+  "observability": { "enabled": true }
+}
