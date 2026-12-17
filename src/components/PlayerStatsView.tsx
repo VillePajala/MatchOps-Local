@@ -446,7 +446,7 @@ const PlayerStatsView: React.FC<PlayerStatsViewProps> = ({ player, savedGames, o
         notes: playerNotes.filter((n) => scopedIds.has(n.gameId)),
         sections,
       },
-      (key, fallback, options) => t(key as TranslationKey, fallback, options) as string,
+      (key, fallback, options) => t(key as TranslationKey, fallback, options ?? {}) as string,
     );
   }, [player, playerStats, filteredGamesByClubSeason, includeFriendlies, teamId, teams, selectedClubSeason, playerNotes, sections, t]);
 
