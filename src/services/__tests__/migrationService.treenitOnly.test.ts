@@ -138,12 +138,14 @@ jest.mock('@/datastore/factory', () => ({
 import { LocalDataStore } from '@/datastore/LocalDataStore';
 import { SupabaseDataStore } from '@/datastore/SupabaseDataStore';
 import {
+  decidePreSignInOffer,
   getLocalDataSummary,
   hasLocalDataToMigrate,
   migrateLocalToCloud,
   type MigrationMode,
 } from '@/services/migrationService';
 import { getCloudDataSummary } from '@/services/reverseMigrationService';
+import { setMigrationOfferPostponed, clearMigrationOfferPostponed } from '@/config/backendConfig';
 
 const drills = [
   TestFixtures.training.drill({ id: 'drill-a', name: 'Rondo 4v1' }),
@@ -259,5 +261,32 @@ describe('migrateLocalToCloud - a Treenit-only coach (r31)', () => {
     } finally {
       save.mockRestore();
     }
+  });
+
+  /**
+   * r32: "Peruuta" after a failed move keeps the question open. The failed move left
+   * part of the data in the cloud, which alone records the device's data as taken
+   * and never offers it again.
+   * @critical
+   */
+  it('offers the move again after a failed move the coach closed, until answered', async () => {
+    const save = jest.spyOn(SupabaseDataStore.prototype, 'saveDrill').mockRejectedValueOnce(new Error('500'));
+    try {
+      expect((await migrateLocalToCloud(() => {}, 'merge')).success).toBe(false);
+    } finally {
+      save.mockRestore();
+    }
+    // The practice and two drills did reach the cloud.
+    expect((await getCloudDataSummary()).trainingSessions).toBe(1);
+
+    setMigrationOfferPostponed(USER_ID);
+    try {
+      expect(await decidePreSignInOffer(USER_ID)).toBe('offer');
+      expect(await decidePreSignInOffer(USER_ID)).toBe('offer'); // not one-shot
+    } finally {
+      clearMigrationOfferPostponed(USER_ID);
+    }
+    // Answered: the partial cloud copy records the data as taken, as before.
+    expect(await decidePreSignInOffer(USER_ID)).toBe('none');
   });
 });
