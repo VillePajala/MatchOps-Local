@@ -2862,10 +2862,11 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     if (blank) {
       // Owner r27 (mock V3, no area chip): the empty pitch, bright, in a dashed orange frame; the big pencil
       // and "Piirrä harjoite" in the middle. The whole card is one button; the editor asks the area first
-      // ("Mihin harjoite piirretään?"). The frame takes 8 px a side (2 px border + 6 px padding).
+      // ("Mihin harjoite piirretään?"). The frame takes 8 px a side (2 px border + 6 px padding); the card may
+      // stand a little taller than a picture (about half the screen) so it fills the width as the mock does.
       const hintId = `${entryId}-hint`;
       const cardFit = fitBoard(
-        { w: (containerW > 0 ? containerW : 340) - 16, h: Math.max(200, viewportH * 0.45) - 16 },
+        { w: (containerW > 0 ? containerW : 340) - 16, h: Math.max(200, viewportH * 0.52) - 16 },
         diagram,
         324,
       );
@@ -2885,7 +2886,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
               className={`block flex-shrink-0 rounded-[18px] border-2 border-dashed border-action/90 bg-action/[0.06] p-1.5 ${BTN_FOCUS}`}
               data-testid="diagram-fullscreen-open"
             >
-              <span className="relative block overflow-hidden rounded-[12px]" style={{ width: cardFit.boxW, height: cardFit.boxH }}>
+              <span className="relative block overflow-hidden rounded-[12px]" style={{ width: cardFit.boxW }}>
                 <DisplayBoard diagram={firstFrame} boxWidth={cardFit.boxW} still runoff overlay={overlay} />
                 <span className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center" data-testid="diagram-preview-empty">
                   <span className="grid h-[84px] w-[84px] place-items-center rounded-full border-2 border-action bg-[rgba(11,18,32,0.78)] shadow-[0_8px_24px_rgba(0,0,0,0.4)]">
