@@ -4631,7 +4631,7 @@ function SelectionPanel({
   const sizeMin = steps[0];
   const sizeMax = steps[steps.length - 1];
   const nextNumber = Math.min(TRAINING_LIMITS.DIAGRAM_ORDER_MAX, Math.max(0, ...diagram.arrows.map((a) => a.n ?? 0)) + 1);
-  const label = (key: string, fallback: string, opts?: Record<string, unknown>) => t(`training.diagram.${key}`, fallback, opts);
+  const label = (key: string, fallback: string, opts?: Record<string, unknown>) => t(`training.diagram.${key}`, fallback, opts ?? {});
   const FIELD = `${inlineFieldStyle} min-h-11! min-w-0`;
   const countText = label('selectedCount', '{{n}} selected', { n: selected.length });
   const percent = label('itemSizeValue', '{{n}}%', { n: Math.round(shownSize * 100) });

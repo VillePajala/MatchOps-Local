@@ -199,6 +199,12 @@
       ]
     },
     {
+      "date": "2026-12-17",
+      "internal": true,
+      "en": ["Internal: security updates."],
+      "fi": ["Sisäinen: tietoturvapäivitykset."]
+    },
+    {
       "date": "2026-12-16",
       "internal": true,
       "en": ["Internal fix (Samsung Internet colour notice)."],
