@@ -1394,6 +1394,21 @@ function createEmptyCounts(): ReverseMigrationCounts {
 // =============================================================================
 
 /**
+ * The tables whose rows mean "this account has data" (hasCloudData). Every table a
+ * coach creates records in on their own; the rest hang off these (game events,
+ * rosters, adjustments, themes, plan links) or always exist (user_settings).
+ */
+type CloudDataTable =
+  | 'games' | 'players' | 'teams' | 'seasons'
+  | 'tournaments' | 'personnel' | 'drills' | 'training_sessions' | 'playtime_plans' | 'warmup_plans';
+/** Checked first, one at a time (most accounts have games). */
+export const CLOUD_DATA_PRIMARY_TABLES: readonly CloudDataTable[] = ['games', 'players', 'teams', 'seasons'];
+/** Checked together when none of the first ones has rows. */
+export const CLOUD_DATA_OTHER_TABLES: readonly CloudDataTable[] = [
+  'tournaments', 'personnel', 'drills', 'training_sessions', 'playtime_plans', 'warmup_plans',
+];
+
+/**
  * Check if user has any data in Supabase.
  * Works even in local mode (uses stored auth session).
  *
@@ -1424,67 +1439,34 @@ export async function hasCloudData(): Promise<CloudDataCheckResult> {
       throw new AuthError('No active session. Please sign in again.');
     }
 
-    // Quick existence check: query each table with limit 1, count only
-    // This is MUCH faster than fetching all data
+    // Quick existence check: a head-only count per table (no rows fetched).
+    // MUCH faster than fetching all data.
     logger.info('[ReverseMigrationService] hasCloudData: checking tables for any data');
+    const countRows = async (table: CloudDataTable): Promise<number> => {
+      const { count, error } = await supabase.from(table).select('*', { count: 'exact', head: true });
+      if (error) {
+        logger.warn(`[ReverseMigrationService] hasCloudData: ${table} check error`, { error: error.message });
+        throw new NetworkError(`Failed to check ${table}: ${error.message}`);
+      }
+      return count ?? 0;
+    };
 
-    // Check games (most important for hydration)
-    const { count: gamesCount, error: gamesError } = await supabase
-      .from('games')
-      .select('*', { count: 'exact', head: true });
-
-    if (gamesError) {
-      logger.warn('[ReverseMigrationService] hasCloudData: games check error', { error: gamesError.message });
-      throw new NetworkError(`Failed to check games: ${gamesError.message}`);
+    // The common tables first, one at a time: almost every account stops at games.
+    for (const table of CLOUD_DATA_PRIMARY_TABLES) {
+      const count = await countRows(table);
+      if (count > 0) {
+        logger.info(`[ReverseMigrationService] hasCloudData: found ${table}`, { count });
+        return { hasData: true, checkFailed: false };
+      }
     }
 
-    if (gamesCount && gamesCount > 0) {
-      logger.info('[ReverseMigrationService] hasCloudData: found games', { count: gamesCount });
-      return { hasData: true, checkFailed: false };
-    }
-
-    // Check players
-    const { count: playersCount, error: playersError } = await supabase
-      .from('players')
-      .select('*', { count: 'exact', head: true });
-
-    if (playersError) {
-      logger.warn('[ReverseMigrationService] hasCloudData: players check error', { error: playersError.message });
-      throw new NetworkError(`Failed to check players: ${playersError.message}`);
-    }
-
-    if (playersCount && playersCount > 0) {
-      logger.info('[ReverseMigrationService] hasCloudData: found players', { count: playersCount });
-      return { hasData: true, checkFailed: false };
-    }
-
-    // Check teams
-    const { count: teamsCount, error: teamsError } = await supabase
-      .from('teams')
-      .select('*', { count: 'exact', head: true });
-
-    if (teamsError) {
-      logger.warn('[ReverseMigrationService] hasCloudData: teams check error', { error: teamsError.message });
-      throw new NetworkError(`Failed to check teams: ${teamsError.message}`);
-    }
-
-    if (teamsCount && teamsCount > 0) {
-      logger.info('[ReverseMigrationService] hasCloudData: found teams', { count: teamsCount });
-      return { hasData: true, checkFailed: false };
-    }
-
-    // Check seasons
-    const { count: seasonsCount, error: seasonsError } = await supabase
-      .from('seasons')
-      .select('*', { count: 'exact', head: true });
-
-    if (seasonsError) {
-      logger.warn('[ReverseMigrationService] hasCloudData: seasons check error', { error: seasonsError.message });
-      throw new NetworkError(`Failed to check seasons: ${seasonsError.message}`);
-    }
-
-    if (seasonsCount && seasonsCount > 0) {
-      logger.info('[ReverseMigrationService] hasCloudData: found seasons', { count: seasonsCount });
+    // The rest together (r30): an account can hold ONLY these - a coach who uses just
+    // Treenit has drills and practices and nothing else - and a new device then
+    // downloaded nothing.
+    const counts = await Promise.all(CLOUD_DATA_OTHER_TABLES.map(countRows));
+    const found = CLOUD_DATA_OTHER_TABLES.find((_, i) => counts[i] > 0);
+    if (found) {
+      logger.info(`[ReverseMigrationService] hasCloudData: found ${found}`);
       return { hasData: true, checkFailed: false };
     }
 

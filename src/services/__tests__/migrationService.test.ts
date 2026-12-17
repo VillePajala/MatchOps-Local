@@ -751,6 +751,19 @@ describe('migrationService', () => {
       expect(result.checkFailed).toBe(false);
     });
 
+    /** @critical r30: a coach who uses only Treenit still has data to move */
+    it('counts the training planner: only drills, or only practices, is data', async () => {
+      const mockLocal = createMockLocalStore();
+      mockLocal.getPlayers.mockResolvedValue([]);
+      mockLocal.getGames.mockResolvedValue({});
+      mockLocal.getDrills.mockResolvedValue([{ id: 'drill_1' } as never]);
+      expect((await hasLocalDataToMigrate()).hasData).toBe(true);
+
+      mockLocal.getDrills.mockResolvedValue([]);
+      mockLocal.getTrainingSessions.mockResolvedValue([{ id: 'session_1' } as never]);
+      expect((await hasLocalDataToMigrate()).hasData).toBe(true);
+    });
+
     it('should return checkFailed: true on error', async () => {
       const mockLocal = createMockLocalStore();
       mockLocal.initialize.mockRejectedValue(new Error('Init failed'));
@@ -776,6 +789,18 @@ describe('migrationService', () => {
       expect(summary.personnel).toBe(1);
       expect(summary.teamRosters).toBe(1);
       expect(summary.settings).toBe(true);
+    });
+
+    /** r30: the pre-sign-in offer counts these; only drills must still be offered */
+    it('counts drills and practices', async () => {
+      const mockLocal = createMockLocalStore();
+      mockLocal.getDrills.mockResolvedValue([{ id: 'drill_1' }, { id: 'drill_2' }] as never);
+      mockLocal.getTrainingSessions.mockResolvedValue([{ id: 'session_1' }] as never);
+
+      const summary = await getLocalDataSummary();
+
+      expect(summary.drills).toBe(2);
+      expect(summary.trainingSessions).toBe(1);
     });
 
     it('should count team roster entries correctly', async () => {
