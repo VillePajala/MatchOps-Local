@@ -3228,7 +3228,12 @@
       "personnel": "Henkilöstö",
       "playerAdjustments": "Pelaajakorjaukset",
       "warmupPlan": "Alkulämmittelysuunnitelma",
-      "settings": "Asetukset"
+      "settings": "Asetukset",
+      "drills_one": "Harjoite",
+      "drills_other": "Harjoitteet",
+      "trainingSessions_one": "Harjoitustapahtuma",
+      "trainingSessions_other": "Harjoitustapahtumat",
+      "playtimePlans": "Peliaikasuunnitelmat"
     },
     "progress": {
       "entity": "Siirretään {{entity}}...",

@@ -557,6 +557,32 @@ describe('MigrationWizard', () => {
     });
   });
 
+  it('lists the drills and practices of a Treenit-only device instead of "No data found" (r31)', async () => {
+    (getLocalDataSummary as jest.Mock).mockResolvedValue({
+      players: 0,
+      teams: 0,
+      teamRosters: 0,
+      seasons: 0,
+      tournaments: 0,
+      games: 0,
+      personnel: 0,
+      playerAdjustments: 0,
+      warmupPlan: false,
+      settings: false,
+      drills: 3,
+      trainingSessions: 1,
+    });
+
+    render(<MigrationWizard onComplete={mockOnComplete} onSkip={mockOnSkip} onDiscard={mockOnDiscard} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Drills')).toBeInTheDocument();
+    });
+    expect(screen.getByText('3')).toBeInTheDocument();
+    expect(screen.getByText('Practice sessions')).toBeInTheDocument();
+    expect(screen.queryByText('No data found to migrate.')).not.toBeInTheDocument();
+  });
+
   // ============================================================================
   // Deprecated Props Tests
   // ============================================================================

@@ -152,6 +152,18 @@ describe('ReverseMigrationWizard', () => {
       });
     });
 
+    it('lists the training planner drills and practices in the cloud summary (r31)', async () => {
+      mockGetCloudDataSummary.mockResolvedValue({ ...mockSummary, drills: 4, trainingSessions: 2 });
+      renderWizard();
+
+      await waitFor(() => {
+        expect(screen.getByText('Drills')).toBeInTheDocument();
+      });
+      expect(screen.getByText('Practice sessions')).toBeInTheDocument();
+      expect(screen.getByText('Drills').parentElement).toHaveTextContent('4');
+      expect(screen.getByText('Practice sessions').parentElement).toHaveTextContent('2');
+    });
+
     it('should show no data message when cloud is empty', async () => {
       mockGetCloudDataSummary.mockResolvedValue(null);
       renderWizard();

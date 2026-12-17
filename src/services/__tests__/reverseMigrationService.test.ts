@@ -323,7 +323,18 @@ describe('reverseMigrationService', () => {
         playerAdjustments: 0,
         warmupPlan: false,
         settings: false,
+        drills: 0,
+        trainingSessions: 0,
       });
+    });
+
+    /** @critical r31: the download / delete-cloud summary shows a Treenit-only account's data */
+    it('counts the training planner drills and practices', async () => {
+      mockSupabaseDataStore.getDrills.mockResolvedValueOnce([TestFixtures.training.drill({ id: 'd1' }), TestFixtures.training.drill({ id: 'd2' })]);
+      mockSupabaseDataStore.getTrainingSessions.mockResolvedValueOnce([TestFixtures.training.session({ id: 's1' })]);
+      const summary = await getCloudDataSummary();
+      expect(summary.drills).toBe(2);
+      expect(summary.trainingSessions).toBe(1);
     });
 
     it('should initialize SupabaseDataStore', async () => {

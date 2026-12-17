@@ -3228,7 +3228,12 @@
       "personnel": "Personnel",
       "playerAdjustments": "Player Adjustments",
       "warmupPlan": "Warmup Plan",
-      "settings": "Settings"
+      "settings": "Settings",
+      "drills_one": "Drill",
+      "drills_other": "Drills",
+      "trainingSessions_one": "Practice session",
+      "trainingSessions_other": "Practice sessions",
+      "playtimePlans": "Playing-time plans"
     },
     "progress": {
       "entity": "Migrating {{entity}}...",

@@ -21,6 +21,7 @@ import type { PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
 import type { GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import type { GameThemesCollection } from '@/playbook/gameThemeTypes';
 import type { Drill, TrainingSession } from '@/training/types';
+import { CRITICAL_RECORD_KINDS, type ContentEntityType, type SyncedEntityType } from '@/datastore/syncedEntities';
 import { getAuthService } from '@/datastore/factory';
 import { consumeAnonymousDataImportRequest } from '@/config/backendConfig';
 import { getSupabaseClient } from '@/datastore/supabase/client';
@@ -126,6 +127,8 @@ export interface MigrationCounts {
   /** The training planner's drills and practices (counted by getLocalDataSummary). */
   drills?: number;
   trainingSessions?: number;
+  /** Playing-time plans (counted by getLocalDataSummary). */
+  playtimePlans?: number;
 }
 
 /**
@@ -185,6 +188,34 @@ interface LocalDataSnapshot {
   /** Training planner (071): the coach's drills (incl. own copies of starter drills) and sessions. */
   drills: Drill[];
   trainingSessions: TrainingSession[];
+}
+
+// The snapshot holds exactly the synced entity types (syncedEntities.ts): adding a type
+// there without exporting it here - or the other way round - fails to compile.
+type ExactKeys<A, B> = [Exclude<A, B>, Exclude<B, A>] extends [never, never] ? true : never;
+const SNAPSHOT_HOLDS_EVERY_SYNCED_TYPE: ExactKeys<keyof LocalDataSnapshot, SyncedEntityType> = true;
+void SNAPSHOT_HOLDS_EVERY_SYNCED_TYPE;
+
+/**
+ * How many records of each content type (syncedEntities.ts) a snapshot holds. A
+ * Record over ContentEntityType: a new content type cannot be left out.
+ */
+const SNAPSHOT_CONTENT_COUNTS: Record<ContentEntityType, (s: LocalDataSnapshot) => number> = {
+  games: (s) => Object.keys(s.games).length,
+  players: (s) => s.players.length,
+  teams: (s) => s.teams.length,
+  seasons: (s) => s.seasons.length,
+  tournaments: (s) => s.tournaments.length,
+  personnel: (s) => s.personnel.length,
+  drills: (s) => s.drills.length,
+  trainingSessions: (s) => s.trainingSessions.length,
+  playtimePlans: (s) => Object.keys(s.playtimePlans ?? {}).length,
+  warmupPlan: (s) => (s.warmupPlan ? 1 : 0),
+};
+
+/** Whether the snapshot holds anything a coach made (and so anything to move). */
+function snapshotHasContent(snapshot: LocalDataSnapshot): boolean {
+  return Object.values(SNAPSHOT_CONTENT_COUNTS).some((count) => count(snapshot) > 0);
 }
 
 /**
@@ -489,17 +520,9 @@ async function performMigration(
 
     const localData = await exportAllLocalData(localStore, safeProgress);
 
-    // Early return if no data to migrate
-    const hasData =
-      localData.players.length > 0 ||
-      localData.teams.length > 0 ||
-      localData.seasons.length > 0 ||
-      localData.tournaments.length > 0 ||
-      localData.personnel.length > 0 ||
-      Object.keys(localData.games).length > 0 ||
-      Boolean(localData.warmupPlan);
-
-    if (!hasData) {
+    // Early return if no data to migrate. Derived from the shared content list (r31):
+    // a coach with only drills and practices was told "No data" and nothing moved.
+    if (!snapshotHasContent(localData)) {
       safeProgress({ stage: 'complete', progress: 100, message: 'No data to migrate.' });
       return {
         ...emptyResult,
@@ -547,16 +570,7 @@ async function performMigration(
       }
     }
 
-    const hasValidDataAfterSanitization =
-      sanitizedLocalData.players.length > 0 ||
-      sanitizedLocalData.teams.length > 0 ||
-      sanitizedLocalData.seasons.length > 0 ||
-      sanitizedLocalData.tournaments.length > 0 ||
-      sanitizedLocalData.personnel.length > 0 ||
-      Object.keys(sanitizedLocalData.games).length > 0 ||
-      Boolean(sanitizedLocalData.warmupPlan);
-
-    if (!hasValidDataAfterSanitization) {
+    if (!snapshotHasContent(sanitizedLocalData)) {
       return {
         ...emptyResult,
         errors: [...errors, 'No valid local data remained after validation. Migration aborted to protect cloud data.'],
@@ -617,9 +631,8 @@ async function performMigration(
     // Report upload failures (similar to reverseMigrationService pattern)
     const MAX_FAILURES_TO_REPORT = 5;
     if (uploadFailures.length > 0) {
-      const criticalTypes = ['player', 'team', 'game', 'season', 'tournament', 'personnel'];
-      const criticalFailures = uploadFailures.filter(f => criticalTypes.includes(f.entityType));
-      const otherFailures = uploadFailures.filter(f => !criticalTypes.includes(f.entityType));
+      const criticalFailures = uploadFailures.filter(f => CRITICAL_RECORD_KINDS.includes(f.entityType));
+      const otherFailures = uploadFailures.filter(f => !CRITICAL_RECORD_KINDS.includes(f.entityType));
 
       // Report critical failures as errors
       for (const failure of criticalFailures.slice(0, MAX_FAILURES_TO_REPORT)) {
@@ -640,9 +653,7 @@ async function performMigration(
 
     // Check for critical upload failures
     const hasCriticalUploadFailures =
-      uploadFailures.some(f =>
-        ['player', 'team', 'game', 'season', 'tournament', 'personnel'].includes(f.entityType)
-      ) || skippedGames.length > 0;
+      uploadFailures.some(f => CRITICAL_RECORD_KINDS.includes(f.entityType)) || skippedGames.length > 0;
 
     // CRITICAL: In replace mode, cloud data was already cleared. If upload had critical failures,
     // some data may be permanently lost. Add explicit error so user knows to restore from backup.
@@ -1307,6 +1318,8 @@ async function uploadToCloud(
     playerAdjustments: 0,
     warmupPlan: false,
     settings: false,
+    drills: 0,
+    trainingSessions: 0,
   };
   const failures: EntityUploadFailure[] = [];
   const warnings: string[] = [];
@@ -1692,6 +1705,7 @@ async function uploadToCloud(
       }
       try {
         await cloudStore.saveDrill(drill);
+        counts.drills = (counts.drills ?? 0) + 1;
       } catch (err) {
         failures.push({
           entityType: 'drill',
@@ -1709,6 +1723,7 @@ async function uploadToCloud(
       }
       try {
         await cloudStore.saveTrainingSession(session);
+        counts.trainingSessions = (counts.trainingSessions ?? 0) + 1;
       } catch (err) {
         failures.push({
           entityType: 'trainingSession',
@@ -1921,6 +1936,14 @@ async function verifyMigration(
   verifyIds('Tournaments', localData.tournaments.map(t => t.id), uploadedIds.tournaments);
   verifyIds('Games', Object.keys(localData.games), uploadedIds.games);
   verifyIds('Personnel', localData.personnel.map(p => p.id), uploadedIds.personnel);
+  // The training planner has no count query above: read back the ids the cloud holds
+  // (complete or throws) so a drill or practice that never reached the cloud fails
+  // the move instead of reporting it done (r31).
+  if (localData.drills.length > 0 || localData.trainingSessions.length > 0) {
+    const cloudTraining = await cloudStore.getTrainingEntityIds();
+    verifyIds('Drills', localData.drills.map(d => d.id), cloudTraining.drills);
+    verifyIds('Training sessions', localData.trainingSessions.map(s => s.id), cloudTraining.trainingSessions);
+  }
 
   return {
     success: errors.length === 0,
@@ -2036,7 +2059,9 @@ export interface PreSignInChecks {
 const defaultPreSignInChecks: PreSignInChecks = {
   migratableCount: async () => {
     const summary = await getLocalDataSummary();
-    return Object.values(summary).reduce((acc: number, v) => acc + (typeof v === 'number' ? v : 0), 0);
+    // Every count, plus the saved warmup plan (a content type of its own; settings are not).
+    return Object.values(summary).reduce((acc: number, v) => acc + (typeof v === 'number' ? v : 0), 0)
+      + (summary.warmupPlan ? 1 : 0);
   },
   importRequested: consumeAnonymousDataImportRequest,
   status: (userId) => anonymousDataStatus(userId),
@@ -2131,6 +2156,24 @@ export async function releaseAnonymousDataMoved(userId: string): Promise<void> {
 }
 
 /**
+ * Whether the local store holds a record of each content type (syncedEntities.ts).
+ * A Record over ContentEntityType: a new content type cannot be left out.
+ */
+const LOCAL_CONTENT_PRESENT: Record<ContentEntityType, (store: LocalDataStore) => Promise<boolean>> = {
+  games: async (store) => Object.keys(await store.getGames()).length > 0,
+  players: async (store) => (await store.getPlayers()).length > 0,
+  teams: async (store) => (await store.getTeams(true)).length > 0,
+  seasons: async (store) => (await store.getSeasons(true)).length > 0,
+  tournaments: async (store) => (await store.getTournaments(true)).length > 0,
+  personnel: async (store) => normalizePersonnelArray(await store.getAllPersonnel()).length > 0,
+  drills: async (store) => (await store.getDrills()).length > 0,
+  trainingSessions: async (store) => (await store.getTrainingSessions()).length > 0,
+  playtimePlans: async (store) => Object.keys(await store.getPlaytimePlans()).length > 0,
+  warmupPlan: async (store) => (await store.getWarmupPlan()) !== null,
+};
+const LOCAL_CONTENT_CHECK_ORDER = Object.keys(LOCAL_CONTENT_PRESENT) as ContentEntityType[];
+
+/**
  * Check if user has local data that can be migrated.
  *
  * Returns a discriminated result to distinguish between:
@@ -2149,18 +2192,12 @@ export async function hasLocalDataToMigrate(userId?: string): Promise<LocalDataC
   try {
     await localStore.initialize();
 
-    const players = await localStore.getPlayers();
-    const games = await localStore.getGames();
-    // r30: a coach who uses only Treenit has drills and practices and nothing else.
-    const [drills, trainingSessions] =
-      players.length > 0 || Object.keys(games).length > 0
-        ? [[], []]
-        : await Promise.all([localStore.getDrills(), localStore.getTrainingSessions()]);
-
-    // Data to migrate: players, games, or the training planner's drills or practices
-    const hasData =
-      players.length > 0 || Object.keys(games).length > 0 || drills.length > 0 || trainingSessions.length > 0;
-    return { hasData, checkFailed: false };
+    // Any record of any content type (syncedEntities.ts), checked one type at a time
+    // in this order and stopping at the first hit: most devices stop at games.
+    for (const type of LOCAL_CONTENT_CHECK_ORDER) {
+      if (await LOCAL_CONTENT_PRESENT[type](localStore)) return { hasData: true, checkFailed: false };
+    }
+    return { hasData: false, checkFailed: false };
   } catch (err) {
     const errorMsg = err instanceof Error ? err.message : 'Unknown error';
     logger.error('[MigrationService] Failed to check local data:', err);
@@ -2192,7 +2229,7 @@ export async function getLocalDataSummary(): Promise<MigrationCounts> {
     await localStore.initialize();
 
     // Fetch all data in parallel for better performance
-    const [players, teams, seasons, tournaments, personnel, games, warmupPlan, settings, allRosters, drills, trainingSessions] =
+    const [players, teams, seasons, tournaments, personnel, games, warmupPlan, settings, allRosters, drills, trainingSessions, playtimePlans] =
       await Promise.all([
         localStore.getPlayers(),
         localStore.getTeams(true),
@@ -2205,6 +2242,7 @@ export async function getLocalDataSummary(): Promise<MigrationCounts> {
         localStore.getAllTeamRosters(),
         localStore.getDrills(),
         localStore.getTrainingSessions(),
+        localStore.getPlaytimePlans(),
       ]);
 
     // Count team roster entries
@@ -2235,6 +2273,7 @@ export async function getLocalDataSummary(): Promise<MigrationCounts> {
       settings: settings !== null,
       drills: drills.length,
       trainingSessions: trainingSessions.length,
+      playtimePlans: Object.keys(playtimePlans).length,
     };
   } catch (err) {
     // Log with context for debugging - callers get the error but we have a record
