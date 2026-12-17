@@ -60,10 +60,18 @@ export { expect };
 
 const MENU = /^(Valikko|Menu)$/;
 
-/** Fonts loaded and two frames painted: nothing left to shift. */
+/**
+ * Fonts loaded, every finite animation and transition finished (a drawer that
+ * is still sliding in would read as "cut off at the edge"), two frames painted.
+ */
 export async function settle(page: Page): Promise<void> {
   await page.evaluate(async () => {
     await document.fonts.ready;
+    const running = document
+      .getAnimations()
+      .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+      .map((a) => a.finished.catch(() => undefined));
+    await Promise.all(running);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   });
 }
@@ -79,6 +87,7 @@ export async function openMatch(page: Page): Promise<void> {
 export async function openMenu(page: Page): Promise<void> {
   await page.getByRole('button', { name: MENU, exact: true }).click();
   await expect(page.getByTestId('settings-side-panel')).toBeInViewport();
+  await settle(page);
 }
 
 async function menuItem(page: Page, name: RegExp): Promise<void> {
