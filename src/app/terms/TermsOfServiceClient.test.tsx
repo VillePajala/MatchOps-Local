@@ -19,7 +19,7 @@ jest.mock('next/link', () => {
 // Mock react-i18next
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => {
+    t: (key: string, options?: Record<string, string>) => {
       const translations: Record<string, string> = {
         'termsOfService.title': 'Terms of Service',
         'termsOfService.lastUpdated': 'Last updated: February 2026',
@@ -58,7 +58,9 @@ jest.mock('react-i18next', () => ({
         'termsOfService.dataAndPrivacy.securityAcknowledgmentItems.yourResponsibility': 'You are responsible for device access',
         'termsOfService.dataAndPrivacy.securityAcknowledgmentNote': 'Enable cloud sync for additional security.',
         'termsOfService.intellectualProperty.title': 'Intellectual Property',
-        'termsOfService.intellectualProperty.content': 'All rights reserved (Ville Pajala).',
+        'termsOfService.intellectualProperty.content': 'All rights belong to the provider ({{provider}}).',
+        'termsOfService.contact.intro': 'MatchOps is provided by {{provider}}. Questions:',
+        'legal.provider': 'Ville Pajala, Finland, support@match-ops.com',
         'termsOfService.disclaimer.title': 'Disclaimer',
         'termsOfService.disclaimer.intro': 'THE APP IS PROVIDED AS IS.',
         'termsOfService.disclaimer.items.merchantability': 'No warranty of merchantability',
@@ -87,7 +89,7 @@ jest.mock('react-i18next', () => ({
         'termsOfService.thirdPartyServices.note': 'Subject to their terms.',
         'termsOfService.aiServices.title': 'Optional AI Services',
         'termsOfService.dataProcessing.title': 'Data Processing (GDPR Art. 28)',
-        'termsOfService.dataProcessing.intro': 'Based on Implementing Decision (EU) 2021/915.',
+        'termsOfService.dataProcessing.intro': 'The data processing agreement under GDPR Art. 28.',
         'termsOfService.playerData.title': 'Player Data: Your Responsibilities',
         'termsOfService.aiServices.content1': 'Your own AI provider account; MatchOps is not a party.',
         'termsOfService.aiServices.content2': 'You are responsible for what you dictate.',
@@ -122,13 +124,16 @@ jest.mock('react-i18next', () => ({
         'termsOfService.entireAgreement.title': 'Entire Agreement',
         'termsOfService.entireAgreement.content': 'These terms plus Privacy Policy.',
         'termsOfService.contact.title': 'Contact',
-        'termsOfService.contact.intro': 'Most actions can be done in-app. For questions:',
         'termsOfService.contact.email': 'Email',
         'termsOfService.footer': 'These terms apply to MatchOps.',
         'settingsModal.privacyPolicy': 'Privacy Policy',
         'common.backButton': 'Back',
       };
-      return translations[key] || key;
+      const value = translations[key] || key;
+      // Interpolate like i18next does, so {{provider}} is checked end to end.
+      return options
+        ? Object.entries(options).reduce((acc, [name, v]) => acc.replace(`{{${name}}}`, v), value)
+        : value;
     },
   }),
 }));
@@ -172,15 +177,41 @@ describe('TermsOfServiceClient', () => {
     });
   });
 
-  /** The art. 28 section names the Commission decision it is based on. */
-  it('renders the data processing section with its legal reference', () => {
+  /** The art. 28 section lists every element art. 28(3) requires, transfers included. */
+  it('renders the data processing section with all its items', () => {
     render(<TermsOfServiceClient />);
-    expect(screen.getByText(/2021\/915/)).toBeInTheDocument();
+    expect(screen.getByText(/GDPR Art\. 28\./)).toBeInTheDocument();
     [
-      'roles', 'scope', 'instructions', 'confidentiality', 'security',
-      'subprocessors', 'assistance', 'deletion', 'compliance',
+      'scope', 'instructions', 'confidentiality', 'security',
+      'subprocessors', 'transfers', 'assistance', 'deletion', 'compliance',
     ].forEach((item) => {
       expect(screen.getByText(`termsOfService.dataProcessing.items.${item}`)).toBeInTheDocument();
+    });
+  });
+
+  /**
+   * The provider is written once (legal.provider) and interpolated wherever the
+   * terms name who provides MatchOps (legal review L4).
+   * @critical
+   */
+  it('names the provider through legal.provider', () => {
+    render(<TermsOfServiceClient />);
+    const provider = 'Ville Pajala, Finland, support@match-ops.com';
+    expect(screen.getByText(`All rights belong to the provider (${provider}).`)).toBeInTheDocument();
+    expect(screen.getByText(`MatchOps is provided by ${provider}. Questions:`)).toBeInTheDocument();
+    expect(screen.queryByText(/\{\{provider\}\}/)).not.toBeInTheDocument();
+  });
+
+  /** Minimum age, Finland only, user-content licence and language precedence are shown. */
+  it('renders the clauses added in the 2026-12 legal review', () => {
+    render(<TermsOfServiceClient />);
+    [
+      'termsOfService.agreement.age',
+      'termsOfService.description.finland',
+      'termsOfService.intellectualProperty.userContent',
+      'termsOfService.entireAgreement.language',
+    ].forEach((key) => {
+      expect(screen.getByText(key)).toBeInTheDocument();
     });
   });
 

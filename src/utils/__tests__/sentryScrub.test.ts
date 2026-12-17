@@ -1,6 +1,7 @@
 import {
   isAiProviderUrl,
   scrubMessageText,
+  scrubReportedUrl,
   scrubSecretsDeep,
   scrubSecretsInString,
   scrubUrl,
@@ -24,6 +25,53 @@ describe('sentryScrub', () => {
 
     it('keeps same-origin paths as paths', () => {
       expect(scrubUrl('/api/csp-report?token=abc')).toBe('/api/csp-report?token=%5BREDACTED%5D');
+    });
+
+    /**
+     * Legal review P6: a PostgREST read carries the account id; no report may
+     * link to the account through it.
+     * @critical
+     */
+    it('redacts user_id filters and every UUID in path, query and hash', () => {
+      const uid = '3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b';
+      expect(
+        scrubUrl(`https://abc.supabase.co/rest/v1/games?user_id=eq.${uid}&select=*`),
+      ).toBe('https://abc.supabase.co/rest/v1/games?user_id=%5BREDACTED%5D&select=*');
+      const scrubbed = scrubUrl(
+        `https://abc.supabase.co/rest/v1/players/${uid}?or=(user_id.eq.${uid.toUpperCase()})#x=${uid}`,
+      );
+      expect(scrubbed).not.toMatch(/3f2b8c1e/i);
+      expect(scrubbed).toContain('/rest/v1/players/[REDACTED]');
+    });
+
+    it('redacts ids in a relative reference too', () => {
+      expect(scrubUrl('players/3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b')).toBe('/players/[REDACTED]');
+    });
+  });
+
+  describe('scrubReportedUrl (CSP report fields)', () => {
+    /** @critical - CSP documentUri goes to Sentry from the server. */
+    it('scrubs absolute and same-origin URLs', () => {
+      expect(
+        scrubReportedUrl('https://app.match-ops.com/?user_id=eq.3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b'),
+      ).toBe('https://app.match-ops.com/?user_id=%5BREDACTED%5D');
+      expect(scrubReportedUrl('/game/3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b')).toBe('/game/[REDACTED]');
+    });
+
+    /** @edge-case - CSP keywords must not turn into paths. */
+    it('passes CSP keywords and bare schemes through unchanged', () => {
+      expect(scrubReportedUrl('inline')).toBe('inline');
+      expect(scrubReportedUrl('eval')).toBe('eval');
+      expect(scrubReportedUrl('data')).toBe('data');
+      expect(scrubReportedUrl('blob:')).toBe('blob:');
+      expect(scrubReportedUrl(undefined)).toBeUndefined();
+    });
+
+    /** @edge-case - protocol-relative values keep their form, without ids. */
+    it('keeps a protocol-relative value as is, minus ids', () => {
+      expect(scrubReportedUrl('//cdn.example/x/3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b.js')).toBe(
+        '//cdn.example/x/[REDACTED].js',
+      );
     });
   });
 
