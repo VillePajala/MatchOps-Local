@@ -5824,7 +5824,7 @@ export class SupabaseDataStore implements DataStore {
    * rather than return part of the list (launch hydration and backups must be
    * complete). `fetchPage` must order on a unique key so pages do not overlap.
    */
-  private async readAllRows<Row>(
+  private async readAllRows<Row extends { id: string }>(
     operation: string,
     failure: string,
     fetchPage: (from: number, to: number, withCount: boolean) => PromiseLike<{
@@ -5834,9 +5834,14 @@ export class SupabaseDataStore implements DataStore {
     }>,
   ): Promise<Row[]> {
     const PAGE = 1000;
-    const rows: Row[] = [];
+    // By id, as listAllIds counts: a row a concurrent write shifted onto the next
+    // page as well is counted once, so a repeat can never make the read look
+    // complete while a later row is still missing (it throws below instead).
+    const rows = new Map<string, Row>();
     let total: number | null = null;
-    for (let from = 0; ; from += PAGE) {
+    // The next page starts where this one ended: a server that returns fewer rows
+    // than asked (a lower max-rows) is read on, not skipped over.
+    for (let from = 0; ; ) {
       const result = await this.withRetry(async () => throwIfTransient(await fetchPage(from, from + PAGE - 1, from === 0)), operation);
       if (result.error) this.classifyAndThrowError(result.error, failure);
       if (total === null) {
@@ -5844,13 +5849,14 @@ export class SupabaseDataStore implements DataStore {
         total = result.count;
       }
       const page = result.data ?? [];
-      rows.push(...page);
-      if (page.length === 0 || rows.length >= total) break;
+      for (const row of page) if (!rows.has(row.id)) rows.set(row.id, row);
+      if (page.length === 0 || rows.size >= total) break;
+      from += page.length;
     }
-    if (rows.length < total) {
-      throw new Error(`Incomplete read for ${operation}: ${rows.length} of ${total}`);
+    if (rows.size < total) {
+      throw new Error(`Incomplete read for ${operation}: ${rows.size} of ${total}`);
     }
-    return rows;
+    return [...rows.values()];
   }
 
   async getDrills(): Promise<Drill[]> {
