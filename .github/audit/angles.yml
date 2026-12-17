@@ -23,8 +23,9 @@ settings:
     model: opus
     max_turns: 40
 
-# Rotation: the angle for a night is angles[dayOfYear % len(angles)], with the
-# day of year taken in settings.timezone. Deterministic, no state needed.
+# Rotation: the angle for a night is angles[dayNumber % len(angles)], where
+# dayNumber = days since 1970-01-01 in settings.timezone. Deterministic, no
+# state needed, and continuous across New Year.
 # Each angle needs: id (stable: it is part of every finding's fingerprint),
 # title, prompt (path relative to .github/audit/prompts/).
 angles:

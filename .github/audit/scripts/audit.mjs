@@ -52,18 +52,21 @@ export function localDate(date, timeZone) {
   const thursday = new Date(utc + (3 - dow) * 86400000);
   const isoYear = thursday.getUTCFullYear();
   const isoWeek = Math.floor((thursday - Date.UTC(isoYear, 0, 1)) / (7 * 86400000)) + 1;
-  return { iso: `${parts.year}-${parts.month}-${parts.day}`, dayOfYear, isoWeek, isoYear };
+  // Days since 1970-01-01: continuous across year ends, so the rotation never
+  // repeats or skips an angle at New Year (day-of-year % n would).
+  const dayNumber = Math.round(utc / 86400000);
+  return { iso: `${parts.year}-${parts.month}-${parts.day}`, dayOfYear, dayNumber, isoWeek, isoYear };
 }
 
-/** Deterministic rotation: angles[dayOfYear % n], unless an id is forced. */
-export function pickAngle(angles, dayOfYear, forcedId) {
+/** Deterministic rotation: angles[dayNumber % n], unless an id is forced. */
+export function pickAngle(angles, dayNumber, forcedId) {
   if (!angles?.length) throw new Error('angles.yml has no angles');
   if (forcedId) {
     const a = angles.find((x) => x.id === forcedId);
     if (!a) throw new Error(`Unknown angle "${forcedId}". Known: ${angles.map((x) => x.id).join(', ')}`);
     return a;
   }
-  return angles[dayOfYear % angles.length];
+  return angles[dayNumber % angles.length];
 }
 
 const normTitle = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -82,6 +85,7 @@ export const oneLine = (s, max = 300) =>
     .replace(/<!--|-->/g, '')
     .replace(/\s+/g, ' ')
     .replace(/@(?=[A-Za-z0-9])/g, '@\u200b')
+    .replace(/`/g, "'")
     .trim()
     .slice(0, max);
 
@@ -119,17 +123,26 @@ export function extractKnown(issues) {
   return [...byFp.values()];
 }
 
-/** "What was checked" lines of earlier reports for this angle, newest first. */
+const CHECKED_RE = /<!-- audit-checked:([a-z0-9-]+):(\d{4}-\d{2}-\d{2}) -->/;
+
+/** The "what was checked" line, with a marker so later nights can read it back. */
+export function checkedLine(angleId, dateIso, checked) {
+  return `**What was checked:** ${oneLine(checked, 1500) || 'n/a'} <!-- audit-checked:${angleId}:${dateIso} -->`;
+}
+
+/** What earlier nights of this angle checked (reports and digests), newest first. */
 export function previousCoverage(issues, angleId, limit = 8) {
-  const out = [];
+  const byDate = new Map();
   for (const issue of issues) {
-    const body = String(issue.body ?? '');
-    if (!body.includes(`**Angle:** \`${angleId}\``)) continue;
-    const checked = body.match(/\*\*What was checked:\*\* (.+)/)?.[1];
-    const date = String(issue.title ?? '').match(/\d{4}-\d{2}-\d{2}/)?.[0];
-    if (checked && date && checked !== 'n/a') out.push({ date, checked: oneLine(checked, 600) });
+    for (const line of String(issue.body ?? '').split('\n')) {
+      const m = line.match(CHECKED_RE);
+      if (!m || m[1] !== angleId) continue;
+      const checked = oneLine(line.replace(CHECKED_RE, '').replace(/^.*?\*\*What was checked:\*\*/, ''), 600);
+      if (checked && checked !== 'n/a') byDate.set(m[2], checked);
+    }
   }
-  return out.sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
+  return [...byDate].map(([date, checked]) => ({ date, checked }))
+    .sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
 }
 
 /** Known findings for the prompts: every owner-rejected one, plus the newest others. */
@@ -228,6 +241,12 @@ export function triage({ angle, candidates, verdicts, knownFps, max }) {
   candidates.forEach((c, index) => {
     const v = byIndex.get(index);
     const fp = fingerprint(angle, c.file, c.title);
+    if (seen.has(fp)) {
+      // Already filed, refuted or rejected before: never re-listed, whatever the verdict.
+      counts.duplicate += 1;
+      duplicates.push({ ...c, fp, duplicateOf: fp });
+      return;
+    }
     if (!v) {
       counts.unverified += 1;
       return;
@@ -237,9 +256,9 @@ export function triage({ angle, candidates, verdicts, knownFps, max }) {
       refuted.push({ ...c, fp, reason: v.reason });
       return;
     }
-    if (v.verdict === 'duplicate' || seen.has(fp)) {
+    if (v.verdict === 'duplicate') {
       counts.duplicate += 1;
-      duplicates.push({ ...c, fp, duplicateOf: seen.has(fp) ? fp : oneLine(v.duplicate_of, 40) || '?' });
+      duplicates.push({ ...c, fp, duplicateOf: oneLine(v.duplicate_of, 40) || '?' });
       return;
     }
     if (survivors.length >= max) {
@@ -282,13 +301,14 @@ export const DIGEST_ITEM_RE = /^- \[[ xX]\] .*<!-- audit-fp:[0-9a-f]{12} -->/;
  * total; the rest go into a collapsed block, still with their markers, so an
  * overflowing finding is remembered and never re-filed.
  */
-export function appendToDigest({ body, dayIso, angleTitle, survivors, refuted = [], critIssues = {}, max }) {
+export function appendToDigest({ body, dayIso, angleTitle, checked = '', survivors, refuted = [], critIssues = {}, max }) {
   const current = body.split('\n').filter((l) => DIGEST_ITEM_RE.test(l)).length;
   const room = Math.max(0, max - current);
   const add = survivors.slice(0, room);
   const overflow = survivors.slice(room);
-  if (!survivors.length && !refuted.length) return { body, added: 0, overflow: 0 };
-  const lines = [`\n### ${dayIso} · ${angleTitle}`];
+  if (!survivors.length && !refuted.length && !checked) return { body, added: 0, overflow: 0 };
+  const lines = [`\n### ${dayIso} · ${angleTitle}${survivors.length ? '' : ' · 0 findings'}`];
+  if (checked) lines.push(checked, '');
   for (const f of add) lines.push(findingLine(f, { critIssue: critIssues[f.fp] }), findingDetails(f));
   if (overflow.length) {
     lines.push(
@@ -340,12 +360,22 @@ const env = (k, d = '') => process.env[k] ?? d;
 const isTest = () => env('AUDIT_TEST') === 'true';
 
 function gh(args, input) {
-  return execFileSync('gh', args, { encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'inherit'] }).trim();
+  // Large maxBuffer: the dedup query returns every audit issue body, which
+  // passes the 1 MiB default after some months of daily reports.
+  return execFileSync('gh', args, {
+    encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'inherit'], maxBuffer: 512 * 1024 * 1024,
+  }).trim();
 }
 
 function loadConfig() {
   const cfg = JSON.parse(readFileSync(env('AUDIT_CONFIG_JSON'), 'utf8'));
-  cfg.settings = { report: 'daily', max_findings: 5, digest_max_items: 15, timezone: 'UTC', ...cfg.settings };
+  const st = cfg.settings ?? {};
+  cfg.settings = {
+    report: 'daily', max_findings: 5, digest_max_items: 15, timezone: 'UTC',
+    ...st,
+    finder: { model: 'sonnet', max_turns: 60, ...st.finder },
+    verifier: { model: 'opus', max_turns: 40, ...st.verifier },
+  };
   if (!['daily', 'weekly'].includes(cfg.settings.report)) throw new Error('settings.report must be daily or weekly');
   return cfg;
 }
@@ -388,15 +418,19 @@ function cmdLabels() {
   const existing = new Set(JSON.parse(gh(['label', 'list', '--limit', '500', '--json', 'name'])).map((l) => l.name));
   for (const [name, { color, description }] of Object.entries(LABELS)) {
     if (existing.has(name)) continue;
-    gh(['label', 'create', name, '--color', color, '--description', description]);
-    console.log(`created label ${name}`);
+    try {
+      gh(['label', 'create', name, '--color', color, '--description', description]);
+      console.log(`created label ${name}`);
+    } catch {
+      console.warn(`::warning::could not create label ${name} (it may exist already)`);
+    }
   }
 }
 
 function cmdPrepare() {
   const cfg = loadConfig();
   const day = today(cfg);
-  const angle = pickAngle(cfg.angles, day.dayOfYear, env('AUDIT_ANGLE').trim());
+  const angle = pickAngle(cfg.angles, day.dayNumber, env('AUDIT_ANGLE').trim());
   const issues = listAuditIssues();
   const known = extractKnown(issues);
   const covered = previousCoverage(issues, angle.id);
@@ -420,7 +454,7 @@ function cmdPrepare() {
   setOutput('finder_prompt', prompt);
   setOutput('finder_args', claudeArgs(cfg.settings.finder, finderSchema(cfg.settings.max_findings)));
   setOutput('verifier_args', claudeArgs(cfg.settings.verifier, verifierSchema()));
-  summary(`### Nightly audit: \`${angle.id}\` (${day.iso}, day ${day.dayOfYear}, week ${day.isoWeek})\n${known.length} known findings loaded.`);
+  summary(`### Nightly audit: \`${angle.id}\` (${day.iso}, day ${day.dayNumber}, week ${day.isoWeek})\n${known.length} known findings loaded.`);
 }
 
 function parseFinder() {
@@ -469,11 +503,16 @@ function createIssue({ title, body, labels, assignee }) {
   return number;
 }
 
-function upsertDigest({ cfg, day, angle, survivors, refuted, critIssues }) {
+function upsertDigest({ cfg, day, angle, checked, survivors, refuted, critIssues }) {
   const title = `Audit digest – week ${String(day.isoWeek).padStart(2, '0')} (${day.isoYear})${isTest() ? ' [test]' : ''}`;
-  const open = JSON.parse(gh(['issue', 'list', '--label', 'digest', '--state', 'open', '--limit', '50',
-    '--json', 'number,title,body']));
-  let issue = open.find((i) => i.title === title);
+  // All states: if the owner closed this week's digest early, reopen it
+  // rather than starting a second digest for the same week.
+  const all = JSON.parse(gh(['issue', 'list', '--label', 'digest', '--state', 'all', '--limit', '30',
+    '--json', 'number,title,body,state']));
+  let issue = all.find((i) => i.title === title);
+  if (issue && String(issue.state).toLowerCase() === 'closed') {
+    gh(['issue', 'reopen', String(issue.number)]);
+  }
   const header = [
     `Findings from the nightly audit for ISO week ${day.isoWeek}. Report-only: nothing here was changed automatically.`,
     '',
@@ -486,6 +525,7 @@ function upsertDigest({ cfg, day, angle, survivors, refuted, critIssues }) {
     body: issue?.body ?? header,
     dayIso: day.iso,
     angleTitle: angle.title,
+    checked: checked ? checkedLine(angle.id, day.iso, checked) : '',
     survivors,
     refuted,
     critIssues,
@@ -560,8 +600,14 @@ function cmdFile() {
   // digest has to, since there is no report issue.
   const weekly = cfg.settings.report === 'weekly';
   const noDigest = { number: null, added: 0, skipped: 0 };
-  const digest = survivors.length || (weekly && refuted.length)
-    ? attempt('weekly digest', () => upsertDigest({ cfg, day, angle, survivors, refuted: weekly ? refuted : [], critIssues }), noDigest)
+  // Weekly mode: the digest gets a section every night (coverage + refuted),
+  // because there is no report issue to remember them.
+  const digest = survivors.length || weekly
+    ? attempt('weekly digest', () => upsertDigest({
+      cfg, day, angle, survivors, critIssues,
+      refuted: weekly ? refuted : [],
+      checked: weekly ? finder?.checked : '',
+    }), noDigest)
     : noDigest;
 
   const stats = [fmtStats('Finder', runStats(env('FINDER_EXEC'))), fmtStats('Verifier', runStats(env('VERIFIER_EXEC')))];
@@ -577,7 +623,7 @@ function cmdFile() {
   const report = [
     `**Angle:** \`${angle.id}\` (${angle.title}) · **Date:** ${day.iso}`,
     status ? `\n${status}` : '',
-    `\n**What was checked:** ${finder ? oneLine(finder.checked, 1500) : 'n/a'}`,
+    `\n${finder ? checkedLine(angle.id, day.iso, finder.checked) : '**What was checked:** n/a'}`,
     `\n**Findings:** ${counts.candidates} candidate${counts.candidates === 1 ? '' : 's'} → ${counts.confirmed} verified, ${counts.refuted} refuted, ${counts.duplicate} duplicate${counts.unverified ? `, ${counts.unverified} unverified` : ''}${counts.overCap ? `, ${counts.overCap} over the nightly cap` : ''}.`,
     survivors.length
       ? `\n${survivors.map((f) => findingLine(f, { critIssue: critIssues[f.fp] })).join('\n')}`
@@ -600,13 +646,14 @@ function cmdFile() {
     const previous = attempt('list previous reports', () => JSON.parse(gh(['issue', 'list', '--label', 'report',
       '--label', 'audit', '--state', 'open', '--limit', '50', '--json', 'number,labels']))
       .filter((i) => i.labels.some((l) => l.name === 'audit-test') === isTest()), []);
-    const n = createIssue({
+    const n = attempt('daily report', () => createIssue({
       title: `Audit report ${day.iso}${isTest() ? ' [test]' : ''}`,
       labels: ['audit', 'report'],
       assignee: owner,
       body: `${report}\n\n_Daily report (\`settings.report: daily\` in \`.github/audit/angles.yml\`). Yesterday's report is closed automatically._`,
-    });
-    for (const p of previous) attempt(`close report #${p.number}`, () => gh(['issue', 'close', String(p.number), '--reason', 'completed']));
+    }), null);
+    // Keep yesterday's report open if today's could not be filed.
+    if (n) for (const p of previous) attempt(`close report #${p.number}`, () => gh(['issue', 'close', String(p.number), '--reason', 'completed']));
     console.log(`report issue #${n}`);
   }
   // Fail the job after everything that could be written was written.

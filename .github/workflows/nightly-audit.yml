@@ -45,7 +45,13 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          # The agents can read the checkout; keep the token out of .git/config.
+          persist-credentials: false
 
+      # A failing self-test stops the run before any agent starts, and GitHub
+      # emails the failed scheduled run. That is deliberate: a broken filing
+      # script must not run on real findings.
       - name: Self-test the audit scripts
         run: node --test .github/audit/scripts/audit.test.mjs
 

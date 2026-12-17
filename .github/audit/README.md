@@ -58,14 +58,20 @@ Anyone with write access to the repo can edit those issues; nobody else can.
   the angle, what was checked, candidates → verified / refuted / duplicate,
   each surviving finding in one line, and the agents' minutes and turns. The previous report
   issue is closed automatically. A failed run still posts a report saying so.
-- `weekly`: no daily issue. The weekly digest is assigned to the owner when it
-  is created, so there is one notification a week (plus critical issues).
+- `weekly`: no daily issue. The weekly digest gets a section every night
+  (what was checked, findings, refuted ones), and it is assigned to the owner
+  when it is created, so there is one notification a week (plus critical
+  issues).
+
+Either way, each night's "what was checked" line carries a hidden
+`<!-- audit-checked:<angle>:<date> -->` marker; the next finder of that angle
+reads them and picks an area not covered yet.
 
 ## Rotation and angles
 
-Tonight's angle is `angles[dayOfYear % len(angles)]`, the day of year taken in
-`settings.timezone`. It is deterministic: re-running the same day gives the
-same angle. A manual run can force one: Actions → Nightly Audit → Run workflow
+Tonight's angle is `angles[dayNumber % len(angles)]`, where `dayNumber` is the
+number of days since 1970-01-01 in `settings.timezone`. It is deterministic
+(re-running the same day gives the same angle) and continuous across New Year. A manual run can force one: Actions → Nightly Audit → Run workflow
 → `angle`.
 
 **To add an angle:**
@@ -121,7 +127,9 @@ extra label `audit-test` and a `[test]` title suffix; real runs ignore
 `audit-test` issues for dedup. Close them afterwards.
 
 The pure helpers have unit tests, run as the workflow's first step:
-`node --test .github/audit/scripts/audit.test.mjs`.
+`node --test .github/audit/scripts/audit.test.mjs`. A failing self-test stops
+the run before any agent starts (no report that night; GitHub emails the
+failed scheduled run), so a broken filing script never touches real findings.
 
 ## Reusing this in another project
 

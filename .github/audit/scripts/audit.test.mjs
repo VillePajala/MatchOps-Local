@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   appendToDigest, oneLine, refutedLine, runStats,
-  claudeArgs, extractKnown, previousCoverage, finderSchema, fingerprint, findingLine, localDate, pickAngle, triage, verifierSchema,
+  checkedLine, claudeArgs, extractKnown, previousCoverage, finderSchema, fingerprint, findingLine, localDate, pickAngle, triage, verifierSchema,
 } from './audit.mjs';
 
 const angles = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
@@ -15,6 +15,7 @@ test('localDate uses the configured timezone (23:30 UTC = next day in Helsinki)'
   const d = localDate(new Date('2026-12-17T23:30:00Z'), 'Europe/Helsinki');
   assert.equal(d.iso, '2026-12-18');
   assert.equal(d.dayOfYear, 352);
+  assert.equal(d.dayNumber, Date.UTC(2026, 11, 18) / 86400000);
   assert.equal(d.isoWeek, 51);
 });
 
@@ -26,7 +27,15 @@ test('ISO week edge cases', () => {
   assert.equal(localDate(new Date('2026-01-01T12:00:00Z'), 'UTC').isoWeek, 1);
 });
 
-test('pickAngle rotates by day of year and honours a forced id', () => {
+test('rotation is continuous across New Year (no angle repeats or is skipped)', () => {
+  const ids = ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'].map(
+    (d) => pickAngle(angles, localDate(new Date(`${d}T12:00:00Z`), 'UTC').dayNumber).id,
+  );
+  for (let i = 1; i < ids.length; i += 1) assert.notEqual(ids[i], ids[i - 1]);
+  assert.equal(new Set(ids.slice(0, 3)).size, 3);
+});
+
+test('pickAngle rotates by day number and honours a forced id', () => {
   assert.equal(pickAngle(angles, 352).id, angles[352 % 3].id);
   assert.equal(pickAngle(angles, 353).id, angles[353 % 3].id);
   assert.equal(pickAngle(angles, 1, 'c').id, 'c');
@@ -84,15 +93,16 @@ test('claudeArgs embeds the schemas without single quotes', () => {
   claudeArgs({ model: 'opus', max_turns: 5 }, verifierSchema());
 });
 
-test('previousCoverage returns this angle\'s earlier "checked" lines, newest first', () => {
-  const r = (title, angle, checked) => ({ title, body: `**Angle:** \`${angle}\` (x)\n\n**What was checked:** ${checked}\n` });
-  const out = previousCoverage([
-    r('Audit report 2026-12-01', 'data-sync', 'SyncQueue'),
-    r('Audit report 2026-12-04', 'data-sync', 'transforms'),
-    r('Audit report 2026-12-02', 'security', 'RLS'),
-    r('Audit report 2026-12-07', 'data-sync', 'n/a'),
-  ], 'data-sync');
-  assert.deepEqual(out, [{ date: '2026-12-04', checked: 'transforms' }, { date: '2026-12-01', checked: 'SyncQueue' }]);
+test('previousCoverage reads checked markers of this angle from reports and digests, newest first', () => {
+  const issues = [
+    { body: `x\n${checkedLine('data-sync', '2026-12-01', 'SyncQueue')}\n` },
+    { body: `### digest\n${checkedLine('data-sync', '2026-12-04', 'the `transforms`')}\n${checkedLine('security', '2026-12-02', 'RLS')}` },
+    { body: checkedLine('data-sync', '2026-12-07', '') },
+  ];
+  assert.deepEqual(previousCoverage(issues, 'data-sync'), [
+    { date: '2026-12-04', checked: "the 'transforms'" },
+    { date: '2026-12-01', checked: 'SyncQueue' },
+  ]);
 });
 
 const finding = (title, fp, extra = {}) => ({ title, file: 'src/f.ts', line: 7, scenario: 's', evidence: 'e', proof: 'p', severity: 'normal', lane: 'fix', fp, ...extra });
@@ -111,6 +121,9 @@ test('appendToDigest caps checklist items, keeps overflow and refuted ones finge
   assert.deepEqual(Object.keys(known).sort(), ['111111111111', '222222222222', '333333333333', '444444444444', '555555555555']);
   assert.equal(known['555555555555'].refuted, true);
   assert.equal(known['444444444444'].refuted, false);
+  // A night with nothing but coverage still adds a section (weekly mode).
+  const quiet = appendToDigest({ body: r.body, dayIso: '2026-12-21', angleTitle: 'D', max: 3, survivors: [], checked: checkedLine('a', '2026-12-21', 'files') });
+  assert.match(quiet.body, /### 2026-12-21 · D · 0 findings\n\*\*What was checked:\*\* files <!-- audit-checked:a:2026-12-21 -->/);
   // A further night with no room still records, but adds no checklist item.
   const again = appendToDigest({ body: r.body, dayIso: '2026-12-20', angleTitle: 'C', max: 3, survivors: [finding('five', '666666666666')] });
   assert.deepEqual([again.added, again.overflow], [0, 1]);
@@ -121,6 +134,7 @@ test('agent text cannot break the marker or ping anyone', () => {
   const known = extractKnown([{ number: 1, state: 'OPEN', labels: [], body: line }]);
   assert.deepEqual(known.map((k) => k.fp), ['abcdefabcdef']);
   assert.ok(!/@someone/.test(line));
+  assert.ok(!findingLine(finding('t', 'abcdefabcdef', { file: 'a`](http://x) `b' })).includes('`](http'));
   assert.equal(oneLine('ask @octo and a@b'), 'ask @\u200bocto and a@\u200bb');
   assert.match(refutedLine({ ...finding('x', 'abcdefabcdef'), reason: 'r' }), /<!-- audit-fp:abcdefabcdef refuted -->$/);
 });
@@ -136,4 +150,11 @@ test('runStats reads the last result message of the execution file', () => {
   assert.equal(runStats(join(dir, 'missing.json')), null);
   writeFileSync(f, 'not json');
   assert.equal(runStats(f), null);
+});
+
+test('a known fingerprint is a duplicate whatever the verdict, so it is never re-listed', () => {
+  const c = { title: 'old', file: 'src/f.ts', line: 1, scenario: 's', evidence: 'e', severity: 'normal', lane: 'fix' };
+  const fp = fingerprint('x', c.file, c.title);
+  const r = triage({ angle: 'x', candidates: [c], knownFps: [fp], max: 5, verdicts: [{ index: 0, verdict: 'refuted', reason: 'r' }] });
+  assert.deepEqual([r.counts.duplicate, r.counts.refuted, r.refuted.length], [1, 0, 0]);
 });
