@@ -4,17 +4,20 @@ This document details how MatchOps-Local handles PWA updates, service worker man
 
 ## Overview
 
-MatchOps-Local is a Progressive Web App that can be installed on devices and run offline. A new version downloads in the background and the app **applies it by itself at a safe moment** - there is no "install update?" prompt (owner decision, 2026-12-02). After the update a short "Updated" banner says, once, what changed.
+MatchOps-Local is a Progressive Web App that can be installed on devices and run offline. A new version downloads in the background and the app **asks before applying it**: a "Päivitys saatavilla" card with what changed and the buttons "Päivitä nyt" / "Myöhemmin" (owner decision, 2026-12-17). **Nothing reloads by itself.** From 2026-12-02 to 2026-12-17 the app applied updates by itself at a "safe moment"; the owner saw it reload while browsing a list, so the prompt came back (keeping the 2026-12-02 fix for repeated prompts, see below).
 
-## How an update reaches the coach (2026-12-02)
+## How an update reaches the coach (2026-12-17)
 
 **Files**: `src/components/ServiceWorkerRegistration.tsx`, `src/components/UpdateBanner.tsx`, `src/utils/updateNotes.ts`, `public/sw.js`.
 
-1. **Download.** The browser installs the new service worker in the background and it waits. Checks: at launch, hourly (every minute in dev), when the app comes back to the front (`visibilitychange`) and when the device comes back online. Settings > About > "Check for updates" does the same check and says "Update downloaded. It is applied when you are back on Home."
-2. **Apply at a safe moment, with no question.** `isSafeToApplyUpdate()` is true only when **Home is in front** (`isHomeShowing()`, published by `page.tsx`: no match view, no loading/sign-in/welcome screen), **no match is live** (`isMatchLive()`), **no recording** is armed, **no dialog** is open (back-stack surfaces or any `role="dialog"` / `aria-modal` element) and **nothing is being typed**. It is checked when a new worker finishes installing, when Home comes to the front, on resume/online, and every 10 s while an update waits (a dialog closing has no event). **A match is never interrupted**: with a match open the update waits until the coach is back on Home. The app then posts `SKIP_WAITING`, waits for `controllerchange`, runs the before-reload hooks (pending autosaves) and reloads at `/` once.
-3. **Always the newest version.** Right before applying, the app checks the server once more and waits for a newer worker that is still installing, so it activates the NEWEST deploy directly.
-4. **"Updated" banner, once.** After the reload, the same `UpdateBanner` card shows "Päivitetty" / "Updated", what changed and a single "Selvä" / "OK" button (the X does the same). It shows only with Home in front. Acknowledging stores the release in `localStorage` (`matchops_update_seen_release`); a later update with new notes shows again. A fresh install (no stored value) shows nothing and starts counting from there.
-5. **Nothing breaks if it fails.** If the new worker does not take over within 10 s, the app leaves it waiting and tries again at the next safe moment (poll retries stop after 3 failures; real triggers still retry). The next cold launch applies it anyway: the browser activates a waiting worker once the old one has no pages left. If another tab activated the new version, this page reloads at its next safe moment.
+1. **Download.** The browser installs the new service worker in the background and it waits. Checks: at launch, hourly (every minute in dev), when the app comes back to the front (`visibilitychange`) and when the device comes back online. A failed or stalled check (no network yet when the phone wakes the app) is retried after 15 s and 60 s. Settings > About > "Check for updates" does the same check and says "Update downloaded. You can update the app on Home."
+2. **Ask at a calm moment.** The "Päivitys saatavilla" / "Update available" card appears only when `isSafeToApplyUpdate()` is true: **Home is in front** (`isHomeShowing()`, published by `page.tsx`: no match view, no loading/sign-in/welcome screen), **no match or timer is live** (`isMatchLive()`), **no recording** is armed, **no dialog** is open on screen (back-stack surfaces or any visible `role="dialog"` / `aria-modal` element; a closed sheet left mounted does not count) and **nothing is being typed**. It is re-checked every 10 s while an update waits (a dialog closing has no event) and when Home comes to the front. Once up, the card stays while the coach is on Home; it hides when they leave Home or a match goes live, and comes back on Home. The card is `role="status"`, not a dialog, so it does not hold itself or other calm-moment prompts back.
+3. **What the card says.** The merged notes of every non-internal release newer than the RUNNING one, up to the newest deploy (`changelog.json` is always the newest deploy's), built by `buildUpdateNotes` - see "Release Notes and release numbers" below. If every newer release is internal there is **no prompt**: the worker waits and the browser applies it at the next cold launch. If `changelog.json` cannot be read the card still shows, with the generic "Uusia ominaisuuksia ja parannuksia." line.
+4. **"Päivitä nyt" - always the newest, one reload.** The app checks the server once more (time-limited), waits for a newer worker that is still installing, then posts `SKIP_WAITING` to the NEWEST waiting worker, waits for `controllerchange`, runs the before-reload hooks (pending autosaves) and reloads at `/` once. While this runs the button says "Päivitetään…". If the worker does not take over within 10 s the card returns to its buttons (no reload); a missed `controllerchange` with the worker in control still reloads.
+5. **One prompt per update.** A newer deploy arriving while the card is up only refreshes its notes. A worker waiting since an earlier session is offered with the newest notes, and "Päivitä nyt" jumps past it to the newest deploy, so the next launch has nothing left to ask about.
+6. **"Myöhemmin".** Hides the card for the rest of this session, also for newer deploys. It asks again at the next launch or when the app returns from the background.
+7. **Another tab activated the new version.** The page is not reloaded; the card shows (at a calm moment) and "Päivitä nyt" only reloads.
+8. **No "Updated" note after the reload.** The notes were already in the prompt. `localStorage.matchops_update_seen_release` still advances to the running release at every launch (never backwards), so nothing is repeated.
 
 ### Why "Päivitys saatavilla" used to appear several times in a row (fixed 2026-12-02)
 
@@ -26,12 +29,12 @@ Reported: after three production deploys, the app prompted three times in a row,
 
 Not the cause: caching. `sw.js` and `changelog.json` are served `no-store` (`next.config.ts`, `vercel.json`), the registration uses `updateViaCache: 'none'`, and the production CDN served `sw.js` and `changelog.json` from the same (current) build.
 
-The fix is points 2-4 above: no prompt, a re-check right before applying, and notes keyed to release numbers instead of "whatever is newest".
+The fix (kept when the prompt came back on 2026-12-17): a re-check right before applying so the NEWEST worker is activated (point 4 above), one card that only refreshes its notes (point 5), and notes keyed to release numbers instead of "whatever is newest".
 
 ## Which deploys update at all (2026-09-23)
 
 1. **A push that changes nothing in the app does not deploy.** `vercel.json` runs `scripts/vercel-ignore-build.mjs` as the ignore step. It diffs the push against the last deploy (or the parent commit) and skips the build when every changed file is outside the app: docs, `.github`, tests, `supabase/`, `site/`, tooling under `scripts/promo-video`, config for lint/jest/playwright, Markdown, and `release-notes.json` itself. The Release Notes Guard runs the same script, so such a PR needs no release note. The list lives in that one file; extend it there and its test.
-2. **An app change a coach cannot see updates silently.** Mark the entry in `release-notes.json` with `"internal": true` (deps, refactors). It is applied like any update but adds nothing to the banner; when every release since the coach's previous version is internal, there is no banner at all.
+2. **An app change a coach cannot see updates silently.** Mark the entry in `release-notes.json` with `"internal": true` (deps, refactors). It adds nothing to the update card; when every release newer than the running one is internal, the app does not ask at all and the browser applies it at the next cold launch.
 
 ## Build-Time Version Stamping
 
@@ -65,12 +68,12 @@ The timestamp ensures that every build produces a unique service worker file, tr
 **Files**: `release-notes.json` (curated by hand, newest entry first), `scripts/generate-changelog.mjs`, `next.config.ts`
 
 - Every entry has a **release number**: its position counted from the oldest entry (oldest = 1, newest = number of entries). `next.config.ts` stamps the newest number into the bundle as `NEXT_PUBLIC_RELEASE_SEQ`; `generate-changelog.mjs` writes the 30 newest entries with the same numbers into `public/changelog.json` (`releases[]`, newest first, plus the legacy top-level `notes`/`internal` of the newest entry). **Never delete entries from `release-notes.json`**, only add on top, or the numbers shift.
-- After an update the app reads `changelog.json` and `buildUpdateNotes` (`src/utils/updateNotes.ts`) merges the bullets of every non-internal release newer than the one the coach had, up to the running one:
+- When a new version waits, the app reads `changelog.json` (the newest deploy's) and `buildUpdateNotes` (`src/utils/updateNotes.ts`) merges the bullets of every non-internal release newer than the running one:
   - newest first; identical lines once ("Pieniä korjauksia ja parannuksia." from three releases is one line); the plain "small fixes" lines go after the specific ones;
   - **at most 3 lines**; with more distinct lines, the newest 2 plus "…ja muita parannuksia" / "…and other improvements";
-  - each line at most 70 characters, cut at a word boundary with "…".
-- If `changelog.json` cannot be read, the banner still shows once, with the generic "Uusia ominaisuuksia ja parannuksia." line.
-- The banner card's height is capped to the screen and its list scrolls inside it, so even a long translation cannot push the button off a small phone (checked at 320×568 and 360×640).
+  - each line at most 160 characters (a runaway guard; the Release Notes Guard keeps real notes shorter), cut at a word boundary with "…".
+- If `changelog.json` cannot be read, the card still shows once, with the generic "Uusia ominaisuuksia ja parannuksia." line.
+- The card's height is capped to the screen and its list scrolls inside it, so even a long translation cannot push the buttons off a small phone.
 
 ## Browser Update Detection
 
@@ -137,17 +140,17 @@ Failed update checks are logged but don't block:
 ## Testing
 
 ### Test Coverage
-- `src/components/__tests__/ServiceWorkerRegistration.test.tsx` (fake timers): several deploys -> one reload straight to the newest worker; no reload while a match is open or live, or a dialog is open; applies at launch on Home and when a download finishes on Home; another tab's activation reloads once on Home; a first install never reloads; a worker that does not take over leaves no reload and is retried; the banner shows once with merged notes, waits for Home, stays silent for internal-only releases and still shows once when the changelog is unreadable.
-- `src/utils/updateNotes.test.ts`: merge, dedupe, generic lines last, 3-line cap with the "more" line, truncation, internal-only -> no banner.
-- `src/components/UpdateBanner.test.tsx`: title, notes or generic message, only the "Selvä" button and the X, height cap and scrolling list.
+- `src/components/__tests__/ServiceWorkerRegistration.test.tsx` (fake timers): the prompt appears on Home with the notes since the running release; nothing ever reloads or activates a worker by itself; two deploys -> one prompt, "Päivitä nyt" activates the newest with one reload; a newer deploy refreshes the open card; a stalled check or a worker that does not take over; "Myöhemmin" holds for the session and asks again on resume and at the next launch; deferral over the match view, a live match/timer, a recording or an open dialog; another tab's activation never reloads by itself; internal-only -> no prompt; unreadable changelog -> generic prompt; the seen-release marker advances with no "Updated" note.
+- `src/utils/updateNotes.test.ts`: merge, dedupe, generic lines last, 3-line cap with the "more" line, truncation, internal-only -> null.
+- `src/components/UpdateBanner.test.tsx`: title, notes or generic message, exactly the "Päivitä nyt" and "Myöhemmin" buttons, disabled while updating, a status card (not a dialog), height cap and scrolling list.
 
 ### Manual Testing Procedure
 
 1. `npm run build && npx next start`, open the app and get to Home.
-2. Open a dialog on Home (Asetukset sheet). Change `CACHE_NAME` in `public/sw.js` two or three times ("deploys") and trigger checks (`(await navigator.serviceWorker.getRegistration()).update()`).
-3. Verify: no reload while the dialog is open.
-4. Close the dialog: within ~10 s the app reloads ONCE and `caches.keys()` shows only the newest cache.
-5. To see the banner, set `localStorage.matchops_update_seen_release` to a few releases back before step 4: the "Päivitetty" banner shows the merged notes once; after "Selvä" and a reload it does not come back.
+2. Change `CACHE_NAME` in `public/sw.js` two or three times ("deploys"), add a visible entry on top of `release-notes.json` and regenerate `public/changelog.json`, and trigger checks (`(await navigator.serviceWorker.getRegistration()).update()`).
+3. Verify: ONE "Päivitys saatavilla" card; with a dialog open it waits until the dialog closes; in the match view it never shows.
+4. Tap "Myöhemmin": the card is gone; switch away from the app and back: it asks again.
+5. Tap "Päivitä nyt": ONE reload, `caches.keys()` shows only the newest cache, and no card or "Updated" note follows.
 
 ## Deployment Considerations
 
@@ -241,8 +244,11 @@ useAppResume({
 
 ## Known Issues & Solutions
 
-### Issue: Several update prompts in a row (FIXED 2026-12-02)
+### Issue: Several update prompts in a row (FIXED 2026-12-02, kept 2026-12-17)
 See "Why 'Päivitys saatavilla' used to appear several times in a row" above.
+
+### Issue: The app reloaded by itself while a list was being browsed (FIXED 2026-12-17)
+The 2026-12-02 self-applying update reloaded on Home whenever the moment looked "safe" (no dialog, nothing typed), which included scrolling a list. The prompt is back: nothing reloads without "Päivitä nyt".
 
 ### Issue: Update Prompts Not Appearing (FIXED)
 **Symptom**: Installed PWAs not showing update banner after deployments
@@ -269,7 +275,7 @@ See "Why 'Päivitys saatavilla' used to appear several times in a row" above.
 
 ### Update Check Interval
 
-To adjust the update check frequency, change the `updateInterval` period in `ServiceWorkerRegistration.tsx` (currently `isDev ? 60_000 : 60 * 60_000`); the safe-moment poll is `PENDING_CHECK_MS`. Older examples:
+To adjust the update check frequency, change the `updateInterval` period in `ServiceWorkerRegistration.tsx` (currently `isDev ? 60_000 : 60 * 60_000`); the calm-moment poll for the prompt is `PENDING_CHECK_MS`. Older examples:
 
 ```typescript
 // Default: 60 seconds (60000ms)

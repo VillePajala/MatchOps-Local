@@ -839,7 +839,8 @@ describe('Translation File Validation', () => {
       // dropped_one / _other, showSketch), +aiSettings.drillSketchNote / usageSketches. 4789.
       // Player names in statistics: +settingsModal.statsNameStyleLabel / Full / Nickname / Hint. 4813.
       // Samsung Internet force-dark notice: +samsungDarkNotice.title / body / openInChrome / close. 4817.
-      expect(enKeys.length).toBe(4817);
+      // Update prompt back: -updateBanner.updatedTitle/okButton/dismissButton, +title/updateNowButton/updatingButton/laterButton. 4818.
+      expect(enKeys.length).toBe(4818);
     });
 
     it('FI key count should match expected (update snapshot if intentional)', () => {
@@ -1109,7 +1110,8 @@ describe('Translation File Validation', () => {
       // Treenit #35 Luonnostele (AI) (+29, see EN above). 4789.
       // Player names in statistics (+4, see EN above). 4813.
       // Samsung Internet force-dark notice (+4, see EN above). 4817.
-      expect(fiKeys.length).toBe(4817);
+      // Update prompt back (+1, see EN above). 4818.
+      expect(fiKeys.length).toBe(4818);
     });
   });
 });

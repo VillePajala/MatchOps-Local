@@ -2053,7 +2053,7 @@
     "updateAvailableConfirm": "Update available! Click OK to reload now, or Cancel to update later.",
     "updateInstalling": "Update is installing... Please wait a moment and check again.",
     "upToDate": "App is up to date!",
-    "updateDownloaded": "Update downloaded. It is applied when you are back on Home.",
+    "updateDownloaded": "Update downloaded. You can update the app on Home.",
     "noServiceWorker": "Service worker not registered",
     "updateCheckFailed": "Failed to check for updates",
     "backupDescription": "Export your data to a backup file or restore from a previous backup. All data will be replaced when restoring.",
@@ -2338,10 +2338,11 @@
     "december": "December"
   },
   "updateBanner": {
-    "updatedTitle": "Updated",
+    "title": "Update available",
     "message": "New features and improvements.",
-    "okButton": "OK",
-    "dismissButton": "Dismiss"
+    "updateNowButton": "Update now",
+    "updatingButton": "Updating…",
+    "laterButton": "Later"
   },
   "installPrompt": {
     "message": "Install MatchOps Local for a faster, offline experience!",

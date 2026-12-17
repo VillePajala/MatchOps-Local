@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import UpdateBanner from './UpdateBanner';
+import UpdateBanner, { type UpdatePromptPhase } from './UpdateBanner';
 import logger from '@/utils/logger';
 import i18n from '@/i18n';
 import { runBeforeReload } from '@/utils/beforeReload';
@@ -18,53 +18,47 @@ import {
 } from '@/utils/updateNotes';
 
 /**
- * App updates (owner, 2026-12-02): no "install update?" prompt.
+ * App updates (owner, 2026-12-17 - the 2026-12-02 self-applying reload is gone:
+ * it reloaded while a coach was browsing a list).
  *
  * 1. A new version downloads in the background (the browser installs the new
- *    service worker; it waits).
- * 2. At a SAFE moment the app applies it by itself with one quick reload:
- *    Home in front, no match open or live, no recording, no dialog open,
- *    nothing typed (isSafeToApplyUpdate). Never during a match. Checked at launch
- *    (also for a version downloaded in an earlier session), when the worker
- *    finishes installing, when Home comes to the front, when the app returns
- *    from the background, and every PENDING_CHECK_MS while an update waits
- *    (slower after repeated failures, never stopped). Only dialogs actually on
- *    screen count: a closed sheet left in the page must not hold an update back.
- *    updateBlockers() names what holds it back (logged at debug level).
- *    A failed or stalled update check (no network yet when the phone wakes the
- *    app) is retried a couple of times, so the new version is still found in
- *    this session. A cold launch needs none of this: the browser activates a
- *    waiting worker itself when the previous one has no pages left.
- * 3. Before applying, the registration is checked once more so the worker
- *    activated is the NEWEST deploy. This is the old "three prompts in a row"
- *    bug: a worker installed during an earlier session (the app left open in
- *    the background on Android) was offered as-is, and only after it was
- *    applied did the next check find the newer one - one prompt per deploy,
- *    each showing the newest changelog.
- * 4. After the reload the "Updated" banner shows, once, what changed since the
- *    release the coach had before (SEEN_RELEASE_KEY), merged and capped by
- *    buildUpdateNotes. Internal-only updates show nothing.
- * 5. Anything that fails just leaves the worker waiting; the next launch
- *    applies it.
+ *    service worker; it waits). Checks: launch, hourly, back from the
+ *    background, back online. A failed or stalled check is retried a couple of
+ *    times, so the new version is still found in this session.
+ * 2. The coach is ASKED: the "Päivitys saatavilla" card with what changed
+ *    (buildUpdateNotes: every non-internal release newer than the running one,
+ *    merged and capped) and "Päivitä nyt" / "Myöhemmin". It appears only at a
+ *    calm moment (isSafeToApplyUpdate: Home in front, no live match or timer, no
+ *    recording, no dialog, nothing typed) and hides when the coach leaves Home
+ *    or a match goes live. Internal-only updates ask nothing: the browser
+ *    applies them at the next cold launch.
+ * 3. ONE prompt per update, always to the newest version. "Päivitä nyt" checks
+ *    the server once more and waits for a newer worker that is still installing,
+ *    then activates the NEWEST waiting worker and reloads once. This keeps the
+ *    2026-12-02 fix for "three prompts in a row": a worker installed during an
+ *    earlier session (the app left open in the background on Android) used to
+ *    be offered as-is, and after it was applied the next check found the newer
+ *    deploy and asked again - one prompt per deploy. A newer deploy arriving
+ *    while the card is up only refreshes its notes.
+ * 4. "Myöhemmin" hides the card for the rest of this session; it asks again
+ *    at the next launch or when the app returns from the background.
+ * 5. Nothing reloads by itself. Not even when another tab activated the new
+ *    version: the card then offers the reload.
+ * 6. No "Updated" note after the reload: the notes were in the prompt.
+ *    SEEN_RELEASE_KEY still advances to the running release.
  */
 
 /** The last release whose notes the coach has seen (or that was installed fresh). */
 export const SEEN_RELEASE_KEY = 'matchops_update_seen_release';
 
-/** While an update waits, how often to look for a safe moment (a dialog closing has no event). */
+/** While an update waits, how often to look for a calm moment to ask (a dialog closing has no event). */
 export const PENDING_CHECK_MS = 10_000;
 
-/** How long to wait for the new worker to take over before giving up for now. */
+/** How long to wait for the new worker to take over after "Päivitä nyt". */
 export const CONTROLLER_CHANGE_TIMEOUT_MS = 10_000;
 
 /** How long to wait for a newer worker that is still installing. */
 const INSTALL_WAIT_MS = 30_000;
-
-/** Poll-driven attempts that may fail before the poll slows down (no tight loop). */
-export const MAX_POLL_ATTEMPTS = 3;
-
-/** After MAX_POLL_ATTEMPTS failed attempts the poll still tries, this often. */
-export const SLOW_RETRY_MS = 2 * 60_000;
 
 /**
  * Longest wait for an update check (registration.update()). A check that never
@@ -155,20 +149,12 @@ export function updateBlockers(): UpdateBlocker[] {
 }
 
 /**
- * True when reloading the app cannot interrupt anything the coach is doing:
- * Home in front (no match view), no live match or recording, no dialog open,
- * nothing being typed.
+ * A calm moment: Home in front (no match view), no live match or recording, no
+ * dialog open, nothing being typed. The update prompt appears only then; other
+ * prompts (the Treenit intro) use it too. Nothing reloads on it.
  */
 export function isSafeToApplyUpdate(): boolean {
   return updateBlockers().length === 0;
-}
-
-/** Safe check that logs (debug only - suppressed in production) what holds the update back. */
-function safeNow(reason: string): boolean {
-  const blockers = updateBlockers();
-  if (blockers.length === 0) return true;
-  logger.debug(`[PWA] Update waits (${reason}): ${blockers.join(', ')}`);
-  return false;
 }
 
 function readSeenRelease(): number | null {
@@ -188,7 +174,7 @@ function writeSeenRelease(seq: number): void {
     // eslint-disable-next-line no-restricted-globals -- per-device UI marker, not app data
     localStorage.setItem(SEEN_RELEASE_KEY, String(seq));
   } catch {
-    // Unwritable storage: the banner may show again next launch - harmless.
+    // Unwritable storage: nothing reads it for display any more - harmless.
   }
 }
 
@@ -212,23 +198,31 @@ function waitForInstall(worker: ServiceWorker, timeoutMs: number): Promise<void>
   });
 }
 
+
 /**
- * The notes to show after this launch, or null for no banner. `undefined` notes
- * mean the changelog could not be read: the banner still shows, with the generic
- * message, so a broken changelog never hides an update.
+ * The prompt's notes: what changed after the running release, up to the newest
+ * deploy (changelog.json is always the newest deploy's, never cached).
+ * - `null`: nothing a coach would see (every newer release is internal, or no
+ *   newer release at all): no prompt.
+ * - `{ notes: undefined }`: the changelog could not be read: the prompt still
+ *   shows, with the generic message, so a broken changelog never hides an update.
  */
-async function loadUpdateNotes(
-  sinceSeq: number,
-  currentSeq: number,
-): Promise<{ notes?: string[] } | null> {
+async function loadPromptNotes(): Promise<{ notes?: string[] } | null> {
+  const running = currentReleaseSeq();
+  if (!running) return { notes: undefined };
   try {
-    const res = await fetch('/changelog.json?t=' + Date.now());
+    const res = await fetch('/changelog.json?t=' + Date.now(), { cache: 'no-store' });
     if (res.ok) {
       const data = (await res.json()) as { releases?: ChangelogRelease[] };
       if (Array.isArray(data.releases)) {
         // Language from i18n directly (already loaded from localStorage); avoids
         // DataStore initialization conflicts (MATCHOPS-LOCAL-2N).
-        const notes = buildUpdateNotes(data.releases, sinceSeq, currentSeq, notesLanguage(i18n.language));
+        const notes = buildUpdateNotes(
+          data.releases,
+          running,
+          Number.POSITIVE_INFINITY,
+          notesLanguage(i18n.language),
+        );
         return notes ? { notes } : null;
       }
     }
@@ -238,45 +232,31 @@ async function loadUpdateNotes(
   return { notes: undefined };
 }
 
+/** Once shown, the prompt stays up while the coach is on Home and no match or recording runs. */
+function promptMayStay(): boolean {
+  return isHomeShowing() && !isMatchLive() && !isRecordingSessionActive();
+}
+
+type Offer = { notes?: string[] };
+
 export default function ServiceWorkerRegistration() {
   const homeShowing = useHomeShowing();
-  const [banner, setBanner] = useState<{ seq: number; notes?: string[] } | null>(null);
-  const tryApplyRef = useRef<(reason: string) => void>(() => {});
+  const [offer, setOffer] = useState<Offer | null>(null);
+  const [phase, setPhase] = useState<UpdatePromptPhase>('available');
+  const [dismissed, setDismissed] = useState(false);
+  const [shown, setShown] = useState(false);
+  const applyRef = useRef<() => void>(() => {});
 
-  // --- Post-update notes: once per release, newest first, since the last seen ---
+  // The running release is the one whose notes count as seen (they were in the
+  // prompt that led here, or this is a fresh install).
   useEffect(() => {
-    if (typeof window === 'undefined') return;
     const current = currentReleaseSeq();
     if (!current) return;
     const seen = readSeenRelease();
-    if (seen === null) {
-      // Fresh install, or the first launch of a version that tracks this: start
-      // counting from here (the previous version already showed its own notes).
-      writeSeenRelease(current);
-      return;
-    }
-    if (current <= seen) return;
-    let cancelled = false;
-    void loadUpdateNotes(seen, current).then((result) => {
-      if (cancelled) return;
-      if (!result) {
-        logger.log('[PWA] Updated to internal-only releases - no banner');
-        writeSeenRelease(current);
-        return;
-      }
-      setBanner({ seq: current, notes: result.notes });
-    });
-    return () => {
-      cancelled = true;
-    };
+    if (seen === null || current > seen) writeSeenRelease(current);
   }, []);
 
-  const acknowledge = useCallback(() => {
-    if (banner) writeSeenRelease(banner.seq);
-    setBanner(null);
-  }, [banner]);
-
-  // --- Service worker: download in the background, apply at a safe moment ---
+  // --- Service worker: download in the background, ask before applying ---
   useEffect(() => {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
       logger.log('[PWA] Service Worker is not supported or not in browser.');
@@ -286,100 +266,108 @@ export default function ServiceWorkerRegistration() {
     let disposed = false;
     let registration: ServiceWorkerRegistration | null = null;
     // A first install claims the page too (clients.claim) - that controllerchange
-    // is not an update and must not reload.
+    // is not an update.
     let hadController = !!navigator.serviceWorker.controller;
+    // The new version already controls this page (another tab activated it):
+    // "Päivitä nyt" only has to reload.
+    let takenOver = false;
     let applying = false;
     let reloading = false;
-    let reloadPending = false;
-    let failedAttempts = 0;
-    let lastAttemptAt = 0;
+    let offerToken = 0;
     let applyTimer: ReturnType<typeof setTimeout> | null = null;
     let updateInterval: ReturnType<typeof setInterval> | null = null;
-    let pendingInterval: ReturnType<typeof setInterval> | null = null;
     const retryTimers = new Set<ReturnType<typeof setTimeout>>();
 
     const reload = () => {
       if (reloading) return;
       reloading = true;
-      logger.log('[PWA] Applying the update - reloading on Home');
+      logger.log('[PWA] Applying the update - reloading');
       // Save what is still in the autosave delay first (review 9.3) - capped.
       void runBeforeReload().finally(() => navigateToAppRoot());
     };
 
-    /** The new version controls this page now: reload at the first safe moment. */
-    const onTakenOver = () => {
-      if (applyTimer) clearTimeout(applyTimer);
-      applyTimer = null;
-      applying = false;
-      reloadPending = true;
-      if (safeNow('taken-over')) reload();
-      else logger.log('[PWA] New version active - reloading at the next safe moment');
+    /**
+     * A new version waits (or already controls the page): put up the prompt, or
+     * refresh the notes of the one already up. There is only ever one prompt.
+     */
+    const refreshOffer = async (reason: string) => {
+      if (disposed || reloading) return;
+      if (!takenOver && !registration?.waiting) return;
+      const token = ++offerToken;
+      const result = await loadPromptNotes();
+      if (disposed || token !== offerToken) return;
+      if (!result && !takenOver) {
+        logger.log(`[PWA] Update waiting (${reason}) is internal-only - no prompt; applies at the next launch`);
+        // A newer, visible update may have come and gone (Later, then an internal
+        // deploy on top): keep an offer already made.
+        return;
+      }
+      logger.log(`[PWA] Update waiting (${reason}) - asking`);
+      setOffer({ notes: result?.notes });
     };
 
-    const tryApply = async (reason: string) => {
+    /** "Päivitä nyt": straight to the newest version, one reload. */
+    const applyNow = async () => {
       if (disposed || applying || reloading) return;
-      if (reloadPending) {
-        if (safeNow(reason)) reload();
+      if (takenOver) {
+        reload();
         return;
       }
       const reg = registration;
-      if (!reg || (!reg.waiting && !reg.installing)) return;
-      // After repeated failures the poll slows down instead of stopping: an update
-      // must never be stranded for the rest of the session.
-      if (
-        reason === 'pending' &&
-        failedAttempts >= MAX_POLL_ATTEMPTS &&
-        Date.now() - lastAttemptAt < SLOW_RETRY_MS
-      ) {
-        return;
-      }
-      if (!safeNow(reason)) return;
-
+      if (!reg) return;
       applying = true;
-      lastAttemptAt = Date.now();
+      setPhase('updating');
+      const giveUp = (message: string, error?: unknown) => {
+        applying = false;
+        if (disposed) return;
+        setPhase('available');
+        logger.warn(message, error);
+      };
       try {
-        // Jump straight to the newest deploy: a worker that has been waiting since
-        // an earlier session may already be outdated. Time-limited: a stalled
-        // check must not keep `applying` set forever.
+        // A worker that has waited since an earlier session may be outdated: look
+        // for the newest deploy first. Time-limited: a stalled check must not
+        // keep the button spinning.
         if (navigator.onLine) {
           await updateWithTimeout(reg).catch(() => undefined);
         }
         if (reg.installing) await waitForInstall(reg.installing, INSTALL_WAIT_MS);
-        const worker = reg.waiting;
-        if (disposed || !worker || !safeNow(reason)) {
-          applying = false;
+        if (disposed) return;
+        if (takenOver) {
+          reload();
           return;
         }
-        logger.log(`[PWA] Safe moment (${reason}) - activating the new version`);
+        const worker = reg.waiting;
+        if (!worker) {
+          giveUp('[PWA] No waiting version any more - nothing to apply');
+          setOffer(null);
+          return;
+        }
+        logger.log('[PWA] Activating the newest version');
         worker.postMessage({ type: 'SKIP_WAITING' });
         applyTimer = setTimeout(() => {
           applyTimer = null;
           if (disposed) return;
           // It did take over, but the controllerchange event was missed: reload anyway.
           if (navigator.serviceWorker.controller === worker) {
-            onTakenOver();
+            reload();
             return;
           }
           // Did not take over (the old version may still be finishing a request):
-          // leave it waiting. A later safe moment or the next launch applies it.
-          applying = false;
-          failedAttempts += 1;
-          logger.warn('[PWA] New version did not take over in time - will retry later');
+          // the prompt stays, the coach can try again; the next launch applies it.
+          giveUp('[PWA] New version did not take over in time');
         }, CONTROLLER_CHANGE_TIMEOUT_MS);
       } catch (error) {
-        applying = false;
-        failedAttempts += 1;
-        logger.warn('[PWA] Applying the update failed - will retry later', error);
+        giveUp('[PWA] Applying the update failed', error);
       }
     };
-    tryApplyRef.current = (reason) => {
-      void tryApply(reason);
+    applyRef.current = () => {
+      void applyNow();
     };
 
     /**
      * Look for a new version. A failed or stalled check (no network yet when the
      * phone wakes the app) is tried again after CHECK_RETRY_DELAYS_MS when
-     * `retry` is set, so the update is still found and applied in this session.
+     * `retry` is set, so the update is still found in this session.
      */
     const checkForUpdates = (reg: ServiceWorkerRegistration, reason: string, retry = false): Promise<void> => {
       if (!navigator.onLine) {
@@ -403,7 +391,7 @@ export default function ServiceWorkerRegistration() {
         retryTimers.delete(timer);
         if (disposed) return;
         void (navigator.onLine ? updateWithTimeout(reg) : Promise.reject(new Error('offline'))).then(
-          () => tryApply('retry'),
+          () => refreshOffer('retry'),
           () => scheduleRetry(reg, attempt + 1),
         );
       }, delay);
@@ -416,21 +404,31 @@ export default function ServiceWorkerRegistration() {
         hadController = true;
         return;
       }
-      // The new version controls this page now (ours, or another tab applied it).
-      // Reload when safe; until then the old page keeps working.
-      onTakenOver();
+      if (applying) {
+        // Ours: the coach tapped "Päivitä nyt".
+        if (applyTimer) clearTimeout(applyTimer);
+        applyTimer = null;
+        reload();
+        return;
+      }
+      // Another tab activated the new version. Never reload by itself: offer it.
+      takenOver = true;
+      void refreshOffer('taken-over');
     };
     navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState !== 'visible' || !registration) return;
+      if (document.visibilityState !== 'visible') return;
+      // Back from the background: "Myöhemmin" only lasted for that session.
+      setDismissed(false);
+      if (!registration) return;
       const reg = registration;
-      void checkForUpdates(reg, 'visibility-change', true).then(() => tryApply('resume'));
+      void checkForUpdates(reg, 'visibility-change', true).then(() => refreshOffer('resume'));
     };
     const handleOnline = () => {
       if (!registration) return;
       const reg = registration;
-      void checkForUpdates(reg, 'online-event').then(() => tryApply('online'));
+      void checkForUpdates(reg, 'online-event').then(() => refreshOffer('online'));
     };
 
     navigator.serviceWorker
@@ -450,9 +448,8 @@ export default function ServiceWorkerRegistration() {
           if (!newWorker) return;
           newWorker.onstatechange = () => {
             if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-              logger.log('[PWA] New version downloaded - waiting for a safe moment');
-              failedAttempts = 0;
-              void tryApply('installed');
+              logger.log('[PWA] New version downloaded');
+              void refreshOffer('installed');
             }
           };
         };
@@ -462,17 +459,14 @@ export default function ServiceWorkerRegistration() {
         updateInterval = setInterval(() => {
           void checkForUpdates(reg, 'periodic');
         }, isDev ? 60_000 : 60 * 60_000);
-        pendingInterval = setInterval(() => {
-          void tryApply('pending');
-        }, PENDING_CHECK_MS);
         document.addEventListener('visibilitychange', handleVisibilityChange);
         window.addEventListener('online', handleOnline);
 
-        // Launch: a version already waiting (downloaded in an earlier session)
-        // applies at once when the moment is safe - tryApply first looks for an
-        // even newer one. Then always look for a newer version and apply it.
-        if (reg.waiting) void tryApply('launch');
-        void checkForUpdates(reg, 'initial', true).then(() => tryApply('launch'));
+        // Launch: a version downloaded in an earlier session may already wait -
+        // ask about it (the notes already cover the newest deploy, and "Päivitä
+        // nyt" looks for it first). Then look for a newer version.
+        if (reg.waiting) void refreshOffer('launch');
+        void checkForUpdates(reg, 'initial', true).then(() => refreshOffer('launch'));
       })
       .catch((error) => {
         logger.error('[PWA] Service Worker registration failed: ', error);
@@ -480,23 +474,47 @@ export default function ServiceWorkerRegistration() {
 
     return () => {
       disposed = true;
-      tryApplyRef.current = () => {};
+      applyRef.current = () => {};
       if (applyTimer) clearTimeout(applyTimer);
       retryTimers.forEach((timer) => clearTimeout(timer));
       retryTimers.clear();
       if (updateInterval) clearInterval(updateInterval);
-      if (pendingInterval) clearInterval(pendingInterval);
       navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('online', handleOnline);
     };
   }, []);
 
-  // Home came to the front: a waiting update can apply now.
+  // --- When the prompt may show: a calm moment first; then it stays on Home ---
+  const waiting = !!offer && !dismissed && phase === 'available';
   useEffect(() => {
-    if (homeShowing) tryApplyRef.current('home');
-  }, [homeShowing]);
+    if (!waiting) return;
+    const evaluate = () => {
+      setShown((prev) => {
+        const next = prev ? promptMayStay() : isSafeToApplyUpdate();
+        if (!next && !prev) logger.debug(`[PWA] Update prompt waits: ${updateBlockers().join(', ')}`);
+        return next;
+      });
+    };
+    // Deferred a tick so the effect body sets no state; then re-checked while
+    // waiting (a dialog closing or a match ending has no event here).
+    const first = setTimeout(evaluate, 0);
+    const poll = setInterval(evaluate, PENDING_CHECK_MS);
+    return () => {
+      clearTimeout(first);
+      clearInterval(poll);
+    };
+  }, [waiting, homeShowing]);
 
-  // The notes wait for Home too: never over a match.
-  return banner && homeShowing ? <UpdateBanner notes={banner.notes} onAcknowledge={acknowledge} /> : null;
+  const later = useCallback(() => {
+    logger.log('[PWA] Update postponed for this session');
+    setDismissed(true);
+    setShown(false);
+  }, []);
+  const updateNow = useCallback(() => applyRef.current(), []);
+
+  if (!offer || dismissed) return null;
+  // While updating the card stays (the reload follows); otherwise only on Home.
+  if (phase !== 'updating' && !(shown && homeShowing)) return null;
+  return <UpdateBanner phase={phase} notes={offer.notes} onUpdate={updateNow} onLater={later} />;
 }
