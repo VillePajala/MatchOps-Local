@@ -1,0 +1,81 @@
+// Unit tests for the pure helpers of audit.mjs. Run: node --test .github/audit/scripts/audit.test.mjs
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  claudeArgs, extractKnown, finderSchema, fingerprint, findingLine, localDate, pickAngle, triage, verifierSchema,
+} from './audit.mjs';
+
+const angles = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+
+test('localDate uses the configured timezone (23:30 UTC = next day in Helsinki)', () => {
+  const d = localDate(new Date('2026-12-17T23:30:00Z'), 'Europe/Helsinki');
+  assert.equal(d.iso, '2026-12-18');
+  assert.equal(d.dayOfYear, 352);
+  assert.equal(d.isoWeek, 51);
+});
+
+test('ISO week edge cases', () => {
+  assert.deepEqual(
+    [localDate(new Date('2027-01-01T12:00:00Z'), 'UTC').isoWeek, localDate(new Date('2027-01-01T12:00:00Z'), 'UTC').isoYear],
+    [53, 2026],
+  );
+  assert.equal(localDate(new Date('2026-01-01T12:00:00Z'), 'UTC').isoWeek, 1);
+});
+
+test('pickAngle rotates by day of year and honours a forced id', () => {
+  assert.equal(pickAngle(angles, 352).id, angles[352 % 3].id);
+  assert.equal(pickAngle(angles, 353).id, angles[353 % 3].id);
+  assert.equal(pickAngle(angles, 1, 'c').id, 'c');
+  assert.throws(() => pickAngle(angles, 1, 'nope'), /Unknown angle/);
+});
+
+test('fingerprint is stable under wording noise but changes with file or angle', () => {
+  const a = fingerprint('data-sync', 'src/x.ts', 'Save drops the  captain!');
+  assert.equal(a, fingerprint('data-sync', 'src/x.ts', 'save drops the captain'));
+  assert.notEqual(a, fingerprint('data-sync', 'src/y.ts', 'save drops the captain'));
+  assert.notEqual(a, fingerprint('security', 'src/x.ts', 'save drops the captain'));
+  assert.match(a, /^[0-9a-f]{12}$/);
+});
+
+test('extractKnown reads markers, and rejections from label or a trailing mark', () => {
+  const f = { title: 'Rejected invites leak', file: 'src/a.ts', line: 3, lane: 'fix', severity: 'normal', fp: 'aaaaaaaaaaaa' };
+  const issues = [
+    { number: 1, state: 'OPEN', labels: [{ name: 'audit' }], body: `${findingLine(f)}\n${findingLine({ ...f, fp: 'bbbbbbbbbbbb' })} rejected: intended` },
+    { number: 2, state: 'CLOSED', labels: [{ name: 'audit' }, { name: 'audit-rejected' }], body: findingLine({ ...f, fp: 'cccccccccccc' }) },
+  ];
+  const known = Object.fromEntries(extractKnown(issues).map((k) => [k.fp, k]));
+  assert.equal(known.aaaaaaaaaaaa.rejected, false, 'the word in the title does not count');
+  assert.equal(known.bbbbbbbbbbbb.rejected, true);
+  assert.equal(known.cccccccccccc.rejected, true);
+  assert.equal(known.cccccccccccc.state, 'closed');
+});
+
+test('triage keeps only confirmed, proven, new findings, capped', () => {
+  const c = (title, severity = 'normal') => ({ title, file: 'src/f.ts', line: 1, scenario: 's', evidence: 'e', severity, lane: 'fix' });
+  const candidates = [c('one', 'critical'), c('two'), c('three'), c('four'), c('five'), c('six')];
+  const knownFp = fingerprint('x', 'src/f.ts', 'four');
+  const { survivors, counts } = triage({
+    angle: 'x',
+    candidates,
+    knownFps: [knownFp],
+    max: 1,
+    verdicts: [
+      { index: 0, verdict: 'confirmed', reason: 'r', proof: 'p', severity: 'normal' },
+      { index: 1, verdict: 'refuted', reason: 'guarded' },
+      { index: 2, verdict: 'confirmed', reason: 'r', proof: '' }, // no proof -> refuted
+      { index: 3, verdict: 'confirmed', reason: 'r', proof: 'p' }, // already filed -> duplicate
+      { index: 4, verdict: 'confirmed', reason: 'r', proof: 'p' }, // over cap
+      // index 5: no verdict -> unverified
+    ],
+  });
+  assert.deepEqual(counts, { candidates: 6, confirmed: 1, refuted: 2, duplicate: 1, unverified: 1, overCap: 1 });
+  assert.equal(survivors[0].title, 'one');
+  assert.equal(survivors[0].severity, 'normal', 'verifier may lower severity');
+});
+
+test('claudeArgs embeds the schemas without single quotes', () => {
+  const args = claudeArgs({ model: 'sonnet', max_turns: 5, max_budget_usd: 2 }, finderSchema(5));
+  assert.match(args, /--json-schema '\{.*\}'$/);
+  assert.match(args, /--max-budget-usd 2/);
+  claudeArgs({ model: 'opus', max_turns: 5 }, verifierSchema());
+});

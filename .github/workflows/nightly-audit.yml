@@ -1,0 +1,96 @@
+name: Nightly Audit
+
+# Report-only bug hunter: one angle per night, find -> refute -> dedup -> file.
+# Generic: all project knowledge lives in .github/audit/angles.yml and
+# .github/audit/prompts/. How it works and how to tune it: .github/audit/README.md.
+#
+# The agents can only read the checkout (Read/Grep/Glob). They never push, never
+# comment, never reach production. All GitHub writes (issues) are done by
+# .github/audit/scripts/audit.mjs with this job's GITHUB_TOKEN.
+
+on:
+  schedule:
+    # 23:00 UTC = 01:00 Helsinki in winter, 02:00 in summer.
+    - cron: '0 23 * * *'
+  workflow_dispatch:
+    inputs:
+      angle:
+        description: 'Angle id from .github/audit/angles.yml (empty = today''s rotation)'
+        required: false
+        default: ''
+      test:
+        description: 'Test run: label created issues audit-test (ignored by real dedup)'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: nightly-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      AUDIT_OUT: ${{ runner.temp }}/audit
+      AUDIT_CONFIG_JSON: ${{ runner.temp }}/audit/config.json
+      AUDIT_ANGLE: ${{ inputs.angle }}
+      AUDIT_TEST: ${{ inputs.test && 'true' || 'false' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Self-test the audit scripts
+        run: node --test .github/audit/scripts/audit.test.mjs
+
+      - name: Prepare (angle, known findings, prompts)
+        id: prep
+        run: |
+          mkdir -p "$AUDIT_OUT"
+          yq -o=json '.' .github/audit/angles.yml > "$AUDIT_CONFIG_JSON"
+          node .github/audit/scripts/audit.mjs labels
+          node .github/audit/scripts/audit.mjs prepare
+
+      - name: Find (agent 1)
+        id: finder
+        continue-on-error: true
+        timeout-minutes: 30
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: ${{ steps.prep.outputs.finder_prompt }}
+          claude_args: ${{ steps.prep.outputs.finder_args }}
+
+      - name: Build the verifier prompt
+        id: vprep
+        env:
+          FINDER_OUTPUT: ${{ steps.finder.outputs.structured_output }}
+        run: node .github/audit/scripts/audit.mjs verify
+
+      - name: Refute (agent 2, separate session)
+        id: verifier
+        if: steps.vprep.outputs.candidates != '' && steps.vprep.outputs.candidates != '0'
+        continue-on-error: true
+        timeout-minutes: 20
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: ${{ steps.vprep.outputs.verifier_prompt }}
+          claude_args: ${{ steps.prep.outputs.verifier_args }}
+
+      - name: Dedup and file (digest, critical issues, daily report)
+        if: always() && steps.prep.outcome == 'success'
+        env:
+          FINDER_OUTPUT: ${{ steps.finder.outputs.structured_output }}
+          VERIFIER_OUTPUT: ${{ steps.verifier.outputs.structured_output }}
+          FINDER_EXEC: ${{ steps.finder.outputs.execution_file }}
+          VERIFIER_EXEC: ${{ steps.verifier.outputs.execution_file }}
+        run: node .github/audit/scripts/audit.mjs file
