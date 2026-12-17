@@ -58,7 +58,7 @@ The `visual` CI job (`.github/workflows/ci.yml`) shoots the key screens at **360
 npm run test:visual                       # build + check (about 1-2 min)
 npm run test:visual -- -g "match view"    # extra Playwright args pass through
 npm run test:visual:layout                # layout checks only, no pixel diff, no Docker
-                                          #   (needs `npm run build` and no Supabase env)
+                                          #   (builds first, with the Supabase/Sentry env blanked)
 npx playwright show-report playwright-report-visual   # the diff viewer after a failure
 ```
 
@@ -76,6 +76,8 @@ git add tests/visual/__screenshots__
 ```
 
 Look at every changed image before committing it (the PR diff shows them side by side). A reference image is an approval: never update images to make a red run green without checking what changed.
+
+**A Playwright upgrade re-renders everything.** The Docker image tag follows the installed `@playwright/test`, so a Playwright bump (Dependabot included) changes the browser build and can fail every image with no app change. Re-render the images in the same PR as the bump (`npm run test:visual:update`) and check that the differences are rendering noise only.
 
 **Add a screen.** In `tests/visual/screens.visual.ts`: navigate there (helpers in `support/app.ts`), call `expectCleanLayout(page)` plus `expectNoVerticalScroll` for one-screen views (and `expectNoColor(…, GRASS_GREEN)` for futsal), then `await expect(page).toHaveScreenshot('<name>.png')`, and run `npm run test:visual:update` to create its reference images. If the screen needs data the fixture lacks, add it to `tests/visual/fixtures/build-fixture.mjs` and regenerate (`node tests/visual/fixtures/build-fixture.mjs`). Names in the fixture are invented; never use real players. The TODO list at the top of `screens.visual.ts` names the Treenit screens to add when they land on master.
 

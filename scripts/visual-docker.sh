@@ -41,6 +41,7 @@ docker run --rm --ipc=host \
   -e INSTALL="$INSTALL" \
   "$IMAGE" \
   bash -c 'set -e
+    echo "visual: $(node -v) in $(. /etc/os-release && echo "$PRETTY_NAME"), Playwright image '"$PW_VERSION"'"
     $INSTALL
     npm run build
     npx playwright test -c playwright.visual.config.ts "$@"' visual "$@"

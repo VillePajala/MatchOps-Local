@@ -39,7 +39,7 @@
     "e2e:scenarios:cleanup": "bash scripts/e2e-scenarios-staging-cleanup.sh",
     "test:visual": "bash scripts/visual-docker.sh",
     "test:visual:update": "bash scripts/visual-docker.sh --update-snapshots",
-    "test:visual:layout": "playwright test -c playwright.visual.config.ts --ignore-snapshots",
+    "test:visual:layout": "NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_ANON_KEY= NEXT_PUBLIC_SENTRY_DSN= SENTRY_AUTH_TOKEN= npm run build && playwright test -c playwright.visual.config.ts --ignore-snapshots",
     "predev": "node scripts/copy-pdf-worker.mjs"
   },
   "dependencies": {
