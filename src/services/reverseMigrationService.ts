@@ -285,9 +285,9 @@ interface CloudDataSnapshot {
   /** Playbook game themes (best effort: {} when they could not be read). */
   gameThemes: GameThemesCollection;
   /**
-   * Training planner (071). Read only for accounts with the training flag, and then
+   * Training planner (071). Always read, whatever the Treenit UI switch says, and
    * required: a failed read fails the download, so "delete cloud" never removes
-   * sessions that were not saved here. Empty for other accounts.
+   * sessions that were not saved here. Empty when the account has none.
    */
   drills: Drill[];
   trainingSessions: TrainingSession[];

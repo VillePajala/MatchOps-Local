@@ -10,6 +10,7 @@ import {
   useHardwareBackReserve,
   __resetModalHardwareBackForTests,
   __reserveForTests,
+  __owedForTests,
   BACK_RESERVE_SIZE,
   isHandlingHardwareBack,
 } from './useModalHardwareBack';
@@ -796,5 +797,141 @@ describe('useModalHardwareBack spare reserve (Treenit)', () => {
     } finally {
       delete (navigator as unknown as { userActivation?: unknown }).userActivation;
     }
+  });
+  /** Stubs navigator.userActivation for one test; returns the flag object and a restore. */
+  const stubActivation = () => {
+    const ua = { isActive: true };
+    Object.defineProperty(navigator, 'userActivation', { configurable: true, value: ua });
+    return { ua, restore: () => { delete (navigator as unknown as { userActivation?: unknown }).userActivation; } };
+  };
+
+  /**
+   * @edge-case review #1217: a tap that closes a surface retires its entry in the same moment; the
+   * tap's top-up must still run once that traversal has landed, not wait for some later tap.
+   */
+  it('a tap landing during a retire still refills the spares once the traversal has landed', async () => {
+    const { ua, restore } = stubActivation();
+    try {
+      function Host() {
+        useHardwareBackReserve();
+        useModalHardwareBack(true, jest.fn());
+        const [layer, setLayer] = React.useState(false);
+        return React.createElement(
+          React.Fragment,
+          null,
+          layer ? React.createElement(Layer) : null,
+          React.createElement('button', { 'data-testid': 'open-layer', onClick: () => setLayer(true) }),
+          React.createElement('button', { 'data-testid': 'close-layer', onClick: () => setLayer(false) }),
+        );
+      }
+      function Layer() {
+        useModalHardwareBack(true, jest.fn());
+        return null;
+      }
+      rtlRender(React.createElement(Host));
+      await h.tap(tapTarget);
+      expect(__reserveForTests()).toBe(BACK_RESERVE_SIZE);
+      // A layer that opens with no tap behind it (its activation has lapsed) takes a spare.
+      ua.isActive = false;
+      await h.tap(screen.getByTestId('open-layer'));
+      expect(__reserveForTests()).toBe(BACK_RESERVE_SIZE - 1);
+      // The tap that closes it: its entry retires and, after that, the spare is pushed again.
+      ua.isActive = true;
+      await h.tap(screen.getByTestId('close-layer'));
+      await h.settle();
+      expect(__reserveForTests()).toBe(BACK_RESERVE_SIZE);
+      expect(h.depth).toBe(1 + BACK_RESERVE_SIZE);
+      expect(h.dropped).toBe(0);
+    } finally {
+      restore();
+    }
+  });
+
+  /** @edge-case review #1217: untapped opens never pile up owed entries; each close nets its own out. */
+  it('many surfaces opening with no tap behind them never owe more than the open layers hold', async () => {
+    const { ua, restore } = stubActivation();
+    try {
+      const bottom = renderHook(() => {
+        useHardwareBackReserve();
+        useModalHardwareBack(true, jest.fn());
+      });
+      await h.tap(tapTarget);
+      ua.isActive = false;
+      for (let i = 0; i < BACK_RESERVE_SIZE + 6; i += 1) {
+        const draft = renderHook(() => useModalHardwareBack(true, jest.fn()));
+        draft.unmount();
+        await h.settle();
+      }
+      // Two at once past the spares: owed is what they hold now, never the whole history of opens.
+      const drafts = Array.from({ length: BACK_RESERVE_SIZE + 2 }, () => renderHook(() => useModalHardwareBack(true, jest.fn())));
+      expect(__owedForTests()).toBeLessThanOrEqual(BACK_RESERVE_SIZE + 2);
+      drafts.forEach((d) => d.unmount());
+      await h.settle();
+      expect(__owedForTests()).toBe(0);
+      ua.isActive = true;
+      await h.tap(tapTarget);
+      expect(__reserveForTests()).toBe(BACK_RESERVE_SIZE);
+      expect(h.depth).toBe(1 + BACK_RESERVE_SIZE);
+      bottom.unmount();
+      await h.settle();
+      expect(h.depth).toBe(0);
+      expect(h.exited).toBe(false);
+    } finally {
+      restore();
+    }
+  });
+
+  /** @edge-case review #1217: nothing left open means nothing can be owed; a later surface starts clean. */
+  it('owed entries are cleared once every surface has gone', async () => {
+    const view = rtlRender(React.createElement(DirtySurface, { onClose: jest.fn() }));
+    await h.tap(tapTarget);
+    // Spares used up and the asking step owed.
+    for (let i = 0; i < BACK_RESERVE_SIZE + 2; i += 1) await h.userBack();
+    expect(__owedForTests()).toBeGreaterThan(0);
+    view.unmount();
+    await h.settle();
+    expect(__owedForTests()).toBe(0);
+    expect(h.exited).toBe(false);
+    // A new surface pushes its own entry and gets a full reserve on the first tap.
+    const next = renderHook(() => {
+      useHardwareBackReserve();
+      useModalHardwareBack(true, jest.fn());
+    });
+    await h.tap(tapTarget);
+    expect(h.depth).toBe(1 + BACK_RESERVE_SIZE);
+    next.unmount();
+    await h.settle();
+    expect(h.depth).toBe(0);
+  });
+
+  /**
+   * @edge-case earlier review (#1215): a layer that keeps itself open on a back gets its entry back
+   * a macrotask later. A second back inside that gap must step the same layer again - never close
+   * the surface beneath or leave the app.
+   */
+  it('two backs in one tick on a layer that keeps itself open step that layer twice', async () => {
+    const bottomClose = jest.fn();
+    const layerClose = jest.fn(() => true);
+    const bottom = renderHook(() => {
+      useHardwareBackReserve();
+      useModalHardwareBack(true, bottomClose);
+    });
+    const layer = renderHook(() => useModalHardwareBack(true, layerClose));
+    await h.tap(tapTarget);
+    await h.userBack({ settle: false });
+    await h.userBack({ settle: false });
+    await h.settle();
+    expect(h.exited).toBe(false);
+    expect(layerClose).toHaveBeenCalledTimes(2);
+    expect(bottomClose).not.toHaveBeenCalled();
+    // The layer still has a back of its own afterwards.
+    await h.userBack();
+    expect(layerClose).toHaveBeenCalledTimes(3);
+    expect(bottomClose).not.toHaveBeenCalled();
+    layer.unmount();
+    bottom.unmount();
+    await h.settle();
+    expect(h.exited).toBe(false);
+    expect(h.depth).toBe(0);
   });
 });

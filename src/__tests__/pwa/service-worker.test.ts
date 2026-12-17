@@ -239,6 +239,9 @@ describe('Service Worker cache lifecycle across an update', () => {
   const swSource: string = fs.readFileSync(path.join(process.cwd(), 'public', 'sw.js'), 'utf8');
   const currentName = /const CACHE_NAME = '([^']+)'/.exec(swSource)![1];
   const OLD = 'matchops-previous-build';
+  /** Precache URLs whose download fails (cache.add rejects), as a flaky network would. */
+  const failingAdds = new Set<string>();
+  beforeEach(() => failingAdds.clear());
 
   class FakeResponse {
     constructor(public body: string, public ok = true, public status = 200) {}
@@ -257,7 +260,10 @@ describe('Service Worker cache lifecycle across an update', () => {
       return {
         match: async (k: Key) => m.get(keyOf(k))?.clone(),
         put: async (k: Key, r: FakeResponse) => { m.set(keyOf(k), r); },
-        add: async (k: Key) => { m.set(keyOf(k), new FakeResponse('precached ' + keyOf(k))); },
+        add: async (k: Key) => {
+          if (failingAdds.has(keyOf(k))) throw new TypeError('Failed to fetch');
+          m.set(keyOf(k), new FakeResponse('precached ' + keyOf(k)));
+        },
         keys: async () => [...m.keys()],
         delete: async (k: Key) => m.delete(keyOf(k)),
       };
@@ -330,6 +336,7 @@ describe('Service Worker cache lifecycle across an update', () => {
       storage,
       fetchMock,
       setOnline: (v: boolean) => { online = v; },
+      install: () => run('install'),
       activate: () => run('activate'),
       appReady: () => run('message', { data: { type: 'APP_READY' } }),
       navigate: (p = '/') => run('fetch', request(p, 'document')),
@@ -347,6 +354,22 @@ describe('Service Worker cache lifecycle across an update', () => {
       image: (p: string) => run('fetch', request(p, 'image')),
     };
   };
+
+  /**
+   * One precached file that fails to download (a share font on a flaky network) must not fail the
+   * install: a failed install blocks the update for good. Every file is fetched on its own.
+   * @critical
+   */
+  it('a precache file that fails to download does not fail the install; the rest are cached', async () => {
+    failingAdds.add(ORIGIN + '/fonts/share/barlowc-800i.woff2');
+    const sw = boot(true);
+    await expect(sw.install()).resolves.toBeUndefined();
+    const own = sw.storage.stores.get(currentName)!;
+    expect(own.has(ORIGIN + '/offline.html')).toBe(true);
+    expect(own.has(ORIGIN + '/fonts/share/inter.woff2')).toBe(true);
+    expect(own.has(ORIGIN + '/fonts/share/barlowc-800i.woff2')).toBe(false);
+    expect(swSource).not.toMatch(/cache\.addAll\(/);
+  });
 
   it('keeps the previous version cache when the new worker activates', async () => {
     const sw = boot(false);

@@ -37,6 +37,17 @@ describe('attendance privacy: the cloud deletion paths', () => {
     expect(body).toMatch(/v_user_id := auth\.uid\(\);/);
   });
 
+  it('"Delete all cloud data" removes the drill library too', () => {
+    const { body } = latestClearAllUserData();
+    expect(body).toMatch(/DELETE FROM (public\.)?drills WHERE user_id = v_user_id( AND club_team_id IS NULL)?;/);
+  });
+
+  it('account deletion cascades: drills rows go with the auth user', () => {
+    const m071 = migrations.find((m) => m.file.startsWith('071_'))!;
+    const table = m071.sql.slice(m071.sql.search(/CREATE TABLE IF NOT EXISTS drills/));
+    expect(table).toMatch(/^CREATE TABLE IF NOT EXISTS drills \( user_id uuid NOT NULL REFERENCES auth\.users\(id\) ON DELETE CASCADE/);
+  });
+
   it('attendance has no table of its own: it is a column of training_sessions', () => {
     const all = migrations.map((m) => m.sql).join(' ');
     expect(all).not.toMatch(/CREATE TABLE (IF NOT EXISTS )?(public\.)?\w*attendance\w*/i);
