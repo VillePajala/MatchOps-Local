@@ -68,6 +68,14 @@ jobs:
           prompt: ${{ steps.prep.outputs.finder_prompt }}
           claude_args: ${{ steps.prep.outputs.finder_args }}
 
+      # Both agent steps write the same execution-file path; keep the finder's
+      # copy before the verifier overwrites it.
+      - name: Keep the finder's run stats
+        if: always() && steps.finder.outputs.execution_file != ''
+        env:
+          EXEC: ${{ steps.finder.outputs.execution_file }}
+        run: cp "$EXEC" "$AUDIT_OUT/finder-exec.json" || true
+
       - name: Build the verifier prompt
         id: vprep
         env:
@@ -91,6 +99,6 @@ jobs:
         env:
           FINDER_OUTPUT: ${{ steps.finder.outputs.structured_output }}
           VERIFIER_OUTPUT: ${{ steps.verifier.outputs.structured_output }}
-          FINDER_EXEC: ${{ steps.finder.outputs.execution_file }}
+          FINDER_EXEC: /tmp/nightly-audit/finder-exec.json
           VERIFIER_EXEC: ${{ steps.verifier.outputs.execution_file }}
         run: node .github/audit/scripts/audit.mjs file

@@ -262,7 +262,7 @@ export function findingLine(f, { critIssue } = {}) {
 
 /** A refuted candidate: kept with a " refuted" marker so it is not raised again. */
 export function refutedLine(f) {
-  return `- ${oneLine(f.title, 200)} — \`${oneLine(f.file, 200)}:${f.line}\`: ${oneLine(f.reason, 400)} <!-- audit-fp:${f.fp} refuted -->`;
+  return `- ${oneLine(f.title, 200)} — \`${oneLine(f.file, 200)}:${f.line}\`: ${oneLine(f.reason, 700)} <!-- audit-fp:${f.fp} refuted -->`;
 }
 
 export function findingDetails(f) {
@@ -452,16 +452,21 @@ function cmdVerify() {
 function createIssue({ title, body, labels, assignee }) {
   const args = ['issue', 'create', '--title', title, '--body-file', '-'];
   for (const l of isTest() ? [...labels, 'audit-test'] : labels) args.push('--label', l);
-  let url;
-  try {
-    url = gh(assignee ? [...args, '--assignee', assignee] : args, body);
-  } catch (e) {
-    if (!assignee) throw e;
-    // e.g. the owner is an org and cannot be assigned: file it unassigned.
-    console.warn(`::warning::could not assign ${assignee}; filing unassigned`);
-    url = gh(args, body);
+  const number = Number(gh(args, body).split('/').pop());
+  // Assign separately: a failed assignment (API hiccup, or an org owner that
+  // cannot be assigned) must neither lose the issue nor create it twice.
+  // Assignment is what makes GitHub notify the owner.
+  if (assignee) {
+    for (let i = 0; i < 2; i += 1) {
+      try {
+        gh(['issue', 'edit', String(number), '--add-assignee', assignee]);
+        break;
+      } catch {
+        if (i === 1) console.warn(`::warning::could not assign #${number} to ${assignee}`);
+      }
+    }
   }
-  return Number(url.split('/').pop());
+  return number;
 }
 
 function upsertDigest({ cfg, day, angle, survivors, refuted, critIssues }) {
@@ -573,7 +578,7 @@ function cmdFile() {
     `**Angle:** \`${angle.id}\` (${angle.title}) · **Date:** ${day.iso}`,
     status ? `\n${status}` : '',
     `\n**What was checked:** ${finder ? oneLine(finder.checked, 1500) : 'n/a'}`,
-    `\n**Findings:** ${counts.candidates} candidates → ${counts.confirmed} verified, ${counts.refuted} refuted, ${counts.duplicate} duplicate${counts.unverified ? `, ${counts.unverified} unverified` : ''}${counts.overCap ? `, ${counts.overCap} over the nightly cap` : ''}.`,
+    `\n**Findings:** ${counts.candidates} candidate${counts.candidates === 1 ? '' : 's'} → ${counts.confirmed} verified, ${counts.refuted} refuted, ${counts.duplicate} duplicate${counts.unverified ? `, ${counts.unverified} unverified` : ''}${counts.overCap ? `, ${counts.overCap} over the nightly cap` : ''}.`,
     survivors.length
       ? `\n${survivors.map((f) => findingLine(f, { critIssue: critIssues[f.fp] })).join('\n')}`
       : '\n0 findings tonight.',
