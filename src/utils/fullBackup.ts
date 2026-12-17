@@ -958,6 +958,21 @@ async function restoreTraining(
   return counts;
 }
 
+/**
+ * A backup file this app cannot read (r30): the coach sees a plain message
+ * (`userMessageKey`), the technical reason (`message`) goes to the log only.
+ * Always thrown before anything is changed.
+ */
+class BackupFileError extends Error {
+  constructor(
+    message: string,
+    readonly userMessageKey: 'fullBackup.invalidFile' | 'fullBackup.newerBackup' = 'fullBackup.invalidFile',
+  ) {
+    super(message);
+    this.name = 'BackupFileError';
+  }
+}
+
 export const importFullBackup = async (
   jsonContent: string,
   onImportSuccess?: () => void,
@@ -997,28 +1012,36 @@ export const importFullBackup = async (
   const warnings: string[] = [];
 
   try {
-    const backupData: FullBackupData = JSON.parse(jsonContent);
+    let backupData: FullBackupData;
+    try {
+      backupData = JSON.parse(jsonContent);
+    } catch (parseError) {
+      throw new BackupFileError(`Invalid format: not JSON (${parseError instanceof Error ? parseError.message : String(parseError)})`);
+    }
 
     // --- Basic Validation ---
     if (typeof backupData !== "object" || backupData === null) {
-      throw new Error(
+      throw new BackupFileError(
         "Invalid format: Backup file is not a valid JSON object.",
       );
     }
     if (!backupData.meta || typeof backupData.meta !== "object") {
-      throw new Error("Invalid format: Missing 'meta' information.");
+      throw new BackupFileError("Invalid format: Missing 'meta' information.");
     }
     if (!SUPPORTED_BACKUP_SCHEMAS.includes(backupData.meta.schema)) {
       // A newer file (made by a newer app) may hold data this version would drop.
-      throw new Error(
-        `Unsupported schema version: ${backupData.meta.schema}. This tool supports schema versions ${SUPPORTED_BACKUP_SCHEMAS.join(', ')}.`,
+      const schema: unknown = backupData.meta.schema;
+      const newer = typeof schema === 'number' && schema > Math.max(...SUPPORTED_BACKUP_SCHEMAS);
+      throw new BackupFileError(
+        `Unsupported schema version: ${String(schema)}. This tool supports schema versions ${SUPPORTED_BACKUP_SCHEMAS.join(', ')}.`,
+        newer ? 'fullBackup.newerBackup' : 'fullBackup.invalidFile',
       );
     }
     if (
       !backupData.localStorage ||
       typeof backupData.localStorage !== "object"
     ) {
-      throw new Error("Invalid format: Missing 'localStorage' data object.");
+      throw new BackupFileError("Invalid format: Missing 'localStorage' data object.");
     }
 
     // --- Pre-flight Data Validation (BEFORE clearing existing data) ---
@@ -1031,7 +1054,7 @@ export const importFullBackup = async (
         ? ` (+${validationResult.errors.length - 5} more errors)`
         : '';
       logger.error('[Import] Backup validation failed:', validationResult.errors);
-      throw new Error(
+      throw new BackupFileError(
         `Backup validation failed: ${errorSummary}${moreErrors}. ` +
         `Your existing data has NOT been modified.`
       );
@@ -1332,6 +1355,7 @@ export const importFullBackup = async (
       } else {
         alert(i18n.t("fullBackup.restoreKeyError", { key: 'data' }));
       }
+      errorAlreadyReported = true;
       throw new Error('Failed to restore data. Aborting import.');
     }
 
@@ -1482,12 +1506,15 @@ export const importFullBackup = async (
     logger.error("Failed to import full backup:", error);
     // Skip the generic toast if the rollback path already showed a precise message.
     if (!errorAlreadyReported) {
-      // Type check for error before accessing message
-      const errorMessage = error instanceof Error ? error.message : String(error);
+      // A plain message only (r30): the technical reason is in the log above, never
+      // on the coach's screen ("Backup validation failed: Drills (trainingDrills)...").
+      const message = error instanceof BackupFileError
+        ? i18n.t(error.userMessageKey)
+        : i18n.t("fullBackup.restoreError");
       if (showToast) {
-        showToast(i18n.t("fullBackup.restoreError", { error: errorMessage }), 'error');
+        showToast(message, 'error');
       } else {
-        alert(i18n.t("fullBackup.restoreError", { error: errorMessage }));
+        alert(message);
       }
     }
     return null; // Indicate failure

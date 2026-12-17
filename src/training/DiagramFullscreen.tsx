@@ -116,7 +116,7 @@ export interface BoardFit {
  * surface shows it (displayTurned). Without a measured slot the screen box is
  * `fallbackW` wide.
  */
-export function fitBoard(slot: { w: number; h: number }, area: AreaSpec, fallbackW: number): BoardFit {
+export function fitBoard(slot: { w: number; h: number }, area: AreaSpec, fallbackW: number, minW = 120): BoardFit {
   const aspect = diagramAspect(area);
   const turned = displayTurned(area);
   const measured = slot.w > 0 && slot.h > 0;
@@ -128,7 +128,8 @@ export function fitBoard(slot: { w: number; h: number }, area: AreaSpec, fallbac
     : turned
       ? Math.min(slot.h, slot.w * aspect)
       : Math.min(slot.w, slot.h * aspect);
-  const width = Math.max(120, Math.floor(w));
+  // `minW`: the least board width (the run view passes less, so its picture fits a short screen whole, r30).
+  const width = Math.max(minW, Math.floor(w));
   const height = Math.round(width / aspect);
   return turned ? { width, height, turned, boxW: height, boxH: width } : { width, height, turned, boxW: width, boxH: height };
 }

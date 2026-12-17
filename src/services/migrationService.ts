@@ -123,6 +123,9 @@ export interface MigrationCounts {
   playerAdjustments: number;
   warmupPlan: boolean;
   settings: boolean;
+  /** The training planner's drills and practices (counted by getLocalDataSummary). */
+  drills?: number;
+  trainingSessions?: number;
 }
 
 /**
@@ -2148,9 +2151,15 @@ export async function hasLocalDataToMigrate(userId?: string): Promise<LocalDataC
 
     const players = await localStore.getPlayers();
     const games = await localStore.getGames();
+    // r30: a coach who uses only Treenit has drills and practices and nothing else.
+    const [drills, trainingSessions] =
+      players.length > 0 || Object.keys(games).length > 0
+        ? [[], []]
+        : await Promise.all([localStore.getDrills(), localStore.getTrainingSessions()]);
 
-    // Consider there's data to migrate if there are players or games
-    const hasData = players.length > 0 || Object.keys(games).length > 0;
+    // Data to migrate: players, games, or the training planner's drills or practices
+    const hasData =
+      players.length > 0 || Object.keys(games).length > 0 || drills.length > 0 || trainingSessions.length > 0;
     return { hasData, checkFailed: false };
   } catch (err) {
     const errorMsg = err instanceof Error ? err.message : 'Unknown error';
@@ -2183,7 +2192,7 @@ export async function getLocalDataSummary(): Promise<MigrationCounts> {
     await localStore.initialize();
 
     // Fetch all data in parallel for better performance
-    const [players, teams, seasons, tournaments, personnel, games, warmupPlan, settings, allRosters] =
+    const [players, teams, seasons, tournaments, personnel, games, warmupPlan, settings, allRosters, drills, trainingSessions] =
       await Promise.all([
         localStore.getPlayers(),
         localStore.getTeams(true),
@@ -2194,6 +2203,8 @@ export async function getLocalDataSummary(): Promise<MigrationCounts> {
         localStore.getWarmupPlan(),
         localStore.getSettings(),
         localStore.getAllTeamRosters(),
+        localStore.getDrills(),
+        localStore.getTrainingSessions(),
       ]);
 
     // Count team roster entries
@@ -2222,6 +2233,8 @@ export async function getLocalDataSummary(): Promise<MigrationCounts> {
       playerAdjustments: adjustmentCount,
       warmupPlan: warmupPlan !== null,
       settings: settings !== null,
+      drills: drills.length,
+      trainingSessions: trainingSessions.length,
     };
   } catch (err) {
     // Log with context for debugging - callers get the error but we have a record

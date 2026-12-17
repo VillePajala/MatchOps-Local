@@ -12,6 +12,8 @@ import {
   migrateCloudToLocal,
   hasCloudData,
   hasCloudDataWithRetry,
+  CLOUD_DATA_PRIMARY_TABLES,
+  CLOUD_DATA_OTHER_TABLES,
   isReverseMigrationRunning,
   hydrateLocalFromCloud,
   hydrateLocalFromCloudWithRetry,
@@ -46,7 +48,7 @@ const mockSupabaseClient = {
       error: null,
     }),
   },
-  from: jest.fn(() => ({
+  from: jest.fn((_table: string) => ({
     select: jest.fn().mockResolvedValue({ count: 0, error: null }),
   })),
 };
@@ -376,6 +378,55 @@ describe('reverseMigrationService', () => {
 
       expect(result.hasData).toBe(false);
       expect(result.checkFailed).toBe(false);
+    });
+
+    /**
+     * r30: a coach who uses only Treenit has drills and practices and nothing else;
+     * a new device downloaded nothing.
+     * @critical
+     */
+    it.each(['tournaments', 'personnel', 'drills', 'training_sessions', 'playtime_plans', 'warmup_plans'])(
+      'an account with rows only in %s has data',
+      async (only) => {
+        mockSupabaseClient.from.mockImplementation((table: string) => ({
+          select: jest.fn().mockResolvedValue({ count: table === only ? 2 : 0, error: null }),
+        }));
+
+        const result = await hasCloudData();
+
+        expect(result).toEqual({ hasData: true, checkFailed: false });
+      },
+    );
+
+    it('checks every table a coach creates records in, and stops at the first that has rows', async () => {
+      const asked: string[] = [];
+      mockSupabaseClient.from.mockImplementation((table: string) => {
+        asked.push(table);
+        return { select: jest.fn().mockResolvedValue({ count: 0, error: null }) };
+      });
+      expect((await hasCloudData()).hasData).toBe(false);
+      expect(asked).toEqual([...CLOUD_DATA_PRIMARY_TABLES, ...CLOUD_DATA_OTHER_TABLES]);
+
+      asked.length = 0;
+      mockSupabaseClient.from.mockImplementation((table: string) => {
+        asked.push(table);
+        return { select: jest.fn().mockResolvedValue({ count: table === 'games' ? 1 : 0, error: null }) };
+      });
+      expect((await hasCloudData()).hasData).toBe(true);
+      expect(asked).toEqual(['games']);
+    });
+
+    it('a failed count on a training table is a failed check, not "no data"', async () => {
+      mockSupabaseClient.from.mockImplementation((table: string) => ({
+        select: jest.fn().mockResolvedValue(
+          table === 'drills' ? { count: null, error: { message: 'Network error' } } : { count: 0, error: null },
+        ),
+      }));
+
+      const result = await hasCloudData();
+
+      expect(result.checkFailed).toBe(true);
+      expect(result.error).toBe('Failed to check drills: Network error');
     });
 
     it('should return checkFailed: true on error', async () => {
