@@ -1671,7 +1671,7 @@ function SelectionPanel({
   const drawing = only?.list === 'drawings' ? (diagram.drawings ?? [])[only.index] : null;
   const colouredObjects = selected.filter((r) => r.list === 'objects' && COLOURED_OBJECTS.includes(diagram.objects[r.index].type as DrillObjectType));
   const nextNumber = Math.min(TRAINING_LIMITS.DIAGRAM_ORDER_MAX, Math.max(0, ...diagram.arrows.map((a) => a.n ?? 0)) + 1);
-  const label = (key: string, fallback: string, opts?: Record<string, unknown>) => t(`training.diagram.${key}`, fallback, opts);
+  const label = (key: string, fallback: string, opts?: Record<string, unknown>) => t(`training.diagram.${key}`, fallback, opts ?? {});
   const FIELD = `${inlineFieldStyle} min-w-0`;
 
   return (

@@ -148,11 +148,11 @@ export const appStateSchema = z.object({
   // Review 11.1: extra-time periods need a length, and the current period is bounded by
   // the game's own regulation + extra-time periods (the old .max(2) for plain games).
   if ((state.extraTimePeriods ?? 0) > 0 && state.extraTimeMinutes === undefined) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['extraTimeMinutes'], message: 'Extra time needs a period length' });
+    ctx.addIssue({ code: 'custom', path: ['extraTimeMinutes'], message: 'Extra time needs a period length' });
   }
   const last = totalPeriods(state);
   if (state.currentPeriod > last) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['currentPeriod'], message: `Current period cannot exceed ${last}` });
+    ctx.addIssue({ code: 'custom', path: ['currentPeriod'], message: `Current period cannot exceed ${last}` });
   }
 });
 
