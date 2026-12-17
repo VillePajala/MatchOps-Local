@@ -358,8 +358,9 @@ function cmdFetch() {
   const items = [];
   let skipped = 0;
   for (const key of keys) {
-    const entry = JSON.parse(getObject(key));
-    if (!isEnabledRecipient(entry, recipients)) {
+    const indexText = getObject(key);
+    const entry = indexText ? JSON.parse(indexText) : null;
+    if (!entry || !isEnabledRecipient(entry, recipients)) {
       skipped++;
       continue;
     }

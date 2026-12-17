@@ -126,7 +126,9 @@ sit in fenced blocks.
 
 **Failure behaviour.** If the agent returns nothing, `file` exits 1 without moving
 the cursor, so the next run retries the same mail and GitHub emails the owner
-about the failed run. With 0 new messages there is no issue, only the run summary.
+about the failed run. If one message keeps failing (e.g. it cannot be parsed),
+every run fails on it: read it in Gmail, then move `state/triage-cursor.json` past
+its index key. With 0 new messages there is no issue, only the run summary.
 
 ### Setting up the private repo (needs the owner's OK)
 

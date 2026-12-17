@@ -34,17 +34,15 @@ jobs:
     if: github.event.repository.private == true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # Credentials are set per step, never at job level: the agent step must not
+    # inherit the R2 keys or the issue-writing token in its environment.
     env:
-      GH_TOKEN: ${{ github.token }}
       TRIAGE_WORK: ${{ github.workspace }}/.triage-work
       TRIAGE_OWNER: ${{ github.repository_owner }}
       # Recipients whose mail the agent may read. Add hello@/support@ ONLY after
       # the privacy-policy text naming Anthropic is approved and live.
       TRIAGE_RECIPIENTS: ${{ vars.TRIAGE_RECIPIENTS || 'inbox-test@match-ops.com' }}
       MAIL_BUCKET: matchops-mail
-      R2_ENDPOINT: ${{ secrets.MAIL_R2_ENDPOINT }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.MAIL_R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.MAIL_R2_SECRET_ACCESS_KEY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -62,12 +60,18 @@ jobs:
         run: node --test triage/test/triage.test.mjs
 
       - name: Labels
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh label create support-triage --color 0E8A16 --description "Daily support-mail triage" --force
           gh label create support-urgent --color B60205 --description "Urgent support mail (GDPR, data loss, legal, payment)" --force
 
       - name: Fetch new mail from R2
         id: fetch
+        env:
+          R2_ENDPOINT: ${{ secrets.MAIL_R2_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.MAIL_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MAIL_R2_SECRET_ACCESS_KEY }}
         run: node triage/triage.mjs fetch
 
       - name: Parse and build the prompt
@@ -91,6 +95,10 @@ jobs:
         if: always() && steps.fetch.outcome == 'success'
         env:
           TRIAGE_OUTPUT: ${{ steps.agent.outputs.structured_output }}
+          GH_TOKEN: ${{ github.token }}
+          R2_ENDPOINT: ${{ secrets.MAIL_R2_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.MAIL_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MAIL_R2_SECRET_ACCESS_KEY }}
         run: node triage/triage.mjs file
 
       - name: Remove the work dir
