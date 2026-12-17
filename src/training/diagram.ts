@@ -3068,8 +3068,7 @@ export type DiagramEditorAction =
   | { type: 'snapMode'; mode: SnapMode }
   | { type: 'undo' }
   | { type: 'clear' }
-  /** `start` (owner r26): the area picked on the drill form before anything is drawn - no undo step. */
-  | { type: 'area'; area: DrillDiagramArea; start?: boolean }
+  | { type: 'area'; area: DrillDiagramArea }
   /** Which piece of the pitch the quarter or the eighth is (owner r19): the items keep their places. */
   | { type: 'areaPart'; part: number }
   /** Phases (#33): show frame `index`; "+" duplicates the frame shown; delete / move the frame shown. */
@@ -3660,9 +3659,7 @@ export function diagramEditorReducer(state: DiagramEditorState, action: DiagramE
       // A new, still empty drawing takes the new area's size for the marks (unless the coach picked one);
       // a drawing with content keeps its look.
       const fresh = isDiagramEmpty(state.diagram) && !hasPhases(state.doc) && itemScaleOf(state.diagram) === defaultItemScale(state.diagram.area);
-      const done = commit(state, fresh ? withItemScale(next, defaultItemScale(area)) : next);
-      // Picked on the form (r26): where the drawing starts, not a step Kumoa would take back.
-      return action.start ? { ...done, past: state.past } : done;
+      return commit(state, fresh ? withItemScale(next, defaultItemScale(area)) : next);
     }
     case 'areaPart': {
       // Only the pitch's markings change: the board keeps its shape and every item its place (one undo step).
