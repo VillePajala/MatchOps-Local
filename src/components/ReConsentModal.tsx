@@ -2,8 +2,8 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { InAppPageLink } from '@/components/InAppPageBar';
 import { translateAuthError } from '@/utils/authHelpers';
-import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthProvider';
 import {
   primaryButtonStyle,
@@ -98,20 +98,19 @@ export function ReConsentModal() {
 
           {/* Links to policies */}
           <div className="flex gap-2 text-sm">
-            <Link
+            {/* Same view, with a way back (r28 O1); this dialog shows again on return until answered. */}
+            <InAppPageLink
               href="/terms"
-              target="_blank"
               className={`${linkStyle} inline-flex min-h-11 items-center`}
             >
               {t('reConsent.termsLink', 'Terms of Service')}
-            </Link>
-            <Link
+            </InAppPageLink>
+            <InAppPageLink
               href="/privacy-policy"
-              target="_blank"
               className={`${linkStyle} inline-flex min-h-11 items-center`}
             >
               {t('reConsent.privacyLink', 'Privacy Policy')}
-            </Link>
+            </InAppPageLink>
           </div>
 
           {/* Consent checkbox */}
@@ -134,6 +133,12 @@ export function ReConsentModal() {
               )}
             </label>
           </div>
+
+          {/* Error reports are on by default: say so where the coach accepts
+              the updated terms (legal review P7, owner 2026-12-17). */}
+          <p className="text-ink-3 text-sm" data-testid="error-reports-notice">
+            {t('legal.errorReportsNotice', 'The app sends error reports (Sentry, EU) so that we can fix bugs. The reports contain neither your email address nor any text you type. You can turn them off: Settings → Data.')}
+          </p>
 
           {/* Error message */}
           {error && (

@@ -423,7 +423,18 @@ export function tickFirst(list: readonly Drill[], n: number, theme: ThemeMatch |
   return list.filter((d) => picked.has(d.id)).map((d) => d.id);
 }
 
-/** The ticked drills as the practice's harjoitteet, in list order (library copies with their minutes). */
+/** Where a drill goes among the ticked ones: a warm-up first, a cool-down last, the rest in list order (U12). */
+const PRACTICE_SLOT: Partial<Record<Drill['category'], number>> = { warmup: -1, cooldown: 1 };
+
+/**
+ * The ticked drills as the practice's harjoitteet (library copies with their
+ * minutes): in list order, except that a ticked warm-up comes first and a
+ * cool-down last (U12) - a default the coach can still reorder.
+ */
 export function tickedBlocks(list: readonly Drill[], ticked: ReadonlySet<string>, minutes: (drill: Drill) => number): ActivityBlock[] {
-  return list.filter((d) => ticked.has(d.id)).map((d) => ({ ...activityFromDrill(d), minutes: minutes(d) }));
+  return list
+    .filter((d) => ticked.has(d.id))
+    .map((d, i) => ({ d, i, slot: PRACTICE_SLOT[d.category] ?? 0 }))
+    .sort((a, b) => a.slot - b.slot || a.i - b.i)
+    .map(({ d }) => ({ ...activityFromDrill(d), minutes: minutes(d) }));
 }

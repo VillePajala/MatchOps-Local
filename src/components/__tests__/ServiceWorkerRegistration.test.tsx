@@ -15,6 +15,8 @@ import { setMatchLive } from '@/utils/matchTimerSignal';
 import { setRecordingSessionActive } from '@/utils/recordingSessionSignal';
 import logger from '@/utils/logger';
 import { navigateToAppRoot } from '@/utils/reloadApp';
+import { TREENIT_INTRO_KEY, resetTreenitIntroForTests } from '@/training/treenitIntro';
+import { TREENIT_INTRO_CHECK_MS, useTreenitIntro } from '@/training/TreenitIntroSheet';
 
 jest.mock('@/utils/reloadApp', () => ({
   ...jest.requireActual('@/utils/reloadApp'),
@@ -780,6 +782,87 @@ describe('ServiceWorkerRegistration', () => {
       render(<ServiceWorkerRegistration />);
       await settle();
       expect(localStorage.getItem(SEEN_RELEASE_KEY)).toBe('12');
+    });
+  });
+
+  describe('"Uutta: Treenit" decided at launch (r25)', () => {
+    beforeEach(() => resetTreenitIntroForTests());
+
+    /** @critical an existing coach's first launch of a new release: the intro becomes due */
+    it('an existing device updating: the intro becomes due, the release marker still advances', async () => {
+      localStorage.setItem(SEEN_RELEASE_KEY, '7');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('due');
+      expect(localStorage.getItem(SEEN_RELEASE_KEY)).toBe('10');
+      expect(prompt()).not.toBeInTheDocument();
+    });
+
+    /**
+     * r30 verifier FAIL 2: after a restore both waited, and the intro opened on top of
+     * the prompt (the prompt is role="status", so the dialog check let it through).
+     * @critical
+     */
+    it('a waiting update and a due intro: only the prompt; after "Myöhemmin" the intro', async () => {
+      function IntroProbe() {
+        const intro = useTreenitIntro(true);
+        return intro.open ? <div data-testid="intro-open" /> : null;
+      }
+      localStorage.setItem(SEEN_RELEASE_KEY, '7'); // an existing device: the intro is due
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      render(
+        <>
+          <ServiceWorkerRegistration />
+          <IntroProbe />
+        </>,
+      );
+      await settle();
+      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('due');
+      await advance(TREENIT_INTRO_CHECK_MS * 4);
+      expect(prompt()).toBeInTheDocument();
+      expect(screen.queryByTestId('intro-open')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Myöhemmin'));
+      await advance(TREENIT_INTRO_CHECK_MS);
+      expect(prompt()).not.toBeInTheDocument();
+      expect(screen.getByTestId('intro-open')).toBeInTheDocument();
+    });
+
+    it('"Päivitä nyt": no intro before the reload (it stays due for after it)', async () => {
+      function IntroProbe() {
+        const intro = useTreenitIntro(true);
+        return intro.open ? <div data-testid="intro-open" /> : null;
+      }
+      localStorage.setItem(SEEN_RELEASE_KEY, '7');
+      const worker = makeWorker('new');
+      registration.waiting = worker;
+      setHomeShowing(true);
+      render(
+        <>
+          <ServiceWorkerRegistration />
+          <IntroProbe />
+        </>,
+      );
+      await settle();
+      fireEvent.click(screen.getByText('Päivitä nyt'));
+      await advance(TREENIT_INTRO_CHECK_MS * 4);
+      expect(screen.queryByTestId('intro-open')).not.toBeInTheDocument();
+      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('due');
+    });
+
+    /** @critical new sign-ups never see it */
+    it('a fresh install: never due, not even after a later update', async () => {
+      setHomeShowing(true);
+      const { unmount } = render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('seen');
+      unmount();
+      localStorage.setItem(SEEN_RELEASE_KEY, '7');
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      expect(localStorage.getItem(TREENIT_INTRO_KEY)).toBe('seen');
     });
   });
 

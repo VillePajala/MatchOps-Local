@@ -48,7 +48,7 @@ export interface GoalAreaConfig {
  * Center circle configuration.
  */
 export interface CenterCircleConfig {
-  /** Radius as percentage of field height (0-1) */
+  /** Radius as a share (0-1) of the field's shorter side (min of width and height: its width) */
   radius: number;
 }
 
@@ -124,6 +124,8 @@ export interface FieldStyleConfig {
   grass?: 'classic' | 'clean';
   /** 'clean' grass only: the colour at the halfway line (`fieldColor` is the edge colour). */
   centerColor?: string;
+  /** The lines' shadow instead of the game type's own (the training pictures' dimmed lines). */
+  lineShadow?: { color: string; blur: number; offsetY: number };
 }
 
 /**

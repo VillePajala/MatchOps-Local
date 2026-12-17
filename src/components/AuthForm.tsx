@@ -12,7 +12,7 @@
 
 import React, { useState, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import Link from 'next/link';
+import { InAppPageLink } from '@/components/InAppPageBar';
 import { HiOutlineEye, HiOutlineEyeSlash } from 'react-icons/hi2';
 import { useAuth } from '@/contexts/AuthProvider';
 import { isNetworkErrorMessage, normalizeEmail, translateAuthError } from '@/utils/authHelpers';
@@ -86,6 +86,41 @@ const readPendingSignUp = (): string | null => {
 };
 
 /**
+ * The sign-up form, kept while the coach reads the terms or the privacy policy
+ * (r28 O1): those open in the same view now, so coming back loads the app
+ * again. The address and the consent tick come back; the password never is
+ * stored - it is typed again. Half an hour, then the form starts empty.
+ */
+const SIGNUP_DRAFT_KEY = 'matchops.signUpDraft';
+const SIGNUP_DRAFT_MAX_AGE_MS = 30 * 60 * 1000;
+
+const saveSignUpDraft = (email: string, accepted: boolean): void => {
+  try {
+    sessionStorage.setItem(SIGNUP_DRAFT_KEY, JSON.stringify({ email, accepted, at: Date.now() }));
+  } catch {
+    // Storage unavailable: the form starts empty on return.
+  }
+};
+
+const readSignUpDraft = (): { email: string; accepted: boolean } | null => {
+  try {
+    const raw = sessionStorage.getItem(SIGNUP_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { email?: unknown; accepted?: unknown; at?: unknown } | null;
+    if (!parsed || typeof parsed.email !== 'string' || typeof parsed.at !== 'number' || Date.now() - parsed.at > SIGNUP_DRAFT_MAX_AGE_MS) {
+      sessionStorage.removeItem(SIGNUP_DRAFT_KEY);
+      return null;
+    }
+    return { email: parsed.email, accepted: parsed.accepted === true };
+  } catch {
+    return null;
+  }
+};
+
+/** Whether a sign-up form waits to be restored: LoginScreen then opens straight on it. */
+export const hasSignUpDraft = (): boolean => readSignUpDraft() !== null;
+
+/**
  * Whether a sign-up is waiting for its emailed code (the code screen will open
  * on mount). LoginScreen asks this so a reload on the code screen skips the
  * welcome step and lands straight back on the code (review 7.2).
@@ -152,8 +187,21 @@ export default function AuthForm({
     if (email) {
       setPendingEmail(email);
       setPendingVerification(true);
+      return;
     }
-  }, []);
+    // Back from the terms / privacy page (r28 O1): the sign-up form as it was left.
+    const draft = allowRegistration ? readSignUpDraft() : null;
+    try {
+      sessionStorage.removeItem(SIGNUP_DRAFT_KEY);
+    } catch {
+      // Nothing to clear.
+    }
+    if (draft) {
+      setMode('signUp');
+      setEmail(draft.email);
+      setHasAcceptedTerms(draft.accepted);
+    }
+  }, [allowRegistration]);
 
   // While the code screen is up, the long-background reload waits (review 7.1).
   useHoldUnsavedInput(pendingVerification);
@@ -818,28 +866,30 @@ export default function AuthForm({
               />
               <span className="text-ink-2 text-[13px] leading-relaxed">
                 {t('auth.termsConsent', 'I have read and agree to the')}{' '}
-                <Link
+                {/* Same view, with a way back (r28 O1); the form is kept meanwhile (saveSignUpDraft). */}
+                <InAppPageLink
                   href="/terms"
-                  target="_blank"
-                  rel="noopener noreferrer"
                   className={linkStyle}
-                  onClick={(e) => e.stopPropagation()}
+                  onFollow={() => saveSignUpDraft(email, hasAcceptedTerms)}
                 >
                   {t('auth.termsLink', 'Terms of Service')}
-                </Link>{' '}
+                </InAppPageLink>{' '}
                 {t('auth.and', 'and')}{' '}
-                <Link
+                <InAppPageLink
                   href="/privacy-policy"
-                  target="_blank"
-                  rel="noopener noreferrer"
                   className={linkStyle}
-                  onClick={(e) => e.stopPropagation()}
+                  onFollow={() => saveSignUpDraft(email, hasAcceptedTerms)}
                 >
                   {t('auth.privacyLink', 'Privacy Policy')}
-                </Link>
+                </InAppPageLink>
               </span>
             </label>
 
+            {/* Error reports are on by default: say so where the coach accepts
+                the terms (legal review P7, owner 2026-12-17). */}
+            <p className={fieldHintStyle} data-testid="error-reports-notice">
+              {t('legal.errorReportsNotice', 'The app sends error reports (Sentry, EU) so that we can fix bugs. The reports contain neither your email address nor any text you type. You can turn them off: Settings → Data.')}
+            </p>
           </>
         )}
 

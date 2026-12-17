@@ -1,0 +1,37 @@
+/**
+ * The how-to videos on the MatchOps YouTube channel, one per feature and app
+ * language. The single place for their links: the Treenit intro sheet, the
+ * Treenit tab, the drill form, the drawing editor's "…" menu and the guide
+ * ("Näin se toimii") all read them from here (r28 O2, owner 2026-12-17).
+ *
+ * `length` is the video's running time as YouTube shows it (checked 2026-12-17).
+ * A new upload means a new id here AND a new length.
+ *
+ * @module featureVideos
+ * @category Config
+ */
+
+export type FeatureVideoId = 'treenit' | 'drawDrill';
+
+export interface FeatureVideo {
+  url: string;
+  length: string;
+}
+
+export const FEATURE_VIDEOS: Record<FeatureVideoId, Record<'fi' | 'en', FeatureVideo>> = {
+  /** Treenit: plan and run practices. */
+  treenit: {
+    fi: { url: 'https://www.youtube.com/watch?v=K02E4n9qhdU', length: '1:45' },
+    en: { url: 'https://www.youtube.com/watch?v=lx3NWjKW8g4', length: '1:46' },
+  },
+  /** Piirrä harjoite: the drill drawing editor. */
+  drawDrill: {
+    fi: { url: 'https://www.youtube.com/watch?v=5P5DokPMBV8', length: '1:51' },
+    en: { url: 'https://www.youtube.com/watch?v=gTiKtH0BNyU', length: '1:50' },
+  },
+};
+
+/** The video in the app's language: English for any `en*`, Finnish otherwise (the app's default). */
+export function featureVideo(id: FeatureVideoId, language: string | undefined): FeatureVideo {
+  return FEATURE_VIDEOS[id][language?.startsWith('en') ? 'en' : 'fi'];
+}

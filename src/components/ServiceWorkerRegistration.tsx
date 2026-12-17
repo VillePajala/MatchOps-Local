@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import UpdateBanner, { type UpdatePromptPhase } from './UpdateBanner';
+import { noteLaunchForTreenitIntro } from '@/training/treenitIntro';
 import logger from '@/utils/logger';
 import i18n from '@/i18n';
 import { runBeforeReload } from '@/utils/beforeReload';
@@ -239,6 +240,17 @@ async function loadPromptNotes(): Promise<{ notes?: string[] } | null> {
   return { notes: undefined };
 }
 
+/**
+ * An update is on offer and not answered yet (r30): the prompt is up, or waits for its
+ * calm moment, or "Päivitä nyt" is reloading. Other prompts that use the calm moment
+ * (the Treenit intro) wait for it to be answered - otherwise they open on top of it,
+ * the card being role="status" and not a dialog. "Myöhemmin" ends it for the session.
+ */
+let updateOffered = false;
+export function isUpdatePromptActive(): boolean {
+  return updateOffered;
+}
+
 /** Once shown, the prompt stays up while the coach is on Home and no match or recording runs. */
 function promptMayStay(): boolean {
   return isHomeShowing() && !isMatchLive() && !isRecordingSessionActive();
@@ -262,6 +274,11 @@ export default function ServiceWorkerRegistration() {
     const current = currentReleaseSeq();
     if (!current) return;
     const seen = readSeenRelease();
+    // r25 "Uutta: Treenit": decide (once per device, before the release marker below is
+    // written) whether an existing coach gets the intro on Home. No "Päivitetty" note
+    // follows an update any more (#1225: the notes are in the prompt before it), so
+    // nothing else has to give way to the intro here.
+    noteLaunchForTreenitIntro(seen);
     if (seen === null || current > seen) writeSeenRelease(current);
   }, []);
 
@@ -506,6 +523,14 @@ export default function ServiceWorkerRegistration() {
       window.removeEventListener('online', handleOnline);
     };
   }, []);
+
+  // The offer for the other prompts (isUpdatePromptActive).
+  useEffect(() => {
+    updateOffered = !!offer && !dismissed;
+    return () => {
+      updateOffered = false;
+    };
+  }, [offer, dismissed]);
 
   // --- When the prompt may show: a calm moment first; then it stays on Home ---
   const waiting = !!offer && !dismissed && phase === 'available';

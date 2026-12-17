@@ -89,6 +89,33 @@ export function buildVocabularyPrompt(vocabulary: string[]): string {
   return terms.length ? `Pelaajat: ${terms.join(', ')}.` : '';
 }
 
+function promptTokens(text: string): string[] {
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+/**
+ * True when a transcript is the recognition hint coming back instead of speech.
+ *
+ * gpt-4o(-mini)-transcribe can return the `prompt` text itself when the audio
+ * holds little or no clear speech (a quiet or near-silent take). Appending
+ * that to the coach's text is worse than nothing, so it is treated as "no
+ * words heard". Two shapes are caught:
+ * - the transcript is the hint's opening words (at least two), in order; or
+ * - nearly all of its words come from the hint AND it repeats a good part of
+ *   the hint (so a short real note that names a few rostered players, e.g.
+ *   "Emma Aino Leo", is never thrown away).
+ */
+export function isPromptEcho(transcript: string, prompt: string): boolean {
+  const said = promptTokens(transcript);
+  const hint = promptTokens(prompt);
+  if (said.length === 0 || hint.length === 0) return false;
+  if (said.length >= 2 && said.length <= hint.length && said.every((token, i) => token === hint[i])) return true;
+  const hintSet = new Set(hint);
+  const fromHint = said.filter((token) => hintSet.has(token)).length;
+  const distinctFromHint = new Set(said.filter((token) => hintSet.has(token))).size;
+  return fromHint / said.length >= 0.8 && distinctFromHint >= Math.max(4, Math.ceil(hintSet.size / 2));
+}
+
 /** Cost hint for a batch, rounded up to a cent. */
 export function estimateTranscriptionUsd(totalDurationMs: number): number {
   const minutes = totalDurationMs / 60_000;
@@ -147,7 +174,13 @@ const byokOpenAi: TranscriptionEngine = {
 
     const body = (await response.json()) as { text?: unknown };
     if (typeof body.text !== 'string') throw new TranscriptionError('rejected', 'Malformed transcription response');
-    return body.text.trim();
+    const text = body.text.trim();
+    if (prompt && isPromptEcho(text, prompt)) {
+      // Never the text itself: it may carry roster names.
+      logger.warn('[transcription] discarded a transcript that repeated the recognition hint');
+      return '';
+    }
+    return text;
   },
 };
 

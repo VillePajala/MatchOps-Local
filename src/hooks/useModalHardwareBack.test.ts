@@ -39,50 +39,55 @@ describe('useModalHardwareBack (single sentinel)', () => {
     await act(async () => { await new Promise<void>((resolve) => setTimeout(resolve, 0)); });
   };
 
-  it('N stacked surfaces share ONE sentinel; each back closes topmost and re-arms', async () => {
+  it('a surface opened ON TOP gets its own entry; back closes it with NO re-push', async () => {
+    // Treenit back fix: the bottom surface owns the sentinel, every layer above
+    // pre-pushes its own entry when it opens. A back consumes the top entry and
+    // nothing is pushed after it - the re-push some Android WebViews drop.
     const closeA = jest.fn();
     const closeB = jest.fn();
     const a = renderHook(({ open }) => useModalHardwareBack(open, closeA), { initialProps: { open: true } });
     const b = renderHook(({ open }) => useModalHardwareBack(open, closeB), { initialProps: { open: true } });
-    expect(pushSpy).toHaveBeenCalledTimes(1); // one sentinel, not two
+    expect(pushSpy).toHaveBeenCalledTimes(2); // sentinel + B's own entry
 
-    await pop(); // consumes sentinel, closes topmost (B), re-pushes for A
+    await pop(); // consumes B's entry, closes B only
     expect(closeB).toHaveBeenCalledTimes(1);
     expect(closeA).not.toHaveBeenCalled();
-    expect(pushSpy).toHaveBeenCalledTimes(2);
+    expect(pushSpy).toHaveBeenCalledTimes(2); // nothing re-pushed
+    b.rerender({ open: false }); // B unmounts as a result - no history op
+    await flushRetire();
+    expect(backSpy).not.toHaveBeenCalled();
 
-    await pop(); // closes A, nothing left - no re-push
+    await pop(); // the sentinel: closes A
     expect(closeA).toHaveBeenCalledTimes(1);
     expect(pushSpy).toHaveBeenCalledTimes(2);
     a.unmount(); b.unmount();
   });
 
-  it('UI-closing a NON-last surface performs no history operation at all', async () => {
+  it('UI-closing the BOTTOM surface while a layer stays open performs no history operation', async () => {
     const a = renderHook(({ open }) => useModalHardwareBack(open, jest.fn()), { initialProps: { open: true } });
-    const b = renderHook(({ open }) => useModalHardwareBack(open, jest.fn()), { initialProps: { open: true } });
+    const closeB = jest.fn();
+    const b = renderHook(({ open }) => useModalHardwareBack(open, closeB), { initialProps: { open: true } });
     a.rerender({ open: false }); // close the bottom one via UI
+    await flushRetire();
     expect(backSpy).not.toHaveBeenCalled();
-    expect(pushSpy).toHaveBeenCalledTimes(1);
+    expect(goSpy).not.toHaveBeenCalled();
+    expect(pushSpy).toHaveBeenCalledTimes(2);
+
+    await pop(); // B's own entry: closes B, then the orphaned sentinel retires once
+    expect(closeB).toHaveBeenCalledTimes(1);
+    expect(backSpy).toHaveBeenCalledTimes(1);
     b.unmount();
   });
 
-  it('UI-closing the LAST surface consumes the sentinel exactly once (suppressed pop)', async () => {
-    const close = jest.fn();
-    const a = renderHook(({ open }) => useModalHardwareBack(open, close), { initialProps: { open: true } });
-    a.rerender({ open: false });
-    await flushRetire(); // the retire is deferred a macrotask now
-    expect(backSpy).toHaveBeenCalledTimes(1);
-    // The programmatic back()'s popstate is swallowed - closes nothing.
-    await pop();
-    expect(close).not.toHaveBeenCalled();
-  });
-
-  it('forced close of the TOPMOST while another remains: next back closes the remaining one', async () => {
+  it('forced close of the TOPMOST while another remains retires its entry; next back closes the remaining one', async () => {
     const closeA = jest.fn();
     const a = renderHook(({ open }) => useModalHardwareBack(open, closeA), { initialProps: { open: true } });
     const b = renderHook(({ open }) => useModalHardwareBack(open, jest.fn()), { initialProps: { open: true } });
     b.rerender({ open: false }); // forced/UI close of topmost
-    expect(backSpy).not.toHaveBeenCalled(); // A still open - sentinel stays
+    await flushRetire();
+    expect(backSpy).toHaveBeenCalledTimes(1); // B's entry leaves (suppressed pop)
+    await pop(); // that programmatic back's popstate - swallowed
+    expect(closeA).not.toHaveBeenCalled();
     await pop();
     expect(closeA).toHaveBeenCalledTimes(1);
     a.unmount();
@@ -379,5 +384,174 @@ describe('useModalHardwareBack (single sentinel)', () => {
     expect(flagDuringClose).toBe(true);
     expect(isHandlingHardwareBack()).toBe(false);
     a.unmount();
+  });
+});
+
+/**
+ * History-entry accounting with a model of the browser history (Treenit back
+ * fix). Every layer owns exactly one entry, one back closes exactly one layer,
+ * a back NEVER causes a pushState (the re-push some Android WebViews drop), and
+ * closing layers from their own UI leaves no stray entries.
+ *
+ * Note: jsdom cannot reproduce a WebView dropping a pushState; the model instead
+ * asserts the property that makes the drop irrelevant - no push after a back.
+ */
+describe('useModalHardwareBack layered entries (history model)', () => {
+  let entries: number; // entries ABOVE the page's own entry
+  let exited: boolean;
+  let pushSpy: jest.SpyInstance;
+  let backSpy: jest.SpyInstance;
+  let goSpy: jest.SpyInstance;
+
+  const firePop = () => window.dispatchEvent(new PopStateEvent('popstate'));
+
+  beforeEach(() => {
+    __resetModalHardwareBackForTests();
+    entries = 0;
+    exited = false;
+    pushSpy = jest.spyOn(window.history, 'pushState').mockImplementation(() => { entries += 1; });
+    // Programmatic traversals land asynchronously, one popstate each.
+    backSpy = jest.spyOn(window.history, 'back').mockImplementation(() => {
+      entries -= 1;
+      setTimeout(firePop, 0);
+    });
+    goSpy = jest.spyOn(window.history, 'go').mockImplementation((n?: number) => {
+      entries += n ?? 0;
+      setTimeout(firePop, 0);
+    });
+  });
+  afterEach(() => {
+    pushSpy.mockRestore();
+    backSpy.mockRestore();
+    goSpy.mockRestore();
+  });
+
+  const settle = async () => {
+    // Two macrotasks: the deferred retire, then its programmatic popstate.
+    await act(async () => { await new Promise<void>((r) => setTimeout(r, 0)); });
+    await act(async () => { await new Promise<void>((r) => setTimeout(r, 0)); });
+  };
+
+  /** The coach presses the device back once. */
+  const hardwareBack = async () => {
+    if (entries === 0) { exited = true; return; } // the page itself would go
+    entries -= 1;
+    await act(async () => { firePop(); });
+    await settle();
+  };
+
+  /** A stack of `n` layers; each layer's close() really closes it (like a modal). */
+  function renderLayers(n: number) {
+    const closes = Array.from({ length: n }, () => jest.fn());
+    let setOpen: (open: boolean[]) => void = () => {};
+    const view = renderHook(
+      ({ open }) => {
+        for (let i = 0; i < n; i += 1) {
+          // eslint-disable-next-line react-hooks/rules-of-hooks -- fixed count per render
+          useModalHardwareBack(open[i], () => { closes[i](); setOpen(open.map((o, j) => (j === i ? false : o))); });
+        }
+      },
+      { initialProps: { open: Array.from({ length: n }, () => false) } },
+    );
+    setOpen = (open) => view.rerender({ open });
+    return { view, closes, open: (open: boolean[]) => act(() => { setOpen(open); }) };
+  }
+
+  /** Open the layers one by one, as the coach would (each opens on top). */
+  async function openOneByOne(n: number) {
+    const layers = renderLayers(n);
+    const state = Array.from({ length: n }, () => false);
+    for (let i = 0; i < n; i += 1) {
+      state[i] = true;
+      await layers.open([...state]);
+    }
+    return layers;
+  }
+
+  it.each([1, 2, 3, 4])('depth %i: one entry per layer, one back = one layer, no push after a back, no exit', async (depth) => {
+    const { view, closes } = await openOneByOne(depth);
+    expect(entries).toBe(depth);
+    const pushesBefore = pushSpy.mock.calls.length;
+
+    for (let k = depth - 1; k >= 0; k -= 1) {
+      await hardwareBack();
+      // exactly the topmost open layer closed
+      expect(closes[k]).toHaveBeenCalledTimes(1);
+      for (let j = 0; j < k; j += 1) expect(closes[j]).not.toHaveBeenCalled();
+      expect(entries).toBe(k);
+      expect(exited).toBe(false);
+    }
+    expect(pushSpy.mock.calls.length).toBe(pushesBefore); // never re-pushed
+    view.unmount();
+  });
+
+  it.each([2, 3, 4])('depth %i: closing every layer from its own UI (top down) leaves no stray entries', async (depth) => {
+    const { view, open } = await openOneByOne(depth);
+    expect(entries).toBe(depth);
+    const state = Array.from({ length: depth }, () => true);
+    for (let k = depth - 1; k >= 0; k -= 1) {
+      state[k] = false;
+      await open([...state]);
+      await settle();
+      expect(entries).toBe(k);
+    }
+    // A back now belongs to the page, not to a stale entry of ours.
+    await hardwareBack();
+    expect(exited).toBe(true);
+    view.unmount();
+  });
+
+  it('closing a middle layer from its UI keeps one entry per remaining layer', async () => {
+    const { view, closes, open } = await openOneByOne(3);
+    await open([true, false, true]);
+    await settle();
+    expect(entries).toBe(2);
+    await hardwareBack();
+    expect(closes[2]).toHaveBeenCalledTimes(1);
+    expect(entries).toBe(1);
+    await hardwareBack();
+    expect(closes[0]).toHaveBeenCalledTimes(1);
+    expect(entries).toBe(0);
+    expect(exited).toBe(false);
+    view.unmount();
+  });
+
+  it('a layer swapped for another in one commit hands its entry over (no extra entry)', async () => {
+    const { view, closes, open } = renderLayers(3);
+    await open([true, false, false]);
+    await open([true, true, false]);
+    const pushes = pushSpy.mock.calls.length;
+    await open([true, false, true]); // same commit: layer 1 closes, layer 2 opens
+    await settle();
+    expect(pushSpy.mock.calls.length).toBe(pushes); // taken over, not pushed
+    expect(backSpy).not.toHaveBeenCalled();
+    await settle();
+    expect(entries).toBe(2);
+    await hardwareBack();
+    expect(closes[2]).toHaveBeenCalledTimes(1);
+    await hardwareBack();
+    expect(closes[0]).toHaveBeenCalledTimes(1);
+    expect(entries).toBe(0);
+    expect(exited).toBe(false);
+    view.unmount();
+  });
+
+  it('a nested step (sub-level) on a layer is its own entry too', async () => {
+    const { view, closes } = await openOneByOne(2);
+    const step = jest.fn();
+    const sub = renderHook(({ on }) => useHardwareBackSubLevel(on, step), { initialProps: { on: true } });
+    expect(entries).toBe(3);
+    await hardwareBack();
+    expect(step).toHaveBeenCalledTimes(1);
+    sub.rerender({ on: false });
+    await settle();
+    expect(entries).toBe(2);
+    await hardwareBack();
+    expect(closes[1]).toHaveBeenCalledTimes(1);
+    await hardwareBack();
+    expect(closes[0]).toHaveBeenCalledTimes(1);
+    expect(exited).toBe(false);
+    sub.unmount();
+    view.unmount();
   });
 });

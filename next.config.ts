@@ -75,49 +75,67 @@ if (!process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NODE_ENV === 'productio
   console.warn('WARNING: NEXT_PUBLIC_SUPABASE_URL not set — CSP connect-src using wildcard https://*.supabase.co');
 }
 
+/**
+ * CSP directives without the reporting part. A device whose coach turned
+ * error reporting off (Settings -> Data) gets exactly these, so its browser
+ * sends no violation reports at all (legal review P6, 2026-12). See
+ * `cspReportingDirectives` and `DIAGNOSTICS_OFF_COOKIE` below.
+ */
+const cspDirectives = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval'", // Required by Next.js - see note above
+  "style-src 'self' 'unsafe-inline'", // Required for CSS-in-JS and Next.js styles
+  "img-src 'self'", // Strict: no data: or blob: URIs needed for images
+  "font-src 'self'",
+  // api.openai.com: the coach's OWN AI provider (Kirjuri BYOK) - called only
+  // with the coach's key, only on an explicit action. Allow-listed per provider.
+  //
+  // www-assets.palloliitto.fi serves the two official rulebooks. The app
+  // fetches them ONLY when a coach opens a specific law, and only by byte
+  // range, so it pulls a few pages rather than a 3MB book. Nothing is
+  // uploaded and nothing is stored on our side; this is the app acting as
+  // a reader against the publisher's own public URL.
+  //
+  // Deliberately NOT datocms-assets.com: the game-formats PDF there is only
+  // ever NAVIGATED to via a link, never fetched, so granting it connect-src
+  // would widen the policy for a capability nothing uses.
+  //
+  // photon.komoot.io looks up match venues while the coach types a location,
+  // so a real place with coordinates can be attached to the game instead of
+  // a string a map has to guess at. It is OpenStreetMap search, needs no key
+  // and no account, and it is queried ONLY with what the coach typed into
+  // that one field - never with anything about players or matches. Chosen
+  // over Google Places specifically to avoid requiring a billing account.
+  // Every failure path degrades to a plain text box (see utils/venueSearch).
+  `connect-src 'self' ${supabaseConnectSrc} https://*.ingest.sentry.io https://*.sentry.io https://play.googleapis.com https://api.openai.com https://www-assets.palloliitto.fi https://photon.komoot.io`,
+  "worker-src 'self' blob:",  // blob: required for Supabase realtime-js heartbeat workers
+  "media-src 'self' blob:", // blob: replays locally recorded voice clips (Kirjuri); audio never leaves the device
+  "object-src 'none'", // Block Flash, Java applets, and other plugins
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+  "base-uri 'self'",
+  "upgrade-insecure-requests", // Force HTTPS for all resources
+];
+
+const cspReportingDirectives = [
+  "report-to csp-endpoint", // Modern browsers (Chrome 70+, Firefox 65+)
+  "report-uri /api/csp-report", // Legacy browsers fallback (deprecated but needed for Safari, older browsers)
+];
+
+/**
+ * Set by the app (src/utils/diagnosticsPreference.ts, same name) only while
+ * error reporting is off on the device. Hard-coded here because this build
+ * file cannot import app modules; csp-headers.test.ts keeps the two in step.
+ */
+const DIAGNOSTICS_OFF_COOKIE = 'matchops_diag_off';
+
 const securityHeaders = [
   {
     // Content Security Policy
     // Note: unsafe-inline/unsafe-eval required for Next.js + PWA offline capability
     // See security documentation above for risk assessment and alternatives evaluated
     key: 'Content-Security-Policy',
-    value: [
-      "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval'", // Required by Next.js - see note above
-      "style-src 'self' 'unsafe-inline'", // Required for CSS-in-JS and Next.js styles
-      "img-src 'self'", // Strict: no data: or blob: URIs needed for images
-      "font-src 'self'",
-      // api.openai.com: the coach's OWN AI provider (Kirjuri BYOK) - called only
-      // with the coach's key, only on an explicit action. Allow-listed per provider.
-      //
-      // www-assets.palloliitto.fi serves the two official rulebooks. The app
-      // fetches them ONLY when a coach opens a specific law, and only by byte
-      // range, so it pulls a few pages rather than a 3MB book. Nothing is
-      // uploaded and nothing is stored on our side; this is the app acting as
-      // a reader against the publisher's own public URL.
-      //
-      // Deliberately NOT datocms-assets.com: the game-formats PDF there is only
-      // ever NAVIGATED to via a link, never fetched, so granting it connect-src
-      // would widen the policy for a capability nothing uses.
-      //
-      // photon.komoot.io looks up match venues while the coach types a location,
-      // so a real place with coordinates can be attached to the game instead of
-      // a string a map has to guess at. It is OpenStreetMap search, needs no key
-      // and no account, and it is queried ONLY with what the coach typed into
-      // that one field - never with anything about players or matches. Chosen
-      // over Google Places specifically to avoid requiring a billing account.
-      // Every failure path degrades to a plain text box (see utils/venueSearch).
-      `connect-src 'self' ${supabaseConnectSrc} https://*.ingest.sentry.io https://*.sentry.io https://play.googleapis.com https://api.openai.com https://www-assets.palloliitto.fi https://photon.komoot.io`,
-      "worker-src 'self' blob:",  // blob: required for Supabase realtime-js heartbeat workers
-      "media-src 'self' blob:", // blob: replays locally recorded voice clips (Kirjuri); audio never leaves the device
-      "object-src 'none'", // Block Flash, Java applets, and other plugins
-      "frame-ancestors 'none'",
-      "form-action 'self'",
-      "base-uri 'self'",
-      "upgrade-insecure-requests", // Force HTTPS for all resources
-      "report-to csp-endpoint", // Modern browsers (Chrome 70+, Firefox 65+)
-      "report-uri /api/csp-report", // Legacy browsers fallback (deprecated but needed for Safari, older browsers)
-    ].join('; '),
+    value: [...cspDirectives, ...cspReportingDirectives].join('; '),
   },
   {
     // Prevent clickjacking
@@ -236,6 +254,13 @@ const nextConfig: NextConfig = {
       {
         source: '/:path*',
         headers: securityHeaders,
+      },
+      // Error reporting off on this device: the same CSP minus its reporting
+      // directives (a later rule overrides the same header key).
+      {
+        source: '/:path*',
+        has: [{ type: 'cookie', key: DIAGNOSTICS_OFF_COOKIE, value: '1' }],
+        headers: [{ key: 'Content-Security-Policy', value: cspDirectives.join('; ') }],
       },
       // Cache control for specific files
       {

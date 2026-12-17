@@ -290,6 +290,8 @@ export type Database = {
           player_count_max: number | null
           player_count_min: number | null
           points_heading: string | null
+          tactical_points: Json | null
+          technical_points: Json | null
           source: string
           updated_at: string
           user_id: string
@@ -316,6 +318,8 @@ export type Database = {
           player_count_max?: number | null
           player_count_min?: number | null
           points_heading?: string | null
+          tactical_points?: Json | null
+          technical_points?: Json | null
           source?: string
           updated_at?: string
           user_id: string
@@ -342,6 +346,8 @@ export type Database = {
           player_count_max?: number | null
           player_count_min?: number | null
           points_heading?: string | null
+          tactical_points?: Json | null
+          technical_points?: Json | null
           source?: string
           updated_at?: string
           user_id?: string

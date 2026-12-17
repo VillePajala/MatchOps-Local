@@ -130,6 +130,15 @@ describe('ReverseMigrationWizard', () => {
       expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
     });
 
+    it('tells a server error (5xx) apart from a network error, without internals (r32)', async () => {
+      mockGetCloudDataSummary.mockRejectedValue(new Error('Network error after retries (server error 500): secret xyz'));
+      renderWizard();
+      await waitFor(() => {
+        expect(screen.getByText("The service didn't respond correctly. Please try again shortly.")).toBeInTheDocument();
+      });
+      expect(screen.queryByText(/secret/)).not.toBeInTheDocument();
+    });
+
     it('should retry loading summary when retry button clicked', async () => {
       mockGetCloudDataSummary.mockRejectedValueOnce(new Error('Network error'));
 
@@ -150,6 +159,18 @@ describe('ReverseMigrationWizard', () => {
       await waitFor(() => {
         expect(screen.getByText('Your Cloud Data')).toBeInTheDocument();
       });
+    });
+
+    it('lists the training planner drills and practices in the cloud summary (r31)', async () => {
+      mockGetCloudDataSummary.mockResolvedValue({ ...mockSummary, drills: 4, trainingSessions: 2 });
+      renderWizard();
+
+      await waitFor(() => {
+        expect(screen.getByText('Drills')).toBeInTheDocument();
+      });
+      expect(screen.getByText('Practice sessions')).toBeInTheDocument();
+      expect(screen.getByText('Drills').parentElement).toHaveTextContent('4');
+      expect(screen.getByText('Practice sessions').parentElement).toHaveTextContent('2');
     });
 
     it('should show no data message when cloud is empty', async () => {

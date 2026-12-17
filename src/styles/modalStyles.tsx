@@ -15,7 +15,8 @@
  */
 
 import React, { useCallback, useRef, useSyncExternalStore } from 'react';
-import { HiOutlineXMark } from 'react-icons/hi2';
+import { HiChevronLeft, HiOutlineXMark } from 'react-icons/hi2';
+import { HyphenatedText } from '@/components/HyphenatedText';
 
 /**
  * The house focus ring: amber, only for keyboard focus (`focus-visible`), so a
@@ -80,14 +81,24 @@ const titleLongSize = "text-[clamp(1.375rem,6.4vw,1.625rem)]";
 const LONG_TITLE_CHARS = 16;
 
 /**
+ * One more step down for a title with a single word this long: a Finnish
+ * compound such as "Harjoitustapahtuma" (18) is ~200px at the long size, wider
+ * than the room beside a back arrow and two actions on a 360px phone (~180px), and
+ * a word cannot wrap at a space. At 5.6vw it fits there whole (r23).
+ */
+const LONG_WORD_CHARS = 18;
+const titleLongWordSize = "text-[clamp(1.25rem,5.6vw,1.625rem)]";
+
+/**
  * The title classes for a given title text: `titleStyle`, or one size step
- * down for a long title so it fits one line instead of wrapping. Use it for a
- * header that renders its own title (e.g. an editable name field).
+ * down for a long title so it fits one line instead of wrapping (two steps for
+ * a very long single word). Use it for a header that renders its own title
+ * (e.g. an editable name field).
  */
 export function titleStyleFor(title: React.ReactNode): string {
-  return typeof title === 'string' && title.length > LONG_TITLE_CHARS
-    ? `${titleBase} ${titleLongSize}`
-    : titleStyle;
+  if (typeof title !== 'string') return titleStyle;
+  if (title.split(/[\s-]+/).some((word) => word.length >= LONG_WORD_CHARS)) return `${titleBase} ${titleLongWordSize}`;
+  return title.length > LONG_TITLE_CHARS ? `${titleBase} ${titleLongSize}` : titleStyle;
 }
 
 /** A field's label (13px Inter, secondary ink). */
@@ -248,6 +259,17 @@ export const segmentStyle =
 /** The chosen segment. */
 export const segmentSelectedStyle =
   `flex-1 min-w-0 min-h-11 px-2 rounded-full font-ui text-sm font-semibold text-ink s1-seg-on disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+
+/**
+ * A segment sized to its label and never wrapped, for a short choice with one long label (the team
+ * form's "Mikä tahansa | Jalkapallo | Futsal"); otherwise segmentStyle / segmentSelectedStyle.
+ */
+export const segmentFitStyle =
+  `flex-auto min-w-0 min-h-11 px-2 whitespace-nowrap rounded-full font-ui text-sm font-semibold text-ink-3 transition-colors hover:text-ink-2 disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
+
+/** The chosen segmentFitStyle. */
+export const segmentFitSelectedStyle =
+  `flex-auto min-w-0 min-h-11 px-2 whitespace-nowrap rounded-full font-ui text-sm font-semibold text-ink s1-seg-on disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`;
 
 /** The native checkbox drawn as the house 24px amber check (`.s1-check`). */
 export const checkboxStyle =
@@ -617,8 +639,17 @@ export const CollapsibleModalHeader: React.FC<{
   titleId?: string;
   /** Optional stable test anchor for the close X. */
   closeTestId?: string;
-}> = ({ title, onClose, closeLabel = 'Close', closeDisabled, actions, children, collapse, titleId, closeTestId }) => {
-  const showClose = useModalCloseVisible();
+  /** The surface draws its own close button (in `actions`): no X on the left. */
+  hideClose?: boolean;
+  /**
+   * A page-like surface (the Treenit session editor): a "<" back arrow on the
+   * left on every screen size, and the title beside it, left-aligned - as in
+   * the approved r5 design. Same `onClose`, same label.
+   */
+  back?: boolean;
+}> = ({ title, onClose, closeLabel = 'Close', closeDisabled, actions, children, collapse, titleId, closeTestId, hideClose, back = false }) => {
+  const closeVisible = useModalCloseVisible();
+  const showClose = (closeVisible || back) && !hideClose;
   // Balanced fixed-width side slots keep the title centered when the X shows or
   // a right-side action cluster is present. But on phones (X hidden) with no
   // actions, those 40px slots just steal width and wrap otherwise-one-line
@@ -633,16 +664,27 @@ export const CollapsibleModalHeader: React.FC<{
   return (
   <div className="flex-shrink-0">
     <div className="flex items-center gap-2 pt-8 pb-3 px-4">
-      <div className={`flex items-center justify-start ${sideSlot} shrink-0`}>
-        <button type="button" onClick={onClose} disabled={closeDisabled} aria-label={closeLabel} title={closeLabel} data-testid={closeTestId} className={`${showClose ? 'flex' : 'hidden'} ${modalCloseButtonStyle} disabled:opacity-50 disabled:cursor-not-allowed`}>
-          <HiOutlineXMark className="w-5 h-5" />
+      <div className={`flex items-center justify-start ${back ? 'shrink-0' : `${sideSlot} shrink-0`}`}>
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={closeDisabled}
+          aria-label={closeLabel}
+          title={closeLabel}
+          data-testid={closeTestId}
+          className={`${showClose ? 'flex' : 'hidden'} ${back ? `items-center justify-center w-11 h-11 -ml-2 rounded-full text-ink hover:bg-white/[0.06] flex-shrink-0 ${focusRing}` : modalCloseButtonStyle} disabled:opacity-50 disabled:cursor-not-allowed`}
+        >
+          {back ? <HiChevronLeft className="w-6 h-6" aria-hidden="true" /> : <HiOutlineXMark className="w-5 h-5" />}
         </button>
       </div>
       {/* No truncation: the full title must always show (owner feedback
-          2026-07-17). Centered; a long title takes one size step down rather
-          than wrapping. `break-words` so even a single long word (e.g. a
-          Finnish compound) wraps instead of overflowing/clipping. */}
-      <h2 id={titleId} className={`${titleStyleFor(title)} flex-1 text-center text-balance break-words leading-tight min-w-0`}>{title}</h2>
+          2026-07-17). Centered (left beside a back arrow); a long title takes one
+          size step down rather than wrapping. A single word that still cannot fit
+          breaks with a hyphen at a syllable (HyphenatedText + `hyphens-auto`, r23);
+          `break-words` only as the very last resort, never overflow/clipping. */}
+      <h2 id={titleId} className={`${titleStyleFor(title)} flex-1 ${back ? 'text-left' : 'text-center'} text-balance hyphens-auto break-words leading-tight min-w-0`}>
+        {typeof title === 'string' ? <HyphenatedText text={title} /> : title}
+      </h2>
       <div className={`flex items-center justify-end gap-1.5 ${sideSlot} shrink-0`}>{actions}</div>
     </div>
     {children && (

@@ -33,6 +33,7 @@ import {
   mapSketchAnswer,
   sketchReasoningEffort,
   sketchResponseSchema,
+  SKETCH_NOTE_MAX,
   type SketchInput,
   SKETCH_IDEA_MAX as IDEA_MAX_FOR_DICTATION,
   appendDictatedIdea,
@@ -83,7 +84,6 @@ const answer = (over: Record<string, unknown> = {}, diagramOver: Record<string, 
   category: 'rondo',
   durationMinutes: 12,
   description: 'Kolme reunalla, yksi keskellä.',
-  pointsHeading: 'technical',
   coachingPoints: ['Avaa syöttölinja', 'Kaksi kosketusta'],
   playersMin: 4,
   playersMax: 8,
@@ -131,7 +131,6 @@ describe('mapSketchAnswer: answer -> Drill', () => {
       name: 'Rondo 3v1',
       category: 'rondo',
       durationMinutes: 12,
-      pointsHeading: 'technical',
       coachingPoints: ['Avaa syöttölinja', 'Kaksi kosketusta'],
       playersMin: 4,
       playersMax: 8,
@@ -163,6 +162,17 @@ describe('mapSketchAnswer: answer -> Drill', () => {
     expect(drill.diagram!.players).toEqual(starter.diagram!.players);
     expect(drill.diagram!.arrows).toEqual(starter.diagram!.arrows);
     expect(drill.diagram!.phases).toHaveLength(starter.diagram!.phases!.length);
+    // Owner r16: the few-shot carries its Ruutu size, the coach and the ball pile; the answer is on the r16 scale.
+    expect(drill.diagram!.area).toBe(starter.diagram!.area);
+    expect(drill.diagram!.gridSize).toEqual(starter.diagram!.gridSize);
+    expect(drill.diagram!.objects.map((o) => o.type)).toEqual(starter.diagram!.objects.map((o) => o.type));
+    expect(drill.diagram!.sizes).toBe(2);
+  });
+
+  /** Owner r17: the model may answer on the eighth; an area it does not know falls back to the sheet's. */
+  it('an answer on the eighth keeps it; an unknown area falls back to the sheet\'s', () => {
+    expect(mapSketchAnswer(answer({}, { area: 'eighth' }), opts)!.drill.diagram!.area).toBe('eighth');
+    expect(mapSketchAnswer(answer({}, { area: 'sixteenth' }), opts)!.drill.diagram!.area).toBe('grid');
   });
 
   /** @critical a partly bad answer opens what is valid and counts what was left out. */
@@ -217,7 +227,8 @@ describe('mapSketchAnswer: answer -> Drill', () => {
     const frame = { at: [{ id: 'p1', x: 20, y: 50 }], arrows: [] };
     const via = Array.from({ length: 11 }, (_, i) => ({ x: 10 + i, y: 30 }));
     const raw = answer({}, {
-      phases: [frame, frame, frame, frame, frame],
+      // Two more than the limit's five phases (six frames).
+      phases: Array.from({ length: TRAINING_LIMITS.DIAGRAM_FRAMES_MAX + 1 }, () => frame),
       arrows: [{ kind: 'drib', from: { x: 5, y: 30 }, to: { x: 60, y: 30 }, via, bend: 0.5, n: null }],
     });
     const result = mapSketchAnswer(raw, opts)!;
@@ -286,6 +297,11 @@ describe('the request', () => {
     expect(fi).toContain('in Finnish');
     expect(fi).toContain('Rondo 4v1');
     expect(buildSketchInstructions('en')).toContain('in English');
+    // The quarter (option A, owner 2026-12-12): a true quarter, its half goal and boxes at the top right.
+    expect(fi).toContain('"quarter" = a true quarter of a full pitch');
+    expect(fi).toContain('the goal cut in half at the top right');
+    expect(fi).toContain('half the penalty area');
+    expect(fi).not.toContain('small-sided pitch');
   });
 
   it('the schema is strict: every object closes its properties and requires them all', () => {
@@ -335,6 +351,56 @@ describe('the request', () => {
     expect(usd).toBeGreaterThan(0);
     expect(usd).toBeLessThan(0.1);
     expect(estimateSketchUsd(input(), 'gpt-6-luna')).toBeLessThan(usd);
+  });
+});
+
+describe('Kuva: a cropped photo instead of the pen', () => {
+  const photoInput = (): SketchInput => ({ ...input(), source: 'photo', photoSize: { w: 1600, h: 1200 } });
+  const JPEG = 'data:image/jpeg;base64,/9j/4AAQ';
+
+  it('sends the idea and hints, no strokes or area, and the photo as ONE high-detail image', () => {
+    const parts = buildSketchUserContent(photoInput(), JPEG);
+    expect(parts).toHaveLength(2);
+    expect(parts[1]).toEqual({ type: 'image_url', image_url: { url: JPEG, detail: 'high' } });
+    expect(JSON.parse((parts[0] as { text: string }).text)).toEqual({
+      source: 'photo',
+      idea: '3v1 rondo, kaksi kosketusta',
+      hints: { players: 8, minutes: 12, age: null },
+    });
+  });
+
+  it('the photo instructions read text, map common symbols, ignore the rest and pick one drill', () => {
+    const text = buildSketchInstructions('fi', 'photo');
+    expect(text).toContain('whiteboard');
+    expect(text).toContain('handwritten or printed text');
+    expect(text).toMatch(/solid arrow = a pass, a dashed arrow = a run without the ball, a wavy \/ zigzag arrow = a dribble/);
+    expect(text).toContain('conventions');
+    expect(text).toContain('vary');
+    expect(text).toContain('Ignore what is not about the drill');
+    expect(text).toContain('most prominent / central one');
+    expect(text).toContain('in Finnish');
+    // The pen instructions stay as they were (no photo rules).
+    expect(buildSketchInstructions('fi')).not.toContain('whiteboard');
+  });
+
+  it('the schema carries an optional note; the mapper keeps it trimmed and capped', () => {
+    const schema = sketchResponseSchema() as { required: string[]; properties: Record<string, unknown> };
+    expect(schema.required).toContain('note');
+    expect(schema.properties.note).toEqual({ anyOf: [{ type: 'string' }, { type: 'null' }] });
+    const base = { name: 'Rondo', category: 'rondo', durationMinutes: 10, description: 'x', coachingPoints: [], equipment: [], diagram: null };
+    expect(mapSketchAnswer({ ...base, note: '  Kuvassa on toinenkin harjoite.  ' }, { area: 'half', gameType: 'soccer' })?.note).toBe(
+      'Kuvassa on toinenkin harjoite.',
+    );
+    expect(mapSketchAnswer({ ...base, note: 'x'.repeat(2000) }, { area: 'half', gameType: 'soccer' })?.note).toHaveLength(SKETCH_NOTE_MAX);
+    expect(mapSketchAnswer({ ...base, note: null }, { area: 'half', gameType: 'soccer' })).not.toHaveProperty('note');
+    expect(mapSketchAnswer({ ...base, note: '   ' }, { area: 'half', gameType: 'soccer' })).not.toHaveProperty('note');
+  });
+
+  it('a photo is estimated with its larger image (more tokens than the sketch)', () => {
+    expect(estimateSketchUsd(photoInput())).toBeGreaterThanOrEqual(estimateSketchUsd(input()));
+    const small = estimateSketchUsd({ ...photoInput(), photoSize: { w: 400, h: 300 } }, 'gpt-4.1-mini');
+    const big = estimateSketchUsd({ ...photoInput(), photoSize: { w: 1600, h: 1200 } }, 'gpt-4.1-mini');
+    expect(big).toBeGreaterThanOrEqual(small);
   });
 });
 
@@ -483,10 +549,57 @@ describe('dictating the idea (helpers)', () => {
     expect(sketchDictationLanguage('fi')).toBe('fi');
     expect(sketchDictationLanguage('en-GB')).toBe('en');
     expect(sketchDictationLanguage('sv')).toBe('fi');
-    for (const term of ['rondo', 'kartio', 'jalkapohja', 'laituri', 'keskitys', 'seinäsyöttö', 'pujottelu', 'pienpeli', 'tötsä', 'maalivahti', 'harhautus', 'puolustaja', 'hyökkääjä']) {
+    // Stems: the hint is Finnish prose, so the words are inflected.
+    for (const term of ['rondo', 'kartio', 'jalkapohja', 'laitur', 'keskity', 'seinäsyöt', 'pujottelu', 'pienpeli', 'töts', 'maalivah', 'harhautu', 'puolusta', 'hyökkää']) {
       expect(sketchDictationPrompt('fi')).toContain(term);
     }
     expect(sketchDictationPrompt('en')).toContain('one-two');
+    // A short sentence of context in the audio's language, not a "Label: a, b, c" list.
+    expect(sketchDictationPrompt('fi')).toMatch(/^Valmentaja kuvailee jalkapalloharjoitetta\. /);
+    expect(sketchDictationPrompt('en')).toMatch(/^A coach describes a football drill\. /);
+    expect(sketchDictationPrompt('fi')).not.toContain(':');
+    for (const lang of ['fi', 'en']) expect(sketchDictationPrompt(lang).length).toBeLessThan(300);
     expect(sketchDictationPrompt('fi')).not.toContain('Pelaajat');
+  });
+});
+
+describe('futsal and the goal size (owner r18)', () => {
+  const goalAnswer = () => answer({}, { objects: [{ id: 'o1', type: 'goal', x: 34, y: 0, color: null, rot: null, label: null }], phases: [] });
+
+  /** r17 leftover: a goal the model draws is the 8v8 goal, not a full-size one on a small area. */
+  it('an AI goal is the 8v8 goal on football and the 3 x 2 m goal on futsal', () => {
+    const soccer = mapSketchAnswer(goalAnswer(), opts)!;
+    expect(soccer.drill.diagram!.objects[0]).toMatchObject({ type: 'goal', goalSize: '8v8' });
+    const futsal = mapSketchAnswer(goalAnswer(), { ...opts, gameType: 'futsal' })!;
+    expect(futsal.drill.gameType).toBe('futsal');
+    expect(futsal.drill.diagram!.court).toBe('futsal');
+    expect(futsal.drill.diagram!.objects[0]).toMatchObject({ type: 'goal', goalSize: 'small' });
+  });
+
+  it('a futsal sketch tells the model it is futsal; a football one sends what it did before', () => {
+    const text = (i: SketchInput) => JSON.parse((buildSketchUserContent(i, null)[0] as { text: string }).text);
+    expect(text(input({ gameType: 'futsal' })).sport).toBe('futsal');
+    expect(text(input())).not.toHaveProperty('sport');
+    expect(buildSketchInstructions('fi')).toContain('FUTSAL: when the JSON has sport "futsal"');
+  });
+
+  it('the schema offers the bench; an AI bench gets the default length (the schema has no length field)', () => {
+    const schema = JSON.stringify(sketchResponseSchema());
+    expect(schema).toContain('"bench"');
+    const objects = [
+      { id: 'o1', type: 'bench', x: 34, y: 50, color: null, rot: 90, label: null },
+      { id: 'o2', type: 'bench', x: 10, y: 50, color: null, rot: null, label: null, w: 14 },
+    ];
+    const result = mapSketchAnswer(answer({}, { objects, phases: [] }), opts)!;
+    const benches = result.drill.diagram!.objects.filter((o) => o.type === 'bench');
+    expect(benches).toHaveLength(2);
+    expect(benches[0]).toMatchObject({ type: 'bench', rot: 90 });
+    // The schema is strict and has no length: a stray w from the model is not taken.
+    expect(benches.every((o) => o.w === undefined)).toBe(true);
+  });
+
+  it('an area futsal does not have (quarter, eighth) lands on the half court', () => {
+    const futsal = mapSketchAnswer(answer({}, { area: 'quarter' }), { ...opts, gameType: 'futsal' })!;
+    expect(futsal.drill.diagram!.area).toBe('half');
   });
 });

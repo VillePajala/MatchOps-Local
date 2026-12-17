@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HiArrowPath, HiOutlineSquare3Stack3D, HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import type { Personnel } from '@/types/personnel';
 import { levelGroups, mixedGroups, movePlayerToGroup } from './sessionBuilder';
 import { inlineFieldStyle } from '@/styles/modalStyles';
@@ -53,13 +53,10 @@ export default function GroupsEditor({
   const [grouping, setGrouping] = useState<GroupingMode | undefined>(block.grouping);
   const [selected, setSelected] = useState<string | null>(null);
   useEscapeToClose(true, onClose);
+  // Device back: a picked player is let go first (its own pre-pushed entry), then the editor closes.
+  useHardwareBackSubLevel(!!selected, () => setSelected(null));
   useModalHardwareBack(true, () => {
-    if (selected) {
-      setSelected(null);
-      return true;
-    }
     onClose();
-    return false;
   });
 
   const levelName = (id?: string) => (id ? levels.find((l) => l.id === id)?.name : undefined);

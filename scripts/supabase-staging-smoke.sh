@@ -388,6 +388,9 @@ code=$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dagy\",
 case "$code" in 400|409|422) ok "083: an age under 3 is refused ($code)";; *) bad "083: an age under 3 is refused" "$code";; esac
 code=$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dagz\",\"name\":\"X\",\"easier\":\"$(printf 'x%.0s' $(seq 1 1001))\"}" | cut -d' ' -f1)
 case "$code" in 400|409|422) ok "083: a Helpota note over 1000 characters is refused ($code)";; *) bad "083: a Helpota note over 1000 characters is refused" "$code";; esac
+expect "085: the drill technical and tactical lists are stored" "$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dtt\",\"name\":\"Rondo\",\"technical_points\":[\"Sisäsyrjä\"],\"tactical_points\":[\"Kolmiot\"]}" | cut -d' ' -f1)/$(rest GET "drills?id=eq.smoke_dtt&select=technical_points,tactical_points" "$JWT_A" | cut -d' ' -f2- | jq -c .)" '201/[{"technical_points":["Sisäsyrjä"],"tactical_points":["Kolmiot"]}]'
+code=$(rest POST drills "$JWT_A" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dttx\",\"name\":\"X\",\"technical_points\":{\"a\":1}}" | cut -d' ' -f1)
+case "$code" in 400|409|422) ok "085: a technical list that is not an array is refused ($code)";; *) bad "085: a technical list that is not an array is refused" "$code";; esac
 expect "user A reads its session" "$(rest GET "training_sessions?id=eq.smoke_s&select=session_date,status" "$JWT_A" | cut -d' ' -f2- | jq -c .)" '[{"session_date":"2026-12-01","status":"planned"}]'
 expect "user B cannot read A's drill or session" "$(rest GET "drills?id=eq.smoke_d&select=id" "$JWT_B" | cut -d' ' -f2-)$(rest GET "training_sessions?id=eq.smoke_s&select=id" "$JWT_B" | cut -d' ' -f2-)" "[][]"
 code=$(rest POST drills "$JWT_B" "{\"user_id\":\"$UID_A\",\"id\":\"smoke_dx\",\"name\":\"X\"}" | cut -d' ' -f1)

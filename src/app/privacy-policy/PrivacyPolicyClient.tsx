@@ -1,20 +1,23 @@
 'use client';
 
 import { useTranslation } from 'react-i18next';
+import InAppPageBar from '@/components/InAppPageBar';
+import { leaveInAppPage } from '@/utils/inAppPages';
 
 export function PrivacyPolicyClient() {
   const { t } = useTranslation();
 
   return (
-    <div className="fixed inset-0 overflow-y-auto bg-slate-900 text-slate-100 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))] px-4">
+    <div className="fixed inset-0 overflow-y-auto bg-slate-900 text-slate-100 pb-[max(3rem,env(safe-area-inset-bottom))] px-4">
       <div className="max-w-3xl mx-auto">
+        <InAppPageBar />
         <h1 className="text-3xl font-bold mb-2">{t('privacyPolicy.title')}</h1>
         <p className="text-slate-400 mb-1">{t('privacyPolicy.lastUpdated')}</p>
         <p className="text-slate-500 text-sm mb-8">{t('privacyPolicy.version')}</p>
 
         <section className="mb-8">
           <h2 className="text-xl font-semibold mb-3 text-slate-200">{t('privacyPolicy.dataController.title')}</h2>
-          <p className="text-slate-300">{t('privacyPolicy.dataController.content')}</p>
+          <p className="text-slate-300">{t('privacyPolicy.dataController.content', { provider: t('legal.provider') })}</p>
         </section>
 
         <section className="mb-8">
@@ -32,10 +35,13 @@ export function PrivacyPolicyClient() {
             <li>{t('privacyPolicy.dataStorage.localDataItems.settings')}</li>
             <li>{t('privacyPolicy.dataStorage.localDataItems.seasonData')}</li>
             <li>{t('privacyPolicy.dataStorage.localDataItems.personnelInfo')}</li>
+            <li>{t('privacyPolicy.dataStorage.localDataItems.training')}</li>
+            <li>{t('privacyPolicy.dataStorage.localDataItems.assessments')}</li>
           </ul>
           <p className="text-slate-300 font-medium mb-4">{t('privacyPolicy.dataStorage.localDataNote')}</p>
           <h3 className="text-lg font-medium mb-2 text-slate-300">{t('privacyPolicy.dataStorage.noAccountTitle')}</h3>
           <p className="text-slate-300 mb-4">{t('privacyPolicy.dataStorage.noAccountContent')}</p>
+          <p className="text-slate-300 mb-4">{t('privacyPolicy.dataStorage.localModeContent')}</p>
 
           <h3 className="text-lg font-medium mb-2 text-slate-300">{t('privacyPolicy.dataStorage.cloudDataTitle')}</h3>
           <p className="text-slate-300 mb-3">{t('privacyPolicy.dataStorage.cloudDataIntro')}</p>
@@ -73,7 +79,6 @@ export function PrivacyPolicyClient() {
             <li>{t('privacyPolicy.dataWeCollect.errorReportingItems.appVersion')}</li>
             <li>{t('privacyPolicy.dataWeCollect.errorReportingItems.sessionInfo')}</li>
             <li>{t('privacyPolicy.dataWeCollect.errorReportingItems.replay')}</li>
-            <li>{t('privacyPolicy.dataWeCollect.errorReportingItems.performance')}</li>
           </ul>
           <p className="text-slate-300 mb-4">{t('privacyPolicy.dataWeCollect.errorReportingNote')}</p>
           <h3 className="text-lg font-medium mb-2 text-slate-300">{t('privacyPolicy.dataWeCollect.licenseValidationTitle')}</h3>
@@ -204,6 +209,7 @@ export function PrivacyPolicyClient() {
             <li>{t('privacyPolicy.voiceNotesAndAi.aiItems.onlyOnAction')}</li>
             <li>{t('privacyPolicy.voiceNotesAndAi.aiItems.providerTerms')}</li>
             <li>{t('privacyPolicy.voiceNotesAndAi.aiItems.pseudonymized')}</li>
+            <li>{t('privacyPolicy.voiceNotesAndAi.aiItems.drillSketch')}</li>
             <li>{t('privacyPolicy.voiceNotesAndAi.aiItems.disconnect')}</li>
           </ul>
         </section>
@@ -264,6 +270,7 @@ export function PrivacyPolicyClient() {
         <section className="mb-8">
           <h2 className="text-xl font-semibold mb-3 text-slate-200">{t('privacyPolicy.changes.title')}</h2>
           <p className="text-slate-300">{t('privacyPolicy.changes.content')}</p>
+          <p className="text-slate-300 mt-3">{t('privacyPolicy.changes.language')}</p>
         </section>
 
         <section className="mb-8">
@@ -282,8 +289,9 @@ export function PrivacyPolicyClient() {
 
         <div className="mt-8">
           <button
-            onClick={() => window.close()}
-            className="text-action hover:underline"
+            type="button"
+            onClick={leaveInAppPage}
+            className="inline-flex min-h-11 items-center text-action hover:underline"
           >
             ← {t('common.backButton')}
           </button>

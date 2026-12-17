@@ -61,6 +61,28 @@ describe('useTrainingSessions', () => {
     await waitFor(() => expect(result.current.sessions.map((s) => s.id)).toEqual(['ts_1']));
   });
 
+  /** @edge-case T16: two saves overlap and the first fails - the second keeps its entry. */
+  it('a failed save rolls back only its own session, not one saved meanwhile', async () => {
+    const { result } = setup();
+    await waitFor(() => expect(result.current.sessions).toHaveLength(1));
+    let failFirst: (error: Error) => void = () => undefined;
+    mockStore.saveTrainingSession
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => { failFirst = reject; }))
+      .mockImplementationOnce(async (s) => s);
+    let first: Promise<TrainingSession | null> = Promise.resolve(null);
+    await act(async () => {
+      first = result.current.save(session({ id: 'ts_1', theme: 'Changed' }));
+      await result.current.save(session({ id: 'ts_9', date: '2026-12-20' }));
+    });
+    await act(async () => {
+      failFirst(new Error('quota'));
+      await first;
+    });
+    await waitFor(() => expect(result.current.sessions.map((s) => s.id)).toEqual(['ts_1', 'ts_9']));
+    // The failed one is back as it was before the edit.
+    expect(result.current.sessions[0].theme).toBe(session().theme);
+  });
+
   it('remove: gone from the list; a failed delete puts it back', async () => {
     const { result } = setup();
     await waitFor(() => expect(result.current.sessions).toHaveLength(1));

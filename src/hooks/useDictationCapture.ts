@@ -417,7 +417,21 @@ export function useDictationCapture({
 export interface MemoryClip {
   blob: Blob;
   durationMs: number;
+  /**
+   * Loudest input level (0..1, the meter's scale) heard during the take, or
+   * null when the browser could not measure it (no AudioContext, or the
+   * context never ran). Lets the caller skip sending a silent take.
+   */
+  peakLevel: number | null;
 }
+
+/** A one-off take shorter than this holds no idea worth paying to transcribe. */
+export const MIN_MEMORY_CLIP_MS = 1_000;
+/**
+ * Below this peak level (meter scale, ~ -38 dBFS RMS) the microphone heard no
+ * speech: room noise only. Normal talk at phone distance peaks well above 0.2.
+ */
+export const SILENT_PEAK_LEVEL = 0.05;
 
 export interface InMemoryRecorder {
   isSupported: boolean;
@@ -437,7 +451,7 @@ export interface InMemoryRecorder {
 interface UseInMemoryRecorderProps {
   /** The recording stops by itself after this long, and is then delivered like a Stop. */
   maxMs: number;
-  /** A finished recording, or null when it was too short or empty to be worth sending. */
+  /** A finished recording, or null when it was shorter than MIN_MEMORY_CLIP_MS or empty. */
   onClip: (clip: MemoryClip | null) => void;
 }
 
@@ -470,6 +484,8 @@ export function useInMemoryRecorder({ maxMs, onClip }: UseInMemoryRecorderProps)
   /** Bumped by every start/stop/cancel so a slow getUserMedia cannot revive a cancelled take. */
   const tokenRef = useRef(0);
   const discardRef = useRef(false);
+  /** Loudest level of this take; null until the meter has read a live (non-zero) sample. */
+  const peakRef = useRef<number | null>(null);
 
   const release = useCallback(() => {
     timersRef.current.forEach((id) => clearInterval(id as ReturnType<typeof setInterval>));
@@ -529,6 +545,7 @@ export function useInMemoryRecorder({ maxMs, onClip }: UseInMemoryRecorderProps)
       const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
       chunksRef.current = [];
       discardRef.current = false;
+      peakRef.current = null;
       recorder.ondataavailable = (event: BlobEvent) => {
         if (event.data.size > 0) chunksRef.current.push(event.data);
       };
@@ -541,7 +558,9 @@ export function useInMemoryRecorder({ maxMs, onClip }: UseInMemoryRecorderProps)
         release();
         if (discard) return;
         const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || 'audio/webm' });
-        onClipRef.current(durationMs < MIN_CLIP_MS || blob.size === 0 ? null : { blob, durationMs });
+        const peakLevel = peakRef.current;
+        peakRef.current = null;
+        onClipRef.current(durationMs < MIN_MEMORY_CLIP_MS || blob.size === 0 ? null : { blob, durationMs, peakLevel });
       };
       recorder.onerror = () => {
         logger.warn('[dictation] recorder error');
@@ -587,7 +606,12 @@ export function useInMemoryRecorder({ maxMs, onClip }: UseInMemoryRecorderProps)
             let sum = 0;
             for (const v of data) sum += ((v - 128) / 128) ** 2;
             // Speech sits around 0.05-0.2 RMS; scale so normal talk fills most of the bar.
-            setLevel(Math.min(1, Math.sqrt(sum / data.length) * 4));
+            const level = Math.min(1, Math.sqrt(sum / data.length) * 4);
+            // An exact digital zero is a meter that is not running (a suspended
+            // context), not a quiet room - a live mic always has some noise.
+            // Leave the peak unmeasured then, so the take is still sent.
+            if (sum > 0 && ctx.state === 'running') peakRef.current = Math.max(peakRef.current ?? 0, level);
+            setLevel(level);
           }, 100),
         );
       } catch {

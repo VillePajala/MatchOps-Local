@@ -18,10 +18,12 @@ import {
   blockMinutes,
   groupsBlockMinutes,
   warmupSectionsText,
+  courtOf,
   type ActivityBlock,
   type AttendanceEntry,
   type Drill,
   type DrillCopy,
+  type DrillDiagram,
   type GroupModel,
   type GroupsBlock,
   type PartDrill,
@@ -77,7 +79,8 @@ export function drillCopy(drill: Drill): DrillCopy {
     title: drill.name,
     diagram: drill.diagram,
     ...(drill.coachingPoints.length > 0 ? { coachingPoints: [...drill.coachingPoints] } : {}),
-    ...(drill.pointsHeading && drill.pointsHeading !== 'goals' ? { pointsHeading: drill.pointsHeading } : {}),
+    ...(drill.technicalPoints?.length ? { technicalPoints: [...drill.technicalPoints] } : {}),
+    ...(drill.tacticalPoints?.length ? { tacticalPoints: [...drill.tacticalPoints] } : {}),
     ...(drill.description.trim() ? { description: drill.description } : {}),
     ...(drill.easier?.trim() ? { easier: drill.easier } : {}),
     ...(drill.harder?.trim() ? { harder: drill.harder } : {}),
@@ -87,8 +90,8 @@ export function drillCopy(drill: Drill): DrillCopy {
 /** The copy's own fields, so a new copy replaces them all (level variants stay: they are the session's). */
 export function withoutCopy<X extends DrillCopy>(
   x: X,
-): Omit<X, 'drillId' | 'title' | 'diagram' | 'coachingPoints' | 'pointsHeading' | 'description' | 'easier' | 'harder'> {
-  const { drillId: _i, title: _t, diagram: _d, coachingPoints: _p, pointsHeading: _h, description: _x, easier: _e, harder: _r, ...rest } = x;
+): Omit<X, 'drillId' | 'title' | 'diagram' | 'coachingPoints' | 'technicalPoints' | 'tacticalPoints' | 'description' | 'easier' | 'harder'> {
+  const { drillId: _i, title: _t, diagram: _d, coachingPoints: _p, technicalPoints: _tp, tacticalPoints: _tc, description: _x, easier: _e, harder: _r, ...rest } = x;
   return rest;
 }
 
@@ -141,7 +144,7 @@ export type PracticeItem = DrillCopy & { minutes: number };
 /**
  * "Päivitä kirjastoon" (the library drill gets the edit), "Tallenna uutena
  * versiona" (a new own drill; for a harjoite made only for this practice it
- * is how it joins the library) and "Vain tähän harjoitukseen" (only the copy
+ * is how it joins the library) and "Vain tähän harjoitustapahtumaan" (only the copy
  * in this practice changes).
  */
 export const PRACTICE_SAVE_CHOICES = ['library', 'version', 'only'] as const;
@@ -160,15 +163,19 @@ export function saveChoicesFor(item: Pick<DrillCopy, 'drillId'>, library: readon
  */
 export function drillForEditing(item: PracticeItem, library: readonly Drill[], gameType: GameType = 'soccer'): Drill {
   const base = (item.drillId ? library.find((d) => d.id === item.drillId) : undefined) ?? newDrill(gameType);
-  // The heading goes with the list it names: the copy's when the copy has its own points.
-  const { pointsHeading: _baseHeading, easier: _baseEasier, harder: _baseHarder, ...rest } = base;
-  const pointsHeading = item.coachingPoints ? item.pointsHeading : base.pointsHeading;
+  const { technicalPoints: _baseTech, tacticalPoints: _baseTact, easier: _baseEasier, harder: _baseHarder, ...rest } = base;
+  // Tekninen / Taktinen sisältö (O10) go with the copy's content: a copy that carries its own lists
+  // (any of the three) keeps exactly those; a copy with none of its own shows the library's.
+  const ownLists = item.coachingPoints !== undefined || item.technicalPoints !== undefined || item.tacticalPoints !== undefined;
+  const technicalPoints = ownLists ? item.technicalPoints : base.technicalPoints;
+  const tacticalPoints = ownLists ? item.tacticalPoints : base.tacticalPoints;
   // Helpota / Vaikeuta (#31): the copy's; a copy made before #31 has none of its own, so the library's.
   const easier = item.easier ?? base.easier;
   const harder = item.harder ?? base.harder;
   return {
     ...rest,
-    ...(pointsHeading ? { pointsHeading } : {}),
+    ...(technicalPoints?.length ? { technicalPoints: [...technicalPoints] } : {}),
+    ...(tacticalPoints?.length ? { tacticalPoints: [...tacticalPoints] } : {}),
     ...(easier ? { easier } : {}),
     ...(harder ? { harder } : {}),
     name: item.title ?? base.name,
@@ -176,6 +183,8 @@ export function drillForEditing(item: PracticeItem, library: readonly Drill[], g
     description: item.description ?? base.description,
     coachingPoints: item.coachingPoints ? [...item.coachingPoints] : base.coachingPoints,
     diagram: item.diagram !== undefined ? item.diagram : base.diagram,
+    // The sport of the drawing it opens with (owner r18: a drawing carries its own court).
+    gameType: item.diagram ? courtOf(item.diagram) : base.gameType,
   };
 }
 
@@ -323,6 +332,15 @@ export function moveBlock<T>(blocks: readonly T[], index: number, direction: -1 
   if (index < 0 || index >= blocks.length || target < 0 || target >= blocks.length) return [...blocks];
   const next = [...blocks];
   [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
+/** The block at `from` taken out and put at `to` (a drag, phase 1 P); out of range: unchanged. */
+export function moveBlockTo<T>(blocks: readonly T[], from: number, to: number): T[] {
+  if (from < 0 || from >= blocks.length || to < 0 || to >= blocks.length || from === to) return [...blocks];
+  const next = [...blocks];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
   return next;
 }
 
@@ -717,7 +735,7 @@ export function sessionForSlot(sessions: readonly TrainingSession[], occurrence:
   };
 }
 
-/** A practice for a date with no slot: the #6 defaults on that date (the calendar's "Suunnittele harjoitus"). */
+/** A practice for a date with no slot: the #6 defaults on that date (the calendar's "Suunnittele harjoitustapahtuma"). */
 export function sessionForDate(sessions: readonly TrainingSession[], date: string): TrainingSession {
   return defaultsForDate(sessions, date);
 }
@@ -800,3 +818,7 @@ export function sessionThemeOptions(sessions: readonly TrainingSession[], starte
   for (const theme of starterThemes) addUnique(out, theme);
   return out;
 }
+
+/** Every drawing in the practice (its harjoitteet and the groups parts' ones), for its sport (practiceSport). */
+export const sessionDrawings = (blocks: readonly TrainingBlock[]): (DrillDiagram | null | undefined)[] =>
+  blocks.flatMap((b) => (b.type === 'activity' ? [b.diagram] : b.drills.map((d) => d.diagram)));

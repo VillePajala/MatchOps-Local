@@ -3,14 +3,14 @@
  *
  * This file initializes Sentry in the browser environment with:
  * - Environment-aware initialization (production-only by default)
- * - Performance monitoring and session replay
+ * - Error reports only: no performance tracing; session replay only on a
+ *   separate per-device opt-in (legal review P7, 2026-12)
  * - Error filtering to reduce noise
  * - Router transition tracking for navigation performance
  */
 
 import * as Sentry from '@sentry/nextjs';
 import {
-  AUTH_URL_PATTERNS,
   isAiProviderUrl,
   scrubMessageText,
   scrubSecretsDeep,
@@ -18,7 +18,9 @@ import {
 } from '@/utils/sentryScrub';
 import {
   isDiagnosticsEnabled,
+  isSessionReplayEnabled,
   onDiagnosticsPreferenceChange,
+  onSessionReplayPreferenceChange,
 } from '@/utils/diagnosticsPreference';
 
 /**
@@ -69,42 +71,58 @@ const BOT_UA_PATTERNS = [
 ];
 
 /**
+ * The ONE replay integration instance (the SDK supports only one per page).
+ * Created lazily, and only once the coach has allowed replays on this device.
+ */
+let replayIntegration: ReturnType<typeof Sentry.replayIntegration> | undefined;
+
+function getReplayIntegration(): ReturnType<typeof Sentry.replayIntegration> {
+  replayIntegration ??= Sentry.replayIntegration({
+    // Only capture replays for errors, not all sessions
+    maskAllText: true,
+    blockAllMedia: true,
+    // Request URLs inside a replay go through the same scrubber as
+    // breadcrumbs (account ids in REST filters, tokens).
+    beforeAddRecordingEvent(event) {
+      const data = (event as unknown as { data?: { tag?: string; payload?: Record<string, unknown> } }).data;
+      if (data?.tag === 'performanceSpan' && typeof data.payload?.description === 'string') {
+        data.payload.description = scrubUrl(data.payload.description);
+      } else if (data?.tag === 'breadcrumb' && data.payload) {
+        data.payload = scrubSecretsDeep(data.payload);
+      }
+      return event;
+    },
+  });
+  return replayIntegration;
+}
+
+/**
  * Initialize Sentry (called only in production or when explicitly enabled,
  * and only while the coach's error-reporting switch is on - see below)
  *
- * Configuration features:
- * - 10% performance trace sampling, 0% while the switch is off
- * - Session replays only on errors (privacy-conscious)
+ * Configuration features (legal review P7, owner 2026-12-17):
+ * - Error reports only. No performance tracing: no tracing integration and
+ *   no sample rate, so no transaction is ever created.
+ * - Session replay OFF by default; added only when the coach allows it on
+ *   this device (Settings -> Data), and then only for errors.
  * - Automatic filtering of common browser noise
- * - PII scrubbing for auth-related data (emails, tokens, headers)
+ * - PII scrubbing (emails, tokens, account ids, headers, quoted text)
  * - Debug mode in development for easier troubleshooting
  */
 function initSentry(): void {
   Sentry.init({
     dsn,
 
-    // Integrations for browser monitoring
-    integrations: [
-      Sentry.browserTracingIntegration(),
-      Sentry.replayIntegration({
-        // Only capture replays for errors, not all sessions
-        maskAllText: true,
-        blockAllMedia: true,
-      }),
-    ],
+    integrations: isSessionReplayEnabled() ? [getReplayIntegration()] : [],
 
-    // Performance monitoring - 10% sampling (sustainable at scale for Play Store release),
-    // none at all while the coach has turned error reporting off.
-    tracesSampler: () => (isDiagnosticsEnabled() ? 0.1 : 0),
-
-    // Settings -> Data switch off: no transaction leaves the device.
-    beforeSendTransaction(event) {
-      return isDiagnosticsEnabled() ? event : null;
+    // Belt and braces: no transaction ever leaves the device.
+    beforeSendTransaction() {
+      return null;
     },
 
-    // Session replay - capture all error replays for debugging
-    replaysSessionSampleRate: 0.0, // Disable session replays by default (privacy)
-    replaysOnErrorSampleRate: 1.0, // Capture replay for every error
+    // Session replay, when the device has opted in: errors only.
+    replaysSessionSampleRate: 0.0,
+    replaysOnErrorSampleRate: 1.0,
 
     // Environment
     environment: process.env.NODE_ENV,
@@ -204,9 +222,12 @@ function initSentry(): void {
         }
       }
 
-      // Scrub auth-related URLs in request data
+      // Scrub tokens and account ids from the page URL
       if (event.request?.url) {
         event.request.url = scrubUrl(event.request.url);
+      }
+      if (event.request?.query_string) {
+        event.request.query_string = scrubSecretsDeep(event.request.query_string);
       }
 
       // Kirjuri (BYOK): the user's AI provider key must never reach Sentry.
@@ -245,11 +266,12 @@ function initSentry(): void {
      * @returns The breadcrumb (possibly modified), or null to drop it
      */
     beforeBreadcrumb(breadcrumb) {
-      // Scrub auth-related fetch/xhr breadcrumbs
+      // Every fetch/xhr URL: tokens, `user_id=eq.<uuid>` filters and other
+      // ids are redacted (legal review P6). The breadcrumb itself is kept for
+      // debugging context.
       if (breadcrumb.category === 'fetch' || breadcrumb.category === 'xhr') {
         const url = breadcrumb.data?.url as string | undefined;
-        if (url && AUTH_URL_PATTERNS.some(p => url.includes(p))) {
-          // Keep the breadcrumb but redact the URL to preserve debugging context
+        if (url) {
           breadcrumb.data = {
             ...breadcrumb.data,
             url: scrubUrl(url),
@@ -304,8 +326,25 @@ if (dsn && (isProduction || isForceEnabled)) {
     // Off: drop the buffered error replay, then disable the client. The
     // beforeSend/beforeSendTransaction gates above already return null for
     // anything raised in between.
-    void Sentry.getReplay()?.stop().catch(() => undefined);
+    void Sentry.getReplay()?.stop({ flush: false }).catch(() => undefined);
     void Sentry.close().catch(() => undefined);
+  });
+
+  // Settings -> Data "Allow session replays on errors" (this device only).
+  onSessionReplayPreferenceChange((allowed) => {
+    if (!allowed) {
+      void Sentry.getReplay()?.stop({ flush: false }).catch(() => undefined);
+      return;
+    }
+    // Error reporting off: initSentry() picks the replay up when it is
+    // turned back on.
+    if (!Sentry.isEnabled()) return;
+    const replay = Sentry.getReplay();
+    if (replay) {
+      replay.startBuffering();
+    } else {
+      Sentry.addIntegration(getReplayIntegration());
+    }
   });
 }
 

@@ -7,6 +7,7 @@ import { RESULT_CLASSES, type GameResult } from '@/utils/gameResult';
 import type { TeamRecord } from '@/utils/teamRecord';
 import { formatDriveTime } from '@/utils/travelPlan';
 import DepartureSheet from '@/components/DepartureSheet';
+import { HiOutlineIdentification, HiOutlineUser, HiOutlineUserGroup } from 'react-icons/hi2';
 
 /**
  * HOME SCREEN, S1 "SYKE REFINED" (owner-approved redesign, phase 1 of 3).
@@ -1044,85 +1045,116 @@ export function HomeSeasonHero({ vuosi, recent, onOpen, t }: {
 }
 
 /**
- * Seura tab: the club card (owner's pick "A · Seurakortti", 2026-11-19), the
- * sister of the Pelit tab's hero. Three counts that each open their manager,
- * then the season record - the same club-wide number Home already computes,
- * nothing new. No top scorer: Home is about teams, not individuals (owner,
- * 2026-11-21).
+ * Seura tab: the club card (owner's pick "A · Seurakortti", 2026-11-19; r29 O14 = V2,
+ * 2026-12-17): the club's name and season, three clearly tappable tiles (icon, number,
+ * label, chevron) that open the players / teams / personnel managers, and the season's
+ * record for the WHOLE club - "10 peliä · 1 V · 3 T · 6 H": every team, the current club
+ * season, friendlies out (the summary built with teamFilter 'all', never the Pelit /
+ * Tilastot team choice). The record opens Tilastot. No top scorer: Home is about teams,
+ * not individuals (owner, 2026-11-21).
  *
- * Counts show a dash until the enriched summary has loaded, so a still-loading
- * 0 never reads as "you have none". The footer only appears once the season
- * has a played game: a 0-0-0 line says nothing.
+ * Counts show a dash until the enriched summary has loaded, so a still-loading 0 never
+ * reads as "you have none". The record only appears once the season has a played game: a
+ * 0-0-0 line says nothing.
  */
-export function HomeClubCard({ title, showClubEyebrow, counts, vuosi, onPlayers, onTeams, onPersonnel, t }: {
+export function HomeClubCard({ title, counts, vuosi, onPlayers, onTeams, onPersonnel, onRecord, t }: {
   /** The shared club name from the team names, or the neutral "Seura". */
   title: string;
-  /** True when `title` is a real club name, so the eyebrow says "Seura". */
-  showClubEyebrow: boolean;
   counts?: HomeCounts;
+  /** The club-wide season record (all teams; see above). */
   vuosi: HomeSummary['vuosi'];
   onPlayers?: () => void;
   onTeams?: () => void;
   onPersonnel?: () => void;
+  /** Opens Tilastot (the record's own numbers in full). */
+  onRecord?: () => void;
   t: TFunction;
 }) {
   const seasonLabel = vuosi && vuosi.label !== 'off-season' ? vuosi.label : null;
-  const eyebrow = [
-    showClubEyebrow ? t('startScreen.tabTeam', 'Club') : null,
-    seasonLabel ? `${t('startScreen.dashSeason', 'Season')} ${seasonLabel}` : null,
-  ].filter(Boolean).join(' · ');
   const showRecord = !!vuosi && vuosi.gamesPlayed > 0;
-  const stat = (n: number | undefined, label: string, onClick: (() => void) | undefined, testId: string, first = false) => (
+  const tile = (n: number | undefined, label: string, Icon: React.ComponentType<{ className?: string }>, onClick: (() => void) | undefined, testId: string) => (
     <button
       type="button"
       onClick={onClick}
       disabled={!onClick}
       data-testid={testId}
-      className={`relative flex min-h-16 min-w-0 flex-col items-start justify-center gap-1 rounded-[14px] px-1.5 py-1.5 text-left transition-colors ${HOME_FOCUS} ${
-        // A straight hairline between the counts; an inset shadow followed the
-        // rounded corner and drew a bracket.
-        first ? '' : 'before:absolute before:inset-y-1.5 before:left-0 before:w-px before:bg-hairline'
-      } ${onClick ? 'hover:bg-white/[0.04] active:bg-white/[0.06]' : 'cursor-not-allowed opacity-40'}`}
+      className={`flex min-h-[104px] min-w-0 flex-col items-start gap-1 rounded-[14px] bg-white/[0.03] p-2.5 text-left ring-1 ring-inset ring-white/10 transition-colors ${HOME_FOCUS} ${
+        onClick ? 'hover:bg-white/[0.06] active:bg-white/[0.08]' : 'cursor-not-allowed opacity-40'
+      }`}
     >
-      {n === undefined ? (
-        <span className="font-display text-[34px] font-extrabold italic leading-none text-ink-3" aria-hidden="true">–</span>
-      ) : (
-        <span className="s1-numeral pr-[3px] font-display text-[34px] font-extrabold italic leading-none tabular-nums">{n}</span>
-      )}
-      <span className="flex max-w-full items-center text-xs font-medium text-ink-2">
-        <span className="truncate">{label}</span>
-        <HomeIcon name="chev" className="h-3 w-3 flex-shrink-0 text-ink-3" strokeWidth={2} />
+      <span className="flex w-full items-center justify-between text-ink-2" aria-hidden="true">
+        <Icon className="h-5 w-5" />
+        <HomeIcon name="chev" className="h-4 w-4 text-ink-3" strokeWidth={2} />
       </span>
+      {n === undefined ? (
+        <span className="mt-auto font-display text-[30px] font-extrabold italic leading-none text-ink-3" aria-hidden="true">–</span>
+      ) : (
+        <span className="s1-numeral mt-auto pr-[3px] font-display text-[30px] font-extrabold italic leading-none tabular-nums">{n}</span>
+      )}
+      {/* "Taustahenkilöt" does not fit a third of a phone: the FI string carries a soft hyphen at the
+          compound ("Tausta-henkilöt"), so it breaks there and nowhere else. */}
+      <span className="max-w-full text-[13px] font-semibold leading-tight text-ink-2 [hyphens:manual] [overflow-wrap:anywhere]">{label}</span>
     </button>
   );
+  const recordChip = (n: number, short: string, tone: string, testId: string) => (
+    <span className="inline-flex h-7 items-center gap-1 rounded-full bg-white/[0.05] px-2.5 text-[14px] font-semibold text-ink-2" data-testid={testId}>
+      <span className={`font-display text-[16px] font-extrabold italic tabular-nums ${tone}`}>{n}</span>
+      {short}
+    </span>
+  );
+  const recordAria = vuosi
+    ? t('startScreen.clubRecordAria', '{{label}}: {{games}}, {{wins}}, {{draws}}, {{losses}}', {
+        label: t('startScreen.clubRecordLabel', 'Season record · all teams'),
+        games: t('startScreen.clubRecordGames', '{{count}} games', { count: vuosi.gamesPlayed }),
+        wins: t('seasonTournamentModal.recordWins', '{{count}} wins', { count: vuosi.wins }),
+        draws: t('seasonTournamentModal.recordDraws', '{{count}} draws', { count: vuosi.ties }),
+        losses: t('seasonTournamentModal.recordLosses', '{{count}} losses', { count: vuosi.losses }),
+      })
+    : '';
+  const recordBody = vuosi && (
+    <>
+      <span className="block text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-3" aria-hidden="true">
+        {t('startScreen.clubRecordLabel', 'Season record · all teams')}
+      </span>
+      <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5" aria-hidden="true">
+        <span className="mr-0.5 text-[15px] font-medium text-ink-2">{t('startScreen.clubRecordGames', '{{count}} games', { count: vuosi.gamesPlayed })}</span>
+        {recordChip(vuosi.wins, t('startScreen.clubRecordWin', 'W'), 'text-win', 'club-record-wins')}
+        {recordChip(vuosi.ties, t('startScreen.clubRecordDraw', 'D'), 'text-draw', 'club-record-draws')}
+        {recordChip(vuosi.losses, t('startScreen.clubRecordLoss', 'L'), 'text-loss', 'club-record-losses')}
+      </span>
+    </>
+  );
   return (
-    // px-4, not the other heroes' p-5: at 320px the third-width counts need
-    // the room for "Joukkueet" and its chevron without truncating.
     <div className="s1-hero s1-hero-quiet px-4 py-5 text-ink" data-testid="club-card">
-      {eyebrow && (
-        <span className="block text-xs font-semibold uppercase tracking-[0.09em] text-ink-3">{eyebrow}</span>
+      <h2 className="break-words font-display text-[34px] font-bold leading-none tracking-[0.005em] text-ink">{title}</h2>
+      {seasonLabel && (
+        <p className="mt-1.5 text-[15px] text-ink-2" data-testid="club-card-season-label">
+          {t('startScreen.dashSeason', 'Season')} {seasonLabel}
+        </p>
       )}
-      <h2 className={`${eyebrow ? 'mt-2' : ''} break-words font-display text-[34px] font-bold leading-none tracking-[0.005em] text-ink`}>
-        {title}
-      </h2>
-      <div className="-mx-1.5 mt-4 grid grid-cols-3">
-        {stat(counts?.players, t('startScreen.rowPlayers', 'Players'), onPlayers, 'club-count-players', true)}
-        {stat(counts?.teams, t('startScreen.rowTeams', 'Teams'), onTeams, 'club-count-teams')}
-        {stat(counts?.personnel, t('startScreen.clubCountPersonnel', 'Staff'), onPersonnel, 'club-count-personnel')}
+      <div className="mt-4 grid grid-cols-3 gap-2">
+        {tile(counts?.players, t('startScreen.rowPlayers', 'Players'), HiOutlineUser, onPlayers, 'club-count-players')}
+        {tile(counts?.teams, t('startScreen.rowTeams', 'Teams'), HiOutlineUserGroup, onTeams, 'club-count-teams')}
+        {tile(counts?.personnel, t('startScreen.rowPersonnel', 'Personnel'), HiOutlineIdentification, onPersonnel, 'club-count-personnel')}
       </div>
       {showRecord && (
-        <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-hairline pt-3 text-[13px] text-ink-2" data-testid="club-card-season">
-          <span
-            className="whitespace-nowrap font-display text-lg font-bold italic leading-none tabular-nums"
-            title={t('startScreen.dashRecordTitle', 'Wins - draws - losses')}
-          >
-            <span className="sr-only">{t('startScreen.dashRecordTitle', 'Wins - draws - losses')}: </span>
-            <span className="text-win">{vuosi.wins}</span>
-            <span className="text-ink-3">-</span>
-            <span className="text-draw">{vuosi.ties}</span>
-            <span className="text-ink-3">-</span>
-            <span className="text-loss">{vuosi.losses}</span>
-          </span>
+        <div className="mt-4 border-t border-hairline pt-3">
+          {onRecord ? (
+            <button
+              type="button"
+              onClick={onRecord}
+              aria-label={recordAria}
+              className={`-mx-1.5 flex w-[calc(100%+12px)] items-center gap-2 rounded-[12px] px-1.5 py-1 text-left hover:bg-white/[0.04] ${HOME_FOCUS}`}
+              data-testid="club-card-season"
+            >
+              <span className="min-w-0 flex-1">{recordBody}</span>
+              <HomeIcon name="chev" className="h-4 w-4 flex-shrink-0 text-ink-3" strokeWidth={2} />
+            </button>
+          ) : (
+            <div role="group" aria-label={recordAria} data-testid="club-card-season">
+              {recordBody}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -23,6 +23,12 @@ export interface SetupWizardGateInput {
   isFirstTimeUser: boolean;
   hasTeam: boolean;
   hasCompetition: boolean;
+  /**
+   * The coach has at least one own drill or practice (owner 2026-12-18, r32): a
+   * Treenit coach is not new, even without a team. They can add a team later
+   * from the Pelit tab.
+   */
+  hasTrainingData: boolean;
   /** The account's settings say the wizard was finished or skipped. */
   accountWizardSeen: boolean;
   /** This device's flag (or a session dismissal) says so. */
@@ -36,6 +42,7 @@ export function isSetupWizardEligible(input: SetupWizardGateInput): boolean {
     input.isFirstTimeUser &&
     !input.hasTeam &&
     !input.hasCompetition &&
+    !input.hasTrainingData &&
     !input.accountWizardSeen &&
     !input.deviceWizardSeen
   );

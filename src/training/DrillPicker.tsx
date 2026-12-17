@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiMagnifyingGlass, HiOutlinePencilSquare, HiStar, HiXMark } from 'react-icons/hi2';
+import { HiMagnifyingGlass, HiOutlineInformationCircle, HiOutlinePencilSquare, HiStar, HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import {
@@ -11,6 +11,7 @@ import {
   chipStyle,
   groupedListStyle,
   iconButtonCancelStyle,
+  iconButtonEditStyle,
   searchInputStyle,
   sectionLabelStyle,
   secondaryButtonStyle,
@@ -19,6 +20,7 @@ import {
 } from '@/styles/modalStyles';
 import { DrillDiagramThumb } from './DrillDiagramBoard';
 import TrainingModal from './TrainingModal';
+import DrillPreviewSheet, { useLongPress } from './DrillPreviewSheet';
 import { ageLabel, categoryLabel, drillAgeLabel, focusTagLabel, shelfLabel } from './DrillEditor';
 import {
   DRILL_SHELVES,
@@ -31,7 +33,9 @@ import {
   type DrillShelf,
   type PickerSection,
 } from './drillBrowse';
-import { AGE_PRESETS, ageKey, parseAgeKey, playerRangeText, tagsIn, type AgeRange } from './drillLibrary';
+import { AGE_PRESETS, ageKey, parseAgeKey, playerRangeText, starterDrillsFor, tagsIn, type AgeRange, type SportFilter } from './drillLibrary';
+import SportChoice from './SportChoice';
+import type { GameType } from '@/types/game';
 import { TRAINING_LIMITS, type Drill, type TrainingSession } from './types';
 
 /** The player-count filter's choices. */
@@ -127,6 +131,7 @@ export default function DrillPicker({
   onClose,
   initialShelf,
   practiceAge = null,
+  sport,
 }: {
   drills: Drill[];
   /** The read-only MatchOps starter drills. */
@@ -146,8 +151,20 @@ export default function DrillPicker({
   initialShelf?: DrillShelf;
   /** The practice's age group (#31): the age filter starts on it. */
   practiceAge?: PracticeAge | null;
+  /**
+   * The practice's sport (owner r18; the session editor always gives it, r19): the "Laji" filter shows
+   * in view and starts on it, and the starter drills are that sport's (futsal: the indoor ones on the
+   * futsal floor). Left out, the given `starterDrills` show as they are, with no sport filter.
+   */
+  sport?: GameType;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [sportFilter, setSportFilter] = useState<SportFilter>(sport ?? 'all');
+  const starterSport: GameType = sportFilter === 'all' ? (sport ?? 'soccer') : sportFilter;
+  const starters = useMemo(
+    () => (sport ? starterDrillsFor(i18n?.language, starterSport) : starterDrills),
+    [sport, starterDrills, i18n?.language, starterSport],
+  );
   const collapse = useCollapsingHeader();
   const [query, setQuery] = useState('');
   const [shelf, setShelf] = useState<DrillShelf | 'own' | null>(initialShelf ?? null);
@@ -155,10 +172,19 @@ export default function DrillPicker({
   const [players, setPlayers] = useState<number | null>(null);
   const [ageValue, setAgeValue] = useState(() => ageKey(practiceAge?.range));
   const age = useMemo(() => parseAgeKey(ageValue), [ageValue]);
-  useEscapeToClose(true, onClose);
+  // P: the preview sheet over the list owns Escape and back while it is open.
+  const [preview, setPreview] = useState<Drill | null>(null);
+  useEscapeToClose(true, onClose, !preview);
   useModalHardwareBack(true, onClose);
 
-  const all = useMemo(() => [...drills, ...starterDrills], [drills, starterDrills]);
+  const all = useMemo(
+    () => [...drills, ...starters].filter((d) => !sport || sportFilter === 'all' || d.gameType === sportFilter),
+    [drills, starters, sport, sportFilter],
+  );
+  const longPress = useLongPress((row) => {
+    const d = all.find((x) => x.id === row.dataset.drillId);
+    if (d) setPreview(d);
+  });
   const usage = useMemo(() => drillUsage(sessions), [sessions]);
   const lastTheme = useMemo(() => lastThemeDrillIds(sessions, theme, sessionId), [sessions, theme, sessionId]);
   const themeMatch = useMemo(() => readTheme(theme), [theme]);
@@ -213,19 +239,19 @@ export default function DrillPicker({
     const note = noteText(d);
     const range = playerRangeText(d);
     return (
-      <li key={d.id} className={ROW}>
+      <li key={d.id} className={`${ROW} flex items-stretch`}>
         <button
           type="button"
           onClick={() => onPick(d)}
-          className="flex min-h-[72px] w-full items-start gap-3 py-3 pl-4 pr-3 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
+          {...longPress}
+          className="flex min-h-[72px] min-w-0 flex-1 items-start gap-3 py-3 pl-4 pr-1 text-left transition-colors select-none [-webkit-touch-callout:none] hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action"
           data-testid={d.source === 'starter' ? 'drill-picker-starter' : 'drill-picker-item'}
           data-drill-id={d.id}
         >
-          {d.diagram && (
-            <div className="w-[76px] flex-shrink-0 overflow-hidden rounded-[10px]">
-              <DrillDiagramThumb diagram={d.diagram} gameType={d.gameType} fallbackWidth={76} />
-            </div>
-          )}
+          {/* Polish #2: one square shape for every row; a drill without a drawing shows the no-picture tile. */}
+          <div className="drill-pic w-[76px] flex-shrink-0 overflow-hidden" data-testid="drill-picker-thumb">
+            <DrillDiagramThumb diagram={d.diagram} fallbackWidth={76} square kind={d.category} />
+          </div>
           <span className="min-w-0 flex-1">
             <span className="flex items-start gap-1.5">
               {d.isFavorite && <HiStar className="mt-0.5 h-4 w-4 flex-shrink-0 text-action" aria-label={t('training.drills.favorite', 'Favourite')} />}
@@ -255,6 +281,16 @@ export default function DrillPicker({
               </span>
             )}
           </span>
+        </button>
+        {/* P: the drill before it goes in (also a long press on the row) */}
+        <button
+          type="button"
+          onClick={() => setPreview(d)}
+          aria-label={t('training.picker.preview', 'Show the drill: {{name}}', { name: d.name })}
+          className={`${iconButtonEditStyle} my-auto mr-1.5 flex-shrink-0`}
+          data-testid="drill-picker-info"
+        >
+          <HiOutlineInformationCircle className="h-6 w-6" aria-hidden="true" />
         </button>
       </li>
     );
@@ -290,7 +326,7 @@ export default function DrillPicker({
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder={t('training.picker.searchPlaceholder', 'Search by name or tag…')}
+                  placeholder={t('training.picker.searchPlaceholder', 'Search by name or theme…')}
                   className={`${searchInputStyle} pr-12 [&::-webkit-search-cancel-button]:hidden`}
                   data-testid="drill-picker-search"
                 />
@@ -306,11 +342,23 @@ export default function DrillPicker({
                 )}
               </label>
 
+              {/* "Laji" (owner r18; r19: every coach, in view): starts on the practice's sport. */}
+              {sport && (
+                <SportChoice<SportFilter>
+                  t={t}
+                  value={sportFilter}
+                  onPick={setSportFilter}
+                  label={t('training.sport.label', 'Sport')}
+                  all={t('training.drills.all', 'All')}
+                  testId="drill-picker-sport"
+                />
+              )}
+
               {/* Categories (#14): all, the browse categories present, the coach's own */}
               <div
                 role="group"
                 aria-label={t('training.picker.categories', 'Categories')}
-                className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
+                className="no-scrollbar scroll-fade-x -mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
                 data-testid="drill-picker-shelves"
               >
                 <button type="button" className={chip(!shelf)} aria-pressed={!shelf} onClick={() => setShelf(null)} data-testid="drill-picker-shelf-all">
@@ -342,7 +390,7 @@ export default function DrillPicker({
               </div>
 
               {/* The ages (#31), the player count and the focus tags */}
-              <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1" data-testid="drill-picker-tags">
+              <div className="no-scrollbar scroll-fade-x -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1" data-testid="drill-picker-tags">
                 <AgeFilterSelect value={ageValue} onChange={setAgeValue} options={ageOptions} testId="drill-picker-age" />
                 {anyCount && (
                   <label className="relative flex-shrink-0">
@@ -384,7 +432,7 @@ export default function DrillPicker({
     >
       {nothing ? (
         <p className={`${subtextStyle} px-1 py-6 text-center`} data-testid="drill-picker-empty">
-          {t('training.session.noDrills', 'Your drill library is empty. Design a new drill, or add drills under Training > Drills.')}
+          {t('training.session.noDrills', 'No drills in the library yet. Add them under Training > Drills.')}
         </p>
       ) : sections.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-8 text-center" data-testid="drill-picker-no-results">
@@ -427,6 +475,16 @@ export default function DrillPicker({
             );
           })}
         </>
+      )}
+      {preview && (
+        <DrillPreviewSheet
+          drill={preview}
+          onAdd={() => {
+            setPreview(null);
+            onPick(preview);
+          }}
+          onClose={() => setPreview(null)}
+        />
       )}
     </TrainingModal>
   );

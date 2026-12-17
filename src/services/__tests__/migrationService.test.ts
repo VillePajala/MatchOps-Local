@@ -220,6 +220,27 @@ function createMockCloudStore() {
     saveTrainingSession: jest.fn(async (t: unknown) => t),
     getDrills: jest.fn().mockResolvedValue([]),
     getTrainingSessions: jest.fn().mockResolvedValue([]),
+    // The read-back after the upload: what the cloud holds = what it had + what was saved.
+    getTrainingEntityIds: jest.fn(async (): Promise<{ drills: Set<string>; trainingSessions: Set<string> }> => {
+      const settledIds = async (mock: jest.Mock): Promise<string[]> => {
+        const ids: string[] = [];
+        for (let i = 0; i < mock.mock.calls.length; i++) {
+          try {
+            await mock.mock.results[i]?.value;
+            ids.push((mock.mock.calls[i][0] as { id: string }).id);
+          } catch {
+            // a refused save: not in the cloud
+          }
+        }
+        return ids;
+      };
+      const cloudDrills: string[] = ((await mockInstance.getDrills()) as Array<{ id: string }>).map((d) => d.id);
+      const cloudSessions: string[] = ((await mockInstance.getTrainingSessions()) as Array<{ id: string }>).map((d) => d.id);
+      return {
+        drills: new Set([...cloudDrills, ...(await settledIds(mockInstance.saveDrill))]),
+        trainingSessions: new Set([...cloudSessions, ...(await settledIds(mockInstance.saveTrainingSession))]),
+      };
+    }),
     // First read = the pre-upload check of what the cloud already has (a fresh account:
     // nothing); later reads = verification after the upload.
     getPlayers: jest.fn().mockResolvedValueOnce([]).mockResolvedValue([mockPlayer]),
@@ -519,7 +540,9 @@ describe('migrationService', () => {
       expect(cloud.saveDrill).not.toHaveBeenCalled();
     });
 
-    it('a failed session upload is reported as a warning, not lost silently', async () => {
+    // r31: a practice is the coach's data like a game - a failed upload fails the move
+    // (it was a warning, and the move reported success).
+    it('a failed session upload fails the move, not lost silently', async () => {
       const local = createMockLocalStore();
       local.getTrainingSessions.mockResolvedValue([TestFixtures.training.session()]);
       const cloud = createMockCloudStore();
@@ -529,7 +552,8 @@ describe('migrationService', () => {
       const result = await migrateLocalToCloud(() => {});
       errorLog.mockRestore();
 
-      expect(result.warnings.join(' ')).toMatch(/Failed to upload trainingSession/);
+      expect(result.success).toBe(false);
+      expect(result.errors.join(' ')).toMatch(/Failed to upload trainingSession/);
     });
   });
 
@@ -744,11 +768,33 @@ describe('migrationService', () => {
       const mockLocal = createMockLocalStore();
       mockLocal.getPlayers.mockResolvedValue([]);
       mockLocal.getGames.mockResolvedValue({});
+      mockLocal.getTeams.mockResolvedValue([]);
+      mockLocal.getSeasons.mockResolvedValue([]);
+      mockLocal.getTournaments.mockResolvedValue([]);
+      mockLocal.getAllPersonnel.mockResolvedValue([]);
 
       const result = await hasLocalDataToMigrate();
 
       expect(result.hasData).toBe(false);
       expect(result.checkFailed).toBe(false);
+    });
+
+    /** @critical r30: a coach who uses only Treenit still has data to move */
+    it('counts the training planner: only drills, or only practices, is data', async () => {
+      const mockLocal = createMockLocalStore();
+      mockLocal.getPlayers.mockResolvedValue([]);
+      mockLocal.getGames.mockResolvedValue({});
+      mockLocal.getTeams.mockResolvedValue([]);
+      mockLocal.getSeasons.mockResolvedValue([]);
+      mockLocal.getTournaments.mockResolvedValue([]);
+      mockLocal.getAllPersonnel.mockResolvedValue([]);
+      expect((await hasLocalDataToMigrate()).hasData).toBe(false);
+      mockLocal.getDrills.mockResolvedValue([{ id: 'drill_1' } as never]);
+      expect((await hasLocalDataToMigrate()).hasData).toBe(true);
+
+      mockLocal.getDrills.mockResolvedValue([]);
+      mockLocal.getTrainingSessions.mockResolvedValue([{ id: 'session_1' } as never]);
+      expect((await hasLocalDataToMigrate()).hasData).toBe(true);
     });
 
     it('should return checkFailed: true on error', async () => {
@@ -776,6 +822,18 @@ describe('migrationService', () => {
       expect(summary.personnel).toBe(1);
       expect(summary.teamRosters).toBe(1);
       expect(summary.settings).toBe(true);
+    });
+
+    /** r30: the pre-sign-in offer counts these; only drills must still be offered */
+    it('counts drills and practices', async () => {
+      const mockLocal = createMockLocalStore();
+      mockLocal.getDrills.mockResolvedValue([{ id: 'drill_1' }, { id: 'drill_2' }] as never);
+      mockLocal.getTrainingSessions.mockResolvedValue([{ id: 'session_1' }] as never);
+
+      const summary = await getLocalDataSummary();
+
+      expect(summary.drills).toBe(2);
+      expect(summary.trainingSessions).toBe(1);
     });
 
     it('should count team roster entries correctly', async () => {

@@ -1,5 +1,26 @@
 # Training planner plan (Harjoitukset, inside MatchOps)
 
+**Released to everyone (2026-12-09, PR `feat/treenit-release`):** Treenit is on for every coach,
+cloud and local mode, with no SQL grant - the code switch `TRAINING_FOR_EVERYONE` in
+`src/training/feature.ts` is the one rollback (false = only accounts with the `training` flag see
+the UI). The training data paths (cloud->local download and delete-cloud check, launch hydration,
+the deletion pass, sync, backup, migration, data / account deletion) are never gated. The basic
+layout has a "Treenit" row that opens the whole planner; the tab carries an "Uusi" badge until first
+opened; a one-time "Näin aloitat" card on the tab; the Pelit training row shows only for coaches
+with a practice or a slot. Groups (`TRAINING_GROUPS_ENABLED`), the club layer and the AI sketch
+(labs) stay off. LATER (after the 1-2 month watch): remove the flag, the switch and the prod
+`account_features` training rows (release review 1.3 option A).
+
+**Structure (2026-12-10, owner, pre-release phase 1 S, PR `feat/treenit-structure`):** Treenit opens with a
+segmented control "Tapahtumat | Harjoitteet" (kept per device). Tapahtumat: one "+ Uusi harjoitustapahtuma"
+(a sheet: Tyhjä · Teemasta · Kuvasta (AI)), the month calendar / week / list unchanged, then Treeniasetukset
+and Lämmittely. Harjoitteet: the drill library in place (no longer a modal behind a row), own +
+Perusharjoitteet with the filters; "+ Uusi harjoite" opens a sheet Käsin · Luonnoksesta (AI) · Kuvasta (AI),
+or the editor at once when the AI is not connected (a one-row sheet is a wasted tap). AI rows only with the
+AI connected (labs + consent + key). The "Näin aloitat" card says where things are and its "Selaa
+perusharjoitteita" opens Harjoitteet on the starters; the "Uusi" badge also goes on a swipe to Treenit and
+shows on the basic layout's Treenit row.
+
 **Status (2026-12-04):** owner decisions of 2026-12-04 recorded (all open questions closed, section
 11). **The MVP starts now** on coaches' own accounts, behind an account flag. **Built so far
 (PR 1, foundation, branch `feat/training-p1-foundation`):** the data model (`src/training/`),
@@ -137,14 +158,19 @@ coach's whole week - not a separate "MatchOps Practice" app. One install, one ac
 
 | fi | en | Code |
 |---|---|---|
-| Harjoitukset | Training | `training.*` i18n keys, `src/training/` |
-| harjoitus | training session | `TrainingSession` |
+| Treenit (the tab) | Training | `training.*` i18n keys, `src/training/` |
+| harjoitustapahtuma (Palloliitto's term; owner 2026-12-10, replaces "harjoitus"; inflected: harjoitustapahtuman, -tapahtumaa, -tapahtumat, -tapahtumassa, -tapahtumaan) | practice session | `TrainingSession` |
 | harjoite | drill | `Drill` |
+| Painopisteet (a drill's list; was "Valmennuspisteet", share heading was "Tavoitteet") | Key points | `coachingPoints` (+ `pointsHeading`, default `goals`) |
+| Teemat (a drill's tags; were "Painopisteet") | Themes | `focusTags` |
 | osio | block | `TrainingBlock` |
 | pisteet / piste | stations / station | `Station` |
-| Harjoituskortti | Practice Card | `PracticeCard` component |
+| Harjoituskortti (internal name; the UI says "avattu harjoitustapahtuma") | Practice Card | `PracticeCard` component |
 | harjoitepankki | drill bank (club) | `drill_banks` |
 | läsnäolo | attendance | `attendance` |
+
+Where space is very tight (calendar cells, the Home training row, share file names) only the time and the
+theme show, without the word "harjoitustapahtuma" (owner 2026-12-10). "Harjoitusvuoro" (practice slot) keeps its name.
 
 ---
 
@@ -653,6 +679,10 @@ refuses unknown columns, and a team-less session needs the NULL).
 Tavoitteet, else `technical` / `tactical`). Applied to **staging only**; **production needs it
 before this PR merges** (PostgREST refuses unknown columns). The diagram needed no DB change
 (`drills.diagram` is any JSONB object).
+**Superseded by migration 085 (r29 O10, owner 2026-12-17):** Painopisteet / Tekninen sisältö /
+Taktinen sisältö are three different lists, not heading choices. `coaching_points` is always
+Painopisteet; `drills.technical_points` / `tactical_points` are optional lists of their own;
+`points_heading` is no longer read or written.
 
 - **Diagram v2** (`DRILL_DIAGRAM_VERSION = 2`, `src/training/types.ts`). Every new field is
   optional except `texts` (an empty list): players `gk`, objects `rot` / `label` (coach name tag)
@@ -739,9 +769,37 @@ the new categories would otherwise be refused by the cloud and stay unsynced).
   picture); **nothing new is stored**. The guiding principle "every harjoite goes to the library"
   holds as built in PR 2: a harjoite designed inside a practice is saved to the library, editing one
   asks Päivitä kirjastoon / Tallenna uutena versiona / Vain tähän harjoitukseen.
-- **#8 "Jaa"** (Practice Card header): **PDF tulostettavaksi** (A4 landscape, two columns) or
-  **Kuvat puhelimeen** (1080 x 1920 portrait PNGs, one per screen-height chunk, the last cropped
-  to its content). Content: a title band (theme, date, time range, age group, place, coaches,
+- **#8 "Jaa"** (Practice Card header): **PDF-tiedosto** or **Kuvat puhelimeen**, both in the
+  "Ottelulehti" style the owner chose on 2026-12-10 (a matchday programme: a navy band with a
+  slanted cut, big italic Barlow Condensed titles, amber numbers and times, Inter body text, white
+  paper; mock-ups ottelulehti-a..d). The images are 1080 px wide with body text at 34 px (about
+  13 px on a phone screen). The PDF has A4 portrait pages at the mock-ups' sizes (owner
+  2026-12-10, after a 1:2 phone-page try left page 1 half empty): **page 1 is the whole practice**
+  - the band (team and age group, theme, weekday, big date, time range, place, coaches), the
+  running order as a horizontal strip of tiles (clock time, name, the harjoite's number; widths by
+  minutes; a bare block such as a drinks break is a pale tile without a number), a 2-column grid of
+  every harjoite's picture (number tab, "N vaihetta", name, time, minutes) sized so that all fit,
+  and **"Mukaan kentälle"** in the free grid cell. With more than 6 harjoitteet the grid goes on
+  to page 2 (8 a page) before the details. The phone overview ("01-yleiskuva.png") has the same
+  parts stacked. "Mukaan kentälle" lists every harjoite's equipment together, one tick box per
+  thing. The equipment comes from the library drill each harjoite was copied from (`drillId`: own
+  and starter drills; a harjoite without one adds nothing). The same thing is one row: singular /
+  plural and case merge (maali / maalia), colours in brackets merge, and the LARGEST quantity
+  wins since the drills are run one after another; a per-player / per-pair / per-triangle amount
+  is counted with the practice's player count when known ("14 palloa (1 / pelaaja)"), a per-square
+  / per-group amount with the drill's own group size from its name ("Rondo 4v1": 5 a square). One
+  that cannot be counted is a note on the same row ("10 palloa (+2 / ruutu)"), never a second row.
+  Balls first, then cones, goals, bibs, the rest. The band's team is the practice's team, else the
+  coach's only team. The share loads its own fonts before drawing (public/fonts/share: Inter and
+  Barlow Condensed, same-origin for the CSP, precached for offline; at most 5 s), and every text is
+  measured in the font actually drawn, so a fallback font never overlaps (owner's bug report
+  2026-12-10: the real app had drawn in the system font).
+  Then ONE image / PDF page per harjoite ("02-<name>.png" ...): a strip with the practice and
+  "n / N" (in the PDF: the practice, the weekday and date, the team), the big outlined number, its type, name, time range, minutes and player count, the big
+  picture, for a phased drill its frames as numbered steps, the instructions, Tavoitteet,
+  Helpota / Vaikeuta and Välineet. A harjoite is never split: one too long gets a smaller picture
+  (to half), then smaller text (to 80 %), and only then its longest texts end with "…". A phased
+  drill's tile shows its key frame (the most arrows) with an "n vaihetta" badge. Content: a title band (theme, date, time range, age group, place, coaches,
   expected count, length), the timeline with clock times and the end, each harjoite with its
   picture (drawn by the app's own v2 board), paragraphs and goals list under its heading, for a
   part in groups who leads where (A: group - coach; B: pistes with their coach and the rotation by
@@ -876,6 +934,323 @@ The owner used the Iteration 2 build and gave two observations about the diagram
   its area); T15's landscape height check follows the bar.
 - **Open:** "Neljännes" is not offered (it would need its own pitch markings); the owner's list
   named it - offer it only if wanted, with a quarter-pitch drawing.
+- **Done 2026-12-12 (PR #1215, owner-approved mockup option A "Oikea neljännes", `r8-quarter`):**
+  "Neljännes" / "Quarter" is offered (menu: Koko kenttä · Puolikas · Neljännes · Ruutu; pictogram =
+  the pitch outline with one quarter filled). It draws a TRUE quarter of a full pitch, goal end at
+  the top, never display-turned (`drawQuarterPitch` in `trainingPitch.ts`): the match drawing of the
+  whole pitch clipped to its top-left quarter - touchline left, half the goal line with the corner
+  arc, half the goal and its net on the top-right cut corner, half the penalty area / goal area /
+  penalty arc, the penalty spot, the halfway line at the bottom, a quarter of the centre circle. The
+  right edge (the pitch's long centre line, where the quarter was cut) is a faint dashed line. Old
+  stored quarter diagrams are not rewritten; they get the new markings.
+- **Later: C** (owner 2026-12-12: "it's cool", do later; mockups `r8-quarter/quarter-C-sijaintikartta`
+  and `quarter-C-picker`): the coach picks WHICH quarter (left / right side) and a small location
+  map shows it. Prepared: `drawQuarterPitch` takes `mirror` (default false = the left-hand quarter);
+  C adds a stored `quarterSide: 'left' | 'right'` on the diagram, passes it to that flag through
+  `paintTrainingPitch`, plus the location label / picker UI. The board's coordinates stay the same
+  (a mirrored quarter is the same 34 x 52.5 m rectangle). No stored field or UI exists yet.
+- **Done 2026-12-12 (PR #1215, goals on a line; owner screenshot of an "Iso maali" cut off on the
+  quarter's top line):** a goal or small goal put down, dragged or added near one of the area's lines
+  snaps so its POSTS sit on the line and its net faces OUT (`snapGoalToLine` in `diagram.ts`). The
+  lines: the area's four edges (goal line, touchlines, a half's / quarter's halfway line, the
+  quarter's dashed cut edge, the Ruutu square's edges) and the full pitch's halfway line (the net
+  toward the side it was put on). Turn: 0 top, 180 bottom, 270 left, 90 right. Snap distance:
+  the goal's depth x 1.25 from its point (`GOAL_SNAP_DEPTHS`; ~4 px past the depth on the editor,
+  grows with the size); no snap further in. Stored as before: a goal ON a line is the edge coordinate
+  with the outward turn (`goalOnLine`), so stored points stay on the board and an old goal at y 0 /
+  rot 0 is drawn correctly too; the board draws it half its depth out (posts on the drawn line, 5 px
+  in from the board edge). Snap-to-grid runs first, the line snap after; a drag stays one undo step;
+  arrow-key nudges never snap. "Käännä" turns it freely (it leaves the line's facing); moved along a
+  line again it faces out again. In a moved / turned / mirrored group only a goal that already sat on
+  a line is snapped (it keeps to its line). No clipping: the editor's board lets items reach into its
+  grass band, and (fixed 2026-12-13, owner bug report: the board jumped when a goal reached a
+  line) the editor's run-off at both ends is FIXED per area and screen, room for a goal's whole net
+  at 100 % (`editorMargins`: `GOAL_SHAPE_R` depth, 17-24 px; the pitch up to 4 % smaller for it, the
+  sheet rows of the mockups kept except the quarter at 360 x 780, which shows one row instead of
+  two); the sides keep their margins, so a net on a side line and a larger goal's net draw on over
+  the margin (hidden only under the bar, the sheet or past the screen's edge), and the pitch never
+  moves for a goal. A selected goal's turn handle sits on the side with room on the screen (a goal
+  on a line: the field side, `DiagramHandle.offset` 180), never under the sheet or the bar, zoomed
+  too; the read view, cards, fullscreen, run hero and the share picture / PDF
+  get a run-off frame that holds the net (`goalLineBleed`, at most 15 % of the picture's width).
+- **Done 2026-12-13 (PR #1215, owner-approved mockups `r9-menu`):** the editor's "..." menu is KENTTÄ
+  (one row of four pictograms: Koko · Puolikas · Neljännes · Ruutu, the chosen one ringed amber),
+  Ruudukkoon kiinnitys, Joukkueiden värit, Valitse useita ("tai paina merkkiä pitkään"), Näin piirrät
+  and a separate red Tyhjennä; Merkkien koko and Valmiit asettelut are the sheet's chips only, the
+  phase rows moved to the phase menu. Tapping the ACTIVE phase number (a small chevron in its pill,
+  dots mode too) opens "VAIHE n / N": Monista vaihe (a copy WITH its arrows right after it -
+  `duplicateFrame`; "+" still adds one without arrows; off at the six-phase cap with the reason),
+  Aiemmaksi / Myöhemmäksi, Poista vaihe; with one phase only Monista and a note. Back, Escape and a tap
+  outside close it; each action is one undo step. The sheet's hint line is fuller per tool and has a
+  "?" that, like Näin piirrät, opens the guide ("Näin se toimii") at its new "Piirrä harjoite"
+  section (badge "Uusi", 11 lines incl. goals on a line and the phase menu) over the editor; back
+  returns to the editor.
+- **Done 2026-12-13 (PR #1215, smart guides, owner-approved):** "Ruudukkoon kiinnitys" in "..." is
+  now ONE row "Kiinnitys" with three choices: Apuviivat (default) · Ruudukko · Pois. Apuviivat: while
+  an item or a group (its box centre) is dragged, a thin dashed amber line shows when its centre is
+  level with another player's, thing's, text's or area's centre, or with a landmark of the area (its
+  own centre lines; on a pitch the long centre line, the penalty spots, the middles of the penalty and
+  goal areas, the halfway line on the full pitch; `pitchLandmarks`), and the item is pulled onto it
+  within 6 screen px (`GUIDE_SNAP_PX`, turned into board units for the board's size and zoom at each
+  drag, so it feels the same everywhere); moving on past it lets go (worked out from the finger's whole
+  move, nothing kept). Arrow ends are not candidates (they sit on players already; their many points
+  would make the guides jump). Candidates are sorted once at the drag's start (`alignTargets`), a move
+  is two binary searches. Ruudukko = the grid snap as before (no guides); Pois = neither. The goal
+  line snap applies in every mode. The guides live only in the editor's state (never in the drill, a
+  picture or the PDF). The choice is kept per device (`localStorage` `matchops.training.diagramSnap`,
+  like the other training view choices); the old grid switch was never stored (it reset each time the
+  editor opened), so there was nothing to migrate. The guide's "Piirrä harjoite" gained an Apuviivat
+  line.
+- **Done 2026-12-13 (PR #1215, "Kentän viivat", owner-approved mockups `r10-viivat`):** a drill-wide
+  `DrillDiagram.lines?: 'all' | 'bounds' | 'faint'` (absent = all, `linesOf`; `withLines` drops the key
+  at all; an unknown value reads as all in `normalizeDrillDiagram`; no DB migration, the diagram is
+  JSONB). Reducer `{ type: 'lines', value }`, one undo step, the whole drill (every phase). Drawn by
+  the one painter (`paintTrainingPitch` `linesStyle`), so the editor, its grass band, the read view,
+  fullscreen, run hero, cards / thumbnails, the share picture and the PDF all follow it. Vain rajat =
+  only the boundary and the halfway line (`drawFieldBounds`; the quarter: touchline, goal line,
+  halfway line and its dashed cut edge), the goals and nets kept. Himmeät = every marking at 0.27
+  white (small pictures up to 0.50, its own ceiling), the light 0.12 / blur 1 shadow
+  (`FieldStyleConfig.lineShadow`), nets mesh 0.14 / frame 0.36 / bar 0.48, the quarter's cut edge
+  0.22 (0.40 small). The Ruutu square draws the same in every style (its 0.38 edge). UI: the sheet's
+  "Koko: Normaali" chip became ONE chip "Koko ja viivat" opening one popover: MERKKIEN KOKO (the four
+  sizes) and KENTÄN VIIVAT (three tiles with tiny previews drawn by the board) and the note; on Ruutu
+  the tiles are greyed with the reason (the drill keeps its choice). The popover stays open while
+  choosing; back, Escape and an outside tap close it. AI drafts and starter drills have no style
+  (all); copies, duplicates and session copies keep it.
+- **Done 2026-12-13 (PR #1215, owner round-3 test, r11):**
+  - Riviin / Jonoon / Tasavälein no longer stack the items: a row followed by a column used to set
+    both coordinates to the mean, so everything landed on one point. Now a row / column keeps the
+    items at least ~1.5 disc widths apart along the line (kept as they are when already apart,
+    else fanned out evenly round their middle, inside the board); every press is idempotent (the
+    same press again changes nothing and adds no undo step). Riviin / Jonoon now follow the
+    screen: on a turned display (the half pitch) Riviin used to line the items up down the screen.
+  - A saved drill shows in Harjoitteet at once: `useDrills` cancels a read in flight before its
+    optimistic write (a refetch that began before the save used to land after it and put the list
+    back without the drill), and the library lets go of the search / filters that would hide a
+    new, edited, copied or AI-drafted drill (a star tap leaves the view as it is).
+  - Välineet: long names wrap (own items in a growing one-row text area, fixed types as text under
+    an invisible select); the steppers stay in their column.
+  - A text has its own size (- / + as for players and things; `DrillDiagramText.scale`).
+  - "Alue" rectangles have sharp corners (board, pictures, tool icons); the circle is unchanged.
+  - "Toistuu joka viikko" -> "Treeniaika toistuu viikoittain"; the start card's hint is gone and
+    its blank start reads "Aloita tyhjällä kentällä".
+  - Nuoli pelaajasta: with Syöttö / Kuljetus / Juoksu on, a drag that starts on a player or the
+    ball draws the arrow from its centre; a tap still selects; such an item moves with Valitse, or
+    held still first (the long press adds it to "select several", then the drag moves the
+    selection). Not while "select several" is on. Other equipment still moves under any tool.
+- **Done 2026-12-13 (PR #1215, owner-approved batch r13):** library row A2 (a magnifier that opens
+  the search over the row, toggle chips Omat · Suosikit · Valmiit - none = all, Suosikit only once
+  there is a favourite, a star alone under 380 px - and the filter button ringed with a count; a
+  "Suodattimet: ..." line with x; the old "Näytä" section left the sheet and an old `source` reads
+  as the matching chip); the filter sheet in the BarMenu style (grouped cards, age and minutes as
+  segments, a centred player stepper, type as a text grid, sticky Tyhjennä / Näytä N); labels never
+  break mid-word (soft hyphens added at render time by `softHyphenate`, CSS `hyphens: manual`); the
+  editor's hint line wraps to two lines; arrow shafts stop at the head's base (`arrowShaft`, one
+  shadow layer, also in the shared PNG / PDF); "Alue" boxes resize from 8 handles with the
+  opposite side fixed, the dragged edge snapping to other areas' edges and the pitch's lines
+  (`pitchEdgeLines`; Kiinnitys respected), a moved area's edges snapping flush or in line, and the
+  size in metres while resizing (`metresPerPx`; Ruutu assumed 20 x 20 m).
+- **Done 2026-12-14 (PR #1215, owner-approved batch r14):** equal spacing while dragging one
+  player, thing or text (`spacingSnap`: the row is the items within a disc of the dragged one's
+  centre; it clicks beside the row at a gap already in it, or halfway between two neighbours;
+  orange bars on every equal gap; only with Apuviivat; a centre line nearer than the gap wins; one
+  undo step). Lukitse in the selection's lock / order row: `locked?: true` on any item (players,
+  things, arrows, areas, texts, pen lines); a locked item is never moved, resized, turned, mirrored,
+  aligned or nudged, shows no handles and a navy padlock badge in the editor only (never in
+  pictures); with Valitse a tap selects it, under any other tool it is background (taps place or
+  draw on it, drags reach the tool), a long press selects it under any tool; delete still works; a
+  copy starts free; with several selected the chip locks or frees them all. An arrow's length in
+  metres beside its middle, away from the finger, while it is drawn or shaped (`pathMetres` along
+  the drawn path, curves and waypoints included; the area's metre model). Tuo eteen / Vie taakse
+  (`reorderItems`): the layers stay fixed (areas, pen, arrows, things, players, texts - bottom to
+  top) and the chips move the selection to the top or bottom of its own layer; the array order is
+  the draw order and is saved; one undo step. New things: Portti (two cones as one, turns, a
+  stretch handle on its cone sets `w` - the width in even units - shown in metres while dragged;
+  Välineet counts it as 2 kartiota, since the kit list says what to carry), Palautusseinä
+  (rebounder, turns; "Palautus-seinä" breaks with a soft hyphen) and Kulmalippu (corner flag,
+  upright); new equipment kinds `rebounder` and `corner_flag`. Ruutu's size (item 6): in the "..."
+  menu while the area is Ruutu, ready sizes 10 x 10, 15 x 15, 20 x 20, 30 x 20 m and "Oma koko"
+  (whole metres, 5..60, set on Enter or leaving the field); stored as optional `gridSize: {w, h}`
+  (w across the drawing's x axis, absent = 20 x 20, the default never stored), for the whole
+  drill; the board's aspect is w : h (`diagramAspect` / `evenK` / `metresPerPx` take an
+  `AreaSpec` - the diagram - so every surface, the share picture and the PDF follow), a wide size is
+  shown turned like the half pitch, items keep their positions, and the area and arrow metres use
+  it. The size shows in the menu only, never in pictures.
+  Metres while drawing too: a new area dragged out with Alue shows its "w × h m" at its middle, a
+  new line its length, and an arrow's end or bend dragged its length (all gone on lift).
+- **Done 2026-12-14 (PR #1215, owner-approved layout pass r15, spec `matchops-design/r15-panels/spec.md`):**
+  one model for every bottom panel. A 12 px grip zone, then a 44 px title row (glyph, name, and
+  the hint on its own line under the name, at most 2 lines - the row grows, never overlaps), the
+  rows, 12 px under them; 16 px side margins and 44 x 44 targets everywhere; the tool panel at most
+  60 % of the screen and the selection panel 50 %, scrolling inside beyond that. The ⌃ / ⌄ chevron
+  stays beside "?" as the grip's accessible twin. The selection: Lukitse in the title row beside
+  ×; Tuo eteen / Vie taakse in the selection's "…" menu (disabled when there is nothing to pass,
+  closed after a choice); the duplicate turn icon gone ("90°" is the one turn chip; text can turn,
+  so it gets the chip too); the size stepper on the action row's left when the item cannot turn,
+  else a row of its own. Select several: the "{n} valittu" chip in the same title row and the
+  amber "napauta lisää" under it (one item reads as its name plus "1 valittu · napauta lisää");
+  × is the only close and also ends select several (Lopeta and the second bar are gone; Escape /
+  back still end select several first, keeping the selection). Colours: 6 swatches in one evenly
+  spaced row (`PICKER_COLORS`: valkoinen, sininen, punainen, vihreä, oranssi, violetti; the team
+  colours too); `yellow` and `black` are only dropped from the picker - stored values and
+  `COLOR_HEX` are unchanged, an old yellow shows as valkoinen chosen and black as sininen. The
+  board slides up (`selectionLift`) so the selection and its handles keep 12 px from the panel's
+  top, never its top under the bar; 180 ms only under `prefers-reduced-motion: no-preference`.
+  Once the coach pinches or pans while it is slid up, the slide is theirs (held, no glide under
+  the fingers); on × it glides back, or stays while still zoomed and comes back with "Sovita".
+  Menus open from the body (never clipped by a scrolling panel), 16 px from the screen's sides
+  and 8 px from their button (`menuPlace`), the opening button ringed. The collapsed rows are
+  still chosen on the r6d edge (`SHEET_EDGE_BUDGET_PX`); the taller title comes off the pitch.
+- **Done 2026-12-14 (PR #1215, owner-approved batch r16, inputs `matchops-design/r16-batch/`):**
+  player discs without a shadow: a contrast edge of 0.165 r (navy on a light disc, white on a dark
+  one), the keeper's team ring inside it, the number 1.0 r (0.82 r with 3 characters). Smaller
+  default sizes (`DRAW_FACTOR` per kind in `diagram.ts`, e.g. players 0.8, cones 1, gate span 2.4)
+  for drawings that carry `sizes: 2` (every new drawing, the AI's and the 45 starter drills);
+  without the marker a drawing draws as before. Hit reach is unchanged (Valitse still at least
+  44 px). The panels lose the hint line: a 32 px title row with 44 px targets; a refused turn and
+  "the board is full" are a short toast above the panel; "?" keeps the hints. Colours: `gold`
+  (Keltainen, #facc15) and `sky` (Sininen, #3b82f6) added, the navy `blue` is Tummansininen, a
+  stored `yellow` draws white (Valkoinen); team A defaults to white; the picker is one row of 8
+  equal cells (white, gold, sky, navy, red, green, orange, purple - at 360 px each cell is about
+  41 px and the 44 px targets overlap by 1-2 px rather than scroll); the neutral side takes the
+  first of gold, orange, green, purple that neither team wears; the pen offers white, gold, red.
+  The 45 starter drills are redrawn from `drill-plan.json` (texts, minutes, areas, Ruutu sizes,
+  coach, ball piles, team colours; ids kept); the shorthand gains `pile`, `extra` (players added
+  last to phased drills), `gridSize` and `pitchLines`. The AI sketch answer carries `gridSize`.
+  An arrow's shaft no longer cuts a U-turn route short (a slalom dribble drew straight through
+  its cones). The style guide keeps "lautaskartio" (owner 13.12.2026).
+- **Done 2026-12-14 (PR #1215, owner-approved batch r17, inputs `matchops-design/r17-batch/`):**
+  a fifth area, Kahdeksannes / Eighth (`eighth`): the halfway-line eighth of the pitch, 26.25 x 34 m,
+  upright - the touchline on top, the halfway line on the left, a quarter of the centre circle, the
+  two cut edges faint and dashed (`drawEighthPitch`: the whole pitch turned a quarter, metres each
+  way between the lines). No goal and no penalty area; every lines style; metres, edge snapping,
+  cards, read view, share picture, PDF and the AI sketch (area enum, its sketch picture) know it.
+  Order in the start card and the "..." menu: Koko kenttä, Puolikas, Neljännes, Kahdeksannes, Ruutu
+  ("Kahdek-/sannes" breaks at its soft hyphen). An older app reads `eighth` as `full`, and a re-save
+  from it stores `full` and drops `goalSize` (the coordinates stay). The goal (`goal`) has an
+  optional `goalSize`: `8v8` (5 x 2 m, drawn 3.5 r wide), `small` (3 x 2 m, 2.7 r) and `full`
+  (7.32 x 2.44 m, 4.6 r, also what a goal without a size draws, so old drawings are unchanged); the
+  depth is the same for each. A new goal is the 8v8 goal; the selection panel shows the three sizes
+  (the FI tool name is now "Maali"); the kit list counts `goal_8v8` / `goal_3x2` apart (the mini
+  goal `goal_small` stays, EN "Mini goal"). Starter drills: no drill on the half any more - the four
+  half drills on a quarter with an 8v8 goal and keeper on its end line, games of 5v5 and up on a
+  whole quarter (4v4 with keepers and with wingers: 3 x 2 m goals, wingers played across),
+  smaller games and the tag / dribbling drills on an eighth (an Alue only when it is clearly
+  smaller, always centred), juniors' portable goals only, faint lines; three Ruutu sizes trimmed
+  (16 x 16, 15 x 15, 15 x 20 m); "alue" -> "kenttä" in four drills' texts.
+- **Done 2026-12-14 (PR #1215, owner-approved batch r18, inputs `matchops-design/r16-batch/havainnot.md`
+  "r18 FUTSAL" and `matchops-design/r17-batch/futsal-ehdotus.md`):** futsal in Treenit, no migration.
+  A drawing carries its sport as an optional `court: 'futsal'` in `drills.diagram` (JSONB); the drill's
+  `gameType` (existing `drills.game_type`) is the authority and `normalizeDrill` puts the drawing on
+  its court on every read, so sync and both transforms need nothing new. Every picture (card, read
+  view, run mode, history, share picture, PDF, library, picker) follows the drawing's own court, not a
+  team. Futsal surfaces: the court 20 x 40 m (r20: settable, default 25 x 38 m), the half court 20 x 20 m (a square, goal at the top,
+  never turned) and Ruutu with indoor sizes 10 x 10, 15 x 15, 20 x 20, 10 x 20 m; no quarter or
+  eighth on futsal (a stored one reads as the half court); metres, arrow lengths, edge snapping and
+  Ruutu bounds in futsal metres. Goals on futsal are the 3 x 2 m goal drawn to scale (the size row is
+  hidden), the corner flag is not offered, the ball keeps its icon and the kit list says
+  "futsalpallo". "Laji: Jalkapallo | Futsal" on the drill (editor) and on the practice (Aika ja paikka
+  sheet) shows only to a coach with a futsal team (or an own futsal drill); the practice's sport is
+  not stored (`training_sessions` has no column): its team's, else most of its drawings', else the
+  coach's main sport (most teams), so a coach with one futsal team gets futsal practices; the
+  editing-time pick sets new drills, the picker's filter and the AI. A "Laji" filter in the library's
+  filter sheet and as chips in the picker (starting on the practice's sport). Futsal starter drills:
+  the 38 indoor ones (`StarterDrillDef.indoor`), drawn on Ruutu on the futsal floor (an eighth as
+  20 x 26 m, a quarter as 20 x 31 m), 3 x 2 m goals, "futsalpallo" in the kit; left out: the two
+  throw-in drills (Heitä ja ota haltuun, Heitot ja haltuunotot liikkeessä) and the five built round a big goal (Kuljetus ja
+  laukaus, 2v1 maalille, Seinäsyöttö ja laukaus, 3v2-aallot, 4v4 + vastahyökkäysmaalit). New item
+  Penkki / Bench: rotatable, stretched by its end like the gate (metres while dragging, a new one
+  about 3 m), on every surface, in the kit list and the AI schema. The shared match-field drawing:
+  the futsal centre circle 3 m (was drawn 1.5 m) and the substitution zones on one touchline only.
+  r17 leftovers: the "Kiinnitys" label is never cut at 360 px (the choice wraps under it); an AI goal
+  is the 8v8 goal (futsal: 3 x 2 m), and a futsal sketch tells the model the court. Older app
+  versions (accepted degrade, as with r17's `eighth` / `goalSize`; Treenit is behind the `training`
+  flag): a re-save from an older app drops the drawing's `court` and any bench, but the drill keeps its
+  `game_type`, so the next read puts the drawing back on the futsal court; only the benches are lost.
+  Futsal is switched on by a futsal team (Joukkueet, game type Futsal): there is no separate setting.
+  A "Laji" flip by mistake in the editor loses nothing - flipping straight back gives the drawing back
+  whole (its quarter or eighth and goal sizes); after drawing on the new court it stays as it is.
+- **Done 2026-12-14 (PR #1215, owner-approved batch r19, inputs `matchops-design/r16-batch/havainnot.md`
+  "r19" items 1-4):** any piece of the pitch, futsal for everyone, no migration.
+  - **Pieces:** a drawing on the quarter or the eighth stores which piece it is as an optional
+    `areaPart` in `drills.diagram` (JSONB), numbered row by row on a full pitch with a goal at the top
+    (quarters 0-3; eighths 0-7 in rows of two from the top goal line). Every piece is drawn GOAL END UP
+    (a far-half piece turned round), so the quarters differ only by a left-right mirror and the eighths
+    are two kinds (the goal end: goal line, corner arc, the edge of the penalty area, the spot and half
+    the goal with its net, as on the quarter; the halfway-line end: a quarter of the centre circle),
+    each in two mirrors (`areaPartView`). The board keeps its shape and every item its place when the
+    piece changes (one undo step); switching between the quarter and the eighth keeps the same corner
+    of the pitch. The editor's "..." Kenttä section and the start card (after Neljännes or
+    Kahdeksannes) show a small full pitch split into 4 or 8 to tap. Edge snapping, guides and the run-off
+    for the net follow the piece; metres, share picture, PDF and library follow it too. The AI is told
+    only the default piece (an AI eighth is stored on it); the coach moves it in the editor.
+  - **The eighth's orientation:** the owner did not recognise r17's upright eighth (the halfway line
+    down the left). It is now drawn as the upper or lower half of the quarter's picture: LANDSCAPE,
+    34 m across x 26.25 m along, the touchline at the side. (r19 showed it unturned, fitted to the width;
+    since r21 it is shown turned, portrait - see the r21 bullet below; the stored form is unchanged.) An
+    eighth always stores its piece; one without it was drawn by r17 / r18 (upright) and is read as
+    piece 2 (the same piece) with everything turned a quarter counter-clockwise onto the new board, so
+    nothing moves on the pitch (`eighthFromUpright`; facings turn, texts stay upright, a gate's or a
+    bench's length keeps its metres). The 24 eighth starter drills were turned the same way in the
+    source (each drill's idea and spot on the pitch kept; they store piece 2); on futsal an eighth
+    starter is a 20 x 15 m Ruutu (was 20 x 26).
+  - **Futsal for everyone (owner 2026-12-14, "unnecessary limitation"):** "Laji: Jalkapallo | Futsal"
+    on the drill form and the practice settings, and the sport filter, show for every coach, as the
+    app's segmented control (the new game's sport toggle). The filter is in view on the library (Kaikki
+    | Jalkapallo | Futsal under the row; also in the filter sheet, not on the Suodata count, and kept by
+    "Tyhjennä") and in the picker. The default sport is still the team's (or the drawings', else
+    football); the futsal starters show when the filter or the drill is futsal. `coachSports` now gives
+    only the main sport. The team form's sport is the same segmented control ("Mikä tahansa" first,
+    empty = any) instead of a dropdown.
+  - **Older app versions** (Treenit is behind the `training` flag; only r17 / r18 preview builds know
+    the eighth): an older build ignores `areaPart`. It shows a quarter's items in place on the default
+    quarter's markings; it shows an r19 eighth's items on its upright board (misplaced) and, if it
+    re-saves that drill, the piece is dropped, so r19 then reads the drawing as an old upright eighth and
+    turns it a second time (positions near the edge are clamped, so this is not undone by turning
+    back). This also holds across devices on one cloud account. No marker can prevent it: an older build
+    rebuilds the drawing from the fields it knows and drops any new one (a version stamp too), so an
+    r19 eighth and an r17 / r18 eighth look the same after such a save. Accepted (reviewed 2026-12-14):
+    only r17 / r18 preview builds know the eighth (production reads it as the full pitch), those builds
+    update themselves on the next start, and drills on staging are test data.
+- **Done 2026-12-14 (PR #1215, owner-approved batch r20, input `matchops-design/r16-batch/havainnot.md`
+  "r20"):** a settable futsal court size, no migration. A futsal drawing stores its court as an optional
+  `courtSize {w, h}` in `drills.diagram` (JSONB; `w` across, `h` along, metres); absent = the NEW
+  default 25 x 38 m (owner: the long 2:1 court "looks odd"; 38 x 25 is the widest the international
+  rules allow). The "..." Kenttä section shows "Kentän koko" on a futsal drawing's full or half court:
+  38 x 25 (default), 40 x 20, 40 x 25, 30 x 15 ("pieni sali") and "Oma koko" within the rules' limits
+  (length 25-42 m, width 16-25 m, whole metres, set on Enter or leaving the field; the small hall is the
+  one stored width under 16 m). One undo step; the items keep their places on the board; "Tyhjennä"
+  keeps the size (the hall). The line markings keep their real sizes (6 m arcs from the posts, spots at
+  6 m and 10 m, the 3 m centre circle, the 3 x 2 m goal, the substitution zones; `futsalCourtConfig`),
+  only the court round them changes. The half court follows (25 x 19 m by default: wider than long, so
+  it is now shown turned like the half pitch; a square half, e.g. of 40 x 20, is not). Metres, arrow
+  lengths, edge snapping, landmarks, the net, share picture, PDF and library cards read the size. The
+  futsal starters stay on their 20 m wide Ruutu; the AI is told the default 25 x 38 m and its sketch
+  picture draws it (no schema change). A futsal drawing saved before r20 (20 x 40 m) now reads on the
+  default court, its items in the same places on the board. Older builds ignore `courtSize` and a
+  re-save there drops it (the drawing reads on the default again); accepted, nothing else moves. The
+  match view's futsal court is a separate drawing (`SoccerField`, `FUTSAL_FIELD_CONFIG`) and stays as
+  it is: its canvas takes the screen's shape, so a size would change nothing there.
+
+- **Done 2026-12-14 (PR #1215, owner-approved batch r21, input `matchops-design/r16-batch/havainnot.md`
+  "r21"):** the eighth is SHOWN in portrait, 26.25 m across x 34 m tall, to fit the phone better. It
+  turns the same way as the half pitch (`displayTurned`, the one display transform): its goal end on
+  the RIGHT - a halfway-line eighth has the halfway line and the centre circle's quarter on the left, a
+  goal-end eighth the goal line, half goal, corner arc and penalty-area edge on the right; the
+  touchline is at the top (a mirrored piece: at the bottom). The mini-pitch piece picker still shows
+  the whole pitch goal-up. Only the display turns: the STORED form is the r19 landscape one (34 x
+  26.25, goal end up), so no drawing is converted, no marker is needed and none can be turned twice.
+  The forms, each tested (diagram.test.ts "the eighth shown portrait"): r17 / r18 upright (no
+  `areaPart`) is turned once on read (`eighthFromUpright`, as since r19) and the display's turn then
+  shows it exactly as r17 / r18 did (every item on the same screen spot, facing the same way); r19 /
+  r20 (with `areaPart`) and r21 are the same stored form, read as stored and shown turned. The 24
+  eighth starters needed no change in the source: they keep their spot on the pitch and are shown
+  turned with it (they look as in r18 again). Metres, edge snapping, guides, landmarks, the share
+  picture, PDF, library cards, the full screen and the AI sketch pad follow the display transform; the
+  AI is still told and sent the stored orientation (as for the half pitch). The editor keeps 17 px on
+  the right of a goal-end eighth for its net (as the turned half pitch). Older builds: r19 / r20 read
+  an r21 eighth exactly as their own (the same data) and show it landscape; r17 / r18 behave as
+  recorded under r19 (the same accepted risk); production reads it as the full pitch.
 
 ### 13.9 Design review 2026-12-06 (branch `fix/treenit-design-review`, behind `training`, no migration)
 
@@ -1373,6 +1748,8 @@ has no free drawing (the match view's tactics board has).
   flag, deleted; the provider answered by a mocked route): screenshots `ai35-*` at 360 px.
 - **Open:** (1) Live quality with a real key is untested (only the owner has one): try a few
   sketches and say what the model gets wrong.
+- **"Piirrä | Kuva"** (owner 2026-12-10, branch `feat/treenit-ai-photo`, no migration): a photo (camera `capture=environment` or gallery; HEIC where the browser decodes it, else a clear message) of a whiteboard / paper / page / screenshot instead of the pen, cropped (a plain draggable rectangle, no dependency) and turned 90° on the device, upright by EXIF, sent as ONE re-encoded JPEG of the cropped area only (≤1600 px, ~0.8, ≤400 KB, no EXIF; `photoImage.ts`, `PhotoCropPicker.tsx`) at `detail: high`; nothing stored. The prompt reads handwritten / printed text, maps common symbols (conventions vary), ignores the rest, builds the most central drill and names others in a new optional `note` shown in the draft. +20 `training.ai.*` (4829 keys).
+- **"Harjoitus kuvasta (AI)"** (owner 2026-12-10, branch `feat/treenit-ai-plan-photo`, no migration): beside "Uusi harjoitus teemasta", labs-only, the same photo / crop / dictation UI (`PracticePhotoSheet.tsx`, `aiPlan.ts`). The cropped photo of a written plan + a compact drill catalogue (every starter, then own drills, favourites first, as short aliases `s1` / `o1` with name, category, minutes and fixed focus tags only; ≤6000 tokens, ~1.2k for the 45 starters) go to the coach's provider; strict schema: title, date / start time if visible, ordered blocks each a catalogue match or a new drill draft (diagram only when drawn). Unknown aliases never become ids; minutes as written, else to the next block's start. Opens in SessionEditor prefilled and unsaved (matches as library / starter references like the theme flow, new drills practice-only - the existing save choice puts one in the library), with the AI note and counts. 12k output cap, `finish_reason: length` -> "cut off". +15 `training.aiPlan.*` (4844 keys).
 - **Dictating the idea** (owner 2026-12-09, branch `feat/treenit-ai-sketch-dictation`, no migration).
   A "Sanele" mic button (44 px) under "Kerro idea", on the Kirjuri transcription engine
   (`src/utils/transcription.ts`, BYOK `/v1/audio/transcriptions`, model `gpt-4o-mini-transcribe`,
@@ -1395,3 +1772,58 @@ has no free drawing (the match view's tactics board has).
   sheet's privacy line and the AI settings note mention the coach's own voice. i18n +11
   `training.ai.dictate*` (4807 keys). Tests mock MediaRecorder / getUserMedia / fetch.
 
+
+### 13.15 Phase 1 E: the drawing editor on the full screen (owner 2026-12-10, branch `feat/treenit-editor-fullscreen`, no migration)
+
+- **The full screen is the editing mode.** In the drill form (own drills, AI drafts) the picture is a still preview; a tap
+  opens the full-screen editor, "Valmis" / Escape / the phone's back return with the drawing kept. The AI sketch
+  ("Luonnostele") draws on a full-screen canvas too: pen colours and width, undo, an eraser (a touched stroke goes), clear.
+- **Layout.** Top: Undo, "Koko" (Hyvin pieni / Pieni / Normaali / Suuri, one tap away), "..." (area, ready-made layouts,
+  snapping, select several, team colours, moving / deleting a phase, clear) and Valmis; the phases (1·2·3·+, play) under
+  them in portrait, in the same row in landscape. Bottom: the tool row (portrait: select, A, B, pass, last used, More;
+  landscape adds run and dribble). An empty board shows the area and a small "Valmis asettelu ▾" chip on the pitch;
+  both go with the first item (the area and the layouts stay under "...").
+- **Selection popover.** Selecting opens a small popover over the full screen, on the side away from the selection
+  (portrait: top / bottom; landscape: left / right): own size −/+, duplicate, turn, delete, done, then what the item
+  needs (team, goalkeeper, number, colour, coach's name tag, text, arrow type and order, shading, alignment).
+- **Orientation** (superseded by 13.16: portrait only, one transform). The display follows the phone (`(orientation)` media query, `screen.orientation` change events):
+  the board turns 90° where the pitch's long side then lies along the screen's. The stored drawing keeps ONE orientation
+  (PDF, images, thumbnails and playback unchanged). What is read stays upright on the screen: player numbers, order
+  badges, the coach and other things the coach cannot turn (cones, poles, balls...) and free texts (a text's turn is
+  counted from the screen's up). Goals, ladders, hurdles and mannequins belong to the pitch's lines and turn with it.
+  Fixes the coach drawn sideways on a turned half pitch.
+- **Straight corners** on the pitch (editor, preview, still pictures, share images).
+- **Phases: up to six** (`DIAGRAM_FRAMES_MAX` 6, was 4). Normalisation drops frames past the sixth from the end; older
+  drills read unchanged. Share images lay five and six frames out in rows of three.
+- "Piirrä | Kuva" uses the app's segmented control. i18n: +13 / −4 keys (4897).
+
+### 13.16 Phase 1 round 2: one orientation, AI progress, closing, sharing, Välineet (owner 2026-12-10, branch `feat/treenit-round2`, no migration)
+
+- **One orientation, portrait only** (replaces the "follows the phone" rule of 13.15). Every surface shows a drawing
+  through ONE display transform (`diagram.ts` `displayTurn`): a half pitch is always turned 90° with its goal on the
+  RIGHT; the full pitch, the quarter and the grid stay upright. The same in the form preview, the full-screen editor
+  and viewer, after leaving the full screen, the sketch, the cards and picker thumbnails (`DisplayBoard`), the share
+  images and the PDF (`sharePractice.drawDiagram`). Turning the phone changes nothing. The stored drawing keeps its one
+  orientation; what is read stays upright (unchanged from 13.15). Tests: every surface agrees with `displayTurn`, and
+  a point maps board → screen → board exactly.
+- **The field stays free.** The empty board's area (Puolikas / Koko kenttä) and "Valmis asettelu" chips sit in a row
+  under the top bar, not on the pitch; they still go with the first item (the area and layouts stay under "...").
+  "Koko" shows its value with a small size picture (the word "Koko" cut the value on a 360 px phone).
+- **AI progress over the screen** (`AiProgressOverlay`): the sketch, the photo of a plan and the funnel's "Luo kaikki"
+  show a centred card above everything (sparkle, what is happening, seconds or "Harjoite 2 / 3" with a bar, Cancel).
+  Cancel, Escape and the phone's back cancel the request; the backdrop does not.
+- **Harjoitekortti lightbox:** an X top right (the header's left X gives way), the phone's back and a tap on the empty
+  space close it; the ⤢ mark moved to the picture's bottom-right corner (card thumbnails and the drill view).
+- **Share as images:** the first image is the PDF's page 1 at the phone width (band, running-order strip, every
+  harjoite's picture in the grid, "Mukaan kentälle"); with more harjoitteet than page 1 holds it grows taller with all
+  of them. Then one image per harjoite (unchanged).
+- **Words:** "Ota kuva suunnitelmastasi ja tekoäly luo harjoitustapahtuman"; "Piirrä ja/tai sanele, niin tekoäly tekee
+  harjoitteen"; the sketch's button "Luo tekoälyllä" with the sparkle.
+- **Välineet designed:** each row has its type's diagram picture (a vest for bibs, a tag for an own item), a −/+
+  count stepper (the number can still be typed), the unit, and "Piirroksesta" when it follows the drawing. No "käsin"
+  label: a row of a drawn type that differs from the drawing shows only a small reset button. "× ryhmää" is one
+  clear stepper block; "+ Lisää väline" is a dashed add row; the types to add show their pictures. Data unchanged.
+- **Drag handle:** a 48 px raised grip with the ⋮⋮ texture; "Raahaa tästä järjestystä" shows once (this device) by
+  the first row's handle and goes for good after the first drag or a tap (`matchops.training.dragHintSeen`).
+- Editor: the tool row is the portrait one everywhere (select, A, B, pass, last used, More); a selected tool has an
+  amber ring. i18n +7 / −5 keys (4981).

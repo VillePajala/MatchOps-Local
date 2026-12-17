@@ -277,6 +277,20 @@ describe('LoginScreen', () => {
       expect(screen.queryByPlaceholderText('Confirm Password')).not.toBeInTheDocument();
     });
 
+    /**
+     * Legal review P7: error reports are on by default, so the sign-up form
+     * says so under the acceptance checkbox, with the way to turn them off.
+     * @critical
+     */
+    it('tells the coach about error reports under the acceptance checkbox', () => {
+      render(<LoginScreen />);
+      fireEvent.click(screen.getByText('Sign up'));
+
+      const notice = screen.getByTestId('error-reports-notice');
+      expect(notice).toHaveTextContent('Sentry, EU');
+      expect(notice).toHaveTextContent('Settings → Data');
+    });
+
     it('the eye shows and hides the password', () => {
       render(<LoginScreen />);
       fireEvent.click(screen.getByText('Sign up'));
@@ -358,6 +372,54 @@ describe('LoginScreen', () => {
    * - no screen accepted the code they went to get.
    * @critical
    */
+  /**
+   * r28 O1: the terms and the privacy policy open in the same view (the installed app had no way back
+   * from a new window). Coming back loads the app again, so the sign-up form is kept: the address and
+   * the tick, never the password.
+   * @critical
+   */
+  describe('the legal links in the sign-up form', () => {
+    afterEach(() => sessionStorage.clear());
+
+    const follow = (link: HTMLElement) => {
+      // jsdom cannot navigate: the browser's default is stopped, the app's own handler still runs.
+      link.addEventListener('click', (e) => e.preventDefault());
+      fireEvent.click(link);
+    };
+
+    it('open in the same view and keep the form for the way back', () => {
+      const { unmount } = render(<LoginScreen />);
+      fireEvent.click(screen.getByText('Sign up'));
+      fireEvent.change(screen.getByPlaceholderText('Email'), { target: { value: 'coach@example.com' } });
+      fireEvent.change(screen.getByPlaceholderText('Password'), { target: { value: 'Password123!@#' } });
+      fireEvent.click(screen.getByRole('checkbox'));
+      const terms = screen.getByRole('link', { name: 'Terms of Service' });
+      expect(terms).toHaveAttribute('href', '/terms');
+      expect(terms).not.toHaveAttribute('target');
+      expect(screen.getByRole('link', { name: 'Privacy Policy' })).not.toHaveAttribute('target');
+      follow(terms);
+      // A link inside the consent label does not change the tick.
+      expect(screen.getByRole('checkbox')).toBeChecked();
+      unmount();
+
+      // Back in the app: a new device would start on the welcome step - the half-filled form comes first.
+      render(<LoginScreen initialMode="signUp" />);
+      expect(screen.getByRole('heading', { name: 'Create a free account' })).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('Email')).toHaveValue('coach@example.com');
+      expect(screen.getByPlaceholderText('Password')).toHaveValue('');
+      expect(screen.getByRole('checkbox')).toBeChecked();
+      // Read once: a later visit starts as usual.
+      expect(sessionStorage.getItem('matchops.signUpDraft')).toBeNull();
+    });
+
+    it('an old draft is not restored', () => {
+      sessionStorage.setItem('matchops.signUpDraft', JSON.stringify({ email: 'old@example.com', accepted: true, at: Date.now() - 31 * 60 * 1000 }));
+      render(<LoginScreen />);
+      expect(screen.getByRole('heading', { name: 'Sign In' })).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('Email')).toHaveValue('');
+    });
+  });
+
   describe('getting back to the sign-up code', () => {
     const signUpToCodeScreen = async () => {
       mockSignUp.mockResolvedValue({ confirmationRequired: true });

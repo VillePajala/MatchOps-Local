@@ -19,7 +19,13 @@ import { getLocalDataSummary, migrateLocalToCloud } from '@/services/migrationSe
 // Mock i18next
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, fallback: string) => fallback || key,
+    // Fallback text with {{name}} values filled in; options may come second
+    // ({ defaultValue, count }) or third.
+    t: (key: string, a?: string | Record<string, unknown>, b?: Record<string, unknown>) => {
+      const opts = typeof a === 'object' ? a : b;
+      const text = (typeof a === 'string' ? a : (a?.defaultValue as string | undefined)) || key;
+      return text.replace(/\{\{(\w+)\}\}/g, (m, name: string) => (opts && name in opts ? String(opts[name]) : m));
+    },
     i18n: { language: 'en' },
   }),
 }));
@@ -376,6 +382,85 @@ describe('MigrationWizard', () => {
     expect(mockOnSkip).toHaveBeenCalledTimes(1);
   });
 
+  /**
+   * r32: leaving after a failure is no answer - "Cancel" (and the close button) on
+   * the error screen postpone the offer; they must not mark it skipped for good.
+   * @critical
+   */
+  it('postpones instead of skipping when Cancel or close is used after a failed move', async () => {
+    (migrateLocalToCloud as jest.Mock).mockResolvedValue({
+      success: false,
+      errors: ['Migration failed'],
+      warnings: [],
+      migrated: { players: 0, teams: 0, games: 0, seasons: 0, tournaments: 0, personnel: 0, teamRosters: 0 },
+    });
+    const onPostpone = jest.fn();
+    render(<MigrationWizard onComplete={mockOnComplete} onSkip={mockOnSkip} onPostpone={onPostpone} onDiscard={mockOnDiscard} />);
+    await waitForDataLoaded();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Sync to Cloud' }));
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Migration Failed')).toBeInTheDocument();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    });
+
+    expect(onPostpone).toHaveBeenCalledTimes(2);
+    expect(mockOnSkip).not.toHaveBeenCalled();
+  });
+
+  it('postpones instead of skipping when Cancel is used after the counts failed to load', async () => {
+    (getLocalDataSummary as jest.Mock).mockRejectedValue(new Error('IndexedDB error'));
+    const onPostpone = jest.fn();
+    render(<MigrationWizard onComplete={mockOnComplete} onSkip={mockOnSkip} onPostpone={onPostpone} onDiscard={mockOnDiscard} />);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    });
+    expect(onPostpone).toHaveBeenCalledTimes(1);
+    expect(mockOnSkip).not.toHaveBeenCalled();
+  });
+
+  it('keeps "Not Now" on the first screen as a skip, even with onPostpone given', async () => {
+    const onPostpone = jest.fn();
+    render(<MigrationWizard onComplete={mockOnComplete} onSkip={mockOnSkip} onPostpone={onPostpone} onDiscard={mockOnDiscard} />);
+    await waitForDataLoaded();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Not Now' }));
+    });
+    expect(mockOnSkip).toHaveBeenCalledTimes(1);
+    expect(onPostpone).not.toHaveBeenCalled();
+  });
+
+  it('names drills and practices in the progress text (r32)', async () => {
+    let report: ((p: { stage: string; progress: number; currentEntity?: string }) => void) | undefined;
+    (migrateLocalToCloud as jest.Mock).mockImplementation((onProgress) => {
+      report = onProgress;
+      return new Promise(() => undefined);
+    });
+    render(<MigrationWizard onComplete={mockOnComplete} onSkip={mockOnSkip} onDiscard={mockOnDiscard} />);
+    await waitForDataLoaded();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Sync to Cloud' }));
+    });
+    await act(async () => {
+      report!({ stage: 'uploading', progress: 50, currentEntity: 'training sessions' });
+    });
+    expect(screen.getByText('Migrating Practice sessions...')).toBeInTheDocument();
+    await act(async () => {
+      report!({ stage: 'uploading', progress: 50, currentEntity: 'playtime plans' });
+    });
+    expect(screen.getByText('Migrating Playing-time plans...')).toBeInTheDocument();
+  });
+
   // ============================================================================
   // Error Message Sanitization Tests
   // ============================================================================
@@ -399,6 +484,26 @@ describe('MigrationWizard', () => {
     // Should show sanitized message, not raw error
     expect(screen.getByText('Network error. Please check your connection and try again.')).toBeInTheDocument();
     expect(screen.queryByText('fetch failed')).not.toBeInTheDocument();
+  });
+
+  /** r32: a 5xx is the service failing, not the connection; no internals shown. */
+  it('tells a server error apart from a network error', async () => {
+    (migrateLocalToCloud as jest.Mock).mockResolvedValue({
+      success: false,
+      errors: ['Failed to upload drill "Rondo": Network error after retries (server error 500): internal secret detail xyz'],
+      warnings: [],
+      migrated: { players: 0, teams: 0, games: 0, seasons: 0, tournaments: 0, personnel: 0, teamRosters: 0 },
+    });
+    render(<MigrationWizard onComplete={mockOnComplete} onSkip={mockOnSkip} onDiscard={mockOnDiscard} />);
+    await waitForDataLoaded();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Sync to Cloud' }));
+    });
+    await waitFor(() => {
+      expect(screen.getByText("The service didn't respond correctly. Please try again shortly.")).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Network error/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/secret/)).not.toBeInTheDocument();
   });
 
   it('sanitizes authentication error messages', async () => {
@@ -555,6 +660,32 @@ describe('MigrationWizard', () => {
     await waitFor(() => {
       expect(screen.getByText('No data found to migrate.')).toBeInTheDocument();
     });
+  });
+
+  it('lists the drills and practices of a Treenit-only device instead of "No data found" (r31)', async () => {
+    (getLocalDataSummary as jest.Mock).mockResolvedValue({
+      players: 0,
+      teams: 0,
+      teamRosters: 0,
+      seasons: 0,
+      tournaments: 0,
+      games: 0,
+      personnel: 0,
+      playerAdjustments: 0,
+      warmupPlan: false,
+      settings: false,
+      drills: 3,
+      trainingSessions: 1,
+    });
+
+    render(<MigrationWizard onComplete={mockOnComplete} onSkip={mockOnSkip} onDiscard={mockOnDiscard} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Drills')).toBeInTheDocument();
+    });
+    expect(screen.getByText('3')).toBeInTheDocument();
+    expect(screen.getByText('Practice sessions')).toBeInTheDocument();
+    expect(screen.queryByText('No data found to migrate.')).not.toBeInTheDocument();
   });
 
   // ============================================================================

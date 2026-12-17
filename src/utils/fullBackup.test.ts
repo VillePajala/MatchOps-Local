@@ -1,5 +1,6 @@
 // src/utils/fullBackup.test.ts
 import "@/i18n";
+import i18n from "i18next";
 import { importFullBackup, exportFullBackup, prewarmBackup, trySharePrewarmedBackup, generateFullBackupJson } from "./fullBackup";
 import {
   SAVED_GAMES_KEY,
@@ -38,6 +39,22 @@ import { getDataStore, getAuthService } from "@/datastore/factory";
 import logger from "@/utils/logger";
 import type { AuthService } from "@/interfaces/AuthService";
 import { getStorageJSON, setStorageJSON, setStorageItem } from "./storage";
+
+/** r30: a rejected file shows the coach a plain message; the technical reason goes to the log only. */
+let loggerErrorSpy: jest.SpyInstance;
+beforeEach(() => {
+  loggerErrorSpy = jest.spyOn(logger, 'error');
+});
+function expectRejectedFile(alertMock: jest.SpyInstance, detail: string, key = 'fullBackup.invalidFile') {
+  expect(alertMock).toHaveBeenCalledWith(i18n.t(key));
+  expect(alertMock).not.toHaveBeenCalledWith(expect.stringContaining(detail));
+  const logged = loggerErrorSpy.mock.calls
+    .flat()
+    .map((a: unknown) => (a instanceof Error ? a.message : typeof a === 'string' ? a : JSON.stringify(a)))
+    .join('\n');
+  expect(logged).toContain(detail);
+}
+
 
 // Create mock store for DataStore data
 const mockStore: Record<string, unknown> = {};
@@ -793,7 +810,31 @@ describe("importFullBackup", () => {
       expect(mockDataStore.saveTrainingSession).toHaveBeenCalledTimes(1);
       expect(mockDataStore.saveTrainingSession).toHaveBeenCalledWith(
         expect.objectContaining({ id: session.id, attendance: session.attendance, blocks: session.blocks }),
-      );
+      );      // r28 O4: the restore summary counts what was written - the dropped entries are not counted.
+      expect(result?.statistics.drillsImported).toBe(2);
+      expect(result?.statistics.trainingSessionsImported).toBe(1);
+    });
+
+    /**
+     * r29 O10: a drill's Tekninen / Taktinen sisältö lists come back from a backup (no schema bump:
+     * optional fields of a drill); an older file's points heading is ignored, not an error.
+     */
+    it("restores a drill's technical and tactical lists; an old points heading is ignored", async () => {
+      const rich = { ...TestFixtures.training.drill({ id: 'd_rich' }), technicalPoints: ['Sisäsyrjä'], tacticalPoints: ['Kolmio auki'] };
+      const old = { ...TestFixtures.training.drill({ id: 'd_old' }), pointsHeading: 'tactical' };
+      const backupData = {
+        meta: { schema: 2, exportedAt: new Date().toISOString() },
+        localStorage: { [SAVED_GAMES_KEY]: {}, [TRAINING_DRILLS_KEY]: [rich, old] },
+      };
+      (window.confirm as jest.Mock).mockReturnValue(true);
+
+      const result = await importFullBackup(JSON.stringify(backupData));
+
+      expect(result?.success).toBe(true);
+      const saved = (mockDataStore.saveDrill as jest.Mock).mock.calls.map(([d]) => d);
+      expect(saved[0]).toMatchObject({ id: 'd_rich', technicalPoints: ['Sisäsyrjä'], tacticalPoints: ['Kolmio auki'] });
+      expect(saved[1].id).toBe('d_old');
+      expect(saved[1]).not.toHaveProperty('pointsHeading');
     });
 
     /**
@@ -830,7 +871,8 @@ describe("importFullBackup", () => {
 
       expect(result?.success).toBe(true);
       expect(mockDataStore.saveDrill).not.toHaveBeenCalled();
-      expect(mockDataStore.saveTrainingSession).not.toHaveBeenCalled();
+      expect(mockDataStore.saveTrainingSession).not.toHaveBeenCalled();      expect(result?.statistics.drillsImported).toBe(0);
+      expect(result?.statistics.trainingSessionsImported).toBe(0);
     });
 
     it("rejects a backup whose drills are not an array, before clearing anything", async () => {
@@ -844,7 +886,7 @@ describe("importFullBackup", () => {
 
       expect(result).toBeNull();
       expect(mockDataStore.clearAllUserData).not.toHaveBeenCalled();
-      expect(alertMock).toHaveBeenCalledWith(expect.stringContaining("Drills (trainingDrills) must be an array"));
+      expectRejectedFile(alertMock, 'Drills (trainingDrills) must be an array');
       alertMock.mockRestore();
     });
 
@@ -1131,9 +1173,7 @@ describe("importFullBackup", () => {
         // Validation should reject the backup before any data is modified
         expect(result).toBeNull();
         // Verify error was shown
-        expect(alertMock).toHaveBeenCalledWith(
-          expect.stringContaining("Games")
-        );
+        expectRejectedFile(alertMock, 'Games');
       } finally {
         alertMock.mockRestore();
       }
@@ -1159,6 +1199,58 @@ describe("importFullBackup", () => {
     });
   });
 
+  /**
+   * r32: the "before restore" point is taken only once the file has passed every
+   * check - a rejected file used to leave one behind (and it blocked the day's
+   * automatic point).
+   * @critical
+   */
+  describe("beforeWrite (the before-restore point)", () => {
+    it("is not called for a file rejected before anything is written", async () => {
+      const alertMock = jest.spyOn(window, "alert").mockImplementation(() => {});
+      const beforeWrite = jest.fn().mockResolvedValue(undefined);
+
+      for (const content of ["{ not json", JSON.stringify({ localStorage: {} }), JSON.stringify({
+        meta: { schema: 2, exportedAt: new Date().toISOString() },
+        localStorage: { [TRAINING_DRILLS_KEY]: { d1: {} } },
+      })]) {
+        const result = await importFullBackup(content, undefined, undefined, true, true, undefined, { beforeWrite });
+        expect(result).toBeNull();
+      }
+
+      expect(beforeWrite).not.toHaveBeenCalled();
+      expect(mockDataStore.clearAllUserData).not.toHaveBeenCalled();
+      alertMock.mockRestore();
+    });
+
+    it("is called once for a good file, before the data is cleared", async () => {
+      const order: string[] = [];
+      const beforeWrite = jest.fn(async () => { order.push('beforeWrite'); });
+      (mockDataStore.clearAllUserData as jest.Mock).mockImplementationOnce(async () => { order.push('clear'); });
+      const backupData = {
+        meta: { schema: 1, exportedAt: new Date().toISOString() },
+        localStorage: { [SAVED_GAMES_KEY]: {} },
+      };
+
+      const result = await importFullBackup(JSON.stringify(backupData), undefined, undefined, true, true, undefined, { beforeWrite });
+
+      expect(result?.success).toBe(true);
+      expect(beforeWrite).toHaveBeenCalledTimes(1);
+      expect(order).toEqual(['beforeWrite', 'clear']);
+    });
+
+    it("a failing beforeWrite does not stop the restore", async () => {
+      const backupData = {
+        meta: { schema: 1, exportedAt: new Date().toISOString() },
+        localStorage: { [SAVED_GAMES_KEY]: {} },
+      };
+      const result = await importFullBackup(JSON.stringify(backupData), undefined, undefined, true, true, undefined, {
+        beforeWrite: () => Promise.reject(new Error('idb gone')),
+      });
+      expect(result?.success).toBe(true);
+    });
+  });
+
   describe("Validation Errors", () => {
     it("should return false and not modify localStorage for invalid JSON input", async () => {
       // Arrange
@@ -1176,9 +1268,7 @@ describe("importFullBackup", () => {
       expect(result).toBeNull();
       expect(localStorageMock.getAll()).toEqual({}); // Storage unchanged
       expect(window.confirm).not.toHaveBeenCalled(); // Confirmation shouldn't be reached
-      expect(alertMock).toHaveBeenCalledWith(
-        expect.stringContaining("Error importing backup"),
-      ); // Check alert
+      expectRejectedFile(alertMock, 'not JSON'); // Check alert
       if (jest.isMockFunction(window.location.reload)) {
         expect(window.location.reload).not.toHaveBeenCalled();
       } else {
@@ -1206,9 +1296,7 @@ describe("importFullBackup", () => {
       expect(result).toBeNull();
       expect(localStorageMock.getAll()).toEqual({});
       expect(window.confirm).not.toHaveBeenCalled();
-      expect(alertMock).toHaveBeenCalledWith(
-        expect.stringContaining("Missing 'meta' information"),
-      );
+      expectRejectedFile(alertMock, "Missing 'meta' information");
       if (jest.isMockFunction(window.location.reload)) {
         expect(window.location.reload).not.toHaveBeenCalled();
       } else {
@@ -1235,9 +1323,7 @@ describe("importFullBackup", () => {
       expect(result).toBeNull();
       expect(localStorageMock.getAll()).toEqual({});
       expect(window.confirm).not.toHaveBeenCalled();
-      expect(alertMock).toHaveBeenCalledWith(
-        expect.stringContaining("Unsupported schema version: 99"),
-      );
+      expectRejectedFile(alertMock, "Unsupported schema version: 99", "fullBackup.newerBackup");
       if (jest.isMockFunction(window.location.reload)) {
         expect(window.location.reload).not.toHaveBeenCalled();
       } else {
@@ -1263,9 +1349,7 @@ describe("importFullBackup", () => {
       expect(result).toBeNull();
       expect(localStorageMock.getAll()).toEqual({});
       expect(window.confirm).not.toHaveBeenCalled();
-      expect(alertMock).toHaveBeenCalledWith(
-        expect.stringContaining("Missing 'localStorage' data object"),
-      );
+      expectRejectedFile(alertMock, "Missing 'localStorage' data object");
       if (jest.isMockFunction(window.location.reload)) {
         expect(window.location.reload).not.toHaveBeenCalled();
       } else {
@@ -1293,9 +1377,7 @@ describe("importFullBackup", () => {
       const result = await importFullBackup(JSON.stringify(backupData), undefined, undefined, true);
 
       expect(result).toBeNull();
-      expect(alertMock).toHaveBeenCalledWith(
-        expect.stringContaining("Players (masterRoster) must be an array")
-      );
+      expectRejectedFile(alertMock, 'Players (masterRoster) must be an array');
       expect(mockDataStore.clearAllUserData).not.toHaveBeenCalled(); // Data NOT cleared
       alertMock.mockRestore();
     });
@@ -1312,9 +1394,7 @@ describe("importFullBackup", () => {
       const result = await importFullBackup(JSON.stringify(backupData), undefined, undefined, true);
 
       expect(result).toBeNull();
-      expect(alertMock).toHaveBeenCalledWith(
-        expect.stringContaining("Seasons must be an array")
-      );
+      expectRejectedFile(alertMock, 'Seasons must be an array');
       expect(mockDataStore.clearAllUserData).not.toHaveBeenCalled();
       alertMock.mockRestore();
     });
@@ -1331,9 +1411,7 @@ describe("importFullBackup", () => {
       const result = await importFullBackup(JSON.stringify(backupData), undefined, undefined, true);
 
       expect(result).toBeNull();
-      expect(alertMock).toHaveBeenCalledWith(
-        expect.stringContaining("Tournaments must be an array")
-      );
+      expectRejectedFile(alertMock, 'Tournaments must be an array');
       expect(mockDataStore.clearAllUserData).not.toHaveBeenCalled();
       alertMock.mockRestore();
     });
@@ -1350,9 +1428,7 @@ describe("importFullBackup", () => {
       const result = await importFullBackup(JSON.stringify(backupData), undefined, undefined, true);
 
       expect(result).toBeNull();
-      expect(alertMock).toHaveBeenCalledWith(
-        expect.stringContaining("Games (savedSoccerGames) must be an object")
-      );
+      expectRejectedFile(alertMock, 'Games (savedSoccerGames) must be an object');
       expect(mockDataStore.clearAllUserData).not.toHaveBeenCalled();
       alertMock.mockRestore();
     });
@@ -1369,9 +1445,7 @@ describe("importFullBackup", () => {
       const result = await importFullBackup(JSON.stringify(backupData), undefined, undefined, true);
 
       expect(result).toBeNull();
-      expect(alertMock).toHaveBeenCalledWith(
-        expect.stringContaining("Teams must be an object")
-      );
+      expectRejectedFile(alertMock, 'Teams must be an object');
       expect(mockDataStore.clearAllUserData).not.toHaveBeenCalled();
       alertMock.mockRestore();
     });
@@ -1391,9 +1465,7 @@ describe("importFullBackup", () => {
       const result = await importFullBackup(JSON.stringify(backupData), undefined, undefined, true);
 
       expect(result).toBeNull();
-      expect(alertMock).toHaveBeenCalledWith(
-        expect.stringContaining("Duplicate player ID: player-1")
-      );
+      expectRejectedFile(alertMock, 'Duplicate player ID: player-1');
       expect(mockDataStore.clearAllUserData).not.toHaveBeenCalled();
       alertMock.mockRestore();
     });
@@ -1413,9 +1485,7 @@ describe("importFullBackup", () => {
       const result = await importFullBackup(JSON.stringify(backupData), undefined, undefined, true);
 
       expect(result).toBeNull();
-      expect(alertMock).toHaveBeenCalledWith(
-        expect.stringContaining("Duplicate season ID: season-1")
-      );
+      expectRejectedFile(alertMock, 'Duplicate season ID: season-1');
       expect(mockDataStore.clearAllUserData).not.toHaveBeenCalled();
       alertMock.mockRestore();
     });
@@ -1435,9 +1505,7 @@ describe("importFullBackup", () => {
       const result = await importFullBackup(JSON.stringify(backupData), undefined, undefined, true);
 
       expect(result).toBeNull();
-      expect(alertMock).toHaveBeenCalledWith(
-        expect.stringContaining("Duplicate tournament ID: tourney-1")
-      );
+      expectRejectedFile(alertMock, 'Duplicate tournament ID: tourney-1');
       expect(mockDataStore.clearAllUserData).not.toHaveBeenCalled();
       alertMock.mockRestore();
     });
@@ -1456,9 +1524,7 @@ describe("importFullBackup", () => {
       const result = await importFullBackup(JSON.stringify(backupData), undefined, undefined, true);
 
       expect(result).toBeNull();
-      expect(alertMock).toHaveBeenCalledWith(
-        expect.stringContaining('Player is missing required "id" field')
-      );
+      expectRejectedFile(alertMock, 'Player is missing required "id" field');
       expect(mockDataStore.clearAllUserData).not.toHaveBeenCalled();
       alertMock.mockRestore();
     });
@@ -1477,9 +1543,7 @@ describe("importFullBackup", () => {
       const result = await importFullBackup(JSON.stringify(backupData), undefined, undefined, true);
 
       expect(result).toBeNull();
-      expect(alertMock).toHaveBeenCalledWith(
-        expect.stringContaining('Season is missing required "id" field')
-      );
+      expectRejectedFile(alertMock, 'Season is missing required "id" field');
       expect(mockDataStore.clearAllUserData).not.toHaveBeenCalled();
       alertMock.mockRestore();
     });
@@ -1592,9 +1656,7 @@ describe("importFullBackup", () => {
 
       expect(result).toBeNull();
       // Should mention multiple errors in the message
-      expect(alertMock).toHaveBeenCalledWith(
-        expect.stringContaining("Backup validation failed")
-      );
+      expectRejectedFile(alertMock, 'Backup validation failed');
       expect(mockDataStore.clearAllUserData).not.toHaveBeenCalled();
       alertMock.mockRestore();
     });

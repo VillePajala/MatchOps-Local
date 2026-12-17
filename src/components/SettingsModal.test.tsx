@@ -120,6 +120,9 @@ jest.mock('react-i18next', () => ({
       }
       // Fall back to string fallback or key
       if (typeof fallbackOrOpts === 'string') return fallbackOrOpts;
+      // { count, defaultValue } (plural keys): the fallback with its count.
+      const plural = fallbackOrOpts as { count?: number; defaultValue?: string } | undefined;
+      if (plural?.defaultValue) return plural.defaultValue.replace('{{count}}', String(plural.count));
       return key;
     },
   }),
@@ -168,6 +171,54 @@ describe('<SettingsModal />', () => {
     expect(document.getElementById('assessments-enabled-toggle')).not.toBeInTheDocument();
     expect(document.getElementById('assessment-rating-style-select')).not.toBeInTheDocument();
     expect(document.getElementById('assessment-template-select')).not.toBeInTheDocument();
+  });
+
+  /**
+   * The version row on a narrow phone: the label keeps its own width and the
+   * (long preview) value may wrap below it, so the two can never be drawn on
+   * top of each other (owner report 2026-12-10, 360px).
+   * @edge-case
+   */
+  test('lays the version row out so the label is never squeezed under the value', async () => {
+    render(
+      <TestWrapper>
+        <SettingsModal {...defaultProps} />
+      </TestWrapper>
+    );
+    await waitFor(() => expect(document.getElementById('team-name-input')).toBeInTheDocument());
+    navigateToTab('About');
+    const row = await screen.findByTestId('app-version-row');
+    expect(row).toHaveClass('flex-wrap');
+    const label = within(row).getByText('App Version');
+    expect(label).toHaveClass('shrink-0', 'whitespace-nowrap');
+    const value = screen.getByTestId('app-version');
+    expect(label.contains(value)).toBe(false);
+    const valueGroup = value.parentElement as HTMLElement;
+    expect(valueGroup).toHaveClass('ml-auto', 'min-w-0', 'flex-wrap', 'justify-end');
+  });
+
+  /** r28 O1 @critical: the legal pages open in the same view - in the installed app a new window had no way back. */
+  test('the About tab opens the privacy policy and the terms in the same view', async () => {
+    render(
+      <TestWrapper>
+        <SettingsModal {...defaultProps} />
+      </TestWrapper>
+    );
+    await waitFor(() => expect(document.getElementById('team-name-input')).toBeInTheDocument());
+    navigateToTab('About');
+    const privacy = await screen.findByTestId('settings-privacy-link');
+    const terms = screen.getByTestId('settings-terms-link');
+    expect(privacy).toHaveAttribute('href', '/privacy-policy');
+    expect(terms).toHaveAttribute('href', '/terms');
+    for (const link of [privacy, terms]) {
+      expect(link).not.toHaveAttribute('target');
+      expect(link).not.toHaveAttribute('rel');
+    }
+    // Following one marks the way back for the page's back bar.
+    privacy.addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(privacy);
+    expect(Number(sessionStorage.getItem('matchops.inAppPage'))).toBeGreaterThan(0);
+    sessionStorage.clear();
   });
 
   /**
@@ -553,6 +604,34 @@ describe('<SettingsModal />', () => {
     // Clicking routes the chosen snapshot through the restore pipeline.
     await waitFor(() => expect(backup.getSnapshotJson).toHaveBeenCalled());
     expect(backup.getSnapshotJson.mock.calls[0][1]).toBe('snap-1');
+  });
+
+  /** r32: a Treenit-only point read "0 games, 0 players". */
+  test('names drills and practices in a restore point summary', async () => {
+    const backup = jest.requireMock('@/utils/backupSnapshots') as { listSnapshots: jest.Mock };
+    backup.listSnapshots.mockResolvedValueOnce([
+      {
+        id: 'snap-t', createdAt: '2026-12-18T10:00:00.000Z', reason: 'auto',
+        summary: { games: 0, players: 0, seasons: 0, tournaments: 0, drills: 3, trainingSessions: 1 }, sizeBytes: 10,
+      },
+      {
+        id: 'snap-m', createdAt: '2026-12-17T10:00:00.000Z', reason: 'auto',
+        summary: { games: 3, players: 11, seasons: 1, tournaments: 0, drills: 2, trainingSessions: 0 }, sizeBytes: 10,
+      },
+      {
+        id: 'snap-old', createdAt: '2026-06-25T10:00:00.000Z', reason: 'auto',
+        summary: { games: 0, players: 0, seasons: 0, tournaments: 0 }, sizeBytes: 10,
+      },
+    ]);
+    render(
+      <TestWrapper>
+        <SettingsModal {...defaultProps} />
+      </TestWrapper>
+    );
+    navigateToTab('Data');
+    expect(await screen.findByText('3 drills, 1 practices')).toBeInTheDocument();
+    expect(screen.getByText('3 games, 11 players, 2 drills')).toBeInTheDocument();
+    expect(screen.getByText('0 games, 0 players')).toBeInTheDocument();
   });
 
   test('does not auto focus team name input on open', () => {

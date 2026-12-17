@@ -3,6 +3,9 @@
  * - the ONE switch "Error reporting and usage statistics" (Sentry + onboarding
  *   milestones), per account, on by default - the objection mechanism the
  *   privacy policy points to;
+ * - "Allow session replays on errors" (legal review P7, 2026-12): a separate
+ *   opt-in, OFF by default, stored on this device only. Replays are sent only
+ *   while error reporting is on as well;
  * - a ready-made notice the coach can copy and send to players' families
  *   (informing them is the coach's / club's duty, see the Terms).
  */
@@ -16,6 +19,10 @@ import {
   useDiagnosticsPreferenceSync,
   useSetDiagnosticsEnabled,
 } from '@/hooks/useDiagnosticsPreference';
+import {
+  isSessionReplayEnabled,
+  setSessionReplayEnabled,
+} from '@/utils/diagnosticsPreference';
 import {
   groupedListStyle,
   listRowStyle,
@@ -32,6 +39,12 @@ const PrivacySettingsSection: React.FC = () => {
   const accountValue = useDiagnosticsPreferenceSync();
   const setDiagnosticsEnabled = useSetDiagnosticsEnabled();
   const [saving, setSaving] = useState(false);
+  const [replayAllowed, setReplayAllowed] = useState(isSessionReplayEnabled);
+
+  const handleReplayToggle = (allowed: boolean) => {
+    setSessionReplayEnabled(allowed);
+    setReplayAllowed(isSessionReplayEnabled());
+  };
 
   const handleToggle = async (enabled: boolean) => {
     setSaving(true);
@@ -47,7 +60,7 @@ const PrivacySettingsSection: React.FC = () => {
 
   const familyNotice = t(
     'privacySettings.familyNoticeText',
-    "Hi! As the coach I use the MatchOps app to run the team. The controller of the players' data is me as the coach - or the club, if I use the app as part of the club's activity. In the app I store each player's first name or nickname, shirt number, positions, playing time and planned playing time, goals, assists and other match events, and short coaching notes. I use this information only to coach the team: line-ups, planning playing time and match statistics. It is kept on my phone and in my coaching account, on a server in the EU (Stockholm, Sweden). It is not shared with anyone else, sold or used for advertising, and I do not record health information. I keep it while I coach the team and delete it when it is no longer needed. You can ask me at any time what has been stored about your child and ask me to correct or delete it - deletion requests go to me, the coach. You also have the right to lodge a complaint with the supervisory authority, the Office of the Data Protection Ombudsman in Finland (tietosuoja.fi).",
+    "Hi! As the coach I use the MatchOps app to run the team. The controller of the players' data is me as the coach - or the club, if I use the app as part of the club's activity. In the app I store each player's first name or nickname, shirt number, positions, planned playing time, goals, assists and other match events, and short coaching notes. If I mark attendance at practices, I store only whether a player was present or absent - not the reason for an absence. If I record a voice note during a match, the recording stays only on my phone: it is not sent to MatchOps or anyone else, not synced and not backed up, and it is deleted once I have written the note. Recordings older than 30 days are removed when I next open the app. The app's AI features are experimental and off; I would use them only if I turned them on myself with my own AI service, and I would tell you about it first. I use this information only to coach the team: line-ups, planning playing time, planning practices and match statistics. The basis for this is running the team's activities (legitimate interest, or club membership if I act for the club). It is kept on my phone and in my coaching account in the MatchOps service, whose servers are in the EU (Stockholm, Sweden). MatchOps and its service providers process it only to provide the service. It is not shared with others, sold or used for advertising, and I do not record health information. I keep it while I coach the team and delete it when it is no longer needed. You can ask me at any time what has been stored about your child and ask me to correct or delete it - deletion requests go to me, the coach. You also have the right to lodge a complaint with the supervisory authority, the Office of the Data Protection Ombudsman in Finland (tietosuoja.fi).",
   );
 
   const copyFamilyNotice = useCallback(async () => {
@@ -83,6 +96,26 @@ const PrivacySettingsSection: React.FC = () => {
             checked={accountValue ?? true}
             disabled={accountValue === undefined || saving}
             onChange={(e) => void handleToggle(e.target.checked)}
+            className={switchInputStyle}
+          />
+        </div>
+        <div className={`${listRowStyle} py-3 pr-4`}>
+          <div className="flex-1 min-w-0">
+            <label htmlFor="session-replay-toggle" className="block font-ui text-base font-medium text-ink cursor-pointer">
+              {t('privacySettings.replayLabel', 'Allow session replays on errors')}
+            </label>
+            <p className={`${subtextStyle} mt-1`}>
+              {t('privacySettings.replayHint', 'When an error happens, Sentry receives a replay of the screen from the moments before it. All text and images are masked. This choice applies to this device only.')}
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            role="switch"
+            id="session-replay-toggle"
+            data-testid="session-replay-toggle"
+            checked={replayAllowed}
+            disabled={accountValue === false}
+            onChange={(e) => handleReplayToggle(e.target.checked)}
             className={switchInputStyle}
           />
         </div>

@@ -26,6 +26,7 @@ This directory contains SQL migration files for the MatchOps-Local cloud backend
 | `068_competition_report_text.sql` | Adds nullable `report_text` to `seasons` and `tournaments` (saved league / tournament report). Apply BEFORE releasing the client that writes it. |
 | `082_competition_venue.sql` | Adds nullable `location_address`, `location_lat`, `location_lng` (+ both-or-neither / range CHECK) to `seasons` and `tournaments`, so a competition's venue address and pin are picked once and copied to its games. Apply BEFORE releasing the client that writes it. |
 | `084_stats_name_style.sql` | Adds nullable `user_settings.stats_name_style` (CHECK `'full'` / `'nickname'`; NULL = full name): how player names appear in the statistics. Apply BEFORE releasing the client that writes it. |
+| `085_drill_technical_tactical_points.sql` | Adds nullable `drills.technical_points` / `drills.tactical_points` (JSONB arrays, CHECK array): a drill's "Tekninen sisältö" and "Taktinen sisältö" lists beside the Painopisteet (`coaching_points`). `points_heading` (080) is no longer read or written. Apply BEFORE releasing the client that writes them. |
 
 The table lists 000-016 and selected later files; every migration's own header
 explains what it does and what it depends on.
@@ -66,8 +67,11 @@ a drill's ages and its Helpota / Vaikeuta notes (`083_drill_age_adaptations.sql`
 <= max, either end open); `age_groups` is no longer written; staging only until the PR that writes
 them merges, PROD before that merge). 084 is the stats name style
 (`084_stats_name_style.sql`: `user_settings.stats_name_style`, `'full'` / `'nickname'`, NULL = full
-name; applied to staging and PROD before the PR that writes it merges).
-Next free number: 085.
+name; applied to staging and PROD before the PR that writes it merges). 085 is a drill's technical and
+tactical lists (`085_drill_technical_tactical_points.sql`: `drills.technical_points`,
+`drills.tactical_points`, JSONB arrays, NULL = none; `points_heading` is no longer read or written;
+applied to STAGING 2026-12-17, PROD before the release that writes them).
+Next free number: 086.
 
 ## Deployment Order
 

@@ -4,10 +4,11 @@
  * context per device, throwaway accounts, removed after the run.
  *
  * Actors: A coach with the training flag (A2 = A's second device), N a coach
- * without the flag, O another user.
+ * without the flag, O another user. Since the release (2026-12-09, TRAINING_FOR_EVERYONE)
+ * the flag no longer decides who sees Treenit; it is kept for a rollback.
  */
 import { test, expect, type Download } from '@playwright/test';
-import { rest, rpc, sql, q, grantFeatures } from './support/staging';
+import { rest, rpc, sql, q } from './support/staging';
 import { actor, day, seedOwnData } from './support/seed';
 import { closeDevice, openDevice, reloadHome, waitForCloudIdSeen, type Device } from './support/app';
 
@@ -56,30 +57,37 @@ const trainingSettings = (userId: string, settings: Record<string, unknown>) =>
  */
 async function openTraining(page: Device['page'], { list = true }: { list?: boolean } = {}) {
   await page.getByTestId('home-tab-training').click();
+  // Tapahtumat | Harjoitteet (phase 1 S): the sessions part, whatever this device chose last.
+  await page.getByTestId('training-segment-sessions').click();
   await expect(page.getByTestId('home-training-panel')).toBeVisible();
   if (list) await page.getByTestId('sessions-mode-list').click();
 }
 
-test('T1 the Treenit tab only with the flag (iPhone SE labels readable)', async ({ browser }) => {
+test('T1 released: the Treenit tab for every coach, flag or not (iPhone SE labels readable)', async ({ browser }) => {
   const a = await actor('t1-a', TRAINING);
   const n = await actor('t1-n', []);
   const da = await open(browser, a, 'iphoneSE');
   const tabs = da.page.getByRole('tab');
   await expect(tabs).toHaveCount(5);
-  await expect(da.page.getByTestId('home-tab-training')).toHaveText('Treenit');
+  // "Uusi" until Treenit is first opened on this device.
+  await expect(da.page.getByTestId('home-tab-training')).toContainText('Treenit');
+  await expect(da.page.getByTestId('home-tab-training-badge')).toHaveText('Uusi');
   for (const tab of await tabs.all()) {
     const box = await tab.boundingBox();
     expect(box && box.width > 40).toBe(true);
     expect((await tab.innerText()).trim().length).toBeGreaterThan(0);
   }
+  // N has no flag and no grant: Treenit all the same (the code switch).
   const dn = await open(browser, n, 'phone');
-  await expect(dn.page.getByRole('tab')).toHaveCount(4);
-  await expect(dn.page.getByTestId('home-tab-training')).toHaveCount(0);
+  await expect(dn.page.getByRole('tab')).toHaveCount(5);
+  // No practice and no slot yet: no training row on Pelit (U5).
   await expect(dn.page.getByTestId('training-week-strip')).toHaveCount(0);
-  // Switching the flag on shows the tab on the next load.
-  await grantFeatures(n.id, TRAINING);
+  await openTraining(dn.page, { list: false });
+  await expect(dn.page.getByTestId('training-intro')).toBeVisible();
+  await expect(dn.page.getByTestId('home-tab-training-badge')).toHaveCount(0);
   await reloadHome(dn.page);
   await expect(dn.page.getByTestId('home-tab-training')).toBeVisible({ timeout: 30_000 });
+  await expect(dn.page.getByTestId('home-tab-training-badge')).toHaveCount(0);
 });
 
 test('T2 a session built offline reaches the second device; a deletion stays deleted', async ({ browser }) => {
@@ -91,7 +99,12 @@ test('T2 a session built offline reaches the second device; a deletion stays del
 
   await phone.context.setOffline(true);
   await phone.page.getByTestId('training-new-session').click();
+  await phone.page.getByTestId('training-new-blank').click();
+  // r5: date and time in the sheet behind the summary card's pencil; a new theme from "+ teema".
+  await phone.page.getByTestId('session-settings-open').click();
   await phone.page.getByTestId('session-date').fill(day(2));
+  await phone.page.getByTestId('session-settings-done').click();
+  await phone.page.getByTestId('session-theme-new').click();
   await phone.page.getByTestId('session-theme').fill('Offline-harjoitus');
   await phone.page.getByTestId('session-save').click();
   // No drills yet: the editor asks first (design review E7).
@@ -251,7 +264,7 @@ test('T7 starter drills: 45, filter by age, read-only, copy becomes an own drill
   const phone = await open(browser, a, 'phone');
   await openTraining(phone.page);
   await phone.context.setOffline(true); // shipped with the app
-  await phone.page.getByTestId('training-drills-row').click();
+  await phone.page.getByTestId('training-segment-drills').click();
   await phone.page.getByTestId('drill-browse-starters').click();
   const cards = phone.page.getByTestId('starter-card');
   await expect(cards).toHaveCount(45);
@@ -335,13 +348,17 @@ test('T11 whole age group: no team; the add row is the theme suggestion and "Lis
   const phone = await open(browser, a, 'phone');
   await openTraining(phone.page);
   await phone.page.getByTestId('training-new-session').click();
+  await phone.page.getByTestId('training-new-blank').click();
   await expect(phone.page.getByTestId('session-team')).toHaveCount(0);
+  await phone.page.getByTestId('session-settings-open').click();
   await phone.page.getByTestId('session-date').fill(day(1));
+  await phone.page.getByTestId('session-settings-done').click();
+  await phone.page.getByTestId('session-theme-new').click();
   await phone.page.getByTestId('session-theme').fill('Koko ikäluokka');
   for (const id of ['session-expected', 'add-groups', 'add-warmup']) await expect(phone.page.getByTestId(id)).toHaveCount(0);
   await expect(phone.page.getByTestId('session-no-blocks')).toHaveText('Aloita teemasta tai lisää harjoitteet yksi kerrallaan.');
   await expect(phone.page.getByTestId('session-suggest')).toBeVisible();
-  await expect(phone.page.getByTestId('add-drill')).toHaveText('Lisää harjoite');
+  await expect(phone.page.getByTestId('add-drill')).toHaveText('Harjoite');
   await phone.page.getByTestId('add-drill').click();
   const picker = phone.page.getByTestId('drill-picker');
   await expect(picker.getByTestId('drill-picker-shelf-warmup')).toHaveAttribute('aria-pressed', 'true');
@@ -417,7 +434,7 @@ test('T13 diagram editor v2 at 360 px: layouts, palette, turn, curved numbered a
     sessions: [{ id: 's1', date: day(1), time: '17:30', theme: 'Kuvat', blocks: [{
       id: 'b1', type: 'activity', phase: 'main', minutes: 15, drillId: null, title: 'Kolmiopeli',
       description: 'Kolme hyökkääjää, yksi puolustaja.\n\nPallo kiertää kolmiossa; puolustaja yrittää katkaista.',
-      coachingPoints: ['Kehon asento auki', 'Syöttö oikealle jalalle'], pointsHeading: 'tactical', diagram,
+      coachingPoints: ['Kehon asento auki', 'Syöttö oikealle jalalle'], tacticalPoints: ['Kolmio auki'], diagram,
     }] }],
   });
   const phone = await open(browser, a, 'phone');
@@ -428,7 +445,7 @@ test('T13 diagram editor v2 at 360 px: layouts, palette, turn, curved numbered a
   await openTraining(page);
 
   // A new drill: the empty board offers ready-made layouts (#11).
-  await page.getByTestId('training-drills-row').click();
+  await page.getByTestId('training-segment-drills').click();
   await page.getByTestId('drill-new-first').click();
   await page.getByTestId('drill-name').fill('Rondo kuvalla');
   await expect(page.getByTestId('diagram-empty-cta')).toBeVisible();
@@ -459,7 +476,7 @@ test('T13 diagram editor v2 at 360 px: layouts, palette, turn, curved numbered a
   await page.mouse.click(...(await at(6, 50)));
   await page.getByTestId('diagram-tool-select').click();
   await page.mouse.click(...(await at(6, 50)));
-  await page.getByTestId('diagram-rotate').click();
+  await page.getByTestId('diagram-turn90').click();
   await expect(page.locator('[data-testid="diagram-object"][data-object="goal"]')).toHaveAttribute('data-rot', '90');
   await page.getByTestId('diagram-done').click();
 
@@ -513,16 +530,17 @@ test('T13 diagram editor v2 at 360 px: layouts, palette, turn, curved numbered a
   await board.scrollIntoViewIfNeeded();
   await shot(page, 'editor-full');
 
-  // #9: paragraphs and the goals heading.
+  // #9: paragraphs; O10: Painopisteet and a Tekninen sisältö list of its own.
   await page.getByTestId('drill-description').fill('Neljä ympärillä, yksi keskellä.\n\nKeskellä oleva vaihtuu, kun hän voittaa pallon.');
-  await page.getByTestId('drill-points-heading-technical').click();
   await page.getByTestId('drill-points').fill('Katse ylös\nKehon asento auki');
+  await page.getByTestId('drill-technical-add').click();
+  await page.getByTestId('drill-technical-points').fill('Sisäsyrjä');
   await page.getByTestId('drill-save').click();
   await expect(page.getByTestId('drill-editor')).toBeHidden();
   await expect.poll(async () =>
-    (await sql<{ points_heading: string | null; v: number | null; texts: number | null }>(
-      `select points_heading, (diagram->>'v')::int as v, jsonb_array_length(diagram->'texts') as texts from public.drills where user_id = ${q(a.id)}`))[0] ?? null,
-  { timeout: 90_000 }).toEqual({ points_heading: 'technical', v: 2, texts: 1 });
+    (await sql<{ technical_points: string[] | null; v: number | null; texts: number | null }>(
+      `select technical_points, (diagram->>'v')::int as v, jsonb_array_length(diagram->'texts') as texts from public.drills where user_id = ${q(a.id)}`))[0] ?? null,
+  { timeout: 90_000 }).toEqual({ technical_points: ['Sisäsyrjä'], v: 2, texts: 1 });
 
   // A warm-up starter drill with its picture and paragraphs (#11).
   await page.getByTestId('drill-section-starter').click();
@@ -539,11 +557,12 @@ test('T13 diagram editor v2 at 360 px: layouts, palette, turn, curved numbered a
   await page.getByTestId('session-row').filter({ hasText: 'Kuvat' }).click();
   const card = page.getByTestId('practice-card');
   await expect(card).toBeVisible();
-  await expect(card.getByTestId('card-points-heading').first()).toHaveText(/Taktinen sisältö/i);
+  await expect(card.getByTestId('card-points-heading').first()).toHaveText(/Painopisteet/i);
   await shot(page, 'card');
   await card.getByTestId('card-drill-thumb').first().click();
   const view = page.getByTestId('card-drill-view');
   await expect(view.getByTestId('text-paragraph')).toHaveCount(2);
+  await expect(view.getByRole('heading', { name: 'Painopisteet' })).toBeVisible();
   await expect(view.getByRole('heading', { name: 'Taktinen sisältö' })).toBeVisible();
   await expect(view.locator('[data-testid="diagram-arrow"][data-bent="true"]')).toHaveCount(1);
   await expect(view.getByTestId('diagram-text')).toContainText('20 m');
@@ -578,7 +597,7 @@ test('T14 library + sharing at 360 px: the picker by category and theme, a pract
         { id: 'w', type: 'activity', phase: 'warmup', minutes: 15, drillId: null, title: 'Lämmittely', description: 'Kaksi kierrosta hölkkää.\n\nPallo kaikille: kuljetusrutiinit alueella.' },
         { id: 'g', type: 'groups', model: 'rotate', phase: 'main', minutes: 20, rotationMinutes: 10,
           drills: [
-            { id: 'g1', drillId: 'd_pass', title: 'Syöttöneliö', minutes: 10, coachIds: ['c1'], diagram, coachingPoints: ['Katse ylös', 'Syöttö vauhtiin'], pointsHeading: 'technical',
+            { id: 'g1', drillId: 'd_pass', title: 'Syöttöneliö', minutes: 10, coachIds: ['c1'], diagram, coachingPoints: ['Katse ylös', 'Syöttö vauhtiin'], technicalPoints: ['Sisäsyrjä'],
               description: 'Neljä kartiota, pelaajat kulmissa.\n\nSyötä ja seuraa syöttöäsi.', levelVariants: [{ levelId: 'lv1', text: 'Kilpa: kaksi kosketusta' }] },
             { id: 'g2', drillId: null, title: 'Laukaukset pikkumaaleihin', minutes: 10, coachIds: ['c2'] },
           ],
@@ -622,7 +641,7 @@ test('T14 library + sharing at 360 px: the picker by category and theme, a pract
   await expect(themed.getByRole('heading')).toHaveText(/Teemaan sopivat: Syöttäminen/i);
   await expect(themed.getByTestId('drill-picker-item').first()).toContainText('Syöttöneliö');
   await expect(themed.getByTestId('drill-picker-note').first()).toHaveText('Viime kerralla tällä teemalla');
-  await expect(picker.getByTestId('drill-picker-shelf-warmup')).toHaveText('Lämmittely & pallorutiinit');
+  await expect(picker.getByTestId('drill-picker-shelf-warmup')).toHaveText('Lämmittely ja pallorutiinit');
   await shot4(page, 'picker');
   await picker.getByTestId('drill-picker-shelf-finishing').click();
   await expect(picker.getByTestId('drill-picker-item')).toHaveCount(1);
@@ -652,10 +671,11 @@ test('T14 library + sharing at 360 px: the picker by category and theme, a pract
   const share = page.getByTestId('practice-share');
   await expect(share).toBeVisible();
   await shot4(page, 'share-sheet');
-  await share.getByTestId('share-make-pdf').click();
-  await expect(share.getByTestId('share-ready')).toContainText('PDF valmis', { timeout: 60_000 });
-  const [pdf] = await Promise.all([page.waitForEvent('download'), share.getByTestId('share-save').click()]);
-  expect(pdf.suggestedFilename()).toMatch(/^harjoitus-\d{4}-\d{2}-\d{2}\.pdf$/);
+  // Polish #6: one tap makes the PDF and saves it.
+  const [pdf] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), share.getByTestId('share-make-pdf').click()]);
+  await expect(share.getByTestId('share-ready')).toContainText('PDF tallennettu', { timeout: 60_000 });
+  // The file name: the date, the time and the theme, no word for the session (owner 2026-12-10, W).
+  expect(pdf.suggestedFilename()).toMatch(/^\d{4}-\d{2}-\d{2}(-\d{4})?-syottaminen\.pdf$/);
   const pdfPath = SHOTS ? `${SHOTS}/treenit-pr4-practice.pdf` : await pdf.path();
   if (SHOTS) await pdf.saveAs(pdfPath);
   const { readFileSync } = await import('fs');
@@ -668,17 +688,17 @@ test('T14 library + sharing at 360 px: the picker by category and theme, a pract
   page.on('download', (d) => downloads.push(d));
   await share.getByTestId('share-make-images').click();
   await expect(share.getByTestId('share-ready')).toContainText(/Kuva/, { timeout: 60_000 });
-  await share.getByTestId('share-save').click();
   await expect.poll(() => downloads.length, { timeout: 30_000 }).toBeGreaterThan(0);
   for (const d of downloads) {
-    expect(d.suggestedFilename()).toMatch(/^harjoitus-\d{4}-\d{2}-\d{2}(-\d+)?\.png$/);
+    expect(d.suggestedFilename()).toMatch(/^\d{2}-[a-z0-9-]+\.png$/);
     if (SHOTS) await d.saveAs(`${SHOTS}/treenit-pr4-phone-${d.suggestedFilename().replace(/^.*?(\d+)?\.png$/, (_m, n) => n ?? '1')}.png`);
   }
   await share.getByTestId('practice-share-close').click();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('practice-card')).toBeHidden();
 
-  // --- #15 / #28 "Uusi harjoitus teemasta": the theme's tick list (no roles), 4 ticked with the length split, saved.
+  // --- #15 / #28 "Uusi harjoitustapahtuma teemasta": the theme's tick list (no roles), 4 ticked with the length split, saved.
+  await page.getByTestId('training-new-session').click();
   await page.getByTestId('training-new-from-theme').click();
   const sheet = page.getByTestId('theme-practice');
   await sheet.getByTestId('theme-practice-chip').filter({ hasText: /^Syöttäminen$/ }).click();
@@ -752,12 +772,14 @@ test('T15 iteration 2 at 360 px: add row, full screen diagram editor (portrait /
 
   // --- #18 / #19 / #20: the add row of a new practice.
   await page.getByTestId('training-new-session').click();
+  await page.getByTestId('training-new-blank').click();
+  await page.getByTestId('session-theme-new').click();
   await page.getByTestId('session-theme').fill('Syöttäminen');
   await page.getByTestId('session-suggest').scrollIntoViewIfNeeded();
-  await expect(page.getByTestId('add-drill')).toHaveText('Lisää harjoite');
-  const suggestBox = (await page.getByTestId('session-suggest').boundingBox())!;
-  const addBox = (await page.getByTestId('add-drill').boundingBox())!;
-  expect(suggestBox.y).toBeLessThan(addBox.y);
+  // r5: "+ Harjoite" and "Tauko" in the list; the theme list under it.
+  await expect(page.getByTestId('add-drill')).toHaveText('Harjoite');
+  await expect(page.getByTestId('add-break')).toHaveText('Tauko');
+  await expect(page.getByTestId('session-suggest')).toBeVisible();
   await shotR2(page, 'add-row');
 
   // --- #21: a new harjoite, its picture on the full screen.
@@ -866,7 +888,7 @@ test('T16 iteration 3 at 360 px: the pitch bar and its menus; the full screen bo
   await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
   await openTraining(page);
 
-  await page.getByTestId('training-drills-row').click();
+  await page.getByTestId('training-segment-drills').click();
   await page.getByTestId('drill-new-first').click();
   await page.getByTestId('drill-name').fill('Palkin testi');
   await page.getByTestId('diagram-quick-rondo4v1').click();
@@ -1001,13 +1023,18 @@ const noHorizontalScroll = (page: Device['page']) =>
 test('T17 calendar + practice slots: month / week, a day with a game and a practice, an unplanned slot planned from its mark, the Home reminder', async ({ browser }) => {
   // --- Owner 2026-12-07 addition: no upcoming game -> one slim training row, no game tile at all.
   // (A played game only, as the owner: Home is the dashboard, with no upcoming game for its card.)
+  // A past practice: the row is only for a coach who uses Treenit (release review U5).
   const b = await actor('t17-b', TRAINING);
-  await seedOwnData(b, { teamId: 'tm', teamName: 'P2015', players: ROSTER, games: [{ id: 'g_past', date: day(-3), opponent: 'Mennyt vastus', home: 2, away: 1 }] });
+  await seedOwnData(b, {
+    teamId: 'tm', teamName: 'P2015', players: ROSTER,
+    games: [{ id: 'g_past', date: day(-3), opponent: 'Mennyt vastus', home: 2, away: 1 }],
+    sessions: [{ id: 's_past', date: day(-4), theme: 'Mennyt treeni', teamless: true }],
+  });
   const empty = await open(browser, b, 'phone');
   await empty.page.setViewportSize({ width: 360, height: 740 });
   await empty.page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
   const emptyStrip = empty.page.getByTestId('training-week-strip');
-  await expect(emptyStrip.getByTestId('week-training-row')).toContainText('Suunnittele harjoitus');
+  await expect(emptyStrip.getByTestId('week-training-row')).toContainText('Suunnittele harjoitustapahtuma');
   await expect(emptyStrip.getByTestId('week-next-game')).toHaveCount(0);
   await expect(empty.page.getByTestId('week-no-game')).toHaveCount(0);
   await expect(empty.page.getByTestId('week-no-training')).toHaveCount(0);
@@ -1039,8 +1066,9 @@ test('T17 calendar + practice slots: month / week, a day with a game and a pract
   // Home: tomorrow's slot has nothing planned -> the reminder, one line.
   const row = page.getByTestId('week-training-row');
   await expect(row).toHaveAttribute('data-state', 'reminder-tomorrow');
-  await expect(row).toContainText('Huomenna');
-  await expect(row).toContainText('17:00 harjoitus – ei vielä suunniteltu');
+  // The short text fits 320 px (U4); the full sentence is the row's accessible name.
+  await expect(row).toContainText('Huomenna 17:00: suunnittele');
+  await expect(row).toHaveAttribute('aria-label', /17:00 – harjoitustapahtumaa ei ole vielä suunniteltu/);
   expect((await row.boundingBox())!.height).toBeLessThan(60);
   await shotR4(page, 'home-tomorrow');
 
@@ -1050,7 +1078,7 @@ test('T17 calendar + practice slots: month / week, a day with a game and a pract
   const cell = (date: string) => page.locator(`[data-testid="calendar-day"][data-date="${date}"]`);
   await expect(cell(day(0))).toHaveAttribute('aria-current', 'date');
   await expect(cell(day(1))).toHaveAttribute('aria-label', /Harjoitusvuoro 17:00 Suunnittelematta/);
-  await expect(cell(day(2))).toHaveAttribute('aria-label', /Harjoitus 16:30 · Pelipäivän treeni, Peli 18:30 · vs Kalenterivastus/);
+  await expect(cell(day(2))).toHaveAttribute('aria-label', /Harjoitustapahtuma 16:30 · Pelipäivän treeni, Peli 18:30 · vs Kalenterivastus/);
   expect(await noHorizontalScroll(page)).toBe(true);
   await page.getByTestId('calendar-month-grid').scrollIntoViewIfNeeded();
   await shotR4(page, 'month');
@@ -1074,17 +1102,20 @@ test('T17 calendar + practice slots: month / week, a day with a game and a pract
   await shotR4(page, 'week');
   await shotR4(page, 'unplanned');
 
-  // Plan from the unplanned mark: the slot's date, time and place; "Toistuu joka viikko" on.
+  // Plan from the unplanned mark: the slot's date, time and place; "Toistuu joka viikko" OFF (r5).
   await unplanned.click();
   const editor = page.getByTestId('session-editor');
   await expect(editor).toBeVisible();
+  await page.getByTestId('session-settings-open').click();
   await expect(page.getByTestId('session-date')).toHaveValue(day(1));
   await expect(page.getByTestId('session-time')).toHaveValue('17:00');
   await expect(page.getByRole('button', { name: 'Kimpinen', pressed: true })).toBeVisible();
   const repeat = page.getByTestId('session-repeat');
-  await expect(repeat).toHaveAttribute('aria-checked', 'true');
+  await expect(repeat).toHaveAttribute('aria-checked', 'false');
   await repeat.scrollIntoViewIfNeeded();
   await shotR4(page, 'repeat-switch');
+  await page.getByTestId('session-settings-done').click();
+  await page.getByTestId('session-theme-new').click();
   await page.getByTestId('session-theme').fill('Vuorosta suunniteltu');
   await page.getByTestId('session-save').click();
   await page.getByRole('button', { name: 'Tallenna silti', exact: true }).click();
@@ -1126,7 +1157,8 @@ test('T17 calendar + practice slots: month / week, a day with a game and a pract
   await p2.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
   const todayRow = p2.getByTestId('week-training-row');
   await expect(todayRow).toHaveAttribute('data-state', 'reminder-today');
-  await expect(todayRow).toContainText('Tänään 23:00 – suunnittele tai käytä viime kerran pohjaa');
+  await expect(todayRow).toContainText('Tänään 23:00: suunnittele');
+  await expect(todayRow).toHaveAttribute('aria-label', 'Tänään 23:00 – suunnittele tai käytä viime kerran pohjaa');
   expect((await todayRow.boundingBox())!.height).toBeLessThan(60);
   await shotR4(p2, 'home-today');
   await todayRow.click();
@@ -1134,6 +1166,7 @@ test('T17 calendar + practice slots: month / week, a day with a game and a pract
   await shotR4(p2, 'home-today-choice');
   await p2.getByTestId('reminder-use-previous').click();
   await expect(p2.getByTestId('session-editor')).toBeVisible();
+  await p2.getByTestId('session-settings-open').click();
   await expect(p2.getByTestId('session-date')).toHaveValue(day(0));
   await expect(p2.getByTestId('session-time')).toHaveValue('23:00');
   await expect(p2.getByTestId('session-editor')).toContainText('Rondo 4v1');
@@ -1165,6 +1198,8 @@ test('T18 iteration 5 at 360 / 320 px: the theme tick list, count chips, the hea
 
   // A new practice with a theme: "Valitse teemaan sopivat" opens the tick list on that theme.
   await page.getByTestId('training-new-session').click();
+  await page.getByTestId('training-new-blank').click();
+  await page.getByTestId('session-theme-new').click();
   await page.getByTestId('session-theme').fill('Syöttäminen');
   await expect(page.getByTestId('session-suggest')).toHaveText('Valitse teemaan sopivat');
   await page.getByTestId('session-suggest').click();
@@ -1201,23 +1236,29 @@ test('T18 iteration 5 at 360 / 320 px: the theme tick list, count chips, the hea
   const names = await tickedNames();
   await sheet.getByTestId('theme-practice-apply').click();
   await expect(sheet).toBeHidden();
-  await expect(page.getByTestId('block-name')).toHaveText(names);
+  // The plain name (r23: a long Finnish name shows soft hyphens to the eye, with a
+  // screen-reader-only plain copy - HyphenatedText).
+  const blockNames = () =>
+    page.getByTestId('block-name').evaluateAll((els) => els.map((e) => (e.querySelector('.sr-only') ?? e).textContent));
+  await expect.poll(blockNames).toEqual(names);
 
-  // The heading: 65 / 80 in the warning tone.
+  // The summary card: 65 / 80 by the progress bar.
   const heading = page.getByTestId('session-blocks-total');
   await expect(heading).toHaveText('65 / 80 min');
   await expect(heading).toHaveAttribute('data-balanced', 'false');
-  await page.locator('#session-blocks-title').scrollIntoViewIfNeeded();
+  await page.getByTestId('session-summary').scrollIntoViewIfNeeded();
   await shotR5(page, 'heading-total');
 
   // "Jaa aika tasan": 80 over 4 = 20 each; Undo puts the minutes back; again, then saved.
+  await page.getByTestId('session-menu').click();
   await page.getByTestId('session-split').click();
   await expect(heading).toHaveText('80 / 80 min');
   await expect(heading).toHaveAttribute('data-balanced', 'true');
-  await page.locator('#session-blocks-title').scrollIntoViewIfNeeded();
+  await page.getByTestId('session-summary').scrollIntoViewIfNeeded();
   await shotR5(page, 'split');
   await page.getByRole('button', { name: 'Kumoa' }).click();
   await expect(heading).toHaveText('65 / 80 min');
+  await page.getByTestId('session-menu').click();
   await page.getByTestId('session-split').click();
   await expect(heading).toHaveText('80 / 80 min');
   await page.getByTestId('session-save').click();
@@ -1231,6 +1272,7 @@ test('T18 iteration 5 at 360 / 320 px: the theme tick list, count chips, the hea
 
   // 320 px: the list from Home, nothing wider than the screen, the footer whole.
   await page.setViewportSize({ width: 320, height: 640 });
+  await page.getByTestId('training-new-session').click();
   await page.getByTestId('training-new-from-theme').click();
   const narrow = page.getByTestId('theme-practice');
   await narrow.getByTestId('theme-practice-chip').filter({ hasText: /^Syöttäminen$/ }).click();
@@ -1270,8 +1312,8 @@ test('T19 ages + Helpota / Vaikeuta at 360 px: the editor, the database, the pic
   await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
   await openTraining(page);
 
-  // --- The editor: Ikätaso chips, then Helpota / Vaikeuta (buttons until used).
-  await page.getByTestId('training-drills-row').click();
+  // --- The editor: Ikä chips, then Helpota / Vaikeuta (buttons until used).
+  await page.getByTestId('training-segment-drills').click();
   await page.getByTestId('drill-new').click();
   const editor = page.getByTestId('drill-editor');
   await editor.getByTestId('drill-name').fill('Syöttökolmio pienille');
@@ -1299,11 +1341,14 @@ test('T19 ages + Helpota / Vaikeuta at 360 px: the editor, the database, the pic
     (await sql<{ age_min: number; age_max: number; easier: string; harder: string }>(
       `select age_min, age_max, easier, harder from public.drills where user_id = ${q(a.id)} and name = 'Syöttökolmio pienille'`))[0] ?? null,
   { timeout: 90_000 }).toEqual({ age_min: 7, age_max: 10, easier: 'Isompi kolmio ja vapaat kosketukset.', harder: 'Syöttö suoraan, vain heikompi jalka.' });
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('drill-library')).toBeHidden();
+  // Harjoitteet is in place (phase 1 S): back to Tapahtumat.
+  await page.getByTestId('training-segment-sessions').click();
+  await expect(page.getByTestId('home-training-panel')).toBeVisible();
 
   // --- "Lisää harjoite": the age filter starts on the team's U10 (9-10); the drill for 13-15 is out.
   await page.getByTestId('training-new-session').click();
+  await page.getByTestId('training-new-blank').click();
+  await page.getByTestId('session-theme-new').click();
   await page.getByTestId('session-theme').fill('Syöttäminen');
   await page.getByTestId('add-drill').click();
   const picker = page.getByTestId('drill-picker');
@@ -1368,7 +1413,7 @@ test('T20 phases at 360 px: the frame strip, the database, playback on the Pract
   await openTraining(page);
 
   // --- The starter view plays; "Kopioi omaksi" keeps the frames.
-  await page.getByTestId('training-drills-row').click();
+  await page.getByTestId('training-segment-drills').click();
   await page.getByTestId('drill-browse-starters').click();
   await page.getByTestId('starter-search').fill('Rondo 4v1');
   await page.getByTestId('starter-card').first().getByRole('button', { name: /Rondo 4v1$/ }).first().click();
@@ -1431,11 +1476,14 @@ test('T20 phases at 360 px: the frame strip, the database, playback on the Pract
     (await sql<{ n: number }>(
       `select jsonb_array_length(diagram->'phases') as n from public.drills where user_id = ${q(a.id)} and name = 'Rondo 4v1'`))[0]?.n ?? null,
   { timeout: 90_000 }).toBe(3);
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('drill-library')).toBeHidden();
+  // Harjoitteet is in place (phase 1 S): back to Tapahtumat.
+  await page.getByTestId('training-segment-sessions').click();
+  await expect(page.getByTestId('home-training-panel')).toBeVisible();
 
   // --- A practice with it; the Practice Card's drill view plays the frames.
   await page.getByTestId('training-new-session').click();
+  await page.getByTestId('training-new-blank').click();
+  await page.getByTestId('session-theme-new').click();
   await page.getByTestId('session-theme').fill('Rondot');
   await page.getByTestId('add-drill').click();
   const picker = page.getByTestId('drill-picker');
@@ -1469,9 +1517,9 @@ test('T20 phases at 360 px: the frame strip, the database, playback on the Pract
   // --- "Jaa": the PDF and the phone images draw the frames side by side.
   await card.getByTestId('card-share').click();
   const share = page.getByTestId('practice-share');
-  await share.getByTestId('share-make-pdf').click();
-  await expect(share.getByTestId('share-ready')).toContainText('PDF valmis', { timeout: 60_000 });
-  const [pdf] = await Promise.all([page.waitForEvent('download'), share.getByTestId('share-save').click()]);
+  // Polish #6: one tap makes the PDF and saves it.
+  const [pdf] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), share.getByTestId('share-make-pdf').click()]);
+  await expect(share.getByTestId('share-ready')).toContainText('PDF tallennettu', { timeout: 60_000 });
   if (SHOTS) {
     await pdf.saveAs(`${SHOTS}/phases-practice.pdf`);
     const { execFileSync } = await import('child_process');
@@ -1482,7 +1530,6 @@ test('T20 phases at 360 px: the frame strip, the database, playback on the Pract
   page.on('download', (d) => downloads.push(d));
   await share.getByTestId('share-make-images').click();
   await expect(share.getByTestId('share-ready')).toContainText(/Kuva/, { timeout: 60_000 });
-  await share.getByTestId('share-save').click();
   await expect.poll(() => downloads.length, { timeout: 30_000 }).toBeGreaterThan(0);
   if (SHOTS) await downloads[0].saveAs(`${SHOTS}/phases-phone.png`);
 });

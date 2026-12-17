@@ -4,25 +4,46 @@ import React, { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, u
 import { useTranslation } from 'react-i18next';
 import { HiChevronLeft, HiChevronRight, HiPause, HiPlay } from 'react-icons/hi2';
 import { getFieldConfig } from '@/config/fieldConfigs';
-import { ARROW_STYLE, GrassCanvas, arrowGeometry, discRadii, headPath } from '@/playbook/PlaybookPitch';
+import { ARROW_STYLE, GrassCanvas, arrowGeometry, headPath } from '@/playbook/PlaybookPitch';
 import { bendControl, quadPoint } from '@/playbook/motion';
 import { PITCH_LENGTH, PITCH_WIDTH } from '@/playbook/types';
 import type { GameType } from '@/types/game';
 import {
+  DISC_SHARE,
+  GOAL_SELECTION_PAD_R,
+  GOAL_SHAPE_R,
+  goalShapeOf,
   GRID_STEP_X,
   LONG_ALONG,
-  OBJECT_REACH,
+  objectReach,
   PHASE_HOLD_MS,
   PHASE_TWEEN_MS,
   diagramAspect,
   diagramAtFrame,
+  isDiagramEmpty,
+  displayAspect,
+  displayTurn,
   frameCount,
+  goalEdgeReach,
+  goalOnLine,
   gridStepY,
   hasRef,
   hasVia,
+  isGoalObject,
+  itemScaleOf,
+  objectDrawnRot,
+  ownScale,
   routeGeometry,
+  arrowShaft,
+  drawFactor,
+  isStretchObject,
+  stretchHalfPx,
+  resizeSideOf,
+  zoneCentre,
+  dashEndOffset,
   routePoints,
   smoothPathD,
+  textDrawnRot,
   textFontPx,
   textHalfWidth,
   tweenFrames,
@@ -31,19 +52,24 @@ import {
   type DiagramItemRef,
   type DiagramPoint,
   type ZoneTool,
+  type AlignGuides,
 } from './diagram';
 import {
+  ACTION,
   COLOR_HEX,
+  MagnetDisc,
   NAVY,
   NetPattern,
+  ObjectIcon,
   ObjectShape,
   PlayerShape,
-  TEAM_A,
   labelInk,
   teamHex,
   withAlpha,
 } from './diagramShapes';
-import type { DrillDiagram, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, PenColor, PenWidth } from './types';
+import { TRAINING_FRAME_NAVY, TRAINING_LINE_MARGIN, hasGoals, hasPitchLines, paintTrainingGrass, paintTrainingPitch, trainingFieldConfig, trainingNetDepth, trainingPitchRect } from './trainingPitch';
+import { areaOf, areaPartOf, courtOf, courtSizeOf, linesOf } from './types';
+import type { AreaSpec, DrillCategory, DrillDiagram, DrillDiagramArea, DrillDiagramArrow, DrillDiagramDrawing, DrillDiagramZone, DrillObjectType, GoalSize, PenColor, PenWidth, TrainingBlockPhase } from './types';
 
 export { TEAM_A, TEAM_B } from './diagramShapes';
 
@@ -55,6 +81,10 @@ export { TEAM_A, TEAM_B } from './diagramShapes';
  * arrows (one bend, or a route through waypoints), rectangle / circle zones
  * (light or dark, coloured), dividing lines, texts and pen strokes, in pixel
  * space so discs stay round. A version 1 diagram draws exactly as before.
+ *
+ * Sizes: the drawing's `itemScale` sizes every mark (players, things,
+ * texts, the arrows' width, heads and badges) and a player's or a thing's own
+ * `scale` comes on top; positions never change. Absent = 1, as before.
  *
  * `still` draws a static picture (library cards, the Practice Card). The
  * editor (DrillDiagramEditor) puts its pointer handling round the board and
@@ -70,24 +100,42 @@ export type BoardPreview =
   | { kind: 'stroke'; points: DiagramPoint[]; color: PenColor; w: PenWidth };
 
 interface DrillDiagramBoardProps {
+  /** The drawing; its own court (`court`, owner r18) says whether it is drawn on grass or the futsal court. */
   diagram: DrillDiagram;
   width: number;
-  gameType?: GameType;
   still?: boolean;
   selected?: readonly DiagramItemRef[];
+  /** Items a turn / mirror takes along with the selection (selectionCompanions): drawn lightly marked. */
+  linked?: readonly DiagramItemRef[];
   /** An arrow tool's first tap, drawn as a marker until the second. */
   arrowStart?: DiagramPoint | null;
   handles?: readonly DiagramHandle[];
   preview?: BoardPreview | null;
   /** The light snap grid. */
   grid?: boolean;
+  /** The smart guides of a drag (editor only; never in a picture). */
+  guides?: AlignGuides | null;
+  /**
+   * An area's size while it is resized ("20 × 15 m", owner r13) - drawn on the area `index` - or while
+   * a new one is drawn (owner r14) - at `at` (board px), the drawn box's middle (editor only).
+   */
+  zoneLabel?: { index?: number; at?: DiagramPoint; text: string } | null;
+  /**
+   * A length while the finger is down ("18 m", owner r14: an arrow drawn or shaped, a gate
+   * stretched): a pill at `at` (board px), upright on the screen (editor only).
+   */
+  measure?: { at: DiagramPoint; text: string } | null;
+  /** A small lock on every locked item (owner r14): the editor only, never in a picture. */
+  lockBadges?: boolean;
   /** Accessible description of the board (the editor passes the item counts). */
   ariaLabel?: string;
   /**
    * The display is turned this much clockwise (the full screen, section 13.8
-   * #23). Player numbers, order badges and coach name tags turn back so they
-   * stay upright; everything else (free texts included, they keep their own
-   * stored turn and hit area) turns with the drawing. Nothing stored changes.
+   * #23). What is read stays upright on the screen: player numbers, order
+   * badges, the coach and the other things the coach cannot turn, their name
+   * tags and free texts turn back (objectDrawnRot / textDrawnRot). Goals,
+   * ladders, hurdles and mannequins belong to the pitch's lines and turn with
+   * it. Nothing stored changes.
    */
   turn?: 0 | 90;
   /** The arrows' visibility (0..1): a phased drill's playback fades them between frames (#33). */
@@ -97,88 +145,150 @@ interface DrillDiagramBoardProps {
    * reviewing an AI draft, Treenit #35). Never part of the diagram.
    */
   overlay?: readonly DrillDiagramDrawing[];
+  /**
+   * Paint the grass canvas (default true). A thumbnail off screen leaves it
+   * out (release review T11): the drawing stays, the canvas memory does not.
+   * `'lines'`: the canvas draws the lines and nets only, over grass painted
+   * behind the board (a square thumbnail's backing, the zoomed editor board).
+   * `'none'`: no canvas and no placeholder (the editor's grass band paints it all).
+   */
+  grass?: boolean | 'lines' | 'none';
+  /**
+   * Run-off round the board (px, default 0): the grass, the lines' outer run-off and the goal's net
+   * run on into it and the items may reach into it, so a goal's net and a player on the goal line are
+   * never cut at the picture's edge (owner 2026-12-11). The box is the board plus `bleed` all round;
+   * the board's own size and the items' places do not change.
+   */
+  bleed?: number;
+  /**
+   * Let the items reach past the board (the editor, owner 2026-12-12): a goal on a line has its net
+   * outside the pitch; the grass round the board is painted by the editor's band.
+   */
+  spill?: boolean;
 }
+
+/** Still pictures paint the grass at no more than this pixel ratio (T11). */
+const STILL_MAX_DPR = 1.5;
 
 /** The board's height for a width: the area's aspect (a half pitch is wider than long). */
-export const boardHeight = (diagram: Pick<DrillDiagram, 'area'>, width: number): number =>
-  Math.round(width / diagramAspect(diagram.area));
+export const boardHeight = (diagram: AreaSpec, width: number): number => Math.round(width / diagramAspect(diagram));
 
-/** The drawn disc radius on a board of this width (the editor's hit tests use it). */
-export function boardDiscRadius(width: number, still = false): number {
-  const { r } = discRadii(width, { still });
-  // Drill boards hold more players than a match: a touch smaller than the Pelikirja disc.
-  return still ? r * 0.85 : Math.max(12, r * 0.72);
+/*
+ * The disc radius at the normal size: DISC_SHARE (diagram.ts) of the board's width - a 36 px disc on
+ * the editor's half pitch (a board ~508 px wide on a 412 px phone), a 32 px one on its full pitch
+ * (~398 px). Pieni / Iso scale from these.
+ */
+/** Still pictures draw their discs this much larger (a little bolder on cards and thumbnails). */
+const STILL_DISC_BOOST = 1.15;
+
+/** The drawn disc radius at the normal size on a board of this width (the editor's hit tests use it). */
+export function boardDiscRadius(width: number, still = false, area: DrillDiagramArea = 'half'): number {
+  const exact = width * (DISC_SHARE[area] ?? DISC_SHARE.half);
+  return still ? Math.max(3.5, exact * STILL_DISC_BOOST) : Math.max(12, Math.min(26, exact));
 }
 
-const ZONE_BASE = TEAM_A;
+/**
+ * The arrows in the match style: all white with a soft shadow, a touch thicker than before;
+ * a pass solid, a run dashed, a dribble a smooth wave (the training board's own, never Pelikirja's).
+ */
+const TRAINING_ARROW: Record<'pass' | 'run' | 'drib', { width: number; dash?: string }> = {
+  pass: { width: 1.15 },
+  run: { width: 1.05, dash: '2.6 1.9' },
+  drib: { width: 0.95 },
+};
+const arrowStyleOf = (kind: string) => TRAINING_ARROW[kind as keyof typeof TRAINING_ARROW] ?? { width: ARROW_STYLE[kind as keyof typeof ARROW_STYLE]?.width ?? 1, dash: ARROW_STYLE[kind as keyof typeof ARROW_STYLE]?.dash };
+const ARROW_WHITE = '#ffffff';
+/** The dribble's wave: a tighter, smoother wave than the old zigzag (the routes' sine, at this share of the unit). */
+const DRIB_WAVE_UNIT = 0.6;
+
+/** Zones without a colour of their own: chalk white (orange is only for actions). */
+const ZONE_BASE = '#ffffff';
+/** The selection, handles and previews: the action orange. */
+const SEL = ACTION;
 const NO_SELECTION: readonly DiagramItemRef[] = [];
 
-/** A dribble along a curve: the zigzag of a straight dribble, following the bend. */
-function curvedDribble(a: DrillDiagramArrow, px: (p: DiagramPoint) => DiagramPoint, unit: number, shorten: number) {
+/** A dribble along its curve (straight or bent): the smooth wave of the routes (routeGeometry) along the drawn path. */
+function wavyDribble(a: DrillDiagramArrow, px: (p: DiagramPoint) => DiagramPoint, unit: number, shorten: number, head = 0) {
   const p0 = px(a.from);
   const p1 = px(a.to);
-  const c = bendControl(p0, p1, a.bend ?? 0);
-  const chord = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
-  const t1 = 1 - Math.min(shorten, chord * 0.35) / chord;
-  const at = (t: number) => quadPoint(p0, c, p1, t);
-  const tangent = (t: number): DiagramPoint => {
-    const dx = 2 * (1 - t) * (c[0] - p0[0]) + 2 * t * (p1[0] - c[0]);
-    const dy = 2 * (1 - t) * (c[1] - p0[1]) + 2 * t * (p1[1] - c[1]);
-    const l = Math.hypot(dx, dy) || 1;
-    return [dx / l, dy / l];
-  };
-  let total = 0;
-  for (let i = 1; i <= 16; i++) {
-    const a1 = at(((i - 1) / 16) * t1);
-    const a2 = at((i / 16) * t1);
-    total += Math.hypot(a2[0] - a1[0], a2[1] - a1[1]);
+  const bend = a.bend ?? 0;
+  let pts: DiagramPoint[];
+  if (bend === 0) {
+    pts = [p0, p1];
+  } else {
+    const c = bendControl(p0, p1, bend);
+    pts = Array.from({ length: 17 }, (_, i) => quadPoint(p0, c, p1, i / 16));
   }
-  const lead = Math.min(total * 0.25, unit * 3.2);
-  const zigT = t1 * (1 - lead / Math.max(total, 1));
-  const amp = unit * 0.9;
-  const n = Math.max(2, Math.round((total - lead) / (unit * 2.4)));
-  const s0 = at(0);
-  let d = `M${s0[0].toFixed(1)} ${s0[1].toFixed(1)}`;
-  for (let i = 1; i <= n; i++) {
-    const t = (i / n) * zigT;
-    const p = at(t);
-    const [tx, ty] = tangent(t);
-    const s = i === n ? 0 : i % 2 === 1 ? amp : -amp;
-    d += ` L${(p[0] - ty * s).toFixed(1)} ${(p[1] + tx * s).toFixed(1)}`;
-  }
-  const end = at(t1);
-  d += ` L${end[0].toFixed(1)} ${end[1].toFixed(1)}`;
-  return { d, end, dir: tangent(t1), mid: at(0.5) };
+  return routeGeometry(pts, 'drib', unit * DRIB_WAVE_UNIT, shorten, head);
 }
 
 function DrillDiagramBoard({
   diagram,
   width: W,
-  gameType = 'soccer',
   still = false,
   selected = NO_SELECTION,
+  linked = NO_SELECTION,
   arrowStart = null,
   handles,
   preview = null,
   grid = false,
+  guides = null,
+  zoneLabel = null,
+  measure = null,
+  lockBadges = false,
   ariaLabel,
   turn = 0,
   arrowOpacity = 1,
   overlay,
+  grass = true,
+  bleed = 0,
+  spill = false,
 }: DrillDiagramBoardProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const netId = `dg-net-${uid}`;
   const H = boardHeight(diagram, W);
   const unit = W / 100;
-  const r = boardDiscRadius(W, still);
+  /** The drawing's size for every mark ("Merkkien koko"). */
+  const k = itemScaleOf(diagram);
+  /** The disc radius at the normal size (labels show by it); `rk` = at the drawing's size. */
+  const r = boardDiscRadius(W, still, diagram.area);
+  const rk = r * k;
+  /** A player's drawn radius at its own size (the r16 default sizes draw players smaller: drawFactor). */
+  const playerPx = (p: { scale?: number }) => rk * ownScale(p) * drawFactor(diagram, 'player');
+  /** The dribble's zigzag follows the marks' size. */
+  const arrowUnit = unit * k;
   const px = (p: DiagramPoint): DiagramPoint => [(p[0] / PITCH_WIDTH) * W, (p[1] / PITCH_LENGTH) * H];
-  const lineBase = still ? Math.max(1, W * 0.008) : Math.max(2, W * 0.0062);
-  const config = getFieldConfig(gameType);
-  const markings = diagram.area === 'full' || diagram.area === 'half';
+  const lineBase = still ? Math.max(1, W * 0.008) : Math.max(2.2, W * 0.0062);
+  // The drawing's own sport (owner r18): a picture never takes it from who shows it.
+  const config = trainingFieldConfig(diagram);
+  const area = areaOf(diagram);
+  const linesStyle = linesOf(diagram);
+  // Which piece of the pitch a quarter or an eighth is (owner r19).
+  const part = areaPartOf(diagram);
+  // The training pitch (trainingPitch.ts): mowing bands, the run-off, crisp lines, the goal's net.
+  const b = Math.max(0, Math.round(bleed));
+  const grassToo = grass !== 'lines';
+  const painter = useMemo(
+    () => (ctx: CanvasRenderingContext2D) => {
+      if (!b) {
+        paintTrainingPitch(ctx, { W, H, area, config, turn, grass: grassToo, linesStyle, part });
+        return;
+      }
+      // The board's plane, moved in by the run-off: the grass and the net run on into it.
+      ctx.save();
+      ctx.translate(b, b);
+      paintTrainingPitch(ctx, { W, H, area, config, turn, grass: grassToo, linesStyle, part, fill: { x: -b, y: -b, w: W + 2 * b, h: H + 2 * b } });
+      ctx.restore();
+    },
+    [W, H, area, config, b, turn, grassToo, linesStyle, part],
+  );
   const isSel = (ref: DiagramItemRef) => hasRef(selected, ref);
+  const isLinked = (ref: DiagramItemRef) => hasRef(linked, ref);
   // Numbers and name tags only where they can be read (not on small cards).
-  const showLabels = !still || r >= 9;
-  const fontPx = textFontPx(W);
+  const showLabels = !still || r >= 5.5;
+  const fontPx = textFontPx(W) * k;
+  /** A text's font size at its own size (the r16 default sizes: a little smaller). */
+  const textPx = (t: { scale?: number }) => fontPx * ownScale(t) * drawFactor(diagram, 'text');
   const font = (size: number, weight = 700) => `${weight} ${size.toFixed(1)}px var(--font-barlow-condensed), 'Barlow Condensed', 'Arial Narrow', sans-serif`;
   const texts = diagram.texts ?? [];
   /** The waypoint last touched (it has the "x" handle): drawn filled. */
@@ -186,13 +296,126 @@ function DrillDiagramBoard({
   /** Turns a label back upright on a turned display. */
   const upright = turn ? `rotate(${-turn})` : undefined;
 
-  const ring = (key: string, radius = r) => (
+  /** The one selected thing's turn (a gate's width handle points along it). */
+  const selectedRot = selected.length === 1 && selected[0].list === 'objects' ? (diagram.objects[selected[0].index]?.rot ?? 0) : 0;
+  /** The selected box's turn (its side handles turn with it). */
+  const boxRot = (() => {
+    const sel = selected.length === 1 && selected[0].list === 'zones' ? diagram.zones[selected[0].index] : undefined;
+    return sel && sel.kind !== 'line' ? (sel.rot ?? 0) : 0;
+  })();
+  const boxHandle = (index: number) => {
+    const side = resizeSideOf(index);
+    const edge = side && (side[0] === 0 || side[1] === 0);
+    // An edge's middle: a bar along its edge (the left / right edges run down the box).
+    const along = side && side[0] !== 0 ? 90 : 0;
+    return edge ? (
+      <rect x={-7} y={-3.5} width={14} height={7} rx={3.5} fill="#fff" stroke={SEL} strokeWidth={2} transform={`rotate(${(boxRot + along).toFixed(1)})`} data-resize-side={index} />
+    ) : (
+      <rect x={-5.5} y={-5.5} width={11} height={11} rx={2} fill="#fff" stroke={SEL} strokeWidth={2} transform={boxRot ? `rotate(${boxRot.toFixed(1)})` : undefined} data-resize-side={index} />
+    );
+  };
+  /** The size label on the area being resized: a dark pill in its middle, upright on the screen. */
+  const sizeLabel = ({ index, at, text }: { index?: number; at?: DiagramPoint; text: string }) => {
+    const z = index === undefined ? undefined : diagram.zones[index];
+    if (!at && (!z || z.kind === 'line')) return null;
+    const [cx, cy] = at ?? px(zoneCentre(z as Exclude<DrillDiagramZone, { kind: 'line' }>));
+    const fs = 13;
+    const w = text.length * fs * 0.56 + 16;
+    return (
+      <g transform={`translate(${cx.toFixed(1)} ${cy.toFixed(1)})`} pointerEvents="none" data-testid="diagram-zone-size">
+        <g transform={upright}>
+          <rect x={-w / 2} y={-12} width={w} height={24} rx={12} fill="rgba(11, 18, 32, 0.86)" stroke="rgba(255,255,255,0.18)" strokeWidth={1} />
+          <text x={0} y={0} textAnchor="middle" dominantBaseline="central" fill="#fff" fontSize={fs} fontWeight={600} fontFamily="var(--font-inter), system-ui, sans-serif">
+            {text}
+          </text>
+        </g>
+      </g>
+    );
+  };
+
+  /** A length while the finger is down (owner r14): the same pill as the area's size, at `at`. */
+  const measurePill = ({ at, text }: { at: DiagramPoint; text: string }) => {
+    const fs = 13;
+    const w = text.length * fs * 0.56 + 16;
+    return (
+      <g transform={`translate(${at[0].toFixed(1)} ${at[1].toFixed(1)})`} pointerEvents="none" data-testid="diagram-measure">
+        <g transform={upright}>
+          <rect x={-w / 2} y={-12} width={w} height={24} rx={12} fill="rgba(11, 18, 32, 0.86)" stroke="rgba(255,255,255,0.18)" strokeWidth={1} />
+          <text x={0} y={0} textAnchor="middle" dominantBaseline="central" fill="#fff" fontSize={fs} fontWeight={600} fontFamily="var(--font-inter), system-ui, sans-serif">
+            {text}
+          </text>
+        </g>
+      </g>
+    );
+  };
+
+  /**
+   * Lukitse (owner r14): a small navy disc with a white padlock at the item's top right, upright on
+   * the screen; the editor only (`lockBadges`), never on a card, in a share picture or the run view.
+   */
+  const lockBadge = (key: string, at: DiagramPoint) => (
+    <g key={key} transform={`translate(${at[0].toFixed(1)} ${at[1].toFixed(1)})`} pointerEvents="none" data-testid="diagram-lock-badge">
+      <g transform={upright}>
+        <circle r={8} fill={NAVY} stroke="#fff" strokeWidth={1.2} />
+        <path d="M-2.6 -1 V-2.8 A2.6 2.6 0 0 1 2.6 -2.8 V-1" fill="none" stroke="#fff" strokeWidth={1.3} strokeLinecap="round" />
+        <rect x={-3.6} y={-1.2} width={7.2} height={5.2} rx={1.1} fill="#fff" />
+      </g>
+    </g>
+  );
+  /** Where each locked item's badge goes (board px): up and right of its body, as the screen shows it. */
+  const lockBadgeList = (): React.ReactNode[] => {
+    if (!lockBadges) return [];
+    // "Up and right" on the screen, in the board's own frame (a turned board shows its x along the screen's y).
+    const rad = (turn * Math.PI) / 180;
+    const screen = (dx: number, dy: number): DiagramPoint => [dx * Math.cos(rad) + dy * Math.sin(rad), -dx * Math.sin(rad) + dy * Math.cos(rad)];
+    const off = (c: DiagramPoint, rr: number): DiagramPoint => {
+      const [ox, oy] = screen(rr * 0.75, -rr * 0.75);
+      return [c[0] + ox, c[1] + oy];
+    };
+    const out: React.ReactNode[] = [];
+    diagram.players.forEach((p, i) => p.locked && out.push(lockBadge(`lp${i}`, off(px([p.x, p.y]), Math.max(10, playerPx(p))))));
+    diagram.objects.forEach((o, i) => o.locked && out.push(lockBadge(`lo${i}`, off(px([o.x, o.y]), Math.max(10, rk * ownScale(o) * drawFactor(diagram, o.type))))));
+    texts.forEach((t, i) => t.locked && out.push(lockBadge(`lt${i}`, off(px([t.x, t.y]), Math.max(12, textHalfWidth(t.text, textPx(t)))))));
+    diagram.zones.forEach((z, i) => {
+      if (!z.locked) return;
+      if (z.kind === 'line') {
+        out.push(lockBadge(`lz${i}`, px([(z.x + z.x2) / 2, (z.y + z.y2) / 2])));
+        return;
+      }
+      // The box's top right corner as the screen shows it (turned with the box), a little inside.
+      const c = px(zoneCentre(z));
+      const hw = (z.w / PITCH_WIDTH) * W * 0.5;
+      const hh = (z.h / PITCH_LENGTH) * H * 0.5;
+      const zr = ((z.rot ?? 0) * Math.PI) / 180;
+      const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([lx, ly]): DiagramPoint => [c[0] + lx * Math.cos(zr) - ly * Math.sin(zr), c[1] + lx * Math.sin(zr) + ly * Math.cos(zr)]);
+      // The corner furthest up and right on the screen (a board vector shows turned by `turn`), a little inside.
+      const score = (p: DiagramPoint) => {
+        const dx = p[0] - c[0];
+        const dy = p[1] - c[1];
+        return dx * Math.cos(rad) - dy * Math.sin(rad) - (dx * Math.sin(rad) + dy * Math.cos(rad));
+      };
+      const top = corners.reduce((a, b2) => (score(b2) > score(a) ? b2 : a));
+      const span = Math.max(1, Math.hypot(c[0] - top[0], c[1] - top[1]));
+      const inward = Math.min(0.5, 12 / span);
+      out.push(lockBadge(`lz${i}`, [top[0] + (c[0] - top[0]) * inward, top[1] + (c[1] - top[1]) * inward]));
+    });
+    diagram.arrows.forEach((a, i) => {
+      if (!a.locked) return;
+      const pts = routePoints(a);
+      const m: DiagramPoint = pts.length > 2 ? pts[Math.floor(pts.length / 2)] : [(a.from[0] + a.to[0]) / 2, (a.from[1] + a.to[1]) / 2];
+      out.push(lockBadge(`la${i}`, px(m)));
+    });
+    (diagram.drawings ?? []).forEach((d, i) => d.locked && out.push(lockBadge(`ld${i}`, px(d.points[0]))));
+    return out;
+  };
+
+  const ring = (key: string, radius: number) => (
     <circle
       key={key}
-      r={radius + Math.max(4, r * 0.3)}
-      fill="rgba(255,178,36,0.2)"
-      stroke={TEAM_A}
-      strokeWidth={Math.max(2.5, r * 0.16)}
+      r={radius + Math.max(4, radius * 0.3)}
+      fill="rgba(255,178,36,0.14)"
+      stroke={SEL}
+      strokeWidth={Math.max(2.5, radius * 0.15)}
       data-testid="diagram-selected"
     />
   );
@@ -204,7 +427,7 @@ function DrillDiagramBoard({
       const [x2, y2] = px([z.x2, z.y2]);
       return (
         <g key={`z${i}`} data-testid="diagram-zone" data-zone-kind="line">
-          {selectedZone && <path d={`M${x1} ${y1} L${x2} ${y2}`} stroke={TEAM_A} strokeOpacity={0.45} strokeWidth={Math.max(8, unit * 2)} strokeLinecap="round" data-testid="diagram-selected" />}
+          {selectedZone && <path d={`M${x1} ${y1} L${x2} ${y2}`} stroke={SEL} strokeOpacity={0.45} strokeWidth={Math.max(8, unit * 2)} strokeLinecap="round" data-testid="diagram-selected" />}
           <path
             d={`M${x1} ${y1} L${x2} ${y2}`}
             stroke={z.color ? base : 'rgba(255,255,255,0.9)'}
@@ -220,11 +443,11 @@ function DrillDiagramBoard({
     const cx = (x + x2) / 2;
     const cy = (y + y2) / 2;
     // Version 1 zones (no colour, no shade) keep their exact look.
-    const fill = z.color || z.shade ? withAlpha(base, z.shade === 'dark' ? 0.34 : 0.14) : 'rgba(255,178,36,0.14)';
-    const stroke = z.color ? withAlpha(base, 0.75) : 'rgba(255,178,36,0.7)';
+    const fill = z.color || z.shade ? withAlpha(base, z.shade === 'dark' ? 0.34 : 0.14) : 'rgba(255,255,255,0.1)';
+    const stroke = z.color ? withAlpha(base, 0.75) : 'rgba(255,255,255,0.75)';
     const common = {
       fill,
-      stroke: selectedZone ? TEAM_A : stroke,
+      stroke: selectedZone ? SEL : stroke,
       strokeWidth: selectedZone ? Math.max(2.5, unit * 0.6) : Math.max(1.2, unit * 0.32),
       strokeDasharray: `${unit * 1.2} ${unit * 0.9}`,
     };
@@ -239,30 +462,48 @@ function DrillDiagramBoard({
         {z.kind === 'circle' ? (
           <ellipse cx={cx} cy={cy} rx={(x2 - x) / 2} ry={(y2 - y) / 2} {...common} />
         ) : (
-          <rect x={x} y={y} width={x2 - x} height={y2 - y} rx={unit * 1.5} {...common} />
+          // Sharp corners (owner r11): an "Alue" is a marked-out area, square like the lines.
+          <rect x={x} y={y} width={x2 - x} height={y2 - y} {...common} />
         )}
         {selectedZone && <g data-testid="diagram-selected" />}
       </g>
     );
   };
 
-  /** An arrow's drawn path (also where its order badge sits: the middle of the curve). */
-  const arrowGeom = (a: DrillDiagramArrow) => {
-    if (hasVia(a)) return routeGeometry(routePoints(a).map(px), a.kind, unit, r * 0.35);
+  /**
+   * How far an arrow stops short of its end: clear of the disc when it ends on a player (snapped to
+   * its centre), so the head shows beside the disc as on the match-style mockup; a little otherwise.
+   */
+  const endGap = (to: DiagramPoint): number => {
+    const [tx, ty] = px(to);
+    for (const p of diagram.players) {
+      const [x, y] = px([p.x, p.y]);
+      if (Math.abs(x - tx) < 1.5 && Math.abs(y - ty) < 1.5) return playerPx(p) + Math.max(2, 4 * k * (still ? 0.5 : 1));
+    }
+    return rk * 0.35;
+  };
+  /** An arrow's drawn path (also where its order badge sits: the middle of the curve). `head` = its head's length. */
+  const arrowGeom = (a: DrillDiagramArrow, head = 0) => {
+    const gap = endGap(a.to);
+    if (hasVia(a)) return routeGeometry(routePoints(a).map(px), a.kind, a.kind === 'drib' ? arrowUnit * DRIB_WAVE_UNIT : arrowUnit, gap, head);
     const bend = a.bend ?? 0;
-    return a.kind === 'drib' && bend !== 0
-      ? curvedDribble(a, px, unit, r * 0.35)
-      : arrowGeometry({ kind: a.kind, from: a.from, to: a.to, bend }, px, unit, r * 0.35);
+    return a.kind === 'drib' ? wavyDribble(a, px, arrowUnit, gap, head) : arrowGeometry({ kind: a.kind, from: a.from, to: a.to, bend }, px, arrowUnit, gap);
   };
 
   const arrowShape = (a: DrillDiagramArrow, i: number) => {
-    const style = ARROW_STYLE[a.kind];
+    const style = arrowStyleOf(a.kind);
     const selectedArrow = isSel({ list: 'arrows', index: i });
-    const sw = lineBase * style.width * (selectedArrow ? 1.6 : 1);
+    const sw = lineBase * k * style.width * (selectedArrow ? 1.6 : 1);
     const bend = a.bend ?? 0;
-    const g = arrowGeom(a);
-    const head = still ? Math.max(3.5, sw * 3.1) : Math.max(8, sw * 3.1);
-    const dash = style.dash ? style.dash.split(' ').map((v) => Number(v) * sw).join(' ') : undefined;
+    const head = still ? Math.max(3.5 * k, sw * 3.1) : Math.max(8 * k, sw * 3.1);
+    const g = arrowGeom(a, head);
+    // Owner r13: the shaft stops at the head's base (its round cap inside the head, never past the
+    // tip); the head is one filled triangle, its tip exactly at the end. A dashed shaft ends on a dash.
+    const shaft = arrowShaft(g.d, g.end, g.dir, head);
+    const dashes = style.dash ? style.dash.split(' ').map((v) => Number(v) * sw) : null;
+    const dash = dashes ? dashes.join(' ') : undefined;
+    const dashOffset = dashes ? dashEndOffset(shaft.len, dashes) : undefined;
+    const shadowGrow = still ? 1 : 1.6;
     return (
       <g
         key={`a${i}`}
@@ -271,9 +512,31 @@ function DrillDiagramBoard({
         data-via={hasVia(a) ? a.via!.length : undefined}
         data-testid="diagram-arrow"
       >
-        <path d={g.d} fill="none" stroke="rgba(15,23,42,0.28)" strokeWidth={sw + 2} strokeDasharray={dash} strokeLinecap="round" strokeLinejoin="round" transform="translate(0 1)" />
-        <path d={g.d} fill="none" stroke={selectedArrow ? TEAM_A : style.color} strokeWidth={sw} strokeDasharray={dash} strokeLinecap="round" strokeLinejoin="round" />
-        <path d={headPath(g.end, g.dir, head)} fill={selectedArrow ? TEAM_A : style.color} stroke="rgba(15,23,42,0.25)" strokeWidth={1} strokeLinejoin="round" />
+        {/* One soft shadow under the shaft and its head: drawn as one group (one opacity, no darker joint),
+            the head's shadow grown as much as the shaft's so the two meet evenly. */}
+        <g transform={`translate(0 ${still ? 0.6 : 1})`} opacity={0.36} data-layer="1" data-testid="diagram-arrow-shadow">
+          {shaft.d && (
+            <path d={shaft.d} fill="none" stroke="#000" strokeWidth={sw + shadowGrow} strokeDasharray={dash} strokeDashoffset={dashOffset} strokeLinecap="round" strokeLinejoin="round" />
+          )}
+          <path d={headPath(g.end, g.dir, head)} fill="#000" stroke="#000" strokeWidth={shadowGrow} strokeLinejoin="round" />
+        </g>
+        {!selectedArrow && isLinked({ list: 'arrows', index: i }) && (
+          <path d={g.d} fill="none" stroke={SEL} strokeOpacity={0.35} strokeWidth={sw + Math.max(6, unit * 1.5)} strokeLinecap="round" strokeLinejoin="round" data-testid="diagram-linked" />
+        )}
+        {shaft.d && (
+          <path
+            d={shaft.d}
+            fill="none"
+            stroke={selectedArrow ? SEL : ARROW_WHITE}
+            strokeWidth={sw}
+            strokeDasharray={dash}
+            strokeDashoffset={dashOffset}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            data-testid="diagram-arrow-shaft"
+          />
+        )}
+        <path d={headPath(g.end, g.dir, head)} fill={selectedArrow ? SEL : ARROW_WHITE} data-testid="diagram-arrow-head" />
       </g>
     );
   };
@@ -286,7 +549,7 @@ function DrillDiagramBoard({
   const arrowBadge = (a: DrillDiagramArrow, i: number) => {
     if (a.n === undefined || !showLabels) return null;
     const g = arrowGeom(a);
-    const badge = still ? Math.max(5, r * 0.55) : Math.max(9, r * 0.55);
+    const badge = still ? Math.max(5 * k, rk * 0.55) : Math.max(9 * k, rk * 0.55);
     return (
       <g key={`n${i}`} transform={`translate(${g.mid[0].toFixed(1)} ${g.mid[1].toFixed(1)})`} data-testid="diagram-arrow-number" data-arrow-index={i}>
         <circle r={badge} fill={NAVY} stroke="#fff" strokeWidth={still ? 1 : 1.5} />
@@ -305,19 +568,22 @@ function DrillDiagramBoard({
     const sel = isSel({ list: 'drawings', index: i });
     return (
       <g key={`d${i}`} data-testid="diagram-drawing" data-color={s.color} data-w={s.w ?? 1}>
-        {sel && <path d={d} fill="none" stroke={TEAM_A} strokeOpacity={0.45} strokeWidth={sw + Math.max(8, unit * 2)} strokeLinecap="round" strokeLinejoin="round" data-testid="diagram-selected" />}
+        {sel && <path d={d} fill="none" stroke={SEL} strokeOpacity={0.45} strokeWidth={sw + Math.max(8, unit * 2)} strokeLinecap="round" strokeLinejoin="round" data-testid="diagram-selected" />}
         <path d={d} fill="none" stroke="rgba(15,23,42,0.28)" strokeWidth={sw + 2} strokeLinecap="round" strokeLinejoin="round" transform="translate(0 1)" />
         <path d={d} fill="none" stroke={COLOR_HEX[s.color]} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" />
       </g>
     );
   };
 
-  const objectSelection = (type: DrillDiagram['objects'][number]['type']) => {
-    const reach = OBJECT_REACH[type];
-    if (reach <= 1.25) return ring('sel', r * Math.max(0.7, reach));
+  /** `ir` = the thing's disc radius at its size. */
+  const objectSelection = (o: DrillDiagram['objects'][number], ir: number) => {
+    const type = o.type;
+    // A gate: round both cones, however wide it is stretched (owner r14).
+    const reach = isStretchObject(type) ? stretchHalfPx(o, ir, W / PITCH_WIDTH, diagram) / ir + 0.6 : objectReach(o, diagram);
+    if (reach <= 1.25) return ring('sel', ir * Math.max(0.7, reach));
     // A long thing: an outline along it.
-    const long = (reach * 2 + 0.6) * r;
-    const thick = r * 1.6;
+    const long = (reach * 2 + 0.6) * ir;
+    const thick = ir * 1.6;
     const along = LONG_ALONG.includes(type);
     return (
       <rect
@@ -328,15 +594,44 @@ function DrillDiagramBoard({
         height={along ? long : thick}
         rx={thick / 2}
         fill="rgba(255,178,36,0.2)"
-        stroke={TEAM_A}
-        strokeWidth={Math.max(2.5, r * 0.16)}
+        stroke={SEL}
+        strokeWidth={Math.max(2.5, ir * 0.16)}
+        data-testid="diagram-selected"
+      />
+    );
+  };
+
+  /**
+   * A goal on a line: a tight outline round it (the net reaches out of the pitch; a ring would reach far further).
+   * r25 (owner): the net's back (local -y: a goal at rot 0 has its net up) gets no pad - the outline's
+   * stroke lies on the net's back edge - so the outline never reaches past the net into the editor's
+   * top bar or under the sheet, where its top was cut off. The posts' side keeps its pad.
+   */
+  const goalSelection = (o: { type: 'goal' | 'goal_small'; goalSize?: GoalSize }, ir: number) => {
+    const shape = goalShapeOf(o, diagram);
+    const w = shape.width * ir;
+    const h = shape.depth * ir;
+    const pad = GOAL_SELECTION_PAD_R * ir;
+    const sw = Math.max(2, ir * 0.12);
+    const top = -h / 2 + sw / 2;
+    return (
+      <rect
+        key="sel"
+        x={-w / 2 - pad}
+        y={top}
+        width={w + 2 * pad}
+        height={h / 2 + pad - top}
+        rx={pad}
+        fill="rgba(255,178,36,0.2)"
+        stroke={SEL}
+        strokeWidth={sw}
         data-testid="diagram-selected"
       />
     );
   };
 
   const gridLines = () => {
-    const sy = gridStepY(diagram.area);
+    const sy = gridStepY(diagram);
     const lines: React.ReactNode[] = [];
     for (let x = GRID_STEP_X; x < PITCH_WIDTH; x += GRID_STEP_X) {
       const X = px([x, 0])[0];
@@ -373,42 +668,51 @@ function DrillDiagramBoard({
     const [x1, y1] = px(preview.from);
     const [x2, y2] = px(preview.to);
     if (preview.kind === 'arrow') {
-      const style = ARROW_STYLE[preview.arrow];
-      const g = arrowGeometry({ kind: preview.arrow, from: preview.from, to: preview.to, bend: 0 }, px, unit, r * 0.35);
+      const style = { ...arrowStyleOf(preview.arrow), color: ARROW_WHITE };
+      const g = arrowGeometry({ kind: preview.arrow, from: preview.from, to: preview.to, bend: 0 }, px, arrowUnit, rk * 0.35);
+      const head = Math.max(8 * k, lineBase * k * 3.1);
+      const shaft = arrowShaft(g.d, g.end, g.dir, head);
       return (
         <g opacity={0.75} data-testid="diagram-preview">
-          <path d={g.d} fill="none" stroke={style.color} strokeWidth={lineBase * style.width} strokeDasharray="4 4" strokeLinecap="round" />
-          <path d={headPath(g.end, g.dir, Math.max(8, lineBase * 3.1))} fill={style.color} />
+          {shaft.d && <path d={shaft.d} fill="none" stroke={style.color} strokeWidth={lineBase * k * style.width} strokeDasharray="4 4" strokeLinecap="round" />}
+          <path d={headPath(g.end, g.dir, head)} fill={style.color} />
         </g>
       );
     }
     const box = { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) };
     if (preview.kind === 'lasso') {
-      return <rect {...box} fill="rgba(255,178,36,0.10)" stroke={TEAM_A} strokeWidth={1.5} strokeDasharray="5 4" data-testid="diagram-preview" />;
+      return <rect {...box} fill="rgba(255,178,36,0.10)" stroke={SEL} strokeWidth={1.5} strokeDasharray="5 4" data-testid="diagram-preview" />;
     }
     if (preview.tool === 'zone_line') {
       return <path d={`M${x1} ${y1} L${x2} ${y2}`} stroke="#fff" strokeWidth={2} strokeDasharray="6 4" data-testid="diagram-preview" />;
     }
     return preview.tool === 'zone_circle' ? (
-      <ellipse cx={box.x + box.width / 2} cy={box.y + box.height / 2} rx={box.width / 2} ry={box.height / 2} fill="rgba(255,178,36,0.14)" stroke={TEAM_A} strokeDasharray="5 4" strokeWidth={1.5} data-testid="diagram-preview" />
+      <ellipse cx={box.x + box.width / 2} cy={box.y + box.height / 2} rx={box.width / 2} ry={box.height / 2} fill="rgba(255,178,36,0.14)" stroke={SEL} strokeDasharray="5 4" strokeWidth={1.5} data-testid="diagram-preview" />
     ) : (
-      <rect {...box} rx={unit * 1.5} fill="rgba(255,178,36,0.14)" stroke={TEAM_A} strokeDasharray="5 4" strokeWidth={1.5} data-testid="diagram-preview" />
+      <rect {...box} fill="rgba(255,178,36,0.14)" stroke={SEL} strokeDasharray="5 4" strokeWidth={1.5} data-testid="diagram-preview" />
     );
   };
 
   return (
     <div
-      className="relative overflow-hidden"
-      style={{ width: W, height: H, borderRadius: still ? 10 : 16 }}
+      className={spill ? 'relative' : 'relative overflow-hidden'}
+      // The pitch has straight corners (owner 2026-12-10).
+      style={{ width: W + 2 * b, height: H + 2 * b }}
       data-testid={still ? 'drill-diagram-thumb' : 'drill-diagram-board'}
       data-area={diagram.area}
+      data-bleed={b || undefined}
     >
-      <GrassCanvas width={W} height={H} config={config} markings={markings} fullHeight={diagram.area === 'half' ? H * 2 : undefined} />
+      {grass === 'none' ? null : grass ? (
+        <GrassCanvas width={W + 2 * b} height={H + 2 * b} painter={painter} maxDpr={still ? STILL_MAX_DPR : undefined} />
+      ) : (
+        <div className="absolute inset-0 bg-white/[0.04]" aria-hidden="true" data-testid="drill-diagram-grass-placeholder" />
+      )}
       <svg
         width={W}
         height={H}
         viewBox={`0 0 ${W} ${H}`}
-        style={{ position: 'absolute', inset: 0, touchAction: still ? undefined : 'none' }}
+        // With a run-off the items may reach past the board into it (overflow), never cut at the board's edge.
+        style={{ position: 'absolute', left: b, top: b, overflow: b || spill ? 'visible' : undefined, touchAction: still ? undefined : 'none' }}
         role={still ? undefined : 'img'}
         aria-label={still ? undefined : ariaLabel}
         aria-hidden={still ? true : undefined}
@@ -424,28 +728,66 @@ function DrillDiagramBoard({
         </g>
 
         {diagram.objects.map((o, i) => {
-          const [x, y] = px([o.x, o.y]);
           const sel = isSel({ list: 'objects', index: i });
+          // The drawing's size, its own size and (the r16 default sizes) its kind's factor.
+          const os = k * ownScale(o) * drawFactor(diagram, o.type);
+          const or = r * os;
+          const drawn = objectDrawnRot(o, turn);
+          // A goal on a line (goalOnLine): its posts ON the drawn line, its net outside (owner 2026-12-12).
+          const onLine = isGoalObject(o.type) ? goalOnLine(o, area) : null;
+          let [x, y] = px([o.x, o.y]);
+          if (onLine) {
+            if (onLine.edge === 'mid') y = H / 2;
+            else {
+              const rect = trainingPitchRect(area, W, H);
+              if (onLine.edge === 'top') y = rect.y0;
+              else if (onLine.edge === 'bottom') y = rect.y1;
+              else if (onLine.edge === 'left') x = rect.x0;
+              else x = rect.x1;
+            }
+          }
+          const postsShift = onLine && isGoalObject(o.type) ? (GOAL_SHAPE_R[o.type].depth * or) / 2 : 0;
           return (
             <g
               key={`o${i}`}
-              transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})${o.rot ? ` rotate(${o.rot})` : ''}`}
+              // On a line: half its depth out (the net's way, up in its own turned frame), so the posts sit on the line.
+              transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})${drawn ? ` rotate(${drawn})` : ''}${postsShift ? ` translate(0 ${(-postsShift).toFixed(2)})` : ''}`}
+              data-goal-line={onLine ? onLine.edge : undefined}
               data-object={o.type}
               data-rot={o.rot}
+              data-scale={o.scale}
+              data-goal-size={o.goalSize}
               data-testid="diagram-object"
             >
-              {sel && objectSelection(o.type)}
-              <ObjectShape type={o.type} r={r} color={o.color} still={still} netId={netId} />
+              {sel && (onLine && isGoalObject(o.type) ? goalSelection({ type: o.type, goalSize: o.goalSize }, or) : objectSelection(o, or))}
+              {!sel && isLinked({ list: 'objects', index: i }) && (
+                <circle r={or * 1.35} fill="none" stroke={SEL} strokeOpacity={0.6} strokeWidth={Math.max(2, or * 0.14)} strokeDasharray={`${(or * 0.4).toFixed(1)} ${(or * 0.3).toFixed(1)}`} data-testid="diagram-linked" />
+              )}
+              {/* Drawn at the normal size and scaled as a whole, so every part (outlines, the ball's least size) follows. */}
+              <g transform={os !== 1 ? `scale(${os})` : undefined}>
+                <ObjectShape
+                  type={o.type}
+                  goalSize={o.goalSize}
+                  goalWidthR={o.type === 'goal' && courtOf(diagram) === 'futsal' ? goalShapeOf({ type: 'goal', goalSize: o.goalSize }, diagram).width : undefined}
+                  r={r}
+                  color={o.color}
+                  still={still}
+                  netId={netId}
+                  // A gate's width (owner r14) / a bench's length (r18) in the shape's own scale; a gate's cones stay upright on the screen.
+                  span={isStretchObject(o.type) ? (2 * stretchHalfPx(o, or, W / PITCH_WIDTH, diagram)) / os : undefined}
+                  upright={o.type === 'gate' ? -(drawn + turn) : undefined}
+                />
+              </g>
               {o.type === 'coach' && o.label && showLabels && (
-                <g transform={o.rot || turn ? `rotate(${-(o.rot ?? 0) - turn})` : undefined}>
+                <g transform={drawn + turn ? `rotate(${-drawn - turn})` : undefined}>
                   <text
                     textAnchor="middle"
-                    y={r * 1.75}
+                    y={or * 1.75}
                     fill="#fff"
                     stroke="rgba(15,23,42,0.85)"
                     strokeWidth={3}
                     paintOrder="stroke"
-                    style={{ font: font(Math.max(10, r * 0.85)) }}
+                    style={{ font: font(Math.max(10, or * 0.85)) }}
                     data-testid="diagram-coach-tag"
                   >
                     {o.label}
@@ -459,11 +801,20 @@ function DrillDiagramBoard({
         {diagram.players.map((p, i) => {
           const [x, y] = px([p.x, p.y]);
           const fill = teamHex(diagram, p.side);
+          const ps = k * ownScale(p) * drawFactor(diagram, 'player');
+          const pr = r * ps;
           return (
-            <g key={p.id} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`} data-side={p.side} data-gk={p.gk ? 'true' : undefined} data-testid="diagram-player">
-              {isSel({ list: 'players', index: i }) && ring('sel')}
-              {!still && <circle r={r} cy={r * 0.14} fill="rgba(0,0,0,0.35)" style={{ filter: 'blur(2px)' }} />}
-              <PlayerShape r={r} fill={fill} gk={p.gk} still={still} />
+            <g
+              key={p.id}
+              transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}
+              data-side={p.side}
+              data-gk={p.gk ? 'true' : undefined}
+              data-r={pr.toFixed(1)}
+              data-testid="diagram-player"
+            >
+              {isSel({ list: 'players', index: i }) && ring('sel', pr)}
+              <g transform={ps !== 1 ? `scale(${ps})` : undefined}>
+              <PlayerShape r={r} fill={fill} gk={p.gk} neutral={p.side === 'N'} still={still} />
               {p.label && showLabels && (
                 <text
                   textAnchor="middle"
@@ -471,12 +822,13 @@ function DrillDiagramBoard({
                   y={0.5}
                   transform={upright}
                   fill={p.gk ? NAVY : labelInk(fill)}
-                  style={{ font: font(r * (p.label.length > 2 ? 0.75 : 0.9)) }}
+                  style={{ font: font(r * (p.label.length > 2 ? 0.82 : 1)) }}
                   data-testid="diagram-player-label"
                 >
                   {p.label}
                 </text>
               )}
+              </g>
             </g>
           );
         })}
@@ -484,11 +836,13 @@ function DrillDiagramBoard({
         {texts.map((t, i) => {
           const [x, y] = px([t.x, t.y]);
           const sel = isSel({ list: 'texts', index: i });
-          const hw = textHalfWidth(t.text, fontPx);
+          const tPx = textPx(t);
+          const hw = textHalfWidth(t.text, tPx);
+          const drawn = textDrawnRot(t, turn);
           return (
-            <g key={`t${i}`} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})${t.rot ? ` rotate(${t.rot})` : ''}`} data-testid="diagram-text" data-rot={t.rot}>
+            <g key={`t${i}`} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})${drawn ? ` rotate(${drawn})` : ''}`} data-testid="diagram-text" data-rot={t.rot}>
               {sel && (
-                <rect x={-hw - 6} y={-fontPx * 0.85} width={hw * 2 + 12} height={fontPx * 1.7} rx={6} fill="rgba(255,178,36,0.2)" stroke={TEAM_A} strokeWidth={2} data-testid="diagram-selected" />
+                <rect x={-hw - 6} y={-tPx * 0.85} width={hw * 2 + 12} height={tPx * 1.7} rx={6} fill="rgba(255,178,36,0.2)" stroke={SEL} strokeWidth={2} data-testid="diagram-selected" />
               )}
               <text
                 textAnchor="middle"
@@ -497,7 +851,7 @@ function DrillDiagramBoard({
                 stroke="rgba(15,23,42,0.85)"
                 strokeWidth={still ? 2 : 3.5}
                 paintOrder="stroke"
-                style={{ font: font(still ? Math.max(6, fontPx * 0.9) : fontPx) }}
+                style={{ font: font(still ? Math.max(6 * k, tPx * 0.9) : tPx) }}
               >
                 {t.text}
               </text>
@@ -510,6 +864,8 @@ function DrillDiagramBoard({
           {diagram.arrows.map(arrowBadge)}
         </g>
 
+        {lockBadgeList()}
+
         {previewShape()}
 
         {arrowStart && (
@@ -519,9 +875,33 @@ function DrillDiagramBoard({
           </g>
         )}
 
+        {guides && (
+          <g stroke="#fbbf24" strokeWidth={1.25} strokeDasharray="5 4" opacity={0.95} pointerEvents="none" data-testid="diagram-guides">
+            {guides.x !== null && <path d={`M${px([guides.x, 0])[0].toFixed(1)} 0 V${H}`} data-testid="diagram-guide-x" />}
+            {guides.y !== null && <path d={`M0 ${px([0, guides.y])[1].toFixed(1)} H${W}`} data-testid="diagram-guide-y" />}
+            {/* Equal spacing (owner r14): each equal gap a solid orange span with end ticks, as Figma's. */}
+            {(guides.spacing ?? []).map((m, i) => {
+              const across = m.axis === 'x';
+              const a = across ? px([m.a, m.at]) : px([m.at, m.a]);
+              const z = across ? px([m.b, m.at]) : px([m.at, m.b]);
+              const tick = 5;
+              const d = across
+                ? `M${a[0].toFixed(1)} ${a[1].toFixed(1)} H${z[0].toFixed(1)} M${a[0].toFixed(1)} ${(a[1] - tick).toFixed(1)} V${(a[1] + tick).toFixed(1)} M${z[0].toFixed(1)} ${(z[1] - tick).toFixed(1)} V${(z[1] + tick).toFixed(1)}`
+                : `M${a[0].toFixed(1)} ${a[1].toFixed(1)} V${z[1].toFixed(1)} M${(a[0] - tick).toFixed(1)} ${a[1].toFixed(1)} H${(a[0] + tick).toFixed(1)} M${(z[0] - tick).toFixed(1)} ${z[1].toFixed(1)} H${(z[0] + tick).toFixed(1)}`;
+              return <path key={`sp${i}`} d={d} strokeDasharray="none" strokeWidth={2} strokeLinecap="round" data-testid="diagram-spacing" data-axis={m.axis} />;
+            })}
+          </g>
+        )}
+
         {(handles ?? []).map((h, i) => (
           <g key={`h${i}`} transform={`translate(${h.at[0].toFixed(1)} ${h.at[1].toFixed(1)})`} data-testid={`diagram-handle-${h.kind}`} pointerEvents="none">
-            {h.kind === 'rotate' ? (
+            {h.kind === 'stretch' ? (
+              // A gate's width (owner r14): a ring round its cone with arrows both ways along the gate.
+              <g transform={`rotate(${(selectedRot + 0).toFixed(1)})`}>
+                <circle r={11} fill="rgba(255,178,36,0.16)" stroke={SEL} strokeWidth={2.5} />
+                <path d="M-17 0 L-13 -3.5 L-13 3.5 Z M17 0 L13 -3.5 L13 3.5 Z" fill={SEL} />
+              </g>
+            ) : h.kind === 'rotate' ? (
               <>
                 <circle r={11} fill="#fff" stroke={NAVY} strokeWidth={1.5} />
                 <path d="M-5 1 A5 5 0 1 0 -1.5 -4.8" fill="none" stroke={NAVY} strokeWidth={1.8} strokeLinecap="round" />
@@ -533,14 +913,21 @@ function DrillDiagramBoard({
                 <path d="M-3.6 -3.6 L3.6 3.6 M3.6 -3.6 L-3.6 3.6" stroke="#fff" strokeWidth={2.2} strokeLinecap="round" />
               </>
             ) : h.kind === 'via' ? (
-              <circle r={7.5} fill={activeVia === h.index ? TEAM_A : '#fff'} stroke={activeVia === h.index ? '#fff' : TEAM_A} strokeWidth={2.5} data-via-index={h.index} />
+              <circle r={7.5} fill={activeVia === h.index ? SEL : '#fff'} stroke={activeVia === h.index ? '#fff' : SEL} strokeWidth={2.5} data-via-index={h.index} />
+            ) : h.kind === 'resize' && h.index !== undefined ? (
+              // A box's side handle (owner r13): drawn small (the finger's target is larger), a corner
+              // a square, an edge's middle a short bar along the edge, turned with the box.
+              boxHandle(h.index)
             ) : h.kind === 'resize' ? (
-              <rect x={-8} y={-8} width={16} height={16} rx={3} fill="#fff" stroke={TEAM_A} strokeWidth={2.5} />
+              <rect x={-8} y={-8} width={16} height={16} rx={3} fill="#fff" stroke={SEL} strokeWidth={2.5} />
             ) : (
-              <circle r={h.kind === 'bend' ? 9 : 8} fill={h.kind === 'bend' ? TEAM_A : '#fff'} stroke={h.kind === 'bend' ? '#fff' : TEAM_A} strokeWidth={2.5} />
+              <circle r={h.kind === 'bend' ? 9 : 8} fill={h.kind === 'bend' ? SEL : '#fff'} stroke={h.kind === 'bend' ? '#fff' : SEL} strokeWidth={2.5} />
             )}
           </g>
         ))}
+
+        {zoneLabel && sizeLabel(zoneLabel)}
+        {measure && measurePill(measure)}
 
         {overlay && overlay.length > 0 && (
           <g opacity={0.45} pointerEvents="none" data-testid="diagram-sketch-overlay">
@@ -569,15 +956,189 @@ function DrillDiagramBoard({
 
 export default memo(DrillDiagramBoard);
 
-/** A still diagram that fills its container's width (library cards, the Practice Card). */
+/** The CSS that turns a board W x H into its screen box (top-left origin, clockwise). */
+export const turnedBoardStyle = (boardH: number): React.CSSProperties => ({
+  position: 'absolute',
+  left: 0,
+  top: 0,
+  transformOrigin: '0 0',
+  transform: `translate(${boardH}px, 0) rotate(90deg)`,
+});
+
+/**
+ * The board as every still surface shows it (owner round 2: the ONE display
+ * transform, `displayTurn`): `boxWidth` is the width on the screen. A half
+ * pitch is turned 90 degrees clockwise (goal on the right) with what is read
+ * kept upright; other areas draw as stored. The form preview, the full
+ * screen, the cards, thumbnails and the share images use the same transform.
+ */
+export const DisplayBoard = memo(function DisplayBoard({
+  boxWidth,
+  runoff = false,
+  ...props
+}: Omit<DrillDiagramBoardProps, 'width' | 'turn' | 'bleed'> & {
+  boxWidth: number;
+  /**
+   * Keep the picture whole (owner 2026-12-11): a run-off frame (displayBleed) inside `boxWidth`, so the
+   * goal's net and the items on the edge lines are never cut. The board is drawn that much smaller.
+   */
+  runoff?: boolean;
+}) {
+  const turn = displayTurn(props.diagram);
+  // Without a run-off frame a goal on a line still gets room for its net (never cut at the edge).
+  const b = runoff ? displayBleed(props.diagram, boxWidth, !!props.still) : goalLineBleed(props.diagram, boxWidth, !!props.still);
+  if (!turn) return <DrillDiagramBoard {...props} width={Math.max(1, boxWidth - 2 * b)} bleed={b} />;
+  // Turned: the board's own width runs down the box, its height across it.
+  const W = Math.max(1, Math.round((boxWidth - 2 * b) * diagramAspect(props.diagram)));
+  const H = boardHeight(props.diagram, W);
+  return (
+    <div className="relative overflow-hidden" style={{ width: H + 2 * b, height: W + 2 * b }} data-testid="display-board" data-turned="true">
+      <div style={turnedBoardStyle(H + 2 * b)}>
+        <DrillDiagramBoard {...props} width={W} turn={turn} bleed={b} />
+      </div>
+    </div>
+  );
+});
+
+/**
+ * The run-off frame (px) a picture `boxWidth` wide keeps round its board (DisplayBoard `runoff`): room
+ * for the goal's net behind the goal line and for a disc (at the drawing's size) on an edge line.
+ */
+export function displayBleed(diagram: DrillDiagram, boxWidth: number, still: boolean): number {
+  if (!(boxWidth > 0)) return 0;
+  // The board's own width (the 68 m side) for this box, near enough for the frame's size.
+  const W = displayTurn(diagram) ? boxWidth * diagramAspect(diagram) : boxWidth;
+  const net = hasGoals(areaOf(diagram), areaPartOf(diagram)) ? trainingNetDepth(W, courtOf(diagram) === 'futsal' ? courtSizeOf(diagram).w : undefined) - TRAINING_LINE_MARGIN : 0;
+  const disc = boardDiscRadius(W, still, diagram.area) * itemScaleOf(diagram);
+  return Math.max(goalLineBleed(diagram, boxWidth, still), Math.min(Math.round(boxWidth * 0.08), Math.ceil(Math.max(net, disc) + 2)));
+}
+
+/**
+ * The frame (px) a picture `boxWidth` wide needs so the goals on its lines (posts on the line, the net
+ * out of the pitch: goalOnLine) show whole: the deepest net past the board's edge, plus 2 px. 0
+ * without such a goal. At most 15 % of the picture's width (a goal drawn very large).
+ */
+export function goalLineBleed(diagram: DrillDiagram, boxWidth: number, still: boolean): number {
+  if (!(boxWidth > 0)) return 0;
+  const reach = goalEdgeReach(diagram);
+  // A still picture has no selection outline round the goal: only the net.
+  const pad = still ? GOAL_SELECTION_PAD_R * itemScaleOf(diagram) : 0;
+  const most = Math.max(reach.top, reach.bottom, reach.left, reach.right) - pad;
+  if (!(most > 0)) return 0;
+  const W = displayTurn(diagram) ? boxWidth * diagramAspect(diagram) : boxWidth;
+  // The lines' inset (every area with pitch lines; Ruutu's edge is the board's).
+  const inset = hasPitchLines(diagram.area) ? TRAINING_LINE_MARGIN : 0;
+  const out = most * boardDiscRadius(W, still, diagram.area) - inset;
+  return out > 0 ? Math.min(Math.round(boxWidth * 0.15), Math.ceil(out + 2)) : 0;
+}
+
+/**
+ * The board's width on the screen that fits it whole into a square of `side`
+ * (polish #2): a wide picture spans the width, a tall one (the full pitch) the
+ * height, so rows of thumbnails share one shape whatever the area.
+ */
+export const squareFitWidth = (area: AreaSpec, side: number): number => {
+  const aspect = displayAspect(area);
+  return Math.max(1, Math.floor(aspect >= 1 ? side : side * aspect));
+};
+
+/** What a harjoite without a picture is: its drill type (the library) or its part of the practice (a session row). */
+export type ThumbKind = DrillCategory | TrainingBlockPhase;
+
+/** The piece of equipment a harjoite without a picture shows for its kind (every kind: a new one must pick its own). */
+const KIND_GLYPH: Record<ThumbKind, DrillObjectType> = {
+  other: 'cone',
+  break: 'cone',
+  warmup: 'cone',
+  cooldown: 'cone',
+  technical: 'ball',
+  set_piece: 'ball',
+  main: 'ball',
+  tactical: 'marker',
+  physical: 'hurdle',
+  rondo: 'ring',
+  small_sided_game: 'goal_small',
+  game: 'goal_small',
+  finishing: 'goal',
+  goalkeeping: 'goal',
+};
+
+/**
+ * A harjoite with no picture (owner r3 2026-12-11: never an empty field that
+ * looks like a lost drawing): a navy tile with the editor's round magnet - the
+ * piece of equipment for its kind - and, where the tile has room and no name
+ * sits beside it, a short label (the drill's name or its type). The same
+ * everywhere a drill's small picture shows.
+ */
+export function NoDiagramThumb({ label, kind, width }: { label?: string; kind?: ThumbKind; width: number }) {
+  const id = useId();
+  const disc = Math.round(Math.min(44, Math.max(20, width * (label ? 0.3 : 0.42))));
+  const showLabel = !!label && width >= 64;
+  return (
+    <span
+      className="absolute inset-0 flex flex-col items-center justify-center gap-1 overflow-hidden bg-[linear-gradient(160deg,#1c2742,#111a2e)] px-1 text-center shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]"
+      data-testid="drill-thumb-none"
+      data-kind={kind}
+    >
+      <MagnetDisc px={disc} testId="drill-thumb-none-glyph">
+        <ObjectIcon type={kind ? KIND_GLYPH[kind] : 'cone'} id={`none-${id}`} px={Math.round(disc * 0.62)} />
+      </MagnetDisc>
+      {showLabel && (
+        <span
+          className={`line-clamp-2 max-w-full break-words font-semibold leading-tight text-ink-2 ${width >= 120 ? 'text-[13px]' : 'text-[10.5px]'}`}
+          data-testid="drill-thumb-none-label"
+        >
+          {label}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Grass behind a picture that does not fill its box (a square thumbnail, the run mode's hero): painted
+ * once over the whole box, upright, with the training seed - the board on it draws its lines only
+ * (`grass="lines"`), so the grass runs on edge to edge like the match view's pitch.
+ */
+export function TrainingGrassBacking({ width, height, court = 'soccer' }: { width: number; height: number; /** The picture's sport (courtOf its drawing): grass or the futsal floor. */ court?: GameType }) {
+  const painter = useMemo(() => {
+    const config = getFieldConfig(court);
+    return (ctx: CanvasRenderingContext2D, w: number, h: number) => paintTrainingGrass(ctx, w, h, config);
+  }, [court]);
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true" data-testid="training-grass-backing">
+      <GrassCanvas width={width} height={height} painter={painter} maxDpr={STILL_MAX_DPR} />
+    </div>
+  );
+}
+
+/**
+ * A still diagram that fills its container's width (library cards, the Practice Card).
+ * `square`: the picture sits whole and centred in a square box on a grass-dark
+ * backing, so a list's thumbnails all have the same shape (the picker, the editor rows).
+ * No picture (`diagram` null or nothing drawn): NoDiagramThumb in the same box
+ * (a half pitch's shape, or the square) with `label` and `kind`.
+ */
 export const DrillDiagramThumb = memo(function DrillDiagramThumb({
   diagram,
-  gameType,
   fallbackWidth = 120,
+  square = false,
+  label,
+  kind,
+  runoff = true,
 }: {
-  diagram: DrillDiagram;
-  gameType?: GameType;
+  diagram: DrillDiagram | null | undefined;
   fallbackWidth?: number;
+  square?: boolean;
+  /** No picture: the short text on the tile (leave out where the name is already beside it). */
+  label?: string;
+  /** No picture: the drill's type or the practice part, for the tile's glyph. */
+  kind?: ThumbKind;
+  /**
+   * A run-off frame round the board (DisplayBoard `runoff`, default on): the goal's net and the items on
+   * the edge lines stay whole, never cut by the card's edge or its rounded corner (owner 2026-12-11).
+   */
+  runoff?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
@@ -591,12 +1152,45 @@ export const DrillDiagramThumb = memo(function DrillDiagramThumb({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const width = Math.floor(w > 0 ? w : fallbackWidth);
+  // Lists hold many thumbnails (T11): the grass canvas only while the thumb is
+  // on or near the screen. Without IntersectionObserver every thumb paints.
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((entries) => setNear(entries.some((e) => e.isIntersecting)), { rootMargin: '300px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const side = Math.floor(w > 0 ? w : fallbackWidth);
+  const first = useMemo(() => (diagram && !isDiagramEmpty(diagram) ? diagramAtFrame(diagram, 0) : null), [diagram]);
+  if (!first || !diagram) {
+    return (
+      <div
+        ref={ref}
+        className={`relative w-full overflow-hidden ${square ? 'aspect-square' : ''}`}
+        style={square ? undefined : { aspectRatio: String(displayAspect({ area: 'half' })) }}
+        aria-hidden="true"
+        data-square={square ? 'true' : undefined}
+      >
+        <NoDiagramThumb label={label} kind={kind} width={side} />
+      </div>
+    );
+  }
+  const width = square ? squareFitWidth(diagram, side) : side;
   const frames = frameCount(diagram);
-  const first = useMemo(() => diagramAtFrame(diagram, 0), [diagram]);
   return (
-    <div ref={ref} className="relative w-full" aria-hidden="true">
-      <DrillDiagramBoard diagram={first} width={width} gameType={gameType} still />
+    <div
+      ref={ref}
+      className={`relative w-full ${square ? 'flex aspect-square items-center justify-center overflow-hidden' : ''}`}
+      style={square ? { background: TRAINING_FRAME_NAVY } : undefined}
+      aria-hidden="true"
+      data-near={near ? 'true' : 'false'}
+      data-square={square ? 'true' : undefined}
+    >
+      {/* A square: the grass fills the whole square (as the match view's pitch), the board's lines on it. */}
+      {square && near && <TrainingGrassBacking width={side} height={side} court={courtOf(diagram)} />}
+      <DisplayBoard diagram={first} boxWidth={width} still grass={near ? (square ? 'lines' : true) : false} runoff={runoff} />
       {/* A phased drill (#33) says so on its small picture: a play mark and the number of frames. */}
       {frames > 1 && (
         <span
@@ -809,37 +1403,34 @@ export function PhaseControls({
   playback,
   className = '',
   testId = 'phase-controls',
-  vertical = false,
 }: {
   playback: PhasePlayback;
   className?: string;
   testId?: string;
-  /** A column (the full screen's side in landscape): play is an icon only. */
-  vertical?: boolean;
 }) {
   const { t } = useTranslation();
   const { count, frame, playing, reduced, toggle, step, goTo } = playback;
   if (count < 2) return null;
   const playLabel = playing ? t('training.phases.pause', 'Pause') : t('training.phases.play', 'Play');
   return (
-    <div className={`flex items-center justify-center gap-1.5 ${vertical ? 'flex-col' : ''} ${className}`} role="group" aria-label={t('training.phases.label', 'Phases')} data-testid={testId}>
+    <div className={`flex items-center justify-center gap-1.5 ${className}`} role="group" aria-label={t('training.phases.label', 'Phases')} data-testid={testId}>
       {!reduced && (
         <button
           type="button"
           onClick={toggle}
           aria-label={playLabel}
           aria-pressed={playing}
-          className={`flex h-11 flex-shrink-0 items-center justify-center gap-1.5 rounded-full ${vertical ? 'w-11' : 'px-3.5'} text-[14px] font-bold ${playing ? 'border border-white/10 bg-surface-2 text-ink' : 's1-primary'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`}
+          className={`flex h-11 flex-shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-[14px] font-bold ${playing ? 'border border-white/10 bg-surface-2 text-ink' : 's1-primary'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action`}
           data-testid={`${testId}-play`}
         >
           {playing ? <HiPause className="h-5 w-5" aria-hidden="true" /> : <HiPlay className="h-5 w-5" aria-hidden="true" />}
-          {!vertical && playLabel}
+          {playLabel}
         </button>
       )}
       <button type="button" onClick={() => step(-1)} disabled={frame === 0} aria-label={t('training.phases.prev', 'Previous phase')} className={CONTROL_BTN} data-testid={`${testId}-prev`}>
         <HiChevronLeft className="h-5 w-5" aria-hidden="true" />
       </button>
-      <div className={`flex items-center ${vertical ? 'flex-col' : ''}`}>
+      <div className="flex items-center">
         {Array.from({ length: count }, (_, i) => (
           <button
             key={i}
@@ -847,7 +1438,7 @@ export function PhaseControls({
             onClick={() => goTo(i)}
             aria-label={t('training.phases.frame', 'Phase {{n}}', { n: i + 1 })}
             aria-current={i === frame ? 'step' : undefined}
-            className={`flex ${vertical ? 'h-7 w-11' : 'h-11 w-7'} items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-full`}
+            className={`flex h-11 w-7 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action rounded-full`}
             data-testid={`${testId}-dot-${i + 1}`}
           >
             <span className={`block rounded-full transition-colors ${i === frame ? 'h-3 w-3 bg-action' : 'h-2.5 w-2.5 bg-white/30'}`} />
@@ -871,12 +1462,10 @@ export function PhaseControls({
  */
 export const PhasedDiagram = memo(function PhasedDiagram({
   diagram,
-  gameType,
   fallbackWidth = 320,
   ariaLabel,
 }: {
   diagram: DrillDiagram;
-  gameType?: GameType;
   fallbackWidth?: number;
   ariaLabel?: string;
 }) {
@@ -896,8 +1485,8 @@ export const PhasedDiagram = memo(function PhasedDiagram({
   const width = Math.floor(w > 0 ? w : fallbackWidth);
   return (
     <div className="flex flex-col gap-2" data-testid="phased-diagram" data-frame={playback.frame + 1}>
-      <div ref={ref} className="w-full overflow-hidden rounded-[16px]" aria-hidden={ariaLabel ? undefined : true}>
-        <DrillDiagramBoard diagram={playback.diagram} width={width} gameType={gameType} still arrowOpacity={playback.arrowOpacity} ariaLabel={ariaLabel} />
+      <div ref={ref} className="w-full overflow-hidden" aria-hidden={ariaLabel ? undefined : true}>
+        <DisplayBoard diagram={playback.diagram} boxWidth={width} still arrowOpacity={playback.arrowOpacity} ariaLabel={ariaLabel} />
       </div>
       <PhaseControls playback={playback} />
     </div>

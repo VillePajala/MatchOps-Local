@@ -1,14 +1,17 @@
 'use client';
 
 import { useTranslation } from 'react-i18next';
+import InAppPageBar from '@/components/InAppPageBar';
+import { leaveInAppPage } from '@/utils/inAppPages';
 import Link from 'next/link';
 
 export function TermsOfServiceClient() {
   const { t } = useTranslation();
 
   return (
-    <div className="fixed inset-0 overflow-y-auto bg-slate-900 text-slate-100 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))] px-4">
+    <div className="fixed inset-0 overflow-y-auto bg-slate-900 text-slate-100 pb-[max(3rem,env(safe-area-inset-bottom))] px-4">
       <div className="max-w-3xl mx-auto">
+        <InAppPageBar />
         <h1 className="text-3xl font-bold mb-2">{t('termsOfService.title')}</h1>
         <p className="text-slate-400 mb-1">{t('termsOfService.lastUpdated')}</p>
         <p className="text-slate-500 text-sm mb-8">{t('termsOfService.version')}</p>
@@ -16,6 +19,7 @@ export function TermsOfServiceClient() {
         <section className="mb-8">
           <h2 className="text-xl font-semibold mb-3 text-slate-200">{t('termsOfService.agreement.title')}</h2>
           <p className="text-slate-300">{t('termsOfService.agreement.content')}</p>
+          <p className="text-slate-300 mt-3">{t('termsOfService.agreement.age')}</p>
         </section>
 
         <section className="mb-8">
@@ -26,8 +30,10 @@ export function TermsOfServiceClient() {
             <li>{t('termsOfService.description.items.manageRosters')}</li>
             <li>{t('termsOfService.description.items.recordStats')}</li>
             <li>{t('termsOfService.description.items.organizeSeasons')}</li>
+            <li>{t('termsOfService.description.items.planTraining')}</li>
           </ul>
           <p className="text-slate-300 mt-3">{t('termsOfService.description.note')}</p>
+          <p className="text-slate-300 mt-3">{t('termsOfService.description.finland')}</p>
         </section>
 
         <section className="mb-8">
@@ -78,12 +84,13 @@ export function TermsOfServiceClient() {
           <h2 className="text-xl font-semibold mb-3 text-slate-200">{t('termsOfService.dataProcessing.title')}</h2>
           <p className="text-slate-300 mb-3">{t('termsOfService.dataProcessing.intro')}</p>
           <ul className="list-disc list-inside text-slate-300 space-y-1">
-            <li>{t('termsOfService.dataProcessing.items.roles')}</li>
+            <li>{t('termsOfService.dataProcessing.items.roles', { provider: t('legal.provider') })}</li>
             <li>{t('termsOfService.dataProcessing.items.scope')}</li>
             <li>{t('termsOfService.dataProcessing.items.instructions')}</li>
             <li>{t('termsOfService.dataProcessing.items.confidentiality')}</li>
             <li>{t('termsOfService.dataProcessing.items.security')}</li>
             <li>{t('termsOfService.dataProcessing.items.subprocessors')}</li>
+            <li>{t('termsOfService.dataProcessing.items.transfers')}</li>
             <li>{t('termsOfService.dataProcessing.items.assistance')}</li>
             <li>{t('termsOfService.dataProcessing.items.deletion')}</li>
             <li>{t('termsOfService.dataProcessing.items.compliance')}</li>
@@ -98,7 +105,8 @@ export function TermsOfServiceClient() {
 
         <section className="mb-8">
           <h2 className="text-xl font-semibold mb-3 text-slate-200">{t('termsOfService.intellectualProperty.title')}</h2>
-          <p className="text-slate-300">{t('termsOfService.intellectualProperty.content')}</p>
+          <p className="text-slate-300">{t('termsOfService.intellectualProperty.content', { provider: t('legal.provider') })}</p>
+          <p className="text-slate-300 mt-3">{t('termsOfService.intellectualProperty.userContent')}</p>
         </section>
 
         <section className="mb-8">
@@ -226,11 +234,12 @@ export function TermsOfServiceClient() {
         <section className="mb-8">
           <h2 className="text-xl font-semibold mb-3 text-slate-200">{t('termsOfService.entireAgreement.title')}</h2>
           <p className="text-slate-300">{t('termsOfService.entireAgreement.content')}</p>
+          <p className="text-slate-300 mt-3">{t('termsOfService.entireAgreement.language')}</p>
         </section>
 
         <section className="mb-8">
           <h2 className="text-xl font-semibold mb-3 text-slate-200">{t('termsOfService.contact.title')}</h2>
-          <p className="text-slate-300 mb-2">{t('termsOfService.contact.intro')}</p>
+          <p className="text-slate-300 mb-2">{t('termsOfService.contact.intro', { provider: t('legal.provider') })}</p>
           <p className="text-slate-300">
             {t('termsOfService.contact.email')}:{' '}
             <a href="mailto:support@match-ops.com" className="text-action hover:underline">
@@ -244,8 +253,9 @@ export function TermsOfServiceClient() {
 
         <div className="mt-8">
           <button
-            onClick={() => window.close()}
-            className="text-action hover:underline"
+            type="button"
+            onClick={leaveInAppPage}
+            className="inline-flex min-h-11 items-center text-action hover:underline"
           >
             ← {t('common.backButton')}
           </button>

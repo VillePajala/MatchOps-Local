@@ -40,6 +40,15 @@ const toastStyle: Record<Toast['type'], string> = {
   info: 'bg-surface-2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.10),0_16px_32px_-8px_rgb(2_6_23/0.9)]',
 };
 
+/**
+ * How long an error toast stays: at least 6 s, longer for a longer message (about
+ * 70 ms a character - a three-line message gets ~8 s), at most 15 s. It can always
+ * be closed sooner with its X.
+ */
+export function errorToastDurationMs(message: string): number {
+  return Math.min(15000, Math.max(6000, message.length * 70));
+}
+
 export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
   const { t } = useTranslation();
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -72,9 +81,11 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
     // Create a robust unique ID: timestamp + global counter + random component
     const id = `toast-${Date.now()}-${++globalToastCounter}-${Math.random().toString(36).substring(2, 11)}`;
 
-    // Auto-dismiss: error toasts display longer (5s), others fade faster (3s);
-    // callers can override (e.g. an undo toast that needs time to be tapped).
-    const durationMs = options?.durationMs ?? (type === 'error' ? 5000 : 3000);
+    // Auto-dismiss: error toasts display longer, others fade faster (3s); callers can
+    // override (e.g. an undo toast that needs time to be tapped). An error stays long
+    // enough to be read (r31: a three-line restore error was gone before it was read)
+    // and can always be closed with its X.
+    const durationMs = options?.durationMs ?? (type === 'error' ? errorToastDurationMs(message) : 3000);
 
     setToasts(prev => {
       // Cap at 5 visible toasts to prevent accumulation during rapid errors

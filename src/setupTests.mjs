@@ -13,6 +13,7 @@ jest.mock('@sentry/nextjs', () => ({
   captureException: jest.fn(),
   captureMessage: jest.fn(),
   addBreadcrumb: jest.fn(),
+  setTag: jest.fn(),
   withScope: jest.fn((callback) => callback({ setTag: jest.fn(), setContext: jest.fn() })),
 }));
 

@@ -10,6 +10,8 @@ import {
   matchesDrillQuery,
   newDrill,
   parseCoachingPoints,
+  focusTagRanking,
+  FOCUS_TAGS_SHOWN,
   AGE_PRESETS,
   ageKey,
   ageRangeText,
@@ -19,9 +21,17 @@ import {
   fitsAge,
   parseAgeKey,
   practiceAgeGroup,
+  practiceGroupLabel,
+  practiceTeamName,
   practiceAgeOf,
   teamAgeRange,
+  coachSports,
+  practiceSport,
+  starterDrillsFor,
+  futsalKit,
 } from '../drillLibrary';
+import { STARTER_DRILL_DEFS } from '../starterDrills';
+import { kindOfText } from '../equipment';
 import {
   DRILL_CATEGORIES,
   TRAINING_LIMITS,
@@ -181,8 +191,30 @@ describe('ages (#31)', () => {
     expect(normalizeDrill({ ...drill(), easier: '   ', harder: 7 })).not.toHaveProperty('easier');
   });
 
+  /** P: the editor's Teemat chips - the selected ones and the most used, the rest behind "Näytä kaikki". */
+  it('focusTagRanking: every fixed theme and the own ones, the most used first; ties in the fixed order, own A-Z', () => {
+    const ranked = focusTagRanking([
+      drill({ focusTags: ['shooting', 'passing'] }),
+      drill({ focusTags: ['shooting', 'Pressing'] }),
+      drill({ focusTags: ['shooting', 'pressing', 'Pressing'] }),
+      drill({ focusTags: ['Aloitus'] }),
+      drill({}),
+    ]);
+    expect(ranked.slice(0, 3)).toEqual(['shooting', 'Pressing', 'passing']);
+    // Every fixed theme is offered even when no drill has it; own themes once (the first spelling).
+    expect(ranked).toEqual(expect.arrayContaining(['warmup', 'physical', 'Aloitus']));
+    expect(ranked.filter((x) => x.toLowerCase() === 'pressing')).toHaveLength(1);
+    expect(new Set(ranked).size).toBe(ranked.length);
+    // Ties: the fixed order (warmup before dribbling), the own theme after the fixed ones with the same count.
+    expect(ranked.indexOf('warmup')).toBeLessThan(ranked.indexOf('dribbling'));
+    expect(ranked.indexOf('Aloitus')).toBeGreaterThan(ranked.indexOf('passing'));
+    expect(focusTagRanking([])).toHaveLength(10);
+    expect(FOCUS_TAGS_SHOWN).toBe(6);
+  });
+
   it('age keys, labels text and the quick ranges', () => {
-    expect(AGE_PRESETS.map(ageKey)).toEqual(['6-9', '10-12', '13-15']);
+    // P (owner 2026-12-10): 16+ is open at the top.
+    expect(AGE_PRESETS.map(ageKey)).toEqual(['6-9', '10-12', '13-15', '16-']);
     expect(ageKey(null)).toBe('');
     expect(ageKey({ min: 13 })).toBe('13-');
     expect(parseAgeKey('6-9')).toEqual({ min: 6, max: 9 });
@@ -222,6 +254,30 @@ describe('ages (#31)', () => {
     expect(practiceAgeOf([{ id: 'x', ageGroup: 'Edustus' }], 'x')).toBeNull();
   });
 
+  it("the card header's group: the practice's team, else the only team, else the shared age group (U11)", () => {
+    const teams = [
+      { id: 't1', name: 'Testi P10', ageGroup: 'U10' },
+      { id: 't2', name: 'Testi P12', ageGroup: 'U12' },
+    ];
+    expect(practiceGroupLabel(teams, 't2')).toBe('Testi P12');
+    expect(practiceGroupLabel(teams, undefined)).toBeUndefined();
+    expect(practiceGroupLabel([teams[0]], undefined)).toBe('Testi P10');
+    expect(practiceGroupLabel([{ id: 'a', name: ' ', ageGroup: 'U9' }, { id: 'b', name: 'B', ageGroup: 'U9' }], undefined)).toBe('U9');
+    expect(practiceGroupLabel([], undefined)).toBeUndefined();
+  });
+
+  /** Bug report 2026-12-10: a whole-group practice (no team of its own) lost the team from the shared files' header. */
+  it("the shared files' team: the practice's team, else the coach's only team; none with several and none chosen", () => {
+    const teams = [
+      { id: 't1', name: 'FC Esimerkki P10' },
+      { id: 't2', name: 'Testi P12' },
+    ];
+    expect(practiceTeamName(teams, 't2')).toBe('Testi P12');
+    expect(practiceTeamName([teams[0]], undefined)).toBe('FC Esimerkki P10');
+    expect(practiceTeamName(teams, undefined)).toBeUndefined();
+    expect(practiceTeamName([{ id: 'a', name: ' ' }], undefined)).toBeUndefined();
+  });
+
   it('fits an age when the ranges meet; open ends reach anything; no range never fits', () => {
     expect(fitsAge(drill({ ageMin: 6, ageMax: 9 }), { min: 9, max: 10 })).toBe(true);
     expect(fitsAge(drill({ ageMin: 6, ageMax: 8 }), { min: 9, max: 10 })).toBe(false);
@@ -252,5 +308,105 @@ describe('ages (#31)', () => {
   it('the search also reads Helpota / Vaikeuta', () => {
     expect(matchesDrillQuery(drill({ easier: 'Isompi alue' }), 'isompi')).toBe(true);
     expect(matchesDrillQuery(drill({ harder: 'Kaksi kosketusta' }), 'kosketus')).toBe(true);
+  });
+});
+
+describe('the coach\'s sports and the practice\'s sport (owner r18)', () => {
+  it('the main sport is what most teams play (a tie or no teams: soccer; owner r19: nothing else is gated on it)', () => {
+    expect(coachSports([{ gameType: 'soccer' }])).toEqual({ main: 'soccer' });
+    expect(coachSports([{ gameType: 'futsal' }])).toEqual({ main: 'futsal' });
+    expect(coachSports([{ gameType: 'soccer' }, { gameType: 'futsal' }])).toEqual({ main: 'soccer' });
+    expect(coachSports([{ gameType: 'futsal' }, { gameType: 'futsal' }, {}])).toEqual({ main: 'futsal' });
+    expect(coachSports([])).toEqual({ main: 'soccer' });
+  });
+
+  /** @critical a coach whose only team is a futsal team gets futsal practices. */
+  it('the practice: its team, else most of its drawings, else the coach\'s main sport', () => {
+    const teams = [{ id: 't1', gameType: 'futsal' as const }, { id: 't2', gameType: 'soccer' as const }];
+    expect(practiceSport(teams, 't1', [], 'soccer')).toBe('futsal');
+    expect(practiceSport(teams, 't2', [{ court: 'futsal' }], 'futsal')).toBe('soccer');
+    expect(practiceSport(teams, undefined, [{ court: 'futsal' }, { court: 'futsal' }, {}], 'soccer')).toBe('futsal');
+    expect(practiceSport(teams, undefined, [{ court: 'futsal' }, {}], 'futsal')).toBe('futsal');
+    expect(practiceSport(teams, undefined, [null, undefined], 'futsal')).toBe('futsal');
+    expect(practiceSport([], undefined, [], 'soccer')).toBe('soccer');
+  });
+
+  /** @edge-case a tie between the drawings' sports is the coach's main sport, either way. */
+  it('a tie between the drawings falls back to the main sport (adding one drill decides it)', () => {
+    const tie = [{ court: 'futsal' as const }, {}];
+    expect(practiceSport([], undefined, tie, 'soccer')).toBe('soccer');
+    expect(practiceSport([], undefined, tie, 'futsal')).toBe('futsal');
+    expect(practiceSport([], undefined, [...tie, { court: 'futsal' as const }], 'soccer')).toBe('futsal');
+    expect(practiceSport([], undefined, [...tie, {}], 'futsal')).toBe('soccer');
+  });
+});
+
+describe('starter drills on the futsal floor (owner r18)', () => {
+  const futsal = starterDrillsFor('fi', 'futsal');
+  const soccer = starterDrillsFor('fi', 'soccer');
+
+  it('football gets every starter drill; futsal only the indoor ones, the same ids', () => {
+    expect(soccer).toHaveLength(STARTER_DRILL_DEFS.length);
+    expect(futsal.length).toBe(STARTER_DRILL_DEFS.filter((d) => d.indoor).length);
+    expect(futsal.length).toBeGreaterThan(30);
+    const ids = new Set(soccer.map((d) => d.id));
+    expect(futsal.every((d) => ids.has(d.id))).toBe(true);
+  });
+
+  it('leaves out the throw-ins and the drills built round a big goal', () => {
+    const out = ['starter_throw_and_control', 'starter_throw_control_moving', 'starter_dribble_and_shoot', 'starter_2v1_to_goal', 'starter_one_two_and_shoot', 'starter_3v2_waves', 'starter_4v4_counter_goals'];
+    for (const id of out) expect(futsal.some((d) => d.id === id)).toBe(false);
+  });
+
+  it('a futsal starter is futsal, drawn on Ruutu on the futsal floor with 3 x 2 m goals and the futsal ball', () => {
+    for (const d of futsal) {
+      expect(d.gameType).toBe('futsal');
+      expect(d.diagram?.court).toBe('futsal');
+      expect(d.diagram?.area).toBe('grid');
+      expect(d.diagram?.gridSize?.w ?? 20).toBeLessThanOrEqual(20);
+      for (const o of d.diagram?.objects ?? []) if (o.type === 'goal') expect(o.goalSize).toBe('small');
+      for (const e of d.equipment) expect(e.type).not.toMatch(/^pallo/);
+    }
+    expect(futsal.some((d) => d.equipment.some((e) => e.type.startsWith('futsalpallo')))).toBe(true);
+    expect(starterDrillsFor('en', 'futsal').some((d) => d.equipment.some((e) => /^futsal balls?\b/.test(e.type)))).toBe(true);
+  });
+
+  /** Every ball in a futsal starter's kit is the futsal ball, in both languages (no line left as a plain ball). */
+  it('every ball line in the futsal starters\' kit reads as the futsal ball', () => {
+    for (const lang of ['fi', 'en']) {
+      const lines = starterDrillsFor(lang, 'futsal').flatMap((d) => d.equipment);
+      expect(lines.some((e) => kindOfText(e.type)?.kind === 'futsal_ball')).toBe(true);
+      for (const e of lines) expect(kindOfText(e.type)?.kind).not.toBe('ball');
+      // No plain ball word left anywhere in a line ("futsal ball(s)" and "futsalpallo(a)" are fine).
+      for (const e of lines) expect(e.type.replace(/futsal balls?/gi, '')).not.toMatch(/(^|\s)(pallo|palloa|ball|balls)(\s|$|\/)/i);
+    }
+  });
+
+  it('futsalKit: every ball word, anywhere in the line and in any case, is the futsal ball', () => {
+    expect(futsalKit('palloa / ryhmä')).toBe('futsalpalloa / ryhmä');
+    expect(futsalKit('Pallo')).toBe('Futsalpallo');
+    expect(futsalKit('6 palloa')).toBe('6 futsalpalloa');
+    expect(futsalKit('balls per player')).toBe('futsal balls per player');
+    expect(futsalKit('6 Balls')).toBe('6 futsal Balls');
+    expect(futsalKit('futsal balls')).toBe('futsal balls');
+    expect(futsalKit('futsalpalloa')).toBe('futsalpalloa');
+    expect(futsalKit('kartiota')).toBe('kartiota');
+    // A word that only ends in -pallo is not a ball line.
+    expect(futsalKit('jalkapallomaali')).toBe('jalkapallomaali');
+    expect(futsalKit('2 futsal balls, 4 balls')).toBe('2 futsal balls, 4 futsal balls');
+  });
+
+  it('each call gets its own array: changing one never changes the next', () => {
+    const a = starterDrillsFor('fi', 'futsal');
+    a.reverse();
+    expect(starterDrillsFor('fi', 'futsal')[0].id).not.toBe(a[0].id);
+  });
+
+  it('an eighth becomes a 20 x 15 m Ruutu (about the same landscape shape, r19); its piece goes', () => {
+    const eighth = STARTER_DRILL_DEFS.find((d) => d.indoor && d.id === 'starter_1v1_end_line');
+    expect(eighth).toBeTruthy();
+    const onFutsal = futsal.find((d) => d.id === 'starter_1v1_end_line')?.diagram;
+    expect(onFutsal?.gridSize).toEqual({ w: 20, h: 15 });
+    expect(onFutsal).not.toHaveProperty('areaPart');
   });
 });

@@ -2,49 +2,72 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HiOutlineLightBulb, HiOutlineScale, HiOutlineTrash, HiOutlineUserGroup, HiPlus } from 'react-icons/hi2';
+import {
+  HiCheck,
+  HiEllipsisHorizontal,
+  HiOutlineCalendarDays,
+  HiOutlineMagnifyingGlass,
+  HiOutlineChatBubbleBottomCenterText,
+  HiOutlineLightBulb,
+  HiOutlinePencil,
+  HiOutlineScale,
+  HiOutlineArrowUpOnSquare,
+  HiOutlineTrash,
+  HiOutlineUserGroup,
+  HiPlus,
+} from 'react-icons/hi2';
+import { lazyModal } from '@/components/lazyModal';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { useToast } from '@/contexts/ToastProvider';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
-import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
+import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { useTeamsQuery } from '@/hooks/useTeamQueries';
 import { usePersonnel } from '@/hooks/usePersonnel';
 import { useKnownVenues } from '@/hooks/useKnownVenues';
-import DrillEditor from './DrillEditor';
+import DrillEditor, { categoryLabel } from './DrillEditor';
 import DrillPicker from './DrillPicker';
 import GroupsEditor from './GroupsEditor';
 import ThemePracticeSheet from './ThemePracticeSheet';
 import {
   MODAL_BACKDROP_BLOCKING,
-  ModalStickyPrimary,
-  ModalSwitch,
   Z_LAYER,
   cardStyle,
+  subtextStyle,
   chipSelectedStyle,
   chipStyle,
-  dangerButtonStyle,
   dialogBodyStyle,
   dialogTitleStyle,
-  fieldHintStyle,
   groupedListStyle,
+  iconButtonEditStyle,
   inputBaseStyle,
-  labelStyle,
-  sectionLabelStyle,
+  linkStyle,
+  modalStickyBarStyle,
+  popoverItemStyle,
+  popoverMenuStyle,
+  primaryButtonStyle,
   secondaryButtonStyle,
 } from '@/styles/modalStyles';
-import { BlockCard, Stepper, blockName, minutesText, type HarjoiteTarget } from './SessionBlocks';
+import { BlockCard, DropIcon, minutesText, type HarjoiteTarget } from './SessionBlocks';
+import SessionSettingsSheet, { sameText } from './SessionSettingsSheet';
+import { clockToMinutes, minutesToClock, sessionTimeline } from './practiceCard';
 import TrainingModal from './TrainingModal';
+import { AiDetails } from './AiCostInfo';
+import { RowFunnelControls, useAiRowFunnel } from './AiRowFunnel';
+import type { PlanPhotoMemory } from './aiFunnel';
 import {
   activityFromDrill,
   addPartDrill,
   applyPracticeSave,
   blocksTotalMinutes,
   drillForEditing,
+  freeBlock,
   effectiveGroups,
   groupPool,
   moveBlock,
+  moveBlockTo,
   newGroupsBlock,
   saveChoicesFor,
+  sessionDrawings,
   sessionPlaceOptions,
   sessionThemeOptions,
   setPartDrillCopy,
@@ -55,8 +78,10 @@ import {
 } from './sessionBuilder';
 import { getStarterDrills } from './starterDrills';
 import { sessionDrillIds } from './drillBrowse';
-import { newDrill, practiceAgeOf } from './drillLibrary';
-import { useDrills } from './useDrills';
+import { newDrill, practiceAgeGroup, practiceAgeOf, practiceSport, practiceTeamName, starterDrillsFor } from './drillLibrary';
+import { useCoachSports, useDrills } from './useDrills';
+import type { GameType } from '@/types/game';
+import { useDragReorder } from './useDragReorder';
 import { useTrainingRoster, useTrainingSettings } from './useTrainingSettings';
 import { useTrainingSessions } from './useTrainingSessions';
 import { TRAINING_GROUPS_ENABLED } from './feature';
@@ -72,28 +97,49 @@ import {
 } from './types';
 
 /**
- * Build one training session (harjoitus), full screen. A practice is for the
- * whole age group (plan section 13 #2: no team choice). Date, time, place and
- * theme as chips (#4 / #5); the planned length; the harjoitteet in order
- * (#7) - "Suggest drills from the theme" first (#19), or one at a time from
- * the library or designed here ("New drill" opens the drill editor in place
- * and saves it to the library too, #16); the first one opens the picker on
- * the warm-up shelf (#18: the warm-up is an ordinary harjoite) - moved with
- * up / down buttons (never drag), with the total shown against the planned
- * length. "Ryhmissä" parts (models A / B / C, named groups, coaches, levels,
- * #10 / #12 / #13) and the expected count (#3, it sized the groups) are
- * offered only with TRAINING_GROUPS_ENABLED (hidden for now, #20); a session
- * that already has a groups part still shows it, its harjoitteet stay
- * editable and the part can be removed. Editing a harjoite asks where the
- * change goes: the library, a new version, or only this practice (#16).
- *
- * Saves through useTrainingSessions (local-first). Leaving with unsaved
- * changes asks first; an existing session can be deleted (asks first).
+ * Build one training session (harjoitustapahtuma), full screen. r5 (owner
+ * 2026-12-11): a summary card on top ("Ti 15.12. · 17:30-18:55", the theme as
+ * chips with "+ teema", the drills' minutes against the length as a bar; the
+ * pencil opens SessionSettingsSheet for date, time, length, team, place and
+ * "Treeniaika toistuu viikoittain"), then the harjoitteet as a timeline: one compact row
+ * each with its clock time and a minutes stepper, reordered by the ⋮⋮ handle;
+ * a break is blue; a row with no drill is amber with "Luo harjoite (AI)" (AI
+ * connected only) and "Kirjastosta". "+ Harjoite", "Tauko" and the theme list
+ * add rows; the sticky bar shows "85 / 90 min · 5 min vapaana" and Save.
+ * "Jaa aika tasan" sits under the total (r25; always while a split is
+ * possible, r28 O6); the ⋯ menu holds the delete; the share
+ * button shares the practice as it stands. "Ryhmissä" parts (#10-#13) only
+ * with TRAINING_GROUPS_ENABLED (hidden for now, #20). Editing a harjoite asks
+ * where the change goes: the library, a new version, or only this practice
+ * (#16).
  */
+
+/**
+ * A practice drafted by AI from a photo of a written plan ("Harjoitustapahtuma kuvasta
+ * (AI)", Treenit #35): the editor says so, shows the model's note and how the
+ * blocks were read, and leaving asks first (the draft is unsaved work).
+ */
+export interface AiPracticeDraftInfo {
+  model: string;
+  note?: string;
+  /** Blocks matched to a drill the coach has / made as new practice-only harjoitteet. */
+  matched: number;
+  created: number;
+  /** Parts of the answer left out (unknown drill references, unusable blocks). */
+  leftOut: number;
+  /** The breaks the photo showed (drinks, a talk): the AI funnel does not offer a drill for them. */
+  breakIds?: string[];
+}
 
 export interface SessionEditorProps {
   session: TrainingSession;
   isNew: boolean;
+  aiDraft?: AiPracticeDraftInfo;
+  /**
+   * The plan photo of a from-photo import, in memory while this editor is open
+   * (the AI funnel crops each row's part from it). The opener releases it.
+   */
+  planPhoto?: PlanPhotoMemory;
   /** Resolves false when the save failed (the editor stays open). */
   onSave: (session: TrainingSession) => Promise<boolean>;
   /** Existing sessions only. Resolves false when the delete failed. */
@@ -103,16 +149,25 @@ export interface SessionEditorProps {
 
 /** Chips shown at most (the rest are reached by typing). */
 const PLACE_CHIPS_MAX = 8;
-/** Theme chips shown before "Show all" (owner 2026-12-06): the 8 most used. */
-const THEME_CHIPS_MAX = 8;
+/**
+ * Theme chips in the summary card's scrolling row before "Lisää teemoja…" opens them all (owner r24:
+ * the r5 two chips read as if only two themes existed; the row scrolls sideways, a cut chip at the
+ * edge shows there are more).
+ */
+const THEME_CHIPS_COMPACT = 8;
 
-/** The house choice chip (X1); chips sit in ONE row that scrolls sideways (E1). */
+/** The house choice chip (X1). */
 const chip = (on: boolean) => `${on ? chipSelectedStyle : chipStyle} min-h-10 flex-shrink-0 whitespace-nowrap`;
-const CHIP_ROW = '-mx-4 flex gap-2 overflow-x-auto px-4 pb-1';
-const sameText = (a?: string, b?: string) => !!a && !!b && a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+/** "+ Tauko" (r5): a drinks break's minutes. */
+const BREAK_MINUTES = 5;
+const PracticeShareSheet = lazyModal(() => import('./PracticeShareSheet'), { warm: false });
 
 /** Where a library drill picked in the picker goes. */
-type PickTarget = { kind: 'block' } | { kind: 'part'; blockId: string; itemId: string | null };
+type PickTarget =
+  | { kind: 'block' }
+  | { kind: 'part'; blockId: string; itemId: string | null }
+  /** "Kirjastosta" on a row with no drill (r5): the drill takes the row's place and keeps its minutes. */
+  | { kind: 'replace'; blockId: string };
 
 /** The drill editor open over the session: a new harjoite for a target, or an existing one being edited. */
 type DrillEdit =
@@ -127,7 +182,7 @@ interface SaveQuestion {
   resolve: (ok: boolean) => void;
 }
 
-export default function SessionEditor({ session, isNew, onSave, onDelete, onClose }: SessionEditorProps) {
+export default function SessionEditor({ session, isNew, aiDraft, planPhoto, onSave, onDelete, onClose }: SessionEditorProps) {
   const { t, i18n } = useTranslation();
   const { showToast } = useToast();
   const [draft, setDraft] = useState<TrainingSession>(session);
@@ -138,10 +193,22 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   const [question, setQuestion] = useState<SaveQuestion | null>(null);
   const [groupsOf, setGroupsOf] = useState<string | null>(null);
   const [suggesting, setSuggesting] = useState(false);
+  // r5: the time and place sheet, the ⋯ menu (r25: only "Poista harjoitustapahtuma"), the share sheet.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  /** r28 O7 (owner option A): the delete mode - a red minus on every row removes it (Undo in the toast). */
+  const [deleting, setDeleting] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   const { drills, save: saveDrill } = useDrills();
   const starterDrills = useMemo(() => getStarterDrills(i18n?.language), [i18n?.language]);
   const library = useMemo(() => [...drills, ...starterDrills], [drills, starterDrills]);
+  // U12: each harjoite row names its drill's own type ("Pienpeli", "Rondo"), not a bare "Harjoite".
+  const categoryOf = useMemo(() => new Map(library.map((d) => [d.id, d.category])), [library]);
+  const kindLabelOf = (b: TrainingBlock): string | undefined => {
+    const c = b.type === 'activity' && b.drillId ? categoryOf.get(b.drillId) : undefined;
+    return c && c !== 'other' ? categoryLabel(t, c) : undefined;
+  };
   const { data: teams = [] } = useTeamsQuery();
   // The practice's age group (#31): the age filters of the picker and the theme list start on it.
   const practiceAge = useMemo(() => practiceAgeOf(teams, draft.teamId), [teams, draft.teamId]);
@@ -165,19 +232,26 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
     () => sessionThemeOptions(others, DRILL_FOCUS_TAGS.map((tag) => t(`training.focus.${tag}`, tag))),
     [others, t],
   );
-  const [allThemes, setAllThemes] = useState(false);
-  // Collapsed: the 8 most used, plus the selected theme when it is further down the list.
-  const shownThemes = allThemes
-    ? themeOptions
-    : [
-        ...themeOptions.slice(0, THEME_CHIPS_MAX),
-        ...themeOptions.slice(THEME_CHIPS_MAX).filter((x) => sameText(x, draft.theme)),
-      ];
+  // The summary card's themes (owner r24): the chosen theme first, then the most used up to
+  // THEME_CHIPS_COMPACT in one row that scrolls sideways; "Lisää teemoja…" opens every theme chip,
+  // wrapped, with the field to type a new one.
+  const [themesOpen, setThemesOpen] = useState(false);
+  const chosenTheme = draft.theme?.trim() ?? '';
+  const shownThemes = themesOpen
+    ? [...(chosenTheme && !themeOptions.some((x) => sameText(x, chosenTheme)) ? [chosenTheme] : []), ...themeOptions]
+    : [...(chosenTheme ? [chosenTheme] : []), ...themeOptions.filter((x) => !sameText(x, chosenTheme))].slice(0, THEME_CHIPS_COMPACT);
   // "+ New" place: the text field. Open from the start when the stored place is not a chip.
   const [newPlace, setNewPlace] = useState(() => !!session.location?.trim() && !placeOptions.some((p) => sameText(p, session.location)));
 
-  // The session's team is no longer chosen (#2); an older session's team still sets the pitch drawing.
-  const gameType = teams.find((x) => x.id === draft.teamId)?.gameType ?? 'soccer';
+  // The practice's sport (owner r18): the coach's "Laji" pick while the practice is open, else its team's,
+  // else the sport most of its drawings are on, else the coach's main sport (a coach whose only team is
+  // a futsal team gets futsal practices). Not stored (training_sessions has no column for it): the
+  // drills carry their own sport, and this is only the default for new drills, the picker and the AI.
+  const sports = useCoachSports();
+  const [sportPick, setSportPick] = useState<GameType | null>(null);
+  const gameType: GameType = sportPick ?? practiceSport(teams, draft.teamId, sessionDrawings(draft.blocks), sports.main);
+  // The theme list offers the practice's sport's starter drills (futsal: the indoor ones on the futsal floor).
+  const sportStarters = useMemo(() => starterDrillsFor(i18n?.language, gameType), [i18n?.language, gameType]);
   const rosterIds = useMemo(() => roster.map((p) => p.id), [roster]);
   const pool = useMemo(() => groupPool(rosterIds, draft.attendance, attendanceEnabled), [rosterIds, draft.attendance, attendanceEnabled]);
   const sizingPlayers = draft.expectedCount ?? pool.length;
@@ -185,38 +259,87 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   const playerName = useCallback((id: string) => names.get(id) ?? '?', [names]);
 
   /**
-   * "Toistuu joka viikko" (#26): on when the practice is on a slot (same
+   * "Treeniaika toistuu viikoittain" (#26): on when the practice is on a slot (same
    * weekday and start). Turned on by the coach, saving the practice also saves
    * its weekday, time, length and place as a slot (or updates the slot it is
    * on); turned off, the slot it was on goes. Untouched, no slot changes.
    */
   const initialSlot = useMemo(() => matchingSlot(schedule.slots, session), [schedule.slots, session]);
   const [repeatChoice, setRepeatChoice] = useState<boolean | null>(null);
-  const repeat = repeatChoice ?? !!matchingSlot(schedule.slots, draft);
-
-  const dirty = JSON.stringify(draft) !== JSON.stringify(session) || repeatChoice !== null;
-  const covered = !!confirm || !!picking || !!groupsOf || !!drillEdit || suggesting;
+  // r5: a NEW practice starts with the switch off, also on a slot day (it used to show on there,
+  // so a practice planned from a slot read as if this one practice made the slot). An existing
+  // practice on a slot shows on.
+  const repeat = repeatChoice ?? (!isNew && !!matchingSlot(schedule.slots, draft));
 
   const set = <K extends keyof TrainingSession>(key: K, value: TrainingSession[K]) => setDraft((d) => ({ ...d, [key]: value }));
-  const setBlocks = (update: (blocks: TrainingBlock[]) => TrainingBlock[]) => setDraft((d) => ({ ...d, blocks: update(d.blocks) }));
+  const setBlocks = useCallback((update: (blocks: TrainingBlock[]) => TrainingBlock[]) => setDraft((d) => ({ ...d, blocks: update(d.blocks) })), []);
+  // P: the rows reorder by their drag handle (⋮⋮).
+  const { listRef: reorderListRef, handle: reorderHandle } = useDragReorder<HTMLOListElement>({
+    count: draft.blocks.length,
+    onMove: (from, to) => setBlocks((bs) => moveBlockTo(bs, from, to)),
+  });
+  // Round 2: "Raahaa tästä järjestystä" once on this device, by the first row's handle; the first
+  // drag (or a tap on a handle or on the hint) puts it away for good.
+  const [dragHintOpen, dismissDragHint] = useDragHint();
+  const dragHandle = useMemo(
+    () =>
+      dragHintOpen
+        ? {
+            ...reorderHandle,
+            onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+              dismissDragHint();
+              reorderHandle.onPointerDown(e);
+            },
+          }
+        : reorderHandle,
+    [dragHintOpen, dismissDragHint, reorderHandle],
+  );
+
+  // The AI funnel (phase 1 "A"): "Ei harjoitetta" rows, "Luo harjoite (AI)", "Luo kaikki (AI)".
+  const funnel = useAiRowFunnel({
+    blocks: draft.blocks,
+    setBlocks,
+    photo: planPhoto,
+    breaks: aiDraft?.breakIds,
+    theme: draft.theme,
+    age: practiceAge?.range.max,
+    gameType,
+    saveDrill,
+  });
+
+  const dirty = JSON.stringify(draft) !== JSON.stringify(session) || repeatChoice !== null || (isNew && !!aiDraft);
+  const covered = !!confirm || !!picking || !!groupsOf || !!drillEdit || suggesting || funnel.asking || settingsOpen || sharing;
   const replaceBlock = (block: TrainingBlock) => setBlocks((bs) => bs.map((b) => (b.id === block.id ? block : b)));
   const changePart = (blockId: string, change: (b: GroupsBlock) => GroupsBlock) =>
     setBlocks((bs) => bs.map((b) => (b.id === blockId && b.type === 'groups' ? change(b) : b)));
 
+  /** X / Escape: closes the menu or a question first, asks before dropping changes. */
   const requestClose = useCallback(() => {
-    if (confirm) {
-      setConfirm(null);
-      return true;
-    }
+    if (menuOpen) setMenuOpen(false);
+    else if (confirm) setConfirm(null);
+    else if (dirty) setConfirm('discard');
+    else onClose();
+  }, [confirm, dirty, menuOpen, onClose]);
+  useEscapeToClose(!covered, requestClose);
+  // Device back (Treenit back fix): every internal step owns a history entry
+  // pushed when it opens, so a back never has to re-push one (some Android
+  // WebViews drop that, and the next back left the app). The editor's own entry
+  // only ever closes a clean editor; the safety net below is unreachable while
+  // the unsaved-changes step holds its entry.
+  useModalHardwareBack(true, () => {
     if (dirty) {
       setConfirm('discard');
       return true;
     }
     onClose();
-    return false;
-  }, [confirm, dirty, onClose]);
-  useEscapeToClose(!covered, () => void requestClose());
-  useModalHardwareBack(true, requestClose);
+  });
+  // Unsaved changes: back asks "Hylätäänkö muutokset?" first. Only while nothing
+  // is on top, so the question never jumps ahead of an open sheet or step.
+  useHardwareBackSubLevel(dirty && !covered && !menuOpen && !question, () => setConfirm('discard'));
+  // Remove mode (above the unsaved-changes step): back leaves the mode first.
+  useHardwareBackSubLevel(menuOpen, () => setMenuOpen(false));
+  // The delete mode (r28 O7, above the unsaved-changes step): back ends the mode first.
+  useHardwareBackSubLevel(deleting && !covered, () => setDeleting(false));
 
   const total = blocksTotalMinutes(draft.blocks);
   const planned = draft.durationMinutes;
@@ -228,6 +351,12 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   const place = (target: PickTarget, drill: Drill) => {
     if (target.kind === 'block') {
       addBlock(activityFromDrill(drill));
+      return;
+    }
+    if (target.kind === 'replace') {
+      setBlocks((bs) =>
+        bs.map((b) => (b.id === target.blockId && b.type === 'activity' ? { ...activityFromDrill(drill), id: b.id, minutes: b.minutes } : b)),
+      );
       return;
     }
     changePart(target.blockId, (b) =>
@@ -333,13 +462,20 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
   /**
    * A drill removed by mistake comes back with Undo (E3): the toast puts it back
    * at its place. Saving is still the coach's, so nothing is lost before Save.
+   * r25: removed from the harjoite's own editor ("Poista treenistä") or a break's bin.
    */
   const removeBlock = (id: string) => {
     const index = draft.blocks.findIndex((b) => b.id === id);
     const removed = draft.blocks[index];
     if (!removed) return;
     setBlocks((bs) => bs.filter((b) => b.id !== id));
-    showToast(t('training.session.removed', 'Removed: {{name}}', { name: blockName(t, removed) }), 'info', {
+    // The delete mode ends with the last row (r28 O7).
+    if (draft.blocks.length <= 1) setDeleting(false);
+    const text =
+      removed.type === 'activity' && removed.phase === 'break'
+        ? t('training.session.removedBreak', 'Break removed')
+        : t('training.session.removedDrill', 'Drill removed');
+    showToast(text, 'info', {
       action: {
         label: t('training.session.undoRemove', 'Undo'),
         onClick: () => setBlocks((bs) => (bs.some((b) => b.id === removed.id) ? bs : [...bs.slice(0, index), removed, ...bs.slice(index)])),
@@ -352,10 +488,20 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
    * whole 5-minute steps (`splitBlocksEvenly`); only this practice changes,
    * and Undo in the toast puts the minutes back.
    */
-  /** The library drills already in the practice: the theme list shows them as "jo harjoituksessa". */
+  /** The library drills already in the practice: the theme list shows them as "jo harjoitustapahtumassa". */
   const inPracticeIds = useMemo(() => new Set(sessionDrillIds(draft.blocks)), [draft.blocks]);
 
   const canSplit = (planned ?? 0) > 0 && draft.blocks.filter((b) => b.type === 'activity').length >= 2;
+  /**
+   * "Jaa aika tasan" by the total (r25: not in ⋯). r28 O6 (owner 2026-12-17): ALWAYS while a split is
+   * possible - also when the total already matches the length, to even out 25/20/20/25 = 90/90.
+   */
+  const offerSplit = canSplit;
+  /** r25: another practice (not cancelled) on the same day at the same start time - allowed, with a quiet note. */
+  const sameTime = useMemo(
+    () => !!draft.startTime && others.some((x) => x.date === draft.date && x.startTime === draft.startTime && x.status !== 'cancelled'),
+    [others, draft.date, draft.startTime],
+  );
   const splitTime = () => {
     const before = new Map(draft.blocks.map((b) => [b.id, b]));
     setBlocks((bs) => splitBlocksEvenly(bs, planned ?? 0));
@@ -382,6 +528,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
 
   const save = async () => {
     setConfirm(null);
+    setDeleting(false);
     setSaving(true);
     const clean = (s?: string) => s?.trim() || undefined;
     const { location: _l, theme: _t, ...rest } = draft;
@@ -398,7 +545,7 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
     if (ok) onClose();
   };
 
-  /** The slot change the "Toistuu joka viikko" switch asked for, after the practice saved. */
+  /** The slot change the "Treeniaika toistuu viikoittain" switch asked for, after the practice saved. */
   const saveRepeat = async (saved: TrainingSession) => {
     let slots = schedule.slots;
     if (repeatChoice) {
@@ -406,13 +553,16 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
       if (!slot) return;
       slots = upsertSlot(slots, slot);
     } else {
-      // Off: the slot the switch showed (the practice's own now, else the one it was on when opened).
+      // Off: only a switch that showed on when opened removes a slot; a new practice turned on and
+      // back off leaves the slot it happens to be on alone.
+      if (isNew) return;
+      // The slot the switch showed (the practice's own now, else the one it was on when opened).
       const shown = matchingSlot(slots, saved) ?? initialSlot;
       if (!shown) return;
       slots = slots.filter((x) => x.id !== shown.id);
     }
     if (!(await updateTrainingSettings({ slots: slots.length > 0 ? slots : undefined }))) {
-      showToast(t('training.slots.repeatFailed', 'The practice was saved, but its weekly slot was not. Try again in the training settings.'), 'error');
+      showToast(t('training.slots.repeatFailed', 'The practice session was saved, but its practice slot was not. Try again in the training settings.'), 'error');
     }
   };
 
@@ -422,11 +572,12 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
     if (await onDelete(draft.id)) onClose();
   };
 
+  const free = planned !== undefined ? planned - total : 0;
   const balance =
     planned === undefined || planned === total
       ? null
       : total < planned
-        ? t('training.session.minutesLeft', '{{n}} min unplanned', { n: planned - total })
+        ? t('training.session.minutesFree', '{{n}} min free', { n: planned - total })
         : t('training.session.minutesOver', '{{n}} min over', { n: total - planned });
 
   const totalText =
@@ -434,168 +585,237 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
       ? minutesText(t, total)
       : t('training.session.totalOfPlanned', '{{total}} / {{planned}} min', { total, planned });
 
+  // r5: each row's clock time; the free-time row starts where the drills end.
+  const timeline = useMemo(() => sessionTimeline(draft.blocks, draft.startTime), [draft.blocks, draft.startTime]);
+  const startMinute = clockToMinutes(draft.startTime);
+  const whenText = (() => {
+    const day = new Intl.DateTimeFormat(i18n?.language || undefined, { weekday: 'short', day: 'numeric', month: 'numeric' }).format(
+      new Date(`${draft.date}T12:00:00`),
+    );
+    const date = day.charAt(0).toLocaleUpperCase() + day.slice(1);
+    if (startMinute === null) return date;
+    return `${date} · ${minutesToClock(startMinute)}–${minutesToClock(startMinute + (planned ?? total))}`;
+  })();
+  const teamName = practiceTeamName(teams, draft.teamId);
+  /** "Viimeksi: …" (r5): the "Mitä seuraavaksi?" note of the latest practice before this one. */
+  const lastNote = useMemo(() => {
+    const key = (x: Pick<TrainingSession, 'date' | 'startTime'>) => `${x.date} ${x.startTime || '99:99'}`;
+    const mine = key(draft);
+    return others
+      .filter((x) => x.nextNote?.trim() && key(x) < mine)
+      .sort((x, y) => key(y).localeCompare(key(x)))[0]?.nextNote?.trim();
+  }, [others, draft]);
+
+  // Theme chips (r5): the chosen theme first when it is not one of the chips; "+ Teema" types a new one.
+
+  const coachName = useCallback((id: string) => personnel.find((p) => p.id === id)?.name, [personnel]);
+
+  /** "+ Tauko" (r5): a 5-minute drinks break at the end. */
+  const addBreak = () => addBlock({ ...freeBlock('', BREAK_MINUTES), phase: 'break' });
+
   return (
     <>
       <TrainingModal
-        title={isNew ? t('training.session.newTitle', 'New session') : t('training.session.editTitle', 'Edit session')}
-        onClose={() => void requestClose()}
-        closeLabel={t('common.cancel', 'Cancel')}
+        title={t('training.session.editorTitle', 'Practice session')}
+        onClose={requestClose}
+        // Fix A (r5 mockup 3a): "<" before the title; it asks before leaving unsaved changes, like back.
+        back
+        closeLabel={t('common.back', 'Back')}
         closeTestId="session-cancel"
         zClass={Z_LAYER.modal}
         testId="session-editor"
         covered={covered}
-        footer={
-          <ModalStickyPrimary onClick={requestSave} disabled={saving} dataTestId="session-save">
-            {t('training.session.save', 'Save session')}
-          </ModalStickyPrimary>
-        }
-      >
-        {/* When and where, and the theme: one card (the house form card). */}
-        <div className={`${cardStyle} flex flex-col gap-4`}>
-          {/* Date + time: side by side from 360 px; stacked on a narrower phone so the date shows whole (E6). */}
-          <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <div className="flex min-w-0 flex-col">
-              <label htmlFor="session-date" className={labelStyle}>
-                {t('training.session.date', 'Date')}
-              </label>
-              <input
-                id="session-date"
-                type="date"
-                required
-                value={draft.date}
-                onChange={(e) => e.target.value && set('date', e.target.value)}
-                className={`${inputBaseStyle} [color-scheme:dark]`}
-                data-testid="session-date"
-              />
-            </div>
-            <div className="flex min-w-0 flex-col">
-              <label htmlFor="session-time" className={labelStyle}>
-                {t('training.session.time', 'Time')}
-              </label>
-              <input
-                id="session-time"
-                type="time"
-                value={draft.startTime}
-                onChange={(e) => set('startTime', e.target.value)}
-                className={`${inputBaseStyle} [color-scheme:dark]`}
-                data-testid="session-time"
-              />
-            </div>
-          </div>
-
-          {/* Expected count (#3): how many are coming, for the group sizes (only with Ryhmissä, #20). */}
-          {TRAINING_GROUPS_ENABLED && (
-            <div className="flex items-center gap-3" data-testid="session-expected">
-              <div className="min-w-0 flex-1">
-                <span id="session-expected-label" className={labelStyle}>
-                  {t('training.session.expected', 'Expected players')}
-                </span>
-                <p className="text-[13px] leading-snug text-ink-3">
-                  {t('training.session.expectedHint', 'Roughly how many are coming. Sizes the groups.')}
-                </p>
-              </div>
-              <Stepper
-                value={draft.expectedCount ?? 0}
-                onChange={(n) =>
-                  setDraft((d) => {
-                    const { expectedCount: _e, ...rest } = d;
-                    return n > 0 ? { ...rest, expectedCount: n } : rest;
-                  })
-                }
-                label={t('training.session.expected', 'Expected players')}
-                step={1}
-                max={TRAINING_LIMITS.EXPECTED_MAX}
-                testId="session-expected-count"
-              />
-            </div>
-          )}
-
-          {/* Place: chips (earlier sessions + the venue book) and "+ New" */}
-          <div className="flex flex-col">
-            <span id="session-place-label" className={labelStyle}>
-              {t('training.session.place', 'Place')}
-            </span>
-            <div role="group" aria-labelledby="session-place-label" className={CHIP_ROW} data-testid="session-place-chips">
-              {placeOptions.map((p) => {
-                const on = !newPlace && sameText(p, draft.location);
-                return (
-                  <button
-                    key={p}
-                    type="button"
-                    className={chip(on)}
-                    aria-pressed={on}
-                    onClick={() => {
-                      setNewPlace(false);
-                      set('location', on ? '' : p);
-                    }}
-                    data-testid="session-place-chip"
-                  >
-                    {p}
-                  </button>
-                );
-              })}
+        actions={
+          <div className="relative flex items-center">
+            {draft.blocks.length > 0 && (
               <button
                 type="button"
-                className={chip(newPlace)}
-                aria-pressed={newPlace}
-                aria-expanded={newPlace}
-                onClick={() => {
-                  if (!newPlace) {
-                    set('location', '');
-                    requestAnimationFrame(() => document.getElementById('session-place')?.focus());
-                  }
-                  setNewPlace(!newPlace);
-                }}
-                data-testid="session-place-new"
+                onClick={() => setSharing(true)}
+                aria-label={t('training.session.share', 'Share')}
+                className={`${iconButtonEditStyle} s1-raised mr-2 h-11 w-11 text-ink!`}
+                data-testid="session-share"
               >
-                {t('training.session.placeNew', '+ New')}
+                <HiOutlineArrowUpOnSquare className="h-5 w-5" aria-hidden="true" />
               </button>
-            </div>
-            {newPlace && (
+            )}
+            {/* r25: "Jaa aika tasan" sits by the total and a harjoite is removed from its own editor
+                (a break by its bin), so ⋯ holds only the rare "Poista harjoitustapahtuma"; a new
+                practice has nothing to delete, so no ⋯. */}
+            {!isNew && onDelete && (
               <>
-                <input
-                  id="session-place"
-                  type="text"
-                  list="session-place-venues"
-                  value={draft.location ?? ''}
-                  maxLength={TRAINING_LIMITS.SHORT_TEXT_MAX}
-                  onChange={(e) => set('location', e.target.value)}
-                  placeholder={t('training.session.placePlaceholder', 'e.g. the club pitch')}
-                  aria-label={t('training.session.placeNewLabel', 'New place')}
-                  className={`${inputBaseStyle} mt-2`}
-                  data-testid="session-place"
-                />
-                <datalist id="session-place-venues">
-                  {venues.map((v) => (
-                    <option key={v.name} value={v.name} />
-                  ))}
-                </datalist>
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen((v) => !v)}
+                  aria-label={t('training.session.menu', 'More')}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  className={`${iconButtonEditStyle} s1-raised h-11 w-11 text-ink!`}
+                  data-testid="session-menu"
+                >
+                  <HiEllipsisHorizontal className="h-6 w-6" aria-hidden="true" />
+                </button>
+                {menuOpen && (
+                  <>
+                    <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setMenuOpen(false)} />
+                    <div role="menu" className={`${popoverMenuStyle} top-12 w-[min(300px,calc(100vw-32px))]`} data-testid="session-menu-list">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={`${popoverItemStyle} min-h-14! py-2 text-red-400!`}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setConfirm('delete');
+                        }}
+                        data-testid="session-delete"
+                      >
+                        <HiOutlineTrash className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+                        <span className="min-w-0">
+                          <span className="block">{t('training.session.delete', 'Delete practice session')}</span>
+                          <span className="block text-[13px] font-normal leading-snug text-ink-3">{t('training.session.menuDeleteHint', 'Asks you first')}</span>
+                        </span>
+                      </button>
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>
-
-          {/* "Toistuu joka viikko" (#26): this practice's weekday, time, length and place as a slot. */}
-          <div className="-my-2">
-            <ModalSwitch
-              checked={repeat}
-              onToggle={() => setRepeatChoice(!repeat)}
-              disabled={!draft.startTime}
-              hint={
-                draft.startTime
-                  ? t('training.slots.repeatHint', 'Saved as a practice slot: the calendar shows the weeks not planned yet.')
-                  : t('training.slots.repeatNeedsTime', 'Choose the time first.')
-              }
-              dataTestId="session-repeat"
+        }
+        footer={
+          // r5: the drills' total against the length, and the one orange action.
+          <div className={`${modalStickyBarStyle} flex items-center gap-3`} data-testid="session-total">
+            <div className="min-w-0 flex-1">
+              <p className="font-display font-bold leading-none tabular-nums" data-testid="session-total-minutes">
+                {planned === undefined ? (
+                  <span className="text-[24px] text-ink">{totalText}</span>
+                ) : (
+                  <>
+                    <span className="text-[30px] text-ink">{total}</span>
+                    <span className="text-[19px] text-ink-3">{` / ${t('training.drills.minutesShort', '{{n}} min', { n: planned })}`}</span>
+                  </>
+                )}
+              </p>
+              {balance && (
+                <p className={`mt-1 text-[15px] font-medium leading-none ${free < 0 ? 'text-loss' : 'text-action'}`} data-testid="session-balance">
+                  {balance}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={requestSave}
+              disabled={saving}
+              className={`${primaryButtonStyle} min-h-14 min-w-[46%] px-6 font-display text-[22px]! font-bold`}
+              data-testid="session-save"
             >
-              {t('training.slots.repeat', 'Repeats every week')}
-            </ModalSwitch>
+              <HiCheck className="h-6 w-6" aria-hidden="true" />
+              {t('training.session.saveShort', 'Save')}
+            </button>
+          </div>
+        }
+      >
+        {aiDraft && (
+          <div className={`${cardStyle} flex flex-col gap-2`} data-testid="session-ai-draft-note">
+            <p className="text-[15px] leading-snug text-ink">
+              {t('training.aiPlan.draftNote', 'Made by AI from your photo. Check everything: nothing is saved until you press Save practice session.')}
+            </p>
+            <p className={subtextStyle} data-testid="session-ai-counts">
+              {t('training.aiPlan.counts', 'Drills you have: {{matched}} · new for this practice session: {{created}}', {
+                matched: aiDraft.matched,
+                created: aiDraft.created,
+              })}
+              {aiDraft.leftOut > 0 && ` · ${t('training.aiPlan.leftOut', '{{count}} unclear parts were left out', { count: aiDraft.leftOut })}`}
+            </p>
+            {aiDraft.note && (
+              <p className="text-[15px] leading-snug text-ink" data-testid="session-ai-note">
+                {t('training.ai.note', 'AI: {{note}}', { note: aiDraft.note })}
+              </p>
+            )}
+            {/* Polish #9: the model id only behind "Tiedot". */}
+            <AiDetails t={t} testId="session-ai-details">
+              {t('training.ai.model', 'Model: {{model}}', { model: aiDraft.model })}
+            </AiDetails>
+          </div>
+        )}
+
+        {/* r5 summary card: when (the pencil opens the time and place sheet), the theme, the minutes. */}
+        <div className={`${cardStyle} flex flex-col gap-3`} data-testid="session-summary">
+          {lastNote && (
+            <p className="flex items-start gap-2 rounded-[12px] bg-white/[0.04] px-3 py-2 text-[14px] leading-snug text-ink-2" data-testid="session-last-note">
+              <HiOutlineChatBubbleBottomCenterText className="mt-0.5 h-4 w-4 flex-shrink-0 text-action" aria-hidden="true" />
+              <span className="min-w-0">
+                <span className="font-semibold text-ink">{t('training.session.lastNote', 'Last time:')}</span> {lastNote}
+              </span>
+            </p>
+          )}
+          {/* The date and time (owner r24): one row, the calendar icon, the text and the pencil on one centre line. */}
+          <div className="flex min-h-12 items-center gap-3" data-testid="session-when-row">
+            <span className="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full bg-action/[0.12] text-action" aria-hidden="true">
+              <HiOutlineCalendarDays className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-[22px] font-bold leading-tight tabular-nums text-ink" data-testid="session-when">
+                {whenText}
+              </p>
+              {/* r25: two practices at the same time are allowed; the date row says so, quietly. */}
+              {sameTime && (
+                <p className="mt-0.5 text-[14px] font-medium leading-snug text-ink-3" data-testid="session-same-time">
+                  {t('training.session.sameTime', 'Another practice at the same time')}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label={t('training.session.settingsOpen', 'Change the time and place')}
+              className={`${iconButtonEditStyle} s1-raised h-12 w-12 flex-shrink-0 text-action!`}
+              data-testid="session-settings-open"
+            >
+              <HiOutlinePencil className="h-5 w-5" aria-hidden="true" />
+            </button>
           </div>
 
-          {/* Theme: the field, then the chips (used before + the focus tags) in one sideways row */}
-          <div className="flex flex-col">
-            <label htmlFor="session-theme" className={labelStyle}>
-              {t('training.session.theme', 'Theme')}
-            </label>
+          <div
+            role="group"
+            aria-label={t('training.session.themeChips', 'Themes')}
+            className={
+              themesOpen
+                ? 'flex flex-wrap items-center gap-2'
+                : // One row that scrolls sideways to the card's edges; the far edge fades so a cut chip reads as "more".
+                  '-mx-4 flex items-center gap-2 overflow-x-auto px-4 pr-10 no-scrollbar [mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]'
+            }
+            data-testid="session-theme-chips"
+            data-scrolls={themesOpen ? undefined : 'true'}
+          >
+            {shownThemes.map((theme) => {
+              const on = sameText(theme, draft.theme);
+              return (
+                <button
+                  key={theme}
+                  type="button"
+                  className={`${chip(on)} ${themesOpen ? 'max-w-full truncate' : ''}`}
+                  aria-pressed={on}
+                  onClick={() => set('theme', on ? '' : theme)}
+                  data-testid="session-theme-chip"
+                >
+                  {theme}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            className={`-my-1 inline-flex min-h-11 items-center self-start whitespace-nowrap rounded-full px-1 text-[15px] font-semibold ${themesOpen ? 'text-action' : 'text-ink-2 hover:text-ink'}`}
+            aria-expanded={themesOpen}
+            onClick={() => {
+              if (!themesOpen) requestAnimationFrame(() => document.getElementById('session-theme')?.focus());
+              setThemesOpen((v) => !v);
+            }}
+            data-testid="session-theme-new"
+          >
+            {themesOpen ? t('training.session.settingsDone', 'Done') : t('training.session.themeMore', 'More themes…')}
+          </button>
+          {themesOpen && (
             <input
               id="session-theme"
               type="text"
@@ -603,161 +823,207 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
               maxLength={TRAINING_LIMITS.SHORT_TEXT_MAX}
               onChange={(e) => set('theme', e.target.value)}
               placeholder={t('training.session.themePlaceholder', 'e.g. Passing and moving')}
+              aria-label={t('training.session.theme', 'Theme')}
               className={inputBaseStyle}
               data-testid="session-theme"
             />
-            <div
-              role="group"
-              aria-label={t('training.session.themeChips', 'Themes')}
-              className={`${CHIP_ROW} pt-2`}
-              data-testid="session-theme-chips"
+          )}
+
+          {/* #29c: the drills' total against the length - orange while filling, red when over. */}
+          <div className="flex items-center gap-3">
+            {planned !== undefined && planned > 0 && (
+              <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-white/[0.08]" aria-hidden="true">
+                <div
+                  className={`h-full rounded-full ${total > planned ? 'bg-loss' : 'bg-gradient-to-r from-action to-action-hot'}`}
+                  style={{ width: `${Math.min(100, (total / planned) * 100)}%` }}
+                />
+              </div>
+            )}
+            {draft.blocks.length > 0 && (
+            <span
+              className={`ml-auto font-ui text-[16px] font-semibold tabular-nums whitespace-nowrap ${planned !== undefined && total > planned ? 'text-loss' : 'text-ink'}`}
+              data-testid="session-blocks-total"
+              data-balanced={planned === undefined || total === planned}
             >
-              {shownThemes.map((theme) => {
-                const on = sameText(theme, draft.theme);
-                return (
-                  <button
-                    key={theme}
-                    type="button"
-                    className={chip(on)}
-                    aria-pressed={on}
-                    onClick={() => set('theme', on ? '' : theme)}
-                    data-testid="session-theme-chip"
-                  >
-                    {theme}
-                  </button>
-                );
-              })}
-              {themeOptions.length > THEME_CHIPS_MAX && (
+              {totalText}
+            </span>
+            )}
+          </div>
+          {/* r25 (owner): "Jaa aika tasan" in sight by the total (it hid in ⋯); r28 O6: always while a split is
+              possible. r28 O7: "Poista" beside it starts the delete mode ("Valmis" ends it). Centred, one line. */}
+          {(offerSplit || draft.blocks.length > 0) && (
+            <div className="-my-1 flex items-center justify-center gap-1 self-center whitespace-nowrap" data-testid="session-list-actions">
+              {offerSplit && (
                 <button
                   type="button"
-                  className={`${chip(false)} border border-dashed border-white/20`}
-                  aria-expanded={allThemes}
-                  onClick={() => setAllThemes((v) => !v)}
-                  data-testid="session-theme-more"
+                  onClick={splitTime}
+                  className="inline-flex min-h-11 items-center gap-1.5 self-center whitespace-nowrap rounded-full px-1 text-[15px] font-semibold text-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                  data-testid="session-split"
                 >
-                  {allThemes ? t('training.session.themesFewer', 'Show fewer') : t('training.session.themesAll', 'Show all')}
+                  <HiOutlineScale className="h-5 w-5" aria-hidden="true" />
+                  {t('training.session.splitEven', 'Split the time evenly')}
+                </button>
+              )}
+              {offerSplit && draft.blocks.length > 0 && (
+                <span className="text-ink-3" aria-hidden="true">
+                  ·
+                </span>
+              )}
+              {draft.blocks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setDeleting((v) => !v)}
+                  aria-pressed={deleting}
+                  className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-1 text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action ${deleting ? 'text-action' : 'text-ink-2'}`}
+                  data-testid="session-delete-mode"
+                >
+                  {deleting ? t('training.session.deleteModeDone', 'Done') : t('training.session.deleteMode', 'Remove')}
                 </button>
               )}
             </div>
-          </div>
+          )}
         </div>
 
-        {/* Harjoitteet (#7): in order, single ones and "Ryhmissä" parts - one grouped list (X4) */}
+        {/* Harjoitteet (#7) as a timeline (r5): one compact row each, breaks blue, empty rows amber. */}
         <section aria-labelledby="session-blocks-title" className="flex flex-col gap-2">
-          {/* #29c: the drills' total against the length beside the heading - amber while they differ. */}
-          <div className="flex items-baseline justify-between gap-3 px-1">
-            <h3 id="session-blocks-title" className={sectionLabelStyle}>
-              {t('training.session.blocks', 'Drills')}
-            </h3>
-            {planned !== undefined && draft.blocks.length > 0 && (
-              <span
-                className={`font-ui text-[13px] font-semibold tabular-nums whitespace-nowrap ${total === planned ? 'text-ink-3' : 'text-action'}`}
-                data-testid="session-blocks-total"
-                data-balanced={total === planned}
-              >
-                {t('training.session.totalOfPlanned', '{{total}} / {{planned}} min', { total, planned })}
-              </span>
-            )}
-          </div>
+          <h3 id="session-blocks-title" className="sr-only">
+            {t('training.session.blocks', 'Drills')}
+          </h3>
           {/* The empty state is one line (#19). */}
           {draft.blocks.length === 0 && (
             <p className="px-1 text-[15px] leading-snug text-ink-2" data-testid="session-no-blocks">
               {t('training.session.noBlocks', 'Start from the theme or add drills one at a time.')}
             </p>
           )}
+          {funnel.band}
+          {/* r29 O13: the harjoite list is a drill card (5 px), not the shared 22 px list. */}
+          <div className={`${groupedListStyle} drill-card`} data-testid="session-list">
           {draft.blocks.length > 0 && (
-            <ol className={groupedListStyle}>
-              {draft.blocks.map((b, i) => (
-                <BlockCard
-                  key={b.id}
-                  block={b}
-                  index={i}
-                  count={draft.blocks.length}
-                  gameType={gameType}
-                  personnel={personnel}
-                  levels={TRAINING_GROUPS_ENABLED ? levels : []}
-                  groups={b.type === 'groups' ? effectiveGroups(b, pool) : undefined}
-                  sizingPlayers={sizingPlayers}
-                  playerName={playerName}
-                  onChange={replaceBlock}
-                  onMove={(dir) => setBlocks((bs) => moveBlock(bs, i, dir))}
-                  onRemove={() => removeBlock(b.id)}
-                  onPickPartDrill={(blockId, itemId) => setPicking({ kind: 'part', blockId, itemId })}
-                  onNewPartDrill={(blockId) => startNewDrill({ kind: 'part', blockId, itemId: null })}
-                  onEdit={startEdit}
-                  onEditGroups={TRAINING_GROUPS_ENABLED ? () => setGroupsOf(b.id) : undefined}
-                />
-              ))}
+            <ol ref={reorderListRef} aria-describedby="session-drag-hint">
+              {draft.blocks.map((b, i) => {
+                const rowFunnel = funnel.rowProps(b);
+                const noDrill = funnel.isNoDrill(b.id);
+                const pickHere = () => setPicking({ kind: 'replace', blockId: b.id });
+                const libraryButton = (
+                  <button type="button" className={`${secondaryButtonStyle} min-h-11! flex-shrink-0 px-4! text-sm!`} onClick={pickHere} data-testid="block-pick-drill">
+                    <HiOutlineMagnifyingGlass className="h-4 w-4" aria-hidden="true" />
+                    {t('training.session.fromLibrary', 'From the library')}
+                  </button>
+                );
+                return (
+                  <BlockCard
+                    key={b.id}
+                    block={b}
+                    index={i}
+                    count={draft.blocks.length}
+                    personnel={personnel}
+                    levels={TRAINING_GROUPS_ENABLED ? levels : []}
+                    groups={b.type === 'groups' ? effectiveGroups(b, pool) : undefined}
+                    sizingPlayers={sizingPlayers}
+                    kindLabel={kindLabelOf(b)}
+                    playerName={playerName}
+                    startClock={timeline[i]?.startClock}
+                    onChange={replaceBlock}
+                    onMove={(dir) => setBlocks((bs) => moveBlock(bs, i, dir))}
+                    dragHandle={draft.blocks.length > 1 ? dragHandle : undefined}
+                    dragHint={dragHintOpen && i === 0 && draft.blocks.length > 1 ? dismissDragHint : undefined}
+                    onRemove={() => removeBlock(b.id)}
+                    onOpen={b.type === 'activity' && b.phase !== 'break' ? () => startEdit({ kind: 'block', blockId: b.id }) : undefined}
+                    removing={b.type === 'activity' && b.phase === 'break'}
+                    deleteMode={deleting}
+                    onPickDrill={noDrill ? pickHere : undefined}
+                    onPickPartDrill={(blockId, itemId) => setPicking({ kind: 'part', blockId, itemId })}
+                    onNewPartDrill={(blockId) => startNewDrill({ kind: 'part', blockId, itemId: null })}
+                    onEdit={startEdit}
+                    onEditGroups={TRAINING_GROUPS_ENABLED ? () => setGroupsOf(b.id) : undefined}
+                    noDrill={noDrill}
+                    funnel={
+                      rowFunnel && (
+                        <RowFunnelControls funnel={rowFunnel} failureText={funnel.failureText} extra={rowFunnel.noDrill ? libraryButton : undefined} />
+                      )
+                    }
+                  />
+                );
+              })}
             </ol>
           )}
-          {/* #29b: the length split evenly over the harjoitteet of this practice (Undo in the toast). */}
-          {canSplit && (
-            <div className="flex justify-end">
-              <button type="button" onClick={splitTime} className={`${secondaryButtonStyle} min-h-11! px-4! text-sm!`} data-testid="session-split">
-                <HiOutlineScale className="h-4 w-4" aria-hidden="true" />
-                {t('training.session.splitEven', 'Split the time evenly')}
-              </button>
-            </div>
-          )}
           {/*
-            The add row: the theme list first (#19; always, owner 2026-12-07 - with harjoitteet already in
-            the practice it adds to the end and skips the ones there), then one at a time (#18: the first
-            opens on the warm-up shelf); "Ryhmissä" only when switched on (#20). Not amber: the one amber
-            action on this screen is Save (X3).
+            The add row (r5), inside the list: "+ Harjoite" (the picker; #18: the first opens on the
+            warm-up shelf) and "Tauko" (a 5-minute break, blue); "Ryhmissä" only when switched on (#20).
           */}
-          <button type="button" onClick={() => setSuggesting(true)} disabled={full} className={`${secondaryButtonStyle} min-h-12 w-full`} data-testid="session-suggest">
+          <div
+            className={`grid gap-2 p-3 ${draft.blocks.length > 0 ? 'border-t border-hairline' : ''} ${TRAINING_GROUPS_ENABLED ? 'grid-cols-3' : 'grid-cols-2'}`}
+            role="group"
+            aria-label={t('training.session.addBlock', 'Add a drill')}
+          >
+            <button type="button" onClick={() => setPicking({ kind: 'block' })} disabled={full} className={`${secondaryButtonStyle} min-h-12 w-full`} data-testid="add-drill">
+              <HiPlus className="h-5 w-5" aria-hidden="true" />
+              {t('training.session.addDrillShort', 'Drill')}
+            </button>
+            <button type="button" onClick={addBreak} disabled={full} className={`${secondaryButtonStyle} min-h-12 w-full text-sky-300!`} data-testid="add-break">
+              <DropIcon className="h-5 w-5" />
+              {t('training.session.addBreak', 'Break')}
+            </button>
+            {TRAINING_GROUPS_ENABLED && (
+              <button type="button" onClick={addGroupsPart} disabled={full} className={`${secondaryButtonStyle} min-h-12 w-full`} data-testid="add-groups">
+                <HiOutlineUserGroup className="h-5 w-5" aria-hidden="true" />
+                {t('training.session.addGroups', 'In groups')}
+              </button>
+            )}
+          </div>
+          </div>
+          <p id="session-drag-hint" className="sr-only">
+            {t('training.session.dragHint', 'Drag a drill by its handle to change the order, or use the arrow keys on the handle.')}
+          </p>
+          {/* The theme list stays (#19; always, owner 2026-12-07: it adds to the end and skips the ones already here). */}
+          <button
+            type="button"
+            onClick={() => setSuggesting(true)}
+            disabled={full}
+            className={`${linkStyle} mx-auto inline-flex min-h-11 items-center gap-2 text-[15px]`}
+            data-testid="session-suggest"
+          >
             <HiOutlineLightBulb className="h-5 w-5" aria-hidden="true" />
             {t('training.suggest.fromTheme', 'Pick drills for the theme')}
           </button>
-          <div className={`grid gap-2 ${TRAINING_GROUPS_ENABLED ? 'grid-cols-2' : 'grid-cols-1'}`} role="group" aria-label={t('training.session.addBlock', 'Add a drill')}>
-            {[
-              { id: 'drill', icon: HiPlus, label: t('training.session.addDrill', 'Add a drill'), onClick: () => setPicking({ kind: 'block' }) },
-              ...(TRAINING_GROUPS_ENABLED
-                ? [{ id: 'groups', icon: HiOutlineUserGroup, label: t('training.session.addGroups', 'In groups'), onClick: addGroupsPart }]
-                : []),
-            ].map(({ id, icon: Icon, label, onClick }) => (
-              <button key={id} type="button" onClick={onClick} disabled={full} className={`${secondaryButtonStyle} min-h-12 w-full`} data-testid={`add-${id}`}>
-                <Icon className="h-5 w-5" aria-hidden="true" />
-                {label}
-              </button>
-            ))}
-          </div>
         </section>
-
-        {/* The session's length against the drills' total: after the list (E1), named plainly (E4). */}
-        <div className={`${cardStyle} flex items-center gap-3`} data-testid="session-total">
-          <div className="min-w-0 flex-1">
-            <span id="session-planned-label" className={labelStyle}>
-              {t('training.session.planned', 'Session length')}
-            </span>
-            <p className="text-[14px] leading-snug text-ink-2">
-              {t('training.session.drillsTotal', 'Drills in total')}{' '}
-              <span className="font-semibold tabular-nums text-ink" data-testid="session-total-minutes">
-                {totalText}
-              </span>
-            </p>
-            {balance && (
-              <p className={`${fieldHintStyle} mt-0.5! font-semibold ${total > (planned ?? 0) ? 'text-loss!' : ''}`} data-testid="session-balance">
-                {balance}
-              </p>
-            )}
-          </div>
-          <Stepper
-            value={planned ?? total}
-            onChange={(n) => set('durationMinutes', n)}
-            label={t('training.session.planned', 'Session length')}
-            testId="session-planned"
-          />
-        </div>
-
-        {/* Delete: a red row at the end of the form, not a header icon (X2). */}
-        {!isNew && onDelete && (
-          <button type="button" onClick={() => setConfirm('delete')} className={`${dangerButtonStyle} w-full`} data-testid="session-delete">
-            <HiOutlineTrash className="h-5 w-5" aria-hidden="true" />
-            {t('training.session.delete', 'Delete session')}
-          </button>
-        )}
       </TrainingModal>
+
+      {settingsOpen && (
+        <SessionSettingsSheet
+          draft={draft}
+          set={set}
+          setExpected={(n) =>
+            setDraft((d) => {
+              const { expectedCount: _e, ...rest } = d;
+              return n > 0 ? { ...rest, expectedCount: n } : rest;
+            })
+          }
+          length={planned ?? total}
+          teams={teams}
+          sport={gameType}
+          onSport={setSportPick}
+          placeOptions={placeOptions}
+          venues={venues}
+          newPlace={newPlace}
+          setNewPlace={setNewPlace}
+          repeat={repeat}
+          onToggleRepeat={() => setRepeatChoice(!repeat)}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {sharing && (
+        <PracticeShareSheet
+          session={draft}
+          ageGroup={practiceAgeGroup(teams, draft.teamId)}
+          teamName={teamName}
+          playerName={playerName}
+          coachName={coachName}
+          poolIds={pool}
+          onClose={() => setSharing(false)}
+        />
+      )}
 
       {picking && (
         <DrillPicker
@@ -766,10 +1032,11 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
           sessions={sessions}
           theme={draft.theme}
           sessionId={draft.id}
-          title={picking.kind === 'block' ? t('training.session.pickTitle', 'Add a drill') : t('training.session.pickStationTitle', 'Drill for the group part')}
+          title={picking.kind !== 'part' ? t('training.session.pickTitle', 'Add a drill') : t('training.session.pickStationTitle', 'Drill for the group part')}
           // #18: the warm-up is an ordinary harjoite - an empty practice starts on its shelf.
           initialShelf={picking.kind === 'block' && draft.blocks.length === 0 ? 'warmup' : undefined}
           practiceAge={practiceAge}
+          sport={gameType}
           onPick={pick}
           onNew={() => startNewDrill(picking)}
           onClose={() => setPicking(null)}
@@ -780,13 +1047,12 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
         <ThemePracticeSheet
           sessions={sessions}
           drills={drills}
-          starterDrills={starterDrills}
+          starterDrills={sportStarters}
           initialTheme={draft.theme}
           initialMinutes={planned ?? 75}
           inPractice={inPracticeIds}
           usedMinutes={total}
           sessionId={draft.id}
-          gameType={gameType}
           title={t('training.suggest.fromTheme', 'Pick drills for the theme')}
           practiceAge={practiceAge}
           onApply={({ theme, minutes, blocks }) => {
@@ -802,10 +1068,21 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
         <DrillEditor
           drill={drillEdit.drill}
           isNew={drillEdit.mode === 'new'}
+          library={library}
           onSave={saveFromDrillEditor}
           onClose={() => setDrillEdit(null)}
+          onRemoveFromPractice={(() => {
+            if (drillEdit.mode !== 'edit' || drillEdit.target.kind !== 'block') return undefined;
+            const blockId = drillEdit.target.blockId;
+            return () => {
+              setDrillEdit(null);
+              removeBlock(blockId);
+            };
+          })()}
         />
       )}
+
+      {funnel.confirm}
 
       {question && <SaveChoiceDialog t={t} options={question.options} onAnswer={(c) => void answer(c)} />}
 
@@ -826,8 +1103,9 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
 
       <ConfirmationModal
         isOpen={confirm === 'discard'}
+        hardwareBack
         title={t('training.drills.discardTitle', 'Discard changes?')}
-        message={t('training.session.discardBody', 'Your changes to this session are not saved.')}
+        message={t('training.session.discardBody', 'Your changes to this practice session are not saved.')}
         confirmLabel={t('training.drills.discard', 'Discard')}
         cancelLabel={t('training.drills.keepEditing', 'Keep editing')}
         variant="danger"
@@ -839,8 +1117,9 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
       />
       <ConfirmationModal
         isOpen={confirm === 'delete'}
-        title={t('training.session.deleteTitle', 'Delete session?')}
-        message={t('training.session.deleteBody', 'The session is removed. Your drills stay in the library.')}
+        hardwareBack
+        title={t('training.session.deleteTitle', 'Delete practice session?')}
+        message={t('training.session.deleteBody', 'The practice session is removed. Your drills stay in the library.')}
         confirmLabel={t('training.drills.delete', 'Delete')}
         variant="danger"
         onConfirm={() => void confirmDelete()}
@@ -848,8 +1127,9 @@ export default function SessionEditor({ session, isNew, onSave, onDelete, onClos
       />
       <ConfirmationModal
         isOpen={confirm === 'empty'}
+        hardwareBack
         title={t('training.session.emptyTitle', 'Save without drills?')}
-        message={t('training.session.emptyBody', 'This session has no drills yet. You can add them later.')}
+        message={t('training.session.emptyBody', 'This practice session has no drills yet. You can add them later.')}
         confirmLabel={t('training.session.emptySave', 'Save anyway')}
         cancelLabel={t('training.drills.keepEditing', 'Keep editing')}
         onConfirm={() => void save()}
@@ -874,10 +1154,12 @@ function SaveChoiceDialog({
   onAnswer: (choice: PracticeSaveChoice | null) => void;
 }) {
   useEscapeToClose(true, () => onAnswer(null));
+  // Back = cancel (resolves the pending save as "not saved"; the drill editor stays open).
+  useHardwareBackSubLevel(true, () => onAnswer(null));
   const label: Record<PracticeSaveChoice, { title: string; body: string }> = {
     library: {
       title: t('training.saveChoice.library', 'Update the library'),
-      body: t('training.saveChoice.libraryBody', 'The drill changes in your library too. Earlier practices keep their own copy.'),
+      body: t('training.saveChoice.libraryBody', 'The drill changes in your library too. Earlier practice sessions keep their own copy.'),
     },
     version: {
       title: options.includes('library')
@@ -888,7 +1170,7 @@ function SaveChoiceDialog({
         : t('training.saveChoice.toLibraryBody', 'The drill is added to your library as your own.'),
     },
     only: {
-      title: t('training.saveChoice.only', 'Only this practice'),
+      title: t('training.saveChoice.only', 'Only this practice session'),
       body: t('training.saveChoice.onlyBody', 'The library stays as it was.'),
     },
   };
@@ -927,4 +1209,30 @@ function SaveChoiceDialog({
       </div>
     </div>
   );
+}
+
+const DRAG_HINT_KEY = 'matchops.training.dragHintSeen';
+
+/**
+ * The drag handle's one-time hint (owner round 2): open until the coach first
+ * drags (or taps a handle or the hint) on this device. Storage unavailable:
+ * shown, and put away for this view only.
+ */
+export function useDragHint(): [boolean, () => void] {
+  const [open, setOpen] = useState(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage.getItem(DRAG_HINT_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  });
+  const dismiss = useCallback(() => {
+    setOpen(false);
+    try {
+      window.localStorage.setItem(DRAG_HINT_KEY, '1');
+    } catch {
+      // Storage unavailable: put away for this view.
+    }
+  }, []);
+  return [open, dismiss];
 }

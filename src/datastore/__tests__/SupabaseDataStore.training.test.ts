@@ -20,6 +20,7 @@ interface MockQueryBuilder {
   lte: jest.Mock;
   maybeSingle: jest.Mock;
   order: jest.Mock;
+  range: jest.Mock;
 }
 
 const createMockQueryBuilder = (): MockQueryBuilder => {
@@ -34,6 +35,7 @@ const createMockQueryBuilder = (): MockQueryBuilder => {
     lte: jest.fn().mockReturnThis(),
     maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
     order: jest.fn().mockReturnThis(),
+    range: jest.fn().mockResolvedValue({ data: [], error: null, count: 0 }),
   };
   return builder;
 };
@@ -135,22 +137,43 @@ describe('SupabaseDataStore - training planner', () => {
 
   it('getDrills reads own rows, newest first, and skips an unusable row', async () => {
     const good = { ...drillRow(), id: 'good' };
-    mockQueryBuilder.order.mockResolvedValueOnce({ data: [good, { ...drillRow(), id: 'bad', name: '' }], error: null });
+    mockQueryBuilder.range.mockResolvedValueOnce({ data: [good, { ...drillRow(), id: 'bad', name: '' }], error: null, count: 2 });
 
     const drills = await dataStore.getDrills();
 
     expect(drills.map((d) => d.id)).toEqual(['good']);
     expect(mockQueryBuilder.eq).toHaveBeenCalledWith('user_id', mockUser.id);
     expect(mockQueryBuilder.order).toHaveBeenCalledWith('created_at', { ascending: false });
+    expect(mockQueryBuilder.select).toHaveBeenCalledWith('*', { count: 'exact' });
+    expect(mockQueryBuilder.range).toHaveBeenCalledWith(0, 999);
+  });
+
+  /** T7: PostgREST returns at most 1000 rows a request - the rest must not be dropped silently. */
+  it('getDrills reads past 1000 rows page by page; a short read throws instead of returning part', async () => {
+    const rows = (n: number, start: number) => Array.from({ length: n }, (_, i) => ({ ...drillRow(), id: `d${start + i}` }));
+    mockQueryBuilder.range
+      .mockResolvedValueOnce({ data: rows(1000, 0), error: null, count: 1001 })
+      .mockResolvedValueOnce({ data: rows(1, 1000), error: null, count: null });
+    const drills = await dataStore.getDrills();
+    expect(drills).toHaveLength(1001);
+    expect(mockQueryBuilder.range).toHaveBeenNthCalledWith(2, 1000, 1999);
+    // Pages ordered on a unique key, so they never overlap.
+    expect(mockQueryBuilder.order).toHaveBeenCalledWith('id', { ascending: true });
+
+    mockQueryBuilder.range
+      .mockResolvedValueOnce({ data: rows(1000, 0), error: null, count: 1500 })
+      .mockResolvedValueOnce({ data: [], error: null, count: null });
+    await expect(dataStore.getDrills()).rejects.toThrow('Incomplete read');
   });
 
   it('getTrainingSessions applies the date range on session_date and sorts in calendar order', async () => {
-    mockQueryBuilder.order.mockResolvedValueOnce({
+    mockQueryBuilder.range.mockResolvedValueOnce({
       data: [
         { ...sessionRow(), id: 'late', start_time: '19:00' },
         { ...sessionRow(), id: 'early', start_time: '17:00' },
       ],
       error: null,
+      count: 2,
     });
 
     const sessions = await dataStore.getTrainingSessions({ from: '2026-12-07', to: '2026-12-13' });

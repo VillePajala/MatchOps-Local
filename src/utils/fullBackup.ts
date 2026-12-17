@@ -772,6 +772,10 @@ export const exportCloudDataDownload = async (
  * @param delayReload - When true, skips automatic reload/refresh. Caller is responsible for triggering reload.
  *                      Used when showing results modal before reload.
  * @param userId - User ID for user-scoped storage. Pass undefined for legacy storage.
+ * @param options.beforeWrite - Runs once the file has passed every check and the
+ *                    restore is about to change data, and only then (r32): a file
+ *                    rejected up front must not leave a "before restore" point behind.
+ *                    Its failure is logged and does not stop the restore.
  *
  * @returns Promise<BackupRestoreResult | null> - Result object with statistics, or null if cancelled/failed
  *
@@ -873,11 +877,12 @@ async function restoreSnapshotEntities(
  * signed in - the old raw storage write always hit the legacy shared DB).
  * The backends validate entries on read, so a malformed entry in an old
  * backup degrades to that entry being dropped.
+ * Returns how many training drills and sessions were written (the restore summary).
  */
 async function restorePlannerStores(
   ls: FullBackupData['localStorage'],
   dataStore: DataStore
-): Promise<void> {
+): Promise<TrainingRestoreCounts> {
   const plans = ls[PLAYTIME_PLANS_KEY];
   if (plans && typeof plans === 'object') {
     // savePlaytimePlan in the LOCAL backend re-stamps updatedAt - correct here:
@@ -907,7 +912,13 @@ async function restorePlannerStores(
       if (clean.length > 0) await dataStore.setGameThemes(gameId, clean);
     }
   }
-  await restoreTraining(ls, dataStore);
+  return restoreTraining(ls, dataStore);
+}
+
+/** What restoreTraining wrote: own drills and training sessions (dropped entries not counted). */
+interface TrainingRestoreCounts {
+  drills: number;
+  sessions: number;
 }
 
 /**
@@ -920,8 +931,9 @@ async function restorePlannerStores(
 async function restoreTraining(
   ls: FullBackupData['localStorage'],
   dataStore: DataStore,
-): Promise<void> {
+): Promise<TrainingRestoreCounts> {
   let dropped = 0;
+  const counts: TrainingRestoreCounts = { drills: 0, sessions: 0 };
   const drills = ls[TRAINING_DRILLS_KEY];
   if (Array.isArray(drills)) {
     for (const raw of drills) {
@@ -931,6 +943,7 @@ async function restoreTraining(
         continue;
       }
       await dataStore.saveDrill(drill);
+      counts.drills++;
     }
   }
   const sessions = ls[TRAINING_SESSIONS_KEY];
@@ -942,9 +955,26 @@ async function restoreTraining(
         continue;
       }
       await dataStore.saveTrainingSession(session);
+      counts.sessions++;
     }
   }
   if (dropped > 0) logger.warn(`[Restore] Skipped ${dropped} invalid training entries`);
+  return counts;
+}
+
+/**
+ * A backup file this app cannot read (r30): the coach sees a plain message
+ * (`userMessageKey`), the technical reason (`message`) goes to the log only.
+ * Always thrown before anything is changed.
+ */
+class BackupFileError extends Error {
+  constructor(
+    message: string,
+    readonly userMessageKey: 'fullBackup.invalidFile' | 'fullBackup.newerBackup' = 'fullBackup.invalidFile',
+  ) {
+    super(message);
+    this.name = 'BackupFileError';
+  }
 }
 
 export const importFullBackup = async (
@@ -953,7 +983,8 @@ export const importFullBackup = async (
   showToast?: (message: string, type?: 'success' | 'error' | 'info') => void,
   confirmed?: boolean,
   delayReload?: boolean,
-  userId?: string
+  userId?: string,
+  options?: { beforeWrite?: () => Promise<void> },
 ): Promise<BackupRestoreResult | null> => {
   logger.log("Starting full backup import...");
 
@@ -980,32 +1011,42 @@ export const importFullBackup = async (
     seasonsImported: 0,
     tournamentsImported: 0,
     personnelImported: 0,
+    drillsImported: 0,
+    trainingSessionsImported: 0,
   };
   const warnings: string[] = [];
 
   try {
-    const backupData: FullBackupData = JSON.parse(jsonContent);
+    let backupData: FullBackupData;
+    try {
+      backupData = JSON.parse(jsonContent);
+    } catch (parseError) {
+      throw new BackupFileError(`Invalid format: not JSON (${parseError instanceof Error ? parseError.message : String(parseError)})`);
+    }
 
     // --- Basic Validation ---
     if (typeof backupData !== "object" || backupData === null) {
-      throw new Error(
+      throw new BackupFileError(
         "Invalid format: Backup file is not a valid JSON object.",
       );
     }
     if (!backupData.meta || typeof backupData.meta !== "object") {
-      throw new Error("Invalid format: Missing 'meta' information.");
+      throw new BackupFileError("Invalid format: Missing 'meta' information.");
     }
     if (!SUPPORTED_BACKUP_SCHEMAS.includes(backupData.meta.schema)) {
       // A newer file (made by a newer app) may hold data this version would drop.
-      throw new Error(
-        `Unsupported schema version: ${backupData.meta.schema}. This tool supports schema versions ${SUPPORTED_BACKUP_SCHEMAS.join(', ')}.`,
+      const schema: unknown = backupData.meta.schema;
+      const newer = typeof schema === 'number' && schema > Math.max(...SUPPORTED_BACKUP_SCHEMAS);
+      throw new BackupFileError(
+        `Unsupported schema version: ${String(schema)}. This tool supports schema versions ${SUPPORTED_BACKUP_SCHEMAS.join(', ')}.`,
+        newer ? 'fullBackup.newerBackup' : 'fullBackup.invalidFile',
       );
     }
     if (
       !backupData.localStorage ||
       typeof backupData.localStorage !== "object"
     ) {
-      throw new Error("Invalid format: Missing 'localStorage' data object.");
+      throw new BackupFileError("Invalid format: Missing 'localStorage' data object.");
     }
 
     // --- Pre-flight Data Validation (BEFORE clearing existing data) ---
@@ -1018,7 +1059,7 @@ export const importFullBackup = async (
         ? ` (+${validationResult.errors.length - 5} more errors)`
         : '';
       logger.error('[Import] Backup validation failed:', validationResult.errors);
-      throw new Error(
+      throw new BackupFileError(
         `Backup validation failed: ${errorSummary}${moreErrors}. ` +
         `Your existing data has NOT been modified.`
       );
@@ -1038,6 +1079,14 @@ export const importFullBackup = async (
     }
 
     logger.log("User confirmed import. Proceeding to overwrite data...");
+
+    if (options?.beforeWrite) {
+      try {
+        await options.beforeWrite();
+      } catch (error) {
+        logger.warn('[importFullBackup] beforeWrite failed (non-fatal):', error);
+      }
+    }
 
     // Get the DataStore for the user
     const dataStore = await getDataStore(userId);
@@ -1277,7 +1326,9 @@ export const importFullBackup = async (
 
       // Restore Playing-Time Planner stores (plans, subs, links), Playbook themes
       // and the training planner (drills, sessions).
-      await restorePlannerStores(backupData.localStorage, dataStore);
+      const training = await restorePlannerStores(backupData.localStorage, dataStore);
+      statistics.drillsImported = training.drills;
+      statistics.trainingSessionsImported = training.sessions;
 
     } catch (innerError) {
       logger.error('Error restoring data:', innerError);
@@ -1317,6 +1368,7 @@ export const importFullBackup = async (
       } else {
         alert(i18n.t("fullBackup.restoreKeyError", { key: 'data' }));
       }
+      errorAlreadyReported = true;
       throw new Error('Failed to restore data. Aborting import.');
     }
 
@@ -1467,12 +1519,15 @@ export const importFullBackup = async (
     logger.error("Failed to import full backup:", error);
     // Skip the generic toast if the rollback path already showed a precise message.
     if (!errorAlreadyReported) {
-      // Type check for error before accessing message
-      const errorMessage = error instanceof Error ? error.message : String(error);
+      // A plain message only (r30): the technical reason is in the log above, never
+      // on the coach's screen ("Backup validation failed: Drills (trainingDrills)...").
+      const message = error instanceof BackupFileError
+        ? i18n.t(error.userMessageKey)
+        : i18n.t("fullBackup.restoreError");
       if (showToast) {
-        showToast(i18n.t("fullBackup.restoreError", { error: errorMessage }), 'error');
+        showToast(message, 'error');
       } else {
-        alert(i18n.t("fullBackup.restoreError", { error: errorMessage }));
+        alert(message);
       }
     }
     return null; // Indicate failure

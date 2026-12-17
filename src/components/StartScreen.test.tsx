@@ -3,6 +3,8 @@ import { TRAINING_FEATURE } from '@/training/feature';
 import { CLUB_LAYER_FEATURE } from '@/club/feature';
 import React from 'react';
 import { render, screen, fireEvent, within, cleanup, waitFor, act } from '@testing-library/react';
+import { TREENIT_INTRO_KEY, resetTreenitIntroForTests } from '@/training/treenitIntro';
+import { TREENIT_INTRO_CHECK_MS } from '@/training/TreenitIntroSheet';
 import '@testing-library/jest-dom';
 
 jest.mock('@/i18n', () => ({
@@ -35,6 +37,16 @@ jest.mock('@/training/useTrainingSettings', () => ({
 jest.mock('@/training/useCalendarGames', () => ({ useCalendarGames: () => [] }));
 jest.mock('@/hooks/useTeamQueries', () => ({ useTeamsQuery: () => ({ data: [] }) }));
 const mockHasFeature = jest.fn((_feature: string) => false);
+// Treenit is released to everyone (TRAINING_FOR_EVERYONE). A test can turn the switch off
+// to check the rollback: then only the account flag shows the UI.
+let mockTrainingForEveryone = true;
+jest.mock('@/training/feature', () => ({
+  ...jest.requireActual<typeof import('@/training/feature')>('@/training/feature'),
+  isTrainingVisible: (hasTrainingFlag: boolean) => mockTrainingForEveryone || hasTrainingFlag,
+}));
+// "Uutta: Treenit" (r25): the calm-moment check is ServiceWorkerRegistration's own (tested there).
+const mockCalm = jest.fn(() => true);
+jest.mock('@/components/ServiceWorkerRegistration', () => ({ isSafeToApplyUpdate: () => mockCalm(), isUpdatePromptActive: () => false }));
 jest.mock('@/hooks/useAccountFeatures', () => ({
   useAccountFeatures: () => ({ hasFeature: mockHasFeature }),
 }));
@@ -290,7 +302,7 @@ describe('StartScreen', () => {
     expect(screen.queryByRole('button', { name: 'Just explore first' })).not.toBeInTheDocument();
 
     // A new coach sees the real Home hub - the tab bar is present from the start.
-    expect(screen.getAllByRole('tab')).toHaveLength(4);
+    expect(screen.getAllByRole('tab')).toHaveLength(5);
 
     // New Game is the day-one primary action (players are added inside that flow).
     fireEvent.click(screen.getByRole('button', { name: 'New Game' }));
@@ -695,11 +707,24 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     });
   });
 
-  it('renders the four club-level tabs with Games active', () => {
+  it('renders the five club-level tabs with Games active', () => {
+    localStorage.setItem('matchops.training.tabSeen', '1');
     render(<StartScreen {...shellProps()} />);
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Games', 'Club', 'Competitions', 'Stats']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Games', 'Training', 'Club', 'Competitions', 'Stats']);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+  });
+
+  /** Treenit review U14: the scroll offset of one tab never hides the top of the next. */
+  it('a tab switch opens the new tab at its top', () => {
+    render(<StartScreen {...shellProps()} />);
+    const content = screen.getByTestId('home-tab-content');
+    content.scrollTop = 240;
+    fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
+    expect(content.scrollTop).toBe(0);
+    content.scrollTop = 120;
+    fireEvent.click(screen.getByRole('tab', { name: 'Games' }));
+    expect(content.scrollTop).toBe(0);
   });
 
   it('Team tab switches to the club panel; its rows open the existing modals', () => {
@@ -719,7 +744,8 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
     expect(props.onManageRoster).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Teams' }));
     expect(props.onManageTeams).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Staff' }));
+    // r29 O14: the tile says "Personnel" (FI "Taustahenkilöt"), not the unclear "Staff" / "Taustat".
+    fireEvent.click(screen.getByRole('button', { name: 'Personnel' }));
     expect(props.onManagePersonnel).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: /^Warmup Plan/ }));
     expect(props.onOpenTraining).toHaveBeenCalledTimes(1);
@@ -837,76 +863,194 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
   });
 
   /**
-   * Training planner (Harjoitukset) is behind the `training` account flag:
-   * without it Home is exactly the four tabs above.
+   * Rollback (TRAINING_FOR_EVERYONE = false): only the `training` account flag shows
+   * Treenit; without it Home is the four tabs of before.
    * @critical
    */
-  it('no Training tab without the training flag', () => {
+  it('switch off: no Training tab without the training flag', () => {
+    mockTrainingForEveryone = false;
     mockHasFeature.mockReturnValue(false);
-    render(<StartScreen {...shellProps()} />);
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Games', 'Club', 'Competitions', 'Stats']);
-    expect(screen.queryByTestId('home-tab-training')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('home-training-panel')).not.toBeInTheDocument();
-    // Nor the "This week" strip on Games.
-    expect(screen.queryByTestId('training-week-strip')).not.toBeInTheDocument();
-    expect(mockHasFeature).toHaveBeenCalledWith(TRAINING_FEATURE);
+    try {
+      render(<StartScreen {...shellProps()} />);
+      expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Games', 'Club', 'Competitions', 'Stats']);
+      expect(screen.queryByTestId('home-tab-training')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('home-training-panel')).not.toBeInTheDocument();
+      // Nor the "This week" strip on Games.
+      expect(screen.queryByTestId('training-week-strip')).not.toBeInTheDocument();
+      expect(mockHasFeature).toHaveBeenCalledWith(TRAINING_FEATURE);
+    } finally {
+      mockTrainingForEveryone = true;
+    }
   });
 
-  it('with the training flag: the Games tab has one slim training row (no game: no game row, no tiles)', () => {
-    mockHasFeature.mockImplementation((feature: string) => feature === TRAINING_FEATURE);
+  /**
+   * Release (owner 2026-12-09): a coach with NO account flag, in local mode (the
+   * default auth mock), sees Treenit - the code switch, no SQL grant.
+   * @critical
+   */
+  it('released: a local-mode coach without the training flag has the Treenit tab and panel', () => {
+    mockHasFeature.mockReturnValue(false);
+    render(<StartScreen {...shellProps()} />);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent?.replace(/, New$/, ''))).toEqual(['Games', 'Training', 'Club', 'Competitions', 'Stats']);
+    fireEvent.click(screen.getByTestId('home-tab-training'));
+    expect(screen.getByTestId('home-training-panel')).toBeInTheDocument();
+  });
+
+  it('"New" on the Treenit tab until Treenit is first opened, then never again (this device)', () => {
+    localStorage.removeItem('matchops.training.tabSeen');
+    const { unmount } = render(<StartScreen {...shellProps()} />);
+    expect(screen.getByTestId('home-tab-training-badge')).toHaveTextContent('New');
+    fireEvent.click(screen.getByTestId('home-tab-training'));
+    expect(screen.queryByTestId('home-tab-training-badge')).not.toBeInTheDocument();
+    expect(localStorage.getItem('matchops.training.tabSeen')).toBe('1');
+    unmount();
+    render(<StartScreen {...shellProps()} />);
+    expect(screen.queryByTestId('home-tab-training-badge')).not.toBeInTheDocument();
+  });
+
+  /** r25: only the label fades on an inactive tab; the "New" badge stays at full colour. */
+  it('the "New" badge is not faded with the inactive Treenit tab', () => {
+    localStorage.removeItem('matchops.training.tabSeen');
+    render(<StartScreen {...shellProps()} />);
+    const tab = screen.getByTestId('home-tab-training');
+    expect(tab).toHaveAttribute('aria-selected', 'false');
+    expect(tab.className).not.toMatch(/\bopacity-/);
+    let el: HTMLElement | null = screen.getByTestId('home-tab-training-badge');
+    for (; el && el !== tab; el = el.parentElement) expect(el.className).not.toMatch(/(^|\s)opacity-/);
+  });
+
+  describe('"Uutta: Treenit" on Home (r25)', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      mockCalm.mockReturnValue(true);
+      resetTreenitIntroForTests();
+      localStorage.setItem(TREENIT_INTRO_KEY, 'due');
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+      localStorage.removeItem(TREENIT_INTRO_KEY);
+    });
+    const tick = () => act(() => jest.advanceTimersByTime(TREENIT_INTRO_CHECK_MS));
+
+    /** @critical */
+    it('"Open Training" goes to the Treenit tab and the intro never comes back', () => {
+      const { unmount } = render(<StartScreen {...shellProps()} />);
+      tick();
+      fireEvent.click(screen.getByTestId('treenit-intro-open'));
+      expect(screen.queryByTestId('treenit-intro')).not.toBeInTheDocument();
+      expect(screen.getByTestId('home-tab-training')).toHaveAttribute('aria-selected', 'true');
+      unmount();
+      render(<StartScreen {...shellProps()} />);
+      tick();
+      expect(screen.queryByTestId('treenit-intro')).not.toBeInTheDocument();
+    });
+
+    it('the basic layout: "Open Training" opens its Treenit panel', () => {
+      render(<StartScreen {...shellProps()} appLayout="basic" />);
+      tick();
+      fireEvent.click(screen.getByTestId('treenit-intro-open'));
+      expect(screen.getByTestId('training-panel-modal')).toBeInTheDocument();
+    });
+
+    it('waits while another dialog, a match or typing is going on', () => {
+      mockCalm.mockReturnValue(false);
+      render(<StartScreen {...shellProps()} />);
+      tick();
+      expect(screen.queryByTestId('treenit-intro')).not.toBeInTheDocument();
+      mockCalm.mockReturnValue(true);
+      tick();
+      expect(screen.getByTestId('treenit-intro')).toBeInTheDocument();
+    });
+  });
+
+  /** Phase 1 S: a swipe to Treenit counts as opening it (it used to leave "New" on). */
+  it('a swipe to Treenit retires "New" too', () => {
+    localStorage.removeItem('matchops.training.tabSeen');
+    render(<StartScreen {...shellProps()} />);
+    expect(screen.getByTestId('home-tab-training-badge')).toBeInTheDocument();
+    const content = screen.getByTestId('home-tab-content');
+    fireEvent.touchStart(content, { touches: [{ clientX: 300, clientY: 300 }] });
+    fireEvent.touchMove(content, { touches: [{ clientX: 225, clientY: 300 }] });
+    fireEvent.touchEnd(content, { changedTouches: [{ clientX: 150, clientY: 300 }] });
+    expect(screen.getByTestId('home-tab-training')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('home-tab-training-badge')).not.toBeInTheDocument();
+    expect(localStorage.getItem('matchops.training.tabSeen')).toBe('1');
+  });
+
+  /** Owner 2026-12-09 (release review U5): the Pelit row only for a coach who uses Treenit. */
+  it('no training row on Games for a coach with no practice and no slot', () => {
+    mockTrainingSessions = [];
+    render(<StartScreen {...shellProps()} />);
+    expect(screen.queryByTestId('week-training-row')).not.toBeInTheDocument();
+  });
+
+  it('a coach with a practice: the Games tab has one slim training row (no game: no game row, no tiles)', () => {
+    // A past practice only: nothing upcoming, so the row offers to plan the next one.
+    mockTrainingSessions = [
+      { id: 'ts_old', teamId: 'team_1', date: '2026-01-10', startTime: '17:30', status: 'planned', theme: 'Syötöt', blocks: [], attendance: [], coachIds: [] },
+    ];
     try {
       const onOpenTraining = jest.fn();
       render(<StartScreen {...shellProps()} onOpenTraining={onOpenTraining} />);
       expect(screen.getByTestId('training-week-strip')).toBeInTheDocument();
       // Owner 2026-12-07: never the two-tile strip; never an empty "no game" tile.
-      expect(screen.getByTestId('week-training-row')).toHaveTextContent('Plan a training');
+      expect(screen.getByTestId('week-training-row')).toHaveTextContent('Plan a practice session');
       expect(screen.queryByTestId('week-no-training')).not.toBeInTheDocument();
       expect(screen.queryByTestId('week-no-game')).not.toBeInTheDocument();
       expect(screen.queryByTestId('week-next-game')).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole('tab', { name: 'Training' }));
-      expect(screen.getByRole('tab', { name: 'Training' })).toHaveAttribute('aria-selected', 'true');
+      fireEvent.click(screen.getByTestId('home-tab-training'));
+      expect(screen.getByTestId('home-tab-training')).toHaveAttribute('aria-selected', 'true');
       expect(screen.getByTestId('home-training-panel')).toBeInTheDocument();
       // Lämmittely opens the one warm-up plan, the same as Seura > Valmennus.
       fireEvent.click(screen.getByTestId('training-warmup-row'));
       expect(onOpenTraining).toHaveBeenCalledTimes(1);
     } finally {
-      mockHasFeature.mockImplementation(() => false);
+      mockTrainingSessions = [];
     }
   });
 
-  it('with the training flag: a fifth tab after Games that shows the training panel', () => {
-    mockHasFeature.mockImplementation((feature: string) => feature === TRAINING_FEATURE);
-    try {
+  it('a fifth tab after Games that shows the training panel', () => {
+    localStorage.setItem('matchops.training.tabSeen', '1');
+    {
       render(<StartScreen {...shellProps()} />);
       // Order decided 2026-12-04 (plan Q1): Pelit · Treenit · Seura · Kilpailut · Tilastot.
       expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Games', 'Training', 'Club', 'Competitions', 'Stats']);
-      expect(screen.getByRole('tablist')).toHaveClass('grid-cols-5');
+      // r23: equal columns that never cut a label ("Competitions" was "Comp..." at 360px).
+      expect(screen.getByRole('tablist')).toHaveClass('grid-cols-[repeat(5,minmax(min-content,1fr))]');
 
       fireEvent.click(screen.getByRole('tab', { name: 'Training' }));
       expect(screen.getByRole('tab', { name: 'Training' })).toHaveAttribute('aria-selected', 'true');
-      const panel = screen.getByTestId('home-training-panel');
-      expect(within(panel).getByRole('heading', { name: 'Sessions' })).toBeInTheDocument();
-      expect(within(panel).getByTestId('training-new-session')).toBeInTheDocument();
-      expect(screen.getByTestId('training-drills-row')).toBeInTheDocument();
+      expect(screen.getByTestId('home-training-panel')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Practice sessions' })).toBeInTheDocument();
+      // r5: the round "+" beside the segment opens the new-session sheet.
+      expect(screen.getByTestId('training-new-session')).toBeInTheDocument();
+      // Phase 1 S: Tapahtumat | Harjoitteet at the top of Treenit (the drill library is the second part, not a row).
+      expect(screen.getByTestId('training-segment-sessions')).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByTestId('training-segment-drills')).toBeInTheDocument();
+      expect(screen.queryByTestId('training-drills-row')).not.toBeInTheDocument();
       // Only the training panel: the Games front page is not shown under it.
       expect(screen.queryByRole('button', { name: 'New Game' })).not.toBeInTheDocument();
-    } finally {
-      mockHasFeature.mockImplementation(() => false);
     }
   });
 
-  it('a training flag withdrawn while its tab is open falls back to Games', async () => {
+  it('switch off: a training flag withdrawn while its tab is open falls back to Games', async () => {
+    mockTrainingForEveryone = false;
     mockHasFeature.mockImplementation((feature: string) => feature === TRAINING_FEATURE);
-    const { rerender } = render(<StartScreen {...shellProps()} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Training' }));
-    expect(screen.getByTestId('home-training-panel')).toBeInTheDocument();
+    try {
+      const { rerender } = render(<StartScreen {...shellProps()} />);
+      fireEvent.click(screen.getByTestId('home-tab-training'));
+      expect(screen.getByTestId('home-training-panel')).toBeInTheDocument();
 
-    mockHasFeature.mockImplementation(() => false);
-    rerender(<StartScreen {...shellProps()} />);
+      mockHasFeature.mockImplementation(() => false);
+      rerender(<StartScreen {...shellProps()} />);
 
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Games' })).toHaveAttribute('aria-selected', 'true'));
-    expect(screen.queryByTestId('home-training-panel')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('tab')).toHaveLength(4);
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'Games' })).toHaveAttribute('aria-selected', 'true'));
+      expect(screen.queryByTestId('home-training-panel')).not.toBeInTheDocument();
+      expect(screen.getAllByRole('tab')).toHaveLength(4);
+    } finally {
+      mockTrainingForEveryone = true;
+      mockHasFeature.mockImplementation(() => false);
+    }
   });
 
   it('Seasons and Stats are REAL panels: tabs switch, the rows open the surfaces (3.1b)', () => {
@@ -1028,7 +1172,7 @@ describe('Home shell tab bar (two-level restructure PR 1.2)', () => {
 
   it('shows the tab bar to first-time users too (they learn the real Home from the start)', () => {
     render(<StartScreen {...shellProps()} isFirstTimeUser={true} />);
-    expect(screen.getAllByRole('tab')).toHaveLength(4);
+    expect(screen.getAllByRole('tab')).toHaveLength(5);
     // No separate first-run panel any more.
     expect(screen.queryByRole('button', { name: /Add your players/ })).not.toBeInTheDocument();
   });
@@ -1138,20 +1282,46 @@ describe('Home dashboard view (opt-in)', () => {
     expect(props.onManageRoster).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: /3\s*Teams/ }));
     expect(props.onManageTeams).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: /2\s*Staff/ }));
+    fireEvent.click(screen.getByRole('button', { name: /2\s*Personnel/ }));
     expect(props.onManagePersonnel).toHaveBeenCalledTimes(1);
     expect(props.onManageRoster).toHaveBeenCalledTimes(1);
     expect(props.onManageTeams).toHaveBeenCalledTimes(1);
   });
 
-  /** Owner, 2026-11-21: Home is about teams - no top scorer on the club card. */
-  it('Club card shows the season record and no top scorer', () => {
+  /**
+   * Owner, 2026-11-21: Home is about teams - no top scorer on the club card.
+   * r29 O14 (V2): the record reads "8 games · 5 W · 2 D · 1 L", labelled, read out in words.
+   */
+  it('Club card shows the season record in words and no top scorer', () => {
     render(<StartScreen {...dashProps()} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
     const season = screen.getByTestId('club-card-season');
-    expect(season).toHaveTextContent('5-2-1');
+    expect(season).toHaveTextContent('Season record · all teams');
+    expect(season).toHaveTextContent('8 games');
+    expect(screen.getByTestId('club-record-wins')).toHaveTextContent('5W');
+    expect(screen.getByTestId('club-record-draws')).toHaveTextContent('2D');
+    expect(screen.getByTestId('club-record-losses')).toHaveTextContent('1L');
+    // Read out in words (the test's i18n mock skips plural forms; the locale test checks them).
+    expect(season).toHaveAccessibleName(/^Season record · all teams: 8 games, 5 wins, 2 draws, 1 loss/);
     expect(season).not.toHaveTextContent(/scorer/i);
     expect(within(screen.getByTestId('club-card')).getByText('Season 24/25')).toBeInTheDocument();
+  });
+
+  /**
+   * r29 O14 (owner: scope A): the club card's record is the WHOLE club's - every team - never the
+   * Pelit / Tilastot team choice; tapping it opens Tilastot.
+   * @critical
+   */
+  it('Club card record is the whole club (not the chosen team) and opens Tilastot', () => {
+    const scoped = { ...summary, vuosi: { ...summary.vuosi, gamesPlayed: 3, wins: 3, ties: 0, losses: 0 } };
+    const onViewStatsTab = jest.fn();
+    render(<StartScreen {...dashProps({ homeStatsSummary: scoped, teamScope: 'a', onViewStatsTab })} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Club' }));
+    const season = screen.getByTestId('club-card-season');
+    expect(season).toHaveTextContent('8 games');
+    expect(season).not.toHaveTextContent('3 games');
+    fireEvent.click(season);
+    expect(onViewStatsTab).toHaveBeenCalledWith('overall');
   });
 
   it('Club card hides the record line before a game is played', () => {
@@ -1455,8 +1625,10 @@ describe('Home dashboard view (opt-in)', () => {
     };
     expect(screen.getByRole('tab', { name: 'Games' })).toHaveAttribute('aria-selected', 'true');
     swipe(300, 150);
-    expect(screen.getByRole('tab', { name: 'Club' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('home-tab-training')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: 'Games' })).toHaveAttribute('aria-selected', 'false');
+    swipe(300, 150);
+    expect(screen.getByRole('tab', { name: 'Club' })).toHaveAttribute('aria-selected', 'true');
     swipe(300, 150);
     swipe(300, 150);
     expect(screen.getByRole('tab', { name: 'Stats' })).toHaveAttribute('aria-selected', 'true');
@@ -1616,7 +1788,7 @@ describe('Home guide + empty-state guidance', () => {
      * the next training; without it, nothing of the training planner.
      * @critical
      */
-    it('basic + training flag: the next training on Home; none without the flag', () => {
+    it('basic: the next training on Home (released); none with the switch off and no flag', () => {
       const d = new Date();
       d.setDate(d.getDate() + 1);
       const tomorrow = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -1624,20 +1796,44 @@ describe('Home guide + empty-state guidance', () => {
         { id: 'ts_1', teamId: 'team_1', date: tomorrow, startTime: '17:30', status: 'planned', theme: 'Syötöt', blocks: [], attendance: [], coachIds: [] },
       ];
       try {
+        mockTrainingForEveryone = false;
         const { unmount } = render(<StartScreen {...shellProps()} appLayout="basic" homeSummary={summary} />);
         expect(screen.queryByTestId('basic-next-training')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('basic-training-row')).not.toBeInTheDocument();
         unmount();
 
-        mockHasFeature.mockImplementation((feature: string) => feature === TRAINING_FEATURE);
+        mockTrainingForEveryone = true;
         render(<StartScreen {...shellProps()} appLayout="basic" homeSummary={summary} />);
         expect(screen.getByTestId('basic-next-training')).toHaveTextContent('Syötöt');
-        // The light version: no session builder or drill library in the basic layout.
+        // The panel itself is behind the Treenit row (a modal), not on the basic Home.
         expect(screen.queryByTestId('training-new-session')).not.toBeInTheDocument();
         expect(screen.queryByTestId('training-week-strip')).not.toBeInTheDocument();
       } finally {
-        mockHasFeature.mockImplementation(() => false);
+        mockTrainingForEveryone = true;
         mockTrainingSessions = [];
       }
+    });
+
+    /**
+     * Release review U1: the basic layout has no tab bar, so its "Treenit" row opens
+     * the whole planner in a full-screen modal; closing it returns to the basic Home.
+     * @critical
+     */
+    it('basic: the Treenit row opens the training planner; close returns to Home', () => {
+      localStorage.removeItem('matchops.training.tabSeen');
+      render(<StartScreen {...shellProps()} appLayout="basic" homeSummary={summary} />);
+      // No tab bar here: "New" sits on the Treenit row until Treenit is first opened.
+      expect(screen.getByTestId('basic-training-row-badge')).toHaveTextContent('New');
+      fireEvent.click(screen.getByTestId('basic-training-row'));
+      const modal = screen.getByTestId('training-panel-modal');
+      expect(within(modal).getByTestId('home-training-panel')).toBeInTheDocument();
+      expect(within(modal).getByTestId('training-new-session')).toBeInTheDocument();
+      // Opening Treenit here retires the full layout's "New" badge too.
+      expect(localStorage.getItem('matchops.training.tabSeen')).toBe('1');
+      fireEvent.click(screen.getByTestId('training-panel-modal-close'));
+      expect(screen.queryByTestId('training-panel-modal')).not.toBeInTheDocument();
+      expect(screen.getByTestId('basic-training-row')).toBeInTheDocument();
+      expect(screen.queryByTestId('basic-training-row-badge')).not.toBeInTheDocument();
     });
 
     /**

@@ -1,6 +1,6 @@
 /**
  * Training planner: app <-> Supabase row transforms (drills, training_sessions;
- * migrations 071, 073, 079, 080, 083).
+ * migrations 071, 073, 079, 083, 085).
  *
  * The CLAUDE.md transform rules that apply here:
  * - Optional text: '' / undefined -> NULL on the way in, NULL -> undefined (or
@@ -53,8 +53,10 @@ export function drillToDb(drill: Drill, userId: string): DrillInsert {
     player_count_min: drill.playersMin ?? null,
     player_count_max: drill.playersMax ?? null,
     focus_tags: drill.focusTags ?? [],
-    // 080: NULL = the default heading (goals).
-    points_heading: drill.pointsHeading && drill.pointsHeading !== 'goals' ? drill.pointsHeading : null,
+    // 085: the optional "Tekninen sisältö" / "Taktinen sisältö" lists; none = NULL.
+    // (080's points_heading is no longer written: coaching_points is always Painopisteet.)
+    technical_points: drill.technicalPoints?.length ? asJson(drill.technicalPoints) : null,
+    tactical_points: drill.tacticalPoints?.length ? asJson(drill.tacticalPoints) : null,
     created_at: drill.createdAt,
     updated_at: drill.updatedAt,
   };
@@ -83,7 +85,8 @@ export function drillFromDb(row: DrillRow): Drill | null {
     playersMin: row.player_count_min ?? undefined,
     playersMax: row.player_count_max ?? undefined,
     focusTags: row.focus_tags ?? [],
-    pointsHeading: row.points_heading ?? undefined,
+    technicalPoints: row.technical_points ?? undefined,
+    tacticalPoints: row.tactical_points ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   });

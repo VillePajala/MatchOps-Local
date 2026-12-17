@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useId } from 'react';
-import { CollapsibleModalHeader, ModalStickyPrimary, ModalSwitch, secondaryButtonStyle, linkStyle, modalContainerStyle, cardStyle, sectionLabelStyle, labelStyle, inputBaseStyle, selectStyle, textareaStyle, inputErrorStyle, fieldErrorStyle, subtextStyle, segmentTrackStyle, segmentStyle, segmentSelectedStyle, badgeArchivedStyle } from '@/styles/modalStyles';
+import { CollapsibleModalHeader, ModalStickyPrimary, ModalSwitch, secondaryButtonStyle, linkStyle, modalContainerStyle, cardStyle, sectionLabelStyle, labelStyle, inputBaseStyle, selectStyle, textareaStyle, inputErrorStyle, fieldErrorStyle, subtextStyle, segmentTrackStyle, segmentStyle, segmentSelectedStyle, segmentFitStyle, segmentFitSelectedStyle, badgeArchivedStyle } from '@/styles/modalStyles';
 import { useHardwareBackSubLevel } from '@/hooks/useModalHardwareBack';
 import { useTranslation } from 'react-i18next';
 import TeamKitColorPicker from '@/components/TeamKitColorPicker';
@@ -751,7 +751,7 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
 
                       {/* Game Type - inherited from association or manual selection */}
                       <div>
-                        <label className={labelStyle}>
+                        <label id="team-game-type-label" className={labelStyle}>
                           {t('teamDetailsModal.gameTypeLabel', 'Game Type')}
                           {hasAssociation && inheritedGameType && (
                             <span className="ml-2 text-ink-3">
@@ -765,16 +765,28 @@ const UnifiedTeamModal: React.FC<UnifiedTeamModalProps> = ({
                             {inheritedGameType === 'soccer' ? t('common.gameTypeSoccer', 'Soccer') : t('common.gameTypeFutsal', 'Futsal')}
                           </div>
                         ) : (
-                          // Manual selection when no association
-                          <select
-                            value={gameType}
-                            onChange={(e) => setGameType(e.target.value as 'soccer' | 'futsal' | '')}
-                            className={selectStyle}
-                          >
-                            <option value="">{t('teamDetailsModal.anyGameType', 'Any')}</option>
-                            <option value="soccer">{t('common.gameTypeSoccer', 'Soccer')}</option>
-                            <option value="futsal">{t('common.gameTypeFutsal', 'Futsal')}</option>
-                          </select>
+                          // Manual selection when no association: the app's segmented sport choice
+                          // (as on a new game), "Any" first (empty = any sport).
+                          <div role="group" aria-labelledby="team-game-type-label" className={segmentTrackStyle} data-testid="team-game-type">
+                            {([
+                              ['', t('teamDetailsModal.anyGameType', 'Any')],
+                              ['soccer', t('common.gameTypeSoccer', 'Soccer')],
+                              ['futsal', t('common.gameTypeFutsal', 'Futsal')],
+                            ] as const).map(([value, label]) => (
+                              <button
+                                key={value || 'any'}
+                                type="button"
+                                onClick={() => setGameType(value)}
+                                aria-pressed={gameType === value}
+                                // Sized to the label, never wrapped: "Mikä tahansa" is the longest and
+                                // broke onto two lines at 360 px when the three were equal width.
+                                className={gameType === value ? segmentFitSelectedStyle : segmentFitStyle}
+                                data-testid={`team-game-type-${value || 'any'}`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
                         )}
                       </div>
                     </div>

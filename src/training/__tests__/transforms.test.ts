@@ -63,8 +63,41 @@ const asSessionRow = (insert: ReturnType<typeof trainingSessionToDb>): TrainingS
 
 describe('drill transforms', () => {
   it('round-trips a drill without loss', () => {
-    const original = drill({ ageMin: 9, ageMax: 12, easier: 'Isompi alue', harder: 'Kaksi kosketusta', isFavorite: true, gameType: 'futsal' });
+    const base = drill({ ageMin: 9, ageMax: 12, easier: 'Isompi alue', harder: 'Kaksi kosketusta', isFavorite: true, gameType: 'futsal' });
+    // A futsal drill's drawing is on the futsal court (owner r18): the drawing carries it.
+    const original = { ...base, diagram: base.diagram ? { ...base.diagram, court: 'futsal' as const } : null };
     expect(drillFromDb(asDrillRow(drillToDb(original, USER)))).toEqual(original);
+  });
+
+  /**
+   * The sport travels without a migration (owner r18): drills.game_type is the drill's sport and the
+   * drawing's court (JSONB) follows it on read, so an older futsal row draws on the futsal court and
+   * a football drill's drawing never says futsal.
+   * @critical
+   */
+  it('the drawing follows the drill\'s sport on read (no column, no migration)', () => {
+    const base = drill({ gameType: 'futsal' });
+    expect(base.diagram).toBeTruthy();
+    const futsalRow = asDrillRow(drillToDb(base, USER));
+    expect(drillFromDb(futsalRow)?.diagram?.court).toBe('futsal');
+    const soccerRow = asDrillRow(drillToDb({ ...base, gameType: 'soccer', diagram: base.diagram ? { ...base.diagram, court: 'futsal' } : null }, USER));
+    expect(drillFromDb(soccerRow)?.diagram?.court).toBeUndefined();
+  });
+
+  /**
+   * Owner r19: the piece of the pitch travels in drills.diagram (JSONB), and a stored r17 / r18 eighth
+   * (upright, no piece) comes back from the row already turned onto today's eighth.
+   * @critical
+   */
+  it('the piece round-trips; a stored pre-r19 eighth is turned on read, an r19 one never', () => {
+    const base = drill({ gameType: 'soccer' });
+    const r19 = { ...base, diagram: { v: 2 as const, area: 'eighth' as const, areaPart: 5, players: [{ id: 'p1', x: 10, y: 20, side: 'A' as const }], objects: [], arrows: [], zones: [], texts: [] } };
+    expect(drillFromDb(asDrillRow(drillToDb(r19, USER)))?.diagram).toEqual(r19.diagram);
+    const oldRow = asDrillRow(drillToDb(r19, USER));
+    oldRow.diagram = { v: 2, area: 'eighth', players: [{ id: 'p1', x: 10, y: 20, side: 'A' }], objects: [], arrows: [], zones: [], texts: [] } as DrillRow['diagram'];
+    const read = drillFromDb(oldRow)?.diagram;
+    expect(read?.areaPart).toBe(2);
+    expect(read?.players[0]).toMatchObject({ x: 13.6, y: 85.3 });
   });
 
   /** #33: phases live inside drills.diagram (JSONB object): no column, no migration. */
@@ -92,6 +125,21 @@ describe('drill transforms', () => {
     const original = { ...base, diagram };
     const row = drillToDb(original, USER);
     expect(row.diagram).toMatchObject({ arrows: diagram.arrows, drawings: diagram.drawings });
+    expect(drillFromDb(asDrillRow(JSON.parse(JSON.stringify(row))))).toEqual(original);
+  });
+
+  /** Sizes ("Merkkien koko", an item's own size) live inside drills.diagram (JSONB): no column, no migration. */
+  it('round-trips the drawing\'s size and the items\' own sizes through the row', () => {
+    const base = drill();
+    const diagram = {
+      ...base.diagram!,
+      itemScale: 0.75,
+      players: base.diagram!.players.map((p, i) => (i === 0 ? { ...p, scale: 2 } : p)),
+      objects: [{ type: 'goal_small' as const, x: 34, y: 5, scale: 1.5 }],
+    };
+    const original = { ...base, diagram };
+    const row = drillToDb(original, USER);
+    expect(row.diagram).toMatchObject({ itemScale: 0.75, objects: [{ scale: 1.5 }] });
     expect(drillFromDb(asDrillRow(JSON.parse(JSON.stringify(row))))).toEqual(original);
   });
 
@@ -141,15 +189,27 @@ describe('drill transforms', () => {
     expect(back).not.toHaveProperty('focusTags');
   });
 
-  /** Migration 080 (#9): the heading of the goals list; the default "goals" is stored as NULL. */
-  it('round-trips the points heading; goals / none = NULL and absent on read', () => {
-    const tactical = drill({ pointsHeading: 'tactical' });
-    const row = drillToDb(tactical, USER);
-    expect(row.points_heading).toBe('tactical');
-    expect(drillFromDb(asDrillRow(row))).toEqual(tactical);
-    expect(drillToDb(drill(), USER).points_heading).toBeNull();
-    expect(drillToDb({ ...drill(), pointsHeading: 'goals' }, USER).points_heading).toBeNull();
-    expect(drillFromDb(asDrillRow({ ...drillToDb(drill(), USER), points_heading: null }))).not.toHaveProperty('pointsHeading');
+  /** Migration 085 (O10): the technical / tactical lists; none = NULL, absent on read. */
+  it('round-trips the technical and tactical lists; none = NULL and absent on read', () => {
+    const rich = drill({ technicalPoints: ['Inside of the foot'], tacticalPoints: ['Third man', 'Switch play'] });
+    const row = drillToDb(rich, USER);
+    expect(row).toMatchObject({ technical_points: ['Inside of the foot'], tactical_points: ['Third man', 'Switch play'] });
+    expect(drillFromDb(asDrillRow(row))).toEqual(rich);
+    const plain = drillToDb(drill(), USER);
+    expect(plain.technical_points).toBeNull();
+    expect(plain.tactical_points).toBeNull();
+    expect(drillToDb(drill({ technicalPoints: [] }), USER).technical_points).toBeNull();
+    const back = drillFromDb(asDrillRow(plain));
+    expect(back).not.toHaveProperty('technicalPoints');
+    expect(back).not.toHaveProperty('tacticalPoints');
+  });
+
+  /** O10: 080's points_heading is no longer written, and an old value on a row is ignored. */
+  it('never writes points_heading and ignores an old value', () => {
+    expect(drillToDb(drill(), USER)).not.toHaveProperty('points_heading');
+    const old = drillFromDb(asDrillRow({ ...drillToDb(drill(), USER), points_heading: 'tactical' }));
+    expect(old).toEqual(drill());
+    expect(old).not.toHaveProperty('pointsHeading');
   });
 
   it('writes the user id, an empty description as NULL and keeps false / 0', () => {
