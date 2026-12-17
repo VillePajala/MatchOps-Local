@@ -86,6 +86,8 @@ import {
   getFirstLaunchRoute,
   shouldInviteToCloud,
   snoozeCloudInvitation,
+  setMigrationOfferPostponed,
+  clearMigrationOfferPostponed,
 } from '@/config/backendConfig';
 // Migration services are dynamically imported at call sites to avoid pulling
 // Supabase into the bundle for local-mode users (code-splitting optimization)
@@ -1639,6 +1641,7 @@ export default function Home() {
   const handleMigrationComplete = useCallback(async () => {
     if (userId) {
       setMigrationCompleted(userId);
+      clearMigrationOfferPostponed(userId);
       // Never offer this anonymous data again, even after sign-out (review 3.2).
       const { markAnonymousDataMoved } = await import('@/services/migrationService');
       await markAnonymousDataMoved(userId);
@@ -1699,6 +1702,7 @@ export default function Home() {
   // Within this sign-in the completion flag below keeps it away.
   const handleMigrationSkip = useCallback(async () => {
     logger.info('[page.tsx] Migration skipped permanently');
+    if (userId) clearMigrationOfferPostponed(userId); // answered (r32)
     // The offer is shown without a cloud check, so the account's own data has
     // not been pulled yet (review 7.3): pull it now, and only then set the flag.
     setCloudCheckPending('cloud');
@@ -1707,7 +1711,7 @@ export default function Home() {
     // Continue in cloud mode — refetch data from cloud
     await queryClient.refetchQueries();
     setRefreshTrigger(prev => prev + 1);
-  }, [queryClient]);
+  }, [queryClient, userId]);
 
   // The wizard closed after a failure (r32): the move failed or the counts could not
   // be read. That is no answer, so no completion flag: the account's own data is
@@ -1715,11 +1719,14 @@ export default function Home() {
   // start. "Peruuta" on the error screen used to run "Not now" and never offer again.
   const handleMigrationPostpone = useCallback(async () => {
     logger.info('[page.tsx] Migration wizard closed after a failure; offer kept');
+    // Part of the data may already be in the cloud, which on its own would record
+    // the local data as taken and never offer it again.
+    if (userId) setMigrationOfferPostponed(userId);
     setCloudCheckPending('unverified');
     setShowMigrationWizard(false);
     await queryClient.refetchQueries();
     setRefreshTrigger(prev => prev + 1);
-  }, [queryClient]);
+  }, [queryClient, userId]);
 
   // Handle migration wizard discard - clear local data, set flag, continue in cloud mode
   const handleMigrationDiscard = useCallback(async () => {
@@ -1738,6 +1745,7 @@ export default function Home() {
       if (userId) {
         const { markAnonymousDataMoved } = await import('@/services/migrationService');
         await markAnonymousDataMoved(userId);
+        clearMigrationOfferPostponed(userId);
       }
     } catch (error) {
       logger.error('[page.tsx] Failed to clear local data:', error);

@@ -466,6 +466,29 @@ export function consumeAnonymousDataImportRequest(userId: string): boolean {
 }
 
 /**
+ * The move to the cloud failed and the coach closed the wizard (r32). That is no
+ * answer, so the offer comes back at the next start - even when part of the data
+ * already reached the cloud, which would otherwise record it as taken. Cleared
+ * once the coach answers: moved, "Not now" or discarded.
+ */
+const MIGRATION_OFFER_POSTPONED_PREFIX = 'matchops_migration_offer_postponed_';
+
+export function setMigrationOfferPostponed(userId: string): void {
+  if (typeof window === 'undefined' || !userId) return;
+  safeSetItem(`${MIGRATION_OFFER_POSTPONED_PREFIX}${userId}`, 'true');
+}
+
+export function isMigrationOfferPostponed(userId: string): boolean {
+  if (typeof window === 'undefined' || !userId) return false;
+  return safeGetItem(`${MIGRATION_OFFER_POSTPONED_PREFIX}${userId}`) === 'true';
+}
+
+export function clearMigrationOfferPostponed(userId: string): void {
+  if (typeof window === 'undefined' || !userId) return;
+  safeRemoveItem(`${MIGRATION_OFFER_POSTPONED_PREFIX}${userId}`);
+}
+
+/**
  * Mark migration as completed for a specific user.
  *
  * Called after:
