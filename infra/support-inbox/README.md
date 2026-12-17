@@ -59,7 +59,8 @@ The key carries the time the Worker *started* on the mail, but the entry appears
 only when it is written. So the triage takes only entries older than 15 minutes
 and stops at the first newer one: the cursor never passes an entry that may still
 be on its way. Repeat deliveries of one message (a sender retrying after a 4xx)
-are skipped across runs by their Message-ID hash.
+are skipped across runs by their Message-ID hash. A message without a
+Message-ID cannot be matched, so a retried one can show up twice.
 
 **Retention.** Everything in the bucket is deleted 12 months after upload. The
 privacy policy must say so before hello@/support@ are switched (draft text: see the
@@ -143,7 +144,7 @@ gets only `Read` and `Glob`, with no shell, web or write tools.
 - The cursor and the seen-list are saved right after the daily issue is created,
   so a later failure (an urgent issue, the counts) never files the batch twice. A
   failed urgent issue still fails the run, and the item is in the daily issue,
-  marked 🔴.
+  marked 🔴. A failed counts write is only logged (that day's counts are lost).
 - If the owner's login cannot be assigned (e.g. an org-owned repo), the issues
   are filed unassigned.
 - The agent's output reaches `file` as an environment variable, which is fine
@@ -164,10 +165,14 @@ its index key. With 0 new messages there is no issue, only the run summary.
    - `MAIL_R2_ENDPOINT` = `https://<account id>.eu.r2.cloudflarestorage.com`;
    - `CLAUDE_CODE_OAUTH_TOKEN` (same as the nightly audit).
 4. Run it once by hand (Actions → Support triage → Run workflow). The test mail on
-   `inbox-test@` should become a "Support triage" issue.
-5. Later, after the privacy text is live: set the repo variable
+   `inbox-test@` should become a "Support triage" issue. Also check the first
+   **scheduled** run: the private-repo guard reads `repository.private` from the
+   event, and if a schedule payload ever lacks it, the run stops with exit 2
+   (it fails closed).
+5. Only after the privacy text is live: set the repo variable
    `TRIAGE_RECIPIENTS=inbox-test@match-ops.com,hello@match-ops.com,support@match-ops.com`.
-   Mail that arrived before that was skipped. To triage it anyway, set
+   **Until then, mail to hello@/support@ is passed over for good** (the cursor
+   moves past it; it is in the inbox as usual). To triage it anyway, set
    `state/triage-cursor.json` back to an earlier key.
 
 ## Phase 2: route hello@ and support@ through the Worker (owner's OK first)
@@ -186,8 +191,10 @@ and in R2, no `forwarded: false` in `index/`, no errors in the Worker's logs).
 - *Or the API:* `PUT /zones/{zone}/email/routing/rules/{rule id}`, keeping the same
   matcher and name, with `actions: [{type: "worker", value: ["matchops-mail-intake"]}]`.
 
-**Verify:** send a mail to the switched address. Check that it reaches the inbox
-and that a new `index/` entry has `forwarded: true` and the right `envelopeTo`.
+**Verify:** send a mail to the switched address and check that:
+- it reaches the inbox;
+- a new `index/` entry has `forwarded: true` and the right `envelopeTo`;
+- its `raw/` object is non-empty, with a size close to the index's `size`.
 
 **Rollback** (seconds, no data at risk): set the rule's action back to "Send to an
 email" → the same verified destination. Via the API that is

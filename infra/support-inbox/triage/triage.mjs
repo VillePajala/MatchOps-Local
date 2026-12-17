@@ -76,19 +76,28 @@ export function keyTime(key) {
 
 /**
  * Pick this run's keys: sorted, after the cursor, at most `max`, and stopping at
- * the first key that is not settled yet (newer than now - settleMs, or
- * unparseable), so the cursor never passes an entry that may still be written.
+ * the first key that is not settled yet (newer than now - settleMs), so the
+ * cursor never passes an entry that may still be written. A key that is not in
+ * the Worker's shape (hand upload, temp file) is passed over and reported in
+ * `foreign`, so it can never stall the triage silently.
  */
 export function selectBatch(keys, { cursor = '', nowMs, settleMs = SETTLE_MS, max = 25 }) {
   const take = [];
+  const foreign = [];
+  let lastKey = cursor;
   for (const k of [...keys].sort()) {
     if (cursor && k <= cursor) continue;
     const t = keyTime(k);
-    if (t == null || t > nowMs - settleMs) break;
-    if (take.length >= max) break;
+    if (t == null) {
+      foreign.push(k);
+      lastKey = k;
+      continue;
+    }
+    if (t > nowMs - settleMs || take.length >= max) break;
     take.push(k);
+    lastKey = k;
   }
-  return { take, lastKey: take.length ? take[take.length - 1] : cursor };
+  return { take, lastKey, foreign };
 }
 
 /** Short hash of a Message-ID: the cross-run "seen" memory stores no raw ids. */
@@ -427,7 +436,7 @@ export function cmdFetch() {
   const listArgs = ['s3api', 'list-objects-v2', '--bucket', bucket(), '--prefix', 'index/', '--max-items', '1000', '--output', 'json'];
   if (cursor) listArgs.push('--start-after', cursor);
   const listed = JSON.parse(io.aws(listArgs) || '{}');
-  const { take, lastKey } = selectBatch((listed.Contents || []).map((o) => o.Key), { cursor, nowMs: io.now().getTime(), max });
+  const { take, lastKey, foreign } = selectBatch((listed.Contents || []).map((o) => o.Key), { cursor, nowMs: io.now().getTime(), max });
   const recipients = parseRecipients(env('TRIAGE_RECIPIENTS'));
   const items = [];
   let skipped = 0;
@@ -457,6 +466,10 @@ export function cmdFetch() {
   fs.writeFileSync(path.join(dir, 'batch.json'), JSON.stringify({ cursor, lastKey, items, skipped, duplicates }), { mode: 0o600 });
   setOutput('count', items.length);
   summary(`Took ${take.length} new index entr(ies): ${items.length} for triage, ${skipped} skipped (recipient not enabled), ${duplicates} already triaged earlier.`);
+  if (foreign.length) {
+    // Keys only (no content): the owner should look at what put them there.
+    summary(`WARNING: passed over ${foreign.length} index key(s) not written by the Worker: ${foreign.slice(0, 5).join(', ')}`);
+  }
 }
 
 export async function cmdPrepare() {

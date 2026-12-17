@@ -175,9 +175,15 @@ test('selectBatch: after the cursor, capped, and never past an unsettled key', (
   const old3 = K('2026-12-18T03:00:00.000Z', '00000003');
   const fresh = K(new Date(now - SETTLE_MS + 1000).toISOString(), '00000004');
   const after = K('2026-12-18T05:59:00.000Z', '00000005');
-  assert.deepEqual(selectBatch([old3, fresh, old1, old2, after], { cursor: old1, nowMs: now, max: 25 }), { take: [old2, old3], lastKey: old3 });
-  assert.deepEqual(selectBatch([old1, old2, old3], { cursor: '', nowMs: now, max: 2 }), { take: [old1, old2], lastKey: old2 });
-  assert.deepEqual(selectBatch([fresh], { cursor: old1, nowMs: now }), { take: [], lastKey: old1 });
+  assert.deepEqual(selectBatch([old3, fresh, old1, old2, after], { cursor: old1, nowMs: now, max: 25 }), { take: [old2, old3], lastKey: old3, foreign: [] });
+  assert.deepEqual(selectBatch([old1, old2, old3], { cursor: '', nowMs: now, max: 2 }), { take: [old1, old2], lastKey: old2, foreign: [] });
+  assert.deepEqual(selectBatch([fresh], { cursor: old1, nowMs: now }), { take: [], lastKey: old1, foreign: [] });
+  // A foreign key never stalls the triage: it is passed over and reported.
+  const odd = 'index/2026/12/18/manual-upload.json';
+  const r = selectBatch([old1, odd, old2], { cursor: '', nowMs: now, max: 25 });
+  assert.deepEqual(r.take, [old1, old2]);
+  assert.deepEqual(r.foreign, [odd]);
+  assert.equal(r.lastKey, [old1, odd, old2].sort().at(-1));
 });
 
 test('idHash is stable, case-insensitive, and not the raw id; nextSeen caps and dedupes', () => {
