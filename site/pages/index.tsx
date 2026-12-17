@@ -2,21 +2,20 @@ import Layout from '@/components/Layout';
 import { PhoneMockup, GlowBg, MusicVideo } from '@/components/marketing';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/router';
 import { useTranslation } from 'next-i18next';
 import { serverSideTranslations } from 'next-i18next/serverSideTranslations';
 import type { GetStaticProps } from 'next';
-import { FaArrowUp, FaCheck, FaChevronDown, FaYoutube } from 'react-icons/fa';
+import { FaArrowUp, FaCheck, FaChevronDown, FaGlobeEurope, FaYoutube } from 'react-icons/fa';
+import { TbArrowRight, TbFileTypePdf, TbPlayerPlayFilled } from 'react-icons/tb';
 import {
   SITE_URL,
-  YOUTUBE_CHANNEL_URL,
   absoluteUrl,
   ogImage,
   playBadge,
   playStoreUrl,
   youtubeId,
-  type YouTubeVideo,
 } from '@/lib/site';
 
 // Language-aware screenshot paths (matches marketing-assets.tsx).
@@ -28,7 +27,6 @@ const getScreenshots = (locale: string | undefined) => {
   return {
     timer: shot('timer'), // big match clock, Maali meille / Vastustaja +1, next sub
     planner: shot('planner'), // Ottelusuunnittelu: minutes per player, colour-coded
-    poytakirja: shot('poytakirja'), // Pöytäkirja text with the Kopioi button
     matchview: shot('matchview'), // match view with players in position
     quickgoal: shot('quickgoal'), // Kuka teki? sheet after Maali meille, Seuraavaksi: kuka syötti?
     finish: shot('finish'), // Viimeistele ottelu
@@ -46,11 +44,19 @@ const getScreenshots = (locale: string | undefined) => {
     trainingSession: shot('trainingSession'), // the practice's timeline, 45 / 45 min
     trainingDraw: shot('trainingDraw'), // drawing a drill on a quarter, a pass in metres
     trainingRun: shot('trainingRun'), // the practice running: drill 1/3, time left, next
-    trainingShare: shot('trainingShare'), // Jaa harjoitustapahtuma: PDF / images
     trainingCalendar: shot('trainingCalendar'), // the month calendar with slots and the match
     trainingAttendance: shot('trainingAttendance'), // Läsnäolo
+    trainingOwnDrills: shot('trainingOwnDrills'), // a drill of the coach's own, on the pitch
   };
 };
+
+// The real share output of the Treenit beta (local mode, fictional demo team): a chat with the
+// practice sent as images, a PDF page behind it, and the PDF itself.
+const SHARE_EXAMPLE = {
+  fi: { picture: '/samples/share-example-fi.webp', pdf: '/samples/matchops-esimerkkitreeni.pdf', pages: 4 },
+  en: { picture: '/samples/share-example-en.webp', pdf: '/samples/matchops-sample-practice.pdf', pages: 4 },
+} as const;
+const SHARE_PICTURE_SIZE = { width: 1200, height: 1280 };
 
 // The collapsed "all features" cards: one screenshot per item (same naming as above).
 const allFeatureShot = (locale: string | undefined, item: string) =>
@@ -74,7 +80,59 @@ const ALL_FEATURE_SHOTS: Record<string, string> = {
   cloudSync: 'cloudsync', // Asetukset > Tili: cloud sync on, last synced
 };
 
+const ALL_FEATURE_GROUPS = [
+  { group: 'training', items: ['ownDrills', 'nextNote', 'futsalTraining'] },
+  { group: 'gameDay', items: ['goalTimeline', 'overtime', 'formations'] },
+  { group: 'afterGame', items: ['positions', 'excelExport', 'archive'] },
+  {
+    group: 'teamSeason',
+    items: ['roster', 'teams', 'personnel', 'seasons', 'tournaments', 'friendlies', 'cloudSync'],
+  },
+];
+
 type FaqItem = { q: string; a: string };
+type Accent = 'emerald' | 'sky';
+type ChapterId = 'treenit' | 'ottelupaiva';
+
+// Treenit = emerald, Ottelupäivä = sky; amber stays for the brand and the calls to action.
+const ACCENT = {
+  emerald: { text: 'text-emerald-300', bg: 'bg-emerald-400' },
+  sky: { text: 'text-sky-300', bg: 'bg-sky-400' },
+} as const;
+
+/** One card of a chapter: a picture, a title, a one-line benefit and (optionally) the full text. */
+type Slide = {
+  key: string;
+  title: string;
+  line: string;
+  /** The full approved text, opened in place with "Read more". */
+  full?: string;
+  /** Under the full text (e.g. a video link). */
+  extra?: ReactNode;
+  /** Under the line, always visible (e.g. the sample PDF link). */
+  after?: ReactNode;
+  shot?: string;
+  alt?: string;
+  /** Replaces the phone picture. */
+  picture?: ReactNode;
+  /** Stable in-page anchor kept from earlier versions of the page. */
+  anchor?: string;
+};
+
+type Chapter = {
+  id: ChapterId;
+  n: number;
+  name: string;
+  accent: Accent;
+  title: string;
+  promise: string;
+  video: { src: string; music: string; poster: string; title: string; yt: string };
+  /** The first slide is the large row on wider screens. */
+  slides: Slide[];
+};
+
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function PlayBadge({
   placement,
@@ -101,19 +159,281 @@ function PlayBadge({
   );
 }
 
+/** The A2 numeral: a solid rounded square in the chapter colour with a navy number. */
+function NumBadge({ n, accent, size, active = true }: { n: number; accent: Accent; size: 'fork' | 'eyebrow' | 'bar'; active?: boolean }) {
+  const box = {
+    fork: 'h-[30px] w-[30px] md:h-8 md:w-8 rounded-lg text-lg md:text-xl',
+    eyebrow: 'h-6 w-6 rounded-md text-sm',
+    bar: 'h-[18px] w-[18px] rounded text-[11px]',
+  }[size];
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex flex-shrink-0 items-center justify-center font-rajdhani font-bold leading-none text-slate-950 ${box} ${
+        active ? ACCENT[accent].bg : 'bg-slate-600'
+      }`}
+    >
+      {n}
+    </span>
+  );
+}
+
+function SlideCard({ slide, accent, lead = false }: { slide: Slide; accent: Accent; lead?: boolean }) {
+  const { t } = useTranslation('common');
+  const [open, setOpen] = useState(false);
+  const fullId = useId();
+  return (
+    <article
+      className={`h-full rounded-xl border border-slate-700/50 bg-gradient-to-b from-slate-800/80 to-slate-900 p-4 flex flex-col items-center text-center ${
+        lead ? 'md:flex-row md:items-center md:gap-10 md:p-8 md:text-left lg:gap-14 lg:px-14' : ''
+      }`}
+    >
+      {slide.picture ?? (
+        <div className={`w-[150px] md:w-[170px] flex-shrink-0 ${lead ? 'md:w-[220px] lg:w-[240px]' : ''}`}>
+          <PhoneMockup
+            screenshot={slide.shot ?? ''}
+            alt={slide.alt ?? ''}
+            size="lg"
+            className="!w-full"
+            sizes={lead ? '(min-width: 768px) 240px, 170px' : '170px'}
+          />
+        </div>
+      )}
+      <div className={`min-w-0 ${lead ? 'md:flex-1' : ''}`}>
+        <h3 className={`mt-4 text-white text-lg font-bold text-balance ${lead ? 'md:mt-0 md:text-3xl' : ''}`}>{slide.title}</h3>
+        <p
+          className={`mt-1 text-slate-300 text-sm leading-relaxed text-pretty ${open && slide.full ? 'hidden' : ''} ${
+            lead ? 'md:hidden' : ''
+          }`}
+        >
+          {slide.line}
+        </p>
+        {slide.full && (
+          <div
+            id={fullId}
+            className={`mt-1 text-slate-300 text-sm leading-relaxed text-pretty ${open ? 'block' : 'hidden'} ${
+              lead ? 'md:mt-4 md:block md:text-lg' : ''
+            }`}
+          >
+            <p>{slide.full}</p>
+            {slide.extra}
+          </div>
+        )}
+        {slide.after}
+        {slide.full && (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={fullId}
+            onClick={() => setOpen((o) => !o)}
+            className={`mt-2 inline-flex min-h-[44px] items-center gap-1 px-2 text-sm font-semibold ${ACCENT[accent].text} hover:underline underline-offset-4 ${
+              lead ? 'md:hidden' : ''
+            }`}
+          >
+            {open ? t('home.carousel.readLess') : t('home.carousel.readMore')}
+            <FaChevronDown className={`h-2.5 w-2.5 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    </article>
+  );
+}
+
+/**
+ * A chapter's cards. Phones: a swipeable scroll-snap carousel with dots. Wider screens: the first
+ * card as one large row, then a grid with the chapter video as its first (tall) cell.
+ */
+function ChapterSlides({ ch, isPhone }: { ch: Chapter; isPhone: boolean }) {
+  const { t } = useTranslation('common');
+  const trackRef = useRef<HTMLUListElement>(null);
+  const [active, setActive] = useState(0);
+  const slideCount = ch.slides.length;
+
+  const onScroll = useCallback(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    const items = Array.from(track.querySelectorAll<HTMLElement>('[data-slide]'));
+    const centre = track.scrollLeft + track.clientWidth / 2;
+    let best = 0;
+    let bestDist = Infinity;
+    items.forEach((el, i) => {
+      const d = Math.abs(el.offsetLeft + el.offsetWidth / 2 - centre);
+      if (d < bestDist) {
+        bestDist = d;
+        best = i;
+      }
+    });
+    setActive(best);
+  }, []);
+
+  const goTo = (i: number) => {
+    const track = trackRef.current;
+    const el = track?.querySelectorAll<HTMLElement>('[data-slide]')[i];
+    if (!track || !el) return;
+    track.scrollTo({
+      left: el.offsetLeft - (track.clientWidth - el.offsetWidth) / 2,
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    });
+  };
+
+  const carousel = isPhone
+    ? { role: 'region', 'aria-roledescription': t('home.carousel.roleCarousel'), 'aria-label': ch.name }
+    : {};
+
+  return (
+    <div className="mt-6 md:mt-12 -mx-5 md:mx-0" {...carousel}>
+      <ul
+        ref={trackRef}
+        onScroll={onScroll}
+        className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-px-5 px-5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden motion-safe:scroll-smooth md:grid md:grid-cols-2 lg:grid-cols-4 md:gap-5 md:overflow-visible md:px-0 md:pb-0"
+      >
+        {ch.slides.map((sl, i) => (
+          <Fragment key={sl.key}>
+            <li
+              data-slide
+              id={sl.anchor}
+              className={`snap-center shrink-0 w-[78%] max-w-[320px] md:w-auto md:max-w-none scroll-mt-20 ${
+                i === 0 ? 'md:col-span-2 lg:col-span-4' : ''
+              }`}
+              {...(isPhone
+                ? {
+                    role: 'group',
+                    'aria-roledescription': t('home.carousel.roleSlide'),
+                    'aria-label': `${t('home.carousel.slide', { n: i + 1, total: slideCount })}: ${sl.title}`,
+                  }
+                : {})}
+            >
+              <SlideCard slide={sl} accent={ch.accent} lead={i === 0} />
+            </li>
+            {i === 0 && (
+              // Wider screens: the chapter video heads the grid (phones get it behind a button).
+              <li className="hidden md:flex md:row-span-2 flex-col items-center justify-center rounded-xl border border-slate-700/50 bg-slate-900/60 p-4">
+                <div className="w-full max-w-[240px]">
+                  <MusicVideo
+                    src={ch.video.src}
+                    music={ch.video.music}
+                    poster={ch.video.poster}
+                    title={ch.video.title}
+                    youtubeUrl={ch.video.yt}
+                  />
+                </div>
+              </li>
+            )}
+          </Fragment>
+        ))}
+      </ul>
+      <div className="md:hidden mt-3 flex justify-center gap-1">
+        {ch.slides.map((sl, i) => (
+          <button
+            key={sl.key}
+            type="button"
+            onClick={() => goTo(i)}
+            aria-label={t('home.carousel.dot', { n: i + 1 })}
+            aria-current={i === active ? 'true' : undefined}
+            className="flex h-8 min-w-[24px] items-center justify-center"
+          >
+            <span
+              aria-hidden="true"
+              className={`block h-2 rounded-full transition-all motion-reduce:transition-none ${
+                i === active ? `w-5 ${ACCENT[ch.accent].bg}` : 'w-2 bg-slate-600'
+              }`}
+            />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Phones: the chapter video opens under its heading from a "Watch the video" button. */
+function ChapterVideoToggle({ ch }: { ch: Chapter }) {
+  const { t } = useTranslation('common');
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  return (
+    <div className="md:hidden">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((o) => !o)}
+        className="relative mt-4 inline-flex min-h-[44px] items-center gap-2.5 text-sm font-semibold text-white"
+      >
+        <span className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-500">
+          <TbPlayerPlayFilled className="h-3.5 w-3.5" aria-hidden="true" />
+        </span>
+        {open ? t('home.chapters.hideVideo') : t('home.video.play')}
+      </button>
+      <div id={panelId} className={open ? 'mt-4 flex justify-center' : 'hidden'}>
+        {open && (
+          <div className="w-[260px] max-w-[76vw]">
+            <MusicVideo
+              src={ch.video.src}
+              music={ch.video.music}
+              poster={ch.video.poster}
+              title={ch.video.title}
+              youtubeUrl={ch.video.yt}
+              autoStart
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function HomePage() {
   const { t } = useTranslation('common');
   const router = useRouter();
   const locale = router.locale === 'en' ? 'en' : 'fi';
   const s = getScreenshots(locale);
+  const share = SHARE_EXAMPLE[locale];
   const [showBackToTop, setShowBackToTop] = useState(false);
+  // Mobile sticky bar: after the hero has left the screen, until the closing CTA comes into view.
+  const [stickyOn, setStickyOn] = useState(false);
+  const [inChapter, setInChapter] = useState<ChapterId | null>(null);
+  const [isPhone, setIsPhone] = useState(false);
   // The all-features cards render only once opened, so their screenshots never load with the page.
   const [allFeaturesOpen, setAllFeaturesOpen] = useState(false);
+  const heroRef = useRef<HTMLElement>(null);
+  const ctaRef = useRef<HTMLElement>(null);
+  const allFeaturesId = useId();
 
   useEffect(() => {
-    const onScroll = () => setShowBackToTop(window.scrollY > 800);
+    const mq = window.matchMedia('(max-width: 767px)');
+    const update = () => setIsPhone(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const vh = window.innerHeight;
+      setShowBackToTop(window.scrollY > 800);
+      const heroGone = (heroRef.current?.getBoundingClientRect().bottom ?? 1) < 0;
+      const ctaInView = (ctaRef.current?.getBoundingClientRect().top ?? Infinity) < vh;
+      setStickyOn(heroGone && !ctaInView);
+      let cur: ChapterId | null = null;
+      for (const id of ['treenit', 'ottelupaiva'] as const) {
+        const r = document.getElementById(id)?.getBoundingClientRect();
+        if (r && r.top < vh * 0.5 && r.bottom > vh * 0.5) cur = id;
+      }
+      setInChapter(cur);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    measure();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('resize', onScroll);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
   }, []);
 
   const faqItems = t('home.faq.items', { returnObjects: true }) as FaqItem[];
@@ -151,64 +471,6 @@ export default function HomePage() {
 
   const trust = ['free', 'noAds', 'eu', 'taso', 'drills'] as const;
 
-  const steps = [
-    { key: 'plan', screenshot: s.planner, alt: 'planner' },
-    { key: 'rotate', screenshot: s.timer, alt: 'timer' },
-    { key: 'record', screenshot: s.poytakirja, alt: 'poytakirja' },
-  ] as const;
-
-  // Match-day order: plan, goals during the game, the line-up on the pitch, the
-  // match sheet afterwards, then the attendance re-plan.
-  const spotlights = [
-    { key: 'planner', screenshot: s.planner, alt: 'planner' },
-    { key: 'goals', screenshot: s.quickgoal, alt: 'quickgoal' },
-    { key: 'lineup', screenshot: s.matchview, alt: 'matchview' },
-    { key: 'taso', screenshot: s.finish, alt: 'finish' },
-    { key: 'attendance', screenshot: s.attendance, alt: 'attendance' },
-  ] as const;
-
-  // Training-tab spotlights under the Treenit section. A spotlight without a
-  // screenshot renders as a centred text block.
-  const trainingSpotlights: ReadonlyArray<{
-    key: string;
-    screenshot?: string;
-    alt?: string;
-    /** A YouTube video about this spotlight, linked under its text. */
-    video?: YouTubeVideo;
-  }> = [
-    { key: 'library', screenshot: s.trainingLibrary, alt: 'trainingLibrary' },
-    { key: 'build', screenshot: s.trainingSession, alt: 'trainingSession' },
-    { key: 'draw', screenshot: s.trainingDraw, alt: 'trainingDraw', video: 'drawing' },
-    { key: 'run', screenshot: s.trainingRun, alt: 'trainingRun' },
-  ];
-
-  // The small cards under the training spotlights (text only when a card has no screenshot).
-  const trainingCards: ReadonlyArray<{ key: string; screenshot?: string; alt?: string }> = [
-    { key: 'share', screenshot: s.trainingShare, alt: 'trainingShare' },
-    { key: 'calendar', screenshot: s.trainingCalendar, alt: 'trainingCalendar' },
-    { key: 'attendance', screenshot: s.trainingAttendance, alt: 'trainingAttendance' },
-  ];
-
-  const features = [
-    { key: 'tacticalBoard', screenshot: s.tacticalBoard },
-    { key: 'matchReport', screenshot: s.matchReport },
-    { key: 'positionBalance', screenshot: s.positionBalance },
-    { key: 'nextMatch', screenshot: s.nextMatch },
-    { key: 'officialRules', screenshot: s.officialRules },
-    { key: 'futsal', screenshot: s.futsal },
-    { key: 'stats', screenshot: s.playerStats, alt: 'playerStats' },
-  ];
-
-  const allFeatureGroups = [
-    { group: 'training', items: ['ownDrills', 'nextNote', 'futsalTraining'] },
-    { group: 'gameDay', items: ['goalTimeline', 'overtime', 'formations'] },
-    { group: 'afterGame', items: ['positions', 'excelExport', 'archive'] },
-    {
-      group: 'teamSeason',
-      items: ['roster', 'teams', 'personnel', 'seasons', 'tournaments', 'friendlies', 'cloudSync'],
-    },
-  ];
-
   // Hero: a drill on a pitch (trainingDraw) in a phone frame, alone on phones and as the centre of
   // the desktop fan. Fan phones: position of the centre (cx) and width as % of the fan box, tilt
   // in degrees, drop (dy) as % of the phone's own height, stacking order.
@@ -229,6 +491,130 @@ export default function HomePage() {
     { screenshot: s.timer, alt: 'timer', cx: 87, width: 18, deg: 13, dy: 13, z: 1 },
   ];
 
+  const tr = (key: string) => t(`home.training.spotlights.${key}.title`);
+  const sl = (chapter: 'training' | 'matchDay', key: string) => t(`home.slides.${chapter}.${key}.line`);
+
+  const chapters: Chapter[] = [
+    {
+      id: 'treenit',
+      n: 1,
+      name: t('home.chapters.training.name'),
+      accent: 'emerald',
+      title: t('home.training.title'),
+      promise: t('home.chapters.training.promise'),
+      video: {
+        src: `/videos/treenit-${locale}.mp4`,
+        music: `/videos/treenit-${locale}-music.mp3`,
+        poster: s.trainingDraw,
+        title: t('home.hero.videoTitle'),
+        yt: `https://www.youtube.com/shorts/${youtubeId('training', locale)}`,
+      },
+      slides: [
+        { key: 'library', shot: s.trainingLibrary, alt: t('home.alt.trainingLibrary'), title: tr('library'), line: sl('training', 'library'), full: t('home.training.spotlights.library.desc') },
+        { key: 'build', shot: s.trainingSession, alt: t('home.alt.trainingSession'), title: tr('build'), line: sl('training', 'build'), full: t('home.training.spotlights.build.desc') },
+        {
+          key: 'draw',
+          shot: s.trainingDraw,
+          alt: t('home.alt.trainingDraw'),
+          title: tr('draw'),
+          line: sl('training', 'draw'),
+          full: t('home.training.spotlights.draw.desc'),
+          extra: (
+            <a
+              href={`https://www.youtube.com/shorts/${youtubeId('drawing', locale)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 inline-flex items-center gap-2 text-primary hover:text-primary-light underline underline-offset-4"
+            >
+              <FaYoutube className="h-4 w-4 text-red-500" aria-hidden="true" />
+              {t('home.training.spotlights.draw.video')}
+            </a>
+          ),
+        },
+        { key: 'run', shot: s.trainingRun, alt: t('home.alt.trainingRun'), title: tr('run'), line: sl('training', 'run'), full: t('home.training.spotlights.run.desc') },
+        {
+          key: 'share',
+          title: t('home.training.cards.share.title'),
+          line: sl('training', 'share'),
+          full: t('home.training.cards.share.desc'),
+          picture: (
+            <div className="w-full max-w-[260px] flex-shrink-0">
+              <Image
+                src={share.picture}
+                alt={t('home.share.alt')}
+                width={SHARE_PICTURE_SIZE.width}
+                height={SHARE_PICTURE_SIZE.height}
+                sizes="260px"
+                className="h-auto w-full"
+              />
+            </div>
+          ),
+          after: (
+            <a
+              href={share.pdf}
+              target="_blank"
+              rel="noopener"
+              className="group mt-2 inline-flex min-h-[44px] flex-wrap items-center justify-center gap-x-1.5 text-sm font-semibold text-white"
+            >
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap underline underline-offset-4 group-hover:text-primary">
+                <TbFileTypePdf className="h-5 w-5 text-emerald-300" aria-hidden="true" />
+                {t('home.share.pdfLink')}
+              </span>
+              <span className="whitespace-nowrap font-normal text-slate-400">({t('home.share.pdfMeta', { pages: share.pages })})</span>
+            </a>
+          ),
+        },
+        { key: 'calendar', shot: s.trainingCalendar, alt: t('home.alt.trainingCalendar'), title: t('home.training.cards.calendar.title'), line: t('home.training.cards.calendar.desc') },
+        { key: 'attendance', shot: s.trainingAttendance, alt: t('home.alt.trainingAttendance'), title: t('home.slides.training.attendance.title'), line: sl('training', 'attendance'), full: t('home.training.cards.attendance.desc') },
+      ],
+    },
+    {
+      id: 'ottelupaiva',
+      n: 2,
+      name: t('home.chapters.matchDay.name'),
+      accent: 'sky',
+      title: t('home.chapters.matchDay.title'),
+      promise: t('home.chapters.matchDay.promise'),
+      video: {
+        src: `/videos/match-${locale}.mp4`,
+        music: `/videos/match-${locale}-music.mp3`,
+        poster: s.nextMatch,
+        title: t('home.video.heroTitle'),
+        yt: `https://www.youtube.com/shorts/${youtubeId('hero', locale)}`,
+      },
+      slides: [
+        { key: 'planner', shot: s.planner, alt: t('home.alt.planner'), title: t('home.spotlights.planner.title'), line: sl('matchDay', 'planner'), full: t('home.spotlights.planner.desc') },
+        { key: 'rotate', shot: s.timer, alt: t('home.alt.timer'), title: t('home.slides.matchDay.rotate.title'), line: sl('matchDay', 'rotate'), full: t('home.slides.matchDay.rotate.desc') },
+        { key: 'goals', shot: s.quickgoal, alt: t('home.alt.quickgoal'), title: t('home.spotlights.goals.title'), line: sl('matchDay', 'goals'), full: t('home.spotlights.goals.desc') },
+        { key: 'lineup', shot: s.matchview, alt: t('home.alt.matchview'), title: t('home.spotlights.lineup.title'), line: sl('matchDay', 'lineup'), full: t('home.spotlights.lineup.desc') },
+        { key: 'attendance', shot: s.attendance, alt: t('home.alt.attendance'), title: t('home.slides.matchDay.attendance.title'), line: sl('matchDay', 'attendance'), full: t('home.spotlights.attendance.desc') },
+        { key: 'taso', anchor: 'taso', shot: s.finish, alt: t('home.alt.finish'), title: t('home.spotlights.taso.title'), line: sl('matchDay', 'taso'), full: t('home.spotlights.taso.desc') },
+        { key: 'report', shot: s.matchReport, alt: t('home.alt.matchReport'), title: t('home.features.matchReport.title'), line: sl('matchDay', 'report'), full: t('home.features.matchReport.desc') },
+      ],
+    },
+  ];
+
+  const forkCards = [
+    { ch: chapters[0], shot: s.trainingOwnDrills, alt: t('home.alt.trainingDraw'), points: t('home.fork.training', { returnObjects: true }) as string[] },
+    { ch: chapters[1], shot: s.nextMatch, alt: t('home.alt.nextMatch'), points: t('home.fork.matchDay', { returnObjects: true }) as string[] },
+  ];
+
+  const moreTools = [
+    { key: 'tacticalBoard', screenshot: s.tacticalBoard },
+    { key: 'positionBalance', screenshot: s.positionBalance },
+    { key: 'nextMatch', screenshot: s.nextMatch },
+    { key: 'officialRules', screenshot: s.officialRules },
+  ];
+  // The quiet tool line on phones: the four tools above plus three of the all-features items.
+  const toolLine = [
+    ...moreTools.map((f) => t(`home.features.${f.key}.title`)),
+    t('home.allFeatures.items.formations.title'),
+    t('home.moreTools.overtime'),
+    t('home.moreTools.excel'),
+  ];
+  const allFeatureCount = ALL_FEATURE_GROUPS.reduce((n, g) => n + g.items.length, 0);
+  const restCount = allFeatureCount - 3; // formations, overtime and Excel are named in the line
+
   const trustList = (
     <ul className="flex flex-wrap justify-center xl:justify-start gap-x-4 gap-y-2 text-sm text-slate-200">
       {trust.map((key) => (
@@ -240,10 +626,25 @@ export default function HomePage() {
     </ul>
   );
 
+  const featureCard = (key: string, screenshot: string, title: string, desc: string, alt: string) => (
+    <div
+      key={key}
+      className="w-full sm:w-[calc(50%-0.5rem)] md:w-[calc(50%-0.75rem)] lg:w-[calc(25%-1.125rem)] bg-gradient-to-br from-slate-800/80 to-slate-900 rounded-lg p-4 md:p-5 border border-slate-700/40 flex flex-col sm:flex-row lg:flex-col items-center lg:justify-start gap-4 text-center sm:text-left lg:text-center"
+    >
+      <div className="flex-shrink-0 w-[70px] sm:w-[96px] lg:w-[160px]">
+        <PhoneMockup screenshot={screenshot} alt={alt} size="lg" />
+      </div>
+      <div>
+        <h4 className="text-white text-lg font-bold mb-1 hyphens-auto break-words">{title}</h4>
+        <p className="text-slate-400 text-sm">{desc}</p>
+      </div>
+    </div>
+  );
+
   return (
     <Layout title={t('seo.home.title')} description={t('seo.home.description')} jsonLd={jsonLd}>
       {/* ===== HERO ===== */}
-      <section className="relative overflow-hidden bg-slate-900 pt-8 pb-14 md:pt-16 md:pb-20">
+      <section id="hero" ref={heroRef} className="relative overflow-hidden bg-slate-900 pt-6 pb-10 md:pt-16 md:pb-20">
         <div className="hidden md:block">
           <GlowBg color="primary" position="top-right" size="md" blur={150} />
           <GlowBg color="amber" position="bottom-left" size="sm" blur={130} />
@@ -261,22 +662,15 @@ export default function HomePage() {
                 {t('home.hero.subtitle')}
               </p>
               <div className="flex flex-col items-center xl:items-start gap-2 lg:mb-6">
-                <PlayBadge
-                  placement="hero"
-                  locale={locale}
-                  alt={playAlt}
-                  className="w-48 md:w-56 h-auto"
-                  priority
-                />
+                <PlayBadge placement="hero" locale={locale} alt={playAlt} className="w-48 md:w-56 h-auto" priority />
               </div>
-              {/* Large screens: the trust points under the badge. On phones they come after the
-                  video, so the video's top shows on the first screen. */}
+              {/* Large screens: the trust points under the badge; on phones after the picture. */}
               <div className="hidden lg:block">{trustList}</div>
             </div>
 
             {/* The app: on small screens one phone under the text; on large ones a five-phone fan. */}
             <div className="relative flex flex-col items-center">
-              <div className="lg:hidden w-[230px] max-w-[66vw]">{heroCentre('230px')}</div>
+              <div className="lg:hidden w-[190px] max-w-[56vw]">{heroCentre('190px')}</div>
               <div className="hidden lg:block relative w-full max-w-[800px] aspect-[800/620]">
                 {heroFan.map((p) => (
                   <div
@@ -303,302 +697,220 @@ export default function HomePage() {
                   {heroCentre('248px')}
                 </div>
               </div>
-              <div className="lg:hidden mt-6">{trustList}</div>
+              <div className="lg:hidden mt-5">{trustList}</div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ===== HOW IT WORKS: practices, match day, after the final whistle ===== */}
-      <section className="py-12 md:py-16 section-divider bg-slate-800/50" aria-labelledby="how-it-works">
+      {/* ===== TWO PATHS: Treenit | Ottelupäivä ===== */}
+      <section id="fork" className="py-10 md:py-16 section-divider bg-slate-800/50" aria-labelledby="two-paths">
         <div className="container-custom">
           <div className="max-w-5xl mx-auto">
-            <h2 id="how-it-works" className="text-2xl md:text-3xl font-bold text-white mb-8 text-center">
-              {t('home.howItWorks.title')}
+            <h2 id="two-paths" className="text-2xl md:text-3xl font-bold text-white mb-6 md:mb-10 text-center text-balance">
+              {t('home.fork.title')}
             </h2>
-            <ol className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
-              {(['practices', 'matchDay', 'after'] as const).map((key, i) => (
-                <li key={key} className="flex flex-col items-center gap-3 text-center">
-                  <span
-                    className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-primary/15 border border-primary/40 font-bold text-primary text-lg"
-                    aria-hidden="true"
-                  >
-                    {i + 1}
-                  </span>
-                  <div>
-                    <h3 className="text-xl font-bold text-white mb-1">{t(`home.howItWorks.${key}.title`)}</h3>
-                    <p className="text-slate-300 text-base leading-relaxed">{t(`home.howItWorks.${key}.desc`)}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </div>
-      </section>
-
-      {/* ===== TRAINING ===== */}
-      <section className="section section-divider bg-slate-900">
-        <div className="container-custom">
-          <div className="max-w-3xl mx-auto text-center">
-            <div className="text-primary text-sm font-semibold uppercase tracking-wider mb-2">
-              {t('home.training.eyebrow')}
-            </div>
-            <h2 className="text-3xl md:text-4xl font-bold text-white mb-4 text-balance">{t('home.training.title')}</h2>
-            <p className="text-slate-300 text-lg text-pretty">{t('home.training.intro')}</p>
-          </div>
-          {/* The Treenit video, self-hosted, with its music as a separate track. */}
-          <div className="mx-auto mt-10 md:mt-12 flex w-[260px] max-w-[76vw] justify-center md:w-[290px]">
-            <MusicVideo
-              src={`/videos/treenit-${locale}.mp4`}
-              music={`/videos/treenit-${locale}-music.mp3`}
-              poster={s.trainingDraw}
-              title={t('home.hero.videoTitle')}
-              youtubeUrl={`https://www.youtube.com/shorts/${youtubeId('training', locale)}`}
-            />
-          </div>
-          <div className="max-w-6xl mx-auto mt-16 md:mt-24 space-y-16 md:space-y-24">
-            {trainingSpotlights.map((spot, i) => (
-              <div
-                key={spot.key}
-                className={`flex flex-col items-center gap-8 md:gap-16 ${
-                  i % 2 === 1 ? 'md:flex-row-reverse' : 'md:flex-row'
-                }`}
-              >
-                <div
-                  className={
-                    spot.screenshot ? 'md:w-1/2 text-center md:text-left' : 'max-w-2xl mx-auto text-center'
-                  }
-                >
-                  <div className="text-primary text-sm font-semibold uppercase tracking-wider mb-2">
-                    {t(`home.training.spotlights.${spot.key}.eyebrow`)}
-                  </div>
-                  <h3 className="text-2xl md:text-3xl font-bold text-white mb-4 text-balance">
-                    {t(`home.training.spotlights.${spot.key}.title`)}
-                  </h3>
-                  <p className="text-slate-300 text-base md:text-lg leading-relaxed text-pretty">
-                    {t(`home.training.spotlights.${spot.key}.desc`)}
-                  </p>
-                  {spot.video && (
-                    <a
-                      href={`https://www.youtube.com/shorts/${youtubeId(spot.video, locale)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-4 inline-flex items-center gap-2 text-primary hover:text-primary-light underline underline-offset-4"
-                    >
-                      <FaYoutube className="h-5 w-5 text-red-500" aria-hidden="true" />
-                      {t(`home.training.spotlights.${spot.key}.video`)}
-                    </a>
-                  )}
-                </div>
-                {spot.screenshot && (
-                  <div className="md:w-1/2 flex justify-center max-w-[230px] md:max-w-none">
-                    <PhoneMockup
-                      screenshot={spot.screenshot}
-                      alt={t(`home.alt.${spot.alt}`)}
-                      size="3xl"
-                      zIndex={10}
-                    />
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="max-w-6xl mx-auto mt-16 md:mt-24 flex flex-wrap justify-center gap-4 md:gap-6">
-            {trainingCards.map((c) => (
-              <div
-                key={c.key}
-                className={`w-full md:w-[calc(33.333%-1rem)] bg-gradient-to-br from-slate-800/80 to-slate-900 rounded-lg p-4 md:p-5 border border-slate-700/40 flex flex-col sm:flex-row lg:flex-col items-center gap-4 ${
-                  c.screenshot ? 'text-center sm:text-left lg:text-center' : 'text-center'
-                }`}
-              >
-                {c.screenshot && (
-                  <div className="flex-shrink-0 w-[70px] sm:w-[96px] lg:w-[160px]">
-                    <PhoneMockup screenshot={c.screenshot} alt={t(`home.alt.${c.alt ?? c.key}`)} size="lg" />
-                  </div>
-                )}
-                <div className={c.screenshot ? undefined : 'w-full'}>
-                  <h3 className="text-white text-lg font-bold mb-1 text-balance">{t(`home.training.cards.${c.key}.title`)}</h3>
-                  <p className="text-slate-400 text-sm text-pretty">{t(`home.training.cards.${c.key}.desc`)}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ===== PLAN • ROTATE • RECORD ===== */}
-      <section className="section section-divider bg-slate-800/50">
-        <div className="container-custom">
-          <div className="max-w-6xl mx-auto">
-            <h2 className="text-3xl md:text-4xl font-bold text-white mb-10 text-center">{t('home.steps.title')}</h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-8">
-              {steps.map((step, i) => (
-                <div key={step.key} className="text-center">
-                  <div className="flex justify-center mb-5 max-w-[170px] md:max-w-none mx-auto">
-                    <PhoneMockup screenshot={step.screenshot} alt={t(`home.alt.${step.alt}`)} size="2xl" />
-                  </div>
-                  <h3 className="text-2xl font-bold text-primary mb-2">
-                    <span className="text-slate-500 mr-2">{i + 1}.</span>
-                    {t(`home.steps.${step.key}.title`)}
-                  </h3>
-                  <p className="text-slate-300 max-w-sm mx-auto">{t(`home.steps.${step.key}.desc`)}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ===== VIDEO ===== */}
-      <section className="section section-divider bg-slate-900">
-        <div className="container-custom">
-          <div className="max-w-4xl mx-auto flex flex-col md:flex-row items-center gap-10 md:gap-16">
-            <div className="md:w-1/2 text-center md:text-left">
-              <div className="text-primary text-sm font-semibold uppercase tracking-wider mb-2">
-                {t('home.video.eyebrow')}
-              </div>
-              <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">{t('home.video.title')}</h2>
-              <p className="text-slate-300 text-lg mb-6">{t('home.video.desc')}</p>
-              <ul className="space-y-3 text-slate-300">
-                <li>
+            <ul className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+              {forkCards.map(({ ch, shot, alt, points }) => (
+                <li key={ch.id}>
                   <a
-                    href={`https://www.youtube.com/shorts/${youtubeId('matchDay', locale)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-primary hover:text-primary-light underline underline-offset-4"
+                    href={`#${ch.id}`}
+                    className="group h-full relative overflow-hidden flex items-center gap-4 md:gap-6 rounded-2xl border border-slate-700/60 bg-slate-900/70 p-4 md:p-6 hover:border-slate-500/70 hover:bg-slate-900 transition-colors"
                   >
-                    {t('home.video.matchDay')}
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href={YOUTUBE_CHANNEL_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 text-slate-200 hover:text-primary"
-                  >
-                    <FaYoutube className="h-5 w-5 text-red-500" aria-hidden="true" />
-                    {t('home.video.channel')}
-                  </a>
-                </li>
-              </ul>
-            </div>
-            <div className="md:w-1/2 flex justify-center w-full">
-              <MusicVideo
-                src={`/videos/match-${locale}.mp4`}
-                music={`/videos/match-${locale}-music.mp3`}
-                poster={s.nextMatch}
-                title={t('home.video.heroTitle')}
-                youtubeUrl={`https://www.youtube.com/shorts/${youtubeId('hero', locale)}`}
-              />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ===== SPOTLIGHTS: planner, goals, line-up, match sheet, absences ===== */}
-      <section className="section section-divider bg-slate-800/40">
-        <div className="container-custom">
-          <div className="max-w-6xl mx-auto space-y-16 md:space-y-24">
-            {spotlights.map((spot, i) => (
-              <div
-                key={spot.key}
-                id={spot.key === 'taso' ? 'taso' : undefined}
-                className={`flex flex-col items-center gap-8 md:gap-16 ${
-                  i % 2 === 1 ? 'md:flex-row-reverse' : 'md:flex-row'
-                }`}
-              >
-                <div className="md:w-1/2 text-center md:text-left">
-                  <div className="text-primary text-sm font-semibold uppercase tracking-wider mb-2">
-                    {t(`home.spotlights.${spot.key}.eyebrow`)}
-                  </div>
-                  <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">
-                    {t(`home.spotlights.${spot.key}.title`)}
-                  </h2>
-                  <p className="text-slate-300 text-base md:text-lg leading-relaxed">
-                    {t(`home.spotlights.${spot.key}.desc`)}
-                  </p>
-                </div>
-                <div className="md:w-1/2 flex justify-center max-w-[230px] md:max-w-none">
-                  <PhoneMockup screenshot={spot.screenshot} alt={t(`home.alt.${spot.alt}`)} size="3xl" zIndex={10} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ===== KEY FEATURES + ALL FEATURES ===== */}
-      <section className="section section-divider bg-slate-900">
-        <div className="container-custom">
-          <div className="max-w-6xl mx-auto">
-            <h2 className="text-3xl md:text-4xl font-bold text-white mb-10 text-center">{t('home.features.title')}</h2>
-            <div className="flex flex-wrap justify-center gap-4 md:gap-6">
-              {features.map((f) => (
-                <div
-                  key={f.key}
-                  className="w-full sm:w-[calc(50%-0.5rem)] md:w-[calc(50%-0.75rem)] lg:w-[calc(25%-1.125rem)] bg-gradient-to-br from-slate-800/80 to-slate-900 rounded-lg p-4 md:p-5 border border-slate-700/40 flex flex-col sm:flex-row lg:flex-col items-center lg:justify-start gap-4 text-center sm:text-left lg:text-center"
-                >
-                  <div className="flex-shrink-0 w-[70px] sm:w-[96px] lg:w-[160px]">
-                    <PhoneMockup
-                      screenshot={f.screenshot}
-                      alt={t(`home.alt.${f.alt ?? f.key}`)}
-                      size="lg"
-                    />
-                  </div>
-                  <div>
-                    <h3 className="text-white text-lg font-bold mb-1">{t(`home.features.${f.key}.title`)}</h3>
-                    <p className="text-slate-400 text-sm">{t(`home.features.${f.key}.desc`)}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <details
-              className="group mt-10 rounded-lg border border-slate-700/50 bg-slate-800/40"
-              onToggle={(e) => setAllFeaturesOpen((e.currentTarget as HTMLDetailsElement).open)}
-            >
-              <summary className="flex cursor-pointer list-none items-center justify-center gap-2 px-4 py-4 text-primary font-semibold [&::-webkit-details-marker]:hidden">
-                {t('home.allFeatures.summary')}
-                <FaChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" aria-hidden="true" />
-              </summary>
-              {allFeaturesOpen && (
-                <div className="space-y-10 px-4 pb-6 md:px-5">
-                  {allFeatureGroups.map((g) => (
-                    <div key={g.group}>
-                      <h3 className="text-xl font-bold text-white mb-4 text-center">{t(`home.allFeatures.groups.${g.group}`)}</h3>
-                      <div className="flex flex-wrap justify-center gap-4 md:gap-6">
-                        {g.items.map((item) => (
-                          <div
-                            key={item}
-                            className="w-full sm:w-[calc(50%-0.5rem)] md:w-[calc(50%-0.75rem)] lg:w-[calc(25%-1.125rem)] bg-gradient-to-br from-slate-800/80 to-slate-900 rounded-lg p-4 md:p-5 border border-slate-700/40 flex flex-col sm:flex-row lg:flex-col items-center lg:justify-start gap-4 text-center sm:text-left lg:text-center"
-                          >
-                            <div className="flex-shrink-0 w-[70px] sm:w-[96px] lg:w-[160px]">
-                              <PhoneMockup
-                                screenshot={allFeatureShot(locale, item)}
-                                alt={t(`home.allFeatures.items.${item}.title`)}
-                                size="lg"
-                              />
-                            </div>
-                            <div>
-                              <h4 className="text-white text-lg font-bold mb-1 hyphens-auto break-words">
-                                {t(`home.allFeatures.items.${item}.title`)}
-                              </h4>
-                              <p className="text-slate-400 text-sm">{t(`home.allFeatures.items.${item}.desc`)}</p>
-                            </div>
-                          </div>
+                    <div className="w-[92px] md:w-[150px] flex-shrink-0">
+                      <PhoneMockup screenshot={shot} alt={alt} size="lg" className="!w-full" sizes="150px" />
+                    </div>
+                    <div className="relative min-w-0">
+                      <div className="mb-3 flex items-center gap-3">
+                        <NumBadge n={ch.n} accent={ch.accent} size="fork" />
+                        <span className="text-2xl md:text-3xl font-bold text-white">{ch.name}</span>
+                      </div>
+                      <ul className="space-y-1.5 mb-3">
+                        {points.map((p) => (
+                          <li key={p} className="flex items-start gap-2 text-sm md:text-base text-slate-300 leading-snug">
+                            <FaCheck className={`mt-1 h-3 w-3 flex-shrink-0 ${ACCENT[ch.accent].text}`} aria-hidden="true" />
+                            {p}
+                          </li>
                         ))}
+                      </ul>
+                      <span className="inline-flex items-center gap-1 text-sm md:text-base font-semibold text-white">
+                        {t('home.fork.seeHow')}
+                        <TbArrowRight
+                          className={`h-4 w-4 ${ACCENT[ch.accent].text} transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none`}
+                          aria-hidden="true"
+                        />
+                      </span>
+                    </div>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      {/* ===== CHAPTERS: identical openers; phone carousel / wide large row + grid ===== */}
+      {chapters.map((ch, ci) => (
+        <section
+          key={ch.id}
+          id={ch.id}
+          aria-labelledby={`${ch.id}-title`}
+          className={`py-12 md:py-20 section-divider scroll-mt-4 ${ci === 0 ? 'bg-slate-900' : 'bg-slate-800/40'}`}
+        >
+          <div className="container-custom">
+            <div className="max-w-6xl mx-auto">
+              <div className="relative max-w-3xl mx-auto text-center">
+                <div className="flex items-center justify-center gap-3">
+                  <span className="h-px w-10 md:w-16 bg-slate-600" aria-hidden="true" />
+                  <NumBadge n={ch.n} accent={ch.accent} size="eyebrow" />
+                  <span className="text-xs md:text-sm font-semibold uppercase tracking-[0.24em] text-slate-300">{ch.name}</span>
+                  <span className="h-px w-10 md:w-16 bg-slate-600" aria-hidden="true" />
+                </div>
+                <h2 id={`${ch.id}-title`} className="mt-3 text-3xl md:text-4xl font-bold text-white text-balance">
+                  {ch.title}
+                </h2>
+                <p className="mt-3 text-slate-300 text-base md:text-lg text-pretty">{ch.promise}</p>
+                <ChapterVideoToggle ch={ch} />
+              </div>
+              <ChapterSlides ch={ch} isPhone={isPhone} />
+            </div>
+          </div>
+        </section>
+      ))}
+
+      {/* ===== SHARED: both paths ===== */}
+      <section className="section section-divider bg-slate-900" aria-labelledby="shared-title">
+        <div className="container-custom">
+          <div className="max-w-6xl mx-auto">
+            <h2 id="shared-title" className="text-3xl md:text-4xl font-bold text-white mb-3 text-center text-balance">
+              {t('home.shared.title')}
+            </h2>
+            <p className="text-slate-300 text-center mb-8 md:mb-10 text-pretty">{t('home.shared.subtitle')}</p>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-5">
+              {[
+                { key: 'stats', shot: s.playerStats, alt: t('home.alt.playerStats'), title: t('home.features.stats.title'), desc: t('home.shared.stats') },
+                { key: 'futsal', shot: s.futsal, alt: t('home.alt.futsal'), title: t('home.features.futsal.title'), desc: t('home.shared.futsal') },
+              ].map((c) => (
+                <div
+                  key={c.key}
+                  className="col-span-2 lg:col-span-1 rounded-xl border border-slate-700/50 bg-gradient-to-b from-slate-800/80 to-slate-900 p-4 flex lg:flex-col items-center gap-4 text-left lg:text-center"
+                >
+                  <div className="w-[80px] lg:w-[150px] flex-shrink-0">
+                    <PhoneMockup screenshot={c.shot} alt={c.alt} size="lg" className="!w-full" sizes="150px" />
+                  </div>
+                  <div>
+                    <h3 className="text-white text-lg font-bold mb-1">{c.title}</h3>
+                    <p className="text-slate-400 text-sm text-pretty">{c.desc}</p>
+                  </div>
+                </div>
+              ))}
+              <div className="rounded-xl border border-slate-700/50 bg-slate-800/50 p-4 flex flex-col justify-center text-center">
+                <FaGlobeEurope className="mx-auto h-8 w-8 text-primary mb-2" aria-hidden="true" />
+                <h3 className="text-white text-base md:text-lg font-bold mb-1">{t('home.shared.eu.title')}</h3>
+                <p className="text-slate-400 text-sm text-pretty">{t('home.shared.eu.desc')}</p>
+              </div>
+              <div className="rounded-xl border border-slate-700/50 bg-slate-800/50 p-4 flex flex-col justify-center text-center">
+                <div className="text-3xl font-black text-primary mb-2" aria-hidden="true">
+                  0 €
+                </div>
+                <h3 className="text-white text-base md:text-lg font-bold mb-1">{t('home.shared.free.title')}</h3>
+                <p className="text-slate-400 text-sm text-pretty">{t('home.shared.free.desc')}</p>
+              </div>
+            </div>
+
+            {/* Wider screens: the more-tools row stays visible */}
+            <div className="hidden md:block mt-14">
+              <h3 className="text-2xl font-bold text-white mb-6 text-center">{t('home.features.title')}</h3>
+              <div className="grid grid-cols-4 gap-5">
+                {moreTools.map((f) => (
+                  <div
+                    key={f.key}
+                    className="rounded-lg border border-slate-700/40 bg-gradient-to-br from-slate-800/80 to-slate-900 p-4 flex flex-col items-center gap-3 text-center"
+                  >
+                    <div className="w-[120px]">
+                      <PhoneMockup screenshot={f.screenshot} alt={t(`home.alt.${f.key}`)} size="lg" className="!w-full" sizes="120px" />
+                    </div>
+                    <h4 className="text-white text-lg font-bold text-balance">{t(`home.features.${f.key}.title`)}</h4>
+                    <p className="text-slate-400 text-sm text-pretty">{t(`home.features.${f.key}.desc`)}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* One accordion. On phones it also holds the more-tools cards; a quiet line previews them. */}
+            <div className="mt-8 md:mt-10 rounded-lg border border-slate-700/50 bg-slate-800/40">
+              <div className="md:hidden px-5 pt-5">
+                <p className="sr-only">{t('home.moreTools.alsoInApp')}</p>
+                <ul className="text-center text-sm leading-relaxed text-slate-400">
+                  {toolLine.map((label) => (
+                    <li key={label} className="inline whitespace-nowrap">
+                      {label}
+                      <span className="ml-[0.6rem] mr-[0.35rem] text-slate-600" aria-hidden="true">
+                        ·
+                      </span>{' '}
+                    </li>
+                  ))}
+                  <li className="inline whitespace-nowrap text-slate-200">{t('home.moreTools.more', { count: restCount })}</li>
+                </ul>
+              </div>
+              <h3>
+                <button
+                  type="button"
+                  aria-expanded={allFeaturesOpen}
+                  aria-controls={allFeaturesId}
+                  onClick={() => setAllFeaturesOpen((o) => !o)}
+                  className="flex w-full items-center justify-center gap-2 px-4 py-4 text-primary font-semibold"
+                >
+                  <span className="md:hidden">{t('home.moreTools.summaryMobile')}</span>
+                  <span className="hidden md:inline">{t('home.allFeatures.summary')}</span>
+                  <FaChevronDown
+                    className={`h-3 w-3 transition-transform motion-reduce:transition-none ${allFeaturesOpen ? 'rotate-180' : ''}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              </h3>
+              <div id={allFeaturesId} hidden={!allFeaturesOpen}>
+                {allFeaturesOpen && (
+                  <div className="space-y-10 px-4 pb-6 md:px-5">
+                    <div className="md:hidden">
+                      <h4 className="text-xl font-bold text-white mb-4 text-center">{t('home.features.title')}</h4>
+                      <div className="flex flex-wrap justify-center gap-4">
+                        {moreTools.map((f) =>
+                          featureCard(
+                            f.key,
+                            f.screenshot,
+                            t(`home.features.${f.key}.title`),
+                            t(`home.features.${f.key}.desc`),
+                            t(`home.alt.${f.key}`),
+                          ),
+                        )}
                       </div>
                     </div>
-                  ))}
-                </div>
-              )}
-              <p className="px-5 pb-6 text-center">
-                <Link href="/guide" className="text-primary hover:text-primary-light underline underline-offset-4">
-                  {t('home.allFeatures.guideLink')}
-                </Link>
-              </p>
-            </details>
+                    {ALL_FEATURE_GROUPS.map((g) => (
+                      <div key={g.group}>
+                        <h4 className="text-xl font-bold text-white mb-4 text-center">{t(`home.allFeatures.groups.${g.group}`)}</h4>
+                        <div className="flex flex-wrap justify-center gap-4 md:gap-6">
+                          {g.items.map((item) =>
+                            featureCard(
+                              item,
+                              allFeatureShot(locale, item),
+                              t(`home.allFeatures.items.${item}.title`),
+                              t(`home.allFeatures.items.${item}.desc`),
+                              t(`home.allFeatures.items.${item}.title`),
+                            ),
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <p className="px-5 pb-6 text-center">
+                  <Link href="/guide" className="text-primary hover:text-primary-light underline underline-offset-4">
+                    {t('home.allFeatures.guideLink')}
+                  </Link>
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -614,7 +926,7 @@ export default function HomePage() {
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-white font-semibold [&::-webkit-details-marker]:hidden">
                     {item.q}
                     <FaChevronDown
-                      className="h-3 w-3 flex-shrink-0 text-primary transition-transform group-open:rotate-180"
+                      className="h-3 w-3 flex-shrink-0 text-primary transition-transform group-open:rotate-180 motion-reduce:transition-none"
                       aria-hidden="true"
                     />
                   </summary>
@@ -632,7 +944,7 @@ export default function HomePage() {
       </section>
 
       {/* ===== CTA ===== */}
-      <section className="section section-divider bg-slate-800/50 relative overflow-hidden">
+      <section ref={ctaRef} className="section section-divider bg-slate-800/50 relative overflow-hidden">
         <div className="hidden md:block">
           <GlowBg color="primary" position="center" size="sm" blur={160} />
         </div>
@@ -645,14 +957,52 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* ===== PHONES: sticky bar after the hero (Google Play + the two chapters) ===== */}
+      <div
+        inert={!stickyOn}
+        aria-hidden={!stickyOn}
+        className={`md:hidden fixed inset-x-0 bottom-0 z-50 border-t border-slate-700/70 bg-slate-950/95 backdrop-blur px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] transition-transform duration-300 motion-reduce:transition-none ${
+          stickyOn ? 'translate-y-0' : 'translate-y-full'
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          <a href={playStoreUrl('sticky', locale)} target="_blank" rel="noopener noreferrer" className="flex-shrink-0">
+            <Image src={playBadge(locale)} alt={playAlt} width={646} height={250} className="h-10 w-auto" />
+          </a>
+          <nav aria-label={t('home.chapters.nav')} className="ml-auto min-w-0">
+            <ul className="flex rounded-lg border border-slate-700 bg-slate-900 p-0.5">
+              {chapters.map((ch) => {
+                const on = inChapter === ch.id;
+                return (
+                  <li key={ch.id}>
+                    <a
+                      href={`#${ch.id}`}
+                      aria-current={on ? 'true' : undefined}
+                      className={`flex min-h-[40px] items-center gap-1.5 rounded-md px-2 min-[380px]:px-2.5 text-sm font-semibold ${
+                        on ? 'bg-slate-700/80 text-white' : 'text-slate-400'
+                      }`}
+                    >
+                      <NumBadge n={ch.n} accent={ch.accent} size="bar" active={on} />
+                      {ch.name}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        </div>
+      </div>
+
       {showBackToTop && (
         <button
           type="button"
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          className="fixed bottom-4 right-4 z-50 p-3 rounded-full bg-primary/90 text-slate-900 shadow-lg hover:bg-amber-400 transition-all"
+          onClick={() => window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })}
+          className={`fixed right-4 z-50 p-3 rounded-full bg-primary/90 text-slate-900 shadow-lg hover:bg-amber-400 transition-all motion-reduce:transition-none md:bottom-4 ${
+            stickyOn ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))]' : 'bottom-4'
+          }`}
           aria-label={t('nav.backToTop')}
         >
-          <FaArrowUp />
+          <FaArrowUp aria-hidden="true" />
         </button>
       )}
     </Layout>

@@ -913,21 +913,6 @@
       },
       "videoTitle": "Practice planning in MatchOps"
     },
-    "howItWorks": {
-      "title": "How it works",
-      "practices": {
-        "title": "Practices",
-        "desc": "Build practices from ready-made drills or drills you design yourself."
-      },
-      "matchDay": {
-        "title": "Match day",
-        "desc": "Create line-ups and match plans for your games. During games you log goals and assists in a few taps."
-      },
-      "after": {
-        "title": "After the final whistle",
-        "desc": "After the final whistle your stats and match sheet are ready automatically."
-      }
-    },
     "alt": {
       "timer": "Match clock at 17:48 with the score, the Goal for us and Opponent +1 buttons and the next substitution",
       "planner": "Plan a set of games, such as a tournament, in one go: each player's total minutes colour-coded, with the line-up on the field",
@@ -954,18 +939,11 @@
       "trainingAttendance": "Attendance: 12 of 14 here, the absent players marked"
     },
     "video": {
-      "eyebrow": "Watch the video",
-      "title": "From game plan to match report",
-      "desc": "A short video shows how a match day runs with MatchOps.",
       "heroTitle": "MatchOps: from game plan to match report",
-      "play": "Watch the video",
-      "matchDay": "Also watch: Match day with MatchOps",
-      "channel": "All videos on YouTube"
+      "play": "Watch the video"
     },
     "training": {
-      "eyebrow": "New: practice planning",
       "title": "What's on at tomorrow's practice?",
-      "intro": "In the Training tab you build a practice from ready-made drills or drills you design yourself. On the pitch you can easily follow the practice plan.",
       "spotlights": {
         "library": {
           "eyebrow": "Drills",
@@ -980,7 +958,7 @@
         "draw": {
           "eyebrow": "Your own drills",
           "title": "Draw and design a drill",
-          "desc": "Use the full pitch, a half, a quarter, an eighth or an area of your own size. Futsal has its own court. Add players, cones, goals, gates and benches with your finger, and draw passes and runs. Lengths show in metres as you draw. Build the drill in phases and show it to the players as an animation.",
+          "desc": "Use the full pitch, a half, a quarter, an eighth or a practice area of your own size. Futsal has its own court. Add players, cones, goals, gates and benches, and draw passes and runs. Lengths show in metres as you draw. Build the drill in phases and show it to the players as an animation.",
           "video": "Watch: Draw a drill"
         },
         "run": {
@@ -1002,21 +980,6 @@
           "title": "Keep track of attendance if you want",
           "desc": "Turn on attendance in the Training settings and mark who is there on the spot."
         }
-      }
-    },
-    "steps": {
-      "title": "Match day in three steps",
-      "plan": {
-        "title": "Plan",
-        "desc": "Plan line-ups and substitutions ahead, even for a whole tournament day. If someone can't make it after all, the plan adapts automatically."
-      },
-      "rotate": {
-        "title": "Rotate",
-        "desc": "The game clock, the substitution timer and the score are in one view. You see the next substitution: who comes on, who goes off. Log match events in a few taps."
-      },
-      "record": {
-        "title": "Record",
-        "desc": "After the game the match sheet details are ready and the match report can be shared. Stats build up from every game on their own."
       }
     },
     "spotlights": {
@@ -1050,7 +1013,7 @@
       "title": "More tools for match day",
       "tacticalBoard": {
         "title": "Tactics board",
-        "desc": "Draw situations and runs at half-time so the players see what you mean."
+        "desc": "Draw situations and runs at half-time so the players get your message more easily."
       },
       "matchReport": {
         "title": "Match report",
@@ -1061,8 +1024,8 @@
         "desc": "See each player's spread of positions over a longer period."
       },
       "nextMatch": {
-        "title": "Know when to leave",
-        "desc": "Home shows the next match's kick-off, venue and pitch, with driving directions. Tell it where you leave from and when you need to be there, and it works out when to set off."
+        "title": "An estimate of when to leave",
+        "desc": "Home shows the next match's kick-off, venue and pitch, with driving directions. Tell it where you leave from and when you need to be there, and it works out a rough time to set off."
       },
       "officialRules": {
         "title": "Rules",
@@ -1097,7 +1060,7 @@
         },
         "formations": {
           "title": "Formations",
-          "desc": "Pick a ready formation and the players take their places on the field."
+          "desc": "Pick a ready formation and the players take their places on the field the way you want."
         },
         "positions": {
           "title": "Positions played",
@@ -1206,7 +1169,119 @@
       "mute": "Mute music",
       "unmute": "Unmute music",
       "music": "Music",
-      "youtube": "Watch on YouTube"
+      "youtube": "Watch on YouTube",
+      "fullscreen": "Full screen",
+      "exitFullscreen": "Exit full screen"
+    },
+    "fork": {
+      "title": "What can you do with MatchOps?",
+      "seeHow": "See how",
+      "training": [
+        "45 ready-made drills",
+        "Draw your own drills",
+        "Take the practice to the pitch"
+      ],
+      "matchDay": [
+        "Line-ups and substitutions planned ahead",
+        "Goals and assists in a few taps",
+        "Match sheet details ready"
+      ]
+    },
+    "chapters": {
+      "training": {
+        "name": "Practices",
+        "promise": "Build a practice from ready-made or your own drills and take it to the pitch."
+      },
+      "matchDay": {
+        "name": "Match day",
+        "title": "From line-up to match sheet",
+        "promise": "Plan line-ups and substitutions ahead, log goals during the game and get the match sheet details ready."
+      },
+      "nav": "Jump to section",
+      "hideVideo": "Hide video"
+    },
+    "slides": {
+      "training": {
+        "library": {
+          "line": "Ready-made drills with pictures. Filter, save favourites and make them your own."
+        },
+        "build": {
+          "line": "Pick a theme, get suggestions and arrange the drills on a timeline."
+        },
+        "draw": {
+          "line": "Players, equipment, passes and runs on the pitch. Show the drill as an animation."
+        },
+        "run": {
+          "line": "Your phone shows the drill and the time left. Works offline."
+        },
+        "share": {
+          "line": "Send the practice as images or a PDF to WhatsApp or email."
+        },
+        "attendance": {
+          "title": "Attendance, if you want",
+          "line": "Mark on the spot who is at practice."
+        }
+      },
+      "matchDay": {
+        "planner": {
+          "line": "Line-ups and substitutions ready for several matches at once."
+        },
+        "rotate": {
+          "title": "Game clock and substitutions",
+          "line": "You see the next substitution: who comes on, who goes off.",
+          "desc": "The game clock, the substitution timer and the score are in one view. You see the next substitution: who comes on, who goes off. Log match events in a few taps."
+        },
+        "goals": {
+          "line": "Goals and assists take just a few taps."
+        },
+        "lineup": {
+          "line": "Pick a ready formation and the players take their places on the field the way you want."
+        },
+        "attendance": {
+          "title": "Someone couldn't make it?",
+          "line": "Remove the absent player from the line-up with one tap and the plan adapts."
+        },
+        "taso": {
+          "line": "The score, the line-up and the goals with their minutes in one place."
+        },
+        "report": {
+          "line": "A few lines under ready headings and the report is ready to share."
+        }
+      }
+    },
+    "carousel": {
+      "readMore": "Read more",
+      "readLess": "Show less",
+      "roleCarousel": "carousel",
+      "roleSlide": "card",
+      "slide": "{{n}} / {{total}}",
+      "dot": "Show card {{n}}"
+    },
+    "share": {
+      "pdfLink": "See a sample PDF",
+      "pdfMeta": "PDF, {{pages}} pp.",
+      "alt": "A practice shared to the parents' group chat: the overview and two drill pictures, with page 1 of the PDF behind"
+    },
+    "shared": {
+      "title": "Everything in one app",
+      "subtitle": "Your practices and matches add up to one picture.",
+      "stats": "Matches, goals, assists and positions build up automatically. Export to Excel when you need to.",
+      "futsal": "A futsal court for matches and practices, with futsal stats on their own.",
+      "eu": {
+        "title": "Data in the EU",
+        "desc": "Your data is never sold or used for advertising."
+      },
+      "free": {
+        "title": "Free, no ads",
+        "desc": "Works offline too."
+      }
+    },
+    "moreTools": {
+      "alsoInApp": "Also in the app",
+      "more": "and {{count}} more",
+      "overtime": "Extra time",
+      "excel": "Excel",
+      "summaryMobile": "More tools and all features"
     }
   }
 }
