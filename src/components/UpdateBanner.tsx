@@ -15,6 +15,8 @@ interface UpdateBannerProps {
   onUpdate: () => void;
   /** "Myöhemmin": hide for the rest of this session. */
   onLater: () => void;
+  /** The last "Päivitä nyt" did not get the new version in control: a short note to try again. */
+  notReady?: boolean;
 }
 
 /**
@@ -26,7 +28,7 @@ interface UpdateBannerProps {
  * role="status", not a dialog: the card is not modal, and a dialog role would
  * count as "a dialog is open" for the calm-moment check (dialogOpen()).
  */
-const UpdateBanner: React.FC<UpdateBannerProps> = ({ phase, notes, onUpdate, onLater }) => {
+const UpdateBanner: React.FC<UpdateBannerProps> = ({ phase, notes, onUpdate, onLater, notReady }) => {
   const { t } = useTranslation();
   const hasNotes = !!notes && notes.length > 0;
   const updating = phase === 'updating';
@@ -68,6 +70,12 @@ const UpdateBanner: React.FC<UpdateBannerProps> = ({ phase, notes, onUpdate, onL
               </p>
             )}
           </div>
+
+          {notReady && !updating ? (
+            <p className="shrink-0 text-[13px] font-medium text-ink-2">
+              {t("updateBanner.notReadyHint", "Päivitys ei ole vielä valmis. Yritä hetken päästä uudelleen.")}
+            </p>
+          ) : null}
 
           <div className="mt-1 flex shrink-0 flex-wrap items-center justify-center gap-2">
             <button onClick={onLater} disabled={updating} className={secondaryButtonStyle}>

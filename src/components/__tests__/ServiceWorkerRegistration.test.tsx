@@ -5,6 +5,7 @@ import ServiceWorkerRegistration, {
   CONTROLLER_CHANGE_TIMEOUT_MS,
   UPDATE_CHECK_TIMEOUT_MS,
   CHECK_RETRY_DELAYS_MS,
+  LATER_REARM_MS,
   dialogOpen,
   isSafeToApplyUpdate,
   updateBlockers,
@@ -38,11 +39,12 @@ jest.mock('../UpdateBanner', () => ({
   default: function MockUpdateBanner(props: {
     phase: string;
     notes?: string[];
+    notReady?: boolean;
     onUpdate: () => void;
     onLater: () => void;
   }) {
     return (
-      <div data-testid="update-banner" data-phase={props.phase}>
+      <div data-testid="update-banner" data-phase={props.phase} data-not-ready={String(!!props.notReady)}>
         {(props.notes ?? ['GENERIC']).join(' | ')}
         <button onClick={props.onUpdate}>Päivitä nyt</button>
         <button onClick={props.onLater}>Myöhemmin</button>
@@ -94,6 +96,24 @@ const advance = async (ms: number) => {
 };
 
 const prompt = () => screen.queryByTestId('update-banner');
+
+/** The app goes to the background for `ms`, then comes back. */
+const backgroundFor = async (ms: number) => {
+  const setVisibility = (state: DocumentVisibilityState) =>
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+  setVisibility('hidden');
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await act(async () => {
+    jest.advanceTimersByTime(ms);
+  });
+  setVisibility('visible');
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await settle();
+};
 
 describe('ServiceWorkerRegistration', () => {
   let registration: {
@@ -161,6 +181,7 @@ describe('ServiceWorkerRegistration', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
     // Still mounted here (cleanup runs after): the store update re-renders it.
     act(() => setHomeShowing(false));
     setMatchLive(false);
@@ -361,6 +382,43 @@ describe('ServiceWorkerRegistration', () => {
       expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
     });
 
+    /** @edge-case */
+    it('waits for a newer version that is still installing, then activates that one', async () => {
+      const stale = makeWorker('deploy-1');
+      registration.waiting = stale;
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+
+      const newest = makeWorker('deploy-2', 'installing');
+      activateOnSkipWaiting(newest);
+      registration.update.mockImplementation(async () => {
+        if (registration.installing || registration.waiting === newest) return;
+        registration.installing = newest;
+        // Still downloading for a few seconds.
+        setTimeout(() => {
+          registration.installing = null;
+          registration.waiting = newest;
+          newest.setState('installed');
+        }, 5_000);
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('Päivitä nyt'));
+      });
+      await flush();
+      expect(prompt()).toHaveAttribute('data-phase', 'updating');
+      expect(stale.postMessage).not.toHaveBeenCalled();
+      expect(newest.postMessage).not.toHaveBeenCalled();
+
+      await advance(5_000);
+      await settle();
+      expect(stale.postMessage).not.toHaveBeenCalled();
+      expect(newest.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+      expect(navigateToAppRoot).toHaveBeenCalledTimes(1);
+      expect(screen.getAllByTestId('update-banner')).toHaveLength(1);
+    });
+
     it('a stalled server check does not stop it: the waiting version is activated', async () => {
       const worker = makeWorker('new');
       activateOnSkipWaiting(worker);
@@ -396,9 +454,14 @@ describe('ServiceWorkerRegistration', () => {
       await flush();
       expect(worker.postMessage).toHaveBeenCalledTimes(1);
 
+      expect(prompt()).toHaveAttribute('data-phase', 'updating');
+      expect(prompt()).toHaveAttribute('data-not-ready', 'false');
+
       await advance(CONTROLLER_CHANGE_TIMEOUT_MS);
       expect(navigateToAppRoot).not.toHaveBeenCalled();
+      // Back to "Päivitä nyt", with the "not ready yet" note.
       expect(prompt()).toHaveAttribute('data-phase', 'available');
+      expect(prompt()).toHaveAttribute('data-not-ready', 'true');
 
       activateOnSkipWaiting(worker);
       await act(async () => {
@@ -457,7 +520,22 @@ describe('ServiceWorkerRegistration', () => {
       expect(navigateToAppRoot).not.toHaveBeenCalled();
     });
 
-    it('asks again when the app returns from the background', async () => {
+    it('a quick app switch keeps it hidden', async () => {
+      registration.waiting = makeWorker('new');
+      setHomeShowing(true);
+      render(<ServiceWorkerRegistration />);
+      await settle();
+      fireEvent.click(screen.getByText('Myöhemmin'));
+
+      await backgroundFor(60_000);
+      expect(prompt()).not.toBeInTheDocument();
+      // Just under the threshold still counts as the same session.
+      await backgroundFor(LATER_REARM_MS - 1);
+      await advance(PENDING_CHECK_MS);
+      expect(prompt()).not.toBeInTheDocument();
+    });
+
+    it('asks again when the app returns after a long time in the background', async () => {
       registration.waiting = makeWorker('new');
       setHomeShowing(true);
       render(<ServiceWorkerRegistration />);
@@ -465,11 +543,9 @@ describe('ServiceWorkerRegistration', () => {
       fireEvent.click(screen.getByText('Myöhemmin'));
       expect(prompt()).not.toBeInTheDocument();
 
-      await act(async () => {
-        document.dispatchEvent(new Event('visibilitychange'));
-      });
-      await settle();
+      await backgroundFor(LATER_REARM_MS);
       expect(prompt()).toBeInTheDocument();
+      expect(navigateToAppRoot).not.toHaveBeenCalled();
     });
 
     it('asks again at the next launch', async () => {
@@ -583,6 +659,10 @@ describe('ServiceWorkerRegistration', () => {
       render(<ServiceWorkerRegistration />);
       await settle();
       act(() => controllerChange?.());
+      await settle();
+      await advance(PENDING_CHECK_MS * 6);
+      act(() => setHomeShowing(false));
+      act(() => setHomeShowing(true));
       await settle();
       expect(navigateToAppRoot).not.toHaveBeenCalled();
       expect(prompt()).toBeInTheDocument();

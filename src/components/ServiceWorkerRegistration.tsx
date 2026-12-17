@@ -41,7 +41,8 @@ import {
  *    deploy and asked again - one prompt per deploy. A newer deploy arriving
  *    while the card is up only refreshes its notes.
  * 4. "Myöhemmin" hides the card for the rest of this session; it asks again
- *    at the next launch or when the app returns from the background.
+ *    at the next launch or when the app returns after at least LATER_REARM_MS
+ *    in the background (a quick app switch keeps it hidden).
  * 5. Nothing reloads by itself. Not even when another tab activated the new
  *    version: the card then offers the reload.
  * 6. No "Updated" note after the reload: the notes were in the prompt.
@@ -73,6 +74,13 @@ export const UPDATE_CHECK_TIMEOUT_MS = 20_000;
  * in this session instead of only at the next hourly check.
  */
 export const CHECK_RETRY_DELAYS_MS = [15_000, 60_000] as const;
+
+/**
+ * "Myöhemmin" lasts for the session: it asks again at the next launch, or when
+ * the app comes back after being in the background at least this long. A quick
+ * switch to another app (a message, the camera) does not count as a new session.
+ */
+export const LATER_REARM_MS = 30 * 60_000;
 
 const CHECK_TIMED_OUT = Symbol('update check timed out');
 
@@ -245,6 +253,8 @@ export default function ServiceWorkerRegistration() {
   const [phase, setPhase] = useState<UpdatePromptPhase>('available');
   const [dismissed, setDismissed] = useState(false);
   const [shown, setShown] = useState(false);
+  // "Päivitä nyt" did not get the new version in control: say so on the card.
+  const [notReady, setNotReady] = useState(false);
   const applyRef = useRef<() => void>(() => {});
 
   // The running release is the one whose notes count as seen (they were in the
@@ -316,11 +326,14 @@ export default function ServiceWorkerRegistration() {
       const reg = registration;
       if (!reg) return;
       applying = true;
+      setNotReady(false);
       setPhase('updating');
-      const giveUp = (message: string, error?: unknown) => {
+      const giveUp = (message: string, error?: unknown, hint = true) => {
         applying = false;
         if (disposed) return;
+        // Back to "Päivitä nyt", with a short note that it was not ready yet.
         setPhase('available');
+        if (hint) setNotReady(true);
         logger.warn(message, error);
       };
       try {
@@ -338,7 +351,7 @@ export default function ServiceWorkerRegistration() {
         }
         const worker = reg.waiting;
         if (!worker) {
-          giveUp('[PWA] No waiting version any more - nothing to apply');
+          giveUp('[PWA] No waiting version any more - nothing to apply', undefined, false);
           setOffer(null);
           return;
         }
@@ -417,10 +430,16 @@ export default function ServiceWorkerRegistration() {
     };
     navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
 
+    let hiddenAt: number | null = null;
     const handleVisibilityChange = () => {
-      if (document.visibilityState !== 'visible') return;
-      // Back from the background: "Myöhemmin" only lasted for that session.
-      setDismissed(false);
+      if (document.visibilityState !== 'visible') {
+        hiddenAt = Date.now();
+        return;
+      }
+      // Back after a long time in the background: a new session, so "Myöhemmin"
+      // has run out. A quick app switch keeps it.
+      if (hiddenAt !== null && Date.now() - hiddenAt >= LATER_REARM_MS) setDismissed(false);
+      hiddenAt = null;
       if (!registration) return;
       const reg = registration;
       void checkForUpdates(reg, 'visibility-change', true).then(() => refreshOffer('resume'));
@@ -516,5 +535,13 @@ export default function ServiceWorkerRegistration() {
   if (!offer || dismissed) return null;
   // While updating the card stays (the reload follows); otherwise only on Home.
   if (phase !== 'updating' && !(shown && homeShowing)) return null;
-  return <UpdateBanner phase={phase} notes={offer.notes} onUpdate={updateNow} onLater={later} />;
+  return (
+    <UpdateBanner
+      phase={phase}
+      notes={offer.notes}
+      notReady={notReady && phase === 'available'}
+      onUpdate={updateNow}
+      onLater={later}
+    />
+  );
 }

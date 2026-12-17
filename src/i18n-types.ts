@@ -4712,6 +4712,7 @@ export type TranslationKey =
   | 'unifiedTeamModal.tournamentPlacementFor'
   | 'updateBanner.laterButton'
   | 'updateBanner.message'
+  | 'updateBanner.notReadyHint'
   | 'updateBanner.title'
   | 'updateBanner.updateNowButton'
   | 'updateBanner.updatingButton'

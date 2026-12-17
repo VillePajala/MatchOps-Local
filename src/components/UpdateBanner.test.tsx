@@ -67,6 +67,17 @@ describe('UpdateBanner', () => {
     expect(screen.getByRole('button', { name: /Päivitetään|Updating/ })).toBeInTheDocument();
   });
 
+  it('after a try that did not finish: "Päivitä nyt" again, with a short note', () => {
+    renderBanner({ notReady: true });
+    expect(updateButton()).toBeEnabled();
+    expect(screen.getByText(/ei ole vielä valmis|isn't ready yet/)).toBeInTheDocument();
+  });
+
+  it('no note normally', () => {
+    renderBanner();
+    expect(screen.queryByText(/ei ole vielä valmis|isn't ready yet/)).not.toBeInTheDocument();
+  });
+
   /** Not a dialog: it must not count as "a dialog is open" for the calm-moment check. */
   it('is a status card, not a dialog', () => {
     renderBanner();

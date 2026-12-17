@@ -2342,7 +2342,8 @@
     "message": "Uusia ominaisuuksia ja parannuksia.",
     "updateNowButton": "Päivitä nyt",
     "updatingButton": "Päivitetään…",
-    "laterButton": "Myöhemmin"
+    "laterButton": "Myöhemmin",
+    "notReadyHint": "Päivitys ei ole vielä valmis. Yritä hetken päästä uudelleen."
   },
   "installPrompt": {
     "message": "Asenna MatchOps Local saadaksesi nopeamman ja offline-toimivan kokemuksen!",
