@@ -300,12 +300,25 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
   // Render data summary grid
   const renderDataSummary = (counts: MigrationCounts) => {
     const items = [
-      { key: 'games', count: counts.games },
-      { key: 'players', count: counts.players },
-      { key: 'teams', count: counts.teams },
-      { key: 'seasons', count: counts.seasons },
-      { key: 'tournaments', count: counts.tournaments },
-      { key: 'personnel', count: counts.personnel },
+      { key: 'games', label: translateEntity('games'), count: counts.games },
+      { key: 'players', label: translateEntity('players'), count: counts.players },
+      { key: 'teams', label: translateEntity('teams'), count: counts.teams },
+      { key: 'seasons', label: translateEntity('seasons'), count: counts.seasons },
+      { key: 'tournaments', label: translateEntity('tournaments'), count: counts.tournaments },
+      { key: 'personnel', label: translateEntity('personnel'), count: counts.personnel },
+      // The training planner (r31): a coach who uses only Treenit saw "No data found".
+      { key: 'drills', label: t('migration.summary.drills', 'Drills', { count: counts.drills ?? 0 }), count: counts.drills ?? 0 },
+      {
+        key: 'trainingSessions',
+        label: t('migration.summary.trainingSessions', 'Practice sessions', { count: counts.trainingSessions ?? 0 }),
+        count: counts.trainingSessions ?? 0,
+      },
+      {
+        key: 'playtimePlans',
+        label: t('migration.summary.playtimePlans', 'Playing-time plans'),
+        count: counts.playtimePlans ?? 0,
+      },
+      { key: 'warmupPlan', label: translateEntity('warmupPlan'), count: counts.warmupPlan ? 1 : 0 },
     ].filter(item => item.count > 0);
 
     if (items.length === 0) {
@@ -318,9 +331,9 @@ const MigrationWizard: React.FC<MigrationWizardProps> = ({
 
     return (
       <div className="grid grid-cols-2 gap-2 text-sm">
-        {items.map(({ key, count }) => (
+        {items.map(({ key, label, count }) => (
           <div key={key} className="flex justify-between text-ink-2">
-            <span>{translateEntity(key)}</span>
+            <span>{label}</span>
             <span className="text-ink-3">{count}</span>
           </div>
         ))}

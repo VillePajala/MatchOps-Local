@@ -19,6 +19,19 @@
 import logger from '@/utils/logger';
 import { validateUserId } from '@/datastore/userDatabase';
 import { generateFullBackupJson } from '@/utils/fullBackup';
+import type { ContentEntityType } from '@/datastore/syncedEntities';
+import {
+  MASTER_ROSTER_KEY,
+  PERSONNEL_KEY,
+  PLAYTIME_PLANS_KEY,
+  SAVED_GAMES_KEY,
+  SEASONS_LIST_KEY,
+  TEAMS_INDEX_KEY,
+  TOURNAMENTS_LIST_KEY,
+  TRAINING_DRILLS_KEY,
+  TRAINING_SESSIONS_KEY,
+  WARMUP_PLAN_KEY,
+} from '@/config/storageKeys';
 
 /** Object store holding the snapshot records. */
 const SNAPSHOT_STORE = 'snapshots';
@@ -49,6 +62,39 @@ export interface SnapshotSummary {
   players: number;
   seasons: number;
   tournaments: number;
+  /** The training planner (r31; absent in restore points stored before it). */
+  drills?: number;
+  trainingSessions?: number;
+}
+
+/**
+ * The backup key each content type (syncedEntities.ts) is stored under. A Record
+ * over ContentEntityType: a new content type cannot be left out of the "is this
+ * restore point empty" check (r31 - a Treenit-only device had no automatic ones).
+ */
+const CONTENT_BACKUP_KEYS: Record<ContentEntityType, string> = {
+  games: SAVED_GAMES_KEY,
+  players: MASTER_ROSTER_KEY,
+  teams: TEAMS_INDEX_KEY,
+  seasons: SEASONS_LIST_KEY,
+  tournaments: TOURNAMENTS_LIST_KEY,
+  personnel: PERSONNEL_KEY,
+  drills: TRAINING_DRILLS_KEY,
+  trainingSessions: TRAINING_SESSIONS_KEY,
+  playtimePlans: PLAYTIME_PLANS_KEY,
+  warmupPlan: WARMUP_PLAN_KEY,
+};
+
+/** Entries in a backed-up value: list length, record size, 0 for nothing. */
+function entryCount(value: unknown): number {
+  if (Array.isArray(value)) return value.length;
+  if (value && typeof value === 'object') return Object.keys(value).length;
+  return 0;
+}
+
+/** Whether a backup holds any record a coach made. */
+function backupHasContent(ls: Record<string, unknown>): boolean {
+  return Object.values(CONTENT_BACKUP_KEYS).some((key) => entryCount(ls[key]) > 0);
 }
 
 /** Metadata for a stored snapshot (everything except the heavy JSON payload). */
@@ -141,11 +187,15 @@ function summarize(json: string): SnapshotSummary {
   const players = ls['soccerMasterRoster'];
   const seasons = ls['soccerSeasons'];
   const tournaments = ls['soccerTournaments'];
+  const drills = ls[TRAINING_DRILLS_KEY];
+  const trainingSessions = ls[TRAINING_SESSIONS_KEY];
   return {
     games: games && typeof games === 'object' ? Object.keys(games).length : 0,
     players: Array.isArray(players) ? players.length : 0,
     seasons: Array.isArray(seasons) ? seasons.length : 0,
     tournaments: Array.isArray(tournaments) ? tournaments.length : 0,
+    drills: Array.isArray(drills) ? drills.length : 0,
+    trainingSessions: Array.isArray(trainingSessions) ? trainingSessions.length : 0,
   };
 }
 
@@ -200,7 +250,7 @@ export async function createSnapshot(userId?: string, reason: SnapshotReason = '
     const summary = summarize(json);
     // An automatic snapshot of nothing is skipped (review 10.7): after a mistaken
     // reset, empty daily copies would only crowd the list.
-    if (reason === 'auto' && summary.games + summary.players + summary.seasons + summary.tournaments === 0) {
+    if (reason === 'auto' && !backupHasContent(parsed.localStorage as Record<string, unknown>)) {
       logger.log('[backupSnapshots] Nothing to snapshot yet; auto restore point skipped');
       return null;
     }

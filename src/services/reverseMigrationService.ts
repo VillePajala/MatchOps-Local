@@ -21,6 +21,7 @@ import type { GameSubsCollection } from '@/utils/playtimePlanner/gameSubs';
 import type { GameThemesCollection } from '@/playbook/gameThemeTypes';
 import { hasCachedAccountFeature } from '@/hooks/useAccountFeatures';
 import type { Drill, TrainingSession } from '@/training/types';
+import { CONTENT_ENTITY_TABLES, CRITICAL_RECORD_KINDS, type ContentEntityTable } from '@/datastore/syncedEntities';
 import { PLAYBOOK_FEATURE } from '@/playbook/feature';
 import type { PlaytimePlanCollection } from '@/utils/playtimePlanner/types';
 import type { PlanLinksCollection } from '@/utils/playtimePlanner/planLinks';
@@ -580,9 +581,8 @@ async function performReverseMigration(
     // Report save failures as errors (critical failures for important data types)
     // or warnings (for less critical data like adjustments)
     if (saveFailures.length > 0) {
-      const criticalTypes = ['player', 'team', 'game', 'season', 'tournament', 'personnel'];
-      const criticalFailures = saveFailures.filter(f => criticalTypes.includes(f.entityType));
-      const otherFailures = saveFailures.filter(f => !criticalTypes.includes(f.entityType));
+      const criticalFailures = saveFailures.filter(f => CRITICAL_RECORD_KINDS.includes(f.entityType));
+      const otherFailures = saveFailures.filter(f => !CRITICAL_RECORD_KINDS.includes(f.entityType));
 
       // Report critical failures as errors
       for (const failure of criticalFailures.slice(0, MAX_FAILURES_TO_REPORT)) {
@@ -613,9 +613,7 @@ async function performReverseMigration(
     }
 
     // Check for critical save failures that should prevent success
-    const hasCriticalSaveFailures = saveFailures.some(f =>
-      ['player', 'team', 'game', 'season', 'tournament', 'personnel'].includes(f.entityType)
-    );
+    const hasCriticalSaveFailures = saveFailures.some(f => CRITICAL_RECORD_KINDS.includes(f.entityType));
 
     // Step 5: Switch to local mode FIRST (before deleting cloud data)
     // CRITICAL: We switch mode BEFORE deleting cloud data to prevent a scenario where:
@@ -1394,19 +1392,18 @@ function createEmptyCounts(): ReverseMigrationCounts {
 // =============================================================================
 
 /**
- * The tables whose rows mean "this account has data" (hasCloudData). Every table a
- * coach creates records in on their own; the rest hang off these (game events,
- * rosters, adjustments, themes, plan links) or always exist (user_settings).
+ * The tables whose rows mean "this account has data" (hasCloudData): the content
+ * types' tables from the shared list (syncedEntities.ts) - every table a coach creates
+ * records in on their own; the rest hang off these (game events, rosters, adjustments,
+ * themes, plan links) or always exist (user_settings).
  */
-type CloudDataTable =
-  | 'games' | 'players' | 'teams' | 'seasons'
-  | 'tournaments' | 'personnel' | 'drills' | 'training_sessions' | 'playtime_plans' | 'warmup_plans';
+type CloudDataTable = ContentEntityTable;
 /** Checked first, one at a time (most accounts have games). */
 export const CLOUD_DATA_PRIMARY_TABLES: readonly CloudDataTable[] = ['games', 'players', 'teams', 'seasons'];
-/** Checked together when none of the first ones has rows. */
-export const CLOUD_DATA_OTHER_TABLES: readonly CloudDataTable[] = [
-  'tournaments', 'personnel', 'drills', 'training_sessions', 'playtime_plans', 'warmup_plans',
-];
+/** Checked together when none of the first ones has rows: every other content table. */
+export const CLOUD_DATA_OTHER_TABLES: readonly CloudDataTable[] = Object.values(CONTENT_ENTITY_TABLES).filter(
+  (table) => !CLOUD_DATA_PRIMARY_TABLES.includes(table),
+);
 
 /**
  * Check if user has any data in Supabase.
@@ -1586,6 +1583,9 @@ export async function getCloudDataSummary(): Promise<ReverseMigrationCounts> {
     const warmupPlan = await cloudStore.getWarmupPlan();
     logger.info('[ReverseMigrationService] getCloudDataSummary: fetching settings');
     const settings = await cloudStore.getSettings();
+    // The training planner (r31): for a coach who uses only Treenit, all there is.
+    logger.info('[ReverseMigrationService] getCloudDataSummary: fetching training planner');
+    const [drills, trainingSessions] = await Promise.all([cloudStore.getDrills(), cloudStore.getTrainingSessions()]);
     logger.info('[ReverseMigrationService] getCloudDataSummary: all core data fetched');
 
     // Count team rosters
@@ -1621,6 +1621,8 @@ export async function getCloudDataSummary(): Promise<ReverseMigrationCounts> {
       playerAdjustments: adjustmentCount,
       warmupPlan: warmupPlan !== null,
       settings: settings !== null,
+      drills: drills.length,
+      trainingSessions: trainingSessions.length,
     };
   } catch (error) {
     // Wrap errors with user-friendly messages
