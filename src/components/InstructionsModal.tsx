@@ -18,7 +18,9 @@ import {
   HiOutlineArrowUturnRight,
   HiOutlineXMark,
   HiOutlineChevronDown,
+  HiOutlinePlayCircle,
 } from 'react-icons/hi2';
+import { featureVideo, type FeatureVideoId } from '@/config/featureVideos';
 
 /** A section the guide can be opened at (expanded and scrolled to the top). */
 export type GuideSectionId = 'drawDrill';
@@ -110,7 +112,7 @@ const DRAW_LINES: ReadonlyArray<readonly [string, string, string]> = [
 ];
 
 const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, section, layerClass }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   // Basic layout has no tabs: describe its short Home instead (R8). Unknown
   // (loading) is treated as full, matching the app's default.
   const isBasic = useAppLayout() === 'basic';
@@ -141,6 +143,35 @@ const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, onClose, 
         />
 
         <div className="flex-1 overflow-y-auto min-h-0 px-4 pt-2 pb-8 space-y-3 font-ui">
+          {/* === VIDEOS (r28 O2, owner option B): first, closed like the rest; they open in YouTube. === */}
+          <GuideSection title={t('appGuide.videosTitle', 'Videos')} testId="guide-videos">
+            <ul className="-mx-2 -my-1">
+              {([
+                ['treenit', t('appGuide.trainingTitle', 'Training')],
+                ['drawDrill', t('appGuide.drawTitle', 'Draw a drill')],
+              ] as [FeatureVideoId, string][]).map(([id, name], i) => {
+                const video = featureVideo(id, i18n?.language);
+                return (
+                  <li key={id} className={i ? 'border-t border-hairline' : undefined}>
+                    <a
+                      href={video.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex min-h-14 items-center gap-3.5 rounded-xl px-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-action"
+                      data-testid={`guide-video-${id}`}
+                    >
+                      <HiOutlinePlayCircle aria-hidden="true" className="h-[26px] w-[26px] flex-shrink-0 text-action" />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="text-base font-semibold text-ink">{name}</span>
+                        <span className="text-[13px] text-ink-3">{t('appGuide.videoSub', '{{length}} · opens in YouTube', { length: video.length })}</span>
+                      </span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </GuideSection>
+
           {/* === HOME: the club hub === */}
           <GuideSection title={t('appGuide.homeTitle', 'Home — your club hub')}>
             {isBasic ? (

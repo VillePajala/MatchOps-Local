@@ -1,14 +1,17 @@
 'use client';
 
 import { useTranslation } from 'react-i18next';
+import InAppPageBar from '@/components/InAppPageBar';
+import { leaveInAppPage } from '@/utils/inAppPages';
 import Link from 'next/link';
 
 export function TermsOfServiceClient() {
   const { t } = useTranslation();
 
   return (
-    <div className="fixed inset-0 overflow-y-auto bg-slate-900 text-slate-100 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))] px-4">
+    <div className="fixed inset-0 overflow-y-auto bg-slate-900 text-slate-100 pb-[max(3rem,env(safe-area-inset-bottom))] px-4">
       <div className="max-w-3xl mx-auto">
+        <InAppPageBar />
         <h1 className="text-3xl font-bold mb-2">{t('termsOfService.title')}</h1>
         <p className="text-slate-400 mb-1">{t('termsOfService.lastUpdated')}</p>
         <p className="text-slate-500 text-sm mb-8">{t('termsOfService.version')}</p>
@@ -250,8 +253,9 @@ export function TermsOfServiceClient() {
 
         <div className="mt-8">
           <button
-            onClick={() => window.close()}
-            className="text-action hover:underline"
+            type="button"
+            onClick={leaveInAppPage}
+            className="inline-flex min-h-11 items-center text-action hover:underline"
           >
             ← {t('common.backButton')}
           </button>

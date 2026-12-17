@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { drill, session } from '../../../tests/fixtures/training';
 import PracticeCard from '../PracticeCard';
 import type { DrillDiagram, GroupsBlock, TrainingSession } from '../types';
@@ -316,6 +316,26 @@ describe('PracticeCard: the session at a glance', () => {
     jest.useFakeTimers({ now: new Date(2026, 11, 9, 17, 45) });
     renderCard(cardSession());
     expect(currentBlocks()).toEqual([]);
+  });
+
+  /**
+   * r28 O8 (owner): opened late, the clock highlights a later block, but Start begins from the first -
+   * the button says "Start from the beginning" and a quiet line names the block on schedule now.
+   * @critical
+   */
+  it('opened late: "Start from the beginning" with the block on schedule now; on time or another day plain Start', () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 8, 18, 5) });
+    const s = cardSession();
+    renderCard(s);
+    expect(currentBlocks()).toEqual([2]);
+    expect(screen.getByTestId('timer-start')).toHaveTextContent('Start from the beginning');
+    // The third block (on now by the clock) is the groups part.
+    expect(screen.getByTestId('timer-schedule-now')).toHaveTextContent(/^On schedule now: In groups$/);
+    cleanup();
+    jest.useFakeTimers({ now: new Date(2026, 11, 9, 17, 45) });
+    renderCard(s);
+    expect(screen.getByTestId('timer-start')).toHaveTextContent(/^Start$/);
+    expect(screen.queryByTestId('timer-schedule-now')).not.toBeInTheDocument();
   });
 
   it('Edit and Close reach the Training tab', () => {

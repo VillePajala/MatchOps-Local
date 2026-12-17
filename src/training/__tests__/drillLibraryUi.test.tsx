@@ -28,7 +28,8 @@ import TrainingModal from '../TrainingModal';
 import { TRAINING_FOR_EVERYONE, isTrainingVisible } from '../feature';
 import DrillEditor from '../DrillEditor';
 import { diagramAtFrame, diagramAspect, displayAspect, displayTurned } from '../diagram';
-import { ZOOM_FIT, boardToBox, boxToBoard, clampView, fitBoard, pinchView, viewWindow } from '../DiagramFullscreen';
+import { FORM_CARD_FRAME, ZOOM_FIT, boardToBox, boxToBoard, clampView, fitBoard, formCardFit, formPictureFit, pinchView, viewWindow } from '../DiagramFullscreen';
+import { FEATURE_VIDEOS } from '@/config/featureVideos';
 import { drawDiagram } from '../sharePractice';
 import { COLOR_HEX } from '../diagramShapes';
 import { __resetModalHardwareBackForTests } from '@/hooks/useModalHardwareBack';
@@ -1180,6 +1181,8 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
       'diagram-colors',
       'diagram-multi',
       'diagram-guide-open',
+      // r28 O2 (owner option C): the drawing video, right under the guide.
+      'diagram-video-open',
       'diagram-clear',
     ]);
     // Gone from the menu: the size, the ready layouts and the three phase rows.
@@ -1198,7 +1201,8 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
     // Without a piece picker (every area but the quarter and the eighth) it fits a 360 x 780 phone without
     // scrolling: the rows' heights (the label, the pictogram row, five 48 px rows, the 56 px two-line row,
     // two separators, the padding) under the menu's cap (72 % of the height). With one it scrolls.
-    const heights = 26 + 82 + 48 * 4 + 56 + 2 * 9 + 12;
+    // r28: + the video row (two lines, 56 px).
+    const heights = 26 + 82 + 48 * 4 + 56 * 2 + 2 * 9 + 12;
     expect(heights).toBeLessThanOrEqual(0.72 * 780);
     expect(heights).toBeLessThanOrEqual(780 - 118 - 60);
     // A pictogram switches the field and closes the menu.
@@ -1312,6 +1316,57 @@ describe('DrillDiagramEditor: r9 "..." menu, phase menu, hint line and guide (ow
     expect(active).toHaveTextContent('4');
     fireEvent.click(active);
     expect(screen.getByTestId('diagram-phase-menu-title')).toHaveTextContent('Phase 4 / 4');
+  });
+
+  /** r28 O2: the drawing video - a quiet link under the form's picture (option A) and a row in "..." (option C). */
+  it('the drawing video: under the empty card and the drawn picture, and in "..." under the guide; it opens outside', () => {
+    // This file's mocked i18n has no language: the app's default, Finnish (the texts are the English fallbacks).
+    const video = FEATURE_VIDEOS.drawDrill.fi;
+    const { unmount } = render(<DrillDiagramEditor value={null} onChange={jest.fn()} />);
+    const empty = screen.getByTestId('drill-form-video');
+    expect(empty).toHaveAttribute('href', video.url);
+    expect(empty).toHaveAttribute('target', '_blank');
+    expect(empty).toHaveTextContent(`Watch the video (${video.length})`);
+    unmount();
+    renderEditor(<DrillDiagramEditor value={drill().diagram} onChange={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('diagram-actions-open'));
+    const row = screen.getByTestId('diagram-video-open');
+    expect(row).toHaveAttribute('href', video.url);
+    expect(row).toHaveAttribute('target', '_blank');
+    expect(row).toHaveTextContent(`Watch the videoDraw a drill · ${video.length} · YouTube`);
+    // A tap closes the menu (the video opens outside the app).
+    fireEvent.click(row);
+    expect(screen.queryByTestId('diagram-actions-menu')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('diagram-fullscreen-done'));
+    expect(screen.getByTestId('drill-form-video')).toHaveAttribute('href', video.url);
+  });
+
+  /**
+   * r28 O3: the drawn picture is never smaller than the empty "Piirrä harjoite" card was - the full card
+   * width where its shape allows, and a portrait picture (the half pitch, the default) as tall or taller.
+   * @critical
+   */
+  it('the form picture: at least the empty card\'s size on a phone, the full width where the shape allows', () => {
+    for (const [w, h] of [[380, 892], [328, 740], [412, 915]] as const) {
+      for (const area of ['full', 'half', 'quarter', 'eighth', 'grid'] as const) {
+        const spec = { ...drill().diagram!, area };
+        const card = formCardFit(w, h, spec);
+        const cardW = card.boxW + 2 * FORM_CARD_FRAME;
+        const cardH = card.boxH + 2 * FORM_CARD_FRAME;
+        const pic = formPictureFit(w, h, spec);
+        expect(pic.boxW).toBeLessThanOrEqual(w);
+        expect(pic.boxW).toBeGreaterThanOrEqual(cardW);
+        expect(pic.boxW * pic.boxH).toBeGreaterThanOrEqual(cardW * cardH);
+        // A wide picture fills the card's width (its height then follows its shape).
+        if (displayAspect(spec) >= 1) expect(pic.boxW).toBe(w);
+      }
+      // The owner's case: the default half pitch was drawn much smaller (r28 O3) - now both sides are larger.
+      const half = { ...drill().diagram!, area: 'half' as const };
+      const card = formCardFit(w, h, half);
+      const pic = formPictureFit(w, h, half);
+      expect(pic.boxH).toBeGreaterThanOrEqual(card.boxH + 2 * FORM_CARD_FRAME);
+      expect(pic.boxW).toBeGreaterThanOrEqual(card.boxW + 2 * FORM_CARD_FRAME);
+    }
   });
 
   /** @critical the "?" opens the guide at "Draw a drill" over the editor; back returns to the editor, not out of it. */

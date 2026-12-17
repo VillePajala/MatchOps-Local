@@ -19,6 +19,7 @@ import {
   HiOutlineSquare2Stack,
   HiOutlineMagnifyingGlassPlus,
   HiOutlinePencil,
+  HiOutlinePlayCircle,
   HiOutlineRectangleGroup,
   HiOutlineSwatch,
   HiOutlineTrash,
@@ -113,6 +114,8 @@ import {
   boardToBox,
   boxToBoard,
   fitBoard,
+  formCardFit,
+  formPictureFit,
   isZoomed,
   pinchView,
   turnedBoardStyle,
@@ -123,6 +126,8 @@ import {
   type ZoomView,
 } from './DiagramFullscreen';
 import { LABEL_NO_BREAK, softHyphenate } from './softHyphen';
+import FeatureVideoLink from '@/components/FeatureVideoLink';
+import { featureVideo } from '@/config/featureVideos';
 import type { AlignInput, BoardRect, SnapMode } from './diagram';
 import {
   PEN_PICKER_COLORS,
@@ -1670,7 +1675,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   }, []);
   // The form's preview: the container's width, never taller than about half the screen - shown
   // the one way every surface shows it (fitBoard: a half pitch turned, goal on the right).
-  const inlineFit = fitBoard({ w: containerW > 0 ? containerW : 340, h: Math.max(200, viewportH * 0.45) }, diagram, 340);
+  // r28 O3: as big as the empty "Piirrä harjoite" card or bigger (formPictureFit).
+  const inlineFit = formPictureFit(containerW, viewportH, diagram);
   /** The form's preview shows frame 1 (a phased drill says so with a badge). */
   const firstFrame = useMemo(() => diagramAtFrame(doc, 0), [doc]);
 
@@ -1706,7 +1712,10 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const next = Math.max(EDITOR_BAR_PX, b);
     setBarBottom((prev) => (prev === next ? prev : next));
   }, [fullscreen, slot.w, slot.h]);
-  const placed = planEditorLayout(slot, diagram, barBottom, inlineFit.boxW);
+  // The full screen's width before its slot is measured: the form preview's old size (kept as it was
+  // when r28 O3 made the form's picture larger - the editor's own layout does not change with it).
+  const editorFallbackW = fitBoard({ w: containerW > 0 ? containerW : 340, h: Math.max(200, viewportH * 0.45) }, diagram, 340).boxW;
+  const placed = planEditorLayout(slot, diagram, barBottom, editorFallbackW);
   /** A passing note (owner r16: the panels have no hint line): a refused turn; it goes after a few seconds. */
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
@@ -2453,6 +2462,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
   const areaShort = (a: DrillDiagramArea) => (a === 'full' ? t('training.diagram.areaShort.full', 'Full') : areaName(a));
   const areaChoices = areasFor(court);
   const menuItem = MENU_ROW;
+  /** The drawing video in the app's language (src/config/featureVideos.ts). */
+  const drawVideo = featureVideo('drawDrill', i18n?.language);
   const closeMenu = () => setMenu(null);
   const openMenu = (which: 'actions' | 'size' | 'item', from: 'bar' | 'sheet' | 'size' | 'item') => {
     const same = menu === which && menuFrom === from;
@@ -2724,6 +2735,26 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
             </span>
             <span className="flex-1">{t('training.diagram.howToDraw', 'How to draw')}</span>
           </button>
+          {/* r28 O2 (owner option C): the drawing video, right under the guide; it opens outside the app. */}
+          <a
+            href={drawVideo.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            role="menuitem"
+            onClick={closeMenu}
+            className={menuItem}
+            data-testid="diagram-video-open"
+          >
+            <span className={MENU_ICON} aria-hidden="true">
+              <HiOutlinePlayCircle className="h-[22px] w-[22px]" />
+            </span>
+            <span className="flex flex-1 flex-col">
+              <span>{t('training.video.watch', 'Watch the video')}</span>
+              <span className="text-[12.5px] font-medium leading-snug text-ink-3">
+                {t('training.video.drawMenuSub', 'Draw a drill · {{length}} · YouTube', { length: drawVideo.length })}
+              </span>
+            </span>
+          </a>
           <span className="mx-2 my-1.5 h-px bg-white/[0.07]" aria-hidden="true" />
           <button
             type="button"
@@ -2865,11 +2896,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
       // ("Mihin harjoite piirretään?"). The frame takes 8 px a side (2 px border + 6 px padding); the card may
       // stand a little taller than a picture (about half the screen) so it fills the width as the mock does.
       const hintId = `${entryId}-hint`;
-      const cardFit = fitBoard(
-        { w: (containerW > 0 ? containerW : 340) - 16, h: Math.max(200, viewportH * 0.52) - 16 },
-        diagram,
-        324,
-      );
+      const cardFit = formCardFit(containerW, viewportH, diagram);
       return (
         <div className="flex flex-col gap-2" data-testid="drill-diagram-editor">
           <div ref={wrapRef} className="flex w-full justify-center">
@@ -2901,6 +2928,14 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                 </span>
               </span>
             </button>
+          </div>
+          {/* r28 O2 (owner option A): the drawing video, quiet, under the picture. */}
+          <div className="flex justify-center">
+            <FeatureVideoLink
+              id="drawDrill"
+              text={(length) => t('training.video.watchShort', 'Watch the video ({{length}})', { length })}
+              testId="drill-form-video"
+            />
           </div>
         </div>
       );
@@ -2943,6 +2978,14 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
               </span>
             )}
           </button>
+        </div>
+        {/* r28 O2 (owner option A): the drawing video, quiet, under the picture. */}
+        <div className="flex justify-center">
+          <FeatureVideoLink
+            id="drawDrill"
+            text={(length) => t('training.video.watchShort', 'Watch the video ({{length}})', { length })}
+            testId="drill-form-video"
+          />
         </div>
       </div>
     );

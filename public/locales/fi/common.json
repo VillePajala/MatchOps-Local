@@ -555,7 +555,11 @@
     "exactMatches": "Tarkat ID-vastaavuudet",
     "nameMatches": "Nimivastaavuudet",
     "noMatches": "Linkittämättömät pelaajat",
-    "warnings": "Varoitukset"
+    "warnings": "Varoitukset",
+    "drillsImported_one": "Harjoite",
+    "drillsImported_other": "Harjoitetta",
+    "trainingSessionsImported_one": "Treeni",
+    "trainingSessionsImported_other": "Treeniä"
   },
   "importResults": {
     "title": "Tuontitulokset",
@@ -4016,7 +4020,9 @@
       "pieceLabel": "Kentän kohta:",
       "piece": "kun alue on Neljännes tai Kahdeksannes, napauta ⋯-valikon pikkukentästä kohtaa, jossa harjoite tehdään. Neljänneksen kuvassa maalipää on aina ylhäällä ja kahdeksanneksen kuvassa oikealla. Merkit pysyvät paikoillaan."
     },
-    "trainingSport": "Laji: valitse harjoitteelle tai treeneille jalkapallo tai futsal. Harjoitteissa ja harjoitetta lisätessä Laji-napeilla näet yhden lajin harjoitteet."
+    "trainingSport": "Laji: valitse harjoitteelle tai treeneille jalkapallo tai futsal. Harjoitteissa ja harjoitetta lisätessä Laji-napeilla näet yhden lajin harjoitteet.",
+    "videosTitle": "Videot",
+    "videoSub": "{{length}} · avautuu YouTubessa"
   },
   "aiSettings": {
     "title": "Äänimuistiinpanot ja tekoäly",
@@ -5045,7 +5051,10 @@
       "menuDeleteHint": "Kysyy ensin varmistuksen",
       "removedDrill": "Harjoite poistettu",
       "removedBreak": "Tauko poistettu",
-      "sameTime": "Samaan aikaan on jo treeni"
+      "sameTime": "Samaan aikaan on jo treeni",
+      "deleteMode": "Poista",
+      "deleteModeDone": "Valmis",
+      "removeFromPracticeNamed": "Poista {{name}} treenistä"
     },
     "sessions": {
       "emptyBody": "Kokoa harjoitustapahtuma: valitse harjoitteet kirjastosta tai tee uusia.",
@@ -5116,7 +5125,9 @@
       "attendanceHintUnmarked": "Napauta poissa olevat pelaajat tai merkitse kaikki paikalle.",
       "notMarked": "ei merkitty",
       "notMarkedShort": "Ei merkitty",
-      "notMarkedTitle": "Ei vielä merkitty"
+      "notMarkedTitle": "Ei vielä merkitty",
+      "scheduleNow": "Aikataulun mukaan nyt: {{name}}",
+      "startFromBeginning": "Aloita alusta"
     },
     "warmupRow": "Lämmittely",
     "warmupRowSub": "Ennen otteluita ja harjoitteena harjoitustapahtumissa",
@@ -5609,7 +5620,8 @@
       "upcoming": "Tulossa",
       "held": "Pidetty",
       "drillsLabel": "Harjoitteet",
-      "break": "Tauko"
+      "break": "Tauko",
+      "startFromTheme": "Aloita teemasta"
     },
     "detail": {
       "phaseOf": "Vaihe {{n}}/{{total}}",
@@ -5716,6 +5728,12 @@
       "label": "Laji",
       "soccer": "Jalkapallo",
       "futsal": "Futsal"
+    },
+    "video": {
+      "watch": "Katso video",
+      "watchShort": "Katso video ({{length}})",
+      "watchTreenit": "Katso Treenit-video ({{length}})",
+      "drawMenuSub": "Piirrä harjoite · {{length}} · YouTube"
     }
   },
   "clubAdmin": {
