@@ -4,7 +4,10 @@
     "guide": "Opas",
     "backToTop": "Takaisin ylös",
     "backToHome": "Takaisin etusivulle",
-    "faq": "UKK"
+    "faq": "UKK",
+    "menu": "Valikko",
+    "closeMenu": "Sulje valikko",
+    "language": "Kieli"
   },
   "features": {
     "gameDay": {
@@ -68,8 +71,9 @@
   },
   "seo": {
     "home": {
-      "title": "MatchOps – peluutus, vaihdot ja pöytäkirja",
-      "description": "Ilmainen sovellus jalkapallon ja futsalin juniorivalmentajille. Suunnittele kokoonpanot ja vaihdot valmiiksi vaikka koko turnauspäivälle, käytä sovellusta pelikellona ja kirjaa ottelutapahtumat. Pöytäkirja on valmiina heti loppuvihellyksen jälkeen. Ei mainoksia, tiedot säilytetään EU:ssa."
+      "title": "MatchOps – Suunnittele ja hallinnoi sekä treenit että ottelut",
+      "description": "Ilmainen sovellus jalkapallon ja futsalin valmentajille. Kokoa treeni valmiista harjoitteista tai suunnittele omasi. Luo kokoonpanot ja ottelusuunnitelma etukäteen.",
+      "featureList": "Treenien suunnittelu, 45 valmista harjoitetta, harjoitteiden piirtäminen, kokoonpanot ja vaihdot, pelikello, pöytäkirja, tilastot"
     },
     "technical": {
       "title": "Tekniset tiedot - MatchOps",
@@ -87,10 +91,10 @@
       "title": "Poista tilisi – MatchOps",
       "description": "Näin poistat MatchOps-tilisi ja kaikki siihen liittyvät tiedot pysyvästi."
     },
-    "ogImageAlt": "MatchOps puhelimessa: ilmainen sovellus jalkapallo- ja futsalvalmentajille"
+    "ogImageAlt": "MatchOps: ilmainen sovellus jalkapallo- ja futsalvalmentajille treeneihin ja peleihin"
   },
   "footer": {
-    "tagline": "Jalkapallo- ja futsalvalmentajan sovellus. Suunnittele, peluuta, kirjaa.",
+    "tagline": "Jalkapallo- ja futsalvalmentajan sovellus treenien ja pelien suunnitteluun",
     "home": "Etusivu",
     "navigation": "Sivuston linkit",
     "license": "Lisenssi",
@@ -413,7 +417,7 @@
       "tacticalBoard": "Taktiikkataulu",
       "tacticalBoardDesc": "Piirrä pelikuvioita ja muodostelmia. Näytä pelaajille pelisuunnitelma ja havainnollista ideasi piirtämällä.",
       "formations": "Pikamuodostelmat",
-      "formationsDesc": "Valitse valmis muodostelma, niin pelaajat asettuvat kentälle paikoilleen.",
+      "formationsDesc": "Valitse valmis muodostelma, niin pelaajat asettuvat kentälle haluamallasi tavalla.",
       "roster": "Pelaajarekisteri",
       "rosterDesc": "Lisää pelaajat nimillä, pelinumeroilla ja kutsumanimillä. Kutsumanimi näkyy kentällä pelaajan kiekossa.",
       "seasons": "Kausikeskus",
@@ -479,7 +483,7 @@
   "privacyPolicy": {
     "title": "MatchOpsin tietosuojakäytäntö",
     "version": "Käytännön versio: 2026-11",
-    "lastUpdated": "Päivitetty: 9.12.2026",
+    "lastUpdated": "Päivitetty: 17.12.2026",
     "dataController": {
       "title": "Rekisterinpitäjä",
       "content": "MatchOpsin kehittää ja ylläpitää Ville Pajala, Suomi. Olemme rekisterinpitäjä tilisi tiedoille (sähköpostiosoite, asetukset, suostumustiedot) sekä alla kuvatuille virheraporteille ja käyttötilastoille. Muista henkilöistä (pelaajat, henkilöstö) syötettyjen henkilötietojen rekisterinpitäjä on sovellusta käyttävä valmentaja - tai seura, jos valmentaja käyttää sovellusta osana seuran toimintaa - ja me olemme henkilötietojen käsittelijä (ks. käyttöehtojen kohta Henkilötietojen käsittely)."
@@ -682,7 +686,7 @@
   "termsOfService": {
     "title": "MatchOpsin käyttöehdot",
     "version": "Ehtojen versio: 2026-11",
-    "lastUpdated": "Päivitetty: 9.12.2026",
+    "lastUpdated": "Päivitetty: 17.12.2026",
     "agreement": {
       "title": "Ehtojen hyväksyminen",
       "content": "Lataamalla, asentamalla tai käyttämällä MatchOpsia (\"sovellus\") hyväksyt nämä käyttöehdot. Jos et hyväksy ehtoja, älä käytä sovellusta."
@@ -898,15 +902,16 @@
   "home": {
     "hero": {
       "eyebrow": "Jalkapallon ja futsalin juniorivalmentajille",
-      "title": "Koko ottelupäivä yhdessä sovelluksessa",
-      "subtitle": "Suunnittele kokoonpanot ja vaihdot etukäteen. Pelin aikana sovellus toimii pelikellona ja kirjaat ottelutapahtumat muutamalla painalluksella. Pöytäkirja on valmiina heti loppuvihellyksen jälkeen.",
-      "platform": "Android-puhelimille Google Playsta",
+      "title": "Treenit ja ottelut yhdessä sovelluksessa",
+      "subtitle": "Suunnittele treenit valmiista tai itse suunnittelemistasi harjoitteista ja vie ottelut läpi kokoonpanosta pöytäkirjaan.",
       "trust": {
         "free": "Ilmainen",
         "noAds": "Ei mainoksia",
-        "eu": "Tiedot tallennetaan EU:ssa",
-        "taso": "Valmis pöytäkirja"
-      }
+        "eu": "Tietojen tallennus EU:ssa",
+        "taso": "Valmis pöytäkirja",
+        "drills": "45 valmista harjoitetta"
+      },
+      "videoTitle": "Treenit MatchOpsilla"
     },
     "alt": {
       "timer": "Ottelukello 17:48, tulos 0–1, Maali meille- ja Vastustaja +1 -painikkeet sekä seuraava vaihto",
@@ -924,31 +929,57 @@
       "officialRules": "Säännöt: haku sanalla paitsio ja sääntö 11 sivulla 61",
       "futsal": "Futsalkenttä ottelunäkymässä",
       "playerStats": "Pelaajatilastot: ottelut, maalit, syötöt ja pelipaikat",
-      "videoPoster": "Kuva sovelluksesta"
+      "videoPoster": "Kuva sovelluksesta",
+      "trainingLibrary": "Valmiit harjoitteet: harjoitteiden kuvat, kestot ja pelaajamäärät",
+      "trainingSession": "Treenin aikajana: lämmittely, rondo, juomatauko ja pienpeli, yhteensä 45 minuuttia",
+      "trainingDraw": "Harjoitteen piirto neljänneskentälle: pelaajat, kartiot, pieni maali ja syöttö, jonka pituus näkyy metreinä",
+      "trainingRun": "Treeni käynnissä: harjoite 1/3, jäljellä oleva aika ja seuraava harjoite",
+      "trainingShare": "Jaa harjoitustapahtuma: PDF-tiedosto tai kuvat puhelimeen",
+      "trainingCalendar": "Kalenteri: treenivuorot, ottelu ja pidetyt treenit samassa kuukausinäkymässä",
+      "trainingAttendance": "Läsnäolo: 12/14 paikalla, poissaolijat merkitty"
     },
     "video": {
-      "eyebrow": "Katso video",
-      "title": "Suunnitelmasta otteluraporttiin",
-      "desc": "Lyhyt video näyttää, miten ottelupäivä etenee MatchOpsilla.",
       "heroTitle": "MatchOps: suunnitelmasta otteluraporttiin",
-      "play": "Katso video",
-      "matchDay": "Katso myös: Ottelupäivä MatchOpsilla",
-      "channel": "Kaikki videot YouTubessa",
-      "privacy": "Video ladataan YouTubesta vasta, kun painat toistoa."
+      "play": "Katso video"
     },
-    "steps": {
-      "title": "Ottelupäivä kolmessa vaiheessa",
-      "plan": {
-        "title": "Suunnittele",
-        "desc": "Suunnittele kokoonpanot ja vaihdot valmiiksi vaikka koko turnauspäivälle. Jos joku ei pääsekään paikalle, suunnitelma mukautuu automaattisesti."
+    "training": {
+      "title": "Mitä huomenna treenataan?",
+      "spotlights": {
+        "library": {
+          "eyebrow": "Harjoitteet",
+          "title": "45 valmista harjoitetta",
+          "desc": "Lämmittelyt, tekniikka, pienpelit ja rondot sekä maalinteko. Jokaisessa harjoitteessa on kuva, kesto, pelaajamäärä ja painopisteet. Suodata esimerkiksi pelaajamäärän, keston tai ikäryhmän mukaan ja merkitse suosikit talteen. Valmiita harjoitteita voi käyttää pohjana ja muokata haluamaansa muotoon."
+        },
+        "build": {
+          "eyebrow": "Ennen treenejä",
+          "title": "Kasaa treenitapahtuma nopeasti",
+          "desc": "Valitse treenille teema ja saat ehdotukset sopivista harjoitteista. Järjestä harjoitteet aikajanalle ja muokkaa kokonaisuutta. Sovellus seuraa treenikelloa ja näyttää, milloin harjoite vaihtuu seuraavaan."
+        },
+        "draw": {
+          "eyebrow": "Omat harjoitteesi",
+          "title": "Piirrä ja suunnittele harjoite",
+          "desc": "Valitse alueeksi koko kenttä, puolikas, neljännes, kahdeksannes tai omankokoinen harjoitusalueesi. Futsalille on oma kenttäpohja. Lisää pelaajat, kartiot, maalit, portit ja penkit sekä piirrä syötöt ja juoksut. Pituudet näkyvät metreinä piirtäessä. Kuvaa harjoite vaiheina ja näytä se pelaajille animoituna.",
+          "video": "Katso video: Piirrä harjoite"
+        },
+        "run": {
+          "eyebrow": "Kentällä",
+          "title": "Treeni mukaan kentälle",
+          "desc": "Treenin aikana puhelin näyttää harjoitteen kerrallaan ja paljonko aikaa on jäljellä. Kun aika loppuu, seuraava harjoite tulee esiin automaattisesti. Sovellus toimii myös ilman verkkoa, joten paperilaput voi jättää kotiin."
+        }
       },
-      "rotate": {
-        "title": "Peluuta",
-        "desc": "Pelikello, vaihtoajastin ja ottelun tilanne ovat yhdessä näkymässä. Näet seuraavan vaihdon: kuka kentälle, kuka penkille. Ottelutapahtumat kirjaat muutamalla painalluksella."
-      },
-      "record": {
-        "title": "Kirjaa",
-        "desc": "Pelin jälkeen pöytäkirjan tiedot ovat valmiina, ja otteluraportin voi jakaa. Tilastot kertyvät jokaisesta pelistä itsestään."
+      "cards": {
+        "share": {
+          "title": "Jaa treeni muille valmentajille",
+          "desc": "Lähetä treeni kuvina tai PDF:nä WhatsAppiin tai sähköpostiin. Kaikki valmentajat tietävät etukäteen, mitä tehdään."
+        },
+        "calendar": {
+          "title": "Treenivuorot ja pelit samassa kalenterissa",
+          "desc": "Lisää viikon treenivuorot kerran ja ne näkyvät kalenterissa pelien rinnalla."
+        },
+        "attendance": {
+          "title": "Halutessasi voit pitää kirjaa läsnäoloista",
+          "desc": "Ota läsnäolo käyttöön Treenien asetuksista ja voit merkitä paikan päällä, ketkä ovat paikalla."
+        }
       }
     },
     "spotlights": {
@@ -982,7 +1013,7 @@
       "title": "Lisää työkaluja ottelupäivään",
       "tacticalBoard": {
         "title": "Taktiikkataulu",
-        "desc": "Piirrä tilanteet ja liikkeet puoliajalla, niin pelaajat näkevät, mitä tarkoitat."
+        "desc": "Piirrä tilanteet ja liikkeet puoliajalla, niin pelaajat hahmottavat viestisi paremmin."
       },
       "matchReport": {
         "title": "Otteluraportti",
@@ -993,8 +1024,8 @@
         "desc": "Näet jokaisen pelaajan pelipaikkojen jakauman pidemmällä aikavälillä."
       },
       "nextMatch": {
-        "title": "Tiedät, milloin lähteä",
-        "desc": "Etusivulla näkyvät seuraavan ottelun alkamisaika, paikka ja kenttä sekä ajo-ohjeet. Kun kerrot, mistä lähdette ja milloin pitää olla paikalla, sovellus laskee lähtöajan."
+        "title": "Arvio lähtöajasta",
+        "desc": "Etusivulla näkyvät seuraavan ottelun alkamisaika, paikka ja kenttä sekä ajo-ohjeet. Kun kerrot, mistä lähdette ja milloin pitää olla paikalla, sovellus laskee viitteellisen lähtöajan."
       },
       "officialRules": {
         "title": "Säännöt",
@@ -1002,7 +1033,7 @@
       },
       "futsal": {
         "title": "Futsal",
-        "desc": "Merkitse ottelu futsaliksi, niin kentäksi vaihtuu futsalkenttä ja futsalin tilastoja voi katsoa erikseen."
+        "desc": "Merkitse ottelu futsaliksi, niin kentäksi vaihtuu futsalkenttä ja futsalin tilastoja voi katsoa erikseen. Treeneissä on oma futsalkenttä ja sopivat valmiit harjoitteet."
       },
       "stats": {
         "title": "Tilastot",
@@ -1015,7 +1046,8 @@
       "groups": {
         "gameDay": "Ottelupäivä",
         "afterGame": "Pelin jälkeen",
-        "teamSeason": "Joukkue ja kausi"
+        "teamSeason": "Joukkue ja kausi",
+        "training": "Treenit"
       },
       "items": {
         "goalTimeline": {
@@ -1028,7 +1060,7 @@
         },
         "formations": {
           "title": "Muodostelmat",
-          "desc": "Valitse valmis muodostelma, niin pelaajat asettuvat kentälle paikoilleen."
+          "desc": "Valitse valmis muodostelma, niin pelaajat asettuvat kentälle haluamallasi tavalla."
         },
         "positions": {
           "title": "Toteutuneet pelipaikat",
@@ -1069,6 +1101,18 @@
         "cloudSync": {
           "title": "Tiedot tallessa",
           "desc": "Tiedot tallentuvat tilillesi, joten ne säilyvät, vaikka puhelin vaihtuisi."
+        },
+        "ownDrills": {
+          "title": "Omat harjoitteet",
+          "desc": "Piirrä oma harjoite tai muokkaa valmista harjoitetta kirjastosta."
+        },
+        "nextNote": {
+          "title": "Muistiinpanot ensi kertaa varten",
+          "desc": "Treenin lopuksi kirjaat huomioita seuraavaa kertaa varten. Muistiinpanot näkyvät, kun suunnittelet seuraavan treenin."
+        },
+        "futsalTraining": {
+          "title": "Futsaltreenit",
+          "desc": "Piirrä harjoitteet futsalkentälle. Valmiista harjoitteista näet futsaliin sopivat."
         }
       }
     },
@@ -1078,6 +1122,10 @@
         {
           "q": "Maksaako MatchOps?",
           "a": "Ei. MatchOps on ilmainen, eikä siinä ole mainoksia."
+        },
+        {
+          "q": "Voiko MatchOpsilla suunnitella treenejä?",
+          "a": "Voi. Treenit-välilehdellä kokoat treenin 45 valmiista tai itse suunnittelemistasi harjoitteista. Jaat treenin muille valmentajille kuvina tai PDF:nä. Kentällä puhelin näyttää harjoitteen kerrallaan ja jäljellä olevan ajan."
         },
         {
           "q": "Tarvitaanko tili?",
@@ -1097,7 +1145,7 @@
         },
         {
           "q": "Sopiiko MatchOps futsaliin?",
-          "a": "Kyllä. Merkitse ottelu futsaliksi, niin kentäksi vaihtuu futsalkenttä ja futsalin tilastoja voi katsoa erikseen. Säännöistä löytyvät myös futsalin pelimuodot ikäluokittain."
+          "a": "Kyllä. Merkitse ottelu futsaliksi, niin kentäksi vaihtuu futsalkenttä ja futsalin tilastoja voi katsoa erikseen. Säännöistä löytyvät myös futsalin pelimuodot ikäluokittain. Treeneissä harjoitteet voi piirtää futsalkentälle tai valita kirjastosta."
         },
         {
           "q": "Toimiiko MatchOps Tason kanssa?",
@@ -1111,8 +1159,129 @@
       "more": "Lisää kysymyksiä ja vastauksia oppaassa"
     },
     "cta": {
-      "title": "Valmiina seuraavaan ottelupäivään?",
+      "title": "Kokeile jo seuraavissa treeneissä",
       "subtitle": "Lataa MatchOps ilmaiseksi Google Playsta."
+    },
+    "player": {
+      "play": "Toista",
+      "pause": "Tauko",
+      "seek": "Videon kohta",
+      "mute": "Mykistä musiikki",
+      "unmute": "Musiikki päälle",
+      "music": "Musiikki",
+      "youtube": "Katso YouTubessa",
+      "fullscreen": "Koko näyttö",
+      "exitFullscreen": "Poistu koko näytöstä"
+    },
+    "fork": {
+      "title": "Mitä MatchOpsilla tehdään?",
+      "seeHow": "Katso miten",
+      "training": [
+        "45 valmista harjoitetta",
+        "Piirrä omat harjoitteet",
+        "Treeni mukaan kentälle"
+      ],
+      "matchDay": [
+        "Kokoonpanot ja vaihdot valmiiksi",
+        "Maalit ja syötöt muutamalla painalluksella",
+        "Pöytäkirjan tiedot valmiina"
+      ]
+    },
+    "chapters": {
+      "training": {
+        "name": "Treenit",
+        "promise": "Kokoa treeni valmiista tai omista harjoitteista ja vie se mukaan kentälle."
+      },
+      "matchDay": {
+        "name": "Ottelupäivä",
+        "title": "Kokoonpanosta pöytäkirjaan",
+        "promise": "Suunnittele kokoonpanot ja vaihdot valmiiksi, kirjaa maalit pelin aikana ja saat pöytäkirjan tiedot valmiina."
+      },
+      "nav": "Siirry osioon",
+      "hideVideo": "Piilota video"
+    },
+    "slides": {
+      "training": {
+        "library": {
+          "line": "Valmiit harjoitteet kuvineen. Suodata, merkitse suosikit ja muokkaa omaksi."
+        },
+        "build": {
+          "line": "Valitse teema, saat ehdotukset ja järjestät harjoitteet aikajanalle."
+        },
+        "draw": {
+          "line": "Pelaajat, välineet, syötöt ja juoksut kentälle. Näytä harjoite animoituna."
+        },
+        "run": {
+          "line": "Puhelin näyttää harjoitteen ja jäljellä olevan ajan. Toimii ilman verkkoa."
+        },
+        "share": {
+          "line": "Lähetä treeni kuvina tai PDF:nä WhatsAppiin tai sähköpostiin."
+        },
+        "attendance": {
+          "title": "Läsnäolo, jos haluat",
+          "line": "Merkitse paikan päällä, ketkä ovat treeneissä."
+        }
+      },
+      "matchDay": {
+        "planner": {
+          "line": "Kokoonpanot ja vaihdot valmiiksi usealle ottelulle kerralla."
+        },
+        "rotate": {
+          "title": "Pelikello ja vaihdot",
+          "line": "Näet seuraavan vaihdon: kuka kentälle, kuka penkille.",
+          "desc": "Pelikello, vaihtoajastin ja ottelun tilanne ovat yhdessä näkymässä. Näet seuraavan vaihdon: kuka kentälle, kuka penkille. Ottelutapahtumat kirjaat muutamalla painalluksella."
+        },
+        "goals": {
+          "line": "Maalit ja syöttäjät kirjataan muutamalla painalluksella."
+        },
+        "lineup": {
+          "line": "Valitse valmis muodostelma, niin pelaajat asettuvat kentälle haluamallasi tavalla."
+        },
+        "attendance": {
+          "title": "Joku ei päässyt paikalle?",
+          "line": "Poista poissaolija kokoonpanosta yhdellä painalluksella, ja suunnitelma mukautuu."
+        },
+        "taso": {
+          "line": "Tulos, kokoonpano ja maalit minuutteineen yhdessä paikassa."
+        },
+        "report": {
+          "line": "Muutama rivi valmiiden otsikoiden alle, ja raportti on valmis jaettavaksi."
+        }
+      }
+    },
+    "carousel": {
+      "readMore": "Lue lisää",
+      "readLess": "Näytä vähemmän",
+      "roleCarousel": "karuselli",
+      "roleSlide": "kortti",
+      "slide": "{{n}} / {{total}}",
+      "dot": "Näytä kortti {{n}}"
+    },
+    "share": {
+      "pdfLink": "Katso esimerkki-PDF",
+      "pdfMeta": "PDF, {{pages}} s.",
+      "alt": "Treeni jaettuna vanhempien ryhmächattiin: yleiskuva ja kaksi harjoitekuvaa, taustalla PDF:n ensimmäinen sivu"
+    },
+    "shared": {
+      "title": "Kaikki samassa sovelluksessa",
+      "subtitle": "Treeneistä ja peleistä kertyy yksi kokonaisuus.",
+      "stats": "Ottelut, maalit, syötöt ja pelipaikat kertyvät automaattisesti. Vie tarvittaessa Exceliin.",
+      "futsal": "Futsalkenttä otteluihin ja treeneihin, futsalin tilastot erikseen.",
+      "eu": {
+        "title": "Tiedot EU:ssa",
+        "desc": "Tietoja ei myydä eikä käytetä mainontaan."
+      },
+      "free": {
+        "title": "Ilmainen, ei mainoksia",
+        "desc": "Toimii myös ilman verkkoa."
+      }
+    },
+    "moreTools": {
+      "alsoInApp": "Myös sovelluksessa",
+      "more": "ja {{count}} muuta",
+      "overtime": "Jatkoaika",
+      "excel": "Excel",
+      "summaryMobile": "Lisää työkaluja ja kaikki ominaisuudet"
     }
   }
 }

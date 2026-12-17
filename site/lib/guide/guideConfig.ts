@@ -14,9 +14,10 @@ import {
   FaRoute,
   FaQuestionCircle,
   FaClipboardList,
+  FaDumbbell,
 } from 'react-icons/fa';
 
-export type GuideGroup = 'getting-started' | 'setup' | 'game-day' | 'review';
+export type GuideGroup = 'getting-started' | 'setup' | 'training' | 'game-day' | 'review';
 
 export interface GuideSection {
   slug: string;
@@ -33,8 +34,9 @@ export interface GuideSection {
 export const guideGroups: { key: GuideGroup; order: number }[] = [
   { key: 'getting-started', order: 1 },
   { key: 'setup', order: 2 },
-  { key: 'game-day', order: 3 },
-  { key: 'review', order: 4 },
+  { key: 'training', order: 3 },
+  { key: 'game-day', order: 4 },
+  { key: 'review', order: 5 },
 ];
 
 export const guideSections: GuideSection[] = [
@@ -82,6 +84,17 @@ export const guideSections: GuideSection[] = [
     order: 4,
     group: 'setup',
   },
+  // Training group
+  {
+    slug: 'training',
+    title: 'Training',
+    titleFi: 'Treenit',
+    description: 'Practice sessions, ready-made and own drills, drawing a picture, sharing and the practice on the pitch',
+    descriptionFi: 'Harjoitustapahtumat, valmiit ja omat harjoitteet, kuvan piirtäminen, jakaminen ja treeni kentällä',
+    icon: FaDumbbell,
+    order: 5,
+    group: 'training',
+  },
   // Game Day group
   {
     slug: 'game-day-workflow',
@@ -90,7 +103,7 @@ export const guideSections: GuideSection[] = [
     description: 'The whole match day on one page',
     descriptionFi: 'Ottelupäivän kulku yhdellä sivulla',
     icon: FaPlay,
-    order: 5,
+    order: 6,
     group: 'game-day',
   },
   {
@@ -100,7 +113,7 @@ export const guideSections: GuideSection[] = [
     description: 'The game plan, sharing it, absences and planning several games',
     descriptionFi: 'Pelin suunnitelma, jakaminen, poissaolijat ja usean pelin suunnittelu',
     icon: FaClipboardList,
-    order: 6,
+    order: 7,
     group: 'game-day',
   },
   {
@@ -110,7 +123,7 @@ export const guideSections: GuideSection[] = [
     description: 'Match view, clock, Goal for us and the next change',
     descriptionFi: 'Ottelunäkymä, kello, Maali meille ja seuraava vaihto',
     icon: FaClock,
-    order: 7,
+    order: 8,
     group: 'game-day',
   },
   {
@@ -120,7 +133,7 @@ export const guideSections: GuideSection[] = [
     description: 'Draw plays and set pieces',
     descriptionFi: 'Piirrä pelikuvioita ja erikoistilanteita',
     icon: FaPencilAlt,
-    order: 8,
+    order: 9,
     group: 'game-day',
   },
   // Review & Data group
@@ -131,7 +144,7 @@ export const guideSections: GuideSection[] = [
     description: 'Result and goals, match sheet, match report and sharing',
     descriptionFi: 'Tulos ja maalit, pöytäkirja, otteluraportti ja jakaminen',
     icon: FaChartLine,
-    order: 9,
+    order: 10,
     group: 'review',
   },
   {
@@ -141,7 +154,7 @@ export const guideSections: GuideSection[] = [
     description: 'Game, league, tournament and player statistics',
     descriptionFi: 'Ottelu-, sarja-, turnaus- ja pelaajatilastot',
     icon: FaChartBar,
-    order: 10,
+    order: 11,
     group: 'review',
   },
   {
@@ -151,7 +164,7 @@ export const guideSections: GuideSection[] = [
     description: 'Account, sync, backups, settings and layout',
     descriptionFi: 'Tili, synkronointi, varmuuskopiot, asetukset ja näkymä',
     icon: FaDatabase,
-    order: 11,
+    order: 12,
     group: 'review',
   },
   {
@@ -161,7 +174,7 @@ export const guideSections: GuideSection[] = [
     description: 'Common issues and solutions',
     descriptionFi: 'Yleisimmät ongelmat ja niiden ratkaisut',
     icon: FaExclamationTriangle,
-    order: 12,
+    order: 13,
     group: 'review',
   },
   {
@@ -171,7 +184,7 @@ export const guideSections: GuideSection[] = [
     description: 'Get the most out of MatchOps',
     descriptionFi: 'Näin saat MatchOpsista eniten irti',
     icon: FaLightbulb,
-    order: 13,
+    order: 14,
     group: 'review',
   },
   {
@@ -181,7 +194,7 @@ export const guideSections: GuideSection[] = [
     description: 'Frequently asked questions',
     descriptionFi: 'Vastauksia yleisimpiin kysymyksiin',
     icon: FaQuestionCircle,
-    order: 14,
+    order: 15,
     group: 'review',
   },
 ];
