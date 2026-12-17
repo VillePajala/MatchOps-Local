@@ -37,6 +37,7 @@ export default function PrivacyPolicyPage() {
                 <li>{t('privacyPolicy.dataStorage.localDataItems.settings')}</li>
                 <li>{t('privacyPolicy.dataStorage.localDataItems.seasonData')}</li>
                 <li>{t('privacyPolicy.dataStorage.localDataItems.personnelInfo')}</li>
+                <li>{t('privacyPolicy.dataStorage.localDataItems.training')}</li>
               </ul>
               <p className="text-slate-300 font-medium mb-4">{t('privacyPolicy.dataStorage.localDataNote')}</p>
               <h3 className="text-lg font-medium mb-2 text-slate-300">{t('privacyPolicy.dataStorage.noAccountTitle')}</h3>
@@ -211,6 +212,7 @@ export default function PrivacyPolicyPage() {
                 <li>{t('privacyPolicy.voiceNotesAndAi.aiItems.onlyOnAction')}</li>
                 <li>{t('privacyPolicy.voiceNotesAndAi.aiItems.providerTerms')}</li>
                 <li>{t('privacyPolicy.voiceNotesAndAi.aiItems.pseudonymized')}</li>
+                <li>{t('privacyPolicy.voiceNotesAndAi.aiItems.drillSketch')}</li>
                 <li>{t('privacyPolicy.voiceNotesAndAi.aiItems.disconnect')}</li>
               </ul>
             </section>

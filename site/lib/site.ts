@@ -35,7 +35,13 @@ export const YOUTUBE_VIDEOS = {
   hero: { fi: 'LdlFPWpYdTQ', en: 'mPytHzX4Sqg' },
   /** "Ottelupäivä MatchOpsilla..." / "Match day with MatchOps..." */
   matchDay: { fi: 'iIC5COidnwI', en: '6Itxy4bZ-y0' },
+  /** "Treenit" (vertical): the Treenit tab from planning to the pitch. Home page hero. */
+  training: { fi: 'K02E4n9qhdU', en: 'lx3NWjKW8g4' },
+  /** "Piirrä harjoite" / "Draw a drill" (vertical): the drill editor. Linked under the drawing spotlight. */
+  drawing: { fi: '5P5DokPMBV8', en: 'gTiKtH0BNyU' },
 } as const;
+
+export type YouTubeVideo = keyof typeof YOUTUBE_VIDEOS;
 
 export function youtubeId(video: keyof typeof YOUTUBE_VIDEOS, locale: string | undefined): string {
   return YOUTUBE_VIDEOS[video][locale === 'en' ? 'en' : 'fi'];
@@ -50,5 +56,6 @@ export function absoluteUrl(path: string, locale: string | undefined): string {
 }
 
 export function ogImage(locale: string | undefined): string {
-  return `${SITE_URL}/og/og-${locale === 'en' ? 'en' : 'fi'}.png`;
+  // ?v= changes when the image changes, so link previews fetch the new one.
+  return `${SITE_URL}/og/og-${locale === 'en' ? 'en' : 'fi'}.png?v=2`;
 }
