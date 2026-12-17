@@ -37,6 +37,48 @@ npm run e2e:debug
 npm run e2e:report
 ```
 
+## Visual regression and layout checks (CI)
+
+The `visual` CI job (`.github/workflows/ci.yml`) shoots the key screens at **360×740 and 412×915** (FI, plus Home in EN), diffs them against the approved reference images in `tests/visual/__screenshots__/`, and runs hard layout checks that fail regardless of the images. It replaces the older `tests/e2e/visual-regression.spec.ts`, which never had reference images and does not run in CI.
+
+**What it catches.** The bug classes the owner kept finding by hand on the phone. The helpers are in `tests/visual/support/layout.ts`:
+
+| Helper | Fails when |
+|---|---|
+| `expectNoHorizontalOverflow(page)` | the page scrolls sideways, or a visible element is cut by the screen edge (closed drawers and elements inside a clipping or scrolling box are ignored) |
+| `expectNoVerticalScroll(page \| locator)` | a view declared one-screen scrolls: the document, or the element and any scroll box inside it |
+| `expectNoTextOverflow(locator)` | a button or tab label wraps to a second line, or its text is cut (`…`) |
+| `expectNoColor(page \| locator, GRASS_GREEN)` | more than 0.5 % of the pixels are pitch grass (used on futsal screens; the soccer match test is the positive control) |
+
+**How it runs.** Production build (`next build` + `next start`) with no Supabase or Sentry env, so the app is in local mode and cannot reach a backend; requests to Supabase/Sentry are also blocked in the browser. The `setup` project restores the fictional fixture `tests/visual/fixtures/visual-backup.json` through the app's own restore path (welcome screen, "Onko sinulla varmuuskopio?") once per variant (FI, EN, futsal) and every test starts from that saved device state. The clock is fixed (`FIXED_NOW` in `tests/visual/support/app.ts`), so dates and "next match" never drift.
+
+**Run it.** It needs Docker: the suite runs in the official Playwright image, the same one CI uses, so fonts and anti-aliasing match the reference images. A run without Docker renders differently and the pixel diffs fail.
+
+```bash
+npm run test:visual                       # build + check (about 1-2 min)
+npm run test:visual -- -g "match view"    # extra Playwright args pass through
+npm run test:visual:layout                # layout checks only, no pixel diff, no Docker
+                                          #   (needs `npm run build` and no Supabase env)
+npx playwright show-report playwright-report-visual   # the diff viewer after a failure
+```
+
+On a CI failure, download the `visual-report` artifact and open `playwright-report-visual/index.html`: each failed screenshot shows expected / actual / diff.
+
+**Update the reference images (on purpose only).** When a PR changes how a screen looks:
+
+```bash
+npm run test:visual:update
+git add tests/visual/__screenshots__
+```
+
+Look at every changed image before committing it (the PR diff shows them side by side). A reference image is an approval: never update images to make a red run green without checking what changed.
+
+**Add a screen.** In `tests/visual/screens.visual.ts`: navigate there (helpers in `support/app.ts`), call `expectCleanLayout(page)` plus `expectNoVerticalScroll` for one-screen views (and `expectNoColor(…, GRASS_GREEN)` for futsal), then `await expect(page).toHaveScreenshot('<name>.png')`, and run `npm run test:visual:update` to create its reference images. If the screen needs data the fixture lacks, add it to `tests/visual/fixtures/build-fixture.mjs` and regenerate (`node tests/visual/fixtures/build-fixture.mjs`). Names in the fixture are invented; never use real players. The TODO list at the top of `screens.visual.ts` names the Treenit screens to add when they land on master.
+
+**Known issues.** Real findings the suite made on master are exempted in `KNOWN_TEXT_OVERFLOW` (`screens.visual.ts`) until fixed. Remove the entry in the PR that fixes the layout.
+
+**Status.** Report-only: the job is not in `all-checks`' needs, so it shows red but does not block a merge. Making it binding = adding `visual` to that list.
+
 ## Test Categories
 
 ### 1. Game Workflows (`game-workflows.spec.ts`)

@@ -1,0 +1,184 @@
+/**
+ * Key screens at phone sizes: a pixel diff against the approved reference
+ * image, plus hard layout checks that fail whatever the reference says.
+ *
+ * Runs in both phone projects (360×740 and 412×915). See
+ * docs/06-testing/e2e-guide.md, "Visual regression and layout checks".
+ *
+ * TODO (Treenit, when the stack lands on master; add each as a describe block
+ * like the ones below, with `expectNoVerticalScroll` on the one-screen views):
+ *   - practice RUN view          (one screen: expectNoVerticalScroll on its root)
+ *   - BREAK view                 (one screen: expectNoVerticalScroll on its root)
+ *   - drill form                 (expectNoTextOverflow on its buttons)
+ *   - Harjoitteet (drill library)
+ *   - futsal drill editor        (expectNoColor(GRASS_GREEN) on the diagram)
+ */
+import type { Page } from '@playwright/test';
+import {
+  test,
+  expect,
+  openMatch,
+  openHome,
+  openMenu,
+  openSettings,
+  openGameSettings,
+  labelledControls,
+  settle,
+} from './support/app';
+import {
+  GRASS_GREEN,
+  colorFraction,
+  expectNoColor,
+  expectNoHorizontalOverflow,
+  expectNoTextOverflow,
+  expectNoVerticalScroll,
+} from './support/layout';
+
+/**
+ * KNOWN issues this suite found on master when it was added (2026-12-17). Each
+ * is exempt from the text check until fixed; delete the entry with the fix.
+ * - Asetukset -> Näkymä: "Kevennetty näkymä" wraps to 2 lines at 360 px.
+ * - Home tab bar, EN at 360 px: "Competitions" is cut to "Competit...".
+ */
+const KNOWN_TEXT_OVERFLOW = ['Kevennetty näkymä', 'Competitions'] as const;
+
+/** The checks every screen gets. */
+async function expectCleanLayout(page: Page): Promise<void> {
+  await expectNoHorizontalOverflow(page);
+  await expectNoTextOverflow(labelledControls(page), { allow: KNOWN_TEXT_OVERFLOW });
+}
+
+test.describe('first launch', () => {
+  test.use({ variant: null });
+
+  test('welcome screen', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByText(/^(Onko sinulla varmuuskopio\?|Have a backup file\?)$/)).toBeVisible({ timeout: 30_000 });
+    await settle(page);
+    await expectCleanLayout(page);
+    await expectNoVerticalScroll(page);
+    await expect(page).toHaveScreenshot('welcome.png');
+  });
+});
+
+test.describe('Home', () => {
+  const tabs = [
+    { name: 'games', label: /^(Pelit|Games)$/ },
+    { name: 'club', label: /^(Seura|Club)$/ },
+    { name: 'competitions', label: /^(Kilpailut|Competitions)$/ },
+    { name: 'stats', label: /^(Tilastot|Stats)$/ },
+  ];
+  for (const tab of tabs) {
+    test(`tab: ${tab.name}`, async ({ page }) => {
+      await openHome(page);
+      await page.getByRole('tab', { name: tab.label }).click();
+      await expect(page.getByRole('tab', { name: tab.label })).toHaveAttribute('aria-selected', 'true');
+      await settle(page);
+      await expectCleanLayout(page);
+      // Home is one screen: the tab content scrolls inside, the page never does.
+      await expectNoVerticalScroll(page);
+      await expect(page).toHaveScreenshot(`home-${tab.name}.png`);
+    });
+  }
+
+  test.describe('EN', () => {
+    test.use({ variant: 'en' });
+    test('tab: games (EN)', async ({ page }) => {
+      await openHome(page);
+      await expect(page.getByRole('tab', { name: 'Games' })).toHaveAttribute('aria-selected', 'true');
+      await expectCleanLayout(page);
+      await expectNoVerticalScroll(page);
+      await expect(page).toHaveScreenshot('home-games-en.png');
+    });
+  });
+});
+
+test.describe('Settings', () => {
+  test('settings', async ({ page }) => {
+    await openSettings(page);
+    await expectCleanLayout(page);
+    await expect(page).toHaveScreenshot('settings.png');
+  });
+});
+
+test.describe('match view', () => {
+  test('running match', async ({ page }) => {
+    await openMatch(page);
+    await expectCleanLayout(page);
+    // The match view is one screen: nothing in it scrolls vertically.
+    await expectNoVerticalScroll(page);
+    await expectNoVerticalScroll(page.getByTestId('home-page'));
+    // Positive control for the futsal check below: the soccer pitch IS grass.
+    expect(await colorFraction(page.getByTestId('soccer-field'), GRASS_GREEN)).toBeGreaterThan(0.3);
+    await expect(page).toHaveScreenshot('match.png');
+  });
+
+  test('menu open', async ({ page }) => {
+    await openMatch(page);
+    await openMenu(page);
+    await settle(page);
+    await expectCleanLayout(page);
+    await expect(page).toHaveScreenshot('match-menu.png');
+  });
+
+  test('game settings', async ({ page }) => {
+    await openGameSettings(page);
+    await expectCleanLayout(page);
+    await expect(page).toHaveScreenshot('game-settings.png');
+  });
+
+  test.describe('futsal', () => {
+    test.use({ variant: 'futsal' });
+    test('running futsal match: no grass', async ({ page }) => {
+      await openMatch(page);
+      await expectCleanLayout(page);
+      await expectNoVerticalScroll(page);
+      await expectNoColor(page, GRASS_GREEN);
+      await expect(page).toHaveScreenshot('match-futsal.png');
+    });
+  });
+});
+
+test.describe('update banner', () => {
+  // A real service-worker update: the installed worker is replaced by the same
+  // script under a new URL, and changelog.json gains one coach-visible release.
+  test.use({ serviceWorkers: 'allow' });
+
+  test('update available on Home', async ({ page, context }) => {
+    await context.route('**/changelog.json*', async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      data.releases.unshift({
+        seq: 999_999,
+        date: '2026-12-14',
+        internal: false,
+        notes: { fi: ['Testi: uusi ominaisuus näkyy tässä.'], en: ['Test: a new feature shows here.'] },
+      });
+      await route.fulfill({ response, json: data });
+    });
+    await openHome(page);
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+      await navigator.serviceWorker.register('/sw.js?visual-update=1', { updateViaCache: 'none' });
+    });
+    const banner = page.getByRole('status').filter({ hasText: /Päivitys saatavilla|Update available/ });
+    await expect(banner).toBeVisible({ timeout: 30_000 });
+    await settle(page);
+    await expectCleanLayout(page);
+    await expectNoTextOverflow(banner.getByRole('button'));
+    await expect(page).toHaveScreenshot('home-update-banner.png');
+  });
+});
+
+test.describe('legal pages', () => {
+  test.use({ variant: null });
+  for (const route of ['privacy-policy', 'terms']) {
+    test(route, async ({ page }) => {
+      await page.goto(`/${route}`);
+      await expect(page.locator('h1').first()).toBeVisible();
+      await settle(page);
+      await expectNoHorizontalOverflow(page);
+      await expect(page).toHaveScreenshot(`legal-${route}.png`);
+    });
+  }
+});

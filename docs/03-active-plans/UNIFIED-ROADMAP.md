@@ -478,6 +478,55 @@ Business activities, tracked so the strategy is visible alongside the product wo
 
 ---
 
+## 🏭 Professional AI development pipeline (parallel track, owner 2026-12-17)
+
+**Goal (owner):** turn the AI-driven development step by step into a professional pipeline, with as much automated quality control as possible. This runs as **a parallel track** beside feature work: one step at a time, each its own small PR, and none of it blocks releases.
+
+**Why:** in the Treenit beta rounds the owner was the only tester, and most findings could have been caught by a machine. Examples:
+- the practice run view scrolled and cropped the picture;
+- futsal pictures were drawn on grass;
+- a button text wrapped to 2 lines;
+- the update reloaded the app mid-browse.
+
+**Cost in time:** each step adds a few minutes to every PR's CI. The extra jobs run in parallel with the existing 4 test shards, so wall-clock time grows less than the total. Fewer owner fix rounds should save more time than this costs. Re-measure after each step.
+
+The steps, in order:
+
+1. **Visual regression + layout checks in CI.** *IN PROGRESS (2026-12-17): PR `ci/visual-checks` adds the `visual` CI job, report-only at first; how it works: `docs/06-testing/e2e-guide.md`, "Visual regression and layout checks". The Treenit screens (run view, break view, drill form, Harjoitteet, futsal editor) are added when the stack lands on master (TODO list in `tests/visual/screens.visual.ts`).*
+   - Playwright shoots the key screens at 360×740 and 412×915 (FI, plus one EN pass) and diffs them against approved reference images.
+   - Hard checks run too: no vertical scroll on one-screen views (the run view, the break view), no horizontal overflow, no text overflowing buttons, futsal screens show no grass colour.
+   - Reference images are updated deliberately in the PR when a change is intended.
+   - *About +4–8 min per PR (parallel job).*
+2. **Acceptance criteria before building + a separate checking agent** (builder ≠ verifier).
+   - Every batch item gets 2–4 testable criteria in the batch file before work starts. Example: "at 360×740 the run view does not scroll".
+   - The building agent turns them into tests.
+   - A separate verifying agent checks them on the preview URL and reports pass/fail with screenshots before the owner gets the beta.
+   - *About +10–20 min per batch. It replaces part of the owner's manual round.*
+3. **Turn e2e back on** (now skipped in CI).
+   - Cover the critical paths against staging: sign-in, create and play a match, save, backup and restore, Treenit (plan → run → share), and the Android back guard.
+   - Each run uses throwaway accounts.
+   - *About +6–12 min per PR (parallel). It could be limited to PRs into master plus nightly runs.*
+4. **Short branches + feature flags instead of long stacks.**
+   - Land features on master in small PRs behind a flag (as `training` already allows), so a "release" is flipping the flag.
+   - This ends the 150-commit stacks and the repeated master-merge rounds (Treenit #1186–#1217).
+5. **Release as a script.** One command verifies and prints the release checklist:
+   - migration diff staging vs prod;
+   - pending prod migrations;
+   - the legal `lastUpdated` dates vs POLICY_VERSION;
+   - the release notes;
+   - Data Safety reminders;
+   - the post-deploy smoke test on production URLs (read-only).
+6. **Observations as GitHub Issues** (a label per batch, linked to PRs and tests) instead of only `havainnot.md`. The markdown becomes a view, not the source of truth.
+7. **Design rules as code.**
+   - Shared tokens for decided principles, e.g. drill cards with a 5 px radius and sharp pictures (r28 O13).
+   - A lint/stylelint rule flags raw values where a token exists.
+8. **Real beta testers.** A handful of coaches on Play's internal-testing track (or a preview link) before each bigger release, with an in-app "Lähetä palaute" that opens an issue.
+9. **Production signals.** Sentry release health (crash-free sessions per release) and a release gate: a new error spike after a release is flagged the same day.
+
+Start with step 1 (the most findings for the least effort), then 2, then 3. The tool choices (Playwright's own screenshot diff vs a service) are decided in step 1's PR.
+
+---
+
 ## 🧪 Post-launch QA (verification pass, not features)
 
 The manual checklist `user-flow-testing-plan.md` (the root `TESTING-PLAN.md` merged into it 2026-11-18) is unexecuted — run as a verification sweep when convenient. Specific gaps to confirm: session-expiry handling, auth-init timeout recovery, post-login marketing-consent prompt.
