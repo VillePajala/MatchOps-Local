@@ -56,7 +56,7 @@ describe('Game Import with Partial Success', () => {
   const validateTestData = (data: unknown, label: string) => {
     const validation = appStateSchema.safeParse(data);
     if (!validation.success) {
-      const errors = validation.error.errors.map((e: ZodIssue) => `${e.path.join('.')}: ${e.message}`).join(', ');
+      const errors = validation.error.issues.map((e: ZodIssue) => `${e.path.join('.')}: ${e.message}`).join(', ');
       throw new Error(`${label} failed validation: ${errors}`);
     }
   };

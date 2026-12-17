@@ -451,7 +451,7 @@ export const importGamesFromJson = async (
         // Validate game data
         const validation = appStateSchema.safeParse(gameData);
         if (!validation.success) {
-          const errorMessages = validation.error.errors
+          const errorMessages = validation.error.issues
             .map(e => `${e.path.join('.')}: ${e.message}`)
             .join(', ');
           result.failed.push({
