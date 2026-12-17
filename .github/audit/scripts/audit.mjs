@@ -107,6 +107,19 @@ export function extractKnown(issues) {
   return [...byFp.values()];
 }
 
+/** "What was checked" lines of earlier reports for this angle, newest first. */
+export function previousCoverage(issues, angleId, limit = 8) {
+  const out = [];
+  for (const issue of issues) {
+    const body = String(issue.body ?? '');
+    if (!body.includes(`**Angle:** \`${angleId}\``)) continue;
+    const checked = body.match(/\*\*What was checked:\*\* (.+)/)?.[1];
+    const date = String(issue.title ?? '').match(/\d{4}-\d{2}-\d{2}/)?.[0];
+    if (checked && date && checked !== 'n/a') out.push({ date, checked: oneLine(checked, 600) });
+  }
+  return out.sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
+}
+
 export function knownListMarkdown(known, limit = 200) {
   if (!known.length) return '_(none yet)_';
   return known
@@ -178,7 +191,6 @@ export function claudeArgs(agentCfg, schema) {
   return [
     `--model ${agentCfg.model}`,
     `--max-turns ${agentCfg.max_turns}`,
-    agentCfg.max_budget_usd ? `--max-budget-usd ${agentCfg.max_budget_usd}` : '',
     '--allowedTools "Read,Grep,Glob"',
     '--disallowedTools "Bash,Write,Edit,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task"',
     `--json-schema '${json}'`,
@@ -251,7 +263,6 @@ export function runStats(path) {
     if (!r) return null;
     const u = r.usage ?? {};
     return {
-      cost: typeof r.total_cost_usd === 'number' ? r.total_cost_usd : null,
       minutes: typeof r.duration_ms === 'number' ? r.duration_ms / 60000 : null,
       turns: r.num_turns ?? null,
       tokensIn: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
@@ -263,9 +274,11 @@ export function runStats(path) {
   }
 }
 
+// Usage, not money: the action authenticates with the owner's Claude
+// subscription (OAuth token), so a run spends a share of its usage limits.
 const fmtStats = (name, s) =>
   s
-    ? `${name}: ${s.cost != null ? `$${s.cost.toFixed(2)}` : 'cost n/a'}, ${s.minutes != null ? `${s.minutes.toFixed(1)} min` : '? min'}, ${s.turns ?? '?'} turns, ${s.tokensIn.toLocaleString('en')} in / ${s.tokensOut.toLocaleString('en')} out tokens${s.subtype && s.subtype !== 'success' ? ` (${s.subtype})` : ''}`
+    ? `${name}: ${s.minutes != null ? `${s.minutes.toFixed(1)} min` : '? min'}, ${s.turns ?? '?'} turns, ${s.tokensIn.toLocaleString('en')} in / ${s.tokensOut.toLocaleString('en')} out tokens${s.subtype && s.subtype !== 'success' ? ` (${s.subtype})` : ''}`
     : `${name}: did not run or no stats`;
 
 // ------------------------------------------------------------------- io helpers
@@ -330,7 +343,9 @@ function cmdPrepare() {
   const cfg = loadConfig();
   const day = today(cfg);
   const angle = pickAngle(cfg.angles, day.dayOfYear, env('AUDIT_ANGLE').trim());
-  const known = extractKnown(listAuditIssues());
+  const issues = listAuditIssues();
+  const known = extractKnown(issues);
+  const covered = previousCoverage(issues, angle.id);
   const outDir = env('AUDIT_OUT');
   writeFileSync(join(outDir, 'known.json'), JSON.stringify(known));
   writeFileSync(join(outDir, 'angle.json'), JSON.stringify({ ...angle, date: day }));
@@ -339,6 +354,8 @@ function cmdPrepare() {
     readPrompt('_finder.md').replaceAll('{{MAX_FINDINGS}}', String(cfg.settings.max_findings)),
     `\n---\n\n**Tonight's angle:** \`${angle.id}\` (${angle.title})\n`,
     readPrompt(angle.prompt),
+    '\n---\n\n## Already covered on earlier nights (choose a different area tonight)\n',
+    covered.length ? covered.map((c) => `- ${c.date}: ${c.checked}`).join('\n') : '_(first run of this angle)_',
     '\n---\n\n## Known findings (do not re-raise)\n',
     knownListMarkdown(known),
   ].join('\n');
@@ -467,7 +484,7 @@ function cmdFile() {
 
   const stats = [fmtStats('Finder', runStats(env('FINDER_EXEC'))), fmtStats('Verifier', runStats(env('VERIFIER_EXEC')))];
   const total = [runStats(env('FINDER_EXEC')), runStats(env('VERIFIER_EXEC'))]
-    .reduce((s, x) => s + (x?.cost ?? 0), 0);
+    .reduce((s, x) => s + (x?.minutes ?? 0), 0);
 
   const status = !finder
     ? '⚠️ **The finder failed or returned no usable output.** See the run log.'
@@ -487,8 +504,8 @@ function cmdFile() {
     refuted.length
       ? `\n<details><summary>Refuted by the verifier (${refuted.length})</summary>\n\n${refuted.map((f) => `- ${oneLine(f.title, 200)} — \`${oneLine(f.file, 200)}:${f.line}\`: ${oneLine(f.reason, 400)}`).join('\n')}\n\n</details>`
       : '',
-    `\n**Cost:** ${stats.join(' · ')} · **total ≈ $${total.toFixed(2)}** (API-equivalent; billed to the Claude subscription when an OAuth token is used).`,
-    `\nRun: ${runUrl()}`,
+    `\n**Usage:** ${stats.join(' · ')} · **agent time ${total.toFixed(1)} min** (Claude subscription usage).`,
+    `\nLog: ${runUrl()}`,
   ].filter(Boolean).join('\n');
 
   summary(report);

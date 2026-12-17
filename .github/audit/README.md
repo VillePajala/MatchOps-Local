@@ -10,8 +10,10 @@ Helsinki, plus manual runs from the Actions tab).
 ## How one night works
 
 1. **Prepare** (`audit.mjs prepare`): pick the angle (rotation below), collect
-   every finding filed before from issues labelled `audit` (open and closed),
-   build the finder prompt.
+   every finding filed before from issues labelled `audit` (open and closed)
+   and what earlier reports of this angle already checked, build the finder
+   prompt. The finder is told to go deep on one or two areas not covered yet,
+   so the angle roams over the code night by night.
 2. **Find** (agent 1): reads the code with Read/Grep/Glob only and returns at
    most `max_findings` candidates as structured JSON: file:line, failure
    scenario, evidence, severity, lane.
@@ -39,7 +41,7 @@ Severity: `critical` = data loss or a security hole; everything else `normal`.
   `Audit report YYYY-MM-DD` (labels `audit`, `report`), **assigned to the repo
   owner**, so GitHub notifies them. It is posted even with 0 findings and lists:
   the angle, what was checked, candidates → verified / refuted / duplicate,
-  each surviving finding in one line, and cost/duration. The previous report
+  each surviving finding in one line, and the agents' minutes and turns. The previous report
   issue is closed automatically. A failed run still posts a report saying so.
 - `weekly`: no daily issue. The weekly digest is assigned to the owner when it
   is created, so there is one notification a week (plus critical issues).
@@ -80,19 +82,22 @@ same point. To accept an item, tick it, fix it, or turn it into its own issue.
 **Precision:** once a month, count accepted ÷ filed per angle. An angle under
 about 30 % for a month is retuned (its prompt's "Do NOT flag" list) or dropped.
 
-## Cost and limits
+## Usage and limits
 
-- One run = two Claude Code sessions. Limits from `angles.yml`:
-  `max_turns` and `max_budget_usd` per agent (finder 60 turns / $3, verifier
-  40 turns / $3), `max_findings` 5 per night, and step + job timeouts in the
-  workflow (30 + 20 min, job 60 min). Runs never overlap (`concurrency`).
-- Each report shows the API-equivalent cost, minutes, turns and tokens of both
-  agents (from the action's execution file); so does the run's Summary page.
-  With the `CLAUDE_CODE_OAUTH_TOKEN` (subscription) the tokens count against the
-  subscription's usage, not a separate bill.
-- **Expectation: about $30–80 a month** API-equivalent, plus 10–20 Actions
-  minutes a night. **Re-measure after the first month** from the reports and
-  adjust models, turns or cadence.
+The agents authenticate with `CLAUDE_CODE_OAUTH_TOKEN`, the owner's **Claude
+subscription**: there is no per-token bill. The repo is public, so Actions
+minutes are free. What a run spends is a **share of the subscription's usage
+limits**:
+- Runs happen at night, so they do not compete with daytime work inside the
+  5-hour window.
+- They do count toward the **weekly limit**. Check the weekly usage after the
+  first month and adjust models, turns or cadence if the audit takes too much.
+
+Limits (from `angles.yml` and the workflow): `max_turns` per agent (finder 60,
+verifier 40), `max_findings` 5 per night, step timeouts 30 + 20 min, job 60
+min. Runs never overlap (`concurrency`). Each report shows each agent's
+minutes, turns and tokens (from the action's execution file); so does the
+run's Summary page.
 
 ## Test runs
 

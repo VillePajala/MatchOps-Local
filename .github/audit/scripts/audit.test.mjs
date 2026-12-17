@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  claudeArgs, extractKnown, finderSchema, fingerprint, findingLine, localDate, pickAngle, triage, verifierSchema,
+  claudeArgs, extractKnown, previousCoverage, finderSchema, fingerprint, findingLine, localDate, pickAngle, triage, verifierSchema,
 } from './audit.mjs';
 
 const angles = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
@@ -74,8 +74,19 @@ test('triage keeps only confirmed, proven, new findings, capped', () => {
 });
 
 test('claudeArgs embeds the schemas without single quotes', () => {
-  const args = claudeArgs({ model: 'sonnet', max_turns: 5, max_budget_usd: 2 }, finderSchema(5));
+  const args = claudeArgs({ model: 'sonnet', max_turns: 5 }, finderSchema(5));
   assert.match(args, /--json-schema '\{.*\}'$/);
-  assert.match(args, /--max-budget-usd 2/);
+  assert.match(args, /--max-turns 5/);
   claudeArgs({ model: 'opus', max_turns: 5 }, verifierSchema());
+});
+
+test('previousCoverage returns this angle\'s earlier "checked" lines, newest first', () => {
+  const r = (title, angle, checked) => ({ title, body: `**Angle:** \`${angle}\` (x)\n\n**What was checked:** ${checked}\n` });
+  const out = previousCoverage([
+    r('Audit report 2026-12-01', 'data-sync', 'SyncQueue'),
+    r('Audit report 2026-12-04', 'data-sync', 'transforms'),
+    r('Audit report 2026-12-02', 'security', 'RLS'),
+    r('Audit report 2026-12-07', 'data-sync', 'n/a'),
+  ], 'data-sync');
+  assert.deepEqual(out, [{ date: '2026-12-04', checked: 'transforms' }, { date: '2026-12-01', checked: 'SyncQueue' }]);
 });

@@ -25,6 +25,18 @@ to refute every finding, so a weak or speculative finding only costs time.
   test that pins the behaviour, a comment explaining an intentional choice).
   If it exists, drop the finding.
 
+## How to work (depth over breadth)
+1. Pick **one or two areas** from tonight's scope that are not in the
+   "already covered" list at the end (if all are covered, pick the oldest).
+2. Read every file of that area **in full**, then follow the data: who calls
+   it, with which values, and what happens on failure, offline, reload,
+   sign-out or a second device. A typical night is 20–50 tool calls. Do not
+   return after reading one file.
+3. Do not conclude code is correct because a comment, a test name or an
+   earlier review says so. Check the code itself.
+4. Only then decide what to report. Zero findings after a deep read is a
+   good result; zero findings after a skim is not.
+
 ## Severity
 - `critical`: data loss or corruption, or a security hole (data readable or
   writable by another user, secret exposure, auth bypass). These alert the
@@ -37,7 +49,7 @@ to refute every finding, so a weak or speculative finding only costs time.
 - `feature`: needs design or an owner decision.
 
 ## Output
-Return the structured output: `checked` (one or two sentences: which files and
-flows you examined, so the owner sees the coverage even when nothing is found)
+Return the structured output: `checked` (two or three sentences: the area and the files and
+flows you read, so the owner and the next night see the coverage)
 and `findings` (the list, possibly empty). Write titles as one short plain
 sentence describing the bug, not the fix.

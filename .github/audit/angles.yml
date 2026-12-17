@@ -19,11 +19,9 @@ settings:
   finder:
     model: sonnet
     max_turns: 60
-    max_budget_usd: 3
   verifier:
     model: opus
     max_turns: 40
-    max_budget_usd: 3
 
 # Rotation: the angle for a night is angles[dayOfYear % len(angles)], with the
 # day of year taken in settings.timezone. Deterministic, no state needed.
