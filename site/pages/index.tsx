@@ -56,6 +56,9 @@ const getScreenshots = (locale: string | undefined) => {
 const allFeatureShot = (locale: string | undefined, item: string) =>
   `/screenshots/MatchOps_v3_${ALL_FEATURE_SHOTS[item]}_${locale === 'en' ? 'en' : 'fi'}.jpg`;
 const ALL_FEATURE_SHOTS: Record<string, string> = {
+  ownDrills: 'trainingOwnDrills', // Harjoitteet > Omat: the coach's own drills
+  nextNote: 'trainingNextNote', // the practice summary: Mitä seuraavaksi? with a note
+  futsalTraining: 'trainingFutsal', // starter drills filtered to futsal, on the futsal court
   goalTimeline: 'goallog', // Ottelutapahtumat on Viimeistele ottelu
   overtime: 'overtime', // full time level: the Jatkoaika panel with Rangaistuspotkut
   formations: 'formations', // Pelimuodostelmat
@@ -129,6 +132,7 @@ export default function HomePage() {
       inLanguage: ['fi', 'en'],
       downloadUrl: 'https://play.google.com/store/apps/details?id=com.matchops.local',
       installUrl: 'https://play.google.com/store/apps/details?id=com.matchops.local',
+      featureList: t('seo.home.featureList'),
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
       author: { '@type': 'Person', name: 'Ville Pajala' },
       publisher: { '@type': 'Organization', name: 'MatchOps', url: SITE_URL },
@@ -145,7 +149,7 @@ export default function HomePage() {
     },
   ];
 
-  const trust = ['free', 'noAds', 'eu', 'taso'] as const;
+  const trust = ['free', 'noAds', 'eu', 'taso', 'drills'] as const;
 
   const steps = [
     { key: 'plan', screenshot: s.planner, alt: 'planner' },
@@ -196,6 +200,7 @@ export default function HomePage() {
   ];
 
   const allFeatureGroups = [
+    { group: 'training', items: ['ownDrills', 'nextNote', 'futsalTraining'] },
     { group: 'gameDay', items: ['goalTimeline', 'overtime', 'formations'] },
     { group: 'afterGame', items: ['positions', 'excelExport', 'archive'] },
     {

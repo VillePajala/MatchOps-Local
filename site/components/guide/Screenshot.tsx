@@ -12,6 +12,8 @@ interface ScreenshotProps {
   width?: number;
   height?: number;
   priority?: boolean;
+  /** A phone screenshot (1080x2340): shown phone-sized instead of filling the column. */
+  phone?: boolean;
 }
 
 export default function Screenshot({
@@ -22,11 +24,13 @@ export default function Screenshot({
   width = 800,
   height = 600,
   priority = false,
+  phone = false,
 }: ScreenshotProps) {
   const { locale } = useRouter();
   const [isOpen, setIsOpen] = useState(false);
 
   const displayCaption = locale === 'fi' && captionFi ? captionFi : caption;
+  const portrait = phone;
 
   const closeLightbox = useCallback(() => {
     setIsOpen(false);
@@ -56,7 +60,7 @@ export default function Screenshot({
       <figure className="my-6">
         <button
           type="button"
-          className="block w-full cursor-zoom-in group"
+          className={`block w-full cursor-zoom-in group ${portrait ? 'mx-auto max-w-[280px]' : ''}`}
           onClick={() => setIsOpen(true)}
           aria-label={`Enlarge: ${alt}`}
         >
@@ -64,10 +68,10 @@ export default function Screenshot({
             <Image
               src={src}
               alt={alt}
-              width={width}
-              height={height}
+              width={phone ? 1080 : width}
+              height={phone ? 2340 : height}
               priority={priority}
-              sizes="(max-width: 768px) 100vw, 800px"
+              sizes={portrait ? '280px' : '(max-width: 768px) 100vw, 800px'}
               className="w-full h-auto"
             />
             <span className="pointer-events-none absolute inset-0 bg-black/0 group-hover:bg-black/10 transition" />

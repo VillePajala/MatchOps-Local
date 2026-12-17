@@ -56,5 +56,6 @@ export function absoluteUrl(path: string, locale: string | undefined): string {
 }
 
 export function ogImage(locale: string | undefined): string {
-  return `${SITE_URL}/og/og-${locale === 'en' ? 'en' : 'fi'}.png`;
+  // ?v= changes when the image changes, so link previews fetch the new one.
+  return `${SITE_URL}/og/og-${locale === 'en' ? 'en' : 'fi'}.png?v=2`;
 }

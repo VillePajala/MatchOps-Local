@@ -72,7 +72,8 @@
   "seo": {
     "home": {
       "title": "MatchOps – Plan and manage both practices and matches",
-      "description": "Free app for football (soccer) and futsal coaches. Build a practice from ready-made drills or design your own. Create line-ups and a match plan in advance."
+      "description": "Free app for football (soccer) and futsal coaches. Build a practice from ready-made drills or design your own. Create line-ups and a match plan in advance.",
+      "featureList": "Practice planning, 45 ready-made drills, drill drawing, line-ups and substitutions, match clock, match sheet, statistics"
     },
     "technical": {
       "title": "Technical Specifications - MatchOps",
@@ -90,10 +91,10 @@
       "title": "Delete Your Account – MatchOps",
       "description": "How to permanently delete your MatchOps account and all associated data."
     },
-    "ogImageAlt": "MatchOps on a phone: a free app for football and futsal coaches"
+    "ogImageAlt": "MatchOps: a free app for football and futsal coaches, for practices and matches"
   },
   "footer": {
-    "tagline": "The app for football and futsal coaches. Plan, rotate, record.",
+    "tagline": "The app for football and futsal coaches to plan practices and matches",
     "home": "Home",
     "navigation": "Site links",
     "license": "License",
@@ -907,7 +908,8 @@
         "free": "Free",
         "noAds": "No ads",
         "eu": "Data stored in the EU",
-        "taso": "Match sheet ready"
+        "taso": "Match sheet ready",
+        "drills": "45 ready-made drills"
       },
       "videoTitle": "Practice planning in MatchOps"
     },
@@ -1068,7 +1070,7 @@
       },
       "futsal": {
         "title": "Futsal",
-        "desc": "Mark a game as futsal and you get a futsal court, with futsal stats you can view on their own."
+        "desc": "Mark a game as futsal and you get a futsal court, with futsal stats you can view on their own. Training has its own futsal court and ready-made drills that suit it."
       },
       "stats": {
         "title": "Stats",
@@ -1081,7 +1083,8 @@
       "groups": {
         "gameDay": "Match day",
         "afterGame": "After the game",
-        "teamSeason": "Team and season"
+        "teamSeason": "Team and season",
+        "training": "Training"
       },
       "items": {
         "goalTimeline": {
@@ -1135,6 +1138,18 @@
         "cloudSync": {
           "title": "Data kept safe",
           "desc": "Your data is saved to your account, so it stays with you even if you change phones."
+        },
+        "ownDrills": {
+          "title": "Your own drills",
+          "desc": "Draw your own drill or edit a ready-made one from the library."
+        },
+        "nextNote": {
+          "title": "Notes for next time",
+          "desc": "After the practice, note what to keep in mind next time. The notes show when you plan the next practice."
+        },
+        "futsalTraining": {
+          "title": "Futsal practices",
+          "desc": "Draw drills on a futsal court. The ready-made drills show the ones that suit futsal."
         }
       }
     },
@@ -1144,6 +1159,10 @@
         {
           "q": "Does MatchOps cost anything?",
           "a": "No. MatchOps is free and has no ads."
+        },
+        {
+          "q": "Can I plan practices with MatchOps?",
+          "a": "Yes. In the Training tab you build a practice from 45 ready-made drills or drills you design yourself. You share the practice with the other coaches as images or a PDF. On the pitch your phone shows one drill at a time and the time left."
         },
         {
           "q": "Do I need an account?",
@@ -1163,7 +1182,7 @@
         },
         {
           "q": "Does it work for futsal?",
-          "a": "Yes. Mark a game as futsal and you get a futsal court, with futsal stats you can view on their own. The rules section also has the futsal formats by age group."
+          "a": "Yes. Mark a game as futsal and you get a futsal court, with futsal stats you can view on their own. The rules section also has the futsal formats by age group. In Training you can draw drills on a futsal court or pick them from the library."
         },
         {
           "q": "Does MatchOps work with Taso?",
@@ -1177,7 +1196,7 @@
       "more": "More questions and answers in the guide"
     },
     "cta": {
-      "title": "Ready for your next match day?",
+      "title": "Try it at your next practice",
       "subtitle": "Get MatchOps free on Google Play."
     },
     "player": {

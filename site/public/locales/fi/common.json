@@ -72,7 +72,8 @@
   "seo": {
     "home": {
       "title": "MatchOps – Suunnittele ja hallinnoi sekä treenit että ottelut",
-      "description": "Ilmainen sovellus jalkapallon ja futsalin valmentajille. Kokoa treeni valmiista harjoitteista tai suunnittele omasi. Luo kokoonpanot ja ottelusuunnitelma etukäteen."
+      "description": "Ilmainen sovellus jalkapallon ja futsalin valmentajille. Kokoa treeni valmiista harjoitteista tai suunnittele omasi. Luo kokoonpanot ja ottelusuunnitelma etukäteen.",
+      "featureList": "Treenien suunnittelu, 45 valmista harjoitetta, harjoitteiden piirtäminen, kokoonpanot ja vaihdot, pelikello, pöytäkirja, tilastot"
     },
     "technical": {
       "title": "Tekniset tiedot - MatchOps",
@@ -90,10 +91,10 @@
       "title": "Poista tilisi – MatchOps",
       "description": "Näin poistat MatchOps-tilisi ja kaikki siihen liittyvät tiedot pysyvästi."
     },
-    "ogImageAlt": "MatchOps puhelimessa: ilmainen sovellus jalkapallo- ja futsalvalmentajille"
+    "ogImageAlt": "MatchOps: ilmainen sovellus jalkapallo- ja futsalvalmentajille treeneihin ja peleihin"
   },
   "footer": {
-    "tagline": "Jalkapallo- ja futsalvalmentajan sovellus. Suunnittele, peluuta, kirjaa.",
+    "tagline": "Jalkapallo- ja futsalvalmentajan sovellus treenien ja pelien suunnitteluun",
     "home": "Etusivu",
     "navigation": "Sivuston linkit",
     "license": "Lisenssi",
@@ -907,7 +908,8 @@
         "free": "Ilmainen",
         "noAds": "Ei mainoksia",
         "eu": "Tietojen tallennus EU:ssa",
-        "taso": "Valmis pöytäkirja"
+        "taso": "Valmis pöytäkirja",
+        "drills": "45 valmista harjoitetta"
       },
       "videoTitle": "Treenit MatchOpsilla"
     },
@@ -1068,7 +1070,7 @@
       },
       "futsal": {
         "title": "Futsal",
-        "desc": "Merkitse ottelu futsaliksi, niin kentäksi vaihtuu futsalkenttä ja futsalin tilastoja voi katsoa erikseen."
+        "desc": "Merkitse ottelu futsaliksi, niin kentäksi vaihtuu futsalkenttä ja futsalin tilastoja voi katsoa erikseen. Treeneissä on oma futsalkenttä ja sopivat valmiit harjoitteet."
       },
       "stats": {
         "title": "Tilastot",
@@ -1081,7 +1083,8 @@
       "groups": {
         "gameDay": "Ottelupäivä",
         "afterGame": "Pelin jälkeen",
-        "teamSeason": "Joukkue ja kausi"
+        "teamSeason": "Joukkue ja kausi",
+        "training": "Treenit"
       },
       "items": {
         "goalTimeline": {
@@ -1135,6 +1138,18 @@
         "cloudSync": {
           "title": "Tiedot tallessa",
           "desc": "Tiedot tallentuvat tilillesi, joten ne säilyvät, vaikka puhelin vaihtuisi."
+        },
+        "ownDrills": {
+          "title": "Omat harjoitteet",
+          "desc": "Piirrä oma harjoite tai muokkaa valmista harjoitetta kirjastosta."
+        },
+        "nextNote": {
+          "title": "Muistiinpanot ensi kertaa varten",
+          "desc": "Treenin lopuksi kirjaat huomioita seuraavaa kertaa varten. Muistiinpanot näkyvät, kun suunnittelet seuraavan treenin."
+        },
+        "futsalTraining": {
+          "title": "Futsaltreenit",
+          "desc": "Piirrä harjoitteet futsalkentälle. Valmiista harjoitteista näet futsaliin sopivat."
         }
       }
     },
@@ -1144,6 +1159,10 @@
         {
           "q": "Maksaako MatchOps?",
           "a": "Ei. MatchOps on ilmainen, eikä siinä ole mainoksia."
+        },
+        {
+          "q": "Voiko MatchOpsilla suunnitella treenejä?",
+          "a": "Voi. Treenit-välilehdellä kokoat treenin 45 valmiista tai itse suunnittelemistasi harjoitteista. Jaat treenin muille valmentajille kuvina tai PDF:nä. Kentällä puhelin näyttää harjoitteen kerrallaan ja jäljellä olevan ajan."
         },
         {
           "q": "Tarvitaanko tili?",
@@ -1163,7 +1182,7 @@
         },
         {
           "q": "Sopiiko MatchOps futsaliin?",
-          "a": "Kyllä. Merkitse ottelu futsaliksi, niin kentäksi vaihtuu futsalkenttä ja futsalin tilastoja voi katsoa erikseen. Säännöistä löytyvät myös futsalin pelimuodot ikäluokittain."
+          "a": "Kyllä. Merkitse ottelu futsaliksi, niin kentäksi vaihtuu futsalkenttä ja futsalin tilastoja voi katsoa erikseen. Säännöistä löytyvät myös futsalin pelimuodot ikäluokittain. Treeneissä harjoitteet voi piirtää futsalkentälle tai valita kirjastosta."
         },
         {
           "q": "Toimiiko MatchOps Tason kanssa?",
@@ -1177,7 +1196,7 @@
       "more": "Lisää kysymyksiä ja vastauksia oppaassa"
     },
     "cta": {
-      "title": "Valmiina seuraavaan ottelupäivään?",
+      "title": "Kokeile jo seuraavissa treeneissä",
       "subtitle": "Lataa MatchOps ilmaiseksi Google Playsta."
     },
     "player": {
