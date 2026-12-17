@@ -904,7 +904,8 @@ function CardBlock(props: CardBlockProps) {
   );
   return (
     <li
-      className={`flex flex-col gap-2.5 rounded-[18px] px-3.5 py-3 ${
+      // A harjoite row is a drill card (r29 O13 principle, r30): the 5 px corner, not 18 px.
+      className={`drill-card flex flex-col gap-2.5 px-3.5 py-3 ${
         brk ? 'border-l-4 bg-sky-400/[0.08]' : current ? 'bg-surface-2 ring-2 ring-action' : 's1-list'
       } ${done ? 'opacity-60' : ''}`}
       style={brk ? { borderColor: BREAK_BLUE } : undefined}
@@ -946,10 +947,12 @@ function CardBlock(props: CardBlockProps) {
           {open && (
             <div id={detailsId} className="flex flex-col gap-1.5" data-testid="card-block-details">
               {block.focus && <p className="text-[15px] font-semibold text-ink-2">{block.focus}</p>}
-              <Description text={block.description} />
+              {/* The drill view's order (r30): the lists together (Painopisteet above, then
+                  Tekninen / Taktinen sisältö), Helpota / Vaikeuta, then the description. */}
               <Points t={t} points={block.technicalPoints} kind="technical" />
               <Points t={t} points={block.tacticalPoints} kind="tactical" />
               <DrillAdaptations t={t} easier={block.easier} harder={block.harder} compact testId="card-adaptations" />
+              <Description text={block.description} />
               <Variants variants={block.levelVariants} levelName={levelName} />
             </div>
           )}
@@ -1068,7 +1071,7 @@ function GroupsPartCard({
           {block.drills.map((d, i) => (
             <li
               key={d.id}
-              className={`flex flex-col gap-1 rounded-[12px] px-2.5 py-2 ${isA && round === i ? 'bg-white/[0.06] ring-1 ring-action' : 'bg-white/[0.04]'}`}
+              className={`drill-card flex flex-col gap-1 px-2.5 py-2 ${isA && round === i ? 'bg-white/[0.06] ring-1 ring-action' : 'bg-white/[0.04]'}`}
               data-current={isA && round === i ? 'true' : undefined}
             >
               <div className="flex items-baseline gap-2">

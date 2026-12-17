@@ -463,8 +463,16 @@ function createPainter(opts: RenderOptions) {
     const numW = inkRight(String(o.number), bigF) + 4 * k + 26 * k;
     const textW = W - numW;
     const catF = F.d(700, 28 * k);
-    const h1F = F.d(800, 96 * k, true);
     const metaF = F.d(700, 36 * k);
+    // A long name (r30: it was cut with "…" while the PDF showed it whole): the name in three
+    // lines at the largest size from 96 down to 64, and "…" only past that.
+    let titleSize = 96 * k;
+    const fitsAt = (size: number) => {
+      const f = F.d(800, size, true);
+      return item.title.split(/\s+/).every((w) => widthOf(w, f) <= textW) && wrap(item.title, f, textW).length <= 3;
+    };
+    while (titleSize > 64 * k && !fitsAt(titleSize)) titleSize -= 4 * k;
+    const h1F = F.d(800, titleSize, true);
     const titleLines = clampLines(item.title, h1F, textW, 3);
     const metaParts = [item.slot, `${item.minutes} min`, item.players, item.context].filter((x): x is string => !!x);
     const metaLines: string[][] = [[]];
@@ -478,7 +486,7 @@ function createPainter(opts: RenderOptions) {
       metaLines[metaLines.length - 1].push(p);
       mw += w;
     }
-    const titleLh = 96 * k * 0.92;
+    const titleLh = titleSize * 0.92;
     const rightH = (item.category ? 34 * k : 0) + titleLines.length * titleLh + 10 * k + metaLines.length * 44 * k;
     const numH = 250 * k * 0.78;
     const headH = Math.max(rightH, numH);
@@ -502,7 +510,7 @@ function createPainter(opts: RenderOptions) {
           text(ctx, item.category, tx, yy + 26 * k, catF, AMBER_DARK);
           yy += 34 * k;
         }
-        titleLines.forEach((l, i) => text(ctx, l, tx, yy + titleLh * i + 80 * k, h1F, NAVY));
+        titleLines.forEach((l, i) => text(ctx, l, tx, yy + titleLh * i + titleSize * (80 / 96), h1F, NAVY));
         yy += titleLines.length * titleLh + 10 * k;
         metaLines.forEach((row, ri) => {
           let mx = tx;
