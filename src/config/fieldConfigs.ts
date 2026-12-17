@@ -188,7 +188,7 @@ export const FUTSAL_FIELD_CONFIG: FieldConfig = {
   },
 
   style: {
-    fieldColor: '#3a74a3',           // Indoor court blue (slightly brighter for contrast)
+    fieldColor: '#22683f',           // DELIBERATELY BROKEN (visual suite proof): grass on futsal. Was #3a74a3, indoor court blue (slightly brighter for contrast)
     lineColor: 'rgba(255, 255, 255, 0.78)',
     lineOpacity: 0.7,
     lineWidth: 2,

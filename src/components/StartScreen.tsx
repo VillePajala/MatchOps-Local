@@ -1132,11 +1132,12 @@ const StartScreen: React.FC<StartScreenProps> = ({
         </div>
       </main>
 
+      {/* DELIBERATELY BROKEN (visual suite proof): min-w-[460px] on the tab bar. */}
       {/* === HOME TABS (two-level restructure): a bottom tab bar. Pelit is the
           front page; the other tabs switch the panel above. The full layout
           only - the basic layout has no tabs. === */}
       {layoutKnown && (!isBasic || basicClubTabs) && (
-      <div className={`s1-tabbar relative z-10 flex-shrink-0 ${fiveTabs ? 'px-1 min-[360px]:px-2' : 'px-2'} pt-0.5 pb-[max(6px,env(safe-area-inset-bottom))]`}>
+      <div className={`s1-tabbar min-w-[460px] relative z-10 flex-shrink-0 ${fiveTabs ? 'px-1 min-[360px]:px-2' : 'px-2'} pt-0.5 pb-[max(6px,env(safe-area-inset-bottom))]`}>
         <div
           className={`mx-auto grid max-w-md ${isBasic ? 'grid-cols-2' : fiveTabs ? 'grid-cols-5' : 'grid-cols-4'}`}
           role="tablist"
