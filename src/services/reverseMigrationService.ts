@@ -344,6 +344,8 @@ const REVERSE_MIGRATION_ENTITY_NAMES = {
   ADJUSTMENTS: 'adjustments',
   WARMUP_PLAN: 'warmup plan',
   SETTINGS: 'settings',
+  DRILLS: 'drills',
+  TRAINING_SESSIONS: 'training sessions',
 } as const;
 
 const REVERSE_MIGRATION_ENTITY_ORDER = [
@@ -357,6 +359,8 @@ const REVERSE_MIGRATION_ENTITY_ORDER = [
   REVERSE_MIGRATION_ENTITY_NAMES.ADJUSTMENTS,
   REVERSE_MIGRATION_ENTITY_NAMES.WARMUP_PLAN,
   REVERSE_MIGRATION_ENTITY_NAMES.SETTINGS,
+  REVERSE_MIGRATION_ENTITY_NAMES.DRILLS,
+  REVERSE_MIGRATION_ENTITY_NAMES.TRAINING_SESSIONS,
 ] as const;
 
 // =============================================================================
@@ -797,8 +801,8 @@ async function downloadFromCloud(
 ): Promise<CloudDataSnapshot> {
   const { start, end } = REVERSE_PROGRESS_RANGES.DOWNLOADING;
   const range = end - start;
-  // 10 top-level progress steps (note: team rosters and player adjustments also fetch within loops)
-  const stepCount = 10;
+  // 12 top-level progress steps (note: team rosters and player adjustments also fetch within loops)
+  const stepCount = 12;
 
   let step = 0;
   const reportProgress = (fraction = 1, entityName?: string) => {
@@ -884,13 +888,17 @@ async function downloadFromCloud(
       error: err instanceof Error ? err.message : 'Unknown error',
     });
   }
-  // Training planner: always read (data paths are never gated by the Treenit UI
-  // switch); a failed read fails the download (see the snapshot).
-  const [drills, trainingSessions] = await Promise.all([
-    cloudStore.getDrills(),
-    cloudStore.getTrainingSessions(),
-  ]);
   completeStep(REVERSE_MIGRATION_ENTITY_NAMES.SETTINGS);
+
+  // Training planner: always read (data paths are never gated by the Treenit UI
+  // switch); a failed read fails the download (see the snapshot). Own progress
+  // steps (r32), so the screen names them.
+  reportProgress(0, REVERSE_MIGRATION_ENTITY_NAMES.DRILLS);
+  const drills = await cloudStore.getDrills();
+  completeStep(REVERSE_MIGRATION_ENTITY_NAMES.DRILLS);
+  reportProgress(0, REVERSE_MIGRATION_ENTITY_NAMES.TRAINING_SESSIONS);
+  const trainingSessions = await cloudStore.getTrainingSessions();
+  completeStep(REVERSE_MIGRATION_ENTITY_NAMES.TRAINING_SESSIONS);
 
   return {
     players,
@@ -920,6 +928,12 @@ function getEntityName(step: number): string {
 // HELPER: SAVE TO LOCAL
 // =============================================================================
 
+/** How many of the cloud's records this device holds (by id). */
+function countHeld(cloud: ReadonlyArray<{ id: string }>, local: ReadonlyArray<{ id: string }>): number {
+  const held = new Set(local.map((r) => r.id));
+  return cloud.filter((r) => held.has(r.id)).length;
+}
+
 async function saveToLocal(
   data: CloudDataSnapshot,
   localStore: LocalDataStore,
@@ -927,8 +941,8 @@ async function saveToLocal(
 ): Promise<SaveToLocalResult> {
   const { start, end } = REVERSE_PROGRESS_RANGES.SAVING;
   const range = end - start;
-  // 10 top-level progress steps (individual entities save within loops per step)
-  const stepCount = 10;
+  // 12 top-level progress steps (individual entities save within loops per step)
+  const stepCount = 12;
 
   let step = 0;
   const progressStep = (entityName: string) => {
@@ -1132,17 +1146,25 @@ async function saveToLocal(
 
   // Training planner: cloud timestamps kept, a newer local copy wins. A failure is
   // recorded, which keeps the cloud copy (the delete-cloud step needs no failures).
+  //
+  // The count shown is what this device now holds of the cloud's records, read back
+  // after the write (r32): restore() returns only the records it WROTE, so a device
+  // that already held them showed "Drills 0" on the completion screen.
+  progressStep(REVERSE_MIGRATION_ENTITY_NAMES.DRILLS);
   if (data.drills.length > 0) {
     try {
-      counts.drills = await localStore.restoreDrills(data.drills);
+      await localStore.restoreDrills(data.drills);
+      counts.drills = countHeld(data.drills, await localStore.getDrills());
     } catch (err) {
       failures.push({ entityType: 'drill', entityName: 'Drills', error: err instanceof Error ? err.message : 'Unknown error' });
       logger.error('[ReverseMigration] Failed to save drills:', err);
     }
   }
+  progressStep(REVERSE_MIGRATION_ENTITY_NAMES.TRAINING_SESSIONS);
   if (data.trainingSessions.length > 0) {
     try {
-      counts.trainingSessions = await localStore.restoreTrainingSessions(data.trainingSessions);
+      await localStore.restoreTrainingSessions(data.trainingSessions);
+      counts.trainingSessions = countHeld(data.trainingSessions, await localStore.getTrainingSessions());
     } catch (err) {
       failures.push({
         entityType: 'trainingSession',

@@ -586,27 +586,8 @@ export function useGameOrchestration({ initialAction, skipInitialSetup = false, 
   // appLanguage + defaultTeamNameSetting LIFTED to useAppSettingsController
   // (L.0b) - SettingsModal renders in ClubModalsHost with no game mounted.
 
-  // Data Safety - Layer 1: once data has loaded, request persistent storage (so the
-  // browser is less likely to evict IndexedDB) and take an automatic restore-point
-  // snapshot if the newest is older than 24h. Best-effort and one-shot per mount;
-  // a failure here must never affect the app. Dynamic import keeps the IndexedDB
-  // backup code out of the initial bundle.
-  const autoBackupStartedRef = useRef(false);
-  useEffect(() => {
-    if (!initialLoadComplete || autoBackupStartedRef.current) {
-      return;
-    }
-    autoBackupStartedRef.current = true;
-    (async () => {
-      try {
-        const { requestPersistentStorage, maybeCreateAutoSnapshot } = await import('@/utils/backupSnapshots');
-        await requestPersistentStorage();
-        await maybeCreateAutoSnapshot(userId);
-      } catch (error) {
-        logger.warn('[useGameOrchestration] Automatic backup snapshot failed (non-fatal):', error);
-      }
-    })();
-  }, [initialLoadComplete, userId]);
+  // The daily automatic restore point is taken at app level (page.tsx,
+  // useDailyRestorePoint - r32), not here: this hook runs only in the match view.
 
   // Modal state from context (needed for modal control within useGameOrchestration and reducerDrivenModals)
   const {

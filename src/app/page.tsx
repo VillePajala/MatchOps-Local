@@ -24,6 +24,7 @@ import { CLOUD_COPY_ADOPTED_EVENT, GAME_REPLACED_BY_CLOUD_EVENT } from '@/sync/s
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
+import { useDailyRestorePoint } from '@/hooks/useDailyRestorePoint';
 import { useRecheckOnLeavingMatch } from '@/hooks/useRecheckOnLeavingMatch';
 import { useAppResume, FORCE_RELOAD_AFTER_BACKGROUND_MS, shouldPullCloudOnResume } from '@/hooks/useAppResume';
 import { useDiagnosticsPreferenceSync } from '@/hooks/useDiagnosticsPreference';
@@ -88,7 +89,7 @@ import {
 } from '@/config/backendConfig';
 // Migration services are dynamically imported at call sites to avoid pulling
 // Supabase into the bundle for local-mode users (code-splitting optimization)
-import { resetFactory } from '@/datastore/factory';
+import { getDataStore, resetFactory } from '@/datastore/factory';
 import { importFromFilePicker } from '@/utils/importHelper';
 import TransitionOverlay from '@/components/TransitionOverlay';
 import logger from '@/utils/logger';
@@ -118,6 +119,17 @@ async function readPlanSignals(): Promise<{
     logger.warn('Failed to read plan order for Home', { error: err });
     return { order: undefined, hasPlan: undefined };
   }
+}
+
+/**
+ * Whether the coach has any own drill or practice (r32): the setup wizard does not
+ * open for a Treenit coach. Reads this device's copy (synced data included); a
+ * failed read rejects, so the caller treats the signals as unknown.
+ */
+async function readHasTrainingData(userId: string | undefined): Promise<boolean> {
+  const store = await getDataStore(userId);
+  const [drills, sessions] = await Promise.all([store.getDrills(), store.getTrainingSessions()]);
+  return drills.length > 0 || sessions.length > 0;
 }
 
 export default function Home() {
@@ -161,6 +173,8 @@ export default function Home() {
   // Recommended-setup signals for the Start Screen card (full-route discovery)
   const [hasCompetition, setHasCompetition] = useState(false);
   const [hasTeam, setHasTeam] = useState(false);
+  /** Any own drill or practice - keeps the setup wizard away (r32). */
+  const [hasTrainingData, setHasTrainingData] = useState(false);
   const [hasTeamLinkedGame, setHasTeamLinkedGame] = useState(false);
   const [hasPlan, setHasPlan] = useState(false);
   // Home dashboard (opt-in): the view preference + the computed Pelit-tab summary.
@@ -620,9 +634,10 @@ export default function Home() {
       );
       const signals = Promise.all([
         getSeasons(userId), getTournaments(userId), getTeams(userId), getAllPersonnel(userId),
-        readPlanSignals(),
+        readPlanSignals(), readHasTrainingData(userId),
       ])
-        .then(([seasonsList, tournamentsList, teamsList, personnel, planSignals]) => {
+        .then(([seasonsList, tournamentsList, teamsList, personnel, planSignals, trainingData]) => {
+          setHasTrainingData(trainingData);
           const planOrder = planSignals.order;
           if (planSignals.hasPlan !== undefined) setHasPlan(planSignals.hasPlan);
           setHasCompetition(seasonsList.length > 0 || tournamentsList.length > 0);
@@ -723,6 +738,10 @@ export default function Home() {
       }
       setHasCompetition(seasonsList.length > 0 || tournamentsList.length > 0);
       setHasTeam(teamsList.length > 0);
+      // Best effort here: a failed read keeps the last known value.
+      void readHasTrainingData(userId).then(setHasTrainingData).catch((err) => {
+        logger.warn('Failed to read training data for setup signals', { error: err });
+      });
       setHasTeamLinkedGame(
         Object.values(games || {}).some(
           (g) => !!g?.teamId && g.teamId !== '' && g.teamId !== 'External'
@@ -1685,6 +1704,18 @@ export default function Home() {
     setRefreshTrigger(prev => prev + 1);
   }, [queryClient]);
 
+  // The wizard closed after a failure (r32): the move failed or the counts could not
+  // be read. That is no answer, so no completion flag: the account's own data is
+  // pulled as usual ('unverified' sets no flag) and the offer comes back at the next
+  // start. "Peruuta" on the error screen used to run "Not now" and never offer again.
+  const handleMigrationPostpone = useCallback(async () => {
+    logger.info('[page.tsx] Migration wizard closed after a failure; offer kept');
+    setCloudCheckPending('unverified');
+    setShowMigrationWizard(false);
+    await queryClient.refetchQueries();
+    setRefreshTrigger(prev => prev + 1);
+  }, [queryClient]);
+
   // Handle migration wizard discard - clear local data, set flag, continue in cloud mode
   const handleMigrationDiscard = useCallback(async () => {
     logger.info('[page.tsx] Discarding local data from migration wizard');
@@ -2029,6 +2060,17 @@ export default function Home() {
   useEffect(() => {
     if (!showLoadingScreen) markLaunch('app_visible');
   }, [showLoadingScreen]);
+  // The day's automatic restore point, for every coach (r32): it ran only when a match
+  // view opened, so a Treenit-only coach never got one. After the start state has
+  // been read for this account, with no loading screen or migration on screen.
+  useDailyRestorePoint(
+    tabMayBoot &&
+      !showLoadingScreen &&
+      !showMigrationWizard &&
+      (mode !== 'cloud' || (isAuthenticated && !!userId)) &&
+      stateCheckedFor === `${userId ?? 'local'}:${refreshTrigger}`,
+    userId,
+  );
 
   // Splash hand-off: when loading ends, the SAME LoadingScreen instance stays
   // mounted for LOADING_SCREEN_EXIT_MS as a non-interactive overlay that fades
@@ -2069,6 +2111,7 @@ export default function Home() {
       isFirstTimeUser,
       hasTeam,
       hasCompetition,
+      hasTrainingData,
       accountWizardSeen,
       deviceWizardSeen: setupWizardDismissedFor === setupWizardKey || isSetupWizardDone(userId),
     });
@@ -2263,6 +2306,7 @@ export default function Home() {
             <MigrationWizard
               onComplete={handleMigrationComplete}
               onSkip={handleMigrationSkip}
+              onPostpone={handleMigrationPostpone}
               onDiscard={handleMigrationDiscard}
             />
           </ErrorBoundary>

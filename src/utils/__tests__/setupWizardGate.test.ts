@@ -14,6 +14,7 @@ const empty = (over: Partial<SetupWizardGateInput> = {}): SetupWizardGateInput =
   isFirstTimeUser: true,
   hasTeam: false,
   hasCompetition: false,
+  hasTrainingData: false,
   accountWizardSeen: false,
   deviceWizardSeen: false,
   ...over,
@@ -35,6 +36,15 @@ describe('isSetupWizardEligible', () => {
     expect(isSetupWizardEligible(empty({ isFirstTimeUser: false }))).toBe(false);
     expect(isSetupWizardEligible(empty({ hasTeam: true }))).toBe(false);
     expect(isSetupWizardEligible(empty({ hasCompetition: true }))).toBe(false);
+  });
+
+  /** Owner 2026-12-18 (r32): a Treenit coach without a team is not new. */
+  it('does not open for a coach with a drill or practice, even without a team', () => {
+    expect(isSetupWizardEligible(empty({ hasTrainingData: true }))).toBe(false);
+  });
+
+  it('still opens for a coach with no data at all', () => {
+    expect(isSetupWizardEligible(empty({ hasTrainingData: false, hasTeam: false }))).toBe(true);
   });
 
   it('never opens again once the ACCOUNT has seen it, on any device', () => {

@@ -934,6 +934,14 @@ export class SupabaseDataStore implements DataStore {
     } catch (error) {
       // Convert exhausted transient errors to NetworkError for consistent error handling
       if (error instanceof TransientSupabaseError) {
+        // A 5xx is the service failing, not the connection (r32): say so, so the
+        // screens can tell the coach to try later instead of "check your
+        // connection". Still a NetworkError (and still "network error" in the text),
+        // so the retry and sync paths treat it exactly as before.
+        const status = error.originalError.status;
+        if (status !== undefined && status >= 500) {
+          throw new NetworkError(`Network error after retries (server error ${status}): ${error.message}`);
+        }
         throw new NetworkError(`Network error after retries: ${error.message}`);
       }
       throw error;

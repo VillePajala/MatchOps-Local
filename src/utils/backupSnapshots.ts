@@ -285,16 +285,20 @@ export async function createSnapshot(userId?: string, reason: SnapshotReason = '
   }
 }
 
-/** Newest snapshot creation time in ms, or null if there are none. */
-export async function getNewestSnapshotTime(userId?: string): Promise<number | null> {
+/**
+ * Newest snapshot creation time in ms, or null if there are none. With `reason`,
+ * only snapshots taken for that reason count.
+ */
+export async function getNewestSnapshotTime(userId?: string, reason?: SnapshotReason): Promise<number | null> {
   if (!hasIndexedDb()) return null;
   let db: IDBDatabase | null = null;
   try {
     db = await openDb(userId);
     const tx = db.transaction(SNAPSHOT_STORE, 'readonly');
     const all = (await promisifyRequest(tx.objectStore(SNAPSHOT_STORE).getAll())) as SnapshotRecord[];
-    if (all.length === 0) return null;
-    return all.reduce((max, r) => Math.max(max, new Date(r.createdAt).getTime()), 0);
+    const counted = reason ? all.filter((r) => r.reason === reason) : all;
+    if (counted.length === 0) return null;
+    return counted.reduce((max, r) => Math.max(max, new Date(r.createdAt).getTime()), 0);
   } catch (error) {
     logger.warn('[backupSnapshots] getNewestSnapshotTime failed (non-fatal):', error);
     return null;
@@ -303,17 +307,33 @@ export async function getNewestSnapshotTime(userId?: string): Promise<number | n
   }
 }
 
+/** The automatic snapshot being taken per backups database, so two callers share one. */
+const autoSnapshotsInFlight = new Map<string, Promise<SnapshotMeta | null>>();
+
 /**
- * Take an automatic snapshot if the newest one is older than the auto interval
- * (or there are none). Call on app open. Best-effort; returns the new snapshot
- * metadata, or null if none was taken / on failure.
+ * Take an automatic snapshot if the newest AUTOMATIC one is older than the auto
+ * interval (or there are none). Called once the app has started (page.tsx,
+ * useDailyRestorePoint). Best-effort; returns the new snapshot metadata, or null
+ * if none was taken / on failure.
+ *
+ * Only automatic snapshots count toward the daily limit (r32): a manual point or a
+ * "before restore" / "before reset" point holds what was there at that moment, not
+ * the day's copy, and used to block the day's automatic one. A second call while
+ * one is running gets the same result instead of taking a second snapshot.
  */
-export async function maybeCreateAutoSnapshot(userId?: string): Promise<SnapshotMeta | null> {
-  const newest = await getNewestSnapshotTime(userId);
-  if (newest !== null && Date.now() - newest < AUTO_SNAPSHOT_INTERVAL_MS) {
-    return null; // fresh enough
-  }
-  return createSnapshot(userId, 'auto');
+export function maybeCreateAutoSnapshot(userId?: string): Promise<SnapshotMeta | null> {
+  const key = getBackupsDatabaseName(userId);
+  const running = autoSnapshotsInFlight.get(key);
+  if (running) return running;
+  const run = (async () => {
+    const newest = await getNewestSnapshotTime(userId, 'auto');
+    if (newest !== null && Date.now() - newest < AUTO_SNAPSHOT_INTERVAL_MS) {
+      return null; // fresh enough
+    }
+    return createSnapshot(userId, 'auto');
+  })().finally(() => autoSnapshotsInFlight.delete(key));
+  autoSnapshotsInFlight.set(key, run);
+  return run;
 }
 
 /** List snapshot metadata, newest first (without the heavy JSON payloads). */

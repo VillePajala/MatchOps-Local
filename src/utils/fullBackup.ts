@@ -772,6 +772,10 @@ export const exportCloudDataDownload = async (
  * @param delayReload - When true, skips automatic reload/refresh. Caller is responsible for triggering reload.
  *                      Used when showing results modal before reload.
  * @param userId - User ID for user-scoped storage. Pass undefined for legacy storage.
+ * @param options.beforeWrite - Runs once the file has passed every check and the
+ *                    restore is about to change data, and only then (r32): a file
+ *                    rejected up front must not leave a "before restore" point behind.
+ *                    Its failure is logged and does not stop the restore.
  *
  * @returns Promise<BackupRestoreResult | null> - Result object with statistics, or null if cancelled/failed
  *
@@ -979,7 +983,8 @@ export const importFullBackup = async (
   showToast?: (message: string, type?: 'success' | 'error' | 'info') => void,
   confirmed?: boolean,
   delayReload?: boolean,
-  userId?: string
+  userId?: string,
+  options?: { beforeWrite?: () => Promise<void> },
 ): Promise<BackupRestoreResult | null> => {
   logger.log("Starting full backup import...");
 
@@ -1074,6 +1079,14 @@ export const importFullBackup = async (
     }
 
     logger.log("User confirmed import. Proceeding to overwrite data...");
+
+    if (options?.beforeWrite) {
+      try {
+        await options.beforeWrite();
+      } catch (error) {
+        logger.warn('[importFullBackup] beforeWrite failed (non-fatal):', error);
+      }
+    }
 
     // Get the DataStore for the user
     const dataStore = await getDataStore(userId);

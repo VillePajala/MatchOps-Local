@@ -52,6 +52,12 @@ function sanitizeErrorMessage(error: unknown, t: (key: string, fallback: string)
   const message = error.message.toLowerCase();
 
   // Network/connectivity errors
+  // The service answered with an error (5xx) - not the connection (r32). Checked
+  // before "network": an exhausted retry of a 5xx still reads "network error".
+  if (message.includes('server error')) {
+    return t('migration.errors.server', "The service didn't respond correctly. Please try again shortly.");
+  }
+
   if (message.includes('network') || message.includes('fetch') || message.includes('offline')) {
     return t('migration.errors.network', 'Network error. Please check your connection and try again.');
   }
@@ -352,12 +358,17 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
       'playeradjustments': 'playerAdjustments',
       'warmupplan': 'warmupPlan',
       'settings': 'settings',
+      'adjustments': 'playerAdjustments',
+      'playtimeplans': 'playtimePlans',
+      // The training planner's own progress steps (r32); plural keys.
+      'drills': 'drills',
+      'trainingsessions': 'trainingSessions',
     };
 
     const translationKey = entityKeyMap[key.toLowerCase()];
     if (!translationKey) return entity;
 
-    const translatedName = t(`migration.summary.${translationKey}`, baseName);
+    const translatedName = t(`migration.summary.${translationKey}`, { defaultValue: baseName, count: 2 });
     return suffix ? `${translatedName} (${suffix})` : translatedName;
   };
 
@@ -508,7 +519,7 @@ const ReverseMigrationWizard: React.FC<ReverseMigrationWizardProps> = ({
                       {t('reverseMigration.choose.keepCloud', 'Keep cloud copy')}
                     </div>
                     <p className="text-sm text-ink-3 mt-1">
-                      {t('reverseMigration.choose.keepCloudDescription', 'Your data stays in Supabase. You can re-enable cloud sync later without losing anything.')}
+                      {t('reverseMigration.choose.keepCloudDescription', 'Your data stays in the cloud. You can re-enable cloud sync later without losing anything.')}
                     </p>
                   </div>
                 </div>
