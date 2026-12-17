@@ -64,6 +64,10 @@ npx playwright show-report playwright-report-visual   # the diff viewer after a 
 
 On a CI failure, download the `visual-report` artifact and open `playwright-report-visual/index.html`: each failed screenshot shows expected / actual / diff.
 
+What a catch looks like (the proof run in PR #1226: futsal drawn on grass, a Home tab bar wider than the phone). The grass check failed with "64.8 % of the pixels are grass green"; the overflow check named `div.s1-tabbar` "(left 0, right 460, viewport 360)":
+
+![Reference vs deliberately broken screens](../assets/visual-failure-sample.png)
+
 **Update the reference images (on purpose only).** When a PR changes how a screen looks:
 
 ```bash
