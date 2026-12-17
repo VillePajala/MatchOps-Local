@@ -782,16 +782,19 @@ describe('SyncedDataStore', () => {
       );
     });
 
-    /** Attendance is personal data: "delete all data" removes it locally too. @critical */
-    it('clearAllUserData removes the local sessions and their attendance', async () => {
+    /** Attendance is personal data: "delete all data" removes it locally too, with the drill library. @critical */
+    it('clearAllUserData removes the local drills, sessions and their attendance', async () => {
       resetSyncEngine();
       const userStore = new SyncedDataStore('training-clear-user');
       await userStore.initialize();
       try {
+        await userStore.saveDrill(TestFixtures.training.drill());
         await userStore.saveTrainingSession(TestFixtures.training.session());
+        await expect(userStore.getDrills()).resolves.toHaveLength(1);
         await expect(userStore.getTrainingSessions()).resolves.toHaveLength(1);
         // The cloud half may fail in this harness; the local half always runs.
         await userStore.clearAllUserData().catch(() => {});
+        await expect(userStore.getDrills()).resolves.toEqual([]);
         await expect(userStore.getTrainingSessions()).resolves.toEqual([]);
       } finally {
         await userStore.close();

@@ -85,6 +85,13 @@ let owed = 0;
 /** A real back happened and no user tap has followed yet. */
 let afterBack = false;
 let topUpTimer: ReturnType<typeof setTimeout> | null = null;
+/**
+ * A tap's top-up was held back by one of our own traversals in flight (a tap
+ * that closes a surface retires its entry in the same moment). It runs once
+ * that traversal has landed, while the tap's activation still lasts
+ * (resumeTopUp) - so the spares are not left short until some later tap.
+ */
+let topUpWanted = false;
 let activationListenersAttached = false;
 let sentinelPushed = false;
 let listenerAttached = false;
@@ -154,11 +161,18 @@ function topUpReserve(): void {
   topUpTimer = null;
   if (reserveScopes === 0 || modalStack.length === 0) return;
   // Never while one of our traversals is in flight: pushState and back() in
-  // the same window race (review 7.7). Not rescheduled: what is owed waits for
-  // the next tap, and until then the backs left are those the entries carry -
-  // the limit documented at BACK_RESERVE_SIZE.
-  if (retireTimer !== null || suppressedPops > 0 || sentinelRetirePending) return;
+  // the same window race (review 7.7). Resumed once it has landed
+  // (resumeTopUp), still inside this tap's activation.
+  if (retireTimer !== null || suppressedPops > 0 || sentinelRetirePending) {
+    topUpWanted = true;
+    return;
+  }
+  topUpWanted = false;
   if (withoutActivation()) return;
+  // Defensive: never owe more entries than the open layers and spares can hold
+  // (each owed entry belongs to one of them; a retire nets them out). Keeps a
+  // bookkeeping slip from turning into a burst of pushes.
+  owed = Math.min(owed, entriesHeld());
   while (owed > 0) {
     window.history.pushState({ liftedModal: true }, '');
     owed -= 1;
@@ -166,6 +180,30 @@ function topUpReserve(): void {
   while (reserve < BACK_RESERVE_SIZE) {
     window.history.pushState({ liftedSpare: true }, '');
     reserve += 1;
+  }
+}
+
+/** The history entries our bookkeeping holds above the page: the sentinel, every layer / step guard and the spares. */
+function entriesHeld(): number {
+  return (sentinelPushed ? 1 : 0) + subGuards.length + reserve;
+}
+
+/** Our traversal has landed: run the top-up a tap asked for meanwhile (a fresh task, never the popstate one). */
+function resumeTopUp(): void {
+  if (!topUpWanted || topUpTimer !== null || reserveScopes === 0) return;
+  topUpWanted = false;
+  topUpTimer = setTimeout(topUpReserve, 0);
+}
+
+/**
+ * Nothing is open and no entry of ours is left or retiring: nothing can be owed
+ * any more. Clears a count a back or a close left behind, so a later retire
+ * never nets out entries that belonged to surfaces long gone.
+ */
+function clearOwedWhenIdle(): void {
+  if (owed > 0 && modalStack.length === 0 && subGuards.length === 0 && !sentinelPushed && reserve === 0
+    && retireTimer === null && pendingSubRetires === 0 && !sentinelRetirePending) {
+    owed = 0;
   }
 }
 
@@ -201,6 +239,13 @@ export function useHardwareBackReserve(): void {
     reserveScopes += 1;
     return () => {
       reserveScopes = Math.max(0, reserveScopes - 1);
+      if (reserveScopes === 0) {
+        topUpWanted = false;
+        if (topUpTimer !== null) {
+          clearTimeout(topUpTimer);
+          topUpTimer = null;
+        }
+      }
       // The last scope gone with nothing open: its spares lie above the page, retire them now
       // (with a surface still open they go with the last one, see BACK_RESERVE_SIZE).
       if (reserveScopes === 0 && reserve > 0 && modalStack.length === 0 && subGuards.length === 0) scheduleSentinelRetire();
@@ -211,6 +256,11 @@ export function useHardwareBackReserve(): void {
 /** Test-only: spares currently held. */
 export function __reserveForTests(): number {
   return reserve;
+}
+
+/** Test-only: entries owed (to be pushed at the next tap). */
+export function __owedForTests(): number {
+  return owed;
 }
 
 let reArmTimer: ReturnType<typeof setTimeout> | null = null;
@@ -296,7 +346,11 @@ function flushHistoryRetires(): void {
   const unpushed = Math.min(owed, steps);
   owed -= unpushed;
   steps -= unpushed;
-  if (steps === 0) return;
+  if (steps === 0) {
+    clearOwedWhenIdle();
+    resumeTopUp();
+    return;
+  }
   // One traversal, one popstate - one suppressed pop.
   suppressedPops += 1;
   if (steps === 1) window.history.back();
@@ -383,10 +437,16 @@ function popLayer(entry: StackEntry): void {
 function handleGlobalPop(): void {
   if (suppressedPops > 0) {
     suppressedPops -= 1;
+    // Our own traversal landed: the entries are settled again.
+    if (suppressedPops === 0) {
+      clearOwedWhenIdle();
+      resumeTopUp();
+    }
     return;
   }
   // A real back: until the next tap, no push is safe (see the reserve).
   afterBack = true;
+  topUpWanted = false;
   if (topUpTimer !== null) {
     clearTimeout(topUpTimer);
     topUpTimer = null;
@@ -416,6 +476,11 @@ function handleGlobalPop(): void {
     // Safety net: a surface is still open but its entry is gone (consumed by an
     // earlier back, the re-arm not landed yet). A spare took this back - close
     // the topmost surface as if it were the sentinel, never leave the app.
+    // Entries are anonymous, so any pop that lands here is taken as a back: a
+    // forward traversal, or a pop off an entry that is not ours while a surface
+    // is open, closes the topmost surface too. Accepted: the app makes neither
+    // (no forward history inside it), and closing a surface never loses data
+    // (editors ask before discarding).
     if (modalStack.length === 0 || reserve === 0) return; // not our entry - let the navigation happen
     reserve -= 1;
   }
@@ -437,6 +502,7 @@ function handleGlobalPop(): void {
   }
   // Closed the last surface: retire the spares left above the page.
   if (modalStack.length === 0 && reserve > 0) scheduleSentinelRetire();
+  clearOwedWhenIdle();
   // Anything still open (this entry kept by a legacy "return true" step) -
   // re-arm the guard in a fresh macrotask (NOT synchronously - see
   // reArmSentinel). Layers above the bottom never get here: they hold their own
@@ -462,6 +528,7 @@ export function __resetModalHardwareBackForTests(): void {
   owed = 0;
   reserveScopes = 0;
   afterBack = false;
+  topUpWanted = false;
   if (topUpTimer !== null) { clearTimeout(topUpTimer); topUpTimer = null; }
 }
 
@@ -520,6 +587,7 @@ export function useModalHardwareBack(isOpen: boolean, onClose: () => void | bool
         if (modalStack.length === 0 && (sentinelPushed || reserve > 0)) {
           scheduleSentinelRetire();
         }
+        clearOwedWhenIdle();
       }
       // index === -1 means a hardware back press closed this surface - the
       // pop handler already did the bookkeeping.

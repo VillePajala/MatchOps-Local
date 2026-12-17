@@ -84,8 +84,11 @@ export class AndroidBackHistory {
     }
   }
 
-  /** The phone's back button. */
-  async userBack(): Promise<void> {
+  /**
+   * The phone's back button. `settle: false` presses it again before the app's
+   * own macrotasks (re-arms, re-guards) have run: two backs in the same tick.
+   */
+  async userBack({ settle = true }: { settle?: boolean } = {}): Promise<void> {
     if (this.exited) throw new Error('back pressed after the app already exited');
     let target = this.index - 1;
     while (target >= 0 && this.entries[target].skippable) target -= 1;
@@ -103,7 +106,7 @@ export class AndroidBackHistory {
     } finally {
       this.inPopTask = false;
     }
-    await this.settle();
+    if (settle) await this.settle();
   }
 
   /** A user tap on `el` (pointerup + click, as on a touch screen). */

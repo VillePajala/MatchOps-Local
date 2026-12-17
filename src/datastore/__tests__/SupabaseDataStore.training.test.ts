@@ -166,6 +166,39 @@ describe('SupabaseDataStore - training planner', () => {
     await expect(dataStore.getDrills()).rejects.toThrow('Incomplete read');
   });
 
+  /**
+   * @edge-case review #1215: a row a concurrent write shifted onto the next page comes back twice.
+   * Counted once, so the read cannot look complete while a later row is missing.
+   */
+  it('getDrills counts a repeated row once: complete when every id came, an error when one is still missing', async () => {
+    const rows = (n: number, start: number) => Array.from({ length: n }, (_, i) => ({ ...drillRow(), id: `d${start + i}` }));
+    // d999 again on page 2 (a shift), then d1000: all 1001 ids arrived.
+    mockQueryBuilder.range
+      .mockResolvedValueOnce({ data: rows(1000, 0), error: null, count: 1001 })
+      .mockResolvedValueOnce({ data: [...rows(1, 999), ...rows(1, 1000)], error: null, count: null });
+    const drills = await dataStore.getDrills();
+    expect(drills).toHaveLength(1001);
+    expect(new Set(drills.map((d) => d.id)).size).toBe(1001);
+
+    // d999 repeated and d1000 never came: 1001 rows, 1000 ids - an error, not a silent drop.
+    mockQueryBuilder.range
+      .mockResolvedValueOnce({ data: rows(1000, 0), error: null, count: 1001 })
+      .mockResolvedValueOnce({ data: rows(1, 999), error: null, count: null })
+      .mockResolvedValueOnce({ data: [], error: null, count: null });
+    await expect(dataStore.getDrills()).rejects.toThrow('Incomplete read');
+  });
+
+  /** @edge-case a server capped below 1000 rows a request: the next page starts after the rows that came. */
+  it('getDrills reads on from where a short page ended', async () => {
+    const rows = (n: number, start: number) => Array.from({ length: n }, (_, i) => ({ ...drillRow(), id: `d${start + i}` }));
+    mockQueryBuilder.range
+      .mockResolvedValueOnce({ data: rows(500, 0), error: null, count: 700 })
+      .mockResolvedValueOnce({ data: rows(200, 500), error: null, count: null });
+    const drills = await dataStore.getDrills();
+    expect(drills).toHaveLength(700);
+    expect(mockQueryBuilder.range).toHaveBeenNthCalledWith(2, 500, 1499);
+  });
+
   it('getTrainingSessions applies the date range on session_date and sorts in calendar order', async () => {
     mockQueryBuilder.range.mockResolvedValueOnce({
       data: [
