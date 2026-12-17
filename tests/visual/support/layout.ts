@@ -38,9 +38,9 @@ const isPage = (target: Page | Locator): target is Page => 'goto' in target;
  * document does not scroll sideways.
  *
  * An element counts when it is visible and PARTLY off screen (cut by the edge).
- * Elements wholly off screen (a closed side drawer) and elements inside an
- * element that clips or scrolls sideways (a carousel, a `truncate` label) do not.
- * html/body never count as clipping: overflow-x:hidden there still hides content.
+ * Elements wholly off screen (a closed side drawer) do not, nor do elements in a
+ * sideways-scrolling box or in a box that clips inside the screen (see
+ * `excused`). html/body never excuse: overflow-x:hidden there still hides content.
  */
 export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   const result = await page.evaluate(() => {
@@ -52,10 +52,17 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
       const cls = typeof el.className === 'string' ? el.className.split(' ').slice(0, 3).join('.') : '';
       return `${el.tagName.toLowerCase()}${id ? `[data-testid=${id}]` : cls ? `.${cls}` : ''}${text ? ` "${text}"` : ''}`;
     };
-    const clippedX = (el: Element): boolean => {
+    // Excused: inside a box that scrolls sideways (a carousel), or inside a box
+    // that clips WITHIN the screen (a `truncate` label, a card). A box that
+    // clips AT the screen edge (a full-width wrapper with overflow:hidden) does
+    // not excuse anything: the content is still cut off for the coach.
+    const excused = (el: Element): boolean => {
       for (let node = el.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
         const ox = getComputedStyle(node).overflowX;
-        if (ox !== 'visible') return true;
+        if (ox === 'visible') continue;
+        if (ox === 'auto' || ox === 'scroll') return true;
+        const box = node.getBoundingClientRect();
+        if (box.right < vw - 1 && box.left > 1) return true;
       }
       return false;
     };
@@ -70,10 +77,10 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
       const cutRight = r.left < vw - 1 && r.right > vw + 1;
       const cutLeft = r.right > 1 && r.left < -1;
       if (!cutRight && !cutLeft) continue;
-      if (clippedX(el)) continue;
+      if (excused(el)) continue;
       // Report only the outermost offender of a subtree.
       const parent = el.parentElement;
-      if (parent && offenders.length && parent.getBoundingClientRect().right > vw + 1 && !clippedX(parent)) continue;
+      if (parent && offenders.length && parent.getBoundingClientRect().right > vw + 1 && !excused(parent)) continue;
       offenders.push(`${describe(el)} (left ${Math.round(r.left)}, right ${Math.round(r.right)}, viewport ${vw})`);
     }
     return { scrollWidth: doc.scrollWidth, clientWidth: doc.clientWidth, offenders };
