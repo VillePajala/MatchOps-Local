@@ -23,7 +23,7 @@ import type { GameThemesCollection } from '@/playbook/gameThemeTypes';
 import type { Drill, TrainingSession } from '@/training/types';
 import { CRITICAL_RECORD_KINDS, type ContentEntityType, type SyncedEntityType } from '@/datastore/syncedEntities';
 import { getAuthService } from '@/datastore/factory';
-import { consumeAnonymousDataImportRequest } from '@/config/backendConfig';
+import { consumeAnonymousDataImportRequest, isMigrationOfferPostponed } from '@/config/backendConfig';
 import { getSupabaseClient } from '@/datastore/supabase/client';
 import type { AuthService } from '@/interfaces/AuthService';
 import { NetworkError } from '@/interfaces/DataStoreErrors';
@@ -2067,7 +2067,12 @@ const defaultPreSignInChecks: PreSignInChecks = {
     return Object.values(summary).reduce((acc: number, v) => acc + (typeof v === 'number' ? v : 0), 0)
       + (summary.warmupPlan ? 1 : 0);
   },
-  importRequested: consumeAnonymousDataImportRequest,
+  // A request from Settings, or a failed move the coach closed (r32): both are a
+  // question still open. The one-shot request is always consumed.
+  importRequested: (userId) => {
+    const requested = consumeAnonymousDataImportRequest(userId);
+    return requested || isMigrationOfferPostponed(userId);
+  },
   status: (userId) => anonymousDataStatus(userId),
   ownStoreHasData: (userId) => hasLocalDataToMigrate(userId),
   cloudHasData: async () => (await import('@/services/reverseMigrationService')).hasCloudData(),
