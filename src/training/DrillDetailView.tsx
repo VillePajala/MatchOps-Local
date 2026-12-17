@@ -251,7 +251,8 @@ export default function DrillDetailView({
     ref.current?.querySelector<HTMLElement>('[data-testid="drill-detail-back"]')?.focus();
   }, []);
 
-  const placeholder = useMemo(() => emptyDiagram('half'), []);
+  // r28 O11: a futsal drill without a picture shows the futsal court, not grass.
+  const placeholder = useMemo(() => emptyDiagram('half', drill.gameType), [drill.gameType]);
   const range = playerRangeText(drill);
   const age = drillAgeLabel(t, drill);
   const facts = [

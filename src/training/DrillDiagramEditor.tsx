@@ -36,6 +36,7 @@ import {
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useHardwareBackSubLevel, useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import type { GameType } from '@/types/game';
+import { FUTSAL_FIELD_CONFIG } from '@/config/fieldConfigs';
 import { chipSelectedStyle, chipStyle, inlineFieldStyle, matchCapsuleButtonStyle } from '@/styles/modalStyles';
 import DrillDiagramBoard, { DisplayBoard, boardDiscRadius, usePhasePlayback, usePrefersReducedMotion, type BoardPreview } from './DrillDiagramBoard';
 import {
@@ -1141,11 +1142,11 @@ function Sheet({ title, aside, onClose, children, testId }: { title: string; /**
 }
 
 /** A small picture of a ready-made layout (the layout alone on a grid board). */
-const FormationPreview = React.memo(function FormationPreview({ id, width }: { id: FormationId; width: number }) {
+const FormationPreview = React.memo(function FormationPreview({ id, width, court }: { id: FormationId; width: number; /** The drawing's sport (r28 O11): the layout shown on its floor. */ court: GameType }) {
   const diagram = useMemo(() => {
-    const result = addFormation(emptyDiagram('grid'), id);
-    return result.ok ? result.diagram : emptyDiagram('grid');
-  }, [id]);
+    const result = addFormation(emptyDiagram('grid', court), id);
+    return result.ok ? result.diagram : emptyDiagram('grid', court);
+  }, [id, court]);
   return <DrillDiagramBoard diagram={diagram} width={width} still />;
 });
 
@@ -2870,8 +2871,8 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
                       className={`s1-raised flex flex-col items-center gap-1 rounded-[14px] p-1.5 text-[12.5px] font-semibold leading-tight text-ink-2 ${BTN_FOCUS}`}
                       data-testid={`diagram-formation-${id}`}
                     >
-                      <span className="overflow-hidden" aria-hidden="true">
-                        <FormationPreview id={id} width={84} />
+                      <span className="overflow-hidden" aria-hidden="true" data-court={court}>
+                        <FormationPreview id={id} width={84} court={court} />
                       </span>
                       <span className="text-center">{formationLabel(t, id)}</span>
                     </button>
@@ -3432,7 +3433,7 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
               className={`flex min-w-0 flex-col gap-1.5 rounded-[12px] text-left text-[12px] font-semibold text-ink-2 ${BTN_FOCUS}`}
               data-testid={`diagram-template-${id}`}
             >
-              <TemplateThumb id={id} />
+              <TemplateThumb id={id} court={court} />
               <span className="max-w-full truncate">{formationLabel(t, id)}</span>
             </button>
           ))}
@@ -3769,14 +3770,14 @@ function useSheetDrag(open: boolean, setOpen: (open: boolean) => void, reducedMo
 }
 
 /** A layout's small picture for the start card: the layout on a grid board, its middle in a wide frame. */
-function TemplateThumb({ id }: { id: FormationId }) {
+function TemplateThumb({ id, court }: { id: FormationId; court: GameType }) {
   const [ref, size] = useElementSize<HTMLSpanElement>();
   const w = size.w || 150;
   const h = Math.round(w * 0.46);
   return (
-    <span ref={ref} className="relative block w-full overflow-hidden rounded-[10px]" style={{ height: h }} aria-hidden="true">
+    <span ref={ref} className="relative block w-full overflow-hidden rounded-[10px]" style={{ height: h }} aria-hidden="true" data-court={court}>
       <span className="absolute left-0" style={{ top: -(w - h) / 2 }}>
-        <FormationPreview id={id} width={w} />
+        <FormationPreview id={id} width={w} court={court} />
       </span>
     </span>
   );
@@ -4170,12 +4171,16 @@ function AreaLabel({ text, className = '' }: { text: string; className?: string 
   );
 }
 
+/** The futsal court's floor in the area icons: the board's own futsal colour (fieldConfigs). */
+const FUTSAL_FLOOR = FUTSAL_FIELD_CONFIG.style.fieldColor;
+
 /**
  * A small picture of an area for the area chip and its menu (the pitch's
  * lines in miniature, in the board's proportions).
  */
 export function AreaPictogram({ area, court = 'soccer', className }: { area: DrillDiagramArea; court?: GameType; className?: string }) {
-  const grass = '#2f7d3b';
+  // r28 O11 (owner): a futsal drawing's icons are on the court's floor (the board's futsal blue), not grass.
+  const grass = court === 'futsal' ? FUTSAL_FLOOR : '#2f7d3b';
   const line = { fill: 'none', stroke: '#fff', strokeWidth: 1.2, strokeOpacity: 0.9 } as const;
   const edge = { stroke: '#fff', strokeWidth: 1.2, strokeOpacity: 0.9 } as const;
   // Futsal (owner r26): the court's rounded penalty areas, no goal boxes; the grid is the same.
