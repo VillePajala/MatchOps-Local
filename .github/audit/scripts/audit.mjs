@@ -86,6 +86,8 @@ export const oneLine = (s, max = 300) =>
     .replace(/\s+/g, ' ')
     .replace(/@(?=[A-Za-z0-9])/g, '@\u200b')
     .replace(/`/g, "'")
+    .replace(/#(?=\d)/g, '#\u200b') // no cross-reference to an unrelated issue
+    .replace(/\]\(/g, '] (') // no markdown links
     .trim()
     .slice(0, max);
 
@@ -145,10 +147,14 @@ export function previousCoverage(issues, angleId, limit = 8) {
     .sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
 }
 
-/** Known findings for the prompts: every owner-rejected one, plus the newest others. */
-export function knownListMarkdown(known, limit = 300) {
+/**
+ * Known findings for the prompts: owner-rejected ones first (newest up to
+ * 60 %), then the newest others. Bounded, so the prompt stays well under the
+ * size an action input (an env var) can carry.
+ */
+export function knownListMarkdown(known, limit = 200) {
   if (!known.length) return '_(none yet)_';
-  const rejected = known.filter((k) => k.rejected);
+  const rejected = known.filter((k) => k.rejected).slice(-Math.floor(limit * 0.6));
   const rest = known.filter((k) => !k.rejected);
   const keep = [...rejected, ...rest.slice(-Math.max(0, limit - rejected.length))];
   return keep
@@ -367,6 +373,19 @@ function gh(args, input) {
   }).trim();
 }
 
+/** Read-only gh call with retries (safe to repeat, unlike a create). */
+function ghRead(args) {
+  for (let i = 1; ; i += 1) {
+    try {
+      return gh(args);
+    } catch (e) {
+      if (i >= 3) throw e;
+      console.warn(`::warning::gh ${args[0]} ${args[1]} failed (attempt ${i}), retrying`);
+      execFileSync('sleep', [String(5 * i)]);
+    }
+  }
+}
+
 function loadConfig() {
   const cfg = JSON.parse(readFileSync(env('AUDIT_CONFIG_JSON'), 'utf8'));
   const st = cfg.settings ?? {};
@@ -401,7 +420,7 @@ function summary(md) {
 
 function listAuditIssues() {
   // High limit: gh paginates. Old fingerprints (and owner rejections) must not age out.
-  const json = gh(['issue', 'list', '--label', 'audit', '--state', 'all', '--limit', '5000',
+  const json = ghRead(['issue', 'list', '--label', 'audit', '--state', 'all', '--limit', '5000',
     '--json', 'number,title,body,state,labels']);
   const issues = JSON.parse(json || '[]');
   // Test-run issues never count as "already filed" for real runs.

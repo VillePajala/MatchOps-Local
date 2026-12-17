@@ -6,7 +6,7 @@ to Supabase in the background (SyncedDataStore → SyncQueue → SyncEngine). Th
 worst bug this app can have is a coach losing match data. That is what you hunt.
 
 ## Scope (pick one or two areas per night and go deep, rather than skim all)
-- **App ↔ DB transforms vs the 19 rules in CLAUDE.md** ("Critical
+- **App ↔ DB transforms vs the rules in CLAUDE.md** ("Critical
   Implementation Rules"): `src/datastore/SupabaseDataStore.ts`,
   `src/datastore/LocalDataStore.ts`, `src/datastore/normalizers.ts`,
   `src/datastore/validation.ts`. A field written but not read back (or read back

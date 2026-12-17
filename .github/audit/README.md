@@ -33,6 +33,9 @@ Helsinki, plus manual runs from the Actions tab).
    - the **daily report** (below).
 
 Severity: `critical` = data loss or a security hole; everything else `normal`.
+If creating a critical issue fails (an API error), the report says so and the
+finding is still in the digest marked critical, but it is not retried on a
+later night (its fingerprint is already known): open the issue by hand.
 
 **What the audit remembers.** Every candidate that reached the verifier leaves a
 fingerprint somewhere: survivors in the digest and report, refuted ones with a
@@ -91,7 +94,9 @@ stored as a GitHub secret first.
 
 ## Rejecting a finding (teaches the audit)
 
-- **A critical issue:** close it with the label `audit-rejected`.
+- **A critical issue:** close it with the label `audit-rejected`. Use the
+  label only on critical issues: on a digest or report it would reject every
+  finding in it.
 - **A digest or report item:** edit the issue and write `rejected` (and a short
   reason) at the very end of the item's line, after the hidden
   `<!-- audit-fp:… -->` marker.
