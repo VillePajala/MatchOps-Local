@@ -2859,11 +2859,13 @@ export default function DrillDiagramEditor({ value, gameType = 'soccer', onChang
     const phased = frames > 1;
     // Owner r26 (option a): nothing drawn yet - the areas as buttons, one tap opens the editor on that
     // area (no "Mihin harjoite piirretään?" card). With the AI sketch over it the picture stays (below).
-    if (empty && !overlay?.length) {
+    // A drill with phases keeps its picture even when its first frame is bare.
+    if (empty && !phased && !overlay?.length) {
       const titleId = `${entryId}-title`;
       const hintId = `${entryId}-hint`;
       return (
         <div className="flex flex-col gap-2 px-4 pt-3 sm:px-0 sm:pt-0" data-testid="drill-diagram-editor">
+          {/* Keeps the form's width measured (the picture's size once something is drawn). */}
           <div ref={wrapRef} className="w-full" />
           <h3 id={titleId} className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">
             {t('training.diagram.entryTitle', 'Where will you draw it?')}

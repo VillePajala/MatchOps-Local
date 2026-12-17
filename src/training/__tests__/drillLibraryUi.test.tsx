@@ -2950,6 +2950,12 @@ describe('DrillDiagramEditor: full screen', () => {
     expect(screen.queryByRole('group', { name: 'Where will you draw it?' })).not.toBeInTheDocument();
     expect(screen.getByTestId('diagram-preview-edit')).toBeInTheDocument();
     expect(within(screen.getByTestId('diagram-fullscreen-open')).getByTestId('drill-diagram-thumb')).toBeInTheDocument();
+    cleanup();
+    // A drill with phases keeps its picture even when its first frame is bare.
+    const bare = { ...drill().diagram!, players: [], objects: [], arrows: [], zones: [], texts: [], phases: [{ at: {}, arrows: [] }] };
+    render(<DrillDiagramEditor value={bare} onChange={jest.fn()} />);
+    expect(screen.queryByTestId('diagram-entry-areas')).not.toBeInTheDocument();
+    expect(screen.getByTestId('diagram-fullscreen-open')).toBeInTheDocument();
   });
 
   /** Owner 2026-12-10: the pitch has straight corners (the editor, the preview and the still pictures). */
