@@ -526,7 +526,7 @@ function upsertDigest({ cfg, day, angle, checked, survivors, refuted, critIssues
   const title = `Audit digest – week ${String(day.isoWeek).padStart(2, '0')} (${day.isoYear})${isTest() ? ' [test]' : ''}`;
   // All states: if the owner closed this week's digest early, reopen it
   // rather than starting a second digest for the same week.
-  const all = JSON.parse(gh(['issue', 'list', '--label', 'digest', '--state', 'all', '--limit', '30',
+  const all = JSON.parse(gh(['issue', 'list', '--label', 'digest', '--state', 'all', '--limit', '300',
     '--json', 'number,title,body,state']));
   let issue = all.find((i) => i.title === title);
   if (issue && String(issue.state).toLowerCase() === 'closed') {
