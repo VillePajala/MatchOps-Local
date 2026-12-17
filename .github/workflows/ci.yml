@@ -128,6 +128,45 @@ jobs:
       - name: Check for outdated packages
         run: npx npm-check-updates --errorLevel 2 || true
 
+  # Visual regression + layout checks (UNIFIED-ROADMAP pipeline step 1):
+  # key screens at 360x740 and 412x915 against the reference images in
+  # tests/visual/__screenshots__, plus hard checks (no sideways overflow, no
+  # scrolling one-screen views, no wrapped/cut button text, no grass on futsal).
+  # Runs in the official Playwright Docker image - the same one the reference
+  # images were rendered in - via the same script developers use.
+  # REPORT-ONLY for now: it is not in all-checks' needs, so a failure shows red
+  # here but does not block a merge. The owner decides when to make it binding
+  # (add `visual` to all-checks' needs below).
+  visual:
+    name: Visual + layout (report-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build + run the visual suite (Playwright Docker image)
+        run: npm run test:visual
+        env:
+          CI: 'true'
+
+      - name: Upload the diff report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-report
+          path: |
+            playwright-report-visual/
+            test-results/visual/
+          retention-days: 14
+
   # Summary job that requires all others to pass
   all-checks:
     name: All CI Checks Passed

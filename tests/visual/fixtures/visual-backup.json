@@ -1,0 +1,1672 @@
+{
+  "meta": {
+    "schema": 1,
+    "exportedAt": "2026-12-01T12:00:00.000Z"
+  },
+  "localStorage": {
+    "savedSoccerGames": {
+      "game_vis_01": {
+        "teamName": "Esimerkki FC",
+        "teamId": "team_vis_soccer",
+        "opponentName": "Keksityn Kiri",
+        "gameDate": "2026-11-07",
+        "gameTime": "13:00",
+        "homeOrAway": "home",
+        "gameLocation": "Esimerkkikenttä",
+        "seasonId": "season_vis_2026",
+        "tournamentId": "",
+        "ageGroup": "U12",
+        "gameType": "soccer",
+        "gender": "boys",
+        "isFriendly": false,
+        "numberOfPeriods": 2,
+        "periodDurationMinutes": 25,
+        "subIntervalMinutes": 5,
+        "currentPeriod": 2,
+        "gameStatus": "gameEnd",
+        "isPlayed": true,
+        "homeScore": 3,
+        "awayScore": 1,
+        "timeElapsedInSeconds": 3000,
+        "completedIntervalDurations": [],
+        "lastSubConfirmationTimeSeconds": 0,
+        "playersOnField": [
+          {
+            "id": "player_vis_01",
+            "name": "Aaro Esimerkki",
+            "nickname": "Aaro",
+            "jerseyNumber": "1",
+            "isGoalie": true,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.5,
+            "relY": 0.92
+          },
+          {
+            "id": "player_vis_02",
+            "name": "Bertta Mallinen",
+            "nickname": "Bertta",
+            "jerseyNumber": "2",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.2,
+            "relY": 0.8
+          },
+          {
+            "id": "player_vis_03",
+            "name": "Cecilia Testilä",
+            "nickname": "Cissi",
+            "jerseyNumber": "3",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.4,
+            "relY": 0.82
+          },
+          {
+            "id": "player_vis_04",
+            "name": "Daniel Kuvitelma",
+            "nickname": "Dani",
+            "jerseyNumber": "4",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.6,
+            "relY": 0.82
+          },
+          {
+            "id": "player_vis_05",
+            "name": "Eemeli Keksitty",
+            "nickname": "Eemeli",
+            "jerseyNumber": "5",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.8,
+            "relY": 0.8
+          },
+          {
+            "id": "player_vis_06",
+            "name": "Fanni Pelinen",
+            "nickname": "Fanni",
+            "jerseyNumber": "6",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.3,
+            "relY": 0.6
+          },
+          {
+            "id": "player_vis_07",
+            "name": "Gabriel Pallonen",
+            "nickname": "Gabe",
+            "jerseyNumber": "7",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.5,
+            "relY": 0.55
+          },
+          {
+            "id": "player_vis_08",
+            "name": "Helmi Maalinen",
+            "nickname": "Helmi",
+            "jerseyNumber": "8",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.7,
+            "relY": 0.6
+          },
+          {
+            "id": "player_vis_09",
+            "name": "Iivari Syöttönen",
+            "nickname": "Iivari",
+            "jerseyNumber": "9",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.5,
+            "relY": 0.35
+          }
+        ],
+        "availablePlayers": [
+          {
+            "id": "player_vis_01",
+            "name": "Aaro Esimerkki",
+            "nickname": "Aaro",
+            "jerseyNumber": "1",
+            "isGoalie": true
+          },
+          {
+            "id": "player_vis_02",
+            "name": "Bertta Mallinen",
+            "nickname": "Bertta",
+            "jerseyNumber": "2",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_03",
+            "name": "Cecilia Testilä",
+            "nickname": "Cissi",
+            "jerseyNumber": "3",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_04",
+            "name": "Daniel Kuvitelma",
+            "nickname": "Dani",
+            "jerseyNumber": "4",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_05",
+            "name": "Eemeli Keksitty",
+            "nickname": "Eemeli",
+            "jerseyNumber": "5",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_06",
+            "name": "Fanni Pelinen",
+            "nickname": "Fanni",
+            "jerseyNumber": "6",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_07",
+            "name": "Gabriel Pallonen",
+            "nickname": "Gabe",
+            "jerseyNumber": "7",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_08",
+            "name": "Helmi Maalinen",
+            "nickname": "Helmi",
+            "jerseyNumber": "8",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_09",
+            "name": "Iivari Syöttönen",
+            "nickname": "Iivari",
+            "jerseyNumber": "9",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_10",
+            "name": "Jooa Demola",
+            "nickname": "Jooa",
+            "jerseyNumber": "10",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_11",
+            "name": "Kerttu Harjoitus",
+            "nickname": "Kerttu",
+            "jerseyNumber": "11",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_12",
+            "name": "Maximilian Hämäläinen-Kuvitelma",
+            "nickname": "Maximilian",
+            "jerseyNumber": "12",
+            "isGoalie": false
+          }
+        ],
+        "selectedPlayerIds": [
+          "player_vis_01",
+          "player_vis_02",
+          "player_vis_03",
+          "player_vis_04",
+          "player_vis_05",
+          "player_vis_06",
+          "player_vis_07",
+          "player_vis_08",
+          "player_vis_09",
+          "player_vis_10",
+          "player_vis_11",
+          "player_vis_12"
+        ],
+        "gamePersonnel": [],
+        "opponents": [],
+        "drawings": [],
+        "tacticalDiscs": [],
+        "tacticalDrawings": [],
+        "tacticalBallPosition": {
+          "relX": 0.5,
+          "relY": 0.5
+        },
+        "showPlayerNames": true,
+        "demandFactor": 1,
+        "gameNotes": "",
+        "gameEvents": [
+          {
+            "id": "ev_vis_01",
+            "type": "goal",
+            "time": 420,
+            "scorerId": "player_vis_09",
+            "assisterId": "player_vis_07"
+          },
+          {
+            "id": "ev_vis_02",
+            "type": "opponentGoal",
+            "time": 900
+          },
+          {
+            "id": "ev_vis_03",
+            "type": "goal",
+            "time": 1320,
+            "scorerId": "player_vis_12"
+          },
+          {
+            "id": "ev_vis_04",
+            "type": "periodEnd",
+            "time": 1500
+          },
+          {
+            "id": "ev_vis_05",
+            "type": "goal",
+            "time": 2400,
+            "scorerId": "player_vis_09",
+            "assisterId": "player_vis_06"
+          },
+          {
+            "id": "ev_vis_06",
+            "type": "gameEnd",
+            "time": 3000
+          }
+        ],
+        "playerPositions": {},
+        "formationSnapPoints": [
+          {
+            "relX": 0.5,
+            "relY": 0.92
+          },
+          {
+            "relX": 0.2,
+            "relY": 0.8
+          },
+          {
+            "relX": 0.4,
+            "relY": 0.82
+          },
+          {
+            "relX": 0.6,
+            "relY": 0.82
+          },
+          {
+            "relX": 0.8,
+            "relY": 0.8
+          },
+          {
+            "relX": 0.3,
+            "relY": 0.6
+          },
+          {
+            "relX": 0.5,
+            "relY": 0.55
+          },
+          {
+            "relX": 0.7,
+            "relY": 0.6
+          },
+          {
+            "relX": 0.5,
+            "relY": 0.35
+          }
+        ]
+      },
+      "game_vis_02": {
+        "teamName": "Esimerkki FC",
+        "teamId": "team_vis_soccer",
+        "opponentName": "Mallilan Pallo",
+        "gameDate": "2026-11-21",
+        "gameTime": "13:00",
+        "homeOrAway": "home",
+        "gameLocation": "Esimerkkikenttä",
+        "seasonId": "season_vis_2026",
+        "tournamentId": "",
+        "ageGroup": "U12",
+        "gameType": "soccer",
+        "gender": "boys",
+        "isFriendly": false,
+        "numberOfPeriods": 2,
+        "periodDurationMinutes": 25,
+        "subIntervalMinutes": 5,
+        "currentPeriod": 2,
+        "gameStatus": "gameEnd",
+        "isPlayed": true,
+        "homeScore": 2,
+        "awayScore": 2,
+        "timeElapsedInSeconds": 3000,
+        "completedIntervalDurations": [],
+        "lastSubConfirmationTimeSeconds": 0,
+        "playersOnField": [
+          {
+            "id": "player_vis_01",
+            "name": "Aaro Esimerkki",
+            "nickname": "Aaro",
+            "jerseyNumber": "1",
+            "isGoalie": true,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.5,
+            "relY": 0.92
+          },
+          {
+            "id": "player_vis_02",
+            "name": "Bertta Mallinen",
+            "nickname": "Bertta",
+            "jerseyNumber": "2",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.2,
+            "relY": 0.8
+          },
+          {
+            "id": "player_vis_03",
+            "name": "Cecilia Testilä",
+            "nickname": "Cissi",
+            "jerseyNumber": "3",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.4,
+            "relY": 0.82
+          },
+          {
+            "id": "player_vis_04",
+            "name": "Daniel Kuvitelma",
+            "nickname": "Dani",
+            "jerseyNumber": "4",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.6,
+            "relY": 0.82
+          },
+          {
+            "id": "player_vis_05",
+            "name": "Eemeli Keksitty",
+            "nickname": "Eemeli",
+            "jerseyNumber": "5",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.8,
+            "relY": 0.8
+          },
+          {
+            "id": "player_vis_06",
+            "name": "Fanni Pelinen",
+            "nickname": "Fanni",
+            "jerseyNumber": "6",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.3,
+            "relY": 0.6
+          },
+          {
+            "id": "player_vis_07",
+            "name": "Gabriel Pallonen",
+            "nickname": "Gabe",
+            "jerseyNumber": "7",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.5,
+            "relY": 0.55
+          },
+          {
+            "id": "player_vis_08",
+            "name": "Helmi Maalinen",
+            "nickname": "Helmi",
+            "jerseyNumber": "8",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.7,
+            "relY": 0.6
+          },
+          {
+            "id": "player_vis_09",
+            "name": "Iivari Syöttönen",
+            "nickname": "Iivari",
+            "jerseyNumber": "9",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.5,
+            "relY": 0.35
+          }
+        ],
+        "availablePlayers": [
+          {
+            "id": "player_vis_01",
+            "name": "Aaro Esimerkki",
+            "nickname": "Aaro",
+            "jerseyNumber": "1",
+            "isGoalie": true
+          },
+          {
+            "id": "player_vis_02",
+            "name": "Bertta Mallinen",
+            "nickname": "Bertta",
+            "jerseyNumber": "2",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_03",
+            "name": "Cecilia Testilä",
+            "nickname": "Cissi",
+            "jerseyNumber": "3",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_04",
+            "name": "Daniel Kuvitelma",
+            "nickname": "Dani",
+            "jerseyNumber": "4",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_05",
+            "name": "Eemeli Keksitty",
+            "nickname": "Eemeli",
+            "jerseyNumber": "5",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_06",
+            "name": "Fanni Pelinen",
+            "nickname": "Fanni",
+            "jerseyNumber": "6",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_07",
+            "name": "Gabriel Pallonen",
+            "nickname": "Gabe",
+            "jerseyNumber": "7",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_08",
+            "name": "Helmi Maalinen",
+            "nickname": "Helmi",
+            "jerseyNumber": "8",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_09",
+            "name": "Iivari Syöttönen",
+            "nickname": "Iivari",
+            "jerseyNumber": "9",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_10",
+            "name": "Jooa Demola",
+            "nickname": "Jooa",
+            "jerseyNumber": "10",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_11",
+            "name": "Kerttu Harjoitus",
+            "nickname": "Kerttu",
+            "jerseyNumber": "11",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_12",
+            "name": "Maximilian Hämäläinen-Kuvitelma",
+            "nickname": "Maximilian",
+            "jerseyNumber": "12",
+            "isGoalie": false
+          }
+        ],
+        "selectedPlayerIds": [
+          "player_vis_01",
+          "player_vis_02",
+          "player_vis_03",
+          "player_vis_04",
+          "player_vis_05",
+          "player_vis_06",
+          "player_vis_07",
+          "player_vis_08",
+          "player_vis_09",
+          "player_vis_10",
+          "player_vis_11",
+          "player_vis_12"
+        ],
+        "gamePersonnel": [],
+        "opponents": [],
+        "drawings": [],
+        "tacticalDiscs": [],
+        "tacticalDrawings": [],
+        "tacticalBallPosition": {
+          "relX": 0.5,
+          "relY": 0.5
+        },
+        "showPlayerNames": true,
+        "demandFactor": 1,
+        "gameNotes": "",
+        "gameEvents": [
+          {
+            "id": "ev_vis_11",
+            "type": "goal",
+            "time": 300,
+            "scorerId": "player_vis_10"
+          },
+          {
+            "id": "ev_vis_12",
+            "type": "opponentGoal",
+            "time": 1200
+          },
+          {
+            "id": "ev_vis_13",
+            "type": "periodEnd",
+            "time": 1500
+          },
+          {
+            "id": "ev_vis_14",
+            "type": "opponentGoal",
+            "time": 1900
+          },
+          {
+            "id": "ev_vis_15",
+            "type": "goal",
+            "time": 2700,
+            "scorerId": "player_vis_08",
+            "assisterId": "player_vis_12"
+          },
+          {
+            "id": "ev_vis_16",
+            "type": "gameEnd",
+            "time": 3000
+          }
+        ],
+        "playerPositions": {},
+        "formationSnapPoints": [
+          {
+            "relX": 0.5,
+            "relY": 0.92
+          },
+          {
+            "relX": 0.2,
+            "relY": 0.8
+          },
+          {
+            "relX": 0.4,
+            "relY": 0.82
+          },
+          {
+            "relX": 0.6,
+            "relY": 0.82
+          },
+          {
+            "relX": 0.8,
+            "relY": 0.8
+          },
+          {
+            "relX": 0.3,
+            "relY": 0.6
+          },
+          {
+            "relX": 0.5,
+            "relY": 0.55
+          },
+          {
+            "relX": 0.7,
+            "relY": 0.6
+          },
+          {
+            "relX": 0.5,
+            "relY": 0.35
+          }
+        ]
+      },
+      "game_vis_03": {
+        "teamName": "Esimerkki FC",
+        "teamId": "team_vis_soccer",
+        "opponentName": "Testikylän Tarmo",
+        "gameDate": "2026-12-13",
+        "gameTime": "13:00",
+        "homeOrAway": "home",
+        "gameLocation": "Esimerkkikenttä",
+        "seasonId": "season_vis_2026",
+        "tournamentId": "",
+        "ageGroup": "U12",
+        "gameType": "soccer",
+        "gender": "boys",
+        "isFriendly": false,
+        "numberOfPeriods": 2,
+        "periodDurationMinutes": 25,
+        "subIntervalMinutes": 5,
+        "currentPeriod": 1,
+        "gameStatus": "inProgress",
+        "isPlayed": true,
+        "homeScore": 1,
+        "awayScore": 1,
+        "timeElapsedInSeconds": 754,
+        "completedIntervalDurations": [],
+        "lastSubConfirmationTimeSeconds": 0,
+        "playersOnField": [
+          {
+            "id": "player_vis_01",
+            "name": "Aaro Esimerkki",
+            "nickname": "Aaro",
+            "jerseyNumber": "1",
+            "isGoalie": true,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.5,
+            "relY": 0.92
+          },
+          {
+            "id": "player_vis_02",
+            "name": "Bertta Mallinen",
+            "nickname": "Bertta",
+            "jerseyNumber": "2",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.2,
+            "relY": 0.8
+          },
+          {
+            "id": "player_vis_03",
+            "name": "Cecilia Testilä",
+            "nickname": "Cissi",
+            "jerseyNumber": "3",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.4,
+            "relY": 0.82
+          },
+          {
+            "id": "player_vis_04",
+            "name": "Daniel Kuvitelma",
+            "nickname": "Dani",
+            "jerseyNumber": "4",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.6,
+            "relY": 0.82
+          },
+          {
+            "id": "player_vis_05",
+            "name": "Eemeli Keksitty",
+            "nickname": "Eemeli",
+            "jerseyNumber": "5",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.8,
+            "relY": 0.8
+          },
+          {
+            "id": "player_vis_06",
+            "name": "Fanni Pelinen",
+            "nickname": "Fanni",
+            "jerseyNumber": "6",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.3,
+            "relY": 0.6
+          },
+          {
+            "id": "player_vis_07",
+            "name": "Gabriel Pallonen",
+            "nickname": "Gabe",
+            "jerseyNumber": "7",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.5,
+            "relY": 0.55
+          },
+          {
+            "id": "player_vis_08",
+            "name": "Helmi Maalinen",
+            "nickname": "Helmi",
+            "jerseyNumber": "8",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.7,
+            "relY": 0.6
+          },
+          {
+            "id": "player_vis_09",
+            "name": "Iivari Syöttönen",
+            "nickname": "Iivari",
+            "jerseyNumber": "9",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.5,
+            "relY": 0.35
+          }
+        ],
+        "availablePlayers": [
+          {
+            "id": "player_vis_01",
+            "name": "Aaro Esimerkki",
+            "nickname": "Aaro",
+            "jerseyNumber": "1",
+            "isGoalie": true
+          },
+          {
+            "id": "player_vis_02",
+            "name": "Bertta Mallinen",
+            "nickname": "Bertta",
+            "jerseyNumber": "2",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_03",
+            "name": "Cecilia Testilä",
+            "nickname": "Cissi",
+            "jerseyNumber": "3",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_04",
+            "name": "Daniel Kuvitelma",
+            "nickname": "Dani",
+            "jerseyNumber": "4",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_05",
+            "name": "Eemeli Keksitty",
+            "nickname": "Eemeli",
+            "jerseyNumber": "5",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_06",
+            "name": "Fanni Pelinen",
+            "nickname": "Fanni",
+            "jerseyNumber": "6",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_07",
+            "name": "Gabriel Pallonen",
+            "nickname": "Gabe",
+            "jerseyNumber": "7",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_08",
+            "name": "Helmi Maalinen",
+            "nickname": "Helmi",
+            "jerseyNumber": "8",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_09",
+            "name": "Iivari Syöttönen",
+            "nickname": "Iivari",
+            "jerseyNumber": "9",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_10",
+            "name": "Jooa Demola",
+            "nickname": "Jooa",
+            "jerseyNumber": "10",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_11",
+            "name": "Kerttu Harjoitus",
+            "nickname": "Kerttu",
+            "jerseyNumber": "11",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_12",
+            "name": "Maximilian Hämäläinen-Kuvitelma",
+            "nickname": "Maximilian",
+            "jerseyNumber": "12",
+            "isGoalie": false
+          }
+        ],
+        "selectedPlayerIds": [
+          "player_vis_01",
+          "player_vis_02",
+          "player_vis_03",
+          "player_vis_04",
+          "player_vis_05",
+          "player_vis_06",
+          "player_vis_07",
+          "player_vis_08",
+          "player_vis_09",
+          "player_vis_10",
+          "player_vis_11",
+          "player_vis_12"
+        ],
+        "gamePersonnel": [],
+        "opponents": [],
+        "drawings": [],
+        "tacticalDiscs": [],
+        "tacticalDrawings": [],
+        "tacticalBallPosition": {
+          "relX": 0.5,
+          "relY": 0.5
+        },
+        "showPlayerNames": true,
+        "demandFactor": 1,
+        "gameNotes": "",
+        "gameEvents": [
+          {
+            "id": "ev_vis_21",
+            "type": "goal",
+            "time": 312,
+            "scorerId": "player_vis_09",
+            "assisterId": "player_vis_12"
+          },
+          {
+            "id": "ev_vis_22",
+            "type": "opponentGoal",
+            "time": 640
+          }
+        ],
+        "playerPositions": {},
+        "formationSnapPoints": [
+          {
+            "relX": 0.5,
+            "relY": 0.92
+          },
+          {
+            "relX": 0.2,
+            "relY": 0.8
+          },
+          {
+            "relX": 0.4,
+            "relY": 0.82
+          },
+          {
+            "relX": 0.6,
+            "relY": 0.82
+          },
+          {
+            "relX": 0.8,
+            "relY": 0.8
+          },
+          {
+            "relX": 0.3,
+            "relY": 0.6
+          },
+          {
+            "relX": 0.5,
+            "relY": 0.55
+          },
+          {
+            "relX": 0.7,
+            "relY": 0.6
+          },
+          {
+            "relX": 0.5,
+            "relY": 0.35
+          }
+        ]
+      },
+      "game_vis_04": {
+        "teamName": "Esimerkki FC",
+        "teamId": "team_vis_soccer",
+        "opponentName": "Demolan Veikot",
+        "gameDate": "2026-12-20",
+        "gameTime": "13:00",
+        "homeOrAway": "home",
+        "gameLocation": "Esimerkkikenttä",
+        "seasonId": "season_vis_2026",
+        "tournamentId": "",
+        "ageGroup": "U12",
+        "gameType": "soccer",
+        "gender": "boys",
+        "isFriendly": false,
+        "numberOfPeriods": 2,
+        "periodDurationMinutes": 25,
+        "subIntervalMinutes": 5,
+        "currentPeriod": 1,
+        "gameStatus": "notStarted",
+        "isPlayed": false,
+        "homeScore": 0,
+        "awayScore": 0,
+        "timeElapsedInSeconds": 0,
+        "completedIntervalDurations": [],
+        "lastSubConfirmationTimeSeconds": 0,
+        "playersOnField": [],
+        "availablePlayers": [
+          {
+            "id": "player_vis_01",
+            "name": "Aaro Esimerkki",
+            "nickname": "Aaro",
+            "jerseyNumber": "1",
+            "isGoalie": true
+          },
+          {
+            "id": "player_vis_02",
+            "name": "Bertta Mallinen",
+            "nickname": "Bertta",
+            "jerseyNumber": "2",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_03",
+            "name": "Cecilia Testilä",
+            "nickname": "Cissi",
+            "jerseyNumber": "3",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_04",
+            "name": "Daniel Kuvitelma",
+            "nickname": "Dani",
+            "jerseyNumber": "4",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_05",
+            "name": "Eemeli Keksitty",
+            "nickname": "Eemeli",
+            "jerseyNumber": "5",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_06",
+            "name": "Fanni Pelinen",
+            "nickname": "Fanni",
+            "jerseyNumber": "6",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_07",
+            "name": "Gabriel Pallonen",
+            "nickname": "Gabe",
+            "jerseyNumber": "7",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_08",
+            "name": "Helmi Maalinen",
+            "nickname": "Helmi",
+            "jerseyNumber": "8",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_09",
+            "name": "Iivari Syöttönen",
+            "nickname": "Iivari",
+            "jerseyNumber": "9",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_10",
+            "name": "Jooa Demola",
+            "nickname": "Jooa",
+            "jerseyNumber": "10",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_11",
+            "name": "Kerttu Harjoitus",
+            "nickname": "Kerttu",
+            "jerseyNumber": "11",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_12",
+            "name": "Maximilian Hämäläinen-Kuvitelma",
+            "nickname": "Maximilian",
+            "jerseyNumber": "12",
+            "isGoalie": false
+          }
+        ],
+        "selectedPlayerIds": [
+          "player_vis_01",
+          "player_vis_02",
+          "player_vis_03",
+          "player_vis_04",
+          "player_vis_05",
+          "player_vis_06",
+          "player_vis_07",
+          "player_vis_08",
+          "player_vis_09",
+          "player_vis_10",
+          "player_vis_11",
+          "player_vis_12"
+        ],
+        "gamePersonnel": [],
+        "opponents": [],
+        "drawings": [],
+        "tacticalDiscs": [],
+        "tacticalDrawings": [],
+        "tacticalBallPosition": {
+          "relX": 0.5,
+          "relY": 0.5
+        },
+        "showPlayerNames": true,
+        "demandFactor": 1,
+        "gameNotes": "",
+        "gameEvents": [],
+        "playerPositions": {},
+        "formationSnapPoints": [
+          {
+            "relX": 0.5,
+            "relY": 0.92
+          },
+          {
+            "relX": 0.2,
+            "relY": 0.8
+          },
+          {
+            "relX": 0.4,
+            "relY": 0.82
+          },
+          {
+            "relX": 0.6,
+            "relY": 0.82
+          },
+          {
+            "relX": 0.8,
+            "relY": 0.8
+          },
+          {
+            "relX": 0.3,
+            "relY": 0.6
+          },
+          {
+            "relX": 0.5,
+            "relY": 0.55
+          },
+          {
+            "relX": 0.7,
+            "relY": 0.6
+          },
+          {
+            "relX": 0.5,
+            "relY": 0.35
+          }
+        ]
+      },
+      "game_vis_05": {
+        "teamName": "Esimerkki Futsal",
+        "teamId": "team_vis_futsal",
+        "opponentName": "Kuvitelman Haukat",
+        "gameDate": "2026-12-12",
+        "gameTime": "13:00",
+        "homeOrAway": "home",
+        "gameLocation": "Esimerkkihalli",
+        "seasonId": "",
+        "tournamentId": "",
+        "ageGroup": "U12",
+        "gameType": "futsal",
+        "gender": "boys",
+        "isFriendly": true,
+        "numberOfPeriods": 2,
+        "periodDurationMinutes": 20,
+        "subIntervalMinutes": 5,
+        "currentPeriod": 1,
+        "gameStatus": "inProgress",
+        "isPlayed": true,
+        "homeScore": 2,
+        "awayScore": 0,
+        "timeElapsedInSeconds": 400,
+        "completedIntervalDurations": [],
+        "lastSubConfirmationTimeSeconds": 0,
+        "playersOnField": [
+          {
+            "id": "player_vis_01",
+            "name": "Aaro Esimerkki",
+            "nickname": "Aaro",
+            "jerseyNumber": "1",
+            "isGoalie": true,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.5,
+            "relY": 0.9
+          },
+          {
+            "id": "player_vis_02",
+            "name": "Bertta Mallinen",
+            "nickname": "Bertta",
+            "jerseyNumber": "2",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.3,
+            "relY": 0.7
+          },
+          {
+            "id": "player_vis_03",
+            "name": "Cecilia Testilä",
+            "nickname": "Cissi",
+            "jerseyNumber": "3",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.7,
+            "relY": 0.7
+          },
+          {
+            "id": "player_vis_04",
+            "name": "Daniel Kuvitelma",
+            "nickname": "Dani",
+            "jerseyNumber": "4",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.5,
+            "relY": 0.5
+          },
+          {
+            "id": "player_vis_05",
+            "name": "Eemeli Keksitty",
+            "nickname": "Eemeli",
+            "jerseyNumber": "5",
+            "isGoalie": false,
+            "createdAt": "2026-12-01T12:00:00.000Z",
+            "updatedAt": "2026-12-01T12:00:00.000Z",
+            "relX": 0.5,
+            "relY": 0.3
+          }
+        ],
+        "availablePlayers": [
+          {
+            "id": "player_vis_01",
+            "name": "Aaro Esimerkki",
+            "nickname": "Aaro",
+            "jerseyNumber": "1",
+            "isGoalie": true
+          },
+          {
+            "id": "player_vis_02",
+            "name": "Bertta Mallinen",
+            "nickname": "Bertta",
+            "jerseyNumber": "2",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_03",
+            "name": "Cecilia Testilä",
+            "nickname": "Cissi",
+            "jerseyNumber": "3",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_04",
+            "name": "Daniel Kuvitelma",
+            "nickname": "Dani",
+            "jerseyNumber": "4",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_05",
+            "name": "Eemeli Keksitty",
+            "nickname": "Eemeli",
+            "jerseyNumber": "5",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_06",
+            "name": "Fanni Pelinen",
+            "nickname": "Fanni",
+            "jerseyNumber": "6",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_07",
+            "name": "Gabriel Pallonen",
+            "nickname": "Gabe",
+            "jerseyNumber": "7",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_08",
+            "name": "Helmi Maalinen",
+            "nickname": "Helmi",
+            "jerseyNumber": "8",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_09",
+            "name": "Iivari Syöttönen",
+            "nickname": "Iivari",
+            "jerseyNumber": "9",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_10",
+            "name": "Jooa Demola",
+            "nickname": "Jooa",
+            "jerseyNumber": "10",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_11",
+            "name": "Kerttu Harjoitus",
+            "nickname": "Kerttu",
+            "jerseyNumber": "11",
+            "isGoalie": false
+          },
+          {
+            "id": "player_vis_12",
+            "name": "Maximilian Hämäläinen-Kuvitelma",
+            "nickname": "Maximilian",
+            "jerseyNumber": "12",
+            "isGoalie": false
+          }
+        ],
+        "selectedPlayerIds": [
+          "player_vis_01",
+          "player_vis_02",
+          "player_vis_03",
+          "player_vis_04",
+          "player_vis_05",
+          "player_vis_06",
+          "player_vis_07",
+          "player_vis_08",
+          "player_vis_09",
+          "player_vis_10",
+          "player_vis_11",
+          "player_vis_12"
+        ],
+        "gamePersonnel": [],
+        "opponents": [],
+        "drawings": [],
+        "tacticalDiscs": [],
+        "tacticalDrawings": [],
+        "tacticalBallPosition": {
+          "relX": 0.5,
+          "relY": 0.5
+        },
+        "showPlayerNames": true,
+        "demandFactor": 1,
+        "gameNotes": "",
+        "gameEvents": [
+          {
+            "id": "ev_vis_31",
+            "type": "goal",
+            "time": 120,
+            "scorerId": "player_vis_04"
+          },
+          {
+            "id": "ev_vis_32",
+            "type": "goal",
+            "time": 330,
+            "scorerId": "player_vis_05",
+            "assisterId": "player_vis_04"
+          }
+        ],
+        "playerPositions": {},
+        "formationSnapPoints": [
+          {
+            "relX": 0.5,
+            "relY": 0.9
+          },
+          {
+            "relX": 0.3,
+            "relY": 0.7
+          },
+          {
+            "relX": 0.7,
+            "relY": 0.7
+          },
+          {
+            "relX": 0.5,
+            "relY": 0.5
+          },
+          {
+            "relX": 0.5,
+            "relY": 0.3
+          }
+        ]
+      }
+    },
+    "soccerAppSettings": {
+      "language": "fi",
+      "currentGameId": "game_vis_03",
+      "lastHomeTeamName": "Esimerkki FC",
+      "hasSeenAppGuide": true,
+      "useDemandCorrection": false,
+      "clubSeasonStartDate": "2000-08-01",
+      "clubSeasonEndDate": "2000-07-31",
+      "hasConfiguredSeasonDates": true,
+      "homeView": "dashboard",
+      "appLayout": "full",
+      "onboardingMilestones": {
+        "wizardDone": "2026-12-01T12:00:00.000Z",
+        "firstPlanSeen": "2026-12-01T12:00:00.000Z",
+        "firstGameFinished": "2026-12-01T12:00:00.000Z",
+        "secondGameFinished": "2026-12-01T12:00:00.000Z"
+      },
+      "arrivalBufferMinutes": 30,
+      "assessmentsEnabled": false
+    },
+    "soccerSeasons": [
+      {
+        "id": "season_vis_2026",
+        "name": "P12 Esimerkkisarja 2026",
+        "startDate": "2026-08-01",
+        "endDate": "2027-01-31",
+        "periodCount": 2,
+        "periodDuration": 25,
+        "ageGroup": "U12",
+        "gameType": "soccer",
+        "gender": "boys",
+        "opponents": [
+          "Keksityn Kiri",
+          "Mallilan Pallo",
+          "Testikylän Tarmo",
+          "Demolan Veikot",
+          "Kuvitelman Haukat"
+        ],
+        "location": "Esimerkkikenttä",
+        "archived": false
+      }
+    ],
+    "soccerTournaments": [],
+    "soccerMasterRoster": [
+      {
+        "id": "player_vis_01",
+        "name": "Aaro Esimerkki",
+        "nickname": "Aaro",
+        "jerseyNumber": "1",
+        "isGoalie": true,
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z"
+      },
+      {
+        "id": "player_vis_02",
+        "name": "Bertta Mallinen",
+        "nickname": "Bertta",
+        "jerseyNumber": "2",
+        "isGoalie": false,
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z"
+      },
+      {
+        "id": "player_vis_03",
+        "name": "Cecilia Testilä",
+        "nickname": "Cissi",
+        "jerseyNumber": "3",
+        "isGoalie": false,
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z"
+      },
+      {
+        "id": "player_vis_04",
+        "name": "Daniel Kuvitelma",
+        "nickname": "Dani",
+        "jerseyNumber": "4",
+        "isGoalie": false,
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z"
+      },
+      {
+        "id": "player_vis_05",
+        "name": "Eemeli Keksitty",
+        "nickname": "Eemeli",
+        "jerseyNumber": "5",
+        "isGoalie": false,
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z"
+      },
+      {
+        "id": "player_vis_06",
+        "name": "Fanni Pelinen",
+        "nickname": "Fanni",
+        "jerseyNumber": "6",
+        "isGoalie": false,
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z"
+      },
+      {
+        "id": "player_vis_07",
+        "name": "Gabriel Pallonen",
+        "nickname": "Gabe",
+        "jerseyNumber": "7",
+        "isGoalie": false,
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z"
+      },
+      {
+        "id": "player_vis_08",
+        "name": "Helmi Maalinen",
+        "nickname": "Helmi",
+        "jerseyNumber": "8",
+        "isGoalie": false,
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z"
+      },
+      {
+        "id": "player_vis_09",
+        "name": "Iivari Syöttönen",
+        "nickname": "Iivari",
+        "jerseyNumber": "9",
+        "isGoalie": false,
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z"
+      },
+      {
+        "id": "player_vis_10",
+        "name": "Jooa Demola",
+        "nickname": "Jooa",
+        "jerseyNumber": "10",
+        "isGoalie": false,
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z"
+      },
+      {
+        "id": "player_vis_11",
+        "name": "Kerttu Harjoitus",
+        "nickname": "Kerttu",
+        "jerseyNumber": "11",
+        "isGoalie": false,
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z"
+      },
+      {
+        "id": "player_vis_12",
+        "name": "Maximilian Hämäläinen-Kuvitelma",
+        "nickname": "Maximilian",
+        "jerseyNumber": "12",
+        "isGoalie": false,
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z"
+      }
+    ],
+    "soccerTeamsIndex": {
+      "team_vis_soccer": {
+        "id": "team_vis_soccer",
+        "name": "Esimerkki FC",
+        "boundSeasonId": "season_vis_2026",
+        "gameType": "soccer",
+        "ageGroup": "U12",
+        "color": "#f59e0b",
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z"
+      },
+      "team_vis_futsal": {
+        "id": "team_vis_futsal",
+        "name": "Esimerkki Futsal",
+        "gameType": "futsal",
+        "ageGroup": "U12",
+        "color": "#38bdf8",
+        "createdAt": "2026-12-01T12:00:00.000Z",
+        "updatedAt": "2026-12-01T12:00:00.000Z"
+      }
+    },
+    "soccerTeamRosters": {
+      "team_vis_soccer": [
+        {
+          "id": "player_vis_01",
+          "name": "Aaro Esimerkki",
+          "nickname": "Aaro",
+          "jerseyNumber": "1",
+          "isGoalie": true
+        },
+        {
+          "id": "player_vis_02",
+          "name": "Bertta Mallinen",
+          "nickname": "Bertta",
+          "jerseyNumber": "2",
+          "isGoalie": false
+        },
+        {
+          "id": "player_vis_03",
+          "name": "Cecilia Testilä",
+          "nickname": "Cissi",
+          "jerseyNumber": "3",
+          "isGoalie": false
+        },
+        {
+          "id": "player_vis_04",
+          "name": "Daniel Kuvitelma",
+          "nickname": "Dani",
+          "jerseyNumber": "4",
+          "isGoalie": false
+        },
+        {
+          "id": "player_vis_05",
+          "name": "Eemeli Keksitty",
+          "nickname": "Eemeli",
+          "jerseyNumber": "5",
+          "isGoalie": false
+        },
+        {
+          "id": "player_vis_06",
+          "name": "Fanni Pelinen",
+          "nickname": "Fanni",
+          "jerseyNumber": "6",
+          "isGoalie": false
+        },
+        {
+          "id": "player_vis_07",
+          "name": "Gabriel Pallonen",
+          "nickname": "Gabe",
+          "jerseyNumber": "7",
+          "isGoalie": false
+        },
+        {
+          "id": "player_vis_08",
+          "name": "Helmi Maalinen",
+          "nickname": "Helmi",
+          "jerseyNumber": "8",
+          "isGoalie": false
+        },
+        {
+          "id": "player_vis_09",
+          "name": "Iivari Syöttönen",
+          "nickname": "Iivari",
+          "jerseyNumber": "9",
+          "isGoalie": false
+        },
+        {
+          "id": "player_vis_10",
+          "name": "Jooa Demola",
+          "nickname": "Jooa",
+          "jerseyNumber": "10",
+          "isGoalie": false
+        },
+        {
+          "id": "player_vis_11",
+          "name": "Kerttu Harjoitus",
+          "nickname": "Kerttu",
+          "jerseyNumber": "11",
+          "isGoalie": false
+        },
+        {
+          "id": "player_vis_12",
+          "name": "Maximilian Hämäläinen-Kuvitelma",
+          "nickname": "Maximilian",
+          "jerseyNumber": "12",
+          "isGoalie": false
+        }
+      ],
+      "team_vis_futsal": [
+        {
+          "id": "player_vis_01",
+          "name": "Aaro Esimerkki",
+          "nickname": "Aaro",
+          "jerseyNumber": "1",
+          "isGoalie": true
+        },
+        {
+          "id": "player_vis_02",
+          "name": "Bertta Mallinen",
+          "nickname": "Bertta",
+          "jerseyNumber": "2",
+          "isGoalie": false
+        },
+        {
+          "id": "player_vis_03",
+          "name": "Cecilia Testilä",
+          "nickname": "Cissi",
+          "jerseyNumber": "3",
+          "isGoalie": false
+        },
+        {
+          "id": "player_vis_04",
+          "name": "Daniel Kuvitelma",
+          "nickname": "Dani",
+          "jerseyNumber": "4",
+          "isGoalie": false
+        },
+        {
+          "id": "player_vis_05",
+          "name": "Eemeli Keksitty",
+          "nickname": "Eemeli",
+          "jerseyNumber": "5",
+          "isGoalie": false
+        },
+        {
+          "id": "player_vis_06",
+          "name": "Fanni Pelinen",
+          "nickname": "Fanni",
+          "jerseyNumber": "6",
+          "isGoalie": false
+        },
+        {
+          "id": "player_vis_07",
+          "name": "Gabriel Pallonen",
+          "nickname": "Gabe",
+          "jerseyNumber": "7",
+          "isGoalie": false
+        },
+        {
+          "id": "player_vis_08",
+          "name": "Helmi Maalinen",
+          "nickname": "Helmi",
+          "jerseyNumber": "8",
+          "isGoalie": false
+        },
+        {
+          "id": "player_vis_09",
+          "name": "Iivari Syöttönen",
+          "nickname": "Iivari",
+          "jerseyNumber": "9",
+          "isGoalie": false
+        }
+      ]
+    },
+    "soccerPlaytimePlans": {},
+    "soccerPlaytimeGameSubs": {},
+    "soccerPlaytimePlanLinks": {}
+  }
+}
