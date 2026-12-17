@@ -46,7 +46,7 @@ jest.mock('@/training/feature', () => ({
 }));
 // "Uutta: Treenit" (r25): the calm-moment check is ServiceWorkerRegistration's own (tested there).
 const mockCalm = jest.fn(() => true);
-jest.mock('@/components/ServiceWorkerRegistration', () => ({ isSafeToApplyUpdate: () => mockCalm() }));
+jest.mock('@/components/ServiceWorkerRegistration', () => ({ isSafeToApplyUpdate: () => mockCalm(), isUpdatePromptActive: () => false }));
 jest.mock('@/hooks/useAccountFeatures', () => ({
   useAccountFeatures: () => ({ hasFeature: mockHasFeature }),
 }));

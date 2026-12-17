@@ -6,7 +6,7 @@ import { HiArrowRight, HiXMark } from 'react-icons/hi2';
 import { useEscapeToClose } from '@/hooks/useEscapeToClose';
 import { useModalHardwareBack } from '@/hooks/useModalHardwareBack';
 import { MODAL_BACKDROP_BLOCKING, Z_LAYER } from '@/styles/modalStyles';
-import { isSafeToApplyUpdate } from '@/components/ServiceWorkerRegistration';
+import { isSafeToApplyUpdate, isUpdatePromptActive } from '@/components/ServiceWorkerRegistration';
 import FeatureVideoLink from '@/components/FeatureVideoLink';
 import BodyLayer from './BodyLayer';
 import { markTreenitIntroSeen, readTreenitIntro, subscribeTreenitIntro } from './treenitIntro';
@@ -18,10 +18,13 @@ export const TREENIT_INTRO_CHECK_MS = 1500;
  * When the intro shows (Home): it is due on this device, Treenit is on, and
  * nothing else is going on - Home in front (no match view), no live match or
  * recording, no other dialog, sheet or modal, nothing being typed (the same
- * "calm moment" as an app update, isSafeToApplyUpdate). Checked every
- * TREENIT_INTRO_CHECK_MS, so it waits for a modal to close. The update note
- * never shows for that update (ServiceWorkerRegistration), so they never stack.
- * `answer` puts it away for good.
+ * "calm moment" as an app update, isSafeToApplyUpdate) - and no "Päivitys
+ * saatavilla" prompt waiting for an answer (isUpdatePromptActive; the prompt is
+ * role="status", so the dialog check alone let the intro open on top of it, r30).
+ * After "Myöhemmin" the intro follows; after "Päivitä nyt" the reload comes first
+ * and the intro shows after it (it stays due until answered). Checked every
+ * TREENIT_INTRO_CHECK_MS, so it waits for a modal to close. `answer` puts it away
+ * for good.
  */
 export function useTreenitIntro(enabled: boolean): { open: boolean; answer: () => void } {
   const state = useSyncExternalStore(subscribeTreenitIntro, readTreenitIntro, () => 'seen' as const);
@@ -30,7 +33,7 @@ export function useTreenitIntro(enabled: boolean): { open: boolean; answer: () =
   useEffect(() => {
     if (!due || open) return;
     const id = window.setInterval(() => {
-      if (isSafeToApplyUpdate()) setOpen(true);
+      if (isSafeToApplyUpdate() && !isUpdatePromptActive()) setOpen(true);
     }, TREENIT_INTRO_CHECK_MS);
     return () => window.clearInterval(id);
   }, [due, open]);
