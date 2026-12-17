@@ -145,7 +145,7 @@ describe('Treenit back guard: an unsaved drill never exits the app', () => {
     render(<DrillLibrary />);
     await h.tap(screen.getByTestId('drill-new'));
     await h.type(screen.getByTestId('drill-name'), 'Rondo');
-    await h.tap(screen.getByTestId('diagram-entry-area-half')); // nothing drawn yet: the form's area button (r26)
+    await h.tap(screen.getByTestId('diagram-fullscreen-open'));
     expect(fullscreen()).toBeInTheDocument();
 
     await back();
@@ -162,7 +162,7 @@ describe('Treenit back guard: an unsaved drill never exits the app', () => {
     render(<DrillLibrary />);
     await h.tap(screen.getByTestId('drill-new'));
     await h.type(screen.getByTestId('drill-name'), 'Rondo');
-    await h.tap(screen.getByTestId('diagram-entry-area-half')); // nothing drawn yet: the form's area button (r26)
+    await h.tap(screen.getByTestId('diagram-fullscreen-open'));
     await h.tap(screen.getByTestId('diagram-fullscreen-done'));
     expect(fullscreen()).not.toBeInTheDocument();
 
@@ -175,7 +175,7 @@ describe('Treenit back guard: an unsaved drill never exits the app', () => {
     render(<DrillLibrary />);
     await h.tap(screen.getByTestId('drill-new'));
     await h.type(screen.getByTestId('drill-name'), 'Rondo');
-    await h.tap(screen.getByTestId('diagram-entry-area-half')); // nothing drawn yet: the form's area button (r26)
+    await h.tap(screen.getByTestId('diagram-fullscreen-open'));
     await h.tap(screen.getByTestId('diagram-actions-open'));
     expect(screen.getByTestId('diagram-actions-menu')).toBeInTheDocument();
 
