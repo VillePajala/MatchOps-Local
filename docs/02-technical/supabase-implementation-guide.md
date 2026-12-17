@@ -5046,8 +5046,10 @@ If issues occur:
 Production runs on the free plan, which has no restorable Supabase backups. Until it moves
 to Pro, `.github/workflows/db-backup.yml` takes a nightly encrypted dump. The dump holds
 roles, schema and data, made with `supabase db dump` (Supabase's recommended CLI backup).
-Copies go to the private Cloudflare R2 bucket `matchops-backup-store` (EU jurisdiction),
-which deletes them after 30 days.
+Each part streams from the CLI through gzip straight into age, so no plaintext dump is
+written on the GitHub runner (since 2026-12, legal review D1). Copies go to the private
+Cloudflare R2 bucket `matchops-backup-store` (EU jurisdiction), which deletes them after
+30 days.
 
 - **Key:** only the owner's age private key, `~/.config/matchops-backup/backup-key.txt`,
   decrypts a backup. Keep a second copy of it in the password manager. If it is lost,
@@ -5059,9 +5061,18 @@ which deletes them after 30 days.
 
 1. Download a backup. Use R2 → `matchops-backup-store` in the Cloudflare dashboard, or
    `aws s3 cp s3://matchops-backup-store/<file> . --endpoint-url <EU endpoint>`.
-2. Decrypt and unpack it into a private folder:
+2. Decrypt it into a private folder. A backup is `matchops-prod-<time>.tar`: a plain
+   tar of three encrypted files (`roles.sql.gz.age`, `schema.sql.gz.age`,
+   `data.sql.gz.age`).
+   ```bash
+   mkdir -p <folder> && tar -xf <file> -C <folder> && cd <folder>
+   for f in roles schema data; do
+     age -d -i ~/.config/matchops-backup/backup-key.txt "$f.sql.gz.age" | gunzip > "$f.sql"
+   done
+   ```
+   This gives `roles.sql`, `schema.sql` and `data.sql`. Backups made before this format
+   (`matchops-prod-<time>.tar.gz.age`, gone from R2 by mid-January 2027) unpack with
    `age -d -i ~/.config/matchops-backup/backup-key.txt <file> | tar -xz -C <folder>`.
-   This gives `roles.sql`, `schema.sql` and `data.sql`.
 3. Restore into an EMPTY target first. Never restore straight over the live production database.
    - **A new Supabase project** (free tier is enough) restores everything, including accounts.
    - **A local throwaway Postgres 17** (`docker run ... public.ecr.aws/supabase/postgres:17...`)
