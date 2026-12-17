@@ -77,6 +77,22 @@ describe('ReConsentModal', () => {
     expect(screen.getByText(/Updated Terms & Privacy Policy/i)).toBeInTheDocument();
   });
 
+  /**
+   * Legal review P7: the re-consent dialog repeats the error-report notice.
+   * @critical
+   */
+  it('tells the coach about error reports and how to turn them off', () => {
+    mockUseAuth.mockReturnValue({
+      ...defaultMockAuth,
+      needsReConsent: true,
+    });
+
+    render(<ReConsentModal />);
+    const notice = screen.getByTestId('error-reports-notice');
+    expect(notice).toHaveTextContent(/Sentry/);
+    expect(notice).toHaveTextContent(/→/);
+  });
+
   it('should show links to Terms and Privacy Policy', () => {
     mockUseAuth.mockReturnValue({
       ...defaultMockAuth,

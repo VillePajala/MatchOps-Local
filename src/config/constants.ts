@@ -28,7 +28,7 @@ export const PREMIUM_ENFORCEMENT_ENABLED = false;
  *
  * @see docs/02-technical/database/supabase-schema.md Section 16 (user_consents)
  */
-export const POLICY_VERSION = '2026-11';
+export const POLICY_VERSION = '2026-12';
 
 /**
  * Version shown to coaches and sent with support emails: the newest

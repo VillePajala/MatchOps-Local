@@ -277,6 +277,20 @@ describe('LoginScreen', () => {
       expect(screen.queryByPlaceholderText('Confirm Password')).not.toBeInTheDocument();
     });
 
+    /**
+     * Legal review P7: error reports are on by default, so the sign-up form
+     * says so under the acceptance checkbox, with the way to turn them off.
+     * @critical
+     */
+    it('tells the coach about error reports under the acceptance checkbox', () => {
+      render(<LoginScreen />);
+      fireEvent.click(screen.getByText('Sign up'));
+
+      const notice = screen.getByTestId('error-reports-notice');
+      expect(notice).toHaveTextContent('Sentry, EU');
+      expect(notice).toHaveTextContent('Settings → Data');
+    });
+
     it('the eye shows and hides the password', () => {
       render(<LoginScreen />);
       fireEvent.click(screen.getByText('Sign up'));

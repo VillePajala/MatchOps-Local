@@ -33,8 +33,14 @@ import { POST } from '@/app/api/csp-report/route';
 
 type RouteResponse = { status: number };
 
-const makeRequest = (body: string) =>
-  ({ text: async () => body } as unknown as Request);
+const makeRequest = (body: string, cookies: Record<string, string> = {}) =>
+  ({
+    text: async () => body,
+    cookies: {
+      get: (name: string) =>
+        cookies[name] === undefined ? undefined : { name, value: cookies[name] },
+    },
+  } as unknown as Request);
 
 const captureMessage = Sentry.captureMessage as jest.Mock;
 
@@ -150,6 +156,50 @@ describe('CSP Report Endpoint', () => {
 
   it('returns 204 on invalid JSON', async () => {
     const res = (await POST(makeRequest('not json{') as never)) as unknown as RouteResponse;
+
+    expect(res.status).toBe(204);
+    expect(captureMessage).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Legal review P6: the reported URLs are scrubbed before they reach Sentry.
+   * @critical
+   */
+  it('scrubs account ids and tokens from the reported URLs', async () => {
+    const uid = '3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b';
+    const payload = JSON.stringify([
+      {
+        type: 'csp-violation',
+        body: {
+          documentURL: `https://app.example/game/${uid}?access_token=abc`,
+          effectiveDirective: 'script-src-elem',
+          blockedURL: 'inline',
+          sourceFile: `https://app.example/rest?user_id=eq.${uid}`,
+        },
+      },
+    ]);
+
+    await POST(makeRequest(payload) as never);
+
+    expect(captureMessage).toHaveBeenCalledTimes(1);
+    const extra = captureMessage.mock.calls[0][1].extra;
+    expect(JSON.stringify(extra)).not.toContain(uid);
+    expect(JSON.stringify(extra)).not.toContain('access_token=abc');
+    expect(extra.documentUri).toBe('https://app.example/game/[REDACTED]?access_token=%5BREDACTED%5D');
+    expect(extra.blockedUri).toBe('inline');
+  });
+
+  /**
+   * Legal review P6: a device whose coach turned error reporting off sends the
+   * off-cookie; its reports are accepted but never sent to Sentry.
+   * @critical
+   */
+  it('drops reports from a device with error reporting off', async () => {
+    const payload = JSON.stringify({
+      'csp-report': { 'document-uri': 'https://app.example/page', 'effective-directive': 'img-src' },
+    });
+
+    const res = (await POST(makeRequest(payload, { matchops_diag_off: '1' }) as never)) as unknown as RouteResponse;
 
     expect(res.status).toBe(204);
     expect(captureMessage).not.toHaveBeenCalled();

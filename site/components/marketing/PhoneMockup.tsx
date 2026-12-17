@@ -10,6 +10,13 @@ interface PhoneMockupProps {
   zIndex?: number;
   imageFilter?: string;
   priority?: boolean;
+  /**
+   * The image's rendered CSS width for the browser's srcset choice. Defaults to the frame's own
+   * width; pass it when the frame is sized by its container (e.g. `className="!w-full"`).
+   * Too large a value makes the browser shrink a big image several times over, which looks
+   * jaggy, especially in a rotated frame.
+   */
+  sizes?: string;
   /** Show a "screenshot coming soon" placeholder instead of the image. */
   comingSoon?: boolean;
   comingSoonLabel?: string;
@@ -24,6 +31,7 @@ export default function PhoneMockup({
   zIndex = 0,
   imageFilter = 'contrast(1.075) saturate(1.025)',
   priority = false,
+  sizes: imageSizes,
   comingSoon = false,
   comingSoonLabel = 'Screenshot coming soon',
 }: PhoneMockupProps) {
@@ -38,8 +46,11 @@ export default function PhoneMockup({
   };
 
   const { width, height } = sizes[size];
-  const borderRadius = size === 'xs' ? '1rem' : size === 'sm' ? '1.25rem' : '1.5rem';
-  const innerRadius = size === 'xs' ? '0.75rem' : size === 'sm' ? '1rem' : '1.25rem';
+  // Corners in proportion to the frame as it is drawn (a percentage of its own width and
+  // height), like a real phone's: a frame shrunk into a small card keeps the same shape
+  // instead of turning into a pill. Horizontal % of the width / vertical % of the height.
+  const borderRadius = '13% / 6%';
+  const innerRadius = '11.5% / 5.3%';
 
   // Calculate aspect ratio for proportional scaling
   const aspectRatio = (width + 8) / (height + 8);
@@ -91,7 +102,7 @@ export default function PhoneMockup({
             <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400 leading-tight">{comingSoonLabel}</span>
           </div>
         ) : (
-          <Image src={screenshot} alt={alt} fill sizes="(max-width: 768px) 100vw, 640px" quality={90} className="object-cover" priority={priority} />
+          <Image src={screenshot} alt={alt} fill sizes={imageSizes ?? `${width}px`} quality={90} className="object-cover" priority={priority} />
         )}
       </div>
     </div>

@@ -519,7 +519,7 @@ The build process includes custom generation steps that run before Next.js build
 - Config: `src/instrumentation-client.ts`, `sentry.server.config.ts`, `sentry.edge.config.ts`, `src/app/global-error.tsx`
 - Production-only by default (or `NEXT_PUBLIC_SENTRY_FORCE_ENABLE=true`)
 - Filters browser noise (ResizeObserver, NetworkError)
-- 10% trace sampling, error-only session replays with privacy protection
+- Error reports only (no performance traces); session replay is a separate per-device opt-in, off by default, errors only (legal review 2026-12)
 
 **Testing**: Jest with React Testing Library, configured for Next.js with custom setup in `jest.config.js`
 

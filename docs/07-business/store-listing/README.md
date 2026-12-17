@@ -49,10 +49,10 @@ Expected Rating: **Everyone (E)**
 ### Privacy Policy URL
 **Required**: Must be hosted publicly
 
-Live at https://match-ops.com/privacy-policy (redirects to the site's `/privacy`). Version 2026-11. Snapshot: [privacy-policy.md](./privacy-policy.md).
+Live at https://match-ops.com/privacy-policy (redirects to the site's `/privacy`). Version 2026-12 from the Treenit release (legal review 2026-12-17; 2026-11 until then). Snapshot: [privacy-policy.md](./privacy-policy.md).
 
 ### Terms of Service URL
-Live at https://match-ops.com/terms. Version 2026-11. Snapshot: [terms-of-service.md](./terms-of-service.md).
+Live at https://match-ops.com/terms. Version 2026-12 from the Treenit release (2026-11 until then). Snapshot: [terms-of-service.md](./terms-of-service.md).
 
 ### Data Safety form (Play Console, owner-only) - answers as of 2026-11-20
 

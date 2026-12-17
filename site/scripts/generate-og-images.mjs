@@ -1,6 +1,6 @@
 // Renders the link-preview (Open Graph) images public/og/og-fi.png and
 // public/og/og-en.png, 1200x630: the badge logo, the name, a benefit line,
-// "Ilmainen"/"Free" and a real app screenshot in the MatchOps navy/amber style.
+// "Ilmainen"/"Free" and two real app screenshots (a drill on the pitch in front, the match clock behind) in the MatchOps navy/amber style.
 //
 // Run from the repository root (Playwright is a root dev dependency):
 //   node site/scripts/generate-og-images.mjs
@@ -16,14 +16,14 @@ const dataUri = (file, type) => `data:${type};base64,${fs.readFileSync(path.join
 const copy = {
   fi: {
     eyebrow: 'Jalkapallo- ja futsalvalmentajille',
-    title: 'Peluutus, vaihdot ja pöytäkirja yhdessä sovelluksessa',
+    title: 'Suunnittele treenit ja pelit samassa sovelluksessa',
     free: 'Ilmainen',
     extra: 'Ei mainoksia · Tiedot EU:ssa',
     platform: 'Android · Google Play',
   },
   en: {
     eyebrow: 'For football and futsal coaches',
-    title: 'Line-ups, substitutions and the match sheet in one app',
+    title: 'Plan practices and matches in one app',
     free: 'Free',
     extra: 'No ads · Data in the EU',
     platform: 'Android · Google Play',
@@ -33,7 +33,8 @@ const copy = {
 const html = (lang) => {
   const c = copy[lang];
   const logo = dataUri('logos/matchops-badge.svg', 'image/svg+xml');
-  const shot = dataUri(`screenshots/MatchOps_v3_timer_${lang}.jpg`, 'image/jpeg');
+  const front = dataUri(`screenshots/MatchOps_v3_trainingDraw_${lang}.jpg`, 'image/jpeg');
+  const back = dataUri(`screenshots/MatchOps_v3_timer_${lang}.jpg`, 'image/jpeg');
   return `<!doctype html><html><head><meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Inter:wght@400;600&display=block" rel="stylesheet">
 <style>
@@ -41,7 +42,7 @@ const html = (lang) => {
   body { width: 1200px; height: 630px; overflow: hidden; font-family: Inter, sans-serif; color: #f8fafc;
     background: radial-gradient(circle at 85% 15%, rgba(245,158,11,.22), transparent 45%),
                 radial-gradient(circle at 10% 100%, rgba(56,189,248,.12), transparent 50%), #0f172a; }
-  .wrap { display: flex; height: 100%; padding: 64px 72px; gap: 48px; align-items: center; }
+  .wrap { display: flex; height: 100%; padding: 64px 72px; gap: 40px; align-items: center; }
   .text { flex: 1; }
   .brand { display: flex; align-items: center; gap: 18px; margin-bottom: 34px; }
   .brand img { width: 76px; height: 76px; }
@@ -53,6 +54,10 @@ const html = (lang) => {
     padding: 6px 26px; border-radius: 999px; }
   .extra { font-size: 22px; color: #cbd5e1; }
   .platform { margin-top: 18px; font-size: 20px; color: #94a3b8; }
+  .phones { position: relative; width: 390px; height: 520px; flex-shrink: 0; }
+  .phones .phone { position: absolute; top: 0; width: 240px; height: 520px; }
+  .phones .back { right: 0; transform: rotate(7deg) scale(.88); transform-origin: bottom right; opacity: .9; }
+  .phones .front { left: 0; transform: rotate(-3deg); }
   .phone { width: 262px; height: 568px; border-radius: 34px; padding: 6px; background: linear-gradient(145deg,#3a3a3a,#1a1a1a);
     box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 30px 60px -10px rgba(0,0,0,.7), 0 0 80px -10px rgba(245,158,11,.35); }
   .phone img { width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: 28px; display: block; }
@@ -64,7 +69,10 @@ const html = (lang) => {
     <div class="row"><span class="free">${c.free}</span><span class="extra">${c.extra}</span></div>
     <div class="platform">${c.platform}</div>
   </div>
-  <div class="phone"><img src="${shot}" alt=""></div>
+  <div class="phones">
+    <div class="phone back"><img src="${back}" alt=""></div>
+    <div class="phone front"><img src="${front}" alt=""></div>
+  </div>
 </div></body></html>`;
 };
 

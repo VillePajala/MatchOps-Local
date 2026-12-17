@@ -278,7 +278,7 @@ Controller: the coach using the app (or the club, when used in club activity). M
 │                                                                          │
 │   Settings:                                                              │
 │   • Production only (unless FORCE_ENABLE)                               │
-│   • 10% trace sampling                                                  │
+│   • No traces; replay opt-in per device                                 │
 │   • Browser noise filtered                                              │
 │                                                                          │
 └─────────────────────────────────────────────────────────────────────────┘
