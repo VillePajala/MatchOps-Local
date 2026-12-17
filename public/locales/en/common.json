@@ -4889,6 +4889,7 @@
       "sheetExpand": "Show all tools",
       "zoomFit": "Fit",
       "startTitle": "Where is the drill drawn?",
+      "entryTitle": "Where will you draw it?",
       "startBlank": "Start with an empty pitch",
       "team": "Team",
       "layoutsShort": "Layouts",
